@@ -24,7 +24,7 @@ use crate::{
     EventKind, FinishedReason, MAP_SIZE, RefusedReason, Rules, STEPS_PER_SECOND, UNITS_PER_TILE,
 };
 
-/// Raise this when what a save holds of this feature changes shape.
+/// Raise this when what a save holds of this feature changes shape or meaning.
 pub(crate) const VERSION: u32 = 1;
 
 /// Far more than anyone can build in a run.

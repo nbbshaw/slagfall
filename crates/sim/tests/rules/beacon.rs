@@ -505,7 +505,7 @@ fn a_shield_and_the_ground_meet_one_large_piece() {
 #[test]
 fn a_run_with_a_beacon_goes_on_the_same_after_loading() {
     let mut sim = warned(1, rules_with_beacon());
-    let reload = |sim: &Sim| Sim::load(&sim.save("test", Land::Flat), "test").unwrap().0;
+    let reload = |sim: &Sim| Sim::load(&sim.save("test", Land::Flat)).unwrap().0;
     let at = zone_at(&sim.snapshot(), 0);
     give(&mut sim, place(at));
     // Standing, calling, landed and gone.
@@ -543,7 +543,7 @@ fn a_run_that_ends_before_the_beacon_is_hit_can_be_saved() {
             assert_eq!(beacon, falling, "seed {seed}");
         }
         let saved = sim.save("test", Land::Flat);
-        assert_eq!(Sim::load(&saved, "test").unwrap().0, sim, "seed {seed}");
+        assert_eq!(Sim::load(&saved).unwrap().0, sim, "seed {seed}");
     }
     assert!(left_standing > 0);
 }

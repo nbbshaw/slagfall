@@ -262,9 +262,7 @@ fn a_pile_is_found_with_what_it_holds_after_cooling() {
             };
             // Walks there once to learn how long it takes, and then sets out in time.
             let walk = |wait: u32| {
-                let mut sim = Sim::load(&start.save("test", Land::Flat), "test")
-                    .unwrap()
-                    .0;
+                let mut sim = Sim::load(&start.save("test", Land::Flat)).unwrap().0;
                 run(&mut sim, wait);
                 give(&mut sim, move_crew(1, hot.x, hot.y));
                 (0..1500).find_map(|_| {

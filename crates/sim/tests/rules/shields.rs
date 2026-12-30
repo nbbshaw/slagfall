@@ -1,3 +1,4 @@
+use super::upgrades::{fit, free_upgrades};
 use super::*;
 
 #[test]
@@ -248,14 +249,30 @@ fn a_broken_shield_that_moves_does_not_say_it_is_ready() {
 /// What became of the shields and the pad as slag of size 1 landed beside `shields` equal ones.
 /// They cover only the middle of the pad, and crew 1 stands there too.
 fn blasts(shields: usize, health: u32, zones: u32, cost: Option<u32>) -> Vec<EventKind> {
-    let mut rules = rules_with_small_slag(zones);
+    blasts_with(None, shields, health, zones, cost)
+}
+
+/// The same, with this part on the second shield.
+fn blasts_with(
+    part: Option<&str>,
+    shields: usize,
+    health: u32,
+    zones: u32,
+    cost: Option<u32>,
+) -> Vec<EventKind> {
+    let mut rules = free_upgrades(rules_with_small_slag(zones));
     rules.shields.radius = 0;
     rules.shields.health = health;
     rules.shields.blast_damage_per_size = cost;
     rules.shields.start = vec![rules.shields.start[0].clone(); shields];
     rules.crews.start.truncate(1);
     rules.crews.start[0].x = 0;
-    let mut events = kinds(run(&mut sim_with(1, rules), SALVAGE_AT));
+    let mut sim = sim_with(1, rules);
+    if let Some(part) = part {
+        fit(&mut sim, "tuned_dome", 2);
+        fit(&mut sim, part, 2);
+    }
+    let mut events = kinds(run(&mut sim, SALVAGE_AT));
     events.retain(|event| {
         matches!(
             event,
@@ -313,6 +330,9 @@ fn the_strongest_shield_pays_for_each_blast() {
         tolls(&events),
         [(1, 15, 85), (2, 15, 85), (1, 15, 70), (2, 15, 70)]
     );
+    // A part against direct hits makes no difference to a blast.
+    let with_part = blasts_with(Some("braced_dome"), 2, 100, 4, Some(15));
+    assert_eq!(tolls(&with_part), tolls(&events));
 }
 
 #[test]

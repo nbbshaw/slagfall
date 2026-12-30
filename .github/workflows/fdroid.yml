@@ -4,7 +4,9 @@ name: F-Droid trial
 # It publishes nothing.
 on:
   workflow_dispatch:
+  # Only with the label "full build". See ci.yml.
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
     paths:
       - .github/workflows/fdroid.yml
       - builds/try_fdroid.sh
@@ -14,16 +16,17 @@ permissions:
   contents: read
 
 concurrency:
-  group: fdroid-${{ github.ref }}
+  # Other labels start a run that does nothing, and it must not cancel a real one.
+  group: fdroid-${{ github.ref }}${{ (github.event.action == 'labeled' && github.event.label.name != 'full build') && github.run_id || '' }}
   cancel-in-progress: true
 
 jobs:
   build:
     name: Build like F-Droid
     # F-Droid fetches the commit from this repository, so a fork's commit can't be built.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    if: ${{ !(github.event.action == 'labeled' && github.event.label.name != 'full build') && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.labels.*.name, 'full build'))) }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 300
+    timeout-minutes: 90 # A passing run took 44.
     container: registry.gitlab.com/fdroid/fdroidserver:buildserver-trixie
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
