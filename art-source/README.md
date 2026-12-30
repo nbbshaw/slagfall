@@ -203,14 +203,19 @@ The icons in `game/art/icons/` are for buttons and panels. [`icons.py`](icons.py
 - Low, heavy sounds belong to slag. Short, dry clicks belong to the interface. Human voices and radio chatter belong to crews.
 - Use `.wav` for short effects and `.ogg` for music and loops. Export at 44.1 kHz, and use mono for anything placed in the world.
 - Vary sounds that repeat often. The same impact ten times in a row sounds broken.
+- No hiss, static or steady noise. Build sounds from notes, such as struck stone, metal, wood or glass. Noise is only for the first instant of a crack.
 - A phone speaker plays almost nothing below 250 Hz. A low sound needs overtones above that to be heard at all.
 
-### Sounds made by code
+### Effects
 
-`audio/make_effects.py`, `audio/make_music.py`, `audio/make_themes.py` and `audio/make_places.py` make every sound in the game, apart from the generated ones. They need numpy, and all but the effects also need ffmpeg.
+Most effects are generated with Stable Audio 3 and picked from several takes. `audio/prepare_effects.py` trims the picked recordings, sets their loudness and writes them into the game. The full recordings are too large for this repository. `audio/records/` holds the description, model and seed that made each one.
 
-1. Change or add a function, and its row in the `EFFECTS` table. The table sets how loud each sound is, so the whole mix is in one place.
-2. Run `python3 art-source/audio/make_effects.py <name>`. Several versions of a sound end in `_1`, `_2` and so on, and the game picks between them.
+We release our rights in these files under CC0. AI-made audio may have no copyright in some countries. We made them under the Stability AI Community License, which bars us from using them to build foundational AI models: https://stability.ai/community-license-agreement
+
+A few effects still come from code, in `audio/make_effects.py`. `audio/make_music.py`, `audio/make_themes.py` and `audio/make_places.py` make the music and the background sounds. All of them need numpy, and most need ffmpeg.
+
+1. Change the effect's row in the `EFFECTS` table. It sets how loud the sound is and which takes are used. Set loudness only there.
+2. Run `python3 art-source/audio/prepare_effects.py <folder with the recordings> <name>`. Several versions of a sound end in `_1`, `_2` and so on, and the game picks between them.
 3. Import the project in Godot, then run the check, which plays every example event in `crates/sim/FORMATS.md`:
 
 ```sh

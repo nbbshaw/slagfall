@@ -15,7 +15,10 @@ art/terrain/patterns.png,Ground patterns,Slagfall contributors,"Drawn by a scrip
 art/terrain/rock*,"Space Base Bits rocks, repainted",Kay Lousberg,https://kaylousberg.itch.io/space-base-bits,CC0-1.0,no
 art/icons/*,Interface icons,Slagfall contributors,"Drawn as code by Claude (Anthropic), art-source/icons.py",CC0-1.0,yes
 art/defences/*,Slag beacon,Slagfall contributors,"Built with Blender by a script that Claude Code wrote, art-source/models: https://github.com/nbbshaw/slagfall",CC0-1.0,yes
-audio/effects/*,Slagfall sound effects,Slagfall contributors,Made by code written by Claude: art-source/audio/make_effects.py,CC0-1.0,yes
+audio/effects/*,Slagfall sound effects,Slagfall contributors,Generated with Stable Audio 3 Medium by Stability AI,CC0-1.0,yes
+audio/effects/slag_landed_small_*,Small slag landing,Slagfall contributors,Made by code written by Claude: art-source/audio/make_effects.py,CC0-1.0,yes
+audio/effects/slag_landed_medium_*,Medium slag landing,Slagfall contributors,Made by code written by Claude: art-source/audio/make_effects.py,CC0-1.0,yes
+audio/effects/rare_metal_gathered_*,Rare metal pickup,Slagfall contributors,Made by code written by Claude: art-source/audio/make_effects.py,CC0-1.0,yes
 audio/music/calm_*,Slagfall calm music,Slagfall contributors,Generated with Stable Audio 3 Medium by Stability AI,CC0-1.0,yes
 audio/music/*,"Slagfall menu, warning, fall, win and loss music",Slagfall contributors,Made by code written by Claude: art-source/audio/make_music.py and make_themes.py,CC0-1.0,yes
 audio/game_sound.*,Slagfall sound player,Slagfall contributors,https://github.com/nbbshaw/slagfall,MPL-2.0,no
