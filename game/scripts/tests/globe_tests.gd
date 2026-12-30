@@ -46,7 +46,8 @@ func _initialize() -> void:
 	await process_frame
 	root.size = Vector2i(1280, 720)
 	var tests: Array[Callable] = [
-		_test_texts, _test_small_screens, _test_choosing, _test_list, _test_zoom_is_smooth, _test_turning_back, _test_leaving_outwards,
+		_test_texts, _test_small_screens, _test_clear_of_cameras_and_corners, _test_choosing, _test_list,
+		_test_zoom_is_smooth, _test_turning_back, _test_leaving_outwards,
 		_test_buttons_do_it_all, _test_keys, _test_far_side_is_hidden, _test_reduced_motion, _test_failures, _test_no_library,
 	]
 	for test in tests:
@@ -80,27 +81,71 @@ func _test_texts() -> void:
 
 func _test_small_screens() -> void:
 	await _open(2)
-	var landing: int = _screen._link.facts.landing_region
 	for size: Vector2i in [Vector2i(360, 640), Vector2i(640, 360)]:
 		for text_size: float in [1.0, 2.0]:
 			root.size = size
 			TextSize.apply(self, text_size)
-			for region: int in [-1, landing]:
-				for status: String in ["", "globe.status.no_land"]:
-					for list: bool in [false, true]:
-						_button("ShowList").button_pressed = list
-						_screen._hud.show_region(region)
-						_screen._hud.show_place(true)
-						_screen._hud.show_status(status)
-						await _frames(4)
-						_check_fits("%s, text %s, region %d, '%s', list %s" % [size, text_size, region, status, list])
-			_screen._hud.show_place(false)
-			await _frames(4)
-			_check_fits("%s, text %s, over a region" % [size, text_size])
+			await _check_all_panels(Rect2(), "%s, text %s" % [size, text_size])
 	TextSize.apply(self, 1.0)
 	root.size = Vector2i(1280, 720)
 	await _frames(2)
 	_reached_end = true
+
+
+## A phone with a camera at one edge and rounded corners: nothing lies under either.
+func _test_clear_of_cameras_and_corners() -> void:
+	await _open(2)
+	var area: SafeArea = _screen.get_node("Hud/SafeArea")
+	area.on_phone = true
+	for size: Vector2i in [Vector2i(400, 890), Vector2i(890, 400), Vector2i(360, 640), Vector2i(640, 360)]:
+		var tall := size.y > size.x
+		var camera := Rect2i(0, 0, size.x, 45) if tall else Rect2i(0, 0, 45, size.y)
+		var clear := Rect2i(Vector2i.ZERO, size).grow_side(SIDE_TOP if tall else SIDE_LEFT, -45)
+		area.clear_part = func() -> Rect2i: return clear
+		root.size = size
+		area._fit_screen()
+		for text_size: float in [1.0, 2.0]:
+			TextSize.apply(self, text_size)
+			await _check_all_panels(Rect2(camera), "phone %s, text %s" % [size, text_size])
+	TextSize.apply(self, 1.0)
+	root.size = Vector2i(1280, 720)
+	await _frames(2)
+	_reached_end = true
+
+
+## Opens everything the screen can show, in every combination.
+func _check_all_panels(camera: Rect2, where: String) -> void:
+	var landing: int = _screen._link.facts.landing_region
+	for region: int in [-1, landing]:
+		for status: String in ["", "globe.status.no_land"]:
+			for list: bool in [false, true]:
+				_button("ShowList").button_pressed = list
+				_screen._hud.show_region(region)
+				_screen._hud.show_place(true)
+				_screen._hud.show_status(status)
+				await _frames(4)
+				_check_fits("%s, region %d, '%s', list %s" % [where, region, status, list])
+				_check_clear(camera, where)
+	_screen._hud.show_place(false)
+	await _frames(4)
+	_check_fits("%s, over a region" % where)
+	_check_clear(camera, where)
+
+
+func _check_clear(camera: Rect2, where: String) -> void:
+	if not camera.has_area():
+		return
+	var straight := root.get_visible_rect().grow(-SafeArea.CORNER)
+	for part: Control in _screen.find_children("*", "Control", true, false):
+		var in_list := _screen.find_child("Regions", true, false).is_ancestor_of(part)
+		if not part.is_visible_in_tree() or in_list or not (part is Button or part is PanelContainer):
+			continue
+		var rect := part.get_global_rect()
+		_check(not rect.intersects(camera), "%s is clear of the camera (%s)" % [part.name, where])
+		for corner: Vector2 in [rect.position, rect.end, Vector2(rect.position.x, rect.end.y), Vector2(rect.end.x, rect.position.y)]:
+			# Distance from the part of the screen where edges are straight.
+			var off := (corner - corner.clamp(straight.position, straight.end)).length()
+			_check(off <= SafeArea.CORNER, "%s is clear of the rounded corners (%s)" % [part.name, where])
 
 
 ## Every text and button is on the screen, or can be scrolled there.
