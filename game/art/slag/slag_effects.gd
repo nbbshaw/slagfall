@@ -116,7 +116,8 @@ static func crater_radius(size: int) -> float:
 
 
 func _add_crater(at: Vector3, size: int) -> void:
-	var turn := Basis(Vector3.UP, _crater_count * 2.4).scaled(Vector3.ONE * crater_radius(size))
+	# Only a small turn, because the painted light must keep coming from the sun.
+	var turn := Basis(Vector3.UP, 0.4 * sin(_crater_count * 2.4)).scaled(Vector3.ONE * crater_radius(size))
 	# With no room left, the oldest crater goes.
 	_craters.multimesh.set_instance_transform(_crater_count % MOST_CRATERS, 
 			Transform3D(turn, at + Vector3.UP * CRATER_HEIGHT))
