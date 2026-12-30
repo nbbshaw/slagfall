@@ -173,7 +173,7 @@ The icons in `game/art/icons/` are for buttons and panels. [`icons.py`](icons.py
 
 ### Sounds made by code
 
-`audio/make_effects.py`, `audio/make_music.py`, `audio/make_themes.py` and `audio/make_places.py` make every sound in the game. They need numpy, and all but the effects also need ffmpeg.
+`audio/make_effects.py`, `audio/make_music.py`, `audio/make_themes.py` and `audio/make_places.py` make every sound in the game, apart from the generated ones. They need numpy, and all but the effects also need ffmpeg.
 
 1. Change or add a function, and its row in the `EFFECTS` table. The table sets how loud each sound is, so the whole mix is in one place.
 2. Run `python3 art-source/audio/make_effects.py <name>`. Several versions of a sound end in `_1`, `_2` and so on, and the game picks between them.
@@ -202,6 +202,7 @@ godot --headless --path game --script ../art-source/audio/check_sound.gd
 - Never fill a place with steady noise, because players hear it as static. Build it from things they can recognise, such as gusts that whistle, insects, bubbles, embers and engines. The script stops if a sound is too much like static.
 - Steady notes are D or A, which fit all of the music. Tunes belong to the music. A shield follows the notes of `shield_ready` instead.
 - The loops of work sites have no separate hits. Those belong to events in `game_sound.gd`, or the two sound like a mistake.
+- `audio/prepare_places.py` turns a generated recording into a loop at the same level. A loop that is too much like static needs a reason in its `ALLOWED` table. How each recording was generated is in `audio/records/`, and it needs its own row in `CREDITS.csv`.
 - Leave out lone sounds that nothing on screen explains, such as a far-off creak, a drip or a ping. Players hear them as random noise.
 - Keep the wind a little lonely. Warmth belongs to the pad and to crews.
 - After a change, import the project and run `godot --headless --path game --script ../art-source/audio/check_places.gd`.
