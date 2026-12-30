@@ -68,10 +68,10 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	_offer_list()
 
 
-func show_pace(running: bool, paused: bool, speed: int) -> void:
+func show_pace(running: bool, paused: bool, speed: int, waiting := false) -> void:
 	notice.hold(running and paused)
 	setup.show_running(running)
-	pace.show_pace(running and paused, speed)
+	pace.show_pace(running and paused, speed, waiting)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:

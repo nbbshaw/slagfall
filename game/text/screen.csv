@@ -1,5 +1,6 @@
 keys,?plural,en,_notes
 screen.start.begin,,Press Start to begin.,
+screen.start.give_order,,Give an order to begin.,The clock of a new run stands still until then.
 screen.start.no_library,,"The simulation library is not built, so nothing can run yet.",Only developers see this.
 screen.phase.calm,,Fall {fall} of {last_fall}: warning in {time},"{time} is minutes and seconds, such as 1:13."
 screen.phase.warning,,Fall {fall} of {last_fall}: slag lands in {time},
@@ -15,6 +16,7 @@ screen.pause.over,,This run is over. Press Play again.,
 screen.pause.nothing_runs,,Nothing is running yet. Press Start first.,
 screen.pace.pause,,Pause,
 screen.pace.resume,,Resume,
+screen.pace.begin,,Begin,Button in place of Resume. Starts the clock of a new run.
 screen.pace.speed_1,,1x,Game speed.
 screen.pace.speed_2,,2x,Game speed.
 screen.pace.speed_4,,4x,Game speed.
@@ -80,7 +82,7 @@ screen.report.details,,Details,Button.
 screen.report.play_again,,Play again,Button.
 screen.report.survived,,The pad survived every fall,
 screen.report.pad_lost,,The pad was lost in fall {fall},
-screen.report.score,,"You kept {kept} rare metal, of {gathered} gathered.",
+screen.report.score,,"Your score is the rare metal you kept: {kept}, of {gathered} gathered.",
 screen.report.no_losses,,Fall {fall}: no losses,
 screen.report.loss,screen.report.losses,Fall {fall}: {count} loss,
 ,,Fall {fall}: {count} losses,
@@ -137,9 +139,9 @@ screen.report.crew_down.setting_up.3,,{crew} was knocked out by large slag: the 
 screen.report.crew_down.failed.1,,{crew} was knocked out by small slag: the slag broke the shield there.,
 screen.report.crew_down.failed.2,,{crew} was knocked out by medium slag: the slag broke the shield there.,
 screen.report.crew_down.failed.3,,{crew} was knocked out by large slag: the slag broke the shield there.,
-screen.map.size.1,,Small,Shown on the map. Keep it short.
-screen.map.size.2,,Medium,Shown on the map. Keep it short.
-screen.map.size.3,,Large,Shown on the map. Keep it short.
+screen.map.size.1,,Small or medium,Shown on the map. Keep it short. The likely size of slag comes first.
+screen.map.size.2,,"Medium, ±1 size",Shown on the map. Keep it short.
+screen.map.size.3,,Large or medium,Shown on the map. Keep it short.
 screen.map.pad,,Pad {health},Shown on the map. Keep it short.
 screen.map.pad_hurt,,Pad -{damage},Shown on the map. Keep it short.
 screen.map.metal,,{count} metal,Shown on the map. Keep it short.
