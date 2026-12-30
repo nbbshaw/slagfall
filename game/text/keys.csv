@@ -43,6 +43,8 @@ keys.action.treat,,Treat crew,
 keys.action.repair_pad,,Repair the pad,
 keys.action.repair_shield,,Repair the closest shield,
 keys.action.build_shield,,Place a new shield,
+keys.action.build,,Choose what to build,Each press goes on to the next kind of building.
+keys.action.remove_building,,Remove the chosen building,
 keys.action.more,,Open or close More,More is the button with the choices for starting a run.
 keys.action.start_run,,Start a run,
 keys.action.report,,Open or close the report,
@@ -54,6 +56,7 @@ keys.key.kp_enter,,Number pad Enter,A key.
 keys.key.kp_add,,Number pad +,A key.
 keys.key.kp_subtract,,Number pad -,A key.
 keys.key.escape,,Escape,Printed on a key.
+keys.key.delete,,Delete,Printed on a key.
 keys.key.left,,Left arrow,A key.
 keys.key.right,,Right arrow,A key.
 keys.key.up,,Up arrow,A key.

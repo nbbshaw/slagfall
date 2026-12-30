@@ -1,0 +1,39 @@
+class_name BuildingWords
+## What the game says about buildings, in whole sentences.
+
+
+## The name of a kind. One without a name yet shows what the simulation calls it.
+static func title(kind: String) -> String:
+	var key := "buildings.kind." + kind
+	var words := _tr(key)
+	return kind.capitalize() if words == key else words
+
+
+## For the button that chooses a kind.
+static func offer(kind: Dictionary) -> String:
+	var key := "buildings.offer" if kind.price.rare_metal == 0 else "buildings.offer_with_rare"
+	return _tr(key).format({"name": title(kind.kind), "width": kind.width, "depth": kind.depth,
+			"metal": kind.price.metal, "rare": kind.price.rare_metal})
+
+
+## Why nothing can be built at a place, or that it can. `spot` is what the simulation says.
+static func about(kind: Dictionary, spot: Dictionary) -> String:
+	if spot.refused == null:
+		return _tr("buildings.fits").format({"name": title(kind.kind), "seconds": kind.build_seconds})
+	return PlacingFeature.refusal(spot.refused)
+
+
+## How a building is, for the panel and for the list of the map.
+static func state(building: Dictionary, step: int, steps_per_second: int) -> String:
+	var key := "buildings.state.working"
+	if building.health == 0:
+		key = "buildings.state.broken"
+	elif building.ready_at_step > step:
+		key = "buildings.state.not_ready"
+	return _tr(key).format({"name": title(building.kind), "health": building.health,
+			"max_health": building.max_health,
+			"seconds": MapTargets.seconds(building.ready_at_step - step, steps_per_second)})
+
+
+static func _tr(key: String) -> String:
+	return TranslationServer.translate(key)
