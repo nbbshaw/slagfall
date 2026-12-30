@@ -17,6 +17,23 @@ The game must stay smooth on an ordinary Android phone, without draining it. One
 | Paused | At most half the processor use of playing | *Guess* |
 | Download | 100 MB | Half the size at which Google Play [warns people on mobile data](https://support.google.com/googleplay/android-developer/answer/9859372) |
 
+## Budgets for models
+
+All of these are *guesses*, set from the readings below. They leave room for textures and more detail than the first models had.
+
+| One model | Triangles in the file | Draw calls |
+| --- | --- | --- |
+| One tile of belt, pipe, road or wall | 150 | 1 |
+| Crews, small machines and carried goods | 1,000, and at most 500 drawn from the usual distance | 1 |
+| Vehicles and buildings | 2,500 | 1 |
+| Landmarks, one or two on screen | 6,000 | 1 |
+
+- **On screen:** 120,000 triangles for all models together. The rest of the 200,000 is for land, effects and controls.
+- **Moving parts:** each adds one draw call.
+- **Textures:** 10 MB of graphics memory for all models together, on shared sheets with one shared material. Import them as "VRAM Compressed" with mipmaps. A sheet of 2048 by 2048 pixels without transparency then takes 2.8 MB instead of 22.4, and one of 1024 takes 0.7 MB instead of 5.6.
+- **Normal maps:** none at first. Bake shading into the sheet, and add them only if pictures from the usual distance show the need.
+- **If memory goes over the target,** halve the sheets or draw the map at a lower resolution before cutting shapes.
+
 ## Measured on a phone
 
 All of this is from one Pixel 11 Pro XL with Android 17, on 30 December 2026.
@@ -105,7 +122,7 @@ Measured on 30 December 2026 on a Linux computer without a graphics card, so the
 - **The first zoom freezes for a second.** Shaders being prepared are the likely cause. Prepare them before the zoom.
 - **Pausing now halves the processor use**, with nothing to spare. Anything that keeps working during a pause will miss the target.
 - **Three quarters of the memory is there before anything is drawn.** On a computer, an empty Godot project uses about as much as this game does at that point, so most of it is probably the engine and the graphics driver. The game's own share is the 168 MB on top, and that is what to watch.
-- **Limit the walker to about 10 on screen.** A crowd needs a model of 500 triangles or fewer, drawn in one call with `MultiMesh`. From the usual distance a walker is about a dozen pixels tall, so most of its triangles are smaller than a pixel.
+- **Limit the walker to about 10 on screen.** A crowd needs a model that draws 500 triangles or fewer from the usual distance, in one call with `MultiMesh`. From the usual distance a walker is about a dozen pixels tall, so most of its triangles are smaller than a pixel.
 - **Hundreds of colonists need a lighter snapshot.** Its cost grows with every crew, and all of it lands in one frame. Solve this in milestone 3, not before.
 
 ## How to measure
