@@ -18,7 +18,7 @@ The examples are JSON. In Godot, the bridge (`crates/bridge/`) turns each messag
 
 ## How the loop works
 
-The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`, `pad`, `shields`, `crews`, `salvage`, `scouting`, `buildings`, `people`, `weather` and `chains`.
+The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`, `pad`, `shields`, `crews`, `salvage`, `scouting`, `buildings`, `people`, `weather`, `chains` and `questions`.
 
 - **Shields** protect whatever is inside their radius. Slag that comes down on a working shield damages it and burns up, leaving no metal. If the hit is as much as the shield has left, it breaks and the slag lands at full size. A broken shield protects nothing until a crew repairs it. A shield that was built or moved protects nothing until it is set up.
 - **Slag that lands** hurts every exposed crew within its blast, and the pad if the blast reaches it, unless a working shield covers them. The shield loses nothing by that, unless `blast_damage_per_size` is in `shields.json`. That is a trial, and off for now. With it, a shield that keeps a blast from something loses that much for each size, once for each piece of slag. It then saves everything else it covers from that piece before another shield has to pay. If that is all it has left, it breaks and lets the blast through, unless another shield covers the same place.
@@ -31,6 +31,7 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 - **Buildings** are off for now. They stand on whole tiles, are paid for at once, and are finished after a while without a crew. They never block a crew's way, and shields may stand over them. Slag hurts a building if its blast reaches any part of it, unless a working shield covers the middle. One with no health left is broken, and stays there until a crew repairs it or the player removes it. Slag may land on one, and leaves its metal there.
 - **Weather** changes how one fall is played. It is off for now, with `"on": false` in `weather.json`. The player hears of it a whole fall ahead, as the calm of the previous fall begins. It arrives with the warning and lasts to the end of the salvage. The only kind so far is `acid_fog`: once a second it hurts every crew that is outside, unless a working shield covers it. The shelter is safe, and heals. Weather changes neither where slag lands nor how much.
 - **Goods and belts** are off for now, and need buildings to be on. A drill digs goods out of the deposit it stands on, a workshop turns goods into others, and the pad keeps some. Belts carry goods from one building to the next, or to the pad. They run from tile to tile along the sides, over the same steps in height as a crew, and round buildings. They may cross, and never block a crew, but nothing can be built on them. A building shares what it makes evenly between the belts that leave it. Slag cuts a belt only with a direct hit, in one place, unless a working shield covers that place. Nothing moves on a cut belt until a crew has mended every cut. A building that is broken or not finished stands still and keeps its goods. With scouting on, belts cross only ground that has been seen, and a deposit shows once its place has been seen.
+- **Questions** wait for an answer during some calms. They are off for now. In the house vote, two crews each propose a rule that replaces the price of shields and treatment for the rest of the run. In the audit, the player stakes metal that some falls in a row pass with no crew down, no shield broken, the pad unhurt, and at least one crew out of the shelter from the start of each fall to its end. A crew on its way to the shelter is still out. If they do, the next shield built needs no rare metal. Turning a question down, or not answering, changes nothing.
 - **The run ends** when the pad has no health left, or after the salvage of the last fall. Nothing changes after that, not even `step`.
 
 ## Commands in
@@ -50,6 +51,7 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 {"step":130,"type":"lay_belt","from":1,"to":2,"bend_x":10000,"bend_y":9900}
 {"step":1305,"type":"repair_belt","crew":1,"belt":2}
 {"step":1390,"type":"remove_belt","belt":1}
+{"step":0,"type":"answer_question","question":"house_vote","answer":"walls_first"}
 ```
 
 - `step` is the step the simulation is on now, from the snapshot.
@@ -75,6 +77,7 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 | `lay_belt` | `from`, `to`, and both or neither of `bend_x`, `bend_y` | Pays for a belt between two buildings. `to` is `null` for the landing pad. It takes the shortest route, through the bend if there is one. Allowed only in the calm and the warning. |
 | `repair_belt` | `crew`, `belt` | Sends a crew to mend every cut in a belt, the nearest first. |
 | `remove_belt` | `belt` | Takes a belt up and gives back `refund_percent` of its metal, or nothing if it is cut. |
+| `answer_question` | `question`, `answer` | Answers the question that is open. `question` is `house_vote` or `audit`. `answer` is the name of a rule from the vote, or `stake` to take the audit. `neither` turns either down. |
 
 A new order to a crew replaces the old one.
 
@@ -126,6 +129,11 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 {"step":780,"type":"deposit_empty","building":1,"x":10496,"y":7936,"goods":"sulphur"}
 {"step":1146,"type":"belt_cut","belt":1,"zone":4,"x":10624,"y":8320,"size":3}
 {"step":1390,"type":"belt_removed","belt":1,"x":10112,"y":9856,"metal":0}
+{"step":700,"type":"question_asked","question":"house_vote","ends_at_step":800}
+{"step":710,"type":"question_answered","question":"house_vote","answer":"walls_first","metal_paid":0}
+{"step":800,"type":"question_lapsed","question":"house_vote"}
+{"step":1700,"type":"audit_failed","reason":"nobody_outside","crew":null,"shield":null}
+{"step":2000,"type":"audit_passed"}
 ```
 
 | Type | When |
@@ -171,10 +179,15 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | `deposit_empty` | A drill has dug up the last of its deposit. |
 | `order_refused` | `reason` is one of those below. |
 | `run_ended` | `outcome` is `survived` or `pad_lost`. `rare_metal` is what is left, which is the score, and `rare_metal_gathered` is everything gathered since the start. Nothing happens after it. |
+| `question_asked` | As calm begins, after any `crew_awaits_treatment`. It can be answered until `ends_at_step`, when calm ends. |
+| `question_answered` | The player answered, and paid `metal_paid`. |
+| `question_lapsed` | Calm ended without an answer, which means the same as `neither`. |
+| `audit_failed` | The player lost the stake. `reason` is `crew_down`, `pad_hurt`, `shield_failed` or `nobody_outside`. `crew` is the crew that is down, or `null`, and `shield` is the shield that broke, or `null`. If a broken shield let the pad or a crew be hurt, the reason is the shield. |
+| `audit_passed` | The last fall of the audit ended, and the prize waits. |
 
 `cover` is `none` when no shield reached that far, `broken` when one was broken earlier, `setting_up` when one was not ready in time, and `failed` when this slag broke it.
 
-Reasons for `order_refused`: `wrong_step`, `run_over`, `outside_map`, `no_such_crew`, `no_such_pile`, `no_such_shield`, `crew_down`, `crew_not_down`, `not_calm`, `nothing_to_repair`, `not_enough_metal`, `not_enough_rare_metal`, `not_seen`, `no_such_kind`, `no_such_building`, `tile_taken` (by another building, a belt or the pad), `bad_ground` (molten slag, or too steep), `no_deposit` (for a drill), `no_such_belt`, `wrong_goods` (the first building makes nothing that the second takes), `no_route`, `not_now` (no belts in a fall or the salvage), `no_way_there` and `not_understood`. `not_seen` is for a shield, a building or the bend of a belt on ground nobody has seen. A pile nobody has found gives `no_such_pile`. `no_way_there` comes only with `walk_around`, for a place no crew can walk to. `not_understood` covers an unknown type, a missing field, a fraction or a number that is far too large, and means a bug in the interface.
+Reasons for `order_refused`: `wrong_step`, `run_over`, `outside_map`, `no_such_crew`, `no_such_pile`, `no_such_shield`, `crew_down`, `crew_not_down`, `not_calm`, `nothing_to_repair`, `not_enough_metal`, `not_enough_rare_metal`, `not_seen`, `no_such_kind`, `no_such_building`, `tile_taken` (by another building, a belt or the pad), `bad_ground` (molten slag, or too steep), `no_deposit` (for a drill), `no_such_belt`, `wrong_goods` (the first building makes nothing that the second takes), `no_route`, `not_now` (no belts in a fall or the salvage), `no_way_there`, `no_such_question` (it is not open), `no_such_answer` and `not_understood`. `not_seen` is for a shield, a building or the bend of a belt on ground nobody has seen. A pile nobody has found gives `no_such_pile`. `no_way_there` comes only with `walk_around`, for a place no crew can walk to. `not_understood` covers an unknown type, a missing field, a fraction or a number that is far too large, and means a bug in the interface.
 
 ## State snapshot
 
@@ -249,6 +262,20 @@ For a preview under the player's finger, `building_spot(kind, x, y)` on `Slagfal
 - `belts` is what has been laid. `route` holds both ends and every corner, so draw straight lines between them. `tiles` is the length between the two buildings, and `cuts` holds the middle of each tile where it is cut. `goods_an_hour` is what it carries now, and `refund` is the metal that taking it up would give back now. The simulation does not know where each item is, so items on a belt are only for show.
 
 While the player drags a belt, `belt_route(from, to, bend)` on `SlagfallSim` gives the `route`, `tiles` and `metal` it would have. `refused` is the reason an order to lay it now would be refused, or `null`. `to` is `null` for the pad, and `bend` is a `Vector2i` or `null`. The route is there even when there is too little metal or it is the wrong moment. `belt_ends(from)` lists what a belt from this building could go to, with `null` for the pad. Neither changes anything.
+
+### Questions
+
+`questions` is in the snapshot only while the feature is on. This is the vote as it waits for an answer:
+
+```json
+{"open":{"question":"house_vote","rules":[{"answer":"walls_first","crew":3,"shield_metal_cost":15,"shield_rare_metal_cost":5,"treatment_cost":8},{"answer":"medicine_first","crew":2,"shield_metal_cost":25,"shield_rare_metal_cost":15,"treatment_cost":2}]},"house_rule":null,"audit":null}
+```
+
+- `open` is `null` when nothing waits. In the vote, each rule has the `answer` that chooses it, the `crew` that proposes it, and what the next shield and a treatment would cost under it. For the audit it is `{"question":"audit","stake_metal":60,"first_fall":4,"last_fall":5}`.
+- `house_rule` is the name of the chosen rule, or `null`. The prices elsewhere in the snapshot already follow it.
+- `audit` is `null`, `{"state":"running","first_fall":4,"last_fall":5}` or `{"state":"prize_waiting"}`. While the prize waits, `shield_rare_metal_cost` is 0.
+
+The game does not stop for a question, so the interface may leave one out, for example in a player's first run.
 
 ## Saved runs
 

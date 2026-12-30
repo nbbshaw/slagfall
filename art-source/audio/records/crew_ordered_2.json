@@ -1,0 +1,18 @@
+{
+ "file": "crew_ordered_2.wav",
+ "description": "TrackType: SFX, A radio handset button pressed and released. Small mechanical click, realistic field recording, close, clean, high quality sound effect",
+ "model": "stable-audio-3-medium",
+ "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+ "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+ "seed": 862,
+ "settings": {
+  "steps": 8,
+  "cfg": 1.0,
+  "dit_precision": "w8a8",
+  "decoder": "same-l",
+  "decoder_precision": "w8a8",
+  "seconds": 1
+ },
+ "model_licence": "Stability AI Community License",
+ "edited": "cut to 0.03-0.40 s of the original, with a short fade at the end"
+}

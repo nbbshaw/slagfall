@@ -43,7 +43,7 @@ fn a_region_ends_up_the_same_however_its_time_is_divided() {
     for seed in 0..60 {
         let mut random = Random(seed);
         let (drills, workshops) = (random.between(1, 4), random.between(0, 6));
-        let layout = Layout::random(&mut random, drills, workshops);
+        let layout = Layout::random(&mut random, drills, workshops, 2);
         let mut watched = layout.build();
         let mut away = watched.clone();
         let mut visited = watched.clone();
@@ -95,13 +95,19 @@ fn read_everything(region: &Region) {
 fn nothing_appears_or_disappears() {
     for seed in 0..60 {
         let mut random = Random(seed);
-        let layout = Layout::random(&mut random, 3, 6);
+        let layout = Layout::random(&mut random, 3, 6, 2);
         let mut region = layout.build();
         let mut worth: Vec<u32> = Vec::new();
         for plan in &layout.plans {
-            if let Plan::Maker { takes, .. } = plan {
+            if let Plan::Maker { takes, makes, .. } = plan {
                 let inside = takes.iter().map(|&(good, n)| n * worth[good.0 as usize]);
-                worth.push(inside.sum::<u32>().max(1));
+                let inside: u32 = inside.sum();
+                // Raw goods count 64, so that halving it for each of six workshops is exact.
+                worth.push(if takes.is_empty() {
+                    64
+                } else {
+                    inside / makes.1
+                });
             }
         }
         let endless = |plan: &Plan| matches!(plan, Plan::Maker { takes, deposit: None, .. } if takes.is_empty());
@@ -111,12 +117,9 @@ fn nothing_appears_or_disappears() {
         let total = |region: &Region| {
             let (mut whole, mut partly) = (0, 0);
             for &id in &region.sites {
-                whole += region
-                    .production
-                    .deposit(id)
-                    .unwrap()
-                    .map_or(0, Deposit::goods);
-                partly += 1;
+                let left = region.production.deposit(id).unwrap();
+                whole += 64 * left.map_or(0, Deposit::goods);
+                partly += 64;
                 for (good, worth) in worth.iter().enumerate() {
                     if let Ok(goods) = region.production.goods(id, Good(good as u16)) {
                         whole += goods * worth;
@@ -136,38 +139,43 @@ fn nothing_appears_or_disappears() {
     }
 }
 
-/// Compares deliveries to the pad with a model in which every item moves by itself.
+/// Compares deliveries to the pad with a model in which every item moves by itself. Goods on
+/// their way and half-finished batches make a difference, and where goods come two at a time,
+/// belts share them out less evenly there.
 #[test]
 fn deliveries_match_a_model_with_every_item_on_its_belt() {
-    let (mut calculated, mut counted, mut apart, mut worst) = (0, 0, 0, (0, 0, 0));
-    for seed in 0..40 {
-        let mut random = Random(seed);
-        let layout = Layout::random(&mut random, 3, 4);
-        let mut region = layout.build();
-        let mut items = Items::new(&layout);
-        for (step, belt, cut) in cuts(&mut random, layout.lines.len(), 10) {
-            region.production.advance_to(step);
-            items.advance_to(step);
-            region.production.set_cut(region.belts[belt], cut).unwrap();
-            items.set_cut(belt, cut);
+    // The second number is how many goods in a thousand may arrive as another kind, and the third
+    // is how many of one kind in one region.
+    for (most_made, may_differ, worst_may) in [(1, 20, 30), (2, 40, 50)] {
+        let (mut calculated, mut counted, mut apart, mut worst) = (0, 0, 0, 0);
+        for seed in 0..40 {
+            let mut random = Random(seed);
+            let layout = Layout::random(&mut random, 3, 4, most_made);
+            let mut region = layout.build();
+            let mut items = Items::new(&layout);
+            for (step, belt, cut) in cuts(&mut random, layout.lines.len(), 10) {
+                region.production.advance_to(step);
+                items.advance_to(step);
+                region.production.set_cut(region.belts[belt], cut).unwrap();
+                items.set_cut(belt, cut);
+            }
+            region.production.advance_to(19_500);
+            items.advance_to(19_500);
+            let pad = layout.pad();
+            for good in (0..pad as u16).map(Good) {
+                let one = region.production.goods(region.sites[pad], good).unwrap();
+                let other = items.goods(pad, good);
+                calculated += one;
+                counted += other;
+                apart += one.abs_diff(other);
+                worst = worst.max(one.abs_diff(other));
+            }
         }
-        region.production.advance_to(19_500);
-        items.advance_to(19_500);
-        let pad = layout.pad();
-        for good in (0..pad as u16).map(Good) {
-            let one = region.production.goods(region.sites[pad], good).unwrap();
-            let other = items.goods(pad, good);
-            calculated += one;
-            counted += other;
-            apart += one.abs_diff(other);
-            worst = worst.max((one.abs_diff(other), one, other));
-        }
+        println!("{most_made} at most: calculated {calculated}, counted {counted}, apart {apart}");
+        assert!(calculated.abs_diff(counted) * 100 < counted);
+        assert!(apart * 1_000 < counted * may_differ, "{apart} of {counted}");
+        assert!(worst <= worst_may, "{worst}");
     }
-    println!("calculated {calculated}, counted {counted}, apart {apart}, worst {worst:?}");
-    // Goods on their way and half-finished batches are the difference.
-    assert!(calculated.abs_diff(counted) * 100 < counted);
-    assert!(apart * 50 < counted, "{apart} of {counted}");
-    assert!(worst.0 <= 30, "{worst:?}");
 }
 
 #[test]
@@ -330,7 +338,7 @@ fn a_deposit_can_be_passed_from_drill_to_drill() {
 #[test]
 fn no_changed_number_in_a_save_can_cause_a_crash() {
     let mut random = Random(5);
-    let layout = Layout::random(&mut random, 3, 3);
+    let layout = Layout::random(&mut random, 3, 3, 2);
     let mut region = layout.build();
     region.production.advance_to(1_234);
     let saved = serde_json::to_value(&region.production).unwrap();
@@ -373,4 +381,94 @@ fn find_numbers(value: &serde_json::Value, place: String, found: &mut Vec<String
         }
         _ => {}
     }
+}
+
+#[test]
+fn a_building_names_the_goods_it_lacks_and_not_those_it_is_full_of() {
+    let mut production = Production::new(0);
+    let mine = production.add_site(drill(None)).unwrap();
+    let shop = Plan::Maker {
+        takes: vec![(SULPHUR, 1), (CABLE, 1)],
+        makes: (POWDER, 1),
+        batch_seconds: 5,
+        holds: 20,
+        deposit: None,
+    };
+    let shop = production.add_site(shop).unwrap();
+    production.add_belt(mine, shop, SULPHUR, 60).unwrap();
+    production.advance_to(5_000);
+    assert_eq!(production.goods(shop, SULPHUR), Ok(20));
+    assert_eq!(production.working(shop), Ok(Working::Short(CABLE)));
+}
+
+#[test]
+fn a_belt_carries_what_a_blocked_one_beside_it_leaves_and_then_stays_steady() {
+    let mut production = Production::new(0);
+    let mine = production.add_site(drill(None)).unwrap();
+    let store = production.add_site(pad(100_000)).unwrap();
+    let shop = production.add_site(workshop(5)).unwrap();
+    let steady = production.add_belt(mine, store, SULPHUR, 60).unwrap();
+    production.add_belt(mine, shop, SULPHUR, 60).unwrap();
+    // Nothing takes the powder away, so the workshop fills up.
+    production.advance_to(20_000);
+    assert_eq!(production.goods(shop, POWDER), Ok(20));
+    assert_eq!(production.goods_an_hour(steady), Ok(720));
+    // The next change is when the pad is full, at one in 50 steps.
+    assert!(production.next_change().unwrap() > 4_000_000);
+}
+
+/// The workshop is full of sulphur but has no cable, so it is only found to be blocked after the
+/// goods have been shared out.
+#[test]
+fn a_belt_beside_a_workshop_that_lacks_other_goods_stays_steady() {
+    for pads_in_a_row in [1, 8] {
+        let mut production = Production::new(0);
+        let mine = production.add_site(drill(None)).unwrap();
+        let shop = Plan::Maker {
+            takes: vec![(SULPHUR, 1), (CABLE, 1)],
+            makes: (POWDER, 1),
+            batch_seconds: 5,
+            holds: 20,
+            deposit: None,
+        };
+        let shop = production.add_site(shop).unwrap();
+        production.add_belt(mine, shop, SULPHUR, 60).unwrap();
+        let mut last = mine;
+        let mut belts = Vec::new();
+        for number in 1..=pads_in_a_row {
+            let holds = if number == pads_in_a_row { 100_000 } else { 20 };
+            let next = production.add_site(pad(holds)).unwrap();
+            belts.push(production.add_belt(last, next, SULPHUR, 60).unwrap());
+            last = next;
+        }
+        production.advance_to(20_000);
+        let mut changes = 0;
+        while let Some(change) = production.next_change()
+            && change < 120_000
+        {
+            production.advance_to(change);
+            changes += 1;
+        }
+        assert!(changes <= 2, "{changes} changes with {pads_in_a_row}");
+        for &belt in &belts {
+            assert_eq!(production.goods_an_hour(belt), Ok(720));
+        }
+    }
+}
+
+#[test]
+fn a_drill_that_makes_several_at_a_time_digs_its_whole_deposit() {
+    let mut production = Production::new(0);
+    let mut plan = drill(Some(120));
+    if let Plan::Maker { makes, .. } = &mut plan {
+        makes.1 = 3;
+    }
+    let mine = production.add_site(plan).unwrap();
+    let store = production.add_site(pad(500)).unwrap();
+    production.add_belt(mine, store, SULPHUR, 60).unwrap();
+    assert_eq!(production.deposit(mine), Ok(Some(Deposit::new(120))));
+    production.advance_to(1_000);
+    assert_eq!(production.goods(store, SULPHUR), Ok(60));
+    production.advance_to(10_000);
+    assert_eq!(production.goods(store, SULPHUR), Ok(120));
 }

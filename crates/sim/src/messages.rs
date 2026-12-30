@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::buildings::{BuildingEvent, BuildingOrder, BuildingsView};
 use crate::chains::{ChainEvent, ChainOrder, ChainsView};
 use crate::people::{PeopleEvent, PersonView};
+use crate::questions::{QuestionEvent, QuestionOrder, QuestionsView};
 use crate::scouting::{ScoutingEvent, ScoutingView};
 use crate::weather::{WeatherEvent, WeatherView};
 
@@ -55,6 +56,8 @@ pub enum Order {
     Buildings(BuildingOrder),
     #[serde(untagged)]
     Chains(ChainOrder),
+    #[serde(untagged)]
+    Questions(QuestionOrder),
 }
 
 /// One thing that happened, for the game to show or play a sound for.
@@ -238,6 +241,8 @@ pub enum EventKind {
     Weather(WeatherEvent),
     #[serde(untagged)]
     Chains(ChainEvent),
+    #[serde(untagged)]
+    Questions(QuestionEvent),
 }
 
 /// Why a shield did not save something.
@@ -308,6 +313,8 @@ pub enum RefusedReason {
     /// Belts are not laid during a fall or the salvage.
     NotNow,
     NoWayThere,
+    NoSuchQuestion,
+    NoSuchAnswer,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -389,6 +396,9 @@ pub struct Snapshot {
     /// `None` while chains are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub chains: Option<ChainsView>,
+    /// `None` while questions are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub questions: Option<QuestionsView>,
 }
 
 /// Harm done by slag of size 1. Size 2 does twice as much, and so on.
