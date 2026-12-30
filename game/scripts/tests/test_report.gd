@@ -1,0 +1,111 @@
+extends "screen_test.gd"
+## What the player is told after a fall and at the end of a run.
+
+
+func test_report() -> void:
+	var sim := _new_paused_run()
+	_sim.event_received.emit({"type": "phase_started", "step": 1, "phase": "warning", "fall": 1, "ends_at_step": 9})
+	_sim.event_received.emit({"type": "shield_held", "step": 1, "shield": 1, "zone": 1, "x": 0, "y": 0, "size": 1,
+			"damage": 35, "health": 65})
+	_sim.event_received.emit({"type": "crew_hurt", "step": 2, "crew": 1, "zone": 2, "x": 0, "y": 0, "size": 3,
+			"damage": 120, "health": 0, "cover": "setting_up", "shield": 1})
+	_sim.event_received.emit({"type": "pad_damaged", "step": 2, "zone": 3, "x": 0, "y": 0, "size": 2,
+			"damage": 30, "health": 70, "cover": "none", "shield": null})
+	_sim.event_received.emit({"type": "crew_saved", "step": 2, "crew": 2, "reason": "shield", "shield": 1, "zone": 3,
+			"x": 0, "y": 0, "size": 2})
+	_sim.event_received.emit({"type": "crew_saved", "step": 2, "crew": 3, "reason": "shelter", "shield": null, "zone": 3,
+			"x": 0, "y": 0, "size": 2})
+	_check(not _control("ReportPanel").visible, "the report waits for the fall to end")
+	_sim.event_received.emit({"type": "phase_started", "step": 3, "phase": "salvage", "fall": 1, "ends_at_step": 9})
+	_check(_control("ReportPanel").visible, "each fall ends with a report")
+	var report := _text("ReportText")
+	_check("Anvil was knocked out by large slag: the shield there was still setting up." in report, "it says why a crew was hurt")
+	_check("The pad lost 30 health to medium slag: no shield reached that far." in report, "it says why the pad was hit")
+	_check("Shields saved Bellows." in report, "it says what shields saved")
+	_check("Sheltering saved Crucible." in report, "it does not credit a shield for a sheltered crew")
+	_check("stopped 1 piece" in report, "it says what shields did")
+	_check("2 losses" in _text("ReportTitle"), "its title sums it up")
+	orders.toggle_crew(1)
+	sim.command = {}
+	for frame in 2:
+		await tree.process_frame
+	await _tap(_centre("ReportScroll"))
+	await _tap(_centre("Phase"))
+	_check(sim.command.is_empty(), "taps on the panels do not reach the map")
+	orders.clear()
+	await tree.process_frame
+	await tree.process_frame
+	await _tap(_centre("ReportButton"))
+	_check(not _control("ReportPanel").visible, "the report can be closed")
+
+	_sim.event_received.emit({"type": "phase_started", "step": 1, "phase": "warning", "fall": 2, "ends_at_step": 9})
+	_sim.event_received.emit({"type": "shield_failed", "step": 1, "shield": 1, "zone": 1, "x": 0, "y": 0, "size": 2,
+			"damage": 20})
+	tree.root.size = Vector2i(640, 360)
+	await tree.process_frame
+	_sim.event_received.emit({"type": "phase_started", "step": 3, "phase": "salvage", "fall": 2, "ends_at_step": 9})
+	_check("shield broke" in _text("ReportText"), "a broken shield counts as a loss")
+	_check(not _control("ReportText").is_visible_in_tree(), "a low screen starts with one line")
+	for width: int in [800, 640]:
+		tree.root.size = Vector2i(width, 360)
+		for frame in 3:
+			await tree.process_frame
+		_check(_control("ReportPanel").size.y < 90, "the closed report stays low at %d wide, not %d" % [width, _control("ReportPanel").size.y])
+		for part: String in ["ReportPanel", "Pause", "Crews", "Shelter", "BuildShield"]:
+			_check(not _control(part).is_visible_in_tree()
+					or Rect2(0, 0, width, 360).encloses(_control(part).get_global_rect()),
+					"%s stays on a screen %d wide, not at %s" % [part, width, _control(part).get_global_rect()])
+	await _tap(_centre("ReportButton"))
+	_check(_control("ReportText").is_visible_in_tree(), "the line opens into the report")
+	await _test_report_scrolls()
+	tree.root.size = Vector2i(1280, 720)
+	await tree.process_frame
+
+	_sim.event_received.emit({"type": "phase_started", "step": 3, "phase": "warning", "fall": 3, "ends_at_step": 9})
+	for hit: Array in [[20, "broken"], [20, "broken"], [10, "none"]]:
+		_sim.event_received.emit({"type": "pad_damaged", "step": 3, "zone": 3, "x": 0, "y": 0, "size": 1,
+				"damage": hit[0], "health": 0, "cover": hit[1], "shield": null})
+	_sim.event_received.emit({"type": "crew_hurt", "step": 3, "crew": 1, "zone": 2, "x": 0, "y": 0, "size": 1,
+			"damage": 5, "health": 95, "cover": "none", "shield": null})
+	sim.state.outcome = "pad_lost"
+	_sim.set_paused(false)
+	_sim.event_received.emit({"type": "run_ended", "step": 4, "outcome": "pad_lost", "fall": 3, "rare_metal": 4,
+			"rare_metal_gathered": 13})
+	var end := _text("ReportText")
+	_check("4 rare metal, of 13" in end, "the end shows the score")
+	_check("Fall 1 took 30 health from the pad: no shield reached that far." in end, "the end remembers earlier falls")
+	_check("Fall 2" not in end, "it leaves out a fall that did not hurt the pad")
+	_check("Fall 3 took 50 health from the pad: the shield there was already broken, and no shield reached that far."
+			in end, "it adds up what one fall did, with each reason once")
+	_check("The pad lost" not in end and "Anvil lost 5" in end, "it tells the rest of the last fall once")
+	_check("lost in fall 3" in _text("ReportTitle"), "the end says how the run went")
+	_check(_sim.paused, "the run stops at its end")
+	await _press_key(KEY_SPACE)
+	_check("over" in _text("Notice"), "Pause after the end says why it does nothing")
+	await tree.process_frame
+	await _tap(_centre("ReportButton"))
+	_check(not _control("ReportPanel").visible and not _sim.paused, "Play again starts a new run")
+	_sim.event_received.emit({"type": "run_ended", "step": 4, "outcome": "survived", "fall": 6, "rare_metal": 4,
+			"rare_metal_gathered": 13})
+	_check("never hurt" in _text("ReportText"), "a new run forgets the last one's losses")
+	_sim.start(1)
+	_sim.set_paused(true)
+
+
+func _test_report_scrolls() -> void:
+	hud.report.show_report("Fall 2", "One line.\n".repeat(20), false)
+	var scroll: ScrollContainer = _control("ReportScroll")
+	hud.report.open(true)
+	for frame in 3:
+		await tree.process_frame
+	var place := _camera.position
+	# Lets the engine treat this computer as one with a touch screen.
+	Input.emulate_touch_from_mouse = true
+	var from := scroll.get_global_rect().get_center()
+	await _touch(0, from, true)
+	for move in range(1, 6):
+		await _slide(0, from + Vector2(0, -8 * move), Vector2(0, -8))
+	await _touch(0, from + Vector2(0, -40), false)
+	Input.emulate_touch_from_mouse = false
+	_check(scroll.scroll_vertical > 0, "a finger scrolls the report")
+	_check(_camera.position == place, "scrolling the report leaves the map alone")

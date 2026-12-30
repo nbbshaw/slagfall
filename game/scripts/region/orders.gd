@@ -62,13 +62,14 @@ func toggle_crew(id: int) -> void:
 	_choose(Choice.CREW, id)
 	var crew := _find(_snapshot.crews, id)
 	if _snapshot.outcome != null:
-		notice_wanted.emit("This run is over.")
+		notice_wanted.emit(tr("screen.refused.run_over"))
 	elif crew.can_be_treated:
-		notice_wanted.emit("%s is down. Treat it for %d rare metal." % [crew.name, _snapshot.treatment_cost])
+		notice_wanted.emit(tr("screen.crew.chosen_treatable").format(
+				{"crew": crew.name, "rare": _snapshot.treatment_cost}))
 	elif crew.health == 0:
-		notice_wanted.emit("%s is down, and can be treated once it is calm." % crew.name)
+		notice_wanted.emit(tr("screen.crew.chosen_down").format({"crew": crew.name}))
 	else:
-		notice_wanted.emit("%s: tap ground, metal, a shield or the pad." % crew.name)
+		notice_wanted.emit(tr("screen.crew.chosen").format({"crew": crew.name}))
 
 
 ## Waits for a tap on the ground to build a shield, or stops waiting.
@@ -77,7 +78,7 @@ func toggle_new_shield() -> void:
 		clear()
 		return
 	_choose(Choice.NEW_SHIELD, 0)
-	notice_wanted.emit("Tap where to build the shield.")
+	notice_wanted.emit(tr("screen.shield.tap_to_build"))
 
 
 func shelter() -> void:
@@ -96,7 +97,7 @@ func repair_pad() -> void:
 func repair_shield() -> void:
 	var crew := _find(_snapshot.get("crews", []), chosen_crew())
 	if crew.is_empty():
-		notice_wanted.emit("Choose a crew first.")
+		notice_wanted.emit(tr("screen.crew.choose"))
 		return
 	var closest := 0
 	var least := INF
@@ -106,7 +107,7 @@ func repair_shield() -> void:
 			least = distance
 			closest = shield.id
 	if closest == 0:
-		notice_wanted.emit("No shield is damaged.")
+		notice_wanted.emit(tr("screen.shield.none_damaged"))
 	else:
 		_order_crew({"type": "repair_shield", "shield": closest})
 
@@ -136,7 +137,7 @@ func _tap_with_shield(at: Vector2i, tapped: Vector2, to_screen: Callable) -> voi
 	var crew := _nearest(_crews_in_sight(), tapped, to_screen, ORDER_REACH)
 	if not _nearest([_find(_snapshot.shields, shield)], tapped, to_screen, ORDER_REACH).is_empty():
 		clear()
-		notice_wanted.emit("The shield stays where it is.")
+		notice_wanted.emit(tr("screen.shield.stays"))
 	elif not crew.is_empty():
 		toggle_crew(crew.id)
 	else:
@@ -182,7 +183,7 @@ func _tap_with_nothing(tapped: Vector2, to_screen: Callable) -> bool:
 		toggle_crew(crew.id)
 	elif closest == shield:
 		_choose(Choice.SHIELD, shield.id)
-		notice_wanted.emit("Tap where to move it. It must set up again before it works.")
+		notice_wanted.emit(tr("screen.shield.tap_to_move"))
 	else:
 		notice_wanted.emit(_describe(pile))
 	return true
@@ -190,11 +191,13 @@ func _tap_with_nothing(tapped: Vector2, to_screen: Callable) -> bool:
 
 ## What a pile holds, and what cooling will soon take from it.
 func _describe(pile: Dictionary) -> String:
-	var text := "%d metal and %d rare metal." % [pile.metal, pile.rare_metal]
-	if pile.cools_at_step != null and pile.rare_metal_after_cooling < pile.rare_metal:
-		text += " Only %d rare in %d seconds, as it cools." % [pile.rare_metal_after_cooling,
-				ceili(float(pile.cools_at_step - _snapshot.step) / steps_per_second)]
-	return text + " Choose a crew to gather it."
+	var cools: bool = pile.cools_at_step != null and pile.rare_metal_after_cooling < pile.rare_metal
+	var text := tr("screen.pile.cooling" if cools else "screen.pile.steady")
+	var words := {"metal": pile.metal, "rare": pile.rare_metal}
+	if cools:
+		words["rare_later"] = pile.rare_metal_after_cooling
+		words["seconds"] = ceili(float(pile.cools_at_step - _snapshot.step) / steps_per_second)
+	return text.format(words)
 
 
 ## Crews that can be touched. A sheltered crew is out of sight, and has its button.
@@ -215,7 +218,7 @@ func _nearest(things: Array, tapped: Vector2, to_screen: Callable, reach: float)
 
 func _order_crew(command: Dictionary) -> void:
 	if choice != Choice.CREW:
-		notice_wanted.emit("Choose a crew first.")
+		notice_wanted.emit(tr("screen.crew.choose"))
 		return
 	command["crew"] = chosen
 	_give(command)

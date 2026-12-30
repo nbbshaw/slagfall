@@ -1,0 +1,52 @@
+# How the interface is put together
+
+The game shows one screen at a time. `game/scenes/main.tscn` only switches between them.
+
+| Part | Where |
+| --- | --- |
+| Screen switcher | `game/scripts/main.gd` |
+| The region screen, with its map, panels and orders | `game/scenes/region/`, `game/scripts/region/` |
+| What every screen shares: theme, safe area, text size, motion | `game/scenes/ui/`, `game/scripts/ui/` |
+| Words | `game/text/` |
+| Tests | `game/scripts/tests/` |
+
+`game/scenes/main.tscn`, `game/scripts/main.gd` and `game/project.godot` are shared by every screen. Ask the interface lead before you change them, and keep the change small.
+
+## Add a screen
+
+1. Give it its own folder in `game/scenes/` and `game/scripts/`. Put its controls inside a `MarginContainer` with `safe_area.gd`.
+2. Add one line to `SCREENS` in `main.gd`.
+3. To open another screen, give the root a signal `screen_wanted(id: StringName)` and send it.
+
+## Add a panel to the region screen
+
+1. Make one scene and one script for it. It shows what it is told, and sends a signal when something is pressed.
+2. Place it in `hud.tscn`, and give `hud.gd` a variable for it. `hud.gd` decides which panels share the screen.
+3. Connect its signals in `region_screen.gd`.
+
+Only `sim_link.gd` talks to the Rust simulation. Game rules stay in Rust.
+
+## Words
+
+- No text is written into a script or scene. It has a key, such as `screen.pace.pause`, in a CSV file in `game/text/`. A new screen gets its own file, listed under `locale/translations` in `project.godot`.
+- Use `tr("key").format({"crew": name})`, with a name for every blank. Never build a sentence from pieces, because other languages order them differently.
+- For a number that changes the sentence, use `tr_n` and the `?plural` column, as `screen.report.loss` does.
+- The `_notes` column is for translators.
+
+The first import of a fresh copy prints "Cannot open file" for each translation, because Godot looks for them before it has made them. It then carries on.
+
+## Sizes, keys and movement
+
+- Text sizes are in `theme.tres`. Use a type such as `SmallLabel` or `TitleLabel` instead of a size of your own. `TextSize.apply` changes all of them at once.
+- Buttons are at least 48 by 48, and use the focus mode "Accessibility" so that a screen reader can reach them.
+- Keys are actions in the project settings, such as `pause` or `map_left`. Never read a key directly.
+- Ask `Motion.reduced` before anything moves, spreads or flashes.
+- Ask `Looks.models` before drawing a finished model or effect. While it is off, the map keeps its plain shapes.
+
+## Tests
+
+`run_tests.gd` runs every file named `test_*.gd` in its folder, each with a fresh game. For a new area, add a file that starts with `extends "screen_test.gd"`. Functions whose names start with `test_` are run from top to bottom. To run one area:
+
+```
+godot --headless --path game --script res://scripts/tests/run_tests.gd -- report
+```

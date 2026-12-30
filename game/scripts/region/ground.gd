@@ -59,6 +59,9 @@ func mark(tile: Vector2i) -> void:
 	_marker.visible = true
 	if _pulse:
 		_pulse.kill()
+		_marker.scale = Vector3.ONE
+	if Motion.reduced:
+		return
 	_marker.scale = Vector3.ONE * 1.8
 	_pulse = create_tween()
 	_pulse.tween_property(_marker, "scale", Vector3.ONE, 0.2).set_ease(Tween.EASE_OUT)

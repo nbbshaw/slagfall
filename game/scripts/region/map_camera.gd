@@ -4,7 +4,7 @@ extends Camera3D
 ##
 ## Touch: drag to move, pinch to zoom, tap to choose.
 ## Mouse: drag with any button to move, wheel to zoom, left click to choose.
-## Keyboard: arrows or WASD to move, plus and minus to zoom.
+## Keyboard: the map_ actions in the project settings, such as arrows or WASD to move.
 
 signal ground_tapped(point: Vector3)
 
@@ -73,13 +73,13 @@ func _process(delta: float) -> void:
 	if get_viewport().gui_get_focus_owner() is LineEdit:
 		return
 	var move := Vector2(
-		_held(KEY_RIGHT, KEY_D) - _held(KEY_LEFT, KEY_A),
-		_held(KEY_DOWN, KEY_S) - _held(KEY_UP, KEY_W),
+		Input.get_action_raw_strength(&"map_right") - Input.get_action_raw_strength(&"map_left"),
+		Input.get_action_raw_strength(&"map_down") - Input.get_action_raw_strength(&"map_up"),
 	)
 	if move != Vector2.ZERO:
 		move = move.normalized() * _distance * KEY_PAN_SPEED * delta
 		look_at_ground(_target + Vector3(move.x, 0.0, move.y))
-	var zoom := _held(KEY_MINUS, KEY_KP_SUBTRACT) - _held(KEY_EQUAL, KEY_KP_ADD)
+	var zoom := Input.get_axis(&"map_zoom_in", &"map_zoom_out")
 	if zoom != 0.0:
 		zoom_at(get_viewport().get_visible_rect().size / 2.0, pow(KEY_ZOOM_PER_SECOND, zoom * delta))
 
@@ -164,10 +164,6 @@ func _move_and_zoom(from: Vector2, to: Vector2, factor: float) -> void:
 	_distance = clampf(_distance * factor, MIN_DISTANCE, MAX_DISTANCE)
 	look_at_ground(_target)
 	look_at_ground(_target + grabbed - ground_at(to))
-
-
-func _held(key: Key, other: Key) -> float:
-	return 1.0 if Input.is_physical_key_pressed(key) or Input.is_physical_key_pressed(other) else 0.0
 
 
 func _is_emulated(event: InputEvent) -> bool:

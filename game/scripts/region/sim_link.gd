@@ -14,7 +14,8 @@ signal command_given(command: Dictionary)
 signal event_received(event: Dictionary)
 signal pace_changed(paused: bool, speed: int)
 
-const NO_SIM := "The simulation library is not built, so nothing can run yet."
+## The key of the text for when the Rust library is not loaded.
+const NO_SIM := "screen.start.no_library"
 const SIM_CLASS := &"SlagfallSim"
 const SPEEDS: Array[int] = [1, 2, 4]
 ## After a long stall, catch up by at most this many seconds.
@@ -40,7 +41,7 @@ func is_running() -> bool:
 func start(run_seed: int) -> String:
 	var sim: Object = make_sim.call()
 	if sim == null:
-		return NO_SIM
+		return tr(NO_SIM)
 	var problem: String = sim.start(run_seed)
 	if not problem.is_empty():
 		return problem

@@ -9,6 +9,8 @@ uniform vec3 edge_colour : source_color;
 uniform float thickness = 0.2;
 /// Draws only dashes, for the outer limit of a blast.
 uniform bool dashed = false;
+/// Stripes that pass a point each second.
+uniform float speed = 0.5;
 
 const float STRIPES = 24.0;
 const float EDGE = 0.03;
@@ -19,7 +21,7 @@ void fragment() {
 	float inner = 1.0 - thickness;
 	float ring = step(inner, radius) * step(radius, 1.0);
 	float edge = max(step(1.0 - EDGE, radius), step(radius, inner + EDGE));
-	float stripe = step(0.5, fract(atan(at.y, at.x) / TAU * STRIPES + TIME * 0.5));
+	float stripe = step(0.5, fract(atan(at.y, at.x) / TAU * STRIPES + TIME * speed));
 	ALBEDO = mix(mix(stripe_colour, edge_colour, stripe * 0.7), edge_colour, edge);
 	// A faint fill, so that the whole danger area reads as one.
 	ALPHA = max(ring, 0.18 * step(radius, inner));
@@ -27,7 +29,7 @@ void fragment() {
 	if (dashed) {
 		// Each dash has a dark edge all round, to show on any ground.
 		float across = abs((radius - inner) / thickness - 0.5);
-		float along = abs(fract(atan(at.y, at.x) / TAU * STRIPES + TIME * 0.5) - 0.5);
+		float along = abs(fract(atan(at.y, at.x) / TAU * STRIPES + TIME * speed) - 0.5);
 		ALBEDO = across > 0.25 || along > 0.21 ? edge_colour : stripe_colour;
 		ALPHA = ring * step(along, 0.25);
 	}
