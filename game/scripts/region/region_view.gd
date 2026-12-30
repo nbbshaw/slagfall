@@ -68,7 +68,7 @@ func draw(part_step: float) -> void:
 	_part_step = part_step
 	for crew: CrewShape in _crews.values():
 		crew.draw(part_step)
-	if _light != null:
+	if _light != null and not FrameSaver.saving:
 		_light.show_things(_standing_things())
 	_spread_labels()
 
