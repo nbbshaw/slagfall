@@ -120,15 +120,19 @@ def salvage() -> np.ndarray:
     return layer.finish(4, 0.35, 1.0, 4500, -24)
 
 
+def save(name: str, sides: np.ndarray) -> None:
+    samples = np.round(sides.T * 32767).astype("<i2").tobytes()
+    subprocess.run(
+        ["ffmpeg", "-y", "-loglevel", "error", "-f", "s16le", "-ar", str(RATE), "-ac", "2", "-i", "-",
+         "-c:a", "libvorbis", "-q:a", "2", "-map_metadata", "-1", "-fflags", "+bitexact",
+         "-flags:a", "+bitexact", str(OUT / f"{name}.ogg")],
+        input=samples, check=True)
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     for maker in (calm, pulse, fall, salvage):
-        samples = np.round(maker().T * 32767).astype("<i2").tobytes()
-        subprocess.run(
-            ["ffmpeg", "-y", "-loglevel", "error", "-f", "s16le", "-ar", str(RATE), "-ac", "2", "-i", "-",
-             "-c:a", "libvorbis", "-q:a", "2", "-map_metadata", "-1", "-fflags", "+bitexact",
-             "-flags:a", "+bitexact", str(OUT / f"{maker.__name__}.ogg")],
-            input=samples, check=True)
+        save(maker.__name__, maker())
         print(maker.__name__)
 
 

@@ -12,6 +12,12 @@ mkdir -p dist/downloads
 # Without this list, Godot 4.8 aborts at the end of its first import when a library has classes.
 mkdir -p game/.godot
 echo "res://slagfall.gdextension" > game/.godot/extension_list.cfg
+
+# Android shows this version in the phone's app details, so a tester's build can be matched to its commit.
+if [ -n "${GITHUB_SHA:-}" ]; then
+  sed -i "s|^version/name=.*|version/name=\"0.0.0-${GITHUB_SHA:0:7}\"|" game/export_presets.cfg
+fi
+
 "$godot" --headless --path game --import
 
 export_preset() { # preset, file

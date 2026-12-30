@@ -2,6 +2,8 @@ extends SceneTree
 ## Drives the main screen with real input events against a stand-in simulation.
 ## Run: godot --headless --path game --script res://scripts/tests/run_tests.gd
 
+const LOG_FOLDER := "user://test_play_logs"
+
 var _failed := 0
 var _reached_end := false
 var _errors := ErrorCounter.new()
@@ -74,11 +76,13 @@ class ErrorCounter:
 
 
 func _initialize() -> void:
+	_remove_logs()
 	OS.add_logger(_errors)
 	# The window only accepts a size once it is running.
 	await process_frame
 	root.size = Vector2i(1280, 720)
 	_main = load("res://scenes/main.tscn").instantiate()
+	(_main.get_node("PlayLog") as PlayLog).folder = LOG_FOLDER
 	root.add_child(_main)
 	_sim = _main.get_node("SimLink")
 	_camera = _main.get_node("MapCamera")
@@ -93,6 +97,10 @@ func _initialize() -> void:
 		_test_shield_orders,
 		_test_treatment,
 		_test_report,
+		_test_play_log,
+		_test_flashes,
+		_test_frame_meter,
+		_test_notice_waits,
 		_test_smooth_movement,
 		_test_fall,
 		_test_touch_camera,
@@ -107,6 +115,7 @@ func _initialize() -> void:
 		_check(_reached_end, "%s ran to its end" % test.get_method())
 	_check(_errors.count == 0, "no script errors, not %d" % _errors.count)
 
+	_remove_logs()
 	print("Failed checks: %d" % _failed)
 	quit(1 if _failed else 0)
 
@@ -125,6 +134,9 @@ func _test_run_controls() -> void:
 	_sim.make_sim = func() -> Object: return FakeSim.new()
 	await _tap(_centre("%Start"))
 	_check(_sim.is_running() and not _sim.paused, "touching Start starts a run")
+	_camera.look_at_ground(Vector3.ZERO)
+	_sim.start(1)
+	_check(_camera.ground_at(Vector2(640, 360)).distance_to(Vector3(128, 0, 128)) < 0.1, "a new run looks at the pad")
 	_check(not _hud("%Notice").visible, "starting takes away the last notice")
 	await _tap(_centre("%Pause"))
 	_check(_sim.paused, "touching Pause pauses once")
@@ -229,6 +241,17 @@ func _test_shield_orders() -> void:
 	await process_frame
 	await _tap(_centre("%BuildShield"))
 	_check(_pressed("%BuildShield"), "the shield button waits for a place")
+	await _tap(_centre("%BuildShield"))
+	orders.toggle_crew(1)
+	for frame in 2:
+		await process_frame
+	var place := _centre("%BuildShield")
+	await _tap(place)
+	for frame in 2:
+		await process_frame
+	await _tap(place)
+	_check(orders.choice == Orders.Choice.NOTHING, "a second tap in the same place puts the shield away")
+	await _tap(place)
 	await _tap(_on_screen(8192, 8192))
 	_check(sim.command.type == "build_shield", "the next tap builds, even on the pad")
 	_check(not _pressed("%BuildShield"), "one press builds one shield")
@@ -299,7 +322,7 @@ func _test_treatment() -> void:
 	_check(not _hud("%Treat").visible and _hud("%Shelter").visible, "a healthy crew takes orders")
 	sim.state.crews[0].health = 0
 	_sim.advanced.emit(sim.steps)
-	_check(_hud("%Treat").visible and not _hud("%Shelter").visible, "a crew that is down can only be treated")
+	_check(not _hud("%Treat").visible and not _hud("%Shelter").visible, "a crew that is down takes no orders")
 	orders.clear()
 	orders.toggle_crew(1)
 	_check("once it is calm" in _text("%Notice"), "it says when treatment must wait")
@@ -307,6 +330,12 @@ func _test_treatment() -> void:
 	_sim.advanced.emit(sim.steps)
 	_sim.event_received.emit({"type": "crew_awaits_treatment", "step": 1, "crew": 1, "x": 0, "y": 0, "rare_metal_cost": 5})
 	_check("Anvil is down" in _text("%Notice") and "5 rare" in _text("%Notice"), "calm says who needs treatment, and the price")
+	_sim.event_received.emit({"type": "crew_awaits_treatment", "step": 1, "crew": 2, "x": 0, "y": 0, "rare_metal_cost": 5})
+	_check("Anvil and Bellows are down" in _text("%Notice"), "it names every crew that is down")
+	_sim.event_received.emit({"type": "phase_started", "step": 1, "phase": "calm", "fall": 2, "ends_at_step": 9})
+	_sim.event_received.emit({"type": "crew_awaits_treatment", "step": 1, "crew": 2, "x": 0, "y": 0, "rare_metal_cost": 5})
+	_check("Bellows is down" in _text("%Notice"), "the next calm starts a new list")
+	_check(_hud("%Treat").visible, "a crew that can be treated has a button for it")
 	_check("5 rare" in _text("%Treat"), "the button shows the price")
 	await process_frame
 	await _tap(_centre("%Treat"))
@@ -314,6 +343,11 @@ func _test_treatment() -> void:
 	sim.refusal = "not_enough_rare_metal"
 	await _tap(_centre("%Treat"))
 	_check("Not enough rare metal" in _text("%Notice"), "a refused treatment says why")
+	sim.state.outcome = "survived"
+	_sim.advanced.emit(sim.steps)
+	orders.clear()
+	orders.toggle_crew(1)
+	_check("run is over" in _text("%Notice"), "a finished run promises no treatment")
 	_reached_end = true
 
 
@@ -376,11 +410,23 @@ func _test_report() -> void:
 	root.size = Vector2i(1280, 720)
 	await process_frame
 
+	_sim.event_received.emit({"type": "phase_started", "step": 3, "phase": "warning", "fall": 3, "ends_at_step": 9})
+	for hit: Array in [[20, "broken"], [20, "broken"], [10, "none"]]:
+		_sim.event_received.emit({"type": "pad_damaged", "step": 3, "zone": 3, "x": 0, "y": 0, "size": 1,
+				"damage": hit[0], "health": 0, "cover": hit[1], "shield": null})
+	_sim.event_received.emit({"type": "crew_hurt", "step": 3, "crew": 1, "zone": 2, "x": 0, "y": 0, "size": 1,
+			"damage": 5, "health": 95, "cover": "none", "shield": null})
 	sim.state.outcome = "pad_lost"
 	_sim.set_paused(false)
 	_sim.event_received.emit({"type": "run_ended", "step": 4, "outcome": "pad_lost", "fall": 3, "rare_metal": 4,
 			"rare_metal_gathered": 13})
-	_check("4 rare metal, of 13" in _text("%ReportText"), "the end shows the score")
+	var end := _text("%ReportText")
+	_check("4 rare metal, of 13" in end, "the end shows the score")
+	_check("Fall 1 took 30 health from the pad: no shield reached that far." in end, "the end remembers earlier falls")
+	_check("Fall 2" not in end, "it leaves out a fall that did not hurt the pad")
+	_check("Fall 3 took 50 health from the pad: the shield there was already broken, and no shield reached that far."
+			in end, "it adds up what one fall did, with each reason once")
+	_check("The pad lost" not in end and "Anvil lost 5" in end, "it tells the rest of the last fall once")
 	_check("lost in fall 3" in _text("%ReportTitle"), "the end says how the run went")
 	_check(_sim.paused, "the run stops at its end")
 	await _press_key(KEY_SPACE)
@@ -388,6 +434,11 @@ func _test_report() -> void:
 	await process_frame
 	await _tap(_centre("%ReportButton"))
 	_check(not _hud("%Report").visible and not _sim.paused, "Play again starts a new run")
+	_sim.event_received.emit({"type": "run_ended", "step": 4, "outcome": "survived", "fall": 6, "rare_metal": 4,
+			"rare_metal_gathered": 13})
+	_check("never hurt" in _text("%ReportText"), "a new run forgets the last one's losses")
+	_sim.start(1)
+	_sim.set_paused(true)
 	_reached_end = true
 
 
@@ -582,6 +633,100 @@ func _check_controls_fit(when: String) -> void:
 		_check(rect.size.x >= 48 and rect.size.y >= 48, "%s is finger sized: %s" % [control.name, when])
 		_check(root.get_visible_rect().encloses(rect), "%s is on screen: %s" % [control.name, when])
 	_check(count >= 8, "the controls are there: %s" % when)
+
+
+func _test_play_log() -> void:
+	var play_log: PlayLog = _main.get_node("PlayLog")
+	_remove_logs()
+	play_log._runs = 0
+	var sim := _new_paused_run()
+	_sim.send({"type": "move_crew", "crew": 1, "x": 12000, "y": 9000})
+	_sim.set_speed(4)
+	_sim.event_received.emit({"type": "run_ended", "step": 4, "outcome": "pad_lost", "fall": 3, "rare_metal": 4,
+			"rare_metal_gathered": 13})
+	await process_frame
+	await _tap(_centre("%ReportButton"))
+	_sim.set_paused(true)
+	var lines: Array[Dictionary] = []
+	for line in play_log.text().strip_edges().split("\n"):
+		lines.append(JSON.parse_string(line))
+	_check(lines[0].type == "run_started" and lines[0].seed == "1", "a log starts with the seed")
+	var orders := lines.filter(func(line: Dictionary) -> bool: return line.type == "order")
+	_check(orders.size() == 1 and orders[0].order.x == 12000 and orders[0].order.step == sim.steps,
+			"a log has each order and its step")
+	var paces := lines.filter(func(line: Dictionary) -> bool: return line.type == "pace")
+	_check(paces.any(func(line: Dictionary) -> bool: return line.speed == 4), "a log has each change of speed")
+	var types := lines.map(func(line: Dictionary) -> String: return line.type)
+	var end := types.find("run_ended")
+	_check(end > 0 and types.find("play_again") > end and types.rfind("run_started") > end,
+			"a log says how the run ended, and that another was started")
+	await process_frame
+	await _tap(_centre("%More"))
+	await process_frame
+	await _tap(_centre("%CopyLog"))
+	_check("play log" in _text("%Notice"), "copying a log is answered")
+	await _tap(_centre("%More"))
+	for run in PlayLog.KEPT_FILES + 3:
+		_sim.start(run)
+	_check(play_log._saved_files().size() == PlayLog.KEPT_FILES, "old logs are removed")
+	_check('"seed":"%d"' % (PlayLog.KEPT_FILES + 2) in play_log.text(), "the newest log is kept")
+	play_log._runs = 0
+	_check(play_log.text().count("run_started") == 3, "runs from before the game was closed can be copied")
+	_sim.set_speed(1)
+	_reached_end = true
+
+
+func _remove_logs() -> void:
+	for file in DirAccess.get_files_at(LOG_FOLDER):
+		DirAccess.remove_absolute(LOG_FOLDER.path_join(file))
+	DirAccess.remove_absolute(LOG_FOLDER)
+
+
+func _test_flashes() -> void:
+	_new_paused_run()
+	var view: RegionView = _main.get_node("RegionView")
+	view._bursts.clear()
+	var balls := func() -> int:
+		var count := 0
+		for node in view.get_children():
+			if node is MeshInstance3D and node.mesh is SphereMesh and node not in view._piles.values():
+				count += 1
+		return count
+	var before: int = balls.call()
+	for slag in 6:
+		_sim.event_received.emit({"type": "slag_landed", "step": 1, "zone": 9, "x": 4000, "y": 4000, "size": 3})
+	_check(balls.call() - before == RegionView.BURSTS_A_SECOND, "no more than three bright bursts in a second")
+	view._bursts.assign([Time.get_ticks_msec() - 1001])
+	_sim.event_received.emit({"type": "slag_landed", "step": 1, "zone": 9, "x": 4000, "y": 4000, "size": 3})
+	_check(balls.call() - before == RegionView.BURSTS_A_SECOND + 1, "a later burst is bright again")
+	_reached_end = true
+
+
+func _test_frame_meter() -> void:
+	var meter := FrameMeter.new()
+	meter.add_frame(1_000_000, 90_000)
+	for frame in 5:
+		meter.add_frame(2_000_000 + frame * 16_000, 16_000)
+	_check("slowest 90 ms" in meter.describe(), "it shows the slowest frame, not " + meter.describe())
+	meter.add_frame(11_500_000, 17_000)
+	_check("slowest 17 ms" in meter.describe(), "it forgets frames older than 10 seconds")
+	meter.free()
+	_reached_end = true
+
+
+func _test_notice_waits() -> void:
+	_new_paused_run()
+	var hud: Hud = _main.get_node("Hud")
+	var timer: Timer = hud.get_node("%NoticeTimer")
+	hud.show_notice("Wait for me.")
+	timer.start(0.05)
+	await create_timer(0.2).timeout
+	_check(_hud("%Notice").visible, "a message waits while the game is paused")
+	_sim.set_paused(false)
+	await create_timer(0.2).timeout
+	_check(not _hud("%Notice").visible, "it goes once the game goes on")
+	_sim.set_paused(true)
+	_reached_end = true
 
 
 func _new_paused_run() -> FakeSim:

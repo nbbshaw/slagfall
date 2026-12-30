@@ -4,6 +4,7 @@ Packaging for each platform. The Builds lead owns this folder.
 
 ```sh
 python3 builds/build_library.py   # after every change to the Rust code
+godot --headless --path game --import   # the first time, and after changes to scenes or art
 godot --path game
 ```
 
@@ -30,6 +31,10 @@ Every pull request and every merge to `main` runs [builds.yml](../.github/workfl
 [apple.yml](../.github/workflows/apple.yml) does the same for Mac, and compiles the iPhone code. It runs on every merge to `main`, and on pull requests that change the builds. It does not block a merge, because hosted Macs are often busy.
 
 Downloads from `main` last 30 days. You must be signed in to GitHub to get them.
+
+## Playtest releases
+
+Testers without a GitHub account need a release. Start [playtest.yml](../.github/workflows/playtest.yml) by hand with a number and a commit of `main` whose checks passed. It reuses the tested Windows and Android files, and makes a draft unless you choose to publish. [playtest_notes.md](playtest_notes.md) is the text that testers see.
 
 ## Limits
 

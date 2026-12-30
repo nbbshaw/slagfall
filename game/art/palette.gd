@@ -6,7 +6,7 @@ class_name Palette
 const ASH_DARK := Color("#1f252b")
 const ASH := Color("#3a434c")
 const ASH_LIGHT := Color("#535d66")
-const DUST := Color("#6f685e")
+const DUST := Color("#433e38")
 
 # Buildings, vehicles and crews.
 const HULL_DARK := Color("#4d4a4b")

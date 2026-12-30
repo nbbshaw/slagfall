@@ -23,6 +23,9 @@ func _init(crew: Dictionary) -> void:
 	# Larger than life, to be seen from far away on a phone.
 	capsule.radius = 1.8
 	capsule.height = 6.0
+	# Few triangles, because phones draw many of these.
+	capsule.radial_segments = 12
+	capsule.rings = 3
 	_figure = Shapes.shape(capsule, Palette.HULL_LIGHT, true)
 	_body.add_child(_figure)
 	_body.add_child(MapLabel.new(str(crew.id), 9.0))

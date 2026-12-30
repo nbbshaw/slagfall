@@ -45,6 +45,11 @@ func chosen_crew_is_down() -> bool:
 	return not crew.is_empty() and crew.health == 0
 
 
+func chosen_crew_can_be_treated() -> bool:
+	var crew := _find(_snapshot.get("crews", []), chosen_crew())
+	return not crew.is_empty() and crew.can_be_treated
+
+
 func chosen_shield() -> int:
 	return chosen if choice == Choice.SHIELD else 0
 
@@ -56,7 +61,9 @@ func toggle_crew(id: int) -> void:
 		return
 	_choose(Choice.CREW, id)
 	var crew := _find(_snapshot.crews, id)
-	if crew.can_be_treated:
+	if _snapshot.outcome != null:
+		notice_wanted.emit("This run is over.")
+	elif crew.can_be_treated:
 		notice_wanted.emit("%s is down. Treat it for %d rare metal." % [crew.name, _snapshot.treatment_cost])
 	elif crew.health == 0:
 		notice_wanted.emit("%s is down, and can be treated once it is calm." % crew.name)

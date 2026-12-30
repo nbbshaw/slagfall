@@ -6,7 +6,7 @@ pub const NOISE_MAX: i64 = 1 << 15;
 const ONE: i64 = 1 << 16;
 
 /// The mixing step of SplitMix64.
-fn mix(mut z: u64) -> u64 {
+pub fn mix(mut z: u64) -> u64 {
     z = z.wrapping_add(0x9e37_79b9_7f4a_7c15);
     z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
@@ -50,4 +50,66 @@ pub fn noise(seed: u64, layer: u64, cell: i64, x: i64, y: i64) -> i64 {
         across,
     );
     blend(upper, lower, down)
+}
+
+/// Places on the globe are counted in this many units to a tile.
+pub const UNITS_PER_TILE: i64 = 256;
+
+/// Sines and cosines are counted in this many steps to 1.
+const TRIG_ONE: i64 = 1 << 30;
+
+/// A quarter turn in radians, counted in [`TRIG_ONE`].
+const QUARTER_TURN: i64 = 1_686_629_713;
+
+/// The sine of an angle from 0 to a quarter turn. This is a Taylor series, good to about 1e-7.
+fn sin_small(angle: i64) -> i64 {
+    let square = (angle * angle) >> 30;
+    let mut sum = TRIG_ONE;
+    for n in [10 * 11, 8 * 9, 6 * 7, 4 * 5, 2 * 3] {
+        sum = TRIG_ONE - ((square * sum) >> 30) / n;
+    }
+    (angle * sum) >> 30
+}
+
+/// Sine and cosine of a quarter turn times `part / whole`, for parts from `-whole` to `whole`.
+pub fn sin_cos_quarter(part: i64, whole: i64) -> (i64, i64) {
+    // Shifts round down, so work on the positive side to keep both sides of a face alike.
+    let angle = part.abs() * QUARTER_TURN / whole;
+    let sin = sin_small(angle) * part.signum();
+    (sin, sin_small(QUARTER_TURN - angle))
+}
+
+/// One layer of smooth noise through space, read at points on the globe.
+#[derive(Clone, Debug)]
+pub struct SphereNoise {
+    key: u64,
+    cell: i64,
+    shift: [i64; 3],
+}
+
+impl SphereNoise {
+    /// Features are about `cell` tiles across. Each `layer` is independent.
+    pub fn new(seed: u64, layer: u64, cell: i64) -> Self {
+        let cell = cell * UNITS_PER_TILE;
+        let key = mix(mix(seed) ^ layer);
+        let shift = [1, 2, 3].map(|axis| i64::from(mix(key ^ axis) as u32).rem_euclid(cell));
+        Self { key, cell, shift }
+    }
+
+    fn corner(&self, x: i64, y: i64, z: i64) -> i64 {
+        let at = (x as u64).wrapping_mul(0x8da6_b343_9b1f_2c55)
+            ^ (y as u64).wrapping_mul(0xd816_3841_6a09_e667)
+            ^ (z as u64).wrapping_mul(0xcb1a_b31f_bb67_ae85);
+        (mix(self.key ^ at) >> 48) as i64 - NOISE_MAX
+    }
+
+    /// The noise at a point, in `-NOISE_MAX..=NOISE_MAX`.
+    pub fn at(&self, point: [i64; 3]) -> i64 {
+        let place = [0, 1, 2].map(|i| point[i] + self.shift[i]);
+        let [x, y, z] = place.map(|part| part.div_euclid(self.cell));
+        let [across, down, deep] = place.map(|part| ease(part.rem_euclid(self.cell), self.cell));
+        let row = |y, z| blend(self.corner(x, y, z), self.corner(x + 1, y, z), across);
+        let sheet = |z| blend(row(y, z), row(y + 1, z), down);
+        blend(sheet(z), sheet(z + 1), deep)
+    }
 }

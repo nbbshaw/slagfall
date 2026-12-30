@@ -30,6 +30,8 @@ func _init(shield: Dictionary) -> void:
 	add_child(stand)
 	ring.position.y = HEIGHT
 	add_child(ring)
+	# Each a line higher, so that two shields side by side can both be read.
+	_label.offset.y = 70.0 * ((shield.id - 1) % 3)
 	add_child(_label)
 
 

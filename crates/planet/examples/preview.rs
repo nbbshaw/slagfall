@@ -31,6 +31,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 Ground::Dust => [176, 150, 120],
                 Ground::Rock => [96, 98, 106],
                 Ground::OldSlag => [58, 40, 48],
+                Ground::Glass => [164, 152, 128],
+                Ground::MoltenSlag => [200, 70, 30],
+                Ground::Fungus => [70, 102, 76],
+                Ground::Ice => [217, 216, 210],
+                Ground::Ruin => [128, 126, 134],
             };
             let risk = region.fall_risk()[index];
             let pad = x.abs_diff(site.x) <= 2 && y.abs_diff(site.y) <= 2;

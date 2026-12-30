@@ -1,0 +1,26 @@
+{
+  "rock_small.glb": {
+    "source": "kaykit/KayKit_Space_Base_Bits_1.0_FREE/Assets/gltf/rock_A.gltf",
+    "scale": 3,
+    "colours": { "#505070": "ASH" },
+    "top": "ASH_LIGHT"
+  },
+  "rock_large.glb": {
+    "source": "kaykit/KayKit_Space_Base_Bits_1.0_FREE/Assets/gltf/rock_B.gltf",
+    "scale": 2.4,
+    "colours": { "#505070": "ASH" },
+    "top": "ASH_LIGHT"
+  },
+  "rocks_wide.glb": {
+    "source": "kaykit/KayKit_Space_Base_Bits_1.0_FREE/Assets/gltf/rocks_A.gltf",
+    "scale": 2,
+    "colours": { "#505070": "ASH" },
+    "top": "ASH_LIGHT"
+  },
+  "rocks_pointed.glb": {
+    "source": "kaykit/KayKit_Space_Base_Bits_1.0_FREE/Assets/gltf/rocks_B.gltf",
+    "scale": 0.9,
+    "colours": { "#505070": "ASH" },
+    "top": "ASH_LIGHT"
+  }
+}

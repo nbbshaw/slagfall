@@ -46,6 +46,12 @@ jobs:
         run: '"$RUNNER_TEMP/godot" --headless --path game --script ../tools/check_scripts.gd'
       - name: Play the simulation through Godot
         run: '"$RUNNER_TEMP/godot" --headless --path game --script ../crates/bridge/tests/check_bridge.gd'
+      - name: Check that every event has a sound
+        run: |
+          for check in art-source/audio/check_*.gd; do
+            echo "== $check"
+            "$RUNNER_TEMP/godot" --headless --path game --script "../$check"
+          done
       - name: Test the game's scripts
         run: |
           for test in game/scripts/tests/*_tests.gd; do
