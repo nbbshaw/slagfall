@@ -24,9 +24,38 @@ RECORDS = Path(__file__).resolve().parent / "records"
 ## between them at random. This table sets the whole mix, so change levels here and nowhere else.
 EFFECTS: dict[str, tuple[float, list[int]]] = {
     "slag_landed_large": (-11, [1, 7]),
+    "slag_cooled": (-32, [5, 7, 8]),
+    "slag_cold": (-29, [2, 4]),
+    "crew_ordered": (-23, [1, 2, 3, 4]),
+    "crew_arrived": (-24, [5, 7, 8]),
+    "crew_finished": (-23, [1, 4]),
+    "crew_recovered": (-21, [3, 4]),
+    "crew_sheltered": (-20, [1, 2]),
+    "crew_hurt": (-17, [1, 4]),
+    "crew_down": (-16, [5]),
+    "crew_awaits_treatment": (-22, [1]),
+    "crew_saved_shelter": (-19, [2, 3]),
+    "shield_placed": (-20, [6]),
+    "shield_ready": (-20, [7]),
+    "shield_saved": (-21, [4]),
+    "shield_held_small": (-18, [1, 4]),
+    "shield_held_medium": (-16, [2, 3]),
+    "shield_held_large": (-14, [5, 6]),
+    "shield_failed": (-13, [7]),
+    "shield_repaired": (-31, [1, 9, 10, 11]),
     "metal_gathered": (-28, [1]),
+    "pad_repaired": (-31, [2, 3, 4, 5]),
+    "pad_damaged": (-12, [5, 7]),
     "warning_started": (-14, [10]),
+    "fall_started": (-15, [7]),
+    "salvage_started": (-18, [7]),
+    "calm_started": (-23, [11]),
+    "run_survived": (-16, [12]),
+    "pad_lost": (-13, [6]),
+    "order_refused": (-22, [2, 4]),
 }
+## Sounds that come once a second end within it, or they would pile up.
+LONGEST = {"shield_repaired": 0.9, "pad_repaired": 0.9}
 ## A recording starts where it first comes this close to its peak, less a few milliseconds.
 START = 0.03
 LEAD = 0.004
@@ -41,14 +70,14 @@ def read(path: Path) -> np.ndarray:
     return np.frombuffer(raw, "<f4").astype(float)
 
 
-def prepare(signal: np.ndarray, level: float) -> np.ndarray:
+def prepare(signal: np.ndarray, level: float, longest: float) -> np.ndarray:
     """Cuts the silence around a sound, so that it starts with its event, and sets how loud it is."""
     # Nothing plays the lowest rumble, but it would push the music down in the limiter.
     signal = band(signal, 35)
     size = np.abs(signal) / np.max(np.abs(signal))
     start = max(0, int(np.argmax(size > START)) - int(LEAD * RATE))
     end = len(size) - int(np.argmax(size[::-1] > END))
-    signal = fade(signal[start:end], end=0.08)
+    signal = fade(signal[start:min(end, start + int(longest * RATE))], end=0.08)
     signal = signal * 10 ** ((level - loudness(signal)) / 20)
     # Round off peaks above -1 dB instead of cutting them.
     return signal if np.max(np.abs(signal)) < 0.89 else 0.89 * np.tanh(signal / 0.89)
@@ -63,7 +92,7 @@ def main(folder: Path, names: list[str]) -> None:
             if int(old.name.split(".")[0].rsplit("_", 1)[1]) > len(takes):
                 old.unlink()
         for version, take in enumerate(takes, 1):
-            samples = np.round(prepare(read(folder / f"{name}_{take}.wav"), level) * 32767).astype("<i2")
+            samples = np.round(prepare(read(folder / f"{name}_{take}.wav"), level, LONGEST.get(name, 99)) * 32767).astype("<i2")
             with wave.open(str(OUT / f"{name}_{version}.wav"), "wb") as file:
                 file.setnchannels(1)
                 file.setsampwidth(2)

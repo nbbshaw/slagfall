@@ -1,0 +1,18 @@
+{
+ "file": "fall_started_7.wav",
+ "description": "TrackType: SFX, Enormous rolling thunder builds in the distance and passes overhead, very deep and long, the ground trembles, realistic movie sound effect, clean, high quality",
+ "model": "stable-audio-3-medium",
+ "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+ "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+ "seed": 1047,
+ "settings": {
+  "steps": 8,
+  "cfg": 1.0,
+  "dit_precision": "w8a8",
+  "decoder": "same-l",
+  "decoder_precision": "w8a8",
+  "seconds": 9
+ },
+ "model_licence": "Stability AI Community License",
+ "edited": "cut to 0.03-5.03 s of the original, with a short fade at the end"
+}

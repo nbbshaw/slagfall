@@ -1,0 +1,18 @@
+{
+ "file": "slag_cooled_7.wav",
+ "description": "TrackType: SFX, Hot metal cools down after a fire, several slow metallic ticks, pings and small creaks, realistic movie sound effect, clean, high quality",
+ "model": "stable-audio-3-medium",
+ "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+ "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+ "seed": 1147,
+ "settings": {
+  "steps": 8,
+  "cfg": 1.0,
+  "dit_precision": "w8a8",
+  "decoder": "same-l",
+  "decoder_precision": "w8a8",
+  "seconds": 6
+ },
+ "model_licence": "Stability AI Community License",
+ "edited": "cut to 0.02-1.41 s of the original, with a short fade at the end"
+}

@@ -1,0 +1,18 @@
+{
+ "file": "crew_down_5.wav",
+ "description": "TrackType: SFX, A worker wearing heavy equipment collapses onto a concrete floor. Heavy body thud, gear clatters, a metal tool rolls away and stops, realistic movie sound effect, clean, high quality",
+ "model": "stable-audio-3-medium",
+ "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+ "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+ "seed": 985,
+ "settings": {
+  "steps": 8,
+  "cfg": 1.0,
+  "dit_precision": "w8a8",
+  "decoder": "same-l",
+  "decoder_precision": "w8a8",
+  "seconds": 4
+ },
+ "model_licence": "Stability AI Community License",
+ "edited": "cut to 1.40-3.10 s of the original, with a short fade at the end"
+}

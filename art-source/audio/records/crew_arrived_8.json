@@ -1,0 +1,18 @@
+{
+ "file": "crew_arrived_8.wav",
+ "description": "TrackType: SFX, A heavy truck brakes to a stop on gravel with a short hiss of air brakes, then its heavy door opens with a clunk, realistic movie sound effect, clean, high quality",
+ "model": "stable-audio-3-medium",
+ "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+ "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+ "seed": 888,
+ "settings": {
+  "steps": 8,
+  "cfg": 1.0,
+  "dit_precision": "w8a8",
+  "decoder": "same-l",
+  "decoder_precision": "w8a8",
+  "seconds": 5
+ },
+ "model_licence": "Stability AI Community License",
+ "edited": "cut to 1.65-3.05 s of the original, with a short fade at the end"
+}
