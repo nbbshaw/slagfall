@@ -88,6 +88,8 @@ func _on_started(_run_seed: int) -> void:
 	_ground.resize(_sim.snapshot().map_size)
 	_camera.bounds = Rect2(Vector2.ZERO, _ground.size_in_metres())
 	var pad: Dictionary = _sim.snapshot().pad
+	if Looks.land:
+		_ground.show_land(RegionLand.new(_sim.region(), Vector2i(pad.x, pad.y)))
 	_camera.go_to(Ground.to_world(pad.x, pad.y))
 	_region.clear()
 	_sound.clear()
