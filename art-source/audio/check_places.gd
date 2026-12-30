@@ -205,6 +205,10 @@ func _check_long_pause(snapshot: Dictionary) -> void:
 	# Time passes only where this says so, or the few frames it waits would count too.
 	_places.set_process(false)
 	_places.follow(_with_crew(snapshot, {"id": 1, "task": "gather"}))
+	for loop: PlaceSound.Loop in _places._loops.values():
+		loop.stay = INF  # Changing to another version by chance is checked above.
+	# A change that has begun ends first.
+	_places._process(PlaceSound.DRIFT_SECONDS)
 	await _settle()
 	var before := _places._loops.duplicate()
 	_places.set_paused(true)
