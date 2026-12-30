@@ -5,7 +5,7 @@ use godot::classes::FileAccess;
 use godot::prelude::*;
 use serde::Serialize;
 use serde_json::{Map, Number, Value};
-use slagfall_planet::Region;
+use slagfall_planet::{GENERATOR_VERSION, REGION_SIZE, Region, RegionPos};
 use slagfall_sim::{Event, Rules, STEPS_PER_SECOND, Sim, platform_check};
 
 /// Reads the rules that ship with the game.
@@ -21,13 +21,9 @@ struct SlagfallSim {
     sim: Option<Sim>,
 }
 
-#[godot_api]
 impl SlagfallSim {
-    /// Starts a new run on flat land. Returns an empty text, or what went wrong.
-    #[func]
-    fn start(&mut self, seed: i64) -> GString {
-        let started =
-            read_rules().and_then(|rules| Sim::new(seed.cast_unsigned(), rules, Region::flat()));
+    fn start_on(&mut self, seed: i64, region: Region) -> GString {
+        let started = read_rules().and_then(|rules| Sim::new(seed.cast_unsigned(), rules, region));
         match started {
             Ok(sim) => {
                 self.sim = Some(sim);
@@ -38,6 +34,30 @@ impl SlagfallSim {
                 GString::from(&why)
             }
         }
+    }
+}
+
+#[godot_api]
+impl SlagfallSim {
+    /// Starts a new run on flat land. Returns an empty text, or what went wrong.
+    #[func]
+    fn start(&mut self, seed: i64) -> GString {
+        self.start_on(seed, Region::flat())
+    }
+
+    /// The same as `start`, but on land made from the seed.
+    #[func]
+    fn start_on_land(&mut self, seed: i64) -> GString {
+        let land = Region::generate(seed.cast_unsigned(), RegionPos { x: 0, y: 0 });
+        self.start_on(seed, land)
+    }
+
+    /// The land of this run, which never changes. `crates/sim/FORMATS.md` lists its fields.
+    #[func]
+    fn region(&self) -> VarDictionary {
+        self.sim
+            .as_ref()
+            .map_or_else(VarDictionary::new, |sim| land(sim.region()))
     }
 
     /// Carries out one player action at once and returns what it caused. Takes typed dictionaries
@@ -91,6 +111,24 @@ impl SlagfallSim {
     #[func]
     fn platform_check(&self) -> GString {
         GString::from(&platform_check())
+    }
+}
+
+/// Packed, because there are 4096 tiles.
+fn land(region: &Region) -> VarDictionary {
+    let heights: PackedInt32Array = region
+        .heights()
+        .iter()
+        .map(|&height| height.into())
+        .collect();
+    let ground: PackedByteArray = region.ground().iter().map(|&ground| ground as u8).collect();
+    let fall_risk = PackedByteArray::from(region.fall_risk());
+    vdict! {
+        "size" => REGION_SIZE as i64,
+        "generator_version" => GENERATOR_VERSION,
+        "heights" => &heights,
+        "ground" => &ground,
+        "fall_risk" => &fall_risk,
     }
 }
 
