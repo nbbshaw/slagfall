@@ -22,7 +22,8 @@ from mathutils.bvhtree import BVHTree
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from repaint import ART, Writer, places_in, read_palette  # noqa: E402
 
-GLOW = ["LAMP"]
+# These give off light. The slag has to, so that its colour tells its heat in any light.
+GLOW = ["LAMP", "SLAG_CORE", "SLAG", "SLAG_DULL"]
 # These colours mean something in the game. A model needs a reason to use one.
 WITH_MEANING = {"SLAG_CORE", "SLAG", "SLAG_DULL", "DANGER", "SHIELD", "MACHINE"}
 # How far a building reaches below the ground, so that no gap shows on a slope.
