@@ -29,6 +29,8 @@ Low-poly 3D, industrial but futuristic. The planet starts lonely and vast, then 
 
 The colours in the last four rows carry meaning, so never use them as decoration.
 
+Keep ground dark. `DANGER` needs at least 3:1 contrast with every kind of ground, measured after lighting, because landing zones can fall anywhere.
+
 Colour is never the only signal, because some of these colours look alike to colour-blind players. These are the closest pairs, and what must tell them apart:
 
 | Pair | Hard to tell apart with | Told apart by |
