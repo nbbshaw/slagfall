@@ -29,12 +29,23 @@ Low-poly 3D, industrial but futuristic. The planet starts lonely and vast, then 
 
 The colours in the last four rows carry meaning, so never use them as decoration.
 
-Colour is never the only signal, because some of these pairs look alike to colour-blind players. `DANGER` against `ASH_LIGHT` is hard to see with red-blindness, `SHIELD` against `MACHINE` is close with green-blindness, and `SLAG` against `DANGER` is close with blue-blindness. Give each one its own shape too:
+Colour is never the only signal, because some of these colours look alike to colour-blind players. These are the closest pairs, and what must tell them apart:
+
+| Pair | Hard to tell apart with | Told apart by |
+| --- | --- | --- |
+| `SLAG_CORE` and `LAMP` | Blue-blindness | Lamps are small, steady and part of a building. Hot metal flickers and smokes |
+| `DANGER` and `HULL` | Red- and green-blindness | The stripes and dark edge of a landing zone, which must also show over buildings |
+| `DANGER` and `ASH_LIGHT` | Red-blindness | The same stripes and dark edge |
+| `SLAG` and `DANGER` | Blue-blindness | Hot metal is a solid, smoking lump. A landing zone is a flat ring |
+| `MACHINE` and `HULL` | Blue-blindness | The sharp outline of a machine |
+| `SHIELD` and `MACHINE` | Green-blindness | A smooth dome or line against a sharp outline |
+
+So each meaning always has its own shape or movement:
 
 - **Landing zones:** a striped ring with an `ASH_DARK` edge. A larger ring means a larger fall.
 - **Shields:** a smooth, unbroken dome or line.
 - **Machines:** sharp, angular outlines.
-- **Hot metal:** glows and gives off smoke or sparks.
+- **Hot metal:** flickers, and gives off smoke or sparks.
 
 ## Models
 
