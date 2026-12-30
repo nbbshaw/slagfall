@@ -6,6 +6,7 @@ extends Node
 const FIRST := &"region"
 const SCREENS: Dictionary[StringName, String] = {
 	&"region": "res://scenes/region/region_screen.tscn",
+	&"globe": "res://scenes/globe/globe_screen.tscn",
 }
 
 var screen: Node
