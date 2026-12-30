@@ -78,7 +78,7 @@ class Model:
         self.whole.from_mesh(mesh)
         bpy.data.meshes.remove(mesh)
 
-    def box(self, size: Point, at: Point, colour: str, *, top: str | None = None, bevel: float = 0,
+    def box(self, size: Point, at: Point, colour: str, *, top: str | None = None, bevel: float | None = None,
             narrow: tuple[float, float] = (1, 1), shift: tuple[float, float] = (0, 0), turn: float = 0) -> None:
         """A block. `narrow` scales its upper side, `shift` moves it, and `turn` is in degrees."""
         part = bmesh.new()
@@ -89,6 +89,7 @@ class Model:
             if upper:
                 x, y = x * narrow[0] + shift[0], y * narrow[1] + shift[1]
             corner.co = (x, y, size[2] if upper else 0)
+        bevel = self.edge(min(size), colour) if bevel is None else bevel
         self.add(part, colour, placed(at, turn), top, bevel)
 
     def drum(self, radius: float, height: float, at: Point, colour: str, *, top: str | None = None, sides: int = 12,
@@ -157,7 +158,7 @@ class Model:
         self.add(part, colours[0], Matrix.Identity(4))
 
     def slab(self, outline: list[tuple[float, float]], length: float, at: Point, colour: str, *, top: str | None = None,
-             along: str = "x", turn: float = 0, bevel: float = 0) -> None:
+             along: str = "x", turn: float = 0, bevel: float | None = None) -> None:
         """A flat outline stretched along an axis, with `at` in the middle of its length.
 
         Along "x" the outline is (y, z), along "y" it is (x, z), and along "z" it is (x, y).
@@ -174,7 +175,14 @@ class Model:
             after = (step + 1) % len(outline)
             part.faces.new([ends[0][step], ends[0][after], ends[1][after], ends[1][step]])
         bmesh.ops.recalc_face_normals(part, faces=part.faces[:])
+        if bevel is None:
+            a, b = ([point[k] for point in outline] for k in (0, 1))
+            bevel = self.edge(min(length, max(a) - min(a), max(b) - min(b)), colour)
         self.add(part, colour, placed(at, turn), top, bevel)
+
+    def edge(self, thin: float, colour: str) -> float:
+        """How far to cut the edges of a part, from its thinnest side. Small parts and lamps keep sharp edges."""
+        return 0 if thin * self.grain < 0.25 or colour in GLOW else min(max(thin * 0.12, 0.03 / self.grain), 0.09)
 
     def tube(self, path: list[Point], radius: float, colour: str, *, sides: int = 6, caps: bool = False, bevel: float = 0) -> None:
         """A pipe through every point of a path, with a clean joint at each bend."""
