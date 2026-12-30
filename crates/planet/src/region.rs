@@ -31,11 +31,12 @@ const LANDING_EXPOSURE: i32 = 200;
 const EXPOSURE_COST: i32 = 3;
 
 /// How much each tile that cannot carry the pad counts against a landing site. One is worse than
-/// any slope.
-const SOFT_COST: i32 = 1 << 16;
+/// any slope or cliff.
+const SOFT_COST: i32 = 1 << 20;
 
 /// How much each unit that the land past [`PAD_EASE`] breaks its limit counts against a landing
-/// site. The easing would end there in a cliff, so this outweighs all but soft ground.
+/// site. The easing would end there in a cliff, so this outweighs all but soft ground. A site's
+/// whole cost for this is at most half of [`SOFT_COST`], so firm ground always wins.
 const CLIFF_COST: i32 = 64;
 
 /// The landing site stays this far from the edge, so levelling it never changes the risk or
@@ -130,7 +131,8 @@ impl Region {
                 .indexes_around(tile, LANDING_SIZE / 2 + 1)
                 .filter(|&index| !surface.is_firm(kinds[index], land.heights[index]))
                 .count() as i32;
-            wet * SOFT_COST + land.cliff_after_easing(tile) * CLIFF_COST
+            let cliff = land.cliff_after_easing(tile) * CLIFF_COST;
+            wet * SOFT_COST + cliff.min(SOFT_COST / 2)
         });
         land.ease_landing_site(landing_site);
         Self::from_land(kind, &land, landing_site, |index, shape| {
