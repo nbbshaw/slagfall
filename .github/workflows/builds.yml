@@ -28,7 +28,10 @@ jobs:
       - run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          key: ${{ matrix.name }}
+          # The action's own key misses compiler flags. Without these files, a change to them leaves a cache that no build can use.
+          # Only main saves, because a set for every pull request would push main's out of GitHub's 10 GB.
+          key: ${{ matrix.name }}-${{ hashFiles('Cargo.toml', 'builds/build_library.py') }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Build
         run: python3 builds/build_library.py --release ${{ matrix.platforms }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -135,7 +138,8 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: ${{ !matrix.start }}
         with:
-          key: android-tests
+          key: android-tests-${{ hashFiles('Cargo.toml', 'builds/build_library.py') }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Start the game on an Android emulator
         if: ${{ !matrix.start }}
         run: builds/smoke_test_android.sh dist/Slagfall-android-x86_64.apk

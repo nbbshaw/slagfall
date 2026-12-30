@@ -9,10 +9,12 @@ use serde::de::{DeserializeOwned, Error, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
+use crate::buildings::BuildingRules;
 use crate::clock::PhaseRules;
 use crate::crews::CrewRules;
 use crate::falls::FallRules;
 use crate::pad::PadRules;
+use crate::people::PeopleRules;
 use crate::questions::QuestionRules;
 use crate::salvage::SalvageRules;
 use crate::shields::ShieldRules;
@@ -28,6 +30,10 @@ pub struct Rules {
     pub crews: CrewRules,
     pub salvage: SalvageRules,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub buildings: Option<BuildingRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub people: Option<PeopleRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub questions: Option<QuestionRules>,
 }
 
@@ -37,13 +43,15 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 7] = [
+    pub const FILES: [&str; 9] = [
         "phases",
         "falls",
         "pad",
         "shields",
         "crews",
         "salvage",
+        "buildings",
+        "people",
         "questions",
     ];
 
@@ -58,6 +66,8 @@ impl Rules {
             shields: from_file("shields", &read)?,
             crews: from_file("crews", &read)?,
             salvage: from_file("salvage", &read)?,
+            buildings: from_file("buildings", &read)?,
+            people: from_file("people", &read)?,
             questions: from_file("questions", &read)?,
         };
         rules.check()?;
@@ -72,6 +82,14 @@ impl Rules {
             ("shields", self.shields.check()),
             ("crews", self.crews.check()),
             ("salvage", self.salvage.check()),
+            (
+                "buildings",
+                self.buildings.as_ref().map_or(Ok(()), BuildingRules::check),
+            ),
+            (
+                "people",
+                self.people.as_ref().map_or(Ok(()), PeopleRules::check),
+            ),
         ] {
             result.map_err(|why| format!("{name}.json: {why}"))?;
         }

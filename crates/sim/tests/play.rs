@@ -121,13 +121,17 @@ fn a_balance_report_reads_rules_from_a_folder() {
     let folder = format!("{}/changed_rules", env!("CARGO_TARGET_TMPDIR"));
     std::fs::create_dir_all(&folder).unwrap();
     for name in Rules::FILES {
-        let text = shipped::content(name).replace("\"calm_seconds\": 60", "\"calm_seconds\": 90");
+        let text =
+            shipped::content(name).replace("\"warning_seconds\": 45", "\"warning_seconds\": 90");
         std::fs::write(format!("{folder}/{name}.json"), text).unwrap();
     }
     // The order does not matter: single numbers are changed on top of the folder.
     let words = ["pad.health=70", &format!("rules={folder}")];
     let changed = setup(&words).unwrap().changed.unwrap();
-    assert_eq!((changed.phases.calm_seconds, changed.pad.health), (90, 70));
+    assert_eq!(
+        (changed.phases.warning_seconds, changed.pad.health),
+        (90, 70)
+    );
 }
 
 #[test]
@@ -141,7 +145,7 @@ fn a_balance_report_refuses_what_it_cannot_use() {
         ("weather.rain=1", "weather"),
         ("phases.calm=100", "calm"),
         ("phases.calm_seconds=soon", "soon"),
-        ("phases.calm_seconds=\"soon\"", "u32"),
+        ("phases.calm_seconds=\"soon\"", "sequence"),
         ("pad.health=0", "pad health"),
         ("faster", "faster"),
     ] {

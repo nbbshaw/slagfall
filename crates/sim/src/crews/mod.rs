@@ -29,6 +29,7 @@ pub(crate) enum Task {
     Gather { pile: u32 },
     RepairPad,
     RepairShield { shield: u32 },
+    RepairBuilding { building: u32 },
 }
 
 /// The position is worked out from where the crew set off, so rounding never adds up.
@@ -88,6 +89,7 @@ impl Task {
             Self::Gather { .. } => TaskKind::Gather,
             Self::RepairPad => TaskKind::RepairPad,
             Self::RepairShield { .. } => TaskKind::RepairShield,
+            Self::RepairBuilding { .. } => TaskKind::RepairBuilding,
         }
     }
 }
@@ -191,7 +193,9 @@ impl Sim {
                 Task::Idle | Task::Move => {}
                 Task::Shelter => self.heal(index),
                 Task::Gather { pile } => self.gather(index, pile),
-                Task::RepairPad | Task::RepairShield { .. } => self.repair(index, task),
+                Task::RepairPad | Task::RepairShield { .. } | Task::RepairBuilding { .. } => {
+                    self.repair(index, task);
+                }
             }
         }
     }
@@ -217,15 +221,15 @@ impl Sim {
     fn repair(&mut self, index: usize, task: Task) {
         let rate = self.rules.crews.repair_per_second;
         let crew = self.crews[index].id;
+        let find = |shield: u32| self.shields.iter().position(|other| other.id == shield);
         let shield = match task {
-            Task::RepairShield { shield } => {
-                self.shields.iter_mut().find(|other| other.id == shield)
-            }
+            Task::RepairShield { shield } => find(shield),
             _ => None,
         };
-        let (health, full) = match &shield {
-            Some(shield) => (shield.health, self.rules.shields.health),
-            None => (self.pad.health, self.rules.pad.health),
+        let (health, full) = match (task, shield) {
+            (Task::RepairBuilding { building }, _) => self.building_health(building),
+            (_, Some(shield)) => (self.shields[shield].health, self.rules.shields.health),
+            (_, None) => (self.pad.health, self.rules.pad.health),
         };
         if health == full {
             self.finish(index, FinishedReason::Repaired);
@@ -238,25 +242,28 @@ impl Sim {
         }
         self.salvage.metal -= price;
         let health = (health + rate).min(full);
-        let event = if let Some(shield) = shield {
+        if let Task::RepairBuilding { building } = task {
+            self.building_repaired(building, crew, health);
+        } else if let Some(shield) = shield {
+            let shield = &mut self.shields[shield];
             shield.health = health;
-            EventKind::ShieldRepaired {
+            let event = EventKind::ShieldRepaired {
                 shield: shield.id,
                 crew,
                 x: shield.at.x,
                 y: shield.at.y,
                 health,
-            }
+            };
+            self.say(event);
         } else {
             self.pad.health = health;
-            EventKind::PadRepaired {
+            self.say(EventKind::PadRepaired {
                 crew,
                 x: self.pad.at.x,
                 y: self.pad.at.y,
                 health,
-            }
-        };
-        self.say(event);
+            });
+        }
         if health == full {
             self.finish(index, FinishedReason::Repaired);
         }
@@ -432,6 +439,7 @@ impl Sim {
                     .shields
                     .iter()
                     .any(|other| other.id == shield && other.at == crew.target),
+                Task::RepairBuilding { building } => self.building_stands_at(building, crew.target),
             };
             let there = crew
                 .arrived_on_step

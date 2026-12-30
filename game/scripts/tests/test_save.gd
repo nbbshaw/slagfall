@@ -39,10 +39,15 @@ func test_when_it_saves() -> void:
 	_check(_saved_step() < sim.steps, "a phase is saved once")
 	_sim.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
 	_check(_saved_step() == sim.steps, "it saves when the player leaves the game")
+	_sim.set_paused(true)
+	sim.steps += 1
+	_sim._process(SimLink.SAVE_EVERY)
+	_check(_saved_step() < sim.steps, "it does not save again and again during a pause")
 	_sim._report([{"type": "run_ended", "step": 4, "outcome": "pad_lost", "fall": 3, "rare_metal": 4,
 			"rare_metal_gathered": 13}])
+	_check(FakeSim.saved.is_empty(), "the end of a run removes its save")
 	_sim.save()
-	_check(FakeSim.saved.is_empty(), "a run that is over leaves no save")
+	_check(FakeSim.saved.is_empty(), "a run that is over is not saved again")
 	_sim.start(5)
 	_check(FakeSim.saved[SAVE_PATH].seed == 5, "a new run is saved at once")
 	_sim._sim.problem = "in use"
@@ -60,7 +65,7 @@ func test_continue() -> void:
 	old.run_seed = 77
 	old.steps = 345
 	old.state.fall = 3
-	_sim.save()
+	# Closing the game saves it.
 	await _reopen()
 	_check(not _sim.is_running() and _control("Continue").visible, "a saved run is offered")
 	_check("Continue" in _text("Status"), "the first line of the screen names both choices")
@@ -111,7 +116,7 @@ func test_start_warns() -> void:
 	await _reopen()
 	await _tap(_centre("Start"))
 	_check(not _sim.is_running() and "replace" in _text("Notice"), "Start warns before it replaces a saved run")
-	_check("saved run" in _text("Start"), "the button says what pressing it again does")
+	_check(_text("Start") == "Replace?", "the button says what pressing it again does")
 	hud.pace.open_more(false)
 	hud.pace.open_more(true)
 	await tree.process_frame
@@ -144,6 +149,19 @@ func test_save_fails() -> void:
 	hud.notice.hide()
 	_sim.save()
 	_check(not _control("NoticePanel").visible, "but only once")
+	_new_paused_run().problem = "disk full"
+	_sim.save()
+	_check("could not be saved" in _text("Notice"), "and again in the next run")
+
+
+func test_a_new_run_forgets_who_waits() -> void:
+	var waits := {"type": "crew_awaits_treatment", "step": 1, "crew": 1, "x": 0, "y": 0, "rare_metal_cost": 5}
+	_new_paused_run()
+	_sim.event_received.emit(waits)
+	var alone := _text("Notice")
+	_new_paused_run()
+	_sim.event_received.emit(waits)
+	_check(_text("Notice") == alone, "crews of an earlier run are not named")
 
 
 func test_partial_report() -> void:

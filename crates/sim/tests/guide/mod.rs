@@ -12,6 +12,10 @@ pub struct Guide {
     pub commands: Vec<(String, String)>,
     pub events: Vec<(String, String)>,
     pub snapshot: String,
+    /// The part of the snapshot that is there only while buildings are on.
+    pub buildings: String,
+    /// One person of the snapshot, which has them only while people are on.
+    pub person: String,
     /// The part of the snapshot that is there only while questions are on.
     pub questions: String,
 }
@@ -59,6 +63,18 @@ pub fn guide() -> Guide {
                     && guide.questions.is_empty()
                 {
                     guide.questions = to_text(&questions);
+                }
+                if let Some(buildings) = sim.snapshot().buildings
+                    && !buildings.placed.is_empty()
+                    && guide.buildings.is_empty()
+                {
+                    guide.buildings = to_text(&buildings);
+                }
+                let mut people = sim.snapshot().people.into_iter().flatten();
+                if guide.person.is_empty()
+                    && let Some(person) = people.find(|person| !person.moments.is_empty())
+                {
+                    guide.person = to_text(&person);
                 }
             })
             .unwrap();

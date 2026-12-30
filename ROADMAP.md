@@ -6,16 +6,32 @@ Prove the risky technology first, then the fun, then the scale. Each milestone m
 2. **One region is fun.** It starts as the fall loop alone, in plain grey shapes: prepare, shelter, then race for the metal. It then grows into scouting, clearing, securing and settling one generated region. Leftover machines are the only opponent.
    It passes when new players choose to face another fall without being asked, and can explain why they lost.
 3. **The planet feels real.** A generated globe zooms into matching local maps. Hundreds of colonists run smoothly on a phone.
-4. **A full run.** Several regions, trade, research, all three endings and the returning governor.
+4. **A full run.** Several regions, trade, research, all three endings and the returning governor. The wilds join the machines as an opponent.
 5. **First public release.** The remaining opponents, politics, game modes, accessibility checks and app stores.
 6. **After release.** Co-op on a shared planet.
 
-## One exception to the order
+## Exceptions to the order
 
-Work on the planet may start once the first playable build exists, before milestone 2 passes. A changed fall loop would not waste it. The exception covers only:
+**The planet.** Work on it may start once the first playable build exists, before milestone 2 passes. A changed fall loop would not waste it. This covers only:
 
 - the planet itself: its size, spin and heat, and how regions sit on a globe
 - these region types: glass deserts, slag seas, polar ice, fungus forests and ruined megastructures
 - the globe screen and the zoom into a region
 
-Everything else keeps to the order above. That includes caves, placing metal, ice or machine sites on the land, and the rest of milestone 3. Milestone 3 still passes only after milestone 2.
+**Features for one region.** The project's owner played the first build, called the fall loop fine for now and asked for features. So these may start too, before milestone 2 passes:
+
+- deposits of metal, ice and other materials on the land, and machine sites
+- more kinds of material, and chains that turn one into another: belts, pipes, workshops, and parts that lead to new buildings
+- roads, and vehicles that crews drive
+- new ways to defend against falls, besides shields
+- weather that changes how a fall is played
+- upgrades for buildings and units, which show in their models
+- the people: homes, jobs, health and morale
+- special events, and the crews' house vote and the audit
+- how opponents respond to the player's faction and way of playing, with a first test of the hive in one region; both stay switched off, because players meet the machines first
+- blueprints and administrators that take work off the player, and an order in which things unlock
+- working out in the background what a region makes, without simulating every belt
+
+The owner also asked for the rest of politics, such as factions, laws and pacts, and for something to spend money on late in a game. Those may be designed now, and are built in the milestones above.
+
+Everything else keeps to the order above. That includes caves, trade between regions, and the rest of milestone 3. Milestone 3 still passes only after milestone 2.

@@ -15,6 +15,8 @@ accessibility.shield.broken,,Shield {number} is broken. It protects nothing unti
 accessibility.zone.1,,Small slag is likely here. It may turn out medium. It usually hurts crews up to {metres} metres from its middle.,"In the list of everything on the map, which a screen reader reads out."
 accessibility.zone.2,,Medium slag is likely here. It may turn out small or large. It usually hurts crews up to {metres} metres from its middle.,"In the list of everything on the map, which a screen reader reads out."
 accessibility.zone.3,,Large slag is likely here. It may turn out medium. It usually hurts crews up to {metres} metres from its middle.,"In the list of everything on the map, which a screen reader reads out."
+accessibility.zone.4,,Huge slag is likely here. It may turn out large. It usually hurts crews up to {metres} metres from its middle.,"In the list of everything on the map, which a screen reader reads out."
+accessibility.zone.unsure,,"Slag looks small here, but it may be the huge piece of the shower. That one usually hurts crews up to {metres} metres from its middle.","In the list of everything on the map, which a screen reader reads out."
 accessibility.pile.plain,,"Pile with {metal} metal, and no rare metal.","In the list of everything on the map, which a screen reader reads out."
 accessibility.pile.steady.0,,Cold pile with {metal} metal and {rare} rare metal.,"In the list of everything on the map, which a screen reader reads out."
 accessibility.pile.steady.1,,Warm pile with {metal} metal and {rare} rare metal.,"In the list of everything on the map, which a screen reader reads out."

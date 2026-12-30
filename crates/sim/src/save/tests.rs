@@ -3,7 +3,10 @@ use slagfall_planet::Region;
 
 use super::{Land, LoadError, with_header};
 use crate::random::Random;
-use crate::{Command, MAP_SIZE, Order, Phase, Question, QuestionOrder, RECORDINGS, Replay, Sim};
+use crate::{
+    BuildingOrder, Command, MAP_SIZE, Order, Phase, Question, QuestionOrder, RECORDINGS, Replay,
+    Sim,
+};
 
 const BUILD: &str = "test";
 
@@ -235,7 +238,9 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             (Question::Audit, "stake"),
         ][random.below(2) as usize];
         let answer = answer.to_owned();
-        let order = match random.below(10) {
+        let building = 1 + random.below(5);
+        let kind = ["shed", "long_hall"][random.below(2) as usize].to_owned();
+        let order = match random.below(13) {
             0 => Order::MoveCrew { crew, x, y },
             1 => Order::ShelterCrew { crew },
             2 => Order::TreatCrew { crew },
@@ -243,7 +248,10 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             4 => Order::RepairShield { crew, shield },
             5 => Order::BuildShield { x, y },
             6 => Order::MoveShield { shield, x, y },
-            7 => Order::Questions(QuestionOrder::AnswerQuestion { question, answer }),
+            7 => Order::Buildings(BuildingOrder::PlaceBuilding { kind, x, y }),
+            8 => Order::Buildings(BuildingOrder::RepairBuilding { crew, building }),
+            9 => Order::Buildings(BuildingOrder::RemoveBuilding { building }),
+            10 => Order::Questions(QuestionOrder::AnswerQuestion { question, answer }),
             _ => Order::Gather { crew, pile },
         };
         let step = sim.step();

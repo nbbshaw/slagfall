@@ -127,7 +127,7 @@ func test_menu_clear_of_cameras_and_corners() -> void:
 func test_leaving_a_run() -> void:
 	await _open_run()
 	_check(_main.screen is RegionScreen, "a new run opens the region screen")
-	_new_paused_run()
+	_new_paused_run().problem = "disk full"
 	_sim.set_paused(false)
 	(_control("More") as Button).button_pressed = true
 	for size: Vector2i in [Vector2i(360, 640), Vector2i(640, 360)]:
@@ -155,6 +155,39 @@ func test_leaving_a_run() -> void:
 	await _frames()
 	_check(_main.screen is MainMenu, "leaving goes to the menu")
 	_check(tree.quit_on_go_back, "Android's back button closes the game from the menu")
+
+
+func test_continue_from_the_menu() -> void:
+	remove_save()
+	_find_menu()
+	_check(not _menu_part("Continue").visible and _menu_part("NewRun").has_focus(), "without a save, New run comes first")
+	await _open_run()
+	_new_paused_run().steps = 345
+	(_control("More") as Button).button_pressed = true
+	await _frames()
+	await _tap(_centre("Menu"))
+	await _frames()
+	_check(_main.screen is MainMenu, "a run that is saved can be left without a question")
+	_find_menu()
+	_check(_menu_part("Continue").visible and _menu_part("Continue").has_focus(), "Continue is there, and comes first")
+	_check(not _menu_part("SaveProblem").visible, "nothing is wrong with the save")
+	await _check_fits(_main.screen, "the menu with a saved run")
+	var asked := []
+	_main.screen.screen_wanted.connect(func(id: StringName, details: Dictionary) -> void: asked.append([id, details]))
+	(_menu_part("Continue") as Button).pressed.emit()
+	await _frames()
+	_check(asked == [[&"region", {"continue": true}]] and _main.screen is RegionScreen, "it asks for the saved run")
+	_main.show_screen(&"menu")
+	await _frames()
+	for reason: String in ["other_version", "damaged"]:
+		FakeSim.saved[SAVE_PATH] = reason
+		_find_menu()
+		_check(not _menu_part("Continue").visible, "a save that is %s is not offered" % reason)
+		_check(tr("menu.save." + reason) in _words(_main.screen), "the menu says why")
+		_check(_menu_part("NewRun").has_focus(), "then New run comes first")
+		for size: Vector2i in [Vector2i(360, 640), Vector2i(640, 360)]:
+			tree.root.size = size
+			await _check_fits(_main.screen, "the menu with a %s save at %s" % [reason, size])
 
 
 func test_no_question_without_a_run() -> void:
