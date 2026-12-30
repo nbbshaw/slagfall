@@ -145,7 +145,9 @@ def crew(down: bool = False, suit: str = "") -> Model:
 def landing_pad() -> Model:
     """A flat deck, 20 m across, with a pale rim, lamps and a square to land in. It is only 0.1 m high, because the game draws landing zones at 0.25 m."""
     m = Model("landing_pad_low", "crews", 1000)
-    m.lathe([(10, 0), (9.8, 0.08), (9.2, 0.08), (9.1, 0.05), (5.0, 0.05), (4.9, 0.08), (4.5, 0.08), (4.4, 0.05), (0, 0.05)], (0, 0, 0),
+    # Its corners reach a little over 10 m, so that its flat sides measure 20 m across.
+    rim = 10 / math.cos(math.radians(180 / 24))
+    m.lathe([(rim, 0), (9.8, 0.08), (9.2, 0.08), (9.1, 0.05), (5.0, 0.05), (4.9, 0.08), (4.5, 0.08), (4.4, 0.05), (0, 0.05)], (0, 0, 0),
             ["HULL", "HULL", "HULL_DARK", "HULL_DARK", "HULL", "HULL", "HULL", "HULL_DARK"], sides=24)
     for step in range(8):
         a = math.radians(step * 45 + 22.5)

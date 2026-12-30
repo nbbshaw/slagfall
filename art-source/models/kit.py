@@ -244,6 +244,8 @@ class Model:
         self.scraped = True
         for side in (-1, 1):
             plate(side * (width / 2 - 0.08), 0.18, -0.01, 1.01, -0.03, thick + 0.12, "HULL", 0)
+        # On a wide roof a bare front edge would be one long, nearly white line, and those are for crews and puffs of heat.
+        self.scraped = width < 5
         plate(0, width - 0.3, -0.02, 0.05, -0.03, thick + 0.12, "HULL", 0)
         self.scraped = False
         for rib in range(ribs):
@@ -303,6 +305,10 @@ class Model:
             face.normal_update()
             if face.normal.dot(Vector(way)) < 0:
                 face.normal_flip()
+            face[self.whole.faces.layers.int["kind"]] = SURFACE.get(inside, 0)
+            # Blender copies this from a neighbour, which may be a bright, worn edge.
+            face[self.whole.faces.layers.int["worn"]] = 0
+            lay(face, self.whole.loops.layers.uv["surface"])
 
     def rubble(self, pieces: list[tuple[float, float, float]], colour: str, *, z: float = 0) -> None:
         """Tilted lumps of 10 triangles each, one for each (x, y, size)."""
@@ -412,11 +418,15 @@ def cover(part: bmesh.types.BMesh) -> None:
         return
     spots = part.loops.layers.uv.new("surface")
     for face in part.faces:
-        across = Vector((0, 0, 1)).cross(face.normal)
-        across = across.normalized() if across.length > 0.1 else Vector((1, 0, 0))
-        up = face.normal.cross(across)
-        for loop in face.loops:
-            loop[spots].uv = (loop.vert.co.dot(across), loop.vert.co.dot(up))
+        lay(face, spots)
+
+
+def lay(face: bmesh.types.BMFace, spots: bmesh.types.BMLayerItem) -> None:
+    across = Vector((0, 0, 1)).cross(face.normal)
+    across = across.normalized() if across.length > 0.1 else Vector((1, 0, 0))
+    up = face.normal.cross(across)
+    for loop in face.loops:
+        loop[spots].uv = (loop.vert.co.dot(across), loop.vert.co.dot(up))
 
 
 # Directions spread evenly over half a ball, most of them near the top.
