@@ -272,6 +272,24 @@ func test_small_screens() -> void:
 	area._fit_screen()
 
 
+func test_message_at_the_top() -> void:
+	_begin_run(true)
+	_look()
+	await tree.process_frame
+	_advance(5.1)
+	await tree.process_frame
+	hud.notice.show_notice("A message.")
+	hud.notice.top_level = true
+	hud._share_height()
+	var gap := hud.notice.get_parent() as Control
+	_check(hud.hint.visible and is_equal_approx(hud.hint.get_global_rect().end.y, gap.get_global_rect().end.y),
+			"a hint is just above the buttons when the message is elsewhere")
+	hud.notice.top_level = false
+	hud._share_height()
+	_check(hud.hint.get_global_rect().end.y < gap.get_global_rect().end.y - 20.0, "and above a message that is there")
+	hud.notice.hide()
+
+
 func test_list_says_hints() -> void:
 	_begin_run(true)
 	_look()

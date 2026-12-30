@@ -91,12 +91,12 @@ func _share_height() -> void:
 	if notice.visible:
 		left -= notice.get_combined_minimum_size().y
 	left -= gaps * _rows.get_theme_constant(&"separation")
-	left -= _place_hint(left - LEAST_TOP)
+	left -= _place_hint(left - maxf(LEAST_TOP, notice.size.y if notice.visible and notice.top_level else 0.0))
 	_top.limit = maxf(left, LEAST_TOP)
 
 
-## A hint stands above any message. Without room for both, the message stays and the hint
-## waits. Returns the height that the hint takes.
+## A hint stands above the buttons, and above a message that is there too. A message that has
+## `top_level` on is at the top instead. Without room for both, the hint waits. Returns the height that the hint takes.
 func _place_hint(room: float) -> float:
 	var gap := _rows.get_theme_constant(&"separation")
 	var height := hint.get_combined_minimum_size().y + gap
@@ -104,7 +104,8 @@ func _place_hint(room: float) -> float:
 	if not hint.visible:
 		return 0.0
 	hint.reset_size()
-	hint.offset_bottom = -(notice.get_combined_minimum_size().y + gap) if notice.visible else 0.0
+	var above_message := notice.visible and not notice.top_level
+	hint.offset_bottom = -(notice.get_combined_minimum_size().y + gap) if above_message else 0.0
 	hint.offset_top = hint.offset_bottom - hint.get_combined_minimum_size().y
 	return height
 
