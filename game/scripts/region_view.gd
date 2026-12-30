@@ -6,8 +6,12 @@ const ZONE_SHADER := preload("res://scenes/zone.gdshader")
 const SIZE_NAMES: Dictionary[int, String] = {1: "Small", 2: "Medium", 3: "Large"}
 ## Heights that keep flat shapes from flickering into each other.
 const CRATER_HEIGHT := 0.05
-const ZONE_HEIGHT := 0.1
-const FLASH_HEIGHT := 0.15
+## The colour of a pile at each step of heat, from cold to just landed.
+const HEAT_COLOURS: Array[Color] = [Palette.RUST, Color("#c46a28"), Palette.SLAG, Palette.SLAG_CORE]
+## The pad is sunk into the ground, so that landing zones show on top of it.
+const PAD_HEIGHT := 0.1
+const ZONE_HEIGHT := 0.25
+const FLASH_HEIGHT := 0.35
 
 var _crews: Dictionary[int, CrewShape] = {}
 var _shields: Dictionary[int, ShieldShape] = {}
@@ -101,9 +105,12 @@ func show_event(event: Dictionary) -> void:
 		"slag_landed":
 			_land_slag(at, event.size)
 		"slag_cooled":
-			_say(at, "Cold", Palette.ASH_LIGHT)
+			_say(at, "Cooler" if event.heat > 0 else "Cold", Palette.HULL_LIGHT)
 		"shield_placed", "shield_ready":
 			_flash(at, 16.0, Palette.SHIELD)
+		"pad_saved", "crew_saved":
+			_say(at, "Saved", Palette.SHIELD)
+			_flash(at, 6.0, Palette.SHIELD)
 		"shield_held":
 			_burst(at, event.size, Palette.SHIELD)
 			_say(at, "Stopped", Palette.SHIELD)
@@ -119,7 +126,7 @@ func _show_pad(pad: Dictionary) -> void:
 		slab.bottom_radius = slab.top_radius
 		slab.height = 0.6
 		_pad = Shapes.shape(slab, Palette.HULL, true)
-		_pad.position = Ground.to_world(pad.x, pad.y)
+		_pad.position = Ground.to_world(pad.x, pad.y) + Vector3.UP * (PAD_HEIGHT - slab.height / 2.0)
 		_pad_label = MapLabel.new("", 1.0)
 		_pad.add_child(_pad_label)
 		add_child(_pad)
@@ -138,30 +145,36 @@ func _new_pile(pile: Dictionary) -> MeshInstance3D:
 	return drawn
 
 
-## Hot slag glows and says how much rare metal is left. Its colour fades as it cools.
+## Hot slag glows and says how much rare metal is left. Its colour drops a step each time it cools.
 func _show_pile(pile: Dictionary) -> void:
 	var drawn := _piles[pile.id]
 	var material: StandardMaterial3D = (drawn.mesh as PrimitiveMesh).material
-	material.albedo_color = Palette.RUST.lerp(Palette.SLAG, pile.heat_percent / 100.0)
+	material.albedo_color = HEAT_COLOURS[clampi(pile.heat, 0, 3)]
 	(drawn.get_child(0) as MapLabel).text = "%d rare" % pile.rare_metal if pile.rare_metal > 0 else ""
 
 
 func _new_zone(zone: Dictionary) -> Node3D:
+	var drawn := _zone_ring(zone.radius / Ground.UNITS_PER_METRE, 0.12 * zone.likely_size, false)
+	drawn.position = Ground.to_world(zone.x, zone.y) + Vector3.UP * ZONE_HEIGHT
+	drawn.add_child(MapLabel.new(SIZE_NAMES.get(int(zone.likely_size), "Huge"), 1.0))
+	# How far from the ring's centre a crew is usually hurt.
+	var reach: float = (zone.radius + zone.blast_radius) / Ground.UNITS_PER_METRE
+	drawn.add_child(_zone_ring(reach, 0.5 / reach, true))
+	return drawn
+
+
+func _zone_ring(radius: float, thickness: float, dashed: bool) -> MeshInstance3D:
 	var plane := PlaneMesh.new()
-	plane.size = Vector2.ONE * 2.0 * zone.radius / Ground.UNITS_PER_METRE
+	plane.size = Vector2.ONE * 2.0 * radius
 	var material := ShaderMaterial.new()
 	material.shader = ZONE_SHADER
 	material.set_shader_parameter("stripe_colour", Palette.DANGER)
 	material.set_shader_parameter("edge_colour", Palette.ASH_DARK)
-	material.set_shader_parameter("thickness", 0.12 * zone.likely_size)
+	material.set_shader_parameter("thickness", thickness)
+	material.set_shader_parameter("dashed", dashed)
 	plane.material = material
 	var drawn := MeshInstance3D.new()
 	drawn.mesh = plane
-	drawn.position = Ground.to_world(zone.x, zone.y) + Vector3.UP * ZONE_HEIGHT
-	drawn.add_child(MapLabel.new(SIZE_NAMES.get(int(zone.likely_size), "Huge"), 1.0))
-	# How far from the ring's centre a crew can be hurt.
-	var reach: float = (zone.radius + zone.blast_radius) / Ground.UNITS_PER_METRE
-	drawn.add_child(Shapes.shape(Shapes.ring_mesh(reach - 0.3, reach), Color(Palette.DANGER, 0.6)))
 	return drawn
 
 

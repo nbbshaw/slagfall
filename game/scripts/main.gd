@@ -42,6 +42,8 @@ func _ready() -> void:
 	_hud.shelter_pressed.connect(_orders.shelter)
 	_hud.repair_pad_pressed.connect(_orders.repair_pad)
 	_hud.repair_shield_pressed.connect(_orders.repair_shield)
+	_hud.cancel_pressed.connect(_orders.clear)
+	_hud.setup_opened.connect(_orders.clear)
 	_hud.build_shield_pressed.connect(_orders.toggle_new_shield)
 	_orders.command_given.connect(_on_command_given)
 	_orders.choice_changed.connect(_on_choice_changed)
@@ -117,7 +119,7 @@ func _show_snapshot() -> void:
 
 func _on_choice_changed() -> void:
 	_region.choose(_orders.chosen_crew(), _orders.chosen_shield())
-	_hud.show_choice(_orders.chosen_crew(), _orders.choice == Orders.Choice.NEW_SHIELD)
+	_hud.show_choice(_orders.chosen_crew(), _orders.chosen_shield(), _orders.choice == Orders.Choice.NEW_SHIELD)
 
 
 func _on_event(event: Dictionary) -> void:
@@ -139,18 +141,21 @@ func _on_phase_started(event: Dictionary) -> void:
 	match event.phase:
 		"warning":
 			_report.clear()
-			_hud.show_notice("Slag will land in the striped rings, and hurt crews up to the thin ones.")
+			_hud.hide_report()
+			_hud.show_notice("Slag will land in the striped rings, and usually hurts crews up to the dashed ones.")
 		"salvage":
-			_hud.show_report("Fall %d" % event.fall, _report.text(), false)
+			_hud.show_report("Fall %d: %s" % [event.fall, _report.summary()], _report.text(), false)
 
 
 func _on_run_ended(event: Dictionary) -> void:
 	_run_over = true
+	_hud.hide_notice()
 	_orders.clear()
 	_sim.set_paused(true)
 	var won: bool = event.outcome == "survived"
 	var title := "The pad survived every fall" if won else "The pad was lost in fall %d" % event.fall
-	_hud.show_report(title, _report.text(), true)
+	var score := "You kept %d rare metal, of %d gathered.\n" % [event.rare_metal, event.rare_metal_gathered]
+	_hud.show_report(title, score + _report.text(), true)
 
 
 func _on_ground_tapped(point: Vector3) -> void:

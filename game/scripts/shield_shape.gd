@@ -2,7 +2,7 @@ class_name ShieldShape
 extends Node3D
 ## A shield: a clear dome while it works, and only its outline while it does not.
 
-const HEIGHT := 0.12
+const HEIGHT := 0.3
 
 var ring := Shapes.shape(Shapes.ring_mesh(3.0, 3.8), Palette.LAMP)
 

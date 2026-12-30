@@ -4,16 +4,20 @@ class_name FallReport
 const SIZES: Dictionary[int, String] = {1: "small", 2: "medium", 3: "large"}
 const WHY: Dictionary[String, String] = {
 	"none": "no shield reached that far",
-	"down": "the shield there was not working",
+	"broken": "the shield there was already broken",
+	"setting_up": "the shield there was still setting up",
 	"failed": "the slag broke the shield there",
 }
 
 var _lines: Array[String] = []
+## Names of what shields saved. A name appears once however often it was saved.
+var _saved: Array[String] = []
 var _stopped := 0
 
 
 func clear() -> void:
 	_lines.clear()
+	_saved.clear()
 	_stopped = 0
 
 
@@ -22,6 +26,12 @@ func add(event: Dictionary, crew_names: Dictionary) -> void:
 	match event.type:
 		"shield_held":
 			_stopped += 1
+		"pad_saved":
+			_add_saved("the pad")
+		"crew_saved":
+			_add_saved(crew_names.get(event.crew, "a crew"))
+		"shield_failed":
+			_lines.append("A shield broke under %s slag." % _size(event))
 		"pad_damaged":
 			_lines.append("The pad lost %d health to %s slag: %s." % [event.damage, _size(event), _why(event)])
 		"crew_hurt":
@@ -30,15 +40,28 @@ func add(event: Dictionary, crew_names: Dictionary) -> void:
 			_lines.append("%s %s %s slag: %s." % [crew, result, _size(event), _why(event)])
 
 
+func summary() -> String:
+	if _lines.is_empty():
+		return "no losses"
+	return "1 loss" if _lines.size() == 1 else "%d losses" % _lines.size()
+
+
 func text() -> String:
 	var all := _lines.duplicate()
 	if all.is_empty():
-		all.append("Nothing was hurt.")
+		all.append("Nothing was hurt or broken.")
 	if _stopped == 1:
 		all.append("Shields stopped 1 piece of slag.")
 	elif _stopped > 1:
 		all.append("Shields stopped %d pieces of slag." % _stopped)
+	if not _saved.is_empty():
+		all.append("Shields saved %s." % " and ".join(_saved))
 	return "\n".join(all)
+
+
+func _add_saved(what: String) -> void:
+	if what not in _saved:
+		_saved.append(what)
 
 
 func _size(event: Dictionary) -> String:
@@ -46,4 +69,4 @@ func _size(event: Dictionary) -> String:
 
 
 func _why(event: Dictionary) -> String:
-	return WHY.get(event.shield, "nothing stopped it")
+	return WHY.get(event.cover, "nothing stopped it")

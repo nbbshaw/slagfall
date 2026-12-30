@@ -3,7 +3,7 @@ extends Node3D
 ## One crew, its number, and the way to where it was sent.
 
 ## Keeps the path clear of the ground and anything flat on it.
-const HEIGHT := 0.15
+const HEIGHT := 0.35
 
 var ring := Shapes.shape(Shapes.ring_mesh(3.0, 3.8), Palette.LAMP)
 
@@ -32,6 +32,10 @@ func _init(crew: Dictionary) -> void:
 	add_child(_goal)
 
 
+static func is_sheltered(crew: Dictionary) -> bool:
+	return crew.task == "shelter" and crew.health > 0 and crew.x == crew.target_x and crew.y == crew.target_y
+
+
 ## Takes in a new snapshot. `moved` is false when it is for the same step as the last.
 func update(crew: Dictionary, moved: bool) -> void:
 	if moved:
@@ -39,9 +43,8 @@ func update(crew: Dictionary, moved: bool) -> void:
 	_to = Ground.to_world(crew.x, crew.y)
 	_target = Ground.to_world(crew.target_x, crew.target_y)
 	var down: bool = crew.health == 0
-	var there: bool = crew.x == crew.target_x and crew.y == crew.target_y
 	# Out of sight under the pad while sheltered, and flat on the ground when down.
-	_figure.visible = down or not (crew.task == "shelter" and there)
+	_figure.visible = down or not is_sheltered(crew)
 	_figure.rotation.z = PI / 2.0 if down else 0.0
 	_figure.position.y = 1.8 if down else 3.0
 

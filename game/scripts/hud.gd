@@ -11,9 +11,14 @@ signal shelter_pressed
 signal repair_pad_pressed
 signal repair_shield_pressed
 signal build_shield_pressed
+signal cancel_pressed
+## Setting up a run has taken the place of the order buttons.
+signal setup_opened
 
 ## How long a short message stays, in seconds.
 const NOTICE_TIME := 5.0
+## On screens lower than this, a report starts as one line, to leave the map in view.
+const LOW_SCREEN := 480.0
 const TASKS: Dictionary[String, String] = {
 	"idle": "Waiting",
 	"move": "Moving",
@@ -35,6 +40,7 @@ var _run_over := false
 @onready var _report: Control = %Report
 @onready var _report_title: Label = %ReportTitle
 @onready var _report_text: Label = %ReportText
+@onready var _report_scroll: Control = %ReportScroll
 @onready var _report_button: Button = %ReportButton
 @onready var _order_row: Control = %OrderRow
 @onready var _crews: Container = %Crews
@@ -42,6 +48,7 @@ var _run_over := false
 @onready var _repair_pad: Button = %RepairPad
 @onready var _repair_shield: Button = %RepairShield
 @onready var _build_shield: Button = %BuildShield
+@onready var _cancel: Button = %Cancel
 @onready var _pause: Button = %Pause
 @onready var _more: Button = %More
 @onready var _setup: Control = %Setup
@@ -58,6 +65,7 @@ func _ready() -> void:
 	_repair_pad.pressed.connect(repair_pad_pressed.emit)
 	_repair_shield.pressed.connect(repair_shield_pressed.emit)
 	_build_shield.pressed.connect(build_shield_pressed.emit)
+	_cancel.pressed.connect(cancel_pressed.emit)
 	_report_button.pressed.connect(_press_report_button)
 	_more.toggled.connect(_show_setup)
 	for speed in _speeds:
@@ -105,10 +113,11 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	_show_crews(snapshot.crews)
 
 
-func show_choice(crew: int, building: bool) -> void:
+func show_choice(crew: int, shield: int, building: bool) -> void:
 	for button: Button in _crews.get_children():
 		button.set_pressed_no_signal(button.get_meta("crew") == crew)
 	_build_shield.set_pressed_no_signal(building)
+	_cancel.visible = shield != 0 or building
 	_shelter.visible = crew != 0
 	_repair_pad.visible = crew != 0
 	_repair_shield.visible = crew != 0
@@ -118,8 +127,14 @@ func show_report(title: String, text: String, run_over: bool) -> void:
 	_run_over = run_over
 	_report_title.text = title
 	_report_text.text = text
-	_report_button.text = "Play again" if run_over else "Close"
+	var low := get_window().get_visible_rect().size.y < LOW_SCREEN
+	_report_scroll.custom_minimum_size.y = 72.0 if low else 130.0
+	_open_report(run_over or not low)
 	_report.show()
+
+
+func hide_report() -> void:
+	_report.hide()
 
 
 func show_pace(running: bool, paused: bool, speed: int) -> void:
@@ -129,10 +144,17 @@ func show_pace(running: bool, paused: bool, speed: int) -> void:
 		_speeds[option].set_pressed_no_signal(option == speed)
 
 
+func _open_report(open: bool) -> void:
+	_report_scroll.visible = open
+	_report_button.text = "Play again" if _run_over else "Close" if open else "Details"
+
+
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not event.is_pressed() or event.is_echo():
 		return
 	match (event as InputEventKey).physical_keycode:
+		KEY_ESCAPE:
+			cancel_pressed.emit()
 		KEY_SPACE:
 			pause_pressed.emit()
 		KEY_1:
@@ -192,7 +214,7 @@ func _new_crew_button() -> Button:
 func _task(crew: Dictionary) -> String:
 	if crew.health == 0:
 		return "Down"
-	if crew.task == "shelter" and crew.x == crew.target_x and crew.y == crew.target_y:
+	if CrewShape.is_sheltered(crew):
 		return "Safe"
 	return TASKS.get(crew.task, "Busy")
 
@@ -201,6 +223,8 @@ func _task(crew: Dictionary) -> String:
 func _show_setup(on: bool) -> void:
 	_setup.visible = on
 	_order_row.visible = _running and not on
+	if on:
+		setup_opened.emit()
 
 
 func _press_start() -> void:
@@ -210,8 +234,10 @@ func _press_start() -> void:
 func _press_report_button() -> void:
 	if _run_over:
 		_press_start()
-	else:
+	elif _report_scroll.visible:
 		_report.hide()
+	else:
+		_open_report(true)
 
 
 ## Any text works as a seed: whole numbers are used as they are, words are hashed.
