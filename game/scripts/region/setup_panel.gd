@@ -3,11 +3,12 @@ extends HFlowContainer
 ## Starts a run from a seed, and holds the tools for testers.
 
 signal start_pressed(run_seed: int)
+signal continue_pressed
 signal settings_pressed
 signal check_pressed
 signal copy_log_pressed
 signal menu_pressed
-## Restart was pressed once during a run, and waits to be pressed again.
+## Start was pressed once while that would end a run or replace a saved one, and waits to be pressed again.
 signal restart_asked
 
 ## How long Restart waits for the second press, in seconds.
@@ -17,7 +18,7 @@ const TOO_SOON := 500
 ## Of the button that starts, in layout units.
 const LEAST_WIDTH := 72.0
 
-## While true, starting would end a run, so it takes two presses.
+## While true, starting would end a run or replace a saved one, so it takes two presses.
 var ends_run := false:
 	set(on):
 		ends_run = on
@@ -38,6 +39,7 @@ func _ready() -> void:
 	add_child(_ask_timer)
 	# Closing More also takes the question back.
 	visibility_changed.connect(_stop_asking)
+	(%Continue as Button).pressed.connect(continue_pressed.emit)
 	(%Settings as Button).pressed.connect(settings_pressed.emit)
 	(%Check as Button).pressed.connect(check_pressed.emit)
 	(%CopyLog as Button).pressed.connect(copy_log_pressed.emit)
@@ -51,6 +53,17 @@ func _ready() -> void:
 func show_running(running: bool) -> void:
 	_running = running
 	_name_start_button()
+
+
+## Starting would replace the saved run, so it takes two presses while this is on.
+func offer_continue(on: bool) -> void:
+	(%Continue as Button).visible = on
+	ends_run = on or _running
+
+
+## So that playing again uses the seed of a run that was opened from a save.
+func show_seed(run_seed: int) -> void:
+	_seed.text = str(run_seed)
 
 
 func _press_start_button() -> void:
@@ -73,8 +86,10 @@ func _stop_asking() -> void:
 
 
 func _name_start_button() -> void:
-	_start.text = tr("screen.setup.end_run" if not _ask_timer.is_stopped()
-			else "screen.setup.restart" if _running else "screen.setup.start")
+	if _ask_timer.is_stopped():
+		_start.text = tr("screen.setup.restart" if _running else "screen.setup.start")
+	else:
+		_start.text = tr("screen.setup.end_run" if _running else "screen.setup.replace_run")
 
 
 ## Makes the button wide enough for everything it can say. Otherwise its question could move

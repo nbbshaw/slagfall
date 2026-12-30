@@ -8,6 +8,7 @@ const REPORT := "The pad lost 30 health to medium slag: no shield reached that f
 
 func test_everything_can_be_reached() -> void:
 	_new_paused_run()
+	_fill_setup()
 	for factor: float in [1.0, 1.3, 2.0]:
 		TextSize.apply(tree, factor)
 		for size in PHONES:

@@ -9,6 +9,8 @@ var on_land := false
 ## The last command, and the reason to refuse the next one.
 var command := {}
 var refusal := ""
+## What each saved run holds, by path. A text stands for a file that cannot be opened.
+static var saved := {}
 var state := {
 	"map_size": 16384, "phase": "calm", "fall": 1, "last_fall": 6, "outcome": null,
 	"metal": 40, "rare_metal": 5, "shield_metal_cost": 60, "shield_rare_metal_cost": 30,
@@ -45,6 +47,29 @@ func region() -> Dictionary:
 			ground.append((x / 8 + y / 8) % 3)
 			fall_risk.append(24 if x < 10 else 96)
 	return {"size": 64, "heights": heights, "ground": ground, "fall_risk": fall_risk, "generator_version": 1}
+
+
+func save_run(path: String) -> String:
+	saved[path] = {"seed": run_seed, "steps": steps, "on_land": on_land, "state": state.duplicate(true)}
+	return problem
+
+
+func load_run(path: String) -> String:
+	var found: Variant = saved.get(path, "no_save")
+	if found is String:
+		return found
+	run_seed = found.seed
+	steps = found.steps
+	on_land = found.on_land
+	state = found.state.duplicate(true)
+	return ""
+
+
+func remove_run(path: String) -> String:
+	if not problem.is_empty():
+		return problem
+	saved.erase(path)
+	return ""
 
 
 func steps_per_second() -> int:
