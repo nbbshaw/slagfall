@@ -100,12 +100,12 @@ fn every_kind_of_land_matches_every_platform() {
         lists.fold(CHECKSUM_START, checksum)
     });
     let expected = [
-        0x898b_5898_ffc8_4eaf,
+        0x156b_6e65_ff30_c562,
         0x39f4_3308_88b8_8269,
-        0x5063_5f8c_2b74_4bb8,
-        0x4ace_e3b4_a3ae_4304,
-        0xe7cc_c917_de9a_8239,
-        0xa72d_b844_358c_3c17,
+        0xf10c_d9ad_16dd_ec6a,
+        0xf3a4_aed1_2d57_8822,
+        0x4168_baf9_e918_4904,
+        0x38b1_1c14_ff78_85c9,
     ];
     assert_eq!(found, expected, "found {found:#x?}");
 }
@@ -124,7 +124,7 @@ fn the_older_land_has_the_same_sites_on_every_platform() {
         assert_metal_near(&sample);
         found = checksum(found, &sample.sites);
     }
-    assert_eq!(found, 0xc4b9_20dd_f5de_03ac, "found {found:#x}");
+    assert_eq!(found, 0xa64b_9f70_8060_e3a0, "found {found:#x}");
 }
 
 #[test]
@@ -167,7 +167,17 @@ fn assert_well_spaced(sample: &Sample) {
         assert!(beside_pad > LANDING_SIZE / 2 + 1, "{site:?}");
         for other in &sites[..index] {
             let machines = site.kind.is_machine() && other.kind.is_machine();
-            let least = if machines { 10 } else { 4 };
+            let guards = [site, other]
+                .iter()
+                .any(|site| site.kind == SiteKind::GuardPost);
+            let small = [site, other]
+                .iter()
+                .any(|site| !site.kind.is_machine() && site.richness <= 100);
+            let least = match (machines, guards && small) {
+                (true, _) => 10,
+                (_, true) => 7,
+                _ => 4,
+            };
             assert!(distance(site.at, other.at) >= least, "{site:?} {other:?}");
         }
     }
