@@ -3,9 +3,9 @@ extends HFlowContainer
 ## Starts a run from a seed, and holds the tools for testers.
 
 signal start_pressed(run_seed: int)
+signal settings_pressed
 signal check_pressed
 signal copy_log_pressed
-signal settings_pressed
 signal menu_pressed
 ## Restart was pressed once during a run, and waits to be pressed again.
 signal restart_asked
@@ -36,14 +36,13 @@ func _ready() -> void:
 	add_child(_ask_timer)
 	# Closing More also takes the question back.
 	visibility_changed.connect(_stop_asking)
+	(%Settings as Button).pressed.connect(settings_pressed.emit)
 	(%Check as Button).pressed.connect(check_pressed.emit)
 	(%CopyLog as Button).pressed.connect(copy_log_pressed.emit)
 	for button: Button in [_start, %Check, %CopyLog, %Settings, %Menu]:
 		# Tab reaches these. A pressed one must not keep the keys that play the game.
 		button.pressed.connect(button.release_focus)
-	for button: Button in [%Settings, %Menu]:
-		button.visible = Main.with_menu
-	(%Settings as Button).pressed.connect(settings_pressed.emit)
+	(%Menu as Button).visible = Main.with_menu
 	(%Menu as Button).pressed.connect(menu_pressed.emit)
 	_seed.text_submitted.connect(func(_text: String) -> void: _seed.release_focus())
 

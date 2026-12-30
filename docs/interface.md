@@ -19,7 +19,7 @@ The game shows one screen at a time. `game/scenes/main.tscn` only switches betwe
 
 1. Give it its own folder in `game/scenes/` and `game/scripts/`. Put its controls inside a `MarginContainer` with `safe_area.gd`.
 2. Add one line to `SCREENS` in `main.gd`.
-3. To open another screen, give the root a signal `screen_wanted(id: StringName)` and send it.
+3. To open another screen, give the root a signal `screen_wanted(id: StringName)` and send it. If the other screen has to know something, such as which region to open, use `screen_wanted(id: StringName, details: Dictionary)`, and give the other screen a method `open_with(details: Dictionary)`. It is called once that screen is ready, and only when there are details.
 
 ## Add a panel to the region screen
 

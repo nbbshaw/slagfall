@@ -86,8 +86,17 @@ impl<'a> Surface<'a> {
 
         let mut shares = [(at, WHOLE); 4];
         let count = share_out(size, at, near, &mut shares);
-        let mut kind = self.kind_of(at);
-        let mixes = shares[..count]
+        let shares = &shares[..count];
+        // Exactly on an edge, every region there must choose the same kind, whichever one asks.
+        let owner = if near[0].1.min(near[1].1) == 0 {
+            let most = shares.iter().map(|share| share.1).max();
+            let equal = shares.iter().filter(|share| Some(share.1) == most);
+            equal.map(|share| share.0).min().unwrap_or(at)
+        } else {
+            at
+        };
+        let mut kind = self.kind_of(owner);
+        let mixes = shares
             .iter()
             .any(|&(region, _)| self.kind_of(region) != kind);
         if mixes && from_edge < MIXED_EDGE as i32 {
@@ -96,12 +105,12 @@ impl<'a> Surface<'a> {
             let spills = self.lands.of(wanted).level().is_some_and(|level| {
                 kind != wanted && self.lands.of(kind).height(&spot) < level + CLEARANCE
             });
-            if wanted != kind && !spills && (from_edge < STRICT_EDGE || !self.is_strict(at)) {
+            if wanted != kind && !spills && (from_edge < STRICT_EDGE || !self.is_strict(owner)) {
                 kind = wanted;
             }
         }
         Look {
-            height: self.mixed_height(kind, &spot, &shares[..count]) as i32,
+            height: self.mixed_height(kind, &spot, shares) as i32,
             kind,
         }
     }
