@@ -286,7 +286,7 @@ impl Land {
                 // Read the tiles that really lie across a border, so both sides agree on the
                 // risk. Beyond a cube corner there is no tile, so extend this face instead.
                 let (at, x, y) = size.tile_beyond(at, x, y).unwrap_or((at, x, y));
-                let look = surface.at(size.tile_centre(at, x, y));
+                let look = surface.at(size.centre_of(at, x, y));
                 (look.height, look.kind)
             })
             .unzip();

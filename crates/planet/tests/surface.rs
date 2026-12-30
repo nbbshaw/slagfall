@@ -85,7 +85,7 @@ fn regions_match_the_globe_and_are_mostly_their_own_kind() {
         let mut own = 0;
         for y in 0..=LAST {
             for x in 0..=LAST {
-                let look = surface.at(size.tile_centre(at, x, y));
+                let look = surface.at(size.tile_centre(at, x, y).unwrap());
                 own += usize::from(look.kind == kind);
                 let edge = x.min(y).min(LAST - x).min(LAST - y);
                 assert!(look.kind == kind || edge < MIXED_EDGE as i32);
@@ -221,9 +221,10 @@ fn tiles_beyond_a_border_are_close_by() {
                 assert_ne!(there, at);
                 let here = direction(
                     size,
-                    size.tile_centre(at, x.clamp(0, LAST), y.clamp(0, LAST)),
+                    size.tile_centre(at, x.clamp(0, LAST), y.clamp(0, LAST))
+                        .unwrap(),
                 );
-                let other = direction(size, size.tile_centre(there, tx, ty));
+                let other = direction(size, size.tile_centre(there, tx, ty).unwrap());
                 let gap = (0..3)
                     .map(|i| (here[i] - other[i]).powi(2))
                     .sum::<f64>()
@@ -258,7 +259,7 @@ fn an_extended_face_shows_the_land_that_is_there() {
             x: 0,
             y: 0,
         };
-        let look = |x, y| surface.at(size.tile_centre(at, x, y)).height;
+        let look = |x, y| surface.at(size.tile_centre(at, x, y).unwrap()).height;
         for y in -reach..64 {
             for x in -reach..64 {
                 let step = (look(x, y) - look(x + 1, y)).abs();
@@ -270,8 +271,8 @@ fn an_extended_face_shows_the_land_that_is_there() {
             let there = size.neighbour(at, Side::Left).unwrap();
             assert_eq!(there.enters, Side::Up);
             let along_there = if there.reversed { 64 - along } else { along };
-            let here = surface.at(size.tile_corner(at, 0, along));
-            let other = surface.at(size.tile_corner(there.to, along_there, 0));
+            let here = surface.at(size.tile_corner(at, 0, along).unwrap());
+            let other = surface.at(size.tile_corner(there.to, along_there, 0).unwrap());
             assert!((here.height - other.height).abs() <= 2);
             assert_eq!(here.kind, other.kind);
         }

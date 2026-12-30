@@ -122,7 +122,7 @@ impl<'a> Surface<'a> {
                 .flat_map(|y| (0..=last).map(move |x| (x, y)))
                 .filter(|&(x, y)| x.min(y).min(last - x).min(last - y) < MIXED_EDGE as i32)
                 .filter(|&(x, y)| {
-                    let point = self.size().point(self.size().tile_centre(at, x, y));
+                    let point = self.size().point(self.size().centre_of(at, x, y));
                     self.kind_of(self.wander_from(point)) != kind
                 })
                 .count();
@@ -221,7 +221,7 @@ mod tests {
                 let last = REGION_SIZE as i32 - 1;
                 (0..=last)
                     .flat_map(|y| (0..=last).map(move |x| (x, y)))
-                    .map(|(x, y)| surface.at(planet.size().tile_centre(at, x, y)).kind)
+                    .map(|(x, y)| surface.at(planet.size().centre_of(at, x, y)).kind)
                     .filter(|&kind| Some(kind) == planet.kind(at))
                     .count()
             };

@@ -266,10 +266,21 @@ impl PlanetSize {
         Some(found)
     }
 
-    /// The upper left corner of a tile. `x` and `y` may lie outside the region. Past the end of the
-    /// face, its grid is extended: up to 64 tiles for 54 and 96 regions, 32 for 24 and 16 for 6.
-    /// Further out the grid folds up. The real tiles there belong to another face.
-    pub fn tile_corner(self, at: RegionId, x: i32, y: i32) -> Place {
+    /// The upper left corner of a tile, or `None` if this size does not have the region. `x` and
+    /// `y` may lie outside the region. Past the end of the face, its grid is extended: up to 64
+    /// tiles for 54 and 96 regions, 32 for 24 and 16 for 6. Further out the grid folds up. The real
+    /// tiles there belong to another face.
+    pub fn tile_corner(self, at: RegionId, x: i32, y: i32) -> Option<Place> {
+        self.contains(at).then(|| self.corner_of(at, x, y))
+    }
+
+    /// The centre of a tile, with the same limits as [`Self::tile_corner`].
+    pub fn tile_centre(self, at: RegionId, x: i32, y: i32) -> Option<Place> {
+        self.contains(at).then(|| self.centre_of(at, x, y))
+    }
+
+    /// [`Self::tile_corner`] for a region that is known to exist.
+    pub(crate) fn corner_of(self, at: RegionId, x: i32, y: i32) -> Place {
         let place = |region: u8, tile: i32| {
             2 * (i32::from(region) * REGION_SIZE as i32 + tile) - self.half_span()
         };
@@ -280,9 +291,9 @@ impl PlanetSize {
         }
     }
 
-    /// The centre of a tile, with the same limits as [`Self::tile_corner`].
-    pub fn tile_centre(self, at: RegionId, x: i32, y: i32) -> Place {
-        let corner = self.tile_corner(at, x, y);
+    /// [`Self::tile_centre`] for a region that is known to exist.
+    pub(crate) fn centre_of(self, at: RegionId, x: i32, y: i32) -> Place {
+        let corner = self.corner_of(at, x, y);
         Place {
             across: corner.across + 1,
             down: corner.down + 1,
