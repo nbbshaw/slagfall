@@ -81,8 +81,7 @@ func test_camera() -> void:
 		for x in range(0, 257, 8):
 			_camera.look_at_ground(Vector3(x, 0, z))
 			least = minf(least, _camera.position.y - _land.height_at(_camera.position.x, _camera.position.z))
-	# A shield is 16 metres high.
-	_check(least > 17.0, "the camera stays above the hills, not %.1f metres" % least)
+	_check(least > 25.0, "the camera stays above the hills, not %.1f metres" % least)
 	_camera.go_to(Vector3(128, 0, 128))
 
 
