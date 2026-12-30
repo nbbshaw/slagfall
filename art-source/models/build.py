@@ -15,12 +15,9 @@ import argparse
 
 import bpy
 
-import buildings
-import deposits
-import machines
-import supply
+import defences
 
-GROUPS = [buildings, deposits, machines, supply]
+GROUPS = [defences]
 
 
 def main() -> None:

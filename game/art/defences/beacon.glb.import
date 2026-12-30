@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bsqtyqwe0kcil"
-path="res://.godot/imported/sentry_turned.glb-36408b91bb124bbc81c09006f7f4c946.scn"
+uid="uid://dbkhm1chopndp"
+path="res://.godot/imported/beacon.glb-e7be92a20d3dd8665e7bc9b9e3da1ce0.scn"
 
 [deps]
 
-source_file="res://art/machines/sentry_turned.glb"
-dest_files=["res://.godot/imported/sentry_turned.glb-36408b91bb124bbc81c09006f7f4c946.scn"]
+source_file="res://art/defences/beacon.glb"
+dest_files=["res://.godot/imported/beacon.glb-e7be92a20d3dd8665e7bc9b9e3da1ce0.scn"]
 
 [params]
 

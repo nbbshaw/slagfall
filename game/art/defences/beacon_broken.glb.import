@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://dlxv1rcc72qvh"
-path="res://.godot/imported/assembly_shop.glb-6bf7f89280c949b1df07254dba8cb216.scn"
+uid="uid://bg20gkrpwred1"
+path="res://.godot/imported/beacon_broken.glb-c5af3a77cdecaab3ab5ec0f4f37f5d6e.scn"
 
 [deps]
 
-source_file="res://art/buildings/assembly_shop.glb"
-dest_files=["res://.godot/imported/assembly_shop.glb-6bf7f89280c949b1df07254dba8cb216.scn"]
+source_file="res://art/defences/beacon_broken.glb"
+dest_files=["res://.godot/imported/beacon_broken.glb-c5af3a77cdecaab3ab5ec0f4f37f5d6e.scn"]
 
 [params]
 
