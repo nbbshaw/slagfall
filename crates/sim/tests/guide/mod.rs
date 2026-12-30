@@ -28,6 +28,8 @@ pub struct Guide {
     pub power: String,
     /// The same for roads.
     pub roads: String,
+    /// The same for trucks.
+    pub trucks: String,
 }
 
 pub fn to_text(message: &impl Serialize) -> String {
@@ -116,6 +118,12 @@ pub fn guide() -> Guide {
                     && guide.roads.is_empty()
                 {
                     guide.roads = to_text(&roads);
+                }
+                if let Some(trucks) = sim.snapshot().trucks
+                    && trucks.placed.iter().any(|truck| truck.driver.is_some())
+                    && guide.trucks.is_empty()
+                {
+                    guide.trucks = to_text(&trucks);
                 }
             })
             .unwrap();

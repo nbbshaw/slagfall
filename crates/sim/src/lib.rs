@@ -40,6 +40,7 @@ mod settled;
 mod shields;
 mod sim;
 mod stages;
+mod trucks;
 mod weather;
 
 pub use beacon::{
@@ -78,6 +79,7 @@ pub use settled::{FallRefused, Settled, SettledEvent, SettledEventKind, SettledR
 pub use shields::{ShieldRules, ShieldStart};
 pub use sim::Sim;
 pub use stages::{ProvingReason, Stage, StageEvent, StageOrder, StageRules, StagesView};
+pub use trucks::{TruckEvent, TruckOrder, TruckRules, TruckView, TrucksView};
 pub use weather::{
     ColdRules, FogRules, RegionWeather, WeatherEffect, WeatherEvent, WeatherKind, WeatherRules,
     WeatherView,

@@ -21,7 +21,7 @@ use crate::sim::on_map;
 use crate::weather::Weather;
 use crate::{
     Rules, Sim, beacon, buildings, chains, clock, crews, falls, fetching, machines, pad, people,
-    power, questions, roads, salvage, scouting, settled, shields, stages, weather,
+    power, questions, roads, salvage, scouting, settled, shields, stages, trucks, weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -126,6 +126,7 @@ impl Sim {
             questions,
             power,
             roads,
+            trucks,
             events: _,
         } = self;
         let mut out = Map::new();
@@ -222,6 +223,9 @@ impl Sim {
         if let Some(state) = roads {
             write(&mut out, "roads", roads::VERSION, &rules.roads, state);
         }
+        if let Some(state) = trucks {
+            write(&mut out, "trucks", trucks::VERSION, &rules.trucks, state);
+        }
         // Only the rules: a settled region has no part in the run that won it.
         if let Some(rules) = &rules.settled {
             write(&mut out, "settled", settled::VERSION, rules, &());
@@ -278,6 +282,7 @@ impl Sim {
         let (chain_rules, chains) = read_if_there(&mut saved, "chains", chains::VERSION)?.unzip();
         let (power_rules, power) = read_if_there(&mut saved, "power", power::VERSION)?.unzip();
         let (road_rules, roads) = read_if_there(&mut saved, "roads", roads::VERSION)?.unzip();
+        let (truck_rules, trucks) = read_if_there(&mut saved, "trucks", trucks::VERSION)?.unzip();
         let (settled_rules, _) =
             read_if_there::<_, ()>(&mut saved, "settled", settled::VERSION)?.unzip();
         if let Some(name) = saved.keys().next() {
@@ -310,6 +315,7 @@ impl Sim {
                 questions: question_rules,
                 power: power_rules,
                 roads: road_rules,
+                trucks: truck_rules,
                 settled: settled_rules,
             },
             region,
@@ -334,6 +340,7 @@ impl Sim {
             questions,
             power,
             roads,
+            trucks,
             events: Vec::new(),
         };
         sim.check_saved().map_err(LoadError::Damaged)?;
@@ -360,6 +367,7 @@ impl Sim {
         self.check_saved_questions()?;
         self.check_saved_power()?;
         self.check_saved_roads()?;
+        self.check_saved_trucks()?;
         self.check_saved_crews()?;
         self.check_saved_people()?;
         self.check_saved_fetching()?;

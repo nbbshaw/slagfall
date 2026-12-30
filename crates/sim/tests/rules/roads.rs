@@ -11,7 +11,7 @@ const ROADS: RoadRules = RoadRules {
 };
 
 /// The middle of the tile that the pad stands on, on flat land.
-const PAD: i32 = 32 * 256 + 128;
+pub const PAD: i32 = 32 * 256 + 128;
 
 pub fn with_roads(mut rules: Rules) -> Rules {
     rules.crews.walk_around = true;
@@ -21,7 +21,7 @@ pub fn with_roads(mut rules: Rules) -> Rules {
 }
 
 /// Flat land, and enough metal for any road here.
-fn rich(rules: Rules) -> Sim {
+pub fn rich(rules: Rules) -> Sim {
     let mut sim = sim_with(1, with_roads(rules));
     let piles: Vec<u32> = sim.snapshot().piles.iter().map(|pile| pile.id).collect();
     for (crew, pile) in (1..=3).zip(piles) {
@@ -56,7 +56,7 @@ pub fn refused(reason: RefusedReason) -> [EventKind; 1] {
     [EventKind::OrderRefused { reason }]
 }
 
-fn steps_to_arrive(sim: &mut Sim) -> usize {
+pub fn steps_to_arrive(sim: &mut Sim) -> usize {
     let arrived = |event: &EventKind| matches!(event, EventKind::CrewArrived { .. });
     1 + (0..5000)
         .position(|_| kinds(sim.advance()).iter().any(arrived))

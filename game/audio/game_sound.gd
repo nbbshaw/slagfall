@@ -150,7 +150,7 @@ static func sound_for(event: Dictionary) -> String:
 			return "crew_hurt" if event.health > 0 else "crew_down"
 		"crew_saved":
 			return "shield_saved" if event.reason == "shield" else "crew_saved_shelter"
-		"pad_saved", "building_saved":
+		"pad_saved", "building_saved", "truck_saved":
 			return "shield_saved"
 		# Stand-ins, until buildings and belts have sounds of their own.
 		"building_placed", "building_removed":
@@ -162,8 +162,14 @@ static func sound_for(event: Dictionary) -> String:
 		# Stand-ins too.
 		"road_laid":
 			return "shield_placed"
-		"road_repaired":
+		"road_repaired", "truck_repaired":
 			return "shield_repaired"
+		"truck_built":
+			return "shield_ready"
+		"truck_taken", "truck_left":
+			return "crew_ordered"
+		"truck_damaged":
+			return "shield_held_medium" if event.health > 0 else "shield_failed"
 		"building_damaged":
 			return "shield_held_medium" if event.health > 0 else "shield_failed"
 		# Stand-ins until weather has sounds of its own. It is off until then.

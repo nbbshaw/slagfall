@@ -57,6 +57,12 @@ pub(crate) enum Task {
     TurnSite {
         site: u32,
     },
+    TakeTruck {
+        truck: u32,
+    },
+    RepairTruck {
+        truck: u32,
+    },
 }
 
 /// The position is worked out from where the crew set off, so rounding never adds up.
@@ -163,6 +169,8 @@ impl Task {
             Self::TurnSite { .. } => TaskKind::TurnSite,
             Self::RepairBelt { .. } => TaskKind::RepairBelt,
             Self::RepairRoad { .. } => TaskKind::RepairRoad,
+            Self::TakeTruck { .. } => TaskKind::TakeTruck,
+            Self::RepairTruck { .. } => TaskKind::RepairTruck,
         }
     }
 }
@@ -219,8 +227,8 @@ impl Sim {
         has_way
     }
 
-    /// The straight lines a crew walks from one place to another. `None` if there is no way.
-    fn route(&self, from: Point, to: Point) -> Option<Vec<Line>> {
+    /// The straight lines this crew takes from one place to another. `None` if there is no way.
+    fn route(&self, crew: u32, from: Point, to: Point) -> Option<Vec<Line>> {
         let Some(ways) = &self.ways else {
             return Some(vec![Line::open(to)]);
         };
@@ -228,7 +236,11 @@ impl Sim {
         let fast = roads.and_then(|(roads, rules)| {
             Some(Fast {
                 tiles: roads.fast_tiles()?,
-                percent: rules.speed_percent,
+                percent: self
+                    .driver_rules(crew)
+                    .map_or(rules.speed_percent, |truck| {
+                        truck.road_speed_percent * 100 / truck.open_speed_percent
+                    }),
             })
         });
         match fast {
@@ -242,10 +254,15 @@ impl Sim {
     /// every time keeps its route one that can be worked out again when the run is loaded.
     pub(crate) fn set_off_again(&mut self) {
         for index in 0..self.crews.len() {
-            let crew = &self.crews[index];
-            if crew.arrived_on_step.is_none() && !self.send_on(index, crew.target) {
-                self.finish(index, FinishedReason::NoWayThere);
-            }
+            self.find_new_way(index);
+        }
+    }
+
+    /// The same for one crew. Does nothing if it is not on its way.
+    pub(crate) fn find_new_way(&mut self, index: usize) {
+        let crew = &self.crews[index];
+        if crew.arrived_on_step.is_none() && !self.send_on(index, crew.target) {
+            self.finish(index, FinishedReason::NoWayThere);
         }
     }
 
@@ -254,7 +271,7 @@ impl Sim {
         for index in 0..self.crews.len() {
             let crew = &self.crews[index];
             if crew.arrived_on_step.is_none() {
-                let route = self.route(crew.set_off_from, crew.target);
+                let route = self.route(crew.id, crew.set_off_from, crew.target);
                 ensure(route.is_some(), "where a crew is going")?;
                 self.crews[index].route = route.unwrap_or_default();
             }
@@ -262,15 +279,28 @@ impl Sim {
         Ok(())
     }
 
+    /// How far this crew gets in a second on open ground. A driver is not slowed by whom it
+    /// carries. Who drives changes only while a crew stands still or as it sets off again, so
+    /// this holds for a whole walk.
+    pub(crate) fn open_speed(&self, index: usize) -> i64 {
+        let crew = &self.crews[index];
+        let Some(truck) = self.driver_rules(crew.id) else {
+            return self.walking_speed(crew.task);
+        };
+        let speed = i64::from(self.rules.crews.speed_per_second);
+        speed * i64::from(truck.open_speed_percent) / 100
+    }
+
     pub(crate) fn move_crews(&mut self) {
         for index in 0..self.crews.len() {
-            let speed = self.walking_speed(self.crews[index].task);
+            let speed = self.open_speed(index);
             let crew = &mut self.crews[index];
             if crew.arrived_on_step.is_none() {
                 let travelled = crew.travelled(speed, self.clock.step);
                 (crew.at, _) = crew.along_route(travelled);
             }
         }
+        self.move_trucks();
         self.arrivals();
     }
 
@@ -288,10 +318,14 @@ impl Sim {
                 x: crew.at.x,
                 y: crew.at.y,
             };
-            if crew.task == Task::Move {
+            let (id, task) = (crew.id, crew.task);
+            if matches!(task, Task::Move | Task::TakeTruck { .. }) {
                 crew.task = Task::Idle;
             }
             self.say(event);
+            if let Task::TakeTruck { truck } = task {
+                self.get_in(id, truck);
+            }
         }
     }
 
@@ -326,10 +360,17 @@ impl Sim {
                 continue;
             }
             match task {
-                Task::Idle | Task::Move | Task::Fetch { .. } | Task::Carry { .. } => {}
+                Task::Idle
+                | Task::Move
+                | Task::Fetch { .. }
+                | Task::Carry { .. }
+                | Task::TakeTruck { .. } => {}
                 Task::Shelter => self.heal(index),
                 Task::Gather { pile } => self.gather(index, pile),
-                Task::RepairPad | Task::RepairShield { .. } | Task::RepairBuilding { .. } => {
+                Task::RepairPad
+                | Task::RepairShield { .. }
+                | Task::RepairBuilding { .. }
+                | Task::RepairTruck { .. } => {
                     self.repair(index, task);
                 }
                 Task::BreakSite { site } | Task::TurnSite { site } => {
@@ -372,6 +413,7 @@ impl Sim {
         };
         let (health, full) = match (task, shield) {
             (Task::RepairBuilding { building }, _) => self.building_health(building),
+            (Task::RepairTruck { truck }, _) => self.truck_health(truck),
             (_, Some(shield)) => (self.shields[shield].health, self.rules.shields.health),
             (_, None) => (self.pad.health, self.rules.pad.health),
         };
@@ -388,6 +430,8 @@ impl Sim {
         let health = (health + rate).min(full);
         if let Task::RepairBuilding { building } = task {
             self.building_repaired(building, crew, health);
+        } else if let Task::RepairTruck { truck } = task {
+            self.truck_repaired(truck, crew, health);
         } else if let Some(shield) = shield {
             let shield = &mut self.shields[shield];
             shield.health = health;
@@ -533,7 +577,8 @@ impl Sim {
     /// Sends a crew to another place in the middle of its task. If there is no way, says so and
     /// changes nothing.
     pub(crate) fn send_on(&mut self, index: usize, to: Point) -> bool {
-        let route = self.route(self.crews[index].at, to);
+        let crew = &self.crews[index];
+        let route = self.route(crew.id, crew.at, to);
         let has_way = route.is_some();
         if let Some(route) = route {
             self.crews[index].set_off(to, route, self.clock.step);
@@ -592,31 +637,32 @@ impl Sim {
             self.say(event);
             if down {
                 self.put_down(id, task);
+                self.get_out(id);
             }
         }
     }
 
     pub(crate) fn crew_views(&self) -> Vec<CrewView> {
-        let route = |crew: &Crew| {
+        let route = |index: usize, crew: &Crew| {
             if self.ways.is_none() || crew.arrived_on_step.is_some() {
                 return Vec::new();
             }
-            let (_, line) =
-                crew.along_route(crew.travelled(self.walking_speed(crew.task), self.clock.step));
+            let speed = self.open_speed(index);
+            let (_, line) = crew.along_route(crew.travelled(speed, self.clock.step));
             let ahead = crew.route[line..].iter();
             ahead
                 .map(|line| line.end)
                 .map(|Point { x, y }| Corner { x, y })
                 .collect()
         };
-        let view = |(crew, start): (&Crew, &CrewStart)| CrewView {
+        let view = |(index, (crew, start)): (usize, (&Crew, &CrewStart))| CrewView {
             id: crew.id,
             name: start.name.clone(),
             x: crew.at.x,
             y: crew.at.y,
             target_x: crew.target.x,
             target_y: crew.target.y,
-            route: route(crew),
+            route: route(index, crew),
             task: crew.task.kind(),
             can_be_treated: crew.health == 0 && self.clock.phase == Phase::Calm,
             health: crew.health,
@@ -630,6 +676,7 @@ impl Sim {
         self.crews
             .iter()
             .zip(&self.rules.crews.start)
+            .enumerate()
             .map(view)
             .collect()
     }
@@ -657,6 +704,10 @@ impl Sim {
                 }
                 Task::RepairBelt { belt } => self.belt_goes_over(belt, crew.target),
                 Task::RepairRoad { tile } => self.has_road_at(tile, crew.target),
+                Task::TakeTruck { truck } => {
+                    crew.arrived_on_step.is_none() && self.can_be_taking(truck, crew.target)
+                }
+                Task::RepairTruck { truck } => self.can_be_repairing(truck, crew.id, crew.target),
             };
             let there = crew
                 .arrived_on_step

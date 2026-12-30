@@ -242,6 +242,7 @@ impl Sim {
         self.damage_sites(zone);
         self.damage_buildings(zone, &mut toll);
         self.cut_belts(zone, &mut toll);
+        self.damage_trucks(zone, &mut toll);
         self.damage_pad(zone, &mut toll);
     }
 

@@ -10,6 +10,7 @@ use crate::stages::{StageOrder, StageRules};
 use crate::{
     BeaconOrder, BuildingOrder, ChainOrder, Command, FetchingOrder, MAP_SIZE, MachineOrder, Order,
     Phase, Question, QuestionOrder, RECORDINGS, Replay, RoadOrder, Rules, Sim, TaskKind,
+    TruckOrder,
 };
 
 const BUILD: &str = "test";
@@ -802,6 +803,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
         let question = Question::Audit;
         let answer = "stake".to_owned();
         let building = 1 + random.below(5);
+        let truck = 1 + random.below(3);
         let site = 1 + random.below(12);
         let kinds = [
             "shed",
@@ -819,7 +821,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             bend_x: None,
             bend_y: None,
         };
-        let order = match random.below(24) {
+        let order = match random.below(28) {
             0 => Order::MoveCrew { crew, x, y },
             1 => Order::ShelterCrew { crew },
             2 => Order::TreatCrew { crew },
@@ -860,6 +862,10 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             19 => Order::Machines(MachineOrder::BreakSite { crew, site }),
             20 => Order::Machines(MachineOrder::TurnSite { crew, site }),
             21 => Order::Stages(StageOrder::CallProvingFall),
+            22 => Order::Trucks(TruckOrder::BuildTruck {}),
+            23 => Order::Trucks(TruckOrder::TakeTruck { crew, truck }),
+            24 => Order::Trucks(TruckOrder::LeaveTruck { crew }),
+            25 => Order::Trucks(TruckOrder::RepairTruck { crew, truck }),
             _ => Order::Gather { crew, pile },
         };
         let step = sim.step();

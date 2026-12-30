@@ -4,6 +4,7 @@ use slagfall_sim::{
 
 use super::buildings::{place, with_buildings};
 use super::roads::{lay, refused, with_roads};
+use super::trucks::{self, with_trucks};
 use super::*;
 
 /// Short sight, so that most of the map is hidden.
@@ -382,6 +383,46 @@ fn a_zone_that_could_hurt_a_building_is_shown_at_once() {
             let answer = events.contains(&EventKind::ZoneForecast(zone));
             assert_eq!(answer, hidden, "seed {seed}: {events:?}");
             told += u32::from(answer);
+        }
+    }
+    assert!(told > 0);
+}
+
+/// A crew drives out and walks home, once with a truck and once without.
+#[test]
+fn a_zone_that_could_hurt_a_truck_left_outside_is_never_hidden() {
+    let mut told = 0;
+    for seed in 0..100 {
+        let mut rules = with_trucks(hiding_rules());
+        rules.trucks.as_mut().unwrap().metal_cost = 0;
+        let falls = rules.falls.clone();
+        let mut open = sim(seed);
+        let [with, without] = [true, false].map(|drives| {
+            let mut sim = sim_with(seed, rules.clone());
+            if drives {
+                give(&mut sim, trucks::build());
+                give(&mut sim, trucks::take(1, 1));
+            }
+            run(&mut sim, 50);
+            give(&mut sim, move_crew(1, 13_000, 8_320));
+            run(&mut sim, 400);
+            if drives {
+                give(&mut sim, trucks::leave(1));
+            }
+            give(&mut sim, move_crew(1, 8_320, 8_320));
+            run(&mut sim, WARNING_AT - 450);
+            sim
+        });
+        run(&mut open, WARNING_AT);
+        let truck = with.snapshot().trucks.unwrap().placed.swap_remove(0);
+        assert_eq!((truck.x, truck.driver), (13_000, None));
+        let hidden = hidden_zones(&open, &with);
+        for zone in hidden_zones(&open, &without) {
+            let size = (zone.likely_size + 1).min(falls.largest_size) as i32;
+            let reach = falls.zone_radius + size * falls.blast_radius_per_size;
+            let near = (truck.x - zone.x).pow(2) + (truck.y - zone.y).pow(2) <= reach.pow(2);
+            assert!(!near || !hidden.contains(&zone), "seed {seed}");
+            told += u32::from(!hidden.contains(&zone));
         }
     }
     assert!(told > 0);

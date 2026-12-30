@@ -14,7 +14,7 @@ use slagfall_sim::{
     PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder, QuestionRules,
     RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, Rules, ScoutingEvent,
     ScoutingRules, Sim, SiteRules, SiteView, Snapshot, StageEvent, StageOrder, StageRules,
-    TaskKind, WeatherEvent, WeatherKind, WeatherRules,
+    TaskKind, TruckEvent, TruckOrder, TruckRules, WeatherEvent, WeatherKind, WeatherRules,
 };
 
 const RUNS: u64 = 36;
@@ -117,6 +117,10 @@ impl Random {
         let cut_belt = belts.clone().find(|belt| !belt.cuts.is_empty());
         let cut_belt = cut_belt.map(|belt| belt.id);
         let belts: Vec<u32> = belts.map(|belt| belt.id).collect();
+        let truck = {
+            let placed = now.trucks.iter().flat_map(|all| &all.placed);
+            self.id(placed.map(|truck| truck.id))
+        };
         // A question is open only for a moment, so it is answered more often then.
         let asked = now.questions.as_ref().is_some_and(|all| all.open.is_some());
         let order = match self.between(0, 12) {
@@ -156,6 +160,14 @@ impl Random {
                 } else {
                     let (x, y) = (cut_x, cut_y);
                     RoadOrder::RepairRoad { crew, x, y }
+                })
+            }
+            _ if now.trucks.is_some() && self.one_in(5) => {
+                Order::Trucks(match self.between(0, 6) {
+                    0 => TruckOrder::BuildTruck {},
+                    1..=3 => TruckOrder::TakeTruck { crew, truck },
+                    4 => TruckOrder::LeaveTruck { crew },
+                    _ => TruckOrder::RepairTruck { crew, truck },
                 })
             }
             _ if now.buildings.is_some() && self.one_in(4) => {
@@ -231,7 +243,11 @@ fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32
             EventKind::Roads(
                 RoadEvent::RoadLaid { metal: paid, .. }
                 | RoadEvent::RoadRepaired { metal: paid, .. },
-            ) => metal -= paid,
+            )
+            | EventKind::Trucks(TruckEvent::TruckBuilt { metal: paid, .. }) => metal -= paid,
+            EventKind::Trucks(TruckEvent::TruckRepaired { .. }) => {
+                metal -= rules.crews.repair_metal_per_second;
+            }
             EventKind::Buildings(BuildingEvent::BuildingRemoved { metal: back, .. }) => {
                 metal += back;
             }
@@ -321,6 +337,11 @@ struct Reached {
     roads_laid: u32,
     roads_cut: u32,
     roads_repaired: u32,
+    trucks_built: u32,
+    trucks_taken: u32,
+    trucks_left: u32,
+    trucks_broken: u32,
+    trucks_repaired: u32,
 }
 
 /// The shipped ones, switched on, with a stake that random orders can pay. They hardly ever
@@ -469,7 +490,7 @@ fn with_power(mut rules: Rules) -> Rules {
     rules
 }
 
-/// Searching for ways takes most of the time of a run, so only some runs have roads.
+/// Searching for ways takes most of the time of a run, so only some runs have roads and trucks.
 fn with_roads(mut rules: Rules) -> Rules {
     rules.crews.walk_around = true;
     rules.roads = Some(RoadRules {
@@ -477,6 +498,14 @@ fn with_roads(mut rules: Rules) -> Rules {
         speed_percent: 250,
         cut_radius_per_size: 256,
         repair_metal_per_tile: 1,
+    });
+    rules.trucks = Some(TruckRules {
+        metal_cost: 5,
+        metal_cost_rise: 5,
+        road_speed_percent: 400,
+        open_speed_percent: 150,
+        health: 60,
+        damage_per_size: 30,
     });
     rules
 }
@@ -523,6 +552,7 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
     check_chains(before, after, events, seed);
     check_power(before, after, events, seed);
     check_roads(before, after, events, seed);
+    check_trucks(before, after, events, seed);
     let all_down = after.crews.iter().all(|crew| crew.health == 0);
     assert!(
         after.phase != Phase::Calm || !all_down || after.rare_metal >= cheapest,
@@ -582,6 +612,61 @@ fn check_roads(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64)
         open.iter().eq(&after.open) && cut.iter().eq(&after.cut),
         "seed {seed}: a road changed without an event: {events:?}"
     );
+}
+
+/// The events alone say who drives, and a truck never moves by itself.
+fn check_trucks(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64) {
+    let (Some(was), Some(is)) = (&before.trucks, &after.trucks) else {
+        assert_eq!(before.trucks, after.trucks, "seed {seed}");
+        return;
+    };
+    let mut drivers: Vec<Option<u32>> = was.placed.iter().map(|truck| truck.driver).collect();
+    let mut health: Vec<u32> = was.placed.iter().map(|truck| truck.health).collect();
+    for event in events {
+        let EventKind::Trucks(event) = &event.kind else {
+            continue;
+        };
+        match *event {
+            TruckEvent::TruckBuilt { .. } => {
+                drivers.push(None);
+                health.push(is.placed[health.len()].max_health);
+            }
+            TruckEvent::TruckTaken { truck, crew, .. } => {
+                assert_eq!(drivers[truck as usize - 1].replace(crew), None);
+            }
+            TruckEvent::TruckLeft { truck, crew, .. } => {
+                assert_eq!(drivers[truck as usize - 1].take(), Some(crew));
+            }
+            TruckEvent::TruckDamaged { truck, damage, .. } => {
+                health[truck as usize - 1] -= damage;
+            }
+            TruckEvent::TruckRepaired {
+                truck, health: now, ..
+            } => health[truck as usize - 1] = now,
+            TruckEvent::TruckSaved { .. } => {}
+        }
+    }
+    assert!(
+        is.placed.iter().map(|truck| truck.driver).eq(drivers)
+            && is.placed.iter().map(|truck| truck.health).eq(health),
+        "seed {seed}: a truck changed without an event: {events:?}"
+    );
+    for (index, truck) in is.placed.iter().enumerate() {
+        match truck.driver {
+            Some(driver) => {
+                let driver = &after.crews[driver as usize - 1];
+                assert_eq!((truck.x, truck.y), (driver.x, driver.y), "seed {seed}");
+                assert!(driver.health > 0 && truck.health > 0, "seed {seed}");
+            }
+            None => {
+                let old = was.placed.get(index).filter(|old| old.driver.is_none());
+                assert!(
+                    old.is_none_or(|old| (old.x, old.y) == (truck.x, truck.y)),
+                    "seed {seed}: a truck moved without a driver"
+                );
+            }
+        }
+    }
 }
 
 /// Buildings come, go and lose health only with an event, and never share a tile.
@@ -825,6 +910,14 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 RoadEvent::RoadCut { .. } => reached.roads_cut += 1,
                 RoadEvent::RoadRepaired { .. } => reached.roads_repaired += 1,
             },
+            EventKind::Trucks(ref event) => match event {
+                TruckEvent::TruckBuilt { .. } => reached.trucks_built += 1,
+                TruckEvent::TruckTaken { .. } => reached.trucks_taken += 1,
+                TruckEvent::TruckLeft { .. } => reached.trucks_left += 1,
+                TruckEvent::TruckDamaged { health: 0, .. } => reached.trucks_broken += 1,
+                TruckEvent::TruckRepaired { .. } => reached.trucks_repaired += 1,
+                _ => {}
+            },
             EventKind::ShieldTookBlast { .. } => reached.blasts_taken += 1,
             EventKind::Scouting(ScoutingEvent::SlagLandedUnseen { .. }) => {
                 reached.landed_unseen += 1;
@@ -1042,7 +1135,12 @@ fn random_orders_never_break_a_run() {
             && reached.power_back > 0
             && reached.roads_laid > 0
             && reached.roads_cut > 0
-            && reached.roads_repaired > 0,
+            && reached.roads_repaired > 0
+            && reached.trucks_built > 0
+            && reached.trucks_taken > 0
+            && reached.trucks_left > 0
+            && reached.trucks_broken > 0
+            && reached.trucks_repaired > 0,
         "the runs no longer reach everything: {reached:?}"
     );
 }

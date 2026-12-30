@@ -23,6 +23,7 @@ use crate::salvage::Salvage;
 use crate::scouting::Scouting;
 use crate::shields::{Shield, starting_shields};
 use crate::stages::{StageOrder, Stages};
+use crate::trucks::Trucks;
 use crate::weather::Weather;
 use crate::{
     BeaconOrder, Command, DamageView, Event, EventKind, MAP_SIZE, Order, Outcome, RefusedReason,
@@ -77,6 +78,8 @@ pub struct Sim {
     pub(crate) power: Option<Power>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) roads: Option<Roads>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) trucks: Option<Trucks>,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
     pub(crate) events: Vec<Event>,
@@ -109,6 +112,7 @@ impl Sim {
             questions: Questions::new(&rules),
             power: Power::new(&rules),
             roads: Roads::new(&rules),
+            trucks: Trucks::new(&rules),
             pad,
             ways,
             weather: Weather::default(),
@@ -203,6 +207,7 @@ impl Sim {
             Order::Chains(ref order) => self.order_chain(order),
             Order::Questions(ref order) => self.answer_question(order),
             Order::Roads(order) => self.order_road(order),
+            Order::Trucks(order) => self.order_truck(order),
         }
     }
 
@@ -304,6 +309,7 @@ impl Sim {
             questions: self.questions_view(),
             power: self.power_view(),
             roads: self.roads_view(),
+            trucks: self.trucks_view(),
         }
     }
 

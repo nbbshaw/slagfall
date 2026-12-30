@@ -1,3 +1,4 @@
+use super::trucks::{build, take, with_trucks};
 use super::*;
 use slagfall_sim::{FogRules, WeatherEvent, WeatherRules};
 
@@ -412,4 +413,27 @@ fn a_carrier_is_done_once_the_other_is_home() {
             ..
         }
     ));
+}
+
+#[test]
+fn a_driver_is_not_slowed_by_whom_it_carries() {
+    let mut sim = one_down_with(false, USUAL, |rules| {
+        *rules = with_trucks(rules.clone());
+        rules.trucks.as_mut().unwrap().metal_cost = 0;
+    });
+    give(&mut sim, build());
+    give(&mut sim, take(2, 1));
+    give(&mut sim, fetch(2, 1));
+    let start = sim.step();
+    let steps: Vec<u32> = fetching(run(&mut sim, 200))
+        .into_iter()
+        .map(|(step, _)| step - start)
+        .collect();
+    // Half as fast again as on foot, there and back. Without the truck, the way back alone
+    // takes 200 steps.
+    assert_eq!(steps, [67, 134]);
+    let now = sim.snapshot();
+    assert_eq!(now.crews[0].home, Some(true));
+    let truck = &now.trucks.unwrap().placed[0];
+    assert_eq!((truck.x, truck.y), (now.pad.x, now.pad.y));
 }

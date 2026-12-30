@@ -27,6 +27,7 @@ use crate::scouting::ScoutingRules;
 use crate::settled::SettledRules;
 use crate::shields::ShieldRules;
 use crate::stages::StageRules;
+use crate::trucks::TruckRules;
 use crate::weather::WeatherRules;
 
 /// Each field is the content file of the same name.
@@ -65,6 +66,8 @@ pub struct Rules {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub roads: Option<RoadRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trucks: Option<TruckRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settled: Option<SettledRules>,
 }
 
@@ -74,7 +77,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 19] = [
+    pub const FILES: [&str; 20] = [
         "phases",
         "falls",
         "pad",
@@ -93,6 +96,7 @@ impl Rules {
         "questions",
         "power",
         "roads",
+        "trucks",
         "settled",
     ];
 
@@ -119,6 +123,7 @@ impl Rules {
             questions: from_file("questions", &read)?,
             power: from_file("power", &read)?,
             roads: from_file("roads", &read)?,
+            trucks: from_file("trucks", &read)?,
             settled: from_file("settled", &read)?,
         };
         rules.check()?;
@@ -174,6 +179,7 @@ impl Rules {
                 (self.power.as_ref()).map_or(Ok(()), |all| all.check(self.building_names())),
             ),
             ("roads", self.check_roads()),
+            ("trucks", self.check_trucks()),
             (
                 "settled",
                 self.settled.as_ref().map_or(Ok(()), SettledRules::check),
@@ -198,6 +204,17 @@ impl Rules {
             return Err("roads need walk_around in crews.json to be true".into());
         }
         roads.check()
+    }
+
+    fn check_trucks(&self) -> Result<(), String> {
+        let Some(trucks) = &self.trucks else {
+            return Ok(());
+        };
+        // Off the road a truck gains too little to be worth its price.
+        if self.roads.is_none() {
+            return Err("trucks need roads to be on".into());
+        }
+        trucks.check()
     }
 }
 

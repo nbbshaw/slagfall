@@ -149,6 +149,7 @@ impl Sim {
             });
             if health == 0 {
                 self.put_down(id, task);
+                self.get_out(id);
             }
             let seconds_left = health.div_ceil(most);
             if seconds_left == 0 || seconds_left > warned_at {
