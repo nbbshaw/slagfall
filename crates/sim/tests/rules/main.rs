@@ -1,0 +1,76 @@
+//! What the rules promise, one file for each feature. What several files use is here.
+
+#[path = "../shipped/mod.rs"]
+mod shipped;
+
+mod clock;
+mod content;
+mod crews;
+mod falls;
+mod pad;
+mod salvage;
+mod shields;
+
+use shipped::shipped_rules;
+use slagfall_planet::{Region, RegionPos};
+use slagfall_sim::{
+    Command, Cover, Event, EventKind, FinishedReason, MAP_SIZE, Order, Outcome, Phase, RECORDINGS,
+    RefusedReason, Replay, Rules, SavedReason, Sim, TaskKind, platform_check,
+};
+
+const CHECK: &str = include_str!("../platform_check.json");
+
+/// Steps in one whole cycle, and in the parts of it, with the shipped rules.
+const CYCLE: u32 = 2850;
+const WARNING_AT: u32 = 1500;
+const FALL_AT: u32 = 1950;
+const SALVAGE_AT: u32 = 2250;
+
+fn rules() -> Rules {
+    shipped_rules()
+}
+
+/// Every piece of slag reaches everything on the map, so tests need not aim.
+fn rules_where_slag_hits_everything() -> Rules {
+    let mut rules = rules();
+    rules.falls.blast_radius_per_size = MAP_SIZE;
+    rules
+}
+
+fn sim_with(seed: u64, rules: Rules) -> Sim {
+    Sim::new(seed, rules, Region::flat()).unwrap()
+}
+
+fn sim(seed: u64) -> Sim {
+    sim_with(seed, rules())
+}
+
+fn give(sim: &mut Sim, order: Order) -> Vec<EventKind> {
+    let step = sim.step();
+    kinds(sim.command(&Command { step, order }))
+}
+
+fn kinds(events: Vec<Event>) -> Vec<EventKind> {
+    events.into_iter().map(|event| event.kind).collect()
+}
+
+fn run(sim: &mut Sim, steps: u32) -> Vec<Event> {
+    (0..steps).flat_map(|_| sim.advance()).collect()
+}
+
+fn move_crew(crew: u32, x: i32, y: i32) -> Order {
+    Order::MoveCrew { crew, x, y }
+}
+
+/// Every piece of slag is size 1, so shield damage is easy to add up.
+fn rules_with_small_slag(zones: u32) -> Rules {
+    let mut rules = rules_where_slag_hits_everything();
+    rules.falls.largest_size = 1;
+    rules.falls.first_zones = zones;
+    rules.falls.first_slag = zones;
+    rules.falls.extra_zones = 1;
+    rules.falls.extra_slag = 1;
+    rules.shields.radius = MAP_SIZE;
+    rules.shields.damage_per_size = 35;
+    rules
+}

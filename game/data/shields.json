@@ -1,0 +1,13 @@
+{
+  "health": 100,
+  "radius": 1024,
+  "damage_per_size": 30,
+  "setup_seconds": 15,
+  "metal_cost": 60,
+  "metal_cost_rise": 60,
+  "rare_metal_cost": 30,
+  "rare_metal_cost_rise": 30,
+  "start": [
+    { "x": 0, "y": 0 }
+  ]
+}

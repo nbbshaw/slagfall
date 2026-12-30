@@ -1,0 +1,55 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/region/pace_bar.gd" id="pace_bar"]
+
+[sub_resource type="ButtonGroup" id="speeds"]
+
+[node name="PaceBar" type="HBoxContainer"]
+mouse_filter = 2
+script = ExtResource("pace_bar")
+
+[node name="Pause" type="Button" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(80, 48)
+focus_mode = 3
+text = "screen.pace.pause"
+
+[node name="Speed1" type="Button" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(48, 48)
+focus_mode = 3
+toggle_mode = true
+button_group = SubResource("speeds")
+text = "screen.pace.speed_1"
+theme_type_variation = &"ChoiceButton"
+
+[node name="Speed2" type="Button" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(48, 48)
+focus_mode = 3
+toggle_mode = true
+button_group = SubResource("speeds")
+text = "screen.pace.speed_2"
+theme_type_variation = &"ChoiceButton"
+
+[node name="Speed4" type="Button" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(48, 48)
+focus_mode = 3
+toggle_mode = true
+button_group = SubResource("speeds")
+text = "screen.pace.speed_4"
+theme_type_variation = &"ChoiceButton"
+
+[node name="More" type="Button" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(56, 48)
+focus_mode = 3
+toggle_mode = true
+text = "screen.pace.more"
+theme_type_variation = &"ChoiceButton"

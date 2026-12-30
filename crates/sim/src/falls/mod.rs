@@ -1,0 +1,249 @@
+//! Forecasting a fall, and slag coming down.
+
+mod rules;
+
+use serde::{Deserialize, Serialize};
+use slagfall_planet::{REGION_SIZE, Region};
+
+pub use rules::FallRules;
+
+use crate::point::Point;
+use crate::random::Random;
+use crate::salvage::Pile;
+use crate::sim::Sim;
+use crate::{EventKind, MAP_SIZE, Rules, STEPS_PER_SECOND, UNITS_PER_TILE, ZoneView};
+
+/// A forecast piece of slag. Where, when and how big it really lands stays out of the
+/// snapshot, so that the player has a forecast and not an answer.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Zone {
+    pub(crate) id: u32,
+    pub(crate) centre: Point,
+    pub(crate) likely_size: u32,
+    pub(crate) lands_at: Point,
+    pub(crate) lands_on_step: u32,
+    pub(crate) size: u32,
+}
+
+/// Works out a whole fall from the seed, the fall number and the land, and nothing the
+/// player did.
+fn forecast(
+    seed: u64,
+    fall: u32,
+    starts_on_step: u32,
+    rules: &Rules,
+    region: &Region,
+    pad: Point,
+) -> Vec<Zone> {
+    let falls = &rules.falls;
+    let mut random = Random::for_fall(seed, fall);
+    let count = falls.zones_in(fall);
+    let near_pad = (count * falls.near_pad_percent).div_ceil(100);
+    let likely_sizes = split(falls.slag_in(fall), count, falls.largest_size, &mut random);
+    let sizes = surprise(&likely_sizes, falls, &mut random);
+    let radius = falls.zone_radius;
+
+    (1..=count)
+        .zip(likely_sizes.into_iter().zip(sizes))
+        .map(|(id, (likely_size, size))| {
+            let reach = if id <= near_pad {
+                falls.near_pad_distance
+            } else {
+                2 * MAP_SIZE
+            };
+            let centre = place_by_risk(region, &mut random, |tile| pad.within(reach, tile))
+                .kept_inside(MAP_SIZE, radius);
+            let fall_steps = rules.phases.fall_seconds * STEPS_PER_SECOND;
+            Zone {
+                id,
+                centre,
+                likely_size,
+                lands_at: somewhere_within(centre, radius, &mut random),
+                // The first step of the fall is left clear, and all slag is down before it ends.
+                lands_on_step: starts_on_step + 1 + random.below(fall_steps - 1),
+                size,
+            }
+        })
+        .collect()
+}
+
+/// Splits `total` into `count` sizes from 1 to `largest`.
+fn split(total: u32, count: u32, largest: u32, random: &mut Random) -> Vec<u32> {
+    let mut sizes = vec![1; count as usize];
+    for _ in count..total {
+        let growing: Vec<usize> = (0..sizes.len())
+            .filter(|&index| sizes[index] < largest)
+            .collect();
+        sizes[growing[random.below(growing.len() as u32) as usize]] += 1;
+    }
+    sizes
+}
+
+/// The sizes that really land. Slag only moves from one piece to another, so the fall is as
+/// heavy as forecast.
+fn surprise(likely: &[u32], falls: &FallRules, random: &mut Random) -> Vec<u32> {
+    let mut order: Vec<usize> = (0..likely.len()).collect();
+    for last in (1..order.len()).rev() {
+        order.swap(last, random.below(last as u32 + 1) as usize);
+    }
+    let mut sizes = likely.to_vec();
+    for &[larger, smaller] in order.as_chunks::<2>().0 {
+        let surprised = random.below(100) < falls.surprise_percent;
+        if surprised && sizes[larger] < falls.largest_size && sizes[smaller] > 1 {
+            sizes[larger] += 1;
+            sizes[smaller] -= 1;
+        }
+    }
+    sizes
+}
+
+/// A random point on a tile that `allowed` accepts, given the tile's middle. A tile with twice
+/// the fall risk is twice as likely.
+pub(crate) fn place_by_risk(
+    region: &Region,
+    random: &mut Random,
+    allowed: impl Fn(Point) -> bool,
+) -> Point {
+    let corner = |index: usize| Point {
+        x: (index % REGION_SIZE) as i32 * UNITS_PER_TILE,
+        y: (index / REGION_SIZE) as i32 * UNITS_PER_TILE,
+    };
+    let weight = |index: usize| {
+        let Point { x, y } = corner(index);
+        let middle = Point {
+            x: x + UNITS_PER_TILE / 2,
+            y: y + UNITS_PER_TILE / 2,
+        };
+        if allowed(middle) {
+            u32::from(region.fall_risk()[index])
+        } else {
+            0
+        }
+    };
+    let tiles = 0..region.fall_risk().len();
+    let total: u32 = tiles.clone().map(weight).sum();
+    let mut roll = random.below(total);
+    let tile = tiles
+        .into_iter()
+        .find(|&index| {
+            let weight = weight(index);
+            let found = roll < weight;
+            roll = roll.saturating_sub(weight);
+            found
+        })
+        .expect("the roll is below the total weight");
+    let Point { x, y } = corner(tile);
+    Point {
+        x: x + random.between(0, UNITS_PER_TILE - 1),
+        y: y + random.between(0, UNITS_PER_TILE - 1),
+    }
+}
+
+fn somewhere_within(centre: Point, radius: i32, random: &mut Random) -> Point {
+    loop {
+        let point = Point {
+            x: centre.x + random.between(-radius, radius),
+            y: centre.y + random.between(-radius, radius),
+        };
+        if centre.within(radius, point) {
+            return point;
+        }
+    }
+}
+
+impl Sim {
+    pub(crate) fn land_slag(&mut self) {
+        let step = self.clock.step;
+        let (landing, waiting) = std::mem::take(&mut self.zones)
+            .into_iter()
+            .partition(|zone| zone.lands_on_step == step);
+        self.zones = waiting;
+        for zone in landing {
+            if self.clock.outcome.is_none() {
+                self.land(&zone);
+            }
+        }
+    }
+
+    fn land(&mut self, zone: &Zone) {
+        let Point { x, y } = zone.lands_at;
+        let (id, size) = (zone.id, zone.size);
+
+        // A shield that would be left with nothing breaks and lets the slag through.
+        let mut broken = None;
+        if let Some(index) = self.shield_over(zone.lands_at) {
+            let shield = &mut self.shields[index];
+            let damage = size * self.rules.shields.damage_per_size;
+            let (number, at) = (shield.id, shield.at);
+            if shield.health > damage {
+                shield.health -= damage;
+                let health = shield.health;
+                self.say(EventKind::ShieldHeld {
+                    shield: number,
+                    zone: id,
+                    x,
+                    y,
+                    size,
+                    damage,
+                    health,
+                });
+                return;
+            }
+            let damage = shield.health;
+            shield.health = 0;
+            broken = Some((number, at));
+            self.say(EventKind::ShieldFailed {
+                shield: number,
+                zone: id,
+                x,
+                y,
+                size,
+                damage,
+            });
+        }
+
+        let pile = self.salvage.add_pile(Pile {
+            id: 0,
+            at: zone.lands_at,
+            size,
+            metal: size * self.rules.salvage.metal_per_size,
+            rare_metal: size * self.rules.salvage.rare_metal_per_size[0],
+            landed_on_step: self.clock.step,
+        });
+        self.say(EventKind::SlagLanded {
+            zone: id,
+            pile,
+            x,
+            y,
+            size,
+        });
+        self.hurt_crews(zone, broken);
+        self.damage_pad(zone, broken);
+    }
+
+    pub(crate) fn forecast_fall(&mut self) {
+        self.zones = forecast(
+            self.seed,
+            self.clock.fall,
+            self.clock.phase_ends,
+            &self.rules,
+            &self.region,
+            self.pad.at,
+        );
+        for index in 0..self.zones.len() {
+            self.say(EventKind::ZoneForecast(self.zone_view(&self.zones[index])));
+        }
+    }
+
+    pub(crate) fn zone_view(&self, zone: &Zone) -> ZoneView {
+        ZoneView {
+            zone: zone.id,
+            x: zone.centre.x,
+            y: zone.centre.y,
+            radius: self.rules.falls.zone_radius,
+            likely_size: zone.likely_size,
+            blast_radius: zone.likely_size as i32 * self.rules.falls.blast_radius_per_size,
+        }
+    }
+}

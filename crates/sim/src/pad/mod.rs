@@ -1,0 +1,93 @@
+//! The landing pad: the one thing the player must not lose.
+
+mod rules;
+
+use serde::{Deserialize, Serialize};
+use slagfall_planet::Region;
+
+pub use rules::PadRules;
+
+use crate::falls::Zone;
+use crate::point::Point;
+use crate::sim::Sim;
+use crate::{EventKind, MAP_SIZE, Outcome, PadView, Rules, UNITS_PER_TILE};
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Pad {
+    pub(crate) at: Point,
+    pub(crate) health: u32,
+}
+
+impl Pad {
+    pub(crate) fn new(rules: &Rules, region: &Region) -> Self {
+        let site = region.landing_site();
+        Self {
+            at: Point {
+                x: site.x as i32 * UNITS_PER_TILE + UNITS_PER_TILE / 2,
+                y: site.y as i32 * UNITS_PER_TILE + UNITS_PER_TILE / 2,
+            },
+            health: rules.pad.health,
+        }
+    }
+
+    /// Start positions in the rules are counted from the middle of the pad.
+    pub(crate) fn offset(&self, x: i32, y: i32) -> Point {
+        Point {
+            x: self.at.x + x,
+            y: self.at.y + y,
+        }
+        .kept_inside(MAP_SIZE, 0)
+    }
+}
+
+impl Sim {
+    pub(crate) fn damage_pad(&mut self, zone: &Zone, broken: Option<(u32, Point)>) {
+        let blast = zone.size as i32 * self.rules.falls.blast_radius_per_size;
+        if !self
+            .pad
+            .at
+            .within(blast + self.rules.pad.radius, zone.lands_at)
+        {
+            return;
+        }
+        let (cover, shield) = match self.cover(self.pad.at, broken) {
+            Ok(shield) => {
+                self.say(EventKind::PadSaved {
+                    shield,
+                    zone: zone.id,
+                    x: self.pad.at.x,
+                    y: self.pad.at.y,
+                    size: zone.size,
+                });
+                return;
+            }
+            Err(why) => why,
+        };
+        let damage = (zone.size * self.rules.pad.damage_per_size).min(self.pad.health);
+        self.pad.health -= damage;
+        self.say(EventKind::PadDamaged {
+            zone: zone.id,
+            x: self.pad.at.x,
+            y: self.pad.at.y,
+            size: zone.size,
+            damage,
+            health: self.pad.health,
+            cover,
+            shield,
+        });
+        if self.pad.health == 0 {
+            self.end(Outcome::PadLost);
+        }
+    }
+
+    pub(crate) fn pad_view(&self) -> PadView {
+        PadView {
+            x: self.pad.at.x,
+            y: self.pad.at.y,
+            radius: self.rules.pad.radius,
+            health: self.pad.health,
+            max_health: self.rules.pad.health,
+        }
+    }
+}

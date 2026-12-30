@@ -70,7 +70,7 @@ func _time_steps() -> String:
 
 ## Returns what went wrong, or nothing when it worked.
 func _count_drawing() -> String:
-	var main: Node3D = load("res://scenes/main.tscn").instantiate()
+	var main: Node3D = load("res://scenes/region/region_screen.tscn").instantiate()
 	root.add_child(main)
 	await process_frame
 	var link: SimLink = main.get_node("SimLink")

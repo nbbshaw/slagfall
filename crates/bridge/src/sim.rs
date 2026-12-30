@@ -8,12 +8,11 @@ use serde_json::{Map, Number, Value};
 use slagfall_planet::Region;
 use slagfall_sim::{Event, Rules, STEPS_PER_SECOND, Sim, platform_check};
 
-const RULES_PATH: &str = "res://data/fall_loop.json";
-
 /// Reads the rules that ship with the game.
 pub(crate) fn read_rules() -> Result<Rules, String> {
-    let text = FileAccess::get_file_as_string(RULES_PATH).to_string();
-    Rules::from_json(&text)
+    Rules::from_files(|name| {
+        FileAccess::get_file_as_string(&format!("res://data/{name}.json")).to_string()
+    })
 }
 
 #[derive(GodotClass)]
@@ -36,7 +35,7 @@ impl SlagfallSim {
             }
             Err(why) => {
                 self.sim = None;
-                GString::from(&format!("{RULES_PATH}: {why}"))
+                GString::from(&why)
             }
         }
     }

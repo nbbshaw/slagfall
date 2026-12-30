@@ -1,0 +1,43 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/region/report_panel.gd" id="report_panel"]
+
+[node name="ReportPanel" type="PanelContainer"]
+script = ExtResource("report_panel")
+
+[node name="Lines" type="VBoxContainer" parent="."]
+layout_mode = 2
+custom_minimum_size = Vector2(280, 0)
+mouse_filter = 2
+
+[node name="Head" type="HBoxContainer" parent="Lines"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="ReportTitle" type="Label" parent="Lines/Head"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+autowrap_mode = 3
+theme_type_variation = &"TitleLabel"
+
+[node name="ReportButton" type="Button" parent="Lines/Head"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(96, 48)
+focus_mode = 3
+size_flags_horizontal = 0
+text = "screen.report.close"
+
+[node name="ReportScroll" type="ScrollContainer" parent="Lines"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(280, 72)
+horizontal_scroll_mode = 0
+
+[node name="ReportText" type="Label" parent="Lines/ReportScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+autowrap_mode = 3

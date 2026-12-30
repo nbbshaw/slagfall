@@ -19,9 +19,9 @@ permissions:
   contents: read
 
 concurrency:
-  # Every commit on main gets its own group, so that each one is built.
-  group: apple-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
-  cancel-in-progress: true
+  # Merges come faster than hosted Macs. On main, a started run finishes, and only the newest one waits.
+  group: apple-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   library:
