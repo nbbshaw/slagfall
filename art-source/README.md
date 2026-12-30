@@ -110,6 +110,14 @@ Colours listed under `glow` give off light and show their exact colour in any li
 
 [`build_crews.py`](build_crews.py) builds the crews and the low landing pad from plain shapes instead of a pack.
 
+## Icons
+
+The icons in `game/art/icons/` are for buttons and panels. [`icons.py`](icons.py) holds their shapes and draws them in the palette. Change the script and run `python3 art-source/icons.py`, never edit the SVG files by hand.
+
+- Show them at 24 layout units or larger. The puffs over hot slag must be easy to count, because they tell the steps of heat apart without colour.
+- Give each icon its own outline, and look at it in grey at 24 units before adding it.
+- Import them as `DPITexture`, which Godot redraws sharply at every screen scale. It does not work on 3D labels.
+
 ## Sound
 
 - Every event the simulation sends needs something the player can see or hear. An event with neither is a bug.
