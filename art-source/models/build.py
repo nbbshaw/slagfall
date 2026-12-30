@@ -17,6 +17,7 @@ import bpy
 
 import buildings
 import colony
+import crews
 import defences
 import deposits
 import machines
@@ -24,7 +25,7 @@ import shields
 import supply
 import vehicles
 
-GROUPS = [buildings, colony, defences, deposits, machines, shields, supply, vehicles]
+GROUPS = [buildings, colony, crews, defences, deposits, machines, shields, supply, vehicles]
 
 
 def main() -> None:

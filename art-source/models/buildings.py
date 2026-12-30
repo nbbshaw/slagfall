@@ -1,9 +1,11 @@
 """Buildings that belong to the player's company."""
 
 import math
+from itertools import pairwise
 
 import bmesh
-from kit import FOOTING, Model
+from mathutils import Matrix, Vector
+from kit import FOOTING, Model, Point
 
 
 def assembly_shop(lit: int = 1) -> Model:
@@ -87,33 +89,85 @@ def gate(m: Model, wall: float, lit: bool, *, height: float = 2.5) -> None:
 def pit(m: Model, outer: float, inner: float) -> None:
     """The ring a drill stands on, round an open hole, and the chute that drops what it digs on a belt."""
     # The hole is a dark floor just above the ground, because the land under a building is not cut open.
-    m.lathe([(outer, -FOOTING), (outer, 0.5), (inner, 0.5), (inner - 0.15, 0.12), (0, 0.12)], (0, 0, 0),
-            ["HULL_DARK", "HULL_DARK", "ASH_DARK", "ASH_DARK"], sides=14)
+    m.lathe([(outer, -FOOTING), (outer, 0.0), (outer, 0.4), (outer - 0.12, 0.52), (inner + 0.1, 0.52), (inner, 0.44), (inner - 0.15, 0.12), (0, 0.12)],
+            (0, 0, 0), ["HULL_DARK", "HULL_DARK", "HULL", "HULL_DARK", "HULL", "ASH_DARK", "ASH_DARK"], sides=20)
+    m.bolts(8, (outer + inner) / 2, 0.52, 0.16, start=22.5)
     # The trough slopes down to just above the belt.
     m.slab([(-3.8, -0.6), (-1.5, -0.6), (-1.5, 1.35), (-3.8, 0.7)], 1.9, (0, 0, 0), "HULL_DARK", top="ASH_DARK")
     for side in (-1, 1):
-        m.slab([(-3.75, -0.6), (-1.4, -0.6), (-1.4, 1.75), (-3.75, 1.1)], 0.3, (side * 1.1, 0, 0), "HULL")
+        m.slab([(-3.75, -0.6), (-1.4, -0.6), (-1.4, 1.75), (-3.75, 1.1)], 0.3, (side * 1.1, 0, 0), "HULL", bevel=0.07)
+        for y in (-3.3, -2.2):
+            m.box((0.22, 0.3, 1.1 + (y + 3.75) * 0.27), (side * 1.32, y, 0), "RUST", bevel=0.05)
+    for y in (-3.35, -2.75, -2.15):
+        m.drum(0.13, 1.9, (0, y, 0.75 + (y + 3.8) * 0.283), "HULL", sides=6, axis="x")
+
+
+def screw(m: Model, size: float, low: float, high: float, turns: float) -> None:
+    """A drill bit: a steel cone with a broad blade that winds round it down to the point."""
+    m.lathe([(0, low), (0.5 * size, low + 0.9), (0.62 * size, high), (0, high)], (0, 0, 0), "HULL_DARK", sides=12)
+    steps = round(turns * 12)
+    part, rows = bmesh.new(), []
+    for step in range(steps + 1):
+        share = step / steps
+        a = share * turns * 2 * math.pi
+        out = size * (0.3 + 0.9 * min(share * 1.8, 1))
+        z = low + 0.15 + (high - low - 0.4) * share
+        rows.append([part.verts.new((r * math.cos(a), r * math.sin(a), z + up)) for r, up in ((0.1, 0.24), (out, 0.17), (out, 0), (0.1, -0.12))])
+    for one, two in pairwise(rows):
+        for k in range(3):
+            part.faces.new([one[k], one[k + 1], two[k + 1], two[k]])
+    bmesh.ops.recalc_face_normals(part, faces=part.faces[:])
+    m.add(part, "RUST", Matrix.Identity(4))
 
 
 def bit(m: Model, size: float, tip: float) -> None:
-    """A drill bit in three steps, with its point down in the hole."""
-    m.lathe([(0, tip), (0.55 * size, tip + 0.75), (0.8 * size, tip + 0.75), (0.8 * size, tip + 1.35), (1.1 * size, tip + 1.35),
-             (1.1 * size, tip + 2.1), (0.4 * size, tip + 2.7)], (0, 0, 0),
-            ["RUST", "HULL_DARK", "RUST", "HULL_DARK", "RUST", "HULL_DARK"], sides=8)
+    screw(m, size, tip, tip + 2.9, 2.6)
+
+
+def tripod_leg(m: Model, way: float) -> None:
+    """A square beam from its foot up to the point, with a foot plate, a collar and a piston on its inner side."""
+    m.box((1.35, 1.35, 0.75 + FOOTING), spot(way, 2.9, -FOOTING), "HULL_DARK", turn=way, bevel=0.12)
+    x, y, _ = spot(way, 2.9, 0)
+    for dx, dy in ((0.48, 0.48), (0.48, -0.48), (-0.48, 0.48), (-0.48, -0.48)):
+        c, d = math.cos(math.radians(way)), math.sin(math.radians(way))
+        m.drum(0.11, 0.1, (x + dx * c - dy * d, y + dx * d + dy * c, 0.75), "HULL", sides=6)
+    foot, top = Vector(spot(way, 2.9, 0.6)), Vector(spot(way, 0.3, 6.6))
+
+    def along(share: float) -> Point:
+        return tuple(foot.lerp(top, share))
+
+    m.tube([along(0), along(1)], 0.4, "HULL", sides=4, bevel=0.09)
+    m.tube([along(0.0), along(0.13)], 0.56, "RUST", sides=4, caps=True, bevel=0.08)
+    m.tube([along(0.52), along(0.6)], 0.52, "HULL_DARK", sides=4, caps=True, bevel=0.07)
+    inner = Vector(spot(way, -0.55, 0.0))
+    m.tube([tuple(Vector(along(0.16)) + inner), tuple(Vector(along(0.36)) + inner)], 0.2, "HULL_DARK", sides=8, caps=True)
+    m.tube([tuple(Vector(along(0.36)) + inner), tuple(Vector(along(0.56)) + inner * 0.8)], 0.1, "HULL_LIGHT", sides=6)
 
 
 def drill(lit: bool = True) -> Model:
-    """Digs any deposit. Its shape is a tripod that comes to a point over a round hole, with a fat drill bit hanging in it."""
-    m = Model("drill", "buildings", 1200)
+    """Digs any deposit. Its shape is a tripod that comes to a point over a round hole, with a great screw hanging in it."""
+    m = Model("drill", "buildings", 2500)
     pit(m, 3.0, 2.1)
     for way in (-28, 90, 208):
-        m.box((1.2, 1.2, 0.8 + FOOTING), spot(way, 2.9, -FOOTING), "HULL_DARK", turn=way)
-        m.tube([spot(way, 2.9, 0.6), spot(way, 0.25, 6.7)], 0.42, "HULL")
-    m.drum(0.95, 0.9, (0, 0, 6.3), "RUST", upper=0.7, sides=8)
-    m.drum(0.3, 3.9, (0, 0, 2.6), "HULL_DARK", sides=6)
-    m.box((1.5, 1.5, 1.1), (0, 0, 4.1), "HULL_DARK", bevel=0.12)
-    m.box((1.0, 0.15, 0.5), (0, -0.78, 4.4), "LAMP" if lit else "ASH_DARK")
-    bit(m, 1.3, 0.7)
+        tripod_leg(m, way)
+    # The head: a rounded cap over the point, a collar with bolts, and a winch.
+    m.lathe([(0.75, 6.0), (1.0, 6.15), (1.0, 6.55), (0.92, 6.7), (0.92, 6.95), (0.7, 7.25), (0, 7.35)], (0, 0, 0),
+            ["HULL_DARK", "HULL", "HULL_DARK", "RUST", "RUST", "RUST"], sides=14)
+    m.bolts(7, 0.99, 6.28, 0.1)
+    m.drum(0.26, 2.2, (0, 0, 4.4), "HULL_LIGHT", sides=8)
+    # The motor hangs from the head, with cooling ribs on its sides and a lit window with a frame.
+    m.box((1.55, 1.45, 1.35), (0, 0, 3.75), "HULL_DARK", bevel=0.14)
+    for z in (4.0, 4.3, 4.6):
+        for side in (-1, 1):
+            m.box((0.12, 1.1, 0.14), (side * 0.82, 0, z), "HULL", bevel=0.03)
+    m.box((1.2, 0.16, 0.66), (0, -0.76, 4.12), "HULL", bevel=0.05)
+    m.box((0.98, 0.1, 0.44), (0, -0.85, 4.23), "LAMP" if lit else "ASH_DARK")
+    m.drum(0.62, 0.35, (0, 0, 3.45), "RUST", sides=12, bevel=0.06)
+    # A cabinet on the ring, with a cable up to the motor.
+    m.box((0.95, 0.75, 1.3), (-2.45, 0.75, 0.45), "HULL", turn=65, bevel=0.09)
+    m.box((0.6, 0.1, 0.5), (-2.05, 0.53, 0.95), "ASH_DARK", turn=65)
+    m.tube([(-2.4, 0.8, 1.7), (-2.0, 0.7, 2.6), (-1.3, 0.4, 3.5), (-0.7, 0.2, 4.0)], 0.09, "ASH_DARK", sides=5)
+    bit(m, 1.3, 0.55)
     return m
 
 

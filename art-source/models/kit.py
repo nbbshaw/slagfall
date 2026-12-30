@@ -9,6 +9,7 @@ A shape stands on `at`, the middle of its underside, unless it says otherwise.
 """
 
 import math
+from itertools import pairwise
 import sys
 from pathlib import Path
 
@@ -16,6 +17,7 @@ import bmesh
 import bpy
 import numpy as np
 from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from repaint import ART, Writer, places_in, read_palette  # noqa: E402
@@ -25,13 +27,20 @@ GLOW = ["LAMP"]
 WITH_MEANING = {"SLAG_CORE", "SLAG", "SLAG_DULL", "DANGER", "SHIELD", "MACHINE"}
 # How far a building reaches below the ground, so that no gap shows on a slope.
 FOOTING = 3.0
+# Which layer of surface.png covers each colour. The rest are painted steel. PLAIN ones carry a meaning and stay clean.
+SURFACE = {"HULL_DARK": 1, "ASH_DARK": 1, "ASH": 2, "ASH_LIGHT": 2, "DUST": 2}
+CLOTH, PLATES, PLAIN = 3, 4, 5
+# Faces that meet at a smaller angle than this look like one round surface.
+ROUND = math.radians(50)
 Point = tuple[float, float, float]
 
 
 class Model:
     """One model, drawn in one call. `meaning` lists the colours with a meaning it may use."""
 
-    def __init__(self, name: str, folder: str, most_triangles: int, meaning: tuple[str, ...] = ()) -> None:
+    def __init__(self, name: str, folder: str, most_triangles: int, meaning: tuple[str, ...] = (), *, grain: float = 1) -> None:
+        """`grain` makes the surface finer, for a model that the game enlarges."""
+        self.grain, self.surface, self.longest, self.least_light = grain, None, 2.2, 0.25
         self.name, self.folder, self.most_triangles = name, folder, most_triangles
         self.meaning = set(meaning)
         self.colours = list(read_palette())
@@ -42,15 +51,27 @@ class Model:
         for name in (colour, top or colour):
             if name in WITH_MEANING - self.meaning:
                 raise ValueError(f"{self.name} may not use {name}, because it has a meaning")
+        worn = part.faces.layers.int.new("worn")
         if bevel:
-            edges = [edge for edge in part.edges if edge.calc_face_angle(0) > 0.5]
-            bmesh.ops.bevel(part, geom=edges, offset=bevel, segments=1, affect="EDGES", clamp_overlap=True)
+            # Nobody sees the edges that everything stands on.
+            floor = min(corner.co.z for corner in part.verts) + 1e-4
+            edges = [edge for edge in part.edges if edge.calc_face_angle(0) > ROUND and any(v.co.z > floor for v in edge.verts)]
+            cut = bmesh.ops.bevel(part, geom=edges, offset=bevel, segments=1, affect="EDGES", clamp_overlap=True)
+            for face in cut["faces"]:
+                face[worn] = 1
         part.transform(place)
         if place.determinant() < 0:
             bmesh.ops.reverse_faces(part, faces=part.faces[:])
         part.normal_update()
+        paint = part.faces.layers.int.get("paint")
         for face in part.faces:
             face.material_index = self.colours.index(top if top and face.normal.z > 0.7 else colour)
+            if paint and face[paint]:
+                face.material_index = face[paint] - 1
+        cover(part)
+        kind = part.faces.layers.int.new("kind")
+        for face in part.faces:
+            face[kind] = SURFACE.get(self.colours[face.material_index], 0) if self.surface is None else self.surface
         mesh = bpy.data.meshes.new("part")
         part.to_mesh(mesh)
         part.free()
@@ -71,7 +92,7 @@ class Model:
         self.add(part, colour, placed(at, turn), top, bevel)
 
     def drum(self, radius: float, height: float, at: Point, colour: str, *, top: str | None = None, sides: int = 12,
-             upper: float | None = None, axis: str = "z", turn: float = 0) -> None:
+             upper: float | None = None, axis: str = "z", turn: float = 0, bevel: float = 0) -> None:
         """A round shape with flat sides. `upper` is its radius at the other end.
 
         Along "x" or "y" it lies down, and `at` is the middle of its length on its axis.
@@ -87,7 +108,7 @@ class Model:
         else:
             lie = Matrix.Rotation(math.pi / 2, 4, "Y") if axis == "x" else Matrix.Rotation(math.pi / 2, 4, "X")
             place = placed(at, turn) @ lie @ spin
-        self.add(part, colour, place, top)
+        self.add(part, colour, place, top, bevel)
 
     def dome(self, radius: float, at: Point, colour: str, *, sides: int = 12, rings: int = 3, height: float | None = None) -> None:
         """Half a ball, or a flatter or taller cap when `height` is given."""
@@ -114,6 +135,27 @@ class Model:
             bmesh.ops.remove_doubles(part, verts=part.verts[:], dist=1e-6)
             self.add(part, band, placed(at, 0))
 
+    def loft(self, levels: list[tuple[float, float, float, float, float]], colours: list[str], *, cut: float = 0.28) -> None:
+        """A body through each level (z, x, y, width, depth), from the bottom up, with a colour between each two.
+
+        `cut` takes that share off each corner, so 0.28 is nearly round.
+        """
+        part, rings = bmesh.new(), []
+        # The layer comes first, because adding one forgets every face made so far.
+        paint = part.faces.layers.int.new("paint")
+        for z, x, y, width, depth in levels:
+            w, d, c = width / 2, depth / 2, cut * min(width, depth)
+            ring = [(w, c - d), (w, d - c), (w - c, d), (c - w, d), (-w, d - c), (-w, c - d), (c - w, -d), (w - c, -d)]
+            rings.append([part.verts.new((x + across, y + along, z)) for across, along in ring])
+        bands = [[part.faces.new([low[k], low[(k + 1) % 8], high[(k + 1) % 8], high[k]]) for k in range(8)]
+                 for low, high in pairwise(rings)]
+        bands[0].append(part.faces.new(rings[0][::-1]))
+        bands[-1].append(part.faces.new(rings[-1]))
+        for faces, colour in zip(bands, colours, strict=True):
+            for face in faces:
+                face[paint] = self.colours.index(colour) + 1
+        self.add(part, colours[0], Matrix.Identity(4))
+
     def slab(self, outline: list[tuple[float, float]], length: float, at: Point, colour: str, *, top: str | None = None,
              along: str = "x", turn: float = 0, bevel: float = 0) -> None:
         """A flat outline stretched along an axis, with `at` in the middle of its length.
@@ -134,7 +176,7 @@ class Model:
         bmesh.ops.recalc_face_normals(part, faces=part.faces[:])
         self.add(part, colour, placed(at, turn), top, bevel)
 
-    def tube(self, path: list[Point], radius: float, colour: str, *, sides: int = 6, caps: bool = False) -> None:
+    def tube(self, path: list[Point], radius: float, colour: str, *, sides: int = 6, caps: bool = False, bevel: float = 0) -> None:
         """A pipe through every point of a path, with a clean joint at each bend."""
         points = [Vector(point) for point in path]
         ways = [(b - a).normalized() for a, b in zip(points, points[1:])]
@@ -160,7 +202,14 @@ class Model:
             part.faces.new(rings[0])
             part.faces.new(rings[-1])
         bmesh.ops.recalc_face_normals(part, faces=part.faces[:])
-        self.add(part, colour, Matrix.Identity(4))
+        self.add(part, colour, Matrix.Identity(4), bevel=bevel)
+
+    def bolts(self, count: int, radius: float, z: float, size: float = 0.13, *, at: tuple[float, float] = (0, 0),
+              colour: str = "HULL", start: float = 0) -> None:
+        """A ring of bolt heads."""
+        for step in range(count):
+            a = math.radians(start) + step * 2 * math.pi / count
+            self.drum(size, size * 0.7, (at[0] + radius * math.cos(a), at[1] + radius * math.sin(a), z), colour, sides=6, upper=size * 0.8)
 
     def base(self, width: float, depth: float, *, height: float = 0.3, cut: float = 0.8, colour: str = "HULL_DARK",
              top: str | None = None) -> None:
@@ -198,19 +247,26 @@ class Model:
         # The camera always looks down, so nobody sees a face that points at the ground.
         hidden = [face for face in self.whole.faces if face.normal.z < -0.96]
         bmesh.ops.delete(self.whole, geom=hidden, context="FACES")
+        # Bands of one round shape share their corners, so that light runs over them smoothly.
+        bmesh.ops.remove_doubles(self.whole, verts=self.whole.verts[:], dist=1e-4)
+        # Shading is stored at the corners of faces, so long faces need a few more.
+        for _ in range(3):
+            long = [edge for edge in self.whole.edges if edge.calc_length() > self.longest / self.grain]
+            if not long:
+                break
+            bmesh.ops.subdivide_edges(self.whole, edges=long, cuts=1, use_grid_fill=False)
         bmesh.ops.triangulate(self.whole, faces=self.whole.faces[:])
+        self.whole.normal_update()
         faces = [face for face in self.whole.faces if face.calc_area() > 1e-6]
         if len(faces) > self.most_triangles:
             raise ValueError(f"{self.name} has {len(faces)} triangles, over its limit of {self.most_triangles}")
         corners = np.array([[(v.co.x, v.co.z, -v.co.y) for v in face.verts] for face in faces])
         # Tiny differences between computers must not change the file.
         corners = corners.round(4) + 0.0
-        normals = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
-        normals = (normals / np.linalg.norm(normals, axis=1, keepdims=True)).round(4) + 0.0
         names = [self.colours[face.material_index] for face in faces]
         part = {
             "POSITION": corners.reshape(-1, 3).astype("<f4"),
-            "NORMAL": normals.repeat(3, axis=0).astype("<f4"),
+            **self.surfaces(faces, names),
             "TEXCOORD_0": places_in(read_palette(), names, GLOW).repeat(3, axis=0),
         }
         out = Writer()
@@ -223,6 +279,39 @@ class Model:
         size = f"{high[0] - low[0]:.1f} x {high[2] - low[2]:.1f} m, {high[1]:.1f} m tall"
         print(f"{self.folder}/{self.name}: {len(faces)} triangles, {size}")
         return len(faces)
+
+    def surfaces(self, faces: list[bmesh.types.BMFace], names: list[str]) -> dict[str, np.ndarray]:
+        """What the shared material needs at each corner of each face.
+
+        NORMAL rounds off bevels and drums. TEXCOORD_1 is the place on the surface, in tiles of 4 metres, and TANGENT is
+        its direction. COLOR_0 holds the light that reaches a corner, whether an edge is worn, and the layer.
+        """
+        worn, kind, spots = self.whole.faces.layers.int["worn"], self.whole.faces.layers.int["kind"], self.whole.loops.layers.uv["surface"]
+        tree = BVHTree.FromBMesh(self.whole, epsilon=0)
+        normals, tangents, places, colours, known = [], [], [], [], {}
+        for face, name in zip(faces, names, strict=True):
+            layer = PLAIN if name in GLOW or name in WITH_MEANING else face[kind]
+            a, b, c = face.loops
+            one, two = (Vector(other[spots].uv) - Vector(a[spots].uv) for other in (b, c))
+            size = one.x * two.y - two.x * one.y
+            along = ((b.vert.co - a.vert.co) * two.y - (c.vert.co - a.vert.co) * one.y) * (1 if size >= 0 else -1)
+            for loop in face.loops:
+                normal = Vector((0, 0, 0))
+                for near in loop.vert.link_faces:
+                    if near is face or near.normal.angle(face.normal, 9) < ROUND:
+                        # Large faces win, so that they stay flat and the bevel between them bends.
+                        normal += near.normal * near.calc_area() * (0.02 if near[worn] else 1)
+                normal = normal.normalized() if normal.length > 1e-9 else face.normal
+                key = tuple(round(value, 3) for value in (*loop.vert.co, *normal))
+                if key not in known:
+                    known[key] = daylight(tree, loop.vert.co, normal, 3 / self.grain, self.least_light)
+                flat = (along - normal * along.dot(normal)).normalized() if along.length > 1e-9 else normal.orthogonal()
+                normals.append((normal.x, normal.z, -normal.y))
+                tangents.append((flat.x, flat.z, -flat.y, 1 if size >= 0 else -1))
+                places.append((loop[spots].uv.x / 4 * self.grain, -loop[spots].uv.y / 4 * self.grain))
+                colours.append((known[key], float(face[worn]), layer / 5, 1))
+        found = {"NORMAL": normals, "TANGENT": tangents, "TEXCOORD_1": places, "COLOR_0": colours}
+        return {name: (np.array(values).round(3) + 0.0).astype("<f4") for name, values in found.items()}
 
     def to_scene(self) -> None:
         """Puts the model in the open Blender file, with a material for each colour."""
@@ -246,3 +335,37 @@ class Model:
 
 def placed(at: Point, turn: float) -> Matrix:
     return Matrix.Translation(at) @ Matrix.Rotation(math.radians(turn), 4, "Z")
+
+
+def cover(part: bmesh.types.BMesh) -> None:
+    """Lays the surface over every face, in metres: level lines stay level, and joints line up from one part to the next."""
+    spots = part.loops.layers.uv.get("surface")
+    if spots:
+        return
+    spots = part.loops.layers.uv.new("surface")
+    for face in part.faces:
+        across = Vector((0, 0, 1)).cross(face.normal)
+        across = across.normalized() if across.length > 0.1 else Vector((1, 0, 0))
+        up = face.normal.cross(across)
+        for loop in face.loops:
+            loop[spots].uv = (loop.vert.co.dot(across), loop.vert.co.dot(up))
+
+
+# Directions spread evenly over half a ball, most of them near the top.
+RAYS = [(math.sqrt((n + 0.5) / 64), n * math.pi * (3 - math.sqrt(5))) for n in range(64)]
+
+
+def daylight(tree: BVHTree, spot: Vector, normal: Vector, reach: float, least: float) -> float:
+    """How much of the sky a point sees, from 0 to 1. The ground and the model itself hide the rest."""
+    if spot.z < -0.01:
+        return 0.6
+    side = normal.orthogonal().normalized()
+    other = normal.cross(side)
+    start, seen = spot + normal * reach / 75, 0.0
+    for out, turn in RAYS:
+        way = side * out * math.cos(turn) + other * out * math.sin(turn) + normal * math.sqrt(1 - out * out)
+        far = tree.ray_cast(start, way, reach)[3]
+        if way.z < 0:
+            far = min(far if far is not None else reach, max(start.z, 0) / -way.z)
+        seen += 1 if far is None else min(far / reach, 1) ** 0.6
+    return least + (1 - least) * seen / len(RAYS)
