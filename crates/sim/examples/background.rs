@@ -29,7 +29,7 @@ fn main() {
     let (mut delivered, mut sums) = (0_u64, 0_u64);
     for seed in 0..regions {
         let mut random = Random(seed);
-        let layout = Layout::random(&mut random, 6, 14);
+        let layout = Layout::random(&mut random, 6, 14, 2);
         let mut changes = cuts(&mut random, layout.lines.len(), FALLS);
         changes.push((END, 0, false));
         let pad = layout.pad();

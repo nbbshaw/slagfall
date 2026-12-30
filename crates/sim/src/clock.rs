@@ -167,13 +167,20 @@ impl Sim {
         self.tell_weather();
         // What each feature does as a phase begins. The order is part of the rules.
         match phase {
-            Phase::Calm => self.care_for_crews(),
-            Phase::Warning => self.forecast_fall(),
+            Phase::Calm => {
+                self.care_for_crews();
+                self.ask_question();
+            }
+            Phase::Warning => {
+                self.drop_question();
+                self.forecast_fall();
+            }
             Phase::Fall => {
                 self.clock.hard_fall = false;
                 self.beacon_calls();
+                self.watch_audit();
             }
-            Phase::Salvage => {}
+            Phase::Salvage => self.finish_audit(),
         }
     }
 
