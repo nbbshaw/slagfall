@@ -157,11 +157,13 @@ func _light_buttons() -> void:
 	_light(Lessons.SPEED, _hud.pace.get_node("%Speed4") if _speed_would_help() else null)
 
 
-## Glows once, in a calm with nothing left to do. A hint that is still open comes first.
+## Glows once, in a calm with nothing left to do. An open hint, or something to pay for,
+## comes first, so that a calm never brings too much that is new.
 func _speed_would_help() -> bool:
 	if _snapshot.is_empty() or Lessons.knows(Lessons.SPEED):
 		return false
-	if not HintRules.is_idle(_snapshot) or not _hint.is_empty():
+	var can_pay := Lessons.NEW_SHIELD in _glows or Lessons.TREAT in _glows
+	if can_pay or not HintRules.is_idle(_snapshot) or not _hint.is_empty():
 		_idle = 0.0
 		return false
 	if _idle >= IDLE_TIME + SPEED_GLOW_TIME:

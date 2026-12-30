@@ -211,6 +211,18 @@ func test_nothing_to_do() -> void:
 	_fake.state.fall = 2
 	_look()
 	await tree.process_frame
+	Lessons.forget_all()
+	for lesson: String in ["gather", "repair"]:
+		Lessons.learn(lesson)
+	_fake.state.merge({"metal": 60, "rare_metal": 30}, true)
+	_look()
+	await tree.process_frame
+	_advance(20.0)
+	await tree.process_frame
+	_check(_glows("BuildShield") and not _glows("Speed4"), "the speed waits while something can be paid for")
+	_fake.state.metal = 0
+	_look()
+	await tree.process_frame
 	_advance(14.0)
 	await tree.process_frame
 	_check(not _glows("Speed4"), "not at once")
