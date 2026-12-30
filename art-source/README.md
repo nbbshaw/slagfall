@@ -22,11 +22,12 @@ Low-poly 3D, industrial but futuristic. The planet starts lonely and vast, then 
 | `ASH_DARK`, `ASH`, `ASH_LIGHT`, `DUST` | Ground, rock, sky and old wreckage |
 | `HULL_DARK`, `HULL`, `HULL_LIGHT`, `RUST` | Buildings, vehicles and crew suits. `HULL_LIGHT` is also the puffs above hot metal, so they can be counted against the ground |
 | `LAMP` | Windows and work lights: somebody is home |
+| `PLANT` | Crops in farms, and never wild ground |
 | `SLAG_CORE`, `SLAG`, `SLAG_DULL` | Molten or hot metal, from hottest to coolest. See [Cooling slag](#cooling-slag) |
 | `DANGER` | Where slag will land, and anything about to be lost |
 | `SHIELD` | Shields and the area they protect |
 | `MACHINE` | Hostile machines |
-| `FOG` | Acid fog. For effects only, so models cannot use it |
+| `FOG` | Acid fog |
 
 The colours in the last five rows carry meaning, so never use them as decoration.
 
@@ -147,7 +148,7 @@ The licence file inside each download also says CC0.
 3. Run `python3 art-source/repaint.py <that folder>`. It needs numpy and Pillow.
 4. Look at the result in Godot, then add its credits row.
 
-All models share one material and two tiny textures: `palette.png` for paint and `palette_glow.png` for light. The script draws both from `palette.gd`, so run it again after changing a colour, and never edit them by hand.
+All models share one material and two tiny textures: `palette.png` for paint and `palette_glow.png` for light. The script draws both from `palette.gd`, so run it again after changing a colour, and never edit them by hand. The textures have 32 places, one for each colour in the order of `palette.gd`. Add new colours at the end, so that finished models keep theirs.
 
 Colours listed under `glow` give off light and show their exact colour in any lighting. Set `join` for a model made of several parts that never move on their own, so that it takes one draw call.
 

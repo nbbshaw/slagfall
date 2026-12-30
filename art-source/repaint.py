@@ -29,6 +29,9 @@ from PIL import Image
 
 HERE = Path(__file__).resolve().parent
 ART = HERE.parent / "game" / "art"
+# How many colours fit in the texture. Add new ones at the end of palette.gd, in a free place, so
+# that finished models keep pointing at the right colours.
+PLACES = 32
 TYPES = {5121: "u1", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
 CODES = {np.dtype(name): code for code, name in TYPES.items()}
 SIZES = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
@@ -171,14 +174,22 @@ class Writer:
 
 
 def read_palette() -> dict[str, np.ndarray]:
-    # A colour for effects only must not move the others in the texture.
-    source = (ART / "palette.gd").read_text(encoding="utf-8").split("# Effects only")[0]
+    source = (ART / "palette.gd").read_text(encoding="utf-8")
     return {name: rgb(colour) for name, colour in re.findall(r'const (\w+) := Color\("(#\w{6})"\)', source)}
+
+
+def texture_rows(palette: dict[str, np.ndarray]) -> np.ndarray:
+    """The colours as bytes, with black in the places that are still free."""
+    if len(palette) > PLACES:
+        raise ValueError("The palette is full. More places would mean making every model again")
+    colours = np.zeros((PLACES, 3), "u1")
+    colours[: len(palette)] = np.array([colour * 255 for colour in palette.values()]).round()
+    return colours
 
 
 def places_in(palette: dict[str, np.ndarray], names: list[str] | np.ndarray, glow: list[str]) -> np.ndarray:
     """Where each colour is in the palette texture. Glowing colours use the lower row."""
-    order = {name: (place + 0.5) / len(palette) for place, name in enumerate(palette)}
+    order = {name: (place + 0.5) / PLACES for place, name in enumerate(palette)}
     return np.array([[order[name], 0.75 if name in glow else 0.25] for name in names], "<f4")
 
 
@@ -267,7 +278,7 @@ def repaint(packs: Path, recipe: dict, palette: dict[str, np.ndarray]) -> bytes:
 
 def main(packs: Path) -> None:
     palette = read_palette()
-    colours = np.array([colour * 255 for colour in palette.values()]).round().astype("u1")
+    colours = texture_rows(palette)
     black = np.zeros_like(colours)
     # A glowing face reads the lower row: black paint, and its colour as light.
     for file, rows in {"palette.png": [colours, black], "palette_glow.png": [black, colours]}.items():
