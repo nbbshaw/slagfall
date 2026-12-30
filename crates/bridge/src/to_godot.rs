@@ -8,7 +8,8 @@ use std::fmt::Display;
 use godot::prelude::*;
 use serde::de::value::Error;
 use serde::ser::{
-    Error as _, Impossible, Serialize, SerializeMap, SerializeSeq, SerializeStruct, Serializer,
+    Error as _, Impossible, Serialize, SerializeMap, SerializeSeq, SerializeStruct, SerializeTuple,
+    Serializer,
 };
 
 pub(crate) fn to_dictionaries<T: Serialize>(messages: &[T]) -> Array<VarDictionary> {
@@ -69,7 +70,7 @@ impl<'a> Serializer for Writer<'a> {
     type Ok = Variant;
     type Error = Error;
     type SerializeSeq = List<'a>;
-    type SerializeTuple = Impossible<Variant, Error>;
+    type SerializeTuple = List<'a>;
     type SerializeTupleStruct = Impossible<Variant, Error>;
     type SerializeTupleVariant = Impossible<Variant, Error>;
     type SerializeMap = Fields<'a>;
@@ -182,8 +183,9 @@ impl<'a> Serializer for Writer<'a> {
         })
     }
 
-    fn serialize_tuple(self, _: usize) -> Result<Self::SerializeTuple, Error> {
-        unknown("a tuple")
+    /// Also for a list of a fixed length, such as a place of two numbers.
+    fn serialize_tuple(self, size: usize) -> Result<List<'a>, Error> {
+        self.serialize_seq(Some(size))
     }
 
     fn serialize_tuple_struct(
@@ -246,6 +248,19 @@ impl SerializeSeq for List<'_> {
     }
 }
 
+impl SerializeTuple for List<'_> {
+    type Ok = Variant;
+    type Error = Error;
+
+    fn serialize_element<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), Error> {
+        SerializeSeq::serialize_element(self, value)
+    }
+
+    fn end(self) -> Result<Variant, Error> {
+        SerializeSeq::end(self)
+    }
+}
+
 struct Fields<'a> {
     writer: Writer<'a>,
     /// The one whose value comes next, in a map.
@@ -260,6 +275,10 @@ impl SerializeMap for Fields<'_> {
 
     fn serialize_key<T: Serialize + ?Sized>(&mut self, key: &T) -> Result<(), Error> {
         self.key = key.serialize(self.writer)?;
+        // The game asks for every value by a name.
+        if self.key.get_type() != VariantType::STRING {
+            return unknown("a key that is not text");
+        }
         Ok(())
     }
 

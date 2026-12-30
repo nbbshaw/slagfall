@@ -94,6 +94,12 @@ func _initialize() -> void:
 	_expect(copy.save_run(path), "", "a loaded run can be saved again")
 	_expect(sim.load_run(path), "", "and loaded again")
 	sim.remove_run(path)
+
+	# Stops this script if a message holds something that the bridge does not know.
+	if sim.has_method(&"write_recordings"):
+		_expect(sim.write_recordings() > 0, true, "every message of the recorded runs crosses over")
+	else:
+		print("The recorded runs are left out, because this is a release library.")
 	print("Failed bridge checks: %d" % _failed)
 	quit(1 if _failed else 0)
 
