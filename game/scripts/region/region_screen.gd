@@ -28,6 +28,7 @@ func _ready() -> void:
 	_camera.ground_tapped.connect(_on_ground_tapped)
 	_hud.setup.start_pressed.connect(_on_start_pressed)
 	_hud.setup.check_pressed.connect(_on_check_pressed)
+	_hud.setup.restart_asked.connect(func() -> void: _hud.notice.show_notice(tr("screen.setup.end_run_notice")))
 	_hud.setup.copy_log_pressed.connect(_on_copy_log_pressed)
 	_hud.report.play_again_pressed.connect(_on_play_again_pressed)
 	_hud.pause_pressed.connect(_on_pause_pressed)
@@ -43,13 +44,11 @@ func _ready() -> void:
 	_hud.targets.picked.connect(_on_target_picked)
 	_hud.targets.place_moved.connect(func(x: int, y: int) -> void: _ground.mark(Ground.tile_at(Ground.to_world(x, y))))
 	_hud.targets.closed.connect(_ground.unmark)
-	_hud.status.notice_changed.connect(func(notice: Label) -> void:
-		if notice.visible:
-			_hud.targets.show_message(notice.text))
+	_hud.notice.message_shown.connect(_hud.targets.show_message)
 	_orders.command_given.connect(_on_command_given)
 	_orders.choice_changed.connect(_on_choice_changed)
-	_orders.notice_wanted.connect(_hud.status.show_notice)
-	_play_log.watch(_sim)
+	_orders.notice_wanted.connect(_hud.notice.show_notice)
+	_play_log.watch(_sim, _camera)
 	_story.opening = _hud.status.story_opening
 	_story.above_report = _hud.report.story_above
 	_story.below_report = _hud.report.story_below
@@ -79,7 +78,7 @@ func cover(on: bool) -> void:
 func _on_start_pressed(run_seed: int) -> void:
 	var problem := _sim.start(run_seed)
 	if not problem.is_empty():
-		_hud.status.show_notice(problem)
+		_hud.notice.show_notice(problem)
 
 
 func _on_play_again_pressed() -> void:
@@ -89,6 +88,7 @@ func _on_play_again_pressed() -> void:
 
 func _on_started(_run_seed: int) -> void:
 	_run_over = false
+	_hud.setup.ends_run = true
 	_report.start_run()
 	_ground.unmark()
 	_ground.resize(_sim.snapshot().map_size)
@@ -108,7 +108,7 @@ func _on_started(_run_seed: int) -> void:
 func _on_check_pressed() -> void:
 	var result := _sim.platform_check()
 	if result.is_empty():
-		_hud.status.show_notice(tr(SimLink.NO_SIM))
+		_hud.notice.show_notice(tr(SimLink.NO_SIM))
 		return
 	_sim.set_paused(true)
 	_hud.status.show_status(tr("screen.check.result").format({"checksum": result}))
@@ -117,27 +117,27 @@ func _on_check_pressed() -> void:
 func _on_copy_log_pressed() -> void:
 	var text := _play_log.text()
 	if text.is_empty():
-		_hud.status.show_notice(tr("screen.play_log.none"))
+		_hud.notice.show_notice(tr("screen.play_log.none"))
 	elif DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
 		DisplayServer.clipboard_set(text)
-		_hud.status.show_notice(tr("screen.play_log.copied"))
+		_hud.notice.show_notice(tr("screen.play_log.copied"))
 	else:
-		_hud.status.show_notice(tr("screen.play_log.folder").format({"folder": ProjectSettings.globalize_path(_play_log.folder)}))
+		_hud.notice.show_notice(tr("screen.play_log.folder").format({"folder": ProjectSettings.globalize_path(_play_log.folder)}))
 
 
 func _on_pause_pressed() -> void:
 	if _run_over:
-		_hud.status.show_notice(tr("screen.pause.over"))
+		_hud.notice.show_notice(tr("screen.pause.over"))
 	elif _sim.is_running():
 		_sim.set_paused(not _sim.paused)
 	else:
-		_hud.status.show_notice(tr("screen.pause.nothing_runs"))
+		_hud.notice.show_notice(tr("screen.pause.nothing_runs"))
 
 
 func _on_pace_changed(paused: bool, speed: int) -> void:
 	_hud.show_pace(_sim.is_running(), paused, speed)
 	if _run_over:
-		_hud.status.hold_notice(false)
+		_hud.notice.hold(false)
 	_places.set_paused(paused)
 	if _sim.is_running():
 		_show_step(_sim.step())
@@ -179,13 +179,13 @@ func _on_event(event: Dictionary) -> void:
 	_report.add(event, _crew_names)
 	match event.type:
 		"order_refused":
-			_hud.status.show_notice(_refusal(event.reason))
+			_hud.notice.show_notice(_refusal(event.reason))
 		"crew_awaits_treatment":
 			_awaiting.append(_crew_name(event.crew))
-			_hud.status.show_notice(tr_n("screen.crew.awaits_treatment", "screen.crew.await_treatment", _awaiting.size())
+			_hud.notice.show_notice(tr_n("screen.crew.awaits_treatment", "screen.crew.await_treatment", _awaiting.size())
 					.format({"crews": tr("screen.list.names").join(_awaiting), "rare": event.rare_metal_cost}))
 		"crew_finished":
-			_hud.status.show_notice(tr("screen.crew.finished." + event.reason).format({"crew": _crew_name(event.crew)}))
+			_hud.notice.show_notice(tr("screen.crew.finished." + event.reason).format({"crew": _crew_name(event.crew)}))
 		"phase_started":
 			_on_phase_started(event)
 		"run_ended":
@@ -199,7 +199,7 @@ func _on_phase_started(event: Dictionary) -> void:
 		"warning":
 			_report.start_fall(event.fall)
 			_hud.report.hide()
-			_hud.status.show_notice(tr("screen.warning"))
+			_hud.notice.show_notice(tr("screen.warning"))
 		"salvage":
 			_hud.report.show_report(_report.title(), _report.text(), false)
 			_hud.targets.show_message(_report.title())
@@ -207,7 +207,8 @@ func _on_phase_started(event: Dictionary) -> void:
 
 func _on_run_ended(event: Dictionary) -> void:
 	_run_over = true
-	_hud.status.hide_notice()
+	_hud.setup.ends_run = false
+	_hud.notice.hide()
 	_orders.clear()
 	_sim.set_paused(true)
 	var won: bool = event.outcome == "survived"
@@ -220,20 +221,20 @@ func _on_run_ended(event: Dictionary) -> void:
 
 func _on_ground_tapped(point: Vector3) -> void:
 	if not _ground.has_point(point):
-		_hud.status.show_notice(_refusal("outside_map"))
+		_hud.notice.show_notice(_refusal("outside_map"))
 	elif not _orders.tap(point, _camera.unproject_position):
 		_ground.mark(Ground.tile_at(point))
 		if _sim.is_running():
-			_hud.status.show_notice(tr("screen.crew.choose_then_tap"))
+			_hud.notice.show_notice(tr("screen.crew.choose_then_tap"))
 
 
 func _on_target_picked(target: Dictionary) -> void:
 	if not _orders.pick(target):
-		_hud.status.show_notice(tr("accessibility.list.choose_first"))
+		_hud.notice.show_notice(tr("accessibility.list.choose_first"))
 
 
 func _on_command_given(command: Dictionary) -> void:
-	_hud.status.hide_notice()
+	_hud.notice.hide()
 	_ground.unmark()
 	_sim.send(command)
 	# Shows the result even while paused.
@@ -248,4 +249,7 @@ func _crew_name(id: int) -> String:
 func _refusal(reason: String) -> String:
 	var key := "screen.refused." + reason
 	var text := tr(key)
-	return text if text != key else tr("screen.refused.other")
+	if text == key:
+		text = tr("screen.refused.other")
+	var why := _orders.why_refused(reason)
+	return text if why.is_empty() else why

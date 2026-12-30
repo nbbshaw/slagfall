@@ -75,3 +75,18 @@ func test_mouse_camera() -> void:
 
 	_camera.look_at_ground(Vector3(-900, 0, 900))
 	_check(_camera.ground_at(Vector2(640, 360)).distance_to(Vector3(0, 0, 256)) < 0.1, "the view stays on the map")
+
+
+func test_corners_can_be_dragged_clear() -> void:
+	var middle := tree.root.get_visible_rect().get_center()
+	for corner: Vector2 in [Vector2.ZERO, _camera.bounds.end]:
+		_camera.go_to(Vector3(128, 0, 128))
+		for drag in 12:
+			var way := (Vector2(128, 128) - corner).sign() * 200.0
+			await _touch(0, middle - way / 2.0, true)
+			await _slide(0, middle, way / 2.0)
+			await _slide(0, middle + way / 2.0, way / 2.0)
+			await _touch(0, middle + way / 2.0, false)
+		var at := _camera.unproject_position(Vector3(corner.x, 0, corner.y))
+		_check(at.distance_to(middle) < 2.0, "a corner of the map can be dragged to the middle of the screen")
+	_camera.go_to(Vector3(128, 0, 128))

@@ -5,6 +5,7 @@
 [ext_resource type="Script" path="res://scripts/ui/fit_scroll.gd" id="fit_scroll"]
 [ext_resource type="PackedScene" path="res://scenes/region/status_panel.tscn" id="status_panel"]
 [ext_resource type="PackedScene" path="res://scenes/region/report_panel.tscn" id="report_panel"]
+[ext_resource type="PackedScene" path="res://scenes/region/notice_panel.tscn" id="notice_panel"]
 [ext_resource type="PackedScene" path="res://scenes/region/order_bar.tscn" id="order_bar"]
 [ext_resource type="PackedScene" path="res://scenes/region/pace_bar.tscn" id="pace_bar"]
 [ext_resource type="PackedScene" path="res://scenes/region/setup_panel.tscn" id="setup_panel"]
@@ -50,6 +51,17 @@ size_flags_vertical = 0
 layout_mode = 2
 size_flags_vertical = 3
 mouse_filter = 2
+
+[node name="NoticePanel" parent="SafeArea/Rows/Gap" instance=ExtResource("notice_panel")]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 0
 
 [node name="OrderScroll" type="ScrollContainer" parent="SafeArea/Rows"]
 unique_name_in_owner = true

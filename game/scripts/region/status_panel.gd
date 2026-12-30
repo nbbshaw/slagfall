@@ -1,12 +1,6 @@
 class_name StatusPanel
 extends PanelContainer
-## Says what the fall is doing and what is in store, and shows short messages.
-
-## A message came or went.
-signal notice_changed(notice: Control)
-
-## How long a short message stays, in seconds.
-const NOTICE_TIME := 5.0
+## Says what the fall is doing and what is in store.
 
 ## Where the story reader greets the player as a run opens. Hidden while the story is off.
 @onready var story_opening: Label = %StoryOpening
@@ -14,12 +8,9 @@ const NOTICE_TIME := 5.0
 @onready var _phase: Label = %Phase
 @onready var _stores: Label = %Stores
 @onready var _status: Label = %Status
-@onready var _notice: Label = %Notice
-@onready var _notice_timer: Timer = %NoticeTimer
 
 
 func _ready() -> void:
-	_notice_timer.timeout.connect(hide_notice)
 	add_to_group(TextSize.GROUP)
 	get_viewport().size_changed.connect(fit_text)
 
@@ -29,30 +20,11 @@ func fit_text() -> void:
 	var room := SafeArea.room(self).x - get_theme_stylebox(&"panel").get_minimum_size().x
 	for line: Label in [_phase, _stores]:
 		TextSize.wrap(line, room)
-	for line: Label in [_status, _notice]:
-		line.custom_minimum_size.x = minf(280.0 * TextSize.factor, room)
+	_status.custom_minimum_size.x = minf(280.0 * TextSize.factor, room)
 
 
 func show_status(text: String) -> void:
 	_status.text = text
-
-
-## Answers an action that has no other visible result.
-func show_notice(text: String) -> void:
-	_notice.text = text
-	_notice.show()
-	_notice_timer.start(NOTICE_TIME)
-	notice_changed.emit(_notice)
-
-
-func hide_notice() -> void:
-	_notice.hide()
-	notice_changed.emit(_notice)
-
-
-## Keeps a message up, however long that takes, for example while the game is paused.
-func hold_notice(hold: bool) -> void:
-	_notice_timer.paused = hold
 
 
 func phase_text() -> String:
