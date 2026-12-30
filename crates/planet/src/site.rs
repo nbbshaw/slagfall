@@ -16,6 +16,9 @@ const FACTORY_FROM_PAD: i32 = 16;
 /// All other sites are at least this far from each other, so that two crews can work side by side.
 const APART: i32 = 4;
 
+/// Guards see 5 tiles, so small deposits stay out of their sight. A large one may be guarded.
+const SMALL_FROM_GUARDS: i32 = 7;
+
 // What counts against a tile, from most to least. A site takes the tile with the lowest cost, so
 // it always gets the best that its region has.
 const COST_PER_STEP_OFF: u64 = 2000;
@@ -220,6 +223,20 @@ const PLACING_ORDER: [SiteKind; 9] = [
     SiteKind::Sand,
 ];
 
+/// How far a new site of a kind and richness must be from one that is already there.
+fn apart((kind, richness): (SiteKind, u8), other: &Site) -> i32 {
+    let is_small = |kind: SiteKind, richness| !kind.is_machine() && richness <= 100;
+    let seen_by_guards = kind == SiteKind::GuardPost && is_small(other.kind, other.richness)
+        || other.kind == SiteKind::GuardPost && is_small(kind, richness);
+    if kind.is_machine() && other.kind.is_machine() {
+        MACHINES_APART
+    } else if seen_by_guards {
+        SMALL_FROM_GUARDS
+    } else {
+        APART
+    }
+}
+
 /// The sites of one region, in order of kind.
 pub(crate) fn place(region: &Region, seed: u64) -> Vec<Site> {
     let pad = region.landing_site();
@@ -239,11 +256,9 @@ pub(crate) fn place(region: &Region, seed: u64) -> Vec<Site> {
             };
             let is_free = |at: TilePos| {
                 distance(at, pad) >= from_pad
-                    && sites.iter().all(|other| {
-                        let both_machines = kind.is_machine() && other.kind.is_machine();
-                        let apart = if both_machines { MACHINES_APART } else { APART };
-                        distance(at, other.at) >= apart
-                    })
+                    && sites
+                        .iter()
+                        .all(|other| distance(at, other.at) >= apart((kind, wish.richness), other))
             };
             let best = open
                 .iter()

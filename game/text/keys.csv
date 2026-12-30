@@ -43,6 +43,7 @@ keys.action.treat,,Treat crew,
 keys.action.repair_pad,,Repair the pad,
 keys.action.repair_shield,,Repair the closest shield,
 keys.action.build_shield,,Place a new shield,
+keys.action.map_list,,Open or close the list of everything on the map,The list has the title On the map.
 keys.action.more,,Open or close More,More is the button with the choices for starting a run.
 keys.action.start_run,,Start a run,
 keys.action.report,,Open or close the report,

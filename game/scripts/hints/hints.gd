@@ -108,7 +108,7 @@ func _process(delta: float) -> void:
 ## Works out what to point out from what has changed.
 func _look() -> void:
 	_snapshot = _sim.snapshot() if wanted() else {}
-	var hint := HintRules.lesson(_snapshot, _orders.chosen_crew(), _is_in_sight)
+	var hint := HintRules.lesson(_snapshot, _orders.chosen_crew(), _is_in_sight, _sim.steps_per_second())
 	if hint.get("lesson") != _hint.get("lesson"):
 		_waited = 0.0
 	_hint = hint
@@ -208,13 +208,23 @@ func _on_event(event: Dictionary) -> void:
 				"repair_shield":
 					Lessons.learn(Lessons.REPAIR)
 		"shield_placed":
-			# The last look came before the order, so a shield it does not know is new.
-			if not _snapshot.is_empty() and not _snapshot.shields.any(
-					func(shield: Dictionary) -> bool: return shield.id == event.shield):
-				Lessons.learn(Lessons.NEW_SHIELD)
+			_learn_from_shield(event)
 		"crew_recovered":
 			if event.rare_metal_paid > 0:
 				Lessons.learn(Lessons.TREAT)
+
+
+## The last look came before the order. A shield that it does not know is new, and one that
+## stood elsewhere was moved.
+func _learn_from_shield(event: Dictionary) -> void:
+	if _snapshot.is_empty():
+		return
+	for shield: Dictionary in _snapshot.shields:
+		if shield.id == event.shield:
+			if shield.x != event.x or shield.y != event.y:
+				Lessons.learn(Lessons.MOVE_SHIELD)
+			return
+	Lessons.learn(Lessons.NEW_SHIELD)
 
 
 func _is_hot(x: int, y: int) -> bool:
