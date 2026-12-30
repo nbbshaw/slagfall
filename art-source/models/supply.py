@@ -91,7 +91,7 @@ def arrow(m: Model, place: Spot, way: tuple[float, float], *, rise: float = 0, s
     for side in (1, -1):
         points = [(0, 0.35), (0, 0.05), (side * 0.7, -0.65), (side * 0.7, -0.35)]
         corners = [Vector(place) + (left * a + along * b) * size + Vector((0, 0, BED + 0.03)) for a, b in points]
-        sheet(m, corners[::-side], "HULL_DARK")
+        sheet(m, corners[::-side], "HULL")
 
 
 def foot(m: Model, x: float, y: float, top: float = BED - 0.2, turn: float = 0) -> None:
@@ -108,7 +108,7 @@ def belt_straight() -> Model:
         m.box((WIDE - 0.3, 0.35, 2.0), (0, y, BED - 2.2), "HULL")
         # Arrows show which way the belt runs.
         m.slab([(-0.7, y + 0.35), (0, y - 0.35), (0.7, y + 0.35), (0.7, y + 0.65), (0, y - 0.05), (-0.7, y + 0.65)],
-               0.03, (0, 0, BED), "HULL_DARK", along="z")
+               0.03, (0, 0, BED), "HULL", along="z")
     return m
 
 

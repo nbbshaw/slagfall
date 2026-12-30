@@ -32,7 +32,7 @@ FOOTING = 3.0
 SURFACE = {"HULL_DARK": 1, "ASH_DARK": 1, "ASH": 2, "ASH_LIGHT": 2, "DUST": 2}
 # Soot on steel that stands outside for years: how much light each colour keeps. Bare, scraped edges stay bright. The palette's own HULL reads
 # as clean and new from above. Near the ground it is darker still, so that the walls rise out of their own dirt.
-SOOT = {"HULL": 0.6, "HULL_DARK": 0.5, "RUST": 0.85}
+SOOT = {"HULL": 0.6, "HULL_DARK": 0.5, "RUST": 0.85, "PLANT": 0.45}
 DIRTY, CLEAN = 0.6, 4.0
 CLOTH, PLATES, PLAIN = 3, 4, 5
 # Faces that meet at a smaller angle than this look like one round surface.
