@@ -14,6 +14,11 @@ mod crews;
 mod falls;
 mod fetching;
 mod messages;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the hive and the companies come in later changes")
+)]
+mod opponents;
 mod pad;
 #[cfg_attr(
     not(test),

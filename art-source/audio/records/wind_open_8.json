@@ -1,0 +1,18 @@
+{
+ "file": "wind_open_8.wav",
+ "description": "TrackType: SFX, Gentle desert wind ambience. Soft low gusts slowly rise and fall in the open air, distant and calm, smooth and airy, outdoor field recording, clean, high quality",
+ "model": "stable-audio-3-sm-sfx",
+ "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+ "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+ "seed": 308,
+ "settings": {
+  "steps": 8,
+  "cfg": 1.0,
+  "dit_precision": "w8a8",
+  "decoder": "same-s",
+  "decoder_precision": "w8a8",
+  "seconds": 60
+ },
+ "model_licence": "Stability AI Community License",
+ "edited": "art-source/audio/prepare_places.py made it into game/audio/places/wind_open_7.ogg"
+}
