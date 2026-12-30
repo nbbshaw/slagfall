@@ -260,5 +260,6 @@ static func _add_bus(bus: StringName, effect: AudioEffect) -> void:
 	AudioServer.add_bus()
 	var index := AudioServer.bus_count - 1
 	AudioServer.set_bus_name(index, bus)
+	AudioServer.set_bus_send(index, &"Master")
 	if effect != null:
 		AudioServer.add_bus_effect(index, effect)
