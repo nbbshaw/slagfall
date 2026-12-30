@@ -1,0 +1,469 @@
+//! Simple automatic players, and what is worth knowing about their runs. They cannot say
+//! whether the game is fun.
+
+pub mod report;
+
+use slagfall_planet::Region;
+use slagfall_sim::{
+    Command, Cover, CrewView, Event, EventKind, Order, Outcome, Phase, PileView, Rules, Sim,
+    Snapshot, TaskKind, ZoneView,
+};
+
+/// When a player sends crews to the shelter. Sizes are the smallest forecast size that counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shelter {
+    Never,
+    EveryFall,
+    /// Only a crew that a piece could hurt.
+    InReach(u32),
+    /// Every crew while such a piece is still to land, wherever it is.
+    WhileAny(u32),
+}
+
+/// What a player moves shields for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Move {
+    Never,
+    /// Spare shields go over crews in danger, and back to the pad after the fall.
+    OverCrews,
+    /// The first shield goes where it still covers the pad and the least slag is expected on it.
+    AwayFromSlag,
+}
+
+/// How a player plays: which of the choices in the game it makes use of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Plan {
+    pub shelter: Shelter,
+    pub gathers: bool,
+    pub repairs: bool,
+    pub treats: bool,
+    pub builds: bool,
+    pub moves: Move,
+}
+
+impl Plan {
+    /// Gives no orders at all.
+    pub const ABSENT: Self = Self {
+        shelter: Shelter::Never,
+        gathers: false,
+        repairs: false,
+        treats: false,
+        builds: false,
+        moves: Move::Never,
+    };
+    /// Shelters for every fall, then repairs and gathers.
+    pub const CAREFUL: Self = Self {
+        shelter: Shelter::EveryFall,
+        gathers: true,
+        repairs: true,
+        treats: true,
+        builds: true,
+        moves: Move::Never,
+    };
+    /// The same as careful, but shelters only a crew that a forecast piece could hurt.
+    pub const WATCHFUL: Self = Self {
+        shelter: Shelter::InReach(1),
+        ..Self::CAREFUL
+    };
+    /// The same as watchful, but takes no notice of small pieces.
+    pub const SELECTIVE: Self = Self {
+        shelter: Shelter::InReach(2),
+        ..Self::CAREFUL
+    };
+    /// Looks at how large pieces are, but not at where they will land.
+    pub const SIZE_ONLY: Self = Self {
+        shelter: Shelter::WhileAny(2),
+        ..Self::CAREFUL
+    };
+    /// The same as careful, but never shelters.
+    pub const BOLD: Self = Self {
+        shelter: Shelter::Never,
+        ..Self::CAREFUL
+    };
+    /// Never shelters or repairs, and always goes for the nearest metal.
+    pub const GREEDY: Self = Self {
+        repairs: false,
+        ..Self::BOLD
+    };
+    /// The same as careful, but moves the first shield out of the way of slag.
+    pub const GUARDING: Self = Self {
+        moves: Move::AwayFromSlag,
+        ..Self::CAREFUL
+    };
+    /// The same as watchful, and moves shields too, so it makes every choice there is.
+    pub const EVERYTHING: Self = Self {
+        moves: Move::OverCrews,
+        ..Self::WATCHFUL
+    };
+}
+
+/// What one fall cost.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Harm {
+    pub pad_damage: u32,
+    pub downs: u32,
+    /// Whether a crew was hurt, the pad was hit or a shield broke.
+    pub any: bool,
+}
+
+/// How many hits got through, by why nothing stopped them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Causes {
+    pub no_shield: u32,
+    pub broken: u32,
+    pub setting_up: u32,
+    pub failed: u32,
+}
+
+/// Seconds that standing crews spent in calm, added up over the crews.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Calm {
+    pub idle: u32,
+    pub all: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Run {
+    pub survived: bool,
+    /// The fall in which the run ended.
+    pub last_fall: u32,
+    pub pad_health: u32,
+    /// Rare metal gathered, less what treating crews cost.
+    pub haul: u32,
+    /// Rare metal left at the end, which is the score the game shows.
+    pub score: u32,
+    pub shields: usize,
+    /// One for each fall that began, the first fall first.
+    pub harm: Vec<Harm>,
+    pub pad_hits: Causes,
+    pub crew_hits: Causes,
+    pub first_calm: Calm,
+    pub later_calms: Calm,
+    pub treated: u32,
+    pub built: u32,
+    pub moved: u32,
+    /// The most seconds in a row in which no order could have changed anything: every crew was
+    /// down, none could be treated, no shield worked and there was no metal for another.
+    pub longest_wait: u32,
+    /// Whether calm offered no way out of such a wait. The rules mean to prevent it. A player who
+    /// turns down treatment in calm may still have to wait through the next fall.
+    pub stuck: bool,
+}
+
+impl Run {
+    pub fn downs(&self) -> u32 {
+        self.harm.iter().map(|harm| harm.downs).sum()
+    }
+}
+
+impl Causes {
+    fn add(&mut self, cover: Cover) {
+        match cover {
+            Cover::None => self.no_shield += 1,
+            Cover::Broken => self.broken += 1,
+            Cover::SettingUp => self.setting_up += 1,
+            Cover::Failed => self.failed += 1,
+        }
+    }
+}
+
+/// Plays one run to its end. The player looks once a second.
+pub fn play(plan: Plan, seed: u64, rules: &Rules, region: Region) -> Run {
+    let mut sim = Sim::new(seed, rules.clone(), region).unwrap();
+    let mut run = Run {
+        survived: false,
+        last_fall: 1,
+        pad_health: 0,
+        haul: 0,
+        score: 0,
+        shields: 0,
+        harm: Vec::new(),
+        pad_hits: Causes::default(),
+        crew_hits: Causes::default(),
+        first_calm: Calm::default(),
+        later_calms: Calm::default(),
+        treated: 0,
+        built: 0,
+        moved: 0,
+        longest_wait: 0,
+        stuck: false,
+    };
+    let mut paid = 0;
+    let mut wait = 0;
+    loop {
+        let now = sim.snapshot();
+        run.harm.resize(now.fall as usize, Harm::default());
+        if let Some(outcome) = now.outcome {
+            run.survived = outcome == Outcome::Survived;
+            run.last_fall = now.fall;
+            run.pad_health = now.pad.health;
+            run.haul = now.rare_metal_gathered - paid;
+            run.score = now.rare_metal;
+            run.shields = now.shields.len();
+            return run;
+        }
+        for order in orders(plan, &now, rules) {
+            let step = now.step;
+            let count = match order {
+                Order::TreatCrew { .. } => Some(&mut run.treated),
+                Order::BuildShield { .. } => Some(&mut run.built),
+                Order::MoveShield { .. } => Some(&mut run.moved),
+                _ => None,
+            };
+            let events = sim.command(&Command { step, order });
+            assert!(!events.is_empty());
+            let refused = matches!(events[0].kind, EventKind::OrderRefused { .. });
+            if let Some(count) = count
+                && !refused
+            {
+                *count += 1;
+            }
+            paid += events.iter().map(rare_metal_paid).sum::<u32>();
+        }
+        let now = sim.snapshot();
+        if now.phase == Phase::Calm {
+            watch_calm(&now, &mut run);
+        }
+        wait = if is_helpless(&now) { wait + 1 } else { 0 };
+        run.longest_wait = run.longest_wait.max(wait);
+        run.stuck |= wait > 0 && now.phase == Phase::Calm;
+        for _ in 0..slagfall_sim::STEPS_PER_SECOND {
+            for event in sim.advance() {
+                count(&event, &mut run);
+            }
+        }
+    }
+}
+
+fn rare_metal_paid(event: &Event) -> u32 {
+    match event.kind {
+        EventKind::CrewRecovered {
+            rare_metal_paid, ..
+        } => rare_metal_paid,
+        _ => 0,
+    }
+}
+
+fn is_helpless(now: &Snapshot) -> bool {
+    let can_treat = now.rare_metal >= now.treatment_cost;
+    let mut crews = now.crews.iter();
+    let can_build =
+        now.metal >= now.shield_metal_cost && now.rare_metal >= now.shield_rare_metal_cost;
+    crews.all(|crew| crew.health == 0 && !(crew.can_be_treated && can_treat))
+        && now.shields.iter().all(|shield| shield.health == 0)
+        && !can_build
+}
+
+fn watch_calm(now: &Snapshot, run: &mut Run) {
+    let standing = now.crews.iter().filter(|crew| crew.health > 0);
+    // A hurt crew in the shelter is healing, which is something to do.
+    let idle = standing.clone().filter(|crew| match crew.task {
+        TaskKind::Idle => true,
+        TaskKind::Shelter => crew.health == crew.max_health,
+        _ => false,
+    });
+    let calm = if now.fall == 1 {
+        &mut run.first_calm
+    } else {
+        &mut run.later_calms
+    };
+    calm.idle += idle.count() as u32;
+    calm.all += standing.count() as u32;
+}
+
+fn count(event: &Event, run: &mut Run) {
+    let harm = run.harm.last_mut().expect("a run starts in fall 1");
+    match event.kind {
+        EventKind::PadDamaged { damage, cover, .. } => {
+            harm.pad_damage += damage;
+            harm.any = true;
+            run.pad_hits.add(cover);
+        }
+        EventKind::CrewHurt { health, cover, .. } => {
+            harm.downs += u32::from(health == 0);
+            harm.any = true;
+            run.crew_hits.add(cover);
+        }
+        EventKind::ShieldFailed { .. } => harm.any = true,
+        _ => {}
+    }
+}
+
+/// Whether a crew, or where it is going, could be hurt by a piece one size larger than
+/// forecast. Leaves out pieces with a forecast size below `smallest`.
+fn in_reach(now: &Snapshot, crew: &CrewView, smallest: u32) -> bool {
+    now.zones.iter().any(|zone| {
+        let one_size = zone.blast_radius / zone.likely_size as i32;
+        let reach = zone.radius + zone.blast_radius + one_size;
+        let places = [(crew.x, crew.y), (crew.target_x, crew.target_y)];
+        zone.likely_size >= smallest && places.iter().any(|&at| within(reach, at, (zone.x, zone.y)))
+    })
+}
+
+fn within(reach: i32, (x, y): (i32, i32), (to_x, to_y): (i32, i32)) -> bool {
+    let (dx, dy) = (i64::from(to_x - x), i64::from(to_y - y));
+    dx * dx + dy * dy <= i64::from(reach) * i64::from(reach)
+}
+
+fn shelters(plan: Plan, now: &Snapshot, crew: &CrewView) -> bool {
+    let still_to_land = |smallest| now.zones.iter().any(|zone| zone.likely_size >= smallest);
+    let danger = matches!(now.phase, Phase::Warning | Phase::Fall);
+    danger
+        && match plan.shelter {
+            Shelter::Never => false,
+            Shelter::EveryFall => true,
+            Shelter::WhileAny(smallest) => still_to_land(smallest),
+            Shelter::InReach(smallest) => {
+                // Starts to look 15 seconds before the fall. A crew in the shelter stays there
+                // until the last piece that matters is down.
+                let soon = now.phase == Phase::Fall || now.step + 150 >= now.phase_ends_at_step;
+                let waits = crew.task == TaskKind::Shelter && still_to_land(smallest);
+                let covered = plan.moves == Move::OverCrews && is_covered(now, crew);
+                waits || soon && !covered && in_reach(now, crew, smallest)
+            }
+        }
+}
+
+/// Whether a shield that works, or will before the fall, covers a crew that is staying where it is.
+fn is_covered(now: &Snapshot, crew: &CrewView) -> bool {
+    let fall_begins = match now.phase {
+        Phase::Fall => now.step,
+        _ => now.phase_ends_at_step,
+    };
+    now.shields.iter().any(|shield| {
+        shield.health > 0
+            && shield.ready_at_step <= fall_begins
+            && within(shield.radius, (crew.x, crew.y), (shield.x, shield.y))
+            && (crew.x, crew.y) == (crew.target_x, crew.target_y)
+    })
+}
+
+/// The first shield stays at the pad. In the warning, each other one that works goes to a
+/// crew in danger where it stands, if it can be ready in time. In calm they come back.
+fn moves_over_crews(now: &Snapshot, rules: &Rules) -> Vec<Order> {
+    let setup = rules.shields.setup_seconds * slagfall_sim::STEPS_PER_SECOND;
+    let in_time = now.step + setup <= now.phase_ends_at_step;
+    let pad = (now.pad.x, now.pad.y);
+    let mut spare = now.shields.iter().skip(1).filter(|shield| {
+        shield.health > now.damage_per_size.shield && shield.ready_at_step <= now.step
+    });
+    let to = |shield, (x, y)| Order::MoveShield { shield, x, y };
+    match now.phase {
+        Phase::Warning if in_time => now
+            .crews
+            .iter()
+            .filter(|crew| crew.health > 0 && crew.task != TaskKind::Shelter)
+            .filter(|crew| (crew.x, crew.y) == (crew.target_x, crew.target_y))
+            .filter(|crew| in_reach(now, crew, 1) && !is_covered(now, crew))
+            .map_while(|crew| {
+                // One that already covers a crew stays where it is.
+                let free = spare.find(|shield| (shield.x, shield.y) == pad)?;
+                Some(to(free.id, (crew.x, crew.y)))
+            })
+            .collect(),
+        Phase::Calm => spare
+            .filter(|shield| (shield.x, shield.y) != pad)
+            .map(|shield| to(shield.id, pad))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// A better place for the first shield, if there is one and it can be ready in time. From the
+/// playtest lead's check of what a careful reader of the forecast could do.
+fn move_away_from_slag(now: &Snapshot, rules: &Rules) -> Option<Order> {
+    let setup = rules.shields.setup_seconds * slagfall_sim::STEPS_PER_SECOND;
+    let shield = now.shields.first()?;
+    let useful = now.phase == Phase::Warning
+        && now.step + setup <= now.phase_ends_at_step
+        && shield.health > 0
+        && shield.ready_at_step <= now.step;
+    if !useful {
+        return None;
+    }
+    let grid = |half: i32, apart: i32| {
+        (-half..=half).flat_map(move |x| (-half..=half).map(move |y| (x * apart, y * apart)))
+    };
+    // Looks at points spread over each zone, and counts those under the shield by size.
+    let expected = |at: (i32, i32)| -> u32 {
+        let on_shield = |zone: &ZoneView| {
+            let points = grid(4, zone.radius / 4).filter(|&point| {
+                within(zone.radius, (0, 0), point)
+                    && within(shield.radius, at, (zone.x + point.0, zone.y + point.1))
+            });
+            points.count() as u32 * zone.likely_size
+        };
+        now.zones.iter().map(on_shield).sum()
+    };
+    let pad = (now.pad.x, now.pad.y);
+    let (x, y) = grid(3, 300)
+        .map(|(x, y)| (pad.0 + x, pad.1 + y))
+        .filter(|&spot| within(shield.radius, spot, pad))
+        .min_by_key(|&spot| expected(spot))?;
+    let better = expected((x, y)) < expected((shield.x, shield.y));
+    better.then_some(Order::MoveShield {
+        shield: shield.id,
+        x,
+        y,
+    })
+}
+
+fn orders(plan: Plan, now: &Snapshot, rules: &Rules) -> Vec<Order> {
+    let mut orders = Vec::new();
+    let can_build =
+        now.metal >= now.shield_metal_cost && now.rare_metal >= now.shield_rare_metal_cost;
+    if plan.builds && can_build {
+        let (x, y) = (now.pad.x, now.pad.y);
+        orders.push(Order::BuildShield { x, y });
+    }
+    if plan.treats && now.rare_metal >= now.treatment_cost {
+        let down = now.crews.iter().filter(|crew| crew.can_be_treated);
+        orders.extend(down.map(|crew| Order::TreatCrew { crew: crew.id }));
+    }
+    match plan.moves {
+        Move::Never => {}
+        Move::OverCrews => orders.extend(moves_over_crews(now, rules)),
+        Move::AwayFromSlag => orders.extend(move_away_from_slag(now, rules)),
+    }
+    if !plan.gathers {
+        return orders;
+    }
+    let mut wanted: Vec<&PileView> = now.piles.iter().collect();
+    for crew in now.crews.iter().filter(|crew| crew.health > 0) {
+        if shelters(plan, now, crew) {
+            orders.push(Order::ShelterCrew { crew: crew.id });
+            continue;
+        }
+        let busy = !matches!(crew.task, TaskKind::Idle | TaskKind::Shelter);
+        if plan.repairs && !busy && now.metal > 0 && crew.id == 1 {
+            if now.pad.health < now.pad.max_health {
+                orders.push(Order::RepairPad { crew: 1 });
+                continue;
+            }
+            if let Some(shield) = now.shields.iter().find(|one| one.health < one.max_health) {
+                let shield = shield.id;
+                orders.push(Order::RepairShield { crew: 1, shield });
+                continue;
+            }
+        }
+        let hot = now.piles.iter().any(|pile| pile.rare_metal > 5);
+        if busy && !(hot && crew.task == TaskKind::Gather && now.step.is_multiple_of(100)) {
+            continue;
+        }
+        let distance = |pile: &PileView| {
+            let (dx, dy) = (i64::from(pile.x - crew.x), i64::from(pile.y - crew.y));
+            (dx * dx + dy * dy).isqrt()
+        };
+        let best = (0..wanted.len()).min_by_key(|&index| {
+            distance(wanted[index]) - 200 * i64::from(wanted[index].rare_metal)
+        });
+        if let Some(best) = best {
+            let pile = wanted.remove(best).id;
+            orders.push(Order::Gather {
+                crew: crew.id,
+                pile,
+            });
+        }
+    }
+    orders
+}

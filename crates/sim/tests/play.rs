@@ -1,187 +1,151 @@
-//! Simple automatic players, to check that a run can be both won and lost. They cannot say
-//! whether it is fun.
+//! Checks that a run can be both won and lost, with automatic players, and that the balance
+//! report on them works.
 
+mod players;
 mod shipped;
 
+use players::report::{Setup, report};
+use players::{Move, Plan, Run, play};
 use shipped::shipped_rules;
 use slagfall_planet::Region;
-use slagfall_sim::{
-    Command, CrewView, Event, EventKind, Order, Outcome, Phase, PileView, Sim, Snapshot, TaskKind,
-};
+use slagfall_sim::Rules;
 
 const SEEDS: u64 = 100;
 
-#[derive(Clone, Copy, PartialEq)]
-enum Player {
-    /// Gives no orders at all.
-    Absent,
-    /// Shelters for every fall, then repairs and gathers.
-    Careful,
-    /// The same as careful, but shelters only a crew that a forecast piece could hurt.
-    Watchful,
-    /// The same as careful, but never shelters.
-    Bold,
-    /// Never shelters or repairs, and always goes for the nearest metal.
-    Greedy,
-}
-
-struct Run {
-    survived: bool,
-    pad_health: u32,
-    /// What was gathered, less what treating crews cost.
-    haul: u32,
-    shields: usize,
-    downs: usize,
-}
-
-fn play(player: Player, seed: u64) -> Run {
+fn survivors(plan: Plan) -> usize {
     let rules = shipped_rules();
-    let mut sim = Sim::new(seed, rules, Region::flat()).unwrap();
-    let mut downs = 0;
-    let mut treated = 0;
-    loop {
-        let now = sim.snapshot();
-        if let Some(outcome) = now.outcome {
-            return Run {
-                survived: outcome == Outcome::Survived,
-                pad_health: now.pad.health,
-                haul: now.rare_metal_gathered - treated * now.treatment_cost,
-                shields: now.shields.len(),
-                downs,
-            };
-        }
-        if player != Player::Absent {
-            for order in orders(player, &now) {
-                let step = now.step;
-                let events = sim.command(&Command { step, order });
-                assert!(!events.is_empty());
-                treated += events.iter().filter(|event| is_treated(event)).count() as u32;
-            }
-        }
-        for _ in 0..10 {
-            downs += sim.advance().iter().filter(|event| is_down(event)).count();
-        }
-    }
-}
-
-fn is_down(event: &Event) -> bool {
-    matches!(event.kind, EventKind::CrewHurt { health: 0, .. })
-}
-
-fn is_treated(event: &Event) -> bool {
-    matches!(event.kind, EventKind::CrewRecovered { rare_metal_paid, .. } if rare_metal_paid > 0)
-}
-
-/// Whether a crew, or where it is going, could be hurt by a piece one size larger than
-/// forecast. Players start to look 15 seconds before the fall.
-fn in_reach(now: &Snapshot, crew: &CrewView) -> bool {
-    let soon = now.phase == Phase::Fall || now.step + 150 >= now.phase_ends_at_step;
-    soon && now.zones.iter().any(|zone| {
-        let one_size = zone.blast_radius / zone.likely_size as i32;
-        let reach = i64::from(zone.radius + zone.blast_radius + one_size);
-        [(crew.x, crew.y), (crew.target_x, crew.target_y)]
-            .iter()
-            .any(|(x, y)| {
-                let (dx, dy) = (i64::from(zone.x - x), i64::from(zone.y - y));
-                dx * dx + dy * dy <= reach * reach
-            })
-    })
-}
-
-fn orders(player: Player, now: &Snapshot) -> Vec<Order> {
-    let mut orders = Vec::new();
-    if now.metal >= now.shield_metal_cost && now.rare_metal >= now.shield_rare_metal_cost {
-        let (x, y) = (now.pad.x, now.pad.y);
-        orders.push(Order::BuildShield { x, y });
-    }
-    for crew in now.crews.iter().filter(|crew| crew.can_be_treated) {
-        if now.rare_metal >= now.treatment_cost {
-            orders.push(Order::TreatCrew { crew: crew.id });
-        }
-    }
-    let danger = matches!(now.phase, Phase::Warning | Phase::Fall);
-    let mut wanted: Vec<&PileView> = now.piles.iter().collect();
-    for crew in now.crews.iter().filter(|crew| crew.health > 0) {
-        // A watchful player leaves a crew in the shelter until the last piece is down.
-        let safe = crew.task == TaskKind::Shelter && !now.zones.is_empty();
-        let shelter = match player {
-            Player::Careful => danger,
-            Player::Watchful => danger && (safe || in_reach(now, crew)),
-            _ => false,
-        };
-        if shelter {
-            orders.push(Order::ShelterCrew { crew: crew.id });
-            continue;
-        }
-        let busy = !matches!(crew.task, TaskKind::Idle | TaskKind::Shelter);
-        if player != Player::Greedy && !busy && now.metal > 0 && crew.id == 1 {
-            if now.pad.health < now.pad.max_health {
-                orders.push(Order::RepairPad { crew: 1 });
-                continue;
-            }
-            if let Some(shield) = now.shields.iter().find(|one| one.health < one.max_health) {
-                let shield = shield.id;
-                orders.push(Order::RepairShield { crew: 1, shield });
-                continue;
-            }
-        }
-        let hot = now.piles.iter().any(|pile| pile.rare_metal > 5);
-        if busy && !(hot && crew.task == TaskKind::Gather && now.step.is_multiple_of(100)) {
-            continue;
-        }
-        let distance = |pile: &PileView| {
-            let (dx, dy) = (i64::from(pile.x - crew.x), i64::from(pile.y - crew.y));
-            (dx * dx + dy * dy).isqrt()
-        };
-        let best = (0..wanted.len()).min_by_key(|&index| {
-            distance(wanted[index]) - 200 * i64::from(wanted[index].rare_metal)
-        });
-        if let Some(best) = best {
-            let pile = wanted.remove(best).id;
-            orders.push(Order::Gather {
-                crew: crew.id,
-                pile,
-            });
-        }
-    }
-    orders
-}
-
-fn survivors(player: Player) -> usize {
-    let runs: Vec<Run> = (0..SEEDS).map(|seed| play(player, seed)).collect();
+    let runs: Vec<Run> = (0..SEEDS)
+        .map(|seed| play(plan, seed, &rules, Region::flat()))
+        .collect();
     let survived = runs.iter().filter(|run| run.survived).count();
-    let mean = |value: fn(&Run) -> usize| runs.iter().map(value).sum::<usize>() / runs.len();
+    let mean = |value: fn(&Run) -> u32| runs.iter().map(value).sum::<u32>() / runs.len() as u32;
     println!(
         "survived {survived}, on average: pad {}, rare metal {}, shields {}, crews down {}",
-        mean(|run| run.pad_health as usize),
-        mean(|run| run.haul as usize),
-        mean(|run| run.shields),
-        mean(|run| run.downs),
+        mean(|run| run.pad_health),
+        mean(|run| run.haul),
+        mean(|run| run.shields as u32),
+        mean(Run::downs),
     );
+    assert!(runs.iter().all(|run| !run.stuck));
     survived
 }
 
 #[test]
 fn a_player_who_does_nothing_usually_loses() {
-    assert!(survivors(Player::Absent) < 30);
+    assert!(survivors(Plan::ABSENT) < 30);
 }
 
 #[test]
 fn a_careful_player_usually_survives() {
-    assert!(survivors(Player::Careful) > 70);
+    assert!(survivors(Plan::CAREFUL) > 70);
 }
 
 #[test]
 fn a_watchful_player_usually_survives() {
-    assert!(survivors(Player::Watchful) > 70);
+    assert!(survivors(Plan::WATCHFUL) > 70);
 }
 
 #[test]
 fn a_bold_player_who_repairs_usually_survives() {
-    assert!(survivors(Player::Bold) > 70);
+    assert!(survivors(Plan::BOLD) > 70);
 }
 
 #[test]
 fn a_player_who_never_repairs_sometimes_survives() {
-    assert!((10..90).contains(&survivors(Player::Greedy)));
+    assert!((10..90).contains(&survivors(Plan::GREEDY)));
+}
+
+/// The report asks what each choice is worth, so something must make that choice.
+#[test]
+fn a_player_who_does_everything_makes_every_choice() {
+    let rules = shipped_rules();
+    let total = |plan: Plan| {
+        let runs = (0..SEEDS).map(|seed| play(plan, seed, &rules, Region::flat()));
+        runs.fold([0; 3], |sum, run| {
+            [sum[0] + run.treated, sum[1] + run.built, sum[2] + run.moved]
+        })
+    };
+    let all = Plan::EVERYTHING;
+    assert!(
+        total(all).iter().all(|&count| count > 0),
+        "{:?}",
+        total(all)
+    );
+    let (treats, builds, moves) = (false, false, Move::Never);
+    assert_eq!(total(Plan { treats, ..all })[0], 0);
+    assert_eq!(total(Plan { builds, ..all })[1], 0);
+    assert_eq!(total(Plan { moves, ..all })[2], 0);
+}
+
+#[test]
+fn moving_a_shield_away_from_slag_saves_the_pad() {
+    let rules = shipped_rules();
+    let pad_damage = |plan: Plan| -> u32 {
+        (0..SEEDS)
+            .flat_map(|seed| play(plan, seed, &rules, Region::flat()).harm)
+            .map(|harm| harm.pad_damage)
+            .sum()
+    };
+    let (still, moved) = (pad_damage(Plan::CAREFUL), pad_damage(Plan::GUARDING));
+    assert!(moved < still / 2, "{moved} against {still}");
+}
+
+fn setup(words: &[&str]) -> Result<Setup, String> {
+    Setup::read(words.iter().map(|&word| word.to_owned()))
+}
+
+#[test]
+fn a_balance_report_can_be_repeated() {
+    let setup = setup(&["seeds=3", "from=40"]).unwrap();
+    let text = report(&setup);
+    assert_eq!(text, report(&setup));
+    assert!(text.contains("seeds 40 to 42"), "{text}");
+    // One player may shelter badly, so more than one has to say what sheltering is worth.
+    assert!(text.matches("| Sheltering |").count() > 1, "{text}");
+    assert!(!text.contains('→'), "nothing was changed:\n{text}");
+}
+
+#[test]
+fn a_balance_report_compares_changed_numbers() {
+    let words = ["seeds=3", "land=generated", "pad.damage_per_size=0"];
+    let setup = setup(&words).unwrap();
+    assert_eq!(setup.changed.as_ref().unwrap().pad.damage_per_size, 0);
+    let text = report(&setup);
+    // With a pad that nothing harms, even a player who does nothing survives.
+    let row = text.lines().find(|line| line.starts_with("| Does nothing"));
+    assert!(row.unwrap().contains("→ 100%"), "{text}");
+}
+
+#[test]
+fn a_balance_report_reads_rules_from_a_folder() {
+    let folder = format!("{}/changed_rules", env!("CARGO_TARGET_TMPDIR"));
+    std::fs::create_dir_all(&folder).unwrap();
+    for name in Rules::FILES {
+        let text = shipped::content(name).replace("\"calm_seconds\": 60", "\"calm_seconds\": 90");
+        std::fs::write(format!("{folder}/{name}.json"), text).unwrap();
+    }
+    // The order does not matter: single numbers are changed on top of the folder.
+    let words = ["pad.health=70", &format!("rules={folder}")];
+    let changed = setup(&words).unwrap().changed.unwrap();
+    assert_eq!((changed.phases.calm_seconds, changed.pad.health), (90, 70));
+}
+
+#[test]
+fn a_balance_report_refuses_what_it_cannot_use() {
+    for (word, why) in [
+        ("seeds=1", "seeds"),
+        ("from=-1", "from"),
+        ("land=lava", "land"),
+        ("rules=no/such/folder", "no/such/folder/phases.json"),
+        ("calm_seconds=100", "phases"),
+        ("weather.rain=1", "weather"),
+        ("phases.calm=100", "calm"),
+        ("phases.calm_seconds=soon", "soon"),
+        ("phases.calm_seconds=\"soon\"", "u32"),
+        ("pad.health=0", "pad health"),
+        ("faster", "faster"),
+    ] {
+        let error = setup(&[word]).err().expect(word);
+        assert!(error.contains(why), "{word}: {error}");
+    }
 }

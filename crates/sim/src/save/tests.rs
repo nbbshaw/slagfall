@@ -1,0 +1,195 @@
+use serde_json::Value;
+use slagfall_planet::Region;
+
+use super::{Land, LoadError, with_header};
+use crate::random::Random;
+use crate::{Command, MAP_SIZE, Order, RECORDINGS, Replay, Sim};
+
+const BUILD: &str = "test";
+
+fn load(text: &str) -> Result<Sim, LoadError> {
+    Sim::load(text, BUILD).map(|(sim, land)| {
+        assert_eq!(land, Land::Flat);
+        sim
+    })
+}
+
+fn reload(sim: &Sim) -> Sim {
+    load(&sim.save(BUILD, Land::Flat)).unwrap_or_else(|why| panic!("step {}: {why}", sim.step()))
+}
+
+fn recordings() -> impl Iterator<Item = Replay> {
+    RECORDINGS
+        .map(|(_, text)| Replay::from_json(text).unwrap())
+        .into_iter()
+}
+
+fn start() -> Sim {
+    let Replay { seed, rules, .. } = recordings().next().unwrap();
+    Sim::new(seed.cast_unsigned(), rules, Region::flat()).unwrap()
+}
+
+/// Between them, the recordings have every kind of order and event. Saving before each order and
+/// each step, and going on from the copy, must change nothing up to the end.
+#[test]
+fn a_run_reloaded_at_every_step_is_the_same_run() {
+    for replay in recordings() {
+        let mut original = Vec::new();
+        replay
+            .watch(|sim, events| original.push((sim.checksum(), events.to_vec())))
+            .unwrap();
+        let mut original = original.into_iter();
+        let mut same = |sim: &Sim, events| {
+            assert_eq!(Some((sim.checksum(), events)), original.next());
+        };
+
+        let seed = replay.seed.cast_unsigned();
+        let mut sim = Sim::new(seed, replay.rules.clone(), Region::flat()).unwrap();
+        same(&sim, Vec::new());
+        let mut commands = replay.commands.iter().peekable();
+        loop {
+            while let Some(command) = commands.next_if(|command| command.step == sim.step()) {
+                sim = reload(&sim);
+                let events = sim.command(command);
+                same(&sim, events);
+            }
+            if sim.step() == replay.steps || sim.outcome().is_some() {
+                break;
+            }
+            sim = reload(&sim);
+            let events = sim.advance();
+            same(&sim, events);
+        }
+        assert_eq!(reload(&sim), sim);
+        assert_eq!(original.next(), None);
+    }
+}
+
+#[test]
+fn damage_is_noticed_wherever_it_is_cut_or_changed() {
+    let text = start().save(BUILD, Land::Flat);
+    let damaged = |text: &str| matches!(load(text), Err(LoadError::Damaged(_)));
+    for end in 0..text.len() {
+        assert!(damaged(&text[..end]), "cut at {end}");
+    }
+    let changed = text.replace("\"step\":0", "\"step\":1");
+    assert_ne!(changed, text);
+    assert!(damaged(&changed));
+    assert!(damaged(&text.replace("slagfall-save", "other")));
+}
+
+#[test]
+fn other_builds_versions_and_land_are_told_apart_from_damage() {
+    let sim = start();
+    let text = sim.save(BUILD, Land::Flat);
+    let other = |result| matches!(result, Err(LoadError::OtherVersion(_)));
+    assert!(other(Sim::load(&text, "next").map(|_| ())));
+
+    let mut elsewhere = body(&sim);
+    elsewhere["core"]["state"]["land"] = "generated".into();
+    assert!(other(
+        load(&with_header(&elsewhere.to_string(), BUILD)).map(|_| ())
+    ));
+
+    let mut newer = body(&sim);
+    newer["crews"]["version"] = 99.into();
+    assert!(other(
+        load(&with_header(&newer.to_string(), BUILD)).map(|_| ())
+    ));
+
+    let mut unknown = body(&sim);
+    unknown["trains"] = unknown["crews"].clone();
+    assert!(other(
+        load(&with_header(&unknown.to_string(), BUILD)).map(|_| ())
+    ));
+}
+
+/// Changes numbers in good saves and gives them a good checksum. Each must be refused or be
+/// playable to the end. Overflow panics in tests, so this finds that too.
+#[test]
+fn an_edited_save_never_causes_a_crash() {
+    const EDITS: u32 = 1000;
+    let mut saves = Vec::new();
+    for replay in recordings() {
+        replay
+            .watch(|sim, _| {
+                if sim.step().is_multiple_of(97) {
+                    saves.push(body(sim));
+                }
+            })
+            .unwrap();
+    }
+    let mut random = Random::for_fall(5, 5);
+    let mut accepted = 0;
+    for _ in 0..EDITS {
+        let mut save = saves[random.below(saves.len() as u32) as usize].clone();
+        for _ in 0..=random.below(2) {
+            change_a_number(&mut save, &mut random);
+        }
+        if let Ok(mut sim) = load(&with_header(&save.to_string(), BUILD)) {
+            accepted += 1;
+            for _ in 0..12_000 {
+                play_at_random(&mut sim, &mut random);
+            }
+            sim.snapshot();
+        }
+    }
+    assert!(accepted > EDITS / 20, "only {accepted} were accepted");
+}
+
+fn body(sim: &Sim) -> Value {
+    let text = sim.save(BUILD, Land::Flat);
+    serde_json::from_str(text.split_once('\n').unwrap().1).unwrap()
+}
+
+fn change_a_number(save: &mut Value, random: &mut Random) {
+    let mut numbers = Vec::new();
+    find_numbers(save, &mut numbers);
+    let pick = random.below(numbers.len() as u32) as usize;
+    let old = numbers[pick].as_i64().unwrap_or(0);
+    *numbers[pick] = match random.below(9) {
+        0 => 0.into(),
+        1 => 1.into(),
+        2 => (-1).into(),
+        3 => u32::MAX.into(),
+        4 => i32::MAX.into(),
+        5 => old.wrapping_add(1).into(),
+        6 => old.wrapping_sub(1).into(),
+        7 => old.wrapping_mul(2).into(),
+        _ => random.below(20_000).into(),
+    };
+}
+
+fn find_numbers<'a>(value: &'a mut Value, found: &mut Vec<&'a mut Value>) {
+    match value {
+        Value::Number(_) => found.push(value),
+        Value::Array(items) => items.iter_mut().for_each(|item| find_numbers(item, found)),
+        Value::Object(fields) => fields
+            .values_mut()
+            .for_each(|field| find_numbers(field, found)),
+        _ => {}
+    }
+}
+
+fn play_at_random(sim: &mut Sim, random: &mut Random) {
+    if random.below(20) == 0 {
+        let crew = 1 + random.below(3);
+        let shield = 1 + random.below(3);
+        let pile = 1 + random.below(20);
+        let x = random.between(0, MAP_SIZE - 1);
+        let y = random.between(0, MAP_SIZE - 1);
+        let order = match random.below(9) {
+            0 => Order::MoveCrew { crew, x, y },
+            1 => Order::ShelterCrew { crew },
+            2 => Order::TreatCrew { crew },
+            3 => Order::RepairPad { crew },
+            4 => Order::RepairShield { crew, shield },
+            5 => Order::BuildShield { x, y },
+            6 => Order::MoveShield { shield, x, y },
+            _ => Order::Gather { crew, pile },
+        };
+        let step = sim.step();
+        sim.command(&Command { step, order });
+    }
+    sim.advance();
+}

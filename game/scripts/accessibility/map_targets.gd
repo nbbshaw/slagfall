@@ -27,6 +27,18 @@ func list(snapshot: Dictionary, steps_per_second: int) -> Array[Dictionary]:
 	return found
 
 
+## An entry for open ground, given how far it is from the pad along each side of the map.
+func place(snapshot: Dictionary, x: int, y: int) -> Dictionary:
+	var way := Vector2i(x - snapshot.pad.x, y - snapshot.pad.y)
+	var side := ("north" if way.y <= 0 else "south") + ("_east" if way.x >= 0 else "_west")
+	var lines: Array[String] = [tr("accessibility.place." + side).format({
+			"down": roundi(absi(way.y) / Ground.UNITS_PER_METRE), "across": roundi(absi(way.x) / Ground.UNITS_PER_METRE)})]
+	var danger := _danger(snapshot, "place", {"x": x, "y": y}, 0)
+	if not danger.is_empty():
+		lines.append(danger)
+	return {"kind": "place", "id": 0, "x": x, "y": y, "text": "\n".join(lines)}
+
+
 ## Says how far a position is from the middle of the pad, and which way. North is up.
 func where(x: int, y: int, pad: Dictionary) -> String:
 	var way := Vector2(x - pad.x, y - pad.y)
@@ -93,7 +105,7 @@ func _pile(pile: Dictionary, snapshot: Dictionary, steps_per_second: int) -> Str
 
 ## Says when the forecast slag could do harm here. crates/sim/FORMATS.md says how far it reaches.
 func _danger(snapshot: Dictionary, kind: String, thing: Dictionary, size: int) -> String:
-	if kind not in ["pad", "crew", "shield"] or (kind == "crew" and CrewShape.is_sheltered(thing)):
+	if kind in ["zone", "pile"] or (kind == "crew" and CrewShape.is_sheltered(thing)):
 		return ""
 	for zone: Dictionary in snapshot.zones:
 		# A shield is hit by what comes down on it, and other things by the blast.

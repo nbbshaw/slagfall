@@ -9,13 +9,18 @@ signal speed_pressed(speed: int)
 ## Setting up a run has taken the place of the order buttons.
 signal setup_opened
 
+## The panels at the top always keep room for a finger.
+const LEAST_TOP := 48.0
 const SPEED_ACTIONS: Dictionary[StringName, int] = {&"speed_1": 1, &"speed_2": 2, &"speed_4": 4}
 
 @onready var status: StatusPanel = %StatusPanel
+@onready var notice: NoticePanel = %NoticePanel
 @onready var report: ReportPanel = %ReportPanel
 @onready var orders: OrderBar = %OrderBar
 @onready var pace: PaceBar = %PaceBar
 @onready var setup: SetupPanel = %SetupPanel
+@onready var targets: TargetList = %TargetList
+@onready var _open_list: Button = %OpenList
 
 var _running := false
 
@@ -30,21 +35,25 @@ func _ready() -> void:
 	pace.speed_pressed.connect(speed_pressed.emit)
 	pace.more_toggled.connect(_show_setup)
 	orders.cancel_pressed.connect(cancel_pressed.emit)
+	_open_list.pressed.connect(targets.open)
+	targets.visibility_changed.connect(_share_screen)
+	targets.resized.connect(_share_screen)
+	targets.closed.connect(_leave_list)
 	pace.open_more(true)
-	for part: Control in [_order_scroll, _controls]:
+	for part: Control in [_order_scroll, _controls, notice]:
 		part.minimum_size_changed.connect(_share_height)
 		part.visibility_changed.connect(_share_height)
 	get_viewport().size_changed.connect(_share_height)
-	status.notice_changed.connect(_show_newest)
-	report.visibility_changed.connect(func() -> void: _show_newest(report))
+	report.visibility_changed.connect(func() -> void: _top.reveal(report))
 	_share_height()
 
 
 ## Clears away the last run and the choices for starting one.
 func show_new_run() -> void:
 	_running = true
-	status.hide_notice()
+	notice.hide()
 	report.hide()
+	targets.start_run()
 	pace.open_more(false)
 	_show_setup(false)
 
@@ -52,10 +61,13 @@ func show_new_run() -> void:
 func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	status.show_snapshot(snapshot, steps_per_second)
 	orders.show_snapshot(snapshot)
+	targets.show_snapshot(snapshot, steps_per_second)
+	targets.show_phase(status.phase_text())
+	_open_list.visible = AccessOptions.wants_map_list()
 
 
 func show_pace(running: bool, paused: bool, speed: int) -> void:
-	status.hold_notice(running and paused)
+	notice.hold(running and paused)
 	setup.show_running(running)
 	pace.show_pace(running and paused, speed)
 
@@ -71,12 +83,6 @@ func _unhandled_key_input(event: InputEvent) -> void:
 				speed_pressed.emit(SPEED_ACTIONS[action])
 
 
-## With large text the panels at the top can be taller than their space. What just came
-## is scrolled into view, and an open report comes back once a message goes.
-func _show_newest(part: Control) -> void:
-	_top.reveal(part if part.visible else report)
-
-
 ## The panels at the top get the height that the buttons leave, and scroll if they need more.
 func _share_height() -> void:
 	if not is_inside_tree():
@@ -86,7 +92,10 @@ func _share_height() -> void:
 	if _order_scroll.visible:
 		left -= _order_scroll.get_combined_minimum_size().y
 		gaps += 1
-	_top.limit = maxf(left - gaps * _rows.get_theme_constant(&"separation"), 48.0)
+	# A message lies over the map. Panels that would reach under it end above it instead.
+	if notice.visible:
+		left -= notice.get_combined_minimum_size().y
+	_top.limit = maxf(left - gaps * _rows.get_theme_constant(&"separation"), LEAST_TOP)
 
 
 ## Setting up a run takes the place of giving orders, so that both fit on a phone.
@@ -95,3 +104,19 @@ func _show_setup(on: bool) -> void:
 	orders.visible = _running and not on
 	if on:
 		setup_opened.emit()
+
+
+## On a small screen, the list takes the place of everything else.
+func _share_screen() -> void:
+	_rows.visible = not (targets.visible and targets.covers_screen())
+
+
+## Gives someone with a screen reader a place on the screen again. For others, a button with
+## focus would take Space away from pause.
+func _leave_list() -> void:
+	if AccessOptions.has_screen_reader():
+		_place_after_list().grab_focus()
+
+
+func _place_after_list() -> Button:
+	return report.button if report.visible and report.is_run_over() else _open_list

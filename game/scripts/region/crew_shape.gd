@@ -9,6 +9,9 @@ var ring := LandMarking.ring(3.0, 3.8, Palette.LAMP)
 ## The part that moves.
 var body := Node3D.new()
 
+var number: MapLabel
+var sheltered := false
+
 var _from := Vector3.ZERO
 var _to := Vector3.ZERO
 var _target := Vector3.ZERO
@@ -30,7 +33,8 @@ func _init(crew: Dictionary) -> void:
 	else:
 		_figure = _plain_figure()
 		body.add_child(_figure)
-	body.add_child(MapLabel.new(str(crew.id), 9.0))
+	number = MapLabel.new(str(crew.id), 9.0)
+	body.add_child(number)
 	body.add_child(ring)
 	add_child(body)
 	add_child(_path)
@@ -51,6 +55,9 @@ func update(crew: Dictionary, moved: bool) -> void:
 	_target = Ground.to_world(crew.target_x, crew.target_y)
 	var down: bool = crew.health == 0
 	# Out of sight under the pad while sheltered, and flat on the ground when down.
+	# Sheltered crews are all in one place, so their numbers stand side by side above it.
+	sheltered = is_sheltered(crew)
+	number.home = Vector2((crew.id - 2) * 36.0, 48.0) if sheltered else Vector2.ZERO
 	var shown := down or not is_sheltered(crew)
 	if _model != null:
 		_model.visible = shown

@@ -9,8 +9,12 @@ pub use rules::PadRules;
 
 use crate::falls::Zone;
 use crate::point::Point;
+use crate::save::ensure;
 use crate::sim::Sim;
 use crate::{EventKind, MAP_SIZE, Outcome, PadView, Rules, UNITS_PER_TILE};
+
+/// Raise this when what a save holds of this feature changes shape.
+pub(crate) const VERSION: u32 = 1;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -89,5 +93,13 @@ impl Sim {
             health: self.pad.health,
             max_health: self.rules.pad.health,
         }
+    }
+
+    pub(crate) fn check_saved_pad(&self) -> Result<(), String> {
+        ensure(
+            self.pad.at == Pad::new(&self.rules, &self.region).at
+                && self.pad.health <= self.rules.pad.health,
+            "the pad",
+        )
     }
 }

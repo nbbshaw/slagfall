@@ -48,6 +48,22 @@ So each meaning always has its own shape or movement:
 - **Machines:** sharp, angular outlines, such as jointed legs. A smooth, round machine is too easy to mistake for a shield.
 - **Hot metal:** a lump with a dark crust around its sides, and puffs of smoke above it. Its brightness is steady: piles that flickered together could break the flash limit below.
 
+### Colour-blind friendly colours
+
+Players can choose a second set of colours. It changes only the colours that are hard to tell apart, and only where they carry a meaning:
+
+| Meaning | Usual colour | Friendly colour |
+| --- | --- | --- |
+| `DANGER` | Pink | Violet |
+| `SHIELD` | Blue | Pale cyan |
+| `SLAG_DULL` | Red | Brighter red |
+| Cold slag | `RUST` | `HULL` |
+
+- In a script, write `Palette.shown(Palette.DANGER)`, and `Palette.slag(heat)` for a pile. Never keep a copy of the colour, because the player can switch at any time.
+- Every rule above holds for both sets. The new `DANGER` is clear of `HULL` for every kind of colour blindness, but shapes still have to do their part.
+- `MACHINE` has no friendly colour yet. It is too close to the new `DANGER`, so it needs one before machines are drawn.
+- The icons keep their usual colours. Their outlines and puffs tell them apart.
+
 ### Cooling slag
 
 Slag cools in steps, and each step loses rare metal. Players must notice every drop, so change the look at once instead of fading it.

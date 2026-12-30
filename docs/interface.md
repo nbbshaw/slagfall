@@ -8,7 +8,7 @@ The game shows one screen at a time. `game/scenes/main.tscn` only switches betwe
 | The region screen, with its map, panels and orders | `game/scenes/region/`, `game/scripts/region/` |
 | The planet as a globe, and the zoom into a region. Nothing opens it before milestone 3 | `game/scenes/globe/`, `game/scripts/globe/` |
 | What every screen shares: theme, safe area, text size, motion | `game/scenes/ui/`, `game/scripts/ui/` |
-| The settings screen and its Sound section | `game/scenes/menu/`, `game/scripts/menu/` |
+| The main menu, settings, credits and the question before leaving a run | `game/scenes/menu/`, `game/scripts/menu/` |
 | Words | `game/text/` |
 | Tests | `game/scripts/tests/` |
 
@@ -18,7 +18,7 @@ The game shows one screen at a time. `game/scenes/main.tscn` only switches betwe
 
 1. Give it its own folder in `game/scenes/` and `game/scripts/`. Put its controls inside a `MarginContainer` with `safe_area.gd`.
 2. Add one line to `SCREENS` in `main.gd`.
-3. To open another screen, give the root a signal `screen_wanted(id: StringName)` and send it.
+3. To open another screen, give the root a signal `screen_wanted(id: StringName)` and send it. If the other screen has to know something, such as which region to open, use `screen_wanted(id: StringName, details: Dictionary)`, and give the other screen a method `open_with(details: Dictionary)`. It is called once that screen is ready, and only when there are details.
 
 ## Add a panel to the region screen
 
@@ -30,7 +30,7 @@ Only `sim_link.gd` talks to the Rust simulation. Game rules stay in Rust.
 
 ## Add a setting
 
-The settings screen lies on top of the open screen, which waits beneath it. A screen opens it by sending a signal `settings_wanted`. Nothing sends one yet, because the settings stay out of the first playtest. A screen that has something to stop meanwhile has a method `cover(on: bool)`, as `region_screen.gd` does.
+The settings screen lies on top of the open screen, which waits beneath it. A screen opens it by sending a signal `settings_wanted`. A screen that has something to stop meanwhile has a method `cover(on: bool)`, as `region_screen.gd` does.
 
 1. Make one scene for your section, a `VBoxContainer`. It shows, saves and applies its own values. The screen adds the heading and the scrolling.
 2. Add one line to `SECTIONS` in `settings_screen.gd`.
@@ -38,6 +38,14 @@ The settings screen lies on top of the open screen, which waits beneath it. A sc
 4. Give the script a static `apply_saved(tree)` that puts the saved values into effect, and call it at the top of `_ready` in `main.gd`.
 
 Here, controls use the normal focus mode "All", so that arrow keys and Tab reach them.
+
+## The menu
+
+`Main.with_menu` decides whether the game starts on the menu, and whether More has buttons for the settings and the menu. It is off for the first playtests.
+
+A page that lies on top of a screen inherits `overlay_screen.tscn`, which has the title, the Back button, scrolling and Android's back button. Put its controls in `%Content`.
+
+The credits read `game/CREDITS.csv` and ask Godot for its own parts, so a new asset needs nothing more. A new Rust library needs a line in `credits_screen.gd`, and a test fails without it.
 
 ## Add something to choose on the map
 
@@ -65,6 +73,8 @@ The first import of a fresh copy prints "Cannot open file" for each translation,
 
 - Text sizes are in `theme.tres`. Use a type such as `SmallLabel` or `TitleLabel` instead of a size of your own. `TextSize.apply` changes all of them at once.
 - Players can double the text size, so nothing may rely on text staying short. Put buttons in a `WrapRow`, which wraps when the screen is too narrow. Put panels that can grow in a `FitScroll`, which scrolls only when they do not fit. Use `TextSize.wrap` for a label that is one line at the normal size. `test_large_text.gd` checks the region screen at 130% and 200% on phone sizes.
+- Everything that is read or pressed goes inside a `SafeArea`, which keeps it clear of cameras, notches and rounded corners. This holds for windows and lists that lie on top of a screen too. Backgrounds and the map fill the whole screen. `test_layout.gd` checks this with a pretend phone.
+- Short messages go to `Hud.notice`. It lies over the map and lets touches through. Never put something that comes and goes by itself where it moves a panel, because the player may be about to tap there.
 - Buttons are at least 48 by 48, and use the focus mode "Accessibility" so that a screen reader can reach them.
 - Keys are actions in the project settings, such as `pause` or `map_left`. Never read a key directly.
 - Ask `Motion.reduced` before anything moves, spreads or flashes.

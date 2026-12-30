@@ -125,3 +125,15 @@ func _volume(bus: String) -> float:
 ## Reads the file again, as a restart does.
 func _reload() -> void:
 	Settings.path = SETTINGS_FILE
+
+
+func test_player_can_open_the_settings() -> void:
+	_new_paused_run()
+	(_control("More") as Button).button_pressed = true
+	await tree.process_frame
+	await tree.process_frame
+	await _tap(_centre("Settings"))
+	_check(_main.settings != null and _part("Music").is_visible_in_tree(), "the music volume is under More, Settings")
+	await _press_key(KEY_ESCAPE)
+	await tree.process_frame
+	_check(_main.settings == null and _sim.is_running(), "the run is still there afterwards")

@@ -5,7 +5,7 @@
 
 use std::sync::OnceLock;
 
-use crate::land::Lands;
+use crate::land::{LOWEST, Lands, Spot};
 use crate::noise::{NOISE_MAX, SphereNoise, UNITS_PER_TILE};
 use crate::region::TileShape;
 use crate::{Ground, Place, Planet, PlanetSize, REGION_SIZE, RegionId, RegionKind, Side};
@@ -19,6 +19,9 @@ pub const MIXED_EDGE: usize = 8;
 /// A region that would lose more than a quarter of its tiles keeps all but this many from an
 /// edge, which is less than a quarter.
 const STRICT_EDGE: i32 = 4;
+
+/// Land must stand this far above a neighbour's level before the neighbour may spread onto it.
+const CLEARANCE: i64 = 200;
 
 const WHOLE: i64 = 1 << 16;
 
@@ -72,30 +75,81 @@ impl<'a> Surface<'a> {
         let point = size.point(place);
         let (at, near) = nearest_edges(size, size.fold(place));
         let from_edge = near[0].1.min(near[1].1) / 2;
-        let spot = self.lands.spot(point, (from_edge - BLEND_REACH).max(0));
+        let spot = self.lands.spot(
+            point,
+            size.index(at).expect("the region is on the planet"),
+            near.map(|(side, away)| match side {
+                Side::Left | Side::Up => away - REGION_SIZE as i32,
+                Side::Right | Side::Down => REGION_SIZE as i32 - away,
+            }),
+        );
 
         let mut shares = [(at, WHOLE); 4];
         let count = share_out(size, at, near, &mut shares);
-        let (mut height, mut total) = (0, 0);
-        for &(region, share) in &shares[..count] {
-            height += share * self.lands.of(self.kind_of(region)).height(&spot);
-            total += share;
-        }
-
-        let mut kind = self.kind_of(at);
-        let mixes = shares[..count]
+        let shares = &shares[..count];
+        // Exactly on an edge, every region there must choose the same kind, whichever one asks.
+        let owner = if near[0].1.min(near[1].1) == 0 {
+            let most = shares.iter().map(|share| share.1).max();
+            let equal = shares.iter().filter(|share| Some(share.1) == most);
+            equal.map(|share| share.0).min().unwrap_or(at)
+        } else {
+            at
+        };
+        let mut kind = self.kind_of(owner);
+        let mixes = shares
             .iter()
             .any(|&(region, _)| self.kind_of(region) != kind);
         if mixes && from_edge < MIXED_EDGE as i32 {
             let wanted = self.kind_of(self.wander_from(point));
-            if wanted != kind && (from_edge < STRICT_EDGE || !self.is_strict(at)) {
+            // A sea does not spill onto land below it, where it would stand up like a wall.
+            let spills = self.lands.of(wanted).level().is_some_and(|level| {
+                kind != wanted && self.lands.of(kind).height(&spot) < level + CLEARANCE
+            });
+            if wanted != kind && !spills && (from_edge < STRICT_EDGE || !self.is_strict(owner)) {
                 kind = wanted;
             }
         }
         Look {
-            height: (height / total) as i32,
+            height: self.mixed_height(kind, &spot, shares) as i32,
             kind,
         }
+    }
+
+    /// The height of a tile of this kind, from the regions that share the land there.
+    fn mixed_height(&self, kind: RegionKind, spot: &Spot, shares: &[(RegionId, i64)]) -> i64 {
+        let level_of = |region| self.lands.of(self.kind_of(region)).level();
+        let (mut level, mut filled) = (None, 0);
+        for &(region, share) in shares {
+            if let Some(found) = level_of(region) {
+                level = Some(found);
+                filled += share;
+            }
+        }
+
+        let (mut height, mut total) = (0, 0);
+        for &(region, share) in shares {
+            let other = self.kind_of(region);
+            let mut part = self.lands.of(other).height(spot);
+            if let Some(level) = level {
+                if other != kind && level_of(region).is_some() {
+                    // Without this, land beside a shore would sink towards the sea bed.
+                    part = part.max(level);
+                } else if level_of(region).is_none() {
+                    // It climbs from the lowest land there is, so that nothing jumps where
+                    // the mixing starts.
+                    let below = (level - LOWEST) * (WHOLE - 2 * filled).max(0) / WHOLE;
+                    part = part.max(level - below);
+                }
+            }
+            height += share * part;
+            total += share;
+        }
+        let height = height / total;
+        // Filling after the mix lets the shore follow the shape of the land.
+        self.lands
+            .of(kind)
+            .level()
+            .map_or(height, |level| height.max(level))
     }
 
     fn kind_of(&self, at: RegionId) -> RegionKind {

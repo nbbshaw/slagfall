@@ -44,3 +44,19 @@ accessibility.danger.pad,,"Slag may hit the pad, and no working shield covers it
 accessibility.danger.crew,,"Slag may hit this crew, and no working shield covers it.","In the list of everything on the map, which a screen reader reads out."
 accessibility.danger.shield,,Slag may land on this shield.,"In the list of everything on the map, which a screen reader reads out."
 accessibility.danger.covered,,"Slag may land close by, but a working shield covers it.","In the list of everything on the map, which a screen reader reads out."
+accessibility.place.north_east,,"Open ground, {down} metres north and {across} metres east of the pad.",Button for an order on open ground. Either number can be 0. North is the top of the map.
+accessibility.place.north_west,,"Open ground, {down} metres north and {across} metres west of the pad.",Button for an order on open ground. Either number can be 0. North is the top of the map.
+accessibility.place.south_east,,"Open ground, {down} metres south and {across} metres east of the pad.",Button for an order on open ground. Either number can be 0. North is the top of the map.
+accessibility.place.south_west,,"Open ground, {down} metres south and {across} metres west of the pad.",Button for an order on open ground. Either number can be 0. North is the top of the map.
+accessibility.danger.place,,"Slag may hit a crew here, and no working shield covers it.","In the list of everything on the map, which a screen reader reads out."
+accessibility.list.open,,List,Button. Opens the list of everything on the map.
+accessibility.list.title,,On the map,Title of the list of everything on the map.
+accessibility.list.close,,Close,Button. Closes the list.
+accessibility.list.ground,,"To use open ground, move this place, then press it.",Above four buttons and the place.
+accessibility.list.choose_first,,"Choose a crew first, then choose where to send it.",
+accessibility.list.north,,10 metres north,Button. Moves the place for an order.
+accessibility.list.south,,10 metres south,Button. Moves the place for an order.
+accessibility.list.west,,10 metres west,Button. Moves the place for an order.
+accessibility.list.east,,10 metres east,Button. Moves the place for an order.
+accessibility.list.let_go,,That crew is no longer chosen.,Shown when the player chooses a crew that was already chosen.
+accessibility.list.other_orders,,"Close the list for the buttons to shelter, repair, treat a crew or build a shield.",Added when the player chooses a crew while the list hides those buttons.

@@ -2,6 +2,7 @@
 
 mod background;
 mod planet;
+mod save_file;
 mod sim;
 
 /// The one entry point Godot calls. Everything else in this crate stays free of unsafe code.

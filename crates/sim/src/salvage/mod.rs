@@ -10,8 +10,12 @@ pub use rules::SalvageRules;
 use crate::falls::place_by_risk;
 use crate::point::Point;
 use crate::random::Random;
+use crate::save::{ensure, is_on_map};
 use crate::sim::Sim;
 use crate::{EventKind, FinishedReason, PileView, Rules, STEPS_PER_SECOND};
+
+/// Raise this when what a save holds of this feature changes shape.
+pub(crate) const VERSION: u32 = 1;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -162,6 +166,54 @@ impl Sim {
                 pile.rare_metal
             },
         }
+    }
+
+    pub(crate) fn check_saved_salvage(&self) -> Result<(), String> {
+        let rules = &self.rules.salvage;
+        let falls = &self.rules.falls;
+        let salvage = &self.salvage;
+        // More than any rules can give, with room to gather everything again.
+        let most = 2_000_000_000;
+        ensure(
+            salvage.metal <= most
+                && salvage.rare_metal <= salvage.rare_metal_gathered
+                && salvage.rare_metal_gathered <= most,
+            "the amount of metal",
+        )?;
+        let fallen: u32 = (1..=self.clock.fall).map(|fall| falls.zones_in(fall)).sum();
+        ensure(
+            salvage.last_pile <= rules.old_piles + fallen,
+            "the number of piles",
+        )?;
+        let mut last = 0;
+        for pile in &salvage.piles {
+            ensure(
+                pile.id > last
+                    && pile.id <= salvage.last_pile
+                    && is_on_map(pile.at)
+                    && pile.size <= falls.largest_size
+                    && pile.landed_on_step <= self.clock.step,
+                "a pile",
+            )?;
+            let (metal, rare_metal) = match pile.size {
+                0 => (rules.old_pile_metal, 0),
+                size => (
+                    size * rules.metal_per_size,
+                    size * rules.rare_metal_per_size[0],
+                ),
+            };
+            ensure(
+                pile.metal <= metal && pile.rare_metal <= rare_metal,
+                "the metal in a pile",
+            )?;
+            last = pile.id;
+        }
+        Ok(())
+    }
+
+    /// Whether there has ever been a pile with this id. It may be gone by now.
+    pub(crate) fn had_pile(&self, id: u32) -> bool {
+        (1..=self.salvage.last_pile).contains(&id)
     }
 }
 

@@ -79,6 +79,36 @@ fn phases_follow_the_content_file_and_the_run_ends_after_the_last_fall() {
     );
 }
 
+/// The steps on which the phases of a run begin, and then the step on which it ends.
+fn times(first_calm_seconds: Option<u32>) -> Vec<u32> {
+    let mut rules = rules();
+    rules.falls.count = 2;
+    rules.pad.damage_per_size = 0;
+    rules.phases.first_calm_seconds = first_calm_seconds;
+    run(&mut sim_with(3, rules), 2 * CYCLE)
+        .iter()
+        .filter(|event| {
+            matches!(
+                event.kind,
+                EventKind::PhaseStarted { .. } | EventKind::RunEnded { .. }
+            )
+        })
+        .map(|event| event.step)
+        .collect()
+}
+
+#[test]
+fn a_shorter_first_calm_only_moves_what_comes_after_it() {
+    let usual = times(None);
+    assert_eq!(usual.len(), 8);
+    let calm = rules().phases.calm_seconds;
+    assert_eq!(times(Some(calm)), usual);
+
+    let sooner = (calm - 20) * STEPS_PER_SECOND;
+    let moved: Vec<u32> = usual.iter().map(|step| step - sooner).collect();
+    assert_eq!(times(Some(20)), moved);
+}
+
 #[test]
 fn a_seed_comes_back_as_the_signed_number_it_was() {
     let sim = sim((-5_i64).cast_unsigned());

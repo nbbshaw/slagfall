@@ -1,9 +1,9 @@
 //! Checks for the land of a whole planet, whatever kinds it has.
 
-use slagfall_planet::drawing::{direction, radius_in_tiles};
+use slagfall_planet::drawing::{direction, radius_in_tiles, region_towards};
 use slagfall_planet::{
-    Ground, HEIGHT_PER_TILE, LANDING_SIZE, MIXED_EDGE, Planet, PlanetSize, REGION_SIZE, Region,
-    RegionId, Side, TilePos,
+    Ground, HEIGHT_PER_TILE, LANDING_SIZE, MIXED_EDGE, Place, Planet, PlanetSize, REGION_SIZE,
+    Region, RegionId, Side, TilePos,
 };
 
 const LAST: i32 = REGION_SIZE as i32 - 1;
@@ -68,12 +68,26 @@ fn whole_regions_match_every_platform() {
             })
     });
     let expected = [
-        0xa04e_de8a_b2c6_5351,
-        0x08b0_d7a9_43ea_4560,
-        0x430e_d37d_6577_aca8,
-        0x9c6e_c205_678b_7ae1,
+        0x51f1_fad8_9a1f_fe47,
+        0x2804_bf2d_91ea_14a6,
+        0x16cf_b2b9_3b29_ab87,
+        0x8c9e_c742_4972_83c7,
     ];
     assert_eq!(found, expected, "found {found:#x?}");
+}
+
+/// Tiles near a corner of the cube look past the end of their face, and some places there round to
+/// exactly on an edge. The kind chosen for those places shows in this region's risk.
+#[test]
+fn land_seen_past_a_cube_corner_matches_every_platform() {
+    let planet = Planet::new(22, PlanetSize::Tiny);
+    let at = RegionId {
+        face: 1,
+        x: 0,
+        y: 0,
+    };
+    let found = planet.region(at).unwrap().checksum();
+    assert_eq!(found, 0x724d_bae8_fe45_130f, "found {found:#x}");
 }
 
 #[test]
@@ -306,15 +320,88 @@ fn tiles_beyond_a_border_are_close_by() {
     }
 }
 
-/// The land carries on past the end of a face without a step, for drawing scenery.
+/// The land carries on past the end of a face, for drawing scenery. A wrong turn there would show
+/// as a jump, or as land of the wrong kind.
 #[test]
 fn an_extended_face_shows_the_land_that_is_there() {
-    for_each_size(|size| {
+    // Steep land and rounding stay below 310 on 1,600 planets. Being 4 tiles off reaches 500.
+    const JUMP: i32 = 400;
+    // Reading lines this many half tiles apart is enough, because a jump runs along a whole edge.
+    const APART: usize = 5;
+    let check = |size: PlanetSize, seed: u64| {
         let reach = match size {
             PlanetSize::Tiny => 16,
             PlanetSize::Small => 32,
             _ => 64,
         };
+        let planet = Planet::new(seed, size);
+        let surface = planet.surface();
+        let at = RegionId {
+            face: (seed % 6) as u8,
+            x: 0,
+            y: 0,
+        };
+        // In half tiles, from the outer end of the scenery to 16 tiles inside the region.
+        let start = size.tile_corner(at, -reach, -reach).unwrap();
+        let length = 2 * (reach + 16);
+        let (mut right, mut all) = (0, 0);
+        for line in (0..length).step_by(APART) {
+            for turned in [false, true] {
+                let places = (0..length).map(|along| {
+                    let (x, y) = if turned { (line, along) } else { (along, line) };
+                    Place {
+                        across: start.across + x,
+                        down: start.down + y,
+                        ..start
+                    }
+                });
+                let looks: Vec<_> = places.map(|place| (place, surface.at(place))).collect();
+                for four in looks.windows(4) {
+                    let step = |i: usize| (four[i + 1].1.height - four[i].1.height).abs();
+                    // A slope is as steep on at least one side. Where the kind changes, a shore
+                    // may really be a cliff.
+                    let jump = step(1) - step(0).max(step(2));
+                    assert!(
+                        jump < JUMP || four[1].1.kind != four[2].1.kind,
+                        "seed {seed} {size:?} {:?}: {jump}",
+                        four[1].0
+                    );
+                }
+                for (place, look) in looks.iter().step_by(APART) {
+                    let there = region_towards(size, direction(size, *place));
+                    right += usize::from(planet.kind(there) == Some(look.kind));
+                    all += 1;
+                }
+            }
+        }
+        (right, all)
+    };
+    let check = &check;
+    std::thread::scope(|scope| {
+        for size in PlanetSize::ALL {
+            let parts: Vec<_> = (0..2)
+                .map(|part| {
+                    scope.spawn(move || {
+                        let seeds = (part..60).step_by(2);
+                        seeds
+                            .map(|seed| check(size, seed))
+                            .fold((0, 0), |sum, found| (sum.0 + found.0, sum.1 + found.1))
+                    })
+                })
+                .collect();
+            scope.spawn(move || {
+                let found = parts.into_iter().map(|part| part.join().unwrap());
+                let (right, all) = found.fold((0, 0), |sum, part| (sum.0 + part.0, sum.1 + part.1));
+                // The rest is near borders, where kinds mix.
+                assert!(right * 100 > all * 85, "{size:?}: {right} of {all}");
+            });
+        }
+    });
+}
+
+#[test]
+fn a_place_on_the_edge_is_the_same_on_both_faces() {
+    for_each_size(|size| {
         let planet = Planet::new(9, size);
         let surface = planet.surface();
         let at = RegionId {
@@ -322,14 +409,6 @@ fn an_extended_face_shows_the_land_that_is_there() {
             x: 0,
             y: 0,
         };
-        let look = |x, y| surface.at(size.tile_centre(at, x, y).unwrap()).height;
-        for y in -reach..64 {
-            for x in -reach..64 {
-                let step = (look(x, y) - look(x + 1, y)).abs();
-                assert!(step < HEIGHT_PER_TILE * 2, "{size:?} {x} {y}: {step}");
-            }
-        }
-        // A place on the edge is the same on both faces.
         for along in 0..=REGION_SIZE as i32 {
             let there = size.neighbour(at, Side::Left).unwrap();
             assert_eq!(there.enters, Side::Up);
@@ -338,6 +417,48 @@ fn an_extended_face_shows_the_land_that_is_there() {
             let other = surface.at(size.tile_corner(there.to, along_there, 0).unwrap());
             assert!((here.height - other.height).abs() <= 2);
             assert_eq!(here.kind, other.kind);
+        }
+    });
+}
+
+/// A place exactly on an edge is the same land whichever region asks. The globe reads both, so any
+/// difference leaves a gap in it.
+#[test]
+fn both_sides_of_an_edge_agree_on_it() {
+    let last = REGION_SIZE as i32;
+    let corner_on = |side, along| match side {
+        Side::Left => (0, along),
+        Side::Right => (last, along),
+        Side::Up => (along, 0),
+        Side::Down => (along, last),
+    };
+    let check = |size: PlanetSize, seed| {
+        let planet = Planet::new(seed, size);
+        let surface = planet.surface();
+        for at in size.regions() {
+            for side in Side::ALL {
+                let there = size.neighbour(at, side).unwrap();
+                for along in 0..=last {
+                    let beyond = if there.reversed { last - along } else { along };
+                    let look = |at, (x, y)| surface.at(size.tile_corner(at, x, y).unwrap());
+                    let here = look(at, corner_on(side, along));
+                    let other = look(there.to, corner_on(there.enters, beyond));
+                    let place = format!("seed {seed} {size:?} {at:?} {side:?} {along}");
+                    assert_eq!(here.kind, other.kind, "{place}");
+                    let step = (here.height - other.height).abs();
+                    assert!(step <= 2, "{place}: {step}");
+                }
+            }
+        }
+    };
+    std::thread::scope(|scope| {
+        for part in 0..4 {
+            scope.spawn(move || {
+                for seed in (part..24).step_by(4) {
+                    check(PlanetSize::Tiny, seed);
+                    check(PlanetSize::Small, seed);
+                }
+            });
         }
     });
 }

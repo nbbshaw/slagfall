@@ -109,3 +109,17 @@ func _test_report_scrolls() -> void:
 	Input.emulate_touch_from_mouse = false
 	_check(scroll.scroll_vertical > 0, "a finger scrolls the report")
 	_check(_camera.position == place, "scrolling the report leaves the map alone")
+
+
+func test_report_grows_with_its_words() -> void:
+	_new_paused_run()
+	tree.root.size = Vector2i(1280, 720)
+	hud.report.show_report("Fall 1", "One line for every piece of slag.\n".repeat(7).strip_edges(), false)
+	for frame in 4:
+		await tree.process_frame
+	var scroll: ScrollContainer = _control("ReportScroll")
+	_check(scroll.size.y >= _control("ReportText").size.y, "a usual report shows whole on a large screen")
+	hud.report.show_report("Fall 1", "One line.", false)
+	for frame in 4:
+		await tree.process_frame
+	_check(scroll.size.y < 60, "and a short one takes little room")

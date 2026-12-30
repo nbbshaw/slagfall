@@ -9,12 +9,13 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | Folder or file | What it holds |
 | --- | --- |
 | `sim.rs` | The whole state, the player's orders, and the order in which features act in a step |
-| `clock.rs` | Steps, phases, falls and the end of the run. Its numbers are in `phases.json` |
+| `clock.rs` | Steps, phases, falls and the end of the run. Its numbers are in `phases.json`, where `first_calm_seconds` can be left out to make the first calm as long as the others |
 | `falls/` | The forecast, and slag coming down |
 | `pad/` | The landing pad |
 | `shields/` | Building, moving and breaking shields, and what they cover |
 | `crews/` | Walking, sheltering, work, injury and treatment |
 | `salvage/` | Metal on the ground, cooling and gathering |
+| `save/` | Writing a run out and reading it back |
 | `messages.rs` | Commands, events and the snapshot |
 
 ## Adding a feature
@@ -27,8 +28,25 @@ Keep to your own files as far as you can, so that people can work side by side. 
 4. **Acting:** a call in `Sim::advance`, or in `Sim::next_phase` for what happens as a phase begins. The order of the calls changes results, so agree it with the simulation lead.
 5. **Snapshot:** a view of what the player may know, added to `Snapshot`.
 6. **Recording:** a file in `tests/` whose rules switch the feature on, with every order and event it has. Give it any text as its `"checksum"`, and add it to `RECORDINGS` in `replay.rs`.
-7. **Guide:** explain the messages in `FORMATS.md`.
+7. **Saving:** a `VERSION`, a section in `Sim::save` and `Sim::load`, and a `check_saved_…()` that refuses any state your code could not go on from. A state that is `None` has no section. Leave out what can be worked out again. Later, when the saved state or its rules change shape, raise only your own `VERSION`.
+8. **Guide:** explain the messages in `FORMATS.md`.
 
 Then run `cargo run -p slagfall-sim --example update_recordings`. It works out the checksums again and updates the examples in `FORMATS.md`. Only recordings you meant to change should move.
 
 When two pull requests change the same recording, the second to merge takes in `main` and runs the command again. Never edit a checksum by hand.
+
+## Checking the balance
+
+`cargo run --release -p slagfall-sim --example balance` plays automatic players over 300 seeds and prints a report in Markdown: who survives, what they gather, which fall hurts them and why, and whether each choice in the game is worth making. It takes well under a minute.
+
+To try a change without editing `game/data/`, name the file and the number. The report then shows both sets of numbers side by side:
+
+```sh
+cargo run --release -p slagfall-sim --example balance -- phases.calm_seconds=100 pad.health=80
+```
+
+To change many numbers, copy `game/data/` to another folder, edit the copy and add `rules=path/to/folder`. The report ends with the rules it used.
+
+`seeds=1000` plays more seeds, `from=300` starts at another seed, and `land=generated` uses generated land. Once you have chosen a change, check it on seeds that you did not use to choose it.
+
+The players are in `tests/players/mod.rs`. A feature that gives the player a new choice needs a player who makes it in `JUDGES`, and a row in `CHOICES`, both in `report.rs`. The players are simple, so a surprising answer may come from how they play. They cannot say whether the game is fun.

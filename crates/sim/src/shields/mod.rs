@@ -10,8 +10,12 @@ pub use rules::{ShieldRules, ShieldStart};
 
 use crate::pad::Pad;
 use crate::point::Point;
+use crate::save::{ensure, is_on_map};
 use crate::sim::{Sim, on_map};
 use crate::{Cover, EventKind, RefusedReason, Rules, STEPS_PER_SECOND, ShieldView};
+
+/// Raise this when what a save holds of this feature changes shape.
+pub(crate) const VERSION: u32 = 1;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -177,5 +181,27 @@ impl Sim {
             ready_at_step: shield.ready_on_step,
         };
         self.shields.iter().map(view).collect()
+    }
+
+    pub(crate) fn check_saved_shields(&self) -> Result<(), String> {
+        let rules = &self.rules.shields;
+        // Far more than anyone can build, and few enough that the next price cannot overflow.
+        let most = rules.start.len() + 10_000;
+        ensure(
+            (rules.start.len()..=most).contains(&self.shields.len()),
+            "the number of shields",
+        )?;
+        let setup = rules.setup_seconds * STEPS_PER_SECOND;
+        // Ids must run in order, because set_up_shield() finds a shield by its place.
+        for (id, shield) in (1..).zip(&self.shields) {
+            ensure(
+                shield.id == id
+                    && is_on_map(shield.at)
+                    && shield.health <= rules.health
+                    && shield.ready_on_step <= self.clock.step + setup,
+                "a shield",
+            )?;
+        }
+        Ok(())
     }
 }
