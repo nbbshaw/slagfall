@@ -23,51 +23,40 @@ const PLAYERS: [(Plan, &str); 8] = [
 /// Players who look at where slag will land before they shelter.
 const READERS: [Plan; 2] = [Plan::WATCHFUL, Plan::SELECTIVE];
 
-/// Each choice, how often a run made it if that is counted, and a player who makes every
-/// choice but that one.
-type Choice = (&'static str, Option<fn(&Run) -> u32>, Plan);
-const CHOICES: [Choice; 5] = [
-    (
-        "Paying to treat a crew",
-        Some(|run| run.treated),
-        Plan {
-            treats: false,
-            ..Plan::EVERYTHING
-        },
-    ),
-    (
-        "Building another shield",
-        Some(|run| run.built),
-        Plan {
-            builds: false,
-            ..Plan::EVERYTHING
-        },
-    ),
-    (
-        "Moving a shield",
-        Some(|run| run.moved),
-        Plan {
-            moves: false,
-            ..Plan::EVERYTHING
-        },
-    ),
-    (
-        "Repairing",
-        None,
-        Plan {
-            repairs: false,
-            ..Plan::EVERYTHING
-        },
-    ),
-    (
-        "Sheltering",
-        None,
-        Plan {
-            shelter: Shelter::Never,
-            ..Plan::EVERYTHING
-        },
-    ),
+/// Players who do well in different ways. Each choice is judged by every one of them that makes
+/// it, because a single player may make it badly.
+const JUDGES: [Plan; 4] = [
+    Plan::CAREFUL,
+    Plan::WATCHFUL,
+    Plan::SIZE_ONLY,
+    Plan::EVERYTHING,
 ];
+
+/// Each choice, how often a run made it if that is counted, and how to give it up.
+type Choice = (&'static str, Option<fn(&Run) -> u32>, fn(&mut Plan));
+const CHOICES: [Choice; 5] = [
+    ("Paying to treat a crew", Some(|run| run.treated), |plan| {
+        plan.treats = false
+    }),
+    ("Building another shield", Some(|run| run.built), |plan| {
+        plan.builds = false
+    }),
+    ("Moving a shield", Some(|run| run.moved), |plan| {
+        plan.moves = false
+    }),
+    ("Repairing", None, |plan| plan.repairs = false),
+    ("Sheltering", None, |plan| plan.shelter = Shelter::Never),
+];
+
+/// The judges who make a choice, each with the same player who never does.
+fn judges(give_up: fn(&mut Plan)) -> impl Iterator<Item = (Plan, Plan)> {
+    let pairs = JUDGES.into_iter().map(move |plan| {
+        let mut without = plan;
+        give_up(&mut without);
+        (plan, without)
+    });
+    pairs.filter(|(plan, without)| plan != without)
+}
 
 /// Seeds that matter by themselves, played whatever the others are.
 const NAMED_SEEDS: [(u64, &str); 2] = [
@@ -190,8 +179,8 @@ fn change(files: &mut Map<String, Value>, name: &str, value: &str) -> Result<(),
 struct Played {
     /// In the order of `PLAYERS`.
     players: Vec<Vec<Run>>,
-    /// In the order of `CHOICES`, by the player who does not make that choice.
-    skipping: Vec<Vec<Run>>,
+    /// The plans that only judging the choices needs.
+    others: Vec<(Plan, Vec<Run>)>,
     /// In the order of `NAMED_SEEDS`, and then of `PLAYERS`.
     named: Vec<Vec<Run>>,
 }
@@ -199,13 +188,20 @@ struct Played {
 impl Played {
     fn new(setup: &Setup, rules: &Rules) -> Self {
         let mut players = vec![Vec::new(); PLAYERS.len()];
-        let mut skipping = vec![Vec::new(); CHOICES.len()];
+        let mut others: Vec<(Plan, Vec<Run>)> = Vec::new();
+        for (_, plan) in CHOICES.iter().flat_map(|(.., give_up)| judges(*give_up)) {
+            let known = PLAYERS.iter().any(|(one, _)| *one == plan)
+                || others.iter().any(|(one, _)| *one == plan);
+            if !known {
+                others.push((plan, Vec::new()));
+            }
+        }
         for seed in setup.from..setup.from + setup.seeds {
             let land = setup.land(seed);
             for ((plan, _), runs) in PLAYERS.iter().zip(&mut players) {
                 runs.push(play(*plan, seed, rules, land.clone()));
             }
-            for ((_, _, plan), runs) in CHOICES.iter().zip(&mut skipping) {
+            for (plan, runs) in &mut others {
                 runs.push(play(*plan, seed, rules, land.clone()));
             }
         }
@@ -215,13 +211,16 @@ impl Played {
         });
         Self {
             players,
-            skipping,
+            others,
             named: named.into(),
         }
     }
 
     fn of(&self, plan: Plan) -> &[Run] {
-        &self.players[index_of(plan)]
+        match self.others.iter().find(|(one, _)| *one == plan) {
+            Some((_, runs)) => runs,
+            None => &self.players[index_of(plan)],
+        }
     }
 }
 
@@ -265,7 +264,7 @@ pub fn report(setup: &Setup) -> String {
     text += "## Questions\n\n";
     line(
         &mut text,
-        "± is the margin: other seeds would give an average within it about 19 times in 20.",
+        "± is the margin around an average: the true average over all seeds lies within it about 19 times in 20. Another set of seeds has a margin of its own, so two reports can differ by more.",
     );
     questions(&mut text, &sets);
 
@@ -294,7 +293,7 @@ pub fn report(setup: &Setup) -> String {
                 percent(best[set][player].alone),
                 percent(best[set][player].tied),
                 whole(mean(runs, haul)),
-                whole(mean(runs, |run| f64::from(run.score))),
+                whole(mean(runs, score)),
                 whole(mean(runs, |run| f64::from(run.pad_health))),
                 tenth(mean(runs, |run| run.shields as f64)),
                 tenth(mean(runs, |run| f64::from(run.downs()))),
@@ -308,7 +307,7 @@ pub fn report(setup: &Setup) -> String {
     text += "## Time with nothing to do\n\n";
     line(
         &mut text,
-        "The share of calm that standing crews spent with nothing to gather or repair.",
+        "The share of calm in which standing crews did no work, because there was none left or because the player gave them none.",
     );
     table(
         &mut text,
@@ -499,12 +498,16 @@ fn ask(set: &Played) -> Vec<(&'static str, bool, String)> {
 
     let unused: Vec<&str> = CHOICES
         .iter()
-        .zip(&set.skipping)
-        .filter(|(_, skipping)| !is_missed(set.of(Plan::EVERYTHING), skipping))
-        .map(|((name, ..), _)| *name)
+        .filter(|(.., give_up)| {
+            !judges(*give_up).any(|(with, without)| is_missed(set.of(with), set.of(without)))
+        })
+        .map(|(name, ..)| *name)
         .collect();
 
-    let runs = || set.players.iter().chain(&set.skipping).flatten();
+    let runs = || {
+        let others = set.others.iter().map(|(_, runs)| runs);
+        set.players.iter().chain(others).flatten()
+    };
     let stuck = runs().filter(|run| run.stuck).count();
     let waited = runs().filter(|run| run.longest_wait > 0).count();
     let longest = runs().map(|run| run.longest_wait).max().unwrap_or(0);
@@ -537,13 +540,13 @@ fn ask(set: &Played) -> Vec<(&'static str, bool, String)> {
             ),
         ),
         (
-            "Is every choice missed by a player who never makes it?",
+            "Does some good player miss each choice when it is taken away?",
             unused.is_empty(),
             if unused.is_empty() {
                 "The table of choices has the details.".to_owned()
             } else {
                 format!(
-                    "Not missed: {}. The table of choices has the details.",
+                    "Missed by none: {}. The table of choices has the details.",
                     unused.join(", ").to_lowercase()
                 )
             },
@@ -564,33 +567,37 @@ fn choices(text: &mut String, sets: &[Played]) {
     text.push_str("## What each choice is worth\n\n");
     line(
         text,
-        "How often \"Makes every choice\" makes this one, and what changes for a player who does the same but never makes it. A choice that nobody misses may not be worth having, or this player may use it badly.",
+        "What changes for players who do well in different ways when they never make one choice. Haul leaves out what shields cost, and score does not. A choice is missed if the haul or survival falls by more than the margin. One that no player misses may not be worth having, but these players may also use it badly.",
     );
-    text.push_str("| Choice | Times a run | Haul without it | Survives without it | Missed |\n");
-    text.push_str("| --- | ---: | ---: | ---: | --- |\n");
-    for (index, (name, times, _)) in CHOICES.iter().enumerate() {
-        let cell = |value: &dyn Fn(&[Run], &[Run]) -> String| {
-            let one = |set: &Played| value(set.of(Plan::EVERYTHING), &set.skipping[index]);
-            sets.iter().map(one).collect::<Vec<_>>().join(" → ")
-        };
-        let _ = writeln!(
-            text,
-            "| {name} | {} | {} | {} | {} |",
-            cell(&|with, _| match times {
-                Some(times) => tenth(mean(with, |run| f64::from(times(run)))),
-                None => "–".to_owned(),
-            }),
-            cell(&|with, without| Difference::between(with, without, haul).text()),
-            cell(&|with, without| format!(
-                "{}, not {}",
-                percent(share(without, survived)),
-                percent(share(with, survived))
-            )),
-            cell(&|with, without| {
-                let missed = is_missed(with, without);
-                if missed { "yes" } else { "**no**" }.to_owned()
-            }),
-        );
+    text.push_str("| Choice | Player | Times a run | Haul without it | Score without it | Survives without it | Missed |\n");
+    text.push_str("| --- | --- | ---: | ---: | ---: | ---: | --- |\n");
+    for (name, times, give_up) in CHOICES {
+        for (with, without) in judges(give_up) {
+            let cell = |value: &dyn Fn(&[Run], &[Run]) -> String| {
+                let one = |set: &Played| value(set.of(with), set.of(without));
+                sets.iter().map(one).collect::<Vec<_>>().join(" → ")
+            };
+            let _ = writeln!(
+                text,
+                "| {name} | {} | {} | {} | {} | {} | {} |",
+                PLAYERS[index_of(with)].1,
+                cell(&|with, _| match times {
+                    Some(times) => tenth(mean(with, |run| f64::from(times(run)))),
+                    None => "–".to_owned(),
+                }),
+                cell(&|with, without| Difference::between(with, without, haul).text()),
+                cell(&|with, without| Difference::between(with, without, score).text()),
+                cell(&|with, without| format!(
+                    "{}, not {}",
+                    percent(share(without, survived)),
+                    percent(share(with, survived))
+                )),
+                cell(&|with, without| {
+                    let missed = is_missed(with, without);
+                    if missed { "yes" } else { "no" }.to_owned()
+                }),
+            );
+        }
     }
     text.push('\n');
 }
@@ -657,8 +664,8 @@ fn highest(values: impl Iterator<Item = f64>) -> usize {
     highest.expect("there are players").0
 }
 
-/// How much more of something the second runs have, seed by seed. Another set of seeds would
-/// give a mean within `margin` of this one about 19 times in 20.
+/// How much more of something the second runs have, seed by seed. About 19 times in 20, the
+/// true mean over all seeds is within `margin` of this one.
 struct Difference {
     mean: f64,
     margin: f64,
@@ -701,6 +708,10 @@ fn survived(run: &Run) -> bool {
 
 fn survival(run: &Run) -> f64 {
     f64::from(u8::from(run.survived))
+}
+
+fn score(run: &Run) -> f64 {
+    f64::from(run.score)
 }
 
 fn haul(run: &Run) -> f64 {

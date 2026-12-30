@@ -35,7 +35,7 @@ When two pull requests change the same recording, the second to merge takes in `
 
 ## Checking the balance
 
-`cargo run --release -p slagfall-sim --example balance` plays automatic players over 300 seeds and prints a report in Markdown: who survives, what they gather, which fall hurts them and why, and whether each choice in the game is worth making. It takes a few seconds.
+`cargo run --release -p slagfall-sim --example balance` plays automatic players over 300 seeds and prints a report in Markdown: who survives, what they gather, which fall hurts them and why, and whether each choice in the game is worth making. It takes well under a minute.
 
 To try a change without editing `game/data/`, name the file and the number. The report then shows both sets of numbers side by side:
 
@@ -47,4 +47,4 @@ To change many numbers, copy `game/data/` to another folder, edit the copy and a
 
 `seeds=1000` plays more seeds, `from=300` starts at another seed, and `land=generated` uses generated land. Once you have chosen a change, check it on seeds that you did not use to choose it.
 
-The players are in `tests/players/mod.rs`. A feature that gives the player a new choice needs a player who makes it, and a row in `CHOICES` in `report.rs`. The players are simple, so a surprising answer may come from how they play. They cannot say whether the game is fun.
+The players are in `tests/players/mod.rs`. A feature that gives the player a new choice needs a player who makes it in `JUDGES`, and a row in `CHOICES`, both in `report.rs`. The players are simple, so a surprising answer may come from how they play. They cannot say whether the game is fun.

@@ -87,6 +87,8 @@ fn a_balance_report_can_be_repeated() {
     let text = report(&setup);
     assert_eq!(text, report(&setup));
     assert!(text.contains("seeds 40 to 42"), "{text}");
+    // One player may shelter badly, so more than one has to say what sheltering is worth.
+    assert!(text.matches("| Sheltering |").count() > 1, "{text}");
     assert!(!text.contains('→'), "nothing was changed:\n{text}");
 }
 
