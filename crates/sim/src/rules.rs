@@ -21,6 +21,7 @@ use crate::questions::QuestionRules;
 use crate::salvage::SalvageRules;
 use crate::scouting::ScoutingRules;
 use crate::shields::ShieldRules;
+use crate::walls::WallRules;
 use crate::weather::WeatherRules;
 
 /// Each field is the content file of the same name.
@@ -41,6 +42,8 @@ pub struct Rules {
     pub people: Option<PeopleRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beacon: Option<BeaconRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub walls: Option<WallRules>,
     /// Off if left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub weather: Option<WeatherRules>,
@@ -56,7 +59,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 13] = [
+    pub const FILES: [&str; 14] = [
         "phases",
         "falls",
         "pad",
@@ -67,6 +70,7 @@ impl Rules {
         "buildings",
         "people",
         "beacon",
+        "walls",
         "weather",
         "chains",
         "questions",
@@ -87,6 +91,7 @@ impl Rules {
             buildings: from_file("buildings", &read)?,
             people: from_file("people", &read)?,
             beacon: from_file("beacon", &read)?,
+            walls: from_file("walls", &read)?,
             weather: from_file("weather", &read)?,
             chains: from_file("chains", &read)?,
             questions: from_file("questions", &read)?,
@@ -118,6 +123,10 @@ impl Rules {
             (
                 "beacon",
                 self.beacon.as_ref().map_or(Ok(()), BeaconRules::check),
+            ),
+            (
+                "walls",
+                self.walls.as_ref().map_or(Ok(()), WallRules::check),
             ),
             (
                 "weather",

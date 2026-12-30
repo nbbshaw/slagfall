@@ -53,6 +53,12 @@ fn bad_content_is_named_in_the_error() {
             "metal_cost",
         ),
         (
+            "walls",
+            "false,\n  \"health\": 60",
+            "true, \"health\": 0",
+            "wall health",
+        ),
+        (
             "questions",
             "false,",
             "true, \"extra\": 1,",

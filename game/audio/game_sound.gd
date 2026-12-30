@@ -14,6 +14,8 @@ const SILENT: Array[String] = [
 	"zone_forecast",  # The horn for the warning phase sounds once for all zones.
 	"crew_seeks_shelter",  # Comes with crew_finished, which has its own sound.
 	"beacon_destroyed",  # The slag that destroys it lands in the same moment, and is heard.
+	"fall_leans",  # The calm it comes with is heard.
+	"blast_trapped",  # The slag lands in the same moment, and is heard.
 	"person_hurt",  # It comes with "crew_hurt", which is heard, or with "fog_hurt_crew".
 	"fog_hurt_crew",  # Comes every second. A loop will cover it before weather is switched on.
 	"question_lapsed",  # The same horn sounds at that moment.
@@ -152,6 +154,9 @@ static func sound_for(event: Dictionary) -> String:
 		"crew_hurt":
 			return "crew_hurt" if event.health > 0 else "crew_down"
 		"crew_saved":
+			# A wall that saved a crew is heard itself.
+			if event.reason == "wall":
+				return ""
 			return "shield_saved" if event.reason == "shield" else "crew_saved_shelter"
 		"pad_saved", "building_saved":
 			return "shield_saved"
@@ -164,6 +169,15 @@ static func sound_for(event: Dictionary) -> String:
 			return "shield_repaired"
 		"building_damaged":
 			return "shield_held_medium" if event.health > 0 else "shield_failed"
+		# Stand-ins too, until slag walls have sounds of their own.
+		"wall_raised":
+			return "shield_repaired"
+		"wall_held":
+			return "shield_held_medium"
+		"wall_fell":
+			return "shield_failed"
+		"wall_crumbled":
+			return "slag_cold"
 		# Stand-ins until weather has sounds of its own. It is off until then.
 		"weather_forecast":
 			return "salvage_started"

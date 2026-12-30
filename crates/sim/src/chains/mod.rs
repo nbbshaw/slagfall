@@ -567,19 +567,22 @@ impl Sim {
         }
     }
 
-    /// Only a direct hit cuts a belt, and only in one place. A shield over that place saves it.
+    /// Only a direct hit cuts a belt, and only in one place. A shield over that place
+    /// saves it, and so does a wall that keeps off the whole blast.
     pub(crate) fn cut_belts(&mut self, zone: &Zone, toll: &mut Toll) {
         let Some(rules) = &self.rules.chains else {
             return;
         };
-        let reach = zone.size as i32 * rules.belts.cut_radius_per_size;
+        // Only the piece itself cuts, so a trapped blast reaches no further.
+        let reach = toll.size as i32 * rules.belts.cut_radius_per_size;
         for index in 0..self.belts().len() {
             let belt = &self.belts()[index];
             let id = belt.id;
             let Some(hit) = belt.line.hit_by(zone.lands_at, reach) else {
                 continue;
             };
-            if self.stop_blast(zone, hit.at, toll).is_ok() {
+            let rest = self.past_wall(zone, hit.at, toll);
+            if rest.is_nothing() || self.stop_blast(zone, hit.at, rest, toll).is_ok() {
                 continue;
             }
             self.chains.as_mut().expect(KNOWN).belts[index]
@@ -591,7 +594,7 @@ impl Sim {
                 zone: zone.id,
                 x: hit.at.x,
                 y: hit.at.y,
-                size: zone.size,
+                size: toll.size,
             });
         }
     }

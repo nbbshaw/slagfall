@@ -16,6 +16,7 @@ mod questions;
 mod salvage;
 mod scouting;
 mod shields;
+mod walls;
 mod ways;
 mod weather;
 
@@ -25,8 +26,8 @@ use slagfall_sim::{
     BuildingEvent, BuildingKind, BuildingOrder, BuildingRules, CalmPercent, CalmView, ChainEvent,
     ChainOrder, ChainsView, Command, Cover, Event, EventKind, FinishedReason, MAP_SIZE, Moment,
     Order, Outcome, PeopleEvent, PeopleRules, PersonView, Phase, PhaseRules, Price, RECORDINGS,
-    RefusedReason, Replay, Rules, STEPS_PER_SECOND, SavedReason, Sim, TaskKind, WorkState,
-    platform_check,
+    RefusedReason, Replay, Rules, STEPS_PER_SECOND, SavedReason, Sim, TaskKind, WallEvent,
+    WallOrder, WorkState, platform_check,
 };
 
 const CHECK: &str = include_str!("../platform_check.json");

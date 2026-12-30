@@ -34,7 +34,7 @@ pub(crate) struct Zone {
 
 /// Works out a whole fall from the seed, the fall number and the land, and nothing the
 /// player did.
-fn forecast(
+pub(crate) fn forecast(
     seed: u64,
     fall: u32,
     starts_on_step: u32,
@@ -180,10 +180,11 @@ impl Sim {
         let (id, size) = (zone.id, zone.size);
 
         // A shield that would be left with nothing breaks and lets the slag through.
-        let mut toll = Toll::default();
+        let mut toll = Toll::of(size);
+        let hits_as_size = self.size_with_echo(zone);
         if let Some(index) = self.shield_over(zone.lands_at) {
             let shield = &mut self.shields[index];
-            let damage = size * self.rules.shields.damage_per_size;
+            let damage = hits_as_size * self.rules.shields.damage_per_size;
             let (number, at) = (shield.id, shield.at);
             if shield.health > damage {
                 shield.health -= damage;
@@ -235,6 +236,10 @@ impl Sim {
         } else {
             EventKind::Scouting(ScoutingEvent::SlagLandedUnseen { zone: id })
         });
+        let zone = &Zone {
+            size: hits_as_size,
+            ..zone.clone()
+        };
         self.hurt_crews(zone, &mut toll);
         // Before the pad, because losing it ends the run.
         self.damage_buildings(zone, &mut toll);

@@ -169,6 +169,8 @@ impl Sim {
         match phase {
             Phase::Calm => {
                 self.care_for_crews();
+                self.crumble_walls();
+                self.tell_side();
                 self.ask_question();
             }
             Phase::Warning => {
@@ -180,7 +182,10 @@ impl Sim {
                 self.beacon_calls();
                 self.watch_audit();
             }
-            Phase::Salvage => self.finish_audit(),
+            Phase::Salvage => {
+                self.forget_side();
+                self.finish_audit();
+            }
         }
     }
 

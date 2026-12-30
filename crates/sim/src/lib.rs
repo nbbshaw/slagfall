@@ -34,6 +34,7 @@ mod save;
 mod scouting;
 mod shields;
 mod sim;
+mod walls;
 mod weather;
 
 pub use beacon::{
@@ -64,6 +65,7 @@ pub use save::{Land, LoadError};
 pub use scouting::{CrewSight, ScoutingEvent, ScoutingRules, ScoutingView};
 pub use shields::{ShieldRules, ShieldStart};
 pub use sim::Sim;
+pub use walls::{WallEvent, WallOrder, WallRules, WallView, WallsView};
 pub use weather::{FogRules, WeatherEvent, WeatherKind, WeatherRules, WeatherView};
 
 /// How many steps make one second of game time at normal speed.

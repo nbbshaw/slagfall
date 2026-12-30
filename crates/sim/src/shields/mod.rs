@@ -13,6 +13,7 @@ use crate::pad::Pad;
 use crate::point::Point;
 use crate::save::{ensure, is_on_map};
 use crate::sim::{Sim, on_map};
+use crate::walls::Rest;
 use crate::{Cover, EventKind, Phase, RefusedReason, Rules, STEPS_PER_SECOND, ShieldView};
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
@@ -33,13 +34,26 @@ impl Shield {
     }
 }
 
-/// What one piece of slag has done to shields so far.
+/// One piece of slag, and what it has done to shields and walls so far.
 #[derive(Default)]
 pub(crate) struct Toll {
+    /// How large it really is, also when walls make its blast count as more.
+    pub(crate) size: u32,
     /// The shields it broke, and where they stand.
     pub(crate) broken: Vec<(u32, Point)>,
     /// The shields that took its blast.
     paid: Vec<u32>,
+    /// What a wall left of its blast, once it has reached one.
+    pub(crate) past_wall: Option<Rest>,
+}
+
+impl Toll {
+    pub(crate) fn of(size: u32) -> Self {
+        Self {
+            size,
+            ..Self::default()
+        }
+    }
 }
 
 /// The shields that stand from the start, ready.
@@ -171,6 +185,7 @@ impl Sim {
         &mut self,
         zone: &Zone,
         at: Point,
+        rest: Rest,
         toll: &mut Toll,
     ) -> Result<u32, (Cover, Option<u32>)> {
         let radius = self.rules.shields.radius;
@@ -187,7 +202,7 @@ impl Sim {
                 return Ok(id);
             };
             toll.paid.push(id);
-            let damage = (zone.size * cost).min(shield.health);
+            let damage = rest.of(zone.size * cost).min(shield.health);
             shield.health -= damage;
             let (health, Point { x, y }) = (shield.health, shield.at);
             if health == 0 {
@@ -198,7 +213,7 @@ impl Sim {
                 zone: zone.id,
                 x,
                 y,
-                size: zone.size,
+                size: toll.size,
                 damage,
                 health,
             });
@@ -231,6 +246,7 @@ impl Sim {
     /// as they are now. It counts those that will be ready when the fall begins. The same rules as
     /// when slag lands, but nothing changes.
     pub(crate) fn would_hurt_pad(&self, at: Point, size: u32) -> bool {
+        let (size, rest) = self.walls_would_leave(at, size);
         let rules = &self.rules.shields;
         let step = if self.clock.phase == Phase::Warning {
             self.clock.phase_ends
@@ -247,8 +263,9 @@ impl Sim {
             return false;
         }
         let blast = self.blast_radius(size) + self.rules.pad.radius;
-        let cost = size * rules.blast_damage_per_size.unwrap_or(0);
+        let cost = rest.of(size * rules.blast_damage_per_size.unwrap_or(0));
         size > 0
+            && !rest.is_nothing()
             && self.pad.at.within(blast, at)
             && !over(self.pad.at)
                 .any(|shield| Some(shield.id) != hit.map(|hit| hit.id) && shield.health > cost)

@@ -23,6 +23,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `chains/` | Goods, drills, workshops, and the belts between them. New goods, drills and workshops are just entries in `chains.json` |
 | `questions/` | Questions the player answers during calm: the house vote on a rule, and the audit, a bet |
 | `beacon/` | The slag beacon, off for now: calling slag to another place |
+| `walls/` | Walls of cold slag around the pad, off for now: raising them, what they stop and what they trap |
 | `weather/` | Which falls have weather, and what it does. Off for now |
 | `opponents/` | How the hive and rival companies respond to the way the player plays. Nothing uses it yet |
 | `save/` | Writing a run out and reading it back |

@@ -1,5 +1,6 @@
 use slagfall_sim::{
-    BeaconCall, BeaconOrder, BeaconRules, CrewSight, Land, ScoutingEvent, ScoutingRules, ZoneView,
+    BeaconCall, BeaconOrder, BeaconRules, CrewSight, Land, ScoutingEvent, ScoutingRules, WallRules,
+    ZoneView,
 };
 
 use super::buildings::{place, with_buildings};
@@ -575,6 +576,42 @@ fn a_beacon_neither_calls_nor_gives_away_hidden_slag() {
         left_out += hidden;
     }
     assert!(left_out > 0 && may_shrink_out_of_sight > 0);
+}
+
+/// The same run twice, and only one of them hides anything.
+#[test]
+fn a_wall_does_not_give_away_slag_nobody_has_found() {
+    let mut kept_back = 0;
+    for seed in 0..20 {
+        let [mut open, mut hidden] = [rules(), hiding_rules()].map(|mut rules| {
+            rules.walls = Some(WallRules {
+                health: 60,
+                distance: 768,
+                damage_per_size: 15,
+                metal_per_second: 1,
+                health_per_metal: 3,
+                health_per_slag_metal: 6,
+                slag_reach: MAP_SIZE,
+                trapped_sizes: 2,
+                traps_from_health: 21,
+                crumbles: 40,
+                tells_side: true,
+            });
+            rules.pad.health = 10_000;
+            sim_with(seed, rules)
+        });
+        run(&mut open, 2 * CYCLE);
+        run(&mut hidden, 2 * CYCLE);
+        let now = hidden.snapshot();
+        let (open, hidden) = (open.snapshot().walls.unwrap(), now.walls.unwrap());
+        assert_eq!(open.leans_to, hidden.leans_to);
+        for (open, hidden) in open.sides.iter().zip(&hidden.sides) {
+            let is_known = |slag| now.piles.iter().any(|pile| pile.id == slag);
+            assert!(hidden.slag.is_none_or(is_known), "seed {seed}: {hidden:?}");
+            kept_back += u32::from(open.slag.is_some_and(|slag| !is_known(slag)));
+        }
+    }
+    assert!(kept_back > 0);
 }
 
 /// The zone still lands in its own place, so the beacon must not claim it.

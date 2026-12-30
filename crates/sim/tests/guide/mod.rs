@@ -20,6 +20,8 @@ pub struct Guide {
     pub beacon: String,
     /// The same for chains.
     pub chains: String,
+    /// The part of the snapshot about slag walls, with one of the eight sides.
+    pub walls: String,
     /// The part of the snapshot that is there only while questions are on.
     pub questions: String,
 }
@@ -92,6 +94,15 @@ pub fn guide() -> Guide {
                     && guide.chains.is_empty()
                 {
                     guide.chains = to_text(&chains);
+                }
+                if let Some(mut walls) = sim.snapshot().walls
+                    && guide.walls.is_empty()
+                {
+                    walls.sides.retain(|wall| wall.traps_with.is_some());
+                    walls.sides.truncate(1);
+                    if !walls.sides.is_empty() {
+                        guide.walls = to_text(&walls);
+                    }
                 }
             })
             .unwrap();

@@ -1,6 +1,7 @@
 use super::scouting::hiding_rules;
 use super::*;
 use crate::shipped::content;
+use slagfall_sim::WallRules;
 
 /// The middle of the pad, which stands on tile 32, 32 of flat land.
 const PAD: i32 = 32 * 256 + 128;
@@ -421,6 +422,32 @@ fn a_shield_over_the_cut_saves_the_belt() {
     let belts = chains(&sim).belts;
     assert!(belts[0].cuts.is_empty());
     assert_eq!(belts[1].cuts.len(), 1, "it is not under the shield");
+}
+
+/// The slag lands outside the ring, and the whole line lies inside.
+#[test]
+fn a_wall_that_holds_keeps_belts_whole() {
+    let cuts = |walled: bool| {
+        let mut rules = rules_that_cut();
+        rules.falls.near_pad_percent = 0;
+        let text = content("walls").replace("\"on\": false,", "");
+        let mut numbers: WallRules = serde_json::from_str(&text).unwrap();
+        (numbers.health, numbers.health_per_metal) = (10_000, 10_000);
+        numbers.distance = 2600;
+        rules.walls = Some(numbers);
+        let mut sim = whole_line(rules);
+        for side in (0..8).filter(|_| walled) {
+            for _ in 0..2 {
+                let raise = WallOrder::RaiseWall { crew: 2, side };
+                give(&mut sim, Order::Walls(raise));
+                run(&mut sim, 25);
+            }
+        }
+        run_to(&mut sim, SALVAGE_AT);
+        let belts = chains(&sim).belts;
+        belts.iter().map(|belt| belt.cuts.len()).sum::<usize>()
+    };
+    assert_eq!((cuts(false), cuts(true)), (2, 0));
 }
 
 #[test]

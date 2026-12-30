@@ -5,7 +5,7 @@ use super::{Land, LoadError, with_header};
 use crate::random::Random;
 use crate::{
     BeaconOrder, BuildingOrder, ChainOrder, Command, MAP_SIZE, Order, Phase, Question,
-    QuestionOrder, RECORDINGS, Replay, Rules, Sim,
+    QuestionOrder, RECORDINGS, Replay, Rules, Sim, WallOrder,
 };
 
 const BUILD: &str = "test";
@@ -431,7 +431,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             bend_x: None,
             bend_y: None,
         };
-        let order = match random.below(18) {
+        let order = match random.below(19) {
             0 => Order::MoveCrew { crew, x, y },
             1 => Order::ShelterCrew { crew },
             2 => Order::TreatCrew { crew },
@@ -447,6 +447,10 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             13 => Order::Chains(ChainOrder::RepairBelt { crew, belt }),
             14 => Order::Chains(ChainOrder::RemoveBelt { belt }),
             15 => Order::Beacon(BeaconOrder::PlaceBeacon { x, y }),
+            16 => Order::Walls(WallOrder::RaiseWall {
+                crew,
+                side: random.below(9),
+            }),
             _ => Order::Gather { crew, pile },
         };
         let step = sim.step();
