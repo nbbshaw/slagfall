@@ -1,6 +1,7 @@
-"""The people of a crew. The game draws them over three times larger than life, so their surface is finer."""
+"""The people of a crew. Their surface is finer than that of the buildings."""
 
 import math
+from collections.abc import Callable
 
 import bmesh
 from kit import CLOTH, Model
@@ -24,12 +25,50 @@ def ball(m: Model, at: tuple[float, float, float], size: tuple[float, float, flo
     m.add(part, colour, Matrix.Translation(at))
 
 
-def crew(down: bool = False) -> Model:
+def rolls(m: Model) -> None:
+    """The padded suit: thick rolls round the body and the legs, wider than anything else on a crew."""
+    m.surface = CLOTH
+    for low, high, wide, colour in ((0.52, 0.78, 0.92, "HULL_LIGHT"), (0.78, 1.0, 1.0, "RUST"), (1.0, 1.2, 0.86, "HULL_LIGHT")):
+        middle = (low + high) / 2
+        m.loft([(low, 0, 0, wide - 0.16, wide * 0.7 - 0.12), (middle, 0, 0, wide, wide * 0.72), (high, 0, 0, wide - 0.16, wide * 0.7 - 0.12)], [colour] * 2)
+    m.surface = None
+
+
+def plates(m: Model, down: bool) -> None:
+    """The plated suit: a breastplate that slopes in, shoulder plates wider than the helmet, and shin plates."""
+    m.slab([(-0.4, 0.84), (-0.36, 0.62), (0.2, 0.62), (0.2, 1.16), (-0.3, 1.16)], 0.62, (0, 0, 0), "HULL", bevel=0.05)
+    m.box((0.2, 0.04, 0.2), (0.14, -0.39, 0.76), "RUST", bevel=0)
+    for side in (-1, 1):
+        high = 1.22 if down else 1.12
+        m.slab([(side * 0.32, high + 0.2), (side * 0.32, high + 0.08), (side * 0.86, high - 0.24), (side * 0.9, high - 0.14), (side * 0.6, high + 0.16)], 0.66,
+               (0, 0, 0), "HULL", along="y", bevel=0.04)
+        foot = (0.42 if down else 0.19) * side
+        m.slab([(-0.34, 0.06), (-0.1, 0.06), (-0.1, 0.52), (-0.24, 0.52)], 0.34, (foot, 0, 0), "HULL", bevel=0)
+
+
+LIFT = 0.45
+
+
+def frame(m: Model, down: bool) -> None:
+    """The runner's frame: a long, springy leg outside each of the crew's own, from the hip back to a knee and down to a blade."""
+    for side in (-1, 1):
+        far = (0.66 if down else 0.45) * side
+        m.slab([(-0.55, 0), (-0.02, 0.0), (0.12, 0.16), (-0.12, 0.13), (-0.5, 0.07)], 0.17, (far, 0, 0), "HULL_DARK", bevel=0)
+        m.tube([(far, -0.02, 0.1), (far, 0.36, 0.66)], 0.08, "HULL", sides=4)
+        m.box((0.24, 0.26, 0.24), (far, 0.34, 0.56), "RUST", bevel=0)
+        m.tube([(far, 0.34, 0.7), (0.36 * side, 0.0, 1.22)], 0.095, "HULL", sides=4)
+        m.box((0.2, 0.3, 0.22), (0.36 * side, 0, 1.12), "HULL_DARK", bevel=0)
+
+
+def crew(down: bool = False, suit: str = "") -> Model:
     """One of the crew: a padded suit, a large helmet with a lit visor, and an air pack with a work light.
 
     `down` is the same figure flat on its back with its limbs spread, so that its outline alone says so.
+    A better `suit` changes the outline, but never the helmet. Under it, small parts that it hides are left out.
     """
-    m = Model("crew_down" if down else "crew", "crews", 1000, grain=3.3)
+    m = Model("crew" + (f"_{suit}" if suit else "") + ("_down" if down else ""), "crews", 1000, grain=3.3)
+    padded, plated = suit == "padded_suit", suit == "plated_suit"
+    out = 0.2 if padded else 0.06 if plated else 0
     for side in (-1, 1):
         foot = (0.42 if down else 0.17) * side
         hip = 0.16 * side
@@ -41,29 +80,41 @@ def crew(down: bool = False) -> Model:
         m.surface = CLOTH
         m.loft([(0.17, foot, 0, 0.24, 0.27), (0.3, foot, 0, 0.25, 0.28), (0.44, knee, 0, 0.22, 0.25), (0.62, hip, 0, 0.27, 0.31)], ["HULL_LIGHT"] * 3)
         m.surface = None
-        m.box((0.15, 0.06, 0.13), (knee, -0.12, 0.38), "HULL_LIGHT", narrow=(0.7, 0.9), bevel=0)
+        if not suit:
+            m.box((0.15, 0.06, 0.13), (knee, -0.12, 0.38), "HULL_LIGHT", narrow=(0.7, 0.9), bevel=0)
         if down:
             # Flung out and up, away from the body.
             arm = [(0.98, 0.32), (1.18, 0.55), (1.4, 0.8), (1.52, 0.9), (1.62, 0.97)]
         else:
             arm = [(1.1, 0.36), (0.9, 0.43), (0.7, 0.49), (0.62, 0.51), (0.48, 0.53)]
-        path = [(x * side, -0.03 * step / 2, z) for step, (z, x) in enumerate(arm)]
+        path = [((x + out) * side, -0.03 * step / 2, z) for step, (z, x) in enumerate(arm)]
         m.tube(path[:2], 0.135, "RUST", sides=7)
         m.surface = CLOTH
         m.tube(path[1:3], 0.125, "HULL_LIGHT", sides=7)
         m.surface = None
         m.tube(path[2:4], 0.145, "HULL", sides=7, caps=True)
         m.tube(path[3:], 0.115, "HULL_DARK", sides=6, caps=True)
-        ball(m, path[0], (0.18, 0.19, 0.17), "RUST", steps=(6, 2), height=(-20, 90))
-    m.surface = CLOTH
-    m.loft([(0.54, 0, 0, 0.44, 0.3), (0.62, 0, 0, 0.56, 0.38), (0.78, 0, 0, 0.55, 0.37)], ["HULL_LIGHT"] * 2)
-    m.surface = None
-    m.loft([(0.78, 0, 0, 0.58, 0.4), (0.83, 0, 0, 0.58, 0.4)], ["HULL"])
-    m.loft([(0.84, 0, 0, 0.56, 0.38), (0.94, 0, 0, 0.62, 0.42), (1.1, 0, 0, 0.62, 0.42), (1.2, 0, 0, 0.42, 0.34)], ["RUST"] * 3)
-    for x in (-0.19, 0.19):
-        m.box((0.13, 0.08, 0.13), (x, -0.2, 0.66), "HULL_LIGHT", bevel=0)
-    # The controls on the chest.
-    m.box((0.2, 0.07, 0.13), (0, -0.21, 0.92), "HULL_DARK", bevel=0.025)
+        if padded:
+            m.surface = CLOTH
+            m.loft([(0.18, foot, 0, 0.3, 0.32), (0.36, foot, 0, 0.42, 0.46), (0.54, hip, 0, 0.34, 0.36)], ["HULL_LIGHT"] * 2)
+            m.surface = None
+        if not plated:
+            ball(m, path[0], (0.18, 0.19, 0.17), "RUST", steps=(6, 2), height=(-20, 90))
+    if padded:
+        rolls(m)
+    else:
+        m.surface = CLOTH
+        m.loft([(0.54, 0, 0, 0.44, 0.3), (0.62, 0, 0, 0.56, 0.38), (0.78, 0, 0, 0.55, 0.37)], ["HULL_LIGHT"] * 2)
+        m.surface = None
+        m.loft([(0.78, 0, 0, 0.58, 0.4), (0.83, 0, 0, 0.58, 0.4)], ["HULL"])
+        m.loft([(0.84, 0, 0, 0.56, 0.38), (0.94, 0, 0, 0.62, 0.42), (1.1, 0, 0, 0.62, 0.42), (1.2, 0, 0, 0.42, 0.34)], ["RUST"] * 3)
+        for x in () if suit else (-0.19, 0.19):
+            m.box((0.13, 0.08, 0.13), (x, -0.2, 0.66), "HULL_LIGHT", bevel=0)
+        # The controls on the chest.
+        if not plated:
+            m.box((0.2, 0.07, 0.13), (0, -0.21, 0.92), "HULL_DARK", bevel=0.025)
+    if plated:
+        plates(m, down)
     m.drum(0.35, 0.09, (0, 0, 1.14), "HULL_DARK", sides=14, upper=0.32)
     # The helmet is large, because the camera looks down on it.
     head = (0, -0.01, 1.48)
@@ -74,11 +125,15 @@ def crew(down: bool = False) -> Model:
         m.drum(0.09, 0.1, (side * 0.335, 0.02, 1.45), "RUST", axis="x", sides=6)
     if not down:
         # The air pack: a frame, two bottles, and a light on top that shows from above and behind.
-        m.box((0.4, 0.2, 0.56), (0, 0.29, 0.62), "HULL", bevel=0.045)
+        m.box((0.4, 0.2, 0.56), (0, 0.29, 0.62), "HULL", bevel=0 if suit else 0.045)
         for side in (-1, 1):
             m.lathe([(0.095, 0.6), (0.095, 1.08), (0.05, 1.17), (0, 1.18)], (side * 0.2, 0.37, 0), "HULL_DARK", sides=6)
-            m.tube([(side * 0.2, 0.36, 1.1), (side * 0.3, 0.3, 1.24), (side * 0.27, 0.1, 1.2)], 0.03, "ASH_DARK", sides=4)
+            if not suit:
+                m.tube([(side * 0.2, 0.36, 1.1), (side * 0.3, 0.3, 1.24), (side * 0.27, 0.1, 1.2)], 0.03, "ASH_DARK", sides=4)
         m.box((0.24, 0.12, 0.1), (0, 0.36, 1.16), "LAMP")
+    if suit == "runner_frame":
+        bmesh.ops.translate(m.whole, vec=(0, 0, LIFT), verts=m.whole.verts[:])
+        frame(m, down)
     if down:
         bmesh.ops.transform(m.whole, matrix=Matrix.Rotation(-math.pi / 2, 4, "X"), verts=m.whole.verts[:])
         low = min(corner.co.z for corner in m.whole.verts)
@@ -87,8 +142,25 @@ def crew(down: bool = False) -> Model:
     return m
 
 
-def crew_down() -> Model:
-    return crew(down=True)
+def landing_pad() -> Model:
+    """A flat deck, 20 m across, with a pale rim, lamps and a square to land in. It is only 0.1 m high, because the game draws landing zones at 0.25 m."""
+    m = Model("landing_pad_low", "crews", 1000)
+    m.lathe([(10, 0), (9.8, 0.08), (9.2, 0.08), (9.1, 0.05), (5.0, 0.05), (4.9, 0.08), (4.5, 0.08), (4.4, 0.05), (0, 0.05)], (0, 0, 0),
+            ["HULL", "HULL", "HULL_DARK", "HULL_DARK", "HULL", "HULL", "HULL", "HULL_DARK"], sides=24)
+    for step in range(8):
+        a = math.radians(step * 45 + 22.5)
+        m.box((0.9, 0.35, 0.02), (9.38 * math.cos(a), 9.38 * math.sin(a), 0.08), "LAMP", turn=math.degrees(a) + 90)
+        m.box((0.3, 3.4, 0.04), (7 * math.cos(a), 7 * math.sin(a), 0.045), "HULL", turn=math.degrees(a) + 90, bevel=0)
+    return m
 
 
-MODELS = [crew, crew_down]
+def person(suit: str, down: bool) -> Callable[[], Model]:
+    """A function that build.py can call for one suit, standing or lying down."""
+    def maker() -> Model:
+        return crew(down, suit)
+
+    maker.__name__ = "crew" + (f"_{suit}" if suit else "") + ("_down" if down else "")
+    return maker
+
+
+MODELS = [person(suit, down) for suit in ("", "padded_suit", "runner_frame", "plated_suit") for down in (False, True)] + [landing_pad]

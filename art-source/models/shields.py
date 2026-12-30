@@ -11,14 +11,18 @@ def post(m: Model, lit: bool = True, tall: float = TALL) -> None:
     """What every shield post has: a foot, a mast and a ball on top. The ball is its signature."""
     m.round_base(2.0, sides=8)
     m.lathe([(1.5, 0.3), (1.35, 1.0), (0.55, 1.5), (0.45, tall - 0.9)], (0, 0, 0), ["HULL", "HULL_DARK", "HULL"], sides=8)
+    m.ribs([(1.72, 0.2), (1.45, 1.05), (0.62, 1.55), (0.5, tall - 1.1)], (0, 0, 0), 4, 0.17, start=45)
+    m.bolts(8, 1.75, 0.3, 0.1)
     m.lathe([(0.5, tall - 1.2), (1.05, tall - 0.75), (1.05, tall - 0.35), (0.6, tall), (0, tall + 0.08)], (0, 0, 0),
             ["HULL_DARK", "RUST", "HULL", "HULL"], sides=8)
-    m.box((0.8, 0.12, 0.35), (0, -1.42, 0.5), "LAMP" if lit else "ASH_DARK")
+    m.ribs([(1.07, tall - 0.75), (1.08, tall - 0.35), (0.62, tall + 0.03)], (0, 0, 0), 8, 0.09)
+    m.box((1.0, 0.3, 0.55), (0, -1.42, 0.4), "HULL_DARK", bevel=0.05)
+    m.box((0.8, 0.12, 0.35), (0, -1.58, 0.5), "LAMP" if lit else "ASH_DARK")
 
 
 def shield(name: str = "shield") -> Model:
     """Holds up a shield. Its signature is a ball on a post."""
-    m = Model(name, "defences", 1200)
+    m = Model(name, "defences", 2500)
     post(m)
     return m
 
@@ -36,7 +40,7 @@ def shield_tuned_dome() -> Model:
 
 def shield_wide_dome() -> Model:
     """For a much wider shield: a taller post with four long arms, a great cross from above."""
-    m = Model("shield_wide_dome", "defences", 1200)
+    m = Model("shield_wide_dome", "defences", 2500)
     post(m, tall=5.4)
     for turn in (45, 135, 225, 315):
         a = math.radians(turn)
@@ -57,7 +61,7 @@ def shield_braced_dome() -> Model:
 
 def shield_broken() -> Model:
     """The same wreck for every shield post: the mast has snapped, and its ball lies beside the foot."""
-    m = Model("shield_broken", "defences", 1200)
+    m = Model("shield_broken", "defences", 2500)
     post(m, False)
     m.break_off((0, 0, 1.7), (0.4, -0.5, 1))
     m.tube([(0.6, -0.9, 1.0), (2.2, -2.2, 0.4)], 0.42, "HULL", sides=6, caps=True)

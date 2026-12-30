@@ -38,10 +38,11 @@ Point = tuple[float, float, float]
 class Model:
     """One model, drawn in one call. `meaning` lists the colours with a meaning it may use."""
 
-    def __init__(self, name: str, folder: str, most_triangles: int, meaning: tuple[str, ...] = (), *, grain: float = 1) -> None:
-        """`grain` makes the surface finer, for a model that the game enlarges."""
+    def __init__(self, name: str, folder: str, most_triangles: int, meaning: tuple[str, ...] = (), *, grain: float = 1,
+                 sharp: bool = False) -> None:
+        """`grain` makes the surface finer, for small models. `sharp` leaves every edge uncut, for machines and tiles that repeat."""
         # While `scraped` is true, new parts show bare, bright metal all over, like an edge that slag has scraped.
-        self.scraped = False
+        self.scraped, self.sharp = False, sharp
         self.grain, self.surface, self.longest, self.least_light = grain, None, 2.2, 0.25
         self.name, self.folder, self.most_triangles = name, folder, most_triangles
         self.meaning = set(meaning)
@@ -186,7 +187,7 @@ class Model:
 
     def edge(self, thin: float, colour: str) -> float:
         """How far to cut the edges of a part, from its thinnest side. Small parts and lamps keep sharp edges."""
-        return 0 if thin * self.grain < 0.25 or colour in GLOW else min(max(thin * 0.12, 0.03 / self.grain), 0.09)
+        return 0 if self.sharp or thin * self.grain < 0.25 or colour in GLOW else min(max(thin * 0.12, 0.03 / self.grain), 0.09)
 
     def tube(self, path: list[Point], radius: float, colour: str, *, sides: int = 6, caps: bool = False, bevel: float = 0) -> None:
         """A pipe through every point of a path, with a clean joint at each bend."""
@@ -252,6 +253,26 @@ class Model:
             across, share, wide, long = panel
             half = long / 2 / (high - low).length
             plate((across - 0.5) * width, wide, share - half, share + half, thick - 0.05, thick + 0.09, "RUST", 0.04)
+
+    def ribs(self, rows: list[tuple[float, float]], at: Point, count: int, thick: float = 0.2, *, start: float | None = None,
+             colour: str = "HULL_DARK") -> None:
+        """Ribs up the outside of a round body, along its outline of (radius, height). They cover its corners when `count` is its sides."""
+        for step in range(count):
+            a = math.radians(180 / count if start is None else start) + step * 2 * math.pi / count
+            self.tube([(at[0] + r * math.cos(a), at[1] + r * math.sin(a), at[2] + z) for r, z in rows], thick, colour, sides=4)
+
+    def leaning(self, size: Point, at: Point, *, lean: float = 0.86, ribs: tuple[int, int] = (0, 2), colour: str = "HULL", turn: float = 0) -> None:
+        """A block whose walls lean in, with thick ribs: `ribs` counts those on the front and back, and on each side."""
+        wide, deep, high = size
+        self.box(size, at, colour, narrow=(lean, lean), bevel=0.16, turn=turn)
+        c, d = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+        for around, count, long, away in ((0, ribs[0], wide, deep), (180, ribs[0], wide, deep), (90, ribs[1], deep, wide), (-90, ribs[1], deep, wide)):
+            for step in range(count):
+                along = (step / (count - 1) - 0.5) * (long * 0.8) if count > 1 else 0
+                way = math.radians(around)
+                x, y = math.cos(way) * along + math.sin(way) * away / 2, math.sin(way) * along - math.cos(way) * away / 2
+                self.buttress((at[0] + c * x - d * y, at[1] + d * x + c * y, at[2]), turn + around, high + 0.06,
+                              deep=0.22, lean=away * (1 - lean) / 2, wide=0.36)
 
     def buttress(self, at: Point, turn: float, height: float, *, deep: float = 0.75, lean: float = 0.3, wide: float = 0.38,
                  colour: str = "HULL_DARK") -> None:

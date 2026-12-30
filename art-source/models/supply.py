@@ -99,7 +99,7 @@ def foot(m: Model, x: float, y: float, top: float = BED - 0.2, turn: float = 0) 
 
 
 def belt_straight() -> Model:
-    m = Model("belt_straight", "supply", 100)
+    m = Model("belt_straight", "supply", 150, sharp=True)
     # The bed and its rails stand on two feet that reach below the ground.
     m.box((WIDE, TILE, 0.25), (0, 0, BED - 0.25), "HULL_DARK", top="ASH_DARK")
     for side in (-1, 1):
@@ -113,7 +113,7 @@ def belt_straight() -> Model:
 
 
 def belt_corner(name: str, side: int) -> Model:
-    m = Model(name, "supply", 100)
+    m = Model(name, "supply", 150, sharp=True)
     sweep(m, bend(side), RAILS, RAIL_PAINT, first="HULL_DARK", last="HULL_DARK")
     for place, way in bend(side, start=29, end=68, parts=1):
         arrow(m, place, way)
@@ -155,7 +155,7 @@ def belt_crossing() -> Model:
     Its shape is the hump with rust-coloured sides. One version is enough: turned round, it serves every pair of ways, if the game
     may choose which belt goes over.
     """
-    m = Model("belt_crossing", "supply", 180)
+    m = Model("belt_crossing", "supply", 180, sharp=True)
     sweep(m, ahead((EDGE, 0), (-EDGE, 0)), RAILS, RAIL_PAINT, first="HULL_DARK", last="HULL_DARK")
     bridge(m)
     for y in (1.62, -1.55):
@@ -165,7 +165,7 @@ def belt_crossing() -> Model:
 
 def belt_end() -> Model:
     """In at the back edge. The belt stops at a roller, and a chute between two wide cheeks tips the load over the front edge."""
-    m = Model("belt_end", "supply", 100)
+    m = Model("belt_end", "supply", 150, sharp=True)
     sweep(m, ahead((EDGE, 0), (-0.7, 0)), RAILS, RAIL_PAINT, first="HULL_DARK", last="HULL_DARK")
     arrow(m, (0, 1, 0), (0, -1))
     foot(m, 0, 1)
@@ -178,7 +178,7 @@ def belt_end() -> Model:
 
 def belt_broken() -> Model:
     """In at the back edge, out at the front edge, with a hole between: both ends have buckled into the ground."""
-    m = Model("belt_broken", "supply", 100)
+    m = Model("belt_broken", "supply", 150, sharp=True)
     back = [((0, EDGE, 0), (0, -1)), ((0, 1.5, 0.05), (0, -1)), ((0.2, 0.95, -0.6), (0.35, -1))]
     front = [((-0.25, -1.05, -0.6), (0.4, -1)), ((0, -1.55, 0.2), (-0.1, -1)), ((0, -EDGE, 0), (0, -1))]
     sweep(m, back, RAILS, RAIL_PAINT, first="HULL_DARK", last="HULL_DARK")
@@ -190,7 +190,7 @@ def belt_broken() -> Model:
 
 
 def corner_broken(name: str, side: int) -> Model:
-    m = Model(name, "supply", 100)
+    m = Model(name, "supply", 150, sharp=True)
     back = [*bend(side, end=22, parts=1), ((side * 0.45, 0.75, -0.6), (side * 0.6, -1))]
     front = [((side * 0.95, 0.3, -0.6), (1.0 * side, -0.35)), *bend(side, start=68, parts=1)]
     for path in (back, front):
@@ -212,7 +212,7 @@ def belt_corner_right_broken() -> Model:
 
 def belt_crossing_low_broken() -> Model:
     """A crossing whose low belt is cut: its two ends have dropped into the ground beside the bridge."""
-    m = Model("belt_crossing_low_broken", "supply", 180)
+    m = Model("belt_crossing_low_broken", "supply", 190, sharp=True)
     bridge(m)
     sweep(m, [((0, EDGE, 0), (0, -1)), ((0.1, 1.2, -0.75), (0.2, -1))], RAILS, RAIL_PAINT, first="HULL_DARK", last="HULL_DARK")
     sweep(m, [((-0.1, -1.2, -0.75), (0.2, -1)), ((0, -EDGE, 0), (0, -1))], RAILS, RAIL_PAINT, first="HULL_DARK", last="HULL_DARK")
@@ -223,7 +223,7 @@ def belt_crossing_low_broken() -> Model:
 
 def belt_crossing_high_broken() -> Model:
     """A crossing whose bridge is cut: two torn ramps end in the air, and the low belt runs on between them."""
-    m = Model("belt_crossing_high_broken", "supply", 180)
+    m = Model("belt_crossing_high_broken", "supply", 180, sharp=True)
     sweep(m, ahead((EDGE, 0), (-EDGE, 0)), RAILS, RAIL_PAINT, first="HULL_DARK", last="HULL_DARK")
     paint = ["RUST", *RAIL_PAINT[1:-1], "RUST"]
     sweep(m, [((-EDGE, 0, 0), (1, 0)), ((-1.35, 0, 0.95), (1, 0.25))], RAILS, paint, first="HULL_DARK", last="ASH_DARK")
@@ -244,7 +244,7 @@ def collar(m: Model, y: float) -> None:
 
 def pipe_straight() -> Model:
     """Joins the back and front edges. A narrow, dark strip of loose ground with the back of a pale pipe along its middle."""
-    m = Model("pipe_straight", "supply", 100)
+    m = Model("pipe_straight", "supply", 150, sharp=True)
     sweep(m, ahead((EDGE, 0), (-EDGE, 0)), TRENCH, TRENCH_PAINT, first="ASH_DARK", last="ASH_DARK")
     collar(m, 0)
     return m
@@ -252,14 +252,14 @@ def pipe_straight() -> Model:
 
 def pipe_corner() -> Model:
     """Joins the back edge and the left edge (+X). Turned round, it fits every bend."""
-    m = Model("pipe_corner", "supply", 100)
+    m = Model("pipe_corner", "supply", 150, sharp=True)
     sweep(m, bend(1), TRENCH, TRENCH_PAINT, first="ASH_DARK", last="ASH_DARK")
     return m
 
 
 def pipe_crossing() -> Model:
     """Two pipes that do not mix. The one from back to front stays on top under a long clamp, and the other one dives below it."""
-    m = Model("pipe_crossing", "supply", 100)
+    m = Model("pipe_crossing", "supply", 150, sharp=True)
     sweep(m, ahead((EDGE, 0), (-EDGE, 0)), TRENCH, TRENCH_PAINT, first="ASH_DARK", last="ASH_DARK")
     for side in (-1, 1):
         way = (-side, 0)
@@ -272,7 +272,7 @@ def pipe_crossing() -> Model:
 
 def pipe_end() -> Model:
     """In at the back edge. The pipe rises out of a block, bends to the front edge, and has a big valve wheel on top."""
-    m = Model("pipe_end", "supply", 100)
+    m = Model("pipe_end", "supply", 150, sharp=True)
     sweep(m, ahead((EDGE, 0), (0.9, 0)), TRENCH, TRENCH_PAINT, first="ASH_DARK")
     m.box((1.9, 1.9, 1.6), (0, 0.2, -1.0), "HULL_DARK")
     m.tube([(0, 0.2, 0.5), (0, 0.2, 1.3), (0, -1.7, 1.3)], 0.4, "HULL")
@@ -284,7 +284,7 @@ def pipe_end() -> Model:
 
 def pipe_broken() -> Model:
     """Joins the back and front edges, with a black hole between where the torn ends of the pipe stick up."""
-    m = Model("pipe_broken", "supply", 100)
+    m = Model("pipe_broken", "supply", 150, sharp=True)
     m.drum(1.45, 1.05, (0, 0, -1.0), "ASH_DARK", sides=7)
     for side in (-1, 1):
         way = (0, -side)
@@ -310,14 +310,14 @@ def eight(size: float) -> list[tuple[float, float]]:
 
 def road_middle() -> Model:
     """The middle of every road tile. The game adds an arm for each neighbour that has a road."""
-    m = Model("road_middle", "supply", 100)
+    m = Model("road_middle", "supply", 150, sharp=True)
     slabs(m, eight(ROAD), eight(ROAD - 0.18), HIGH)
     return m
 
 
 def arm(name: str, reach: float, high: float) -> Model:
     """From under the middle to the front, `reach` metres away. It is a little lower than the middle, so that no two faces fight."""
-    m = Model(name, "supply", 100)
+    m = Model(name, "supply", 150, sharp=True)
     side = ROAD * math.tan(math.pi / 8) + 0.55
     near = -ROAD + 0.35
     slabs(m, [(-side, near), (-side, -reach), (side, -reach), (side, near)],
@@ -337,7 +337,7 @@ def road_arm_corner() -> Model:
 
 def road_broken() -> Model:
     """The middle of a tile with a hole in it. It fits every direction: a black crater with slabs that stand up round it."""
-    m = Model("road_broken", "supply", 100)
+    m = Model("road_broken", "supply", 150, sharp=True)
     m.drum(ROAD + 0.1, HIGH + 0.02 - SKIRT, (0, 0, SKIRT), "ASH_DARK", sides=8, turn=22.5)
     for turn, out, size in ((15, 1.35, 1.2), (140, 1.3, 1.35), (255, 1.4, 1.1)):
         x, y = out * math.cos(math.radians(turn)), out * math.sin(math.radians(turn))
@@ -351,7 +351,7 @@ def belt_over_road() -> Model:
 
     It stands on a road tile. The belt runs from the back to the front, and the road may run any way.
     """
-    m = Model("belt_over_road", "supply", 180)
+    m = Model("belt_over_road", "supply", 180, sharp=True)
     sweep(m, ahead((EDGE, 0), (-EDGE, 0)), RAILS, RAIL_PAINT, first="HULL_DARK", last="HULL_DARK")
     deck = [(-EDGE, 0.0), (EDGE, 0.0), (EDGE, 0.16), (1.2, 1.3), (-1.2, 1.3), (-EDGE, 0.16)]
     for y in (-0.62, 0.62):

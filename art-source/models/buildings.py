@@ -13,36 +13,43 @@ def assembly_shop(lit: int = 1) -> Model:
 
     `lit` says how many roof windows have light: 1 for a new building, 3 once people live there.
     """
-    m = Model("assembly_shop", "buildings", 1200)
+    m = Model("assembly_shop", "buildings", 2500)
     m.base(11.6, 11.6, cut=1.4)
     # The hall. Its roof is what tells it apart from far away.
-    m.box((6.6, 6.4, 3.0), (-1.9, 1.7, 0.3), "HULL", bevel=0.18)
-    m.box((6.8, 6.6, 0.5), (-1.9, 1.7, 0.9), "RUST")
+    m.leaning((7.0, 6.8, 3.0), (-1.9, 1.7, 0.3), lean=0.92, ribs=(0, 3))
     for step in range(3):
         y = -0.35 + step * 2.05
         m.slab([(y - 1.0, 3.2), (y + 1.0, 3.2), (y + 1.0, 3.5), (y - 0.75, 5.0), (y - 1.0, 5.0)], 6.2, (-1.9, 0, 0), "HULL", top="HULL_DARK")
-        m.box((6.2, 0.25, 0.12), (-1.9, y - 0.88, 5.0), "HULL_LIGHT")
+        m.scraped = True
+        m.box((6.3, 0.3, 0.14), (-1.9, y - 0.88, 4.98), "HULL", bevel=0)
+        m.scraped = False
+        for x in (-4.6, -1.9, 0.8):
+            m.slab([(y + 1.02, 3.45), (y + 1.02, 3.7), (y - 0.78, 5.22), (y - 0.78, 4.97)], 0.3, (x, 0, 0), "HULL_DARK")
+        if step == 1:
+            m.slab([(y + 0.75, 3.7), (y + 0.75, 3.82), (y - 0.45, 4.84), (y - 0.45, 4.72)], 1.4, (-1.9, 0, 0), "RUST")
         m.box((5.2, 0.12, 0.6), (-1.9, y - 1.02, 4.0), "LAMP" if step < lit else "ASH_DARK")
     # Where goods come in: a wide door under a hood.
     m.box((3.0, 1.6, 2.2), (-1.9, -2.1, 0.3), "HULL", bevel=0.15)
     m.box((2.0, 0.2, 1.3), (-1.9, -2.85, 0.35), "ASH_DARK")
-    m.box((2.0, 0.24, 0.22), (-1.9, -2.86, 1.75), "HULL_LIGHT")
+    m.box((2.0, 0.24, 0.22), (-1.9, -2.86, 1.75), "HULL")
     # Tanks.
     for y, radius, height in ((-3.0, 1.75, 2.9), (1.0, 1.75, 3.7)):
         middle, band = height * 0.5, radius + 0.12
         m.lathe([(radius, 0.3), (radius, middle), (band, middle), (band, middle + 0.4), (radius, middle + 0.4),
                  (radius, height), (radius * 0.55, height + 0.55), (0, height + 0.7)],
-                (3.6, y, 0), ["HULL", "RUST", "RUST", "RUST", "HULL", "HULL_DARK", "HULL_DARK"], sides=14)
+                (3.6, y, 0), ["HULL", "HULL_DARK", "HULL_DARK", "HULL_DARK", "HULL", "HULL_DARK", "HULL_DARK"], sides=10)
+        m.ribs([(radius + 0.05, 0.3), (radius + 0.05, height), (radius * 0.6, height + 0.55)], (3.6, y, 0), 5, 0.18, start=18)
     # The chimney, with a dark mouth.
     m.lathe([(1.15, 0.3), (0.85, 1.6), (0.62, 7.0), (0.8, 7.0), (0.8, 7.7), (0.5, 7.7), (0.5, 7.2), (0, 7.2)], (3.5, 4.3, 0),
-            ["HULL_DARK", "HULL", "RUST", "RUST", "HULL", "ASH_DARK", "ASH_DARK"], sides=10)
+            ["HULL_DARK", "HULL", "RUST", "RUST", "HULL", "ASH_DARK", "ASH_DARK"], sides=8)
+    m.ribs([(1.2, 0.3), (0.9, 1.6), (0.66, 6.9)], (3.5, 4.3, 0), 4, 0.14, start=45)
     # Pipes from the hall to the tanks and on to the chimney.
     m.tube([(1.2, -0.2, 2.3), (2.4, -0.2, 2.3), (2.4, -1.6, 2.3), (3.0, -2.2, 2.3)], 0.24, "HULL_DARK")
     m.tube([(1.2, 3.6, 2.6), (2.2, 3.6, 2.6), (2.8, 4.1, 2.6)], 0.32, "HULL_DARK")
     m.tube([(3.6, -3.0, 3.2), (3.6, -3.0, 4.6), (3.6, 1.0, 4.6), (3.6, 1.0, 4.0)], 0.2, "HULL")
     # Crates.
-    m.box((1.2, 1.2, 0.9), (-4.6, -3.9, 0.3), "HULL", top="RUST", turn=12)
-    m.box((0.9, 0.9, 0.7), (-3.3, -4.6, 0.3), "HULL", turn=-18)
+    m.box((1.2, 1.2, 0.9), (-4.6, -3.9, 0.3), "HULL", top="RUST", turn=12, bevel=0)
+    m.box((0.9, 0.9, 0.7), (-3.3, -4.6, 0.3), "HULL", turn=-18, bevel=0)
     return m
 
 
@@ -124,11 +131,11 @@ def bit(m: Model, size: float, tip: float) -> None:
     screw(m, size, tip, tip + 2.9, 2.6)
 
 
-def tripod_leg(m: Model, way: float) -> None:
+def tripod_leg(m: Model, way: float, bolted: bool) -> None:
     """A square beam from its foot up to the point, with a foot plate, a collar and a piston on its inner side."""
     m.box((1.35, 1.35, 0.75 + FOOTING), spot(way, 2.9, -FOOTING), "HULL_DARK", turn=way, bevel=0.12)
     x, y, _ = spot(way, 2.9, 0)
-    for dx, dy in ((0.48, 0.48), (0.48, -0.48), (-0.48, 0.48), (-0.48, -0.48)):
+    for dx, dy in ((0.48, 0.48), (0.48, -0.48), (-0.48, 0.48), (-0.48, -0.48)) if bolted else ():
         c, d = math.cos(math.radians(way)), math.sin(math.radians(way))
         m.drum(0.11, 0.1, (x + dx * c - dy * d, y + dx * d + dy * c, 0.75), "HULL", sides=6)
     foot, top = Vector(spot(way, 2.9, 0.6)), Vector(spot(way, 0.3, 6.6))
@@ -144,12 +151,15 @@ def tripod_leg(m: Model, way: float) -> None:
     m.tube([tuple(Vector(along(0.36)) + inner), tuple(Vector(along(0.56)) + inner * 0.8)], 0.1, "HULL_LIGHT", sides=6)
 
 
-def drill(lit: bool = True) -> Model:
-    """Digs any deposit. Its shape is a tripod that comes to a point over a round hole, with a great screw hanging in it."""
+def drill(lit: bool = True, *, bolted: bool = True) -> Model:
+    """Digs any deposit. Its shape is a tripod that comes to a point over a round hole, with a great screw hanging in it.
+
+    An upgraded one leaves out the bolts on its feet (`bolted`), to stay within its triangles.
+    """
     m = Model("drill", "buildings", 2500)
     pit(m, 3.0, 2.1)
     for way in (-28, 90, 208):
-        tripod_leg(m, way)
+        tripod_leg(m, way, bolted)
     # The head: a heavy hood with its corners cut off, painted, with one lit strip.
     m.slab([(-1.05, -1.5), (1.05, -1.5), (1.5, -1.05), (1.5, 1.05), (1.05, 1.5), (-1.05, 1.5), (-1.5, 1.05), (-1.5, -1.05)], 0.35, (0, 0, 5.35), "HULL", along="z", bevel=0.07)
     m.box((2.65, 2.65, 1.2), (0, 0, 5.68), "RUST", narrow=(0.66, 0.66), bevel=0.2)
@@ -197,14 +207,14 @@ def drill_faster() -> Model:
 def motor(m: Model, way: float, long: float) -> None:
     """A motor that sticks out from the top of the drill."""
     x, y, z = spot(way, long / 2 + 0.3, 6.6)
-    m.drum(0.95, long, (x, y, z), "HULL", sides=8, axis="x", turn=way)
+    m.drum(0.95, long, (x, y, z), "HULL", sides=8, axis="x", turn=way, bevel=0)
     x, y, z = spot(way, long + 0.4, 6.6)
-    m.drum(1.12, 0.45, (x, y, z), "RUST", sides=8, axis="x", turn=way)
+    m.drum(1.12, 0.45, (x, y, z), "RUST", sides=8, axis="x", turn=way, bevel=0)
 
 
 def drill_fastest() -> Model:
     """Second upgrade: three long motors between the legs, a star from above."""
-    m = drill()
+    m = drill(bolted=False)
     m.name = "drill_fastest"
     for way in (31, 149, 270):
         motor(m, way, 2.5)
@@ -213,32 +223,32 @@ def drill_fastest() -> Model:
 
 def drill_armoured() -> Model:
     """Second upgrade: thick plates close the tripod to a blunt pyramid. Only the front is open, for the chute."""
-    m = drill()
+    m = drill(bolted=False)
     m.name = "drill_armoured"
     motor(m, 0, 1.2)
     motor(m, 180, 1.2)
     for way in (31, 149, 213, 327):
         x, y, _ = spot(way, 3.3, 0)
         m.slab([(-0.35, -FOOTING), (0.35, -FOOTING), (0.35, 1.2), (-1.7, 5.4), (-2.3, 5.4), (-0.35, 1.2)], 2.9 if way < 180 else 1.5,
-               (x, y, 0), "HULL", top="HULL_DARK", turn=way - 90)
+               (x, y, 0), "HULL", top="HULL_DARK", turn=way - 90, bevel=0)
     return m
 
 
 def deep_drill(lit: bool = True) -> Model:
     """Digs slowly for ever. The drill's big sister: four thick legs hold up a heavy motor house, so it is widest at the top."""
-    m = Model("deep_drill", "buildings", 1200)
+    m = Model("deep_drill", "buildings", 2500)
     pit(m, 3.3, 2.2)
     for x in (-1, 1):
         for y in (-1, 1):
             m.box((1.5, 1.5, 0.75 + FOOTING), (x * 2.9, y * 2.6, -FOOTING), "HULL_DARK")
-            m.box((1.0, 1.0, 4.2), (x * 2.9, y * 2.6, 0.7), "HULL", shift=(-x * 0.9, -y * 1.1))
+            m.box((1.15, 1.15, 4.2), (x * 2.9, y * 2.6, 0.7), "HULL", shift=(-x * 0.9, -y * 1.1), narrow=(0.85, 0.85), bevel=0.14)
     # The motor house, with a great drum across it.
-    m.box((5.2, 4.0, 1.5), (0, 0, 4.6), "HULL", top="HULL_DARK", bevel=0.2)
-    m.box((5.35, 4.15, 0.4), (0, 0, 4.8), "RUST")
-    m.drum(1.25, 4.0, (0, 0.2, 6.2), "HULL", sides=10, axis="x")
+    m.leaning((5.7, 4.5, 1.6), (0, 0, 4.6), lean=0.8, ribs=(0, 2))
+    m.box((3.4, 0.14, 0.5), (0, -2.17, 4.72), "RUST")
+    m.drum(1.25, 4.0, (0, 0.2, 6.2), "HULL", sides=8, axis="x")
     for x in (-1.9, 0, 1.9):
-        m.drum(1.45, 0.5, (x, 0.2, 6.2), "RUST" if x else "HULL_DARK", sides=10, axis="x")
-    m.box((3.0, 0.15, 0.45), (0, -2.05, 5.35), "LAMP" if lit else "ASH_DARK")
+        m.drum(1.45, 0.5, (x, 0.2, 6.2), "HULL_DARK" if x else "RUST", sides=8, axis="x")
+    m.box((3.0, 0.3, 0.42), (0, -2.0, 5.4), "LAMP" if lit else "ASH_DARK")
     m.drum(0.75, 3.0, (0, 0, 2.2), "HULL_DARK", sides=8)
     bit(m, 1.7, 0.6)
     return m
@@ -306,7 +316,8 @@ def workshop_powder(lit: bool = True) -> Model:
 def mill(m: Model, x: float) -> None:
     """A round mill in a front corner of the powder workshop. It is what makes it faster."""
     m.lathe([(0.95, -0.5), (0.95, 3.6), (1.1, 3.6), (1.1, 4.1), (0.5, 4.7), (0, 4.7)], (x, -2.55, 0),
-            ["HULL_DARK", "RUST", "RUST", "HULL", "HULL_DARK"], sides=8)
+            ["HULL_DARK", "HULL_DARK", "RUST", "HULL", "HULL_DARK"], sides=8)
+    m.ribs([(0.98, 0.3), (0.98, 3.6)], (x, -2.55, 0), 4, 0.14, start=22.5)
 
 
 def workshop_powder_faster() -> Model:
@@ -320,14 +331,15 @@ def workshop_powder_faster() -> Model:
 
 def workshop_powder_double() -> Model:
     """Second upgrade, for two batches at once: two funnels side by side, and the mills."""
-    m = Model("workshop_powder_double", "buildings", 1200)
+    m = Model("workshop_powder_double", "buildings", 2500)
     powder_yard(m)
-    m.box((5.0, 4.0, 2.4), (0, 0.3, 0.3), "HULL_DARK", bevel=0.15)
-    gate(m, -1.6, True, height=2.1)
+    m.leaning((5.0, 4.4, 2.5), (0, 0.4, 0.3), ribs=(0, 3))
+    gate(m, -1.6, True, height=2.3)
     for side in (-1, 1):
         mill(m, side * 2.75)
         m.lathe([(0.8, 2.6), (0.8, 3.3), (1.85, 5.2), (1.85, 5.8), (1.5, 5.8), (0.5, 4.4), (0, 4.4)], (side * 1.92, 0.9, 0),
-                ["HULL_DARK", "HULL", "RUST", "HULL", "ASH_DARK", "ASH_DARK"], sides=12)
+                ["HULL_DARK", "HULL", "RUST", "HULL", "ASH_DARK", "ASH_DARK"], sides=8)
+        m.ribs([(0.83, 3.25), (1.88, 5.15), (1.9, 5.75)], (side * 1.92, 0.9, 0), 8, 0.12)
     return m
 
 
@@ -336,7 +348,8 @@ def workshop_powder_sparing() -> Model:
     m = workshop_powder()
     m.name = "workshop_powder_sparing"
     m.lathe([(2.5, 5.9), (2.2, 6.6), (1.2, 7.1), (0.45, 7.2), (0.45, 7.6), (0, 7.6)], (0, 0.6, 0),
-            ["HULL", "HULL", "HULL_DARK", "RUST", "RUST"], sides=14)
+            ["HULL", "HULL", "HULL_DARK", "RUST", "RUST"], sides=8)
+    m.ribs([(2.52, 5.95), (2.23, 6.62), (1.22, 7.12)], (0, 0.6, 0), 8, 0.12)
     for side in (-1, 1):
         mill(m, side * 2.75)
         m.tube([(side * 1.2, -0.2, 6.9), (side * 2.75, -1.9, 6.6), (side * 2.75, -2.55, 4.5)], 0.42, "RUST")
@@ -345,27 +358,35 @@ def workshop_powder_sparing() -> Model:
 
 def workshop_powder_broken() -> Model:
     """It blew up: the walls stand round a black hole, and the funnel lies on its side."""
-    m = Model("workshop_powder_broken", "buildings", 1200)
+    m = Model("workshop_powder_broken", "buildings", 2500)
     powder_yard(m)
-    m.box((4.2, 4.0, 2.4), (0, 0.3, 0.3), "HULL_DARK")
-    gate(m, -1.6, False, height=2.1)
+    m.leaning((4.5, 4.3, 2.4), (0, 0.35, 0.3), ribs=(0, 3))
+    gate(m, -1.6, False, height=2.3)
     m.break_off((0, 0, 1.3), (0.25, -0.3, 1))
-    m.drum(0.8, 2.3, (1.3, -0.9, 2.0), "HULL", upper=2.1, sides=12, axis="y", turn=40)
-    m.drum(1.8, 0.1, (2.04, -1.78, 2.0), "ASH_DARK", sides=12, axis="y", turn=40)
+    m.drum(0.8, 2.3, (1.3, -0.9, 2.0), "HULL", upper=2.1, sides=8, axis="y", turn=40)
+    m.drum(1.8, 0.1, (2.04, -1.78, 2.0), "ASH_DARK", sides=8, axis="y", turn=40)
     m.rubble([(-1.6, 1.4, 1.6), (-2.5, -2.5, 1.5), (0.2, 2.7, 1.2)], "HULL_DARK", z=0.6)
     return m
 
 
 def workshop_cable(lit: bool = True) -> Model:
     """Draws copper into cable. Its shape is a giant reel lying across the roof, like a letter H from above."""
-    m = Model("workshop_cable", "buildings", 1200)
+    m = Model("workshop_cable", "buildings", 2500)
     m.base(WIDE, WIDE)
-    m.box((6.0, 4.6, 2.3), (0, 1.1, 0.3), "HULL_DARK", bevel=0.15)
-    gate(m, -1.1, lit, height=2.1)
+    m.leaning((6.6, 4.9, 2.4), (0, 1.0, 0.3), lean=0.9, ribs=(0, 3))
+    gate(m, -1.2, lit, height=2.3)
     for x in (-2.75, 2.75):
-        m.drum(2.6, 0.55, (x, 1.0, 4.6), "HULL", sides=14, axis="x")
-        m.drum(0.7, 0.75, (x, 1.0, 4.6), "HULL_DARK", sides=8, axis="x")
+        m.drum(2.6, 0.5, (x, 1.0, 4.6), "HULL", sides=12, axis="x", bevel=0.09)
+        m.drum(0.75, 0.8, (x, 1.0, 4.6), "RUST", sides=8, axis="x", bevel=0.08)
+        for way in range(6):
+            a = math.radians(way * 60 + 15)
+            m.tube([(x, 1.0 + 0.7 * math.cos(a), 4.6 + 0.7 * math.sin(a)), (x, 1.0 + 2.35 * math.cos(a), 4.6 + 2.35 * math.sin(a))], 0.36, "HULL_DARK", sides=4)
+        # A cradle holds the reel.
+        m.slab([(-1.2, 2.5), (3.2, 2.5), (2.2, 3.6), (-0.2, 3.6)], 0.8, (x, 0, 0), "HULL_DARK", bevel=0.1)
     m.drum(1.65, 5.0, (0, 1.0, 4.6), "RUST", sides=12, axis="x")
+    # Dark straps hold the wound cable.
+    for x in (-1.3, 1.3):
+        m.drum(1.74, 0.35, (x, 1.0, 4.6), "HULL_DARK", sides=12, axis="x")
     return m
 
 
@@ -383,13 +404,14 @@ def workshop_cable_broken() -> Model:
 
 def workshop_glass(lit: bool = True) -> Model:
     """Melts sand to glass. Its shape is a round beehive kiln with a short, fat flue."""
-    m = Model("workshop_glass", "buildings", 1200)
+    m = Model("workshop_glass", "buildings", 2500)
     m.round_base(WIDE / 2)
     gate(m, -1.5, lit, height=2.0)
     m.lathe([(0, 0.32), (3.3, 0.32), (3.3, 1.5), (3.45, 1.5), (3.45, 1.95), (3.2, 1.95), (2.75, 3.2), (1.95, 4.2), (1.1, 4.75),
              (1.0, 5.8), (1.25, 5.8), (1.25, 6.3), (0.8, 6.3), (0.8, 5.6), (0, 5.6)], (0, 0.3, 0),
-            ["HULL", "HULL", "RUST", "RUST", "RUST", "HULL", "HULL", "HULL", "HULL_DARK", "RUST", "RUST", "HULL", "ASH_DARK", "ASH_DARK"],
-            sides=14)
+            ["HULL", "HULL", "HULL_DARK", "HULL_DARK", "HULL_DARK", "HULL", "HULL", "HULL", "HULL_DARK", "RUST", "RUST", "HULL", "ASH_DARK", "ASH_DARK"],
+            sides=10)
+    m.ribs([(3.4, 0.32), (3.35, 1.9), (2.85, 3.2), (2.05, 4.22), (1.15, 4.8)], (0, 0.3, 0), 10, 0.2)
     return m
 
 
@@ -407,14 +429,14 @@ def workshop_glass_broken() -> Model:
 
 def pump_house(m: Model, lit: bool) -> None:
     m.base(WIDE, 6.0, cut=1.2)
-    m.box((3.4, 2.2, 1.7), (-0.6, 1.5, 0.3), "HULL_DARK", bevel=0.15)
-    m.box((2.2, 0.8, 0.9), (-0.7, -2.4, 0.3), "HULL")
-    m.box((1.6, 0.12, 0.4), (-0.7, -2.82, 0.6), "LAMP" if lit else "ASH_DARK")
+    m.leaning((3.9, 2.5, 1.9), (-0.6, 1.5, 0.3), ribs=(0, 2))
+    m.box((2.4, 0.9, 0.95), (-0.7, -2.4, 0.3), "HULL", narrow=(0.85, 0.8), bevel=0.1)
+    m.box((1.5, 0.2, 0.4), (-0.7, -2.8, 0.6), "LAMP" if lit else "ASH_DARK")
 
 
 def pump(lit: bool = True) -> Model:
     """Lifts meltwater or molten slag. Its shape is a big spoked wheel that faces the front, and a fat pipe bent into the ground."""
-    m = Model("pump", "buildings", 1200)
+    m = Model("pump", "buildings", 2500)
     pump_house(m, lit)
     x, y, z = -0.7, -1.0, 4.0
     hoop(m, 3.1, 2.4, 0.6, (x, y, z), "HULL", parts=12)
@@ -433,7 +455,7 @@ def pump(lit: bool = True) -> Model:
 
 def pump_broken() -> Model:
     """The wheel has come off and lies in pieces, and the pipe is torn open."""
-    m = Model("pump_broken", "buildings", 1200)
+    m = Model("pump_broken", "buildings", 2500)
     pump_house(m, False)
     m.tube([(0.6, 1.5, 1.4), (2.9, 1.5, 1.4), (2.9, -1.5, 1.4), (2.9, -1.5, -1.0)], 0.65, "HULL", sides=8)
     m.break_off((0, 0, 1.6), (0.25, -0.15, 1))

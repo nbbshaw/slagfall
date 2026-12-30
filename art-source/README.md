@@ -148,11 +148,9 @@ All models share one material and two tiny textures: `palette.png` for paint and
 
 Colours listed under `glow` give off light and show their exact colour in any lighting. Set `join` for a model made of several parts that never move on their own, so that it takes one draw call.
 
-[`build_crews.py`](build_crews.py) builds the crews and the low landing pad from plain shapes instead of a pack.
-
 ### Models made in Blender
 
-Slagfall's own buildings and devices are built in Blender by the scripts in [`models/`](models), so anyone can change one and get the same file as everybody else.
+Slagfall's own crews, buildings and devices are built in Blender by the scripts in [`models/`](models), so anyone can change one and get the same file as everybody else.
 
 1. Install Blender as a Python module, in a virtual environment outside this repository: `pip install bpy==5.3.1 numpy pillow`. It needs Python 3.13 and about 1 GB.
 2. Add a function to one of the files, and to its `MODELS` list. [`kit.py`](models/kit.py) has the shapes, and explains the directions.

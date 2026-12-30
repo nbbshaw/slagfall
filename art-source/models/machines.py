@@ -17,7 +17,7 @@ LIGHTS = {"working": "MACHINE", "turned": "LAMP", "dark": "ASH_DARK"}
 def begin(name: str, folder: str, most_triangles: int, state: str) -> tuple[Model, str]:
     """An empty model and the colour of its lights. Only a working one may use MACHINE."""
     ending = "_turned" if state == "turned" else ""
-    return Model(name + ending, folder, most_triangles, ("MACHINE",) if state == "working" else ()), LIGHTS[state]
+    return Model(name + ending, folder, most_triangles, ("MACHINE",) if state == "working" else (), sharp=True), LIGHTS[state]
 
 
 def floor(m: Model, outline: list[tuple[float, float]]) -> None:
@@ -42,7 +42,7 @@ def our_sign(m: Model, at: Point, size: float = 1) -> None:
 
 def depot(state: str = "working") -> Model:
     """Sends out haulers. Signature: one long wedge roof with three open bays, and three ramps like the teeth of a fork."""
-    m, light = begin("depot", "sites", 1200, state)
+    m, light = begin("depot", "sites", 2500, state)
     floor(m, both([(5.6, -2.4), (5.6, 4.2), (4.4, 5.6)]))
     # The ramps stand alone in front, so that the ground shows between them.
     for x in (-3.6, 0, 3.6):
@@ -82,7 +82,7 @@ def depot_broken() -> Model:
 
 def guard_post(state: str = "working") -> Model:
     """Sends out sentries. Signature: a tall, narrow blade of a tower on a small star of spikes."""
-    m, light = begin("guard_post", "sites", 1200, state)
+    m, light = begin("guard_post", "sites", 2500, state)
     star = [(math.cos(a * math.pi / 4), math.sin(a * math.pi / 4)) for a in range(8)]
     floor(m, [(x * r, y * r) for (x, y), r in zip(star, (2.1, 4.8) * 4, strict=True)])
     # Four fins hold the tower up.
@@ -119,7 +119,7 @@ def guard_post_broken() -> Model:
 
 def repair_bay(state: str = "working") -> Model:
     """Mends machines. Signature: a crane that arches over an open floor, with a claw hanging from it."""
-    m, light = begin("repair_bay", "sites", 1200, state)
+    m, light = begin("repair_bay", "sites", 2500, state)
     floor(m, both([(2.2, -3.6), (3.6, -5.8), (5.8, -4.4), (5.8, 4.6), (4.2, 5.6)]))
     # The arch.
     m.slab(both([(5.8, 0.3), (5.0, 4.6), (1.8, 7.3)]) + both([(4.2, 0.3), (3.7, 4.0), (1.3, 5.9)])[::-1],
@@ -160,7 +160,7 @@ def repair_bay_broken() -> Model:
 
 def factory(state: str = "working") -> Model:
     """The main site. Signature: a crown of blades that fans out over a stepped tower with a wide, dark mouth."""
-    m, light = begin("factory", "sites", 1200, state)
+    m, light = begin("factory", "sites", 2500, state)
     floor(m, both([(2.6, -5.8), (5.9, -3.4), (5.9, 4.4), (3.0, 5.8)]))
     # Two steps and the top.
     m.box((9.8, 7.0, 2.3), (0, 0.4, 0.3), "HULL_DARK", narrow=(0.86, 0.84), shift=(0, 0.2))
@@ -216,7 +216,7 @@ def topple(m: Model, name: str, degrees: float, axis: str, move: Point) -> Model
 
 def sentry(state: str = "working") -> Model:
     """Guards a post. Signature: it stands upright, a tall blade on four jointed legs, with one eye slit."""
-    m, light = begin("sentry", "machines", 500, state)
+    m, light = begin("sentry", "machines", 1000, state)
     for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
         m.tube([(x * 0.25, y * 0.2, 1.4), (x * 0.75, y * 0.6, 1.5), (x * 0.95, y * 0.85, 0)], 0.16, "ASH_DARK", sides=4, caps=True)
     m.box((0.6, 0.6, 0.5), (0, 0, 1.15), "RUST", narrow=(1.3, 1.3))
@@ -243,7 +243,7 @@ def sentry_dark() -> Model:
 
 def hauler(state: str = "working") -> Model:
     """Carries slag home. Signature: long and low, a wedge at the front and an open bed with claws at the back."""
-    m, light = begin("hauler", "machines", 500, state)
+    m, light = begin("hauler", "machines", 1000, state)
     for x in (-0.85, 0.85):
         m.slab([(-1.5, 0), (-1.9, 0.45), (-1.4, 0.7), (1.5, 0.7), (1.9, 0.45), (1.5, 0)], 0.45, (x, 0, 0), "ASH_DARK")
     m.slab([(-2.1, 0.25), (-0.3, 1.25), (0.1, 1.25), (0.1, 0.25)], 1.3, (0, 0, 0), "HULL_DARK")
@@ -277,7 +277,7 @@ def hauler_dark() -> Model:
 
 def mender(state: str = "working") -> Model:
     """Repairs the factory. Signature: a small spider, legs splayed all round, with a long arm folded over its back."""
-    m, light = begin("mender", "machines", 500, state)
+    m, light = begin("mender", "machines", 1000, state)
     for turn in (20, 60, 120, 160, 200, 240, 300, 340):
         x, y = math.cos(math.radians(turn)), math.sin(math.radians(turn))
         m.tube([(x * 0.2, y * 0.2, 0.6), (x * 0.8, y * 0.8, 0.95), (x * 1.3, y * 1.3, 0)], 0.13, "ASH_DARK",

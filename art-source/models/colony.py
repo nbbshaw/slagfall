@@ -25,12 +25,13 @@ def mine_pit(m: Model) -> None:
     """A stepped bowl. Its rim stands above the ground, because the land under a building is not cut open."""
     m.lathe([(5.9, -FOOTING), (5.6, 1.7), (4.7, 1.7), (4.5, 1.15), (3.7, 1.15), (3.5, 0.6), (2.6, 0.6), (2.4, 0.12), (0, 0.12)],
             (0, 0, 0),
-            ["HULL_DARK", "HULL", "HULL_DARK", "HULL_DARK", "ASH_DARK", "HULL_DARK", "ASH_DARK", "ASH_DARK"], sides=14)
+            ["HULL_DARK", "HULL", "HULL_DARK", "HULL_DARK", "ASH_DARK", "HULL_DARK", "ASH_DARK", "ASH_DARK"], sides=10)
+    m.ribs([(6.0, -0.5), (5.72, 1.72), (4.75, 1.82)], (0, 0, 0), 10, 0.3)
 
 
 def colony_mine(lit: bool = True) -> Model:
     """Digs metal. Its shape is a wide, stepped pit with a lopsided headframe on its back rim that holds up a winding wheel."""
-    m = Model("colony_mine", FOLDER, 1200)
+    m = Model("colony_mine", FOLDER, 6000)
     winding_house(m, lit)
     for y in (3.4, 5.0):
         m.tube([(-4.0, y, 2.4), (1.0, y, 6.2)], 0.36, "HULL", caps=True)
@@ -38,15 +39,16 @@ def colony_mine(lit: bool = True) -> Model:
     m.box((1.2, 2.6, 0.8), (1.0, 4.2, 5.8), "HULL_DARK")
     winding_wheel(m, (1.1, 2.8, 6.1), "y")
     m.tube([(-0.7, 2.8, 6.1), (-0.7, 0.2, 0.1)], 0.14, "HULL", sides=4)
-    m.box((1.3, 1.3, 1.1), (-0.7, 0.2, 0.7), "RUST", bevel=0.12)
+    m.box((1.3, 1.3, 1.1), (-0.7, 0.2, 0.7), "RUST", narrow=(1.15, 1.15), bevel=0.14)
     mine_pit(m)
     return m
 
 
 def winding_house(m: Model, lit: bool) -> None:
-    m.box((3.0, 4.0, 2.8), (-4.2, 3.0, 0.6), "HULL", top="HULL_DARK", bevel=0.2)
-    m.box((3.15, 4.15, 0.4), (-4.2, 3.0, 2.0), "RUST")
-    m.box((1.7, 0.14, 0.5), (-4.2, 0.96, 2.6), lamp(lit))
+    m.leaning((3.4, 4.3, 2.5), (-4.2, 3.0, 0.6), lean=0.88, ribs=(0, 3))
+    m.armour(3.5, (0.75, 3.05), (5.2, 5.0), (-4.2, 0), ribs=3, panel=(0.32, 0.45, 0.95, 1.7))
+    m.slab([(1.35, 3.0), (4.9, 3.0), (4.9, 4.75)], 2.9, (-4.2, 0, 0), "HULL_DARK")
+    m.box((1.7, 0.3, 0.6), (-4.2, 0.98, 2.1), lamp(lit))
 
 
 def winding_wheel(m: Model, at: Point, along: str, keep: range | None = None) -> None:
@@ -64,7 +66,7 @@ def winding_wheel(m: Model, at: Point, along: str, keep: range | None = None) ->
 
 def colony_mine_broken() -> Model:
     """The headframe has fallen into the pit with its wheel, and one side of the rim has slid down."""
-    m = Model("colony_mine_broken", FOLDER, 1200)
+    m = Model("colony_mine_broken", FOLDER, 6000)
     winding_house(m, False)
     cut(m, (-4.2, 3.0, 2.6), (0.4, -0.3, 1))
     mine_pit(m)
@@ -89,7 +91,7 @@ def vault(m: Model, x: float, front: float, cover: float, lit: bool) -> None:
     m.box((radius * 2 + 0.3, back - front, 0.7 + FOOTING), (x, (front + back) / 2, -FOOTING), "HULL")
 
     def arch(size: float) -> list[tuple[float, float]]:
-        return [(size * math.cos(math.pi * s / 6), 0.7 + 1.25 * size * math.sin(math.pi * s / 6)) for s in range(7)]
+        return [(size * math.cos(math.pi * s / 6), 0.7 + 1.25 * size * math.sin(math.pi * s / 6)) for s in (0, 1.1, 2.3, 3.7, 4.9, 6)]
 
     if cover < back:
         m.slab(arch(radius), back - cover, (x, (cover + back) / 2, 0), PLANTED, along="y")
@@ -117,7 +119,7 @@ def planted_bed(m: Model, x: float, front: float, back: float, z: float) -> None
 
 def colony_farm(lit: bool = True) -> Model:
     """Grows food under cover. Its shape is a fork: three long, round-roofed greenhouses that reach forward from a barn."""
-    m = Model("colony_farm", FOLDER, 1200)
+    m = Model("colony_farm", FOLDER, 6000)
     barn(m)
     for x, front in FORK:
         vault(m, x, front, front - 0.1, lit and x == 0)
@@ -128,14 +130,18 @@ def colony_farm(lit: bool = True) -> Model:
 
 def barn(m: Model) -> None:
     m.box((11.8, 2.9, 0.4 + FOOTING), (0, 4.3, -FOOTING), "HULL_DARK")
-    m.box((11.2, 2.4, 2.8), (0, 4.3, 0.4), "HULL", top="HULL_DARK", bevel=0.2)
+    m.leaning((11.6, 2.8, 2.6), (0, 4.3, 0.4), lean=0.93, ribs=(0, 2))
+    for x in (-3.6, 3.6):
+        m.armour(4.3, (2.7, 2.85), (5.6, 4.15), (x, 0), ribs=3, panel=(0.32, 0.5, 0.95, 1.2) if x > 0 else None)
+        m.slab([(3.1, 2.8), (5.4, 2.8), (5.4, 4.0)], 3.8, (x, 0, 0), "HULL_DARK")
     m.lathe([(1.35, 0.4), (1.35, 4.3), (1.5, 4.3), (1.5, 4.8), (0, 5.4)], (0, 4.2, 0),
-            ["HULL", "RUST", "RUST", "HULL_DARK"], sides=12)
+            ["HULL", "HULL_DARK", "HULL_DARK", "HULL_DARK"], sides=8)
+    m.ribs([(1.4, 0.4), (1.4, 4.3)], (0, 4.2, 0), 8, 0.14)
 
 
 def colony_farm_broken() -> Model:
     """The covers are torn off: bare ribs stand over the beds, and the barn has lost its roof and tank."""
-    m = Model("colony_farm_broken", FOLDER, 1200)
+    m = Model("colony_farm_broken", FOLDER, 6000)
     barn(m)
     cut(m, (0, 4.3, 2.4), (0.12, -0.25, 1))
     for (x, front), cover in zip(FORK, (-1.2, 3.2, 1.2), strict=True):
@@ -150,12 +156,13 @@ def furnace(m: Model) -> None:
     m.lathe([(3.1, 0.3), (3.1, 1.5), (2.5, 1.9), (2.9, 3.6), (3.05, 3.6), (3.05, 4.2), (2.85, 4.2), (1.75, 7.0),
              (2.05, 7.0), (2.05, 7.7), (1.45, 7.7), (1.3, 6.8), (0, 6.8)], (-1.7, 2.3, 0),
             ["HULL_DARK", "HULL_DARK", "HULL", "RUST", "RUST", "RUST", "HULL",
-             "RUST", "RUST", "HULL", "ASH_DARK", "ASH_DARK"], sides=14)
+             "RUST", "RUST", "HULL", "ASH_DARK", "ASH_DARK"], sides=10)
+    m.ribs([(3.2, 0.3), (3.15, 1.5), (2.6, 1.95), (3.0, 3.6), (3.1, 4.2), (2.9, 4.25), (1.85, 6.95)], (-1.7, 2.3, 0), 10, 0.2)
 
 
 def colony_foundry(lit: bool = True) -> Model:
     """Melts metal. Its shape is one fat furnace with a long ramp up to its mouth, beside a casting hall with a raised ridge."""
-    m = Model("colony_foundry", FOLDER, 1200)
+    m = Model("colony_foundry", FOLDER, 6000)
     m.base(11.8, 11.8, cut=1.4)
     furnace(m)
     ramp(m, 1.0)
@@ -178,7 +185,10 @@ def ramp(m: Model, much: float) -> None:
 def casting_hall(m: Model, lit: bool, *, torn: bool = False) -> None:
     """The long hall beside the furnace. When `torn`, half of its raised ridge is gone and leaves a hole."""
     m.slab([(-1.9, 0.3), (1.9, 0.3), (1.9, 2.7), (0.9, 3.4), (-0.9, 3.4), (-1.9, 2.7)], 10.0,
-           (3.6, 0, 0), "HULL", top="HULL_DARK", along="y")
+           (3.6, 0, 0), "HULL", top="HULL_DARK", along="y", bevel=0.12)
+    for y in (-4.4, -2.2, 0, 2.2, 4.4):
+        for side in (-1, 1):
+            m.slab([(side * 2.2, 0.3), (side * 1.8, 0.3), (side * 1.8, 2.6), (side * 0.9, 3.35), (side * 0.9, 3.65), (side * 2.0, 2.85)], 0.4, (3.6, y, 0), "HULL_DARK", along="y")
     ridge = [(-0.9, 3.2), (0.9, 3.2), (0.9, 4.3), (0, 4.8), (-0.9, 4.3)]
     m.slab(ridge, 3.6 if torn else 8.0, (3.6, 2.2 if torn else 0, 0), "HULL", along="y")
     if torn:
@@ -191,7 +201,7 @@ def casting_hall(m: Model, lit: bool, *, torn: bool = False) -> None:
 
 def colony_foundry_broken() -> Model:
     """The furnace has burst: its throat lies in the yard, half the ramp is down and the hall's ridge is torn off."""
-    m = Model("colony_foundry_broken", FOLDER, 1200)
+    m = Model("colony_foundry_broken", FOLDER, 6000)
     m.base(11.8, 11.8, cut=1.4)
     furnace(m)
     cut(m, (-1.7, 2.3, 4.6), (0.4, -0.15, 1))
@@ -206,15 +216,16 @@ def colony_foundry_broken() -> Model:
 
 def colony_university(lit: bool = True) -> Model:
     """Research. Its shape is a wide dome with a dark slit and a telescope, on the middle of a long, low hall."""
-    m = Model("colony_university", FOLDER, 1200)
+    m = Model("colony_university", FOLDER, 6000)
     m.base(11.8, 6.4, cut=1.0)
     m.round_base(4.9, height=0.33)
     for side in (-1, 1):
-        m.box((3.6, 4.6, 2.3), (side * 3.9, 0, 0.3), "HULL", top="HULL_DARK", bevel=0.25)
+        m.leaning((4.0, 5.0, 2.4), (side * 3.9, 0, 0.3), lean=0.86, ribs=(0, 3))
     radius = 3.9
-    m.lathe([(4.2, 0.3), (4.2, 2.3), (4.35, 2.3), (4.35, 2.8), (radius, 2.8)], (0, 0, 0), ["HULL_DARK", "RUST", "RUST", "RUST"],
-            sides=16)
-    m.dome(radius, (0, 0, 2.8), "HULL", sides=16, rings=4, height=4.0)
+    m.lathe([(4.2, 0.3), (4.2, 2.3), (4.35, 2.3), (4.35, 2.8), (radius, 2.8)], (0, 0, 0), ["HULL_DARK", "HULL_DARK", "RUST", "HULL_DARK"],
+            sides=10)
+    m.dome(radius, (0, 0, 2.8), "HULL", sides=10, rings=3, height=4.0)
+    m.ribs([(radius * math.cos(a) + 0.03, 2.8 + 4.0 * math.sin(a)) for a in (0, math.pi / 6, math.pi / 3, 1.45)], (0, 0, 0), 10, 0.16)
     # The slit runs from the front up over the top.
     for wide, high, colour, x in ((1.7, 0.1, "ASH_DARK", 0),
                                   (0.24, 0.3, "HULL", -0.95), (0.24, 0.3, "HULL", 0.95)):
@@ -224,8 +235,9 @@ def colony_university(lit: bool = True) -> Model:
         m.slab(outer + inner, wide, (x, 0, 0), colour)
     m.tube([(0, -1.0, 4.5), (0, -4.2, 7.0)], 0.55, "RUST", sides=8, caps=True)
     m.tube([(0, -4.15, 6.96), (0, -4.6, 7.31)], 0.72, "HULL_DARK", sides=8, caps=True)
-    m.box((2.6, 1.0, 1.9), (0, -4.2, 0.3), "HULL", bevel=0.12)
-    m.box((1.7, 0.14, 1.2), (0, -4.72, 0.35), lamp(lit))
+    m.box((2.9, 1.3, 2.9), (0, -4.2, 0.3), "HULL", narrow=(0.86, 0.86), bevel=0.14)
+    m.box((1.9, 0.3, 2.3), (0, -4.72, 0.33), "HULL_DARK", bevel=0.05)
+    m.box((1.5, 0.12, 2.1), (0, -4.85, 0.34), lamp(lit))
     return m
 
 
@@ -242,19 +254,23 @@ def colony_university_broken() -> Model:
 
 def colony_fortress(lit: bool = True) -> Model:
     """Defence and training. Its shape is a low, thick square with a fat, round bastion on each corner and a drum keep in the yard."""
-    m = Model("colony_fortress", FOLDER, 1200)
+    m = Model("colony_fortress", FOLDER, 6000)
     m.base(9.6, 9.6, cut=0.6, top="ASH_DARK")
     for x, y, turn, long in ((0, 4.0, 0, 6), (-4.0, 0, 90, 6), (4.0, 0, 90, 6), (-2.5, -4.0, 0, 2), (2.5, -4.0, 0, 2)):
-        m.box((long, 1.9, 2.6), (x, y, 0.3), "HULL", narrow=(1, 0.75), turn=turn)
+        m.box((long, 2.1, 2.6), (x, y, 0.3), "HULL", narrow=(1, 0.65), turn=turn)
+        m.box((long, 1.0, 0.3), (x, y, 2.88), "HULL_DARK", turn=turn)
     for x in (-1, 1):
         for y in (-1, 1):
             m.lathe([(2.15, -FOOTING), (2.15, 0.6), (1.75, 3.3), (1.95, 3.3), (1.95, 3.8), (1.45, 3.8), (1.45, 3.4), (0, 3.4)],
-                    (x * 3.8, y * 3.8, 0), ["HULL_DARK", "HULL", "RUST", "RUST", "HULL", "HULL_DARK", "HULL_DARK"], sides=10)
+                    (x * 3.8, y * 3.8, 0), ["HULL_DARK", "HULL", "HULL_DARK", "HULL_DARK", "HULL", "HULL_DARK", "HULL_DARK"], sides=8)
+            m.ribs([(2.2, 0.0), (2.2, 0.6), (1.82, 3.3)], (x * 3.8, y * 3.8, 0), 8, 0.17)
     # The gatehouse.
     m.box((3.4, 2.0, 0.9), (0, -4.0, 2.4), "HULL", top="HULL_DARK", bevel=0.15)
     m.box((3.2, 1.3, 2.1), (0, -4.0, 0.31), "ASH_DARK")
+    m.box((1.3, 1.1, 0.12), (0, -4.0, 3.28), "RUST")
     m.box((2.0, 0.14, 0.35), (0, -5.03, 2.7), lamp(lit))
-    m.lathe([(1.7, 0.3), (1.5, 2.6), (1.5, 3.0), (0.8, 3.6), (0, 3.7)], (0, 0.5, 0), ["HULL", "RUST", "HULL_DARK", "HULL_DARK"], sides=10)
+    m.lathe([(1.7, 0.3), (1.5, 2.6), (1.5, 3.0), (0.8, 3.6), (0, 3.7)], (0, 0.5, 0), ["HULL", "RUST", "HULL_DARK", "HULL_DARK"], sides=8)
+    m.ribs([(1.75, 0.3), (1.55, 2.6), (1.5, 3.05), (0.8, 3.65)], (0, 0.5, 0), 8, 0.13)
     return m
 
 

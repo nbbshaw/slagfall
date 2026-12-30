@@ -12,7 +12,7 @@ from mathutils import Matrix
 from kit import Model, Point
 
 DEEP = 1.5
-DEPOSIT = 400
+DEPOSIT = 1000
 GOODS = 110
 # A lathe with four sides makes a square, and this turns half its width into its radius.
 SQUARE = math.sqrt(2)
@@ -216,7 +216,7 @@ def deposit_spent() -> Model:
 
 def load_metal() -> Model:
     """A stack of bars, as in the metal icon."""
-    m = Model("load_metal", "goods", GOODS)
+    m = Model("load_metal", "goods", GOODS, sharp=True)
     bar = [(-0.36, 0), (0.36, 0), (0.24, 0.34), (-0.24, 0.34)]
     for x, z in ((-0.38, 0), (0.38, 0), (0, 0.34)):
         m.slab([(x + a, z + b) for a, b in bar], 1.3, (0, 0, 0), "HULL", along="y", top="HULL")
@@ -225,7 +225,7 @@ def load_metal() -> Model:
 
 def load_sulphur() -> Model:
     """An open, square crate of angular lumps."""
-    m = Model("load_sulphur", "goods", GOODS)
+    m = Model("load_sulphur", "goods", GOODS, sharp=True)
     m.lathe([(0.74 * SQUARE, 0), (0.74 * SQUARE, 0.5), (0.6 * SQUARE, 0.5), (0.6 * SQUARE, 0.3), (0, 0.3)], (0, 0, 0),
             ["HULL_DARK", "HULL_DARK", "ASH_DARK", "ASH_DARK"], sides=4)
     for x, y, size, turn in ((-0.27, 0.26, 0.55, 20), (0.28, 0.24, 0.5, 65), (-0.24, -0.28, 0.5, 40), (0.27, -0.27, 0.56, 10)):
@@ -235,7 +235,7 @@ def load_sulphur() -> Model:
 
 def load_powder() -> Model:
     """Three round barrels."""
-    m = Model("load_powder", "goods", GOODS)
+    m = Model("load_powder", "goods", GOODS, sharp=True)
     for x, y in ((-0.38, 0.34), (0.38, 0.34), (0, -0.34)):
         m.lathe([(0.37, 0), (0.37, 0.8), (0, 0.8)], (x, y, 0), ["HULL", "RUST"], sides=8)
     return m
@@ -243,7 +243,7 @@ def load_powder() -> Model:
 
 def load_copper() -> Model:
     """Rust-red nuggets that point outwards, like the veins they come from."""
-    m = Model("load_copper", "goods", GOODS)
+    m = Model("load_copper", "goods", GOODS, sharp=True)
     for number in range(5):
         angle = 90 + number * 72
         x, y = around(0.42, angle)
@@ -254,7 +254,7 @@ def load_copper() -> Model:
 
 def load_cable() -> Model:
     """A reel of copper cable that lies flat: a ring with a hole."""
-    m = Model("load_cable", "goods", GOODS)
+    m = Model("load_cable", "goods", GOODS, sharp=True)
     m.lathe([(0.74, 0), (0.74, 0.14), (0.62, 0.14), (0.66, 0.6), (0.3, 0.6), (0.3, 0.1), (0, 0.1)], (0, 0, 0),
             ["HULL", "HULL", "RUST", "RUST", "ASH_DARK", "ASH_DARK"], sides=9)
     return m
@@ -262,14 +262,14 @@ def load_cable() -> Model:
 
 def load_sand() -> Model:
     """A smooth heap in a round tray."""
-    m = Model("load_sand", "goods", GOODS)
+    m = Model("load_sand", "goods", GOODS, sharp=True)
     m.lathe([(0.66, 0), (0.75, 0.16), (0.66, 0.2), (0, 0.9)], (0, 0, 0), ["HULL_DARK", "HULL_DARK", "HULL"], sides=10)
     return m
 
 
 def load_glass() -> Model:
     """Upright panes in a rack, seen as thin pale lines."""
-    m = Model("load_glass", "goods", GOODS)
+    m = Model("load_glass", "goods", GOODS, sharp=True)
     m.box((1.5, 1.4, 0.16), (0, 0, 0), "HULL_DARK")
     for number in range(4):
         m.box((1.3, 0.1, 0.68), (0, -0.48 + number * 0.32, 0.12), "ASH_LIGHT", top="HULL_LIGHT")
@@ -280,7 +280,7 @@ def load_glass() -> Model:
 
 def load_motor() -> Model:
     """A lying cylinder with square fins and a shaft."""
-    m = Model("load_motor", "goods", GOODS)
+    m = Model("load_motor", "goods", GOODS, sharp=True)
     m.drum(0.42, 1.0, (0, 0.2, 0.42), "HULL", axis="y", sides=8)
     for y in (-0.1, 0.2, 0.5):
         m.box((1.3, 0.13, 0.84), (0, y, 0), "HULL_DARK", top="RUST")
@@ -290,7 +290,7 @@ def load_motor() -> Model:
 
 def load_optic() -> Model:
     """A big round lens that leans back on a frame."""
-    m = Model("load_optic", "goods", GOODS)
+    m = Model("load_optic", "goods", GOODS, sharp=True)
     m.box((1.4, 1.1, 0.14), (0, 0.05, 0), "HULL_DARK")
     # The lens: a pale ring round dark, bulging glass.
     rows = [[(*around(radius, step * 36), z) for step in range(10)] for radius, z in ((0.68, 0), (0.68, 0.2), (0.5, 0.2), (0, 0.32))]
@@ -302,7 +302,7 @@ def load_optic() -> Model:
 
 def load_ice() -> Model:
     """One clean block with pale edges."""
-    m = Model("load_ice", "goods", GOODS)
+    m = Model("load_ice", "goods", GOODS, sharp=True)
     m.lathe([(0.7 * SQUARE, 0), (0.7 * SQUARE, 0.66), (0.62 * SQUARE, 0.77), (0, 0.77)], (0, 0, 0),
             ["ASH_LIGHT", "HULL_LIGHT", "ASH_LIGHT"], sides=4)
     return m

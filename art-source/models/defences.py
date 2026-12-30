@@ -196,7 +196,7 @@ def frame(m: Model, x: float, height: float = 3.0) -> None:
 
 def slag_wall_low() -> Model:
     """Half raised: one row of blocks between bare posts. Its signature is six posts that stand up like teeth."""
-    m = Model("slag_wall_low", "defences", 200)
+    m = Model("slag_wall_low", "defences", 400)
     course(m, [-1, -0.52, 0.06, 0.5, 1], -FOOTING, 0.85, THICK, 1)
     for x in FRAMES:
         for side in (-1, 1):
@@ -207,7 +207,7 @@ def slag_wall_low() -> Model:
 def slag_wall(low: dict[int, float] | None = None, high: dict[int, float] | None = None,
               frames: tuple[float, ...] = FRAMES) -> Model:
     """Keeps out machines. Its signature is a long, dark bank of rough blocks under three pale steel hoops."""
-    m = Model("slag_wall", "defences", 200)
+    m = Model("slag_wall", "defences", 400)
     course(m, [-1, -0.52, 0.06, 0.5, 1], -FOOTING, 1.3, THICK, 1, worn=low)
     course(m, [-1, -0.7, -0.24, 0.26, 0.72, 1], 1.0, 2.6, 2.1, 2, worn=high)
     for x in frames:
@@ -226,7 +226,7 @@ def slag_wall_cracked() -> Model:
 
 def slag_wall_broken() -> Model:
     """Crumbled: a low, ragged heap that crews can walk over, with bent hoops sticking out."""
-    m = Model("slag_wall_broken", "defences", 200)
+    m = Model("slag_wall_broken", "defences", 400)
     course(m, [-1, -0.45, 0.1, 0.6, 1], -FOOTING, 0.4, 2.9, 4, top=0.8)
     m.rubble([(-3.2, -1.4, 1.3), (-1.5, 1.3, 1.1), (0.3, -1.6, 1.4), (1.6, 0.9, 1.2), (3.3, -1.2, 1.0)], "ASH_DARK", z=-0.05)
     m.tube([(-2.6, 0.7, 0.3), (-0.9, -0.8, 0.75)], 0.22, "HULL", sides=4, caps=True)
@@ -236,7 +236,7 @@ def slag_wall_broken() -> Model:
 
 def charge() -> Model:
     """A powder charge for the gun, carried by one crew. Its signature is a single upright shell with a pointed nose."""
-    m = Model("charge", "goods", 60)
+    m = Model("charge", "goods", 60, sharp=True)
     m.lathe([(0.19, 0), (0.19, 0.36), (0.16, 0.45), (0, 0.72)], (0, 0, 0), ["HULL", "HULL_DARK", "RUST"], sides=8)
     return m
 
