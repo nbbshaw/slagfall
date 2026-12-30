@@ -9,13 +9,21 @@ const BUILD: &str = "test";
 
 fn load(text: &str) -> Result<Sim, LoadError> {
     Sim::load(text, BUILD).map(|(sim, land)| {
-        assert_eq!(land, Land::Flat);
+        assert_eq!(land, land_of(&sim));
         sim
     })
 }
 
+fn land_of(sim: &Sim) -> Land {
+    if *sim.region() == Region::flat() {
+        Land::Flat
+    } else {
+        Land::Generated
+    }
+}
+
 fn reload(sim: &Sim) -> Sim {
-    load(&sim.save(BUILD, Land::Flat)).unwrap_or_else(|why| panic!("step {}: {why}", sim.step()))
+    load(&sim.save(BUILD, land_of(sim))).unwrap_or_else(|why| panic!("step {}: {why}", sim.step()))
 }
 
 fn recordings() -> impl Iterator<Item = Replay> {
@@ -25,8 +33,7 @@ fn recordings() -> impl Iterator<Item = Replay> {
 }
 
 fn start() -> Sim {
-    let Replay { seed, rules, .. } = recordings().next().unwrap();
-    Sim::new(seed.cast_unsigned(), rules, Region::flat()).unwrap()
+    recordings().next().unwrap().start().unwrap()
 }
 
 /// Between them, the recordings have every kind of order and event. Saving before each order and
@@ -43,8 +50,7 @@ fn a_run_reloaded_at_every_step_is_the_same_run() {
             assert_eq!(Some((sim.checksum(), events)), original.next());
         };
 
-        let seed = replay.seed.cast_unsigned();
-        let mut sim = Sim::new(seed, replay.rules.clone(), Region::flat()).unwrap();
+        let mut sim = replay.start().unwrap();
         same(&sim, Vec::new());
         let mut commands = replay.commands.iter().peekable();
         loop {
@@ -138,7 +144,7 @@ fn an_edited_save_never_causes_a_crash() {
 }
 
 fn body(sim: &Sim) -> Value {
-    let text = sim.save(BUILD, Land::Flat);
+    let text = sim.save(BUILD, land_of(sim));
     serde_json::from_str(text.split_once('\n').unwrap().1).unwrap()
 }
 

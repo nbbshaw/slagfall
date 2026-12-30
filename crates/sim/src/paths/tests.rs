@@ -206,14 +206,14 @@ fn following_a_map_reaches_its_goal() {
         let ways = Ways::new(&region);
         let goal = region.landing_site();
         let map = ways.map_to(goal);
-        for start in (0..TILES).step_by(7).map(tile) {
+        for start in (0..TILES).step_by(7) {
             let mut here = start;
-            let mut left = map.distance(start);
-            while let Some(next) = ways.next_tile(&map, here) {
-                assert!(map.distance(next) < left);
-                (here, left) = (next, map.distance(next));
+            while let Some(next) = ways.next_index(&map, here) {
+                assert!(map.distances[next] < map.distances[here]);
+                here = next;
             }
-            assert_eq!(here == goal, map.distance(start).is_some());
+            let has_way = map.distance(tile(start)).is_some();
+            assert_eq!(here == index(goal), has_way);
         }
     }
 }

@@ -9,6 +9,7 @@ use crate::clock::Clock;
 use crate::crews::{Crew, Task, starting_crews};
 use crate::falls::Zone;
 use crate::pad::Pad;
+use crate::paths::{Ways, tile_of};
 use crate::people::{Person, starting_people};
 use crate::point::Point;
 use crate::salvage::Salvage;
@@ -17,7 +18,7 @@ use crate::{
     Command, DamageView, Event, EventKind, MAP_SIZE, Order, Outcome, RefusedReason, Rules, Snapshot,
 };
 
-/// Every field here is part of the checksum, apart from the two marked `skip`. A feature that is
+/// Every field here is part of the checksum, apart from those marked `skip`. A feature that is
 /// off is `None` and leaves no trace in it. `Eq` keeps decimal fields out.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Sim {
@@ -25,6 +26,9 @@ pub struct Sim {
     /// Never changes, so `region_checksum` stands in for it.
     #[serde(skip)]
     pub(crate) region: Region,
+    /// Worked out from the land. `None` while crews walk straight over everything.
+    #[serde(skip)]
+    pub(crate) ways: Option<Ways>,
     pub(crate) region_checksum: u64,
     pub(crate) seed: u64,
     pub(crate) clock: Clock,
@@ -48,7 +52,9 @@ impl Sim {
     pub fn new(seed: u64, rules: Rules, region: Region) -> Result<Self, String> {
         rules.check()?;
         let pad = Pad::new(&rules, &region);
-        let crews = starting_crews(&rules, &pad);
+        let ways = Ways::for_rules(&rules, &region);
+        let home = ways.as_ref().map(|ways| ways.map_to(tile_of(pad.at)));
+        let crews = starting_crews(&rules, &pad, home.as_ref());
         Ok(Self {
             region_checksum: region.checksum(),
             seed,
@@ -57,9 +63,10 @@ impl Sim {
             people: starting_people(seed, &rules, &crews),
             crews,
             zones: Vec::new(),
-            salvage: Salvage::new(seed, &rules, &region),
+            salvage: Salvage::new(seed, &rules, &region, home.as_ref()),
             buildings: Buildings::new(&rules),
             pad,
+            ways,
             events: Vec::new(),
             region,
             rules,

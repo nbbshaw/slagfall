@@ -23,6 +23,7 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 - **Shields** protect whatever is inside their radius. Slag that comes down on a working shield damages it and burns up, leaving no metal. If the hit is as much as the shield has left, it breaks and the slag lands at full size. A broken shield protects nothing until a crew repairs it. A shield that was built or moved protects nothing until it is set up.
 - **Slag that lands** hurts every exposed crew within its blast, and the pad if the blast reaches it, unless a working shield covers them. The shield loses nothing by that, unless `blast_damage_per_size` is in `shields.json`. That is a trial, and off for now. With it, a shield that keeps a blast from something loses that much for each size, once for each piece of slag. It then saves everything else it covers from that piece before another shield has to pay. If that is all it has left, it breaks and lets the blast through, unless another shield covers the same place.
 - **Crews** are safe only while sheltering at the pad. Being near the pad is not enough. A crew with no health left is down and refuses orders. During any calm, rare metal pays to bring it back to the pad at once, healed. Until then it stays down. If every crew is down during calm and there is not enough to treat one, the first comes back free at once. That also happens when building a shield uses up the metal. A sheltering crew heals slowly.
+- **Walking** is in straight lines over everything, unless `walk_around` is true in `crews.json`. That is off for now. With it, crews go round cliffs and molten slag: they cross between two tiles that share a side only if the heights differ by at most 192 and both are firm ground. They cut a corner only if all four tiles around it can be crossed like that. A crew that could not walk to the pad from its starting place starts on the pad instead. Metal that is there from the start is always within reach, but slag can land where nobody can go. On flat land the rule changes nothing.
 - **Fallen slag** holds ordinary and rare metal. As it cools it drops through steps of heat, 3, 2, 1 and then 0 for cold. At each drop, rare metal above what that step allows is lost, and cold slag has none. Crews gather rare metal first.
 - **People** are off for now. Each crew then has named people. When a crew is hurt, one of them is named, and remembers it. They change no other rule.
 - **Metal** pays for repairs. Metal and rare metal pay for shields, and each new shield costs more than the last.
@@ -54,7 +55,7 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 
 | Type | Fields | What it does |
 | --- | --- | --- |
-| `move_crew` | `crew`, `x`, `y` | Sends a crew in a straight line to a position. |
+| `move_crew` | `crew`, `x`, `y` | Sends a crew to a position. |
 | `shelter_crew` | `crew` | Sends a crew to shelter at the pad. |
 | `treat_crew` | `crew` | Pays to bring back a crew that is down. Allowed only during calm. |
 | `gather` | `crew`, `pile` | Sends a crew to gather a pile until it is empty. |
@@ -124,7 +125,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | `pad_repaired` | Once a second while a crew repairs the pad. |
 | `crew_ordered` | A crew accepted an order. `x` and `y` are where it is going. |
 | `crew_arrived` | A crew reached the place it was sent. With `"task":"shelter"` it is now safe. |
-| `crew_finished` | A crew stopped work. `reason` is `pile_empty`, `repaired`, `no_metal` or `building_removed`. |
+| `crew_finished` | A crew stopped work. `reason` is `pile_empty`, `repaired`, `no_metal`, `building_removed` or `no_way_there`. The last comes only with `walk_around`, when the shield a crew was sent to repair moves out of reach. |
 | `crew_awaits_treatment` | As calm begins, for each crew that is still down. |
 | `crew_recovered` | A sheltering crew is fully healed, or a crew that was down is back at the pad. `rare_metal_paid` is 0 when a crew healed in the shelter or came back free. |
 | `metal_gathered` | Once a second while a crew gathers, with what it gained. |
@@ -139,7 +140,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 
 `cover` is `none` when no shield reached that far, `broken` when one was broken earlier, `setting_up` when one was not ready in time, and `failed` when this slag broke it.
 
-Reasons for `order_refused`: `wrong_step`, `run_over`, `outside_map`, `no_such_crew`, `no_such_pile`, `no_such_shield`, `crew_down`, `crew_not_down`, `not_calm`, `nothing_to_repair`, `not_enough_metal`, `not_enough_rare_metal`, `no_such_kind`, `no_such_building`, `tile_taken` (by another building or the pad), `bad_ground` (molten slag, or too steep) and `not_understood`. The last covers an unknown type, a missing field, a fraction or a number that is far too large, and means a bug in the interface.
+Reasons for `order_refused`: `wrong_step`, `run_over`, `outside_map`, `no_such_crew`, `no_such_pile`, `no_such_shield`, `crew_down`, `crew_not_down`, `not_calm`, `nothing_to_repair`, `not_enough_metal`, `not_enough_rare_metal`, `no_such_kind`, `no_such_building`, `tile_taken` (by another building or the pad), `bad_ground` (molten slag, or too steep), `no_way_there` and `not_understood`. `no_way_there` comes only with `walk_around`, for a place no crew can walk to. `not_understood` covers an unknown type, a missing field, a fraction or a number that is far too large, and means a bug in the interface.
 
 ## State snapshot
 
@@ -158,6 +159,7 @@ A read-only picture for drawing. It never holds what the player should not know,
 - `damage_per_size` is the harm done by slag of size 1. Multiply it by the size, for example to show whether a shield would hold. `shield_by_blast` is what a shield loses for keeping a blast from what it covers, and 0 while the trial is off.
 - A shield works when it has health and `step` has reached `ready_at_step`.
 - A crew's `task` is `idle`, `move`, `shelter`, `gather`, `repair_pad`, `repair_shield` or `repair_building`. It is there when its position equals its target.
+- A crew also has a `route` while it walks with `walk_around` on, such as `"route":[{"x":7296,"y":9600},{"x":7296,"y":7808}]`. It is the straight lines still ahead, by where each one ends, so draw from the crew through each of them. The last is the target. The field is absent, not empty, when the crew is there and while the rule is off.
 - `zones` holds slag that has not come down yet. Each has the same fields as `zone_forecast`.
 - `piles` holds metal on the ground. `size` is 0 for metal that was there before the first fall. `heat` is the step of cooling, and `heat_percent` falls smoothly from 100 to 0. The next drop in `heat` comes at `cools_at_step`, or never if that is `null`, because the pile is cold or the run is over, and leaves `rare_metal_after_cooling` if nobody gathers before then.
 
@@ -222,6 +224,6 @@ Adding a type or a field to events or the snapshot is safe, so readers must igno
 
 ## Checking that platforms agree
 
-`platform_check()` plays the recorded runs in `tests/` on flat land. Each has a checksum of one generated region, every event and the state after every step, as 16 hexadecimal digits. It returns the checksum of `platform_check.json`, the fall loop, which has every type of command and event that the game uses. The others each cover a rule that is off in the fall loop. If another recording goes wrong, it names that one instead. Every platform must return the same text.
+`platform_check()` plays the recorded runs in `tests/`, on flat land unless the recording says `"land": "generated"`. Each has a checksum of one generated region, every event and the state after every step, as 16 hexadecimal digits. It returns the checksum of `platform_check.json`, the fall loop, which has every type of command and event that the game uses. The others each cover a rule that is off in the fall loop. If another recording goes wrong, it names that one instead. Every platform must return the same text.
 
 Recordings hold their own rules, so tuning `game/data/` does not change them. When a change to the rules in Rust or to the generated land is meant to change the result, run `cargo run -p slagfall-sim --example update_recordings`, which also updates the examples here, and say so in the pull request.
