@@ -6,6 +6,7 @@ extends Node3D
 const ALL: Array[Script] = [
 	preload("res://scripts/buildings/buildings_feature.gd"),
 	preload("res://scripts/weather/weather_feature.gd"),
+	preload("res://scripts/scouting/scouting_feature.gd"),
 ]
 
 var _snapshot := {}
