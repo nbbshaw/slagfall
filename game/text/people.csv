@@ -1,0 +1,139 @@
+keys,en,_notes
+people.name,{given} {family},"A crew member's whole name. Put the family name first if your language does."
+people.line,"{name}, {job}","A crew member and their old job, such as: Hana Sato, night baker."
+people.report.hit,{name} took the worst of it.,"In the fall report, after a sentence about a crew that was hit but still stands. NOT A JOKE."
+people.report.down,{name} is hurt the worst.,"In the fall report, after a sentence about a crew that is down. NOT A JOKE."
+people.given.1,Abeni,"A given name. Names come from many languages. Change one only if it reads badly in yours, and never change the order."
+people.given.2,Aino,"A given name. Names come from many languages. Change one only if it reads badly in yours, and never change the order."
+people.given.3,Amir,"A given name. Names come from many languages. Change one only if it reads badly in yours, and never change the order."
+people.given.4,Anouk,"A given name. Names come from many languages. Change one only if it reads badly in yours, and never change the order."
+people.given.5,Beatriz,"A given name. Names come from many languages. Change one only if it reads badly in yours, and never change the order."
+people.given.6,Bram,"A given name. Names come from many languages. Change one only if it reads badly in yours, and never change the order."
+people.given.7,Chidi,"A given name. Names come from many languages. Change one only if it reads badly in yours, and never change the order."
+people.given.8,Dalia,"A given name. Names come from many languages. Change one only if it reads badly in yours, and never change the order."
+people.given.9,Danilo,"A given name. Names come from many languages. Change one only if it reads badly in yours, and never change the order."
+people.given.10,Eero,"A given name. Names come from many languages. Change one only if it reads badly in yours, and never change the order."
+people.given.11,Esperanza,"A given name. Names come from many languages. Change one only if it reads badly in yours, and never change the order."
+people.given.12,Farah,"A given name. Names come from many languages. Change one only if it reads badly in yours, and never change the order."
+people.given.13,Femi,"A given name. Names come from many languages. Change one only if it reads badly in yours, and never change the order."
+people.given.14,Goran,"A given name. Names come from many languages. Change one only if it reads badly in yours, and never change the order."
+people.given.15,Hana,"A given name. Names come from many languages. Change one only if it reads badly in yours, and never change the order."
+people.given.16,Ilse,"A given name. Names come from many languages. Change one only if it reads badly in yours, and never change the order."
+people.given.17,Imani,"A given name. Names come from many languages. Change one only if it reads badly in yours, and never change the order."
+people.given.18,Jonah,"A given name. Names come from many languages. Change one only if it reads badly in yours, and never change the order."
+people.given.19,Kaito,"A given name. Names come from many languages. Change one only if it reads badly in yours, and never change the order."
+people.given.20,Kamala,"A given name. Names come from many languages. Change one only if it reads badly in yours, and never change the order."
+people.given.21,Leilani,"A given name. Names come from many languages. Change one only if it reads badly in yours, and never change the order."
+people.given.22,Lev,"A given name. Names come from many languages. Change one only if it reads badly in yours, and never change the order."
+people.given.23,Marisol,"A given name. Names come from many languages. Change one only if it reads badly in yours, and never change the order."
+people.given.24,Mateo,"A given name. Names come from many languages. Change one only if it reads badly in yours, and never change the order."
+people.given.25,Mbali,"A given name. Names come from many languages. Change one only if it reads badly in yours, and never change the order."
+people.given.26,Milan,"A given name. Names come from many languages. Change one only if it reads badly in yours, and never change the order."
+people.given.27,Nadia,"A given name. Names come from many languages. Change one only if it reads badly in yours, and never change the order."
+people.given.28,Niko,"A given name. Names come from many languages. Change one only if it reads badly in yours, and never change the order."
+people.given.29,Odette,"A given name. Names come from many languages. Change one only if it reads badly in yours, and never change the order."
+people.given.30,Oskar,"A given name. Names come from many languages. Change one only if it reads badly in yours, and never change the order."
+people.given.31,Priya,"A given name. Names come from many languages. Change one only if it reads badly in yours, and never change the order."
+people.given.32,Rafiq,"A given name. Names come from many languages. Change one only if it reads badly in yours, and never change the order."
+people.given.33,Ruth,"A given name. Names come from many languages. Change one only if it reads badly in yours, and never change the order."
+people.given.34,Sunil,"A given name. Names come from many languages. Change one only if it reads badly in yours, and never change the order."
+people.given.35,Tala,"A given name. Names come from many languages. Change one only if it reads badly in yours, and never change the order."
+people.given.36,Thandi,"A given name. Names come from many languages. Change one only if it reads badly in yours, and never change the order."
+people.given.37,Umar,"A given name. Names come from many languages. Change one only if it reads badly in yours, and never change the order."
+people.given.38,Vesna,"A given name. Names come from many languages. Change one only if it reads badly in yours, and never change the order."
+people.given.39,Wren,"A given name. Names come from many languages. Change one only if it reads badly in yours, and never change the order."
+people.given.40,Zofia,"A given name. Names come from many languages. Change one only if it reads badly in yours, and never change the order."
+people.family.1,Abara,A family name. Any given name can come before it.
+people.family.2,Achterberg,A family name. Any given name can come before it.
+people.family.3,Andrade,A family name. Any given name can come before it.
+people.family.4,Baptiste,A family name. Any given name can come before it.
+people.family.5,Bianchi,A family name. Any given name can come before it.
+people.family.6,Castellanos,A family name. Any given name can come before it.
+people.family.7,Chowdhury,A family name. Any given name can come before it.
+people.family.8,Dragan,A family name. Any given name can come before it.
+people.family.9,Ekwueme,A family name. Any given name can come before it.
+people.family.10,Engström,A family name. Any given name can come before it.
+people.family.11,Farouk,A family name. Any given name can come before it.
+people.family.12,Ferreira,A family name. Any given name can come before it.
+people.family.13,Gallagher,A family name. Any given name can come before it.
+people.family.14,Hakimi,A family name. Any given name can come before it.
+people.family.15,Halloran,A family name. Any given name can come before it.
+people.family.16,Ibarra,A family name. Any given name can come before it.
+people.family.17,Jansen,A family name. Any given name can come before it.
+people.family.18,Kaplan,A family name. Any given name can come before it.
+people.family.19,Karimi,A family name. Any given name can come before it.
+people.family.20,Kowalczyk,A family name. Any given name can come before it.
+people.family.21,Laine,A family name. Any given name can come before it.
+people.family.22,Lindqvist,A family name. Any given name can come before it.
+people.family.23,Mokoena,A family name. Any given name can come before it.
+people.family.24,Moana,A family name. Any given name can come before it.
+people.family.25,Nakagawa,A family name. Any given name can come before it.
+people.family.26,Novák,A family name. Any given name can come before it.
+people.family.27,Okafor,A family name. Any given name can come before it.
+people.family.28,Oduya,A family name. Any given name can come before it.
+people.family.29,Pereira,A family name. Any given name can come before it.
+people.family.30,Quist,A family name. Any given name can come before it.
+people.family.31,Rahimi,A family name. Any given name can come before it.
+people.family.32,Sato,A family name. Any given name can come before it.
+people.family.33,Sorensen,A family name. Any given name can come before it.
+people.family.34,Tanaka,A family name. Any given name can come before it.
+people.family.35,Tuilagi,A family name. Any given name can come before it.
+people.family.36,Underhill,A family name. Any given name can come before it.
+people.family.37,Vargas,A family name. Any given name can come before it.
+people.family.38,Wójcik,A family name. Any given name can come before it.
+people.family.39,Yilmaz,A family name. Any given name can come before it.
+people.family.40,Zhao,A family name. Any given name can come before it.
+people.job.1,piano tuner,"What a crew member did before the trip. Shown after the name, as in people.line."
+people.job.2,bus driver,"What a crew member did before the trip. Shown after the name, as in people.line."
+people.job.3,wedding photographer,"What a crew member did before the trip. Shown after the name, as in people.line."
+people.job.4,night baker,"What a crew member did before the trip. Shown after the name, as in people.line."
+people.job.5,museum guard,"What a crew member did before the trip. Shown after the name, as in people.line."
+people.job.6,swimming teacher,"What a crew member did before the trip. Shown after the name, as in people.line."
+people.job.7,clock repairer,"What a crew member did before the trip. Shown after the name, as in people.line."
+people.job.8,crossing guard,"What a crew member did before the trip. Shown after the name, as in people.line."
+people.job.9,lighthouse painter,"What a crew member did before the trip. Shown after the name, as in people.line."
+people.job.10,tax inspector,"What a crew member did before the trip. Shown after the name, as in people.line."
+people.job.11,beekeeper,"What a crew member did before the trip. Shown after the name, as in people.line."
+people.job.12,shoe mender,"What a crew member did before the trip. Shown after the name, as in people.line."
+people.job.13,weather reader,"What a crew member did before the trip. Shown after the name, as in people.line."
+people.job.14,chimney sweep,"What a crew member did before the trip. Shown after the name, as in people.line."
+people.job.15,ferry pilot,"What a crew member did before the trip. Shown after the name, as in people.line."
+people.job.16,crossword setter,"What a crew member did before the trip. Shown after the name, as in people.line."
+people.job.17,stage carpenter,"What a crew member did before the trip. Shown after the name, as in people.line."
+people.job.18,lost property clerk,"What a crew member did before the trip. Shown after the name, as in people.line."
+people.job.19,window cleaner,"What a crew member did before the trip. Shown after the name, as in people.line."
+people.job.20,vet's assistant,"What a crew member did before the trip. Shown after the name, as in people.line."
+people.reason.1,Was promised a door of their own.,Why a crew member came. The name is above it. Never guess whether the person is a man or a woman.
+people.reason.2,Answered the wrong advertisement and stayed.,Why a crew member came. The name is above it. Never guess whether the person is a man or a woman.
+people.reason.3,Came to see a sky with something in it.,Why a crew member came. The name is above it. Never guess whether the person is a man or a woman.
+people.reason.4,Lost a bet. Won't say which.,Why a crew member came. The name is above it. Never guess whether the person is a man or a woman.
+people.reason.5,Followed a sister who got off at the last stop.,Why a crew member came. The name is above it. Never guess whether the person is a man or a woman.
+people.reason.6,Wanted to be somewhere nobody had finished yet.,Why a crew member came. The name is above it. Never guess whether the person is a man or a woman.
+people.reason.7,"Read the whole brochure, and came anyway.",Why a crew member came. The name is above it. Never guess whether the person is a man or a woman.
+people.reason.8,Was tired of queues.,Why a crew member came. The name is above it. Never guess whether the person is a man or a woman.
+people.reason.9,Said yes to be polite.,Why a crew member came. The name is above it. Never guess whether the person is a man or a woman.
+people.reason.10,"Wanted a garden, and was told there was room.",Why a crew member came. The name is above it. Never guess whether the person is a man or a woman.
+people.reason.11,Had never been first anywhere.,Why a crew member came. The name is above it. Never guess whether the person is a man or a woman.
+people.reason.12,Heard it was quiet.,Why a crew member came. The name is above it. Never guess whether the person is a man or a woman.
+people.habit.1,Paints the door after every fall.,What a crew member always does. The name is above it. Never guess whether the person is a man or a woman.
+people.habit.2,Still replies to advertisements.,What a crew member always does. The name is above it. Never guess whether the person is a man or a woman.
+people.habit.3,Watches the falls from the wrong side of the window.,What a crew member always does. The name is above it. Never guess whether the person is a man or a woman.
+people.habit.4,Runs the canteen dice.,What a crew member always does. The name is above it. Never guess whether the person is a man or a woman.
+people.habit.5,Writes home on fall days. Home is 61 years behind.,What a crew member always does. The name is above it. Never guess whether the person is a man or a woman.
+people.habit.6,"Leaves one job undone, on purpose.",What a crew member always does. The name is above it. Never guess whether the person is a man or a woman.
+people.habit.7,Hums before it gets loud.,What a crew member always does. The name is above it. Never guess whether the person is a man or a woman.
+people.habit.8,Keeps the first piece of slag they ever cut.,What a crew member always does. The name is above it. Never guess whether the person is a man or a woman.
+people.habit.9,"Names the tools, and apologises to them.",What a crew member always does. The name is above it. Never guess whether the person is a man or a woman.
+people.habit.10,"Counts everyone in, then counts again.",What a crew member always does. The name is above it. Never guess whether the person is a man or a woman.
+people.habit.11,Saves the last biscuit for whoever is late.,What a crew member always does. The name is above it. Never guess whether the person is a man or a woman.
+people.habit.12,Says good morning to the shield.,What a crew member always does. The name is above it. Never guess whether the person is a man or a woman.
+people.habit.13,Ties every knot twice.,What a crew member always does. The name is above it. Never guess whether the person is a man or a woman.
+people.habit.14,Tells the same joke every calm. It is improving.,What a crew member always does. The name is above it. Never guess whether the person is a man or a woman.
+people.habit.15,Folds the brochure into birds.,What a crew member always does. The name is above it. Never guess whether the person is a man or a woman.
+people.habit.16,Never sits with their back to the sky.,What a crew member always does. The name is above it. Never guess whether the person is a man or a woman.
+people.moment.down,"Went down in fall {fall}, and got up again.","Something that happened to a crew member, under the name. {fall} is a number, {crew} a crew such as Bellows, {name} a person."
+people.moment.hit,"Was hit in fall {fall}, and stayed standing.","Something that happened to a crew member, under the name. {fall} is a number, {crew} a crew such as Bellows, {name} a person."
+people.moment.carried,Carried home by {crew} in fall {fall}.,"Something that happened to a crew member, under the name. {fall} is a number, {crew} a crew such as Bellows, {name} a person."
+people.moment.carried_other,Carried {crew} home in fall {fall}.,"Something that happened to a crew member, under the name. {fall} is a number, {crew} a crew such as Bellows, {name} a person."
+people.moment.lost_someone,Lost {name} in fall {fall}.,"Something that happened to a crew member, under the name. {fall} is a number, {crew} a crew such as Bellows, {name} a person."
+people.moment.joined,Joined {crew} in fall {fall}.,"Something that happened to a crew member, under the name. {fall} is a number, {crew} a crew such as Bellows, {name} a person."

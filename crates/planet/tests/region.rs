@@ -1,7 +1,8 @@
 use std::sync::LazyLock;
 
 use slagfall_planet::{
-    Ground, HEIGHT_PER_TILE, LANDING_SIZE, REGION_SIZE, Region, RegionPos, TilePos,
+    Ground, HEIGHT_PER_TILE, LANDING_SIZE, Planet, PlanetSize, REGION_SIZE, Region, RegionPos,
+    TilePos, WALKABLE_STEP,
 };
 
 fn at(x: i32, y: i32) -> RegionPos {
@@ -174,4 +175,44 @@ fn tiles_outside_the_region_do_not_exist() {
             })
             .is_none()
     );
+}
+
+#[test]
+fn walking_needs_a_shared_side_a_gentle_step_and_firm_ground() {
+    let flat = Region::flat();
+    let tile = |x, y| TilePos { x, y };
+    assert!(flat.can_step(tile(5, 5), tile(5, 6)));
+    assert!(!flat.can_step(tile(5, 5), tile(5, 5)));
+    assert!(!flat.can_step(tile(5, 5), tile(6, 6)));
+    assert!(!flat.can_step(tile(5, 5), tile(5, 7)));
+    assert!(!flat.can_step(tile(REGION_SIZE - 1, 0), tile(REGION_SIZE, 0)));
+    assert!(
+        flat.reachable_from(tile(0, 0))
+            .into_iter()
+            .all(|found| found)
+    );
+    let steps = flat.steps_from(tile(2, 3));
+    assert_eq!(steps[3 * REGION_SIZE + 2], Some(0));
+    assert_eq!(steps[10 * REGION_SIZE + 6], Some(11));
+    let outside = flat.reachable_from(tile(0, REGION_SIZE));
+    assert!(outside.into_iter().all(|found| !found));
+
+    // Every pair of neighbours on real land, both ways, against the rule itself.
+    let planet = Planet::new(0, PlanetSize::Medium);
+    let (mut steep, mut molten) = (0, 0);
+    for at in planet.size().regions() {
+        let region = planet.region(at).unwrap();
+        for index in 0..REGION_SIZE * (REGION_SIZE - 1) {
+            let here = tile(index % REGION_SIZE, index / REGION_SIZE);
+            let below = tile(here.x, here.y + 1);
+            let [a, b] = [here, below].map(|at| region.tile(at).unwrap());
+            let is_steep = (i32::from(a.height) - i32::from(b.height)).abs() > WALKABLE_STEP;
+            let is_molten = [a, b].iter().any(|tile| tile.ground == Ground::MoltenSlag);
+            steep += usize::from(is_steep);
+            molten += usize::from(is_molten);
+            assert_eq!(region.can_step(here, below), !is_steep && !is_molten);
+            assert_eq!(region.can_step(below, here), !is_steep && !is_molten);
+        }
+    }
+    assert!(steep > 0 && molten > 0);
 }

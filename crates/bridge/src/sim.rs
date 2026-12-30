@@ -152,6 +152,16 @@ impl SlagfallSim {
             .map_or_else(VarDictionary::new, |sim| to_dictionary(&sim.snapshot()))
     }
 
+    /// Where a building of this kind would go, and whether it would be allowed. Changes nothing.
+    /// Empty if there is no such kind.
+    #[func]
+    fn building_spot(&self, kind: GString, x: i32, y: i32) -> VarDictionary {
+        self.sim
+            .as_ref()
+            .and_then(|sim| sim.building_spot(&kind.to_string(), x, y))
+            .map_or_else(VarDictionary::new, |spot| to_dictionary(&spot))
+    }
+
     /// As 16 hexadecimal digits, because Godot's whole numbers are signed.
     #[func]
     fn checksum(&self) -> GString {

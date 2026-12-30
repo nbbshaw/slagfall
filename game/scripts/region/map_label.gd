@@ -4,9 +4,15 @@ extends Label3D
 
 ## Godot measures a fixed size label against the screen's height, so it must be undone.
 const SCALE := 0.5
-## How many places a label tries, up to four lines away. In a worse crowd, some overlap.
-const TRIES := 17
+## How far a label may move, in lines. Further off, nobody could tell what it belongs to.
+const REACH := 3.6
+## The same for a label that others may push out of sight.
+const SHORT_REACH := 1.2
+## The same, straight up or down, for one that starts under a button or panel.
+const REACH_FROM_UNDER := 7.0
 
+## How many lines rising words may stack up.
+const STACK := 8
 
 ## Where it goes when nothing else is there, in the label's own pixels.
 var home := Vector2.ZERO:
@@ -15,28 +21,92 @@ var home := Vector2.ZERO:
 			home = value
 			offset = value
 
+## Whether it goes out of sight where there is no room, because others matter more.
+var gives_way := false
+
+static var _moves: Array[Vector2] = []
+
 var _measured := ""
 var _size := Vector2.ZERO
 
 
-## Moves labels that would cover each other up or down by half lines. Earlier ones go first
-## and keep their places if they can.
-static func spread(labels: Array, camera: Camera3D) -> void:
-	var taken: Array[Rect2] = []
+## Moves labels that would cover each other, or lie under one of the `covered` parts of the
+## screen, to the closest free place. Earlier ones go first and keep their places if they can.
+## Where a crowd leaves no room, a label stays at home or, if it gives way, is not drawn.
+## Words of something in view stay inside `room`, or inside the whole screen without one.
+static func spread(labels: Array, camera: Camera3D, covered: Array[Rect2] = [], room := Rect2()) -> void:
+	if _moves.is_empty():
+		_moves = _all_moves()
+	var taken := covered.duplicate()
+	var screen := camera.get_viewport().get_visible_rect()
+	if not room.has_area():
+		room = screen
 	for label: MapLabel in labels:
 		if not label.is_visible_in_tree() or label.text.is_empty():
 			continue
 		var zoom := label._screen_units(camera)
 		var size := label.font_size_on_map() * zoom
-		var at := camera.unproject_position(label.global_position) + Vector2(label.home.x, -label.home.y) * zoom
-		for try in TRIES:
-			# Half a line down, half a line up, a whole line down, and so on.
-			var lines := ceilf(try / 2.0) / 2.0 * (1.0 if try % 2 == 1 else -1.0)
-			var rect := Rect2(at + Vector2(0, lines * size.y) - size / 2.0, size)
-			if try == TRIES - 1 or not taken.any(func(other: Rect2) -> bool: return other.intersects(rect)):
-				label.offset = label.home - Vector2(0, lines * size.y / zoom)
+		var line := size.y / (label.text.count("\n") + 1)
+		var place := camera.unproject_position(label.global_position)
+		var at := place + Vector2(label.home.x, -label.home.y) * zoom
+		var in_view := screen.has_point(place)
+		if in_view:
+			# The sides of the screen must not cut the words of something in view.
+			at.x = clampf(at.x, room.position.x + size.x / 2.0, maxf(room.end.x, room.position.x + size.x) - size.x / 2.0)
+		var home_rect := Rect2(at - size / 2.0, size)
+		var reach := SHORT_REACH if label.gives_way else REACH
+		if not label.gives_way and covered.any(func(part: Rect2) -> bool: return part.intersects(home_rect)):
+			reach = REACH_FROM_UNDER
+		var near := taken.filter(func(other: Rect2) -> bool: return other.intersects(home_rect.grow(reach * line)))
+		var move := Vector2.ZERO
+		var found := false
+		for step in _moves:
+			if step.length() > reach:
+				break
+			var rect := Rect2(home_rect.position + step * line, size)
+			if in_view and not room.encloses(rect):
+				continue
+			found = true
+			for other: Rect2 in near:
+				if other.intersects(rect):
+					found = false
+					break
+			if found:
+				move = step * line
 				taken.append(rect)
 				break
+		# Set once, because each change draws the words anew.
+		var from_place := (at + move - place) / zoom
+		label.offset = Vector2(from_place.x, -from_place.y)
+		label.layers = 1 if found or not label.gives_way else 0
+
+
+## Every way a label may move, in lines, the shortest first. Far ones go only up or down.
+static func _all_moves() -> Array[Vector2]:
+	var moves: Array[Vector2] = []
+	for half in range(-14, 15):
+		for side in range(-3, 4):
+			var move := Vector2(side, half / 2.0)
+			if side == 0 or move.length() <= REACH:
+				moves.append(move)
+	moves.sort_custom(func(a: Vector2, b: Vector2) -> bool:
+		return a.length_squared() < b.length_squared() if a.length_squared() != b.length_squared() else a > b)
+	return moves
+
+
+## Moves this label up by whole lines until it covers none of the others.
+func stack_on(others: Array, camera: Camera3D) -> void:
+	for line in STACK:
+		var rect := _rect_on_screen(camera)
+		if not others.any(func(other: MapLabel) -> bool: return other.layers != 0 and other._rect_on_screen(camera).intersects(rect)):
+			return
+		home.y += font_size_on_map().y
+
+
+func _rect_on_screen(camera: Camera3D) -> Rect2:
+	var zoom := _screen_units(camera)
+	var size := font_size_on_map() * zoom
+	return Rect2(camera.unproject_position(global_position) + Vector2(offset.x, -offset.y) * zoom - size / 2.0, size)
 
 
 ## The size of its text, in the label's own pixels.

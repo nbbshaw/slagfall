@@ -1,0 +1,16 @@
+keys,?plural,en,_notes
+hints.gather,,Tap the glowing metal.,"A hint for new players. Eight words at most, in every language if possible."
+hints.gather.choose,,"Choose a crew, then tap the glowing metal.",A hint for when no crew is chosen.
+hints.gather.find,,Drag the map to find the glowing metal.,"A hint for when all metal is off the screen, or under buttons."
+hints.shelter,,Tap the pad to bring {crew} home.,A hint. The crew shelters at the landing pad.
+hints.shelter.choose,,"Choose {crew}, then tap the pad.",A hint for when another crew or none is chosen.
+hints.hot_slag,,White slag pays most. Send a crew.,A hint. Slag that has just landed is white and holds the most rare metal.
+hints.hot_slag.find,,Drag the map to find the white slag.,"A hint for when all white slag is off the screen, or under buttons."
+hints.repair,,Tap the shield to repair it.,A hint for when a crew is chosen.
+hints.repair.choose,,"Choose a crew, then tap the shield.",A hint for when no crew is chosen. The crew repairs the shield.
+hints.move_shield,,"Tap a shield, then tap where it goes.",A hint for moving a shield. It must not say which place is better.
+hints.affordable,,You can pay for this now.,A screen reader says this about a glowing button.
+hints.setting.title,,Hints,Heading in the settings.
+hints.setting.show,,Show hints for new players,In the settings.
+hints.setting.again,,Show every hint again,"Button in the settings. A hint stops for good once the player has done it, and this undoes that."
+hints.setting.again_done,,Every hint will show again.,On the button once it was pressed.

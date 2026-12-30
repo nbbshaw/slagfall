@@ -4,7 +4,7 @@
 //!
 //! It can also compare the shipped numbers with changed ones, without editing `game/data/`:
 //!
-//!     cargo run --release -p slagfall-sim --example balance -- phases.calm_seconds=100
+//!     cargo run --release -p slagfall-sim --example balance -- phases.warning_seconds=60
 
 #[path = "../tests/players/mod.rs"]
 mod players;

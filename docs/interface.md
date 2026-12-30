@@ -9,6 +9,7 @@ The game shows one screen at a time. `game/scenes/main.tscn` only switches betwe
 | The planet as a globe, and the zoom into a region. Nothing opens it before milestone 3 | `game/scenes/globe/`, `game/scripts/globe/` |
 | What every screen shares: theme, safe area, text size, motion | `game/scenes/ui/`, `game/scripts/ui/` |
 | The main menu, settings, credits and the question before leaving a run | `game/scenes/menu/`, `game/scripts/menu/` |
+| Hints for new players | `game/scenes/hints/`, `game/scripts/hints/` |
 | Playing by keyboard, changing keys | `game/scenes/keys/`, `game/scripts/keys/` |
 | Words | `game/text/` |
 | Tests | `game/scripts/tests/` |
@@ -28,6 +29,23 @@ The game shows one screen at a time. `game/scenes/main.tscn` only switches betwe
 3. Connect its signals in `region_screen.gd`.
 
 Only `sim_link.gd` talks to the Rust simulation. Game rules stay in Rust.
+
+## Add a feature to the region screen
+
+A feature is one kind of thing that a region can hold, such as buildings or scouting. It lives in its own folder in `game/scripts/`, with one script that extends `RegionFeature` (`game/scripts/region/region_feature.gd`). That file lists all it can do. Everything has a default, so write only what you need.
+
+1. Add one line to `ALL` in `region_features.gd`. That is the only shared script you need to change.
+2. `is_on` looks for the feature's own part of the snapshot. While the simulation leaves that out, the feature is not asked for anything.
+3. `things` is what a tap and the list of the map can choose, with whole sentences for the list. `pick` does what choosing one means.
+4. To let the player choose a place, call `orders.place_with(self, hint)`. The places come to `place`, from a tap as well as from the list, until you call `orders.clear()`. To choose a thing of your own, such as a building to remove, call `orders.choose_thing(self, id, hint)`. Cancel, Escape, choosing a crew and opening More end both by themselves, and `show_choice` tells you.
+5. For a preview, read the mouse or a finger in your own `_unhandled_input` without marking the event as handled, and turn it into ground with `camera.ground_at`. Check that `show_choice` said the place is yours.
+6. Ask the simulation for what is not in the snapshot with `sim.ask(&"method", [arguments])`. It must change nothing.
+7. Send orders with `order_given`, never past the region screen. An order also ends the wait at the start of a run.
+8. Draw with `Ground.to_world`, `MapLabel` and `Palette`. Ask `FlashLimit.allow()` before anything that brightens and fades, and heed `Motion.reduced`. Do nothing in every frame while the run is paused.
+9. Put words in a CSV file of your own. It can also hold keys that the screen looks up by name: `screen.refused.<reason>`, `screen.crew.task.<task>`, `screen.crew.finished.<reason>`, `accessibility.crew.<task>`, and `screen.report.<outcome>` for the title when a run ends.
+10. Every new event needs a sound in `game/audio/game_sound.gd`.
+
+If a feature needs more from the screen than this, ask the interface lead, so that the next one can use it too.
 
 ## Add a setting
 
@@ -52,6 +70,16 @@ The credits read `game/CREDITS.csv` and ask Godot for its own parts, so a new as
 
 1. Add its kind to `Orders.pick`, which does what choosing it means. A tap works out what was touched and then calls `pick`, so there is one path for every order.
 2. Add it to `map_targets.gd`, with whole sentences in `accessibility.csv`. That list is for players who cannot use the map.
+
+## Hints for new players
+
+`Hints.enabled` switches them on, and the settings for them. It is off. `game/scripts/hints/` has everything:
+
+- `hint_rules.gd` decides which hint fits, from the snapshot alone. Hints say how to do something, and never what is wise.
+- `hints.gd` waits, and shows it: a mark on the map or a frame on a button first, words only for a player who is stuck.
+- `lessons.gd` remembers what a player has done once, on this device. That hint never comes back, unless the player asks for it in the settings.
+
+A new hint needs a lesson, a rule, its patience in seconds, and at most eight words in `hints.csv`. Keep the words in `HintPanel`, not in `Hud.notice`, so that a message never wipes them.
 
 ## Generated land
 

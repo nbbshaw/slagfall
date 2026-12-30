@@ -10,14 +10,14 @@ const ZONE_SHADER := preload("res://scenes/region/zone.gdshader")
 const HIDDEN_ZONE_SHADER := preload("res://scenes/region/land/zone_behind.gdshader")
 ## Heights that keep flat shapes from flickering into each other.
 const CRATER_HEIGHT := 0.05
-## The colour of a pile at each step of heat, from cold to just landed.
-const HEAT_COLOURS: Array[Color] = [Palette.RUST, Palette.SLAG_DULL, Palette.SLAG, Palette.SLAG_CORE]
 ## The pad is sunk into the ground, so that landing zones show on top of it.
 const PAD_HEIGHT := 0.1
 const ZONE_HEIGHT := 0.25
 const FLASH_HEIGHT := 0.35
 ## How long a glow stays after the last repair, which comes once a second at normal speed.
 const GLOW_SECONDS := 1.6
+## Within this many metres, the same words are shown only once at a time.
+const SAME_WORDS_APART := 16.0
 
 var _crews: Dictionary[int, CrewShape] = {}
 var _shields: Dictionary[int, ShieldShape] = {}
@@ -37,6 +37,18 @@ var _glows: Dictionary[Vector2i, MeshInstance3D] = {}
 var _slag: SlagEffects
 ## How far slag of size 1 does harm, in metres. Every size does harm that many times as far.
 var _blast_per_size := 0.0
+## Gives the parts of the screen that lie under a panel or a button.
+var covered := func() -> Array[Rect2]: return []
+## Gives the part of the screen without cameras and rounded corners.
+var safe_part := func() -> Rect2: return Rect2()
+## Gives the words on the map that belong to features.
+var feature_labels := func() -> Array: return []
+## Words that rise from the map now.
+var _rising: Array = []
+## The step and the zone of the last slag that something was saved from.
+var _last_saved := Vector2i(-1, -1)
+## The settings that the shields and landing zones were made with: colours and movement.
+var _made_with := _look()
 
 
 func _ready() -> void:
@@ -56,20 +68,29 @@ func draw(part_step: float) -> void:
 	_spread_labels()
 
 
-## Keeps the words that a player decides by from covering each other. Crews outside the pad
-## are left out, because their numbers would push the others about as they walk.
+## Keeps the words that a player decides by from covering each other.
 func _spread_labels() -> void:
 	var camera := get_viewport().get_camera_3d()
-	if camera == null or _pad == null:
+	# While nothing moves, this would only cost battery.
+	if camera == null or _pad == null or FrameSaver.saving:
 		return
-	var labels: Array = _crews.values().filter(func(crew: CrewShape) -> bool: return crew.sheltered).map(
-			func(crew: CrewShape) -> MapLabel: return crew.number)
+	# Zones come first and keep their places, so that nobody has to guess which one is meant.
+	var labels: Array = _zones.values().map(func(zone: Node) -> Node: return zone.get_child(0))
+	labels += _standing_numbers()
 	labels += _shields.values().map(func(shield: ShieldShape) -> MapLabel: return shield.label)
 	labels.append(_pad_label)
-	labels += _zones.values().map(func(zone: Node) -> Node: return zone.get_child(0))
-	labels += _piles.values().map(func(pile: Node) -> Node: return pile.get_child(0)).filter(
-			func(label: Node) -> bool: return not label.get_meta("metal_only", true))
-	MapLabel.spread(labels, camera)
+	labels += feature_labels.call()
+	var piles: Array = _piles.values().map(func(pile: Node) -> Node: return pile.get_child(0))
+	# Rare metal comes first, because it is what is lost by waiting.
+	labels += piles.filter(func(label: Node) -> bool: return not label.get_meta("metal_only", true))
+	labels += _amounts()
+	MapLabel.spread(labels, camera, covered.call(), safe_part.call())
+
+
+## The numbers of crews that stand still. The others would push the words about as they walk.
+func _standing_numbers() -> Array:
+	return _crews.values().filter(func(crew: CrewShape) -> bool: return crew.standing).map(
+			func(crew: CrewShape) -> MapLabel: return crew.number)
 
 
 ## Forgets everything drawn, for a new run.
@@ -95,6 +116,11 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	# The same step comes twice when an order is given while paused.
 	var moved: bool = snapshot.step != _step
 	_step = snapshot.step
+	if _made_with != _look():
+		_made_with = _look()
+		# They are made again below.
+		_match(_shields, [], "id", Callable())
+		_match(_zones, [], "zone", Callable())
 	_show_pad(snapshot.pad)
 	_match(_crews, snapshot.crews, "id", func(crew: Dictionary) -> Node3D: return CrewShape.new(crew))
 	for crew: Dictionary in snapshot.crews:
@@ -111,6 +137,9 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	_match(_zones, snapshot.zones, "zone", _new_zone)
 	for zone: Dictionary in snapshot.zones:
 		_blast_per_size = zone.blast_radius / Ground.UNITS_PER_METRE / zone.likely_size
+		# Any of a shower's pieces may be the huge one, until it is down.
+		(_zones[zone.zone].get_child(0) as MapLabel).text = tr("screen.map.size.unsure"
+				if FallForecast.hides_a_huge_one(snapshot) else "screen.map.size.%d" % zone.likely_size)
 
 
 ## The part of a crew that moves, for hanging things on it. Null when the crew is not drawn.
@@ -152,10 +181,7 @@ func show_event(event: Dictionary) -> void:
 		"pad_repaired", "shield_repaired":
 			_glow(Vector2i(event.x, event.y))
 		"metal_gathered":
-			if event.rare_metal > 0:
-				_say(at, tr("screen.map.rare_gained").format({"count": event.rare_metal}), Palette.SLAG_CORE)
-			elif event.metal > 0:
-				_say(at, "+%d" % event.metal, Palette.HULL_LIGHT)
+			_say_gain(at, event.metal, event.rare_metal)
 		"slag_landed":
 			_land_slag(at, event.size)
 		"slag_cooled":
@@ -168,7 +194,11 @@ func show_event(event: Dictionary) -> void:
 		"shield_ready":
 			_flash(at, 16.0, Palette.SHIELD, tr("screen.map.shield_ready"))
 		"pad_saved", "crew_saved":
-			_say(at, tr("screen.map.saved"), Palette.SHIELD)
+			# One piece can spare the pad and every crew. The rings show which, so one word will do.
+			var piece := Vector2i(event.step, event.zone)
+			if piece != _last_saved:
+				_last_saved = piece
+				_say(at, tr("screen.map.saved"), Palette.SHIELD)
 			_flash(at, 6.0, Palette.SHIELD)
 		"shield_held":
 			var shield: ShieldShape = _shields.get(event.shield)
@@ -176,7 +206,7 @@ func show_event(event: Dictionary) -> void:
 				_slag.stop(at, event.size, shield.position, shield.radius)
 			else:
 				_burst(at, event.size, Palette.SHIELD)
-			_say(at, tr("screen.map.stopped"), Palette.SHIELD)
+			_say_once(at, tr("screen.map.stopped"), Palette.SHIELD)
 		"shield_failed":
 			_say(at, tr("screen.map.shield_broke"), Palette.DANGER)
 			_flash(at, 16.0, Palette.DANGER)
@@ -255,8 +285,9 @@ func _show_pile(pile: Dictionary) -> void:
 	var drawn := _piles[pile.id]
 	if drawn.mesh != null:
 		var material: StandardMaterial3D = (drawn.mesh as PrimitiveMesh).material
-		material.albedo_color = HEAT_COLOURS[clampi(pile.heat, 0, 3)]
+		material.albedo_color = Palette.slag(pile.heat)
 	var label: MapLabel = drawn.get_child(0)
+	label.gives_way = true
 	# Ordinary metal is always there, so its amount shows only while a crew waits for an order.
 	label.set_meta("metal_only", pile.rare_metal == 0)
 	label.visible = pile.rare_metal > 0 or _crew_chosen
@@ -275,7 +306,7 @@ func _new_zone(zone: Dictionary) -> Node3D:
 	var at := Ground.to_world(zone.x, zone.y)
 	var drawn := _zone_ring(at, zone.radius / Ground.UNITS_PER_METRE, 0.12 * zone.likely_size, false)
 	drawn.position = at + Vector3.UP * ZONE_HEIGHT
-	var words := MapLabel.new(tr("screen.map.size.%d" % zone.likely_size), 1.0)
+	var words := MapLabel.new("", 1.0)
 	drawn.add_child(words)
 	# How far from the ring's centre a crew is usually hurt.
 	var reach: float = (zone.radius + zone.blast_radius) / Ground.UNITS_PER_METRE
@@ -288,7 +319,7 @@ func _zone_ring(at: Vector3, radius: float, thickness: float, dashed: bool) -> M
 	plane.size = Vector2.ONE * 2.0 * radius
 	var material := ShaderMaterial.new()
 	material.shader = ZONE_SHADER
-	material.set_shader_parameter("stripe_colour", Palette.DANGER)
+	material.set_shader_parameter("stripe_colour", Palette.shown(Palette.DANGER))
 	material.set_shader_parameter("edge_colour", Palette.ASH_DARK)
 	material.set_shader_parameter("thickness", thickness)
 	material.set_shader_parameter("dashed", dashed)
@@ -340,7 +371,7 @@ func _burst(at: Vector3, size: int, colour: Color, instead := "") -> void:
 	ball.height = ball.radius * 2.0
 	ball.radial_segments = 16
 	ball.rings = 8
-	var burst := Shapes.shape(ball, colour)
+	var burst := Shapes.shape(ball, Palette.shown(colour))
 	burst.position = at
 	_flashes.add_child(burst)
 	var tween := burst.create_tween()
@@ -349,13 +380,32 @@ func _burst(at: Vector3, size: int, colour: Color, instead := "") -> void:
 	tween.tween_callback(burst.queue_free)
 
 
+## Says it only if the same words are not already showing close by. Many copies that rise
+## across each other flicker enough to break the flash limit, and nobody could read them.
+func _say_once(at: Vector3, text: String, colour: Color) -> void:
+	for words: Variant in _rising:
+		if is_instance_valid(words) and not words.is_queued_for_deletion() and words.text == text \
+				and words.get_meta("at").distance_to(at) < SAME_WORDS_APART:
+			return
+	_say(at, text, colour)
+
+
 ## Words that rise from a place and disappear.
 func _say(at: Vector3, text: String, colour: Color, above := 0.0) -> void:
 	var words := MapLabel.new(text, 0.0)
 	words.home.y = above
-	words.modulate = colour
+	words.modulate = Palette.shown(colour)
 	words.position = at + Vector3.UP * 6.0
+	_rising = _rising.filter(func(other: Variant) -> bool: return is_instance_valid(other) and not other.is_queued_for_deletion())
 	add_child(words)
+	var camera := get_viewport().get_camera_3d()
+	if camera != null:
+		# Metal and the crew that gathers it are in one place, so words start above both.
+		words.stack_on(_rising + _standing_numbers() + _piles.values().map(
+				func(pile: Node) -> Node: return pile.get_child(0)).filter(
+				func(label: Node) -> bool: return label.is_visible_in_tree()), camera)
+	words.set_meta("at", at)
+	_rising.append(words)
 	var tween := words.create_tween()
 	if Motion.reduced:
 		tween.tween_interval(1.2)
@@ -364,12 +414,35 @@ func _say(at: Vector3, text: String, colour: Color, above := 0.0) -> void:
 	tween.tween_callback(words.queue_free)
 
 
+## Metal comes many times a second at 4x. What comes while the last words are still there is
+## added to them.
+func _say_gain(at: Vector3, metal: int, rare: int) -> void:
+	if metal + rare == 0:
+		return
+	var kind := "rare" if rare > 0 else "metal"
+	for words: Variant in _rising:
+		if is_instance_valid(words) and not words.is_queued_for_deletion() and words.get_meta("gain", "") == kind \
+				and words.get_meta("at") == at:
+			var count: int = words.get_meta("count") + (rare if rare > 0 else metal)
+			words.set_meta("count", count)
+			words.text = _gain_text(kind, count)
+			return
+	_say(at, _gain_text(kind, rare if rare > 0 else metal), Palette.SLAG_CORE if rare > 0 else Palette.HULL_LIGHT)
+	var added: MapLabel = _rising[-1]
+	added.set_meta("gain", kind)
+	added.set_meta("count", rare if rare > 0 else metal)
+
+
+func _gain_text(kind: String, count: int) -> String:
+	return tr("screen.map.rare_gained").format({"count": count}) if kind == "rare" else "+%d" % count
+
+
 ## A ring that spreads out and disappears. Shows `instead`, if there is any, when there have
 ## been too many flashes.
 func _flash(at: Vector3, radius: float, colour: Color, instead := "") -> void:
 	if not _may_flash(at, colour, instead):
 		return
-	var ring := LandMarking.ring(0.85, 1.0, colour)
+	var ring := LandMarking.ring(0.85, 1.0, Palette.shown(colour))
 	ring.position = at + Vector3.UP * FLASH_HEIGHT
 	_flashes.add_child(ring)
 	var tween := ring.create_tween()
@@ -384,7 +457,7 @@ func _may_flash(at: Vector3, colour: Color, instead: String) -> bool:
 	if FlashLimit.allow():
 		return true
 	if not instead.is_empty():
-		_say(at, instead, colour)
+		_say_once(at, instead, colour)
 	return false
 
 
@@ -407,6 +480,10 @@ func _glow(place: Vector2i) -> void:
 	tween.tween_callback(func() -> void:
 		_glows.erase(place)
 		ring.queue_free())
+
+
+func _look() -> Array[bool]:
+	return [Palette.colour_blind_friendly, Motion.reduced]
 
 
 ## Makes a shape for each new thing, and removes those of things that are gone.

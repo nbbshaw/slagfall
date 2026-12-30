@@ -35,6 +35,20 @@ finish() {
 }
 trap finish EXIT
 
+# A newer build with the same key and version number must install over this one and keep the player's files.
+check_update() {
+  local files="/data/data/$package/files" before after
+  "$adb" root
+  "$adb" wait-for-device
+  "$adb" shell am force-stop "$package"
+  before="$("$adb" shell "cd $files && find . -type f | sort | xargs md5sum")"
+  [ -n "$before" ] || { echo "The game kept no files, so this check proves nothing."; exit 1; }
+  timeout 120 "$adb" install -r "$apk"
+  after="$("$adb" shell "cd $files && find . -type f | sort | xargs md5sum")"
+  [ "$before" = "$after" ] || { echo "The update changed the player's files. Before it:"; echo "$before"; exit 1; }
+  echo "The update kept all $(wc -l <<< "$after") files."
+}
+
 SECONDS=0
 until [ "$("$adb" shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; do
   kill -0 "$emulator" 2> /dev/null || { echo "The emulator stopped."; exit 1; }
@@ -60,6 +74,7 @@ for _ in $(seq 60); do
     fi
     # The game must still be running, not only have started.
     "$adb" shell pidof "$package"
+    check_update
     exit 0
   fi
   sleep 2

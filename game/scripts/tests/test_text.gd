@@ -48,7 +48,7 @@ func test_no_keys_or_blanks_on_screen() -> void:
 		_check_words(reason)
 	_sim.event_received.emit({"type": "phase_started", "step": 1, "phase": "warning", "fall": 1, "ends_at_step": 9})
 	for cover: String in ["none", "broken", "setting_up", "failed"]:
-		for size in [1, 2, 3]:
+		for size in [1, 2, 3, 4]:
 			for hurt: Dictionary in [{"type": "pad_damaged"}, {"type": "crew_hurt", "crew": 1}, {"type": "crew_hurt", "crew": 2}]:
 				_sim.event_received.emit(hurt.merged({"step": 1, "zone": 1, "x": 0, "y": 0, "size": size, "damage": 5,
 						"health": 0 if hurt.get("crew") == 1 else 5, "cover": cover, "shield": null}))

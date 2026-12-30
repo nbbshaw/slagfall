@@ -30,6 +30,13 @@ func _ready() -> void:
 	show_screen(&"menu" if with_menu else &"region")
 
 
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"full_screen"):
+		var filled := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if filled else DisplayServer.WINDOW_MODE_FULLSCREEN)
+		get_viewport().set_input_as_handled()
+
+
 ## Takes away the current screen and everything on it. The new one gets `details` through its
 ## `open_with` method, if it has one, once it is ready.
 func show_screen(id: StringName, details := {}) -> void:

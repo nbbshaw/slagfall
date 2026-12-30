@@ -1,6 +1,7 @@
 file,title,author,source,licence,ai_made
 art/palette*,Slagfall palette,Slagfall contributors,https://github.com/nbbshaw/slagfall,MPL-2.0,no
 art/slag/*,"Slag landing, crater and cooling effects",Slagfall contributors,"Written with Claude, https://github.com/nbbshaw/slagfall",MPL-2.0,yes
+art/weather/*,Look of the weather,Slagfall contributors,"Written with Claude, https://github.com/nbbshaw/slagfall",MPL-2.0,yes
 art/crews/crew*,Crew figures,Slagfall contributors,Built by a script that Claude Code wrote: https://github.com/nbbshaw/slagfall,CC0-1.0,yes
 art/crews/landing_pad_low.glb,Low landing pad,Slagfall contributors,Built by a script that Claude Code wrote: https://github.com/nbbshaw/slagfall,CC0-1.0,yes
 art/crews/truck.glb,"Truck from Space Base Bits, repainted",Kay Lousberg,https://kaylousberg.itch.io/space-base-bits,CC0-1.0,no
@@ -17,4 +18,5 @@ audio/music/*,Slagfall music,Slagfall contributors,Made by code written by Claud
 audio/game_sound.*,Slagfall sound player,Slagfall contributors,https://github.com/nbbshaw/slagfall,MPL-2.0,no
 audio/theme_music.*,Slagfall theme player,Slagfall contributors,https://github.com/nbbshaw/slagfall,MPL-2.0,no
 audio/places/*,Slagfall background sounds,Slagfall contributors,Made by code written by Claude: art-source/audio/make_places.py,CC0-1.0,yes
+audio/places/wind_open_7.*,Slagfall desert wind,Slagfall contributors,Generated with Stable Audio 3 Small SFX by Stability AI,CC0-1.0,yes
 audio/place_sound.*,Slagfall background sound player,Slagfall contributors,https://github.com/nbbshaw/slagfall,MPL-2.0,no
