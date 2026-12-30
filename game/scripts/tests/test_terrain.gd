@@ -27,9 +27,11 @@ func _test_kinds() -> void:
 		_check(int(found.get_string(2)) == names.size(), "ground numbers count up from 0")
 		names.append(found.get_string(1))
 	_check(not names.is_empty(), "the generator's ground numbers can be read")
-	_check(LandMaterial.COLOURS.keys() == names, "every kind of ground has its colours, in the same order")
-	_check(LandMaterial.PATTERNS.get_layers() == names.size(), "every kind of ground has a pattern")
-	_check("const int KINDS = %d;" % names.size() in LandMaterial.SHADER.code, "the shader knows every kind")
+	# The look of a kind may be ready before the generator makes it.
+	var drawn := LandMaterial.COLOURS.size()
+	_check(LandMaterial.COLOURS.keys().slice(0, names.size()) == names, "every kind of ground has its colours, in the same order")
+	_check(LandMaterial.PATTERNS.get_layers() == drawn, "every kind of ground has a pattern")
+	_check("const int KINDS = %d;" % drawn in LandMaterial.SHADER.code, "the shader knows every kind")
 
 
 func _test_new_land() -> void:

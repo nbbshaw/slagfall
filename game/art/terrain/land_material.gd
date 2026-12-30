@@ -7,10 +7,16 @@ const SHADER := preload("res://art/terrain/land.gdshader")
 const PATTERNS := preload("res://art/terrain/patterns.png")
 ## The dark and light colour of each kind of ground, in the order of the ground numbers
 ## in crates/planet/src/region.rs. patterns.png holds their patterns in the same order.
+## Numbers without a colour here are drawn as dust.
 const COLOURS: Dictionary[String, Array] = {
 	"Dust": [Palette.DUST * 0.8, Palette.DUST],
 	"Rock": [Palette.ASH_DARK, Palette.ASH],
 	"OldSlag": [Palette.ASH_DARK, Palette.ASH],
+	"Glass": [Palette.ASH_DARK * 0.8, Palette.ASH_LIGHT],
+	"MoltenSlag": [Palette.ASH_DARK, Palette.SLAG_DULL * 0.8],
+	"Fungus": [Palette.ASH_DARK, Palette.HULL_DARK],
+	"Ice": [Palette.ASH * 0.85, Palette.HULL * 0.7],
+	"Ruin": [Palette.ASH_DARK, Palette.HULL_DARK * 0.9],
 }
 
 ## How clearly the tile grid shows, from 0 for not at all to 1.

@@ -85,8 +85,64 @@ def old_slag() -> np.ndarray:
     return np.maximum(rim, 0.45 * wrinkle * (edge > 0.9))
 
 
+def glass() -> np.ndarray:
+    """Large, smooth shards. A few catch the light along one side."""
+    owner, edge = cells(25, 21)
+    random = np.random.default_rng(22)
+    across, down = np.meshgrid(np.arange(SIZE), np.arange(SIZE))
+    # Each shard has its own flat shade and a thin, straight glint.
+    shade = random.uniform(0.1, 0.35, 25)[owner]
+    glint = (across + down * random.choice([-1, 1], 25)[owner]) * 8 / SIZE % 1
+    return np.where(glint < 0.05, 0.75, shade) * np.clip(edge / 0.15, 0, 1)
+
+
+def molten_slag() -> np.ndarray:
+    """Dark plates of crust, adrift on what still glows between them."""
+    _, edge = cells(64, 31)
+    edge = edge + waves([(6, 4, 0.12, 0.2), (-5, 8, 0.12, 0.6)])
+    return np.clip(1 - (edge - 0.15) / 0.2, 0, 1)
+
+
+def fungus() -> np.ndarray:
+    """Round caps of many sizes in loose clumps, each with a dark ring."""
+    random = np.random.default_rng(41)
+    at = (np.stack(np.meshgrid(np.arange(SIZE), np.arange(SIZE)), -1) + 0.5) * METRES / SIZE
+    clumps = random.uniform(0, METRES, (26, 2))
+    centres = np.repeat(clumps, 7, axis=0) + random.normal(0, 3, (26 * 7, 2))
+    sheet = np.full((SIZE, SIZE), 0.15)
+    for centre, radius in zip(centres, random.uniform(0.5, 2, len(centres)), strict=True):
+        # The shortest way round, so that caps wrap over the sides.
+        away = np.linalg.norm((at - centre + METRES / 2) % METRES - METRES / 2, axis=2) / radius
+        cap = np.where((away > 0.45) & (away < 0.65), 0.45, 1) * np.where(away > 0.88, 0, 1)
+        sheet = np.where(away < 1, cap, sheet)
+    return sheet
+
+
+def ice() -> np.ndarray:
+    """A smooth sheet with long, pale cracks that cross each other."""
+    lines = np.zeros((SIZE, SIZE))
+    across, down = np.meshgrid(np.arange(SIZE) / SIZE, np.arange(SIZE) / SIZE)
+    bend = waves([(1, 2, 0.05, 0.1), (3, -2, 0.03, 0.5)])
+    for x, y, start in [(1, 2, 0.1), (1, 2, 0.45), (-3, 1, 0.3), (-3, 1, 0.8), (2, -1, 0.6)]:
+        # Metres from the nearest crack in this direction.
+        away = np.abs((x * across + y * down + start + bend + 0.5) % 1 - 0.5) * METRES / np.hypot(x, y)
+        lines = np.maximum(lines, np.clip(1 - away / 0.3, 0, 1))
+    return 0.08 + 0.5 * lines
+
+
+def ruin() -> np.ndarray:
+    """Square floor plates, some missing, with a heavier wall line around every fourth."""
+    metres = np.arange(SIZE) * METRES / SIZE
+    across, down = np.meshgrid(metres, metres)
+    plate = np.random.default_rng(51).choice([0.3, 0.75, 0.85, 1.0], (16, 16), p=[0.15, 0.3, 0.3, 0.25])
+    shade = plate[(down // 4).astype(int), (across // 4).astype(int)]
+    seam = np.minimum(np.minimum(across % 4, 4 - across % 4), np.minimum(down % 4, 4 - down % 4))
+    wall = np.minimum(np.minimum(across % 16, 16 - across % 16), np.minimum(down % 16, 16 - down % 16))
+    return shade * np.clip((seam - 0.05) / 0.15, 0, 1) * np.clip((wall - 0.5) / 0.15, 0, 1)
+
+
 def main() -> None:
-    sheet = np.vstack([dust(), rock(), old_slag()])
+    sheet = np.vstack([dust(), rock(), old_slag(), glass(), molten_slag(), fungus(), ice(), ruin()])
     TARGET.parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray((sheet * 255).round().astype("u1")).save(TARGET, optimize=True)
     print(f"{TARGET.name}: {TARGET.stat().st_size / 1000:.0f} kB")

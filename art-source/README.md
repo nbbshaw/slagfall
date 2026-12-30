@@ -70,6 +70,13 @@ The puffs are small, solid shapes, not see-through smoke, so they cost a phone l
 | 0 | Dust | `DUST` with soft wind ripples |
 | 1 | Rock | `ASH` slabs with `ASH_DARK` cracks |
 | 2 | Old slag | `ASH_DARK` crusts with `ASH` rims, and never a warm colour, because it cannot be collected |
+| 3 | Glass | Large, dark shards with thin, straight glints |
+| 4 | Molten slag | `ASH_DARK` plates with thin, dim `SLAG_DULL` cracks. The only hot ground |
+| 5 | Fungus | Clumps of round `HULL_DARK` caps |
+| 6 | Ice | A smooth `ASH` sheet with long, pale cracks |
+| 7 | Ruin | Square `HULL_DARK` floor plates with dark walls |
+
+Any other number is drawn as dust. Kinds 3 to 7 are not on any map yet.
 
 - To add a kind, draw its pattern in [`terrain.py`](terrain.py) and add its colours to `LandMaterial`, in the generator's order. `test_terrain.gd` compares the two.
 - Keep every colour dark enough for `DANGER` to have 3:1 contrast on it in the game's light. Lit ground looks brighter than its palette colour.
