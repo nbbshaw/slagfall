@@ -119,6 +119,24 @@ func for_crew(event: Dictionary, crew_name: String) -> Array[Dictionary]:
 	return []
 
 
+## What Tally says on the card about the audit, one moment for each line. The house vote has no
+## card.
+func for_card(event: Dictionary, crew_name: String) -> Array[Dictionary]:
+	if event.get("question", "audit") != "audit":
+		return []
+	match event.type:
+		"question_asked":
+			return [_moment(TALLY, event.type, {"question": event.question}), _moment(TALLY, "audit_rule")]
+		"question_answered":
+			return [_moment(TALLY, event.type, {"question": event.question, "answer": event.answer})]
+		"audit_passed":
+			return [_moment(TALLY, event.type)]
+		"audit_failed":
+			var blanks := {} if crew_name.is_empty() else {"crew": crew_name}
+			return [_moment(TALLY, event.type, {"reason": event.reason}, blanks)]
+	return []
+
+
 func opening() -> Array[Dictionary]:
 	return [_moment(TALLY, "run_opened")]
 

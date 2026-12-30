@@ -313,7 +313,7 @@ While the player drags a belt, `belt_route(from, to, bend)` on `SlagfallSim` giv
 
 - `open` is `null` when nothing waits. In the vote, each rule has the `answer` that chooses it, the `crew` that proposes it, and what the next shield and a treatment would cost under it. For the audit it is `{"question":"audit","stake_metal":60,"first_fall":4,"last_fall":5}`.
 - `house_rule` is the name of the chosen rule, or `null`. The prices elsewhere in the snapshot already follow it.
-- `audit` is `null`, `{"state":"running","first_fall":4,"last_fall":5}` or `{"state":"prize_waiting"}`. While the prize waits, `shield_rare_metal_cost` is 0.
+- `audit` is `null`, `{"state":"running","first_fall":4,"last_fall":5}` or `{"state":"prize_waiting"}`. While the prize waits, `shield_rare_metal_cost` is 0. If the pad is lost during an audit, the run ends without an `audit_failed`, and the last snapshot still says `running`.
 
 The game does not stop for a question, so the interface may leave one out, for example in a player's first run.
 

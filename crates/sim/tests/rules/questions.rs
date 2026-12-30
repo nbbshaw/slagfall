@@ -477,3 +477,55 @@ fn a_crew_that_fog_puts_down_fails_the_audit_at_once() {
         .unwrap();
     assert_eq!(failed.step, down);
 }
+
+#[test]
+fn slag_that_does_the_pad_no_damage_leaves_the_audit_running() {
+    let mut rules = rules_with_questions();
+    rules.falls.blast_radius_per_size = MAP_SIZE;
+    rules.pad.damage_per_size = 0;
+    rules.crews.damage_per_size = 0;
+    rules.shields.start.clear();
+    let mut sim = sim_at_audit(rules);
+    stake(&mut sim);
+    assert_eq!(run_to_calm(&mut sim, 6), [QuestionEvent::AuditPassed]);
+}
+
+/// The last step of the last fall counts too.
+#[test]
+fn sheltering_as_the_last_fall_ends_still_fails_the_audit() {
+    let mut sim = sim_at_audit(harmless(rules_with_questions()));
+    stake(&mut sim);
+    let pad = sim.snapshot().pad;
+    for crew in 1..=2 {
+        give(&mut sim, Order::ShelterCrew { crew });
+    }
+    give(&mut sim, move_crew(3, pad.x, pad.y));
+    let last_step = CYCLE * 4 + SALVAGE_AT;
+    let steps = last_step - 1 - sim.step();
+    assert_eq!(questions(run(&mut sim, steps)), []);
+    give(&mut sim, Order::ShelterCrew { crew: 3 });
+    let failed = QuestionEvent::AuditFailed {
+        reason: AuditFailure::NobodyOutside,
+        crew: None,
+        shield: None,
+    };
+    assert_eq!(questions(run(&mut sim, 1)), [failed]);
+    assert_eq!(sim.snapshot().phase, Phase::Salvage);
+}
+
+#[test]
+fn crews_that_are_down_are_named_before_the_question() {
+    let mut rules = rules_where_slag_hits_everything();
+    rules.questions = rules_with_questions().questions;
+    rules.pad.damage_per_size = 0;
+    rules.shields.start.clear();
+    let mut sim = sim_with(1, rules);
+    let events = kinds(run(&mut sim, CYCLE));
+    let last_down = events
+        .iter()
+        .rposition(|kind| matches!(kind, EventKind::CrewAwaitsTreatment { .. }));
+    let asked = events
+        .iter()
+        .position(|kind| matches!(kind, EventKind::Questions(_)));
+    assert!(last_down.is_some() && last_down < asked);
+}

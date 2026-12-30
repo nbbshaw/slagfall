@@ -94,6 +94,7 @@ screen.refused.not_calm,,Crews can only be treated while it is calm.,Why an orde
 screen.refused.no_such_crew,,That crew is gone.,Why an order was refused.
 screen.refused.no_such_pile,,That metal is gone.,Why an order was refused.
 screen.refused.no_such_shield,,That shield is gone.,Why an order was refused.
+screen.refused.no_such_question,,"That question is closed.",Why an order was refused.
 screen.refused.not_enough_metal,,Not enough metal.,Why an order was refused.
 screen.refused.not_enough_rare_metal,,Not enough rare metal. Gather it from slag while it is hot.,Why an order was refused.
 screen.refused.nothing_to_repair,,Nothing to repair there.,Why an order was refused.
