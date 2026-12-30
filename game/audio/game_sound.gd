@@ -62,7 +62,8 @@ var _phase_length := 0
 
 func _ready() -> void:
 	_add_bus(MUSIC_BUS, null)
-	_add_bus(EFFECTS_BUS, AudioEffectHardLimiter.new())
+	_add_bus(EFFECTS_BUS, null)
+	_limit_master()
 	_load_effects()
 
 	for number in FLAT_VOICES:
@@ -276,3 +277,14 @@ static func _add_bus(bus: StringName, effect: AudioEffect) -> void:
 	AudioServer.set_bus_send(index, &"Master")
 	if effect != null:
 		AudioServer.add_bus_effect(index, effect)
+
+
+## Keeps music and several hits at once from adding up to more than a speaker can play.
+## Every other bus runs through Master, so one limiter is enough.
+static func _limit_master() -> void:
+	for number in AudioServer.get_bus_effect_count(0):
+		if AudioServer.get_bus_effect(0, number) is AudioEffectHardLimiter:
+			return
+	var limiter := AudioEffectHardLimiter.new()
+	limiter.ceiling_db = -1.0
+	AudioServer.add_bus_effect(0, limiter)
