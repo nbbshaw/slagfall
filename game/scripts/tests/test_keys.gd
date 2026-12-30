@@ -19,7 +19,8 @@ func test_new_run_by_key() -> void:
 
 	var first := _sim._sim
 	await _press_key(KEY_N)
-	_check(_sim._sim == first and hud.setup.visible, "the first press only shows the button for a new run")
+	_check(_sim._sim == first and _text("Start") == "End this run?", "the first press only asks")
+	hud.setup._asked_at -= SetupPanel.TOO_SOON
 	await _press_key(KEY_N)
 	_check(_sim._sim != first and not hud.setup.visible, "the second press starts a new run")
 	await _press_key(KEY_M)

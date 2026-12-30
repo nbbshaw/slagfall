@@ -15,7 +15,6 @@ keys.button.2,,"{action}, second key: {key}. Change it.",Read out by screen read
 keys.hint,,Key: {key},Shown when the mouse rests on a button.
 keys.no_crew,,There is no crew {number}.,
 keys.cross,,Move the map to put something under the cross. Then press {key} to choose it.,
-keys.restart,,Press {key} again to start a new run.,
 keys.no_report,,There is no report to show.,
 keys.action.pause,,Pause or resume,
 keys.action.cancel,,Let go of what is chosen,

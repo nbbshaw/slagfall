@@ -66,6 +66,8 @@ The first import of a fresh copy prints "Cannot open file" for each translation,
 
 - Text sizes are in `theme.tres`. Use a type such as `SmallLabel` or `TitleLabel` instead of a size of your own. `TextSize.apply` changes all of them at once.
 - Players can double the text size, so nothing may rely on text staying short. Put buttons in a `WrapRow`, which wraps when the screen is too narrow. Put panels that can grow in a `FitScroll`, which scrolls only when they do not fit. Use `TextSize.wrap` for a label that is one line at the normal size. `test_large_text.gd` checks the region screen at 130% and 200% on phone sizes.
+- Everything that is read or pressed goes inside a `SafeArea`, which keeps it clear of cameras, notches and rounded corners. This holds for windows and lists that lie on top of a screen too. Backgrounds and the map fill the whole screen. `test_layout.gd` checks this with a pretend phone.
+- Short messages go to `Hud.notice`. It lies over the map and lets touches through. Never put something that comes and goes by itself where it moves a panel, because the player may be about to tap there.
 - Buttons are at least 48 by 48, and use the focus mode "Accessibility" so that a screen reader can reach them.
 - Keys are actions in the project settings, such as `pause` or `map_left`. Never read a key directly. For a new action, add it there and name it in `keys.csv` as `keys.action.<name>`. The key settings then list it by themselves. On the region screen, `region_keys.gd` answers it.
 - Ask `Motion.reduced` before anything moves, spreads or flashes.

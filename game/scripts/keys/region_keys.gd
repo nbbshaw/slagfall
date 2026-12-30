@@ -33,6 +33,9 @@ func _ready() -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
+	# Something such as the settings lies on top.
+	if not hud.visible:
+		return
 	# Leaves shortcuts such as Ctrl+C alone.
 	if event.ctrl_pressed or event.meta_pressed or event.alt_pressed or not event.is_pressed() or event.is_echo():
 		return
@@ -68,7 +71,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 ## Makes sure that a run is on and its order buttons are in view.
 func _can_order() -> bool:
 	if not sim.is_running():
-		hud.status.show_notice(tr("screen.pause.nothing_runs"))
+		hud.notice.show_notice(tr("screen.pause.nothing_runs"))
 		return false
 	hud.pace.open_more(false)
 	return true
@@ -79,7 +82,7 @@ func _choose_crew(number: int) -> void:
 		if crew.id == number:
 			orders.toggle_crew(number)
 			return
-	hud.status.show_notice(tr("keys.no_crew").format({"number": number}))
+	hud.notice.show_notice(tr("keys.no_crew").format({"number": number}))
 
 
 ## The first press only shows where the next one will choose.
@@ -88,25 +91,23 @@ func _choose_place() -> void:
 		camera.ground_tapped.emit(camera.ground_at(camera.get_viewport().get_visible_rect().size / 2.0))
 	else:
 		_cross.show()
-		hud.status.show_notice(tr("keys.cross").format({"key": _key_of(&"map_choose")}))
+		hud.notice.show_notice(tr("keys.cross").format({"key": _key_of(&"map_choose")}))
 
 
-## Never ends a run by one press: the first one shows the button for it.
+## Presses Start, which asks first when that would end a run.
 func _start_run() -> void:
 	if sim.is_running() and sim.snapshot().outcome != null:
 		hud.report.play_again_pressed.emit()
-	elif hud.setup.visible:
-		hud.setup.press_start()
 	else:
 		hud.pace.open_more(true)
-		hud.status.show_notice(tr("keys.restart").format({"key": _key_of(&"start_run")}))
+		hud.setup.press_start_button()
 
 
 func _press_report() -> void:
 	if hud.report.visible:
 		hud.report.press_button()
 	else:
-		hud.status.show_notice(tr("keys.no_report"))
+		hud.notice.show_notice(tr("keys.no_report"))
 
 
 func _key_of(action: StringName) -> String:

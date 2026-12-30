@@ -62,6 +62,16 @@ func go_to(point: Vector3) -> void:
 	look_at_ground(point)
 
 
+## The point on the ground in the middle of the view.
+func looking_at() -> Vector3:
+	return _target
+
+
+## How far the camera is from that point, in metres.
+func distance() -> float:
+	return _distance
+
+
 ## The point on the ground under a screen position.
 func ground_at(screen: Vector2) -> Vector3:
 	var from := project_ray_origin(screen)

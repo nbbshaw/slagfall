@@ -22,3 +22,25 @@ const SLAG_DULL := Color("#c8321e")
 const DANGER := Color("#ff5c93")
 const SHIELD := Color("#4cc9f0")
 const MACHINE := Color("#b08cff")
+
+## Stand-ins for players who are colour-blind, used while `colour_blind_friendly` is on.
+## Shapes, words and puffs still carry every meaning.
+const FRIENDLY: Dictionary[Color, Color] = {
+	SLAG_DULL: Color("#e03c1e"),
+	DANGER: Color("#d375ff"),
+	SHIELD: Color("#70f0ff"),
+}
+
+## Set this from the player's settings. Anything already drawn needs drawing again.
+static var colour_blind_friendly := false
+
+
+## The colour to draw for a colour with a meaning, such as `shown(Palette.DANGER)`.
+static func shown(colour: Color) -> Color:
+	return FRIENDLY.get(colour, colour) if colour_blind_friendly else colour
+
+
+## The colour of slag at each step of heat, from 0 for cold to 3 for just landed.
+static func slag(heat: int) -> Color:
+	var cold := HULL if colour_blind_friendly else RUST
+	return shown([cold, SLAG_DULL, SLAG, SLAG_CORE][clampi(heat, 0, 3)])
