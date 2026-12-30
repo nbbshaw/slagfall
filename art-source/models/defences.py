@@ -130,31 +130,41 @@ def frame(m: Model, x: float, height: float = 3.0) -> None:
 
 
 def slag_wall_low() -> Model:
-    """Half raised: one row of blocks between bare posts. Its signature is six posts that stand up like teeth."""
+    """Up to 20 health, too low to trap a blast. Its signature is a flat, dark row of blocks with nothing pale on it."""
     m = Model("slag_wall_low", "defences", 400)
     course(m, [-1, -0.52, 0.06, 0.5, 1], -FOOTING, 0.85, THICK, 1)
     for x in FRAMES:
         for side in (-1, 1):
-            m.box((0.45, 0.45, 2.5), (x, side * 1.35, -0.4), "HULL", shift=(0, -side * 0.1))
+            m.box((0.45, 0.45, 1.5), (x, side * 1.35, -0.4), "HULL_DARK", shift=(0, -side * 0.1))
     return m
 
 
 def slag_wall(low: dict[int, float] | None = None, high: dict[int, float] | None = None,
               frames: tuple[float, ...] = FRAMES) -> Model:
-    """Keeps out machines. Its signature is a long, dark bank of rough blocks under three pale steel hoops."""
+    """Above 20 health, when two that face each other trap a blast.
+
+    Its signature is a tall, dark bank of rough blocks under pale steel hoops, with a rust red ridge.
+    """
     m = Model("slag_wall", "defences", 400)
     course(m, [-1, -0.52, 0.06, 0.5, 1], -FOOTING, 1.3, THICK, 1, worn=low)
     course(m, [-1, -0.7, -0.24, 0.26, 0.72, 1], 1.0, 2.6, 2.1, 2, worn=high)
     for x in frames:
         frame(m, x)
+    if frames == FRAMES:
+        m.box((7.2, 1.0, 0.5), (0, 0, 2.75), "RUST", bevel=0)
+    else:
+        for x in frames:
+            m.box((2.2, 1.0, 0.5), (x, 0, 2.75), "RUST")
     return m
 
 
 def slag_wall_cracked() -> Model:
-    """Hit once: the middle is knocked out, so that the outline has a deep notch, and the blocks lie in front."""
-    m = slag_wall(low={1: 0.5, 2: 0.4}, high={1: 0, 2: 0, 3: 0}, frames=(FRAMES[0],))
+    """Worn, but still above 20 health: a deep notch in the middle, and its blocks lie in front.
+
+    Both ends keep their hoop and red ridge, so that it is never taken for a low wall.
+    """
+    m = slag_wall(low={1: 0.5, 2: 0.4}, high={1: 0, 2: 0, 3: 0}, frames=(FRAMES[0], FRAMES[2]))
     m.name = "slag_wall_cracked"
-    m.tube([(2.9, 1.3, 0.2), (3.0, 1.1, 2.2), (2.9, -0.6, 2.1)], 0.24, "HULL", sides=4, caps=True)
     m.rubble([(0.5, -1.8, 1.6), (2.2, -1.9, 1.2)], "ASH_DARK", z=-0.1)
     return m
 
