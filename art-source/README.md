@@ -93,6 +93,32 @@ Each model has up to two materials. `paint` is lit normally. `glow` gives off it
 - Low, heavy sounds belong to slag. Short, dry clicks belong to the interface. Human voices and radio chatter belong to crews.
 - Use `.wav` for short effects and `.ogg` for music and loops. Export at 44.1 kHz, and use mono for anything placed in the world.
 - Vary sounds that repeat often. The same impact ten times in a row sounds broken.
+- A phone speaker plays almost nothing below 250 Hz. A low sound needs overtones above that to be heard at all.
+
+### Sounds made by code
+
+`audio/make_effects.py` and `audio/make_music.py` make every sound in the game. They need numpy, and the music also needs ffmpeg.
+
+1. Change or add a function, and its row in the `EFFECTS` table. The table sets how loud each sound is, so the whole mix is in one place.
+2. Run `python3 art-source/audio/make_effects.py <name>`. Several versions of a sound end in `_1`, `_2` and so on, and the game picks between them.
+3. Import the project in Godot, then run the check, which plays every example event in `crates/sim/FORMATS.md`:
+
+```sh
+godot --headless --path game --script ../art-source/audio/check_sound.gd
+```
+
+`game/audio/game_sound.gd` picks the sound for each event. An event with a silent answer must be listed there with a reason.
+
+### Music
+
+The music is one 16-bar loop in four layers of the same length, so any of them can fade in or out at any moment.
+
+| Layer | Heard |
+| --- | --- |
+| `calm` | Always, but quieter in danger. Silent once the pad is lost |
+| `pulse` | Grows through the warning, stays through the fall and salvage, and returns in a calm when the pad is badly hurt |
+| `fall` | While slag comes down |
+| `salvage` | During the race for metal |
 
 ## Licences and AI
 
