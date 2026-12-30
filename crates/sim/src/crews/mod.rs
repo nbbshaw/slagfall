@@ -18,7 +18,7 @@ use crate::{
     SavedReason, TaskKind,
 };
 
-/// Raise this when what a save holds of this feature changes shape.
+/// Raise this when what a save holds of this feature changes shape or meaning.
 pub(crate) const VERSION: u32 = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -348,6 +348,26 @@ impl Sim {
             y: crew.at.y,
         };
         self.say(event);
+        let slag_is_near = matches!(self.clock.phase, Phase::Warning | Phase::Fall);
+        let shelters = self.rules.crews.shelter_after_work && slag_is_near;
+        let in_site = self.site_around(&self.crews[index]).is_some();
+        // Only the player's own order may lose them the audit.
+        if shelters && !in_site && !self.audit_needs_outside(index) {
+            self.seek_shelter(index);
+        }
+    }
+
+    /// A crew with nothing left to do does not wait in the open for slag, unless it cannot get to
+    /// the pad.
+    fn seek_shelter(&mut self, index: usize) {
+        let Point { x, y } = self.pad.at;
+        if self.send_on(index, self.pad.at) {
+            let crew = &mut self.crews[index];
+            crew.task = Task::Shelter;
+            let crew = crew.id;
+            self.say(EventKind::CrewSeeksShelter { crew, x, y });
+            self.arrivals();
+        }
     }
 
     /// If every crew is down and there is not enough to treat even one, the first comes back

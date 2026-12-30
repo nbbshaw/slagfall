@@ -19,7 +19,7 @@ mod ways;
 mod weather;
 
 use shipped::shipped_rules;
-use slagfall_planet::{Region, RegionPos};
+use slagfall_planet::{Planet, PlanetSize, Region, RegionKind, RegionPos};
 use slagfall_sim::{
     BuildingEvent, BuildingKind, BuildingOrder, BuildingRules, CalmPercent, CalmView, Command,
     Cover, CrewSight, Event, EventKind, FinishedReason, MAP_SIZE, MachineEvent, MachineOrder,

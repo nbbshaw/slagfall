@@ -1,4 +1,4 @@
-# DRAFT, not run yet and not submitted. See README.md in this folder.
+# DRAFT, not submitted. F-Droid's own tools have built it. See README.md in this folder.
 # Before submitting: remove the comments, fill in the version, commit and signing key,
 # and add the matching-build steps from F-Droid's templates/build-godot.yml.
 Categories:

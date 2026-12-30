@@ -392,6 +392,8 @@ fn sim_in_fog() -> Sim {
             crew_warned_at_seconds: 15,
         },
     });
+    // So that crews stay where the test puts them.
+    rules.crews.shelter_after_work = false;
     let mut sim = sim_at_sites(rules);
     go_to_warning(&mut sim, 1);
     give(&mut sim, turn_site(1, DEPOT));
@@ -430,4 +432,21 @@ fn a_broken_site_shelters_nobody() {
     assert_eq!(health_of_crews(&sim)[0], 100);
     run(&mut sim, 10);
     assert_eq!(health_of_crews(&sim)[0], 97);
+}
+
+#[test]
+fn a_crew_done_in_a_site_during_a_warning_leaves_only_if_it_is_no_shelter() {
+    let mut sim = sim_at_sites(rules_without_harm());
+    go_to_warning(&mut sim, 1);
+    give(&mut sim, turn_site(1, DEPOT));
+    give(&mut sim, break_site(3, FACTORY));
+    let events = run(&mut sim, 300);
+    let done = [(1, FinishedReason::WorkDone), (3, FinishedReason::WorkDone)];
+    assert_eq!(finishes(&events), done);
+    let seeks = |event: &Event| match event.kind {
+        EventKind::CrewSeeksShelter { crew, .. } => Some(crew),
+        _ => None,
+    };
+    assert_eq!(events.iter().filter_map(seeks).collect::<Vec<_>>(), [3]);
+    assert_eq!(sim.snapshot().crews[0].task, TaskKind::Idle);
 }
