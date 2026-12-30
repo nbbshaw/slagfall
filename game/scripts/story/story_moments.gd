@@ -31,6 +31,8 @@ var _spoke_of_fall: Dictionary[int, bool] = {}
 var _gathered: Dictionary[int, int] = {}
 var _lost: Dictionary[int, int] = {}
 var _left: Dictionary[int, int] = {}
+## The run was continued in the middle of this fall, so what happened before that is unknown.
+var _fall_is_partial := false
 
 
 func start_run(steps_per_second: int) -> void:
@@ -39,6 +41,20 @@ func start_run(steps_per_second: int) -> void:
 	_ready_at.clear()
 	_down.clear()
 	_start_fall()
+
+
+## Goes on with a saved run, from the simulation's snapshot. Events are not repeated after
+## loading, so Tally makes no claim about a fall that had already begun to land.
+func continue_run(steps_per_second: int, snapshot: Dictionary) -> void:
+	start_run(steps_per_second)
+	fall = snapshot.fall
+	_fall_is_partial = snapshot.phase in ["fall", "salvage"]
+	for zone: Dictionary in snapshot.zones:
+		_forecast[zone.zone] = zone.likely_size
+	for shield: Dictionary in snapshot.shields:
+		_ready_at[shield.id] = shield.ready_at_step
+	for crew: Dictionary in snapshot.crews:
+		_down[crew.id] = crew.health == 0
 
 
 ## What Tally may say now. Nothing at all for most events.
@@ -110,6 +126,8 @@ func _on_phase_started(event: Dictionary) -> Array[Dictionary]:
 			fall = event.fall
 			_start_fall()
 		"salvage":
+			if _fall_is_partial:
+				return []
 			if fall == 1:
 				var harm := "crew_hurt" if _crew_hurt else "damage" if _pad_or_shield_hit else "none"
 				return [_moment(TALLY, "first_report", {"harm": harm})]
@@ -118,7 +136,7 @@ func _on_phase_started(event: Dictionary) -> Array[Dictionary]:
 			return _claims
 		"calm":
 			# Only now is it known what the cooling took.
-			if fall > 1 and _claims.is_empty():
+			if fall > 1 and _claims.is_empty() and not _fall_is_partial:
 				return _after_salvage()
 	return []
 
@@ -145,6 +163,7 @@ func _start_fall() -> void:
 	_claims = []
 	_pad_or_shield_hit = false
 	_crew_hurt = false
+	_fall_is_partial = false
 	for facts: Dictionary in [_forecast, _spoke_of_fall, _gathered, _lost, _left]:
 		facts.clear()
 
