@@ -105,10 +105,10 @@ func test_the_story_speaks_on_the_card() -> void:
 
 func test_keys_reach_the_answers() -> void:
 	var sim := _new_paused_run()
-	await _press_key(KEY_V)
+	await _press_key(KEY_Y)
 	_check(not _control("Notice").is_visible_in_tree() or not "no question" in _text("Notice"), "the key is silent while questions are off")
 	_ask(sim, {})
-	await _press_key(KEY_V)
+	await _press_key(KEY_Y)
 	_check("no question" in _text("Notice"), "the key says when there is nothing to answer")
 	for size: Vector2i in [Vector2i(1280, 720), Vector2i(400, 860)]:
 		tree.root.size = size
@@ -117,7 +117,7 @@ func test_keys_reach_the_answers() -> void:
 			_ask(sim, {})
 			_ask(sim, AUDIT)
 			await _settle()
-			await _press_key(KEY_V)
+			await _press_key(KEY_Y)
 			for key: Key in keys[0]:
 				await _press_key(key)
 			await _press_key(KEY_ENTER)
