@@ -15,6 +15,7 @@ func _initialize() -> void:
 	_test_ring_reach()
 	_test_particle_limit()
 	_test_piles()
+	_test_friendly_colours()
 	_test_craters()
 	await _test_nothing_lingers()
 	print("Failed checks: %d" % _failed)
@@ -100,6 +101,33 @@ func _test_piles() -> void:
 	effects.show_piles([_pile(0)])
 	_check(effects.find_children("*", "CPUParticles3D", true, false).size() == 3, "and not when heat stays the same")
 	effects.free()
+
+
+func _test_friendly_colours() -> void:
+	var effects := _new_effects()
+	effects.show_piles([_pile(1)])
+	var usual := effects._lumps[1].multimesh.mesh
+	Palette.colour_blind_friendly = true
+	effects.show_piles([_pile(1)])
+	for heat: int in [0, 1]:
+		var material: StandardMaterial3D = effects._lumps[heat].multimesh.mesh.surface_get_material(0)
+		_check(_has_colour(material, Palette.slag(heat)), "the pile at heat %d has its friendly colour" % heat)
+	var friendly_ring := SlagEffects._shape(&"shield_ring")
+	Palette.colour_blind_friendly = false
+	effects.show_piles([_pile(1)])
+	_check(effects._lumps[1].multimesh.mesh == usual, "turning it off brings the usual model back")
+	_check(SlagEffects._shape(&"shield_ring") != friendly_ring, "and the usual shapes")
+	effects.free()
+
+
+func _has_colour(material: StandardMaterial3D, colour: Color) -> bool:
+	for texture: Texture2D in [material.albedo_texture, material.emission_texture]:
+		var image := texture.get_image()
+		for y in image.get_height():
+			for x in image.get_width():
+				if image.get_pixel(x, y).is_equal_approx(colour):
+					return true
+	return false
 
 
 func _test_craters() -> void:
