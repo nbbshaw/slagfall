@@ -10,7 +10,8 @@ Low-poly 3D, industrial but futuristic. The planet starts lonely and vast, then 
 
 - Build big, readable shapes. On a phone, a building must be recognisable by its outline alone.
 - Leave out detail that cannot be seen at the normal camera distance.
-- Show wear with shape and `RUST`, not with noisy textures.
+- Surfaces have texture: bolts, plate joints, scratches, stones and worn edges. It is grey and is multiplied over the palette colour, so the palette can still be swapped for colour-blind players. It may never change which palette colour a surface seems to have. It must fade out at the farthest zoom.
+- Keep parts that carry a meaning plain: lamps, hot metal, shields and machine red.
 - New colonies have few lamps. Settled ones have many.
 
 ## Colour
@@ -85,20 +86,23 @@ The puffs are small, solid shapes, not see-through smoke, so they cost a phone l
 
 | Number | Ground | Look |
 | --- | --- | --- |
-| 0 | Dust | `DUST` with soft wind ripples |
-| 1 | Rock | `ASH` slabs with `ASH_DARK` cracks |
+| 0 | Dust | `DUST` with wind ripples, grit and small stones |
+| 1 | Rock | Rough, layered `ASH` slabs with `ASH_DARK` cracks |
 | 2 | Old slag | `ASH_DARK` crusts with `ASH` rims, and never a warm colour, because it cannot be collected |
 | 3 | Glass | Large, dark shards with thin, straight glints |
 | 4 | Molten slag | `ASH_DARK` plates with `SLAG_DULL` cracks, darkened. This is the one ground allowed a slag colour, and only in thin cracks that do not flicker |
 | 5 | Fungus | Clumps of round `HULL_DARK` caps |
 | 6 | Ice | A smooth `ASH` sheet with long, pale cracks |
-| 7 | Ruin | Square `HULL_DARK` floor plates with dark walls |
+| 7 | Ruin | Square `HULL_DARK` floor plates, ribbed, bolted and broken at the corners, with dark walls |
+
+The light and shadow of stones, cracks and plates are drawn into the patterns, from the direction of the sun in `region_screen.tscn`. If the sun moves, change `SUN` in `terrain.py` and run it again. Working them out in the game would cost a phone too much, because the ground fills the screen. For the same reason, never give the ground another texture to read.
 
 Any other number is drawn as dust. Kinds 3 to 7 are not on any map yet.
 
 Give `LandMaterial` the generator's fall risk as well, and it marks sheltered ground: 48 or less, where level ground has 96. That ground is darker, with an uneven `ASH_LIGHT` line around it and a darker rim inside the line, like the shadow of a ledge. The line alone shows shelter on ground that is already dark. Molten slag is never marked, because no crew can stand on it. It is never pink, blue, striped or perfectly round, so it cannot pass for a landing zone or a shield.
 
 - To add a kind, draw its pattern in [`terrain.py`](terrain.py) and add its colours to `LandMaterial`, in the generator's order. `terrain_tests.gd` compares the two.
+- Each pattern keeps a set average, so that detail never makes the ground lighter as a whole.
 - Landing zones can fall anywhere, so keep every ground dark enough for `DANGER` to have 3:1 contrast on it, measured in the game's light. Lit ground looks brighter than its palette colour. Use `ASH_LIGHT` only for thin lines and small shapes, such as rocks and crater rims, never for a large area.
 - The four rocks in `game/art/terrain/` are decoration. They stay under 1 metre tall, because taller ones hide slag and landing zones behind them. Keep them off the landing site.
 
