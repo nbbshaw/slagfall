@@ -1,0 +1,306 @@
+extends "screen_test.gd"
+## Placing, moving and reading the slag beacon, by every way to play.
+
+const SIZES: Array[Vector2i] = [Vector2i(360, 640), Vector2i(640, 360), Vector2i(890, 400)]
+## Beside two landing zones, a free place near nothing, and one that would hurt the pad.
+const GOOD := Vector2i(11136, 7040)
+const EMPTY := Vector2i(12288, 9472)
+const BAD := Vector2i(9500, 7400)
+const ZONES: Array[Vector2i] = [Vector2i(11900, 7040), Vector2i(10600, 6400)]
+
+
+class BeaconSim:
+	extends FakeSim
+
+	func _init() -> void:
+		state["beacon"] = {"metal_cost": 40, "reach": 1500, "hold": 5, "standing": null}
+
+	func warn() -> void:
+		state.phase = "warning"
+		state.zones = []
+		for index in 2:
+			state.zones.append({"zone": index + 1, "x": ZONES[index].x, "y": ZONES[index].y, "radius": 768,
+					"blast_radius": 1024, "likely_size": 2})
+
+	func _call_at(x: int, y: int) -> Dictionary:
+		var takes := []
+		if state.phase != "calm" and Vector2i(x, y).distance_to(EMPTY) > 1000:
+			takes = [1, 2]
+		var some := not takes.is_empty()
+		return {"x": x, "y": y, "takes": takes, "size": 4 if some else 0, "blast_radius": 2048 if some else 0,
+				"largest_size": 6 if some else 0, "largest_blast_radius": 3072 if some else 0,
+				"would_hurt_pad": some and Vector2i(x, y).distance_to(BAD) < 600}
+
+	func beacon_spot(x: int, y: int) -> Dictionary:
+		var refused: Variant = null
+		if state.phase not in ["calm", "warning"]:
+			refused = "too_late"
+		elif state.beacon.standing == null and state.metal < 40:
+			refused = "not_enough_metal"
+		return _call_at(x, y).merged({"metal": 40 if state.beacon.standing == null else 0, "refused": refused})
+
+	func stand(x: int, y: int) -> void:
+		# A new one, because the real simulation never changes a snapshot it has given.
+		state.beacon = state.beacon.merged({"standing": _call_at(x, y)}, true)
+
+	func send(sent: Dictionary) -> Array:
+		if sent.type != "place_beacon":
+			return super(sent)
+		command = sent
+		var paid := 40 if state.beacon.standing == null else 0
+		stand(sent.x, sent.y)
+		return [{"type": "beacon_placed", "step": steps, "x": sent.x, "y": sent.y, "metal_paid": paid}]
+
+
+func test_hidden_while_the_feature_is_off() -> void:
+	_new_paused_run()
+	await tree.process_frame
+	_check(not _control("Beacon").is_visible_in_tree(), "no button without a beacon")
+	await _press_key(KEY_V)
+	_check(orders.choice == Orders.Choice.NOTHING, "and its key does nothing")
+
+
+func test_placing_by_touch() -> void:
+	var sim := _new_beacon_run()
+	await _frames()
+	_check("40 metal" in _text("Beacon"), "the button says the price")
+	await _tap(_centre("Beacon"))
+	await _frames()
+	_check("23 metres" in _said() and "size 5" in _said(), "it says how far and how much: " + _said())
+	_check((_control("PlaceBeacon") as Button).disabled, "nothing can be placed before a place is chosen")
+	await _tap(_on_screen(EMPTY.x, EMPTY.y))
+	await _frames()
+	_check(_said() == tr("beacon.not_known_yet"), "in calm nobody knows what it will call")
+	sim.warn()
+	_sim.advanced.emit(sim.steps)
+	await _frames()
+	_check(_said() == tr("beacon.takes_nothing"), "with the forecast, it says that nothing is near")
+	await _tap(_on_screen(GOOD.x, GOOD.y))
+	await _frames()
+	_check(sim.command.is_empty(), "one tap only shows it")
+	_check("2 pieces" in _said() and "4" in _said() and "6" in _said(), "both sizes are named: " + _said())
+	_check("4" in _feature()._preview.label.text and "6" in _feature()._preview.label.text, "on the map too")
+	_check(_feature()._preview._trail.multimesh.instance_count > 4, "and dots lead to it from what it takes")
+	await _tap(_on_screen(GOOD.x, GOOD.y) + Vector2(10, 5))
+	_check(sim.command.is_empty(), "a hasty second tap does nothing")
+	_feature()._shown_at -= BeaconFeature.TOO_SOON
+	await _tap(_on_screen(GOOD.x, GOOD.y) + Vector2(10, 5))
+	await _frames()
+	_check(sim.command.get("type") == "place_beacon" and Vector2(sim.command.x, sim.command.y).distance_to(GOOD) < 40,
+			"a second tap close by places it where it was shown: %s" % sim.command)
+	_check(orders.placing == null and _feature()._preview == null and _feature()._shape != null, "and it stands")
+	_check(_text("Notice") == tr("beacon.placed"), "a message says that it works once")
+	_check(_text("Beacon") == tr("beacon.move"), "now the button moves it")
+
+
+func test_a_place_that_hurts_the_pad() -> void:
+	var sim := _new_beacon_run()
+	sim.warn()
+	_sim.advanced.emit(sim.steps)
+	await _tap(_centre("Beacon"))
+	await _frames()
+	orders.pick({"kind": "place", "id": 0, "x": BAD.x, "y": BAD.y})
+	await _frames()
+	_check(tr("beacon.would_hurt_pad") in _said(), "it warns before anything is done: " + _said())
+	_check(not (_control("PlaceBeacon") as Button).disabled, "but leaves the choice to the player")
+	await _tap(_centre("PlaceBeacon"))
+	await _frames()
+	_check(tr("beacon.map.hurts_pad") in _feature()._shape.label.text, "and the map goes on warning")
+
+
+func test_too_little_metal() -> void:
+	var sim := _new_beacon_run()
+	sim.state.metal = 5
+	_sim.advanced.emit(sim.steps)
+	await _tap(_centre("Beacon"))
+	await _tap(_on_screen(GOOD.x, GOOD.y))
+	await _frames()
+	_check(_said() == tr("screen.refused.not_enough_metal") and (_control("PlaceBeacon") as Button).disabled, "it says why not")
+	_check(_feature()._preview._cross.visible, "and shows a cross")
+
+
+func test_moving_by_mouse() -> void:
+	var sim := _new_beacon_run()
+	sim.warn()
+	sim.stand(EMPTY.x, EMPTY.y)
+	_sim.advanced.emit(sim.steps)
+	await _click(_on_screen(EMPTY.x, EMPTY.y))
+	_check(orders.placing == _feature(), "a click on the beacon picks it up")
+	await _move_mouse(_on_screen(GOOD.x, GOOD.y))
+	await _frames()
+	_check("2 pieces" in _said() and _text("PlaceBeacon") == tr("beacon.move_here"), "the preview follows the mouse")
+	await _click(_on_screen(GOOD.x, GOOD.y))
+	_check(sim.command.get("type") == "place_beacon", "one click moves it")
+	_check(_text("Notice") == tr("beacon.moved"), "and a message says so")
+
+
+func test_placing_by_keys() -> void:
+	var sim := _new_beacon_run()
+	await _press_key(KEY_V)
+	_check(orders.placing == _feature(), "the key starts")
+	await _press_key(KEY_V)
+	_check(orders.placing == null and not _control("BeaconPanel").visible, "and stops")
+	await _press_key(KEY_V)
+	_camera.go_to(Ground.to_world(GOOD.x, GOOD.y))
+	await _press_key(KEY_ENTER)
+	await _press_key(KEY_ENTER)
+	_check(not _feature().spot.is_empty() and sim.command.is_empty(), "Enter marks the place under the cross")
+	_feature()._shown_at -= BeaconFeature.TOO_SOON
+	await _press_key(KEY_ENTER)
+	_check(sim.command.get("type") == "place_beacon", "and places it there")
+	await _press_key(KEY_V)
+	await _press_key(KEY_ESCAPE)
+	_check(orders.placing == null, "Escape stops")
+	(screen.find_child("Cross", true, false) as Control).hide()
+
+
+func test_the_list() -> void:
+	var sim := _new_beacon_run()
+	sim.warn()
+	_sim.advanced.emit(sim.steps)
+	await _tap(_centre("Beacon"))
+	hud.targets.open()
+	await _frames()
+	hud.targets._place = BAD
+	_check(tr("beacon.would_hurt_pad") in hud.targets._open_ground().text, "the list says what it would do there")
+	hud.targets._place = GOOD
+	(_control("Place") as Button).pressed.emit()
+	_feature()._shown_at -= BeaconFeature.TOO_SOON
+	hud.targets._place = GOOD + Vector2i(TargetList.PLACE_STEP, 0)
+	(_control("Place") as Button).pressed.emit()
+	_check(sim.command.is_empty(), "one step further is another place")
+	_feature()._shown_at -= BeaconFeature.TOO_SOON
+	(_control("Place") as Button).pressed.emit()
+	_check(sim.command.get("type") == "place_beacon", "the second press places it")
+	hud.targets.close()
+	var words: String = _feature().things(sim.snapshot())[0].text
+	_check("2 pieces" in words and tr("beacon.stands") in words, "the list says what the beacon will do: " + words)
+
+
+func test_a_fall() -> void:
+	var sim := _new_beacon_run()
+	sim.warn()
+	sim.stand(GOOD.x, GOOD.y)
+	_sim.advanced.emit(sim.steps)
+	await _tap(_centre("Beacon"))
+	_check(orders.placing != null, "it can be moved until the fall begins")
+	sim.state.phase = "fall"
+	sim.state.zones = [{"zone": 1, "x": GOOD.x, "y": GOOD.y, "radius": 0, "blast_radius": 3072, "likely_size": 6}]
+	_sim.event_received.emit({"type": "beacon_answered", "step": 1, "x": GOOD.x, "y": GOOD.y, "zone": 1, "zones": [1, 2],
+			"size": 6, "blast_radius": 3072})
+	_sim.advanced.emit(sim.steps)
+	await _frames()
+	_check(orders.placing == null and (_control("Beacon") as Button).disabled, "then no longer")
+	_check("2 pieces" in _text("Notice") and "size 6" in _text("Notice"), "a message says what it called: " + _text("Notice"))
+	var drawn: Node3D = screen.get_node("RegionView")._zones[1]
+	_check(drawn.position.distance_to(Ground.to_world(GOOD.x, GOOD.y)) < 1.0, "the landing zone moves to the beacon")
+	_check((drawn.get_child(0) as MapLabel).text == tr("screen.map.size.certain").format({"size": 6}), "and says its real size")
+	_check(_feature()._shape._trail.multimesh.instance_count > 4, "the dots still show where from")
+	var entries: Array = MapTargets.new().list(sim.snapshot(), 20).filter(func(one: Dictionary) -> bool: return one.kind == "zone")
+	_check("size 6" in entries[0].text, "the list has words for so large a piece: " + entries[0].text)
+	for type: String in ["shield_failed", "shield_took_blast", "pad_damaged", "crew_hurt"]:
+		var report := FallReport.new()
+		report.add({"type": type, "size": 6, "damage": 9, "health": 0, "cover": "none", "crew": 1}, {1: "Anvil"})
+		_check("huge" in report.text() and "screen." not in report.text(), "the report has words for it: " + report.text())
+	var moments := StoryMoments.new()
+	moments.start_run(20)
+	var harm: Dictionary = {"type": "pad_damaged", "zone": 1, "size": 6, "damage": 9, "health": 0, "cover": "none", "shield": null}
+	moments.for_tally({"type": "zone_forecast", "zone": 1, "likely_size": 2}, "")
+	moments.for_tally({"type": "beacon_answered", "zone": 1, "zones": [1, 2], "size": 6}, "")
+	moments.for_tally(harm, "")
+	_check(moments._claims[0].facts.forecast == "right", "nobody blames the forecast for what the player called")
+	_check("2 pieces" in _feature().report(false), "and says what the beacon did")
+	sim.state.beacon = sim.state.beacon.merged({"standing": null}, true)
+	sim.state.zones = []
+	_sim.advanced.emit(sim.steps)
+	_check(_feature()._shape == null, "the beacon is gone once slag comes down on it")
+	_sim.event_received.emit({"type": "phase_started", "step": 1, "phase": "warning", "fall": 2, "ends_at_step": 9})
+	_check(_feature().report(false).is_empty(), "the next fall starts afresh")
+	_sim.event_received.emit({"type": "beacon_unanswered", "step": 1, "x": 1, "y": 1})
+	_check(_feature().report(false) == tr("beacon.unanswered"), "a beacon that called nothing is in the report")
+	_new_paused_run()
+	_check(_feature()._shape == null and not _control("Beacon").visible, "a run without a beacon starts clean")
+
+
+func test_every_refusal_has_words() -> void:
+	for key: String in ["screen.refused.too_late", "screen.refused.switched_off"]:
+		_check(tr(key) != key, key + " has words")
+
+
+## On phones, with a camera at an edge and round corners, everything can be read and pressed.
+## Buildings are on as well, so that the row is as long as it gets.
+func test_fits_phones() -> void:
+	var sim := _new_beacon_run()
+	sim.state["buildings"] = {"placed": [], "kinds": [{"kind": "powder_workshop", "width": 3, "depth": 2,
+			"price": {"metal": 20, "rare_metal": 5}, "build_seconds": 10, "max_health": 100, "damage_per_size": 30}]}
+	sim.warn()
+	_sim.advanced.emit(sim.steps)
+	var area: SafeArea = hud.get_node("SafeArea")
+	var was_clear := area.clear_part
+	area.on_phone = true
+	for factor: float in [1.0, 2.0]:
+		TextSize.apply(tree, factor)
+		for size in SIZES:
+			var strip := Vector2i(0, 40) if size.y > size.x else Vector2i(40, 0)
+			area.clear_part = func() -> Rect2i: return Rect2i(strip, size - strip)
+			tree.root.size = size
+			area._fit_screen()
+			for at: Vector2i in [Vector2i.ZERO, BAD]:
+				orders.clear()
+				await _frames()
+				(_control("Beacon") as Button).pressed.emit()
+				if at != Vector2i.ZERO:
+					orders.pick({"kind": "place", "id": 0, "x": at.x, "y": at.y})
+				await _frames(14)
+				await _check_fit("place %s at %s, %d%% text" % [at, size, factor * 100], factor == 1.0)
+	TextSize.apply(tree, 1.0)
+	area.on_phone = false
+	area.clear_part = was_clear
+	area._fit_screen()
+	tree.root.size = Vector2i(1280, 720)
+
+
+func _check_fit(when: String, whole: bool) -> void:
+	var panel := _control("BeaconPanel")
+	var scroll := _control("OrderScroll") as ScrollContainer
+	var safe := (hud.get_node("SafeArea/Rows") as Control).get_global_rect().grow(1)
+	_check(panel.is_visible_in_tree(), "there is a panel: " + when)
+	if whole:
+		_check(scroll.size.y >= _control("OrderBar").get_combined_minimum_size().y, "nothing scrolls: " + when)
+	else:
+		_check(scroll.get_global_rect().intersects(Rect2(panel.global_position, Vector2(48, 40))), "it opens in view: " + when)
+	for part: Control in [panel.get_node("WordsPanel"), _control("PlaceBeacon"), _control("Beacon"), _control("Cancel")]:
+		scroll.ensure_control_visible(part)
+		await tree.process_frame
+		var rect := part.get_global_rect()
+		_check(rect.size.x >= 48 and rect.size.y >= 48 or part is not Button, "%s is finger sized: %s" % [part.name, when])
+		_check(rect.position.x >= safe.position.x and rect.end.x <= safe.end.x, "%s is not cut off: %s" % [part.name, when])
+		_check(rect.size.x <= SafeArea.room(part).x + 1, "%s is no wider than the screen: %s" % [part.name, when])
+		if rect.size.y <= scroll.size.y:
+			_check(safe.encloses(rect) and scroll.get_global_rect().grow(1).encloses(rect), "%s can be reached: %s" % [part.name, when])
+
+
+func _new_beacon_run() -> BeaconSim:
+	_sim.make_sim = func() -> Object: return BeaconSim.new()
+	_sim.start(1)
+	_sim.set_paused(false)
+	_sim.set_paused(true)
+	hud.notice.hide()
+	return _sim._sim
+
+
+func _feature() -> BeaconFeature:
+	for feature in screen.get_node("Features").get_children():
+		if feature is BeaconFeature:
+			return feature
+	return null
+
+
+## Every feature has a panel with words of its own.
+func _said() -> String:
+	return (_control("BeaconPanel").get_node("WordsPanel/PlacingWords") as Label).text
+
+
+func _frames(count := 3) -> void:
+	for frame in count:
+		await tree.process_frame

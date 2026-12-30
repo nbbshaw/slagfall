@@ -10,6 +10,7 @@ The game shows one screen at a time. `game/scenes/main.tscn` only switches betwe
 | What every screen shares: theme, safe area, text size, motion | `game/scenes/ui/`, `game/scripts/ui/` |
 | The main menu, settings, credits and the question before leaving a run | `game/scenes/menu/`, `game/scripts/menu/` |
 | Placing, repairing and removing buildings. A new kind needs its name in `game/text/buildings.csv`, as `buildings.kind.<kind>` | `game/scenes/buildings/`, `game/scripts/buildings/` |
+| Placing and moving the slag beacon | `game/scenes/beacon/`, `game/scripts/beacon/` |
 | What everything that is put on the map shares: the preview, the second tap, the row of words | `game/scripts/placing/` |
 | Hints for new players | `game/scenes/hints/`, `game/scripts/hints/` |
 | The card for the audit, a bet offered during calm. Off with `game/data/questions.json`, and never in a player's first run | `game/scenes/questions/`, `game/scripts/questions/` |

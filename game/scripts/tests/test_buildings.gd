@@ -305,8 +305,10 @@ func _data(file: String) -> Dictionary:
 
 
 ## On phones, with a camera at an edge and round corners, everything can be read and pressed.
+## The beacon is on as well, so that the row is as long as it gets.
 func test_fits_phones() -> void:
 	var sim := _new_build_run()
+	sim.state["beacon"] = {"metal_cost": 40, "reach": 1500, "hold": 5, "standing": null}
 	sim.add(7, FREE, 20)
 	_sim.advanced.emit(sim.steps)
 	var area: SafeArea = hud.get_node("SafeArea")
