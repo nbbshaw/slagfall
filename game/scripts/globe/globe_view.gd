@@ -33,7 +33,8 @@ var _rehearsals: Array[MeshInstance3D] = []
 var _landing_mark := MeshInstance3D.new()
 var _frame := Transform3D.IDENTITY
 
-static var _is_prepared := false
+## Becomes 0 after the first wait in a game. Without a graphics card there is nothing to prepare.
+static var _seconds_to_prepare := PREPARE_SECONDS if RenderingServer.get_rendering_device() != null else 0.0
 
 
 func _ready() -> void:
@@ -65,9 +66,8 @@ func clear() -> void:
 	_face_directions.clear()
 
 
-## Draws a globe from PlanetLink. `landing_frame` is where the first landing region lies.
+## Draws a globe from PlanetLink, after `clear`. A region may be open already. `landing_frame` is where the first landing region lies.
 func show_globe(globe: Dictionary, facts: Dictionary, landing_frame: Transform3D) -> void:
-	clear()
 	_size = facts.size
 	_radius = facts.radius
 	for face: Dictionary in globe.faces:
@@ -111,12 +111,11 @@ func focus(frame: Transform3D) -> void:
 
 ## Returns once the globe can be drawn without freezing the game.
 func wait_until_prepared() -> void:
-	# Without a graphics card there is nothing to prepare.
-	if not _is_prepared and RenderingServer.get_rendering_device() != null:
-		await get_tree().create_timer(PREPARE_SECONDS).timeout
-	_is_prepared = true
+	if _seconds_to_prepare > 0.0:
+		await get_tree().create_timer(_seconds_to_prepare).timeout
+		_seconds_to_prepare = 0.0
 	# Some drivers only finish when something is drawn. That must not wait for the first zoom.
-	_show_rehearsals(true)
+	_show_rehearsals(not has_land())
 
 
 func _show_rehearsals(shown: bool) -> void:

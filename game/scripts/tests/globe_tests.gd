@@ -48,7 +48,7 @@ func _initialize() -> void:
 	var tests: Array[Callable] = [
 		_test_texts, _test_small_screens, _test_clear_of_cameras_and_corners, _test_choosing, _test_list,
 		_test_zoom_is_smooth, _test_turning_back, _test_leaving_outwards,
-		_test_buttons_do_it_all, _test_keys, _test_far_side_is_hidden, _test_shaders_are_prepared,
+		_test_buttons_do_it_all, _test_keys, _test_far_side_is_hidden, _test_shaders_are_prepared, _test_opening_a_region_early,
 		_test_reduced_motion, _test_failures, _test_no_library,
 	]
 	for test in tests:
@@ -360,6 +360,29 @@ func _test_shaders_are_prepared() -> void:
 				"the points of rehearsal %d hold the same things" % i)
 		_check((rehearsal.material_override as ShaderMaterial).shader == (real[i].material_override as ShaderMaterial).shader,
 				"rehearsal %d has the same shader" % i)
+	_reached_end = true
+
+
+## The land can be ready before the globe may be shown.
+func _test_opening_a_region_early() -> void:
+	GlobeView._seconds_to_prepare = 0.5
+	_screen = load("res://scenes/globe/globe_screen.tscn").instantiate()
+	_screen.planet_size = 1
+	root.add_child(_screen)
+	await process_frame
+	var view := _screen._view
+	_screen.open_region(0)
+	while not view.has_land():
+		await process_frame
+	_check(view._faces.is_empty(), "the land comes before the globe here")
+	var deadline := Time.get_ticks_msec() + 10_000
+	while _screen.mode != GlobeScreen.Mode.REGION and Time.get_ticks_msec() < deadline:
+		await process_frame
+	_check(_screen.mode == GlobeScreen.Mode.REGION, "the region opens all the same")
+	while view._faces.is_empty():
+		await process_frame
+	_check(view.has_land(), "its land stays when the globe comes")
+	_check(not view._rehearsals.any(func(part: Node3D) -> bool: return part.visible), "and nothing is rehearsed any more")
 	_reached_end = true
 
 
