@@ -3,6 +3,9 @@ name: Builds
 # Called by ci.yml, so that a broken platform blocks a merge. Mac and iPhone are in apple.yml.
 on:
   workflow_call:
+    secrets:
+      ANDROID_TEST_KEY:
+        required: false
 
 permissions:
   contents: read
@@ -55,7 +58,7 @@ jobs:
       - run: builds/install_godot.sh --templates
       - name: Prepare Android signing
         run: |
-          # A throwaway key. It only lets the test build install, and is not kept.
+          # A throwaway key. On main, the last job signs the phone's app again with the lasting one.
           keytool -genkeypair -keystore "$RUNNER_TEMP/test.keystore" -storepass android -keypass android \
             -alias test -keyalg RSA -validity 10000 -dname "CN=Slagfall test build"
           {
@@ -152,14 +155,29 @@ jobs:
   downloads:
     name: Offer the downloads
     needs: smoke
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
+    # Only main may read the lasting Android test key. An empty name means no environment.
+    environment: ${{ github.ref == 'refs/heads/main' && 'android-test-key' || '' }}
     env:
       DAYS: ${{ github.event_name == 'push' && 30 || 5 }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: packages
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: code
+      - name: Sign the Android app with the lasting test key
+        env:
+          ANDROID_TEST_KEY: ${{ secrets.ANDROID_TEST_KEY }}
+        run: |
+          if [ -n "$ANDROID_TEST_KEY" ]; then
+            code/builds/sign_android.sh Slagfall-android-arm64.apk
+          else
+            echo "No lasting key here, so the app keeps its throwaway key."
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { path: Slagfall-windows-x86_64.zip, archive: false, if-no-files-found: error, retention-days: "${{ env.DAYS }}" }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

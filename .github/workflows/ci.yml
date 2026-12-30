@@ -42,12 +42,14 @@ jobs:
         run: python3 builds/build_library.py
       - run: builds/install_godot.sh
       - name: Import the project
-        run: '"$RUNNER_TEMP/godot" --headless --path game --import'
+        run: builds/import_game.sh "$RUNNER_TEMP/godot"
       - name: Check the scripts, the simulation in Godot, the sounds and the game's tests
         run: tools/run_godot_checks.sh "$RUNNER_TEMP/godot"
 
   builds:
     uses: ./.github/workflows/builds.yml
+    secrets:
+      ANDROID_TEST_KEY: ${{ secrets.ANDROID_TEST_KEY }}
 
   # The branch rule on main requires this one check. Add new jobs to `needs`.
   passed:
