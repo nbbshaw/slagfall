@@ -18,13 +18,14 @@ The examples are JSON. In Godot, the bridge (`crates/bridge/`) turns each messag
 
 ## How the loop works
 
-The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`, `pad`, `shields`, `crews` and `salvage`.
+The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`, `pad`, `shields`, `crews`, `salvage` and `buildings`.
 
 - **Shields** protect whatever is inside their radius. Slag that comes down on a working shield damages it and burns up, leaving no metal. If the hit is as much as the shield has left, it breaks and the slag lands at full size. A broken shield protects nothing until a crew repairs it. A shield that was built or moved protects nothing until it is set up.
 - **Slag that lands** hurts every exposed crew within its blast, and the pad if the blast reaches it, unless a working shield covers them. The shield loses nothing by that, unless `blast_damage_per_size` is in `shields.json`. That is a trial, and off for now. With it, a shield that keeps a blast from something loses that much for each size, once for each piece of slag. It then saves everything else it covers from that piece before another shield has to pay. If that is all it has left, it breaks and lets the blast through, unless another shield covers the same place.
 - **Crews** are safe only while sheltering at the pad. Being near the pad is not enough. A crew with no health left is down and refuses orders. During any calm, rare metal pays to bring it back to the pad at once, healed. Until then it stays down. If every crew is down during calm and there is not enough to treat one, the first comes back free at once. That also happens when building a shield uses up the metal. A sheltering crew heals slowly.
 - **Fallen slag** holds ordinary and rare metal. As it cools it drops through steps of heat, 3, 2, 1 and then 0 for cold. At each drop, rare metal above what that step allows is lost, and cold slag has none. Crews gather rare metal first.
 - **Metal** pays for repairs. Metal and rare metal pay for shields, and each new shield costs more than the last.
+- **Buildings** are off for now. They stand on whole tiles, are paid for at once, and are finished after a while without a crew. They never block a crew's way, and shields may stand over them. Slag hurts a building if its blast reaches any part of it, unless a working shield covers the middle. One with no health left is broken, and stays there until a crew repairs it or the player removes it. Slag may land on one, and leaves its metal there.
 - **The run ends** when the pad has no health left, or after the salvage of the last fall. Nothing changes after that, not even `step`.
 
 ## Commands in
@@ -38,6 +39,9 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 {"step":5700,"type":"treat_crew","crew":1}
 {"step":5750,"type":"repair_pad","crew":1}
 {"step":7812,"type":"build_shield","x":7920,"y":8420}
+{"step":120,"type":"place_building","kind":"shed","x":6900,"y":7900}
+{"step":610,"type":"repair_building","crew":1,"building":1}
+{"step":690,"type":"remove_building","building":1}
 ```
 
 - `step` is the step the simulation is on now, from the snapshot.
@@ -57,6 +61,9 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 | `repair_shield` | `crew`, `shield` | Sends a crew to repair a shield. It follows if the shield moves. |
 | `build_shield` | `x`, `y` | Pays for a new shield and starts setting it up. No crew is needed. |
 | `move_shield` | `shield`, `x`, `y` | Moves a shield and starts setting it up again. An order to where it already stands changes nothing and returns the same `shield_placed`. |
+| `place_building` | `kind`, `x`, `y` | Pays for a building and starts it. `x` and `y` are where its middle should be, and it goes on the nearest whole tiles. |
+| `repair_building` | `crew`, `building` | Sends a crew to repair a building, at the same speed and price as other repairs. |
+| `remove_building` | `building` | Takes a building down. It gives back `refund_percent` of its ordinary metal, and less if it is damaged. Rare metal never comes back, because what is left of it is the score. A crew that was repairing it stops. |
 
 A new order to a crew replaces the old one.
 
@@ -88,6 +95,12 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 {"step":5700,"type":"crew_recovered","crew":1,"x":8320,"y":8320,"rare_metal_paid":5}
 {"step":5760,"type":"pad_repaired","crew":1,"x":8320,"y":8320,"health":122}
 {"step":8550,"type":"run_ended","outcome":"survived","fall":3,"rare_metal":7,"rare_metal_gathered":22}
+{"step":120,"type":"building_placed","building":1,"kind":"shed","x":6784,"y":7808,"ready_at_step":170}
+{"step":170,"type":"building_ready","building":1,"x":6784,"y":7808}
+{"step":568,"type":"building_damaged","building":1,"zone":1,"x":6784,"y":7808,"size":3,"damage":60,"health":0,"cover":"none","shield":null}
+{"step":568,"type":"building_saved","building":2,"shield":1,"zone":1,"x":7552,"y":8064,"size":3}
+{"step":645,"type":"building_repaired","building":1,"crew":1,"x":6784,"y":7808,"health":6}
+{"step":690,"type":"building_removed","building":1,"x":6784,"y":7808,"metal":2}
 ```
 
 | Type | When |
@@ -108,16 +121,22 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | `pad_repaired` | Once a second while a crew repairs the pad. |
 | `crew_ordered` | A crew accepted an order. `x` and `y` are where it is going. |
 | `crew_arrived` | A crew reached the place it was sent. With `"task":"shelter"` it is now safe. |
-| `crew_finished` | A crew stopped work. `reason` is `pile_empty`, `repaired` or `no_metal`. |
+| `crew_finished` | A crew stopped work. `reason` is `pile_empty`, `repaired`, `no_metal` or `building_removed`. |
 | `crew_awaits_treatment` | As calm begins, for each crew that is still down. |
 | `crew_recovered` | A sheltering crew is fully healed, or a crew that was down is back at the pad. `rare_metal_paid` is 0 when a crew healed in the shelter or came back free. |
 | `metal_gathered` | Once a second while a crew gathers, with what it gained. |
+| `building_placed` | The player placed a building. `x` and `y` are its middle, here and in the events below. |
+| `building_ready` | A building is finished. As with shields, a broken one sends none. |
+| `building_damaged` | Slag hurt a building. It is broken if `health` is 0. `cover` and `shield` say why nothing stopped it, as for the pad. |
+| `building_saved` | Slag landed near enough to do harm, but `shield` covered the building. |
+| `building_repaired` | Once a second while a crew repairs a building. |
+| `building_removed` | The player took a building down and got `metal` back. |
 | `order_refused` | `reason` is one of those below. |
 | `run_ended` | `outcome` is `survived` or `pad_lost`. `rare_metal` is what is left, which is the score, and `rare_metal_gathered` is everything gathered since the start. Nothing happens after it. |
 
 `cover` is `none` when no shield reached that far, `broken` when one was broken earlier, `setting_up` when one was not ready in time, and `failed` when this slag broke it.
 
-Reasons for `order_refused`: `wrong_step`, `run_over`, `outside_map`, `no_such_crew`, `no_such_pile`, `no_such_shield`, `crew_down`, `crew_not_down`, `not_calm`, `nothing_to_repair`, `not_enough_metal`, `not_enough_rare_metal` and `not_understood`. The last covers an unknown type, a missing field, a fraction or a number that is far too large, and means a bug in the interface.
+Reasons for `order_refused`: `wrong_step`, `run_over`, `outside_map`, `no_such_crew`, `no_such_pile`, `no_such_shield`, `crew_down`, `crew_not_down`, `not_calm`, `nothing_to_repair`, `not_enough_metal`, `not_enough_rare_metal`, `no_such_kind`, `no_such_building`, `tile_taken` (by another building or the pad), `bad_ground` (molten slag, or too steep) and `not_understood`. The last covers an unknown type, a missing field, a fraction or a number that is far too large, and means a bug in the interface.
 
 ## State snapshot
 
@@ -135,9 +154,22 @@ A read-only picture for drawing. It never holds what the player should not know,
 - `repair_metal_per_second` is what a crew at work on a repair uses each second, and `repair_health_per_second` is what that second gives back.
 - `damage_per_size` is the harm done by slag of size 1. Multiply it by the size, for example to show whether a shield would hold. `shield_by_blast` is what a shield loses for keeping a blast from what it covers, and 0 while the trial is off.
 - A shield works when it has health and `step` has reached `ready_at_step`.
-- A crew's `task` is `idle`, `move`, `shelter`, `gather`, `repair_pad` or `repair_shield`. It is there when its position equals its target.
+- A crew's `task` is `idle`, `move`, `shelter`, `gather`, `repair_pad`, `repair_shield` or `repair_building`. It is there when its position equals its target.
 - `zones` holds slag that has not come down yet. Each has the same fields as `zone_forecast`.
 - `piles` holds metal on the ground. `size` is 0 for metal that was there before the first fall. `heat` is the step of cooling, and `heat_percent` falls smoothly from 100 to 0. The next drop in `heat` comes at `cools_at_step`, or never if that is `null`, because the pile is cold or the run is over, and leaves `rare_metal_after_cooling` if nobody gathers before then.
+
+### Buildings
+
+`buildings` is in the snapshot only while buildings are on. This is what it holds, here with two kinds that exist only for tests:
+
+```json
+{"kinds":[{"kind":"shed","width":1,"depth":1,"price":{"metal":10,"rare_metal":0},"build_seconds":5,"max_health":60,"damage_per_size":20},{"kind":"long_hall","width":3,"depth":2,"price":{"metal":20,"rare_metal":5},"build_seconds":10,"max_health":100,"damage_per_size":30}],"placed":[{"id":1,"kind":"shed","x":6784,"y":7808,"tile_x":26,"tile_y":30,"width":1,"depth":1,"health":60,"max_health":60,"ready_at_step":170}]}
+```
+
+- `kinds` is what the player can build, from `buildings.json`. `width` is in tiles along `x` and `depth` along `y`.
+- `placed` is what stands on the map. `x` and `y` are the middle, and `tile_x` and `tile_y` the first tile. A building is finished when it has health and `step` has reached `ready_at_step`.
+
+For a preview under the player's finger, `building_spot(kind, x, y)` on `SlagfallSim` gives the same `x`, `y`, `tile_x`, `tile_y`, `width` and `depth` for a building that is not placed yet. Its `refused` is the reason an order to place it there now would be refused, or `null`. A bad place is named before a price that is too high. It changes nothing, and gives an empty `Dictionary` if there is no such kind.
 
 ## Saved runs
 

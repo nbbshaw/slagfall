@@ -12,6 +12,8 @@ pub struct Guide {
     pub commands: Vec<(String, String)>,
     pub events: Vec<(String, String)>,
     pub snapshot: String,
+    /// The part of the snapshot that is there only while buildings are on.
+    pub buildings: String,
 }
 
 pub fn to_text(message: &impl Serialize) -> String {
@@ -51,6 +53,12 @@ pub fn guide() -> Guide {
                     view.zones.truncate(1);
                     view.piles.drain(..view.piles.len() - 1);
                     guide.snapshot = to_text(&view);
+                }
+                if let Some(buildings) = sim.snapshot().buildings
+                    && !buildings.placed.is_empty()
+                    && guide.buildings.is_empty()
+                {
+                    guide.buildings = to_text(&buildings);
                 }
             })
             .unwrap();

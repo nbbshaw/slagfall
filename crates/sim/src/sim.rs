@@ -3,6 +3,7 @@
 use serde::Serialize;
 use slagfall_planet::Region;
 
+use crate::buildings::Buildings;
 use crate::checksum::checksum;
 use crate::clock::Clock;
 use crate::crews::{Crew, Task, starting_crews};
@@ -15,8 +16,8 @@ use crate::{
     Command, DamageView, Event, EventKind, MAP_SIZE, Order, Outcome, RefusedReason, Rules, Snapshot,
 };
 
-/// Every field here is part of the checksum, apart from the two marked `skip`. `Eq` keeps
-/// decimal fields out.
+/// Every field here is part of the checksum, apart from the two marked `skip`. A feature that is
+/// off is `None` and leaves no trace in it. `Eq` keeps decimal fields out.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Sim {
     pub(crate) rules: Rules,
@@ -33,6 +34,8 @@ pub struct Sim {
     /// The slag of this fall that has not come down yet.
     pub(crate) zones: Vec<Zone>,
     pub(crate) salvage: Salvage,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) buildings: Option<Buildings>,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
     pub(crate) events: Vec<Event>,
@@ -50,6 +53,7 @@ impl Sim {
             crews: starting_crews(&rules, &pad),
             zones: Vec::new(),
             salvage: Salvage::new(seed, &rules, &region),
+            buildings: Buildings::new(&rules),
             pad,
             events: Vec::new(),
             region,
@@ -117,6 +121,7 @@ impl Sim {
             }
             Order::BuildShield { x, y } => self.build_shield(x, y),
             Order::MoveShield { shield, x, y } => self.move_shield(shield, x, y),
+            Order::Buildings(ref order) => self.order_building(order),
         }
     }
 
@@ -134,6 +139,7 @@ impl Sim {
         // The order of these is part of the rules: changing it changes results.
         self.move_crews();
         self.shields_ready();
+        self.buildings_ready();
         // Before anything lands, because losing the pad ends the step there.
         self.cool_slag();
         self.land_slag();
@@ -191,6 +197,7 @@ impl Sim {
                 .iter()
                 .map(|pile| self.pile_view(pile))
                 .collect(),
+            buildings: self.buildings_view(),
         }
     }
 
