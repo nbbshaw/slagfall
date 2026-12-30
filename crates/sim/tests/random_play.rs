@@ -7,8 +7,8 @@ use std::collections::BTreeMap;
 
 use shipped::shipped_rules;
 use slagfall_sim::{
-    Command, Event, EventKind, Land, MAP_SIZE, Order, Outcome, Phase, RefusedReason, Rules, Sim,
-    Snapshot,
+    Command, CrewSight, Event, EventKind, Land, MAP_SIZE, Order, Outcome, Phase, RefusedReason,
+    Rules, ScoutingEvent, ScoutingRules, Sim, Snapshot,
 };
 
 const RUNS: u64 = 24;
@@ -121,6 +121,8 @@ struct Reached {
     treatments_paid: u32,
     free_returns: u32,
     blasts_taken: u32,
+    landed_unseen: u32,
+    piles_found: u32,
 }
 
 /// Random orders lose the shipped rules early and poor. These let a run last, and pay for
@@ -137,6 +139,24 @@ fn easier(mut rules: Rules) -> Rules {
     rules.shields.rare_metal_cost = 10;
     rules.shields.rare_metal_cost_rise = 5;
     rules.shields.blast_damage_per_size = Some(15);
+    rules
+}
+
+/// Short sight, so that much stays hidden.
+fn with_scouting(mut rules: Rules) -> Rules {
+    rules.scouting = Some(ScoutingRules {
+        pad_sight: 5,
+        crew_sight: CrewSight {
+            glass_desert: 3,
+            slag_sea: 3,
+            fungus_forest: 3,
+            polar_ice: 3,
+            canyon: 3,
+            megastructure: 3,
+            caves: 3,
+        },
+        goal_percent: 60,
+    });
     rules
 }
 
@@ -178,6 +198,17 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
         after.phase != Phase::Calm || !all_down || after.rare_metal >= after.treatment_cost,
         "seed {seed}, step {step}: calm, but no crew and no way to treat one"
     );
+    for pile in &after.piles {
+        let known = before.piles.iter().any(|other| other.id == pile.id);
+        let told = events.iter().any(|event| {
+            matches!(event.kind, EventKind::SlagLanded { pile: id, .. }
+                | EventKind::Scouting(ScoutingEvent::PileFound { pile: id, .. }) if id == pile.id)
+        });
+        assert!(
+            known || told,
+            "seed {seed}, step {step}: a pile came without an event: {pile:?}"
+        );
+    }
     for pile in &before.piles {
         let cooled = events.iter().any(|event| {
             matches!(event.kind, EventKind::SlagCooled { pile: id, rare_metal, .. }
@@ -192,12 +223,18 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
 }
 
 /// Every piece in the forecast comes down once, and together they weigh what was forecast.
-fn check_fall(waiting: &mut BTreeMap<u32, u32>, total: &mut i64, events: &[Event], seed: u64) {
+/// A piece that was never shown harms nothing. Its size stays unknown, so then nothing is weighed.
+fn check_fall(
+    waiting: &mut BTreeMap<u32, u32>,
+    total: &mut Option<i64>,
+    events: &[Event],
+    seed: u64,
+) {
     for event in events {
         match &event.kind {
             EventKind::ZoneForecast(zone) => {
                 waiting.insert(zone.zone, zone.likely_size);
-                *total += i64::from(zone.likely_size);
+                *total = total.map(|total| total + i64::from(zone.likely_size));
             }
             EventKind::SlagLanded { zone, size, .. } | EventKind::ShieldHeld { zone, size, .. } => {
                 let likely = waiting.remove(zone);
@@ -205,15 +242,31 @@ fn check_fall(waiting: &mut BTreeMap<u32, u32>, total: &mut i64, events: &[Event
                     likely.is_some_and(|likely| likely.abs_diff(*size) <= 1),
                     "seed {seed}: not as forecast: {event:?}"
                 );
-                *total -= i64::from(*size);
+                *total = total.map(|total| total - i64::from(*size));
+            }
+            EventKind::Scouting(ScoutingEvent::SlagLandedUnseen { zone }) => {
+                assert!(!waiting.contains_key(zone), "seed {seed}: it was shown");
+                let harm = events.iter().any(|event| {
+                    matches!(&event.kind, EventKind::PadDamaged { zone: id, .. }
+                        | EventKind::PadSaved { zone: id, .. }
+                        | EventKind::CrewHurt { zone: id, .. }
+                        | EventKind::CrewSaved { zone: id, .. }
+                        | EventKind::ShieldFailed { zone: id, .. }
+                        | EventKind::ShieldTookBlast { zone: id, .. } if id == zone)
+                });
+                assert!(!harm, "seed {seed}: harm without a warning: {events:?}");
+                *total = None;
             }
             EventKind::PhaseStarted {
                 phase: Phase::Salvage,
                 ..
-            } => assert!(
-                waiting.is_empty() && *total == 0,
-                "seed {seed}: the fall was not as heavy as forecast: {event:?}"
-            ),
+            } => {
+                assert!(
+                    waiting.is_empty() && total.is_none_or(|total| total == 0),
+                    "seed {seed}: the fall was not as heavy as forecast: {event:?}"
+                );
+                *total = Some(0);
+            }
             _ => {}
         }
     }
@@ -233,6 +286,10 @@ fn count(events: &[Event], rules: &Rules, reached: &mut Reached) {
                 reached.treatments_paid += 1;
             }
             EventKind::ShieldTookBlast { .. } => reached.blasts_taken += 1,
+            EventKind::Scouting(ScoutingEvent::SlagLandedUnseen { .. }) => {
+                reached.landed_unseen += 1;
+            }
+            EventKind::Scouting(ScoutingEvent::PileFound { .. }) => reached.piles_found += 1,
             EventKind::RunEnded { outcome, .. } => match outcome {
                 Outcome::Survived => reached.survived += 1,
                 Outcome::PadLost => reached.pads_lost += 1,
@@ -250,6 +307,11 @@ fn play(seed: u64, reached: &mut Reached) {
     } else {
         easier(shipped)
     };
+    let rules = if (seed / 4).is_multiple_of(2) {
+        rules
+    } else {
+        with_scouting(rules)
+    };
     let mut random = Random(seed);
     // Seeds from both ends of the range, on flat and on generated land.
     let run_seed = if seed.is_multiple_of(3) { !seed } else { seed };
@@ -262,7 +324,7 @@ fn play(seed: u64, reached: &mut Reached) {
     let mut sim = Sim::new(run_seed, rules.clone(), region.clone()).unwrap();
     // Gets the same orders as JSON, is saved and loaded now and then, and must stay the same.
     let mut twin = Sim::new(run_seed, rules.clone(), region).unwrap();
-    let (mut waiting, mut total) = (BTreeMap::new(), 0);
+    let (mut waiting, mut total) = (BTreeMap::new(), Some(0));
     let mut before = sim.snapshot();
     while sim.outcome().is_none() {
         while random.one_in(8) {
@@ -327,7 +389,9 @@ fn random_orders_never_break_a_run() {
             && reached.shields_built > 0
             && reached.treatments_paid > 0
             && reached.free_returns > 0
-            && reached.blasts_taken > 0,
+            && reached.blasts_taken > 0
+            && reached.landed_unseen > 0
+            && reached.piles_found > 0,
         "the runs no longer reach everything: {reached:?}"
     );
 }

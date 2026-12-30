@@ -18,13 +18,14 @@ The examples are JSON. In Godot, the bridge (`crates/bridge/`) turns each messag
 
 ## How the loop works
 
-The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`, `pad`, `shields`, `crews` and `salvage`.
+The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`, `pad`, `shields`, `crews`, `salvage` and `scouting`.
 
 - **Shields** protect whatever is inside their radius. Slag that comes down on a working shield damages it and burns up, leaving no metal. If the hit is as much as the shield has left, it breaks and the slag lands at full size. A broken shield protects nothing until a crew repairs it. A shield that was built or moved protects nothing until it is set up.
 - **Slag that lands** hurts every exposed crew within its blast, and the pad if the blast reaches it, unless a working shield covers them. The shield loses nothing by that, unless `blast_damage_per_size` is in `shields.json`. That is a trial, and off for now. With it, a shield that keeps a blast from something loses that much for each size, once for each piece of slag. It then saves everything else it covers from that piece before another shield has to pay. If that is all it has left, it breaks and lets the blast through, unless another shield covers the same place.
 - **Crews** are safe only while sheltering at the pad. Being near the pad is not enough. A crew with no health left is down and refuses orders. During any calm, rare metal pays to bring it back to the pad at once, healed. Until then it stays down. If every crew is down during calm and there is not enough to treat one, the first comes back free at once. That also happens when building a shield uses up the metal. A sheltering crew heals slowly.
 - **Fallen slag** holds ordinary and rare metal. As it cools it drops through steps of heat, 3, 2, 1 and then 0 for cold. At each drop, rare metal above what that step allows is lost, and cold slag has none. Crews gather rare metal first.
 - **Metal** pays for repairs. Metal and rare metal pay for shields, and each new shield costs more than the last.
+- **Scouting** is off for now. With it, only the ground around the pad is seen at the start. Crews see more as they walk, how far depends on the type of region, and ground stays seen. Metal on unseen ground is not in the snapshot, and nor are landing zones that lie wholly on it. The player always knows how much slag is coming and how many zones are hidden. A zone that could harm the pad, a crew or a shield is never hidden.
 - **The run ends** when the pad has no health left, or after the salvage of the last fall. Nothing changes after that, not even `step`.
 
 ## Commands in
@@ -87,14 +88,18 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 {"step":5700,"type":"crew_awaits_treatment","crew":1,"x":9072,"y":10384,"rare_metal_cost":5}
 {"step":5700,"type":"crew_recovered","crew":1,"x":8320,"y":8320,"rare_metal_paid":5}
 {"step":5760,"type":"pad_repaired","crew":1,"x":8320,"y":8320,"health":122}
+{"step":30,"type":"pile_found","pile":1,"x":9457,"y":5899,"size":0,"metal":40,"rare_metal":0,"heat":0}
+{"step":1295,"type":"slag_landed_unseen","zone":5}
 {"step":8550,"type":"run_ended","outcome":"survived","fall":3,"rare_metal":7,"rare_metal_gathered":22}
 ```
 
 | Type | When |
 | --- | --- |
 | `phase_started` | `phase` is `calm`, `warning`, `fall` or `salvage`. `fall` counts from 1 and goes up when calm begins. The first calm has no event, because the game starts in it. |
-| `zone_forecast` | One for each landing zone, as the warning starts. `x` and `y` are the centre. The slag lands within `radius` of it, and hurts crews within `blast_radius` of where it lands if it is the likely size. So a crew is out of reach beyond the two added together, unless the slag turns out larger. |
+| `zone_forecast` | One for each landing zone, as the warning starts. With scouting, a hidden zone has none until it comes into view or could harm something of the player's, which can be later in the warning or during the fall. `x` and `y` are the centre. The slag lands within `radius` of it, and hurts crews within `blast_radius` of where it lands if it is the likely size. So a crew is out of reach beyond the two added together, unless the slag turns out larger. |
 | `slag_landed` | Slag reached the ground and became `pile`. It lands somewhere inside its zone, and may be one size away from the forecast. The sizes always add up to the forecast total. |
+| `slag_landed_unseen` | Only with scouting. Slag from a hidden zone came down on ground nobody has seen. There is no `slag_landed` for it, and nothing says where it lies or how large it is. |
+| `pile_found` | Only with scouting. Metal that was hidden came into view. |
 | `slag_cooled` | A pile dropped to the next step of `heat` and now holds `rare_metal`, after losing `rare_metal_lost`. At `heat` 0 it is cold. |
 | `shield_placed` | A shield was built or moved. |
 | `shield_ready` | A shield finished setting up and now protects. A broken shield sends none, because it protects nothing until a crew repairs it. |
@@ -117,7 +122,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 
 `cover` is `none` when no shield reached that far, `broken` when one was broken earlier, `setting_up` when one was not ready in time, and `failed` when this slag broke it.
 
-Reasons for `order_refused`: `wrong_step`, `run_over`, `outside_map`, `no_such_crew`, `no_such_pile`, `no_such_shield`, `crew_down`, `crew_not_down`, `not_calm`, `nothing_to_repair`, `not_enough_metal`, `not_enough_rare_metal` and `not_understood`. The last covers an unknown type, a missing field, a fraction or a number that is far too large, and means a bug in the interface.
+Reasons for `order_refused`: `wrong_step`, `run_over`, `outside_map`, `no_such_crew`, `no_such_pile`, `no_such_shield`, `crew_down`, `crew_not_down`, `not_calm`, `nothing_to_repair`, `not_enough_metal`, `not_enough_rare_metal`, `not_seen` and `not_understood`. `not_seen` is for a shield on ground nobody has seen. A pile nobody has found gives `no_such_pile`. The last covers an unknown type, a missing field, a fraction or a number that is far too large, and means a bug in the interface.
 
 ## State snapshot
 
@@ -137,6 +142,17 @@ A read-only picture for drawing. It never holds what the player should not know,
 - A crew's `task` is `idle`, `move`, `shelter`, `gather`, `repair_pad` or `repair_shield`. It is there when its position equals its target.
 - `zones` holds slag that has not come down yet. Each has the same fields as `zone_forecast`.
 - `piles` holds metal on the ground. `size` is 0 for metal that was there before the first fall. `heat` is the step of cooling, and `heat_percent` falls smoothly from 100 to 0. The next drop in `heat` comes at `cools_at_step`, or never if that is `null`, because the pile is cold or the run is over, and leaves `rare_metal_after_cooling` if nobody gathers before then.
+
+With scouting on, the snapshot also has `scouting`. While it is off, that field is left out.
+
+| Field of `scouting` | What it holds |
+| --- | --- |
+| `seen_tiles`, `seen_percent` | How much of the ground has been seen |
+| `goal_percent` | The share that counts as scouted |
+| `fall_slag` | The sizes of all the slag in this `fall`, added up, known from the start of calm |
+| `hidden_zones` | How many zones have not come down yet and are not in `zones` |
+
+The ground itself is in `seen()` on `SlagfallSim`, a `PackedByteArray` with 1 for each tile that has been seen, in the same order as the lists in `region()`. Read it again only when `seen_tiles` has changed.
 
 ## Saved runs
 

@@ -9,6 +9,7 @@ mod crews;
 mod falls;
 mod pad;
 mod salvage;
+mod scouting;
 mod shields;
 
 use shipped::shipped_rules;

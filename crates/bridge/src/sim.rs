@@ -73,6 +73,14 @@ impl SlagfallSim {
             .map_or_else(VarDictionary::new, |sim| land(sim.region()))
     }
 
+    /// One byte for each tile, 1 once the player has seen it, in the order of the lists in
+    /// `region`. It changes only when `seen_tiles` in the snapshot does.
+    #[func]
+    fn seen(&self) -> PackedByteArray {
+        let seen = self.sim.as_ref().map(Sim::seen);
+        PackedByteArray::from(seen.unwrap_or_default())
+    }
+
     /// Keeps the run in one file, such as `user://run.save`. Returns an empty text, or what went
     /// wrong. Works at any time, and a write that is cut off never loses the save before it.
     #[func]

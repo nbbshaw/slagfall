@@ -3,6 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::scouting::{ScoutingEvent, ScoutingView};
+
 /// One player action. `step` must be the step the simulation is on now.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Command {
@@ -192,6 +194,8 @@ pub enum EventKind {
         rare_metal: u32,
         rare_metal_gathered: u32,
     },
+    #[serde(untagged)]
+    Scouting(ScoutingEvent),
 }
 
 /// Why a shield did not save something.
@@ -246,6 +250,8 @@ pub enum RefusedReason {
     NothingToRepair,
     NotEnoughMetal,
     NotEnoughRareMetal,
+    /// Nobody has seen that ground yet.
+    NotSeen,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -297,6 +303,9 @@ pub struct Snapshot {
     pub crews: Vec<CrewView>,
     pub zones: Vec<ZoneView>,
     pub piles: Vec<PileView>,
+    /// Left out while scouting is off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scouting: Option<ScoutingView>,
 }
 
 /// Harm done by slag of size 1. Size 2 does twice as much, and so on.
