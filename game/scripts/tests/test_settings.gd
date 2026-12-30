@@ -78,7 +78,7 @@ func test_settings_fit_phones() -> void:
 	_main.open_settings()
 	for text: float in [1.0, 2.0]:
 		TextSize.apply(tree, text)
-		for size: Vector2i in [Vector2i(360, 640), Vector2i(640, 360)]:
+		for size: Vector2i in [Vector2i(360, 640), Vector2i(640, 360), Vector2i(844, 390)]:
 			tree.root.size = size
 			for frame in 3:
 				await tree.process_frame
@@ -99,6 +99,17 @@ func test_settings_fit_phones() -> void:
 	tree.root.size = Vector2i(1280, 720)
 	for label: Label in _main.settings.find_children("*", "Label", true, false):
 		_check(not tr(label.text).begins_with("menu.") and not "{" in label.text, "%s shows words" % label.text)
+	# Also when the text is already large as the settings open.
+	_part("Back").pressed.emit()
+	await tree.process_frame
+	await tree.process_frame
+	tree.root.size = Vector2i(844, 390)
+	TextSize.apply(tree, 2.0)
+	_main.open_settings()
+	for frame in 3:
+		await tree.process_frame
+	_check(tree.root.get_visible_rect().encloses(_part("Scroll").get_global_rect()), "the settings fit when text is already large")
+	TextSize.apply(tree, 1.0)
 	_part("Back").pressed.emit()
 	await tree.process_frame
 

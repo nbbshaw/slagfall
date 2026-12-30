@@ -7,6 +7,8 @@ const WIDEST := 640.0
 
 func _ready() -> void:
 	resized.connect(_fit)
+	# Text needs less height once it has its full width.
+	(get_child(0) as Control).minimum_size_changed.connect(_fit)
 	_fit()
 
 
