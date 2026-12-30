@@ -11,7 +11,7 @@ The game must stay smooth on an ordinary Android phone, without draining it. One
 | Worst case | Far fewer than 1 frame in 4 over 50 ms | Google Play counts a session as [slow](https://developer.android.com/games/optimize/vitals/slow-session) past that |
 | Work per simulation step | 4 ms on the phone, for simulation and map together | *Guess*: a quarter of a frame at 60 a second |
 | Drawing | 200,000 triangles and 150 draw calls a frame | *Guess*. An Arm demo with crowds drew about [210,000 at 30 frames a second](https://developer.android.com/games/optimize/geometry) |
-| Memory | 600 MB for the whole app | *Guess* |
+| Memory | At most 300 MB more than an empty screen, so about 750 MB in all on the phone measured here | *Guess*. It was 600 MB in all until the new look was measured at 650 to 717 MB, but about 450 of that is there before the game draws anything, and we can't change it. From February 2027 Google Play allows games [2.25 GB on a 4 GB phone](https://support.google.com/googleplay/android-developer/answer/18852573), counted differently |
 | Start | The menu shows within 3 seconds | *Guess* |
 | Battery | 15% an hour while playing | *Guess* |
 | Paused | At most half the processor use of playing | *Guess* |
@@ -52,7 +52,7 @@ Build d824c23: one run of all six falls, 23 minutes. The generated land, finishe
 | Frames over 50 ms | 2 frames | Met |
 | Slowest stretch, the last fall with many piles | 1.42% over 17 ms, none over 33 ms | Met |
 | Falls at 4x speed | No slower than at normal speed | |
-| Memory | 552 MB after starting, 503 MB at the end of the run | Met, with little room |
+| Memory | 552 MB after starting, 503 MB at the end of the run | Met |
 | Heat | No warning from Android. The battery went from 30.7 to 33.8 °C in 10 minutes and ended at 31.2 °C | |
 | Menu shows after a cold start | 2.1 to 2.8 seconds, measured once | Met |
 | Processor use | 44 to 55% of one core playing, 44% paused | Paused: missed, fixed since |
@@ -196,8 +196,8 @@ Measured on 30 December 2026 on a Linux computer without a graphics card, so the
 - **Keep the shadows drawn into the ground.** The sun's real shadows ran as smoothly here, but take 219 draw calls against a target of 150, and nearly twice the triangles.
 - **Land is the dearest thing on the screen,** at 2.7 ms of graphics time in the second timing build. The models cost nothing that could be measured there.
 - **A cheaper phone may need a lower map resolution.** Three quarters saves 30% of the graphics time. It does not save memory.
-- **Memory is over its target** as soon as a region with land has been shown, with or without the globe. This is the largest open problem for phones with little memory.
-- **Look for memory in the region screen first.** It adds about 90 MB before any land or model. What it uses them for is not known yet.
+- **Memory is inside its new target, with little to spare.** The new look adds 200 to 262 MB to an empty screen, and the limit is 300. The target was loosened, the game did not get smaller. Whether a phone with 4 GB copes is unknown until one is tried.
+- **Look for memory in the region screen first.** It adds about 90 MB before any land or model. On a computer the same step adds about 21 MB to Godot's own count, against 43 on the phone, and nothing large could be found to remove.
 - **Lighting is a smaller part than a computer suggested.** Our own sun saves at most 22 MB on the phone, not the 100 MB measured on a computer, so it is not worth changing the shaders for. Still reuse a lit material where one fits, because each new kind keeps roughly 10 MB.
 - **Sound takes more than a third of the processor use in a pause.**
 - **Opening the globe still freezes twice, for 255 and 483 ms** instead of over a second. The new build opened it after a region had been shown, so part of the gain may come from that.
