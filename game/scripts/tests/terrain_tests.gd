@@ -50,17 +50,21 @@ func _test_ground_light() -> void:
 	var box := BoxMesh.new()
 	box.size = Vector3(4.0, 6.0, 4.0)
 	light.show_shadow(1, box, Transform3D(Basis.IDENTITY, Vector3(100.0, 0.0, 50.0)))
-	var shadow: PackedVector2Array = light._shadows[1].polygon
+	var shadow := Transform2D(0.0, Vector2(100.0, 50.0)) * light._outlines[1]
 	_check(Geometry2D.is_point_in_polygon(Vector2(100.0, 50.0), shadow), "a shadow starts under the thing itself")
 	_check(Geometry2D.is_point_in_polygon(Vector2(105.0, 48.5), shadow), "and falls away from the sun")
 	_check(not Geometry2D.is_point_in_polygon(Vector2(95.0, 51.5), shadow), "and not towards it")
+	light._changed = false
+	light.show_shadow(1, box, Transform3D(Basis.IDENTITY, Vector3(100.0, 0.0, 50.0)))
+	_check(not light._changed, "what has not moved is not drawn again")
+	light.show_shadow(1, box, Transform3D(Basis.IDENTITY, Vector3(101.0, 0.0, 50.0)))
+	_check(light._changed, "and what has moved is")
 	light.show_glow(2, Vector3(20.0, 0.0, 30.0), 8.0, 3)
 	_check(light._glows[2].position == Vector2(20.0, 30.0), "metal glows where it lies")
 	light.show_glow(2, Vector3(20.0, 0.0, 30.0), 8.0, 0)
 	_check(light._glows[2].modulate.g == 0.0, "and cold metal does not glow")
-	light.forget(1)
-	light.forget(2)
-	_check(light._shadows.is_empty() and light._glows.is_empty(), "nothing is left of what is gone")
+	light.clear()
+	_check(light._places.is_empty() and light._outlines.is_empty() and light._glows.is_empty(), "nothing is left of what is gone")
 	light.free()
 	var drawn := FileAccess.get_file_as_string("res://../art-source/terrain.py")
 	var sun := GroundLight.SUN
