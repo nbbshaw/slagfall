@@ -1,0 +1,138 @@
+{
+  "seed": 1,
+  "steps": 2790,
+  "checksum": "928da51d539e955b",
+  "rules": {
+    "phases": {
+      "calm_seconds": [10],
+      "calm_percent": {
+        "flat": 100,
+        "glass_desert": 85,
+        "slag_sea": 90,
+        "fungus_forest": 100,
+        "polar_ice": 110,
+        "canyon": 110,
+        "megastructure": 100
+      },
+      "hard_fall_seconds": 0,
+      "shortest_calm_seconds": 1,
+      "warning_seconds": 20,
+      "fall_seconds": 30,
+      "salvage_seconds": 10
+    },
+    "falls": {
+      "count": 4,
+      "first_zones": 4,
+      "extra_zones": 1,
+      "first_slag": 8,
+      "extra_slag": 1,
+      "largest_size": 3,
+      "zone_radius": 768,
+      "near_pad_percent": 60,
+      "near_pad_distance": 1792,
+      "surprise_percent": 50,
+      "blast_radius_per_size": 512
+    },
+    "pad": {
+      "health": 300,
+      "radius": 640,
+      "damage_per_size": 15
+    },
+    "shields": {
+      "health": 1000,
+      "radius": 2560,
+      "damage_per_size": 30,
+      "blast_damage_per_size": 15,
+      "setup_seconds": 15,
+      "metal_cost": 20,
+      "metal_cost_rise": 15,
+      "rare_metal_cost": 10,
+      "rare_metal_cost_rise": 5,
+      "start": [
+        {
+          "x": 0,
+          "y": 0
+        }
+      ]
+    },
+    "crews": {
+      "health": 1000,
+      "speed_per_second": 384,
+      "damage_per_size": 50,
+      "heal_per_second": 2,
+      "treatment_cost": 5,
+      "gather_per_second": 5,
+      "repair_per_second": 2,
+      "repair_metal_per_second": 1,
+      "start": [
+        {
+          "name": "Anvil",
+          "x": -768,
+          "y": 0
+        },
+        {
+          "name": "Bellows",
+          "x": 0,
+          "y": -768
+        },
+        {
+          "name": "Crucible",
+          "x": 768,
+          "y": 0
+        }
+      ]
+    },
+    "salvage": {
+      "old_piles": 30,
+      "old_pile_metal": 40,
+      "metal_per_size": 10,
+      "rare_metal_per_size": [
+        9,
+        6,
+        3
+      ],
+      "cooling_step_seconds": 20
+    },
+    "questions": {
+      "house_vote": {
+        "fall": 2,
+        "rules": [
+          {
+            "name": "walls_first",
+            "crew": 3,
+            "shield_metal_cost": 15,
+            "shield_rare_metal_cost": 5,
+            "treatment_cost": 8
+          },
+          {
+            "name": "medicine_first",
+            "crew": 2,
+            "shield_metal_cost": 25,
+            "shield_rare_metal_cost": 15,
+            "treatment_cost": 2
+          }
+        ]
+      },
+      "audit": {
+        "fall": 3,
+        "falls": 1,
+        "stake_metal": 20
+      }
+    }
+  },
+  "commands": [
+    {"step":0,"type":"answer_question","question":"house_vote","answer":"walls_first"},
+    {"step":0,"type":"gather","crew":1,"pile":1},
+    {"step":0,"type":"gather","crew":2,"pile":2},
+    {"step":0,"type":"gather","crew":3,"pile":3},
+    {"step":710,"type":"answer_question","question":"audit","answer":"stake"},
+    {"step":710,"type":"answer_question","question":"house_vote","answer":"dance"},
+    {"step":710,"type":"answer_question","question":"house_vote","answer":"walls_first"},
+    {"step":720,"type":"answer_question","question":"house_vote","answer":"neither"},
+    {"step":720,"type":"gather","crew":1,"pile":4},
+    {"step":1410,"type":"answer_question","question":"audit","answer":"stake"},
+    {"step":1500,"type":"shelter_crew","crew":1},
+    {"step":1500,"type":"shelter_crew","crew":2},
+    {"step":2110,"type":"build_shield","x":8000,"y":8000}
+  ]
+}

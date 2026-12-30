@@ -9,8 +9,10 @@ use crate::clock::Clock;
 use crate::crews::{Crew, Task, starting_crews};
 use crate::falls::Zone;
 use crate::pad::Pad;
+use crate::paths::{Ways, tile_of};
 use crate::people::{Person, starting_people};
 use crate::point::Point;
+use crate::questions::Questions;
 use crate::salvage::Salvage;
 use crate::scouting::Scouting;
 use crate::shields::{Shield, starting_shields};
@@ -19,7 +21,7 @@ use crate::{
     Command, DamageView, Event, EventKind, MAP_SIZE, Order, Outcome, RefusedReason, Rules, Snapshot,
 };
 
-/// Every field here is part of the checksum, apart from the two marked `skip`. A feature that is
+/// Every field here is part of the checksum, apart from those marked `skip`. A feature that is
 /// off is `None` and leaves no trace in it. `Eq` keeps decimal fields out.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Sim {
@@ -27,6 +29,9 @@ pub struct Sim {
     /// Never changes, so `region_checksum` stands in for it.
     #[serde(skip)]
     pub(crate) region: Region,
+    /// Worked out from the land. `None` while crews walk straight over everything.
+    #[serde(skip)]
+    pub(crate) ways: Option<Ways>,
     pub(crate) region_checksum: u64,
     pub(crate) seed: u64,
     pub(crate) clock: Clock,
@@ -45,6 +50,8 @@ pub struct Sim {
     pub(crate) people: Option<Vec<Person>>,
     #[serde(skip_serializing_if = "Weather::is_empty")]
     pub(crate) weather: Weather,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) questions: Option<Questions>,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
     pub(crate) events: Vec<Event>,
@@ -54,7 +61,9 @@ impl Sim {
     pub fn new(seed: u64, rules: Rules, region: Region) -> Result<Self, String> {
         rules.check()?;
         let pad = Pad::new(&rules, &region);
-        let crews = starting_crews(&rules, &pad);
+        let ways = Ways::for_rules(&rules, &region);
+        let home = ways.as_ref().map(|ways| ways.map_to(tile_of(pad.at)));
+        let crews = starting_crews(&rules, &pad, home.as_ref());
         let mut sim = Self {
             region_checksum: region.checksum(),
             seed,
@@ -63,10 +72,12 @@ impl Sim {
             people: starting_people(seed, &rules, &crews),
             crews,
             zones: Vec::new(),
-            salvage: Salvage::new(seed, &rules, &region),
+            salvage: Salvage::new(seed, &rules, &region, home.as_ref()),
             scouting: None,
             buildings: Buildings::new(&rules),
+            questions: Questions::new(&rules),
             pad,
+            ways,
             weather: Weather::default(),
             events: Vec::new(),
             region,
@@ -74,6 +85,11 @@ impl Sim {
         };
         sim.start_scouting();
         Ok(sim)
+    }
+
+    /// The rules it started with. A run from a save keeps them, even if the game's have changed.
+    pub fn rules(&self) -> &Rules {
+        &self.rules
     }
 
     pub fn step(&self) -> u32 {
@@ -140,6 +156,7 @@ impl Sim {
             Order::BuildShield { x, y } => self.build_shield(x, y),
             Order::MoveShield { shield, x, y } => self.move_shield(shield, x, y),
             Order::Buildings(ref order) => self.order_building(order),
+            Order::Questions(ref order) => self.answer_question(order),
         }
     }
 
@@ -165,6 +182,8 @@ impl Sim {
         self.land_slag();
         if self.clock.outcome.is_none() {
             self.weather_acts();
+            // After both, so that it also sees the harm that weather does.
+            self.watch_audit();
             self.work();
             if self.clock.step == self.clock.phase_ends {
                 self.next_phase();
@@ -199,7 +218,7 @@ impl Sim {
             shield_metal_cost,
             rare_metal_gathered: self.salvage.rare_metal_gathered,
             shield_rare_metal_cost,
-            treatment_cost: rules.crews.treatment_cost,
+            treatment_cost: self.treatment_cost(),
             repair_metal_per_second: rules.crews.repair_metal_per_second,
             repair_health_per_second: rules.crews.repair_per_second,
             damage_per_size: DamageView {
@@ -228,6 +247,7 @@ impl Sim {
             buildings: self.buildings_view(),
             people: self.people_view(),
             weather: self.weather_view(),
+            questions: self.questions_view(),
         }
     }
 

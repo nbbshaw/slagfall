@@ -19,11 +19,14 @@ const STILL_SECONDS := 1.5
 const HEATS := 4
 ## How wide the streak of an impact that may not flash is, compared to a bright one.
 const DIM_STREAK := 0.25
+## Closer to the camera than this, in metres, the bright parts of an impact are drawn smaller,
+## so that they never cover more of the screen than they do from here.
+const NEAR := 60.0
 ## Close to the ground, but above the pad and below the landing zones.
 const RING_HEIGHT := 0.35
 const CRATER_HEIGHT := 0.11
 ## The slag models are about this far from their middle to their edge.
-const MODEL_RADIUS := 1.04
+const MODEL_RADIUS := 1.05
 
 ## Every shape made so far, by name, for the usual colours and the colour-blind friendly ones.
 static var _shapes: Dictionary[bool, Dictionary] = {false: {}, true: {}}
@@ -38,6 +41,8 @@ var _friendly := Palette.colour_blind_friendly
 var _lumps: Array[MultiMeshInstance3D] = []
 var _puffs: Array[MultiMeshInstance3D] = []
 var _impacts := Node3D.new()
+## The sparks that are in the air now, if any.
+var _sparks: CPUParticles3D
 
 
 func _ready() -> void:
@@ -84,20 +89,19 @@ func stop(at: Vector3, size: int, shield_at: Vector3, shield_radius: float) -> v
 	var height := sqrt(maxf(shield_radius * shield_radius - aside * aside, 0.0))
 	var bright := _may_flash()
 	var impact := _new_impact(at + Vector3.UP * height, size, bright)
-	_add_ring(impact, &"shield_ring" if bright or Motion.reduced else &"dim_shield_ring", 2.0 + 2.0 * size)
+	# The burst is as white as hot metal, so that it never hides some and then shows it again. Its
+	# ring sweeps past at the height of the camera, so a bright one would add a flash of its own.
+	_add_ring(impact, &"shield_ring" if Motion.reduced else &"dim_shield_ring", 2.0 + 2.0 * size)
 	if bright:
-		_add_flash(impact, &"shield_flash", size)
-		# Up on the dome, close to the camera, sparks look about twice as large.
-		_add_sparks(impact, size, 0.5)
+		_add_flash(impact, &"flash", size)
+		_add_sparks(impact, size)
 
 
 ## Draws the snapshot's piles. Crust breaks off each one that is cooler than last time.
 func show_piles(piles: Array) -> void:
 	var places: Array[Array] = [[], [], [], []]
 	for pile: Dictionary in piles:
-		var turn := Basis(Vector3.UP, pile.id * 2.4)
-		var scaled := turn.scaled(Vector3.ONE * lump_radius(pile.size) / MODEL_RADIUS)
-		places[clampi(pile.heat, 0, HEATS - 1)].append(Transform3D(scaled, Ground.to_world(pile.x, pile.y)))
+		places[clampi(pile.heat, 0, HEATS - 1)].append(lump_place(pile))
 	_drop_crust(piles)
 	if _friendly != Palette.colour_blind_friendly:
 		_friendly = Palette.colour_blind_friendly
@@ -118,6 +122,20 @@ func _drop_crust(piles: Array) -> void:
 		if not Motion.reduced and pile.heat < _heats.get(pile.id, 0):
 			_add_crust(pile)
 	_heats = heats
+
+
+## Where a pile's model stands, how it is turned and how large it is.
+static func lump_place(pile: Dictionary) -> Transform3D:
+	var turn := Basis(Vector3.UP, pile.id * 2.4)
+	return Transform3D(turn.scaled(Vector3.ONE * lump_radius(pile.size) / MODEL_RADIUS), Ground.to_world(pile.x, pile.y))
+
+
+## The model of a pile at each step of heat.
+func lump_meshes() -> Array[Mesh]:
+	var meshes: Array[Mesh] = []
+	for lump in _lumps:
+		meshes.append(lump.multimesh.mesh)
+	return meshes
 
 
 ## How wide a pile looks, in metres from its middle.
@@ -156,6 +174,7 @@ func _new_impact(at: Vector3, size: int, bright: bool) -> Node3D:
 	_impacts.add_child(impact)
 	var streak := _drawn(_shape(&"streak" if bright or Motion.reduced else &"dim_streak"))
 	var width := 0.5 + 0.35 * size if bright else (0.5 + 0.35 * mini(size, LARGE)) * DIM_STREAK
+	width *= _nearness(impact)
 	streak.scale = Vector3(width, 1.0, width)
 	impact.add_child(streak)
 	var life := impact.create_tween()
@@ -170,11 +189,19 @@ func _new_impact(at: Vector3, size: int, bright: bool) -> Node3D:
 	return impact
 
 
+## How large to draw the bright parts of an impact, from 1 where the camera is far away.
+func _nearness(impact: Node3D) -> float:
+	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if camera == null or Motion.reduced:
+		return 1.0
+	return minf(camera.global_position.distance_to(impact.global_position) / NEAR, 1.0)
+
+
 ## Brightens and darkens once.
 func _add_flash(impact: Node3D, shape: StringName, size: int) -> void:
 	var ball := _drawn(_shape(shape))
 	impact.add_child(ball)
-	var full := Vector3.ONE * (1.5 + 2.2 * size)
+	var full := Vector3.ONE * (1.5 + 2.2 * size) * _nearness(impact)
 	var pulse := ball.create_tween()
 	pulse.tween_property(ball, "scale", full, 0.08).from(full * 0.4)
 	pulse.tween_property(ball, "scale", Vector3.ONE * 0.01, 0.25).set_ease(Tween.EASE_IN)
@@ -221,8 +248,9 @@ func _add_smoke(impact: Node3D, size: int) -> void:
 	smoke.emission_ring_height = 0.0
 	smoke.emission_ring_radius = 1.2 * crater_radius(size)
 	smoke.emission_ring_inner_radius = crater_radius(size)
-	smoke.scale_amount_min = 1.2 + 0.25 * size
-	smoke.scale_amount_max = 1.8 + 0.4 * size
+	var near := _nearness(impact)
+	smoke.scale_amount_min = (1.2 + 0.25 * size) * near
+	smoke.scale_amount_max = (1.8 + 0.4 * size) * near
 	var swell := Curve.new()
 	swell.add_point(Vector2(0.0, 0.3))
 	swell.add_point(Vector2(0.3, 1.0))
@@ -232,8 +260,11 @@ func _add_smoke(impact: Node3D, size: int) -> void:
 	smoke.restart()
 
 
-## Small, because larger ones brighten the screen again after the flash.
-func _add_sparks(impact: Node3D, size: int, scaled := 1.0) -> void:
+## Small, and from one impact at a time, because more of them brighten the screen again after
+## the flash.
+func _add_sparks(impact: Node3D, size: int) -> void:
+	if is_instance_valid(_sparks) and not _sparks.is_queued_for_deletion():
+		return
 	var chunks := _particles(&"chunk", mini(10 + 8 * size, MOST_CHUNKS), 0.9)
 	if chunks == null:
 		return
@@ -242,12 +273,14 @@ func _add_sparks(impact: Node3D, size: int, scaled := 1.0) -> void:
 	chunks.initial_velocity_min = 8.0 + 2.0 * size
 	chunks.initial_velocity_max = 14.0 + 5.0 * size
 	chunks.gravity = Vector3.DOWN * 40.0
-	chunks.scale_amount_min = (0.3 + 0.05 * size) * scaled
-	chunks.scale_amount_max = (0.5 + 0.1 * size) * scaled
+	var near := _nearness(impact)
+	chunks.scale_amount_min = (0.3 + 0.05 * size) * near
+	chunks.scale_amount_max = (0.5 + 0.1 * size) * near
 	chunks.angle_max = 360.0
 	chunks.color_ramp = _cooling_colours()
 	impact.add_child(chunks)
 	chunks.restart()
+	_sparks = chunks
 
 
 ## Pieces of the hotter outside fall away, to draw the eye to what was lost.
@@ -319,7 +352,6 @@ static func _shape(name: StringName) -> Mesh:
 			&"puff": made[name] = SlagShapes.puff()
 			&"chunk": made[name] = SlagShapes.chunk()
 			&"flash": made[name] = SlagShapes.flash(Palette.SLAG_CORE)
-			&"shield_flash": made[name] = SlagShapes.flash(Palette.shown(Palette.SHIELD))
 	return made[name]
 
 
@@ -331,17 +363,17 @@ static func dimmed(colour: Color) -> Color:
 
 
 static func _slag_model(heat: int) -> Mesh:
-	var model: Node = load("res://art/kenney/slag_heat_%d.glb" % heat).instantiate()
+	var model: Node = load("res://art/slag/lump_%d.glb" % heat).instantiate()
 	var mesh: Mesh = model.find_children("*", "MeshInstance3D", true, false)[0].mesh
 	model.free()
 	if not Palette.colour_blind_friendly:
 		return mesh
 	# The model reads its colours from textures it shares with everything else, so give
-	# a copy of it textures of its own.
+	# a copy of it textures of its own. The copy keeps the shader, which costs the most memory.
 	mesh = mesh.duplicate()
-	var material: StandardMaterial3D = mesh.surface_get_material(0).duplicate()
-	material.albedo_texture = _friendly_texture(material.albedo_texture)
-	material.emission_texture = _friendly_texture(material.emission_texture)
+	var material: ShaderMaterial = mesh.surface_get_material(0).duplicate()
+	for colours: StringName in [&"palette", &"glow"]:
+		material.set_shader_parameter(colours, _friendly_texture(material.get_shader_parameter(colours)))
 	mesh.surface_set_material(0, material)
 	return mesh
 

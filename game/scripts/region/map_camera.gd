@@ -13,6 +13,7 @@ signal let_go
 
 const MOUSE := -1
 const PITCH := deg_to_rad(-55.0)
+## Measure the flashes of slag that lands before going closer than 24.
 const MIN_DISTANCE := 40.0
 const MAX_DISTANCE := 360.0
 const START_DISTANCE := 180.0

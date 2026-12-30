@@ -8,7 +8,7 @@ use crate::save::ensure;
 use crate::sim::Sim;
 use crate::{CalmView, EventKind, Outcome, Phase, Rules, STEPS_PER_SECOND};
 
-/// Raise this when what a save holds of this feature changes shape.
+/// Raise this when what a save holds of this feature changes shape or meaning.
 pub(crate) const VERSION: u32 = 3;
 
 /// The numbers in `game/data/phases.json`.
@@ -167,10 +167,19 @@ impl Sim {
         self.tell_weather();
         // What each feature does as a phase begins. The order is part of the rules.
         match phase {
-            Phase::Calm => self.care_for_crews(),
-            Phase::Warning => self.forecast_fall(),
-            Phase::Fall => self.clock.hard_fall = false,
-            Phase::Salvage => {}
+            Phase::Calm => {
+                self.care_for_crews();
+                self.ask_question();
+            }
+            Phase::Warning => {
+                self.drop_question();
+                self.forecast_fall();
+            }
+            Phase::Fall => {
+                self.clock.hard_fall = false;
+                self.watch_audit();
+            }
+            Phase::Salvage => self.finish_audit(),
         }
     }
 
@@ -255,7 +264,8 @@ impl Sim {
             (soonest - still_to_come..=latest - still_to_come).contains(&clock.phase_ends),
             "the phase ends at the wrong time",
         )?;
-        let starts = clock.phase_ends - self.phase_steps();
+        // An edited save can ask for a phase that is longer than the run so far.
+        let starts = clock.phase_ends.checked_sub(self.phase_steps());
         // The next phase begins on the last step of this one, unless the run ended there.
         let last = clock.step == clock.phase_ends;
         let outcome_fits = match clock.outcome {
@@ -266,7 +276,8 @@ impl Sim {
             }
         };
         ensure(
-            (starts..=clock.phase_ends).contains(&clock.step) && outcome_fits,
+            starts.is_some_and(|starts| (starts..=clock.phase_ends).contains(&clock.step))
+                && outcome_fits,
             "the step or the outcome does not fit the phase",
         )
     }

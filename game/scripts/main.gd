@@ -27,6 +27,8 @@ func _ready() -> void:
 	KeyPanel.apply_saved(get_tree())
 	frame_saver.is_still = _is_still
 	add_child(frame_saver)
+	if Looks.land and with_menu:
+		add_child(ShaderRehearsal.new())
 	show_screen(&"menu" if with_menu else &"region")
 
 

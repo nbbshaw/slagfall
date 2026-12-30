@@ -96,6 +96,23 @@ fn a_way_leads_round_a_wall() {
 }
 
 #[test]
+fn a_search_that_stops_early_knows_the_whole_way() {
+    let mut random = Random::for_fall(6, 0);
+    let mut found = 0;
+    for ways in (0..5).map(scattered).chain(regions().iter().map(Ways::new)) {
+        for _ in 0..20 {
+            let mut place = || tile_of(random_point(&mut random));
+            let (from, to) = (place(), place());
+            let distance = ways.map_to(to).distance(from);
+            let early = ways.search(index(to), Some(index(from)));
+            assert_eq!(early.distance(from), distance, "{from:?} to {to:?}");
+            found += u32::from(distance.is_some());
+        }
+    }
+    assert!(found > 100, "only {found} had a way");
+}
+
+#[test]
 fn there_is_no_way_into_a_closed_place() {
     let ways = drawn(&[
         ".####", //
@@ -207,14 +224,14 @@ fn following_a_map_reaches_its_goal() {
         let ways = Ways::new(&region);
         let goal = region.landing_site();
         let map = ways.map_to(goal);
-        for start in (0..TILES).step_by(7).map(tile) {
+        for start in (0..TILES).step_by(7) {
             let mut here = start;
-            let mut left = map.distance(start);
-            while let Some(next) = ways.next_tile(&map, here) {
-                assert!(map.distance(next) < left);
-                (here, left) = (next, map.distance(next));
+            while let Some(next) = ways.next_index(&map, here) {
+                assert!(map.distances[next] < map.distances[here]);
+                here = next;
             }
-            assert_eq!(here == goal, map.distance(start).is_some());
+            let has_way = map.distance(tile(start)).is_some();
+            assert_eq!(here == index(goal), has_way);
         }
     }
 }

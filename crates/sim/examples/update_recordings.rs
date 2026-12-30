@@ -1,4 +1,5 @@
-//! Works out the checksum of every recording again, and the examples in `FORMATS.md`:
+//! Works out the checksum of every recording again, the examples in `FORMATS.md`, and the sample
+//! saves if a `VERSION` was raised:
 //!
 //!     cargo run -p slagfall-sim --example update_recordings
 //!
@@ -7,6 +8,8 @@
 
 #[path = "../tests/guide/mod.rs"]
 mod guide;
+#[path = "../tests/samples/mod.rs"]
+mod samples;
 
 use std::fs;
 
@@ -23,6 +26,17 @@ fn main() {
         write(&format!("{folder}/tests/{name}"), text, &new);
     }
 
+    for (path, new) in samples::samples() {
+        let old = samples::kept(&path);
+        let versions = |saves: &[String]| -> Vec<_> {
+            saves.iter().map(|save| samples::versions(save)).collect()
+        };
+        // Otherwise the old ones must still open, which a test checks.
+        if versions(&old) != versions(&new) {
+            write(&path, "", &(new.join("\n") + "\n"));
+        }
+    }
+
     let guide = guide::guide();
     let mut new: Vec<&(String, String)> = guide.commands.iter().chain(&guide.events).collect();
     let path = format!("{folder}/FORMATS.md");
@@ -37,6 +51,7 @@ fn main() {
             None if line.starts_with("{\"seed\":") => &guide.snapshot,
             None if line.starts_with("{\"kinds\":") => &guide.buildings,
             None if line.starts_with("{\"id\":") => &guide.person,
+            None if line.starts_with("{\"open\":") => &guide.questions,
             None => line,
         };
         text.push('\n');

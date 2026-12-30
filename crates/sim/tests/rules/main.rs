@@ -10,13 +10,15 @@ mod crews;
 mod falls;
 mod pad;
 mod people;
+mod questions;
 mod salvage;
 mod scouting;
 mod shields;
+mod ways;
 mod weather;
 
 use shipped::shipped_rules;
-use slagfall_planet::{Region, RegionPos};
+use slagfall_planet::{Planet, PlanetSize, Region, RegionKind, RegionPos};
 use slagfall_sim::{
     BuildingEvent, BuildingKind, BuildingOrder, BuildingRules, CalmPercent, CalmView, Command,
     Cover, Event, EventKind, FinishedReason, MAP_SIZE, Moment, Order, Outcome, PeopleEvent,

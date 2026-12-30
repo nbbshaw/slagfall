@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::buildings::{BuildingEvent, BuildingOrder, BuildingsView};
 use crate::people::{PeopleEvent, PersonView};
+use crate::questions::{QuestionEvent, QuestionOrder, QuestionsView};
 use crate::scouting::{ScoutingEvent, ScoutingView};
 use crate::weather::{WeatherEvent, WeatherView};
 
@@ -52,6 +53,8 @@ pub enum Order {
     },
     #[serde(untagged)]
     Buildings(BuildingOrder),
+    #[serde(untagged)]
+    Questions(QuestionOrder),
 }
 
 /// One thing that happened, for the game to show or play a sound for.
@@ -176,6 +179,12 @@ pub enum EventKind {
         x: i32,
         y: i32,
     },
+    /// By itself, because its work is done and slag is near.
+    CrewSeeksShelter {
+        crew: u32,
+        x: i32,
+        y: i32,
+    },
     CrewHurt {
         crew: u32,
         zone: u32,
@@ -233,6 +242,8 @@ pub enum EventKind {
     People(PeopleEvent),
     #[serde(untagged)]
     Weather(WeatherEvent),
+    #[serde(untagged)]
+    Questions(QuestionEvent),
 }
 
 /// Why a shield did not save something.
@@ -263,6 +274,7 @@ pub enum FinishedReason {
     Repaired,
     NoMetal,
     BuildingRemoved,
+    NoWayThere,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -294,6 +306,9 @@ pub enum RefusedReason {
     NoSuchBuilding,
     TileTaken,
     BadGround,
+    NoWayThere,
+    NoSuchQuestion,
+    NoSuchAnswer,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -371,6 +386,9 @@ pub struct Snapshot {
     /// What is here or has been announced, if anything.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub weather: Option<WeatherView>,
+    /// `None` while questions are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub questions: Option<QuestionsView>,
 }
 
 /// Harm done by slag of size 1. Size 2 does twice as much, and so on.
@@ -411,11 +429,22 @@ pub struct CrewView {
     pub y: i32,
     pub target_x: i32,
     pub target_y: i32,
+    /// The straight lines still ahead, by where each one ends. The last is the target. Left out
+    /// when the crew is there, and while crews walk straight over everything.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub route: Vec<Corner>,
     pub task: TaskKind,
     /// The crew is down, and an order to treat it would be allowed if there is metal for it.
     pub can_be_treated: bool,
     pub health: u32,
     pub max_health: u32,
+}
+
+/// Where a crew turns, or stops.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct Corner {
+    pub x: i32,
+    pub y: i32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

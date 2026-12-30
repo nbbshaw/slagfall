@@ -1,7 +1,7 @@
 {
   "seed": 79,
   "steps": 1400,
-  "checksum": "bf17b033561fa089",
+  "checksum": "13921a08a6c83f71",
   "rules": {
     "phases": {
       "calm_seconds": [10],
@@ -64,6 +64,7 @@
       "gather_per_second": 1,
       "repair_per_second": 2,
       "repair_metal_per_second": 1,
+      "shelter_after_work": true,
       "start": [
         {
           "name": "Anvil",
@@ -96,6 +97,7 @@
   },
   "commands": [
     {"step":120,"type":"repair_shield","crew":1,"shield":1},
-    {"step":120,"type":"move_shield","shield":1,"x":8000,"y":8500}
+    {"step":120,"type":"move_shield","shield":1,"x":8000,"y":8500},
+    {"step":850,"type":"repair_shield","crew":3,"shield":1}
   ]
 }

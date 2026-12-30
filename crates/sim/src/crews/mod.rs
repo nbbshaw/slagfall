@@ -8,16 +8,17 @@ pub use rules::{CrewRules, CrewStart};
 
 use crate::falls::Zone;
 use crate::pad::Pad;
+use crate::paths::{PathMap, tile_of};
 use crate::point::Point;
 use crate::save::{ensure, is_on_map};
 use crate::shields::Toll;
 use crate::sim::Sim;
 use crate::{
-    CrewView, EventKind, FinishedReason, Phase, RefusedReason, Rules, STEPS_PER_SECOND,
+    Corner, CrewView, EventKind, FinishedReason, Phase, RefusedReason, Rules, STEPS_PER_SECOND,
     SavedReason, TaskKind,
 };
 
-/// Raise this when what a save holds of this feature changes shape.
+/// Raise this when what a save holds of this feature changes shape or meaning.
 pub(crate) const VERSION: u32 = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -46,6 +47,10 @@ pub(crate) struct Crew {
     pub(crate) set_off_on_step: u32,
     /// Set once the crew is where its task is.
     pub(crate) arrived_on_step: Option<u32>,
+    /// The straight lines from `set_off_from` to `target`, by where each one ends. Empty when the
+    /// crew is there. Worked out again from those two, so it is not part of the state.
+    #[serde(skip)]
+    route: Vec<Point>,
 }
 
 impl Crew {
@@ -59,7 +64,34 @@ impl Crew {
             set_off_from: at,
             set_off_on_step: 0,
             arrived_on_step: Some(0),
+            route: Vec::new(),
         }
+    }
+
+    fn set_off(&mut self, target: Point, route: Vec<Point>, step: u32) {
+        self.target = target;
+        self.route = route;
+        self.set_off_from = self.at;
+        self.set_off_on_step = step;
+        self.arrived_on_step = None;
+    }
+
+    fn travelled(&self, speed: i64, step: u32) -> i64 {
+        speed * i64::from(step - self.set_off_on_step) / i64::from(STEPS_PER_SECOND)
+    }
+
+    /// Where the crew is after this distance, and which line of its route it is on.
+    fn along_route(&self, mut travelled: i64) -> (Point, usize) {
+        let mut start = self.set_off_from;
+        for (line, &end) in self.route.iter().enumerate() {
+            let length = start.distance(end);
+            if travelled < length {
+                return (start.towards(end, travelled), line);
+            }
+            travelled -= length;
+            start = end;
+        }
+        (self.target, self.route.len())
     }
 
     pub(crate) fn is_sheltered(&self) -> bool {
@@ -69,15 +101,21 @@ impl Crew {
     pub(crate) fn stop(&mut self, step: u32) {
         self.task = Task::Idle;
         self.target = self.at;
+        self.route.clear();
         self.arrived_on_step = Some(step);
     }
 }
 
-pub(crate) fn starting_crews(rules: &Rules, pad: &Pad) -> Vec<Crew> {
-    (1..)
-        .zip(&rules.crews.start)
-        .map(|(id, start)| Crew::new(id, pad.offset(start.x, start.y), rules.crews.health))
-        .collect()
+/// `home` gives the ways to the pad, if crews go round obstacles. One that could not walk to the
+/// pad from its place starts on the pad instead.
+pub(crate) fn starting_crews(rules: &Rules, pad: &Pad, home: Option<&PathMap>) -> Vec<Crew> {
+    let crew = |(id, start): (u32, &CrewStart)| {
+        let place = pad.offset(start.x, start.y);
+        let has_way = home.is_none_or(|home| home.distance(tile_of(place)).is_some());
+        let at = if has_way { place } else { pad.at };
+        Crew::new(id, at, rules.crews.health)
+    };
+    (1..).zip(&rules.crews.start).map(crew).collect()
 }
 
 impl Task {
@@ -102,21 +140,19 @@ impl Sim {
         target: Point,
     ) -> Result<(), RefusedReason> {
         let step = self.clock.step;
-        let crew = self
-            .crews
-            .iter_mut()
-            .find(|crew| crew.id == id)
-            .ok_or(RefusedReason::NoSuchCrew)?;
+        let index = self.crews.iter().position(|crew| crew.id == id);
+        let index = index.ok_or(RefusedReason::NoSuchCrew)?;
+        let crew = &self.crews[index];
         if crew.health == 0 {
             return Err(RefusedReason::CrewDown);
         }
         // The same order again must not restart the walk or the work.
         if crew.task != task || crew.target != target {
+            let route = self.route(crew.at, target);
+            let route = route.ok_or(RefusedReason::NoWayThere)?;
+            let crew = &mut self.crews[index];
             crew.task = task;
-            crew.target = target;
-            crew.set_off_from = crew.at;
-            crew.set_off_on_step = step;
-            crew.arrived_on_step = None;
+            crew.set_off(target, route, step);
         }
         let Point { x, y } = target;
         self.say(EventKind::CrewOrdered {
@@ -139,13 +175,33 @@ impl Sim {
         Ok(())
     }
 
+    /// The straight lines a crew walks from one place to another. `None` if there is no way.
+    fn route(&self, from: Point, to: Point) -> Option<Vec<Point>> {
+        match &self.ways {
+            Some(ways) => ways.route(from, to),
+            None => Some(vec![to]),
+        }
+    }
+
+    /// For a run that was just loaded.
+    pub(crate) fn find_saved_routes(&mut self) -> Result<(), String> {
+        for index in 0..self.crews.len() {
+            let crew = &self.crews[index];
+            if crew.arrived_on_step.is_none() {
+                let route = self.route(crew.set_off_from, crew.target);
+                ensure(route.is_some(), "where a crew is going")?;
+                self.crews[index].route = route.unwrap_or_default();
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn move_crews(&mut self) {
         let speed = i64::from(self.rules.crews.speed_per_second);
         for crew in &mut self.crews {
             if crew.arrived_on_step.is_none() {
-                let steps = i64::from(self.clock.step - crew.set_off_on_step);
-                let travelled = speed * steps / i64::from(STEPS_PER_SECOND);
-                crew.at = crew.set_off_from.towards(crew.target, travelled);
+                let travelled = crew.travelled(speed, self.clock.step);
+                (crew.at, _) = crew.along_route(travelled);
             }
         }
         self.arrivals();
@@ -158,6 +214,7 @@ impl Sim {
                 continue;
             }
             crew.arrived_on_step = Some(self.clock.step);
+            crew.route.clear();
             let event = EventKind::CrewArrived {
                 crew: crew.id,
                 task: crew.task.kind(),
@@ -279,13 +336,32 @@ impl Sim {
             y: crew.at.y,
         };
         self.say(event);
+        let slag_is_near = matches!(self.clock.phase, Phase::Warning | Phase::Fall);
+        let shelters = self.rules.crews.shelter_after_work && slag_is_near;
+        // Only the player's own order may lose them the audit.
+        if shelters && !self.audit_needs_outside(index) {
+            self.seek_shelter(index);
+        }
+    }
+
+    /// A crew with nothing left to do does not wait in the open for slag, unless it cannot get to
+    /// the pad.
+    fn seek_shelter(&mut self, index: usize) {
+        let Point { x, y } = self.pad.at;
+        if self.send_on(index, self.pad.at) {
+            let crew = &mut self.crews[index];
+            crew.task = Task::Shelter;
+            let crew = crew.id;
+            self.say(EventKind::CrewSeeksShelter { crew, x, y });
+            self.arrivals();
+        }
     }
 
     /// If every crew is down and there is not enough to treat even one, the first comes back
     /// free, so there is always a way out. Only during calm, like treatment.
     pub(crate) fn rescue_if_stuck(&mut self) {
         if self.clock.phase == Phase::Calm
-            && self.salvage.rare_metal < self.rules.crews.treatment_cost
+            && self.salvage.rare_metal < self.treatment_cost()
             && self.crews.iter().all(|crew| crew.health == 0)
         {
             self.bring_back(0, 0);
@@ -295,7 +371,7 @@ impl Sim {
     /// As calm begins, crews that are down wait for treatment.
     pub(crate) fn care_for_crews(&mut self) {
         self.rescue_if_stuck();
-        let cost = self.rules.crews.treatment_cost;
+        let cost = self.treatment_cost();
         for index in 0..self.crews.len() {
             let crew = &self.crews[index];
             if crew.health > 0 {
@@ -320,7 +396,7 @@ impl Sim {
         if self.clock.phase != Phase::Calm {
             return Err(RefusedReason::NotCalm);
         }
-        let price = self.rules.crews.treatment_cost;
+        let price = self.treatment_cost();
         if self.salvage.rare_metal < price {
             return Err(RefusedReason::NotEnoughRareMetal);
         }
@@ -343,16 +419,25 @@ impl Sim {
         self.say(event);
     }
 
-    /// Crews on their way to a shield that has moved follow it.
+    /// Crews on their way to a shield that has moved follow it, if they can get there.
     pub(crate) fn follow_shield(&mut self, id: u32, to: Point) {
-        for crew in &mut self.crews {
-            if crew.task == (Task::RepairShield { shield: id }) {
-                crew.target = to;
-                crew.set_off_from = crew.at;
-                crew.set_off_on_step = self.clock.step;
-                crew.arrived_on_step = None;
+        for index in 0..self.crews.len() {
+            let follows = self.crews[index].task == Task::RepairShield { shield: id };
+            if follows && !self.send_on(index, to) {
+                self.finish(index, FinishedReason::NoWayThere);
             }
         }
+    }
+
+    /// Sends a crew to another place in the middle of its task. If there is no way, says so and
+    /// changes nothing.
+    pub(crate) fn send_on(&mut self, index: usize, to: Point) -> bool {
+        let route = self.route(self.crews[index].at, to);
+        let has_way = route.is_some();
+        if let Some(route) = route {
+            self.crews[index].set_off(to, route, self.clock.step);
+        }
+        has_way
     }
 
     pub(crate) fn hurt_crews(&mut self, zone: &Zone, toll: &mut Toll) {
@@ -406,6 +491,15 @@ impl Sim {
     }
 
     pub(crate) fn crew_views(&self) -> Vec<CrewView> {
+        let speed = i64::from(self.rules.crews.speed_per_second);
+        let route = |crew: &Crew| {
+            if self.ways.is_none() || crew.arrived_on_step.is_some() {
+                return Vec::new();
+            }
+            let (_, line) = crew.along_route(crew.travelled(speed, self.clock.step));
+            let ahead = crew.route[line..].iter();
+            ahead.map(|&Point { x, y }| Corner { x, y }).collect()
+        };
         let view = |(crew, start): (&Crew, &CrewStart)| CrewView {
             id: crew.id,
             name: start.name.clone(),
@@ -413,6 +507,7 @@ impl Sim {
             y: crew.at.y,
             target_x: crew.target.x,
             target_y: crew.target.y,
+            route: route(crew),
             task: crew.task.kind(),
             can_be_treated: crew.health == 0 && self.clock.phase == Phase::Calm,
             health: crew.health,

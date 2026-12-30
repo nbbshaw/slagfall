@@ -3,19 +3,30 @@ use slagfall_planet::Region;
 
 use super::{Land, LoadError, with_header};
 use crate::random::Random;
-use crate::{BuildingOrder, Command, MAP_SIZE, Order, RECORDINGS, Replay, Sim};
+use crate::{
+    BuildingOrder, Command, MAP_SIZE, Order, Phase, Question, QuestionOrder, RECORDINGS, Replay,
+    Sim,
+};
 
 const BUILD: &str = "test";
 
 fn load(text: &str) -> Result<Sim, LoadError> {
-    Sim::load(text, BUILD).map(|(sim, land)| {
-        assert_eq!(land, Land::Flat);
+    Sim::load(text).map(|(sim, land)| {
+        assert_eq!(land, land_of(&sim));
         sim
     })
 }
 
+fn land_of(sim: &Sim) -> Land {
+    if *sim.region() == Region::flat() {
+        Land::Flat
+    } else {
+        Land::Generated
+    }
+}
+
 fn reload(sim: &Sim) -> Sim {
-    load(&sim.save(BUILD, Land::Flat)).unwrap_or_else(|why| panic!("step {}: {why}", sim.step()))
+    load(&sim.save(BUILD, land_of(sim))).unwrap_or_else(|why| panic!("step {}: {why}", sim.step()))
 }
 
 fn recordings() -> impl Iterator<Item = Replay> {
@@ -25,8 +36,7 @@ fn recordings() -> impl Iterator<Item = Replay> {
 }
 
 fn start() -> Sim {
-    let Replay { seed, rules, .. } = recordings().next().unwrap();
-    Sim::new(seed.cast_unsigned(), rules, Region::flat()).unwrap()
+    recordings().next().unwrap().start().unwrap()
 }
 
 /// Between them, the recordings have every kind of order and event. Saving before each order and
@@ -43,8 +53,7 @@ fn a_run_reloaded_at_every_step_is_the_same_run() {
             assert_eq!(Some((sim.checksum(), events)), original.next());
         };
 
-        let seed = replay.seed.cast_unsigned();
-        let mut sim = Sim::new(seed, replay.rules.clone(), Region::flat()).unwrap();
+        let mut sim = replay.start().unwrap();
         same(&sim, Vec::new());
         let mut commands = replay.commands.iter().peekable();
         loop {
@@ -79,11 +88,14 @@ fn damage_is_noticed_wherever_it_is_cut_or_changed() {
 }
 
 #[test]
-fn other_builds_versions_and_land_are_told_apart_from_damage() {
+fn other_versions_and_land_are_told_apart_from_damage() {
     let sim = start();
     let text = sim.save(BUILD, Land::Flat);
     let other = |result| matches!(result, Err(LoadError::OtherVersion(_)));
-    assert!(other(Sim::load(&text, "next").map(|_| ())));
+    assert_eq!(
+        load(&text.replace("\"build\":\"test\"", "\"build\":\"older\"")),
+        Ok(start())
+    );
 
     let mut elsewhere = body(&sim);
     elsewhere["core"]["state"]["land"] = "generated".into();
@@ -97,11 +109,77 @@ fn other_builds_versions_and_land_are_told_apart_from_damage() {
         load(&with_header(&newer.to_string(), BUILD)).map(|_| ())
     ));
 
+    let mut before = body(&sim);
+    before.as_object_mut().unwrap().remove("crews");
+    assert!(other(
+        load(&with_header(&before.to_string(), BUILD)).map(|_| ())
+    ));
+
     let mut unknown = body(&sim);
     unknown["trains"] = unknown["crews"].clone();
     assert!(other(
         load(&with_header(&unknown.to_string(), BUILD)).map(|_| ())
     ));
+}
+
+/// One wrong number of the clock at a time, because random edits seldom find these.
+#[test]
+fn a_clock_that_cannot_be_is_refused() {
+    let Replay { mut rules, .. } = recordings().next().unwrap();
+    // A calm after a hard fall is longer than everything before it, but no fall here is hard.
+    rules.phases.hard_fall_seconds = 3600;
+    rules.pad.damage_per_size = 0;
+    rules.crews.damage_per_size = 0;
+    rules.shields.damage_per_size = 0;
+    let mut sim = Sim::new(1, rules, Region::flat()).unwrap();
+    let refused = |save: &Value| load(&with_header(&save.to_string(), BUILD)).is_err();
+
+    // Some way into the calm, so that the step fits it even if the calm is a little off.
+    for _ in 0..10 {
+        sim.advance();
+    }
+    let good = body(&sim);
+    assert!(!refused(&good));
+    for change in [-1, 1] {
+        let mut save = good.clone();
+        let ends = &mut save["clock"]["state"]["phase_ends"];
+        *ends = (ends.as_i64().unwrap() + change).into();
+        assert!(refused(&save), "the calm ends {change} steps late");
+    }
+    let hard = |sim: &Sim| {
+        let mut save = body(sim);
+        let hard_fall = &mut save["clock"]["state"]["hard_fall"];
+        assert_eq!(*hard_fall, false);
+        *hard_fall = true.into();
+        save
+    };
+    while sim.clock.phase == Phase::Calm {
+        sim.advance();
+    }
+    assert!(refused(&hard(&sim)), "a hard fall before the first");
+
+    while sim.clock.fall == 1 {
+        sim.advance();
+    }
+    assert!(!refused(&body(&sim)));
+    assert!(refused(&hard(&sim)), "a calm that began before the run");
+}
+
+#[test]
+fn a_crew_on_its_way_to_where_no_way_leads_is_refused() {
+    let find = |(name, _): &&(&str, &str)| *name == "walk_around.json";
+    let (_, text) = RECORDINGS.iter().find(find).unwrap();
+    let replay = Replay::from_json(text).unwrap();
+    let mut sim = replay.start().unwrap();
+    sim.command(&replay.commands[0]);
+    let mut save = body(&sim);
+    assert!(load(&with_header(&save.to_string(), BUILD)).is_ok());
+
+    // A ledge that nobody can climb.
+    save["crews"]["state"][0]["target"] = serde_json::json!({ "x": 10_112, "y": 9600 });
+    let refused = load(&with_header(&save.to_string(), BUILD));
+    let why = "the save makes no sense: where a crew is going";
+    assert_eq!(refused, Err(LoadError::Damaged(why.into())));
 }
 
 /// Changes numbers in good saves and gives them a good checksum. Each must be refused or be
@@ -135,6 +213,58 @@ fn an_edited_save_never_causes_a_crash() {
         }
     }
     assert!(accepted > EDITS / 20, "only {accepted} were accepted");
+}
+
+/// What a save says of the vote and the audit must fit the moment it was made.
+#[test]
+fn a_question_that_does_not_fit_the_moment_is_refused() {
+    let mut replay = recordings().find(|r| r.rules.questions.is_some()).unwrap();
+    // Nothing is hurt, so the run gets through every fall by itself.
+    replay.rules.falls.blast_radius_per_size = 0;
+    replay.rules.pad.radius = 0;
+    replay.rules.falls.count = 6;
+    let audit = &mut replay.rules.questions.as_mut().unwrap().audit;
+    (audit.fall, audit.falls) = (4, 2);
+    let mut sim = Sim::new(1, replay.rules, Region::flat()).unwrap();
+    let (vote, audit) = (Some("house_vote"), Some("audit"));
+    let walls = Some("walls_first");
+    for (fall, phase, open, rule, bet, fits) in [
+        (1, Phase::Calm, vote, None, "Nothing", false),
+        (1, Phase::Calm, None, walls, "Nothing", false),
+        (2, Phase::Calm, vote, None, "Nothing", true),
+        (2, Phase::Calm, audit, None, "Nothing", false),
+        (2, Phase::Calm, vote, walls, "Nothing", false),
+        (2, Phase::Calm, None, walls, "Nothing", true),
+        (2, Phase::Calm, None, Some("other"), "Nothing", false),
+        (2, Phase::Warning, vote, None, "Nothing", false),
+        (3, Phase::Salvage, None, None, "Running", false),
+        (4, Phase::Calm, audit, None, "Nothing", true),
+        (4, Phase::Calm, audit, None, "Running", false),
+        (4, Phase::Calm, None, None, "Running", true),
+        (4, Phase::Warning, audit, None, "Nothing", false),
+        (4, Phase::Salvage, None, None, "Running", true),
+        (4, Phase::Salvage, None, None, "PrizeWaiting", false),
+        (5, Phase::Fall, None, None, "Running", true),
+        (5, Phase::Fall, None, None, "PrizeWaiting", false),
+        (5, Phase::Salvage, None, None, "Running", false),
+        (5, Phase::Salvage, None, None, "PrizeWaiting", true),
+        (6, Phase::Calm, None, None, "Running", false),
+        (6, Phase::Calm, None, None, "PrizeWaiting", true),
+    ] {
+        while (sim.clock.fall, sim.clock.phase) != (fall, phase) {
+            assert_eq!(sim.outcome(), None, "before fall {fall}");
+            sim.advance();
+        }
+        let mut save = body(&sim);
+        let state = &mut save["questions"]["state"];
+        state["open"] = open.into();
+        state["house_rule"] = rule.into();
+        state["audit"] = bet.into();
+        let result = load(&with_header(&save.to_string(), BUILD));
+        let refused = matches!(&result, Err(LoadError::Damaged(why)) if why.contains("a question"));
+        let case = format!("fall {fall}, {phase:?}, {open:?}, {rule:?}, {bet}");
+        assert_eq!((result.is_ok(), refused), (fits, !fits), "{case}");
+    }
 }
 
 #[test]
@@ -174,7 +304,7 @@ fn a_save_with_impossible_warnings_about_fog_is_refused() {
 }
 
 fn body(sim: &Sim) -> Value {
-    let text = sim.save(BUILD, Land::Flat);
+    let text = sim.save(BUILD, land_of(sim));
     serde_json::from_str(text.split_once('\n').unwrap().1).unwrap()
 }
 
@@ -214,9 +344,14 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
         let pile = 1 + random.below(20);
         let x = random.between(0, MAP_SIZE - 1);
         let y = random.between(0, MAP_SIZE - 1);
+        let (question, answer) = [
+            (Question::HouseVote, "walls_first"),
+            (Question::Audit, "stake"),
+        ][random.below(2) as usize];
+        let answer = answer.to_owned();
         let building = 1 + random.below(5);
         let kind = ["shed", "long_hall"][random.below(2) as usize].to_owned();
-        let order = match random.below(12) {
+        let order = match random.below(13) {
             0 => Order::MoveCrew { crew, x, y },
             1 => Order::ShelterCrew { crew },
             2 => Order::TreatCrew { crew },
@@ -227,6 +362,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             7 => Order::Buildings(BuildingOrder::PlaceBuilding { kind, x, y }),
             8 => Order::Buildings(BuildingOrder::RepairBuilding { crew, building }),
             9 => Order::Buildings(BuildingOrder::RemoveBuilding { building }),
+            10 => Order::Questions(QuestionOrder::AnswerQuestion { question, answer }),
             _ => Order::Gather { crew, pile },
         };
         let step = sim.step();

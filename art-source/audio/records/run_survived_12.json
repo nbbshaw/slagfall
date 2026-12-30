@@ -1,0 +1,18 @@
+{
+ "file": "run_survived_12.wav",
+ "description": "TrackType: SFX, A heavy warehouse door slides open along its metal track, long deep rolling rumble, then stops with a solid clunk, realistic movie sound effect, clean, high quality",
+ "model": "stable-audio-3-medium",
+ "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+ "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+ "seed": 1112,
+ "settings": {
+  "steps": 8,
+  "cfg": 1.0,
+  "dit_precision": "w8a8",
+  "decoder": "same-l",
+  "decoder_precision": "w8a8",
+  "seconds": 8
+ },
+ "model_licence": "Stability AI Community License",
+ "edited": "cut to 1.55-6.15 s of the original, with a short fade at the end"
+}

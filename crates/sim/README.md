@@ -18,7 +18,8 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `scouting/` | Which ground has been seen, and what stays hidden on the rest. Code that puts something on the map asks `is_seen` before it tells the player |
 | `buildings/` | Buildings on the grid. A kind that only stands there is just an entry in `buildings.json`. One that does something adds an optional field for that to `BuildingKind` |
 | `people/` | The named people in each crew, and what they remember. Their words are in `game/text/people.csv`, and `people.json` says how long each list is |
-| `paths/` | Which steps the land allows, and the shortest way over it. Nothing uses it yet |
+| `questions/` | Questions the player answers during calm: the house vote on a rule, and the audit, a bet |
+| `paths/` | Which steps the land allows, and the shortest way over it. Crews use it when `walk_around` is true in `crews.json` |
 | `production/` | What buildings make and belts carry, worked out from change to change. Not used by the game yet |
 | `weather/` | Which falls have weather, and what it does. Off for now |
 | `opponents/` | How the hive and rival companies respond to the way the player plays. Nothing uses it yet |
@@ -34,11 +35,11 @@ Keep to your own files as far as you can, so that people can work side by side. 
 3. **Orders and events:** your own `enum` with `#[serde(tag = "type", rename_all = "snake_case")]`. Add it as the last variants of `Order` and `EventKind`, marked `#[serde(untagged)]`, such as `#[serde(untagged)] Carrying(CarryingEvent)`.
 4. **Acting:** a call in `Sim::advance`, or in `Sim::next_phase` for what happens as a phase begins. The order of the calls changes results, so agree it with the simulation lead.
 5. **Snapshot:** a view of what the player may know, added to `Snapshot`.
-6. **Recording:** a file in `tests/` whose rules switch the feature on, with every order and event it has. Give it any text as its `"checksum"`, and add it to `RECORDINGS` in `replay.rs`.
-7. **Saving:** a `VERSION`, a section in `Sim::save` and `Sim::load`, and a `check_saved_…()` that refuses any state your code could not go on from. A state that is `None` has no section. Leave out what can be worked out again. Later, when the saved state or its rules change shape, raise only your own `VERSION`.
+6. **Recording:** a file in `tests/` whose rules switch the feature on, with every order and event it has. Give it any text as its `"checksum"`, `"land": "generated"` if the feature needs more than flat land, and add it to `RECORDINGS` in `replay.rs`.
+7. **Saving:** a `VERSION`, a section in `Sim::save` and `Sim::load`, and a `check_saved_…()` that refuses any state your code could not go on from. A state that is `None` has no section. Leave out what can be worked out again. Later, when the saved state or its rules change shape or meaning, raise only your own `VERSION`, and run the command below to renew the sample saves. A test tells you if you forget. For now that ends older runs, and `FORMATS.md` says until when.
 8. **Guide:** explain the messages in `FORMATS.md`.
 
-Then run `cargo run -p slagfall-sim --example update_recordings`. It works out the checksums again and updates the examples in `FORMATS.md`. Only recordings you meant to change should move.
+Then run `cargo run -p slagfall-sim --example update_recordings`. It works out the checksums again and updates the examples in `FORMATS.md`, and makes new sample saves if a `VERSION` was raised. Only recordings you meant to change should move.
 
 When two pull requests change the same recording, the second to merge takes in `main` and runs the command again. Never edit a checksum by hand.
 

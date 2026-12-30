@@ -38,6 +38,28 @@ func test_mesh() -> void:
 	_check(normals[21 * 66 + 21].distance_to(normal) < 0.001, "normals come from the tiles on both sides")
 
 
+## A shader that is not prepared before it comes into view freezes a phone for a second.
+func test_shaders_are_prepared() -> void:
+	Main.with_menu = true
+	var other: Main = load("res://scenes/main.tscn").instantiate()
+	tree.root.add_child(other)
+	var found := other.get_children().filter(func(part: Node) -> bool: return part is ShaderRehearsal)
+	_check(found.size() == 1, "the menu's wait is used to prepare the land's shader")
+	other.queue_free()
+	Main.with_menu = false
+
+	var rehearsal := ShaderRehearsal.new()
+	tree.root.add_child(rehearsal)
+	var part: MeshInstance3D = rehearsal.find_children("*", "MeshInstance3D", true, false)[0]
+	var ground: Ground = screen.get_node("Ground")
+	_check(not part.visible, "nothing of it is drawn, or the game would wait for the shader")
+	_check((part.mesh as ArrayMesh).surface_get_format(0) == _land.mesh.surface_get_format(0), "its points hold the same things as the land's")
+	_check((part.material_override as ShaderMaterial).shader == (ground.material_override as ShaderMaterial).shader, "it has the land's shader")
+	for frame in ShaderRehearsal.FRAMES_IN_USE + 2:
+		await tree.process_frame
+	_check(not is_instance_valid(rehearsal), "it goes once the map is drawn")
+
+
 ## Compares the height at a place with the triangles that are drawn.
 func test_heights() -> void:
 	var faces := _land.mesh.get_faces()
@@ -129,6 +151,38 @@ func test_markings() -> void:
 				sunk += 1
 	_check(strip.size() > 40 and sunk == 0, "the way never goes into a hill")
 	orders.clear()
+
+
+func test_the_way_round_a_cliff() -> void:
+	var sim := _start_on_land()
+	var crew: Dictionary = sim.state.crews[0]
+	crew.merge({"x": 6400, "y": 9600, "target_x": 7680, "target_y": 7680,
+			"route": [{"x": 7680, "y": 9600}, {"x": 7680, "y": 7680}]}, true)
+	_sim.advanced.emit(sim.steps)
+	view.draw(1.0)
+	var way: LandPath = view._crews[1]._land_path
+	var left := func() -> float: return (way.material_override as ShaderMaterial).get_shader_parameter("left")
+	_check(is_equal_approx(left.call(), 50.0), "the way goes round the corner, not %s metres" % left.call())
+	var laid := way.mesh
+	# The simulation is past the corner before the crew is drawn there.
+	crew.merge({"x": 7660, "y": 9600}, true)
+	sim.steps += 1
+	_sim.advanced.emit(sim.steps)
+	crew.merge({"x": 7680, "y": 9582, "route": [{"x": 7680, "y": 7680}]}, true)
+	sim.steps += 1
+	_sim.advanced.emit(sim.steps)
+	view.draw(0.1)
+	_check(way.mesh == laid, "turning a corner lays nothing again")
+	sim.steps += 1
+	crew.merge({"x": 7680, "y": 8640, "route": [{"x": 7680, "y": 7680}]}, true)
+	_sim.advanced.emit(sim.steps)
+	view.draw(1.0)
+	_check(way.mesh == laid and is_equal_approx(left.call(), 15.0), "walking on hides what is behind, and lays nothing again")
+	crew.erase("route")
+	crew.merge({"target_x": 9600}, true)
+	_sim.advanced.emit(sim.steps)
+	view.draw(1.0)
+	_check(way.mesh != laid, "without a route, the way is straight")
 
 
 func test_back_to_flat() -> void:

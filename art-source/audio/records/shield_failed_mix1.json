@@ -1,0 +1,66 @@
+{
+  "file": "shield_failed_mix1.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "settings": {
+    "steps": 8,
+    "cfg": 1.0,
+    "dit_precision": "w8a8",
+    "decoder": "same-l",
+    "decoder_precision": "w8a8",
+    "seconds": 7
+  },
+  "model_licence": "Stability AI Community License",
+  "layers": [
+    {
+      "take": "pad_lost_groan_part_4",
+      "seconds": [
+        1.2,
+        5
+      ],
+      "starts_at": 0,
+      "gain_db": -2,
+      "filters": "lowpass=f=1500",
+      "description": "TrackType: SFX, A giant steel tower bends under strain, long deep metal groan and slow creaking, huge and low, realistic movie sound effect, clean, high quality",
+      "seed": 1684
+    },
+    {
+      "take": "shield_failed_10",
+      "seconds": [
+        0,
+        4
+      ],
+      "starts_at": 1.6,
+      "gain_db": 0,
+      "filters": "",
+      "description": "TrackType: SFX, A big heavy steel frame groans low and slow, buckles and falls with a deep, dull, bassy boom, thick heavy beams, muffled and weighty, realistic movie sound effect, clean, high quality",
+      "seed": 730
+    },
+    {
+      "take": "shield_failed_12",
+      "seconds": [
+        0,
+        4
+      ],
+      "starts_at": 2.1,
+      "gain_db": -6,
+      "filters": "",
+      "description": "TrackType: SFX, A big heavy steel frame groans low and slow, buckles and falls with a deep, dull, bassy boom, thick heavy beams, muffled and weighty, realistic movie sound effect, clean, high quality",
+      "seed": 732
+    },
+    {
+      "take": "shield_failed_7",
+      "seconds": [
+        0,
+        2.5
+      ],
+      "starts_at": 1.7,
+      "gain_db": -11,
+      "filters": "lowpass=f=1000",
+      "description": "TrackType: SFX, A huge steel roof tears apart and collapses. Loud groaning, shrieking steel, then massive plates crash down with deep heavy booms and debris, realistic movie sound effect, clean, high quality",
+      "seed": 727
+    }
+  ]
+}
