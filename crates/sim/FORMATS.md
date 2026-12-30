@@ -18,7 +18,7 @@ The examples are JSON. In Godot, the bridge (`crates/bridge/`) turns each messag
 
 ## How the loop works
 
-The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`, `pad`, `shields`, `crews`, `salvage`, `scouting`, `buildings`, `machines`, `people` and `weather`.
+The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`, `pad`, `shields`, `crews`, `salvage`, `scouting`, `buildings`, `machines`, `people`, `weather` and `questions`.
 
 - **Shields** protect whatever is inside their radius. Slag that comes down on a working shield damages it and burns up, leaving no metal. If the hit is as much as the shield has left, it breaks and the slag lands at full size. A broken shield protects nothing until a crew repairs it. A shield that was built or moved protects nothing until it is set up.
 - **Slag that lands** hurts every exposed crew within its blast, and the pad if the blast reaches it, unless a working shield covers them. The shield loses nothing by that, unless `blast_damage_per_size` is in `shields.json`. That is a trial, and off for now. With it, a shield that keeps a blast from something loses that much for each size, once for each piece of slag. It then saves everything else it covers from that piece before another shield has to pay. If that is all it has left, it breaks and lets the blast through, unless another shield covers the same place.
@@ -31,6 +31,7 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 - **Buildings** are off for now. They stand on whole tiles, are paid for at once, and are finished after a while without a crew. They never block a crew's way, and shields may stand over them. Slag hurts a building if its blast reaches any part of it, unless a working shield covers the middle. One with no health left is broken, and stays there until a crew repairs it or the player removes it. Slag may land on one, and leaves its metal there.
 - **Machine sites** are off for now. Every type of region has a depot, a guard post, a repair bay and a factory left from before, except slag seas. No machines come out of them yet. A crew can break a site in one visit, and gets its metal, or turn it to the player's side in two shorter visits, one for each of two falls. A crew that leaves early has done nothing. As long as the guard post works, sites cannot be turned during calm, and a crew that is still at it stops when calm begins. Slag hits a site only if it comes down within 2 tiles of the middle. A hit ends any site but the factory, whoever holds it, and gives no metal. A blast from further off does nothing to a site, or to a crew inside one that is at least half turned. A shield over a site keeps slag from it, by holding the slag.
 - **Weather** changes how one fall is played. It is off for now, with `"on": false` in `weather.json`. The player hears of it a whole fall ahead, as the calm of the previous fall begins. It arrives with the warning and lasts to the end of the salvage. The only kind so far is `acid_fog`: once a second it hurts every crew that is outside, unless a working shield covers it. The shelter is safe, and heals. Weather changes neither where slag lands nor how much.
+- **Questions** wait for an answer during some calms. They are off for now. In the house vote, two crews each propose a rule that replaces the price of shields and treatment for the rest of the run. In the audit, the player stakes metal that some falls in a row pass with no crew down, no shield broken, the pad unhurt, and at least one crew out of the shelter from the start of each fall to its end. A crew on its way to the shelter is still out. If they do, the next shield built needs no rare metal. Turning a question down, or not answering, changes nothing.
 - **The run ends** when the pad has no health left, or after the salvage of the last fall. Nothing changes after that, not even `step`.
 
 ## Commands in
@@ -49,6 +50,7 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 {"step":690,"type":"remove_building","building":1}
 {"step":50,"type":"break_site","crew":3,"site":3}
 {"step":60,"type":"turn_site","crew":1,"site":4}
+{"step":0,"type":"answer_question","question":"house_vote","answer":"walls_first"}
 ```
 
 - `step` is the step the simulation is on now, from the snapshot.
@@ -73,6 +75,7 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 | `remove_building` | `building` | Takes a building down. It gives back `refund_percent` of its ordinary metal, and less if it is damaged. Rare metal never comes back, because what is left of it is the score. A crew that was repairing it stops. |
 | `break_site` | `crew`, `site` | Sends a crew to break a machine site, for good. The crew brings back its metal. |
 | `turn_site` | `crew`, `site` | Sends a crew to turn a machine site to the player's side. It takes a visit in each of two falls. |
+| `answer_question` | `question`, `answer` | Answers the question that is open. `question` is `house_vote` or `audit`. `answer` is the name of a rule from the vote, or `stake` to take the audit. `neither` turns either down. |
 
 A new order to a crew replaces the old one.
 
@@ -124,6 +127,11 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 {"step":457,"type":"site_damaged","site":5,"zone":1,"x":8064,"y":7808,"size":1,"damage":2,"health":98}
 {"step":140,"type":"site_broken","site":4,"kind":"guard_post","crew":1,"zone":null,"x":3456,"y":7040,"metal":40,"rare_metal":0}
 {"step":341,"type":"person_hurt","person":9,"crew":3,"zone":2,"x":9088,"y":8320,"down":false}
+{"step":700,"type":"question_asked","question":"house_vote","ends_at_step":800}
+{"step":710,"type":"question_answered","question":"house_vote","answer":"walls_first","metal_paid":0}
+{"step":800,"type":"question_lapsed","question":"house_vote"}
+{"step":1700,"type":"audit_failed","reason":"nobody_outside","crew":null,"shield":null}
+{"step":2000,"type":"audit_passed"}
 ```
 
 | Type | When |
@@ -168,10 +176,15 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | `fog_endangers_crew` | Once, when a crew outside in acid fog has `seconds_left` or less before it is down. How soon that is comes from `crew_warned_at_seconds` in `weather.json`. A crew that takes cover and goes out again brings a new one. |
 | `order_refused` | `reason` is one of those below. |
 | `run_ended` | `outcome` is `survived` or `pad_lost`. `rare_metal` is what is left, which is the score, and `rare_metal_gathered` is everything gathered since the start. Nothing happens after it. |
+| `question_asked` | As calm begins, after any `crew_awaits_treatment`. It can be answered until `ends_at_step`, when calm ends. |
+| `question_answered` | The player answered, and paid `metal_paid`. |
+| `question_lapsed` | Calm ended without an answer, which means the same as `neither`. |
+| `audit_failed` | The player lost the stake. `reason` is `crew_down`, `pad_hurt`, `shield_failed` or `nobody_outside`. `crew` is the crew that is down, or `null`, and `shield` is the shield that broke, or `null`. If a broken shield let the pad or a crew be hurt, the reason is the shield. |
+| `audit_passed` | The last fall of the audit ended, and the prize waits. |
 
 `cover` is `none` when no shield reached that far, `broken` when one was broken earlier, `setting_up` when one was not ready in time, and `failed` when this slag broke it.
 
-Reasons for `order_refused`: `wrong_step`, `run_over`, `outside_map`, `no_such_crew`, `no_such_pile`, `no_such_shield`, `crew_down`, `crew_not_down`, `not_calm`, `nothing_to_repair`, `not_enough_metal`, `not_enough_rare_metal`, `not_seen`, `no_such_kind`, `no_such_building`, `tile_taken` (by another building or the pad), `bad_ground` (molten slag, or too steep), `no_way_there`, `no_such_site` (also for one nobody has found), `site_ended` (broken or turned already), `turned_this_fall` (the second visit must wait for the next fall), `site_guarded` (the machines are out) and `not_understood`. `not_seen` is for a shield or a building on ground nobody has seen. A pile nobody has found gives `no_such_pile`. `no_way_there` comes only with `walk_around`, for a place no crew can walk to. `not_understood` covers an unknown type, a missing field, a fraction or a number that is far too large, and means a bug in the interface.
+Reasons for `order_refused`: `wrong_step`, `run_over`, `outside_map`, `no_such_crew`, `no_such_pile`, `no_such_shield`, `crew_down`, `crew_not_down`, `not_calm`, `nothing_to_repair`, `not_enough_metal`, `not_enough_rare_metal`, `not_seen`, `no_such_kind`, `no_such_building`, `tile_taken` (by another building or the pad), `bad_ground` (molten slag, or too steep), `no_way_there`, `no_such_site` (also for one nobody has found), `site_ended` (broken or turned already), `turned_this_fall` (the second visit must wait for the next fall), `site_guarded` (the machines are out), `no_such_question` (it is not open), `no_such_answer` and `not_understood`. `not_seen` is for a shield or a building on ground nobody has seen. A pile nobody has found gives `no_such_pile`. `no_way_there` comes only with `walk_around`, for a place no crew can walk to. `not_understood` covers an unknown type, a missing field, a fraction or a number that is far too large, and means a bug in the interface.
 
 ## State snapshot
 
@@ -244,6 +257,20 @@ For a preview under the player's finger, `building_spot(kind, x, y)` on `Slagfal
 - `given_name`, `family_name`, `job`, `reason` and `habit` are numbers from 1 in the lists of `game/text/people.csv`. A `given_name` of 7 is the key `people.given.7`.
 - `hurt_worst` is true while the crew is down, for the one person who was hurt worst.
 - `moments` is what happened to that person, the oldest first, and at most `most_moments` of them. Each has the `fall` it happened in. Its `type` is `hit` for someone who was hit and stayed standing, or `down` for someone who went down and got up again. Skip a `type` you do not know, because more will come, with other fields.
+
+### Questions
+
+`questions` is in the snapshot only while the feature is on. This is the vote as it waits for an answer:
+
+```json
+{"open":{"question":"house_vote","rules":[{"answer":"walls_first","crew":3,"shield_metal_cost":15,"shield_rare_metal_cost":5,"treatment_cost":8},{"answer":"medicine_first","crew":2,"shield_metal_cost":25,"shield_rare_metal_cost":15,"treatment_cost":2}]},"house_rule":null,"audit":null}
+```
+
+- `open` is `null` when nothing waits. In the vote, each rule has the `answer` that chooses it, the `crew` that proposes it, and what the next shield and a treatment would cost under it. For the audit it is `{"question":"audit","stake_metal":60,"first_fall":4,"last_fall":5}`.
+- `house_rule` is the name of the chosen rule, or `null`. The prices elsewhere in the snapshot already follow it.
+- `audit` is `null`, `{"state":"running","first_fall":4,"last_fall":5}` or `{"state":"prize_waiting"}`. While the prize waits, `shield_rare_metal_cost` is 0.
+
+The game does not stop for a question, so the interface may leave one out, for example in a player's first run.
 
 ## Saved runs
 

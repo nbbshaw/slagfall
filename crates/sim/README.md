@@ -19,6 +19,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `buildings/` | Buildings on the grid. A kind that only stands there is just an entry in `buildings.json`. One that does something adds an optional field for that to `BuildingKind` |
 | `machines/` | Sites with machines left from before, and what crews and slag do to them. What breaks a site does not ask what kind it is |
 | `people/` | The named people in each crew, and what they remember. Their words are in `game/text/people.csv`, and `people.json` says how long each list is |
+| `questions/` | Questions the player answers during calm: the house vote on a rule, and the audit, a bet |
 | `paths/` | Which steps the land allows, and the shortest way over it. Crews use it when `walk_around` is true in `crews.json` |
 | `production/` | What buildings make and belts carry, worked out from change to change. Not used by the game yet |
 | `weather/` | Which falls have weather, and what it does. Off for now |

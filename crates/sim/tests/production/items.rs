@@ -129,7 +129,8 @@ impl Site {
             .iter()
             .all(|(good, count)| self.stock.get(good).is_some_and(|there| there >= count));
         let room = self.stock.get(made).copied().unwrap_or(0) + makes <= *holds;
-        if self.done_at.is_none() && ready && room && self.deposit != Some(0) {
+        if self.done_at.is_none() && ready && room && self.deposit.is_none_or(|left| left >= *makes)
+        {
             for (good, count) in takes {
                 *self.stock.entry(*good).or_default() -= count;
             }

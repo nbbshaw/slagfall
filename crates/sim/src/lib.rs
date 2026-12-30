@@ -24,6 +24,7 @@ mod paths;
 mod people;
 mod point;
 pub mod production;
+mod questions;
 mod random;
 mod replay;
 mod rules;
@@ -47,6 +48,10 @@ pub use machines::{
 pub use messages::*;
 pub use pad::PadRules;
 pub use people::{Moment, PeopleEvent, PeopleRules, PersonView};
+pub use questions::{
+    AuditFailure, AuditRules, AuditView, HouseRule, HouseRuleView, OpenQuestion, Question,
+    QuestionEvent, QuestionOrder, QuestionRules, QuestionsView, VoteRules,
+};
 pub use replay::{RECORDINGS, Replay, platform_check};
 pub use rules::Rules;
 pub use salvage::SalvageRules;

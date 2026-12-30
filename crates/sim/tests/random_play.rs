@@ -5,12 +5,13 @@ mod shipped;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use shipped::shipped_rules;
+use shipped::{content, shipped_rules};
 use slagfall_sim::{
     BuildingEvent, BuildingKind, BuildingOrder, BuildingRules, Command, CrewSight, Event,
     EventKind, FogRules, Land, MAP_SIZE, MachineEvent, MachineOrder, MachineRules, Order, Outcome,
-    PeopleRules, Phase, Price, RefusedReason, Rules, ScoutingEvent, ScoutingRules, Sim, SiteRules,
-    SiteView, Snapshot, WeatherEvent, WeatherRules,
+    PeopleRules, Phase, Price, Question, QuestionEvent, QuestionOrder, QuestionRules,
+    RefusedReason, Rules, ScoutingEvent, ScoutingRules, Sim, SiteRules, SiteView, Snapshot,
+    WeatherEvent, WeatherRules,
 };
 
 const RUNS: u64 = 24;
@@ -69,12 +70,20 @@ impl Random {
         };
         let kind = ["shed", "hall", "castle"][self.between(0, 2) as usize].to_owned();
         let site = self.id(now.sites.iter().flatten().map(|site| site.id));
+        // A question is open only for a moment, so it is answered more often then.
+        let asked = now.questions.as_ref().is_some_and(|all| all.open.is_some());
         let order = match self.between(0, 10) {
             _ if now.sites.is_some() && self.one_in(4) => Order::Machines(if self.one_in(3) {
                 MachineOrder::BreakSite { crew, site }
             } else {
                 MachineOrder::TurnSite { crew, site }
             }),
+            _ if now.questions.is_some() && self.one_in(if asked { 2 } else { 16 }) => {
+                let question = [Question::HouseVote, Question::Audit][self.between(0, 1) as usize];
+                let answers = ["walls_first", "medicine_first", "stake", "neither", "maybe"];
+                let answer = answers[self.between(0, 4) as usize].to_owned();
+                Order::Questions(QuestionOrder::AnswerQuestion { question, answer })
+            }
             _ if now.buildings.is_some() && self.one_in(4) => {
                 Order::Buildings(match self.between(0, 9) {
                     0..=4 => BuildingOrder::PlaceBuilding { kind, x, y },
@@ -105,6 +114,9 @@ fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32
         (before.metal, before.rare_metal, before.rare_metal_gathered);
     for event in events {
         match event.kind {
+            EventKind::Questions(QuestionEvent::QuestionAnswered { metal_paid, .. }) => {
+                metal -= metal_paid;
+            }
             EventKind::Buildings(BuildingEvent::BuildingPlaced { ref kind, .. }) => {
                 let kinds = &before.buildings.as_ref().unwrap().kinds;
                 let price = &kinds
@@ -178,6 +190,18 @@ struct Reached {
     sites_broken_by_slag: u32,
     sites_half_turned: u32,
     sites_turned: u32,
+    rules_chosen: u32,
+    audits_failed: u32,
+}
+
+/// The shipped ones, switched on, with a stake that random orders can pay. They hardly ever
+/// win the audit, so `questions.json` and the tests in `rules/` cover that.
+fn questions() -> Option<QuestionRules> {
+    let on = |name: &str| content(name).replacen("\"on\": false", "\"on\": true", 1);
+    let mut rules = Rules::from_files(on).unwrap().questions?;
+    rules.audit.falls = 1;
+    rules.audit.stake_metal = 5;
+    Some(rules)
 }
 
 /// Random orders lose the shipped rules early and poor. These let a run last, and pay for
@@ -208,6 +232,7 @@ fn easier(mut rules: Rules) -> Rules {
         steepest: 192,
         kinds: vec![kind("shed", 1, 1, 5, 0), kind("hall", 3, 2, 10, 2)],
     });
+    rules.questions = questions();
     rules.people = Some(PeopleRules {
         crew_size: 3,
         most_moments: 3,
@@ -235,7 +260,7 @@ fn easier(mut rules: Rules) -> Rules {
     rules.machines = Some(MachineRules {
         break_seconds: 3,
         turn_seconds: 2,
-        hit_radius: 1536,
+        hit_radius: 2560,
         factory: SiteRules {
             damage_per_size: 34,
             rare_metal: 10,
@@ -443,7 +468,7 @@ fn check_fall(
     }
 }
 
-fn count(events: &[Event], rules: &Rules, reached: &mut Reached) {
+fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
     for event in events {
         match event.kind {
             // Healed in the shelter, or back for free as the last crew standing.
@@ -453,7 +478,7 @@ fn count(events: &[Event], rules: &Rules, reached: &mut Reached) {
             EventKind::CrewRecovered {
                 rare_metal_paid, ..
             } => {
-                assert_eq!(rare_metal_paid, rules.crews.treatment_cost);
+                assert_eq!(rare_metal_paid, before.treatment_cost);
                 reached.treatments_paid += 1;
             }
             EventKind::ShieldTookBlast { .. } => reached.blasts_taken += 1,
@@ -461,6 +486,13 @@ fn count(events: &[Event], rules: &Rules, reached: &mut Reached) {
                 reached.landed_unseen += 1;
             }
             EventKind::Scouting(ScoutingEvent::PileFound { .. }) => reached.piles_found += 1,
+            EventKind::Questions(ref event) => match event {
+                QuestionEvent::QuestionAnswered { answer, .. } if answer.ends_with("first") => {
+                    reached.rules_chosen += 1;
+                }
+                QuestionEvent::AuditFailed { .. } => reached.audits_failed += 1,
+                _ => {}
+            },
             EventKind::Buildings(ref event) => match event {
                 BuildingEvent::BuildingPlaced { .. } => reached.buildings_placed += 1,
                 BuildingEvent::BuildingDamaged { health: 0, .. } => reached.buildings_broken += 1,
@@ -535,7 +567,7 @@ fn play(seed: u64, reached: &mut Reached) {
             check(&before, &after, &events, &rules, seed);
             // Placing a shield can bring a zone into view.
             check_fall(&mut waiting, &mut total, &events, seed);
-            count(&events, &rules, reached);
+            count(&events, &before, reached);
             before = after;
         }
         if before.step.is_multiple_of(31) {
@@ -548,7 +580,7 @@ fn play(seed: u64, reached: &mut Reached) {
         let after = sim.snapshot();
         check(&before, &after, &events, &rules, seed);
         check_fall(&mut waiting, &mut total, &events, seed);
-        count(&events, &rules, reached);
+        count(&events, &before, reached);
         // Nobody can treat a crew between steps, so one that was down came back for free.
         reached.free_returns += before
             .crews
@@ -597,7 +629,9 @@ fn random_orders_never_break_a_run() {
             && reached.sites_broken_by_crews > 0
             && reached.sites_broken_by_slag > 0
             && reached.sites_half_turned > 0
-            && reached.sites_turned > 0,
+            && reached.sites_turned > 0
+            && reached.rules_chosen > 0
+            && reached.audits_failed > 0,
         "the runs no longer reach everything: {reached:?}"
     );
 }

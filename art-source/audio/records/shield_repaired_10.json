@@ -1,0 +1,18 @@
+{
+ "file": "shield_repaired_10.wav",
+ "description": "TrackType: SFX, Blacksmith hammer hits a thick steel plate three times, solid and weighty, then a ratchet clicks twice, realistic movie sound effect, clean, high quality",
+ "model": "stable-audio-3-medium",
+ "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+ "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+ "seed": 810,
+ "settings": {
+  "steps": 8,
+  "cfg": 1.0,
+  "dit_precision": "w8a8",
+  "decoder": "same-l",
+  "decoder_precision": "w8a8",
+  "seconds": 3
+ },
+ "model_licence": "Stability AI Community License",
+ "edited": "cut to 0.10-1.90 s of the original, with a short fade at the end"
+}

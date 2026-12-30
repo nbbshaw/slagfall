@@ -1,0 +1,17 @@
+{
+  "file": "slag_landed_large_7.wav",
+  "description": "TrackType: SFX, A huge mass of molten rock and metal slams into dry ground. Deep, heavy boom felt in the chest, then rocks and debris scatter and settle, realistic field recording, close, clean, high quality sound effect",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "seed": 207,
+  "settings": {
+    "steps": 8,
+    "cfg": 1.0,
+    "dit_precision": "w8a8",
+    "decoder": "same-l",
+    "decoder_precision": "w8a8",
+    "seconds": 4
+  },
+  "model_licence": "Stability AI Community License"
+}
