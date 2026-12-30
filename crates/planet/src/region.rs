@@ -1,7 +1,11 @@
 //! One region: the data that Simulation, Interface and Art read.
 
+use std::collections::VecDeque;
+
 use crate::surface::Surface;
-use crate::{HEIGHT_PER_TILE, LANDING_SIZE, REGION_SIZE, RegionId, RegionKind, terrain};
+use crate::{
+    HEIGHT_PER_TILE, LANDING_SIZE, REGION_SIZE, RegionId, RegionKind, Site, site, terrain,
+};
 
 /// How far around a tile to look when deciding whether it is exposed or sheltered.
 const EXPOSURE_REACH: usize = 8;
@@ -239,16 +243,23 @@ impl Region {
     /// Which tiles can be walked to from this one, itself included, in the order of the lists.
     /// From molten slag or from outside the region, there are none.
     pub fn reachable_from(&self, start: TilePos) -> Vec<bool> {
-        let mut found = vec![false; REGION_SIZE * REGION_SIZE];
+        let steps = self.steps_from(start).into_iter();
+        steps.map(|steps| steps.is_some()).collect()
+    }
+
+    /// The fewest steps to walk to each tile from this one, or `None` where there is no way, in
+    /// the order of the lists. From molten slag or from outside the region, there is no way at all.
+    pub fn steps_from(&self, start: TilePos) -> Vec<Option<u16>> {
+        let mut steps = vec![None; REGION_SIZE * REGION_SIZE];
         if self
             .tile(start)
             .is_none_or(|tile| tile.ground == Ground::MoltenSlag)
         {
-            return found;
+            return steps;
         }
-        found[start.y * REGION_SIZE + start.x] = true;
-        let mut open = vec![start];
-        while let Some(here) = open.pop() {
+        steps[start.y * REGION_SIZE + start.x] = Some(0);
+        let mut open = VecDeque::from([(start, 0)]);
+        while let Some((here, taken)) = open.pop_front() {
             let TilePos { x, y } = here;
             let beside = [
                 (x.wrapping_sub(1), y),
@@ -257,13 +268,20 @@ impl Region {
                 (x, y + 1),
             ];
             for next in beside.map(|(x, y)| TilePos { x, y }) {
-                if self.can_step(here, next) && !found[next.y * REGION_SIZE + next.x] {
-                    found[next.y * REGION_SIZE + next.x] = true;
-                    open.push(next);
+                let index = next.y.wrapping_mul(REGION_SIZE).wrapping_add(next.x);
+                if self.can_step(here, next) && steps[index].is_none() {
+                    steps[index] = Some(taken + 1);
+                    open.push_back((next, taken + 1));
                 }
             }
         }
-        found
+        steps
+    }
+
+    /// The places worth going to, always the same for the same land and seed. Pass the planet's
+    /// seed. A site's id is its place in this list, counted from 1.
+    pub fn sites(&self, seed: u64) -> Vec<Site> {
+        site::place(self, seed)
     }
 
     /// A number that differs if any tile or the landing site differs, for comparing platforms.
