@@ -24,12 +24,13 @@ def shield(name: str = "shield") -> Model:
 
 
 def shield_tuned_dome() -> Model:
-    """Slightly better: a wide, thin ring round the ball."""
+    """Slightly stronger: three short struts prop up the foot, a triangle from above, and a collar holds the mast."""
     m = shield("shield_tuned_dome")
-    m.lathe([(1.6, 3.35), (2.1, 3.35), (2.1, 3.65), (1.6, 3.65), (1.6, 3.35)], (0, 0, 0), ["HULL_DARK", "RUST", "HULL", "ASH_DARK"], sides=12)
-    for turn in (45, 135, 225, 315):
+    for turn in (0, 120, 240):
         a = math.radians(turn)
-        m.tube([(0.9 * math.cos(a), 0.9 * math.sin(a), 3.4), (1.8 * math.cos(a), 1.8 * math.sin(a), 3.5)], 0.13, "HULL", sides=4)
+        m.slab([(1.0, -1.5), (2.7, -1.5), (2.7, 0.6), (1.0, 2.1), (0.4, 2.1)], 0.7, (0, 0, 0), "HULL", top="HULL_DARK", turn=turn)
+        m.box((0.9, 0.45, 0.45), (-2.5 * math.sin(a), 2.5 * math.cos(a), 0.65), "RUST", turn=turn)
+    m.drum(0.75, 0.5, (0, 0, 2.0), "RUST", sides=8)
     return m
 
 
