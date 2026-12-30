@@ -93,7 +93,7 @@ Sites are the places on the land worth going to. **Nothing places them yet.** Th
 - Crews can walk from the landing pad to every site and to the eight tiles around it. No two sites share a tile.
 - Any kind can be missing from a region.
 - Sites never change. What is left at one, its health and its owner belong to the simulation.
-- Once a run uses sites, any change to where they are raises `GENERATOR_VERSION`.
+- Once a run uses sites, any change to the list of an existing kind raises `GENERATOR_VERSION`: how many there are, where, and how rich. So does a change to the walking rule that alters the list. Adding a kind at the end does not.
 
 ## For everyone who reads this
 
