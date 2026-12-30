@@ -74,9 +74,10 @@ vec3 with_shelter(vec3 colour, vec2 metres) {
 	float inside = (sheltered_risk + 0.5 - risk) / max(length(slope), 6.0);
 	float blur = max(fwidth(at.x), fwidth(at.y));
 	colour *= mix(1.0, shelter_shade, smoothstep(-blur, blur, inside));
-	colour *= mix(1.0, 0.4, smoothstep(-blur, blur, inside) * (1.0 - smoothstep(0.55 - blur, 0.55 + blur, inside)));
-	float width = max(0.09, blur);
-	float line = 1.0 - smoothstep(width, width + blur, abs(inside));
+	colour *= mix(1.0, 0.4, smoothstep(-blur, blur, inside) * (1.0 - smoothstep(0.64 - blur, 0.64 + blur, inside)));
+	// The line lies wholly inside, so that a tile just short of sheltered never gets one.
+	float width = max(0.18, 2.0 * blur);
+	float line = smoothstep(-blur, blur, inside) * (1.0 - smoothstep(width, width + blur, inside));
 	return mix(colour, shelter_edge_colour, line);
 }
 

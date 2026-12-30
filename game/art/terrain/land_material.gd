@@ -19,6 +19,10 @@ const COLOURS: Dictionary[String, Array] = {
 	"Ruin": [Palette.ASH_DARK, Palette.HULL_DARK * 0.9],
 }
 
+## Molten slag is drawn as if it had at least this fall risk, a little above sheltered. Far above
+## would pull the line around neighbouring shelter in towards the middle of its tiles.
+const MOLTEN_RISK := 60
+
 ## How clearly the tile grid shows, from 0 for not at all to 1.
 var grid_strength := 1.0:
 	set(value):
@@ -37,9 +41,15 @@ func _init(ground: PackedByteArray, tiles_per_side: int, fall_risk := PackedByte
 
 
 ## Shows other land. Takes the generator's ground numbers, one byte for each tile, row by row.
-## With the generator's fall risk in the same form, sheltered ground is marked too.
+## With the generator's fall risk in the same form, sheltered ground is marked too, except
+## molten slag, because no crew can stand there.
 func show_ground(ground: PackedByteArray, tiles_per_side: int, fall_risk := PackedByteArray()) -> void:
 	set_shader_parameter("ground_map", _map(ground, tiles_per_side))
+	fall_risk = fall_risk.duplicate()
+	var molten := COLOURS.keys().find("MoltenSlag")
+	for tile in fall_risk.size():
+		if ground[tile] == molten:
+			fall_risk[tile] = maxi(fall_risk[tile], MOLTEN_RISK)
 	set_shader_parameter("fall_risk_map", null if fall_risk.is_empty() else _map(fall_risk, tiles_per_side))
 
 

@@ -49,6 +49,11 @@ func _test_shelter() -> void:
 	material.show_ground(PackedByteArray([0, 1, 2, 0]), 2, PackedByteArray([96, 48, 24, 255]))
 	var map: Image = material.get_shader_parameter("fall_risk_map").get_image()
 	_check(map.get_data() == PackedByteArray([96, 48, 24, 255]), "the material keeps the fall risk of each tile")
+	var risk := PackedByteArray([24, 24, 24, 24])
+	material.show_ground(PackedByteArray([0, 4, 2, 7]), 2, risk)
+	map = material.get_shader_parameter("fall_risk_map").get_image()
+	_check(map.get_data() == PackedByteArray([24, LandMaterial.MOLTEN_RISK, 24, 24]), "molten slag is never marked as shelter")
+	_check(risk == PackedByteArray([24, 24, 24, 24]), "and the caller's fall risk is left alone")
 	material.show_ground(PackedByteArray([0]), 1)
 	_check(material.get_shader_parameter("fall_risk_map") == null, "new land drops the old land's shelter")
 
