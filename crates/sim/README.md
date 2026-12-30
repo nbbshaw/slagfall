@@ -17,6 +17,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `salvage/` | Metal on the ground, cooling and gathering |
 | `scouting/` | Which ground has been seen, and what stays hidden on the rest. Code that puts something on the map asks `is_seen` before it tells the player |
 | `buildings/` | Buildings on the grid. A kind that only stands there is just an entry in `buildings.json`. One that does something adds an optional field for that to `BuildingKind` |
+| `machines/` | Sites with machines left from before, and what crews and slag do to them. What breaks a site does not ask what kind it is |
 | `people/` | The named people in each crew, and what they remember. Their words are in `game/text/people.csv`, and `people.json` says how long each list is |
 | `paths/` | Which steps the land allows, and the shortest way over it. Crews use it when `walk_around` is true in `crews.json` |
 | `production/` | What buildings make and belts carry, worked out from change to change. Not used by the game yet |

@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::buildings::{BuildingEvent, BuildingOrder, BuildingsView};
+use crate::machines::{MachineEvent, MachineOrder, SiteView};
 use crate::people::{PeopleEvent, PersonView};
 use crate::scouting::{ScoutingEvent, ScoutingView};
 use crate::weather::{WeatherEvent, WeatherView};
@@ -52,6 +53,8 @@ pub enum Order {
     },
     #[serde(untagged)]
     Buildings(BuildingOrder),
+    #[serde(untagged)]
+    Machines(MachineOrder),
 }
 
 /// One thing that happened, for the game to show or play a sound for.
@@ -230,6 +233,8 @@ pub enum EventKind {
     #[serde(untagged)]
     Buildings(BuildingEvent),
     #[serde(untagged)]
+    Machines(MachineEvent),
+    #[serde(untagged)]
     People(PeopleEvent),
     #[serde(untagged)]
     Weather(WeatherEvent),
@@ -264,6 +269,14 @@ pub enum FinishedReason {
     NoMetal,
     BuildingRemoved,
     NoWayThere,
+    /// The crew broke a site, or finished a visit to turn one.
+    WorkDone,
+    /// Something else broke the site, or turned it, before the crew was done.
+    SiteEnded,
+    /// Another crew finished the visit for this fall.
+    TurnedThisFall,
+    /// The machines came out before the crew was done.
+    SiteGuarded,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -296,6 +309,13 @@ pub enum RefusedReason {
     TileTaken,
     BadGround,
     NoWayThere,
+    NoSuchSite,
+    /// It is broken or turned already.
+    SiteEnded,
+    /// The second visit to turn a site must wait for the next fall.
+    TurnedThisFall,
+    /// A site cannot be turned while its machines are out.
+    SiteGuarded,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -318,6 +338,8 @@ pub enum TaskKind {
     RepairPad,
     RepairShield,
     RepairBuilding,
+    BreakSite,
+    TurnSite,
 }
 
 /// How long this calm is, and why.
@@ -367,6 +389,9 @@ pub struct Snapshot {
     /// `None` while buildings are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub buildings: Option<BuildingsView>,
+    /// `None` while machine sites are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sites: Option<Vec<SiteView>>,
     /// `None` while people are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub people: Option<Vec<PersonView>>,

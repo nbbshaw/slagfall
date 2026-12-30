@@ -20,7 +20,8 @@ use crate::point::Point;
 use crate::sim::on_map;
 use crate::weather::Weather;
 use crate::{
-    Rules, Sim, buildings, clock, crews, falls, pad, people, salvage, scouting, shields, weather,
+    Rules, Sim, buildings, clock, crews, falls, machines, pad, people, salvage, scouting, shields,
+    weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -115,6 +116,7 @@ impl Sim {
             salvage,
             scouting,
             buildings,
+            machines,
             people,
             weather: weather_state,
             events: _,
@@ -162,6 +164,15 @@ impl Sim {
                 buildings,
             );
         }
+        if let Some(state) = machines {
+            write(
+                &mut out,
+                "machines",
+                machines::VERSION,
+                &rules.machines,
+                state,
+            );
+        }
         if let Some(state) = people {
             write(&mut out, "people", people::VERSION, &rules.people, state);
         }
@@ -188,6 +199,8 @@ impl Sim {
         } else {
             (None, None)
         };
+        let (machine_rules, machines) =
+            read_if_there(&mut saved, "machines", machines::VERSION)?.unzip();
         let (people_rules, people) = read_if_there(&mut saved, "people", people::VERSION)?.unzip();
         let (weather_rules, weather) = if saved.contains_key("weather") {
             let (rules, weather) = read(&mut saved, "weather", weather::VERSION)?;
@@ -215,6 +228,7 @@ impl Sim {
                 salvage: salvage_rules,
                 scouting: scouting_rules,
                 buildings: building_rules,
+                machines: machine_rules,
                 people: people_rules,
                 weather: weather_rules,
             },
@@ -229,6 +243,7 @@ impl Sim {
             salvage,
             scouting,
             buildings,
+            machines,
             people,
             weather,
             events: Vec::new(),
@@ -250,6 +265,7 @@ impl Sim {
         self.check_saved_salvage()?;
         self.check_saved_falls()?;
         self.check_saved_buildings()?;
+        self.check_saved_machines()?;
         self.check_saved_crews()?;
         self.check_saved_people()?;
         self.check_saved_scouting()?;

@@ -31,6 +31,8 @@ pub(crate) enum Task {
     RepairPad,
     RepairShield { shield: u32 },
     RepairBuilding { building: u32 },
+    BreakSite { site: u32 },
+    TurnSite { site: u32 },
 }
 
 /// The position is worked out from where the crew set off, so rounding never adds up.
@@ -128,6 +130,8 @@ impl Task {
             Self::RepairPad => TaskKind::RepairPad,
             Self::RepairShield { .. } => TaskKind::RepairShield,
             Self::RepairBuilding { .. } => TaskKind::RepairBuilding,
+            Self::BreakSite { .. } => TaskKind::BreakSite,
+            Self::TurnSite { .. } => TaskKind::TurnSite,
         }
     }
 }
@@ -239,7 +243,12 @@ impl Sim {
                 self.finish(index, FinishedReason::PileEmpty);
                 continue;
             }
-            let second_passed = crew.arrived_on_step.is_some_and(|arrived| {
+            if let Task::BreakSite { .. } | Task::TurnSite { .. } = task
+                && !self.still_works_on_site(index)
+            {
+                continue;
+            }
+            let second_passed = self.crews[index].arrived_on_step.is_some_and(|arrived| {
                 self.clock.step > arrived
                     && (self.clock.step - arrived).is_multiple_of(STEPS_PER_SECOND)
             });
@@ -252,6 +261,9 @@ impl Sim {
                 Task::Gather { pile } => self.gather(index, pile),
                 Task::RepairPad | Task::RepairShield { .. } | Task::RepairBuilding { .. } => {
                     self.repair(index, task);
+                }
+                Task::BreakSite { site } | Task::TurnSite { site } => {
+                    self.work_on_site(index, site);
                 }
             }
         }
@@ -429,7 +441,7 @@ impl Sim {
                 continue;
             }
             let (id, at) = (crew.id, crew.at);
-            let safe = if crew.is_sheltered() {
+            let safe = if crew.is_sheltered() || self.sheltered_in_site(crew, zone) {
                 Ok((SavedReason::Shelter, None))
             } else {
                 self.stop_blast(zone, at, toll)
@@ -516,6 +528,9 @@ impl Sim {
                     .iter()
                     .any(|other| other.id == shield && other.at == crew.target),
                 Task::RepairBuilding { building } => self.building_stands_at(building, crew.target),
+                Task::BreakSite { site } | Task::TurnSite { site } => {
+                    self.site_stands_at(site, crew.target)
+                }
             };
             let there = crew
                 .arrived_on_step

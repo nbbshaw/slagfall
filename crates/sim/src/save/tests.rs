@@ -3,7 +3,7 @@ use slagfall_planet::Region;
 
 use super::{Land, LoadError, with_header};
 use crate::random::Random;
-use crate::{BuildingOrder, Command, MAP_SIZE, Order, RECORDINGS, Replay, Sim};
+use crate::{BuildingOrder, Command, MAP_SIZE, MachineOrder, Order, RECORDINGS, Replay, Sim};
 
 const BUILD: &str = "test";
 
@@ -238,8 +238,9 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
         let x = random.between(0, MAP_SIZE - 1);
         let y = random.between(0, MAP_SIZE - 1);
         let building = 1 + random.below(5);
+        let site = 1 + random.below(12);
         let kind = ["shed", "long_hall"][random.below(2) as usize].to_owned();
-        let order = match random.below(12) {
+        let order = match random.below(14) {
             0 => Order::MoveCrew { crew, x, y },
             1 => Order::ShelterCrew { crew },
             2 => Order::TreatCrew { crew },
@@ -250,6 +251,8 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             7 => Order::Buildings(BuildingOrder::PlaceBuilding { kind, x, y }),
             8 => Order::Buildings(BuildingOrder::RepairBuilding { crew, building }),
             9 => Order::Buildings(BuildingOrder::RemoveBuilding { building }),
+            10 => Order::Machines(MachineOrder::BreakSite { crew, site }),
+            11 => Order::Machines(MachineOrder::TurnSite { crew, site }),
             _ => Order::Gather { crew, pile },
         };
         let step = sim.step();

@@ -8,6 +8,7 @@ use crate::checksum::checksum;
 use crate::clock::Clock;
 use crate::crews::{Crew, Task, starting_crews};
 use crate::falls::Zone;
+use crate::machines::Machines;
 use crate::pad::Pad;
 use crate::paths::{Ways, tile_of};
 use crate::people::{Person, starting_people};
@@ -46,6 +47,8 @@ pub struct Sim {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) buildings: Option<Buildings>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) machines: Option<Machines>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) people: Option<Vec<Person>>,
     #[serde(skip_serializing_if = "Weather::is_empty")]
     pub(crate) weather: Weather,
@@ -72,6 +75,7 @@ impl Sim {
             salvage: Salvage::new(seed, &rules, &region, home.as_ref()),
             scouting: None,
             buildings: Buildings::new(&rules),
+            machines: None,
             pad,
             ways,
             weather: Weather::default(),
@@ -80,6 +84,7 @@ impl Sim {
             rules,
         };
         sim.start_scouting();
+        sim.start_machines();
         Ok(sim)
     }
 
@@ -147,6 +152,7 @@ impl Sim {
             Order::BuildShield { x, y } => self.build_shield(x, y),
             Order::MoveShield { shield, x, y } => self.move_shield(shield, x, y),
             Order::Buildings(ref order) => self.order_building(order),
+            Order::Machines(ref order) => self.order_machines(order),
         }
     }
 
@@ -169,6 +175,7 @@ impl Sim {
         self.cool_slag();
         // After cooling, so that a pile found now holds what the player is told.
         self.look_around();
+        self.find_sites();
         self.land_slag();
         if self.clock.outcome.is_none() {
             self.weather_acts();
@@ -233,6 +240,7 @@ impl Sim {
                 .collect(),
             scouting: self.scouting_view(),
             buildings: self.buildings_view(),
+            sites: self.site_views(),
             people: self.people_view(),
             weather: self.weather_view(),
         }

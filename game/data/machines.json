@@ -1,0 +1,8 @@
+{
+  "on": false,
+  "break_seconds": 30,
+  "turn_seconds": 20,
+  "hit_radius": 512,
+  "small_site": { "health": 100, "damage_per_size": 100, "metal": 40, "rare_metal": 0 },
+  "factory": { "health": 100, "damage_per_size": 34, "metal": 80, "rare_metal": 10 }
+}

@@ -111,7 +111,11 @@ impl Sim {
         let warned_at = rules.acid_fog.crew_warned_at_seconds;
         for index in 0..self.crews.len() {
             let crew = &self.crews[index];
-            if crew.health == 0 || crew.is_sheltered() || self.shield_over(crew.at).is_some() {
+            if crew.health == 0
+                || crew.is_sheltered()
+                || self.site_around(crew).is_some()
+                || self.shield_over(crew.at).is_some()
+            {
                 continue;
             }
             let crew = &mut self.crews[index];

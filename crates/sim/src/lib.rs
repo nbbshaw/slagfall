@@ -12,6 +12,7 @@ mod checksum;
 mod clock;
 mod crews;
 mod falls;
+mod machines;
 mod messages;
 #[cfg_attr(
     not(test),
@@ -40,6 +41,9 @@ pub use buildings::{
 pub use clock::{CalmPercent, PhaseRules};
 pub use crews::{CrewRules, CrewStart};
 pub use falls::FallRules;
+pub use machines::{
+    MachineEvent, MachineOrder, MachineRules, MachineSiteKind, SiteRules, SiteState, SiteView,
+};
 pub use messages::*;
 pub use pad::PadRules;
 pub use people::{Moment, PeopleEvent, PeopleRules, PersonView};
