@@ -1,0 +1,71 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/region/region_screen.gd" id="region_screen"]
+[ext_resource type="Script" path="res://scripts/region/sim_link.gd" id="sim_link"]
+[ext_resource type="Script" path="res://scripts/region/map_camera.gd" id="map_camera"]
+[ext_resource type="Script" path="res://scripts/region/ground.gd" id="ground"]
+[ext_resource type="Shader" path="res://scenes/region/ground.gdshader" id="ground_shader"]
+[ext_resource type="Script" path="res://scripts/region/region_view.gd" id="region_view"]
+[ext_resource type="Script" path="res://scripts/region/orders.gd" id="orders"]
+[ext_resource type="Script" path="res://scripts/region/play_log.gd" id="play_log"]
+[ext_resource type="PackedScene" path="res://scenes/region/hud.tscn" id="hud"]
+
+[sub_resource type="Environment" id="environment"]
+background_mode = 1
+background_color = Color(0.09, 0.09, 0.1, 1)
+ambient_light_source = 2
+ambient_light_color = Color(1, 1, 1, 1)
+ambient_light_energy = 0.5
+
+[sub_resource type="ShaderMaterial" id="ground_material"]
+shader = ExtResource("ground_shader")
+
+[sub_resource type="PlaneMesh" id="ground_mesh"]
+material = SubResource("ground_material")
+size = Vector2(256, 256)
+
+[sub_resource type="StandardMaterial3D" id="marker_material"]
+shading_mode = 0
+albedo_color = Color(0.95, 0.95, 0.95, 1)
+
+[sub_resource type="TorusMesh" id="marker_mesh"]
+material = SubResource("marker_material")
+inner_radius = 1.5
+outer_radius = 2.0
+ring_segments = 6
+
+[node name="RegionScreen" type="Node3D"]
+script = ExtResource("region_screen")
+
+[node name="SimLink" type="Node" parent="."]
+script = ExtResource("sim_link")
+
+[node name="Orders" type="Node" parent="."]
+script = ExtResource("orders")
+
+[node name="PlayLog" type="Node" parent="."]
+script = ExtResource("play_log")
+
+[node name="Environment" type="WorldEnvironment" parent="."]
+environment = SubResource("environment")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation = Vector3(-0.9, 0.6, 0)
+
+[node name="Ground" type="MeshInstance3D" parent="."]
+position = Vector3(128, 0, 128)
+mesh = SubResource("ground_mesh")
+script = ExtResource("ground")
+
+[node name="Marker" type="MeshInstance3D" parent="Ground"]
+visible = false
+mesh = SubResource("marker_mesh")
+
+[node name="RegionView" type="Node3D" parent="."]
+script = ExtResource("region_view")
+
+[node name="MapCamera" type="Camera3D" parent="."]
+fov = 45.0
+script = ExtResource("map_camera")
+
+[node name="Hud" parent="." instance=ExtResource("hud")]

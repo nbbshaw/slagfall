@@ -1,0 +1,92 @@
+class_name OrderBar
+extends HFlowContainer
+## A button for each crew, and one for each order that needs no place on the map.
+
+signal crew_pressed(crew: int)
+signal shelter_pressed
+signal treat_pressed
+signal repair_pad_pressed
+signal repair_shield_pressed
+signal build_shield_pressed
+signal cancel_pressed
+
+## Wide enough for a crew's name at the normal text size.
+const CREW_WIDTH := 104.0
+
+@onready var _crews: Container = %Crews
+@onready var _shelter: Button = %Shelter
+@onready var _treat: Button = %Treat
+@onready var _repair_pad: Button = %RepairPad
+@onready var _repair_shield: Button = %RepairShield
+@onready var _build_shield: Button = %BuildShield
+@onready var _cancel: Button = %Cancel
+
+
+func _ready() -> void:
+	_shelter.pressed.connect(shelter_pressed.emit)
+	_treat.pressed.connect(treat_pressed.emit)
+	_repair_pad.pressed.connect(repair_pad_pressed.emit)
+	_repair_shield.pressed.connect(repair_shield_pressed.emit)
+	_build_shield.pressed.connect(build_shield_pressed.emit)
+	_cancel.pressed.connect(cancel_pressed.emit)
+	add_to_group(TextSize.GROUP)
+
+
+func fit_text() -> void:
+	for button: Button in _crews.get_children():
+		button.custom_minimum_size.x = CREW_WIDTH * TextSize.factor
+
+
+func show_snapshot(snapshot: Dictionary) -> void:
+	_build_shield.text = tr("screen.order.new_shield").format(
+			{"metal": snapshot.shield_metal_cost, "rare": snapshot.shield_rare_metal_cost})
+	_treat.text = tr("screen.order.treat").format({"rare": snapshot.treatment_cost})
+	_show_crews(snapshot.crews)
+
+
+## A crew that is down can only be treated, and only at times. New shield comes first, so
+## that it stays in place whatever is chosen.
+func show_choice(crew: int, crew_down: bool, can_be_treated: bool, shield: int, building: bool) -> void:
+	for button: Button in _crews.get_children():
+		button.set_pressed_no_signal(button.get_meta("crew") == crew)
+	_build_shield.set_pressed_no_signal(building)
+	_cancel.visible = shield != 0 or building
+	_treat.visible = can_be_treated
+	for order: Button in [_shelter, _repair_pad, _repair_shield]:
+		order.visible = crew != 0 and not crew_down
+
+
+## One button for each crew, with its health and what it is doing.
+func _show_crews(crews: Array) -> void:
+	while _crews.get_child_count() > crews.size():
+		var extra := _crews.get_child(-1)
+		_crews.remove_child(extra)
+		extra.queue_free()
+	for index in crews.size():
+		var crew: Dictionary = crews[index]
+		if index == _crews.get_child_count():
+			_crews.add_child(_new_crew_button())
+		var button: Button = _crews.get_child(index)
+		button.name = "Crew%d" % crew.id
+		button.set_meta("crew", crew.id)
+		button.text = tr("screen.crew.button").format(
+				{"number": crew.id, "crew": crew.name, "health": crew.health, "task": tr(_task(crew))})
+
+
+func _new_crew_button() -> Button:
+	var button := Button.new()
+	button.theme_type_variation = &"CrewButton"
+	button.toggle_mode = true
+	button.focus_mode = Control.FOCUS_ACCESSIBILITY
+	button.custom_minimum_size = Vector2(CREW_WIDTH * TextSize.factor, 48)
+	button.clip_text = true
+	button.pressed.connect(func() -> void: crew_pressed.emit(button.get_meta("crew")))
+	return button
+
+
+func _task(crew: Dictionary) -> String:
+	if crew.health == 0:
+		return "screen.crew.task.down"
+	if CrewShape.is_sheltered(crew):
+		return "screen.crew.task.safe"
+	return "screen.crew.task." + crew.task

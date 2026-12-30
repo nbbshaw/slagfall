@@ -208,10 +208,79 @@ impl PlanetSize {
         i64::from(self.half_span()) * UNITS_PER_TILE * 2 * 1_000_000 / 3_141_593
     }
 
-    /// The upper left corner of a tile. `x` and `y` may lie outside the region. Past the end of the
-    /// face, its grid is extended: up to 64 tiles for 54 and 96 regions, 32 for 24 and 16 for 6.
-    /// Further out the grid folds up. The real tiles there belong to another face.
-    pub fn tile_corner(self, at: RegionId, x: i32, y: i32) -> Place {
+    /// The tile that really lies at a place up to one region outside this one, following the turn
+    /// onto the next face. `None` beyond a corner of the cube, where only three regions meet, and
+    /// for a region that this size does not have.
+    pub fn tile_beyond(self, at: RegionId, x: i32, y: i32) -> Option<(RegionId, i32, i32)> {
+        if !self.contains(at) {
+            return None;
+        }
+        let last = REGION_SIZE as i32 - 1;
+        let edge = self.regions_per_edge() - 1;
+        let outside = |place: i32, low: Side, high: Side| {
+            if place < 0 {
+                Some(low)
+            } else if place > last {
+                Some(high)
+            } else {
+                None
+            }
+        };
+        let side_x = outside(x, Side::Left, Side::Right);
+        let side_y = outside(y, Side::Up, Side::Down);
+        let leaves_face = |side: Option<Side>| match side {
+            Some(Side::Left) => at.x == 0,
+            Some(Side::Right) => at.x == edge,
+            Some(Side::Up) => at.y == 0,
+            Some(Side::Down) => at.y == edge,
+            None => false,
+        };
+        let (first, second) = match (leaves_face(side_x), leaves_face(side_y)) {
+            (true, true) => return None,
+            // Cross the border inside the face first, so the map only turns on the last step.
+            (true, false) => (side_y, side_x),
+            _ => (side_x, side_y),
+        };
+        let mut found = (at, x, y);
+        for side in [first, second].into_iter().flatten() {
+            let (at, x, y) = found;
+            let Crossing {
+                to,
+                enters,
+                reversed,
+            } = self.cross(at, side);
+            let (along, beyond) = match side {
+                Side::Left => (y, -1 - x),
+                Side::Right => (y, x - last - 1),
+                Side::Up => (x, -1 - y),
+                Side::Down => (x, y - last - 1),
+            };
+            let along = if reversed { last - along } else { along };
+            found = match enters {
+                Side::Left => (to, beyond, along),
+                Side::Right => (to, last - beyond, along),
+                Side::Up => (to, along, beyond),
+                Side::Down => (to, along, last - beyond),
+            };
+        }
+        Some(found)
+    }
+
+    /// The upper left corner of a tile, or `None` if this size does not have the region. `x` and
+    /// `y` may lie outside the region. Past the end of the face, its grid is extended: up to 64
+    /// tiles for 54 and 96 regions, 32 for 24 and 16 for 6. Further out the grid folds up. The real
+    /// tiles there belong to another face.
+    pub fn tile_corner(self, at: RegionId, x: i32, y: i32) -> Option<Place> {
+        self.contains(at).then(|| self.corner_of(at, x, y))
+    }
+
+    /// The centre of a tile, with the same limits as [`Self::tile_corner`].
+    pub fn tile_centre(self, at: RegionId, x: i32, y: i32) -> Option<Place> {
+        self.contains(at).then(|| self.centre_of(at, x, y))
+    }
+
+    /// [`Self::tile_corner`] for a region that is known to exist.
+    pub(crate) fn corner_of(self, at: RegionId, x: i32, y: i32) -> Place {
         let place = |region: u8, tile: i32| {
             2 * (i32::from(region) * REGION_SIZE as i32 + tile) - self.half_span()
         };
@@ -222,14 +291,68 @@ impl PlanetSize {
         }
     }
 
-    /// The centre of a tile, with the same limits as [`Self::tile_corner`].
-    pub fn tile_centre(self, at: RegionId, x: i32, y: i32) -> Place {
-        let corner = self.tile_corner(at, x, y);
+    /// [`Self::tile_centre`] for a region that is known to exist.
+    pub(crate) fn centre_of(self, at: RegionId, x: i32, y: i32) -> Place {
+        let corner = self.corner_of(at, x, y);
         Place {
             across: corner.across + 1,
             down: corner.down + 1,
             ..corner
         }
+    }
+
+    /// Moves a place past the end of its face to the face it really lies on, to about a
+    /// half tile.
+    pub(crate) fn fold(self, place: Place) -> Place {
+        let span = self.half_span();
+        if place.across.abs() <= span && place.down.abs() <= span {
+            return place;
+        }
+        let (face, [out, right, down]) = face_towards(self.point(place));
+        // The furthest place whose angle is no more than the one wanted.
+        let find = |part: i64| {
+            let (mut low, mut high) = (-span, span);
+            while low < high {
+                let middle = low + (high - low + 1) / 2;
+                if self.is_past(out, part, middle) {
+                    low = middle;
+                } else {
+                    high = middle - 1;
+                }
+            }
+            low
+        };
+        Place {
+            face,
+            across: find(right),
+            down: find(down),
+        }
+    }
+
+    /// The region under a point near the globe.
+    pub(crate) fn region_under(self, point: [i64; 3]) -> RegionId {
+        let (face, [out, right, down]) = face_towards(point);
+        let width = 2 * REGION_SIZE as i32;
+        // Counts the borders between regions that the point is past.
+        let find = |part: i64| {
+            (1..self.regions_per_edge())
+                .filter(|&border| {
+                    self.is_past(out, part, i32::from(border) * width - self.half_span())
+                })
+                .count() as u8
+        };
+        RegionId {
+            face,
+            x: find(right),
+            y: find(down),
+        }
+    }
+
+    /// Whether a point is at least `half_tiles` from the middle of its face, along the axis of
+    /// `part`. `out` is how far out it lies.
+    fn is_past(self, out: i64, part: i64, half_tiles: i32) -> bool {
+        let (sin, cos) = sin_cos_quarter(i64::from(half_tiles), 2 * i64::from(self.half_span()));
+        sin * out <= cos * part
     }
 
     /// The direction from the planet's centre, not yet of length one. Equal steps on the face are
@@ -253,4 +376,13 @@ impl PlanetSize {
         let length = (v.iter().map(|part| part * part).sum::<i64>() as u64).isqrt() as i64;
         v.map(|part| part * self.radius() / length)
     }
+}
+
+/// The face that a point lies over, and the point's parts along that face's three axes.
+fn face_towards(point: [i64; 3]) -> (u8, [i64; 3]) {
+    let dot = |axis: [i64; 3]| (0..3).map(|i| axis[i] * point[i]).sum::<i64>();
+    let face = (0..FACES.len())
+        .max_by_key(|&face| dot(FACES[face][0]))
+        .expect("a cube has faces");
+    (face as u8, FACES[face].map(dot))
 }
