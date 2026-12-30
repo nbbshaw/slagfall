@@ -7,6 +7,7 @@ cargo test --release                          # borders, matching, checksums
 cargo run --release --example survey          # type mix, stretch and speed
 cargo run --release --example seams           # borders compared with ordinary ground
 cargo run --release --example playable        # the landing, risk and rock checks per type
+cargo run --release --example tiny            # planets of 6, 24 and 54 regions compared
 cargo build --release && mkdir -p game/bin/linux.x86_64 && cp target/release/libglobe.so game/bin/linux.x86_64/
 godot --path game                             # add "-- --test" to run the speed test and quit
 ```
@@ -23,3 +24,4 @@ godot --path game                             # add "-- --test" to run the speed
 - Fall risk still has a faint seam within 8 tiles of the eight cube corners, where only three regions meet.
 - About 1 in 25 slag sea regions has no dry spot for the landing pad, and half have little difference between safe and dangerous ground.
 - Three in four small planets, with 24 regions, lack at least one of the seven region types.
+- A planet of 6 regions is only a little wider than one region's map. Its hills are drawn at a quarter of their height on the globe, the camera barely moves closer during the zoom, and only 16 tiles of scenery fit around a region.

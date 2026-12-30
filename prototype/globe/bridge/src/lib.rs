@@ -19,6 +19,12 @@ unsafe impl ExtensionLibrary for SlagfallGlobe {}
 
 type Rgb = [u8; 3];
 
+/// Small planets are drawn with lower hills, or canyons and peaks would hide the round shape.
+/// The local map always has its full height.
+fn relief(planet: &Planet) -> f64 {
+    (f64::from(planet.size()) / 4.0).min(1.0)
+}
+
 fn kind_colour(kind: Kind) -> Rgb {
     match kind {
         Kind::GlassDesert => [164, 152, 128],
@@ -92,7 +98,7 @@ fn globe_face(planet: &Planet, face: u8, cells: i64) -> Face {
             let (across, down) = (2 * span * x / cells - span, 2 * span * y / cells - span);
             let Sample { height, kind } = planet.sample(face, across, down);
             let d = planet.direction(face, across, down);
-            let r = radius + f64::from(height) * f64::from(HEIGHT_METRES);
+            let r = radius + f64::from(height) * f64::from(HEIGHT_METRES) * relief(planet);
             out.points.push(Vector3::new(
                 (d[0] * r) as f32,
                 (d[1] * r) as f32,
@@ -143,10 +149,10 @@ fn frame(planet: &Planet, at: RegionPos) -> [[f64; 3]; 3] {
 fn patch(planet: &Planet, at: RegionPos) -> Patch {
     let start = Instant::now();
     // A face's grid can only be extended by a quarter turn in all.
-    let margin = if planet.size() >= 3 {
-        REGION_SIZE
-    } else {
-        REGION_SIZE / 2
+    let margin = match planet.size() {
+        1 => REGION_SIZE / 4,
+        2 => REGION_SIZE / 2,
+        _ => REGION_SIZE,
     };
     let inner = LocalMap::generate(planet, at);
     let land = LocalMap::with_margin(planet, at, margin);
@@ -184,7 +190,7 @@ fn patch(planet: &Planet, at: RegionPos) -> Patch {
                 (ty as f32 - middle) * 4.0,
             ));
             let d = planet.direction(at.face, across, down);
-            let r = radius + f64::from(lift);
+            let r = radius + f64::from(lift) * relief(planet);
             for (i, axis) in axes.iter().enumerate() {
                 let part = (0..3).map(|j| axis[j] * d[j]).sum::<f64>() * r;
                 out.round
@@ -212,7 +218,7 @@ impl PlanetLink {
     /// Starts making a planet. Its globe arrives through `poll`.
     #[func]
     fn start_planet(&mut self, seed: i64, size: i64, cells: i64) {
-        let planet = Arc::new(Planet::new(seed as u64, size.clamp(2, 16) as u16));
+        let planet = Arc::new(Planet::new(seed as u64, size.clamp(1, 16) as u16));
         self.planet = Some(planet.clone());
         self.jobs.clear();
         let (send, receive) = channel();

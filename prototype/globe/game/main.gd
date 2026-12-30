@@ -16,7 +16,7 @@ const TAP_SLOP := 12.0
 const MOUSE := -1
 ## Cells along each cube face of the globe's mesh.
 const GLOBE_CELLS := 128
-const SIZES: Dictionary[String, int] = {"Small": 2, "Medium": 4, "Large": 8}
+const SIZES: Dictionary[String, int] = {"Tiny": 1, "Small": 2, "Medium": 4, "Large": 8}
 
 var link := PlanetLink.new()
 var mode := Mode.GLOBE
@@ -104,7 +104,8 @@ func new_planet(new_seed: int, new_size: int) -> void:
 	_zoom_to = 0.0
 	_drop_patch()
 	link.start_planet(planet_seed, size, GLOBE_CELLS)
-	_altitude = link.radius() * 1.05
+	# A tiny planet is no wider than a region's map, so start far enough out to still zoom in.
+	_altitude = link.radius() * (1.05 if size > 1 else float(_argument("--altitude=", "1.8")))
 	_title.text = "Planet %d, making it…" % planet_seed
 
 
@@ -193,8 +194,8 @@ func _place_camera() -> void:
 	# One region spans a quarter turn divided by the planet's size.
 	var region_angle := PI / 2.0 / size
 	_globe_material.set_shader_parameter("focus", _frame.basis.y)
-	_globe_material.set_shader_parameter("hole_inner", region_angle * 0.7)
-	_globe_material.set_shader_parameter("hole_outer", region_angle * (1.4 if size > 2 else 0.95))
+	_globe_material.set_shader_parameter("hole_inner", region_angle * (0.7 if size > 1 else 0.5))
+	_globe_material.set_shader_parameter("hole_outer", region_angle * [0.7, 0.95, 1.4][mini(size, 3) - 1])
 	_globe_material.set_shader_parameter("sink", _appear * lerpf(12.0, 90.0, t) if _patch_ready else 0.0)
 	_globe_material.set_shader_parameter("haze", smoothstep(0.6, 0.95, _zoom))
 
@@ -230,7 +231,7 @@ func _take_finished_work() -> void:
 		# The curved shape lies outside the flat shape's box.
 		mesh.custom_aabb = AABB(Vector3.ONE * -600.0, Vector3.ONE * 1200.0)
 		var reach: float = (done.side - 1) * 2.0
-		_patch_material.set_shader_parameter("fade", Vector2(maxf(reach * 0.55, 150.0), reach))
+		_patch_material.set_shader_parameter("fade", Vector2(maxf(reach * 0.55, 150.0 if size > 1 else 135.0), reach))
 		_patch.mesh = mesh
 		_patch.show()
 		_patch_ready = true
@@ -465,3 +466,10 @@ func _take_shots() -> void:
 			await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("%s/zoom_%03d.png" % [folder, step])
 	get_tree().quit()
+
+
+func _argument(start: String, otherwise: String) -> String:
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with(start):
+			return argument.trim_prefix(start)
+	return otherwise
