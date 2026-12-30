@@ -304,7 +304,8 @@ impl Face {
     fn new(surface: &Surface, face: u8, cells: i32, stop: &Stop) -> Option<Self> {
         let size = surface.size();
         let half = size.half_span();
-        let along = |i: i32| 2 * half * i / cells - half;
+        // Rounds the same way on both sides of the middle, so that points on shared edges meet.
+        let along = |i: i32| half * (2 * i - cells) / cells;
         // One more point on every side, so that normals match across the edge of the face.
         let side = (cells + 3) as usize;
         let mut looks = Vec::with_capacity(side * side);

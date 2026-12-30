@@ -55,6 +55,8 @@ func _check_size(planet: Object, size: int) -> void:
 		var corner: Array = Array(globe.indices.slice(0, 3)).map(func(i: int) -> Vector3: return face.points[i])
 		_expect(Plane(corner[0], corner[1], corner[2]).normal.dot(face.middle) > 0.0, "the globe faces outwards")
 
+	_check_edges(globe)
+
 	var last: int = facts.regions.size() - 1
 	_expect(not planet.start_region(last + 1) and not planet.start_region(-1), "other regions are refused")
 	planet.start_region(0)
@@ -75,6 +77,32 @@ func _check_size(planet: Object, size: int) -> void:
 		_expect(planet.region_towards(place) == last, "tile %s lies in its region" % tile)
 		var height: float = land.flat[i].y * land.relief
 		_expect(absf(place.length() - facts.radius - height) < 0.1, "tile %s has its height" % tile)
+
+
+## Every edge of a face has the same points as an edge of another face, so no cracks show.
+func _check_edges(globe: Dictionary) -> void:
+	var side: int = globe.side
+	var edges: Array[PackedVector3Array] = []
+	for face: Dictionary in globe.faces:
+		for start_and_step: Vector2i in [Vector2i(0, 1), Vector2i(side * (side - 1), 1), Vector2i(0, side), Vector2i(side - 1, side)]:
+			var edge := PackedVector3Array()
+			for i in side:
+				edge.append(face.points[start_and_step.x + i * start_and_step.y])
+			edges.append(edge)
+	for at in edges.size():
+		var edge := edges[at]
+		var widest := INF
+		for next in edges.size():
+			var other := edges[next]
+			var reversed := other.duplicate()
+			reversed.reverse()
+			for way: PackedVector3Array in [other, reversed]:
+				# The two edges that belong together at least start in the same place.
+				if next != at and way[0].distance_to(edge[0]) < 1.0 and way[side - 1].distance_to(edge[side - 1]) < 1.0:
+					widest = 0.0
+					for i in side:
+						widest = maxf(widest, way[i].distance_to(edge[i]))
+		_expect(widest < 0.01, "the faces meet without cracks, not %.2f metres apart" % widest)
 
 
 func _check_points(points: PackedVector3Array, normals: PackedVector3Array, ground: PackedByteArray, side: int, indices: PackedInt32Array) -> void:
