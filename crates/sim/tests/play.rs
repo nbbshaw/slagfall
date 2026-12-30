@@ -156,7 +156,7 @@ fn a_balance_report_reads_rules_from_a_folder() {
 #[test]
 fn a_balance_report_refuses_what_it_cannot_use() {
     for (word, why) in [
-        ("seeds=2", "seeds"),
+        ("seeds=1", "seeds"),
         ("from=-1", "from"),
         ("land=lava", "land"),
         ("rules=no/such/folder", "no/such/folder/phases.json"),
