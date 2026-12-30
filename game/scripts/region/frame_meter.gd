@@ -12,6 +12,15 @@ var _last := 0
 var _shown := 0
 
 
+func _ready() -> void:
+	add_to_group(TextSize.GROUP)
+	get_viewport().size_changed.connect(fit_text)
+
+
+func fit_text() -> void:
+	TextSize.wrap(self, SafeArea.room(self).x)
+
+
 ## Counts frames all the time, so that opening this shows what came before.
 func _process(_delta: float) -> void:
 	var now := Time.get_ticks_usec()
@@ -21,6 +30,7 @@ func _process(_delta: float) -> void:
 	if is_visible_in_tree() and now - _shown > 500_000:
 		_shown = now
 		text = describe()
+		fit_text()
 
 
 func add_frame(now: int, length: int) -> void:

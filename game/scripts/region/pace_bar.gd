@@ -1,5 +1,5 @@
 class_name PaceBar
-extends HBoxContainer
+extends WrapRow
 ## Pause, speed, and the button that opens everything else.
 
 signal pause_pressed
@@ -12,6 +12,7 @@ signal more_toggled(on: bool)
 
 
 func _ready() -> void:
+	super()
 	_pause.pressed.connect(pause_pressed.emit)
 	_more.toggled.connect(more_toggled.emit)
 	for speed in _speeds:
