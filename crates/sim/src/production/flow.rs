@@ -2,6 +2,9 @@
 
 use super::{Belt, Production, Refused, Site, SiteId, Stock, Work, Working};
 
+/// How often to look for belts that could carry more.
+const MOST_TRIES: u32 = 4;
+
 impl Stock {
     /// The most that may flow in. A full stock takes in only what leaves it, and one that
     /// nothing leaves fills to the brim.
@@ -84,7 +87,7 @@ impl Production {
     /// something changed, and never otherwise: looking at a region must leave no trace.
     ///
     /// Everything starts at full speed, and is then only ever slowed down until all stocks
-    /// allow it. Goods never go round in a loop, so this ends after a few rounds.
+    /// allow it. Goods never go round in a loop, so this always ends.
     pub(super) fn settle(&mut self) {
         for site in self.sites.iter_mut().flatten() {
             let stopped = site.stopped;
@@ -99,6 +102,25 @@ impl Production {
             belt.now = if still { 0 } else { belt.most };
         }
         self.add_up();
+        self.slow_until_possible();
+        // A belt may have left goods that the one beside it could carry, so try again with more.
+        // Where many belts split and meet again this could go on for long, so it stops early.
+        // The flows are possible all the same, and goods left over wait in a store.
+        for _ in 0..MOST_TRIES {
+            let before = self.speeds();
+            if !self.speed_up() {
+                break;
+            }
+            self.slow_until_possible();
+            if self.speeds() == before {
+                break;
+            }
+        }
+        self.plan_change();
+    }
+
+    /// Slows work and belts until every stock allows what flows into and out of it.
+    fn slow_until_possible(&mut self) {
         let order = std::mem::take(&mut self.order);
         loop {
             let mut slowed = false;
@@ -114,7 +136,55 @@ impl Production {
             }
         }
         self.order = order;
-        self.plan_change();
+    }
+
+    fn speeds(&self) -> Vec<u64> {
+        self.belts.iter().flatten().map(|belt| belt.now).collect()
+    }
+
+    /// Lets work go at full speed again, and each belt that shares a stock with others carry
+    /// what they leave over there. The other belts may carry all they can. Returns whether any
+    /// belt shares a stock, because otherwise nothing changes.
+    fn speed_up(&mut self) -> bool {
+        let mut shares = false;
+        let mut speeds = Vec::with_capacity(self.belts.len());
+        for belt in &self.belts {
+            let Some(belt) = belt else {
+                speeds.push(0);
+                continue;
+            };
+            let mut speed = belt.most;
+            let site = |index: usize| self.sites[index].as_ref();
+            if let (Some(from), Some(to)) = (site(belt.from.0), site(belt.to.0)) {
+                if belt.cut || from.stopped || to.stopped {
+                    speed = 0;
+                }
+                let (from, to) = (&from.stocks[belt.from.1], &to.stocks[belt.to.1]);
+                if from.to.len() > 1 {
+                    shares = true;
+                    speed = speed.min(belt.now + from.may_leave().saturating_sub(from.out));
+                }
+                if to.from.len() > 1 {
+                    shares = true;
+                    speed = speed.min(belt.now + to.may_enter().saturating_sub(to.into));
+                }
+            }
+            speeds.push(speed);
+        }
+        if shares {
+            for site in self.sites.iter_mut().flatten().filter(|site| !site.stopped) {
+                if let Some(work) = &mut site.work {
+                    work.now = work.wanted();
+                }
+            }
+            for (belt, speed) in self.belts.iter_mut().zip(speeds) {
+                if let Some(belt) = belt {
+                    belt.now = speed;
+                }
+            }
+            self.add_up();
+        }
+        shares
     }
 
     /// Notes when the flows can no longer go on.
@@ -150,6 +220,11 @@ impl Production {
         let mut slowed = false;
         let stocks = self.sites[index].as_ref().map_or(0, |s| s.stocks.len());
         for number in 0..stocks {
+            // What it makes comes last. If that is blocked, it also uses less.
+            let number = match side {
+                Side::Into => stocks - 1 - number,
+                Side::Out => number,
+            };
             let Some(site) = &mut self.sites[index] else {
                 break;
             };
@@ -239,8 +314,11 @@ impl Production {
         let made = &site.stocks[work.takes.len()];
         let most = work.most * u64::from(work.makes);
         let full = made.room - made.grains < most && made.out < most;
-        let mut used = site.stocks.iter().zip(&work.takes);
-        let short = used.find(|(stock, count)| stock.into < work.most * u64::from(**count));
+        let used = site.stocks.iter().zip(&work.takes);
+        // Little also flows into a store that is full, so the emptiest is the one that is short.
+        let short = used
+            .filter(|(stock, count)| stock.into < work.most * u64::from(**count))
+            .min_by_key(|(stock, _)| stock.grains);
         Ok(match short {
             Some((stock, _)) if !full => Working::Short(stock.good),
             _ => Working::Blocked,
