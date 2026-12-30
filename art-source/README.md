@@ -84,7 +84,8 @@ These limits keep phones fast. They are guesses until a real phone is measured:
 - One map tile is 4 metres, so a region is 256 metres across.
 - Repaint pack models in the palette before adding them. A model in its original colours is not finished.
 - Name files after what they are in the game, in `snake_case`, such as `landing_pad.glb`.
-- Keep each pack in its own folder, such as `game/art/kenney/`.
+- Keep each pack, or each person's set of work, in its own folder, such as `game/art/kenney/`. Give the folder one row in the credits for each source.
+- Only the art lead changes `palette.gd`, because every model depends on it. Ask if a colour is missing.
 
 | Pack | Author | Licence on its page |
 | --- | --- | --- |
@@ -97,13 +98,13 @@ The licence file inside each download also says CC0.
 ### Repainting a pack model
 
 1. Unpack the packs into folders called `kenney`, `kaykit` and `quaternius`, outside this repository.
-2. Add the model to [`repaint.json`](repaint.json). It pairs each original colour with a palette colour.
+2. Add the model to a file in [`repaint/`](repaint). Each file fills the folder of the same name in `game/art/`, and pairs each original colour with a palette colour.
 3. Run `python3 art-source/repaint.py <that folder>`. It needs numpy and Pillow.
 4. Look at the result in Godot, then add its credits row.
 
 All models share one material and two tiny textures: `palette.png` for paint and `palette_glow.png` for light. The script draws both from `palette.gd`, so run it again after changing a colour, and never edit them by hand.
 
-Colours listed under `glow` in `repaint.json` give off light and show their exact colour in any lighting.
+Colours listed under `glow` give off light and show their exact colour in any lighting.
 
 ## Sound
 

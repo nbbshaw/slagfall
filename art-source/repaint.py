@@ -4,9 +4,10 @@
 Run: python3 art-source/repaint.py <folder holding the unpacked packs>
 
 The folder needs one folder for each pack: kenney, kaykit and quaternius.
-repaint.json lists the models. For each one, every face takes the palette colour
-paired with the listed colour nearest to its original. Faces that point up can
-take the "top" colour instead. Colours listed under "glow" also give off light.
+Each file in art-source/repaint/ lists the models for the folder of the same name
+in game/art/. For each model, every face takes the palette colour paired with the
+listed colour nearest to its original. Faces that point up can take the "top"
+colour instead. Colours listed under "glow" also give off light.
 
 Every model uses one material and two tiny shared textures, palette.png for paint
 and palette_glow.png for light. This script draws both from palette.gd. Run it
@@ -93,8 +94,8 @@ def original_colours(gltf: dict, primitive: dict, uv: np.ndarray, texture: Path)
     return image[(middle[:, 1] * height).astype(int), (middle[:, 0] * width).astype(int)]
 
 
-def repaint(pack: Path, recipe: dict, palette: dict[str, np.ndarray]) -> bytes:
-    path = pack / recipe["source"]
+def repaint(packs: Path, recipe: dict, palette: dict[str, np.ndarray]) -> bytes:
+    path = packs / recipe["source"]
     gltf, data = load(path)
     out = Writer()
     sources = np.array([rgb(colour) for colour in recipe["colours"]])
@@ -114,7 +115,7 @@ def repaint(pack: Path, recipe: dict, palette: dict[str, np.ndarray]) -> bytes:
             faces = read(gltf, data, primitive["indices"]).reshape(-1, 3).astype(int)
             corners = {name: read(gltf, data, i)[faces] for name, i in primitive["attributes"].items()}
             uv = corners.pop("TEXCOORD_0")
-            texture = pack / recipe["texture"] if "texture" in recipe else None
+            texture = packs / recipe["texture"] if "texture" in recipe else None
             if texture is None and gltf.get("images"):
                 texture = path.parent / gltf["images"][0]["uri"]
             before = original_colours(gltf, primitive, uv, texture)
@@ -187,12 +188,12 @@ def main(packs: Path) -> None:
     # A glowing face reads the lower row: black paint, and its colour as light.
     for file, rows in {"palette.png": [colours, black], "palette_glow.png": [black, colours]}.items():
         Image.fromarray(np.array(rows).repeat(4, axis=0).repeat(4, axis=1)).save(ART / file)
-    recipes = json.loads((HERE / "repaint.json").read_text(encoding="utf-8"))
-    for name, recipe in recipes.items():
-        target = ART / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(repaint(packs / target.parent.name, recipe, palette))
-        print(f"{name}: {target.stat().st_size / 1000:.0f} kB")
+    for listed in sorted((HERE / "repaint").glob("*.json")):
+        folder = ART / listed.stem
+        folder.mkdir(parents=True, exist_ok=True)
+        for name, recipe in json.loads(listed.read_text(encoding="utf-8")).items():
+            size = (folder / name).write_bytes(repaint(packs, recipe, palette))
+            print(f"{listed.stem}/{name}: {size / 1000:.0f} kB")
 
 
 if __name__ == "__main__":

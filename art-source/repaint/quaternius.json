@@ -1,0 +1,14 @@
+{
+  "walker.glb": {
+    "source": "quaternius/glTF/Enemy_QuadShell.gltf",
+    "texture": "quaternius/Textures/T_Enemies_BaseColor.png",
+    "colours": {
+      "#b0b0b0": "MACHINE",
+      "#f0f0f0": "MACHINE",
+      "#303030": "ASH_DARK",
+      "#5b565c": "HULL_DARK",
+      "#80747a": "HULL_DARK",
+      "#ffb000": "HULL_LIGHT"
+    }
+  }
+}
