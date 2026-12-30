@@ -51,6 +51,17 @@ func _initialize() -> void:
 	_expect(sim.platform_check(), recording["checksum"], "the recording gives its checksum")
 	_expect(sim.checksum(), before, "the recording leaves the run alone")
 	_expect(before.length(), 16, "a checksum has 16 digits")
+
+	var flat: Dictionary = sim.region()
+	_expect(flat["size"], 64, "a region is 64 tiles wide")
+	_expect(flat["heights"].count(flat["heights"][0]), 64 * 64, "the first land is flat")
+	_expect(sim.start_on_land(-7), "", "a run can start on generated land")
+	var land: Dictionary = sim.region()
+	for part: String in ["heights", "ground", "fall_risk"]:
+		_expect(land[part].size(), 64 * 64, "every tile has its " + part)
+	_expect(typeof(land["heights"]), TYPE_PACKED_INT32_ARRAY, "heights are packed")
+	_expect(land["heights"] == flat["heights"], false, "generated land is not flat")
+	_expect(sim.advance(1500).size() > 0, true, "the run plays on that land")
 	print("Failed bridge checks: %d" % _failed)
 	quit(1 if _failed else 0)
 

@@ -118,37 +118,89 @@ func tap(point: Vector3, to_screen: Callable) -> bool:
 	if _snapshot.is_empty():
 		return false
 	var at := Ground.to_units(point)
+	var tapped: Vector2 = to_screen.call(point)
+	var target := {}
+	match choice:
+		Choice.SHIELD:
+			target = _tapped_with_shield(tapped, to_screen)
+		Choice.CREW:
+			target = _tapped_with_crew(at, tapped, to_screen)
+		Choice.NOTHING:
+			target = _tapped_with_nothing(tapped, to_screen)
+	return pick(target if not target.is_empty() else {"kind": "place", "id": 0, "x": at.x, "y": at.y})
+
+
+## Chooses a thing or a place, or gives the order it stands for, depending on what is chosen
+## already. A target has an `x`, a `y`, an `id`, and a `kind`, which is pad, crew, shield,
+## pile, zone or place. Returns false when it chose or ordered nothing.
+func pick(target: Dictionary) -> bool:
+	if _snapshot.is_empty():
+		return false
 	match choice:
 		Choice.NEW_SHIELD:
 			clear()
-			_give({"type": "build_shield", "x": at.x, "y": at.y})
-			return true
+			_give({"type": "build_shield", "x": target.x, "y": target.y})
 		Choice.SHIELD:
-			_tap_with_shield(at, to_screen.call(point), to_screen)
-			return true
+			_pick_with_shield(target)
 		Choice.CREW:
-			_tap_with_crew(at, to_screen.call(point), to_screen)
-			return true
-	return _tap_with_nothing(to_screen.call(point), to_screen)
+			_pick_with_crew(target)
+		_:
+			return _pick_with_nothing(target)
+	return true
 
 
-func _tap_with_shield(at: Vector2i, tapped: Vector2, to_screen: Callable) -> void:
+func _pick_with_shield(target: Dictionary) -> void:
 	var shield := chosen
-	var crew := _nearest(_crews_in_sight(), tapped, to_screen, ORDER_REACH)
-	if not _nearest([_find(_snapshot.shields, shield)], tapped, to_screen, ORDER_REACH).is_empty():
+	if target.kind == "shield" and target.id == shield:
 		clear()
 		notice_wanted.emit(tr("screen.shield.stays"))
-	elif not crew.is_empty():
-		toggle_crew(crew.id)
+	elif target.kind == "crew":
+		toggle_crew(target.id)
 	else:
 		clear()
-		_give({"type": "move_shield", "shield": shield, "x": at.x, "y": at.y})
+		_give({"type": "move_shield", "shield": shield, "x": target.x, "y": target.y})
+
+
+func _pick_with_crew(target: Dictionary) -> void:
+	match target.kind:
+		"pad":
+			shelter()
+		"pile":
+			_order_crew({"type": "gather", "pile": target.id})
+		"shield":
+			_order_crew({"type": "repair_shield", "shield": target.id})
+		"crew":
+			toggle_crew(target.id)
+		_:
+			_order_crew({"type": "move_crew", "x": target.x, "y": target.y})
+
+
+func _pick_with_nothing(target: Dictionary) -> bool:
+	match target.kind:
+		"crew":
+			toggle_crew(target.id)
+		"shield":
+			_choose(Choice.SHIELD, target.id)
+			notice_wanted.emit(tr("screen.shield.tap_to_move"))
+		"pile":
+			var pile := _find(_snapshot.piles, target.id)
+			notice_wanted.emit(tr("screen.refused.no_such_pile") if pile.is_empty() else _describe(pile))
+		_:
+			return false
+	return true
+
+
+func _tapped_with_shield(tapped: Vector2, to_screen: Callable) -> Dictionary:
+	var shield := _nearest([_find(_snapshot.shields, chosen)], tapped, to_screen, ORDER_REACH)
+	if not shield.is_empty():
+		return _target("shield", shield)
+	return _target("crew", _nearest(_crews_in_sight(), tapped, to_screen, ORDER_REACH))
 
 
 ## Metal comes before a crew at work on it, so that a second crew can join in. The pad
 ## comes before a shield on it, and before metal too while slag threatens, so that a tap
 ## there brings the crew to safety.
-func _tap_with_crew(at: Vector2i, tapped: Vector2, to_screen: Callable) -> void:
+func _tapped_with_crew(at: Vector2i, tapped: Vector2, to_screen: Callable) -> Dictionary:
 	var pile := _nearest(_snapshot.piles, tapped, to_screen, ORDER_REACH)
 	var shield := _nearest(_snapshot.shields, tapped, to_screen, ORDER_REACH)
 	var others := _crews_in_sight().filter(func(crew: Dictionary) -> bool: return crew.id != chosen)
@@ -157,19 +209,16 @@ func _tap_with_crew(at: Vector2i, tapped: Vector2, to_screen: Callable) -> void:
 	var on_pad: bool = Vector2(at.x - pad.x, at.y - pad.y).length() <= pad.radius
 	var danger: bool = _snapshot.phase in ["warning", "fall"]
 	if on_pad and (danger or pile.is_empty()):
-		shelter()
-	elif not pile.is_empty():
-		_order_crew({"type": "gather", "pile": pile.id})
-	elif not shield.is_empty():
-		_order_crew({"type": "repair_shield", "shield": shield.id})
-	elif not other.is_empty():
-		toggle_crew(other.id)
-	else:
-		_order_crew({"type": "move_crew", "x": at.x, "y": at.y})
+		return _target("pad", pad)
+	if not pile.is_empty():
+		return _target("pile", pile)
+	if not shield.is_empty():
+		return _target("shield", shield)
+	return _target("crew", other)
 
 
 ## A shield comes before a crew standing at it, because a crew also has its button.
-func _tap_with_nothing(tapped: Vector2, to_screen: Callable) -> bool:
+func _tapped_with_nothing(tapped: Vector2, to_screen: Callable) -> Dictionary:
 	var crew := _nearest(_crews_in_sight(), tapped, to_screen, REACH)
 	var shield := _nearest(_snapshot.shields, tapped, to_screen, REACH)
 	if not _nearest(_snapshot.shields, tapped, to_screen, ORDER_REACH).is_empty():
@@ -177,16 +226,15 @@ func _tap_with_nothing(tapped: Vector2, to_screen: Callable) -> bool:
 	var pile := _nearest(_snapshot.piles, tapped, to_screen, REACH)
 	var closest := _nearest([crew, shield, pile].filter(
 			func(thing: Dictionary) -> bool: return not thing.is_empty()), tapped, to_screen, REACH)
-	if closest.is_empty():
-		return false
-	if closest == crew:
-		toggle_crew(crew.id)
-	elif closest == shield:
-		_choose(Choice.SHIELD, shield.id)
-		notice_wanted.emit(tr("screen.shield.tap_to_move"))
-	else:
-		notice_wanted.emit(_describe(pile))
-	return true
+	var kind := "crew" if closest == crew else "shield" if closest == shield else "pile"
+	return _target(kind, closest)
+
+
+## Something from the snapshot as a target, or nothing for nothing.
+func _target(kind: String, thing: Dictionary) -> Dictionary:
+	if thing.is_empty():
+		return {}
+	return {"kind": kind, "id": thing.get("id", 0), "x": thing.x, "y": thing.y}
 
 
 ## What a pile holds, and what cooling will soon take from it.

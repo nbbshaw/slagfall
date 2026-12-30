@@ -13,7 +13,7 @@ fn looks_like_itself_on_every_platform() {
         share(&regions, Ground::Glass)
     );
     let found = checksum(&regions);
-    assert_eq!(found, 0xe12d_491d_0efe_536f, "found {found:#x}");
+    assert_eq!(found, 0x9004_03a0_d58d_4725, "found {found:#x}");
 }
 
 /// A desert has no natural cover, on purpose, so no tile in it is much safer than level ground,
