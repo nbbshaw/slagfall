@@ -17,10 +17,19 @@ var clear_part: Callable = DisplayServer.get_display_safe_area
 var keyboard_height: Callable = DisplayServer.virtual_keyboard_get_height
 
 
-func _ready() -> void:
-	set_process(DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD))
+## This comes before anything inside is ready. So the margins are set first, also when a phone
+## is turned, and panels that measure their `room` find the new one.
+func _enter_tree() -> void:
 	get_window().size_changed.connect(_fit_screen)
 	_fit_screen()
+
+
+func _exit_tree() -> void:
+	get_window().size_changed.disconnect(_fit_screen)
+
+
+func _ready() -> void:
+	set_process(DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD))
 
 
 ## While the on-screen keyboard would cover the box being typed in, everything moves up.

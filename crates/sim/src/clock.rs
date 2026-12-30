@@ -8,13 +8,16 @@ use crate::sim::Sim;
 use crate::{EventKind, Outcome, Phase, Rules, STEPS_PER_SECOND};
 
 /// Raise this when what a save holds of this feature changes shape.
-pub(crate) const VERSION: u32 = 1;
+pub(crate) const VERSION: u32 = 2;
 
 /// The numbers in `game/data/phases.json`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PhaseRules {
     pub calm_seconds: u32,
+    /// The calm before the first fall. As long as the others if left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_calm_seconds: Option<u32>,
     pub warning_seconds: u32,
     pub fall_seconds: u32,
     pub salvage_seconds: u32,
@@ -23,6 +26,8 @@ pub struct PhaseRules {
 impl PhaseRules {
     pub(crate) fn check(&self) -> Result<(), String> {
         in_range("calm_seconds", self.calm_seconds, 1, 3600)?;
+        let first = self.first_calm_seconds.unwrap_or(self.calm_seconds);
+        in_range("first_calm_seconds", first, 1, 3600)?;
         in_range("warning_seconds", self.warning_seconds, 1, 3600)?;
         in_range("fall_seconds", self.fall_seconds, 1, 3600)?;
         in_range("salvage_seconds", self.salvage_seconds, 1, 3600)?;
@@ -66,7 +71,9 @@ impl PhaseRules {
             Phase::Fall => falling,
             Phase::Salvage => cycle,
         };
-        (cycle * (fall - 1) + into_cycle) * STEPS_PER_SECOND
+        let first = self.first_calm_seconds.unwrap_or(calm);
+        // Every phase of the run follows the first calm, so each moves by the same time.
+        (cycle * (fall - 1) + into_cycle - calm + first) * STEPS_PER_SECOND
     }
 }
 

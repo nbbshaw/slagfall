@@ -53,6 +53,23 @@ func draw(part_step: float) -> void:
 	_part_step = part_step
 	for crew: CrewShape in _crews.values():
 		crew.draw(part_step)
+	_spread_labels()
+
+
+## Keeps the words that a player decides by from covering each other. Crews outside the pad
+## are left out, because their numbers would push the others about as they walk.
+func _spread_labels() -> void:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null or _pad == null:
+		return
+	var labels: Array = _crews.values().filter(func(crew: CrewShape) -> bool: return crew.sheltered).map(
+			func(crew: CrewShape) -> MapLabel: return crew.number)
+	labels += _shields.values().map(func(shield: ShieldShape) -> MapLabel: return shield.label)
+	labels.append(_pad_label)
+	labels += _zones.values().map(func(zone: Node) -> Node: return zone.get_child(0))
+	labels += _piles.values().map(func(pile: Node) -> Node: return pile.get_child(0)).filter(
+			func(label: Node) -> bool: return not label.get_meta("metal_only", true))
+	MapLabel.spread(labels, camera)
 
 
 ## Forgets everything drawn, for a new run.
@@ -180,7 +197,7 @@ func _show_pad(pad: Dictionary) -> void:
 		_pad.add_child(_new_pad(radius))
 		_pad_label = MapLabel.new("", 0.8)
 		# Below the middle, clear of a shield on the pad and of the crews in it.
-		_pad_label.offset.y = -40.0
+		_pad_label.home.y = -40.0
 		_pad.add_child(_pad_label)
 		add_child(_pad)
 	_pad_label.text = tr("screen.map.pad").format({"health": pad.health})
@@ -250,8 +267,6 @@ func _new_zone(zone: Dictionary) -> Node3D:
 	var drawn := _zone_ring(at, zone.radius / Ground.UNITS_PER_METRE, 0.12 * zone.likely_size, false)
 	drawn.position = at + Vector3.UP * ZONE_HEIGHT
 	var words := MapLabel.new(tr("screen.map.size.%d" % zone.likely_size), 1.0)
-	# Each a line lower, because landing zones often overlap.
-	words.offset.y = -36.0 * ((zone.zone - 1) % 3)
 	drawn.add_child(words)
 	# How far from the ring's centre a crew is usually hurt.
 	var reach: float = (zone.radius + zone.blast_radius) / Ground.UNITS_PER_METRE
