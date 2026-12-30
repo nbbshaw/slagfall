@@ -51,8 +51,9 @@ pub(crate) struct Spot {
     pub point: [i64; 3],
     /// Which region it is in, as [`crate::PlanetSize::index`] gives it.
     pub region: usize,
-    /// Half tiles right of and below the middle of that region, on its own map. Within 8 tiles
-    /// of an edge the land must not depend on this or on `region`, because neighbours share it.
+    /// Half tiles right of and below the middle of that region, on its own map. On an edge of the
+    /// region the land must not depend on this or on `region`, because the neighbour works out the
+    /// same place with its own. Slag seas come closest: they use them up to 3 tiles from an edge.
     pub from_middle: [i64; 2],
     /// Hills up to 1200 high and about 32 tiles across. All kinds share them, so that land
     /// carries on over a border.
