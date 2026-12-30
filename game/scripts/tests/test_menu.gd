@@ -25,8 +25,8 @@ func test_menu_is_off_for_playtests() -> void:
 	var plain: Main = load("res://scenes/main.tscn").instantiate()
 	tree.root.add_child(plain)
 	_check(plain.screen is RegionScreen, "with the menu off, the game starts on the region screen")
-	for button: String in ["Settings", "Menu"]:
-		_check(not plain.screen.find_child(button, true, false).visible, "there is no %s button" % button)
+	_check(not plain.screen.find_child("Menu", true, false).visible, "there is no Menu button")
+	_check(plain.screen.find_child("Settings", true, false).visible, "the settings can be reached without the menu")
 	plain.free()
 	Main.with_menu = true
 
@@ -109,6 +109,21 @@ func test_menu_screens_fit_phones() -> void:
 	TextSize.apply(tree, 1.0)
 
 
+## The same phones as test_layout.gd: a camera along one edge, and round corners.
+func test_menu_clear_of_cameras_and_corners() -> void:
+	for page: String in ["menu", "credits", "settings"]:
+		if page == "credits":
+			(_menu_part("Credits") as Button).pressed.emit()
+		elif page == "settings":
+			_main.open_settings()
+		await _frames()
+		var shown: Node = {"menu": _main.screen, "credits": _credits(), "settings": _main.settings}[page]
+		await _check_clear(shown, page)
+		if page != "menu":
+			shown.emit_signal("closed")
+			await _frames()
+
+
 func test_leaving_a_run() -> void:
 	await _open_run()
 	_check(_main.screen is RegionScreen, "a new run opens the region screen")
@@ -124,6 +139,7 @@ func test_leaving_a_run() -> void:
 	await _frames()
 	_check(_main.screen == screen and screen._leave != null and _sim.paused, "the game asks before a run is lost")
 	await _check_fits(screen._leave, "the question")
+	await _check_clear(screen._leave, "the question")
 	await _press_key(KEY_ESCAPE)
 	await _frames()
 	_check(screen._leave == null and hud.visible and not _sim.paused, "the run goes on")
@@ -168,6 +184,42 @@ func _check_fits(page: Node, what: String) -> void:
 			var rect := control.get_global_rect()
 			_check(rect.position.x >= 0 and rect.end.x <= area.end.x, "%s is not cut off: %s" % [control.name, what])
 			_check(not tr(control.text).begins_with("menu."), "%s shows words: %s" % [control.text, what])
+
+
+func _check_clear(page: Node, what: String) -> void:
+	var area: SafeArea = page.get_node("SafeArea")
+	var old_size := tree.root.size
+	var old_clear := area.clear_part
+	area.on_phone = true
+	for size: Vector2i in [Vector2i(400, 890), Vector2i(890, 400), Vector2i(360, 640), Vector2i(640, 360)]:
+		var upright := size.y > size.x
+		var clear := Rect2i(Vector2i.ZERO, size).grow_side(SIDE_TOP if upright else SIDE_LEFT, -45)
+		area.clear_part = func() -> Rect2i: return clear
+		tree.root.size = size
+		area._fit_screen()
+		await _frames()
+		var straight := tree.root.get_visible_rect().grow(-SafeArea.CORNER)
+		for part: Control in page.find_children("*", "Control", true, false):
+			if not part.is_visible_in_tree() or not (part is Button or part is Label or part is Slider):
+				continue
+			var rect := part.get_global_rect()
+			var parent := part.get_parent()
+			while parent != page:
+				if parent is ScrollContainer:
+					rect = rect.intersection(parent.get_global_rect())
+				parent = parent.get_parent()
+			# Scrolled out of view.
+			if not rect.has_area():
+				continue
+			_check(Rect2(clear).encloses(rect), "%s is clear of the camera: %s at %s" % [part.name, what, size])
+			for corner: Vector2 in [rect.position, rect.end, Vector2(rect.position.x, rect.end.y), Vector2(rect.end.x, rect.position.y)]:
+				var off := (corner - corner.clamp(straight.position, straight.end)).length()
+				_check(off <= SafeArea.CORNER, "%s is clear of the corners: %s at %s" % [part.name, what, size])
+	area.on_phone = false
+	area.clear_part = old_clear
+	tree.root.size = old_size
+	area._fit_screen()
+	await _frames()
 
 
 func _words(page: Node) -> String:

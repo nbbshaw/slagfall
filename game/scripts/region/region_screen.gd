@@ -3,6 +3,7 @@ extends Node3D
 ## The screen for one region. Connects the simulation, the map, the orders and the panels.
 
 signal screen_wanted(id: StringName)
+## The player wants the settings, which lie on top of this screen.
 signal settings_wanted
 
 const LEAVE := "res://scenes/menu/leave_screen.tscn"

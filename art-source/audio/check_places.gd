@@ -15,8 +15,12 @@ func _initialize() -> void:
 	_check(not snapshot.is_empty(), "the example snapshot was found")
 	_check_files()
 	await _check_work(snapshot)
-	await _check_pad(snapshot)
+	_check_crowd(snapshot)
+	_check_pad(snapshot)
+	_check_shields(snapshot)
+	_check_slag(snapshot)
 	await _check_wind()
+	await _check_variety(snapshot)
 	_check_new_run(snapshot)
 	_places.queue_free()
 	# The audio thread needs a moment to let go of what was playing.
@@ -41,25 +45,33 @@ func _example_snapshot() -> Dictionary:
 	return {}
 
 
+## Every file can be played, and every sound the script can ask for has at least two versions.
 func _check_files() -> void:
-	var used: Array[String] = ["wind_open", "wind_canyon", "pad_hum", "pad_hum_hurt"]
+	var used: Array[String] = ["pad_hum", "pad_hum_hurt", "shield_hum", "slag_hot"]
 	used.append_array(PlaceSound.WORK.values())
-	for file in ResourceLoader.list_directory("res://audio/places"):
-		if file.get_extension() == "ogg":
-			_check(file.get_basename() in used, "%s is used" % file)
+	for land in PlaceSound.LANDS:
+		used.append("wind_" + land)
+	for sound in PlaceSound._versions:
+		_check(sound in used, "%s is used" % sound)
 	for sound in used:
-		_check(ResourceLoader.exists("res://audio/places/%s.ogg" % sound), "%s has a file" % sound)
+		_check(PlaceSound._versions.get(sound, 0) >= 2, "%s has versions" % sound)
+		for version in range(1, PlaceSound._versions.get(sound, 0) + 1):
+			_check(ResourceLoader.exists("res://audio/places/%s_%d.ogg" % [sound, version]), "%s has a version %d" % [sound, version])
 
 
-## A snapshot with one crew, changed as given.
+## A snapshot with one crew, changed as given, and nothing else that sounds but the pad.
 func _with_crew(snapshot: Dictionary, change: Dictionary) -> Dictionary:
-	return snapshot.merged({"crews": [snapshot.crews[0].merged(change, true)]}, true)
+	return snapshot.merged({"crews": [snapshot.crews[0].merged(change, true)], "shields": [], "piles": []}, true)
 
 
-## Runs the fades at once instead of waiting for them. A removed loop goes at the end of the frame.
+## Runs the fades at once instead of waiting for them.
 func _settle() -> void:
 	_places._process(PlaceSound.FADE_SECONDS)
 	await process_frame
+
+
+func _count(kind: String) -> int:
+	return _places._loops.keys().filter(func(key: String) -> bool: return key.begins_with(kind)).size()
 
 
 func _check_work(snapshot: Dictionary) -> void:
@@ -68,15 +80,15 @@ func _check_work(snapshot: Dictionary) -> void:
 	await _settle()
 	_check(_places.target("work_gather 1") == 1.0, "a crew gathering is heard")
 	var crew: Dictionary = gathering.crews[0]
-	_check(_places._loops["work_gather 1"].position == Ground.to_world(crew.x, crew.y), "the sound is where the crew is")
-	_check(_places._loops["work_gather 1"].playing, "the sound plays")
-	var count := _places._loops.size()
+	var site: PlaceSound.Loop = _places._loops["work_gather 1"]
+	_check(site.player.position == Ground.to_world(crew.x, crew.y), "the sound is where the crew is")
+	_check(site.player.playing and site.level == 1.0, "the sound plays")
 	_places.follow(gathering)
-	_check(_places._loops.size() == count, "the same snapshot twice changes nothing")
+	_check(_places._loops["work_gather 1"] == site and _places._leaving.is_empty(), "the same snapshot twice changes nothing")
 
 	_places.set_paused(true)
 	await _settle()
-	_check(_places._levels["work_gather 1"] == 0.0, "work is silent while paused")
+	_check(site.level == 0.0 and site.player.stream_paused, "work is silent while paused")
 	_places.follow(gathering)
 	_check(_places.target("work_gather 1") == 0.0, "and stays silent when an order is given while paused")
 	_places.set_paused(false)
@@ -84,23 +96,34 @@ func _check_work(snapshot: Dictionary) -> void:
 
 	_places.follow(_with_crew(snapshot, {"id": 1, "task": "repair_pad"}))
 	_check(_places.target("work_repair 1") == 1.0, "a repair is heard")
+	_check(_places.target("work_gather 1") == 0.0, "and the old job is not")
 	await _settle()
-	_check("work_gather 1" not in _places._loops, "the old job has faded out")
+	_check(_places._leaving.is_empty() and not is_instance_valid(site.player), "the old job has faded out")
 	_places.follow(_with_crew(snapshot, {"id": 1, "task": "gather", "target_x": 1}))
-	_check(_places.target("work_gather 1") == 0.0, "a crew on its way makes no work sound")
+	_check(_count("work") == 0, "a crew on its way makes no work sound")
 	_places.follow(_with_crew(snapshot, {"id": 1, "task": "shelter"}))
-	await _settle()
-	_check("work_repair 1" not in _places._loops, "a sheltering crew makes no work sound")
+	_check(_count("work") == 0, "a sheltering crew makes no work sound")
+	_places.follow(gathering.merged({"outcome": "survived"}, true))
+	_check(_count("work") == 0, "work ends with the run")
 
+
+func _check_crowd(snapshot: Dictionary) -> void:
+	var camera := Camera3D.new()
+	root.add_child(camera)
+	camera.make_current()
 	var crowd := []
 	for id in range(1, 40):
-		crowd.append(crew.merged({"id": id}, true))
-	_places.follow(snapshot.merged({"crews": crowd}, true))
-	var sites := _places._loops.keys().filter(func(loop: String) -> bool: return loop.begins_with("work"))
-	_check(sites.size() == PlaceSound.MOST_SITES, "a crowd of crews is limited")
-	_places.follow(gathering.merged({"outcome": "survived"}, true))
-	await _settle()
-	_check(_places.target("work_gather 1") == 0.0, "work ends with the run")
+		# Ten metres apart. The camera stands at the far end.
+		crowd.append(snapshot.crews[0].merged({"id": id, "task": "gather", "x": 640 * id, "target_x": 640 * id, "y": 0, "target_y": 0}, true))
+	var many := snapshot.merged({"crews": crowd}, true)
+	camera.position = Ground.to_world(640 * 39, 0)
+	_places.follow(many)
+	_check(_count("work") == PlaceSound.MOST_OF_A_KIND, "a crowd of crews is limited")
+	_check("work_gather 39" in _places._loops and "work_gather 1" not in _places._loops, "to the closest ones")
+	camera.position = Ground.to_world(0, 0) + Vector3.UP * (PlaceSound.FAR + 1.0)
+	_places.follow(many)
+	_check(_count("work") == 0, "nothing far beyond hearing plays")
+	camera.free()
 
 
 func _check_pad(snapshot: Dictionary) -> void:
@@ -109,24 +132,70 @@ func _check_pad(snapshot: Dictionary) -> void:
 		_places.follow(snapshot.merged({"pad": snapshot.pad.merged({"health": case[0], "max_health": 100}, true)}, true))
 		_check(_places.target("pad_hum") == case[1] and _places.target("pad_hum_hurt") == case[2],
 				"the hum fits a pad with %d health" % case[0])
-	await _settle()
-	_check(_places._loops.pad_hum_hurt.stream_paused, "a silent loop is paused")
+
+
+func _check_shields(snapshot: Dictionary) -> void:
+	# Health, the step it is ready, and whether it should hum at step 2100.
+	for case: Array in [[30, 1750, true], [30, 2100, true], [30, 2101, false], [0, 1750, false]]:
+		var shield: Dictionary = snapshot.shields[0].merged({"id": 1, "health": case[0], "ready_at_step": case[1]}, true)
+		_places.follow(snapshot.merged({"step": 2100, "shields": [shield]}, true))
+		_check(("shield_hum 1" in _places._loops) == case[2], "only a shield that protects hums: %s" % [case])
+
+
+func _check_slag(snapshot: Dictionary) -> void:
+	var last := INF
+	for heat in [3, 2, 1]:
+		_places.follow(snapshot.merged({"piles": [snapshot.piles[0].merged({"id": 1, "heat": heat}, true)]}, true))
+		var loud := _places.target("slag_hot 1")
+		_check(loud > 0.0 and loud < last, "slag is quieter at each step of heat, at %d" % heat)
+		last = loud
+	_places.follow(snapshot.merged({"piles": [snapshot.piles[0].merged({"id": 1, "heat": 0}, true)]}, true))
+	_check("slag_hot 1" not in _places._loops, "cold slag is silent")
 
 
 func _check_wind() -> void:
 	await _settle()
-	_check(_places._levels.wind_open == 1.0 and _places._levels.wind_canyon == 0.0, "open land by default")
-	_places.enclosed = 1.0
+	_check(_places._loops.wind.sound == "wind_open" and _places._loops.wind.level == 1.0, "open land by default")
+	for land in PlaceSound.LANDS:
+		_places.land = land
+		_check(_places._loops.wind.sound == "wind_" + land and _places._loops.wind.player.playing, "%s has its own wind" % land)
+	_places.land = "open"
 	await _settle()
-	_check(_places._levels.wind_open == 0.0 and _places._levels.wind_canyon == 1.0, "canyon wind between walls")
-	_check(not _places._loops.wind_canyon.stream_paused and _places._loops.wind_canyon.playing, "and it plays")
-	_places.enclosed = 0.0
+	_check(_places._leaving.is_empty(), "the other winds have died down")
+
+
+## Over ten minutes the wind and pad change to other versions, and stay as loud while they do.
+func _check_variety(snapshot: Dictionary) -> void:
+	_places.follow(_with_crew(snapshot, {"task": "idle"}))
+	await _settle()
+	for key: String in ["wind", "pad_hum"]:
+		var heard := {}
+		var changes := 0
+		var before := 0
+		var steady := true
+		for second in 600:
+			_places._process(1.0)
+			var version: int = _places._loops[key].version
+			if before != 0 and version != before:
+				changes += 1
+			before = version
+			heard[version] = true
+			var power: float = _places._loops[key].level
+			for loop in _places._leaving:
+				if loop.sound == _places._loops[key].sound:
+					power += loop.level
+			steady = steady and absf(power - 1.0) < 0.01
+		_check(heard.size() > 1 and changes >= 5, "%s changes over time" % key)
+		_check(steady, "%s stays as loud while it changes" % key)
+	for last in range(1, 5):
+		for turn in 20:
+			_check(PlaceSound._other_version("wind_open", last) != last, "a version never follows itself")
 
 
 func _check_new_run(snapshot: Dictionary) -> void:
 	_places.follow(snapshot)
 	_places.set_paused(true)
 	_places.clear()
-	_check(_places._loops.keys() == ["wind_open", "wind_canyon"], "a new run keeps only the wind")
+	_check(_places._loops.keys() == ["wind"], "a new run keeps only the wind")
 	_places.follow(_with_crew(snapshot, {"id": 1, "task": "gather"}))
 	_check(_places.target("work_gather 1") == 1.0, "and is not paused")
