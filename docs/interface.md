@@ -6,6 +6,7 @@ The game shows one screen at a time. `game/scenes/main.tscn` only switches betwe
 | --- | --- |
 | Screen switcher | `game/scripts/main.gd` |
 | The region screen, with its map, panels and orders | `game/scenes/region/`, `game/scripts/region/` |
+| The planet as a globe, and the zoom into a region. Nothing opens it before milestone 3 | `game/scenes/globe/`, `game/scripts/globe/` |
 | What every screen shares: theme, safe area, text size, motion | `game/scenes/ui/`, `game/scripts/ui/` |
 | Words | `game/text/` |
 | Tests | `game/scripts/tests/` |

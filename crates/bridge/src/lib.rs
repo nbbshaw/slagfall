@@ -1,5 +1,6 @@
 //! The library that Godot loads. It only passes calls through: game rules belong in `crates/sim`.
 
+mod planet;
 mod sim;
 
 /// The one entry point Godot calls. Everything else in this crate stays free of unsafe code.

@@ -1,0 +1,406 @@
+extends SceneTree
+## Plays the globe screen with real input events, on real planets and on a stand-in that fails.
+## Run: godot --headless --path game --script res://scripts/tests/globe_tests.gd
+
+const SCREEN := "res://scenes/globe/globe_screen.tscn"
+const TIME_LIMIT := 60.0
+const MIDDLE := Vector2(640, 360)
+
+var _failed := 0
+var _reached_end := false
+var _errors := ErrorCounter.new()
+var _screen: GlobeScreen
+var _opened: Array[Dictionary] = []
+
+
+## A planet whose work fails, or never ends.
+class StuckPlanet:
+	extends RefCounted
+	var real: Object = ClassDB.instantiate(&"SlagfallPlanet")
+	var answer := {}
+	func start(planet_seed: String, size: int) -> String: return real.start(planet_seed, size)
+	func facts() -> Dictionary: return real.facts()
+	func region_towards(direction: Vector3) -> int: return real.region_towards(direction)
+	func region_frame(region: int) -> Transform3D: return real.region_frame(region)
+	func start_region(_region: int) -> bool: return true
+	func poll() -> Dictionary:
+		var now := answer
+		answer = {}
+		return now
+
+
+## Counts script errors anywhere in the game while the tests run.
+class ErrorCounter:
+	extends Logger
+	var count := 0
+	func _log_error(_function: String, _file: String, _line: int, _code: String, _rationale: String,
+			_editor_notify: bool, error_type: int, _backtraces: Array[ScriptBacktrace]) -> void:
+		if error_type == ERROR_TYPE_SCRIPT:
+			count += 1
+
+
+func _initialize() -> void:
+	create_timer(TIME_LIMIT).timeout.connect(_give_up)
+	OS.add_logger(_errors)
+	# The window only accepts a size once it is running.
+	await process_frame
+	root.size = Vector2i(1280, 720)
+	var tests: Array[Callable] = [
+		_test_texts, _test_choosing, _test_list, _test_zoom_is_smooth, _test_turning_back, _test_leaving_outwards,
+		_test_buttons_do_it_all, _test_keys, _test_far_side_is_hidden, _test_reduced_motion, _test_failures, _test_no_library,
+	]
+	for test in tests:
+		_reached_end = false
+		await test.call()
+		# A script error stops a test early without any other sign.
+		_check(_reached_end, "%s ran to its end" % test.get_method())
+		if _screen != null:
+			_screen.queue_free()
+			_screen = null
+	_check(_errors.count == 0, "no script errors, not %d" % _errors.count)
+	print("Failed checks: %d" % _failed)
+	quit(1 if _failed else 0)
+
+
+func _test_texts() -> void:
+	await _open(1)
+	var source := FileAccess.get_file_as_string("res://../crates/planet/src/planet.rs")
+	var kinds := source.get_slice("pub enum RegionKind {", 1).get_slice("\n}", 0)
+	var numbers := RegEx.create_from_string("(?m)^    \\w+ = (\\d+),").search_all(kinds).size()
+	_check(numbers == GlobeHud.KINDS.size(), "every kind of region has a name")
+	for key: String in GlobeHud.KINDS + ["globe.kind.unknown"] as Array[String]:
+		_check(TranslationServer.translate(key) != key, "%s has a text" % key)
+	for button: Button in _screen.find_children("*", "Button", true, false):
+		_check(not tr(button.text).begins_with("globe."), "%s shows its text" % button.name)
+		_check(button.focus_mode != Control.FOCUS_NONE, "%s can take focus" % button.name)
+		_check(not button.visible or button.size.y >= 48.0, "%s is large enough to touch" % button.name)
+	_check(Main.SCREENS[&"globe"] == SCREEN, "the game knows the screen")
+	TextSize.apply(self, 2.0)
+	root.size = Vector2i(640, 360)
+	await _frames(3)
+	for button: Button in _screen.find_children("*", "Button", true, false):
+		if button.is_visible_in_tree():
+			_check(root.get_visible_rect().encloses(button.get_global_rect()), "%s is on a small screen with large text" % button.name)
+	TextSize.apply(self, 1.0)
+	root.size = Vector2i(1280, 720)
+	await _frames(2)
+	_reached_end = true
+
+
+func _test_choosing() -> void:
+	await _open(2)
+	var landing: int = _screen._link.facts.landing_region
+	_check(_button("Enter").disabled, "there is nowhere to go before choosing")
+	await _tap(MIDDLE)
+	_check(_screen._chosen == landing, "the globe starts over the landing region, and a tap chooses it")
+	_check(_text("Title").contains(str(landing + 1)), "its name is shown")
+	_check(_text("About").contains(tr("globe.first_landing")), "and that the player lands there")
+	_check(not _button("Enter").disabled, "and it can be entered")
+
+	await _tap(Vector2(5, 300))
+	_check(_screen._chosen == landing, "a tap on the sky changes nothing")
+	_check(_screen.mode == GlobeScreen.Mode.GLOBE, "and opens nothing")
+
+	var before := _screen._globe_camera.position
+	await _touch(MIDDLE, true)
+	await _slide(MIDDLE + Vector2(200, 0))
+	await _touch(MIDDLE + Vector2(200, 0), false)
+	_check(_screen._globe_camera.position.distance_to(before) > 50.0, "a drag turns the globe")
+	_check(_screen._chosen == landing, "and chooses nothing")
+	await _tap(MIDDLE)
+	var other := _screen._chosen
+	_check(other != landing, "another region is in the middle now")
+	await _frames(120)
+	var above: Vector3 = _screen._link.region_frame(other).basis.y
+	_check(_screen._globe_camera.position.normalized().angle_to(above) < 0.02, "the globe turns to what was chosen")
+
+	await _tap(MIDDLE)
+	_check(_screen.mode == GlobeScreen.Mode.ZOOMING, "a second tap goes there")
+	await _arrive()
+	_check(_opened.size() == 1 and _opened[0].index == other, "and says so on arrival")
+	_check(_opened[0].seed == "1" and _opened[0].size == 2, "with the planet it is on")
+	_reached_end = true
+
+
+func _test_list() -> void:
+	await _open(3)
+	_check(not _screen._hud._list.visible, "the list starts closed")
+	await _press("ShowList")
+	_check(_screen._hud._list.visible, "a button opens it")
+	var rows := _screen._hud._rows
+	_check(rows.size() == 54, "it has every region")
+	_check(rows[53].text.contains("54"), "each one says which it is")
+	rows[53].pressed.emit()
+	_check(_screen._chosen == 53 and rows[53].button_pressed, "it chooses like a tap")
+	rows[7].pressed.emit()
+	_check(rows[7].button_pressed and not rows[53].button_pressed, "only one is chosen")
+	_check(_screen._hud._enter.disabled == false, "and the button can take you there")
+	_reached_end = true
+
+
+## The camera may not jump, not even where the map camera takes over.
+func _test_zoom_is_smooth() -> void:
+	for size: int in [1, 4]:
+		await _open(size)
+		_screen.open_region(_screen._link.facts.landing_region)
+		var last := _eye()
+		var steepest := 0.0
+		var step := 0.0
+		while _screen.mode == GlobeScreen.Mode.ZOOMING:
+			# Even steps of time, so that a slow computer changes nothing.
+			_screen._process(1.0 / 60.0)
+			await process_frame
+			var now := _eye()
+			# Relative to the height, because far away the same step looks smaller.
+			step = last.origin.distance_to(now.origin) / _screen._region_camera.distance()
+			steepest = maxf(steepest, last.basis.get_rotation_quaternion().angle_to(now.basis.get_rotation_quaternion()))
+			last = now
+		_check(step < 0.02, "size %d hands over without a jump, not %.3f" % [size, step])
+		_check(steepest < 0.1, "size %d never turns suddenly, not %.3f" % [size, steepest])
+		var pad: Vector3 = _screen._region_camera.target()
+		_check(_screen._region_camera.position.distance_to(pad) - _screen._region_camera.distance() < 0.01, "size %d ends over the landing site" % size)
+		_check(_screen.get_viewport().get_camera_3d() == _screen._region_camera, "size %d ends with the map camera" % size)
+
+		var corner: Vector3 = _screen._view._land.global_transform.origin
+		_check(Vector2(corner.x, corner.z).length() < 0.05, "size %d has the region's corner at the origin" % size)
+		_check(absf(corner.y + _screen._ground_height) < 0.05, "size %d has the landing site at height 0" % size)
+		_check(_screen._view._land.global_basis.is_equal_approx(Basis.IDENTITY), "size %d has a level map" % size)
+		_check(not _screen._view._faces.any(func(face: Node3D) -> bool: return face.visible), "size %d hides the globe under the map" % size)
+		_screen.queue_free()
+		_screen = null
+		await process_frame
+	_reached_end = true
+
+
+func _test_turning_back() -> void:
+	await _open(2)
+	_screen.open_region(3)
+	await _frames(10)
+	var halfway := _eye()
+	_screen.leave_region()
+	_check(halfway.origin.distance_to(_eye().origin) < 0.01, "turning back halfway does not jump")
+	await _until(GlobeScreen.Mode.GLOBE)
+	_check(_opened.is_empty(), "a region that was not reached was not opened")
+	_check(not _screen._view.has_land(), "its land is gone")
+	_check(_screen._chosen == 3, "it is still chosen")
+	await _frames(5)
+	_check(_screen.mode == GlobeScreen.Mode.GLOBE, "land that arrives late opens nothing")
+	_screen.open_region(4)
+	await _arrive()
+	_check(_opened.size() == 1 and _opened[0].index == 4, "another region can be opened")
+	var on_map := _eye()
+	_screen.leave_region()
+	_check(on_map.origin.distance_to(_eye().origin) < 0.5, "leaving does not jump")
+	_reached_end = true
+
+
+func _test_leaving_outwards() -> void:
+	await _open(2)
+	_screen.open_region(0)
+	await _arrive()
+	for i in 4:
+		await _wheel(MOUSE_BUTTON_WHEEL_DOWN)
+	_check(_screen.mode == GlobeScreen.Mode.REGION, "moving out a little stays on the map")
+	for i in 8:
+		await _wheel(MOUSE_BUTTON_WHEEL_DOWN)
+	_check(_screen.mode != GlobeScreen.Mode.REGION, "moving out further goes back to the globe")
+	await _until(GlobeScreen.Mode.GLOBE)
+	for i in 30:
+		if _screen.mode == GlobeScreen.Mode.GLOBE:
+			await _wheel(MOUSE_BUTTON_WHEEL_UP)
+	_check(_screen.mode != GlobeScreen.Mode.GLOBE, "moving in far enough enters the region below")
+	_check(_screen._region == 0, "which is the one we came from")
+	_reached_end = true
+
+
+## Everything that touch can do also works with buttons alone.
+func _test_buttons_do_it_all() -> void:
+	await _open(2)
+	await _press("ShowList")
+	_screen._hud._rows[9].pressed.emit()
+	var high := _screen._globe_camera.altitude()
+	await _press("Closer")
+	_check(_screen._globe_camera.altitude() < high, "a button moves closer to the globe")
+	await _press("Enter")
+	await _arrive()
+	_check(_opened[0].index == 9, "a button enters the region")
+	_check(not _screen._hud._list.visible, "the list of regions is put away on the map")
+	var distance := _screen._region_camera.distance()
+	await _press("Further")
+	_check(_screen._region_camera.distance() > distance, "a button moves away from the map")
+	await _press("Leave")
+	await _until(GlobeScreen.Mode.GLOBE)
+	_check(_screen._hud._list.visible, "a button goes back, and the list is as it was")
+	_reached_end = true
+
+
+func _test_keys() -> void:
+	await _open(2)
+	var before := _screen._globe_camera.position
+	Input.action_press(&"map_right")
+	await _frames(20)
+	Input.action_release(&"map_right")
+	_check(_screen._globe_camera.position.distance_to(before) > 1.0, "keys turn the globe")
+	_screen.open_region(1)
+	await _arrive()
+	var cancel := InputEventAction.new()
+	cancel.action = &"cancel"
+	cancel.pressed = true
+	Input.parse_input_event(cancel)
+	Input.flush_buffered_events()
+	await process_frame
+	_check(_screen.mode == GlobeScreen.Mode.ZOOMING, "a key goes back")
+	_reached_end = true
+
+
+func _test_far_side_is_hidden() -> void:
+	await _open(4)
+	var view := _screen._view
+	for region: Dictionary in _screen._link.facts.regions:
+		_screen._globe_camera.turn_to(_screen._link.region_frame(region.index).basis.y, true)
+		await process_frame
+		_check(view._faces[region.face].visible, "the face below is drawn")
+	_screen._globe_camera.turn_to(Vector3.BACK, true)
+	await process_frame
+	var eye := _screen._globe_camera.position
+	var drawn := view._faces.filter(func(face: Node3D) -> bool: return face.visible).size()
+	_check(drawn < 6, "the far side is not drawn")
+	_check(eye.length() > _screen._link.facts.radius, "the camera is above the ground")
+	_reached_end = true
+
+
+func _test_reduced_motion() -> void:
+	await _open(1)
+	Motion.reduced = true
+	_screen.open_region(2)
+	var seen: Array[float] = []
+	while _screen.mode == GlobeScreen.Mode.ZOOMING:
+		seen.append(_screen._zoom)
+		await process_frame
+	_check(seen.all(func(zoom: float) -> bool: return zoom == 0.0), "with reduced motion the view does not fly")
+	_check(_screen.mode == GlobeScreen.Mode.REGION, "but arrives")
+	_screen.leave_region()
+	await _frames(2)
+	_check(_screen.mode == GlobeScreen.Mode.GLOBE, "and goes straight back")
+	Motion.reduced = false
+	_reached_end = true
+
+
+func _test_failures() -> void:
+	await _open(1)
+	var stuck := StuckPlanet.new()
+	_screen._link.make_planet = func() -> Object: return stuck
+	_screen.open_planet("5", 1)
+	_check(_text("Status") == tr("globe.status.planet"), "the player sees that the planet is being made")
+	stuck.answer = {"type": "globe_failed"}
+	await _frames(2)
+	_check(_text("Status") == tr("globe.status.no_planet"), "and that it failed")
+
+	_screen.open_region(0)
+	await _frames(200)
+	_check(_screen._zoom <= GlobeScreen.WAIT_AT, "the camera waits for the land")
+	_check(_text("Status") == tr("globe.status.land"), "and says so")
+	_check(_button("Leave").visible, "the player can go back meanwhile")
+	stuck.answer = {"type": "region_failed"}
+	await _until(GlobeScreen.Mode.GLOBE)
+	_check(_text("Status") == tr("globe.status.no_land"), "failed land takes the player back and says so")
+	_reached_end = true
+
+
+func _test_no_library() -> void:
+	await _open(1)
+	_screen._link.make_planet = func() -> Object: return null
+	_screen.open_planet("5", 1)
+	_check(_text("Status") == tr("globe.status.no_planet"), "a missing library is reported")
+	await _tap(MIDDLE)
+	_screen.open_region(0)
+	_screen.leave_region()
+	await _press("Closer")
+	_check(_screen.mode == GlobeScreen.Mode.GLOBE, "and nothing breaks")
+	_reached_end = true
+
+
+func _open(size: int) -> void:
+	_opened.clear()
+	_screen = load(SCREEN).instantiate()
+	_screen.planet_size = size
+	_screen.region_opened.connect(func(region: Dictionary) -> void: _opened.append(region))
+	root.add_child(_screen)
+	while _screen._view._faces.is_empty():
+		await process_frame
+	await _frames(2)
+
+
+## The camera's place, seen from the planet's centre.
+func _eye() -> Transform3D:
+	return _screen._view.global_transform.affine_inverse() * root.get_camera_3d().global_transform
+
+
+func _arrive() -> void:
+	await _until(GlobeScreen.Mode.REGION)
+
+
+func _until(mode: GlobeScreen.Mode) -> void:
+	while _screen.mode != mode:
+		await process_frame
+
+
+func _frames(count: int) -> void:
+	for i in count:
+		await process_frame
+
+
+func _button(name: String) -> Button:
+	return _screen.find_child(name, true, false)
+
+
+func _text(name: String) -> String:
+	return (_screen.find_child(name, true, false) as Label).text
+
+
+func _press(name: String) -> void:
+	await _tap(_button(name).get_global_rect().get_center())
+
+
+func _tap(at: Vector2) -> void:
+	await _touch(at, true)
+	await _touch(at, false)
+
+
+func _touch(at: Vector2, pressed: bool) -> void:
+	var event := InputEventScreenTouch.new()
+	event.position = at
+	event.pressed = pressed
+	await _send(event)
+
+
+func _slide(to: Vector2) -> void:
+	var event := InputEventScreenDrag.new()
+	event.position = to
+	await _send(event)
+
+
+func _wheel(button: MouseButton) -> void:
+	var event := InputEventMouseButton.new()
+	event.position = MIDDLE
+	event.global_position = MIDDLE
+	event.button_index = button
+	event.pressed = true
+	await _send(event)
+
+
+func _send(event: InputEvent) -> void:
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+	await process_frame
+
+
+func _give_up() -> void:
+	printerr("The globe tests did not finish.")
+	quit(1)
+
+
+func _check(passed: bool, what: String) -> void:
+	if not passed:
+		_failed += 1
+		printerr("FAILED: %s" % what)
