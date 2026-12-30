@@ -9,6 +9,7 @@
 
 mod beacon;
 mod buildings;
+mod chains;
 mod checksum;
 mod clock;
 mod crews;
@@ -27,6 +28,7 @@ pub mod production;
 mod questions;
 mod random;
 mod replay;
+mod roads;
 mod rules;
 mod salvage;
 mod save;
@@ -42,6 +44,10 @@ pub use buildings::{
     BuildingEvent, BuildingKind, BuildingOrder, BuildingRules, BuildingSpot, BuildingView,
     BuildingsView, KindView, Price,
 };
+pub use chains::{
+    Batch, BeltRoute, BeltRules, BeltView, ChainEvent, ChainOrder, ChainRules, ChainsView,
+    DepositRules, DepositView, PadStore, Spot, StockView, Work, WorkKind, WorkState, WorkView,
+};
 pub use clock::{CalmPercent, PhaseRules};
 pub use crews::{CrewRules, CrewStart};
 pub use falls::FallRules;
@@ -53,6 +59,7 @@ pub use questions::{
     QuestionEvent, QuestionOrder, QuestionRules, QuestionsView, VoteRules,
 };
 pub use replay::{RECORDINGS, Replay, platform_check};
+pub use roads::{RoadEvent, RoadOrder, RoadPlan, RoadRules, RoadsView};
 pub use rules::Rules;
 pub use salvage::SalvageRules;
 pub use save::{Land, LoadError};

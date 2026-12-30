@@ -5,6 +5,7 @@ use slagfall_planet::Region;
 
 use crate::beacon::Beacon;
 use crate::buildings::Buildings;
+use crate::chains::Chains;
 use crate::checksum::checksum;
 use crate::clock::Clock;
 use crate::crews::{Crew, Task, starting_crews};
@@ -14,6 +15,7 @@ use crate::paths::{Ways, tile_of};
 use crate::people::{Person, starting_people};
 use crate::point::Point;
 use crate::questions::Questions;
+use crate::roads::Roads;
 use crate::salvage::Salvage;
 use crate::scouting::Scouting;
 use crate::shields::{Shield, starting_shields};
@@ -55,7 +57,11 @@ pub struct Sim {
     #[serde(skip_serializing_if = "Weather::is_empty")]
     pub(crate) weather: Weather,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) chains: Option<Chains>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) questions: Option<Questions>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) roads: Option<Roads>,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
     pub(crate) events: Vec<Event>,
@@ -80,7 +86,9 @@ impl Sim {
             scouting: None,
             buildings: Buildings::new(&rules),
             beacon: Beacon::new(&rules),
+            chains: Chains::new(&rules),
             questions: Questions::new(&rules),
+            roads: Roads::new(&rules),
             pad,
             ways,
             weather: Weather::default(),
@@ -162,7 +170,9 @@ impl Sim {
             Order::MoveShield { shield, x, y } => self.move_shield(shield, x, y),
             Order::Buildings(ref order) => self.order_building(order),
             Order::Beacon(BeaconOrder::PlaceBeacon { x, y }) => self.place_beacon(x, y),
+            Order::Chains(ref order) => self.order_chain(order),
             Order::Questions(ref order) => self.answer_question(order),
+            Order::Roads(order) => self.order_road(order),
         }
     }
 
@@ -181,6 +191,7 @@ impl Sim {
         self.move_crews();
         self.shields_ready();
         self.buildings_ready();
+        self.move_goods();
         // Before anything lands, because losing the pad ends the step there.
         self.cool_slag();
         // After cooling, so that a pile found now holds what the player is told.
@@ -254,7 +265,9 @@ impl Sim {
             people: self.people_view(),
             beacon: self.beacon_view(),
             weather: self.weather_view(),
+            chains: self.chains_view(),
             questions: self.questions_view(),
+            roads: self.roads_view(),
         }
     }
 

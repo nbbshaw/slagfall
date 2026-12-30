@@ -8,7 +8,7 @@
 //! Goods on their way along a belt are not counted anywhere: a belt hands on what it takes at
 //! once. The screen draws them from the belt's flow.
 //!
-//! Nothing in the game uses this yet.
+//! [`crate::chains`] ties it to the buildings and belts on the map.
 
 mod flow;
 mod saved;
@@ -38,7 +38,7 @@ pub struct BeltId(usize);
 
 /// What is left in the ground, down to the parts of a batch. Keep it when a drill is removed and
 /// give it to the next one, and nothing is lost or gained.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Deposit(u64);
 
 impl Deposit {
@@ -383,6 +383,49 @@ impl Production {
     pub fn goods_an_hour(&self, belt: BeltId) -> Result<u32, Refused> {
         let steps = u64::from(3600 * STEPS_PER_SECOND);
         Ok((self.belt(belt)?.now * steps / GRAINS) as u32)
+    }
+
+    /// How many goods a building makes in an hour now. 0 for one that only keeps goods.
+    pub fn made_an_hour(&self, site: SiteId) -> Result<u32, Refused> {
+        let steps = u64::from(3600 * STEPS_PER_SECOND);
+        let work = self.site(site)?.work.as_ref();
+        let made = work.map_or(0, |work| work.now * u64::from(work.makes));
+        Ok((made * steps / GRAINS) as u32)
+    }
+
+    /// How many buildings and how many belts there are.
+    pub fn counts(&self) -> (usize, usize) {
+        (
+            self.sites.iter().flatten().count(),
+            self.belts.iter().flatten().count(),
+        )
+    }
+
+    /// Whether this building uses and makes exactly these goods, what it makes last.
+    pub fn is_maker(&self, site: SiteId, goods: &[Good]) -> bool {
+        self.has(site, goods, true)
+    }
+
+    /// Whether this building only keeps goods, and exactly these.
+    pub fn is_store(&self, site: SiteId, goods: &[Good]) -> bool {
+        self.has(site, goods, false)
+    }
+
+    fn has(&self, site: SiteId, goods: &[Good], works: bool) -> bool {
+        self.site(site).is_ok_and(|site| {
+            let stocks = site.stocks.iter().map(|stock| &stock.good);
+            site.work.is_some() == works && stocks.eq(goods)
+        })
+    }
+
+    /// Where a belt starts, where it ends and what it carries.
+    pub fn joins(&self, belt: BeltId) -> Result<(SiteId, SiteId, Good), Refused> {
+        let belt = self.belt(belt)?;
+        Ok((SiteId(belt.from.0), SiteId(belt.to.0), belt.good))
+    }
+
+    pub fn is_cut(&self, belt: BeltId) -> Result<bool, Refused> {
+        Ok(self.belt(belt)?.cut)
     }
 
     fn site(&self, site: SiteId) -> Result<&Site, Refused> {

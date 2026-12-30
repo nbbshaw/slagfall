@@ -5,8 +5,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::beacon::{BeaconEvent, BeaconOrder, BeaconView};
 use crate::buildings::{BuildingEvent, BuildingOrder, BuildingsView};
+use crate::chains::{ChainEvent, ChainOrder, ChainsView};
 use crate::people::{PeopleEvent, PersonView};
 use crate::questions::{QuestionEvent, QuestionOrder, QuestionsView};
+use crate::roads::{RoadEvent, RoadOrder, RoadsView};
 use crate::scouting::{ScoutingEvent, ScoutingView};
 use crate::weather::{WeatherEvent, WeatherView};
 
@@ -57,7 +59,11 @@ pub enum Order {
     #[serde(untagged)]
     Beacon(BeaconOrder),
     #[serde(untagged)]
+    Chains(ChainOrder),
+    #[serde(untagged)]
     Questions(QuestionOrder),
+    #[serde(untagged)]
+    Roads(RoadOrder),
 }
 
 /// One thing that happened, for the game to show or play a sound for.
@@ -248,7 +254,11 @@ pub enum EventKind {
     #[serde(untagged)]
     Weather(WeatherEvent),
     #[serde(untagged)]
+    Chains(ChainEvent),
+    #[serde(untagged)]
     Questions(QuestionEvent),
+    #[serde(untagged)]
+    Roads(RoadEvent),
 }
 
 /// Why a shield did not save something.
@@ -279,6 +289,7 @@ pub enum FinishedReason {
     Repaired,
     NoMetal,
     BuildingRemoved,
+    BeltRemoved,
     NoWayThere,
 }
 
@@ -315,9 +326,17 @@ pub enum RefusedReason {
     TooLate,
     /// The feature is off in this run.
     SwitchedOff,
+    NoDeposit,
+    NoSuchBelt,
+    WrongGoods,
+    NoRoute,
+    /// Belts are not laid during a fall or the salvage.
+    NotNow,
     NoWayThere,
     NoSuchQuestion,
     NoSuchAnswer,
+    NoSuchRoad,
+    NothingToLay,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -340,6 +359,8 @@ pub enum TaskKind {
     RepairPad,
     RepairShield,
     RepairBuilding,
+    RepairBelt,
+    RepairRoad,
 }
 
 /// How long this calm is, and why.
@@ -398,9 +419,15 @@ pub struct Snapshot {
     /// What is here or has been announced, if anything.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub weather: Option<WeatherView>,
+    /// `None` while chains are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chains: Option<ChainsView>,
     /// `None` while questions are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub questions: Option<QuestionsView>,
+    /// `None` while roads are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub roads: Option<RoadsView>,
 }
 
 /// Harm done by slag of size 1. Size 2 does twice as much, and so on.

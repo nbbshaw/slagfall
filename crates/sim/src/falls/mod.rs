@@ -235,9 +235,11 @@ impl Sim {
         } else {
             EventKind::Scouting(ScoutingEvent::SlagLandedUnseen { zone: id })
         });
+        self.cut_roads(zone);
         self.hurt_crews(zone, &mut toll);
         // Before the pad, because losing it ends the run.
         self.damage_buildings(zone, &mut toll);
+        self.cut_belts(zone, &mut toll);
         self.damage_pad(zone, &mut toll);
     }
 

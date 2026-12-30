@@ -70,6 +70,13 @@ func _test_texts() -> void:
 	var kinds := source.get_slice("pub enum RegionKind {", 1).get_slice("\n}", 0)
 	var numbers := RegEx.create_from_string("(?m)^    \\w+ = (\\d+),").search_all(kinds).size()
 	_check(numbers == GlobeHud.KINDS.size(), "every kind of region has a name")
+	var names := FileAccess.get_file_as_string("res://text/planets.csv").count("\nplanets.name.")
+	_check(names == GlobeHud.NAMES, "every planet name is used")
+	var numbers_of_names := ["1", "24", "25", "0", "-1", "9223372036854775807"].map(GlobeHud.name_key)
+	_check(numbers_of_names == [1, 24, 1, 24, 23, 7].map(func(number: int) -> String: return "planets.name.%d" % number),
+			"each planet keeps its name, whatever its number: %s" % [numbers_of_names])
+	var hud := _screen._hud
+	_check(hud._title.text == "Long Vigil" and hud._about.text.begins_with("Planet 1\n"), "the planet's name comes first, then its number")
 	for key: String in GlobeHud.KINDS + ["globe.kind.unknown"] as Array[String]:
 		_check(TranslationServer.translate(key) != key, "%s has a text" % key)
 	for button: Button in _screen.find_children("*", "Button", true, false):

@@ -188,6 +188,49 @@ impl SlagfallSim {
             .map_or_else(VarDictionary::new, |spot| to_dictionary(&spot))
     }
 
+    /// Where a belt would go, what it would cost, and whether it would be allowed. `to` is a
+    /// building, or `null` for the landing pad, and `bend` is a `Vector2i` or `null`. Changes
+    /// nothing. Empty while there are no belts, or if `to` or `bend` is anything else.
+    #[func]
+    fn belt_route(&self, from: u32, to: Variant, bend: Variant) -> VarDictionary {
+        let to = if to.is_nil() {
+            Some(None)
+        } else {
+            to.try_to::<u32>().ok().map(Some)
+        };
+        let bend = if bend.is_nil() {
+            Some(None)
+        } else {
+            bend.try_to::<Vector2i>().ok().map(Some)
+        };
+        let (Some(sim), Some(to), Some(bend)) = (&self.sim, to, bend) else {
+            return VarDictionary::new();
+        };
+        sim.belt_route(from, to, bend.map(|at| (at.x, at.y)))
+            .map_or_else(VarDictionary::new, |route| to_dictionary(&route))
+    }
+
+    /// Everything that a belt from this building could go to: the ids of buildings, and `null`
+    /// for the landing pad.
+    #[func]
+    fn belt_ends(&self, from: u32) -> VarArray {
+        let ends = self.sim.iter().flat_map(|sim| sim.belt_ends(from));
+        ends.map(|end| end.map_or_else(Variant::nil, |id| id.to_variant()))
+            .collect()
+    }
+
+    /// The road that `lay_road` would lay from one place to the other, its price, and whether it
+    /// would be allowed. `bend` is the `Vector2i` it goes through, or `null`. Changes nothing.
+    /// Empty while roads are off.
+    #[func]
+    fn road_plan(&self, x: i32, y: i32, to_x: i32, to_y: i32, bend: Variant) -> VarDictionary {
+        let bend = bend.try_to::<Vector2i>().ok().map(|bend| (bend.x, bend.y));
+        self.sim
+            .as_ref()
+            .and_then(|sim| sim.road_plan((x, y), (to_x, to_y), bend))
+            .map_or_else(VarDictionary::new, |plan| to_dictionary(&plan))
+    }
+
     /// As 16 hexadecimal digits, because Godot's whole numbers are signed.
     #[func]
     fn checksum(&self) -> GString {

@@ -99,6 +99,69 @@ fn bad_content_is_named_in_the_error() {
     }
 }
 
+#[test]
+fn questions_out_of_range_are_refused() {
+    let refusal = |place: &str, value: serde_json::Value| {
+        Rules::from_files(|name| {
+            let mut file: serde_json::Value = serde_json::from_str(&content(name)).unwrap();
+            if name == "questions" {
+                file["on"] = true.into();
+                *file.pointer_mut(place).unwrap() = value.clone();
+            }
+            file.to_string()
+        })
+        .err()
+    };
+    assert_eq!(refusal("/audit/fall", 4.into()), None, "as shipped");
+    for (place, value, named) in [
+        ("/house_vote/fall", 7.into(), "house_vote fall"),
+        ("/house_vote/rules/0/crew", 0.into(), "house_vote crew"),
+        ("/house_vote/rules/1/crew", 4.into(), "house_vote crew"),
+        (
+            "/house_vote/rules/0/shield_metal_cost",
+            0.into(),
+            "shield_metal_cost",
+        ),
+        (
+            "/house_vote/rules/1/shield_metal_cost",
+            10_001.into(),
+            "shield_metal_cost",
+        ),
+        (
+            "/house_vote/rules/0/shield_rare_metal_cost",
+            10_001.into(),
+            "shield_rare_metal_cost",
+        ),
+        (
+            "/house_vote/rules/1/treatment_cost",
+            10_001.into(),
+            "treatment_cost",
+        ),
+        (
+            "/house_vote/rules/0/name",
+            "medicine_first".into(),
+            "names of their own",
+        ),
+        (
+            "/house_vote/rules/1/name",
+            "neither".into(),
+            "names of their own",
+        ),
+        ("/audit/fall", 1.into(), "audit fall"),
+        ("/audit/fall", 7.into(), "audit fall"),
+        ("/audit/falls", 0.into(), "audit falls"),
+        ("/audit/falls", 3.into(), "the last fall of the audit"),
+        ("/audit/stake_metal", 0.into(), "stake_metal"),
+        ("/audit/stake_metal", 10_001.into(), "stake_metal"),
+    ] {
+        let error = refusal(place, value).unwrap_or_else(|| panic!("{place} was accepted"));
+        assert!(
+            error.starts_with("questions.json: ") && error.contains(named),
+            "{place}: {error}"
+        );
+    }
+}
+
 /// The questions add up falls, so a count of falls out of range must be refused before that.
 #[test]
 fn falls_beyond_counting_are_refused_without_overflow() {

@@ -1,0 +1,167 @@
+//! What goes in and out about goods and belts. `FORMATS.md` explains it.
+
+use serde::{Deserialize, Serialize};
+
+use crate::RefusedReason;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ChainOrder {
+    LayBelt {
+        from: u32,
+        /// `None` is the landing pad. It must be given, so that a forgotten field is noticed.
+        #[serde(deserialize_with = "Option::deserialize")]
+        to: Option<u32>,
+        /// A place that the belt goes through. Both or neither.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bend_x: Option<i32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bend_y: Option<i32>,
+    },
+    RemoveBelt {
+        belt: u32,
+    },
+    RepairBelt {
+        crew: u32,
+        belt: u32,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ChainEvent {
+    /// `x` and `y` are the middle of the belt, here and below.
+    BeltLaid {
+        belt: u32,
+        from: u32,
+        to: Option<u32>,
+        goods: String,
+        x: i32,
+        y: i32,
+        metal: u32,
+        ready_at_step: u32,
+    },
+    BeltReady {
+        belt: u32,
+        x: i32,
+        y: i32,
+    },
+    /// `x` and `y` are the cut.
+    BeltCut {
+        belt: u32,
+        zone: u32,
+        x: i32,
+        y: i32,
+        size: u32,
+    },
+    /// `x` and `y` are where the cut was, and `cuts` is how many are left.
+    BeltMended {
+        belt: u32,
+        crew: u32,
+        x: i32,
+        y: i32,
+        cuts: u32,
+    },
+    BeltRemoved {
+        belt: u32,
+        x: i32,
+        y: i32,
+        /// What the player got back.
+        metal: u32,
+    },
+    DepositEmpty {
+        building: u32,
+        x: i32,
+        y: i32,
+        goods: String,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ChainsView {
+    pub deposits: Vec<DepositView>,
+    pub works: Vec<WorkView>,
+    /// What the landing pad keeps.
+    pub pad: Vec<StockView>,
+    pub belts: Vec<BeltView>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct DepositView {
+    pub id: u32,
+    pub goods: String,
+    pub x: i32,
+    pub y: i32,
+    pub left: u32,
+    /// How much there was at the start.
+    pub held: u32,
+    /// The drill that stands on it.
+    pub building: Option<u32>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkState {
+    Working,
+    /// Less than it could.
+    Slow,
+    Stopped,
+    /// Its deposit is.
+    Empty,
+    /// Not ready yet, or broken.
+    OutOfUse,
+}
+
+/// What a drill or workshop is doing.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct WorkView {
+    pub building: u32,
+    pub makes: String,
+    pub state: WorkState,
+    /// The goods it is short of. If it is slow or stopped without lacking anything, what it
+    /// makes has nowhere to go.
+    pub lacks: Option<String>,
+    pub stocks: Vec<StockView>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct StockView {
+    pub goods: String,
+    pub count: u32,
+    pub holds: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct Spot {
+    pub x: i32,
+    pub y: i32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct BeltView {
+    pub id: u32,
+    pub from: u32,
+    pub to: Option<u32>,
+    pub goods: String,
+    /// Both ends and every corner. Straight lines between them show the belt.
+    pub route: Vec<Spot>,
+    /// How many tiles it covers between its two ends.
+    pub tiles: u32,
+    /// What it carries now.
+    pub goods_an_hour: u32,
+    pub cuts: Vec<Spot>,
+    pub ready_at_step: u32,
+    /// The metal that taking it up would give back now.
+    pub refund: u32,
+}
+
+/// Where a belt would go, for a preview under the player's finger.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct BeltRoute {
+    /// Empty if there is no way.
+    pub route: Vec<Spot>,
+    pub tiles: u32,
+    pub metal: u32,
+    /// Why an order to lay it now would be refused, or `None` if it would not.
+    pub refused: Option<RefusedReason>,
+}

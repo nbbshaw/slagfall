@@ -191,12 +191,12 @@ func test_treatment() -> void:
 	sim.state.crews[0].can_be_treated = true
 	_sim.advanced.emit(sim.steps)
 	_sim.event_received.emit({"type": "crew_awaits_treatment", "step": 1, "crew": 1, "x": 0, "y": 0, "rare_metal_cost": 5})
-	_check("Anvil is down" in _text("Notice") and "5 rare" in _text("Notice"), "calm says who needs treatment, and the price")
+	_check("Flint is down" in _text("Notice") and "5 rare" in _text("Notice"), "calm says who needs treatment, and the price")
 	_sim.event_received.emit({"type": "crew_awaits_treatment", "step": 1, "crew": 2, "x": 0, "y": 0, "rare_metal_cost": 5})
-	_check("Anvil and Bellows are down" in _text("Notice"), "it names every crew that is down")
+	_check("Flint and Ember are down" in _text("Notice"), "it names every crew that is down")
 	_sim.event_received.emit({"type": "phase_started", "step": 1, "phase": "calm", "fall": 2, "ends_at_step": 9})
 	_sim.event_received.emit({"type": "crew_awaits_treatment", "step": 1, "crew": 2, "x": 0, "y": 0, "rare_metal_cost": 5})
-	_check("Bellows is down" in _text("Notice"), "the next calm starts a new list")
+	_check("Ember is down" in _text("Notice"), "the next calm starts a new list")
 	_check(_control("Treat").visible, "a crew that can be treated has a button for it")
 	_check("5 rare" in _text("Treat"), "the button shows the price")
 	await tree.process_frame

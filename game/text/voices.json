@@ -235,51 +235,51 @@
    ]
   },
   {
-   "speaker": "anvil",
+   "speaker": "flint",
    "event": "ordered_move",
    "when": {},
    "rank": 5,
    "once_per_run": false,
    "lines": [
-    "anvil.ordered_move.1",
-    "anvil.ordered_move.2"
+    "flint.ordered_move.1",
+    "flint.ordered_move.2"
    ]
   },
   {
-   "speaker": "anvil",
+   "speaker": "flint",
    "event": "ordered_gather",
    "when": {},
    "rank": 5,
    "once_per_run": false,
    "lines": [
-    "anvil.ordered_gather.1",
-    "anvil.ordered_gather.2"
+    "flint.ordered_gather.1",
+    "flint.ordered_gather.2"
    ]
   },
   {
-   "speaker": "anvil",
+   "speaker": "flint",
    "event": "ordered_shelter",
    "when": {},
    "rank": 5,
    "once_per_run": false,
    "lines": [
-    "anvil.ordered_shelter.1",
-    "anvil.ordered_shelter.2"
+    "flint.ordered_shelter.1",
+    "flint.ordered_shelter.2"
    ]
   },
   {
-   "speaker": "anvil",
+   "speaker": "flint",
    "event": "ordered_repair",
    "when": {},
    "rank": 5,
    "once_per_run": false,
    "lines": [
-    "anvil.ordered_repair.1",
-    "anvil.ordered_repair.2"
+    "flint.ordered_repair.1",
+    "flint.ordered_repair.2"
    ]
   },
   {
-   "speaker": "anvil",
+   "speaker": "flint",
    "event": "crew_hurt",
    "when": {
     "down": "no"
@@ -287,12 +287,12 @@
    "rank": 5,
    "once_per_run": false,
    "lines": [
-    "anvil.crew_hurt.standing.1",
-    "anvil.crew_hurt.standing.2"
+    "flint.crew_hurt.standing.1",
+    "flint.crew_hurt.standing.2"
    ]
   },
   {
-   "speaker": "anvil",
+   "speaker": "flint",
    "event": "crew_hurt",
    "when": {
     "down": "yes"
@@ -300,77 +300,77 @@
    "rank": 5,
    "once_per_run": false,
    "lines": [
-    "anvil.crew_hurt.down.1",
-    "anvil.crew_hurt.down.2"
+    "flint.crew_hurt.down.1",
+    "flint.crew_hurt.down.2"
    ]
   },
   {
-   "speaker": "anvil",
+   "speaker": "flint",
    "event": "crew_saved",
    "when": {},
    "rank": 5,
    "once_per_run": false,
    "lines": [
-    "anvil.crew_saved.1",
-    "anvil.crew_saved.2"
+    "flint.crew_saved.1",
+    "flint.crew_saved.2"
    ]
   },
   {
-   "speaker": "anvil",
+   "speaker": "flint",
    "event": "crew_recovered",
    "when": {},
    "rank": 5,
    "once_per_run": false,
    "lines": [
-    "anvil.crew_recovered.1"
+    "flint.crew_recovered.1"
    ]
   },
   {
-   "speaker": "bellows",
+   "speaker": "ember",
    "event": "ordered_move",
    "when": {},
    "rank": 5,
    "once_per_run": false,
    "lines": [
-    "bellows.ordered_move.1",
-    "bellows.ordered_move.2"
+    "ember.ordered_move.1",
+    "ember.ordered_move.2"
    ]
   },
   {
-   "speaker": "bellows",
+   "speaker": "ember",
    "event": "ordered_gather",
    "when": {},
    "rank": 5,
    "once_per_run": false,
    "lines": [
-    "bellows.ordered_gather.1",
-    "bellows.ordered_gather.2"
+    "ember.ordered_gather.1",
+    "ember.ordered_gather.2"
    ]
   },
   {
-   "speaker": "bellows",
+   "speaker": "ember",
    "event": "ordered_shelter",
    "when": {},
    "rank": 5,
    "once_per_run": false,
    "lines": [
-    "bellows.ordered_shelter.1",
-    "bellows.ordered_shelter.2"
+    "ember.ordered_shelter.1",
+    "ember.ordered_shelter.2"
    ]
   },
   {
-   "speaker": "bellows",
+   "speaker": "ember",
    "event": "ordered_repair",
    "when": {},
    "rank": 5,
    "once_per_run": false,
    "lines": [
-    "bellows.ordered_repair.1",
-    "bellows.ordered_repair.2"
+    "ember.ordered_repair.1",
+    "ember.ordered_repair.2"
    ]
   },
   {
-   "speaker": "bellows",
+   "speaker": "ember",
    "event": "crew_hurt",
    "when": {
     "down": "no"
@@ -378,12 +378,12 @@
    "rank": 5,
    "once_per_run": false,
    "lines": [
-    "bellows.crew_hurt.standing.1",
-    "bellows.crew_hurt.standing.2"
+    "ember.crew_hurt.standing.1",
+    "ember.crew_hurt.standing.2"
    ]
   },
   {
-   "speaker": "bellows",
+   "speaker": "ember",
    "event": "crew_hurt",
    "when": {
     "down": "yes"
@@ -391,77 +391,77 @@
    "rank": 5,
    "once_per_run": false,
    "lines": [
-    "bellows.crew_hurt.down.1",
-    "bellows.crew_hurt.down.2"
+    "ember.crew_hurt.down.1",
+    "ember.crew_hurt.down.2"
    ]
   },
   {
-   "speaker": "bellows",
+   "speaker": "ember",
    "event": "crew_saved",
    "when": {},
    "rank": 5,
    "once_per_run": false,
    "lines": [
-    "bellows.crew_saved.1",
-    "bellows.crew_saved.2"
+    "ember.crew_saved.1",
+    "ember.crew_saved.2"
    ]
   },
   {
-   "speaker": "bellows",
+   "speaker": "ember",
    "event": "crew_recovered",
    "when": {},
    "rank": 5,
    "once_per_run": false,
    "lines": [
-    "bellows.crew_recovered.1"
+    "ember.crew_recovered.1"
    ]
   },
   {
-   "speaker": "crucible",
+   "speaker": "rook",
    "event": "ordered_move",
    "when": {},
    "rank": 5,
    "once_per_run": false,
    "lines": [
-    "crucible.ordered_move.1",
-    "crucible.ordered_move.2"
+    "rook.ordered_move.1",
+    "rook.ordered_move.2"
    ]
   },
   {
-   "speaker": "crucible",
+   "speaker": "rook",
    "event": "ordered_gather",
    "when": {},
    "rank": 5,
    "once_per_run": false,
    "lines": [
-    "crucible.ordered_gather.1",
-    "crucible.ordered_gather.2"
+    "rook.ordered_gather.1",
+    "rook.ordered_gather.2"
    ]
   },
   {
-   "speaker": "crucible",
+   "speaker": "rook",
    "event": "ordered_shelter",
    "when": {},
    "rank": 5,
    "once_per_run": false,
    "lines": [
-    "crucible.ordered_shelter.1",
-    "crucible.ordered_shelter.2"
+    "rook.ordered_shelter.1",
+    "rook.ordered_shelter.2"
    ]
   },
   {
-   "speaker": "crucible",
+   "speaker": "rook",
    "event": "ordered_repair",
    "when": {},
    "rank": 5,
    "once_per_run": false,
    "lines": [
-    "crucible.ordered_repair.1",
-    "crucible.ordered_repair.2"
+    "rook.ordered_repair.1",
+    "rook.ordered_repair.2"
    ]
   },
   {
-   "speaker": "crucible",
+   "speaker": "rook",
    "event": "crew_hurt",
    "when": {
     "down": "no"
@@ -469,12 +469,12 @@
    "rank": 5,
    "once_per_run": false,
    "lines": [
-    "crucible.crew_hurt.standing.1",
-    "crucible.crew_hurt.standing.2"
+    "rook.crew_hurt.standing.1",
+    "rook.crew_hurt.standing.2"
    ]
   },
   {
-   "speaker": "crucible",
+   "speaker": "rook",
    "event": "crew_hurt",
    "when": {
     "down": "yes"
@@ -482,116 +482,29 @@
    "rank": 5,
    "once_per_run": false,
    "lines": [
-    "crucible.crew_hurt.down.1",
-    "crucible.crew_hurt.down.2"
+    "rook.crew_hurt.down.1",
+    "rook.crew_hurt.down.2"
    ]
   },
   {
-   "speaker": "crucible",
+   "speaker": "rook",
    "event": "crew_saved",
    "when": {},
    "rank": 5,
    "once_per_run": false,
    "lines": [
-    "crucible.crew_saved.1",
-    "crucible.crew_saved.2"
+    "rook.crew_saved.1",
+    "rook.crew_saved.2"
    ]
   },
   {
-   "speaker": "crucible",
+   "speaker": "rook",
    "event": "crew_recovered",
    "when": {},
    "rank": 5,
    "once_per_run": false,
    "lines": [
-    "crucible.crew_recovered.1"
-   ]
-  },
-  {
-   "speaker": "crucible",
-   "event": "question_asked",
-   "when": {
-    "question": "house_vote"
-   },
-   "rank": 0,
-   "once_per_run": false,
-   "lines": [
-    "crucible.question_asked.house_vote.1"
-   ]
-  },
-  {
-   "speaker": "bellows",
-   "event": "question_asked",
-   "when": {
-    "question": "house_vote"
-   },
-   "rank": 0,
-   "once_per_run": false,
-   "lines": [
-    "bellows.question_asked.house_vote.1"
-   ]
-  },
-  {
-   "speaker": "tally",
-   "event": "question_asked",
-   "when": {
-    "question": "house_vote"
-   },
-   "rank": 0,
-   "once_per_run": false,
-   "lines": [
-    "tally.question_asked.house_vote.1"
-   ]
-  },
-  {
-   "speaker": "tally",
-   "event": "question_answered",
-   "when": {
-    "question": "house_vote",
-    "answer": "walls_first"
-   },
-   "rank": 0,
-   "once_per_run": false,
-   "lines": [
-    "tally.question_answered.house_vote.walls_first.1"
-   ]
-  },
-  {
-   "speaker": "tally",
-   "event": "question_answered",
-   "when": {
-    "question": "house_vote",
-    "answer": "medicine_first"
-   },
-   "rank": 0,
-   "once_per_run": false,
-   "lines": [
-    "tally.question_answered.house_vote.medicine_first.1"
-   ]
-  },
-  {
-   "speaker": "tally",
-   "event": "question_answered",
-   "when": {
-    "question": "house_vote",
-    "answer": "neither"
-   },
-   "rank": 0,
-   "once_per_run": false,
-   "lines": [
-    "tally.question_answered.house_vote.neither.1"
-   ]
-  },
-  {
-   "speaker": "tally",
-   "event": "question_lapsed",
-   "when": {
-    "question": "house_vote"
-   },
-   "rank": 0,
-   "once_per_run": false,
-   "lines": [
-    "tally.question_lapsed.house_vote.1"
+    "rook.crew_recovered.1"
    ]
   },
   {
@@ -640,18 +553,6 @@
    "once_per_run": false,
    "lines": [
     "tally.question_answered.audit.neither.1"
-   ]
-  },
-  {
-   "speaker": "tally",
-   "event": "question_lapsed",
-   "when": {
-    "question": "audit"
-   },
-   "rank": 0,
-   "once_per_run": false,
-   "lines": [
-    "tally.question_lapsed.audit.1"
    ]
   },
   {
@@ -713,33 +614,33 @@
    ]
   },
   {
-   "speaker": "anvil",
+   "speaker": "flint",
    "event": "ordered_grieving",
    "when": {},
    "rank": 0,
    "once_per_run": false,
    "lines": [
-    "anvil.ordered_grieving.1"
+    "flint.ordered_grieving.1"
    ]
   },
   {
-   "speaker": "bellows",
+   "speaker": "ember",
    "event": "ordered_grieving",
    "when": {},
    "rank": 0,
    "once_per_run": false,
    "lines": [
-    "bellows.ordered_grieving.1"
+    "ember.ordered_grieving.1"
    ]
   },
   {
-   "speaker": "crucible",
+   "speaker": "rook",
    "event": "ordered_grieving",
    "when": {},
    "rank": 0,
    "once_per_run": false,
    "lines": [
-    "crucible.ordered_grieving.1"
+    "rook.ordered_grieving.1"
    ]
   }
  ]

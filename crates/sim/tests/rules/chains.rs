@@ -1,0 +1,620 @@
+use super::scouting::hiding_rules;
+use super::*;
+use crate::shipped::content;
+
+/// The middle of the pad, which stands on tile 32, 32 of flat land.
+const PAD: i32 = 32 * 256 + 128;
+/// On the nearer deposit, which lies on tile 40, 30.
+const DRILL: (i32, i32) = (41 * 256, 31 * 256);
+/// Between the drill and the pad, on tiles 36 and 37.
+const SHOP: (i32, i32) = (37 * 256, 31 * 256);
+
+fn chain_rules() -> Rules {
+    let rules = Rules::from_files(|name| {
+        let text = content(name);
+        match name {
+            "buildings" | "chains" => text.replace("\"on\": false", "\"on\": true"),
+            _ => text,
+        }
+    });
+    let mut chains = rules.unwrap();
+    chains.phases = rules_with_small_slag(1).phases;
+    // Cheap enough for the metal of one pile.
+    for kind in &mut chains.chains.as_mut().unwrap().kinds {
+        kind.building.price.metal = 4;
+    }
+    chains
+}
+
+/// Crew 1 has gathered 40 metal.
+fn rich(mut rules: Rules) -> Sim {
+    rules.crews.speed_per_second = MAP_SIZE;
+    rules.crews.gather_per_second = 40;
+    let mut sim = sim_with(1, rules);
+    let pile = sim.snapshot().piles[0].id;
+    give(&mut sim, Order::Gather { crew: 1, pile });
+    while sim.snapshot().metal < 40 {
+        sim.advance();
+    }
+    sim
+}
+
+fn place(kind: &str, (x, y): (i32, i32)) -> Order {
+    let kind = kind.into();
+    Order::Buildings(BuildingOrder::PlaceBuilding { kind, x, y })
+}
+
+fn lay(from: u32, to: Option<u32>) -> Order {
+    Order::Chains(ChainOrder::LayBelt {
+        from,
+        to,
+        bend_x: None,
+        bend_y: None,
+    })
+}
+
+fn repair(crew: u32, belt: u32) -> Order {
+    Order::Chains(ChainOrder::RepairBelt { crew, belt })
+}
+
+fn remove(belt: u32) -> Order {
+    Order::Chains(ChainOrder::RemoveBelt { belt })
+}
+
+fn refused(reason: RefusedReason) -> Vec<EventKind> {
+    vec![EventKind::OrderRefused { reason }]
+}
+
+fn chains(sim: &Sim) -> ChainsView {
+    sim.snapshot().chains.unwrap()
+}
+
+fn chain_events(events: Vec<Event>) -> Vec<(u32, ChainEvent)> {
+    let only = |event: Event| match event.kind {
+        EventKind::Chains(kind) => Some((event.step, kind)),
+        _ => None,
+    };
+    events.into_iter().filter_map(only).collect()
+}
+
+/// Drill 1 feeds workshop 2 by belt 1, which feeds the pad by belt 2.
+fn whole_line(rules: Rules) -> Sim {
+    let mut sim = rich(rules);
+    for order in [
+        place("sulphur_drill", DRILL),
+        place("powder_workshop", SHOP),
+        lay(1, Some(2)),
+        lay(2, None),
+    ] {
+        let events = give(&mut sim, order);
+        assert!(
+            !matches!(events[0], EventKind::OrderRefused { .. }),
+            "{events:?}"
+        );
+    }
+    sim
+}
+
+/// One piece of slag, which lands near enough to cut every belt.
+fn rules_that_cut() -> Rules {
+    let mut rules = chain_rules();
+    rules.falls = rules_with_small_slag(1).falls;
+    rules.falls.blast_radius_per_size = 1;
+    rules.shields.start.clear();
+    rules.chains.as_mut().unwrap().belts.cut_radius_per_size = 10_000;
+    rules.falls.near_pad_percent = 100;
+    rules
+}
+
+fn run_to(sim: &mut Sim, step: u32) -> Vec<Event> {
+    let steps = step - sim.step();
+    run(sim, steps)
+}
+
+#[test]
+fn chains_ship_switched_off() {
+    assert!(content("chains").contains("\"on\": false"));
+    let mut sim = sim(1);
+    assert_eq!(sim.snapshot().chains, None);
+    assert_eq!(sim.belt_route(1, None, None), None);
+    assert!(sim.belt_ends(1).is_empty());
+    let no_building = refused(RefusedReason::NoSuchBuilding);
+    assert_eq!(give(&mut sim, lay(1, None)), no_building);
+    let no_belt = refused(RefusedReason::NoSuchBelt);
+    assert_eq!(give(&mut sim, remove(1)), no_belt);
+    assert_eq!(give(&mut sim, repair(1, 1)), no_belt);
+}
+
+#[test]
+fn a_drill_moves_onto_a_deposit_and_needs_one() {
+    let mut sim = rich(chain_rules());
+    let no_deposit = RefusedReason::NoDeposit;
+    let spot = sim.building_spot("sulphur_drill", SHOP.0, SHOP.1).unwrap();
+    assert_eq!(spot.refused, Some(no_deposit));
+    assert_eq!(
+        give(&mut sim, place("sulphur_drill", SHOP)),
+        refused(no_deposit)
+    );
+    // One tile off in both directions still covers it.
+    let near = (DRILL.0 - 256, DRILL.1 - 256);
+    let spot = sim.building_spot("sulphur_drill", near.0, near.1).unwrap();
+    assert_eq!((spot.x, spot.y, spot.refused), (DRILL.0, DRILL.1, None));
+    give(&mut sim, place("sulphur_drill", near));
+    let view = chains(&sim);
+    assert_eq!(view.deposits[0].building, Some(1));
+    assert_eq!(view.works[0].state, WorkState::OutOfUse);
+    let taken = refused(RefusedReason::TileTaken);
+    assert_eq!(give(&mut sim, place("sulphur_drill", near)), taken);
+    // Without a belt it fills up and stops.
+    run(&mut sim, 700);
+    let view = chains(&sim);
+    assert_eq!(view.works[0].stocks[0].count, 10);
+    assert_eq!(view.works[0].state, WorkState::Stopped);
+    assert_eq!(view.works[0].lacks, None);
+    assert_eq!(view.deposits[0].left, 110);
+}
+
+#[test]
+fn a_whole_line_brings_powder_to_the_pad() {
+    let mut sim = whole_line(chain_rules());
+    assert_eq!(sim.belt_ends(1), [Some(2)]);
+    assert_eq!(sim.belt_ends(2), [None]);
+    let start = sim.step();
+    // Two tiles and one tile, both at four a second.
+    let view = chains(&sim);
+    assert_eq!(view.belts[0].tiles, 2);
+    assert_eq!(view.belts[1].tiles, 1);
+    assert_eq!(view.belts[0].ready_at_step, start + 5);
+    assert_eq!(sim.snapshot().metal, 40 - 4 - 4 - 1 - 1);
+    let ready = chain_events(run(&mut sim, 60));
+    assert_eq!(ready.len(), 2);
+    assert!(matches!(ready[0], (step, ChainEvent::BeltReady { belt: 2, .. }) if step == start + 3));
+    // Building takes 5 seconds, and then 2 sulphur make 1 powder every 10 seconds.
+    run(&mut sim, 990);
+    let view = chains(&sim);
+    assert_eq!(view.pad[0].count, 10);
+    assert_eq!(view.deposits[0].left, 100);
+    assert_eq!(view.works[0].state, WorkState::Working);
+    assert_eq!(view.works[1].state, WorkState::Slow);
+    assert_eq!(view.works[1].lacks.as_deref(), Some("sulphur"));
+    assert_eq!(view.belts[1].goods_an_hour, 360);
+}
+
+/// The preview must say the same as the order, and neither may change anything.
+#[test]
+fn a_bad_belt_is_refused_with_the_reason() {
+    let mut sim = rich(chain_rules());
+    give(&mut sim, place("sulphur_drill", DRILL));
+    give(&mut sim, place("powder_workshop", SHOP));
+    for (from, to, bend, reason) in [
+        (9, None, None, RefusedReason::NoSuchBuilding),
+        (1, Some(9), None, RefusedReason::NoSuchBuilding),
+        (1, None, None, RefusedReason::WrongGoods),
+        (1, Some(1), None, RefusedReason::WrongGoods),
+        (2, Some(1), None, RefusedReason::WrongGoods),
+        (1, Some(2), Some((-1, 0)), RefusedReason::OutsideMap),
+        // The pad stands there.
+        (1, Some(2), Some((PAD, PAD)), RefusedReason::NoRoute),
+    ] {
+        let before = sim.checksum();
+        let route = sim.belt_route(from, to, bend).unwrap();
+        assert_eq!(route.refused, Some(reason), "{from} to {to:?}");
+        assert!(route.route.is_empty());
+        let order = Order::Chains(ChainOrder::LayBelt {
+            from,
+            to,
+            bend_x: bend.map(|(x, _)| x),
+            bend_y: bend.map(|(_, y)| y),
+        });
+        assert_eq!(give(&mut sim, order), refused(reason));
+        assert_eq!(before, sim.checksum());
+    }
+    let step = sim.step();
+    for fields in [r#""from":1"#, r#""from":1,"to":2,"bend_x":9"#] {
+        let events = sim.command_json(&format!(r#"{{"step":{step},"type":"lay_belt",{fields}}}"#));
+        assert_eq!(kinds(events), refused(RefusedReason::NotUnderstood));
+    }
+}
+
+#[test]
+fn a_bend_moves_the_route_and_its_price() {
+    let mut sim = rich(chain_rules());
+    give(&mut sim, place("sulphur_drill", DRILL));
+    give(&mut sim, place("powder_workshop", SHOP));
+    let straight = sim.belt_route(1, Some(2), None).unwrap();
+    assert_eq!(
+        (straight.tiles, straight.metal, straight.route.len()),
+        (2, 1, 2)
+    );
+    let bent = sim
+        .belt_route(1, Some(2), Some((39 * 256, 40 * 256)))
+        .unwrap();
+    assert!(bent.tiles > 15 && bent.metal == bent.tiles.div_ceil(2));
+    assert_eq!(bent.refused, None);
+    for pair in bent.route.windows(2) {
+        assert!(pair[0].x == pair[1].x || pair[0].y == pair[1].y);
+    }
+    // Nothing can be built on a belt, but another belt may cross it.
+    give(&mut sim, lay(1, Some(2)));
+    let on_it = (39 * 256, 31 * 256);
+    let taken = refused(RefusedReason::TileTaken);
+    assert_eq!(give(&mut sim, place("powder_workshop", on_it)), taken);
+    assert_eq!(sim.belt_route(1, Some(2), None).unwrap().refused, None);
+}
+
+#[test]
+fn a_belt_goes_round_other_buildings() {
+    let mut sim = rich(chain_rules());
+    give(&mut sim, place("sulphur_drill", DRILL));
+    give(&mut sim, place("powder_workshop", SHOP));
+    assert_eq!(sim.belt_route(1, Some(2), None).unwrap().tiles, 2);
+    // It fills the gap between them.
+    give(&mut sim, place("powder_workshop", (39 * 256, 31 * 256)));
+    let round = sim.belt_route(1, Some(2), None).unwrap();
+    assert_eq!(round.refused, None);
+    assert!(round.tiles > 2, "{round:?}");
+}
+
+/// It has no tiles, so there is nothing to wait for.
+#[test]
+fn a_belt_between_buildings_that_touch_is_ready_at_once() {
+    let mut sim = rich(chain_rules());
+    give(&mut sim, place("sulphur_drill", DRILL));
+    give(&mut sim, place("powder_workshop", (39 * 256, 31 * 256)));
+    let events = chain_events_of(give(&mut sim, lay(1, Some(2))));
+    assert!(matches!(
+        events[..],
+        [
+            ChainEvent::BeltLaid { belt: 1, .. },
+            ChainEvent::BeltReady { belt: 1, .. }
+        ]
+    ));
+    assert_eq!(chains(&sim).belts[0].tiles, 0);
+    assert!(chain_events(run(&mut sim, 60)).is_empty());
+    assert!(chains(&sim).belts[0].goods_an_hour > 0);
+}
+
+#[test]
+fn belts_are_laid_only_before_a_fall() {
+    let mut sim = whole_line(chain_rules());
+    run_to(&mut sim, WARNING_AT + 1);
+    assert_eq!(sim.belt_route(1, Some(2), None).unwrap().refused, None);
+    for step in [FALL_AT + 1, SALVAGE_AT + 1] {
+        run_to(&mut sim, step);
+        let route = sim.belt_route(1, Some(2), None).unwrap();
+        assert_eq!(route.refused, Some(RefusedReason::NotNow));
+        assert!(!route.route.is_empty(), "the route still shows");
+        let not_now = refused(RefusedReason::NotNow);
+        assert_eq!(give(&mut sim, lay(1, Some(2))), not_now);
+    }
+}
+
+#[test]
+fn a_direct_hit_cuts_a_belt_until_a_crew_mends_it() {
+    let mut sim = whole_line(rules_that_cut());
+    assert_eq!(
+        give(&mut sim, repair(2, 1)),
+        refused(RefusedReason::NothingToRepair)
+    );
+    let events = chain_events(run_to(&mut sim, SALVAGE_AT));
+    let is_cut = |event: &&(u32, ChainEvent)| matches!(event.1, ChainEvent::BeltCut { .. });
+    assert_eq!(events.iter().filter(is_cut).count(), 2);
+    let view = chains(&sim);
+    assert_eq!(view.belts[0].cuts.len(), 1, "one hit cuts one place");
+    assert_eq!(view.belts[0].goods_an_hour, 0);
+    let metal = sim.snapshot().metal;
+
+    give(&mut sim, repair(2, 1));
+    let events = run(&mut sim, 40);
+    let mended = chain_events(events.clone());
+    assert!(matches!(
+        mended[0].1,
+        ChainEvent::BeltMended {
+            belt: 1,
+            crew: 2,
+            cuts: 0,
+            ..
+        }
+    ));
+    let finished = events.iter().any(|event| {
+        matches!(
+            event.kind,
+            EventKind::CrewFinished {
+                crew: 2,
+                reason: FinishedReason::Repaired,
+                ..
+            }
+        )
+    });
+    assert!(finished);
+    assert_eq!(sim.snapshot().metal, metal - 2);
+    let view = chains(&sim);
+    assert!(view.belts[0].cuts.is_empty() && view.belts[0].goods_an_hour > 0);
+    assert_eq!(view.belts[1].cuts.len(), 1);
+
+    // A cut belt gives nothing back.
+    let removed = chain_events_of(give(&mut sim, remove(2)));
+    assert!(matches!(
+        removed[0],
+        ChainEvent::BeltRemoved {
+            belt: 2,
+            metal: 0,
+            ..
+        }
+    ));
+}
+
+fn chain_events_of(events: Vec<EventKind>) -> Vec<ChainEvent> {
+    let only = |event| match event {
+        EventKind::Chains(event) => Some(event),
+        _ => None,
+    };
+    events.into_iter().filter_map(only).collect()
+}
+
+#[test]
+fn a_crew_goes_from_cut_to_cut() {
+    let mut rules = rules_that_cut();
+    rules.falls.first_zones = 5;
+    rules.falls.first_slag = 5;
+    let chain = rules.chains.as_mut().unwrap();
+    chain.belts.cut_radius_per_size = 1500;
+    let mut sim = rich(rules);
+    give(&mut sim, place("sulphur_drill", DRILL));
+    give(&mut sim, place("powder_workshop", SHOP));
+    // All round the pad, so that several pieces hit it in different places.
+    let round = Order::Chains(ChainOrder::LayBelt {
+        from: 2,
+        to: None,
+        bend_x: Some(PAD),
+        bend_y: Some(PAD + 1024),
+    });
+    give(&mut sim, round);
+    run_to(&mut sim, SALVAGE_AT);
+    let cuts = chains(&sim).belts[0].cuts.len() as u32;
+    assert!(cuts > 1, "{cuts}");
+    give(&mut sim, repair(2, 1));
+    let events = chain_events(run(&mut sim, 60 * cuts));
+    let left: Vec<u32> = (events.iter())
+        .filter_map(|(_, event)| match event {
+            ChainEvent::BeltMended { cuts, .. } => Some(*cuts),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(left, (0..cuts).rev().collect::<Vec<_>>());
+}
+
+#[test]
+fn a_shield_that_holds_keeps_belts_whole() {
+    let mut rules = rules_that_cut();
+    rules.shields = chain_rules().shields;
+    rules.shields.radius = MAP_SIZE;
+    rules.shields.health = 10_000;
+    let mut sim = whole_line(rules);
+    run_to(&mut sim, SALVAGE_AT);
+    assert!(chains(&sim).belts.iter().all(|belt| belt.cuts.is_empty()));
+}
+
+/// The slag lands outside the shield, but the place where it would cut a belt is inside.
+#[test]
+fn a_shield_over_the_cut_saves_the_belt() {
+    let mut open = whole_line(rules_that_cut());
+    let events = run_to(&mut open, SALVAGE_AT);
+    let lands_at = events.iter().find_map(|event| match event.kind {
+        EventKind::SlagLanded { x, y, .. } => Some((x, y)),
+        _ => None,
+    });
+    let (x, y) = lands_at.unwrap();
+    let cut = chains(&open).belts[0].cuts[0];
+
+    let mut rules = rules_that_cut();
+    rules.shields.radius = 100;
+    rules.shields.health = 10_000;
+    let apart = i64::from(x - cut.x).pow(2) + i64::from(y - cut.y).pow(2);
+    assert!(apart > 100 * 100);
+    let start = &chain_rules().shields.start[0];
+    let mut over_the_cut = start.clone();
+    (over_the_cut.x, over_the_cut.y) = (cut.x - PAD, cut.y - PAD);
+    rules.shields.start = vec![over_the_cut];
+    let mut sim = whole_line(rules);
+    run_to(&mut sim, SALVAGE_AT);
+    let belts = chains(&sim).belts;
+    assert!(belts[0].cuts.is_empty());
+    assert_eq!(belts[1].cuts.len(), 1, "it is not under the shield");
+}
+
+#[test]
+fn a_broken_building_stands_still_and_keeps_its_goods() {
+    let mut rules = chain_rules();
+    rules.falls = rules_with_small_slag(1).falls;
+    rules.shields.start.clear();
+    rules.pad.health = 10_000;
+    rules.crews.damage_per_size = 0;
+    rules.chains.as_mut().unwrap().kinds[1]
+        .building
+        .damage_per_size = 100;
+    let mut sim = whole_line(rules);
+    run_to(&mut sim, FALL_AT);
+    while chains(&sim).works[1].state != WorkState::OutOfUse {
+        sim.advance();
+    }
+    let kept = chains(&sim).works[1].stocks.clone();
+    run(&mut sim, 100);
+    assert_eq!(chains(&sim).works[1].stocks, kept);
+    let order = Order::Buildings(BuildingOrder::RepairBuilding {
+        crew: 2,
+        building: 2,
+    });
+    give(&mut sim, order);
+    run(&mut sim, 20);
+    assert_ne!(chains(&sim).works[1].state, WorkState::OutOfUse);
+}
+
+#[test]
+fn removing_a_building_takes_its_belts() {
+    let mut sim = whole_line(chain_rules());
+    let order = Order::Buildings(BuildingOrder::RemoveBuilding { building: 2 });
+    let gone = chain_events_of(give(&mut sim, order));
+    assert_eq!(gone.len(), 2);
+    assert!(chains(&sim).belts.is_empty());
+    assert_eq!(chains(&sim).works.len(), 1);
+}
+
+#[test]
+fn a_deposit_runs_dry_once_and_stays_so() {
+    let mut rules = chain_rules();
+    rules.chains.as_mut().unwrap().deposits[0].holds = 12;
+    let mut sim = whole_line(rules);
+    run(&mut sim, 300);
+    // What the first drill left waits for the next.
+    let left = chains(&sim).deposits[0].left;
+    assert!(left > 0 && left < 12);
+    give(
+        &mut sim,
+        Order::Buildings(BuildingOrder::RemoveBuilding { building: 1 }),
+    );
+    assert_eq!(chains(&sim).deposits[0].left, left);
+    assert_eq!(chains(&sim).deposits[0].building, None);
+    give(&mut sim, place("sulphur_drill", DRILL));
+    give(&mut sim, lay(3, Some(2)));
+    let events = chain_events(run(&mut sim, 900));
+    let empty = |event: &&(u32, ChainEvent)| {
+        matches!(event.1, ChainEvent::DepositEmpty { building: 3, .. })
+    };
+    assert_eq!(events.iter().filter(empty).count(), 1);
+    let view = chains(&sim);
+    assert_eq!(view.deposits[0].left, 0);
+    assert_eq!(view.works[1].state, WorkState::Empty);
+    assert_eq!(view.pad[0].count, 6);
+
+    // A new drill on the old hole is no news.
+    let order = Order::Buildings(BuildingOrder::RemoveBuilding { building: 3 });
+    give(&mut sim, order);
+    let placed = give(&mut sim, place("sulphur_drill", DRILL));
+    assert!(!matches!(placed[0], EventKind::OrderRefused { .. }));
+    let empty = |event: &(u32, ChainEvent)| matches!(event.1, ChainEvent::DepositEmpty { .. });
+    assert!(!chain_events(run(&mut sim, 100)).iter().any(empty));
+}
+
+/// With scouting on, nothing gives away what lies on ground that nobody has seen.
+#[test]
+fn deposits_and_belts_keep_to_seen_ground() {
+    let mut rules = chain_rules();
+    rules.scouting = hiding_rules().scouting;
+    // So many that some lie on seen ground.
+    rules.salvage.old_piles = 100;
+    let mut sim = rich(rules);
+    assert!(chains(&sim).deposits.is_empty());
+    let spot = sim.building_spot("sulphur_drill", DRILL.0, DRILL.1);
+    assert_eq!(spot.unwrap().refused, Some(RefusedReason::NotSeen));
+    let not_seen = refused(RefusedReason::NotSeen);
+    assert_eq!(give(&mut sim, place("sulphur_drill", DRILL)), not_seen);
+
+    let (x, y) = DRILL;
+    give(&mut sim, Order::MoveCrew { crew: 2, x, y });
+    run(&mut sim, 20);
+    let known = chains(&sim).deposits;
+    assert_eq!(known.iter().map(|one| one.id).collect::<Vec<_>>(), [1]);
+    give(&mut sim, place("sulphur_drill", DRILL));
+    give(&mut sim, place("powder_workshop", SHOP));
+    let route = sim.belt_route(1, Some(2), Some((99, 99))).unwrap();
+    assert_eq!(route.refused, Some(RefusedReason::NotSeen));
+    assert_eq!(sim.belt_route(1, Some(2), None).unwrap().refused, None);
+}
+
+/// The only way anyone has seen to the deposit far from the pad is a long one.
+#[test]
+fn a_belt_keeps_to_ground_that_has_been_seen() {
+    let (x, y) = (PAD - 4096, PAD + 2560);
+    let route = |scouting| {
+        let mut rules = chain_rules();
+        rules.scouting = scouting;
+        // So many that some lie on seen ground.
+        rules.salvage.old_piles = 100;
+        let mut sim = rich(rules);
+        for (x, y) in [(PAD, PAD + 6144), (x, PAD + 6144), (x, y)] {
+            give(&mut sim, Order::MoveCrew { crew: 2, x, y });
+            run(&mut sim, 20);
+        }
+        give(&mut sim, place("sulphur_drill", (x, y)));
+        give(&mut sim, place("powder_workshop", SHOP));
+        let route = sim.belt_route(1, Some(2), None).unwrap();
+        assert!(!route.route.is_empty());
+        (sim, route)
+    };
+    let (_, short) = route(None);
+    let (sim, long) = route(hiding_rules().scouting);
+    assert!(long.tiles > short.tiles + 10, "{long:?}");
+    let seen = sim.seen();
+    for ends in long.route.windows(2) {
+        let [a, b] = [ends[0], ends[1]].map(|at| (at.x / 256, at.y / 256));
+        for y in a.1.min(b.1)..=a.1.max(b.1) {
+            for x in a.0.min(b.0)..=a.0.max(b.0) {
+                assert_eq!(seen[(y * 64 + x) as usize], 1, "tile {x}, {y}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_zone_that_could_cut_a_belt_is_shown_at_once() {
+    let mut rules = rules_that_cut();
+    rules.scouting = hiding_rules().scouting;
+    // So many that some lie on seen ground.
+    rules.salvage.old_piles = 100;
+    rules.falls.near_pad_percent = 0;
+    rules.falls.first_zones = 5;
+    rules.falls.first_slag = 5;
+    let mut sim = rich(rules);
+    give(&mut sim, place("powder_workshop", SHOP));
+    let hidden = |sim: &Sim| sim.snapshot().scouting.unwrap().hidden_zones;
+    run_to(&mut sim, WARNING_AT + 1);
+    assert!(hidden(&sim) > 0);
+    give(&mut sim, lay(1, None));
+    assert_eq!(hidden(&sim), 0);
+}
+
+#[test]
+fn bad_chain_numbers_are_named() {
+    let try_with = |change: fn(&mut Rules)| {
+        let mut rules = chain_rules();
+        change(&mut rules);
+        Sim::new(1, rules, Region::flat()).unwrap_err()
+    };
+    for (error, named) in [
+        (try_with(|r| r.buildings = None), "buildings.json"),
+        (
+            try_with(|r| r.chains.as_mut().unwrap().goods.reverse()),
+            "sulphur must come before powder",
+        ),
+        (
+            try_with(|r| r.chains.as_mut().unwrap().pad.goods.push("tea".into())),
+            "no goods called tea",
+        ),
+        (
+            try_with(|r| r.chains.as_mut().unwrap().belts.tiles_per_metal = 0),
+            "tiles_per_metal",
+        ),
+        (
+            try_with(|r| r.chains.as_mut().unwrap().kinds[1].work.holds = 1),
+            "powder_workshop: takes",
+        ),
+        (
+            try_with(|r| {
+                let deposits = &mut r.chains.as_mut().unwrap().deposits;
+                (deposits[1].x, deposits[1].y) = (deposits[0].x + 511, deposits[0].y - 511);
+            }),
+            "sulphur_drill: two deposits",
+        ),
+        (
+            try_with(|r| {
+                let chains = r.chains.as_mut().unwrap();
+                chains.kinds[1].building.name = "sulphur_drill".into();
+            }),
+            "twice",
+        ),
+    ] {
+        assert!(error.starts_with("chains.json: "), "{error}");
+        assert!(error.contains(named), "{error}");
+    }
+}

@@ -24,11 +24,11 @@ func test_orders_by_keyboard() -> void:
 	_check(_row("crew 2").has_focus(), "arrows move through the list")
 	await _press_key(KEY_ENTER)
 	_check(orders.chosen_crew() == 2 and _row("crew 2").button_pressed, "Enter chooses a crew")
-	_check("Bellows" in _text("ListMessage"), "the list says what to do next")
+	_check("Ember" in _text("ListMessage"), "the list says what to do next")
 	_row("pile 4").grab_focus()
 	await _press_key(KEY_ENTER)
 	_check(sim.command.type == "gather" and sim.command.crew == 2 and sim.command.pile == 4, "Enter on metal gathers it")
-	_check("Crew 2, Bellows" in _text("ListMessage"), "an order that worked gets an answer")
+	_check("Crew 2, Ember" in _text("ListMessage"), "an order that worked gets an answer")
 	_check(not _row("pile 4").button_pressed, "only what is chosen looks chosen")
 	_check(_sim.paused, "all of it works while paused")
 	sim.refusal = "crew_down"
