@@ -64,10 +64,11 @@ func _with_crew(snapshot: Dictionary, change: Dictionary) -> Dictionary:
 	return snapshot.merged({"crews": [snapshot.crews[0].merged(change, true)], "shields": [], "piles": []}, true)
 
 
-## Runs the fades at once instead of waiting for them. A sound on the map only starts on the next
-## physics step, which can be several frames away, and cannot be paused before that.
+## Runs the fades at once instead of waiting for them.
 func _settle() -> void:
+	# Godot starts a sound in space at the next physics step, and cannot pause it before that.
 	await physics_frame
+	await process_frame
 	_places._process(PlaceSound.FADE_SECONDS)
 	await process_frame
 
