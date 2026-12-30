@@ -38,7 +38,7 @@ func _notification(what: int) -> void:
 
 # A section that waits for a key reads it in _input, before this can.
 func _unhandled_key_input(event: InputEvent) -> void:
-	if event.is_action_pressed(&"cancel"):
+	if event.is_action_pressed(&"cancel") and not KeyBindings.presses_button(get_viewport(), event):
 		closed.emit()
 	elif event.is_action_pressed(&"ui_down", true):
 		_scroll.scroll_vertical += KEY_SCROLL

@@ -33,6 +33,7 @@ func _ready() -> void:
 	_camera.bounds = Rect2(Vector2.ZERO, _ground.size_in_metres())
 	_camera.look_at_ground(_ground.position)
 	_camera.ground_tapped.connect(_on_ground_tapped)
+	_camera.let_go.connect(_orders.clear)
 	_hud.setup.start_pressed.connect(_on_start_pressed)
 	_hud.setup.continue_pressed.connect(continue_saved_run)
 	_hud.setup.check_pressed.connect(_on_check_pressed)

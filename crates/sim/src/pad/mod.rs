@@ -10,6 +10,7 @@ pub use rules::PadRules;
 use crate::falls::Zone;
 use crate::point::Point;
 use crate::save::ensure;
+use crate::shields::Toll;
 use crate::sim::Sim;
 use crate::{EventKind, MAP_SIZE, Outcome, PadView, Rules, UNITS_PER_TILE};
 
@@ -46,7 +47,7 @@ impl Pad {
 }
 
 impl Sim {
-    pub(crate) fn damage_pad(&mut self, zone: &Zone, broken: Option<(u32, Point)>) {
+    pub(crate) fn damage_pad(&mut self, zone: &Zone, toll: &mut Toll) {
         let blast = zone.size as i32 * self.rules.falls.blast_radius_per_size;
         if !self
             .pad
@@ -55,7 +56,7 @@ impl Sim {
         {
             return;
         }
-        let (cover, shield) = match self.cover(self.pad.at, broken) {
+        let (cover, shield) = match self.stop_blast(zone, self.pad.at, toll) {
             Ok(shield) => {
                 self.say(EventKind::PadSaved {
                     shield,

@@ -28,6 +28,12 @@ fn bad_content_is_named_in_the_error() {
         ),
         ("crews", "_cost\": 30", "_cost\": 10001", "treatment_cost"),
         ("shields", "_cost\": 60", "_cost\": 0", "metal_cost"),
+        (
+            "shields",
+            "{",
+            "{\"blast_damage_per_size\": 0,",
+            "blast_damage_per_size",
+        ),
         ("salvage", "[9, 6, 3]", "[9, 9, 3]", "rare_metal_per_size"),
         // Not a number out of range, but a file that does not fit.
         ("phases", "\"calm_seconds\"", "\"calm_secs\"", "calm_secs"),

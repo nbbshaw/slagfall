@@ -30,7 +30,7 @@ func test_run_waits_beneath() -> void:
 	InputMap.action_add_event("pause", p)
 	var place := _camera.position
 	await _press_key(KEY_P)
-	await _press_key(KEY_3)
+	await _press_key(KEY_C)
 	await _touch(0, Vector2(5, 400), true)
 	await _slide(0, Vector2(300, 300))
 	await _touch(0, Vector2(300, 300), false)

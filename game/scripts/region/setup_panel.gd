@@ -33,7 +33,7 @@ var _ask_timer := Timer.new()
 
 
 func _ready() -> void:
-	_start.pressed.connect(_press_start_button)
+	_start.pressed.connect(press_start_button)
 	_ask_timer.one_shot = true
 	_ask_timer.timeout.connect(_stop_asking)
 	add_child(_ask_timer)
@@ -43,6 +43,10 @@ func _ready() -> void:
 	(%Settings as Button).pressed.connect(settings_pressed.emit)
 	(%Check as Button).pressed.connect(check_pressed.emit)
 	(%CopyLog as Button).pressed.connect(copy_log_pressed.emit)
+	for button: Button in [%Continue, _start, %Check, %CopyLog, %Settings, %Menu]:
+		# Tab reaches these. Once let go, one must not keep the keys that play the game, also
+		# when the finger or mouse slid off it.
+		button.button_up.connect(button.release_focus, CONNECT_DEFERRED)
 	(%Menu as Button).visible = Main.with_menu
 	(%Menu as Button).pressed.connect(menu_pressed.emit)
 	add_to_group(TextSize.GROUP)
@@ -66,7 +70,14 @@ func show_seed(run_seed: int) -> void:
 	_seed.text = str(run_seed)
 
 
-func _press_start_button() -> void:
+## Gives the keys to the first control.
+func focus_first() -> void:
+	var first: Control = %Continue if (%Continue as Button).visible else _seed
+	first.grab_focus()
+
+
+## Starts a run, or asks first when that would end one or replace a saved one.
+func press_start_button() -> void:
 	if not ends_run:
 		press_start()
 	elif _ask_timer.is_stopped():
