@@ -13,6 +13,7 @@ use crate::fetching::FetchingEvent;
 use crate::random::Random;
 use crate::save::ensure;
 use crate::sim::Sim;
+use crate::weather::WeatherEvent;
 use crate::{EventKind, Rules};
 
 /// Raise this when what a save holds of this feature changes shape.
@@ -119,7 +120,7 @@ fn least_used(random: &mut Random, length: u32, used: impl Iterator<Item = u32>)
 impl Sim {
     /// What this event means to the people it happened to, and who to name for it.
     pub(crate) fn tell_people(&mut self, kind: &EventKind) -> Option<EventKind> {
-        match *kind {
+        let (crew, zone, x, y, down) = match *kind {
             EventKind::CrewHurt {
                 crew,
                 zone,
@@ -127,28 +128,34 @@ impl Sim {
                 y,
                 health,
                 ..
-            } => {
-                let down = health == 0;
-                let person = self.hurt_person(crew, down)?;
-                Some(EventKind::People(PeopleEvent::PersonHurt {
-                    person,
-                    crew,
-                    zone,
-                    x,
-                    y,
-                    down,
-                }))
-            }
+            } => (crew, Some(zone), x, y, health == 0),
+            // It hurts every second, so only the end of it is news.
+            EventKind::Weather(WeatherEvent::FogHurtCrew {
+                crew,
+                x,
+                y,
+                health: 0,
+                ..
+            }) => (crew, None, x, y, true),
             EventKind::CrewRecovered { crew, .. } => {
                 self.get_up(crew);
-                None
+                return None;
             }
             EventKind::Fetching(FetchingEvent::CrewBroughtHome { crew, other, .. }) => {
                 self.remember_fetching(crew, other);
-                None
+                return None;
             }
-            _ => None,
-        }
+            _ => return None,
+        };
+        let person = self.hurt_person(crew, down)?;
+        Some(EventKind::People(PeopleEvent::PersonHurt {
+            person,
+            crew,
+            zone,
+            x,
+            y,
+            down,
+        }))
     }
 
     /// Chooses who in the crew was hurt worst: the one already hit in this fall, or else one

@@ -1,0 +1,428 @@
+use super::people::with_people;
+use super::*;
+use slagfall_sim::{FogRules, Land, WeatherEvent, WeatherKind, WeatherRules, WeatherView};
+
+const FOG: WeatherKind = WeatherKind::AcidFog;
+
+/// Fog in falls 3 and 6. Slag does no harm, so whatever a crew loses, it loses to the fog.
+fn rules_with_fog() -> Rules {
+    let mut rules = rules();
+    rules.crews.damage_per_size = 0;
+    rules.pad.damage_per_size = 0;
+    rules.weather = Some(WeatherRules {
+        first_fall: 3,
+        falls_between: 2,
+        chance_percent: 100,
+        acid_fog: FogRules {
+            crew_damage_per_second: 3,
+            crew_warned_at_seconds: 15,
+        },
+    });
+    rules
+}
+
+/// The run as the warning of fall 3 begins, and with it the fog.
+fn sim_as_fog_begins(rules: Rules) -> Sim {
+    let mut sim = sim_with(1, rules);
+    run(&mut sim, 2 * CYCLE + WARNING_AT);
+    sim
+}
+
+fn weather_events(events: Vec<Event>) -> Vec<(u32, WeatherEvent)> {
+    events
+        .into_iter()
+        .filter_map(|event| match event.kind {
+            EventKind::Weather(said) => Some((event.step, said)),
+            _ => None,
+        })
+        .filter(|(_, said)| {
+            !matches!(
+                said,
+                WeatherEvent::FogHurtCrew { .. } | WeatherEvent::FogEndangersCrew { .. }
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn the_shipped_rules_have_no_weather_yet() {
+    assert_eq!(shipped_rules().weather, None);
+    let mut sim = sim(1);
+    assert_eq!(sim.snapshot().weather, None);
+    assert_eq!(weather_events(run(&mut sim, 6 * CYCLE)), []);
+}
+
+#[test]
+fn weather_is_announced_a_whole_fall_ahead() {
+    let mut sim = sim_with(1, rules_with_fog());
+    let weather = FOG;
+    let events = weather_events(run(&mut sim, 6 * CYCLE));
+    let cycle = |fall: u32, weather_of: u32| {
+        [
+            (
+                CYCLE * (fall - 1),
+                WeatherEvent::WeatherForecast {
+                    weather,
+                    fall: weather_of,
+                },
+            ),
+            (
+                CYCLE * fall + WARNING_AT,
+                WeatherEvent::WeatherStarted {
+                    weather,
+                    fall: weather_of,
+                },
+            ),
+        ]
+    };
+    let ended = (3 * CYCLE, WeatherEvent::WeatherEnded { weather, fall: 3 });
+    // The run ends with fall 6, so its fog has no end to tell of.
+    let [first, second] = cycle(2, 3);
+    let [third, fourth] = cycle(5, 6);
+    assert_eq!(events, [first, second, ended, third, fourth]);
+}
+
+#[test]
+fn the_snapshot_tells_of_weather_from_its_forecast_to_its_end() {
+    let mut sim = sim_with(1, rules_with_fog());
+    let view = |is_here| {
+        Some(WeatherView {
+            kind: FOG,
+            fall: 3,
+            is_here,
+            crew_damage_per_second: 3,
+        })
+    };
+    run(&mut sim, CYCLE - 1);
+    assert_eq!(sim.snapshot().weather, None);
+    run(&mut sim, 1);
+    assert_eq!(sim.snapshot().weather, view(false));
+    run(&mut sim, CYCLE + WARNING_AT - 1);
+    assert_eq!(sim.snapshot().weather, view(false));
+    run(&mut sim, 1);
+    assert_eq!(sim.snapshot().weather, view(true));
+    run(&mut sim, CYCLE - WARNING_AT - 1);
+    assert_eq!(sim.snapshot().weather, view(true));
+    run(&mut sim, 1);
+    assert_eq!(sim.snapshot().weather, None);
+}
+
+/// Weather that comes as early as fall 2 is known from the start, which has no events.
+#[test]
+fn the_first_snapshot_can_tell_of_weather() {
+    let mut rules = rules_with_fog();
+    rules.weather.as_mut().unwrap().first_fall = 2;
+    let weather = sim_with(1, rules).snapshot().weather.unwrap();
+    assert_eq!((weather.fall, weather.is_here), (2, false));
+}
+
+#[test]
+fn weather_keeps_its_distance_and_differs_between_seeds() {
+    let mut rules = rules_with_fog();
+    rules.weather.as_mut().unwrap().chance_percent = 60;
+    let falls_with_weather = |seed: u64| -> Vec<u32> {
+        let events = weather_events(run(&mut sim_with(seed, rules.clone()), 6 * CYCLE));
+        let started = events.iter().filter_map(|(_, said)| match said {
+            WeatherEvent::WeatherStarted { fall, .. } => Some(*fall),
+            _ => None,
+        });
+        started.collect()
+    };
+    let mut seen = Vec::new();
+    for seed in 0..40 {
+        let falls = falls_with_weather(seed);
+        assert!(falls.iter().all(|&fall| fall >= 3), "{seed}: {falls:?}");
+        assert!(
+            falls.windows(2).all(|two| two[1] - two[0] >= 3),
+            "{seed}: {falls:?}"
+        );
+        if !seen.contains(&falls) {
+            seen.push(falls);
+        }
+    }
+    assert!(seen.len() > 3, "{seen:?}");
+}
+
+/// So that everyone who plays a seed can compare runs with weather on and off.
+#[test]
+fn weather_does_not_change_where_slag_lands() {
+    let landings = |rules: Rules| -> Vec<(u32, i32, i32, u32)> {
+        let events = run(&mut sim_with(1, rules), 6 * CYCLE);
+        let landed = events.iter().filter_map(|event| match event.kind {
+            EventKind::SlagLanded { x, y, size, .. } => Some((event.step, x, y, size)),
+            _ => None,
+        });
+        landed.collect()
+    };
+    let with = rules_with_fog();
+    let mut without = with.clone();
+    without.weather = None;
+    let landed = landings(with);
+    assert!(!landed.is_empty());
+    assert_eq!(landed, landings(without));
+}
+
+#[test]
+fn fog_hurts_a_crew_outside_once_a_second_until_it_is_down() {
+    let mut rules = rules_with_fog();
+    rules.shields.start.clear();
+    let mut sim = sim_as_fog_begins(rules);
+    let events = run(&mut sim, 400);
+    let hurt: Vec<_> = events
+        .iter()
+        .filter_map(|event| match event.kind {
+            EventKind::Weather(WeatherEvent::FogHurtCrew {
+                crew: 1,
+                damage,
+                health,
+                ..
+            }) => Some((event.step - 2 * CYCLE - WARNING_AT, damage, health)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(hurt.len(), 34);
+    assert_eq!(hurt[..2], [(10, 3, 97), (20, 3, 94)]);
+    // It cannot lose more than it has.
+    assert_eq!(hurt[33], (340, 1, 0));
+    let crew = &sim.snapshot().crews[0];
+    assert_eq!((crew.health, crew.task), (0, TaskKind::Idle));
+    let order = give(&mut sim, Order::ShelterCrew { crew: 1 });
+    let reason = RefusedReason::CrewDown;
+    assert_eq!(order, [EventKind::OrderRefused { reason }]);
+}
+
+#[test]
+fn the_shelter_and_a_working_shield_keep_fog_out() {
+    let mut rules = rules_with_fog();
+    rules.shields.damage_per_size = 0;
+    let mut sim = sim_with(1, rules);
+    run(&mut sim, 2 * CYCLE);
+    let pad = sim.snapshot().pad;
+    let far = pad.x + 6_000;
+    // Crew 1 shelters, crew 2 goes under the shield, and crew 3 stands outside it.
+    give(&mut sim, Order::ShelterCrew { crew: 1 });
+    give(&mut sim, move_crew(2, far, pad.y));
+    give(&mut sim, move_crew(3, far + 1_100, pad.y));
+    let shield = Order::MoveShield {
+        shield: 1,
+        x: far,
+        y: pad.y,
+    };
+    give(&mut sim, shield);
+    run(&mut sim, WARNING_AT);
+    let health = |sim: &Sim| {
+        sim.snapshot()
+            .crews
+            .iter()
+            .map(|c| c.health)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(health(&sim), [100, 100, 100]);
+    run(&mut sim, 100);
+    assert_eq!(health(&sim), [100, 100, 70]);
+
+    // A shield that is being set up again keeps nothing out.
+    let shield = Order::MoveShield {
+        shield: 1,
+        x: far + 1,
+        y: pad.y,
+    };
+    give(&mut sim, shield);
+    run(&mut sim, 100);
+    assert_eq!(health(&sim), [100, 70, 40]);
+}
+
+#[test]
+fn fog_does_nothing_once_the_run_is_over() {
+    let mut rules = rules_with_fog();
+    rules.weather.as_mut().unwrap().first_fall = 2;
+    rules.shields.start.clear();
+    rules.falls.count = 2;
+    let mut sim = sim_with(1, rules);
+    run(&mut sim, 2 * CYCLE);
+    assert_eq!(sim.outcome(), Some(Outcome::Survived));
+    let end = sim.checksum();
+    assert!(run(&mut sim, 50).is_empty());
+    assert_eq!(sim.checksum(), end);
+}
+
+/// When the player is warned about a crew, counted from the start of the fog, and what is left.
+fn fog_warnings(events: &[Event], id: u32) -> Vec<(u32, u32)> {
+    let warnings = events.iter().filter_map(|event| match event.kind {
+        EventKind::Weather(WeatherEvent::FogEndangersCrew {
+            crew, seconds_left, ..
+        }) if crew == id => Some((event.step - 2 * CYCLE - WARNING_AT, seconds_left)),
+        _ => None,
+    });
+    warnings.collect()
+}
+
+#[test]
+fn the_player_is_warned_once_before_fog_brings_a_crew_down() {
+    let mut rules = rules_with_fog();
+    rules.shields.start.clear();
+    let mut sim = sim_as_fog_begins(rules);
+    let events = run(&mut sim, 400);
+    // After 19 seconds it has 43 health left, which is 15 seconds.
+    assert_eq!(fog_warnings(&events, 1), [(190, 15)]);
+}
+
+#[test]
+fn a_crew_that_goes_out_again_brings_a_new_warning() {
+    let mut rules = rules_with_fog();
+    rules.shields.start.clear();
+    rules.crews.heal_per_second = 1;
+    let mut sim = sim_as_fog_begins(rules);
+    let pad = sim.snapshot().pad;
+    let mut events = run(&mut sim, 200);
+    give(&mut sim, Order::ShelterCrew { crew: 1 });
+    events.extend(run(&mut sim, 60));
+    give(&mut sim, move_crew(1, pad.x + 1_000, pad.y));
+    events.extend(run(&mut sim, 60));
+    let warnings = fog_warnings(&events, 1);
+    assert_eq!(warnings.len(), 2, "{warnings:?}");
+    assert!(warnings[1].0 > 260 && warnings[1].1 < 15, "{warnings:?}");
+}
+
+#[test]
+fn a_loaded_run_does_not_repeat_a_warning() {
+    let mut rules = rules_with_fog();
+    rules.shields.start.clear();
+    let mut sim = sim_as_fog_begins(rules);
+    run(&mut sim, 200);
+    let (mut loaded, _) = Sim::load(&sim.save("test", Land::Flat), "test").unwrap();
+    assert_eq!(loaded.checksum(), sim.checksum());
+    let events = run(&mut loaded, 50);
+    assert_eq!(fog_warnings(&events, 1), []);
+    assert_eq!(events, run(&mut sim, 50));
+}
+
+/// The game saves by itself as each phase begins, so also as the fog ends.
+#[test]
+fn a_run_can_be_saved_while_and_after_a_crew_is_in_danger() {
+    let mut rules = rules_with_fog();
+    rules.shields.start.clear();
+    let mut sim = sim_with(1, rules);
+    run(&mut sim, 2 * CYCLE);
+    let pad = sim.snapshot().pad;
+    give(&mut sim, Order::ShelterCrew { crew: 1 });
+    run(&mut sim, CYCLE - 250);
+    give(&mut sim, move_crew(1, pad.x + 1_000, pad.y));
+    let mut warned = false;
+    for _ in 0..270 {
+        warned |= !fog_warnings(&sim.advance(), 1).is_empty();
+        let (loaded, _) = Sim::load(&sim.save("test", Land::Flat), "test")
+            .unwrap_or_else(|why| panic!("step {}: {why}", sim.step()));
+        assert_eq!(loaded.checksum(), sim.checksum());
+    }
+    assert!(warned && sim.snapshot().phase == Phase::Calm);
+    assert!(sim.snapshot().crews[0].health > 0);
+}
+
+#[test]
+fn weather_is_not_announced_for_a_fall_that_never_comes() {
+    let mut rules = rules_with_fog();
+    rules.falls.count = 2;
+    let mut sim = sim_with(1, rules);
+    assert_eq!(weather_events(run(&mut sim, CYCLE + 1)), []);
+    assert_eq!(sim.snapshot().weather, None);
+}
+
+#[test]
+fn a_walking_crew_stops_where_fog_brings_it_down() {
+    let mut rules = rules_with_fog();
+    rules.shields.start.clear();
+    rules.crews.speed_per_second = 10;
+    let mut sim = sim_as_fog_begins(rules);
+    let pad = sim.snapshot().pad;
+    give(&mut sim, move_crew(1, pad.x + 5_000, pad.y));
+    run(&mut sim, 340);
+    let down = sim.snapshot().crews[0].clone();
+    assert_eq!((down.health, down.task), (0, TaskKind::Idle));
+    assert_eq!((down.target_x, down.target_y), (down.x, down.y));
+    run(&mut sim, 50);
+    let later = &sim.snapshot().crews[0];
+    assert_eq!((later.x, later.y), (down.x, down.y));
+}
+
+#[test]
+fn fog_hurts_a_crew_until_it_reaches_the_shelter() {
+    let mut rules = rules_with_fog();
+    rules.shields.start.clear();
+    let mut sim = sim_with(1, rules);
+    run(&mut sim, 2 * CYCLE);
+    let pad = sim.snapshot().pad;
+    give(&mut sim, move_crew(1, pad.x + 4_000, pad.y));
+    run(&mut sim, WARNING_AT);
+    give(&mut sim, Order::ShelterCrew { crew: 1 });
+    let mut hurt = 0;
+    while !run(&mut sim, 1)
+        .iter()
+        .any(|event| matches!(event.kind, EventKind::CrewArrived { crew: 1, .. }))
+    {
+        assert!(sim.step() < 2 * CYCLE + FALL_AT, "it never arrived");
+        hurt = 100 - sim.snapshot().crews[0].health;
+    }
+    assert!(hurt >= 27, "{hurt}");
+}
+
+#[test]
+fn fog_that_brings_a_crew_down_brings_one_of_its_people_down() {
+    let mut rules = with_people(rules_with_fog());
+    rules.shields.start.clear();
+    let mut sim = sim_as_fog_begins(rules);
+    let mut named = Vec::new();
+    for _ in 0..400 {
+        let events = sim.advance();
+        for (index, event) in events.iter().enumerate() {
+            if let EventKind::People(PeopleEvent::PersonHurt {
+                person,
+                crew,
+                zone,
+                down,
+                ..
+            }) = event.kind
+            {
+                assert_eq!((zone, down), (None, true));
+                let cause = &events[index - 1].kind;
+                assert!(matches!(*cause,
+                    EventKind::Weather(WeatherEvent::FogHurtCrew { crew: hurt, health: 0, .. })
+                        if hurt == crew));
+                named.push(person);
+            }
+        }
+        // The save check wants one person down in each crew that is down.
+        Sim::load(&sim.save("test", Land::Flat), "test")
+            .unwrap_or_else(|why| panic!("step {}: {why}", sim.step()));
+    }
+    let people = sim.snapshot().people.unwrap();
+    let down = people.iter().filter(|person| person.hurt_worst);
+    assert_eq!(down.map(|person| person.id).collect::<Vec<_>>(), named);
+    assert_eq!(named.len(), 3);
+}
+
+/// Going home avoids fog, so it does not earn a longer calm as slag does.
+#[test]
+fn a_crew_lost_to_fog_does_not_make_the_next_calm_longer() {
+    let mut rules = rules_with_fog();
+    rules.shields.start.clear();
+    rules.phases.hard_fall_seconds = 10;
+    let mut sim = sim_as_fog_begins(rules);
+    let events = run(&mut sim, CYCLE - WARNING_AT);
+    let downed = |event: &&Event| {
+        matches!(
+            event.kind,
+            EventKind::Weather(WeatherEvent::FogHurtCrew { health: 0, .. })
+        )
+    };
+    assert_eq!(events.iter().filter(downed).count(), 3);
+    let calm_ends = events.iter().find_map(|event| match event.kind {
+        EventKind::PhaseStarted {
+            phase: Phase::Calm,
+            ends_at_step,
+            ..
+        } => Some(ends_at_step),
+        _ => None,
+    });
+    assert_eq!(calm_ends, Some(3 * CYCLE + WARNING_AT));
+}

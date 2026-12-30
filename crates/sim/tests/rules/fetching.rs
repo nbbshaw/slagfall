@@ -1,4 +1,5 @@
 use super::*;
+use slagfall_sim::{FogRules, WeatherEvent, WeatherRules};
 
 const USUAL: u32 = 30;
 const CHEAPER: u32 = 20;
@@ -7,6 +8,10 @@ const SPEED: i32 = 400;
 /// Crew 1 lies ten seconds east of the pad, and the others stand at the pad. No more slag comes
 /// near them.
 fn one_down(people: bool, usual: u32) -> Sim {
+    one_down_with(people, usual, None)
+}
+
+fn one_down_with(people: bool, usual: u32, weather: Option<WeatherRules>) -> Sim {
     let mut rules = rules_with_small_slag(1);
     rules.crews.speed_per_second = SPEED;
     rules.crews.damage_per_size = 100;
@@ -18,6 +23,7 @@ fn one_down(people: bool, usual: u32) -> Sim {
         fetched_treatment_cost: CHEAPER,
         carry_speed_percent: 50,
     });
+    rules.weather = weather;
     if people {
         rules.people = shipped_people();
     }
@@ -217,6 +223,55 @@ fn a_crew_hit_while_carrying_puts_the_other_down() {
     let crews = sim.snapshot().crews;
     assert_eq!((crews[0].x, crews[0].y), (crews[1].x, crews[1].y));
     assert_eq!(crews[1].task, TaskKind::Idle);
+}
+
+#[test]
+fn a_crew_that_fog_brings_down_puts_the_other_down() {
+    let weather = WeatherRules {
+        first_fall: 2,
+        falls_between: 1,
+        chance_percent: 100,
+        acid_fog: FogRules {
+            crew_damage_per_second: 50,
+            crew_warned_at_seconds: 1,
+        },
+    };
+    let mut sim = one_down_with(true, USUAL, Some(weather));
+    // It has just begun to carry when the fog comes.
+    run(&mut sim, CYCLE + WARNING_AT - SALVAGE_AT - 110);
+    give(&mut sim, fetch(2, 1));
+    let events = kinds(run(&mut sim, 140));
+    let down = events.iter().position(|event| {
+        matches!(
+            event,
+            EventKind::Weather(WeatherEvent::FogHurtCrew {
+                crew: 2,
+                health: 0,
+                ..
+            })
+        )
+    });
+    let after = &events[down.unwrap() + 1..];
+    assert!(
+        matches!(
+            after[..2],
+            [
+                EventKind::People(PeopleEvent::PersonHurt {
+                    crew: 2,
+                    zone: None,
+                    ..
+                }),
+                EventKind::Fetching(FetchingEvent::CrewPutDown {
+                    crew: 2,
+                    other: 1,
+                    ..
+                })
+            ]
+        ),
+        "{after:?}"
+    );
+    let crews = sim.snapshot().crews;
+    assert_eq!((crews[0].x, crews[0].y), (crews[1].x, crews[1].y));
 }
 
 #[test]

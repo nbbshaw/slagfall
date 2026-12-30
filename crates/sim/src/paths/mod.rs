@@ -8,6 +8,7 @@
 //! [`PathMap`] holds the distance from every tile to one goal, so any number of walkers with the
 //! same goal can share it.
 
+pub(crate) mod laid;
 mod line;
 #[cfg(test)]
 mod tests;
@@ -192,7 +193,12 @@ impl PathMap {
     /// How far `from` is from the goal in position units, along the tiles. `None` if there is no
     /// way.
     pub(crate) fn distance(&self, from: TilePos) -> Option<u32> {
-        Some(self.distances[index(from)]).filter(|&distance| distance != NO_WAY)
+        self.distance_from(index(from))
+    }
+
+    /// The same, for a tile given by its place in the lists of the land.
+    pub(crate) fn distance_from(&self, tile: usize) -> Option<u32> {
+        Some(self.distances[tile]).filter(|&distance| distance != NO_WAY)
     }
 }
 
@@ -221,6 +227,11 @@ pub(crate) fn tile_of(at: Point) -> TilePos {
         x: (at.x / UNITS_PER_TILE) as usize,
         y: (at.y / UNITS_PER_TILE) as usize,
     }
+}
+
+/// The middle of a tile given by its place in the lists of the land.
+pub(crate) fn centre_of(index: usize) -> Point {
+    centre(tile(index))
 }
 
 pub(crate) fn centre(of: TilePos) -> Point {

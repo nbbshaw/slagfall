@@ -1,0 +1,499 @@
+use slagfall_sim::{CrewSight, Land, ScoutingEvent, ScoutingRules, ZoneView};
+
+use super::buildings::{place, with_buildings};
+use super::*;
+
+/// Short sight, so that most of the map is hidden.
+fn hiding_rules() -> Rules {
+    let mut rules = rules();
+    rules.scouting = Some(ScoutingRules {
+        pad_sight: 6,
+        crew_sight: CrewSight {
+            glass_desert: 4,
+            slag_sea: 4,
+            fungus_forest: 4,
+            polar_ice: 4,
+            canyon: 4,
+            megastructure: 4,
+            caves: 4,
+        },
+        goal_percent: 60,
+    });
+    rules
+}
+
+fn hiding(seed: u64) -> Sim {
+    sim_with(seed, hiding_rules())
+}
+
+fn seen_at(sim: &Sim, x: i32, y: i32) -> bool {
+    sim.seen()[(y / 256 * 64 + x / 256) as usize] == 1
+}
+
+#[test]
+fn everything_is_seen_while_scouting_is_off() {
+    let mut sim = sim(1);
+    assert!(sim.seen().iter().all(|&seen| seen == 1));
+    let forecasts = run(&mut sim, WARNING_AT)
+        .into_iter()
+        .filter(|event| matches!(event.kind, EventKind::ZoneForecast(_)));
+    assert_eq!(forecasts.count(), 4);
+    let snapshot = serde_json::to_value(sim.snapshot()).unwrap();
+    assert!(snapshot.get("scouting").is_none());
+}
+
+#[test]
+fn only_metal_on_seen_ground_is_known() {
+    let known = sim(1).snapshot().piles;
+    let mut sim = hiding(1);
+    let shown = sim.snapshot().piles;
+    let expected: Vec<_> = known
+        .iter()
+        .filter(|pile| seen_at(&sim, pile.x, pile.y))
+        .cloned()
+        .collect();
+    assert_eq!(shown, expected);
+
+    let hidden = known.iter().find(|pile| !shown.contains(pile)).unwrap();
+    let pile = hidden.id;
+    let refused = |reason| vec![EventKind::OrderRefused { reason }];
+    let order = Order::Gather { crew: 1, pile };
+    assert_eq!(
+        give(&mut sim, order.clone()),
+        refused(RefusedReason::NoSuchPile)
+    );
+
+    give(&mut sim, move_crew(1, hidden.x, hidden.y));
+    let events = run(&mut sim, 600);
+    let found = events.iter().filter(|event| {
+        matches!(event.kind, EventKind::Scouting(ScoutingEvent::PileFound { pile: id, .. }) if id == pile)
+    });
+    assert_eq!(found.count(), 1, "told once");
+    assert!(sim.snapshot().piles.contains(hidden));
+    assert!(matches!(
+        give(&mut sim, order)[0],
+        EventKind::CrewOrdered { .. }
+    ));
+}
+
+#[test]
+fn ground_stays_seen_after_a_crew_has_left() {
+    let mut sim = hiding(1);
+    let far = (1000, 1000);
+    assert!(!seen_at(&sim, far.0, far.1));
+    give(&mut sim, move_crew(1, far.0, far.1));
+    run(&mut sim, 400);
+    assert!(seen_at(&sim, far.0, far.1));
+    let seen = sim.snapshot().scouting.unwrap().seen_tiles;
+    give(&mut sim, Order::ShelterCrew { crew: 1 });
+    run(&mut sim, 400);
+    assert!(seen_at(&sim, far.0, far.1));
+    let view = sim.snapshot().scouting.unwrap();
+    assert!(view.seen_tiles >= seen);
+    let count = sim.seen().iter().filter(|&&seen| seen == 1).count() as u32;
+    assert_eq!(view.seen_tiles, count);
+    assert_eq!(view.seen_percent, count * 100 / 4096);
+}
+
+#[test]
+fn a_shield_cannot_stand_on_unseen_ground() {
+    let mut rules = hiding_rules();
+    rules.salvage.old_pile_metal = 1000;
+    let mut sim = sim_with(1, rules);
+    let refused = vec![EventKind::OrderRefused {
+        reason: RefusedReason::NotSeen,
+    }];
+    let (x, y) = (100, 100);
+    assert_eq!(give(&mut sim, Order::BuildShield { x, y }), refused);
+    let shield = 1;
+    let order = Order::MoveShield { shield, x, y };
+    assert_eq!(give(&mut sim, order), refused);
+}
+
+/// The total is always known. Every zone is either shown or counted as hidden.
+#[test]
+fn the_forecast_says_how_much_it_leaves_out() {
+    let mut hidden_somewhere = false;
+    for seed in 0..10 {
+        let mut sim = hiding(seed);
+        let calm = sim.snapshot().scouting.unwrap();
+        assert_eq!((calm.fall_slag, calm.hidden_zones), (8, 0));
+        run(&mut sim, WARNING_AT);
+        let now = sim.snapshot();
+        let view = now.scouting.unwrap();
+        assert_eq!(now.zones.len() as u32 + view.hidden_zones, 4);
+        hidden_somewhere |= view.hidden_zones > 0;
+    }
+    assert!(hidden_somewhere);
+}
+
+#[test]
+fn a_crew_walking_up_to_a_hidden_zone_is_told() {
+    let seed = (0..).find(|&seed| {
+        let mut sim = hiding(seed);
+        run(&mut sim, WARNING_AT);
+        sim.snapshot().scouting.unwrap().hidden_zones > 0
+    });
+    let seed = seed.unwrap();
+    let mut open = sim(seed);
+    run(&mut open, WARNING_AT);
+    let mut sim = hiding(seed);
+    run(&mut sim, WARNING_AT);
+    let shown = sim.snapshot().zones;
+    let zone = open.snapshot().zones;
+    let zone = zone.iter().find(|zone| !shown.contains(zone)).unwrap();
+    give(&mut sim, move_crew(1, zone.x, zone.y));
+    let events = kinds(run(&mut sim, 400));
+    let told = EventKind::ZoneForecast(zone.clone());
+    assert_eq!(events.iter().filter(|&event| *event == told).count(), 1);
+    assert!(sim.snapshot().zones.contains(zone));
+}
+
+/// The zones that `open`, the same run without scouting, shows and `sim` does not.
+fn hidden_zones(open: &Sim, sim: &Sim) -> Vec<ZoneView> {
+    let shown = sim.snapshot().zones;
+    let mut zones = open.snapshot().zones;
+    zones.retain(|zone| !shown.contains(zone));
+    zones
+}
+
+/// How far the zone is from the closest ground that has been seen, squared.
+fn gap_to_seen(sim: &Sim, zone: &ZoneView) -> i32 {
+    let seen = sim.seen();
+    let gap = |at: i32, start: i32| at - at.clamp(start, start + 255);
+    let gaps = (0..64 * 64).filter(|&tile| seen[tile as usize] == 1);
+    gaps.map(|tile| gap(zone.x, tile % 64 * 256).pow(2) + gap(zone.y, tile / 64 * 256).pow(2))
+        .min()
+        .unwrap()
+}
+
+#[test]
+fn slag_that_lands_shows_the_other_zones_on_that_ground() {
+    let mut rules = hiding_rules();
+    rules.falls.first_zones = 100;
+    rules.falls.first_slag = 100;
+    rules.falls.near_pad_percent = 0;
+    rules.pad.damage_per_size = 0;
+    let mut told_while_landing = 0;
+    for seed in 0..10 {
+        let mut sim = sim_with(seed, rules.clone());
+        let mut open = sim_with(
+            seed,
+            Rules {
+                scouting: None,
+                ..rules.clone()
+            },
+        );
+        run(&mut sim, FALL_AT);
+        run(&mut open, FALL_AT);
+        let mut forecast: Vec<u32> = sim.snapshot().zones.iter().map(|zone| zone.zone).collect();
+        let mut seen_before = 0;
+        while sim.step() < SALVAGE_AT && sim.outcome().is_none() {
+            for event in kinds(sim.advance()) {
+                match event {
+                    EventKind::ZoneForecast(zone) => {
+                        told_while_landing += 1;
+                        forecast.push(zone.zone);
+                    }
+                    EventKind::SlagLanded { zone, .. } => {
+                        assert!(
+                            forecast.contains(&zone),
+                            "seed {seed}: no forecast of {zone}"
+                        );
+                    }
+                    _ => {}
+                }
+            }
+            open.advance();
+            let seen = sim.snapshot().scouting.unwrap().seen_tiles;
+            if seen == seen_before {
+                continue;
+            }
+            seen_before = seen;
+            for zone in hidden_zones(&open, &sim) {
+                let gap = gap_to_seen(&sim, &zone);
+                assert!(gap > zone.radius.pow(2), "seed {seed}: {zone:?} is in view");
+            }
+        }
+    }
+    assert!(told_while_landing > 0);
+}
+
+#[test]
+fn slag_that_cools_out_of_sight_is_not_mentioned() {
+    let (mut told, mut kept_quiet) = (0, 0);
+    for seed in 0..10 {
+        let (mut sim, mut open) = (hiding(seed), sim(seed));
+        for _ in 0..2 * CYCLE {
+            let events = kinds(sim.advance());
+            let mut all = kinds(open.advance());
+            all.retain(|event| matches!(event, EventKind::SlagCooled { .. }));
+            for event in all {
+                let EventKind::SlagCooled { x, y, .. } = event else {
+                    unreachable!()
+                };
+                let seen = seen_at(&sim, x, y);
+                assert_eq!(events.contains(&event), seen, "seed {seed}: {event:?}");
+                *(if seen { &mut told } else { &mut kept_quiet }) += 1;
+            }
+        }
+    }
+    assert!(told > 0 && kept_quiet > 0);
+}
+
+/// Finding a pile on the very step it cools tells what is left, and not what was there before.
+#[test]
+fn a_pile_is_found_with_what_it_holds_after_cooling() {
+    let mut found_as_it_cooled = 0;
+    for seed in 0..40 {
+        let mut open = sim(seed);
+        run(&mut open, SALVAGE_AT);
+        let mut start = hiding(seed);
+        run(&mut start, SALVAGE_AT);
+        let known = start.snapshot().piles;
+        for hot in open.snapshot().piles {
+            let hidden = known.iter().all(|pile| pile.id != hot.id);
+            let (Some(cools), true) = (hot.cools_at_step, hidden) else {
+                continue;
+            };
+            // Walks there once to learn how long it takes, and then sets out in time.
+            let walk = |wait: u32| {
+                let mut sim = Sim::load(&start.save("test", Land::Flat), "test")
+                    .unwrap()
+                    .0;
+                run(&mut sim, wait);
+                give(&mut sim, move_crew(1, hot.x, hot.y));
+                (0..1500).find_map(|_| {
+                    let events = kinds(sim.advance());
+                    let found = events.iter().any(|event| {
+                        matches!(event, EventKind::Scouting(ScoutingEvent::PileFound { pile, .. })
+                            if *pile == hot.id)
+                    });
+                    found.then_some((sim.step(), events))
+                })
+            };
+            let Some((first, _)) = walk(0) else { continue };
+            if first > cools {
+                continue;
+            }
+            let (step, events) = walk(cools - first).unwrap();
+            if step != cools {
+                continue;
+            }
+            found_as_it_cooled += 1;
+            for event in events {
+                if let EventKind::Scouting(ScoutingEvent::PileFound {
+                    pile, rare_metal, ..
+                }) = event
+                    && pile == hot.id
+                {
+                    assert_eq!(rare_metal, hot.rare_metal_after_cooling, "seed {seed}");
+                }
+            }
+        }
+    }
+    assert!(found_as_it_cooled > 0);
+}
+
+/// A shield counts from the moment it is ordered, without waiting for the next step.
+#[test]
+fn a_zone_that_a_shield_would_meet_is_shown_at_once() {
+    let mut told = 0;
+    let reach = rules().falls.zone_radius + rules().shields.radius;
+    for seed in 0..60 {
+        let (mut sim, mut open) = (hiding(seed), sim(seed));
+        run(&mut sim, WARNING_AT);
+        run(&mut open, WARNING_AT);
+        for zone in hidden_zones(&open, &sim) {
+            let place = (0..64 * 64).find_map(|tile| {
+                let (x, y) = (tile % 64 * 256 + 128, tile / 64 * 256 + 128);
+                let near = (x - zone.x).pow(2) + (y - zone.y).pow(2) <= reach.pow(2);
+                (near && seen_at(&sim, x, y)).then_some((x, y))
+            });
+            let Some((x, y)) = place else { continue };
+            let hidden = !sim.snapshot().zones.contains(&zone);
+            let events = give(&mut sim, Order::MoveShield { shield: 1, x, y });
+            let answer = events.contains(&EventKind::ZoneForecast(zone));
+            assert_eq!(answer, hidden, "seed {seed}: {events:?}");
+            told += u32::from(answer);
+        }
+    }
+    assert!(told > 0);
+}
+
+#[test]
+fn a_building_stands_only_on_ground_that_is_all_seen() {
+    let mut sim = sim_with(1, with_buildings(hiding_rules()));
+    let refused = vec![EventKind::OrderRefused {
+        reason: RefusedReason::NotSeen,
+    }];
+    assert_eq!(give(&mut sim, place("shed", 1000, 1000)), refused);
+    let (mut good, mut partly_seen) = (0, 0);
+    for tile in 0..64 * 64 {
+        let (x, y) = (tile % 64 * 256 + 128, tile / 64 * 256 + 128);
+        let spot = sim.building_spot("hall", x, y).unwrap();
+        if spot.refused == Some(RefusedReason::OutsideMap) {
+            continue;
+        }
+        let tiles = (spot.tile_y..spot.tile_y + spot.depth)
+            .flat_map(|y| (spot.tile_x..spot.tile_x + spot.width).map(move |x| (x, y)));
+        let seen = tiles.filter(|&(x, y)| seen_at(&sim, x * 256, y * 256));
+        let seen = seen.count() as i32;
+        let whole = seen == spot.width * spot.depth;
+        assert_eq!(
+            spot.refused != Some(RefusedReason::NotSeen),
+            whole,
+            "{spot:?}"
+        );
+        good += u32::from(whole);
+        partly_seen += u32::from(seen > 0 && !whole);
+    }
+    assert!(good > 0 && partly_seen > 0);
+}
+
+/// Slag one size larger than forecast must not reach a building without a warning either.
+#[test]
+fn a_zone_that_could_hurt_a_building_is_shown_at_once() {
+    let mut told = 0;
+    for seed in 0..100 {
+        let mut rules = with_buildings(hiding_rules());
+        rules.crews.gather_per_second = 40;
+        let falls = rules.falls.clone();
+        let (mut sim, mut open) = (sim_with(seed, rules), sim(seed));
+        let Some(pile) = sim.snapshot().piles.first().map(|pile| pile.id) else {
+            continue;
+        };
+        give(&mut sim, Order::Gather { crew: 1, pile });
+        run(&mut sim, WARNING_AT);
+        run(&mut open, WARNING_AT);
+        for zone in hidden_zones(&open, &sim) {
+            let size = (zone.likely_size + 1).min(falls.largest_size) as i32;
+            let reach = falls.zone_radius + size * falls.blast_radius_per_size;
+            let spot = (0..64 * 64).find_map(|tile| {
+                let (x, y) = (tile % 64 * 256 + 128, tile / 64 * 256 + 128);
+                let near = (x - zone.x).pow(2) + (y - zone.y).pow(2) <= reach.pow(2);
+                let spot = sim.building_spot("shed", x, y).unwrap();
+                (near && spot.refused.is_none()).then_some((x, y))
+            });
+            let Some((x, y)) = spot else { continue };
+            let hidden = !sim.snapshot().zones.contains(&zone);
+            let events = give(&mut sim, place("shed", x, y));
+            let answer = events.contains(&EventKind::ZoneForecast(zone));
+            assert_eq!(answer, hidden, "seed {seed}: {events:?}");
+            told += u32::from(answer);
+        }
+    }
+    assert!(told > 0);
+}
+
+/// The slag can be one size larger than forecast, so a zone is shown if even that could reach the
+/// pad or a crew. `close_calls` makes sure that the runs hold cases which only that size reaches.
+#[test]
+fn the_player_is_warned_of_slag_one_size_larger_than_forecast() {
+    let mut rules = hiding_rules();
+    let scouting = rules.scouting.as_mut().unwrap();
+    scouting.pad_sight = 1;
+    scouting.crew_sight.glass_desert = 1;
+    rules.falls.near_pad_percent = 0;
+    let mut open_rules = rules.clone();
+    open_rules.scouting = None;
+    let blast =
+        |zone: &ZoneView, size: u32| zone.radius + size as i32 * rules.falls.blast_radius_per_size;
+    let (mut close_to_pad, mut close_to_crew) = (0, 0);
+    for seed in 0..60 {
+        let (mut sim, mut open) = (
+            sim_with(seed, rules.clone()),
+            sim_with(seed, open_rules.clone()),
+        );
+        for sim in [&mut sim, &mut open] {
+            give(sim, move_crew(1, 3000, 3000));
+            run(sim, WARNING_AT);
+        }
+        let crews = sim.snapshot().crews;
+        let pad = sim.snapshot().pad;
+        let hidden = hidden_zones(&open, &sim);
+        for zone in open.snapshot().zones {
+            let reaches = |size: u32, x: i32, y: i32, extra: i32| {
+                let reach = i64::from(blast(&zone, size) + extra);
+                let (dx, dy) = (i64::from(zone.x - x), i64::from(zone.y - y));
+                dx * dx + dy * dy <= reach * reach
+            };
+            let pad_hit = |size| reaches(size, pad.x, pad.y, rules.pad.radius);
+            let crew_hit = |size| crews.iter().any(|crew| reaches(size, crew.x, crew.y, 0));
+            let most = (zone.likely_size + 1).min(rules.falls.largest_size);
+            if hidden.contains(&zone) {
+                assert!(!pad_hit(most) && !crew_hit(most), "seed {seed}: {zone:?}");
+            } else if gap_to_seen(&sim, &zone) > zone.radius.pow(2) {
+                let usual = zone.likely_size;
+                close_to_pad += u32::from(pad_hit(most) && !pad_hit(usual) && !crew_hit(most));
+                close_to_crew += u32::from(crew_hit(most) && !crew_hit(usual) && !pad_hit(most));
+            }
+        }
+    }
+    assert!(close_to_pad > 0 && close_to_crew > 0);
+}
+
+/// With slag that reaches everything, every zone could harm the pad, so none may be hidden.
+#[test]
+fn a_zone_that_could_do_harm_is_never_hidden() {
+    let mut rules = hiding_rules();
+    rules.falls.blast_radius_per_size = MAP_SIZE;
+    let mut sim = sim_with(1, rules);
+    run(&mut sim, WARNING_AT);
+    assert_eq!(sim.snapshot().zones.len(), 4);
+}
+
+#[test]
+fn unseen_slag_is_heard_but_not_placed() {
+    let mut heard = 0;
+    for seed in 0..10 {
+        let mut sim = hiding(seed);
+        run(&mut sim, WARNING_AT);
+        let hidden = sim.snapshot().scouting.unwrap().hidden_zones;
+        let events = kinds(run(&mut sim, SALVAGE_AT - WARNING_AT));
+        let unseen = events.iter().filter(|event| {
+            matches!(
+                event,
+                EventKind::Scouting(ScoutingEvent::SlagLandedUnseen { .. })
+            )
+        });
+        assert_eq!(unseen.count() as u32, hidden, "seed {seed}");
+        heard += hidden;
+        for event in events {
+            if let EventKind::SlagLanded { pile, x, y, .. } = event {
+                assert!(seen_at(&sim, x, y));
+                assert!(sim.snapshot().piles.iter().any(|other| other.id == pile));
+            }
+        }
+    }
+    assert!(heard > 0);
+}
+
+#[test]
+fn the_type_of_region_sets_how_far_crews_see() {
+    let seen = |region| {
+        let mut rules = hiding_rules();
+        let rules_here = rules.scouting.as_mut().unwrap();
+        rules_here.pad_sight = 1;
+        rules_here.crew_sight.glass_desert = 9;
+        let sim = Sim::new(1, rules, region).unwrap();
+        sim.snapshot().scouting.unwrap().seen_tiles
+    };
+    // Flat land counts as a glass desert, and land from a seed as a canyon.
+    let canyon = Region::generate(1, RegionPos { x: 0, y: 0 });
+    assert!(seen(canyon) < seen(Region::flat()));
+}
+
+#[test]
+fn bad_scouting_numbers_are_refused() {
+    let with = |change: fn(&mut ScoutingRules)| {
+        let mut rules = hiding_rules();
+        change(rules.scouting.as_mut().unwrap());
+        Sim::new(1, rules, Region::flat()).unwrap_err()
+    };
+    assert!(
+        with(|rules| rules.crew_sight.canyon = 0).starts_with("scouting.json: crew_sight canyon")
+    );
+    assert!(with(|rules| rules.pad_sight = 65).contains("pad_sight"));
+    assert!(with(|rules| rules.goal_percent = 101).contains("goal_percent"));
+}

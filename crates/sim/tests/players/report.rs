@@ -42,7 +42,7 @@ const FETCHING: &str = "Fetching a crew";
 
 /// Each choice, how often a run made it if that is counted, and how to give it up.
 type Choice = (&'static str, Option<fn(&Run) -> u32>, fn(&mut Plan));
-const CHOICES: [Choice; 6] = [
+const CHOICES: [Choice; 7] = [
     ("Paying to treat a crew", Some(|run| run.treated), |plan| {
         plan.treats = false
     }),
@@ -57,7 +57,11 @@ const CHOICES: [Choice; 6] = [
     }),
     ("Repairing", None, |plan| plan.repairs = false),
     ("Sheltering", None, |plan| plan.shelter = Shelter::Never),
+    (IN_WEATHER, None, |plan| plan.minds_weather = false),
 ];
+
+/// There is nothing to judge about this one while weather is switched off.
+const IN_WEATHER: &str = "Coming in from bad weather";
 
 /// The judges who make a choice, each with the same player who never does.
 fn judges(give_up: fn(&mut Plan)) -> impl Iterator<Item = (Plan, Plan)> {
@@ -188,13 +192,14 @@ fn change(files: &mut Map<String, Value>, name: &str, value: &str) -> Result<(),
 
 /// Runs of the same seeds in the same order, for each player.
 struct Played {
+    has_weather: bool,
     /// In the order of `PLAYERS`.
     players: Vec<Vec<Run>>,
     /// The plans that only judging the choices needs.
     others: Vec<(Plan, Vec<Run>)>,
     /// In the order of `NAMED_SEEDS`, and then of `PLAYERS`.
     named: Vec<Vec<Run>>,
-    fetching: bool,
+    has_fetching: bool,
 }
 
 impl Played {
@@ -222,15 +227,20 @@ impl Played {
             PLAYERS.iter().map(one).collect()
         });
         Self {
+            has_weather: rules.weather.is_some(),
             players,
             others,
             named: named.into(),
-            fetching: rules.fetching.is_some(),
+            has_fetching: rules.fetching.is_some(),
         }
     }
 
     fn has(&self, choice: &str) -> bool {
-        choice != FETCHING || self.fetching
+        match choice {
+            FETCHING => self.has_fetching,
+            IN_WEATHER => self.has_weather,
+            _ => true,
+        }
     }
 
     fn of(&self, plan: Plan) -> &[Run] {
@@ -515,9 +525,9 @@ fn ask(set: &Played) -> Vec<(&'static str, bool, String)> {
 
     let unused: Vec<String> = CHOICES
         .iter()
-        .filter(|(name, ..)| set.has(name))
-        .filter(|(.., give_up)| {
-            !judges(*give_up).any(|(with, without)| is_missed(set.of(with), set.of(without)))
+        .filter(|(name, _, give_up)| {
+            set.has(name)
+                && !judges(*give_up).any(|(with, without)| is_missed(set.of(with), set.of(without)))
         })
         .map(|(name, _, give_up)| {
             let players = match judges(*give_up).count() {

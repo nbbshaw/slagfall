@@ -7,11 +7,13 @@ use super::Moment;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum PeopleEvent {
-    /// Names the one in the crew who was hurt worst, straight after the crew was hurt.
+    /// Names the one in the crew who was hurt worst, straight after slag hurt the crew,
+    /// or fog brought it down.
     PersonHurt {
         person: u32,
         crew: u32,
-        zone: u32,
+        /// `None` if it was not slag that did it.
+        zone: Option<u32>,
         x: i32,
         y: i32,
         /// The crew went down.
