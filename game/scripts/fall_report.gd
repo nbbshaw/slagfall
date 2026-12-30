@@ -10,14 +10,17 @@ const WHY: Dictionary[String, String] = {
 }
 
 var _lines: Array[String] = []
-## Names of what shields saved. A name appears once however often it was saved.
+## What shields saved. A name appears once however often it was saved.
 var _saved: Array[String] = []
+## Names of the crews that were safe at the pad.
+var _sheltered: Array[String] = []
 var _stopped := 0
 
 
 func clear() -> void:
 	_lines.clear()
 	_saved.clear()
+	_sheltered.clear()
 	_stopped = 0
 
 
@@ -27,9 +30,9 @@ func add(event: Dictionary, crew_names: Dictionary) -> void:
 		"shield_held":
 			_stopped += 1
 		"pad_saved":
-			_add_saved("the pad")
+			_add_once(_saved, "the pad")
 		"crew_saved":
-			_add_saved(crew_names.get(event.crew, "a crew"))
+			_add_once(_sheltered if event.reason == "shelter" else _saved, crew_names.get(event.crew, "a crew"))
 		"shield_failed":
 			_lines.append("A shield broke under %s slag." % _size(event))
 		"pad_damaged":
@@ -56,12 +59,14 @@ func text() -> String:
 		all.append("Shields stopped %d pieces of slag." % _stopped)
 	if not _saved.is_empty():
 		all.append("Shields saved %s." % " and ".join(_saved))
+	if not _sheltered.is_empty():
+		all.append("Sheltering saved %s." % " and ".join(_sheltered))
 	return "\n".join(all)
 
 
-func _add_saved(what: String) -> void:
-	if what not in _saved:
-		_saved.append(what)
+func _add_once(names: Array[String], what: String) -> void:
+	if what not in names:
+		names.append(what)
 
 
 func _size(event: Dictionary) -> String:
