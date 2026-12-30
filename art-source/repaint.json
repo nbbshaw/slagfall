@@ -20,8 +20,8 @@
     "top": "ASH_DARK",
     "glow": ["SLAG"]
   },
-  "quaternius/eye_drone.glb": {
-    "source": "glTF/Enemy_EyeDrone.gltf",
+  "quaternius/walker.glb": {
+    "source": "glTF/Enemy_QuadShell.gltf",
     "texture": "Textures/T_Enemies_BaseColor.png",
     "colours": {
       "#b0b0b0": "MACHINE",
