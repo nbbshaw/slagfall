@@ -83,6 +83,8 @@ fn ice_is_polar_and_near_the_landing_region() {
             assert!(ice.iter().all(|at| at.face >= 4), "ice away from the poles");
             let landing = planet.landing_region();
             assert_ne!(planet.kind(landing), Some(RegionKind::PolarIce));
+            // Crews can't leave the pad's island there until something links it to others.
+            assert_ne!(planet.kind(landing), Some(RegionKind::SlagSea));
             let steps = size.steps_from(&ice)[size.index(landing).unwrap()];
             assert!(steps <= ICE_REACH, "{size:?} {}: {steps}", planet.seed());
         }

@@ -8,8 +8,7 @@ mod polar_ice;
 mod slag_sea;
 
 use slagfall_planet::{
-    Ground, HEIGHT_PER_TILE, Planet, PlanetSize, REGION_SIZE, Region, RegionId, RegionKind, Tile,
-    TilePos,
+    Ground, Planet, PlanetSize, REGION_SIZE, Region, RegionId, RegionKind, Tile, TilePos,
 };
 
 /// Regions of one kind, from planets of every size.
@@ -74,40 +73,6 @@ fn count_failing(kind: RegionKind, passes: impl Fn(&Region) -> bool + Sync) -> u
     })
 }
 
-/// The most that the height may change between two tiles for a crew to walk across. This is a
-/// starting guess: the simulation has no limit yet.
-const WALKABLE: i32 = HEIGHT_PER_TILE * 3 / 4;
-
-/// Whether a crew can walk to each tile from the landing pad without leaving the region.
-fn reachable(region: &Region) -> Vec<bool> {
-    let site = region.landing_site();
-    let mut reached = vec![false; REGION_SIZE * REGION_SIZE];
-    reached[site.y * REGION_SIZE + site.x] = true;
-    let mut next = vec![site];
-    while let Some(TilePos { x, y }) = next.pop() {
-        let here = region.tile(TilePos { x, y }).unwrap();
-        let beside = [
-            (x.wrapping_sub(1), y),
-            (x + 1, y),
-            (x, y.wrapping_sub(1)),
-            (x, y + 1),
-        ];
-        for (x, y) in beside {
-            let at = TilePos { x, y };
-            let Some(there) = region.tile(at) else {
-                continue;
-            };
-            let step = (i32::from(there.height) - i32::from(here.height)).abs();
-            let index = y * REGION_SIZE + x;
-            if !reached[index] && step <= WALKABLE && there.ground != Ground::MoltenSlag {
-                reached[index] = true;
-                next.push(at);
-            }
-        }
-    }
-    reached
-}
-
 /// The share of all tiles that a crew can walk to and that pass a check, in tenths of a percent.
 fn walkable_tiles_with(region: &Region, check: impl Fn(Tile) -> bool) -> usize {
     let places = (0..REGION_SIZE).flat_map(|y| (0..REGION_SIZE).map(move |x| TilePos { x, y }));
@@ -135,4 +100,35 @@ fn assert_land_matters(kind: RegionKind) {
         quiet <= 2,
         "{quiet} of 200 regions have too little risk contrast"
     );
+}
+
+/// The largest step up or down that a crew can walk, agreed with the simulation lead.
+const WALKABLE_STEP: i32 = 192;
+
+/// Whether a crew can walk to each tile from the landing pad. It moves between tiles that share a
+/// side, and never onto molten slag.
+fn reachable(region: &Region) -> Vec<bool> {
+    let site = region.landing_site();
+    let pad = site.y * REGION_SIZE + site.x;
+    let mut found = vec![false; REGION_SIZE * REGION_SIZE];
+    found[pad] = true;
+    let mut open = vec![pad];
+    while let Some(here) = open.pop() {
+        let (x, y) = (here % REGION_SIZE, here / REGION_SIZE);
+        let beside = [
+            (x > 0).then(|| here - 1),
+            (x + 1 < REGION_SIZE).then(|| here + 1),
+            (y > 0).then(|| here - REGION_SIZE),
+            (y + 1 < REGION_SIZE).then(|| here + REGION_SIZE),
+        ];
+        for next in beside.into_iter().flatten() {
+            let step = i32::from(region.heights()[next]) - i32::from(region.heights()[here]);
+            let is_dry = region.ground()[next] != Ground::MoltenSlag;
+            if !found[next] && is_dry && step.abs() <= WALKABLE_STEP {
+                found[next] = true;
+                open.push(next);
+            }
+        }
+    }
+    found
 }

@@ -2,7 +2,7 @@
 //!
 //! The hollows are the only cover and it is weak, so sheltering means standing in what eats metal.
 
-use super::scatter::{Scatter, square};
+use super::scatter::Scatter;
 use super::{Land, Spot};
 use crate::noise::{UNITS_PER_TILE, mix};
 use crate::region::TileShape;
@@ -18,9 +18,9 @@ const MOUND_HEIGHT: i64 = 640;
 /// The hollows lie about this far below [`DAMP`].
 const HOLLOW: i64 = 330;
 
-/// How far the landing mound can be from the middle of the region in each direction. Further out,
-/// the ground would cut off too little of the mound for a pad.
-const ASIDE: i64 = 4 * UNITS_PER_TILE;
+/// How far the landing mound can be from the middle of the region in each direction. Its edge
+/// stays more than 8 tiles from the region's.
+const ASIDE: i64 = 6 * UNITS_PER_TILE;
 
 pub struct FungusForest {
     seed: u64,
@@ -30,7 +30,7 @@ pub struct FungusForest {
 impl FungusForest {
     pub fn new(seed: u64) -> Self {
         Self {
-            seed,
+            seed: mix(seed ^ RegionKind::FungusForest as u64),
             mounds: Scatter::new(seed, RegionKind::FungusForest, 0, 16),
         }
     }
@@ -46,15 +46,12 @@ impl Land for FungusForest {
         let nearest = self.mounds.nearest(spot.point, MOUND);
         let land = spot.hills / 8 + spot.bumps / 2 + nearest.map_or(0, mound);
         // One more mound near the middle is always bare, so there is somewhere to land.
-        let hash = spot
-            .middle
-            .iter()
-            .fold(self.seed, |hash, &part| mix(hash ^ part as u64));
-        let to_landing = [0, 1, 2].map(|axis| {
+        let hash = mix(self.seed ^ spot.region as u64);
+        let [across, down] = [0, 1].map(|axis| {
             let aside = (hash >> (16 * axis)) as i64 & 0xffff;
-            spot.middle[axis] + ((aside * 2 * ASIDE) >> 16) - ASIDE - spot.point[axis]
+            spot.from_middle[axis] * UNITS_PER_TILE / 2 + ASIDE - ((aside * 2 * ASIDE) >> 16)
         });
-        DAMP - HOLLOW + land.max(mound(square(to_landing)))
+        DAMP - HOLLOW + land.max(mound(across * across + down * down))
     }
 
     fn ground(&self, shape: TileShape) -> Ground {
