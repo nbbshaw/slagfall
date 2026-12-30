@@ -94,6 +94,17 @@ impl Sim {
         known.unwrap_or(self.rules.last_fall())
     }
 
+    /// The earliest fall that can be the last one if the player calls none. During calm, a region
+    /// that is not secure yet may become so at once.
+    pub(crate) fn soonest_last_fall(&self) -> u32 {
+        match (&self.stages, &self.rules.stages) {
+            (Some(stages), Some(rules)) if stages.prove_by.is_none() => {
+                rules.prove_by(self.clock.fall)
+            }
+            _ => self.last_fall(),
+        }
+    }
+
     /// How a run ends if the pad outlasts its last fall.
     pub(crate) fn outcome_at_last(&self) -> Outcome {
         if self.stages.is_none() || self.is_proving_fall() {
@@ -140,7 +151,7 @@ impl Sim {
             return;
         };
         let first = self.clock.fall + u32::from(self.clock.phase != Phase::Calm);
-        stages.prove_by = Some((first + rules.falls_to_call - 1).min(rules.last_fall));
+        stages.prove_by = Some(rules.prove_by(first));
         self.prove_if_due();
     }
 
@@ -153,6 +164,7 @@ impl Sim {
             return Err(RefusedReason::NotCalm);
         }
         self.set_proving_fall(ProvingReason::Order);
+        self.end_audit_without_prize();
         Ok(())
     }
 

@@ -27,7 +27,7 @@ pub enum QuestionEvent {
         answer: String,
         metal_paid: u32,
     },
-    /// Calm ended without an answer, which means the same as neither.
+    /// Calm ended without an answer, or the audit could no longer pay. It means the same as neither.
     QuestionLapsed {
         question: Question,
     },
@@ -48,6 +48,8 @@ pub enum AuditFailure {
     PadHurt,
     ShieldFailed,
     NobodyOutside,
+    /// The player called the proving fall, and no fall is left after the audit.
+    RunEndsFirst,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

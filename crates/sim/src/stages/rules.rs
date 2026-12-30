@@ -20,4 +20,9 @@ impl StageRules {
         in_range("falls_to_call", self.falls_to_call, 1, 100)?;
         in_range("last_fall", self.last_fall, 1, 100)
     }
+
+    /// The last fall the player can choose if `first` is the first.
+    pub(crate) fn prove_by(&self, first: u32) -> u32 {
+        (first + self.falls_to_call - 1).min(self.last_fall)
+    }
 }

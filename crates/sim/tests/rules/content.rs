@@ -65,6 +65,18 @@ fn bad_content_is_named_in_the_error() {
             "house_vote fall",
         ),
         ("salvage", "[9, 6, 3]", "[9, 9, 3]", "rare_metal_per_size"),
+        (
+            "stages",
+            "false,\n  \"falls_to_call\": 3",
+            "true,\n  \"falls_to_call\": 0",
+            "falls_to_call is 0",
+        ),
+        (
+            "stages",
+            "false,\n  \"falls_to_call\": 3,\n  \"last_fall\": 12",
+            "true,\n  \"falls_to_call\": 3,\n  \"last_fall\": 101",
+            "last_fall is 101",
+        ),
         // Not a number out of range, but a file that does not fit.
         ("phases", "\"calm_seconds\"", "\"calm_secs\"", "calm_secs"),
         ("pad", "\"health\"", "\"healthy\"", "healthy"),
@@ -112,6 +124,27 @@ fn falls_beyond_counting_are_refused_without_overflow() {
     .unwrap_err();
     assert!(error.starts_with("falls.json: count"), "{error}");
     assert!(error.contains(&huge), "{error}");
+}
+
+/// With stages on, a run can have more falls than `count` in `falls.json` says.
+#[test]
+fn the_slag_must_fit_every_fall_that_stages_allow() {
+    let check = |last_fall: u32| {
+        Rules::from_files(|name| match name {
+            // From fall 6 on, this is more than the zones can hold.
+            "falls" => content(name)
+                .replace("\"extra_slag\": 2", "\"extra_slag\": 4")
+                .replace("\"count\": 6", "\"count\": 5"),
+            "stages" => content(name)
+                .replace("false", "true")
+                .replace("12", &last_fall.to_string()),
+            _ => content(name),
+        })
+    };
+    assert!(check(5).is_ok());
+    let error = check(6).unwrap_err();
+    assert!(error.starts_with("falls.json: "), "{error}");
+    assert!(error.contains("slag in fall 6"), "{error}");
 }
 
 /// Clippy catches decimal sums and most ways to read the clock. This catches the rest.

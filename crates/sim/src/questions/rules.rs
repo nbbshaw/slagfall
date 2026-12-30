@@ -57,7 +57,7 @@ impl QuestionRules {
     /// `all` holds the other files, because the falls and crews named here must exist.
     pub(crate) fn check(&self, all: &Rules) -> Result<(), String> {
         let (vote, audit) = (&self.house_vote, &self.audit);
-        let falls = all.falls.count;
+        let falls = all.last_fall();
         // The run starts in the calm before fall 1, too soon for a question.
         in_range("house_vote fall", vote.fall, 2, falls)?;
         for rule in &vote.rules {
