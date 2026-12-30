@@ -498,12 +498,18 @@ fn ask(set: &Played) -> Vec<(&'static str, bool, String)> {
         0.0
     };
 
-    let unused: Vec<&str> = CHOICES
+    let unused: Vec<String> = CHOICES
         .iter()
         .filter(|(.., give_up)| {
             !judges(*give_up).any(|(with, without)| is_missed(set.of(with), set.of(without)))
         })
-        .map(|(name, ..)| *name)
+        .map(|(name, _, give_up)| {
+            let players = match judges(*give_up).count() {
+                1 => "the only player who makes it".to_owned(),
+                many => format!("any of the {many} players who make it"),
+            };
+            format!("{} is not missed by {players}.", *name)
+        })
         .collect();
 
     let runs = || {
@@ -547,10 +553,7 @@ fn ask(set: &Played) -> Vec<(&'static str, bool, String)> {
             if unused.is_empty() {
                 "The table of choices has the details.".to_owned()
             } else {
-                format!(
-                    "Missed by none: {}. The table of choices has the details.",
-                    unused.join(", ").to_lowercase()
-                )
+                format!("{} The table of choices has the details.", unused.join(" "))
             },
         ),
         (
