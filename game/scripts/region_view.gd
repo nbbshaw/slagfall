@@ -89,6 +89,8 @@ func show_event(event: Dictionary) -> void:
 			_flash(at, 4.0, Palette.LAMP)
 		"crew_recovered":
 			_say(at, "Recovered", Palette.LAMP)
+		"crew_awaits_treatment":
+			_say(at, "Needs treatment", Palette.DANGER)
 		"crew_hurt":
 			_say(at, "-%d" % event.damage, Palette.DANGER)
 			_flash(at, 5.0, Palette.DANGER)
@@ -105,7 +107,9 @@ func show_event(event: Dictionary) -> void:
 		"slag_landed":
 			_land_slag(at, event.size)
 		"slag_cooled":
-			_say(at, "Cooler" if event.heat > 0 else "Cold", Palette.HULL_LIGHT)
+			var state := "Cooler" if event.heat > 0 else "Cold"
+			_say(at, "%s: -%d rare" % [state, event.rare_metal_lost] if event.rare_metal_lost > 0 else state,
+					Palette.HULL_LIGHT)
 		"shield_placed", "shield_ready":
 			_flash(at, 16.0, Palette.SHIELD)
 		"pad_saved", "crew_saved":

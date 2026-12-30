@@ -2,7 +2,9 @@ extends Node3D
 ## Connects the simulation, the map, the orders and the controls.
 
 const REFUSED: Dictionary[String, String] = {
-	"crew_down": "That crew is down until the next calm.",
+	"crew_down": "That crew is down. Choose it and press Treat once it is calm.",
+	"crew_not_down": "That crew does not need treatment.",
+	"not_calm": "Crews can only be treated while it is calm.",
 	"no_such_crew": "That crew is gone.",
 	"no_such_pile": "That metal is gone.",
 	"no_such_shield": "That shield is gone.",
@@ -40,6 +42,7 @@ func _ready() -> void:
 	_hud.speed_pressed.connect(_sim.set_speed)
 	_hud.crew_pressed.connect(_orders.toggle_crew)
 	_hud.shelter_pressed.connect(_orders.shelter)
+	_hud.treat_pressed.connect(_orders.treat)
 	_hud.repair_pad_pressed.connect(_orders.repair_pad)
 	_hud.repair_shield_pressed.connect(_orders.repair_shield)
 	_hud.cancel_pressed.connect(_orders.clear)
@@ -111,6 +114,7 @@ func _show_snapshot() -> void:
 	var snapshot := _sim.snapshot()
 	for crew: Dictionary in snapshot.crews:
 		_crew_names[crew.id] = crew.name
+	_orders.steps_per_second = _sim.steps_per_second()
 	_orders.update(snapshot)
 	_region.show_snapshot(snapshot, _sim.steps_per_second())
 	_hud.show_snapshot(snapshot, _sim.steps_per_second())
@@ -119,7 +123,8 @@ func _show_snapshot() -> void:
 
 func _on_choice_changed() -> void:
 	_region.choose(_orders.chosen_crew(), _orders.chosen_shield())
-	_hud.show_choice(_orders.chosen_crew(), _orders.chosen_shield(), _orders.choice == Orders.Choice.NEW_SHIELD)
+	_hud.show_choice(_orders.chosen_crew(), _orders.chosen_crew_is_down(), _orders.chosen_shield(),
+			_orders.choice == Orders.Choice.NEW_SHIELD)
 
 
 func _on_event(event: Dictionary) -> void:
@@ -128,6 +133,9 @@ func _on_event(event: Dictionary) -> void:
 	match event.type:
 		"order_refused":
 			_hud.show_notice(REFUSED.get(event.reason, "That order could not be carried out."))
+		"crew_awaits_treatment":
+			_hud.show_notice("%s is down. Choose it to treat it for %d rare metal."
+					% [_crew_names.get(event.crew, "A crew"), event.rare_metal_cost])
 		"crew_finished":
 			if event.reason in FINISHED:
 				_hud.show_notice(FINISHED[event.reason] % _crew_names.get(event.crew, "A crew"))

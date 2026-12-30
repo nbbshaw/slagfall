@@ -1,0 +1,59 @@
+# DRAFT, not run yet and not submitted. See README.md in this folder.
+# Before submitting: remove the comments, fill in the version, commit and signing key,
+# and add the matching-build steps from F-Droid's templates/build-godot.yml.
+Categories:
+  - Strategy Game
+License: MPL-2.0
+AuthorName: Slagfall contributors
+SourceCode: https://github.com/nbbshaw/slagfall
+IssueTracker: https://github.com/nbbshaw/slagfall/issues
+
+RepoType: git
+Repo: https://github.com/nbbshaw/slagfall.git
+
+Builds:
+  - versionName: 0.0.0
+    versionCode: 1
+    commit: 0000000000000000000000000000000000000000
+    timeout: 14400
+    sudo:
+      - apt-get update
+      - apt-get install -y pkgconf scons g++ rustup
+    output: game/slagfall.apk
+    srclibs:
+      # 4.8-stable
+      - Godot@6b1d9928daae3867beddb1110a99468b4b09cf34
+    build:
+      - export ANDROID_HOME=$$SDK$$
+      - export ANDROID_NDK_ROOT=$$NDK$$
+      - export ANDROID_NDK_HOME=$$NDK$$
+      - export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
+      # Keep this version the same as rust-toolchain.toml.
+      - rustup toolchain install 1.100.1 --profile minimal --target aarch64-linux-android
+      # The editor needs the Linux library to import and export the project.
+      - python3 builds/build_library.py --release linux.x86_64 android.arm64
+      - pushd $$Godot$$
+      - export SCONS="scons -j `nproc` verbose=no warnings=no progress=no"
+      - $SCONS platform=linuxbsd target=editor
+      # swappy=no keeps out a prebuilt library that Godot would otherwise look for.
+      - $SCONS platform=android target=template_release arch=arm64 production=yes
+        swappy=no generate_android_binaries=yes
+      - popd
+      - mv $$Godot$$/bin/android_release.apk game/android_release.apk
+      - sed -i -e 's|^package/signed=.*|package/signed=false|' -e 's|^gradle_build/use_gradle_build=false|&\ncustom_template/release="./android_release.apk"|'
+        game/export_presets.cfg
+      - $$Godot$$/bin/godot.linuxbsd.editor.x86_64 --headless --path game --import
+      - export GODOT_CFG=$(ls ~/.config/godot/editor_settings-*.tres)
+      - sed -i -e '/^export\/android\/\(java\|android\)_sdk_path/d' $GODOT_CFG
+      - echo "export/android/java_sdk_path = \"$JAVA_HOME\"" >> $GODOT_CFG
+      - echo 'export/android/android_sdk_path = "$$SDK$$"' >> $GODOT_CFG
+      - $$Godot$$/bin/godot.linuxbsd.editor.x86_64 --headless --path game --export-release
+        "Android" slagfall.apk
+    # The version that Godot 4.8 is built with.
+    ndk: 29.0.14206865
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+UpdateCheckData: game/export_presets.cfg|version/code=(\d+)|.|version/name="([\d.]+)"
+CurrentVersion: 0.0.0
+CurrentVersionCode: 1

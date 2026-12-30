@@ -23,9 +23,11 @@ class FakeSim:
 	var state := {
 		"map_size": 16384, "phase": "calm", "fall": 1, "last_fall": 6, "outcome": null,
 		"metal": 40, "rare_metal": 5, "shield_metal_cost": 60, "shield_rare_metal_cost": 30,
+		"treatment_cost": 5,
 		"pad": {"x": 8192, "y": 8192, "radius": 640, "health": 100, "max_health": 100},
 		"shields": [_shield(1, 8192, 6000)], "crews": [], "zones": [],
-		"piles": [{"id": 4, "x": 6000, "y": 6000, "size": 2, "metal": 20, "rare_metal": 17, "heat": 3, "heat_percent": 81}],
+		"piles": [{"id": 4, "x": 6000, "y": 6000, "size": 2, "metal": 20, "rare_metal": 17, "heat": 3, "heat_percent": 81,
+				"cools_at_step": 200, "rare_metal_after_cooling": 11}],
 	}
 	func start(value: int) -> String:
 		run_seed = value
@@ -56,7 +58,7 @@ class FakeSim:
 		return [{"type": "advanced", "step": steps}]
 	func _crew(id: int, x: int) -> Dictionary:
 		return {"id": id, "name": ["Anvil", "Bellows", "Crucible"][id - 1], "x": x, "y": 9500, "target_x": x,
-				"target_y": 9500, "task": "idle", "health": 100, "max_health": 100}
+				"target_y": 9500, "task": "idle", "can_be_treated": false, "health": 100, "max_health": 100}
 	func _shield(id: int, x: int, y: int) -> Dictionary:
 		return {"id": id, "x": x, "y": y, "radius": 1024, "health": 90, "max_health": 100, "ready_at_step": 0}
 
@@ -89,6 +91,7 @@ func _initialize() -> void:
 		_test_steps_follow_time,
 		_test_crew_orders,
 		_test_shield_orders,
+		_test_treatment,
 		_test_report,
 		_test_smooth_movement,
 		_test_fall,
@@ -286,6 +289,34 @@ func _test_shield_orders() -> void:
 	_reached_end = true
 
 
+func _test_treatment() -> void:
+	var sim := _new_paused_run()
+	var orders: Orders = _main.get_node("Orders")
+	await process_frame
+	await _tap(_on_screen(6000, 6000))
+	_check("17 rare metal. Only 11 rare in 10 seconds" in _text("%Notice"), "metal says what cooling will take")
+	orders.toggle_crew(1)
+	_check(not _hud("%Treat").visible and _hud("%Shelter").visible, "a healthy crew takes orders")
+	sim.state.crews[0].health = 0
+	_sim.advanced.emit(sim.steps)
+	_check(_hud("%Treat").visible and not _hud("%Shelter").visible, "a crew that is down can only be treated")
+	orders.clear()
+	orders.toggle_crew(1)
+	_check("once it is calm" in _text("%Notice"), "it says when treatment must wait")
+	sim.state.crews[0].can_be_treated = true
+	_sim.advanced.emit(sim.steps)
+	_sim.event_received.emit({"type": "crew_awaits_treatment", "step": 1, "crew": 1, "x": 0, "y": 0, "rare_metal_cost": 5})
+	_check("Anvil is down" in _text("%Notice") and "5 rare" in _text("%Notice"), "calm says who needs treatment, and the price")
+	_check("5 rare" in _text("%Treat"), "the button shows the price")
+	await process_frame
+	await _tap(_centre("%Treat"))
+	_check(sim.command.type == "treat_crew" and sim.command.crew == 1, "the button orders treatment, not %s" % sim.command)
+	sim.refusal = "not_enough_rare_metal"
+	await _tap(_centre("%Treat"))
+	_check("Not enough rare metal" in _text("%Notice"), "a refused treatment says why")
+	_reached_end = true
+
+
 func _test_report() -> void:
 	var sim := _new_paused_run()
 	_sim.event_received.emit({"type": "phase_started", "step": 1, "phase": "warning", "fall": 1, "ends_at_step": 9})
@@ -295,14 +326,18 @@ func _test_report() -> void:
 			"damage": 120, "health": 0, "cover": "setting_up", "shield": 1})
 	_sim.event_received.emit({"type": "pad_damaged", "step": 2, "zone": 3, "x": 0, "y": 0, "size": 2,
 			"damage": 30, "health": 70, "cover": "none", "shield": null})
-	_sim.event_received.emit({"type": "crew_saved", "step": 2, "crew": 2, "shield": 1, "zone": 3, "x": 0, "y": 0, "size": 2})
+	_sim.event_received.emit({"type": "crew_saved", "step": 2, "crew": 2, "reason": "shield", "shield": 1, "zone": 3,
+			"x": 0, "y": 0, "size": 2})
+	_sim.event_received.emit({"type": "crew_saved", "step": 2, "crew": 3, "reason": "shelter", "shield": null, "zone": 3,
+			"x": 0, "y": 0, "size": 2})
 	_check(not _hud("%Report").visible, "the report waits for the fall to end")
 	_sim.event_received.emit({"type": "phase_started", "step": 3, "phase": "salvage", "fall": 1, "ends_at_step": 9})
 	_check(_hud("%Report").visible, "each fall ends with a report")
 	var report := _text("%ReportText")
 	_check("Anvil was knocked out by large slag: the shield there was still setting up." in report, "it says why a crew was hurt")
 	_check("The pad lost 30 health to medium slag: no shield reached that far." in report, "it says why the pad was hit")
-	_check("saved Bellows" in report, "it says what shields saved")
+	_check("Shields saved Bellows." in report, "it says what shields saved")
+	_check("Sheltering saved Crucible." in report, "it does not credit a shield for a sheltered crew")
 	_check("stopped 1 piece" in report, "it says what shields did")
 	_check("2 losses" in _text("%ReportTitle"), "its title sums it up")
 	(_main.get_node("Orders") as Orders).toggle_crew(1)

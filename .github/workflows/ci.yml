@@ -46,8 +46,12 @@ jobs:
         run: '"$RUNNER_TEMP/godot" --headless --path game --script ../tools/check_scripts.gd'
       - name: Play the simulation through Godot
         run: '"$RUNNER_TEMP/godot" --headless --path game --script ../crates/bridge/tests/check_bridge.gd'
-      - name: Test the interface
-        run: '"$RUNNER_TEMP/godot" --headless --path game --script res://scripts/tests/run_tests.gd'
+      - name: Test the game's scripts
+        run: |
+          for test in game/scripts/tests/*_tests.gd; do
+            echo "== $test"
+            "$RUNNER_TEMP/godot" --headless --path game --script "res://${test#game/}"
+          done
 
   builds:
     uses: ./.github/workflows/builds.yml
