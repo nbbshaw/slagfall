@@ -76,6 +76,7 @@ The first import of a fresh copy prints "Cannot open file" for each translation,
 - Everything that is read or pressed goes inside a `SafeArea`, which keeps it clear of cameras, notches and rounded corners. This holds for windows and lists that lie on top of a screen too. Backgrounds and the map fill the whole screen. `test_layout.gd` checks this with a pretend phone.
 - Short messages go to `Hud.notice`. It lies over the map and lets touches through. Never put something that comes and goes by itself where it moves a panel, because the player may be about to tap there.
 - Buttons are at least 48 by 48, and use the focus mode "Accessibility" so that a screen reader can reach them.
+- Words that appear by themselves, such as a message, need "Live" set to "Polite" under Accessibility, or a screen reader never says them. Never set it on words that change every second, and never let two labels say the same thing.
 - Keys are actions in the project settings, such as `pause` or `map_left`. Never read a key directly.
 - Ask `Motion.reduced` before anything moves, spreads or flashes.
 - Ask `FlashLimit.allow()` before anything brightens and fades. Say the same thing in words when it says no.

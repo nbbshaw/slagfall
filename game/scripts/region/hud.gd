@@ -37,6 +37,7 @@ func _ready() -> void:
 	orders.cancel_pressed.connect(cancel_pressed.emit)
 	_open_list.pressed.connect(targets.open)
 	targets.visibility_changed.connect(_share_screen)
+	targets.visibility_changed.connect(_choose_reader)
 	targets.resized.connect(_share_screen)
 	targets.closed.connect(_leave_list)
 	pace.open_more(true)
@@ -109,6 +110,13 @@ func _show_setup(on: bool) -> void:
 ## On a small screen, the list takes the place of everything else.
 func _share_screen() -> void:
 	_rows.visible = not (targets.visible and targets.covers_screen())
+
+
+## Screen readers say messages and reports as they come. The open list says them itself, so
+## these stay quiet meanwhile.
+func _choose_reader() -> void:
+	notice.read_out(not targets.visible)
+	report.read_out(not targets.visible)
 
 
 ## Gives someone with a screen reader a place on the screen again. For others, a button with
