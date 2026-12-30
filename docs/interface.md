@@ -42,10 +42,11 @@ The first import of a fresh copy prints "Cannot open file" for each translation,
 
 ## Sizes, keys and movement
 
-- Text sizes are in `theme.tres`. Use a type such as `SmallLabel` or `TitleLabel` instead of a size of your own. `TextSize.apply` changes all of them at once.
+- Text sizes are in `theme.tres`. Use a type such as `SmallLabel` or `TitleLabel` instead of a size of your own. `TextSize.apply` changes all of them at once. Larger text does not fit phones yet: at 1.5 with a report open, buttons such as Pause leave a 640 by 360 screen.
 - Buttons are at least 48 by 48, and use the focus mode "Accessibility" so that a screen reader can reach them.
 - Keys are actions in the project settings, such as `pause` or `map_left`. Never read a key directly.
 - Ask `Motion.reduced` before anything moves, spreads or flashes.
+- Ask `FlashLimit.allow()` before anything brightens and fades. Say the same thing in words when it says no.
 - Ask `Looks.models` before drawing a finished model or effect. While it is off, the map keeps its plain shapes.
 
 ## Tests
