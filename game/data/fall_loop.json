@@ -1,20 +1,54 @@
 {
-  "map_size": 16384,
-  "calm_seconds": 150,
-  "warning_seconds": 45,
-  "fall_seconds": 30,
-  "salvage_seconds": 60,
-  "first_fall_zones": 4,
-  "extra_zones_per_fall": 1,
-  "most_zones": 40,
-  "zone_radius": 768,
-  "largest_slag_size": 3,
-  "smaller_than_forecast_percent": 25,
-  "larger_than_forecast_percent": 25,
-  "crew_speed_per_second": 384,
-  "crews": [
-    { "x": 7680, "y": 8192 },
-    { "x": 8192, "y": 7680 },
-    { "x": 8704, "y": 8192 }
-  ]
+  "phases": {
+    "calm_seconds": 150,
+    "warning_seconds": 45,
+    "fall_seconds": 30,
+    "salvage_seconds": 60
+  },
+  "falls": {
+    "count": 6,
+    "first_zones": 4,
+    "extra_zones": 1,
+    "first_slag": 8,
+    "extra_slag": 2,
+    "largest_size": 3,
+    "zone_radius": 768,
+    "near_pad_percent": 60,
+    "near_pad_distance": 1792,
+    "surprise_percent": 50,
+    "blast_radius_per_size": 512
+  },
+  "pad": {
+    "health": 100,
+    "radius": 640,
+    "damage_per_size": 15
+  },
+  "shields": {
+    "health": 100,
+    "radius": 1024,
+    "damage_per_size": 35,
+    "setup_seconds": 15,
+    "metal_cost": 60,
+    "rare_metal_cost": 30
+  },
+  "crews": {
+    "health": 100,
+    "speed_per_second": 384,
+    "damage_per_size": 40,
+    "heal_per_second": 2,
+    "gather_per_second": 1,
+    "repair_per_second": 2,
+    "start": [
+      { "name": "Anvil", "x": -768, "y": 0 },
+      { "name": "Bellows", "x": 0, "y": -768 },
+      { "name": "Crucible", "x": 768, "y": 0 }
+    ]
+  },
+  "salvage": {
+    "old_piles": 10,
+    "old_pile_metal": 40,
+    "metal_per_size": 10,
+    "rare_metal_per_size": 10,
+    "cooling_seconds": 60
+  }
 }
