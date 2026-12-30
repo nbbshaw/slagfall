@@ -1,0 +1,30 @@
+{
+  "file": "crew_arrived_mix3.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "settings": {
+    "steps": 8,
+    "cfg": 1.0,
+    "dit_precision": "w8a8",
+    "decoder": "same-l",
+    "decoder_precision": "w8a8",
+    "seconds": 4
+  },
+  "model_licence": "Stability AI Community License",
+  "layers": [
+    {
+      "take": "crew_arrived_12",
+      "seconds": [
+        0.7,
+        2.3
+      ],
+      "starts_at": 0,
+      "gain_db": 0,
+      "filters": "",
+      "description": "TrackType: SFX, A heavy bulldozer on steel tracks rolls to a stop, tracks clank and brakes grind, the machine settles with a deep thump, realistic movie sound effect, clean, high quality",
+      "seed": 892
+    }
+  ]
+}

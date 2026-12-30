@@ -40,8 +40,8 @@ pub const PAD_HOLDS: u32 = 100_000;
 
 impl Layout {
     /// Drills, then workshops that use what earlier buildings make. Building number `n` makes
-    /// goods number `n`.
-    pub fn random(random: &mut Random, drills: u32, workshops: u32) -> Self {
+    /// goods number `n`, up to `most_made` at a time.
+    pub fn random(random: &mut Random, drills: u32, workshops: u32, most_made: u32) -> Self {
         let makers = (drills + workshops) as usize;
         let mut layout = Self {
             plans: Vec::new(),
@@ -68,7 +68,7 @@ impl Layout {
             let dug = takes.is_empty() && random.below(3) > 0;
             layout.plans.push(Plan::Maker {
                 takes,
-                makes: (Good(site as u16), 1),
+                makes: (Good(site as u16), random.between(1, most_made)),
                 batch_seconds: random.between(2, 13),
                 holds: random.between(10, 40),
                 deposit: dug.then(|| Deposit::new(random.between(60, 600))),

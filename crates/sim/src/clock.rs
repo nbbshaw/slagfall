@@ -170,10 +170,20 @@ impl Sim {
             Phase::Calm => {
                 self.prove_if_due();
                 self.care_for_crews();
+                self.ask_question();
             }
-            Phase::Warning => self.forecast_fall(),
-            Phase::Fall => self.clock.hard_fall = false,
-            Phase::Salvage => self.settle_if_proven(),
+            Phase::Warning => {
+                self.drop_question();
+                self.forecast_fall();
+            }
+            Phase::Fall => {
+                self.clock.hard_fall = false;
+                self.watch_audit();
+            }
+            Phase::Salvage => {
+                self.settle_if_proven();
+                self.finish_audit();
+            }
         }
     }
 
