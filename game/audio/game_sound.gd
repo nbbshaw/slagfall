@@ -155,7 +155,7 @@ static func sound_for(event: Dictionary) -> String:
 			return "shield_saved" if event.reason == "shield" else "crew_saved_shelter"
 		"pad_saved", "building_saved":
 			return "shield_saved"
-		# Stand-ins, until buildings have sounds of their own.
+		# Stand-ins, until buildings and belts have sounds of their own.
 		"building_placed", "building_removed":
 			return "shield_placed"
 		"building_ready":
@@ -173,6 +173,16 @@ static func sound_for(event: Dictionary) -> String:
 			return "calm_started"
 		"fog_endangers_crew":
 			return "crew_awaits_treatment"
+		"belt_laid", "belt_removed":
+			return "shield_placed"
+		"belt_ready":
+			return "shield_ready"
+		"belt_cut":
+			return "shield_held_small"
+		"belt_mended":
+			return "shield_repaired"
+		"deposit_empty":
+			return "slag_cold"
 		# Stand-ins, until questions have sounds of their own.
 		"question_asked":
 			return "crew_awaits_treatment"

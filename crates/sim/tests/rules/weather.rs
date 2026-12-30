@@ -28,7 +28,7 @@ pub fn rules_with_fog() -> Rules {
         },
         cold_snap: ColdRules {
             cools_times_faster: 2,
-            gathered_times_faster: 2,
+            gathered_times_faster: 3,
         },
     });
     rules
@@ -511,7 +511,7 @@ fn cracked_slag_loses_its_rare_metal_when_the_snapshot_said() {
 }
 
 #[test]
-fn cracked_slag_is_gathered_twice_as_fast_for_as_long_as_it_lies_there() {
+fn cracked_slag_is_gathered_faster_for_as_long_as_it_lies_there() {
     let mut rules = rules_with_cold();
     // So long that it is still there in the calm.
     rules.salvage.metal_per_size = 1_000;
@@ -534,7 +534,7 @@ fn cracked_slag_is_gathered_twice_as_fast_for_as_long_as_it_lies_there() {
         run(&mut sim, 100);
         before - left(&sim)
     };
-    assert_eq!((gathered(&warm), gathered(&cracked)), (10, 20));
+    assert_eq!((gathered(&warm), gathered(&cracked)), (10, 30));
 }
 
 #[test]
@@ -604,31 +604,109 @@ fn kinds_on(region: &Region, regions: &RegionWeather) -> Vec<WeatherKind> {
     found
 }
 
+/// The list for one type of region.
+fn list_for(regions: &mut RegionWeather, kind: RegionKind) -> Option<&mut Vec<WeatherKind>> {
+    Some(match kind {
+        RegionKind::GlassDesert => &mut regions.glass_desert,
+        RegionKind::SlagSea => &mut regions.slag_sea,
+        RegionKind::FungusForest => &mut regions.fungus_forest,
+        RegionKind::PolarIce => &mut regions.polar_ice,
+        RegionKind::Canyon => &mut regions.canyon,
+        RegionKind::Megastructure => &mut regions.megastructure,
+        RegionKind::Caves => return None,
+    })
+}
+
 #[test]
 fn each_type_of_region_has_its_own_weather() {
-    let regions = RegionWeather {
+    let foggy = RegionWeather {
         flat: vec![FOG],
-        polar_ice: vec![COLD],
-        canyon: vec![FOG, COLD],
-        ..RegionWeather::default()
+        glass_desert: vec![FOG],
+        slag_sea: vec![FOG],
+        fungus_forest: vec![FOG],
+        polar_ice: vec![FOG],
+        canyon: vec![FOG],
+        megastructure: vec![FOG],
     };
-    assert_eq!(kinds_on(&Region::flat(), &regions), [FOG]);
-    let planet = Planet::new(1, PlanetSize::ALL[0]);
+    let flat = RegionWeather {
+        flat: vec![FOG, COLD],
+        ..foggy.clone()
+    };
+    assert_eq!(kinds_on(&Region::flat(), &flat), [FOG, COLD]);
     let mut met = Vec::new();
-    for at in planet.size().regions() {
-        let region = planet.region(at).unwrap();
-        if met.contains(&region.kind()) {
-            continue;
+    // No planet has to have every type.
+    'planets: for seed in 1..50 {
+        let planet = Planet::new(seed, PlanetSize::ALL[0]);
+        for at in planet.size().regions() {
+            let region = planet.region(at).unwrap();
+            let kind = region.kind();
+            let mut regions = foggy.clone();
+            let Some(list) = list_for(&mut regions, kind) else {
+                continue;
+            };
+            if met.contains(&kind) {
+                continue;
+            }
+            // Only this type is cold, so the list of any other would show.
+            *list = vec![COLD];
+            assert_eq!(kinds_on(&region, &regions), [COLD], "{kind:?}");
+            met.push(kind);
+            if met.len() == 6 {
+                break 'planets;
+            }
         }
-        met.push(region.kind());
-        let expected: &[WeatherKind] = match region.kind() {
-            RegionKind::PolarIce => &[COLD],
-            RegionKind::Canyon => &[FOG, COLD],
-            _ => &[],
-        };
-        assert_eq!(kinds_on(&region, &regions), expected, "{:?}", region.kind());
     }
-    assert!(met.contains(&RegionKind::PolarIce), "{met:?}");
+    assert_eq!(met.len(), 6, "{met:?}");
+}
+
+#[test]
+fn the_shipped_weather_is_what_the_design_says() {
+    let text = shipped::content("weather").replace("\"on\": false,", "");
+    let weather: WeatherRules = serde_json::from_str(&text).unwrap();
+    let designed = RegionWeather {
+        flat: vec![FOG],
+        glass_desert: vec![],
+        slag_sea: vec![FOG],
+        fungus_forest: vec![FOG],
+        polar_ice: vec![COLD],
+        canyon: vec![FOG],
+        megastructure: vec![FOG],
+    };
+    assert_eq!(weather.regions, designed);
+    let mut rules = rules();
+    rules.weather = Some(weather);
+    assert!(Sim::new(1, rules, Region::flat()).is_ok());
+}
+
+#[test]
+fn a_cold_snap_tells_both_of_its_numbers() {
+    let mut sim = sim_with(1, rules_with_cold());
+    run(&mut sim, CYCLE);
+    let effect = WeatherEffect::ColdSnap {
+        cools_times_faster: 2,
+        gathered_times_faster: 3,
+    };
+    assert_eq!(sim.snapshot().weather.unwrap().effect, effect);
+}
+
+#[test]
+fn a_cold_snap_outside_its_limits_is_refused() {
+    for (cools, gathered, fine) in [
+        (1, 1, true),
+        (10, 10, true),
+        (0, 2, false),
+        (11, 2, false),
+        (2, 0, false),
+        (2, 11, false),
+    ] {
+        let mut rules = rules_with_cold();
+        rules.weather.as_mut().unwrap().cold_snap = ColdRules {
+            cools_times_faster: cools,
+            gathered_times_faster: gathered,
+        };
+        let sim = Sim::new(1, rules, Region::flat());
+        assert_eq!(sim.is_ok(), fine, "{cools} {gathered}");
+    }
 }
 
 #[test]
@@ -644,7 +722,13 @@ fn rules_that_give_a_region_too_much_weather_are_refused() {
 #[test]
 fn the_guide_shows_the_weather_of_each_kind() {
     let guide = include_str!("../../FORMATS.md");
-    for rules in [rules_with_fog(), rules_with_cold()] {
+    let mut cold = rules_with_cold();
+    cold.weather
+        .as_mut()
+        .unwrap()
+        .cold_snap
+        .gathered_times_faster = 2;
+    for rules in [rules_with_fog(), cold] {
         let mut sim = sim_with(1, rules);
         run(&mut sim, CYCLE);
         let text = serde_json::to_string(&sim.snapshot().weather).unwrap();

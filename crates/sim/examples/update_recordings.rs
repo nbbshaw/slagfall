@@ -52,6 +52,7 @@ fn main() {
             None if line.starts_with("{\"kinds\":") => &guide.buildings,
             None if line.starts_with("{\"id\":") => &guide.person,
             None if line.starts_with("{\"metal_cost\":") => &guide.beacon,
+            None if line.starts_with("{\"deposits\":") => &guide.chains,
             None if line.starts_with("{\"open\":") => &guide.questions,
             None => line,
         };
