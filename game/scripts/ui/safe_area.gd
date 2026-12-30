@@ -9,12 +9,17 @@ const GAP := 12
 const CORNER := 60.0
 ## This far from both edges, a square corner is inside a corner that is CORNER round.
 const PHONE_GAP := 18
+## How often to look for the camera, in seconds. A phone that is turned right over keeps its
+## size, so nothing says that the camera is at the other side now.
+const LOOK_EVERY := 1.0
 
 var on_phone := OS.has_feature("mobile")
 ## The part of the display without cameras and notches, in pixels. A test replaces it.
 var clear_part: Callable = DisplayServer.get_display_safe_area
 ## How much of the window the on-screen keyboard covers, in pixels. A test replaces it.
 var keyboard_height: Callable = DisplayServer.virtual_keyboard_get_height
+
+var _fitted_to := Rect2i()
 
 
 ## This comes before anything inside is ready. So the margins are set first, also when a phone
@@ -30,6 +35,17 @@ func _exit_tree() -> void:
 
 func _ready() -> void:
 	set_process(DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD))
+	if on_phone:
+		var timer := Timer.new()
+		timer.timeout.connect(look_for_camera)
+		add_child(timer)
+		timer.start(LOOK_EVERY)
+
+
+## Moves everything if the camera has gone to another side.
+func look_for_camera() -> void:
+	if clear_part.call() != _fitted_to:
+		_fit_screen()
 
 
 ## While the on-screen keyboard would cover the box being typed in, everything moves up.
@@ -70,7 +86,8 @@ func _fit_screen() -> void:
 
 	var safe := Rect2(Vector2.ZERO, window.size)
 	if on_phone:
-		safe = safe.intersection(Rect2(clear_part.call()))
+		_fitted_to = clear_part.call()
+		safe = safe.intersection(Rect2(_fitted_to))
 	var margins := {
 		"margin_left": safe.position.x,
 		"margin_top": safe.position.y,
