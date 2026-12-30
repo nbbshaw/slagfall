@@ -85,7 +85,7 @@ map_zoom_out={
 
 [internationalization]
 
-locale/translations=PackedStringArray("res://text/globe.en.translation", "res://text/screen.en.translation")
+locale/translations=PackedStringArray("res://text/globe.en.translation", "res://text/screen.en.translation", "res://text/accessibility.en.translation")
 
 [rendering]
 
