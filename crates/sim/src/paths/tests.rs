@@ -50,6 +50,25 @@ fn random_point(random: &mut Random) -> Point {
     }
 }
 
+/// Walks a straight line one unit at a time, with every position rounded as it is for crews.
+fn can_walk(ways: &Ways, from: Point, to: Point) -> bool {
+    let mut here = tile_of(from);
+    let mut position = from;
+    let mut travelled = 0;
+    while position != to {
+        travelled += 1;
+        position = from.towards(to, travelled);
+        let next = tile_of(position);
+        let dx = next.x as i32 - here.x as i32;
+        let dy = next.y as i32 - here.y as i32;
+        if (dx, dy) != (0, 0) && !ways.is_open(index(here), dx, dy) {
+            return false;
+        }
+        here = next;
+    }
+    true
+}
+
 #[test]
 fn on_open_land_the_way_is_a_straight_line() {
     let ways = Ways::new(&Region::flat());
@@ -111,6 +130,54 @@ fn corners_cannot_be_cut() {
     assert!(one_side.is_clear(wide, middle(1, 1)));
 }
 
+/// A steep line stays beside the edge of a column for whole tiles.
+#[test]
+fn a_line_along_an_edge_does_not_slip_past_a_closed_tile() {
+    let ways = drawn(&[
+        "....", //
+        "....", ".#..", "....",
+    ]);
+    let (from, to) = (Point { x: 511, y: 254 }, Point { x: 513, y: 900 });
+    assert!(!ways.is_clear(from, to));
+    let mut start = from;
+    for corner in ways.route(from, to).unwrap() {
+        assert!(can_walk(&ways, start, corner), "{start:?} to {corner:?}");
+        start = corner;
+    }
+}
+
+/// Lines that start and end beside the edges of tiles, in every direction, where rounding matters
+/// most.
+#[test]
+fn a_clear_line_can_be_walked() {
+    let mut random = Random::for_fall(10, 0);
+    let (mut clear, mut walkable) = (0, 0);
+    for ways in (0..4).map(scattered) {
+        for _ in 0..4000 {
+            let corner = [random.between(4, 59), random.between(4, 59)];
+            let mut beside = |reach: i32| {
+                let [x, y] = corner.map(|tile| {
+                    let edge = (tile + random.between(-reach, reach)) * UNITS_PER_TILE;
+                    edge + random.between(-2, 2)
+                });
+                Point { x, y }
+            };
+            let (from, to) = (beside(0), beside(3));
+            let can = can_walk(&ways, from, to);
+            walkable += u32::from(can);
+            if ways.is_clear(from, to) {
+                clear += 1;
+                assert!(can, "{from:?} to {to:?}");
+            }
+        }
+    }
+    // It may turn down a line that just fits, but not often.
+    assert!(
+        clear > 1000 && clear * 10 > walkable * 9,
+        "{clear} of {walkable}"
+    );
+}
+
 /// Compares every distance with a plain search that keeps improving until nothing changes.
 #[test]
 fn distances_are_the_shortest() {
@@ -168,23 +235,9 @@ fn walkers_never_leave_the_ways() {
             };
             walked += 1;
             assert_eq!(route.last(), Some(&to));
-            let mut here = index(tile_of(from));
             let mut start = from;
             for corner in route {
-                let mut travelled = 0;
-                let mut position = start;
-                while position != corner {
-                    travelled += 1;
-                    position = start.towards(corner, travelled);
-                    let next = index(tile_of(position));
-                    if next != here {
-                        let (a, b) = (tile(here), tile(next));
-                        let dx = b.x as i32 - a.x as i32;
-                        let dy = b.y as i32 - a.y as i32;
-                        assert!(ways.is_open(here, dx, dy), "{a:?} to {b:?}");
-                        here = next;
-                    }
-                }
+                assert!(can_walk(&ways, start, corner), "{start:?} to {corner:?}");
                 start = corner;
             }
         }
@@ -229,5 +282,5 @@ fn routes_match_every_platform() {
         }
     }
     let found = hash.finish();
-    assert_eq!(found, 0xae11_3ef2_f337_84b7, "found {found:#x}");
+    assert_eq!(found, 0xd3c7_749c_d8c2_eb65, "found {found:#x}");
 }

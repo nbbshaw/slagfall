@@ -18,8 +18,9 @@ struct Crossings {
 impl Crossings {
     fn new(from: i32, to: i32) -> Self {
         let into = from % UNITS_PER_TILE;
+        // Going back, positions round up, so the tile only changes a whole unit past its edge.
         let next = if to < from {
-            into
+            into + 1
         } else {
             UNITS_PER_TILE - into
         };
@@ -41,9 +42,10 @@ impl Crossings {
 impl Ways {
     /// Whether a walker can go straight from one point to the other.
     ///
-    /// Positions on the way are rounded to whole units, back towards the start. So a line that
-    /// passes within a unit of a corner may put the walker on either side of it, and counts as
-    /// going through the corner.
+    /// Positions on the way are rounded to whole units, back towards the start, and the tiles
+    /// checked are the ones that these positions are on. Where a line changes column and row
+    /// within one unit of walking, it counts as going through the corner, because a walker may
+    /// never stand on the tile between.
     pub(super) fn is_clear(&self, from: Point, to: Point) -> bool {
         let mut x = Crossings::new(from.x, to.x);
         let mut y = Crossings::new(from.y, to.y);
@@ -51,7 +53,9 @@ impl Ways {
         while x.left > 0 || y.left > 0 {
             // Which crossing comes first, without dividing.
             let lead = x.next * y.length - y.next * x.length;
-            let is_corner = x.left > 0 && y.left > 0 && lead.abs() <= x.length.max(y.length);
+            // A unit of walking apart is a lead of `x.length * y.length / distance`, which is
+            // never more than the shorter length.
+            let is_corner = x.left > 0 && y.left > 0 && lead.abs() < x.length.min(y.length);
             let (dx, dy) = if is_corner {
                 (x.cross(), y.cross())
             } else if y.left == 0 || (x.left > 0 && lead < 0) {
