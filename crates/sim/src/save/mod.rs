@@ -18,7 +18,7 @@ use crate::checksum::Fnv;
 use crate::point::Point;
 use crate::sim::on_map;
 use crate::weather::Weather;
-use crate::{Rules, Sim, clock, crews, falls, pad, salvage, shields, weather};
+use crate::{Rules, Sim, buildings, clock, crews, falls, pad, people, salvage, shields, weather};
 
 const FORMAT: &str = "slagfall-save";
 
@@ -109,6 +109,8 @@ impl Sim {
             crews,
             zones,
             salvage,
+            buildings,
+            people,
             weather: weather_state,
             events: _,
         } = self;
@@ -137,6 +139,18 @@ impl Sim {
             &rules.salvage,
             salvage,
         );
+        if buildings.is_some() {
+            write(
+                &mut out,
+                "buildings",
+                buildings::VERSION,
+                &rules.buildings,
+                buildings,
+            );
+        }
+        if let Some(state) = people {
+            write(&mut out, "people", people::VERSION, &rules.people, state);
+        }
         if let Some(rules) = &rules.weather {
             write(&mut out, "weather", weather::VERSION, rules, weather_state);
         }
@@ -153,6 +167,12 @@ impl Sim {
         let (crew_rules, crews) = read(&mut saved, "crews", crews::VERSION)?;
         let (fall_rules, zones) = read(&mut saved, "falls", falls::VERSION)?;
         let (salvage_rules, salvage) = read(&mut saved, "salvage", salvage::VERSION)?;
+        let (building_rules, buildings) = if saved.contains_key("buildings") {
+            read(&mut saved, "buildings", buildings::VERSION)?
+        } else {
+            (None, None)
+        };
+        let (people_rules, people) = read_if_there(&mut saved, "people", people::VERSION)?.unzip();
         let (weather_rules, weather) = if saved.contains_key("weather") {
             let (rules, weather) = read(&mut saved, "weather", weather::VERSION)?;
             (Some(rules), weather)
@@ -176,6 +196,8 @@ impl Sim {
                 shields: shield_rules,
                 crews: crew_rules,
                 salvage: salvage_rules,
+                buildings: building_rules,
+                people: people_rules,
                 weather: weather_rules,
             },
             region,
@@ -187,6 +209,8 @@ impl Sim {
             crews,
             zones,
             salvage,
+            buildings,
+            people,
             weather,
             events: Vec::new(),
         };
@@ -204,7 +228,9 @@ impl Sim {
         self.check_saved_shields()?;
         self.check_saved_salvage()?;
         self.check_saved_falls()?;
+        self.check_saved_buildings()?;
         self.check_saved_crews()?;
+        self.check_saved_people()?;
         self.check_saved_weather()
     }
 }
@@ -251,6 +277,18 @@ fn read<R: DeserializeOwned, S: DeserializeOwned>(
     let section: Section<R, S> = serde_json::from_value(section)
         .map_err(|why| LoadError::Damaged(format!("{name}: {why}")))?;
     Ok((section.rules, section.state))
+}
+
+/// For a feature that can be off. Then it has no section.
+fn read_if_there<R: DeserializeOwned, S: DeserializeOwned>(
+    saved: &mut Map<String, Value>,
+    name: &str,
+    version: u32,
+) -> Result<Option<(R, S)>, LoadError> {
+    if !saved.contains_key(name) {
+        return Ok(None);
+    }
+    read(saved, name, version).map(Some)
 }
 
 /// Checks everything outside the sections.

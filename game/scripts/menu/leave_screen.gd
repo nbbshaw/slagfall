@@ -1,6 +1,6 @@
 class_name LeaveScreen
 extends OverlayScreen
-## Asks before a run is lost. Going back carries on with the run.
+## Asks before a run that could not be saved is lost. Going back carries on with the run.
 
 signal left
 

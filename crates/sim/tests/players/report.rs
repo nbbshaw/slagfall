@@ -87,7 +87,7 @@ const HELP: &str = "Give any of these, in any order:
   from=0                  the first seed. Check a change on seeds that did not help choose it
   land=flat               flat or generated
   rules=some/folder       rules to compare with the shipped ones: a changed copy of game/data/
-  phases.calm_seconds=100 a number from game/data/ to change, as file.name=value";
+  phases.warning_seconds=60 a number from game/data/ to change, as file.name=value";
 
 /// What to play.
 pub struct Setup {

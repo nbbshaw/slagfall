@@ -1,3 +1,4 @@
+use super::people::with_people;
 use super::*;
 use slagfall_sim::{FogRules, Land, WeatherEvent, WeatherKind, WeatherRules, WeatherView};
 
@@ -363,4 +364,65 @@ fn fog_hurts_a_crew_until_it_reaches_the_shelter() {
         hurt = 100 - sim.snapshot().crews[0].health;
     }
     assert!(hurt >= 27, "{hurt}");
+}
+
+#[test]
+fn fog_that_brings_a_crew_down_brings_one_of_its_people_down() {
+    let mut rules = with_people(rules_with_fog());
+    rules.shields.start.clear();
+    let mut sim = sim_as_fog_begins(rules);
+    let mut named = Vec::new();
+    for _ in 0..400 {
+        let events = sim.advance();
+        for (index, event) in events.iter().enumerate() {
+            if let EventKind::People(PeopleEvent::PersonHurt {
+                person,
+                crew,
+                zone,
+                down,
+                ..
+            }) = event.kind
+            {
+                assert_eq!((zone, down), (None, true));
+                let cause = &events[index - 1].kind;
+                assert!(matches!(*cause,
+                    EventKind::Weather(WeatherEvent::FogHurtCrew { crew: hurt, health: 0, .. })
+                        if hurt == crew));
+                named.push(person);
+            }
+        }
+        // The save check wants one person down in each crew that is down.
+        Sim::load(&sim.save("test", Land::Flat), "test")
+            .unwrap_or_else(|why| panic!("step {}: {why}", sim.step()));
+    }
+    let people = sim.snapshot().people.unwrap();
+    let down = people.iter().filter(|person| person.hurt_worst);
+    assert_eq!(down.map(|person| person.id).collect::<Vec<_>>(), named);
+    assert_eq!(named.len(), 3);
+}
+
+/// Going home avoids fog, so it does not earn a longer calm as slag does.
+#[test]
+fn a_crew_lost_to_fog_does_not_make_the_next_calm_longer() {
+    let mut rules = rules_with_fog();
+    rules.shields.start.clear();
+    rules.phases.hard_fall_seconds = 10;
+    let mut sim = sim_as_fog_begins(rules);
+    let events = run(&mut sim, CYCLE - WARNING_AT);
+    let downed = |event: &&Event| {
+        matches!(
+            event.kind,
+            EventKind::Weather(WeatherEvent::FogHurtCrew { health: 0, .. })
+        )
+    };
+    assert_eq!(events.iter().filter(downed).count(), 3);
+    let calm_ends = events.iter().find_map(|event| match event.kind {
+        EventKind::PhaseStarted {
+            phase: Phase::Calm,
+            ends_at_step,
+            ..
+        } => Some(ends_at_step),
+        _ => None,
+    });
+    assert_eq!(calm_ends, Some(3 * CYCLE + WARNING_AT));
 }

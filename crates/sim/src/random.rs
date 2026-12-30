@@ -11,6 +11,14 @@ impl Random {
         Self(mixed ^ u64::from(fall))
     }
 
+    /// Who is in the crews, and who is named for what happens to them. `key` stays below the top
+    /// bit, so none of these is the sequence of a fall.
+    pub(crate) fn for_people(seed: u64, key: u64) -> Self {
+        let mut mixer = Self(seed);
+        let mixed = mixer.next();
+        Self(mixed ^ (1 << 63) ^ key)
+    }
+
     /// Weather has sequences of its own, so switching it on changes no forecast.
     pub(crate) fn for_weather(seed: u64, fall: u32) -> Self {
         Self::for_fall(seed ^ 0x7765_6174_6865_7221, fall)

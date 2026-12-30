@@ -9,10 +9,12 @@ use serde::de::{DeserializeOwned, Error, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
+use crate::buildings::BuildingRules;
 use crate::clock::PhaseRules;
 use crate::crews::CrewRules;
 use crate::falls::FallRules;
 use crate::pad::PadRules;
+use crate::people::PeopleRules;
 use crate::salvage::SalvageRules;
 use crate::shields::ShieldRules;
 use crate::weather::WeatherRules;
@@ -27,6 +29,10 @@ pub struct Rules {
     pub shields: ShieldRules,
     pub crews: CrewRules,
     pub salvage: SalvageRules,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub buildings: Option<BuildingRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub people: Option<PeopleRules>,
     /// Off if left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub weather: Option<WeatherRules>,
@@ -38,8 +44,16 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 7] = [
-        "phases", "falls", "pad", "shields", "crews", "salvage", "weather",
+    pub const FILES: [&str; 9] = [
+        "phases",
+        "falls",
+        "pad",
+        "shields",
+        "crews",
+        "salvage",
+        "buildings",
+        "people",
+        "weather",
     ];
 
     /// Puts the rules together from the content files. `read` gives the text of the file with
@@ -53,6 +67,8 @@ impl Rules {
             shields: from_file("shields", &read)?,
             crews: from_file("crews", &read)?,
             salvage: from_file("salvage", &read)?,
+            buildings: from_file("buildings", &read)?,
+            people: from_file("people", &read)?,
             weather: from_file("weather", &read)?,
         };
         rules.check()?;
@@ -67,6 +83,14 @@ impl Rules {
             ("shields", self.shields.check()),
             ("crews", self.crews.check()),
             ("salvage", self.salvage.check()),
+            (
+                "buildings",
+                self.buildings.as_ref().map_or(Ok(()), BuildingRules::check),
+            ),
+            (
+                "people",
+                self.people.as_ref().map_or(Ok(()), PeopleRules::check),
+            ),
             (
                 "weather",
                 self.weather.as_ref().map_or(Ok(()), WeatherRules::check),

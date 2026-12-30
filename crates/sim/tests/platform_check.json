@@ -1,10 +1,21 @@
 {
   "seed": -2453,
   "steps": 8560,
-  "checksum": "b636c9557783c342",
+  "checksum": "a81cf2b3eb6d12e6",
   "rules": {
     "phases": {
-      "calm_seconds": 150,
+      "calm_seconds": [150],
+      "calm_percent": {
+        "flat": 100,
+        "glass_desert": 85,
+        "slag_sea": 90,
+        "fungus_forest": 100,
+        "polar_ice": 110,
+        "canyon": 110,
+        "megastructure": 100
+      },
+      "hard_fall_seconds": 0,
+      "shortest_calm_seconds": 1,
       "warning_seconds": 45,
       "fall_seconds": 30,
       "salvage_seconds": 60

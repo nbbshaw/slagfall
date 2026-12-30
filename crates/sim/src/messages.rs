@@ -3,6 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::buildings::{BuildingEvent, BuildingOrder, BuildingsView};
+use crate::people::{PeopleEvent, PersonView};
 use crate::weather::{WeatherEvent, WeatherView};
 
 /// One player action. `step` must be the step the simulation is on now.
@@ -16,14 +18,39 @@ pub struct Command {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Order {
-    MoveCrew { crew: u32, x: i32, y: i32 },
-    ShelterCrew { crew: u32 },
-    TreatCrew { crew: u32 },
-    Gather { crew: u32, pile: u32 },
-    RepairPad { crew: u32 },
-    RepairShield { crew: u32, shield: u32 },
-    BuildShield { x: i32, y: i32 },
-    MoveShield { shield: u32, x: i32, y: i32 },
+    MoveCrew {
+        crew: u32,
+        x: i32,
+        y: i32,
+    },
+    ShelterCrew {
+        crew: u32,
+    },
+    TreatCrew {
+        crew: u32,
+    },
+    Gather {
+        crew: u32,
+        pile: u32,
+    },
+    RepairPad {
+        crew: u32,
+    },
+    RepairShield {
+        crew: u32,
+        shield: u32,
+    },
+    BuildShield {
+        x: i32,
+        y: i32,
+    },
+    MoveShield {
+        shield: u32,
+        x: i32,
+        y: i32,
+    },
+    #[serde(untagged)]
+    Buildings(BuildingOrder),
 }
 
 /// One thing that happened, for the game to show or play a sound for.
@@ -41,6 +68,9 @@ pub enum EventKind {
         phase: Phase,
         fall: u32,
         ends_at_step: u32,
+        /// Only when calm begins.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        calm: Option<CalmView>,
     },
     ZoneForecast(ZoneView),
     SlagLanded {
@@ -195,6 +225,10 @@ pub enum EventKind {
         rare_metal_gathered: u32,
     },
     #[serde(untagged)]
+    Buildings(BuildingEvent),
+    #[serde(untagged)]
+    People(PeopleEvent),
+    #[serde(untagged)]
     Weather(WeatherEvent),
 }
 
@@ -225,6 +259,7 @@ pub enum FinishedReason {
     PileEmpty,
     Repaired,
     NoMetal,
+    BuildingRemoved,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -250,6 +285,10 @@ pub enum RefusedReason {
     NothingToRepair,
     NotEnoughMetal,
     NotEnoughRareMetal,
+    NoSuchKind,
+    NoSuchBuilding,
+    TileTaken,
+    BadGround,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -271,6 +310,18 @@ pub enum TaskKind {
     Gather,
     RepairPad,
     RepairShield,
+    RepairBuilding,
+}
+
+/// How long this calm is, and why.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct CalmView {
+    pub seconds: u32,
+    /// What a calm this late in the run lasts, before anything below changes it.
+    pub usual_seconds: u32,
+    pub land_percent: u32,
+    /// Added because the last fall was hard, or 0.
+    pub hard_fall_seconds: u32,
 }
 
 /// Everything needed to draw the region. It holds only what the player may know.
@@ -285,6 +336,8 @@ pub struct Snapshot {
     pub fall: u32,
     pub last_fall: u32,
     pub phase_ends_at_step: u32,
+    /// Only during calm.
+    pub calm: Option<CalmView>,
     pub outcome: Option<Outcome>,
     pub metal: u32,
     pub rare_metal: u32,
@@ -301,6 +354,12 @@ pub struct Snapshot {
     pub crews: Vec<CrewView>,
     pub zones: Vec<ZoneView>,
     pub piles: Vec<PileView>,
+    /// `None` while buildings are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub buildings: Option<BuildingsView>,
+    /// `None` while people are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub people: Option<Vec<PersonView>>,
     /// What is here or has been announced, if anything.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub weather: Option<WeatherView>,
