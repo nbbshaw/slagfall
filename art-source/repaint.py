@@ -4,13 +4,14 @@
 Run: python3 art-source/repaint.py <folder holding the unpacked packs>
 
 The folder needs one folder for each pack: kenney, kaykit and quaternius.
-repaint.json lists the models. For each one, every face takes the palette colour
-paired with the listed colour nearest to its original. Faces that point up can
-take the "top" colour instead. Colours listed under "glow" also give off light.
+Each file in art-source/repaint/ lists the models for the folder of the same name
+in game/art/. For each model, every face takes the palette colour paired with the
+listed colour nearest to its original. Faces that point up can take the "top"
+colour instead. Colours listed under "glow" also give off light.
 
-Every model uses one small shared texture, game/art/palette.png, which this
-script draws from palette.gd. Run it again after changing a colour. Do not add or
-reorder colours without running it, because models find a colour by its place.
+Every model uses one material and two tiny shared textures, palette.png for paint
+and palette_glow.png for light. This script draws both from palette.gd. Run it
+again after any change there, because models find a colour by its place.
 
 Needs numpy and Pillow.
 """
@@ -93,21 +94,20 @@ def original_colours(gltf: dict, primitive: dict, uv: np.ndarray, texture: Path)
     return image[(middle[:, 1] * height).astype(int), (middle[:, 0] * width).astype(int)]
 
 
-def repaint(pack: Path, recipe: dict, palette: dict[str, np.ndarray]) -> bytes:
-    path = pack / recipe["source"]
+def repaint(packs: Path, recipe: dict, palette: dict[str, np.ndarray]) -> bytes:
+    path = packs / recipe["source"]
     gltf, data = load(path)
     out = Writer()
     sources = np.array([rgb(colour) for colour in recipe["colours"]])
     targets = np.array(list(recipe["colours"].values()), dtype=object)
     glow = recipe.get("glow", [])
     order = {name: (place + 0.5) / len(palette) for place, name in enumerate(palette)}
-    surface = {"metallicFactor": 0, "roughnessFactor": 0.8}
-    # Glowing faces show their exact colour in any light.
-    dark = {"baseColorFactor": [0, 0, 0, 1], **surface}
-    materials = [
-        {"name": "paint", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, **surface}},
-        {"name": "glow", "pbrMetallicRoughness": dark, "emissiveTexture": {"index": 0}, "emissiveFactor": [1, 1, 1]},
-    ]
+    material = {
+        "name": "palette",
+        "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicFactor": 0, "roughnessFactor": 0.8},
+        "emissiveTexture": {"index": 1},
+        "emissiveFactor": [1, 1, 1],
+    }
 
     for mesh in gltf["meshes"]:
         primitives = []
@@ -115,7 +115,7 @@ def repaint(pack: Path, recipe: dict, palette: dict[str, np.ndarray]) -> bytes:
             faces = read(gltf, data, primitive["indices"]).reshape(-1, 3).astype(int)
             corners = {name: read(gltf, data, i)[faces] for name, i in primitive["attributes"].items()}
             uv = corners.pop("TEXCOORD_0")
-            texture = pack / recipe["texture"] if "texture" in recipe else None
+            texture = packs / recipe["texture"] if "texture" in recipe else None
             if texture is None and gltf.get("images"):
                 texture = path.parent / gltf["images"][0]["uri"]
             before = original_colours(gltf, primitive, uv, texture)
@@ -127,23 +127,19 @@ def repaint(pack: Path, recipe: dict, palette: dict[str, np.ndarray]) -> bytes:
                     raise ValueError("Scale an animated model in the game, not here")
                 corners["POSITION"] = (corners["POSITION"] * recipe["scale"]).astype("<f4")
 
-            places = np.array([[order[name], 0.5] for name in names], "<f4")
+            places = np.array([[order[name], 0.75 if name in glow else 0.25] for name in names], "<f4")
             corners["TEXCOORD_0"] = np.repeat(places[:, None], 3, axis=1)
-            glowing = np.isin(names, glow)
-            for material, chosen in enumerate([~glowing, glowing]):
-                if not chosen.any():
-                    continue
-                part = {name: values[chosen].reshape(-1, values.shape[2]) for name, values in corners.items()}
-                # Merge corners that match in every way.
-                packed = np.hstack([values.astype("<f8") for values in part.values()])
-                _, first, joined = np.unique(packed, axis=0, return_index=True, return_inverse=True)
-                attributes = {
-                    name: out.add(np.ascontiguousarray(values[first]), 34962, name == "POSITION")
-                    for name, values in part.items()
-                }
-                kind = "<u2" if len(first) < 65535 else "<u4"
-                indices = out.add(joined.reshape(-1, 1).astype(kind), 34963)
-                primitives.append({"attributes": attributes, "indices": indices, "material": material})
+            part = {name: values.reshape(-1, values.shape[2]) for name, values in corners.items()}
+            # Merge corners that match in every way.
+            packed = np.hstack([values.astype("<f8") for values in part.values()])
+            _, first, joined = np.unique(packed, axis=0, return_index=True, return_inverse=True)
+            attributes = {
+                name: out.add(np.ascontiguousarray(values[first]), 34962, name == "POSITION")
+                for name, values in part.items()
+            }
+            kind = "<u2" if len(first) < 65535 else "<u4"
+            indices = out.add(joined.reshape(-1, 1).astype(kind), 34963)
+            primitives.append({"attributes": attributes, "indices": indices, "material": 0})
         mesh["primitives"] = primitives
 
     moved: dict[int, int] = {}
@@ -168,9 +164,9 @@ def repaint(pack: Path, recipe: dict, palette: dict[str, np.ndarray]) -> bytes:
     result = {"asset": {"version": "2.0", "generator": "Slagfall repaint.py"}}
     result |= {key: gltf[key] for key in kept if gltf.get(key) not in (None, [])}
     result |= {
-        "materials": materials,
-        "textures": [{"source": 0, "sampler": 0}],
-        "images": [{"uri": "../palette.png"}],
+        "materials": [material],
+        "textures": [{"source": 0, "sampler": 0}, {"source": 1, "sampler": 0}],
+        "images": [{"uri": "../palette.png"}, {"uri": "../palette_glow.png"}],
         # Read one exact pixel, and never blend neighbouring colours.
         "samplers": [{"magFilter": 9728, "minFilter": 9728}],
         "accessors": out.accessors,
@@ -187,14 +183,17 @@ def repaint(pack: Path, recipe: dict, palette: dict[str, np.ndarray]) -> bytes:
 def main(packs: Path) -> None:
     source = (ART / "palette.gd").read_text(encoding="utf-8")
     palette = {name: rgb(colour) for name, colour in re.findall(r'const (\w+) := Color\("(#\w{6})"\)', source)}
-    swatches = np.array([[colour * 255 for colour in palette.values()]]).round().astype("u1")
-    Image.fromarray(swatches.repeat(4, axis=0).repeat(4, axis=1)).save(ART / "palette.png")
-    recipes = json.loads((HERE / "repaint.json").read_text(encoding="utf-8"))
-    for name, recipe in recipes.items():
-        target = ART / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(repaint(packs / target.parent.name, recipe, palette))
-        print(f"{name}: {target.stat().st_size / 1000:.0f} kB")
+    colours = np.array([colour * 255 for colour in palette.values()]).round().astype("u1")
+    black = np.zeros_like(colours)
+    # A glowing face reads the lower row: black paint, and its colour as light.
+    for file, rows in {"palette.png": [colours, black], "palette_glow.png": [black, colours]}.items():
+        Image.fromarray(np.array(rows).repeat(4, axis=0).repeat(4, axis=1)).save(ART / file)
+    for listed in sorted((HERE / "repaint").glob("*.json")):
+        folder = ART / listed.stem
+        folder.mkdir(parents=True, exist_ok=True)
+        for name, recipe in json.loads(listed.read_text(encoding="utf-8")).items():
+            size = (folder / name).write_bytes(repaint(packs, recipe, palette))
+            print(f"{listed.stem}/{name}: {size / 1000:.0f} kB")
 
 
 if __name__ == "__main__":

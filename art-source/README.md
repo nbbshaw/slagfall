@@ -33,8 +33,8 @@ Colour is never the only signal, because some of these colours look alike to col
 
 | Pair | Hard to tell apart with | Told apart by |
 | --- | --- | --- |
-| `SLAG_CORE` and `LAMP` or `HULL_LIGHT` | Any eyesight | Hot metal is a lump with a dark crust around its sides, and it flickers and smokes. Lamps and hulls are steady and part of a building. Crews are upright, stand in a ring and have a name label |
-| `SLAG_DULL` and `RUST` | Red-blindness | Dull slag still glows and smokes. Cold slag does neither |
+| `SLAG_CORE` and `LAMP` or `HULL_LIGHT` | Any eyesight | Hot metal is a lump with a dark crust around its sides and puffs of smoke. Lamps and hulls are steady and part of a building. Crews are upright and have a name label |
+| `SLAG_DULL` and `RUST` | Red-blindness | Dull slag glows and has a puff of smoke. Cold slag has neither |
 | `DANGER` and `HULL` | Red- and green-blindness | The stripes and dark edge of a landing zone, which must also show over buildings |
 | `DANGER` and `ASH_LIGHT` | Red-blindness | The same stripes and dark edge |
 | `SLAG` and `DANGER` | Blue-blindness | Hot metal is a solid, smoking lump. A landing zone is a flat ring |
@@ -43,21 +43,40 @@ Colour is never the only signal, because some of these colours look alike to col
 
 So each meaning always has its own shape or movement:
 
-- **Landing zones:** a striped ring with an `ASH_DARK` edge. A larger ring means a larger fall.
+- **Landing zones:** a striped ring with an `ASH_DARK` edge. A larger ring means a larger fall. The dashed outline of the blast has the same dark edge, because `DANGER` alone is too faint on the ground.
 - **Shields:** a smooth, unbroken dome or line.
 - **Machines:** sharp, angular outlines, such as jointed legs. A smooth, round machine is too easy to mistake for a shield.
-- **Hot metal:** flickers, and gives off smoke or sparks.
+- **Hot metal:** a lump with a dark crust around its sides, and puffs of smoke above it. It may flicker too, but must be clear without that.
 
 ### Cooling slag
 
 Slag cools in steps, and each step loses rare metal. Players must notice every drop, so change the look at once instead of fading it.
 
-| `heat` | Colour | Smoke |
-| --- | --- | --- |
-| 3 | `SLAG_CORE`, white | Thick, with sparks |
-| 2 | `SLAG`, orange | Thick |
-| 1 | `SLAG_DULL`, red | A thin wisp |
-| 0 | `RUST`, with no glow | None |
+| `heat` | Model | Colour | Puffs |
+| --- | --- | --- | --- |
+| 3 | `slag_heat_3.glb` | `SLAG_CORE`, white | Three |
+| 2 | `slag_heat_2.glb` | `SLAG`, orange | Two |
+| 1 | `slag_heat_1.glb` | `SLAG_DULL`, red | One |
+| 0 | `slag_heat_0.glb` | `RUST`, with no glow | None |
+
+The puffs are small, solid shapes, not see-through smoke, so they cost a phone little and also work standing still. They are not in the models yet.
+
+## Effects
+
+- **Flashes:** no more than 3 bright flashes in any one second across the whole screen, at every game speed. When the limit is reached, play the effect without its flash.
+- **Reduced motion:** every effect has a version that gives the same information without flicker, shake, spreading rings or moving stripes.
+- **Nothing lingers:** smoke from an impact is gone within 2 seconds. A crater or the glow of the metal shows what lasts.
+- Prefer a few small, solid, low-poly chunks and sparks to large, soft smoke. Use unlit materials. Do not use particle lights, shadows or effects that read the screen behind them.
+
+These limits keep phones fast. They are guesses until a real phone is measured:
+
+| What | Limit |
+| --- | --- |
+| See-through effects at the closest zoom | One full screen in total, counting every overlapping layer |
+| Particles | About 40 for each impact and 200 at once. Test with 4 impacts together |
+| Smoke puffs | About 6 for each impact |
+| Anything that appears in a crowd | 500 triangles and one material |
+| Walkers | About 10 on screen |
 
 ## Models
 
@@ -65,7 +84,8 @@ Slag cools in steps, and each step loses rare metal. Players must notice every d
 - One map tile is 4 metres, so a region is 256 metres across.
 - Repaint pack models in the palette before adding them. A model in its original colours is not finished.
 - Name files after what they are in the game, in `snake_case`, such as `landing_pad.glb`.
-- Keep each pack in its own folder, such as `game/art/kenney/`.
+- Keep each pack, or each person's set of work, in its own folder, such as `game/art/kenney/`. Give the folder one row in the credits for each source.
+- Only the art lead changes `palette.gd`, because every model depends on it. Ask if a colour is missing.
 
 | Pack | Author | Licence on its page |
 | --- | --- | --- |
@@ -78,13 +98,13 @@ The licence file inside each download also says CC0.
 ### Repainting a pack model
 
 1. Unpack the packs into folders called `kenney`, `kaykit` and `quaternius`, outside this repository.
-2. Add the model to [`repaint.json`](repaint.json). It pairs each original colour with a palette colour.
+2. Add the model to a file in [`repaint/`](repaint). Each file fills the folder of the same name in `game/art/`, and pairs each original colour with a palette colour.
 3. Run `python3 art-source/repaint.py <that folder>`. It needs numpy and Pillow.
 4. Look at the result in Godot, then add its credits row.
 
-All models share one small texture, `game/art/palette.png`. The script draws it from `palette.gd`, so run the script again after changing a colour, never edit the texture by hand.
+All models share one material and two tiny textures: `palette.png` for paint and `palette_glow.png` for light. The script draws both from `palette.gd`, so run it again after changing a colour, and never edit them by hand.
 
-Each model has up to two materials. `paint` is lit normally. `glow` gives off its own light over a black base colour. The slag model comes in orange. For another step of heat, replace its `glow` material with one that glows in that step's colour. For cold slag, use one in `Palette.RUST` with no glow. Turning the glow off alone leaves slag black.
+Colours listed under `glow` give off light and show their exact colour in any lighting.
 
 ## Sound
 
@@ -93,6 +113,32 @@ Each model has up to two materials. `paint` is lit normally. `glow` gives off it
 - Low, heavy sounds belong to slag. Short, dry clicks belong to the interface. Human voices and radio chatter belong to crews.
 - Use `.wav` for short effects and `.ogg` for music and loops. Export at 44.1 kHz, and use mono for anything placed in the world.
 - Vary sounds that repeat often. The same impact ten times in a row sounds broken.
+- A phone speaker plays almost nothing below 250 Hz. A low sound needs overtones above that to be heard at all.
+
+### Sounds made by code
+
+`audio/make_effects.py` and `audio/make_music.py` make every sound in the game. They need numpy, and the music also needs ffmpeg.
+
+1. Change or add a function, and its row in the `EFFECTS` table. The table sets how loud each sound is, so the whole mix is in one place.
+2. Run `python3 art-source/audio/make_effects.py <name>`. Several versions of a sound end in `_1`, `_2` and so on, and the game picks between them.
+3. Import the project in Godot, then run the check, which plays every example event in `crates/sim/FORMATS.md`:
+
+```sh
+godot --headless --path game --script ../art-source/audio/check_sound.gd
+```
+
+`game/audio/game_sound.gd` picks the sound for each event. An event with a silent answer must be listed there with a reason.
+
+### Music
+
+The music is one 16-bar loop in four layers of the same length, so any of them can fade in or out at any moment.
+
+| Layer | Heard |
+| --- | --- |
+| `calm` | Always, but quieter in danger. Silent once the pad is lost |
+| `pulse` | Grows through the warning, stays through the fall and salvage, and returns in a calm when the pad is badly hurt |
+| `fall` | While slag comes down |
+| `salvage` | During the race for metal |
 
 ## Licences and AI
 
