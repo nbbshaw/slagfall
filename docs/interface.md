@@ -12,6 +12,7 @@ The game shows one screen at a time. `game/scenes/main.tscn` only switches betwe
 | Placing, repairing and removing buildings. A new kind needs its name in `game/text/buildings.csv`, as `buildings.kind.<kind>` | `game/scenes/buildings/`, `game/scripts/buildings/` |
 | What everything that is put on the map shares: the preview, the second tap, the row of words | `game/scripts/placing/` |
 | Hints for new players | `game/scenes/hints/`, `game/scripts/hints/` |
+| The card for questions during calm: the house vote and the audit. Off with `game/data/questions.json`, and never in a player's first run | `game/scenes/questions/`, `game/scripts/questions/` |
 | Playing by keyboard, changing keys | `game/scenes/keys/`, `game/scripts/keys/` |
 | Words | `game/text/` |
 | Tests | `game/scripts/tests/` |

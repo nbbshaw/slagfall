@@ -57,6 +57,7 @@ func _ready() -> void:
 	_hud.orders.repair_pad_pressed.connect(_orders.repair_pad)
 	_hud.orders.repair_shield_pressed.connect(_orders.repair_shield)
 	_hud.orders.build_shield_pressed.connect(_orders.toggle_new_shield)
+	_hud.question.answered.connect(_on_question_answered)
 	_hud.targets.picked.connect(_on_target_picked)
 	_hud.targets.place_moved.connect(func(x: int, y: int) -> void: _ground.mark(Ground.tile_at(Ground.to_world(x, y))))
 	_hud.targets.closed.connect(_ground.unmark)
@@ -304,6 +305,8 @@ func _on_choice_changed() -> void:
 
 
 func _on_event(event: Dictionary) -> void:
+	if event.type in QuestionCard.EVENTS and not _hud.question.show_event(event, _crew_name(event.get("crew") if event.get("crew") != null else 0)):
+		return
 	_region.show_event(event)
 	_features.show_event(event)
 	_sound.play_event(event)
@@ -336,6 +339,7 @@ func _on_phase_started(event: Dictionary) -> void:
 		"warning":
 			_report.start_fall(event.fall)
 			_hud.report.hide()
+			_hud.question.forget_result()
 			if AccessOptions.pause_at_warning:
 				_sim.set_paused(true)
 				_hud.notice.show_notice(tr("accessibility.paused.warning"))
@@ -351,6 +355,7 @@ func _on_phase_started(event: Dictionary) -> void:
 
 func _on_run_ended(event: Dictionary) -> void:
 	_run_over = true
+	QuestionCard.note_run_end()
 	_hud.setup.ends_run = false
 	_hud.notice.hide()
 	_orders.clear()
@@ -383,6 +388,10 @@ func _on_command_given(command: Dictionary) -> void:
 	_sim.send(command)
 	# Shows the result even while paused.
 	_show_snapshot()
+
+
+func _on_question_answered(question: String, answer: String) -> void:
+	_on_command_given({"type": "answer_question", "question": question, "answer": answer})
 
 
 func _crew_name(id: int) -> String:

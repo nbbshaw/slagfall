@@ -1,0 +1,28 @@
+keys,?plural,en,_notes
+questions.vote.title,,The crews' vote,Title of a card. Two crews each want a rule for the rest of the run.
+questions.vote.text,,"Pick one rule for the rest of the run, or neither. Now: a new shield costs {metal} metal and {rare} rare, treating a crew {treatment} rare.",Rare is short for rare metal.
+questions.vote.rule,,"{rule}, says {crew}\nNew shield: {metal} metal, {rare} rare\nTreat a crew: {treatment} rare",Button. {rule} is one of the two below. {crew} is a crew's name.
+questions.rule.walls_first,,Walls first,Name of a rule: cheaper shields and dearer treatment.
+questions.rule.medicine_first,,Medicine first,Name of a rule: cheaper treatment and dearer shields.
+questions.neither,,Neither,Button. Turns down whatever the card offers.
+questions.audit.title,,The audit,Title of a card that offers a bet.
+questions.audit.text,,"Stake {metal} metal on falls {first} to {last}. You win if no crew goes down, no shield breaks, the pad is unhurt, and one crew stays out of the shelter through each whole fall. Then your next shield needs no rare metal.",
+questions.audit.stake,,Stake {metal} metal,Button.
+questions.audit.running,,Audit: keep one crew outside,Title of a small card while the bet runs. Keep it short.
+questions.audit.conditions,,"It covers falls {first} to {last}. You lose if a crew goes down, a shield breaks, the pad is hurt, or every crew is in the shelter during a fall.",
+questions.result.chosen,,{rule} is the rule now,Title of a card. {rule} is the name of a rule.
+questions.result.chosen_text,,A new shield costs {metal} metal and {rare} rare. Treating a crew costs {treatment} rare.,
+questions.result.none,,No new rule,Title of a card.
+questions.result.none_text,,Prices stay as they are.,
+questions.result.no_bet,,No audit,Title of a card.
+questions.result.no_bet_text,,You keep your metal.,
+questions.result.passed,,Audit passed,Title of a card.
+questions.result.passed_text,,Your next shield needs no rare metal.,
+questions.result.failed,,Audit lost,Title of a card.
+questions.result.failed_text.crew_down,,{crew} went down. The stake is gone.,{crew} is a crew's name.
+questions.result.failed_text.pad_hurt,,The landing pad was hit. The stake is gone.,
+questions.result.failed_text.shield_failed,,A shield broke. The stake is gone.,
+questions.result.failed_text.nobody_outside,,Every crew was in the shelter during the fall. The stake is gone.,
+questions.close,,Close,Button.
+questions.open,,Details,Button. Shows the rest of the card.
+questions.none,,There is no question to answer.,Shown when the key for questions is pressed at the wrong time.
