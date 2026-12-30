@@ -15,7 +15,7 @@ func _initialize() -> void:
 	_check_events(sound)
 	_check_saves(sound)
 	_check_every_file_is_used(sound)
-	_check_music(sound)
+	await _check_music(sound)
 	await _check_themes(sound)
 	_check_refusal_keeps_the_horn(sound)
 	await _check_voices(sound)
@@ -77,37 +77,80 @@ func _check_every_file_is_used(sound: GameSound) -> void:
 
 
 func _check_music(sound: GameSound) -> void:
-	_check(sound._music.playing, "clear starts the music")
+	var music := sound._music
+	_check(music.playing and music.kind == "calm", "clear starts the calm music")
 	GameSound._limit_master()
 	_check(AudioServer.get_bus_effect_count(0) == 1, "Master has one limiter, however often a GameSound is made")
-	var snapshot := {"step": 100, "phase": "warning", "phase_ends_at_step": 550, "outcome": null, "pad": {"health": 100, "max_health": 100}}
-	sound.play_event({"step": 100, "type": "phase_started", "phase": "warning", "fall": 1, "ends_at_step": 550})
-	sound.follow(snapshot)
-	var early := sound.layer_target("pulse")
-	sound.follow(snapshot.merged({"step": 540}, true))
-	_check(sound.layer_target("pulse") > early, "the pulse grows through the warning")
-	_check(sound.layer_target("fall") == 0.0, "no drums before the fall")
-	sound.follow(snapshot.merged({"phase": "fall"}, true))
-	_check(sound.layer_target("fall") == 1.0, "drums during the fall")
-	sound.follow(snapshot.merged({"phase": "calm"}, true))
-	_check(sound.layer_target("pulse") == 0.0, "a healthy calm is calm")
-	sound.follow(snapshot.merged({"phase": "calm", "pad": {"health": 30, "max_health": 100}}, true))
-	_check(sound.layer_target("pulse") > 0.0, "a calm with a weak pad is not")
-	sound.follow(snapshot.merged({"outcome": "pad_lost"}, true))
-	_check(sound.layer_target("calm") == 0.0, "the music stops when the pad is lost")
+	var calms := music._calms.size()
+	_check(calms > 0, "the calm tracks are found")
+	for run in 5:
+		sound.clear()
+		var heard: Array[String] = [music.track]
+		for fall in range(1, calms):
+			var stopped_at := 30.0
+			music._now.seek(stopped_at)
+			_pass_a_fall(sound, fall)
+			_check(music.track == heard[-1], "the next calm goes on with the same track")
+			_check(absf(music._now.get_playback_position() - stopped_at) < 1.0, "it goes on where it stopped")
+			music._now.seek(music._now.stream.get_length() - RunMusic.WORTH_RESUMING / 2)
+			_pass_a_fall(sound, fall)
+			_check(music.track not in heard, "no calm track comes back before all are heard")
+			_check(music._now.get_playback_position() < 1.0, "a new calm track starts at its beginning")
+			heard.append(music.track)
+			var track := music.track
+			sound.follow({"phase": "calm", "outcome": null})
+			_check(music.track == track, "a snapshot of the same calm changes nothing")
+	var warned := [0]
+	sound.important_heard.connect(func() -> void: warned[0] += 1)
+	sound.play_event({"step": 2, "type": "slag_landed", "zone": 1, "pile": 1, "x": 0, "y": 0, "size": 3})
+	_check(warned[0] == 0, "slag does not dip the music")
+	await create_timer(RunMusic.FADE_SECONDS.calm + 0.2).timeout
+	_check(music.get_child_count() == 1 and is_equal_approx(music._now.volume_linear, 1.0), "one track is left after many changes")
+	var heard_now := sound.find_children("*", "AudioStreamPlayer", true, false).filter(
+		func(player: AudioStreamPlayer) -> bool: return player.playing and player.bus == GameSound.MUSIC_BUS)
+	_check(heard_now.size() == 1, "one player makes all of the music")
+	for layer: String in ["calm", "pulse", "salvage"]:
+		_check(not ResourceLoader.exists("res://audio/music/%s.ogg" % layer), "the old %s layer is gone" % layer)
+	if calms > 1:
+		var ending := music.track
+		music._now.seek(music._now.stream.get_length() - 2.0)
+		await create_timer(0.5).timeout
+		_check(music.kind == "calm" and music.track != ending, "a long calm goes on to another track before the first ends")
+		await create_timer(RunMusic.FADE_SECONDS.calm + 0.2).timeout
+		_check(music.get_child_count() == 1, "one track is left in a long calm")
+	var old: WeakRef = weakref(music._now.stream)
+	sound._last_played.clear()
+	sound.play_event({"step": 2, "type": "phase_started", "phase": "warning", "fall": 1, "ends_at_step": 9})
+	await create_timer(0.5).timeout
+	_check(warned[0] == 1 and music._dip == RunMusic.DIPPED, "the music dips under the warning horn")
+	_check(music._leaving.size() == 1, "the calm fades out under the warning")
+	await create_timer(RunMusic.DIP_SECONDS + RunMusic.DIP_UP).timeout
+	_check(music._dip == 1.0 and is_equal_approx(music._now.volume_linear, 1.0), "the music comes back after the horn")
+	_check(music.get_child_count() == 1 and old.get_ref() == null, "the old track leaves the memory after the fade")
 
 
-## The themes and the layers of a run take turns, and an ending plays once.
+## Goes from one calm through the danger to the next.
+func _pass_a_fall(sound: GameSound, fall: int) -> void:
+	for phase: String in ["warning", "fall"]:
+		sound.play_event({"step": 1, "type": "phase_started", "phase": phase, "fall": fall, "ends_at_step": 9})
+		_check(sound._music.track == phase, "the %s has its own music" % phase)
+	sound.play_event({"step": 1, "type": "phase_started", "phase": "salvage", "fall": fall, "ends_at_step": 9})
+	_check(sound._music.kind == "calm", "the calm music comes back with the salvage")
+	var player := sound._music._now
+	sound.play_event({"step": 1, "type": "phase_started", "phase": "calm", "fall": fall + 1, "ends_at_step": 9})
+	_check(sound._music._now == player, "it goes on without a break into the calm")
+
+
+## The themes and the music of a run take turns, and an ending plays once.
 func _check_themes(sound: GameSound) -> void:
 	var themes := sound._themes
 	var snapshot := {"step": 9, "phase": "salvage", "phase_ends_at_step": 9, "outcome": null, "pad": {"health": 100, "max_health": 100}}
 	_check(themes._players.menu.stream.loop, "the menu music loops")
 	sound.play_menu()
 	_check(themes._players.menu.playing, "the menu has music")
-	for layer in GameSound.LAYERS:
-		_check(sound.layer_target(layer) == 0.0, "the %s layer is silent in the menu" % layer)
+	_check(not sound._music.playing, "the music of a run is silent in the menu")
 	sound.clear()
-	_check(themes.current().is_empty() and sound.layer_target("calm") == 1.0, "a new run swaps the menu music for the calm")
+	_check(themes.current().is_empty() and sound._music.playing, "a new run swaps the menu music for the calm")
 	for outcome: String in ThemeMusic.ENDINGS:
 		var theme := ThemeMusic.ENDINGS[outcome]
 		sound.clear()
@@ -116,7 +159,9 @@ func _check_themes(sound: GameSound) -> void:
 			sound.follow(snapshot.merged({"outcome": outcome}, true))
 		_check(themes.current() == theme and themes._players[theme].playing, "%s plays the %s music" % [outcome, theme])
 		_check(not themes._players[theme].stream.loop, "the %s music plays once" % theme)
-		_check(sound.layer_target("calm") == 0.0, "the calm layer makes way for the %s music" % theme)
+		_check(not sound._music.playing, "the calm makes way for the %s music" % theme)
+		themes._players[theme].finished.emit()
+		_check(themes.current() == "menu", "the menu music follows the %s music" % theme)
 	sound.clear()
 	await create_timer(GameSound.FADE_SECONDS + 0.5).timeout
 	for theme in themes._players:

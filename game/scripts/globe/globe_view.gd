@@ -14,6 +14,9 @@ const SINK_HIGH := 12.0
 const SINK_LOW := 90.0
 ## No hill is seen from further past the horizon than this angle.
 const HILL_ANGLE := 0.2
+## How long the graphics driver gets to prepare the shaders, the first time a globe is shown. On a
+## Pixel 11 Pro XL each took about a second. Nothing tells when the driver is done.
+const PREPARE_SECONDS := 1.5
 
 var sky := Color.BLACK
 
@@ -25,16 +28,19 @@ var _face_materials: Array[ShaderMaterial] = []
 var _face_directions: Array[PackedVector3Array] = []
 var _land := MeshInstance3D.new()
 var _land_material: ShaderMaterial
-## A bare triangle that draws nothing. See `_prepare_land`.
-var _rehearsal := MeshInstance3D.new()
+## Hidden triangles with the globe's and the land's shader. See `_prepare_shaders`.
+var _rehearsals: Array[MeshInstance3D] = []
 var _landing_mark := MeshInstance3D.new()
 var _frame := Transform3D.IDENTITY
+
+## Becomes 0 after the first wait in a game. Without a graphics card there is nothing to prepare.
+static var _seconds_to_prepare := PREPARE_SECONDS if RenderingServer.get_rendering_device() != null else 0.0
 
 
 func _ready() -> void:
 	_land.hide()
 	add_child(_land)
-	_prepare_land()
+	_prepare_shaders()
 	var pin := CylinderMesh.new()
 	pin.bottom_radius = 0.0
 	pin.top_radius = 0.03
@@ -60,21 +66,11 @@ func clear() -> void:
 	_face_directions.clear()
 
 
-## Draws a globe from PlanetLink. `landing_frame` is where the first landing region lies.
+## Draws a globe from PlanetLink, after `clear`. A region may be open already. `landing_frame` is where the first landing region lies.
 func show_globe(globe: Dictionary, facts: Dictionary, landing_frame: Transform3D) -> void:
-	clear()
 	_size = facts.size
 	_radius = facts.radius
 	for face: Dictionary in globe.faces:
-		var arrays := []
-		arrays.resize(Mesh.ARRAY_MAX)
-		arrays[Mesh.ARRAY_VERTEX] = face.points
-		arrays[Mesh.ARRAY_NORMAL] = face.normals
-		arrays[Mesh.ARRAY_TEX_UV] = face.places
-		arrays[Mesh.ARRAY_INDEX] = globe.indices
-		var mesh := ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-
 		var material := _make_material(GLOBE_SHADER, face.ground, globe.side)
 		material.set_shader_parameter("tile_metres", globe.cell_metres)
 		material.set_shader_parameter("map_start", Vector2.ONE * -globe.cell_metres / 2.0)
@@ -84,7 +80,7 @@ func show_globe(globe: Dictionary, facts: Dictionary, landing_frame: Transform3D
 		_face_materials.append(material)
 
 		var drawn := MeshInstance3D.new()
-		drawn.mesh = mesh
+		drawn.mesh = _face_mesh(face, globe.indices)
 		drawn.material_override = material
 		add_child(drawn)
 		_faces.append(drawn)
@@ -113,23 +109,46 @@ func focus(frame: Transform3D) -> void:
 	_frame = frame
 
 
-## Draws one unseen triangle the way a region's land is drawn. Preparing the land's shader takes up
-## to a second on a phone, which would otherwise freeze the first zoom. Now it happens while the
-## player waits for the planet.
-func _prepare_land() -> void:
+## Returns once the globe can be drawn without freezing the game.
+func wait_until_prepared() -> void:
+	if _seconds_to_prepare > 0.0:
+		await get_tree().create_timer(_seconds_to_prepare).timeout
+		_seconds_to_prepare = 0.0
+	# Some drivers only finish when something is drawn. That must not wait for the first zoom.
+	_show_rehearsals(not has_land())
+
+
+func _show_rehearsals(shown: bool) -> void:
+	for rehearsal in _rehearsals:
+		rehearsal.visible = shown
+
+
+## Preparing a shader takes a phone about a second. The game freezes for that long if something
+## with a new shader comes into view, but not if it is hidden: then Godot prepares it in the
+## background. These triangles have no size, and must be made of the same things as the real ones.
+func _prepare_shaders() -> void:
 	var nowhere := PackedVector3Array([Vector3.ZERO, Vector3.ZERO, Vector3.ZERO])
-	var land := {
-		"flat": nowhere, "normals": PackedVector3Array([Vector3.UP, Vector3.UP, Vector3.UP]),
-		"round": PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0, 0]), "indices": PackedInt32Array([0, 1, 2]),
-	}
-	_rehearsal.mesh = _land_mesh(land)
-	_rehearsal.material_override = _make_material(LAND_SHADER, PackedByteArray([0]), 1)
-	add_child(_rehearsal)
+	var up := PackedVector3Array([Vector3.UP, Vector3.UP, Vector3.UP])
+	var corners := PackedInt32Array([0, 1, 2])
+	var face := {"points": nowhere, "normals": up, "places": PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])}
+	var land := {"flat": nowhere, "normals": up, "round": PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0, 0]), "indices": corners}
+	_rehearse(_face_mesh(face, corners), GLOBE_SHADER)
+	_rehearse(_land_mesh(land), LAND_SHADER)
+
+
+func _rehearse(mesh: ArrayMesh, shader: Shader) -> void:
+	var rehearsal := MeshInstance3D.new()
+	rehearsal.mesh = mesh
+	rehearsal.material_override = _make_material(shader, PackedByteArray([0]), 1)
+	rehearsal.extra_cull_margin = 16384.0  # Always in view.
+	rehearsal.hide()
+	add_child(rehearsal)
+	_rehearsals.append(rehearsal)
 
 
 ## Draws a region's land from PlanetLink, unseen until `shape` lets it appear.
 func show_land(land: Dictionary) -> void:
-	_rehearsal.hide()
+	_show_rehearsals(false)
 	_land_material = _make_material(LAND_SHADER, land.ground, land.side)
 	var margin: float = land.margin * land.tile_metres
 	_land_material.set_shader_parameter("map_start", Vector2.ONE * -margin)
@@ -142,6 +161,18 @@ func show_land(land: Dictionary) -> void:
 	_land.material_override = _land_material
 	_land.transform = _frame.translated_local(Vector3(-0.5, 0.0, -0.5) * REGION_METRES)
 	_land.show()
+
+
+func _face_mesh(face: Dictionary, indices: PackedInt32Array) -> ArrayMesh:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = face.points
+	arrays[Mesh.ARRAY_NORMAL] = face.normals
+	arrays[Mesh.ARRAY_TEX_UV] = face.places
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
 
 
 func _land_mesh(land: Dictionary) -> ArrayMesh:

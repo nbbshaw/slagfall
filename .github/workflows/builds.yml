@@ -1,6 +1,6 @@
 name: Builds
 
-# Called by ci.yml, so that a broken platform blocks a merge. Mac and iPhone are in apple.yml.
+# Called by ci.yml, so that "CI passed" covers these platforms. Mac and iPhone are in apple.yml.
 on:
   workflow_call:
     secrets:
