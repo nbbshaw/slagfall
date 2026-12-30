@@ -13,6 +13,8 @@ extends Node3D
 var _report := FallReport.new()
 var _crew_names := {}
 var _run_over := false
+## Whether the run goes on once nothing covers the screen.
+var _resume := false
 ## Names of the crews that wait for treatment as calm begins.
 var _awaiting: Array[String] = []
 
@@ -46,6 +48,17 @@ func _ready() -> void:
 	_sim.event_received.connect(_on_event)
 	_hud.show_pace(false, true, _sim.speed)
 	_hud.status.show_status(tr("screen.start.begin"))
+
+
+## Stops the run and every control while something lies on top, such as the settings.
+func cover(on: bool) -> void:
+	_hud.visible = not on
+	for part: Node in [_hud, _camera]:
+		part.process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
+	if on:
+		_resume = not _sim.paused
+	if _resume:
+		_sim.set_paused(on)
 
 
 func _on_start_pressed(run_seed: int) -> void:

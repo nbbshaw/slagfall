@@ -4,6 +4,7 @@ extends RefCounted
 
 const FakeSim := preload("fake_sim.gd")
 const LOG_FOLDER := "user://test_play_logs"
+const SETTINGS_FILE := "user://test_settings.cfg"
 
 var failed := 0
 var tree: SceneTree
@@ -21,6 +22,7 @@ var _camera: MapCamera
 ## Opens the game on the region screen, in a window of the usual size.
 func open_game() -> void:
 	remove_logs()
+	_remove_settings()
 	tree.root.size = Vector2i(1280, 720)
 	_main = load("res://scenes/main.tscn").instantiate()
 	tree.root.add_child(_main)
@@ -40,6 +42,7 @@ func close_game() -> void:
 	_main.queue_free()
 	await tree.process_frame
 	remove_logs()
+	_remove_settings()
 
 
 func remove_logs() -> void:
@@ -48,6 +51,12 @@ func remove_logs() -> void:
 	for file in DirAccess.get_files_at(LOG_FOLDER):
 		DirAccess.remove_absolute(LOG_FOLDER.path_join(file))
 	DirAccess.remove_absolute(LOG_FOLDER)
+
+
+## Goes back to the settings of a new player, away from the real file.
+func _remove_settings() -> void:
+	DirAccess.remove_absolute(SETTINGS_FILE)
+	Settings.path = SETTINGS_FILE
 
 
 ## Finds a control on any panel by its name.
