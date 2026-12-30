@@ -298,14 +298,13 @@ impl Sim {
         rules.is_some_and(|rules| at.within(rules.hit_radius, zone.lands_at))
     }
 
-    /// Whether slag from a landing zone here could hit a site that a crew has begun to turn.
-    pub(crate) fn could_hit_own_site(&self, centre: Point) -> bool {
+    /// Whether slag from a landing zone here could hit a site that the player knows of. One that
+    /// nobody has found must not make a zone visible, because that would give it away.
+    pub(crate) fn could_hit_found_site(&self, centre: Point) -> bool {
         let radius = self.rules.falls.zone_radius;
         let hit = self.rules.machines.as_ref().map_or(0, |all| all.hit_radius);
         let mut sites = self.machines.iter().flat_map(|all| &all.sites);
-        sites.any(|site| {
-            site.health > 0 && !site.visits.is_empty() && centre.within(radius + hit, site.at)
-        })
+        sites.any(|site| site.health > 0 && site.found && centre.within(radius + hit, site.at))
     }
 
     pub(crate) fn damage_sites(&mut self, zone: &Zone) {

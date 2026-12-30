@@ -448,7 +448,9 @@ fn check_fall(
                         | EventKind::ShieldFailed { zone: id, .. }
                         | EventKind::ShieldTookBlast { zone: id, .. }
                         | EventKind::Buildings(BuildingEvent::BuildingDamaged { zone: id, .. }
-                            | BuildingEvent::BuildingSaved { zone: id, .. }) if id == zone)
+                            | BuildingEvent::BuildingSaved { zone: id, .. })
+                        | EventKind::Machines(MachineEvent::SiteDamaged { zone: id, .. }
+                            | MachineEvent::SiteBroken { zone: Some(id), .. }) if id == zone)
                 });
                 assert!(!harm, "seed {seed}: harm without a warning: {events:?}");
                 *total = None;

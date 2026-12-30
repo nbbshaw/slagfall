@@ -180,7 +180,6 @@ impl Sim {
         self.cool_slag();
         // After cooling, so that a pile found now holds what the player is told.
         self.look_around();
-        self.find_sites();
         self.land_slag();
         if self.clock.outcome.is_none() {
             self.weather_acts();

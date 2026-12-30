@@ -281,12 +281,13 @@ impl Sim {
         self.check_saved_shields()?;
         self.check_saved_salvage()?;
         self.check_saved_falls()?;
+        // Before anything that asks what has been seen.
+        self.check_saved_scouting()?;
         self.check_saved_buildings()?;
         self.check_saved_machines()?;
         self.check_saved_questions()?;
         self.check_saved_crews()?;
         self.check_saved_people()?;
-        self.check_saved_scouting()?;
         self.check_saved_weather()
     }
 }

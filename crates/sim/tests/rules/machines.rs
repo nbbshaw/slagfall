@@ -306,13 +306,8 @@ fn slag_that_a_shield_holds_never_hits_a_site() {
     assert_eq!(site(&sim, DEPOT).health, 100);
 }
 
-#[test]
-fn a_site_nobody_has_found_is_never_mentioned() {
-    let mut rules = rules_with_small_slag(1);
-    rules.shields.radius = 1;
-    rules.machines = Some(machine_rules());
-    rules.machines.as_mut().unwrap().hit_radius = MAP_SIZE * 2;
-    rules.scouting = Some(ScoutingRules {
+fn short_sight() -> ScoutingRules {
+    ScoutingRules {
         pad_sight: 5,
         crew_sight: CrewSight {
             glass_desert: 3,
@@ -324,7 +319,47 @@ fn a_site_nobody_has_found_is_never_mentioned() {
             caves: 3,
         },
         goal_percent: 60,
-    });
+    }
+}
+
+#[test]
+fn a_zone_is_shown_if_it_could_hit_a_site_that_was_found_but_not_another() {
+    let mut rules = rules_without_harm();
+    rules.falls.near_pad_percent = 0;
+    // Every zone could hit every site.
+    rules.machines.as_mut().unwrap().hit_radius = MAP_SIZE * 2;
+    rules.scouting = Some(short_sight());
+    let hidden = |sim: &Sim| sim.snapshot().scouting.unwrap().hidden_zones;
+
+    let mut unaware = sim_with(SEED, rules.clone());
+    go_to_warning(&mut unaware, 1);
+    assert_eq!(unaware.snapshot().sites, Some(Vec::new()));
+    assert!(hidden(&unaware) > 0);
+
+    let mut aware = sim_with(SEED, rules);
+    let (id, x, y) = DEPOT;
+    give(&mut aware, move_crew(1, x, y));
+    go_to_warning(&mut aware, 1);
+    assert_eq!(aware.snapshot().sites.unwrap()[0].id, id);
+    assert_eq!(hidden(&aware), 0);
+
+    // Finding one in the middle of a warning shows them at once.
+    give(&mut unaware, move_crew(1, x, y));
+    while unaware.snapshot().sites.unwrap().is_empty() {
+        assert!(hidden(&unaware) > 0);
+        run(&mut unaware, 1);
+    }
+    assert_eq!(unaware.snapshot().phase, Phase::Warning);
+    assert_eq!(hidden(&unaware), 0);
+}
+
+#[test]
+fn a_site_nobody_has_found_is_never_mentioned() {
+    let mut rules = rules_with_small_slag(1);
+    rules.shields.radius = 1;
+    rules.machines = Some(machine_rules());
+    rules.machines.as_mut().unwrap().hit_radius = MAP_SIZE * 2;
+    rules.scouting = Some(short_sight());
     let mut sim = sim_with(SEED, rules);
     assert_eq!(sim.snapshot().sites, Some(Vec::new()));
     let answer = give(&mut sim, break_site(1, DEPOT));
@@ -344,8 +379,9 @@ fn a_site_nobody_has_found_is_never_mentioned() {
     assert_eq!(site(&sim, DEPOT).state, SiteState::Broken);
 }
 
-#[test]
-fn a_half_turned_site_keeps_out_acid_fog() {
+/// The start of the fog of fall 2, with crew 1 in a depot that it half turned, crew 2 in the
+/// guard post and crew 3 in the factory.
+fn sim_in_fog() -> Sim {
     let mut rules = rules_without_harm();
     rules.weather = Some(WeatherRules {
         first_fall: 2,
@@ -360,8 +396,38 @@ fn a_half_turned_site_keeps_out_acid_fog() {
     go_to_warning(&mut sim, 1);
     give(&mut sim, turn_site(1, DEPOT));
     go_to_warning(&mut sim, 2);
+    sim
+}
+
+#[test]
+fn a_half_turned_site_keeps_out_acid_fog() {
+    let mut sim = sim_in_fog();
     run(&mut sim, 100);
     let health = health_of_crews(&sim);
     assert_eq!(health[0], 100);
     assert!(health[1] < 100 && health[2] < 100);
+}
+
+#[test]
+fn a_site_shelters_only_a_crew_that_stays_in_it() {
+    let mut sim = sim_in_fog();
+    run(&mut sim, 7);
+    // It has left, but is still on the tile of the site when the fog next hurts.
+    give(&mut sim, move_crew(1, 8000, 8000));
+    run(&mut sim, 3);
+    let crew = sim.snapshot().crews.swap_remove(0);
+    let tile = |(x, y)| (x / 256, y / 256);
+    assert_eq!(tile((crew.x, crew.y)), tile((DEPOT.1, DEPOT.2)));
+    assert_eq!(crew.health, 97);
+}
+
+#[test]
+fn a_broken_site_shelters_nobody() {
+    let mut sim = sim_in_fog();
+    give(&mut sim, break_site(1, DEPOT));
+    run(&mut sim, 300);
+    assert_eq!(site(&sim, DEPOT).state, SiteState::Broken);
+    assert_eq!(health_of_crews(&sim)[0], 100);
+    run(&mut sim, 10);
+    assert_eq!(health_of_crews(&sim)[0], 97);
 }
