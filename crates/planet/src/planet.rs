@@ -1,7 +1,7 @@
-//! One planet: its heat, its spin, who lives there and what each region is.
+//! One planet: its heat, its spin and what each region is.
 
 use crate::noise::{NOISE_MAX, SphereNoise, mix, sin_cos_quarter};
-use crate::{PlanetSize, REGION_SIZE, RegionId};
+use crate::{PlanetSize, REGION_SIZE, Region, RegionId, Surface};
 
 /// The seven kinds of region. The numbers are part of the format, so only add new ones at the
 /// end.
@@ -36,15 +36,6 @@ impl RegionKind {
     }
 }
 
-/// Who holds land on a planet. The numbers are part of the format, so only add new ones at the
-/// end.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[repr(u8)]
-pub enum Opponent {
-    Machines = 0,
-    Wilds = 1,
-}
-
 /// Heat and spin each run from 0 up to this.
 pub const LEVEL_MAX: u8 = 4;
 
@@ -58,7 +49,6 @@ pub struct Planet {
     size: PlanetSize,
     heat: u8,
     spin: u8,
-    opponents: Vec<Opponent>,
     kinds: Vec<RegionKind>,
     landing_region: RegionId,
 }
@@ -68,8 +58,6 @@ impl Planet {
         let mut draw = Draw::new(seed, size);
         let heat = draw.below(u64::from(LEVEL_MAX) + 1) as u8;
         let spin = draw.below(u64::from(LEVEL_MAX) + 1) as u8;
-        // The opponents come before the regions, because some regions belong to one of them.
-        let opponents = vec![Opponent::Machines, Opponent::Wilds];
         let kinds = choose_kinds(seed, size, heat, spin, &mut draw);
         let landing_region = choose_landing_region(size, &kinds, &mut draw);
         Self {
@@ -77,7 +65,6 @@ impl Planet {
             size,
             heat,
             spin,
-            opponents,
             kinds,
             landing_region,
         }
@@ -103,11 +90,6 @@ impl Planet {
         self.spin
     }
 
-    /// Everyone who holds land here at the start, lowest number first.
-    pub fn opponents(&self) -> &[Opponent] {
-        &self.opponents
-    }
-
     /// What a region is, or `None` if this planet does not have it.
     pub fn kind(&self, at: RegionId) -> Option<RegionKind> {
         self.size.index(at).map(|index| self.kinds[index])
@@ -123,12 +105,23 @@ impl Planet {
         self.landing_region
     }
 
+    /// The land of one region, or `None` if this planet does not have it.
+    pub fn region(&self, at: RegionId) -> Option<Region> {
+        let kind = self.kind(at)?;
+        Some(Region::on_globe(&self.surface(), at, kind))
+    }
+
+    /// The land seen from above, for drawing the globe. It is the same land as in the regions,
+    /// before their landing sites are levelled.
+    pub fn surface(&self) -> Surface<'_> {
+        Surface::new(self)
+    }
+
     /// A number that differs if anything here differs, for comparing platforms. It does not cover
     /// the land inside the regions.
     pub fn checksum(&self) -> u64 {
         let RegionId { face, x, y } = self.landing_region;
         let facts = [self.size as u8, self.heat, self.spin, face, x, y];
-        let opponents = self.opponents.iter().map(|&opponent| opponent as u8);
         let kinds = self.kinds.iter().map(|&kind| kind as u8);
         let mut hash = 0xcbf2_9ce4_8422_2325_u64;
         for byte in self
@@ -136,7 +129,6 @@ impl Planet {
             .to_le_bytes()
             .into_iter()
             .chain(facts)
-            .chain(opponents)
             .chain(kinds)
         {
             hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
@@ -178,7 +170,7 @@ fn choose_kinds(
     let middle = REGION_SIZE as i32 / 2;
     let points: Vec<_> = size
         .regions()
-        .map(|at| size.point(size.tile_corner(at, middle, middle)))
+        .map(|at| size.point(size.corner_of(at, middle, middle)))
         .collect();
     // Bigger planets have broader provinces.
     let cell = 40 + 20 * i64::from(size.regions_per_edge());

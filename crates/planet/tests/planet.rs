@@ -1,6 +1,6 @@
 use slagfall_planet::drawing::{direction, radius_in_tiles, region_towards};
 use slagfall_planet::{
-    ICE_REACH, LEVEL_MAX, Opponent, Planet, PlanetSize, REGION_SIZE, RegionId, RegionKind, Side,
+    ICE_REACH, LEVEL_MAX, Planet, PlanetSize, REGION_SIZE, RegionId, RegionKind, Side,
 };
 
 fn planets(size: PlanetSize) -> impl Iterator<Item = Planet> {
@@ -21,10 +21,10 @@ fn checksums_match_every_platform() {
             .fold(0_u64, |sum, planet| sum.rotate_left(5) ^ planet.checksum())
     });
     let expected = [
-        0x0da7_e881_1379_39a8,
-        0xa9cf_9ec1_b73c_688a,
-        0xb6ce_c8fa_1e39_30b6,
-        0x9c1f_a634_cfa6_d72f,
+        0x2acf_d012_f164_4e17,
+        0xb472_851a_0263_10b4,
+        0xc03a_fe7c_362e_8256,
+        0x47de_991a_c4af_4f7b,
     ];
     assert_eq!(found, expected, "found {found:#x?}");
 }
@@ -43,6 +43,9 @@ fn regions_are_counted_in_order() {
             assert_eq!(size.index(nowhere), None);
             assert_eq!(Planet::new(1, size).kind(nowhere), None);
             assert_eq!(size.neighbour(nowhere, Side::Up), None);
+            assert_eq!(size.tile_corner(nowhere, 0, 0), None);
+            assert_eq!(size.tile_centre(nowhere, 0, 0), None);
+            assert_eq!(size.tile_beyond(nowhere, 0, 0), None);
         }
     }
 }
@@ -86,6 +89,31 @@ fn ice_is_polar_and_near_the_landing_region() {
     }
 }
 
+/// The first landing is on a kind that new players can handle, if one is near enough to ice.
+#[test]
+fn the_landing_region_is_gentle_if_it_can_be() {
+    let gentle = [
+        RegionKind::GlassDesert,
+        RegionKind::Canyon,
+        RegionKind::Megastructure,
+    ];
+    for size in PlanetSize::ALL {
+        for planet in planets(size) {
+            let is_gentle = |at| gentle.contains(&planet.kind(at).unwrap());
+            let ice: Vec<_> = size
+                .regions()
+                .filter(|&at| planet.kind(at) == Some(RegionKind::PolarIce))
+                .collect();
+            let steps = size.steps_from(&ice);
+            let possible = size
+                .regions()
+                .zip(steps)
+                .any(|(at, steps)| steps <= ICE_REACH && is_gentle(at));
+            assert_eq!(is_gentle(planet.landing_region()), possible);
+        }
+    }
+}
+
 /// Heat and spin must show, or they would be hidden numbers.
 #[test]
 fn heat_melts_ice_and_spin_adds_seas() {
@@ -104,14 +132,6 @@ fn heat_melts_ice_and_spin_adds_seas() {
             seas.is_sorted_by(|slower, faster| slower < faster),
             "{seas:?}"
         );
-    }
-}
-
-#[test]
-fn opponents_are_listed() {
-    for size in PlanetSize::ALL {
-        let planet = Planet::new(3, size);
-        assert_eq!(planet.opponents(), [Opponent::Machines, Opponent::Wilds]);
     }
 }
 
@@ -141,7 +161,7 @@ fn tiles_line_up_across_every_border() {
         Side::Down => (along, last),
     };
     for size in PlanetSize::ALL {
-        let look = |at, (x, y)| direction(size, size.tile_centre(at, x, y));
+        let look = |at, (x, y)| direction(size, size.tile_centre(at, x, y).unwrap());
         for at in size.regions() {
             for side in Side::ALL {
                 let there = size.neighbour(at, side).unwrap();
@@ -166,9 +186,20 @@ fn a_tap_finds_the_region_under_it() {
     for size in PlanetSize::ALL {
         for at in size.regions() {
             for (x, y) in [(0, 0), (63, 0), (31, 32), (0, 63), (63, 63)] {
-                let towards = direction(size, size.tile_centre(at, x, y));
+                let towards = direction(size, size.tile_centre(at, x, y).unwrap());
                 assert_eq!(region_towards(size, towards), at);
             }
+        }
+    }
+}
+
+/// Three regions meet at each corner of the cube. A tap there must find one of them.
+#[test]
+fn a_tap_on_a_cube_corner_finds_a_region() {
+    for size in PlanetSize::ALL {
+        for corner in 0..8 {
+            let towards = [1, 2, 4].map(|bit| if corner & bit == 0 { 1.0 } else { -1.0 });
+            assert!(size.contains(region_towards(size, towards)), "{towards:?}");
         }
     }
 }
@@ -179,7 +210,7 @@ fn a_tap_finds_the_region_under_it() {
 fn no_map_is_mirrored() {
     for size in PlanetSize::ALL {
         for at in size.regions() {
-            let look = |x, y| direction(size, size.tile_corner(at, x, y));
+            let look = |x, y| direction(size, size.tile_corner(at, x, y).unwrap());
             let up = look(32, 32);
             let [right, down] =
                 [look(33, 32), look(32, 33)].map(|v| [0, 1, 2].map(|i| v[i] - up[i]));
