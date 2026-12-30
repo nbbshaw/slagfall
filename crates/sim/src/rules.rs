@@ -24,6 +24,7 @@ use crate::roads::RoadRules;
 use crate::salvage::SalvageRules;
 use crate::scouting::ScoutingRules;
 use crate::shields::ShieldRules;
+use crate::waves::WaveRules;
 use crate::weather::WeatherRules;
 
 /// Each field is the content file of the same name.
@@ -57,6 +58,8 @@ pub struct Rules {
     pub questions: Option<QuestionRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub roads: Option<RoadRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waves: Option<WaveRules>,
 }
 
 /// Large enough for any sensible rule. With the tighter limits below, no sum can overflow:
@@ -65,7 +68,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 16] = [
+    pub const FILES: [&str; 17] = [
         "phases",
         "falls",
         "pad",
@@ -82,6 +85,7 @@ impl Rules {
         "chains",
         "questions",
         "roads",
+        "waves",
     ];
 
     /// Puts the rules together from the content files. `read` gives the text of the file with
@@ -105,6 +109,7 @@ impl Rules {
             chains: from_file("chains", &read)?,
             questions: from_file("questions", &read)?,
             roads: from_file("roads", &read)?,
+            waves: from_file("waves", &read)?,
         };
         rules.check()?;
         Ok(rules)
@@ -151,6 +156,10 @@ impl Rules {
                 (self.chains.as_ref()).map_or(Ok(()), |all| all.check(self.buildings.as_ref())),
             ),
             ("roads", self.check_roads()),
+            (
+                "waves",
+                self.waves.as_ref().map_or(Ok(()), WaveRules::check),
+            ),
         ] {
             result.map_err(|why| format!("{name}.json: {why}"))?;
         }

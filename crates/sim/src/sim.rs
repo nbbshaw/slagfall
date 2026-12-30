@@ -21,6 +21,7 @@ use crate::roads::Roads;
 use crate::salvage::Salvage;
 use crate::scouting::Scouting;
 use crate::shields::{Shield, starting_shields};
+use crate::waves::Waves;
 use crate::weather::Weather;
 use crate::{
     BeaconOrder, Command, DamageView, Event, EventKind, MAP_SIZE, Order, Outcome, RefusedReason,
@@ -68,6 +69,8 @@ pub struct Sim {
     pub(crate) questions: Option<Questions>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) roads: Option<Roads>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) waves: Option<Waves>,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
     pub(crate) events: Vec<Event>,
@@ -97,6 +100,7 @@ impl Sim {
             chains: Chains::new(&rules),
             questions: Questions::new(&rules),
             roads: Roads::new(&rules),
+            waves: None,
             pad,
             ways,
             weather: Weather::default(),
@@ -106,6 +110,7 @@ impl Sim {
         };
         sim.start_scouting();
         sim.start_machines();
+        sim.start_waves();
         Ok(sim)
     }
 
@@ -208,12 +213,16 @@ impl Sim {
         self.cool_slag();
         // After cooling, so that a pile found now holds what the player is told.
         self.look_around();
-        self.land_slag();
+        self.enemies_act();
+        if self.clock.outcome.is_none() {
+            self.land_slag();
+        }
         if self.clock.outcome.is_none() {
             self.weather_acts();
             // After both, so that it also sees the harm that weather does.
             self.watch_audit();
             self.work();
+            self.hold_phase();
             if self.clock.step == self.clock.phase_ends {
                 self.next_phase();
             }
@@ -281,6 +290,7 @@ impl Sim {
             chains: self.chains_view(),
             questions: self.questions_view(),
             roads: self.roads_view(),
+            waves: self.waves_view(),
         }
     }
 

@@ -6,7 +6,7 @@ use serde_json::{Map, Value};
 use slagfall_planet::{Region, RegionPos};
 use slagfall_sim::Rules;
 
-use super::{Calm, Causes, Move, Plan, Run, Shelter, play};
+use super::{Calm, Causes, Fight, Move, Plan, Run, Shelter, play};
 use crate::shipped::{content, shipped_rules};
 
 const PLAYERS: [(Plan, &str); 11] = [
@@ -42,7 +42,7 @@ const FETCHING: &str = "Fetching a crew";
 
 /// Each choice, how often a run made it if that is counted, and how to give it up.
 type Choice = (&'static str, Option<fn(&Run) -> u32>, fn(&mut Plan));
-const CHOICES: [Choice; 7] = [
+const CHOICES: [Choice; 9] = [
     ("Paying to treat a crew", Some(|run| run.treated), |plan| {
         plan.treats = false
     }),
@@ -58,10 +58,27 @@ const CHOICES: [Choice; 7] = [
     ("Repairing", None, |plan| plan.repairs = false),
     ("Sheltering", None, |plan| plan.shelter = Shelter::Never),
     (IN_WEATHER, None, |plan| plan.minds_weather = false),
+    (AGAINST_WAVES, None, |plan| plan.fights = Fight::Never),
+    (TO_THE_LAST, None, |plan| plan.fights = Fight::LeaveOne),
 ];
 
 /// There is nothing to judge about this one while weather is switched off.
 const IN_WEATHER: &str = "Coming in from bad weather";
+
+/// The same for these while waves are switched off.
+const AGAINST_WAVES: &str = "Fighting enemies";
+/// Without it, calm waits for the enemy that is left, and crews gather in that time.
+const TO_THE_LAST: &str = "Wrecking the last enemy of a wave";
+
+/// Whether the game has this choice under these rules.
+fn is_offered(name: &str, rules: &Rules) -> bool {
+    match name {
+        FETCHING => rules.fetching.is_some(),
+        IN_WEATHER => rules.weather.is_some(),
+        AGAINST_WAVES | TO_THE_LAST => rules.waves.is_some(),
+        _ => true,
+    }
+}
 
 /// The judges who make a choice, each with the same player who never does.
 fn judges(give_up: fn(&mut Plan)) -> impl Iterator<Item = (Plan, Plan)> {
@@ -192,21 +209,28 @@ fn change(files: &mut Map<String, Value>, name: &str, value: &str) -> Result<(),
 
 /// Runs of the same seeds in the same order, for each player.
 struct Played {
-    has_weather: bool,
+    /// The names of the choices that the game has under these rules.
+    offered: Vec<&'static str>,
     /// In the order of `PLAYERS`.
     players: Vec<Vec<Run>>,
     /// The plans that only judging the choices needs.
     others: Vec<(Plan, Vec<Run>)>,
     /// In the order of `NAMED_SEEDS`, and then of `PLAYERS`.
     named: Vec<Vec<Run>>,
-    has_fetching: bool,
 }
 
 impl Played {
     fn new(setup: &Setup, rules: &Rules) -> Self {
         let mut players = vec![Vec::new(); PLAYERS.len()];
         let mut others: Vec<(Plan, Vec<Run>)> = Vec::new();
-        for (_, plan) in CHOICES.iter().flat_map(|(.., give_up)| judges(*give_up)) {
+        // The report compares two sets of rules in one table, so both need the same players.
+        let shipped = shipped_rules();
+        let either = [Some(&shipped), setup.changed.as_ref()];
+        let shown = CHOICES.iter().filter(|(name, ..)| {
+            let mut rules = either.iter().flatten();
+            rules.any(|rules| is_offered(name, rules))
+        });
+        for (_, plan) in shown.flat_map(|(.., give_up)| judges(*give_up)) {
             let known = PLAYERS.iter().any(|(one, _)| *one == plan)
                 || others.iter().any(|(one, _)| *one == plan);
             if !known {
@@ -227,19 +251,14 @@ impl Played {
             PLAYERS.iter().map(one).collect()
         });
         Self {
-            has_weather: rules.weather.is_some(),
+            offered: CHOICES
+                .iter()
+                .map(|(name, ..)| *name)
+                .filter(|name| is_offered(name, rules))
+                .collect(),
             players,
             others,
             named: named.into(),
-            has_fetching: rules.fetching.is_some(),
-        }
-    }
-
-    fn has(&self, choice: &str) -> bool {
-        match choice {
-            FETCHING => self.has_fetching,
-            IN_WEATHER => self.has_weather,
-            _ => true,
         }
     }
 
@@ -526,7 +545,7 @@ fn ask(set: &Played) -> Vec<(&'static str, bool, String)> {
     let unused: Vec<String> = CHOICES
         .iter()
         .filter(|(name, _, give_up)| {
-            set.has(name)
+            set.offered.contains(name)
                 && !judges(*give_up).any(|(with, without)| is_missed(set.of(with), set.of(without)))
         })
         .map(|(name, _, give_up)| {
@@ -603,7 +622,7 @@ fn choices(text: &mut String, sets: &[Played]) {
     text.push_str("| Choice | Player | Times a run | Haul without it | Score without it | Survives without it | Missed |\n");
     text.push_str("| --- | --- | ---: | ---: | ---: | ---: | --- |\n");
     for (name, times, give_up) in CHOICES {
-        if !sets.iter().any(|set| set.has(name)) {
+        if !sets.iter().any(|set| set.offered.contains(&name)) {
             continue;
         }
         for (with, without) in judges(give_up) {

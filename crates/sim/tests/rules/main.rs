@@ -19,10 +19,11 @@ mod roads;
 mod salvage;
 mod scouting;
 mod shields;
+mod waves;
 mod ways;
 mod weather;
 
-use shipped::shipped_rules;
+use shipped::{content, shipped_rules};
 use slagfall_planet::{Ground, Planet, PlanetSize, Region, RegionId, RegionKind, RegionPos};
 use slagfall_sim::{
     BuildingEvent, BuildingKind, BuildingOrder, BuildingRules, CalmPercent, CalmView, ChainEvent,
