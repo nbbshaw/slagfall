@@ -26,7 +26,8 @@ func _process(_delta: float) -> void:
 	var now := Time.get_ticks_usec()
 	if _last > 0:
 		add_frame(now, now - _last)
-	_last = now
+	# Frames that are held back to save the battery are not slow ones.
+	_last = 0 if FrameSaver.saving else now
 	if is_visible_in_tree() and now - _shown > 500_000:
 		_shown = now
 		text = describe()

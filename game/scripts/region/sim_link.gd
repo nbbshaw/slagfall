@@ -23,6 +23,8 @@ const MAX_CATCH_UP := 0.25
 
 var paused := true
 var speed := 1
+## A new run stands still until the first order that is not refused, or until the player lets it go on.
+var waits_for_order := false
 
 ## Makes a new simulation, or returns null when the Rust library is not loaded.
 ## Tests replace this with a stand-in.
@@ -49,12 +51,16 @@ func start(run_seed: int) -> String:
 	_part_step = 0.0
 	started.emit(run_seed)
 	advanced.emit(step())
-	set_paused(false)
+	waits_for_order = true
+	speed = 1
+	set_paused(true)
 	return ""
 
 
 func set_paused(value: bool) -> void:
 	paused = value or not is_running()
+	if not paused:
+		waits_for_order = false
 	pace_changed.emit(paused, speed)
 
 
@@ -70,7 +76,10 @@ func send(command: Dictionary) -> void:
 		return
 	command["step"] = step()
 	command_given.emit(command)
-	_report(_sim.send(command))
+	var events: Array = _sim.send(command)
+	_report(events)
+	if waits_for_order and not events.any(func(event: Dictionary) -> bool: return event.type == "order_refused"):
+		set_paused(false)
 
 
 func step() -> int:
