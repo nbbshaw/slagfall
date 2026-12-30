@@ -8,12 +8,25 @@ Each folder has one owning area. The owning lead decides how it is organised ins
 | `game/data/` | Simulation | Buildings, units and events as data files |
 | `crates/planet/` | Planet | Globe and local map generation in Rust |
 | `game/scenes/`, `game/scripts/`, `game/project.godot` | Interface | Screens, input, camera and game flow in Godot |
+| `game/text/` | Shared: Story owns `voices.csv` and `voices.json`, Interface owns the other files | Every word the player reads, ready for translation |
 | `game/art/`, `game/audio/`, `game/CREDITS.csv` | Art and sound | Finished assets and their credits |
 | `art-source/` | Art and sound | Editable source files, such as Blender files |
 | `builds/`, `.github/workflows/`, `game/export_presets.cfg` | Builds | Packaging and automatic builds for each platform |
 | `docs/`, `tools/`, files in the top folder | Shared | Any area may change these, in a separate small pull request |
 
 `crates/bridge/` and `game/slagfall.gdextension` connect the crates to Godot. Builds owns their setup for each platform, and Simulation owns the functions the bridge exposes.
+
+## Text files
+
+`game/text/` holds one CSV file for each part of the game, so that people do not all edit the same one:
+
+- `screen.csv` has buttons, warnings and notices. A new screen gets its own file, such as `menu.csv`.
+- `voices.csv` has what the ship's computer, the crews and events say. `voices.json` says which lines fit which moment.
+
+Each CSV has the columns `keys`, `en`, one for each other language, and `_notes` for translators, which Godot ignores. Text that changes with a number also has a `?plural` column straight after `keys`.
+
+- A key is a dotted name that starts with its file, such as `screen.phase.calm`. It is never the English text. In `voices.csv` it starts with the speaker instead, such as `tally.death.1`.
+- Write whole sentences with named blanks, such as `{crew}`. Never build a sentence from pieces, because word order differs between languages.
 
 ## Where areas meet
 
