@@ -13,7 +13,7 @@ func test_landing() -> void:
 	FlashLimit.reset()
 	sim.state.zones = [{"zone": 1, "x": 4096, "y": 4096, "radius": 768, "likely_size": 1, "blast_radius": 512}]
 	_sim.advanced.emit(sim.steps)
-	_sim.event_received.emit({"type": "slag_landed", "step": sim.steps, "zone": 1, "x": 4000, "y": 4000, "size": 2})
+	_sim.event_received.emit({"type": "slag_landed", "step": sim.steps, "zone": 1, "pile": 1, "x": 4000, "y": 4000, "size": 2})
 	var slag := view._slag
 	_check(slag._crater_count == 1 and view._craters.get_child_count() == 0, "only the new crater is drawn")
 	_check(view._flashes.get_child_count() == 0, "the plain burst is not drawn as well")

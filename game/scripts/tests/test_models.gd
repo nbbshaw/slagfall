@@ -18,10 +18,7 @@ func test_models() -> void:
 	var crew: CrewShape = view._crews[1]
 	var model: CrewModel = crew._model
 	_check(crew._figure == null, "a crew has no plain shape under its model")
-	_check(model._standing.get_child_count() == 3, "a crew is three people")
-	_check(absf(_height(model) - 2.2) < 0.1, "people are nearly life size")
-	var group := _bounds(model._standing)
-	_check(maxf(group.size.x, group.size.z) < Ground.TILE_METRES, "a crew fits on its own tile")
+	_check(absf(_height(model) - 6.0) < 0.01, "a crew is as tall as the plain shape")
 	_check(is_zero_approx(model.rotation.y), "a crew that stands still keeps its direction")
 
 	_sim.send({"type": "move_crew", "crew": 1, "x": 16000, "y": 9500})

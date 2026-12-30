@@ -17,7 +17,7 @@ const HEIGHT := 0.17
 ## How long the fog takes to roll in or away.
 const SECONDS := 4.0
 ## The most clear circles at once. Keep it the same as MOST_CLEAR in the shader.
-const MOST_CLEAR := 16
+const MOST_CLEAR := 8
 
 ## Half the thickness of a bar, in metres, and how many pieces it is made of.
 const THICK := 0.45

@@ -4,14 +4,14 @@ art/slag/*,"Slag landing, crater and cooling effects",Slagfall contributors,"Wri
 art/weather/*,Look of the weather,Slagfall contributors,"Written with Claude, https://github.com/nbbshaw/slagfall",MPL-2.0,yes
 art/crews/crew*,Crew figures,Slagfall contributors,Built by a script that Claude Code wrote: https://github.com/nbbshaw/slagfall,CC0-1.0,yes
 art/crews/landing_pad_low.glb,Low landing pad,Slagfall contributors,Built by a script that Claude Code wrote: https://github.com/nbbshaw/slagfall,CC0-1.0,yes
+art/crews/truck.glb,"Truck from Space Base Bits, repainted",Kay Lousberg,https://kaylousberg.itch.io/space-base-bits,CC0-1.0,no
 art/kaykit/*,"Space Base Bits, repainted",Kay Lousberg,https://kaylousberg.itch.io/space-base-bits,CC0-1.0,no
 art/kenney/*,"Space Kit, repainted",Kenney,https://kenney.nl/assets/space-kit,CC0-1.0,no
 art/quaternius/*,"Sci-Fi Essentials Kit, repainted",Quaternius,https://quaternius.com/packs/scifiessentialskit.html,CC0-1.0,no
-art/terrain/[gl]*,"Ground materials, shadows and glow",Slagfall contributors,"Written with Claude, https://github.com/nbbshaw/slagfall",MPL-2.0,yes
+art/terrain/land*,Ground materials,Slagfall contributors,"Written with Claude, https://github.com/nbbshaw/slagfall",MPL-2.0,yes
 art/terrain/patterns.png,Ground patterns,Slagfall contributors,"Drawn by a script written with Claude, https://github.com/nbbshaw/slagfall",MPL-2.0,yes
 art/terrain/rock*,"Space Base Bits rocks, repainted",Kay Lousberg,https://kaylousberg.itch.io/space-base-bits,CC0-1.0,no
 art/icons/*,Interface icons,Slagfall contributors,"Drawn as code by Claude (Anthropic), art-source/icons.py",CC0-1.0,yes
-art/defences/*,Slag beacon,Slagfall contributors,"Built with Blender by a script that Claude Code wrote, art-source/models: https://github.com/nbbshaw/slagfall",CC0-1.0,yes
 audio/effects/*,Slagfall sound effects,Slagfall contributors,Made by code written by Claude: art-source/audio/make_effects.py,CC0-1.0,yes
 audio/music/*,Slagfall music,Slagfall contributors,Made by code written by Claude: art-source/audio/make_music.py and make_themes.py,CC0-1.0,yes
 audio/game_sound.*,Slagfall sound player,Slagfall contributors,https://github.com/nbbshaw/slagfall,MPL-2.0,no
