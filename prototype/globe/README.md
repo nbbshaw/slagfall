@@ -22,4 +22,4 @@ godot --path game                             # add "-- --test" to run the speed
 
 - Fall risk still has a faint seam within 8 tiles of the eight cube corners, where only three regions meet.
 - About 1 in 25 slag sea regions has no dry spot for the landing pad, and half have little difference between safe and dangerous ground.
-- Small planets of 24 regions often lack one or two of the seven region types.
+- Three in four small planets, with 24 regions, lack at least one of the seven region types.

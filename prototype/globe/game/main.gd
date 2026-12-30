@@ -455,7 +455,8 @@ func _take_shots() -> void:
 	while not _patch_ready:
 		_take_finished_work()
 		await get_tree().process_frame
-	for step: int in [0, 35, 50, 65, 80, 100]:
+	var steps: Array = range(0, 101, 4) if "--every" in arguments else [0, 35, 50, 65, 80, 100]
+	for step: int in steps:
 		_zoom = step / 100.0
 		_appear = 0.0 if step == 0 else 1.0
 		_back.visible = step > 0
