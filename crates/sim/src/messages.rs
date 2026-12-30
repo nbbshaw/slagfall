@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::beacon::{BeaconEvent, BeaconOrder, BeaconView};
 use crate::buildings::{BuildingEvent, BuildingOrder, BuildingsView};
+use crate::chains::{ChainEvent, ChainOrder, ChainsView};
 use crate::machines::{MachineEvent, MachineOrder, SiteView};
 use crate::people::{PeopleEvent, PersonView};
 use crate::questions::{QuestionEvent, QuestionOrder, QuestionsView};
@@ -59,6 +60,8 @@ pub enum Order {
     Machines(MachineOrder),
     #[serde(untagged)]
     Beacon(BeaconOrder),
+    #[serde(untagged)]
+    Chains(ChainOrder),
     #[serde(untagged)]
     Questions(QuestionOrder),
 }
@@ -253,6 +256,8 @@ pub enum EventKind {
     #[serde(untagged)]
     Weather(WeatherEvent),
     #[serde(untagged)]
+    Chains(ChainEvent),
+    #[serde(untagged)]
     Questions(QuestionEvent),
 }
 
@@ -284,6 +289,7 @@ pub enum FinishedReason {
     Repaired,
     NoMetal,
     BuildingRemoved,
+    BeltRemoved,
     NoWayThere,
     /// The crew broke a site, or finished a visit to turn one.
     WorkDone,
@@ -328,6 +334,12 @@ pub enum RefusedReason {
     TooLate,
     /// The feature is off in this run.
     SwitchedOff,
+    NoDeposit,
+    NoSuchBelt,
+    WrongGoods,
+    NoRoute,
+    /// Belts are not laid during a fall or the salvage.
+    NotNow,
     NoWayThere,
     NoSuchSite,
     /// It is broken or turned already.
@@ -362,6 +374,7 @@ pub enum TaskKind {
     RepairBuilding,
     BreakSite,
     TurnSite,
+    RepairBelt,
 }
 
 /// How long this calm is, and why.
@@ -423,6 +436,9 @@ pub struct Snapshot {
     /// What is here or has been announced, if anything.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub weather: Option<WeatherView>,
+    /// `None` while chains are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chains: Option<ChainsView>,
     /// `None` while questions are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub questions: Option<QuestionsView>,

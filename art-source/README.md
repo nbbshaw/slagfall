@@ -210,9 +210,9 @@ Most effects are generated with Stable Audio 3 and picked from several takes. `a
 
 We release our rights in these files under CC0. AI-made audio may have no copyright in some countries. We made them under the Stability AI Community License, which bars us from using them to build foundational AI models: https://stability.ai/community-license-agreement
 
-A few effects still come from code, in `audio/make_effects.py`. `audio/make_music.py`, `audio/make_themes.py` and `audio/make_places.py` make the music and the background sounds. All of them need numpy, and most need ffmpeg.
+`audio/make_music.py`, `audio/make_themes.py` and `audio/make_places.py` make the music and the background sounds. All of them need numpy, and most need ffmpeg.
 
-1. Change the effect's row in the `EFFECTS` table. It sets how loud the sound is and which takes are used. Set loudness only there.
+1. Change the effect's row in the `EFFECTS` table. It sets how loud the sound is and which takes are used. Set loudness only there. The `SPEEDS` table plays one take at slightly different speeds, for sounds that repeat often and have few takes.
 2. Run `python3 art-source/audio/prepare_effects.py <folder with the recordings> <name>`. Several versions of a sound end in `_1`, `_2` and so on, and the game picks between them.
 3. Import the project in Godot, then run the check, which plays every example event in `crates/sim/FORMATS.md`:
 

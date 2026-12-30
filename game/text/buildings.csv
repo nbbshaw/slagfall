@@ -28,6 +28,8 @@ screen.refused.no_such_kind,,That cannot be built here.,Why an order was refused
 screen.refused.no_such_building,,That building is gone.,Why an order was refused.
 screen.refused.tile_taken,,Something already stands there.,Why nothing can be built at a place.
 screen.refused.bad_ground,,The ground there is too steep or molten.,Why nothing can be built at a place.
+screen.refused.molten_slag,,There is molten slag there.,Why nothing can be built at a place.
+screen.refused.too_steep,,The ground there is too steep.,Why nothing can be built at a place.
 screen.crew.task.repair_building,,Repairing,On a small button.
 screen.crew.finished.building_removed,,{crew} stopped: the building is gone.,
 accessibility.crew.repair_building,,"Crew {number}, {crew}, is repairing a building. Health {health} of {max_health}.",{number} is the crew's number and {crew} its name.

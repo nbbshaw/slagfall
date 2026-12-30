@@ -1,0 +1,17 @@
+{
+  "file": "rare_metal_gathered_11.wav",
+  "description": "TrackType: SFX, A solid heavy silver ingot is set down on a thick steel plate. Weighty clunk with a warm, rich, bell-like ring that fades smoothly, dry close recording, clean, high quality sound effect",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "seed": 651,
+  "settings": {
+    "steps": 8,
+    "cfg": 1.0,
+    "dit_precision": "w8a8",
+    "decoder": "same-l",
+    "decoder_precision": "w8a8",
+    "seconds": 1.5
+  },
+  "model_licence": "Stability AI Community License"
+}
