@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://d2gcuew1qgueo"
-path="res://.godot/imported/load_metal.glb-b929eca36673d47a31d54abf50bd5a71.scn"
+uid="uid://bsqtyqwe0kcil"
+path="res://.godot/imported/sentry_turned.glb-36408b91bb124bbc81c09006f7f4c946.scn"
 
 [deps]
 
-source_file="res://art/supply/load_metal.glb"
-dest_files=["res://.godot/imported/load_metal.glb-b929eca36673d47a31d54abf50bd5a71.scn"]
+source_file="res://art/machines/sentry_turned.glb"
+dest_files=["res://.godot/imported/sentry_turned.glb-36408b91bb124bbc81c09006f7f4c946.scn"]
 
 [params]
 

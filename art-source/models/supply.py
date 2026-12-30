@@ -1,4 +1,4 @@
-"""Belts, pipes and roads, one tile each, and the goods that move along them.
+"""Belts, pipes and roads, one tile each.
 
 A piece runs along the way it faces, from its back edge to its front edge.
 """
@@ -24,13 +24,4 @@ def belt_straight() -> Model:
     return m
 
 
-def load_metal() -> Model:
-    """A stack of bars, as in the metal icon."""
-    m = Model("load_metal", "supply", 100)
-    bar = [(-0.36, 0), (0.36, 0), (0.24, 0.34), (-0.24, 0.34)]
-    for x, z in ((-0.38, 0), (0.38, 0), (0, 0.34)):
-        m.slab([(x + a, z + b) for a, b in bar], 1.3, (0, 0, 0), "HULL_LIGHT", along="y", top="HULL")
-    return m
-
-
-MODELS = [belt_straight, load_metal]
+MODELS = [belt_straight]
