@@ -8,6 +8,10 @@ extends SubViewport
 
 ## Towards the sun of region_screen.tscn. SUN in art-source/terrain.py is the same.
 const SUN := Vector3(-0.75, 0.6, 0.28)
+## The warm sunlight that belongs with textured ground and finished models. The plain map keeps
+## its white light.
+const SUN_COLOUR := Color("#ffe3c2")
+const SUN_STRENGTH := 1.35
 const PIXELS := 1024
 ## The shortest time between two drawings, in seconds. Nobody sees that a shadow is this late.
 const REDRAW_SECONDS := 1.0 / 15.0
@@ -20,6 +24,7 @@ var _metres: float
 ## The outline of each shadow, around the place where the thing stands, and that place.
 var _outlines: Dictionary[Variant, PackedVector2Array] = {}
 var _places: Dictionary[Variant, Transform3D] = {}
+var _meshes: Dictionary[Variant, Mesh] = {}
 var _shadows := Node2D.new()
 var _glows: Dictionary[Variant, Sprite2D] = {}
 var _adding := CanvasItemMaterial.new()
@@ -60,14 +65,21 @@ func shine_on(material: ShaderMaterial) -> void:
 	material.set_shader_parameter("glow_colour", Palette.shown(Palette.SLAG))
 
 
+static func warm(sun: DirectionalLight3D) -> void:
+	sun.light_color = SUN_COLOUR
+	sun.light_energy = SUN_STRENGTH
+
+
 ## Draws or moves the shadow of `mesh`, standing at `place`. `id` may be anything that names it.
 func show_shadow(id: Variant, mesh: Mesh, place: Transform3D) -> void:
 	var before: Transform3D = _places.get(id, Transform3D())
-	if id in _places and place.is_equal_approx(before):
+	var same: bool = _meshes.get(id) == mesh
+	if same and place.is_equal_approx(before):
 		return
-	if id not in _places or not place.basis.is_equal_approx(before.basis):
+	if not same or not place.basis.is_equal_approx(before.basis):
 		_outlines[id] = _outline(mesh, place.basis)
 	_places[id] = place
+	_meshes[id] = mesh
 	_changed = true
 
 
@@ -91,6 +103,7 @@ func show_glow(id: Variant, at: Vector3, radius: float, heat: int) -> void:
 func forget(id: Variant) -> void:
 	_changed = _changed or id in _places or id in _glows
 	_places.erase(id)
+	_meshes.erase(id)
 	_outlines.erase(id)
 	if id in _glows:
 		_glows[id].queue_free()
