@@ -129,6 +129,45 @@ def drill_broken() -> Model:
     return m
 
 
+def drill_faster() -> Model:
+    """First upgrade: a big motor lies across the point of the tripod, like a hammer."""
+    m = drill()
+    m.name = "drill_faster"
+    motor(m, 0, 1.7)
+    motor(m, 180, 1.7)
+    return m
+
+
+def motor(m: Model, way: float, long: float) -> None:
+    """A motor that sticks out from the top of the drill."""
+    x, y, z = spot(way, long / 2 + 0.3, 6.6)
+    m.drum(0.95, long, (x, y, z), "HULL", sides=8, axis="x", turn=way)
+    x, y, z = spot(way, long + 0.4, 6.6)
+    m.drum(1.12, 0.45, (x, y, z), "RUST", sides=8, axis="x", turn=way)
+
+
+def drill_fastest() -> Model:
+    """Second upgrade: three long motors between the legs, a star from above."""
+    m = drill()
+    m.name = "drill_fastest"
+    for way in (31, 149, 270):
+        motor(m, way, 2.5)
+    return m
+
+
+def drill_armoured() -> Model:
+    """Second upgrade: thick plates close the tripod to a blunt pyramid. Only the front is open, for the chute."""
+    m = drill()
+    m.name = "drill_armoured"
+    motor(m, 0, 1.2)
+    motor(m, 180, 1.2)
+    for way in (31, 149, 213, 327):
+        x, y, _ = spot(way, 3.3, 0)
+        m.slab([(-0.35, -FOOTING), (0.35, -FOOTING), (0.35, 1.2), (-1.7, 5.4), (-2.3, 5.4), (-0.35, 1.2)], 2.9 if way < 180 else 1.5,
+               (x, y, 0), "HULL", top="HULL_DARK", turn=way - 90)
+    return m
+
+
 def deep_drill(lit: bool = True) -> Model:
     """Digs slowly for ever. The drill's big sister: four thick legs hold up a heavy motor house, so it is widest at the top."""
     m = Model("deep_drill", "buildings", 1200)
@@ -178,6 +217,46 @@ def workshop_powder(lit: bool = True) -> Model:
     gate(m, -1.6, lit, height=2.1)
     m.lathe([(1.0, 2.6), (1.0, 3.3), (2.75, 5.4), (2.75, 6.0), (2.4, 6.0), (0.7, 4.4), (0, 4.4)], (0, 0.6, 0),
             ["HULL_DARK", "HULL", "RUST", "HULL", "ASH_DARK", "ASH_DARK"], sides=14)
+    return m
+
+
+def mill(m: Model, x: float) -> None:
+    """A round mill in a front corner of the powder workshop. It is what makes it faster."""
+    m.lathe([(0.95, -0.5), (0.95, 3.6), (1.1, 3.6), (1.1, 4.1), (0.5, 4.7), (0, 4.7)], (x, -2.55, 0),
+            ["HULL_DARK", "RUST", "RUST", "HULL", "HULL_DARK"], sides=8)
+
+
+def workshop_powder_faster() -> Model:
+    """First upgrade: a round mill in each front corner."""
+    m = workshop_powder()
+    m.name = "workshop_powder_faster"
+    mill(m, -2.75)
+    mill(m, 2.75)
+    return m
+
+
+def workshop_powder_double() -> Model:
+    """Second upgrade, for two batches at once: two funnels side by side, and the mills."""
+    m = Model("workshop_powder_double", "buildings", 1200)
+    powder_yard(m)
+    m.box((5.0, 4.0, 2.4), (0, 0.3, 0.3), "HULL_DARK", bevel=0.15)
+    gate(m, -1.6, True, height=2.1)
+    for side in (-1, 1):
+        mill(m, side * 2.75)
+        m.lathe([(0.8, 2.6), (0.8, 3.3), (1.85, 5.2), (1.85, 5.8), (1.5, 5.8), (0.5, 4.4), (0, 4.4)], (side * 1.92, 0.9, 0),
+                ["HULL_DARK", "HULL", "RUST", "HULL", "ASH_DARK", "ASH_DARK"], sides=12)
+    return m
+
+
+def workshop_powder_sparing() -> Model:
+    """Second upgrade, for less sulphur: a round lid closes the funnel, and two fat pipes take the dust back to the mills."""
+    m = workshop_powder()
+    m.name = "workshop_powder_sparing"
+    m.lathe([(2.5, 5.9), (2.2, 6.6), (1.2, 7.1), (0.45, 7.2), (0.45, 7.6), (0, 7.6)], (0, 0.6, 0),
+            ["HULL", "HULL", "HULL_DARK", "RUST", "RUST"], sides=14)
+    for side in (-1, 1):
+        mill(m, side * 2.75)
+        m.tube([(side * 1.2, -0.2, 6.9), (side * 2.75, -1.9, 6.6), (side * 2.75, -2.55, 4.5)], 0.42, "RUST")
     return m
 
 
@@ -281,5 +360,6 @@ def pump_broken() -> Model:
     return m
 
 
-MODELS = [assembly_shop, assembly_shop_broken, drill, drill_broken, deep_drill, deep_drill_broken, workshop_powder, workshop_powder_broken,
-          workshop_cable, workshop_cable_broken, workshop_glass, workshop_glass_broken, pump, pump_broken]
+MODELS = [assembly_shop, assembly_shop_broken, drill, drill_broken, drill_faster, drill_fastest, drill_armoured,
+          deep_drill, deep_drill_broken, workshop_powder, workshop_powder_broken, workshop_powder_faster, workshop_powder_double,
+          workshop_powder_sparing, workshop_cable, workshop_cable_broken, workshop_glass, workshop_glass_broken, pump, pump_broken]
