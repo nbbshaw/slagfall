@@ -28,6 +28,10 @@ const MAX_CATCH_UP := 0.25
 ## A crash loses at most this many seconds of play.
 const SAVE_EVERY := 10.0
 
+## Whether runs are saved, and Continue is offered. Off for the first round of playtests,
+## so that every tester starts the same way.
+static var saves_runs := false
+
 var paused := true
 var speed := 1
 ## Whether this run was opened from a save.
@@ -69,6 +73,8 @@ func start(run_seed: int) -> String:
 ## Says why the saved run cannot go on: `no_save`, `other_version` or `damaged`. Returns
 ## nothing when it can. Leaves the current run and the file alone.
 func check_save() -> String:
+	if not saves_runs:
+		return "no_save"
 	var sim: Object = make_sim.call()
 	return sim.load_run(save_path) if sim != null else "no_save"
 
@@ -77,7 +83,7 @@ func check_save() -> String:
 ## `check_save` does, and then leaves the current run alone.
 func continue_run() -> String:
 	var sim: Object = make_sim.call()
-	if sim == null:
+	if sim == null or not saves_runs:
 		return "no_save"
 	var problem: String = sim.load_run(save_path)
 	if not problem.is_empty():
@@ -91,7 +97,7 @@ func continue_run() -> String:
 func save() -> void:
 	_unsaved = 0.0
 	_save_wanted = false
-	if not is_running() or _over:
+	if not saves_runs or not is_running() or _over:
 		return
 	var problem: String = _sim.save_run(save_path)
 	if problem.is_empty():
@@ -202,5 +208,6 @@ func _report(events: Array) -> void:
 			_save_wanted = true
 		elif event.type == "run_ended":
 			_over = true
-			_sim.remove_run(save_path)
+			if saves_runs:
+				_sim.remove_run(save_path)
 		event_received.emit(event)

@@ -2,6 +2,30 @@ extends "screen_test.gd"
 ## Saving a run by itself, and going on with it.
 
 
+func open_game() -> void:
+	SimLink.saves_runs = true
+	await super()
+
+
+func close_game() -> void:
+	await super()
+	SimLink.saves_runs = false
+
+
+func test_switched_off() -> void:
+	_new_paused_run()
+	_sim.save()
+	SimLink.saves_runs = false
+	await _reopen(false)
+	_check(not _control("Continue").visible, "nothing is offered while saving is off")
+	await _tap(_centre("Start"))
+	_check(_sim.is_running() and _sim.step() < 100, "Start starts at once while saving is off")
+	FakeSim.saved.clear()
+	_sim.save()
+	_check(FakeSim.saved.is_empty(), "nothing is saved while saving is off")
+	SimLink.saves_runs = true
+
+
 func test_when_it_saves() -> void:
 	var sim := _new_paused_run()
 	_sim.set_process(false)
@@ -96,11 +120,12 @@ func _saved_step() -> int:
 
 
 ## Closes the game and opens it again, with whatever is saved now.
-func _reopen() -> void:
+func _reopen(saving := true) -> void:
 	var saved := FakeSim.saved.duplicate()
 	_main.queue_free()
 	await tree.process_frame
 	await open_game()
+	SimLink.saves_runs = saving
 	FakeSim.saved = saved
 	_sim.make_sim = func() -> Object: return FakeSim.new()
 	screen.look_for_save()

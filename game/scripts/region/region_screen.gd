@@ -31,7 +31,7 @@ func _ready() -> void:
 	_camera.look_at_ground(_ground.position)
 	_camera.ground_tapped.connect(_on_ground_tapped)
 	_hud.setup.start_pressed.connect(_on_start_pressed)
-	_hud.setup.continue_pressed.connect(_on_continue_pressed)
+	_hud.setup.continue_pressed.connect(continue_saved_run)
 	_hud.setup.check_pressed.connect(_on_check_pressed)
 	_hud.setup.copy_log_pressed.connect(_on_copy_log_pressed)
 	_hud.report.play_again_pressed.connect(_on_play_again_pressed)
@@ -88,7 +88,8 @@ func look_for_save() -> void:
 		_hud.status.show_notice(tr("screen.save." + problem))
 
 
-func _on_continue_pressed() -> void:
+## Goes on with the saved run. The setup panel uses it, and any screen that offers the same.
+func continue_saved_run() -> void:
 	if not _sim.continue_run().is_empty():
 		# The file changed since it was checked. This says what is wrong with it now.
 		look_for_save()
