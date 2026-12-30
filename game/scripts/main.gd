@@ -19,17 +19,24 @@ func _ready() -> void:
 	show_screen(FIRST)
 
 
-## Takes away the current screen and everything on it.
-func show_screen(id: StringName) -> void:
+## Takes away the current screen and everything on it. The new one gets `details` through its
+## `open_with` method, if it has one, once it is ready.
+func show_screen(id: StringName, details := {}) -> void:
 	if screen != null:
 		remove_child(screen)
 		screen.queue_free()
-	screen = (load(SCREENS[id]) as PackedScene).instantiate()
+	screen = _make_screen(id)
 	if screen.has_signal(&"screen_wanted"):
 		screen.connect(&"screen_wanted", show_screen, CONNECT_DEFERRED)
 	if screen.has_signal(&"settings_wanted"):
 		screen.connect(&"settings_wanted", open_settings)
 	add_child(screen)
+	if not details.is_empty() and screen.has_method(&"open_with"):
+		screen.call(&"open_with", details)
+
+
+func _make_screen(id: StringName) -> Node:
+	return (load(SCREENS[id]) as PackedScene).instantiate()
 
 
 ## Shows the settings. The screen beneath stays as it is, and waits if it has a `cover` method.
