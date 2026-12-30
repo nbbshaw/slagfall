@@ -227,7 +227,7 @@ impl Sim {
                 pile.id > last
                     && pile.id <= salvage.last_pile
                     && is_on_map(pile.at)
-                    && pile.size <= falls.largest_size
+                    && pile.size <= self.largest_slag()
                     && pile.landed_on_step <= self.clock.step,
                 "a pile",
             )?;

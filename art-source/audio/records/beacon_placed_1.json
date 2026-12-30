@@ -1,0 +1,20 @@
+{
+ "file": "game/audio/effects/beacon_placed_1.wav",
+ "sha256": "d122a17ba63fe2f5e68c0286d48db537cf0d8f351532f83aa534d0b7a3d2061c",
+ "made_from": "beacon_placed_1.wav",
+ "description": "TrackType: SFX, A tall heavy steel mast is hammered into rocky ground with one massive strike. Deep metal impact on rock, then the mast resonates with a low hum that fades, realistic movie sound effect, clean, high quality",
+ "model": "stable-audio-3-medium",
+ "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+ "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+ "seed": 1601,
+ "settings": {
+  "steps": 8,
+  "cfg": 1.0,
+  "dit_precision": "w8a8",
+  "decoder": "same-l",
+  "decoder_precision": "w8a8",
+  "seconds": 5
+ },
+ "model_licence": "Stability AI Community License",
+ "edited": "2.80 s from 0.13 s on in beacon_placed_1.wav, made one channel, without the rumble below 35 Hz, set to its loudness in the game, with a short fade at the end"
+}
