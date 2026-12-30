@@ -57,6 +57,7 @@ func _ready() -> void:
 	_orders.command_given.connect(_on_command_given)
 	_orders.choice_changed.connect(_on_choice_changed)
 	_orders.notice_wanted.connect(_hud.notice.show_notice)
+	_orders.notice_outdated.connect(_hud.notice.take_back)
 	_play_log.watch(_sim, _camera)
 	_story.opening = _hud.status.story_opening
 	_story.above_report = _hud.report.story_above

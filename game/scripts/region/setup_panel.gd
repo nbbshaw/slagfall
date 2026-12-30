@@ -14,6 +14,8 @@ signal restart_asked
 const ASK_TIME := 5.0
 ## Presses this soon after the first are the same hasty tap, in milliseconds.
 const TOO_SOON := 500
+## Of the button that starts, in layout units.
+const LEAST_WIDTH := 72.0
 
 ## While true, starting would end a run, so it takes two presses.
 var ends_run := false:
@@ -41,6 +43,8 @@ func _ready() -> void:
 	(%CopyLog as Button).pressed.connect(copy_log_pressed.emit)
 	(%Menu as Button).visible = Main.with_menu
 	(%Menu as Button).pressed.connect(menu_pressed.emit)
+	add_to_group(TextSize.GROUP)
+	fit_text()
 	_seed.text_submitted.connect(func(_text: String) -> void: _seed.release_focus())
 
 
@@ -71,6 +75,19 @@ func _stop_asking() -> void:
 func _name_start_button() -> void:
 	_start.text = tr("screen.setup.end_run" if not _ask_timer.is_stopped()
 			else "screen.setup.restart" if _running else "screen.setup.start")
+
+
+## Makes the button wide enough for everything it can say. Otherwise its question could move
+## it to another row, away from the second press.
+func fit_text() -> void:
+	var words := _start.text
+	_start.custom_minimum_size.x = LEAST_WIDTH
+	var widest := LEAST_WIDTH
+	for key: String in ["screen.setup.start", "screen.setup.restart", "screen.setup.end_run"]:
+		_start.text = tr(key)
+		widest = maxf(widest, _start.get_combined_minimum_size().x)
+	_start.text = words
+	_start.custom_minimum_size.x = widest
 
 
 ## Starts at once, without asking.

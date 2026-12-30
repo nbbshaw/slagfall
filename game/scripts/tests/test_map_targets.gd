@@ -76,6 +76,11 @@ func test_danger() -> void:
 	sim.state.shields[0].merge({"x": 7000, "y": 9500}, true)
 	_check("may land on this shield" in _words(sim, "shield", 1), "a shield under it")
 	_check("but a working shield covers it" in _words(sim, "crew", 1), "a covered crew")
+	sim.state.zones.append(_zone(2, 7000, 9500, 1))
+	sim.state.damage_per_size = {"shield_by_blast": 15}
+	_check("may lose about 45 health" in _words(sim, "crew", 1), "what the largest slag near it costs the shield")
+	sim.state.shields[0].health = 45
+	_check("has only 45 health left" in _words(sim, "crew", 1), "a shield that is too weak")
 	sim.state.shields[0].ready_at_step = 50
 	_check("no working shield covers it" in _words(sim, "crew", 1), "a shield that is not ready covers nothing")
 	sim.state.crews[0].task = "shelter"

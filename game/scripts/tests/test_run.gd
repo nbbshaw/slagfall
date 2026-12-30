@@ -69,6 +69,25 @@ func test_first_order_begins_the_run() -> void:
 	_check(_sim.paused, "and orders do not end it")
 
 
+## A second press at the same place must reach the same button, on any screen.
+func test_restart_stays_in_place() -> void:
+	_new_paused_run()
+	(_control("More") as Button).button_pressed = true
+	for width: int in range(360, 1000, 40):
+		tree.root.size = Vector2i(width, 720)
+		for frame in 3:
+			await tree.process_frame
+		var place := _control("Start").get_global_rect()
+		hud.setup._press_start_button()
+		for frame in 3:
+			await tree.process_frame
+		_check("End" in _text("Start"), "Restart asks")
+		_check(_control("Start").get_global_rect() == place, "Restart stays in place %d wide" % width)
+		hud.setup._stop_asking()
+	(_control("More") as Button).button_pressed = false
+	tree.root.size = Vector2i(1280, 720)
+
+
 func test_restart_asks_first() -> void:
 	_new_paused_run()
 	var runs := [0]

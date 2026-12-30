@@ -40,6 +40,12 @@ func show_notice(text: String) -> void:
 	message_shown.emit(text)
 
 
+## Takes a message away, unless another one has already taken its place.
+func take_back(text: String) -> void:
+	if _text.text == text:
+		hide()
+
+
 ## Keeps a message up, however long that takes, for example while the game is paused.
 func hold(on: bool) -> void:
 	_timer.paused = on

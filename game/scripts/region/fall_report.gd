@@ -12,6 +12,8 @@ var _saved: Array[String] = []
 ## Names of the crews that were safe at the pad.
 var _sheltered: Array[String] = []
 var _stopped := 0
+## The health that shields lost to slag that landed beside them.
+var _paid := 0
 
 
 func start_run() -> void:
@@ -27,6 +29,7 @@ func start_fall(fall: int) -> void:
 	_saved.clear()
 	_sheltered.clear()
 	_stopped = 0
+	_paid = 0
 
 
 ## `crew_names` gives the name for each crew's id.
@@ -40,6 +43,10 @@ func add(event: Dictionary, crew_names: Dictionary) -> void:
 			_add_once(_sheltered if event.reason == "shelter" else _saved, _crew(event, crew_names))
 		"shield_failed":
 			_lines.append(tr("screen.report.shield_failed.%d" % event.size))
+		"shield_took_blast":
+			_paid += event.damage
+			if event.health == 0:
+				_lines.append(tr("screen.report.shield_broke_beside.%d" % event.size))
 		"pad_damaged":
 			_pad_lines.append(_loss("pad_damaged", event, crew_names))
 			_lines.append(_pad_lines[-1])
@@ -64,6 +71,8 @@ func text() -> String:
 		all.append(tr("screen.report.nothing_hurt"))
 	if _stopped > 0:
 		all.append(tr_n("screen.report.stopped_one", "screen.report.stopped_many", _stopped).format({"count": _stopped}))
+	if _paid > 0:
+		all.append(tr("screen.report.shields_paid").format({"damage": _paid}))
 	if not _saved.is_empty():
 		all.append(tr("screen.report.shields_saved").format({"names": _list(_saved)}))
 	if not _sheltered.is_empty():

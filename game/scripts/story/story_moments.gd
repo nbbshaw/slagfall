@@ -62,6 +62,9 @@ func for_tally(event: Dictionary, crew_name: String) -> Array[Dictionary]:
 				_left[event.pile] = event.rare_metal
 		"shield_failed":
 			_pad_or_shield_hit = true
+		"shield_took_blast":
+			if event.health == 0:
+				_pad_or_shield_hit = true
 		"pad_damaged":
 			_pad_or_shield_hit = true
 			_claims.append(_harm(event, {}))

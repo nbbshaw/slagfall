@@ -180,6 +180,15 @@ func show_event(event: Dictionary) -> void:
 		"shield_failed":
 			_say(at, tr("screen.map.shield_broke"), Palette.DANGER)
 			_flash(at, 16.0, Palette.DANGER)
+		"shield_took_blast":
+			# The slag has landed beside the shield, so this is no burst and does not say "Stopped".
+			# Its words go above the shield's own, clear of "Saved" on a pad in its middle.
+			var above: float = _shields[event.shield].label.home.y + 50.0 if event.shield in _shields else 50.0
+			if event.health > 0:
+				_say(at, tr("screen.map.shield_paid").format({"damage": event.damage}), Palette.SHIELD, above)
+			else:
+				_say(at, tr("screen.map.shield_broke"), Palette.DANGER, above)
+				_flash(at, 16.0, Palette.DANGER)
 
 
 func _show_pad(pad: Dictionary) -> void:
@@ -341,8 +350,9 @@ func _burst(at: Vector3, size: int, colour: Color, instead := "") -> void:
 
 
 ## Words that rise from a place and disappear.
-func _say(at: Vector3, text: String, colour: Color) -> void:
+func _say(at: Vector3, text: String, colour: Color, above := 0.0) -> void:
 	var words := MapLabel.new(text, 0.0)
+	words.home.y = above
 	words.modulate = colour
 	words.position = at + Vector3.UP * 6.0
 	add_child(words)
