@@ -4,7 +4,7 @@
 # The Rust libraries must already be in game/bin. See builds/README.md.
 set -euo pipefail
 
-godot="$(realpath "$1")"
+godot="$(realpath "$(command -v "$1")")"
 shift
 cd "$(dirname "$0")/.."
 mkdir -p dist/downloads
