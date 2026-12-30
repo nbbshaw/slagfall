@@ -398,6 +398,29 @@ mod tests {
     }
 
     #[test]
+    fn a_company_hit_by_a_fall_asks_for_help() {
+        let company = Situation {
+            hit_by_fall: true,
+            ..stranger(Want::Land)
+        };
+        assert_eq!(
+            company.choose(&RULES),
+            choice(Move::AskForHelp, 6, Reason::FallHitIt)
+        );
+    }
+
+    #[test]
+    fn guards_its_border_more_the_less_it_trusts() {
+        for (trust, score) in [(3, 6), (2, 7), (0, 7)] {
+            let company = Situation {
+                trust,
+                ..stranger(Want::People)
+            };
+            assert_eq!(company.weigh(Move::GuardBorder, &RULES).score, score);
+        }
+    }
+
+    #[test]
     fn makes_only_moves_it_is_allowed() {
         let company = Situation {
             falls_since_claim: Some(3),

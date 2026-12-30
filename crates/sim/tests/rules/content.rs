@@ -46,6 +46,24 @@ fn bad_content_is_named_in_the_error() {
             "{\"blast_damage_per_size\": 0,",
             "blast_damage_per_size",
         ),
+        (
+            "questions",
+            "false,",
+            "true, \"extra\": 1,",
+            "unknown field `extra`",
+        ),
+        (
+            "questions",
+            "false,\n  \"house_vote\": {\n    \"fall\": 2",
+            "true,\n  \"house_vote\": {\n    \"fall\": 4",
+            "a calm each",
+        ),
+        (
+            "questions",
+            "false,\n  \"house_vote\": {\n    \"fall\": 2",
+            "true,\n  \"house_vote\": {\n    \"fall\": 1",
+            "house_vote fall",
+        ),
         ("salvage", "[9, 6, 3]", "[9, 9, 3]", "rare_metal_per_size"),
         // Not a number out of range, but a file that does not fit.
         ("phases", "\"calm_seconds\"", "\"calm_secs\"", "calm_secs"),
@@ -73,6 +91,27 @@ fn bad_content_is_named_in_the_error() {
         assert!(error.starts_with(&format!("{file}.json: ")), "{error}");
         assert!(error.contains(named), "{error}");
     }
+}
+
+/// The questions add up falls, so a count of falls out of range must be refused before that.
+#[test]
+fn falls_beyond_counting_are_refused_without_overflow() {
+    let huge = u32::MAX.to_string();
+    let error = Rules::from_files(|name| {
+        let mut file: serde_json::Value = serde_json::from_str(&content(name)).unwrap();
+        match name {
+            "falls" => file["count"] = u32::MAX.into(),
+            "questions" => {
+                file["on"] = true.into();
+                file["audit"]["falls"] = u32::MAX.into();
+            }
+            _ => {}
+        }
+        file.to_string()
+    })
+    .unwrap_err();
+    assert!(error.starts_with("falls.json: count"), "{error}");
+    assert!(error.contains(&huge), "{error}");
 }
 
 /// Clippy catches decimal sums and most ways to read the clock. This catches the rest.

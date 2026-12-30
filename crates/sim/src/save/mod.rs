@@ -20,7 +20,8 @@ use crate::point::Point;
 use crate::sim::on_map;
 use crate::weather::Weather;
 use crate::{
-    Rules, Sim, buildings, clock, crews, falls, pad, people, salvage, scouting, shields, weather,
+    Rules, Sim, buildings, clock, crews, falls, pad, people, questions, salvage, scouting, shields,
+    weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -117,6 +118,7 @@ impl Sim {
             buildings,
             people,
             weather: weather_state,
+            questions,
             events: _,
         } = self;
         let mut out = Map::new();
@@ -165,6 +167,15 @@ impl Sim {
         if let Some(state) = people {
             write(&mut out, "people", people::VERSION, &rules.people, state);
         }
+        if questions.is_some() {
+            write(
+                &mut out,
+                "questions",
+                questions::VERSION,
+                &rules.questions,
+                questions,
+            );
+        }
         if let Some(rules) = &rules.weather {
             write(&mut out, "weather", weather::VERSION, rules, weather_state);
         }
@@ -189,6 +200,11 @@ impl Sim {
             (None, None)
         };
         let (people_rules, people) = read_if_there(&mut saved, "people", people::VERSION)?.unzip();
+        let (question_rules, questions) = if saved.contains_key("questions") {
+            read(&mut saved, "questions", questions::VERSION)?
+        } else {
+            (None, None)
+        };
         let (weather_rules, weather) = if saved.contains_key("weather") {
             let (rules, weather) = read(&mut saved, "weather", weather::VERSION)?;
             (Some(rules), weather)
@@ -217,6 +233,7 @@ impl Sim {
                 buildings: building_rules,
                 people: people_rules,
                 weather: weather_rules,
+                questions: question_rules,
             },
             region,
             region_checksum: core.region_checksum,
@@ -231,6 +248,7 @@ impl Sim {
             buildings,
             people,
             weather,
+            questions,
             events: Vec::new(),
         };
         sim.check_saved().map_err(LoadError::Damaged)?;
@@ -250,6 +268,7 @@ impl Sim {
         self.check_saved_salvage()?;
         self.check_saved_falls()?;
         self.check_saved_buildings()?;
+        self.check_saved_questions()?;
         self.check_saved_crews()?;
         self.check_saved_people()?;
         self.check_saved_scouting()?;

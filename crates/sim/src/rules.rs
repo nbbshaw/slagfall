@@ -15,6 +15,7 @@ use crate::crews::CrewRules;
 use crate::falls::FallRules;
 use crate::pad::PadRules;
 use crate::people::PeopleRules;
+use crate::questions::QuestionRules;
 use crate::salvage::SalvageRules;
 use crate::scouting::ScoutingRules;
 use crate::shields::ShieldRules;
@@ -39,6 +40,8 @@ pub struct Rules {
     /// Off if left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub weather: Option<WeatherRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub questions: Option<QuestionRules>,
 }
 
 /// Large enough for any sensible rule. With the tighter limits below, no sum can overflow:
@@ -47,7 +50,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 10] = [
+    pub const FILES: [&str; 11] = [
         "phases",
         "falls",
         "pad",
@@ -58,6 +61,7 @@ impl Rules {
         "buildings",
         "people",
         "weather",
+        "questions",
     ];
 
     /// Puts the rules together from the content files. `read` gives the text of the file with
@@ -75,6 +79,7 @@ impl Rules {
             buildings: from_file("buildings", &read)?,
             people: from_file("people", &read)?,
             weather: from_file("weather", &read)?,
+            questions: from_file("questions", &read)?,
         };
         rules.check()?;
         Ok(rules)
@@ -106,6 +111,11 @@ impl Rules {
             ),
         ] {
             result.map_err(|why| format!("{name}.json: {why}"))?;
+        }
+        // Only once the others are fine, because its sums count on their limits.
+        if let Some(questions) = &self.questions {
+            let result = questions.check(self);
+            result.map_err(|why| format!("questions.json: {why}"))?;
         }
         Ok(())
     }
