@@ -124,7 +124,7 @@ mod tests {
         for seed in 0..300 {
             let lands = Lands::new(seed);
             for number in 0..300 {
-                let part = |axis| mix(seed ^ number << 32 ^ axis << 48) as i64;
+                let part = |axis: u64| mix(seed ^ (number << 32) ^ (axis << 48)) as i64;
                 // Anywhere in or around the largest planet, and anywhere in a region.
                 let point = [1, 2, 3].map(|axis| part(axis) % (200 * UNITS_PER_TILE));
                 let from_middle = [4, 5].map(|axis| (part(axis) % 64) as i32);

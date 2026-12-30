@@ -98,8 +98,8 @@ impl SlagSea {
                     continue;
                 }
                 let key = mix(key ^ (home[1] + y as i64 - 1) as u64);
-                for z in 0..3 {
-                    if gap + gaps[2][z] >= REACH * REACH {
+                for (z, deep) in gaps[2].into_iter().enumerate() {
+                    if gap + deep >= REACH * REACH {
                         continue;
                     }
                     let key = mix(key ^ (home[2] + z as i64 - 1) as u64);
