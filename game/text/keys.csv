@@ -18,6 +18,7 @@ keys.cross,,Move the map to put something under the cross. Then press {key} to c
 keys.no_report,,There is no report to show.,
 keys.action.pause,,Pause or resume,
 keys.action.cancel,,Let go of what is chosen,
+keys.action.full_screen,,Fill the screen or go back to a window,
 keys.action.speed_1,,Normal speed,
 keys.action.speed_2,,Double speed,
 keys.action.speed_4,,Four times speed,

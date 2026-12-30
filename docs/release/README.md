@@ -11,7 +11,7 @@ Groundwork for the public release, which is [milestone 5](../../ROADMAP.md). Not
 
 ## F-Droid
 
-F-Droid builds the game and the engine from source. [io.github.nbbshaw.slagfall.yml](io.github.nbbshaw.slagfall.yml) is a draft of the recipe. **It has not been run yet.** It follows the recipe of [another Godot and Rust game](https://gitlab.com/fdroid/fdroiddata/-/blob/master/metadata/org.seishingakuen.shougibu.yml) that F-Droid already ships.
+F-Droid builds the game and the engine from source. [io.github.nbbshaw.slagfall.yml](io.github.nbbshaw.slagfall.yml) is a draft of the recipe. F-Droid's own tools [built the app from it](https://github.com/nbbshaw/slagfall/actions/runs/52810219013) on 30 December 2026, engine included. **Nobody has started that app yet**, and nothing has been submitted to F-Droid. To try the recipe again, see [F-Droid trial](../../builds/README.md#f-droid-trial). The recipe follows that of [another Godot and Rust game](https://gitlab.com/fdroid/fdroiddata/-/blob/master/metadata/org.seishingakuen.shougibu.yml) that F-Droid already ships.
 
 What F-Droid asks for:
 

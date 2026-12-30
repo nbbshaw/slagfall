@@ -4,7 +4,7 @@ class_name TextSize
 ## Things that size their own text join this group and have a `fit_text` method.
 const GROUP := &"fits_text"
 
-## 1 is the normal size. Change it with `apply`. No setting changes it yet.
+## 1 is the normal size. Change it with `apply`. The accessibility settings do.
 static var factor := 1.0
 
 static var _base := {}

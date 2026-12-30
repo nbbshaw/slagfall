@@ -333,6 +333,24 @@ func test_cross_on_a_small_screen() -> void:
 		await tree.process_frame
 
 
+func test_cross_without_room() -> void:
+	var cross: MapCross = _control("Cross")
+	var parts: Array[Rect2] = [Rect2(Vector2.ZERO, cross.size)]
+	cross.covered = func() -> Array[Rect2]: return parts.duplicate()
+	cross.place()
+	cross.show()
+	cross.spot = Vector2.ONE
+	await tree.process_frame
+	await tree.process_frame
+	_check(cross.spot == Vector2.ONE, "without room anywhere, it does not search again on every frame")
+	parts[0].size.x /= 2.0
+	await tree.process_frame
+	await tree.process_frame
+	_check(cross.spot.x > cross.size.x / 2.0, "it moves into the room that a closed panel leaves")
+	cross.hide()
+	cross.covered = hud.covered_parts
+
+
 func _save_keys(keys: Dictionary) -> void:
 	var file := ConfigFile.new()
 	file.set_value("other", "text_size", 2)

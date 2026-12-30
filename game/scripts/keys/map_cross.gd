@@ -16,15 +16,22 @@ var covered: Callable = func() -> Array[Rect2]: return []
 ## Where the cross is on the screen.
 var spot := Vector2.ZERO
 
+## The size of the screen and the covered parts when it last looked for a place.
+var _placed_for := []
+
 
 func _ready() -> void:
 	hide()
 
 
 # Panels come and go. The cross only moves when one would cover it, so that it stays on
-# what the player put under it.
+# what the player put under it. Where every place is tight, looking again only helps once
+# something has changed.
 func _process(_delta: float) -> void:
-	if visible and _room_at(spot, covered.call()) < CLEAR:
+	if not visible:
+		return
+	var parts: Array[Rect2] = covered.call()
+	if _placed_for != [size, parts] and _room_at(spot, parts) < CLEAR:
 		place()
 
 
@@ -36,6 +43,7 @@ func _input(event: InputEvent) -> void:
 ## Finds the free place closest to the middle, or the one with most room if all are tight.
 func place() -> void:
 	var parts: Array[Rect2] = covered.call()
+	_placed_for = [size, parts]
 	var middle := size / 2.0
 	var best := middle
 	var best_room := _room_at(middle, parts)

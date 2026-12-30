@@ -15,6 +15,8 @@ accessibility.shield.broken,,Shield {number} is broken. It protects nothing unti
 accessibility.zone.1,,Small slag is likely here. It may turn out medium. It usually hurts crews up to {metres} metres from its middle.,"In the list of everything on the map, which a screen reader reads out."
 accessibility.zone.2,,Medium slag is likely here. It may turn out small or large. It usually hurts crews up to {metres} metres from its middle.,"In the list of everything on the map, which a screen reader reads out."
 accessibility.zone.3,,Large slag is likely here. It may turn out medium. It usually hurts crews up to {metres} metres from its middle.,"In the list of everything on the map, which a screen reader reads out."
+accessibility.zone.4,,Huge slag is likely here. It may turn out large. It usually hurts crews up to {metres} metres from its middle.,"In the list of everything on the map, which a screen reader reads out."
+accessibility.zone.unsure,,"Slag looks small here, but it may be the huge piece of the shower. That one usually hurts crews up to {metres} metres from its middle.","In the list of everything on the map, which a screen reader reads out."
 accessibility.pile.plain,,"Pile with {metal} metal, and no rare metal.","In the list of everything on the map, which a screen reader reads out."
 accessibility.pile.steady.0,,Cold pile with {metal} metal and {rare} rare metal.,"In the list of everything on the map, which a screen reader reads out."
 accessibility.pile.steady.1,,Warm pile with {metal} metal and {rare} rare metal.,"In the list of everything on the map, which a screen reader reads out."
@@ -62,3 +64,21 @@ accessibility.list.west,,10 metres west,Button. Moves the place for an order.
 accessibility.list.east,,10 metres east,Button. Moves the place for an order.
 accessibility.list.let_go,,That crew is no longer chosen.,Shown when the player chooses a crew that was already chosen.
 accessibility.list.other_orders,,"Close the list for the buttons to shelter, repair, treat a crew or build a shield.",Added when the player chooses a crew while the list hides those buttons.
+accessibility.setting.title,,Accessibility,Heading in the settings.
+accessibility.setting.text_size,,Text size,Above a row of buttons such as 130%.
+accessibility.setting.percent,,{percent}%,Button with a text size.
+accessibility.setting.text_size_is,,Text size {percent}%,Read out by a screen reader for the button with a text size.
+accessibility.setting.less_motion,,Less movement and flashing,Switch. A screen reader reads this and says itself whether it is on.
+accessibility.setting.less_motion.on,,Less movement and flashing: on,Switch.
+accessibility.setting.less_motion.off,,Less movement and flashing: off,Switch.
+accessibility.setting.pause_at_warning,,Pause when a warning starts,Switch. A screen reader reads this and says itself whether it is on.
+accessibility.setting.pause_at_warning.on,,Pause when a warning starts: on,Switch.
+accessibility.setting.pause_at_warning.off,,Pause when a warning starts: off,Switch.
+accessibility.setting.pause_at_report,,Pause when a report opens,Switch. A screen reader reads this and says itself whether it is on.
+accessibility.setting.pause_at_report.on,,Pause when a report opens: on,Switch.
+accessibility.setting.pause_at_report.off,,Pause when a report opens: off,Switch.
+accessibility.setting.map_list,,Show a list of everything on the map,Switch. A screen reader reads this and says itself whether it is on.
+accessibility.setting.map_list.on,,Show a list of everything on the map: on,Switch.
+accessibility.setting.map_list.off,,Show a list of everything on the map: off,Switch.
+accessibility.paused.warning,,"Paused. Slag will land in the striped rings, and usually hurts up to the dashed ones.",Keep it as short as screen.warning. Otherwise large text does not fit on a phone.
+accessibility.paused.report,,"Paused, so that you can read the report. Press Resume to go on.",

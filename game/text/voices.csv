@@ -71,3 +71,4 @@ crucible.crew_hurt.down.2,Down. We had a plan for this.,"Radio, crew Crucible. T
 crucible.crew_saved.1,That was close. I measured.,"Radio, crew Crucible. The worrier, and usually correct. Keep it under 40 letters."
 crucible.crew_saved.2,The shield held. It held.,"Radio, crew Crucible. The worrier, and usually correct. Keep it under 40 letters."
 crucible.crew_recovered.1,"Crucible, fit for work. Checked twice.","Radio, crew Crucible. The worrier, and usually correct. Keep it under 40 letters."
+story.reply,{crew}: {words},"What a screen reader says when a crew talks and its words do not name it. {crew} is a name and {words} is a whole reply."
