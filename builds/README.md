@@ -36,6 +36,11 @@ Downloads from `main` last 30 days. You must be signed in to GitHub to get them.
 
 Testers without a GitHub account need a release. Start [playtest.yml](../.github/workflows/playtest.yml) by hand with a number and a commit of `main` whose checks passed. It reuses the tested Windows and Android files, and makes a draft unless you choose to publish. [playtest_notes.md](playtest_notes.md) is the text that testers see.
 
+Publishing makes the tag `playtest-N`. GitHub may refuse that when the workflow files have changed on `main` since the chosen commit. If it does, push the tag for that commit yourself, then start the workflow again.
+## Repeatable builds
+
+The same commit gives the same Rust library in any folder, because `build_library.py` leaves local folder names out. F-Droid relies on this. To check it, build with `--release` in two copies of the repository and compare the files in `game/bin/`.
+
 ## Limits
 
 - Nothing is signed for a store yet. Windows and Mac warn before opening the game.

@@ -54,11 +54,21 @@ def android_environment(triple: str) -> dict[str, str]:
     if not linkers:
         sys.exit(f"No linker for {triple} in {ndk}")
     key = "CARGO_TARGET_" + triple.upper().replace("-", "_")
-    # Newer phones use 16 KB memory pages, and Google Play requires support for them.
-    return {
-        f"{key}_LINKER": str(linkers[0]),
-        f"{key}_RUSTFLAGS": "-Clink-arg=-Wl,-z,max-page-size=16384",
-    }
+    return {f"{key}_LINKER": str(linkers[0])}
+
+
+def compiler_flags(name: str) -> list[str]:
+    # Leave this computer's folders out of the library, so that the same code gives the same file anywhere.
+    # F-Droid checks that. Later rules win, so the inner folder comes last.
+    cargo_home = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo"))
+    flags = [f"--remap-path-prefix={cargo_home}=/cargo", f"--remap-path-prefix={ROOT}=/slagfall"]
+    if name.startswith("windows"):
+        # Include the C runtime, so that players need not install it.
+        flags.append("-Ctarget-feature=+crt-static")
+    if name.startswith("android"):
+        # Newer phones use 16 KB memory pages, and Google Play requires support for them.
+        flags.append("-Clink-arg=-Wl,-z,max-page-size=16384")
+    return flags
 
 
 def build(name: str, release: bool) -> None:
@@ -69,9 +79,8 @@ def build(name: str, release: bool) -> None:
         environment = dict(os.environ)
         if name.startswith("android"):
             environment |= android_environment(triple)
-        if name.startswith("windows"):
-            # Include the C runtime, so that players need not install it.
-            environment["RUSTFLAGS"] = "-Ctarget-feature=+crt-static"
+        # This replaces every other way to set flags, and allows spaces in folder names.
+        environment["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(compiler_flags(name))
         if name.startswith("macos"):
             environment.setdefault("MACOSX_DEPLOYMENT_TARGET", "11.0")
         command = ["cargo", "build", "--locked", "-p", "slagfall-bridge", "--target", triple]
