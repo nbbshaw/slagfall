@@ -18,6 +18,7 @@ var _target := Vector3.ZERO
 ## The plain shape or the finished model, by Looks.models. The other is null.
 var _figure: MeshInstance3D
 var _model: CrewModel
+var _parts := UpgradeParts.new()
 var _path := Shapes.shape(BoxMesh.new(), Palette.HULL_LIGHT)
 var _goal := LandMarking.ring(1.6, 2.4, Palette.HULL_LIGHT)
 ## Takes the place of the path on generated land. Null while the map is flat.
@@ -32,6 +33,7 @@ func _init(crew: Dictionary) -> void:
 		body.add_child(_model)
 	else:
 		_figure = _plain_figure()
+		_figure.add_child(_parts)
 		body.add_child(_figure)
 	number = MapLabel.new(str(crew.id), 9.0)
 	body.add_child(number)
@@ -66,6 +68,12 @@ func update(crew: Dictionary, moved: bool) -> void:
 	_figure.visible = shown
 	_figure.rotation.z = PI / 2.0 if down else 0.0
 	_figure.position.y = 1.8 if down else 3.0
+
+
+## Shows an upgrade, or none if it is empty. The finished models have none yet.
+func fit(upgrade: String) -> void:
+	if _figure != null:
+		_parts.fit(upgrade)
 
 
 func draw(part_step: float) -> void:

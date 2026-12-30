@@ -99,10 +99,12 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	_match(_crews, snapshot.crews, "id", func(crew: Dictionary) -> Node3D: return CrewShape.new(crew))
 	for crew: Dictionary in snapshot.crews:
 		_crews[crew.id].update(crew, moved)
+		_crews[crew.id].fit(UpgradeParts.on(snapshot, "crew", crew.id))
 		_crews[crew.id].draw(_part_step)
 	_match(_shields, snapshot.shields, "id", func(shield: Dictionary) -> Node3D: return ShieldShape.new(shield))
 	for shield: Dictionary in snapshot.shields:
 		_shields[shield.id].update(shield, _step, steps_per_second)
+		_shields[shield.id].fit(UpgradeParts.on(snapshot, "shield", shield.id))
 	_match(_piles, snapshot.piles, "id", _new_pile)
 	for pile: Dictionary in snapshot.piles:
 		_show_pile(pile)
