@@ -10,6 +10,11 @@ const SLOTS := 2
 ## Buttons that show their key join this group and have the action's name as "action".
 const HINTS := &"key_hints"
 const SECTION := "keys"
+## Actions that do nothing while their feature is off, with the file in `data/` that says so.
+const FEATURES: Dictionary[StringName, String] = {
+	&"build": "buildings",
+	&"remove_building": "buildings",
+}
 
 
 ## Every action a player can change, in the order of the project settings.
@@ -20,6 +25,14 @@ static func actions() -> Array[StringName]:
 		if name.begins_with("input/") and not name.begins_with("input/ui_"):
 			found.append(StringName(name.trim_prefix("input/")))
 	return found
+
+
+## Whether an action belongs in the key settings. One of a feature that is off does not.
+static func is_used(action: StringName) -> bool:
+	if action not in FEATURES:
+		return true
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/%s.json" % FEATURES[action]))
+	return data is Dictionary and data.get("on", true)
 
 
 ## The keys of an action, by their place on the keyboard.

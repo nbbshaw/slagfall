@@ -1,0 +1,33 @@
+keys,?plural,en,_notes
+buildings.build,,Build,Button. Opens the list of what can be built.
+buildings.kind.sulphur_drill,,Sulphur drill,The name of a building. It takes sulphur out of the ground.
+buildings.kind.powder_workshop,,Powder workshop,The name of a building. It makes powder for the gun.
+buildings.offer,,"{name} {width}×{depth}\n{metal} metal","Button. {width} and {depth} are its size in tiles, and {metal} its price."
+buildings.offer_with_rare,,"{name} {width}×{depth}\n{metal} + {rare} rare","Button. {width} and {depth} are its size in tiles. The price is in metal and rare metal."
+buildings.choose_place,,Choose a place on the map.,Shown after choosing what to build.
+buildings.fits,,{name} fits here. Ready in {seconds} seconds.,Shown while choosing a place. Keep it short.
+buildings.room_here,,"There is room for {name} here. Press once to mark the place, and again to build.",In the list of the map. Added to a place on open ground.
+buildings.build_here,,Build here,Button.
+buildings.repair,,Repair,Button. Repairs the chosen building.
+buildings.remove,,Remove,Button. Takes the chosen building down.
+buildings.remove_for,,"Remove it?\n+{metal} metal",Button. Takes the place of Remove until it is pressed again. {metal} is what comes back.
+buildings.remove_sure,,Remove it?,Button. Takes the place of Remove until it is pressed again.
+buildings.removed,,"{name} is gone. You got {metal} metal back.",
+buildings.chosen,,{name} is chosen. Close the list for the buttons to repair or remove it.,Shown after choosing a building in the list of the map.
+buildings.choose_crew,,Choose the crew that should repair it.,Shown after pressing Repair.
+buildings.choose_first,,Choose a building first.,Shown when a key for buildings is pressed and none is chosen.
+buildings.state.working,,"{name}. Health {health} of {max_health}.",
+buildings.state.not_ready,,{name}. Ready in about {seconds} seconds. Health {health} of {max_health}.,
+buildings.state.broken,,{name}. Broken until a crew repairs it.,
+buildings.danger,,"Slag may hit it, and no working shield covers it.",In the list of everything on the map.
+buildings.unknown,,A building,Stands for the name of a building.
+buildings.report.broken,,Slag broke: {names}.,In the report after a fall. {names} is one name or a list from screen.list.names.
+buildings.report.damaged,,Slag damaged: {names}.,In the report after a fall. {names} is one name or a list from screen.list.names.
+buildings.report.saved,,Shields saved: {names}.,In the report after a fall. {names} is one name or a list from screen.list.names.
+screen.refused.no_such_kind,,That cannot be built here.,Why an order was refused.
+screen.refused.no_such_building,,That building is gone.,Why an order was refused.
+screen.refused.tile_taken,,Something already stands there.,Why nothing can be built at a place.
+screen.refused.bad_ground,,The ground there is too steep or molten.,Why nothing can be built at a place.
+screen.crew.task.repair_building,,Repairing,On a small button.
+screen.crew.finished.building_removed,,{crew} stopped: the building is gone.,
+accessibility.crew.repair_building,,"Crew {number}, {crew}, is repairing a building. Health {health} of {max_health}.",{number} is the crew's number and {crew} its name.

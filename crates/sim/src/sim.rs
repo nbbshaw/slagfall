@@ -9,15 +9,19 @@ use crate::clock::Clock;
 use crate::crews::{Crew, Task, starting_crews};
 use crate::falls::Zone;
 use crate::pad::Pad;
+use crate::paths::{Ways, tile_of};
 use crate::people::{Person, starting_people};
 use crate::point::Point;
+use crate::questions::Questions;
 use crate::salvage::Salvage;
+use crate::scouting::Scouting;
 use crate::shields::{Shield, starting_shields};
+use crate::weather::Weather;
 use crate::{
     Command, DamageView, Event, EventKind, MAP_SIZE, Order, Outcome, RefusedReason, Rules, Snapshot,
 };
 
-/// Every field here is part of the checksum, apart from the two marked `skip`. A feature that is
+/// Every field here is part of the checksum, apart from those marked `skip`. A feature that is
 /// off is `None` and leaves no trace in it. `Eq` keeps decimal fields out.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Sim {
@@ -25,6 +29,9 @@ pub struct Sim {
     /// Never changes, so `region_checksum` stands in for it.
     #[serde(skip)]
     pub(crate) region: Region,
+    /// Worked out from the land. `None` while crews walk straight over everything.
+    #[serde(skip)]
+    pub(crate) ways: Option<Ways>,
     pub(crate) region_checksum: u64,
     pub(crate) seed: u64,
     pub(crate) clock: Clock,
@@ -36,9 +43,15 @@ pub struct Sim {
     pub(crate) zones: Vec<Zone>,
     pub(crate) salvage: Salvage,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) scouting: Option<Scouting>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) buildings: Option<Buildings>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) people: Option<Vec<Person>>,
+    #[serde(skip_serializing_if = "Weather::is_empty")]
+    pub(crate) weather: Weather,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) questions: Option<Questions>,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
     pub(crate) events: Vec<Event>,
@@ -48,8 +61,10 @@ impl Sim {
     pub fn new(seed: u64, rules: Rules, region: Region) -> Result<Self, String> {
         rules.check()?;
         let pad = Pad::new(&rules, &region);
-        let crews = starting_crews(&rules, &pad);
-        Ok(Self {
+        let ways = Ways::for_rules(&rules, &region);
+        let home = ways.as_ref().map(|ways| ways.map_to(tile_of(pad.at)));
+        let crews = starting_crews(&rules, &pad, home.as_ref());
+        let mut sim = Self {
             region_checksum: region.checksum(),
             seed,
             clock: Clock::new(&rules, &region),
@@ -57,13 +72,19 @@ impl Sim {
             people: starting_people(seed, &rules, &crews),
             crews,
             zones: Vec::new(),
-            salvage: Salvage::new(seed, &rules, &region),
+            salvage: Salvage::new(seed, &rules, &region, home.as_ref()),
+            scouting: None,
             buildings: Buildings::new(&rules),
+            questions: Questions::new(&rules),
             pad,
+            ways,
+            weather: Weather::default(),
             events: Vec::new(),
             region,
             rules,
-        })
+        };
+        sim.start_scouting();
+        Ok(sim)
     }
 
     pub fn step(&self) -> u32 {
@@ -108,6 +129,9 @@ impl Sim {
             Order::Gather { crew, pile } => {
                 let found = self.salvage.piles.iter().find(|other| other.id == pile);
                 let at = found.ok_or(RefusedReason::NoSuchPile)?.at;
+                if !self.is_seen(at) {
+                    return Err(RefusedReason::NoSuchPile);
+                }
                 self.order_crew(crew, Task::Gather { pile }, at)
             }
             Order::RepairPad { crew } => {
@@ -127,6 +151,7 @@ impl Sim {
             Order::BuildShield { x, y } => self.build_shield(x, y),
             Order::MoveShield { shield, x, y } => self.move_shield(shield, x, y),
             Order::Buildings(ref order) => self.order_building(order),
+            Order::Questions(ref order) => self.answer_question(order),
         }
     }
 
@@ -147,8 +172,13 @@ impl Sim {
         self.buildings_ready();
         // Before anything lands, because losing the pad ends the step there.
         self.cool_slag();
+        // After cooling, so that a pile found now holds what the player is told.
+        self.look_around();
         self.land_slag();
         if self.clock.outcome.is_none() {
+            self.weather_acts();
+            // After both, so that it also sees the harm that weather does.
+            self.watch_audit();
             self.work();
             if self.clock.step == self.clock.phase_ends {
                 self.next_phase();
@@ -183,7 +213,7 @@ impl Sim {
             shield_metal_cost,
             rare_metal_gathered: self.salvage.rare_metal_gathered,
             shield_rare_metal_cost,
-            treatment_cost: rules.crews.treatment_cost,
+            treatment_cost: self.treatment_cost(),
             repair_metal_per_second: rules.crews.repair_metal_per_second,
             repair_health_per_second: rules.crews.repair_per_second,
             damage_per_size: DamageView {
@@ -195,15 +225,24 @@ impl Sim {
             pad: self.pad_view(),
             shields: self.shield_views(),
             crews: self.crew_views(),
-            zones: self.zones.iter().map(|zone| self.zone_view(zone)).collect(),
+            zones: self
+                .zones
+                .iter()
+                .filter(|zone| self.is_shown(zone))
+                .map(|zone| self.zone_view(zone))
+                .collect(),
             piles: self
                 .salvage
                 .piles
                 .iter()
+                .filter(|pile| self.is_seen(pile.at))
                 .map(|pile| self.pile_view(pile))
                 .collect(),
+            scouting: self.scouting_view(),
             buildings: self.buildings_view(),
             people: self.people_view(),
+            weather: self.weather_view(),
+            questions: self.questions_view(),
         }
     }
 

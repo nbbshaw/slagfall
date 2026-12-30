@@ -16,6 +16,8 @@ pub struct Guide {
     pub buildings: String,
     /// One person of the snapshot, which has them only while people are on.
     pub person: String,
+    /// The part of the snapshot that is there only while questions are on.
+    pub questions: String,
 }
 
 pub fn to_text(message: &impl Serialize) -> String {
@@ -55,6 +57,12 @@ pub fn guide() -> Guide {
                     view.zones.truncate(1);
                     view.piles.drain(..view.piles.len() - 1);
                     guide.snapshot = to_text(&view);
+                }
+                if let Some(questions) = sim.snapshot().questions
+                    && questions.open.is_some()
+                    && guide.questions.is_empty()
+                {
+                    guide.questions = to_text(&questions);
                 }
                 if let Some(buildings) = sim.snapshot().buildings
                     && !buildings.placed.is_empty()

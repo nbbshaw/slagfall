@@ -8,6 +8,7 @@ use slagfall_planet::Region;
 pub use rules::SalvageRules;
 
 use crate::falls::place_by_risk;
+use crate::paths::{PathMap, tile_of};
 use crate::point::Point;
 use crate::random::Random;
 use crate::save::{ensure, is_on_map};
@@ -42,7 +43,10 @@ pub(crate) struct Pile {
 }
 
 impl Salvage {
-    pub(crate) fn new(seed: u64, rules: &Rules, region: &Region) -> Self {
+    /// `home` gives the ways to the pad, if crews go round obstacles. Metal that is there from the
+    /// start is then always within reach.
+    pub(crate) fn new(seed: u64, rules: &Rules, region: &Region, home: Option<&PathMap>) -> Self {
+        let in_reach = |at: Point| home.is_none_or(|home| home.distance(tile_of(at)).is_some());
         let mut salvage = Self {
             metal: 0,
             rare_metal: 0,
@@ -55,7 +59,7 @@ impl Salvage {
         for _ in 0..rules.salvage.old_piles {
             salvage.add_pile(Pile {
                 id: 0,
-                at: place_by_risk(region, &mut random, |_| true),
+                at: place_by_risk(region, &mut random, in_reach),
                 size: 0,
                 metal: rules.salvage.old_pile_metal,
                 rare_metal: 0,
@@ -89,17 +93,20 @@ impl Sim {
                 .min(most_rare_metal(pile, heat, &self.rules));
             let rare_metal_lost = pile.rare_metal - left;
             pile.rare_metal = left;
-            cooled.push(EventKind::SlagCooled {
+            let cooling = EventKind::SlagCooled {
                 pile: pile.id,
                 x: pile.at.x,
                 y: pile.at.y,
                 heat,
                 rare_metal: pile.rare_metal,
                 rare_metal_lost,
-            });
+            };
+            cooled.push((pile.at, cooling));
         }
-        for event in cooled {
-            self.say(event);
+        for (at, event) in cooled {
+            if self.is_seen(at) {
+                self.say(event);
+            }
         }
     }
 

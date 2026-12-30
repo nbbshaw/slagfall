@@ -15,9 +15,14 @@ use serde_json::{Map, Value};
 use slagfall_planet::{Region, RegionPos};
 
 use crate::checksum::Fnv;
+use crate::paths::Ways;
 use crate::point::Point;
 use crate::sim::on_map;
-use crate::{Rules, Sim, buildings, clock, crews, falls, pad, people, salvage, shields};
+use crate::weather::Weather;
+use crate::{
+    Rules, Sim, buildings, clock, crews, falls, pad, people, questions, salvage, scouting, shields,
+    weather,
+};
 
 const FORMAT: &str = "slagfall-save";
 
@@ -100,6 +105,7 @@ impl Sim {
         let Self {
             rules,
             region: _,
+            ways: _,
             region_checksum,
             seed,
             clock,
@@ -108,8 +114,11 @@ impl Sim {
             crews,
             zones,
             salvage,
+            scouting,
             buildings,
             people,
+            weather: weather_state,
+            questions,
             events: _,
         } = self;
         let mut out = Map::new();
@@ -137,6 +146,15 @@ impl Sim {
             &rules.salvage,
             salvage,
         );
+        if let Some(state) = scouting {
+            write(
+                &mut out,
+                "scouting",
+                scouting::VERSION,
+                &rules.scouting,
+                state,
+            );
+        }
         if buildings.is_some() {
             write(
                 &mut out,
@@ -148,6 +166,18 @@ impl Sim {
         }
         if let Some(state) = people {
             write(&mut out, "people", people::VERSION, &rules.people, state);
+        }
+        if questions.is_some() {
+            write(
+                &mut out,
+                "questions",
+                questions::VERSION,
+                &rules.questions,
+                questions,
+            );
+        }
+        if let Some(rules) = &rules.weather {
+            write(&mut out, "weather", weather::VERSION, rules, weather_state);
         }
         with_header(&Value::Object(out).to_string(), build)
     }
@@ -162,12 +192,25 @@ impl Sim {
         let (crew_rules, crews) = read(&mut saved, "crews", crews::VERSION)?;
         let (fall_rules, zones) = read(&mut saved, "falls", falls::VERSION)?;
         let (salvage_rules, salvage) = read(&mut saved, "salvage", salvage::VERSION)?;
+        let (scouting_rules, scouting) =
+            read_if_there(&mut saved, "scouting", scouting::VERSION)?.unzip();
         let (building_rules, buildings) = if saved.contains_key("buildings") {
             read(&mut saved, "buildings", buildings::VERSION)?
         } else {
             (None, None)
         };
         let (people_rules, people) = read_if_there(&mut saved, "people", people::VERSION)?.unzip();
+        let (question_rules, questions) = if saved.contains_key("questions") {
+            read(&mut saved, "questions", questions::VERSION)?
+        } else {
+            (None, None)
+        };
+        let (weather_rules, weather) = if saved.contains_key("weather") {
+            let (rules, weather) = read(&mut saved, "weather", weather::VERSION)?;
+            (Some(rules), weather)
+        } else {
+            (None, Weather::default())
+        };
         if let Some(name) = saved.keys().next() {
             let why = format!("this version does not know {name}");
             return Err(LoadError::OtherVersion(why));
@@ -177,7 +220,8 @@ impl Sim {
             let why = "this version makes different land for the run".into();
             return Err(LoadError::OtherVersion(why));
         }
-        let sim = Self {
+        let mut sim = Self {
+            ways: None,
             rules: Rules {
                 phases,
                 falls: fall_rules,
@@ -185,8 +229,11 @@ impl Sim {
                 shields: shield_rules,
                 crews: crew_rules,
                 salvage: salvage_rules,
+                scouting: scouting_rules,
                 buildings: building_rules,
                 people: people_rules,
+                weather: weather_rules,
+                questions: question_rules,
             },
             region,
             region_checksum: core.region_checksum,
@@ -197,11 +244,16 @@ impl Sim {
             crews,
             zones,
             salvage,
+            scouting,
             buildings,
             people,
+            weather,
+            questions,
             events: Vec::new(),
         };
         sim.check_saved().map_err(LoadError::Damaged)?;
+        sim.ways = Ways::for_rules(&sim.rules, &sim.region);
+        sim.find_saved_routes().map_err(LoadError::Damaged)?;
         Ok((sim, core.land))
     }
 
@@ -216,8 +268,11 @@ impl Sim {
         self.check_saved_salvage()?;
         self.check_saved_falls()?;
         self.check_saved_buildings()?;
+        self.check_saved_questions()?;
         self.check_saved_crews()?;
-        self.check_saved_people()
+        self.check_saved_people()?;
+        self.check_saved_scouting()?;
+        self.check_saved_weather()
     }
 }
 

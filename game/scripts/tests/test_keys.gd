@@ -34,6 +34,15 @@ func test_new_run_by_key() -> void:
 	_check(_sim._sim != first, "one press plays again after a run")
 
 
+func test_map_list_by_key() -> void:
+	_new_paused_run()
+	await _press_key(KEY_L)
+	_check(hud.targets.visible, "L opens the list, also while its button is switched off")
+	await _press_key(KEY_L)
+	_check(not hud.targets.visible, "L closes the list")
+	_check(tree.root.gui_get_focus_owner() == null, "and gives the keys back")
+
+
 func test_saved_run_by_key() -> void:
 	_new_paused_run()
 	_main.show_screen(&"region")
@@ -183,6 +192,11 @@ func test_key_panel() -> void:
 	for action in KeyBindings.actions():
 		_check(KeyBindings.action_name(action) != "keys.action." + action, "%s has a name to show" % action)
 		_check(not KeyBindings.keys_of(action).is_empty(), "%s starts with a key" % action)
+		_check((panel.find_child(action + "_1", true, false) != null) == KeyBindings.is_used(action),
+				"%s is listed only if it does something" % action)
+	for action in KeyBindings.FEATURES:
+		_check(action in KeyBindings.actions() and FileAccess.file_exists("res://data/%s.json" % KeyBindings.FEATURES[action]),
+				"%s belongs to a feature that exists" % action)
 
 	var shelter: Button = panel.find_child("shelter_1", true, false)
 	shelter.grab_focus()

@@ -66,6 +66,10 @@ screen.crew.task.repair_shield,,Repairing,On a small button.
 screen.crew.task.down,,Down,On a small button.
 screen.crew.task.safe,,Safe,On a small button.
 screen.crew.unknown,,A crew,Stands in for a crew's name.
+screen.calm.hard_fall,,{seconds} more seconds to recover from a hard fall.,Under how long the calm lasts. A hard fall hit the pad or broke a shield or put a crew down.
+screen.calm.land_shorter,,Calms are shorter on this land.,Under how long the calm lasts.
+screen.calm.land_longer,,Calms are longer on this land.,Under how long the calm lasts.
+screen.calm.later_fall,,Each calm is shorter than the last.,Under how long the calm lasts.
 screen.crew.choose,,Choose a crew first.,
 screen.crew.choose_then_tap,,"Choose a crew first, then tap where to send it.",
 screen.crew.chosen,,"{crew}: tap ground, metal, a shield or the pad.",

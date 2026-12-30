@@ -58,6 +58,9 @@ pub(crate) fn starting_shields(rules: &Rules, pad: &Pad) -> Vec<Shield> {
 impl Sim {
     pub(crate) fn build_shield(&mut self, x: i32, y: i32) -> Result<(), RefusedReason> {
         let at = on_map(x, y)?;
+        if !self.is_seen(at) {
+            return Err(RefusedReason::NotSeen);
+        }
         let (metal, rare_metal) = self.shield_cost();
         if self.salvage.metal < metal {
             return Err(RefusedReason::NotEnoughMetal);
@@ -67,6 +70,7 @@ impl Sim {
         }
         self.salvage.metal -= metal;
         self.salvage.rare_metal -= rare_metal;
+        self.spend_audit_prize();
         let id = self.shields.len() as u32 + 1;
         let health = self.rules.shields.health;
         self.shields.push(Shield {
@@ -83,8 +87,12 @@ impl Sim {
 
     pub(crate) fn move_shield(&mut self, shield: u32, x: i32, y: i32) -> Result<(), RefusedReason> {
         let at = on_map(x, y)?;
+        let seen = self.is_seen(at);
         let found = self.shields.iter_mut().find(|other| other.id == shield);
         let found = found.ok_or(RefusedReason::NoSuchShield)?;
+        if !seen {
+            return Err(RefusedReason::NotSeen);
+        }
         // The same order again must not start the setup again.
         if found.at == at {
             let ready_at_step = found.ready_on_step;
@@ -104,12 +112,19 @@ impl Sim {
 
     /// Each shield costs more than the last, so there is never enough shield for everything.
     pub(crate) fn shield_cost(&self) -> (u32, u32) {
+        self.shield_cost_from(self.first_shield_cost())
+    }
+
+    /// The same, if the first shield cost this much metal and rare metal.
+    pub(crate) fn shield_cost_from(&self, (metal, rare_metal): (u32, u32)) -> (u32, u32) {
         let costs = &self.rules.shields;
         let built = (self.shields.len() - costs.start.len()) as u32;
-        (
-            costs.metal_cost + costs.metal_cost_rise * built,
-            costs.rare_metal_cost + costs.rare_metal_cost_rise * built,
-        )
+        let rare_metal = if self.has_audit_prize() {
+            0
+        } else {
+            rare_metal + costs.rare_metal_cost_rise * built
+        };
+        (metal + costs.metal_cost_rise * built, rare_metal)
     }
 
     fn set_up_shield(&mut self, id: u32) {
@@ -123,6 +138,7 @@ impl Sim {
             y,
             ready_at_step: ready_on_step,
         });
+        self.show_zones();
     }
 
     pub(crate) fn shields_ready(&mut self) {

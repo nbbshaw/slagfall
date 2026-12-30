@@ -1,13 +1,18 @@
 //! Finding ways over the land.
 //!
-//! Nothing can cross between two tiles that share a side if one is much higher than the other,
-//! or if either is molten slag. A diagonal step cuts a corner, so all four tiles around that
+//! [`Region::can_step`] says what can be crossed between two tiles that share a side: nothing too
+//! steep, and no molten slag. A diagonal step cuts a corner, so all four tiles around that
 //! corner must be open to each other.
 //!
 //! [`Ways`] knows which steps the land allows. It never changes, because the land never does.
 //! [`PathMap`] holds the distance from every tile to one goal, so any number of walkers with the
 //! same goal can share it.
 
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "belts and roads will use it in later changes")
+)]
+pub(crate) mod laid;
 mod line;
 #[cfg(test)]
 mod tests;
@@ -15,10 +20,10 @@ mod tests;
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
-use slagfall_planet::{Ground, REGION_SIZE, Region, TilePos};
+use slagfall_planet::{REGION_SIZE, Region, TilePos};
 
-use crate::UNITS_PER_TILE;
 use crate::point::Point;
+use crate::{Rules, UNITS_PER_TILE};
 
 const TILES: usize = REGION_SIZE * REGION_SIZE;
 
@@ -41,9 +46,6 @@ const SIDE: u32 = UNITS_PER_TILE as u32;
 /// How long a step to a corner is: the square root of 2 times as long, rounded.
 const CORNER: u32 = 362;
 
-/// The most that two tiles sharing a side may differ in height, agreed with the planet lead.
-const HIGHEST_STEP: i32 = 192;
-
 /// Stands for tiles with no way to the goal.
 const NO_WAY: u32 = u32::MAX;
 
@@ -61,10 +63,13 @@ pub(crate) struct PathMap {
 }
 
 impl Ways {
+    /// `None` if the rules let crews walk straight over everything.
+    pub(crate) fn for_rules(rules: &Rules, region: &Region) -> Option<Self> {
+        rules.crews.walk_around.then(|| Self::new(region))
+    }
+
     pub(crate) fn new(region: &Region) -> Self {
-        let dry = |index: usize| region.ground()[index] != Ground::MoltenSlag;
-        let height = |index: usize| i32::from(region.heights()[index]);
-        Self::where_joined(|a, b| dry(a) && dry(b) && (height(a) - height(b)).abs() <= HIGHEST_STEP)
+        Self::where_joined(|a, b| region.can_step(tile(a), tile(b)))
     }
 
     /// `joined` says whether a walker can cross between two tiles that share a side.
@@ -118,11 +123,19 @@ impl Ways {
 
     /// The distance of every tile from `goal`.
     pub(crate) fn map_to(&self, goal: TilePos) -> PathMap {
+        self.search(index(goal), None)
+    }
+
+    /// Stops once it knows the way from `start`, if there is one. Tiles further from the goal
+    /// than that may then have a distance that is too long, or none.
+    fn search(&self, goal: usize, start: Option<usize>) -> PathMap {
         let mut distances = vec![NO_WAY; TILES];
-        let goal = index(goal);
         distances[goal] = 0;
         let mut next = BinaryHeap::from([Reverse((0, goal))]);
         while let Some(Reverse((distance, from))) = next.pop() {
+            if Some(from) == start {
+                break;
+            }
             if distance > distances[from] {
                 continue;
             }
@@ -139,10 +152,6 @@ impl Ways {
 
     /// The next tile on the shortest way to the goal of `map`. `None` at the goal, and where
     /// there is no way.
-    pub(crate) fn next_tile(&self, map: &PathMap, from: TilePos) -> Option<TilePos> {
-        self.next_index(map, index(from)).map(tile)
-    }
-
     fn next_index(&self, map: &PathMap, from: usize) -> Option<usize> {
         let left = map.distances[from];
         if left == NO_WAY {
@@ -161,8 +170,8 @@ impl Ways {
         if self.is_clear(from, to) {
             return Some(vec![to]);
         }
-        let map = self.map_to(tile_of(to));
         let mut at = index(tile_of(from));
+        let map = self.search(index(tile_of(to)), Some(at));
         if map.distances[at] == NO_WAY {
             return None;
         }
@@ -192,7 +201,12 @@ impl PathMap {
     /// How far `from` is from the goal in position units, along the tiles. `None` if there is no
     /// way.
     pub(crate) fn distance(&self, from: TilePos) -> Option<u32> {
-        Some(self.distances[index(from)]).filter(|&distance| distance != NO_WAY)
+        self.distance_from(index(from))
+    }
+
+    /// The same, for a tile given by its place in the lists of the land.
+    pub(crate) fn distance_from(&self, tile: usize) -> Option<u32> {
+        Some(self.distances[tile]).filter(|&distance| distance != NO_WAY)
     }
 }
 
@@ -221,6 +235,11 @@ pub(crate) fn tile_of(at: Point) -> TilePos {
         x: (at.x / UNITS_PER_TILE) as usize,
         y: (at.y / UNITS_PER_TILE) as usize,
     }
+}
+
+/// The middle of a tile given by its place in the lists of the land.
+pub(crate) fn centre_of(index: usize) -> Point {
+    centre(tile(index))
 }
 
 pub(crate) fn centre(of: TilePos) -> Point {

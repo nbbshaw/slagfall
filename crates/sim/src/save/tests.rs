@@ -3,19 +3,30 @@ use slagfall_planet::Region;
 
 use super::{Land, LoadError, with_header};
 use crate::random::Random;
-use crate::{BuildingOrder, Command, MAP_SIZE, Order, RECORDINGS, Replay, Sim};
+use crate::{
+    BuildingOrder, Command, MAP_SIZE, Order, Phase, Question, QuestionOrder, RECORDINGS, Replay,
+    Sim,
+};
 
 const BUILD: &str = "test";
 
 fn load(text: &str) -> Result<Sim, LoadError> {
     Sim::load(text, BUILD).map(|(sim, land)| {
-        assert_eq!(land, Land::Flat);
+        assert_eq!(land, land_of(&sim));
         sim
     })
 }
 
+fn land_of(sim: &Sim) -> Land {
+    if *sim.region() == Region::flat() {
+        Land::Flat
+    } else {
+        Land::Generated
+    }
+}
+
 fn reload(sim: &Sim) -> Sim {
-    load(&sim.save(BUILD, Land::Flat)).unwrap_or_else(|why| panic!("step {}: {why}", sim.step()))
+    load(&sim.save(BUILD, land_of(sim))).unwrap_or_else(|why| panic!("step {}: {why}", sim.step()))
 }
 
 fn recordings() -> impl Iterator<Item = Replay> {
@@ -25,8 +36,7 @@ fn recordings() -> impl Iterator<Item = Replay> {
 }
 
 fn start() -> Sim {
-    let Replay { seed, rules, .. } = recordings().next().unwrap();
-    Sim::new(seed.cast_unsigned(), rules, Region::flat()).unwrap()
+    recordings().next().unwrap().start().unwrap()
 }
 
 /// Between them, the recordings have every kind of order and event. Saving before each order and
@@ -43,8 +53,7 @@ fn a_run_reloaded_at_every_step_is_the_same_run() {
             assert_eq!(Some((sim.checksum(), events)), original.next());
         };
 
-        let seed = replay.seed.cast_unsigned();
-        let mut sim = Sim::new(seed, replay.rules.clone(), Region::flat()).unwrap();
+        let mut sim = replay.start().unwrap();
         same(&sim, Vec::new());
         let mut commands = replay.commands.iter().peekable();
         loop {
@@ -104,6 +113,23 @@ fn other_builds_versions_and_land_are_told_apart_from_damage() {
     ));
 }
 
+#[test]
+fn a_crew_on_its_way_to_where_no_way_leads_is_refused() {
+    let find = |(name, _): &&(&str, &str)| *name == "walk_around.json";
+    let (_, text) = RECORDINGS.iter().find(find).unwrap();
+    let replay = Replay::from_json(text).unwrap();
+    let mut sim = replay.start().unwrap();
+    sim.command(&replay.commands[0]);
+    let mut save = body(&sim);
+    assert!(load(&with_header(&save.to_string(), BUILD)).is_ok());
+
+    // A ledge that nobody can climb.
+    save["crews"]["state"][0]["target"] = serde_json::json!({ "x": 10_112, "y": 9600 });
+    let refused = load(&with_header(&save.to_string(), BUILD));
+    let why = "the save makes no sense: where a crew is going";
+    assert_eq!(refused, Err(LoadError::Damaged(why.into())));
+}
+
 /// Changes numbers in good saves and gives them a good checksum. Each must be refused or be
 /// playable to the end. Overflow panics in tests, so this finds that too.
 #[test]
@@ -137,8 +163,96 @@ fn an_edited_save_never_causes_a_crash() {
     assert!(accepted > EDITS / 20, "only {accepted} were accepted");
 }
 
+/// What a save says of the vote and the audit must fit the moment it was made.
+#[test]
+fn a_question_that_does_not_fit_the_moment_is_refused() {
+    let mut replay = recordings().find(|r| r.rules.questions.is_some()).unwrap();
+    // Nothing is hurt, so the run gets through every fall by itself.
+    replay.rules.falls.blast_radius_per_size = 0;
+    replay.rules.pad.radius = 0;
+    replay.rules.falls.count = 6;
+    let audit = &mut replay.rules.questions.as_mut().unwrap().audit;
+    (audit.fall, audit.falls) = (4, 2);
+    let mut sim = Sim::new(1, replay.rules, Region::flat()).unwrap();
+    let (vote, audit) = (Some("house_vote"), Some("audit"));
+    let walls = Some("walls_first");
+    for (fall, phase, open, rule, bet, fits) in [
+        (1, Phase::Calm, vote, None, "Nothing", false),
+        (1, Phase::Calm, None, walls, "Nothing", false),
+        (2, Phase::Calm, vote, None, "Nothing", true),
+        (2, Phase::Calm, audit, None, "Nothing", false),
+        (2, Phase::Calm, vote, walls, "Nothing", false),
+        (2, Phase::Calm, None, walls, "Nothing", true),
+        (2, Phase::Calm, None, Some("other"), "Nothing", false),
+        (2, Phase::Warning, vote, None, "Nothing", false),
+        (3, Phase::Salvage, None, None, "Running", false),
+        (4, Phase::Calm, audit, None, "Nothing", true),
+        (4, Phase::Calm, audit, None, "Running", false),
+        (4, Phase::Calm, None, None, "Running", true),
+        (4, Phase::Warning, audit, None, "Nothing", false),
+        (4, Phase::Salvage, None, None, "Running", true),
+        (4, Phase::Salvage, None, None, "PrizeWaiting", false),
+        (5, Phase::Fall, None, None, "Running", true),
+        (5, Phase::Fall, None, None, "PrizeWaiting", false),
+        (5, Phase::Salvage, None, None, "Running", false),
+        (5, Phase::Salvage, None, None, "PrizeWaiting", true),
+        (6, Phase::Calm, None, None, "Running", false),
+        (6, Phase::Calm, None, None, "PrizeWaiting", true),
+    ] {
+        while (sim.clock.fall, sim.clock.phase) != (fall, phase) {
+            assert_eq!(sim.outcome(), None, "before fall {fall}");
+            sim.advance();
+        }
+        let mut save = body(&sim);
+        let state = &mut save["questions"]["state"];
+        state["open"] = open.into();
+        state["house_rule"] = rule.into();
+        state["audit"] = bet.into();
+        let result = load(&with_header(&save.to_string(), BUILD));
+        let refused = matches!(&result, Err(LoadError::Damaged(why)) if why.contains("a question"));
+        let case = format!("fall {fall}, {phase:?}, {open:?}, {rule:?}, {bet}");
+        assert_eq!((result.is_ok(), refused), (fits, !fits), "{case}");
+    }
+}
+
+#[test]
+fn a_save_with_impossible_warnings_about_fog_is_refused() {
+    let (_, text) = RECORDINGS
+        .iter()
+        .find(|(name, _)| *name == "weather.json")
+        .unwrap();
+    let mut clear = None;
+    let mut foggy = None;
+    Replay::from_json(text)
+        .unwrap()
+        .watch(|sim, _| {
+            if let Some(weather) = sim.snapshot().weather {
+                let save = if weather.is_here {
+                    &mut foggy
+                } else {
+                    &mut clear
+                };
+                save.get_or_insert_with(|| body(sim));
+            }
+        })
+        .unwrap();
+    let accepts = |save: &Option<Value>, warned_of: &[u32]| {
+        let mut save = save.clone().unwrap();
+        save["weather"]["state"]["warned_of"] = warned_of.into();
+        match load(&with_header(&save.to_string(), BUILD)) {
+            Ok(_) => true,
+            Err(LoadError::Damaged(_)) => false,
+            Err(why) => panic!("{why}"),
+        }
+    };
+    assert!(accepts(&foggy, &[]) && accepts(&foggy, &[1, 2]));
+    assert!(!accepts(&foggy, &[4]), "there is no crew 4");
+    assert!(!accepts(&foggy, &[1, 1]) && !accepts(&foggy, &[2, 1]));
+    assert!(accepts(&clear, &[]) && !accepts(&clear, &[1]));
+}
+
 fn body(sim: &Sim) -> Value {
-    let text = sim.save(BUILD, Land::Flat);
+    let text = sim.save(BUILD, land_of(sim));
     serde_json::from_str(text.split_once('\n').unwrap().1).unwrap()
 }
 
@@ -178,9 +292,14 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
         let pile = 1 + random.below(20);
         let x = random.between(0, MAP_SIZE - 1);
         let y = random.between(0, MAP_SIZE - 1);
+        let (question, answer) = [
+            (Question::HouseVote, "walls_first"),
+            (Question::Audit, "stake"),
+        ][random.below(2) as usize];
+        let answer = answer.to_owned();
         let building = 1 + random.below(5);
         let kind = ["shed", "long_hall"][random.below(2) as usize].to_owned();
-        let order = match random.below(12) {
+        let order = match random.below(13) {
             0 => Order::MoveCrew { crew, x, y },
             1 => Order::ShelterCrew { crew },
             2 => Order::TreatCrew { crew },
@@ -191,6 +310,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             7 => Order::Buildings(BuildingOrder::PlaceBuilding { kind, x, y }),
             8 => Order::Buildings(BuildingOrder::RepairBuilding { crew, building }),
             9 => Order::Buildings(BuildingOrder::RemoveBuilding { building }),
+            10 => Order::Questions(QuestionOrder::AnswerQuestion { question, answer }),
             _ => Order::Gather { crew, pile },
         };
         let step = sim.step();

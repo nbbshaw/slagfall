@@ -1,7 +1,7 @@
 extends "screen_test.gd"
 ## Hints for new players: when each comes, when it stops for good, and that they are off.
 
-const PARTS: Array[String] = ["gather", "shelter", "hot_slag", "repair", "new_shield", "treat", "speed"]
+const PARTS: Array[String] = ["gather", "shelter", "hot_slag", "repair", "new_shield", "move_shield", "treat", "speed"]
 
 var _fake: FakeSim
 var _hints: Hints
@@ -150,16 +150,69 @@ func test_repair() -> void:
 	_check(_hints._mark.position.is_equal_approx(Ground.to_world(8192, 6000)), "the damaged shield is pointed out")
 	_advance(20.1)
 	await tree.process_frame
-	_check(_words() == "Choose a crew, then tap the shield.", "words: " + _words())
+	_check(_words() == "Choose a crew, then press Repair shield.", "words: " + _words())
 	orders.toggle_crew(1)
 	await tree.process_frame
-	_check(_words() == "Tap the shield to repair it.", "with a crew chosen: " + _words())
+	_check(_words() == "Press Repair shield.", "with a crew chosen: " + _words())
+	_check(_glows("RepairShield") and not _hints._mark.visible,
+			"the button is pointed out, because a tap on a shield at the pad shelters the crew")
+	(hud.orders.get_node("%RepairShield") as Button).pressed.emit()
+	_check(_fake.command.get("type") == "repair_shield",
+			"and pressing it orders the repair")
 	_fake.state.metal = 0
 	_look()
 	await tree.process_frame
 	_check(_words() == "" and not _hints._mark.visible, "not without metal")
 	_say_event("crew_ordered", {"crew": 1, "task": "repair_shield", "x": 1, "y": 1})
 	_check(Lessons.knows("repair"), "one repair is enough")
+	_fake.state.metal = 10
+	_look()
+	await tree.process_frame
+	_check(not _glows("RepairShield"), "and the button stops glowing")
+
+
+func test_moving_a_shield() -> void:
+	_begin_run(true)
+	_fake.state.merge({"phase": "warning", "fall": 3}, true)
+	_look()
+	await tree.process_frame
+	_check(not _hints._mark.visible, "not before the fourth fall")
+	_fake.state.fall = 4
+	_look()
+	await tree.process_frame
+	_check(_hints._mark.position.is_equal_approx(Ground.to_world(8192, 6000)), "a working shield is pointed out")
+	_advance(10.1)
+	await tree.process_frame
+	_check(_words() == "Tap a shield, then tap where it goes.", "with words: " + _words())
+	orders.toggle_crew(1)
+	await tree.process_frame
+	_check(_words() == "" and not _hints._mark.visible, "not with a crew chosen, because a tap would order a repair")
+	orders.clear()
+	var crews: Array = _fake.state.crews
+	for crew: Dictionary in crews:
+		crew.health = 0
+	await tree.process_frame
+	_check(_hints._mark.visible, "also when every crew is down")
+	_fake.state.shields[0].health = 0
+	_look()
+	await tree.process_frame
+	_check(not _hints._mark.visible, "a broken shield is not worth moving")
+	_fake.state.shields[0].health = 90
+	_look()
+	await tree.process_frame
+	# The stand-in's phases always have the same time left.
+	var state := _fake.snapshot()
+	for left: Array in [[20.5, true], [19.5, false]]:
+		state.phase_ends_at_step = state.step + int(left[0] * 20)
+		var hint := HintRules.lesson(state, 0, func(_pile: Dictionary) -> bool: return true, 20)
+		_check(hint.is_empty() != left[1], "%s seconds before the slag" % left[0])
+	_say_event("shield_placed", {"shield": 1, "x": 8192, "y": 6000, "ready_at_step": 0})
+	_check(not Lessons.knows("move_shield"), "an order to stay is not a move")
+	_say_event("shield_placed", {"shield": 1, "x": 9000, "y": 6000, "ready_at_step": 0})
+	await tree.process_frame
+	_check(Lessons.knows("move_shield") and not Lessons.knows("new_shield"), "one move is enough")
+	_check(not _hints._mark.visible, "and the hint goes")
+	Lessons.forget_all()
 
 
 func test_buttons_glow() -> void:

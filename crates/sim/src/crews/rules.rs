@@ -17,6 +17,10 @@ pub struct CrewRules {
     pub gather_per_second: u32,
     pub repair_per_second: u32,
     pub repair_metal_per_second: u32,
+    /// Whether crews go round cliffs and molten slag. Off while it is left out: they then walk
+    /// straight over everything.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub walk_around: bool,
     pub start: Vec<CrewStart>,
 }
 
