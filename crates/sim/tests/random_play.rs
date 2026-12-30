@@ -1,12 +1,14 @@
 //! Whole runs under random orders, many of them wrong or badly timed, to find what tests
 //! written for one rule at a time miss. Every failure names the seed that repeats it.
 
+mod shipped;
+
 use std::collections::BTreeMap;
 
+use shipped::shipped_rules;
 use slagfall_planet::{Region, RegionPos};
 use slagfall_sim::{Command, Event, EventKind, MAP_SIZE, Order, Phase, Rules, Sim, Snapshot};
 
-const RULES: &str = include_str!("../../../game/data/fall_loop.json");
 const RUNS: u64 = 24;
 
 /// SplitMix64. The simulation keeps its own to itself.
@@ -172,7 +174,7 @@ fn check_fall(waiting: &mut BTreeMap<u32, u32>, total: &mut i64, events: &[Event
 }
 
 fn play(seed: u64) {
-    let rules = Rules::from_json(RULES).unwrap();
+    let rules = shipped_rules();
     let mut random = Random(seed);
     // Seeds from both ends of the range, on flat and on generated land.
     let run_seed = if seed.is_multiple_of(3) { !seed } else { seed };
