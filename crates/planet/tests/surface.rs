@@ -1,9 +1,9 @@
 //! Checks for the land of a whole planet, whatever kinds it has.
 
-use slagfall_planet::drawing::{direction, radius_in_tiles};
+use slagfall_planet::drawing::{direction, radius_in_tiles, region_towards};
 use slagfall_planet::{
-    Ground, HEIGHT_PER_TILE, LANDING_SIZE, MIXED_EDGE, Planet, PlanetSize, REGION_SIZE, Region,
-    RegionId, Side, TilePos,
+    Ground, HEIGHT_PER_TILE, LANDING_SIZE, MIXED_EDGE, Place, Planet, PlanetSize, REGION_SIZE,
+    Region, RegionId, Side, TilePos,
 };
 
 const LAST: i32 = REGION_SIZE as i32 - 1;
@@ -306,15 +306,88 @@ fn tiles_beyond_a_border_are_close_by() {
     }
 }
 
-/// The land carries on past the end of a face without a step, for drawing scenery.
+/// The land carries on past the end of a face, for drawing scenery. A wrong turn there would show
+/// as a jump, or as land of the wrong kind.
 #[test]
 fn an_extended_face_shows_the_land_that_is_there() {
-    for_each_size(|size| {
+    // Steep land and rounding stay below 310 on 1,600 planets. Being 4 tiles off reaches 500.
+    const JUMP: i32 = 400;
+    // Reading lines this many half tiles apart is enough, because a jump runs along a whole edge.
+    const APART: usize = 5;
+    let check = |size: PlanetSize, seed: u64| {
         let reach = match size {
             PlanetSize::Tiny => 16,
             PlanetSize::Small => 32,
             _ => 64,
         };
+        let planet = Planet::new(seed, size);
+        let surface = planet.surface();
+        let at = RegionId {
+            face: (seed % 6) as u8,
+            x: 0,
+            y: 0,
+        };
+        // In half tiles, from the outer end of the scenery to 16 tiles inside the region.
+        let start = size.tile_corner(at, -reach, -reach).unwrap();
+        let length = 2 * (reach + 16);
+        let (mut right, mut all) = (0, 0);
+        for line in (0..length).step_by(APART) {
+            for turned in [false, true] {
+                let places = (0..length).map(|along| {
+                    let (x, y) = if turned { (line, along) } else { (along, line) };
+                    Place {
+                        across: start.across + x,
+                        down: start.down + y,
+                        ..start
+                    }
+                });
+                let looks: Vec<_> = places.map(|place| (place, surface.at(place))).collect();
+                for four in looks.windows(4) {
+                    let step = |i: usize| (four[i + 1].1.height - four[i].1.height).abs();
+                    // A slope is as steep on at least one side. Where the kind changes, a shore
+                    // may really be a cliff.
+                    let jump = step(1) - step(0).max(step(2));
+                    assert!(
+                        jump < JUMP || four[1].1.kind != four[2].1.kind,
+                        "seed {seed} {size:?} {:?}: {jump}",
+                        four[1].0
+                    );
+                }
+                for (place, look) in looks.iter().step_by(APART) {
+                    let there = region_towards(size, direction(size, *place));
+                    right += usize::from(planet.kind(there) == Some(look.kind));
+                    all += 1;
+                }
+            }
+        }
+        (right, all)
+    };
+    let check = &check;
+    std::thread::scope(|scope| {
+        for size in PlanetSize::ALL {
+            let parts: Vec<_> = (0..2)
+                .map(|part| {
+                    scope.spawn(move || {
+                        let seeds = (part..60).step_by(2);
+                        seeds
+                            .map(|seed| check(size, seed))
+                            .fold((0, 0), |sum, found| (sum.0 + found.0, sum.1 + found.1))
+                    })
+                })
+                .collect();
+            scope.spawn(move || {
+                let found = parts.into_iter().map(|part| part.join().unwrap());
+                let (right, all) = found.fold((0, 0), |sum, part| (sum.0 + part.0, sum.1 + part.1));
+                // The rest is near borders, where kinds mix.
+                assert!(right * 100 > all * 85, "{size:?}: {right} of {all}");
+            });
+        }
+    });
+}
+
+#[test]
+fn a_place_on_the_edge_is_the_same_on_both_faces() {
+    for_each_size(|size| {
         let planet = Planet::new(9, size);
         let surface = planet.surface();
         let at = RegionId {
@@ -322,14 +395,6 @@ fn an_extended_face_shows_the_land_that_is_there() {
             x: 0,
             y: 0,
         };
-        let look = |x, y| surface.at(size.tile_centre(at, x, y).unwrap()).height;
-        for y in -reach..64 {
-            for x in -reach..64 {
-                let step = (look(x, y) - look(x + 1, y)).abs();
-                assert!(step < HEIGHT_PER_TILE * 2, "{size:?} {x} {y}: {step}");
-            }
-        }
-        // A place on the edge is the same on both faces.
         for along in 0..=REGION_SIZE as i32 {
             let there = size.neighbour(at, Side::Left).unwrap();
             assert_eq!(there.enters, Side::Up);
