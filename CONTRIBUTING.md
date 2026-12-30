@@ -23,7 +23,9 @@ godot --headless --path game --import
 tools/run_godot_checks.sh godot
 ```
 
-GitHub runs the same checks. New files named `*_tests.gd` in `game/scripts/tests/` are included automatically. The `CI passed` check must be green before a merge.
+GitHub runs the same checks on every pull request and reports them as `Quick checks passed`. New files named `*_tests.gd` in `game/scripts/tests/` are included automatically.
+
+The label `full build` also builds the game and starts it on every platform. Only that full run reports `CI passed`, which must be green before anything reaches `main`. Reviewed pull requests are usually merged together in one batch that has the label, so yours needs it only if it goes in alone, changes how the game is built, or someone wants to download its build.
 
 ## Review
 
