@@ -268,16 +268,33 @@ def colony_fortress_broken() -> Model:
     return m
 
 
+def door(m: Model, x: float, y: float, z: float, colour: str = "ASH_DARK") -> None:
+    """A door for people, who are 2.2 metres tall in the game: a frame, the door, a step and a hood."""
+    m.box((1.35, 0.22, 2.6), (x, y, z), "HULL", bevel=0.05)
+    m.box((0.98, 0.1, 2.32), (x, y - 0.12, z + 0.02), colour)
+    m.box((1.5, 0.6, 0.16), (x, y - 0.35, z), "HULL_DARK", bevel=0.04)
+    m.box((1.55, 0.6, 0.18), (x, y - 0.25, z + 2.6), "RUST", bevel=0.05)
+
+
 def bunkhouse(lit: bool = True) -> Model:
-    """A shared home for crews. Its shape is one long, low roof with a row of four doors, each under its own hood."""
-    m = Model("bunkhouse", FOLDER, 1200)
+    """A shared home for crews. Its shape is one long, low roof over a row of four doors, with bunks above them."""
+    m = Model("bunkhouse", FOLDER, 2500)
     m.base(7.7, 3.7, cut=0.3)
-    m.slab([(-0.8, 0.3), (1.6, 0.3), (1.6, 1.9), (0.8, 2.6), (0.0, 2.6), (-0.8, 2.2)], 7.2, (0, 0, 0), "HULL")
-    m.box((7.4, 0.7, 0.25), (0, 0.4, 2.5), "HULL_DARK")
+    m.slab([(-0.75, 0.3), (1.6, 0.3), (1.6, 3.9), (1.1, 4.5), (0.0, 4.7), (-0.95, 4.4), (-1.15, 4.0), (-1.15, 3.1), (-0.75, 3.0)], 7.2, (0, 0, 0), "HULL", bevel=0.08)
+    # Ribs over the roof, where the parts of the hull join.
+    for x in (-3.5, -1.8, 0, 1.8, 3.5):
+        m.slab([(1.5, 0.3), (1.72, 0.3), (1.72, 3.95), (1.17, 4.62), (0.0, 4.83), (-1.02, 4.52), (-1.27, 4.05), (-1.27, 3.05), (-1.1, 3.05), (-1.1, 4.0), (0, 4.6), (1.1, 4.4), (1.5, 3.8)],
+               0.28, (x, 0, 0), "HULL_DARK")
     for step in range(4):
         x = -2.7 + step * 1.8
-        m.box((1.2, 1.1, 1.9), (x, -1.1, 0.3), "HULL", top="RUST", bevel=0.08)
-        m.box((0.75, 0.1, 1.35), (x, -1.67, 0.32), lamp(lit and step == 1))
+        door(m, x, -0.78, 0.3)
+        m.box((0.95, 0.1, 0.5), (x, -1.2, 3.36), lamp(lit and step == 1))
+    # Air for everybody: two fans, a pipe and a mast.
+    for x in (-0.9, 0.9):
+        m.box((1.1, 1.0, 0.45), (x, 0.55, 4.45), "HULL_DARK")
+        m.drum(0.38, 0.16, (x, 0.55, 4.9), "ASH_DARK", sides=10)
+    m.tube([(3.0, 0.6, 4.4), (3.0, 0.6, 5.0), (3.0, 1.75, 5.0), (3.0, 1.75, 0.3)], 0.13, "RUST", sides=6)
+    m.drum(0.05, 1.6, (-3.0, 0.7, 4.4), "HULL_DARK", sides=5)
     return m
 
 
@@ -285,7 +302,7 @@ def bunkhouse_broken() -> Model:
     """One end is crushed. The doors at the other end still stand."""
     m = bunkhouse(lit=False)
     m.name = "bunkhouse_broken"
-    cut(m, (0, 0, 1.9), (0.42, -0.1, 1))
+    cut(m, (0, 0, 3.2), (0.7, -0.1, 1))
     m.rubble([(2.6, 0.6, 1.4), (1.2, 0.2, 1.1)], "HULL_DARK", z=0.5)
     m.rubble([(3.0, -1.0, 1.1)], "RUST", z=0.4)
     return m
@@ -293,15 +310,21 @@ def bunkhouse_broken() -> Model:
 
 def house(lit: bool = True) -> Model:
     """A family home. Its shape is a small cabin with a steep roof, a fat chimney at its side and one big, warm window."""
-    m = Model("house", FOLDER, 1200)
+    m = Model("house", FOLDER, 2500)
     m.base(3.7, 3.7, cut=0.5)
-    m.slab([(-1.3, 0.3), (1.1, 0.3), (1.1, 1.7), (-0.1, 3.1), (-1.3, 1.7)], 2.5, (0, 0.3, 0), "HULL", along="y")
+    m.slab([(-1.4, 0.3), (1.15, 0.3), (1.15, 2.8), (-0.12, 4.5), (-1.4, 2.8)], 2.4, (0, 0.35, 0), "HULL", along="y", bevel=0.06)
     for side in (-1, 1):
-        m.slab([(-0.1, 3.0), (-0.1, 3.3), (-0.1 + side * 1.55, 1.75), (-0.1 + side * 1.55, 1.45)], 3.0, (0, 0.2, 0), "HULL", along="y")
-    m.slab([(-0.55, 2.85), (0.35, 2.85), (-0.1, 3.42)], 3.15, (0, 0.2, 0), "RUST", along="y")
-    m.box((0.75, 0.9, 3.5), (1.42, 0.7, 0.3), "RUST", top="ASH_DARK", narrow=(0.8, 0.8))
-    m.box((1.3, 0.12, 0.9), (0.2, -1.0, 0.75), lamp(lit))
-    m.box((0.6, 0.12, 1.2), (-0.85, -1.0, 0.32), "ASH_DARK")
+        m.slab([(-0.12, 4.42), (-0.12, 4.7), (-0.12 + side * 1.68, 2.62), (-0.12 + side * 1.62, 2.4)], 2.95, (0, 0.28, 0), "HULL", along="y", bevel=0.05)
+        for y in (-0.7, 0.35, 1.4):
+            m.tube([(-0.12 + side * 0.12, y, 4.62), (-0.12 + side * 1.6, y, 2.72)], 0.07, "HULL_DARK", sides=4)
+    m.slab([(-0.55, 4.2), (0.31, 4.2), (-0.12, 4.86)], 3.1, (0, 0.28, 0), "RUST", along="y", bevel=0.06)
+    m.box((0.75, 0.9, 4.5), (1.42, 0.8, 0.3), "RUST", narrow=(0.8, 0.8))
+    m.drum(0.22, 0.3, (1.42, 0.8, 4.8), "ASH_DARK", sides=8)
+    m.box((1.35, 0.16, 1.3), (0.42, -0.86, 1.1), "HULL_DARK", bevel=0.04)
+    m.box((1.12, 0.1, 1.06), (0.42, -0.96, 1.22), lamp(lit))
+    m.box((0.06, 0.08, 1.06), (0.42, -1.02, 1.22), "HULL_DARK")
+    door(m, -0.85, -0.85, 0.3)
+    m.drum(0.3, 0.9, (-1.45, 1.55, 0.3), "HULL_DARK", sides=8)
     return m
 
 
@@ -309,7 +332,7 @@ def house_broken() -> Model:
     """Half the roof is gone, and the chimney lies across the yard."""
     m = house(lit=False)
     m.name = "house_broken"
-    cut(m, (0.3, 0, 2.35), (1, -0.1, 1))
+    cut(m, (0.3, 0, 3.2), (1, -0.1, 1))
     m.box((0.7, 1.9, 0.6), (0.7, -1.2, 0.3), "RUST", turn=65)
     m.rubble([(1.2, 0.2, 0.9), (0.1, 0.4, 0.9)], "HULL_DARK", z=0.6)
     return m
