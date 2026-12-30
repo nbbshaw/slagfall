@@ -3,10 +3,8 @@ extends Node3D
 ## Test versions of slag landing, its crater and its cooling. Draws only what it is told.
 ##
 ## Impacts run in real time, so they look the same at every game speed and finish
-## while paused.
-
-## Shows the same facts without flashes, flying pieces or anything that spreads.
-var reduced_motion := false
+## while paused. Motion.reduced shows the same facts without flashes, flying pieces or
+## anything that spreads.
 
 const MOST_CRATERS := 128
 const MOST_PARTICLES := 200
@@ -52,12 +50,13 @@ func clear() -> void:
 
 
 ## Slag of size 1 to 3 has reached the ground. `reach` is its exact blast radius in metres,
-## because players read the ring as the edge of the blast.
+## because players read the ring as the edge of the blast. 0 draws no ring.
 func land(at: Vector3, size: int, reach: float) -> void:
 	_add_crater(at, size)
 	var impact := _new_impact(at, size)
-	_add_ring(impact, &"ring", reach)
-	if reduced_motion:
+	if reach > 0.0:
+		_add_ring(impact, &"ring", reach)
+	if Motion.reduced:
 		_add_still_smoke(impact, size)
 		return
 	if FlashLimit.allow():
@@ -73,7 +72,7 @@ func stop(at: Vector3, size: int, shield_at: Vector3, shield_radius: float) -> v
 	var height := sqrt(maxf(shield_radius * shield_radius - aside * aside, 0.0))
 	var impact := _new_impact(at + Vector3.UP * height, size)
 	_add_ring(impact, &"shield_ring", 2.0 + 2.0 * size)
-	if reduced_motion:
+	if Motion.reduced:
 		return
 	if FlashLimit.allow():
 		_add_flash(impact, &"shield_flash", size)
@@ -100,7 +99,7 @@ func _drop_crust(piles: Array) -> void:
 	var heats: Dictionary[int, int] = {}
 	for pile: Dictionary in piles:
 		heats[pile.id] = pile.heat
-		if not reduced_motion and pile.heat < _heats.get(pile.id, 0):
+		if not Motion.reduced and pile.heat < _heats.get(pile.id, 0):
 			_add_crust(pile)
 	_heats = heats
 
@@ -135,7 +134,7 @@ func _new_impact(at: Vector3, size: int) -> Node3D:
 	streak.scale = Vector3(width, 1.0, width)
 	impact.add_child(streak)
 	var life := impact.create_tween()
-	if reduced_motion:
+	if Motion.reduced:
 		life.tween_interval(STILL_SECONDS)
 	else:
 		# It thins out where it hangs.
@@ -163,7 +162,7 @@ func _add_ring(impact: Node3D, shape: StringName, reach: float) -> void:
 	ring.position.y = RING_HEIGHT
 	impact.add_child(ring)
 	var full := Vector3(reach, 1.0, reach)
-	if reduced_motion:
+	if Motion.reduced:
 		ring.scale = full
 		return
 	var sweep := ring.create_tween()

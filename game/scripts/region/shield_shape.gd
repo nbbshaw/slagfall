@@ -6,12 +6,15 @@ const HEIGHT := 0.3
 
 var ring := Shapes.shape(Shapes.ring_mesh(3.0, 3.8), Palette.LAMP)
 
+## In metres.
+var radius := 0.0
+
 var _dome: MeshInstance3D
 var _label := MapLabel.new("", 12.0)
 
 
 func _init(shield: Dictionary) -> void:
-	var radius: float = shield.radius / Ground.UNITS_PER_METRE
+	radius = shield.radius / Ground.UNITS_PER_METRE
 	var half := SphereMesh.new()
 	half.radius = radius
 	half.height = radius

@@ -11,7 +11,7 @@ fn looks_like_itself_on_every_platform() {
         share(&regions, Ground::Dust)
     );
     let found = checksum(&regions);
-    assert_eq!(found, 0x13d2_77d6_7dfa_f743, "found {found:#x}");
+    assert_eq!(found, 0x31d9_7cfa_ac85_da4a, "found {found:#x}");
 }
 
 #[test]

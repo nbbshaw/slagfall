@@ -36,8 +36,24 @@ layout_mode = 2
 custom_minimum_size = Vector2(280, 72)
 horizontal_scroll_mode = 0
 
-[node name="ReportText" type="Label" parent="Lines/ReportScroll"]
-unique_name_in_owner = true
+[node name="Words" type="VBoxContainer" parent="Lines/ReportScroll"]
 layout_mode = 2
 size_flags_horizontal = 3
+mouse_filter = 1
+
+[node name="StoryAbove" type="Label" parent="Lines/ReportScroll/Words"]
+unique_name_in_owner = true
+layout_mode = 2
+visible = false
+autowrap_mode = 3
+
+[node name="ReportText" type="Label" parent="Lines/ReportScroll/Words"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+
+[node name="StoryBelow" type="Label" parent="Lines/ReportScroll/Words"]
+unique_name_in_owner = true
+layout_mode = 2
+visible = false
 autowrap_mode = 3
