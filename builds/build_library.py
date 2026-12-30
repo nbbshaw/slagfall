@@ -80,11 +80,14 @@ def build_name() -> str:
     def git(*arguments: str) -> str:
         return subprocess.run(["git", *arguments], cwd=ROOT, check=True, capture_output=True, text=True).stdout.strip()
 
+    if not (ROOT / ".git").exists():
+        return "local"
     try:
         changed = git("status", "--porcelain", "--", "crates", "Cargo.toml", "Cargo.lock")
         return git("rev-parse", "HEAD") + ("-changed" if changed else "")
-    except (OSError, subprocess.CalledProcessError):
-        return "local"
+    except (OSError, subprocess.CalledProcessError) as error:
+        # Two builds that are both called "local" would open each other's saves.
+        sys.exit(f"Git cannot name the commit: {getattr(error, 'stderr', None) or error}")
 
 
 def build(name: str, release: bool) -> None:
