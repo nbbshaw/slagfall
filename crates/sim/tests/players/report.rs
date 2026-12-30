@@ -6,10 +6,10 @@ use serde_json::{Map, Value};
 use slagfall_planet::{Region, RegionPos};
 use slagfall_sim::Rules;
 
-use super::{Calm, Causes, Plan, Run, Shelter, play};
+use super::{Calm, Causes, Move, Plan, Run, Shelter, play};
 use crate::shipped::{content, shipped_rules};
 
-const PLAYERS: [(Plan, &str); 8] = [
+const PLAYERS: [(Plan, &str); 9] = [
     (Plan::ABSENT, "Does nothing"),
     (Plan::CAREFUL, "Always shelters"),
     (Plan::WATCHFUL, "Shelters when in reach"),
@@ -17,6 +17,7 @@ const PLAYERS: [(Plan, &str); 8] = [
     (Plan::SIZE_ONLY, "Shelters while larger slag is coming"),
     (Plan::BOLD, "Never shelters"),
     (Plan::GREEDY, "Never shelters or repairs"),
+    (Plan::GUARDING, "Always shelters, moves its shield"),
     (Plan::EVERYTHING, "Makes every choice"),
 ];
 
@@ -25,10 +26,11 @@ const READERS: [Plan; 2] = [Plan::WATCHFUL, Plan::SELECTIVE];
 
 /// Players who do well in different ways. Each choice is judged by every one of them that makes
 /// it, because a single player may make it badly.
-const JUDGES: [Plan; 4] = [
+const JUDGES: [Plan; 5] = [
     Plan::CAREFUL,
     Plan::WATCHFUL,
     Plan::SIZE_ONLY,
+    Plan::GUARDING,
     Plan::EVERYTHING,
 ];
 
@@ -42,7 +44,7 @@ const CHOICES: [Choice; 5] = [
         plan.builds = false
     }),
     ("Moving a shield", Some(|run| run.moved), |plan| {
-        plan.moves = false
+        plan.moves = Move::Never
     }),
     ("Repairing", None, |plan| plan.repairs = false),
     ("Sheltering", None, |plan| plan.shelter = Shelter::Never),
@@ -496,12 +498,18 @@ fn ask(set: &Played) -> Vec<(&'static str, bool, String)> {
         0.0
     };
 
-    let unused: Vec<&str> = CHOICES
+    let unused: Vec<String> = CHOICES
         .iter()
         .filter(|(.., give_up)| {
             !judges(*give_up).any(|(with, without)| is_missed(set.of(with), set.of(without)))
         })
-        .map(|(name, ..)| *name)
+        .map(|(name, _, give_up)| {
+            let players = match judges(*give_up).count() {
+                1 => "the only player who makes it".to_owned(),
+                many => format!("any of the {many} players who make it"),
+            };
+            format!("{} is not missed by {players}.", *name)
+        })
         .collect();
 
     let runs = || {
@@ -545,10 +553,7 @@ fn ask(set: &Played) -> Vec<(&'static str, bool, String)> {
             if unused.is_empty() {
                 "The table of choices has the details.".to_owned()
             } else {
-                format!(
-                    "Missed by none: {}. The table of choices has the details.",
-                    unused.join(", ").to_lowercase()
-                )
+                format!("{} The table of choices has the details.", unused.join(" "))
             },
         ),
         (

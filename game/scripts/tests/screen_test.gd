@@ -26,6 +26,14 @@ func open_game() -> void:
 	tree.root.size = Vector2i(1280, 720)
 	_main = load("res://scenes/main.tscn").instantiate()
 	tree.root.add_child(_main)
+	if _main.screen is RegionScreen:
+		_find_parts()
+	await tree.process_frame
+	await tree.process_frame
+
+
+## Finds the parts of the region screen that is open now.
+func _find_parts() -> void:
 	screen = _main.screen
 	hud = screen.get_node("Hud")
 	orders = screen.get_node("Orders")
@@ -34,8 +42,6 @@ func open_game() -> void:
 	play_log.folder = LOG_FOLDER
 	_sim = screen.get_node("SimLink")
 	_camera = screen.get_node("MapCamera")
-	await tree.process_frame
-	await tree.process_frame
 
 
 func close_game() -> void:

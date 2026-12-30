@@ -1,0 +1,79 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/menu/main_menu.gd" id="main_menu"]
+[ext_resource type="Script" path="res://scripts/ui/safe_area.gd" id="safe_area"]
+[ext_resource type="Script" path="res://scripts/ui/centred_column.gd" id="centred_column"]
+
+[node name="MainMenu" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("main_menu")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.17, 0.18, 0.2, 1)
+
+[node name="SafeArea" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("safe_area")
+
+[node name="Column" type="Control" parent="SafeArea"]
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("centred_column")
+
+[node name="Scroll" type="ScrollContainer" parent="SafeArea/Column"]
+layout_mode = 0
+follow_focus = true
+horizontal_scroll_mode = 0
+
+[node name="Rows" type="VBoxContainer" parent="SafeArea/Column/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="Name" type="Label" parent="SafeArea/Column/Scroll/Rows"]
+layout_mode = 2
+theme_type_variation = &"GameTitleLabel"
+text = "menu.title"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="NewRun" type="Button" parent="SafeArea/Column/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(240, 48)
+size_flags_horizontal = 4
+text = "menu.new_run"
+
+[node name="Settings" type="Button" parent="SafeArea/Column/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(240, 48)
+size_flags_horizontal = 4
+text = "menu.settings.title"
+
+[node name="Credits" type="Button" parent="SafeArea/Column/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(240, 48)
+size_flags_horizontal = 4
+text = "menu.credits.title"
+
+[node name="Quit" type="Button" parent="SafeArea/Column/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(240, 48)
+size_flags_horizontal = 4
+text = "menu.quit"

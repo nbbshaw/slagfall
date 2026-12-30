@@ -18,6 +18,8 @@ const LEAST_TOP := 48.0
 @onready var orders: OrderBar = %OrderBar
 @onready var pace: PaceBar = %PaceBar
 @onready var setup: SetupPanel = %SetupPanel
+@onready var targets: TargetList = %TargetList
+@onready var _open_list: Button = %OpenList
 
 var _running := false
 
@@ -32,6 +34,10 @@ func _ready() -> void:
 	pace.speed_pressed.connect(speed_pressed.emit)
 	pace.more_toggled.connect(_show_setup)
 	orders.cancel_pressed.connect(cancel_pressed.emit)
+	_open_list.pressed.connect(targets.open)
+	targets.visibility_changed.connect(_share_screen)
+	targets.resized.connect(_share_screen)
+	targets.closed.connect(_leave_list)
 	pace.open_more(true)
 	for part: Control in [_order_scroll, _controls, notice]:
 		part.minimum_size_changed.connect(_share_height)
@@ -46,6 +52,7 @@ func show_new_run() -> void:
 	_running = true
 	notice.hide()
 	report.hide()
+	targets.start_run()
 	pace.open_more(false)
 	_show_setup(false)
 
@@ -53,6 +60,9 @@ func show_new_run() -> void:
 func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	status.show_snapshot(snapshot, steps_per_second)
 	orders.show_snapshot(snapshot)
+	targets.show_snapshot(snapshot, steps_per_second)
+	targets.show_phase(status.phase_text())
+	_open_list.visible = AccessOptions.wants_map_list()
 
 
 func show_pace(running: bool, paused: bool, speed: int) -> void:
@@ -82,3 +92,19 @@ func _show_setup(on: bool) -> void:
 	orders.visible = _running and not on
 	if on:
 		setup_opened.emit()
+
+
+## On a small screen, the list takes the place of everything else.
+func _share_screen() -> void:
+	_rows.visible = not (targets.visible and targets.covers_screen())
+
+
+## Gives someone with a screen reader a place on the screen again. For others, a button with
+## focus would take Space away from pause.
+func _leave_list() -> void:
+	if AccessOptions.has_screen_reader():
+		_place_after_list().grab_focus()
+
+
+func _place_after_list() -> Button:
+	return report.button if report.visible and report.is_run_over() else _open_list

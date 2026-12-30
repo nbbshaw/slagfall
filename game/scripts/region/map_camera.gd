@@ -204,12 +204,13 @@ func _height_to_clear_hills() -> float:
 	return maxf(hills - room, 0.0)
 
 
-## Whether keys go to a control, such as the seed box or a button reached with Tab. A
-## screen reader always keeps one in focus, so then only typing counts.
+## Whether keys go to a control, such as the seed box, a button reached with Tab or the list
+## of map targets. A screen reader always keeps something in focus, so then only controls
+## that use the arrow keys count.
 func _keys_are_busy() -> bool:
 	var focused := get_viewport().gui_get_focus_owner()
-	return focused is LineEdit or (
-			focused != null and DisplayServer.accessibility_screen_reader_active() != 1)
+	return focused != null and (focused.focus_mode == Control.FOCUS_ALL
+			or DisplayServer.accessibility_screen_reader_active() != 1)
 
 
 func _is_emulated(event: InputEvent) -> bool:

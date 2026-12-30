@@ -90,6 +90,21 @@ func test_places_by_key() -> void:
 	_check(not cross.visible, "a touch takes the cross away")
 
 
+func test_list_and_keys() -> void:
+	_new_paused_run()
+	await tree.process_frame
+	orders.toggle_crew(1)
+	hud.targets.open()
+	await tree.process_frame
+	var place := _camera.position
+	await _hold(KEY_DOWN)
+	_check(_camera.position == place, "arrows move through the open list, not the map")
+	await _press_key(KEY_ESCAPE)
+	_check(not hud.targets.visible and orders.chosen_crew() == 1, "Escape closes the list and keeps the crew")
+	await _hold(KEY_DOWN)
+	_check(_camera.position != place, "arrows move the map again")
+
+
 func test_right_click() -> void:
 	_new_paused_run()
 	await tree.process_frame

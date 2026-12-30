@@ -8,7 +8,7 @@ The game shows one screen at a time. `game/scenes/main.tscn` only switches betwe
 | The region screen, with its map, panels and orders | `game/scenes/region/`, `game/scripts/region/` |
 | The planet as a globe, and the zoom into a region. Nothing opens it before milestone 3 | `game/scenes/globe/`, `game/scripts/globe/` |
 | What every screen shares: theme, safe area, text size, motion | `game/scenes/ui/`, `game/scripts/ui/` |
-| The settings screen and its Sound section | `game/scenes/menu/`, `game/scripts/menu/` |
+| The main menu, settings, credits and the question before leaving a run | `game/scenes/menu/`, `game/scripts/menu/` |
 | Playing by keyboard, changing keys | `game/scenes/keys/`, `game/scripts/keys/` |
 | Words | `game/text/` |
 | Tests | `game/scripts/tests/` |
@@ -31,7 +31,7 @@ Only `sim_link.gd` talks to the Rust simulation. Game rules stay in Rust.
 
 ## Add a setting
 
-The settings screen lies on top of the open screen, which waits beneath it. A screen opens it by sending a signal `settings_wanted`. Nothing sends one yet, because the settings stay out of the first playtest. A screen that has something to stop meanwhile has a method `cover(on: bool)`, as `region_screen.gd` does.
+The settings screen lies on top of the open screen, which waits beneath it. A screen opens it by sending a signal `settings_wanted`. A screen that has something to stop meanwhile has a method `cover(on: bool)`, as `region_screen.gd` does.
 
 1. Make one scene for your section, a `VBoxContainer`. It shows, saves and applies its own values. The screen adds the heading and the scrolling.
 2. Add one line to `SECTIONS` in `settings_screen.gd`.
@@ -39,6 +39,14 @@ The settings screen lies on top of the open screen, which waits beneath it. A sc
 4. Give the script a static `apply_saved(tree)` that puts the saved values into effect, and call it at the top of `_ready` in `main.gd`.
 
 Here, controls use the normal focus mode "All", so that arrow keys and Tab reach them.
+
+## The menu
+
+`Main.with_menu` decides whether the game starts on the menu, and whether More has buttons for the settings and the menu. It is off for the first playtests.
+
+A page that lies on top of a screen inherits `overlay_screen.tscn`, which has the title, the Back button, scrolling and Android's back button. Put its controls in `%Content`.
+
+The credits read `game/CREDITS.csv` and ask Godot for its own parts, so a new asset needs nothing more. A new Rust library needs a line in `credits_screen.gd`, and a test fails without it.
 
 ## Add something to choose on the map
 

@@ -40,6 +40,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if event.ctrl_pressed or event.meta_pressed or event.alt_pressed or not event.is_pressed() or event.is_echo():
 		return
 	if event.is_action_pressed(&"cancel"):
+		# The open list closes itself.
+		if hud.targets.visible:
+			return
 		hud.cancel_pressed.emit()
 	elif event.is_action_pressed(&"pause"):
 		hud.pause_pressed.emit()
