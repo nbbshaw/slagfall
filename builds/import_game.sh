@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Import the game's files into Godot. If Godot crashes on GitHub, show where, then fail.
-# Godot 4.8 sometimes aborts at the end of an import, and nobody has seen it anywhere else yet.
+# Godot 4.8 can corrupt its memory when it imports several text tables at once, so the project imports with one thread:
+# https://github.com/godotengine/godot/issues/125712
 # Usage: builds/import_game.sh <godot program>
 set -euo pipefail
 

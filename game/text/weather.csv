@@ -1,0 +1,17 @@
+keys,?plural,en,_notes
+weather.acid_fog.forecast,,Acid fog comes with fall {fall}.,Shown from the calm before the fall before it.
+weather.acid_fog.here,,Acid fog is here.,
+weather.acid_fog.effect,,Crews outside lose {damage} health a second. The shelter and working shields keep it out.,After either of the two lines above.
+weather.acid_fog.harm,,Crews outside lose {damage} health a second.,Takes the place of the line above on screen once the fog is here.
+weather.acid_fog.danger,weather.acid_fog.danger.many,{crews} can last {seconds} more seconds in the fog.,{crews} is one name or a list from screen.list.names.
+,,{crews} can last {seconds} more seconds in the fog.,
+weather.acid_fog.down,weather.acid_fog.down.many,The fog brought {crews} down.,{crews} is one name or a list from screen.list.names.
+,,The fog brought {crews} down.,
+weather.acid_fog.crew,,{crew} can last about {seconds} more seconds in the fog.,In the list of the map.
+weather.acid_fog.place,,The fog hurts crews here.,In the list of the map.
+weather.acid_fog.place_covered,,A working shield keeps the fog out here.,In the list of the map.
+weather.acid_fog.report_down,weather.acid_fog.report_down.many,Acid fog brought {crews} down.,In the report after a fall. {crews} is one name or a list from screen.list.names.
+,,Acid fog brought {crews} down.,
+weather.acid_fog.report_hurt,weather.acid_fog.report_hurt.many,Acid fog hurt {crews}.,In the report after a fall. {crews} is one name or a list from screen.list.names.
+,,Acid fog hurt {crews}.,
+weather.seconds,,{crew}: {seconds} s,Over a crew in the fog: its number and the seconds it can stay there. Keep it as short as you can.
