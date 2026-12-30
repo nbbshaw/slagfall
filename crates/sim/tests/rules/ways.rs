@@ -52,13 +52,18 @@ fn the_route_holds_only_the_lines_still_ahead() {
     give(&mut sim, to(1, BEHIND_CLIFF));
     let start = sim.snapshot().crews.swap_remove(0).route;
     let mut lines = start.len();
+    let mut seen = vec![lines];
     while lines > 0 {
         run(&mut sim, 1);
         let crew = sim.snapshot().crews.swap_remove(0);
         assert!(crew.route.len() <= lines);
         lines = crew.route.len();
         assert_eq!(crew.route, start[start.len() - lines..]);
+        seen.push(lines);
     }
+    seen.dedup();
+    let each: Vec<usize> = (0..=start.len()).rev().collect();
+    assert_eq!(seen, each, "every corner takes one line off");
     let there = sim.snapshot().crews.swap_remove(0);
     assert_eq!((there.x, there.y), BEHIND_CLIFF);
 }
