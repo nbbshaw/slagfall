@@ -1,0 +1,16 @@
+keys,?plural,en,_notes
+scouting.seen,,Region seen: {percent}%,How much of the ground the crews have seen so far.
+scouting.goal,,Goal: {percent}%,How much of the ground must be seen. Below the line that says how much has been.
+scouting.goal_reached,,Goal of {percent}% reached,Enough of the ground has been seen.
+scouting.slag,,Next fall: {total} slag,"All the slag in the next fall. {total} counts small slag as 1, medium as 2 and large as 3."
+scouting.hidden,scouting.hidden.many,{count} landing zone is out of sight,A place where slag will land on ground that nobody has seen. It cannot harm anything of the player's.
+,,{count} landing zones are out of sight,
+scouting.zone_in_view,,Another landing zone is now in view.,A message during a warning or a fall.
+scouting.landed_unseen,,Slag came down out of sight. A crew can go and find it.,A message during a fall.
+scouting.found,,Found,"Rises over metal on the map that a crew has just found. At most two short words."
+scouting.rare_found,,Found slag with {rare} rare metal.,A message when a crew finds hot slag.
+scouting.unseen_place,,Nobody has seen this ground yet.,In the list of the map. Said of a place on open ground.
+scouting.report.unseen,scouting.report.unseen.many,{count} piece of slag came down out of sight.,A line in the report after a fall.
+,,{count} pieces of slag came down out of sight.,
+scouting.report.seen,,You saw {percent}% of the region.,A line in the report at the end of a run.
+screen.refused.not_seen,,Nobody has seen that ground yet. Send a crew there first.,Why an order was refused.

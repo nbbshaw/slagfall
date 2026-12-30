@@ -19,7 +19,8 @@ impl Random {
         Self(mixed ^ (1 << 63) ^ key)
     }
 
-    /// Weather has sequences of its own, so switching it on changes no forecast.
+    /// Which falls have weather. The constant keeps this from repeating what the forecast of the
+    /// same fall rolls.
     pub(crate) fn for_weather(seed: u64, fall: u32) -> Self {
         Self::for_fall(seed ^ 0x7765_6174_6865_7221, fall)
     }
