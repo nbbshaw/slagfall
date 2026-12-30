@@ -322,6 +322,15 @@ fn a_crew_that_finishes_during_a_warning_goes_to_shelter() {
 }
 
 #[test]
+fn a_crew_that_finishes_during_a_fall_goes_to_shelter() {
+    let (sim, events) = after_work(FALL_AT, true);
+    assert_eq!(sim.snapshot().phase, Phase::Fall);
+    let seeks = |event: &EventKind| matches!(event, EventKind::CrewSeeksShelter { crew: 1, .. });
+    assert!(events.iter().any(seeks), "{events:?}");
+    assert_eq!(sim.snapshot().crews[0].task, TaskKind::Shelter);
+}
+
+#[test]
 fn a_crew_that_finishes_waits_where_it_is_in_calm_or_with_the_rule_off() {
     for (step, on) in [(0, true), (SALVAGE_AT, true), (WARNING_AT, false)] {
         let (sim, events) = after_work(step, on);

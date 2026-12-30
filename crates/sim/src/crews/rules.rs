@@ -21,6 +21,10 @@ pub struct CrewRules {
     /// itself. It waits where it is if this is left out.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub shelter_after_work: bool,
+    /// Whether crews go round cliffs and molten slag. Off while it is left out: they then walk
+    /// straight over everything.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub walk_around: bool,
     pub start: Vec<CrewStart>,
 }
 

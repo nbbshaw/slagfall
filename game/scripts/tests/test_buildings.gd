@@ -323,6 +323,12 @@ func test_fits_phones() -> void:
 				await _open(what)
 				await _frames(14)
 				await _check_fit("%s at %s, %d%% text" % [what, size, factor * 100], factor == 1.0)
+				if what == "a building":
+					var before := _control("RemoveBuilding").get_global_rect()
+					_feature()._press_remove()
+					await _frames(14)
+					_check(_control("RemoveBuilding").get_global_rect() == before,
+							"Remove stays where it was at %s, %d%% text" % [size, factor * 100])
 	TextSize.apply(tree, 1.0)
 	area.on_phone = false
 	area.clear_part = was_clear
@@ -362,6 +368,8 @@ func _check_fit(when: String, whole: bool) -> void:
 		var rect := part.get_global_rect()
 		_check(rect.size.x >= 48 and (part is not Button or rect.size.y >= 48), "%s is finger sized: %s" % [part.name, when])
 		_check(rect.position.x >= safe.position.x and rect.end.x <= safe.end.x, "%s is not cut off: %s" % [part.name, when])
+		# The rows around it grow with what is in them, so they do not tell.
+		_check(rect.size.x <= SafeArea.room(part).x + 1, "%s is no wider than the screen: %s" % [part.name, when])
 		if whole and "a building" in when:
 			_check(is_equal_approx(rect.position.y, panel.global_position.y), "its parts share a line: " + when)
 		if rect.size.y <= scroll.size.y:

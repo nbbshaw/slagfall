@@ -5,14 +5,9 @@ name: Apple builds
 on:
   push:
     branches: [main]
+  # Only with the label "full build". See ci.yml.
   pull_request:
-    paths:
-      - .github/workflows/apple.yml
-      - builds/**
-      - crates/bridge/**
-      - game/export_presets.cfg
-      - game/slagfall.gdextension
-      - rust-toolchain.toml
+    types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
 
 permissions:
@@ -20,12 +15,14 @@ permissions:
 
 concurrency:
   # Merges come faster than hosted Macs. On main, a started run finishes, and only the newest one waits.
-  group: apple-${{ github.ref }}
+  # Other labels start a run that does nothing, and it must not cancel a real one.
+  group: apple-${{ github.ref }}${{ (github.event.action == 'labeled' && github.event.label.name != 'full build') && github.run_id || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   library:
     name: Library (Mac and iPhone)
+    if: ${{ !(github.event.action == 'labeled' && github.event.label.name != 'full build') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full build')) }}
     runs-on: macos-26
     timeout-minutes: 30
     steps:

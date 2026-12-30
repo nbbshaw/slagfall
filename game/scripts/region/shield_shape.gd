@@ -3,6 +3,8 @@ extends Node3D
 ## A shield: a clear dome while it works, and only its outline while it does not.
 
 const HEIGHT := 0.3
+## How wide the post is at its foot, from its middle.
+const POST := 1.6
 
 var ring := LandMarking.ring(3.0, 3.8, Palette.LAMP)
 
@@ -31,7 +33,7 @@ func _init(shield: Dictionary) -> void:
 	add_child(edge)
 	var post := CylinderMesh.new()
 	post.top_radius = 0.8
-	post.bottom_radius = 1.6
+	post.bottom_radius = POST
 	post.height = 4.0
 	var stand := Shapes.shape(post, Palette.HULL, true)
 	stand.position.y = post.height / 2.0
