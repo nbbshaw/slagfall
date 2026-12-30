@@ -150,16 +150,25 @@ func test_repair() -> void:
 	_check(_hints._mark.position.is_equal_approx(Ground.to_world(8192, 6000)), "the damaged shield is pointed out")
 	_advance(20.1)
 	await tree.process_frame
-	_check(_words() == "Choose a crew, then tap the shield.", "words: " + _words())
+	_check(_words() == "Choose a crew, then press Repair shield.", "words: " + _words())
 	orders.toggle_crew(1)
 	await tree.process_frame
-	_check(_words() == "Tap the shield to repair it.", "with a crew chosen: " + _words())
+	_check(_words() == "Press Repair shield.", "with a crew chosen: " + _words())
+	_check(_glows("RepairShield") and not _hints._mark.visible,
+			"the button is pointed out, because a tap on a shield at the pad shelters the crew")
+	(hud.orders.get_node("%RepairShield") as Button).pressed.emit()
+	_check(_fake.command.get("type") == "repair_shield",
+			"and pressing it orders the repair")
 	_fake.state.metal = 0
 	_look()
 	await tree.process_frame
 	_check(_words() == "" and not _hints._mark.visible, "not without metal")
 	_say_event("crew_ordered", {"crew": 1, "task": "repair_shield", "x": 1, "y": 1})
 	_check(Lessons.knows("repair"), "one repair is enough")
+	_fake.state.metal = 10
+	_look()
+	await tree.process_frame
+	_check(not _glows("RepairShield"), "and the button stops glowing")
 
 
 func test_moving_a_shield() -> void:
