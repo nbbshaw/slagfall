@@ -43,8 +43,8 @@ fn mound(square: i64) -> i64 {
 
 impl Land for FungusForest {
     fn height(&self, spot: &Spot) -> i64 {
-        let nearest = self.mounds.around(spot.point).map(square).into_iter().min();
-        let land = spot.hills / 8 + spot.bumps / 2 + mound(nearest.unwrap_or(i64::MAX));
+        let nearest = self.mounds.nearest(spot.point, MOUND);
+        let land = spot.hills / 8 + spot.bumps / 2 + nearest.map_or(0, mound);
         // One more mound near the middle is always bare, so there is somewhere to land.
         let hash = spot
             .middle
