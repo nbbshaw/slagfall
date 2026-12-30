@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Draw the interface icons in the Slagfall palette.
+
+Run: python3 art-source/icons.py
+
+Writes one SVG file for each icon to game/art/icons/. Colours come from
+palette.gd by name, so run this again after changing one, and never edit the
+SVG files by hand.
+
+Every icon is drawn on a 32 by 32 grid. Its shapes stay 2 units from the edges, to
+leave room for a thick ASH_DARK outline around them all. The outline makes an icon
+show on dark panels, light buttons and the map.
+
+Show icons at 24 layout units or larger. Below that the puffs of smoke cannot be
+counted, and they are what tells the steps of heat apart without colour.
+"""
+
+import re
+from pathlib import Path
+
+ART = Path(__file__).resolve().parent.parent / "game" / "art"
+
+# A shape is a palette colour and an SVG path.
+Shapes = list[tuple[str, str]]
+
+# Where the puffs of smoke go, for each number of them.
+PUFFS = {0: [], 1: [(16, 7)], 2: [(10.5, 7), (21.5, 6)], 3: [(6, 8), (16, 5.5), (26, 8)]}
+
+
+def slag(glow: str, puffs: int) -> Shapes:
+    """A lump with a dark crust around its sides, a hot top, and one puff for each step of heat."""
+    smoke = [("HULL", f"M{x} {y}m-4 0l2-3.5h4l2 3.5-2 3.5h-4z") for x, y in PUFFS[puffs]]
+    return [
+        *smoke,
+        ("HULL_DARK", "M3 27v-5l5-5 8-2 8 2 5 5v5l-3 2H6z"),
+        (glow, "M3 22l5-5 8-2 8 2 5 5-6 1-3 4-4-3-5 2-3-3z"),
+    ]
+
+
+# Shapes run from back to front.
+ICONS: dict[str, Shapes] = {
+    # Upright, with a round helmet and a dark visor.
+    "crew": [
+        ("HULL_LIGHT", "M12 3h8l3 3v5l-3 3h-8l-3-3V6z"),
+        ("ASH_DARK", "M12 7h8v3.5h-8z"),
+        ("HULL_LIGHT", "M10 16h12l4 3v6h-4v4h-5v-4h-2v4h-5v-4H6v-6z"),
+    ],
+    # Three stacked bars.
+    "metal": [
+        ("HULL", "M11 7h10l2.5 8h-15z"),
+        ("HULL", "M4.5 18h9l2 9H2.5z"),
+        ("HULL", "M18.5 18h9l2 9h-13z"),
+    ],
+    # A tall cut crystal with one darker face.
+    "rare_metal": [
+        ("SLAG_CORE", "M16 2.5 24.5 11 21 26l-5 3.5L11 26 7.5 11z"),
+        ("HULL", "M16 13l8.5-2L21 26l-5 3.5z"),
+    ],
+    # A smooth dome over the post that makes it.
+    "shield": [
+        ("SHIELD", "M2.5 27V18a13.5 13.5 0 0 1 27 0v9h-4V18a9.5 9.5 0 0 0-19 0v9z"),
+        ("HULL", "M14 16h4l1.5 8h2.5v3H10v-3h2.5z"),
+    ],
+    # The number is the simulation's heat, as in the slag models.
+    "slag_heat_0": slag("RUST", 0),
+    "slag_heat_1": slag("SLAG_DULL", 1),
+    "slag_heat_2": slag("SLAG", 2),
+    "slag_heat_3": slag("SLAG_CORE", 3),
+}
+
+
+def draw(shapes: Shapes, palette: dict[str, str]) -> str:
+    edge = palette["ASH_DARK"]
+    lines = ['<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">']
+    outline = " ".join(path for _, path in shapes)
+    lines.append(f'<path d="{outline}" fill="{edge}" stroke="{edge}" stroke-width="3" stroke-linejoin="round"/>')
+    lines += [f'<path d="{path}" fill="{palette[colour]}"/>' for colour, path in shapes]
+    return "\n".join([*lines, "</svg>", ""])
+
+
+def main() -> None:
+    source = (ART / "palette.gd").read_text(encoding="utf-8")
+    palette = dict(re.findall(r'const (\w+) := Color\("(#\w{6})"\)', source))
+    folder = ART / "icons"
+    folder.mkdir(exist_ok=True)
+    for name, shapes in ICONS.items():
+        (folder / f"{name}.svg").write_text(draw(shapes, palette), encoding="utf-8", newline="\n")
+
+
+if __name__ == "__main__":
+    main()

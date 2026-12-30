@@ -86,6 +86,14 @@ All models share one small texture, `game/art/palette.png`. The script draws it 
 
 Each model has up to two materials. `paint` is lit normally. `glow` gives off its own light over a black base colour. The slag model comes in orange. For another step of heat, replace its `glow` material with one that glows in that step's colour. For cold slag, use one in `Palette.RUST` with no glow. Turning the glow off alone leaves slag black.
 
+## Icons
+
+The icons in `game/art/icons/` are for buttons and panels. [`icons.py`](icons.py) holds their shapes and draws them in the palette. Change the script and run `python3 art-source/icons.py`, never edit the SVG files by hand.
+
+- Show them at 24 layout units or larger. The puffs over hot slag must be easy to count, because they tell the steps of heat apart without colour.
+- Give each icon its own outline, and look at it in grey at 24 units before adding it.
+- Import them as `DPITexture`, which Godot redraws sharply at every screen scale. It does not work on 3D labels.
+
 ## Sound
 
 - Every event the simulation sends needs something the player can see or hear. An event with neither is a bug.
