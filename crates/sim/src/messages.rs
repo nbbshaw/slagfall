@@ -281,6 +281,8 @@ pub struct ZoneView {
     pub y: i32,
     pub radius: i32,
     pub likely_size: u32,
+    /// How far from where it lands slag of the likely size does harm.
+    pub blast_radius: i32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

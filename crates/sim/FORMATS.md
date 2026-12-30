@@ -69,7 +69,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 {"step":364,"type":"metal_gathered","crew":3,"pile":9,"x":12591,"y":10175,"metal":1,"rare_metal":0}
 {"step":754,"type":"crew_finished","crew":3,"reason":"pile_empty","x":12591,"y":10175}
 {"step":1500,"type":"phase_started","phase":"warning","fall":1,"ends_at_step":1950}
-{"step":1500,"type":"zone_forecast","zone":1,"x":8109,"y":8854,"radius":768,"likely_size":2}
+{"step":1500,"type":"zone_forecast","zone":1,"x":8109,"y":8854,"radius":768,"likely_size":2,"blast_radius":1024}
 {"step":1600,"type":"shield_placed","shield":1,"x":8620,"y":8120,"ready_at_step":1750}
 {"step":1750,"type":"shield_ready","shield":1,"x":8620,"y":8120}
 {"step":1957,"type":"slag_landed","zone":3,"pile":11,"x":7293,"y":6544,"size":2}
@@ -87,7 +87,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | Type | When |
 | --- | --- |
 | `phase_started` | `phase` is `calm`, `warning`, `fall` or `salvage`. `fall` counts from 1 and goes up when calm begins. The first calm has no event, because the game starts in it. |
-| `zone_forecast` | One for each landing zone, as the warning starts. `x` and `y` are the centre. |
+| `zone_forecast` | One for each landing zone, as the warning starts. `x` and `y` are the centre. The slag lands within `radius` of it, and hurts crews within `blast_radius` of where it lands if it is the likely size. So a crew is out of reach beyond the two added together, unless the slag turns out larger. |
 | `slag_landed` | Slag reached the ground and became `pile`. It lands somewhere inside its zone, and may be one size away from the forecast. The sizes always add up to the forecast total. |
 | `slag_cooled` | A pile is cold and its rare metal is gone. Piles emptied before that have no such event. |
 | `shield_placed` | A shield was built or moved. |
@@ -112,7 +112,7 @@ Reasons for `order_refused`: `wrong_step`, `run_over`, `outside_map`, `no_such_c
 A read-only picture for drawing. It never holds what the player should not know, such as where slag will really land. This example shows one crew, zone and pile of several.
 
 ```json
-{"seed":"-344","step":2100,"map_size":16384,"phase":"fall","fall":1,"last_fall":3,"phase_ends_at_step":2250,"outcome":null,"metal":315,"rare_metal":0,"shield_metal_cost":20,"shield_rare_metal_cost":10,"pad":{"x":8320,"y":8320,"radius":640,"health":150,"max_health":150},"shields":[{"id":1,"x":8620,"y":8120,"radius":1024,"health":20,"max_health":90,"ready_at_step":1750}],"crews":[{"id":1,"name":"Anvil","x":9546,"y":12496,"target_x":9549,"target_y":13837,"task":"gather","health":100,"max_health":100}],"zones":[{"zone":2,"x":7895,"y":7729,"radius":768,"likely_size":3}],"piles":[{"id":12,"x":10314,"y":14434,"size":2,"metal":20,"rare_metal":17,"heat_percent":81}]}
+{"seed":"-344","step":2100,"map_size":16384,"phase":"fall","fall":1,"last_fall":3,"phase_ends_at_step":2250,"outcome":null,"metal":315,"rare_metal":0,"shield_metal_cost":20,"shield_rare_metal_cost":10,"pad":{"x":8320,"y":8320,"radius":640,"health":150,"max_health":150},"shields":[{"id":1,"x":8620,"y":8120,"radius":1024,"health":20,"max_health":90,"ready_at_step":1750}],"crews":[{"id":1,"name":"Anvil","x":9546,"y":12496,"target_x":9549,"target_y":13837,"task":"gather","health":100,"max_health":100}],"zones":[{"zone":2,"x":7895,"y":7729,"radius":768,"likely_size":3,"blast_radius":1536}],"piles":[{"id":12,"x":10314,"y":14434,"size":2,"metal":20,"rare_metal":17,"heat_percent":81}]}
 ```
 
 - `seed` is a signed 64-bit number, the same one Godot passed in. It is text because some JSON readers round large numbers. The simulation and Planet use the same 64 bits as an unsigned number.

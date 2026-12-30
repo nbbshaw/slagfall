@@ -429,6 +429,7 @@ impl Sim {
             y: zone.centre.y,
             radius: self.rules.falls.zone_radius,
             likely_size: zone.likely_size,
+            blast_radius: zone.likely_size as i32 * self.rules.falls.blast_radius_per_size,
         }
     }
 
