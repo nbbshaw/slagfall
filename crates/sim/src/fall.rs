@@ -2,7 +2,7 @@
 
 use std::cmp::Reverse;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use slagfall_planet::{REGION_SIZE, Region};
 
 use crate::point::Point;
@@ -14,7 +14,8 @@ use crate::{
 
 /// A forecast piece of slag. Where, when and how big it really lands stays out of the
 /// snapshot, so that the player has a forecast and not an answer.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Zone {
     pub(crate) id: u32,
     pub(crate) centre: Point,

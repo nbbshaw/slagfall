@@ -26,6 +26,11 @@ impl Fnv {
         Self(0xcbf2_9ce4_8422_2325)
     }
 
+    pub(crate) fn add_text(&mut self, text: &str) {
+        self.write_all(text.as_bytes())
+            .expect("hashing never fails");
+    }
+
     pub(crate) fn add(&mut self, value: &impl Serialize) {
         serde_json::to_writer(self, value).expect("simulation state always serialises");
     }

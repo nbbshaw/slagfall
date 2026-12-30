@@ -1,6 +1,6 @@
 //! The state of a run, the player's orders, and the clock of calm, warning, fall and salvage.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use slagfall_planet::Region;
 
 use crate::checksum::checksum;
@@ -16,19 +16,20 @@ use crate::{
 
 /// Every field here is part of the checksum, apart from the two marked `skip`. `Eq` keeps
 /// decimal fields out.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Sim {
     pub(crate) rules: Rules,
     /// Never changes, so `region_checksum` stands in for it.
-    #[serde(skip)]
-    region: Region,
-    region_checksum: u64,
+    #[serde(skip, default = "Region::flat")]
+    pub(crate) region: Region,
+    pub(crate) region_checksum: u64,
     seed: u64,
     pub(crate) step: u32,
     pub(crate) phase: Phase,
-    phase_ends: u32,
+    pub(crate) phase_ends: u32,
     /// The fall being waited for or cleaned up after, counted from 1.
-    fall: u32,
+    pub(crate) fall: u32,
     pub(crate) outcome: Option<Outcome>,
     pub(crate) metal: u32,
     pub(crate) rare_metal: u32,
@@ -40,18 +41,19 @@ pub struct Sim {
     pub(crate) crews: Vec<Crew>,
     pub(crate) zones: Vec<Zone>,
     pub(crate) piles: Vec<Pile>,
-    last_pile: u32,
+    pub(crate) last_pile: u32,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
     events: Vec<Event>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Shield {
     pub(crate) id: u32,
     pub(crate) at: Point,
     pub(crate) health: u32,
-    ready_on_step: u32,
+    pub(crate) ready_on_step: u32,
 }
 
 impl Shield {
@@ -61,7 +63,8 @@ impl Shield {
 }
 
 /// Metal on the ground, from old falls or new ones.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Pile {
     pub(crate) id: u32,
     pub(crate) at: Point,
@@ -75,11 +78,7 @@ pub(crate) struct Pile {
 impl Sim {
     pub fn new(seed: u64, rules: Rules, region: Region) -> Result<Self, String> {
         rules.check()?;
-        let site = region.landing_site();
-        let pad = Point {
-            x: site.x as i32 * UNITS_PER_TILE + UNITS_PER_TILE / 2,
-            y: site.y as i32 * UNITS_PER_TILE + UNITS_PER_TILE / 2,
-        };
+        let pad = pad_of(&region);
         let from_pad = |x: i32, y: i32| {
             Point {
                 x: pad.x + x,
@@ -532,6 +531,15 @@ fn most_rare_metal(pile: &Pile, heat: u32, rules: &Rules) -> u32 {
     match heat {
         0 => 0,
         left => pile.size * steps[steps.len() - left as usize],
+    }
+}
+
+/// The middle of the landing site.
+pub(crate) fn pad_of(region: &Region) -> Point {
+    let site = region.landing_site();
+    Point {
+        x: site.x as i32 * UNITS_PER_TILE + UNITS_PER_TILE / 2,
+        y: site.y as i32 * UNITS_PER_TILE + UNITS_PER_TILE / 2,
     }
 }
 

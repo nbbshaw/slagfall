@@ -1,12 +1,12 @@
 //! Crews: where they walk and what they do when they get there.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::point::Point;
 use crate::sim::Sim;
 use crate::{EventKind, FinishedReason, Phase, RefusedReason, STEPS_PER_SECOND, TaskKind};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Task {
     Idle,
     Move,
@@ -17,7 +17,8 @@ pub(crate) enum Task {
 }
 
 /// The position is worked out from where the crew set off, so rounding never adds up.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Crew {
     pub(crate) id: u32,
     pub(crate) at: Point,

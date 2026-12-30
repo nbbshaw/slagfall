@@ -1,0 +1,128 @@
+//! Keeping one save on disk, so that losing power or being closed halfway through a write never
+//! loses the run.
+
+use std::ffi::OsString;
+use std::fs::{self, File};
+use std::io::{self, ErrorKind, Write};
+use std::path::{Path, PathBuf};
+
+/// Writes a new file beside the old one, makes sure that it is on the disk, and only then swaps
+/// them. The one before is kept in case the newest turns out damaged.
+pub(crate) fn write(path: &Path, text: &str) -> io::Result<()> {
+    let new = beside(path, ".new");
+    let mut file = File::create(&new)?;
+    file.write_all(text.as_bytes())?;
+    file.sync_all()?;
+    drop(file);
+    match fs::rename(path, beside(path, ".old")) {
+        Err(why) if why.kind() != ErrorKind::NotFound => return Err(why),
+        _ => {}
+    }
+    fs::rename(new, path)
+}
+
+/// Gives the newest save that `read` accepts, or why the newest was refused. `None` means that
+/// there is no save.
+pub(crate) fn read<T>(
+    path: &Path,
+    mut read: impl FnMut(&str) -> Result<T, String>,
+) -> Option<Result<T, String>> {
+    let mut refused = None;
+    for path in [path.to_owned(), beside(path, ".old")] {
+        let result = match fs::read(path) {
+            Err(why) if why.kind() == ErrorKind::NotFound => continue,
+            Err(why) => Err(why.to_string()),
+            Ok(bytes) => String::from_utf8(bytes)
+                .map_err(|_| "the save is damaged".to_owned())
+                .and_then(|text| read(&text)),
+        };
+        match result {
+            Ok(found) => return Some(Ok(found)),
+            Err(why) => refused = refused.or(Some(Err(why))),
+        }
+    }
+    refused
+}
+
+/// Removes the save, once its run is over.
+pub(crate) fn remove(path: &Path) -> io::Result<()> {
+    // The older one first, so that being stopped halfway cannot bring it back.
+    for path in [beside(path, ".old"), beside(path, ".new"), path.to_owned()] {
+        match fs::remove_file(path) {
+            Err(why) if why.kind() != ErrorKind::NotFound => return Err(why),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+fn beside(path: &Path, ending: &str) -> PathBuf {
+    let mut name = OsString::from(path);
+    name.push(ending);
+    name.into()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::path::PathBuf;
+
+    use super::{beside, read, remove, write};
+
+    fn place(name: &str) -> PathBuf {
+        let folder = std::env::temp_dir().join(format!("slagfall-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&folder);
+        fs::create_dir(&folder).unwrap();
+        folder.join("run.save")
+    }
+
+    fn good(text: &str) -> Result<String, String> {
+        if text.starts_with("run") {
+            Ok(text.to_owned())
+        } else {
+            Err(format!("bad: {text}"))
+        }
+    }
+
+    #[test]
+    fn the_newest_good_save_is_found_and_can_be_removed() {
+        let path = place("newest");
+        assert_eq!(read(&path, good), None);
+        for text in ["run 1", "run 2", "run 3"] {
+            write(&path, text).unwrap();
+            assert_eq!(read(&path, good), Some(Ok(text.into())));
+        }
+        remove(&path).unwrap();
+        assert_eq!(read(&path, good), None);
+        remove(&path).unwrap();
+    }
+
+    /// Every point at which a write can be cut off.
+    #[test]
+    fn a_write_that_was_cut_off_loses_nothing() {
+        let path = place("cut");
+        write(&path, "run 1").unwrap();
+        write(&path, "run 2").unwrap();
+
+        fs::write(beside(&path, ".new"), "ru").unwrap();
+        assert_eq!(read(&path, good), Some(Ok("run 2".into())));
+
+        fs::rename(&path, beside(&path, ".old")).unwrap();
+        assert_eq!(read(&path, good), Some(Ok("run 2".into())));
+
+        write(&path, "run 3").unwrap();
+        assert_eq!(read(&path, good), Some(Ok("run 3".into())));
+    }
+
+    #[test]
+    fn a_damaged_save_falls_back_to_the_one_before() {
+        let path = place("damaged");
+        write(&path, "run 1").unwrap();
+        write(&path, "run 2").unwrap();
+        fs::write(&path, [0xff, 0xfe]).unwrap();
+        assert_eq!(read(&path, good), Some(Ok("run 1".into())));
+        fs::write(beside(&path, ".old"), "x").unwrap();
+        fs::write(&path, "y").unwrap();
+        assert_eq!(read(&path, good), Some(Err("bad: y".into())));
+    }
+}

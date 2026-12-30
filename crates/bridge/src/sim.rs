@@ -1,12 +1,16 @@
 //! `SlagfallSim`, the class through which the game plays the simulation. `FORMATS.md` in
 //! `crates/sim` describes every message.
 
-use godot::classes::FileAccess;
+use std::path::PathBuf;
+
+use godot::classes::{FileAccess, ProjectSettings};
 use godot::prelude::*;
 use serde::Serialize;
 use serde_json::{Map, Number, Value};
 use slagfall_planet::Region;
 use slagfall_sim::{Event, Rules, STEPS_PER_SECOND, Sim, platform_check};
+
+use crate::save_file;
 
 const RULES_PATH: &str = "res://data/fall_loop.json";
 
@@ -34,6 +38,37 @@ impl SlagfallSim {
                 GString::from(&format!("{RULES_PATH}: {why}"))
             }
         }
+    }
+
+    /// Keeps the run in one file, such as `user://run.save`. Returns an empty text, or what went
+    /// wrong. Safe to call at any time, and a write that is cut off never loses the run.
+    #[func]
+    fn save_run(&self, path: GString) -> GString {
+        let Some(sim) = &self.sim else {
+            return GString::from("nothing is running");
+        };
+        said(save_file::write(&on_disk(&path), &sim.save()).map_err(|why| why.to_string()))
+    }
+
+    /// Goes on with the run in that file, at the step where it was saved. Returns an empty text,
+    /// or what went wrong, and then leaves the current run alone.
+    #[func]
+    fn load_run(&mut self, path: GString) -> GString {
+        let found = save_file::read(&on_disk(&path), |text| Sim::load(text, Region::flat()));
+        said(match found {
+            None => Err("there is no save".into()),
+            Some(Err(why)) => Err(why),
+            Some(Ok(sim)) => {
+                self.sim = Some(sim);
+                Ok(())
+            }
+        })
+    }
+
+    /// Removes the file, once its run is over. Returns an empty text, or what went wrong.
+    #[func]
+    fn remove_run(&self, path: GString) -> GString {
+        said(save_file::remove(&on_disk(&path)).map_err(|why| why.to_string()))
     }
 
     /// Carries out one player action at once and returns what it caused.
@@ -87,6 +122,16 @@ impl SlagfallSim {
     fn platform_check(&self) -> GString {
         GString::from(&platform_check())
     }
+}
+
+/// Rust cannot read Godot's `user://` paths.
+fn on_disk(path: &GString) -> PathBuf {
+    let path = ProjectSettings::singleton().globalize_path(path);
+    PathBuf::from(path.to_string())
+}
+
+fn said(result: Result<(), String>) -> GString {
+    GString::from(&result.err().unwrap_or_default())
 }
 
 fn to_dictionaries(events: &[Event]) -> Array<VarDictionary> {

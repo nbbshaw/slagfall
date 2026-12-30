@@ -15,6 +15,7 @@ mod point;
 mod random;
 mod replay;
 mod rules;
+mod save;
 mod sim;
 
 pub use messages::*;
