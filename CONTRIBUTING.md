@@ -23,9 +23,13 @@ godot --headless --path game --import
 tools/run_godot_checks.sh godot
 ```
 
-GitHub runs the same checks on every pull request and reports them as `Quick checks passed`. New files named `*_tests.gd` in `game/scripts/tests/` are included automatically.
+New files named `*_tests.gd` in `game/scripts/tests/` are included automatically.
 
-The label `full build` also builds the game and starts it on every platform. Only that full run reports `CI passed`, which must be green before anything reaches `main`. Reviewed pull requests are usually merged together in one batch that has the label, so yours needs it only if it goes in alone, changes how the game is built, or someone wants to download its build.
+For now, these local checks decide each merge. They must pass on the exact commit that is merged. Reviewed pull requests are usually merged together in one batch, and then they must pass on the whole batch.
+
+GitHub runs the same checks on `main` after each merge, and also builds the game and starts it on every platform. If merges come quickly, it tests only the newest one. `CI passed` means that the full set passed. If it fails on `main`, fix the cause or take it out before merging anything else, and do not hand out a build.
+
+GitHub does not test a pull request by itself, except for the quick checks on one from a fork. Add the label `full build` to run the full set, for example when a change could behave differently on another system, changes how the game is built, or needs a build that someone can download.
 
 ## Review
 
