@@ -27,7 +27,7 @@ func test_details_reach_the_next_screen() -> void:
 	var switcher := FakeMain.new()
 	tree.root.add_child(switcher)
 	var first: FakeScreen = switcher.screen
-	_check(first.id == Main.FIRST and first.opened_with.is_empty(), "the first screen opens without details")
+	_check(first.id == &"region" and first.opened_with.is_empty(), "the first screen opens without details")
 	first.screen_wanted.emit(&"region", {"region": 7})
 	await tree.process_frame
 	var second: FakeScreen = switcher.screen

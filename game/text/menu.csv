@@ -1,8 +1,28 @@
 keys,?plural,en,_notes
 menu.back,,Back,Button that closes a screen.
+menu.title,,Slagfall,The name of the game. Leave it as it is unless your language needs other letters.
+menu.new_run,,New run,Button that starts a new game.
+menu.quit,,Quit,Button that closes the game.
+menu.open,,Menu,Button that goes from a run to the main menu.
 menu.settings.title,,Settings,
 menu.settings.sound,,Sound,Heading above the volume sliders.
 menu.sound.all,,All sound: {percent}%,"{percent} is a whole number from 0 to 100, here and below."
 menu.sound.music,,Music: {percent}%,
 menu.sound.effects,,Events and warnings: {percent}%,"Sounds of single events, such as slag landing."
 menu.sound.places,,Background sounds: {percent}%,"Sounds that go on all the time, such as wind and the pad's hum."
+menu.leave.title,,Leave this run?,
+menu.leave.lost,,"The run will be lost, because the game cannot save yet.",
+menu.leave.stay,,Stay,Button that goes back to the run.
+menu.leave.leave,,Leave the run,Button that ends the run and opens the main menu.
+menu.credits.title,,Credits,
+menu.credits.game,,"Slagfall is free software, made by its contributors under the Mozilla Public License 2.0. The source code is at https://github.com/nbbshaw/slagfall",
+menu.credits.others,,Art and sound by others,Heading.
+menu.credits.ours,,Art and sound made for Slagfall,Heading.
+menu.credits.ai,,"Much of this was made with AI tools. Each entry says so where it applies.",
+menu.credits.asset,,"{title}, by {author}. Licence: {licence}. Source: {source}","{title}, {author} and {source} are in English."
+menu.credits.asset_ai,,"{title}, by {author}, made with AI tools. Licence: {licence}. Source: {source}",The same sentence for something made with AI tools.
+menu.credits.software,,Software inside the game,Heading.
+menu.credits.godot,,"Made with the Godot Engine, by Juan Linietsky, Ariel Manzur and the Godot Engine contributors. Licence: MIT. Source: https://godotengine.org",
+menu.credits.library,,"{name}, by {author}. Licence: {licence}. Source: {source}",A piece of software that the game uses.
+menu.credits.licences,,Show every licence in full,Button.
+menu.credits.parts,,Parts of the Godot Engine,Heading above a long list that stays in English.

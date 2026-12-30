@@ -47,6 +47,14 @@ custom_minimum_size = Vector2(56, 48)
 focus_mode = 3
 text = "screen.setup.copy_log"
 
+[node name="Menu" type="Button" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+custom_minimum_size = Vector2(56, 48)
+focus_mode = 3
+text = "menu.open"
+
 [node name="FrameMeter" type="Label" parent="."]
 unique_name_in_owner = true
 layout_mode = 2

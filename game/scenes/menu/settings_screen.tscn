@@ -1,59 +1,8 @@
 [gd_scene format=3]
 
+[ext_resource type="PackedScene" path="res://scenes/menu/overlay_screen.tscn" id="overlay_screen"]
 [ext_resource type="Script" path="res://scripts/menu/settings_screen.gd" id="settings_screen"]
-[ext_resource type="Script" path="res://scripts/ui/safe_area.gd" id="safe_area"]
-[ext_resource type="Script" path="res://scripts/ui/centred_column.gd" id="centred_column"]
 
-[node name="SettingsScreen" type="CanvasLayer"]
-layer = 10
+[node name="SettingsScreen" instance=ExtResource("overlay_screen")]
 script = ExtResource("settings_screen")
-
-[node name="Background" type="ColorRect" parent="."]
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-color = Color(0.17, 0.18, 0.2, 1)
-
-[node name="SafeArea" type="MarginContainer" parent="."]
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-mouse_filter = 2
-script = ExtResource("safe_area")
-
-[node name="Column" type="Control" parent="SafeArea"]
-layout_mode = 2
-mouse_filter = 2
-script = ExtResource("centred_column")
-
-[node name="Rows" type="VBoxContainer" parent="SafeArea/Column"]
-layout_mode = 0
-mouse_filter = 2
-
-[node name="Head" type="HBoxContainer" parent="SafeArea/Column/Rows"]
-layout_mode = 2
-
-[node name="Title" type="Label" parent="SafeArea/Column/Rows/Head"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_type_variation = &"TitleLabel"
-text = "menu.settings.title"
-autowrap_mode = 3
-
-[node name="Back" type="Button" parent="SafeArea/Column/Rows/Head"]
-unique_name_in_owner = true
-layout_mode = 2
-custom_minimum_size = Vector2(96, 48)
-size_flags_vertical = 0
-text = "menu.back"
-
-[node name="Scroll" type="ScrollContainer" parent="SafeArea/Column/Rows"]
-layout_mode = 2
-size_flags_vertical = 3
-follow_focus = true
-horizontal_scroll_mode = 0
-
-[node name="Sections" type="VBoxContainer" parent="SafeArea/Column/Rows/Scroll"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
+title = "menu.settings.title"
