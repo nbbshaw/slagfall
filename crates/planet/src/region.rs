@@ -1,7 +1,9 @@
 //! One region: the data that Simulation, Interface and Art read.
 
 use crate::surface::Surface;
-use crate::{HEIGHT_PER_TILE, LANDING_SIZE, REGION_SIZE, RegionId, RegionKind, terrain};
+use crate::{
+    HEIGHT_PER_TILE, LANDING_SIZE, REGION_SIZE, RegionId, RegionKind, Site, site, terrain,
+};
 
 /// How far around a tile to look when deciding whether it is exposed or sheltered.
 const EXPOSURE_REACH: usize = 8;
@@ -264,6 +266,12 @@ impl Region {
             }
         }
         found
+    }
+
+    /// The places worth going to, always the same for the same land and seed. Pass the planet's
+    /// seed. A site's id is its place in this list, counted from 1.
+    pub fn sites(&self, seed: u64) -> Vec<Site> {
+        site::place(self, seed)
     }
 
     /// A number that differs if any tile or the landing site differs, for comparing platforms.

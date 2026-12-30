@@ -80,19 +80,36 @@ Crews and machines on foot cross between tiles that share a side when the height
 
 ## Sites
 
-Sites are the places on the land worth going to. **Nothing places them yet.** The next change to this crate adds `region.sites(seed)`, which gives the same list for the same land and seed. It is a separate call, so land and its checksums stay as they are.
+Sites are the places on the land worth going to. `region.sites(seed)` gives them, always the same list for the same land and seed. It works on every `Region`, also `Region::generate` and `Region::flat`. It is a separate call, so land and its checksums do not depend on it. **No run uses sites yet.**
 
 | Field | Values | Meaning |
 | --- | --- | --- |
-| `kind` | 0 metal, 1 ice, 2 depot, 3 guard post, 4 repair bay, 5 factory | 2 to 5 hold machines. |
+| `kind` | 0 metal, 1 ice, 2 depot, 3 guard post, 4 repair bay, 5 factory, 6 sulphur, 7 copper, 8 sand | 2 to 5 hold machines. |
 | `at` | tile | Where the middle of the site is. |
 | `richness` | 0 to 255 | How much there is, in percent of an ordinary site of its kind. Always 100 for machines. What 100 is worth is for Simulation's data files to say. |
 
 - A site's id is its place in the list, counted from 1. The list is in order of `kind`.
-- New kinds, such as other materials, get the next number. They are placed after all earlier kinds and give way to them, so they never move a site or change its id.
-- Crews can walk from the landing pad to every site and to the eight tiles around it. No two sites share a tile.
+- New kinds get the next number. They are placed after all earlier kinds and give way to them, so they never move a site or change its id.
+- Crews can walk from the landing pad to every site and to the eight tiles around it. No two sites share a tile, and none is within 8 tiles of the region's edge.
 - Any kind can be missing from a region.
+- Every region has metal within 12 tiles of the pad. Metal further out is richer, and lies where falls are more likely.
+- Canyons have the least metal and slag seas the most. Ice is only in polar ice.
+- Each kind of land has two more materials, with a small deposit of each near the pad (100) and a large one further out in the open (250). The island in a few slag seas has no room for all of them.
+
+| Land | Materials beside metal |
+| --- | --- |
+| Glass desert | Sulphur, sand |
+| Slag sea | Sulphur, sand |
+| Fungus forest | Copper, sand |
+| Polar ice | Ice (three deposits), copper |
+| Canyon | Sulphur, copper |
+| Megastructure | Sulphur, copper |
+
+- There is one of each kind of machine site, at least 12 tiles from the pad and 10 from each other. The factory is the main site and at least 16 tiles from the pad, so that crews have to go and find it. A slag sea has none, because crews could not get away from them on the pad's small island. They can come there once islands are linked.
+- No other site is within 5 tiles of the middle of the pad, so there is free ground on every side of it for the first buildings.
 - Sites never change. What is left at one, its health and its owner belong to the simulation.
+- Pass the planet's seed, not a number of the run's own. Then a returning governor finds the same sites, and a save needs no second seed.
+- A save made before a kind was added knows fewer sites than the list has. The extra ones are at the end, and start as they would in a new run.
 - Once a run uses sites, any change to the list of an existing kind raises `GENERATOR_VERSION`: how many there are, where, and how rich. So does a change to the walking rule that alters the list. Adding a kind at the end does not.
 
 ## For everyone who reads this
@@ -103,6 +120,10 @@ Sites are the places on the land worth going to. **Nothing places them yet.** Th
 - **Save** the seed, the size, `GENERATOR_VERSION` and region ids. The checksum is optional. Do not save anything else from here. From the first public release on, every old generator stays in the code with its checksums, and a planet keeps the version it was made with. So older saves still load. Before that, a change may end old saves with a clear message.
 - **For drawing only:** everything in the `drawing` module (the globe's radius, the direction of a place, and the region or tile under a direction) uses decimals, which can differ between platforms. Never use it for a rule.
 - **Godot** should get the seed as text, written as the signed 64-bit number that `crates/sim/FORMATS.md` uses, and region ids both as `face`, `x`, `y` and as the single index.
+
+## Adding a kind of site
+
+Add its number to `SiteKind`, at the end of both the type and `SiteKind::ALL`, and what it looks for in each kind of land to `wishes` in `src/site.rs`. The checksums in `tests/sites.rs` change, but only because the lists got longer.
 
 ## Changing one kind of land
 
