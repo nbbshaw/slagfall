@@ -1,0 +1,13 @@
+# A throwaway prototype with its own workspace, so the game's own crates never see it.
+[workspace]
+resolver = "3"
+members = ["core", "bridge"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+license = "MPL-2.0"
+publish = false
+
+[profile.dev]
+opt-level = 2

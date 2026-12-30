@@ -1,0 +1,11 @@
+[configuration]
+
+entry_symbol = "gdext_rust_init"
+compatibility_minimum = 4.7
+
+[libraries]
+
+windows.x86_64 = "res://bin/windows.x86_64/globe.dll"
+linux.x86_64 = "res://bin/linux.x86_64/libglobe.so"
+android.arm64 = "res://bin/android.arm64/libglobe.so"
+android.x86_64 = "res://bin/android.x86_64/libglobe.so"
