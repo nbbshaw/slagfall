@@ -264,7 +264,8 @@ impl Sim {
             (soonest - still_to_come..=latest - still_to_come).contains(&clock.phase_ends),
             "the phase ends at the wrong time",
         )?;
-        let starts = clock.phase_ends - self.phase_steps();
+        // An edited save can ask for a phase that is longer than the run so far.
+        let starts = clock.phase_ends.checked_sub(self.phase_steps());
         // The next phase begins on the last step of this one, unless the run ended there.
         let last = clock.step == clock.phase_ends;
         let outcome_fits = match clock.outcome {
@@ -275,7 +276,8 @@ impl Sim {
             }
         };
         ensure(
-            (starts..=clock.phase_ends).contains(&clock.step) && outcome_fits,
+            starts.is_some_and(|starts| (starts..=clock.phase_ends).contains(&clock.step))
+                && outcome_fits,
             "the step or the outcome does not fit the phase",
         )
     }

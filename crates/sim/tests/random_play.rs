@@ -450,11 +450,15 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
 fn play(seed: u64, reached: &mut Reached) {
     let shipped = shipped_rules();
     // Pairs of seeds, so that both kinds of rules meet both kinds of land.
-    let rules = if (seed / 2).is_multiple_of(2) {
+    let mut rules = if (seed / 2).is_multiple_of(2) {
         shipped
     } else {
         easier(shipped)
     };
+    // In a third of the runs few can pay for treatment, so that crews also come back for free.
+    if seed % 3 == 1 {
+        rules.crews.treatment_cost = 200;
+    }
     let rules = if (seed / 4).is_multiple_of(2) {
         rules
     } else {

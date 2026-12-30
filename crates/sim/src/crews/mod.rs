@@ -336,6 +336,25 @@ impl Sim {
             y: crew.at.y,
         };
         self.say(event);
+        let slag_is_near = matches!(self.clock.phase, Phase::Warning | Phase::Fall);
+        let shelters = self.rules.crews.shelter_after_work && slag_is_near;
+        // Only the player's own order may lose them the audit.
+        if shelters && !self.audit_needs_outside(index) {
+            self.seek_shelter(index);
+        }
+    }
+
+    /// A crew with nothing left to do does not wait in the open for slag, unless it cannot get to
+    /// the pad.
+    fn seek_shelter(&mut self, index: usize) {
+        let Point { x, y } = self.pad.at;
+        if self.send_on(index, self.pad.at) {
+            let crew = &mut self.crews[index];
+            crew.task = Task::Shelter;
+            let crew = crew.id;
+            self.say(EventKind::CrewSeeksShelter { crew, x, y });
+            self.arrivals();
+        }
     }
 
     /// If every crew is down and there is not enough to treat even one, the first comes back
