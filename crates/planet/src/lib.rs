@@ -18,12 +18,14 @@ mod land;
 mod noise;
 mod planet;
 mod region;
+mod site;
 mod surface;
 mod terrain;
 
 pub use globe::{Crossing, Place, PlanetSize, RegionId, Side};
 pub use planet::{ICE_REACH, LEVEL_MAX, Planet, RegionKind};
-pub use region::{Ground, Region, RegionPos, Tile, TilePos};
+pub use region::{Ground, Region, RegionPos, Tile, TilePos, WALKABLE_STEP};
+pub use site::{Site, SiteKind};
 pub use surface::{Look, MIXED_EDGE, Surface};
 
 /// Goes up whenever the same seed would give different land, or a planet with different facts,

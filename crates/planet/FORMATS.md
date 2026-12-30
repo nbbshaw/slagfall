@@ -74,9 +74,30 @@ Each tile has one ground number: 0 dust, 1 rock, 2 old slag, 3 glass, 4 molten s
 
 The numbers describe the land. What each one does to crews and buildings is for Simulation to decide.
 
+## Walking
+
+Crews and machines on foot cross between tiles that share a side when the heights differ by at most `WALKABLE_STEP` (192) and neither tile is molten slag. `region.can_step(from, to)` is that rule, and `region.reachable_from(tile)` gives every tile that can be walked to from one. Nothing else should have its own copy.
+
+## Sites
+
+Sites are the places on the land worth going to. **Nothing places them yet.** The next change to this crate adds `region.sites(seed)`, which gives the same list for the same land and seed. It is a separate call, so land and its checksums stay as they are.
+
+| Field | Values | Meaning |
+| --- | --- | --- |
+| `kind` | 0 metal, 1 ice, 2 depot, 3 guard post, 4 repair bay, 5 factory | 2 to 5 hold machines. |
+| `at` | tile | Where the middle of the site is. |
+| `richness` | 0 to 255 | How much there is, in percent of an ordinary site of its kind. Always 100 for machines. What 100 is worth is for Simulation's data files to say. |
+
+- A site's id is its place in the list, counted from 1. The list is in order of `kind`.
+- New kinds, such as other materials, get the next number. They are placed after all earlier kinds and give way to them, so they never move a site or change its id.
+- Crews can walk from the landing pad to every site and to the eight tiles around it. No two sites share a tile.
+- Any kind can be missing from a region.
+- Sites never change. What is left at one, its health and its owner belong to the simulation.
+- Once a run uses sites, any change to the list of an existing kind raises `GENERATOR_VERSION`: how many there are, where, and how rich. So does a change to the walking rule that alters the list. Adding a kind at the end does not.
+
 ## For everyone who reads this
 
-- **Accept numbers you do not know.** Kinds and grounds get new numbers at the end. Draw or treat an unknown ground as dust.
+- **Accept numbers you do not know.** Kinds, grounds and sites get new numbers at the end. Draw or treat an unknown ground as dust, and skip an unknown site.
 - **Numbers are permanent** once players keep their saves. A number is never reused.
 - **`GENERATOR_VERSION` covers all of this**, so any change to how a planet is chosen raises it.
 - **Save** the seed, the size, `GENERATOR_VERSION` and region ids. The checksum is optional. Do not save anything else from here. From the first public release on, every old generator stays in the code with its checksums, and a planet keeps the version it was made with. So older saves still load. Before that, a change may end old saves with a clear message.
