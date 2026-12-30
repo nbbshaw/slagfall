@@ -223,3 +223,29 @@ func test_labels_do_not_cover_each_other() -> void:
 		_check(not places.any(func(other: Rect2) -> bool: return other.intersects(rect)), "%s has room of its own" % label.text)
 		places.append(rect)
 	_check(labels.size() == 5, "all five labels are there")
+
+
+## People are small, so a pile must not hide who works on it, and their number finds them.
+func test_people_are_small() -> void:
+	var sim := _new_paused_run()
+	sim.state.crews[0].merge({"x": 6000, "y": 6000, "target_x": 6000, "target_y": 6000}, true)
+	_sim.advanced.emit(sim.steps)
+	orders.clear()
+	var crew: CrewShape = view._crews[1]
+	var lump: SphereMesh = view._piles[4].mesh
+	_check(crew._figure.get_child_count() == 3, "a crew is three people")
+	_check(crew._figure.position.length() > lump.radius + 1.0, "they stand beside the pile that they work on")
+	_check(view._crews[2]._figure.position == Vector3.ZERO, "others stand where they are")
+	orders.toggle_crew(1)
+	_check(crew.number.is_chosen() and not view._crews[2].number.is_chosen(), "the badge of a chosen crew lights up")
+	await tree.process_frame
+	_check(crew.number._badge.offset == crew.number.offset * CrewBadge.SHARPNESS, "the badge goes where its number goes")
+	orders.clear()
+
+
+func test_the_closest_view_is_above_a_shield() -> void:
+	_new_paused_run()
+	_camera.go_to(Ground.to_world(8192, 6000))
+	_camera.zoom_at(tree.root.get_visible_rect().get_center(), 0.01)
+	_check(_camera.position.y > view._shields[1].radius + 1.0, "the camera is not in the dome")
+	_camera.go_to(Ground.to_world(8192, 8192))

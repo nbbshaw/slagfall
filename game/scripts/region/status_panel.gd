@@ -10,6 +10,7 @@ const LOW_SCREEN := 480.0
 
 @onready var _phase: Label = %Phase
 @onready var _forecast: Label = %Forecast
+@onready var _calm: Label = %Calm
 @onready var _stores: Label = %Stores
 @onready var _status: Label = %Status
 
@@ -29,7 +30,8 @@ func fit_text() -> void:
 	var width := 280.0 * TextSize.factor
 	if get_viewport_rect().size.y < LOW_SCREEN:
 		width = maxf(width, room * 0.42)
-	_forecast.custom_minimum_size.x = minf(width, room)
+	for line: Label in [_forecast, _calm]:
+		line.custom_minimum_size.x = minf(width, room)
 
 
 func show_status(text: String) -> void:
@@ -43,6 +45,8 @@ func phase_text() -> String:
 func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	var steps_left: int = snapshot.phase_ends_at_step - snapshot.step
 	_show_phase(snapshot, ceili(float(steps_left) / steps_per_second))
+	_calm.text = CalmLength.words(snapshot)
+	_calm.visible = not _calm.text.is_empty()
 	_forecast.text = FallForecast.words(snapshot)
 	_forecast.visible = not _forecast.text.is_empty()
 	_stores.text = tr("screen.stores").format({"metal": snapshot.metal, "rare": snapshot.rare_metal,
