@@ -51,6 +51,9 @@ const PAD_SLOPE: i32 = HEIGHT_PER_TILE * 3 / 4;
 /// sight of the neighbouring regions.
 const PAD_EASE: usize = LANDING_MARGIN - LANDING_SIZE / 2 - EXPOSURE_REACH;
 
+/// The largest height change between two tiles that crews can walk.
+pub const WALKABLE_STEP: i32 = HEIGHT_PER_TILE * 3 / 4;
+
 /// Which region of the old flat land this is, until [`crate::Planet::region`] replaces it. Regions beside each other differ by 1.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct RegionPos {
@@ -218,6 +221,49 @@ impl Region {
     /// Centre of a level patch, [`LANDING_SIZE`] tiles on each side, for the landing pad.
     pub fn landing_site(&self) -> TilePos {
         self.landing_site
+    }
+
+    /// Whether anything on foot can cross from one tile to another. They must share a side and
+    /// differ by at most [`WALKABLE_STEP`] in height, and neither may be molten slag.
+    pub fn can_step(&self, from: TilePos, to: TilePos) -> bool {
+        let (Some(start), Some(end)) = (self.tile(from), self.tile(to)) else {
+            return false;
+        };
+        let rise = i32::from(end.height) - i32::from(start.height);
+        from.x.abs_diff(to.x) + from.y.abs_diff(to.y) == 1
+            && rise.abs() <= WALKABLE_STEP
+            && start.ground != Ground::MoltenSlag
+            && end.ground != Ground::MoltenSlag
+    }
+
+    /// Which tiles can be walked to from this one, itself included, in the order of the lists.
+    /// From molten slag or from outside the region, there are none.
+    pub fn reachable_from(&self, start: TilePos) -> Vec<bool> {
+        let mut found = vec![false; REGION_SIZE * REGION_SIZE];
+        if self
+            .tile(start)
+            .is_none_or(|tile| tile.ground == Ground::MoltenSlag)
+        {
+            return found;
+        }
+        found[start.y * REGION_SIZE + start.x] = true;
+        let mut open = vec![start];
+        while let Some(here) = open.pop() {
+            let TilePos { x, y } = here;
+            let beside = [
+                (x.wrapping_sub(1), y),
+                (x + 1, y),
+                (x, y.wrapping_sub(1)),
+                (x, y + 1),
+            ];
+            for next in beside.map(|(x, y)| TilePos { x, y }) {
+                if self.can_step(here, next) && !found[next.y * REGION_SIZE + next.x] {
+                    found[next.y * REGION_SIZE + next.x] = true;
+                    open.push(next);
+                }
+            }
+        }
+        found
     }
 
     /// A number that differs if any tile or the landing site differs, for comparing platforms.
