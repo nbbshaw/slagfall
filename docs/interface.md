@@ -41,6 +41,7 @@ The first import of a fresh copy prints "Cannot open file" for each translation,
 - Buttons are at least 48 by 48, and use the focus mode "Accessibility" so that a screen reader can reach them.
 - Keys are actions in the project settings, such as `pause` or `map_left`. Never read a key directly.
 - Ask `Motion.reduced` before anything moves, spreads or flashes.
+- Ask `FlashLimit.allow()` before anything brightens and fades. Say the same thing in words when it says no.
 - Ask `Looks.models` before drawing a finished model or effect. While it is off, the map keeps its plain shapes.
 
 ## Tests

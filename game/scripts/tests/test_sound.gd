@@ -6,7 +6,7 @@ func test_sound_follows_the_run() -> void:
 	var sound: GameSound = screen.get_node("GameSound")
 	var sim := FakeSim.new()
 	_sim.make_sim = func() -> Object: return sim
-	_check(not sound._music.playing, "no music before the first run")
+	_check(sound.mood == "menu" and not sound._music.playing, "the menu's music plays before the first run")
 	_sim.start(1)
 	_sim.set_paused(true)
 	_check(sound._music.playing, "the music starts with the run")

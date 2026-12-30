@@ -48,6 +48,7 @@ func _ready() -> void:
 	_sim.event_received.connect(_on_event)
 	_hud.show_pace(false, true, _sim.speed)
 	_hud.status.show_status(tr("screen.start.begin"))
+	_sound.play_menu()
 
 
 func _on_start_pressed(run_seed: int) -> void:
