@@ -338,6 +338,9 @@ func _on_phase_started(event: Dictionary) -> void:
 		"warning":
 			_report.start_fall(event.fall)
 			_hud.report.hide()
+			if AccessOptions.slow_at_warning and _sim.speed > 1:
+				_play_log.note_slowed()
+				_sim.set_speed(1)
 			if AccessOptions.pause_at_warning:
 				_sim.set_paused(true)
 				_hud.notice.show_notice(tr("accessibility.paused.warning"))
@@ -405,3 +408,5 @@ func _refusal(reason: String) -> String:
 func open_with(details: Dictionary) -> void:
 	if details.get("continue", false):
 		continue_saved_run()
+	elif details.get("new", false):
+		_hud.setup.start_new()
