@@ -20,11 +20,10 @@ cargo test --workspace --locked
 python3 tools/check_credits.py
 python3 builds/build_library.py
 godot --headless --path game --import
-godot --headless --path game --script ../tools/check_scripts.gd
-godot --headless --path game --script res://scripts/tests/run_tests.gd
+tools/run_godot_checks.sh godot
 ```
 
-GitHub runs the same checks, and every file named `*_tests.gd` in `game/scripts/tests/`. The `CI passed` check must be green before a merge.
+GitHub runs the same checks. New files named `*_tests.gd` in `game/scripts/tests/` are included automatically. The `CI passed` check must be green before a merge.
 
 ## Review
 
