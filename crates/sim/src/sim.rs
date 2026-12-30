@@ -15,6 +15,7 @@ use crate::paths::{Ways, tile_of};
 use crate::people::{Person, starting_people};
 use crate::point::Point;
 use crate::questions::Questions;
+use crate::roads::Roads;
 use crate::salvage::Salvage;
 use crate::scouting::Scouting;
 use crate::shields::{Shield, starting_shields};
@@ -62,6 +63,8 @@ pub struct Sim {
     pub(crate) chains: Option<Chains>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) questions: Option<Questions>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) roads: Option<Roads>,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
     pub(crate) events: Vec<Event>,
@@ -88,6 +91,7 @@ impl Sim {
             beacon: Beacon::new(&rules),
             chains: Chains::new(&rules),
             questions: Questions::new(&rules),
+            roads: Roads::new(&rules),
             pad,
             ways,
             weather: Weather::default(),
@@ -176,6 +180,7 @@ impl Sim {
             Order::Chains(ref order) => self.order_chain(order),
             Order::Walls(ref order) => self.wall_order(order),
             Order::Questions(ref order) => self.answer_question(order),
+            Order::Roads(order) => self.order_road(order),
         }
     }
 
@@ -271,6 +276,7 @@ impl Sim {
             weather: self.weather_view(),
             chains: self.chains_view(),
             questions: self.questions_view(),
+            roads: self.roads_view(),
         }
     }
 

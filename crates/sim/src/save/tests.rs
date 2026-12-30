@@ -2,10 +2,12 @@ use serde_json::Value;
 use slagfall_planet::Region;
 
 use super::{Land, LoadError, with_header};
+use crate::paths::centre_of;
+use crate::point::Point;
 use crate::random::Random;
 use crate::{
     BeaconOrder, BuildingOrder, ChainOrder, Command, MAP_SIZE, Order, Phase, Question,
-    QuestionOrder, RECORDINGS, Replay, Rules, Sim, WallOrder,
+    QuestionOrder, RECORDINGS, Replay, RoadOrder, Rules, Sim, WallOrder,
 };
 
 const BUILD: &str = "test";
@@ -431,7 +433,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             bend_x: None,
             bend_y: None,
         };
-        let order = match random.below(19) {
+        let order = match random.below(21) {
             0 => Order::MoveCrew { crew, x, y },
             1 => Order::ShelterCrew { crew },
             2 => Order::TreatCrew { crew },
@@ -441,13 +443,31 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             6 => Order::MoveShield { shield, x, y },
             7 => Order::Buildings(BuildingOrder::PlaceBuilding { kind, x, y }),
             8 => Order::Buildings(BuildingOrder::RepairBuilding { crew, building }),
+            16 => {
+                let (to_x, to_y) = (sim.pad.at.x, sim.pad.at.y);
+                Order::Roads(RoadOrder::LayRoad {
+                    x,
+                    y,
+                    to_x,
+                    to_y,
+                    bend_x: None,
+                    bend_y: None,
+                })
+            }
+            17 => {
+                let cut = sim
+                    .roads_view()
+                    .and_then(|roads| roads.cut.first().copied());
+                let Point { x, y } = cut.map_or(Point { x, y }, centre_of);
+                Order::Roads(RoadOrder::RepairRoad { crew, x, y })
+            }
             9 => Order::Buildings(BuildingOrder::RemoveBuilding { building }),
             10 => Order::Questions(QuestionOrder::AnswerQuestion { question, answer }),
             11 | 12 => Order::Chains(lay),
             13 => Order::Chains(ChainOrder::RepairBelt { crew, belt }),
             14 => Order::Chains(ChainOrder::RemoveBelt { belt }),
             15 => Order::Beacon(BeaconOrder::PlaceBeacon { x, y }),
-            16 => Order::Walls(WallOrder::RaiseWall {
+            18 => Order::Walls(WallOrder::RaiseWall {
                 crew,
                 side: random.below(9),
             }),

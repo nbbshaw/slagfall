@@ -2,7 +2,6 @@ use std::collections::VecDeque;
 
 use slagfall_planet::{Planet, PlanetSize, RegionPos};
 
-use super::laid::{Turns, is_cut_by};
 use super::*;
 use crate::random::Random;
 
@@ -104,7 +103,7 @@ fn a_search_that_stops_early_knows_the_whole_way() {
             let mut place = || tile_of(random_point(&mut random));
             let (from, to) = (place(), place());
             let distance = ways.map_to(to).distance(from);
-            let early = ways.search(index(to), Some(index(from)));
+            let early = ways.search(index(to), Some(index(from)), |_, _, length| length);
             assert_eq!(early.distance(from), distance, "{from:?} to {to:?}");
             found += u32::from(distance.is_some());
         }
@@ -236,8 +235,6 @@ fn following_a_map_reaches_its_goal() {
     }
 }
 
-/// Walks routes the way crews do, a step at a time from where each line began, with every
-/// position rounded. Wherever a walker is stopped, it must be able to go on.
 #[test]
 fn walkers_never_leave_the_ways() {
     let mut random = Random::for_fall(7, 0);
@@ -396,4 +393,93 @@ fn slag_cuts_the_tiles_whose_middle_it_reaches() {
     };
     assert!(is_cut_by(tile, beside(128), 128));
     assert!(!is_cut_by(tile, beside(129), 128));
+}
+
+/// Three roads between random places, and how long a route takes on them.
+fn with_random_roads(ways: &Ways, random: &mut Random, percent: u32) -> Fast {
+    let mut tiles = vec![false; TILES];
+    for _ in 0..3 {
+        let (from, to) = (random_point(random), random_point(random));
+        for tile in ways
+            .lay(&[from, to], |_| false, Turns::AnyWay)
+            .unwrap_or_default()
+        {
+            tiles[tile] = true;
+        }
+    }
+    Fast { tiles, percent }
+}
+
+fn time(from: Point, lines: &[Line]) -> i64 {
+    let mut start = from;
+    lines
+        .iter()
+        .map(|line| line.cost(std::mem::replace(&mut start, line.end)))
+        .sum()
+}
+
+#[test]
+fn routes_by_road_keep_to_the_ways_and_are_never_slower() {
+    let mut random = Random::for_fall(10, 0);
+    let mut quicker = 0;
+    let land = regions().iter().map(Ways::new).collect::<Vec<_>>();
+    for ways in land.into_iter().chain((0..10).map(scattered)) {
+        let fast = with_random_roads(&ways, &mut random, 200);
+        for _ in 0..8 {
+            let (from, to) = (random_point(&mut random), random_point(&mut random));
+            let by_road = ways.route_by_road(from, to, &fast);
+            let on_foot = ways.route(from, to);
+            assert_eq!(by_road.is_some(), on_foot.is_some());
+            let (Some(by_road), Some(on_foot)) = (by_road, on_foot) else {
+                continue;
+            };
+            assert_eq!(by_road.last().map(|line| line.end), Some(to));
+            let on_foot: Vec<Line> = on_foot.into_iter().map(Line::open).collect();
+            let (road, foot) = (time(from, &by_road), time(from, &on_foot));
+            assert!(road <= foot && 2 * road + 100 >= foot, "{road} {foot}");
+            quicker += u32::from(road < foot);
+            // A fast line must have road under it all the way. Only one that begins away from the
+            // middle of a tile may cut a corner.
+            let mut start = from;
+            for line in &by_road {
+                let length = start.distance(line.end);
+                let mut on_line = (0..=length).map(|far| start.towards(line.end, far));
+                let on_corner =
+                    |at: Point| at.x % UNITS_PER_TILE == 0 && at.y % UNITS_PER_TILE == 0;
+                let on_road = |at: Point| fast.tiles[index_of(at)] || on_corner(at);
+                let in_middle = start == centre(tile_of(start));
+                assert!(line.percent == 100 || !in_middle || on_line.all(on_road));
+                start = line.end;
+            }
+            let mut start = from;
+            for line in &by_road {
+                assert!(can_walk(&ways, start, line.end), "{start:?} to {line:?}");
+                start = line.end;
+            }
+        }
+    }
+    assert!(quicker > 30, "only {quicker} routes used a road");
+}
+
+/// Changes only when the way itself is meant to change, because recordings then change too.
+#[test]
+fn roads_match_every_platform() {
+    let mut random = Random::for_fall(12, 0);
+    let mut hash = crate::checksum::Fnv::new();
+    for ways in (0..5).map(scattered) {
+        let fast = with_random_roads(&ways, &mut random, 170);
+        hash.add(&fast.tiles);
+        for _ in 0..20 {
+            let (from, to) = (random_point(&mut random), random_point(&mut random));
+            let lines = ways.route_by_road(from, to, &fast).unwrap_or_default();
+            let ends: Vec<Point> = lines.iter().map(|line| line.end).collect();
+            hash.add(&ends);
+            let places = [from, random_point(&mut random), to];
+            for turns in [Turns::AnyWay, Turns::SidesOnly] {
+                hash.add(&ways.lay(&places, |_| false, turns));
+            }
+        }
+    }
+    let found = hash.finish();
+    assert_eq!(found, 0xb67b_7be5_c1c9_6a8f, "found {found:#x}");
 }

@@ -72,7 +72,7 @@ def compiler_flags(name: str) -> list[str]:
 
 
 def build_name() -> str:
-    """The commit, because only the build that made a saved run may open it.
+    """The commit, so that a saved run says which build made it.
 
     It comes from Git and not from the build service, so that F-Droid gets the same file.
     """
@@ -86,7 +86,7 @@ def build_name() -> str:
         changed = git("status", "--porcelain", "--", "crates", "Cargo.toml", "Cargo.lock")
         return git("rev-parse", "HEAD") + ("-changed" if changed else "")
     except (OSError, subprocess.CalledProcessError) as error:
-        # Two builds that are both called "local" would open each other's saves.
+        # A save from a build called "local" would not say where it came from.
         sys.exit(f"Git cannot name the commit: {getattr(error, 'stderr', None) or error}")
 
 

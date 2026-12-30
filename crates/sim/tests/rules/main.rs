@@ -13,6 +13,7 @@ mod falls;
 mod pad;
 mod people;
 mod questions;
+mod roads;
 mod salvage;
 mod scouting;
 mod shields;
@@ -26,8 +27,8 @@ use slagfall_sim::{
     BuildingEvent, BuildingKind, BuildingOrder, BuildingRules, CalmPercent, CalmView, ChainEvent,
     ChainOrder, ChainsView, Command, Cover, Event, EventKind, FinishedReason, MAP_SIZE, Moment,
     Order, Outcome, PeopleEvent, PeopleRules, PersonView, Phase, PhaseRules, Price, RECORDINGS,
-    RefusedReason, Replay, Rules, STEPS_PER_SECOND, SavedReason, Sim, TaskKind, WallEvent,
-    WallOrder, WorkState, platform_check,
+    RefusedReason, Replay, RoadEvent, RoadOrder, RoadPlan, RoadRules, Rules, STEPS_PER_SECOND,
+    SavedReason, Sim, TaskKind, WallEvent, WallOrder, WorkState, platform_check,
 };
 
 const CHECK: &str = include_str!("../platform_check.json");

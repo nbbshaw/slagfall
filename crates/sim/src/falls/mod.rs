@@ -236,6 +236,7 @@ impl Sim {
         } else {
             EventKind::Scouting(ScoutingEvent::SlagLandedUnseen { zone: id })
         });
+        self.cut_roads(zone);
         let zone = &Zone {
             size: hits_as_size,
             ..zone.clone()

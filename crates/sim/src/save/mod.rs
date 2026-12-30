@@ -20,8 +20,8 @@ use crate::point::Point;
 use crate::sim::on_map;
 use crate::weather::Weather;
 use crate::{
-    Rules, Sim, beacon, buildings, chains, clock, crews, falls, pad, people, questions, salvage,
-    scouting, shields, walls, weather,
+    Rules, Sim, beacon, buildings, chains, clock, crews, falls, pad, people, questions, roads,
+    salvage, scouting, shields, walls, weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -121,6 +121,7 @@ impl Sim {
             weather: weather_state,
             chains,
             questions,
+            roads,
             events: _,
         } = self;
         let mut out = Map::new();
@@ -190,6 +191,9 @@ impl Sim {
         if let Some(state) = chains {
             write(&mut out, "chains", chains::VERSION, &rules.chains, state);
         }
+        if let Some(state) = roads {
+            write(&mut out, "roads", roads::VERSION, &rules.roads, state);
+        }
         with_header(&Value::Object(out).to_string(), build)
     }
 
@@ -235,6 +239,7 @@ impl Sim {
             (None, Weather::default())
         };
         let (chain_rules, chains) = read_if_there(&mut saved, "chains", chains::VERSION)?.unzip();
+        let (road_rules, roads) = read_if_there(&mut saved, "roads", roads::VERSION)?.unzip();
         if let Some(name) = saved.keys().next() {
             let why = format!("this version does not know {name}");
             return Err(LoadError::OtherVersion(why));
@@ -261,6 +266,7 @@ impl Sim {
                 weather: weather_rules,
                 chains: chain_rules,
                 questions: question_rules,
+                roads: road_rules,
             },
             region,
             region_checksum: core.region_checksum,
@@ -279,6 +285,7 @@ impl Sim {
             weather,
             chains,
             questions,
+            roads,
             events: Vec::new(),
         };
         sim.check_saved().map_err(LoadError::Damaged)?;
@@ -302,6 +309,7 @@ impl Sim {
         self.check_saved_buildings()?;
         self.check_saved_chains()?;
         self.check_saved_questions()?;
+        self.check_saved_roads()?;
         self.check_saved_crews()?;
         self.check_saved_people()?;
         self.check_saved_beacon()?;
