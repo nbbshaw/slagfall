@@ -40,7 +40,7 @@ const JUDGES: [Plan; 6] = [
 /// Each choice, how often a run made it if that is counted, and how to give it up.
 type Choice = (&'static str, Option<fn(&Run) -> u32>, fn(&mut Plan));
 const UPGRADING: &str = "Upgrading crews and shields";
-const CHOICES: [Choice; 6] = [
+const CHOICES: [Choice; 7] = [
     ("Paying to treat a crew", Some(|run| run.treated), |plan| {
         plan.treats = false
     }),
@@ -55,7 +55,20 @@ const CHOICES: [Choice; 6] = [
     }),
     ("Repairing", None, |plan| plan.repairs = false),
     ("Sheltering", None, |plan| plan.shelter = Shelter::Never),
+    (IN_WEATHER, None, |plan| plan.minds_weather = false),
 ];
+
+/// There is nothing to judge about this one while weather is switched off.
+const IN_WEATHER: &str = "Coming in from bad weather";
+
+/// A choice that the rules switch off says nothing about the players.
+fn offers(rules: &Rules, choice: &str) -> bool {
+    match choice {
+        UPGRADING => rules.upgrades.is_some(),
+        IN_WEATHER => rules.weather.is_some(),
+        _ => true,
+    }
+}
 
 /// The judges who make a choice, each with the same player who never does.
 fn judges(give_up: fn(&mut Plan)) -> impl Iterator<Item = (Plan, Plan)> {
@@ -192,19 +205,16 @@ struct Played {
     others: Vec<(Plan, Vec<Run>)>,
     /// In the order of `NAMED_SEEDS`, and then of `PLAYERS`.
     named: Vec<Vec<Run>>,
-    /// Whether there was anything to upgrade.
-    upgrades: bool,
+    /// Whether the rules offered each of `CHOICES`.
+    offered: [bool; CHOICES.len()],
 }
 
 impl Played {
     fn new(setup: &Setup, rules: &Rules) -> Self {
         let mut players = vec![Vec::new(); PLAYERS.len()];
         let mut others: Vec<(Plan, Vec<Run>)> = Vec::new();
-        let upgrades = rules.upgrades.is_some();
-        // While upgrades are off, a player who never buys any plays the very same runs.
-        let choices = CHOICES
-            .iter()
-            .filter(|(choice, ..)| upgrades || *choice != UPGRADING);
+        // While a feature is off, a player who never uses it plays the very same runs.
+        let choices = CHOICES.iter().filter(|(choice, ..)| offers(rules, choice));
         for (_, plan) in choices.flat_map(|(.., give_up)| judges(*give_up)) {
             let known = PLAYERS.iter().any(|(one, _)| *one == plan)
                 || others.iter().any(|(one, _)| *one == plan);
@@ -229,13 +239,13 @@ impl Played {
             players,
             others,
             named: named.into(),
-            upgrades,
+            offered: CHOICES.map(|(choice, ..)| offers(rules, choice)),
         }
     }
 
-    /// A choice that the rules switch off says nothing about the players.
     fn offers(&self, choice: &str) -> bool {
-        choice != UPGRADING || self.upgrades
+        let found = CHOICES.iter().position(|(name, ..)| *name == choice);
+        self.offered[found.expect("the choice is in CHOICES")]
     }
 
     fn of(&self, plan: Plan) -> &[Run] {
@@ -520,9 +530,9 @@ fn ask(set: &Played) -> Vec<(&'static str, bool, String)> {
 
     let unused: Vec<String> = CHOICES
         .iter()
-        .filter(|(name, ..)| set.offers(name))
-        .filter(|(.., give_up)| {
-            !judges(*give_up).any(|(with, without)| is_missed(set.of(with), set.of(without)))
+        .filter(|(name, _, give_up)| {
+            set.offers(name)
+                && !judges(*give_up).any(|(with, without)| is_missed(set.of(with), set.of(without)))
         })
         .map(|(name, _, give_up)| {
             let players = match judges(*give_up).count() {

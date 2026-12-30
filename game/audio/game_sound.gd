@@ -8,7 +8,8 @@ extends Node3D
 ## Events that are meant to be silent, because something else already covers them.
 const SILENT: Array[String] = [
 	"zone_forecast",  # The horn for the warning phase sounds once for all zones.
-	"person_hurt",  # It comes with "crew_hurt", which is heard.
+	"person_hurt",  # It comes with "crew_hurt", which is heard, or with "fog_hurt_crew".
+	"fog_hurt_crew",  # Comes every second. A loop will cover it before weather is switched on.
 ]
 ## Heard across the whole map, because the player must not miss them. Others fade with distance.
 const IMPORTANT: Array[String] = [
@@ -161,6 +162,8 @@ static func sound_for(event: Dictionary) -> String:
 	match event.type:
 		"slag_landed", "shield_held":
 			return "%s_%s" % [event.type, SIZES[clampi(int(event.size) - 1, 0, 2)]]
+		"slag_landed_unseen":
+			return "slag_landed_small"  # The same for every size and from no direction, so it gives nothing away.
 		"slag_cooled":
 			return "slag_cooled" if event.heat > 0 else "slag_cold"
 		"crew_arrived":
@@ -180,12 +183,21 @@ static func sound_for(event: Dictionary) -> String:
 			return "shield_repaired"
 		"building_damaged":
 			return "shield_held_medium" if event.health > 0 else "shield_failed"
+		# Stand-ins until weather has sounds of its own. It is off until then.
+		"weather_forecast":
+			return "salvage_started"
+		"weather_started":
+			return "shield_held_small"
+		"weather_ended":
+			return "calm_started"
+		"fog_endangers_crew":
+			return "crew_awaits_treatment"
 		"shield_took_blast":
 			return "shield_saved" if event.health > 0 else "shield_failed"
 		# A stand-in, until upgrades have a sound of their own.
 		"upgrade_fitted":
 			return "shield_placed"
-		"metal_gathered":
+		"metal_gathered", "pile_found":
 			return "rare_metal_gathered" if event.rare_metal > 0 else "metal_gathered"
 		"phase_started":
 			return event.phase + "_started" if event.phase in PHASES else ""

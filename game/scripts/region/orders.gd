@@ -116,6 +116,7 @@ func toggle_new_shield() -> void:
 
 
 ## The next places that are chosen are for this feature, until `clear`. Again, it stops.
+## Leave the hint empty if the feature's own panel says what to do.
 func place_with(feature: RegionFeature, hint: String) -> void:
 	if placing == feature:
 		clear()
@@ -409,7 +410,8 @@ func _give(command: Dictionary) -> void:
 
 func _give_hint(text: String) -> void:
 	_hint = text
-	notice_wanted.emit(text)
+	if not text.is_empty():
+		notice_wanted.emit(text)
 
 
 func _choose(what: Choice, id: int, feature: RegionFeature = null) -> void:

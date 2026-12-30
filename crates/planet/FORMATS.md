@@ -106,6 +106,7 @@ Sites are the places on the land worth going to. `region.sites(seed)` gives them
 | Megastructure | Sulphur, copper |
 
 - There is one of each kind of machine site, at least 12 tiles from the pad and 10 from each other. The factory is the main site and at least 16 tiles from the pad, so that crews have to go and find it. A slag sea has none, because crews could not get away from them on the pad's small island. They can come there once islands are linked.
+- Deposits with a richness of 100 or less are at least 7 tiles from a guard post, because guards see 5 tiles.
 - No other site is within 5 tiles of the middle of the pad, so there is free ground on every side of it for the first buildings.
 - Sites never change. What is left at one, its health and its owner belong to the simulation.
 - Pass the planet's seed, not a number of the run's own. Then a returning governor finds the same sites, and a save needs no second seed.

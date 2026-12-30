@@ -9,7 +9,7 @@ fn recorded_parts() -> serde_json::Value {
 }
 
 /// Every part for nothing.
-fn free_upgrades(mut rules: Rules) -> Rules {
+pub(super) fn free_upgrades(mut rules: Rules) -> Rules {
     let mut upgrades: UpgradeRules = serde_json::from_value(recorded_parts()).unwrap();
     for part in &mut upgrades.parts {
         (part.metal, part.rare_metal) = (0, 0);
@@ -22,7 +22,7 @@ fn free_upgrades(mut rules: Rules) -> Rules {
     rules
 }
 
-fn fit(sim: &mut Sim, upgrade: &str, id: u32) -> Vec<EventKind> {
+pub(super) fn fit(sim: &mut Sim, upgrade: &str, id: u32) -> Vec<EventKind> {
     let upgrade = upgrade.to_owned();
     give(
         sim,

@@ -11,7 +11,7 @@ const BUTTONS: Dictionary[StringName, StringName] = {
 	&"pause": &"Pause", &"speed_1": &"Speed1", &"speed_2": &"Speed2", &"speed_4": &"Speed4",
 	&"more": &"More", &"start_run": &"Start", &"report": &"ReportButton", &"shelter": &"Shelter",
 	&"treat": &"Treat", &"repair_pad": &"RepairPad", &"repair_shield": &"RepairShield",
-	&"build_shield": &"BuildShield", &"cancel": &"Cancel",
+	&"build_shield": &"BuildShield", &"cancel": &"Cancel", &"map_list": &"OpenList",
 }
 
 @export var sim: SimLink
@@ -49,6 +49,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		hud.pause_pressed.emit()
 	elif event.is_action_pressed(&"more"):
 		hud.pace.toggle_more()
+	elif event.is_action_pressed(&"map_list"):
+		_press_list()
 	elif event.is_action_pressed(&"ui_focus_next") and hud.setup.visible:
 		# Godot only moves on from a control that already has the keys.
 		hud.setup.focus_first()
@@ -113,6 +115,16 @@ func _press_report() -> void:
 		hud.report.press_button()
 	else:
 		hud.notice.show_notice(tr("keys.no_report"))
+
+
+## Works even while the setting for the list's button is off, because a key takes no room.
+func _press_list() -> void:
+	if hud.targets.visible:
+		hud.targets.close()
+	elif sim.is_running():
+		hud.targets.open()
+	else:
+		hud.notice.show_notice(tr("screen.pause.nothing_runs"))
 
 
 func _key_of(action: StringName) -> String:

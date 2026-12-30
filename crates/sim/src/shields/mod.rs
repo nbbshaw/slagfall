@@ -58,6 +58,9 @@ pub(crate) fn starting_shields(rules: &Rules, pad: &Pad) -> Vec<Shield> {
 impl Sim {
     pub(crate) fn build_shield(&mut self, x: i32, y: i32) -> Result<(), RefusedReason> {
         let at = on_map(x, y)?;
+        if !self.is_seen(at) {
+            return Err(RefusedReason::NotSeen);
+        }
         let (metal, rare_metal) = self.shield_cost();
         if self.salvage.metal < metal {
             return Err(RefusedReason::NotEnoughMetal);
@@ -83,8 +86,12 @@ impl Sim {
 
     pub(crate) fn move_shield(&mut self, shield: u32, x: i32, y: i32) -> Result<(), RefusedReason> {
         let at = on_map(x, y)?;
+        let seen = self.is_seen(at);
         let found = self.shields.iter_mut().find(|other| other.id == shield);
         let found = found.ok_or(RefusedReason::NoSuchShield)?;
+        if !seen {
+            return Err(RefusedReason::NotSeen);
+        }
         // The same order again must not start the setup again.
         if found.at == at {
             let ready_at_step = found.ready_on_step;
@@ -128,6 +135,7 @@ impl Sim {
             y,
             ready_at_step: ready_on_step,
         });
+        self.show_zones();
     }
 
     pub(crate) fn shields_ready(&mut self) {
@@ -149,7 +157,7 @@ impl Sim {
 
     /// The working shield that protects this place from a blast. The strongest does, and the
     /// oldest of those that are equal.
-    fn shield_over(&self, at: Point) -> Option<usize> {
+    pub(crate) fn shield_over(&self, at: Point) -> Option<usize> {
         self.best_shield_over(at, |shield| i64::from(shield.health))
     }
 

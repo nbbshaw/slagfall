@@ -16,8 +16,10 @@ use crate::falls::FallRules;
 use crate::pad::PadRules;
 use crate::people::PeopleRules;
 use crate::salvage::SalvageRules;
+use crate::scouting::ScoutingRules;
 use crate::shields::ShieldRules;
 use crate::upgrades::UpgradeRules;
+use crate::weather::WeatherRules;
 
 /// Each field is the content file of the same name.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -30,11 +32,16 @@ pub struct Rules {
     pub crews: CrewRules,
     pub salvage: SalvageRules,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scouting: Option<ScoutingRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub buildings: Option<BuildingRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub people: Option<PeopleRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub upgrades: Option<UpgradeRules>,
+    /// Off if left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weather: Option<WeatherRules>,
 }
 
 /// Large enough for any sensible rule. With the tighter limits below, no sum can overflow:
@@ -43,16 +50,18 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 9] = [
+    pub const FILES: [&str; 11] = [
         "phases",
         "falls",
         "pad",
         "shields",
         "crews",
         "salvage",
+        "scouting",
         "buildings",
         "people",
         "upgrades",
+        "weather",
     ];
 
     /// Puts the rules together from the content files. `read` gives the text of the file with
@@ -66,9 +75,11 @@ impl Rules {
             shields: from_file("shields", &read)?,
             crews: from_file("crews", &read)?,
             salvage: from_file("salvage", &read)?,
+            scouting: from_file("scouting", &read)?,
             buildings: from_file("buildings", &read)?,
             people: from_file("people", &read)?,
             upgrades: from_file("upgrades", &read)?,
+            weather: from_file("weather", &read)?,
         };
         rules.check()?;
         Ok(rules)
@@ -83,6 +94,10 @@ impl Rules {
             ("crews", self.crews.check()),
             ("salvage", self.salvage.check()),
             (
+                "scouting",
+                self.scouting.as_ref().map_or(Ok(()), ScoutingRules::check),
+            ),
+            (
                 "buildings",
                 self.buildings.as_ref().map_or(Ok(()), BuildingRules::check),
             ),
@@ -93,6 +108,10 @@ impl Rules {
             (
                 "upgrades",
                 self.upgrades.as_ref().map_or(Ok(()), UpgradeRules::check),
+            ),
+            (
+                "weather",
+                self.weather.as_ref().map_or(Ok(()), WeatherRules::check),
             ),
         ] {
             result.map_err(|why| format!("{name}.json: {why}"))?;

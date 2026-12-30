@@ -1,0 +1,103 @@
+class_name BuildingShape
+extends Node3D
+## A plain block on the tiles of a building, or of one that is only planned. Its shape says how
+## it is: low until it is finished, flat and leaning once it is broken.
+
+const HEIGHT := 3.5
+const LOW := 0.8
+## Leaves a gap between neighbours.
+const EDGE := 0.3
+## Keeps it clear of the flat ground and of landing zones, in metres.
+const BASE := 0.45
+
+## How far it reaches from its middle, in metres.
+var reach := 0.0
+var ring: MeshInstance3D
+var label := MapLabel.new("", HEIGHT + 2.0)
+
+var _size := Vector2.ZERO
+var _block: MeshInstance3D
+var _base: MeshInstance3D
+var _cross := Node3D.new()
+
+
+## Takes a building from the snapshot, or the answer to `building_spot`.
+func _init(building: Dictionary, planned := false) -> void:
+	_size = Vector2(building.width, building.depth) * Ground.TILE_METRES
+	reach = maxf(_size.x, _size.y) / 2.0
+	ring = LandMarking.ring(_size.length() / 2.0 + 0.4, _size.length() / 2.0 + 1.2, Palette.LAMP)
+	ring.position.y = BASE
+	ring.hide()
+	_base = Shapes.shape(_box(BASE, 0.0), Palette.LAMP if planned else Palette.HULL_DARK, not planned)
+	_block = Shapes.shape(_box(1.0, EDGE), Color(Palette.HULL_LIGHT, 0.55) if planned else Palette.HULL, not planned)
+	for part: Node3D in [_base, _block, ring, label]:
+		add_child(part)
+	if planned:
+		_add_cross()
+	move_to(building)
+
+
+## Stands on the highest ground under it, on a base that fills the gap where the land falls away.
+func move_to(building: Dictionary) -> void:
+	var middle := Ground.to_world(building.x, building.y)
+	var high := middle.y
+	var low := middle.y
+	if Ground.land != null:
+		for across: float in [-0.5, 0.0, 0.5]:
+			for down: float in [-0.5, 0.0, 0.5]:
+				var height := Ground.land.height_at(middle.x + across * _size.x, middle.z + down * _size.y)
+				high = maxf(high, height)
+				low = minf(low, height)
+	position = Vector3(middle.x, high, middle.z)
+	var deep := high - low + BASE
+	_base.scale.y = deep / BASE
+	_base.position.y = BASE - deep / 2.0
+	_stand(HEIGHT)
+
+
+func update(building: Dictionary, step: int, steps_per_second: int) -> void:
+	var steps_left: int = building.ready_at_step - step
+	_block.rotation.z = 0.0
+	if building.health == 0:
+		_stand(LOW)
+		# Leans, so that nobody needs the colour or the word to tell.
+		_block.rotation.z = 0.12
+		label.text = tr("screen.map.broken")
+	elif steps_left > 0:
+		_stand(LOW)
+		label.text = tr("screen.map.ready_in").format({"seconds": ceili(float(steps_left) / steps_per_second)})
+	else:
+		_stand(HEIGHT)
+		# One that is whole needs no words, or a base full of buildings could not be read.
+		label.text = "" if building.health >= building.max_health else "%d/%d" % [building.health, building.max_health]
+	var material: StandardMaterial3D = (_block.mesh as BoxMesh).material
+	material.albedo_color = Palette.RUST if building.health == 0 else Palette.HULL
+
+
+## Whether a planned building may stand here. A cross over the tiles says that it may not.
+func show_allowed(allowed: bool) -> void:
+	_block.visible = allowed
+	_cross.visible = not allowed
+
+
+func _stand(height: float) -> void:
+	_block.scale.y = height
+	_block.position.y = BASE + height / 2.0
+
+
+func _box(height: float, gap: float) -> BoxMesh:
+	var box := BoxMesh.new()
+	box.size = Vector3(_size.x - 2.0 * gap, height, _size.y - 2.0 * gap)
+	return box
+
+
+func _add_cross() -> void:
+	for side: float in [-1.0, 1.0]:
+		var bar := BoxMesh.new()
+		bar.size = Vector3(_size.length() * 0.9, 0.3, 0.8)
+		var drawn := Shapes.shape(bar, Palette.ASH_DARK)
+		drawn.rotation.y = side * atan2(_size.y, _size.x)
+		drawn.position.y = BASE + 0.3
+		_cross.add_child(drawn)
+	add_child(_cross)
+	_cross.hide()
