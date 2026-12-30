@@ -14,6 +14,7 @@ mod salvage;
 mod scouting;
 mod shields;
 mod upgrades;
+mod ways;
 mod weather;
 
 use shipped::shipped_rules;

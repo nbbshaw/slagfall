@@ -135,6 +135,11 @@ impl Sim {
         if self.salvage.rare_metal < rare_metal {
             return Err(RefusedReason::NotEnoughRareMetal);
         }
+        if on == UpgradeTarget::Crew {
+            // A crew's place is worked out from where it set off, so a new speed must not count
+            // for the way it has already walked.
+            self.set_off_again(index)?;
+        }
 
         self.salvage.metal -= metal;
         self.salvage.rare_metal -= rare_metal;
@@ -149,12 +154,7 @@ impl Sim {
             None => upgrades.fitted.push(Fitted { on, id, part }),
         }
         let (at, ready_at_step) = match on {
-            UpgradeTarget::Crew => {
-                // A crew's place is worked out from where it set off, so a new speed must not
-                // count for the way it has already walked.
-                self.crews[index].set_off_again(self.clock.step);
-                (self.crews[index].at, self.clock.step)
-            }
+            UpgradeTarget::Crew => (self.crews[index].at, self.clock.step),
             UpgradeTarget::Shield => (self.shields[index].at, self.start_setup(id)),
         };
         self.say(EventKind::Upgrades(UpgradeEvent::UpgradeFitted {

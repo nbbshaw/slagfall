@@ -18,6 +18,8 @@ const WHITE_HOT := 3
 const MOVE_SHIELD_FALL := 4
 ## Seconds to move a shield in, on top of the time that it needs to set up.
 const TIME_TO_MOVE := 5.0
+## The words for a player who has only the Repair shield button left to press.
+const REPAIR_WORDS := "hints.repair"
 const SHIELD_RULES := "res://data/shields.json"
 
 ## Seconds that a moved shield needs before it works again. Read once from the game's rules.
@@ -123,13 +125,16 @@ static func _hot_slag(snapshot: Dictionary, in_sight: Callable) -> Dictionary:
 	return _hint(Lessons.HOT_SLAG, "hints.hot_slag" if in_sight.call(pile) else "hints.hot_slag.find", {}, pile)
 
 
-## A tap on a shield moves it while no crew is chosen, so the words name the crew first.
+## Points at the button once a crew is chosen. The first shield stands on the pad, where a tap
+## sends the crew to shelter instead.
 static func _repair(snapshot: Dictionary, chosen_crew: int) -> Dictionary:
 	if Lessons.knows(Lessons.REPAIR) or snapshot.metal == 0:
 		return {}
 	for shield: Dictionary in snapshot.shields:
 		if shield.health < shield.max_health:
-			return _hint(Lessons.REPAIR, "hints.repair" if chosen_crew != 0 else "hints.repair.choose", {}, shield)
+			if snapshot.crews.any(func(crew: Dictionary) -> bool: return crew.id == chosen_crew and _is_up(crew)):
+				return _hint(Lessons.REPAIR, REPAIR_WORDS, {}, {})
+			return _hint(Lessons.REPAIR, "hints.repair.choose", {}, shield)
 	return {}
 
 
