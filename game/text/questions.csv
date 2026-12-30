@@ -1,5 +1,5 @@
 keys,?plural,en,_notes
-questions.neither,,Neither,Button. Turns down whatever the card offers.
+questions.neither,,Turn it down,Button. Turns down the bet.
 questions.audit.title,,The audit,Title of a card that offers a bet.
 questions.audit.text,,"Stake {metal} metal on falls {first} to {last}. You win if no crew goes down, no shield breaks, the pad is unhurt, and one crew stays out of the shelter through each whole fall. Then your next shield needs no rare metal.",
 questions.audit.stake,,Stake {metal} metal,Button.
