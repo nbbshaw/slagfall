@@ -6,11 +6,14 @@ signal start_pressed(run_seed: int)
 signal pause_pressed
 signal speed_pressed(speed: int)
 signal check_pressed
+signal crew_pressed(crew: int)
 
 ## How long a short message stays, in seconds.
 const NOTICE_TIME := 4.0
 
 @onready var _safe_area: MarginContainer = %SafeArea
+@onready var _phase: Label = %Phase
+@onready var _crews: Container = %Crews
 @onready var _status: Label = %Status
 @onready var _notice: Label = %Notice
 @onready var _notice_timer: Timer = %NoticeTimer
@@ -43,6 +46,50 @@ func show_notice(text: String) -> void:
 	_notice.text = text
 	_notice.show()
 	_notice_timer.start(NOTICE_TIME)
+
+
+func hide_notice() -> void:
+	_notice.hide()
+
+
+## Says what the fall is doing now and how long until that changes.
+func show_phase(phase: String, fall: int, seconds_left: int) -> void:
+	var time := "%d:%02d" % [seconds_left / 60, seconds_left % 60]
+	match phase:
+		"calm":
+			_phase.text = "Fall %d: warning in %s" % [fall, time]
+		"warning":
+			_phase.text = "Fall %d: slag lands in %s" % [fall, time]
+		"fall":
+			_phase.text = "Slag is landing: %s left" % time
+		"salvage":
+			_phase.text = "Fall %d is over: calm in %s" % [fall, time]
+	_phase.add_theme_color_override(
+			"font_color", Palette.DANGER if phase in ["warning", "fall"] else Palette.HULL_LIGHT)
+	_phase.show()
+
+
+## Shows one button for each crew, with the chosen one lit. 0 means none is chosen.
+func show_crews(ids: Array[int], chosen: int) -> void:
+	while _crews.get_child_count() > ids.size():
+		var extra := _crews.get_child(-1)
+		_crews.remove_child(extra)
+		extra.queue_free()
+	for index in ids.size():
+		var button: Button
+		if index < _crews.get_child_count():
+			button = _crews.get_child(index)
+		else:
+			button = _speeds[1].duplicate(0)
+			button.unique_name_in_owner = false
+			button.button_group = null
+			button.custom_minimum_size.x = 80
+			button.pressed.connect(func() -> void: crew_pressed.emit(button.get_meta("crew")))
+			_crews.add_child(button)
+		button.name = "Crew%d" % ids[index]
+		button.set_meta("crew", ids[index])
+		button.text = "Crew %d" % ids[index]
+		button.set_pressed_no_signal(ids[index] == chosen)
 
 
 func show_checksum(text: String) -> void:
