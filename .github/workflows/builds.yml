@@ -117,7 +117,7 @@ jobs:
           mkdir game-build
           case "${{ matrix.name }}" in
             linux-*) tar -xzf dist/Slagfall-${{ matrix.name }}.tar.gz -C game-build ;;
-            *) unzip -q dist/Slagfall-${{ matrix.name }}.zip -d game-build ;;
+            *) python3 -m zipfile -e dist/Slagfall-${{ matrix.name }}.zip game-build ;;
           esac
       - name: Start the game
         if: matrix.start
