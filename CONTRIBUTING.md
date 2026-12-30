@@ -37,6 +37,8 @@ GitHub runs the same checks. The `CI passed` check must be green before a merge.
 - **Hidden simulation is cut.** If players cannot notice a system, it does not ship.
 - **There is always a way out.** Players can lose a lot, but never face a turn with no options.
 
+Every screen and effect also follows the [accessibility rules](docs/accessibility.md).
+
 ## Rules for the code
 
 - **The simulation is repeatable.** The same seed and inputs give the same result on every platform. In `crates/`, do not read the clock, use unseeded randomness, or depend on hash map order. Floating point results can differ between platforms, so prefer integers or fixed point for simulation state.
