@@ -5,6 +5,8 @@ extends Node3D
 ## One line for each. Those further up win when two things are equally close to a tap.
 const ALL: Array[Script] = [
 	preload("res://scripts/buildings/buildings_feature.gd"),
+	preload("res://scripts/weather/weather_feature.gd"),
+	preload("res://scripts/scouting/scouting_feature.gd"),
 ]
 
 var _snapshot := {}

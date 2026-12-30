@@ -15,7 +15,7 @@ use crate::save::ensure;
 use crate::sim::Sim;
 use crate::{EventKind, UNITS_PER_TILE};
 
-/// Raise this when what a save holds of this feature changes shape.
+/// Raise this when what a save holds of this feature changes shape or meaning.
 pub(crate) const VERSION: u32 = 1;
 
 /// Tiles along each side, and the bits in one row.

@@ -15,10 +15,11 @@ import argparse
 
 import bpy
 
+import crews
 import defences
 import slag
 
-GROUPS = [defences, slag]
+GROUPS = [crews, defences, slag]
 
 
 def main() -> None:

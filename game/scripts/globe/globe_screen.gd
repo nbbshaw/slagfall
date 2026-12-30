@@ -248,6 +248,10 @@ func _on_globe_tapped(point: Vector3) -> void:
 
 
 func _on_globe_ready(globe: Dictionary) -> void:
+	var facts := _link.facts
+	await _view.wait_until_prepared()
+	if not is_same(facts, _link.facts):
+		return  # Another planet was opened in the meantime.
 	_view.show_globe(globe, _link.facts, _link.region_frame(_link.facts.landing_region))
 	if _chosen >= 0:
 		_view.choose(_link.facts.regions[_chosen])

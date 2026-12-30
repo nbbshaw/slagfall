@@ -131,6 +131,38 @@ func test_markings() -> void:
 	orders.clear()
 
 
+func test_the_way_round_a_cliff() -> void:
+	var sim := _start_on_land()
+	var crew: Dictionary = sim.state.crews[0]
+	crew.merge({"x": 6400, "y": 9600, "target_x": 7680, "target_y": 7680,
+			"route": [{"x": 7680, "y": 9600}, {"x": 7680, "y": 7680}]}, true)
+	_sim.advanced.emit(sim.steps)
+	view.draw(1.0)
+	var way: LandPath = view._crews[1]._land_path
+	var left := func() -> float: return (way.material_override as ShaderMaterial).get_shader_parameter("left")
+	_check(is_equal_approx(left.call(), 50.0), "the way goes round the corner, not %s metres" % left.call())
+	var laid := way.mesh
+	# The simulation is past the corner before the crew is drawn there.
+	crew.merge({"x": 7660, "y": 9600}, true)
+	sim.steps += 1
+	_sim.advanced.emit(sim.steps)
+	crew.merge({"x": 7680, "y": 9582, "route": [{"x": 7680, "y": 7680}]}, true)
+	sim.steps += 1
+	_sim.advanced.emit(sim.steps)
+	view.draw(0.1)
+	_check(way.mesh == laid, "turning a corner lays nothing again")
+	sim.steps += 1
+	crew.merge({"x": 7680, "y": 8640, "route": [{"x": 7680, "y": 7680}]}, true)
+	_sim.advanced.emit(sim.steps)
+	view.draw(1.0)
+	_check(way.mesh == laid and is_equal_approx(left.call(), 15.0), "walking on hides what is behind, and lays nothing again")
+	crew.erase("route")
+	crew.merge({"target_x": 9600}, true)
+	_sim.advanced.emit(sim.steps)
+	view.draw(1.0)
+	_check(way.mesh != laid, "without a route, the way is straight")
+
+
 func test_back_to_flat() -> void:
 	Looks.land = false
 	_new_paused_run()

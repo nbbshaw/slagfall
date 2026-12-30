@@ -1,19 +1,26 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled;
-// Wisps of fog that lie on the ground. They are solid, so a phone draws each pixel once.
+// Marks of weather that lie on the ground. They are solid, so a phone draws each pixel once.
 
 const int MOST_CLEAR = 16;
+const int MOST_OUTLINES = 16;
 
-uniform vec3 fog_colour : source_color;
+uniform vec3 colour : source_color;
 // Circles without fog: x, z, radius, unused.
 uniform vec4 clear_circles[MOST_CLEAR];
 uniform int clear_count = 0;
+// Outlines that no mark may lie across: x, z, radius, unused.
+uniform vec4 outline_circles[MOST_OUTLINES];
+uniform int outline_count = 0;
 // The map's first and last corner, in metres.
 uniform vec4 map_edges;
-// How far the fog has come in from the map's edge, in metres. Below 0 it waits outside.
+// How far the weather has come in from the map's edge, in metres. Below 0 it waits outside.
 uniform float reach = 0.0;
-// How far wisps drift to each side, in metres.
-uniform float drift = 1.5;
+// How far marks drift to each side, in metres.
+uniform float drift = 0.0;
+// How far marks travel along their own x before they start again, in metres, and how fast.
+uniform float travel = 0.0;
+uniform float speed = 3.0;
 
 // The height of the ground in the middle of each tile, in metres. Unused on flat ground.
 uniform sampler2D heights : filter_nearest, repeat_disable;
@@ -43,18 +50,29 @@ void vertex() {
 	vec3 middle = MODEL_MATRIX[3].xyz;
 	vec2 inside = min(middle.xz - map_edges.xy, map_edges.zw - middle.xz);
 	float size = smoothstep(0.0, 12.0, reach - min(inside.x, inside.y));
+	float along = sin(TIME * 0.35 + INSTANCE_CUSTOM.x * TAU) * drift;
+	if (travel > 0.0) {
+		float part = fract(TIME * speed / travel + INSTANCE_CUSTOM.x);
+		along = (part - 0.5) * travel;
+		size *= smoothstep(0.0, 0.15, part) * smoothstep(0.0, 0.15, 1.0 - part);
+	}
+	vec2 now = middle.xz + normalize(MODEL_MATRIX[0].xz) * along;
 	for (int i = 0; i < clear_count; i++) {
 		// A wisp is up to 5 metres long to each side, and must not reach into the circle.
 		float outside = distance(middle.xz, clear_circles[i].xy) - clear_circles[i].z - drift;
 		size *= smoothstep(2.0, 6.0, outside);
 	}
+	for (int i = 0; i < outline_count; i++) {
+		float away = abs(distance(now, outline_circles[i].xy) - outline_circles[i].z);
+		size *= smoothstep(2.0, 6.0, away);
+	}
 	VERTEX *= size;
-	VERTEX.x += sin(TIME * 0.35 + INSTANCE_CUSTOM.x * TAU) * drift * size;
+	VERTEX.x += along * size;
 	if (on_land) {
 		VERTEX.y += height_at((MODEL_MATRIX * vec4(VERTEX, 1.0)).xz);
 	}
 }
 
 void fragment() {
-	ALBEDO = fog_colour;
+	ALBEDO = colour;
 }

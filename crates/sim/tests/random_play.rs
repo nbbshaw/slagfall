@@ -570,13 +570,17 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
 fn play(seed: u64, reached: &mut Reached) {
     let shipped = shipped_rules();
     // Pairs of seeds, so that both kinds of rules meet both kinds of land.
-    let rules = if (seed / 2).is_multiple_of(2) {
+    let mut rules = if (seed / 2).is_multiple_of(2) {
         shipped
     } else if (seed / 4).is_multiple_of(2) {
         easier(shipped)
     } else {
         with_chains(easier(shipped))
     };
+    // In a third of the runs few can pay for treatment, so that crews also come back for free.
+    if seed % 3 == 1 {
+        rules.crews.treatment_cost = 200;
+    }
     // Half of the runs with belts see all the land, or too few belts would be laid.
     let sees_all = rules.chains.is_some() && !(seed / 8).is_multiple_of(2);
     let rules = if (seed / 4).is_multiple_of(2) || sees_all {
@@ -617,7 +621,7 @@ fn play(seed: u64, reached: &mut Reached) {
             before = after;
         }
         if before.step.is_multiple_of(31) {
-            let loaded = Sim::load(&twin.save("test", land), "test");
+            let loaded = Sim::load(&twin.save("test", land));
             (twin, _) =
                 loaded.unwrap_or_else(|why| panic!("seed {seed}, step {}: {why}", before.step));
         }

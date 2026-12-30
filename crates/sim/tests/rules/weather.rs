@@ -290,7 +290,7 @@ fn a_loaded_run_does_not_repeat_a_warning() {
     rules.shields.start.clear();
     let mut sim = sim_as_fog_begins(rules);
     run(&mut sim, 200);
-    let (mut loaded, _) = Sim::load(&sim.save("test", Land::Flat), "test").unwrap();
+    let (mut loaded, _) = Sim::load(&sim.save("test", Land::Flat)).unwrap();
     assert_eq!(loaded.checksum(), sim.checksum());
     let events = run(&mut loaded, 50);
     assert_eq!(fog_warnings(&events, 1), []);
@@ -311,7 +311,7 @@ fn a_run_can_be_saved_while_and_after_a_crew_is_in_danger() {
     let mut warned = false;
     for _ in 0..270 {
         warned |= !fog_warnings(&sim.advance(), 1).is_empty();
-        let (loaded, _) = Sim::load(&sim.save("test", Land::Flat), "test")
+        let (loaded, _) = Sim::load(&sim.save("test", Land::Flat))
             .unwrap_or_else(|why| panic!("step {}: {why}", sim.step()));
         assert_eq!(loaded.checksum(), sim.checksum());
     }
@@ -392,7 +392,7 @@ fn fog_that_brings_a_crew_down_brings_one_of_its_people_down() {
             }
         }
         // The save check wants one person down in each crew that is down.
-        Sim::load(&sim.save("test", Land::Flat), "test")
+        Sim::load(&sim.save("test", Land::Flat))
             .unwrap_or_else(|why| panic!("step {}: {why}", sim.step()));
     }
     let people = sim.snapshot().people.unwrap();
@@ -407,6 +407,13 @@ fn a_crew_lost_to_fog_does_not_make_the_next_calm_longer() {
     let mut rules = rules_with_fog();
     rules.shields.start.clear();
     rules.phases.hard_fall_seconds = 10;
+    // Slow enough that they go down while slag falls, because the harm of a fall counts from there.
+    rules
+        .weather
+        .as_mut()
+        .unwrap()
+        .acid_fog
+        .crew_damage_per_second = 2;
     let mut sim = sim_as_fog_begins(rules);
     let events = run(&mut sim, CYCLE - WARNING_AT);
     let downed = |event: &&Event| {

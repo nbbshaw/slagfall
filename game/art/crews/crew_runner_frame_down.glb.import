@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bbk5aqcodge6y"
-path="res://.godot/imported/slag_heat_3.glb-12349b1641d38ac7cb859f4c278f25c5.scn"
+uid="uid://cavx2751s6qia"
+path="res://.godot/imported/crew_runner_frame_down.glb-2645ddaca519787f72488acd74f57865.scn"
 
 [deps]
 
-source_file="res://art/kenney/slag_heat_3.glb"
-dest_files=["res://.godot/imported/slag_heat_3.glb-12349b1641d38ac7cb859f4c278f25c5.scn"]
+source_file="res://art/crews/crew_runner_frame_down.glb"
+dest_files=["res://.godot/imported/crew_runner_frame_down.glb-2645ddaca519787f72488acd74f57865.scn"]
 
 [params]
 
@@ -25,7 +25,7 @@ nodes/import_as_skeleton_bones=false
 nodes/use_name_suffixes=true
 nodes/use_node_type_suffixes=true
 meshes/ensure_tangents=true
-meshes/generate_lods=true
+meshes/generate_lods=false
 meshes/create_shadow_meshes=true
 meshes/light_baking=1
 meshes/lightmap_texel_size=0.2
@@ -36,7 +36,7 @@ animation/fps=30
 animation/trimming=false
 animation/remove_immutable_tracks=true
 animation/import_rest_as_RESET=false
-import_script/path=""
+import_script/path="res://art/surface/import_model.gd"
 materials/extract=0
 materials/extract_format=0
 materials/extract_path=""
