@@ -114,5 +114,8 @@ jobs:
             if "$adb" logcat -d | grep GLOBE_RESULT; then exit 0; fi
             sleep 2
           done
-          "$adb" logcat -d | grep -iE 'godot|AndroidRuntime|DEBUG' | tail -60
+          echo "Still running: $("$adb" shell pidof io.github.nbbshaw.slagfall.globe)"
+          "$adb" exec-out screencap -p > screen.png
+          "$adb" logcat -b crash -d | tail -60
+          "$adb" logcat -d | grep -E ' [EWIF] (godot|Godot|AndroidRuntime|DEBUG|libc) *:' | cut -c1-300 | head -120
           exit 1

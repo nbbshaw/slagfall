@@ -217,6 +217,7 @@ func _take_finished_work() -> void:
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		_globe.mesh = mesh
 		_globe_ms = done.ms
+		print("GLOBE_STEP globe on screen after %d ms" % Time.get_ticks_msec())
 		_title.text = _planet_name()
 	else:
 		var arrays := []
@@ -237,6 +238,7 @@ func _take_finished_work() -> void:
 		_patch_ready = true
 		_ground_height = done.pad.y
 		_region_ms = done.ms
+		print("GLOBE_STEP region ready after %d ms" % Time.get_ticks_msec())
 	_upload_ms = (Time.get_ticks_usec() - start) / 1000.0
 
 
@@ -413,13 +415,16 @@ func speed_test() -> void:
 				await get_tree().process_frame
 			longest_wait = maxf(longest_wait, _wait_ms)
 			slowest_land = maxf(slowest_land, _region_ms)
-			for step in 30:
-				_target.x += 2.0
+			# Timed, not counted in frames, so a slow device still finishes.
+			var pan_until := Time.get_ticks_msec() + 700
+			while Time.get_ticks_msec() < pan_until:
+				_target.x = minf(_target.x + 2.0, 100.0)
 				await get_tree().process_frame
 			leave_region()
 			while mode != Mode.GLOBE:
 				await get_tree().process_frame
 		_testing = false
+		print("GLOBE_STEP finished %d regions after %d ms" % [6 * test_size * test_size, Time.get_ticks_msec()])
 		var times := Array(_frames)
 		times.sort()
 		var total := 0.0
