@@ -35,6 +35,8 @@ func _ready() -> void:
 	pace.more_toggled.connect(_show_setup)
 	orders.cancel_pressed.connect(cancel_pressed.emit)
 	_open_list.pressed.connect(targets.open)
+	# The settings hide this while they are open, and may have changed what it offers.
+	visibility_changed.connect(_offer_list)
 	targets.visibility_changed.connect(_share_screen)
 	targets.visibility_changed.connect(_choose_reader)
 	targets.resized.connect(_share_screen)
@@ -63,7 +65,7 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	orders.show_snapshot(snapshot)
 	targets.show_snapshot(snapshot, steps_per_second)
 	targets.show_phase(status.phase_text())
-	_open_list.visible = AccessOptions.wants_map_list()
+	_offer_list()
 
 
 func show_pace(running: bool, paused: bool, speed: int, waiting := false) -> void:
@@ -105,6 +107,10 @@ func _show_setup(on: bool) -> void:
 	orders.visible = _running and not on
 	if on:
 		setup_opened.emit()
+
+
+func _offer_list() -> void:
+	_open_list.visible = _running and AccessOptions.wants_map_list()
 
 
 ## On a small screen, the list takes the place of everything else.
