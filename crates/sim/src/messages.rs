@@ -54,6 +54,7 @@ pub enum EventKind {
         y: i32,
         heat: u32,
         rare_metal: u32,
+        rare_metal_lost: u32,
     },
     ShieldPlaced {
         shield: u32,
@@ -144,7 +145,8 @@ pub enum EventKind {
     },
     CrewSaved {
         crew: u32,
-        shield: u32,
+        reason: SavedReason,
+        shield: Option<u32>,
         zone: u32,
         x: i32,
         y: i32,
@@ -193,6 +195,13 @@ pub enum Cover {
     SettingUp,
     /// This piece of slag broke through.
     Failed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SavedReason {
+    Shelter,
+    Shield,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -269,6 +278,8 @@ pub struct Snapshot {
     pub shield_metal_cost: u32,
     pub shield_rare_metal_cost: u32,
     pub treatment_cost: u32,
+    pub repair_metal_per_second: u32,
+    pub repair_health_per_second: u32,
     pub damage_per_size: DamageView,
     pub pad: PadView,
     pub shields: Vec<ShieldView>,
@@ -342,4 +353,8 @@ pub struct PileView {
     /// Cooling steps left, down to 0 when cold.
     pub heat: u32,
     pub heat_percent: u32,
+    /// When the next drop in heat comes, or `None` when cold.
+    pub cools_at_step: Option<u32>,
+    /// What will be left at that drop if nobody gathers any before then.
+    pub rare_metal_after_cooling: u32,
 }

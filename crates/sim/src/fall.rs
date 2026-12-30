@@ -8,7 +8,9 @@ use slagfall_planet::{REGION_SIZE, Region};
 use crate::point::Point;
 use crate::random::Random;
 use crate::sim::{Pile, Sim};
-use crate::{Cover, EventKind, MAP_SIZE, Outcome, Rules, STEPS_PER_SECOND, UNITS_PER_TILE};
+use crate::{
+    Cover, EventKind, MAP_SIZE, Outcome, Rules, STEPS_PER_SECOND, SavedReason, UNITS_PER_TILE,
+};
 
 /// A forecast piece of slag. Where, when and how big it really lands stays out of the
 /// snapshot, so that the player has a forecast and not an answer.
@@ -222,14 +224,20 @@ impl Sim {
         let blast = zone.size as i32 * self.rules.falls.blast_radius_per_size;
         for index in 0..self.crews.len() {
             let crew = &self.crews[index];
-            let exposed = crew.health > 0 && !crew.is_sheltered();
-            if !exposed || !crew.at.within(blast, zone.lands_at) {
+            if crew.health == 0 || !crew.at.within(blast, zone.lands_at) {
                 continue;
             }
-            let (cover, shield) = match self.cover(crew.at, broken) {
-                Ok(shield) => {
+            let safe = if crew.is_sheltered() {
+                Ok((SavedReason::Shelter, None))
+            } else {
+                self.cover(crew.at, broken)
+                    .map(|shield| (SavedReason::Shield, Some(shield)))
+            };
+            let (cover, shield) = match safe {
+                Ok((reason, shield)) => {
                     self.say(EventKind::CrewSaved {
                         crew: crew.id,
+                        reason,
                         shield,
                         zone: zone.id,
                         x: crew.at.x,

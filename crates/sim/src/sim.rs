@@ -278,9 +278,10 @@ impl Sim {
         self.step += 1;
         self.move_crews();
         self.shields_ready();
+        // Before anything lands, because losing the pad ends the step there.
+        self.cool_slag();
         self.land_slag();
         if self.outcome.is_none() {
-            self.cool_slag();
             self.work();
             if self.step == self.phase_ends {
                 self.next_phase();
@@ -310,18 +311,18 @@ impl Sim {
             if !changed {
                 continue;
             }
-            let steps = &self.rules.salvage.rare_metal_per_size;
-            let most = match heat {
-                0 => 0,
-                left => pile.size * steps[steps.len() - left as usize],
-            };
-            pile.rare_metal = pile.rare_metal.min(most);
+            let left = pile
+                .rare_metal
+                .min(most_rare_metal(pile, heat, &self.rules));
+            let rare_metal_lost = pile.rare_metal - left;
+            pile.rare_metal = left;
             cooled.push(EventKind::SlagCooled {
                 pile: pile.id,
                 x: pile.at.x,
                 y: pile.at.y,
                 heat,
                 rare_metal: pile.rare_metal,
+                rare_metal_lost,
             });
         }
         for event in cooled {
@@ -413,6 +414,8 @@ impl Sim {
             rare_metal_gathered: self.rare_metal_gathered,
             shield_rare_metal_cost,
             treatment_cost: rules.crews.treatment_cost,
+            repair_metal_per_second: rules.crews.repair_metal_per_second,
+            repair_health_per_second: rules.crews.repair_per_second,
             damage_per_size: DamageView {
                 pad: rules.pad.damage_per_size,
                 shield: rules.shields.damage_per_size,
@@ -479,9 +482,9 @@ impl Sim {
     fn pile_view(&self, pile: &Pile) -> PileView {
         let salvage = &self.rules.salvage;
         let (heat, _) = heat(pile, self.step, &self.rules);
-        let cooling = salvage.rare_metal_per_size.len() as u32
-            * salvage.cooling_step_seconds
-            * STEPS_PER_SECOND;
+        let steps = salvage.rare_metal_per_size.len() as u32;
+        let length = salvage.cooling_step_seconds * STEPS_PER_SECOND;
+        let cooling = steps * length;
         let heat_percent = if heat == 0 {
             0
         } else {
@@ -496,6 +499,13 @@ impl Sim {
             rare_metal: pile.rare_metal,
             heat,
             heat_percent,
+            cools_at_step: (heat > 0).then(|| pile.landed_on_step + (steps - heat + 1) * length),
+            rare_metal_after_cooling: match heat {
+                0 => pile.rare_metal,
+                _ => pile
+                    .rare_metal
+                    .min(most_rare_metal(pile, heat - 1, &self.rules)),
+            },
         }
     }
 }
@@ -511,6 +521,15 @@ fn heat(pile: &Pile, step: u32, rules: &Rules) -> (u32, bool) {
     let passed = age / length;
     let changed = age > 0 && age.is_multiple_of(length) && passed <= steps;
     (steps.saturating_sub(passed), changed)
+}
+
+/// The most rare metal a pile of slag can hold with this many cooling steps left.
+fn most_rare_metal(pile: &Pile, heat: u32, rules: &Rules) -> u32 {
+    let steps = &rules.salvage.rare_metal_per_size;
+    match heat {
+        0 => 0,
+        left => pile.size * steps[steps.len() - left as usize],
+    }
 }
 
 fn on_map(x: i32, y: i32) -> Result<Point, RefusedReason> {

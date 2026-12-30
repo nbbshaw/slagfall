@@ -77,10 +77,10 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 {"step":1970,"type":"slag_landed","zone":3,"pile":11,"x":9748,"y":8574,"size":2}
 {"step":1970,"type":"pad_saved","shield":1,"zone":3,"x":8320,"y":8320,"size":2}
 {"step":2015,"type":"shield_held","shield":1,"zone":2,"x":8586,"y":8090,"size":2,"damage":60,"health":30}
-{"step":2170,"type":"slag_cooled","pile":11,"x":9748,"y":8574,"heat":2,"rare_metal":12}
+{"step":2170,"type":"slag_cooled","pile":11,"x":9748,"y":8574,"heat":2,"rare_metal":12,"rare_metal_lost":6}
 {"step":2261,"type":"shield_repaired","shield":1,"crew":2,"x":8620,"y":8120,"health":32}
 {"step":4867,"type":"crew_hurt","crew":1,"zone":3,"x":9072,"y":10384,"size":3,"damage":100,"health":0,"cover":"none","shield":null}
-{"step":4867,"type":"crew_saved","crew":2,"shield":1,"zone":3,"x":9143,"y":8331,"size":3}
+{"step":4867,"type":"crew_saved","crew":2,"reason":"shield","shield":1,"zone":3,"x":9143,"y":8331,"size":3}
 {"step":4908,"type":"shield_failed","shield":1,"zone":2,"x":9565,"y":7914,"size":2,"damage":34}
 {"step":4908,"type":"pad_damaged","zone":2,"x":8320,"y":8320,"size":2,"damage":30,"health":120,"cover":"failed","shield":1}
 {"step":5700,"type":"crew_awaits_treatment","crew":1,"x":9072,"y":10384,"rare_metal_cost":5}
@@ -94,14 +94,15 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | `phase_started` | `phase` is `calm`, `warning`, `fall` or `salvage`. `fall` counts from 1 and goes up when calm begins. The first calm has no event, because the game starts in it. |
 | `zone_forecast` | One for each landing zone, as the warning starts. `x` and `y` are the centre. The slag lands within `radius` of it, and hurts crews within `blast_radius` of where it lands if it is the likely size. So a crew is out of reach beyond the two added together, unless the slag turns out larger. |
 | `slag_landed` | Slag reached the ground and became `pile`. It lands somewhere inside its zone, and may be one size away from the forecast. The sizes always add up to the forecast total. |
-| `slag_cooled` | A pile dropped to the next step of `heat` and now holds `rare_metal`. At `heat` 0 it is cold. |
+| `slag_cooled` | A pile dropped to the next step of `heat` and now holds `rare_metal`, after losing `rare_metal_lost`. At `heat` 0 it is cold. |
 | `shield_placed` | A shield was built or moved. |
 | `shield_ready` | A shield finished setting up and now protects. |
 | `shield_held` | A shield stopped a piece of slag. There is no `slag_landed` for it. `x` and `y` are where it hit. |
 | `shield_failed` | A piece of slag broke a shield. `slag_landed` for the same `zone` follows. |
 | `shield_repaired` | Once a second while a crew repairs a shield. |
 | `pad_damaged`, `crew_hurt` | `zone` and `size` say which slag did it. `cover` says why nothing stopped it, and `shield` is the id of the shield that should have, or `null`. `x` and `y` are the pad or the crew, not the impact. |
-| `pad_saved`, `crew_saved` | Slag landed near enough to do harm, but `shield` covered the pad or the crew. The shield takes no damage. `x` and `y` are the pad or the crew. |
+| `pad_saved` | Slag landed near enough to do harm, but `shield` covered the pad. The shield takes no damage. `x` and `y` are the pad. |
+| `crew_saved` | Slag landed near enough to hurt a crew, but the crew was safe. `reason` is `shelter` when it was sheltering, or `shield` when a shield covered it. `shield` is that shield, which takes no damage, or `null`. `x` and `y` are the crew. |
 | `pad_repaired` | Once a second while a crew repairs the pad. |
 | `crew_ordered` | A crew accepted an order. `x` and `y` are where it is going. |
 | `crew_arrived` | A crew reached the place it was sent. With `"task":"shelter"` it is now safe. |
@@ -121,18 +122,19 @@ Reasons for `order_refused`: `wrong_step`, `run_over`, `outside_map`, `no_such_c
 A read-only picture for drawing. It never holds what the player should not know, such as where slag will really land. This example shows one crew, zone and pile of several.
 
 ```json
-{"seed":"-2453","step":2100,"map_size":16384,"phase":"fall","fall":1,"last_fall":3,"phase_ends_at_step":2250,"outcome":null,"metal":315,"rare_metal":0,"rare_metal_gathered":0,"shield_metal_cost":20,"shield_rare_metal_cost":10,"treatment_cost":5,"damage_per_size":{"pad":15,"shield":30,"crew":50},"pad":{"x":8320,"y":8320,"radius":640,"health":150,"max_health":150},"shields":[{"id":1,"x":8620,"y":8120,"radius":1024,"health":30,"max_health":90,"ready_at_step":1750}],"crews":[{"id":1,"name":"Anvil","x":13580,"y":11606,"target_x":13580,"target_y":11606,"task":"gather","can_be_treated":false,"health":100,"max_health":100}],"zones":[{"zone":1,"x":8815,"y":9526,"radius":768,"likely_size":3,"blast_radius":1536}],"piles":[{"id":12,"x":7649,"y":4118,"size":1,"metal":10,"rare_metal":9,"heat":3,"heat_percent":95}]}
+{"seed":"-2453","step":2100,"map_size":16384,"phase":"fall","fall":1,"last_fall":3,"phase_ends_at_step":2250,"outcome":null,"metal":315,"rare_metal":0,"rare_metal_gathered":0,"shield_metal_cost":20,"shield_rare_metal_cost":10,"treatment_cost":5,"repair_metal_per_second":1,"repair_health_per_second":2,"damage_per_size":{"pad":15,"shield":30,"crew":50},"pad":{"x":8320,"y":8320,"radius":640,"health":150,"max_health":150},"shields":[{"id":1,"x":8620,"y":8120,"radius":1024,"health":30,"max_health":90,"ready_at_step":1750}],"crews":[{"id":1,"name":"Anvil","x":13580,"y":11606,"target_x":13580,"target_y":11606,"task":"gather","can_be_treated":false,"health":100,"max_health":100}],"zones":[{"zone":1,"x":8815,"y":9526,"radius":768,"likely_size":3,"blast_radius":1536}],"piles":[{"id":12,"x":7649,"y":4118,"size":1,"metal":10,"rare_metal":9,"heat":3,"heat_percent":95,"cools_at_step":2267,"rare_metal_after_cooling":6}]}
 ```
 
 - `seed` is a signed 64-bit number, the same one Godot passed in. It is text because some JSON readers round large numbers. The simulation and Planet use the same 64 bits as an unsigned number.
 - `fall` out of `last_fall` is how far the run has come. `outcome` is `null` until the run ends.
 - `shield_metal_cost` and `shield_rare_metal_cost` are the price of the next shield.
 - `treatment_cost` is the price of `treat_crew`. A crew's `can_be_treated` says when that order is allowed, if there is enough rare metal.
+- `repair_metal_per_second` is what a crew at work on a repair uses each second, and `repair_health_per_second` is what that second gives back.
 - `damage_per_size` is the harm done by slag of size 1. Multiply it by the size, for example to show whether a shield would hold.
 - A shield works when it has health and `step` has reached `ready_at_step`.
 - A crew's `task` is `idle`, `move`, `shelter`, `gather`, `repair_pad` or `repair_shield`. It is there when its position equals its target.
 - `zones` holds slag that has not come down yet. Each has the same fields as `zone_forecast`.
-- `piles` holds metal on the ground. `size` is 0 for metal that was there before the first fall. `heat` is the step of cooling, and `heat_percent` falls smoothly from 100 to 0.
+- `piles` holds metal on the ground. `size` is 0 for metal that was there before the first fall. `heat` is the step of cooling, and `heat_percent` falls smoothly from 100 to 0. The next drop in `heat` comes at `cools_at_step`, or never if that is `null`, and leaves `rare_metal_after_cooling` if nobody gathers before then.
 
 ## Changing these formats
 
