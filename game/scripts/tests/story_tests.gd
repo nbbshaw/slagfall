@@ -68,11 +68,11 @@ func _initialize() -> void:
 
 
 func _test_switched_off() -> void:
-	_check(not StoryLines.from_file().enabled, "the story is off until the fall loop passes its fun test")
+	_check(StoryLines.from_file().enabled, "the game ships with the story on")
 	var sim := FakeLink.new()
 	var reader := StoryReader.new()
 	reader.below_report = Label.new()
-	reader.watch(sim)
+	reader.watch(sim, StoryLines.new(_rules.merged({"enabled": false}, true)))
 	_check(not reader.below_report.visible, "its label stays hidden while it is off")
 	_check(sim.event_received.get_connections().is_empty(), "it listens to nothing while it is off")
 	_check(tr("tally.run_opened.1") == "tally.run_opened.1", "it loads no words while it is off")
