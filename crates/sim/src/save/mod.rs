@@ -15,6 +15,7 @@ use serde_json::{Map, Value};
 use slagfall_planet::{Region, RegionPos};
 
 use crate::checksum::Fnv;
+use crate::paths::Ways;
 use crate::point::Point;
 use crate::sim::on_map;
 use crate::weather::Weather;
@@ -102,6 +103,7 @@ impl Sim {
         let Self {
             rules,
             region: _,
+            ways: _,
             region_checksum,
             seed,
             clock,
@@ -211,7 +213,8 @@ impl Sim {
             let why = "this version makes different land for the run".into();
             return Err(LoadError::OtherVersion(why));
         }
-        let sim = Self {
+        let mut sim = Self {
+            ways: None,
             rules: Rules {
                 phases,
                 falls: fall_rules,
@@ -240,6 +243,8 @@ impl Sim {
             events: Vec::new(),
         };
         sim.check_saved().map_err(LoadError::Damaged)?;
+        sim.ways = Ways::for_rules(&sim.rules, &sim.region);
+        sim.find_saved_routes().map_err(LoadError::Damaged)?;
         Ok((sim, core.land))
     }
 

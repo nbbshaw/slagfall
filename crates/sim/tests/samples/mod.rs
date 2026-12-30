@@ -4,10 +4,10 @@ use std::fs;
 use std::io::ErrorKind;
 
 use serde_json::Value;
-use slagfall_sim::{Land, RECORDINGS, Replay};
+use slagfall_sim::{RECORDINGS, Replay};
 
 /// Far enough apart to keep the files small.
-const EVERY: u32 = 1111;
+const EVERY: u32 = 333;
 
 /// Where a sample is, and the save that this version makes for each moment in it.
 pub fn samples() -> impl Iterator<Item = (String, Vec<String>)> {
@@ -16,7 +16,7 @@ pub fn samples() -> impl Iterator<Item = (String, Vec<String>)> {
         let recording = Replay::from_json(text).expect(name);
         let see = |sim: &slagfall_sim::Sim, _: &[slagfall_sim::Event]| {
             if sim.step() / EVERY == saves.len() as u32 {
-                saves.push(sim.save("sample", Land::Flat));
+                saves.push(sim.save("sample", recording.land));
             }
         };
         recording.watch(see).expect(name);

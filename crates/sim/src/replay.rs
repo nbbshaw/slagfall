@@ -1,18 +1,20 @@
 //! A recorded run, used to check that two devices agree.
 
 use serde::{Deserialize, Serialize};
-use slagfall_planet::{Region, RegionPos};
 
 use crate::checksum::Fnv;
-use crate::{Command, Event, Rules, Sim};
+use crate::{Command, Event, Land, Rules, Sim};
 
-/// Played on flat land. Holds its own rules, so tuning the content files does not change an old recording.
+/// Holds its own rules, so tuning the content files does not change an old recording.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Replay {
     /// Signed, as the snapshot and the game engine show it.
     pub seed: i64,
     pub steps: u32,
+    /// Flat unless it says otherwise.
+    #[serde(default, skip_serializing_if = "is_flat")]
+    pub land: Land,
     pub rules: Rules,
     /// In the order they were given.
     pub commands: Vec<Command>,
@@ -22,7 +24,7 @@ pub struct Replay {
 
 /// Every recording, by its path in `tests/`. The first is the fall loop itself, and the others
 /// each cover one feature that the fall loop does without.
-pub const RECORDINGS: [(&str, &str); 6] = [
+pub const RECORDINGS: [(&str, &str); 7] = [
     (
         "platform_check.json",
         include_str!("../tests/platform_check.json"),
@@ -35,6 +37,10 @@ pub const RECORDINGS: [(&str, &str); 6] = [
     ("buildings.json", include_str!("../tests/buildings.json")),
     ("people.json", include_str!("../tests/people.json")),
     ("weather.json", include_str!("../tests/weather.json")),
+    (
+        "walk_around.json",
+        include_str!("../tests/walk_around.json"),
+    ),
 ];
 
 /// Plays every recording. Returns the checksum this device reaches for the fall loop, so every
@@ -53,6 +59,10 @@ pub fn platform_check() -> String {
     }
 }
 
+fn is_flat(land: &Land) -> bool {
+    *land == Land::Flat
+}
+
 impl Replay {
     pub fn from_json(text: &str) -> Result<Self, String> {
         serde_json::from_str(text).map_err(|error| error.to_string())
@@ -62,7 +72,7 @@ impl Replay {
     /// covers one generated region, so that a single number compares the land too.
     pub fn play(&self) -> Result<String, String> {
         let mut hash = Fnv::new();
-        let land = Region::generate(self.seed.cast_unsigned(), RegionPos { x: 0, y: 0 });
+        let land = Land::Generated.region(self.seed.cast_unsigned());
         hash.add(&land.checksum());
         self.watch(|sim, events| {
             hash.add(&events);
@@ -71,14 +81,16 @@ impl Replay {
         Ok(format!("{:016x}", hash.finish()))
     }
 
+    /// The run before anything has happened.
+    pub fn start(&self) -> Result<Sim, String> {
+        let seed = self.seed.cast_unsigned();
+        Sim::new(seed, self.rules.clone(), self.land.region(seed))
+    }
+
     /// Plays the recording, showing `see` the start, and then every command and every step
     /// with the events it caused.
     pub fn watch(&self, mut see: impl FnMut(&Sim, &[Event])) -> Result<(), String> {
-        let mut sim = Sim::new(
-            self.seed.cast_unsigned(),
-            self.rules.clone(),
-            Region::flat(),
-        )?;
+        let mut sim = self.start()?;
         let mut commands = self.commands.iter().peekable();
         see(&sim, &[]);
         loop {
