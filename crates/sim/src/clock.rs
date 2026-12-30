@@ -246,7 +246,9 @@ impl Sim {
 
     pub(crate) fn check_saved_clock(&self) -> Result<(), String> {
         let clock = &self.clock;
-        let falls = self.last_fall();
+        // What the stages say of the last fall is itself from the save, and is checked later. The
+        // rules are fine by now, and keep the sums below from running on without end.
+        let falls = self.last_fall().min(self.rules.last_fall());
         ensure(
             (1..=falls).contains(&clock.fall),
             "the fall is not one of this run's",

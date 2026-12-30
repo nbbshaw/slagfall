@@ -218,6 +218,25 @@ fn stages_that_make_no_sense_are_refused() {
     }
 }
 
+/// Before the stages are checked, the clock must not count up to a fall that only they allow.
+#[test]
+fn a_fall_that_only_the_stages_in_a_save_allow_is_refused_at_once() {
+    let mut recording = recordings()
+        .find(|recording| recording.rules.stages.is_some())
+        .unwrap();
+    recording.rules.scouting = None;
+    let mut sim = Sim::new(1, recording.rules, Region::flat()).unwrap();
+    sim.advance();
+    for field in ["prove_by", "proving_fall"] {
+        let mut save = body(&sim);
+        save["stages"]["state"][field] = u32::MAX.into();
+        save["clock"]["state"]["fall"] = 100_000_000.into();
+        let refused = load(&with_header(&save.to_string(), BUILD));
+        let why = "the save makes no sense: the fall is not one of this run's";
+        assert_eq!(refused, Err(LoadError::Damaged(why.into())));
+    }
+}
+
 /// Calling the proving fall ends an audit that comes too late to pay, so no save holds both.
 #[test]
 fn an_audit_that_cannot_pay_is_refused() {

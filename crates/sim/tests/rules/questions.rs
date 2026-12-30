@@ -534,6 +534,25 @@ fn calling_the_proving_fall_leaves_the_vote_and_a_won_prize_alone() {
     assert_eq!(seen(&won).audit, Some(AuditView::PrizeWaiting));
 }
 
+#[test]
+fn a_proving_fall_that_comes_by_itself_is_told_before_the_question() {
+    let mut sim = sim_with(1, with_stages(2));
+    let events = kinds(run(&mut sim, CYCLE));
+    let told = events.iter().position(|event| {
+        matches!(
+            event,
+            EventKind::Stages(StageEvent::ProvingFallCalled { fall: 2, .. })
+        )
+    });
+    let asked = events.iter().position(|event| {
+        matches!(
+            event,
+            EventKind::Questions(QuestionEvent::QuestionAsked { .. })
+        )
+    });
+    assert!(told.unwrap() < asked.unwrap());
+}
+
 /// The numbers for falls say how long a run without stages is.
 #[test]
 fn questions_may_come_in_every_fall_that_stages_allow() {
