@@ -21,6 +21,8 @@ result = subprocess.run(
 )
 output = result.stdout.decode(errors="replace")
 print(output)
+if "SCRIPT ERROR" in output:
+    sys.exit("The game has a script error.")
 ready = [line for line in output.splitlines() if line.startswith("SLAGFALL_READY ")]
 if result.returncode != 0:
     sys.exit(f"The game stopped with code {result.returncode}.")

@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://dc38qmjuqw8bv"
-path="res://.godot/imported/slag.glb-b8cd2163410c99d0f8a1824a0ad7dd07.scn"
+uid="uid://bbk5aqcodge6y"
+path="res://.godot/imported/slag_heat_3.glb-12349b1641d38ac7cb859f4c278f25c5.scn"
 
 [deps]
 
-source_file="res://art/kenney/slag.glb"
-dest_files=["res://.godot/imported/slag.glb-b8cd2163410c99d0f8a1824a0ad7dd07.scn"]
+source_file="res://art/kenney/slag_heat_3.glb"
+dest_files=["res://.godot/imported/slag_heat_3.glb-12349b1641d38ac7cb859f4c278f25c5.scn"]
 
 [params]
 

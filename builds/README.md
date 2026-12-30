@@ -9,13 +9,22 @@ godot --path game
 
 This builds `crates/bridge`, which holds the simulation and planet code, and puts it in `game/bin/` where Godot looks for it. Git ignores that folder.
 
+To export, install Godot's export templates, then build the smaller and faster release library first:
+
+```sh
+python3 builds/build_library.py --release linux.x86_64
+builds/export_game.sh godot linux-x86_64
+```
+
+The download appears in `dist/downloads/`. Both scripts list the other platforms.
+
 ## Automatic builds
 
 Every pull request and every merge to `main` runs [builds.yml](../.github/workflows/builds.yml):
 
 1. Build the Rust library for each system.
 2. Export the game for Windows and Linux on ARM and x86, and for Android.
-3. Start each exported game on its own system. Check that the Rust library runs and the simulation gives the checksum in `crates/sim/tests/platform_check.json`. Android uses an emulator.
+3. Start each exported game on its own system. Check that the Rust library runs and the simulation gives the checksum in `crates/sim/tests/platform_check.json`. Android uses an emulator, which also runs the planet tests.
 4. Offer one download for each system at the bottom of the run's page. Phones need `Slagfall-android-arm64.apk`.
 
 [apple.yml](../.github/workflows/apple.yml) does the same for Mac, and compiles the iPhone code. It runs on every merge to `main`, and on pull requests that change the builds. It does not block a merge, because hosted Macs are often busy.
