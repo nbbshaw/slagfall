@@ -289,7 +289,7 @@ impl Sim {
     fn closest_cut(&self, at: Point) -> Option<usize> {
         let (roads, ways) = (self.roads.as_ref()?, self.ways.as_ref()?);
         let radius = self.rules.roads.as_ref()?.cut_radius_per_size;
-        let widest = 2 * i64::from(radius) * i64::from(self.rules.falls.largest_size);
+        let widest = 2 * i64::from(radius) * i64::from(self.rules.largest_piece());
         let mut cuts = roads
             .where_cut(true)
             .filter(|&tile| at.distance(centre_of(tile)) <= widest)

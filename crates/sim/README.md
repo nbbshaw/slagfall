@@ -10,7 +10,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | --- | --- |
 | `sim.rs` | The whole state, the player's orders, and the order in which features act in a step |
 | `clock.rs` | Steps, phases, falls and the end of the run. Its numbers are in `phases.json` |
-| `falls/` | The forecast, and slag coming down |
+| `falls/` | The forecast, the kinds of fall, and slag coming down. The numbers of the kinds are in `shapes.json`, and are off for now |
 | `pad/` | The landing pad |
 | `shields/` | Building, moving and breaking shields, and what they cover |
 | `crews/` | Walking, sheltering, work, injury and treatment |
@@ -63,6 +63,8 @@ To try a change without editing `game/data/`, name the file and the number. The 
 ```sh
 cargo run --release -p slagfall-sim --example balance -- phases.warning_seconds=60 pad.health=80
 ```
+
+This also switches on what is off for now, with `shields.blast_damage_per_size=15` or `shapes.on=true`.
 
 To change many numbers, copy `game/data/` to another folder, edit the copy and add `rules=path/to/folder`. The report ends with the rules it used.
 

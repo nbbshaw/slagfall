@@ -272,6 +272,9 @@ impl Sim {
         if let Some(rules) = &rules.settled {
             write(&mut out, "settled", settled::VERSION, rules, &());
         }
+        if let Some(shapes) = &rules.shapes {
+            write(&mut out, "shapes", falls::VERSION, shapes, &());
+        }
         with_header(FORMAT, &Value::Object(out).to_string(), build)
     }
 
@@ -324,6 +327,8 @@ impl Sim {
         let (road_rules, roads) = read_if_there(&mut saved, "roads", roads::VERSION)?.unzip();
         let (settled_rules, _) =
             read_if_there::<_, ()>(&mut saved, "settled", settled::VERSION)?.unzip();
+        let shapes =
+            read_if_there::<_, ()>(&mut saved, "shapes", falls::VERSION)?.map(|(rules, ())| rules);
         let (wave_rules, waves) = read_if_there(&mut saved, "waves", waves::VERSION)?.unzip();
         nothing_left(&saved)?;
         let region = core.region()?;
@@ -352,6 +357,7 @@ impl Sim {
                 roads: road_rules,
                 settled: settled_rules,
                 waves: wave_rules,
+                shapes,
             },
             region,
             region_checksum: core.region_checksum,
@@ -513,6 +519,7 @@ pub(crate) fn version_of(file: &str) -> u32 {
         "upgrades" => upgrades::VERSION,
         "walls" => walls::VERSION,
         "waves" => waves::VERSION,
+        "shapes" => falls::VERSION,
         _ => panic!("{file} needs a version here"),
     }
 }

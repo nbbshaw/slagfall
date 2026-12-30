@@ -1,11 +1,13 @@
 //! Forecasting a fall, and slag coming down.
 
 mod rules;
+mod shapes;
 
 use serde::{Deserialize, Serialize};
 use slagfall_planet::{REGION_SIZE, Region};
 
 pub use rules::FallRules;
+pub use shapes::{FallKind, FallNews, ShapeEvent, ShapeRules};
 
 use crate::point::Point;
 use crate::random::Random;
@@ -44,10 +46,18 @@ pub(crate) fn forecast(
 ) -> Vec<Zone> {
     let falls = &rules.falls;
     let mut random = Random::for_fall(seed, fall);
-    let count = falls.zones_in(fall);
+    let pieces = rules.pieces(seed, region, fall);
+    let count = pieces.count;
     let near_pad = (count * falls.near_pad_percent).div_ceil(100);
-    let likely_sizes = split(falls.slag_in(fall), count, falls.largest_size, &mut random);
-    let sizes = surprise(&likely_sizes, falls, &mut random);
+    let likely_sizes = pieces.sizes(falls.slag_in(fall), &mut random);
+    // The large piece of a shower that hides it is surprise enough.
+    let (likely_sizes, sizes) = if pieces.kind == FallKind::Shower {
+        (vec![1; count as usize], likely_sizes)
+    } else {
+        let percent = falls.surprise_percent;
+        let sizes = surprise(&likely_sizes, pieces.largest, percent, &mut random);
+        (likely_sizes, sizes)
+    };
     let radius = falls.zone_radius;
 
     (1..=count)
@@ -88,15 +98,13 @@ fn split(total: u32, count: u32, largest: u32, random: &mut Random) -> Vec<u32> 
 
 /// The sizes that really land. Slag only moves from one piece to another, so the fall is as
 /// heavy as forecast.
-fn surprise(likely: &[u32], falls: &FallRules, random: &mut Random) -> Vec<u32> {
+fn surprise(likely: &[u32], largest: u32, percent: u32, random: &mut Random) -> Vec<u32> {
     let mut order: Vec<usize> = (0..likely.len()).collect();
-    for last in (1..order.len()).rev() {
-        order.swap(last, random.below(last as u32 + 1) as usize);
-    }
+    random.shuffle(&mut order);
     let mut sizes = likely.to_vec();
     for &[larger, smaller] in order.as_chunks::<2>().0 {
-        let surprised = random.below(100) < falls.surprise_percent;
-        if surprised && sizes[larger] < falls.largest_size && sizes[smaller] > 1 {
+        let surprised = random.below(100) < percent;
+        if surprised && sizes[larger] < largest && sizes[smaller] > 1 {
             sizes[larger] += 1;
             sizes[smaller] -= 1;
         }
@@ -293,14 +301,14 @@ impl Sim {
     }
 
     pub(crate) fn check_saved_falls(&self) -> Result<(), String> {
-        let falls = &self.rules.falls;
         let clock = &self.clock;
+        let pieces = self.rules.pieces(self.seed, &self.region, clock.fall);
         ensure(
             self.zones.is_empty() || matches!(clock.phase, Phase::Warning | Phase::Fall),
             "slag is coming down in a quiet phase",
         )?;
         ensure(
-            self.zones.len() <= falls.zones_in(clock.fall) as usize,
+            self.zones.len() <= pieces.count as usize,
             "the number of landing zones",
         )?;
         let fall_ends = match clock.phase {
@@ -311,7 +319,7 @@ impl Sim {
             let largest = if self.is_called(zone.id) {
                 self.largest_slag()
             } else {
-                falls.largest_size
+                pieces.largest
             };
             let sizes = 1..=largest;
             ensure(

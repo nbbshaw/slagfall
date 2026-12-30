@@ -213,7 +213,6 @@ impl Sim {
 
     pub(crate) fn check_saved_salvage(&self) -> Result<(), String> {
         let rules = &self.rules.salvage;
-        let falls = &self.rules.falls;
         let salvage = &self.salvage;
         // More than any rules can give, with room to gather everything again.
         let most = 2_000_000_000;
@@ -223,7 +222,9 @@ impl Sim {
                 && salvage.rare_metal_gathered <= most,
             "the amount of metal",
         )?;
-        let fallen: u32 = (1..=self.clock.fall).map(|fall| falls.zones_in(fall)).sum();
+        let fallen: u32 = (1..=self.clock.fall)
+            .map(|fall| self.rules.pieces(self.seed, &self.region, fall).count)
+            .sum();
         ensure(
             salvage.last_pile <= rules.old_piles + fallen,
             "the number of piles",

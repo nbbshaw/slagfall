@@ -58,7 +58,7 @@ pub use chains::{
 };
 pub use clock::{CalmPercent, PhaseRules};
 pub use crews::{CrewRules, CrewStart};
-pub use falls::FallRules;
+pub use falls::{FallKind, FallNews, FallRules, ShapeEvent, ShapeRules};
 pub use fetching::{FetchingEvent, FetchingOrder, FetchingRules};
 pub use machines::{
     MachineEvent, MachineOrder, MachineRules, MachineSiteKind, SiteRules, SiteState, SiteView,

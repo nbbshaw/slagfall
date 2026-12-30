@@ -27,6 +27,7 @@ const SILENT: Array[String] = [
 	"wave_left",  # The next wave starts, or the run ends, at that moment.
 	"question_lapsed",  # The same horn sounds at that moment.
 	"road_cut",  # The slag that made the cut is heard landing.
+	"fall_announced",  # Comes with the start of calm, which has its own sound.
 ]
 ## Heard across the whole map, because the player must not miss them. Others fade with distance.
 const IMPORTANT: Array[String] = [

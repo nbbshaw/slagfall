@@ -10,7 +10,7 @@ The examples are JSON. In Godot, the bridge (`crates/bridge/`) turns each messag
 | --- | --- |
 | Time | Steps. 10 steps are one second at normal speed (`STEPS_PER_SECOND`). |
 | Position, radius | 256 units are one map tile (`UNITS_PER_TILE`), the same unit Planet uses for height. `x` and `y` run from 0 up to, but not including, `map_size`. The tile is `x / 256`, rounded down. |
-| Slag size | 1 small, 2 medium, 3 large. Slag that a beacon called can be larger. |
+| Slag size | 1 small, 2 medium, 3 large, and 4 huge when falls come in kinds. Slag that a beacon called can be larger. |
 | Health | Whole numbers, from 0 to `max_health` |
 | Ids | Whole numbers from 1. Crews, shields and piles keep theirs for the whole run. Zone ids start again with each fall. |
 
@@ -18,7 +18,7 @@ The examples are JSON. In Godot, the bridge (`crates/bridge/`) turns each messag
 
 ## How the loop works
 
-The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`, `pad`, `shields`, `crews`, `salvage`, `scouting`, `stages`, `buildings`, `machines`, `people`, `fetching`, `upgrades`, `beacon`, `walls`, `weather`, `chains`, `questions`, `power`, `roads`, `settled` and `waves`.
+The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`, `pad`, `shields`, `crews`, `salvage`, `scouting`, `stages`, `buildings`, `machines`, `people`, `fetching`, `upgrades`, `beacon`, `walls`, `weather`, `chains`, `questions`, `power`, `roads`, `settled`, `waves` and `shapes`.
 
 - **Shields** protect whatever is inside their radius. Slag that comes down on a working shield damages it and burns up, leaving no metal. If the hit is as much as the shield has left, it breaks and the slag lands at full size. Where several cover the place, the one that would have the most health left after the hit takes it, or the oldest of those that are equal. A broken shield protects nothing until a crew repairs it. A shield that was built or moved protects nothing until it is set up.
 - **Slag that lands** hurts every exposed crew within its blast, and the pad if the blast reaches it, unless a working shield covers them. The shield loses nothing by that, unless `blast_damage_per_size` is in `shields.json`. That is a trial, and off for now. With it, a shield that keeps a blast from something loses that much for each size, once for each piece of slag. It then saves everything else it covers from that piece before another shield has to pay. If that is all it has left, it breaks and lets the blast through, unless another shield covers the same place.
@@ -126,6 +126,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 {"step":100,"type":"crew_seeks_shelter","crew":1,"x":8320,"y":8320}
 {"step":900,"type":"shelter_alone_set","on":false}
 {"step":1500,"type":"phase_started","phase":"warning","fall":1,"ends_at_step":1950}
+{"step":1750,"type":"fall_announced","fall":2,"kind":"hammer","total_size":10,"pieces":3}
 {"step":1500,"type":"zone_forecast","zone":1,"x":8815,"y":9526,"radius":768,"likely_size":3,"blast_radius":1536}
 {"step":1600,"type":"shield_placed","shield":1,"x":8620,"y":8120,"ready_at_step":1750}
 {"step":1750,"type":"shield_ready","shield":1,"x":8620,"y":8120}
@@ -210,6 +211,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | Type | When |
 | --- | --- |
 | `phase_started` | `phase` is `calm`, `warning`, `fall` or `salvage`. `fall` counts from 1 and goes up when calm begins. The first calm has no event, because the game starts in it. When `phase` is `calm`, the event also has `calm`, which says how long it is and why. |
+| `fall_announced` | Only when falls come in kinds. As calm begins, what is known about the coming fall. The first calm has no event, because the game starts in it, but the snapshot says the same. See "Kinds of fall". |
 | `zone_forecast` | One for each landing zone, as the warning starts. With scouting, a hidden zone has none until it comes into view or could harm something of the player's or a site they have found, which can be later in the warning or during the fall. `x` and `y` are the centre. The slag lands within `radius` of it, and hurts crews within `blast_radius` of where it lands if it is the likely size. So a crew is out of reach beyond the two added together, unless the slag turns out larger. |
 | `slag_landed` | Slag reached the ground and became `pile`. It lands somewhere inside its zone, and may be one size away from the forecast. The sizes always add up to the forecast total. In a dust storm neither holds: the forecast is then only the most it can be. |
 | `slag_landed_unseen` | Only with scouting. Slag from a hidden zone came down on ground nobody has seen. There is no `slag_landed` for it, and nothing says where it lies or how large it is. Slag that hits an enemy counts as seen when it lands, so it sends `slag_landed` instead, though its zone stayed hidden until then. |
@@ -418,7 +420,7 @@ The snapshot has `upgrades` only while they are on. This example is from a recor
 
 - `standing` is `null` when there is no beacon.
 - `takes` holds the zones it calls from where it stands, nearest first. In calm there is no forecast yet, so it takes nothing. If it called nothing, it takes nothing for the rest of the fall either, even if a crew then uncovers a zone.
-- `size` is their forecast sizes added up, and `blast_radius` is that of the one piece they become. `largest_size` and `largest_blast_radius` are the most it can be, worked out from the forecast alone. When the two sizes differ, show both. In a dust storm, `size` is the least it can be, and the beacon counts every zone as the largest size when it works out what it can hold.
+- `size` is their forecast sizes added up, and `blast_radius` is that of the one piece they become. `largest_size` and `largest_blast_radius` are the most it can be, worked out from the forecast alone. When the two sizes differ, show both. In a dust storm, `size` is the least it can be, and the beacon counts every zone as the largest size when it works out what it can hold. In a shower, any of the zones it takes may hold the huge piece, so `largest_size` counts it.
 - `would_hurt_pad` says whether a piece of `largest_size` would get through to the pad, with the shields as they are now, counting those that will be ready when the fall begins. Other slag may weaken them first. It also counts what walls would stop and what they would trap. While `blast_damage_per_size` is in `shields.json`, it can miss that a shield breaks first by keeping the same blast from something else.
 - Once slag is falling, `takes` still holds every zone it called, although only the first is left in `zones`. Both sizes are then what the piece really weighs.
 
@@ -495,6 +497,16 @@ For a preview while the player drags, `road_plan(x, y, to_x, to_y, bend)` on `Sl
 - `phase_waits_until_step` is a step while this phase waits for the wave that is here, and otherwise `null`. The phase then goes on after `phase_ends_at_step` until the wave is beaten, but not beyond that step. In that time `phase_ends_at_step` moves on by one with every step, so say that the wave holds up the clock, and do not show a countdown at 0.
 - `enemies` are those on the map. One with `at_pad` hits the pad and no crew.
 - `reach` is how far away an enemy can hit a crew, and a crew can hit an enemy. `damage_per_size` is what slag of size 1 takes off an enemy.
+
+## Kinds of fall
+
+This is a trial, and `game/data/shapes.json` has it switched off. When it is on, the first fall is still `ordinary`. Each one after it is `ordinary`, a `shower` of many small pieces with one huge one among them, or a `hammer`, with as few pieces as can hold the slag. The kind changes how the slag is split, never how much there is. A fall with weather is always `ordinary`, and the other falls of the run still have at least one shower and one hammer, if there are two of them.
+
+From the start of calm until the last piece is down, the snapshot holds `next_fall`, with the same fields as `fall_announced`. It is left out after that, and always when the trial is off.
+
+- `total_size` is the sizes of all the pieces added up, and `pieces` is how many there are.
+- `hidden_size` is there only for a shower, and only while its huge piece is still to come. Every zone of a shower has `likely_size` 1, but one of them brings a piece of `hidden_size`. Nothing says which, so the player must be told that one will. The field goes away when that piece lands, seen or not, or a shield stops it. With a beacon, it goes away as the fall begins if the beacon called that piece, because `beacon_answered` then gives the real size.
+- A piece of size 4 breaks any single shield and lands. Compare its damage with the shield's health, as for any other size, and show it before the fall. In a hammer the zones show it, but surprises still move one size from one piece to another.
 
 ## Saved runs
 
