@@ -1,9 +1,10 @@
-"""What crews build to guard the landing pad."""
+"""What crews build to guard the landing pad: a beacon and walls of cold slag, and the powder charge that they carry."""
 
 import math
+from itertools import pairwise
 
 import bmesh
-from kit import Model, Point
+from kit import FOOTING, Model, Point
 from mathutils import Matrix
 
 
@@ -85,4 +86,94 @@ def beacon_broken() -> Model:
     return m
 
 
-MODELS = [beacon, beacon_broken]
+# Walls of cold slag. Eight pieces close a ring round the landing pad, which is 20 m across. The front is the outer side.
+
+INNER = 8.3  # Length of the side that faces the pad. The outer side is longer, because the ends are cut for the corners.
+THICK = 2.5
+AWAY = INNER / 2 / math.tan(math.pi / 8) + THICK / 2  # From the middle of the pad to the middle of a piece.
+FRAMES = (-2.9, 0, 2.9)
+
+
+def course(m: Model, cuts: list[float], low: float, high: float, thick: float, seed: int, *,
+           worn: dict[int, float] | None = None, top: float = 0.88) -> None:
+    """One row of rough blocks from end to end.
+
+    `cuts` says where one block ends and the next starts, from -1 to 1. `worn` gives single
+    blocks another height, or 0 for a block that is gone. `top` scales the upper side of each.
+    """
+    for number, (left, right) in enumerate(pairwise(cuts)):
+        height = (worn or {}).get(number, high)
+        if not height:
+            continue
+        part = bmesh.new()
+        rings = []
+        for z, size in ((low, 1), (height, top)):
+            ring = []
+            for corner, (end, side) in enumerate(((left, -1), (right, -1), (right, 1), (left, 1))):
+                y = side * thick / 2
+                # Every cut fans out from the middle of the pad, so that the two ends meet the next pieces.
+                x = end * INNER / 2 * (AWAY - y) / (AWAY - THICK / 2)
+                middle = (left + right) / 2 * INNER / 2 * (AWAY / (AWAY - THICK / 2))
+                lump = 0.17 * math.sin(seed * 5.1 + number * 2.7 + corner * 1.9) if size < 1 else 0
+                ring.append(part.verts.new((middle + (x - middle) * size, y * (size + lump), z + lump * 1.6)))
+            rings.append(ring)
+        part.faces.new(rings[1])
+        for a in range(4):
+            b = (a + 1) % 4
+            part.faces.new([rings[0][a], rings[0][b], rings[1][b], rings[1][a]])
+        m.add(part, "HULL_DARK" if (number + seed) % 3 == 0 else "ASH_DARK", Matrix.Identity(4))
+
+
+def frame(m: Model, x: float, height: float = 3.0) -> None:
+    """A steel hoop over the wall that holds the blocks together."""
+    m.slab([(-1.5, -0.4), (1.5, -0.4), (1.45, 1.5), (1.05, height), (-1.05, height), (-1.45, 1.5)], 0.42, (x, 0, 0), "HULL")
+
+
+def slag_wall_low() -> Model:
+    """Half raised: one row of blocks between bare posts. Its signature is six posts that stand up like teeth."""
+    m = Model("slag_wall_low", "defences", 400)
+    course(m, [-1, -0.52, 0.06, 0.5, 1], -FOOTING, 0.85, THICK, 1)
+    for x in FRAMES:
+        for side in (-1, 1):
+            m.box((0.45, 0.45, 2.5), (x, side * 1.35, -0.4), "HULL", shift=(0, -side * 0.1))
+    return m
+
+
+def slag_wall(low: dict[int, float] | None = None, high: dict[int, float] | None = None,
+              frames: tuple[float, ...] = FRAMES) -> Model:
+    """Keeps out machines. Its signature is a long, dark bank of rough blocks under three pale steel hoops."""
+    m = Model("slag_wall", "defences", 400)
+    course(m, [-1, -0.52, 0.06, 0.5, 1], -FOOTING, 1.3, THICK, 1, worn=low)
+    course(m, [-1, -0.7, -0.24, 0.26, 0.72, 1], 1.0, 2.6, 2.1, 2, worn=high)
+    for x in frames:
+        frame(m, x)
+    return m
+
+
+def slag_wall_cracked() -> Model:
+    """Hit once: the middle is knocked out, so that the outline has a deep notch, and the blocks lie in front."""
+    m = slag_wall(low={1: 0.5, 2: 0.4}, high={1: 0, 2: 0, 3: 0}, frames=(FRAMES[0],))
+    m.name = "slag_wall_cracked"
+    m.tube([(2.9, 1.3, 0.2), (3.0, 1.1, 2.2), (2.9, -0.6, 2.1)], 0.24, "HULL", sides=4, caps=True)
+    m.rubble([(0.5, -1.8, 1.6), (2.2, -1.9, 1.2)], "ASH_DARK", z=-0.1)
+    return m
+
+
+def slag_wall_broken() -> Model:
+    """Crumbled: a low, ragged heap that crews can walk over, with bent hoops sticking out."""
+    m = Model("slag_wall_broken", "defences", 400)
+    course(m, [-1, -0.45, 0.1, 0.6, 1], -FOOTING, 0.4, 2.9, 4, top=0.8)
+    m.rubble([(-3.2, -1.4, 1.3), (-1.5, 1.3, 1.1), (0.3, -1.6, 1.4), (1.6, 0.9, 1.2), (3.3, -1.2, 1.0)], "ASH_DARK", z=-0.05)
+    m.tube([(-2.6, 0.7, 0.3), (-0.9, -0.8, 0.75)], 0.22, "HULL", sides=4, caps=True)
+    m.tube([(2.2, -0.6, 0.6), (4.0, 0.6, 0.6)], 0.22, "HULL", sides=4, caps=True)
+    return m
+
+
+def charge() -> Model:
+    """A powder charge, carried by one crew. Its signature is a single upright shell with a pointed nose."""
+    m = Model("charge", "goods", 60, sharp=True)
+    m.lathe([(0.19, 0), (0.19, 0.36), (0.16, 0.45), (0, 0.72)], (0, 0, 0), ["HULL", "HULL_DARK", "RUST"], sides=8)
+    return m
+
+
+MODELS = [beacon, beacon_broken, slag_wall_low, slag_wall, slag_wall_cracked, slag_wall_broken, charge]
