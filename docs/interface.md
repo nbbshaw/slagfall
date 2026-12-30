@@ -31,6 +31,14 @@ Only `sim_link.gd` talks to the Rust simulation. Game rules stay in Rust.
 1. Add its kind to `Orders.pick`, which does what choosing it means. A tap works out what was touched and then calls `pick`, so there is one path for every order.
 2. Add it to `map_targets.gd`, with whole sentences in `accessibility.csv`. That list is for players who cannot use the map.
 
+## Generated land
+
+`Looks.land` makes runs play on land made from their seed. It is off, so the map is flat and `Ground.land` is null.
+
+- Place everything with `Ground.to_world`, which gives the ground's height. The landing pad is at height 0.
+- A flat shape disappears into a slope. Use `LandMarking.ring` for rings, and `Ground.land.patch` for anything that has its own shader.
+- Danger must also show behind hills, as landing zones do with `zone_behind.gdshader`.
+
 ## Words
 
 - No text is written into a script or scene. It has a key, such as `screen.pace.pause`, in a CSV file in `game/text/`. A new screen gets its own file, listed under `locale/translations` in `project.godot`.
