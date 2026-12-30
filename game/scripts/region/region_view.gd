@@ -76,6 +76,11 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	_match(_zones, snapshot.zones, "zone", _new_zone)
 
 
+## The part of a crew that moves, for hanging things on it. Null when the crew is not drawn.
+func crew_body(id: int) -> Node3D:
+	return _crews[id].body if id in _crews else null
+
+
 ## Lights the ring under what is chosen. 0 means none.
 func choose(crew: int, shield: int) -> void:
 	for id in _crews:

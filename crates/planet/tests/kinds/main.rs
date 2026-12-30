@@ -1,0 +1,85 @@
+//! Checks for each kind of land, one file for each kind.
+
+mod canyon;
+mod fungus_forest;
+mod glass_desert;
+mod megastructure;
+mod polar_ice;
+mod slag_sea;
+
+use slagfall_planet::{
+    Ground, Planet, PlanetSize, REGION_SIZE, Region, RegionId, RegionKind, TilePos,
+};
+
+/// Regions of one kind, from planets of every size.
+fn samples(kind: RegionKind) -> Vec<Region> {
+    let mut found = Vec::new();
+    for seed in 0..5 {
+        for size in PlanetSize::ALL {
+            let planet = Planet::new(seed, size);
+            let of_kind = size.regions().filter(|&at| planet.kind(at) == Some(kind));
+            found.extend(of_kind.take(2).filter_map(|at| planet.region(at)));
+        }
+    }
+    found
+}
+
+/// Covers the middle of each region, which only its own kind can change.
+fn checksum(regions: &[Region]) -> u64 {
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    let mut add = |byte: u8| hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
+    let middle = REGION_SIZE / 4..REGION_SIZE * 3 / 4;
+    for region in regions {
+        for y in middle.clone() {
+            for x in middle.clone() {
+                let tile = region.tile(TilePos { x, y }).unwrap();
+                tile.height.to_le_bytes().into_iter().for_each(&mut add);
+                add(tile.ground as u8);
+                add(tile.fall_risk);
+            }
+        }
+        add(region.landing_site().x as u8);
+        add(region.landing_site().y as u8);
+    }
+    hash
+}
+
+/// The share of all tiles that are this ground, in percent.
+fn share(regions: &[Region], ground: Ground) -> usize {
+    let tiles = regions.iter().flat_map(Region::ground);
+    let count = tiles.filter(|&&found| found == ground).count();
+    count * 100 / (regions.len() * REGION_SIZE * REGION_SIZE)
+}
+
+/// Every finished kind must pass this: in 99 of 100 regions, a fall is at least twice as likely on
+/// the most dangerous tenth of the tiles as on the safest.
+fn assert_land_matters(kind: RegionKind) {
+    let planets: Vec<_> = (100..150)
+        .map(|seed| Planet::new(seed, PlanetSize::Small))
+        .collect();
+    let places: Vec<_> = planets
+        .iter()
+        .flat_map(|planet| planet.size().regions().map(move |at| (planet, at)))
+        .filter(|&(planet, at)| planet.kind(at) == Some(kind))
+        .take(200)
+        .collect();
+    assert_eq!(places.len(), 200);
+    let is_quiet = |&(planet, at): &(&Planet, RegionId)| {
+        let mut risk = planet.region(at).unwrap().fall_risk().to_vec();
+        risk.sort_unstable();
+        let tenth = risk.len() / 10;
+        let total = |tiles: &[u8]| tiles.iter().map(|&risk| u32::from(risk)).sum::<u32>();
+        total(&risk[risk.len() - tenth..]) < total(&risk[..tenth]) * 2
+    };
+    let quiet: usize = std::thread::scope(|scope| {
+        let parts: Vec<_> = places
+            .chunks(50)
+            .map(|part| scope.spawn(move || part.iter().filter(|&place| is_quiet(place)).count()))
+            .collect();
+        parts.into_iter().map(|part| part.join().unwrap()).sum()
+    });
+    assert!(
+        quiet <= 2,
+        "{quiet} of 200 regions have too little risk contrast"
+    );
+}

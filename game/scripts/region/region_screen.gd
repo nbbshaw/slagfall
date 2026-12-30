@@ -11,6 +11,7 @@ extends Node3D
 @onready var _play_log: PlayLog = $PlayLog
 @onready var _sound: GameSound = $GameSound
 @onready var _places: PlaceSound = $PlaceSound
+@onready var _story: StoryReader = $StoryReader
 
 var _report := FallReport.new()
 var _crew_names := {}
@@ -41,6 +42,11 @@ func _ready() -> void:
 	_orders.choice_changed.connect(_on_choice_changed)
 	_orders.notice_wanted.connect(_hud.status.show_notice)
 	_play_log.watch(_sim)
+	_story.opening = _hud.status.story_opening
+	_story.above_report = _hud.report.story_above
+	_story.below_report = _hud.report.story_below
+	_story.crew_node = _region.crew_body
+	_story.watch(_sim)
 	_sim.pace_changed.connect(_on_pace_changed)
 	_sim.started.connect(_on_started)
 	_sim.advanced.connect(_on_advanced)
