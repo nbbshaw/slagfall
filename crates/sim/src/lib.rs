@@ -13,6 +13,11 @@ mod crews;
 mod falls;
 mod messages;
 mod pad;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "crews and machines will use it in later changes")
+)]
+mod paths;
 mod point;
 mod random;
 mod replay;
