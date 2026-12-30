@@ -61,6 +61,29 @@ func test_clear_of_cameras_and_corners() -> void:
 	area._fit_screen()
 
 
+## Turning a phone sends only the new size. With large text the panels measure their room at once.
+func test_turned_phone_stays_clear() -> void:
+	_new_paused_run()
+	var area: SafeArea = hud.get_node("SafeArea")
+	var was_clear := area.clear_part
+	area.on_phone = true
+	TextSize.apply(tree, 2.0)
+	for size: Vector2i in [Vector2i(400, 890), Vector2i(890, 400), Vector2i(400, 890)]:
+		var strip := Vector2i(0, 45) if size.y > size.x else Vector2i(45, 0)
+		area.clear_part = func() -> Rect2i: return Rect2i(strip, size - strip)
+		tree.root.size = size
+		orders.clear()
+		orders.toggle_crew(1)
+		for frame in 12:
+			await tree.process_frame
+		var camera := Rect2i(Vector2i.ZERO, Vector2i(size.x, 45) if size.y > size.x else Vector2i(45, size.y))
+		_check_clear(camera, "after turning to %s" % size)
+	TextSize.apply(tree, 1.0)
+	area.on_phone = false
+	area.clear_part = was_clear
+	area._fit_screen()
+
+
 func _check_clear(camera: Rect2i, when: String) -> void:
 	var whole := tree.root.get_visible_rect()
 	var straight := whole.grow(-SafeArea.CORNER)
@@ -68,8 +91,11 @@ func _check_clear(camera: Rect2i, when: String) -> void:
 		if not part.is_visible_in_tree() or not (part is Button or part is LineEdit or part is PanelContainer):
 			continue
 		var rect := part.get_global_rect()
-		if part.get_parent() is Control and (part.get_parent() as Control).get_parent() is FitScroll:
-			rect = rect.intersection(((part.get_parent() as Control).get_parent() as Control).get_global_rect())
+		var parent := part.get_parent()
+		while parent != hud and parent is not FitScroll:
+			parent = parent.get_parent()
+		if parent is FitScroll:
+			rect = rect.intersection((parent as FitScroll).get_global_rect())
 		# Scrolled out of view, because this phone is small.
 		if not rect.has_area():
 			continue
