@@ -1114,3 +1114,28 @@ fn no_source_file_uses_decimal_types_or_the_clock() {
     }
     assert!(files > 1);
 }
+#[test]
+fn a_broken_shield_that_moves_does_not_say_it_is_ready() {
+    let mut rules = rules_where_slag_hits_everything();
+    rules.pad.damage_per_size = 0;
+    rules.shields.health = 1;
+    rules.shields.radius = MAP_SIZE;
+    let mut sim = sim_with(1, rules);
+    run(&mut sim, SALVAGE_AT);
+    assert_eq!(sim.snapshot().shields[0].health, 0);
+    give(
+        &mut sim,
+        Order::MoveShield {
+            shield: 1,
+            x: 5,
+            y: 5,
+        },
+    );
+    let events = kinds(run(&mut sim, 200));
+    assert!(
+        !events
+            .iter()
+            .any(|event| matches!(event, EventKind::ShieldReady { .. })),
+        "a broken shield protects nothing: {events:?}"
+    );
+}

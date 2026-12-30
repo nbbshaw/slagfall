@@ -295,7 +295,7 @@ impl Sim {
     fn shields_ready(&mut self) {
         for index in 0..self.shields.len() {
             let shield = &self.shields[index];
-            if shield.ready_on_step == self.step {
+            if shield.ready_on_step == self.step && shield.health > 0 {
                 self.say(EventKind::ShieldReady {
                     shield: shield.id,
                     x: shield.at.x,
