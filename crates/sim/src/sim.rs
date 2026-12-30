@@ -14,6 +14,7 @@ use crate::point::Point;
 use crate::salvage::Salvage;
 use crate::scouting::Scouting;
 use crate::shields::{Shield, starting_shields};
+use crate::weather::Weather;
 use crate::{
     Command, DamageView, Event, EventKind, MAP_SIZE, Order, Outcome, RefusedReason, Rules, Snapshot,
 };
@@ -42,6 +43,8 @@ pub struct Sim {
     pub(crate) buildings: Option<Buildings>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) people: Option<Vec<Person>>,
+    #[serde(skip_serializing_if = "Weather::is_empty")]
+    pub(crate) weather: Weather,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
     pub(crate) events: Vec<Event>,
@@ -64,6 +67,7 @@ impl Sim {
             scouting: None,
             buildings: Buildings::new(&rules),
             pad,
+            weather: Weather::default(),
             events: Vec::new(),
             region,
             rules,
@@ -160,6 +164,7 @@ impl Sim {
         self.look_around();
         self.land_slag();
         if self.clock.outcome.is_none() {
+            self.weather_acts();
             self.work();
             if self.clock.step == self.clock.phase_ends {
                 self.next_phase();
@@ -222,6 +227,7 @@ impl Sim {
             scouting: self.scouting_view(),
             buildings: self.buildings_view(),
             people: self.people_view(),
+            weather: self.weather_view(),
         }
     }
 

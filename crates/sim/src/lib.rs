@@ -35,6 +35,7 @@ mod save;
 mod scouting;
 mod shields;
 mod sim;
+mod weather;
 
 pub use buildings::{
     BuildingEvent, BuildingKind, BuildingOrder, BuildingRules, BuildingSpot, BuildingView,
@@ -53,6 +54,7 @@ pub use save::{Land, LoadError};
 pub use scouting::{CrewSight, ScoutingEvent, ScoutingRules, ScoutingView};
 pub use shields::{ShieldRules, ShieldStart};
 pub use sim::Sim;
+pub use weather::{FogRules, WeatherEvent, WeatherKind, WeatherRules, WeatherView};
 
 /// How many steps make one second of game time at normal speed.
 pub const STEPS_PER_SECOND: u32 = 10;

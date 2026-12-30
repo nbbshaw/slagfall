@@ -14,7 +14,7 @@ fn people_rules() -> PeopleRules {
     }
 }
 
-fn with_people(mut rules: Rules) -> Rules {
+pub fn with_people(mut rules: Rules) -> Rules {
     rules.people = Some(people_rules());
     rules
 }
@@ -117,7 +117,7 @@ fn the_one_hurt_worst_is_named_after_each_hit_and_remembers_it() {
         else {
             panic!("{pair:?}");
         };
-        assert_eq!((theirs, same), (crew, zone));
+        assert_eq!((theirs, same), (crew, Some(zone)));
         let person = &people(&sim)[person as usize - 1];
         assert_eq!(person.crew, crew);
         assert_eq!(person.moments, [Moment::Hit { fall: 1 }]);

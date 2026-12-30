@@ -39,7 +39,7 @@ const JUDGES: [Plan; 6] = [
 
 /// Each choice, how often a run made it if that is counted, and how to give it up.
 type Choice = (&'static str, Option<fn(&Run) -> u32>, fn(&mut Plan));
-const CHOICES: [Choice; 5] = [
+const CHOICES: [Choice; 6] = [
     ("Paying to treat a crew", Some(|run| run.treated), |plan| {
         plan.treats = false
     }),
@@ -51,7 +51,11 @@ const CHOICES: [Choice; 5] = [
     }),
     ("Repairing", None, |plan| plan.repairs = false),
     ("Sheltering", None, |plan| plan.shelter = Shelter::Never),
+    (IN_WEATHER, None, |plan| plan.minds_weather = false),
 ];
+
+/// There is nothing to judge about this one while weather is switched off.
+const IN_WEATHER: &str = "Coming in from bad weather";
 
 /// The judges who make a choice, each with the same player who never does.
 fn judges(give_up: fn(&mut Plan)) -> impl Iterator<Item = (Plan, Plan)> {
@@ -182,6 +186,7 @@ fn change(files: &mut Map<String, Value>, name: &str, value: &str) -> Result<(),
 
 /// Runs of the same seeds in the same order, for each player.
 struct Played {
+    has_weather: bool,
     /// In the order of `PLAYERS`.
     players: Vec<Vec<Run>>,
     /// The plans that only judging the choices needs.
@@ -215,6 +220,7 @@ impl Played {
             PLAYERS.iter().map(one).collect()
         });
         Self {
+            has_weather: rules.weather.is_some(),
             players,
             others,
             named: named.into(),
@@ -503,8 +509,9 @@ fn ask(set: &Played) -> Vec<(&'static str, bool, String)> {
 
     let unused: Vec<String> = CHOICES
         .iter()
-        .filter(|(.., give_up)| {
-            !judges(*give_up).any(|(with, without)| is_missed(set.of(with), set.of(without)))
+        .filter(|(name, _, give_up)| {
+            (set.has_weather || *name != IN_WEATHER)
+                && !judges(*give_up).any(|(with, without)| is_missed(set.of(with), set.of(without)))
         })
         .map(|(name, _, give_up)| {
             let players = match judges(*give_up).count() {
@@ -579,7 +586,11 @@ fn choices(text: &mut String, sets: &[Played]) {
     );
     text.push_str("| Choice | Player | Times a run | Haul without it | Score without it | Survives without it | Missed |\n");
     text.push_str("| --- | --- | ---: | ---: | ---: | ---: | --- |\n");
+    let has_weather = sets.iter().any(|set| set.has_weather);
     for (name, times, give_up) in CHOICES {
+        if name == IN_WEATHER && !has_weather {
+            continue;
+        }
         for (with, without) in judges(give_up) {
             let cell = |value: &dyn Fn(&[Run], &[Run]) -> String| {
                 let one = |set: &Played| value(set.of(with), set.of(without));
