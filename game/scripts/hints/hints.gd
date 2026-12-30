@@ -1,0 +1,232 @@
+class_name Hints
+extends Node
+## Helps new players through their first falls. The map shows what to tap, and words come only
+## for a player who is stuck. A hint stops for good once the player has done what it is about.
+##
+## Does nothing at all while `enabled` is false. Holds no game rules and gives no orders.
+
+## New rules and features are off until Nik has played them.
+static var enabled := false
+
+const SECTION := "hints"
+## Whether the player wants hints.
+const SHOW := "show"
+## A calm with nothing left to do lasts this many seconds before the fastest speed glows.
+const IDLE_TIME := 15.0
+## And it glows for this long, once.
+const SPEED_GLOW_TIME := 10.0
+const FASTEST := 4
+## How far something must be from a button to be tapped, in layout units.
+const CLEAR := 24.0
+## The player may move the map while the run stands still, so look again this often, in seconds.
+const LOOK_EVERY := 0.5
+
+var _sim: SimLink
+var _orders: Orders
+var _hud: Hud
+var _snapshot := {}
+## What the map or the words point out now, from HintRules.
+var _hint := {}
+## Seconds that the player has had to find this out alone.
+var _waited := 0.0
+var _idle := 0.0
+var _last_step := 0
+var _changed := false
+var _since_look := 0.0
+## A new run has begun, and nobody is chosen yet.
+var _opening := false
+var _mark := HintMark.new()
+var _glows: Dictionary[String, HintGlow] = {}
+
+
+static func wanted() -> bool:
+	return enabled and Settings.read(SECTION, SHOW, true)
+
+
+func _ready() -> void:
+	add_child(_mark)
+	set_process(false)
+
+
+## Starts listening to the runs on a region screen.
+func watch(sim: SimLink, orders: Orders, hud: Hud) -> void:
+	if not enabled:
+		return
+	_sim = sim
+	_orders = orders
+	_hud = hud
+	sim.started.connect(_on_started)
+	sim.advanced.connect(_on_advanced)
+	sim.event_received.connect(_on_event)
+	sim.pace_changed.connect(_on_pace_changed)
+	orders.choice_changed.connect(func() -> void: _changed = true)
+	set_process(true)
+
+
+func _on_started(_run_seed: int) -> void:
+	_hint = {}
+	_waited = 0.0
+	_idle = 0.0
+	_last_step = _sim.step()
+	_opening = not _sim.was_continued
+
+
+func _on_advanced(step: int) -> void:
+	var seconds := float(step - _last_step) / _sim.steps_per_second()
+	_last_step = step
+	_waited += seconds
+	_idle += seconds
+	_changed = true
+	if _opening:
+		_opening = false
+		_choose_first_crew()
+
+
+## One tap on the metal is then enough for a first order.
+func _choose_first_crew() -> void:
+	if wanted() and not Lessons.knows(Lessons.GATHER) and _orders.choice == Orders.Choice.NOTHING:
+		_orders.toggle_crew(_sim.snapshot().crews[0].id)
+		# What to tap is about to be said, and small screens have no room for both.
+		_hud.notice.hide()
+
+
+func _process(delta: float) -> void:
+	if not _hud.visible:
+		return
+	# The clock of a new run stands still until the first order, and that is when a new player
+	# may be stuck. In any other pause the player is thinking, and words wait.
+	if _sim.waits_for_order:
+		_waited += delta
+	_since_look += delta
+	if _changed or _since_look >= LOOK_EVERY:
+		_changed = false
+		_since_look = 0.0
+		_look()
+	_show_words()
+
+
+## Works out what to point out from what has changed.
+func _look() -> void:
+	_snapshot = _sim.snapshot() if wanted() else {}
+	var hint := HintRules.lesson(_snapshot, _orders.chosen_crew(), _is_in_sight, _sim.steps_per_second())
+	if hint.get("lesson") != _hint.get("lesson"):
+		_waited = 0.0
+	_hint = hint
+	_mark.point_at(hint.get("mark", {}))
+	_light_buttons()
+
+
+## Whether something is on the screen, with no button or panel over it.
+func _is_in_sight(thing: Dictionary) -> bool:
+	var camera := get_viewport().get_camera_3d()
+	var place := Ground.to_world(thing.x, thing.y)
+	if camera == null or camera.is_position_behind(place):
+		return false
+	var at := camera.unproject_position(place)
+	if not get_viewport().get_visible_rect().grow(-CLEAR).has_point(at):
+		return false
+	for part: Control in [_hud.status, _hud.report, _hud.targets] + _hud.find_children("*", "Button", true, false):
+		if part.is_visible_in_tree() and part.get_global_rect().grow(CLEAR).has_point(at):
+			return false
+	return true
+
+
+func _show_words() -> void:
+	if _hint.is_empty() or not wanted() or _waited < HintRules.PATIENCE[_hint.lesson] or _hud.setup.visible:
+		_hud.hint.clear()
+	else:
+		_hud.hint.show_hint(tr(_hint.words).format(_hint.blanks))
+
+
+## Buttons that a player can now pay for glow without words, because they show their price.
+## Both may glow at once: choosing between them is the lesson.
+func _light_buttons() -> void:
+	var buy := not _snapshot.is_empty() and not Lessons.knows(Lessons.NEW_SHIELD) and HintRules.can_buy_shield(_snapshot)
+	_light(Lessons.NEW_SHIELD, _hud.orders.get_node("%BuildShield") if buy else null)
+
+	var crew := 0
+	if not _snapshot.is_empty() and not Lessons.knows(Lessons.TREAT):
+		crew = HintRules.treatable_crew(_snapshot)
+	var treat: Button = null
+	if crew != 0:
+		# Treat is out of sight until a crew that needs it is chosen.
+		treat = _hud.orders.get_node("%Treat")
+		if not treat.visible:
+			treat = _hud.orders.get_node("%Crews").get_node("Crew%d" % crew)
+	_light(Lessons.TREAT, treat)
+	_light(Lessons.SPEED, _hud.pace.get_node("%Speed4") if _speed_would_help() else null)
+
+
+## Glows once, in a calm with nothing left to do. An open hint, or something to pay for,
+## comes first, so that a calm never brings too much that is new.
+func _speed_would_help() -> bool:
+	if _snapshot.is_empty() or Lessons.knows(Lessons.SPEED):
+		return false
+	var can_pay := Lessons.NEW_SHIELD in _glows or Lessons.TREAT in _glows
+	if can_pay or not HintRules.is_idle(_snapshot) or not _hint.is_empty():
+		_idle = 0.0
+		return false
+	if _idle >= IDLE_TIME + SPEED_GLOW_TIME:
+		Lessons.learn(Lessons.SPEED)
+		return false
+	return _idle >= IDLE_TIME
+
+
+## Moves the glow for a lesson to a button, or takes it away.
+func _light(lesson: String, button: Button) -> void:
+	# Without a type, because a glow goes with its button, and Godot stops at a freed one.
+	var glow: Variant = _glows.get(lesson)
+	if is_instance_valid(glow):
+		if glow.get_parent() == button:
+			return
+		glow.leave()
+	_glows.erase(lesson)
+	if button != null:
+		_glows[lesson] = HintGlow.new()
+		_glows[lesson].tells_price = lesson != Lessons.SPEED
+		button.add_child(_glows[lesson])
+
+
+func _on_pace_changed(_paused: bool, speed: int) -> void:
+	if speed == FASTEST:
+		Lessons.learn(Lessons.SPEED)
+	_changed = true
+
+
+## Doing it once is enough, also before any hint came.
+func _on_event(event: Dictionary) -> void:
+	_changed = true
+	match event.type:
+		"crew_ordered":
+			match event.task:
+				"gather":
+					Lessons.learn(Lessons.GATHER)
+					if _is_hot(event.x, event.y):
+						Lessons.learn(Lessons.HOT_SLAG)
+				"shelter":
+					Lessons.learn(Lessons.SHELTER)
+				"repair_shield":
+					Lessons.learn(Lessons.REPAIR)
+		"shield_placed":
+			_learn_from_shield(event)
+		"crew_recovered":
+			if event.rare_metal_paid > 0:
+				Lessons.learn(Lessons.TREAT)
+
+
+## The last look came before the order. A shield that it does not know is new, and one that
+## stood elsewhere was moved.
+func _learn_from_shield(event: Dictionary) -> void:
+	if _snapshot.is_empty():
+		return
+	for shield: Dictionary in _snapshot.shields:
+		if shield.id == event.shield:
+			if shield.x != event.x or shield.y != event.y:
+				Lessons.learn(Lessons.MOVE_SHIELD)
+			return
+	Lessons.learn(Lessons.NEW_SHIELD)
+
+
+func _is_hot(x: int, y: int) -> bool:
+	return _sim.snapshot().piles.any(func(pile: Dictionary) -> bool:
+		return pile.x == x and pile.y == y and pile.heat > 0 and pile.rare_metal > 0)

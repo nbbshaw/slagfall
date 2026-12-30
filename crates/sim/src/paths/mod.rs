@@ -1,0 +1,232 @@
+//! Finding ways over the land.
+//!
+//! Nothing can cross between two tiles that share a side if one is much higher than the other,
+//! or if either is molten slag. A diagonal step cuts a corner, so all four tiles around that
+//! corner must be open to each other.
+//!
+//! [`Ways`] knows which steps the land allows. It never changes, because the land never does.
+//! [`PathMap`] holds the distance from every tile to one goal, so any number of walkers with the
+//! same goal can share it.
+
+mod line;
+#[cfg(test)]
+mod tests;
+
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
+
+use slagfall_planet::{Ground, REGION_SIZE, Region, TilePos};
+
+use crate::UNITS_PER_TILE;
+use crate::point::Point;
+
+const TILES: usize = REGION_SIZE * REGION_SIZE;
+
+/// The steps to the eight tiles around one, sides before corners. The order settles which of two
+/// equally short ways is taken, so changing it changes results.
+const STEPS: [(i32, i32); 8] = [
+    (0, -1),
+    (1, 0),
+    (0, 1),
+    (-1, 0),
+    (1, -1),
+    (1, 1),
+    (-1, 1),
+    (-1, -1),
+];
+
+/// How long a step to a side is, in position units.
+const SIDE: u32 = UNITS_PER_TILE as u32;
+
+/// How long a step to a corner is: the square root of 2 times as long, rounded.
+const CORNER: u32 = 362;
+
+/// The most that two tiles sharing a side may differ in height, agreed with the planet lead.
+const HIGHEST_STEP: i32 = 192;
+
+/// Stands for tiles with no way to the goal.
+const NO_WAY: u32 = u32::MAX;
+
+/// Which steps the land of one region allows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Ways {
+    /// One bit for each of [`STEPS`], for every tile.
+    open: Vec<u8>,
+}
+
+/// How far every tile is from one goal.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct PathMap {
+    distances: Vec<u32>,
+}
+
+impl Ways {
+    pub(crate) fn new(region: &Region) -> Self {
+        let dry = |index: usize| region.ground()[index] != Ground::MoltenSlag;
+        let height = |index: usize| i32::from(region.heights()[index]);
+        Self::where_joined(|a, b| dry(a) && dry(b) && (height(a) - height(b)).abs() <= HIGHEST_STEP)
+    }
+
+    /// `joined` says whether a walker can cross between two tiles that share a side.
+    fn where_joined(joined: impl Fn(usize, usize) -> bool) -> Self {
+        let open = (0..TILES).map(|from| {
+            let mut bits = 0;
+            for (bit, (dx, dy)) in STEPS.into_iter().enumerate() {
+                let Some(to) = beside(from, dx, dy) else {
+                    continue;
+                };
+                let is_open = if dx == 0 || dy == 0 {
+                    joined(from, to)
+                } else {
+                    // On the map, because `to` is.
+                    let across = (from as i32 + dx) as usize;
+                    let along = (to as i32 - dx) as usize;
+                    joined(from, across)
+                        && joined(from, along)
+                        && joined(across, to)
+                        && joined(along, to)
+                };
+                bits |= u8::from(is_open) << bit;
+            }
+            bits
+        });
+        Self {
+            open: open.collect(),
+        }
+    }
+
+    /// The tiles one step away, and how long each step is.
+    fn around(&self, from: usize) -> impl Iterator<Item = (usize, u32)> + use<> {
+        let open = self.open[from];
+        STEPS
+            .into_iter()
+            .enumerate()
+            .filter(move |(bit, _)| open >> bit & 1 == 1)
+            .filter_map(move |(_, (dx, dy))| {
+                let length = if dx == 0 || dy == 0 { SIDE } else { CORNER };
+                Some((beside(from, dx, dy)?, length))
+            })
+    }
+
+    /// Whether the step from a tile to one of the eight around it is allowed.
+    fn is_open(&self, from: usize, dx: i32, dy: i32) -> bool {
+        STEPS
+            .iter()
+            .position(|&step| step == (dx, dy))
+            .is_some_and(|bit| self.open[from] >> bit & 1 == 1)
+    }
+
+    /// The distance of every tile from `goal`.
+    pub(crate) fn map_to(&self, goal: TilePos) -> PathMap {
+        let mut distances = vec![NO_WAY; TILES];
+        let goal = index(goal);
+        distances[goal] = 0;
+        let mut next = BinaryHeap::from([Reverse((0, goal))]);
+        while let Some(Reverse((distance, from))) = next.pop() {
+            if distance > distances[from] {
+                continue;
+            }
+            for (to, length) in self.around(from) {
+                let distance = distance + length;
+                if distance < distances[to] {
+                    distances[to] = distance;
+                    next.push(Reverse((distance, to)));
+                }
+            }
+        }
+        PathMap { distances }
+    }
+
+    /// The next tile on the shortest way to the goal of `map`. `None` at the goal, and where
+    /// there is no way.
+    pub(crate) fn next_tile(&self, map: &PathMap, from: TilePos) -> Option<TilePos> {
+        self.next_index(map, index(from)).map(tile)
+    }
+
+    fn next_index(&self, map: &PathMap, from: usize) -> Option<usize> {
+        let left = map.distances[from];
+        if left == NO_WAY {
+            return None;
+        }
+        self.around(from)
+            .find(|&(to, length)| map.distances[to].checked_add(length) == Some(left))
+            .map(|(to, _)| to)
+    }
+
+    /// The points to walk through in straight lines, ending with `to`. `None` if there is no way.
+    ///
+    /// On open land this is `to` alone. Positions rounded on the way always lie on a tile that
+    /// the walker can go on from.
+    pub(crate) fn route(&self, from: Point, to: Point) -> Option<Vec<Point>> {
+        if self.is_clear(from, to) {
+            return Some(vec![to]);
+        }
+        let map = self.map_to(tile_of(to));
+        let mut at = index(tile_of(from));
+        if map.distances[at] == NO_WAY {
+            return None;
+        }
+        // Every point here can be reached from the one before in a straight line.
+        let mut points = vec![from];
+        while let Some(next) = self.next_index(&map, at) {
+            points.push(centre(tile(next)));
+            at = next;
+        }
+        points.push(to);
+
+        let mut route = Vec::new();
+        let mut reached = 0;
+        while reached < points.len() - 1 {
+            // The furthest point in sight. A shorter way round a corner than along the tiles.
+            let sight = (reached + 2..points.len())
+                .rev()
+                .find(|&further| self.is_clear(points[reached], points[further]));
+            reached = sight.unwrap_or(reached + 1);
+            route.push(points[reached]);
+        }
+        Some(route)
+    }
+}
+
+impl PathMap {
+    /// How far `from` is from the goal in position units, along the tiles. `None` if there is no
+    /// way.
+    pub(crate) fn distance(&self, from: TilePos) -> Option<u32> {
+        Some(self.distances[index(from)]).filter(|&distance| distance != NO_WAY)
+    }
+}
+
+fn index(at: TilePos) -> usize {
+    at.y * REGION_SIZE + at.x
+}
+
+fn tile(index: usize) -> TilePos {
+    TilePos {
+        x: index % REGION_SIZE,
+        y: index / REGION_SIZE,
+    }
+}
+
+/// The tile `dx`, `dy` away, unless that is off the map.
+fn beside(from: usize, dx: i32, dy: i32) -> Option<usize> {
+    let TilePos { x, y } = tile(from);
+    let x = x.checked_add_signed(dx as isize)?;
+    let y = y.checked_add_signed(dy as isize)?;
+    (x < REGION_SIZE && y < REGION_SIZE).then(|| index(TilePos { x, y }))
+}
+
+/// The tile under a point on the map.
+pub(crate) fn tile_of(at: Point) -> TilePos {
+    TilePos {
+        x: (at.x / UNITS_PER_TILE) as usize,
+        y: (at.y / UNITS_PER_TILE) as usize,
+    }
+}
+
+pub(crate) fn centre(of: TilePos) -> Point {
+    let middle = |tile: usize| tile as i32 * UNITS_PER_TILE + UNITS_PER_TILE / 2;
+    Point {
+        x: middle(of.x),
+        y: middle(of.y),
+    }
+}

@@ -64,6 +64,10 @@ func _fit_height() -> void:
 	var wide := get_window().get_visible_rect().size.x >= WIDE_SCREEN and TextSize.factor <= 1.0
 	_lines.custom_minimum_size.x = WIDE if wide else WIDTH
 	var most := 72.0 if _screen_height() < LOW_SCREEN else floorf(_screen_height() * MOST_HEIGHT)
+	# Only a line or two of the words shows on a low screen, and those must be facts.
+	var place := story_below.get_index() - 1 if _screen_height() < LOW_SCREEN else 0
+	if story_above.get_index() != place:
+		_words.move_child(story_above, place)
 	_scroll.custom_minimum_size.y = minf(_words.get_combined_minimum_size().y, most)
 
 

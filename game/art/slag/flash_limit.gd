@@ -6,7 +6,8 @@ class_name FlashLimit
 ## is one pulse: an effect that pulses twice must ask twice.
 
 const MOST := 3
-const WINDOW_MS := 1000
+## A little over a second, because a flash is seen up to a tenth of a second after it starts.
+const WINDOW_MS := 1100
 
 ## When each recent flash was allowed, in milliseconds.
 static var _times: Array[int] = []

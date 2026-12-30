@@ -111,3 +111,57 @@ func _check_clear(camera: Rect2i, when: String) -> void:
 			# Distance from the part of the screen where edges are straight.
 			var off := (corner - corner.clamp(straight.position, straight.end)).length()
 			_check(off <= SafeArea.CORNER, "%s is clear of the rounded corners %s" % [part.name, when])
+
+
+func test_a_press_puts_a_message_away() -> void:
+	_new_paused_run()
+	hud.notice.show_notice("Slag will land")
+	await tree.process_frame
+	await tree.process_frame
+	await _tap(Vector2(640, 200))
+	_check(_control("NoticePanel").visible, "a press elsewhere leaves it")
+	hud.notice.show_notice("Slag will land")
+	await tree.process_frame
+	await _tap(_centre("NoticePanel"))
+	_check(not _control("NoticePanel").visible, "a press on it puts it away")
+
+
+## A message must not hide the pad and the landing zones around it, which are in the middle.
+func test_messages_leave_the_pad_in_sight() -> void:
+	_new_paused_run()
+	_camera.go_to(Ground.to_world(8192, 8192))
+	for size: Vector2i in [Vector2i(640, 360), Vector2i(890, 400), Vector2i(360, 640), Vector2i(412, 915)]:
+		tree.root.size = size
+		hud.report.hide()
+		orders.toggle_crew(1)
+		hud.notice.show_notice(tr("screen.warning"))
+		for frame in 5:
+			await tree.process_frame
+		var message := _control("NoticePanel").get_global_rect()
+		_check(not message.has_point(_on_screen(8192, 8192)), "the pad stays in sight at %s, not under %s" % [size, message])
+		_check(Rect2(Vector2.ZERO, size).encloses(message), "the message is whole at %s" % size)
+		_check(not message.intersects(_control("StatusPanel").get_global_rect()), "it is beside the panel at %s" % size)
+		orders.clear()
+	hud.report.show_report("Fall 1", "Nothing", false)
+	for frame in 3:
+		await tree.process_frame
+	hud.report.hide()
+	tree.root.size = Vector2i(1280, 720)
+
+
+## The panel at the top measures its lines only when they change, so it must see every change.
+func test_status_lines_wrap_and_unwrap() -> void:
+	_new_paused_run()
+	tree.root.size = Vector2i(360, 640)
+	var stores: Label = _control("Stores")
+	var now: Dictionary = _sim.snapshot()
+	hud.status.show_snapshot(now, 10)
+	var narrow := stores.autowrap_mode
+	hud.status.show_snapshot(now.merged({"metal": 10 ** 15}, true), 10)
+	_check(stores.autowrap_mode != TextServer.AUTOWRAP_OFF, "a line that grows too wide wraps")
+	hud.status.show_snapshot(now, 10)
+	_check(stores.autowrap_mode == narrow, "and goes back with its words")
+	tree.root.size = Vector2i(1280, 720)
+	await tree.process_frame
+	hud.status.show_snapshot(now, 10)
+	_check(stores.autowrap_mode == TextServer.AUTOWRAP_OFF, "a wide screen needs no wrapping, with the same words")

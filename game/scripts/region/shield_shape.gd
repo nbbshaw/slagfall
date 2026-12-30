@@ -24,9 +24,9 @@ func _init(shield: Dictionary) -> void:
 		# A whole ball, so that no gap shows where the land falls away.
 		half.is_hemisphere = false
 		half.height = radius * 2.0
-	_dome = Shapes.shape(half, Color(Palette.SHIELD, 0.22))
+	_dome = Shapes.shape(half, Color(Palette.shown(Palette.SHIELD), 0.22))
 	add_child(_dome)
-	var edge := LandMarking.ring(radius - 0.4, radius, Palette.SHIELD)
+	var edge := LandMarking.ring(radius - 0.4, radius, Palette.shown(Palette.SHIELD))
 	edge.position.y = HEIGHT
 	add_child(edge)
 	var post := CylinderMesh.new()

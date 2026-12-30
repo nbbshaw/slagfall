@@ -22,12 +22,14 @@ Low-poly 3D, industrial but futuristic. The planet starts lonely and vast, then 
 | `ASH_DARK`, `ASH`, `ASH_LIGHT`, `DUST` | Ground, rock, sky and old wreckage |
 | `HULL_DARK`, `HULL`, `HULL_LIGHT`, `RUST` | Buildings, vehicles and crew suits. `HULL_LIGHT` is also the puffs above hot metal, so they can be counted against the ground |
 | `LAMP` | Windows and work lights: somebody is home |
+| `PLANT` | Crops in farms, and never wild ground |
 | `SLAG_CORE`, `SLAG`, `SLAG_DULL` | Molten or hot metal, from hottest to coolest. See [Cooling slag](#cooling-slag) |
 | `DANGER` | Where slag will land, and anything about to be lost |
 | `SHIELD` | Shields and the area they protect |
 | `MACHINE` | Hostile machines |
+| `FOG` | Acid fog |
 
-The colours in the last four rows carry meaning, so never use them as decoration.
+The colours in the last five rows carry meaning, so never use them as decoration.
 
 Colour is never the only signal, because some of these colours look alike to colour-blind players. These are the closest pairs, and what must tell them apart:
 
@@ -106,8 +108,10 @@ The full list of accessibility rules is in [docs/accessibility.md](../docs/acces
 
 - **Flashes:** no more than 3 bright flashes in any one second across the whole screen, at every game speed. When the limit is reached, play the effect without its flash. Ask `FlashLimit.allow()` before every large flash, and never flash in `SLAG_DULL`, because the limit for saturated red is stricter.
 - **Reduced motion:** every effect has a version that gives the same information without flicker, shake, spreading rings or moving stripes.
-- **Huge slag:** size 4 is larger, but not brighter. The width of its ring and thin streak and the height of its crater stop growing at size 3, because five huge landings close together, seen from the closest zoom, would come near the flash limit.
+- **Landings past the limit:** they show only a dim ring, a thin dim streak, the crater and the metal. Their colours are too dark to be part of a flash (`SlagEffects.dimmed()`), and nothing covers the white-hot metal and uncovers it again. So any number of pieces can land together, however the rules place them.
+- **Huge slag:** size 4 is larger, but its ring and thin streak are no wider and its crater no taller than at size 3.
 - **Nothing lingers:** smoke from an impact is gone within 2 seconds. A crater or the glow of the metal shows what lasts.
+- **Weather:** acid fog ([`AcidFog`](../game/art/weather/acid_fog.gd)) is wavy bars lying on the ground, like the usual sign for fog. While it is forecast, they wait outside the map. Once it is here, they cover all the ground except the shelter and working shields, so a place without bars is safe. Weather lies under landing zones and never tints or covers the whole view, because that would hide slag and cost a phone too much.
 - Prefer a few small, solid, low-poly chunks and sparks to large, soft smoke. Use unlit materials. Do not use particle lights, shadows or effects that read the screen behind them.
 
 These limits keep phones fast. They are guesses until a real phone is measured:
@@ -144,7 +148,7 @@ The licence file inside each download also says CC0.
 3. Run `python3 art-source/repaint.py <that folder>`. It needs numpy and Pillow.
 4. Look at the result in Godot, then add its credits row.
 
-All models share one material and two tiny textures: `palette.png` for paint and `palette_glow.png` for light. The script draws both from `palette.gd`, so run it again after changing a colour, and never edit them by hand.
+All models share one material and two tiny textures: `palette.png` for paint and `palette_glow.png` for light. The script draws both from `palette.gd`, so run it again after changing a colour, and never edit them by hand. The textures have 32 places, one for each colour in the order of `palette.gd`. Add new colours at the end, so that finished models keep theirs.
 
 Colours listed under `glow` give off light and show their exact colour in any lighting. Set `join` for a model made of several parts that never move on their own, so that it takes one draw call.
 
@@ -170,7 +174,7 @@ The icons in `game/art/icons/` are for buttons and panels. [`icons.py`](icons.py
 
 ### Sounds made by code
 
-`audio/make_effects.py`, `audio/make_music.py`, `audio/make_themes.py` and `audio/make_places.py` make every sound in the game. They need numpy, and all but the effects also need ffmpeg.
+`audio/make_effects.py`, `audio/make_music.py`, `audio/make_themes.py` and `audio/make_places.py` make every sound in the game, apart from the generated ones. They need numpy, and all but the effects also need ffmpeg.
 
 1. Change or add a function, and its row in the `EFFECTS` table. The table sets how loud each sound is, so the whole mix is in one place.
 2. Run `python3 art-source/audio/make_effects.py <name>`. Several versions of a sound end in `_1`, `_2` and so on, and the game picks between them.
@@ -188,17 +192,19 @@ godot --headless --path game --script ../art-source/audio/check_sound.gd
 
 | Sound | Heard |
 | --- | --- |
-| `wind_*` | Everywhere, all the time. Each kind of land has its own, chosen with `PlaceSound.land`. It stays `open` until the game draws the planet's land |
+| `wind_*` | Everywhere. Each kind of land has its own, chosen with `PlaceSound.land`. It stays `open` until the game draws the planet's land |
 | `pad_hum`, `pad_hum_hurt` | At the pad. It is hurt with a third of its health or less |
 | `work_gather`, `work_repair` | Where a crew is at work. Silent while paused |
 | `shield_hum` | At a shield that protects now. Silence means that it does not |
 | `slag_hot` | At slag that still holds rare metal, quieter at each step of heat |
 
+- In a pause, every place falls silent once the game draws fewer frames, and goes on from the same moment with the run. Playing them costs a phone work. The music plays on, so that a pause is never empty.
 - Everything but the wind gets louder as the camera comes closer. Only the closest few of each kind play.
 - Each sound has several versions, and the game picks between them. The wind and the pad also change slowly to another version every minute or so. To add a version, add a line to `LOOPS`.
 - Never fill a place with steady noise, because players hear it as static. Build it from things they can recognise, such as gusts that whistle, insects, bubbles, embers and engines. The script stops if a sound is too much like static.
 - Steady notes are D or A, which fit all of the music. Tunes belong to the music. A shield follows the notes of `shield_ready` instead.
 - The loops of work sites have no separate hits. Those belong to events in `game_sound.gd`, or the two sound like a mistake.
+- `audio/prepare_places.py` turns a generated recording into a loop at the same level. A loop that is too much like static needs a reason in its `ALLOWED` table. How each recording was generated is in `audio/records/`, and it needs its own row in `CREDITS.csv`.
 - Leave out lone sounds that nothing on screen explains, such as a far-off creak, a drip or a ping. Players hear them as random noise.
 - Keep the wind a little lonely. Warmth belongs to the pad and to crews.
 - After a change, import the project and run `godot --headless --path game --script ../art-source/audio/check_places.gd`.
