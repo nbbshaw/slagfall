@@ -13,6 +13,8 @@ const RAY_STEP := 1.0
 const BLOCK := 4
 
 var ground: PackedByteArray
+## How likely slag is to be aimed at each tile. LandMaterial marks the sheltered ones.
+var fall_risk: PackedByteArray
 var tiles_per_side: int
 var size_in_metres: float
 var lowest := INF
@@ -30,6 +32,7 @@ var _blocks: int
 func _init(region: Dictionary, pad: Vector2i) -> void:
 	tiles_per_side = region.size
 	ground = region.ground
+	fall_risk = region.fall_risk
 	size_in_metres = tiles_per_side * Ground.TILE_METRES
 	var units: PackedInt32Array = region.heights
 	@warning_ignore("integer_division")
