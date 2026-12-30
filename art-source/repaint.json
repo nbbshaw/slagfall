@@ -16,8 +16,8 @@
   "kenney/slag.glb": {
     "source": "Models/GLTF format/meteor_detailed.glb",
     "scale": 2.4,
-    "colours": { "#fdc8b2": "SLAG" },
-    "top": "ASH_DARK",
+    "colours": { "#fdc8b2": "ASH_DARK" },
+    "top": "SLAG",
     "glow": ["SLAG"]
   },
   "quaternius/walker.glb": {

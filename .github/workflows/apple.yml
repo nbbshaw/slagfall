@@ -19,7 +19,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: apple-${{ github.ref }}
+  # Every commit on main gets its own group, so that each one is built.
+  group: apple-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: true
 
 jobs:

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Start the game on a fresh Android emulator and check that its Rust library runs
 # and that the simulation gives the same checksum as on every other system.
+# Also run the planet tests there.
 # Usage: builds/smoke_test_android.sh dist/android-x86_64/Slagfall.apk
-# Needs ANDROID_HOME, and a computer that can run x86-64 emulators.
+# Needs Rust, ANDROID_HOME, ANDROID_NDK_HOME, and a computer that can run x86-64 emulators.
 set -euo pipefail
 
 apk="$1"
@@ -41,6 +42,10 @@ until [ "$("$adb" shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" =
   sleep 2
 done
 echo "Android started after $SECONDS seconds."
+echo "::group::Planet tests"
+ADB="$adb" python3 "$(dirname "$0")/test_on_android.py" slagfall-planet
+echo "::endgroup::"
+
 timeout 120 "$adb" install "$apk"
 "$adb" logcat -c
 "$adb" shell monkey -p "$package" -c android.intent.category.LAUNCHER 1
@@ -49,6 +54,10 @@ for _ in $(seq 60); do
   if "$adb" logcat -d | grep "SLAGFALL_READY .* android x86_64 release $checksum"; then
     sleep 10
     "$adb" exec-out screencap -p > android-screen.png
+    if "$adb" logcat -d | grep "SCRIPT ERROR"; then
+      echo "The game has a script error."
+      exit 1
+    fi
     # The game must still be running, not only have started.
     "$adb" shell pidof "$package"
     exit 0

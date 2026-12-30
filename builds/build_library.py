@@ -62,6 +62,7 @@ def android_environment(triple: str) -> dict[str, str]:
 
 
 def build(name: str, release: bool) -> None:
+    target_folder = ROOT / os.environ.get("CARGO_TARGET_DIR", "target")
     built = []
     for triple in TARGETS[name]:
         subprocess.run(["rustup", "target", "add", triple], cwd=ROOT, check=True)
@@ -77,14 +78,17 @@ def build(name: str, release: bool) -> None:
         if release:
             command.append("--release")
         subprocess.run(command, cwd=ROOT, env=environment, check=True)
-        built.append(ROOT / "target" / triple / ("release" if release else "debug") / library_name(name))
+        built.append(target_folder / triple / ("release" if release else "debug") / library_name(name))
 
     output = ROOT / "game" / "bin" / name / library_name(name)
     output.parent.mkdir(parents=True, exist_ok=True)
+    # Replace the file in one step. Writing over it would crash a Godot that has it open.
+    new = output.with_name("new-" + output.name)
     if len(built) == 1:
-        shutil.copyfile(built[0], output)
+        shutil.copyfile(built[0], new)
     else:
-        subprocess.run(["lipo", "-create", "-output", output, *built], check=True)
+        subprocess.run(["lipo", "-create", "-output", new, *built], check=True)
+    os.replace(new, output)
     print(f"Wrote {output.relative_to(ROOT)}")
 
     # Without this list, Godot 4.8 aborts at the end of its first import when a library has classes.
