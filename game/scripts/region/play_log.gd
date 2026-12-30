@@ -40,6 +40,11 @@ func note_play_again() -> void:
 	_write("play_again")
 
 
+## The map is drawn with this share of its width and height from now on, because the phone is slow.
+func note_map_sharpness(sharpness: float) -> void:
+	_write("map_sharpness", {"sharpness": sharpness})
+
+
 ## The runs since the game was opened, or the newest few if there are more of those.
 func text() -> String:
 	var all := ""
