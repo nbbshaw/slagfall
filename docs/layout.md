@@ -8,7 +8,7 @@ Each folder has one owning area. The owning lead decides how it is organised ins
 | `game/data/` | Simulation | Buildings, units and events as data files |
 | `crates/planet/` | Planet | Globe and local map generation in Rust |
 | `game/scenes/`, `game/scripts/`, `game/project.godot` | Interface | Screens, input, camera and game flow in Godot |
-| `game/text/` | Shared: Story owns `voices.csv`, `voices.json` and `people.csv`, Interface owns the other files | Every word the player reads, ready for translation |
+| `game/text/` | Shared: Story owns `voices.csv`, `voices.json`, `people.csv` and `planets.csv`, Interface owns the other files | Every word the player reads, ready for translation |
 | `game/art/`, `game/audio/`, `game/CREDITS.csv` | Art and sound | Finished assets and their credits |
 | `art-source/` | Art and sound | Editable source files, such as Blender files |
 | `builds/`, `.github/workflows/`, `game/export_presets.cfg` | Builds | Packaging and automatic builds for each platform |
@@ -24,6 +24,7 @@ Each folder has one owning area. The owning lead decides how it is organised ins
 - `screen.csv` has buttons, warnings and notices. A new screen gets its own file, such as `menu.csv`.
 - `voices.csv` has what the ship's computer, the crews and events say. `voices.json` says which lines fit which moment.
 - `people.csv` has numbered lists: names, old jobs, reasons for coming and habits. A run remembers a person by those numbers, so add new entries at the end of a list, and never move or remove one.
+- `planets.csv` has the names a planet can have. The seed picks one, so adding, moving or removing a name after a release that shows them would rename planets that players know.
 
 Each CSV has the columns `keys`, `en`, one for each other language, and `_notes` for translators, which Godot ignores. Text that changes with a number also has a `?plural` column straight after `keys`.
 

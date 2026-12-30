@@ -210,7 +210,7 @@ report_down={
 
 [internationalization]
 
-locale/translations=PackedStringArray("res://text/globe.en.translation", "res://text/menu.en.translation", "res://text/screen.en.translation", "res://text/accessibility.en.translation", "res://text/keys.en.translation", "res://text/hints.en.translation", "res://text/buildings.en.translation", "res://text/weather.en.translation", "res://text/scouting.en.translation")
+locale/translations=PackedStringArray("res://text/globe.en.translation", "res://text/menu.en.translation", "res://text/screen.en.translation", "res://text/accessibility.en.translation", "res://text/keys.en.translation", "res://text/hints.en.translation", "res://text/buildings.en.translation", "res://text/weather.en.translation", "res://text/scouting.en.translation", "res://text/planets.en.translation")
 
 [rendering]
 
