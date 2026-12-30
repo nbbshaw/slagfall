@@ -87,11 +87,15 @@ func _check_music(sound: GameSound) -> void:
 		sound.clear()
 		var heard: Array[String] = [music.track]
 		for fall in range(1, calms):
-			for phase: String in ["warning", "fall", "salvage"]:
-				sound.play_event({"step": 1, "type": "phase_started", "phase": phase, "fall": fall, "ends_at_step": 9})
-				_check(music.track == phase, "the %s has its own music" % phase)
-			sound.play_event({"step": 1, "type": "phase_started", "phase": "calm", "fall": fall + 1, "ends_at_step": 9})
+			var stopped_at := 30.0
+			music._now.seek(stopped_at)
+			_pass_a_fall(sound, fall)
+			_check(music.track == heard[-1], "the next calm goes on with the same track")
+			_check(absf(music._now.get_playback_position() - stopped_at) < 1.0, "it goes on where it stopped")
+			music._now.seek(music._now.stream.get_length() - RunMusic.WORTH_RESUMING / 2)
+			_pass_a_fall(sound, fall)
 			_check(music.track not in heard, "no calm track comes back before all are heard")
+			_check(music._now.get_playback_position() < 1.0, "a new calm track starts at its beginning")
 			heard.append(music.track)
 			var track := music.track
 			sound.follow({"phase": "calm", "outcome": null})
@@ -118,6 +122,14 @@ func _check_music(sound: GameSound) -> void:
 	await create_timer(RunMusic.DIP_SECONDS + RunMusic.DIP_UP).timeout
 	_check(music._dip == 1.0 and is_equal_approx(music._now.volume_linear, 1.0), "the music comes back after the horn")
 	_check(music.get_child_count() == 1 and old.get_ref() == null, "the old track leaves the memory after the fade")
+
+
+## Goes from one calm through the danger to the next.
+func _pass_a_fall(sound: GameSound, fall: int) -> void:
+	for phase: String in ["warning", "fall", "salvage"]:
+		sound.play_event({"step": 1, "type": "phase_started", "phase": phase, "fall": fall, "ends_at_step": 9})
+		_check(sound._music.track == phase, "the %s has its own music" % phase)
+	sound.play_event({"step": 1, "type": "phase_started", "phase": "calm", "fall": fall + 1, "ends_at_step": 9})
 
 
 ## The themes and the music of a run take turns, and an ending plays once.

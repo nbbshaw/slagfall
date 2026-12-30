@@ -4,7 +4,7 @@
 It sets the loudness, and makes a loop by fading the end of the track into its start. To keep the
 beat, it cuts the loop where the end sounds most like the start.
 
-Run: python3 art-source/audio/prepare_track.py <recording> <name> <LUFS> [--end <seconds>] [--loop]
+Run: python3 art-source/audio/prepare_track.py <recording> <name> <LUFS> [--start <seconds>] [--end <seconds>] [--loop]
 For example: prepare_track.py calm_1_3.wav calm_1 -20 --end 185
 Needs numpy, and ffmpeg with libvorbis.
 """
@@ -62,13 +62,13 @@ def main() -> None:
     parser.add_argument("recording")
     parser.add_argument("name")
     parser.add_argument("lufs", type=float)
+    parser.add_argument("--start", type=float, default=0, help="leave out everything before this second")
     parser.add_argument("--end", type=float, help="leave out everything after this second")
     parser.add_argument("--loop", action="store_true")
     options = parser.parse_args()
 
     sides = read(options.recording)
-    if options.end:
-        sides = sides[: int(options.end * RATE)]
+    sides = sides[int(options.start * RATE): int(options.end * RATE) if options.end else None]
     if options.loop:
         sides = loop(sides)
     sides *= 10 ** ((options.lufs - loudness(sides)) / 20)

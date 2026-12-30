@@ -2,8 +2,9 @@ class_name RunMusic
 extends Node
 ## Plays the music of a run: one whole track at a time, which fades into the next.
 ##
-## `GameSound` owns one of these, and says which kind of music each moment needs. Every calm of
-## a run gets a track of its own, and a calm that outlasts its track goes on to the next. Only the track that plays and the next one
+## `GameSound` owns one of these, and says which kind of music each moment needs. A calm
+## is shorter than its track, so each calm goes on where the one before stopped, and the next
+## track follows when that one ends. Only the track that plays and the next one
 ## are kept in memory.
 
 const FOLDER := "res://audio/music"
@@ -14,6 +15,8 @@ const DIPPED := 0.5
 const DIP_SECONDS := 2.0
 const DIP_DOWN := 0.1
 const DIP_UP := 1.0
+## A calm track with less than this left does not come back for another calm.
+const WORTH_RESUMING := 20.0
 
 ## The kind of music now: "calm", "warning", "fall" or "salvage", or "" for none.
 var kind := ""
@@ -29,6 +32,9 @@ var _leaving: Array[AudioStreamPlayer] = []
 var _fade := 1.0
 var _calms: Array[String] = []
 var _calms_left: Array[String] = []
+## The calm track to go on with, or "" for the next one, and the second it stopped at.
+var _calm := ""
+var _calm_at := 0.0
 ## The file loaded ahead of its turn, or "".
 var _prepared := ""
 var _dip := 1.0
@@ -44,8 +50,10 @@ func _ready() -> void:
 
 ## Starts the music of a new run, with every calm track still to come.
 func start() -> void:
-	_calms_left.clear()
 	kind = ""
+	_leave()
+	_calms_left.clear()
+	_calm = ""
 	play("calm")
 	prepare("warning")
 
@@ -60,9 +68,7 @@ func play(wanted: String) -> void:
 
 func _change_track() -> void:
 	_fade = FADE_SECONDS[kind]
-	if _now != null:
-		_leaving.append(_now)
-		_now = null
+	_leave()
 	if kind.is_empty():
 		track = ""
 		return
@@ -74,15 +80,25 @@ func _change_track() -> void:
 	_now.bus = GameSound.MUSIC_BUS
 	_now.volume_linear = 0.0
 	add_child(_now)
-	_now.play()
+	_now.play(_calm_at if kind == "calm" else 0.0)
+
+
+## Lets the track that plays fade out, and remembers where a calm one stopped.
+func _leave() -> void:
+	if _now == null:
+		return
+	if track == _calm:
+		_calm_at = _now.get_playback_position()
+		if _calms.size() > 1 and _seconds_left() < WORTH_RESUMING:
+			_calm = ""
+	_leaving.append(_now)
+	_now = null
 
 
 ## Starts to load what comes after this kind of music, so that the change does not make the
 ## game stutter.
 func prepare(next_kind: String) -> void:
-	if next_kind == "calm" and _calms_left.is_empty():
-		_calms_left = _shuffled()
-	var file := _calms_left[0] if next_kind == "calm" else next_kind
+	var file := _next_calm() if next_kind == "calm" else next_kind
 	if file == _prepared:
 		return
 	if not _prepared.is_empty():
@@ -97,9 +113,12 @@ func dip() -> void:
 
 
 func _next_calm() -> String:
-	if _calms_left.is_empty():
-		_calms_left = _shuffled()
-	return _calms_left.pop_front()
+	if _calm.is_empty():
+		if _calms_left.is_empty():
+			_calms_left = _shuffled()
+		_calm = _calms_left.pop_front()
+		_calm_at = 0.0
+	return _calm
 
 
 ## Every calm track once, never starting with the one that played last.
