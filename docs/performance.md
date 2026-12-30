@@ -23,17 +23,18 @@ All of these are *guesses*, set from the readings below. They leave room for tex
 
 | One model | Triangles in the file | Draw calls |
 | --- | --- | --- |
-| One tile of belt, pipe, road or wall | 300, and at most 150 drawn from the usual distance | 1 |
+| One tile of belt, pipe, road or wall | 150 | 1 |
 | Crews, small machines and carried goods | 1,000, and at most 500 drawn from the usual distance | 1 |
 | Vehicles and buildings | 2,500 | 1 |
 | Landmarks, one or two on screen | 6,000 | 1 |
 
 - **On screen:** 120,000 triangles for all models together. The rest of the 200,000 is for land, effects and controls.
 - **Moving parts:** each adds one draw call.
+- **Simpler versions for a distance:** make them by hand. The ones Godot makes by itself take the limbs and lamps off these models.
 - **Textures:** 10 MB of graphics memory for all models together, on shared sheets with one shared material. Import them as "VRAM Compressed" with mipmaps. A sheet of 2048 by 2048 pixels without transparency then takes 2.8 MB instead of 22.4, and one of 1024 takes 0.7 MB instead of 5.6.
 - **Texture reads:** one more for each pixel of a model. The ground fills the screen, so a new read there has to replace an old one.
 - **Bumps:** only within that one read, and only if pictures from the usual distance show the need. Otherwise bake shading into the sheet.
-- **If memory goes over the target,** halve the sheets or draw the map at a lower resolution before cutting shapes.
+- **If memory goes over the target,** halve the sheets before cutting shapes. A lower map resolution did not help.
 
 ## Measured on a phone
 
@@ -70,7 +71,33 @@ Build b6e6fa5, which draws 15 frames a second from 1.5 seconds after the last to
 
 Paused is 49% of playing, so the target is only just met. One reading is too little to say what music costs.
 
-### Generated land, finished models and the globe
+### The second timing build
+
+Build 7fc1649, made only for timing, from [pull request 141](https://github.com/nbbshaw/slagfall/pull/141). It ran at a limit of 60 frames a second, plugged in, and went through the first three stages twice, the second time backwards. Both times agreed within 0.1 ms, so these figures can be compared. The stages stood still for 20 seconds each.
+
+| Region screen | Frames over 33 ms | Graphics time a frame |
+| --- | --- | --- |
+| Land and models off | 0 of 2,400 | 9.0 ms |
+| Land on | 0 of 2,400 | 11.8 ms |
+| Land and models on | 0 of 2,401 | 11.8 ms |
+| A whole fall, land and models on | 2 of 4,613, the slowest 35 ms | 9.0 ms |
+
+| Map resolution, land on | Graphics time a frame |
+| --- | --- |
+| Full | 11.8 ms |
+| Three quarters | 8.3 ms |
+| Six tenths | 7.1 ms |
+
+| Other | Result |
+| --- | --- |
+| Paused at 15 frames a second, four sounds playing | 30% of one core |
+| The same with every sound stopped | 19% |
+| First zoom into a region | slowest frame 28 ms. The freeze is gone |
+| Opening the globe | **two frames over a second, 1,286 and 1,080 ms** |
+| Memory, empty screen | 448 MB |
+| Memory, region screen with land on, after all the stages | **672 MB**, the same at every map resolution |
+
+### The first timing build
 
 Build 9e09264, made only for timing, from [pull request 103](https://github.com/nbbshaw/slagfall/pull/103). The region screen stood still on a paused run, with 12 or 13 piles, for 20 seconds each. Nothing fell and the camera did not move.
 
@@ -118,11 +145,14 @@ Measured on 30 December 2026 on a Linux computer without a graphics card, so the
 ## What this means
 
 - **The fall loop is light enough for a fast phone.** Nothing here should delay the first playtest. A cheaper phone still has to be tried.
-- **Generated land is light enough to switch on.** It added no slow frames and no memory. When to do it is a design choice.
-- **Keep the finished models off for now.** They were just over the limit for slow frames and for memory, in one short reading. Time them again, with a fall.
-- **The first zoom freezes for a second.** Shaders being prepared are the likely cause. Prepare them before the zoom.
+- **Generated land and the first finished models are smooth enough to switch on.** The slow frames of the first build did not come back, not even during a fall. When to do it is a design choice.
+- **Land is the dearest thing on the screen,** at 2.7 ms of graphics time. The models cost nothing that could be measured.
+- **A cheaper phone may need a lower map resolution.** Three quarters saves 30% of the graphics time. It does not save memory.
+- **Memory is over its target** once the globe and a region with land have been shown. This is the largest open problem for phones with little memory.
+- **Sound takes more than a third of the processor use in a pause.**
+- **Opening the globe freezes twice for about a second.** Preparing the shaders there cured the first zoom, but the wait only moved.
 - **Pausing now halves the processor use**, with nothing to spare. Anything that keeps working during a pause will miss the target.
-- **Three quarters of the memory is there before anything is drawn.** On a computer, an empty Godot project uses about as much as this game does at that point, so most of it is probably the engine and the graphics driver. The game's own share is the 168 MB on top, and that is what to watch.
+- **At least two thirds of the memory is there before anything is drawn.** On a computer, an empty Godot project uses about as much as this game does at that point, so most of it is probably the engine and the graphics driver. The game's own share is what comes on top, 168 MB in the first timing build and 224 MB in the second, and that is what to watch.
 - **Limit the walker to about 10 on screen.** A crowd needs a model that draws 500 triangles or fewer from the usual distance, in one call with `MultiMesh`. From the usual distance a walker is about a dozen pixels tall, so most of its triangles are smaller than a pixel.
 - **Hundreds of colonists need a lighter snapshot.** Its cost grows with every crew, and all of it lands in one frame. Solve this in milestone 3, not before.
 

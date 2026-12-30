@@ -8,8 +8,8 @@ extends Node
 const REPLY_TIME := 3.0
 ## Where a reply is: this many metres above its crew, as the crew's number is, and then this
 ## many layout units higher, to clear that number.
-const REPLY_HEIGHT := 9.0
-const REPLY_GAP := 20.0
+const REPLY_HEIGHT := CrewShape.NUMBER_HEIGHT
+const REPLY_GAP := 38.0
 ## A longer reply wraps. In layout units, at the normal text size.
 const REPLY_WIDTH := 320.0
 

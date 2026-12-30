@@ -47,6 +47,8 @@ A feature is one kind of thing that a region can hold, such as buildings or scou
 9. Put words in a CSV file of your own. It can also hold keys that the screen looks up by name: `screen.refused.<reason>`, `screen.crew.task.<task>`, `screen.crew.finished.<reason>`, `accessibility.crew.<task>`, and `screen.report.<outcome>` for the title when a run ends.
 10. Every new event needs a sound in `game/audio/game_sound.gd`.
 
+Whoever writes a feature writes its screens too, unless it says otherwise here. A feature may change how a crew or a shield looks, in `crew_shape.gd` and `shield_shape.gd`, in few lines. The interface lead writes the screens for the length of calms and for fetching hurt crews.
+
 If a feature needs more from the screen than this, ask the interface lead, so that the next one can use it too.
 
 ## Add a setting
