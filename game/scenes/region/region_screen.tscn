@@ -62,7 +62,9 @@ script = ExtResource("hints")
 environment = SubResource("environment")
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
-rotation = Vector3(-0.9, 0.6, 0)
+rotation = Vector3(-0.6432, -1.2135, 0)
+light_color = Color(1, 0.89, 0.761, 1)
+light_energy = 1.35
 
 [node name="Ground" type="MeshInstance3D" parent="."]
 position = Vector3(128, 0, 128)

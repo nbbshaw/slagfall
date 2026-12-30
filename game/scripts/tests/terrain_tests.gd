@@ -14,6 +14,7 @@ func _initialize() -> void:
 	_test_kinds()
 	_test_new_land()
 	_test_shelter()
+	_test_ground_light()
 	for rock in ROCKS:
 		_test_rock(rock)
 	print("Failed checks: %d" % _failed)
@@ -41,6 +42,36 @@ func _test_new_land() -> void:
 	var map: Image = material.get_shader_parameter("ground_map").get_image()
 	_check(map.get_size() == Vector2i(3, 3), "a live material takes land of another size")
 	_check(map.get_data() == PackedByteArray([2, 1, 0, 0, 0, 0, 0, 0, 1]), "and keeps its ground numbers")
+
+
+func _test_ground_light() -> void:
+	var light := GroundLight.new(256.0)
+	root.add_child(light)
+	var box := BoxMesh.new()
+	box.size = Vector3(4.0, 6.0, 4.0)
+	light.show_shadow(1, box, Transform3D(Basis.IDENTITY, Vector3(100.0, 0.0, 50.0)))
+	var shadow := Transform2D(0.0, Vector2(100.0, 50.0)) * light._outlines[1]
+	_check(Geometry2D.is_point_in_polygon(Vector2(100.0, 50.0), shadow), "a shadow starts under the thing itself")
+	_check(Geometry2D.is_point_in_polygon(Vector2(105.0, 48.5), shadow), "and falls away from the sun")
+	_check(not Geometry2D.is_point_in_polygon(Vector2(95.0, 51.5), shadow), "and not towards it")
+	light._changed = false
+	light.show_shadow(1, box, Transform3D(Basis.IDENTITY, Vector3(100.0, 0.0, 50.0)))
+	_check(not light._changed, "what has not moved is not drawn again")
+	light.show_shadow(1, box, Transform3D(Basis.IDENTITY, Vector3(101.0, 0.0, 50.0)))
+	_check(light._changed, "and what has moved is")
+	light.show_glow(2, Vector3(20.0, 0.0, 30.0), 8.0, 3)
+	_check(light._glows[2].position == Vector2(20.0, 30.0), "metal glows where it lies")
+	light.show_glow(2, Vector3(20.0, 0.0, 30.0), 8.0, 0)
+	_check(light._glows[2].modulate.g == 0.0, "and cold metal does not glow")
+	light.clear()
+	_check(light._places.is_empty() and light._outlines.is_empty() and light._glows.is_empty(), "nothing is left of what is gone")
+	light.free()
+	var drawn := FileAccess.get_file_as_string("res://../art-source/terrain.py")
+	var sun := GroundLight.SUN
+	_check("SUN = (%.3f, %.3f, %.3f)" % [sun.x, sun.z, sun.y] in drawn, "the ground's patterns are lit by the same sun")
+	var screen: Node = load("res://scenes/region/region_screen.tscn").instantiate()
+	_check(screen.get_node("Sun").basis.z.angle_to(sun) < 0.01, "and so is the region")
+	screen.free()
 
 
 func _test_shelter() -> void:
