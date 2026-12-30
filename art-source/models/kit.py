@@ -29,6 +29,10 @@ WITH_MEANING = {"SLAG_CORE", "SLAG", "SLAG_DULL", "DANGER", "SHIELD", "MACHINE"}
 FOOTING = 3.0
 # Which layer of surface.png covers each colour. The rest are painted steel. PLAIN ones carry a meaning and stay clean.
 SURFACE = {"HULL_DARK": 1, "ASH_DARK": 1, "ASH": 2, "ASH_LIGHT": 2, "DUST": 2}
+# Soot on steel that stands outside for years: how much light each colour keeps. Bare, scraped edges stay bright. The palette's own HULL reads
+# as clean and new from above. Near the ground it is darker still, so that the walls rise out of their own dirt.
+SOOT = {"HULL": 0.6, "HULL_DARK": 0.5, "RUST": 0.85}
+DIRTY, CLEAN = 0.6, 4.0
 CLOTH, PLATES, PLAIN = 3, 4, 5
 # Faces that meet at a smaller angle than this look like one round surface.
 ROUND = math.radians(35)
@@ -42,7 +46,7 @@ class Model:
                  sharp: bool = False) -> None:
         """`grain` makes the surface finer, for small models. `sharp` leaves every edge uncut, for machines and tiles that repeat."""
         # While `scraped` is true, new parts show bare, bright metal all over, like an edge that slag has scraped.
-        self.scraped, self.sharp = False, sharp
+        self.scraped, self.sharp, self.sooty = False, sharp, True
         self.grain, self.surface, self.longest, self.least_light = grain, None, 2.2, 0.25
         self.name, self.folder, self.most_triangles = name, folder, most_triangles
         self.meaning = set(meaning)
@@ -358,7 +362,7 @@ class Model:
         """What the shared material needs at each corner of each face.
 
         NORMAL rounds off bevels and drums. TEXCOORD_1 is the place on the surface, in tiles of 4 metres, and TANGENT is
-        its direction. COLOR_0 holds the light that reaches a corner, whether an edge is worn, and the layer.
+        its direction. COLOR_0 holds the light that reaches a corner, whether an edge is worn, the layer, and how much soot lets through.
         """
         worn, kind, spots = self.whole.faces.layers.int["worn"], self.whole.faces.layers.int["kind"], self.whole.loops.layers.uv["surface"]
         tree = BVHTree.FromBMesh(self.whole, epsilon=0)
@@ -383,7 +387,10 @@ class Model:
                 normals.append((normal.x, normal.z, -normal.y))
                 tangents.append((flat.x, flat.z, -flat.y, 1 if size >= 0 else -1))
                 places.append((loop[spots].uv.x / 4 * self.grain, -loop[spots].uv.y / 4 * self.grain))
-                colours.append((known[key], float(face[worn]), layer / 5, 1))
+                soot = 1.0
+                if self.sooty and name in SOOT:
+                    soot = SOOT[name] * (DIRTY + (1 - DIRTY) * min(max(loop.vert.co.z / CLEAN, 0), 1))
+                colours.append((known[key], float(face[worn]), layer / 5, soot))
         found = {"NORMAL": normals, "TANGENT": tangents, "TEXCOORD_1": places, "COLOR_0": colours}
         return {name: (np.array(values).round(3) + 0.0).astype("<f4") for name, values in found.items()}
 

@@ -67,6 +67,8 @@ def crew(down: bool = False, suit: str = "") -> Model:
     A better `suit` changes the outline, but never the helmet. Under it, small parts that it hides are left out.
     """
     m = Model("crew" + (f"_{suit}" if suit else "") + ("_down" if down else ""), "crews", 1000, grain=3.3)
+    # People keep their suits clean, and must stay the palest thing in the game.
+    m.sooty = False
     padded, plated = suit == "padded_suit", suit == "plated_suit"
     out = 0.2 if padded else 0.06 if plated else 0
     for side in (-1, 1):
