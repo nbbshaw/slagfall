@@ -107,7 +107,7 @@ func test_markings() -> void:
 	_check_on_land(zone, RegionView.ZONE_HEIGHT, "a landing zone")
 	_check_on_land(zone.get_child(1), RegionView.ZONE_HEIGHT, "the outline of the blast")
 	_check((zone.material_override as ShaderMaterial).next_pass != null, "a zone behind a hill still shows")
-	_sim.event_received.emit({"type": "slag_landed", "step": sim.steps, "zone": 1, "x": 10300, "y": 9000, "size": 2})
+	_sim.event_received.emit({"type": "slag_landed", "step": sim.steps, "zone": 1, "pile": 1, "x": 10300, "y": 9000, "size": 2})
 	_check_drawn_on_land(view._craters.get_child(0), LandMarking.DISC_LIFT, "a crater")
 	var shield: ShieldShape = view._shields[1]
 	_check_drawn_on_land(shield.get_child(1), LandMarking.RING_LIFT, "the edge of a shield")

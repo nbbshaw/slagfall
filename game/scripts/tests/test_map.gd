@@ -37,7 +37,7 @@ func test_fall() -> void:
 	_check(view._zones.size() == 2, "each landing zone is drawn")
 	_check(view._zones[1].position.distance_to(Vector3(64, 0, 64)) < 1.0, "a zone is drawn where it is")
 	sim.state.zones.remove_at(0)
-	_sim.event_received.emit({"type": "slag_landed", "step": sim.steps, "zone": 1, "x": 4000, "y": 4000, "size": 1})
+	_sim.event_received.emit({"type": "slag_landed", "step": sim.steps, "zone": 1, "pile": 1, "x": 4000, "y": 4000, "size": 1})
 	_sim.event_received.emit({"type": "something_new", "step": sim.steps})
 	_sim.advanced.emit(sim.steps)
 	_check(view._zones.keys() == [2], "a zone goes once its slag is down")
@@ -98,12 +98,12 @@ func test_flashes() -> void:
 	FlashLimit.reset()
 	var flashes: Node3D = view._flashes
 	var before := flashes.get_child_count()
-	_sim.event_received.emit({"type": "crew_hurt", "step": 1, "crew": 1, "x": 4000, "y": 4000, "size": 1,
+	_sim.event_received.emit({"type": "crew_hurt", "step": 1, "crew": 1, "zone": 8, "x": 4000, "y": 4000, "size": 1,
 			"cover": "none", "damage": 5, "health": 9})
 	_sim.event_received.emit({"type": "shield_held", "step": 1, "shield": 1, "zone": 8, "x": 4000, "y": 4000, "size": 2,
 			"health": 10})
 	for slag in 6:
-		_sim.event_received.emit({"type": "slag_landed", "step": 1, "zone": 9, "x": 4000, "y": 4000, "size": 3})
+		_sim.event_received.emit({"type": "slag_landed", "step": 1, "zone": 9, "pile": 9, "x": 4000, "y": 4000, "size": 3})
 	_check(flashes.get_child_count() - before == 3, "balls and rings share a limit of three a second")
 	_sim.event_received.emit({"type": "crew_ordered", "step": 1, "crew": 1, "x": 5000, "y": 4000, "task": "move"})
 	_check(flashes.get_child_count() - before == 3, "a ring past the limit is not drawn")
@@ -113,7 +113,7 @@ func test_flashes() -> void:
 		_sim.event_received.emit({"type": "pad_repaired", "step": 1, "crew": 1, "x": 4000, "y": 4000, "health": 9})
 	_check(flashes.get_child_count() - before == 3 and view._glows.size() == 1, "repairs keep one steady ring")
 	FlashLimit.reset()
-	_sim.event_received.emit({"type": "slag_landed", "step": 1, "zone": 9, "x": 4000, "y": 4000, "size": 3})
+	_sim.event_received.emit({"type": "slag_landed", "step": 1, "zone": 9, "pile": 9, "x": 4000, "y": 4000, "size": 3})
 	_check(flashes.get_child_count() - before == 4, "a later landing is bright again")
 
 
@@ -274,3 +274,31 @@ func test_a_crew_says_why_it_leaves() -> void:
 	_sim.event_received.emit({"type": "crew_seeks_shelter", "step": 1, "crew": 1, "x": 4000, "y": 4000})
 	_check(view._rising.size() == 1 and view._rising[0].text == "Taking shelter", "a crew that goes to safety by itself says so")
 	_check(view._rising[0].get_meta("at") == view.crew_body(1).global_position, "over the crew, not over the pad it goes to")
+
+
+## Labels keep their places without another search while nothing changes, and move when it does.
+func test_places_are_found_again_after_a_change() -> void:
+	var sim := _new_paused_run()
+	sim.state.zones.append({"zone": 1, "x": 8192, "y": 8192, "radius": 500, "likely_size": 2, "blast_radius": 900})
+	_camera.go_to(Ground.to_world(8192, 8192))
+	_sim.advanced.emit(sim.steps)
+	view.draw(0.0)
+	var words: MapLabel = view._zones[1].get_child(0)
+	var found := MapLabel._last_spread
+	view.draw(0.0)
+	_check(is_same(MapLabel._last_spread, found), "nothing changed, so nothing is searched")
+	words.offset += Vector2(500, 0)
+	view.draw(0.0)
+	_check(words.offset == words.home or words.offset.x < 500.0, "a label that was moved goes back")
+	for change: Array in [
+		["the camera", func() -> void: _camera.position.x += 5.0],
+		["the words", func() -> void: words.text += " and more"],
+		["the covered parts", func() -> void: view.covered = func() -> Array[Rect2]: return [Rect2(0, 0, 9, 9)]],
+		["the text size", func() -> void: words.pixel_size *= 1.5],
+		["what is shown", func() -> void: view._pad_label.hide()],
+	]:
+		found = MapLabel._last_spread
+		change[1].call()
+		view.draw(0.0)
+		_check(not is_same(MapLabel._last_spread, found), "%s changed, so places are found again" % change[0])
+	view.covered = hud.covers
