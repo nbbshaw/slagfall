@@ -10,8 +10,12 @@ pub use rules::FallRules;
 use crate::point::Point;
 use crate::random::Random;
 use crate::salvage::Pile;
+use crate::save::{ensure, is_on_map};
 use crate::sim::Sim;
-use crate::{EventKind, MAP_SIZE, Rules, STEPS_PER_SECOND, UNITS_PER_TILE, ZoneView};
+use crate::{EventKind, MAP_SIZE, Phase, Rules, STEPS_PER_SECOND, UNITS_PER_TILE, ZoneView};
+
+/// Raise this when what a save holds of this feature changes shape.
+pub(crate) const VERSION: u32 = 1;
 
 /// A forecast piece of slag. Where, when and how big it really lands stays out of the
 /// snapshot, so that the player has a forecast and not an answer.
@@ -245,5 +249,32 @@ impl Sim {
             likely_size: zone.likely_size,
             blast_radius: zone.likely_size as i32 * self.rules.falls.blast_radius_per_size,
         }
+    }
+
+    pub(crate) fn check_saved_falls(&self) -> Result<(), String> {
+        let falls = &self.rules.falls;
+        let clock = &self.clock;
+        ensure(
+            self.zones.is_empty() || matches!(clock.phase, Phase::Warning | Phase::Fall),
+            "slag is coming down in a quiet phase",
+        )?;
+        ensure(
+            self.zones.len() <= falls.zones_in(clock.fall) as usize,
+            "the number of landing zones",
+        )?;
+        let fall_ends = self.rules.phases.ends_on_step(Phase::Fall, clock.fall);
+        let sizes = 1..=falls.largest_size;
+        for zone in &self.zones {
+            ensure(
+                is_on_map(zone.centre)
+                    && is_on_map(zone.lands_at)
+                    && sizes.contains(&zone.likely_size)
+                    && sizes.contains(&zone.size)
+                    && zone.lands_on_step > clock.step
+                    && zone.lands_on_step <= fall_ends,
+                "a landing zone",
+            )?;
+        }
+        Ok(())
     }
 }

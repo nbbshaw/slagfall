@@ -15,6 +15,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `shields/` | Building, moving and breaking shields, and what they cover |
 | `crews/` | Walking, sheltering, work, injury and treatment |
 | `salvage/` | Metal on the ground, cooling and gathering |
+| `save/` | Writing a run out and reading it back |
 | `messages.rs` | Commands, events and the snapshot |
 
 ## Adding a feature
@@ -27,7 +28,8 @@ Keep to your own files as far as you can, so that people can work side by side. 
 4. **Acting:** a call in `Sim::advance`, or in `Sim::next_phase` for what happens as a phase begins. The order of the calls changes results, so agree it with the simulation lead.
 5. **Snapshot:** a view of what the player may know, added to `Snapshot`.
 6. **Recording:** a file in `tests/` whose rules switch the feature on, with every order and event it has. Give it any text as its `"checksum"`, and add it to `RECORDINGS` in `replay.rs`.
-7. **Guide:** explain the messages in `FORMATS.md`.
+7. **Saving:** a `VERSION`, a section in `Sim::save` and `Sim::load`, and a `check_saved_…()` that refuses any state your code could not go on from. A state that is `None` has no section. Leave out what can be worked out again. Later, when the saved state or its rules change shape, raise only your own `VERSION`.
+8. **Guide:** explain the messages in `FORMATS.md`.
 
 Then run `cargo run -p slagfall-sim --example update_recordings`. It works out the checksums again and updates the examples in `FORMATS.md`. Only recordings you meant to change should move.
 
