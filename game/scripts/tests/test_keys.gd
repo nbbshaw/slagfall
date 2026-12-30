@@ -49,6 +49,8 @@ func test_orders_by_key() -> void:
 		_check(sim.command.type == expected[key] and sim.command.crew == 2,
 				"%s orders %s while paused" % [OS.get_keycode_string(key), expected[key]])
 	await _press_key(KEY_2)
+	_check(orders.chosen_crew() == 2, "after an order, its number keeps the crew for the next one")
+	await _press_key(KEY_2)
 	_check(orders.chosen_crew() == 0, "the same number lets the crew go")
 	await _press_key(KEY_B)
 	_check(orders.choice == Orders.Choice.NEW_SHIELD, "B starts a new shield")
