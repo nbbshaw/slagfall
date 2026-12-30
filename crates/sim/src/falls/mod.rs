@@ -15,7 +15,7 @@ use crate::shields::Toll;
 use crate::sim::Sim;
 use crate::{EventKind, MAP_SIZE, Phase, Rules, STEPS_PER_SECOND, UNITS_PER_TILE, ZoneView};
 
-/// Raise this when what a save holds of this feature changes shape.
+/// Raise this when what a save holds of this feature changes shape or meaning.
 pub(crate) const VERSION: u32 = 1;
 
 /// A forecast piece of slag. Where, when and how big it really lands stays out of the

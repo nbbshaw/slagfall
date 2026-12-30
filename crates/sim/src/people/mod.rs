@@ -14,7 +14,7 @@ use crate::save::ensure;
 use crate::sim::Sim;
 use crate::{EventKind, Rules};
 
-/// Raise this when what a save holds of this feature changes shape.
+/// Raise this when what a save holds of this feature changes shape or meaning.
 pub(crate) const VERSION: u32 = 1;
 
 /// The names, the job, the reason and the habit count from 1 in the lists of words.

@@ -90,7 +90,15 @@ impl SlagfallSim {
     /// or `no_save`, `other_version` or `damaged`, and then leaves the current run alone.
     #[func]
     fn load_run(&mut self, path: GString) -> GString {
-        let load = |text: &str| Sim::load(text, BUILD);
+        // Each new build may try a new rule, so for now a run does not outlive the rules of the
+        // game. That ends with the first build that has more than one region.
+        let load = |text: &str| {
+            let (sim, land) = Sim::load(text)?;
+            match read_rules() {
+                Ok(rules) if rules == *sim.rules() => Ok((sim, land)),
+                _ => Err(LoadError::OtherVersion("the rules have changed".into())),
+            }
+        };
         let reason = match save_file::read(&on_disk(&path), load) {
             Some(Ok((sim, land))) => {
                 self.sim = Some(sim);

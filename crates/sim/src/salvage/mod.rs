@@ -14,7 +14,7 @@ use crate::save::{ensure, is_on_map};
 use crate::sim::Sim;
 use crate::{EventKind, FinishedReason, PileView, Rules, STEPS_PER_SECOND};
 
-/// Raise this when what a save holds of this feature changes shape.
+/// Raise this when what a save holds of this feature changes shape or meaning.
 pub(crate) const VERSION: u32 = 1;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
