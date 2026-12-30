@@ -10,39 +10,55 @@ var _sim: SimLink
 var _camera: MapCamera
 
 
-## Has the same methods as the Rust class. Steps count up and orders are accepted, but
-## crews only move sideways, and a test sets any other state it wants to see drawn.
+## Has the same methods as the Rust class. Steps count up and crews move sideways. A test
+## sets any other state it wants to see drawn.
 class FakeSim:
 	extends RefCounted
 	var run_seed := 0
 	var steps := 0
-	var phase := "calm"
-	var crews: Array[Dictionary] = []
-	var zones: Array[Dictionary] = []
-	func start(value: int) -> void:
+	var problem := ""
+	## The last command, and the reason to refuse the next one.
+	var command := {}
+	var refusal := ""
+	var state := {
+		"map_size": 16384, "phase": "calm", "fall": 1, "last_fall": 6, "outcome": null,
+		"metal": 40, "rare_metal": 5, "shield_metal_cost": 60, "shield_rare_metal_cost": 30,
+		"pad": {"x": 8192, "y": 8192, "radius": 640, "health": 100, "max_health": 100},
+		"shields": [_shield(1, 8192, 6000)], "crews": [], "zones": [],
+		"piles": [{"id": 4, "x": 6000, "y": 6000, "size": 2, "metal": 20, "rare_metal": 17, "heat": 3, "heat_percent": 81}],
+	}
+	func start(value: int) -> String:
 		run_seed = value
 		for id: int in [1, 2, 3]:
-			var x := 6000 + id * 1000
-			crews.append({"id": id, "x": x, "y": 8192, "target_x": x, "target_y": 8192})
+			state.crews.append(_crew(id, 5500 + id * 1500))
+		return problem
 	func steps_per_second() -> int: return 20
 	func platform_check() -> String: return "recording"
-	func send(command: Dictionary) -> Array:
-		for crew in crews:
-			if crew.id == command.crew:
-				crew.target_x = command.x
-				crew.target_y = command.y
-				return [{"type": "crew_ordered", "step": steps, "crew": crew.id, "x": command.x, "y": command.y}]
-		return [{"type": "order_refused", "step": steps, "reason": "no_such_crew"}]
+	func send(sent: Dictionary) -> Array:
+		command = sent
+		if not refusal.is_empty():
+			return [{"type": "order_refused", "step": steps, "reason": refusal}]
+		if sent.type == "move_crew":
+			var crew: Dictionary = state.crews[sent.crew - 1]
+			crew.target_x = sent.x
+			crew.target_y = sent.y
+			crew.task = "move"
+			return [{"type": "crew_ordered", "step": steps, "crew": sent.crew, "task": "move", "x": sent.x, "y": sent.y}]
+		return []
 	func snapshot() -> Dictionary:
-		return {"seed": str(run_seed), "step": steps, "map_size": 16384, "phase": phase, "fall": 1,
-				"phase_ends_at_step": steps + 1450, "crews": crews, "zones": zones}
+		return state.merged({"seed": str(run_seed), "step": steps, "phase_ends_at_step": steps + 1450})
 	func step() -> int: return steps
 	func checksum() -> String: return "%d-%d" % [run_seed, steps]
 	func advance(count: int) -> Array:
 		steps += count
-		for crew in crews:
+		for crew: Dictionary in state.crews:
 			crew.x = move_toward(crew.x, crew.target_x, 40 * count)
 		return [{"type": "advanced", "step": steps}]
+	func _crew(id: int, x: int) -> Dictionary:
+		return {"id": id, "name": ["Anvil", "Bellows", "Crucible"][id - 1], "x": x, "y": 9500, "target_x": x,
+				"target_y": 9500, "task": "idle", "health": 100, "max_health": 100}
+	func _shield(id: int, x: int, y: int) -> Dictionary:
+		return {"id": id, "x": x, "y": y, "radius": 1024, "health": 90, "max_health": 100, "ready_at_step": 0}
 
 
 ## Counts script errors anywhere in the game while the tests run.
@@ -72,6 +88,8 @@ func _initialize() -> void:
 		_test_run_controls,
 		_test_steps_follow_time,
 		_test_crew_orders,
+		_test_shield_orders,
+		_test_report,
 		_test_smooth_movement,
 		_test_fall,
 		_test_touch_camera,
@@ -119,8 +137,10 @@ func _test_run_controls() -> void:
 	_check(_sim.paused, "Space pauses")
 	await _press_key(KEY_2)
 	_check(_sim.speed == 2, "the 2 key sets 2x")
+	await _tap(_centre("%More"))
+	await process_frame
 	await _tap(_centre("%Check"))
-	_check(_text("%Checksum") == "recording", "the device check shows its checksum")
+	_check("recording" in _text("%Status"), "the device check shows its checksum")
 	_reached_end = true
 
 
@@ -143,7 +163,7 @@ func _test_steps_follow_time() -> void:
 	_check(_sim.step() == 120, "a long stall does not fast-forward the run")
 	events.clear()
 	_sim.set_paused(true)
-	_sim.send({"type": "move_crew", "crew": 9, "x": 0, "y": 0})
+	_sim.send({"type": "move_crew", "crew": 2, "x": 0, "y": 0})
 	_check(events.size() == 1 and events[0].step == 120, "an order is answered at once, even while paused")
 	_sim.event_received.disconnect(listen)
 	_sim.set_paused(true)
@@ -152,32 +172,207 @@ func _test_steps_follow_time() -> void:
 
 
 func _test_crew_orders() -> void:
+	var sim := _new_paused_run()
 	var view: RegionView = _main.get_node("RegionView")
-	_sim.start(1)
-	_sim.set_paused(true)
+	var orders: Orders = _main.get_node("Orders")
 	await process_frame
-	await _tap(Vector2(640, 250))
+	await _tap(_on_screen(12000, 12000))
 	_check("Choose a crew" in _text("%Notice"), "a tap with no crew chosen says what to do")
+	_check(not _hud("%Shelter").is_visible_in_tree(), "crew orders need a chosen crew")
 
 	await _tap(_centre("%Crews/Crew2"))
 	_check(_pressed("%Crews/Crew2"), "a crew's button chooses it")
-	var tap := Vector2(700, 250)
-	var ordered := Ground.to_units(_camera.ground_at(tap))
-	await _tap(tap)
-	var crew: Dictionary = _sim.snapshot().crews[1]
-	_check(Vector2i(crew.target_x, crew.target_y) == ordered, "a tap sends the crew there, even while paused")
-	_check(view._crews[2].goal.visible, "the order shows on the map")
-	_check(not view._crews[1].goal.visible, "only the chosen crew is sent")
+	await _tap(_on_screen(12000, 12000))
+	_check(sim.command.type == "move_crew" and sim.command.crew == 2, "a tap on ground sends the chosen crew")
+	_check(absi(sim.command.x - 12000) < 30 and absi(sim.command.y - 12000) < 30, "the crew goes where the tap was")
+	_check(view._crews[2]._goal.visible, "the order shows on the map, even while paused")
+	_check(not view._crews[1]._goal.visible, "only the chosen crew is sent")
+	_check(not _main.get_node("Ground/Marker").visible, "an order takes away the tile marker")
 
-	var on_screen := _camera.unproject_position(view.crew_position(3))
-	await _tap(on_screen)
-	_check(_pressed("%Crews/Crew3") and not _pressed("%Crews/Crew2"), "touching a crew chooses it instead")
-	await _tap(on_screen + Vector2(20, 0))
-	_check(_pressed("%Crews/Crew3") and view._crews[3].goal.visible, "a chosen crew can be sent a short way")
+	await _tap(_on_screen(6000, 6000))
+	_check(sim.command.type == "gather" and sim.command.pile == 4, "a tap on metal gathers it")
+	await _tap(_on_screen(8192, 6000))
+	_check(sim.command.type == "repair_shield" and sim.command.shield == 1, "a tap on a shield repairs it")
+	await _tap(_on_screen(8192, 8192))
+	_check(sim.command.type == "shelter_crew" and sim.command.crew == 2, "a tap on the pad shelters")
+	await _tap(_on_screen(8192 + 580, 8192))
+	_check(sim.command.type == "shelter_crew", "a tap near the edge of the pad shelters too")
+	sim.state.crews[0].merge({"x": 6000, "y": 6000, "target_x": 6000, "target_y": 6000}, true)
+	await _tap(_on_screen(6000, 6000))
+	_check(sim.command.type == "gather" and sim.command.crew == 2, "a second crew can gather where one works")
+	await _tap(_centre("%RepairPad"))
+	_check(sim.command.type == "repair_pad" and sim.command.crew == 2, "a button repairs the pad")
+	await _tap(_centre("%Shelter"))
+	_check(sim.command.type == "shelter_crew", "a button shelters")
+
+	await _tap(_centre("%RepairShield"))
+	_check(sim.command.type == "repair_shield", "a button repairs the closest damaged shield")
+	sim.state.shields[0].y = 8192
+	await _tap(_on_screen(8192, 8192))
+	_check(sim.command.type == "shelter_crew", "a tap on the pad shelters, even with a shield on it")
+
+	await _tap(_on_screen(10000, 9500))
+	_check(orders.chosen_crew() == 3, "touching another crew chooses it instead")
+	await _tap(_on_screen(10000, 9500) + Vector2(24, 0))
+	_check(sim.command.type == "move_crew" and sim.command.crew == 3, "a chosen crew can be sent a short way")
 	await _tap(_centre("%Crews/Crew3"))
 	_check(not _pressed("%Crews/Crew3"), "a chosen crew's button lets it go")
-	_check(not _main.get_node("Ground/Marker").visible, "an order takes away the tile marker")
 	_reached_end = true
+
+
+func _test_shield_orders() -> void:
+	var sim := _new_paused_run()
+	var orders: Orders = _main.get_node("Orders")
+	await process_frame
+	await _tap(_centre("%BuildShield"))
+	_check(_pressed("%BuildShield"), "the shield button waits for a place")
+	await _tap(_on_screen(8192, 8192))
+	_check(sim.command.type == "build_shield", "the next tap builds, even on the pad")
+	_check(not _pressed("%BuildShield"), "one press builds one shield")
+	await _tap(_on_screen(8192, 6000))
+	_check(orders.chosen_shield() == 1, "touching a shield chooses it")
+	_check(_hud("%Cancel").is_visible_in_tree(), "a chosen shield can be let go")
+	sim.command = {}
+	await _tap(_on_screen(8192, 6000))
+	_check(sim.command.is_empty() and orders.chosen_shield() == 0, "touching it again leaves it in place")
+	await _tap(_on_screen(8192, 6000))
+	await _tap(_centre("%Cancel"))
+	_check(sim.command.is_empty() and orders.chosen_shield() == 0, "Cancel leaves it in place")
+	await _tap(_on_screen(8192, 6000))
+	await _tap(_on_screen(10000, 9500))
+	_check(sim.command.is_empty() and orders.chosen_crew() == 3, "touching a crew chooses the crew instead")
+	orders.clear()
+	var visitor: Dictionary = sim.state.crews[0]
+	var home := Vector2i(visitor.x, visitor.y)
+	visitor.merge({"x": 8192, "y": 6000, "target_x": 8192, "target_y": 6000}, true)
+	_sim.advanced.emit(sim.steps)
+	await _tap(_on_screen(8192, 6000))
+	_check(orders.chosen_shield() == 1, "a crew standing at a shield does not hide it")
+	await _tap(_on_screen(8192, 6000))
+	_check(sim.command.is_empty() and orders.choice == Orders.Choice.NOTHING, "nor keep it from being let go")
+	visitor.merge({"x": home.x, "y": home.y, "target_x": home.x, "target_y": home.y}, true)
+	_sim.advanced.emit(sim.steps)
+	await _tap(_on_screen(8192, 6000))
+	await _tap(_on_screen(8192 + 640, 6000))
+	_check(sim.command.get("type") == "move_shield", "a shield can be moved 10 metres")
+	sim.command = {}
+	sim.state.piles.append(sim.state.piles[0].merged({"id": 5, "x": 8192, "y": 8192}, true))
+	orders.toggle_crew(1)
+	for danger: Array in [["calm", "gather"], ["warning", "shelter_crew"], ["fall", "shelter_crew"]]:
+		sim.state.phase = danger[0]
+		_sim.advanced.emit(sim.steps)
+		await _tap(_on_screen(8192, 8192))
+		_check(sim.command.type == danger[1], "metal on the pad in the %s: %s" % danger)
+	sim.state.phase = "calm"
+	sim.state.piles.pop_back()
+	orders.clear()
+	_sim.advanced.emit(sim.steps)
+	sim.command = {}
+	await _tap(_centre("%BuildShield"))
+	await _tap(_centre("%More"))
+	await _tap(_on_screen(12000, 12000))
+	_check(sim.command.is_empty(), "opening More puts away a new shield")
+	await _tap(_centre("%More"))
+	await process_frame
+	await _tap(_on_screen(8192, 6000))
+	await _tap(_on_screen(12000, 12000))
+	_check(sim.command.type == "move_shield" and sim.command.shield == 1, "the next tap moves it")
+	_check(orders.choice == Orders.Choice.NOTHING, "one choice moves a shield once")
+
+	sim.refusal = "not_enough_metal"
+	await _tap(_centre("%BuildShield"))
+	await _tap(_on_screen(12000, 12000))
+	_check("Not enough metal" in _text("%Notice"), "a refused order says why")
+	_reached_end = true
+
+
+func _test_report() -> void:
+	var sim := _new_paused_run()
+	_sim.event_received.emit({"type": "phase_started", "step": 1, "phase": "warning", "fall": 1, "ends_at_step": 9})
+	_sim.event_received.emit({"type": "shield_held", "step": 1, "shield": 1, "zone": 1, "x": 0, "y": 0, "size": 1,
+			"damage": 35, "health": 65})
+	_sim.event_received.emit({"type": "crew_hurt", "step": 2, "crew": 1, "zone": 2, "x": 0, "y": 0, "size": 3,
+			"damage": 120, "health": 0, "cover": "setting_up", "shield": 1})
+	_sim.event_received.emit({"type": "pad_damaged", "step": 2, "zone": 3, "x": 0, "y": 0, "size": 2,
+			"damage": 30, "health": 70, "cover": "none", "shield": null})
+	_sim.event_received.emit({"type": "crew_saved", "step": 2, "crew": 2, "shield": 1, "zone": 3, "x": 0, "y": 0, "size": 2})
+	_check(not _hud("%Report").visible, "the report waits for the fall to end")
+	_sim.event_received.emit({"type": "phase_started", "step": 3, "phase": "salvage", "fall": 1, "ends_at_step": 9})
+	_check(_hud("%Report").visible, "each fall ends with a report")
+	var report := _text("%ReportText")
+	_check("Anvil was knocked out by large slag: the shield there was still setting up." in report, "it says why a crew was hurt")
+	_check("The pad lost 30 health to medium slag: no shield reached that far." in report, "it says why the pad was hit")
+	_check("saved Bellows" in report, "it says what shields saved")
+	_check("stopped 1 piece" in report, "it says what shields did")
+	_check("2 losses" in _text("%ReportTitle"), "its title sums it up")
+	(_main.get_node("Orders") as Orders).toggle_crew(1)
+	sim.command = {}
+	for frame in 2:
+		await process_frame
+	await _tap(_centre("%ReportScroll"))
+	await _tap(_centre("%Phase"))
+	_check(sim.command.is_empty(), "taps on the panels do not reach the map")
+	(_main.get_node("Orders") as Orders).clear()
+	await process_frame
+	await process_frame
+	await _tap(_centre("%ReportButton"))
+	_check(not _hud("%Report").visible, "the report can be closed")
+
+	_sim.event_received.emit({"type": "phase_started", "step": 1, "phase": "warning", "fall": 2, "ends_at_step": 9})
+	_sim.event_received.emit({"type": "shield_failed", "step": 1, "shield": 1, "zone": 1, "x": 0, "y": 0, "size": 2,
+			"damage": 20})
+	root.size = Vector2i(640, 360)
+	await process_frame
+	_sim.event_received.emit({"type": "phase_started", "step": 3, "phase": "salvage", "fall": 2, "ends_at_step": 9})
+	_check("shield broke" in _text("%ReportText"), "a broken shield counts as a loss")
+	_check(not _hud("%ReportText").is_visible_in_tree(), "a low screen starts with one line")
+	for width: int in [800, 640]:
+		root.size = Vector2i(width, 360)
+		for frame in 3:
+			await process_frame
+		_check(_hud("%Report").size.y < 90, "the closed report stays low at %d wide, not %d" % [width, _hud("%Report").size.y])
+		for part: String in ["%Report", "%Pause", "%Crews", "%Shelter", "%BuildShield"]:
+			_check(not _hud(part).is_visible_in_tree()
+					or Rect2(0, 0, width, 360).encloses(_hud(part).get_global_rect()),
+					"%s stays on a screen %d wide, not at %s" % [part, width, _hud(part).get_global_rect()])
+	await _tap(_centre("%ReportButton"))
+	_check(_hud("%ReportText").is_visible_in_tree(), "the line opens into the report")
+	await _test_report_scrolls()
+	root.size = Vector2i(1280, 720)
+	await process_frame
+
+	sim.state.outcome = "pad_lost"
+	_sim.set_paused(false)
+	_sim.event_received.emit({"type": "run_ended", "step": 4, "outcome": "pad_lost", "fall": 3, "rare_metal": 4,
+			"rare_metal_gathered": 13})
+	_check("4 rare metal, of 13" in _text("%ReportText"), "the end shows the score")
+	_check("lost in fall 3" in _text("%ReportTitle"), "the end says how the run went")
+	_check(_sim.paused, "the run stops at its end")
+	await _press_key(KEY_SPACE)
+	_check("over" in _text("%Notice"), "Pause after the end says why it does nothing")
+	await process_frame
+	await _tap(_centre("%ReportButton"))
+	_check(not _hud("%Report").visible and not _sim.paused, "Play again starts a new run")
+	_reached_end = true
+
+
+func _test_report_scrolls() -> void:
+	(_main.get_node("Hud") as Hud).show_report("Fall 2", "One line.\n".repeat(20), false)
+	var scroll: ScrollContainer = _hud("%ReportScroll")
+	(_main.get_node("Hud") as Hud)._open_report(true)
+	for frame in 3:
+		await process_frame
+	var place := _camera.position
+	# Lets the engine treat this computer as one with a touch screen.
+	Input.emulate_touch_from_mouse = true
+	var from := scroll.get_global_rect().get_center()
+	await _touch(0, from, true)
+	for move in range(1, 6):
+		await _slide(0, from + Vector2(0, -8 * move), Vector2(0, -8))
+	await _touch(0, from + Vector2(0, -40), false)
+	Input.emulate_touch_from_mouse = false
+	_check(scroll.scroll_vertical > 0, "a finger scrolls the report")
+	_check(_camera.position == place, "scrolling the report leaves the map alone")
 
 
 func _test_smooth_movement() -> void:
@@ -190,7 +385,7 @@ func _test_smooth_movement() -> void:
 		var places: Array[float] = []
 		for frame in 40:
 			_sim._process(1.0 / 32.0)
-			places.append(view.crew_position(1).x)
+			places.append(view._crews[1]._body.position.x)
 		# 40 units a step at 20 steps a second.
 		var expected := 40.0 / Ground.UNITS_PER_METRE * 20.0 * speed / 32.0
 		var even := true
@@ -204,23 +399,30 @@ func _test_smooth_movement() -> void:
 
 
 func _test_fall() -> void:
+	var sim := _new_paused_run()
 	var view: RegionView = _main.get_node("RegionView")
-	_check(_text("%Phase") == "Fall 1: warning in 1:13", "the wait for the warning is shown, not " + _text("%Phase"))
-	var sim: FakeSim = _sim._sim
-	sim.phase = "warning"
-	sim.zones = [
-		{"zone": 1, "x": 4096, "y": 4096, "radius": 768, "likely_size": 1},
-		{"zone": 2, "x": 8192, "y": 4096, "radius": 768, "likely_size": 3},
+	_check(_text("%Phase") == "Fall 1 of 6: warning in 1:13", "the wait for the warning is shown, not " + _text("%Phase"))
+	sim.state.phase = "warning"
+	sim.state.zones = [
+		{"zone": 1, "x": 4096, "y": 4096, "radius": 768, "likely_size": 1, "blast_radius": 512},
+		{"zone": 2, "x": 8192, "y": 4096, "radius": 768, "likely_size": 3, "blast_radius": 1536},
 	]
 	_sim.advanced.emit(sim.steps)
 	_check("slag lands in" in _text("%Phase"), "the warning says when slag lands")
 	_check(view._zones.size() == 2, "each landing zone is drawn")
 	_check(view._zones[1].position.distance_to(Vector3(64, 0, 64)) < 1.0, "a zone is drawn where it is")
-	sim.zones.remove_at(0)
+	sim.state.zones.remove_at(0)
 	_sim.event_received.emit({"type": "slag_landed", "step": sim.steps, "zone": 1, "x": 4000, "y": 4000, "size": 1})
 	_sim.event_received.emit({"type": "something_new", "step": sim.steps})
 	_sim.advanced.emit(sim.steps)
 	_check(view._zones.keys() == [2], "a zone goes once its slag is down")
+	_check(view._shields[1]._dome.visible, "a working shield has a dome")
+	sim.state.shields[0].ready_at_step = sim.steps + 100
+	sim.state.crews[0].merge({"task": "shelter", "health": 0}, true)
+	sim.state.crews[1].task = "shelter"
+	_sim.advanced.emit(sim.steps)
+	_check(not view._shields[1]._dome.visible, "a shield being set up has none")
+	_check("Down" in _text("%Crews/Crew1") and "Safe" in _text("%Crews/Crew2"), "buttons say how crews are")
 	_check(view._craters.get_child_count() == 1, "slag leaves a mark")
 	_sim.start(1)
 	await process_frame
@@ -306,6 +508,8 @@ func _test_mouse_camera() -> void:
 
 
 func _test_seed_box() -> void:
+	await _tap(_centre("%More"))
+	await process_frame
 	await _tap(_centre("%Seed"))
 	_check(_hud("%Seed").has_focus(), "touching the seed box selects it")
 	await _tap(Vector2(640, 300))
@@ -314,16 +518,47 @@ func _test_seed_box() -> void:
 
 
 func _test_touch_target_sizes() -> void:
+	_new_paused_run()
+	var orders: Orders = _main.get_node("Orders")
+	var hud: Hud = _main.get_node("Hud")
 	# A small phone held upright, then sideways.
 	for size: Vector2i in [Vector2i(360, 640), Vector2i(640, 360)]:
 		root.size = size
-		await process_frame
-		await process_frame
-		for control: Control in _hud("%Start").get_parent().get_children() + _hud("%Crews").get_children():
-			var rect := control.get_global_rect()
-			_check(rect.size.x >= 48 and rect.size.y >= 48, "%s is finger sized at %s" % [control.name, size])
-			_check(Rect2(Vector2.ZERO, size).encloses(rect), "%s is on screen at %s" % [control.name, size])
+		orders.clear()
+		orders.toggle_crew(1)
+		hud.show_report("Fall 1", "One line.\n".repeat(9), false)
+		hud._open_report(true)
+		await _check_controls_fit("orders at %s" % size)
+		(_hud("%More") as Button).button_pressed = true
+		await _check_controls_fit("setup at %s" % size)
+		(_hud("%More") as Button).button_pressed = false
 	_reached_end = true
+
+
+func _check_controls_fit(when: String) -> void:
+	for frame in 3:
+		await process_frame
+	var count := 0
+	for control: Control in _main.find_children("*", "Control", true, false):
+		if not control.is_visible_in_tree() or not (control is Button or control is LineEdit):
+			continue
+		count += 1
+		var rect := control.get_global_rect()
+		_check(rect.size.x >= 48 and rect.size.y >= 48, "%s is finger sized: %s" % [control.name, when])
+		_check(root.get_visible_rect().encloses(rect), "%s is on screen: %s" % [control.name, when])
+	_check(count >= 8, "the controls are there: %s" % when)
+
+
+func _new_paused_run() -> FakeSim:
+	_sim.make_sim = func() -> Object: return FakeSim.new()
+	_sim.start(1)
+	_sim.set_paused(true)
+	return _sim._sim
+
+
+## Where a simulation position is on the screen.
+func _on_screen(x: int, y: int) -> Vector2:
+	return _camera.unproject_position(Ground.to_world(x, y))
 
 
 func _check(ok: bool, what: String) -> void:
@@ -362,10 +597,11 @@ func _touch(index: int, at: Vector2, pressed: bool) -> void:
 	await _send(event)
 
 
-func _slide(index: int, to: Vector2) -> void:
+func _slide(index: int, to: Vector2, relative := Vector2.ZERO) -> void:
 	var event := InputEventScreenDrag.new()
 	event.index = index
 	event.position = to
+	event.relative = relative
 	await _send(event)
 
 

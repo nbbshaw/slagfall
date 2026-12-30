@@ -7,7 +7,7 @@ const TILE_METRES := 4.0
 ## The simulation counts positions in whole units, this many to a tile.
 const UNITS_PER_TILE := 256
 const UNITS_PER_METRE := UNITS_PER_TILE / TILE_METRES
-const MARKER_HEIGHT := 0.2
+const MARKER_HEIGHT := 0.35
 
 @onready var _marker: MeshInstance3D = $Marker
 

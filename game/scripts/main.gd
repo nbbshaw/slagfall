@@ -1,25 +1,33 @@
 extends Node3D
-## Connects the simulation, the map and the controls.
+## Connects the simulation, the map, the orders and the controls.
 
-const NO_SIM := "The simulation library is not built, so nothing can run yet."
 const REFUSED: Dictionary[String, String] = {
+	"crew_down": "That crew is down until the next calm.",
 	"no_such_crew": "That crew is gone.",
+	"no_such_pile": "That metal is gone.",
+	"no_such_shield": "That shield is gone.",
+	"not_enough_metal": "Not enough metal.",
+	"not_enough_rare_metal": "Not enough rare metal. Gather it from slag while it is hot.",
+	"nothing_to_repair": "Nothing to repair there.",
 	"outside_map": "That is outside the map.",
+	"run_over": "This run is over.",
 }
-## How close to a crew a tap must be to choose it, in layout units.
-const CREW_REACH := 32.0
-## The same while another crew waits for its order, so that short trips can be ordered.
-const OTHER_CREW_REACH := 12.0
+const FINISHED: Dictionary[String, String] = {
+	"no_metal": "%s stopped: there is no metal left for repairs.",
+	"pile_empty": "%s has gathered everything there.",
+	"repaired": "%s has finished the repair.",
+}
 
 @onready var _sim: SimLink = $SimLink
+@onready var _orders: Orders = $Orders
 @onready var _camera: MapCamera = $MapCamera
 @onready var _ground: Ground = $Ground
 @onready var _region: RegionView = $RegionView
 @onready var _hud: Hud = $Hud
 
-## The crew that the next tap on the ground sends, or 0 for none.
-var _chosen := 0
-var _crews: Array[int] = []
+var _report := FallReport.new()
+var _crew_names := {}
+var _run_over := false
 
 
 func _ready() -> void:
@@ -30,7 +38,16 @@ func _ready() -> void:
 	_hud.check_pressed.connect(_on_check_pressed)
 	_hud.pause_pressed.connect(_on_pause_pressed)
 	_hud.speed_pressed.connect(_sim.set_speed)
-	_hud.crew_pressed.connect(_choose_crew)
+	_hud.crew_pressed.connect(_orders.toggle_crew)
+	_hud.shelter_pressed.connect(_orders.shelter)
+	_hud.repair_pad_pressed.connect(_orders.repair_pad)
+	_hud.repair_shield_pressed.connect(_orders.repair_shield)
+	_hud.cancel_pressed.connect(_orders.clear)
+	_hud.setup_opened.connect(_orders.clear)
+	_hud.build_shield_pressed.connect(_orders.toggle_new_shield)
+	_orders.command_given.connect(_on_command_given)
+	_orders.choice_changed.connect(_on_choice_changed)
+	_orders.notice_wanted.connect(_hud.show_notice)
 	_sim.pace_changed.connect(_on_pace_changed)
 	_sim.started.connect(_on_started)
 	_sim.advanced.connect(_on_advanced)
@@ -41,32 +58,35 @@ func _ready() -> void:
 
 
 func _on_start_pressed(run_seed: int) -> void:
-	if not _sim.start(run_seed):
-		_hud.show_notice(NO_SIM)
+	var problem := _sim.start(run_seed)
+	if not problem.is_empty():
+		_hud.show_notice(problem)
 
 
 func _on_started(_run_seed: int) -> void:
-	_chosen = 0
+	_run_over = false
+	_report.clear()
 	_ground.unmark()
 	_ground.resize(_sim.snapshot().map_size)
 	_camera.bounds = Rect2(Vector2.ZERO, _ground.size_in_metres())
 	_region.clear()
-	_region.choose_crew(0)
-	_hud.hide_notice()
+	_orders.clear()
+	_hud.show_new_run()
 
 
 func _on_check_pressed() -> void:
 	var result := _sim.platform_check()
 	if result.is_empty():
-		_hud.show_notice(NO_SIM)
+		_hud.show_notice(SimLink.NO_SIM)
 		return
 	_sim.set_paused(true)
-	_hud.show_status("Device check. Every device must show this:")
-	_hud.show_checksum(result)
+	_hud.show_status("Every device must show this:\n" + result)
 
 
 func _on_pause_pressed() -> void:
-	if _sim.is_running():
+	if _run_over:
+		_hud.show_notice("This run is over. Press Play again.")
+	elif _sim.is_running():
 		_sim.set_paused(not _sim.paused)
 	else:
 		_hud.show_notice("Nothing is running yet. Press Start first.")
@@ -80,79 +100,76 @@ func _on_pace_changed(paused: bool, speed: int) -> void:
 
 func _on_advanced(step: int) -> void:
 	_show_step(step)
-	var snapshot := _sim.snapshot()
-	_region.show_snapshot(snapshot)
-	var steps_left: int = snapshot.phase_ends_at_step - step
-	_hud.show_phase(snapshot.phase, snapshot.fall, ceili(float(steps_left) / _sim.steps_per_second()))
-	_crews.clear()
-	for crew: Dictionary in snapshot.crews:
-		_crews.append(crew.id)
-	if _chosen not in _crews:
-		_chosen = 0
-	_hud.show_crews(_crews, _chosen)
+	_show_snapshot()
 
 
 func _show_step(step: int) -> void:
-	_hud.show_status("Step %d%s" % [step, ", paused" if _sim.paused else ""])
-	_hud.show_checksum(_sim.checksum())
+	_hud.show_status("Step %d%s   %s" % [step, ", paused" if _sim.paused else "", _sim.checksum()])
+
+
+func _show_snapshot() -> void:
+	var snapshot := _sim.snapshot()
+	for crew: Dictionary in snapshot.crews:
+		_crew_names[crew.id] = crew.name
+	_orders.update(snapshot)
+	_region.show_snapshot(snapshot, _sim.steps_per_second())
+	_hud.show_snapshot(snapshot, _sim.steps_per_second())
+	_on_choice_changed()
+
+
+func _on_choice_changed() -> void:
+	_region.choose(_orders.chosen_crew(), _orders.chosen_shield())
+	_hud.show_choice(_orders.chosen_crew(), _orders.chosen_shield(), _orders.choice == Orders.Choice.NEW_SHIELD)
 
 
 func _on_event(event: Dictionary) -> void:
 	_region.show_event(event)
+	_report.add(event, _crew_names)
 	match event.type:
 		"order_refused":
 			_hud.show_notice(REFUSED.get(event.reason, "That order could not be carried out."))
+		"crew_finished":
+			if event.reason in FINISHED:
+				_hud.show_notice(FINISHED[event.reason] % _crew_names.get(event.crew, "A crew"))
 		"phase_started":
-			if event.phase == "warning":
-				_hud.show_notice("Slagfall ahead. The striped rings show where it may land.")
+			_on_phase_started(event)
+		"run_ended":
+			_on_run_ended(event)
+
+
+func _on_phase_started(event: Dictionary) -> void:
+	match event.phase:
+		"warning":
+			_report.clear()
+			_hud.hide_report()
+			_hud.show_notice("Slag will land in the striped rings, and usually hurts crews up to the dashed ones.")
+		"salvage":
+			_hud.show_report("Fall %d: %s" % [event.fall, _report.summary()], _report.text(), false)
+
+
+func _on_run_ended(event: Dictionary) -> void:
+	_run_over = true
+	_hud.hide_notice()
+	_orders.clear()
+	_sim.set_paused(true)
+	var won: bool = event.outcome == "survived"
+	var title := "The pad survived every fall" if won else "The pad was lost in fall %d" % event.fall
+	var score := "You kept %d rare metal, of %d gathered.\n" % [event.rare_metal, event.rare_metal_gathered]
+	_hud.show_report(title, score + _report.text(), true)
 
 
 func _on_ground_tapped(point: Vector3) -> void:
-	var crew := _crew_near(point)
-	if crew != 0:
-		_choose_crew(crew)
-	elif not _ground.has_point(point):
+	if not _ground.has_point(point):
 		_hud.show_notice(REFUSED.outside_map)
-	elif _chosen != 0:
-		_send_crew(_chosen, point)
-	else:
+	elif not _orders.tap(point, _camera.unproject_position):
 		_ground.mark(Ground.tile_at(point))
 		if _sim.is_running():
 			_hud.show_notice("Choose a crew first, then tap where to send it.")
 
 
-## Chooses a crew, or lets it go if it was already chosen.
-func _choose_crew(crew: int) -> void:
-	_chosen = 0 if crew == _chosen else crew
-	_region.choose_crew(_chosen)
-	_hud.show_crews(_crews, _chosen)
-	if _chosen != 0:
-		_hud.show_notice("Tap where to send crew %d." % _chosen)
-	else:
-		_hud.hide_notice()
-
-
-func _send_crew(crew: int, point: Vector3) -> void:
-	var to := Ground.to_units(point)
+func _on_command_given(command: Dictionary) -> void:
 	_hud.hide_notice()
 	_ground.unmark()
-	_sim.send({"type": "move_crew", "crew": crew, "x": to.x, "y": to.y})
-	# Shows the new destination even while paused.
-	_region.show_snapshot(_sim.snapshot())
-
-
-## The crew closest to a tap, if it is within reach on screen, or 0. Never the chosen
-## crew: a tap beside it sends it a short way, and its button lets it go.
-func _crew_near(point: Vector3) -> int:
-	var tap := _camera.unproject_position(point)
-	var nearest := 0
-	var reach := CREW_REACH if _chosen == 0 else OTHER_CREW_REACH
-	for crew in _crews:
-		if crew == _chosen:
-			continue
-		# Aim for the middle of the figure, not its feet.
-		var distance := tap.distance_to(_camera.unproject_position(_region.crew_position(crew) + Vector3.UP * 3.0))
-		if distance < reach:
-			nearest = crew
-			reach = distance
-	return nearest
+	_sim.send(command)
+	# Shows the result even while paused.
+	_show_snapshot()

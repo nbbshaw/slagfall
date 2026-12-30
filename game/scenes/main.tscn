@@ -7,6 +7,7 @@
 [ext_resource type="Script" path="res://scripts/hud.gd" id="hud"]
 [ext_resource type="Shader" path="res://scenes/ground.gdshader" id="ground_shader"]
 [ext_resource type="Script" path="res://scripts/region_view.gd" id="region_view"]
+[ext_resource type="Script" path="res://scripts/orders.gd" id="orders"]
 
 [sub_resource type="Environment" id="environment"]
 background_mode = 1
@@ -54,6 +55,9 @@ script = ExtResource("main")
 [node name="SimLink" type="Node" parent="."]
 script = ExtResource("sim_link")
 
+[node name="Orders" type="Node" parent="."]
+script = ExtResource("orders")
+
 [node name="Environment" type="WorldEnvironment" parent="."]
 environment = SubResource("environment")
 
@@ -96,51 +100,153 @@ mouse_filter = 2
 layout_mode = 2
 mouse_filter = 2
 
-[node name="Info" type="PanelContainer" parent="Hud/SafeArea/Rows"]
+[node name="Top" type="HFlowContainer" parent="Hud/SafeArea/Rows"]
 layout_mode = 2
-size_flags_horizontal = 0
 mouse_filter = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
+
+[node name="Info" type="PanelContainer" parent="Hud/SafeArea/Rows/Top"]
+layout_mode = 2
 theme_override_styles/panel = SubResource("panel")
 
-[node name="Lines" type="VBoxContainer" parent="Hud/SafeArea/Rows/Info"]
+[node name="Lines" type="VBoxContainer" parent="Hud/SafeArea/Rows/Top/Info"]
 layout_mode = 2
 mouse_filter = 2
 
-[node name="Phase" type="Label" parent="Hud/SafeArea/Rows/Info/Lines"]
+[node name="Phase" type="Label" parent="Hud/SafeArea/Rows/Top/Info/Lines"]
 unique_name_in_owner = true
+layout_mode = 2
 visible = false
-layout_mode = 2
-theme_override_font_sizes/font_size = 22
+theme_override_font_sizes/font_size = 20
 
-[node name="Status" type="Label" parent="Hud/SafeArea/Rows/Info/Lines"]
+[node name="Stores" type="Label" parent="Hud/SafeArea/Rows/Top/Info/Lines"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(300, 0)
 layout_mode = 2
+visible = false
+
+[node name="Status" type="Label" parent="Hud/SafeArea/Rows/Top/Info/Lines"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(280, 0)
 autowrap_mode = 3
+theme_override_font_sizes/font_size = 13
 
-[node name="Notice" type="Label" parent="Hud/SafeArea/Rows/Info/Lines"]
+[node name="Notice" type="Label" parent="Hud/SafeArea/Rows/Top/Info/Lines"]
 unique_name_in_owner = true
-visible = false
 layout_mode = 2
+visible = false
+custom_minimum_size = Vector2(280, 0)
 theme_override_colors/font_color = Color(1, 0.8, 0.45, 1)
 autowrap_mode = 3
 
-[node name="Checksum" type="Label" parent="Hud/SafeArea/Rows/Info/Lines"]
+[node name="Report" type="PanelContainer" parent="Hud/SafeArea/Rows/Top"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "No checksum yet"
+size_flags_vertical = 0
+visible = false
+theme_override_styles/panel = SubResource("panel")
+
+[node name="Lines" type="VBoxContainer" parent="Hud/SafeArea/Rows/Top/Report"]
+layout_mode = 2
+custom_minimum_size = Vector2(280, 0)
+mouse_filter = 2
+
+[node name="Head" type="HBoxContainer" parent="Hud/SafeArea/Rows/Top/Report/Lines"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="ReportTitle" type="Label" parent="Hud/SafeArea/Rows/Top/Report/Lines/Head"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+autowrap_mode = 3
+theme_override_font_sizes/font_size = 20
+
+[node name="ReportButton" type="Button" parent="Hud/SafeArea/Rows/Top/Report/Lines/Head"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(96, 48)
+focus_mode = 0
+size_flags_horizontal = 0
+text = "Close"
+
+[node name="ReportScroll" type="ScrollContainer" parent="Hud/SafeArea/Rows/Top/Report/Lines"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(280, 72)
+horizontal_scroll_mode = 0
+
+[node name="ReportText" type="Label" parent="Hud/SafeArea/Rows/Top/Report/Lines/ReportScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+autowrap_mode = 3
 
 [node name="Gap" type="Control" parent="Hud/SafeArea/Rows"]
 layout_mode = 2
 size_flags_vertical = 3
 mouse_filter = 2
 
-[node name="Crews" type="HFlowContainer" parent="Hud/SafeArea/Rows"]
+[node name="OrderRow" type="HFlowContainer" parent="Hud/SafeArea/Rows"]
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/h_separation = 8
 theme_override_constants/v_separation = 8
+
+[node name="Crews" type="HBoxContainer" parent="Hud/SafeArea/Rows/OrderRow"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Actions" type="HBoxContainer" parent="Hud/SafeArea/Rows/OrderRow"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Shelter" type="Button" parent="Hud/SafeArea/Rows/OrderRow/Actions"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(72, 48)
+focus_mode = 0
+text = "Shelter"
+
+[node name="RepairPad" type="Button" parent="Hud/SafeArea/Rows/OrderRow/Actions"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(64, 48)
+focus_mode = 0
+text = "Repair\npad"
+
+[node name="RepairShield" type="Button" parent="Hud/SafeArea/Rows/OrderRow/Actions"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(64, 48)
+focus_mode = 0
+text = "Repair\nshield"
+
+[node name="Cancel" type="Button" parent="Hud/SafeArea/Rows/OrderRow/Actions"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+custom_minimum_size = Vector2(72, 48)
+focus_mode = 0
+text = "Cancel"
+
+[node name="BuildShield" type="Button" parent="Hud/SafeArea/Rows/OrderRow/Actions"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(104, 48)
+focus_mode = 0
+theme_override_colors/font_pressed_color = Color(0.1, 0.1, 0.1, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.1, 0.1, 0.1, 1)
+theme_override_styles/pressed = SubResource("chosen")
+theme_override_styles/hover_pressed = SubResource("chosen")
+toggle_mode = true
+text = "New shield"
 
 [node name="Controls" type="HFlowContainer" parent="Hud/SafeArea/Rows"]
 layout_mode = 2
@@ -148,38 +254,22 @@ mouse_filter = 2
 theme_override_constants/h_separation = 8
 theme_override_constants/v_separation = 8
 
-[node name="SeedLabel" type="Label" parent="Hud/SafeArea/Rows/Controls"]
-custom_minimum_size = Vector2(48, 48)
+[node name="Pace" type="HBoxContainer" parent="Hud/SafeArea/Rows/Controls"]
 layout_mode = 2
-vertical_alignment = 1
-text = "Seed"
+mouse_filter = 2
+theme_override_constants/separation = 8
 
-[node name="Seed" type="LineEdit" parent="Hud/SafeArea/Rows/Controls"]
+[node name="Pause" type="Button" parent="Hud/SafeArea/Rows/Controls/Pace"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(96, 48)
 layout_mode = 2
-text = "1"
-placeholder_text = "Seed"
-max_length = 18
-
-[node name="Start" type="Button" parent="Hud/SafeArea/Rows/Controls"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(56, 48)
-layout_mode = 2
+custom_minimum_size = Vector2(80, 48)
 focus_mode = 0
-text = "Start"
-
-[node name="Pause" type="Button" parent="Hud/SafeArea/Rows/Controls"]
-unique_name_in_owner = true
-layout_mode = 2
-focus_mode = 0
-custom_minimum_size = Vector2(88, 48)
 text = "Pause"
 
-[node name="Speed1" type="Button" parent="Hud/SafeArea/Rows/Controls"]
+[node name="Speed1" type="Button" parent="Hud/SafeArea/Rows/Controls/Pace"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(56, 48)
 layout_mode = 2
+custom_minimum_size = Vector2(48, 48)
 focus_mode = 0
 theme_override_colors/font_pressed_color = Color(0.1, 0.1, 0.1, 1)
 theme_override_colors/font_hover_pressed_color = Color(0.1, 0.1, 0.1, 1)
@@ -189,10 +279,10 @@ toggle_mode = true
 button_group = SubResource("speeds")
 text = "1x"
 
-[node name="Speed2" type="Button" parent="Hud/SafeArea/Rows/Controls"]
+[node name="Speed2" type="Button" parent="Hud/SafeArea/Rows/Controls/Pace"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(56, 48)
 layout_mode = 2
+custom_minimum_size = Vector2(48, 48)
 focus_mode = 0
 theme_override_colors/font_pressed_color = Color(0.1, 0.1, 0.1, 1)
 theme_override_colors/font_hover_pressed_color = Color(0.1, 0.1, 0.1, 1)
@@ -202,10 +292,10 @@ toggle_mode = true
 button_group = SubResource("speeds")
 text = "2x"
 
-[node name="Speed4" type="Button" parent="Hud/SafeArea/Rows/Controls"]
+[node name="Speed4" type="Button" parent="Hud/SafeArea/Rows/Controls/Pace"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(56, 48)
 layout_mode = 2
+custom_minimum_size = Vector2(48, 48)
 focus_mode = 0
 theme_override_colors/font_pressed_color = Color(0.1, 0.1, 0.1, 1)
 theme_override_colors/font_hover_pressed_color = Color(0.1, 0.1, 0.1, 1)
@@ -215,9 +305,46 @@ toggle_mode = true
 button_group = SubResource("speeds")
 text = "4x"
 
-[node name="Check" type="Button" parent="Hud/SafeArea/Rows/Controls"]
+[node name="More" type="Button" parent="Hud/SafeArea/Rows/Controls/Pace"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(56, 48)
 layout_mode = 2
+custom_minimum_size = Vector2(56, 48)
+focus_mode = 0
+theme_override_colors/font_pressed_color = Color(0.1, 0.1, 0.1, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.1, 0.1, 0.1, 1)
+theme_override_styles/pressed = SubResource("chosen")
+theme_override_styles/hover_pressed = SubResource("chosen")
+toggle_mode = true
+text = "More"
+
+[node name="Setup" type="HBoxContainer" parent="Hud/SafeArea/Rows/Controls"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="SeedLabel" type="Label" parent="Hud/SafeArea/Rows/Controls/Setup"]
+layout_mode = 2
+text = "Seed"
+
+[node name="Seed" type="LineEdit" parent="Hud/SafeArea/Rows/Controls/Setup"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(72, 48)
+text = "1"
+placeholder_text = "Seed"
+max_length = 18
+
+[node name="Start" type="Button" parent="Hud/SafeArea/Rows/Controls/Setup"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(72, 48)
+focus_mode = 0
+text = "Start"
+
+[node name="Check" type="Button" parent="Hud/SafeArea/Rows/Controls/Setup"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(56, 48)
 focus_mode = 0
 text = "Check device"

@@ -7,6 +7,8 @@ uniform vec3 stripe_colour : source_color;
 uniform vec3 edge_colour : source_color;
 /// Ring thickness as a share of the radius.
 uniform float thickness = 0.2;
+/// Draws only dashes, for the outer limit of a blast.
+uniform bool dashed = false;
 
 const float STRIPES = 24.0;
 const float EDGE = 0.03;
@@ -22,4 +24,8 @@ void fragment() {
 	// A faint fill, so that the whole danger area reads as one.
 	ALPHA = max(ring, 0.18 * step(radius, inner));
 	ALBEDO = mix(stripe_colour, ALBEDO, ring);
+	if (dashed) {
+		ALBEDO = stripe_colour;
+		ALPHA = ring * (1.0 - stripe);
+	}
 }
