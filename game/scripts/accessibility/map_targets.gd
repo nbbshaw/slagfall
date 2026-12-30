@@ -97,10 +97,13 @@ func _shield(shield: Dictionary, snapshot: Dictionary, steps_per_second: int) ->
 
 
 func _zone(zone: Dictionary, snapshot: Dictionary) -> String:
+	if FallForecast.is_certain(zone):
+		return tr("accessibility.zone.certain").format({"size": zone.likely_size,
+				"metres": roundi(zone.blast_radius / Ground.UNITS_PER_METRE)})
 	if FallForecast.hides_a_huge_one(snapshot):
 		var blast: float = float(zone.blast_radius) / zone.likely_size * snapshot.next_fall.hidden_size
 		return tr("accessibility.zone.unsure").format({"metres": roundi((zone.radius + blast) / Ground.UNITS_PER_METRE)})
-	return tr("accessibility.zone.%d" % zone.likely_size).format({
+	return tr("accessibility.zone.%d" % mini(zone.likely_size, FallForecast.HUGE)).format({
 			"metres": roundi((zone.radius + zone.blast_radius) / Ground.UNITS_PER_METRE)})
 
 

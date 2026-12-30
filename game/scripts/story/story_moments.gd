@@ -62,6 +62,9 @@ func for_tally(event: Dictionary, crew_name: String) -> Array[Dictionary]:
 	match event.type:
 		"zone_forecast":
 			_forecast[event.zone] = event.likely_size
+		"beacon_answered":
+			# The player called for a piece this large, so the forecast was not wrong.
+			_forecast[event.zone] = event.size
 		"shield_placed":
 			_ready_at[event.shield] = event.ready_at_step
 		"slag_landed":
