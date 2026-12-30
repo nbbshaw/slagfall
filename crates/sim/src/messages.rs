@@ -179,6 +179,12 @@ pub enum EventKind {
         x: i32,
         y: i32,
     },
+    /// By itself, because its work is done and slag is near.
+    CrewSeeksShelter {
+        crew: u32,
+        x: i32,
+        y: i32,
+    },
     CrewHurt {
         crew: u32,
         zone: u32,

@@ -287,6 +287,59 @@ fn repairs_use_metal_and_stop_without_it() {
     ));
 }
 
+/// The kinds of event as crew 1 empties a small pile and one more second passes. It is told to
+/// start on `step`.
+fn after_work(step: u32, on: bool) -> (Sim, Vec<EventKind>) {
+    let mut rules = rules();
+    rules.crews.shelter_after_work = on;
+    rules.crews.speed_per_second = MAP_SIZE;
+    rules.salvage.old_pile_metal = 1;
+    let mut sim = sim_with(1, rules);
+    run(&mut sim, step);
+    give(&mut sim, Order::Gather { crew: 1, pile: 1 });
+    let events = run(&mut sim, 2 * STEPS_PER_SECOND + 10);
+    let mut events = kinds(events);
+    let finished = |event: &EventKind| matches!(event, EventKind::CrewFinished { .. });
+    let finished = events.iter().position(finished).unwrap();
+    let events = events.split_off(finished + 1);
+    (sim, events)
+}
+
+#[test]
+fn a_crew_that_finishes_during_a_warning_goes_to_shelter() {
+    let (sim, events) = after_work(WARNING_AT, true);
+    let now = sim.snapshot();
+    let (crew, x, y) = (1, now.pad.x, now.pad.y);
+    let task = TaskKind::Shelter;
+    assert_eq!(
+        events,
+        [
+            EventKind::CrewSeeksShelter { crew, x, y },
+            EventKind::CrewArrived { crew, task, x, y },
+        ]
+    );
+    assert_eq!(now.crews[0].task, task);
+}
+
+#[test]
+fn a_crew_that_finishes_during_a_fall_goes_to_shelter() {
+    let (sim, events) = after_work(FALL_AT, true);
+    assert_eq!(sim.snapshot().phase, Phase::Fall);
+    let seeks = |event: &EventKind| matches!(event, EventKind::CrewSeeksShelter { crew: 1, .. });
+    assert!(events.iter().any(seeks), "{events:?}");
+    assert_eq!(sim.snapshot().crews[0].task, TaskKind::Shelter);
+}
+
+#[test]
+fn a_crew_that_finishes_waits_where_it_is_in_calm_or_with_the_rule_off() {
+    for (step, on) in [(0, true), (SALVAGE_AT, true), (WARNING_AT, false)] {
+        let (sim, events) = after_work(step, on);
+        let seeks = |event: &EventKind| matches!(event, EventKind::CrewSeeksShelter { .. });
+        assert!(!events.iter().any(seeks), "{step} {on}");
+        assert_eq!(sim.snapshot().crews[0].task, TaskKind::Idle);
+    }
+}
+
 #[test]
 fn a_crew_still_walking_to_shelter_can_be_hurt() {
     let mut rules = rules_where_slag_hits_everything();
