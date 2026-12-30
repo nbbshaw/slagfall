@@ -4,8 +4,8 @@ use slagfall_planet::Region;
 use super::{Land, LoadError, with_header};
 use crate::random::Random;
 use crate::{
-    BuildingOrder, Command, MAP_SIZE, Order, Phase, Question, QuestionOrder, RECORDINGS, Replay,
-    Sim, UpgradeOrder,
+    BeaconOrder, BuildingOrder, Command, MAP_SIZE, Order, Phase, Question, QuestionOrder,
+    RECORDINGS, Replay, Sim, UpgradeOrder,
 };
 
 const BUILD: &str = "test";
@@ -159,6 +159,27 @@ fn a_crew_on_its_way_to_where_no_way_leads_is_refused() {
     let refused = load(&with_header(&save.to_string(), BUILD));
     let why = "the save makes no sense: where a crew is going";
     assert_eq!(refused, Err(LoadError::Damaged(why.into())));
+}
+
+#[test]
+fn a_beacon_that_misremembers_what_it_called_is_refused() {
+    let mut falling = 0;
+    for replay in recordings() {
+        replay
+            .watch(|sim, _| {
+                let mut save = body(sim);
+                let called = &mut save["beacon"]["state"]["standing"]["called_size"];
+                let Some(size @ 1..) = called.as_u64() else {
+                    return;
+                };
+                *called = (size + 1).into();
+                let result = load(&with_header(&save.to_string(), BUILD));
+                assert!(matches!(result, Err(LoadError::Damaged(_))));
+                falling += 1;
+            })
+            .unwrap();
+    }
+    assert!(falling > 0);
 }
 
 /// Changes numbers in good saves and gives them a good checksum. Each must be refused or be
@@ -339,7 +360,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             "plated_suit",
         ][random.below(6) as usize]
             .to_owned();
-        let order = match random.below(15) {
+        let order = match random.below(16) {
             0 => Order::MoveCrew { crew, x, y },
             1 => Order::ShelterCrew { crew },
             2 => Order::TreatCrew { crew },
@@ -352,6 +373,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             9 => Order::Buildings(BuildingOrder::RemoveBuilding { building }),
             10 | 11 => Order::Upgrades(UpgradeOrder::FitUpgrade { upgrade, id: crew }),
             12 => Order::Questions(QuestionOrder::AnswerQuestion { question, answer }),
+            13 => Order::Beacon(BeaconOrder::PlaceBeacon { x, y }),
             _ => Order::Gather { crew, pile },
         };
         let step = sim.step();

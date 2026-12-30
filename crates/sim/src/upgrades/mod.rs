@@ -83,6 +83,9 @@ impl Sim {
     }
 
     fn fit(&mut self, name: &str, id: u32) -> Result<(), RefusedReason> {
+        if self.upgrades.is_none() {
+            return Err(RefusedReason::SwitchedOff);
+        }
         let mut parts = self.parts().iter();
         let part = parts.position(|part| part.name == name);
         let part = part.ok_or(RefusedReason::NoSuchUpgrade)?;

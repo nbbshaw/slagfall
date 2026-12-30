@@ -48,7 +48,7 @@ fn upgrades_are_off_in_the_shipped_game() {
     let state = sim.checksum();
     assert_eq!(
         fit(&mut sim, "padded_suit", 1),
-        refused(RefusedReason::NoSuchUpgrade)
+        refused(RefusedReason::SwitchedOff)
     );
     assert_eq!(sim.checksum(), state);
 }

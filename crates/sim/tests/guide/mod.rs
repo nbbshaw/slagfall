@@ -18,6 +18,8 @@ pub struct Guide {
     pub person: String,
     /// The part of the snapshot that is there only while upgrades are on.
     pub upgrades: String,
+    /// The part of the snapshot about the beacon.
+    pub beacon: String,
     /// The part of the snapshot that is there only while questions are on.
     pub questions: String,
 }
@@ -83,6 +85,13 @@ pub fn guide() -> Guide {
                     && guide.upgrades.is_empty()
                 {
                     guide.upgrades = to_text(&upgrades);
+                }
+                if let Some(beacon) = sim.snapshot().beacon
+                    && let Some(standing) = &beacon.standing
+                    && !standing.call.takes.is_empty()
+                    && guide.beacon.is_empty()
+                {
+                    guide.beacon = to_text(&beacon);
                 }
             })
             .unwrap();

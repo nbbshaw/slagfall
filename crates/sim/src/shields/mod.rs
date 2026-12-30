@@ -13,7 +13,7 @@ use crate::pad::Pad;
 use crate::point::Point;
 use crate::save::{ensure, is_on_map};
 use crate::sim::{Sim, on_map};
-use crate::{Cover, EventKind, RefusedReason, Rules, STEPS_PER_SECOND, ShieldView};
+use crate::{Cover, EventKind, Phase, RefusedReason, Rules, STEPS_PER_SECOND, ShieldView};
 
 /// Raise this when what a save holds of this feature changes shape.
 pub(crate) const VERSION: u32 = 2;
@@ -172,10 +172,13 @@ impl Sim {
     /// The working shield that takes slag of this size which lands here. It is the one that has
     /// the most left afterwards, because a part can make a hit cost one shield less than another.
     pub(crate) fn shield_to_hit(&self, at: Point, size: u32) -> Option<usize> {
-        self.best_shield_over(at, |shield| {
-            let damage = size * self.shield_damage_per_size(shield.id);
-            i64::from(shield.health) - i64::from(damage)
-        })
+        self.best_shield_over(at, |shield| self.health_after_hit(shield, size))
+    }
+
+    /// What slag of this size would leave of it. Nothing or less breaks it.
+    fn health_after_hit(&self, shield: &Shield, size: u32) -> i64 {
+        let damage = size * self.shield_damage_per_size(shield.id);
+        i64::from(shield.health) - i64::from(damage)
     }
 
     fn best_shield_over(&self, at: Point, worth: impl Fn(&Shield) -> i64) -> Option<usize> {
@@ -246,6 +249,35 @@ impl Sim {
             Some(shield) => Err((Cover::SettingUp, Some(shield.id))),
             None => Err((Cover::Broken, Some(first.id))),
         }
+    }
+
+    /// Whether slag of this size, coming down here, would get through to the pad, with the shields
+    /// as they are now. It counts those that will be ready when the fall begins. The same rules as
+    /// when slag lands, but nothing changes.
+    pub(crate) fn would_hurt_pad(&self, at: Point, size: u32) -> bool {
+        let rules = &self.rules.shields;
+        let step = if self.clock.phase == Phase::Warning {
+            self.clock.phase_ends
+        } else {
+            self.clock.step
+        };
+        let over = |place: Point| {
+            let covers =
+                move |shield: &&Shield| shield.protects(step, self.shield_radius(shield.id), place);
+            self.shields.iter().filter(covers)
+        };
+        // The one with the most left takes the hit, and is gone if that is nothing.
+        let left = |shield: &Shield| self.health_after_hit(shield, size);
+        let hit = over(at).max_by_key(|shield| (left(shield), Reverse(shield.id)));
+        if hit.is_some_and(|shield| left(shield) > 0) {
+            return false;
+        }
+        let blast = self.blast_radius(size) + self.rules.pad.radius;
+        let cost = size * rules.blast_damage_per_size.unwrap_or(0);
+        size > 0
+            && self.pad.at.within(blast, at)
+            && !over(self.pad.at)
+                .any(|shield| Some(shield.id) != hit.map(|hit| hit.id) && shield.health > cost)
     }
 
     pub(crate) fn shield_views(&self) -> Vec<ShieldView> {
