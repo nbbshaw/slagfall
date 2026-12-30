@@ -3,15 +3,15 @@
 //! To change a kind, edit only its file here and its file in `tests/kinds/`. Its checksums cover
 //! the middle of the region, which no other kind can reach.
 //!
-//! The land must matter. A kind is finished when, in 99 of 100 regions, a fall is at least twice as
-//! likely on the most dangerous tenth of the tiles as on the safest. When yours is, add a test that
-//! calls `assert_land_matters`, as the canyons have. Only canyons are finished so far.
+//! Each kind makes its own problem for the player, and its tests say which. A kind whose tests
+//! only check its ground and its checksum is still a first shape.
 
 mod canyon;
 mod fungus_forest;
 mod glass_desert;
 mod megastructure;
 mod polar_ice;
+mod scatter;
 mod slag_sea;
 
 use crate::noise::{NOISE_MAX, SphereNoise};
@@ -63,7 +63,10 @@ fn layer(seed: u64, kind: RegionKind, number: u64, cell: i64) -> SphereNoise {
 pub(crate) struct Lands {
     hills: SphereNoise,
     bumps: SphereNoise,
+    fungus_forest: fungus_forest::FungusForest,
+    polar_ice: polar_ice::PolarIce,
     canyon: canyon::Canyon,
+    megastructure: megastructure::Megastructure,
 }
 
 impl Lands {
@@ -71,7 +74,10 @@ impl Lands {
         Self {
             hills: SphereNoise::new(seed, 1, 32),
             bumps: SphereNoise::new(seed, 2, 8),
+            fungus_forest: fungus_forest::FungusForest::new(seed),
+            polar_ice: polar_ice::PolarIce::new(seed),
             canyon: canyon::Canyon::new(seed),
+            megastructure: megastructure::Megastructure::new(seed),
         }
     }
 
@@ -79,9 +85,9 @@ impl Lands {
         match kind {
             RegionKind::GlassDesert => &glass_desert::GlassDesert,
             RegionKind::SlagSea => &slag_sea::SlagSea,
-            RegionKind::FungusForest => &fungus_forest::FungusForest,
-            RegionKind::PolarIce => &polar_ice::PolarIce,
-            RegionKind::Megastructure => &megastructure::Megastructure,
+            RegionKind::FungusForest => &self.fungus_forest,
+            RegionKind::PolarIce => &self.polar_ice,
+            RegionKind::Megastructure => &self.megastructure,
             // No planet has caves yet.
             RegionKind::Canyon | RegionKind::Caves => &self.canyon,
         }
