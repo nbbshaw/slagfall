@@ -44,6 +44,8 @@ accessibility.danger.pad,,"Slag may hit the pad, and no working shield covers it
 accessibility.danger.crew,,"Slag may hit this crew, and no working shield covers it.","In the list of everything on the map, which a screen reader reads out."
 accessibility.danger.shield,,Slag may land on this shield.,"In the list of everything on the map, which a screen reader reads out."
 accessibility.danger.covered,,"Slag may land close by, but a working shield covers it.","In the list of everything on the map, which a screen reader reads out."
+accessibility.danger.covered_at_a_cost,,"Slag may land close by. The working shield that covers it may lose about {damage} health.","In the list of everything on the map, which a screen reader reads out."
+accessibility.danger.covered_but_weak,,"Slag may land close by. The working shield that covers it may break, because it has only {health} health left.","In the list of everything on the map, which a screen reader reads out."
 accessibility.place.north_east,,"Open ground, {down} metres north and {across} metres east of the pad.",Button for an order on open ground. Either number can be 0. North is the top of the map.
 accessibility.place.north_west,,"Open ground, {down} metres north and {across} metres west of the pad.",Button for an order on open ground. Either number can be 0. North is the top of the map.
 accessibility.place.south_east,,"Open ground, {down} metres south and {across} metres east of the pad.",Button for an order on open ground. Either number can be 0. North is the top of the map.

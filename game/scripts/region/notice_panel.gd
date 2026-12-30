@@ -40,6 +40,12 @@ func show_notice(text: String) -> void:
 	message_shown.emit(text)
 
 
+## Takes a message away, unless another one has already taken its place.
+func take_back(text: String) -> void:
+	if _text.text == text:
+		hide()
+
+
 ## Whether a screen reader says each message as it comes.
 func read_out(on: bool) -> void:
 	_text.accessibility_live = AccessibilityServer.LIVE_POLITE if on else AccessibilityServer.LIVE_OFF

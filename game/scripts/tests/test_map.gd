@@ -54,6 +54,27 @@ func test_fall() -> void:
 	_check(view._zones.is_empty() and view._craters.get_child_count() == 0, "a new run starts on clean ground")
 
 
+## Slag beside a shield did land, so it must not look like slag that a shield stopped.
+func test_shield_that_takes_a_blast() -> void:
+	_new_paused_run()
+	FlashLimit.reset()
+	var event := {"type": "shield_took_blast", "step": 1, "shield": 1, "zone": 1, "x": 8192, "y": 6000, "size": 2,
+			"damage": 30, "health": 60}
+	view.show_event(event)
+	_check("Shield -30" in _words_on_map() and not "Stopped" in _words_on_map(), "it says what the shield lost, not %s" % [_words_on_map()])
+	_check(view._flashes.get_child_count() == 0, "nothing burst at the shield")
+	event.health = 0
+	view.show_event(event)
+	_check("Shield broke" in _words_on_map(), "it says that the shield broke")
+	_check(view._flashes.get_child_count() == 1, "a broken shield is marked")
+
+
+## The words that rise from the map and go away.
+func _words_on_map() -> Array:
+	return view.get_children().filter(func(part: Node) -> bool: return part is MapLabel).map(
+			func(label: MapLabel) -> String: return label.text)
+
+
 func test_flashes() -> void:
 	_new_paused_run()
 	FlashLimit.reset()

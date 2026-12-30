@@ -99,6 +99,7 @@ screen.report.loss,screen.report.losses,Fall {fall}: {count} loss,
 screen.report.nothing_hurt,,Nothing was hurt or broken.,
 screen.report.stopped_one,screen.report.stopped_many,Shields stopped {count} piece of slag.,
 ,,Shields stopped {count} pieces of slag.,
+screen.report.shields_paid,,Shields lost {damage} health to slag that landed beside them.,Never {damage} 1. The slag was not stopped: it is on the ground.
 screen.report.shields_saved,,Shields saved {names}.,{names} is a list from screen.list.names.
 screen.report.sheltering_saved,,Sheltering saved {names}.,{names} is a list from screen.list.names.
 screen.report.the_pad,,the pad,In the list of what shields saved.
@@ -113,6 +114,9 @@ screen.report.reason.failed,,the slag broke the shield there,In screen.report.fa
 screen.report.shield_failed.1,,A shield broke under small slag.,
 screen.report.shield_failed.2,,A shield broke under medium slag.,
 screen.report.shield_failed.3,,A shield broke under large slag.,
+screen.report.shield_broke_beside.1,,A shield broke when small slag landed beside it.,
+screen.report.shield_broke_beside.2,,A shield broke when medium slag landed beside it.,
+screen.report.shield_broke_beside.3,,A shield broke when large slag landed beside it.,
 screen.report.pad_damaged.none.1,,The pad lost {damage} health to small slag: no shield reached that far.,
 screen.report.pad_damaged.none.2,,The pad lost {damage} health to medium slag: no shield reached that far.,
 screen.report.pad_damaged.none.3,,The pad lost {damage} health to large slag: no shield reached that far.,
@@ -172,4 +176,5 @@ screen.map.cooler_with_loss,,Cooler: -{count} rare,Shown on the map. Keep it sho
 screen.map.cold_with_loss,,Cold: -{count} rare,Shown on the map. Keep it short.
 screen.map.saved,,Saved,Shown on the map. Keep it short.
 screen.map.stopped,,Stopped,Shown on the map. Keep it short.
+screen.map.shield_paid,,Shield -{damage},Shown on the map when slag lands beside a shield. Keep it short.
 screen.map.shield_broke,,Shield broke,Shown on the map. Keep it short.

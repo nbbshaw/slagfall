@@ -6,6 +6,8 @@ extends Node
 signal command_given(command: Dictionary)
 signal choice_changed
 signal notice_wanted(text: String)
+## What this message asks for can no longer be done, because the choice is gone.
+signal notice_outdated(text: String)
 
 enum Choice { NOTHING, CREW, SHIELD, NEW_SHIELD }
 
@@ -27,6 +29,8 @@ var steps_per_second := 1
 var _snapshot := {}
 ## The chosen crew has been given an order since it was chosen.
 var _ordered := false
+## The message that says what to tap for the present choice.
+var _hint := ""
 
 
 ## Takes in what there is to choose from. Drops a choice that is gone.
@@ -74,7 +78,7 @@ func toggle_crew(id: int) -> void:
 	elif crew.health == 0:
 		notice_wanted.emit(how_to_treat(crew))
 	else:
-		notice_wanted.emit(tr("screen.crew.chosen").format({"crew": crew.name}))
+		_give_hint(tr("screen.crew.chosen").format({"crew": crew.name}))
 
 
 ## What a player can do for a crew that is down.
@@ -98,7 +102,7 @@ func toggle_new_shield() -> void:
 		clear()
 		return
 	_choose(Choice.NEW_SHIELD, 0)
-	notice_wanted.emit(tr("screen.shield.tap_to_build"))
+	_give_hint(tr("screen.shield.tap_to_build"))
 
 
 func shelter() -> void:
@@ -201,7 +205,7 @@ func _pick_with_nothing(target: Dictionary) -> bool:
 			toggle_crew(target.id)
 		"shield":
 			_choose(Choice.SHIELD, target.id)
-			notice_wanted.emit(tr("screen.shield.tap_to_move"))
+			_give_hint(tr("screen.shield.tap_to_move"))
 		"pile":
 			var pile := _find(_snapshot.piles, target.id)
 			notice_wanted.emit(tr("screen.refused.no_such_pile") if pile.is_empty() else _describe(pile))
@@ -342,7 +346,15 @@ func _give(command: Dictionary) -> void:
 	command_given.emit(command)
 
 
+func _give_hint(text: String) -> void:
+	_hint = text
+	notice_wanted.emit(text)
+
+
 func _choose(what: Choice, id: int) -> void:
+	if not _hint.is_empty():
+		notice_outdated.emit(_hint)
+		_hint = ""
 	choice = what
 	chosen = id
 	_ordered = false
