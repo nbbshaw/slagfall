@@ -70,8 +70,8 @@ fn whole_regions_match_every_platform() {
     let expected = [
         0xa04e_de8a_b2c6_5351,
         0x08b0_d7a9_43ea_4560,
-        0x4122_218b_78d0_20cf,
-        0xd486_0d37_2035_2f69,
+        0x430e_d37d_6577_aca8,
+        0x9c6e_c205_678b_7ae1,
     ];
     assert_eq!(found, expected, "found {found:#x?}");
 }
@@ -125,6 +125,69 @@ fn landing_pads_are_level_firm_and_easy_to_leave() {
         let average = risk / (LANDING_SIZE * LANDING_SIZE) as i32;
         assert!((30..=160).contains(&average), "{at:?}: risk {average}");
     });
+}
+
+/// Levelling and easing the ground for a pad may move a slope, but never make a new cliff.
+fn assert_no_new_cliffs(planet: &Planet, at: RegionId, region: &Region) {
+    let (size, surface) = (planet.size(), planet.surface());
+    let look = |x, y| surface.at(size.tile_centre(at, x, y).unwrap()).height;
+    let slope_limit = HEIGHT_PER_TILE * 3 / 4;
+    for y in 0..LAST {
+        for x in 0..LAST {
+            for (next_x, next_y) in [(x + 1, y), (x, y + 1)] {
+                let before = (look(x, y) - look(next_x, next_y)).abs();
+                let after = (height(region, x, y) - height(region, next_x, next_y)).abs();
+                assert!(
+                    after <= before.max(slope_limit),
+                    "seed {} {size:?} {at:?} {x} {y}: {before} became {after}",
+                    planet.seed()
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn landing_pads_make_no_new_cliffs() {
+    for_each_region(assert_no_new_cliffs);
+}
+
+/// Around a pad, the ground may rise or drop three quarters of a tile's width for each tile.
+fn assert_easy_to_leave(planet: &Planet, at: RegionId, region: &Region) {
+    let site = region.landing_site();
+    let (x, y) = (site.x as i32, site.y as i32);
+    let level = height(region, x, y);
+    let reach = LANDING_SIZE as i32 / 2;
+    // The easing covers 6 tiles, and a site is chosen so that the seventh needs none.
+    for down in -reach - 7..=reach + 7 {
+        for across in -reach - 7..=reach + 7 {
+            let away = (across.abs().max(down.abs()) - reach).max(0);
+            let step = (height(region, x + across, y + down) - level).abs();
+            assert!(
+                step <= away * HEIGHT_PER_TILE * 3 / 4,
+                "seed {} {:?} {at:?}: {step} at {away} tiles from the pad",
+                planet.seed(),
+                planet.size()
+            );
+        }
+    }
+}
+
+#[test]
+fn the_ground_around_landing_pads_is_easy_to_leave() {
+    for_each_region(assert_easy_to_leave);
+}
+
+/// The easing once stopped 6 tiles past this pad with a cliff.
+#[test]
+fn a_pad_on_uneven_land_makes_no_new_cliff() {
+    let planet = Planet::new(52, PlanetSize::Large);
+    let at = RegionId {
+        face: 5,
+        x: 0,
+        y: 0,
+    };
+    assert_no_new_cliffs(&planet, at, &planet.region(at).unwrap());
 }
 
 #[test]
