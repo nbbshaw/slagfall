@@ -1,5 +1,7 @@
 //! The library that Godot loads. It only passes calls through: game rules belong in `crates/sim`.
 
+mod background;
+mod planet;
 mod sim;
 
 /// The one entry point Godot calls. Everything else in this crate stays free of unsafe code.
@@ -28,6 +30,10 @@ mod entry {
                     Err(why) => godot_error!("SLAGFALL_FAILED {why}"),
                 }
             }
+        }
+
+        fn on_stage_deinit(_stage: InitStage) {
+            crate::background::stop_all();
         }
     }
 }

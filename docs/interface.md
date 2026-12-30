@@ -6,6 +6,7 @@ The game shows one screen at a time. `game/scenes/main.tscn` only switches betwe
 | --- | --- |
 | Screen switcher | `game/scripts/main.gd` |
 | The region screen, with its map, panels and orders | `game/scenes/region/`, `game/scripts/region/` |
+| The planet as a globe, and the zoom into a region. Nothing opens it before milestone 3 | `game/scenes/globe/`, `game/scripts/globe/` |
 | What every screen shares: theme, safe area, text size, motion | `game/scenes/ui/`, `game/scripts/ui/` |
 | The settings screen and its Sound section | `game/scenes/menu/`, `game/scripts/menu/` |
 | Words | `game/text/` |
@@ -38,6 +39,11 @@ The settings screen lies on top of the open screen, which waits beneath it. A sc
 
 Here, controls use the normal focus mode "All", so that arrow keys and Tab reach them.
 
+## Add something to choose on the map
+
+1. Add its kind to `Orders.pick`, which does what choosing it means. A tap works out what was touched and then calls `pick`, so there is one path for every order.
+2. Add it to `map_targets.gd`, with whole sentences in `accessibility.csv`. That list is for players who cannot use the map.
+
 ## Words
 
 - No text is written into a script or scene. It has a key, such as `screen.pace.pause`, in a CSV file in `game/text/`. A new screen gets its own file, listed under `locale/translations` in `project.godot`.
@@ -49,10 +55,11 @@ The first import of a fresh copy prints "Cannot open file" for each translation,
 
 ## Sizes, keys and movement
 
-- Text sizes are in `theme.tres`. Use a type such as `SmallLabel` or `TitleLabel` instead of a size of your own. `TextSize.apply` changes all of them at once.
+- Text sizes are in `theme.tres`. Use a type such as `SmallLabel` or `TitleLabel` instead of a size of your own. `TextSize.apply` changes all of them at once. Larger text does not fit phones yet: at 1.5 with a report open, buttons such as Pause leave a 640 by 360 screen.
 - Buttons are at least 48 by 48, and use the focus mode "Accessibility" so that a screen reader can reach them.
 - Keys are actions in the project settings, such as `pause` or `map_left`. Never read a key directly.
 - Ask `Motion.reduced` before anything moves, spreads or flashes.
+- Ask `FlashLimit.allow()` before anything brightens and fades. Say the same thing in words when it says no.
 - Ask `Looks.models` before drawing a finished model or effect. While it is off, the map keeps its plain shapes.
 
 ## Tests

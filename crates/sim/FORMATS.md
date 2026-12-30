@@ -136,6 +136,18 @@ A read-only picture for drawing. It never holds what the player should not know,
 - `zones` holds slag that has not come down yet. Each has the same fields as `zone_forecast`.
 - `piles` holds metal on the ground. `size` is 0 for metal that was there before the first fall. `heat` is the step of cooling, and `heat_percent` falls smoothly from 100 to 0. The next drop in `heat` comes at `cools_at_step`, or never if that is `null`, because the pile is cold or the run is over, and leaves `rare_metal_after_cooling` if nobody gathers before then.
 
+## The land
+
+In Godot, `region()` on `SlagfallSim` gives the land of the run as a `Dictionary`. It never changes during a run, so read it once after the start. `start(seed)` plays on flat land, and `start_on_land(seed)` on land made from the seed.
+
+| Field | What it holds |
+| --- | --- |
+| `size` | Tiles along each side, 64. Tile `x`, `y` is at index `y * size + x` in the lists below. `y` on the map is `z` in Godot. |
+| `heights` | A `PackedInt32Array`, in the units of position: 256 is as high as a tile is wide. Heights can be negative. |
+| `ground` | A `PackedByteArray`: 0 dust, 1 rock, 2 old slag. `crates/planet/FORMATS.md` lists the others, which this land does not use yet. Draw one you do not know as dust. |
+| `fall_risk` | A `PackedByteArray`. Of two tiles equally close to the pad, slag is twice as likely to be aimed at the one with twice the number. This alone is not a map of where slag comes down, because most of it is aimed near the pad. Level ground has 96, and no tile has less than 24. |
+| `generator_version` | Goes up when the same seed would give different land. It means nothing for flat land. |
+
 ## Changing these formats
 
 Adding a type or a field to events or the snapshot is safe, so readers must ignore ones they do not know. Rules files and recordings are strict: an unknown or missing field is an error, so a new rule must be added to them in the same pull request. Recordings are for tests and do not carry over between versions. Renaming or removing one needs the agreement of the leads who use it. Update this file in the same pull request.

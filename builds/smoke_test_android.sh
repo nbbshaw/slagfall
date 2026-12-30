@@ -65,5 +65,7 @@ for _ in $(seq 60); do
   sleep 2
 done
 echo "The game never reported that its Rust library was ready with checksum $checksum."
-"$adb" logcat -d | grep -iE "godot|slagfall|AndroidRuntime|DEBUG" | tail -100
+echo "The game's process: $("$adb" shell pidof "$package" || echo none)"
+# The first lines show whether the game opened or crashed. Other apps fill the end of the log.
+"$adb" logcat -d | grep -E "godot|AndroidRuntime| F DEBUG|$package" | grep -v ApkAssets | head -150 || true
 exit 1

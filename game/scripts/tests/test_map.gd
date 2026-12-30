@@ -12,7 +12,7 @@ func test_smooth_movement() -> void:
 		var places: Array[float] = []
 		for frame in 40:
 			_sim._process(1.0 / 32.0)
-			places.append(view._crews[1]._body.position.x)
+			places.append(view._crews[1].body.position.x)
 		# 40 units a step at 20 steps a second.
 		var expected := 40.0 / Ground.UNITS_PER_METRE * 20.0 * speed / 32.0
 		var even := true

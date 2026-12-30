@@ -11,6 +11,7 @@ var _failed := 0
 var _rules: Dictionary
 var _sim: FakeLink
 var _reader: StoryReader
+var _opening: Label
 var _above: Label
 var _below: Label
 var _crew: Node3D
@@ -141,11 +142,13 @@ func _test_blanks_and_ties() -> void:
 func _set_up_reader() -> void:
 	_sim = FakeLink.new()
 	_reader = StoryReader.new()
+	_opening = Label.new()
 	_above = Label.new()
 	_below = Label.new()
 	_crew = Node3D.new()
-	for node: Node in [_sim, _reader, _above, _below, _crew]:
+	for node: Node in [_sim, _reader, _opening, _above, _below, _crew]:
 		root.add_child(node)
+	_reader.opening = _opening
 	_reader.above_report = _above
 	_reader.below_report = _below
 	_reader.crew_node = func(_id: int) -> Node3D: return _crew
@@ -155,13 +158,13 @@ func _set_up_reader() -> void:
 
 func _test_first_fall() -> void:
 	_sim.started.emit(1)
-	_check("one kettle" in _above.text and _above.visible, "a run opens with a line")
+	_check("one kettle" in _opening.text and _opening.visible, "a run opens with a line")
 	_order("move")
-	_check(not _above.visible, "which goes at the first order")
+	_check(not _opening.visible, "which goes at the first order")
 	for harm: Array in [["", "Everyone is here. I counted"], ["shield_failed", "lost some paint"], ["crew_hurt", "injuries"]]:
 		_sim.started.emit(1)
 		_sim.phase("warning", 1)
-		_check(not _above.visible, "or at the first warning")
+		_check(not _opening.visible, "or at the first warning")
 		if harm[0] == "crew_hurt":
 			_hurt_crew(1, 50)
 		elif harm[0] != "":
@@ -277,7 +280,7 @@ func _test_languages() -> void:
 	_sim.started.emit(1)
 	TranslationServer.set_locale("de")
 	root.propagate_notification(Node.NOTIFICATION_TRANSLATION_CHANGED)
-	_check(_above.text == "Alle da.", "a line on screen changes with the language, not " + _above.text)
+	_check(_opening.text == "Alle da.", "a line on screen changes with the language, not " + _opening.text)
 	_check(tr("tally.death.1").begins_with("Claim:"), "a line without a translation is in English")
 	TranslationServer.set_locale(before)
 	TranslationServer.remove_translation(other)
@@ -299,7 +302,7 @@ func _test_real_run() -> void:
 					sim.send({"type": "gather", "crew": crew.id, "pile": now.piles[-1].id})
 			for step in 100:
 				sim._report(sim._sim.advance(1))
-				for label: Label in [_above, _below]:
+				for label: Label in [_opening, _above, _below]:
 					if label.visible:
 						said[label.text] = true
 						_check("{" not in label.text and label.text != "", "a finished line: " + label.text)

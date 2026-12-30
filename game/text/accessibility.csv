@@ -1,0 +1,46 @@
+keys,?plural,en,_notes
+accessibility.pad,,Landing pad. Health {health} of {max_health}.,"In the list of everything on the map, which a screen reader reads out."
+accessibility.crew.idle,,"Crew {number}, {crew}, is waiting. Health {health} of {max_health}.",{number} is the crew's number and {crew} its name.
+accessibility.crew.move,,"Crew {number}, {crew}, is moving. Health {health} of {max_health}.",{number} is the crew's number and {crew} its name.
+accessibility.crew.shelter,,"Crew {number}, {crew}, is on its way to shelter. Health {health} of {max_health}.",{number} is the crew's number and {crew} its name.
+accessibility.crew.safe,,"Crew {number}, {crew}, is safe in the shelter. Health {health} of {max_health}.",{number} is the crew's number and {crew} its name.
+accessibility.crew.gather,,"Crew {number}, {crew}, is gathering metal. Health {health} of {max_health}.",{number} is the crew's number and {crew} its name.
+accessibility.crew.repair_pad,,"Crew {number}, {crew}, is repairing the pad. Health {health} of {max_health}.",{number} is the crew's number and {crew} its name.
+accessibility.crew.repair_shield,,"Crew {number}, {crew}, is repairing a shield. Health {health} of {max_health}.",{number} is the crew's number and {crew} its name.
+accessibility.crew.down,,"Crew {number}, {crew}, is down.",{number} is the crew's number and {crew} its name.
+accessibility.crew.treatable,,"Crew {number}, {crew}, is down. It can be treated for {rare} rare metal.",{number} is the crew's number and {crew} its name.
+accessibility.shield.working,,Shield {number} is working. Health {health} of {max_health}.,"In the list of everything on the map, which a screen reader reads out."
+accessibility.shield.setting_up,,Shield {number} is ready in about {seconds} seconds. Health {health} of {max_health}.,"In the list of everything on the map, which a screen reader reads out."
+accessibility.shield.broken,,Shield {number} is broken. It protects nothing until a crew repairs it.,"In the list of everything on the map, which a screen reader reads out."
+accessibility.zone.1,,Small landing zone. It usually hurts crews up to {metres} metres from its middle.,"In the list of everything on the map, which a screen reader reads out."
+accessibility.zone.2,,Medium landing zone. It usually hurts crews up to {metres} metres from its middle.,"In the list of everything on the map, which a screen reader reads out."
+accessibility.zone.3,,Large landing zone. It usually hurts crews up to {metres} metres from its middle.,"In the list of everything on the map, which a screen reader reads out."
+accessibility.pile.plain,,"Pile with {metal} metal, and no rare metal.","In the list of everything on the map, which a screen reader reads out."
+accessibility.pile.steady.0,,Cold pile with {metal} metal and {rare} rare metal.,"In the list of everything on the map, which a screen reader reads out."
+accessibility.pile.steady.1,,Warm pile with {metal} metal and {rare} rare metal.,"In the list of everything on the map, which a screen reader reads out."
+accessibility.pile.steady.2,,Hot pile with {metal} metal and {rare} rare metal.,"In the list of everything on the map, which a screen reader reads out."
+accessibility.pile.steady.3,,Very hot pile with {metal} metal and {rare} rare metal.,"In the list of everything on the map, which a screen reader reads out."
+accessibility.pile.cooling.1,,"Warm pile with {metal} metal and {rare} rare metal. Only {rare_later} rare in about {seconds} seconds, as it cools.","In the list of everything on the map, which a screen reader reads out."
+accessibility.pile.cooling.2,,"Hot pile with {metal} metal and {rare} rare metal. Only {rare_later} rare in about {seconds} seconds, as it cools.","In the list of everything on the map, which a screen reader reads out."
+accessibility.pile.cooling.3,,"Very hot pile with {metal} metal and {rare} rare metal. Only {rare_later} rare in about {seconds} seconds, as it cools.","In the list of everything on the map, which a screen reader reads out."
+accessibility.where.pad,,It is at the pad.,Where something is. North is the top of the map.
+accessibility.where.north,accessibility.where.north.many,It is {metres} metre north of the pad.,Where something is. North is the top of the map.
+,,It is {metres} metres north of the pad.,
+accessibility.where.north_east,accessibility.where.north_east.many,It is {metres} metre north-east of the pad.,Where something is. North is the top of the map.
+,,It is {metres} metres north-east of the pad.,
+accessibility.where.east,accessibility.where.east.many,It is {metres} metre east of the pad.,Where something is. North is the top of the map.
+,,It is {metres} metres east of the pad.,
+accessibility.where.south_east,accessibility.where.south_east.many,It is {metres} metre south-east of the pad.,Where something is. North is the top of the map.
+,,It is {metres} metres south-east of the pad.,
+accessibility.where.south,accessibility.where.south.many,It is {metres} metre south of the pad.,Where something is. North is the top of the map.
+,,It is {metres} metres south of the pad.,
+accessibility.where.south_west,accessibility.where.south_west.many,It is {metres} metre south-west of the pad.,Where something is. North is the top of the map.
+,,It is {metres} metres south-west of the pad.,
+accessibility.where.west,accessibility.where.west.many,It is {metres} metre west of the pad.,Where something is. North is the top of the map.
+,,It is {metres} metres west of the pad.,
+accessibility.where.north_west,accessibility.where.north_west.many,It is {metres} metre north-west of the pad.,Where something is. North is the top of the map.
+,,It is {metres} metres north-west of the pad.,
+accessibility.danger.pad,,"Slag may hit the pad, and no working shield covers it.","In the list of everything on the map, which a screen reader reads out."
+accessibility.danger.crew,,"Slag may hit this crew, and no working shield covers it.","In the list of everything on the map, which a screen reader reads out."
+accessibility.danger.shield,,Slag may land on this shield.,"In the list of everything on the map, which a screen reader reads out."
+accessibility.danger.covered,,"Slag may land close by, but a working shield covers it.","In the list of everything on the map, which a screen reader reads out."

@@ -3,9 +3,10 @@
 //!
 //! Distances are in position units. "Per size" numbers are multiplied by the size of the slag.
 
-use std::fmt::Display;
+use std::fmt::{self, Display};
 
-use serde::{Deserialize, Serialize};
+use serde::de::{DeserializeOwned, Error, MapAccess, SeqAccess, Visitor};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
 use crate::clock::PhaseRules;
@@ -36,42 +37,100 @@ impl Rules {
     pub const FILES: [&str; 6] = ["phases", "falls", "pad", "shields", "crews", "salvage"];
 
     /// Puts the rules together from the content files. `read` gives the text of the file with
-    /// this name. A file with `"on": false` is left out, which switches off a feature that the
-    /// game can do without.
+    /// this name. A file with `"on": false` switches off its feature, if the game can do
+    /// without it.
     pub fn from_files(read: impl Fn(&str) -> String) -> Result<Self, String> {
-        let mut files = Map::new();
-        for name in Self::FILES {
-            let mut content: Map<String, Value> = serde_json::from_str(&read(name))
-                .map_err(|error| format!("{name}.json: {error}"))?;
-            match content.remove("on") {
-                None | Some(Value::Bool(true)) => {
-                    files.insert(name.to_owned(), content.into());
-                }
-                Some(Value::Bool(false)) => {}
-                Some(_) => return Err(format!("{name}.json: on must be true or false")),
-            }
-        }
-        Self::from_value(Value::Object(files))
-    }
-
-    /// Reads all the rules from one text, as a recording holds them.
-    pub fn from_json(text: &str) -> Result<Self, String> {
-        Self::from_value(serde_json::from_str(text).map_err(|error| error.to_string())?)
-    }
-
-    fn from_value(value: Value) -> Result<Self, String> {
-        let rules: Self = serde_json::from_value(value).map_err(|error| error.to_string())?;
+        let rules = Self {
+            phases: from_file("phases", &read)?,
+            falls: from_file("falls", &read)?,
+            pad: from_file("pad", &read)?,
+            shields: from_file("shields", &read)?,
+            crews: from_file("crews", &read)?,
+            salvage: from_file("salvage", &read)?,
+        };
         rules.check()?;
         Ok(rules)
     }
 
     pub(crate) fn check(&self) -> Result<(), String> {
-        self.phases.check()?;
-        self.falls.check()?;
-        self.pad.check()?;
-        self.shields.check()?;
-        self.crews.check()?;
-        self.salvage.check()
+        for (name, result) in [
+            ("phases", self.phases.check()),
+            ("falls", self.falls.check()),
+            ("pad", self.pad.check()),
+            ("shields", self.shields.check()),
+            ("crews", self.crews.check()),
+            ("salvage", self.salvage.check()),
+        ] {
+            result.map_err(|why| format!("{name}.json: {why}"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `T` is an `Option` for a feature that can be switched off.
+fn from_file<T: DeserializeOwned>(name: &str, read: &impl Fn(&str) -> String) -> Result<T, String> {
+    let named = |why: serde_json::Error| format!("{name}.json: {why}");
+    let Strict(mut content) = serde_json::from_str(&read(name)).map_err(named)?;
+    let on = content.as_object_mut().and_then(|all| all.remove("on"));
+    match on {
+        None | Some(Value::Bool(true)) => serde_json::from_value(content).map_err(named),
+        Some(Value::Bool(false)) => serde_json::from_value(Value::Null)
+            .map_err(|_| format!("{name}.json: the game cannot do without this, so it must be on")),
+        Some(_) => Err(format!("{name}.json: on must be true or false")),
+    }
+}
+
+/// Any JSON in which no name is given twice. `Value` alone would quietly keep the last one.
+struct Strict(Value);
+
+impl<'de> Deserialize<'de> for Strict {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        from.deserialize_any(StrictVisitor).map(Self)
+    }
+}
+
+struct StrictVisitor;
+
+impl<'de> Visitor<'de> for StrictVisitor {
+    type Value = Value;
+
+    fn expecting(&self, out: &mut fmt::Formatter) -> fmt::Result {
+        out.write_str("a whole number, true, false, a text, a list or an object")
+    }
+
+    fn visit_bool<E>(self, value: bool) -> Result<Value, E> {
+        Ok(value.into())
+    }
+
+    fn visit_u64<E>(self, value: u64) -> Result<Value, E> {
+        Ok(value.into())
+    }
+
+    fn visit_i64<E>(self, value: i64) -> Result<Value, E> {
+        Ok(value.into())
+    }
+
+    fn visit_str<E>(self, value: &str) -> Result<Value, E> {
+        Ok(value.into())
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut from: A) -> Result<Value, A::Error> {
+        let mut list = Vec::new();
+        while let Some(Strict(value)) = from.next_element()? {
+            list.push(value);
+        }
+        Ok(list.into())
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut from: A) -> Result<Value, A::Error> {
+        let mut object = Map::new();
+        while let Some((name, Strict(value))) = from.next_entry::<String, _>()? {
+            if object.contains_key(&name) {
+                return Err(A::Error::custom(format!("{name} is given twice")));
+            }
+            object.insert(name, value);
+        }
+        Ok(object.into())
     }
 }
 

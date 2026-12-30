@@ -2,6 +2,9 @@ class_name RegionView
 extends Node3D
 ## Draws the simulation's snapshot and events in plain shapes. Decides nothing.
 
+const PAD_MODEL := preload("res://art/crews/landing_pad_low.glb")
+## How far the pad model reaches from its middle, in metres.
+const PAD_MODEL_RADIUS := 10.0
 const ZONE_SHADER := preload("res://scenes/region/zone.gdshader")
 ## Heights that keep flat shapes from flickering into each other.
 const CRATER_HEIGHT := 0.05
@@ -19,7 +22,7 @@ var _shields: Dictionary[int, ShieldShape] = {}
 var _piles: Dictionary[int, MeshInstance3D] = {}
 var _zones: Dictionary[int, Node3D] = {}
 var _craters := Node3D.new()
-var _pad: MeshInstance3D
+var _pad: Node3D
 var _pad_label: MapLabel
 var _step := -1
 var _part_step := 0.0
@@ -27,11 +30,19 @@ var _part_step := 0.0
 var _flashes := Node3D.new()
 ## Steady rings where crews repair, by simulation position.
 var _glows: Dictionary[Vector2i, MeshInstance3D] = {}
+## Draws landings, craters and piles instead of the plain shapes. Null while Looks.models is off.
+var _slag: SlagEffects
+## How far slag of size 1 does harm, in metres. Every size does harm that many times as far.
+var _blast_per_size := 0.0
 
 
 func _ready() -> void:
 	add_child(_craters)
 	add_child(_flashes)
+	# Made with the map, because loading its models at the first landing would be felt.
+	if Looks.models:
+		_slag = SlagEffects.new()
+		add_child(_slag)
 
 
 ## Draws moving things part of the way, from 0 to 1, between the last two steps.
@@ -56,6 +67,8 @@ func clear() -> void:
 	_piles.clear()
 	_zones.clear()
 	_glows.clear()
+	if _slag != null:
+		_slag.clear()
 
 
 func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
@@ -73,7 +86,16 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	_match(_piles, snapshot.piles, "id", _new_pile)
 	for pile: Dictionary in snapshot.piles:
 		_show_pile(pile)
+	if _slag != null:
+		_slag.show_piles(snapshot.piles)
 	_match(_zones, snapshot.zones, "zone", _new_zone)
+	for zone: Dictionary in snapshot.zones:
+		_blast_per_size = zone.blast_radius / Ground.UNITS_PER_METRE / zone.likely_size
+
+
+## The part of a crew that moves, for hanging things on it. Null when the crew is not drawn.
+func crew_body(id: int) -> Node3D:
+	return _crews[id].body if id in _crews else null
 
 
 ## Lights the ring under what is chosen. 0 means none.
@@ -126,7 +148,11 @@ func show_event(event: Dictionary) -> void:
 			_say(at, tr("screen.map.saved"), Palette.SHIELD)
 			_flash(at, 6.0, Palette.SHIELD)
 		"shield_held":
-			_burst(at, event.size, Palette.SHIELD)
+			var shield: ShieldShape = _shields.get(event.shield)
+			if _slag != null and shield != null:
+				_slag.stop(at, event.size, shield.position, shield.radius)
+			else:
+				_burst(at, event.size, Palette.SHIELD)
 			_say(at, tr("screen.map.stopped"), Palette.SHIELD)
 		"shield_failed":
 			_say(at, tr("screen.map.shield_broke"), Palette.DANGER)
@@ -135,19 +161,38 @@ func show_event(event: Dictionary) -> void:
 
 func _show_pad(pad: Dictionary) -> void:
 	if _pad == null:
-		var slab := CylinderMesh.new()
-		slab.top_radius = pad.radius / Ground.UNITS_PER_METRE
-		slab.bottom_radius = slab.top_radius
-		slab.height = 0.6
-		_pad = Shapes.shape(slab, Palette.HULL, true)
-		_pad.position = Ground.to_world(pad.x, pad.y) + Vector3.UP * (PAD_HEIGHT - slab.height / 2.0)
-		_pad_label = MapLabel.new("", 1.0)
+		_pad = Node3D.new()
+		_pad.position = Ground.to_world(pad.x, pad.y)
+		_pad.add_child(_new_pad(pad.radius / Ground.UNITS_PER_METRE))
+		_pad_label = MapLabel.new("", 0.8)
 		_pad.add_child(_pad_label)
 		add_child(_pad)
 	_pad_label.text = tr("screen.map.pad").format({"health": pad.health})
 
 
+func _new_pad(radius: float) -> Node3D:
+	if Looks.models:
+		var model: Node3D = PAD_MODEL.instantiate()
+		model.scale = Vector3(radius / PAD_MODEL_RADIUS, 1.0, radius / PAD_MODEL_RADIUS)
+		return model
+	var slab := CylinderMesh.new()
+	slab.top_radius = radius
+	slab.bottom_radius = radius
+	slab.height = 0.6
+	var drawn := Shapes.shape(slab, Palette.HULL, true)
+	drawn.position.y = PAD_HEIGHT - slab.height / 2.0
+	return drawn
+
+
 func _new_pile(pile: Dictionary) -> MeshInstance3D:
+	if _slag != null:
+		# Only the words. SlagEffects draws the pile.
+		var words := MeshInstance3D.new()
+		words.position = Ground.to_world(pile.x, pile.y)
+		words.add_child(MapLabel.new("", 0.0))
+		# In front of the pile, so that its colour and puffs stay in sight.
+		words.get_child(0).position.z = SlagEffects.lump_radius(pile.size) + 3.0
+		return words
 	var lump := SphereMesh.new()
 	lump.radial_segments = 6
 	lump.rings = 2
@@ -162,8 +207,9 @@ func _new_pile(pile: Dictionary) -> MeshInstance3D:
 ## Hot slag glows and says how much rare metal is left, and other metal how much there is. Its colour drops a step each time it cools.
 func _show_pile(pile: Dictionary) -> void:
 	var drawn := _piles[pile.id]
-	var material: StandardMaterial3D = (drawn.mesh as PrimitiveMesh).material
-	material.albedo_color = HEAT_COLOURS[clampi(pile.heat, 0, 3)]
+	if drawn.mesh != null:
+		var material: StandardMaterial3D = (drawn.mesh as PrimitiveMesh).material
+		material.albedo_color = HEAT_COLOURS[clampi(pile.heat, 0, 3)]
 	(drawn.get_child(0) as MapLabel).text = (
 			tr("screen.map.rare").format({"count": pile.rare_metal}) if pile.rare_metal > 0
 			else tr("screen.map.metal").format({"count": pile.metal}))
@@ -196,6 +242,9 @@ func _zone_ring(radius: float, thickness: float, dashed: bool) -> MeshInstance3D
 
 
 func _land_slag(at: Vector3, size: int) -> void:
+	if _slag != null:
+		_slag.land(at, size, _blast_per_size * size)
+		return
 	var crater := CylinderMesh.new()
 	crater.top_radius = 2.0 * size
 	crater.bottom_radius = crater.top_radius
