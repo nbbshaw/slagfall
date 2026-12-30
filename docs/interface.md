@@ -9,6 +9,7 @@ The game shows one screen at a time. `game/scenes/main.tscn` only switches betwe
 | The planet as a globe, and the zoom into a region. Nothing opens it before milestone 3 | `game/scenes/globe/`, `game/scripts/globe/` |
 | What every screen shares: theme, safe area, text size, motion | `game/scenes/ui/`, `game/scripts/ui/` |
 | The main menu, settings, credits and the question before leaving a run | `game/scenes/menu/`, `game/scripts/menu/` |
+| Hints for new players | `game/scenes/hints/`, `game/scripts/hints/` |
 | Playing by keyboard, changing keys | `game/scenes/keys/`, `game/scripts/keys/` |
 | Words | `game/text/` |
 | Tests | `game/scripts/tests/` |
@@ -52,6 +53,16 @@ The credits read `game/CREDITS.csv` and ask Godot for its own parts, so a new as
 
 1. Add its kind to `Orders.pick`, which does what choosing it means. A tap works out what was touched and then calls `pick`, so there is one path for every order.
 2. Add it to `map_targets.gd`, with whole sentences in `accessibility.csv`. That list is for players who cannot use the map.
+
+## Hints for new players
+
+`Hints.enabled` switches them on, and the settings for them. It is off. `game/scripts/hints/` has everything:
+
+- `hint_rules.gd` decides which hint fits, from the snapshot alone. Hints say how to do something, and never what is wise.
+- `hints.gd` waits, and shows it: a mark on the map or a frame on a button first, words only for a player who is stuck.
+- `lessons.gd` remembers what a player has done once, on this device. That hint never comes back, unless the player asks for it in the settings.
+
+A new hint needs a lesson, a rule, its patience in seconds, and at most eight words in `hints.csv`. Keep the words in `HintPanel`, not in `Hud.notice`, so that a message never wipes them.
 
 ## Generated land
 

@@ -14,11 +14,14 @@ const LEAST_TOP := 48.0
 
 @onready var status: StatusPanel = %StatusPanel
 @onready var notice: NoticePanel = %NoticePanel
+@onready var hint: HintPanel = %HintPanel
 @onready var report: ReportPanel = %ReportPanel
 @onready var orders: OrderBar = %OrderBar
 @onready var pace: PaceBar = %PaceBar
 @onready var setup: SetupPanel = %SetupPanel
 @onready var targets: TargetList = %TargetList
+## Where the story reader puts what a crew says. It lies over the map, beneath the panels.
+@onready var story_reply: Label = %StoryReply
 @onready var _open_list: Button = %OpenList
 
 var _running := false
@@ -35,6 +38,8 @@ func _ready() -> void:
 	pace.more_toggled.connect(_show_setup)
 	orders.cancel_pressed.connect(cancel_pressed.emit)
 	_open_list.pressed.connect(targets.open)
+	# The settings hide this while they are open, and may have changed what it offers.
+	visibility_changed.connect(_offer_list)
 	targets.visibility_changed.connect(_share_screen)
 	targets.visibility_changed.connect(_choose_reader)
 	targets.resized.connect(_share_screen)
@@ -43,6 +48,7 @@ func _ready() -> void:
 	for part: Control in [_order_scroll, _controls, notice]:
 		part.minimum_size_changed.connect(_share_height)
 		part.visibility_changed.connect(_share_height)
+	hint.changed.connect(_share_height)
 	get_viewport().size_changed.connect(_share_height)
 	report.visibility_changed.connect(func() -> void: _top.reveal(report))
 	_share_height()
@@ -63,7 +69,7 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	orders.show_snapshot(snapshot)
 	targets.show_snapshot(snapshot, steps_per_second)
 	targets.show_phase(status.phase_text())
-	_open_list.visible = AccessOptions.wants_map_list()
+	_offer_list()
 
 
 func show_pace(running: bool, paused: bool, speed: int, waiting := false) -> void:
@@ -84,7 +90,23 @@ func _share_height() -> void:
 	# A message lies over the map. Panels that would reach under it end above it instead.
 	if notice.visible:
 		left -= notice.get_combined_minimum_size().y
-	_top.limit = maxf(left - gaps * _rows.get_theme_constant(&"separation"), LEAST_TOP)
+	left -= gaps * _rows.get_theme_constant(&"separation")
+	left -= _place_hint(left - LEAST_TOP)
+	_top.limit = maxf(left, LEAST_TOP)
+
+
+## A hint stands above any message. Without room for both, the message stays and the hint
+## waits. Returns the height that the hint takes.
+func _place_hint(room: float) -> float:
+	var gap := _rows.get_theme_constant(&"separation")
+	var height := hint.get_combined_minimum_size().y + gap
+	hint.visible = hint.has_hint() and height <= room
+	if not hint.visible:
+		return 0.0
+	hint.reset_size()
+	hint.offset_bottom = -(notice.get_combined_minimum_size().y + gap) if notice.visible else 0.0
+	hint.offset_top = hint.offset_bottom - hint.get_combined_minimum_size().y
+	return height
 
 
 ## The parts of the screen where panels hide the map. Messages do not count, because they go.
@@ -107,6 +129,10 @@ func _show_setup(on: bool) -> void:
 		setup_opened.emit()
 
 
+func _offer_list() -> void:
+	_open_list.visible = _running and AccessOptions.wants_map_list()
+
+
 ## On a small screen, the list takes the place of everything else.
 func _share_screen() -> void:
 	_rows.visible = not (targets.visible and targets.covers_screen())
@@ -116,6 +142,7 @@ func _share_screen() -> void:
 ## these stay quiet meanwhile.
 func _choose_reader() -> void:
 	notice.read_out(not targets.visible)
+	hint.read_out(not targets.visible)
 	report.read_out(not targets.visible)
 
 

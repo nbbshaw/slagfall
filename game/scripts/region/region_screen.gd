@@ -56,6 +56,7 @@ func _ready() -> void:
 	_hud.targets.place_moved.connect(func(x: int, y: int) -> void: _ground.mark(Ground.tile_at(Ground.to_world(x, y))))
 	_hud.targets.closed.connect(_ground.unmark)
 	_hud.notice.message_shown.connect(_hud.targets.show_message)
+	_hud.hint.hint_shown.connect(_hud.targets.show_message)
 	_orders.command_given.connect(_on_command_given)
 	_orders.choice_changed.connect(_on_choice_changed)
 	_orders.notice_wanted.connect(_hud.notice.show_notice)
@@ -64,6 +65,7 @@ func _ready() -> void:
 	_story.opening = _hud.status.story_opening
 	_story.above_report = _hud.report.story_above
 	_story.below_report = _hud.report.story_below
+	_story.reply = _hud.story_reply
 	_story.crew_node = _region.crew_body
 	_story.watch(_sim)
 	_sim.pace_changed.connect(_on_pace_changed)
@@ -71,6 +73,7 @@ func _ready() -> void:
 	_sim.advanced.connect(_on_advanced)
 	_sim.frame_passed.connect(_region.draw)
 	_sim.event_received.connect(_on_event)
+	($Hints as Hints).watch(_sim, _orders, _hud)
 	_sim.save_failed.connect(func() -> void: _hud.notice.show_notice(tr("screen.save.failed")))
 	_hud.show_pace(false, true, _sim.speed)
 	look_for_save()
@@ -278,10 +281,17 @@ func _on_phase_started(event: Dictionary) -> void:
 		"warning":
 			_report.start_fall(event.fall)
 			_hud.report.hide()
-			_hud.notice.show_notice(tr("screen.warning"))
+			if AccessOptions.pause_at_warning:
+				_sim.set_paused(true)
+				_hud.notice.show_notice(tr("accessibility.paused.warning"))
+			else:
+				_hud.notice.show_notice(tr("screen.warning"))
 		"salvage":
 			_hud.report.show_report(_report.title(), _report.text(), false)
 			_hud.targets.show_message(_report.title())
+			if AccessOptions.pause_at_report:
+				_sim.set_paused(true)
+				_hud.notice.show_notice(tr("accessibility.paused.report"))
 
 
 func _on_run_ended(event: Dictionary) -> void:

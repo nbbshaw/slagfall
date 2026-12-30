@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/accessibility/accessibility_section.gd" id="accessibility_section"]
+
+[node name="AccessibilitySection" type="VBoxContainer"]
+script = ExtResource("accessibility_section")
