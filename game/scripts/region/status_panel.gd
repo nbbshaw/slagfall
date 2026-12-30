@@ -8,6 +8,10 @@ const LOW_SCREEN := 480.0
 ## Where the story reader greets the player as a run opens. Hidden while the story is off.
 @onready var story_opening: Label = %StoryOpening
 
+## What the labels were last fitted to. Snapshots come ten times a second, and measuring text
+## costs more than all the rest of them here.
+var _fitted := []
+
 @onready var _phase: Label = %Phase
 @onready var _forecast: Label = %Forecast
 @onready var _stores: Label = %Stores
@@ -21,6 +25,7 @@ func _ready() -> void:
 
 ## Lets a line wrap when it is wider than the screen.
 func fit_text() -> void:
+	_fitted = [_phase.text, _stores.text]
 	var room := SafeArea.room(self).x - get_theme_stylebox(&"panel").get_minimum_size().x
 	for line: Label in [_phase, _stores]:
 		TextSize.wrap(line, room)
@@ -48,13 +53,17 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	_stores.text = tr("screen.stores").format({"metal": snapshot.metal, "rare": snapshot.rare_metal,
 			"health": snapshot.pad.health, "max_health": snapshot.pad.max_health})
 	_stores.show()
-	fit_text()
+	# Changes of the screen or the text size call fit_text() themselves.
+	if _fitted != [_phase.text, _stores.text]:
+		fit_text()
 
 
 func _show_phase(snapshot: Dictionary, seconds_left: int) -> void:
 	var phase: String = snapshot.phase if snapshot.outcome == null else "over"
 	_phase.text = tr("screen.phase." + phase).format({"fall": snapshot.fall, "last_fall": snapshot.last_fall,
 			"time": "%d:%02d" % [seconds_left / 60, seconds_left % 60]})
-	_phase.add_theme_color_override("font_color",
-			Palette.shown(Palette.DANGER) if snapshot.phase in ["warning", "fall"] else Palette.HULL_LIGHT)
+	var colour := Palette.shown(Palette.DANGER) if snapshot.phase in ["warning", "fall"] else Palette.HULL_LIGHT
+	# Setting it again would lay out the text again.
+	if not _phase.has_theme_color_override("font_color") or _phase.get_theme_color("font_color") != colour:
+		_phase.add_theme_color_override("font_color", colour)
 	_phase.show()
