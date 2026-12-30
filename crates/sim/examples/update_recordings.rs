@@ -16,12 +16,11 @@ fn main() {
     let folder = env!("CARGO_MANIFEST_DIR");
     for (name, text) in RECORDINGS {
         let recording = Replay::from_json(text).expect(name);
-        let checksum = recording.play().expect(name);
-        write(
-            &format!("{folder}/tests/{name}"),
-            text,
-            &text.replace(&recording.checksum, &checksum),
-        );
+        let field = |checksum: &str| format!("\"checksum\": \"{checksum}\"");
+        let old = field(&recording.checksum);
+        assert_eq!(text.matches(&old).count(), 1, "{name} must hold {old} once");
+        let new = text.replace(&old, &field(&recording.play().expect(name)));
+        write(&format!("{folder}/tests/{name}"), text, &new);
     }
 
     let guide = guide::guide();
