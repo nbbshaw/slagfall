@@ -84,6 +84,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 {"step":330,"type":"crew_arrived","crew":2,"task":"gather","x":8005,"y":10576}
 {"step":340,"type":"metal_gathered","crew":2,"pile":8,"x":8005,"y":10576,"metal":1,"rare_metal":0}
 {"step":730,"type":"crew_finished","crew":2,"reason":"pile_empty","x":8005,"y":10576}
+{"step":889,"type":"crew_seeks_shelter","crew":3,"x":8320,"y":8320}
 {"step":1500,"type":"phase_started","phase":"warning","fall":1,"ends_at_step":1950}
 {"step":1500,"type":"zone_forecast","zone":1,"x":8815,"y":9526,"radius":768,"likely_size":3,"blast_radius":1536}
 {"step":1600,"type":"shield_placed","shield":1,"x":8620,"y":8120,"ready_at_step":1750}
@@ -145,6 +146,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | `crew_ordered` | A crew accepted an order. `x` and `y` are where it is going. |
 | `crew_arrived` | A crew reached the place it was sent. With `"task":"shelter"` it is now safe. |
 | `crew_finished` | A crew stopped work. `reason` is `pile_empty`, `repaired`, `no_metal`, `building_removed` or `no_way_there`. The last comes only with `walk_around`, when the shield a crew was sent to repair moves out of reach. |
+| `crew_seeks_shelter` | Right after `crew_finished` during a warning or a fall, if there is a way to the pad: the crew goes to the shelter without an order. The last crew outside stays there while an audit runs. `x` and `y` are the pad. `crew_arrived` follows when it is there. |
 | `crew_awaits_treatment` | As calm begins, for each crew that is still down. |
 | `crew_recovered` | A sheltering crew is fully healed, or a crew that was down is back at the pad. `rare_metal_paid` is 0 when a crew healed in the shelter or came back free. |
 | `metal_gathered` | Once a second while a crew gathers, with what it gained. |
@@ -248,7 +250,8 @@ The game does not stop for a question, so the interface may leave one out, for e
 
 - **Rules stay with the run.** Changing `game/data/` does not change a run in progress.
 - **Land is not saved.** The save says whether it is flat or made from the seed, and `Sim::load` makes it again. It refuses the save if that gives another checksum.
-- **Only the build that made a save opens it, for now.** Playtests change one rule at a time, so an old run must not go on in a new build. From the first public release on, later versions must open older saves.
+- **A newer build opens a save if every section has the version that it knows.** The run keeps the rules it started with.
+- **For now, the game also ends a run when the rules in `game/data/` have changed.** Playtests try one rule at a time, so an old run must not go on under the old rule. `load_run` checks this, not `Sim::load`. This ends with the first build that has more than one region. From then on, every raised version needs a step that upgrades older saves. From the first public release on, that is a promise to players.
 
 In Godot, `SlagfallSim` has three functions for this. Each takes a path such as `user://run.save`, and gives an empty text when it worked.
 

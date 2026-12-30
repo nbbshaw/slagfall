@@ -11,7 +11,7 @@ use crate::{
 const BUILD: &str = "test";
 
 fn load(text: &str) -> Result<Sim, LoadError> {
-    Sim::load(text, BUILD).map(|(sim, land)| {
+    Sim::load(text).map(|(sim, land)| {
         assert_eq!(land, land_of(&sim));
         sim
     })
@@ -88,11 +88,14 @@ fn damage_is_noticed_wherever_it_is_cut_or_changed() {
 }
 
 #[test]
-fn other_builds_versions_and_land_are_told_apart_from_damage() {
+fn other_versions_and_land_are_told_apart_from_damage() {
     let sim = start();
     let text = sim.save(BUILD, Land::Flat);
     let other = |result| matches!(result, Err(LoadError::OtherVersion(_)));
-    assert!(other(Sim::load(&text, "next").map(|_| ())));
+    assert_eq!(
+        load(&text.replace("\"build\":\"test\"", "\"build\":\"older\"")),
+        Ok(start())
+    );
 
     let mut elsewhere = body(&sim);
     elsewhere["core"]["state"]["land"] = "generated".into();
@@ -106,11 +109,60 @@ fn other_builds_versions_and_land_are_told_apart_from_damage() {
         load(&with_header(&newer.to_string(), BUILD)).map(|_| ())
     ));
 
+    let mut before = body(&sim);
+    before.as_object_mut().unwrap().remove("crews");
+    assert!(other(
+        load(&with_header(&before.to_string(), BUILD)).map(|_| ())
+    ));
+
     let mut unknown = body(&sim);
     unknown["trains"] = unknown["crews"].clone();
     assert!(other(
         load(&with_header(&unknown.to_string(), BUILD)).map(|_| ())
     ));
+}
+
+/// One wrong number of the clock at a time, because random edits seldom find these.
+#[test]
+fn a_clock_that_cannot_be_is_refused() {
+    let Replay { mut rules, .. } = recordings().next().unwrap();
+    // A calm after a hard fall is longer than everything before it, but no fall here is hard.
+    rules.phases.hard_fall_seconds = 3600;
+    rules.pad.damage_per_size = 0;
+    rules.crews.damage_per_size = 0;
+    rules.shields.damage_per_size = 0;
+    let mut sim = Sim::new(1, rules, Region::flat()).unwrap();
+    let refused = |save: &Value| load(&with_header(&save.to_string(), BUILD)).is_err();
+
+    // Some way into the calm, so that the step fits it even if the calm is a little off.
+    for _ in 0..10 {
+        sim.advance();
+    }
+    let good = body(&sim);
+    assert!(!refused(&good));
+    for change in [-1, 1] {
+        let mut save = good.clone();
+        let ends = &mut save["clock"]["state"]["phase_ends"];
+        *ends = (ends.as_i64().unwrap() + change).into();
+        assert!(refused(&save), "the calm ends {change} steps late");
+    }
+    let hard = |sim: &Sim| {
+        let mut save = body(sim);
+        let hard_fall = &mut save["clock"]["state"]["hard_fall"];
+        assert_eq!(*hard_fall, false);
+        *hard_fall = true.into();
+        save
+    };
+    while sim.clock.phase == Phase::Calm {
+        sim.advance();
+    }
+    assert!(refused(&hard(&sim)), "a hard fall before the first");
+
+    while sim.clock.fall == 1 {
+        sim.advance();
+    }
+    assert!(!refused(&body(&sim)));
+    assert!(refused(&hard(&sim)), "a calm that began before the run");
 }
 
 #[test]

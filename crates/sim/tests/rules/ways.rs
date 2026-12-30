@@ -117,6 +117,26 @@ fn a_repair_crew_stops_when_its_shield_moves_out_of_reach() {
 }
 
 #[test]
+fn a_crew_that_seeks_shelter_goes_round_the_cliff() {
+    let mut rules = rules_with_small_slag(4);
+    rules.shields.health = 1000;
+    rules.crews.damage_per_size = 0;
+    let mut sim = sim_on_land(SEED, rules, true);
+    give(&mut sim, to(1, BEHIND_CLIFF));
+    run(&mut sim, CYCLE + WARNING_AT);
+    give(&mut sim, Order::RepairShield { crew: 1, shield: 1 });
+    // It loses its work at once, because nobody can get to the ledge.
+    let (x, y) = LEDGE;
+    give(&mut sim, Order::MoveShield { shield: 1, x, y });
+    let now = sim.snapshot();
+    assert_eq!(now.crews[0].task, TaskKind::Shelter);
+    assert!(now.crews[0].route.len() > 1, "{:?}", now.crews[0].route);
+    run(&mut sim, FALL_AT - WARNING_AT);
+    let crew = sim.snapshot().crews.swap_remove(0);
+    assert_eq!((crew.x, crew.y), (now.pad.x, now.pad.y));
+}
+
+#[test]
 fn crews_can_reach_the_pad_and_the_metal_that_is_there_from_the_start() {
     for seed in 0..40 {
         let mut sim = sim_on_land(seed, rules(), true);
