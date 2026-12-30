@@ -1,0 +1,507 @@
+{
+ "version": 1,
+ "enabled": false,
+ "pools": [
+  {
+   "speaker": "tally",
+   "event": "pad_damaged",
+   "when": {
+    "cover": "none"
+   },
+   "rank": 1,
+   "once_per_run": false,
+   "lines": [
+    "tally.pad_damaged.none.1",
+    "tally.pad_damaged.none.2"
+   ]
+  },
+  {
+   "speaker": "tally",
+   "event": "pad_damaged",
+   "when": {
+    "cover": "broken"
+   },
+   "rank": 1,
+   "once_per_run": false,
+   "lines": [
+    "tally.pad_damaged.broken.1",
+    "tally.pad_damaged.broken.2"
+   ]
+  },
+  {
+   "speaker": "tally",
+   "event": "pad_damaged",
+   "when": {
+    "cover": "setting_up"
+   },
+   "rank": 1,
+   "once_per_run": false,
+   "lines": [
+    "tally.pad_damaged.setting_up.1"
+   ]
+  },
+  {
+   "speaker": "tally",
+   "event": "pad_damaged",
+   "when": {
+    "cover": "failed"
+   },
+   "rank": 1,
+   "once_per_run": false,
+   "lines": [
+    "tally.pad_damaged.failed.1",
+    "tally.pad_damaged.failed.2"
+   ]
+  },
+  {
+   "speaker": "tally",
+   "event": "crew_hurt",
+   "when": {
+    "cover": "none"
+   },
+   "rank": 2,
+   "once_per_run": false,
+   "lines": [
+    "tally.crew_hurt.none.1",
+    "tally.crew_hurt.none.2"
+   ]
+  },
+  {
+   "speaker": "tally",
+   "event": "crew_hurt",
+   "when": {
+    "cover": "broken"
+   },
+   "rank": 2,
+   "once_per_run": false,
+   "lines": [
+    "tally.crew_hurt.broken.1"
+   ]
+  },
+  {
+   "speaker": "tally",
+   "event": "crew_hurt",
+   "when": {
+    "cover": "setting_up"
+   },
+   "rank": 2,
+   "once_per_run": false,
+   "lines": [
+    "tally.crew_hurt.setting_up.1"
+   ]
+  },
+  {
+   "speaker": "tally",
+   "event": "crew_hurt",
+   "when": {
+    "cover": "failed"
+   },
+   "rank": 2,
+   "once_per_run": false,
+   "lines": [
+    "tally.crew_hurt.failed.1"
+   ]
+  },
+  {
+   "speaker": "tally",
+   "event": "crew_hurt",
+   "when": {
+    "forecast": "too_small"
+   },
+   "rank": 1,
+   "once_per_run": false,
+   "lines": [
+    "tally.crew_hurt.too_small.1"
+   ]
+  },
+  {
+   "speaker": "tally",
+   "event": "shield_failed",
+   "when": {
+    "harm": "none"
+   },
+   "rank": 3,
+   "once_per_run": false,
+   "lines": [
+    "tally.shield_failed.none.1",
+    "tally.shield_failed.none.2"
+   ]
+  },
+  {
+   "speaker": "tally",
+   "event": "slag_cooled",
+   "when": {
+    "left": "most"
+   },
+   "rank": 4,
+   "once_per_run": false,
+   "lines": [
+    "tally.slag_cooled.most.1"
+   ]
+  },
+  {
+   "speaker": "tally",
+   "event": "nothing_lost",
+   "when": {},
+   "rank": 6,
+   "once_per_run": true,
+   "lines": [
+    "tally.nothing_lost.1"
+   ],
+   "from_fall": 2
+  },
+  {
+   "speaker": "tally",
+   "event": "death",
+   "when": {},
+   "rank": 0,
+   "once_per_run": false,
+   "lines": [
+    "tally.death.1"
+   ]
+  },
+  {
+   "speaker": "tally",
+   "event": "run_ended",
+   "when": {
+    "outcome": "pad_lost"
+   },
+   "rank": 0,
+   "once_per_run": false,
+   "lines": [
+    "tally.run_ended.pad_lost.1"
+   ]
+  },
+  {
+   "speaker": "tally",
+   "event": "run_ended",
+   "when": {
+    "outcome": "survived"
+   },
+   "rank": 0,
+   "once_per_run": false,
+   "lines": [
+    "tally.run_ended.survived.1"
+   ]
+  },
+  {
+   "speaker": "tally",
+   "event": "run_opened",
+   "when": {},
+   "rank": 0,
+   "once_per_run": true,
+   "lines": [
+    "tally.run_opened.1"
+   ]
+  },
+  {
+   "speaker": "tally",
+   "event": "first_report",
+   "when": {
+    "harm": "none"
+   },
+   "rank": 0,
+   "once_per_run": true,
+   "lines": [
+    "tally.first_report.none.1"
+   ]
+  },
+  {
+   "speaker": "tally",
+   "event": "first_report",
+   "when": {
+    "harm": "damage"
+   },
+   "rank": 0,
+   "once_per_run": true,
+   "lines": [
+    "tally.first_report.damage.1"
+   ]
+  },
+  {
+   "speaker": "tally",
+   "event": "first_report",
+   "when": {
+    "harm": "crew_hurt"
+   },
+   "rank": 0,
+   "once_per_run": true,
+   "lines": [
+    "tally.first_report.crew_hurt.1"
+   ]
+  },
+  {
+   "speaker": "anvil",
+   "event": "ordered_move",
+   "when": {},
+   "rank": 5,
+   "once_per_run": false,
+   "lines": [
+    "anvil.ordered_move.1",
+    "anvil.ordered_move.2"
+   ]
+  },
+  {
+   "speaker": "anvil",
+   "event": "ordered_gather",
+   "when": {},
+   "rank": 5,
+   "once_per_run": false,
+   "lines": [
+    "anvil.ordered_gather.1",
+    "anvil.ordered_gather.2"
+   ]
+  },
+  {
+   "speaker": "anvil",
+   "event": "ordered_shelter",
+   "when": {},
+   "rank": 5,
+   "once_per_run": false,
+   "lines": [
+    "anvil.ordered_shelter.1",
+    "anvil.ordered_shelter.2"
+   ]
+  },
+  {
+   "speaker": "anvil",
+   "event": "ordered_repair",
+   "when": {},
+   "rank": 5,
+   "once_per_run": false,
+   "lines": [
+    "anvil.ordered_repair.1",
+    "anvil.ordered_repair.2"
+   ]
+  },
+  {
+   "speaker": "anvil",
+   "event": "crew_hurt",
+   "when": {
+    "down": "no"
+   },
+   "rank": 5,
+   "once_per_run": false,
+   "lines": [
+    "anvil.crew_hurt.standing.1",
+    "anvil.crew_hurt.standing.2"
+   ]
+  },
+  {
+   "speaker": "anvil",
+   "event": "crew_hurt",
+   "when": {
+    "down": "yes"
+   },
+   "rank": 5,
+   "once_per_run": false,
+   "lines": [
+    "anvil.crew_hurt.down.1",
+    "anvil.crew_hurt.down.2"
+   ]
+  },
+  {
+   "speaker": "anvil",
+   "event": "crew_saved",
+   "when": {},
+   "rank": 5,
+   "once_per_run": false,
+   "lines": [
+    "anvil.crew_saved.1",
+    "anvil.crew_saved.2"
+   ]
+  },
+  {
+   "speaker": "anvil",
+   "event": "crew_recovered",
+   "when": {},
+   "rank": 5,
+   "once_per_run": false,
+   "lines": [
+    "anvil.crew_recovered.1"
+   ]
+  },
+  {
+   "speaker": "bellows",
+   "event": "ordered_move",
+   "when": {},
+   "rank": 5,
+   "once_per_run": false,
+   "lines": [
+    "bellows.ordered_move.1",
+    "bellows.ordered_move.2"
+   ]
+  },
+  {
+   "speaker": "bellows",
+   "event": "ordered_gather",
+   "when": {},
+   "rank": 5,
+   "once_per_run": false,
+   "lines": [
+    "bellows.ordered_gather.1",
+    "bellows.ordered_gather.2"
+   ]
+  },
+  {
+   "speaker": "bellows",
+   "event": "ordered_shelter",
+   "when": {},
+   "rank": 5,
+   "once_per_run": false,
+   "lines": [
+    "bellows.ordered_shelter.1",
+    "bellows.ordered_shelter.2"
+   ]
+  },
+  {
+   "speaker": "bellows",
+   "event": "ordered_repair",
+   "when": {},
+   "rank": 5,
+   "once_per_run": false,
+   "lines": [
+    "bellows.ordered_repair.1",
+    "bellows.ordered_repair.2"
+   ]
+  },
+  {
+   "speaker": "bellows",
+   "event": "crew_hurt",
+   "when": {
+    "down": "no"
+   },
+   "rank": 5,
+   "once_per_run": false,
+   "lines": [
+    "bellows.crew_hurt.standing.1",
+    "bellows.crew_hurt.standing.2"
+   ]
+  },
+  {
+   "speaker": "bellows",
+   "event": "crew_hurt",
+   "when": {
+    "down": "yes"
+   },
+   "rank": 5,
+   "once_per_run": false,
+   "lines": [
+    "bellows.crew_hurt.down.1",
+    "bellows.crew_hurt.down.2"
+   ]
+  },
+  {
+   "speaker": "bellows",
+   "event": "crew_saved",
+   "when": {},
+   "rank": 5,
+   "once_per_run": false,
+   "lines": [
+    "bellows.crew_saved.1",
+    "bellows.crew_saved.2"
+   ]
+  },
+  {
+   "speaker": "bellows",
+   "event": "crew_recovered",
+   "when": {},
+   "rank": 5,
+   "once_per_run": false,
+   "lines": [
+    "bellows.crew_recovered.1"
+   ]
+  },
+  {
+   "speaker": "crucible",
+   "event": "ordered_move",
+   "when": {},
+   "rank": 5,
+   "once_per_run": false,
+   "lines": [
+    "crucible.ordered_move.1",
+    "crucible.ordered_move.2"
+   ]
+  },
+  {
+   "speaker": "crucible",
+   "event": "ordered_gather",
+   "when": {},
+   "rank": 5,
+   "once_per_run": false,
+   "lines": [
+    "crucible.ordered_gather.1",
+    "crucible.ordered_gather.2"
+   ]
+  },
+  {
+   "speaker": "crucible",
+   "event": "ordered_shelter",
+   "when": {},
+   "rank": 5,
+   "once_per_run": false,
+   "lines": [
+    "crucible.ordered_shelter.1",
+    "crucible.ordered_shelter.2"
+   ]
+  },
+  {
+   "speaker": "crucible",
+   "event": "ordered_repair",
+   "when": {},
+   "rank": 5,
+   "once_per_run": false,
+   "lines": [
+    "crucible.ordered_repair.1",
+    "crucible.ordered_repair.2"
+   ]
+  },
+  {
+   "speaker": "crucible",
+   "event": "crew_hurt",
+   "when": {
+    "down": "no"
+   },
+   "rank": 5,
+   "once_per_run": false,
+   "lines": [
+    "crucible.crew_hurt.standing.1",
+    "crucible.crew_hurt.standing.2"
+   ]
+  },
+  {
+   "speaker": "crucible",
+   "event": "crew_hurt",
+   "when": {
+    "down": "yes"
+   },
+   "rank": 5,
+   "once_per_run": false,
+   "lines": [
+    "crucible.crew_hurt.down.1",
+    "crucible.crew_hurt.down.2"
+   ]
+  },
+  {
+   "speaker": "crucible",
+   "event": "crew_saved",
+   "when": {},
+   "rank": 5,
+   "once_per_run": false,
+   "lines": [
+    "crucible.crew_saved.1",
+    "crucible.crew_saved.2"
+   ]
+  },
+  {
+   "speaker": "crucible",
+   "event": "crew_recovered",
+   "when": {},
+   "rank": 5,
+   "once_per_run": false,
+   "lines": [
+    "crucible.crew_recovered.1"
+   ]
+  }
+ ]
+}

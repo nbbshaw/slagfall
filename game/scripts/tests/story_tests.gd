@@ -1,0 +1,346 @@
+extends SceneTree
+## Checks the story lines, how they are chosen, and what the player sees of them.
+## Run: godot --headless --path game --script res://scripts/tests/story_tests.gd
+
+const BLANKS: Array[String] = ["crew", "seconds", "amount", "name"]
+## The longest line that fits, in letters. Crew replies hang over the map, so they are short.
+const LONGEST_REPLY := 40
+const LONGEST_CLAIM := 100
+
+var _failed := 0
+var _rules: Dictionary
+var _sim: FakeLink
+var _reader: StoryReader
+var _above: Label
+var _below: Label
+var _crew: Node3D
+var _replies: Array[String] = []
+
+
+## Lets a test send any event.
+class FakeLink:
+	extends SimLink
+	func steps_per_second() -> int: return 10
+	func snapshot() -> Dictionary:
+		return {"crews": [{"id": 1, "name": "Anvil"}, {"id": 2, "name": "Bellows"}, {"id": 9, "name": "Tongs"}]}
+	func hear(type: String, fields := {}) -> void:
+		event_received.emit({"type": type, "step": 100}.merged(fields, true))
+	func phase(name: String, fall: int) -> void:
+		hear("phase_started", {"phase": name, "fall": fall, "ends_at_step": 0})
+
+
+## Counts errors, so that a broken script cannot pass by stopping early.
+class ErrorCounter:
+	extends Logger
+	var count := 0
+	func _log_error(_function: String, _file: String, _line: int, _code: String, _rationale: String,
+			_editor_notify: bool, _error_type: int, _backtraces: Array[ScriptBacktrace]) -> void:
+		count += 1
+
+
+func _initialize() -> void:
+	var errors := ErrorCounter.new()
+	OS.add_logger(errors)
+	await process_frame
+	_rules = JSON.parse_string(FileAccess.get_file_as_string(StoryLines.FILE))
+	_test_switched_off()
+	StoryLines.load_words()
+	_test_files()
+	_test_no_repeats()
+	_test_blanks_and_ties()
+	_set_up_reader()
+	_test_first_fall()
+	_test_claims()
+	_test_late_claims()
+	_test_run_end()
+	_test_crew_replies()
+	await _test_replies_wait_while_paused()
+	_test_languages()
+	_test_real_run()
+	_check(errors.count == 0, "no errors, not %d" % errors.count)
+	print("Failed story checks: %d" % _failed)
+	quit(1 if _failed else 0)
+
+
+func _test_switched_off() -> void:
+	_check(not StoryLines.from_file().enabled, "the story is off until the fall loop passes its fun test")
+	var sim := FakeLink.new()
+	var reader := StoryReader.new()
+	reader.below_report = Label.new()
+	reader.watch(sim)
+	_check(not reader.below_report.visible, "its label stays hidden while it is off")
+	_check(sim.event_received.get_connections().is_empty(), "it listens to nothing while it is off")
+	_check(tr("tally.run_opened.1") == "tally.run_opened.1", "it loads no words while it is off")
+	reader.below_report.free()
+	reader.free()
+	sim.free()
+
+
+func _test_files() -> void:
+	var words := {}
+	var file := FileAccess.open("res://text/voices.csv", FileAccess.READ)
+	_check(file.get_csv_line().slice(0, 2) == PackedStringArray(["keys", "en"]), "the words start with keys and English")
+	while not file.eof_reached():
+		var row := file.get_csv_line()
+		if row.size() < 2:
+			continue
+		_check(row[0] not in words, "%s is there once" % row[0])
+		words[row[0]] = row[1]
+	var used := {}
+	for pool: Dictionary in _rules.pools:
+		for key: String in pool.lines:
+			used[key] = true
+			_check(key in words, "%s has words" % key)
+			_check(tr(key) == words.get(key), "%s reaches the game unharmed" % key)
+	var blank := RegEx.create_from_string("\\{(.*?)\\}")
+	for key: String in words:
+		_check(key in used, "%s belongs to a moment" % key)
+		var longest := LONGEST_CLAIM if key.begins_with("tally.") else LONGEST_REPLY
+		_check(words[key].length() <= longest, "%s fits in %d letters" % [key, longest])
+		for found in blank.search_all(words[key]):
+			_check(found.get_string(1) in BLANKS, "%s only has blanks that the game fills" % key)
+
+
+func _test_no_repeats() -> void:
+	var lines := StoryLines.new({"pools": [_pool("a", 1, ["x", "y", "z"])]})
+	var last := ""
+	for turn in 20:
+		var seen := {}
+		for count in 3:
+			var key: String = lines.pick([_moment("a")], 1).key
+			_check(key != last, "no line comes twice in a row")
+			last = key
+			seen[key] = true
+		_check(seen.size() == 3, "every line is used before one comes back")
+	lines = StoryLines.new({"pools": [_pool("a", 1, ["x"]).merged({"once_per_run": true, "from_fall": 2})]})
+	_check(lines.pick([_moment("a")], 1).is_empty(), "a line can wait for a later fall")
+	_check(lines.pick([_moment("a")], 2).key == "x", "and then be said")
+	_check(lines.pick([_moment("a")], 3).is_empty(), "but only once in a run")
+	lines.start_run()
+	_check(lines.pick([_moment("a")], 3).key == "x", "and again in the next run")
+
+
+func _test_blanks_and_ties() -> void:
+	var seconds := "tally.pad_damaged.setting_up.1"
+	var lines := StoryLines.new({"pools": [
+		_pool("a", 1, [seconds]), _pool("b", 2, ["first"]), _pool("c", 2, ["second"])]})
+	_check(lines.pick([_moment("c"), _moment("b"), _moment("a")], 1).key == "first",
+			"a line with an unknown number is passed over, and a tie goes to the first in the file")
+	var line := lines.pick([_moment("b"), _moment("a", {"seconds": 4})], 1)
+	_check(line.key == seconds, "the lowest rank wins")
+	_check("was 4 s from ready" in StoryLines.words(line), "blanks are filled in")
+
+
+func _set_up_reader() -> void:
+	_sim = FakeLink.new()
+	_reader = StoryReader.new()
+	_above = Label.new()
+	_below = Label.new()
+	_crew = Node3D.new()
+	for node: Node in [_sim, _reader, _above, _below, _crew]:
+		root.add_child(node)
+	_reader.above_report = _above
+	_reader.below_report = _below
+	_reader.crew_node = func(_id: int) -> Node3D: return _crew
+	_reader.crew_replied.connect(func(_id: int, text: String) -> void: _replies.append(text))
+	_reader.watch(_sim, StoryLines.new(_rules.merged({"enabled": true}, true)))
+
+
+func _test_first_fall() -> void:
+	_sim.started.emit(1)
+	_check("one kettle" in _above.text and _above.visible, "a run opens with a line")
+	_order("move")
+	_check(not _above.visible, "which goes at the first order")
+	for harm: Array in [["", "Everyone is here. I counted"], ["shield_failed", "lost some paint"], ["crew_hurt", "injuries"]]:
+		_sim.started.emit(1)
+		_sim.phase("warning", 1)
+		_check(not _above.visible, "or at the first warning")
+		if harm[0] == "crew_hurt":
+			_hurt_crew(1, 50)
+		elif harm[0] != "":
+			_sim.hear(harm[0], {"shield": 1})
+		_sim.phase("salvage", 1)
+		_check(harm[1] in _above.text, "the first report fits what happened: " + _above.text)
+		_check(not _below.visible, "and has no claim")
+		_sim.phase("calm", 2)
+		_check(not _below.visible, "nor a late one")
+
+
+func _test_claims() -> void:
+	_start_fall()
+	_sim.hear("shield_placed", {"shield": 1, "ready_at_step": 131})
+	_hurt_crew(1, 50)
+	_sim.hear("pad_damaged", {"zone": 1, "size": 1, "cover": "setting_up", "shield": 1})
+	_check(not _below.visible, "a claim waits for the report")
+	_sim.phase("salvage", 2)
+	_check(_below.text == "Claim: landing pad. Cause: the shield was 4 s from ready. The slag was on time.",
+			"the pad comes before a crew, with the real cause: " + _below.text)
+	_sim.phase("calm", 3)
+	_check("landing pad" in _below.text, "one fall gets one claim")
+	_sim.phase("warning", 3)
+	_check(not _below.visible, "a warning clears it away")
+
+	_start_fall()
+	_sim.hear("zone_forecast", {"zone": 1, "likely_size": 1})
+	_hurt_crew(1, 50, 2)
+	_sim.phase("salvage", 2)
+	_check(_below.text.begins_with("Claim: injuries, Anvil.") and "forecast was mine" in _below.text,
+			"Tally owns up to a wrong forecast: " + _below.text)
+
+	_start_fall()
+	_sim.hear("shield_failed", {"shield": 1})
+	_sim.phase("salvage", 2)
+	_check("one shield" in _below.text, "a broken shield alone is a claim")
+
+
+func _test_late_claims() -> void:
+	for metal: Array in [[5, 4, "Claim: 5 rare metal"], [4, 5, "Nothing to claim"]]:
+		_start_fall()
+		_sim.hear("slag_landed", {"pile": 7})
+		_sim.hear("metal_gathered", {"crew": 1, "pile": 7, "metal": 0, "rare_metal": metal[1]})
+		_sim.hear("metal_gathered", {"crew": 1, "pile": 2, "metal": 0, "rare_metal": 50})
+		_sim.phase("salvage", 2)
+		_check(not _below.visible, "it is too early to say what will be lost")
+		_sim.hear("slag_cooled", {"pile": 7, "heat": 0, "rare_metal": 0, "rare_metal_lost": metal[0]})
+		_sim.phase("calm", 3)
+		_check(metal[2] in _below.text, "cooling took %d of 9: %s" % [metal[0], _below.text])
+	_start_fall()
+	_sim.hear("slag_landed", {"pile": 7})
+	_sim.hear("slag_landed", {"pile": 8})
+	_sim.hear("metal_gathered", {"crew": 1, "pile": 7, "metal": 0, "rare_metal": 9})
+	_sim.hear("slag_cooled", {"pile": 8, "heat": 0, "rare_metal": 0, "rare_metal_lost": 6})
+	_sim.phase("calm", 3)
+	_check("Nothing to claim" in _below.text, "metal gathered before it cools counts as saved")
+
+
+func _test_run_end() -> void:
+	for end: Array in [["pad_lost", "I have counted twice"], ["survived", "I am deleting it"]]:
+		_start_fall()
+		_hurt_crew(1, 50)
+		_sim.phase("salvage", 2)
+		_sim.hear("run_ended", {"outcome": end[0], "fall": 2})
+		_check(end[1] in _below.text, "the end replaces every other line: " + _below.text)
+
+
+func _test_crew_replies() -> void:
+	_start_fall()
+	for task: String in ["move", "gather", "shelter", "repair_pad", "repair_shield"]:
+		_check(_reply_to(_order.bind(task)) != "", "a crew answers the order to " + task)
+	_check(_labels().size() == 1, "a new reply takes the place of the last")
+	_check(_reply_to(_sim.hear.bind("crew_ordered", {"crew": 9, "task": "move"})) == "",
+			"a crew without lines stays silent")
+	_check(_reply_to(_sim.hear.bind("crew_saved", {"crew": 1, "reason": "shelter"})) == "",
+			"a sheltering crew does not thank a shield")
+	var second := _sim.hear.bind("crew_saved", {"crew": 2, "reason": "shield"})
+	_check(_reply_to(second) == "" and _labels().size() == 1, "nor does good news talk over another crew")
+	_sim.started.emit(1)
+	_check(_reply_to(_sim.hear.bind("crew_saved", {"crew": 1, "reason": "shield"})) != "", "a saved crew does")
+	_check(_reply_to(_sim.hear.bind("crew_saved", {"crew": 1, "reason": "shield"})) == "", "once in each fall")
+	var recovered := _sim.hear.bind("crew_recovered", {"crew": 1, "rare_metal_paid": 0})
+	_check(_reply_to(_hurt_crew.bind(1, 50)) in _words("anvil", "crew_hurt", "no"), "a standing crew says so")
+	_check(_reply_to(recovered) == "", "healing scratches is not news")
+	_check(_reply_to(_hurt_crew.bind(1, 0)) in _words("anvil", "crew_hurt", "yes"), "a crew that is down says so")
+	_check(_reply_to(recovered) == "Anvil's up. Where were we?", "coming back is news")
+
+
+func _test_replies_wait_while_paused() -> void:
+	_sim.pace_changed.emit(true, 1)
+	var timer: Timer = _labels()[0].get_child(0)
+	var left := timer.time_left
+	for frame in 5:
+		await process_frame
+	_check(timer.time_left == left, "a reply stays while the game is paused")
+	_sim.pace_changed.emit(false, 1)
+	_check(not timer.paused, "and its time runs on afterwards")
+	timer.timeout.emit()
+	await process_frame
+	_check(_labels().is_empty(), "then it goes")
+	_order("move")
+	_sim.started.emit(1)
+	await process_frame
+	_check(_labels().is_empty(), "a new run starts without old replies")
+
+
+func _test_languages() -> void:
+	var other := Translation.new()
+	other.locale = "de"
+	other.add_message("tally.run_opened.1", "Alle da.")
+	TranslationServer.add_translation(other)
+	var before := TranslationServer.get_locale()
+	_sim.started.emit(1)
+	TranslationServer.set_locale("de")
+	root.propagate_notification(Node.NOTIFICATION_TRANSLATION_CHANGED)
+	_check(_above.text == "Alle da.", "a line on screen changes with the language, not " + _above.text)
+	_check(tr("tally.death.1").begins_with("Claim:"), "a line without a translation is in English")
+	TranslationServer.set_locale(before)
+	TranslationServer.remove_translation(other)
+
+
+## Plays whole runs on the real simulation, to catch events that are not as expected here.
+func _test_real_run() -> void:
+	var sim := SimLink.new()
+	root.add_child(sim)
+	sim.set_process(false)
+	_reader.watch(sim, StoryLines.new(_rules.merged({"enabled": true}, true)))
+	var said := {}
+	for run_seed in 5:
+		_check(sim.start(run_seed) == "", "the real simulation starts")
+		while sim.snapshot().outcome == null:
+			var now := sim.snapshot()
+			for crew: Dictionary in now.crews:
+				if crew.health > 0 and not now.piles.is_empty():
+					sim.send({"type": "gather", "crew": crew.id, "pile": now.piles[-1].id})
+			for step in 100:
+				sim._report(sim._sim.advance(1))
+				for label: Label in [_above, _below]:
+					if label.visible:
+						said[label.text] = true
+						_check("{" not in label.text and label.text != "", "a finished line: " + label.text)
+		_check(_below.visible, "the run ends with a line")
+	_check(said.size() > 5, "real runs give Tally something to say, not just %s" % [said.keys()])
+	print("Tally said:\n  " + "\n  ".join(said.keys()))
+	sim.queue_free()
+
+
+func _start_fall() -> void:
+	_sim.started.emit(1)
+	_sim.phase("warning", 2)
+
+
+func _order(task: String) -> void:
+	_sim.hear("crew_ordered", {"crew": 1, "task": task})
+
+
+func _hurt_crew(crew: int, health: int, size := 1) -> void:
+	_sim.hear("crew_hurt", {"crew": crew, "zone": 1, "size": size, "health": health, "cover": "none", "shield": null})
+
+
+func _reply_to(happening: Callable) -> String:
+	_replies.clear()
+	happening.call()
+	return _replies[0] if _replies.size() == 1 else ""
+
+
+func _words(speaker: String, event: String, down: String) -> Array:
+	for pool: Dictionary in _rules.pools:
+		if pool.speaker == speaker and pool.event == event and pool.when.get("down") == down:
+			return pool.lines.map(func(key: String) -> String: return tr(key))
+	return []
+
+
+func _labels() -> Array[Node]:
+	return _crew.get_children().filter(func(label: Node) -> bool: return not label.is_queued_for_deletion())
+
+
+func _pool(event: String, rank: int, lines: Array) -> Dictionary:
+	return {"speaker": "tally", "event": event, "rank": rank, "lines": lines}
+
+
+func _moment(event: String, blanks := {}) -> Dictionary:
+	return {"speaker": "tally", "event": event, "facts": {}, "blanks": blanks}
+
+
+func _check(ok: bool, what: String) -> void:
+	if not ok:
+		_failed += 1
+		printerr("FAILED: " + what)
