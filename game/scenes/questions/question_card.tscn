@@ -1,0 +1,65 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/questions/question_card.gd" id="question_card"]
+
+[node name="QuestionCard" type="PanelContainer"]
+script = ExtResource("question_card")
+
+[node name="Lines" type="VBoxContainer" parent="."]
+layout_mode = 2
+custom_minimum_size = Vector2(280, 0)
+mouse_filter = 2
+
+[node name="Head" type="HBoxContainer" parent="Lines"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="QuestionTitle" type="Label" parent="Lines/Head"]
+unique_name_in_owner = true
+layout_mode = 2
+accessibility_live = 1
+size_flags_horizontal = 3
+autowrap_mode = 3
+theme_type_variation = &"TitleLabel"
+
+[node name="QuestionFold" type="Button" parent="Lines/Head"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(96, 48)
+focus_mode = 3
+size_flags_horizontal = 0
+size_flags_vertical = 0
+text = "questions.close"
+
+[node name="QuestionBody" type="VBoxContainer" parent="Lines"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+
+[node name="QuestionText" type="Label" parent="Lines/QuestionBody"]
+unique_name_in_owner = true
+layout_mode = 2
+accessibility_live = 1
+autowrap_mode = 3
+
+[node name="Stake" type="Button" parent="Lines/QuestionBody"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(0, 48)
+focus_mode = 3
+autowrap_mode = 3
+
+[node name="Neither" type="Button" parent="Lines/QuestionBody"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(0, 48)
+focus_mode = 3
+autowrap_mode = 3
+text = "questions.neither"
+
+[node name="StoryOnCard" type="Label" parent="Lines/QuestionBody"]
+unique_name_in_owner = true
+layout_mode = 2
+visible = false
+autowrap_mode = 3

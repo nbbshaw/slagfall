@@ -1,0 +1,18 @@
+{
+ "file": "salvage_11.wav",
+ "description": "TrackType: Music, VocalType: Instrumental, Instrumental cinematic science fiction game soundtrack, felt piano, solo cello, warm analog synthesizers, deep low strings, struck metal percussion, high quality, wide stereo, cheerful and fast, bright major key, playful plucked strings and marimba over a bouncing funky bass, light metal percussion and handclaps, catchy lead melody, an exciting treasure hunt against the clock, full band playing throughout, full energy from the first second, constant intensity, no intro, no outro, 126 BPM, F major",
+ "model": "stable-audio-3-medium",
+ "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+ "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+ "seed": 1391,
+ "settings": {
+  "steps": 8,
+  "cfg": 1.0,
+  "dit_precision": "w8a8",
+  "decoder": "same-l",
+  "decoder_precision": "w8a8",
+  "seconds": 120
+ },
+ "model_licence": "Stability AI Community License",
+ "edited": "art-source/audio/prepare_track.py salvage_11.flac salvage -18 --start 68 --loop 45.714"
+}

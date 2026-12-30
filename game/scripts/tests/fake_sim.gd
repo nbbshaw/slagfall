@@ -123,7 +123,7 @@ func advance(count: int) -> Array:
 
 
 func _crew(id: int, x: int) -> Dictionary:
-	return {"id": id, "name": ["Anvil", "Bellows", "Crucible"][id - 1], "x": x, "y": 9500, "target_x": x,
+	return {"id": id, "name": ["Flint", "Ember", "Rook"][id - 1], "x": x, "y": 9500, "target_x": x,
 			"target_y": 9500, "task": "idle", "can_be_treated": false, "health": 100, "max_health": 100}
 
 

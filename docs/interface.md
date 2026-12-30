@@ -12,6 +12,7 @@ The game shows one screen at a time. `game/scenes/main.tscn` only switches betwe
 | Placing, repairing and removing buildings. A new kind needs its name in `game/text/buildings.csv`, as `buildings.kind.<kind>` | `game/scenes/buildings/`, `game/scripts/buildings/` |
 | What everything that is put on the map shares: the preview, the second tap, the row of words | `game/scripts/placing/` |
 | Hints for new players | `game/scenes/hints/`, `game/scripts/hints/` |
+| The card for the audit, a bet offered during calm. The house vote has no card. Off with `game/data/questions.json`, and never in a player's first run | `game/scenes/questions/`, `game/scripts/questions/` |
 | Scouting: ground nobody has seen, and what is hidden there. Off in `game/data/scouting.json` | `game/scenes/scouting/`, `game/scripts/scouting/` |
 | Playing by keyboard, changing keys | `game/scenes/keys/`, `game/scripts/keys/` |
 | Words | `game/text/` |
@@ -65,7 +66,7 @@ Here, controls use the normal focus mode "All", so that arrow keys and Tab reach
 
 ## The menu
 
-`Main.with_menu` decides whether the game starts on the menu, and whether More has buttons for the settings and the menu. It is off for the first playtests.
+`Main.with_menu` decides whether the game starts on the menu, and whether More has buttons for the settings and the menu. It is on. Most tests start without it: see `starts_on_menu` in `screen_test.gd`. New run starts a run at once on a random map, unless a saved run would be lost: then the player presses Start, which asks first.
 
 A page that lies on top of a screen inherits `overlay_screen.tscn`, which has the title, the Back button, scrolling and Android's back button. Put its controls in `%Content`.
 
