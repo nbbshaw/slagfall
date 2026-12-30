@@ -21,7 +21,6 @@ func _initialize() -> void:
 	_check_slag(snapshot)
 	await _check_wind()
 	await _check_variety(snapshot)
-	_check_far(snapshot)
 	_check_new_run(snapshot)
 	_places.queue_free()
 	# The audio thread needs a moment to let go of what was playing.
@@ -52,7 +51,6 @@ func _check_files() -> void:
 	used.append_array(PlaceSound.WORK.values())
 	for land in PlaceSound.LANDS:
 		used.append("wind_" + land)
-		used.append_array(PlaceSound.LANDS[land])
 	for sound in PlaceSound._versions:
 		_check(sound in used, "%s is used" % sound)
 	for sound in used:
@@ -168,7 +166,7 @@ func _check_wind() -> void:
 
 ## Over ten minutes the wind and pad change to other versions, and stay as loud while they do.
 func _check_variety(snapshot: Dictionary) -> void:
-	_places.follow(_with_crew(snapshot, {"task": "idle"}).merged({"phase": "calm"}, true))
+	_places.follow(_with_crew(snapshot, {"task": "idle"}))
 	await _settle()
 	for key: String in ["wind", "pad_hum"]:
 		var heard := {}
@@ -192,20 +190,6 @@ func _check_variety(snapshot: Dictionary) -> void:
 	for last in range(1, 5):
 		for turn in 20:
 			_check(PlaceSound._other_version("wind_open", last) != last, "a version never follows itself")
-
-
-func _check_far(snapshot: Dictionary) -> void:
-	var calm := snapshot.merged({"phase": "calm"}, true)
-	_places.follow(calm)
-	_places._process(PlaceSound.LONGEST_QUIET)
-	_check(_places._far.playing, "something is heard far off in a calm")
-	for phase: String in ["warning", "fall", "salvage"]:
-		_places.follow(calm)
-		_places._play_far()
-		_places.follow(snapshot.merged({"phase": phase}, true))
-		_check(not _places._far.playing, "a far sound stops for the %s phase" % phase)
-		_places._process(PlaceSound.LONGEST_QUIET)
-		_check(not _places._far.playing, "and none starts in it")
 
 
 func _check_new_run(snapshot: Dictionary) -> void:

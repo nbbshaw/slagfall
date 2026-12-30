@@ -10,16 +10,8 @@ extends Node3D
 
 const PLACES_BUS := &"Places"
 const FOLDER := "res://audio/places/"
-## Every kind of land that has a wind of its own, and what is heard far off there.
-const LANDS: Dictionary[String, Array] = {
-	"open": ["far_creak", "far_whistle", "far_cable"],
-	"canyon": ["far_stones", "far_whistle", "far_creak"],
-	"glass": ["far_shards", "far_whistle"],
-	"sea": ["far_bubbles", "far_creak"],
-	"fungus": ["far_croaks", "far_creak"],
-	"ice": ["far_ice", "far_whistle"],
-	"ruin": ["far_creak", "far_cable", "far_stones"],
-}
+## Every kind of land that has a wind of its own.
+const LANDS: Array[String] = ["open", "canyon", "glass", "sea", "fungus", "ice", "ruin"]
 ## The sound of each crew task that is done in one place.
 const WORK: Dictionary[String, String] = {
 	"gather": "work_gather",
@@ -46,9 +38,6 @@ const FADE_SECONDS := 1.5
 const SHORTEST_STAY := 45.0
 const LONGEST_STAY := 90.0
 const DRIFT_SECONDS := 8.0
-## Seconds between two far-off sounds.
-const SHORTEST_QUIET := 14.0
-const LONGEST_QUIET := 40.0
 
 
 class Loop:
@@ -77,11 +66,6 @@ var land := "open":
 var _loops: Dictionary[String, Loop] = {}
 ## Loops that have been replaced or have ended, and are fading out.
 var _leaving: Array[Loop] = []
-var _far := AudioStreamPlayer.new()
-var _last_far := ""
-var _quiet_left := LONGEST_QUIET
-## Far sounds are heard only in a calm. At any other time players listen for danger.
-var _calm := false
 var _paused := false
 
 ## How many versions each sound has. Counted once, because a phone reads folders slowly.
@@ -91,8 +75,6 @@ static var _versions: Dictionary[String, int] = {}
 func _ready() -> void:
 	GameSound._add_bus(PLACES_BUS, null)
 	_count_versions()
-	_far.bus = PLACES_BUS
-	add_child(_far)
 
 
 ## Forgets the last run's pad and crews. The wind starts, or blows on.
@@ -102,16 +84,12 @@ func clear() -> void:
 			_loops[key].player.queue_free()
 			_loops.erase(key)
 	_paused = false
-	_calm = false
 	if "wind" not in _loops:
 		_play("wind", "wind_" + land)
 
 
 ## Sets the sounds from a snapshot. Giving it the same one twice changes nothing.
 func follow(snapshot: Dictionary) -> void:
-	_calm = snapshot.phase == "calm" and snapshot.outcome == null
-	if not _calm:
-		_far.stop()
 	# The place and the level of everything that should be heard now, by its key.
 	var places: Dictionary[String, Vector3] = {}
 	var levels: Dictionary[String, float] = {}
@@ -197,10 +175,6 @@ func _process(delta: float) -> void:
 		loop.stay -= delta
 		if loop.stay <= 0.0:
 			_play(key, loop.sound, 1.0, DRIFT_SECONDS)
-	if _calm and not _paused:
-		_quiet_left -= delta
-		if _quiet_left <= 0.0:
-			_play_far()
 
 
 func _fade(loop: Loop, delta: float) -> void:
@@ -256,14 +230,6 @@ func _new_place(pitch: float) -> AudioStreamPlayer3D:
 	player.panning_strength = 0.6
 	player.attenuation_filter_db = 0.0
 	return player
-
-
-func _play_far() -> void:
-	_quiet_left = randf_range(SHORTEST_QUIET, LONGEST_QUIET)
-	var choices := LANDS[land].filter(func(sound: String) -> bool: return sound != _last_far)
-	_last_far = choices.pick_random()
-	_far.stream = load("%s%s_%d.ogg" % [FOLDER, _last_far, _other_version(_last_far, 0)])
-	_far.play()
 
 
 ## A random version of a sound, but not the one that played last.

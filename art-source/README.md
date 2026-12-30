@@ -166,7 +166,7 @@ godot --headless --path game --script ../art-source/audio/check_sound.gd
 
 ### Places
 
-`audio/make_places.py` makes the background sounds, and `game/audio/place_sound.gd` plays them from the snapshot. They are quieter than the music and have their own bus, `Places`.
+`audio/make_places.py` makes the background sounds, and `game/audio/place_sound.gd` plays them from the snapshot. The music leads, so they stay at least 15 dB under it. They have their own bus, `Places`.
 
 | Sound | Heard |
 | --- | --- |
@@ -175,14 +175,13 @@ godot --headless --path game --script ../art-source/audio/check_sound.gd
 | `work_gather`, `work_repair` | Where a crew is at work. Silent while paused |
 | `shield_hum` | At a shield that protects now. Silence means that it does not |
 | `slag_hot` | At slag that still holds rare metal, quieter at each step of heat |
-| `far_*` | Now and then, far off, and only in a calm |
 
-- Everything but the wind and the far sounds gets louder as the camera comes closer. Only the closest few of each kind play.
-- Each sound has several versions, and the game picks between them. The wind and the pad also change slowly to another version every minute or so. To add a version, add a line to `LOOPS` or raise a count in `FAR`.
-- Never fill a place with steady noise, because players hear it as static. Build it from things they can recognise, such as drips, insects, creaks, engines and gusts that whistle, with gaps between them. The script stops if a sound is too much like static.
+- Everything but the wind gets louder as the camera comes closer. Only the closest few of each kind play.
+- Each sound has several versions, and the game picks between them. The wind and the pad also change slowly to another version every minute or so. To add a version, add a line to `LOOPS`.
+- Never fill a place with steady noise, because players hear it as static. Build it from things they can recognise, such as gusts that whistle, insects, bubbles, embers and engines. The script stops if a sound is too much like static.
 - Steady notes are D or A, which fit all of the music. Tunes belong to the music. A shield follows the notes of `shield_ready` instead.
 - The loops of work sites have no separate hits. Those belong to events in `game_sound.gd`, or the two sound like a mistake.
-- A far sound must never resemble an event, so none is a thud, a horn, a voice or a clear struck note.
+- Leave out lone sounds that nothing on screen explains, such as a far-off creak, a drip or a ping. Players hear them as random noise.
 - Keep the wind a little lonely. Warmth belongs to the pad and to crews.
 - After a change, import the project and run `godot --headless --path game --script ../art-source/audio/check_places.gd`.
 
