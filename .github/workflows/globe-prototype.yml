@@ -73,13 +73,20 @@ jobs:
             "$ANDROID_HOME" "$JAVA_HOME_17_X64" > ~/.config/godot/editor_settings-4.8.tres
       - name: Export
         run: |
-          mkdir -p dist/windows
+          # The editor needs the library for this machine too, or it leaves out scripts that use it.
+          cargo build --release --locked -p globe-bridge
+          mkdir -p dist/windows game/bin/linux.x86_64
+          cp target/release/libglobe.so game/bin/linux.x86_64/
+          exec > >(tee export.log) 2>&1
           "$RUNNER_TEMP/godot" --headless --path game --import
           "$RUNNER_TEMP/godot" --headless --path game --export-release "Android" ../dist/globe-android-arm64.apk
           "$RUNNER_TEMP/godot" --headless --path game --export-release "Android emulator" ../dist/globe-android-x86_64.apk
           "$RUNNER_TEMP/godot" --headless --path game --export-release "Windows" ../dist/windows/SlagfallGlobe.exe
           (cd dist/windows && zip -qr ../globe-windows.zip .)
+          sleep 1
+          if grep -E 'SCRIPT ERROR|Parse error|dynamic library not found' export.log; then exit 1; fi
           test -s dist/globe-android-arm64.apk && ls -l dist
+          unzip -l dist/globe-android-arm64.apk | grep -E 'main.gdc|libglobe.so'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { path: prototype/globe/dist/globe-android-arm64.apk, archive: false, retention-days: 14, if-no-files-found: error }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
