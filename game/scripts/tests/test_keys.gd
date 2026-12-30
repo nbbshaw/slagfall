@@ -15,7 +15,7 @@ func test_new_run_by_key() -> void:
 	_check(_camera.position == place, "the map stays still while a button has the keys")
 	await _press_key(KEY_ENTER)
 	_check(_sim.is_running(), "Enter presses the button in focus")
-	_check(not _control("Cross").visible and not _sim.paused, "and does nothing else")
+	_check(not _control("Cross").visible and _sim.waits_for_order, "and does nothing else")
 	_check(tree.root.gui_get_focus_owner() == null, "a pressed button gives the keys back")
 
 	var first := _sim._sim
@@ -32,6 +32,22 @@ func test_new_run_by_key() -> void:
 	first.state.outcome = "survived"
 	await _press_key(KEY_N)
 	_check(_sim._sim != first, "one press plays again after a run")
+
+
+func test_waiting_run_by_key() -> void:
+	_sim.make_sim = func() -> Object: return FakeSim.new()
+	_sim.start(1)
+	await _press_key(KEY_X)
+	_check(_sim.speed == 2 and _sim.waits_for_order, "a speed key does not begin a run that waits")
+	await _press_key(KEY_1)
+	_check(_sim.waits_for_order, "nor does choosing a crew")
+	await _press_key(KEY_Q)
+	_check(not _sim.waits_for_order and not _sim.paused, "the first order by key begins it")
+	_sim.start(1)
+	await _press_key(KEY_SPACE)
+	_check(not _sim.waits_for_order and not _sim.paused, "so does the pause key")
+	await _press_key(KEY_SPACE)
+	_check(_sim.paused, "which then pauses")
 
 
 func test_orders_by_key() -> void:
