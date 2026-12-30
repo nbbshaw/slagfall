@@ -27,6 +27,8 @@ var standing := false
 var _from := Vector3.ZERO
 var _to := Vector3.ZERO
 var _target := Vector3.ZERO
+## Where it turns on the way, and where it stops.
+var _corners: Array[Vector3] = []
 ## The plain shape or the finished model, by Looks.models. The other is null.
 var _figure: Node3D
 var _model: CrewModel
@@ -69,6 +71,10 @@ func update(crew: Dictionary, moved: bool) -> void:
 		_from = _to
 	_to = place
 	_target = Ground.to_world(crew.target_x, crew.target_y)
+	_corners.assign(crew.get("route", []).map(
+			func(corner: Dictionary) -> Vector3: return Ground.to_world(corner.x, corner.y)))
+	if _corners.is_empty():
+		_corners.append(_target)
 	var down: bool = crew.health == 0
 	# Out of sight under the pad while sheltered, and flat on the ground when down.
 	# Sheltered crews are all in one place, so their numbers stand side by side above it.
@@ -111,7 +117,8 @@ func draw(part_step: float) -> void:
 	_goal.visible = travelling
 	if travelling:
 		if _model != null:
-			_model.face(way)
+			var next := _corners[0] - body.position
+			_model.face(next if next.length() > 0.1 else way)
 		_path.position = body.position + way / 2.0 + Vector3.UP * HEIGHT
 		_path.rotation.y = atan2(way.x, way.z)
 		_path.scale = Vector3(0.5, 0.05, way.length())
@@ -119,7 +126,7 @@ func draw(part_step: float) -> void:
 	if _land_path != null:
 		_land_path.visible = travelling
 		if travelling:
-			_land_path.lay(body.position, _target)
+			_land_path.lay(body.position, _corners)
 
 
 func _plain_figure() -> Node3D:

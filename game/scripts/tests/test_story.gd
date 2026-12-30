@@ -2,7 +2,20 @@ extends "screen_test.gd"
 ## Where the story's lines show on the region screen. story_tests.gd checks how they are chosen.
 
 
+## The screen starts with the story off, as it ships.
+func test_off() -> void:
+	_new_paused_run()
+	_play_a_fall(1)
+	for label: String in ["StoryOpening", "StoryAbove", "StoryBelow"]:
+		_check(not _control(label).visible, label + " stays hidden while the story is off")
+	_sim.send({"type": "move_crew", "crew": 1, "x": 0, "y": 0})
+	_check(not _control("StoryReply").visible, "crews say nothing while the story is off")
+
+
 func test_lines_have_a_place() -> void:
+	var rules: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(StoryLines.FILE))
+	rules.enabled = true
+	(screen.get_node("StoryReader") as StoryReader).watch(_sim, StoryLines.new(rules))
 	_new_paused_run()
 	_check(_control("StoryOpening").is_visible_in_tree(), "a run opens with a line")
 	_sim.send({"type": "move_crew", "crew": 1, "x": 0, "y": 0})

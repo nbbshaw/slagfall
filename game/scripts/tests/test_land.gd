@@ -81,7 +81,8 @@ func test_camera() -> void:
 		for x in range(0, 257, 8):
 			_camera.look_at_ground(Vector3(x, 0, z))
 			least = minf(least, _camera.position.y - _land.height_at(_camera.position.x, _camera.position.z))
-	_check(least > 25.0, "the camera stays above the hills, not %.1f metres" % least)
+	# A shield is 16 metres high.
+	_check(least > 17.0, "the camera stays above the hills, not %.1f metres" % least)
 	_camera.go_to(Vector3(128, 0, 128))
 
 
@@ -106,7 +107,7 @@ func test_markings() -> void:
 	_check_on_land(zone, RegionView.ZONE_HEIGHT, "a landing zone")
 	_check_on_land(zone.get_child(1), RegionView.ZONE_HEIGHT, "the outline of the blast")
 	_check((zone.material_override as ShaderMaterial).next_pass != null, "a zone behind a hill still shows")
-	_sim.event_received.emit({"type": "slag_landed", "step": sim.steps, "zone": 1, "pile": 1, "x": 10300, "y": 9000, "size": 2})
+	_sim.event_received.emit({"type": "slag_landed", "step": sim.steps, "zone": 1, "x": 10300, "y": 9000, "size": 2})
 	_check_drawn_on_land(view._craters.get_child(0), LandMarking.DISC_LIFT, "a crater")
 	var shield: ShieldShape = view._shields[1]
 	_check_drawn_on_land(shield.get_child(1), LandMarking.RING_LIFT, "the edge of a shield")
@@ -129,6 +130,30 @@ func test_markings() -> void:
 				sunk += 1
 	_check(strip.size() > 40 and sunk == 0, "the way never goes into a hill")
 	orders.clear()
+
+
+func test_the_way_round_a_cliff() -> void:
+	var sim := _start_on_land()
+	var crew: Dictionary = sim.state.crews[0]
+	crew.merge({"x": 6400, "y": 9600, "target_x": 7680, "target_y": 7680,
+			"route": [{"x": 7680, "y": 9600}, {"x": 7680, "y": 7680}]}, true)
+	_sim.advanced.emit(sim.steps)
+	view.draw(1.0)
+	var way: LandPath = view._crews[1]._land_path
+	var left := func() -> float: return (way.material_override as ShaderMaterial).get_shader_parameter("left")
+	_check(is_equal_approx(left.call(), 50.0), "the way goes round the corner, not %s metres" % left.call())
+	var laid := way.mesh
+	# Past the corner now.
+	sim.steps += 1
+	crew.merge({"x": 7680, "y": 8640, "route": [{"x": 7680, "y": 7680}]}, true)
+	_sim.advanced.emit(sim.steps)
+	view.draw(1.0)
+	_check(way.mesh == laid and is_equal_approx(left.call(), 15.0), "walking on hides what is behind, and lays nothing again")
+	crew.erase("route")
+	crew.merge({"target_x": 9600}, true)
+	_sim.advanced.emit(sim.steps)
+	view.draw(1.0)
+	_check(way.mesh != laid, "without a route, the way is straight")
 
 
 func test_back_to_flat() -> void:
