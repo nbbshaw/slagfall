@@ -4,6 +4,14 @@ extends Node3D
 
 ## Keeps the path clear of the ground and anything flat on it.
 const HEIGHT := 0.35
+## How tall a person is with a helmet on, in metres. As in life, so that buildings look large.
+const PERSON := 2.2
+## Where the three people of a crew stand, in metres from its middle.
+const STANDS: Array[Vector3] = [Vector3(0.0, 0.0, -1.2), Vector3(-1.1, 0.0, 0.7), Vector3(1.1, 0.0, 0.7)]
+## How high above the ground the number is.
+const NUMBER_HEIGHT := 4.0
+## How much higher it is on the screen, in its own pixels, so that small people stay in sight.
+const ABOVE := Vector2(0.0, 32.0)
 ## No crew walks this far in one step, in metres.
 const JUMP := 4.0
 
@@ -11,7 +19,7 @@ var ring := LandMarking.ring(3.0, 3.8, Palette.LAMP)
 ## The part that moves.
 var body := Node3D.new()
 
-var number: MapLabel
+var number: CrewBadge
 var sheltered := false
 ## Whether it is where it was sent, or has no order.
 var standing := false
@@ -20,7 +28,7 @@ var _from := Vector3.ZERO
 var _to := Vector3.ZERO
 var _target := Vector3.ZERO
 ## The plain shape or the finished model, by Looks.models. The other is null.
-var _figure: MeshInstance3D
+var _figure: Node3D
 var _model: CrewModel
 var _path := Shapes.shape(BoxMesh.new(), Palette.HULL_LIGHT)
 var _goal := LandMarking.ring(1.6, 2.4, Palette.HULL_LIGHT)
@@ -37,7 +45,7 @@ func _init(crew: Dictionary) -> void:
 	else:
 		_figure = _plain_figure()
 		body.add_child(_figure)
-	number = MapLabel.new(str(crew.id), 9.0)
+	number = CrewBadge.new(crew.id, NUMBER_HEIGHT)
 	body.add_child(number)
 	body.add_child(ring)
 	add_child(body)
@@ -67,16 +75,32 @@ func update(crew: Dictionary, moved: bool) -> void:
 	sheltered = is_sheltered(crew)
 	standing = _to == _target and _from == _to
 	if not standing:
-		number.offset = Vector2.ZERO
-	number.home = Vector2((crew.id - 2) * 36.0, 48.0) if sheltered else Vector2.ZERO
+		number.offset = ABOVE
+	number.home = Vector2((crew.id - 2) * (CrewBadge.SIZE.x + 4.0), 48.0) if sheltered else ABOVE
 	var shown := down or not is_sheltered(crew)
 	if _model != null:
 		_model.visible = shown
 		_model.show_down(down)
 		return
 	_figure.visible = shown
-	_figure.rotation.z = PI / 2.0 if down else 0.0
-	_figure.position.y = 1.8 if down else 3.0
+	for person: Node3D in _figure.get_children():
+		person.rotation.z = PI / 2.0 if down else 0.0
+		person.position.y = PERSON / 4.0 if down else PERSON / 2.0
+
+
+## Shows whether this crew waits for an order.
+func choose(on: bool) -> void:
+	ring.visible = on
+	number.choose(on)
+
+
+## Draws the people beside something that is this wide from its middle, or in their own place
+## for 0. Otherwise a pile would hide who works on it. Several crews stand side by side.
+func stand_beside(radius: float, id: int) -> void:
+	var people: Node3D = _model if _model != null else _figure
+	var aside := Vector3.ZERO if radius == 0.0 else Vector3((id - 2) * 4.0, 0.0, radius + 2.0)
+	if people.position != aside:
+		people.position = aside
 
 
 func draw(part_step: float) -> void:
@@ -98,12 +122,16 @@ func draw(part_step: float) -> void:
 			_land_path.lay(body.position, _target)
 
 
-func _plain_figure() -> MeshInstance3D:
+func _plain_figure() -> Node3D:
+	var people := Node3D.new()
 	var capsule := CapsuleMesh.new()
-	# Larger than life, to be seen from far away on a phone.
-	capsule.radius = 1.8
-	capsule.height = 6.0
+	capsule.radius = PERSON / 4.0
+	capsule.height = PERSON
 	# Few triangles, because phones draw many of these.
-	capsule.radial_segments = 12
-	capsule.rings = 3
-	return Shapes.shape(capsule, Palette.HULL_LIGHT, true)
+	capsule.radial_segments = 8
+	capsule.rings = 2
+	for place in STANDS:
+		var person := Shapes.shape(capsule, Palette.HULL_LIGHT, true)
+		person.position = place
+		people.add_child(person)
+	return people
