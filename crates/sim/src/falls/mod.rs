@@ -34,7 +34,7 @@ pub(crate) struct Zone {
 
 /// Works out a whole fall from the seed, the fall number and the land, and nothing the
 /// player did.
-fn forecast(
+pub(crate) fn forecast(
     seed: u64,
     fall: u32,
     starts_on_step: u32,

@@ -21,7 +21,7 @@ use crate::sim::on_map;
 use crate::weather::Weather;
 use crate::{
     Rules, Sim, beacon, buildings, chains, clock, crews, falls, pad, people, questions, roads,
-    salvage, scouting, shields, weather,
+    salvage, scouting, settled, shields, weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -190,6 +190,10 @@ impl Sim {
         if let Some(state) = roads {
             write(&mut out, "roads", roads::VERSION, &rules.roads, state);
         }
+        // Only the rules: a settled region has no part in the run that won it.
+        if let Some(rules) = &rules.settled {
+            write(&mut out, "settled", settled::VERSION, rules, &());
+        }
         with_header(&Value::Object(out).to_string(), build)
     }
 
@@ -235,6 +239,8 @@ impl Sim {
         };
         let (chain_rules, chains) = read_if_there(&mut saved, "chains", chains::VERSION)?.unzip();
         let (road_rules, roads) = read_if_there(&mut saved, "roads", roads::VERSION)?.unzip();
+        let (settled_rules, _) =
+            read_if_there::<_, ()>(&mut saved, "settled", settled::VERSION)?.unzip();
         if let Some(name) = saved.keys().next() {
             let why = format!("this version does not know {name}");
             return Err(LoadError::OtherVersion(why));
@@ -261,6 +267,7 @@ impl Sim {
                 chains: chain_rules,
                 questions: question_rules,
                 roads: road_rules,
+                settled: settled_rules,
             },
             region,
             region_checksum: core.region_checksum,

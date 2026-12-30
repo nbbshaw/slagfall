@@ -21,6 +21,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `paths/` | Which steps the land allows, and the shortest way over it. Belts use it, and crews when `walk_around` is true in `crews.json` |
 | `production/` | What buildings make and belts carry, worked out from change to change. `chains/` uses it |
 | `chains/` | Goods, drills, workshops, and the belts between them. New goods, drills and workshops are just entries in `chains.json` |
+| `settled/` | A region that was won, once an administrator runs it. Off for now, and nothing uses it until there is a second region |
 | `questions/` | Questions the player answers during calm: the house vote on a rule, and the audit, a bet |
 | `beacon/` | The slag beacon, off for now: calling slag to another place |
 | `weather/` | Which falls have weather, and what it does. Off for now |
@@ -72,6 +73,14 @@ The players are in `tests/players/mod.rs`. A feature that gives the player a new
 - A building that is broken or unfinished is stopped with `set_stopped`. A `Deposit` outlives its drill, and is passed to the next one.
 - `Production` can be a field of a feature's saved state. Reading it back checks it. The feature still checks that its step and the ids it keeps fit the rest of the run.
 - Before saving a region or comparing its checksum, move it on to the current step.
+
+### Falls in settled regions
+
+`Sim::settle()` turns a won run into a `Settled` region: its buildings and belts, and the places its shields cover. It has no crews, no metal on the ground and no clock.
+
+- The planet has one clock for falls, so whoever keeps it calls `expect_fall(fall, starts_on_step)`, and `advance_to(step)` does the rest. It jumps from one landing or repair to the next. A region on screen runs the same code in smaller jumps.
+- The slag is the same `forecast` as in a run, and stays as heavy as the fall that the region was settled after. It only cuts belts. Buildings, shields and the pad are looked after, and no metal comes from it.
+- After each fall the administrator mends one belt at a time, the one cut nearest to the pad first, as long as that fall's metal lasts. As a fall begins, goods leave the pad, up to a limit. The numbers are in `settled.json`.
 
 The tests compare it with a model that moves every item by itself. To time the two on many regions:
 

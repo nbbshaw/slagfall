@@ -9,7 +9,7 @@ const DRILL: (i32, i32) = (41 * 256, 31 * 256);
 /// Between the drill and the pad, on tiles 36 and 37.
 const SHOP: (i32, i32) = (37 * 256, 31 * 256);
 
-fn chain_rules() -> Rules {
+pub(super) fn chain_rules() -> Rules {
     let rules = Rules::from_files(|name| {
         let text = content(name);
         match name {
@@ -27,10 +27,14 @@ fn chain_rules() -> Rules {
 }
 
 /// Crew 1 has gathered 40 metal.
-fn rich(mut rules: Rules) -> Sim {
+fn rich(rules: Rules) -> Sim {
+    rich_on(1, rules)
+}
+
+fn rich_on(seed: u64, mut rules: Rules) -> Sim {
     rules.crews.speed_per_second = MAP_SIZE;
     rules.crews.gather_per_second = 40;
-    let mut sim = sim_with(1, rules);
+    let mut sim = sim_with(seed, rules);
     let pile = sim.snapshot().piles[0].id;
     give(&mut sim, Order::Gather { crew: 1, pile });
     while sim.snapshot().metal < 40 {
@@ -69,7 +73,7 @@ fn chains(sim: &Sim) -> ChainsView {
     sim.snapshot().chains.unwrap()
 }
 
-fn chain_events(events: Vec<Event>) -> Vec<(u32, ChainEvent)> {
+pub(super) fn chain_events(events: Vec<Event>) -> Vec<(u32, ChainEvent)> {
     let only = |event: Event| match event.kind {
         EventKind::Chains(kind) => Some((event.step, kind)),
         _ => None,
@@ -79,7 +83,11 @@ fn chain_events(events: Vec<Event>) -> Vec<(u32, ChainEvent)> {
 
 /// Drill 1 feeds workshop 2 by belt 1, which feeds the pad by belt 2.
 fn whole_line(rules: Rules) -> Sim {
-    let mut sim = rich(rules);
+    whole_line_on(1, rules)
+}
+
+pub(super) fn whole_line_on(seed: u64, rules: Rules) -> Sim {
+    let mut sim = rich_on(seed, rules);
     for order in [
         place("sulphur_drill", DRILL),
         place("powder_workshop", SHOP),
@@ -106,7 +114,7 @@ fn rules_that_cut() -> Rules {
     rules
 }
 
-fn run_to(sim: &mut Sim, step: u32) -> Vec<Event> {
+pub(super) fn run_to(sim: &mut Sim, step: u32) -> Vec<Event> {
     let steps = step - sim.step();
     run(sim, steps)
 }
