@@ -12,14 +12,14 @@
       "needs": "tuned_dome",
       "metal": 40,
       "rare_metal": 10,
-      "changes": { "shield": { "radius_percent": 140, "damage_percent": 80 } }
+      "changes": { "shield": { "radius_percent": 130, "damage_percent": 75 } }
     },
     {
       "name": "braced_dome",
       "needs": "tuned_dome",
       "metal": 40,
-      "rare_metal": 10,
-      "changes": { "shield": { "radius_percent": 100, "damage_percent": 65 } }
+      "rare_metal": 15,
+      "changes": { "shield": { "radius_percent": 100, "damage_percent": 70 } }
     },
     {
       "name": "padded_suit",
