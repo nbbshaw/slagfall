@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::buildings::{BuildingEvent, BuildingOrder, BuildingsView};
+use crate::chains::{ChainEvent, ChainOrder, ChainsView};
 use crate::people::{PeopleEvent, PersonView};
 use crate::scouting::{ScoutingEvent, ScoutingView};
 use crate::weather::{WeatherEvent, WeatherView};
@@ -52,6 +53,8 @@ pub enum Order {
     },
     #[serde(untagged)]
     Buildings(BuildingOrder),
+    #[serde(untagged)]
+    Chains(ChainOrder),
 }
 
 /// One thing that happened, for the game to show or play a sound for.
@@ -233,6 +236,8 @@ pub enum EventKind {
     People(PeopleEvent),
     #[serde(untagged)]
     Weather(WeatherEvent),
+    #[serde(untagged)]
+    Chains(ChainEvent),
 }
 
 /// Why a shield did not save something.
@@ -263,6 +268,7 @@ pub enum FinishedReason {
     Repaired,
     NoMetal,
     BuildingRemoved,
+    BeltRemoved,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -294,6 +300,12 @@ pub enum RefusedReason {
     NoSuchBuilding,
     TileTaken,
     BadGround,
+    NoDeposit,
+    NoSuchBelt,
+    WrongGoods,
+    NoRoute,
+    /// Belts are not laid during a fall or the salvage.
+    NotNow,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -316,6 +328,7 @@ pub enum TaskKind {
     RepairPad,
     RepairShield,
     RepairBuilding,
+    RepairBelt,
 }
 
 /// How long this calm is, and why.
@@ -371,6 +384,9 @@ pub struct Snapshot {
     /// What is here or has been announced, if anything.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub weather: Option<WeatherView>,
+    /// `None` while chains are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chains: Option<ChainsView>,
 }
 
 /// Harm done by slag of size 1. Size 2 does twice as much, and so on.

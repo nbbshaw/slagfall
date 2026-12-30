@@ -10,6 +10,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
 use crate::buildings::BuildingRules;
+use crate::chains::ChainRules;
 use crate::clock::PhaseRules;
 use crate::crews::CrewRules;
 use crate::falls::FallRules;
@@ -39,6 +40,8 @@ pub struct Rules {
     /// Off if left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub weather: Option<WeatherRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chains: Option<ChainRules>,
 }
 
 /// Large enough for any sensible rule. With the tighter limits below, no sum can overflow:
@@ -47,7 +50,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 10] = [
+    pub const FILES: [&str; 11] = [
         "phases",
         "falls",
         "pad",
@@ -58,6 +61,7 @@ impl Rules {
         "buildings",
         "people",
         "weather",
+        "chains",
     ];
 
     /// Puts the rules together from the content files. `read` gives the text of the file with
@@ -75,6 +79,7 @@ impl Rules {
             buildings: from_file("buildings", &read)?,
             people: from_file("people", &read)?,
             weather: from_file("weather", &read)?,
+            chains: from_file("chains", &read)?,
         };
         rules.check()?;
         Ok(rules)
@@ -103,6 +108,10 @@ impl Rules {
             (
                 "weather",
                 self.weather.as_ref().map_or(Ok(()), WeatherRules::check),
+            ),
+            (
+                "chains",
+                (self.chains.as_ref()).map_or(Ok(()), |all| all.check(self.buildings.as_ref())),
             ),
         ] {
             result.map_err(|why| format!("{name}.json: {why}"))?;

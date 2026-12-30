@@ -4,7 +4,7 @@ use super::buildings::{place, with_buildings};
 use super::*;
 
 /// Short sight, so that most of the map is hidden.
-fn hiding_rules() -> Rules {
+pub fn hiding_rules() -> Rules {
     let mut rules = rules();
     rules.scouting = Some(ScoutingRules {
         pad_sight: 6,

@@ -34,6 +34,9 @@ func _initialize() -> void:
 
 	_expect(sim.building_spot("shed", 5, 6), {}, "there is nothing to build while buildings are off")
 
+	_expect(sim.belt_route(1, null, null), {}, "there is no route while belts are off")
+	_expect(sim.belt_ends(1), [], "a belt goes nowhere while belts are off")
+
 	var types := []
 	for event: Dictionary in sim.advance(1500):
 		types.append(event["type"])

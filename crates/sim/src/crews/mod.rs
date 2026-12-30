@@ -30,6 +30,7 @@ pub(crate) enum Task {
     RepairPad,
     RepairShield { shield: u32 },
     RepairBuilding { building: u32 },
+    RepairBelt { belt: u32 },
 }
 
 /// The position is worked out from where the crew set off, so rounding never adds up.
@@ -90,6 +91,7 @@ impl Task {
             Self::RepairPad => TaskKind::RepairPad,
             Self::RepairShield { .. } => TaskKind::RepairShield,
             Self::RepairBuilding { .. } => TaskKind::RepairBuilding,
+            Self::RepairBelt { .. } => TaskKind::RepairBelt,
         }
     }
 }
@@ -182,7 +184,8 @@ impl Sim {
                 self.finish(index, FinishedReason::PileEmpty);
                 continue;
             }
-            let second_passed = crew.arrived_on_step.is_some_and(|arrived| {
+            let arrived = crew.arrived_on_step;
+            let second_passed = arrived.is_some_and(|arrived| {
                 self.clock.step > arrived
                     && (self.clock.step - arrived).is_multiple_of(STEPS_PER_SECOND)
             });
@@ -195,6 +198,10 @@ impl Sim {
                 Task::Gather { pile } => self.gather(index, pile),
                 Task::RepairPad | Task::RepairShield { .. } | Task::RepairBuilding { .. } => {
                     self.repair(index, task);
+                }
+                Task::RepairBelt { belt } => {
+                    let arrived = arrived.expect("a crew works where it has arrived");
+                    self.mend_belt(index, belt, (self.clock.step - arrived) / STEPS_PER_SECOND);
                 }
             }
         }
@@ -267,6 +274,24 @@ impl Sim {
         if health == full {
             self.finish(index, FinishedReason::Repaired);
         }
+    }
+
+    /// Stops every crew with this task, because there is nothing left to repair.
+    pub(crate) fn end_repairs(&mut self, task: Task, reason: FinishedReason) {
+        for index in 0..self.crews.len() {
+            if self.crews[index].task == task {
+                self.finish(index, reason);
+            }
+        }
+    }
+
+    /// Sends a crew to another place for the task it has.
+    pub(crate) fn send_on(&mut self, index: usize, to: Point) {
+        let crew = &mut self.crews[index];
+        crew.target = to;
+        crew.set_off_from = crew.at;
+        crew.set_off_on_step = self.clock.step;
+        crew.arrived_on_step = None;
     }
 
     pub(crate) fn finish(&mut self, index: usize, reason: FinishedReason) {
@@ -345,12 +370,9 @@ impl Sim {
 
     /// Crews on their way to a shield that has moved follow it.
     pub(crate) fn follow_shield(&mut self, id: u32, to: Point) {
-        for crew in &mut self.crews {
-            if crew.task == (Task::RepairShield { shield: id }) {
-                crew.target = to;
-                crew.set_off_from = crew.at;
-                crew.set_off_on_step = self.clock.step;
-                crew.arrived_on_step = None;
+        for index in 0..self.crews.len() {
+            if self.crews[index].task == (Task::RepairShield { shield: id }) {
+                self.send_on(index, to);
             }
         }
     }
@@ -440,6 +462,7 @@ impl Sim {
                     .iter()
                     .any(|other| other.id == shield && other.at == crew.target),
                 Task::RepairBuilding { building } => self.building_stands_at(building, crew.target),
+                Task::RepairBelt { belt } => self.belt_goes_over(belt, crew.target),
             };
             let there = crew
                 .arrived_on_step

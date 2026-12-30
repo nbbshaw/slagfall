@@ -4,6 +4,7 @@ use serde::Serialize;
 use slagfall_planet::Region;
 
 use crate::buildings::Buildings;
+use crate::chains::Chains;
 use crate::checksum::checksum;
 use crate::clock::Clock;
 use crate::crews::{Crew, Task, starting_crews};
@@ -45,6 +46,8 @@ pub struct Sim {
     pub(crate) people: Option<Vec<Person>>,
     #[serde(skip_serializing_if = "Weather::is_empty")]
     pub(crate) weather: Weather,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) chains: Option<Chains>,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
     pub(crate) events: Vec<Event>,
@@ -66,6 +69,7 @@ impl Sim {
             salvage: Salvage::new(seed, &rules, &region),
             scouting: None,
             buildings: Buildings::new(&rules),
+            chains: Chains::new(&rules),
             pad,
             weather: Weather::default(),
             events: Vec::new(),
@@ -140,6 +144,7 @@ impl Sim {
             Order::BuildShield { x, y } => self.build_shield(x, y),
             Order::MoveShield { shield, x, y } => self.move_shield(shield, x, y),
             Order::Buildings(ref order) => self.order_building(order),
+            Order::Chains(ref order) => self.order_chain(order),
         }
     }
 
@@ -158,6 +163,7 @@ impl Sim {
         self.move_crews();
         self.shields_ready();
         self.buildings_ready();
+        self.move_goods();
         // Before anything lands, because losing the pad ends the step there.
         self.cool_slag();
         // After cooling, so that a pile found now holds what the player is told.
@@ -228,6 +234,7 @@ impl Sim {
             buildings: self.buildings_view(),
             people: self.people_view(),
             weather: self.weather_view(),
+            chains: self.chains_view(),
         }
     }
 

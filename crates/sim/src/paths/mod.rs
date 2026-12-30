@@ -21,7 +21,7 @@ use slagfall_planet::{Ground, REGION_SIZE, Region, TilePos};
 use crate::UNITS_PER_TILE;
 use crate::point::Point;
 
-const TILES: usize = REGION_SIZE * REGION_SIZE;
+pub(crate) const TILES: usize = REGION_SIZE * REGION_SIZE;
 
 /// The steps to the eight tiles around one, sides before corners. The order settles which of two
 /// equally short ways is taken, so changing it changes results.
@@ -227,6 +227,11 @@ pub(crate) fn tile_of(at: Point) -> TilePos {
         x: (at.x / UNITS_PER_TILE) as usize,
         y: (at.y / UNITS_PER_TILE) as usize,
     }
+}
+
+/// The place of the tile under a point in the lists of the land.
+pub(crate) fn index_of(at: Point) -> usize {
+    index(tile_of(at))
 }
 
 /// The middle of a tile given by its place in the lists of the land.

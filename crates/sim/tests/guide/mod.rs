@@ -16,6 +16,8 @@ pub struct Guide {
     pub buildings: String,
     /// One person of the snapshot, which has them only while people are on.
     pub person: String,
+    /// The same for chains.
+    pub chains: String,
 }
 
 pub fn to_text(message: &impl Serialize) -> String {
@@ -67,6 +69,12 @@ pub fn guide() -> Guide {
                     && let Some(person) = people.find(|person| !person.moments.is_empty())
                 {
                     guide.person = to_text(&person);
+                }
+                if let Some(chains) = sim.snapshot().chains
+                    && chains.belts.iter().any(|belt| !belt.cuts.is_empty())
+                    && guide.chains.is_empty()
+                {
+                    guide.chains = to_text(&chains);
                 }
             })
             .unwrap();

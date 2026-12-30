@@ -90,6 +90,12 @@ pub struct KindView {
     pub build_seconds: u32,
     pub max_health: u32,
     pub damage_per_size: u32,
+    /// The goods it makes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub makes: Option<String>,
+    /// Whether it must stand on a deposit of them.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub on_deposit: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -107,6 +113,8 @@ pub struct BuildingView {
     pub health: u32,
     pub max_health: u32,
     pub ready_at_step: u32,
+    /// The metal that removing it would give back now, without that of its belts.
+    pub refund: u32,
 }
 
 /// Where a building would go, for a preview under the player's finger.
