@@ -104,7 +104,9 @@ The licence file inside each download also says CC0.
 
 All models share one material and two tiny textures: `palette.png` for paint and `palette_glow.png` for light. The script draws both from `palette.gd`, so run it again after changing a colour, and never edit them by hand.
 
-Colours listed under `glow` give off light and show their exact colour in any lighting.
+Colours listed under `glow` give off light and show their exact colour in any lighting. Set `join` for a model made of several parts that never move on their own, so that it takes one draw call.
+
+[`build_crews.py`](build_crews.py) builds the crews and the low landing pad from plain shapes instead of a pack.
 
 ## Sound
 

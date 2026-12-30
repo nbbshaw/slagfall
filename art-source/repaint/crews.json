@@ -1,0 +1,18 @@
+{
+  "truck.glb": {
+    "source": "kaykit/KayKit_Space_Base_Bits_1.0_FREE/Assets/gltf/spacetruck.gltf",
+    "scale": 7,
+    "join": true,
+    "colours": {
+      "#e1e6e8": "HULL_LIGHT",
+      "#7f898e": "HULL",
+      "#596064": "HULL_DARK",
+      "#292929": "HULL_DARK",
+      "#a09992": "HULL",
+      "#706b60": "ASH_DARK",
+      "#858071": "ASH_DARK",
+      "#e8b857": "LAMP"
+    },
+    "glow": ["LAMP"]
+  }
+}
