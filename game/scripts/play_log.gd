@@ -18,6 +18,7 @@ var folder := "user://play_logs"
 
 var _sim: SimLink
 var _file: FileAccess
+var _path := ""
 var _began := 0
 ## How many runs were started since the game was opened.
 var _runs := 0
@@ -53,9 +54,10 @@ func _notification(what: int) -> void:
 
 func _on_started(run_seed: int) -> void:
 	DirAccess.make_dir_recursive_absolute(folder)
-	var now := Time.get_datetime_string_from_system().replace(":", "-")
-	var path := "%s/%s_%03d.jsonl" % [folder, now, _runs]
-	_file = FileAccess.open(path, FileAccess.WRITE)
+	# Universal time, because local time goes back an hour once a year.
+	var now := Time.get_datetime_string_from_system(true).replace(":", "-")
+	_path = "%s/%s_%03d.jsonl" % [folder, now, _runs]
+	_file = FileAccess.open(_path, FileAccess.WRITE)
 	if _file == null:
 		return
 	_runs += 1
@@ -90,10 +92,16 @@ func _write(type: String, details := {}) -> void:
 	_file.flush()
 
 
-## From oldest to newest, because each name starts with the time.
+## From oldest to newest, because each name starts with the time. The log of this run is
+## always last, even if the clock was set back. Leaves out files that are not logs.
 func _saved_files() -> Array[String]:
+	var name := RegEx.create_from_string("^\\d{4}-\\d\\d-\\d\\dT\\d\\d-\\d\\d-\\d\\d_\\d{3,}\\.jsonl$")
 	var files: Array[String] = []
 	for file in DirAccess.get_files_at(folder):
-		files.append(folder.path_join(file))
+		if name.search(file) != null:
+			files.append(folder.path_join(file))
 	files.sort()
+	if _path in files:
+		files.erase(_path)
+		files.append(_path)
 	return files

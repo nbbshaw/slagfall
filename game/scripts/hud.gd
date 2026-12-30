@@ -97,7 +97,7 @@ func show_status(text: String) -> void:
 	_status.text = text
 
 
-## Answers an action that has no other visible result. Stays up while the game is paused.
+## Answers an action that has no other visible result. Stays up while a run is paused.
 func show_notice(text: String) -> void:
 	_notice.text = text
 	_notice.show()
@@ -134,6 +134,8 @@ func show_choice(crew: int, crew_down: bool, can_be_treated: bool, shield: int, 
 
 func show_report(title: String, text: String, run_over: bool) -> void:
 	_run_over = run_over
+	if run_over:
+		_notice_timer.paused = false
 	_report_title.text = title
 	_report_text.text = text
 	var low := get_window().get_visible_rect().size.y < LOW_SCREEN
@@ -147,7 +149,7 @@ func hide_report() -> void:
 
 
 func show_pace(running: bool, paused: bool, speed: int) -> void:
-	_notice_timer.paused = running and paused
+	_notice_timer.paused = running and paused and not _run_over
 	_start.text = "Restart" if running else "Start"
 	_pause.text = "Resume" if running and paused else "Pause"
 	for option in _speeds:

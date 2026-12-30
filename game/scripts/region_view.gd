@@ -12,8 +12,8 @@ const HEAT_COLOURS: Array[Color] = [Palette.RUST, Palette.SLAG_DULL, Palette.SLA
 const PAD_HEIGHT := 0.1
 const ZONE_HEIGHT := 0.25
 const FLASH_HEIGHT := 0.35
-## More than three bright flashes in a second can cause seizures.
-const BURSTS_A_SECOND := 3
+## How long a glow stays after the last repair, which comes once a second at normal speed.
+const GLOW_SECONDS := 1.6
 
 var _crews: Dictionary[int, CrewShape] = {}
 var _shields: Dictionary[int, ShieldShape] = {}
@@ -24,12 +24,15 @@ var _pad: MeshInstance3D
 var _pad_label: MapLabel
 var _step := -1
 var _part_step := 0.0
-## When the latest bright bursts were, in milliseconds.
-var _bursts: Array[int] = []
+## Balls and rings that brighten and fade. FlashLimit allows each one.
+var _flashes := Node3D.new()
+## Steady rings where crews repair, by simulation position.
+var _glows: Dictionary[Vector2i, MeshInstance3D] = {}
 
 
 func _ready() -> void:
 	add_child(_craters)
+	add_child(_flashes)
 
 
 ## Draws moving things part of the way, from 0 to 1, between the last two steps.
@@ -42,7 +45,7 @@ func draw(part_step: float) -> void:
 ## Forgets everything drawn, for a new run.
 func clear() -> void:
 	var drawn: Array = _crews.values() + _shields.values() + _piles.values() + _zones.values()
-	drawn += _craters.get_children()
+	drawn += _craters.get_children() + _flashes.get_children() + _glows.values()
 	if _pad != null:
 		drawn.append(_pad)
 	for node: Node in drawn:
@@ -53,6 +56,7 @@ func clear() -> void:
 	_shields.clear()
 	_piles.clear()
 	_zones.clear()
+	_glows.clear()
 
 
 func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
@@ -88,9 +92,9 @@ func show_event(event: Dictionary) -> void:
 	var at := Ground.to_world(event.x, event.y)
 	match event.type:
 		"crew_ordered":
-			_flash(at, 3.0, Palette.HULL_LIGHT)
+			_flash(at, 3.0, Palette.HULL_LIGHT, "On the way")
 		"crew_arrived":
-			_flash(at, 4.0, Palette.LAMP)
+			_flash(at, 4.0, Palette.LAMP, "Arrived")
 		"crew_recovered":
 			_say(at, "Recovered", Palette.LAMP)
 		"crew_awaits_treatment":
@@ -102,7 +106,7 @@ func show_event(event: Dictionary) -> void:
 			_say(at, "Pad -%d" % event.damage, Palette.DANGER)
 			_flash(at, 14.0, Palette.DANGER)
 		"pad_repaired", "shield_repaired":
-			_flash(at, 5.0, Palette.LAMP)
+			_glow(Vector2i(event.x, event.y))
 		"metal_gathered":
 			if event.rare_metal > 0:
 				_say(at, "+%d rare" % event.rare_metal, Palette.SLAG_CORE)
@@ -114,8 +118,10 @@ func show_event(event: Dictionary) -> void:
 			var state := "Cooler" if event.heat > 0 else "Cold"
 			_say(at, "%s: -%d rare" % [state, event.rare_metal_lost] if event.rare_metal_lost > 0 else state,
 					Palette.HULL_LIGHT)
-		"shield_placed", "shield_ready":
-			_flash(at, 16.0, Palette.SHIELD)
+		"shield_placed":
+			_flash(at, 16.0, Palette.SHIELD, "Shield placed")
+		"shield_ready":
+			_flash(at, 16.0, Palette.SHIELD, "Shield ready")
 		"pad_saved", "crew_saved":
 			_say(at, "Saved", Palette.SHIELD)
 			_flash(at, 6.0, Palette.SHIELD)
@@ -196,18 +202,13 @@ func _land_slag(at: Vector3, size: int) -> void:
 	scorch.position = at + Vector3.UP * CRATER_HEIGHT
 	_craters.add_child(scorch)
 
-	_burst(at, size, Palette.SLAG_CORE)
-	_flash(at, 8.0 * size, Palette.SLAG)
+	_burst(at, size, Palette.SLAG_CORE, "Impact")
 
 
-## A bright ball, or only a ring when there have been too many of them.
-func _burst(at: Vector3, size: int, colour: Color) -> void:
-	var now := Time.get_ticks_msec()
-	_bursts = _bursts.filter(func(time: int) -> bool: return now - time < 1000)
-	if _bursts.size() >= BURSTS_A_SECOND:
-		_flash(at, 4.0 * size, colour)
+## A bright ball. Shows `instead`, if there is any, when there have been too many flashes.
+func _burst(at: Vector3, size: int, colour: Color, instead := "") -> void:
+	if not _may_flash(at, colour, instead):
 		return
-	_bursts.append(now)
 	var ball := SphereMesh.new()
 	ball.radius = 2.0 * size
 	ball.height = ball.radius * 2.0
@@ -215,7 +216,7 @@ func _burst(at: Vector3, size: int, colour: Color) -> void:
 	ball.rings = 8
 	var burst := Shapes.shape(ball, colour)
 	burst.position = at
-	add_child(burst)
+	_flashes.add_child(burst)
 	var tween := burst.create_tween()
 	tween.tween_property(burst, "scale", Vector3.ONE * 1.6, 0.15).from(Vector3.ONE * 0.3)
 	tween.tween_property(burst, "scale", Vector3.ONE * 0.01, 0.6).set_ease(Tween.EASE_IN)
@@ -233,15 +234,47 @@ func _say(at: Vector3, text: String, colour: Color) -> void:
 	tween.tween_callback(words.queue_free)
 
 
-## A ring that spreads out and disappears.
-func _flash(at: Vector3, radius: float, colour: Color) -> void:
+## A ring that spreads out and disappears. Shows `instead`, if there is any, when there have
+## been too many flashes.
+func _flash(at: Vector3, radius: float, colour: Color, instead := "") -> void:
+	if not _may_flash(at, colour, instead):
+		return
 	var ring := Shapes.shape(Shapes.ring_mesh(0.85, 1.0), colour)
 	ring.position = at + Vector3.UP * FLASH_HEIGHT
-	add_child(ring)
+	_flashes.add_child(ring)
 	var tween := ring.create_tween()
 	tween.tween_property(ring, "scale", Vector3(radius, 1.0, radius), 0.5).from(Vector3(0.5, 1.0, 0.5))
 	tween.parallel().tween_property(ring, "transparency", 1.0, 0.5)
 	tween.tween_callback(ring.queue_free)
+
+
+func _may_flash(at: Vector3, colour: Color, instead: String) -> bool:
+	if FlashLimit.allow():
+		return true
+	if not instead.is_empty():
+		_say(at, instead, colour)
+	return false
+
+
+## A ring that keeps the same brightness for as long as repairs go on, so it never flashes.
+func _glow(place: Vector2i) -> void:
+	var ring: MeshInstance3D = _glows.get(place)
+	if ring == null:
+		ring = Shapes.shape(Shapes.ring_mesh(4.25, 5.0), Palette.LAMP)
+		ring.position = Ground.to_world(place.x, place.y) + Vector3.UP * FLASH_HEIGHT
+		ring.transparency = 1.0
+		_glows[place] = ring
+		add_child(ring)
+	if ring.has_meta("tween"):
+		(ring.get_meta("tween") as Tween).kill()
+	var tween := ring.create_tween()
+	ring.set_meta("tween", tween)
+	tween.tween_property(ring, "transparency", 0.0, 0.5)
+	tween.tween_interval(GLOW_SECONDS)
+	tween.tween_property(ring, "transparency", 1.0, 0.5)
+	tween.tween_callback(func() -> void:
+		_glows.erase(place)
+		ring.queue_free())
 
 
 ## Makes a shape for each new thing, and removes those of things that are gone.
