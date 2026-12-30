@@ -1,7 +1,7 @@
 use slagfall_planet::{Region, RegionPos};
 use slagfall_sim::{
     Command, Cover, Event, EventKind, FinishedReason, MAP_SIZE, Order, Outcome, Phase,
-    RefusedReason, Replay, Rules, Sim, TaskKind, platform_check,
+    RefusedReason, Replay, Rules, SavedReason, Sim, TaskKind, platform_check,
 };
 
 const RULES: &str = include_str!("../../../game/data/fall_loop.json");
@@ -305,6 +305,8 @@ fn a_refused_order_says_why_and_changes_nothing() {
         (move_crew(1, 5, -1), RefusedReason::OutsideMap),
         (move_crew(1, i32::MIN, i32::MAX), RefusedReason::OutsideMap),
         (Order::ShelterCrew { crew: 0 }, RefusedReason::NoSuchCrew),
+        (Order::TreatCrew { crew: 9 }, RefusedReason::NoSuchCrew),
+        (Order::TreatCrew { crew: 1 }, RefusedReason::CrewNotDown),
         (
             Order::Gather { crew: 1, pile: 99 },
             RefusedReason::NoSuchPile,
@@ -361,7 +363,7 @@ fn a_shield_that_holds_saves_everything_but_uses_up_the_slag() {
     let piles = sim.snapshot().piles;
     run(&mut sim, SALVAGE_AT);
     let after = sim.snapshot();
-    assert_eq!(after.shields[0].health, 10_000 - 8 * 35);
+    assert_eq!(after.shields[0].health, 10_000 - 8 * 30);
     assert_eq!(after.pad.health, after.pad.max_health);
     assert!(after.crews.iter().all(|crew| crew.health == 100));
     assert_eq!(after.piles, piles);
@@ -412,35 +414,114 @@ fn damage_says_whether_a_shield_was_missing_broken_or_late() {
 }
 
 #[test]
-fn only_exposed_crews_are_hurt_and_a_crew_that_is_down_comes_back() {
+fn only_exposed_crews_are_hurt() {
     let mut rules = rules_where_slag_hits_everything();
     rules.shields.radius = 0;
     rules.pad.health = 10_000;
     let mut sim = sim_with(1, rules);
     run(&mut sim, WARNING_AT);
     give(&mut sim, Order::ShelterCrew { crew: 1 });
-    run(&mut sim, SALVAGE_AT - WARNING_AT);
+    let events = kinds(run(&mut sim, SALVAGE_AT - WARNING_AT));
     let crews = sim.snapshot().crews;
     assert_eq!((crews[0].health, crews[1].health), (100, 0));
+    let sheltered = events.iter().filter(|kind| {
+        let reason = SavedReason::Shelter;
+        matches!(kind, EventKind::CrewSaved { crew: 1, reason: why, shield: None, .. } if *why == reason)
+    });
+    assert_eq!(sheltered.count(), 4, "once for each piece of slag");
     assert_eq!(
         give(&mut sim, move_crew(2, 5, 5)),
         [EventKind::OrderRefused {
             reason: RefusedReason::CrewDown
         }]
     );
+}
 
+#[test]
+fn a_crew_stays_down_until_paid_for_unless_no_crew_is_left() {
+    let mut rules = rules_where_slag_hits_everything();
+    rules.shields.start.clear();
+    rules.pad.health = 10_000;
+    let mut sim = sim_with(1, rules);
+    run(&mut sim, SALVAGE_AT);
+    let refused = |reason| [EventKind::OrderRefused { reason }];
+    let treat = |crew| Order::TreatCrew { crew };
+    assert_eq!(give(&mut sim, treat(2)), refused(RefusedReason::NotCalm));
+
+    // All three are down and there is nothing to pay with, so the first is back for free.
+    let changes = |events: Vec<Event>| -> Vec<(u32, bool)> {
+        events
+            .iter()
+            .filter_map(|event| match event.kind {
+                EventKind::CrewRecovered {
+                    crew,
+                    rare_metal_paid: 0,
+                    ..
+                } => Some((crew, true)),
+                EventKind::CrewAwaitsTreatment { crew, .. } => Some((crew, false)),
+                _ => None,
+            })
+            .collect()
+    };
     let events = run(&mut sim, CYCLE - SALVAGE_AT);
-    let back = events
-        .iter()
-        .filter(|event| matches!(event.kind, EventKind::CrewRecovered { .. }))
-        .count();
-    assert_eq!(back, 2);
+    assert_eq!(changes(events), [(1, true), (2, false), (3, false)]);
     let after = sim.snapshot();
-    let crew = &after.crews[1];
+    let crew = &after.crews[0];
     assert_eq!(
         (crew.x, crew.y, crew.health),
         (after.pad.x, after.pad.y, 100)
     );
+    let treatable: Vec<bool> = after.crews.iter().map(|crew| crew.can_be_treated).collect();
+    assert_eq!(treatable, [false, true, true]);
+    assert_eq!(
+        give(&mut sim, treat(1)),
+        refused(RefusedReason::CrewNotDown)
+    );
+    assert_eq!(
+        give(&mut sim, treat(2)),
+        refused(RefusedReason::NotEnoughRareMetal)
+    );
+
+    // While one crew is up, the others wait however long it takes.
+    give(&mut sim, Order::ShelterCrew { crew: 1 });
+    let events = run(&mut sim, CYCLE);
+    assert_eq!(changes(events), [(2, false), (3, false)]);
+}
+
+#[test]
+fn treatment_brings_a_crew_back_at_once() {
+    let mut rules = rules_where_slag_hits_everything();
+    rules.shields.start.clear();
+    rules.pad.health = 10_000;
+    rules.crews.treatment_cost = 2;
+    let mut sim = sim_with(1, rules);
+    give(&mut sim, Order::ShelterCrew { crew: 1 });
+    run(&mut sim, SALVAGE_AT);
+    let hot = sim.snapshot().piles.pop().unwrap().id;
+    give(&mut sim, Order::Gather { crew: 1, pile: hot });
+    run(&mut sim, CYCLE - SALVAGE_AT);
+    let before = sim.snapshot();
+    let (x, y) = (before.pad.x, before.pad.y);
+    let recovered = EventKind::CrewRecovered {
+        crew: 2,
+        x,
+        y,
+        rare_metal_paid: 2,
+    };
+    assert_eq!(give(&mut sim, Order::TreatCrew { crew: 2 }), [recovered]);
+    let after = sim.snapshot();
+    assert_eq!(after.rare_metal, before.rare_metal - 2);
+    assert_eq!(after.rare_metal_gathered, before.rare_metal_gathered);
+    assert_eq!(after.crews[1].health, 100);
+    assert!(!after.crews[1].can_be_treated);
+}
+
+/// The design lead's rule: a full shield stops any one piece.
+#[test]
+fn a_full_shield_holds_the_largest_slag_once() {
+    let rules = rules();
+    let worst = rules.falls.largest_size * rules.shields.damage_per_size;
+    assert!(rules.shields.health > worst && rules.shields.health <= 2 * worst);
 }
 
 #[test]
@@ -548,10 +629,12 @@ fn slag_loses_its_rare_metal_in_steps_and_keeps_the_rest() {
             pile: which,
             heat,
             rare_metal,
+            rare_metal_lost,
             ..
         } = event.kind
             && which == pile
         {
+            assert_eq!(rare_metal_lost, 3 * size);
             drops.push((event.step - landed, heat, rare_metal));
         }
     }
@@ -560,6 +643,64 @@ fn slag_loses_its_rare_metal_in_steps_and_keeps_the_rest() {
     let cold = piles.iter().find(|other| other.id == pile).unwrap();
     assert_eq!((cold.heat, cold.heat_percent), (0, 0));
     assert_eq!((cold.rare_metal, cold.metal), (0, size * 10));
+    assert_eq!(
+        (cold.cools_at_step, cold.rare_metal_after_cooling),
+        (None, 0)
+    );
+}
+
+/// Crews gather some of it along the way, so the promise has to hold for part of a pile too.
+#[test]
+fn the_snapshot_says_when_slag_next_cools_and_what_will_be_left() {
+    let mut rules = rules();
+    rules.shields.start.clear();
+    rules.pad.health = 10_000;
+    rules.crews.damage_per_size = 0;
+    let mut sim = sim_with(1, rules);
+    run(&mut sim, FALL_AT);
+    let mut drops = 0;
+    while sim.step() < CYCLE {
+        let before = sim.snapshot();
+        for event in sim.advance() {
+            if let EventKind::SlagCooled {
+                pile, rare_metal, ..
+            } = event.kind
+            {
+                let pile = before.piles.iter().find(|other| other.id == pile).unwrap();
+                assert_eq!(pile.cools_at_step, Some(event.step));
+                assert_eq!(pile.rare_metal_after_cooling, rare_metal);
+                drops += 1;
+            }
+        }
+        let now = sim.snapshot();
+        assert!(
+            now.piles
+                .iter()
+                .all(|pile| pile.cools_at_step.is_none_or(|step| step > now.step))
+        );
+        if let Some(pile) = now.piles.iter().rfind(|pile| pile.rare_metal > 0) {
+            let pile = pile.id;
+            give(&mut sim, Order::Gather { crew: 1, pile });
+        }
+    }
+    assert!(drops > 8, "{drops}");
+}
+
+/// Losing the pad ends a step early, which once let slag due to cool on that step stay hot.
+#[test]
+fn slag_never_holds_more_than_its_heat_allows() {
+    // Quick cooling makes the two fall on the same step in several of these runs.
+    let mut rules = rules();
+    rules.salvage.cooling_step_seconds = 1;
+    for seed in 0..100 {
+        let mut sim = sim_with(seed, rules.clone());
+        while sim.outcome().is_none() {
+            sim.advance();
+        }
+        for pile in sim.snapshot().piles {
+            assert!(pile.rare_metal <= 3 * pile.heat * pile.size, "seed {seed}");
+        }
+    }
 }
 
 #[test]
@@ -586,19 +727,23 @@ fn repairs_use_metal_and_stop_without_it() {
     let mut rules = rules_where_slag_hits_everything();
     rules.shields.health = 1000;
     rules.shields.radius = MAP_SIZE;
-    rules.salvage.old_pile_metal = 1;
+    rules.salvage.old_pile_metal = 5;
+    rules.crews.repair_metal_per_second = 3;
     let mut sim = sim_with(1, rules);
     give(&mut sim, Order::Gather { crew: 1, pile: 1 });
     run(&mut sim, SALVAGE_AT);
-    assert_eq!(sim.snapshot().metal, 1);
+    let before = sim.snapshot();
+    assert_eq!(before.metal, 5);
+    assert_eq!(before.repair_metal_per_second, 3);
+    assert_eq!(before.repair_health_per_second, 2);
     let damaged = sim.snapshot().shields[0].health;
-    assert_eq!(damaged, 1000 - 8 * 35);
+    assert_eq!(damaged, 1000 - 8 * 30);
 
     let order = Order::RepairShield { crew: 1, shield: 1 };
     give(&mut sim, order);
     let events = kinds(run(&mut sim, CYCLE - SALVAGE_AT - 1));
     assert_eq!(sim.snapshot().shields[0].health, damaged + 2);
-    assert_eq!(sim.snapshot().metal, 0);
+    assert_eq!(sim.snapshot().metal, 2);
     assert!(matches!(
         events.last().unwrap(),
         EventKind::CrewFinished {
@@ -613,15 +758,19 @@ fn each_shield_costs_more_and_protects_only_once_set_up() {
     let mut rules = rules();
     rules.shields.metal_cost = 10;
     rules.shields.rare_metal_cost = 0;
+    let first = rules.shields.start[0].clone();
+    rules.shields.start = vec![first; 3];
     let mut sim = sim_with(1, rules);
     give(&mut sim, Order::Gather { crew: 1, pile: 1 });
     run(&mut sim, WARNING_AT - 1);
-    assert_eq!(sim.snapshot().metal, 40);
+    let before = sim.snapshot();
+    // The shields that were there from the start do not raise the price.
+    assert_eq!((before.metal, before.shield_metal_cost), (40, 10));
     let step = sim.step();
     assert_eq!(
         give(&mut sim, Order::BuildShield { x: 7, y: 8 }),
         [EventKind::ShieldPlaced {
-            shield: 2,
+            shield: 4,
             x: 7,
             y: 8,
             ready_at_step: step + 150
@@ -633,7 +782,7 @@ fn each_shield_costs_more_and_protects_only_once_set_up() {
     assert!(events.contains(&Event {
         step: step + 150,
         kind: EventKind::ShieldReady {
-            shield: 2,
+            shield: 4,
             x: 7,
             y: 8
         }
@@ -810,7 +959,10 @@ fn a_shield_that_saves_something_from_a_blast_says_so() {
                 ..
             } if (at_x, at_y) == (x, y) => saved.0 += 1,
             EventKind::CrewSaved {
-                crew: 1, shield: 1, ..
+                crew: 1,
+                reason: SavedReason::Shield,
+                shield: Some(1),
+                ..
             } => saved.1 += 1,
             _ => {}
         }

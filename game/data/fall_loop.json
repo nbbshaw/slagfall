@@ -26,7 +26,7 @@
   "shields": {
     "health": 100,
     "radius": 1024,
-    "damage_per_size": 35,
+    "damage_per_size": 30,
     "setup_seconds": 15,
     "metal_cost": 60,
     "metal_cost_rise": 60,
@@ -39,8 +39,9 @@
   "crews": {
     "health": 100,
     "speed_per_second": 384,
-    "damage_per_size": 40,
+    "damage_per_size": 50,
     "heal_per_second": 2,
+    "treatment_cost": 30,
     "gather_per_second": 1,
     "repair_per_second": 2,
     "repair_metal_per_second": 1,
