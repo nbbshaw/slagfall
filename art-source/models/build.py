@@ -15,11 +15,18 @@ import argparse
 
 import bpy
 
+import buildings
+import colony
 import crews
 import defences
+import deposits
+import machines
+import shields
 import slag
+import supply
+import vehicles
 
-GROUPS = [crews, defences, slag]
+GROUPS = [buildings, colony, crews, defences, deposits, machines, shields, slag, supply, vehicles]
 
 
 def main() -> None:
