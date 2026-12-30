@@ -21,7 +21,14 @@ Prove the risky technology first, then the fun, then the scale. Each milestone m
 **Features for one region.** The project's owner played the first build, called the fall loop fine for now and asked for features. So these may start too, before milestone 2 passes:
 
 - deposits of metal, ice and other materials on the land, and machine sites
-- more kinds of material, and chains that turn one into another
+- more kinds of material, and chains that turn one into another: belts, pipes, workshops, and parts that lead to new buildings
+- roads, and vehicles that crews drive
 - new ways to defend against falls, besides shields
+- the people: homes, jobs, health and morale
+- special events
+- blueprints and administrators that take work off the player, and an order in which things unlock
+- working out in the background what a region makes, without simulating every belt
+
+The owner also asked for politics and for something to spend money on late in a game. Those may be designed now, and are built in the milestones above.
 
 Everything else keeps to the order above. That includes caves, trade between regions, and the rest of milestone 3. Milestone 3 still passes only after milestone 2.
