@@ -100,7 +100,7 @@ func test_a_pick_does_what_a_tap_does() -> void:
 				starts[start].call()
 				var target := _find(sim, kind, 3 if kind == "crew" else 0)
 				sim.command = {}
-				hud.status.hide_notice()
+				hud.notice.hide()
 				if by_tap:
 					await _tap(_on_screen(target.x, target.y))
 				else:
@@ -110,7 +110,7 @@ func test_a_pick_does_what_a_tap_does() -> void:
 				for axis in ["x", "y"]:
 					if axis in command:
 						command[axis] = roundi(command[axis] / 100.0)
-				results.append([command, orders.choice, orders.chosen, _text("Notice"), _control("Notice").visible])
+				results.append([command, orders.choice, orders.chosen, _text("Notice"), _control("NoticePanel").visible])
 			_check(results[0] == results[1], "%s after start %d: %s" % [kind, start, results])
 			_check(_sim.paused, "a pick does not end a pause")
 

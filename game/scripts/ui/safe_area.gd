@@ -1,13 +1,39 @@
 class_name SafeArea
 extends MarginContainer
-## Keeps a screen's controls clear of notches and rounded corners. Every screen has one.
+## Keeps a screen's controls clear of cameras, notches and rounded corners. Every screen has
+## one, and everything that is read or pressed goes inside it. Only backgrounds and the map
+## go outside.
 
 const GAP := 12
+## Godot does not say how round a phone's corners are, so this allows for more than usual.
+const CORNER := 60.0
+## This far from both edges, a square corner is inside a corner that is CORNER round.
+const PHONE_GAP := 18
+
+var on_phone := OS.has_feature("mobile")
+## The part of the display without cameras and notches, in pixels. A test replaces it.
+var clear_part: Callable = DisplayServer.get_display_safe_area
+## How much of the window the on-screen keyboard covers, in pixels. A test replaces it.
+var keyboard_height: Callable = DisplayServer.virtual_keyboard_get_height
 
 
 func _ready() -> void:
+	set_process(DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD))
 	get_window().size_changed.connect(_fit_screen)
 	_fit_screen()
+
+
+## While the on-screen keyboard would cover the box being typed in, everything moves up.
+## Godot does not say when the keyboard opens, so this looks every frame.
+func _process(_delta: float) -> void:
+	var lift := 0.0
+	var box := get_viewport().gui_get_focus_owner()
+	var covered: float = keyboard_height.call() / get_window().content_scale_factor
+	if covered > 0.0 and (box is LineEdit or box is TextEdit) and is_ancestor_of(box):
+		var bottom := box.get_global_rect().end.y - position.y
+		lift = maxf(bottom + GAP - (get_viewport_rect().size.y - covered), 0.0)
+	if not is_equal_approx(position.y, -lift):
+		position.y = -lift
 
 
 ## How much of the screen a control has to share with others, inside its safe area.
@@ -34,8 +60,8 @@ func _fit_screen() -> void:
 	window.content_scale_factor = maxf(scale, 1.0)
 
 	var safe := Rect2(Vector2.ZERO, window.size)
-	if OS.has_feature("mobile"):
-		safe = safe.intersection(Rect2(DisplayServer.get_display_safe_area()))
+	if on_phone:
+		safe = safe.intersection(Rect2(clear_part.call()))
 	var margins := {
 		"margin_left": safe.position.x,
 		"margin_top": safe.position.y,
@@ -43,4 +69,4 @@ func _fit_screen() -> void:
 		"margin_bottom": window.size.y - safe.end.y,
 	}
 	for side: String in margins:
-		add_theme_constant_override(side, GAP + ceili(margins[side] / window.content_scale_factor))
+		add_theme_constant_override(side, (PHONE_GAP if on_phone else GAP) + ceili(margins[side] / window.content_scale_factor))

@@ -76,6 +76,20 @@ fn whole_regions_match_every_platform() {
     assert_eq!(found, expected, "found {found:#x?}");
 }
 
+/// Tiles near a corner of the cube look past the end of their face, and some places there round to
+/// exactly on an edge. The kind chosen for those places shows in this region's risk.
+#[test]
+fn land_seen_past_a_cube_corner_matches_every_platform() {
+    let planet = Planet::new(22, PlanetSize::Tiny);
+    let at = RegionId {
+        face: 1,
+        x: 0,
+        y: 0,
+    };
+    let found = planet.region(at).unwrap().checksum();
+    assert_eq!(found, 0x724d_bae8_fe45_130f, "found {found:#x}");
+}
+
 #[test]
 fn regions_match_the_globe_and_are_mostly_their_own_kind() {
     for_each_region(|planet, at, region| {
@@ -338,6 +352,48 @@ fn an_extended_face_shows_the_land_that_is_there() {
             let other = surface.at(size.tile_corner(there.to, along_there, 0).unwrap());
             assert!((here.height - other.height).abs() <= 2);
             assert_eq!(here.kind, other.kind);
+        }
+    });
+}
+
+/// A place exactly on an edge is the same land whichever region asks. The globe reads both, so any
+/// difference leaves a gap in it.
+#[test]
+fn both_sides_of_an_edge_agree_on_it() {
+    let last = REGION_SIZE as i32;
+    let corner_on = |side, along| match side {
+        Side::Left => (0, along),
+        Side::Right => (last, along),
+        Side::Up => (along, 0),
+        Side::Down => (along, last),
+    };
+    let check = |size: PlanetSize, seed| {
+        let planet = Planet::new(seed, size);
+        let surface = planet.surface();
+        for at in size.regions() {
+            for side in Side::ALL {
+                let there = size.neighbour(at, side).unwrap();
+                for along in 0..=last {
+                    let beyond = if there.reversed { last - along } else { along };
+                    let look = |at, (x, y)| surface.at(size.tile_corner(at, x, y).unwrap());
+                    let here = look(at, corner_on(side, along));
+                    let other = look(there.to, corner_on(there.enters, beyond));
+                    let place = format!("seed {seed} {size:?} {at:?} {side:?} {along}");
+                    assert_eq!(here.kind, other.kind, "{place}");
+                    let step = (here.height - other.height).abs();
+                    assert!(step <= 2, "{place}: {step}");
+                }
+            }
+        }
+    };
+    std::thread::scope(|scope| {
+        for part in 0..4 {
+            scope.spawn(move || {
+                for seed in (part..24).step_by(4) {
+                    check(PlanetSize::Tiny, seed);
+                    check(PlanetSize::Small, seed);
+                }
+            });
         }
     });
 }
