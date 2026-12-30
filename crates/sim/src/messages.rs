@@ -3,7 +3,9 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::beacon::{BeaconEvent, BeaconOrder, BeaconView};
 use crate::buildings::{BuildingEvent, BuildingOrder, BuildingsView};
+use crate::chains::{ChainEvent, ChainOrder, ChainsView};
 use crate::fetching::{FetchingEvent, FetchingOrder};
 use crate::people::{PeopleEvent, PersonView};
 use crate::questions::{QuestionEvent, QuestionOrder, QuestionsView};
@@ -56,6 +58,10 @@ pub enum Order {
     Buildings(BuildingOrder),
     #[serde(untagged)]
     Fetching(FetchingOrder),
+    #[serde(untagged)]
+    Beacon(BeaconOrder),
+    #[serde(untagged)]
+    Chains(ChainOrder),
     #[serde(untagged)]
     Questions(QuestionOrder),
 }
@@ -182,6 +188,12 @@ pub enum EventKind {
         x: i32,
         y: i32,
     },
+    /// By itself, because its work is done and slag is near.
+    CrewSeeksShelter {
+        crew: u32,
+        x: i32,
+        y: i32,
+    },
     CrewHurt {
         crew: u32,
         zone: u32,
@@ -240,7 +252,11 @@ pub enum EventKind {
     #[serde(untagged)]
     Fetching(FetchingEvent),
     #[serde(untagged)]
+    Beacon(BeaconEvent),
+    #[serde(untagged)]
     Weather(WeatherEvent),
+    #[serde(untagged)]
+    Chains(ChainEvent),
     #[serde(untagged)]
     Questions(QuestionEvent),
 }
@@ -277,6 +293,7 @@ pub enum FinishedReason {
     NobodyToFetch,
     /// It carried another crew to the pad.
     BroughtHome,
+    BeltRemoved,
     NoWayThere,
 }
 
@@ -311,6 +328,16 @@ pub enum RefusedReason {
     BadGround,
     AlreadyHome,
     AlreadyFetched,
+    /// Slag is falling already, or calm has not come yet.
+    TooLate,
+    /// The feature is off in this run.
+    SwitchedOff,
+    NoDeposit,
+    NoSuchBelt,
+    WrongGoods,
+    NoRoute,
+    /// Belts are not laid during a fall or the salvage.
+    NotNow,
     NoWayThere,
     NoSuchQuestion,
     NoSuchAnswer,
@@ -338,6 +365,7 @@ pub enum TaskKind {
     RepairBuilding,
     Fetch,
     Carry,
+    RepairBelt,
 }
 
 /// How long this calm is, and why.
@@ -390,9 +418,15 @@ pub struct Snapshot {
     /// `None` while people are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub people: Option<Vec<PersonView>>,
+    /// `None` while beacons are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub beacon: Option<BeaconView>,
     /// What is here or has been announced, if anything.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub weather: Option<WeatherView>,
+    /// `None` while chains are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chains: Option<ChainsView>,
     /// `None` while questions are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub questions: Option<QuestionsView>,

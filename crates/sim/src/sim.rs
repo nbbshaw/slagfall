@@ -3,7 +3,9 @@
 use serde::Serialize;
 use slagfall_planet::Region;
 
+use crate::beacon::Beacon;
 use crate::buildings::Buildings;
+use crate::chains::Chains;
 use crate::checksum::checksum;
 use crate::clock::Clock;
 use crate::crews::{Crew, Task, starting_crews};
@@ -19,7 +21,8 @@ use crate::scouting::Scouting;
 use crate::shields::{Shield, starting_shields};
 use crate::weather::Weather;
 use crate::{
-    Command, DamageView, Event, EventKind, MAP_SIZE, Order, Outcome, RefusedReason, Rules, Snapshot,
+    BeaconOrder, Command, DamageView, Event, EventKind, MAP_SIZE, Order, Outcome, RefusedReason,
+    Rules, Snapshot,
 };
 
 /// Every field here is part of the checksum, apart from those marked `skip`. A feature that is
@@ -51,8 +54,12 @@ pub struct Sim {
     pub(crate) people: Option<Vec<Person>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) fetching: Option<Fetching>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) beacon: Option<Beacon>,
     #[serde(skip_serializing_if = "Weather::is_empty")]
     pub(crate) weather: Weather,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) chains: Option<Chains>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) questions: Option<Questions>,
     /// What has happened since the last call. Always empty between calls.
@@ -79,6 +86,8 @@ impl Sim {
             salvage: Salvage::new(seed, &rules, &region, home.as_ref()),
             scouting: None,
             buildings: Buildings::new(&rules),
+            beacon: Beacon::new(&rules),
+            chains: Chains::new(&rules),
             questions: Questions::new(&rules),
             pad,
             ways,
@@ -89,6 +98,11 @@ impl Sim {
         };
         sim.start_scouting();
         Ok(sim)
+    }
+
+    /// The rules it started with. A run from a save keeps them, even if the game's have changed.
+    pub fn rules(&self) -> &Rules {
+        &self.rules
     }
 
     pub fn step(&self) -> u32 {
@@ -156,6 +170,8 @@ impl Sim {
             Order::MoveShield { shield, x, y } => self.move_shield(shield, x, y),
             Order::Buildings(ref order) => self.order_building(order),
             Order::Fetching(ref order) => self.order_fetching(order),
+            Order::Beacon(BeaconOrder::PlaceBeacon { x, y }) => self.place_beacon(x, y),
+            Order::Chains(ref order) => self.order_chain(order),
             Order::Questions(ref order) => self.answer_question(order),
         }
     }
@@ -176,6 +192,7 @@ impl Sim {
         self.carry_crews();
         self.shields_ready();
         self.buildings_ready();
+        self.move_goods();
         // Before anything lands, because losing the pad ends the step there.
         self.cool_slag();
         // After cooling, so that a pile found now holds what the player is told.
@@ -247,7 +264,9 @@ impl Sim {
             scouting: self.scouting_view(),
             buildings: self.buildings_view(),
             people: self.people_view(),
+            beacon: self.beacon_view(),
             weather: self.weather_view(),
+            chains: self.chains_view(),
             questions: self.questions_view(),
         }
     }

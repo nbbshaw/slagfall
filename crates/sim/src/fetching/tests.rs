@@ -61,7 +61,7 @@ fn a_crew_lifted_at_the_pad_can_be_saved_after_any_order() {
     give(&mut sim, Order::ShelterCrew { crew: 3 });
     assert!(sim.crews[1].arrived_on_step.is_some());
 
-    let (mut copy, _) = Sim::load(&sim.save("test", Land::Flat), "test").unwrap();
+    let (mut copy, _) = Sim::load(&sim.save("test", Land::Flat)).unwrap();
     assert_eq!(copy, sim);
     assert_eq!(copy.advance(), sim.advance());
     assert_eq!(copy, sim);

@@ -15,7 +15,7 @@ use crate::save::ensure;
 use crate::sim::Sim;
 use crate::{EventKind, UNITS_PER_TILE};
 
-/// Raise this when what a save holds of this feature changes shape.
+/// Raise this when what a save holds of this feature changes shape or meaning.
 pub(crate) const VERSION: u32 = 1;
 
 /// Tiles along each side, and the bits in one row.
@@ -255,6 +255,7 @@ impl Sim {
             || crews.any(|crew| zone.centre.within(blast, crew.at))
             || shields.any(|shield| zone.centre.within(hit, shield.at))
             || self.could_hurt_building(zone.centre, blast)
+            || self.could_cut_belt(zone.centre, falls.zone_radius, size)
     }
 
     /// One byte for each tile, 1 if it has been seen, in the order of the region's own lists.

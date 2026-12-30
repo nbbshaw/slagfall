@@ -159,6 +159,42 @@ fn a_crew_that_was_home_never_costs_more() {
 }
 
 #[test]
+fn a_carrier_that_comes_home_while_slag_is_near_goes_to_the_shelter() {
+    for on in [false, true] {
+        let mut sim = one_down_with(false, USUAL, |rules| rules.crews.shelter_after_work = on);
+        // So late that the two are home during the next warning.
+        run(&mut sim, CYCLE - SALVAGE_AT + WARNING_AT - 100);
+        give(&mut sim, fetch(2, 1));
+        let events = kinds(run(&mut sim, 350));
+        let snapshot = sim.snapshot();
+        assert_eq!(snapshot.phase, Phase::Warning);
+        assert_eq!(snapshot.crews[0].home, Some(true));
+        let task = if on {
+            TaskKind::Shelter
+        } else {
+            TaskKind::Idle
+        };
+        assert_eq!(snapshot.crews[1].task, task);
+        let finished = events.iter().position(|event| {
+            matches!(
+                event,
+                EventKind::CrewFinished {
+                    crew: 2,
+                    reason: FinishedReason::BroughtHome,
+                    ..
+                }
+            )
+        });
+        let next = &events[finished.unwrap() + 1..];
+        let seeks = matches!(
+            next.first(),
+            Some(EventKind::CrewSeeksShelter { crew: 2, .. })
+        );
+        assert_eq!(seeks, on, "{next:?}");
+    }
+}
+
+#[test]
 fn another_order_puts_the_crew_down_where_it_is() {
     let mut sim = one_down(false, USUAL);
     let pad = sim.snapshot().pad;

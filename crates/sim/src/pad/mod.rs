@@ -14,7 +14,7 @@ use crate::shields::Toll;
 use crate::sim::Sim;
 use crate::{EventKind, MAP_SIZE, Outcome, PadView, Rules, UNITS_PER_TILE};
 
-/// Raise this when what a save holds of this feature changes shape.
+/// Raise this when what a save holds of this feature changes shape or meaning.
 pub(crate) const VERSION: u32 = 1;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

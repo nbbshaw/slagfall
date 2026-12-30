@@ -14,6 +14,8 @@ const SILENT: Array[String] = [
 	"zone_forecast",  # The horn for the warning phase sounds once for all zones.
 	"crew_lifted", "crew_brought_home",  # They come with "crew_arrived", which is heard.
 	"crew_put_down",  # It comes with "crew_ordered" or "crew_hurt", which are heard.
+	"crew_seeks_shelter",  # Comes with crew_finished, which has its own sound.
+	"beacon_destroyed",  # The slag that destroys it lands in the same moment, and is heard.
 	"person_hurt",  # It comes with "crew_hurt", which is heard, or with "fog_hurt_crew".
 	"fog_hurt_crew",  # Comes every second. A loop will cover it before weather is switched on.
 	"question_lapsed",  # The same horn sounds at that moment.
@@ -23,6 +25,7 @@ const IMPORTANT: Array[String] = [
 	"slag_landed_small", "slag_landed_medium", "slag_landed_large",
 	"shield_held_small", "shield_held_medium", "shield_held_large", "shield_failed", "shield_saved",
 	"pad_damaged", "crew_hurt", "crew_down", "crew_saved_shelter", "crew_awaits_treatment",
+	"beacon_answered",
 ]
 ## The music dips under these. Slag landings are left out, or it would stay down for a whole fall.
 const DIPS_MUSIC: Array[String] = ["warning_started", "shield_failed", "pad_damaged", "crew_down"]
@@ -154,7 +157,7 @@ static func sound_for(event: Dictionary) -> String:
 			return "shield_saved" if event.reason == "shield" else "crew_saved_shelter"
 		"pad_saved", "building_saved":
 			return "shield_saved"
-		# Stand-ins, until buildings have sounds of their own.
+		# Stand-ins, until buildings and belts have sounds of their own.
 		"building_placed", "building_removed":
 			return "shield_placed"
 		"building_ready":
@@ -172,6 +175,16 @@ static func sound_for(event: Dictionary) -> String:
 			return "calm_started"
 		"fog_endangers_crew":
 			return "crew_awaits_treatment"
+		"belt_laid", "belt_removed":
+			return "shield_placed"
+		"belt_ready":
+			return "shield_ready"
+		"belt_cut":
+			return "shield_held_small"
+		"belt_mended":
+			return "shield_repaired"
+		"deposit_empty":
+			return "slag_cold"
 		# Stand-ins, until questions have sounds of their own.
 		"question_asked":
 			return "crew_awaits_treatment"
@@ -190,7 +203,8 @@ static func sound_for(event: Dictionary) -> String:
 		"run_ended":
 			return "pad_lost" if event.outcome == "pad_lost" else "run_survived"
 		"crew_ordered", "crew_finished", "crew_recovered", "crew_awaits_treatment", "shield_placed", \
-		"shield_ready", "shield_failed", "shield_repaired", "pad_repaired", "pad_damaged", "order_refused":
+		"shield_ready", "shield_failed", "shield_repaired", "pad_repaired", "pad_damaged", "order_refused", \
+		"beacon_placed", "beacon_answered", "beacon_unanswered":
 			return event.type
 	return ""
 

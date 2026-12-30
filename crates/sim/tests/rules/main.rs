@@ -3,7 +3,9 @@
 #[path = "../shipped/mod.rs"]
 mod shipped;
 
+mod beacon;
 mod buildings;
+mod chains;
 mod clock;
 mod content;
 mod crews;
@@ -19,13 +21,13 @@ mod ways;
 mod weather;
 
 use shipped::shipped_rules;
-use slagfall_planet::{Region, RegionPos};
+use slagfall_planet::{Ground, Planet, PlanetSize, Region, RegionId, RegionKind, RegionPos};
 use slagfall_sim::{
-    BuildingEvent, BuildingKind, BuildingOrder, BuildingRules, CalmPercent, CalmView, Command,
-    Cover, Event, EventKind, FetchingEvent, FetchingOrder, FetchingRules, FinishedReason, MAP_SIZE,
-    Moment, Order, Outcome, PeopleEvent, PeopleRules, PersonView, Phase, PhaseRules, Price,
-    RECORDINGS, RefusedReason, Replay, Rules, STEPS_PER_SECOND, SavedReason, Sim, TaskKind,
-    platform_check,
+    BuildingEvent, BuildingKind, BuildingOrder, BuildingRules, CalmPercent, CalmView, ChainEvent,
+    ChainOrder, ChainsView, Command, Cover, Event, EventKind, FetchingEvent, FetchingOrder,
+    FetchingRules, FinishedReason, MAP_SIZE, Moment, Order, Outcome, PeopleEvent, PeopleRules,
+    PersonView, Phase, PhaseRules, Price, RECORDINGS, RefusedReason, Replay, Rules,
+    STEPS_PER_SECOND, SavedReason, Sim, TaskKind, WorkState, platform_check,
 };
 
 const CHECK: &str = include_str!("../platform_check.json");

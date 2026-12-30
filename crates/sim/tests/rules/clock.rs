@@ -148,11 +148,48 @@ fn land_changes_every_calm_but_only_the_first_may_be_very_short() {
 }
 
 #[test]
+fn every_kind_of_land_has_its_own_percent() {
+    let mut rules = rules();
+    rules.phases.calm_percent = CalmPercent {
+        flat: 101,
+        glass_desert: 102,
+        slag_sea: 103,
+        fungus_forest: 104,
+        polar_ice: 105,
+        canyon: 106,
+        megastructure: 107,
+    };
+    let percent = |region| {
+        let sim = Sim::new(1, rules.clone(), region).unwrap();
+        sim.snapshot().calm.unwrap().land_percent
+    };
+    assert_eq!(percent(Region::flat()), 101);
+    // No planet has to have every kind, so look on several.
+    let planets: Vec<_> = (1..9)
+        .map(|seed| Planet::new(seed, PlanetSize::Small))
+        .collect();
+    for (kind, expected) in [
+        (RegionKind::GlassDesert, 102),
+        (RegionKind::SlagSea, 103),
+        (RegionKind::FungusForest, 104),
+        (RegionKind::PolarIce, 105),
+        (RegionKind::Canyon, 106),
+        (RegionKind::Megastructure, 107),
+    ] {
+        let region = planets.iter().find_map(|planet| {
+            let mut regions = planet.size().regions();
+            planet.region(regions.find(|&at| planet.kind(at) == Some(kind))?)
+        });
+        assert_eq!(percent(region.unwrap()), expected, "{kind:?}");
+    }
+}
+
+#[test]
 fn a_fall_that_hurts_makes_only_the_next_calm_longer() {
     type Change = fn(&mut Rules);
     // The shield breaks once and stays broken. The pad is hit in every fall, and as every crew
     // goes down, one comes back free to be hit again.
-    let harms: [(&str, Change, [u32; 6]); 3] = [
+    let harms: [(&str, Change, [u32; 6]); 4] = [
         (
             "the pad",
             |rules| rules.pad.damage_per_size = 1,
@@ -169,6 +206,15 @@ fn a_fall_that_hurts_makes_only_the_next_calm_longer() {
                 rules.shields.start = shipped_rules().shields.start;
                 rules.shields.radius = MAP_SIZE;
                 rules.shields.damage_per_size = 1000;
+            },
+            [0, 10, 0, 0, 0, 0],
+        ),
+        (
+            "a shield that slag landed beside",
+            |rules| {
+                rules.shields.start = shipped_rules().shields.start;
+                rules.shields.radius = 0;
+                rules.shields.blast_damage_per_size = Some(1000);
             },
             [0, 10, 0, 0, 0, 0],
         ),

@@ -4,6 +4,7 @@ mod background;
 mod planet;
 mod save_file;
 mod sim;
+mod to_godot;
 
 /// The one entry point Godot calls. Everything else in this crate stays free of unsafe code.
 mod entry {
