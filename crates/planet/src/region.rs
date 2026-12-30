@@ -8,6 +8,10 @@ const EXPOSURE_REACH: usize = 8;
 /// Fall risk of a tile level with the land around it.
 const LEVEL_RISK: i32 = 96;
 
+/// Lowest fall risk, a quarter of level ground. A canyon is safer but never certain, so
+/// sheltering there is not always the best answer.
+const LOWEST_RISK: i32 = LEVEL_RISK / 4;
+
 /// Height difference from the surrounding land that changes the risk by one.
 const HEIGHT_PER_RISK: i32 = 5;
 
@@ -17,9 +21,13 @@ const SLAG_DEPTH: i32 = 400;
 /// Tiles that rise or drop this much to a neighbour are bare rock.
 const ROCK_SLOPE: i32 = HEIGHT_PER_TILE * 5 / 8;
 
-/// The landing site is no further than this above or below the land around it, so the pad is
-/// neither safe in a canyon nor doomed on a ridge.
+/// The landing site should be no further than this above or below the land around it, so the
+/// pad is neither safe in a canyon nor doomed on a ridge.
 const LANDING_EXPOSURE: i32 = 200;
+
+/// How much each unit past [`LANDING_EXPOSURE`] counts against a landing site, compared with a
+/// unit of unevenness.
+const EXPOSURE_COST: i32 = 3;
 
 /// The landing site stays this far from the edge, so levelling it never changes the risk or
 /// ground of a tile that a neighbouring region can see.
@@ -58,7 +66,7 @@ pub struct Tile {
     /// [`HEIGHT_PER_TILE`] units make one tile width. Can be negative.
     pub height: i16,
     pub ground: Ground,
-    /// Relative chance of a fall landing here, from 1 to 255. A tile with twice the number is
+    /// Relative chance of a fall landing here, up to 255 and never 0. A tile with twice the number is
     /// twice as likely to be hit.
     pub fall_risk: u8,
 }
@@ -96,7 +104,7 @@ impl Region {
                 Ground::Dust
             });
             let risk = LEVEL_RISK + above_surroundings / HEIGHT_PER_RISK;
-            fall_risk.push(risk.clamp(1, 255) as u8);
+            fall_risk.push(risk.clamp(LOWEST_RISK, 255) as u8);
         }
         Self {
             heights,
@@ -227,21 +235,23 @@ impl Land {
             .unwrap_or(0)
     }
 
-    /// Finds the most level patch that is neither sheltered nor exposed, levels it and returns
-    /// its centre.
+    /// Picks a patch that is nearly level and neither sheltered nor exposed, levels it and
+    /// returns its centre. Both count towards one score, so avoiding a ridge never forces a
+    /// cliff at the edge of the pad.
     fn level_landing_site(&mut self) -> TilePos {
         let reach = LANDING_SIZE / 2;
         let inside = LANDING_MARGIN..REGION_SIZE - LANDING_MARGIN;
         let site = tiles()
             .filter(|tile| inside.contains(&tile.x) && inside.contains(&tile.y))
             .min_by_key(|&tile| {
+                // One tile past the pad, so the step at its edge counts too.
                 let (low, high) = self
-                    .around(tile, reach)
+                    .around(tile, reach + 1)
                     .fold((i32::MAX, i32::MIN), |(low, high), height| {
                         (low.min(height), high.max(height))
                     });
-                let extreme = self.above_surroundings(tile).abs() > LANDING_EXPOSURE;
-                (extreme, high - low)
+                let exposure = self.above_surroundings(tile).abs();
+                high - low + (exposure - LANDING_EXPOSURE).max(0) * EXPOSURE_COST
             })
             .expect("the margin leaves tiles to choose from");
 
