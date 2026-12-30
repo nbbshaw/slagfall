@@ -244,3 +244,128 @@ fn a_broken_shield_that_moves_does_not_say_it_is_ready() {
         "a broken shield protects nothing: {events:?}"
     );
 }
+
+/// What became of the shields and the pad as slag of size 1 landed beside `shields` equal ones.
+/// They cover only the middle of the pad, and crew 1 stands there too.
+fn blasts(shields: usize, health: u32, zones: u32, cost: Option<u32>) -> Vec<EventKind> {
+    let mut rules = rules_with_small_slag(zones);
+    rules.shields.radius = 0;
+    rules.shields.health = health;
+    rules.shields.blast_damage_per_size = cost;
+    rules.shields.start = vec![rules.shields.start[0].clone(); shields];
+    rules.crews.start.truncate(1);
+    rules.crews.start[0].x = 0;
+    let mut events = kinds(run(&mut sim_with(1, rules), SALVAGE_AT));
+    events.retain(|event| {
+        matches!(
+            event,
+            EventKind::ShieldTookBlast { .. }
+                | EventKind::PadDamaged { .. }
+                | EventKind::PadSaved { .. }
+                | EventKind::CrewHurt { .. }
+                | EventKind::CrewSaved { .. }
+        )
+    });
+    events
+}
+
+/// The shield and what it lost and has left, for each time one took a blast.
+fn tolls(events: &[EventKind]) -> Vec<(u32, u32, u32)> {
+    let toll = |event: &EventKind| match *event {
+        EventKind::ShieldTookBlast {
+            shield,
+            damage,
+            health,
+            ..
+        } => Some((shield, damage, health)),
+        _ => None,
+    };
+    events.iter().filter_map(toll).collect()
+}
+
+#[test]
+fn a_shield_pays_once_for_each_blast_it_stops() {
+    let events = blasts(1, 100, 4, Some(15));
+    assert_eq!(
+        tolls(&events),
+        [(1, 15, 85), (1, 15, 70), (1, 15, 55), (1, 15, 40)]
+    );
+    // It pays first, and then says that it saved the crew and the pad.
+    for piece in events.chunks(3) {
+        assert!(
+            matches!(
+                piece,
+                [
+                    EventKind::ShieldTookBlast { zone: a, .. },
+                    EventKind::CrewSaved { zone: b, .. },
+                    EventKind::PadSaved { zone: c, .. },
+                ] if a == b && b == c
+            ),
+            "{piece:?}"
+        );
+    }
+}
+
+#[test]
+fn a_blast_costs_a_shield_nothing_with_the_trial_off() {
+    let events = blasts(1, 1, 4, None);
+    assert_eq!(tolls(&events), []);
+    let saved = |event: &&EventKind| matches!(event, EventKind::PadSaved { .. });
+    assert_eq!(events.iter().filter(saved).count(), 4);
+    assert_eq!(shipped_rules().shields.blast_damage_per_size, None);
+}
+
+#[test]
+fn a_shield_with_too_little_left_breaks_and_lets_the_blast_through() {
+    let events = blasts(1, 15, 2, Some(15));
+    assert_eq!(tolls(&events), [(1, 15, 0)]);
+    let covers: Vec<_> = events
+        .iter()
+        .filter_map(|event| match event {
+            EventKind::PadDamaged { cover, shield, .. }
+            | EventKind::CrewHurt { cover, shield, .. } => Some((*cover, *shield)),
+            _ => None,
+        })
+        .collect();
+    // The crew and then the pad, for each of the two pieces.
+    let [failed, broken] = [Cover::Failed, Cover::Broken].map(|cover| (cover, Some(1)));
+    assert_eq!(covers, [failed, failed, broken, broken]);
+}
+
+#[test]
+fn the_next_shield_has_to_stop_a_blast_that_broke_the_first() {
+    let events = blasts(2, 20, 1, Some(15));
+    // Both could pay. The first is enough for the crew, and the second is then the stronger.
+    assert_eq!(tolls(&events), [(1, 15, 5), (2, 15, 5)]);
+    let events = blasts(2, 15, 1, Some(15));
+    assert_eq!(tolls(&events), [(1, 15, 0), (2, 15, 0)]);
+    assert!(matches!(
+        events.last(),
+        Some(EventKind::PadDamaged {
+            cover: Cover::Failed,
+            shield: Some(1),
+            ..
+        })
+    ));
+}
+
+#[test]
+fn slag_that_breaks_a_shield_still_costs_the_next_one_its_blast() {
+    let mut rules = rules_with_small_slag(1);
+    rules.shields.health = 35;
+    rules.shields.blast_damage_per_size = Some(15);
+    rules.shields.start = vec![rules.shields.start[0].clone(); 2];
+    let mut sim = sim_with(1, rules);
+    let events = kinds(run(&mut sim, SALVAGE_AT));
+    assert!(events.iter().any(|event| matches!(
+        event,
+        EventKind::ShieldFailed {
+            shield: 1,
+            damage: 35,
+            ..
+        }
+    )));
+    assert_eq!(tolls(&events), [(2, 15, 20)]);
+    let end = sim.snapshot();
+    assert_eq!(end.pad.health, end.pad.max_health);
+}
