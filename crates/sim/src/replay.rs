@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::checksum::Fnv;
 use crate::{Command, Rules, Sim};
 
 /// Holds its own rules, so tuning the content files does not change an old recording.
@@ -13,7 +14,7 @@ pub struct Replay {
     pub rules: Rules,
     /// In the order they were given.
     pub commands: Vec<Command>,
-    /// The checksum at the end, as 16 hexadecimal digits.
+    /// Covers every event and the state after every step, as 16 hexadecimal digits.
     pub checksum: String,
 }
 
@@ -34,19 +35,21 @@ impl Replay {
     /// Plays the recording and returns the checksum this device reaches.
     pub fn play(&self) -> Result<String, String> {
         let mut sim = Sim::new(self.seed, self.rules.clone())?;
+        let mut hash = Fnv::new();
         let mut commands = self.commands.iter().peekable();
         loop {
             while let Some(command) = commands.next_if(|command| command.step == sim.step()) {
-                sim.command(command);
+                hash.add(&sim.command(command));
             }
+            hash.add(&sim);
             if sim.step() == self.steps {
                 break;
             }
-            sim.advance();
+            hash.add(&sim.advance());
         }
         match commands.next() {
             Some(command) => Err(format!("this command was never reached: {command:?}")),
-            None => Ok(format!("{:016x}", sim.checksum())),
+            None => Ok(format!("{:016x}", hash.finish())),
         }
     }
 }

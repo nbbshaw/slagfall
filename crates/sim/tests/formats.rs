@@ -44,13 +44,18 @@ fn the_guide_shows_the_real_messages() {
 }
 
 #[test]
-fn text_that_is_not_a_command_is_an_error() {
+fn a_command_that_cannot_be_read_is_refused() {
+    let mut sim = Sim::new(42, Rules::from_json(RULES).unwrap()).unwrap();
     for text in [
+        "",
         "{}",
         r#"{"step":0,"type":"dance"}"#,
         r#"{"step":0,"type":"move_crew","x":1,"y":1}"#,
-        r#"{"step":0,"type":"move_crew","crew":1.5,"x":1,"y":1}"#,
+        r#"{"step":0,"type":"move_crew","crew":1,"x":3000000000,"y":1}"#,
+        r#"{"step":0,"type":"move_crew","crew":1,"x":1.5,"y":1}"#,
     ] {
-        assert!(serde_json::from_str::<Command>(text).is_err(), "{text}");
+        let events = serde_json::to_string(&sim.command_json(text)).unwrap();
+        let refused = r#"[{"step":0,"type":"order_refused","reason":"not_understood"}]"#;
+        assert_eq!(events, refused, "{text}");
     }
 }

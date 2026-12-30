@@ -8,6 +8,9 @@
   "extra_zones_per_fall": 1,
   "most_zones": 40,
   "zone_radius": 768,
+  "largest_slag_size": 3,
+  "smaller_than_forecast_percent": 25,
+  "larger_than_forecast_percent": 25,
   "crew_speed_per_second": 384,
   "crews": [
     { "x": 7680, "y": 8192 },

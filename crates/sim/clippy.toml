@@ -4,4 +4,5 @@ disallowed-types = [
     { path = "std::collections::HashSet", reason = "its order changes between runs, use BTreeSet" },
     { path = "std::time::Instant", reason = "the simulation never reads the clock" },
     { path = "std::time::SystemTime", reason = "the simulation never reads the clock" },
+    { path = "std::hash::RandomState", reason = "it is different on every run" },
 ]

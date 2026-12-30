@@ -76,8 +76,10 @@ fn phases_follow_the_content_file() {
 #[test]
 fn every_forecast_zone_lands_inside_itself_during_the_fall_and_falls_grow() {
     let rules = rules();
+    let mut surprises = [0; 3];
     for seed in 0..50 {
         let mut sim = sim(seed);
+        let mut earlier = Vec::new();
         for fall in 1..=6 {
             let events = run(&mut sim, 2850);
             let start = (fall - 1) * 2850;
@@ -101,12 +103,23 @@ fn every_forecast_zone_lands_inside_itself_during_the_fall_and_falls_grow() {
                 assert!(dx * dx + dy * dy <= i64::from(zone.radius).pow(2));
                 assert!((0..rules.map_size).contains(&x) && (0..rules.map_size).contains(&y));
                 assert!((size - zone.likely_size).abs() <= 1 && (1..=3).contains(&size));
+                surprises[(size - zone.likely_size + 1) as usize] += 1;
                 assert!((start + 1951..start + 2250).contains(&event.step));
             }
             assert_eq!(landed, forecast.len());
+            let places: Vec<_> = forecast.iter().map(|zone| (zone.x, zone.y)).collect();
+            assert_ne!(places, earlier, "two falls in a row were the same");
+            earlier = places;
             assert!(sim.snapshot().zones.is_empty());
         }
     }
+    // Smaller and larger are each asked for a quarter of the time, but slag that is already
+    // the smallest or largest cannot go further.
+    let [smaller, same, larger] = surprises;
+    assert!(
+        smaller > 200 && larger > 200 && same > smaller + larger,
+        "{surprises:?}"
+    );
 }
 
 #[test]
@@ -187,7 +200,7 @@ fn bad_content_is_named_in_the_error() {
         ),
         (
             "per_second\": 384",
-            "per_second\": 19",
+            "per_second\": 0",
             "crew_speed_per_second",
         ),
         ("\"x\": 7680", "\"x\": 16384", "crew starts outside"),
@@ -200,12 +213,76 @@ fn bad_content_is_named_in_the_error() {
     }
 }
 
+/// The final state alone would miss this, because no zones are left at the end.
 #[test]
-fn the_slowest_allowed_crew_still_arrives() {
-    let mut rules = rules();
-    rules.crew_speed_per_second = 20;
-    let mut sim = Sim::new(1, rules).unwrap();
-    sim.command(&move_crew(0, 1, 7_700, 8_212));
-    let events = run(&mut sim, 200);
-    assert!(matches!(events[0].kind, EventKind::CrewArrived { .. }));
+fn platform_check_covers_the_falls_themselves() {
+    let mut check = Replay::from_json(CHECK).unwrap();
+    let shipped = check.play().unwrap();
+    // The random rolls stay the same, so only the size of some slag on landing changes.
+    check.rules.smaller_than_forecast_percent = 0;
+    assert_ne!(check.play().unwrap(), shipped);
+}
+
+#[test]
+fn an_order_to_stay_put_arrives_at_once() {
+    let mut sim = sim(1);
+    sim.command(&move_crew(0, 1, 100, 100));
+    run(&mut sim, 7);
+    let crew = &sim.snapshot().crews[0];
+    let (x, y) = (crew.x, crew.y);
+    let kinds: Vec<_> = sim
+        .command(&move_crew(7, 1, x, y))
+        .into_iter()
+        .map(|event| event.kind)
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            EventKind::CrewOrdered { crew: 1, x, y },
+            EventKind::CrewArrived { crew: 1, x, y },
+        ]
+    );
+    assert!(run(&mut sim, 10).is_empty());
+}
+
+#[test]
+fn crews_keep_to_a_straight_line_at_the_speed_in_the_rules() {
+    for speed in [1, 29, 384] {
+        let mut rules = rules();
+        rules.crew_speed_per_second = speed;
+        let mut sim = Sim::new(1, rules).unwrap();
+        sim.command(&move_crew(0, 1, 16_000, 9_000));
+        for second in 1..=20 {
+            run(&mut sim, 10);
+            let crew = &sim.snapshot().crews[0];
+            let (dx, dy) = (i64::from(crew.x - 7680), i64::from(crew.y - 8192));
+            let travelled = (dx * dx + dy * dy).isqrt();
+            let expected = i64::from(speed) * second;
+            assert!((expected - 2..=expected + 1).contains(&travelled));
+            // The line runs 8320 across for every 808 down.
+            assert!((dx * 808 - dy * 8320).abs() <= 8320 + 808);
+        }
+    }
+}
+
+#[test]
+fn a_seed_comes_back_as_the_signed_number_it_was() {
+    let sim = sim((-5_i64).cast_unsigned());
+    assert_eq!(sim.snapshot().seed, "-5");
+}
+
+/// Clippy catches decimal sums and most ways to read the clock. This catches the rest.
+#[test]
+fn no_source_file_uses_decimal_types_or_the_clock() {
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
+    let mut files = 0;
+    for entry in std::fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        let text = std::fs::read_to_string(&path).unwrap();
+        for banned in ["f32", "f64", "UNIX_EPOCH"] {
+            assert!(!text.contains(banned), "{banned} in {path:?}");
+        }
+        files += 1;
+    }
+    assert!(files > 1);
 }

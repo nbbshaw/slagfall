@@ -58,6 +58,7 @@ pub enum EventKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RefusedReason {
+    NotUnderstood,
     WrongStep,
     NoSuchCrew,
     OutsideMap,
@@ -75,7 +76,8 @@ pub enum Phase {
 /// Everything needed to draw the region. It holds only what the player may know.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Snapshot {
-    /// Text, because the engine's JSON reader would round a large number.
+    /// Signed, like the engine's own numbers, and text, because some JSON readers round
+    /// large numbers.
     pub seed: String,
     pub step: u32,
     pub map_size: i32,

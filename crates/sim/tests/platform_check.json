@@ -1,7 +1,7 @@
 {
   "seed": 18446744073709551557,
   "steps": 9000,
-  "checksum": "c7d8e575f73fcdc3",
+  "checksum": "a09efcf7e63be18a",
   "rules": {
     "map_size": 16384,
     "calm_seconds": 150,
@@ -12,6 +12,9 @@
     "extra_zones_per_fall": 1,
     "most_zones": 40,
     "zone_radius": 768,
+    "largest_slag_size": 3,
+    "smaller_than_forecast_percent": 25,
+    "larger_than_forecast_percent": 25,
     "crew_speed_per_second": 384,
     "crews": [
       { "x": 7680, "y": 8192 },

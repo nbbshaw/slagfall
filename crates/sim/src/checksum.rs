@@ -6,7 +6,7 @@ use serde::Serialize;
 
 /// 64-bit FNV-1a over the JSON form of a value. Hashing the serialised form means a new
 /// field is always covered, and byte order and struct padding cannot affect the result.
-struct Fnv(u64);
+pub(crate) struct Fnv(u64);
 
 impl Write for Fnv {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
@@ -21,8 +21,22 @@ impl Write for Fnv {
     }
 }
 
+impl Fnv {
+    pub(crate) fn new() -> Self {
+        Self(0xcbf2_9ce4_8422_2325)
+    }
+
+    pub(crate) fn add(&mut self, value: &impl Serialize) {
+        serde_json::to_writer(self, value).expect("simulation state always serialises");
+    }
+
+    pub(crate) fn finish(&self) -> u64 {
+        self.0
+    }
+}
+
 pub(crate) fn checksum(value: &impl Serialize) -> u64 {
-    let mut hash = Fnv(0xcbf2_9ce4_8422_2325);
-    serde_json::to_writer(&mut hash, value).expect("simulation state always serialises");
-    hash.0
+    let mut hash = Fnv::new();
+    hash.add(value);
+    hash.finish()
 }

@@ -23,7 +23,8 @@ The examples are JSON. In Godot, the bridge (`crates/bridge/`) turns each messag
 
 - `step` is the step the simulation is on now, from the snapshot.
 - A command takes effect at once and returns its events straight away, even while paused.
-- Every command returns at least one event. One that is not allowed returns `order_refused` and changes nothing.
+- Every command returns at least one event. One that is not allowed, or cannot be read, returns `order_refused` and changes nothing.
+- An order to where the crew already stands returns `crew_ordered` and then `crew_arrived` at once.
 - A replay is the seed, the rules file and the commands in order.
 
 | Type | Fields | What it does |
@@ -46,7 +47,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`.
 | Type | When |
 | --- | --- |
 | `crew_ordered` | A crew accepted an order. `x` and `y` are where it is going. |
-| `order_refused` | An order was not allowed. `reason` is `wrong_step`, `no_such_crew` or `outside_map`. |
+| `order_refused` | An order was not allowed. `reason` is `not_understood`, `wrong_step`, `no_such_crew` or `outside_map`. `not_understood` covers an unknown type, a missing field, a fraction or a number that is far too large, and means a bug in the interface. |
 | `crew_arrived` | A crew reached the place it was sent. |
 | `phase_started` | `phase` is `calm`, `warning`, `fall` or `salvage`. `fall` counts from 1 and goes up when calm begins. The first calm has no event, because the game starts in it. |
 | `zone_forecast` | One for each landing zone, as the warning starts. `x` and `y` are the centre. |
@@ -60,7 +61,7 @@ A read-only picture for drawing. It never holds what the player should not know,
 {"seed":"42","step":0,"map_size":16384,"phase":"calm","fall":1,"phase_ends_at_step":1500,"crews":[{"id":1,"x":7680,"y":8192,"target_x":7680,"target_y":8192},{"id":2,"x":8192,"y":7680,"target_x":8192,"target_y":7680},{"id":3,"x":8704,"y":8192,"target_x":8704,"target_y":8192}],"zones":[]}
 ```
 
-- `seed` is text, because some JSON readers round large numbers.
+- `seed` is a signed 64-bit number, the same one Godot passed in. It is text because some JSON readers round large numbers. The simulation and Planet use the same 64 bits as an unsigned number.
 - `zones` holds slag that has not landed yet. Each has the same fields as `zone_forecast`.
 
 ## Coming with the fall loop
@@ -75,8 +76,8 @@ Milestone 2 adds these. Names and fields may still change, so use them for plann
 
 ## Changing these formats
 
-Adding a type or a field is safe, so readers must ignore ones they do not know. Renaming or removing one needs the agreement of the leads who use it. Update this file in the same pull request.
+Adding a type or a field to events or the snapshot is safe, so readers must ignore ones they do not know. Rules files and recordings are strict: an unknown or missing field is an error, so a new rule must be added to them in the same pull request. Recordings are for tests and do not carry over between versions. Renaming or removing one needs the agreement of the leads who use it. Update this file in the same pull request.
 
 ## Checking that platforms agree
 
-`platform_check()` plays `tests/platform_check.json`, a recorded run, and returns a checksum as 16 hexadecimal digits. Every platform must return the same text. The recording holds its own rules, so tuning `game/data/fall_loop.json` does not change it. When a change to the rules in Rust is meant to change the result, update the checksum in that file and say so in the pull request.
+`platform_check()` plays `tests/platform_check.json`, a recorded run, and returns a checksum of every event and of the state after every step, as 16 hexadecimal digits. Every platform must return the same text. The recording holds its own rules, so tuning `game/data/fall_loop.json` does not change it. When a change to the rules in Rust is meant to change the result, update the checksum in that file and say so in the pull request.

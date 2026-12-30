@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{STEPS_PER_SECOND, UNITS_PER_TILE};
+use crate::UNITS_PER_TILE;
 
 /// Distances are in position units.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -17,6 +17,11 @@ pub struct Rules {
     pub extra_zones_per_fall: u32,
     pub most_zones: u32,
     pub zone_radius: i32,
+    /// Slag comes in sizes from 1 to this.
+    pub largest_slag_size: i32,
+    /// How often slag lands one size smaller, or larger, than forecast.
+    pub smaller_than_forecast_percent: u32,
+    pub larger_than_forecast_percent: u32,
     pub crew_speed_per_second: i32,
     pub crews: Vec<CrewStart>,
 }
@@ -51,12 +56,19 @@ impl Rules {
         )?;
         in_range("extra_zones_per_fall", self.extra_zones_per_fall, 0, 1000)?;
         in_range("zone_radius", self.zone_radius, 1, self.map_size / 2)?;
-        // Below two units a step, rounding could stop a crew that moves diagonally.
-        let slowest = 2 * STEPS_PER_SECOND as i32;
+        in_range("largest_slag_size", self.largest_slag_size, 1, 100)?;
+        let smaller = self.smaller_than_forecast_percent;
+        in_range("smaller_than_forecast_percent", smaller, 0, 100)?;
+        in_range(
+            "larger_than_forecast_percent",
+            self.larger_than_forecast_percent,
+            0,
+            100 - smaller,
+        )?;
         in_range(
             "crew_speed_per_second",
             self.crew_speed_per_second,
-            slowest,
+            1,
             1024 * UNITS_PER_TILE,
         )?;
         for crew in &self.crews {

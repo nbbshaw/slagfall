@@ -9,11 +9,8 @@ use crate::{
     Snapshot, ZoneView,
 };
 
-const SMALLEST_SLAG: i32 = 1;
-const LARGEST_SLAG: i32 = 3;
-
-/// Every field here is part of the checksum.
-#[derive(Clone, Debug, Serialize)]
+/// Every field here is part of the checksum. `Eq` keeps decimal fields out.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Sim {
     rules: Rules,
     seed: u64,
@@ -26,16 +23,19 @@ pub struct Sim {
     zones: Vec<Zone>,
 }
 
-#[derive(Clone, Debug, Serialize)]
+/// The position is worked out from where the crew set off, so rounding never adds up.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 struct Crew {
     id: u32,
     at: Point,
     target: Point,
+    set_off_from: Point,
+    set_off_on_step: u32,
 }
 
 /// A forecast piece of slag. Where, when and how big it really lands stays out of the
 /// snapshot, so that the player has a forecast and not an answer.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 struct Zone {
     id: u32,
     centre: Point,
@@ -61,7 +61,13 @@ impl Sim {
                     x: start.x,
                     y: start.y,
                 };
-                Crew { id, at, target: at }
+                Crew {
+                    id,
+                    at,
+                    target: at,
+                    set_off_from: at,
+                    set_off_on_step: 0,
+                }
             })
             .collect();
         Ok(Self {
@@ -88,11 +94,25 @@ impl Sim {
         } else {
             Err(RefusedReason::WrongStep)
         };
-        let kind = result.unwrap_or_else(|reason| EventKind::OrderRefused { reason });
-        vec![self.event(kind)]
+        match result {
+            Ok(kinds) => kinds.into_iter().map(|kind| self.event(kind)).collect(),
+            Err(reason) => self.refuse(reason),
+        }
     }
 
-    fn carry_out(&mut self, order: &Order) -> Result<EventKind, RefusedReason> {
+    /// The same as [`Sim::command`], for a command that arrives as JSON.
+    pub fn command_json(&mut self, text: &str) -> Vec<Event> {
+        match serde_json::from_str(text) {
+            Ok(command) => self.command(&command),
+            Err(_) => self.refuse(RefusedReason::NotUnderstood),
+        }
+    }
+
+    fn refuse(&self, reason: RefusedReason) -> Vec<Event> {
+        vec![self.event(EventKind::OrderRefused { reason })]
+    }
+
+    fn carry_out(&mut self, order: &Order) -> Result<Vec<EventKind>, RefusedReason> {
         match *order {
             Order::MoveCrew { crew: id, x, y } => {
                 let crew = self
@@ -104,7 +124,13 @@ impl Sim {
                     return Err(RefusedReason::OutsideMap);
                 }
                 crew.target = Point { x, y };
-                Ok(EventKind::CrewOrdered { crew: id, x, y })
+                crew.set_off_from = crew.at;
+                crew.set_off_on_step = self.step;
+                let mut events = vec![EventKind::CrewOrdered { crew: id, x, y }];
+                if crew.at == crew.target {
+                    events.push(EventKind::CrewArrived { crew: id, x, y });
+                }
+                Ok(events)
             }
         }
     }
@@ -122,12 +148,14 @@ impl Sim {
     }
 
     fn move_crews(&mut self, events: &mut Vec<Event>) {
-        let reach = self.rules.crew_speed_per_second / STEPS_PER_SECOND as i32;
+        let speed = i64::from(self.rules.crew_speed_per_second);
         for crew in &mut self.crews {
             if crew.at == crew.target {
                 continue;
             }
-            crew.at = crew.at.towards(crew.target, reach);
+            let steps = i64::from(self.step - crew.set_off_on_step);
+            let travelled = speed * steps / i64::from(STEPS_PER_SECOND);
+            crew.at = crew.set_off_from.towards(crew.target, travelled);
             if crew.at == crew.target {
                 events.push(Event {
                     step: self.step,
@@ -194,6 +222,8 @@ impl Sim {
             .saturating_add(extra)
             .min(rules.most_zones);
         let radius = rules.zone_radius;
+        let smaller = rules.smaller_than_forecast_percent;
+        let larger = rules.larger_than_forecast_percent;
         let fall_steps = rules.fall_seconds * STEPS_PER_SECOND;
         (1..=count)
             .map(|id| {
@@ -201,9 +231,15 @@ impl Sim {
                     x: random.between(radius, rules.map_size - radius),
                     y: random.between(radius, rules.map_size - radius),
                 };
-                let likely_size = random.between(SMALLEST_SLAG, LARGEST_SLAG);
-                // One piece in four is a size smaller than forecast, and one in four larger.
-                let surprise = [-1, 0, 0, 1][random.below(4) as usize];
+                let likely_size = random.between(1, rules.largest_slag_size);
+                let roll = random.below(100);
+                let surprise = if roll < smaller {
+                    -1
+                } else if roll < smaller + larger {
+                    1
+                } else {
+                    0
+                };
                 Zone {
                     id,
                     centre,
@@ -211,7 +247,7 @@ impl Sim {
                     lands_at: centre.somewhere_within(radius, rules.map_size, &mut random),
                     // The first step of the fall is left clear, and all slag is down before it ends.
                     lands_on_step: self.phase_ends + 1 + random.below(fall_steps - 1),
-                    size: (likely_size + surprise).clamp(SMALLEST_SLAG, LARGEST_SLAG),
+                    size: (likely_size + surprise).clamp(1, rules.largest_slag_size),
                 }
             })
             .collect()
@@ -219,7 +255,7 @@ impl Sim {
 
     pub fn snapshot(&self) -> Snapshot {
         Snapshot {
-            seed: self.seed.to_string(),
+            seed: self.seed.cast_signed().to_string(),
             step: self.step,
             map_size: self.rules.map_size,
             phase: self.phase,
@@ -264,17 +300,18 @@ impl Sim {
 }
 
 impl Point {
-    fn towards(self, target: Self, reach: i32) -> Self {
+    /// The point `travelled` units along the straight line to `target`, or `target` itself
+    /// once that far.
+    fn towards(self, target: Self, travelled: i64) -> Self {
         let dx = i64::from(target.x - self.x);
         let dy = i64::from(target.y - self.y);
         let distance = (dx * dx + dy * dy).isqrt();
-        let reach = i64::from(reach);
-        if distance <= reach {
+        if distance <= travelled {
             return target;
         }
         Self {
-            x: self.x + (dx * reach / distance) as i32,
-            y: self.y + (dy * reach / distance) as i32,
+            x: self.x + (dx * travelled / distance) as i32,
+            y: self.y + (dy * travelled / distance) as i32,
         }
     }
 
