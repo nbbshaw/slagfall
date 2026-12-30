@@ -5,6 +5,7 @@ extends RefCounted
 var run_seed := 0
 var steps := 0
 var problem := ""
+var on_land := false
 ## The last command, and the reason to refuse the next one.
 var command := {}
 var refusal := ""
@@ -24,6 +25,26 @@ func start(value: int) -> String:
 	for id: int in [1, 2, 3]:
 		state.crews.append(_crew(id, 5500 + id * 1500))
 	return problem
+
+
+func start_on_land(value: int) -> String:
+	on_land = true
+	return start(value)
+
+
+## Hills, with a cliff beside the pad and a level place around it.
+func region() -> Dictionary:
+	var heights := PackedInt32Array()
+	var ground := PackedByteArray()
+	var fall_risk := PackedByteArray()
+	for y in 64:
+		for x in 64:
+			var near_pad := maxi(absi(x - 32), absi(y - 32)) < 5
+			var hill := 0 if near_pad else (x * 37 + y * 91) % 300 + (2000 if x > 40 else 0)
+			heights.append(-500 + hill)
+			ground.append((x / 8 + y / 8) % 3)
+			fall_risk.append(96)
+	return {"size": 64, "heights": heights, "ground": ground, "fall_risk": fall_risk, "generator_version": 1}
 
 
 func steps_per_second() -> int:

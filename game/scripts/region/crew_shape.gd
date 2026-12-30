@@ -5,7 +5,7 @@ extends Node3D
 ## Keeps the path clear of the ground and anything flat on it.
 const HEIGHT := 0.35
 
-var ring := Shapes.shape(Shapes.ring_mesh(3.0, 3.8), Palette.LAMP)
+var ring := LandMarking.ring(3.0, 3.8, Palette.LAMP)
 ## The part that moves.
 var body := Node3D.new()
 
@@ -16,7 +16,9 @@ var _target := Vector3.ZERO
 var _figure: MeshInstance3D
 var _model: CrewModel
 var _path := Shapes.shape(BoxMesh.new(), Palette.HULL_LIGHT)
-var _goal := Shapes.shape(Shapes.ring_mesh(1.6, 2.4), Palette.HULL_LIGHT)
+var _goal := LandMarking.ring(1.6, 2.4, Palette.HULL_LIGHT)
+## Takes the place of the path on generated land. Null while the map is flat.
+var _land_path: LandPath = LandPath.new(Palette.HULL_LIGHT) if Ground.land != null else null
 
 
 func _init(crew: Dictionary) -> void:
@@ -33,6 +35,8 @@ func _init(crew: Dictionary) -> void:
 	add_child(body)
 	add_child(_path)
 	add_child(_goal)
+	if _land_path != null:
+		add_child(_land_path)
 
 
 static func is_sheltered(crew: Dictionary) -> bool:
@@ -61,7 +65,7 @@ func draw(part_step: float) -> void:
 	body.position = _from.lerp(_to, part_step)
 	var way := _target - body.position
 	var travelling := way.length() > 0.1
-	_path.visible = travelling
+	_path.visible = travelling and _land_path == null
 	_goal.visible = travelling
 	if travelling:
 		if _model != null:
@@ -70,6 +74,10 @@ func draw(part_step: float) -> void:
 		_path.rotation.y = atan2(way.x, way.z)
 		_path.scale = Vector3(0.5, 0.05, way.length())
 		_goal.position = _target + Vector3.UP * HEIGHT
+	if _land_path != null:
+		_land_path.visible = travelling
+		if travelling:
+			_land_path.lay(body.position, _target)
 
 
 func _plain_figure() -> MeshInstance3D:

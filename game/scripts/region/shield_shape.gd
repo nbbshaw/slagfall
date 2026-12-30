@@ -4,7 +4,7 @@ extends Node3D
 
 const HEIGHT := 0.3
 
-var ring := Shapes.shape(Shapes.ring_mesh(3.0, 3.8), Palette.LAMP)
+var ring := LandMarking.ring(3.0, 3.8, Palette.LAMP)
 
 ## In metres.
 var radius := 0.0
@@ -19,9 +19,13 @@ func _init(shield: Dictionary) -> void:
 	half.radius = radius
 	half.height = radius
 	half.is_hemisphere = true
+	if Ground.land != null:
+		# A whole ball, so that no gap shows where the land falls away.
+		half.is_hemisphere = false
+		half.height = radius * 2.0
 	_dome = Shapes.shape(half, Color(Palette.SHIELD, 0.22))
 	add_child(_dome)
-	var edge := Shapes.shape(Shapes.ring_mesh(radius - 0.4, radius), Palette.SHIELD)
+	var edge := LandMarking.ring(radius - 0.4, radius, Palette.SHIELD)
 	edge.position.y = HEIGHT
 	add_child(edge)
 	var post := CylinderMesh.new()

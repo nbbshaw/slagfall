@@ -9,11 +9,15 @@ pub use rules::{CrewRules, CrewStart};
 use crate::falls::Zone;
 use crate::pad::Pad;
 use crate::point::Point;
+use crate::save::{ensure, is_on_map};
 use crate::sim::Sim;
 use crate::{
     CrewView, EventKind, FinishedReason, Phase, RefusedReason, Rules, STEPS_PER_SECOND,
     SavedReason, TaskKind,
 };
+
+/// Raise this when what a save holds of this feature changes shape.
+pub(crate) const VERSION: u32 = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -410,5 +414,39 @@ impl Sim {
             .zip(&self.rules.crews.start)
             .map(view)
             .collect()
+    }
+
+    pub(crate) fn check_saved_crews(&self) -> Result<(), String> {
+        let rules = &self.rules.crews;
+        ensure(self.crews.len() == rules.start.len(), "the number of crews")?;
+        for (id, crew) in (1..).zip(&self.crews) {
+            let task_fits = match crew.task {
+                Task::Idle => crew.arrived_on_step.is_some(),
+                Task::Move => crew.arrived_on_step.is_none(),
+                Task::Shelter | Task::RepairPad => crew.target == self.pad.at,
+                // Another crew may have just emptied the pile. This one notices a step later.
+                Task::Gather { pile } => self.had_pile(pile),
+                Task::RepairShield { shield } => self
+                    .shields
+                    .iter()
+                    .any(|other| other.id == shield && other.at == crew.target),
+            };
+            let there = crew
+                .arrived_on_step
+                .is_none_or(|step| step <= self.clock.step && crew.at == crew.target);
+            ensure(
+                crew.id == id
+                    && is_on_map(crew.at)
+                    && is_on_map(crew.target)
+                    && is_on_map(crew.set_off_from)
+                    && crew.health <= rules.health
+                    && (crew.health > 0 || crew.task == Task::Idle)
+                    && crew.set_off_on_step <= self.clock.step
+                    && there
+                    && task_fits,
+                "a crew",
+            )?;
+        }
+        Ok(())
     }
 }

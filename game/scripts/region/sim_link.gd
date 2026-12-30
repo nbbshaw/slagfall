@@ -42,7 +42,7 @@ func start(run_seed: int) -> String:
 	var sim: Object = make_sim.call()
 	if sim == null:
 		return tr(NO_SIM)
-	var problem: String = sim.start(run_seed)
+	var problem: String = sim.start_on_land(run_seed) if Looks.land else sim.start(run_seed)
 	if not problem.is_empty():
 		return problem
 	_sim = sim
@@ -80,6 +80,11 @@ func step() -> int:
 ## A read-only picture of the region. crates/sim/FORMATS.md lists its fields.
 func snapshot() -> Dictionary:
 	return _sim.snapshot() if is_running() else {}
+
+
+## The land of the run, which never changes. crates/sim/FORMATS.md lists its fields.
+func region() -> Dictionary:
+	return _sim.region() if is_running() else {}
 
 
 func steps_per_second() -> int:
