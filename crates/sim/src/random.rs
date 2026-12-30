@@ -1,0 +1,51 @@
+//! Seeded randomness (SplitMix64).
+
+pub(crate) struct Random(u64);
+
+impl Random {
+    /// Each fall draws from its own sequence, so nothing the player does changes a later
+    /// forecast, and everyone who plays the same seed faces the same falls.
+    pub(crate) fn for_fall(seed: u64, fall: u32) -> Self {
+        let mut mixer = Self(seed);
+        let mixed = mixer.next();
+        Self(mixed ^ u64::from(fall))
+    }
+
+    fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^ (z >> 31)
+    }
+
+    /// A number from 0 up to, but not including, `limit`.
+    pub(crate) fn below(&mut self, limit: u32) -> u32 {
+        (((self.next() >> 32) * u64::from(limit)) >> 32) as u32
+    }
+
+    /// A number from `low` to `high`, both included.
+    pub(crate) fn between(&mut self, low: i32, high: i32) -> i32 {
+        low + self.below((high - low + 1) as u32) as i32
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Random;
+
+    #[test]
+    fn matches_the_published_splitmix64_sequence() {
+        let mut random = Random(1_234_567);
+        assert_eq!(random.next(), 6_457_827_717_110_365_317);
+        assert_eq!(random.next(), 3_203_168_211_198_807_973);
+    }
+
+    #[test]
+    fn stays_in_range_and_reaches_both_ends() {
+        let mut random = Random::for_fall(7, 1);
+        let rolls: Vec<i32> = (0..1000).map(|_| random.between(-2, 2)).collect();
+        assert_eq!(rolls.iter().min(), Some(&-2));
+        assert_eq!(rolls.iter().max(), Some(&2));
+    }
+}

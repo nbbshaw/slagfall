@@ -1,0 +1,36 @@
+{
+  "seed": 18446744073709551557,
+  "steps": 9000,
+  "checksum": "a09efcf7e63be18a",
+  "rules": {
+    "map_size": 16384,
+    "calm_seconds": 150,
+    "warning_seconds": 45,
+    "fall_seconds": 30,
+    "salvage_seconds": 60,
+    "first_fall_zones": 4,
+    "extra_zones_per_fall": 1,
+    "most_zones": 40,
+    "zone_radius": 768,
+    "largest_slag_size": 3,
+    "smaller_than_forecast_percent": 25,
+    "larger_than_forecast_percent": 25,
+    "crew_speed_per_second": 384,
+    "crews": [
+      { "x": 7680, "y": 8192 },
+      { "x": 8192, "y": 7680 },
+      { "x": 8704, "y": 8192 }
+    ]
+  },
+  "commands": [
+    {"step": 0, "type": "move_crew", "crew": 1, "x": 769, "y": 16001},
+    {"step": 0, "type": "move_crew", "crew": 2, "x": 16383, "y": 0},
+    {"step": 137, "type": "move_crew", "crew": 1, "x": 13007, "y": 303},
+    {"step": 1600, "type": "move_crew", "crew": 3, "x": 1, "y": 1},
+    {"step": 1600, "type": "move_crew", "crew": 9, "x": 1, "y": 1},
+    {"step": 1999, "type": "move_crew", "crew": 3, "x": 8000, "y": 16384},
+    {"step": 2850, "type": "move_crew", "crew": 2, "x": 4345, "y": 2789},
+    {"step": 6001, "type": "move_crew", "crew": 1, "x": 777, "y": 11415},
+    {"step": 8990, "type": "move_crew", "crew": 3, "x": 10000, "y": 10000}
+  ]
+}

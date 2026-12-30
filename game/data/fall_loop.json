@@ -1,0 +1,20 @@
+{
+  "map_size": 16384,
+  "calm_seconds": 150,
+  "warning_seconds": 45,
+  "fall_seconds": 30,
+  "salvage_seconds": 60,
+  "first_fall_zones": 4,
+  "extra_zones_per_fall": 1,
+  "most_zones": 40,
+  "zone_radius": 768,
+  "largest_slag_size": 3,
+  "smaller_than_forecast_percent": 25,
+  "larger_than_forecast_percent": 25,
+  "crew_speed_per_second": 384,
+  "crews": [
+    { "x": 7680, "y": 8192 },
+    { "x": 8192, "y": 7680 },
+    { "x": 8704, "y": 8192 }
+  ]
+}
