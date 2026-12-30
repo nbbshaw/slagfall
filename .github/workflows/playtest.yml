@@ -24,6 +24,8 @@ concurrency:
 jobs:
   release:
     name: Playtest ${{ inputs.number }}
+    # The copy of this file on main is the reviewed one.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -45,6 +47,14 @@ jobs:
         run: |
           [[ "$NUMBER" =~ ^[0-9]+$ ]] || { echo "The playtest number must be a whole number."; exit 1; }
           [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "Give the full 40-character commit."; exit 1; }
+          # Drafts have no tag yet, so look through the releases as well.
+          if gh api --paginate "repos/$GH_REPO/releases" --jq '.[].tag_name' | grep -qx "playtest-$NUMBER"; then
+            echo "Playtest $NUMBER already has a release or a draft. Use the next number, or delete the draft."
+            exit 1
+          fi
+          tag="$(gh api "repos/$GH_REPO/git/matching-refs/tags/playtest-$NUMBER" \
+            --jq ".[] | select(.ref == \"refs/tags/playtest-$NUMBER\") | .object.sha")"
+          [ -z "$tag" ] || [ "$tag" = "$COMMIT" ] || { echo "The tag playtest-$NUMBER points at $tag."; exit 1; }
           run="$(gh run list --workflow ci.yml --branch main --event push --commit "$COMMIT" --status success \
             --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
           [ -n "$run" ] || { echo "No passing CI run on main for $COMMIT."; exit 1; }
@@ -70,5 +80,4 @@ jobs:
           sed "s/NUMBER/$NUMBER/g; s/COMMIT/${COMMIT:0:7}/g" builds/playtest_notes.md > notes.md
           options=(--prerelease --target "$COMMIT" --title "Playtest $NUMBER" --notes-file notes.md)
           [ "$PUBLISH" = true ] || options+=(--draft)
-          # This fails if the release already exists, so a build is never swapped under testers.
           gh release create "playtest-$NUMBER" "${options[@]}" release/*
