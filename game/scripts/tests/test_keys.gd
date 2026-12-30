@@ -34,6 +34,15 @@ func test_new_run_by_key() -> void:
 	_check(_sim._sim != first, "one press plays again after a run")
 
 
+func test_map_list_by_key() -> void:
+	_new_paused_run()
+	await _press_key(KEY_L)
+	_check(hud.targets.visible, "L opens the list, also while its button is switched off")
+	await _press_key(KEY_L)
+	_check(not hud.targets.visible, "L closes the list")
+	_check(tree.root.gui_get_focus_owner() == null, "and gives the keys back")
+
+
 func test_saved_run_by_key() -> void:
 	_new_paused_run()
 	_main.show_screen(&"region")

@@ -12,7 +12,9 @@ mod pad;
 mod people;
 mod questions;
 mod salvage;
+mod scouting;
 mod shields;
+mod weather;
 
 use shipped::shipped_rules;
 use slagfall_planet::{Region, RegionPos};

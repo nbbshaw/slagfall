@@ -10,16 +10,30 @@ const PATIENCE: Dictionary[String, float] = {
 	Lessons.SHELTER: 10.0,
 	Lessons.HOT_SLAG: 5.0,
 	Lessons.REPAIR: 20.0,
+	Lessons.MOVE_SHIELD: 10.0,
 }
 ## The step of heat of slag that has just landed, which is drawn white.
 const WHITE_HOT := 3
+## By this fall a player knows how to repair and to shelter, and can take in one more thing.
+const MOVE_SHIELD_FALL := 4
+## Seconds to move a shield in, on top of the time that it needs to set up.
+const TIME_TO_MOVE := 5.0
+const SHIELD_RULES := "res://data/shields.json"
+
+## Seconds that a moved shield needs before it works again. Read once from the game's rules.
+static var _setup_seconds := -1.0
 
 
 ## The one lesson that fits now, or an empty Dictionary. It has the `lesson`, the key of its
 ## `words` with their `blanks`, and the thing on the map to `mark`, if there is one.
 ## `in_sight` says whether a pile can be tapped where it is on the screen now.
-static func lesson(snapshot: Dictionary, chosen_crew: int, in_sight: Callable) -> Dictionary:
-	if snapshot.is_empty() or snapshot.outcome != null or not snapshot.crews.any(_is_up):
+static func lesson(snapshot: Dictionary, chosen_crew: int, in_sight: Callable, steps_per_second: int) -> Dictionary:
+	if snapshot.is_empty() or snapshot.outcome != null:
+		return {}
+	# Needs no crew, so it also helps when every crew is down.
+	if snapshot.phase == "warning" and snapshot.fall == MOVE_SHIELD_FALL:
+		return _move_shield(snapshot, chosen_crew, steps_per_second)
+	if not snapshot.crews.any(_is_up):
 		return {}
 	match snapshot.phase:
 		"calm":
@@ -80,6 +94,25 @@ static func _shelter(snapshot: Dictionary, chosen_crew: int) -> Dictionary:
 	return _hint(Lessons.SHELTER, "hints.shelter.choose", {"crew": outside[0].name}, snapshot.pad)
 
 
+## Says how, and never where to: reading the forecast is up to the player. With a crew chosen,
+## a tap on a shield orders a repair instead, so this waits.
+static func _move_shield(snapshot: Dictionary, chosen_crew: int, steps_per_second: int) -> Dictionary:
+	var seconds_left := float(snapshot.phase_ends_at_step - snapshot.step) / steps_per_second
+	if Lessons.knows(Lessons.MOVE_SHIELD) or chosen_crew != 0 or seconds_left < setup_seconds() + TIME_TO_MOVE:
+		return {}
+	for shield: Dictionary in snapshot.shields:
+		if _works(snapshot, shield):
+			return _hint(Lessons.MOVE_SHIELD, "hints.move_shield", {}, shield)
+	return {}
+
+
+static func setup_seconds() -> float:
+	if _setup_seconds < 0.0:
+		var rules: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(SHIELD_RULES))
+		_setup_seconds = rules.setup_seconds
+	return _setup_seconds
+
+
 static func _hot_slag(snapshot: Dictionary, in_sight: Callable) -> Dictionary:
 	if Lessons.knows(Lessons.HOT_SLAG):
 		return {}
@@ -110,8 +143,11 @@ static func _is_up(crew: Dictionary) -> bool:
 
 static func _is_shielded(snapshot: Dictionary, crew: Dictionary) -> bool:
 	return snapshot.shields.any(func(shield: Dictionary) -> bool:
-		return (shield.health > 0 and shield.ready_at_step <= snapshot.step
-				and _distance(shield, crew) <= shield.radius))
+		return _works(snapshot, shield) and _distance(shield, crew) <= shield.radius)
+
+
+static func _works(snapshot: Dictionary, shield: Dictionary) -> bool:
+	return shield.health > 0 and shield.ready_at_step <= snapshot.step
 
 
 ## Of the piles that `fits` accepts, the one closest to the pad. One in sight comes first,

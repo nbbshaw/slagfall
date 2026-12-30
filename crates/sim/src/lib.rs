@@ -13,6 +13,11 @@ mod clock;
 mod crews;
 mod falls;
 mod messages;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the hive and the companies come in later changes")
+)]
+mod opponents;
 mod pad;
 #[cfg_attr(
     not(test),
@@ -28,8 +33,10 @@ mod replay;
 mod rules;
 mod salvage;
 mod save;
+mod scouting;
 mod shields;
 mod sim;
+mod weather;
 
 pub use buildings::{
     BuildingEvent, BuildingKind, BuildingOrder, BuildingRules, BuildingSpot, BuildingView,
@@ -49,8 +56,10 @@ pub use replay::{RECORDINGS, Replay, platform_check};
 pub use rules::Rules;
 pub use salvage::SalvageRules;
 pub use save::{Land, LoadError};
+pub use scouting::{CrewSight, ScoutingEvent, ScoutingRules, ScoutingView};
 pub use shields::{ShieldRules, ShieldStart};
 pub use sim::Sim;
+pub use weather::{FogRules, WeatherEvent, WeatherKind, WeatherRules, WeatherView};
 
 /// How many steps make one second of game time at normal speed.
 pub const STEPS_PER_SECOND: u32 = 10;

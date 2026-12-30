@@ -9,6 +9,8 @@ The game shows one screen at a time. `game/scenes/main.tscn` only switches betwe
 | The planet as a globe, and the zoom into a region. Nothing opens it before milestone 3 | `game/scenes/globe/`, `game/scripts/globe/` |
 | What every screen shares: theme, safe area, text size, motion | `game/scenes/ui/`, `game/scripts/ui/` |
 | The main menu, settings, credits and the question before leaving a run | `game/scenes/menu/`, `game/scripts/menu/` |
+| Placing, repairing and removing buildings. A new kind needs its name in `game/text/buildings.csv`, as `buildings.kind.<kind>` | `game/scenes/buildings/`, `game/scripts/buildings/` |
+| What everything that is put on the map shares: the preview, the second tap, the row of words | `game/scripts/placing/` |
 | Hints for new players | `game/scenes/hints/`, `game/scripts/hints/` |
 | Playing by keyboard, changing keys | `game/scenes/keys/`, `game/scripts/keys/` |
 | Words | `game/text/` |

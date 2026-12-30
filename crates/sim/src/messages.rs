@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 use crate::buildings::{BuildingEvent, BuildingOrder, BuildingsView};
 use crate::people::{PeopleEvent, PersonView};
 use crate::questions::{QuestionEvent, QuestionOrder, QuestionsView};
+use crate::scouting::{ScoutingEvent, ScoutingView};
+use crate::weather::{WeatherEvent, WeatherView};
 
 /// One player action. `step` must be the step the simulation is on now.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -227,9 +229,13 @@ pub enum EventKind {
         rare_metal_gathered: u32,
     },
     #[serde(untagged)]
+    Scouting(ScoutingEvent),
+    #[serde(untagged)]
     Buildings(BuildingEvent),
     #[serde(untagged)]
     People(PeopleEvent),
+    #[serde(untagged)]
+    Weather(WeatherEvent),
     #[serde(untagged)]
     Questions(QuestionEvent),
 }
@@ -287,6 +293,8 @@ pub enum RefusedReason {
     NothingToRepair,
     NotEnoughMetal,
     NotEnoughRareMetal,
+    /// Nobody has seen that ground yet.
+    NotSeen,
     NoSuchKind,
     NoSuchBuilding,
     TileTaken,
@@ -358,12 +366,18 @@ pub struct Snapshot {
     pub crews: Vec<CrewView>,
     pub zones: Vec<ZoneView>,
     pub piles: Vec<PileView>,
+    /// Left out while scouting is off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scouting: Option<ScoutingView>,
     /// `None` while buildings are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub buildings: Option<BuildingsView>,
     /// `None` while people are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub people: Option<Vec<PersonView>>,
+    /// What is here or has been announced, if anything.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub weather: Option<WeatherView>,
     /// `None` while questions are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub questions: Option<QuestionsView>,

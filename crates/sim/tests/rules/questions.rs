@@ -1,6 +1,7 @@
 use super::*;
 use slagfall_sim::{
-    AuditFailure, AuditView, OpenQuestion, Question, QuestionEvent, QuestionOrder, QuestionsView,
+    AuditFailure, AuditView, FogRules, OpenQuestion, Question, QuestionEvent, QuestionOrder,
+    QuestionsView, WeatherEvent, WeatherRules,
 };
 
 /// The shipped numbers, switched on, at the pace of the other tests.
@@ -399,4 +400,46 @@ fn harm_fails_the_audit_at_once_and_says_why() {
             }]
         );
     }
+}
+
+/// Weather acts after slag has landed, and what it does counts as much.
+#[test]
+fn a_crew_that_fog_puts_down_fails_the_audit_at_once() {
+    let mut rules = harmless(rules_with_questions());
+    rules.shields.start.clear();
+    rules.weather = Some(WeatherRules {
+        first_fall: 4,
+        falls_between: 1,
+        chance_percent: 100,
+        acid_fog: FogRules {
+            crew_damage_per_second: 2,
+            crew_warned_at_seconds: 5,
+        },
+    });
+    // It lasts through the warning, and gives out during the fall.
+    rules.crews.health = 100;
+    let mut sim = sim_at_audit(rules);
+    stake(&mut sim);
+    let events = run(&mut sim, SALVAGE_AT);
+    let is_down = |event: &&Event| {
+        matches!(
+            event.kind,
+            EventKind::Weather(WeatherEvent::FogHurtCrew { health: 0, .. })
+        )
+    };
+    let down = events.iter().find(is_down).unwrap().step;
+    let failed = events
+        .iter()
+        .find(|event| {
+            matches!(
+                event.kind,
+                EventKind::Questions(QuestionEvent::AuditFailed {
+                    reason: AuditFailure::CrewDown,
+                    crew: Some(1),
+                    shield: None,
+                })
+            )
+        })
+        .unwrap();
+    assert_eq!(failed.step, down);
 }

@@ -2,6 +2,7 @@ use std::collections::VecDeque;
 
 use slagfall_planet::{Planet, PlanetSize, RegionPos};
 
+use super::laid::{Turns, is_cut_by};
 use super::*;
 use crate::random::Random;
 
@@ -283,4 +284,99 @@ fn routes_match_every_platform() {
     }
     let found = hash.finish();
     assert_eq!(found, 0xd3c7_749c_d8c2_eb65, "found {found:#x}");
+}
+
+/// Checks every step, and gives the length.
+fn length(ways: &Ways, tiles: &[usize]) -> u32 {
+    let steps = tiles.windows(2).map(|pair| {
+        let step = ways.around(pair[0]).find(|&(to, _)| to == pair[1]);
+        step.expect("the tiles are joined").1
+    });
+    steps.sum()
+}
+
+#[test]
+fn laid_tiles_join_their_ends_by_the_shortest_way() {
+    let mut random = Random::for_fall(11, 0);
+    for ways in (0..10).map(scattered) {
+        for _ in 0..10 {
+            let (from, to) = (random_point(&mut random), random_point(&mut random));
+            let map = ways.map_to(tile_of(to));
+            let Some(tiles) = ways.lay(&[from, to], |_| false, Turns::AnyWay) else {
+                assert_eq!(map.distance(tile_of(from)), None);
+                continue;
+            };
+            assert_eq!(tiles.first(), Some(&index(tile_of(from))));
+            assert_eq!(tiles.last(), Some(&index(tile_of(to))));
+            assert_eq!(map.distance(tile_of(from)), Some(length(&ways, &tiles)));
+        }
+    }
+}
+
+#[test]
+fn laid_tiles_keep_off_closed_ones() {
+    let ways = Ways::new(&Region::flat());
+    let mut random = Random::for_fall(13, 0);
+    let closed: Vec<bool> = (0..TILES).map(|_| random.below(5) == 0).collect();
+    let mut laid = 0;
+    for turns in [Turns::AnyWay, Turns::SidesOnly] {
+        for _ in 0..40 {
+            let places = [(); 3].map(|()| random_point(&mut random));
+            let Some(tiles) = ways.lay(&places, |tile| closed[tile], turns) else {
+                continue;
+            };
+            laid += 1;
+            let ends = places.map(|at| index(tile_of(at)));
+            assert!(ends.iter().all(|end| tiles.contains(end)));
+            assert!(
+                tiles
+                    .iter()
+                    .all(|&tile| !closed[tile] || ends.contains(&tile))
+            );
+            let once: std::collections::BTreeSet<_> = tiles.iter().collect();
+            assert_eq!(once.len(), tiles.len());
+        }
+    }
+    assert!(laid > 40, "only {laid}");
+}
+
+#[test]
+fn along_the_sides_there_is_one_corner_on_open_land() {
+    let ways = Ways::new(&Region::flat());
+    let (from, to) = (middle(5, 9), middle(12, 30));
+    let tiles = ways.lay(&[from, to], |_| false, Turns::SidesOnly).unwrap();
+    assert_eq!(length(&ways, &tiles), (7 + 21) * SIDE);
+    assert_eq!(corners(&tiles), 1);
+}
+
+#[test]
+fn along_the_sides_there_are_no_more_corners_than_needed() {
+    // Going down first is the only way with one corner, because the other way is closed.
+    let ways = Ways::new(&Region::flat());
+    let closed = [
+        index(tile_of(middle(20, 10))),
+        index(tile_of(middle(15, 14))),
+    ];
+    let (from, to) = (middle(10, 10), middle(20, 20));
+    let tiles = ways.lay(&[from, to], |tile| closed.contains(&tile), Turns::SidesOnly);
+    assert_eq!(corners(&tiles.unwrap()), 1);
+}
+
+fn corners(tiles: &[usize]) -> usize {
+    let steps: Vec<i32> = tiles
+        .windows(2)
+        .map(|pair| pair[1] as i32 - pair[0] as i32)
+        .collect();
+    steps.windows(2).filter(|pair| pair[0] != pair[1]).count()
+}
+
+#[test]
+fn slag_cuts_the_tiles_whose_middle_it_reaches() {
+    let (tile, middle) = (index(at(5, 9)), middle(5, 9));
+    let beside = |x: i32| Point {
+        x: middle.x + x,
+        ..middle
+    };
+    assert!(is_cut_by(tile, beside(128), 128));
+    assert!(!is_cut_by(tile, beside(129), 128));
 }

@@ -147,3 +147,21 @@ func test_messages_leave_the_pad_in_sight() -> void:
 		await tree.process_frame
 	hud.report.hide()
 	tree.root.size = Vector2i(1280, 720)
+
+
+## The panel at the top measures its lines only when they change, so it must see every change.
+func test_status_lines_wrap_and_unwrap() -> void:
+	_new_paused_run()
+	tree.root.size = Vector2i(360, 640)
+	var stores: Label = _control("Stores")
+	var now: Dictionary = _sim.snapshot()
+	hud.status.show_snapshot(now, 10)
+	var narrow := stores.autowrap_mode
+	hud.status.show_snapshot(now.merged({"metal": 10 ** 15}, true), 10)
+	_check(stores.autowrap_mode != TextServer.AUTOWRAP_OFF, "a line that grows too wide wraps")
+	hud.status.show_snapshot(now, 10)
+	_check(stores.autowrap_mode == narrow, "and goes back with its words")
+	tree.root.size = Vector2i(1280, 720)
+	await tree.process_frame
+	hud.status.show_snapshot(now, 10)
+	_check(stores.autowrap_mode == TextServer.AUTOWRAP_OFF, "a wide screen needs no wrapping, with the same words")

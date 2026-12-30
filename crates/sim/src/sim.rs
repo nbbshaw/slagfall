@@ -13,7 +13,9 @@ use crate::people::{Person, starting_people};
 use crate::point::Point;
 use crate::questions::Questions;
 use crate::salvage::Salvage;
+use crate::scouting::Scouting;
 use crate::shields::{Shield, starting_shields};
+use crate::weather::Weather;
 use crate::{
     Command, DamageView, Event, EventKind, MAP_SIZE, Order, Outcome, RefusedReason, Rules, Snapshot,
 };
@@ -37,9 +39,13 @@ pub struct Sim {
     pub(crate) zones: Vec<Zone>,
     pub(crate) salvage: Salvage,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) scouting: Option<Scouting>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) buildings: Option<Buildings>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) people: Option<Vec<Person>>,
+    #[serde(skip_serializing_if = "Weather::is_empty")]
+    pub(crate) weather: Weather,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) questions: Option<Questions>,
     /// What has happened since the last call. Always empty between calls.
@@ -52,7 +58,7 @@ impl Sim {
         rules.check()?;
         let pad = Pad::new(&rules, &region);
         let crews = starting_crews(&rules, &pad);
-        Ok(Self {
+        let mut sim = Self {
             region_checksum: region.checksum(),
             seed,
             clock: Clock::new(&rules, &region),
@@ -61,13 +67,17 @@ impl Sim {
             crews,
             zones: Vec::new(),
             salvage: Salvage::new(seed, &rules, &region),
+            scouting: None,
             buildings: Buildings::new(&rules),
             questions: Questions::new(&rules),
             pad,
+            weather: Weather::default(),
             events: Vec::new(),
             region,
             rules,
-        })
+        };
+        sim.start_scouting();
+        Ok(sim)
     }
 
     pub fn step(&self) -> u32 {
@@ -112,6 +122,9 @@ impl Sim {
             Order::Gather { crew, pile } => {
                 let found = self.salvage.piles.iter().find(|other| other.id == pile);
                 let at = found.ok_or(RefusedReason::NoSuchPile)?.at;
+                if !self.is_seen(at) {
+                    return Err(RefusedReason::NoSuchPile);
+                }
                 self.order_crew(crew, Task::Gather { pile }, at)
             }
             Order::RepairPad { crew } => {
@@ -152,8 +165,12 @@ impl Sim {
         self.buildings_ready();
         // Before anything lands, because losing the pad ends the step there.
         self.cool_slag();
+        // After cooling, so that a pile found now holds what the player is told.
+        self.look_around();
         self.land_slag();
         if self.clock.outcome.is_none() {
+            self.weather_acts();
+            // After both, so that it also sees the harm that weather does.
             self.watch_audit();
             self.work();
             if self.clock.step == self.clock.phase_ends {
@@ -201,15 +218,23 @@ impl Sim {
             pad: self.pad_view(),
             shields: self.shield_views(),
             crews: self.crew_views(),
-            zones: self.zones.iter().map(|zone| self.zone_view(zone)).collect(),
+            zones: self
+                .zones
+                .iter()
+                .filter(|zone| self.is_shown(zone))
+                .map(|zone| self.zone_view(zone))
+                .collect(),
             piles: self
                 .salvage
                 .piles
                 .iter()
+                .filter(|pile| self.is_seen(pile.at))
                 .map(|pile| self.pile_view(pile))
                 .collect(),
+            scouting: self.scouting_view(),
             buildings: self.buildings_view(),
             people: self.people_view(),
+            weather: self.weather_view(),
             questions: self.questions_view(),
         }
     }

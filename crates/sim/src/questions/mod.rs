@@ -157,7 +157,7 @@ impl Sim {
     }
 
     /// Fails the audit if something it forbids has happened. Runs as a fall begins, and in
-    /// every step after slag has landed, so that this step's events show what the slag did.
+    /// every step after slag and weather have done their harm, so that this step's events show it.
     pub(crate) fn watch_audit(&mut self) {
         let counts = |rules: &QuestionRules| self.clock.fall >= rules.audit.fall;
         if self.audit() != Audit::Running

@@ -7,9 +7,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use shipped::{content, shipped_rules};
 use slagfall_sim::{
-    BuildingEvent, BuildingKind, BuildingOrder, BuildingRules, Command, Event, EventKind, Land,
-    MAP_SIZE, Order, Outcome, Phase, Price, Question, QuestionEvent, QuestionOrder, QuestionRules,
-    RefusedReason, Rules, Sim, Snapshot,
+    BuildingEvent, BuildingKind, BuildingOrder, BuildingRules, Command, CrewSight, Event,
+    EventKind, FogRules, Land, MAP_SIZE, Order, Outcome, PeopleRules, Phase, Price, Question,
+    QuestionEvent, QuestionOrder, QuestionRules, RefusedReason, Rules, ScoutingEvent,
+    ScoutingRules, Sim, Snapshot, WeatherEvent, WeatherRules,
 };
 
 const RUNS: u64 = 24;
@@ -161,10 +162,14 @@ struct Reached {
     treatments_paid: u32,
     free_returns: u32,
     blasts_taken: u32,
+    landed_unseen: u32,
+    piles_found: u32,
     buildings_placed: u32,
     buildings_broken: u32,
     buildings_repaired: u32,
     buildings_removed: u32,
+    fogs: u32,
+    downed_by_fog: u32,
     rules_chosen: u32,
     audits_failed: u32,
 }
@@ -208,6 +213,42 @@ fn easier(mut rules: Rules) -> Rules {
         kinds: vec![kind("shed", 1, 1, 5, 0), kind("hall", 3, 2, 10, 2)],
     });
     rules.questions = questions();
+    rules.people = Some(PeopleRules {
+        crew_size: 3,
+        most_moments: 3,
+        given_names: 40,
+        family_names: 40,
+        jobs: 20,
+        reasons: 12,
+        habits: 16,
+    });
+    rules.weather = Some(WeatherRules {
+        first_fall: 2,
+        falls_between: 1,
+        chance_percent: 80,
+        acid_fog: FogRules {
+            crew_damage_per_second: 3,
+            crew_warned_at_seconds: 15,
+        },
+    });
+    rules
+}
+
+/// Short sight, so that much stays hidden.
+fn with_scouting(mut rules: Rules) -> Rules {
+    rules.scouting = Some(ScoutingRules {
+        pad_sight: 5,
+        crew_sight: CrewSight {
+            glass_desert: 3,
+            slag_sea: 3,
+            fungus_forest: 3,
+            polar_ice: 3,
+            canyon: 3,
+            megastructure: 3,
+            caves: 3,
+        },
+        goal_percent: 60,
+    });
     rules
 }
 
@@ -226,7 +267,8 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
     for (was, is) in before.crews.iter().zip(&after.crews) {
         let told = events.iter().any(|event| {
             matches!(event.kind, EventKind::CrewHurt { crew, .. }
-                | EventKind::CrewRecovered { crew, .. } if crew == is.id)
+                | EventKind::CrewRecovered { crew, .. }
+                | EventKind::Weather(WeatherEvent::FogHurtCrew { crew, .. }) if crew == is.id)
         });
         assert!(
             told || is.health >= was.health && (was.health > 0 || is.health == 0),
@@ -250,6 +292,17 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
         after.phase != Phase::Calm || !all_down || after.rare_metal >= after.treatment_cost,
         "seed {seed}, step {step}: calm, but no crew and no way to treat one"
     );
+    for pile in &after.piles {
+        let known = before.piles.iter().any(|other| other.id == pile.id);
+        let told = events.iter().any(|event| {
+            matches!(event.kind, EventKind::SlagLanded { pile: id, .. }
+                | EventKind::Scouting(ScoutingEvent::PileFound { pile: id, .. }) if id == pile.id)
+        });
+        assert!(
+            known || told,
+            "seed {seed}, step {step}: a pile came without an event: {pile:?}"
+        );
+    }
     for pile in &before.piles {
         let cooled = events.iter().any(|event| {
             matches!(event.kind, EventKind::SlagCooled { pile: id, rare_metal, .. }
@@ -298,12 +351,18 @@ fn check_buildings(before: &Snapshot, after: &Snapshot, events: &[Event], seed: 
 }
 
 /// Every piece in the forecast comes down once, and together they weigh what was forecast.
-fn check_fall(waiting: &mut BTreeMap<u32, u32>, total: &mut i64, events: &[Event], seed: u64) {
+/// A piece that was never shown harms nothing. Its size stays unknown, so then nothing is weighed.
+fn check_fall(
+    waiting: &mut BTreeMap<u32, u32>,
+    total: &mut Option<i64>,
+    events: &[Event],
+    seed: u64,
+) {
     for event in events {
         match &event.kind {
             EventKind::ZoneForecast(zone) => {
                 waiting.insert(zone.zone, zone.likely_size);
-                *total += i64::from(zone.likely_size);
+                *total = total.map(|total| total + i64::from(zone.likely_size));
             }
             EventKind::SlagLanded { zone, size, .. } | EventKind::ShieldHeld { zone, size, .. } => {
                 let likely = waiting.remove(zone);
@@ -311,15 +370,33 @@ fn check_fall(waiting: &mut BTreeMap<u32, u32>, total: &mut i64, events: &[Event
                     likely.is_some_and(|likely| likely.abs_diff(*size) <= 1),
                     "seed {seed}: not as forecast: {event:?}"
                 );
-                *total -= i64::from(*size);
+                *total = total.map(|total| total - i64::from(*size));
+            }
+            EventKind::Scouting(ScoutingEvent::SlagLandedUnseen { zone }) => {
+                assert!(!waiting.contains_key(zone), "seed {seed}: it was shown");
+                let harm = events.iter().any(|event| {
+                    matches!(&event.kind, EventKind::PadDamaged { zone: id, .. }
+                        | EventKind::PadSaved { zone: id, .. }
+                        | EventKind::CrewHurt { zone: id, .. }
+                        | EventKind::CrewSaved { zone: id, .. }
+                        | EventKind::ShieldFailed { zone: id, .. }
+                        | EventKind::ShieldTookBlast { zone: id, .. }
+                        | EventKind::Buildings(BuildingEvent::BuildingDamaged { zone: id, .. }
+                            | BuildingEvent::BuildingSaved { zone: id, .. }) if id == zone)
+                });
+                assert!(!harm, "seed {seed}: harm without a warning: {events:?}");
+                *total = None;
             }
             EventKind::PhaseStarted {
                 phase: Phase::Salvage,
                 ..
-            } => assert!(
-                waiting.is_empty() && *total == 0,
-                "seed {seed}: the fall was not as heavy as forecast: {event:?}"
-            ),
+            } => {
+                assert!(
+                    waiting.is_empty() && total.is_none_or(|total| total == 0),
+                    "seed {seed}: the fall was not as heavy as forecast: {event:?}"
+                );
+                *total = Some(0);
+            }
             _ => {}
         }
     }
@@ -339,6 +416,10 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 reached.treatments_paid += 1;
             }
             EventKind::ShieldTookBlast { .. } => reached.blasts_taken += 1,
+            EventKind::Scouting(ScoutingEvent::SlagLandedUnseen { .. }) => {
+                reached.landed_unseen += 1;
+            }
+            EventKind::Scouting(ScoutingEvent::PileFound { .. }) => reached.piles_found += 1,
             EventKind::Questions(ref event) => match event {
                 QuestionEvent::QuestionAnswered { answer, .. } if answer.ends_with("first") => {
                     reached.rules_chosen += 1;
@@ -353,6 +434,10 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 BuildingEvent::BuildingRemoved { .. } => reached.buildings_removed += 1,
                 _ => {}
             },
+            EventKind::Weather(WeatherEvent::WeatherStarted { .. }) => reached.fogs += 1,
+            EventKind::Weather(WeatherEvent::FogHurtCrew { health: 0, .. }) => {
+                reached.downed_by_fog += 1;
+            }
             EventKind::RunEnded { outcome, .. } => match outcome {
                 Outcome::Survived => reached.survived += 1,
                 Outcome::PadLost => reached.pads_lost += 1,
@@ -370,6 +455,11 @@ fn play(seed: u64, reached: &mut Reached) {
     } else {
         easier(shipped)
     };
+    let rules = if (seed / 4).is_multiple_of(2) {
+        rules
+    } else {
+        with_scouting(rules)
+    };
     let mut random = Random(seed);
     // Seeds from both ends of the range, on flat and on generated land.
     let run_seed = if seed.is_multiple_of(3) { !seed } else { seed };
@@ -382,7 +472,7 @@ fn play(seed: u64, reached: &mut Reached) {
     let mut sim = Sim::new(run_seed, rules.clone(), region.clone()).unwrap();
     // Gets the same orders as JSON, is saved and loaded now and then, and must stay the same.
     let mut twin = Sim::new(run_seed, rules.clone(), region).unwrap();
-    let (mut waiting, mut total) = (BTreeMap::new(), 0);
+    let (mut waiting, mut total) = (BTreeMap::new(), Some(0));
     let mut before = sim.snapshot();
     while sim.outcome().is_none() {
         while random.one_in(8) {
@@ -397,6 +487,8 @@ fn play(seed: u64, reached: &mut Reached) {
             }
             let after = sim.snapshot();
             check(&before, &after, &events, &rules, seed);
+            // Placing a shield can bring a zone into view.
+            check_fall(&mut waiting, &mut total, &events, seed);
             count(&events, &before, reached);
             before = after;
         }
@@ -448,10 +540,14 @@ fn random_orders_never_break_a_run() {
             && reached.treatments_paid > 0
             && reached.free_returns > 0
             && reached.blasts_taken > 0
+            && reached.landed_unseen > 0
+            && reached.piles_found > 0
             && reached.buildings_placed > 0
             && reached.buildings_broken > 0
             && reached.buildings_repaired > 0
             && reached.buildings_removed > 0
+            && reached.fogs > 0
+            && reached.downed_by_fog > 0
             && reached.rules_chosen > 0
             && reached.audits_failed > 0,
         "the runs no longer reach everything: {reached:?}"
