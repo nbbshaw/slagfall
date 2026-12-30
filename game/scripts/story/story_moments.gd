@@ -119,11 +119,8 @@ func for_crew(event: Dictionary, crew_name: String) -> Array[Dictionary]:
 	return []
 
 
-## What Tally says on the card about the audit, one moment for each line. The house vote has no
-## card.
+## What Tally says on the card about the audit, one moment for each line.
 func for_card(event: Dictionary, crew_name: String) -> Array[Dictionary]:
-	if event.get("question", "audit") != "audit":
-		return []
 	match event.type:
 		"question_asked":
 			return [_moment(TALLY, event.type, {"question": event.question}), _moment(TALLY, "audit_rule")]

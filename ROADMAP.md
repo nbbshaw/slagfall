@@ -27,7 +27,7 @@ Prove the risky technology first, then the fun, then the scale. Each milestone m
 - weather that changes how a fall is played
 - upgrades for buildings and units, which show in their models
 - the people: homes, jobs, health and morale
-- special events, and the crews' house vote and the audit
+- special events, and the audit, a bet the player can take
 - how opponents respond to the player's faction and way of playing, with a first test of the hive in one region; both stay switched off, because players meet the machines first
 - blueprints and administrators that take work off the player, and an order in which things unlock
 - working out in the background what a region makes, without simulating every belt

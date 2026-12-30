@@ -86,7 +86,7 @@ impl Sim {
     /// The price of treating this crew. During calm it counts what was home as the calm began.
     /// At other times it is the price in the next calm if nothing changes.
     pub(crate) fn treatment_price(&self, crew: u32) -> u32 {
-        let usual = self.treatment_cost();
+        let usual = self.rules.crews.treatment_cost;
         let (Some(rules), Some(fetching)) = (&self.rules.fetching, &self.fetching) else {
             return usual;
         };
