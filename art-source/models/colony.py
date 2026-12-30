@@ -7,8 +7,8 @@ from buildings import hoop, spot
 from kit import FOOTING, Model, Point
 
 FOLDER = "colony"
-# The palette has no green. If the art lead adds one for plants, change this line and build again.
-PLANTED = "DUST"
+# Growing things. The art guide allows this colour on farms only.
+PLANTED = "PLANT"
 
 
 def cut(m: Model, at: Point, way: Point) -> None:

@@ -506,6 +506,241 @@
    "lines": [
     "crucible.crew_recovered.1"
    ]
+  },
+  {
+   "speaker": "crucible",
+   "event": "question_asked",
+   "when": {
+    "question": "house_vote"
+   },
+   "rank": 0,
+   "once_per_run": false,
+   "lines": [
+    "crucible.question_asked.house_vote.1"
+   ]
+  },
+  {
+   "speaker": "bellows",
+   "event": "question_asked",
+   "when": {
+    "question": "house_vote"
+   },
+   "rank": 0,
+   "once_per_run": false,
+   "lines": [
+    "bellows.question_asked.house_vote.1"
+   ]
+  },
+  {
+   "speaker": "tally",
+   "event": "question_asked",
+   "when": {
+    "question": "house_vote"
+   },
+   "rank": 0,
+   "once_per_run": false,
+   "lines": [
+    "tally.question_asked.house_vote.1"
+   ]
+  },
+  {
+   "speaker": "tally",
+   "event": "question_answered",
+   "when": {
+    "question": "house_vote",
+    "answer": "walls_first"
+   },
+   "rank": 0,
+   "once_per_run": false,
+   "lines": [
+    "tally.question_answered.house_vote.walls_first.1"
+   ]
+  },
+  {
+   "speaker": "tally",
+   "event": "question_answered",
+   "when": {
+    "question": "house_vote",
+    "answer": "medicine_first"
+   },
+   "rank": 0,
+   "once_per_run": false,
+   "lines": [
+    "tally.question_answered.house_vote.medicine_first.1"
+   ]
+  },
+  {
+   "speaker": "tally",
+   "event": "question_answered",
+   "when": {
+    "question": "house_vote",
+    "answer": "neither"
+   },
+   "rank": 0,
+   "once_per_run": false,
+   "lines": [
+    "tally.question_answered.house_vote.neither.1"
+   ]
+  },
+  {
+   "speaker": "tally",
+   "event": "question_lapsed",
+   "when": {
+    "question": "house_vote"
+   },
+   "rank": 0,
+   "once_per_run": false,
+   "lines": [
+    "tally.question_lapsed.house_vote.1"
+   ]
+  },
+  {
+   "speaker": "tally",
+   "event": "question_asked",
+   "when": {
+    "question": "audit"
+   },
+   "rank": 0,
+   "once_per_run": false,
+   "lines": [
+    "tally.question_asked.audit.1"
+   ]
+  },
+  {
+   "speaker": "tally",
+   "event": "audit_rule",
+   "when": {},
+   "rank": 0,
+   "once_per_run": false,
+   "lines": [
+    "tally.audit_rule.1"
+   ]
+  },
+  {
+   "speaker": "tally",
+   "event": "question_answered",
+   "when": {
+    "question": "audit",
+    "answer": "stake"
+   },
+   "rank": 0,
+   "once_per_run": false,
+   "lines": [
+    "tally.question_answered.audit.stake.1"
+   ]
+  },
+  {
+   "speaker": "tally",
+   "event": "question_answered",
+   "when": {
+    "question": "audit",
+    "answer": "neither"
+   },
+   "rank": 0,
+   "once_per_run": false,
+   "lines": [
+    "tally.question_answered.audit.neither.1"
+   ]
+  },
+  {
+   "speaker": "tally",
+   "event": "question_lapsed",
+   "when": {
+    "question": "audit"
+   },
+   "rank": 0,
+   "once_per_run": false,
+   "lines": [
+    "tally.question_lapsed.audit.1"
+   ]
+  },
+  {
+   "speaker": "tally",
+   "event": "audit_passed",
+   "when": {},
+   "rank": 0,
+   "once_per_run": false,
+   "lines": [
+    "tally.audit_passed.1"
+   ]
+  },
+  {
+   "speaker": "tally",
+   "event": "audit_failed",
+   "when": {
+    "reason": "crew_down"
+   },
+   "rank": 0,
+   "once_per_run": false,
+   "lines": [
+    "tally.audit_failed.crew_down.1"
+   ]
+  },
+  {
+   "speaker": "tally",
+   "event": "audit_failed",
+   "when": {
+    "reason": "pad_hurt"
+   },
+   "rank": 0,
+   "once_per_run": false,
+   "lines": [
+    "tally.audit_failed.pad_hurt.1"
+   ]
+  },
+  {
+   "speaker": "tally",
+   "event": "audit_failed",
+   "when": {
+    "reason": "shield_failed"
+   },
+   "rank": 0,
+   "once_per_run": false,
+   "lines": [
+    "tally.audit_failed.shield_failed.1"
+   ]
+  },
+  {
+   "speaker": "tally",
+   "event": "audit_failed",
+   "when": {
+    "reason": "nobody_outside"
+   },
+   "rank": 0,
+   "once_per_run": false,
+   "lines": [
+    "tally.audit_failed.nobody_outside.1"
+   ]
+  },
+  {
+   "speaker": "anvil",
+   "event": "ordered_grieving",
+   "when": {},
+   "rank": 0,
+   "once_per_run": false,
+   "lines": [
+    "anvil.ordered_grieving.1"
+   ]
+  },
+  {
+   "speaker": "bellows",
+   "event": "ordered_grieving",
+   "when": {},
+   "rank": 0,
+   "once_per_run": false,
+   "lines": [
+    "bellows.ordered_grieving.1"
+   ]
+  },
+  {
+   "speaker": "crucible",
+   "event": "ordered_grieving",
+   "when": {},
+   "rank": 0,
+   "once_per_run": false,
+   "lines": [
+    "crucible.ordered_grieving.1"
+   ]
   }
  ]
 }

@@ -8,6 +8,16 @@ screen.phase.warning,,Fall {fall} of {last_fall}: slag lands in {time},
 screen.phase.fall,,Slag is landing: {time} left,
 screen.phase.salvage,,Salvage before it cools: {time},
 screen.phase.over,,The run is over,
+screen.forecast.ordinary,screen.forecast.ordinary.many,Ordinary fall: {total} slag in {pieces} piece.,"What the next fall brings. {total} counts small slag as 1, medium as 2, large as 3 and huge as 4."
+,,Ordinary fall: {total} slag in {pieces} pieces.,
+screen.forecast.shower,screen.forecast.shower.many,Shower: {total} slag in {pieces} piece.,"What the next fall brings. {total} counts small slag as 1, medium as 2, large as 3 and huge as 4."
+,,Shower: {total} slag in {pieces} pieces.,
+screen.forecast.hammer,screen.forecast.hammer.many,Hammer fall: {total} slag in {pieces} piece.,"What the next fall brings. {total} counts small slag as 1, medium as 2, large as 3 and huge as 4."
+,,Hammer fall: {total} slag in {pieces} pieces.,
+screen.forecast.hidden,,One piece is huge but looks small.,After the line for a shower.
+screen.forecast.hidden_breaks,,One piece is huge but looks small. It breaks even a full shield.,After the line for a shower.
+screen.forecast.hidden_is_down,,The huge piece is down.,"After the line for a shower, and also on its own."
+screen.forecast.huge_breaks,,Huge slag breaks even a full shield.,After the line for a fall with huge slag.
 screen.stores,,Metal {metal}   Rare {rare}   Pad {health}/{max_health},Rare is short for rare metal. The pad is the landing pad.
 screen.step.running,,Step {step}   {checksum},For testers.
 screen.step.paused,,"Step {step}, paused   {checksum}",For testers.
@@ -27,7 +37,7 @@ screen.setup.start,,Start,
 screen.setup.continue,,Continue,Button. Goes on with the saved run.
 screen.setup.restart,,Restart,
 screen.setup.end_run,,End this run?,Takes the place of Restart until it is pressed again.
-screen.setup.replace_run,,Replace saved run?,Takes the place of Start until it is pressed again.
+screen.setup.replace_run,,Replace?,"Takes the place of Start until it is pressed again. Keep it short, so that the button stays where it is."
 screen.setup.end_run_notice,,This run will be lost. Press again to start over.,Shown after Restart is pressed once.
 screen.setup.check,,Check device,For testers.
 screen.setup.copy_log,,Copy play log,For testers.
@@ -99,6 +109,7 @@ screen.report.loss,screen.report.losses,Fall {fall}: {count} loss,
 screen.report.nothing_hurt,,Nothing was hurt or broken.,
 screen.report.stopped_one,screen.report.stopped_many,Shields stopped {count} piece of slag.,
 ,,Shields stopped {count} pieces of slag.,
+screen.report.shields_paid,,Shields lost {damage} health to slag that landed beside them.,Never {damage} 1. The slag was not stopped: it is on the ground.
 screen.report.shields_saved,,Shields saved {names}.,{names} is a list from screen.list.names.
 screen.report.sheltering_saved,,Sheltering saved {names}.,{names} is a list from screen.list.names.
 screen.report.the_pad,,the pad,In the list of what shields saved.
@@ -113,45 +124,64 @@ screen.report.reason.failed,,the slag broke the shield there,In screen.report.fa
 screen.report.shield_failed.1,,A shield broke under small slag.,
 screen.report.shield_failed.2,,A shield broke under medium slag.,
 screen.report.shield_failed.3,,A shield broke under large slag.,
+screen.report.shield_failed.4,,A shield broke under huge slag.,
+screen.report.shield_broke_beside.1,,A shield broke when small slag landed beside it.,
+screen.report.shield_broke_beside.2,,A shield broke when medium slag landed beside it.,
+screen.report.shield_broke_beside.3,,A shield broke when large slag landed beside it.,
+screen.report.shield_broke_beside.4,,A shield broke when huge slag landed beside it.,
 screen.report.pad_damaged.none.1,,The pad lost {damage} health to small slag: no shield reached that far.,
 screen.report.pad_damaged.none.2,,The pad lost {damage} health to medium slag: no shield reached that far.,
 screen.report.pad_damaged.none.3,,The pad lost {damage} health to large slag: no shield reached that far.,
+screen.report.pad_damaged.none.4,,The pad lost {damage} health to huge slag: no shield reached that far.,
 screen.report.pad_damaged.broken.1,,The pad lost {damage} health to small slag: the shield there was already broken.,
 screen.report.pad_damaged.broken.2,,The pad lost {damage} health to medium slag: the shield there was already broken.,
 screen.report.pad_damaged.broken.3,,The pad lost {damage} health to large slag: the shield there was already broken.,
+screen.report.pad_damaged.broken.4,,The pad lost {damage} health to huge slag: the shield there was already broken.,
 screen.report.pad_damaged.setting_up.1,,The pad lost {damage} health to small slag: the shield there was still setting up.,
 screen.report.pad_damaged.setting_up.2,,The pad lost {damage} health to medium slag: the shield there was still setting up.,
 screen.report.pad_damaged.setting_up.3,,The pad lost {damage} health to large slag: the shield there was still setting up.,
+screen.report.pad_damaged.setting_up.4,,The pad lost {damage} health to huge slag: the shield there was still setting up.,
 screen.report.pad_damaged.failed.1,,The pad lost {damage} health to small slag: the slag broke the shield there.,
 screen.report.pad_damaged.failed.2,,The pad lost {damage} health to medium slag: the slag broke the shield there.,
 screen.report.pad_damaged.failed.3,,The pad lost {damage} health to large slag: the slag broke the shield there.,
+screen.report.pad_damaged.failed.4,,The pad lost {damage} health to huge slag: the slag broke the shield there.,
 screen.report.crew_hurt.none.1,,{crew} lost {damage} health to small slag: no shield reached that far.,
 screen.report.crew_hurt.none.2,,{crew} lost {damage} health to medium slag: no shield reached that far.,
 screen.report.crew_hurt.none.3,,{crew} lost {damage} health to large slag: no shield reached that far.,
+screen.report.crew_hurt.none.4,,{crew} lost {damage} health to huge slag: no shield reached that far.,
 screen.report.crew_hurt.broken.1,,{crew} lost {damage} health to small slag: the shield there was already broken.,
 screen.report.crew_hurt.broken.2,,{crew} lost {damage} health to medium slag: the shield there was already broken.,
 screen.report.crew_hurt.broken.3,,{crew} lost {damage} health to large slag: the shield there was already broken.,
+screen.report.crew_hurt.broken.4,,{crew} lost {damage} health to huge slag: the shield there was already broken.,
 screen.report.crew_hurt.setting_up.1,,{crew} lost {damage} health to small slag: the shield there was still setting up.,
 screen.report.crew_hurt.setting_up.2,,{crew} lost {damage} health to medium slag: the shield there was still setting up.,
 screen.report.crew_hurt.setting_up.3,,{crew} lost {damage} health to large slag: the shield there was still setting up.,
+screen.report.crew_hurt.setting_up.4,,{crew} lost {damage} health to huge slag: the shield there was still setting up.,
 screen.report.crew_hurt.failed.1,,{crew} lost {damage} health to small slag: the slag broke the shield there.,
 screen.report.crew_hurt.failed.2,,{crew} lost {damage} health to medium slag: the slag broke the shield there.,
 screen.report.crew_hurt.failed.3,,{crew} lost {damage} health to large slag: the slag broke the shield there.,
+screen.report.crew_hurt.failed.4,,{crew} lost {damage} health to huge slag: the slag broke the shield there.,
 screen.report.crew_down.none.1,,{crew} was knocked out by small slag: no shield reached that far.,
 screen.report.crew_down.none.2,,{crew} was knocked out by medium slag: no shield reached that far.,
 screen.report.crew_down.none.3,,{crew} was knocked out by large slag: no shield reached that far.,
+screen.report.crew_down.none.4,,{crew} was knocked out by huge slag: no shield reached that far.,
 screen.report.crew_down.broken.1,,{crew} was knocked out by small slag: the shield there was already broken.,
 screen.report.crew_down.broken.2,,{crew} was knocked out by medium slag: the shield there was already broken.,
 screen.report.crew_down.broken.3,,{crew} was knocked out by large slag: the shield there was already broken.,
+screen.report.crew_down.broken.4,,{crew} was knocked out by huge slag: the shield there was already broken.,
 screen.report.crew_down.setting_up.1,,{crew} was knocked out by small slag: the shield there was still setting up.,
 screen.report.crew_down.setting_up.2,,{crew} was knocked out by medium slag: the shield there was still setting up.,
 screen.report.crew_down.setting_up.3,,{crew} was knocked out by large slag: the shield there was still setting up.,
+screen.report.crew_down.setting_up.4,,{crew} was knocked out by huge slag: the shield there was still setting up.,
 screen.report.crew_down.failed.1,,{crew} was knocked out by small slag: the slag broke the shield there.,
 screen.report.crew_down.failed.2,,{crew} was knocked out by medium slag: the slag broke the shield there.,
 screen.report.crew_down.failed.3,,{crew} was knocked out by large slag: the slag broke the shield there.,
-screen.map.size.1,,Small or medium,Shown on the map. Keep it short. The likely size of slag comes first.
-screen.map.size.2,,"Medium, ±1 size",Shown on the map. Keep it short.
-screen.map.size.3,,Large or medium,Shown on the map. Keep it short.
+screen.report.crew_down.failed.4,,{crew} was knocked out by huge slag: the slag broke the shield there.,
+screen.map.size.1,,"Small or\nmedium",Shown on the map. Keep it short. The likely size of slag comes first.
+screen.map.size.2,,"Medium,\n±1 size",Shown on the map. Keep it short.
+screen.map.size.3,,"Large or\nmedium",Shown on the map. Keep it short.
+screen.map.size.4,,"Huge or\nlarge",Shown on the map. Keep it short.
+screen.map.size.unsure,,Small?,"Shown on the map where slag looks small, while one piece of a shower is huge and nobody knows which. Keep it short."
 screen.map.pad,,Pad {health},Shown on the map. Keep it short.
 screen.map.pad_hurt,,Pad -{damage},Shown on the map. Keep it short.
 screen.map.metal,,{count} metal,Shown on the map. Keep it short.
@@ -172,4 +202,5 @@ screen.map.cooler_with_loss,,Cooler: -{count} rare,Shown on the map. Keep it sho
 screen.map.cold_with_loss,,Cold: -{count} rare,Shown on the map. Keep it short.
 screen.map.saved,,Saved,Shown on the map. Keep it short.
 screen.map.stopped,,Stopped,Shown on the map. Keep it short.
+screen.map.shield_paid,,Shield -{damage},Shown on the map when slag lands beside a shield. Keep it short.
 screen.map.shield_broke,,Shield broke,Shown on the map. Keep it short.
