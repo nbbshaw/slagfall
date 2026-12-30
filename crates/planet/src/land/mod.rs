@@ -29,7 +29,7 @@ pub(crate) trait Land {
     fn ground(&self, shape: TileShape) -> Ground;
 
     /// Whether the landing pad can stand on land of this height. If not everywhere, make sure
-    /// there is firm land wherever [`Spot::inside`] is 20 or more.
+    /// there is firm land for a pad near [`Spot::middle`].
     fn is_firm(&self, _height: i32) -> bool {
         true
     }
@@ -39,6 +39,8 @@ pub(crate) trait Land {
 pub(crate) struct Spot {
     /// Where it is on the globe, for reading a [`SphereNoise`].
     pub point: [i64; 3],
+    /// The middle of the region it is in.
+    pub middle: [i64; 3],
     /// Tiles from the part of the region where neighbours mix in: 0 there, and 24 in the middle.
     pub inside: i64,
     /// Hills up to 1200 high and about 32 tiles across. All kinds share them, so that land
@@ -93,9 +95,10 @@ impl Lands {
         }
     }
 
-    pub fn spot(&self, point: [i64; 3], inside: i32) -> Spot {
+    pub fn spot(&self, point: [i64; 3], middle: [i64; 3], inside: i32) -> Spot {
         Spot {
             point,
+            middle,
             inside: i64::from(inside),
             hills: self.hills.at(point) * 1200 / NOISE_MAX,
             bumps: self.bumps.at(point) * 160 / NOISE_MAX,

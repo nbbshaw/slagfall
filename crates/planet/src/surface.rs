@@ -22,6 +22,8 @@ const STRICT_EDGE: i32 = 4;
 
 const WHOLE: i64 = 1 << 16;
 
+const HALF: i32 = REGION_SIZE as i32 / 2;
+
 /// How far the border between two kinds wanders in each direction, in tiles.
 const WANDER: i64 = 5;
 
@@ -39,16 +41,23 @@ pub struct Surface<'a> {
     lands: Lands,
     /// Pushes places aside in three directions, so that borders between kinds are not straight.
     wander: [SphereNoise; 3],
+    /// The middle of each region on the globe.
+    middles: Vec<[i64; 3]>,
     /// Whether each region keeps to [`STRICT_EDGE`], worked out when first needed.
     strict: Vec<OnceLock<bool>>,
 }
 
 impl<'a> Surface<'a> {
     pub(crate) fn new(planet: &'a Planet) -> Self {
+        let size = planet.size();
         Self {
             planet,
             lands: Lands::new(planet.seed()),
             wander: [10, 11, 12].map(|layer| SphereNoise::new(planet.seed(), layer, 20)),
+            middles: size
+                .regions()
+                .map(|at| size.point(size.corner_of(at, HALF, HALF)))
+                .collect(),
             strict: vec![OnceLock::new(); planet.size().region_count()],
         }
     }
@@ -72,7 +81,11 @@ impl<'a> Surface<'a> {
         let point = size.point(place);
         let (at, near) = nearest_edges(size, size.fold(place));
         let from_edge = near[0].1.min(near[1].1) / 2;
-        let spot = self.lands.spot(point, (from_edge - BLEND_REACH).max(0));
+        let index = size.index(at).expect("the region is on the planet");
+        let middle = self.middles[index];
+        let spot = self
+            .lands
+            .spot(point, middle, (from_edge - BLEND_REACH).max(0));
 
         let mut shares = [(at, WHOLE); 4];
         let count = share_out(size, at, near, &mut shares);
