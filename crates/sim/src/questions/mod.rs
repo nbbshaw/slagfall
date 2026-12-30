@@ -113,7 +113,7 @@ impl Sim {
         Ok(())
     }
 
-    pub(crate) fn house_rule(&self) -> Option<&HouseRule> {
+    fn house_rule(&self) -> Option<&HouseRule> {
         let name = self.questions.as_ref()?.house_rule.as_ref()?;
         let vote = &self.rules.questions.as_ref()?.house_vote;
         vote.rules.iter().find(|rule| rule.name == *name)
@@ -217,7 +217,6 @@ impl Sim {
                 shield_metal_cost,
                 shield_rare_metal_cost,
                 treatment_cost: rule.treatment_cost,
-                fetched_treatment_cost: rule.fetched_treatment_cost,
             }
         };
         Some(QuestionsView {

@@ -1,7 +1,7 @@
 {
   "seed": 1,
   "steps": 2790,
-  "checksum": "bf6c1bd23c6d31f2",
+  "checksum": "15e9ed7c098e4516",
   "rules": {
     "phases": {
       "calm_seconds": [10],
@@ -102,16 +102,14 @@
             "crew": 3,
             "shield_metal_cost": 15,
             "shield_rare_metal_cost": 5,
-            "treatment_cost": 8,
-            "fetched_treatment_cost": 5
+            "treatment_cost": 8
           },
           {
             "name": "medicine_first",
             "crew": 2,
             "shield_metal_cost": 25,
             "shield_rare_metal_cost": 15,
-            "treatment_cost": 2,
-            "fetched_treatment_cost": 1
+            "treatment_cost": 2
           }
         ]
       },

@@ -1,5 +1,5 @@
 use super::*;
-use slagfall_sim::{FogRules, Question, QuestionOrder, WeatherEvent, WeatherRules};
+use slagfall_sim::{FogRules, WeatherEvent, WeatherRules};
 
 const USUAL: u32 = 30;
 const CHEAPER: u32 = 20;
@@ -145,36 +145,6 @@ fn only_a_crew_that_was_home_before_calm_is_cheaper_to_treat() {
                 _ => None,
             });
             assert_eq!(asked, Some(cost));
-        }
-    }
-}
-
-#[test]
-fn a_crew_that_was_home_is_cheaper_under_every_house_rule() {
-    // The usual price without fetching, and the one for a crew that was home as calm began.
-    for (chosen, usual, cheaper) in [
-        ("walls_first", 45, 30),
-        ("medicine_first", 15, 10),
-        ("neither", USUAL, CHEAPER),
-    ] {
-        for (fetches, cost) in [(false, usual), (true, cheaper)] {
-            let mut sim = one_down_with(false, USUAL, |rules| {
-                rules.questions = super::questions::rules_with_questions().questions;
-            });
-            if fetches {
-                give(&mut sim, fetch(2, 1));
-            }
-            run(&mut sim, CYCLE - SALVAGE_AT);
-            give(
-                &mut sim,
-                Order::Questions(QuestionOrder::AnswerQuestion {
-                    question: Question::HouseVote,
-                    answer: chosen.into(),
-                }),
-            );
-            let snapshot = sim.snapshot();
-            assert_eq!(snapshot.treatment_cost, usual, "{chosen}");
-            assert_eq!(price(&sim, 1), Some(cost), "{chosen}, home: {fetches}");
         }
     }
 }

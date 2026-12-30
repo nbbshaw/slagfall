@@ -3,8 +3,8 @@
   "house_vote": {
     "fall": 2,
     "rules": [
-      { "name": "walls_first", "crew": 3, "shield_metal_cost": 45, "shield_rare_metal_cost": 20, "treatment_cost": 45, "fetched_treatment_cost": 30 },
-      { "name": "medicine_first", "crew": 2, "shield_metal_cost": 75, "shield_rare_metal_cost": 40, "treatment_cost": 15, "fetched_treatment_cost": 10 }
+      { "name": "walls_first", "crew": 3, "shield_metal_cost": 45, "shield_rare_metal_cost": 20, "treatment_cost": 45 },
+      { "name": "medicine_first", "crew": 2, "shield_metal_cost": 75, "shield_rare_metal_cost": 40, "treatment_cost": 15 }
     ]
   },
   "audit": { "fall": 4, "falls": 2, "stake_metal": 60 }

@@ -95,12 +95,8 @@ impl Sim {
             .iter()
             .any(|home| home.crew == crew && (home.before_calm || self.clock.phase != Phase::Calm));
         if cheaper {
-            let rule = self.house_rule();
-            let fetched = rule.map_or(rules.fetched_treatment_cost, |rule| {
-                rule.fetched_treatment_cost
-            });
             // Bringing a crew home never makes it dearer.
-            fetched.min(usual)
+            rules.fetched_treatment_cost.min(usual)
         } else {
             usual
         }

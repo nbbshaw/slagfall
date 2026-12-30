@@ -5,7 +5,7 @@ use slagfall_sim::{
 };
 
 /// The shipped numbers, switched on, at the pace of the other tests.
-pub fn rules_with_questions() -> Rules {
+fn rules_with_questions() -> Rules {
     let on = Rules::from_files(|name| {
         let text = crate::shipped::content(name);
         if name == "questions" {

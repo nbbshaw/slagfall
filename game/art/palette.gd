@@ -23,6 +23,11 @@ const DANGER := Color("#ff5c93")
 const SHIELD := Color("#4cc9f0")
 const MACHINE := Color("#b08cff")
 const FOG := Color("#a8a77c")
+const FROST := Color("#a9bcc6")
+const GRIT := Color("#c09a6c")
+const WIND := Color("#98a0a6")
+const SPORES := Color("#9a9c4e")
+const FLARE := Color("#d0a85c")
 
 # Growing things in farms. Never on wild ground.
 const PLANT := Color("#5f8a55")

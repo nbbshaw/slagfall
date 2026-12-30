@@ -26,7 +26,7 @@ const NEAR := 60.0
 const RING_HEIGHT := 0.35
 const CRATER_HEIGHT := 0.11
 ## The slag models are about this far from their middle to their edge.
-const MODEL_RADIUS := 1.04
+const MODEL_RADIUS := 1.05
 
 ## Every shape made so far, by name, for the usual colours and the colour-blind friendly ones.
 static var _shapes: Dictionary[bool, Dictionary] = {false: {}, true: {}}
@@ -101,9 +101,7 @@ func stop(at: Vector3, size: int, shield_at: Vector3, shield_radius: float) -> v
 func show_piles(piles: Array) -> void:
 	var places: Array[Array] = [[], [], [], []]
 	for pile: Dictionary in piles:
-		var turn := Basis(Vector3.UP, pile.id * 2.4)
-		var scaled := turn.scaled(Vector3.ONE * lump_radius(pile.size) / MODEL_RADIUS)
-		places[clampi(pile.heat, 0, HEATS - 1)].append(Transform3D(scaled, Ground.to_world(pile.x, pile.y)))
+		places[clampi(pile.heat, 0, HEATS - 1)].append(lump_place(pile))
 	_drop_crust(piles)
 	if _friendly != Palette.colour_blind_friendly:
 		_friendly = Palette.colour_blind_friendly
@@ -124,6 +122,20 @@ func _drop_crust(piles: Array) -> void:
 		if not Motion.reduced and pile.heat < _heats.get(pile.id, 0):
 			_add_crust(pile)
 	_heats = heats
+
+
+## Where a pile's model stands, how it is turned and how large it is.
+static func lump_place(pile: Dictionary) -> Transform3D:
+	var turn := Basis(Vector3.UP, pile.id * 2.4)
+	return Transform3D(turn.scaled(Vector3.ONE * lump_radius(pile.size) / MODEL_RADIUS), Ground.to_world(pile.x, pile.y))
+
+
+## The model of a pile at each step of heat.
+func lump_meshes() -> Array[Mesh]:
+	var meshes: Array[Mesh] = []
+	for lump in _lumps:
+		meshes.append(lump.multimesh.mesh)
+	return meshes
 
 
 ## How wide a pile looks, in metres from its middle.
@@ -351,17 +363,17 @@ static func dimmed(colour: Color) -> Color:
 
 
 static func _slag_model(heat: int) -> Mesh:
-	var model: Node = load("res://art/kenney/slag_heat_%d.glb" % heat).instantiate()
+	var model: Node = load("res://art/slag/lump_%d.glb" % heat).instantiate()
 	var mesh: Mesh = model.find_children("*", "MeshInstance3D", true, false)[0].mesh
 	model.free()
 	if not Palette.colour_blind_friendly:
 		return mesh
 	# The model reads its colours from textures it shares with everything else, so give
-	# a copy of it textures of its own.
+	# a copy of it textures of its own. The copy keeps the shader, which costs the most memory.
 	mesh = mesh.duplicate()
-	var material: StandardMaterial3D = mesh.surface_get_material(0).duplicate()
-	material.albedo_texture = _friendly_texture(material.albedo_texture)
-	material.emission_texture = _friendly_texture(material.emission_texture)
+	var material: ShaderMaterial = mesh.surface_get_material(0).duplicate()
+	for colours: StringName in [&"palette", &"glow"]:
+		material.set_shader_parameter(colours, _friendly_texture(material.get_shader_parameter(colours)))
 	mesh.surface_set_material(0, material)
 	return mesh
 

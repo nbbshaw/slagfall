@@ -80,8 +80,6 @@ pub struct HouseRuleView {
     pub shield_metal_cost: u32,
     pub shield_rare_metal_cost: u32,
     pub treatment_cost: u32,
-    /// For a crew that was home before calm began. Counts only while fetching is on.
-    pub fetched_treatment_cost: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

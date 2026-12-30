@@ -48,7 +48,7 @@ func _initialize() -> void:
 	var tests: Array[Callable] = [
 		_test_texts, _test_small_screens, _test_clear_of_cameras_and_corners, _test_choosing, _test_list,
 		_test_zoom_is_smooth, _test_turning_back, _test_leaving_outwards,
-		_test_buttons_do_it_all, _test_keys, _test_far_side_is_hidden, _test_land_is_prepared,
+		_test_buttons_do_it_all, _test_keys, _test_far_side_is_hidden, _test_shaders_are_prepared, _test_opening_a_region_early,
 		_test_reduced_motion, _test_failures, _test_no_library,
 	]
 	for test in tests:
@@ -340,18 +340,49 @@ func _test_keys() -> void:
 	_reached_end = true
 
 
-## A shader that is first used in the zoom freezes a phone for a second.
-func _test_land_is_prepared() -> void:
+## A shader that is not prepared before it comes into view freezes a phone for a second.
+func _test_shaders_are_prepared() -> void:
 	await _open(1)
-	var rehearsal := _screen._view._rehearsal
-	var prepared := rehearsal.mesh as ArrayMesh
-	_check(rehearsal.is_visible_in_tree(), "something is drawn like a region's land before the first zoom")
+	var view := _screen._view
+	_check(view._rehearsals.all(func(part: Node3D) -> bool: return part.visible), "both are drawn once before the first zoom")
+	var fresh := GlobeView.new()
+	root.add_child(fresh)
+	_check(not fresh._rehearsals.any(func(part: Node3D) -> bool: return part.visible), "but hidden at first, or the game would wait for them")
+	fresh.queue_free()
 	_screen.open_region(0)
 	await _arrive()
-	var land := _screen._view._land
-	_check(prepared.surface_get_format(0) == (land.mesh as ArrayMesh).surface_get_format(0), "its points hold the same things")
-	_check((rehearsal.material_override as ShaderMaterial).shader == (land.material_override as ShaderMaterial).shader, "it has the same shader")
-	_check(not rehearsal.visible, "and it goes once the real land is there")
+	var real: Array[MeshInstance3D] = [view._faces[0], view._land]
+	_check(view._rehearsals.size() == real.size(), "the globe and the land are both prepared")
+	for i in real.size():
+		var rehearsal := view._rehearsals[i]
+		_check(not rehearsal.visible, "rehearsal %d goes once the real land is there" % i)
+		_check((rehearsal.mesh as ArrayMesh).surface_get_format(0) == (real[i].mesh as ArrayMesh).surface_get_format(0),
+				"the points of rehearsal %d hold the same things" % i)
+		_check((rehearsal.material_override as ShaderMaterial).shader == (real[i].material_override as ShaderMaterial).shader,
+				"rehearsal %d has the same shader" % i)
+	_reached_end = true
+
+
+## The land can be ready before the globe may be shown.
+func _test_opening_a_region_early() -> void:
+	GlobeView._seconds_to_prepare = 0.5
+	_screen = load("res://scenes/globe/globe_screen.tscn").instantiate()
+	_screen.planet_size = 1
+	root.add_child(_screen)
+	await process_frame
+	var view := _screen._view
+	_screen.open_region(0)
+	while not view.has_land():
+		await process_frame
+	_check(view._faces.is_empty(), "the land comes before the globe here")
+	var deadline := Time.get_ticks_msec() + 10_000
+	while _screen.mode != GlobeScreen.Mode.REGION and Time.get_ticks_msec() < deadline:
+		await process_frame
+	_check(_screen.mode == GlobeScreen.Mode.REGION, "the region opens all the same")
+	while view._faces.is_empty():
+		await process_frame
+	_check(view.has_land(), "its land stays when the globe comes")
+	_check(not view._rehearsals.any(func(part: Node3D) -> bool: return part.visible), "and nothing is rehearsed any more")
 	_reached_end = true
 
 

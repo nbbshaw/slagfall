@@ -34,8 +34,6 @@ pub struct HouseRule {
     pub shield_metal_cost: u32,
     pub shield_rare_metal_cost: u32,
     pub treatment_cost: u32,
-    /// For a crew that was home before calm began. Counts only while fetching is on.
-    pub fetched_treatment_cost: u32,
 }
 
 /// A bet that nothing goes wrong for a few falls. The prize is a shield without rare metal.
@@ -70,8 +68,6 @@ impl QuestionRules {
             let rare_metal = rule.shield_rare_metal_cost;
             in_range("shield_rare_metal_cost", rare_metal, 0, MOST)?;
             in_range("treatment_cost", rule.treatment_cost, 0, MOST)?;
-            let (fetched, usual) = (rule.fetched_treatment_cost, rule.treatment_cost);
-            in_range("fetched_treatment_cost", fetched, 0, usual)?;
         }
         let [first, second] = &vote.rules;
         if first.name == second.name || vote.rules.iter().any(|rule| rule.name == NEITHER) {
