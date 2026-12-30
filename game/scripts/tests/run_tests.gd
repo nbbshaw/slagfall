@@ -666,8 +666,17 @@ func _test_play_log() -> void:
 	await _tap(_centre("%CopyLog"))
 	_check("play log" in _text("%Notice"), "copying a log is answered")
 	await _tap(_centre("%More"))
+	var other := LOG_FOLDER.path_join("notes.txt")
+	FileAccess.open(other, FileAccess.WRITE).store_string("not a log")
+	for day in PlayLog.KEPT_FILES:
+		FileAccess.open(LOG_FOLDER.path_join("2999-01-%02dT00-00-00_000.jsonl" % (day + 1)), FileAccess.WRITE)
+	_sim.start(77)
+	_check('"seed":"77"' in play_log.text(), "the log of this run is kept when the clock was set back")
+	for file in play_log._saved_files():
+		DirAccess.remove_absolute(file)
 	for run in PlayLog.KEPT_FILES + 3:
 		_sim.start(run)
+	_check(FileAccess.file_exists(other) and "not a log" not in play_log.text(), "other files are left alone")
 	_check(play_log._saved_files().size() == PlayLog.KEPT_FILES, "old logs are removed")
 	_check('"seed":"%d"' % (PlayLog.KEPT_FILES + 2) in play_log.text(), "the newest log is kept")
 	play_log._runs = 0
@@ -685,20 +694,26 @@ func _remove_logs() -> void:
 func _test_flashes() -> void:
 	_new_paused_run()
 	var view: RegionView = _main.get_node("RegionView")
-	view._bursts.clear()
-	var balls := func() -> int:
-		var count := 0
-		for node in view.get_children():
-			if node is MeshInstance3D and node.mesh is SphereMesh and node not in view._piles.values():
-				count += 1
-		return count
-	var before: int = balls.call()
+	FlashLimit.reset()
+	var flashes: Node3D = view._flashes
+	var before := flashes.get_child_count()
+	_sim.event_received.emit({"type": "crew_hurt", "step": 1, "crew": 1, "x": 4000, "y": 4000, "size": 1,
+			"cover": "none", "damage": 5, "health": 9})
+	_sim.event_received.emit({"type": "shield_held", "step": 1, "shield": 1, "zone": 8, "x": 4000, "y": 4000, "size": 2,
+			"health": 10})
 	for slag in 6:
 		_sim.event_received.emit({"type": "slag_landed", "step": 1, "zone": 9, "x": 4000, "y": 4000, "size": 3})
-	_check(balls.call() - before == RegionView.BURSTS_A_SECOND, "no more than three bright bursts in a second")
-	view._bursts.assign([Time.get_ticks_msec() - 1001])
+	_check(flashes.get_child_count() - before == 3, "balls and rings share a limit of three a second")
+	_sim.event_received.emit({"type": "crew_ordered", "step": 1, "crew": 1, "x": 5000, "y": 4000, "task": "move"})
+	_check(flashes.get_child_count() - before == 3, "a ring past the limit is not drawn")
+	_check(view.get_children().any(func(node: Node) -> bool: return node is MapLabel and node.text == "On the way"),
+			"an order past the limit is answered in words")
+	for repair in 6:
+		_sim.event_received.emit({"type": "pad_repaired", "step": 1, "crew": 1, "x": 4000, "y": 4000, "health": 9})
+	_check(flashes.get_child_count() - before == 3 and view._glows.size() == 1, "repairs keep one steady ring")
+	FlashLimit.reset()
 	_sim.event_received.emit({"type": "slag_landed", "step": 1, "zone": 9, "x": 4000, "y": 4000, "size": 3})
-	_check(balls.call() - before == RegionView.BURSTS_A_SECOND + 1, "a later burst is bright again")
+	_check(flashes.get_child_count() - before == 4, "a later landing is bright again")
 	_reached_end = true
 
 
@@ -726,6 +741,11 @@ func _test_notice_waits() -> void:
 	await create_timer(0.2).timeout
 	_check(not _hud("%Notice").visible, "it goes once the game goes on")
 	_sim.set_paused(true)
+	hud.show_notice("The run is over.")
+	timer.start(0.05)
+	hud.show_report("Over", "", true)
+	await create_timer(0.2).timeout
+	_check(not _hud("%Notice").visible, "a message goes once the run is over")
 	_reached_end = true
 
 
