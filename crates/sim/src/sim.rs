@@ -191,6 +191,11 @@ impl Sim {
         }
     }
 
+    /// The land this run is played on.
+    pub fn region(&self) -> &Region {
+        &self.region
+    }
+
     /// Two simulations with the same checksum are in the same state.
     pub fn checksum(&self) -> u64 {
         checksum(self)

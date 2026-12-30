@@ -26,6 +26,11 @@ The game shows one screen at a time. `game/scenes/main.tscn` only switches betwe
 
 Only `sim_link.gd` talks to the Rust simulation. Game rules stay in Rust.
 
+## Add something to choose on the map
+
+1. Add its kind to `Orders.pick`, which does what choosing it means. A tap works out what was touched and then calls `pick`, so there is one path for every order.
+2. Add it to `map_targets.gd`, with whole sentences in `accessibility.csv`. That list is for players who cannot use the map.
+
 ## Words
 
 - No text is written into a script or scene. It has a key, such as `screen.pace.pause`, in a CSV file in `game/text/`. A new screen gets its own file, listed under `locale/translations` in `project.godot`.
@@ -37,10 +42,11 @@ The first import of a fresh copy prints "Cannot open file" for each translation,
 
 ## Sizes, keys and movement
 
-- Text sizes are in `theme.tres`. Use a type such as `SmallLabel` or `TitleLabel` instead of a size of your own. `TextSize.apply` changes all of them at once.
+- Text sizes are in `theme.tres`. Use a type such as `SmallLabel` or `TitleLabel` instead of a size of your own. `TextSize.apply` changes all of them at once. Larger text does not fit phones yet: at 1.5 with a report open, buttons such as Pause leave a 640 by 360 screen.
 - Buttons are at least 48 by 48, and use the focus mode "Accessibility" so that a screen reader can reach them.
 - Keys are actions in the project settings, such as `pause` or `map_left`. Never read a key directly.
 - Ask `Motion.reduced` before anything moves, spreads or flashes.
+- Ask `FlashLimit.allow()` before anything brightens and fades. Say the same thing in words when it says no.
 - Ask `Looks.models` before drawing a finished model or effect. While it is off, the map keeps its plain shapes.
 
 ## Tests
