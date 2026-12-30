@@ -5,12 +5,12 @@ use std::path::PathBuf;
 
 use godot::classes::{FileAccess, ProjectSettings};
 use godot::prelude::*;
-use serde::Serialize;
 use serde_json::{Map, Number, Value};
 use slagfall_planet::{GENERATOR_VERSION, REGION_SIZE, Region};
 use slagfall_sim::{Event, Land, LoadError, Rules, STEPS_PER_SECOND, Sim, platform_check};
 
 use crate::save_file;
+use crate::to_godot::{to_dictionaries, to_dictionary};
 
 /// The commit this was built from, which `builds/build_library.py` gives.
 const BUILD: &str = match option_env!("SLAGFALL_BUILD") {
@@ -213,37 +213,6 @@ fn land(region: &Region) -> VarDictionary {
         "heights" => &heights,
         "ground" => &ground,
         "fall_risk" => &fall_risk,
-    }
-}
-
-fn to_dictionaries(events: &[Event]) -> Array<VarDictionary> {
-    events.iter().map(to_dictionary).collect()
-}
-
-fn to_dictionary(message: &impl Serialize) -> VarDictionary {
-    let value = serde_json::to_value(message).expect("every message can be written as JSON");
-    to_variant(&value).to()
-}
-
-fn to_variant(value: &Value) -> Variant {
-    match value {
-        Value::Null => Variant::nil(),
-        Value::Bool(value) => value.to_variant(),
-        // No message holds a fraction or a number past the signed range.
-        Value::Number(number) => number.as_i64().expect("a whole number").to_variant(),
-        Value::String(text) => text.to_variant(),
-        Value::Array(items) => items
-            .iter()
-            .map(to_variant)
-            .collect::<VarArray>()
-            .to_variant(),
-        Value::Object(fields) => {
-            let mut dictionary = VarDictionary::new();
-            for (key, value) in fields {
-                dictionary.set(key.as_str(), &to_variant(value));
-            }
-            dictionary.to_variant()
-        }
     }
 }
 
