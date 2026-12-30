@@ -1,0 +1,219 @@
+//! Whole runs under random orders, many of them wrong or badly timed, to find what tests
+//! written for one rule at a time miss. Every failure names the seed that repeats it.
+
+use std::collections::BTreeMap;
+
+use slagfall_planet::{Region, RegionPos};
+use slagfall_sim::{Command, Event, EventKind, MAP_SIZE, Order, Phase, Rules, Sim, Snapshot};
+
+const RULES: &str = include_str!("../../../game/data/fall_loop.json");
+const RUNS: u64 = 24;
+
+/// SplitMix64. The simulation keeps its own to itself.
+struct Random(u64);
+
+impl Random {
+    fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^ (z >> 31)
+    }
+
+    fn one_in(&mut self, chance: u64) -> bool {
+        self.next().is_multiple_of(chance)
+    }
+
+    fn between(&mut self, low: i32, high: i32) -> i32 {
+        low + (self.next() % (high - low + 1) as u64) as i32
+    }
+
+    /// An id from the list, or now and then one that may not exist.
+    fn id(&mut self, ids: impl Iterator<Item = u32>) -> u32 {
+        let ids: Vec<u32> = ids.collect();
+        if ids.is_empty() || self.one_in(20) {
+            self.between(0, 99) as u32
+        } else {
+            ids[self.next() as usize % ids.len()]
+        }
+    }
+
+    /// Mostly near the pad, sometimes at the very edge of the map or outside it.
+    fn place(&mut self, now: &Snapshot) -> (i32, i32) {
+        match self.between(0, 9) {
+            0 => (self.between(-1, 0), self.between(MAP_SIZE - 1, MAP_SIZE)),
+            1 => (i32::MIN, i32::MAX),
+            2 => (now.pad.x, now.pad.y),
+            _ => (
+                now.pad.x + self.between(-3000, 3000),
+                now.pad.y + self.between(-3000, 3000),
+            ),
+        }
+    }
+
+    fn command(&mut self, now: &Snapshot) -> Command {
+        let crew = self.id(now.crews.iter().map(|crew| crew.id));
+        let shield = self.id(now.shields.iter().map(|shield| shield.id));
+        let pile = self.id(now.piles.iter().map(|pile| pile.id));
+        let (x, y) = self.place(now);
+        let order = match self.between(0, 10) {
+            0 => Order::MoveCrew { crew, x, y },
+            1 => Order::ShelterCrew { crew },
+            2 => Order::TreatCrew { crew },
+            3 => Order::RepairPad { crew },
+            4 => Order::RepairShield { crew, shield },
+            5 => Order::BuildShield { x, y },
+            6 => Order::MoveShield { shield, x, y },
+            _ => Order::Gather { crew, pile },
+        };
+        let late = u32::from(self.one_in(40));
+        Command {
+            step: now.step + late,
+            order,
+        }
+    }
+}
+
+/// The metal, the rare metal, and the rare metal gathered so far that `events` should leave.
+fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32, u32) {
+    let (mut metal, mut rare, mut gathered) =
+        (before.metal, before.rare_metal, before.rare_metal_gathered);
+    for event in events {
+        match event.kind {
+            EventKind::MetalGathered {
+                metal: more,
+                rare_metal,
+                ..
+            } => {
+                metal += more;
+                rare += rare_metal;
+                gathered += rare_metal;
+            }
+            EventKind::PadRepaired { .. } | EventKind::ShieldRepaired { .. } => {
+                metal -= rules.crews.repair_metal_per_second;
+            }
+            EventKind::CrewRecovered {
+                rare_metal_paid, ..
+            } => rare -= rare_metal_paid,
+            EventKind::ShieldPlaced { shield, .. }
+                if before.shields.iter().all(|other| other.id != shield) =>
+            {
+                metal -= before.shield_metal_cost;
+                rare -= before.shield_rare_metal_cost;
+            }
+            _ => {}
+        }
+    }
+    (metal, rare, gathered)
+}
+
+/// What must hold after every command and every step.
+fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, seed: u64) {
+    let step = after.step;
+    assert!(
+        events.iter().all(|event| event.step == step),
+        "seed {seed}, step {step}: an event has another step: {events:?}"
+    );
+    assert_eq!(
+        stores_after(before, events, rules),
+        (after.metal, after.rare_metal, after.rare_metal_gathered),
+        "seed {seed}, step {step}: metal came or went without an event: {events:?}"
+    );
+    for (was, is) in before.crews.iter().zip(&after.crews) {
+        let told = events.iter().any(|event| {
+            matches!(event.kind, EventKind::CrewHurt { crew, .. }
+                | EventKind::CrewRecovered { crew, .. } if crew == is.id)
+        });
+        assert!(
+            told || is.health >= was.health && (was.health > 0 || is.health == 0),
+            "seed {seed}, step {step}: a crew was hurt or brought back without an event: {is:?}"
+        );
+    }
+    for pile in &before.piles {
+        let cooled = events.iter().any(|event| {
+            matches!(event.kind, EventKind::SlagCooled { pile: id, rare_metal, .. }
+                if id == pile.id && rare_metal == pile.rare_metal_after_cooling)
+        });
+        assert_eq!(
+            cooled,
+            before.step < step && pile.cools_at_step == Some(step),
+            "seed {seed}, step {step}: a pile did not cool as the snapshot said: {pile:?}"
+        );
+    }
+}
+
+/// Every piece in the forecast comes down once, and together they weigh what was forecast.
+fn check_fall(waiting: &mut BTreeMap<u32, u32>, total: &mut i64, events: &[Event], seed: u64) {
+    for event in events {
+        match &event.kind {
+            EventKind::ZoneForecast(zone) => {
+                waiting.insert(zone.zone, zone.likely_size);
+                *total += i64::from(zone.likely_size);
+            }
+            EventKind::SlagLanded { zone, size, .. } | EventKind::ShieldHeld { zone, size, .. } => {
+                let likely = waiting.remove(zone);
+                assert!(
+                    likely.is_some_and(|likely| likely.abs_diff(*size) <= 1),
+                    "seed {seed}: not as forecast: {event:?}"
+                );
+                *total -= i64::from(*size);
+            }
+            EventKind::PhaseStarted {
+                phase: Phase::Salvage,
+                ..
+            } => assert!(
+                waiting.is_empty() && *total == 0,
+                "seed {seed}: the fall was not as heavy as forecast: {event:?}"
+            ),
+            _ => {}
+        }
+    }
+}
+
+fn play(seed: u64) {
+    let rules = Rules::from_json(RULES).unwrap();
+    let mut random = Random(seed);
+    // Seeds from both ends of the range, on flat and on generated land.
+    let run_seed = if seed.is_multiple_of(3) { !seed } else { seed };
+    let land = if seed.is_multiple_of(2) {
+        Region::flat()
+    } else {
+        Region::generate(run_seed, RegionPos { x: 0, y: 0 })
+    };
+    let mut sim = Sim::new(run_seed, rules.clone(), land.clone()).unwrap();
+    // Gets the same orders as JSON, and must stay the same.
+    let mut twin = Sim::new(run_seed, rules.clone(), land).unwrap();
+    let (mut waiting, mut total) = (BTreeMap::new(), 0);
+    let mut before = sim.snapshot();
+    while sim.outcome().is_none() {
+        while random.one_in(8) {
+            let command = random.command(&before);
+            let state = sim.checksum();
+            let events = sim.command(&command);
+            let text = serde_json::to_string(&command).unwrap();
+            assert_eq!(events, twin.command_json(&text), "seed {seed}: {text}");
+            assert!(!events.is_empty(), "seed {seed}: no answer to {text}");
+            if matches!(events[0].kind, EventKind::OrderRefused { .. }) {
+                assert_eq!(state, sim.checksum(), "seed {seed}: refused {text}");
+            }
+            let after = sim.snapshot();
+            check(&before, &after, &events, &rules, seed);
+            before = after;
+        }
+        let events = sim.advance();
+        assert_eq!(events, twin.advance(), "seed {seed}");
+        let after = sim.snapshot();
+        check(&before, &after, &events, &rules, seed);
+        check_fall(&mut waiting, &mut total, &events, seed);
+        before = after;
+    }
+    assert_eq!(sim.checksum(), twin.checksum(), "seed {seed}");
+}
+
+#[test]
+fn random_orders_never_break_a_run() {
+    for seed in 0..RUNS {
+        play(seed);
+    }
+}
