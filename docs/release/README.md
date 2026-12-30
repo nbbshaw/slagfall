@@ -24,9 +24,7 @@ What F-Droid asks for:
 
 F-Droid can publish the game under our own key, but only if its build matches ours byte for byte. This has to work for the first F-Droid release, because the key cannot be changed later.
 
-The Rust library contains the paths of the folders it was built in, so two computers produce different files. On Linux, one code generation unit and `--remap-path-prefix` for the repository and Cargo folders gave identical files from two different folders. The Android build needs the same settings and its own test.
-
-Put these settings in `builds/build_library.py`. Do not set `RUSTFLAGS` in the recipe, because Cargo would then ignore the script's flag for 16 KB memory pages, which Google Play requires.
+`builds/build_library.py` leaves local folder names out of the Rust library, so the same commit gives the same file in any folder. This is proven on Linux. The Android library and the whole app still need the same test.
 
 ### Keep the engine complete
 

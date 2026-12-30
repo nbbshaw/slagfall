@@ -4,7 +4,7 @@ A free, open source colony game about taking a hostile planet one region at a ti
 
 You are the elected governor. Scout a region, clear it, secure it against the falls, and settle people there. The slag is the main danger and the most valuable resource. Every run generates a new planet.
 
-**Status:** just started. There is nothing to play yet. See the [roadmap](ROADMAP.md).
+**Status:** early. You can try a rough test build of one region, made of simple shapes. [builds/README.md](builds/README.md#automatic-builds) says where the downloads are, and the [roadmap](ROADMAP.md) says what comes next.
 
 ## What it is built with
 

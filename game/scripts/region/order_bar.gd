@@ -41,6 +41,10 @@ func show_snapshot(snapshot: Dictionary) -> void:
 	_build_shield.text = tr("screen.order.new_shield").format(
 			{"metal": snapshot.shield_metal_cost, "rare": snapshot.shield_rare_metal_cost})
 	_treat.text = tr("screen.order.treat").format({"rare": snapshot.treatment_cost})
+	# Greyed out while there is nothing to repair.
+	_repair_pad.disabled = snapshot.pad.health >= snapshot.pad.max_health
+	_repair_shield.disabled = not snapshot.shields.any(
+			func(shield: Dictionary) -> bool: return shield.health < shield.max_health)
 	_show_crews(snapshot.crews)
 
 
