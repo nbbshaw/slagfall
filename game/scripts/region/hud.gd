@@ -179,7 +179,7 @@ func _show_setup(on: bool) -> void:
 
 
 func _offer_list() -> void:
-	_open_list.visible = _running and AccessOptions.wants_map_list()
+	_open_list.visible = _running and AccessOptions.map_list
 
 
 ## On a small screen, the list takes the place of everything else.
@@ -198,8 +198,9 @@ func _choose_reader() -> void:
 ## Gives someone with a screen reader a place on the screen again. For others, a button with
 ## focus would take Space away from pause.
 func _leave_list() -> void:
-	if AccessOptions.has_screen_reader():
-		_place_after_list().grab_focus()
+	var place := _place_after_list()
+	if AccessOptions.has_screen_reader() and place.is_visible_in_tree():
+		place.grab_focus()
 
 
 func _place_after_list() -> Button:

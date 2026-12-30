@@ -40,6 +40,11 @@ func note_play_again() -> void:
 	_write("play_again")
 
 
+## The warning is about to set the speed to 1x. The player did not.
+func note_slowed() -> void:
+	_write("slowed_at_warning")
+
+
 ## The runs since the game was opened, or the newest few if there are more of those.
 func text() -> String:
 	var all := ""
