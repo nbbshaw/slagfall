@@ -30,6 +30,8 @@ func _ready() -> void:
 	map_sharpness.is_playing = func() -> bool: return screen is RegionScreen and not _is_still()
 	map_sharpness.changed.connect(func(sharpness: float) -> void: screen.get_node("PlayLog").note_map_sharpness(sharpness))
 	add_child(map_sharpness)
+	if Looks.land and with_menu:
+		add_child(ShaderRehearsal.new())
 	show_screen(&"menu" if with_menu else &"region")
 
 
