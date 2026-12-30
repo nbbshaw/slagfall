@@ -13,6 +13,7 @@ var _failed := 0
 func _initialize() -> void:
 	_test_kinds()
 	_test_new_land()
+	_test_shelter()
 	for rock in ROCKS:
 		_test_rock(rock)
 	print("Failed checks: %d" % _failed)
@@ -40,6 +41,16 @@ func _test_new_land() -> void:
 	var map: Image = material.get_shader_parameter("ground_map").get_image()
 	_check(map.get_size() == Vector2i(3, 3), "a live material takes land of another size")
 	_check(map.get_data() == PackedByteArray([2, 1, 0, 0, 0, 0, 0, 0, 1]), "and keeps its ground numbers")
+
+
+func _test_shelter() -> void:
+	var material := LandMaterial.new(PackedByteArray([0, 1, 2, 0]), 2)
+	_check(material.get_shader_parameter("fall_risk_map") == null, "land without fall risk marks no shelter")
+	material.show_ground(PackedByteArray([0, 1, 2, 0]), 2, PackedByteArray([96, 48, 24, 255]))
+	var map: Image = material.get_shader_parameter("fall_risk_map").get_image()
+	_check(map.get_data() == PackedByteArray([96, 48, 24, 255]), "the material keeps the fall risk of each tile")
+	material.show_ground(PackedByteArray([0]), 1)
+	_check(material.get_shader_parameter("fall_risk_map") == null, "new land drops the old land's shelter")
 
 
 func _test_rock(rock: String) -> void:
