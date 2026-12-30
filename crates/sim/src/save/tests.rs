@@ -110,6 +110,23 @@ fn other_builds_versions_and_land_are_told_apart_from_damage() {
     ));
 }
 
+#[test]
+fn a_crew_on_its_way_to_where_no_way_leads_is_refused() {
+    let find = |(name, _): &&(&str, &str)| *name == "walk_around.json";
+    let (_, text) = RECORDINGS.iter().find(find).unwrap();
+    let replay = Replay::from_json(text).unwrap();
+    let mut sim = replay.start().unwrap();
+    sim.command(&replay.commands[0]);
+    let mut save = body(&sim);
+    assert!(load(&with_header(&save.to_string(), BUILD)).is_ok());
+
+    // A ledge that nobody can climb.
+    save["crews"]["state"][0]["target"] = serde_json::json!({ "x": 10_112, "y": 9600 });
+    let refused = load(&with_header(&save.to_string(), BUILD));
+    let why = "the save makes no sense: where a crew is going";
+    assert_eq!(refused, Err(LoadError::Damaged(why.into())));
+}
+
 /// Changes numbers in good saves and gives them a good checksum. Each must be refused or be
 /// playable to the end. Overflow panics in tests, so this finds that too.
 #[test]
@@ -141,6 +158,42 @@ fn an_edited_save_never_causes_a_crash() {
         }
     }
     assert!(accepted > EDITS / 20, "only {accepted} were accepted");
+}
+
+#[test]
+fn a_save_with_impossible_warnings_about_fog_is_refused() {
+    let (_, text) = RECORDINGS
+        .iter()
+        .find(|(name, _)| *name == "weather.json")
+        .unwrap();
+    let mut clear = None;
+    let mut foggy = None;
+    Replay::from_json(text)
+        .unwrap()
+        .watch(|sim, _| {
+            if let Some(weather) = sim.snapshot().weather {
+                let save = if weather.is_here {
+                    &mut foggy
+                } else {
+                    &mut clear
+                };
+                save.get_or_insert_with(|| body(sim));
+            }
+        })
+        .unwrap();
+    let accepts = |save: &Option<Value>, warned_of: &[u32]| {
+        let mut save = save.clone().unwrap();
+        save["weather"]["state"]["warned_of"] = warned_of.into();
+        match load(&with_header(&save.to_string(), BUILD)) {
+            Ok(_) => true,
+            Err(LoadError::Damaged(_)) => false,
+            Err(why) => panic!("{why}"),
+        }
+    };
+    assert!(accepts(&foggy, &[]) && accepts(&foggy, &[1, 2]));
+    assert!(!accepts(&foggy, &[4]), "there is no crew 4");
+    assert!(!accepts(&foggy, &[1, 1]) && !accepts(&foggy, &[2, 1]));
+    assert!(accepts(&clear, &[]) && !accepts(&clear, &[1]));
 }
 
 fn body(sim: &Sim) -> Value {

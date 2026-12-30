@@ -191,6 +191,9 @@ fn walking_needs_a_shared_side_a_gentle_step_and_firm_ground() {
             .into_iter()
             .all(|found| found)
     );
+    let steps = flat.steps_from(tile(2, 3));
+    assert_eq!(steps[3 * REGION_SIZE + 2], Some(0));
+    assert_eq!(steps[10 * REGION_SIZE + 6], Some(11));
     let outside = flat.reachable_from(tile(0, REGION_SIZE));
     assert!(outside.into_iter().all(|found| !found));
 

@@ -47,6 +47,38 @@ fn a_crew_takes_longer_round_a_cliff_than_over_it() {
 }
 
 #[test]
+fn the_route_holds_only_the_lines_still_ahead() {
+    let mut sim = sim_on_land(SEED, rules(), true);
+    give(&mut sim, to(1, BEHIND_CLIFF));
+    let start = sim.snapshot().crews.swap_remove(0).route;
+    let mut lines = start.len();
+    while lines > 0 {
+        run(&mut sim, 1);
+        let crew = sim.snapshot().crews.swap_remove(0);
+        assert!(crew.route.len() <= lines);
+        lines = crew.route.len();
+        assert_eq!(crew.route, start[start.len() - lines..]);
+    }
+    let there = sim.snapshot().crews.swap_remove(0);
+    assert_eq!((there.x, there.y), BEHIND_CLIFF);
+}
+
+#[test]
+fn a_crew_that_could_not_walk_to_the_pad_starts_on_it() {
+    let pad = sim_on_land(SEED, rules(), true).snapshot().pad;
+    let mut rules = rules();
+    rules.crews.start[0].x = LEDGE.0 - pad.x;
+    rules.crews.start[0].y = LEDGE.1 - pad.y;
+    let first = |walk_around| {
+        let sim = sim_on_land(SEED, rules.clone(), walk_around);
+        let crew = sim.snapshot().crews.swap_remove(0);
+        (crew.x, crew.y)
+    };
+    assert_eq!(first(false), LEDGE);
+    assert_eq!(first(true), (pad.x, pad.y));
+}
+
+#[test]
 fn a_crew_refuses_to_go_where_there_is_no_way() {
     let mut sim = sim_on_land(SEED, rules(), true);
     give(&mut sim, to(1, BEHIND_CLIFF));

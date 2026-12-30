@@ -49,6 +49,7 @@ func _initialize() -> void:
 	_test_switched_off()
 	StoryLines.load_words()
 	_test_files()
+	_test_people()
 	_test_no_repeats()
 	_test_blanks_and_ties()
 	_set_up_reader()
@@ -103,6 +104,27 @@ func _test_files() -> void:
 		_check(words[key].length() <= longest, "%s fits in %d letters" % [key, longest])
 		for found in blank.search_all(words[key]):
 			_check(found.get_string(1) in BLANKS, "%s only has blanks that the game fills" % key)
+
+
+## The game stores a person as places in these lists, so the numbers must have no gaps.
+func _test_people() -> void:
+	var counts := {}
+	var words := {}
+	var file := FileAccess.open("res://text/people.csv", FileAccess.READ)
+	file.get_csv_line()
+	while not file.eof_reached():
+		var row := file.get_csv_line()
+		if row.size() < 2:
+			continue
+		var key := row[0].split(".")
+		_check(key[1] + row[1] not in words, "%s is there once" % row[1])
+		words[key[1] + row[1]] = true
+		if key[1] not in ["given", "family", "job", "reason", "habit"]:
+			continue
+		counts[key[1]] = counts.get(key[1], 0) + 1
+		_check(key[2] == str(counts[key[1]]), "%s comes in order" % row[0])
+	for list: Array in [["given", 40], ["family", 40], ["job", 20], ["reason", 12], ["habit", 16]]:
+		_check(counts.get(list[0], 0) >= list[1], "no %s was taken away" % list[0])
 
 
 func _test_no_repeats() -> void:

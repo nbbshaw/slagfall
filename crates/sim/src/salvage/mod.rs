@@ -93,17 +93,20 @@ impl Sim {
                 .min(most_rare_metal(pile, heat, &self.rules));
             let rare_metal_lost = pile.rare_metal - left;
             pile.rare_metal = left;
-            cooled.push(EventKind::SlagCooled {
+            let cooling = EventKind::SlagCooled {
                 pile: pile.id,
                 x: pile.at.x,
                 y: pile.at.y,
                 heat,
                 rare_metal: pile.rare_metal,
                 rare_metal_lost,
-            });
+            };
+            cooled.push((pile.at, cooling));
         }
-        for event in cooled {
-            self.say(event);
+        for (at, event) in cooled {
+            if self.is_seen(at) {
+                self.say(event);
+            }
         }
     }
 
