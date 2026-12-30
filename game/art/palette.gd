@@ -22,6 +22,10 @@ const SLAG_DULL := Color("#c8321e")
 const DANGER := Color("#ff5c93")
 const SHIELD := Color("#4cc9f0")
 const MACHINE := Color("#b08cff")
+const FOG := Color("#a8a77c")
+
+# Growing things in farms. Never on wild ground.
+const PLANT := Color("#5f8a55")
 
 ## Stand-ins for players who are colour-blind, used while `colour_blind_friendly` is on.
 ## Shapes, words and puffs still carry every meaning.

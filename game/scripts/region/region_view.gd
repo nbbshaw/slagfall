@@ -10,8 +10,6 @@ const ZONE_SHADER := preload("res://scenes/region/zone.gdshader")
 const HIDDEN_ZONE_SHADER := preload("res://scenes/region/land/zone_behind.gdshader")
 ## Heights that keep flat shapes from flickering into each other.
 const CRATER_HEIGHT := 0.05
-## The colour of a pile at each step of heat, from cold to just landed.
-const HEAT_COLOURS: Array[Color] = [Palette.RUST, Palette.SLAG_DULL, Palette.SLAG, Palette.SLAG_CORE]
 ## The pad is sunk into the ground, so that landing zones show on top of it.
 const PAD_HEIGHT := 0.1
 const ZONE_HEIGHT := 0.25
@@ -49,6 +47,8 @@ var feature_labels := func() -> Array: return []
 var _rising: Array = []
 ## The step and the zone of the last slag that something was saved from.
 var _last_saved := Vector2i(-1, -1)
+## The settings that the shields and landing zones were made with: colours and movement.
+var _made_with := _look()
 
 
 func _ready() -> void:
@@ -116,6 +116,11 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	# The same step comes twice when an order is given while paused.
 	var moved: bool = snapshot.step != _step
 	_step = snapshot.step
+	if _made_with != _look():
+		_made_with = _look()
+		# They are made again below.
+		_match(_shields, [], "id", Callable())
+		_match(_zones, [], "zone", Callable())
 	_show_pad(snapshot.pad)
 	_match(_crews, snapshot.crews, "id", func(crew: Dictionary) -> Node3D: return CrewShape.new(crew))
 	for crew: Dictionary in snapshot.crews:
@@ -280,7 +285,7 @@ func _show_pile(pile: Dictionary) -> void:
 	var drawn := _piles[pile.id]
 	if drawn.mesh != null:
 		var material: StandardMaterial3D = (drawn.mesh as PrimitiveMesh).material
-		material.albedo_color = HEAT_COLOURS[clampi(pile.heat, 0, 3)]
+		material.albedo_color = Palette.slag(pile.heat)
 	var label: MapLabel = drawn.get_child(0)
 	label.gives_way = true
 	# Ordinary metal is always there, so its amount shows only while a crew waits for an order.
@@ -314,7 +319,7 @@ func _zone_ring(at: Vector3, radius: float, thickness: float, dashed: bool) -> M
 	plane.size = Vector2.ONE * 2.0 * radius
 	var material := ShaderMaterial.new()
 	material.shader = ZONE_SHADER
-	material.set_shader_parameter("stripe_colour", Palette.DANGER)
+	material.set_shader_parameter("stripe_colour", Palette.shown(Palette.DANGER))
 	material.set_shader_parameter("edge_colour", Palette.ASH_DARK)
 	material.set_shader_parameter("thickness", thickness)
 	material.set_shader_parameter("dashed", dashed)
@@ -366,7 +371,7 @@ func _burst(at: Vector3, size: int, colour: Color, instead := "") -> void:
 	ball.height = ball.radius * 2.0
 	ball.radial_segments = 16
 	ball.rings = 8
-	var burst := Shapes.shape(ball, colour)
+	var burst := Shapes.shape(ball, Palette.shown(colour))
 	burst.position = at
 	_flashes.add_child(burst)
 	var tween := burst.create_tween()
@@ -389,7 +394,7 @@ func _say_once(at: Vector3, text: String, colour: Color) -> void:
 func _say(at: Vector3, text: String, colour: Color, above := 0.0) -> void:
 	var words := MapLabel.new(text, 0.0)
 	words.home.y = above
-	words.modulate = colour
+	words.modulate = Palette.shown(colour)
 	words.position = at + Vector3.UP * 6.0
 	_rising = _rising.filter(func(other: Variant) -> bool: return is_instance_valid(other) and not other.is_queued_for_deletion())
 	add_child(words)
@@ -437,7 +442,7 @@ func _gain_text(kind: String, count: int) -> String:
 func _flash(at: Vector3, radius: float, colour: Color, instead := "") -> void:
 	if not _may_flash(at, colour, instead):
 		return
-	var ring := LandMarking.ring(0.85, 1.0, colour)
+	var ring := LandMarking.ring(0.85, 1.0, Palette.shown(colour))
 	ring.position = at + Vector3.UP * FLASH_HEIGHT
 	_flashes.add_child(ring)
 	var tween := ring.create_tween()
@@ -475,6 +480,10 @@ func _glow(place: Vector2i) -> void:
 	tween.tween_callback(func() -> void:
 		_glows.erase(place)
 		ring.queue_free())
+
+
+func _look() -> Array[bool]:
+	return [Palette.colour_blind_friendly, Motion.reduced]
 
 
 ## Makes a shape for each new thing, and removes those of things that are gone.
