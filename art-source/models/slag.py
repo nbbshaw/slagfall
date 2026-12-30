@@ -12,7 +12,7 @@ from kit import SURFACE, Model
 from mathutils import Matrix
 
 # The colour inside, from cold to just landed. Only a hot one glows.
-HEATS = ("RUST", "SLAG_DULL", "SLAG", "SLAG_CORE")
+HEATS = ("SLAG_COLD", "SLAG_DULL", "SLAG", "SLAG_CORE")
 PIECES = 9
 
 

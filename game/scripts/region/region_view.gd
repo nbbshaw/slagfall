@@ -329,7 +329,7 @@ func _new_pile(pile: Dictionary) -> MeshInstance3D:
 	lump.rings = 2
 	lump.radius = _pile_radius(pile)
 	lump.height = lump.radius * 1.4
-	var drawn := Shapes.shape(lump, Palette.RUST, true)
+	var drawn := Shapes.shape(lump, Palette.SLAG_COLD, true)
 	drawn.position = Ground.to_world(pile.x, pile.y)
 	drawn.add_child(MapLabel.new("", 5.0, true))
 	return drawn

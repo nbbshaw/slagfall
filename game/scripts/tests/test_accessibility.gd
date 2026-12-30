@@ -60,6 +60,28 @@ func test_automatic_pauses() -> void:
 	AccessOptions.pause_at_report = false
 
 
+func test_a_warning_slows_the_game() -> void:
+	_check(AccessOptions.slow_at_warning, "it is on for a new player")
+	_new_paused_run()
+	_sim.set_paused(false)
+	_sim.set_speed(4)
+	_start_phase("warning")
+	_check(_sim.speed == 1 and not _sim.paused, "a warning goes back to 1x, and the game goes on")
+	_check((_control("Speed1") as Button).button_pressed, "the button shows it")
+	_check("slowed_at_warning" in play_log.text(), "the play log says that the game did it")
+	_sim.set_speed(4)
+	_sim._process(0.2)
+	_start_phase("fall")
+	_check(_sim.speed == 4, "the player can speed up again at once")
+	_main.open_settings()
+	(_part("SlowAtWarning") as Button).button_pressed = false
+	_main._close_settings()
+	_start_phase("warning")
+	_check(_sim.speed == 4, "a setting turns it off")
+	Settings.clear("accessibility")
+	AccessibilitySection.apply_saved(tree)
+
+
 ## With the real simulation, because it alone starts phases by itself.
 func test_automatic_pause_then_continue() -> void:
 	_check(SimLink.saves_runs, "runs are saved")

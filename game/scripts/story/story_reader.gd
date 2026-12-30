@@ -17,6 +17,8 @@ const REPLY_WIDTH := 320.0
 var opening: Label
 var above_report: Label
 var below_report: Label
+## On the card for questions, which hides it together with the question.
+var on_card: Label
 ## The one reply on the map. Only one crew talks at a time, so that replies never overlap. It
 ## is not a map label, because a screen reader cannot read those.
 var reply: Label
@@ -30,6 +32,8 @@ var _moments := StoryMoments.new()
 var _crew_names: Dictionary[int, String] = {}
 ## The line in each label, kept so that it can change with the language.
 var _shown: Dictionary[Label, Dictionary] = {}
+## The lines on the card, for the same reason.
+var _on_card: Array[Dictionary] = []
 var _speaker: Node3D
 var _reply_timer := Timer.new()
 
@@ -50,12 +54,13 @@ func _process(_delta: float) -> void:
 func watch(sim: SimLink, lines := StoryLines.from_file()) -> void:
 	for label: Label in [opening, above_report, below_report]:
 		_show(label, {})
+	_show_on_card([])
 	if not lines.enabled:
 		return
 	_sim = sim
 	_lines = lines
 	StoryLines.load_words()
-	for label: Label in [opening, above_report, below_report, reply]:
+	for label: Label in [opening, above_report, below_report, reply, on_card]:
 		if label != null:
 			label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 			label.accessibility_live = AccessibilityServer.LIVE_POLITE
@@ -68,6 +73,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_TRANSLATION_CHANGED:
 		for label in _shown:
 			label.text = StoryLines.words(_shown[label])
+		_show_on_card(_on_card)
 		_remove_reply()
 
 
@@ -75,6 +81,7 @@ func _on_started(_run_seed: int) -> void:
 	_remove_reply()
 	_crew_names.clear()
 	_clear()
+	_show_on_card([])
 	_lines.start_run()
 	if _sim.was_continued:
 		_moments.continue_run(_sim.steps_per_second(), _sim.snapshot())
@@ -84,14 +91,18 @@ func _on_started(_run_seed: int) -> void:
 
 
 func _on_event(event: Dictionary) -> void:
-	var crew: int = event.get("crew", 0)
+	# Some events have a crew only sometimes, and say null when they have none.
+	var known: Variant = event.get("crew")
+	var crew: int = known if known != null else 0
 	var crew_name := _name_of(crew) if crew != 0 else ""
 	if event.type == "phase_started" and event.phase == "warning":
 		_clear()
+		_show_on_card([])
 	elif event.type == "crew_ordered":
 		# The opening line makes way as soon as the player gets to work.
 		_show(opening, {})
 	_say(_moments.for_tally(event, crew_name))
+	_say_on_card(event, crew_name)
 	if crew != 0:
 		var moments := _moments.for_crew(event, crew_name)
 		# Good news does not talk over a crew that is hurt or answering an order.
@@ -117,6 +128,26 @@ func _say(moments: Array[Dictionary]) -> void:
 			_show(above_report, line)
 		_:
 			_show(below_report, line)
+
+
+func _say_on_card(event: Dictionary, crew_name: String) -> void:
+	var moments := _moments.for_card(event, crew_name)
+	if moments.is_empty():
+		return
+	var said: Array[Dictionary] = []
+	for moment in moments:
+		var line := _lines.pick([moment], _moments.fall)
+		if not line.is_empty():
+			said.append(line)
+	_show_on_card(said)
+
+
+func _show_on_card(said: Array[Dictionary]) -> void:
+	_on_card = said
+	if on_card == null:
+		return
+	on_card.text = "\n".join(said.map(StoryLines.words))
+	on_card.visible = not said.is_empty()
 
 
 func _clear() -> void:

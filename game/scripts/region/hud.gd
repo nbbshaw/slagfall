@@ -18,6 +18,7 @@ const LEAST_NOTICE := 200.0
 @onready var notice: NoticePanel = %NoticePanel
 @onready var hint: HintPanel = %HintPanel
 @onready var report: ReportPanel = %ReportPanel
+@onready var question: QuestionCard = %QuestionCard
 @onready var orders: OrderBar = %OrderBar
 @onready var pace: PaceBar = %PaceBar
 @onready var setup: SetupPanel = %SetupPanel
@@ -56,7 +57,10 @@ func _ready() -> void:
 	for part: Control in [status, _rows]:
 		part.resized.connect(_place_notice)
 	report.visibility_changed.connect(_place_notice)
+	for change: Signal in [question.resized, question.visibility_changed]:
+		change.connect(_place_notice)
 	report.visibility_changed.connect(func() -> void: _top.reveal(report))
+	question.changed.connect(func() -> void: _top.reveal(question))
 	_share_height()
 
 
@@ -73,6 +77,7 @@ func show_new_run() -> void:
 	_running = true
 	notice.hide()
 	report.hide()
+	question.start_run()
 	targets.start_run()
 	pace.open_more(false)
 	_show_setup(false)
@@ -81,6 +86,7 @@ func show_new_run() -> void:
 func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	status.show_snapshot(snapshot, steps_per_second)
 	orders.show_snapshot(snapshot)
+	question.show_snapshot(snapshot)
 	targets.show_snapshot(snapshot, steps_per_second)
 	targets.show_phase(status.phase_text())
 	_offer_list()
@@ -179,7 +185,7 @@ func _show_setup(on: bool) -> void:
 
 
 func _offer_list() -> void:
-	_open_list.visible = _running and AccessOptions.wants_map_list()
+	_open_list.visible = _running and AccessOptions.map_list
 
 
 ## On a small screen, the list takes the place of everything else.
@@ -193,13 +199,15 @@ func _choose_reader() -> void:
 	notice.read_out(not targets.visible)
 	hint.read_out(not targets.visible)
 	report.read_out(not targets.visible)
+	question.read_out(not targets.visible)
 
 
 ## Gives someone with a screen reader a place on the screen again. For others, a button with
 ## focus would take Space away from pause.
 func _leave_list() -> void:
-	if AccessOptions.has_screen_reader():
-		_place_after_list().grab_focus()
+	var place := _place_after_list()
+	if AccessOptions.has_screen_reader() and place.is_visible_in_tree():
+		place.grab_focus()
 
 
 func _place_after_list() -> Button:

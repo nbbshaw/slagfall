@@ -100,10 +100,10 @@ func test_first_warning() -> void:
 	_check(_hints._mark.visible and _hints._mark.position.is_equal_approx(Ground.to_world(8192, 8192)), "the pad is pointed out")
 	_advance(1.1)
 	await tree.process_frame
-	_check(_words() == "Choose Anvil, then tap the pad.", "words for a crew outside: " + _words())
+	_check(_words() == "Choose Flint, then tap the pad.", "words for a crew outside: " + _words())
 	orders.toggle_crew(2)
 	await tree.process_frame
-	_check(_words() == "Tap the pad to bring Bellows home.", "the chosen crew is named: " + _words())
+	_check(_words() == "Tap the pad to bring Ember home.", "the chosen crew is named: " + _words())
 	# One is under a working shield, one is on its way home, and one is down.
 	_fake.state.crews[0].merge({"x": 8192, "y": 6000}, true)
 	_fake.state.crews[1].task = "shelter"

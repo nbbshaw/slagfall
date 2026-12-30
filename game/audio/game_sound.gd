@@ -18,6 +18,7 @@ const SILENT: Array[String] = [
 	"person_hurt",  # It comes with "crew_hurt", which is heard, or with "fog_hurt_crew".
 	"fog_hurt_crew",  # Comes every second. A loop will cover it before weather is switched on.
 	"question_lapsed",  # The same horn sounds at that moment.
+	"road_cut",  # The slag that made the cut is heard landing.
 ]
 ## Heard across the whole map, because the player must not miss them. Others fade with distance.
 const IMPORTANT: Array[String] = [
@@ -33,14 +34,6 @@ const RADIO: Array[String] = ["crew_ordered", "crew_arrived", "crew_finished", "
 const RADIO_PITCHES: Array[float] = [1.0, 0.86, 1.14]
 const SIZES: Array[String] = ["small", "medium", "large"]
 const PHASES: Array[String] = ["calm", "warning", "fall", "salvage"]
-## The kind of music in each phase, and the one that follows it. Calm comes back straight after
-## the fall and goes on through the next calm, so that the music does not change all the time.
-const PHASE_MUSIC: Dictionary[String, Array] = {
-	"calm": ["calm", "warning"],
-	"warning": ["warning", "fall"],
-	"fall": ["fall", "calm"],
-	"salvage": ["calm", "warning"],
-}
 ## The same sound does not start twice within this many milliseconds, which would only be louder.
 const SHORTEST_GAP := 50
 const VOICES := 20
@@ -113,8 +106,8 @@ func play_menu() -> void:
 func play_event(event: Dictionary) -> String:
 	if event.type == "phase_started":
 		mood = event.phase
-		_music.play(PHASE_MUSIC[mood][0])
-		_music.prepare(PHASE_MUSIC[mood][1])
+		_music.play(event.phase)
+		_music.prepare(PHASES[(PHASES.find(event.phase) + 1) % PHASES.size()])
 	elif event.type == "run_ended":
 		mood = event.outcome
 		_music.play("")
@@ -136,7 +129,7 @@ func play_event(event: Dictionary) -> String:
 ## Sets the music from a snapshot. Giving it the same one twice changes nothing.
 func follow(snapshot: Dictionary) -> void:
 	mood = snapshot.phase if snapshot.outcome == null else snapshot.outcome
-	_music.play(PHASE_MUSIC[mood][0] if mood in PHASE_MUSIC else "")
+	_music.play(mood if mood in PHASES else "")
 
 
 ## The sound for an event, or "" when it is meant to be silent.
@@ -162,6 +155,11 @@ static func sound_for(event: Dictionary) -> String:
 		"building_ready":
 			return "shield_ready"
 		"building_repaired":
+			return "shield_repaired"
+		# Stand-ins too.
+		"road_laid":
+			return "shield_placed"
+		"road_repaired":
 			return "shield_repaired"
 		"building_damaged":
 			return "shield_held_medium" if event.health > 0 else "shield_failed"

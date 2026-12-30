@@ -141,7 +141,10 @@ impl Sim {
         if on == UpgradeTarget::Crew {
             // A crew's place is worked out from where it set off, so a new speed must not count
             // for the way it has already walked.
-            self.set_off_again(index)?;
+            let crew = &self.crews[index];
+            if crew.arrived_on_step.is_none() && !self.send_on(index, crew.target) {
+                return Err(RefusedReason::NoWayThere);
+            }
         }
 
         self.salvage.metal -= metal;

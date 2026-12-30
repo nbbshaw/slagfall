@@ -380,7 +380,7 @@ static func _slag_model(heat: int) -> Mesh:
 
 static func _friendly_texture(texture: Texture2D) -> Texture2D:
 	var image := texture.get_image()
-	var changed: Dictionary[Color, Color] = {Palette.RUST: Palette.slag(0), Palette.SLAG_DULL: Palette.slag(1)}
+	var changed: Dictionary[Color, Color] = {Palette.SLAG_COLD: Palette.slag(0), Palette.SLAG_DULL: Palette.slag(1)}
 	for y in image.get_height():
 		for x in image.get_width():
 			var colour := image.get_pixel(x, y)
