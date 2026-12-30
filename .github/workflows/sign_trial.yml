@@ -1,0 +1,51 @@
+name: Sign a trial build
+
+# Started by hand. Signs the Android app of a pull request's checks with the lasting test key,
+# so that a trial installs on a phone over the last build and keeps its saves.
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: Number of the passed CI run, from its web address
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  sign:
+    # The copy of these files on main is the reviewed one. The key is not available elsewhere.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: android-test-key
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.run }}
+        run: |
+          [[ "$RUN" =~ ^[0-9]+$ ]] || { echo "Give the run's number."; exit 1; }
+          # Never sign a build from somebody else's copy of the repository.
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" \
+            --jq '[.path, .conclusion, .head_repository.full_name] | join(" ")' | tee run.txt
+          grep -qx ".github/workflows/ci.yml success $GITHUB_REPOSITORY" run.txt
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Slagfall-android-arm64.apk
+          path: trial
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
+          skip-decompress: true
+      - name: Sign
+        env:
+          ANDROID_TEST_KEY: ${{ secrets.ANDROID_TEST_KEY }}
+        run: builds/sign_android.sh trial/Slagfall-android-arm64.apk
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { path: trial/Slagfall-android-arm64.apk, archive: false, if-no-files-found: error, retention-days: 30 }
