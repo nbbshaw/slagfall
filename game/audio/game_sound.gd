@@ -1,15 +1,20 @@
 class_name GameSound
 extends Node3D
-## Plays a sound for each event from the simulation, and fades the music with the danger.
+## Plays a sound for each event from the simulation, and changes the music with the danger.
 ##
 ## Give it every event with `play_event`, every snapshot with `follow`, and call `clear`
 ## when a run starts. Call `play_menu` when the menu opens. It decides nothing, and the game plays the same without it.
+
+## Sent with a sound that the player must not miss. The music dips under it, and other steady
+## sounds should too.
+signal important_heard
 
 ## Events that are meant to be silent, because something else already covers them.
 const SILENT: Array[String] = [
 	"zone_forecast",  # The horn for the warning phase sounds once for all zones.
 	"person_hurt",  # It comes with "crew_hurt", which is heard, or with "fog_hurt_crew".
 	"fog_hurt_crew",  # Comes every second. A loop will cover it before weather is switched on.
+	"question_lapsed",  # The same horn sounds at that moment.
 ]
 ## Heard across the whole map, because the player must not miss them. Others fade with distance.
 const IMPORTANT: Array[String] = [
@@ -17,11 +22,21 @@ const IMPORTANT: Array[String] = [
 	"shield_held_small", "shield_held_medium", "shield_held_large", "shield_failed", "shield_saved",
 	"pad_damaged", "crew_hurt", "crew_down", "crew_saved_shelter", "crew_awaits_treatment",
 ]
+## The music dips under these. Slag landings are left out, or it would stay down for a whole fall.
+const DIPS_MUSIC: Array[String] = ["warning_started", "shield_failed", "pad_damaged", "crew_down"]
 ## Spoken over the radio, at a pitch of its own for each crew.
 const RADIO: Array[String] = ["crew_ordered", "crew_arrived", "crew_finished", "crew_recovered", "crew_hurt", "crew_down"]
 const RADIO_PITCHES: Array[float] = [1.0, 0.86, 1.14]
 const SIZES: Array[String] = ["small", "medium", "large"]
 const PHASES: Array[String] = ["calm", "warning", "fall", "salvage"]
+## The kind of music in each phase, and the one that follows it. Calm comes back straight after
+## the fall and goes on through the next calm, so that the music does not change all the time.
+const PHASE_MUSIC: Dictionary[String, Array] = {
+	"calm": ["calm", "warning"],
+	"warning": ["warning", "fall"],
+	"fall": ["fall", "calm"],
+	"salvage": ["calm", "warning"],
+}
 ## The same sound does not start twice within this many milliseconds, which would only be louder.
 const SHORTEST_GAP := 50
 const VOICES := 20
@@ -30,20 +45,6 @@ const FLAT_VOICES := 4
 const EFFECTS_BUS := &"Effects"
 const MUSIC_BUS := &"Music"
 
-## How loud each music layer is, from 0 to 1, in each phase.
-const LAYERS: Array[String] = ["calm", "pulse", "fall", "salvage"]
-const MIX: Dictionary[String, Array] = {
-	"calm": [1.0, 0.0, 0.0, 0.0],
-	"warning": [0.8, 1.0, 0.0, 0.0],
-	"fall": [0.5, 0.9, 1.0, 0.0],
-	"salvage": [0.6, 0.5, 0.0, 1.0],
-	# The themes take over here.
-	"survived": [0.0, 0.0, 0.0, 0.0],
-	"pad_lost": [0.0, 0.0, 0.0, 0.0],
-	"menu": [0.0, 0.0, 0.0, 0.0],
-}
-## The pulse is never quieter than this while the pad has a third of its health or less.
-const PAD_IN_TROUBLE := 0.45
 const FADE_SECONDS := 1.5
 
 ## The phase or outcome that the music follows now.
@@ -52,14 +53,10 @@ var mood := "calm"
 var _sounds: Dictionary[String, AudioStreamRandomizer] = {}
 var _voices: Array[AudioStreamPlayer3D] = []
 var _flat_voices: Array[AudioStreamPlayer] = []
-var _music := AudioStreamPlayer.new()
-var _layers := AudioStreamSynchronized.new()
+var _music := RunMusic.new()
 var _themes := ThemeMusic.new()
-var _levels: Array[float] = [1.0, 0.0, 0.0, 0.0]
-var _targets: Array[float] = [1.0, 0.0, 0.0, 0.0]
 var _last_played: Dictionary[String, int] = {}
 var _last_saved: Dictionary[String, String] = {}
-var _phase_length := 0
 
 
 func _ready() -> void:
@@ -84,38 +81,27 @@ func _ready() -> void:
 		add_child(voice)
 		_voices.append(voice)
 
-	_layers.stream_count = LAYERS.size()
-	for number in LAYERS.size():
-		var layer: AudioStreamOggVorbis = load("res://audio/music/%s.ogg" % LAYERS[number])
-		layer.loop = true
-		_layers.set_sync_stream(number, layer)
-		_set_layer(number, _levels[number])
-	_music.stream = _layers
-	_music.bus = MUSIC_BUS
 	add_child(_music)
 	add_child(_themes)
 
 
-## Forgets the last run and starts the music again from calm.
+## Forgets the last run and starts the music of a new one, in calm.
 func clear() -> void:
 	_last_played.clear()
 	_last_saved.clear()
-	_phase_length = 0
 	mood = "calm"
-	_targets.assign(MIX.calm)
 	for voice in _voices:
 		voice.stop()
 	for flat in _flat_voices:
 		flat.stop()
 	_themes.stop()
-	if not _music.playing:
-		_music.play()
+	_music.start()
 
 
 ## Swaps the music of a run for the menu's. `clear` swaps it back.
 func play_menu() -> void:
 	mood = "menu"
-	_targets.assign(MIX.menu)
+	_music.play("")
 	_themes.play_menu()
 
 
@@ -123,13 +109,18 @@ func play_menu() -> void:
 func play_event(event: Dictionary) -> String:
 	if event.type == "phase_started":
 		mood = event.phase
-		_phase_length = event.ends_at_step - event.step
+		_music.play(PHASE_MUSIC[mood][0])
+		_music.prepare(PHASE_MUSIC[mood][1])
 	elif event.type == "run_ended":
 		mood = event.outcome
+		_music.play("")
 		_themes.play_ending(event.outcome)
 	var sound := sound_for(event)
 	if sound.is_empty() or _already_saved(event, sound):
 		return ""
+	if sound in DIPS_MUSIC:
+		_music.dip()
+		important_heard.emit()
 	var pitch := RADIO_PITCHES[(int(event.crew) - 1) % RADIO_PITCHES.size()] if sound in RADIO else 1.0
 	if event.has("x") and event.has("y"):
 		_play_at(sound, Vector3(event.x, 0, event.y) / Ground.UNITS_PER_METRE, pitch)
@@ -138,23 +129,10 @@ func play_event(event: Dictionary) -> String:
 	return sound
 
 
-## Sets the music from a snapshot. The pulse grows through the warning, like a countdown.
+## Sets the music from a snapshot. Giving it the same one twice changes nothing.
 func follow(snapshot: Dictionary) -> void:
-	if snapshot.outcome != null:
-		mood = snapshot.outcome
-	else:
-		mood = snapshot.phase
-	_targets.assign(MIX.get(mood, MIX.calm))
-	if mood == "warning" and _phase_length > 0:
-		var left := float(snapshot.phase_ends_at_step - snapshot.step) / _phase_length
-		_targets[1] *= lerpf(1.0, 0.35, clampf(left, 0.0, 1.0))
-	if snapshot.outcome == null and snapshot.pad.health * 3 <= snapshot.pad.max_health:
-		_targets[1] = maxf(_targets[1], PAD_IN_TROUBLE)
-
-
-## How loud a music layer is heading to be, from 0 to 1.
-func layer_target(layer: String) -> float:
-	return _targets[LAYERS.find(layer)]
+	mood = snapshot.phase if snapshot.outcome == null else snapshot.outcome
+	_music.play(PHASE_MUSIC[mood][0] if mood in PHASE_MUSIC else "")
 
 
 ## The sound for an event, or "" when it is meant to be silent.
@@ -192,6 +170,15 @@ static func sound_for(event: Dictionary) -> String:
 			return "calm_started"
 		"fog_endangers_crew":
 			return "crew_awaits_treatment"
+		# Stand-ins, until questions have sounds of their own.
+		"question_asked":
+			return "crew_awaits_treatment"
+		"question_answered":
+			return "shield_placed"
+		"audit_passed":
+			return "shield_ready"
+		"audit_failed":
+			return "order_refused"
 		"shield_took_blast":
 			return "shield_saved" if event.health > 0 else "shield_failed"
 		# A stand-in, until upgrades have a sound of their own.
@@ -207,17 +194,6 @@ static func sound_for(event: Dictionary) -> String:
 		"shield_ready", "shield_failed", "shield_repaired", "pad_repaired", "pad_damaged", "order_refused":
 			return event.type
 	return ""
-
-
-func _process(delta: float) -> void:
-	for number in LAYERS.size():
-		if _levels[number] != _targets[number]:
-			_levels[number] = move_toward(_levels[number], _targets[number], delta / FADE_SECONDS)
-			_set_layer(number, _levels[number])
-
-
-func _set_layer(number: int, level: float) -> void:
-	_layers.set_sync_stream_volume(number, linear_to_db(maxf(level, 0.0001)))
 
 
 ## One piece of slag can spare the pad and several crews. That is one sound, not four.
