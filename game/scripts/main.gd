@@ -26,6 +26,7 @@ const FINISHED: Dictionary[String, String] = {
 @onready var _ground: Ground = $Ground
 @onready var _region: RegionView = $RegionView
 @onready var _hud: Hud = $Hud
+@onready var _play_log: PlayLog = $PlayLog
 
 var _report := FallReport.new()
 var _crew_names := {}
@@ -38,6 +39,8 @@ func _ready() -> void:
 	_camera.ground_tapped.connect(_on_ground_tapped)
 	_hud.start_pressed.connect(_on_start_pressed)
 	_hud.check_pressed.connect(_on_check_pressed)
+	_hud.copy_log_pressed.connect(_on_copy_log_pressed)
+	_hud.play_again_pressed.connect(_play_log.note_play_again)
 	_hud.pause_pressed.connect(_on_pause_pressed)
 	_hud.speed_pressed.connect(_sim.set_speed)
 	_hud.crew_pressed.connect(_orders.toggle_crew)
@@ -51,6 +54,7 @@ func _ready() -> void:
 	_orders.command_given.connect(_on_command_given)
 	_orders.choice_changed.connect(_on_choice_changed)
 	_orders.notice_wanted.connect(_hud.show_notice)
+	_play_log.watch(_sim)
 	_sim.pace_changed.connect(_on_pace_changed)
 	_sim.started.connect(_on_started)
 	_sim.advanced.connect(_on_advanced)
@@ -84,6 +88,17 @@ func _on_check_pressed() -> void:
 		return
 	_sim.set_paused(true)
 	_hud.show_status("Every device must show this:\n" + result)
+
+
+func _on_copy_log_pressed() -> void:
+	var text := _play_log.text()
+	if text.is_empty():
+		_hud.show_notice("There is no play log yet. Play a run first.")
+	elif DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
+		DisplayServer.clipboard_set(text)
+		_hud.show_notice("Copied the play log. Paste it wherever you want to share it.")
+	else:
+		_hud.show_notice("The play log is in " + ProjectSettings.globalize_path(_play_log.folder))
 
 
 func _on_pause_pressed() -> void:

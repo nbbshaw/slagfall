@@ -6,6 +6,8 @@ signal start_pressed(run_seed: int)
 signal pause_pressed
 signal speed_pressed(speed: int)
 signal check_pressed
+signal copy_log_pressed
+signal play_again_pressed
 signal crew_pressed(crew: int)
 signal shelter_pressed
 signal treat_pressed
@@ -62,6 +64,7 @@ var _run_over := false
 func _ready() -> void:
 	_start.pressed.connect(_press_start)
 	(%Check as Button).pressed.connect(check_pressed.emit)
+	(%CopyLog as Button).pressed.connect(copy_log_pressed.emit)
 	_pause.pressed.connect(pause_pressed.emit)
 	_shelter.pressed.connect(shelter_pressed.emit)
 	_treat.pressed.connect(treat_pressed.emit)
@@ -94,7 +97,7 @@ func show_status(text: String) -> void:
 	_status.text = text
 
 
-## Answers an action that has no other visible result. Stays up while a run goes on.
+## Answers an action that has no other visible result. Stays up while the game is paused.
 func show_notice(text: String) -> void:
 	_notice.text = text
 	_notice.show()
@@ -143,6 +146,7 @@ func hide_report() -> void:
 
 
 func show_pace(running: bool, paused: bool, speed: int) -> void:
+	_notice_timer.paused = running and paused
 	_start.text = "Restart" if running else "Start"
 	_pause.text = "Resume" if running and paused else "Pause"
 	for option in _speeds:
@@ -238,6 +242,7 @@ func _press_start() -> void:
 
 func _press_report_button() -> void:
 	if _run_over:
+		play_again_pressed.emit()
 		_press_start()
 	elif _report_scroll.visible:
 		_report.hide()

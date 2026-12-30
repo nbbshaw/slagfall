@@ -12,6 +12,8 @@ const HEAT_COLOURS: Array[Color] = [Palette.RUST, Palette.SLAG_DULL, Palette.SLA
 const PAD_HEIGHT := 0.1
 const ZONE_HEIGHT := 0.25
 const FLASH_HEIGHT := 0.35
+## More than three bright flashes in a second can cause seizures.
+const BURSTS_A_SECOND := 3
 
 var _crews: Dictionary[int, CrewShape] = {}
 var _shields: Dictionary[int, ShieldShape] = {}
@@ -22,6 +24,8 @@ var _pad: MeshInstance3D
 var _pad_label: MapLabel
 var _step := -1
 var _part_step := 0.0
+## When the latest bright bursts were, in milliseconds.
+var _bursts: Array[int] = []
 
 
 func _ready() -> void:
@@ -163,7 +167,7 @@ func _new_zone(zone: Dictionary) -> Node3D:
 	drawn.add_child(MapLabel.new(SIZE_NAMES.get(int(zone.likely_size), "Huge"), 1.0))
 	# How far from the ring's centre a crew is usually hurt.
 	var reach: float = (zone.radius + zone.blast_radius) / Ground.UNITS_PER_METRE
-	drawn.add_child(_zone_ring(reach, 0.5 / reach, true))
+	drawn.add_child(_zone_ring(reach, 1.2 / reach, true))
 	return drawn
 
 
@@ -195,10 +199,19 @@ func _land_slag(at: Vector3, size: int) -> void:
 	_flash(at, 8.0 * size, Palette.SLAG)
 
 
+## A bright ball, or only a ring when there have been too many of them.
 func _burst(at: Vector3, size: int, colour: Color) -> void:
+	var now := Time.get_ticks_msec()
+	_bursts = _bursts.filter(func(time: int) -> bool: return now - time < 1000)
+	if _bursts.size() >= BURSTS_A_SECOND:
+		_flash(at, 4.0 * size, colour)
+		return
+	_bursts.append(now)
 	var ball := SphereMesh.new()
 	ball.radius = 2.0 * size
 	ball.height = ball.radius * 2.0
+	ball.radial_segments = 16
+	ball.rings = 8
 	var burst := Shapes.shape(ball, colour)
 	burst.position = at
 	add_child(burst)
