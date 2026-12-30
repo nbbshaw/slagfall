@@ -14,6 +14,7 @@ mod falls;
 mod messages;
 mod pad;
 mod point;
+mod questions;
 mod random;
 mod replay;
 mod rules;
@@ -27,6 +28,10 @@ pub use crews::{CrewRules, CrewStart};
 pub use falls::FallRules;
 pub use messages::*;
 pub use pad::PadRules;
+pub use questions::{
+    AuditFailure, AuditRules, AuditView, HouseRule, HouseRuleView, OpenQuestion, Question,
+    QuestionEvent, QuestionOrder, QuestionRules, QuestionsView, VoteRules,
+};
 pub use replay::{RECORDINGS, Replay, platform_check};
 pub use rules::Rules;
 pub use salvage::SalvageRules;

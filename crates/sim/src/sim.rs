@@ -9,14 +9,15 @@ use crate::crews::{Crew, Task, starting_crews};
 use crate::falls::Zone;
 use crate::pad::Pad;
 use crate::point::Point;
+use crate::questions::Questions;
 use crate::salvage::Salvage;
 use crate::shields::{Shield, starting_shields};
 use crate::{
     Command, DamageView, Event, EventKind, MAP_SIZE, Order, Outcome, RefusedReason, Rules, Snapshot,
 };
 
-/// Every field here is part of the checksum, apart from the two marked `skip`. `Eq` keeps
-/// decimal fields out.
+/// Every field here is part of the checksum, apart from the two marked `skip`. A feature that is
+/// off is `None` and leaves no trace in it. `Eq` keeps decimal fields out.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Sim {
     pub(crate) rules: Rules,
@@ -33,6 +34,8 @@ pub struct Sim {
     /// The slag of this fall that has not come down yet.
     pub(crate) zones: Vec<Zone>,
     pub(crate) salvage: Salvage,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) questions: Option<Questions>,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
     pub(crate) events: Vec<Event>,
@@ -50,6 +53,7 @@ impl Sim {
             crews: starting_crews(&rules, &pad),
             zones: Vec::new(),
             salvage: Salvage::new(seed, &rules, &region),
+            questions: Questions::new(&rules),
             pad,
             events: Vec::new(),
             region,
@@ -117,6 +121,7 @@ impl Sim {
             }
             Order::BuildShield { x, y } => self.build_shield(x, y),
             Order::MoveShield { shield, x, y } => self.move_shield(shield, x, y),
+            Order::Questions(ref order) => self.answer_question(order),
         }
     }
 
@@ -138,6 +143,7 @@ impl Sim {
         self.cool_slag();
         self.land_slag();
         if self.clock.outcome.is_none() {
+            self.watch_audit();
             self.work();
             if self.clock.step == self.clock.phase_ends {
                 self.next_phase();
@@ -170,7 +176,7 @@ impl Sim {
             shield_metal_cost,
             rare_metal_gathered: self.salvage.rare_metal_gathered,
             shield_rare_metal_cost,
-            treatment_cost: rules.crews.treatment_cost,
+            treatment_cost: self.treatment_cost(),
             repair_metal_per_second: rules.crews.repair_metal_per_second,
             repair_health_per_second: rules.crews.repair_per_second,
             damage_per_size: DamageView {
@@ -189,6 +195,7 @@ impl Sim {
                 .iter()
                 .map(|pile| self.pile_view(pile))
                 .collect(),
+            questions: self.questions_view(),
         }
     }
 

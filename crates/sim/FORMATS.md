@@ -18,13 +18,14 @@ The examples are JSON. In Godot, the bridge (`crates/bridge/`) turns each messag
 
 ## How the loop works
 
-The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`, `pad`, `shields`, `crews` and `salvage`.
+The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`, `pad`, `shields`, `crews`, `salvage` and `questions`.
 
 - **Shields** protect whatever is inside their radius. Slag that comes down on a working shield damages it and burns up, leaving no metal. If the hit is as much as the shield has left, it breaks and the slag lands at full size. A broken shield protects nothing until a crew repairs it. A shield that was built or moved protects nothing until it is set up.
 - **Slag that lands** hurts every exposed crew within its blast, and the pad if the blast reaches it, unless a working shield covers them. The shield loses nothing by that, unless `blast_damage_per_size` is in `shields.json`. That is a trial, and off for now. With it, a shield that keeps a blast from something loses that much for each size, once for each piece of slag. It then saves everything else it covers from that piece before another shield has to pay. If that is all it has left, it breaks and lets the blast through, unless another shield covers the same place.
 - **Crews** are safe only while sheltering at the pad. Being near the pad is not enough. A crew with no health left is down and refuses orders. During any calm, rare metal pays to bring it back to the pad at once, healed. Until then it stays down. If every crew is down during calm and there is not enough to treat one, the first comes back free at once. That also happens when building a shield uses up the metal. A sheltering crew heals slowly.
 - **Fallen slag** holds ordinary and rare metal. As it cools it drops through steps of heat, 3, 2, 1 and then 0 for cold. At each drop, rare metal above what that step allows is lost, and cold slag has none. Crews gather rare metal first.
 - **Metal** pays for repairs. Metal and rare metal pay for shields, and each new shield costs more than the last.
+- **Questions** wait for an answer during some calms. They are off for now. In the house vote, two crews each propose a rule that replaces the price of shields and treatment for the rest of the run. In the audit, the player stakes metal that some falls in a row pass with no crew down, no shield broken, the pad unhurt, and at least one crew out of the shelter from the start of each fall to its end. A crew on its way to the shelter is still out. If they do, the next shield built needs no rare metal. Turning a question down, or not answering, changes nothing.
 - **The run ends** when the pad has no health left, or after the salvage of the last fall. Nothing changes after that, not even `step`.
 
 ## Commands in
@@ -38,6 +39,7 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 {"step":5700,"type":"treat_crew","crew":1}
 {"step":5750,"type":"repair_pad","crew":1}
 {"step":7812,"type":"build_shield","x":7920,"y":8420}
+{"step":0,"type":"answer_question","question":"house_vote","answer":"walls_first"}
 ```
 
 - `step` is the step the simulation is on now, from the snapshot.
@@ -57,6 +59,7 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 | `repair_shield` | `crew`, `shield` | Sends a crew to repair a shield. It follows if the shield moves. |
 | `build_shield` | `x`, `y` | Pays for a new shield and starts setting it up. No crew is needed. |
 | `move_shield` | `shield`, `x`, `y` | Moves a shield and starts setting it up again. An order to where it already stands changes nothing and returns the same `shield_placed`. |
+| `answer_question` | `question`, `answer` | Answers the question that is open. `question` is `house_vote` or `audit`. `answer` is the name of a rule from the vote, or `stake` to take the audit. `neither` turns either down. |
 
 A new order to a crew replaces the old one.
 
@@ -88,6 +91,11 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 {"step":5700,"type":"crew_recovered","crew":1,"x":8320,"y":8320,"rare_metal_paid":5}
 {"step":5760,"type":"pad_repaired","crew":1,"x":8320,"y":8320,"health":122}
 {"step":8550,"type":"run_ended","outcome":"survived","fall":3,"rare_metal":7,"rare_metal_gathered":22}
+{"step":700,"type":"question_asked","question":"house_vote","ends_at_step":800}
+{"step":710,"type":"question_answered","question":"house_vote","answer":"walls_first","metal_paid":0}
+{"step":800,"type":"question_lapsed","question":"house_vote"}
+{"step":1700,"type":"audit_failed","reason":"nobody_outside","crew":null,"shield":null}
+{"step":2000,"type":"audit_passed"}
 ```
 
 | Type | When |
@@ -114,10 +122,15 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | `metal_gathered` | Once a second while a crew gathers, with what it gained. |
 | `order_refused` | `reason` is one of those below. |
 | `run_ended` | `outcome` is `survived` or `pad_lost`. `rare_metal` is what is left, which is the score, and `rare_metal_gathered` is everything gathered since the start. Nothing happens after it. |
+| `question_asked` | As calm begins, after any `crew_awaits_treatment`. It can be answered until `ends_at_step`, when calm ends. |
+| `question_answered` | The player answered, and paid `metal_paid`. |
+| `question_lapsed` | Calm ended without an answer, which means the same as `neither`. |
+| `audit_failed` | The player lost the stake. `reason` is `crew_down`, `pad_hurt`, `shield_failed` or `nobody_outside`. `crew` is the crew that is down, or `null`, and `shield` is the shield that broke, or `null`. If a broken shield let the pad or a crew be hurt, the reason is the shield. |
+| `audit_passed` | The last fall of the audit ended, and the prize waits. |
 
 `cover` is `none` when no shield reached that far, `broken` when one was broken earlier, `setting_up` when one was not ready in time, and `failed` when this slag broke it.
 
-Reasons for `order_refused`: `wrong_step`, `run_over`, `outside_map`, `no_such_crew`, `no_such_pile`, `no_such_shield`, `crew_down`, `crew_not_down`, `not_calm`, `nothing_to_repair`, `not_enough_metal`, `not_enough_rare_metal` and `not_understood`. The last covers an unknown type, a missing field, a fraction or a number that is far too large, and means a bug in the interface.
+Reasons for `order_refused`: `wrong_step`, `run_over`, `outside_map`, `no_such_crew`, `no_such_pile`, `no_such_shield`, `crew_down`, `crew_not_down`, `not_calm`, `nothing_to_repair`, `not_enough_metal`, `not_enough_rare_metal`, `no_such_question` (it is not open), `no_such_answer` and `not_understood`. The last covers an unknown type, a missing field, a fraction or a number that is far too large, and means a bug in the interface.
 
 ## State snapshot
 
@@ -137,6 +150,20 @@ A read-only picture for drawing. It never holds what the player should not know,
 - A crew's `task` is `idle`, `move`, `shelter`, `gather`, `repair_pad` or `repair_shield`. It is there when its position equals its target.
 - `zones` holds slag that has not come down yet. Each has the same fields as `zone_forecast`.
 - `piles` holds metal on the ground. `size` is 0 for metal that was there before the first fall. `heat` is the step of cooling, and `heat_percent` falls smoothly from 100 to 0. The next drop in `heat` comes at `cools_at_step`, or never if that is `null`, because the pile is cold or the run is over, and leaves `rare_metal_after_cooling` if nobody gathers before then.
+
+### Questions
+
+`questions` is in the snapshot only while the feature is on. This is the vote as it waits for an answer:
+
+```json
+{"open":{"question":"house_vote","rules":[{"answer":"walls_first","crew":3,"shield_metal_cost":15,"shield_rare_metal_cost":5,"treatment_cost":8},{"answer":"medicine_first","crew":2,"shield_metal_cost":25,"shield_rare_metal_cost":15,"treatment_cost":2}]},"house_rule":null,"audit":null}
+```
+
+- `open` is `null` when nothing waits. In the vote, each rule has the `answer` that chooses it, the `crew` that proposes it, and what the next shield and a treatment would cost under it. For the audit it is `{"question":"audit","stake_metal":60,"first_fall":4,"last_fall":5}`.
+- `house_rule` is the name of the chosen rule, or `null`. The prices elsewhere in the snapshot already follow it.
+- `audit` is `null`, `{"state":"running","first_fall":4,"last_fall":5}` or `{"state":"prize_waiting"}`. While the prize waits, `shield_rare_metal_cost` is 0.
+
+The game does not stop for a question, so the interface may leave one out, for example in a player's first run.
 
 ## Saved runs
 

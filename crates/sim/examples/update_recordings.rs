@@ -35,6 +35,7 @@ fn main() {
         text += match example {
             Some(index) => &new.remove(index).1,
             None if line.starts_with("{\"seed\":") => &guide.snapshot,
+            None if line.starts_with("{\"open\":") => &guide.questions,
             None => line,
         };
         text.push('\n');

@@ -34,6 +34,24 @@ fn bad_content_is_named_in_the_error() {
             "{\"blast_damage_per_size\": 0,",
             "blast_damage_per_size",
         ),
+        (
+            "questions",
+            "false,",
+            "true, \"extra\": 1,",
+            "unknown field `extra`",
+        ),
+        (
+            "questions",
+            "false,\n  \"house_vote\": {\n    \"fall\": 2",
+            "true,\n  \"house_vote\": {\n    \"fall\": 4",
+            "a calm each",
+        ),
+        (
+            "questions",
+            "false,\n  \"house_vote\": {\n    \"fall\": 2",
+            "true,\n  \"house_vote\": {\n    \"fall\": 1",
+            "house_vote fall",
+        ),
         ("salvage", "[9, 6, 3]", "[9, 9, 3]", "rare_metal_per_size"),
         // Not a number out of range, but a file that does not fit.
         ("phases", "\"calm_seconds\"", "\"calm_secs\"", "calm_secs"),

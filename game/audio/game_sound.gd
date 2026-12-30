@@ -8,6 +8,7 @@ extends Node3D
 ## Events that are meant to be silent, because something else already covers them.
 const SILENT: Array[String] = [
 	"zone_forecast",  # The horn for the warning phase sounds once for all zones.
+	"question_lapsed",  # The same horn sounds at that moment.
 ]
 ## Heard across the whole map, because the player must not miss them. Others fade with distance.
 const IMPORTANT: Array[String] = [
@@ -170,6 +171,15 @@ static func sound_for(event: Dictionary) -> String:
 			return "shield_saved" if event.reason == "shield" else "crew_saved_shelter"
 		"pad_saved":
 			return "shield_saved"
+		# Stand-ins, until questions have sounds of their own.
+		"question_asked":
+			return "crew_awaits_treatment"
+		"question_answered":
+			return "shield_placed"
+		"audit_passed":
+			return "shield_ready"
+		"audit_failed":
+			return "order_refused"
 		"shield_took_blast":
 			return "shield_saved" if event.health > 0 else "shield_failed"
 		"metal_gathered":
