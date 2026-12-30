@@ -98,7 +98,7 @@ def pit(m: Model, outer: float, inner: float) -> None:
         m.slab([(-3.75, -0.6), (-1.4, -0.6), (-1.4, 1.75), (-3.75, 1.1)], 0.3, (side * 1.1, 0, 0), "HULL", bevel=0.07)
         for y in (-3.3, -2.2):
             m.box((0.22, 0.3, 1.1 + (y + 3.75) * 0.27), (side * 1.32, y, 0), "RUST", bevel=0.05)
-    for y in (-3.35, -2.75, -2.15):
+    for y in (-3.1,):
         m.drum(0.13, 1.9, (0, y, 0.75 + (y + 3.8) * 0.283), "HULL", sides=6, axis="x")
 
 
