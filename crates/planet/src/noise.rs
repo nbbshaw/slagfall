@@ -29,7 +29,13 @@ fn blend(a: i64, b: i64, amount: i64) -> i64 {
 }
 
 /// Noise at a point, with features about `cell` tiles across. Each `layer` is independent.
+///
+/// The land flattens out along the grid lines, so the seed also shifts each layer's grid.
+/// Otherwise every planet would be flat in the same places.
 pub fn noise(seed: u64, layer: u64, cell: i64, x: i64, y: i64) -> i64 {
+    let shift = mix(mix(seed) ^ !layer);
+    let x = x + (shift as u32 as i64).rem_euclid(cell);
+    let y = y + ((shift >> 32) as i64).rem_euclid(cell);
     let (left, top) = (x.div_euclid(cell), y.div_euclid(cell));
     let across = ease(x.rem_euclid(cell), cell);
     let down = ease(y.rem_euclid(cell), cell);
