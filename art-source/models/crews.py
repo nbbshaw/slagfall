@@ -60,6 +60,29 @@ def frame(m: Model, down: bool) -> None:
         m.box((0.2, 0.3, 0.22), (0.36 * side, 0, 1.12), "HULL_DARK", bevel=0)
 
 
+def cutter(m: Model, down: bool) -> None:
+    """The hot cutter: a thick lance held out in front with a two-horned head, and a tank across the back.
+
+    A bright bar burns between the horns. When a crew is down, the lance and the tank lie beside it, and the bar is out.
+    """
+    if down:
+        m.tube([(0.85, 0.2, 1.0), (0.85, 0.2, 0.0)], 0.085, "HULL_DARK", sides=4, caps=True)
+        m.box((0.24, 0.24, 0.4), (0.85, 0.2, 0.3), "PAINT", bevel=0)
+        m.box((0.95, 0.2, 0.2), (0.85, 0.2, -0.15), "HULL", bevel=0)
+        for side in (-1, 1):
+            m.box((0.2, 0.2, 0.5), (0.85 + side * 0.42, 0.2, -0.6), "HULL", bevel=0)
+        m.drum(0.22, 0.85, (-0.85, 0.12, 0.1), "PAINT", sides=8)
+        return
+    m.tube([(0.12, -0.2, 0.94), (0, -1.1, 0.56)], 0.085, "HULL_DARK", sides=4, caps=True)
+    m.slab([(-1.12, 0.42), (-0.72, 0.6), (-0.72, 0.84), (-1.12, 0.68)], 0.24, (0, 0, 0), "PAINT", bevel=0)
+    m.box((0.95, 0.24, 0.24), (0, -1.16, 0.4), "HULL", bevel=0)
+    for side in (-1, 1):
+        m.slab([(-1.72, 0.2), (-1.05, 0.38), (-1.05, 0.64), (-1.72, 0.34)], 0.2, (side * 0.45, 0, 0), "HULL", bevel=0)
+    m.box((0.72, 0.1, 0.1), (0, -1.5, 0.34), "LAMP")
+    m.drum(0.25, 1.0, (0, 0.44, 0.92), "PAINT", axis="x", sides=8)
+    m.tube([(0.3, 0.4, 0.8), (0.36, 0, 0.72), (0.08, -0.5, 0.8)], 0.035, "ASH_DARK", sides=3)
+
+
 def crew(down: bool = False, suit: str = "") -> Model:
     """One of the crew: a padded suit, a large helmet with a lit visor, and an air pack with a work light.
 
@@ -69,7 +92,7 @@ def crew(down: bool = False, suit: str = "") -> Model:
     m = Model("crew" + (f"_{suit}" if suit else "") + ("_down" if down else ""), "crews", 1000, grain=3.3)
     # People keep their suits clean, and must stay the palest thing in the game.
     m.sooty = False
-    padded, plated = suit == "padded_suit", suit == "plated_suit"
+    padded, plated, cutting = suit == "padded_suit", suit == "plated_suit", suit == "hot_cutter"
     out = 0.2 if padded else 0.06 if plated else 0
     for side in (-1, 1):
         foot = (0.42 if down else 0.17) * side
@@ -90,6 +113,12 @@ def crew(down: bool = False, suit: str = "") -> Model:
         else:
             arm = [(1.1, 0.36), (0.9, 0.43), (0.7, 0.49), (0.62, 0.51), (0.48, 0.53)]
         path = [((x + out) * side, -0.03 * step / 2, z) for step, (z, x) in enumerate(arm)]
+        if cutting and not down:
+            # Both hands on the pole, one ahead of the other.
+            hand = (0.06, -0.62, 0.76) if side == 1 else (0.0, -0.86, 0.68)
+            elbow = (0.42 * side, -0.24, 0.84)
+            near, close = (tuple(e + (h - e) * part for e, h in zip(elbow, hand)) for part in (0.5, 0.72))
+            path = [path[0], elbow, near, close, hand]
         m.tube(path[:2], 0.135, "PAINT", sides=7)
         m.surface = CLOTH
         m.tube(path[1:3], 0.125, "HULL_LIGHT", sides=7)
@@ -125,7 +154,9 @@ def crew(down: bool = False, suit: str = "") -> Model:
     ball(m, head, (0.362, 0.366, 0.36), "LAMP", around=(-55, 55), height=(-35, 20), steps=(6, 2))
     for side in (-1, 1):
         m.drum(0.09, 0.1, (side * 0.335, 0.02, 1.45), "PAINT", axis="x", sides=6)
-    if not down:
+    if cutting:
+        cutter(m, down)
+    elif not down:
         # The air pack: a frame, two bottles, and a light on top that shows from above and behind.
         m.box((0.4, 0.2, 0.56), (0, 0.29, 0.62), "HULL", bevel=0 if suit else 0.045)
         for side in (-1, 1):
@@ -167,4 +198,4 @@ def person(suit: str, down: bool) -> Callable[[], Model]:
     return maker
 
 
-MODELS = [person(suit, down) for suit in ("", "padded_suit", "runner_frame", "plated_suit") for down in (False, True)] + [landing_pad]
+MODELS = [person(suit, down) for suit in ("", "padded_suit", "runner_frame", "plated_suit", "hot_cutter") for down in (False, True)] + [landing_pad]
