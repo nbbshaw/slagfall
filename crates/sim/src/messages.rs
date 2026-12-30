@@ -51,6 +51,8 @@ pub enum EventKind {
         pile: u32,
         x: i32,
         y: i32,
+        heat: u32,
+        rare_metal: u32,
     },
     ShieldPlaced {
         shield: u32,
@@ -94,7 +96,15 @@ pub enum EventKind {
         size: u32,
         damage: u32,
         health: u32,
-        shield: Cover,
+        cover: Cover,
+        shield: Option<u32>,
+    },
+    PadSaved {
+        shield: u32,
+        zone: u32,
+        x: i32,
+        y: i32,
+        size: u32,
     },
     PadRepaired {
         crew: u32,
@@ -128,7 +138,16 @@ pub enum EventKind {
         size: u32,
         damage: u32,
         health: u32,
-        shield: Cover,
+        cover: Cover,
+        shield: Option<u32>,
+    },
+    CrewSaved {
+        crew: u32,
+        shield: u32,
+        zone: u32,
+        x: i32,
+        y: i32,
+        size: u32,
     },
     CrewRecovered {
         crew: u32,
@@ -150,6 +169,7 @@ pub enum EventKind {
         outcome: Outcome,
         fall: u32,
         rare_metal: u32,
+        rare_metal_gathered: u32,
     },
 }
 
@@ -159,8 +179,10 @@ pub enum EventKind {
 pub enum Cover {
     /// No shield reached that far.
     None,
-    /// A shield was there, but was already broken or still being set up.
-    Down,
+    /// A shield was there, but had been broken earlier.
+    Broken,
+    /// A shield was there, but was still being set up.
+    SettingUp,
     /// This piece of slag broke through.
     Failed,
 }
@@ -232,13 +254,24 @@ pub struct Snapshot {
     pub outcome: Option<Outcome>,
     pub metal: u32,
     pub rare_metal: u32,
+    /// Since the start, spent or not.
+    pub rare_metal_gathered: u32,
     pub shield_metal_cost: u32,
     pub shield_rare_metal_cost: u32,
+    pub damage_per_size: DamageView,
     pub pad: PadView,
     pub shields: Vec<ShieldView>,
     pub crews: Vec<CrewView>,
     pub zones: Vec<ZoneView>,
     pub piles: Vec<PileView>,
+}
+
+/// Harm done by slag of size 1. Size 2 does twice as much, and so on.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct DamageView {
+    pub pad: u32,
+    pub shield: u32,
+    pub crew: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -293,5 +326,7 @@ pub struct PileView {
     pub size: u32,
     pub metal: u32,
     pub rare_metal: u32,
+    /// Cooling steps left, down to 0 when cold.
+    pub heat: u32,
     pub heat_percent: u32,
 }

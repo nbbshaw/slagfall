@@ -9,8 +9,9 @@ use crate::fall::{Zone, forecast, place_by_risk};
 use crate::point::Point;
 use crate::random::Random;
 use crate::{
-    Command, CrewView, Event, EventKind, MAP_SIZE, Order, Outcome, PadView, Phase, PileView,
-    RefusedReason, Rules, STEPS_PER_SECOND, ShieldView, Snapshot, UNITS_PER_TILE, ZoneView,
+    Command, CrewView, DamageView, Event, EventKind, MAP_SIZE, Order, Outcome, PadView, Phase,
+    PileView, RefusedReason, Rules, STEPS_PER_SECOND, ShieldView, Snapshot, UNITS_PER_TILE,
+    ZoneView,
 };
 
 /// Every field here is part of the checksum, apart from the two marked `skip`. `Eq` keeps
@@ -31,6 +32,8 @@ pub struct Sim {
     pub(crate) outcome: Option<Outcome>,
     pub(crate) metal: u32,
     pub(crate) rare_metal: u32,
+    /// Since the start, spent or not.
+    pub(crate) rare_metal_gathered: u32,
     pub(crate) pad: Point,
     pub(crate) pad_health: u32,
     pub(crate) shields: Vec<Shield>,
@@ -77,15 +80,25 @@ impl Sim {
             x: site.x as i32 * UNITS_PER_TILE + UNITS_PER_TILE / 2,
             y: site.y as i32 * UNITS_PER_TILE + UNITS_PER_TILE / 2,
         };
+        let from_pad = |x: i32, y: i32| {
+            Point {
+                x: pad.x + x,
+                y: pad.y + y,
+            }
+            .kept_inside(MAP_SIZE, 0)
+        };
+        let shields = (1..)
+            .zip(&rules.shields.start)
+            .map(|(id, start)| Shield {
+                id,
+                at: from_pad(start.x, start.y),
+                health: rules.shields.health,
+                ready_on_step: 0,
+            })
+            .collect();
         let crews = (1..)
             .zip(&rules.crews.start)
-            .map(|(id, start)| {
-                let at = Point {
-                    x: pad.x + start.x,
-                    y: pad.y + start.y,
-                };
-                Crew::new(id, at.kept_inside(MAP_SIZE, 0), rules.crews.health)
-            })
+            .map(|(id, start)| Crew::new(id, from_pad(start.x, start.y), rules.crews.health))
             .collect();
         let mut sim = Self {
             region_checksum: region.checksum(),
@@ -98,14 +111,10 @@ impl Sim {
             outcome: None,
             metal: 0,
             rare_metal: 0,
+            rare_metal_gathered: 0,
             pad,
             pad_health: rules.pad.health,
-            shields: vec![Shield {
-                id: 1,
-                at: pad,
-                health: rules.shields.health,
-                ready_on_step: 0,
-            }],
+            shields,
             crews,
             zones: Vec::new(),
             piles: Vec::new(),
@@ -206,46 +215,69 @@ impl Sim {
                     health,
                     ready_on_step: 0,
                 });
-                self.set_up_shield(id, at)
+                self.set_up_shield(id);
+                Ok(())
             }
-            Order::MoveShield { shield, x, y } => self.set_up_shield(shield, on_map(x, y)?),
+            Order::MoveShield { shield, x, y } => {
+                let at = on_map(x, y)?;
+                let found = self.shields.iter_mut().find(|other| other.id == shield);
+                let found = found.ok_or(RefusedReason::NoSuchShield)?;
+                // The same order again must not start the setup again.
+                if found.at == at {
+                    let ready_at_step = found.ready_on_step;
+                    self.say(EventKind::ShieldPlaced {
+                        shield,
+                        x,
+                        y,
+                        ready_at_step,
+                    });
+                } else {
+                    found.at = at;
+                    self.set_up_shield(shield);
+                    self.follow_shield(shield, at);
+                }
+                Ok(())
+            }
         }
     }
 
     /// Each shield costs more than the last, so there is never enough shield for everything.
     fn shield_cost(&self) -> (u32, u32) {
         let costs = &self.rules.shields;
-        let owned = self.shields.len() as u32;
-        (costs.metal_cost * owned, costs.rare_metal_cost * owned)
+        let built = (self.shields.len() - costs.start.len()) as u32;
+        (
+            costs.metal_cost + costs.metal_cost_rise * built,
+            costs.rare_metal_cost + costs.rare_metal_cost_rise * built,
+        )
     }
 
-    fn set_up_shield(&mut self, id: u32, at: Point) -> Result<(), RefusedReason> {
+    fn set_up_shield(&mut self, id: u32) {
         let ready_on_step = self.step + self.rules.shields.setup_seconds * STEPS_PER_SECOND;
-        let shield = self
-            .shields
-            .iter_mut()
-            .find(|shield| shield.id == id)
-            .ok_or(RefusedReason::NoSuchShield)?;
-        shield.at = at;
+        let shield = &mut self.shields[id as usize - 1];
         shield.ready_on_step = ready_on_step;
-        self.follow_shield(id, at);
+        let Point { x, y } = shield.at;
         self.say(EventKind::ShieldPlaced {
             shield: id,
-            x: at.x,
-            y: at.y,
+            x,
+            y,
             ready_at_step: ready_on_step,
         });
-        Ok(())
     }
 
-    /// Moves time on by one step. Once the run has ended, only the step number changes.
+    /// How the run ended, or `None` while it goes on.
+    pub fn outcome(&self) -> Option<Outcome> {
+        self.outcome
+    }
+
+    /// Moves time on by one step. Once the run has ended, nothing changes, not even the step.
     pub fn advance(&mut self) -> Vec<Event> {
-        self.step += 1;
-        if self.outcome.is_none() {
-            self.move_crews();
-            self.shields_ready();
-            self.land_slag();
+        if self.outcome.is_some() {
+            return Vec::new();
         }
+        self.step += 1;
+        self.move_crews();
+        self.shields_ready();
+        self.land_slag();
         if self.outcome.is_none() {
             self.cool_slag();
             self.work();
@@ -269,26 +301,27 @@ impl Sim {
         }
     }
 
-    /// The rare metal still there can never be more than the heat left allows.
+    /// Slag loses rare metal in steps, so that players can see each drop coming.
     fn cool_slag(&mut self) {
         let mut cooled = Vec::new();
-        let rare_metal_per_size = self.rules.salvage.rare_metal_per_size;
-        let cooling = self.rules.salvage.cooling_seconds * STEPS_PER_SECOND;
         for pile in &mut self.piles {
-            let age = self.step - pile.landed_on_step;
-            if pile.size == 0 || age > cooling {
+            let (heat, changed) = heat(pile, self.step, &self.rules);
+            if !changed {
                 continue;
             }
-            let full = u64::from(pile.size * rare_metal_per_size);
-            let left = (full * u64::from(cooling - age)).div_ceil(u64::from(cooling)) as u32;
-            pile.rare_metal = pile.rare_metal.min(left);
-            if age == cooling {
-                cooled.push(EventKind::SlagCooled {
-                    pile: pile.id,
-                    x: pile.at.x,
-                    y: pile.at.y,
-                });
-            }
+            let steps = &self.rules.salvage.rare_metal_per_size;
+            let most = match heat {
+                0 => 0,
+                left => pile.size * steps[steps.len() - left as usize],
+            };
+            pile.rare_metal = pile.rare_metal.min(most);
+            cooled.push(EventKind::SlagCooled {
+                pile: pile.id,
+                x: pile.at.x,
+                y: pile.at.y,
+                heat,
+                rare_metal: pile.rare_metal,
+            });
         }
         for event in cooled {
             self.say(event);
@@ -341,6 +374,7 @@ impl Sim {
             outcome,
             fall: self.fall,
             rare_metal: self.rare_metal,
+            rare_metal_gathered: self.rare_metal_gathered,
         });
     }
 
@@ -375,7 +409,13 @@ impl Sim {
             metal: self.metal,
             rare_metal: self.rare_metal,
             shield_metal_cost,
+            rare_metal_gathered: self.rare_metal_gathered,
             shield_rare_metal_cost,
+            damage_per_size: DamageView {
+                pad: rules.pad.damage_per_size,
+                shield: rules.shields.damage_per_size,
+                crew: rules.crews.damage_per_size,
+            },
             pad: PadView {
                 x: self.pad.x,
                 y: self.pad.y,
@@ -434,12 +474,15 @@ impl Sim {
     }
 
     fn pile_view(&self, pile: &Pile) -> PileView {
-        let cooling = self.rules.salvage.cooling_seconds * STEPS_PER_SECOND;
-        let age = self.step - pile.landed_on_step;
-        let heat_percent = if pile.size == 0 {
+        let salvage = &self.rules.salvage;
+        let (heat, _) = heat(pile, self.step, &self.rules);
+        let cooling = salvage.rare_metal_per_size.len() as u32
+            * salvage.cooling_step_seconds
+            * STEPS_PER_SECOND;
+        let heat_percent = if heat == 0 {
             0
         } else {
-            (cooling.saturating_sub(age) * 100).div_ceil(cooling)
+            ((cooling - (self.step - pile.landed_on_step)) * 100).div_ceil(cooling)
         };
         PileView {
             id: pile.id,
@@ -448,9 +491,23 @@ impl Sim {
             size: pile.size,
             metal: pile.metal,
             rare_metal: pile.rare_metal,
+            heat,
             heat_percent,
         }
     }
+}
+
+/// How many cooling steps a pile has left, and whether it dropped on this very step.
+fn heat(pile: &Pile, step: u32, rules: &Rules) -> (u32, bool) {
+    if pile.size == 0 {
+        return (0, false);
+    }
+    let steps = rules.salvage.rare_metal_per_size.len() as u32;
+    let length = rules.salvage.cooling_step_seconds * STEPS_PER_SECOND;
+    let age = step - pile.landed_on_step;
+    let passed = age / length;
+    let changed = age > 0 && age.is_multiple_of(length) && passed <= steps;
+    (steps.saturating_sub(passed), changed)
 }
 
 fn on_map(x: i32, y: i32) -> Result<Point, RefusedReason> {

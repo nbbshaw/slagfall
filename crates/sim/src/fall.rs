@@ -1,5 +1,7 @@
 //! Forecasting a fall, and what happens when slag comes down.
 
+use std::cmp::Reverse;
+
 use serde::Serialize;
 use slagfall_planet::{REGION_SIZE, Region};
 
@@ -164,15 +166,10 @@ impl Sim {
         let Point { x, y } = zone.lands_at;
         let (id, size) = (zone.id, zone.size);
 
-        // The strongest shield overhead takes the hit. One that would be left with nothing
-        // breaks and lets the slag through.
+        // A shield that would be left with nothing breaks and lets the slag through.
         let mut broken = None;
-        let overhead = self
-            .shields
-            .iter_mut()
-            .filter(|shield| shield.protects(self.step, self.rules.shields.radius, zone.lands_at))
-            .min_by_key(|shield| (std::cmp::Reverse(shield.health), shield.id));
-        if let Some(shield) = overhead {
+        if let Some(index) = self.shield_over(zone.lands_at) {
+            let shield = &mut self.shields[index];
             let damage = size * self.rules.shields.damage_per_size;
             let (number, at) = (shield.id, shield.at);
             if shield.health > damage {
@@ -191,7 +188,7 @@ impl Sim {
             }
             let damage = shield.health;
             shield.health = 0;
-            broken = Some(at);
+            broken = Some((number, at));
             self.say(EventKind::ShieldFailed {
                 shield: number,
                 zone: id,
@@ -207,7 +204,7 @@ impl Sim {
             at: zone.lands_at,
             size,
             metal: size * self.rules.salvage.metal_per_size,
-            rare_metal: size * self.rules.salvage.rare_metal_per_size,
+            rare_metal: size * self.rules.salvage.rare_metal_per_size[0],
             landed_on_step: self.step,
         });
         self.say(EventKind::SlagLanded {
@@ -221,7 +218,7 @@ impl Sim {
         self.damage_pad(zone, broken);
     }
 
-    fn hurt_crews(&mut self, zone: &Zone, broken: Option<Point>) {
+    fn hurt_crews(&mut self, zone: &Zone, broken: Option<(u32, Point)>) {
         let blast = zone.size as i32 * self.rules.falls.blast_radius_per_size;
         for index in 0..self.crews.len() {
             let crew = &self.crews[index];
@@ -229,8 +226,19 @@ impl Sim {
             if !exposed || !crew.at.within(blast, zone.lands_at) {
                 continue;
             }
-            let Err(cover) = self.cover(crew.at, broken) else {
-                continue;
+            let (cover, shield) = match self.cover(crew.at, broken) {
+                Ok(shield) => {
+                    self.say(EventKind::CrewSaved {
+                        crew: crew.id,
+                        shield,
+                        zone: zone.id,
+                        x: crew.at.x,
+                        y: crew.at.y,
+                        size: zone.size,
+                    });
+                    continue;
+                }
+                Err(why) => why,
             };
             let crew = &mut self.crews[index];
             let damage = (zone.size * self.rules.crews.damage_per_size).min(crew.health);
@@ -246,13 +254,14 @@ impl Sim {
                 size: zone.size,
                 damage,
                 health: crew.health,
-                shield: cover,
+                cover,
+                shield,
             };
             self.say(event);
         }
     }
 
-    fn damage_pad(&mut self, zone: &Zone, broken: Option<Point>) {
+    fn damage_pad(&mut self, zone: &Zone, broken: Option<(u32, Point)>) {
         let blast = zone.size as i32 * self.rules.falls.blast_radius_per_size;
         if !self
             .pad
@@ -260,8 +269,18 @@ impl Sim {
         {
             return;
         }
-        let Err(cover) = self.cover(self.pad, broken) else {
-            return;
+        let (cover, shield) = match self.cover(self.pad, broken) {
+            Ok(shield) => {
+                self.say(EventKind::PadSaved {
+                    shield,
+                    zone: zone.id,
+                    x: self.pad.x,
+                    y: self.pad.y,
+                    size: zone.size,
+                });
+                return;
+            }
+            Err(why) => why,
         };
         let damage = (zone.size * self.rules.pad.damage_per_size).min(self.pad_health);
         self.pad_health -= damage;
@@ -272,33 +291,49 @@ impl Sim {
             size: zone.size,
             damage,
             health: self.pad_health,
-            shield: cover,
+            cover,
+            shield,
         });
         if self.pad_health == 0 {
             self.end(Outcome::PadLost);
         }
     }
 
-    /// `Ok` if a working shield protects this place, or else why none does. `broken` is the
-    /// middle of a shield that this same slag just broke.
-    fn cover(&self, at: Point, broken: Option<Point>) -> Result<(), Cover> {
+    /// The working shield that protects this place. The strongest does, and the oldest of
+    /// those that are equal.
+    fn shield_over(&self, at: Point) -> Option<usize> {
         let radius = self.rules.shields.radius;
-        if self
+        (0..self.shields.len())
+            .filter(|&index| self.shields[index].protects(self.step, radius, at))
+            .min_by_key(|&index| Reverse(self.shields[index].health))
+    }
+
+    /// The shield that protects this place, or else why none does and which one should have.
+    /// `broken` is a shield that this same slag just broke.
+    fn cover(&self, at: Point, broken: Option<(u32, Point)>) -> Result<u32, (Cover, Option<u32>)> {
+        if let Some(index) = self.shield_over(at) {
+            return Ok(self.shields[index].id);
+        }
+        let radius = self.rules.shields.radius;
+        if let Some((id, middle)) = broken
+            && middle.within(radius, at)
+        {
+            return Err((Cover::Failed, Some(id)));
+        }
+        let mut here = self
             .shields
             .iter()
-            .any(|shield| shield.protects(self.step, radius, at))
+            .filter(|shield| shield.at.within(radius, at));
+        let Some(first) = here.next() else {
+            return Err((Cover::None, None));
+        };
+        // One still being set up came closest to helping, so it is the better answer.
+        match std::iter::once(first)
+            .chain(here)
+            .find(|shield| shield.health > 0)
         {
-            Ok(())
-        } else if broken.is_some_and(|shield| shield.within(radius, at)) {
-            Err(Cover::Failed)
-        } else if self
-            .shields
-            .iter()
-            .any(|shield| shield.at.within(radius, at))
-        {
-            Err(Cover::Down)
-        } else {
-            Err(Cover::None)
+            Some(shield) => Err((Cover::SettingUp, Some(shield.id))),
+            None => Err((Cover::Broken, Some(first.id))),
         }
     }
 }

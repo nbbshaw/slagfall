@@ -15,14 +15,16 @@ enum Player {
     Absent,
     /// Shelters for every fall, then repairs and gathers.
     Careful,
-    /// Never shelters, and always goes for the nearest metal.
+    /// The same as careful, but never shelters.
+    Bold,
+    /// Never shelters or repairs, and always goes for the nearest metal.
     Greedy,
 }
 
 struct Run {
     survived: bool,
     pad_health: u32,
-    rare_metal: u32,
+    rare_metal_gathered: u32,
     shields: usize,
     downs: usize,
 }
@@ -37,7 +39,7 @@ fn play(player: Player, seed: u64) -> Run {
             return Run {
                 survived: outcome == Outcome::Survived,
                 pad_health: now.pad.health,
-                rare_metal: now.rare_metal,
+                rare_metal_gathered: now.rare_metal_gathered,
                 shields: now.shields.len(),
                 downs,
             };
@@ -73,7 +75,7 @@ fn orders(player: Player, now: &Snapshot) -> Vec<Order> {
             continue;
         }
         let busy = !matches!(crew.task, TaskKind::Idle | TaskKind::Shelter);
-        if player == Player::Careful && !busy && now.metal > 0 && crew.id == 1 {
+        if player != Player::Greedy && !busy && now.metal > 0 && crew.id == 1 {
             if now.pad.health < now.pad.max_health {
                 orders.push(Order::RepairPad { crew: 1 });
                 continue;
@@ -111,9 +113,9 @@ fn survivors(player: Player) -> usize {
     let survived = runs.iter().filter(|run| run.survived).count();
     let mean = |value: fn(&Run) -> usize| runs.iter().map(value).sum::<usize>() / runs.len();
     println!(
-        "survived {survived}, on average: pad {}, rare metal {}, shields {}, crews down {}",
+        "survived {survived}, on average: pad {}, rare metal gathered {}, shields {}, crews down {}",
         mean(|run| run.pad_health as usize),
-        mean(|run| run.rare_metal as usize),
+        mean(|run| run.rare_metal_gathered as usize),
         mean(|run| run.shields),
         mean(|run| run.downs),
     );
@@ -131,6 +133,11 @@ fn a_careful_player_usually_survives() {
 }
 
 #[test]
-fn a_player_who_never_shelters_sometimes_survives() {
+fn a_bold_player_who_repairs_usually_survives() {
+    assert!(survivors(Player::Bold) > 70);
+}
+
+#[test]
+fn a_player_who_never_repairs_sometimes_survives() {
     assert!((10..90).contains(&survivors(Player::Greedy)));
 }

@@ -100,6 +100,16 @@ impl Sim {
             x,
             y,
         });
+        if let Some(crew) = self.crews.iter().find(|crew| crew.id == id)
+            && crew.arrived_on_step.is_some()
+        {
+            self.say(EventKind::CrewArrived {
+                crew: id,
+                task: task.kind(),
+                x,
+                y,
+            });
+        }
         self.arrivals();
         Ok(())
     }
@@ -195,6 +205,7 @@ impl Sim {
         let empty = found.rare_metal == 0 && found.metal == 0;
         self.metal += metal;
         self.rare_metal += rare_metal;
+        self.rare_metal_gathered += rare_metal;
 
         let crew = &self.crews[index];
         self.say(EventKind::MetalGathered {
@@ -228,11 +239,12 @@ impl Sim {
             self.finish(index, FinishedReason::Repaired);
             return;
         }
-        if self.metal == 0 {
+        let price = self.rules.crews.repair_metal_per_second;
+        if self.metal < price {
             self.finish(index, FinishedReason::NoMetal);
             return;
         }
-        self.metal -= 1;
+        self.metal -= price;
         let health = (health + rate).min(full);
         let event = if let Some(shield) = shield {
             shield.health = health;

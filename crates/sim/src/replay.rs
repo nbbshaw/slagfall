@@ -62,7 +62,7 @@ impl Replay {
                 let events = sim.command(command);
                 see(&sim, &events);
             }
-            if sim.step() == self.steps {
+            if sim.step() == self.steps || sim.outcome().is_some() {
                 break;
             }
             let events = sim.advance();

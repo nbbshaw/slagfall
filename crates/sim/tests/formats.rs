@@ -9,7 +9,7 @@ const CHECK: &str = include_str!("platform_check.json");
 const FORMATS: &str = include_str!("../FORMATS.md");
 
 /// How many types of event there are.
-const EVENT_TYPES: usize = 19;
+const EVENT_TYPES: usize = 21;
 const COMMAND_TYPES: usize = 7;
 
 /// A step in the first fall when slag is both waiting and on the ground.

@@ -29,7 +29,12 @@
     "damage_per_size": 35,
     "setup_seconds": 15,
     "metal_cost": 60,
-    "rare_metal_cost": 30
+    "metal_cost_rise": 60,
+    "rare_metal_cost": 30,
+    "rare_metal_cost_rise": 30,
+    "start": [
+      { "x": 0, "y": 0 }
+    ]
   },
   "crews": {
     "health": 100,
@@ -38,6 +43,7 @@
     "heal_per_second": 2,
     "gather_per_second": 1,
     "repair_per_second": 2,
+    "repair_metal_per_second": 1,
     "start": [
       { "name": "Anvil", "x": -768, "y": 0 },
       { "name": "Bellows", "x": 0, "y": -768 },
@@ -48,7 +54,7 @@
     "old_piles": 10,
     "old_pile_metal": 40,
     "metal_per_size": 10,
-    "rare_metal_per_size": 10,
-    "cooling_seconds": 60
+    "rare_metal_per_size": [9, 6, 3],
+    "cooling_step_seconds": 20
   }
 }

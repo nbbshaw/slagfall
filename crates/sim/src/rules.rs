@@ -66,9 +66,20 @@ pub struct ShieldRules {
     pub damage_per_size: u32,
     /// A shield protects nothing for this long after it is built or moved.
     pub setup_seconds: u32,
-    /// The price of the second shield. The third costs twice this, the fourth three times.
+    /// The price of the first shield built. Each one after that costs the rise more.
     pub metal_cost: u32,
+    pub metal_cost_rise: u32,
     pub rare_metal_cost: u32,
+    pub rare_metal_cost_rise: u32,
+    pub start: Vec<ShieldStart>,
+}
+
+/// Where a shield stands at the start, ready, counted from the middle of the pad.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ShieldStart {
+    pub x: i32,
+    pub y: i32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -79,8 +90,8 @@ pub struct CrewRules {
     pub damage_per_size: u32,
     pub heal_per_second: u32,
     pub gather_per_second: u32,
-    /// Each second of repair also uses one metal.
     pub repair_per_second: u32,
+    pub repair_metal_per_second: u32,
     pub start: Vec<CrewStart>,
 }
 
@@ -100,12 +111,14 @@ pub struct SalvageRules {
     pub old_piles: u32,
     pub old_pile_metal: u32,
     pub metal_per_size: u32,
-    pub rare_metal_per_size: u32,
-    /// All the rare metal in a piece of slag is gone this long after it lands.
-    pub cooling_seconds: u32,
+    /// The most rare metal slag can still hold, for its size, in each step of cooling. After
+    /// the last step it holds none.
+    pub rare_metal_per_size: Vec<u32>,
+    pub cooling_step_seconds: u32,
 }
 
-/// Large enough for any sensible rule, small enough that no sum can overflow.
+/// Large enough for any sensible rule. With the tighter limits below, no sum can overflow:
+/// even gathering everything from the heaviest falls gives about 1.1 billion metal.
 const MOST: u32 = 10_000;
 
 impl Rules {
@@ -124,8 +137,8 @@ impl Rules {
 
         let falls = &self.falls;
         in_range("count", falls.count, 1, 100)?;
-        in_range("first_zones", falls.first_zones, 1, 1000)?;
-        in_range("extra_zones", falls.extra_zones, 0, 100)?;
+        in_range("first_zones", falls.first_zones, 1, 100)?;
+        in_range("extra_zones", falls.extra_zones, 0, 10)?;
         in_range("first_slag", falls.first_slag, 1, MOST)?;
         in_range("extra_slag", falls.extra_slag, 0, MOST)?;
         in_range("largest_size", falls.largest_size, 1, 10)?;
@@ -160,7 +173,19 @@ impl Rules {
         in_range("setup_seconds", shields.setup_seconds, 1, 3600)?;
         // A shield that costs nothing would let one order after another fill the map.
         in_range("metal_cost", shields.metal_cost, 1, MOST)?;
+        in_range("metal_cost_rise", shields.metal_cost_rise, 0, MOST)?;
         in_range("rare_metal_cost", shields.rare_metal_cost, 0, MOST)?;
+        in_range(
+            "rare_metal_cost_rise",
+            shields.rare_metal_cost_rise,
+            0,
+            MOST,
+        )?;
+        in_range("the number of shields", shields.start.len(), 0, 100)?;
+        for shield in &shields.start {
+            in_range("shield start x", shield.x, -MAP_SIZE, MAP_SIZE)?;
+            in_range("shield start y", shield.y, -MAP_SIZE, MAP_SIZE)?;
+        }
 
         let crews = &self.crews;
         in_range("crew health", crews.health, 1, MOST)?;
@@ -169,6 +194,12 @@ impl Rules {
         in_range("heal_per_second", crews.heal_per_second, 1, MOST)?;
         in_range("gather_per_second", crews.gather_per_second, 1, MOST)?;
         in_range("repair_per_second", crews.repair_per_second, 1, MOST)?;
+        in_range(
+            "repair_metal_per_second",
+            crews.repair_metal_per_second,
+            0,
+            MOST,
+        )?;
         in_range("the number of crews", crews.start.len(), 1, 100)?;
         for crew in &crews.start {
             in_range("crew start x", crew.x, -MAP_SIZE, MAP_SIZE)?;
@@ -178,9 +209,21 @@ impl Rules {
         let salvage = &self.salvage;
         in_range("old_piles", salvage.old_piles, 0, 1000)?;
         in_range("old_pile_metal", salvage.old_pile_metal, 1, MOST)?;
-        in_range("metal_per_size", salvage.metal_per_size, 1, MOST)?;
-        in_range("rare_metal_per_size", salvage.rare_metal_per_size, 1, MOST)?;
-        in_range("cooling_seconds", salvage.cooling_seconds, 1, 3600)
+        in_range("metal_per_size", salvage.metal_per_size, 1, 1000)?;
+        let rare_metal = &salvage.rare_metal_per_size;
+        in_range("the number of cooling steps", rare_metal.len(), 1, 10)?;
+        for &most in rare_metal {
+            in_range("rare_metal_per_size", most, 1, 1000)?;
+        }
+        if !rare_metal.is_sorted_by(|earlier, later| earlier > later) {
+            return Err("rare_metal_per_size must fall with every cooling step".into());
+        }
+        in_range(
+            "cooling_step_seconds",
+            salvage.cooling_step_seconds,
+            1,
+            3600,
+        )
     }
 }
 

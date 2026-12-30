@@ -113,9 +113,8 @@ fn phases_follow_the_content_file_and_the_run_ends_after_the_last_fall() {
         ]
     );
 
-    let mut end = sim.snapshot();
+    let end = sim.snapshot();
     assert!(run(&mut sim, 5000).is_empty());
-    end.step += 5000;
     assert_eq!(sim.snapshot(), end);
     assert_eq!(
         give(&mut sim, move_crew(1, 5, 5)),
@@ -370,7 +369,7 @@ fn a_shield_that_holds_saves_everything_but_uses_up_the_slag() {
 
 /// Players must be able to say why they lost something.
 #[test]
-fn damage_says_whether_a_shield_was_missing_down_or_broken() {
+fn damage_says_whether_a_shield_was_missing_broken_or_late() {
     let causes = |radius: i32, move_it: bool| {
         let mut rules = rules_where_slag_hits_everything();
         rules.shields.radius = radius;
@@ -391,19 +390,24 @@ fn damage_says_whether_a_shield_was_missing_down_or_broken() {
         let mut crew = Vec::new();
         for event in run(&mut sim, SALVAGE_AT) {
             match event.kind {
-                EventKind::PadDamaged { shield, .. } => pad.push(shield),
+                EventKind::PadDamaged { cover, shield, .. } => pad.push((cover, shield)),
                 EventKind::CrewHurt {
-                    crew: 1, shield, ..
-                } => crew.push(shield),
+                    crew: 1,
+                    cover,
+                    shield,
+                    ..
+                } => crew.push((cover, shield)),
                 _ => {}
             }
         }
         assert_eq!(pad, crew);
         pad
     };
-    let (none, down, failed) = (Cover::None, Cover::Down, Cover::Failed);
-    assert_eq!(causes(MAP_SIZE, false), [failed, down, down, down]);
-    assert_eq!(causes(MAP_SIZE, true), [down; 4]);
+    let none = (Cover::None, None);
+    let [broken, setting_up, failed] =
+        [Cover::Broken, Cover::SettingUp, Cover::Failed].map(|cover| (cover, Some(1)));
+    assert_eq!(causes(MAP_SIZE, false), [failed, broken, broken, broken]);
+    assert_eq!(causes(MAP_SIZE, true), [setting_up; 4]);
     assert_eq!(causes(0, true), [none; 4]);
 }
 
@@ -525,9 +529,10 @@ fn gathering_empties_a_pile_one_second_at_a_time() {
 }
 
 #[test]
-fn slag_loses_its_rare_metal_as_it_cools_and_keeps_the_rest() {
+fn slag_loses_its_rare_metal_in_steps_and_keeps_the_rest() {
     let mut rules = rules();
-    rules.shields.radius = 0;
+    rules.shields.start.clear();
+    rules.pad.health = 10_000;
     let mut sim = sim_with(1, rules);
     let events = run(&mut sim, FALL_AT + 300);
     let (landed, pile, size) = events
@@ -537,22 +542,43 @@ fn slag_loses_its_rare_metal_as_it_cools_and_keeps_the_rest() {
             _ => None,
         })
         .unwrap();
-    let view = |sim: &Sim| {
-        let piles = sim.snapshot().piles;
-        piles.into_iter().find(|other| other.id == pile).unwrap()
-    };
-    let steps = landed + 300 - sim.step();
-    run(&mut sim, steps);
-    let half = view(&sim);
-    assert_eq!((half.rare_metal, half.heat_percent), (size * 5, 50));
-    let events = run(&mut sim, 300);
-    let cold = view(&sim);
-    assert_eq!((cold.rare_metal, cold.heat_percent), (0, 0));
-    assert_eq!(cold.metal, size * 10);
-    assert!(events.iter().any(|event| {
-        event.step == landed + 600
-            && matches!(event.kind, EventKind::SlagCooled { pile: which, .. } if which == pile)
-    }));
+    let mut drops = Vec::new();
+    for event in events.into_iter().chain(run(&mut sim, 600)) {
+        if let EventKind::SlagCooled {
+            pile: which,
+            heat,
+            rare_metal,
+            ..
+        } = event.kind
+            && which == pile
+        {
+            drops.push((event.step - landed, heat, rare_metal));
+        }
+    }
+    assert_eq!(drops, [(200, 2, 6 * size), (400, 1, 3 * size), (600, 0, 0)]);
+    let piles = sim.snapshot().piles;
+    let cold = piles.iter().find(|other| other.id == pile).unwrap();
+    assert_eq!((cold.heat, cold.heat_percent), (0, 0));
+    assert_eq!((cold.rare_metal, cold.metal), (0, size * 10));
+}
+
+#[test]
+fn fresh_slag_is_at_full_heat() {
+    let mut rules = rules();
+    rules.shields.start.clear();
+    let mut sim = sim_with(1, rules);
+    loop {
+        let events = kinds(sim.advance());
+        if events
+            .iter()
+            .any(|kind| matches!(kind, EventKind::SlagLanded { .. }))
+        {
+            break;
+        }
+    }
+    let pile = sim.snapshot().piles.pop().unwrap();
+    assert_eq!((pile.heat, pile.heat_percent), (3, 100));
+    assert_eq!(pile.rare_metal, pile.size * 9);
 }
 
 #[test]
@@ -602,7 +628,7 @@ fn each_shield_costs_more_and_protects_only_once_set_up() {
         }]
     );
     let after = sim.snapshot();
-    assert_eq!((after.metal, after.shield_metal_cost), (30, 20));
+    assert_eq!((after.metal, after.shield_metal_cost), (30, 70));
     let events = run(&mut sim, 150);
     assert!(events.contains(&Event {
         step: step + 150,
@@ -612,6 +638,203 @@ fn each_shield_costs_more_and_protects_only_once_set_up() {
             y: 8
         }
     }));
+}
+
+/// Every piece of slag is size 1, so shield damage is easy to add up.
+fn rules_with_small_slag(zones: u32) -> Rules {
+    let mut rules = rules_where_slag_hits_everything();
+    rules.falls.largest_size = 1;
+    rules.falls.first_zones = zones;
+    rules.falls.first_slag = zones;
+    rules.falls.extra_zones = 1;
+    rules.falls.extra_slag = 1;
+    rules.shields.radius = MAP_SIZE;
+    rules.shields.damage_per_size = 35;
+    rules
+}
+
+#[test]
+fn a_crew_still_walking_to_shelter_can_be_hurt() {
+    let mut rules = rules_where_slag_hits_everything();
+    rules.shields.start.clear();
+    rules.pad.health = 10_000;
+    rules.crews.speed_per_second = 1;
+    let mut sim = sim_with(1, rules);
+    give(&mut sim, Order::ShelterCrew { crew: 1 });
+    run(&mut sim, SALVAGE_AT);
+    assert_eq!(sim.snapshot().crews[0].health, 0);
+}
+
+#[test]
+fn a_repair_crew_follows_a_shield_that_moves() {
+    let mut rules = rules_with_small_slag(4);
+    rules.shields.health = 1000;
+    let mut sim = sim_with(1, rules);
+    give(&mut sim, Order::Gather { crew: 1, pile: 1 });
+    run(&mut sim, SALVAGE_AT);
+    let damaged = sim.snapshot().shields[0].health;
+    give(&mut sim, Order::RepairShield { crew: 1, shield: 1 });
+    run(&mut sim, 1);
+    let (shield, x, y) = (1, 9000, 9000);
+    give(&mut sim, Order::MoveShield { shield, x, y });
+    let events = kinds(run(&mut sim, CYCLE - SALVAGE_AT - 2));
+    let arrived = EventKind::CrewArrived {
+        crew: 1,
+        task: TaskKind::RepairShield,
+        x,
+        y,
+    };
+    assert!(events.contains(&arrived), "{events:?}");
+    assert!(sim.snapshot().shields[0].health > damaged);
+}
+
+#[test]
+fn a_hit_equal_to_what_a_shield_has_left_breaks_it() {
+    let mut rules = rules_with_small_slag(4);
+    rules.shields.health = 70;
+    let mut sim = sim_with(1, rules);
+    let hits: Vec<_> = kinds(run(&mut sim, SALVAGE_AT))
+        .into_iter()
+        .filter_map(|kind| match kind {
+            EventKind::ShieldHeld { health, .. } => Some(("held", health)),
+            EventKind::ShieldFailed { damage, .. } => Some(("failed", damage)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(hits, [("held", 35), ("failed", 35)]);
+}
+
+#[test]
+fn the_strongest_shield_takes_each_hit() {
+    let mut rules = rules_with_small_slag(4);
+    let second = rules.shields.start[0].clone();
+    rules.shields.start.push(second);
+    let mut sim = sim_with(1, rules);
+    let hit: Vec<_> = kinds(run(&mut sim, SALVAGE_AT))
+        .into_iter()
+        .filter_map(|kind| match kind {
+            EventKind::ShieldHeld { shield, .. } => Some(shield),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(hit, [1, 2, 1, 2]);
+}
+
+/// With 100 pieces in 9 steps, many land together.
+#[test]
+fn nothing_more_lands_once_the_pad_is_lost() {
+    let mut rules = rules_with_small_slag(100);
+    rules.phases.fall_seconds = 1;
+    rules.shields.start.clear();
+    rules.pad.health = 1;
+    let mut sim = sim_with(1, rules);
+    let events = run(&mut sim, SALVAGE_AT);
+    let landed = events
+        .iter()
+        .filter(|event| matches!(event.kind, EventKind::SlagLanded { .. }))
+        .count();
+    assert_eq!(landed, 1);
+    let last = &events.last().unwrap().kind;
+    assert!(matches!(last, EventKind::RunEnded { .. }));
+}
+
+#[test]
+fn a_shield_protects_from_the_step_it_is_ready_and_not_before() {
+    let mut rules = rules_with_small_slag(4);
+    rules.shields.setup_seconds = 1;
+    let first_hit = |moved_on: Option<u32>| {
+        let mut sim = sim_with(1, rules.clone());
+        loop {
+            if moved_on == Some(sim.step()) {
+                give(
+                    &mut sim,
+                    Order::MoveShield {
+                        shield: 1,
+                        x: 7,
+                        y: 7,
+                    },
+                );
+            }
+            for event in sim.advance() {
+                match event.kind {
+                    EventKind::ShieldHeld { .. } => return (event.step, true),
+                    EventKind::SlagLanded { .. } => return (event.step, false),
+                    _ => {}
+                }
+            }
+        }
+    };
+    let (step, _) = first_hit(None);
+    assert_eq!(first_hit(Some(step - 10)), (step, true));
+    assert_eq!(first_hit(Some(step - 9)), (step, false));
+}
+
+#[test]
+fn repeating_a_shield_order_does_not_start_its_setup_again() {
+    let mut sim = sim(1);
+    let order = Order::MoveShield {
+        shield: 1,
+        x: 5,
+        y: 5,
+    };
+    let first = give(&mut sim, order.clone());
+    run(&mut sim, 149);
+    assert_eq!(give(&mut sim, order), first);
+    let ready = EventKind::ShieldReady {
+        shield: 1,
+        x: 5,
+        y: 5,
+    };
+    assert_eq!(kinds(sim.advance()), [ready]);
+}
+
+/// The shield covers only the middle of the pad, so no slag hits it, but every blast reaches
+/// the pad.
+#[test]
+fn a_shield_that_saves_something_from_a_blast_says_so() {
+    let mut rules = rules();
+    rules.shields.radius = 0;
+    rules.falls.blast_radius_per_size = MAP_SIZE;
+    rules.crews.start[0].x = 0;
+    let mut sim = sim_with(1, rules);
+    let before = sim.snapshot();
+    let events = kinds(run(&mut sim, SALVAGE_AT));
+    let (x, y) = (before.pad.x, before.pad.y);
+    let mut saved = (0, 0);
+    for event in &events {
+        match *event {
+            EventKind::PadSaved {
+                shield: 1,
+                x: at_x,
+                y: at_y,
+                ..
+            } if (at_x, at_y) == (x, y) => saved.0 += 1,
+            EventKind::CrewSaved {
+                crew: 1, shield: 1, ..
+            } => saved.1 += 1,
+            _ => {}
+        }
+    }
+    assert_eq!(saved, (4, 4));
+    assert_eq!(sim.snapshot().pad, before.pad);
+}
+
+#[test]
+fn an_order_to_shelter_again_says_the_crew_is_there() {
+    let mut sim = sim(1);
+    give(&mut sim, Order::ShelterCrew { crew: 1 });
+    run(&mut sim, 100);
+    let answer = give(&mut sim, Order::ShelterCrew { crew: 1 });
+    assert!(matches!(
+        answer[..],
+        [
+            EventKind::CrewOrdered { .. },
+            EventKind::CrewArrived {
+                task: TaskKind::Shelter,
+                ..
+            }
+        ]
+    ));
 }
 
 #[test]
@@ -632,6 +855,7 @@ fn bad_content_is_named_in_the_error() {
         ("\"first_slag\": 8", "\"first_slag\": 3", "slag in fall 1"),
         ("\"extra_slag\": 2", "\"extra_slag\": 9", "slag in fall 2"),
         ("_percent\": 60", "_percent\": 101", "near_pad_percent"),
+        ("[9, 6, 3]", "[9, 9, 3]", "rare_metal_per_size"),
         ("\"metal_cost\": 60", "\"metal_cost\": 0", "metal_cost"),
     ] {
         let text = RULES.replace(from, to);
