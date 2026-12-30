@@ -1,0 +1,17 @@
+{
+  "file": "warning_started_10.wav",
+  "description": "TrackType: SFX, A huge ship's fog horn gives one long, deep blast across a wide open quarry. Massive, low, breathy brass tone, recorded from a distance, the echo rolls off the rock walls, realistic field recording, clean, high quality sound effect",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "seed": 410,
+  "settings": {
+    "steps": 8,
+    "cfg": 1.0,
+    "dit_precision": "w8a8",
+    "decoder": "same-l",
+    "decoder_precision": "w8a8",
+    "seconds": 6
+  },
+  "model_licence": "Stability AI Community License"
+}

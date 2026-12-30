@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Turn picked recordings into the sound effects in game/audio/effects/.
+
+Run: python3 art-source/audio/prepare_effects.py <folder with the picked recordings> [name ...]
+Needs numpy and ffmpeg. The recordings are not in the repository, because they are large. Each
+has a record in art-source/audio/records/ with the description and seed that made it.
+"""
+
+import shutil
+import subprocess
+import sys
+import wave
+from pathlib import Path
+
+import numpy as np
+
+from synth import RATE, band, fade, loudness
+
+ROOT = Path(__file__).resolve().parents[2]
+OUT = ROOT / "game" / "audio" / "effects"
+RECORDS = Path(__file__).resolve().parent / "records"
+
+## For each effect: how loud it is in dB, then the takes that were picked. The game chooses
+## between them at random. This table sets the whole mix, so change levels here and nowhere else.
+EFFECTS: dict[str, tuple[float, list[int]]] = {
+    "slag_landed_large": (-11, [1, 7]),
+    "metal_gathered": (-28, [1]),
+    "warning_started": (-14, [10]),
+}
+## A recording starts where it first comes this close to its peak, less a few milliseconds.
+START = 0.03
+LEAD = 0.004
+## It ends where nothing louder than this follows.
+END = 0.002
+
+
+def read(path: Path) -> np.ndarray:
+    raw = subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", str(path), "-ac", "1", "-ar", str(RATE), "-f", "f32le", "-"],
+        check=True, capture_output=True).stdout
+    return np.frombuffer(raw, "<f4").astype(float)
+
+
+def prepare(signal: np.ndarray, level: float) -> np.ndarray:
+    """Cuts the silence around a sound, so that it starts with its event, and sets how loud it is."""
+    # Nothing plays the lowest rumble, but it would push the music down in the limiter.
+    signal = band(signal, 35)
+    size = np.abs(signal) / np.max(np.abs(signal))
+    start = max(0, int(np.argmax(size > START)) - int(LEAD * RATE))
+    end = len(size) - int(np.argmax(size[::-1] > END))
+    signal = fade(signal[start:end], end=0.08)
+    signal = signal * 10 ** ((level - loudness(signal)) / 20)
+    # Round off peaks above -1 dB instead of cutting them.
+    return signal if np.max(np.abs(signal)) < 0.89 else 0.89 * np.tanh(signal / 0.89)
+
+
+def main(folder: Path, names: list[str]) -> None:
+    RECORDS.mkdir(exist_ok=True)
+    for name in names or EFFECTS:
+        level, takes = EFFECTS[name]
+        # Godot's .import files stay beside the versions that stay, because they hold their ids.
+        for old in OUT.glob(f"{name}_[0-9]*.wav*"):
+            if int(old.name.split(".")[0].rsplit("_", 1)[1]) > len(takes):
+                old.unlink()
+        for version, take in enumerate(takes, 1):
+            samples = np.round(prepare(read(folder / f"{name}_{take}.wav"), level) * 32767).astype("<i2")
+            with wave.open(str(OUT / f"{name}_{version}.wav"), "wb") as file:
+                file.setnchannels(1)
+                file.setsampwidth(2)
+                file.setframerate(RATE)
+                file.writeframes(samples.tobytes())
+            shutil.copyfile(folder / f"{name}_{take}.json", RECORDS / f"{name}_{take}.json")
+            print(f"{name}_{version}: take {take}, {len(samples) / RATE:.2f} s")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
+    main(Path(sys.argv[1]), sys.argv[2:])
