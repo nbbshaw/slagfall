@@ -16,6 +16,7 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 python3 tools/check_credits.py
+python3 builds/build_library.py
 godot --headless --path game --import
 godot --headless --path game --script ../tools/check_scripts.gd
 ```

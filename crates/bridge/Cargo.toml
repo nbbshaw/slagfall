@@ -1,0 +1,19 @@
+[package]
+name = "slagfall-bridge"
+description = "The library that Godot loads. Connects the simulation and planet crates to the game."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+name = "slagfall"
+crate-type = ["cdylib"]
+
+[dependencies]
+# API level 4.7 is the newest this crate knows. Godot 4.8 loads it.
+godot = { version = "0.5.6", features = ["api-4-7"] }
+
+[lints]
+workspace = true
