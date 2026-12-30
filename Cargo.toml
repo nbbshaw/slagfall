@@ -9,5 +9,9 @@ license = "MPL-2.0"
 repository = "https://github.com/nbbshaw/slagfall"
 publish = false
 
+# One unit makes the library the same on every build, as F-Droid requires. It is also smaller.
+[profile.release]
+codegen-units = 1
+
 [workspace.lints.rust]
 unsafe_code = "deny"
