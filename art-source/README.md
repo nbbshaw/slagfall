@@ -164,17 +164,22 @@ godot --headless --path game --script ../art-source/audio/check_sound.gd
 
 ### Places
 
-`audio/make_places.py` makes the background loops, and `game/audio/place_sound.gd` plays them from the snapshot. They are quieter than the music and have their own bus, `Places`.
+`audio/make_places.py` makes the background sounds, and `game/audio/place_sound.gd` plays them from the snapshot. They are quieter than the music and have their own bus, `Places`.
 
-| Loop | Heard |
+| Sound | Heard |
 | --- | --- |
-| `wind_open` | Everywhere, all the time |
-| `wind_canyon` | Instead of the open wind, as `enclosed` goes from 0 to 1. Nothing sets it until the game draws canyons |
-| `pad_hum` | At the pad, when the camera is close |
-| `pad_hum_hurt` | Instead of the hum, while the pad has a third of its health or less |
-| `work_gather`, `work_repair` | Where a crew is at work, when the camera is close. Silent while paused |
+| `wind_*` | Everywhere, all the time. Each kind of land has its own, chosen with `PlaceSound.land`. It stays `open` until the game draws the planet's land |
+| `pad_hum`, `pad_hum_hurt` | At the pad. It is hurt with a third of its health or less |
+| `work_gather`, `work_repair` | Where a crew is at work. Silent while paused |
+| `shield_hum` | At a shield that protects now. Silence means that it does not |
+| `slag_hot` | At slag that still holds rare metal, quieter at each step of heat |
+| `far_*` | Now and then, far off, and only in a calm |
 
+- Everything but the wind and the far sounds gets louder as the camera comes closer. Only the closest few of each kind play.
+- Each sound has several versions, and the game picks between them. The wind and the pad also change slowly to another version every minute or so. To add a version, add a line to `LOOPS` or raise a count in `FAR`.
 - A loop holds only steady sound. Separate hits belong to events in `game_sound.gd`, or the two sound like a mistake.
+- A far sound must never resemble an event, so none is a thud, a horn, a voice or a clear struck note.
+- Keep the wind a little lonely. Warmth belongs to the pad and to crews.
 - After a change, import the project and run `godot --headless --path game --script ../art-source/audio/check_places.gd`.
 
 ### Music
