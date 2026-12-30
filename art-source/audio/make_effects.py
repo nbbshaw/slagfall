@@ -23,11 +23,14 @@ OUT = Path(__file__).resolve().parents[2] / "game" / "audio" / "effects"
 # instant of a crack. Everything after that is made of notes: stone, metal, glass or a voice.
 
 def stones(rng, count, first, spread, low, high, length):
-    """Loose stones knocking together. Each is a short dull note, not a burst of noise."""
+    """Loose stones knocking together. Each is a short dull note, not a burst of noise.
+
+    Keep them well below the pitch of metal_gathered, or a player counting pickups counts stones too.
+    """
     parts = []
     for _ in range(count):
         f = rng.uniform(low, high)
-        knock = struck(0.12, [(f, 1, 45), (f * 1.58, 0.6, 60), (f * 2.71, 0.3, 90)])
+        knock = struck(0.12, [(f, 1, 45), (f * 1.58, 0.4, 60), (f * 2.71, 0.06, 90)])
         parts.append((first + rng.exponential(spread), rng.uniform(0.15, 0.6), knock))
     return place(parts, length)
 
@@ -41,7 +44,7 @@ def slag_landed(rng, size):
     boulder = struck(length, [(base * r, a, d + 3 - size) for r, a, d in
                               [(1, 1, 5), (1.47, 0.9, 6), (2.09, 0.8, 7), (2.96, 0.6, 9), (4.3, 0.45, 13), (6.2, 0.3, 19)]])
     crack = band(rng.standard_normal(seconds(length)), 400, 3000) * decay(length, 75)
-    settle = stones(rng, 9 * size, 0.12, 0.16 * size, 350, 1300, length)
+    settle = stones(rng, 9 * size, 0.12, 0.16 * size, 180, 480, length)
     return room(drive(1.1 * thump + 0.8 * boulder, 2.5) + 0.5 * crack + 0.45 * settle, rng, 0.35, 0.5 + 0.4 * size, 1800)
 
 
@@ -221,7 +224,7 @@ def pad_damaged(rng):
     bent = struck(length, [(143, 1, 3), (231, 0.9, 3.5), (377, 0.8, 5), (592, 0.6, 6), (931, 0.5, 9), (1510, 0.3, 14)])
     groan = band(saw(glide(310, 170, length, 3), length, 12), 150, 1500) * decay(length, 4)
     crack = band(rng.standard_normal(seconds(length)), 300, 3000) * decay(length, 70)
-    pieces = stones(rng, 10, 0.2, 0.25, 700, 2200, length)
+    pieces = stones(rng, 10, 0.2, 0.25, 220, 520, length)
     return room(hit + 0.8 * bent + 0.3 * groan + 0.5 * crack + 0.4 * pieces, rng, 0.3, 0.9, 2200)
 
 
