@@ -10,6 +10,7 @@
 [ext_resource type="PackedScene" path="res://scenes/region/pace_bar.tscn" id="pace_bar"]
 [ext_resource type="PackedScene" path="res://scenes/region/setup_panel.tscn" id="setup_panel"]
 [ext_resource type="PackedScene" path="res://scenes/accessibility/target_list.tscn" id="target_list"]
+[ext_resource type="PackedScene" path="res://scenes/hints/hint_panel.tscn" id="hint_panel"]
 
 [node name="Hud" type="CanvasLayer"]
 script = ExtResource("hud")
@@ -65,6 +66,17 @@ size_flags_vertical = 3
 mouse_filter = 2
 
 [node name="NoticePanel" parent="SafeArea/Rows/Gap" instance=ExtResource("notice_panel")]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 0
+
+[node name="HintPanel" parent="SafeArea/Rows/Gap" instance=ExtResource("hint_panel")]
 unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 7

@@ -14,6 +14,7 @@ const LEAST_TOP := 48.0
 
 @onready var status: StatusPanel = %StatusPanel
 @onready var notice: NoticePanel = %NoticePanel
+@onready var hint: HintPanel = %HintPanel
 @onready var report: ReportPanel = %ReportPanel
 @onready var orders: OrderBar = %OrderBar
 @onready var pace: PaceBar = %PaceBar
@@ -47,6 +48,7 @@ func _ready() -> void:
 	for part: Control in [_order_scroll, _controls, notice]:
 		part.minimum_size_changed.connect(_share_height)
 		part.visibility_changed.connect(_share_height)
+	hint.changed.connect(_share_height)
 	get_viewport().size_changed.connect(_share_height)
 	report.visibility_changed.connect(func() -> void: _top.reveal(report))
 	_share_height()
@@ -88,7 +90,23 @@ func _share_height() -> void:
 	# A message lies over the map. Panels that would reach under it end above it instead.
 	if notice.visible:
 		left -= notice.get_combined_minimum_size().y
-	_top.limit = maxf(left - gaps * _rows.get_theme_constant(&"separation"), LEAST_TOP)
+	left -= gaps * _rows.get_theme_constant(&"separation")
+	left -= _place_hint(left - LEAST_TOP)
+	_top.limit = maxf(left, LEAST_TOP)
+
+
+## A hint stands above any message. Without room for both, the message stays and the hint
+## waits. Returns the height that the hint takes.
+func _place_hint(room: float) -> float:
+	var gap := _rows.get_theme_constant(&"separation")
+	var height := hint.get_combined_minimum_size().y + gap
+	hint.visible = hint.has_hint() and height <= room
+	if not hint.visible:
+		return 0.0
+	hint.reset_size()
+	hint.offset_bottom = -(notice.get_combined_minimum_size().y + gap) if notice.visible else 0.0
+	hint.offset_top = hint.offset_bottom - hint.get_combined_minimum_size().y
+	return height
 
 
 ## The parts of the screen where panels hide the map. Messages do not count, because they go.
@@ -124,6 +142,7 @@ func _share_screen() -> void:
 ## these stay quiet meanwhile.
 func _choose_reader() -> void:
 	notice.read_out(not targets.visible)
+	hint.read_out(not targets.visible)
 	report.read_out(not targets.visible)
 
 
