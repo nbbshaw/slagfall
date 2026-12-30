@@ -21,6 +21,7 @@ mod pad;
 mod paths;
 mod people;
 mod point;
+pub mod production;
 mod random;
 mod replay;
 mod rules;
