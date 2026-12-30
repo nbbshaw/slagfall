@@ -114,8 +114,8 @@ pub(crate) struct CompanyRules {
     pub(crate) most: i32,
     pub(crate) rare_metal_for_a_point: u32,
     pub(crate) falls_between_claims: u32,
-    /// The lowest trust at which it offers a deal. Below this it guards its border.
-    pub(crate) deals_from_trust: i32,
+    /// The lowest trust at which it bids or offers a deal. Below this it guards its border.
+    pub(crate) trades_from_trust: i32,
 }
 
 /// The trust of a company that neither likes nor dislikes the player.
@@ -142,10 +142,10 @@ impl Situation {
             Move::ClaimRegion => self
                 .falls_since_claim
                 .is_none_or(|falls| falls >= rules.falls_between_claims),
-            Move::BidForRareMetal => self.can_bid,
-            Move::OfferDeal => self.trust >= rules.deals_from_trust,
+            Move::BidForRareMetal => self.can_bid && self.trust >= rules.trades_from_trust,
+            Move::OfferDeal => self.trust >= rules.trades_from_trust,
             Move::AskForHelp => self.hit_by_fall,
-            Move::GuardBorder => self.trust < rules.deals_from_trust,
+            Move::GuardBorder => self.trust < rules.trades_from_trust,
             Move::CourtColony => self.want == Want::People && self.colony_would_listen,
         }
     }
@@ -235,7 +235,7 @@ mod tests {
         most: 3,
         rare_metal_for_a_point: 10,
         falls_between_claims: 4,
-        deals_from_trust: 4,
+        trades_from_trust: 4,
     };
 
     fn stranger(want: Want) -> Situation {
@@ -316,7 +316,7 @@ mod tests {
 
     #[test]
     fn a_fighter_is_guarded_against() {
-        for want in [Want::Land, Want::People] {
+        for want in [Want::Metal, Want::Land, Want::People] {
             let fighter = Situation {
                 trust: 1,
                 ..stranger(want)
