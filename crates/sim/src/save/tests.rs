@@ -216,6 +216,46 @@ fn a_question_that_does_not_fit_the_moment_is_refused() {
 }
 
 #[test]
+fn a_save_with_impossible_cracked_slag_is_refused() {
+    let recording = |wanted: &str| {
+        let (_, text) = RECORDINGS.iter().find(|(name, _)| *name == wanted).unwrap();
+        Replay::from_json(text).unwrap()
+    };
+    let accepts = |save: &Value, cracked: &[u32]| {
+        let mut save = save.clone();
+        save["weather"]["state"]["cracked"] = cracked.into();
+        match load(&with_header(&save.to_string(), BUILD)) {
+            Ok(_) => true,
+            Err(LoadError::Damaged(_)) => false,
+            Err(why) => panic!("{why}"),
+        }
+    };
+    let mut seen = None;
+    let watched = recording("cold_snap.json").watch(|sim, _| {
+        if sim.weather.cracked_piles().len() > 1 {
+            seen.get_or_insert_with(|| (body(sim), sim.weather.cracked_piles().to_vec()));
+        }
+    });
+    watched.unwrap();
+    let (save, piles) = seen.unwrap();
+    assert!(accepts(&save, &piles) && accepts(&save, &piles[..1]) && accepts(&save, &[]));
+    assert!(!accepts(&save, &[piles[0], piles[0]]) && !accepts(&save, &[piles[1], piles[0]]));
+    assert!(!accepts(&save, &[1]), "pile 1 is no slag");
+    assert!(!accepts(&save, &[1_000]), "there is no such pile");
+
+    // In a run that only has fog, no slag can have cracked.
+    let mut last = None;
+    let watched = recording("weather.json").watch(|sim, _| {
+        if let Some(slag) = sim.salvage.piles.iter().find(|pile| pile.size > 0) {
+            last = Some((body(sim), slag.id));
+        }
+    });
+    watched.unwrap();
+    let (save, slag) = last.unwrap();
+    assert!(accepts(&save, &[]) && !accepts(&save, &[slag]));
+}
+
+#[test]
 fn a_save_with_impossible_warnings_about_fog_is_refused() {
     let (_, text) = RECORDINGS
         .iter()

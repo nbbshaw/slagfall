@@ -7,10 +7,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use shipped::{content, shipped_rules};
 use slagfall_sim::{
-    BuildingEvent, BuildingKind, BuildingOrder, BuildingRules, Command, CrewSight, Event,
-    EventKind, FogRules, Land, MAP_SIZE, Order, Outcome, PeopleRules, Phase, Price, Question,
-    QuestionEvent, QuestionOrder, QuestionRules, RefusedReason, Rules, ScoutingEvent,
-    ScoutingRules, Sim, Snapshot, WeatherEvent, WeatherRules,
+    BuildingEvent, BuildingKind, BuildingOrder, BuildingRules, ColdRules, Command, CrewSight,
+    Event, EventKind, FogRules, Land, MAP_SIZE, Order, Outcome, PeopleRules, Phase, Price,
+    Question, QuestionEvent, QuestionOrder, QuestionRules, RefusedReason, RegionWeather, Rules,
+    ScoutingEvent, ScoutingRules, Sim, Snapshot, WeatherEvent, WeatherKind, WeatherRules,
 };
 
 const RUNS: u64 = 24;
@@ -170,6 +170,7 @@ struct Reached {
     buildings_removed: u32,
     fogs: u32,
     downed_by_fog: u32,
+    cracked_and_gathered: u32,
     rules_chosen: u32,
     audits_failed: u32,
 }
@@ -226,9 +227,18 @@ fn easier(mut rules: Rules) -> Rules {
         first_fall: 2,
         falls_between: 1,
         chance_percent: 80,
+        regions: RegionWeather {
+            flat: vec![WeatherKind::AcidFog, WeatherKind::ColdSnap],
+            canyon: vec![WeatherKind::ColdSnap, WeatherKind::AcidFog],
+            ..RegionWeather::default()
+        },
         acid_fog: FogRules {
             crew_damage_per_second: 3,
             crew_warned_at_seconds: 15,
+        },
+        cold_snap: ColdRules {
+            cools_times_faster: 2,
+            gathered_times_faster: 2,
         },
     });
     rules
@@ -510,6 +520,14 @@ fn play(seed: u64, reached: &mut Reached) {
             .zip(&after.crews)
             .filter(|(was, is)| was.health == 0 && is.health > 0)
             .count() as u32;
+        let cracked = before.piles.iter().filter(|pile| pile.cracked);
+        reached.cracked_and_gathered += cracked
+            .filter(|pile| {
+                events.iter().any(|event| {
+                    matches!(event.kind, EventKind::MetalGathered { pile: id, .. } if id == pile.id)
+                })
+            })
+            .count() as u32;
         before = after;
     }
     reached.shields_built += before.shields.len() - rules.shields.start.len();
@@ -548,6 +566,7 @@ fn random_orders_never_break_a_run() {
             && reached.buildings_removed > 0
             && reached.fogs > 0
             && reached.downed_by_fog > 0
+            && reached.cracked_and_gathered > 0
             && reached.rules_chosen > 0
             && reached.audits_failed > 0,
         "the runs no longer reach everything: {reached:?}"

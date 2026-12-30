@@ -1,7 +1,7 @@
 {
   "seed": 61,
   "steps": 800,
-  "checksum": "d966d07006ebbac1",
+  "checksum": "2e377735e9b66b00",
   "rules": {
     "phases": {
       "calm_seconds": [4],
@@ -96,9 +96,22 @@
       "first_fall": 3,
       "falls_between": 2,
       "chance_percent": 100,
+      "regions": {
+        "flat": ["acid_fog"],
+        "glass_desert": [],
+        "slag_sea": [],
+        "fungus_forest": [],
+        "polar_ice": [],
+        "canyon": [],
+        "megastructure": []
+      },
       "acid_fog": {
         "crew_damage_per_second": 3,
         "crew_warned_at_seconds": 30
+      },
+      "cold_snap": {
+        "cools_times_faster": 2,
+        "gathered_times_faster": 2
       }
     }
   },

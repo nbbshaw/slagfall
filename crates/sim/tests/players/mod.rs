@@ -6,7 +6,7 @@ pub mod report;
 use slagfall_planet::Region;
 use slagfall_sim::{
     Command, Cover, CrewView, Event, EventKind, Order, Outcome, Phase, PileView, Rules, ShieldView,
-    Sim, Snapshot, TaskKind, ZoneView,
+    Sim, Snapshot, TaskKind, WeatherEffect, ZoneView,
 };
 
 /// When a player sends crews to the shelter. Sizes are the smallest forecast size that counts.
@@ -327,6 +327,12 @@ fn flees_weather(now: &Snapshot, crew: &CrewView, rules: &Rules) -> bool {
     let Some(weather) = now.weather.as_ref().filter(|weather| weather.is_here) else {
         return false;
     };
+    let WeatherEffect::AcidFog {
+        crew_damage_per_second: damage,
+    } = weather.effect
+    else {
+        return false;
+    };
     if crew.task == TaskKind::Shelter {
         return crew.health < crew.max_health * 3 / 4;
     }
@@ -340,7 +346,7 @@ fn flees_weather(now: &Snapshot, crew: &CrewView, rules: &Rules) -> bool {
     }
     let (x, y) = (i64::from(crew.x - now.pad.x), i64::from(crew.y - now.pad.y));
     let walk = (x * x + y * y).isqrt() as u32 / rules.crews.speed_per_second as u32;
-    crew.health <= (walk + 5) * weather.crew_damage_per_second
+    crew.health <= (walk + 5) * damage
 }
 
 fn shelters(plan: Plan, now: &Snapshot, crew: &CrewView) -> bool {

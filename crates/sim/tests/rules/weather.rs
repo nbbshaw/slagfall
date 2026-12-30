@@ -1,11 +1,16 @@
 use super::people::with_people;
 use super::*;
-use slagfall_sim::{FogRules, Land, WeatherEvent, WeatherKind, WeatherRules, WeatherView};
+use slagfall_planet::{Planet, PlanetSize, RegionKind};
+use slagfall_sim::{
+    ColdRules, FogRules, Land, PileView, RegionWeather, WeatherEffect, WeatherEvent, WeatherKind,
+    WeatherRules, WeatherView,
+};
 
 const FOG: WeatherKind = WeatherKind::AcidFog;
+const COLD: WeatherKind = WeatherKind::ColdSnap;
 
 /// Fog in falls 3 and 6. Slag does no harm, so whatever a crew loses, it loses to the fog.
-fn rules_with_fog() -> Rules {
+pub fn rules_with_fog() -> Rules {
     let mut rules = rules();
     rules.crews.damage_per_size = 0;
     rules.pad.damage_per_size = 0;
@@ -13,9 +18,17 @@ fn rules_with_fog() -> Rules {
         first_fall: 3,
         falls_between: 2,
         chance_percent: 100,
+        regions: RegionWeather {
+            flat: vec![FOG],
+            ..RegionWeather::default()
+        },
         acid_fog: FogRules {
             crew_damage_per_second: 3,
             crew_warned_at_seconds: 15,
+        },
+        cold_snap: ColdRules {
+            cools_times_faster: 2,
+            gathered_times_faster: 2,
         },
     });
     rules
@@ -87,10 +100,11 @@ fn the_snapshot_tells_of_weather_from_its_forecast_to_its_end() {
     let mut sim = sim_with(1, rules_with_fog());
     let view = |is_here| {
         Some(WeatherView {
-            kind: FOG,
             fall: 3,
             is_here,
-            crew_damage_per_second: 3,
+            effect: WeatherEffect::AcidFog {
+                crew_damage_per_second: 3,
+            },
         })
     };
     run(&mut sim, CYCLE - 1);
@@ -432,4 +446,208 @@ fn a_crew_lost_to_fog_does_not_make_the_next_calm_longer() {
         _ => None,
     });
     assert_eq!(calm_ends, Some(3 * CYCLE + WARNING_AT));
+}
+
+/// A cold snap in falls 3 and 6. No shields, so that all slag lands.
+fn rules_with_cold() -> Rules {
+    let mut rules = rules_with_fog();
+    rules.weather.as_mut().unwrap().regions.flat = vec![COLD];
+    rules.shields.start.clear();
+    rules
+}
+
+/// The slag that lands in one fall, as it lies there on the step after each piece comes down.
+fn slag_of(sim: &mut Sim, fall: u32) -> Vec<(u32, PileView)> {
+    run(sim, (fall - 1) * CYCLE + FALL_AT - sim.step());
+    let mut found = Vec::new();
+    while sim.snapshot().phase == Phase::Fall {
+        for event in sim.advance() {
+            if let EventKind::SlagLanded { pile, .. } = event.kind {
+                let piles = sim.snapshot().piles;
+                let pile = piles.into_iter().find(|other| other.id == pile).unwrap();
+                found.push((event.step, pile));
+            }
+        }
+    }
+    found
+}
+
+#[test]
+fn slag_that_lands_in_a_cold_snap_cools_twice_as_fast() {
+    let mut sim = sim_with(1, rules_with_cold());
+    for (fall, cracked, length) in [(2, false, 200), (3, true, 100), (4, false, 200)] {
+        let slag = slag_of(&mut sim, fall);
+        assert!(!slag.is_empty());
+        for (landed, pile) in slag {
+            assert_eq!(pile.cracked, cracked);
+            assert_eq!(pile.cools_at_step, Some(landed + length));
+            assert_eq!((pile.heat, pile.heat_percent), (3, 100));
+        }
+    }
+}
+
+#[test]
+fn cracked_slag_loses_its_rare_metal_when_the_snapshot_said() {
+    let mut sim = sim_with(1, rules_with_cold());
+    let (landed, pile) = slag_of(&mut sim, 3)[0].clone();
+    // Too few steps are left for the first drops, so play them again.
+    let mut sim = sim_with(1, rules_with_cold());
+    run(&mut sim, landed);
+    let events = run(&mut sim, 400);
+    let drops: Vec<_> = events
+        .iter()
+        .filter_map(|event| match event.kind {
+            EventKind::SlagCooled {
+                pile: which,
+                heat,
+                rare_metal,
+                ..
+            } if which == pile.id => Some((event.step - landed, heat, rare_metal)),
+            _ => None,
+        })
+        .collect();
+    let size = pile.size;
+    assert_eq!(drops, [(100, 2, 6 * size), (200, 1, 3 * size), (300, 0, 0)]);
+}
+
+#[test]
+fn cracked_slag_is_gathered_twice_as_fast_for_as_long_as_it_lies_there() {
+    let mut rules = rules_with_cold();
+    // So long that it is still there in the calm.
+    rules.salvage.metal_per_size = 1_000;
+    let mut sim = sim_with(1, rules);
+    let warm = slag_of(&mut sim, 2)[0].1.clone();
+    let cracked = slag_of(&mut sim, 3)[0].1.clone();
+    let left = 3 * CYCLE - sim.step();
+    run(&mut sim, left);
+    assert_eq!(sim.snapshot().weather, None, "the cold has passed");
+    let mut gathered = |pile: &PileView| {
+        let (id, crew) = (pile.id, 1);
+        give(&mut sim, move_crew(crew, pile.x, pile.y));
+        run(&mut sim, 600);
+        give(&mut sim, Order::Gather { crew, pile: id });
+        let left = |sim: &Sim| {
+            let piles = sim.snapshot().piles;
+            piles.iter().find(|other| other.id == id).unwrap().metal
+        };
+        let before = left(&sim);
+        run(&mut sim, 100);
+        before - left(&sim)
+    };
+    assert_eq!((gathered(&warm), gathered(&cracked)), (10, 20));
+}
+
+#[test]
+fn a_run_can_be_saved_with_cracked_slag() {
+    let mut rules = rules_with_cold();
+    rules.salvage.metal_per_size = 1;
+    let mut sim = sim_with(1, rules);
+    let pile = slag_of(&mut sim, 3)[0].1.clone();
+    give(
+        &mut sim,
+        Order::Gather {
+            crew: 1,
+            pile: pile.id,
+        },
+    );
+    let mut emptied = false;
+    for _ in 0..600 {
+        let events = sim.advance();
+        emptied |= events.iter().any(|event| {
+            matches!(
+                event.kind,
+                EventKind::CrewFinished {
+                    reason: FinishedReason::PileEmpty,
+                    ..
+                }
+            )
+        });
+        let (loaded, _) = Sim::load(&sim.save("test", Land::Flat), "test")
+            .unwrap_or_else(|why| panic!("step {}: {why}", sim.step()));
+        assert_eq!(loaded.checksum(), sim.checksum());
+        assert_eq!(loaded.snapshot(), sim.snapshot());
+    }
+    assert!(emptied);
+}
+
+#[test]
+fn a_cold_snap_harms_no_crew() {
+    let mut sim = sim_with(1, rules_with_cold());
+    run(&mut sim, 3 * CYCLE);
+    let snapshot = sim.snapshot();
+    assert!(
+        snapshot
+            .crews
+            .iter()
+            .all(|crew| crew.health == crew.max_health)
+    );
+}
+
+/// The kinds of weather that fall 2 has on this land, over many seeds.
+fn kinds_on(region: &Region, regions: &RegionWeather) -> Vec<WeatherKind> {
+    let mut rules = rules_with_fog();
+    let weather = rules.weather.as_mut().unwrap();
+    weather.first_fall = 2;
+    weather.regions = regions.clone();
+    let mut found = Vec::new();
+    for seed in 0..20 {
+        let sim = Sim::new(seed, rules.clone(), region.clone()).unwrap();
+        let kind = sim.snapshot().weather.map(|weather| match weather.effect {
+            WeatherEffect::AcidFog { .. } => FOG,
+            WeatherEffect::ColdSnap { .. } => COLD,
+        });
+        if kind.is_some_and(|kind| !found.contains(&kind)) {
+            found.extend(kind);
+        }
+    }
+    found.sort_by_key(|&kind| kind as u8);
+    found
+}
+
+#[test]
+fn each_type_of_region_has_its_own_weather() {
+    let regions = RegionWeather {
+        flat: vec![FOG],
+        polar_ice: vec![COLD],
+        canyon: vec![FOG, COLD],
+        ..RegionWeather::default()
+    };
+    assert_eq!(kinds_on(&Region::flat(), &regions), [FOG]);
+    let planet = Planet::new(1, PlanetSize::ALL[0]);
+    let mut met = Vec::new();
+    for at in planet.size().regions() {
+        let region = planet.region(at).unwrap();
+        if met.contains(&region.kind()) {
+            continue;
+        }
+        met.push(region.kind());
+        let expected: &[WeatherKind] = match region.kind() {
+            RegionKind::PolarIce => &[COLD],
+            RegionKind::Canyon => &[FOG, COLD],
+            _ => &[],
+        };
+        assert_eq!(kinds_on(&region, &regions), expected, "{:?}", region.kind());
+    }
+    assert!(met.contains(&RegionKind::PolarIce), "{met:?}");
+}
+
+#[test]
+fn rules_that_give_a_region_too_much_weather_are_refused() {
+    for flat in [vec![FOG, FOG], vec![FOG, COLD, FOG]] {
+        let mut rules = rules_with_fog();
+        rules.weather.as_mut().unwrap().regions.flat = flat;
+        assert!(Sim::new(1, rules, Region::flat()).is_err());
+    }
+}
+
+/// `FORMATS.md` promises these.
+#[test]
+fn the_guide_shows_the_weather_of_each_kind() {
+    let guide = include_str!("../../FORMATS.md");
+    for rules in [rules_with_fog(), rules_with_cold()] {
+        let mut sim = sim_with(1, rules);
+        run(&mut sim, CYCLE);
+        let text = serde_json::to_string(&sim.snapshot().weather).unwrap();
+        assert!(guide.contains(&text), "{text}");
+    }
 }
