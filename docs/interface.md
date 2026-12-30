@@ -109,8 +109,7 @@ The first import of a fresh copy prints "Cannot open file" for each translation,
 - Players can double the text size, so nothing may rely on text staying short. Put buttons in a `WrapRow`, which wraps when the screen is too narrow. Put panels that can grow in a `FitScroll`, which scrolls only when they do not fit. Use `TextSize.wrap` for a label that is one line at the normal size. `test_large_text.gd` checks the region screen at 130% and 200% on phone sizes.
 - Everything that is read or pressed goes inside a `SafeArea`, which keeps it clear of cameras, notches and rounded corners. This holds for windows and lists that lie on top of a screen too. Backgrounds and the map fill the whole screen. `test_layout.gd` checks this with a pretend phone.
 - Short messages go to `Hud.notice`. It lies over the map and lets touches through. Never put something that comes and goes by itself where it moves a panel, because the player may be about to tap there.
-- Buttons are at least 48 by 48, and use the focus mode "Accessibility" so that a screen reader can reach them.
-- Words that appear by themselves, such as a message, need "Live" set to "Polite" under Accessibility, or a screen reader never says them. Never set it on words that change every second, and never let two labels say the same thing.
+- Buttons are at least 48 by 48, and use the focus mode "Accessibility", so that a button that was pressed does not take keys such as Space.
 - Keys are actions in the project settings, such as `pause` or `map_left`. Never read a key directly. For a new action, add it there and name it in `keys.csv` as `keys.action.<name>`. The key settings then list it by themselves. On the region screen, `region_keys.gd` answers it.
 - Ask `Motion.reduced` before anything moves, spreads or flashes.
 - Ask `FlashLimit.allow()` before anything brightens and fades. Say the same thing in words when it says no.
