@@ -25,6 +25,7 @@ var _piles: Dictionary[int, MeshInstance3D] = {}
 var _zones: Dictionary[int, Node3D] = {}
 var _craters := Node3D.new()
 var _pad: Node3D
+var _pad_top: Node3D
 var _pad_label: MapLabel
 var _step := -1
 var _crew_chosen := false
@@ -35,6 +36,8 @@ var _flashes := Node3D.new()
 var _glows: Dictionary[Vector2i, MeshInstance3D] = {}
 ## Draws landings, craters and piles instead of the plain shapes. Null while Looks.models is off.
 var _slag: SlagEffects
+## Shadows and glow on the ground. Null unless both Looks.models and Looks.land are on.
+var _light: RegionLight
 ## How far slag of size 1 does harm, in metres. Every size does harm that many times as far.
 var _blast_per_size := 0.0
 ## Gives the parts of the screen that lie under a panel or a button.
@@ -65,6 +68,8 @@ func draw(part_step: float) -> void:
 	_part_step = part_step
 	for crew: CrewShape in _crews.values():
 		crew.draw(part_step)
+	if _light != null:
+		_light.show_things(_standing_things())
 	_spread_labels()
 
 
@@ -95,6 +100,12 @@ func _standing_numbers() -> Array:
 			func(crew: CrewShape) -> MapLabel: return crew.number)
 
 
+## Draws shadows and glow into this run's land. Comes after `clear`.
+func light(ground: Ground, sun: DirectionalLight3D) -> void:
+	_light = RegionLight.new(ground, sun)
+	add_child(_light)
+
+
 ## Forgets everything drawn, for a new run.
 func clear() -> void:
 	var drawn: Array = _crews.values() + _shields.values() + _piles.values() + _zones.values()
@@ -112,6 +123,9 @@ func clear() -> void:
 	_glows.clear()
 	if _slag != null:
 		_slag.clear()
+	if _light != null:
+		_light.queue_free()
+		_light = null
 
 
 func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
@@ -137,6 +151,8 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 		_show_pile(pile)
 	if _slag != null:
 		_slag.show_piles(snapshot.piles)
+	if _light != null:
+		_light.show_piles(snapshot.piles, _slag.lump_meshes())
 	_match(_zones, snapshot.zones, "zone", _new_zone)
 	for zone: Dictionary in snapshot.zones:
 		_blast_per_size = zone.blast_radius / Ground.UNITS_PER_METRE / zone.likely_size
@@ -253,13 +269,26 @@ func _show_pad(pad: Dictionary) -> void:
 			var base := _new_slab(radius, 3.0)
 			base.position.y = -1.51
 			_pad.add_child(base)
-		_pad.add_child(_new_pad(radius))
+		_pad_top = _new_pad(radius)
+		_pad.add_child(_pad_top)
 		_pad_label = MapLabel.new("", 0.8)
 		# Below the middle, clear of a shield on the pad and of the crews in it.
 		_pad_label.home.y = -40.0
 		_pad.add_child(_pad_label)
 		add_child(_pad)
 	_pad_label.text = tr("screen.map.pad").format({"health": pad.health})
+
+
+## Everything but slag that throws a shadow, by a name of its own.
+func _standing_things() -> Dictionary[String, Node3D]:
+	var things: Dictionary[String, Node3D] = {}
+	if _pad != null:
+		things["pad"] = _pad_top
+	for id in _shields:
+		things["shield %d" % id] = _shields[id].stand
+	for id in _crews:
+		things["crew %d" % id] = _crews[id].figure()
+	return things
 
 
 func _new_pad(radius: float) -> Node3D:

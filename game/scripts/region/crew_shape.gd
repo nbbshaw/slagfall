@@ -55,6 +55,11 @@ func _init(crew: Dictionary) -> void:
 		add_child(_land_path)
 
 
+## The people without their badge and way, for their shadows.
+func figure() -> Node3D:
+	return _model if _model != null else _figure
+
+
 static func is_sheltered(crew: Dictionary) -> bool:
 	return crew.task == "shelter" and crew.health > 0 and crew.x == crew.target_x and crew.y == crew.target_y
 

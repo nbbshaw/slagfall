@@ -117,7 +117,7 @@ func _test_friendly_colours() -> void:
 	Palette.colour_blind_friendly = true
 	effects.show_piles([_pile(1)])
 	for heat: int in [0, 1]:
-		var material: StandardMaterial3D = effects._lumps[heat].multimesh.mesh.surface_get_material(0)
+		var material: ShaderMaterial = effects._lumps[heat].multimesh.mesh.surface_get_material(0)
 		_check(_has_colour(material, Palette.slag(heat)), "the pile at heat %d has its friendly colour" % heat)
 	var friendly_ring := SlagEffects._shape(&"shield_ring")
 	Palette.colour_blind_friendly = false
@@ -127,8 +127,9 @@ func _test_friendly_colours() -> void:
 	effects.free()
 
 
-func _has_colour(material: StandardMaterial3D, colour: Color) -> bool:
-	for texture: Texture2D in [material.albedo_texture, material.emission_texture]:
+func _has_colour(material: ShaderMaterial, colour: Color) -> bool:
+	for colours: StringName in [&"palette", &"glow"]:
+		var texture: Texture2D = material.get_shader_parameter(colours)
 		var image := texture.get_image()
 		for y in image.get_height():
 			for x in image.get_width():
