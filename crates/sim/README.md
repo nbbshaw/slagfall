@@ -34,3 +34,19 @@ Keep to your own files as far as you can, so that people can work side by side. 
 Then run `cargo run -p slagfall-sim --example update_recordings`. It works out the checksums again and updates the examples in `FORMATS.md`. Only recordings you meant to change should move.
 
 When two pull requests change the same recording, the second to merge takes in `main` and runs the command again. Never edit a checksum by hand.
+
+## Checking the balance
+
+`cargo run --release -p slagfall-sim --example balance` plays automatic players over 300 seeds and prints a report in Markdown: who survives, what they gather, which fall hurts them and why, and whether each choice in the game is worth making. It takes well under a minute.
+
+To try a change without editing `game/data/`, name the file and the number. The report then shows both sets of numbers side by side:
+
+```sh
+cargo run --release -p slagfall-sim --example balance -- phases.calm_seconds=100 pad.health=80
+```
+
+To change many numbers, copy `game/data/` to another folder, edit the copy and add `rules=path/to/folder`. The report ends with the rules it used.
+
+`seeds=1000` plays more seeds, `from=300` starts at another seed, and `land=generated` uses generated land. Once you have chosen a change, check it on seeds that you did not use to choose it.
+
+The players are in `tests/players/mod.rs`. A feature that gives the player a new choice needs a player who makes it in `JUDGES`, and a row in `CHOICES`, both in `report.rs`. The players are simple, so a surprising answer may come from how they play. They cannot say whether the game is fun.
