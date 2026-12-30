@@ -53,12 +53,12 @@ static func streak() -> ArrayMesh:
 
 
 ## A thin ring, 1 unit across its radius. It stays thin when it spreads.
-static func ring(colour: Color) -> ArrayMesh:
+static func ring(colour: Color, width := 0.03) -> ArrayMesh:
 	var tool := _start()
 	for side in 48:
 		var from := Vector3.RIGHT.rotated(Vector3.UP, TAU * side / 48.0)
 		var to := Vector3.RIGHT.rotated(Vector3.UP, TAU * (side + 1) / 48.0)
-		_quad(tool, from * 0.97, from, to, to * 0.97, colour)
+		_quad(tool, from * (1.0 - width), from, to, to * (1.0 - width), colour)
 	return _finish(tool, _painted())
 
 
