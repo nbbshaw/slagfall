@@ -56,6 +56,11 @@ func test_clear_of_cameras_and_corners() -> void:
 				await tree.process_frame
 			_check_clear(camera, "at %s%s" % [size, " with More open" if more else ""])
 		(_control("More") as Button).button_pressed = false
+		hud.targets.open()
+		for frame in 12:
+			await tree.process_frame
+		_check_clear(camera, "at %s with the map list open" % size)
+		hud.targets.close()
 	area.on_phone = false
 	area.clear_part = was_clear
 	area._fit_screen()
@@ -91,11 +96,11 @@ func _check_clear(camera: Rect2i, when: String) -> void:
 		if not part.is_visible_in_tree() or not (part is Button or part is LineEdit or part is PanelContainer):
 			continue
 		var rect := part.get_global_rect()
-		var parent := part.get_parent()
-		while parent != hud and parent is not FitScroll:
-			parent = parent.get_parent()
-		if parent is FitScroll:
-			rect = rect.intersection((parent as FitScroll).get_global_rect())
+		var around := part.get_parent()
+		while around is Control:
+			if around is ScrollContainer:
+				rect = rect.intersection((around as Control).get_global_rect())
+			around = around.get_parent()
 		# Scrolled out of view, because this phone is small.
 		if not rect.has_area():
 			continue
