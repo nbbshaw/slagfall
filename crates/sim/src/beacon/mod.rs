@@ -34,6 +34,8 @@ struct Standing {
     /// The zones it has called, nearest first. They are now one, which has the number of the
     /// first. Empty until the fall begins.
     called: Vec<u32>,
+    /// What they weigh together. Losing the pad drops them, and the view still tells.
+    called_size: u32,
 }
 
 impl Beacon {
@@ -51,6 +53,7 @@ impl Sim {
             standing: Some(Standing {
                 at,
                 called: Vec::new(),
+                called_size: 0,
             }),
         });
         self.say(EventKind::Beacon(BeaconEvent::BeaconPlaced {
@@ -191,6 +194,7 @@ impl Sim {
             standing: Some(Standing {
                 at,
                 called: zones.clone(),
+                called_size: size,
             }),
         });
         self.say(EventKind::Beacon(BeaconEvent::BeaconAnswered {
@@ -228,10 +232,11 @@ impl Sim {
         let rules = self.rules.beacon.as_ref()?;
         let standing = self.standing_beacon().map(|beacon| {
             let at = beacon.at;
-            let piece = self.zones.iter().find(|zone| self.is_called(zone.id));
-            let call = match piece {
-                Some(piece) => self.call(at, beacon.called.clone(), piece.size, piece.size),
-                None => self.expected(at, &self.zones_called_to(at)),
+            let call = if beacon.called.is_empty() {
+                self.expected(at, &self.zones_called_to(at))
+            } else {
+                let size = beacon.called_size;
+                self.call(at, beacon.called.clone(), size, size)
             };
             StandingBeacon {
                 x: at.x,
@@ -261,10 +266,15 @@ impl Sim {
                 && zone.centre == beacon.at
                 && zone.lands_at == beacon.at
                 && zone.likely_size == zone.size
+                && zone.size == beacon.called_size
         };
-        let called_fits = beacon.called.is_empty()
-            || self.clock.phase == Phase::Fall
-                && (self.clock.outcome.is_some() || self.zones.iter().any(its_own));
+        let called_fits = if beacon.called.is_empty() {
+            beacon.called_size == 0
+        } else {
+            self.clock.phase == Phase::Fall
+                && (1..=self.largest_slag()).contains(&beacon.called_size)
+                && (self.clock.outcome.is_some() || self.zones.iter().any(its_own))
+        };
         ensure(is_on_map(beacon.at) && called_fits, "the beacon")
     }
 

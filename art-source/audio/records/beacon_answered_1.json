@@ -1,18 +1,81 @@
 {
- "file": "beacon_answered_1.wav",
- "description": "TrackType: SFX, Several huge burning meteors roar past high overhead, deep rushing rumble bending and swerving together, growing then fading away, realistic movie sound effect, clean, high quality",
+ "file": "game/audio/effects/beacon_answered_1.wav",
+ "sha256": "2069c0ce5134387bf6e9f4d5f700132b1bbe6afa38e67277b1327cd8dbe03a59",
+ "made_from": "beacon_answered_mix2.wav",
+ "description": "Layered from takes made by the model",
  "model": "stable-audio-3-medium",
  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
- "seed": 1621,
  "settings": {
   "steps": 8,
   "cfg": 1.0,
   "dit_precision": "w8a8",
   "decoder": "same-l",
   "decoder_precision": "w8a8",
-  "seconds": 6
+  "seconds": 7
  },
  "model_licence": "Stability AI Community License",
- "edited": "cut to 0.04-4.04 s of the original, with a short fade at the end"
+ "layers": [
+  {
+   "take": "beacon_rock_part_1",
+   "seconds": [
+    0.75,
+    3
+   ],
+   "starts_at": 0,
+   "gain_db": -4,
+   "filters": "rubberband=pitch=1.25",
+   "description": "TrackType: SFX, A burning meteor whooshes past high in the sky, short fiery flyby with a falling doppler pitch, then silence, realistic sound effect, clean, high quality",
+   "seed": 1701
+  },
+  {
+   "take": "beacon_rock_part_3",
+   "seconds": [
+    0.9,
+    3.5
+   ],
+   "starts_at": 0.6,
+   "gain_db": -3,
+   "filters": "",
+   "description": "TrackType: SFX, A burning meteor whooshes past high in the sky, short fiery flyby with a falling doppler pitch, then silence, realistic sound effect, clean, high quality",
+   "seed": 1703
+  },
+  {
+   "take": "beacon_rock_part_4",
+   "seconds": [
+    0.3,
+    3
+   ],
+   "starts_at": 1.4,
+   "gain_db": -2,
+   "filters": "rubberband=pitch=0.9",
+   "description": "TrackType: SFX, A burning meteor whooshes past high in the sky, short fiery flyby with a falling doppler pitch, then silence, realistic sound effect, clean, high quality",
+   "seed": 1704
+  },
+  {
+   "take": "beacon_rock_part_3",
+   "seconds": [
+    0.7,
+    4
+   ],
+   "starts_at": 1.8,
+   "gain_db": 0,
+   "filters": "rubberband=pitch=0.7",
+   "description": "TrackType: SFX, A burning meteor whooshes past high in the sky, short fiery flyby with a falling doppler pitch, then silence, realistic sound effect, clean, high quality",
+   "seed": 1703
+  },
+  {
+   "take": "beacon_answered_9",
+   "seconds": [
+    0.5,
+    4
+   ],
+   "starts_at": 1.6,
+   "gain_db": -7,
+   "filters": "lowpass=f=500",
+   "description": "TrackType: SFX, A group of enormous burning rocks roars across the sky, layered deep rumbling passes one after another, bending in pitch and converging, realistic movie sound effect, clean, high quality",
+   "seed": 1629
+  }
+ ],
+ "edited": "3.91 s from 0.02 s on in beacon_answered_mix2.wav, made one channel, without the rumble below 35 Hz, set to its loudness in the game, with a short fade at the end"
 }

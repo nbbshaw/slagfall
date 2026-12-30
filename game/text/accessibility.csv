@@ -68,6 +68,9 @@ accessibility.setting.title,,Accessibility,Heading in the settings.
 accessibility.setting.text_size,,Text size,Above a row of buttons such as 130%.
 accessibility.setting.percent,,{percent}%,Button with a text size.
 accessibility.setting.text_size_is,,Text size {percent}%,Read out by a screen reader for the button with a text size.
+accessibility.setting.friendly_colours,,Colour-blind friendly colours,Switch. A screen reader reads this and says itself whether it is on.
+accessibility.setting.friendly_colours.on,,Colour-blind friendly colours: on,Switch.
+accessibility.setting.friendly_colours.off,,Colour-blind friendly colours: off,Switch.
 accessibility.setting.less_motion,,Less movement and flashing,Switch. A screen reader reads this and says itself whether it is on.
 accessibility.setting.less_motion.on,,Less movement and flashing: on,Switch.
 accessibility.setting.less_motion.off,,Less movement and flashing: off,Switch.

@@ -61,6 +61,12 @@ ICONS: dict[str, Shapes] = {
         ("SHIELD", "M2.5 27V18a13.5 13.5 0 0 1 27 0v9h-4V18a9.5 9.5 0 0 0-19 0v9z"),
         ("HULL", "M14 16h4l1.5 8h2.5v3H10v-3h2.5z"),
     ],
+    # Three wavy bars, as on the ground.
+    "acid_fog": [
+        ("FOG", "M8 6q4-3 8 0t8 0a2 2 0 0 1 0 4q-4 3-8 0t-8 0a2 2 0 0 1 0-4z"),
+        ("FOG", "M5 14q4-3 8 0t8 0a2 2 0 0 1 0 4q-4 3-8 0t-8 0a2 2 0 0 1 0-4z"),
+        ("FOG", "M10 22q4-3 8 0t8 0a2 2 0 0 1 0 4q-4 3-8 0t-8 0a2 2 0 0 1 0-4z"),
+    ],
     # The number is the simulation's heat, as in the slag models.
     "slag_heat_0": slag("RUST", 0),
     "slag_heat_1": slag("SLAG_DULL", 1),

@@ -291,6 +291,67 @@ fn a_second_order_moves_it_free() {
     }
 }
 
+/// Slag only moves between pieces, so a piece can only grow if one that was not called shrinks.
+#[test]
+fn the_largest_size_counts_only_slag_that_can_still_come_from_elsewhere() {
+    let mut held_back = 0;
+    for seed in 0..60 {
+        let mut rules = rules_with_beacon();
+        let largest = rules.falls.largest_size;
+        let beacon = rules.beacon.as_mut().unwrap();
+        (beacon.reach, beacon.hold) = (MAP_SIZE, 7);
+        let sim = warned(seed, rules);
+        let now = sim.snapshot();
+        for index in 0..now.zones.len() {
+            let (x, y) = zone_at(&now, index);
+            let call = sim.beacon_spot(x, y).unwrap().call;
+            let (called, left): (Vec<&ZoneView>, Vec<&ZoneView>) = now
+                .zones
+                .iter()
+                .partition(|zone| call.takes.contains(&zone.zone));
+            let grow = called.iter().filter(|zone| zone.likely_size < largest);
+            let shrink = left.iter().filter(|zone| zone.likely_size > 1);
+            let (grow, shrink) = (grow.count(), shrink.count());
+            assert_eq!(call.largest_size, call.size + grow.min(shrink) as u32);
+            held_back += u32::from(shrink < grow);
+        }
+    }
+    assert!(held_back > 0);
+}
+
+#[test]
+fn of_two_zones_as_near_as_each_other_the_lower_number_goes_first() {
+    let mut ties = 0;
+    for seed in 0..60 {
+        let sim = warned(seed, rules_with_beacon());
+        let zones = sim.snapshot().zones;
+        for (index, one) in zones.iter().enumerate() {
+            for other in &zones[index + 1..] {
+                // Places on the line where both are as far away.
+                let (dx, dy) = (other.x - one.x, other.y - one.y);
+                let (middle_x, middle_y) = ((one.x + other.x) / 2, (one.y + other.y) / 2);
+                let near = (-700..=700).filter(|_| dy != 0);
+                let spots = near.map(|step| (middle_x + step, middle_y - step * dx / dy));
+                let tie = spots
+                    .filter(|&(x, y)| (0..MAP_SIZE).contains(&x) && (0..MAP_SIZE).contains(&y))
+                    .find(|&at| {
+                        let far = squared((one.x, one.y), at);
+                        far == squared((other.x, other.y), at) && far <= 1500 * 1500
+                    });
+                let Some(at) = tie else { continue };
+                let takes = sim.beacon_spot(at.0, at.1).unwrap().call.takes;
+                assert_eq!(takes, should_take(&zones, at));
+                let place = |zone| takes.iter().position(|taken| *taken == zone);
+                if let (Some(first), Some(second)) = (place(one.zone), place(other.zone)) {
+                    assert!((one.zone < other.zone) == (first < second));
+                    ties += 1;
+                }
+            }
+        }
+    }
+    assert!(ties > 0);
+}
+
 #[test]
 fn a_beacon_that_calls_nothing_stays_for_the_next_fall() {
     let mut rules = rules_with_beacon();
@@ -455,12 +516,18 @@ fn a_run_that_ends_before_the_beacon_is_hit_can_be_saved() {
             &mut sim,
             place(zone_at(&now, seed as usize % now.zones.len())),
         );
+        run(&mut sim, FALL_AT - WARNING_AT);
+        let falling = standing(&sim).unwrap();
         while sim.outcome().is_none() {
             sim.advance();
         }
-        left_standing += u32::from(standing(&sim).is_some());
-        let events = sim.save("test", Land::Flat);
-        assert_eq!(Sim::load(&events, "test").unwrap().0, sim, "seed {seed}");
+        // It still says what it called, although that slag is gone.
+        if let Some(beacon) = standing(&sim) {
+            left_standing += 1;
+            assert_eq!(beacon, falling, "seed {seed}");
+        }
+        let saved = sim.save("test", Land::Flat);
+        assert_eq!(Sim::load(&saved, "test").unwrap().0, sim, "seed {seed}");
     }
     assert!(left_standing > 0);
 }
