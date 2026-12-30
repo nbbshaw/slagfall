@@ -21,9 +21,11 @@ var _replies: Array[String] = []
 ## Lets a test send any event.
 class FakeLink:
 	extends SimLink
+	## What the snapshot says besides the names of the crews.
+	var state := {}
 	func steps_per_second() -> int: return 10
 	func snapshot() -> Dictionary:
-		return {"crews": [{"id": 1, "name": "Anvil"}, {"id": 2, "name": "Bellows"}, {"id": 9, "name": "Tongs"}]}
+		return {"crews": [{"id": 1, "name": "Anvil"}, {"id": 2, "name": "Bellows"}, {"id": 9, "name": "Tongs"}]}.merged(state, true)
 	func hear(type: String, fields := {}) -> void:
 		event_received.emit({"type": type, "step": 100}.merged(fields, true))
 	func phase(name: String, fall: int) -> void:
@@ -54,6 +56,7 @@ func _initialize() -> void:
 	_test_claims()
 	_test_late_claims()
 	_test_run_end()
+	_test_continued_run()
 	_test_crew_replies()
 	await _test_replies_wait_while_paused()
 	_test_languages()
@@ -232,6 +235,37 @@ func _test_run_end() -> void:
 		_check(end[1] in _below.text, "the end replaces every other line: " + _below.text)
 
 
+func _test_continued_run() -> void:
+	for phase: String in ["fall", "salvage"]:
+		for fall: int in [1, 2]:
+			_continue_run(phase, fall)
+			_check(not _opening.visible, "a continued run does not open again")
+			if phase == "fall":
+				_sim.phase("salvage", fall)
+			_sim.phase("calm", fall + 1)
+			_check(not _above.visible and not _below.visible, "Tally claims nothing about a fall it half saw")
+			_sim.phase("warning", fall + 1)
+			_hurt_crew(1, 50)
+			_sim.phase("salvage", fall + 1)
+			_check(not _above.visible and _below.visible, "the next fall gets a claim, not a first report")
+
+	_continue_run("warning", 2)
+	_sim.hear("pad_damaged", {"zone": 1, "size": 1, "cover": "setting_up", "shield": 1})
+	_sim.phase("salvage", 2)
+	_check("was 4 s from ready" in _below.text, "a shield placed before the save is known: " + _below.text)
+	_continue_run("warning", 2)
+	_hurt_crew(1, 50, 2)
+	_sim.phase("salvage", 2)
+	_check("forecast was mine" in _below.text, "so is the forecast: " + _below.text)
+	_continue_run("calm", 2)
+	var recovered := _sim.hear.bind("crew_recovered", {"crew": 1, "rare_metal_paid": 30})
+	_check(_reply_to(recovered) == "Anvil's up. Where were we?", "so is a crew that was down")
+	_sim.was_continued = false
+	_sim.state = {}
+	_sim.started.emit(1)
+	_check(_opening.visible, "a new run after it opens with a line")
+
+
 func _test_crew_replies() -> void:
 	_start_fall()
 	for task: String in ["move", "gather", "shelter", "repair_pad", "repair_shield"]:
@@ -315,6 +349,17 @@ func _test_real_run() -> void:
 func _start_fall() -> void:
 	_sim.started.emit(1)
 	_sim.phase("warning", 2)
+
+
+func _continue_run(phase: String, fall: int) -> void:
+	_sim.was_continued = true
+	_sim.state = {
+		"phase": phase, "fall": fall,
+		"crews": [{"id": 1, "name": "Anvil", "health": 0}],
+		"zones": [{"zone": 1, "likely_size": 1}] if phase == "warning" else [],
+		"shields": [{"id": 1, "ready_at_step": 131}],
+	}
+	_sim.started.emit(1)
 
 
 func _order(task: String) -> void:
