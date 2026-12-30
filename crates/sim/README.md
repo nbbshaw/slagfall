@@ -15,6 +15,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `shields/` | Building, moving and breaking shields, and what they cover |
 | `crews/` | Walking, sheltering, work, injury and treatment |
 | `salvage/` | Metal on the ground, cooling and gathering |
+| `people/` | The named people in each crew, and what they remember. Their words are in `game/text/people.csv`, and `people.json` says how long each list is |
 | `save/` | Writing a run out and reading it back |
 | `messages.rs` | Commands, events and the snapshot |
 

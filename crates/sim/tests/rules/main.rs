@@ -8,15 +8,16 @@ mod content;
 mod crews;
 mod falls;
 mod pad;
+mod people;
 mod salvage;
 mod shields;
 
 use shipped::shipped_rules;
 use slagfall_planet::{Region, RegionPos};
 use slagfall_sim::{
-    Command, Cover, Event, EventKind, FinishedReason, MAP_SIZE, Order, Outcome, Phase, PhaseRules,
-    RECORDINGS, RefusedReason, Replay, Rules, STEPS_PER_SECOND, SavedReason, Sim, TaskKind,
-    platform_check,
+    Command, Cover, Event, EventKind, FinishedReason, MAP_SIZE, Moment, Order, Outcome,
+    PeopleEvent, PeopleRules, PersonView, Phase, PhaseRules, RECORDINGS, RefusedReason, Replay,
+    Rules, STEPS_PER_SECOND, SavedReason, Sim, TaskKind, platform_check,
 };
 
 const CHECK: &str = include_str!("../platform_check.json");

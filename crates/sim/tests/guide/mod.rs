@@ -12,6 +12,8 @@ pub struct Guide {
     pub commands: Vec<(String, String)>,
     pub events: Vec<(String, String)>,
     pub snapshot: String,
+    /// One person of the snapshot, which has them only while people are on.
+    pub person: String,
 }
 
 pub fn to_text(message: &impl Serialize) -> String {
@@ -51,6 +53,12 @@ pub fn guide() -> Guide {
                     view.zones.truncate(1);
                     view.piles.drain(..view.piles.len() - 1);
                     guide.snapshot = to_text(&view);
+                }
+                let mut people = sim.snapshot().people.into_iter().flatten();
+                if guide.person.is_empty()
+                    && let Some(person) = people.find(|person| !person.moments.is_empty())
+                {
+                    guide.person = to_text(&person);
                 }
             })
             .unwrap();
