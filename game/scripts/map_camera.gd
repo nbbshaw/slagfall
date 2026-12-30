@@ -1,0 +1,167 @@
+class_name MapCamera
+extends Camera3D
+## Moves over the map by touch, mouse or keyboard, and reports taps on the ground.
+##
+## Touch: drag to move, pinch to zoom, tap to choose.
+## Mouse: drag with any button to move, wheel to zoom, left click to choose.
+## Keyboard: arrows or WASD to move, plus and minus to zoom.
+
+signal ground_tapped(point: Vector3)
+
+const MOUSE := -1
+const PITCH := deg_to_rad(-55.0)
+const MIN_DISTANCE := 10.0
+const MAX_DISTANCE := 90.0
+const WHEEL_ZOOM := 0.88
+const KEY_ZOOM_PER_SECOND := 2.5
+## Screens crossed per second, roughly, at any zoom.
+const KEY_PAN_SPEED := 0.8
+## How far a finger may slip and still count as a tap, in layout units.
+const TAP_SLOP := 12.0
+
+## The area the camera may look at, in metres.
+var bounds := Rect2(0, 0, 64, 64):
+	set(value):
+		bounds = value
+		look_at_ground(_target)
+
+var _target := Vector3.ZERO
+var _distance := 45.0
+## Pointers that are down, by touch index, with their last screen position.
+var _pointers: Dictionary[int, Vector2] = {}
+var _press_position := Vector2.ZERO
+## The mouse button that started the drag. Only its release ends the drag.
+var _mouse_button := MOUSE_BUTTON_NONE
+var _can_tap := false
+
+
+func _ready() -> void:
+	look_at_ground(_target)
+
+
+## Centres the view on a point on the ground, kept inside the bounds.
+func look_at_ground(point: Vector3) -> void:
+	_target = Vector3(
+		clampf(point.x, bounds.position.x, bounds.end.x),
+		0.0,
+		clampf(point.z, bounds.position.y, bounds.end.y),
+	)
+	var turn := Basis(Vector3.RIGHT, PITCH)
+	transform = Transform3D(turn, _target + turn.z * _distance)
+
+
+## The point on the ground under a screen position.
+func ground_at(screen: Vector2) -> Vector3:
+	var from := project_ray_origin(screen)
+	var hit: Variant = Plane.PLANE_XZ.intersects_ray(from, project_ray_normal(screen))
+	return hit if hit != null else _target
+
+
+## Zooms by a factor, below 1 to move closer, keeping the ground under `screen` still.
+func zoom_at(screen: Vector2, factor: float) -> void:
+	_move_and_zoom(screen, screen, factor)
+
+
+func _process(delta: float) -> void:
+	if get_viewport().gui_get_focus_owner() is LineEdit:
+		return
+	var move := Vector2(
+		_held(KEY_RIGHT, KEY_D) - _held(KEY_LEFT, KEY_A),
+		_held(KEY_DOWN, KEY_S) - _held(KEY_UP, KEY_W),
+	)
+	if move != Vector2.ZERO:
+		move = move.normalized() * _distance * KEY_PAN_SPEED * delta
+		look_at_ground(_target + Vector3(move.x, 0.0, move.y))
+	var zoom := _held(KEY_MINUS, KEY_KP_SUBTRACT) - _held(KEY_EQUAL, KEY_KP_ADD)
+	if zoom != 0.0:
+		zoom_at(get_viewport().get_visible_rect().size / 2.0, pow(KEY_ZOOM_PER_SECOND, zoom * delta))
+
+
+# Drags and releases are read here, before the interface can take them, so that a
+# drag keeps going over a button and still ends there. Only a press that reached the
+# map starts one.
+func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch and not event.pressed:
+		_release(event.index, event.position, event.canceled)
+	elif event is InputEventScreenDrag:
+		_drag(event.index, event.position)
+	elif _is_emulated(event):
+		return
+	elif event is InputEventMouseMotion:
+		_drag(MOUSE, event.position)
+	elif event is InputEventMouseButton and not event.pressed and event.button_index == _mouse_button:
+		_release(MOUSE, event.position, event.canceled)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	# Godot also sends touches as mouse events, so that buttons work.
+	if _is_emulated(event):
+		return
+	if event is InputEventScreenTouch and event.pressed:
+		_press(event.index, event.position, true)
+	elif event is InputEventMouseButton and event.pressed:
+		match event.button_index:
+			MOUSE_BUTTON_WHEEL_UP:
+				zoom_at(event.position, WHEEL_ZOOM)
+			MOUSE_BUTTON_WHEEL_DOWN:
+				zoom_at(event.position, 1.0 / WHEEL_ZOOM)
+			MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE:
+				if MOUSE not in _pointers:
+					_mouse_button = event.button_index
+					_press(MOUSE, event.position, _mouse_button == MOUSE_BUTTON_LEFT)
+	elif event is InputEventMagnifyGesture:
+		zoom_at(event.position, 1.0 / event.factor)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
+		_pointers.clear()
+
+
+func _press(index: int, at: Vector2, can_tap: bool) -> void:
+	# Leaving the seed box also puts away a phone's keyboard.
+	get_viewport().gui_release_focus()
+	_can_tap = can_tap and _pointers.is_empty()
+	_press_position = at
+	_pointers[index] = at
+
+
+func _release(index: int, at: Vector2, canceled: bool) -> void:
+	if _pointers.erase(index) and _can_tap and not canceled:
+		_can_tap = false
+		ground_tapped.emit(ground_at(at))
+
+
+func _drag(index: int, to: Vector2) -> void:
+	if index not in _pointers:
+		return
+	if _can_tap:
+		if to.distance_to(_press_position) < TAP_SLOP:
+			return
+		_can_tap = false
+	var before := _pointers.values()
+	_pointers[index] = to
+	var after := _pointers.values()
+	if before.size() == 1:
+		_move_and_zoom(before[0], after[0], 1.0)
+	else:
+		# With three or more fingers, the first two decide.
+		var old_gap: float = maxf(before[0].distance_to(before[1]), 1.0)
+		var new_gap: float = maxf(after[0].distance_to(after[1]), 1.0)
+		_move_and_zoom((before[0] + before[1]) / 2.0, (after[0] + after[1]) / 2.0, old_gap / new_gap)
+
+
+## Zooms, then moves so that the ground that was under `from` is under `to`.
+func _move_and_zoom(from: Vector2, to: Vector2, factor: float) -> void:
+	var grabbed := ground_at(from)
+	_distance = clampf(_distance * factor, MIN_DISTANCE, MAX_DISTANCE)
+	look_at_ground(_target)
+	look_at_ground(_target + grabbed - ground_at(to))
+
+
+func _held(key: Key, other: Key) -> float:
+	return 1.0 if Input.is_physical_key_pressed(key) or Input.is_physical_key_pressed(other) else 0.0
+
+
+func _is_emulated(event: InputEvent) -> bool:
+	return event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION
