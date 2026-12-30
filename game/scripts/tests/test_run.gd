@@ -34,8 +34,8 @@ func test_run_controls() -> void:
 	_check(_sim.speed == 4, "clicking 4x sets the speed")
 	await _press_key(KEY_SPACE)
 	_check(_sim.paused, "Space pauses")
-	await _press_key(KEY_2)
-	_check(_sim.speed == 2, "the 2 key sets 2x")
+	await _press_key(KEY_X)
+	_check(_sim.speed == 2, "the X key sets 2x")
 	await _tap(_centre("More"))
 	await tree.process_frame
 	await _tap(_centre("Check"))

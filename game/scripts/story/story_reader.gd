@@ -59,6 +59,9 @@ func _on_started(_run_seed: int) -> void:
 	_crew_names.clear()
 	_clear()
 	_lines.start_run()
+	if _sim.was_continued:
+		_moments.continue_run(_sim.steps_per_second(), _sim.snapshot())
+		return
 	_moments.start_run(_sim.steps_per_second())
 	_say(_moments.opening())
 

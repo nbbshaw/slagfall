@@ -42,6 +42,10 @@ Publishing makes the tag `playtest-N`. GitHub may refuse that when the workflow 
 
 The same commit gives the same Rust library in any folder, because `build_library.py` leaves local folder names out. F-Droid relies on this. The library also holds the name of its commit, which it reads from Git, so that a saved run opens only in the build that made it. It ends in `-changed` if the Rust code has changes that are not committed. To check that builds repeat, build with `--release` in two copies of the repository and compare the files in `game/bin/`.
 
+## F-Droid trial
+
+[fdroid.yml](../.github/workflows/fdroid.yml) builds the Android app with F-Droid's own tools, from the draft recipe in `docs/release/`. It compiles the engine from source, which is slow, so start it by hand. It also runs on pull requests that change the recipe or the trial itself. It publishes nothing and does not block a merge.
+
 ## Limits
 
 - Nothing is signed for a store yet. Windows and Mac warn before opening the game.
