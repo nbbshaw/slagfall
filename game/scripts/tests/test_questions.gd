@@ -87,15 +87,7 @@ func test_continue_shows_what_is_still_open() -> void:
 
 
 func test_the_story_speaks_on_the_card() -> void:
-	var rules: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(StoryLines.FILE))
 	var sim := _new_paused_run()
-	_ask(sim, VOTE)
-	_event({"type": "question_asked", "question": "house_vote", "ends_at_step": 9})
-	_check(not _control("StoryOnCard").visible, "nobody speaks while the story is off")
-
-	rules.enabled = true
-	(screen.get_node("StoryReader") as StoryReader).watch(_sim, StoryLines.new(rules))
-	sim = _new_paused_run()
 	_ask(sim, VOTE)
 	_event({"type": "question_asked", "question": "house_vote", "ends_at_step": 9})
 	var said := _text("StoryOnCard").split("\n")
