@@ -34,6 +34,10 @@ const EXPOSURE_COST: i32 = 3;
 /// any slope.
 const SOFT_COST: i32 = 1 << 16;
 
+/// How much each unit that the land past [`PAD_EASE`] breaks its limit counts against a landing
+/// site. The easing would end there in a cliff, so this outweighs all but soft ground.
+const CLIFF_COST: i32 = 64;
+
 /// The landing site stays this far from the edge, so levelling it never changes the risk or
 /// ground of a tile that a neighbouring region can see.
 const LANDING_MARGIN: usize = 16;
@@ -72,7 +76,8 @@ pub enum Ground {
     OldSlag = 2,
     /// Sand that old falls melted.
     Glass = 3,
-    /// Slag that never cooled. It is level, and nothing can stand on it.
+    /// Slag that never cooled. Nothing can stand on it. It is level, except near a region's edge,
+    /// where the neighbour's height mixes in.
     MoltenSlag = 4,
     /// Growth that eats metal.
     Fungus = 5,
@@ -111,7 +116,7 @@ impl Region {
     /// Makes the region at a position on the planet that `seed` describes.
     pub fn generate(seed: u64, at: RegionPos) -> Self {
         let mut land = Land::new(seed, at);
-        let landing_site = land.level_landing_site(|_, _| true);
+        let landing_site = land.level_landing_site(|_, _| 0);
         Self::from_land(RegionKind::Canyon, &land, landing_site, |_, shape| {
             shape.ground(Ground::Dust)
         })
@@ -120,8 +125,13 @@ impl Region {
     /// Makes one region of a globe.
     pub(crate) fn on_globe(surface: &Surface, at: RegionId, kind: RegionKind) -> Self {
         let (mut land, kinds) = Land::on_globe(surface, at);
-        let firm = |index: usize, height| surface.is_firm(kinds[index], height);
-        let landing_site = land.level_landing_site(firm);
+        let landing_site = land.level_landing_site(|land, tile| {
+            let wet = land
+                .indexes_around(tile, LANDING_SIZE / 2 + 1)
+                .filter(|&index| !surface.is_firm(kinds[index], land.heights[index]))
+                .count() as i32;
+            wet * SOFT_COST + land.cliff_after_easing(tile) * CLIFF_COST
+        });
         land.ease_landing_site(landing_site);
         Self::from_land(kind, &land, landing_site, |index, shape| {
             surface.ground(kinds[index], shape)
@@ -336,8 +346,8 @@ impl Land {
     /// returns its centre. Both count towards one score, so avoiding a ridge never forces a
     /// cliff at the edge of the pad.
     ///
-    /// `is_firm` says whether a pad can stand on a tile, from its place in the lists and height.
-    fn level_landing_site(&mut self, is_firm: impl Fn(usize, i32) -> bool) -> TilePos {
+    /// `extra_cost` is anything else that counts against a site.
+    fn level_landing_site(&mut self, extra_cost: impl Fn(&Self, TilePos) -> i32) -> TilePos {
         let reach = LANDING_SIZE / 2;
         let inside = LANDING_MARGIN..REGION_SIZE - LANDING_MARGIN;
         let site = tiles()
@@ -350,19 +360,39 @@ impl Land {
                         (low.min(height), high.max(height))
                     });
                 let exposure = self.above_surroundings(tile).abs();
-                let wet = self
-                    .indexes_around(tile, reach + 1)
-                    .filter(|&index| !is_firm(index, self.heights[index]))
-                    .count() as i32;
-                high - low + (exposure - LANDING_EXPOSURE).max(0) * EXPOSURE_COST + wet * SOFT_COST
+                high - low
+                    + (exposure - LANDING_EXPOSURE).max(0) * EXPOSURE_COST
+                    + extra_cost(self, tile)
             })
             .expect("the margin leaves tiles to choose from");
 
-        let level = self.around(site, reach).sum::<i32>() / (LANDING_SIZE * LANDING_SIZE) as i32;
+        let level = self.pad_level(site);
         for index in self.indexes_around(site, reach) {
             self.heights[index] = level;
         }
         site
+    }
+
+    /// The height a pad gets at a site: the average of the land it covers.
+    fn pad_level(&self, site: TilePos) -> i32 {
+        self.around(site, LANDING_SIZE / 2).sum::<i32>() / (LANDING_SIZE * LANDING_SIZE) as i32
+    }
+
+    /// How far the first tiles past the easing of a pad here would break its limit. At 0, the
+    /// easing makes no step steeper than it was or than [`PAD_SLOPE`], whichever is more.
+    fn cliff_after_easing(&self, site: TilePos) -> i32 {
+        let level = self.pad_level(site);
+        let reach = LANDING_SIZE / 2 + PAD_EASE + 1;
+        let most = (PAD_EASE as i32 + 1) * PAD_SLOPE;
+        let (left, right) = (site.x - reach, site.x + reach);
+        let (top, bottom) = (site.y - reach, site.y + reach);
+        let rows = (left..=right).flat_map(|x| [TilePos { x, y: top }, TilePos { x, y: bottom }]);
+        let columns =
+            (top..=bottom).flat_map(|y| [TilePos { x: left, y }, TilePos { x: right, y }]);
+        rows.chain(columns)
+            .map(|tile| ((self.height(tile) - level).abs() - most).max(0))
+            .max()
+            .unwrap_or(0)
     }
 
     /// Softens cliffs beside the pad, so crews can always walk off it.

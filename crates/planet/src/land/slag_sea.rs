@@ -7,7 +7,8 @@ use super::{Land, Spot, ramp};
 use crate::Ground;
 use crate::region::TileShape;
 
-/// Molten slag is level, at this height everywhere.
+/// Molten slag is level at this height, except within 8 tiles of the edge, where a lower neighbour
+/// can pull it down.
 const SEA_LEVEL: i64 = -1100;
 
 pub struct SlagSea;
