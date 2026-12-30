@@ -1,0 +1,255 @@
+//! Writing a run out and reading it back.
+//!
+//! A save is two lines of JSON: a [`Header`], and then one [`Section`] for each feature. A
+//! section holds the feature's state and the rules the run started with, so tuning the content
+//! files never changes a run in progress. The land is not in it. The caller makes that again, and
+//! it must be the same land.
+
+#[cfg(test)]
+mod tests;
+
+use std::fmt;
+
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use slagfall_planet::Region;
+
+use crate::checksum::Fnv;
+use crate::point::Point;
+use crate::sim::on_map;
+use crate::{Rules, Sim, clock, crews, falls, pad, salvage, shields};
+
+const FORMAT: &str = "slagfall-save";
+
+/// Raise this when the header, or something no feature owns, changes shape.
+const VERSION: u32 = 1;
+
+#[derive(Serialize, Deserialize)]
+struct Header {
+    format: String,
+    version: u32,
+    /// The build of the game that made it.
+    build: String,
+    /// Of the second line, as 16 hexadecimal digits. It catches damage, not deliberate edits.
+    checksum: String,
+}
+
+/// What no feature owns.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Core {
+    seed: u64,
+    region_checksum: u64,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Section<R, S> {
+    /// Each feature has its own, so that two features can change at the same time.
+    version: u32,
+    rules: R,
+    state: S,
+}
+
+/// Why a save could not be opened.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LoadError {
+    /// Nothing is wrong with it, but this version of the game cannot go on with it.
+    OtherVersion(String),
+    /// It was cut short, damaged or edited into something impossible.
+    Damaged(String),
+}
+
+/// For a log. The player gets plainer words from the interface.
+impl fmt::Display for LoadError {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (Self::OtherVersion(why) | Self::Damaged(why)) = self;
+        out.write_str(why)
+    }
+}
+
+impl Sim {
+    /// The whole run as text. Loading it gives a run that goes on exactly as this one would.
+    /// Any time between two calls is a good time to save.
+    ///
+    /// `build` names the build of the game. Only the same build loads the save, because the
+    /// rules in code may differ in another.
+    pub fn save(&self, build: &str) -> String {
+        // Naming every field makes a new one fail to compile until it is saved.
+        let Self {
+            rules,
+            region: _,
+            region_checksum,
+            seed,
+            clock,
+            pad,
+            shields,
+            crews,
+            zones,
+            salvage,
+            events: _,
+        } = self;
+        let mut out = Map::new();
+        let core = Core {
+            seed: *seed,
+            region_checksum: *region_checksum,
+        };
+        write(&mut out, "core", VERSION, &(), &core);
+        write(&mut out, "clock", clock::VERSION, &rules.phases, clock);
+        write(&mut out, "pad", pad::VERSION, &rules.pad, pad);
+        write(
+            &mut out,
+            "shields",
+            shields::VERSION,
+            &rules.shields,
+            shields,
+        );
+        write(&mut out, "crews", crews::VERSION, &rules.crews, crews);
+        write(&mut out, "falls", falls::VERSION, &rules.falls, zones);
+        write(
+            &mut out,
+            "salvage",
+            salvage::VERSION,
+            &rules.salvage,
+            salvage,
+        );
+        with_header(&Value::Object(out).to_string(), build)
+    }
+
+    /// Reads a run back, on the land it was played on.
+    pub fn load(text: &str, build: &str, region: Region) -> Result<Self, LoadError> {
+        let mut saved = sections(text, build)?;
+        let ((), core) = read::<_, Core>(&mut saved, "core", VERSION)?;
+        let (phases, clock) = read(&mut saved, "clock", clock::VERSION)?;
+        let (pad_rules, pad) = read(&mut saved, "pad", pad::VERSION)?;
+        let (shield_rules, shields) = read(&mut saved, "shields", shields::VERSION)?;
+        let (crew_rules, crews) = read(&mut saved, "crews", crews::VERSION)?;
+        let (fall_rules, zones) = read(&mut saved, "falls", falls::VERSION)?;
+        let (salvage_rules, salvage) = read(&mut saved, "salvage", salvage::VERSION)?;
+        if let Some(name) = saved.keys().next() {
+            let why = format!("this version does not know {name}");
+            return Err(LoadError::OtherVersion(why));
+        }
+        if core.region_checksum != region.checksum() {
+            let why = "this version makes different land for the run".into();
+            return Err(LoadError::OtherVersion(why));
+        }
+        let sim = Self {
+            rules: Rules {
+                phases,
+                falls: fall_rules,
+                pad: pad_rules,
+                shields: shield_rules,
+                crews: crew_rules,
+                salvage: salvage_rules,
+            },
+            region,
+            region_checksum: core.region_checksum,
+            seed: core.seed,
+            clock,
+            pad,
+            shields,
+            crews,
+            zones,
+            salvage,
+            events: Vec::new(),
+        };
+        sim.check_saved().map_err(LoadError::Damaged)?;
+        Ok(sim)
+    }
+
+    /// Refuses any state that the rest of the code could not go on from. Working out a checksum
+    /// again is easy, so an edited save must not be able to cause a crash.
+    fn check_saved(&self) -> Result<(), String> {
+        // The rules come first, because the other checks count on them.
+        self.rules.check()?;
+        self.check_saved_clock()?;
+        self.check_saved_pad()?;
+        self.check_saved_shields()?;
+        self.check_saved_salvage()?;
+        self.check_saved_falls()?;
+        self.check_saved_crews()
+    }
+}
+
+pub(crate) fn ensure(fine: bool, what: &str) -> Result<(), String> {
+    if fine {
+        Ok(())
+    } else {
+        Err(format!("the save makes no sense: {what}"))
+    }
+}
+
+pub(crate) fn is_on_map(at: Point) -> bool {
+    on_map(at.x, at.y).is_ok()
+}
+
+fn write(
+    out: &mut Map<String, Value>,
+    name: &str,
+    version: u32,
+    rules: &impl Serialize,
+    state: &impl Serialize,
+) {
+    let section = Section {
+        version,
+        rules,
+        state,
+    };
+    let section = serde_json::to_value(section).expect("simulation state always serialises");
+    out.insert(name.to_owned(), section);
+}
+
+fn read<R: DeserializeOwned, S: DeserializeOwned>(
+    saved: &mut Map<String, Value>,
+    name: &str,
+    version: u32,
+) -> Result<(R, S), LoadError> {
+    let section = saved.remove(name).unwrap_or_default();
+    let found = section["version"].as_u64();
+    if found.is_some_and(|found| found != u64::from(version)) {
+        let why = format!("{name} has another version than {version}");
+        return Err(LoadError::OtherVersion(why));
+    }
+    let section: Section<R, S> = serde_json::from_value(section)
+        .map_err(|why| LoadError::Damaged(format!("{name}: {why}")))?;
+    Ok((section.rules, section.state))
+}
+
+/// Checks everything outside the sections.
+fn sections(text: &str, build: &str) -> Result<Map<String, Value>, LoadError> {
+    let damaged = |why: &str| LoadError::Damaged(why.to_owned());
+    let (header, body) = text
+        .split_once('\n')
+        .ok_or_else(|| damaged("the save is cut short"))?;
+    let header: Header = serde_json::from_str(header).map_err(|why| damaged(&why.to_string()))?;
+    if header.format != FORMAT {
+        return Err(damaged("this is not a save"));
+    }
+    if header.checksum != checksum(body) {
+        return Err(damaged("the save does not match its checksum"));
+    }
+    if header.version != VERSION || header.build != build {
+        let why = format!("the save is from build {}, not {build}", header.build);
+        return Err(LoadError::OtherVersion(why));
+    }
+    serde_json::from_str(body).map_err(|why| damaged(&why.to_string()))
+}
+
+fn with_header(body: &str, build: &str) -> String {
+    let header = Header {
+        format: FORMAT.into(),
+        version: VERSION,
+        build: build.into(),
+        checksum: checksum(body),
+    };
+    let header = serde_json::to_string(&header).expect("a header always serialises");
+    format!("{header}\n{body}")
+}
+
+fn checksum(text: &str) -> String {
+    let mut hash = Fnv::new();
+    hash.add_bytes(text.as_bytes());
+    format!("{:016x}", hash.finish())
+}

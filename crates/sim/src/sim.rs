@@ -23,7 +23,7 @@ pub struct Sim {
     /// Never changes, so `region_checksum` stands in for it.
     #[serde(skip)]
     pub(crate) region: Region,
-    region_checksum: u64,
+    pub(crate) region_checksum: u64,
     pub(crate) seed: u64,
     pub(crate) clock: Clock,
     // One field for each feature, holding all of its state.
@@ -35,7 +35,7 @@ pub struct Sim {
     pub(crate) salvage: Salvage,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
-    events: Vec<Event>,
+    pub(crate) events: Vec<Event>,
 }
 
 impl Sim {

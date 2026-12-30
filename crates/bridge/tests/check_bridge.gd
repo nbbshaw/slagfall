@@ -51,6 +51,23 @@ func _initialize() -> void:
 	_expect(sim.platform_check(), recording["checksum"], "the recording gives its checksum")
 	_expect(sim.checksum(), before, "the recording leaves the run alone")
 	_expect(before.length(), 16, "a checksum has 16 digits")
+
+	var path := "user://check_bridge.save"
+	_expect(sim.remove_run(path), "", "removing a save that is not there is fine")
+	_expect(sim.load_run(path), "no_save", "a missing save is named")
+	_expect(sim.save_run(path), "", "a run can be saved")
+	var copy: Object = ClassDB.instantiate(&"SlagfallSim")
+	_expect(copy.load_run(path), "", "a saved run can be loaded")
+	_expect(copy.checksum(), before, "a loaded run is the same run")
+	_expect(copy.advance(3000), sim.advance(3000), "a loaded run goes on the same way")
+	_expect(copy.checksum(), sim.checksum(), "a loaded run gets to the same state")
+	var broken := FileAccess.open(path, FileAccess.WRITE)
+	broken.store_string("broken")
+	broken.close()
+	_expect(copy.load_run(path), "damaged", "a damaged save is named")
+	_expect(copy.checksum(), sim.checksum(), "a damaged save leaves the run alone")
+	_expect(sim.remove_run(path), "", "a save can be removed")
+	_expect(copy.load_run(path), "no_save", "a removed save is gone")
 	print("Failed bridge checks: %d" % _failed)
 	quit(1 if _failed else 0)
 

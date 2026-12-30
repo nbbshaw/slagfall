@@ -245,8 +245,8 @@ fn play(seed: u64, reached: &mut Reached) {
         Region::generate(run_seed, RegionPos { x: 0, y: 0 })
     };
     let mut sim = Sim::new(run_seed, rules.clone(), land.clone()).unwrap();
-    // Gets the same orders as JSON, and must stay the same.
-    let mut twin = Sim::new(run_seed, rules.clone(), land).unwrap();
+    // Gets the same orders as JSON, is saved and loaded now and then, and must stay the same.
+    let mut twin = Sim::new(run_seed, rules.clone(), land.clone()).unwrap();
     let (mut waiting, mut total) = (BTreeMap::new(), 0);
     let mut before = sim.snapshot();
     while sim.outcome().is_none() {
@@ -264,6 +264,10 @@ fn play(seed: u64, reached: &mut Reached) {
             check(&before, &after, &events, &rules, seed);
             count(&events, &rules, reached);
             before = after;
+        }
+        if before.step.is_multiple_of(31) {
+            let loaded = Sim::load(&twin.save("test"), "test", land.clone());
+            twin = loaded.unwrap_or_else(|why| panic!("seed {seed}, step {}: {why}", before.step));
         }
         let events = sim.advance();
         assert_eq!(events, twin.advance(), "seed {seed}");
