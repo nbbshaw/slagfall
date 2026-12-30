@@ -8,10 +8,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use shipped::{content, shipped_rules};
 use slagfall_sim::{
     BeaconEvent, BeaconOrder, BeaconRules, BuildingEvent, BuildingKind, BuildingOrder,
-    BuildingRules, ChainEvent, ChainOrder, ChainRules, Command, CrewSight, Event, EventKind,
-    FogRules, Land, MAP_SIZE, Order, Outcome, PeopleRules, Phase, Price, Question, QuestionEvent,
-    QuestionOrder, QuestionRules, RefusedReason, RoadEvent, RoadOrder, RoadRules, Rules,
-    ScoutingEvent, ScoutingRules, Sim, Snapshot, WeatherEvent, WeatherRules,
+    BuildingRules, ChainEvent, ChainOrder, ChainRules, Command, CrewSight, CrewView, Event,
+    EventKind, FogRules, Land, MAP_SIZE, Order, Outcome, PeopleRules, Phase, Price, Question,
+    QuestionEvent, QuestionOrder, QuestionRules, RefusedReason, RoadEvent, RoadOrder, RoadRules,
+    Rules, ScoutingEvent, ScoutingRules, Sim, Snapshot, TaskKind, WeatherEvent, WeatherRules,
 };
 
 const RUNS: u64 = 24;
@@ -73,7 +73,14 @@ impl Random {
     }
 
     fn command(&mut self, now: &Snapshot) -> Command {
-        let crew = self.id(now.crews.iter().map(|crew| crew.id));
+        // Mending a belt takes long, so a crew at it is mostly left alone.
+        let mends = |crew: &&CrewView| crew.task == TaskKind::RepairBelt;
+        let free = now.crews.iter().filter(|crew| !mends(crew));
+        let crew = if self.one_in(10) {
+            self.id(now.crews.iter().map(|crew| crew.id))
+        } else {
+            self.id(free.map(|crew| crew.id))
+        };
         let shield = self.id(now.shields.iter().map(|shield| shield.id));
         let pile = self.id(now.piles.iter().map(|pile| pile.id));
         let (x, y) = self.place(now);
@@ -85,10 +92,13 @@ impl Random {
         let kind =
             kind[self.between(0, if now.chains.is_some() { 4 } else { 2 }) as usize].to_owned();
         let belts = now.chains.iter().flat_map(|all| &all.belts);
+        let cut_belt = belts.clone().find(|belt| !belt.cuts.is_empty());
+        let cut_belt = cut_belt.map(|belt| belt.id);
         let belts: Vec<u32> = belts.map(|belt| belt.id).collect();
         // A question is open only for a moment, so it is answered more often then.
         let asked = now.questions.as_ref().is_some_and(|all| all.open.is_some());
         let order = match self.between(0, 10) {
+            _ if self.one_in(50) => Order::SetShelterAlone { on: self.one_in(2) },
             _ if now.questions.is_some() && self.one_in(if asked { 2 } else { 16 }) => {
                 let question = [Question::HouseVote, Question::Audit][self.between(0, 1) as usize];
                 let answers = ["walls_first", "medicine_first", "stake", "neither", "maybe"];
@@ -141,7 +151,8 @@ impl Random {
                     0..=5 => self.belt(now, (x, y)),
                     6..=8 => ChainOrder::RepairBelt {
                         crew,
-                        belt: self.id(belts.into_iter()),
+                        // Few belts are cut, so without this hardly any would be mended.
+                        belt: cut_belt.unwrap_or_else(|| self.id(belts.into_iter())),
                     },
                     _ => ChainOrder::RemoveBelt {
                         belt: self.id(belts.into_iter()),

@@ -43,6 +43,9 @@ pub struct Sim {
     pub(crate) pad: Pad,
     pub(crate) shields: Vec<Shield>,
     pub(crate) crews: Vec<Crew>,
+    /// What the player chose instead of `shelter_after_work` in the rules.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) shelter_alone: Option<bool>,
     /// The slag of this fall that has not come down yet.
     pub(crate) zones: Vec<Zone>,
     pub(crate) salvage: Salvage,
@@ -81,6 +84,7 @@ impl Sim {
             shields: starting_shields(&rules, &pad),
             people: starting_people(seed, &rules, &crews),
             crews,
+            shelter_alone: None,
             zones: Vec::new(),
             salvage: Salvage::new(seed, &rules, &region, home.as_ref()),
             scouting: None,
@@ -168,6 +172,11 @@ impl Sim {
             }
             Order::BuildShield { x, y } => self.build_shield(x, y),
             Order::MoveShield { shield, x, y } => self.move_shield(shield, x, y),
+            Order::SetShelterAlone { on } => {
+                self.shelter_alone = Some(on);
+                self.say(EventKind::ShelterAloneSet { on });
+                Ok(())
+            }
             Order::Buildings(ref order) => self.order_building(order),
             Order::Beacon(BeaconOrder::PlaceBeacon { x, y }) => self.place_beacon(x, y),
             Order::Chains(ref order) => self.order_chain(order),

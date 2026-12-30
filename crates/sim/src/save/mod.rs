@@ -111,6 +111,7 @@ impl Sim {
             pad,
             shields,
             crews,
+            shelter_alone,
             zones,
             salvage,
             scouting,
@@ -140,6 +141,9 @@ impl Sim {
             shields,
         );
         write(&mut out, "crews", crews::VERSION, &rules.crews, crews);
+        if shelter_alone.is_some() {
+            write(&mut out, "shelter_alone", VERSION, &(), shelter_alone);
+        }
         write(&mut out, "falls", falls::VERSION, &rules.falls, zones);
         write(
             &mut out,
@@ -211,6 +215,7 @@ impl Sim {
         let (pad_rules, pad) = read(&mut saved, "pad", pad::VERSION)?;
         let (shield_rules, shields) = read(&mut saved, "shields", shields::VERSION)?;
         let (crew_rules, crews) = read(&mut saved, "crews", crews::VERSION)?;
+        let shelter_alone = read_if_there::<(), _>(&mut saved, "shelter_alone", VERSION)?;
         let (fall_rules, zones) = read(&mut saved, "falls", falls::VERSION)?;
         let (salvage_rules, salvage) = read(&mut saved, "salvage", salvage::VERSION)?;
         let (scouting_rules, scouting) =
@@ -269,6 +274,7 @@ impl Sim {
             pad,
             shields,
             crews,
+            shelter_alone: shelter_alone.map(|((), on)| on),
             zones,
             salvage,
             scouting,

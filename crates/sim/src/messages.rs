@@ -54,6 +54,11 @@ pub enum Order {
         x: i32,
         y: i32,
     },
+    /// The player's setting for whether crews that finish work near a fall go to the shelter by
+    /// themselves.
+    SetShelterAlone {
+        on: bool,
+    },
     #[serde(untagged)]
     Buildings(BuildingOrder),
     #[serde(untagged)]
@@ -193,6 +198,9 @@ pub enum EventKind {
         crew: u32,
         x: i32,
         y: i32,
+    },
+    ShelterAloneSet {
+        on: bool,
     },
     CrewHurt {
         crew: u32,
