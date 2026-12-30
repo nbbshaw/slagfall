@@ -25,6 +25,8 @@ var home := Vector2.ZERO:
 var gives_way := false
 
 static var _moves: Array[Vector2] = []
+## All that decided where the labels went the last time, and where that was.
+static var _last_spread := []
 
 var _measured := ""
 var _size := Vector2.ZERO
@@ -34,7 +36,25 @@ var _size := Vector2.ZERO
 ## screen, to the closest free place. Earlier ones go first and keep their places if they can.
 ## Where a crowd leaves no room, a label stays at home or, if it gives way, is not drawn.
 ## Words of something in view stay inside `room`, or inside the whole screen without one.
+## Safe to call every frame: it only looks for places again when something has changed.
 static func spread(labels: Array, camera: Camera3D, covered: Array[Rect2] = [], room := Rect2()) -> void:
+	if _state(labels, camera, covered, room) == _last_spread:
+		return
+	_find_places(labels, camera, covered, room)
+	_last_spread = _state(labels, camera, covered, room)
+
+
+## Everything that `_find_places` reads or sets. Anything new that it reads belongs here too.
+static func _state(labels: Array, camera: Camera3D, covered: Array[Rect2], room: Rect2) -> Array:
+	var state := [camera.global_transform, camera.fov, camera.get_viewport().get_visible_rect(), covered.duplicate(), room]
+	for label: MapLabel in labels:
+		if label.is_visible_in_tree():
+			state.append_array([label.get_instance_id(), label.text, label.global_position, label.home, label.pixel_size,
+					label.gives_way, label.offset, label.layers])
+	return state
+
+
+static func _find_places(labels: Array, camera: Camera3D, covered: Array[Rect2], room: Rect2) -> void:
 	if _moves.is_empty():
 		_moves = _all_moves()
 	var taken := covered.duplicate()
