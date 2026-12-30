@@ -86,4 +86,6 @@ Each model has up to two materials. `paint` is lit normally. `glow` gives off it
 
 - Use CC0 first and CC BY with credit second. Fonts use the Open Font License.
 - Do not use anything non-commercial, no-derivatives or of unknown origin.
-- AI tools may make textures, icons and portraits only, not models, sound or music. This is a working rule and may change. Set `ai_made` to `yes` for each one.
+- AI tools may make any kind of art or sound, including models. The tool's terms must allow the result to be shared under one of the licences above.
+- Set `ai_made` to `yes` for anything an AI tool made, and name the tool in the `source` column. Steam requires AI-made content to be disclosed.
+- AI-made work follows the same palette, shape and size rules as everything else.
