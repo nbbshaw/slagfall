@@ -13,9 +13,13 @@ mkdir -p dist/downloads
 mkdir -p game/.godot
 echo "res://slagfall.gdextension" > game/.godot/extension_list.cfg
 
-# Android shows this version in the phone's app details, so a tester's build can be matched to its commit.
+# A build says which commit it is from, in play logs and in the phone's app details.
+# Only this copy of the files changes. Builds outside GitHub keep the version as it is.
 if [ -n "${GITHUB_SHA:-}" ]; then
-  sed -i "s|^version/name=.*|version/name=\"0.0.0-${GITHUB_SHA:0:7}\"|" game/export_presets.cfg
+  version="0.0.0-${GITHUB_SHA:0:7}"
+  sed -i "s|^version/name=.*|version/name=\"$version\"|" game/export_presets.cfg
+  sed -i "s|^config/version=.*|config/version=\"$version\"|" game/project.godot
+  grep -q "^config/version=\"$version\"$" game/project.godot
 fi
 
 "$godot" --headless --path game --import
