@@ -19,3 +19,20 @@ func test_sound_follows_the_run() -> void:
 	_sim.start(1)
 	_check(not sound._flat_voices.any(func(voice: AudioStreamPlayer) -> bool: return voice.playing), "a new run starts quiet")
 	_check(sound.mood == "calm", "a new run starts with calm music")
+
+
+func test_places_follow_the_run() -> void:
+	var places: PlaceSound = screen.get_node("PlaceSound")
+	var sim := _new_paused_run()
+	var crew: Dictionary = sim.state.crews[0]
+	crew.task = "gather"
+	crew.target_x = crew.x
+	crew.target_y = crew.y
+	_sim.advanced.emit(sim.steps)
+	var site := "work_gather %d" % crew.id
+	_check(places.target("pad_hum") > 0.0, "the pad hums")
+	_check(places.target(site) == 0.0, "work is silent while paused")
+	_sim.set_paused(false)
+	_check(places.target(site) == 1.0, "work is heard once the run goes on")
+	_sim.set_paused(true)
+	_check(places.target(site) == 0.0, "pausing silences work")

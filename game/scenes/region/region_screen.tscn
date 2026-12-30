@@ -9,6 +9,7 @@
 [ext_resource type="Script" path="res://scripts/region/orders.gd" id="orders"]
 [ext_resource type="Script" path="res://scripts/region/play_log.gd" id="play_log"]
 [ext_resource type="Script" path="res://audio/game_sound.gd" id="game_sound"]
+[ext_resource type="Script" path="res://audio/place_sound.gd" id="place_sound"]
 [ext_resource type="PackedScene" path="res://scenes/region/hud.tscn" id="hud"]
 
 [sub_resource type="Environment" id="environment"]
@@ -67,6 +68,9 @@ script = ExtResource("region_view")
 
 [node name="GameSound" type="Node3D" parent="."]
 script = ExtResource("game_sound")
+
+[node name="PlaceSound" type="Node3D" parent="."]
+script = ExtResource("place_sound")
 
 [node name="MapCamera" type="Camera3D" parent="."]
 fov = 45.0
