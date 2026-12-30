@@ -148,6 +148,7 @@ The icons in `game/art/icons/` are for buttons and panels. [`icons.py`](icons.py
 - Low, heavy sounds belong to slag. Short, dry clicks belong to the interface. Human voices and radio chatter belong to crews.
 - Use `.wav` for short effects and `.ogg` for music and loops. Export at 44.1 kHz, and use mono for anything placed in the world.
 - Vary sounds that repeat often. The same impact ten times in a row sounds broken.
+- No hiss, static or steady noise. Build sounds from notes, such as struck stone, metal, wood or glass. Noise is only for the first instant of a crack.
 - A phone speaker plays almost nothing below 250 Hz. A low sound needs overtones above that to be heard at all.
 
 ### Sounds made by code
