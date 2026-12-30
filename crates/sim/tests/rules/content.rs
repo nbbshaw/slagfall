@@ -58,18 +58,6 @@ fn bad_content_is_named_in_the_error() {
             "true, \"extra\": 1,",
             "unknown field `extra`",
         ),
-        (
-            "questions",
-            "false,\n  \"house_vote\": {\n    \"fall\": 2",
-            "true,\n  \"house_vote\": {\n    \"fall\": 4",
-            "a calm each",
-        ),
-        (
-            "questions",
-            "false,\n  \"house_vote\": {\n    \"fall\": 2",
-            "true,\n  \"house_vote\": {\n    \"fall\": 1",
-            "house_vote fall",
-        ),
         ("salvage", "[9, 6, 3]", "[9, 9, 3]", "rare_metal_per_size"),
         // Not a number out of range, but a file that does not fit.
         ("phases", "\"calm_seconds\"", "\"calm_secs\"", "calm_secs"),
@@ -114,39 +102,6 @@ fn questions_out_of_range_are_refused() {
     };
     assert_eq!(refusal("/audit/fall", 4.into()), None, "as shipped");
     for (place, value, named) in [
-        ("/house_vote/fall", 7.into(), "house_vote fall"),
-        ("/house_vote/rules/0/crew", 0.into(), "house_vote crew"),
-        ("/house_vote/rules/1/crew", 4.into(), "house_vote crew"),
-        (
-            "/house_vote/rules/0/shield_metal_cost",
-            0.into(),
-            "shield_metal_cost",
-        ),
-        (
-            "/house_vote/rules/1/shield_metal_cost",
-            10_001.into(),
-            "shield_metal_cost",
-        ),
-        (
-            "/house_vote/rules/0/shield_rare_metal_cost",
-            10_001.into(),
-            "shield_rare_metal_cost",
-        ),
-        (
-            "/house_vote/rules/1/treatment_cost",
-            10_001.into(),
-            "treatment_cost",
-        ),
-        (
-            "/house_vote/rules/0/name",
-            "medicine_first".into(),
-            "names of their own",
-        ),
-        (
-            "/house_vote/rules/1/name",
-            "neither".into(),
-            "names of their own",
-        ),
         ("/audit/fall", 1.into(), "audit fall"),
         ("/audit/fall", 7.into(), "audit fall"),
         ("/audit/falls", 0.into(), "audit falls"),

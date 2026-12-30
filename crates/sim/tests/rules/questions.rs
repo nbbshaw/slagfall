@@ -100,107 +100,32 @@ fn questions_ship_switched_off_and_leave_no_trace() {
 
 #[test]
 fn a_question_waits_from_the_start_of_calm_to_its_end() {
-    let mut sim = sim_with(1, rules_with_questions());
+    let mut sim = sim_with(1, harmless(rules_with_questions()));
     let asked = QuestionEvent::QuestionAsked {
-        question: Question::HouseVote,
-        ends_at_step: CYCLE + WARNING_AT,
+        question: Question::Audit,
+        ends_at_step: CYCLE * 3 + WARNING_AT,
     };
-    assert_eq!(run_to_calm(&mut sim, 2), [asked]);
-    assert!(matches!(
-        seen(&sim).open,
-        Some(OpenQuestion::HouseVote { .. })
-    ));
+    assert_eq!(run_to_calm(&mut sim, 4), [asked]);
+    assert!(matches!(seen(&sim).open, Some(OpenQuestion::Audit { .. })));
 
     let lapsed = QuestionEvent::QuestionLapsed {
-        question: Question::HouseVote,
+        question: Question::Audit,
     };
     assert_eq!(questions(run(&mut sim, WARNING_AT)), [lapsed]);
-    let late = give(&mut sim, answer(Question::HouseVote, "walls_first"));
+    let late = give(&mut sim, answer(Question::Audit, "stake"));
     assert_eq!(late, refused(RefusedReason::NoSuchQuestion));
     let nothing = QuestionsView {
         open: None,
-        house_rule: None,
         audit: None,
     };
     assert_eq!(seen(&sim), nothing);
 }
 
 #[test]
-fn the_chosen_rule_changes_prices_as_the_card_said() {
-    for (index, name, shield, treatment) in [
-        (0, "walls_first", (45, 20), 45),
-        (1, "medicine_first", (75, 40), 15),
-    ] {
-        let mut sim = sim_with(1, rules_with_questions());
-        run_to_calm(&mut sim, 2);
-        let Some(OpenQuestion::HouseVote { rules }) = seen(&sim).open else {
-            panic!("no vote");
-        };
-        let card = &rules[index];
-        let costs = (card.shield_metal_cost, card.shield_rare_metal_cost);
-        assert_eq!((card.answer.as_str(), costs), (name, shield));
-
-        give(&mut sim, answer(Question::HouseVote, name));
-        let now = sim.snapshot();
-        assert_eq!((now.shield_metal_cost, now.shield_rare_metal_cost), shield);
-        assert_eq!(now.treatment_cost, treatment);
-        let view = now.questions.unwrap();
-        assert_eq!((view.open, view.house_rule.as_deref()), (None, Some(name)));
-    }
-}
-
-/// Each shield already built makes the next one dearer, on the card as in the shop.
-#[test]
-fn the_card_counts_the_shields_already_built() {
-    let mut rules = harmless(rules_with_questions());
-    rules.shields.metal_cost = 1;
-    rules.shields.rare_metal_cost = 0;
-    let mut sim = sim_with(1, rules);
-    give(&mut sim, Order::Gather { crew: 1, pile: 1 });
-    run_to_calm(&mut sim, 2);
-    let built = give(&mut sim, Order::BuildShield { x: 9, y: 9 });
-    assert!(
-        matches!(built[..], [EventKind::ShieldPlaced { .. }]),
-        "{built:?}"
-    );
-    let Some(OpenQuestion::HouseVote { rules }) = seen(&sim).open else {
-        panic!("no vote");
-    };
-    let costs = (rules[0].shield_metal_cost, rules[0].shield_rare_metal_cost);
-    assert_eq!(costs, (45 + 60, 20 + 30));
-    give(&mut sim, answer(Question::HouseVote, "walls_first"));
-    let now = sim.snapshot();
-    assert_eq!((now.shield_metal_cost, now.shield_rare_metal_cost), costs);
-}
-
-#[test]
-fn a_downed_crew_is_announced_at_the_price_of_the_chosen_rule() {
-    let mut rules = rules_where_slag_hits_everything();
-    rules.questions = rules_with_questions().questions;
-    rules.pad.damage_per_size = 0;
-    rules.shields.start.clear();
-    let mut sim = sim_with(1, rules);
-    run_to_calm(&mut sim, 2);
-    give(&mut sim, answer(Question::HouseVote, "medicine_first"));
-    let prices: Vec<_> = kinds(run(&mut sim, CYCLE))
-        .into_iter()
-        .filter_map(|kind| match kind {
-            EventKind::CrewAwaitsTreatment {
-                rare_metal_cost, ..
-            } => Some(rare_metal_cost),
-            _ => None,
-        })
-        .collect();
-    assert!(!prices.is_empty());
-    assert!(prices.iter().all(|&price| price == 15), "{prices:?}");
-}
-
-#[test]
-fn neither_changes_no_price() {
-    let mut sim = sim_with(1, rules_with_questions());
-    run_to_calm(&mut sim, 2);
+fn neither_changes_nothing_else() {
+    let mut sim = sim_at_audit(harmless(rules_with_questions()));
     let before = sim.snapshot();
-    give(&mut sim, answer(Question::HouseVote, "neither"));
+    give(&mut sim, answer(Question::Audit, "neither"));
     let mut after = sim.snapshot();
     assert_eq!(after.questions.as_ref().unwrap().open, None);
     after.questions.clone_from(&before.questions);
@@ -210,44 +135,15 @@ fn neither_changes_no_price() {
 #[test]
 fn an_answer_that_does_not_fit_leaves_the_question_open() {
     let mut sim = sim_with(1, harmless(rules_with_questions()));
-    run_to_calm(&mut sim, 2);
-    for (question, text, reason) in [
-        (Question::HouseVote, "stake", RefusedReason::NoSuchAnswer),
-        (Question::Audit, "stake", RefusedReason::NoSuchQuestion),
-    ] {
-        assert_eq!(give(&mut sim, answer(question, text)), refused(reason));
-    }
+    let early = give(&mut sim, answer(Question::Audit, "stake"));
+    assert_eq!(early, refused(RefusedReason::NoSuchQuestion));
     run_to_calm(&mut sim, 4);
+    let unknown = give(&mut sim, answer(Question::Audit, "dance"));
+    assert_eq!(unknown, refused(RefusedReason::NoSuchAnswer));
     // Nobody gathered anything.
     let poor = give(&mut sim, answer(Question::Audit, "stake"));
     assert_eq!(poor, refused(RefusedReason::NotEnoughMetal));
     assert!(matches!(seen(&sim).open, Some(OpenQuestion::Audit { .. })));
-}
-
-/// Dearer treatment must not leave a player whose crews are all down without a way out.
-#[test]
-fn a_rule_that_makes_treatment_too_dear_brings_a_crew_back() {
-    let mut rules = rules_where_slag_hits_everything();
-    rules.questions = rules_with_questions().questions;
-    rules.pad.damage_per_size = 0;
-    rules.shields.start.clear();
-    rules.crews.treatment_cost = 0;
-    let mut sim = sim_with(1, rules);
-    run_to_calm(&mut sim, 2);
-    assert!(sim.snapshot().crews.iter().all(|crew| crew.health == 0));
-    let events = give(&mut sim, answer(Question::HouseVote, "walls_first"));
-    let back = &events[1..];
-    assert!(
-        matches!(
-            back,
-            [EventKind::CrewRecovered {
-                crew: 1,
-                rare_metal_paid: 0,
-                ..
-            }]
-        ),
-        "{events:?}"
-    );
 }
 
 #[test]
@@ -520,6 +416,7 @@ fn crews_that_are_down_are_named_before_the_question() {
     rules.pad.damage_per_size = 0;
     rules.shields.start.clear();
     let mut sim = sim_with(1, rules);
+    run(&mut sim, CYCLE * 2);
     let events = kinds(run(&mut sim, CYCLE));
     let last_down = events
         .iter()

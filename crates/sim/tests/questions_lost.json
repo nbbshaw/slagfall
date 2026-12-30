@@ -1,7 +1,7 @@
 {
   "seed": 1,
   "steps": 2790,
-  "checksum": "6fdbba1b8edb1f52",
+  "checksum": "47c94df3dfe0d4d7",
   "rules": {
     "phases": {
       "calm_seconds": [10],
@@ -94,25 +94,6 @@
       "cooling_step_seconds": 20
     },
     "questions": {
-      "house_vote": {
-        "fall": 2,
-        "rules": [
-          {
-            "name": "walls_first",
-            "crew": 3,
-            "shield_metal_cost": 15,
-            "shield_rare_metal_cost": 5,
-            "treatment_cost": 8
-          },
-          {
-            "name": "medicine_first",
-            "crew": 2,
-            "shield_metal_cost": 25,
-            "shield_rare_metal_cost": 15,
-            "treatment_cost": 2
-          }
-        ]
-      },
       "audit": {
         "fall": 3,
         "falls": 1,

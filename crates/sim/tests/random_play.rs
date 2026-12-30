@@ -90,9 +90,9 @@ impl Random {
         let asked = now.questions.as_ref().is_some_and(|all| all.open.is_some());
         let order = match self.between(0, 10) {
             _ if now.questions.is_some() && self.one_in(if asked { 2 } else { 16 }) => {
-                let question = [Question::HouseVote, Question::Audit][self.between(0, 1) as usize];
-                let answers = ["walls_first", "medicine_first", "stake", "neither", "maybe"];
-                let answer = answers[self.between(0, 4) as usize].to_owned();
+                let question = Question::Audit;
+                let answers = ["stake", "neither", "maybe"];
+                let answer = answers[self.between(0, 2) as usize].to_owned();
                 Order::Questions(QuestionOrder::AnswerQuestion { question, answer })
             }
             _ if now.roads.is_some() && self.one_in(5) => {
@@ -251,7 +251,7 @@ struct Reached {
     belts_cut: u32,
     belts_mended: u32,
     powder_at_pad: u32,
-    rules_chosen: u32,
+    audits_taken: u32,
     audits_failed: u32,
     roads_laid: u32,
     roads_cut: u32,
@@ -647,8 +647,8 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
             }
             EventKind::Scouting(ScoutingEvent::PileFound { .. }) => reached.piles_found += 1,
             EventKind::Questions(ref event) => match event {
-                QuestionEvent::QuestionAnswered { answer, .. } if answer.ends_with("first") => {
-                    reached.rules_chosen += 1;
+                QuestionEvent::QuestionAnswered { answer, .. } if answer == "stake" => {
+                    reached.audits_taken += 1;
                 }
                 QuestionEvent::AuditFailed { .. } => reached.audits_failed += 1,
                 _ => {}
@@ -811,7 +811,7 @@ fn random_orders_never_break_a_run() {
             && reached.belts_cut > 0
             && reached.belts_mended > 0
             && reached.powder_at_pad > 0
-            && reached.rules_chosen > 0
+            && reached.audits_taken > 0
             && reached.audits_failed > 0
             && reached.roads_laid > 0
             && reached.roads_cut > 0

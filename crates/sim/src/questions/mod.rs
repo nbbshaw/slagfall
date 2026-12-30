@@ -1,4 +1,4 @@
-//! Questions the player answers during calm: the house vote on a rule, and the audit, a bet.
+//! Questions the player answers during calm. The audit, a bet, is the only one so far.
 
 mod messages;
 mod rules;
@@ -6,10 +6,9 @@ mod rules;
 use serde::{Deserialize, Serialize};
 
 pub use messages::{
-    AuditFailure, AuditView, HouseRuleView, OpenQuestion, Question, QuestionEvent, QuestionOrder,
-    QuestionsView,
+    AuditFailure, AuditView, OpenQuestion, Question, QuestionEvent, QuestionOrder, QuestionsView,
 };
-pub use rules::{AuditRules, HouseRule, QuestionRules, VoteRules};
+pub use rules::{AuditRules, QuestionRules};
 
 use crate::crews::Task;
 use crate::save::ensure;
@@ -17,10 +16,10 @@ use crate::sim::Sim;
 use crate::{Event, EventKind, Phase, RefusedReason, Rules};
 
 /// Raise this when what a save holds of this feature changes shape.
-pub(crate) const VERSION: u32 = 1;
+pub(crate) const VERSION: u32 = 2;
 
 /// The answer that turns down whatever is asked.
-pub(crate) const NEITHER: &str = "neither";
+const NEITHER: &str = "neither";
 /// The answer that takes the bet.
 const STAKE: &str = "stake";
 
@@ -28,8 +27,6 @@ const STAKE: &str = "stake";
 #[serde(deny_unknown_fields)]
 pub(crate) struct Questions {
     open: Option<Question>,
-    /// The name of the rule the player chose.
-    house_rule: Option<String>,
     audit: Audit,
 }
 
@@ -46,7 +43,6 @@ impl Questions {
     pub(crate) fn new(rules: &Rules) -> Option<Self> {
         rules.questions.as_ref().map(|_| Self {
             open: None,
-            house_rule: None,
             audit: Audit::Nothing,
         })
     }
@@ -58,11 +54,10 @@ impl Sim {
         let (Some(rules), Some(state)) = (&self.rules.questions, &mut self.questions) else {
             return;
         };
-        let question = match self.clock.fall {
-            fall if fall == rules.house_vote.fall => Question::HouseVote,
-            fall if fall == rules.audit.fall => Question::Audit,
-            _ => return,
-        };
+        if self.clock.fall != rules.audit.fall {
+            return;
+        }
+        let question = Question::Audit;
         state.open = Some(question);
         self.say(EventKind::Questions(QuestionEvent::QuestionAsked {
             question,
@@ -90,9 +85,6 @@ impl Sim {
         let mut metal_paid = 0;
         match question {
             _ if answer == NEITHER => {}
-            Question::HouseVote if rules.house_vote.rules.iter().any(|r| r.name == *answer) => {
-                state.house_rule = Some(answer.clone());
-            }
             Question::Audit if answer == STAKE => {
                 metal_paid = rules.audit.stake_metal;
                 if self.salvage.metal < metal_paid {
@@ -109,29 +101,7 @@ impl Sim {
             answer: answer.clone(),
             metal_paid,
         }));
-        // The new rule may have made treatment too dear for the player's last crew.
-        self.rescue_if_stuck();
         Ok(())
-    }
-
-    fn house_rule(&self) -> Option<&HouseRule> {
-        let name = self.questions.as_ref()?.house_rule.as_ref()?;
-        let vote = &self.rules.questions.as_ref()?.house_vote;
-        vote.rules.iter().find(|rule| rule.name == *name)
-    }
-
-    /// The metal and rare metal that the first shield built would cost.
-    pub(crate) fn first_shield_cost(&self) -> (u32, u32) {
-        let shields = &self.rules.shields;
-        self.house_rule()
-            .map_or((shields.metal_cost, shields.rare_metal_cost), |rule| {
-                (rule.shield_metal_cost, rule.shield_rare_metal_cost)
-            })
-    }
-
-    pub(crate) fn treatment_cost(&self) -> u32 {
-        self.house_rule()
-            .map_or(self.rules.crews.treatment_cost, |rule| rule.treatment_cost)
     }
 
     /// Whether the audit pays the rare metal of the next shield.
@@ -217,29 +187,14 @@ impl Sim {
         let (rules, state) = (self.rules.questions.as_ref()?, self.questions.as_ref()?);
         let audit = &rules.audit;
         let (first_fall, last_fall) = (audit.fall, audit.last_fall());
-        let rule_view = |rule: &HouseRule| {
-            let first = (rule.shield_metal_cost, rule.shield_rare_metal_cost);
-            let (shield_metal_cost, shield_rare_metal_cost) = self.shield_cost_from(first);
-            HouseRuleView {
-                answer: rule.name.clone(),
-                crew: rule.crew,
-                shield_metal_cost,
-                shield_rare_metal_cost,
-                treatment_cost: rule.treatment_cost,
-            }
-        };
         Some(QuestionsView {
             open: state.open.map(|question| match question {
-                Question::HouseVote => OpenQuestion::HouseVote {
-                    rules: rules.house_vote.rules.iter().map(rule_view).collect(),
-                },
                 Question::Audit => OpenQuestion::Audit {
                     stake_metal: audit.stake_metal,
                     first_fall,
                     last_fall,
                 },
             }),
-            house_rule: state.house_rule.clone(),
             audit: match state.audit {
                 Audit::Nothing => None,
                 Audit::Running => Some(AuditView::Running {
@@ -258,26 +213,20 @@ impl Sim {
                 "questions without their rules, or the other way round",
             );
         };
-        let (vote, audit) = (&rules.house_vote, &rules.audit);
+        let audit = &rules.audit;
         let (phase, fall) = (self.clock.phase, self.clock.fall);
         let open_fits = match state.open {
             None => true,
-            Some(Question::HouseVote) => {
-                phase == Phase::Calm && fall == vote.fall && state.house_rule.is_none()
-            }
             Some(Question::Audit) => {
                 phase == Phase::Calm && fall == audit.fall && state.audit == Audit::Nothing
             }
         };
-        let rule_fits = state.house_rule.as_ref().is_none_or(|name| {
-            fall >= vote.fall && vote.rules.iter().any(|rule| rule.name == *name)
-        });
         let over = fall > audit.last_fall() || fall == audit.last_fall() && phase == Phase::Salvage;
         let audit_fits = match state.audit {
             Audit::Nothing => true,
             Audit::Running => fall >= audit.fall && !over,
             Audit::PrizeWaiting => over,
         };
-        ensure(open_fits && rule_fits && audit_fits, "a question")
+        ensure(open_fits && audit_fits, "a question")
     }
 }

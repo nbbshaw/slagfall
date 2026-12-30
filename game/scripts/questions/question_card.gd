@@ -55,10 +55,9 @@ func start_run() -> void:
 	hide()
 
 
-## Takes in an event about questions. Returns false when the player should not hear of it, as
-## with the house vote, which has no card.
+## Takes in an event about questions. Returns false when the player should not hear of it.
 func show_event(event: Dictionary, crew_name: String) -> bool:
-	if not _offered or event.get("question", AUDIT) != AUDIT:
+	if not _offered:
 		return false
 	match event.type:
 		"question_answered":
@@ -76,7 +75,7 @@ func show_snapshot(snapshot: Dictionary) -> void:
 	if not _offered or questions.is_empty() or snapshot.outcome != null:
 		_show(About.NOTHING, {})
 		return
-	if questions.open != null and questions.open.question == AUDIT:
+	if questions.open != null:
 		_result = {}
 		var words := {"metal": questions.open.stake_metal, "first": questions.open.first_fall, "last": questions.open.last_fall}
 		_show(About.QUESTION, {"title": tr("questions.audit.title"), "text": tr("questions.audit.text").format(words),

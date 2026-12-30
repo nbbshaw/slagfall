@@ -32,7 +32,7 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 - **The beacon** is off for now. It costs ordinary metal, and there is one at a time. As the fall begins it calls the landing zones whose middle is within its reach, nearest first, up to a total forecast size of `hold`. One that no longer fits is left out, and a smaller one further away may still be taken. They come down exactly on the beacon as one piece, and that uses it up. No slag is lost: the piece weighs what the others really would have, which can be more or less than forecast, and more than `hold`. It can stand anywhere, also over a building or under a shield. If it calls nothing, it stays for the next fall. With scouting on, it stands only on ground that has been seen, and calls only zones the player has been shown.
 - **Weather** changes how one fall is played. It is off for now, with `"on": false` in `weather.json`. The player hears of it a whole fall ahead, as the calm of the previous fall begins. It arrives with the warning and lasts to the end of the salvage. The only kind so far is `acid_fog`: once a second it hurts every crew that is outside, unless a working shield covers it. The shelter is safe, and heals. Weather changes neither where slag lands nor how much.
 - **Goods and belts** are off for now, and need buildings to be on. A drill digs goods out of the deposit it stands on, a workshop turns goods into others, and the pad keeps some. Belts carry goods from one building to the next, or to the pad. They run from tile to tile along the sides, over the same steps in height as a crew, and round buildings. They may cross, and never block a crew, but nothing can be built on them. A building shares what it makes evenly between the belts that leave it. Slag cuts a belt only with a direct hit, in one place, unless a working shield covers that place. Nothing moves on a cut belt until a crew has mended every cut. A building that is broken or not finished stands still and keeps its goods. With scouting on, belts cross only ground that has been seen, and a deposit shows once its place has been seen.
-- **Questions** wait for an answer during some calms. They are off for now. In the house vote, two crews each propose a rule that replaces the price of shields and treatment for the rest of the run. In the audit, the player stakes metal that some falls in a row pass with no crew down, no shield broken, the pad unhurt, and at least one crew out of the shelter from the start of each fall to its end. A crew on its way to the shelter is still out. If they do, the next shield built needs no rare metal. Turning a question down, or not answering, changes nothing.
+- **Questions** wait for an answer during some calms. They are off for now. The only one so far is the audit, a bet: the player stakes metal that some falls in a row pass with no crew down, no shield broken, the pad unhurt, and at least one crew out of the shelter from the start of each fall to its end. A crew on its way to the shelter is still out. If they do, the next shield built needs no rare metal. Turning a question down, or not answering, changes nothing.
 - **Roads** are off for now, and need `walk_around`. A road is a row of tiles, laid at once and paid for by the tile. A crew that goes from one tile of road to the next is faster there, by `speed_percent`, and takes the quickest way by itself, whether that is a road or not. Slag that reaches the ground cuts the road on tiles whose middle is within `cut_radius_per_size` for each size. A crew crosses a cut at its usual speed, so a road never blocks anyone. Buildings, shields and slag can all be on a road, and take no notice of it.
 - **The run ends** when the pad has no health left, or after the salvage of the last fall. Nothing changes after that, not even `step`.
 
@@ -54,7 +54,7 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 {"step":130,"type":"lay_belt","from":1,"to":2,"bend_x":10000,"bend_y":9900}
 {"step":1305,"type":"repair_belt","crew":1,"belt":2}
 {"step":1390,"type":"remove_belt","belt":1}
-{"step":0,"type":"answer_question","question":"house_vote","answer":"walls_first"}
+{"step":710,"type":"answer_question","question":"audit","answer":"stake"}
 {"step":140,"type":"lay_road","x":8320,"y":8320,"to_x":5760,"to_y":8000}
 {"step":405,"type":"repair_road","crew":3,"x":7300,"y":8300}
 ```
@@ -83,7 +83,7 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 | `lay_belt` | `from`, `to`, and both or neither of `bend_x`, `bend_y` | Pays for a belt between two buildings. `to` is `null` for the landing pad. It takes a short route, through the bend if there is one. Allowed only in the calm and the warning. |
 | `repair_belt` | `crew`, `belt` | Sends a crew to mend every cut in a belt, the nearest first. |
 | `remove_belt` | `belt` | Takes a belt up and gives back `refund_percent` of its metal, or nothing if it is cut. |
-| `answer_question` | `question`, `answer` | Answers the question that is open. `question` is `house_vote` or `audit`. `answer` is the name of a rule from the vote, or `stake` to take the audit. `neither` turns either down. |
+| `answer_question` | `question`, `answer` | Answers the question that is open. `question` is `audit`. `answer` is `stake` to take the bet, or `neither` to turn it down. |
 | `lay_road` | `x`, `y`, `to_x`, `to_y`, and optionally `bend_x`, `bend_y` | Pays for a road from one place to the other, through the bend if there is one, and lays it. It takes the shortest way a crew could walk. Tiles that have a road already, cut or not, cost nothing and stay as they are, and nor does it cover the pad. |
 | `repair_road` | `crew`, `x`, `y` | Sends a crew to mend the cut tile at this place. It then goes on by itself to other cut tiles close by, up to the width of the largest crater, so one order mends one gap. It mends a tile a second, for `repair_metal_per_tile` each. |
 
@@ -142,9 +142,9 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 {"step":780,"type":"deposit_empty","building":1,"x":10496,"y":7936,"goods":"sulphur"}
 {"step":1146,"type":"belt_cut","belt":1,"zone":4,"x":10624,"y":8320,"size":3}
 {"step":1390,"type":"belt_removed","belt":1,"x":10112,"y":9856,"metal":0}
-{"step":700,"type":"question_asked","question":"house_vote","ends_at_step":800}
-{"step":710,"type":"question_answered","question":"house_vote","answer":"walls_first","metal_paid":0}
-{"step":800,"type":"question_lapsed","question":"house_vote"}
+{"step":1400,"type":"question_asked","question":"audit","ends_at_step":1500}
+{"step":1410,"type":"question_answered","question":"audit","answer":"stake","metal_paid":20}
+{"step":1500,"type":"question_lapsed","question":"audit"}
 {"step":1700,"type":"audit_failed","reason":"nobody_outside","crew":null,"shield":null}
 {"step":2000,"type":"audit_passed"}
 {"step":140,"type":"road_laid","x":8320,"y":8320,"to_x":5760,"to_y":8000,"tiles":[2077,2076,2011,2010,2009,2008,2007,2006],"metal":16}
@@ -305,14 +305,13 @@ While the player drags a belt, `belt_route(from, to, bend)` on `SlagfallSim` giv
 
 ### Questions
 
-`questions` is in the snapshot only while the feature is on. This is the vote as it waits for an answer:
+`questions` is in the snapshot only while the feature is on. This is the audit as it waits for an answer:
 
 ```json
-{"open":{"question":"house_vote","rules":[{"answer":"walls_first","crew":3,"shield_metal_cost":15,"shield_rare_metal_cost":5,"treatment_cost":8},{"answer":"medicine_first","crew":2,"shield_metal_cost":25,"shield_rare_metal_cost":15,"treatment_cost":2}]},"house_rule":null,"audit":null}
+{"open":{"question":"audit","stake_metal":20,"first_fall":3,"last_fall":3},"audit":null}
 ```
 
-- `open` is `null` when nothing waits. In the vote, each rule has the `answer` that chooses it, the `crew` that proposes it, and what the next shield and a treatment would cost under it. For the audit it is `{"question":"audit","stake_metal":60,"first_fall":4,"last_fall":5}`.
-- `house_rule` is the name of the chosen rule, or `null`. The prices elsewhere in the snapshot already follow it.
+- `open` is `null` when nothing waits. `first_fall` and `last_fall` are the falls that count.
 - `audit` is `null`, `{"state":"running","first_fall":4,"last_fall":5}` or `{"state":"prize_waiting"}`. While the prize waits, `shield_rare_metal_cost` is 0. If the pad is lost during an audit, the run ends without an `audit_failed`, and the last snapshot still says `running`.
 
 The game does not stop for a question, so the interface may leave one out, for example in a player's first run.

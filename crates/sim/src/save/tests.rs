@@ -288,7 +288,7 @@ fn an_edited_save_never_causes_a_crash() {
     assert!(accepted > EDITS / 20, "only {accepted} were accepted");
 }
 
-/// What a save says of the vote and the audit must fit the moment it was made.
+/// What a save says of the audit must fit the moment it was made.
 #[test]
 fn a_question_that_does_not_fit_the_moment_is_refused() {
     let mut replay = recordings().find(|r| r.rules.questions.is_some()).unwrap();
@@ -299,30 +299,24 @@ fn a_question_that_does_not_fit_the_moment_is_refused() {
     let audit = &mut replay.rules.questions.as_mut().unwrap().audit;
     (audit.fall, audit.falls) = (4, 2);
     let mut sim = Sim::new(1, replay.rules, Region::flat()).unwrap();
-    let (vote, audit) = (Some("house_vote"), Some("audit"));
-    let walls = Some("walls_first");
-    for (fall, phase, open, rule, bet, fits) in [
-        (1, Phase::Calm, vote, None, "Nothing", false),
-        (1, Phase::Calm, None, walls, "Nothing", false),
-        (2, Phase::Calm, vote, None, "Nothing", true),
-        (2, Phase::Calm, audit, None, "Nothing", false),
-        (2, Phase::Calm, vote, walls, "Nothing", false),
-        (2, Phase::Calm, None, walls, "Nothing", true),
-        (2, Phase::Calm, None, Some("other"), "Nothing", false),
-        (2, Phase::Warning, vote, None, "Nothing", false),
-        (3, Phase::Salvage, None, None, "Running", false),
-        (4, Phase::Calm, audit, None, "Nothing", true),
-        (4, Phase::Calm, audit, None, "Running", false),
-        (4, Phase::Calm, None, None, "Running", true),
-        (4, Phase::Warning, audit, None, "Nothing", false),
-        (4, Phase::Salvage, None, None, "Running", true),
-        (4, Phase::Salvage, None, None, "PrizeWaiting", false),
-        (5, Phase::Fall, None, None, "Running", true),
-        (5, Phase::Fall, None, None, "PrizeWaiting", false),
-        (5, Phase::Salvage, None, None, "Running", false),
-        (5, Phase::Salvage, None, None, "PrizeWaiting", true),
-        (6, Phase::Calm, None, None, "Running", false),
-        (6, Phase::Calm, None, None, "PrizeWaiting", true),
+    let audit = Some("audit");
+    for (fall, phase, open, bet, fits) in [
+        (1, Phase::Calm, audit, "Nothing", false),
+        (1, Phase::Calm, None, "Nothing", true),
+        (3, Phase::Calm, audit, "Nothing", false),
+        (3, Phase::Salvage, None, "Running", false),
+        (4, Phase::Calm, audit, "Nothing", true),
+        (4, Phase::Calm, audit, "Running", false),
+        (4, Phase::Calm, None, "Running", true),
+        (4, Phase::Warning, audit, "Nothing", false),
+        (4, Phase::Salvage, None, "Running", true),
+        (4, Phase::Salvage, None, "PrizeWaiting", false),
+        (5, Phase::Fall, None, "Running", true),
+        (5, Phase::Fall, None, "PrizeWaiting", false),
+        (5, Phase::Salvage, None, "Running", false),
+        (5, Phase::Salvage, None, "PrizeWaiting", true),
+        (6, Phase::Calm, None, "Running", false),
+        (6, Phase::Calm, None, "PrizeWaiting", true),
     ] {
         while (sim.clock.fall, sim.clock.phase) != (fall, phase) {
             assert_eq!(sim.outcome(), None, "before fall {fall}");
@@ -331,11 +325,10 @@ fn a_question_that_does_not_fit_the_moment_is_refused() {
         let mut save = body(&sim);
         let state = &mut save["questions"]["state"];
         state["open"] = open.into();
-        state["house_rule"] = rule.into();
         state["audit"] = bet.into();
         let result = load(&with_header(&save.to_string(), BUILD));
         let refused = matches!(&result, Err(LoadError::Damaged(why)) if why.contains("a question"));
-        let case = format!("fall {fall}, {phase:?}, {open:?}, {rule:?}, {bet}");
+        let case = format!("fall {fall}, {phase:?}, {open:?}, {bet}");
         assert_eq!((result.is_ok(), refused), (fits, !fits), "{case}");
     }
 }
@@ -433,11 +426,8 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
         let pile = 1 + random.below(20);
         let x = random.between(0, MAP_SIZE - 1);
         let y = random.between(0, MAP_SIZE - 1);
-        let (question, answer) = [
-            (Question::HouseVote, "walls_first"),
-            (Question::Audit, "stake"),
-        ][random.below(2) as usize];
-        let answer = answer.to_owned();
+        let question = Question::Audit;
+        let answer = "stake".to_owned();
         let building = 1 + random.below(5);
         let kinds = ["shed", "long_hall", "sulphur_drill", "powder_workshop"];
         let kind = kinds[random.below(4) as usize].to_owned();

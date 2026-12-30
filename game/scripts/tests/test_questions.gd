@@ -2,9 +2,6 @@ extends "screen_test.gd"
 ## The card for the audit.
 
 const PHONES: Array[Vector2i] = [Vector2i(360, 640), Vector2i(640, 360)]
-const VOTE := {"question": "house_vote", "rules": [
-	{"answer": "walls_first", "crew": 3, "shield_metal_cost": 45, "shield_rare_metal_cost": 20, "treatment_cost": 45},
-	{"answer": "medicine_first", "crew": 2, "shield_metal_cost": 75, "shield_rare_metal_cost": 40, "treatment_cost": 15}]}
 const AUDIT := {"question": "audit", "stake_metal": 60, "first_fall": 4, "last_fall": 5}
 const RUNNING := {"state": "running", "first_fall": 4, "last_fall": 5}
 
@@ -20,17 +17,6 @@ func test_a_first_run_has_no_questions() -> void:
 func test_nothing_shows_while_questions_are_off() -> void:
 	_new_paused_run()
 	_check(not _card().visible, "no card without questions")
-
-
-func test_the_house_vote_has_no_card() -> void:
-	var sim := _new_paused_run()
-	_ask(sim, VOTE)
-	for event: Dictionary in [{"type": "question_asked", "question": "house_vote", "ends_at_step": 9},
-			{"type": "question_lapsed", "question": "house_vote"}]:
-		_check(not _card().show_event(event, ""), "the player does not hear of it: " + event.type)
-		_event(event)
-		_show(sim)
-		_check(not _card().visible and _text("StoryOnCard").is_empty(), "nothing shows: " + event.type)
 
 
 func test_the_audit() -> void:
@@ -83,7 +69,7 @@ func test_an_unanswered_audit_leaves_the_map_clear() -> void:
 
 func test_continue_shows_what_is_still_open() -> void:
 	var sim := _new_paused_run()
-	sim.state.questions = {"open": null, "house_rule": null, "audit": RUNNING}
+	sim.state.questions = {"open": null, "audit": RUNNING}
 	_sim.save()
 	_sim.continue_run()
 	_check(_card().visible and _text("QuestionTitle") == "Audit: keep one crew outside", "a running audit is back")
@@ -105,10 +91,10 @@ func test_the_story_speaks_on_the_card() -> void:
 
 func test_keys_reach_the_answers() -> void:
 	var sim := _new_paused_run()
-	await _press_key(KEY_V)
+	await _press_key(KEY_Y)
 	_check(not _control("Notice").is_visible_in_tree() or not "no question" in _text("Notice"), "the key is silent while questions are off")
 	_ask(sim, {})
-	await _press_key(KEY_V)
+	await _press_key(KEY_Y)
 	_check("no question" in _text("Notice"), "the key says when there is nothing to answer")
 	for size: Vector2i in [Vector2i(1280, 720), Vector2i(400, 860)]:
 		tree.root.size = size
@@ -117,7 +103,7 @@ func test_keys_reach_the_answers() -> void:
 			_ask(sim, {})
 			_ask(sim, AUDIT)
 			await _settle()
-			await _press_key(KEY_V)
+			await _press_key(KEY_Y)
 			for key: Key in keys[0]:
 				await _press_key(key)
 			await _press_key(KEY_ENTER)
@@ -158,7 +144,7 @@ func _card() -> QuestionCard:
 
 
 func _ask(sim: FakeSim, question: Dictionary) -> void:
-	sim.state.questions = {"open": null if question.is_empty() else question, "house_rule": null, "audit": null}
+	sim.state.questions = {"open": null if question.is_empty() else question, "audit": null}
 	_show(sim)
 
 

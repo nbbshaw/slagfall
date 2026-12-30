@@ -55,8 +55,8 @@ pub use messages::*;
 pub use pad::PadRules;
 pub use people::{Moment, PeopleEvent, PeopleRules, PersonView};
 pub use questions::{
-    AuditFailure, AuditRules, AuditView, HouseRule, HouseRuleView, OpenQuestion, Question,
-    QuestionEvent, QuestionOrder, QuestionRules, QuestionsView, VoteRules,
+    AuditFailure, AuditRules, AuditView, OpenQuestion, Question, QuestionEvent, QuestionOrder,
+    QuestionRules, QuestionsView,
 };
 pub use replay::{RECORDINGS, Replay, platform_check};
 pub use roads::{RoadEvent, RoadOrder, RoadPlan, RoadRules, RoadsView};

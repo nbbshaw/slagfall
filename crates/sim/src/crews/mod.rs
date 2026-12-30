@@ -415,7 +415,7 @@ impl Sim {
     /// free, so there is always a way out. Only during calm, like treatment.
     pub(crate) fn rescue_if_stuck(&mut self) {
         if self.clock.phase == Phase::Calm
-            && self.salvage.rare_metal < self.treatment_cost()
+            && self.salvage.rare_metal < self.rules.crews.treatment_cost
             && self.crews.iter().all(|crew| crew.health == 0)
         {
             self.bring_back(0, 0);
@@ -425,7 +425,7 @@ impl Sim {
     /// As calm begins, crews that are down wait for treatment.
     pub(crate) fn care_for_crews(&mut self) {
         self.rescue_if_stuck();
-        let cost = self.treatment_cost();
+        let cost = self.rules.crews.treatment_cost;
         for index in 0..self.crews.len() {
             let crew = &self.crews[index];
             if crew.health > 0 {
@@ -450,7 +450,7 @@ impl Sim {
         if self.clock.phase != Phase::Calm {
             return Err(RefusedReason::NotCalm);
         }
-        let price = self.treatment_cost();
+        let price = self.rules.crews.treatment_cost;
         if self.salvage.rare_metal < price {
             return Err(RefusedReason::NotEnoughRareMetal);
         }
