@@ -8,6 +8,7 @@ const TEXT_SIZES: Array[int] = [100, 115, 130, 150, 175, 200]
 const SWITCHES: Dictionary[String, String] = {
 	"friendly_colours": "accessibility.setting.friendly_colours",
 	"less_motion": "accessibility.setting.less_motion",
+	"slow_at_warning": "accessibility.setting.slow_at_warning",
 	"pause_at_warning": "accessibility.setting.pause_at_warning",
 	"pause_at_report": "accessibility.setting.pause_at_report",
 	"map_list": "accessibility.setting.map_list",
@@ -25,6 +26,7 @@ static func apply_saved(tree: SceneTree) -> void:
 	TextSize.apply(tree, _text_size() / 100.0)
 	Palette.colour_blind_friendly = _is_on("friendly_colours")
 	Motion.reduced = _is_on("less_motion")
+	AccessOptions.slow_at_warning = _is_on("slow_at_warning")
 	AccessOptions.pause_at_warning = _is_on("pause_at_warning")
 	AccessOptions.pause_at_report = _is_on("pause_at_report")
 	AccessOptions.map_list = _is_on("map_list")
@@ -83,8 +85,9 @@ static func _text_size() -> int:
 	return size if size in TEXT_SIZES else 100
 
 
-## Everything starts off, except that less movement follows the device until the player
-## chooses. Linux and iPhone do not say, which counts as off.
+## Everything starts off, except that a warning slows the game, and that less movement follows
+## the device until the player chooses. Linux and iPhone do not say, which counts as off.
 static func _is_on(key: String) -> bool:
-	var normal := key == "less_motion" and DisplayServer.accessibility_should_reduce_animation() == 1
+	var normal := key == "slow_at_warning" or (key == "less_motion"
+			and DisplayServer.accessibility_should_reduce_animation() == 1)
 	return Settings.read(SECTION, key, normal)

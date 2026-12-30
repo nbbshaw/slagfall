@@ -11,8 +11,7 @@ const SCREENS: Dictionary[StringName, String] = {
 const SETTINGS := "res://scenes/menu/settings_screen.tscn"
 
 ## Whether the game starts on the menu, and a run has buttons for the menu and the settings.
-## Off for the first playtests, which judge the falls alone.
-static var with_menu := false
+static var with_menu := true
 
 var screen: Node
 var settings: SettingsScreen
