@@ -59,6 +59,8 @@ The players are in `tests/players/mod.rs`. A feature that gives the player a new
 - A region on screen and one in the background use the same sums. Moving on by 1,000 steps at once gives exactly the state that 1,000 single steps give, and reading a region changes nothing, so looking at it or leaving it can never gain or lose goods.
 - Items on a belt are only drawn, from `goods_an_hour`. The time they spend on the way is not counted.
 - For this to work, a building makes one kind of goods in a fixed time, and goods never travel in a loop. Speeds may change at a moment, but not drift.
+- A building that is broken or unfinished is stopped with `set_stopped`. A `Deposit` outlives its drill, and is passed to the next one.
+- `Production` can be a field of a feature's saved state. Reading it back checks it. The feature still checks that its step and the ids it keeps fit the rest of the run.
 - Before saving a region or comparing its checksum, move it on to the current step.
 
 The tests compare it with a model that moves every item by itself. To time the two on many regions:

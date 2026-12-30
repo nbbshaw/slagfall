@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
-use slagfall_sim::production::{Good, Plan};
+use slagfall_sim::production::{Deposit, Good, Plan};
 
 use crate::layout::{Layout, Line};
 
@@ -36,7 +36,7 @@ impl Items {
     pub fn new(layout: &Layout) -> Self {
         let site = |plan: &Plan| Site {
             deposit: match plan {
-                Plan::Maker { deposit, .. } => *deposit,
+                Plan::Maker { deposit, .. } => deposit.map(Deposit::goods),
                 Plan::Store { .. } => None,
             },
             plan: plan.clone(),

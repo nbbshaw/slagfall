@@ -11,6 +11,9 @@
 //! Nothing in the game uses this yet.
 
 mod flow;
+mod saved;
+
+use serde::{Deserialize, Serialize};
 
 use crate::STEPS_PER_SECOND;
 
@@ -22,16 +25,32 @@ const GRAINS: u64 = 3_603_600;
 const MOST: u32 = 1_000_000;
 
 /// A kind of goods. The content files will say which is which.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Good(pub u16);
 
 /// A building's place in the order they were added. Never used again after removal.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct SiteId(usize);
 
 /// A belt's place in the order they were laid. Never used again after removal.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct BeltId(usize);
+
+/// What is left in the ground, down to the parts of a batch. Keep it when a drill is removed and
+/// give it to the next one, and nothing is lost or gained.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Deposit(u64);
+
+impl Deposit {
+    pub fn new(goods: u32) -> Self {
+        Self(u64::from(goods) * GRAINS)
+    }
+
+    /// Whole goods. What is only partly there does not count.
+    pub fn goods(self) -> u32 {
+        (self.0 / GRAINS) as u32
+    }
+}
 
 /// What a building does.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -45,8 +64,8 @@ pub enum Plan {
         batch_seconds: u32,
         /// How much of each kind of goods fits inside.
         holds: u32,
-        /// How much there is left to make in all, for a drill on a deposit.
-        deposit: Option<u32>,
+        /// What a drill digs from. `None` if it never runs dry.
+        deposit: Option<Deposit>,
     },
 }
 
@@ -76,43 +95,58 @@ pub enum Working {
     Blocked,
     /// The deposit is empty.
     Dry,
+    /// See [`Production::set_stopped`].
+    Stopped,
     /// It only keeps goods.
     Stores,
 }
 
 /// All the buildings and belts of one region.
-#[derive(Clone, Debug, PartialEq, Eq)]
+///
+/// It can be saved as it is. Reading it back checks everything, so a changed save is refused.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "saved::Saved")]
 pub struct Production {
     step: u32,
     sites: Vec<Option<Site>>,
     belts: Vec<Option<Belt>>,
     /// All buildings, each after every building that sends goods to it.
+    #[serde(skip)]
     order: Vec<usize>,
     /// The step from which the flows below have to be worked out again.
+    #[serde(skip)]
     next_change: Option<u32>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Site {
     stocks: Vec<Stock>,
     work: Option<Work>,
+    stopped: bool,
 }
 
 /// One kind of goods in one building.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Stock {
     good: Good,
     grains: u64,
     room: u64,
     /// What flows in and out in a step now, by belt or by the building's own work.
+    #[serde(skip)]
     into: u64,
+    #[serde(skip)]
     out: u64,
     /// The belts that bring these goods, and those that take them away.
+    #[serde(skip)]
     from: Vec<usize>,
+    #[serde(skip)]
     to: Vec<usize>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Work {
     /// Goods used in one batch, in the order of the first stocks. The last stock is what it makes.
     takes: Vec<u32>,
@@ -125,7 +159,8 @@ struct Work {
     now: u64,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Belt {
     good: Good,
     /// Which stock of which building it takes from, and which it fills.
@@ -156,7 +191,7 @@ impl Site {
                 let good = sensible(batch_seconds)
                     && fits(makes)
                     && takes.iter().all(|&(_, count)| fits(count))
-                    && deposit.is_none_or(|goods| sensible(goods) && goods % makes == 0);
+                    && deposit.is_none_or(|deposit| deposit.0 <= Deposit::new(MOST).0);
                 if !good {
                     return Err(Refused::BadPlan);
                 }
@@ -168,7 +203,7 @@ impl Site {
                 let work = Work {
                     takes,
                     makes,
-                    left: deposit.map(|goods| u64::from(goods / makes) * GRAINS),
+                    left: deposit.map(|deposit| deposit.0 / u64::from(makes)),
                     most,
                     now: 0,
                 };
@@ -192,6 +227,7 @@ impl Site {
         Ok(Self {
             stocks: goods.into_iter().map(stock).collect(),
             work,
+            stopped: false,
         })
     }
 
@@ -298,6 +334,17 @@ impl Production {
         Ok(())
     }
 
+    /// Stops a building that is broken or not finished, or starts it again. While it stands
+    /// still it keeps its goods, and no belt brings it any or takes any away.
+    pub fn set_stopped(&mut self, site: SiteId, stopped: bool) -> Result<(), Refused> {
+        self.site(site)?;
+        if let Some(site) = &mut self.sites[site.0] {
+            site.stopped = stopped;
+        }
+        self.settle();
+        Ok(())
+    }
+
     /// Spends whole goods, such as powder for a shot.
     pub fn take(&mut self, site: SiteId, good: Good, count: u32) -> Result<(), Refused> {
         let stock = self.stock_mut(site, good)?;
@@ -326,13 +373,10 @@ impl Production {
         Ok((site.stocks[stock].grains / GRAINS) as u32)
     }
 
-    /// Whole goods left in a drill's deposit. `None` if it never runs dry.
-    pub fn deposit(&self, site: SiteId) -> Result<Option<u32>, Refused> {
+    /// What is left for a drill to dig. `None` if it never runs dry.
+    pub fn deposit(&self, site: SiteId) -> Result<Option<Deposit>, Refused> {
         let work = self.site(site)?.work.as_ref();
-        Ok(work.and_then(|work| {
-            let goods = work.left? * u64::from(work.makes) / GRAINS;
-            Some(goods as u32)
-        }))
+        Ok(work.and_then(|work| Some(Deposit(work.left? * u64::from(work.makes)))))
     }
 
     /// How many goods a belt carries in an hour now, for drawing it.
@@ -380,8 +424,14 @@ impl Production {
         belts.filter_map(|&belt| Some(self.belts[belt].as_ref()?.to.0))
     }
 
-    /// Notes which belts go where, after a building or a belt came or went.
+    /// Call this after a building or a belt came or went.
     fn rebuilt(&mut self) {
+        self.link();
+        self.settle();
+    }
+
+    /// Notes which belts go where.
+    fn link(&mut self) {
         for stock in self.sites.iter_mut().flatten().flat_map(|s| &mut s.stocks) {
             stock.from.clear();
             stock.to.clear();
@@ -410,6 +460,5 @@ impl Production {
             }
         }
         self.order = order;
-        self.settle();
     }
 }

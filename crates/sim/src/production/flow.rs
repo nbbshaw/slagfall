@@ -37,7 +37,7 @@ impl Stock {
 
 impl Work {
     /// Batches a step as long as nothing holds it up.
-    fn wanted(&self) -> u64 {
+    pub(super) fn wanted(&self) -> u64 {
         self.left.map_or(self.most, |left| left.min(self.most))
     }
 }
@@ -87,20 +87,18 @@ impl Production {
     /// allow it. Goods never go round in a loop, so this ends after a few rounds.
     pub(super) fn settle(&mut self) {
         for site in self.sites.iter_mut().flatten() {
-            for stock in &mut site.stocks {
-                (stock.into, stock.out) = (0, 0);
-            }
-            if let Some(speed) = site.work.as_ref().map(Work::wanted) {
-                site.work_at(speed);
+            let stopped = site.stopped;
+            if let Some(work) = &mut site.work {
+                work.now = if stopped { 0 } else { work.wanted() };
             }
         }
-        for index in 0..self.belts.len() {
-            if let Some(belt) = &mut self.belts[index] {
-                belt.now = 0;
-                let speed = if belt.cut { 0 } else { belt.most };
-                self.carry_at(index, speed);
-            }
+        let sites = &self.sites;
+        let stopped = |site: usize| sites[site].as_ref().is_some_and(|site| site.stopped);
+        for belt in self.belts.iter_mut().flatten() {
+            let still = belt.cut || stopped(belt.from.0) || stopped(belt.to.0);
+            belt.now = if still { 0 } else { belt.most };
         }
+        self.add_up();
         let order = std::mem::take(&mut self.order);
         loop {
             let mut slowed = false;
@@ -116,10 +114,35 @@ impl Production {
             }
         }
         self.order = order;
+        self.plan_change();
+    }
+
+    /// Notes when the flows can no longer go on.
+    pub(super) fn plan_change(&mut self) {
         self.next_change = self.lasts().map(|steps| {
             let steps = u32::try_from(steps).unwrap_or(u32::MAX);
             self.step.saturating_add(steps)
         });
+    }
+
+    /// Adds up what flows into and out of every stock, from the speeds of the work and belts.
+    pub(super) fn add_up(&mut self) {
+        for site in self.sites.iter_mut().flatten() {
+            for stock in &mut site.stocks {
+                (stock.into, stock.out) = (0, 0);
+            }
+            if let Some(speed) = site.work.as_ref().map(|work| work.now) {
+                site.work_at(speed);
+            }
+        }
+        for belt in self.belts.iter().flatten() {
+            if let Some(site) = &mut self.sites[belt.from.0] {
+                site.stocks[belt.from.1].out += belt.now;
+            }
+            if let Some(site) = &mut self.sites[belt.to.0] {
+                site.stocks[belt.to.1].into += belt.now;
+            }
+        }
     }
 
     /// Slows what flows into full stocks of this building, or out of empty ones.
@@ -188,7 +211,7 @@ impl Production {
     }
 
     /// For how many steps all the flows can go on. `None` if for ever.
-    fn lasts(&self) -> Option<u64> {
+    pub(super) fn lasts(&self) -> Option<u64> {
         let sites = self.sites.iter().flatten();
         let stocks = sites.clone().flat_map(|site| &site.stocks);
         let deposits = sites.filter_map(|site| {
@@ -201,6 +224,9 @@ impl Production {
     /// What a building is doing, and what holds it up.
     pub fn working(&self, site: SiteId) -> Result<Working, Refused> {
         let site = self.site(site)?;
+        if site.stopped {
+            return Ok(Working::Stopped);
+        }
         let Some(work) = &site.work else {
             return Ok(Working::Stores);
         };

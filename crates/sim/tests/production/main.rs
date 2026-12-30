@@ -5,7 +5,7 @@ mod layout;
 
 use items::Items;
 use layout::{Layout, Random, Region, cuts};
-use slagfall_sim::production::{Good, Plan, Production, Refused, Working};
+use slagfall_sim::production::{Deposit, Good, Plan, Production, Refused, Working};
 
 const SULPHUR: Good = Good(1);
 const POWDER: Good = Good(2);
@@ -17,7 +17,7 @@ fn drill(deposit: Option<u32>) -> Plan {
         makes: (SULPHUR, 1),
         batch_seconds: 5,
         holds: 20,
-        deposit,
+        deposit: deposit.map(Deposit::new),
     }
 }
 
@@ -70,12 +70,17 @@ fn a_region_ends_up_the_same_however_its_time_is_divided() {
                 let _ = region.production.take(site, good, spends * 4);
                 region.production.put(site, good, spends).unwrap();
                 region.production.set_cut(region.belts[belt], cut).unwrap();
+                let site = region.sites[belt % pad];
+                region.production.set_stopped(site, cut).unwrap();
             }
         }
     }
 }
 
 fn read_everything(region: &Region) {
+    let saved = serde_json::to_string(&region.production).unwrap();
+    let loaded: Production = serde_json::from_str(&saved).unwrap();
+    assert_eq!(loaded, region.production);
     for &site in &region.sites {
         region.production.working(site).unwrap();
         region.production.deposit(site).unwrap();
@@ -106,7 +111,11 @@ fn nothing_appears_or_disappears() {
         let total = |region: &Region| {
             let (mut whole, mut partly) = (0, 0);
             for &id in &region.sites {
-                whole += region.production.deposit(id).unwrap().unwrap_or(0);
+                whole += region
+                    .production
+                    .deposit(id)
+                    .unwrap()
+                    .map_or(0, Deposit::goods);
                 partly += 1;
                 for (good, worth) in worth.iter().enumerate() {
                     if let Ok(goods) = region.production.goods(id, Good(good as u16)) {
@@ -173,7 +182,7 @@ fn a_whole_deposit_reaches_the_pad_to_the_last_grain() {
     production.advance_to(3_000);
     assert_eq!(production.goods(store, POWDER), Ok(30));
     production.advance_to(100_000);
-    assert_eq!(production.deposit(mine), Ok(Some(0)));
+    assert_eq!(production.deposit(mine), Ok(Some(Deposit::new(0))));
     assert_eq!(production.working(mine), Ok(Working::Dry));
     assert_eq!(production.goods(store, POWDER), Ok(60));
     assert_eq!(production.next_change(), None);
@@ -258,7 +267,7 @@ fn plans_and_belts_that_cannot_work_are_refused() {
     assert_eq!(belt(other, store, SULPHUR, 60), Some(Refused::Loop));
     assert_eq!(belt(store, store, SULPHUR, 60), Some(Refused::Loop));
     assert_eq!(belt(mine, shop, SULPHUR, 0), Some(Refused::BadPlan));
-    for plan in [workshop(0), pad(0), drill(Some(0))] {
+    for plan in [workshop(0), pad(0), drill(Some(1_000_001))] {
         assert_eq!(production.add_site(plan), Err(Refused::BadPlan));
     }
     assert_eq!(production.put(store, POWDER, 51), Err(Refused::NoRoom));
@@ -267,4 +276,101 @@ fn plans_and_belts_that_cannot_work_are_refused() {
     production.remove_site(store).unwrap();
     assert_eq!(production.goods(store, POWDER), Err(Refused::NoSuchSite));
     assert!(production.add_belt(other, shop, SULPHUR, 60).is_ok());
+}
+
+#[test]
+fn a_stopped_building_keeps_its_goods_and_nothing_moves_to_or_from_it() {
+    let mut production = Production::new(0);
+    let mine = production.add_site(drill(None)).unwrap();
+    let shop = production.add_site(workshop(5)).unwrap();
+    let store = production.add_site(pad(500)).unwrap();
+    let first = production.add_belt(mine, shop, SULPHUR, 60).unwrap();
+    let last = production.add_belt(shop, store, POWDER, 60).unwrap();
+    production.advance_to(1_000);
+    let there = |production: &Production| {
+        let goods = [(shop, SULPHUR), (shop, POWDER), (store, POWDER)];
+        goods.map(|(site, good)| production.goods(site, good).unwrap())
+    };
+
+    production.set_stopped(shop, true).unwrap();
+    let before = there(&production);
+    assert_eq!(production.working(shop), Ok(Working::Stopped));
+    assert_eq!(production.goods_an_hour(first), Ok(0));
+    assert_eq!(production.goods_an_hour(last), Ok(0));
+    production.advance_to(5_000);
+    assert_eq!(there(&production), before);
+    assert_eq!(production.working(mine), Ok(Working::Blocked));
+
+    production.set_stopped(shop, false).unwrap();
+    assert!(production.goods_an_hour(last).unwrap() > 0);
+}
+
+#[test]
+fn a_deposit_can_be_passed_from_drill_to_drill() {
+    let mut production = Production::new(0);
+    let store = production.add_site(pad(500)).unwrap();
+    let mut left = Deposit::new(50);
+    for turn in 1..=100 {
+        let mut plan = drill(None);
+        if let Plan::Maker { deposit, .. } = &mut plan {
+            *deposit = Some(left);
+        }
+        let mine = production.add_site(plan).unwrap();
+        production.add_belt(mine, store, SULPHUR, 60).unwrap();
+        // Never a whole number of batches.
+        production.advance_to(turn * 37);
+        left = production.deposit(mine).unwrap().unwrap();
+        production.remove_site(mine).unwrap();
+    }
+    assert_eq!(left, Deposit::new(0));
+    assert_eq!(production.goods(store, SULPHUR), Ok(50));
+}
+
+/// A changed save must be refused, or go on without a crash.
+#[test]
+fn no_changed_number_in_a_save_can_cause_a_crash() {
+    let mut random = Random(5);
+    let layout = Layout::random(&mut random, 3, 3);
+    let mut region = layout.build();
+    region.production.advance_to(1_234);
+    let saved = serde_json::to_value(&region.production).unwrap();
+    let mut places = Vec::new();
+    find_numbers(&saved, String::new(), &mut places);
+    let mut refused = 0;
+    for place in &places {
+        for number in [0, 1, 7, 1_000_000_000, u64::from(u32::MAX), u64::MAX] {
+            let mut changed = saved.clone();
+            *changed.pointer_mut(place).unwrap() = number.into();
+            match serde_json::from_value::<Production>(changed) {
+                Ok(mut production) => production.advance_to(production.step().max(9_000)),
+                Err(_) => refused += 1,
+            }
+        }
+    }
+    assert!(refused > places.len() * 2, "{refused} of {}", places.len());
+
+    // The last belt turned round makes a loop.
+    let mut changed = saved;
+    let belts = changed["belts"].as_array_mut().unwrap();
+    let mut back = belts[0].clone();
+    (back["from"], back["to"]) = (back["to"].clone(), back["from"].clone());
+    belts.push(back);
+    assert!(serde_json::from_value::<Production>(changed).is_err());
+}
+
+fn find_numbers(value: &serde_json::Value, place: String, found: &mut Vec<String>) {
+    match value {
+        serde_json::Value::Number(_) => found.push(place),
+        serde_json::Value::Array(list) => {
+            for (index, value) in list.iter().enumerate() {
+                find_numbers(value, format!("{place}/{index}"), found);
+            }
+        }
+        serde_json::Value::Object(fields) => {
+            for (name, value) in fields {
+                find_numbers(value, format!("{place}/{name}"), found);
+            }
+        }
+        _ => {}
+    }
 }

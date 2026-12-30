@@ -1,6 +1,6 @@
 //! Random regions full of buildings, and what happens to them.
 
-use slagfall_sim::production::{BeltId, Good, Plan, Production, SiteId};
+use slagfall_sim::production::{BeltId, Deposit, Good, Plan, Production, SiteId};
 
 /// Seeded randomness (SplitMix64), as in the simulation.
 pub struct Random(pub u64);
@@ -71,7 +71,7 @@ impl Layout {
                 makes: (Good(site as u16), 1),
                 batch_seconds: random.between(2, 13),
                 holds: random.between(10, 40),
-                deposit: dug.then(|| random.between(60, 600)),
+                deposit: dug.then(|| Deposit::new(random.between(60, 600))),
             });
         }
         for (site, used) in used.into_iter().enumerate() {
