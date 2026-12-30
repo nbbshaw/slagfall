@@ -1,0 +1,59 @@
+//! The examples that `FORMATS.md` shows, taken from the recordings.
+
+use serde::Serialize;
+use slagfall_sim::{RECORDINGS, Replay};
+
+/// A step in the first fall when slag is both waiting and on the ground.
+const SNAPSHOT_AT: u32 = 2100;
+
+/// The first message of each type, with the name of its type.
+#[derive(Default)]
+pub struct Guide {
+    pub commands: Vec<(String, String)>,
+    pub events: Vec<(String, String)>,
+    pub snapshot: String,
+}
+
+pub fn to_text(message: &impl Serialize) -> String {
+    serde_json::to_string(message).unwrap()
+}
+
+/// The type of a command or an event, or `None` for any other line.
+pub fn type_of(text: &str) -> Option<&str> {
+    let rest = text.strip_prefix("{\"step\":")?;
+    rest.split('"').nth(3)
+}
+
+fn first_of_each_type(list: &mut Vec<(String, String)>, text: String) {
+    let kind = type_of(&text).unwrap().to_owned();
+    if !list.iter().any(|(known, _)| *known == kind) {
+        list.push((kind, text));
+    }
+}
+
+/// Between them, the recordings give and cause at least one of everything.
+pub fn guide() -> Guide {
+    let mut guide = Guide::default();
+    for (_, text) in RECORDINGS {
+        let recording = Replay::from_json(text).unwrap();
+        for command in &recording.commands {
+            first_of_each_type(&mut guide.commands, to_text(command));
+        }
+        recording
+            .watch(|sim, seen| {
+                for event in seen {
+                    first_of_each_type(&mut guide.events, to_text(event));
+                }
+                if sim.step() == SNAPSHOT_AT && guide.snapshot.is_empty() {
+                    // One of each is enough to show. The last pile is the newest slag.
+                    let mut view = sim.snapshot();
+                    view.crews.truncate(1);
+                    view.zones.truncate(1);
+                    view.piles.drain(..view.piles.len() - 1);
+                    guide.snapshot = to_text(&view);
+                }
+            })
+            .unwrap();
+    }
+    guide
+}

@@ -1,12 +1,22 @@
 //! Crews: where they walk and what they do when they get there.
 
-use serde::Serialize;
+mod rules;
 
+use serde::{Deserialize, Serialize};
+
+pub use rules::{CrewRules, CrewStart};
+
+use crate::falls::Zone;
+use crate::pad::Pad;
 use crate::point::Point;
 use crate::sim::Sim;
-use crate::{EventKind, FinishedReason, Phase, RefusedReason, STEPS_PER_SECOND, TaskKind};
+use crate::{
+    CrewView, EventKind, FinishedReason, Phase, RefusedReason, Rules, STEPS_PER_SECOND,
+    SavedReason, TaskKind,
+};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) enum Task {
     Idle,
     Move,
@@ -17,7 +27,8 @@ pub(crate) enum Task {
 }
 
 /// The position is worked out from where the crew set off, so rounding never adds up.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Crew {
     pub(crate) id: u32,
     pub(crate) at: Point,
@@ -56,6 +67,13 @@ impl Crew {
     }
 }
 
+pub(crate) fn starting_crews(rules: &Rules, pad: &Pad) -> Vec<Crew> {
+    (1..)
+        .zip(&rules.crews.start)
+        .map(|(id, start)| Crew::new(id, pad.offset(start.x, start.y), rules.crews.health))
+        .collect()
+}
+
 impl Task {
     pub(crate) fn kind(self) -> TaskKind {
         match self {
@@ -76,7 +94,7 @@ impl Sim {
         task: Task,
         target: Point,
     ) -> Result<(), RefusedReason> {
-        let step = self.step;
+        let step = self.clock.step;
         let crew = self
             .crews
             .iter_mut()
@@ -118,7 +136,7 @@ impl Sim {
         let speed = i64::from(self.rules.crews.speed_per_second);
         for crew in &mut self.crews {
             if crew.arrived_on_step.is_none() {
-                let steps = i64::from(self.step - crew.set_off_on_step);
+                let steps = i64::from(self.clock.step - crew.set_off_on_step);
                 let travelled = speed * steps / i64::from(STEPS_PER_SECOND);
                 crew.at = crew.set_off_from.towards(crew.target, travelled);
             }
@@ -132,7 +150,7 @@ impl Sim {
             if crew.arrived_on_step.is_some() || crew.at != crew.target {
                 continue;
             }
-            crew.arrived_on_step = Some(self.step);
+            crew.arrived_on_step = Some(self.clock.step);
             let event = EventKind::CrewArrived {
                 crew: crew.id,
                 task: crew.task.kind(),
@@ -152,13 +170,14 @@ impl Sim {
             let crew = &self.crews[index];
             let task = crew.task;
             if let Task::Gather { pile } = task
-                && !self.piles.iter().any(|other| other.id == pile)
+                && !self.salvage.piles.iter().any(|other| other.id == pile)
             {
                 self.finish(index, FinishedReason::PileEmpty);
                 continue;
             }
             let second_passed = crew.arrived_on_step.is_some_and(|arrived| {
-                self.step > arrived && (self.step - arrived).is_multiple_of(STEPS_PER_SECOND)
+                self.clock.step > arrived
+                    && (self.clock.step - arrived).is_multiple_of(STEPS_PER_SECOND)
             });
             if !second_passed {
                 continue;
@@ -190,39 +209,6 @@ impl Sim {
         }
     }
 
-    /// Rare metal first, because it is the part that will not last.
-    fn gather(&mut self, index: usize, pile: u32) {
-        let place = self
-            .piles
-            .iter()
-            .position(|other| other.id == pile)
-            .expect("work() checks that the pile is there");
-        let found = &mut self.piles[place];
-        let rate = self.rules.crews.gather_per_second;
-        let rare_metal = rate.min(found.rare_metal);
-        let metal = (rate - rare_metal).min(found.metal);
-        found.rare_metal -= rare_metal;
-        found.metal -= metal;
-        let empty = found.rare_metal == 0 && found.metal == 0;
-        self.metal += metal;
-        self.rare_metal += rare_metal;
-        self.rare_metal_gathered += rare_metal;
-
-        let crew = &self.crews[index];
-        self.say(EventKind::MetalGathered {
-            crew: crew.id,
-            pile,
-            x: crew.at.x,
-            y: crew.at.y,
-            metal,
-            rare_metal,
-        });
-        if empty {
-            self.piles.remove(place);
-            self.finish(index, FinishedReason::PileEmpty);
-        }
-    }
-
     fn repair(&mut self, index: usize, task: Task) {
         let rate = self.rules.crews.repair_per_second;
         let crew = self.crews[index].id;
@@ -234,18 +220,18 @@ impl Sim {
         };
         let (health, full) = match &shield {
             Some(shield) => (shield.health, self.rules.shields.health),
-            None => (self.pad_health, self.rules.pad.health),
+            None => (self.pad.health, self.rules.pad.health),
         };
         if health == full {
             self.finish(index, FinishedReason::Repaired);
             return;
         }
         let price = self.rules.crews.repair_metal_per_second;
-        if self.metal < price {
+        if self.salvage.metal < price {
             self.finish(index, FinishedReason::NoMetal);
             return;
         }
-        self.metal -= price;
+        self.salvage.metal -= price;
         let health = (health + rate).min(full);
         let event = if let Some(shield) = shield {
             shield.health = health;
@@ -257,11 +243,11 @@ impl Sim {
                 health,
             }
         } else {
-            self.pad_health = health;
+            self.pad.health = health;
             EventKind::PadRepaired {
                 crew,
-                x: self.pad.x,
-                y: self.pad.y,
+                x: self.pad.at.x,
+                y: self.pad.at.y,
                 health,
             }
         };
@@ -271,9 +257,9 @@ impl Sim {
         }
     }
 
-    fn finish(&mut self, index: usize, reason: FinishedReason) {
+    pub(crate) fn finish(&mut self, index: usize, reason: FinishedReason) {
         let crew = &mut self.crews[index];
-        crew.stop(self.step);
+        crew.stop(self.clock.step);
         let event = EventKind::CrewFinished {
             crew: crew.id,
             reason,
@@ -286,8 +272,8 @@ impl Sim {
     /// If every crew is down and there is not enough to treat even one, the first comes back
     /// free, so there is always a way out. Only during calm, like treatment.
     pub(crate) fn rescue_if_stuck(&mut self) {
-        if self.phase == Phase::Calm
-            && self.rare_metal < self.rules.crews.treatment_cost
+        if self.clock.phase == Phase::Calm
+            && self.salvage.rare_metal < self.rules.crews.treatment_cost
             && self.crews.iter().all(|crew| crew.health == 0)
         {
             self.bring_back(0, 0);
@@ -319,14 +305,14 @@ impl Sim {
         if self.crews[index].health > 0 {
             return Err(RefusedReason::CrewNotDown);
         }
-        if self.phase != Phase::Calm {
+        if self.clock.phase != Phase::Calm {
             return Err(RefusedReason::NotCalm);
         }
         let price = self.rules.crews.treatment_cost;
-        if self.rare_metal < price {
+        if self.salvage.rare_metal < price {
             return Err(RefusedReason::NotEnoughRareMetal);
         }
-        self.rare_metal -= price;
+        self.salvage.rare_metal -= price;
         self.bring_back(index, price);
         Ok(())
     }
@@ -334,12 +320,12 @@ impl Sim {
     fn bring_back(&mut self, index: usize, rare_metal_paid: u32) {
         let crew = &mut self.crews[index];
         crew.health = self.rules.crews.health;
-        crew.at = self.pad;
-        crew.stop(self.step);
+        crew.at = self.pad.at;
+        crew.stop(self.clock.step);
         let event = EventKind::CrewRecovered {
             crew: crew.id,
-            x: self.pad.x,
-            y: self.pad.y,
+            x: self.pad.at.x,
+            y: self.pad.at.y,
             rare_metal_paid,
         };
         self.say(event);
@@ -351,9 +337,78 @@ impl Sim {
             if crew.task == (Task::RepairShield { shield: id }) {
                 crew.target = to;
                 crew.set_off_from = crew.at;
-                crew.set_off_on_step = self.step;
+                crew.set_off_on_step = self.clock.step;
                 crew.arrived_on_step = None;
             }
         }
+    }
+
+    pub(crate) fn hurt_crews(&mut self, zone: &Zone, broken: Option<(u32, Point)>) {
+        let blast = zone.size as i32 * self.rules.falls.blast_radius_per_size;
+        for index in 0..self.crews.len() {
+            let crew = &self.crews[index];
+            if crew.health == 0 || !crew.at.within(blast, zone.lands_at) {
+                continue;
+            }
+            let safe = if crew.is_sheltered() {
+                Ok((SavedReason::Shelter, None))
+            } else {
+                self.cover(crew.at, broken)
+                    .map(|shield| (SavedReason::Shield, Some(shield)))
+            };
+            let (cover, shield) = match safe {
+                Ok((reason, shield)) => {
+                    self.say(EventKind::CrewSaved {
+                        crew: crew.id,
+                        reason,
+                        shield,
+                        zone: zone.id,
+                        x: crew.at.x,
+                        y: crew.at.y,
+                        size: zone.size,
+                    });
+                    continue;
+                }
+                Err(why) => why,
+            };
+            let crew = &mut self.crews[index];
+            let damage = (zone.size * self.rules.crews.damage_per_size).min(crew.health);
+            crew.health -= damage;
+            if crew.health == 0 {
+                crew.stop(self.clock.step);
+            }
+            let event = EventKind::CrewHurt {
+                crew: crew.id,
+                zone: zone.id,
+                x: crew.at.x,
+                y: crew.at.y,
+                size: zone.size,
+                damage,
+                health: crew.health,
+                cover,
+                shield,
+            };
+            self.say(event);
+        }
+    }
+
+    pub(crate) fn crew_views(&self) -> Vec<CrewView> {
+        let view = |(crew, start): (&Crew, &CrewStart)| CrewView {
+            id: crew.id,
+            name: start.name.clone(),
+            x: crew.at.x,
+            y: crew.at.y,
+            target_x: crew.target.x,
+            target_y: crew.target.y,
+            task: crew.task.kind(),
+            can_be_treated: crew.health == 0 && self.clock.phase == Phase::Calm,
+            health: crew.health,
+            max_health: self.rules.crews.health,
+        };
+        self.crews
+            .iter()
+            .zip(&self.rules.crews.start)
+            .map(view)
+            .collect()
     }
 }

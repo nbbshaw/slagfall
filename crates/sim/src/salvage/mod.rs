@@ -1,0 +1,188 @@
+//! Salvage: metal on the ground, how slag cools, and what the player has gathered.
+
+mod rules;
+
+use serde::{Deserialize, Serialize};
+use slagfall_planet::Region;
+
+pub use rules::SalvageRules;
+
+use crate::falls::place_by_risk;
+use crate::point::Point;
+use crate::random::Random;
+use crate::sim::Sim;
+use crate::{EventKind, FinishedReason, PileView, Rules, STEPS_PER_SECOND};
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Salvage {
+    pub(crate) metal: u32,
+    pub(crate) rare_metal: u32,
+    /// Since the start, spent or not.
+    pub(crate) rare_metal_gathered: u32,
+    pub(crate) piles: Vec<Pile>,
+    last_pile: u32,
+}
+
+/// Metal on the ground, from old falls or new ones.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Pile {
+    pub(crate) id: u32,
+    pub(crate) at: Point,
+    /// The size of the slag, or 0 for metal that was here before the player.
+    pub(crate) size: u32,
+    pub(crate) metal: u32,
+    pub(crate) rare_metal: u32,
+    pub(crate) landed_on_step: u32,
+}
+
+impl Salvage {
+    pub(crate) fn new(seed: u64, rules: &Rules, region: &Region) -> Self {
+        let mut salvage = Self {
+            metal: 0,
+            rare_metal: 0,
+            rare_metal_gathered: 0,
+            piles: Vec::new(),
+            last_pile: 0,
+        };
+        // Falls count from 1, so 0 is free for what is already on the ground.
+        let mut random = Random::for_fall(seed, 0);
+        for _ in 0..rules.salvage.old_piles {
+            salvage.add_pile(Pile {
+                id: 0,
+                at: place_by_risk(region, &mut random, |_| true),
+                size: 0,
+                metal: rules.salvage.old_pile_metal,
+                rare_metal: 0,
+                landed_on_step: 0,
+            });
+        }
+        salvage
+    }
+
+    pub(crate) fn add_pile(&mut self, pile: Pile) -> u32 {
+        self.last_pile += 1;
+        self.piles.push(Pile {
+            id: self.last_pile,
+            ..pile
+        });
+        self.last_pile
+    }
+}
+
+impl Sim {
+    /// Slag loses rare metal in steps, so that players can see each drop coming.
+    pub(crate) fn cool_slag(&mut self) {
+        let mut cooled = Vec::new();
+        for pile in &mut self.salvage.piles {
+            let (heat, changed) = heat(pile, self.clock.step, &self.rules);
+            if !changed {
+                continue;
+            }
+            let left = pile
+                .rare_metal
+                .min(most_rare_metal(pile, heat, &self.rules));
+            let rare_metal_lost = pile.rare_metal - left;
+            pile.rare_metal = left;
+            cooled.push(EventKind::SlagCooled {
+                pile: pile.id,
+                x: pile.at.x,
+                y: pile.at.y,
+                heat,
+                rare_metal: pile.rare_metal,
+                rare_metal_lost,
+            });
+        }
+        for event in cooled {
+            self.say(event);
+        }
+    }
+
+    /// Rare metal first, because it is the part that will not last.
+    pub(crate) fn gather(&mut self, index: usize, pile: u32) {
+        let place = self
+            .salvage
+            .piles
+            .iter()
+            .position(|other| other.id == pile)
+            .expect("work() checks that the pile is there");
+        let found = &mut self.salvage.piles[place];
+        let rate = self.rules.crews.gather_per_second;
+        let rare_metal = rate.min(found.rare_metal);
+        let metal = (rate - rare_metal).min(found.metal);
+        found.rare_metal -= rare_metal;
+        found.metal -= metal;
+        let empty = found.rare_metal == 0 && found.metal == 0;
+        self.salvage.metal += metal;
+        self.salvage.rare_metal += rare_metal;
+        self.salvage.rare_metal_gathered += rare_metal;
+
+        let crew = &self.crews[index];
+        self.say(EventKind::MetalGathered {
+            crew: crew.id,
+            pile,
+            x: crew.at.x,
+            y: crew.at.y,
+            metal,
+            rare_metal,
+        });
+        if empty {
+            self.salvage.piles.remove(place);
+            self.finish(index, FinishedReason::PileEmpty);
+        }
+    }
+
+    pub(crate) fn pile_view(&self, pile: &Pile) -> PileView {
+        let salvage = &self.rules.salvage;
+        let (heat, _) = heat(pile, self.clock.step, &self.rules);
+        let steps = salvage.rare_metal_per_size.len() as u32;
+        let length = salvage.cooling_step_seconds * STEPS_PER_SECOND;
+        let will_cool = heat > 0 && self.clock.outcome.is_none();
+        let cooling = steps * length;
+        let heat_percent = if heat == 0 {
+            0
+        } else {
+            ((cooling - (self.clock.step - pile.landed_on_step)) * 100).div_ceil(cooling)
+        };
+        PileView {
+            id: pile.id,
+            x: pile.at.x,
+            y: pile.at.y,
+            size: pile.size,
+            metal: pile.metal,
+            rare_metal: pile.rare_metal,
+            heat,
+            heat_percent,
+            cools_at_step: will_cool.then(|| pile.landed_on_step + (steps - heat + 1) * length),
+            rare_metal_after_cooling: if will_cool {
+                let most = most_rare_metal(pile, heat - 1, &self.rules);
+                pile.rare_metal.min(most)
+            } else {
+                pile.rare_metal
+            },
+        }
+    }
+}
+
+/// How many cooling steps a pile has left, and whether it dropped on this very step.
+fn heat(pile: &Pile, step: u32, rules: &Rules) -> (u32, bool) {
+    if pile.size == 0 {
+        return (0, false);
+    }
+    let steps = rules.salvage.rare_metal_per_size.len() as u32;
+    let length = rules.salvage.cooling_step_seconds * STEPS_PER_SECOND;
+    let age = step - pile.landed_on_step;
+    let passed = age / length;
+    let changed = age > 0 && age.is_multiple_of(length) && passed <= steps;
+    (steps.saturating_sub(passed), changed)
+}
+
+/// The most rare metal a pile of slag can hold with this many cooling steps left.
+fn most_rare_metal(pile: &Pile, heat: u32, rules: &Rules) -> u32 {
+    let steps = &rules.salvage.rare_metal_per_size;
+    match heat {
+        0 => 0,
+        left => pile.size * steps[steps.len() - left as usize],
+    }
+}

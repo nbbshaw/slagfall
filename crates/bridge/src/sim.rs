@@ -8,8 +8,6 @@ use serde_json::{Map, Number, Value};
 use slagfall_planet::Region;
 use slagfall_sim::{Event, Rules, STEPS_PER_SECOND, Sim, platform_check};
 
-const RULES_PATH: &str = "res://data/fall_loop.json";
-
 #[derive(GodotClass)]
 #[class(init, base = RefCounted)]
 struct SlagfallSim {
@@ -21,8 +19,10 @@ impl SlagfallSim {
     /// Starts a new run on flat land. Returns an empty text, or what went wrong.
     #[func]
     fn start(&mut self, seed: i64) -> GString {
-        let text = FileAccess::get_file_as_string(RULES_PATH).to_string();
-        let started = Rules::from_json(&text)
+        let read = |name: &str| {
+            FileAccess::get_file_as_string(&format!("res://data/{name}.json")).to_string()
+        };
+        let started = Rules::from_files(read)
             .and_then(|rules| Sim::new(seed.cast_unsigned(), rules, Region::flat()));
         match started {
             Ok(sim) => {
@@ -31,7 +31,7 @@ impl SlagfallSim {
             }
             Err(why) => {
                 self.sim = None;
-                GString::from(&format!("{RULES_PATH}: {why}"))
+                GString::from(&why)
             }
         }
     }

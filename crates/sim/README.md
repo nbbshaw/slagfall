@@ -1,0 +1,34 @@
+# The simulation
+
+All the rules of Slagfall, with no game engine. [FORMATS.md](FORMATS.md) says what goes in and what comes out.
+
+## Where things are
+
+Each feature has a folder in `src/` with its state and rules in `mod.rs`, and the meaning of its numbers in `rules.rs`. The numbers themselves are in `game/data/`, in a file of the same name, and its tests are in `tests/rules/`.
+
+| Folder or file | What it holds |
+| --- | --- |
+| `sim.rs` | The whole state, the player's orders, and the order in which features act in a step |
+| `clock.rs` | Steps, phases, falls and the end of the run. Its numbers are in `phases.json` |
+| `falls/` | The forecast, and slag coming down |
+| `pad/` | The landing pad |
+| `shields/` | Building, moving and breaking shields, and what they cover |
+| `crews/` | Walking, sheltering, work, injury and treatment |
+| `salvage/` | Metal on the ground, cooling and gathering |
+| `messages.rs` | Commands, events and the snapshot |
+
+## Adding a feature
+
+Keep to your own files as far as you can, so that people can work side by side. In the shared files, a feature should need about one line in each place.
+
+1. **State:** one struct in your folder, and one field for it in `Sim`. If the game can do without the feature, make the field an `Option` with `#[serde(default, skip_serializing_if = "Option::is_none")]`. State that is `None` is not in the checksum, so old recordings stay valid.
+2. **Numbers:** a struct with a `check()`, an `Option` field in `Rules` with the same `serde` line, and a name in `Rules::FILES`. Add `"on": false` to the content file to switch the feature off.
+3. **Orders and events:** your own `enum` with `#[serde(tag = "type", rename_all = "snake_case")]`. Add it as the last variants of `Order` and `EventKind`, marked `#[serde(untagged)]`, such as `#[serde(untagged)] Carrying(CarryingEvent)`.
+4. **Acting:** a call in `Sim::advance`, or in `Sim::next_phase` for what happens as a phase begins. The order of the calls changes results, so agree it with the simulation lead.
+5. **Snapshot:** a view of what the player may know, added to `Snapshot`.
+6. **Recording:** a file in `tests/` whose rules switch the feature on, with every order and event it has. Add it to `RECORDINGS` in `replay.rs`.
+7. **Guide:** explain the messages in `FORMATS.md`.
+
+Then run `cargo run -p slagfall-sim --example update_recordings`. It works out the checksums again and updates the examples in `FORMATS.md`. Only recordings you meant to change should move.
+
+When two pull requests change the same recording, the second to merge takes in `main` and runs the command again. Never edit a checksum by hand.
