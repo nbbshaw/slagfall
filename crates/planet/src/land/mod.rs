@@ -21,9 +21,15 @@ use crate::{Ground, RegionKind};
 /// One kind of land. Everything here must be in whole numbers and depend only on the seed and the
 /// arguments. Where two kinds meet, their heights are mixed.
 pub(crate) trait Land {
-    /// Height at a place, with [`crate::HEIGHT_PER_TILE`] units to a tile's width. Keep it within
-    /// 8000 of 0.
+    /// Height at a place, with [`crate::HEIGHT_PER_TILE`] units to a tile's width. Keep it from
+    /// -2800 to 8000. Land beside a slag sea may not be lower.
     fn height(&self, spot: &Spot) -> i64;
+
+    /// The height that something fills this land to, such as molten slag. No tile of this kind is
+    /// lower, and a neighbour's land climbs to this level where the two meet.
+    fn level(&self) -> Option<i64> {
+        None
+    }
 
     /// What the surface is made of. Near an edge the height is a mix with the neighbour's.
     fn ground(&self, shape: TileShape) -> Ground;
@@ -63,6 +69,7 @@ fn layer(seed: u64, kind: RegionKind, number: u64, cell: i64) -> SphereNoise {
 pub(crate) struct Lands {
     hills: SphereNoise,
     bumps: SphereNoise,
+    slag_sea: slag_sea::SlagSea,
     canyon: canyon::Canyon,
 }
 
@@ -71,6 +78,7 @@ impl Lands {
         Self {
             hills: SphereNoise::new(seed, 1, 32),
             bumps: SphereNoise::new(seed, 2, 8),
+            slag_sea: slag_sea::SlagSea::new(seed),
             canyon: canyon::Canyon::new(seed),
         }
     }
@@ -78,7 +86,7 @@ impl Lands {
     pub fn of(&self, kind: RegionKind) -> &dyn Land {
         match kind {
             RegionKind::GlassDesert => &glass_desert::GlassDesert,
-            RegionKind::SlagSea => &slag_sea::SlagSea,
+            RegionKind::SlagSea => &self.slag_sea,
             RegionKind::FungusForest => &fungus_forest::FungusForest,
             RegionKind::PolarIce => &polar_ice::PolarIce,
             RegionKind::Megastructure => &megastructure::Megastructure,
