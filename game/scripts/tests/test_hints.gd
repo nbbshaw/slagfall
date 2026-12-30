@@ -97,6 +97,7 @@ func test_first_warning() -> void:
 	_advance(9.0)
 	await tree.process_frame
 	_check(_words() == "", "ten seconds to find out alone")
+	_check(_hints._mark.visible and _hints._mark.position.is_equal_approx(Ground.to_world(8192, 8192)), "the pad is pointed out")
 	_advance(1.1)
 	await tree.process_frame
 	_check(_words() == "Choose Anvil, then tap the pad.", "words for a crew outside: " + _words())
@@ -109,7 +110,7 @@ func test_first_warning() -> void:
 	_fake.state.crews[2].health = 0
 	_look()
 	await tree.process_frame
-	_check(_words() == "", "nobody is left to bring home")
+	_check(_words() == "" and not _hints._mark.visible, "nobody is left to bring home")
 	_fake.state.shields[0].health = 0
 	_look()
 	await tree.process_frame

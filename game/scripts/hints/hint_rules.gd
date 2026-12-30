@@ -76,8 +76,8 @@ static func _shelter(snapshot: Dictionary, chosen_crew: int) -> Dictionary:
 		return {}
 	for crew: Dictionary in outside:
 		if crew.id == chosen_crew:
-			return _hint(Lessons.SHELTER, "hints.shelter", {"crew": crew.name}, {})
-	return _hint(Lessons.SHELTER, "hints.shelter.choose", {"crew": outside[0].name}, {})
+			return _hint(Lessons.SHELTER, "hints.shelter", {"crew": crew.name}, snapshot.pad)
+	return _hint(Lessons.SHELTER, "hints.shelter.choose", {"crew": outside[0].name}, snapshot.pad)
 
 
 static func _hot_slag(snapshot: Dictionary, in_sight: Callable) -> Dictionary:
