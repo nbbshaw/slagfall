@@ -65,6 +65,8 @@ func start(run_seed: int) -> String:
 	if not problem.is_empty():
 		return problem
 	_begin(sim, run_seed, false)
+	# At once, so that a crash cannot bring back the run that this one replaces.
+	save()
 	set_paused(false)
 	return ""
 
@@ -92,11 +94,14 @@ func continue_run() -> String:
 	return ""
 
 
-## Keeps the run in the file, unless it is over.
+## Keeps the run in the file. Once it is over, makes sure that the file is gone.
 func save() -> void:
 	_unsaved = 0.0
 	_save_wanted = false
-	if not saves_runs or not is_running() or _over:
+	if not saves_runs or not is_running():
+		return
+	if _over:
+		_remove_save()
 		return
 	var problem: String = _sim.save_run(save_path)
 	if problem.is_empty():
@@ -176,6 +181,13 @@ func _process(delta: float) -> void:
 	frame_passed.emit(_part_step)
 
 
+## If this fails, it is tried again when the player leaves or closes the game.
+func _remove_save() -> void:
+	var problem: String = _sim.remove_run(save_path)
+	if not problem.is_empty():
+		push_warning("The save of a finished run is still there: " + problem)
+
+
 func _begin(sim: Object, run_seed: int, continued: bool) -> void:
 	_sim = sim
 	was_continued = continued
@@ -207,6 +219,5 @@ func _report(events: Array) -> void:
 			_save_wanted = true
 		elif event.type == "run_ended":
 			_over = true
-			if saves_runs:
-				_sim.remove_run(save_path)
+			save()
 		event_received.emit(event)

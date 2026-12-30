@@ -50,16 +50,17 @@ pub(crate) fn read<T>(
     refused
 }
 
-/// Removes the save, once its run is over.
+/// Removes the save, once its run is over. Tries every file, even if one cannot be removed.
 pub(crate) fn remove(path: &Path) -> io::Result<()> {
     // The older one first, so that being stopped halfway cannot bring it back.
+    let mut result = Ok(());
     for path in [beside(path, ".old"), beside(path, ".new"), path.to_owned()] {
         match fs::remove_file(path) {
-            Err(why) if why.kind() != ErrorKind::NotFound => return Err(why),
+            Err(why) if why.kind() != ErrorKind::NotFound => result = result.and(Err(why)),
             _ => {}
         }
     }
-    Ok(())
+    result
 }
 
 fn beside(path: &Path, ending: &str) -> PathBuf {
@@ -103,6 +104,16 @@ mod tests {
         remove(&path).unwrap();
         assert_eq!(read(&path, good), None);
         remove(&path).unwrap();
+    }
+
+    #[test]
+    fn one_file_that_stays_does_not_keep_the_others() {
+        let path = place("stays");
+        write(&path, "run 1").unwrap();
+        // A folder cannot be removed as a file.
+        fs::create_dir(beside(&path, ".old")).unwrap();
+        assert!(remove(&path).is_err());
+        assert!(!path.exists());
     }
 
     /// Every point at which a write can be cut off.

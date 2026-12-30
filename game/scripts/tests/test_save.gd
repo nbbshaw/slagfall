@@ -3,14 +3,21 @@ extends "screen_test.gd"
 
 
 func test_switched_off() -> void:
-	_new_paused_run()
+	_new_paused_run().steps = 345
 	_sim.save()
 	SimLink.saves_runs = false
 	await _reopen(false)
 	_check(not _control("Continue").visible, "nothing is offered while saving is off")
 	await _tap(_centre("Start"))
 	_check(_sim.is_running() and _sim.step() < 100, "Start starts at once while saving is off")
+	_check(_saved_step() == 345, "a new run leaves the file alone while saving is off")
+	_sim._report([{"type": "run_ended", "step": 4, "outcome": "pad_lost", "fall": 3, "rare_metal": 4,
+			"rare_metal_gathered": 13}])
+	_check(_saved_step() == 345, "the end of a run leaves the file alone while saving is off")
+	await _reopen(false)
+	_check(_saved_step() == 345, "closing the game leaves the file alone while saving is off")
 	FakeSim.saved.clear()
+	_sim.start(1)
 	_sim.save()
 	_check(FakeSim.saved.is_empty(), "nothing is saved while saving is off")
 	SimLink.saves_runs = true
@@ -36,6 +43,15 @@ func test_when_it_saves() -> void:
 			"rare_metal_gathered": 13}])
 	_sim.save()
 	_check(FakeSim.saved.is_empty(), "a run that is over leaves no save")
+	_sim.start(5)
+	_check(FakeSim.saved[SAVE_PATH].seed == 5, "a new run is saved at once")
+	_sim._sim.problem = "in use"
+	_sim._report([{"type": "run_ended", "step": 4, "outcome": "pad_lost", "fall": 3, "rare_metal": 4,
+			"rare_metal_gathered": 13}])
+	_check(not FakeSim.saved.is_empty(), "the file could not be removed")
+	_sim._sim.problem = ""
+	_sim.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	_check(FakeSim.saved.is_empty(), "removing it is tried again")
 	_sim.set_process(true)
 
 
@@ -92,8 +108,7 @@ func test_start_warns() -> void:
 
 func test_save_that_cannot_open() -> void:
 	for reason: String in ["other_version", "damaged"]:
-		FakeSim.saved[SAVE_PATH] = reason
-		await _reopen()
+		await _reopen(true, reason)
 		_check(not _control("Continue").visible, "a save that is %s is not offered" % reason)
 		_check(tr("screen.save." + reason) == _text("Status"), "the player is told why, for as long as it takes")
 		_check(FakeSim.saved.get(SAVE_PATH) == reason, "the file stays")
@@ -128,14 +143,17 @@ func _saved_step() -> int:
 	return FakeSim.saved[SAVE_PATH].steps
 
 
-## Closes the game and opens it again, with whatever is saved now.
-func _reopen(saving := true) -> void:
-	var saved := FakeSim.saved.duplicate()
+## Closes the game and opens it again. `file` takes the place of what closing it saved.
+func _reopen(saving := true, file := "") -> void:
 	_main.queue_free()
 	await tree.process_frame
+	# What is there once the game has closed. Opening a test's game starts from nothing.
+	var saved := FakeSim.saved.duplicate()
 	await open_game()
 	SimLink.saves_runs = saving
 	FakeSim.saved = saved
+	if not file.is_empty():
+		FakeSim.saved[SAVE_PATH] = file
 	_sim.make_sim = func() -> Object: return FakeSim.new()
 	screen.look_for_save()
 	await tree.process_frame

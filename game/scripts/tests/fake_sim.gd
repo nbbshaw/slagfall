@@ -66,6 +66,8 @@ func load_run(path: String) -> String:
 
 
 func remove_run(path: String) -> String:
+	if not problem.is_empty():
+		return problem
 	saved.erase(path)
 	return ""
 
