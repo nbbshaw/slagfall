@@ -5,7 +5,6 @@
 //! from Godot.
 
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::thread;
 
 use godot::prelude::*;
@@ -14,6 +13,8 @@ use slagfall_planet::{
     Ground, HEIGHT_PER_TILE, Place, Planet, PlanetSize, REGION_SIZE, RegionId, RegionKind, Side,
     Surface,
 };
+
+use crate::background::{Job, Stop, take};
 
 /// Godot draws one metre as one unit.
 const TILE_METRES: f64 = 4.0;
@@ -30,8 +31,8 @@ type Point = [f64; 3];
 #[class(init, base = RefCounted)]
 struct SlagfallPlanet {
     planet: Option<Arc<Planet>>,
-    globe: Option<Receiver<Globe>>,
-    region: Option<Receiver<RegionMesh>>,
+    globe: Option<Job<Globe>>,
+    region: Option<Job<RegionMesh>>,
 }
 
 #[godot_api]
@@ -55,7 +56,7 @@ impl SlagfallPlanet {
         let planet = Arc::new(Planet::new(number, size));
         self.planet = Some(planet.clone());
         self.region = None;
-        self.globe = Some(in_background(move || Globe::new(&planet)));
+        self.globe = Some(Job::start(move |stop| Globe::new(&planet, stop)));
         GString::new()
     }
 
@@ -129,7 +130,7 @@ impl SlagfallPlanet {
         let Some((planet, at)) = self.find(index) else {
             return false;
         };
-        self.region = Some(in_background(move || RegionMesh::new(&planet, at)));
+        self.region = Some(Job::start(move |stop| RegionMesh::new(&planet, at, stop)));
         true
     }
 
@@ -153,31 +154,6 @@ impl SlagfallPlanet {
         let at = planet.size().regions().nth(usize::try_from(index).ok()?)?;
         Some((planet, at))
     }
-}
-
-/// Runs work on its own thread. If the thread stops early or cannot start, the receiver finds
-/// that nobody will answer.
-fn in_background<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Receiver<T> {
-    let (send, receive) = channel();
-    let started = thread::Builder::new().spawn(move || {
-        // Nobody listens any more if something else was asked for in the meantime.
-        let _ = send.send(work());
-    });
-    if let Err(why) = started {
-        godot_error!("No thread for the planet: {why}");
-    }
-    receive
-}
-
-/// `None` while there is nothing to take, `Some(None)` if the work failed.
-fn take<T>(job: &mut Option<Receiver<T>>) -> Option<Option<T>> {
-    let done = match job.as_ref()?.try_recv() {
-        Ok(done) => Some(done),
-        Err(TryRecvError::Disconnected) => None,
-        Err(TryRecvError::Empty) => return None,
-    };
-    *job = None;
-    Some(done)
 }
 
 fn typed(kind: &str) -> VarDictionary {
@@ -283,20 +259,20 @@ impl Globe {
         }
     }
 
-    fn new(planet: &Planet) -> Self {
+    fn new(planet: &Planet, stop: &Stop) -> Option<Self> {
         let size = planet.size();
         let cells = Self::cells(size);
         let surface = &planet.surface();
         let faces = thread::scope(|scope| {
             let hands: Vec<_> = (0..6)
-                .map(|face| scope.spawn(move || Face::new(surface, face, cells)))
+                .map(|face| scope.spawn(move || Face::new(surface, face, cells, stop)))
                 .collect();
             hands
                 .into_iter()
                 .map(|hand| hand.join().expect("a face of the globe is made"))
-                .collect()
-        });
-        Self { size, cells, faces }
+                .collect::<Option<Vec<_>>>()
+        })?;
+        Some(Self { size, cells, faces })
     }
 
     fn into_dictionary(self) -> VarDictionary {
@@ -325,7 +301,7 @@ impl Globe {
 }
 
 impl Face {
-    fn new(surface: &Surface, face: u8, cells: i32) -> Self {
+    fn new(surface: &Surface, face: u8, cells: i32, stop: &Stop) -> Option<Self> {
         let size = surface.size();
         let half = size.half_span();
         let along = |i: i32| 2 * half * i / cells - half;
@@ -334,6 +310,7 @@ impl Face {
         let mut looks = Vec::with_capacity(side * side);
         let mut points = Vec::with_capacity(side * side);
         for y in -1..=cells + 1 {
+            stop.check()?;
             for x in -1..=cells + 1 {
                 let place = Place {
                     face,
@@ -385,7 +362,7 @@ impl Face {
                 out.ground.push(ground as u8);
             }
         }
-        out
+        Some(out)
     }
 }
 
@@ -432,7 +409,7 @@ impl RegionMesh {
         }
     }
 
-    fn new(planet: &Planet, at: RegionId) -> Self {
+    fn new(planet: &Planet, at: RegionId, stop: &Stop) -> Option<Self> {
         let size = planet.size();
         let margin = Self::margin(size);
         let side = REGION_SIZE + 2 * margin;
@@ -483,18 +460,20 @@ impl RegionMesh {
             })
             .collect();
 
+        stop.check()?;
         let surface = planet.surface();
         let heights: Vec<f64> = around
             .iter()
             .map(|&(x, y, _)| {
+                stop.check()?;
                 let height = if inside(x, y) {
                     i32::from(own.heights()[(y * REGION_TILES + x) as usize])
                 } else {
                     surface.at(known(size.tile_centre(at, x, y))).height
                 };
-                f64::from(height) * HEIGHT_METRES
+                Some(f64::from(height) * HEIGHT_METRES)
             })
-            .collect();
+            .collect::<Option<_>>()?;
 
         let mut out = Self {
             margin,
@@ -531,7 +510,7 @@ impl RegionMesh {
         }
         let site = own.landing_site();
         out.landing_site = out.flat[(site.y + margin) * side + site.x + margin];
-        out
+        Some(out)
     }
 
     fn into_dictionary(self) -> VarDictionary {
