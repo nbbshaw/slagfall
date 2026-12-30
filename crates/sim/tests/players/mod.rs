@@ -28,6 +28,8 @@ pub enum Move {
     OverCrews,
     /// The first shield goes where it still covers the pad and the least slag is expected on it.
     AwayFromSlag,
+    /// The first shield goes where the pad should lose least, and then the shield itself.
+    ToSavePad,
 }
 
 /// How a player plays: which of the choices in the game it makes use of.
@@ -89,6 +91,16 @@ impl Plan {
     pub const GUARDING: Self = Self {
         moves: Move::AwayFromSlag,
         ..Self::CAREFUL
+    };
+    /// The same as size only, but moves the first shield to where the pad should lose least.
+    pub const CATCHING: Self = Self {
+        moves: Move::ToSavePad,
+        ..Self::SIZE_ONLY
+    };
+    /// The same, but never builds another shield.
+    pub const CATCHING_ALONE: Self = Self {
+        builds: false,
+        ..Self::CATCHING
     };
     /// The same as watchful, and moves shields too, so it makes every choice there is.
     pub const EVERYTHING: Self = Self {
@@ -408,6 +420,61 @@ fn move_away_from_slag(now: &Snapshot, rules: &Rules) -> Option<Order> {
     })
 }
 
+/// Where the first shield would leave the pad with the least damage to expect, under whichever
+/// rule for blasts is on.
+fn move_to_save_pad(now: &Snapshot, rules: &Rules) -> Option<Order> {
+    let setup = rules.shields.setup_seconds * slagfall_sim::STEPS_PER_SECOND;
+    let shield = now.shields.first()?;
+    let useful = now.phase == Phase::Warning
+        && now.step + setup <= now.phase_ends_at_step
+        && shield.health > 0
+        && shield.ready_at_step <= now.step;
+    if !useful {
+        return None;
+    }
+    let pad = (now.pad.x, now.pad.y);
+    let numbers = &rules.shields;
+    let expected = |at: (i32, i32)| -> u32 {
+        let covers = within(shield.radius, at, pad);
+        let mut total = 0;
+        for zone in &now.zones {
+            for x in -4..=4 {
+                for y in -4..=4 {
+                    if x * x + y * y > 16 {
+                        continue;
+                    }
+                    let point = (zone.x + x * zone.radius / 4, zone.y + y * zone.radius / 4);
+                    let size = zone.likely_size;
+                    let reaches = within(zone.blast_radius + now.pad.radius, point, pad);
+                    total += size
+                        * if within(shield.radius, at, point) {
+                            numbers.damage_per_size
+                        } else if !reaches {
+                            0
+                        } else if covers {
+                            now.damage_per_size.shield_by_blast
+                        } else {
+                            100
+                        };
+                }
+            }
+        }
+        total
+    };
+    let (x, y) = (-7..=7)
+        .flat_map(|x| (-7..=7).map(move |y| (pad.0 + x * 280, pad.1 + y * 280)))
+        .filter(|&(x, y)| {
+            x >= 0 && y >= 0 && x < slagfall_sim::MAP_SIZE && y < slagfall_sim::MAP_SIZE
+        })
+        .min_by_key(|&spot| expected(spot))?;
+    let better = expected((x, y)) < expected((shield.x, shield.y));
+    better.then_some(Order::MoveShield {
+        shield: shield.id,
+        x,
+        y,
+    })
+}
+
 fn orders(plan: Plan, now: &Snapshot, rules: &Rules) -> Vec<Order> {
     let mut orders = Vec::new();
     let can_build =
@@ -424,6 +491,7 @@ fn orders(plan: Plan, now: &Snapshot, rules: &Rules) -> Vec<Order> {
         Move::Never => {}
         Move::OverCrews => orders.extend(moves_over_crews(now, rules)),
         Move::AwayFromSlag => orders.extend(move_away_from_slag(now, rules)),
+        Move::ToSavePad => orders.extend(move_to_save_pad(now, rules)),
     }
     if !plan.gathers {
         return orders;

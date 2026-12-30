@@ -10,6 +10,7 @@ use crate::falls::Zone;
 use crate::pad::Pad;
 use crate::point::Point;
 use crate::save::{ensure, is_on_map};
+use crate::shields::Toll;
 use crate::sim::Sim;
 use crate::{
     CrewView, EventKind, FinishedReason, Phase, RefusedReason, Rules, STEPS_PER_SECOND,
@@ -347,28 +348,29 @@ impl Sim {
         }
     }
 
-    pub(crate) fn hurt_crews(&mut self, zone: &Zone, broken: Option<(u32, Point)>) {
+    pub(crate) fn hurt_crews(&mut self, zone: &Zone, toll: &mut Toll) {
         let blast = zone.size as i32 * self.rules.falls.blast_radius_per_size;
         for index in 0..self.crews.len() {
             let crew = &self.crews[index];
             if crew.health == 0 || !crew.at.within(blast, zone.lands_at) {
                 continue;
             }
+            let (id, at) = (crew.id, crew.at);
             let safe = if crew.is_sheltered() {
                 Ok((SavedReason::Shelter, None))
             } else {
-                self.cover(crew.at, broken)
+                self.stop_blast(zone, at, toll)
                     .map(|shield| (SavedReason::Shield, Some(shield)))
             };
             let (cover, shield) = match safe {
                 Ok((reason, shield)) => {
                     self.say(EventKind::CrewSaved {
-                        crew: crew.id,
+                        crew: id,
                         reason,
                         shield,
                         zone: zone.id,
-                        x: crew.at.x,
-                        y: crew.at.y,
+                        x: at.x,
+                        y: at.y,
                         size: zone.size,
                     });
                     continue;

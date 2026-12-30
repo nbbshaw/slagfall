@@ -84,6 +84,17 @@ pub enum EventKind {
         size: u32,
         damage: u32,
     },
+    /// Slag landed beside the shield, which kept its blast from something. It broke if `health`
+    /// is 0.
+    ShieldTookBlast {
+        shield: u32,
+        zone: u32,
+        x: i32,
+        y: i32,
+        size: u32,
+        damage: u32,
+        health: u32,
+    },
     ShieldRepaired {
         shield: u32,
         crew: u32,
@@ -294,6 +305,8 @@ pub struct DamageView {
     pub pad: u32,
     pub shield: u32,
     pub crew: u32,
+    /// What a shield loses when it keeps a blast from what it covers. 0 while it does so for free.
+    pub shield_by_blast: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

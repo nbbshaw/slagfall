@@ -11,6 +11,7 @@ use crate::point::Point;
 use crate::random::Random;
 use crate::salvage::Pile;
 use crate::save::{ensure, is_on_map};
+use crate::shields::Toll;
 use crate::sim::Sim;
 use crate::{EventKind, MAP_SIZE, Phase, Rules, STEPS_PER_SECOND, UNITS_PER_TILE, ZoneView};
 
@@ -175,7 +176,7 @@ impl Sim {
         let (id, size) = (zone.id, zone.size);
 
         // A shield that would be left with nothing breaks and lets the slag through.
-        let mut broken = None;
+        let mut toll = Toll::default();
         if let Some(index) = self.shield_over(zone.lands_at) {
             let shield = &mut self.shields[index];
             let damage = size * self.rules.shields.damage_per_size;
@@ -196,7 +197,7 @@ impl Sim {
             }
             let damage = shield.health;
             shield.health = 0;
-            broken = Some((number, at));
+            toll.broken.push((number, at));
             self.say(EventKind::ShieldFailed {
                 shield: number,
                 zone: id,
@@ -222,8 +223,8 @@ impl Sim {
             y,
             size,
         });
-        self.hurt_crews(zone, broken);
-        self.damage_pad(zone, broken);
+        self.hurt_crews(zone, &mut toll);
+        self.damage_pad(zone, &mut toll);
     }
 
     pub(crate) fn forecast_fall(&mut self) {
