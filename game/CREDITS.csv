@@ -18,8 +18,7 @@ audio/effects/*,Slagfall sound effects,Slagfall contributors,Generated with Stab
 audio/effects/slag_landed_small_*,Small slag landing,Slagfall contributors,Made by code written by Claude: art-source/audio/make_effects.py,CC0-1.0,yes
 audio/effects/slag_landed_medium_*,Medium slag landing,Slagfall contributors,Made by code written by Claude: art-source/audio/make_effects.py,CC0-1.0,yes
 audio/effects/rare_metal_gathered_*,Rare metal pickup,Slagfall contributors,Made by code written by Claude: art-source/audio/make_effects.py,CC0-1.0,yes
-audio/music/calm_*,Slagfall calm music,Slagfall contributors,Generated with Stable Audio 3 Medium by Stability AI,CC0-1.0,yes
-audio/music/*,"Slagfall menu, warning, fall, win and loss music",Slagfall contributors,Made by code written by Claude: art-source/audio/make_music.py and make_themes.py,CC0-1.0,yes
+audio/music/*,Slagfall music,Slagfall contributors,Generated with Stable Audio 3 Medium by Stability AI,CC0-1.0,yes
 audio/game_sound.*,Slagfall sound player,Slagfall contributors,https://github.com/nbbshaw/slagfall,MPL-2.0,no
 audio/theme_music.*,Slagfall theme player,Slagfall contributors,https://github.com/nbbshaw/slagfall,MPL-2.0,no
 audio/run_music.*,Slagfall run music player,Slagfall contributors,https://github.com/nbbshaw/slagfall,MPL-2.0,no

@@ -114,8 +114,6 @@ func _check_music(sound: GameSound) -> void:
 	var heard_now := sound.find_children("*", "AudioStreamPlayer", true, false).filter(
 		func(player: AudioStreamPlayer) -> bool: return player.playing and player.bus == GameSound.MUSIC_BUS)
 	_check(heard_now.size() == 1, "one player makes all of the music")
-	for layer: String in ["calm", "pulse", "salvage"]:
-		_check(not ResourceLoader.exists("res://audio/music/%s.ogg" % layer), "the old %s layer is gone" % layer)
 	if calms > 1:
 		var ending := music.track
 		music._now.seek(music._now.stream.get_length() - 2.0)
@@ -136,14 +134,11 @@ func _check_music(sound: GameSound) -> void:
 
 ## Goes from one calm through the danger to the next.
 func _pass_a_fall(sound: GameSound, fall: int) -> void:
-	for phase: String in ["warning", "fall"]:
+	for phase: String in ["warning", "fall", "salvage"]:
 		sound.play_event({"step": 1, "type": "phase_started", "phase": phase, "fall": fall, "ends_at_step": 9})
 		_check(sound._music.track == phase, "the %s has its own music" % phase)
-	sound.play_event({"step": 1, "type": "phase_started", "phase": "salvage", "fall": fall, "ends_at_step": 9})
-	_check(sound._music.kind == "calm", "the calm music comes back with the salvage")
-	var player := sound._music._now
 	sound.play_event({"step": 1, "type": "phase_started", "phase": "calm", "fall": fall + 1, "ends_at_step": 9})
-	_check(sound._music._now == player, "it goes on without a break into the calm")
+	_check(sound._music.kind == "calm", "the calm music comes back after the salvage")
 
 
 ## The themes and the music of a run take turns, and an ending plays once.

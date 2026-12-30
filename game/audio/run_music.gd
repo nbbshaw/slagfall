@@ -9,7 +9,7 @@ extends Node
 
 const FOLDER := "res://audio/music"
 ## How long the old track takes to give way. Danger comes in fast, and calm comes back slowly.
-const FADE_SECONDS: Dictionary[String, float] = {"calm": 4.0, "warning": 2.0, "fall": 1.0, "": 1.5}
+const FADE_SECONDS: Dictionary[String, float] = {"calm": 4.0, "warning": 2.0, "fall": 1.0, "salvage": 2.0, "": 1.5}
 ## How loud the music is while something important is heard, which is 6 dB down.
 const DIPPED := 0.5
 const DIP_SECONDS := 2.0
@@ -18,7 +18,7 @@ const DIP_UP := 1.0
 ## A calm track with less than this left does not come back for another calm.
 const WORTH_RESUMING := 20.0
 
-## The kind of music now: "calm", "warning" or "fall", or "" for none.
+## The kind of music now: "calm", "warning", "fall" or "salvage", or "" for none.
 var kind := ""
 ## The file that plays now, such as "calm_3", or "" for none.
 var track := ""
