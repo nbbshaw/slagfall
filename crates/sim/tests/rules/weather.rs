@@ -295,3 +295,72 @@ fn a_loaded_run_does_not_repeat_a_warning() {
     assert_eq!(fog_warnings(&events, 1), []);
     assert_eq!(events, run(&mut sim, 50));
 }
+
+/// The game saves by itself as each phase begins, so also as the fog ends.
+#[test]
+fn a_run_can_be_saved_while_and_after_a_crew_is_in_danger() {
+    let mut rules = rules_with_fog();
+    rules.shields.start.clear();
+    let mut sim = sim_with(1, rules);
+    run(&mut sim, 2 * CYCLE);
+    let pad = sim.snapshot().pad;
+    give(&mut sim, Order::ShelterCrew { crew: 1 });
+    run(&mut sim, CYCLE - 250);
+    give(&mut sim, move_crew(1, pad.x + 1_000, pad.y));
+    let mut warned = false;
+    for _ in 0..270 {
+        warned |= !fog_warnings(&sim.advance(), 1).is_empty();
+        let (loaded, _) = Sim::load(&sim.save("test", Land::Flat), "test")
+            .unwrap_or_else(|why| panic!("step {}: {why}", sim.step()));
+        assert_eq!(loaded.checksum(), sim.checksum());
+    }
+    assert!(warned && sim.snapshot().phase == Phase::Calm);
+    assert!(sim.snapshot().crews[0].health > 0);
+}
+
+#[test]
+fn weather_is_not_announced_for_a_fall_that_never_comes() {
+    let mut rules = rules_with_fog();
+    rules.falls.count = 2;
+    let mut sim = sim_with(1, rules);
+    assert_eq!(weather_events(run(&mut sim, CYCLE + 1)), []);
+    assert_eq!(sim.snapshot().weather, None);
+}
+
+#[test]
+fn a_walking_crew_stops_where_fog_brings_it_down() {
+    let mut rules = rules_with_fog();
+    rules.shields.start.clear();
+    rules.crews.speed_per_second = 10;
+    let mut sim = sim_as_fog_begins(rules);
+    let pad = sim.snapshot().pad;
+    give(&mut sim, move_crew(1, pad.x + 5_000, pad.y));
+    run(&mut sim, 340);
+    let down = sim.snapshot().crews[0].clone();
+    assert_eq!((down.health, down.task), (0, TaskKind::Idle));
+    assert_eq!((down.target_x, down.target_y), (down.x, down.y));
+    run(&mut sim, 50);
+    let later = &sim.snapshot().crews[0];
+    assert_eq!((later.x, later.y), (down.x, down.y));
+}
+
+#[test]
+fn fog_hurts_a_crew_until_it_reaches_the_shelter() {
+    let mut rules = rules_with_fog();
+    rules.shields.start.clear();
+    let mut sim = sim_with(1, rules);
+    run(&mut sim, 2 * CYCLE);
+    let pad = sim.snapshot().pad;
+    give(&mut sim, move_crew(1, pad.x + 4_000, pad.y));
+    run(&mut sim, WARNING_AT);
+    give(&mut sim, Order::ShelterCrew { crew: 1 });
+    let mut hurt = 0;
+    while !run(&mut sim, 1)
+        .iter()
+        .any(|event| matches!(event.kind, EventKind::CrewArrived { crew: 1, .. }))
+    {
+        assert!(sim.step() < 2 * CYCLE + FALL_AT, "it never arrived");
+        hurt = 100 - sim.snapshot().crews[0].health;
+    }
+    assert!(hurt >= 27, "{hurt}");
+}

@@ -72,6 +72,7 @@ impl Sim {
         let fall = self.clock.fall;
         match self.clock.phase {
             Phase::Calm => {
+                self.weather = Weather::default();
                 if let Some(weather) = self.weather_in(fall - 1) {
                     let fall = fall - 1;
                     self.say_weather(WeatherEvent::WeatherEnded { weather, fall });
