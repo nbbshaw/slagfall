@@ -10,6 +10,20 @@ func _ready() -> void:
 	_fit_screen()
 
 
+## How much of the screen a control has to share with others, inside its safe area.
+static func room(control: Control) -> Vector2:
+	var size := control.get_viewport_rect().size
+	var parent := control.get_parent()
+	while parent != null and parent is not SafeArea:
+		parent = parent.get_parent()
+	if parent != null:
+		for side: String in ["margin_left", "margin_right"]:
+			size.x -= parent.get_theme_constant(side)
+		for side: String in ["margin_top", "margin_bottom"]:
+			size.y -= parent.get_theme_constant(side)
+	return size
+
+
 ## Makes one layout unit about 1/160 inch on phones, so that a 48 unit button is
 ## finger sized on every screen.
 func _fit_screen() -> void:

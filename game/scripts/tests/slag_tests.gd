@@ -41,6 +41,14 @@ func _test_shared_limit() -> void:
 		effects.stop(HERE, 2, HERE, 16.0)
 	_check(_count(effects, [&"flash", &"shield_flash"]) == 3, "landings and shields share three flashes")
 	_check(_count(effects, [&"streak"]) == 5, "slag over the limit still shows its streak")
+	var wide := 0
+	for drawn: MeshInstance3D in effects.find_children("*", "MeshInstance3D", true, false):
+		wide += int(drawn.mesh == SlagEffects._shape(&"streak") and drawn.scale.x > 1.0)
+	_check(wide == 3, "but a thin one, because a wide one is bright enough to count, not %d wide" % wide)
+	var hot := 0
+	for burst: CPUParticles3D in effects.find_children("*", "CPUParticles3D", true, false):
+		hot += int(burst.color_ramp != null)
+	_check(hot == 3, "and its pieces are dark, not %d hot" % hot)
 	effects.free()
 
 

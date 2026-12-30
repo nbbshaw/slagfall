@@ -1,0 +1,24 @@
+keys,en,_notes
+globe.planet,Planet {seed},Title of the planet screen. {seed} is the number that makes this planet
+globe.choose,"{count} regions. Tap one to choose it.",{count} is 6 or 24 or 54 or 96
+globe.region,Region {number}: {kind},"Title and button. {kind} is one of the kinds of land below, such as Polar ice"
+globe.neighbours,"Next to regions {first}, {second}, {third} and {fourth}.",The numbers of the four regions around the chosen one
+globe.first_landing,You land here first.,The chosen region is where the player starts on this planet
+globe.kind_count,{kind}: {count},Heading in the list of regions. {kind} is a kind of land and {count} is how many regions have it
+globe.enter,Go to region,Button. Flies from the globe down to the chosen region
+globe.leave,Back to planet,Button. Flies from a region back up to the globe
+globe.closer,Closer,Button. Moves the view closer
+globe.further,Further,Button. Moves the view further away
+globe.list,List of regions,Button. Opens a list that does the same as tapping regions on the globe
+globe.kind.glass_desert,Glass desert,Kind of land
+globe.kind.slag_sea,Slag sea,Kind of land
+globe.kind.fungus_forest,Fungus forest,Kind of land
+globe.kind.polar_ice,Polar ice,Kind of land
+globe.kind.canyon,Canyon,Kind of land
+globe.kind.megastructure,Megastructure,Kind of land. Ruins of one huge building
+globe.kind.caves,Caves,Kind of land
+globe.kind.unknown,Unknown land,A kind of land that this version of the game does not know
+globe.status.planet,Making the planet…,Shown while the player waits
+globe.status.land,Making the land…,Shown while the player waits
+globe.status.no_planet,This planet could not be made.,Something went wrong
+globe.status.no_land,This region could not be made. Choose it again to try once more.,Something went wrong

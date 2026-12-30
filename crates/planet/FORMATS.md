@@ -80,7 +80,7 @@ The numbers describe the land. What each one does to crews and buildings is for 
 - **Numbers are permanent** once players keep their saves. A number is never reused.
 - **`GENERATOR_VERSION` covers all of this**, so any change to how a planet is chosen raises it.
 - **Save** the seed, the size, `GENERATOR_VERSION` and region ids. The checksum is optional. Do not save anything else from here. From the first public release on, every old generator stays in the code with its checksums, and a planet keeps the version it was made with. So older saves still load. Before that, a change may end old saves with a clear message.
-- **For drawing only:** everything in the `drawing` module (the globe's radius, the direction of a place and the region under a tap) uses decimals, which can differ between platforms. Never use it for a rule.
+- **For drawing only:** everything in the `drawing` module (the globe's radius, the direction of a place, and the region or tile under a direction) uses decimals, which can differ between platforms. Never use it for a rule.
 - **Godot** should get the seed as text, written as the signed 64-bit number that `crates/sim/FORMATS.md` uses, and region ids both as `face`, `x`, `y` and as the single index.
 
 ## Changing one kind of land

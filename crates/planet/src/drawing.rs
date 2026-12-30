@@ -5,7 +5,7 @@
 
 use crate::globe::FACES;
 use crate::noise::UNITS_PER_TILE;
-use crate::{Place, PlanetSize, RegionId};
+use crate::{Place, PlanetSize, REGION_SIZE, RegionId, TilePos};
 
 /// The radius of the globe in tiles.
 pub fn radius_in_tiles(size: PlanetSize) -> f64 {
@@ -21,19 +21,30 @@ pub fn direction(size: PlanetSize, place: Place) -> [f64; 3] {
 
 /// The region under a direction from the planet's centre, which can have any length.
 pub fn region_towards(size: PlanetSize, direction: [f64; 3]) -> RegionId {
+    tile_towards(size, direction).0
+}
+
+/// The tile under a direction from the planet's centre, which can have any length.
+pub fn tile_towards(size: PlanetSize, direction: [f64; 3]) -> (RegionId, TilePos) {
     let dot = |axis: [i64; 3]| (0..3).map(|i| axis[i] as f64 * direction[i]).sum::<f64>();
     let face = (0..FACES.len())
         .max_by(|&a, &b| dot(FACES[a][0]).total_cmp(&dot(FACES[b][0])))
         .expect("a cube has faces");
     let [out, right, down] = FACES[face].map(dot);
-    let edge = size.regions_per_edge();
+    let tiles = usize::from(size.regions_per_edge()) * REGION_SIZE;
     let place = |part: f64| {
         let turn = part.atan2(out) / std::f64::consts::FRAC_PI_2 + 0.5;
-        ((turn * f64::from(edge)) as u8).min(edge - 1)
+        ((turn * tiles as f64) as usize).min(tiles - 1)
     };
-    RegionId {
+    let (x, y) = (place(right), place(down));
+    let region = RegionId {
         face: face as u8,
-        x: place(right),
-        y: place(down),
-    }
+        x: (x / REGION_SIZE) as u8,
+        y: (y / REGION_SIZE) as u8,
+    };
+    let tile = TilePos {
+        x: x % REGION_SIZE,
+        y: y % REGION_SIZE,
+    };
+    (region, tile)
 }

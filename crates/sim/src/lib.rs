@@ -18,6 +18,7 @@ mod random;
 mod replay;
 mod rules;
 mod salvage;
+mod save;
 mod shields;
 mod sim;
 
@@ -29,6 +30,7 @@ pub use pad::PadRules;
 pub use replay::{RECORDINGS, Replay, platform_check};
 pub use rules::Rules;
 pub use salvage::SalvageRules;
+pub use save::{Land, LoadError};
 pub use shields::{ShieldRules, ShieldStart};
 pub use sim::Sim;
 

@@ -1,6 +1,6 @@
-use slagfall_planet::drawing::{direction, radius_in_tiles, region_towards};
+use slagfall_planet::drawing::{direction, radius_in_tiles, region_towards, tile_towards};
 use slagfall_planet::{
-    ICE_REACH, LEVEL_MAX, Planet, PlanetSize, REGION_SIZE, RegionId, RegionKind, Side,
+    ICE_REACH, LEVEL_MAX, Planet, PlanetSize, REGION_SIZE, RegionId, RegionKind, Side, TilePos,
 };
 
 fn planets(size: PlanetSize) -> impl Iterator<Item = Planet> {
@@ -191,6 +191,29 @@ fn a_tap_finds_the_region_under_it() {
                 let towards = direction(size, size.tile_centre(at, x, y).unwrap());
                 assert_eq!(region_towards(size, towards), at);
             }
+        }
+    }
+}
+
+#[test]
+fn a_direction_finds_the_tile_it_points_at() {
+    let tiles = REGION_SIZE as i32;
+    for size in PlanetSize::ALL {
+        for at in size.regions() {
+            for (x, y) in (0..tiles).flat_map(|y| (0..tiles).map(move |x| (x, y))) {
+                let towards = direction(size, size.tile_centre(at, x, y).unwrap());
+                let tile = TilePos {
+                    x: x as usize,
+                    y: y as usize,
+                };
+                assert_eq!(tile_towards(size, towards), (at, tile));
+            }
+        }
+        // Edges and corners of the cube belong to several faces. Any of them will do.
+        for (x, y, z) in (0..27).map(|i| (i % 3 - 1, i / 3 % 3 - 1, i / 9 - 1)) {
+            let (at, tile) = tile_towards(size, [x, y, z].map(f64::from));
+            assert!(size.contains(at));
+            assert!(tile.x < REGION_SIZE && tile.y < REGION_SIZE);
         }
     }
 }

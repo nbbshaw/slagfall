@@ -78,6 +78,8 @@ The puffs are small, solid shapes, not see-through smoke, so they cost a phone l
 
 Any other number is drawn as dust. Kinds 3 to 7 are not on any map yet.
 
+Give `LandMaterial` the generator's fall risk as well, and it marks sheltered ground: 48 or less, where level ground has 96. That ground is darker, with an uneven `ASH_LIGHT` line around it and a darker rim inside the line, like the shadow of a ledge. The line alone shows shelter on ground that is already dark. Molten slag is never marked, because no crew can stand on it. It is never pink, blue, striped or perfectly round, so it cannot pass for a landing zone or a shield.
+
 - To add a kind, draw its pattern in [`terrain.py`](terrain.py) and add its colours to `LandMaterial`, in the generator's order. `terrain_tests.gd` compares the two.
 - Landing zones can fall anywhere, so keep every ground dark enough for `DANGER` to have 3:1 contrast on it, measured in the game's light. Lit ground looks brighter than its palette colour. Use `ASH_LIGHT` only for thin lines and small shapes, such as rocks and crater rims, never for a large area.
 - The four rocks in `game/art/terrain/` are decoration. They stay under 1 metre tall, because taller ones hide slag and landing zones behind them. Keep them off the landing site.

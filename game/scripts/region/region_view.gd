@@ -2,7 +2,12 @@ class_name RegionView
 extends Node3D
 ## Draws the simulation's snapshot and events in plain shapes. Decides nothing.
 
+## Loaded when first drawn, so that it takes no memory while Looks.models is off.
+const PAD_MODEL := "res://art/crews/landing_pad_low.glb"
+## How far the pad model reaches from its middle, in metres.
+const PAD_MODEL_RADIUS := 10.0
 const ZONE_SHADER := preload("res://scenes/region/zone.gdshader")
+const HIDDEN_ZONE_SHADER := preload("res://scenes/region/land/zone_behind.gdshader")
 ## Heights that keep flat shapes from flickering into each other.
 const CRATER_HEIGHT := 0.05
 ## The colour of a pile at each step of heat, from cold to just landed.
@@ -19,7 +24,7 @@ var _shields: Dictionary[int, ShieldShape] = {}
 var _piles: Dictionary[int, MeshInstance3D] = {}
 var _zones: Dictionary[int, Node3D] = {}
 var _craters := Node3D.new()
-var _pad: MeshInstance3D
+var _pad: Node3D
 var _pad_label: MapLabel
 var _step := -1
 var _part_step := 0.0
@@ -158,16 +163,39 @@ func show_event(event: Dictionary) -> void:
 
 func _show_pad(pad: Dictionary) -> void:
 	if _pad == null:
-		var slab := CylinderMesh.new()
-		slab.top_radius = pad.radius / Ground.UNITS_PER_METRE
-		slab.bottom_radius = slab.top_radius
-		slab.height = 0.6
-		_pad = Shapes.shape(slab, Palette.HULL, true)
-		_pad.position = Ground.to_world(pad.x, pad.y) + Vector3.UP * (PAD_HEIGHT - slab.height / 2.0)
-		_pad_label = MapLabel.new("", 1.0)
+		_pad = Node3D.new()
+		_pad.position = Ground.to_world(pad.x, pad.y)
+		var radius: float = pad.radius / Ground.UNITS_PER_METRE
+		if Ground.land != null:
+			# The landing site is not quite level. The pad stands on its highest part, and on a
+			# base that fills the gap where the ground falls away.
+			_pad.position.y = Ground.land.highest_around(_pad.position, radius)
+			var base := _new_slab(radius, 3.0)
+			base.position.y = -1.51
+			_pad.add_child(base)
+		_pad.add_child(_new_pad(radius))
+		_pad_label = MapLabel.new("", 0.8)
 		_pad.add_child(_pad_label)
 		add_child(_pad)
 	_pad_label.text = tr("screen.map.pad").format({"health": pad.health})
+
+
+func _new_pad(radius: float) -> Node3D:
+	if Looks.models:
+		var model: Node3D = (load(PAD_MODEL) as PackedScene).instantiate()
+		model.scale = Vector3(radius / PAD_MODEL_RADIUS, 1.0, radius / PAD_MODEL_RADIUS)
+		return model
+	var drawn := _new_slab(radius, 0.6)
+	drawn.position.y = PAD_HEIGHT - 0.3
+	return drawn
+
+
+func _new_slab(radius: float, height: float) -> MeshInstance3D:
+	var slab := CylinderMesh.new()
+	slab.top_radius = radius
+	slab.bottom_radius = radius
+	slab.height = height
+	return Shapes.shape(slab, Palette.HULL, true)
 
 
 func _new_pile(pile: Dictionary) -> MeshInstance3D:
@@ -202,16 +230,17 @@ func _show_pile(pile: Dictionary) -> void:
 
 
 func _new_zone(zone: Dictionary) -> Node3D:
-	var drawn := _zone_ring(zone.radius / Ground.UNITS_PER_METRE, 0.12 * zone.likely_size, false)
-	drawn.position = Ground.to_world(zone.x, zone.y) + Vector3.UP * ZONE_HEIGHT
+	var at := Ground.to_world(zone.x, zone.y)
+	var drawn := _zone_ring(at, zone.radius / Ground.UNITS_PER_METRE, 0.12 * zone.likely_size, false)
+	drawn.position = at + Vector3.UP * ZONE_HEIGHT
 	drawn.add_child(MapLabel.new(tr("screen.map.size.%d" % zone.likely_size), 1.0))
 	# How far from the ring's centre a crew is usually hurt.
 	var reach: float = (zone.radius + zone.blast_radius) / Ground.UNITS_PER_METRE
-	drawn.add_child(_zone_ring(reach, 1.2 / reach, true))
+	drawn.add_child(_zone_ring(at, reach, 1.2 / reach, true))
 	return drawn
 
 
-func _zone_ring(radius: float, thickness: float, dashed: bool) -> MeshInstance3D:
+func _zone_ring(at: Vector3, radius: float, thickness: float, dashed: bool) -> MeshInstance3D:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2.ONE * 2.0 * radius
 	var material := ShaderMaterial.new()
@@ -224,12 +253,26 @@ func _zone_ring(radius: float, thickness: float, dashed: bool) -> MeshInstance3D
 	plane.material = material
 	var drawn := MeshInstance3D.new()
 	drawn.mesh = plane
+	if Ground.land != null:
+		drawn.mesh = Ground.land.patch(at, radius, 0.0)
+		drawn.material_override = material
+		var behind := ShaderMaterial.new()
+		behind.shader = HIDDEN_ZONE_SHADER
+		for name: String in ["stripe_colour", "thickness", "dashed"]:
+			behind.set_shader_parameter(name, material.get_shader_parameter(name))
+		material.next_pass = behind
 	return drawn
 
 
 func _land_slag(at: Vector3, size: int) -> void:
 	if _slag != null:
 		_slag.land(at, size, _blast_per_size * size)
+		return
+	if Ground.land != null:
+		var mark := LandMarking.new(0.0, 2.0 * size, Palette.ASH_DARK, LandMarking.DISC_LIFT)
+		mark.position = at
+		_craters.add_child(mark)
+		_burst(at, size, Palette.SLAG_CORE, tr("screen.map.impact"))
 		return
 	var crater := CylinderMesh.new()
 	crater.top_radius = 2.0 * size
@@ -273,7 +316,7 @@ func _say(at: Vector3, text: String, colour: Color) -> void:
 	if Motion.reduced:
 		tween.tween_interval(1.2)
 	else:
-		tween.tween_property(words, "position:y", 14.0, 1.2)
+		tween.tween_property(words, "position:y", at.y + 14.0, 1.2)
 	tween.tween_callback(words.queue_free)
 
 
@@ -282,7 +325,7 @@ func _say(at: Vector3, text: String, colour: Color) -> void:
 func _flash(at: Vector3, radius: float, colour: Color, instead := "") -> void:
 	if not _may_flash(at, colour, instead):
 		return
-	var ring := Shapes.shape(Shapes.ring_mesh(0.85, 1.0), colour)
+	var ring := LandMarking.ring(0.85, 1.0, colour)
 	ring.position = at + Vector3.UP * FLASH_HEIGHT
 	_flashes.add_child(ring)
 	var tween := ring.create_tween()
@@ -305,7 +348,7 @@ func _may_flash(at: Vector3, colour: Color, instead: String) -> bool:
 func _glow(place: Vector2i) -> void:
 	var ring: MeshInstance3D = _glows.get(place)
 	if ring == null:
-		ring = Shapes.shape(Shapes.ring_mesh(4.25, 5.0), Palette.LAMP)
+		ring = LandMarking.ring(4.25, 5.0, Palette.LAMP)
 		ring.position = Ground.to_world(place.x, place.y) + Vector3.UP * FLASH_HEIGHT
 		ring.transparency = 1.0
 		_glows[place] = ring

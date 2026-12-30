@@ -1,0 +1,8 @@
+keys,?plural,en,_notes
+menu.back,,Back,Button that closes a screen.
+menu.settings.title,,Settings,
+menu.settings.sound,,Sound,Heading above the volume sliders.
+menu.sound.all,,All sound: {percent}%,"{percent} is a whole number from 0 to 100, here and below."
+menu.sound.music,,Music: {percent}%,
+menu.sound.effects,,Events and warnings: {percent}%,"Sounds of single events, such as slag landing."
+menu.sound.places,,Background sounds: {percent}%,"Sounds that go on all the time, such as wind and the pad's hum."

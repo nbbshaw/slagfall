@@ -47,6 +47,8 @@ func look_at_ground(point: Vector3) -> void:
 		0.0,
 		clampf(point.z, bounds.position.y, bounds.end.y),
 	)
+	if Ground.land != null:
+		_target.y = _height_to_clear_hills()
 	var turn := Basis(Vector3.RIGHT, PITCH)
 	transform = Transform3D(turn, _target + turn.z * _distance)
 
@@ -60,6 +62,8 @@ func go_to(point: Vector3) -> void:
 ## The point on the ground under a screen position.
 func ground_at(screen: Vector2) -> Vector3:
 	var from := project_ray_origin(screen)
+	if Ground.land != null:
+		return Ground.land.hit(from, project_ray_normal(screen))
 	var hit: Variant = Plane.PLANE_XZ.intersects_ray(from, project_ray_normal(screen))
 	return hit if hit != null else _target
 
@@ -121,7 +125,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_DISABLED]:
 		_pointers.clear()
 
 
@@ -163,7 +167,25 @@ func _move_and_zoom(from: Vector2, to: Vector2, factor: float) -> void:
 	var grabbed := ground_at(from)
 	_distance = clampf(_distance * factor, MIN_DISTANCE, MAX_DISTANCE)
 	look_at_ground(_target)
-	look_at_ground(_target + grabbed - ground_at(to))
+	if Ground.land == null:
+		look_at_ground(_target + grabbed - ground_at(to))
+		return
+	# The camera may rise over hills on the way, so take a few steps to the right place.
+	for step in 6:
+		var level := Plane(Vector3.UP, grabbed.y)
+		var under: Variant = level.intersects_ray(project_ray_origin(to), project_ray_normal(to))
+		if under == null:
+			return
+		look_at_ground(_target + grabbed - under)
+
+
+## How far to lift the view, so that the camera stays as high above every hill as it does above
+## flat ground when it is closest. 0 unless the camera is close to high land.
+func _height_to_clear_hills() -> float:
+	var room := (_distance - MIN_DISTANCE) * -sin(PITCH)
+	var behind := _target.z + _distance * cos(PITCH)
+	var hills := maxf(Ground.land.cover_at(_target.x, _target.z), Ground.land.cover_at(_target.x, behind))
+	return maxf(hills - room, 0.0)
 
 
 func _is_emulated(event: InputEvent) -> bool:
