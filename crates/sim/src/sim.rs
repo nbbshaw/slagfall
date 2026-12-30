@@ -177,6 +177,7 @@ impl Sim {
                 pad: rules.pad.damage_per_size,
                 shield: rules.shields.damage_per_size,
                 crew: rules.crews.damage_per_size,
+                shield_by_blast: rules.shields.blast_damage_per_size.unwrap_or(0),
             },
             pad: self.pad_view(),
             shields: self.shield_views(),

@@ -8,6 +8,7 @@ extends OverlayScreen
 const SECTIONS: Dictionary[String, String] = {
 	"menu.settings.sound": "res://scenes/menu/sound_section.tscn",
 	"accessibility.setting.title": "res://scenes/accessibility/accessibility_section.tscn",
+	"keys.title": "res://scenes/keys/key_panel.tscn",
 }
 
 

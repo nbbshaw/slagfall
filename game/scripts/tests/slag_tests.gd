@@ -137,7 +137,10 @@ func _test_craters() -> void:
 	for landing in SlagEffects.MOST_CRATERS + 5:
 		effects._add_crater(HERE, 3)
 	_check(effects._craters.multimesh.visible_instance_count == SlagEffects.MOST_CRATERS, "old craters make room")
-	var top := SlagShapes.crater().get_aabb().end.y * SlagEffects.crater_radius(3) + SlagEffects.CRATER_HEIGHT
+	effects.clear()
+	effects._add_crater(HERE, SlagEffects.HUGE)
+	var place := effects._craters.multimesh.get_instance_transform(0)
+	var top := (place * SlagShapes.crater().get_aabb()).end.y
 	_check(top < RegionView.ZONE_HEIGHT, "the highest rim, at %f, stays below a landing zone" % top)
 	effects.clear()
 	_check(effects._craters.multimesh.visible_instance_count == 0, "a new run starts without craters")

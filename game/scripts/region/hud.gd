@@ -11,7 +11,6 @@ signal setup_opened
 
 ## The panels at the top always keep room for a finger.
 const LEAST_TOP := 48.0
-const SPEED_ACTIONS: Dictionary[StringName, int] = {&"speed_1": 1, &"speed_2": 2, &"speed_4": 4}
 
 @onready var status: StatusPanel = %StatusPanel
 @onready var notice: NoticePanel = %NoticePanel
@@ -75,17 +74,6 @@ func show_pace(running: bool, paused: bool, speed: int, waiting := false) -> voi
 	pace.show_pace(running and paused, speed, waiting)
 
 
-func _unhandled_key_input(event: InputEvent) -> void:
-	if event.is_action_pressed(&"cancel"):
-		cancel_pressed.emit()
-	elif event.is_action_pressed(&"pause"):
-		pause_pressed.emit()
-	else:
-		for action in SPEED_ACTIONS:
-			if event.is_action_pressed(action):
-				speed_pressed.emit(SPEED_ACTIONS[action])
-
-
 ## The panels at the top get the height that the buttons leave, and scroll if they need more.
 func _share_height() -> void:
 	if not is_inside_tree():
@@ -99,6 +87,18 @@ func _share_height() -> void:
 	if notice.visible:
 		left -= notice.get_combined_minimum_size().y
 	_top.limit = maxf(left - gaps * _rows.get_theme_constant(&"separation"), LEAST_TOP)
+
+
+## The parts of the screen where panels hide the map. Messages do not count, because they go.
+func covered_parts() -> Array[Rect2]:
+	var parts: Array[Rect2] = []
+	for panel: Control in [status, report]:
+		if panel.is_visible_in_tree():
+			parts.append(panel.get_global_rect().intersection(_top.get_global_rect()))
+	for panel: Control in [_order_scroll, _controls, targets]:
+		if panel.is_visible_in_tree():
+			parts.append(panel.get_global_rect())
+	return parts
 
 
 ## Setting up a run takes the place of giving orders, so that both fit on a phone.

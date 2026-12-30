@@ -24,6 +24,7 @@ var _menu_music: ThemeMusic
 func _ready() -> void:
 	SoundSection.apply_saved(get_tree())
 	AccessibilitySection.apply_saved(get_tree())
+	KeyPanel.apply_saved(get_tree())
 	frame_saver.is_still = _is_still
 	add_child(frame_saver)
 	show_screen(&"menu" if with_menu else &"region")

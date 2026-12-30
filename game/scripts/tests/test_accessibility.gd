@@ -60,6 +60,27 @@ func test_automatic_pauses() -> void:
 	AccessOptions.pause_at_report = false
 
 
+## With the real simulation, because it alone starts phases by itself.
+func test_automatic_pause_then_continue() -> void:
+	_check(SimLink.saves_runs, "runs are saved")
+	AccessOptions.pause_at_warning = true
+	_sim.make_sim = func() -> Object: return ClassDB.instantiate(SimLink.SIM_CLASS)
+	_sim.start(43)
+	_sim.set_paused(false)
+	for frame in 2000:
+		if _sim.paused:
+			break
+		_sim._process(0.2)
+	var step := _sim.step()
+	_check(_sim.paused and _sim.snapshot().phase == "warning", "the run pauses at its first warning")
+	_check(_sim.continue_run().is_empty() and _sim.step() == step, "that moment was saved")
+	_check(_sim.paused, "a continued run opens paused")
+	_sim.set_paused(false)
+	_sim._process(0.2)
+	_check(not _sim.paused and _sim.step() > step, "Resume goes on, without pausing again for the same warning")
+	AccessOptions.pause_at_warning = false
+
+
 func test_list_button_follows_the_setting() -> void:
 	_new_paused_run()
 	_main.open_settings()

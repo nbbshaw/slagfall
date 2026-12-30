@@ -8,6 +8,11 @@ extends Node3D
 
 const MOST_CRATERS := 128
 const MOST_PARTICLES := 200
+const MOST_CHUNKS := 40
+## The largest slag. Height and glare stop growing at LARGE, to keep landing zones whole
+## and impacts that may not flash dim.
+const HUGE := 4
+const LARGE := 3
 const SMOKE_SECONDS := 1.5
 const STILL_SECONDS := 1.5
 const HEATS := 4
@@ -54,14 +59,14 @@ func clear() -> void:
 	show_piles([])
 
 
-## Slag of size 1 to 3 has reached the ground. `reach` is its exact blast radius in metres,
+## Slag of size 1 to 4 has reached the ground. `reach` is its exact blast radius in metres,
 ## because players read the ring as the edge of the blast. 0 draws no ring.
 func land(at: Vector3, size: int, reach: float) -> void:
 	_add_crater(at, size)
 	var bright := _may_flash()
 	var impact := _new_impact(at, size, bright)
 	if reach > 0.0:
-		_add_ring(impact, &"ring", reach)
+		_add_ring(impact, &"ring" if size <= LARGE else &"huge_ring", reach)
 	if Motion.reduced:
 		_add_still_smoke(impact, size)
 		return
@@ -127,7 +132,8 @@ static func crater_radius(size: int) -> float:
 
 func _add_crater(at: Vector3, size: int) -> void:
 	# Only a small turn, because the painted light must keep coming from the sun.
-	var turn := Basis(Vector3.UP, 0.4 * sin(_crater_count * 2.4)).scaled(Vector3.ONE * crater_radius(size))
+	var turn := Basis(Vector3.UP, 0.4 * sin(_crater_count * 2.4)).scaled(
+			Vector3(crater_radius(size), crater_radius(mini(size, LARGE)), crater_radius(size)))
 	# With no room left, the oldest crater goes.
 	_craters.multimesh.set_instance_transform(_crater_count % MOST_CRATERS, 
 			Transform3D(turn, at + Vector3.UP * CRATER_HEIGHT))
@@ -148,7 +154,7 @@ func _new_impact(at: Vector3, size: int, bright: bool) -> Node3D:
 	impact.position = at
 	_impacts.add_child(impact)
 	var streak := _drawn(_shape(&"streak"))
-	var width := (0.5 + 0.35 * size) * (1.0 if bright else DIM_STREAK)
+	var width := 0.5 + 0.35 * size if bright else (0.5 + 0.35 * mini(size, LARGE)) * DIM_STREAK
 	streak.scale = Vector3(width, 1.0, width)
 	impact.add_child(streak)
 	var life := impact.create_tween()
@@ -222,7 +228,7 @@ func _add_smoke(impact: Node3D, size: int) -> void:
 
 
 func _add_chunks(impact: Node3D, size: int, bright: bool) -> void:
-	var chunks := _particles(&"chunk", 10 + 8 * size, 0.9)
+	var chunks := _particles(&"chunk", mini(10 + 8 * size, MOST_CHUNKS), 0.9)
 	if chunks == null:
 		return
 	chunks.direction = Vector3.UP
@@ -299,6 +305,8 @@ static func _shape(name: StringName) -> Mesh:
 			&"crater": made[name] = SlagShapes.crater()
 			&"streak": made[name] = SlagShapes.streak()
 			&"ring": made[name] = SlagShapes.ring(Palette.SLAG)
+			# As wide on the ground as the ring of a large landing.
+			&"huge_ring": made[name] = SlagShapes.ring(Palette.SLAG, 0.03 * LARGE / HUGE)
 			&"shield_ring": made[name] = SlagShapes.ring(Palette.shown(Palette.SHIELD))
 			&"puff": made[name] = SlagShapes.puff()
 			&"chunk": made[name] = SlagShapes.chunk()

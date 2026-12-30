@@ -12,11 +12,23 @@ var _saved: Array[String] = []
 ## Names of the crews that were safe at the pad.
 var _sheltered: Array[String] = []
 var _stopped := 0
+## Whether part of the last fall, or of the run, came before a saved run was opened.
+var _fall_is_partial := false
+var _run_is_partial := false
 
 
 func start_run() -> void:
 	start_fall(1)
 	_pad_losses.clear()
+	_run_is_partial = false
+
+
+## Begins in the middle of a run that was opened from a save.
+func continue_run(fall: int, phase: String) -> void:
+	start_run()
+	start_fall(fall)
+	_fall_is_partial = phase == "fall"
+	_run_is_partial = fall > 1 or phase in ["fall", "salvage"]
 
 
 ## Forgets the last fall, but not what the pad has lost in the run.
@@ -27,6 +39,7 @@ func start_fall(fall: int) -> void:
 	_saved.clear()
 	_sheltered.clear()
 	_stopped = 0
+	_fall_is_partial = false
 
 
 ## `crew_names` gives the name for each crew's id.
@@ -52,6 +65,8 @@ func add(event: Dictionary, crew_names: Dictionary) -> void:
 
 
 func title() -> String:
+	if _fall_is_partial:
+		return tr("screen.report.partial_fall").format({"fall": _fall})
 	if _lines.is_empty():
 		return tr("screen.report.no_losses").format({"fall": _fall})
 	return tr_n("screen.report.loss", "screen.report.losses", _lines.size()).format(
@@ -60,7 +75,9 @@ func title() -> String:
 
 func text() -> String:
 	var all := _lines.duplicate()
-	if all.is_empty():
+	if _fall_is_partial:
+		all.push_front(tr("screen.report.since_continue"))
+	if _lines.is_empty():
 		all.append(tr("screen.report.nothing_hurt"))
 	if _stopped > 0:
 		all.append(tr_n("screen.report.stopped_one", "screen.report.stopped_many", _stopped).format({"count": _stopped}))
@@ -74,12 +91,14 @@ func text() -> String:
 ## What hurt the pad in the whole run, and whatever else the last fall did.
 func run_text() -> String:
 	var all: Array[String] = []
+	if _run_is_partial:
+		all.append(tr("screen.report.since_continue"))
 	for fall in _pad_losses:
 		var loss := _pad_losses[fall]
 		var reasons: Array = loss.reasons.map(func(cover: String) -> String: return tr("screen.report.reason." + cover))
 		all.append(tr("screen.report.fall_hurt_pad").format(
 				{"fall": fall, "damage": loss.damage, "reasons": tr("screen.list.reasons").join(reasons)}))
-	if all.is_empty():
+	if _pad_losses.is_empty():
 		all.append(tr("screen.report.pad_never_hurt"))
 	for line in _lines:
 		if line not in _pad_lines:
