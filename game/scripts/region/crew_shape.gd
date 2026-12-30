@@ -11,7 +11,9 @@ var _from := Vector3.ZERO
 var _to := Vector3.ZERO
 var _target := Vector3.ZERO
 var _body := Node3D.new()
+## The plain shape or the finished model, by Looks.models. The other is null.
 var _figure: MeshInstance3D
+var _model: CrewModel
 var _path := Shapes.shape(BoxMesh.new(), Palette.HULL_LIGHT)
 var _goal := Shapes.shape(Shapes.ring_mesh(1.6, 2.4), Palette.HULL_LIGHT)
 
@@ -19,15 +21,12 @@ var _goal := Shapes.shape(Shapes.ring_mesh(1.6, 2.4), Palette.HULL_LIGHT)
 func _init(crew: Dictionary) -> void:
 	_to = Ground.to_world(crew.x, crew.y)
 	_from = _to
-	var capsule := CapsuleMesh.new()
-	# Larger than life, to be seen from far away on a phone.
-	capsule.radius = 1.8
-	capsule.height = 6.0
-	# Few triangles, because phones draw many of these.
-	capsule.radial_segments = 12
-	capsule.rings = 3
-	_figure = Shapes.shape(capsule, Palette.HULL_LIGHT, true)
-	_body.add_child(_figure)
+	if Looks.models:
+		_model = CrewModel.new()
+		_body.add_child(_model)
+	else:
+		_figure = _plain_figure()
+		_body.add_child(_figure)
 	_body.add_child(MapLabel.new(str(crew.id), 9.0))
 	_body.add_child(ring)
 	add_child(_body)
@@ -47,7 +46,12 @@ func update(crew: Dictionary, moved: bool) -> void:
 	_target = Ground.to_world(crew.target_x, crew.target_y)
 	var down: bool = crew.health == 0
 	# Out of sight under the pad while sheltered, and flat on the ground when down.
-	_figure.visible = down or not is_sheltered(crew)
+	var shown := down or not is_sheltered(crew)
+	if _model != null:
+		_model.visible = shown
+		_model.show_down(down)
+		return
+	_figure.visible = shown
 	_figure.rotation.z = PI / 2.0 if down else 0.0
 	_figure.position.y = 1.8 if down else 3.0
 
@@ -59,7 +63,20 @@ func draw(part_step: float) -> void:
 	_path.visible = travelling
 	_goal.visible = travelling
 	if travelling:
+		if _model != null:
+			_model.face(way)
 		_path.position = _body.position + way / 2.0 + Vector3.UP * HEIGHT
 		_path.rotation.y = atan2(way.x, way.z)
 		_path.scale = Vector3(0.5, 0.05, way.length())
 		_goal.position = _target + Vector3.UP * HEIGHT
+
+
+func _plain_figure() -> MeshInstance3D:
+	var capsule := CapsuleMesh.new()
+	# Larger than life, to be seen from far away on a phone.
+	capsule.radius = 1.8
+	capsule.height = 6.0
+	# Few triangles, because phones draw many of these.
+	capsule.radial_segments = 12
+	capsule.rings = 3
+	return Shapes.shape(capsule, Palette.HULL_LIGHT, true)
