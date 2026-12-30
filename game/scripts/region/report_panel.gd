@@ -5,9 +5,13 @@ extends PanelContainer
 signal play_again_pressed
 
 ## On screens lower than this, a report starts as one line, to leave the map in view.
-const LOW_SCREEN := 480.0
-## From this height up, the report grows to show a story line without scrolling.
-const TALL_SCREEN := 700.0
+const LOW_SCREEN := 400.0
+## The most of the screen's height that the words may take. They scroll beyond that.
+const MOST_HEIGHT := 0.4
+## Words are this wide, and wider on a screen that has room for it beside the other panel.
+const WIDTH := 280.0
+const WIDE := 420.0
+const WIDE_SCREEN := 800.0
 
 ## Where the story reader puts its line, above or below the facts. Hidden while the story is off.
 @onready var story_above: Label = %StoryAbove
@@ -18,15 +22,16 @@ var _run_over := false
 @onready var _title: Label = %ReportTitle
 @onready var _text: Label = %ReportText
 @onready var _scroll: Control = %ReportScroll
-@onready var _button: Button = %ReportButton
+@onready var _lines: Control = $Lines
+@onready var _words: Control = _scroll.get_child(0)
+@onready var button: Button = %ReportButton
 
 
 func _ready() -> void:
-	_button.pressed.connect(_press_button)
+	button.pressed.connect(_press_button)
 	# Turning a phone changes how much room there is.
 	get_window().size_changed.connect(_fit_height)
-	for label: Label in [story_above, story_below]:
-		label.visibility_changed.connect(_fit_height)
+	_words.minimum_size_changed.connect(_fit_height)
 
 
 func show_report(title: String, text: String, run_over: bool) -> void:
@@ -38,17 +43,22 @@ func show_report(title: String, text: String, run_over: bool) -> void:
 	show()
 
 
+func is_run_over() -> bool:
+	return _run_over
+
+
 ## Shows the whole report, or only its title.
 func open(whole: bool) -> void:
 	_scroll.visible = whole
-	_button.text = tr("screen.report.play_again" if _run_over
+	button.text = tr("screen.report.play_again" if _run_over
 			else "screen.report.close" if whole else "screen.report.details")
 
 
 func _fit_height() -> void:
-	var has_story := story_above.visible or story_below.visible
-	_scroll.custom_minimum_size.y = (72.0 if _screen_height() < LOW_SCREEN
-			else 210.0 if has_story and _screen_height() >= TALL_SCREEN else 130.0)
+	var wide := get_window().get_visible_rect().size.x >= WIDE_SCREEN and TextSize.factor <= 1.0
+	_lines.custom_minimum_size.x = WIDE if wide else WIDTH
+	var most := 72.0 if _screen_height() < LOW_SCREEN else floorf(_screen_height() * MOST_HEIGHT)
+	_scroll.custom_minimum_size.y = minf(_words.get_combined_minimum_size().y, most)
 
 
 func _screen_height() -> float:

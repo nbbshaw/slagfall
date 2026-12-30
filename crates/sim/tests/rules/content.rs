@@ -5,6 +5,12 @@ use crate::shipped::content;
 fn bad_content_is_named_in_the_error() {
     for (file, from, to, named) in [
         ("phases", "_seconds\": 30", "_seconds\": 0", "fall_seconds"),
+        (
+            "phases",
+            "first_calm_seconds\": 20",
+            "first_calm_seconds\": 0",
+            "first_calm_seconds",
+        ),
         ("falls", "_radius\": 768", "_radius\": 4097", "zone_radius"),
         ("falls", "_slag\": 8", "_slag\": 3", "slag in fall 1"),
         ("falls", "_slag\": 2", "_slag\": 9", "slag in fall 2"),
@@ -87,7 +93,7 @@ fn a_content_file_can_switch_its_feature_off() {
             _ => content(name),
         })
     };
-    assert_eq!(with("true").unwrap(), rules());
+    assert_eq!(with("true").unwrap(), shipped_rules());
     // The game cannot do without a pad, so leaving it out is an error.
     let error = with("false").unwrap_err();
     assert!(

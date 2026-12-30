@@ -18,7 +18,7 @@ func test_run_controls() -> void:
 	_camera.look_at_ground(Vector3.ZERO)
 	_sim.start(1)
 	_check(_camera.ground_at(Vector2(640, 360)).distance_to(Vector3(128, 0, 128)) < 0.1, "a new run looks at the pad")
-	_check(not _control("Notice").visible, "starting takes away the last notice")
+	_check(not _control("NoticePanel").visible, "starting takes away the last notice")
 	await _tap(_centre("Pause"))
 	_check(_sim.paused, "touching Pause pauses once")
 	_check(_text("Pause") == "Resume", "Pause turns into Resume")
@@ -37,6 +37,36 @@ func test_run_controls() -> void:
 	await tree.process_frame
 	await _tap(_centre("Check"))
 	_check("recording" in _text("Status"), "the device check shows its checksum")
+
+
+func test_restart_asks_first() -> void:
+	_new_paused_run()
+	var runs := [0]
+	var count := func(_seed: int) -> void: runs[0] += 1
+	_sim.started.connect(count)
+	hud.pace.open_more(true)
+	await tree.process_frame
+	await _tap(_centre("Start"))
+	await _tap(_centre("Start"))
+	_check(runs[0] == 0, "a hasty double tap on Restart does not end a run")
+	_check("End" in _text("Start") and "lost" in _text("Notice"), "Restart says what it will do")
+	hud.pace.open_more(false)
+	hud.pace.open_more(true)
+	await tree.process_frame
+	_check(_text("Start") == "Restart", "closing More takes the question back")
+	await _tap(_centre("Start"))
+	hud.setup._asked_at -= SetupPanel.TOO_SOON
+	await _tap(_centre("Start"))
+	_check(runs[0] == 1, "a second press starts over")
+	_sim.set_paused(true)
+	_sim.event_received.emit({"type": "run_ended", "step": 4, "outcome": "pad_lost", "fall": 3, "rare_metal": 4,
+			"rare_metal_gathered": 13})
+	hud.pace.open_more(true)
+	await tree.process_frame
+	await _tap(_centre("Start"))
+	_check(runs[0] == 2, "after the end, one press is enough")
+	_sim.set_paused(true)
+	_sim.started.disconnect(count)
 
 
 func test_steps_follow_time() -> void:
@@ -76,18 +106,59 @@ func test_seed_box() -> void:
 
 func test_notice_waits() -> void:
 	_new_paused_run()
-	var timer: Timer = hud.status.get_node("NoticeTimer")
-	hud.status.show_notice("Wait for me.")
+	var timer: Timer = hud.notice.get_node("NoticeTimer")
+	hud.notice.show_notice("Wait for me.")
 	timer.start(0.05)
 	await tree.create_timer(0.2).timeout
-	_check(_control("Notice").visible, "a message waits while the game is paused")
+	_check(_control("NoticePanel").visible, "a message waits while the game is paused")
 	_sim.set_paused(false)
 	await tree.create_timer(0.2).timeout
-	_check(not _control("Notice").visible, "it goes once the game goes on")
+	_check(not _control("NoticePanel").visible, "it goes once the game goes on")
 	_sim.set_paused(true)
 	_sim.event_received.emit({"type": "run_ended", "step": 4, "outcome": "pad_lost", "fall": 3, "rare_metal": 4,
 			"rare_metal_gathered": 13})
-	hud.status.show_notice("The run is over.")
+	hud.notice.show_notice("The run is over.")
 	timer.start(0.05)
 	await tree.create_timer(0.2).timeout
-	_check(not _control("Notice").visible, "a message goes once the run is over")
+	_check(not _control("NoticePanel").visible, "a message goes once the run is over")
+
+
+func test_message_moves_nothing() -> void:
+	var sim := _new_paused_run()
+	hud.report.show_report("Fall 1: 1 loss", "The pad lost 30 health.", false)
+	hud.notice.hide()
+	await tree.process_frame
+	await tree.process_frame
+	var before := _control("ReportPanel").get_global_rect()
+	orders.toggle_crew(2)
+	await tree.process_frame
+	await tree.process_frame
+	_check(_control("NoticePanel").is_visible_in_tree(), "choosing a crew shows a hint")
+	_check(_control("ReportPanel").get_global_rect() == before, "a hint does not move the report")
+	sim.command = {}
+	await _tap(_centre("NoticePanel"))
+	_check(not sim.command.is_empty(), "a tap on a hint reaches the map")
+
+
+func test_keyboard_leaves_the_seed_in_view() -> void:
+	var area: SafeArea = hud.get_node("SafeArea")
+	(_control("More") as Button).button_pressed = true
+	await tree.process_frame
+	var seed_box: LineEdit = _control("Seed")
+	seed_box.grab_focus()
+	var real := area.keyboard_height
+	area.keyboard_height = func() -> int: return 400
+	area.set_process(true)
+	await tree.process_frame
+	await tree.process_frame
+	var scale := tree.root.content_scale_factor
+	_check(seed_box.get_global_rect().end.y <= tree.root.get_visible_rect().size.y - 400 / scale,
+			"the box being typed in stays above the keyboard")
+	area.keyboard_height = func() -> int: return 0
+	await tree.process_frame
+	await tree.process_frame
+	_check(is_zero_approx(area.position.y), "the screen comes back down")
+	area.set_process(false)
+	area.keyboard_height = real
+	seed_box.release_focus()
+	(_control("More") as Button).button_pressed = false

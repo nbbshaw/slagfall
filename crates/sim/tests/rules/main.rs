@@ -14,20 +14,31 @@ mod shields;
 use shipped::shipped_rules;
 use slagfall_planet::{Region, RegionPos};
 use slagfall_sim::{
-    Command, Cover, Event, EventKind, FinishedReason, MAP_SIZE, Order, Outcome, Phase, RECORDINGS,
-    RefusedReason, Replay, Rules, SavedReason, Sim, TaskKind, platform_check,
+    Command, Cover, Event, EventKind, FinishedReason, MAP_SIZE, Order, Outcome, Phase, PhaseRules,
+    RECORDINGS, RefusedReason, Replay, Rules, STEPS_PER_SECOND, SavedReason, Sim, TaskKind,
+    platform_check,
 };
 
 const CHECK: &str = include_str!("../platform_check.json");
 
-/// Steps in one whole cycle, and in the parts of it, with the shipped rules.
+/// Steps in one whole cycle, and in the parts of it, with `rules()`.
 const CYCLE: u32 = 2850;
 const WARNING_AT: u32 = 1500;
 const FALL_AT: u32 = 1950;
 const SALVAGE_AT: u32 = 2250;
 
+/// The shipped rules with a pace of their own, because these tests count steps and the pace of
+/// the game changes often. The tests in `play.rs` and `random_play.rs` use the shipped pace.
 fn rules() -> Rules {
-    shipped_rules()
+    let mut rules = shipped_rules();
+    rules.phases = PhaseRules {
+        calm_seconds: 150,
+        first_calm_seconds: None,
+        warning_seconds: 45,
+        fall_seconds: 30,
+        salvage_seconds: 60,
+    };
+    rules
 }
 
 /// Every piece of slag reaches everything on the map, so tests need not aim.
