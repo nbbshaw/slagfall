@@ -9,6 +9,8 @@ signal started(run_seed: int)
 signal advanced(step: int)
 ## Sent every frame after any steps, with how far time is towards the next one.
 signal frame_passed(part_step: float)
+## Sent before the events that answer an order.
+signal command_given(command: Dictionary)
 signal event_received(event: Dictionary)
 signal pace_changed(paused: bool, speed: int)
 
@@ -66,6 +68,7 @@ func send(command: Dictionary) -> void:
 	if not is_running():
 		return
 	command["step"] = step()
+	command_given.emit(command)
 	_report(_sim.send(command))
 
 

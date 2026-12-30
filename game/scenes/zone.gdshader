@@ -25,7 +25,10 @@ void fragment() {
 	ALPHA = max(ring, 0.18 * step(radius, inner));
 	ALBEDO = mix(stripe_colour, ALBEDO, ring);
 	if (dashed) {
-		ALBEDO = stripe_colour;
-		ALPHA = ring * (1.0 - stripe);
+		// Each dash has a dark edge all round, to show on any ground.
+		float across = abs((radius - inner) / thickness - 0.5);
+		float along = abs(fract(atan(at.y, at.x) / TAU * STRIPES + TIME * 0.5) - 0.5);
+		ALBEDO = across > 0.25 || along > 0.21 ? edge_colour : stripe_colour;
+		ALPHA = ring * step(along, 0.25);
 	}
 }
