@@ -9,6 +9,7 @@ extends Node3D
 const SILENT: Array[String] = [
 	"zone_forecast",  # The horn for the warning phase sounds once for all zones.
 	"person_hurt",  # It comes with "crew_hurt", which is heard.
+	"crew_seeks_shelter",  # Comes with crew_finished, which has its own sound.
 ]
 ## Heard across the whole map, because the player must not miss them. Others fade with distance.
 const IMPORTANT: Array[String] = [

@@ -66,6 +66,14 @@ impl Crew {
         self.task == Task::Shelter && self.arrived_on_step.is_some()
     }
 
+    fn set_off(&mut self, task: Task, target: Point, step: u32) {
+        self.task = task;
+        self.target = target;
+        self.set_off_from = self.at;
+        self.set_off_on_step = step;
+        self.arrived_on_step = None;
+    }
+
     pub(crate) fn stop(&mut self, step: u32) {
         self.task = Task::Idle;
         self.target = self.at;
@@ -112,11 +120,7 @@ impl Sim {
         }
         // The same order again must not restart the walk or the work.
         if crew.task != task || crew.target != target {
-            crew.task = task;
-            crew.target = target;
-            crew.set_off_from = crew.at;
-            crew.set_off_on_step = step;
-            crew.arrived_on_step = None;
+            crew.set_off(task, target, step);
         }
         let Point { x, y } = target;
         self.say(EventKind::CrewOrdered {
@@ -279,6 +283,20 @@ impl Sim {
             y: crew.at.y,
         };
         self.say(event);
+        let slag_is_near = matches!(self.clock.phase, Phase::Warning | Phase::Fall);
+        if self.rules.crews.shelter_after_work && slag_is_near {
+            self.seek_shelter(index);
+        }
+    }
+
+    /// A crew with nothing left to do does not wait in the open for slag.
+    fn seek_shelter(&mut self, index: usize) {
+        let Point { x, y } = self.pad.at;
+        let crew = &mut self.crews[index];
+        crew.set_off(Task::Shelter, self.pad.at, self.clock.step);
+        let crew = crew.id;
+        self.say(EventKind::CrewSeeksShelter { crew, x, y });
+        self.arrivals();
     }
 
     /// If every crew is down and there is not enough to treat even one, the first comes back
@@ -347,10 +365,7 @@ impl Sim {
     pub(crate) fn follow_shield(&mut self, id: u32, to: Point) {
         for crew in &mut self.crews {
             if crew.task == (Task::RepairShield { shield: id }) {
-                crew.target = to;
-                crew.set_off_from = crew.at;
-                crew.set_off_on_step = self.clock.step;
-                crew.arrived_on_step = None;
+                crew.set_off(crew.task, to, self.clock.step);
             }
         }
     }
