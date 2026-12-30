@@ -11,10 +11,14 @@
 //! assert!(tile.fall_risk >= 1);
 //! ```
 
+mod globe;
 mod noise;
+mod planet;
 mod region;
 mod terrain;
 
+pub use globe::{Crossing, Place, PlanetSize, RegionId, Side};
+pub use planet::{ICE_REACH, LEVEL_MAX, Opponent, Planet, RegionKind};
 pub use region::{Ground, Region, RegionPos, Tile, TilePos};
 
 /// Goes up whenever the same seed would give different land. Saves store it beside the seed
