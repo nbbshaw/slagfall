@@ -3,7 +3,7 @@ use slagfall_planet::Region;
 
 use super::{Land, LoadError, with_header};
 use crate::random::Random;
-use crate::{Command, MAP_SIZE, Order, Question, QuestionOrder, RECORDINGS, Replay, Sim};
+use crate::{Command, MAP_SIZE, Order, Phase, Question, QuestionOrder, RECORDINGS, Replay, Sim};
 
 const BUILD: &str = "test";
 
@@ -135,6 +135,58 @@ fn an_edited_save_never_causes_a_crash() {
         }
     }
     assert!(accepted > EDITS / 20, "only {accepted} were accepted");
+}
+
+/// What a save says of the vote and the audit must fit the moment it was made.
+#[test]
+fn a_question_that_does_not_fit_the_moment_is_refused() {
+    let mut replay = recordings().find(|r| r.rules.questions.is_some()).unwrap();
+    // Nothing is hurt, so the run gets through every fall by itself.
+    replay.rules.falls.blast_radius_per_size = 0;
+    replay.rules.pad.radius = 0;
+    replay.rules.falls.count = 6;
+    let audit = &mut replay.rules.questions.as_mut().unwrap().audit;
+    (audit.fall, audit.falls) = (4, 2);
+    let mut sim = Sim::new(1, replay.rules, Region::flat()).unwrap();
+    let (vote, audit) = (Some("house_vote"), Some("audit"));
+    let walls = Some("walls_first");
+    for (fall, phase, open, rule, bet, fits) in [
+        (1, Phase::Calm, vote, None, "Nothing", false),
+        (1, Phase::Calm, None, walls, "Nothing", false),
+        (2, Phase::Calm, vote, None, "Nothing", true),
+        (2, Phase::Calm, audit, None, "Nothing", false),
+        (2, Phase::Calm, vote, walls, "Nothing", false),
+        (2, Phase::Calm, None, walls, "Nothing", true),
+        (2, Phase::Calm, None, Some("other"), "Nothing", false),
+        (2, Phase::Warning, vote, None, "Nothing", false),
+        (3, Phase::Salvage, None, None, "Running", false),
+        (4, Phase::Calm, audit, None, "Nothing", true),
+        (4, Phase::Calm, audit, None, "Running", false),
+        (4, Phase::Calm, None, None, "Running", true),
+        (4, Phase::Warning, audit, None, "Nothing", false),
+        (4, Phase::Salvage, None, None, "Running", true),
+        (4, Phase::Salvage, None, None, "PrizeWaiting", false),
+        (5, Phase::Fall, None, None, "Running", true),
+        (5, Phase::Fall, None, None, "PrizeWaiting", false),
+        (5, Phase::Salvage, None, None, "Running", false),
+        (5, Phase::Salvage, None, None, "PrizeWaiting", true),
+        (6, Phase::Calm, None, None, "Running", false),
+        (6, Phase::Calm, None, None, "PrizeWaiting", true),
+    ] {
+        while (sim.clock.fall, sim.clock.phase) != (fall, phase) {
+            assert_eq!(sim.outcome(), None, "before fall {fall}");
+            sim.advance();
+        }
+        let mut save = body(&sim);
+        let state = &mut save["questions"]["state"];
+        state["open"] = open.into();
+        state["house_rule"] = rule.into();
+        state["audit"] = bet.into();
+        let result = load(&with_header(&save.to_string(), BUILD));
+        let refused = matches!(&result, Err(LoadError::Damaged(why)) if why.contains("a question"));
+        let case = format!("fall {fall}, {phase:?}, {open:?}, {rule:?}, {bet}");
+        assert_eq!((result.is_ok(), refused), (fits, !fits), "{case}");
+    }
 }
 
 fn body(sim: &Sim) -> Value {

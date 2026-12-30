@@ -72,15 +72,13 @@ impl Rules {
             ("shields", self.shields.check()),
             ("crews", self.crews.check()),
             ("salvage", self.salvage.check()),
-            // Last, because it counts on the others.
-            (
-                "questions",
-                self.questions
-                    .as_ref()
-                    .map_or(Ok(()), |questions| questions.check(self)),
-            ),
         ] {
             result.map_err(|why| format!("{name}.json: {why}"))?;
+        }
+        // Only once the others are fine, because its sums count on their limits.
+        if let Some(questions) = &self.questions {
+            let result = questions.check(self);
+            result.map_err(|why| format!("questions.json: {why}"))?;
         }
         Ok(())
     }

@@ -148,6 +148,52 @@ fn the_chosen_rule_changes_prices_as_the_card_said() {
     }
 }
 
+/// Each shield already built makes the next one dearer, on the card as in the shop.
+#[test]
+fn the_card_counts_the_shields_already_built() {
+    let mut rules = harmless(rules_with_questions());
+    rules.shields.metal_cost = 1;
+    rules.shields.rare_metal_cost = 0;
+    let mut sim = sim_with(1, rules);
+    give(&mut sim, Order::Gather { crew: 1, pile: 1 });
+    run_to_calm(&mut sim, 2);
+    let built = give(&mut sim, Order::BuildShield { x: 9, y: 9 });
+    assert!(
+        matches!(built[..], [EventKind::ShieldPlaced { .. }]),
+        "{built:?}"
+    );
+    let Some(OpenQuestion::HouseVote { rules }) = seen(&sim).open else {
+        panic!("no vote");
+    };
+    let costs = (rules[0].shield_metal_cost, rules[0].shield_rare_metal_cost);
+    assert_eq!(costs, (45 + 60, 20 + 30));
+    give(&mut sim, answer(Question::HouseVote, "walls_first"));
+    let now = sim.snapshot();
+    assert_eq!((now.shield_metal_cost, now.shield_rare_metal_cost), costs);
+}
+
+#[test]
+fn a_downed_crew_is_announced_at_the_price_of_the_chosen_rule() {
+    let mut rules = rules_where_slag_hits_everything();
+    rules.questions = rules_with_questions().questions;
+    rules.pad.damage_per_size = 0;
+    rules.shields.start.clear();
+    let mut sim = sim_with(1, rules);
+    run_to_calm(&mut sim, 2);
+    give(&mut sim, answer(Question::HouseVote, "medicine_first"));
+    let prices: Vec<_> = kinds(run(&mut sim, CYCLE))
+        .into_iter()
+        .filter_map(|kind| match kind {
+            EventKind::CrewAwaitsTreatment {
+                rare_metal_cost, ..
+            } => Some(rare_metal_cost),
+            _ => None,
+        })
+        .collect();
+    assert!(!prices.is_empty());
+    assert!(prices.iter().all(|&price| price == 15), "{prices:?}");
+}
+
 #[test]
 fn neither_changes_no_price() {
     let mut sim = sim_with(1, rules_with_questions());
@@ -263,7 +309,7 @@ fn someone_must_stay_outside_through_the_whole_fall() {
 #[test]
 fn harm_fails_the_audit_at_once_and_says_why() {
     type Change = fn(&mut Rules);
-    let failures: [(Change, _, _, _); 4] = [
+    let failures: [(Change, _, _, _); 5] = [
         (|_| {}, AuditFailure::PadHurt, None, None),
         (
             |rules| {
@@ -288,6 +334,16 @@ fn harm_fails_the_audit_at_once_and_says_why() {
             None,
             Some(1),
         ),
+        // The same, and crews beside the shield go down in that step. The shield is named.
+        (
+            |rules| {
+                rules.shields.blast_damage_per_size = Some(10_000);
+                rules.crews.damage_per_size = 10_000;
+            },
+            AuditFailure::ShieldFailed,
+            None,
+            Some(1),
+        ),
     ];
     for (change, reason, crew, shield) in failures {
         let mut rules = rules_with_questions();
@@ -302,6 +358,7 @@ fn harm_fails_the_audit_at_once_and_says_why() {
         rules.shields.metal_cost = 1;
         rules.shields.rare_metal_cost = 0;
         change(&mut rules);
+        let harms_crews = rules.crews.damage_per_size > 0;
         let mut sim = sim_at_audit(rules);
         for crew in 1..=3 {
             give(&mut sim, Order::TreatCrew { crew });
@@ -325,6 +382,13 @@ fn harm_fails_the_audit_at_once_and_says_why() {
             })
             .unwrap();
         let answer = events.iter().find(|event| failed(event)).unwrap();
+        if shield.is_some() {
+            let down = events.iter().any(|event| {
+                event.step == answer.step
+                    && matches!(event.kind, EventKind::CrewHurt { health: 0, .. })
+            });
+            assert_eq!(down, harms_crews);
+        }
         assert_eq!(answer.step, first.step, "{reason:?}");
         assert_eq!(
             questions(events),

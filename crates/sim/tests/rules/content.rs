@@ -81,6 +81,27 @@ fn bad_content_is_named_in_the_error() {
     }
 }
 
+/// The questions add up falls, so a count of falls out of range must be refused before that.
+#[test]
+fn falls_beyond_counting_are_refused_without_overflow() {
+    let huge = u32::MAX.to_string();
+    let error = Rules::from_files(|name| {
+        let mut file: serde_json::Value = serde_json::from_str(&content(name)).unwrap();
+        match name {
+            "falls" => file["count"] = u32::MAX.into(),
+            "questions" => {
+                file["on"] = true.into();
+                file["audit"]["falls"] = u32::MAX.into();
+            }
+            _ => {}
+        }
+        file.to_string()
+    })
+    .unwrap_err();
+    assert!(error.starts_with("falls.json: count"), "{error}");
+    assert!(error.contains(&huge), "{error}");
+}
+
 /// Clippy catches decimal sums and most ways to read the clock. This catches the rest.
 #[test]
 fn no_source_file_uses_decimal_types_or_the_clock() {
