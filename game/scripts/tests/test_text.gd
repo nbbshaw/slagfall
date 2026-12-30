@@ -48,7 +48,7 @@ func test_no_keys_or_blanks_on_screen() -> void:
 		_check_words(reason)
 	_sim.event_received.emit({"type": "phase_started", "step": 1, "phase": "warning", "fall": 1, "ends_at_step": 9})
 	for cover: String in ["none", "broken", "setting_up", "failed"]:
-		for size in [1, 2, 3]:
+		for size in [1, 2, 3, 4]:
 			for hurt: Dictionary in [{"type": "pad_damaged"}, {"type": "crew_hurt", "crew": 1}, {"type": "crew_hurt", "crew": 2}]:
 				_sim.event_received.emit(hurt.merged({"step": 1, "zone": 1, "x": 0, "y": 0, "size": size, "damage": 5,
 						"health": 0 if hurt.get("crew") == 1 else 5, "cover": cover, "shield": null}))
@@ -69,9 +69,25 @@ func test_text_size() -> void:
 func test_buttons_can_be_read_out() -> void:
 	_new_paused_run()
 	for button: Button in screen.find_children("*", "Button", true, false):
-		# Arrows and Enter work inside the list, and nowhere else, so that Space stays free for pause.
-		var wanted := Control.FOCUS_ALL if hud.targets.is_ancestor_of(button) else Control.FOCUS_ACCESSIBILITY
+		# Arrows and Enter work in the list and under More, and nowhere else, so that Space stays free for pause.
+		var wanted := Control.FOCUS_ACCESSIBILITY
+		if hud.targets.is_ancestor_of(button) or hud.setup.is_ancestor_of(button):
+			wanted = Control.FOCUS_ALL
 		_check(button.focus_mode == wanted, "a screen reader can reach " + button.name)
+
+
+func test_messages_are_read_out_once() -> void:
+	_new_paused_run()
+	var parts := ["Notice", "ReportTitle", "ReportText"]
+	for part: String in parts:
+		_check(_control(part).accessibility_live == AccessibilityServer.LIVE_POLITE, "a screen reader says the " + part)
+	hud.targets.open()
+	_check(_control("ListMessage").accessibility_live == AccessibilityServer.LIVE_POLITE, "the open list says its messages")
+	for part: String in parts:
+		_check(_control(part).accessibility_live == AccessibilityServer.LIVE_OFF, "nothing says the %s as well" % part)
+	hud.targets.close()
+	for part: String in parts:
+		_check(_control(part).accessibility_live == AccessibilityServer.LIVE_POLITE, "the %s is said again" % part)
 
 
 func test_keys_can_be_changed() -> void:

@@ -9,10 +9,16 @@ signal closed
 signal place_moved(x: int, y: int)
 
 ## On screens smaller than this, at the normal text size, the list takes the whole screen.
-const SIDE_BY_SIDE := Vector2(1100, 480)
+const SIDE_BY_SIDE := Vector2(1140, 480)
 const WIDTH := 340.0
 ## How far one press moves the place for an order on open ground.
 const PLACE_STEP := 10 * int(Ground.UNITS_PER_METRE)
+
+## Gives the things of every feature that can be chosen.
+var feature_things := func() -> Array[Dictionary]: return []
+
+## Gives what features say about the pad (`pad`) or a place on open ground (`place`).
+var feature_words := func(_kind: String, _at: Vector2i) -> String: return ""
 
 var _targets := MapTargets.new()
 var _rows: Dictionary[String, Button] = {}
@@ -32,7 +38,7 @@ var _place := Vector2i(-1, -1)
 
 func _ready() -> void:
 	_close.pressed.connect(close)
-	_place_button.pressed.connect(func() -> void: _pick(_targets.place(_snapshot, _place.x, _place.y)))
+	_place_button.pressed.connect(func() -> void: _pick(_open_ground()))
 	for way: Array in [[%North, Vector2i.UP], [%South, Vector2i.DOWN], [%West, Vector2i.LEFT], [%East, Vector2i.RIGHT]]:
 		(way[0] as Button).pressed.connect(_move_place.bind(way[1]))
 	get_viewport().size_changed.connect(fit_text)
@@ -105,16 +111,17 @@ func show_message(text: String) -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if visible and event.is_action_pressed(&"cancel"):
+	if visible and event.is_action_pressed(&"cancel") and not KeyBindings.presses_button(get_viewport(), event):
 		close()
 		get_viewport().set_input_as_handled()
 
 
 ## Keeps the row of each thing for as long as it exists, so that the player keeps their place.
 func _refresh() -> void:
-	var entries := _targets.list(_snapshot, _steps_per_second)
+	var entries := _targets.list(_snapshot, _steps_per_second, feature_things.call())
 	var had_focus := -1
 	var seen := {}
+	entries[0].text = _with_features(entries[0])
 	for entry in entries:
 		seen[_key(entry)] = true
 	for key: String in _rows.keys():
@@ -138,9 +145,9 @@ func _refresh() -> void:
 		row.set_meta("target", entry)
 		if row.text != entry.text:
 			row.text = entry.text
+	_place_button.text = _open_ground().text
 	if had_focus >= 0:
 		(_things.get_child(mini(had_focus, _things.get_child_count() - 1)) as Button).grab_focus()
-	_place_button.text = _targets.place(_snapshot, _place.x, _place.y).text
 	_mark_choice()
 
 
@@ -185,8 +192,19 @@ func _mark_choice() -> void:
 ## Moves the place for an order on open ground, and keeps it on the map.
 func _move_place(way: Vector2i) -> void:
 	_place = (_place + way * PLACE_STEP).clampi(0, _snapshot.map_size - 1)
-	_place_button.text = _targets.place(_snapshot, _place.x, _place.y).text
+	_place_button.text = _open_ground().text
 	place_moved.emit(_place.x, _place.y)
+
+
+func _open_ground() -> Dictionary:
+	var entry := _targets.place(_snapshot, _place.x, _place.y)
+	entry.text = _with_features(entry)
+	return entry
+
+
+func _with_features(entry: Dictionary) -> String:
+	var words: String = feature_words.call(entry.kind, Vector2i(entry.x, entry.y))
+	return entry.text if words.is_empty() else entry.text + "\n" + words
 
 
 func _key(entry: Dictionary) -> String:

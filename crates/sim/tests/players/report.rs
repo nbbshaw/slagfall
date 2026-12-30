@@ -9,7 +9,7 @@ use slagfall_sim::Rules;
 use super::{Calm, Causes, Move, Plan, Run, Shelter, play};
 use crate::shipped::{content, shipped_rules};
 
-const PLAYERS: [(Plan, &str); 9] = [
+const PLAYERS: [(Plan, &str); 11] = [
     (Plan::ABSENT, "Does nothing"),
     (Plan::CAREFUL, "Always shelters"),
     (Plan::WATCHFUL, "Shelters when in reach"),
@@ -18,6 +18,8 @@ const PLAYERS: [(Plan, &str); 9] = [
     (Plan::BOLD, "Never shelters"),
     (Plan::GREEDY, "Never shelters or repairs"),
     (Plan::GUARDING, "Always shelters, moves its shield"),
+    (Plan::CATCHING, "Size only, best shield spot"),
+    (Plan::CATCHING_ALONE, "Best shield spot, builds none"),
     (Plan::EVERYTHING, "Makes every choice"),
 ];
 
@@ -26,11 +28,12 @@ const READERS: [Plan; 2] = [Plan::WATCHFUL, Plan::SELECTIVE];
 
 /// Players who do well in different ways. Each choice is judged by every one of them that makes
 /// it, because a single player may make it badly.
-const JUDGES: [Plan; 5] = [
+const JUDGES: [Plan; 6] = [
     Plan::CAREFUL,
     Plan::WATCHFUL,
     Plan::SIZE_ONLY,
     Plan::GUARDING,
+    Plan::CATCHING,
     Plan::EVERYTHING,
 ];
 
@@ -80,7 +83,7 @@ const HELP: &str = "Give any of these, in any order:
   from=0                  the first seed. Check a change on seeds that did not help choose it
   land=flat               flat or generated
   rules=some/folder       rules to compare with the shipped ones: a changed copy of game/data/
-  phases.calm_seconds=100 a number from game/data/ to change, as file.name=value";
+  phases.warning_seconds=60 a number from game/data/ to change, as file.name=value";
 
 /// What to play.
 pub struct Setup {

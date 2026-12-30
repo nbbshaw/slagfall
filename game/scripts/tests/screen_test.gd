@@ -5,6 +5,7 @@ extends RefCounted
 const FakeSim := preload("fake_sim.gd")
 const LOG_FOLDER := "user://test_play_logs"
 const SETTINGS_FILE := "user://test_settings.cfg"
+const SAVE_PATH := "user://test_run.save"
 
 var failed := 0
 var tree: SceneTree
@@ -23,11 +24,16 @@ var _camera: MapCamera
 func open_game() -> void:
 	remove_logs()
 	_remove_settings()
+	remove_save()
 	tree.root.size = Vector2i(1280, 720)
 	_main = load("res://scenes/main.tscn").instantiate()
+	# Most tests wait on a paused run, and need every frame.
+	_main.frame_saver.set_process(false)
 	tree.root.add_child(_main)
 	if _main.screen is RegionScreen:
 		_find_parts()
+	elif _main.screen is MainMenu:
+		_find_menu()
 	await tree.process_frame
 	await tree.process_frame
 
@@ -41,7 +47,19 @@ func _find_parts() -> void:
 	play_log = screen.get_node("PlayLog")
 	play_log.folder = LOG_FOLDER
 	_sim = screen.get_node("SimLink")
+	# So that tests never touch, or trip over, a run of the person who starts them.
+	_sim.save_path = SAVE_PATH
+	hud.notice.hide()
+	screen.look_for_save()
 	_camera = screen.get_node("MapCamera")
+
+
+## Keeps the menu away from a real saved run too.
+func _find_menu() -> void:
+	var menu: MainMenu = _main.screen
+	menu.saves.save_path = SAVE_PATH
+	menu.saves.make_sim = func() -> Object: return FakeSim.new()
+	menu.look_for_save()
 
 
 func close_game() -> void:
@@ -49,6 +67,14 @@ func close_game() -> void:
 	await tree.process_frame
 	remove_logs()
 	_remove_settings()
+	remove_save()
+
+
+func remove_save() -> void:
+	FakeSim.saved.clear()
+	for ending: String in ["", ".old", ".new"]:
+		if FileAccess.file_exists(SAVE_PATH + ending):
+			DirAccess.remove_absolute(SAVE_PATH + ending)
 
 
 func remove_logs() -> void:
@@ -73,8 +99,16 @@ func _control(name: String) -> Control:
 func _new_paused_run() -> FakeSim:
 	_sim.make_sim = func() -> Object: return FakeSim.new()
 	_sim.start(1)
+	# Begun, so that an order does not end the pause.
+	_sim.set_paused(false)
 	_sim.set_paused(true)
 	return _sim._sim
+
+
+## Shows everything the setup panel can hold at once.
+func _fill_setup() -> void:
+	hud.setup.offer_continue(true)
+	hud.setup.show_seed(123456789012345678)
 
 
 ## Where a simulation position is on the screen.

@@ -7,11 +7,17 @@ extends OverlayScreen
 ## Its script has a static `apply_saved(tree)`, which main.gd calls when the game starts.
 const SECTIONS: Dictionary[String, String] = {
 	"menu.settings.sound": "res://scenes/menu/sound_section.tscn",
+	"accessibility.setting.title": "res://scenes/accessibility/accessibility_section.tscn",
+	"keys.title": "res://scenes/keys/key_panel.tscn",
 }
 
 
 func _ready() -> void:
 	super()
-	for heading in SECTIONS:
+	var sections := SECTIONS.duplicate()
+	# Hints are switched off until Nik has played with them, so nothing offers them yet.
+	if Hints.enabled:
+		sections["hints.setting.title"] = "res://scenes/hints/hint_section.tscn"
+	for heading: String in sections:
 		_add_heading(heading)
-		_content.add_child((load(SECTIONS[heading]) as PackedScene).instantiate())
+		_content.add_child((load(sections[heading]) as PackedScene).instantiate())

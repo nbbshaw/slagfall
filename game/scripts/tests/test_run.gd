@@ -14,11 +14,14 @@ func test_without_simulation() -> void:
 func test_run_controls() -> void:
 	_sim.make_sim = func() -> Object: return FakeSim.new()
 	await _tap(_centre("Start"))
-	_check(_sim.is_running() and not _sim.paused, "touching Start starts a run")
+	_check(_sim.is_running() and _sim.paused, "touching Start opens a run that has not begun")
 	_camera.look_at_ground(Vector3.ZERO)
 	_sim.start(1)
 	_check(_camera.ground_at(Vector2(640, 360)).distance_to(Vector3(128, 0, 128)) < 0.1, "a new run looks at the pad")
-	_check(not _control("NoticePanel").visible, "starting takes away the last notice")
+	_check("Give an order" in _text("Notice") and "Give an order" in _text("Status"), "a new run says how it begins")
+	_check(_text("Pause") == "Begin", "Pause is the button for it")
+	await _tap(_centre("Pause"))
+	_check(not _sim.paused, "touching Begin begins")
 	await _tap(_centre("Pause"))
 	_check(_sim.paused, "touching Pause pauses once")
 	_check(_text("Pause") == "Resume", "Pause turns into Resume")
@@ -31,12 +34,60 @@ func test_run_controls() -> void:
 	_check(_sim.speed == 4, "clicking 4x sets the speed")
 	await _press_key(KEY_SPACE)
 	_check(_sim.paused, "Space pauses")
-	await _press_key(KEY_2)
-	_check(_sim.speed == 2, "the 2 key sets 2x")
+	await _press_key(KEY_X)
+	_check(_sim.speed == 2, "the X key sets 2x")
 	await _tap(_centre("More"))
 	await tree.process_frame
 	await _tap(_centre("Check"))
 	_check("recording" in _text("Status"), "the device check shows its checksum")
+
+
+func test_first_order_begins_the_run() -> void:
+	_sim.make_sim = func() -> Object: return FakeSim.new()
+	_sim.start(1)
+	_sim.set_speed(4)
+	_sim.start(1)
+	_check(_sim.speed == 1 and _pressed("Speed1"), "every run begins at normal speed")
+	var sim: FakeSim = _sim._sim
+	orders.toggle_crew(1)
+	_sim._process(1.0)
+	_check(_sim.paused and _sim.step() == 0, "choosing a crew does not start the clock")
+	sim.refusal = "outside_map"
+	_sim.send({"type": "move_crew", "crew": 1, "x": 0, "y": 0})
+	_check(_sim.paused, "nor does an order that is refused")
+	_main.open_settings()
+	await tree.process_frame
+	await _press_key(KEY_ESCAPE)
+	await tree.process_frame
+	_check(_sim.paused and _sim.waits_for_order, "nor does a look at the settings")
+	sim.refusal = ""
+	_sim.send({"type": "move_crew", "crew": 1, "x": 0, "y": 0})
+	_check(not _sim.paused, "the first accepted order starts it")
+	_sim.set_paused(true)
+	_check(_text("Pause") == "Resume", "a later pause is an ordinary one")
+	_sim.send({"type": "move_crew", "crew": 1, "x": 0, "y": 0})
+	_check(_sim.paused, "and orders do not end it")
+
+
+## A second press at the same place must reach the same button, on any screen.
+func test_restart_stays_in_place() -> void:
+	_new_paused_run()
+	(_control("More") as Button).button_pressed = true
+	for width: int in range(360, 1000, 40):
+		tree.root.size = Vector2i(width, 720)
+		for frame in 3:
+			await tree.process_frame
+		var place := _control("Start").get_global_rect()
+		hud.setup.press_start_button()
+		for frame in 3:
+			await tree.process_frame
+		_check("End" in _text("Start"), "Restart asks")
+		_check(_control("Start").get_global_rect() == place, "Restart stays in place %d wide" % width)
+		_check("lost" in _text("Notice") and _control("NoticePanel").visible, "it says what is at stake")
+		hud.setup._stop_asking()
+		_check(not _control("NoticePanel").visible, "the message goes with the question")
+	(_control("More") as Button).button_pressed = false
+	tree.root.size = Vector2i(1280, 720)
 
 
 func test_restart_asks_first() -> void:
@@ -74,6 +125,7 @@ func test_steps_follow_time() -> void:
 	var listen := func(event: Dictionary) -> void: events.append(event)
 	_sim.set_process(false)
 	_sim.start(7)
+	_sim.set_paused(false)
 	_sim.set_speed(1)
 	_sim.event_received.connect(listen)
 	for frame in 32:

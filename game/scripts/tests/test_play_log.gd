@@ -35,20 +35,41 @@ func test_play_log() -> void:
 	await _tap(_centre("More"))
 	var other := LOG_FOLDER.path_join("notes.txt")
 	FileAccess.open(other, FileAccess.WRITE).store_string("not a log")
-	for day in PlayLog.KEPT_FILES:
+	for day in PlayLog.KEPT_RUNS:
 		FileAccess.open(LOG_FOLDER.path_join("2999-01-%02dT00-00-00_000.jsonl" % (day + 1)), FileAccess.WRITE)
 	_sim.start(77)
 	_check('"seed":"77"' in play_log.text(), "the log of this run is kept when the clock was set back")
 	for file in play_log._saved_files():
 		DirAccess.remove_absolute(file)
-	for run in PlayLog.KEPT_FILES + 3:
+	for run in PlayLog.KEPT_RUNS + 3:
 		_sim.start(run)
 	_check(FileAccess.file_exists(other) and "not a log" not in play_log.text(), "other files are left alone")
-	_check(play_log._saved_files().size() == PlayLog.KEPT_FILES, "old logs are removed")
-	_check('"seed":"%d"' % (PlayLog.KEPT_FILES + 2) in play_log.text(), "the newest log is kept")
+	_check(play_log._saved_files().size() == PlayLog.KEPT_RUNS, "old logs are removed")
+	_check('"seed":"%d"' % (PlayLog.KEPT_RUNS + 2) in play_log.text(), "the newest log is kept")
 	play_log._runs = 0
 	_check(play_log.text().count("run_started") == 3, "runs from before the game was closed can be copied")
 	_sim.set_speed(1)
+
+
+func test_a_run_in_parts() -> void:
+	remove_logs()
+	_new_paused_run()
+	_sim.start(41)
+	for part in PlayLog.KEPT_RUNS + 2:
+		_sim.save()
+		_sim.continue_run()
+	# As after the game was closed and opened. Names made in the same second still need the count.
+	var runs := play_log._runs
+	play_log._runs = 0
+	var text := play_log.text()
+	play_log._runs = runs
+	_check('"seed":"41","' in text and text.count('"continued":true') == PlayLog.KEPT_RUNS + 2,
+			"copying takes every part of a run that was continued often")
+	_check(text.count('"continued":false') == 2, "and the runs before it")
+	for run in PlayLog.KEPT_RUNS:
+		_sim.start(100 + run)
+	_check('"continued":true' not in "".join(play_log._saved_files().map(FileAccess.get_file_as_string)),
+			"the parts of an old run are removed together")
 
 
 func test_frame_meter() -> void:

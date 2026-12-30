@@ -11,6 +11,7 @@ use crate::point::Point;
 use crate::random::Random;
 use crate::salvage::Pile;
 use crate::save::{ensure, is_on_map};
+use crate::shields::Toll;
 use crate::sim::Sim;
 use crate::{EventKind, MAP_SIZE, Phase, Rules, STEPS_PER_SECOND, UNITS_PER_TILE, ZoneView};
 
@@ -175,7 +176,7 @@ impl Sim {
         let (id, size) = (zone.id, zone.size);
 
         // A shield that would be left with nothing breaks and lets the slag through.
-        let mut broken = None;
+        let mut toll = Toll::default();
         if let Some(index) = self.shield_over(zone.lands_at) {
             let shield = &mut self.shields[index];
             let damage = size * self.rules.shields.damage_per_size;
@@ -196,7 +197,7 @@ impl Sim {
             }
             let damage = shield.health;
             shield.health = 0;
-            broken = Some((number, at));
+            toll.broken.push((number, at));
             self.say(EventKind::ShieldFailed {
                 shield: number,
                 zone: id,
@@ -222,8 +223,10 @@ impl Sim {
             y,
             size,
         });
-        self.hurt_crews(zone, broken);
-        self.damage_pad(zone, broken);
+        self.hurt_crews(zone, &mut toll);
+        // Before the pad, because losing it ends the run.
+        self.damage_buildings(zone, &mut toll);
+        self.damage_pad(zone, &mut toll);
     }
 
     pub(crate) fn forecast_fall(&mut self) {
@@ -262,7 +265,10 @@ impl Sim {
             self.zones.len() <= falls.zones_in(clock.fall) as usize,
             "the number of landing zones",
         )?;
-        let fall_ends = self.rules.phases.ends_on_step(Phase::Fall, clock.fall);
+        let fall_ends = match clock.phase {
+            Phase::Warning => clock.phase_ends + self.rules.phases.fall_seconds * STEPS_PER_SECOND,
+            _ => clock.phase_ends,
+        };
         let sizes = 1..=falls.largest_size;
         for zone in &self.zones {
             ensure(

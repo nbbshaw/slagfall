@@ -1,0 +1,26 @@
+class_name Lessons
+## Which lessons this player has learned. They belong to the player and not to a run, so they
+## are kept with the settings on this device. A missing file only shows the hints again.
+
+const GATHER := "gather"
+const SHELTER := "shelter"
+const HOT_SLAG := "hot_slag"
+const REPAIR := "repair"
+const NEW_SHIELD := "new_shield"
+const TREAT := "treat"
+const SPEED := "speed"
+
+const SECTION := "lessons"
+
+
+static func knows(lesson: String) -> bool:
+	return Settings.read(SECTION, lesson, false)
+
+
+static func learn(lesson: String) -> void:
+	if not knows(lesson):
+		Settings.write(SECTION, lesson, true)
+
+
+static func forget_all() -> void:
+	Settings.clear(SECTION)

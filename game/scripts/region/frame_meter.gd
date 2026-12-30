@@ -26,7 +26,8 @@ func _process(_delta: float) -> void:
 	var now := Time.get_ticks_usec()
 	if _last > 0:
 		add_frame(now, now - _last)
-	_last = now
+	# Frames that are held back to save the battery are not slow ones.
+	_last = 0 if FrameSaver.saving else now
 	if is_visible_in_tree() and now - _shown > 500_000:
 		_shown = now
 		text = describe()
@@ -53,6 +54,6 @@ func describe() -> String:
 
 
 func _notification(what: int) -> void:
-	# Time spent in another app is not a slow frame.
-	if what == NOTIFICATION_APPLICATION_RESUMED:
+	# Time spent in another app, or under a screen such as the settings, is not a slow frame.
+	if what in [NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_ENABLED]:
 		_last = 0

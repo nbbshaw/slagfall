@@ -38,12 +38,24 @@ Testers without a GitHub account need a release. Start [playtest.yml](../.github
 
 Publishing makes the tag `playtest-N`. GitHub may refuse that when the workflow files have changed on `main` since the chosen commit. If it does, push the tag for that commit yourself, then start the workflow again.
 
+## Android test key
+
+Android installs a newer build over the old one, and keeps the saves, only if both have the same key. Phone apps from `main` are signed with one lasting test key. It is only for test builds, never for a public release.
+
+- The key is the secret `ANDROID_TEST_KEY` in the GitHub environment `android-test-key`, which only `main` may use. Pull requests cannot read it, whatever they change, and keep a throwaway key. Without the secret, `main` does too.
+- [sign_trial.yml](../.github/workflows/sign_trial.yml) signs the app of a pull request's passed checks, for a trial that is not merged. Start it by hand on `main` with the run's number.
+- [make_test_key.ps1](make_test_key.ps1) makes the key on Windows. The owner of the repository keeps the file. If it is lost, make a new one and remove the app from the phone once.
+
 ## Repeatable builds
 
 The same commit gives the same Rust library in any folder, because `build_library.py` leaves local folder names out. F-Droid relies on this. The library also holds the name of its commit, which it reads from Git, so that a saved run opens only in the build that made it. It ends in `-changed` if the Rust code has changes that are not committed. To check that builds repeat, build with `--release` in two copies of the repository and compare the files in `game/bin/`.
 
+## F-Droid trial
+
+[fdroid.yml](../.github/workflows/fdroid.yml) builds the Android app with F-Droid's own tools, from the draft recipe in `docs/release/`. It compiles the engine from source, which is slow, so start it by hand. It also runs on pull requests that change the recipe or the trial itself. It publishes nothing and does not block a merge.
+
 ## Limits
 
 - Nothing is signed for a store yet. Windows and Mac warn before opening the game.
-- Every Android build has a new test key, so remove the old build from the phone before installing a newer one.
+- Android builds of pull requests have a new throwaway key each, so remove the old build from the phone before installing one. Removing it deletes its saves and play logs.
 - iPhone code is only compiled. Packaging it needs an Apple developer account.

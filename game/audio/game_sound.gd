@@ -12,6 +12,7 @@ signal important_heard
 ## Events that are meant to be silent, because something else already covers them.
 const SILENT: Array[String] = [
 	"zone_forecast",  # The horn for the warning phase sounds once for all zones.
+	"person_hurt",  # It comes with "crew_hurt", which is heard.
 ]
 ## Heard across the whole map, because the player must not miss them. Others fade with distance.
 const IMPORTANT: Array[String] = [
@@ -137,8 +138,19 @@ static func sound_for(event: Dictionary) -> String:
 			return "crew_hurt" if event.health > 0 else "crew_down"
 		"crew_saved":
 			return "shield_saved" if event.reason == "shield" else "crew_saved_shelter"
-		"pad_saved":
+		"pad_saved", "building_saved":
 			return "shield_saved"
+		# Stand-ins, until buildings have sounds of their own.
+		"building_placed", "building_removed":
+			return "shield_placed"
+		"building_ready":
+			return "shield_ready"
+		"building_repaired":
+			return "shield_repaired"
+		"building_damaged":
+			return "shield_held_medium" if event.health > 0 else "shield_failed"
+		"shield_took_blast":
+			return "shield_saved" if event.health > 0 else "shield_failed"
 		"metal_gathered":
 			return "rare_metal_gathered" if event.rare_metal > 0 else "metal_gathered"
 		"phase_started":
@@ -153,7 +165,7 @@ static func sound_for(event: Dictionary) -> String:
 
 ## One piece of slag can spare the pad and several crews. That is one sound, not four.
 func _already_saved(event: Dictionary, sound: String) -> bool:
-	if event.type not in ["crew_saved", "pad_saved"]:
+	if event.type not in ["crew_saved", "pad_saved", "shield_took_blast", "building_saved"]:
 		return false
 	var piece := "%d %d" % [event.step, event.zone]
 	if _last_saved.get(sound, "") == piece:

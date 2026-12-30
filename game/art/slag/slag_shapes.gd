@@ -40,25 +40,25 @@ static func crater() -> ArrayMesh:
 
 
 ## What the slag leaves in the air behind it: widest and hottest at the ground.
-static func streak() -> ArrayMesh:
+static func streak(hot: Color, cooler: Color) -> ArrayMesh:
 	var tool := _start()
 	var top := FALLS_FROM.normalized() * STREAK_LENGTH
 	for side in 5:
 		var from := Vector3.RIGHT.rotated(Vector3.UP, TAU * side / 5.0)
 		var to := Vector3.RIGHT.rotated(Vector3.UP, TAU * (side + 1) / 5.0)
 		var middle := top * 0.3
-		_quad(tool, from, middle + from * 0.6, middle + to * 0.6, to, Palette.SLAG)
-		_face(tool, [middle + from * 0.6, top, middle + to * 0.6], Palette.slag(1))
+		_quad(tool, from, middle + from * 0.6, middle + to * 0.6, to, hot)
+		_face(tool, [middle + from * 0.6, top, middle + to * 0.6], cooler)
 	return _finish(tool, _painted())
 
 
 ## A thin ring, 1 unit across its radius. It stays thin when it spreads.
-static func ring(colour: Color) -> ArrayMesh:
+static func ring(colour: Color, width := 0.03) -> ArrayMesh:
 	var tool := _start()
 	for side in 48:
 		var from := Vector3.RIGHT.rotated(Vector3.UP, TAU * side / 48.0)
 		var to := Vector3.RIGHT.rotated(Vector3.UP, TAU * (side + 1) / 48.0)
-		_quad(tool, from * 0.97, from, to, to * 0.97, colour)
+		_quad(tool, from * (1.0 - width), from, to, to * (1.0 - width), colour)
 	return _finish(tool, _painted())
 
 

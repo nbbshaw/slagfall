@@ -2,7 +2,7 @@ extends SceneTree
 ## Checks the story lines, how they are chosen, and what the player sees of them.
 ## Run: godot --headless --path game --script res://scripts/tests/story_tests.gd
 
-const BLANKS: Array[String] = ["crew", "seconds", "amount", "name"]
+const BLANKS: Array[String] = ["crew", "seconds", "amount", "name", "words"]
 ## The longest line that fits, in letters. Crew replies hang over the map, so they are short.
 const LONGEST_REPLY := 40
 const LONGEST_CLAIM := 100
@@ -14,16 +14,18 @@ var _reader: StoryReader
 var _opening: Label
 var _above: Label
 var _below: Label
+var _reply: Label
 var _crew: Node3D
-var _replies: Array[String] = []
 
 
 ## Lets a test send any event.
 class FakeLink:
 	extends SimLink
+	## What the snapshot says besides the names of the crews.
+	var state := {}
 	func steps_per_second() -> int: return 10
 	func snapshot() -> Dictionary:
-		return {"crews": [{"id": 1, "name": "Anvil"}, {"id": 2, "name": "Bellows"}, {"id": 9, "name": "Tongs"}]}
+		return {"crews": [{"id": 1, "name": "Anvil"}, {"id": 2, "name": "Bellows"}, {"id": 9, "name": "Tongs"}]}.merged(state, true)
 	func hear(type: String, fields := {}) -> void:
 		event_received.emit({"type": type, "step": 100}.merged(fields, true))
 	func phase(name: String, fall: int) -> void:
@@ -47,6 +49,7 @@ func _initialize() -> void:
 	_test_switched_off()
 	StoryLines.load_words()
 	_test_files()
+	_test_people()
 	_test_no_repeats()
 	_test_blanks_and_ties()
 	_set_up_reader()
@@ -54,6 +57,7 @@ func _initialize() -> void:
 	_test_claims()
 	_test_late_claims()
 	_test_run_end()
+	_test_continued_run()
 	_test_crew_replies()
 	await _test_replies_wait_while_paused()
 	_test_languages()
@@ -95,11 +99,32 @@ func _test_files() -> void:
 			_check(tr(key) == words.get(key), "%s reaches the game unharmed" % key)
 	var blank := RegEx.create_from_string("\\{(.*?)\\}")
 	for key: String in words:
-		_check(key in used, "%s belongs to a moment" % key)
+		_check(key in used or key == "story.reply", "%s belongs to a moment" % key)
 		var longest := LONGEST_CLAIM if key.begins_with("tally.") else LONGEST_REPLY
 		_check(words[key].length() <= longest, "%s fits in %d letters" % [key, longest])
 		for found in blank.search_all(words[key]):
 			_check(found.get_string(1) in BLANKS, "%s only has blanks that the game fills" % key)
+
+
+## The game stores a person as places in these lists, so the numbers must have no gaps.
+func _test_people() -> void:
+	var counts := {}
+	var words := {}
+	var file := FileAccess.open("res://text/people.csv", FileAccess.READ)
+	file.get_csv_line()
+	while not file.eof_reached():
+		var row := file.get_csv_line()
+		if row.size() < 2:
+			continue
+		var key := row[0].split(".")
+		_check(key[1] + row[1] not in words, "%s is there once" % row[1])
+		words[key[1] + row[1]] = true
+		if key[1] not in ["given", "family", "job", "reason", "habit"]:
+			continue
+		counts[key[1]] = counts.get(key[1], 0) + 1
+		_check(key[2] == str(counts[key[1]]), "%s comes in order" % row[0])
+	for list: Array in [["given", 40], ["family", 40], ["job", 20], ["reason", 12], ["habit", 16]]:
+		_check(counts.get(list[0], 0) >= list[1], "no %s was taken away" % list[0])
 
 
 func _test_no_repeats() -> void:
@@ -145,14 +170,18 @@ func _set_up_reader() -> void:
 	_opening = Label.new()
 	_above = Label.new()
 	_below = Label.new()
+	_reply = Label.new()
 	_crew = Node3D.new()
-	for node: Node in [_sim, _reader, _opening, _above, _below, _crew]:
+	var over_map := Control.new()
+	over_map.set_anchors_preset(Control.PRESET_FULL_RECT)
+	over_map.add_child(_reply)
+	for node: Node in [_sim, _reader, _opening, _above, _below, over_map, _crew]:
 		root.add_child(node)
+	_reader.reply = _reply
 	_reader.opening = _opening
 	_reader.above_report = _above
 	_reader.below_report = _below
 	_reader.crew_node = func(_id: int) -> Node3D: return _crew
-	_reader.crew_replied.connect(func(_id: int, text: String) -> void: _replies.append(text))
 	_reader.watch(_sim, StoryLines.new(_rules.merged({"enabled": true}, true)))
 
 
@@ -232,17 +261,47 @@ func _test_run_end() -> void:
 		_check(end[1] in _below.text, "the end replaces every other line: " + _below.text)
 
 
+func _test_continued_run() -> void:
+	for phase: String in ["fall", "salvage"]:
+		for fall: int in [1, 2]:
+			_continue_run(phase, fall)
+			_check(not _opening.visible, "a continued run does not open again")
+			if phase == "fall":
+				_sim.phase("salvage", fall)
+			_sim.phase("calm", fall + 1)
+			_check(not _above.visible and not _below.visible, "Tally claims nothing about a fall it half saw")
+			_sim.phase("warning", fall + 1)
+			_hurt_crew(1, 50)
+			_sim.phase("salvage", fall + 1)
+			_check(not _above.visible and _below.visible, "the next fall gets a claim, not a first report")
+
+	_continue_run("warning", 2)
+	_sim.hear("pad_damaged", {"zone": 1, "size": 1, "cover": "setting_up", "shield": 1})
+	_sim.phase("salvage", 2)
+	_check("was 4 s from ready" in _below.text, "a shield placed before the save is known: " + _below.text)
+	_continue_run("warning", 2)
+	_hurt_crew(1, 50, 2)
+	_sim.phase("salvage", 2)
+	_check("forecast was mine" in _below.text, "so is the forecast: " + _below.text)
+	_continue_run("calm", 2)
+	var recovered := _sim.hear.bind("crew_recovered", {"crew": 1, "rare_metal_paid": 30})
+	_check(_reply_to(recovered) == "Anvil's up. Where were we?", "so is a crew that was down")
+	_sim.was_continued = false
+	_sim.state = {}
+	_sim.started.emit(1)
+	_check(_opening.visible, "a new run after it opens with a line")
+
+
 func _test_crew_replies() -> void:
 	_start_fall()
 	for task: String in ["move", "gather", "shelter", "repair_pad", "repair_shield"]:
 		_check(_reply_to(_order.bind(task)) != "", "a crew answers the order to " + task)
-	_check(_labels().size() == 1, "a new reply takes the place of the last")
 	_check(_reply_to(_sim.hear.bind("crew_ordered", {"crew": 9, "task": "move"})) == "",
 			"a crew without lines stays silent")
 	_check(_reply_to(_sim.hear.bind("crew_saved", {"crew": 1, "reason": "shelter"})) == "",
 			"a sheltering crew does not thank a shield")
 	var second := _sim.hear.bind("crew_saved", {"crew": 2, "reason": "shield"})
-	_check(_reply_to(second) == "" and _labels().size() == 1, "nor does good news talk over another crew")
+	_check(_reply_to(second) == "" and _reply.visible, "nor does good news talk over another crew")
 	_sim.started.emit(1)
 	_check(_reply_to(_sim.hear.bind("crew_saved", {"crew": 1, "reason": "shield"})) != "", "a saved crew does")
 	_check(_reply_to(_sim.hear.bind("crew_saved", {"crew": 1, "reason": "shield"})) == "", "once in each fall")
@@ -251,11 +310,13 @@ func _test_crew_replies() -> void:
 	_check(_reply_to(recovered) == "", "healing scratches is not news")
 	_check(_reply_to(_hurt_crew.bind(1, 0)) in _words("anvil", "crew_hurt", "yes"), "a crew that is down says so")
 	_check(_reply_to(recovered) == "Anvil's up. Where were we?", "coming back is news")
+	_check(StoryReader._with_name("Anvil", "That one landed.") == "Anvil: That one landed.", "a listener hears who talks")
+	_check(StoryReader._with_name("Anvil", "Anvil's hit.") == "Anvil's hit.", "but not twice")
 
 
 func _test_replies_wait_while_paused() -> void:
 	_sim.pace_changed.emit(true, 1)
-	var timer: Timer = _labels()[0].get_child(0)
+	var timer := _reader._reply_timer
 	var left := timer.time_left
 	for frame in 5:
 		await process_frame
@@ -263,12 +324,10 @@ func _test_replies_wait_while_paused() -> void:
 	_sim.pace_changed.emit(false, 1)
 	_check(not timer.paused, "and its time runs on afterwards")
 	timer.timeout.emit()
-	await process_frame
-	_check(_labels().is_empty(), "then it goes")
+	_check(not _reply.visible, "then it goes")
 	_order("move")
 	_sim.started.emit(1)
-	await process_frame
-	_check(_labels().is_empty(), "a new run starts without old replies")
+	_check(not _reply.visible, "a new run starts without old replies")
 
 
 func _test_languages() -> void:
@@ -317,6 +376,17 @@ func _start_fall() -> void:
 	_sim.phase("warning", 2)
 
 
+func _continue_run(phase: String, fall: int) -> void:
+	_sim.was_continued = true
+	_sim.state = {
+		"phase": phase, "fall": fall,
+		"crews": [{"id": 1, "name": "Anvil", "health": 0}],
+		"zones": [{"zone": 1, "likely_size": 1}] if phase == "warning" else [],
+		"shields": [{"id": 1, "ready_at_step": 131}],
+	}
+	_sim.started.emit(1)
+
+
 func _order(task: String) -> void:
 	_sim.hear("crew_ordered", {"crew": 1, "task": task})
 
@@ -326,9 +396,9 @@ func _hurt_crew(crew: int, health: int, size := 1) -> void:
 
 
 func _reply_to(happening: Callable) -> String:
-	_replies.clear()
+	_reply.text = ""
 	happening.call()
-	return _replies[0] if _replies.size() == 1 else ""
+	return _reply.text
 
 
 func _words(speaker: String, event: String, down: String) -> Array:
@@ -336,10 +406,6 @@ func _words(speaker: String, event: String, down: String) -> Array:
 		if pool.speaker == speaker and pool.event == event and pool.when.get("down") == down:
 			return pool.lines.map(func(key: String) -> String: return tr(key))
 	return []
-
-
-func _labels() -> Array[Node]:
-	return _crew.get_children().filter(func(label: Node) -> bool: return not label.is_queued_for_deletion())
 
 
 func _pool(event: String, rank: int, lines: Array) -> Dictionary:

@@ -4,20 +4,24 @@ extends Node
 ##
 ## Does nothing at all while `enabled` is false in res://text/voices.json.
 
-## A crew said something. For a log or a screen reader, because map labels cannot be read out.
-signal crew_replied(crew: int, text: String)
-
 ## How long a crew's reply stays, in seconds. The time stops while the game is paused.
 const REPLY_TIME := 3.0
-## How far above a crew its reply is, in the label's own pixels, to clear the crew's number.
-const REPLY_GAP := 70.0
+## Where a reply is: this many metres above its crew, as the crew's number is, and then this
+## many layout units higher, to clear that number.
+const REPLY_HEIGHT := 9.0
+const REPLY_GAP := 20.0
+## A longer reply wraps. In layout units, at the normal text size.
+const REPLY_WIDTH := 320.0
 
 ## Where the lines go. Set these before `watch`.
 var opening: Label
 var above_report: Label
 var below_report: Label
+## The one reply on the map. Only one crew talks at a time, so that replies never overlap. It
+## is not a map label, because a screen reader cannot read those.
+var reply: Label
 
-## Gives the moving node of a crew by its id, or null. Replies hang from it.
+## Gives the moving node of a crew by its id, or null. Its reply follows it.
 var crew_node := Callable()
 
 var _sim: SimLink
@@ -26,8 +30,20 @@ var _moments := StoryMoments.new()
 var _crew_names: Dictionary[int, String] = {}
 ## The line in each label, kept so that it can change with the language.
 var _shown: Dictionary[Label, Dictionary] = {}
-## The one reply on the map. Only one crew talks at a time, so that replies never overlap.
-var _reply_label: MapLabel
+var _speaker: Node3D
+var _reply_timer := Timer.new()
+
+
+func _ready() -> void:
+	# After the camera and the crews have moved.
+	process_priority = 1
+	_reply_timer.one_shot = true
+	_reply_timer.timeout.connect(_remove_reply)
+	add_child(_reply_timer)
+
+
+func _process(_delta: float) -> void:
+	_place_reply()
 
 
 ## Starts listening to a run. Tests pass their own `lines`.
@@ -39,7 +55,7 @@ func watch(sim: SimLink, lines := StoryLines.from_file()) -> void:
 	_sim = sim
 	_lines = lines
 	StoryLines.load_words()
-	for label: Label in [opening, above_report, below_report]:
+	for label: Label in [opening, above_report, below_report, reply]:
 		if label != null:
 			label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 			label.accessibility_live = AccessibilityServer.LIVE_POLITE
@@ -52,6 +68,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_TRANSLATION_CHANGED:
 		for label in _shown:
 			label.text = StoryLines.words(_shown[label])
+		_remove_reply()
 
 
 func _on_started(_run_seed: int) -> void:
@@ -59,6 +76,9 @@ func _on_started(_run_seed: int) -> void:
 	_crew_names.clear()
 	_clear()
 	_lines.start_run()
+	if _sim.was_continued:
+		_moments.continue_run(_sim.steps_per_second(), _sim.snapshot())
+		return
 	_moments.start_run(_sim.steps_per_second())
 	_say(_moments.opening())
 
@@ -75,13 +95,12 @@ func _on_event(event: Dictionary) -> void:
 	if crew != 0:
 		var moments := _moments.for_crew(event, crew_name)
 		# Good news does not talk over a crew that is hurt or answering an order.
-		if event.type != "crew_saved" or not is_instance_valid(_reply_label):
+		if event.type != "crew_saved" or _reply_timer.is_stopped():
 			_reply(crew, _lines.pick(moments, _moments.fall))
 
 
 func _on_pace_changed(paused: bool, _speed: int) -> void:
-	if is_instance_valid(_reply_label):
-		(_reply_label.get_child(0) as Timer).paused = paused
+	_reply_timer.paused = paused
 
 
 func _say(moments: Array[Dictionary]) -> void:
@@ -114,34 +133,44 @@ func _show(label: Label, line: Dictionary) -> void:
 
 
 func _reply(crew: int, line: Dictionary) -> void:
-	if line.is_empty():
+	if line.is_empty() or reply == null:
 		return
 	var text := StoryLines.words(line)
-	crew_replied.emit(crew, text)
-	var node: Node3D = crew_node.call(crew) if crew_node.is_valid() else null
-	if node == null:
+	reply.text = _with_name(_name_of(crew), text) if AccessOptions.has_screen_reader() else text
+	reply.show()
+	_speaker = crew_node.call(crew) if crew_node.is_valid() else null
+	_reply_timer.start(REPLY_TIME)
+	_place_reply()
+
+
+## Someone who listens cannot see which crew the words hang over.
+static func _with_name(crew_name: String, text: String) -> String:
+	if crew_name in text:
+		return text
+	return str(TranslationServer.translate("story.reply")).format({"crew": crew_name, "words": text})
+
+
+## Keeps the reply over its crew, and all of it on the screen.
+func _place_reply() -> void:
+	if not is_instance_valid(_speaker):
 		return
-	_remove_reply()
-	var label := MapLabel.new(text, 9.0)
-	label.offset.y = REPLY_GAP
-	# In front of other words on the map.
-	label.render_priority = 2
-	label.outline_render_priority = 1
-	var timer := Timer.new()
-	timer.one_shot = true
-	timer.autostart = true
-	timer.wait_time = REPLY_TIME
-	timer.paused = _sim.paused
-	timer.timeout.connect(label.queue_free)
-	label.add_child(timer)
-	node.add_child(label)
-	_reply_label = label
+	var room := (reply.get_parent() as Control).get_global_rect()
+	TextSize.wrap(reply, minf(REPLY_WIDTH * TextSize.factor, room.size.x))
+	reply.size = reply.get_combined_minimum_size()
+	var camera := get_viewport().get_camera_3d()
+	var above := _speaker.global_position + Vector3.UP * REPLY_HEIGHT
+	var at := Vector2(room.get_center().x, room.end.y)
+	if camera != null and not camera.is_position_behind(above):
+		at = camera.unproject_position(above)
+	at -= Vector2(reply.size.x / 2.0, reply.size.y + REPLY_GAP * TextSize.factor)
+	reply.global_position = at.clamp(room.position, room.end - reply.size)
 
 
 func _remove_reply() -> void:
-	if is_instance_valid(_reply_label):
-		_reply_label.queue_free()
-	_reply_label = null
+	_reply_timer.stop()
+	_speaker = null
+	if reply != null:
+		reply.hide()
 
 
 func _name_of(crew: int) -> String:

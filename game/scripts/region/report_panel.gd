@@ -21,14 +21,14 @@ var _run_over := false
 
 @onready var _title: Label = %ReportTitle
 @onready var _text: Label = %ReportText
-@onready var _scroll: Control = %ReportScroll
+@onready var _scroll: ScrollContainer = %ReportScroll
 @onready var _lines: Control = $Lines
 @onready var _words: Control = _scroll.get_child(0)
 @onready var button: Button = %ReportButton
 
 
 func _ready() -> void:
-	button.pressed.connect(_press_button)
+	button.pressed.connect(press_button)
 	# Turning a phone changes how much room there is.
 	get_window().size_changed.connect(_fit_height)
 	_words.minimum_size_changed.connect(_fit_height)
@@ -41,6 +41,12 @@ func show_report(title: String, text: String, run_over: bool) -> void:
 	_fit_height()
 	open(run_over or _screen_height() >= LOW_SCREEN)
 	show()
+
+
+## Whether a screen reader says each report as it opens.
+func read_out(on: bool) -> void:
+	for label: Label in [_title, _text]:
+		label.accessibility_live = AccessibilityServer.LIVE_POLITE if on else AccessibilityServer.LIVE_OFF
 
 
 func is_run_over() -> bool:
@@ -65,10 +71,16 @@ func _screen_height() -> float:
 	return get_window().get_visible_rect().size.y
 
 
-func _press_button() -> void:
+## Plays again after a run, and otherwise closes the report or shows all of it.
+func press_button() -> void:
 	if _run_over:
 		play_again_pressed.emit()
 	elif _scroll.visible:
 		hide()
 	else:
 		open(true)
+
+
+## Moves the text by a share of what is in view, down when `pages` is above 0.
+func scroll(pages: float) -> void:
+	_scroll.scroll_vertical += int(_scroll.size.y * pages)

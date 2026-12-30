@@ -1,0 +1,286 @@
+use std::collections::VecDeque;
+
+use slagfall_planet::{Planet, PlanetSize, RegionPos};
+
+use super::*;
+use crate::random::Random;
+
+/// Land from a drawing, where nothing can stand on `#`. Everything outside it is open.
+fn drawn(rows: &[&str]) -> Ways {
+    let open = |index: usize| {
+        let TilePos { x, y } = tile(index);
+        rows.get(y).and_then(|row| row.as_bytes().get(x)) != Some(&b'#')
+    };
+    Ways::where_joined(|a, b| open(a) && open(b))
+}
+
+/// A quarter of the tiles are closed, so ways turn many corners. Unlike real land, it never
+/// changes with the planet.
+fn scattered(seed: u64) -> Ways {
+    let mut random = Random::for_fall(seed, 0);
+    let open: Vec<bool> = (0..TILES).map(|_| random.below(4) > 0).collect();
+    Ways::where_joined(|a, b| open[a] && open[b])
+}
+
+fn at(x: usize, y: usize) -> TilePos {
+    TilePos { x, y }
+}
+
+fn middle(x: usize, y: usize) -> Point {
+    centre(at(x, y))
+}
+
+/// Many kinds of land, and the older land that runs still use.
+fn regions() -> Vec<Region> {
+    let planet = Planet::new(3, PlanetSize::Small);
+    let globe = planet
+        .size()
+        .regions()
+        .step_by(2)
+        .map(|id| planet.region(id).unwrap());
+    let older = (0..4).map(|seed| Region::generate(seed, RegionPos { x: 0, y: 0 }));
+    globe.chain(older).collect()
+}
+
+fn random_point(random: &mut Random) -> Point {
+    let mut place = || random.below(crate::MAP_SIZE as u32) as i32;
+    Point {
+        x: place(),
+        y: place(),
+    }
+}
+
+/// Walks a straight line one unit at a time, with every position rounded as it is for crews.
+fn can_walk(ways: &Ways, from: Point, to: Point) -> bool {
+    let mut here = tile_of(from);
+    let mut position = from;
+    let mut travelled = 0;
+    while position != to {
+        travelled += 1;
+        position = from.towards(to, travelled);
+        let next = tile_of(position);
+        let dx = next.x as i32 - here.x as i32;
+        let dy = next.y as i32 - here.y as i32;
+        if (dx, dy) != (0, 0) && !ways.is_open(index(here), dx, dy) {
+            return false;
+        }
+        here = next;
+    }
+    true
+}
+
+#[test]
+fn on_open_land_the_way_is_a_straight_line() {
+    let ways = Ways::new(&Region::flat());
+    let mut random = Random::for_fall(1, 0);
+    for _ in 0..200 {
+        let (from, to) = (random_point(&mut random), random_point(&mut random));
+        assert_eq!(ways.route(from, to), Some(vec![to]));
+    }
+}
+
+#[test]
+fn a_way_leads_round_a_wall() {
+    let ways = drawn(&[
+        "......", //
+        ".####.", ".#..#.", ".#..#.", "....#.",
+    ]);
+    let route = ways.route(middle(3, 3), middle(5, 3)).unwrap();
+    assert_eq!(route.last(), Some(&middle(5, 3)));
+    assert!(route.len() > 2, "{route:?}");
+    assert_eq!(
+        ways.route(middle(0, 0), middle(5, 0)),
+        Some(vec![middle(5, 0)])
+    );
+}
+
+#[test]
+fn there_is_no_way_into_a_closed_place() {
+    let ways = drawn(&[
+        ".####", //
+        ".#..#", ".####",
+    ]);
+    assert_eq!(ways.route(middle(0, 0), middle(2, 1)), None);
+    assert_eq!(ways.route(middle(2, 1), middle(0, 0)), None);
+    // Nothing can stand on the wall itself.
+    assert_eq!(ways.route(middle(0, 0), middle(1, 1)), None);
+    assert_eq!(ways.map_to(at(2, 1)).distance(at(0, 0)), None);
+    assert_eq!(ways.map_to(at(2, 1)).distance(at(3, 1)), Some(SIDE));
+}
+
+/// Two walls that touch only at a corner leave no gap to slip through.
+#[test]
+fn corners_cannot_be_cut() {
+    let ways = drawn(&[
+        ".#", //
+        "#.",
+    ]);
+    assert!(!ways.is_open(index(at(0, 0)), 1, 1));
+    assert!(!ways.is_clear(middle(0, 0), middle(1, 1)));
+
+    let one_side = drawn(&[
+        "..", //
+        "#.",
+    ]);
+    assert!(!one_side.is_clear(middle(0, 0), middle(1, 1)));
+    // Passing within a unit of the corner counts as going through it.
+    let near = Point { x: 129, y: 128 };
+    assert!(!one_side.is_clear(near, middle(1, 1)));
+    let wide = Point { x: 200, y: 128 };
+    assert!(one_side.is_clear(wide, middle(1, 1)));
+}
+
+/// A steep line stays beside the edge of a column for whole tiles.
+#[test]
+fn a_line_along_an_edge_does_not_slip_past_a_closed_tile() {
+    let ways = drawn(&[
+        "....", //
+        "....", ".#..", "....",
+    ]);
+    let (from, to) = (Point { x: 511, y: 254 }, Point { x: 513, y: 900 });
+    assert!(!ways.is_clear(from, to));
+    let mut start = from;
+    for corner in ways.route(from, to).unwrap() {
+        assert!(can_walk(&ways, start, corner), "{start:?} to {corner:?}");
+        start = corner;
+    }
+}
+
+/// Lines that start and end beside the edges of tiles, in every direction, where rounding matters
+/// most.
+#[test]
+fn a_clear_line_can_be_walked() {
+    let mut random = Random::for_fall(10, 0);
+    let (mut clear, mut walkable) = (0, 0);
+    for ways in (0..4).map(scattered) {
+        for _ in 0..4000 {
+            let corner = [random.between(4, 59), random.between(4, 59)];
+            let mut beside = |reach: i32| {
+                let [x, y] = corner.map(|tile| {
+                    let edge = (tile + random.between(-reach, reach)) * UNITS_PER_TILE;
+                    edge + random.between(-2, 2)
+                });
+                Point { x, y }
+            };
+            let (from, to) = (beside(0), beside(3));
+            let can = can_walk(&ways, from, to);
+            walkable += u32::from(can);
+            if ways.is_clear(from, to) {
+                clear += 1;
+                assert!(can, "{from:?} to {to:?}");
+            }
+        }
+    }
+    // It may turn down a line that just fits, but not often.
+    assert!(
+        clear > 1000 && clear * 10 > walkable * 9,
+        "{clear} of {walkable}"
+    );
+}
+
+/// Compares every distance with a plain search that keeps improving until nothing changes.
+#[test]
+fn distances_are_the_shortest() {
+    for region in regions().iter().step_by(5) {
+        let ways = Ways::new(region);
+        let goal = region.landing_site();
+        let map = ways.map_to(goal);
+        let mut expected = vec![NO_WAY; TILES];
+        expected[index(goal)] = 0;
+        let mut waiting = VecDeque::from([index(goal)]);
+        while let Some(from) = waiting.pop_front() {
+            for (to, length) in ways.around(from) {
+                if expected[from] + length < expected[to] {
+                    expected[to] = expected[from] + length;
+                    waiting.push_back(to);
+                }
+            }
+        }
+        assert_eq!(map.distances, expected);
+    }
+}
+
+#[test]
+fn following_a_map_reaches_its_goal() {
+    for region in regions() {
+        let ways = Ways::new(&region);
+        let goal = region.landing_site();
+        let map = ways.map_to(goal);
+        for start in (0..TILES).step_by(7).map(tile) {
+            let mut here = start;
+            let mut left = map.distance(start);
+            while let Some(next) = ways.next_tile(&map, here) {
+                assert!(map.distance(next) < left);
+                (here, left) = (next, map.distance(next));
+            }
+            assert_eq!(here == goal, map.distance(start).is_some());
+        }
+    }
+}
+
+/// Walks routes the way crews do, a step at a time from where each line began, with every
+/// position rounded. Wherever a walker is stopped, it must be able to go on.
+#[test]
+fn walkers_never_leave_the_ways() {
+    let mut random = Random::for_fall(7, 0);
+    let mut walked = 0;
+    let land = regions().iter().map(Ways::new).collect::<Vec<_>>();
+    for ways in land.into_iter().chain((0..10).map(scattered)) {
+        for _ in 0..12 {
+            let (from, to) = (random_point(&mut random), random_point(&mut random));
+            let Some(route) = ways.route(from, to) else {
+                let map = ways.map_to(tile_of(to));
+                assert_eq!(map.distance(tile_of(from)), None);
+                continue;
+            };
+            walked += 1;
+            assert_eq!(route.last(), Some(&to));
+            let mut start = from;
+            for corner in route {
+                assert!(can_walk(&ways, start, corner), "{start:?} to {corner:?}");
+                start = corner;
+            }
+        }
+    }
+    assert!(walked > 150, "only {walked} routes");
+}
+
+/// The route is cut short where walkers can see ahead, so it is never longer than along the
+/// tiles, apart from the way between a point and the middle of its tile at each end.
+#[test]
+fn routes_are_no_longer_than_along_the_tiles() {
+    let mut random = Random::for_fall(8, 0);
+    for region in regions() {
+        let ways = Ways::new(&region);
+        for _ in 0..20 {
+            let (from, to) = (random_point(&mut random), random_point(&mut random));
+            let Some(route) = ways.route(from, to) else {
+                continue;
+            };
+            let mut start = from;
+            let mut length = 0;
+            for corner in route {
+                let (dx, dy) = (corner.x - start.x, corner.y - start.y);
+                length += (i64::from(dx).pow(2) + i64::from(dy).pow(2)).isqrt();
+                start = corner;
+            }
+            let tiles = ways.map_to(tile_of(to)).distance(tile_of(from)).unwrap();
+            assert!(length <= i64::from(tiles + 2 * CORNER), "{length} {tiles}");
+        }
+    }
+}
+
+/// Changes only when the way itself is meant to change, because recordings then change too.
+#[test]
+fn routes_match_every_platform() {
+    let mut random = Random::for_fall(9, 0);
+    let mut hash = crate::checksum::Fnv::new();
+    for ways in (0..5).map(scattered) {
+        for _ in 0..20 {
+            let (from, to) = (random_point(&mut random), random_point(&mut random));
+            hash.add(&ways.route(from, to));
+        }
+    }
+    let found = hash.finish();
+    assert_eq!(found, 0xd3c7_749c_d8c2_eb65, "found {found:#x}");
+}

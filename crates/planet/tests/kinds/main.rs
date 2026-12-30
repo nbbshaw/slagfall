@@ -8,7 +8,7 @@ mod polar_ice;
 mod slag_sea;
 
 use slagfall_planet::{
-    Ground, Planet, PlanetSize, REGION_SIZE, Region, RegionId, RegionKind, TilePos,
+    Ground, Planet, PlanetSize, REGION_SIZE, Region, RegionId, RegionKind, Tile, TilePos,
 };
 
 /// Regions of one kind, from planets of every size.
@@ -51,10 +51,9 @@ fn share(regions: &[Region], ground: Ground) -> usize {
     count * 100 / (regions.len() * REGION_SIZE * REGION_SIZE)
 }
 
-/// Every finished kind must pass this: in 99 of 100 regions, a fall is at least twice as likely on
-/// the most dangerous tenth of the tiles as on the safest.
-fn assert_land_matters(kind: RegionKind) {
-    let planets: Vec<_> = (100..150)
+/// How many of 200 regions of one kind fail a check.
+fn count_failing(kind: RegionKind, passes: impl Fn(&Region) -> bool + Sync) -> usize {
+    let planets: Vec<_> = (100..180)
         .map(|seed| Planet::new(seed, PlanetSize::Small))
         .collect();
     let places: Vec<_> = planets
@@ -64,53 +63,46 @@ fn assert_land_matters(kind: RegionKind) {
         .take(200)
         .collect();
     assert_eq!(places.len(), 200);
-    let is_quiet = |&(planet, at): &(&Planet, RegionId)| {
-        let mut risk = planet.region(at).unwrap().fall_risk().to_vec();
-        risk.sort_unstable();
-        let tenth = risk.len() / 10;
-        let total = |tiles: &[u8]| tiles.iter().map(|&risk| u32::from(risk)).sum::<u32>();
-        total(&risk[risk.len() - tenth..]) < total(&risk[..tenth]) * 2
-    };
-    let quiet: usize = std::thread::scope(|scope| {
+    let fails = |&&(planet, at): &&(&Planet, RegionId)| !passes(&planet.region(at).unwrap());
+    std::thread::scope(|scope| {
         let parts: Vec<_> = places
             .chunks(50)
-            .map(|part| scope.spawn(move || part.iter().filter(|&place| is_quiet(place)).count()))
+            .map(|part| scope.spawn(move || part.iter().filter(fails).count()))
             .collect();
         parts.into_iter().map(|part| part.join().unwrap()).sum()
-    });
+    })
+}
+
+/// The share of all tiles that a crew can walk to and that pass a check, in tenths of a percent.
+fn walkable_tiles_with(region: &Region, check: impl Fn(Tile) -> bool) -> usize {
+    let places = (0..REGION_SIZE).flat_map(|y| (0..REGION_SIZE).map(move |x| TilePos { x, y }));
+    let count = places
+        .zip(reachable(region))
+        .filter(|&(at, reached)| reached && check(region.tile(at).unwrap()))
+        .count();
+    count * 1000 / (REGION_SIZE * REGION_SIZE)
+}
+
+/// Whether a fall is at least twice as likely on the most dangerous tenth of the tiles as on the
+/// safest.
+fn land_matters(region: &Region) -> bool {
+    let mut risk = region.fall_risk().to_vec();
+    risk.sort_unstable();
+    let tenth = risk.len() / 10;
+    let total = |tiles: &[u8]| tiles.iter().map(|&risk| u32::from(risk)).sum::<u32>();
+    total(&risk[risk.len() - tenth..]) >= total(&risk[..tenth]) * 2
+}
+
+/// For kinds whose land is about risk: it must matter in 99 of 100 regions.
+fn assert_land_matters(kind: RegionKind) {
+    let quiet = count_failing(kind, land_matters);
     assert!(
         quiet <= 2,
         "{quiet} of 200 regions have too little risk contrast"
     );
 }
 
-/// The largest step up or down that a crew can walk, agreed with the simulation lead.
-const WALKABLE_STEP: i32 = 192;
-
-/// Whether a crew can walk to each tile from the landing pad. It moves between tiles that share a
-/// side, and never onto molten slag.
+/// Whether a crew can walk to each tile from the landing pad.
 fn reachable(region: &Region) -> Vec<bool> {
-    let site = region.landing_site();
-    let pad = site.y * REGION_SIZE + site.x;
-    let mut found = vec![false; REGION_SIZE * REGION_SIZE];
-    found[pad] = true;
-    let mut open = vec![pad];
-    while let Some(here) = open.pop() {
-        let (x, y) = (here % REGION_SIZE, here / REGION_SIZE);
-        let beside = [
-            (x > 0).then(|| here - 1),
-            (x + 1 < REGION_SIZE).then(|| here + 1),
-            (y > 0).then(|| here - REGION_SIZE),
-            (y + 1 < REGION_SIZE).then(|| here + REGION_SIZE),
-        ];
-        for next in beside.into_iter().flatten() {
-            let step = i32::from(region.heights()[next]) - i32::from(region.heights()[here]);
-            let is_dry = region.ground()[next] != Ground::MoltenSlag;
-            if !found[next] && is_dry && step.abs() <= WALKABLE_STEP {
-                found[next] = true;
-                open.push(next);
-            }
-        }
-    }
-    found
+    region.reachable_from(region.landing_site())
 }

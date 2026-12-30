@@ -13,6 +13,7 @@ const LEAVE := "res://scenes/menu/leave_screen.tscn"
 @onready var _camera: MapCamera = $MapCamera
 @onready var _ground: Ground = $Ground
 @onready var _region: RegionView = $RegionView
+@onready var _features: RegionFeatures = $Features
 @onready var _hud: Hud = $Hud
 @onready var _play_log: PlayLog = $PlayLog
 @onready var _sound: GameSound = $GameSound
@@ -20,8 +21,11 @@ const LEAVE := "res://scenes/menu/leave_screen.tscn"
 @onready var _story: StoryReader = $StoryReader
 
 var _report := FallReport.new()
+## What Restart asked, while it waits for the second press.
+var _question := ""
 var _crew_names := {}
 var _run_over := false
+var _step_shown := 0
 ## Whether the run goes on once nothing covers the screen.
 var _resume := false
 var _leave: LeaveScreen
@@ -33,9 +37,12 @@ func _ready() -> void:
 	_camera.bounds = Rect2(Vector2.ZERO, _ground.size_in_metres())
 	_camera.look_at_ground(_ground.position)
 	_camera.ground_tapped.connect(_on_ground_tapped)
+	_camera.let_go.connect(_orders.clear)
 	_hud.setup.start_pressed.connect(_on_start_pressed)
+	_hud.setup.continue_pressed.connect(continue_saved_run)
 	_hud.setup.check_pressed.connect(_on_check_pressed)
-	_hud.setup.restart_asked.connect(func() -> void: _hud.notice.show_notice(tr("screen.setup.end_run_notice")))
+	_hud.setup.restart_asked.connect(_on_restart_asked)
+	_hud.setup.restart_dropped.connect(_on_restart_dropped)
 	_hud.setup.copy_log_pressed.connect(_on_copy_log_pressed)
 	_hud.setup.settings_pressed.connect(settings_wanted.emit)
 	_hud.setup.menu_pressed.connect(_on_menu_pressed)
@@ -54,22 +61,36 @@ func _ready() -> void:
 	_hud.targets.place_moved.connect(func(x: int, y: int) -> void: _ground.mark(Ground.tile_at(Ground.to_world(x, y))))
 	_hud.targets.closed.connect(_ground.unmark)
 	_hud.notice.message_shown.connect(_hud.targets.show_message)
+	_hud.hint.hint_shown.connect(_hud.targets.show_message)
 	_orders.command_given.connect(_on_command_given)
 	_orders.choice_changed.connect(_on_choice_changed)
 	_orders.notice_wanted.connect(_hud.notice.show_notice)
+	_orders.notice_outdated.connect(_hud.notice.take_back)
+	for feature in RegionFeatures.ALL:
+		add_feature(feature.new())
+	_orders.feature_things = _features.things
+	_hud.targets.feature_things = _features.things
+	_hud.targets.feature_words = _features.words_at
+	_region.feature_labels = _features.labels
 	_play_log.watch(_sim, _camera)
 	_story.opening = _hud.status.story_opening
 	_story.above_report = _hud.report.story_above
 	_story.below_report = _hud.report.story_below
+	_story.reply = _hud.story_reply
 	_story.crew_node = _region.crew_body
 	_story.watch(_sim)
 	_sim.pace_changed.connect(_on_pace_changed)
 	_sim.started.connect(_on_started)
 	_sim.advanced.connect(_on_advanced)
+	_sim.frame_passed.connect(_features.draw)
 	_sim.frame_passed.connect(_region.draw)
+	_region.covered = _hud.covers
+	_region.safe_part = _hud.safe_part
 	_sim.event_received.connect(_on_event)
+	($Hints as Hints).watch(_sim, _orders, _hud)
+	_sim.save_failed.connect(func() -> void: _hud.notice.show_notice(tr("screen.save.failed")))
 	_hud.show_pace(false, true, _sim.speed)
-	_hud.status.show_status(tr("screen.start.begin"))
+	look_for_save()
 	_sound.play_menu()
 	# With a menu, Android's back button goes there instead of closing the game.
 	get_tree().quit_on_go_back = not Main.with_menu
@@ -84,6 +105,21 @@ func _notification(what: int) -> void:
 		_on_menu_pressed.call_deferred()
 
 
+func add_feature(feature: RegionFeature) -> void:
+	feature.orders = _orders
+	feature.sim = _sim
+	feature.camera = _camera
+	feature.order_given.connect(_on_command_given)
+	feature.notice_wanted.connect(_hud.notice.show_notice)
+	_features.add_child(feature)
+	for button in feature.buttons():
+		_hud.orders.add_button(button)
+	if feature.top_panel() != null:
+		_hud.add_top_panel(feature.top_panel())
+	if feature.order_panel() != null:
+		_hud.orders.add_panel(feature.order_panel())
+
+
 ## Stops the run and every control while something lies on top, such as the settings.
 func cover(on: bool) -> void:
 	_hud.visible = not on
@@ -93,11 +129,36 @@ func cover(on: bool) -> void:
 		_resume = not _sim.paused
 	if _resume:
 		_sim.set_paused(on)
+	# The settings may have changed the colours or the movement.
+	if not on and _sim.is_running():
+		_show_snapshot()
 
 
-## Goes to the menu, but asks first when that would end a run.
+## Offers to go on with the saved run, or says why that is not possible.
+func look_for_save() -> void:
+	var problem := _sim.check_save()
+	_hud.setup.offer_continue(problem.is_empty())
+	if not _sim.is_running():
+		# This line stays, unlike a notice, so that nobody is left wondering where their run went.
+		_hud.status.show_status(tr({"": "screen.start.or_continue", "no_save": "screen.start.begin"}
+				.get(problem, "screen.save." + problem)))
+
+
+## Goes on with the saved run. The setup panel uses it, and any screen that offers the same.
+func continue_saved_run() -> void:
+	if not _sim.continue_run().is_empty():
+		# The file changed since it was checked. This says what is wrong with it now.
+		look_for_save()
+
+
+## Lets Main draw fewer frames while the run is paused, over, or not started.
+func is_still() -> bool:
+	return _sim.paused
+
+
+## Goes to the menu, where Continue goes on with a saved run. Asks first when the run cannot be saved.
 func _on_menu_pressed() -> void:
-	if not _sim.is_running() or _run_over:
+	if not _sim.is_running() or _run_over or _sim.save():
 		screen_wanted.emit(&"menu")
 		return
 	cover(true)
@@ -120,13 +181,26 @@ func _on_start_pressed(run_seed: int) -> void:
 		_hud.notice.show_notice(problem)
 
 
+func _on_restart_asked() -> void:
+	_question = tr("screen.setup.end_run_notice" if _sim.is_running() else "screen.save.start_replaces")
+	_hud.notice.show_notice(_question)
+
+
+func _on_restart_dropped() -> void:
+	if not _question.is_empty():
+		_hud.notice.take_back(_question)
+		_question = ""
+
+
 func _on_play_again_pressed() -> void:
 	_play_log.note_play_again()
 	_hud.setup.press_start()
 
 
-func _on_started(_run_seed: int) -> void:
+func _on_started(run_seed: int) -> void:
 	_run_over = false
+	_hud.setup.offer_continue(false)
+	_awaiting.clear()
 	_hud.setup.ends_run = true
 	_report.start_run()
 	_ground.unmark()
@@ -137,11 +211,17 @@ func _on_started(_run_seed: int) -> void:
 		_ground.show_land(RegionLand.new(_sim.region(), Vector2i(pad.x, pad.y)))
 	_camera.go_to(Ground.to_world(pad.x, pad.y))
 	_region.clear()
+	_features.clear()
 	_sound.clear()
 	_places.clear()
 	_places.set_paused(_sim.paused)
 	_orders.clear()
 	_hud.show_new_run()
+	if _sim.was_continued:
+		var now := _sim.snapshot()
+		_report.continue_run(now.fall, now.phase)
+		_hud.setup.show_seed(run_seed)
+	_hud.notice.show_notice(tr("screen.start.give_order" if _sim.waits_for_order else "screen.save.continued"))
 
 
 func _on_check_pressed() -> void:
@@ -174,7 +254,7 @@ func _on_pause_pressed() -> void:
 
 
 func _on_pace_changed(paused: bool, speed: int) -> void:
-	_hud.show_pace(_sim.is_running(), paused, speed)
+	_hud.show_pace(_sim.is_running(), paused, speed, _sim.waits_for_order)
 	if _run_over:
 		_hud.notice.hold(false)
 	_places.set_paused(paused)
@@ -188,6 +268,13 @@ func _on_advanced(step: int) -> void:
 
 
 func _show_step(step: int) -> void:
+	if _sim.waits_for_order:
+		_hud.status.show_status(tr("screen.start.give_order"))
+		return
+	# This is for comparing devices. It tells a player nothing, so it moves on once a second.
+	if not _sim.paused and absi(step - _step_shown) < _sim.steps_per_second():
+		return
+	_step_shown = step
 	_hud.status.show_status(tr("screen.step.paused" if _sim.paused else "screen.step.running").format(
 			{"step": step, "checksum": _sim.checksum()}))
 
@@ -197,8 +284,10 @@ func _show_snapshot() -> void:
 	for crew: Dictionary in snapshot.crews:
 		_crew_names[crew.id] = crew.name
 	_orders.steps_per_second = _sim.steps_per_second()
-	_orders.update(snapshot)
 	_region.show_snapshot(snapshot, _sim.steps_per_second())
+	_features.show_snapshot(snapshot, _sim.steps_per_second())
+	# After the features, because it asks them what there is to choose.
+	_orders.update(snapshot)
 	_sound.follow(snapshot)
 	_places.follow(snapshot)
 	_hud.show_snapshot(snapshot, _sim.steps_per_second())
@@ -206,14 +295,17 @@ func _show_snapshot() -> void:
 
 
 func _on_choice_changed() -> void:
+	_features.show_choice(_orders)
 	_region.choose(_orders.chosen_crew(), _orders.chosen_shield())
 	_hud.targets.show_choice(_orders.chosen_crew(), _orders.chosen_shield())
 	_hud.orders.show_choice(_orders.chosen_crew(), _orders.chosen_crew_is_down(),
-			_orders.chosen_crew_can_be_treated(), _orders.chosen_shield(), _orders.choice == Orders.Choice.NEW_SHIELD)
+			_orders.chosen_crew_can_be_treated(), _orders.chosen_shield(), _orders.choice == Orders.Choice.NEW_SHIELD,
+			_orders.choice in [Orders.Choice.PLACE, Orders.Choice.THING])
 
 
 func _on_event(event: Dictionary) -> void:
 	_region.show_event(event)
+	_features.show_event(event)
 	_sound.play_event(event)
 	_report.add(event, _crew_names)
 	match event.type:
@@ -225,6 +317,12 @@ func _on_event(event: Dictionary) -> void:
 					.format({"crews": tr("screen.list.names").join(_awaiting), "rare": event.rare_metal_cost}))
 		"crew_finished":
 			_hud.notice.show_notice(tr("screen.crew.finished." + event.reason).format({"crew": _crew_name(event.crew)}))
+		"fall_announced":
+			if event.kind != "ordinary":
+				_hud.notice.show_notice(FallForecast.words(_sim.snapshot()))
+		"slag_landed":
+			if event.size >= FallForecast.HUGE and _sim.snapshot().get("next_fall", {}).get("kind") == "shower":
+				_hud.notice.show_notice(tr("screen.forecast.hidden_is_down"))
 		"phase_started":
 			_on_phase_started(event)
 		"run_ended":
@@ -238,10 +336,17 @@ func _on_phase_started(event: Dictionary) -> void:
 		"warning":
 			_report.start_fall(event.fall)
 			_hud.report.hide()
-			_hud.notice.show_notice(tr("screen.warning"))
+			if AccessOptions.pause_at_warning:
+				_sim.set_paused(true)
+				_hud.notice.show_notice(tr("accessibility.paused.warning"))
+			else:
+				_hud.notice.show_notice(tr("screen.warning"))
 		"salvage":
-			_hud.report.show_report(_report.title(), _report.text(), false)
+			_hud.report.show_report(_report.title(), _features.add_to_report(_report.text(), false), false)
 			_hud.targets.show_message(_report.title())
+			if AccessOptions.pause_at_report:
+				_sim.set_paused(true)
+				_hud.notice.show_notice(tr("accessibility.paused.report"))
 
 
 func _on_run_ended(event: Dictionary) -> void:
@@ -250,11 +355,10 @@ func _on_run_ended(event: Dictionary) -> void:
 	_hud.notice.hide()
 	_orders.clear()
 	_sim.set_paused(true)
-	var won: bool = event.outcome == "survived"
-	var title := tr("screen.report.survived" if won else "screen.report.pad_lost").format({"fall": event.fall})
+	var title := tr("screen.report." + event.outcome).format({"fall": event.fall})
 	var score := tr("screen.report.score").format(
 			{"kept": event.rare_metal, "gathered": event.rare_metal_gathered})
-	_hud.report.show_report(title, score + "\n" + _report.run_text(), true)
+	_hud.report.show_report(title, _features.add_to_report(score + "\n" + _report.run_text(), true), true)
 	_hud.targets.close()
 
 
@@ -263,7 +367,8 @@ func _on_ground_tapped(point: Vector3) -> void:
 		_hud.notice.show_notice(_refusal("outside_map"))
 	elif not _orders.tap(point, _camera.unproject_position):
 		_ground.mark(Ground.tile_at(point))
-		if _sim.is_running():
+		# A press that puts a message away does not bring the next one.
+		if _sim.is_running() and not _hud.notice.was_pressed:
 			_hud.notice.show_notice(tr("screen.crew.choose_then_tap"))
 
 
@@ -292,3 +397,9 @@ func _refusal(reason: String) -> String:
 		text = tr("screen.refused.other")
 	var why := _orders.why_refused(reason)
 	return text if why.is_empty() else why
+
+
+## Called by the screen switcher, when another screen says how this one should begin.
+func open_with(details: Dictionary) -> void:
+	if details.get("continue", false):
+		continue_saved_run()

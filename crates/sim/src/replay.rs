@@ -22,10 +22,18 @@ pub struct Replay {
 
 /// Every recording, by its path in `tests/`. The first is the fall loop itself, and the others
 /// each cover one feature that the fall loop does without.
-pub const RECORDINGS: [(&str, &str); 1] = [(
-    "platform_check.json",
-    include_str!("../tests/platform_check.json"),
-)];
+pub const RECORDINGS: [(&str, &str); 4] = [
+    (
+        "platform_check.json",
+        include_str!("../tests/platform_check.json"),
+    ),
+    (
+        "shield_blast.json",
+        include_str!("../tests/shield_blast.json"),
+    ),
+    ("buildings.json", include_str!("../tests/buildings.json")),
+    ("people.json", include_str!("../tests/people.json")),
+];
 
 /// Plays every recording. Returns the checksum this device reaches for the fall loop, so every
 /// platform must return the same text. If another recording goes wrong, names that one instead.

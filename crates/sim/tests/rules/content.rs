@@ -4,12 +4,24 @@ use crate::shipped::content;
 #[test]
 fn bad_content_is_named_in_the_error() {
     for (file, from, to, named) in [
-        ("phases", "_seconds\": 30", "_seconds\": 0", "fall_seconds"),
         (
             "phases",
-            "first_calm_seconds\": 20",
-            "first_calm_seconds\": 0",
-            "first_calm_seconds",
+            "\"fall_seconds\": 30",
+            "\"fall_seconds\": 0",
+            "fall_seconds",
+        ),
+        (
+            "phases",
+            "[20, 60, 55, 50, 45, 40]",
+            "[]",
+            "length of calm_seconds",
+        ),
+        ("phases", "[20,", "[0,", "calm_seconds is 0"),
+        (
+            "phases",
+            "canyon\": 110",
+            "canyon\": 9",
+            "calm_percent for canyon",
         ),
         ("falls", "_radius\": 768", "_radius\": 4097", "zone_radius"),
         ("falls", "_slag\": 8", "_slag\": 3", "slag in fall 1"),
@@ -28,6 +40,12 @@ fn bad_content_is_named_in_the_error() {
         ),
         ("crews", "_cost\": 30", "_cost\": 10001", "treatment_cost"),
         ("shields", "_cost\": 60", "_cost\": 0", "metal_cost"),
+        (
+            "shields",
+            "{",
+            "{\"blast_damage_per_size\": 0,",
+            "blast_damage_per_size",
+        ),
         ("salvage", "[9, 6, 3]", "[9, 9, 3]", "rare_metal_per_size"),
         // Not a number out of range, but a file that does not fit.
         ("phases", "\"calm_seconds\"", "\"calm_secs\"", "calm_secs"),

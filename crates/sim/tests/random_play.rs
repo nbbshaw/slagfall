@@ -3,12 +3,12 @@
 
 mod shipped;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use shipped::shipped_rules;
 use slagfall_sim::{
-    Command, Event, EventKind, Land, MAP_SIZE, Order, Outcome, Phase, RefusedReason, Rules, Sim,
-    Snapshot,
+    BuildingEvent, BuildingKind, BuildingOrder, BuildingRules, Command, Event, EventKind, Land,
+    MAP_SIZE, Order, Outcome, Phase, Price, RefusedReason, Rules, Sim, Snapshot,
 };
 
 const RUNS: u64 = 24;
@@ -61,7 +61,19 @@ impl Random {
         let shield = self.id(now.shields.iter().map(|shield| shield.id));
         let pile = self.id(now.piles.iter().map(|pile| pile.id));
         let (x, y) = self.place(now);
+        let building = {
+            let placed = now.buildings.iter().flat_map(|all| &all.placed);
+            self.id(placed.map(|building| building.id))
+        };
+        let kind = ["shed", "hall", "castle"][self.between(0, 2) as usize].to_owned();
         let order = match self.between(0, 10) {
+            _ if now.buildings.is_some() && self.one_in(4) => {
+                Order::Buildings(match self.between(0, 9) {
+                    0..=4 => BuildingOrder::PlaceBuilding { kind, x, y },
+                    5..=8 => BuildingOrder::RepairBuilding { crew, building },
+                    _ => BuildingOrder::RemoveBuilding { building },
+                })
+            }
             0 => Order::MoveCrew { crew, x, y },
             1 => Order::ShelterCrew { crew },
             2 => Order::TreatCrew { crew },
@@ -85,6 +97,22 @@ fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32
         (before.metal, before.rare_metal, before.rare_metal_gathered);
     for event in events {
         match event.kind {
+            EventKind::Buildings(BuildingEvent::BuildingPlaced { ref kind, .. }) => {
+                let kinds = &before.buildings.as_ref().unwrap().kinds;
+                let price = &kinds
+                    .iter()
+                    .find(|other| other.kind == *kind)
+                    .unwrap()
+                    .price;
+                metal -= price.metal;
+                rare -= price.rare_metal;
+            }
+            EventKind::Buildings(BuildingEvent::BuildingRemoved { metal: back, .. }) => {
+                metal += back;
+            }
+            EventKind::Buildings(BuildingEvent::BuildingRepaired { .. }) => {
+                metal -= rules.crews.repair_metal_per_second;
+            }
             EventKind::MetalGathered {
                 metal: more,
                 rare_metal,
@@ -120,21 +148,41 @@ struct Reached {
     shields_built: usize,
     treatments_paid: u32,
     free_returns: u32,
+    blasts_taken: u32,
+    buildings_placed: u32,
+    buildings_broken: u32,
+    buildings_repaired: u32,
+    buildings_removed: u32,
 }
 
 /// Random orders lose the shipped rules early and poor. These let a run last, and pay for
 /// shields and treatment, while crews still go down. Shorter phases keep the test quick.
 fn easier(mut rules: Rules) -> Rules {
-    rules.phases.calm_seconds = 60;
+    rules.phases.calm_seconds = vec![60];
     rules.phases.warning_seconds = 15;
     rules.phases.salvage_seconds = 30;
     rules.pad.health = 10_000;
     rules.crews.speed_per_second = 2_000;
     rules.crews.gather_per_second = 10;
-    rules.crews.treatment_cost = 10;
+    rules.crews.treatment_cost = 30;
     rules.shields.metal_cost_rise = 10;
     rules.shields.rare_metal_cost = 10;
     rules.shields.rare_metal_cost_rise = 5;
+    rules.shields.blast_damage_per_size = Some(15);
+    let kind = |name: &str, width, depth, metal, rare_metal| BuildingKind {
+        name: name.into(),
+        width,
+        depth,
+        price: Price { metal, rare_metal },
+        build_seconds: 5,
+        health: 60,
+        damage_per_size: 25,
+    };
+    rules.buildings = Some(BuildingRules {
+        refund_percent: 50,
+        steepest: 192,
+        kinds: vec![kind("shed", 1, 1, 5, 0), kind("hall", 3, 2, 10, 2)],
+    });
     rules
 }
 
@@ -160,6 +208,18 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
             "seed {seed}, step {step}: a crew was hurt or brought back without an event: {is:?}"
         );
     }
+    for (was, is) in before.shields.iter().zip(&after.shields) {
+        let told = events.iter().any(|event| {
+            matches!(event.kind, EventKind::ShieldHeld { shield, .. }
+                | EventKind::ShieldFailed { shield, .. }
+                | EventKind::ShieldTookBlast { shield, .. } if shield == is.id)
+        });
+        assert!(
+            told || is.health >= was.health,
+            "seed {seed}, step {step}: a shield lost health without an event: {is:?}"
+        );
+    }
+    check_buildings(before, after, events, seed);
     let all_down = after.crews.iter().all(|crew| crew.health == 0);
     assert!(
         after.phase != Phase::Calm || !all_down || after.rare_metal >= after.treatment_cost,
@@ -175,6 +235,40 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
             before.step < step && pile.cools_at_step == Some(step),
             "seed {seed}, step {step}: a pile did not cool as the snapshot said: {pile:?}"
         );
+    }
+}
+
+/// Buildings come, go and lose health only with an event, and never share a tile.
+fn check_buildings(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64) {
+    let (Some(before), Some(after)) = (&before.buildings, &after.buildings) else {
+        assert_eq!(before.buildings, after.buildings, "seed {seed}");
+        return;
+    };
+    let told = |id: u32| {
+        events.iter().any(|event| {
+            matches!(event.kind, EventKind::Buildings(
+                BuildingEvent::BuildingPlaced { building, .. }
+                | BuildingEvent::BuildingRemoved { building, .. }
+                | BuildingEvent::BuildingDamaged { building, .. }) if building == id)
+        })
+    };
+    let mut tiles = BTreeSet::new();
+    for is in &after.placed {
+        let was = before.placed.iter().find(|other| other.id == is.id);
+        assert!(
+            was.is_some_and(|was| is.health >= was.health) || told(is.id),
+            "seed {seed}: a building came or was hurt without an event: {is:?}"
+        );
+        for x in is.tile_x..is.tile_x + is.width {
+            for y in is.tile_y..is.tile_y + is.depth {
+                assert!((0..64).contains(&x) && (0..64).contains(&y), "{is:?}");
+                assert!(tiles.insert((x, y)), "seed {seed}: two on a tile: {is:?}");
+            }
+        }
+    }
+    for was in &before.placed {
+        let stands = after.placed.iter().any(|other| other.id == was.id);
+        assert!(stands || told(was.id), "seed {seed}: gone: {was:?}");
     }
 }
 
@@ -219,6 +313,14 @@ fn count(events: &[Event], rules: &Rules, reached: &mut Reached) {
                 assert_eq!(rare_metal_paid, rules.crews.treatment_cost);
                 reached.treatments_paid += 1;
             }
+            EventKind::ShieldTookBlast { .. } => reached.blasts_taken += 1,
+            EventKind::Buildings(ref event) => match event {
+                BuildingEvent::BuildingPlaced { .. } => reached.buildings_placed += 1,
+                BuildingEvent::BuildingDamaged { health: 0, .. } => reached.buildings_broken += 1,
+                BuildingEvent::BuildingRepaired { .. } => reached.buildings_repaired += 1,
+                BuildingEvent::BuildingRemoved { .. } => reached.buildings_removed += 1,
+                _ => {}
+            },
             EventKind::RunEnded { outcome, .. } => match outcome {
                 Outcome::Survived => reached.survived += 1,
                 Outcome::PadLost => reached.pads_lost += 1,
@@ -312,7 +414,12 @@ fn random_orders_never_break_a_run() {
             && reached.pads_lost > 0
             && reached.shields_built > 0
             && reached.treatments_paid > 0
-            && reached.free_returns > 0,
+            && reached.free_returns > 0
+            && reached.blasts_taken > 0
+            && reached.buildings_placed > 0
+            && reached.buildings_broken > 0
+            && reached.buildings_repaired > 0
+            && reached.buildings_removed > 0,
         "the runs no longer reach everything: {reached:?}"
     );
 }

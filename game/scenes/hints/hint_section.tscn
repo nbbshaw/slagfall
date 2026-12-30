@@ -1,0 +1,20 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/hints/hint_section.gd" id="hint_section"]
+
+[node name="HintSection" type="VBoxContainer"]
+script = ExtResource("hint_section")
+
+[node name="ShowHints" type="CheckButton" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+text = "hints.setting.show"
+autowrap_mode = 3
+
+[node name="HintsAgain" type="Button" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+text = "hints.setting.again"
+autowrap_mode = 3
