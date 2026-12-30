@@ -27,6 +27,8 @@ let land = planet.region(home);
 | `landing_region` | region id | Where every governor of this planet first lands. |
 | `checksum()` | 64-bit number | Covers everything above, but not the land. A save can keep it to notice a planet that came back different. |
 
+6 regions have room for only two steps of each: heat 0 and 1 give two ice regions and 2 to 4 give one, and spin 0 to 2 give one slag sea and 3 and 4 give two. A screen should show the number of ice regions and slag seas there, not the level.
+
 Rules that hold for every seed:
 
 - 6 regions have 4 or 5 different kinds, and at most 2 of any one. 24 regions have at least 5 kinds. 54 and 96 have every kind that can be made.
@@ -78,7 +80,7 @@ The numbers describe the land. What each one does to crews and buildings is for 
 - **Accept numbers you do not know.** Kinds, grounds and opponents get new numbers at the end. Draw or treat an unknown ground as dust.
 - **Numbers are permanent** once players keep their saves. A number is never reused.
 - **`GENERATOR_VERSION` covers all of this**, so any change to how a planet is chosen raises it.
-- **Save** the seed, the size, `GENERATOR_VERSION` and region ids. The checksum is optional. Do not save anything else from here.
+- **Save** the seed, the size, `GENERATOR_VERSION` and region ids. The checksum is optional. Do not save anything else from here. From the first public release on, every old generator stays in the code with its checksums, and a planet keeps the version it was made with. So older saves still load. Before that, a change may end old saves with a clear message.
 - **For drawing only:** everything in the `drawing` module (the globe's radius, the direction of a place and the region under a tap) uses decimals, which can differ between platforms. Never use it for a rule.
 - **Godot** should get the seed as text, and region ids both as `face`, `x`, `y` and as the single index.
 

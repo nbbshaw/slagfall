@@ -86,6 +86,31 @@ fn ice_is_polar_and_near_the_landing_region() {
     }
 }
 
+/// The first landing is on a kind that new players can handle, if one is near enough to ice.
+#[test]
+fn the_landing_region_is_gentle_if_it_can_be() {
+    let gentle = [
+        RegionKind::GlassDesert,
+        RegionKind::Canyon,
+        RegionKind::Megastructure,
+    ];
+    for size in PlanetSize::ALL {
+        for planet in planets(size) {
+            let is_gentle = |at| gentle.contains(&planet.kind(at).unwrap());
+            let ice: Vec<_> = size
+                .regions()
+                .filter(|&at| planet.kind(at) == Some(RegionKind::PolarIce))
+                .collect();
+            let steps = size.steps_from(&ice);
+            let possible = size
+                .regions()
+                .zip(steps)
+                .any(|(at, steps)| steps <= ICE_REACH && is_gentle(at));
+            assert_eq!(is_gentle(planet.landing_region()), possible);
+        }
+    }
+}
+
 /// Heat and spin must show, or they would be hidden numbers.
 #[test]
 fn heat_melts_ice_and_spin_adds_seas() {
