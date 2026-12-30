@@ -134,6 +134,21 @@ impl SlagfallPlanet {
         true
     }
 
+    /// Microseconds to make one region without its surroundings, on a thread of its own.
+    #[func]
+    fn time_bare_region(&self, index: i64) -> i64 {
+        let Some((planet, at)) = self.find(index) else {
+            return -1;
+        };
+        let start = std::time::Instant::now();
+        let made = thread::spawn(move || planet.region(at).is_some()).join();
+        if matches!(made, Ok(true)) {
+            start.elapsed().as_micros() as i64
+        } else {
+            -1
+        }
+    }
+
     /// The next piece of finished work, or an empty dictionary. Its `type` is `globe`, `region`,
     /// `globe_failed` or `region_failed`.
     #[func]
