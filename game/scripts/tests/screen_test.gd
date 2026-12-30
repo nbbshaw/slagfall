@@ -27,6 +27,8 @@ func open_game() -> void:
 	remove_save()
 	tree.root.size = Vector2i(1280, 720)
 	_main = load("res://scenes/main.tscn").instantiate()
+	# Most tests wait on a paused run, and need every frame.
+	_main.frame_saver.set_process(false)
 	tree.root.add_child(_main)
 	if _main.screen is RegionScreen:
 		_find_parts()
@@ -87,6 +89,8 @@ func _control(name: String) -> Control:
 func _new_paused_run() -> FakeSim:
 	_sim.make_sim = func() -> Object: return FakeSim.new()
 	_sim.start(1)
+	# Begun, so that an order does not end the pause.
+	_sim.set_paused(false)
 	_sim.set_paused(true)
 	return _sim._sim
 

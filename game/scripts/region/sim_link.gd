@@ -33,6 +33,8 @@ static var saves_runs := true
 
 var paused := true
 var speed := 1
+## A new run stands still until the first order that is not refused, or until the player lets it go on.
+var waits_for_order := false
 ## Whether this run was opened from a save.
 var was_continued := false
 ## Tests keep their runs somewhere else.
@@ -67,7 +69,6 @@ func start(run_seed: int) -> String:
 	_begin(sim, run_seed, false)
 	# At once, so that a crash cannot bring back the run that this one replaces.
 	save()
-	set_paused(false)
 	return ""
 
 
@@ -90,7 +91,6 @@ func continue_run() -> String:
 	if not problem.is_empty():
 		return problem
 	_begin(sim, str(sim.snapshot().seed).to_int(), true)
-	set_paused(true)
 	return ""
 
 
@@ -114,6 +114,8 @@ func save() -> void:
 
 func set_paused(value: bool) -> void:
 	paused = value or not is_running()
+	if not paused:
+		waits_for_order = false
 	pace_changed.emit(paused, speed)
 
 
@@ -129,7 +131,10 @@ func send(command: Dictionary) -> void:
 		return
 	command["step"] = step()
 	command_given.emit(command)
-	_report(_sim.send(command))
+	var events: Array = _sim.send(command)
+	_report(events)
+	if waits_for_order and not events.any(func(event: Dictionary) -> bool: return event.type == "order_refused"):
+		set_paused(false)
 
 
 func step() -> int:
@@ -196,8 +201,12 @@ func _begin(sim: Object, run_seed: int, continued: bool) -> void:
 	_save_wanted = false
 	_over = false
 	_save_failed = false
+	speed = 1
+	# A saved run whose clock never ran still waits too.
+	waits_for_order = step() == 0
 	started.emit(run_seed)
 	advanced.emit(step())
+	set_paused(true)
 
 
 func _advance_by(delta: float) -> void:

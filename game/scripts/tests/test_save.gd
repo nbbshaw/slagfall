@@ -86,6 +86,25 @@ func test_opened_to_continue() -> void:
 	_check(_sim.step() == 345 and _sim.paused, "another screen can ask to continue")
 
 
+func test_continue_and_the_first_order() -> void:
+	var old := _new_paused_run()
+	old.steps = 345
+	_sim.save()
+	await _reopen()
+	await _tap(_centre("Continue"))
+	_check(not _sim.waits_for_order and _text("Pause") == "Resume", "a run that has begun does not wait for a first order")
+	_sim.send({"type": "move_crew", "crew": 1, "x": 0, "y": 0})
+	_check(_sim.paused, "so an order does not end the pause")
+	_sim.start(1)
+	await _reopen()
+	await _tap(_centre("Continue"))
+	_check(_sim.waits_for_order and _text("Pause") == "Begin", "a run saved before its first order still waits")
+	_check("Give an order" in _text("Notice") and "Give an order" in _text("Status"), "and says how it begins")
+	_sim.send({"type": "move_crew", "crew": 1, "x": 0, "y": 0})
+	_check(not _sim.paused, "the first order starts it")
+	_sim.set_paused(true)
+
+
 func test_start_warns() -> void:
 	_new_paused_run()
 	_sim.save()

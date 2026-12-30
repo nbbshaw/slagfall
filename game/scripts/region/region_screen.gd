@@ -114,6 +114,11 @@ func continue_saved_run() -> void:
 		look_for_save()
 
 
+## Lets Main draw fewer frames while the run is paused, over, or not started.
+func is_still() -> bool:
+	return _sim.paused
+
+
 ## Goes to the menu, but asks first when that would end a run.
 func _on_menu_pressed() -> void:
 	if not _sim.is_running() or _run_over:
@@ -171,7 +176,7 @@ func _on_started(run_seed: int) -> void:
 		var now := _sim.snapshot()
 		_report.continue_run(now.fall, now.phase)
 		_hud.setup.show_seed(run_seed)
-		_hud.notice.show_notice(tr("screen.save.continued"))
+	_hud.notice.show_notice(tr("screen.start.give_order" if _sim.waits_for_order else "screen.save.continued"))
 
 
 func _on_check_pressed() -> void:
@@ -204,7 +209,7 @@ func _on_pause_pressed() -> void:
 
 
 func _on_pace_changed(paused: bool, speed: int) -> void:
-	_hud.show_pace(_sim.is_running(), paused, speed)
+	_hud.show_pace(_sim.is_running(), paused, speed, _sim.waits_for_order)
 	if _run_over:
 		_hud.notice.hold(false)
 	_places.set_paused(paused)
@@ -218,6 +223,9 @@ func _on_advanced(step: int) -> void:
 
 
 func _show_step(step: int) -> void:
+	if _sim.waits_for_order:
+		_hud.status.show_status(tr("screen.start.give_order"))
+		return
 	_hud.status.show_status(tr("screen.step.paused" if _sim.paused else "screen.step.running").format(
 			{"step": step, "checksum": _sim.checksum()}))
 

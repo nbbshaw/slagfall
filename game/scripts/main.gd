@@ -16,12 +16,15 @@ static var with_menu := false
 
 var screen: Node
 var settings: SettingsScreen
+var frame_saver := FrameSaver.new()
 
 var _menu_music: ThemeMusic
 
 
 func _ready() -> void:
 	SoundSection.apply_saved(get_tree())
+	frame_saver.is_still = _is_still
+	add_child(frame_saver)
 	show_screen(&"menu" if with_menu else &"region")
 
 
@@ -75,6 +78,11 @@ func _close_settings() -> void:
 	settings.queue_free()
 	settings = null
 	_cover_screen(false)
+
+
+## Whether nothing moves. A screen says so itself with an `is_still` method.
+func _is_still() -> bool:
+	return settings != null or (screen.has_method(&"is_still") and screen.call(&"is_still"))
 
 
 func _cover_screen(on: bool) -> void:
