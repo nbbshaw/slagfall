@@ -15,13 +15,13 @@ func list(snapshot: Dictionary, steps_per_second: int) -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	if snapshot.is_empty():
 		return found
-	found.append(_entry(snapshot, "pad", 0, snapshot.pad, _pad(snapshot.pad), snapshot.pad.radius))
+	found.append(_entry(snapshot, "pad", 0, snapshot.pad, _pad(snapshot), snapshot.pad.radius))
 	for crew: Dictionary in snapshot.crews:
 		found.append(_entry(snapshot, "crew", crew.id, crew, _crew(crew, snapshot), 0))
 	for shield: Dictionary in snapshot.shields:
 		found.append(_entry(snapshot, "shield", shield.id, shield, _shield(shield, snapshot, steps_per_second), 0))
 	for zone: Dictionary in snapshot.zones:
-		found.append(_entry(snapshot, "zone", zone.zone, zone, _zone(zone), 0))
+		found.append(_entry(snapshot, "zone", zone.zone, zone, _zone(zone, snapshot), 0))
 	for pile: Dictionary in snapshot.piles:
 		found.append(_entry(snapshot, "pile", pile.id, pile, _pile(pile, snapshot, steps_per_second), 0))
 	return found
@@ -60,8 +60,12 @@ func _entry(snapshot: Dictionary, kind: String, id: int, thing: Dictionary, word
 	return {"kind": kind, "id": id, "x": thing.x, "y": thing.y, "text": "\n".join(lines)}
 
 
-func _pad(pad: Dictionary) -> String:
-	return tr("accessibility.pad").format({"health": pad.health, "max_health": pad.max_health})
+## The pad comes first in the list, so it also says what the next fall brings.
+func _pad(snapshot: Dictionary) -> String:
+	var pad: Dictionary = snapshot.pad
+	var words := tr("accessibility.pad").format({"health": pad.health, "max_health": pad.max_health})
+	var forecast := FallForecast.words(snapshot)
+	return words if forecast.is_empty() else words + "\n" + forecast
 
 
 func _crew(crew: Dictionary, snapshot: Dictionary) -> String:
@@ -87,7 +91,10 @@ func _shield(shield: Dictionary, snapshot: Dictionary, steps_per_second: int) ->
 			"seconds": _seconds(shield.ready_at_step - snapshot.step, steps_per_second)})
 
 
-func _zone(zone: Dictionary) -> String:
+func _zone(zone: Dictionary, snapshot: Dictionary) -> String:
+	if FallForecast.hides_a_huge_one(snapshot):
+		var blast: float = float(zone.blast_radius) / zone.likely_size * snapshot.next_fall.hidden_size
+		return tr("accessibility.zone.unsure").format({"metres": roundi((zone.radius + blast) / Ground.UNITS_PER_METRE)})
 	return tr("accessibility.zone.%d" % zone.likely_size).format({
 			"metres": roundi((zone.radius + zone.blast_radius) / Ground.UNITS_PER_METRE)})
 
@@ -107,20 +114,37 @@ func _pile(pile: Dictionary, snapshot: Dictionary, steps_per_second: int) -> Str
 func _danger(snapshot: Dictionary, kind: String, thing: Dictionary, size: int) -> String:
 	if kind in ["zone", "pile"] or (kind == "crew" and CrewShape.is_sheltered(thing)):
 		return ""
+	# The largest slag that a shield may have to keep away.
+	var covered := 0
 	for zone: Dictionary in snapshot.zones:
 		# A shield is hit by what comes down on it, and other things by the blast.
 		var reach: int = zone.radius + (thing.radius if kind == "shield" else zone.blast_radius + size)
 		if _distance(zone, thing) <= reach:
-			if kind != "shield" and _is_covered(snapshot, thing):
-				return tr("accessibility.danger.covered")
-			return tr("accessibility.danger." + kind)
-	return ""
+			if kind == "shield" or _cover_health(snapshot, thing) == 0:
+				return tr("accessibility.danger." + kind)
+			covered = maxi(covered, zone.likely_size)
+	return _cover(snapshot, thing, covered) if covered > 0 else ""
 
 
-func _is_covered(snapshot: Dictionary, thing: Dictionary) -> bool:
-	return snapshot.shields.any(func(shield: Dictionary) -> bool:
-		return (shield.health > 0 and shield.ready_at_step <= snapshot.step
-				and _distance(shield, thing) <= shield.radius))
+## Says that a shield covers this, and what slag of this size would cost the shield.
+func _cover(snapshot: Dictionary, thing: Dictionary, size: int) -> String:
+	var damage: int = snapshot.get("damage_per_size", {}).get("shield_by_blast", 0) * size
+	if damage == 0:
+		return tr("accessibility.danger.covered")
+	var health := _cover_health(snapshot, thing)
+	if damage >= health:
+		return tr("accessibility.danger.covered_but_weak").format({"health": health})
+	return tr("accessibility.danger.covered_at_a_cost").format({"damage": damage})
+
+
+## The health of the strongest working shield over this, which is the one that has to stop a
+## blast, or 0 when there is none.
+func _cover_health(snapshot: Dictionary, thing: Dictionary) -> int:
+	var most := 0
+	for shield: Dictionary in snapshot.shields:
+		if shield.ready_at_step <= snapshot.step and _distance(shield, thing) <= shield.radius:
+			most = maxi(most, shield.health)
+	return most
 
 
 func _distance(from: Dictionary, to: Dictionary) -> float:

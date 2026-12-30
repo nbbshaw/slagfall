@@ -20,6 +20,8 @@ const LEAVE := "res://scenes/menu/leave_screen.tscn"
 @onready var _story: StoryReader = $StoryReader
 
 var _report := FallReport.new()
+## What Restart asked, while it waits for the second press.
+var _question := ""
 var _crew_names := {}
 var _run_over := false
 ## Whether the run goes on once nothing covers the screen.
@@ -38,6 +40,7 @@ func _ready() -> void:
 	_hud.setup.continue_pressed.connect(continue_saved_run)
 	_hud.setup.check_pressed.connect(_on_check_pressed)
 	_hud.setup.restart_asked.connect(_on_restart_asked)
+	_hud.setup.restart_dropped.connect(_on_restart_dropped)
 	_hud.setup.copy_log_pressed.connect(_on_copy_log_pressed)
 	_hud.setup.settings_pressed.connect(settings_wanted.emit)
 	_hud.setup.menu_pressed.connect(_on_menu_pressed)
@@ -56,20 +59,25 @@ func _ready() -> void:
 	_hud.targets.place_moved.connect(func(x: int, y: int) -> void: _ground.mark(Ground.tile_at(Ground.to_world(x, y))))
 	_hud.targets.closed.connect(_ground.unmark)
 	_hud.notice.message_shown.connect(_hud.targets.show_message)
+	_hud.hint.hint_shown.connect(_hud.targets.show_message)
 	_orders.command_given.connect(_on_command_given)
 	_orders.choice_changed.connect(_on_choice_changed)
 	_orders.notice_wanted.connect(_hud.notice.show_notice)
+	_orders.notice_outdated.connect(_hud.notice.take_back)
 	_play_log.watch(_sim, _camera)
 	_story.opening = _hud.status.story_opening
 	_story.above_report = _hud.report.story_above
 	_story.below_report = _hud.report.story_below
+	_story.reply = _hud.story_reply
 	_story.crew_node = _region.crew_body
 	_story.watch(_sim)
 	_sim.pace_changed.connect(_on_pace_changed)
 	_sim.started.connect(_on_started)
 	_sim.advanced.connect(_on_advanced)
 	_sim.frame_passed.connect(_region.draw)
+	_region.covered = _hud.covers
 	_sim.event_received.connect(_on_event)
+	($Hints as Hints).watch(_sim, _orders, _hud)
 	_sim.save_failed.connect(func() -> void: _hud.notice.show_notice(tr("screen.save.failed")))
 	_hud.show_pace(false, true, _sim.speed)
 	look_for_save()
@@ -146,7 +154,14 @@ func _on_start_pressed(run_seed: int) -> void:
 
 
 func _on_restart_asked() -> void:
-	_hud.notice.show_notice(tr("screen.setup.end_run_notice" if _sim.is_running() else "screen.save.start_replaces"))
+	_question = tr("screen.setup.end_run_notice" if _sim.is_running() else "screen.save.start_replaces")
+	_hud.notice.show_notice(_question)
+
+
+func _on_restart_dropped() -> void:
+	if not _question.is_empty():
+		_hud.notice.take_back(_question)
+		_question = ""
 
 
 func _on_play_again_pressed() -> void:
@@ -264,6 +279,12 @@ func _on_event(event: Dictionary) -> void:
 					.format({"crews": tr("screen.list.names").join(_awaiting), "rare": event.rare_metal_cost}))
 		"crew_finished":
 			_hud.notice.show_notice(tr("screen.crew.finished." + event.reason).format({"crew": _crew_name(event.crew)}))
+		"fall_announced":
+			if event.kind != "ordinary":
+				_hud.notice.show_notice(FallForecast.words(_sim.snapshot()))
+		"slag_landed":
+			if event.size >= FallForecast.HUGE and _sim.snapshot().get("next_fall", {}).get("kind") == "shower":
+				_hud.notice.show_notice(tr("screen.forecast.hidden_is_down"))
 		"phase_started":
 			_on_phase_started(event)
 		"run_ended":
@@ -277,10 +298,17 @@ func _on_phase_started(event: Dictionary) -> void:
 		"warning":
 			_report.start_fall(event.fall)
 			_hud.report.hide()
-			_hud.notice.show_notice(tr("screen.warning"))
+			if AccessOptions.pause_at_warning:
+				_sim.set_paused(true)
+				_hud.notice.show_notice(tr("accessibility.paused.warning"))
+			else:
+				_hud.notice.show_notice(tr("screen.warning"))
 		"salvage":
 			_hud.report.show_report(_report.title(), _report.text(), false)
 			_hud.targets.show_message(_report.title())
+			if AccessOptions.pause_at_report:
+				_sim.set_paused(true)
+				_hud.notice.show_notice(tr("accessibility.paused.report"))
 
 
 func _on_run_ended(event: Dictionary) -> void:
@@ -302,7 +330,8 @@ func _on_ground_tapped(point: Vector3) -> void:
 		_hud.notice.show_notice(_refusal("outside_map"))
 	elif not _orders.tap(point, _camera.unproject_position):
 		_ground.mark(Ground.tile_at(point))
-		if _sim.is_running():
+		# A press that puts a message away does not bring the next one.
+		if _sim.is_running() and not _hud.notice.was_pressed:
 			_hud.notice.show_notice(tr("screen.crew.choose_then_tap"))
 
 

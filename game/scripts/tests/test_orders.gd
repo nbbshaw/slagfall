@@ -65,11 +65,23 @@ func test_domes() -> void:
 	orders.clear()
 	await _tap(_centre("Crew2"))
 	await _tap(_on_screen(8192 + 900, 6000))
-	_check(sim.command.type == "move_crew", "a crew can still be sent under a shield")
+	_check(sim.command.type == "repair_shield" and sim.command.shield == 1, "a crew repairs a damaged shield, not %s" % sim.command)
+	sim.state.phase = "warning"
+	_sim.advanced.emit(sim.steps)
+	await _tap(_on_screen(8192 + 900, 6000))
+	_check(sim.command.type == "move_crew", "but under a warning, it goes where it is safe")
+	sim.state.phase = "calm"
+	sim.state.shields[0].health = 100
+	_sim.advanced.emit(sim.steps)
+	sim.command = {}
+	await _tap(_on_screen(8192 + 900, 6000))
+	_check(sim.command.type == "move_crew", "a crew can still be sent under a whole shield")
 
 
 func test_near_misses() -> void:
 	var sim := _new_paused_run()
+	sim.state.shields[0].health = 100
+	_sim.advanced.emit(sim.steps)
 	await tree.process_frame
 	await _tap(_centre("Crew2"))
 	await _tap(_on_screen(6000, 6000) + Vector2(24, 0))
@@ -201,3 +213,22 @@ func test_treatment() -> void:
 	orders.clear()
 	orders.toggle_crew(1)
 	_check("run is over" in _text("Notice"), "a finished run promises no treatment")
+
+
+## What to tap is only worth saying while something waits for the tap.
+func test_hints_go_with_the_choice() -> void:
+	var sim := _new_paused_run()
+	for choose: Callable in [orders.toggle_new_shield, orders.toggle_crew.bind(2),
+			func() -> void: orders.pick({"kind": "shield", "id": 1, "x": 8192, "y": 6000})]:
+		choose.call()
+		_check(_control("NoticePanel").visible, "it says what to tap")
+		(_control("More") as Button).button_pressed = true
+		_check(orders.choice == Orders.Choice.NOTHING, "opening More drops the choice")
+		_check(not _control("NoticePanel").visible, "and its hint: " + _text("Notice"))
+		(_control("More") as Button).button_pressed = false
+	orders.toggle_new_shield()
+	sim.refusal = "not_enough_metal"
+	orders.tap(Vector3(100, 0, 100), _camera.unproject_position)
+	orders.clear()
+	_check(_control("NoticePanel").visible, "a refusal stays when the choice goes")
+	sim.refusal = ""

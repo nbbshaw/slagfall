@@ -39,6 +39,25 @@ func test_everything_can_be_reached() -> void:
 	TextSize.apply(tree, 1.0)
 
 
+## Each automatic pause says why, and all of that can be read.
+func test_pause_messages_fit() -> void:
+	_new_paused_run()
+	TextSize.apply(tree, 2.0)
+	for size in PHONES:
+		tree.root.size = size
+		for key: String in ["accessibility.paused.warning", "accessibility.paused.report", "screen.warning"]:
+			hud.report.hide()
+			if key.ends_with("report"):
+				hud.report.show_report("Fall 1: 2 losses", REPORT.repeat(4), false)
+			hud.notice.show_notice(tr(key))
+			await _settle()
+			var safe := (screen.find_child("SafeArea", true, false) as Control).get_global_rect()
+			var rect := _control("NoticePanel").get_global_rect()
+			_check(safe.encloses(rect), "%s fits at 200%% text at %s, top at %d" % [key, size, rect.position.y])
+	hud.notice.hide()
+	TextSize.apply(tree, 1.0)
+
+
 ## Scrolling is for large text. At the normal size every order stays in view.
 func test_normal_text_does_not_scroll() -> void:
 	_new_paused_run()
@@ -107,7 +126,11 @@ func _check_message(when: String) -> void:
 	var message := _control("NoticePanel")
 	var rect := message.get_global_rect()
 	_check(message.is_visible_in_tree() and tree.root.get_visible_rect().encloses(rect), "a message is on screen: " + when)
-	_check(not rect.grow(-1).intersects(_control("TopScroll").get_global_rect()), "a message covers no panel: " + when)
+	# The panels share a row that can have room beside them.
+	for panel: String in ["StatusPanel", "ReportPanel"]:
+		var words := _control(panel).get_global_rect().intersection(_control("TopScroll").get_global_rect())
+		_check(not _control(panel).is_visible_in_tree() or not rect.grow(-1).intersects(words),
+				"a message does not cover %s: %s" % [panel, when])
 
 
 ## The start of a part that just appeared is in view without scrolling.

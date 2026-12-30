@@ -54,6 +54,45 @@ func test_fall() -> void:
 	_check(view._zones.is_empty() and view._craters.get_child_count() == 0, "a new run starts on clean ground")
 
 
+## Slag beside a shield did land, so it must not look like slag that a shield stopped.
+func test_shield_that_takes_a_blast() -> void:
+	_new_paused_run()
+	FlashLimit.reset()
+	var event := {"type": "shield_took_blast", "step": 1, "shield": 1, "zone": 1, "x": 8192, "y": 6000, "size": 2,
+			"damage": 30, "health": 60}
+	view.show_event(event)
+	_check("Shield -30" in _words_on_map() and not "Stopped" in _words_on_map(), "it says what the shield lost, not %s" % [_words_on_map()])
+	_check(view._flashes.get_child_count() == 0, "nothing burst at the shield")
+	event.health = 0
+	view.show_event(event)
+	_check("Shield broke" in _words_on_map(), "it says that the shield broke")
+	_check(view._flashes.get_child_count() == 1, "a broken shield is marked")
+
+
+func test_words_do_not_cover_each_other() -> void:
+	_new_paused_run()
+	view._rising.clear()
+	for event: Dictionary in [
+		{"type": "shield_took_blast", "shield": 1, "damage": 45, "health": 25, "x": 8192, "y": 8192},
+		{"type": "pad_saved", "shield": 1, "x": 8192, "y": 8192},
+		{"type": "crew_saved", "shield": 1, "reason": "shield", "crew": 1, "x": 8400, "y": 8192},
+		{"type": "crew_hurt", "damage": 50, "x": 8192, "y": 8300},
+	]:
+		view.show_event(event.merged({"step": 900, "zone": 40, "size": 3}))
+	var words := view._rising
+	_check(words.size() == 3, "saving two things from one piece is said once, not %d words" % words.size())
+	for word: MapLabel in words:
+		for other: MapLabel in words:
+			_check(word == other or not word._rect_on_screen(_camera).intersects(other._rect_on_screen(_camera)),
+					"%s covers %s" % [word.text, other.text])
+
+
+## The words that rise from the map and go away.
+func _words_on_map() -> Array:
+	return view.get_children().filter(func(part: Node) -> bool: return part is MapLabel).map(
+			func(label: MapLabel) -> String: return label.text)
+
+
 func test_flashes() -> void:
 	_new_paused_run()
 	FlashLimit.reset()
@@ -78,6 +117,96 @@ func test_flashes() -> void:
 	_check(flashes.get_child_count() - before == 4, "a later landing is bright again")
 
 
+## A crew at work, the metal it gathers and what it gains are all in one place.
+func test_words_where_a_crew_gathers() -> void:
+	var sim := _new_paused_run()
+	view._rising.clear()
+	var pile: Dictionary = sim.state.piles[0]
+	for step in 2:
+		sim.state.crews[0].merge({"x": pile.x, "y": pile.y, "target_x": pile.x, "target_y": pile.y, "task": "gather"}, true)
+		_sim.advanced.emit(sim.steps + step)
+	view.choose(1, 0)
+	await tree.process_frame
+	await tree.process_frame
+	view.show_event({"type": "metal_gathered", "step": 1, "crew": 1, "pile": 4, "x": pile.x, "y": pile.y, "metal": 1, "rare_metal": 0})
+	var words: Array = [view._crews[1].number, view._piles[4].get_child(0), view._rising[-1]]
+	for word: MapLabel in words:
+		for other: MapLabel in words:
+			_check(word == other or word.layers == 0 or other.layers == 0
+					or not word._rect_on_screen(_camera).grow(-1.0).intersects(other._rect_on_screen(_camera)),
+					"%s covers %s" % [word.text, other.text])
+
+
+func test_zone_words_stay_in_sight() -> void:
+	var sim := _new_paused_run()
+	_camera.look_at_ground(Vector3(128, 0, 128))
+	var status := _control("StatusPanel").get_global_rect()
+	var under := _camera.ground_at(Vector2(status.get_center().x, status.end.y - 8.0)) * Ground.UNITS_PER_METRE
+	var side := _camera.ground_at(Vector2(1275, 400)) * Ground.UNITS_PER_METRE
+	for place: Vector3 in [under, side]:
+		sim.state.zones.append({"zone": sim.state.zones.size() + 1, "x": int(place.x), "y": int(place.z),
+				"radius": 500, "likely_size": 2, "blast_radius": 900})
+	_sim.advanced.emit(sim.steps)
+	await tree.process_frame
+	await tree.process_frame
+	var rects := view._zones.values().map(
+			func(zone: Node) -> Rect2: return (zone.get_child(0) as MapLabel)._rect_on_screen(_camera))
+	_check(not rects[0].grow(-1.0).intersects(status), "words come out from under a panel, not %s" % rects[0])
+	_check(rects[1].end.x <= 1281.0, "the side does not cut words, not %s" % rects[1])
+
+
+## Many copies of a word, rising together, would flicker.
+func test_same_words_once() -> void:
+	_new_paused_run()
+	view._rising.clear()
+	for x: int in [4000, 4300, 4600, 9000]:
+		view.show_event({"type": "shield_held", "step": 1, "shield": 1, "zone": x, "x": x, "y": 4000, "size": 1,
+				"damage": 1, "health": 9})
+	var stopped := view._rising.filter(func(words: MapLabel) -> bool: return words.text == "Stopped")
+	_check(stopped.size() == 2, "it is said once for each place, not %d times" % stopped.size())
+
+
+## At 4x, metal comes faster than words go away.
+func test_gains_add_up() -> void:
+	_new_paused_run()
+	view._rising.clear()
+	for gain in 5:
+		view.show_event({"type": "metal_gathered", "step": gain, "crew": 1, "pile": 4, "x": 3000, "y": 3000, "metal": 1, "rare_metal": 0})
+	view.show_event({"type": "metal_gathered", "step": 9, "crew": 1, "pile": 4, "x": 3000, "y": 3000, "metal": 0, "rare_metal": 2})
+	_check(view._rising.map(func(words: MapLabel) -> String: return words.text) == ["+5", "+2 rare"], "one word for each kind of metal")
+
+
+func test_a_treated_crew_is_at_the_pad_at_once() -> void:
+	var sim := _new_paused_run()
+	var crew: Dictionary = sim.state.crews[0]
+	crew.merge({"x": 3000, "y": 3000, "health": 0}, true)
+	_sim.advanced.emit(sim.steps)
+	crew.merge({"x": 8192, "y": 8192, "health": 100}, true)
+	_sim.advanced.emit(sim.steps)
+	for part: float in [0.0, 0.5, 1.0]:
+		view.draw(part)
+		_check(view._crews[1].body.position.distance_to(Ground.to_world(8192, 8192)) < 0.1, "it is not drawn on the way")
+
+
+## Amounts of metal make way in a crowd, and come back once there is room.
+func test_metal_gives_way() -> void:
+	var sim := _new_paused_run()
+	var pile: Dictionary = sim.state.piles[0]
+	for id in range(5, 12):
+		sim.state.piles.append(pile.merged({"id": id}, true))
+	_sim.advanced.emit(sim.steps)
+	await tree.process_frame
+	await tree.process_frame
+	var drawn := func() -> int: return view._piles.values().filter(
+			func(drawn_pile: Node) -> bool: return (drawn_pile.get_child(0) as MapLabel).layers != 0).size()
+	_check(drawn.call() in [2, 3], "eight piles in one place show a few amounts, not %d" % drawn.call())
+	sim.state.piles.resize(1)
+	_sim.advanced.emit(sim.steps)
+	await tree.process_frame
+	await tree.process_frame
+	_check(drawn.call() == 1, "one alone always shows its amount")
+
+
 func test_labels_do_not_cover_each_other() -> void:
 	var sim := _new_paused_run()
 	sim.state.shields[0].y = 8192
@@ -88,11 +217,9 @@ func test_labels_do_not_cover_each_other() -> void:
 	await tree.process_frame
 	var labels: Array = [view._pad_label, view._shields[1].label]
 	labels += view._zones.values().map(func(zone: Node) -> Node: return zone.get_child(0))
-	var places: Array[float] = []
+	var places: Array[Rect2] = []
 	for label: MapLabel in labels:
-		var units := label._screen_units(_camera)
-		var at := _camera.unproject_position(label.global_position).y - label.offset.y * units
-		_check(places.all(func(other: float) -> bool: return absf(other - at) >= label.font_size_on_map().y * units - 1.0),
-				"%s has a line of its own" % label.text)
-		places.append(at)
+		var rect := label._rect_on_screen(_camera).grow(-0.5)
+		_check(not places.any(func(other: Rect2) -> bool: return other.intersects(rect)), "%s has room of its own" % label.text)
+		places.append(rect)
 	_check(labels.size() == 5, "all five labels are there")

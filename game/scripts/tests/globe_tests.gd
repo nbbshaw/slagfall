@@ -48,7 +48,8 @@ func _initialize() -> void:
 	var tests: Array[Callable] = [
 		_test_texts, _test_small_screens, _test_clear_of_cameras_and_corners, _test_choosing, _test_list,
 		_test_zoom_is_smooth, _test_turning_back, _test_leaving_outwards,
-		_test_buttons_do_it_all, _test_keys, _test_far_side_is_hidden, _test_reduced_motion, _test_failures, _test_no_library,
+		_test_buttons_do_it_all, _test_keys, _test_far_side_is_hidden, _test_land_is_prepared,
+		_test_reduced_motion, _test_failures, _test_no_library,
 	]
 	for test in tests:
 		_reached_end = false
@@ -336,6 +337,21 @@ func _test_keys() -> void:
 	Input.flush_buffered_events()
 	await process_frame
 	_check(_screen.mode == GlobeScreen.Mode.ZOOMING, "a key goes back")
+	_reached_end = true
+
+
+## A shader that is first used in the zoom freezes a phone for a second.
+func _test_land_is_prepared() -> void:
+	await _open(1)
+	var rehearsal := _screen._view._rehearsal
+	var prepared := rehearsal.mesh as ArrayMesh
+	_check(rehearsal.is_visible_in_tree(), "something is drawn like a region's land before the first zoom")
+	_screen.open_region(0)
+	await _arrive()
+	var land := _screen._view._land
+	_check(prepared.surface_get_format(0) == (land.mesh as ArrayMesh).surface_get_format(0), "its points hold the same things")
+	_check((rehearsal.material_override as ShaderMaterial).shader == (land.material_override as ShaderMaterial).shader, "it has the same shader")
+	_check(not rehearsal.visible, "and it goes once the real land is there")
 	_reached_end = true
 
 

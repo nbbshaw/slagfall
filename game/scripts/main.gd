@@ -23,10 +23,18 @@ var _menu_music: ThemeMusic
 
 func _ready() -> void:
 	SoundSection.apply_saved(get_tree())
+	AccessibilitySection.apply_saved(get_tree())
 	KeyPanel.apply_saved(get_tree())
 	frame_saver.is_still = _is_still
 	add_child(frame_saver)
 	show_screen(&"menu" if with_menu else &"region")
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"full_screen"):
+		var filled := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if filled else DisplayServer.WINDOW_MODE_FULLSCREEN)
+		get_viewport().set_input_as_handled()
 
 
 ## Takes away the current screen and everything on it. The new one gets `details` through its

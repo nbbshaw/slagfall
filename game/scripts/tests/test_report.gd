@@ -123,3 +123,19 @@ func test_report_grows_with_its_words() -> void:
 	for frame in 4:
 		await tree.process_frame
 	_check(scroll.size.y < 60, "and a short one takes little room")
+
+
+func test_report_of_blasts_on_shields() -> void:
+	_new_paused_run()
+	_sim.event_received.emit({"type": "phase_started", "step": 1, "phase": "warning", "fall": 1, "ends_at_step": 9})
+	var event := {"type": "shield_took_blast", "step": 1, "shield": 1, "zone": 1, "x": 0, "y": 0, "size": 1,
+			"damage": 15, "health": 30}
+	_sim.event_received.emit(event)
+	event = event.merged({"zone": 2, "size": 2, "damage": 30, "health": 0}, true)
+	_sim.event_received.emit(event)
+	_sim.event_received.emit({"type": "phase_started", "step": 3, "phase": "salvage", "fall": 1, "ends_at_step": 9})
+	var report := _text("ReportText")
+	_check("Shields lost 45 health to slag that landed beside them." in report, "it says what blasts cost the shields")
+	_check("A shield broke when medium slag landed beside it." in report, "it says why a shield broke")
+	_check("1 loss" in _text("ReportTitle"), "a broken shield is a loss, and a cost is not")
+	_check(not "stopped" in report, "slag that landed was not stopped")

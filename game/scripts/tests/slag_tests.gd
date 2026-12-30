@@ -29,9 +29,9 @@ func _test_flash_limit() -> void:
 		allowed += int(FlashLimit.allow(800 + time * 10))
 	_check(allowed == 3, "six flashes together become three")
 	_check(not FlashLimit.allow(1100), "a new second on the clock does not start a new count")
-	_check(not FlashLimit.allow(1800), "the limit holds for a whole second")
-	_check(FlashLimit.allow(1801), "a flash is allowed once the first is over a second old")
-	_check(not FlashLimit.allow(1802), "only as many as have run out are allowed")
+	_check(not FlashLimit.allow(1900), "the limit holds for just over a second")
+	_check(FlashLimit.allow(1901), "a flash is allowed once the first is old enough")
+	_check(not FlashLimit.allow(1902), "only as many as have run out are allowed")
 
 
 func _test_shared_limit() -> void:
@@ -41,15 +41,19 @@ func _test_shared_limit() -> void:
 	for stopped in 3:
 		effects.stop(HERE, 2, HERE, 16.0)
 	_check(_count(effects, [&"flash", &"shield_flash"]) == 3, "landings and shields share three flashes")
-	_check(_count(effects, [&"streak"]) == 5, "slag over the limit still shows its streak")
+	_check(_count(effects, [&"streak", &"dim_streak"]) == 5, "slag over the limit still shows its streak")
 	var wide := 0
 	for drawn: MeshInstance3D in effects.find_children("*", "MeshInstance3D", true, false):
-		wide += int(drawn.mesh == SlagEffects._shape(&"streak") and drawn.scale.x > 1.0)
+		wide += int(drawn.mesh in [SlagEffects._shape(&"streak"), SlagEffects._shape(&"dim_streak")] and drawn.scale.x > 1.0)
 	_check(wide == 3, "but a thin one, because a wide one is bright enough to count, not %d wide" % wide)
 	var hot := 0
 	for burst: CPUParticles3D in effects.find_children("*", "CPUParticles3D", true, false):
 		hot += int(burst.color_ramp != null)
-	_check(hot == 3, "and its pieces are dark, not %d hot" % hot)
+	_check(hot == 3, "and it throws no sparks, but %d landings did" % hot)
+	_check(_count(effects, [&"ring", &"shield_ring"]) == 3, "and its ring is dim")
+	for colour: Color in [Palette.SLAG, Palette.SLAG_DULL, Palette.SHIELD, Palette.FRIENDLY[Palette.SHIELD]]:
+		var light := SlagEffects.dimmed(colour).srgb_to_linear().get_luminance()
+		_check(light < 0.1, "a dimmed colour is too dark to be part of a flash, not %f" % light)
 	effects.free()
 
 
@@ -82,6 +86,8 @@ func _test_ring_reach() -> void:
 func _test_particle_limit() -> void:
 	var effects := _new_effects()
 	for landing in 12:
+		# As if every landing were allowed its flash.
+		FlashLimit.reset()
 		effects.land(HERE, 3, 24.0)
 	var alive := 0
 	for burst: CPUParticles3D in effects.find_children("*", "CPUParticles3D", true, false):
