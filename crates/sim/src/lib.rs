@@ -22,7 +22,7 @@ mod save;
 mod shields;
 mod sim;
 
-pub use clock::PhaseRules;
+pub use clock::{CalmPercent, PhaseRules};
 pub use crews::{CrewRules, CrewStart};
 pub use falls::FallRules;
 pub use messages::*;

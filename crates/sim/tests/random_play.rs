@@ -126,13 +126,13 @@ struct Reached {
 /// Random orders lose the shipped rules early and poor. These let a run last, and pay for
 /// shields and treatment, while crews still go down. Shorter phases keep the test quick.
 fn easier(mut rules: Rules) -> Rules {
-    rules.phases.calm_seconds = 60;
+    rules.phases.calm_seconds = vec![60];
     rules.phases.warning_seconds = 15;
     rules.phases.salvage_seconds = 30;
     rules.pad.health = 10_000;
     rules.crews.speed_per_second = 2_000;
     rules.crews.gather_per_second = 10;
-    rules.crews.treatment_cost = 10;
+    rules.crews.treatment_cost = 30;
     rules.shields.metal_cost_rise = 10;
     rules.shields.rare_metal_cost = 10;
     rules.shields.rare_metal_cost_rise = 5;
