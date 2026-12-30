@@ -154,6 +154,8 @@ func _light_buttons() -> void:
 		if not treat.visible:
 			treat = _hud.orders.get_node("%Crews").get_node("Crew%d" % crew)
 	_light(Lessons.TREAT, treat)
+	var repair: bool = _hint.get("words", "") == HintRules.REPAIR_WORDS
+	_light(Lessons.REPAIR, _hud.orders.get_node("%RepairShield") if repair else null)
 	_light(Lessons.SPEED, _hud.pace.get_node("%Speed4") if _speed_would_help() else null)
 
 
@@ -183,7 +185,7 @@ func _light(lesson: String, button: Button) -> void:
 	_glows.erase(lesson)
 	if button != null:
 		_glows[lesson] = HintGlow.new()
-		_glows[lesson].tells_price = lesson != Lessons.SPEED
+		_glows[lesson].tells_price = lesson in [Lessons.NEW_SHIELD, Lessons.TREAT]
 		button.add_child(_glows[lesson])
 
 
