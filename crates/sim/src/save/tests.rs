@@ -4,8 +4,8 @@ use slagfall_planet::Region;
 use super::{Land, LoadError, with_header};
 use crate::random::Random;
 use crate::{
-    BuildingOrder, ChainOrder, Command, MAP_SIZE, Order, Phase, Question, QuestionOrder,
-    RECORDINGS, Replay, Rules, Sim,
+    BeaconOrder, BuildingOrder, ChainOrder, Command, MAP_SIZE, Order, Phase, Question,
+    QuestionOrder, RECORDINGS, Replay, Rules, Sim,
 };
 
 const BUILD: &str = "test";
@@ -232,6 +232,27 @@ fn flows_with_more_in_them_than_the_map_are_refused() {
     }
 }
 
+#[test]
+fn a_beacon_that_misremembers_what_it_called_is_refused() {
+    let mut falling = 0;
+    for replay in recordings() {
+        replay
+            .watch(|sim, _| {
+                let mut save = body(sim);
+                let called = &mut save["beacon"]["state"]["standing"]["called_size"];
+                let Some(size @ 1..) = called.as_u64() else {
+                    return;
+                };
+                *called = (size + 1).into();
+                let result = load(&with_header(&save.to_string(), BUILD));
+                assert!(matches!(result, Err(LoadError::Damaged(_))));
+                falling += 1;
+            })
+            .unwrap();
+    }
+    assert!(falling > 0);
+}
+
 /// Changes numbers in good saves and gives them a good checksum. Each must be refused or be
 /// playable to the end. Overflow panics in tests, so this finds that too.
 #[test]
@@ -410,7 +431,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             bend_x: None,
             bend_y: None,
         };
-        let order = match random.below(17) {
+        let order = match random.below(18) {
             0 => Order::MoveCrew { crew, x, y },
             1 => Order::ShelterCrew { crew },
             2 => Order::TreatCrew { crew },
@@ -421,10 +442,11 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             7 => Order::Buildings(BuildingOrder::PlaceBuilding { kind, x, y }),
             8 => Order::Buildings(BuildingOrder::RepairBuilding { crew, building }),
             9 => Order::Buildings(BuildingOrder::RemoveBuilding { building }),
-            10 => Order::Questions(QuestionOrder::AnswerQuestion { question, answer }),
-            11 | 12 => Order::Chains(lay),
-            13 => Order::Chains(ChainOrder::RepairBelt { crew, belt }),
-            14 => Order::Chains(ChainOrder::RemoveBelt { belt }),
+            10 => Order::Beacon(BeaconOrder::PlaceBeacon { x, y }),
+            11 => Order::Questions(QuestionOrder::AnswerQuestion { question, answer }),
+            12 | 13 => Order::Chains(lay),
+            14 => Order::Chains(ChainOrder::RepairBelt { crew, belt }),
+            15 => Order::Chains(ChainOrder::RemoveBelt { belt }),
             _ => Order::Gather { crew, pile },
         };
         let step = sim.step();

@@ -33,6 +33,7 @@ func _initialize() -> void:
 		_expect(sim.send(order), refused, "x of %s is refused" % var_to_str(wrong))
 
 	_expect(sim.building_spot("shed", 5, 6), {}, "there is nothing to build while buildings are off")
+	_expect(sim.beacon_spot(5, 6), {}, "there is nothing to preview while beacons are off")
 
 	_expect(sim.belt_route(1, null, null), {}, "there is no route while belts are off")
 	_expect(sim.belt_ends(1), [], "a belt goes nowhere while belts are off")

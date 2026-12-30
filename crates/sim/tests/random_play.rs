@@ -7,10 +7,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use shipped::{content, shipped_rules};
 use slagfall_sim::{
-    BuildingEvent, BuildingKind, BuildingOrder, BuildingRules, ChainEvent, ChainOrder, ChainRules,
-    Command, CrewSight, Event, EventKind, FogRules, Land, MAP_SIZE, Order, Outcome, PeopleRules,
-    Phase, Price, Question, QuestionEvent, QuestionOrder, QuestionRules, RefusedReason, Rules,
-    ScoutingEvent, ScoutingRules, Sim, Snapshot, WeatherEvent, WeatherRules,
+    BeaconEvent, BeaconOrder, BeaconRules, BuildingEvent, BuildingKind, BuildingOrder,
+    BuildingRules, ChainEvent, ChainOrder, ChainRules, Command, CrewSight, Event, EventKind,
+    FogRules, Land, MAP_SIZE, Order, Outcome, PeopleRules, Phase, Price, Question, QuestionEvent,
+    QuestionOrder, QuestionRules, RefusedReason, Rules, ScoutingEvent, ScoutingRules, Sim,
+    Snapshot, WeatherEvent, WeatherRules,
 };
 
 const RUNS: u64 = 24;
@@ -121,6 +122,9 @@ impl Random {
                     },
                 })
             }
+            _ if now.beacon.is_some() && self.one_in(6) => {
+                Order::Beacon(BeaconOrder::PlaceBeacon { x, y })
+            }
             0 => Order::MoveCrew { crew, x, y },
             1 => Order::ShelterCrew { crew },
             2 => Order::TreatCrew { crew },
@@ -189,6 +193,7 @@ fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32
                 metal -= before.shield_metal_cost;
                 rare -= before.shield_rare_metal_cost;
             }
+            EventKind::Beacon(BeaconEvent::BeaconPlaced { metal_paid, .. }) => metal -= metal_paid,
             _ => {}
         }
     }
@@ -210,6 +215,9 @@ struct Reached {
     buildings_broken: u32,
     buildings_repaired: u32,
     buildings_removed: u32,
+    beacons_answered: u32,
+    beacons_unanswered: u32,
+    beacons_destroyed: u32,
     fogs: u32,
     downed_by_fog: u32,
     belts_laid: u32,
@@ -257,6 +265,11 @@ fn easier(mut rules: Rules) -> Rules {
         refund_percent: 50,
         steepest: 192,
         kinds: vec![kind("shed", 1, 1, 5, 0), kind("hall", 3, 2, 10, 2)],
+    });
+    rules.beacon = Some(BeaconRules {
+        metal_cost: 5,
+        reach: 1500,
+        hold: 5,
     });
     rules.questions = questions();
     rules.people = Some(PeopleRules {
@@ -464,19 +477,35 @@ fn check_chains(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64
     }
 }
 
+/// What is still to come down in this fall.
+struct Falling {
+    /// The forecast size of each piece, by its zone.
+    waiting: BTreeMap<u32, u32>,
+    /// How much heavier the forecast was than what has come down, or `None` once some came down
+    /// that was never shown.
+    left: Option<i64>,
+}
+
 /// Every piece in the forecast comes down once, and together they weigh what was forecast.
 /// A piece that was never shown harms nothing. Its size stays unknown, so then nothing is weighed.
-fn check_fall(
-    waiting: &mut BTreeMap<u32, u32>,
-    total: &mut Option<i64>,
-    events: &[Event],
-    seed: u64,
-) {
+fn check_fall(falling: &mut Falling, events: &[Event], seed: u64) {
+    let Falling { waiting, left } = falling;
     for event in events {
         match &event.kind {
             EventKind::ZoneForecast(zone) => {
                 waiting.insert(zone.zone, zone.likely_size);
-                *total = total.map(|total| total + i64::from(zone.likely_size));
+                *left = left.map(|left| left + i64::from(zone.likely_size));
+            }
+            // They come down as one, and each may still be one size away from the forecast.
+            EventKind::Beacon(BeaconEvent::BeaconAnswered {
+                zone, zones, size, ..
+            }) => {
+                let likely: Option<u32> = zones.iter().map(|zone| waiting.remove(zone)).sum();
+                assert!(
+                    likely.is_some_and(|likely| likely.abs_diff(*size) <= zones.len() as u32),
+                    "seed {seed}: {event:?}"
+                );
+                waiting.insert(*zone, *size);
             }
             EventKind::SlagLanded { zone, size, .. } | EventKind::ShieldHeld { zone, size, .. } => {
                 let likely = waiting.remove(zone);
@@ -484,7 +513,7 @@ fn check_fall(
                     likely.is_some_and(|likely| likely.abs_diff(*size) <= 1),
                     "seed {seed}: not as forecast: {event:?}"
                 );
-                *total = total.map(|total| total - i64::from(*size));
+                *left = left.map(|left| left - i64::from(*size));
             }
             EventKind::Scouting(ScoutingEvent::SlagLandedUnseen { zone }) => {
                 assert!(!waiting.contains_key(zone), "seed {seed}: it was shown");
@@ -499,17 +528,17 @@ fn check_fall(
                             | BuildingEvent::BuildingSaved { zone: id, .. }) if id == zone)
                 });
                 assert!(!harm, "seed {seed}: harm without a warning: {events:?}");
-                *total = None;
+                *left = None;
             }
             EventKind::PhaseStarted {
                 phase: Phase::Salvage,
                 ..
             } => {
                 assert!(
-                    waiting.is_empty() && total.is_none_or(|total| total == 0),
+                    waiting.is_empty() && left.is_none_or(|left| left == 0),
                     "seed {seed}: the fall was not as heavy as forecast: {event:?}"
                 );
-                *total = Some(0);
+                *left = Some(0);
             }
             _ => {}
         }
@@ -547,6 +576,12 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 BuildingEvent::BuildingRepaired { .. } => reached.buildings_repaired += 1,
                 BuildingEvent::BuildingRemoved { .. } => reached.buildings_removed += 1,
                 _ => {}
+            },
+            EventKind::Beacon(ref event) => match event {
+                BeaconEvent::BeaconPlaced { .. } => {}
+                BeaconEvent::BeaconAnswered { .. } => reached.beacons_answered += 1,
+                BeaconEvent::BeaconUnanswered { .. } => reached.beacons_unanswered += 1,
+                BeaconEvent::BeaconDestroyed { .. } => reached.beacons_destroyed += 1,
             },
             EventKind::Weather(WeatherEvent::WeatherStarted { .. }) => reached.fogs += 1,
             EventKind::Weather(WeatherEvent::FogHurtCrew { health: 0, .. }) => {
@@ -600,7 +635,10 @@ fn play(seed: u64, reached: &mut Reached) {
     let mut sim = Sim::new(run_seed, rules.clone(), region.clone()).unwrap();
     // Gets the same orders as JSON, is saved and loaded now and then, and must stay the same.
     let mut twin = Sim::new(run_seed, rules.clone(), region).unwrap();
-    let (mut waiting, mut total) = (BTreeMap::new(), Some(0));
+    let mut falling = Falling {
+        waiting: BTreeMap::new(),
+        left: Some(0),
+    };
     let mut before = sim.snapshot();
     while sim.outcome().is_none() {
         while random.one_in(8) {
@@ -616,7 +654,7 @@ fn play(seed: u64, reached: &mut Reached) {
             let after = sim.snapshot();
             check(&before, &after, &events, &rules, seed);
             // Placing a shield can bring a zone into view.
-            check_fall(&mut waiting, &mut total, &events, seed);
+            check_fall(&mut falling, &events, seed);
             count(&events, &before, reached);
             before = after;
         }
@@ -629,7 +667,7 @@ fn play(seed: u64, reached: &mut Reached) {
         assert_eq!(events, twin.advance(), "seed {seed}");
         let after = sim.snapshot();
         check(&before, &after, &events, &rules, seed);
-        check_fall(&mut waiting, &mut total, &events, seed);
+        check_fall(&mut falling, &events, seed);
         count(&events, &before, reached);
         // Nobody can treat a crew between steps, so one that was down came back for free.
         reached.free_returns += before
@@ -676,6 +714,9 @@ fn random_orders_never_break_a_run() {
             && reached.buildings_broken > 0
             && reached.buildings_repaired > 0
             && reached.buildings_removed > 0
+            && reached.beacons_answered > 0
+            && reached.beacons_unanswered > 0
+            && reached.beacons_destroyed > 0
             && reached.fogs > 0
             && reached.downed_by_fog > 0
             && reached.belts_laid > 0

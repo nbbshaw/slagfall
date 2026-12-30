@@ -10,7 +10,7 @@ The examples are JSON. In Godot, the bridge (`crates/bridge/`) turns each messag
 | --- | --- |
 | Time | Steps. 10 steps are one second at normal speed (`STEPS_PER_SECOND`). |
 | Position, radius | 256 units are one map tile (`UNITS_PER_TILE`), the same unit Planet uses for height. `x` and `y` run from 0 up to, but not including, `map_size`. The tile is `x / 256`, rounded down. |
-| Slag size | 1 small, 2 medium, 3 large |
+| Slag size | 1 small, 2 medium, 3 large. Slag that a beacon called can be larger. |
 | Health | Whole numbers, from 0 to `max_health` |
 | Ids | Whole numbers from 1. Crews, shields and piles keep theirs for the whole run. Zone ids start again with each fall. |
 
@@ -18,7 +18,7 @@ The examples are JSON. In Godot, the bridge (`crates/bridge/`) turns each messag
 
 ## How the loop works
 
-The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`, `pad`, `shields`, `crews`, `salvage`, `scouting`, `buildings`, `people`, `weather`, `chains` and `questions`.
+The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`, `pad`, `shields`, `crews`, `salvage`, `scouting`, `buildings`, `people`, `beacon`, `weather`, `chains` and `questions`.
 
 - **Shields** protect whatever is inside their radius. Slag that comes down on a working shield damages it and burns up, leaving no metal. If the hit is as much as the shield has left, it breaks and the slag lands at full size. A broken shield protects nothing until a crew repairs it. A shield that was built or moved protects nothing until it is set up.
 - **Slag that lands** hurts every exposed crew within its blast, and the pad if the blast reaches it, unless a working shield covers them. The shield loses nothing by that, unless `blast_damage_per_size` is in `shields.json`. That is a trial, and off for now. With it, a shield that keeps a blast from something loses that much for each size, once for each piece of slag. It then saves everything else it covers from that piece before another shield has to pay. If that is all it has left, it breaks and lets the blast through, unless another shield covers the same place.
@@ -29,6 +29,7 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 - **Metal** pays for repairs. Metal and rare metal pay for shields, and each new shield costs more than the last.
 - **Scouting** is off for now. With it, only the ground around the pad is seen at the start. Crews see more as they walk, how far depends on the type of region, and ground stays seen. Metal on unseen ground is not in the snapshot, and nor are landing zones that lie wholly on it. The player always knows how much slag is coming and how many zones are hidden. A zone that could harm the pad, a crew, a shield, a building or a belt is never hidden. Shields and buildings go only on ground that has been seen.
 - **Buildings** are off for now. They stand on whole tiles, are paid for at once, and are finished after a while without a crew. They never block a crew's way, and shields may stand over them. Slag hurts a building if its blast reaches any part of it, unless a working shield covers the middle. One with no health left is broken, and stays there until a crew repairs it or the player removes it. Slag may land on one, and leaves its metal there.
+- **The beacon** is off for now. It costs ordinary metal, and there is one at a time. As the fall begins it calls the landing zones whose middle is within its reach, nearest first, up to a total forecast size of `hold`. One that no longer fits is left out, and a smaller one further away may still be taken. They come down exactly on the beacon as one piece, and that uses it up. No slag is lost: the piece weighs what the others really would have, which can be more or less than forecast, and more than `hold`. It can stand anywhere, also over a building or under a shield. If it calls nothing, it stays for the next fall. With scouting on, it stands only on ground that has been seen, and calls only zones the player has been shown.
 - **Weather** changes how one fall is played. It is off for now, with `"on": false` in `weather.json`. The player hears of it a whole fall ahead, as the calm of the previous fall begins. It arrives with the warning and lasts to the end of the salvage. The only kind so far is `acid_fog`: once a second it hurts every crew that is outside, unless a working shield covers it. The shelter is safe, and heals. Weather changes neither where slag lands nor how much.
 - **Goods and belts** are off for now, and need buildings to be on. A drill digs goods out of the deposit it stands on, a workshop turns goods into others, and the pad keeps some. Belts carry goods from one building to the next, or to the pad. They run from tile to tile along the sides, over the same steps in height as a crew, and round buildings. They may cross, and never block a crew, but nothing can be built on them. A building shares what it makes evenly between the belts that leave it. Slag cuts a belt only with a direct hit, in one place, unless a working shield covers that place. Nothing moves on a cut belt until a crew has mended every cut. A building that is broken or not finished stands still and keeps its goods. With scouting on, belts cross only ground that has been seen, and a deposit shows once its place has been seen.
 - **Questions** wait for an answer during some calms. They are off for now. In the house vote, two crews each propose a rule that replaces the price of shields and treatment for the rest of the run. In the audit, the player stakes metal that some falls in a row pass with no crew down, no shield broken, the pad unhurt, and at least one crew out of the shelter from the start of each fall to its end. A crew on its way to the shelter is still out. If they do, the next shield built needs no rare metal. Turning a question down, or not answering, changes nothing.
@@ -51,6 +52,7 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 {"step":130,"type":"lay_belt","from":1,"to":2,"bend_x":10000,"bend_y":9900}
 {"step":1305,"type":"repair_belt","crew":1,"belt":2}
 {"step":1390,"type":"remove_belt","belt":1}
+{"step":91,"type":"place_beacon","x":200,"y":300}
 {"step":0,"type":"answer_question","question":"house_vote","answer":"walls_first"}
 ```
 
@@ -77,6 +79,7 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 | `lay_belt` | `from`, `to`, and both or neither of `bend_x`, `bend_y` | Pays for a belt between two buildings. `to` is `null` for the landing pad. It takes a short route, through the bend if there is one. Allowed only in the calm and the warning. |
 | `repair_belt` | `crew`, `belt` | Sends a crew to mend every cut in a belt, the nearest first. |
 | `remove_belt` | `belt` | Takes a belt up and gives back `refund_percent` of its metal, or nothing if it is cut. |
+| `place_beacon` | `x`, `y` | Pays for a beacon, or moves the one that stands, which is free. Allowed during calm and warning. |
 | `answer_question` | `question`, `answer` | Answers the question that is open. `question` is `house_vote` or `audit`. `answer` is the name of a rule from the vote, or `stake` to take the audit. `neither` turns either down. |
 
 A new order to a crew replaces the old one.
@@ -130,6 +133,10 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 {"step":780,"type":"deposit_empty","building":1,"x":10496,"y":7936,"goods":"sulphur"}
 {"step":1146,"type":"belt_cut","belt":1,"zone":4,"x":10624,"y":8320,"size":3}
 {"step":1390,"type":"belt_removed","belt":1,"x":10112,"y":9856,"metal":0}
+{"step":91,"type":"beacon_placed","x":200,"y":300,"metal_paid":5}
+{"step":300,"type":"beacon_unanswered","x":200,"y":300}
+{"step":1000,"type":"beacon_answered","x":8033,"y":7750,"zone":3,"zones":[3,4],"size":5,"blast_radius":2560}
+{"step":1278,"type":"beacon_destroyed","x":8033,"y":7750,"zone":3}
 {"step":700,"type":"question_asked","question":"house_vote","ends_at_step":800}
 {"step":710,"type":"question_answered","question":"house_vote","answer":"walls_first","metal_paid":0}
 {"step":800,"type":"question_lapsed","question":"house_vote"}
@@ -169,6 +176,10 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | `building_saved` | Slag landed near enough to do harm, but `shield` covered the building. |
 | `building_repaired` | Once a second while a crew repairs a building. |
 | `building_removed` | The player took a building down and got `metal` back. |
+| `beacon_placed` | The player bought or moved the beacon. `metal_paid` is 0 for a move. |
+| `beacon_answered` | The fall begins, and every zone in `zones` changes course. They are now the single zone `zone`, which is one of them. The others are gone from the snapshot, and no slag lands for them. `size` is what the piece really weighs, and it lands at exactly that size. |
+| `beacon_unanswered` | The fall begins with nothing in the beacon's reach that the player has been shown. It stays for the next fall. |
+| `beacon_destroyed` | The slag it called arrives. `slag_landed`, `shield_held` or `shield_failed` for the same `zone` follows. |
 | `weather_forecast` | As calm begins. The fall after this one, `fall`, will have this `weather`. If it is the second fall, nothing announces it, because the first calm has no events, so look in the first snapshot. |
 | `weather_started`, `weather_ended` | As the warning of `fall` begins, and as the calm after it begins. Weather in the last fall of a run has no end event. |
 | `fog_hurt_crew` | Once a second for each crew that acid fog hurts. With `"health":0` the crew is down, as after a blast. |
@@ -189,7 +200,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 
 `cover` is `none` when no shield reached that far, `broken` when one was broken earlier, `setting_up` when one was not ready in time, and `failed` when this slag broke it.
 
-Reasons for `order_refused`: `wrong_step`, `run_over`, `outside_map`, `no_such_crew`, `no_such_pile`, `no_such_shield`, `crew_down`, `crew_not_down`, `not_calm`, `nothing_to_repair`, `not_enough_metal`, `not_enough_rare_metal`, `not_seen`, `no_such_kind`, `no_such_building`, `tile_taken` (by another building, a belt or the pad), `bad_ground` (molten slag, or too steep), `no_deposit` (for a drill), `no_such_belt`, `wrong_goods` (the first building makes nothing that the second takes), `no_route`, `not_now` (no belts in a fall or the salvage), `no_way_there`, `no_such_question` (it is not open), `no_such_answer` and `not_understood`. `not_seen` is for a shield, a building or the bend of a belt on ground nobody has seen. A pile nobody has found gives `no_such_pile`. `no_way_there` comes only with `walk_around`, for a place no crew can walk to. `not_understood` covers an unknown type, a missing field, a fraction or a number that is far too large, and means a bug in the interface.
+Reasons for `order_refused`: `wrong_step`, `run_over`, `outside_map`, `no_such_crew`, `no_such_pile`, `no_such_shield`, `crew_down`, `crew_not_down`, `not_calm`, `nothing_to_repair`, `not_enough_metal`, `not_enough_rare_metal`, `not_seen`, `no_such_kind`, `no_such_building`, `tile_taken` (by another building, a belt or the pad), `bad_ground` (molten slag, or too steep), `no_deposit` (for a drill), `no_such_belt`, `wrong_goods` (the first building makes nothing that the second takes), `no_route`, `not_now` (no belts in a fall or the salvage), `no_way_there`, `no_such_question` (it is not open), `no_such_answer`, `too_late` (for a beacon, slag is falling already or calm has not come yet), `switched_off` (the feature is off) and `not_understood`. `not_seen` is for a shield, a building, a beacon or the bend of a belt on ground nobody has seen. A pile nobody has found gives `no_such_pile`. `no_way_there` comes only with `walk_around`, for a place no crew can walk to. `not_understood` covers an unknown type, a missing field, a fraction or a number that is far too large, and means a bug in the interface.
 
 ## State snapshot
 
@@ -209,7 +220,7 @@ A read-only picture for drawing. It never holds what the player should not know,
 - A shield works when it has health and `step` has reached `ready_at_step`.
 - A crew's `task` is `idle`, `move`, `shelter`, `gather`, `repair_pad`, `repair_shield`, `repair_building` or `repair_belt`. It is there when its position equals its target.
 - A crew also has a `route` while it walks with `walk_around` on, such as `"route":[{"x":7296,"y":9600},{"x":7296,"y":7808}]`. It is the straight lines still ahead, by where each one ends, so draw from the crew through each of them. The last is the target. The field is absent, not empty, when the crew is there and while the rule is off.
-- `zones` holds slag that has not come down yet. Each has the same fields as `zone_forecast`.
+- `zones` holds slag that has not come down yet. Each has the same fields as `zone_forecast`. Once slag is falling, the zone that a beacon called has `radius` 0 and its real size as `likely_size`, because where and how large it lands is no longer in doubt.
 - `piles` holds metal on the ground. `size` is 0 for metal that was there before the first fall. `heat` is the step of cooling, and `heat_percent` falls smoothly from 100 to 0. The next drop in `heat` comes at `cools_at_step`, or never if that is `null`, because the pile is cold or the run is over, and leaves `rare_metal_after_cooling` if nobody gathers before then.
 - `weather` is there only when there is some to tell of, so never while weather is off. It is like `{"kind":"acid_fog","fall":3,"is_here":false,"crew_damage_per_second":3}`. `is_here` turns true as the warning of `fall` begins. A crew outside has its health divided by `crew_damage_per_second` left, in seconds, rounded up.
 
@@ -249,6 +260,22 @@ For a preview under the player's finger, `building_spot(kind, x, y)` on `Slagfal
 - `given_name`, `family_name`, `job`, `reason` and `habit` are numbers from 1 in the lists of `game/text/people.csv`. A `given_name` of 7 is the key `people.given.7`.
 - `hurt_worst` is true while the crew is down, for the one person who was hurt worst.
 - `moments` is what happened to that person, the oldest first, and at most `most_moments` of them. Each has the `fall` it happened in. Its `type` is `hit` for someone who was hit and stayed standing, or `down` for someone who went down and got up again. Skip a `type` you do not know, because more will come, with other fields.
+
+### The beacon
+
+`beacon` is in the snapshot only while beacons are on. This is what it holds:
+
+```json
+{"metal_cost":5,"reach":1500,"hold":5,"standing":{"x":8033,"y":7750,"takes":[3,4],"size":5,"blast_radius":2560,"largest_size":6,"largest_blast_radius":3072,"would_hurt_pad":true}}
+```
+
+- `standing` is `null` when there is no beacon.
+- `takes` holds the zones it calls from where it stands, nearest first. In calm there is no forecast yet, so it takes nothing. If it called nothing, it takes nothing for the rest of the fall either, even if a crew then uncovers a zone.
+- `size` is their forecast sizes added up, and `blast_radius` is that of the one piece they become. `largest_size` and `largest_blast_radius` are the most it can be, worked out from the forecast alone. When the two sizes differ, show both.
+- `would_hurt_pad` says whether a piece of `largest_size` would get through to the pad, with the shields as they are now, counting those that will be ready when the fall begins. Other slag may weaken them first.
+- Once slag is falling, `takes` still holds every zone it called, although only the first is left in `zones`. Both sizes are then what the piece really weighs.
+
+For a preview under the player's finger, `beacon_spot(x, y)` on `SlagfallSim` gives the same fields as `standing` for a beacon that is not placed yet. Its `metal` is what the order would cost now, 0 for a move, and `refused` is the reason it would be refused, or `null`. It changes nothing, and gives an empty `Dictionary` while beacons are off.
 
 ### Goods and belts
 
