@@ -55,9 +55,9 @@ func _cover(new_radius: float) -> void:
 		# A whole ball, so that no gap shows where the land falls away.
 		half.is_hemisphere = false
 		half.height = radius * 2.0
-	_dome = Shapes.shape(half, Color(Palette.SHIELD, 0.22))
+	_dome = Shapes.shape(half, Color(Palette.shown(Palette.SHIELD), 0.22))
 	add_child(_dome)
-	_edge = LandMarking.ring(radius - 0.4, radius, Palette.SHIELD)
+	_edge = LandMarking.ring(radius - 0.4, radius, Palette.shown(Palette.SHIELD))
 	_edge.position.y = HEIGHT
 	add_child(_edge)
 

@@ -20,6 +20,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `paths/` | Which steps the land allows, and the shortest way over it. Nothing uses it yet |
 | `production/` | What buildings make and belts carry, worked out from change to change. Not used by the game yet |
 | `upgrades/` | One improvement and then a choice of two parts, for a crew or a shield. Rules that depend on a number a part can change ask here for it, such as `shield_radius(id)` |
+| `opponents/` | How the hive and rival companies respond to the way the player plays. Nothing uses it yet |
 | `save/` | Writing a run out and reading it back |
 | `messages.rs` | Commands, events and the snapshot |
 

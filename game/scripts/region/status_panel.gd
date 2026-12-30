@@ -56,5 +56,5 @@ func _show_phase(snapshot: Dictionary, seconds_left: int) -> void:
 	_phase.text = tr("screen.phase." + phase).format({"fall": snapshot.fall, "last_fall": snapshot.last_fall,
 			"time": "%d:%02d" % [seconds_left / 60, seconds_left % 60]})
 	_phase.add_theme_color_override("font_color",
-			Palette.DANGER if snapshot.phase in ["warning", "fall"] else Palette.HULL_LIGHT)
+			Palette.shown(Palette.DANGER) if snapshot.phase in ["warning", "fall"] else Palette.HULL_LIGHT)
 	_phase.show()

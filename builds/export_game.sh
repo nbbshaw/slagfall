@@ -26,7 +26,7 @@ if [ -n "${GITHUB_SHA:-}" ]; then
   done
 fi
 
-"$godot" --headless --path game --import
+builds/import_game.sh "$godot"
 
 export_preset() { # preset, file
   echo "::group::$1"
