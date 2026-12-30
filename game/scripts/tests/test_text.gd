@@ -69,8 +69,10 @@ func test_text_size() -> void:
 func test_buttons_can_be_read_out() -> void:
 	_new_paused_run()
 	for button: Button in screen.find_children("*", "Button", true, false):
-		# Arrows and Enter work inside the list, and nowhere else, so that Space stays free for pause.
-		var wanted := Control.FOCUS_ALL if hud.targets.is_ancestor_of(button) else Control.FOCUS_ACCESSIBILITY
+		# Arrows and Enter work in the list and under More, and nowhere else, so that Space stays free for pause.
+		var wanted := Control.FOCUS_ACCESSIBILITY
+		if hud.targets.is_ancestor_of(button) or hud.setup.is_ancestor_of(button):
+			wanted = Control.FOCUS_ALL
 		_check(button.focus_mode == wanted, "a screen reader can reach " + button.name)
 
 
