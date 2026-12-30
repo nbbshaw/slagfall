@@ -9,6 +9,7 @@ use crate::chains::{ChainEvent, ChainOrder, ChainsView};
 use crate::machines::{MachineEvent, MachineOrder, SiteView};
 use crate::people::{PeopleEvent, PersonView};
 use crate::questions::{QuestionEvent, QuestionOrder, QuestionsView};
+use crate::roads::{RoadEvent, RoadOrder, RoadsView};
 use crate::scouting::{ScoutingEvent, ScoutingView};
 use crate::weather::{WeatherEvent, WeatherView};
 
@@ -64,6 +65,8 @@ pub enum Order {
     Chains(ChainOrder),
     #[serde(untagged)]
     Questions(QuestionOrder),
+    #[serde(untagged)]
+    Roads(RoadOrder),
 }
 
 /// One thing that happened, for the game to show or play a sound for.
@@ -259,6 +262,8 @@ pub enum EventKind {
     Chains(ChainEvent),
     #[serde(untagged)]
     Questions(QuestionEvent),
+    #[serde(untagged)]
+    Roads(RoadEvent),
 }
 
 /// Why a shield did not save something.
@@ -350,6 +355,8 @@ pub enum RefusedReason {
     SiteGuarded,
     NoSuchQuestion,
     NoSuchAnswer,
+    NoSuchRoad,
+    NothingToLay,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -375,6 +382,7 @@ pub enum TaskKind {
     BreakSite,
     TurnSite,
     RepairBelt,
+    RepairRoad,
 }
 
 /// How long this calm is, and why.
@@ -442,6 +450,9 @@ pub struct Snapshot {
     /// `None` while questions are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub questions: Option<QuestionsView>,
+    /// `None` while roads are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub roads: Option<RoadsView>,
 }
 
 /// Harm done by slag of size 1. Size 2 does twice as much, and so on.

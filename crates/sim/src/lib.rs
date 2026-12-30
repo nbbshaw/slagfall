@@ -29,6 +29,7 @@ pub mod production;
 mod questions;
 mod random;
 mod replay;
+mod roads;
 mod rules;
 mod salvage;
 mod save;
@@ -62,6 +63,7 @@ pub use questions::{
     QuestionEvent, QuestionOrder, QuestionRules, QuestionsView, VoteRules,
 };
 pub use replay::{RECORDINGS, Replay, platform_check};
+pub use roads::{RoadEvent, RoadOrder, RoadPlan, RoadRules, RoadsView};
 pub use rules::Rules;
 pub use salvage::SalvageRules;
 pub use save::{Land, LoadError};

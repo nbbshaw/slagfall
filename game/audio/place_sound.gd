@@ -19,6 +19,7 @@ const WORK: Dictionary[String, String] = {
 	"repair_shield": "work_repair",
 	"repair_building": "work_repair",
 	"repair_belt": "work_repair",
+	"repair_road": "work_repair",
 	"break_site": "work_gather",
 	"turn_site": "work_repair",
 }

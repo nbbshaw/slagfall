@@ -37,6 +37,7 @@ func _initialize() -> void:
 
 	_expect(sim.belt_route(1, null, null), {}, "there is no route while belts are off")
 	_expect(sim.belt_ends(1), [], "a belt goes nowhere while belts are off")
+	_expect(sim.road_plan(5, 6, 700, 800, null), {}, "there is no road to lay while roads are off")
 
 	var types := []
 	for event: Dictionary in sim.advance(1500):

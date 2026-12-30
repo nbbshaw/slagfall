@@ -18,6 +18,7 @@ const SILENT: Array[String] = [
 	"fog_hurt_crew",  # Comes every second. A loop will cover it before weather is switched on.
 	"site_worked",  # Comes every second. The crew's work is a loop in place_sound.gd.
 	"question_lapsed",  # The same horn sounds at that moment.
+	"road_cut",  # The slag that made the cut is heard landing.
 ]
 ## Heard across the whole map, because the player must not miss them. Others fade with distance.
 const IMPORTANT: Array[String] = [
@@ -162,6 +163,11 @@ static func sound_for(event: Dictionary) -> String:
 		"building_ready":
 			return "shield_ready"
 		"building_repaired":
+			return "shield_repaired"
+		# Stand-ins too.
+		"road_laid":
+			return "shield_placed"
+		"road_repaired":
 			return "shield_repaired"
 		"building_damaged":
 			return "shield_held_medium" if event.health > 0 else "shield_failed"
