@@ -30,31 +30,37 @@ impl PolarIce {
         }
     }
 
-    /// How far a place is from the nearest crack between two plates.
-    fn from_crack(&self, point: [i64; 3]) -> i64 {
+    /// How far a place is from the nearest crack between two plates, up to [`RIDGE`].
+    fn crack_distance(&self, point: [i64; 3]) -> i64 {
         let ways = self.plates.around(point);
         let own = ways
             .into_iter()
             .min_by_key(|&way| square(way))
             .expect("there are always points around");
-        ways.into_iter()
-            .filter(|&way| way != own)
-            .map(|way| {
-                let between = square([0, 1, 2].map(|axis| way[axis] - own[axis]));
-                (square(way) - square(own)) / (2 * (between as u64).isqrt() as i64)
-            })
-            .min()
-            .expect("there are always other points around")
+        let mut nearest = RIDGE;
+        for way in ways {
+            let further = square(way) - square(own);
+            let between = square([0, 1, 2].map(|axis| way[axis] - own[axis]));
+            // The crack is `further / (2 * sqrt(between))` away. Roots are slow, so first leave
+            // out the cracks that are too far to matter, which are nearly all.
+            if between > 0 && further * further < 4 * RIDGE * RIDGE * between {
+                nearest = nearest.min(further / (2 * (between as u64).isqrt() as i64));
+            }
+        }
+        nearest
     }
 }
 
 impl Land for PolarIce {
     fn height(&self, spot: &Spot) -> i64 {
         let sheet = 300 + spot.hills / 3 + spot.bumps / 2;
-        let away = self.from_crack(spot.point);
         let pull = self.pull.at(spot.point);
         let depth = ramp(pull, NOISE_MAX / 9, NOISE_MAX / 3, DEEPEST);
         let rise = ramp(-pull, 0, NOISE_MAX / 6, HIGHEST);
+        if depth == 0 && rise == 0 {
+            return sheet;
+        }
+        let away = self.crack_distance(spot.point);
         sheet - depth + ramp(away, CRACK / 5, CRACK, depth) + rise - ramp(away, 0, RIDGE, rise)
     }
 

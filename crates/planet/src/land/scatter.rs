@@ -25,12 +25,13 @@ impl Scatter {
         std::array::from_fn(|index| {
             let step = [index % 3, index / 3 % 3, index / 9].map(|part| part as i64 - 1);
             let at = [0, 1, 2].map(|axis| cell[axis] + step[axis]);
-            let hash = at
-                .iter()
-                .fold(self.key, |hash, &part| mix(hash ^ part as u64));
+            let place_hash = (at[0] as u64).wrapping_mul(0x8da6_b343_9b1f_2c55)
+                ^ (at[1] as u64).wrapping_mul(0xd816_3841_6a09_e667)
+                ^ (at[2] as u64).wrapping_mul(0xcb1a_b31f_bb67_ae85);
+            let hash = mix(self.key ^ place_hash);
             [0, 1, 2].map(|axis| {
                 let aside = (hash >> (16 * axis)) as i64 & 0xffff;
-                let inside = self.cell / 4 + aside * self.cell / 2 / 0xffff;
+                let inside = self.cell / 4 + (aside * self.cell >> 17);
                 at[axis] * self.cell + inside - place[axis]
             })
         })
