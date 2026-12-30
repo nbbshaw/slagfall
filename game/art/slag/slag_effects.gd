@@ -13,6 +13,7 @@ const MOST_CHUNKS := 40
 ## and impacts that may not flash dim.
 const HUGE := 4
 const LARGE := 3
+const DIM := 0.09
 const SMOKE_SECONDS := 1.5
 const STILL_SECONDS := 1.5
 const HEATS := 4
@@ -66,14 +67,14 @@ func land(at: Vector3, size: int, reach: float) -> void:
 	var bright := _may_flash()
 	var impact := _new_impact(at, size, bright)
 	if reach > 0.0:
-		_add_ring(impact, &"ring" if size <= LARGE else &"huge_ring", reach)
+		var ring := &"ring" if size <= LARGE else &"huge_ring"
+		_add_ring(impact, ring if bright or Motion.reduced else StringName("dim_" + ring), reach)
 	if Motion.reduced:
 		_add_still_smoke(impact, size)
-		return
-	if bright:
+	elif bright:
 		_add_flash(impact, &"flash", size)
-	_add_smoke(impact, size)
-	_add_chunks(impact, size, bright)
+		_add_smoke(impact, size)
+		_add_sparks(impact, size)
 
 
 ## A working shield has burnt up slag that came down at `at`. It bursts where it meets
@@ -83,12 +84,11 @@ func stop(at: Vector3, size: int, shield_at: Vector3, shield_radius: float) -> v
 	var height := sqrt(maxf(shield_radius * shield_radius - aside * aside, 0.0))
 	var bright := _may_flash()
 	var impact := _new_impact(at + Vector3.UP * height, size, bright)
-	_add_ring(impact, &"shield_ring", 2.0 + 2.0 * size)
-	if Motion.reduced:
-		return
+	_add_ring(impact, &"shield_ring" if bright or Motion.reduced else &"dim_shield_ring", 2.0 + 2.0 * size)
 	if bright:
 		_add_flash(impact, &"shield_flash", size)
-	_add_chunks(impact, size, bright)
+		# Up on the dome, close to the camera, sparks look about twice as large.
+		_add_sparks(impact, size, 0.5)
 
 
 ## Draws the snapshot's piles. Crust breaks off each one that is cooler than last time.
@@ -141,9 +141,10 @@ func _add_crater(at: Vector3, size: int) -> void:
 	_craters.multimesh.visible_instance_count = mini(_crater_count, MOST_CRATERS)
 
 
-## A bright impact is one flash. Any other has a thin streak and dark pieces, because
-## zoomed in close, wide streaks and white-hot pieces brighten enough of the screen to
-## count as a flash themselves.
+## A bright impact is one flash. Any other shows only a dim ring, a thin dim streak and
+## what stays on the ground. Those never brighten the screen and darken it again, so any
+## number of them can land together. Smoke and flying pieces would: they cover white-hot
+## metal for a moment.
 func _may_flash() -> bool:
 	return not Motion.reduced and FlashLimit.allow()
 
@@ -153,7 +154,7 @@ func _new_impact(at: Vector3, size: int, bright: bool) -> Node3D:
 	var impact := Node3D.new()
 	impact.position = at
 	_impacts.add_child(impact)
-	var streak := _drawn(_shape(&"streak"))
+	var streak := _drawn(_shape(&"streak" if bright or Motion.reduced else &"dim_streak"))
 	var width := 0.5 + 0.35 * size if bright else (0.5 + 0.35 * mini(size, LARGE)) * DIM_STREAK
 	streak.scale = Vector3(width, 1.0, width)
 	impact.add_child(streak)
@@ -203,21 +204,25 @@ func _add_still_smoke(impact: Node3D, size: int) -> void:
 	impact.add_child(puff)
 
 
+## Rises from the crater's rim, to leave the hot metal in sight.
 func _add_smoke(impact: Node3D, size: int) -> void:
 	var smoke := _particles(&"puff", 3 + size, SMOKE_SECONDS)
 	if smoke == null:
 		return
 	smoke.direction = Vector3.UP
 	smoke.spread = 50.0
-	smoke.initial_velocity_min = 4.0 + 1.5 * size
-	smoke.initial_velocity_max = 6.0 + 3.0 * size
+	smoke.initial_velocity_min = 3.0
+	smoke.initial_velocity_max = 6.0
 	smoke.damping_min = 3.0
 	smoke.damping_max = 4.0
 	smoke.gravity = Vector3.ZERO
-	smoke.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	smoke.emission_sphere_radius = 1.0 + 0.6 * size
-	smoke.scale_amount_min = 1.2 + 0.5 * size
-	smoke.scale_amount_max = 1.8 + 0.8 * size
+	smoke.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	smoke.emission_ring_axis = Vector3.UP
+	smoke.emission_ring_height = 0.0
+	smoke.emission_ring_radius = 1.2 * crater_radius(size)
+	smoke.emission_ring_inner_radius = crater_radius(size)
+	smoke.scale_amount_min = 1.2 + 0.25 * size
+	smoke.scale_amount_max = 1.8 + 0.4 * size
 	var swell := Curve.new()
 	swell.add_point(Vector2(0.0, 0.3))
 	swell.add_point(Vector2(0.3, 1.0))
@@ -227,7 +232,8 @@ func _add_smoke(impact: Node3D, size: int) -> void:
 	smoke.restart()
 
 
-func _add_chunks(impact: Node3D, size: int, bright: bool) -> void:
+## Small, because larger ones brighten the screen again after the flash.
+func _add_sparks(impact: Node3D, size: int, scaled := 1.0) -> void:
 	var chunks := _particles(&"chunk", mini(10 + 8 * size, MOST_CHUNKS), 0.9)
 	if chunks == null:
 		return
@@ -236,13 +242,10 @@ func _add_chunks(impact: Node3D, size: int, bright: bool) -> void:
 	chunks.initial_velocity_min = 8.0 + 2.0 * size
 	chunks.initial_velocity_max = 14.0 + 5.0 * size
 	chunks.gravity = Vector3.DOWN * 40.0
-	chunks.scale_amount_min = 0.5 + 0.1 * size
-	chunks.scale_amount_max = 0.9 + 0.3 * size
+	chunks.scale_amount_min = (0.3 + 0.05 * size) * scaled
+	chunks.scale_amount_max = (0.5 + 0.1 * size) * scaled
 	chunks.angle_max = 360.0
-	if bright:
-		chunks.color_ramp = _cooling_colours()
-	else:
-		chunks.color = Palette.ASH_DARK
+	chunks.color_ramp = _cooling_colours()
 	impact.add_child(chunks)
 	chunks.restart()
 
@@ -261,8 +264,9 @@ func _add_crust(pile: Dictionary) -> void:
 	crust.initial_velocity_min = 5.0
 	crust.initial_velocity_max = 9.0
 	crust.gravity = Vector3.DOWN * 30.0
-	crust.scale_amount_min = 0.7
-	crust.scale_amount_max = 1.2
+	# Small, because many piles that landed together also cool together.
+	crust.scale_amount_min = 0.4
+	crust.scale_amount_max = 0.7
 	crust.angle_max = 360.0
 	crust.color = Palette.slag(pile.heat + 1)
 	_impacts.add_child(crust)
@@ -303,7 +307,11 @@ static func _shape(name: StringName) -> Mesh:
 	if name not in made:
 		match name:
 			&"crater": made[name] = SlagShapes.crater()
-			&"streak": made[name] = SlagShapes.streak()
+			&"streak": made[name] = SlagShapes.streak(Palette.SLAG, Palette.slag(1))
+			&"dim_streak": made[name] = SlagShapes.streak(dimmed(Palette.SLAG), dimmed(Palette.slag(1)))
+			&"dim_ring": made[name] = SlagShapes.ring(dimmed(Palette.SLAG))
+			&"dim_huge_ring": made[name] = SlagShapes.ring(dimmed(Palette.SLAG), 0.03 * LARGE / HUGE)
+			&"dim_shield_ring": made[name] = SlagShapes.ring(dimmed(Palette.shown(Palette.SHIELD)))
 			&"ring": made[name] = SlagShapes.ring(Palette.SLAG)
 			# As wide on the ground as the ring of a large landing.
 			&"huge_ring": made[name] = SlagShapes.ring(Palette.SLAG, 0.03 * LARGE / HUGE)
@@ -313,6 +321,13 @@ static func _shape(name: StringName) -> Mesh:
 			&"flash": made[name] = SlagShapes.flash(Palette.SLAG_CORE)
 			&"shield_flash": made[name] = SlagShapes.flash(Palette.shown(Palette.SHIELD))
 	return made[name]
+
+
+## The colour, no brighter than DIM. A flash is a change of 0.1 or more in brightness, so
+## nothing in this colour can be part of one on darker ground.
+static func dimmed(colour: Color) -> Color:
+	var light := colour.srgb_to_linear()
+	return (light * minf(DIM / light.get_luminance(), 1.0)).linear_to_srgb()
 
 
 static func _slag_model(heat: int) -> Mesh:
