@@ -25,6 +25,8 @@ var _face_materials: Array[ShaderMaterial] = []
 var _face_directions: Array[PackedVector3Array] = []
 var _land := MeshInstance3D.new()
 var _land_material: ShaderMaterial
+## A bare triangle that draws nothing. See `_prepare_land`.
+var _rehearsal := MeshInstance3D.new()
 var _landing_mark := MeshInstance3D.new()
 var _frame := Transform3D.IDENTITY
 
@@ -32,6 +34,7 @@ var _frame := Transform3D.IDENTITY
 func _ready() -> void:
 	_land.hide()
 	add_child(_land)
+	_prepare_land()
 	var pin := CylinderMesh.new()
 	pin.bottom_radius = 0.0
 	pin.top_radius = 0.03
@@ -110,8 +113,38 @@ func focus(frame: Transform3D) -> void:
 	_frame = frame
 
 
+## Draws one unseen triangle the way a region's land is drawn. Preparing the land's shader takes up
+## to a second on a phone, which would otherwise freeze the first zoom. Now it happens while the
+## player waits for the planet.
+func _prepare_land() -> void:
+	var nowhere := PackedVector3Array([Vector3.ZERO, Vector3.ZERO, Vector3.ZERO])
+	var land := {
+		"flat": nowhere, "normals": PackedVector3Array([Vector3.UP, Vector3.UP, Vector3.UP]),
+		"round": PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0, 0]), "indices": PackedInt32Array([0, 1, 2]),
+	}
+	_rehearsal.mesh = _land_mesh(land)
+	_rehearsal.material_override = _make_material(LAND_SHADER, PackedByteArray([0]), 1)
+	add_child(_rehearsal)
+
+
 ## Draws a region's land from PlanetLink, unseen until `shape` lets it appear.
 func show_land(land: Dictionary) -> void:
+	_rehearsal.hide()
+	_land_material = _make_material(LAND_SHADER, land.ground, land.side)
+	var margin: float = land.margin * land.tile_metres
+	_land_material.set_shader_parameter("map_start", Vector2.ONE * -margin)
+	_land_material.set_shader_parameter("coarse_metres", PATTERN_METRES)
+	_land_material.set_shader_parameter("centre", land.centre)
+	_land_material.set_shader_parameter("relief", land.relief)
+	var reach := REGION_METRES / 2.0 + margin
+	_land_material.set_shader_parameter("fade", Vector2(maxf(reach * FADE_FROM, REGION_METRES * 0.53), reach))
+	_land.mesh = _land_mesh(land)
+	_land.material_override = _land_material
+	_land.transform = _frame.translated_local(Vector3(-0.5, 0.0, -0.5) * REGION_METRES)
+	_land.show()
+
+
+func _land_mesh(land: Dictionary) -> ArrayMesh:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = land.flat
@@ -123,19 +156,7 @@ func show_land(land: Dictionary) -> void:
 		Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
 	# The curved shape lies outside the flat shape's box, and Godot would hide it.
 	mesh.custom_aabb = AABB(Vector3(-700.0, -900.0, -700.0), Vector3(1656.0, 1500.0, 1656.0))
-
-	_land_material = _make_material(LAND_SHADER, land.ground, land.side)
-	var margin: float = land.margin * land.tile_metres
-	_land_material.set_shader_parameter("map_start", Vector2.ONE * -margin)
-	_land_material.set_shader_parameter("coarse_metres", PATTERN_METRES)
-	_land_material.set_shader_parameter("centre", land.centre)
-	_land_material.set_shader_parameter("relief", land.relief)
-	var reach := REGION_METRES / 2.0 + margin
-	_land_material.set_shader_parameter("fade", Vector2(maxf(reach * FADE_FROM, REGION_METRES * 0.53), reach))
-	_land.mesh = mesh
-	_land.material_override = _land_material
-	_land.transform = _frame.translated_local(Vector3(-0.5, 0.0, -0.5) * REGION_METRES)
-	_land.show()
+	return mesh
 
 
 func drop_land() -> void:
