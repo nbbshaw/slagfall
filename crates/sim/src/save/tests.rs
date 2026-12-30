@@ -9,13 +9,21 @@ const BUILD: &str = "test";
 
 fn load(text: &str) -> Result<Sim, LoadError> {
     Sim::load(text, BUILD).map(|(sim, land)| {
-        assert_eq!(land, Land::Flat);
+        assert_eq!(land, land_of(&sim));
         sim
     })
 }
 
+fn land_of(sim: &Sim) -> Land {
+    if *sim.region() == Region::flat() {
+        Land::Flat
+    } else {
+        Land::Generated
+    }
+}
+
 fn reload(sim: &Sim) -> Sim {
-    load(&sim.save(BUILD, Land::Flat)).unwrap_or_else(|why| panic!("step {}: {why}", sim.step()))
+    load(&sim.save(BUILD, land_of(sim))).unwrap_or_else(|why| panic!("step {}: {why}", sim.step()))
 }
 
 fn recordings() -> impl Iterator<Item = Replay> {
@@ -25,8 +33,7 @@ fn recordings() -> impl Iterator<Item = Replay> {
 }
 
 fn start() -> Sim {
-    let Replay { seed, rules, .. } = recordings().next().unwrap();
-    Sim::new(seed.cast_unsigned(), rules, Region::flat()).unwrap()
+    recordings().next().unwrap().start().unwrap()
 }
 
 /// Between them, the recordings have every kind of order and event. Saving before each order and
@@ -43,8 +50,7 @@ fn a_run_reloaded_at_every_step_is_the_same_run() {
             assert_eq!(Some((sim.checksum(), events)), original.next());
         };
 
-        let seed = replay.seed.cast_unsigned();
-        let mut sim = Sim::new(seed, replay.rules.clone(), Region::flat()).unwrap();
+        let mut sim = replay.start().unwrap();
         same(&sim, Vec::new());
         let mut commands = replay.commands.iter().peekable();
         loop {
@@ -102,6 +108,23 @@ fn other_builds_versions_and_land_are_told_apart_from_damage() {
     assert!(other(
         load(&with_header(&unknown.to_string(), BUILD)).map(|_| ())
     ));
+}
+
+#[test]
+fn a_crew_on_its_way_to_where_no_way_leads_is_refused() {
+    let find = |(name, _): &&(&str, &str)| *name == "walk_around.json";
+    let (_, text) = RECORDINGS.iter().find(find).unwrap();
+    let replay = Replay::from_json(text).unwrap();
+    let mut sim = replay.start().unwrap();
+    sim.command(&replay.commands[0]);
+    let mut save = body(&sim);
+    assert!(load(&with_header(&save.to_string(), BUILD)).is_ok());
+
+    // A ledge that nobody can climb.
+    save["crews"]["state"][0]["target"] = serde_json::json!({ "x": 10_112, "y": 9600 });
+    let refused = load(&with_header(&save.to_string(), BUILD));
+    let why = "the save makes no sense: where a crew is going";
+    assert_eq!(refused, Err(LoadError::Damaged(why.into())));
 }
 
 /// Changes numbers in good saves and gives them a good checksum. Each must be refused or be
@@ -174,7 +197,7 @@ fn a_save_with_impossible_warnings_about_fog_is_refused() {
 }
 
 fn body(sim: &Sim) -> Value {
-    let text = sim.save(BUILD, Land::Flat);
+    let text = sim.save(BUILD, land_of(sim));
     serde_json::from_str(text.split_once('\n').unwrap().1).unwrap()
 }
 
