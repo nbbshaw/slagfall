@@ -31,7 +31,8 @@ fn cover_is_weak_and_among_the_fungus() {
         risk.sort_unstable();
         let tenth = &risk[..risk.len() / 10];
         let safest = tenth.iter().map(|&risk| usize::from(risk)).sum::<usize>() / tenth.len();
-        // Nearer the edge, some tiles are of a neighbour's kind.
+        // Nearer the edge, some tiles are of a neighbour's kind, and bare ones there would say
+        // nothing about the forest.
         let own = MIXED_EDGE..REGION_SIZE - MIXED_EDGE;
         let (mut covered, mut bare) = (0, 0);
         for (index, reached) in reachable(region).into_iter().enumerate() {
