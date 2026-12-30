@@ -18,6 +18,7 @@ theme_override_constants/separation = 4
 [node name="ReportTitle" type="Label" parent="Lines/Head"]
 unique_name_in_owner = true
 layout_mode = 2
+accessibility_live = 1
 size_flags_horizontal = 3
 autowrap_mode = 3
 theme_type_variation = &"TitleLabel"
@@ -51,6 +52,7 @@ autowrap_mode = 3
 [node name="ReportText" type="Label" parent="Lines/ReportScroll/Words"]
 unique_name_in_owner = true
 layout_mode = 2
+accessibility_live = 1
 autowrap_mode = 3
 
 [node name="StoryBelow" type="Label" parent="Lines/ReportScroll/Words"]

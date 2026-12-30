@@ -76,6 +76,20 @@ func test_buttons_can_be_read_out() -> void:
 		_check(button.focus_mode == wanted, "a screen reader can reach " + button.name)
 
 
+func test_messages_are_read_out_once() -> void:
+	_new_paused_run()
+	var parts := ["Notice", "ReportTitle", "ReportText"]
+	for part: String in parts:
+		_check(_control(part).accessibility_live == AccessibilityServer.LIVE_POLITE, "a screen reader says the " + part)
+	hud.targets.open()
+	_check(_control("ListMessage").accessibility_live == AccessibilityServer.LIVE_POLITE, "the open list says its messages")
+	for part: String in parts:
+		_check(_control(part).accessibility_live == AccessibilityServer.LIVE_OFF, "nothing says the %s as well" % part)
+	hud.targets.close()
+	for part: String in parts:
+		_check(_control(part).accessibility_live == AccessibilityServer.LIVE_POLITE, "the %s is said again" % part)
+
+
 func test_keys_can_be_changed() -> void:
 	_new_paused_run()
 	var old := InputMap.action_get_events("pause")
