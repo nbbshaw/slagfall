@@ -21,14 +21,14 @@ The download appears in `dist/downloads/`. Both scripts list the other platforms
 
 ## Automatic builds
 
-Every pull request runs [builds.yml](../.github/workflows/builds.yml), and so does `main`. When merges come quickly, `main` skips to the newest commit, so not every commit there has downloads. The steps are:
+`main` runs [builds.yml](../.github/workflows/builds.yml) after merges, and a pull request runs it only with the label `full build`. When merges come quickly, `main` skips to the newest commit, so not every commit there has downloads. The steps are:
 
 1. Build the Rust library for each system.
 2. Export the game for Windows and Linux on ARM and x86, and for Android.
 3. Start each exported game on its own system. Check that the Rust library runs and the simulation gives the checksum in `crates/sim/tests/platform_check.json`. Android uses an emulator, which also runs the planet tests.
 4. Offer one download for each system at the bottom of the run's page. Phones need `Slagfall-android-arm64.apk`.
 
-[apple.yml](../.github/workflows/apple.yml) does the same for Mac, and compiles the iPhone code. It runs on every merge to `main`, and on pull requests that change the builds. It does not block a merge, because hosted Macs are often busy.
+[apple.yml](../.github/workflows/apple.yml) does the same for Mac, and compiles the iPhone code. It runs at the same times. `CI passed` does not wait for it, because hosted Macs are often busy, so check it separately before handing out a build.
 
 Downloads from `main` last 30 days. You must be signed in to GitHub to get them.
 
@@ -42,9 +42,18 @@ Publishing makes the tag `playtest-N`. GitHub may refuse that when the workflow 
 
 Android installs a newer build over the old one, and keeps the saves, only if both have the same key. Phone apps from `main` are signed with one lasting test key. It is only for test builds, never for a public release.
 
-- The key is the secret `ANDROID_TEST_KEY` in the GitHub environment `android-test-key`, which only `main` may use. Pull requests cannot read it, whatever they change, and keep a throwaway key. Without the secret, `main` does too.
-- [sign_trial.yml](../.github/workflows/sign_trial.yml) signs the app of a pull request's passed checks, for a trial that is not merged. Start it by hand on `main` with the run's number.
+- The key is the secret `ANDROID_TEST_KEY` in the GitHub environment `android-test-key`, which must be limited to `main`. Pull requests then cannot read it, whatever they change, and keep a throwaway key. Without the secret, `main` does too.
+- [sign_trial.yml](../.github/workflows/sign_trial.yml) signs the app of a pull request's passed checks, for a trial that is not merged. The pull request needs the label `full build`, because only a full run makes an app. Start it by hand on `main` with the run's number.
 - [make_test_key.ps1](make_test_key.ps1) makes the key on Windows. The owner of the repository keeps the file. If it is lost, make a new one and remove the app from the phone once.
+
+To set it up, the owner of the repository does this, in this order. GitHub makes the environment without a limit when `main` first uses it, and a key added before the limit could be read from any branch.
+
+1. In the repository's Settings, open Environments and then `android-test-key`. Create it if it is missing.
+2. Under "Deployment branches and tags", choose "Selected branches and tags" and add `main` as the only rule.
+3. Run `make_test_key.ps1` in PowerShell. It saves the key file and copies the secret.
+4. In the same environment, add an environment secret named `ANDROID_TEST_KEY` and paste. Never add it as a repository secret, because every branch could read that.
+
+Afterwards, the job "Offer the downloads" on `main` must show a certificate, not "No lasting key here".
 
 ## Repeatable builds
 

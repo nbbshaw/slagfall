@@ -211,6 +211,8 @@ func _on_started(run_seed: int) -> void:
 		_ground.show_land(RegionLand.new(_sim.region(), Vector2i(pad.x, pad.y)))
 	_camera.go_to(Ground.to_world(pad.x, pad.y))
 	_region.clear()
+	if Looks.land and Looks.models:
+		_region.light(_ground, $Sun)
 	_features.clear()
 	_sound.clear()
 	_places.clear()

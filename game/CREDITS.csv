@@ -3,11 +3,10 @@ art/palette*,Slagfall palette,Slagfall contributors,https://github.com/nbbshaw/s
 art/slag/lump*,Slag lumps,Slagfall contributors,"Built with Blender by a script that Claude Code wrote, art-source/models: https://github.com/nbbshaw/slagfall",CC0-1.0,yes
 art/slag/*,"Slag landing, crater and cooling effects",Slagfall contributors,"Written with Claude, https://github.com/nbbshaw/slagfall",MPL-2.0,yes
 art/weather/*,Look of the weather,Slagfall contributors,"Written with Claude, https://github.com/nbbshaw/slagfall",MPL-2.0,yes
-art/crews/crew*,Crew figures,Slagfall contributors,Built by a script that Claude Code wrote: https://github.com/nbbshaw/slagfall,CC0-1.0,yes
-art/crews/landing_pad_low.glb,Low landing pad,Slagfall contributors,Built by a script that Claude Code wrote: https://github.com/nbbshaw/slagfall,CC0-1.0,yes
+art/crews/crew*,Crew figures,Slagfall contributors,"Built with Blender by a script that Claude Code wrote, art-source/models: https://github.com/nbbshaw/slagfall",CC0-1.0,yes
+art/crews/landing_pad_low.glb,Low landing pad,Slagfall contributors,"Built with Blender by a script that Claude Code wrote, art-source/models: https://github.com/nbbshaw/slagfall",CC0-1.0,yes
 art/crews/truck.glb,"Truck from Space Base Bits, repainted",Kay Lousberg,https://kaylousberg.itch.io/space-base-bits,CC0-1.0,no
 art/kaykit/*,"Space Base Bits, repainted",Kay Lousberg,https://kaylousberg.itch.io/space-base-bits,CC0-1.0,no
-art/kenney/*,"Space Kit, repainted",Kenney,https://kenney.nl/assets/space-kit,CC0-1.0,no
 art/quaternius/*,"Sci-Fi Essentials Kit, repainted",Quaternius,https://quaternius.com/packs/scifiessentialskit.html,CC0-1.0,no
 art/surface/*,Surface and material of the models,Slagfall contributors,"Drawn by a script and written with Claude, art-source/models/surface.py: https://github.com/nbbshaw/slagfall",CC0-1.0,yes
 art/terrain/[gl]*,"Ground materials, shadows and glow",Slagfall contributors,"Written with Claude, https://github.com/nbbshaw/slagfall",MPL-2.0,yes

@@ -13,6 +13,9 @@ var radius := 0.0
 
 var label := MapLabel.new("", 12.0)
 
+## The post in the middle.
+var stand: MeshInstance3D
+
 var _dome: MeshInstance3D
 var _edge: MeshInstance3D
 var _parts := UpgradeParts.new()
@@ -24,7 +27,7 @@ func _init(shield: Dictionary) -> void:
 	post.top_radius = 0.8
 	post.bottom_radius = POST
 	post.height = 4.0
-	var stand := Shapes.shape(post, Palette.HULL, true)
+	stand = Shapes.shape(post, Palette.HULL, true)
 	stand.position.y = post.height / 2.0
 	add_child(stand)
 	add_child(_parts)

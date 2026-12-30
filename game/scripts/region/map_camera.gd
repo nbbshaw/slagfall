@@ -13,7 +13,9 @@ signal let_go
 
 const MOUSE := -1
 const PITCH := deg_to_rad(-55.0)
-const MIN_DISTANCE := 40.0
+## Close enough to see people, and still above the top of a shield. Slag that lands stays
+## within the flash limit from here. Measure that again before going closer.
+const MIN_DISTANCE := 24.0
 const MAX_DISTANCE := 360.0
 const START_DISTANCE := 180.0
 const WHEEL_ZOOM := 0.88
