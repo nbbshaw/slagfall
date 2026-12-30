@@ -49,7 +49,7 @@ Android installs a newer build over the old one, and keeps the saves, only if bo
 To set it up, the owner of the repository does this, in this order. GitHub makes the environment without a limit when `main` first uses it, and a key added before the limit could be read from any branch.
 
 1. In the repository's Settings, open Environments and then `android-test-key`. Create it if it is missing.
-2. Under "Deployment branches", choose "Selected branches and tags" and add `main` as the only rule.
+2. Under "Deployment branches and tags", choose "Selected branches and tags" and add `main` as the only rule.
 3. Run `make_test_key.ps1` in PowerShell. It saves the key file and copies the secret.
 4. In the same environment, add an environment secret named `ANDROID_TEST_KEY` and paste. Never add it as a repository secret, because every branch could read that.
 
