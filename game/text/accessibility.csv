@@ -74,6 +74,9 @@ accessibility.setting.friendly_colours.off,,Colour-blind friendly colours: off,S
 accessibility.setting.less_motion,,Less movement and flashing,Switch. A screen reader reads this and says itself whether it is on.
 accessibility.setting.less_motion.on,,Less movement and flashing: on,Switch.
 accessibility.setting.less_motion.off,,Less movement and flashing: off,Switch.
+accessibility.setting.slow_at_warning,,Slow to 1x when a warning starts,Switch. A screen reader reads this and says itself whether it is on.
+accessibility.setting.slow_at_warning.on,,Slow to 1x when a warning starts: on,Switch.
+accessibility.setting.slow_at_warning.off,,Slow to 1x when a warning starts: off,Switch.
 accessibility.setting.pause_at_warning,,Pause when a warning starts,Switch. A screen reader reads this and says itself whether it is on.
 accessibility.setting.pause_at_warning.on,,Pause when a warning starts: on,Switch.
 accessibility.setting.pause_at_warning.off,,Pause when a warning starts: off,Switch.

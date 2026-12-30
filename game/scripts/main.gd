@@ -11,12 +11,12 @@ const SCREENS: Dictionary[StringName, String] = {
 const SETTINGS := "res://scenes/menu/settings_screen.tscn"
 
 ## Whether the game starts on the menu, and a run has buttons for the menu and the settings.
-## Off for the first playtests, which judge the falls alone.
-static var with_menu := false
+static var with_menu := true
 
 var screen: Node
 var settings: SettingsScreen
 var frame_saver := FrameSaver.new()
+var map_sharpness := MapSharpness.new()
 
 var _menu_music: ThemeMusic
 
@@ -27,6 +27,11 @@ func _ready() -> void:
 	KeyPanel.apply_saved(get_tree())
 	frame_saver.is_still = _is_still
 	add_child(frame_saver)
+	map_sharpness.is_playing = func() -> bool: return screen is RegionScreen and not _is_still()
+	map_sharpness.changed.connect(func(sharpness: float) -> void: screen.get_node("PlayLog").note_map_sharpness(sharpness))
+	add_child(map_sharpness)
+	if Looks.land and with_menu:
+		add_child(ShaderRehearsal.new())
 	show_screen(&"menu" if with_menu else &"region")
 
 

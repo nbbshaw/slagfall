@@ -220,7 +220,7 @@ Reasons for `order_refused`: `wrong_step`, `run_over`, `outside_map`, `no_such_c
 A read-only picture for drawing. It never holds what the player should not know, such as where slag will really land. This example shows one crew, zone and pile of several.
 
 ```json
-{"seed":"-2453","step":2100,"map_size":16384,"phase":"fall","fall":1,"last_fall":3,"phase_ends_at_step":2250,"calm":null,"outcome":null,"metal":315,"rare_metal":0,"rare_metal_gathered":0,"shield_metal_cost":20,"shield_rare_metal_cost":10,"treatment_cost":5,"repair_metal_per_second":1,"repair_health_per_second":2,"damage_per_size":{"pad":15,"shield":30,"crew":50,"shield_by_blast":0},"pad":{"x":8320,"y":8320,"radius":640,"health":150,"max_health":150},"shields":[{"id":1,"x":8620,"y":8120,"radius":1024,"health":30,"max_health":90,"ready_at_step":1750}],"crews":[{"id":1,"name":"Anvil","x":13580,"y":11606,"target_x":13580,"target_y":11606,"task":"gather","can_be_treated":false,"health":100,"max_health":100}],"zones":[{"zone":1,"x":8815,"y":9526,"radius":768,"likely_size":3,"blast_radius":1536}],"piles":[{"id":12,"x":7649,"y":4118,"size":1,"metal":10,"rare_metal":9,"heat":3,"heat_percent":95,"cools_at_step":2267,"rare_metal_after_cooling":6}]}
+{"seed":"-2453","step":2100,"map_size":16384,"phase":"fall","fall":1,"last_fall":3,"phase_ends_at_step":2250,"calm":null,"outcome":null,"metal":315,"rare_metal":0,"rare_metal_gathered":0,"shield_metal_cost":20,"shield_rare_metal_cost":10,"treatment_cost":5,"repair_metal_per_second":1,"repair_health_per_second":2,"damage_per_size":{"pad":15,"shield":30,"crew":50,"shield_by_blast":0},"pad":{"x":8320,"y":8320,"radius":640,"health":150,"max_health":150},"shields":[{"id":1,"x":8620,"y":8120,"radius":1024,"health":30,"max_health":90,"ready_at_step":1750}],"crews":[{"id":1,"name":"Flint","x":13580,"y":11606,"target_x":13580,"target_y":11606,"task":"gather","can_be_treated":false,"health":100,"max_health":100}],"zones":[{"zone":1,"x":8815,"y":9526,"radius":768,"likely_size":3,"blast_radius":1536}],"piles":[{"id":12,"x":7649,"y":4118,"size":1,"metal":10,"rare_metal":9,"heat":3,"heat_percent":95,"cools_at_step":2267,"rare_metal_after_cooling":6}]}
 ```
 
 - `seed` is a signed 64-bit number, the same one Godot passed in. It is text because some JSON readers round large numbers. The simulation and Planet use the same 64 bits as an unsigned number.
@@ -315,7 +315,7 @@ While the player drags a belt, `belt_route(from, to, bend)` on `SlagfallSim` giv
 
 - `open` is `null` when nothing waits. In the vote, each rule has the `answer` that chooses it, the `crew` that proposes it, and what the next shield and a treatment would cost under it. For the audit it is `{"question":"audit","stake_metal":60,"first_fall":4,"last_fall":5}`.
 - `house_rule` is the name of the chosen rule, or `null`. The prices elsewhere in the snapshot already follow it.
-- `audit` is `null`, `{"state":"running","first_fall":4,"last_fall":5}` or `{"state":"prize_waiting"}`. While the prize waits, `shield_rare_metal_cost` is 0.
+- `audit` is `null`, `{"state":"running","first_fall":4,"last_fall":5}` or `{"state":"prize_waiting"}`. While the prize waits, `shield_rare_metal_cost` is 0. If the pad is lost during an audit, the run ends without an `audit_failed`, and the last snapshot still says `running`.
 
 The game does not stop for a question, so the interface may leave one out, for example in a player's first run.
 

@@ -11,7 +11,7 @@ const BUTTONS: Dictionary[StringName, StringName] = {
 	&"pause": &"Pause", &"speed_1": &"Speed1", &"speed_2": &"Speed2", &"speed_4": &"Speed4",
 	&"more": &"More", &"start_run": &"Start", &"report": &"ReportButton", &"shelter": &"Shelter",
 	&"treat": &"Treat", &"repair_pad": &"RepairPad", &"repair_shield": &"RepairShield",
-	&"build_shield": &"BuildShield", &"cancel": &"Cancel", &"map_list": &"OpenList",
+	&"build_shield": &"BuildShield", &"cancel": &"Cancel", &"map_list": &"OpenList", &"question": &"Stake",
 }
 
 @export var sim: SimLink
@@ -58,6 +58,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_start_run()
 	elif event.is_action_pressed(&"report"):
 		_press_report()
+	elif event.is_action_pressed(&"question"):
+		_go_to_question()
 	elif event.is_action_pressed(&"report_up"):
 		hud.report.scroll(-REPORT_PAGE)
 	elif event.is_action_pressed(&"report_down"):
@@ -125,6 +127,13 @@ func _press_list() -> void:
 		hud.targets.open()
 	else:
 		hud.notice.show_notice(tr("screen.pause.nothing_runs"))
+
+
+func _go_to_question() -> void:
+	if hud.question.has_question():
+		hud.question.focus_first()
+	elif sim.snapshot().has("questions"):
+		hud.notice.show_notice(tr("questions.none"))
 
 
 func _key_of(action: StringName) -> String:

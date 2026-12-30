@@ -4,15 +4,12 @@ class_name AccessOptions
 
 ## Offers a list of everything that can be chosen on the map.
 static var map_list := false
+## Goes back to 1x when a warning starts, because its first seconds count the most. On at first.
+static var slow_at_warning := true
 ## Pauses when a warning starts, so that there is time to read and plan.
 static var pause_at_warning := false
 ## Pauses when the report of a fall opens, so that nothing cools while the player reads.
 static var pause_at_report := false
-
-
-## A screen reader cannot use the map, so the list is always there for one.
-static func wants_map_list() -> bool:
-	return map_list or has_screen_reader()
 
 
 static func has_screen_reader() -> bool:

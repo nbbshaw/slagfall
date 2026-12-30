@@ -9,7 +9,7 @@ extends Node
 
 const FOLDER := "res://audio/music"
 ## How long the old track takes to give way. Danger comes in fast, and calm comes back slowly.
-const FADE_SECONDS: Dictionary[String, float] = {"calm": 4.0, "warning": 2.0, "fall": 1.0, "": 1.5}
+const FADE_SECONDS: Dictionary[String, float] = {"calm": 4.0, "warning": 2.0, "fall": 1.0, "salvage": 2.0, "": 1.5}
 ## How loud the music is while something important is heard, which is 6 dB down.
 const DIPPED := 0.5
 const DIP_SECONDS := 2.0
@@ -18,7 +18,7 @@ const DIP_UP := 1.0
 ## A calm track with less than this left does not come back for another calm.
 const WORTH_RESUMING := 20.0
 
-## The kind of music now: "calm", "warning" or "fall", or "" for none.
+## The kind of music now: "calm", "warning", "fall" or "salvage", or "" for none.
 var kind := ""
 ## The file that plays now, such as "calm_3", or "" for none.
 var track := ""
@@ -35,6 +35,7 @@ var _calms_left: Array[String] = []
 ## The calm track to go on with, or "" for the next one, and the second it stopped at.
 var _calm := ""
 var _calm_at := 0.0
+var _last_calm := ""
 ## The file loaded ahead of its turn, or "".
 var _prepared := ""
 var _dip := 1.0
@@ -117,6 +118,7 @@ func _next_calm() -> String:
 		if _calms_left.is_empty():
 			_calms_left = _shuffled()
 		_calm = _calms_left.pop_front()
+		_last_calm = _calm
 		_calm_at = 0.0
 	return _calm
 
@@ -125,7 +127,7 @@ func _next_calm() -> String:
 func _shuffled() -> Array[String]:
 	var order := _calms.duplicate()
 	order.shuffle()
-	if order.size() > 1 and order[0] == track:
+	if order.size() > 1 and order[0] == _last_calm:
 		order.append(order.pop_front())
 	return order
 

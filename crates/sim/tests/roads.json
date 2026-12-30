@@ -1,7 +1,7 @@
 {
   "seed": 2,
   "steps": 560,
-  "checksum": "759560afaf2ed33f",
+  "checksum": "dee4537ea1cada07",
   "rules": {
     "phases": {
       "calm_seconds": [30],
@@ -66,17 +66,17 @@
       "walk_around": true,
       "start": [
         {
-          "name": "Anvil",
+          "name": "Flint",
           "x": -768,
           "y": 0
         },
         {
-          "name": "Bellows",
+          "name": "Ember",
           "x": 0,
           "y": -768
         },
         {
-          "name": "Crucible",
+          "name": "Rook",
           "x": 768,
           "y": 0
         }
