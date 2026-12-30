@@ -16,6 +16,7 @@ func _initialize() -> void:
 	_check_saves(sound)
 	_check_every_file_is_used(sound)
 	_check_music(sound)
+	await _check_themes(sound)
 	_check_refusal_keeps_the_horn(sound)
 	await _check_voices(sound)
 	sound.queue_free()
@@ -92,6 +93,32 @@ func _check_music(sound: GameSound) -> void:
 	_check(sound.layer_target("pulse") > 0.0, "a calm with a weak pad is not")
 	sound.follow(snapshot.merged({"outcome": "pad_lost"}, true))
 	_check(sound.layer_target("calm") == 0.0, "the music stops when the pad is lost")
+
+
+## The themes and the layers of a run take turns, and an ending plays once.
+func _check_themes(sound: GameSound) -> void:
+	var themes := sound._themes
+	var snapshot := {"step": 9, "phase": "salvage", "phase_ends_at_step": 9, "outcome": null, "pad": {"health": 100, "max_health": 100}}
+	_check(themes._players.menu.stream.loop, "the menu music loops")
+	sound.play_menu()
+	_check(themes._players.menu.playing, "the menu has music")
+	for layer in GameSound.LAYERS:
+		_check(sound.layer_target(layer) == 0.0, "the %s layer is silent in the menu" % layer)
+	sound.clear()
+	_check(themes.current().is_empty() and sound.layer_target("calm") == 1.0, "a new run swaps the menu music for the calm")
+	for outcome: String in ThemeMusic.ENDINGS:
+		var theme := ThemeMusic.ENDINGS[outcome]
+		sound.clear()
+		sound.play_event({"step": 9, "type": "run_ended", "outcome": outcome, "fall": 5, "rare_metal": 0, "rare_metal_gathered": 0})
+		for time in 2:
+			sound.follow(snapshot.merged({"outcome": outcome}, true))
+		_check(themes.current() == theme and themes._players[theme].playing, "%s plays the %s music" % [outcome, theme])
+		_check(not themes._players[theme].stream.loop, "the %s music plays once" % theme)
+		_check(sound.layer_target("calm") == 0.0, "the calm layer makes way for the %s music" % theme)
+	sound.clear()
+	await create_timer(GameSound.FADE_SECONDS + 0.5).timeout
+	for theme in themes._players:
+		_check(not themes._players[theme].playing, "the %s music has faded out" % theme)
 
 
 func _check_refusal_keeps_the_horn(sound: GameSound) -> void:
