@@ -9,7 +9,7 @@ signal notice_wanted(text: String)
 ## What this message asks for can no longer be done, because the choice is gone.
 signal notice_outdated(text: String)
 
-enum Choice { NOTHING, CREW, SHIELD, NEW_SHIELD }
+enum Choice { NOTHING, CREW, SHIELD, NEW_SHIELD, PLACE, THING }
 
 ## How close a tap must be to the edge of something to mean it, in layout units.
 const REACH := 32.0
@@ -25,6 +25,13 @@ var choice := Choice.NOTHING
 var chosen := 0
 ## How fast the simulation counts, for telling times in seconds.
 var steps_per_second := 1
+## Gives the things of every feature that can be chosen.
+var feature_things := func() -> Array[Dictionary]: return []
+## The feature that the next chosen place is for.
+var placing: RegionFeature
+
+## The feature that the chosen thing belongs to.
+var _thing_of: RegionFeature
 
 var _snapshot := {}
 ## The chosen crew has been given an order since it was chosen.
@@ -39,6 +46,9 @@ func update(snapshot: Dictionary) -> void:
 	if choice == Choice.CREW and _find(snapshot.crews, chosen).is_empty():
 		clear()
 	elif choice == Choice.SHIELD and _find(snapshot.shields, chosen).is_empty():
+		clear()
+	elif choice == Choice.THING and not feature_things.call().any(
+			func(thing: Dictionary) -> bool: return thing.feature == _thing_of and thing.id == chosen):
 		clear()
 
 
@@ -105,6 +115,26 @@ func toggle_new_shield() -> void:
 	_give_hint(tr("screen.shield.tap_to_build"))
 
 
+## The next places that are chosen are for this feature, until `clear`. Again, it stops.
+func place_with(feature: RegionFeature, hint: String) -> void:
+	if placing == feature:
+		clear()
+		return
+	_choose(Choice.PLACE, 0, feature)
+	_give_hint(hint)
+
+
+## Chooses a thing of a feature, until something else is chosen or it is gone.
+func choose_thing(feature: RegionFeature, id: int, hint: String) -> void:
+	_choose(Choice.THING, id, feature)
+	_give_hint(hint)
+
+
+## The chosen thing of this feature, or 0.
+func chosen_thing(feature: RegionFeature) -> int:
+	return chosen if choice == Choice.THING and _thing_of == feature else 0
+
+
 func shelter() -> void:
 	_order_crew({"type": "shelter_crew"})
 
@@ -149,14 +179,17 @@ func tap(point: Vector3, to_screen: Callable) -> bool:
 			target = _tapped_with_shield(tapped, to_screen)
 		Choice.CREW:
 			target = _tapped_with_crew(at, tapped, to_screen)
-		Choice.NOTHING:
+		Choice.NOTHING, Choice.THING:
 			target = _tapped_with_nothing(at, tapped, to_screen)
+		Choice.PLACE:
+			target = {"kind": "place", "id": 0, "x": at.x, "y": at.y,
+					"thing": _nearest(feature_things.call(), tapped, to_screen, REACH)}
 	return pick(target if not target.is_empty() else {"kind": "place", "id": 0, "x": at.x, "y": at.y})
 
 
 ## Chooses a thing or a place, or gives the order it stands for, depending on what is chosen
 ## already. A target has an `x`, a `y`, an `id`, and a `kind`, which is pad, crew, shield,
-## pile, zone or place. Returns false when it chose or ordered nothing.
+## pile, zone, place, or belongs to its `feature`. Returns false when it chose or ordered nothing.
 func pick(target: Dictionary) -> bool:
 	if _snapshot.is_empty():
 		return false
@@ -164,10 +197,18 @@ func pick(target: Dictionary) -> bool:
 		Choice.NEW_SHIELD:
 			clear()
 			_give({"type": "build_shield", "x": target.x, "y": target.y})
+		Choice.PLACE:
+			var thing: Dictionary = target if target.has("feature") else target.get("thing", {})
+			placing.place(Vector2i(target.x, target.y), thing)
 		Choice.SHIELD:
 			_pick_with_shield(target)
 		Choice.CREW:
 			_pick_with_crew(target)
+		Choice.THING:
+			# A press beside it lets it go.
+			var was := chosen
+			if not _pick_with_nothing(target) and chosen == was:
+				clear()
 		_:
 			return _pick_with_nothing(target)
 	return true
@@ -196,7 +237,11 @@ func _pick_with_crew(target: Dictionary) -> void:
 		"crew":
 			toggle_crew(target.id)
 		_:
-			_order_crew({"type": "move_crew", "x": target.x, "y": target.y})
+			if _pick_from_feature(target):
+				# Its order may have come from the crew, which can now be let go.
+				_ordered = true
+			else:
+				_order_crew({"type": "move_crew", "x": target.x, "y": target.y})
 
 
 func _pick_with_nothing(target: Dictionary) -> bool:
@@ -210,8 +255,12 @@ func _pick_with_nothing(target: Dictionary) -> bool:
 			var pile := _find(_snapshot.piles, target.id)
 			notice_wanted.emit(tr("screen.refused.no_such_pile") if pile.is_empty() else _describe(pile))
 		_:
-			return false
+			return _pick_from_feature(target)
 	return true
+
+
+func _pick_from_feature(target: Dictionary) -> bool:
+	return target.has("feature") and (target.feature as RegionFeature).pick(target, chosen_crew())
 
 
 func _tapped_with_shield(tapped: Vector2, to_screen: Callable) -> Dictionary:
@@ -229,14 +278,15 @@ func _tapped_with_crew(at: Vector2i, tapped: Vector2, to_screen: Callable) -> Di
 	var shield := _nearest(_snapshot.shields, tapped, to_screen, ORDER_REACH)
 	var others := _crews_in_sight().filter(func(crew: Dictionary) -> bool: return crew.id != chosen)
 	var other := _nearest(others, tapped, to_screen, ORDER_REACH)
-	if _is_at(other, pile) or _is_at(other, shield):
+	var thing := _nearest(feature_things.call(), tapped, to_screen, ORDER_REACH)
+	if _is_at(other, pile) or _is_at(other, shield) or _is_at(other, thing):
 		other = {}
 	var pad: Dictionary = _snapshot.pad
 	var on_pad: bool = Vector2(at.x - pad.x, at.y - pad.y).length() <= pad.radius
 	var danger: bool = _snapshot.phase in ["warning", "fall"]
 	if on_pad and (danger or pile.is_empty()):
 		return _target("pad", pad)
-	var target := _nearest_target(pile, shield, other, tapped, to_screen)
+	var target := _nearest_target(pile, shield, thing, other, tapped, to_screen)
 	if not target.is_empty() or danger:
 		return target
 	# Under slag, the ground in a dome is a place to be safe. Otherwise the shield is meant, if
@@ -249,17 +299,20 @@ func _tapped_with_crew(at: Vector2i, tapped: Vector2, to_screen: Callable) -> Di
 func _tapped_with_nothing(at: Vector2i, tapped: Vector2, to_screen: Callable) -> Dictionary:
 	var crew := _nearest(_crews_in_sight(), tapped, to_screen, REACH)
 	var shield := _nearest(_snapshot.shields, tapped, to_screen, REACH)
-	if _is_at(crew, shield):
+	var thing := _nearest(feature_things.call(), tapped, to_screen, REACH)
+	if _is_at(crew, shield) or _is_at(crew, thing):
 		crew = {}
 	var pile := _nearest(_snapshot.piles, tapped, to_screen, REACH)
-	var target := _nearest_target(pile, shield, crew, tapped, to_screen)
+	var target := _nearest_target(pile, shield, thing, crew, tapped, to_screen)
 	return target if not target.is_empty() else _target("shield", _dome_at(at, tapped, to_screen))
 
 
-func _nearest_target(pile: Dictionary, shield: Dictionary, crew: Dictionary, tapped: Vector2,
-		to_screen: Callable) -> Dictionary:
-	var things := [pile, shield, crew].filter(func(thing: Dictionary) -> bool: return not thing.is_empty())
+func _nearest_target(pile: Dictionary, shield: Dictionary, from_feature: Dictionary, crew: Dictionary,
+		tapped: Vector2, to_screen: Callable) -> Dictionary:
+	var things := [pile, shield, from_feature, crew].filter(func(thing: Dictionary) -> bool: return not thing.is_empty())
 	var closest := _nearest(things, tapped, to_screen, INF)
+	if closest.has("feature"):
+		return closest
 	return _target("pile" if closest == pile else "shield" if closest == shield else "crew", closest)
 
 
@@ -332,6 +385,8 @@ func _distance(thing: Dictionary, tapped: Vector2, to_screen: Callable) -> float
 
 ## About how wide, from the middle, and how tall something is drawn, in metres.
 func _drawn_size(thing: Dictionary) -> Vector2:
+	if thing.has("feature"):
+		return Vector2(thing.width, thing.height)
 	if thing.has("task"):
 		return Vector2(1.8, 5.0 if thing.health > 0 else 1.0)
 	if thing.has("ready_at_step"):
@@ -357,12 +412,14 @@ func _give_hint(text: String) -> void:
 	notice_wanted.emit(text)
 
 
-func _choose(what: Choice, id: int) -> void:
+func _choose(what: Choice, id: int, feature: RegionFeature = null) -> void:
 	if not _hint.is_empty():
 		notice_outdated.emit(_hint)
 		_hint = ""
 	choice = what
 	chosen = id
+	placing = feature if what == Choice.PLACE else null
+	_thing_of = feature if what == Choice.THING else null
 	_ordered = false
 	choice_changed.emit()
 

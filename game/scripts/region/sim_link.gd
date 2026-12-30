@@ -146,6 +146,12 @@ func snapshot() -> Dictionary:
 	return _sim.snapshot() if is_running() else {}
 
 
+## Asks the simulation something that changes nothing, such as `building_spot`, by the name
+## of its method. Returns null when nothing runs.
+func ask(question: StringName, details: Array = []) -> Variant:
+	return _sim.callv(question, details) if is_running() else null
+
+
 ## The land of the run, which never changes. crates/sim/FORMATS.md lists its fields.
 func region() -> Dictionary:
 	return _sim.region() if is_running() else {}

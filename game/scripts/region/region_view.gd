@@ -41,6 +41,10 @@ var _slag: SlagEffects
 var _blast_per_size := 0.0
 ## Gives the parts of the screen that lie under a panel or a button.
 var covered := func() -> Array[Rect2]: return []
+## Gives the part of the screen without cameras and rounded corners.
+var safe_part := func() -> Rect2: return Rect2()
+## Gives the words on the map that belong to features.
+var feature_labels := func() -> Array: return []
 ## Words that rise from the map now.
 var _rising: Array = []
 ## The step and the zone of the last slag that something was saved from.
@@ -75,11 +79,12 @@ func _spread_labels() -> void:
 	labels += _standing_numbers()
 	labels += _shields.values().map(func(shield: ShieldShape) -> MapLabel: return shield.label)
 	labels.append(_pad_label)
+	labels += feature_labels.call()
 	var piles: Array = _piles.values().map(func(pile: Node) -> Node: return pile.get_child(0))
 	# Rare metal comes first, because it is what is lost by waiting.
 	labels += piles.filter(func(label: Node) -> bool: return not label.get_meta("metal_only", true))
 	labels += _amounts()
-	MapLabel.spread(labels, camera, covered.call())
+	MapLabel.spread(labels, camera, covered.call(), safe_part.call())
 
 
 ## The numbers of crews that stand still. The others would push the words about as they walk.
