@@ -38,6 +38,25 @@ func test_everything_can_be_reached() -> void:
 	TextSize.apply(tree, 1.0)
 
 
+## Each automatic pause says why, and all of that can be read.
+func test_pause_messages_fit() -> void:
+	_new_paused_run()
+	TextSize.apply(tree, 2.0)
+	for size in PHONES:
+		tree.root.size = size
+		for key: String in ["accessibility.paused.warning", "accessibility.paused.report", "screen.warning"]:
+			hud.report.hide()
+			if key.ends_with("report"):
+				hud.report.show_report("Fall 1: 2 losses", REPORT.repeat(4), false)
+			hud.notice.show_notice(tr(key))
+			await _settle()
+			var safe := (screen.find_child("SafeArea", true, false) as Control).get_global_rect()
+			var rect := _control("NoticePanel").get_global_rect()
+			_check(safe.encloses(rect), "%s fits at 200%% text at %s, top at %d" % [key, size, rect.position.y])
+	hud.notice.hide()
+	TextSize.apply(tree, 1.0)
+
+
 ## Scrolling is for large text. At the normal size every order stays in view.
 func test_normal_text_does_not_scroll() -> void:
 	_new_paused_run()

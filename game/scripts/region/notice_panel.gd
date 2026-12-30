@@ -19,6 +19,9 @@ func _ready() -> void:
 	_timer.timeout.connect(hide)
 	add_to_group(TextSize.GROUP)
 	get_viewport().size_changed.connect(fit_text)
+	# The lines of a text are counted a moment after its width changes, for example when a phone
+	# turns. Without this the panel would keep its old height and reach off the screen.
+	_text.minimum_size_changed.connect(reset_size, CONNECT_DEFERRED)
 	fit_text()
 
 

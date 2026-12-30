@@ -46,7 +46,7 @@ func test_automatic_pauses() -> void:
 	_check(not _sim.paused, "nothing pauses by itself while the settings are off")
 	AccessOptions.pause_at_warning = true
 	_start_phase("warning")
-	_check(_sim.paused and "Paused, because a warning" in _text("Notice"), "a warning pauses, and says why")
+	_check(_sim.paused and "Paused. Slag will land" in _text("Notice"), "a warning pauses, and says why")
 	_check(_control("Pause").is_visible_in_tree() and _text("Pause") == "Resume", "Resume is in reach")
 	_sim.set_paused(false)
 	_sim._process(0.2)

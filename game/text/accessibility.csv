@@ -76,5 +76,5 @@ accessibility.setting.pause_at_report.off,,Pause when a report opens: off,Switch
 accessibility.setting.map_list,,Show a list of everything on the map,Switch. A screen reader reads this and says itself whether it is on.
 accessibility.setting.map_list.on,,Show a list of everything on the map: on,Switch.
 accessibility.setting.map_list.off,,Show a list of everything on the map: off,Switch.
-accessibility.paused.warning,,"Paused, because a warning has started. Slag will land in the striped rings, and usually hurts crews up to the dashed ones. Press Resume to go on.",
+accessibility.paused.warning,,"Paused. Slag will land in the striped rings, and usually hurts up to the dashed ones.",Keep it as short as screen.warning. Otherwise large text does not fit on a phone.
 accessibility.paused.report,,"Paused, so that you can read the report. Press Resume to go on.",
