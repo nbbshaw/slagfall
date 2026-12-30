@@ -5,22 +5,70 @@ extends HFlowContainer
 signal start_pressed(run_seed: int)
 signal check_pressed
 signal copy_log_pressed
+## Restart was pressed once during a run, and waits to be pressed again.
+signal restart_asked
+
+## How long Restart waits for the second press, in seconds.
+const ASK_TIME := 5.0
+## Presses this soon after the first are the same hasty tap, in milliseconds.
+const TOO_SOON := 500
+
+## While true, starting would end a run, so it takes two presses.
+var ends_run := false:
+	set(on):
+		ends_run = on
+		_stop_asking()
 
 @onready var _seed: LineEdit = %Seed
 @onready var _start: Button = %Start
 
+var _running := false
+var _asked_at := 0
+var _ask_timer := Timer.new()
+
 
 func _ready() -> void:
-	_start.pressed.connect(press_start)
+	_start.pressed.connect(_press_start_button)
+	_ask_timer.one_shot = true
+	_ask_timer.timeout.connect(_stop_asking)
+	add_child(_ask_timer)
+	# Closing More also takes the question back.
+	visibility_changed.connect(_stop_asking)
 	(%Check as Button).pressed.connect(check_pressed.emit)
 	(%CopyLog as Button).pressed.connect(copy_log_pressed.emit)
 	_seed.text_submitted.connect(func(_text: String) -> void: _seed.release_focus())
 
 
 func show_running(running: bool) -> void:
-	_start.text = tr("screen.setup.restart" if running else "screen.setup.start")
+	_running = running
+	_name_start_button()
 
 
+func _press_start_button() -> void:
+	if not ends_run:
+		press_start()
+	elif _ask_timer.is_stopped():
+		_asked_at = Time.get_ticks_msec()
+		_ask_timer.start(ASK_TIME)
+		_name_start_button()
+		restart_asked.emit()
+	elif Time.get_ticks_msec() - _asked_at >= TOO_SOON:
+		_stop_asking()
+		press_start()
+
+
+func _stop_asking() -> void:
+	_ask_timer.stop()
+	if is_node_ready():
+		_name_start_button()
+
+
+func _name_start_button() -> void:
+	_start.text = tr("screen.setup.end_run" if not _ask_timer.is_stopped()
+			else "screen.setup.restart" if _running else "screen.setup.start")
+
+
+## Starts at once, without asking.
 func press_start() -> void:
 	start_pressed.emit(_seed_value())
 
