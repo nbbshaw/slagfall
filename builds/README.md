@@ -21,7 +21,7 @@ The download appears in `dist/downloads/`. Both scripts list the other platforms
 
 ## Automatic builds
 
-Every pull request and every merge to `main` runs [builds.yml](../.github/workflows/builds.yml):
+Every pull request runs [builds.yml](../.github/workflows/builds.yml), and so does `main`. When merges come quickly, `main` skips to the newest commit, so not every commit there has downloads. The steps are:
 
 1. Build the Rust library for each system.
 2. Export the game for Windows and Linux on ARM and x86, and for Android.
