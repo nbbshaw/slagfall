@@ -9,13 +9,15 @@ use shipped::{content, shipped_rules};
 use slagfall_sim::{
     BeaconEvent, BeaconOrder, BeaconRules, BuildingEvent, BuildingKind, BuildingOrder,
     BuildingRules, ChainEvent, ChainOrder, ChainRules, Command, CrewSight, Event, EventKind,
-    FetchingEvent, FetchingOrder, FetchingRules, FogRules, Land, MAP_SIZE, Order, Outcome,
-    PeopleRules, Phase, Price, Question, QuestionEvent, QuestionOrder, QuestionRules,
-    RefusedReason, RoadEvent, RoadOrder, RoadRules, Rules, ScoutingEvent, ScoutingRules, Sim,
-    Snapshot, WeatherEvent, WeatherRules,
+    FetchingEvent, FetchingOrder, FetchingRules, FogRules, Land, MAP_SIZE, MachineEvent,
+    MachineOrder, MachineRules, Order, Outcome, PeopleRules, Phase, Price, Question, QuestionEvent,
+    QuestionOrder, QuestionRules, RefusedReason, RoadEvent, RoadOrder, RoadRules, Rules,
+    ScoutingEvent, ScoutingRules, Sim, SiteRules, SiteView, Snapshot, WeatherEvent, WeatherRules,
 };
 
 const RUNS: u64 = 24;
+/// More runs, with machine sites. They are apart so that they change nothing in the others.
+const RUNS_WITH_SITES: u64 = 8;
 
 /// SplitMix64. The simulation keeps its own to itself.
 struct Random(u64);
@@ -95,6 +97,14 @@ impl Random {
         // A question is open only for a moment, so it is answered more often then.
         let asked = now.questions.as_ref().is_some_and(|all| all.open.is_some());
         let order = match self.between(0, 12) {
+            _ if now.sites.is_some() && self.one_in(3) => {
+                let site = self.id(now.sites.iter().flatten().map(|site| site.id));
+                Order::Machines(if self.one_in(8) {
+                    MachineOrder::BreakSite { crew, site }
+                } else {
+                    MachineOrder::TurnSite { crew, site }
+                })
+            }
             _ if now.questions.is_some() && self.one_in(if asked { 2 } else { 16 }) => {
                 let question = [Question::HouseVote, Question::Audit][self.between(0, 1) as usize];
                 let answers = ["walls_first", "medicine_first", "stake", "neither", "maybe"];
@@ -215,6 +225,15 @@ fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32
                 rare += rare_metal;
                 gathered += rare_metal;
             }
+            EventKind::Machines(MachineEvent::SiteBroken {
+                metal: more,
+                rare_metal,
+                ..
+            }) => {
+                metal += more;
+                rare += rare_metal;
+                gathered += rare_metal;
+            }
             EventKind::PadRepaired { .. } | EventKind::ShieldRepaired { .. } => {
                 metal -= rules.crews.repair_metal_per_second;
             }
@@ -257,6 +276,10 @@ struct Reached {
     beacons_destroyed: u32,
     fogs: u32,
     downed_by_fog: u32,
+    sites_broken_by_crews: u32,
+    sites_broken_by_slag: u32,
+    sites_half_turned: u32,
+    sites_turned: u32,
     belts_laid: u32,
     belts_cut: u32,
     belts_mended: u32,
@@ -340,6 +363,27 @@ fn easier(mut rules: Rules) -> Rules {
     rules
 }
 
+fn with_sites(mut rules: Rules) -> Rules {
+    let small_site = SiteRules {
+        health: 100,
+        damage_per_size: 100,
+        metal: 40,
+        rare_metal: 0,
+    };
+    rules.machines = Some(MachineRules {
+        break_seconds: 3,
+        turn_seconds: 1,
+        hit_radius: 2560,
+        factory: SiteRules {
+            damage_per_size: 34,
+            rare_metal: 10,
+            ..small_site.clone()
+        },
+        small_site,
+    });
+    rules
+}
+
 /// Short sight, so that much stays hidden.
 fn with_scouting(mut rules: Rules) -> Rules {
     rules.scouting = Some(ScoutingRules {
@@ -417,6 +461,7 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
         );
     }
     check_buildings(before, after, events, seed);
+    check_sites(before, after, events, seed);
     let prices = after.crews.iter().map(|crew| crew.treatment_cost);
     let prices = prices.map(|price| price.unwrap_or(after.treatment_cost));
     let cheapest = prices.min().unwrap();
@@ -526,6 +571,34 @@ fn check_buildings(before: &Snapshot, after: &Snapshot, events: &[Event], seed: 
     }
 }
 
+/// Sites are found, lose health and change sides only with an event, and never go away.
+fn check_sites(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64) {
+    let (Some(before), Some(after)) = (&before.sites, &after.sites) else {
+        assert_eq!(before.sites, after.sites, "seed {seed}");
+        return;
+    };
+    for is in after {
+        let told = events.iter().any(|event| {
+            matches!(event.kind, EventKind::Machines(
+                MachineEvent::SiteFound { site, .. }
+                | MachineEvent::SiteHalfTurned { site, .. }
+                | MachineEvent::SiteTurned { site, .. }
+                | MachineEvent::SiteBroken { site, .. }
+                | MachineEvent::SiteDamaged { site, .. }) if site == is.id)
+        });
+        let was = before.iter().find(|other| other.id == is.id);
+        let same = was.is_some_and(|was| {
+            (was.health, was.state, was.half_turned) == (is.health, is.state, is.half_turned)
+        });
+        assert!(
+            told || same,
+            "seed {seed}: changed without an event: {is:?}"
+        );
+    }
+    let kept = |was: &SiteView| after.iter().any(|is| is.id == was.id);
+    assert!(before.iter().all(kept), "seed {seed}: a site is gone");
+}
+
 /// What is still to come down in this fall.
 struct Falling {
     /// The forecast size of each piece, by its zone.
@@ -620,7 +693,9 @@ fn check_fall(falling: &mut Falling, events: &[Event], seed: u64) {
                         | EventKind::ShieldFailed { zone: id, .. }
                         | EventKind::ShieldTookBlast { zone: id, .. }
                         | EventKind::Buildings(BuildingEvent::BuildingDamaged { zone: id, .. }
-                            | BuildingEvent::BuildingSaved { zone: id, .. }) if id == zone)
+                            | BuildingEvent::BuildingSaved { zone: id, .. })
+                        | EventKind::Machines(MachineEvent::SiteDamaged { zone: id, .. }
+                            | MachineEvent::SiteBroken { zone: Some(id), .. }) if id == zone)
                 });
                 assert!(!harm, "seed {seed}: harm without a warning: {events:?}");
                 *left = None;
@@ -698,6 +773,15 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
             EventKind::Weather(WeatherEvent::FogHurtCrew { health: 0, .. }) => {
                 reached.downed_by_fog += 1;
             }
+            EventKind::Machines(ref event) => match event {
+                MachineEvent::SiteBroken { crew: Some(_), .. } => {
+                    reached.sites_broken_by_crews += 1;
+                }
+                MachineEvent::SiteBroken { .. } => reached.sites_broken_by_slag += 1,
+                MachineEvent::SiteHalfTurned { .. } => reached.sites_half_turned += 1,
+                MachineEvent::SiteTurned { .. } => reached.sites_turned += 1,
+                _ => {}
+            },
             EventKind::Chains(ref event) => match event {
                 ChainEvent::BeltLaid { .. } => reached.belts_laid += 1,
                 ChainEvent::BeltCut { .. } => reached.belts_cut += 1,
@@ -716,7 +800,9 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
 fn play(seed: u64, reached: &mut Reached) {
     let shipped = shipped_rules();
     // Pairs of seeds, so that both kinds of rules meet both kinds of land.
-    let mut rules = if (seed / 2).is_multiple_of(2) {
+    let mut rules = if seed >= RUNS {
+        with_sites(easier(shipped))
+    } else if (seed / 2).is_multiple_of(2) {
         shipped
     } else {
         let mut rules = easier(shipped);
@@ -739,6 +825,9 @@ fn play(seed: u64, reached: &mut Reached) {
     } else {
         with_scouting(rules)
     };
+    let mut rules = rules;
+    // Three of every eight, so that it meets every other choice above.
+    rules.crews.walk_around = rules.roads.is_some() || seed % 8 % 3 == 1;
     let mut random = Random(seed);
     // Seeds from both ends of the range, on flat and on generated land.
     let run_seed = if seed.is_multiple_of(3) { !seed } else { seed };
@@ -813,7 +902,7 @@ fn play(seed: u64, reached: &mut Reached) {
 #[test]
 fn random_orders_never_break_a_run() {
     let mut reached = Reached::default();
-    for seed in 0..RUNS {
+    for seed in 0..RUNS + RUNS_WITH_SITES {
         play(seed, &mut reached);
     }
     println!("{reached:?}");
@@ -838,6 +927,10 @@ fn random_orders_never_break_a_run() {
             && reached.beacons_destroyed > 0
             && reached.fogs > 0
             && reached.downed_by_fog > 0
+            && reached.sites_broken_by_crews > 0
+            && reached.sites_broken_by_slag > 0
+            && reached.sites_half_turned > 0
+            && reached.sites_turned > 0
             && reached.belts_laid > 0
             && reached.belts_cut > 0
             && reached.belts_mended > 0

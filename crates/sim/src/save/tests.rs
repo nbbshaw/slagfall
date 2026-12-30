@@ -6,8 +6,8 @@ use crate::paths::centre_of;
 use crate::point::Point;
 use crate::random::Random;
 use crate::{
-    BeaconOrder, BuildingOrder, ChainOrder, Command, FetchingOrder, MAP_SIZE, Order, Phase,
-    Question, QuestionOrder, RECORDINGS, Replay, RoadOrder, Rules, Sim, TaskKind,
+    BeaconOrder, BuildingOrder, ChainOrder, Command, FetchingOrder, MAP_SIZE, MachineOrder, Order,
+    Phase, Question, QuestionOrder, RECORDINGS, Replay, RoadOrder, Rules, Sim, TaskKind,
 };
 
 const BUILD: &str = "test";
@@ -538,6 +538,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
         ][random.below(2) as usize];
         let answer = answer.to_owned();
         let building = 1 + random.below(5);
+        let site = 1 + random.below(12);
         let kinds = ["shed", "long_hall", "sulphur_drill", "powder_workshop"];
         let kind = kinds[random.below(4) as usize].to_owned();
         let belt = 1 + random.below(3);
@@ -548,7 +549,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             bend_x: None,
             bend_y: None,
         };
-        let order = match random.below(21) {
+        let order = match random.below(23) {
             0 => Order::MoveCrew { crew, x, y },
             1 => Order::ShelterCrew { crew },
             2 => Order::TreatCrew { crew },
@@ -586,10 +587,85 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             13 => Order::Chains(ChainOrder::RepairBelt { crew, belt }),
             14 => Order::Chains(ChainOrder::RemoveBelt { belt }),
             15 => Order::Beacon(BeaconOrder::PlaceBeacon { x, y }),
+            19 => Order::Machines(MachineOrder::BreakSite { crew, site }),
+            20 => Order::Machines(MachineOrder::TurnSite { crew, site }),
             _ => Order::Gather { crew, pile },
         };
         let step = sim.step();
         sim.command(&Command { step, order });
     }
     sim.advance();
+}
+
+/// Each change makes a good save say something about machine sites that no run can.
+#[test]
+fn a_save_with_impossible_machine_sites_is_refused() {
+    let (_, text) = RECORDINGS
+        .iter()
+        .find(|(name, _)| *name == "machines.json")
+        .unwrap();
+    let mut good = None;
+    Replay::from_json(text)
+        .unwrap()
+        .watch(|sim, _| {
+            let sites = sim.snapshot().sites.unwrap();
+            if good.is_none() && sites.iter().any(|site| site.half_turned) {
+                good = Some((body(sim), sites));
+            }
+        })
+        .unwrap();
+    let (good, sites) = good.expect("a site is half turned in the recording");
+    let half = sites.iter().find(|site| site.half_turned).unwrap().id;
+    let all = good["machines"]["state"]["sites"].as_array().unwrap();
+    let place = |fits: &dyn Fn(&serde_json::Value) -> bool| all.iter().position(fits).unwrap();
+    let half = place(&|site| site["id"] == half);
+    let unknown = place(&|site| site["found"] == false);
+    let fall = good["clock"]["state"]["fall"].as_u64().unwrap();
+    let load = |save: &serde_json::Value| load(&with_header(&save.to_string(), BUILD));
+    assert!(load(&good).is_ok());
+
+    let site = |index: usize, field: &str, value: serde_json::Value| {
+        let mut save = good.clone();
+        save["machines"]["state"]["sites"][index][field] = value;
+        save
+    };
+    let mut fewer = good.clone();
+    let list = fewer["machines"]["state"]["sites"].as_array_mut();
+    list.unwrap().pop();
+    let mut blind = good.clone();
+    blind["scouting"]["state"]["rows"] = serde_json::json!([]);
+    for (what, save) in [
+        ("one site is missing", fewer),
+        ("no row of seen ground", blind),
+        ("another id", site(half, "id", 99.into())),
+        ("another kind", site(half, "kind", "other".into())),
+        (
+            "another place",
+            site(half, "at", serde_json::json!({ "x": 1, "y": 1 })),
+        ),
+        ("too much health", site(half, "health", 101.into())),
+        (
+            "a visit in fall 0",
+            site(half, "visits", serde_json::json!([0])),
+        ),
+        (
+            "a visit still to come",
+            site(half, "visits", serde_json::json!([fall + 1])),
+        ),
+        (
+            "two visits in one fall",
+            site(half, "visits", serde_json::json!([fall, fall])),
+        ),
+        (
+            "three visits",
+            site(half, "visits", serde_json::json!([1, 2, 3])),
+        ),
+        ("visited but not found", site(half, "found", false.into())),
+        (
+            "found on unseen ground",
+            site(unknown, "found", true.into()),
+        ),
+    ] {
+        assert!(matches!(load(&save), Err(LoadError::Damaged(_))), "{what}");
+    }
 }

@@ -15,6 +15,7 @@ mod clock;
 mod crews;
 mod falls;
 mod fetching;
+mod machines;
 mod messages;
 #[cfg_attr(
     not(test),
@@ -53,6 +54,9 @@ pub use clock::{CalmPercent, PhaseRules};
 pub use crews::{CrewRules, CrewStart};
 pub use falls::FallRules;
 pub use fetching::{FetchingEvent, FetchingOrder, FetchingRules};
+pub use machines::{
+    MachineEvent, MachineOrder, MachineRules, MachineSiteKind, SiteRules, SiteState, SiteView,
+};
 pub use messages::*;
 pub use pad::PadRules;
 pub use people::{Moment, PeopleEvent, PeopleRules, PersonView};

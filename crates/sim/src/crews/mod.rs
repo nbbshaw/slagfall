@@ -51,6 +51,12 @@ pub(crate) enum Task {
     RepairRoad {
         tile: usize,
     },
+    BreakSite {
+        site: u32,
+    },
+    TurnSite {
+        site: u32,
+    },
 }
 
 /// The position is worked out from where the crew set off, so rounding never adds up.
@@ -153,6 +159,8 @@ impl Task {
             Self::RepairBuilding { .. } => TaskKind::RepairBuilding,
             Self::Fetch { .. } => TaskKind::Fetch,
             Self::Carry { .. } => TaskKind::Carry,
+            Self::BreakSite { .. } => TaskKind::BreakSite,
+            Self::TurnSite { .. } => TaskKind::TurnSite,
             Self::RepairBelt { .. } => TaskKind::RepairBelt,
             Self::RepairRoad { .. } => TaskKind::RepairRoad,
         }
@@ -304,6 +312,11 @@ impl Sim {
                 continue;
             }
             let arrived = crew.arrived_on_step;
+            if let Task::BreakSite { .. } | Task::TurnSite { .. } = task
+                && !self.still_works_on_site(index)
+            {
+                continue;
+            }
             let second_passed = arrived.is_some_and(|arrived| {
                 self.clock.step > arrived
                     && (self.clock.step - arrived).is_multiple_of(STEPS_PER_SECOND)
@@ -317,6 +330,9 @@ impl Sim {
                 Task::Gather { pile } => self.gather(index, pile),
                 Task::RepairPad | Task::RepairShield { .. } | Task::RepairBuilding { .. } => {
                     self.repair(index, task);
+                }
+                Task::BreakSite { site } | Task::TurnSite { site } => {
+                    self.work_on_site(index, site);
                 }
                 Task::RepairBelt { belt } => {
                     let arrived = arrived.expect("a crew works where it has arrived");
@@ -417,8 +433,9 @@ impl Sim {
         self.say(event);
         let slag_is_near = matches!(self.clock.phase, Phase::Warning | Phase::Fall);
         let shelters = self.rules.crews.shelter_after_work && slag_is_near;
+        let in_site = self.site_around(&self.crews[index]).is_some();
         // Only the player's own order may lose them the audit.
-        if shelters && !self.audit_needs_outside(index) {
+        if shelters && !in_site && !self.audit_needs_outside(index) {
             self.seek_shelter(index);
         }
     }
@@ -530,7 +547,7 @@ impl Sim {
                 continue;
             }
             let (id, at) = (crew.id, crew.at);
-            let safe = if crew.is_sheltered() {
+            let safe = if crew.is_sheltered() || self.sheltered_in_site(crew, zone) {
                 Ok((SavedReason::Shelter, None))
             } else {
                 self.stop_blast(zone, at, toll)
@@ -633,6 +650,9 @@ impl Sim {
                 // Fetching checks these itself.
                 Task::Fetch { .. } => true,
                 Task::Carry { .. } => crew.target == self.pad.at,
+                Task::BreakSite { site } | Task::TurnSite { site } => {
+                    self.site_stands_at(site, crew.target)
+                }
                 Task::RepairBelt { belt } => self.belt_goes_over(belt, crew.target),
                 Task::RepairRoad { tile } => self.has_road_at(tile, crew.target),
             };

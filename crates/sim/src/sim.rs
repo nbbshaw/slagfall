@@ -11,6 +11,7 @@ use crate::clock::Clock;
 use crate::crews::{Crew, Task, starting_crews};
 use crate::falls::Zone;
 use crate::fetching::Fetching;
+use crate::machines::Machines;
 use crate::pad::Pad;
 use crate::paths::{Ways, tile_of};
 use crate::people::{Person, starting_people};
@@ -52,6 +53,8 @@ pub struct Sim {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) buildings: Option<Buildings>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) machines: Option<Machines>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) people: Option<Vec<Person>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) fetching: Option<Fetching>,
@@ -89,6 +92,7 @@ impl Sim {
             salvage: Salvage::new(seed, &rules, &region, home.as_ref()),
             scouting: None,
             buildings: Buildings::new(&rules),
+            machines: None,
             beacon: Beacon::new(&rules),
             chains: Chains::new(&rules),
             questions: Questions::new(&rules),
@@ -101,6 +105,7 @@ impl Sim {
             rules,
         };
         sim.start_scouting();
+        sim.start_machines();
         Ok(sim)
     }
 
@@ -174,6 +179,7 @@ impl Sim {
             Order::MoveShield { shield, x, y } => self.move_shield(shield, x, y),
             Order::Buildings(ref order) => self.order_building(order),
             Order::Fetching(ref order) => self.order_fetching(order),
+            Order::Machines(ref order) => self.order_machines(order),
             Order::Beacon(BeaconOrder::PlaceBeacon { x, y }) => self.place_beacon(x, y),
             Order::Chains(ref order) => self.order_chain(order),
             Order::Questions(ref order) => self.answer_question(order),
@@ -268,6 +274,7 @@ impl Sim {
                 .collect(),
             scouting: self.scouting_view(),
             buildings: self.buildings_view(),
+            sites: self.site_views(),
             people: self.people_view(),
             beacon: self.beacon_view(),
             weather: self.weather_view(),
