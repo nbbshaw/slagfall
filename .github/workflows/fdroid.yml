@@ -1,0 +1,35 @@
+name: F-Droid trial
+
+# Compiles the engine from source, which is slow, so it is not part of CI and does not block a merge.
+# It publishes nothing.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/fdroid.yml
+      - builds/try_fdroid.sh
+      - docs/release/io.github.nbbshaw.slagfall.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fdroid-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build like F-Droid
+    # F-Droid fetches the commit from this repository, so a fork's commit can't be built.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    container: registry.gitlab.com/fdroid/fdroidserver:buildserver-trixie
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: builds/try_fdroid.sh "$COMMIT"
+        shell: bash
+        env:
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
