@@ -31,7 +31,7 @@ impl Scatter {
             let hash = mix(self.key ^ place_hash);
             [0, 1, 2].map(|axis| {
                 let aside = (hash >> (16 * axis)) as i64 & 0xffff;
-                let inside = self.cell / 4 + (aside * self.cell >> 17);
+                let inside = self.cell / 4 + ((aside * self.cell) >> 17);
                 at[axis] * self.cell + inside - place[axis]
             })
         })
