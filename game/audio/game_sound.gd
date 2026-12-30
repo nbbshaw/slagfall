@@ -14,6 +14,7 @@ const SILENT: Array[String] = [
 	"zone_forecast",  # The horn for the warning phase sounds once for all zones.
 	"person_hurt",  # It comes with "crew_hurt", which is heard, or with "fog_hurt_crew".
 	"fog_hurt_crew",  # Comes every second. A loop will cover it before weather is switched on.
+	"question_lapsed",  # The same horn sounds at that moment.
 ]
 ## Heard across the whole map, because the player must not miss them. Others fade with distance.
 const IMPORTANT: Array[String] = [
@@ -169,6 +170,15 @@ static func sound_for(event: Dictionary) -> String:
 			return "calm_started"
 		"fog_endangers_crew":
 			return "crew_awaits_treatment"
+		# Stand-ins, until questions have sounds of their own.
+		"question_asked":
+			return "crew_awaits_treatment"
+		"question_answered":
+			return "shield_placed"
+		"audit_passed":
+			return "shield_ready"
+		"audit_failed":
+			return "order_refused"
 		"shield_took_blast":
 			return "shield_saved" if event.health > 0 else "shield_failed"
 		"metal_gathered", "pile_found":
