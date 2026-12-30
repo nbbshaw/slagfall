@@ -62,7 +62,7 @@ func resize(map_size: int) -> void:
 func show_land(new_land: RegionLand) -> void:
 	land = new_land
 	mesh = land.mesh
-	material_override = LandMaterial.new(land.ground, land.tiles_per_side)
+	material_override = LandMaterial.new(land.ground, land.tiles_per_side, land.fall_risk)
 	position = Vector3.ZERO
 	var ring: TorusMesh = _flat_marker.mesh
 	_use_marker(LandMarking.ring(ring.inner_radius, ring.outer_radius, Palette.HULL_LIGHT))
