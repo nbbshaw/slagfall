@@ -25,7 +25,7 @@ class FakeLink:
 	var state := {}
 	func steps_per_second() -> int: return 10
 	func snapshot() -> Dictionary:
-		return {"crews": [{"id": 1, "name": "Anvil"}, {"id": 2, "name": "Bellows"}, {"id": 9, "name": "Tongs"}]}.merged(state, true)
+		return {"crews": [{"id": 1, "name": "Flint"}, {"id": 2, "name": "Ember"}, {"id": 9, "name": "Tongs"}]}.merged(state, true)
 	func hear(type: String, fields := {}) -> void:
 		event_received.emit({"type": type, "step": 100}.merged(fields, true))
 	func phase(name: String, fall: int) -> void:
@@ -223,7 +223,7 @@ func _test_claims() -> void:
 	_sim.hear("zone_forecast", {"zone": 1, "likely_size": 1})
 	_hurt_crew(1, 50, 2)
 	_sim.phase("salvage", 2)
-	_check(_below.text.begins_with("Claim: injuries, Anvil.") and "forecast was mine" in _below.text,
+	_check(_below.text.begins_with("Claim: injuries, Flint.") and "forecast was mine" in _below.text,
 			"Tally owns up to a wrong forecast: " + _below.text)
 
 	_start_fall()
@@ -285,7 +285,7 @@ func _test_continued_run() -> void:
 	_check("forecast was mine" in _below.text, "so is the forecast: " + _below.text)
 	_continue_run("calm", 2)
 	var recovered := _sim.hear.bind("crew_recovered", {"crew": 1, "rare_metal_paid": 30})
-	_check(_reply_to(recovered) == "Anvil's up. Where were we?", "so is a crew that was down")
+	_check(_reply_to(recovered) == "Flint's up. Where were we?", "so is a crew that was down")
 	_sim.was_continued = false
 	_sim.state = {}
 	_sim.started.emit(1)
@@ -306,12 +306,12 @@ func _test_crew_replies() -> void:
 	_check(_reply_to(_sim.hear.bind("crew_saved", {"crew": 1, "reason": "shield"})) != "", "a saved crew does")
 	_check(_reply_to(_sim.hear.bind("crew_saved", {"crew": 1, "reason": "shield"})) == "", "once in each fall")
 	var recovered := _sim.hear.bind("crew_recovered", {"crew": 1, "rare_metal_paid": 0})
-	_check(_reply_to(_hurt_crew.bind(1, 50)) in _words("anvil", "crew_hurt", "no"), "a standing crew says so")
+	_check(_reply_to(_hurt_crew.bind(1, 50)) in _words("flint", "crew_hurt", "no"), "a standing crew says so")
 	_check(_reply_to(recovered) == "", "healing scratches is not news")
-	_check(_reply_to(_hurt_crew.bind(1, 0)) in _words("anvil", "crew_hurt", "yes"), "a crew that is down says so")
-	_check(_reply_to(recovered) == "Anvil's up. Where were we?", "coming back is news")
-	_check(StoryReader._with_name("Anvil", "That one landed.") == "Anvil: That one landed.", "a listener hears who talks")
-	_check(StoryReader._with_name("Anvil", "Anvil's hit.") == "Anvil's hit.", "but not twice")
+	_check(_reply_to(_hurt_crew.bind(1, 0)) in _words("flint", "crew_hurt", "yes"), "a crew that is down says so")
+	_check(_reply_to(recovered) == "Flint's up. Where were we?", "coming back is news")
+	_check(StoryReader._with_name("Flint", "That one landed.") == "Flint: That one landed.", "a listener hears who talks")
+	_check(StoryReader._with_name("Flint", "Flint's hit.") == "Flint's hit.", "but not twice")
 
 
 func _test_replies_wait_while_paused() -> void:
@@ -380,7 +380,7 @@ func _continue_run(phase: String, fall: int) -> void:
 	_sim.was_continued = true
 	_sim.state = {
 		"phase": phase, "fall": fall,
-		"crews": [{"id": 1, "name": "Anvil", "health": 0}],
+		"crews": [{"id": 1, "name": "Flint", "health": 0}],
 		"zones": [{"zone": 1, "likely_size": 1}] if phase == "warning" else [],
 		"shields": [{"id": 1, "ready_at_step": 131}],
 	}
