@@ -143,7 +143,15 @@ func test_the_way_round_a_cliff() -> void:
 	var left := func() -> float: return (way.material_override as ShaderMaterial).get_shader_parameter("left")
 	_check(is_equal_approx(left.call(), 50.0), "the way goes round the corner, not %s metres" % left.call())
 	var laid := way.mesh
-	# Past the corner now.
+	# The simulation is past the corner before the crew is drawn there.
+	crew.merge({"x": 7660, "y": 9600}, true)
+	sim.steps += 1
+	_sim.advanced.emit(sim.steps)
+	crew.merge({"x": 7680, "y": 9582, "route": [{"x": 7680, "y": 7680}]}, true)
+	sim.steps += 1
+	_sim.advanced.emit(sim.steps)
+	view.draw(0.1)
+	_check(way.mesh == laid, "turning a corner lays nothing again")
 	sim.steps += 1
 	crew.merge({"x": 7680, "y": 8640, "route": [{"x": 7680, "y": 7680}]}, true)
 	_sim.advanced.emit(sim.steps)

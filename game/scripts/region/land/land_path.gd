@@ -4,6 +4,9 @@ extends MeshInstance3D
 
 const WIDTH := 0.6
 const LIFT := 0.45
+## How far a crew may be from what is laid, in metres. Between two steps it is drawn cutting
+## corners, by less than the 0.6 metres of a step.
+const BESIDE := 0.7
 const SHADER := preload("res://scenes/region/land/path.gdshader")
 
 ## The way that is laid now, corner by corner, with where the crew was when it was laid.
@@ -35,7 +38,7 @@ func _is_on_the_way(ahead: PackedVector2Array) -> bool:
 	var passed := _way.size() - ahead.size()
 	if passed < 0 or ahead.slice(1) != _way.slice(passed + 1):
 		return false
-	return Geometry2D.get_closest_point_to_segment(ahead[0], _way[passed], _way[passed + 1]).distance_to(ahead[0]) <= 0.1
+	return Geometry2D.get_closest_point_to_segment(ahead[0], _way[passed], _way[passed + 1]).distance_to(ahead[0]) <= BESIDE
 
 
 func _length(way: PackedVector2Array) -> float:
