@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://cconn57j3poxb"
-path="res://.godot/imported/eye_drone.glb-3c8672ea2545ad3591754399d98d5f7c.scn"
+uid="uid://cyy8qf3jolk0n"
+path="res://.godot/imported/walker.glb-7b85459d6723bac612303952541772c1.scn"
 
 [deps]
 
-source_file="res://art/quaternius/eye_drone.glb"
-dest_files=["res://.godot/imported/eye_drone.glb-3c8672ea2545ad3591754399d98d5f7c.scn"]
+source_file="res://art/quaternius/walker.glb"
+dest_files=["res://.godot/imported/walker.glb-7b85459d6723bac612303952541772c1.scn"]
 
 [params]
 

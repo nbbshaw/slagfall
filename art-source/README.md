@@ -44,7 +44,7 @@ So each meaning always has its own shape or movement:
 
 - **Landing zones:** a striped ring with an `ASH_DARK` edge. A larger ring means a larger fall.
 - **Shields:** a smooth, unbroken dome or line.
-- **Machines:** sharp, angular outlines.
+- **Machines:** sharp, angular outlines, such as jointed legs. A smooth, round machine is too easy to mistake for a shield.
 - **Hot metal:** flickers, and gives off smoke or sparks.
 
 ## Models
@@ -72,7 +72,7 @@ The licence file inside each download also says CC0.
 
 All models share one small texture, `game/art/palette.png`. The script draws it from `palette.gd`, so run the script again after changing a colour, never edit the texture by hand.
 
-Each model has up to two materials. `paint` is lit normally. `glow` gives off its own light, and the game can fade it as metal cools.
+Each model has up to two materials. `paint` is lit normally. `glow` gives off its own light over a black base colour. To cool a piece of slag, fade the light out and the base colour from black to `Palette.RUST` together. Fading the light alone turns it black.
 
 ## Sound
 
