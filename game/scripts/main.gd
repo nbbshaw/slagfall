@@ -12,6 +12,7 @@ var screen: Node
 
 
 func _ready() -> void:
+	KeyBindings.apply_saved(get_tree())
 	show_screen(FIRST)
 
 

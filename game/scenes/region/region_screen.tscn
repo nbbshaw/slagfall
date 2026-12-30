@@ -9,6 +9,7 @@
 [ext_resource type="Script" path="res://scripts/region/orders.gd" id="orders"]
 [ext_resource type="Script" path="res://scripts/region/play_log.gd" id="play_log"]
 [ext_resource type="PackedScene" path="res://scenes/region/hud.tscn" id="hud"]
+[ext_resource type="PackedScene" path="res://scenes/keys/region_keys.tscn" id="region_keys"]
 
 [sub_resource type="Environment" id="environment"]
 background_mode = 1
@@ -69,3 +70,9 @@ fov = 45.0
 script = ExtResource("map_camera")
 
 [node name="Hud" parent="." instance=ExtResource("hud")]
+
+[node name="RegionKeys" parent="." node_paths=PackedStringArray("sim", "orders", "camera", "hud") instance=ExtResource("region_keys")]
+sim = NodePath("../SimLink")
+orders = NodePath("../Orders")
+camera = NodePath("../MapCamera")
+hud = NodePath("../Hud")

@@ -11,12 +11,12 @@ var _run_over := false
 
 @onready var _title: Label = %ReportTitle
 @onready var _text: Label = %ReportText
-@onready var _scroll: Control = %ReportScroll
+@onready var _scroll: ScrollContainer = %ReportScroll
 @onready var _button: Button = %ReportButton
 
 
 func _ready() -> void:
-	_button.pressed.connect(_press_button)
+	_button.pressed.connect(press_button)
 
 
 func show_report(title: String, text: String, run_over: bool) -> void:
@@ -36,10 +36,16 @@ func open(whole: bool) -> void:
 			else "screen.report.close" if whole else "screen.report.details")
 
 
-func _press_button() -> void:
+## Plays again after a run, and otherwise closes the report or shows all of it.
+func press_button() -> void:
 	if _run_over:
 		play_again_pressed.emit()
 	elif _scroll.visible:
 		hide()
 	else:
 		open(true)
+
+
+## Moves the text by a share of what is in view, down when `pages` is above 0.
+func scroll(pages: float) -> void:
+	_scroll.scroll_vertical += int(_scroll.size.y * pages)

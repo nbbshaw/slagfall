@@ -3,6 +3,7 @@ extends RefCounted
 ## functions in it whose names start with test_ run from top to bottom.
 
 const FakeSim := preload("fake_sim.gd")
+const SETTINGS := "user://test_settings.cfg"
 const LOG_FOLDER := "user://test_play_logs"
 
 var failed := 0
@@ -21,6 +22,8 @@ var _camera: MapCamera
 ## Opens the game on the region screen, in a window of the usual size.
 func open_game() -> void:
 	remove_logs()
+	DirAccess.remove_absolute(SETTINGS)
+	KeyBindings.path = SETTINGS
 	tree.root.size = Vector2i(1280, 720)
 	_main = load("res://scenes/main.tscn").instantiate()
 	tree.root.add_child(_main)
@@ -40,6 +43,7 @@ func close_game() -> void:
 	_main.queue_free()
 	await tree.process_frame
 	remove_logs()
+	DirAccess.remove_absolute(SETTINGS)
 
 
 func remove_logs() -> void:

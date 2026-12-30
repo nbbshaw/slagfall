@@ -1,0 +1,167 @@
+class_name KeyBindings
+## Which keys do what. The keys a new player starts with are the actions in the project
+## settings. This changes them, saves the changes on the device and puts them back.
+##
+## To add an action: add it to the project settings, and its name to text/keys.csv. The
+## key settings then list it by themselves.
+
+## Each action has room for this many keys.
+const SLOTS := 2
+## Buttons that show their key join this group and have the action's name as "action".
+const HINTS := &"key_hints"
+const SECTION := "keys"
+
+## Tests save somewhere else.
+static var path := "user://settings.cfg"
+
+
+## Every action a player can change, in the order of the project settings.
+static func actions() -> Array[StringName]:
+	var found: Array[StringName] = []
+	for property in ProjectSettings.get_property_list():
+		var name: String = property.name
+		if name.begins_with("input/") and not name.begins_with("input/ui_"):
+			found.append(StringName(name.trim_prefix("input/")))
+	return found
+
+
+## The keys of an action, by their place on the keyboard.
+static func keys_of(action: StringName) -> Array[Key]:
+	var keys: Array[Key] = []
+	for event in InputMap.action_get_events(action):
+		if event is InputEventKey:
+			keys.append(event.physical_keycode)
+	return keys
+
+
+## Puts saved keys into effect, when the game starts.
+static func apply_saved(tree: SceneTree) -> void:
+	InputMap.load_from_project_settings()
+	var saved := _read()
+	for action in actions():
+		if saved.get(action) is Array:
+			_set_keys(action, _sound_keys(saved[action]))
+	# An update may bring an action whose first keys the player already uses for another.
+	for action in actions():
+		if action in saved:
+			for other in actions():
+				if other not in saved:
+					_set_keys(other, keys_of(other).filter(
+							func(key: Key) -> bool: return key not in keys_of(action)))
+	show_hints(tree)
+
+
+## Gives an action a key in one of its slots. Returns the action that lost this key, or
+## nothing. A key never does two things.
+static func change(tree: SceneTree, action: StringName, slot: int, key: Key) -> StringName:
+	var loser := &""
+	for other in actions():
+		if other != action and key in keys_of(other):
+			loser = other
+			_set_keys(other, keys_of(other).filter(func(old: Key) -> bool: return old != key))
+	var keys := keys_of(action)
+	if key not in keys:
+		if slot < keys.size():
+			keys[slot] = key
+		else:
+			keys.append(key)
+		_set_keys(action, keys)
+	_save()
+	show_hints(tree)
+	return loser
+
+
+## Puts back the keys that a new player starts with.
+static func reset(tree: SceneTree) -> void:
+	InputMap.load_from_project_settings()
+	_save()
+	show_hints(tree)
+
+
+## Whether a key press can be given to an action. Keys that only change other keys cannot,
+## and neither can the back button of a phone.
+static func can_use(event: InputEventKey) -> bool:
+	return event.physical_keycode not in [KEY_NONE, KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META, KEY_CAPSLOCK,
+			KEY_NUMLOCK, KEY_SCROLLLOCK, KEY_BACK, KEY_UNKNOWN]
+
+
+## What is printed on a key, on the player's own keyboard.
+static func label(key: Key) -> String:
+	var printed := key
+	var on_number_pad := key == KEY_KP_ENTER or (key >= KEY_KP_MULTIPLY and key <= KEY_KP_9)
+	# Phones, and tests without a window, cannot tell which layout a keyboard has.
+	if not on_number_pad and not OS.has_feature("mobile") and DisplayServer.get_name() != "headless":
+		printed = DisplayServer.keyboard_get_label_from_physical(key)
+	var name := OS.get_keycode_string(printed if printed != KEY_NONE else key)
+	var text_key := "keys.key." + name.to_lower().replace(" ", "_")
+	var text := TranslationServer.translate(text_key)
+	return name if text == text_key else String(text)
+
+
+static func action_name(action: StringName) -> String:
+	return TranslationServer.translate("keys.action." + action)
+
+
+## Shows an action's key when the mouse rests on its button.
+static func add_hint(button: Button, action: StringName) -> void:
+	button.set_meta(&"action", action)
+	button.add_to_group(HINTS)
+	_show_hint(button)
+
+
+static func show_hints(tree: SceneTree) -> void:
+	for button: Button in tree.get_nodes_in_group(HINTS):
+		_show_hint(button)
+
+
+static func _show_hint(button: Button) -> void:
+	var keys := keys_of(button.get_meta(&"action"))
+	button.tooltip_text = "" if keys.is_empty() or OS.has_feature("mobile") else (
+			String(TranslationServer.translate("keys.hint")).format({"key": label(keys[0])}))
+
+
+static func _set_keys(action: StringName, keys: Array[Key]) -> void:
+	InputMap.action_erase_events(action)
+	for key in keys:
+		var event := InputEventKey.new()
+		event.physical_keycode = key
+		InputMap.action_add_event(action, event)
+
+
+## Leaves out anything in a saved file that is not a key.
+static func _sound_keys(saved: Array) -> Array[Key]:
+	var keys: Array[Key] = []
+	for value: Variant in saved:
+		if value is int and value > 0 and keys.size() < SLOTS and value not in keys:
+			keys.append(value as Key)
+	return keys
+
+
+static func _starting_keys(action: StringName) -> Array[Key]:
+	var keys: Array[Key] = []
+	for event: InputEvent in ProjectSettings.get_setting("input/" + action).events:
+		if event is InputEventKey:
+			keys.append(event.physical_keycode)
+	return keys
+
+
+static func _read() -> Dictionary[StringName, Variant]:
+	var file := ConfigFile.new()
+	file.load(path)
+	var saved: Dictionary[StringName, Variant] = {}
+	if file.has_section(SECTION):
+		for action in file.get_section_keys(SECTION):
+			saved[StringName(action)] = file.get_value(SECTION, action)
+	return saved
+
+
+## Saves only the actions that differ, so that players get later improvements to the rest.
+static func _save() -> void:
+	var file := ConfigFile.new()
+	file.load(path)
+	if file.has_section(SECTION):
+		file.erase_section(SECTION)
+	for action in actions():
+		if keys_of(action) != _starting_keys(action):
+			file.set_value(SECTION, action, Array(keys_of(action), TYPE_INT, &"", null))
+	file.save(path)

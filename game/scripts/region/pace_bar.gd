@@ -22,6 +22,10 @@ func open_more(open: bool) -> void:
 	_more.button_pressed = open
 
 
+func toggle_more() -> void:
+	_more.button_pressed = not _more.button_pressed
+
+
 ## `can_resume` is true while a run is paused.
 func show_pace(can_resume: bool, speed: int) -> void:
 	_pause.text = tr("screen.pace.resume" if can_resume else "screen.pace.pause")

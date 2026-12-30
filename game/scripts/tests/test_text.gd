@@ -63,7 +63,7 @@ func test_text_size() -> void:
 func test_buttons_can_be_read_out() -> void:
 	_new_paused_run()
 	for button: Button in screen.find_children("*", "Button", true, false):
-		_check(button.focus_mode == Control.FOCUS_ACCESSIBILITY, "a screen reader can reach " + button.name)
+		_check(button.focus_mode in [Control.FOCUS_ACCESSIBILITY, Control.FOCUS_ALL], "a screen reader can reach " + button.name)
 
 
 func test_keys_can_be_changed() -> void:
