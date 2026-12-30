@@ -15,5 +15,6 @@ audio/effects/*,Slagfall sound effects,Slagfall contributors,Made by code writte
 audio/music/*,Slagfall music,Slagfall contributors,Made by code written by Claude: art-source/audio/make_music.py and make_themes.py,CC0-1.0,yes
 audio/game_sound.*,Slagfall sound player,Slagfall contributors,https://github.com/nbbshaw/slagfall,MPL-2.0,no
 audio/theme_music.*,Slagfall theme player,Slagfall contributors,https://github.com/nbbshaw/slagfall,MPL-2.0,no
+audio/run_music.*,Slagfall run music player,Slagfall contributors,https://github.com/nbbshaw/slagfall,MPL-2.0,no
 audio/places/*,Slagfall background sounds,Slagfall contributors,Made by code written by Claude: art-source/audio/make_places.py,CC0-1.0,yes
 audio/place_sound.*,Slagfall background sound player,Slagfall contributors,https://github.com/nbbshaw/slagfall,MPL-2.0,no

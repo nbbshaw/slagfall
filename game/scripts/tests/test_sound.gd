@@ -14,7 +14,7 @@ func test_sound_follows_the_run() -> void:
 	_check(sound._flat_voices.any(func(voice: AudioStreamPlayer) -> bool: return voice.playing), "an event is heard")
 	sim.state.phase = "salvage"
 	_sim.advanced.emit(sim.steps)
-	_check(sound.mood == "salvage" and sound.layer_target("salvage") > 0.0, "the music follows the phase")
+	_check(sound._music.track == "salvage", "the music follows the phase")
 	sim.state.phase = "calm"
 	_sim.start(1)
 	_check(not sound._flat_voices.any(func(voice: AudioStreamPlayer) -> bool: return voice.playing), "a new run starts quiet")
