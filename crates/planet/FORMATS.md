@@ -76,7 +76,7 @@ The numbers describe the land. What each one does to crews and buildings is for 
 
 ## Walking
 
-Crews and machines on foot cross between tiles that share a side when the heights differ by at most `WALKABLE_STEP` (192) and neither tile is molten slag. `region.can_step(from, to)` is that rule, and `region.reachable_from(tile)` gives every tile that can be walked to from one. Nothing else should have its own copy.
+Crews and machines on foot cross between tiles that share a side when the heights differ by at most `WALKABLE_STEP` (192) and neither tile is molten slag. `region.can_step(from, to)` is that rule, and `region.reachable_from(tile)` gives every tile that can be walked to from one, and `region.steps_from(tile)` how many steps each takes. Nothing else should have its own copy.
 
 ## Sites
 
@@ -89,12 +89,12 @@ Sites are the places on the land worth going to. `region.sites(seed)` gives them
 | `richness` | 0 to 255 | How much there is, in percent of an ordinary site of its kind. Always 100 for machines. What 100 is worth is for Simulation's data files to say. |
 
 - A site's id is its place in the list, counted from 1. The list is in order of `kind`.
-- New kinds get the next number. They are placed after all earlier kinds and give way to them, so they never move a site or change its id.
+- New kinds get the next number. They are placed after all earlier kinds and give way to them (`PLACING_ORDER` in `src/site.rs`), so they never move a site or change its id.
 - Crews can walk from the landing pad to every site and to the eight tiles around it. No two sites share a tile, and none is within 8 tiles of the region's edge.
 - Any kind can be missing from a region.
-- Every region has metal within 12 tiles of the pad. Metal further out is richer, and lies where falls are more likely.
+- Every region has metal near the pad. A crew walks at most 14 steps to it in every region measured. Metal further out is richer, and lies where falls are more likely.
 - Canyons have the least metal and slag seas the most. Ice is only in polar ice.
-- Each kind of land has two more materials, with a small deposit of each near the pad (100) and a large one further out in the open (250). The island in a few slag seas has no room for all of them.
+- Each kind of land has two more materials, with a small deposit of each near the pad (100) and a large one a long walk out in the open (250). The island in a few slag seas has no room for all of them.
 
 | Land | Materials beside metal |
 | --- | --- |
@@ -123,7 +123,7 @@ Sites are the places on the land worth going to. `region.sites(seed)` gives them
 
 ## Adding a kind of site
 
-Add its number to `SiteKind`, at the end of both the type and `SiteKind::ALL`, and what it looks for in each kind of land to `wishes` in `src/site.rs`. The checksums in `tests/sites.rs` change, but only because the lists got longer.
+Add its number to `SiteKind`, at the end of the type, `SiteKind::ALL` and `PLACING_ORDER`, and what it looks for in each kind of land to `wishes` in `src/site.rs`. The checksums in `tests/sites.rs` change, but only because the lists got longer.
 
 ## Changing one kind of land
 

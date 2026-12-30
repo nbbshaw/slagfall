@@ -18,7 +18,7 @@ const APART: i32 = 4;
 
 // What counts against a tile, from most to least. A site takes the tile with the lowest cost, so
 // it always gets the best that its region has.
-const COST_PER_TILE_OFF: u64 = 2000;
+const COST_PER_STEP_OFF: u64 = 2000;
 const COST_OF_OTHER_GROUND: u64 = 1000;
 const COST_PER_RISK: u64 = 4;
 /// Up to this much is added at random, or every site would stand on the very highest or lowest
@@ -46,7 +46,7 @@ pub enum SiteKind {
 }
 
 impl SiteKind {
-    /// Every kind, in the order in which they are placed. A later one gives way to the earlier.
+    /// Every kind, in order of number.
     pub const ALL: [Self; 9] = [
         Self::Metal,
         Self::Ice,
@@ -81,8 +81,8 @@ impl SiteKind {
             // Rich, but all on one island, with nothing further out.
             (Self::Metal, Land::SlagSea) => vec![
                 Wish::near(100),
-                Wish::open(200, [8, 14]),
-                Wish::open(200, [8, 14]),
+                Wish::open(200, [10, 20]),
+                Wish::open(200, [10, 20]),
             ],
             (Self::Metal, Land::PolarIce) => vec![Wish::near(100), Wish::far(150)],
             (Self::Metal, _) => vec![Wish::near(100), Wish::far(150), Wish::far(200)],
@@ -93,7 +93,7 @@ impl SiteKind {
             ],
             (Self::Ice, _) => Vec::new(),
             (Self::Sulphur | Self::Sand, Land::SlagSea) => {
-                vec![Wish::near(100), Wish::open(250, [8, 14])]
+                vec![Wish::near(100), Wish::open(250, [10, 20])]
             }
             (Self::Sulphur | Self::Sand, Land::GlassDesert) => pair(Some(Ground::Glass)),
             (Self::Sulphur, Land::Canyon | Land::Megastructure) => pair(None),
@@ -105,10 +105,10 @@ impl SiteKind {
             // linked.
             (_, Land::SlagSea) => Vec::new(),
             (Self::Depot | Self::GuardPost | Self::RepairBay, _) => {
-                vec![Wish::anywhere([MACHINES_FROM_PAD, 24])]
+                vec![Wish::anywhere([14, 32])]
             }
             // The hardest one is the furthest away.
-            (Self::Factory, _) => vec![Wish::anywhere([20, 32])],
+            (Self::Factory, _) => vec![Wish::anywhere([24, 44])],
         }
     }
 }
@@ -136,8 +136,9 @@ enum Lie {
 /// What one site looks for. None of it is certain, because not all land has it.
 struct Wish {
     richness: u8,
-    /// Tiles from the middle of the landing pad, at least and at most.
-    distance: [i32; 2],
+    /// Steps that a crew takes from the middle of the landing pad, at least and at most. A canyon
+    /// wall can make a place that looks close a long walk.
+    steps: [i32; 2],
     lie: Lie,
     ground: Option<Ground>,
 }
@@ -147,7 +148,7 @@ impl Wish {
     fn near(richness: u8) -> Self {
         Self {
             richness,
-            distance: [6, 10],
+            steps: [6, 14],
             lie: Lie::Sheltered,
             ground: None,
         }
@@ -155,22 +156,22 @@ impl Wish {
 
     /// Worth more, but a long walk to a dangerous place.
     fn far(richness: u8) -> Self {
-        Self::open(richness, [14, 26])
+        Self::open(richness, [18, 36])
     }
 
-    fn open(richness: u8, distance: [i32; 2]) -> Self {
+    fn open(richness: u8, steps: [i32; 2]) -> Self {
         Self {
             richness,
-            distance,
+            steps,
             lie: Lie::Open,
             ground: None,
         }
     }
 
-    fn anywhere(distance: [i32; 2]) -> Self {
+    fn anywhere(steps: [i32; 2]) -> Self {
         Self {
             richness: 100,
-            distance,
+            steps,
             lie: Lie::Any,
             ground: None,
         }
@@ -183,9 +184,9 @@ impl Wish {
         }
     }
 
-    fn cost(&self, tile: crate::Tile, from_pad: i32) -> u64 {
-        let [least, most] = self.distance;
-        let off = (least - from_pad).max(from_pad - most).max(0) as u64;
+    fn cost(&self, tile: crate::Tile, walk: i32) -> u64 {
+        let [least, most] = self.steps;
+        let off = (least - walk).max(walk - most).max(0) as u64;
         let risk = u64::from(tile.fall_risk);
         let lie = match self.lie {
             Lie::Open => u64::from(u8::MAX) - risk,
@@ -193,7 +194,7 @@ impl Wish {
             Lie::Any => 0,
         };
         let other_ground = self.ground.is_some_and(|ground| ground != tile.ground);
-        off * COST_PER_TILE_OFF
+        off * COST_PER_STEP_OFF
             + u64::from(other_ground) * COST_OF_OTHER_GROUND
             + lie * COST_PER_RISK
     }
@@ -205,14 +206,29 @@ fn distance(a: TilePos, b: TilePos) -> i32 {
     square.isqrt() as i32
 }
 
+/// A later kind gives way to the earlier ones, so new kinds go at the end. The factory comes before
+/// the other machines, because the scouting ends when crews find it.
+const PLACING_ORDER: [SiteKind; 9] = [
+    SiteKind::Metal,
+    SiteKind::Ice,
+    SiteKind::Factory,
+    SiteKind::Depot,
+    SiteKind::GuardPost,
+    SiteKind::RepairBay,
+    SiteKind::Sulphur,
+    SiteKind::Copper,
+    SiteKind::Sand,
+];
+
 /// The sites of one region, in order of kind.
 pub(crate) fn place(region: &Region, seed: u64) -> Vec<Site> {
     let pad = region.landing_site();
-    let open = with_room_around(&region.reachable_from(pad));
+    let steps = region.steps_from(pad);
+    let open = with_room_around(&steps);
     // The checksum makes regions of one planet differ, although they share its seed.
     let key = mix(mix(seed) ^ region.checksum());
     let mut sites: Vec<Site> = Vec::new();
-    for kind in SiteKind::ALL {
+    for kind in PLACING_ORDER {
         let own_key = mix(key ^ kind as u64);
         for (number, wish) in kind.wishes(region.kind()).into_iter().enumerate() {
             let wish_key = mix(own_key ^ number as u64);
@@ -238,7 +254,8 @@ pub(crate) fn place(region: &Region, seed: u64) -> Vec<Site> {
                     let tile = region.tile(at).expect("the tile is in the region");
                     let random = mix(wish_key ^ index as u64) % RANDOM_COST;
                     // The place settles ties, so the choice is the same everywhere.
-                    (wish.cost(tile, distance(at, pad)) + random, index)
+                    let walk = steps[index].expect("open tiles can be walked to");
+                    (wish.cost(tile, i32::from(walk)) + random, index)
                 });
             sites.extend(best.map(|at| Site {
                 kind,
@@ -247,18 +264,19 @@ pub(crate) fn place(region: &Region, seed: u64) -> Vec<Site> {
             }));
         }
     }
+    sites.sort_by_key(|site| site.kind);
     sites
 }
 
 /// Tiles that can be walked to, together with the eight around them. None is near an edge, where
 /// the land is partly the neighbour's.
-fn with_room_around(reached: &[bool]) -> Vec<TilePos> {
+fn with_room_around(steps: &[Option<u16>]) -> Vec<TilePos> {
     let inside = MIXED_EDGE..REGION_SIZE - MIXED_EDGE;
     inside
         .clone()
         .flat_map(|y| inside.clone().map(move |x| TilePos { x, y }))
         .filter(|&TilePos { x, y }| {
-            (y - 1..=y + 1).all(|y| (x - 1..=x + 1).all(|x| reached[y * REGION_SIZE + x]))
+            (y - 1..=y + 1).all(|y| (x - 1..=x + 1).all(|x| steps[y * REGION_SIZE + x].is_some()))
         })
         .collect()
 }

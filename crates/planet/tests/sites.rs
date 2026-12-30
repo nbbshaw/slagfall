@@ -67,6 +67,12 @@ impl Sample {
         distance(site.at, self.region.landing_site())
     }
 
+    /// The steps a crew takes from the pad.
+    fn walk(&self, site: &Site) -> u16 {
+        let steps = self.region.steps_from(self.region.landing_site());
+        steps[site.at.y * REGION_SIZE + site.at.x].unwrap()
+    }
+
     fn risk(&self, site: &Site) -> u32 {
         u32::from(self.region.tile(site.at).unwrap().fall_risk)
     }
@@ -94,12 +100,12 @@ fn every_kind_of_land_matches_every_platform() {
         lists.fold(CHECKSUM_START, checksum)
     });
     let expected = [
-        0x7b4d_42e7_dd02_91d2,
-        0xd2e2_e834_610b_398b,
-        0xdefb_4278_24f4_b498,
-        0x1211_a78a_7d21_ec1c,
-        0xfb6d_450e_e2be_7ef4,
-        0xca17_f564_3ac1_0786,
+        0x898b_5898_ffc8_4eaf,
+        0x39f4_3308_88b8_8269,
+        0x5063_5f8c_2b74_4bb8,
+        0x4ace_e3b4_a3ae_4304,
+        0xe7cc_c917_de9a_8239,
+        0xa72d_b844_358c_3c17,
     ];
     assert_eq!(found, expected, "found {found:#x?}");
 }
@@ -118,7 +124,7 @@ fn the_older_land_has_the_same_sites_on_every_platform() {
         assert_metal_near(&sample);
         found = checksum(found, &sample.sites);
     }
-    assert_eq!(found, 0x68bb_d292_015a_ee47, "found {found:#x}");
+    assert_eq!(found, 0xc4b9_20dd_f5de_03ac, "found {found:#x}");
 }
 
 #[test]
@@ -174,9 +180,31 @@ fn there_is_always_metal_near_the_pad() {
 }
 
 fn assert_metal_near(sample: &Sample) {
-    let metal = sample.of(SiteKind::Metal);
-    let nearest = metal.map(|site| sample.tiles_from_pad(site)).min();
-    assert!(nearest.is_some_and(|tiles| tiles <= 12), "{nearest:?}");
+    let nearest = sample
+        .of(SiteKind::Metal)
+        .map(|site| sample.walk(site))
+        .min();
+    assert!(nearest.is_some_and(|steps| steps <= 14), "{nearest:?}");
+}
+
+/// Canyon walls make long ways round, so this looks at many of the regions that players start on.
+#[test]
+fn first_landings_have_metal_close_by_and_a_factory_to_find() {
+    std::thread::scope(|scope| {
+        for part in 0..4 {
+            scope.spawn(move || {
+                for seed in (100..260).skip(part).step_by(4) {
+                    let planet = Planet::new(seed, PlanetSize::Small);
+                    let region = planet.region(planet.landing_region()).unwrap();
+                    let sites = region.sites(seed);
+                    let sample = Sample { region, sites };
+                    assert_metal_near(&sample);
+                    let factory = sample.of(SiteKind::Factory).next().unwrap();
+                    assert!(sample.walk(factory) <= 60, "{factory:?}");
+                }
+            });
+        }
+    });
 }
 
 /// Going further must be a choice: more metal, for more risk. The difference is smallest in a glass
@@ -240,8 +268,8 @@ fn each_kind_of_land_has_two_more_materials() {
                     short += 1;
                 } else {
                     assert!(found[0].richness < found[1].richness);
-                    let far = sample.tiles_from_pad(found[1]);
-                    assert!(kind == RegionKind::SlagSea || (14..=26).contains(&far));
+                    let far = sample.walk(found[1]);
+                    assert!(kind == RegionKind::SlagSea || (18..=60).contains(&far));
                 }
             }
             // Some islands in slag seas are too small.
