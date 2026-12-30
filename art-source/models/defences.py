@@ -27,7 +27,7 @@ def dish(m: Model, lit: bool) -> None:
     """The beacon's wide bowl, open to the sky, standing on the origin."""
     # Up the outside, over the rim and down the inside.
     rows = [(0, 0), (0.6, 0), (1.35, 0.42), (2.0, 0.92), (2.06, 1.0), (2.06, 1.2), (1.98, 1.28), (1.62, 1.28), (1.55, 1.2), (1.25, 0.82), (0.85, 0.5), (0, 0.4)]
-    colours = ["HULL_DARK", "HULL_DARK", "HULL_DARK", "RUST", "RUST", "RUST", "HULL", "HULL", "ASH_DARK", "ASH_DARK", "ASH_DARK"]
+    colours = ["HULL_DARK", "HULL_DARK", "HULL_DARK", "PAINT", "PAINT", "PAINT", "HULL", "HULL", "ASH_DARK", "ASH_DARK", "ASH_DARK"]
     m.lathe(rows, (0, 0, 0), colours, sides=8)
     for step in range(8):
         # Ribs hold the bowl from outside, and a lighter rib runs down the inside to the lamp.
@@ -52,7 +52,7 @@ def leg(m: Model, turn: float, top: float) -> None:
     share = top / 2.2
     m.tube([spot(1.75, 0.98 * share), spot(2.15, 0.62 * share)], 0.39, "HULL_DARK", sides=4, caps=True, bevel=0.06)
     foot = spot(2.7, 0)
-    m.lathe([(0.7, -0.3), (0.72, 0.16), (0.5, 0.42), (0, 0.42)], foot, "RUST", sides=6)
+    m.lathe([(0.7, -0.3), (0.72, 0.16), (0.5, 0.42), (0, 0.42)], foot, "PAINT", sides=6)
     m.bolts(3, 0.36, 0.4, 0.09, at=foot[:2], colour="HULL_DARK", start=turn + 45)
 
 
@@ -82,7 +82,7 @@ def beacon_broken() -> Model:
     leg(m, 90, 1.7)
     leg(m, 210, 0.6)
     m.tube([(1.2, -1.5, 0.2), (3.0, -1.0, 0.25)], 0.3, "HULL", sides=4, caps=True)
-    m.rubble([(2.0, 0.6, 1.0), (-1.4, -2.0, 0.7), (0.6, 2.0, 0.6)], "RUST")
+    m.rubble([(2.0, 0.6, 1.0), (-1.4, -2.0, 0.7), (0.6, 2.0, 0.6)], "PAINT")
     return m
 
 
@@ -143,7 +143,7 @@ def slag_wall(low: dict[int, float] | None = None, high: dict[int, float] | None
               frames: tuple[float, ...] = FRAMES) -> Model:
     """Above 20 health, when two that face each other trap a blast.
 
-    Its signature is a tall, dark bank of rough blocks under pale steel hoops, with a rust red ridge.
+    Its signature is a tall, dark bank of rough blocks under pale steel hoops, with a painted ridge.
     """
     m = Model("slag_wall", "defences", 400)
     course(m, [-1, -0.52, 0.06, 0.5, 1], -FOOTING, 1.3, THICK, 1, worn=low)
@@ -151,17 +151,17 @@ def slag_wall(low: dict[int, float] | None = None, high: dict[int, float] | None
     for x in frames:
         frame(m, x)
     if frames == FRAMES:
-        m.box((7.2, 1.0, 0.5), (0, 0, 2.75), "RUST", bevel=0)
+        m.box((7.2, 1.0, 0.5), (0, 0, 2.75), "PAINT", bevel=0)
     else:
         for x in frames:
-            m.box((2.2, 1.0, 0.5), (x, 0, 2.75), "RUST")
+            m.box((2.2, 1.0, 0.5), (x, 0, 2.75), "PAINT")
     return m
 
 
 def slag_wall_cracked() -> Model:
     """Worn, but still above 20 health: a deep notch in the middle, and its blocks lie in front.
 
-    Both ends keep their hoop and red ridge, so that it is never taken for a low wall.
+    Both ends keep their hoop and ridge, so that it is never taken for a low wall.
     """
     m = slag_wall(low={1: 0.5, 2: 0.4}, high={1: 0, 2: 0, 3: 0}, frames=(FRAMES[0], FRAMES[2]))
     m.name = "slag_wall_cracked"
@@ -182,7 +182,7 @@ def slag_wall_broken() -> Model:
 def charge() -> Model:
     """A powder charge, carried by one crew. Its signature is a single upright shell with a pointed nose."""
     m = Model("charge", "goods", 60, sharp=True)
-    m.lathe([(0.19, 0), (0.19, 0.36), (0.16, 0.45), (0, 0.72)], (0, 0, 0), ["HULL", "HULL_DARK", "RUST"], sides=8)
+    m.lathe([(0.19, 0), (0.19, 0.36), (0.16, 0.45), (0, 0.72)], (0, 0, 0), ["HULL", "HULL_DARK", "PAINT"], sides=8)
     return m
 
 
