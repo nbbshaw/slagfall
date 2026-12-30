@@ -102,6 +102,13 @@ func _check_music(sound: GameSound) -> void:
 	_check(warned[0] == 0, "slag does not dip the music")
 	await create_timer(RunMusic.FADE_SECONDS.calm + 0.2).timeout
 	_check(music.get_child_count() == 1 and is_equal_approx(music._now.volume_linear, 1.0), "one track is left after many changes")
+	if calms > 1:
+		var ending := music.track
+		music._now.seek(music._now.stream.get_length() - 2.0)
+		await create_timer(0.5).timeout
+		_check(music.kind == "calm" and music.track != ending, "a long calm goes on to another track before the first ends")
+		await create_timer(RunMusic.FADE_SECONDS.calm + 0.2).timeout
+		_check(music.get_child_count() == 1, "one track is left in a long calm")
 	var old: WeakRef = weakref(music._now.stream)
 	sound._last_played.clear()
 	sound.play_event({"step": 2, "type": "phase_started", "phase": "warning", "fall": 1, "ends_at_step": 9})

@@ -3,7 +3,7 @@ extends Node
 ## Plays the music of a run: one whole track at a time, which fades into the next.
 ##
 ## `GameSound` owns one of these, and says which kind of music each moment needs. Every calm of
-## a run gets a track of its own. Only the track that plays and the next one
+## a run gets a track of its own, and a calm that outlasts its track goes on to the next. Only the track that plays and the next one
 ## are kept in memory.
 
 const FOLDER := "res://audio/music"
@@ -55,6 +55,10 @@ func play(wanted: String) -> void:
 	if wanted == kind:
 		return
 	kind = wanted
+	_change_track()
+
+
+func _change_track() -> void:
 	_fade = FADE_SECONDS[kind]
 	if _now != null:
 		_leaving.append(_now)
@@ -113,10 +117,17 @@ func _process(delta: float) -> void:
 	_dip = move_toward(_dip, DIPPED if down else 1.0, delta * (1.0 - DIPPED) / (DIP_DOWN if down else DIP_UP))
 	if _now != null:
 		_move(_now, 1.0, delta)
+		# With a single calm track, that one loops.
+		if kind == "calm" and _calms.size() > 1 and _seconds_left() <= FADE_SECONDS.calm:
+			_change_track()
 	for player: AudioStreamPlayer in _leaving.duplicate():
 		if _move(player, 0.0, delta) == 0.0:
 			_leaving.erase(player)
 			player.queue_free()
+
+
+func _seconds_left() -> float:
+	return _now.stream.get_length() - _now.get_playback_position()
 
 
 ## Moves a player's share of the fade, and returns it. The curve keeps the sum equally loud.
