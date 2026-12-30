@@ -20,7 +20,7 @@ Low-poly 3D, industrial but futuristic. The planet starts lonely and vast, then 
 | Colours | Use |
 | --- | --- |
 | `ASH_DARK`, `ASH`, `ASH_LIGHT`, `DUST` | Ground, rock, sky and old wreckage |
-| `HULL_DARK`, `HULL`, `HULL_LIGHT`, `RUST` | Buildings, vehicles and crew suits |
+| `HULL_DARK`, `HULL`, `HULL_LIGHT`, `RUST` | Buildings, vehicles and crew suits. `HULL_LIGHT` is also the puffs above hot metal, so they can be counted against the ground |
 | `LAMP` | Windows and work lights: somebody is home |
 | `SLAG_CORE`, `SLAG`, `SLAG_DULL` | Molten or hot metal, from hottest to coolest. See [Cooling slag](#cooling-slag) |
 | `DANGER` | Where slag will land, and anything about to be lost |
@@ -46,7 +46,7 @@ So each meaning always has its own shape or movement:
 - **Landing zones:** a striped ring with an `ASH_DARK` edge. A larger ring means a larger fall. The dashed outline of the blast has the same dark edge, because `DANGER` alone is too faint on the ground.
 - **Shields:** a smooth, unbroken dome or line.
 - **Machines:** sharp, angular outlines, such as jointed legs. A smooth, round machine is too easy to mistake for a shield.
-- **Hot metal:** a lump with a dark crust around its sides, and puffs of smoke above it. It may flicker too, but must be clear without that.
+- **Hot metal:** a lump with a dark crust around its sides, and puffs of smoke above it. Its brightness is steady: piles that flickered together could break the flash limit below.
 
 ### Cooling slag
 
@@ -59,11 +59,11 @@ Slag cools in steps, and each step loses rare metal. Players must notice every d
 | 1 | `slag_heat_1.glb` | `SLAG_DULL`, red | One |
 | 0 | `slag_heat_0.glb` | `RUST`, with no glow | None |
 
-The puffs are small, solid shapes, not see-through smoke, so they cost a phone little and also work standing still. They are not in the models yet.
+The puffs are small, solid shapes, not see-through smoke, so they cost a phone little and also work standing still. [`SlagEffects`](../game/art/slag/slag_effects.gd) adds them.
 
 ## Effects
 
-- **Flashes:** no more than 3 bright flashes in any one second across the whole screen, at every game speed. When the limit is reached, play the effect without its flash.
+- **Flashes:** no more than 3 bright flashes in any one second across the whole screen, at every game speed. When the limit is reached, play the effect without its flash. Ask `FlashLimit.allow()` before every large flash, and never flash in `SLAG_DULL`, because the limit for saturated red is stricter.
 - **Reduced motion:** every effect has a version that gives the same information without flicker, shake, spreading rings or moving stripes.
 - **Nothing lingers:** smoke from an impact is gone within 2 seconds. A crater or the glow of the metal shows what lasts.
 - Prefer a few small, solid, low-poly chunks and sparks to large, soft smoke. Use unlit materials. Do not use particle lights, shadows or effects that read the screen behind them.

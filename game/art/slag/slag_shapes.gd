@@ -3,12 +3,16 @@ class_name SlagShapes
 ## coloured at its corners, so that any number of them costs a phone little.
 
 const CRATER_SIDES := 14
+const CRATER_FLATNESS := 0.06
 const STREAK_LENGTH := 70.0
 ## Slag always comes from the same side of the sky, leaning away from the camera.
 const FALLS_FROM := Vector3(0.3, 1.0, -0.35)
 
 
-## A low, broken rim around a dark floor. The rim's crest is 1 unit from the middle.
+## A broken rim around a dark floor. The rim's crest is 1 unit from the middle.
+##
+## It is shaded like a steep rim but is almost flat, so that landing zones drawn over it
+## later stay whole. At the largest size it must stay below RegionView.ZONE_HEIGHT.
 static func crater() -> ArrayMesh:
 	var random := RandomNumberGenerator.new()
 	random.seed = 1
@@ -27,7 +31,7 @@ static func crater() -> ArrayMesh:
 		_quad(tool, floor_edge[side], crest[side], crest[next], floor_edge[next], Palette.ASH_DARK)
 		_quad(tool, crest[side], foot[side], foot[next], crest[next],
 				Palette.ASH_LIGHT if side % 3 else Palette.ASH)
-	return _finish(tool, _painted(true))
+	return _finish(tool, _painted(true), CRATER_FLATNESS)
 
 
 ## What the slag leaves in the air behind it: widest and hottest at the ground.
@@ -44,24 +48,24 @@ static func streak() -> ArrayMesh:
 
 
 ## A thin ring, 1 unit across its radius. It stays thin when it spreads.
-static func ring() -> ArrayMesh:
+static func ring(colour: Color) -> ArrayMesh:
 	var tool := _start()
 	for side in 48:
 		var from := Vector3.RIGHT.rotated(Vector3.UP, TAU * side / 48.0)
 		var to := Vector3.RIGHT.rotated(Vector3.UP, TAU * (side + 1) / 48.0)
-		_quad(tool, from * 0.97, from, to, to * 0.97, Palette.SLAG)
+		_quad(tool, from * 0.97, from, to, to * 0.97, colour)
 	return _finish(tool, _painted(false))
 
 
 ## The one bright pulse of an impact.
-static func flash() -> SphereMesh:
+static func flash(colour: Color) -> SphereMesh:
 	var ball := SphereMesh.new()
 	ball.radius = 1.0
 	ball.height = 2.0
 	ball.radial_segments = 12
 	ball.rings = 5
 	var material := StandardMaterial3D.new()
-	material.albedo_color = Palette.SLAG_CORE
+	material.albedo_color = colour
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	ball.material = material
 	return ball
@@ -128,9 +132,16 @@ static func _start() -> SurfaceTool:
 	return tool
 
 
-static func _finish(tool: SurfaceTool, material: Material) -> ArrayMesh:
+## Flattens after working out the shading, so the shape still looks tall.
+static func _finish(tool: SurfaceTool, material: Material, flatness := 1.0) -> ArrayMesh:
 	tool.generate_normals()
-	var mesh := tool.commit()
+	var arrays := tool.commit_to_arrays()
+	var corners: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	for index in corners.size():
+		corners[index].y *= flatness
+	arrays[Mesh.ARRAY_VERTEX] = corners
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	mesh.surface_set_material(0, material)
 	return mesh
 

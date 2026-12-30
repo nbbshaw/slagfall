@@ -15,6 +15,7 @@ const STILL_SECONDS := 1.5
 const HEATS := 4
 ## Close to the ground, but above the pad and below the landing zones.
 const RING_HEIGHT := 0.35
+const CRATER_HEIGHT := 0.11
 ## The slag models are about this far from their middle to their edge.
 const MODEL_RADIUS := 1.04
 
@@ -22,6 +23,8 @@ static var _shapes: Dictionary[StringName, Mesh] = {}
 
 var _craters := _many(_shape(&"crater"), MOST_CRATERS)
 var _crater_count := 0
+## The heat of each pile in the last snapshot, by id.
+var _heats: Dictionary[int, int] = {}
 ## One of each for every step of heat, from cold to just landed.
 var _lumps: Array[MultiMeshInstance3D] = []
 var _puffs: Array[MultiMeshInstance3D] = []
@@ -48,33 +51,58 @@ func clear() -> void:
 	show_piles([])
 
 
-## Slag of size 1 to 3 has reached the ground. `reach` is how far it did harm, in metres.
+## Slag of size 1 to 3 has reached the ground. `reach` is its exact blast radius in metres,
+## because players read the ring as the edge of the blast.
 func land(at: Vector3, size: int, reach: float) -> void:
 	_add_crater(at, size)
 	var impact := _new_impact(at, size)
+	_add_ring(impact, &"ring", reach)
 	if reduced_motion:
 		_add_still_smoke(impact, size)
 		return
 	if FlashLimit.allow():
-		_add_flash(impact, size)
-	_add_ring(impact, reach)
+		_add_flash(impact, &"flash", size)
 	_add_smoke(impact, size)
 	_add_chunks(impact, size)
 
 
-## Draws the snapshot's piles.
+## A working shield has burnt up slag that came down at `at`. It bursts where it meets
+## the dome, and leaves nothing on the ground.
+func stop(at: Vector3, size: int, shield_at: Vector3, shield_radius: float) -> void:
+	var aside := Vector2(at.x - shield_at.x, at.z - shield_at.z).length()
+	var height := sqrt(maxf(shield_radius * shield_radius - aside * aside, 0.0))
+	var impact := _new_impact(at + Vector3.UP * height, size)
+	_add_ring(impact, &"shield_ring", 2.0 + 2.0 * size)
+	if reduced_motion:
+		return
+	if FlashLimit.allow():
+		_add_flash(impact, &"shield_flash", size)
+	_add_chunks(impact, size)
+
+
+## Draws the snapshot's piles. Crust breaks off each one that is cooler than last time.
 func show_piles(piles: Array) -> void:
 	var places: Array[Array] = [[], [], [], []]
 	for pile: Dictionary in piles:
 		var turn := Basis(Vector3.UP, pile.id * 2.4)
 		var scaled := turn.scaled(Vector3.ONE * lump_radius(pile.size) / MODEL_RADIUS)
 		places[clampi(pile.heat, 0, HEATS - 1)].append(Transform3D(scaled, Ground.to_world(pile.x, pile.y)))
+	_drop_crust(piles)
 	for heat in HEATS:
 		_place(_lumps[heat].multimesh, places[heat])
 		if heat > 0:
 			# Puffs all lean the same way, as if in one wind.
 			_place(_puffs[heat].multimesh, places[heat].map(func(place: Transform3D) -> Transform3D:
 				return Transform3D(Basis.from_scale(place.basis.get_scale()), place.origin)))
+
+
+func _drop_crust(piles: Array) -> void:
+	var heats: Dictionary[int, int] = {}
+	for pile: Dictionary in piles:
+		heats[pile.id] = pile.heat
+		if not reduced_motion and pile.heat < _heats.get(pile.id, 0):
+			_add_crust(pile)
+	_heats = heats
 
 
 ## How wide a pile looks, in metres from its middle.
@@ -90,7 +118,8 @@ static func crater_radius(size: int) -> float:
 func _add_crater(at: Vector3, size: int) -> void:
 	var turn := Basis(Vector3.UP, _crater_count * 2.4).scaled(Vector3.ONE * crater_radius(size))
 	# With no room left, the oldest crater goes.
-	_craters.multimesh.set_instance_transform(_crater_count % MOST_CRATERS, Transform3D(turn, at))
+	_craters.multimesh.set_instance_transform(_crater_count % MOST_CRATERS, 
+			Transform3D(turn, at + Vector3.UP * CRATER_HEIGHT))
 	_crater_count += 1
 	_craters.multimesh.visible_instance_count = mini(_crater_count, MOST_CRATERS)
 
@@ -117,8 +146,8 @@ func _new_impact(at: Vector3, size: int) -> Node3D:
 
 
 ## Brightens and darkens once.
-func _add_flash(impact: Node3D, size: int) -> void:
-	var ball := _drawn(_shape(&"flash"))
+func _add_flash(impact: Node3D, shape: StringName, size: int) -> void:
+	var ball := _drawn(_shape(shape))
 	impact.add_child(ball)
 	var full := Vector3.ONE * (1.5 + 2.2 * size)
 	var pulse := ball.create_tween()
@@ -127,15 +156,19 @@ func _add_flash(impact: Node3D, size: int) -> void:
 	pulse.tween_callback(ball.queue_free)
 
 
-## Sweeps out once to where the blast did harm. Too thin to count as a flash.
-func _add_ring(impact: Node3D, reach: float) -> void:
-	var ring := _drawn(_shape(&"ring"))
+## Sweeps out once to `reach`, or stands there in reduced motion. Too thin to count as a flash.
+func _add_ring(impact: Node3D, shape: StringName, reach: float) -> void:
+	var ring := _drawn(_shape(shape))
 	ring.position.y = RING_HEIGHT
 	impact.add_child(ring)
+	var full := Vector3(reach, 1.0, reach)
+	if reduced_motion:
+		ring.scale = full
+		return
 	var sweep := ring.create_tween()
-	sweep.tween_property(ring, "scale", Vector3(reach, 1.0, reach), 0.45).from(Vector3(1.0, 1.0, 1.0)) \
+	sweep.tween_property(ring, "scale", full, 0.45).from(Vector3.ONE) \
 			.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
-	sweep.tween_interval(0.15)
+	sweep.tween_interval(0.25)
 	sweep.tween_callback(ring.queue_free)
 
 
@@ -187,6 +220,29 @@ func _add_chunks(impact: Node3D, size: int) -> void:
 	chunks.restart()
 
 
+## Pieces of the hotter outside fall away, to draw the eye to what was lost.
+func _add_crust(pile: Dictionary) -> void:
+	var crust := _particles(&"chunk", 5 + 2 * pile.size, 0.7)
+	if crust == null:
+		return
+	var radius := lump_radius(pile.size)
+	crust.position = Ground.to_world(pile.x, pile.y) + Vector3.UP * radius
+	crust.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE_SURFACE
+	crust.emission_sphere_radius = radius
+	crust.direction = Vector3.UP
+	crust.spread = 80.0
+	crust.initial_velocity_min = 5.0
+	crust.initial_velocity_max = 9.0
+	crust.gravity = Vector3.DOWN * 30.0
+	crust.scale_amount_min = 0.7
+	crust.scale_amount_max = 1.2
+	crust.angle_max = 360.0
+	crust.color = [Palette.SLAG_DULL, Palette.SLAG, Palette.SLAG_CORE][pile.heat]
+	_impacts.add_child(crust)
+	crust.finished.connect(crust.queue_free)
+	crust.restart()
+
+
 ## Pieces cool in the same steps as a pile, and never brighten again.
 static func _cooling_colours() -> Gradient:
 	var colours := Gradient.new()
@@ -220,10 +276,12 @@ static func _shape(name: StringName) -> Mesh:
 		match name:
 			&"crater": _shapes[name] = SlagShapes.crater()
 			&"streak": _shapes[name] = SlagShapes.streak()
-			&"ring": _shapes[name] = SlagShapes.ring()
+			&"ring": _shapes[name] = SlagShapes.ring(Palette.SLAG)
+			&"shield_ring": _shapes[name] = SlagShapes.ring(Palette.SHIELD)
 			&"puff": _shapes[name] = SlagShapes.puff()
 			&"chunk": _shapes[name] = SlagShapes.chunk()
-			&"flash": _shapes[name] = SlagShapes.flash()
+			&"flash": _shapes[name] = SlagShapes.flash(Palette.SLAG_CORE)
+			&"shield_flash": _shapes[name] = SlagShapes.flash(Palette.SHIELD)
 	return _shapes[name]
 
 
