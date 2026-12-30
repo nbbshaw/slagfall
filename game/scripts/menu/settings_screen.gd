@@ -12,6 +12,10 @@ const SECTIONS: Dictionary[String, String] = {
 
 func _ready() -> void:
 	super()
-	for heading in SECTIONS:
+	var sections := SECTIONS.duplicate()
+	# Hints are switched off until Nik has played with them, so nothing offers them yet.
+	if Hints.enabled:
+		sections["hints.setting.title"] = "res://scenes/hints/hint_section.tscn"
+	for heading: String in sections:
 		_add_heading(heading)
-		_content.add_child((load(SECTIONS[heading]) as PackedScene).instantiate())
+		_content.add_child((load(sections[heading]) as PackedScene).instantiate())
