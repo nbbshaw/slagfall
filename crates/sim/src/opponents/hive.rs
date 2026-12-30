@@ -160,7 +160,7 @@ impl Hive {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use Tactic::{Breaking, Drones, Lures, Quiet, Turrets};
+    use Tactic::{Breaking, Drones, Guns, Lures, Quiet};
 
     const RULES: HiveRules = HiveRules {
         old_parts: 3,
@@ -203,21 +203,21 @@ mod tests {
 
     #[test]
     fn learns_as_fast_as_the_design_says() {
-        let one = |_| harm(&[(Turrets, 100)]);
-        assert_eq!(learned_in(Turrets, Answer::Partly, one), Some(3));
-        assert_eq!(learned_in(Turrets, Answer::Fully, one), Some(5));
+        let one = |_| harm(&[(Guns, 100)]);
+        assert_eq!(learned_in(Guns, Answer::Partly, one), Some(3));
+        assert_eq!(learned_in(Guns, Answer::Fully, one), Some(5));
 
-        let mostly = |_| harm(&[(Turrets, 60), (Breaking, 20), (Lures, 20)]);
-        assert_eq!(learned_in(Turrets, Answer::Partly, mostly), Some(5));
-        assert_eq!(learned_in(Turrets, Answer::Fully, mostly), None);
+        let mostly = |_| harm(&[(Guns, 60), (Breaking, 20), (Lures, 20)]);
+        assert_eq!(learned_in(Guns, Answer::Partly, mostly), Some(5));
+        assert_eq!(learned_in(Guns, Answer::Fully, mostly), None);
 
-        let two = |_| harm(&[(Turrets, 50), (Breaking, 50)]);
-        for tactic in [Turrets, Breaking] {
+        let two = |_| harm(&[(Guns, 50), (Breaking, 50)]);
+        for tactic in [Guns, Breaking] {
             assert_eq!(learned_in(tactic, Answer::Partly, two), Some(8));
             assert_eq!(learned_in(tactic, Answer::Fully, two), None);
         }
 
-        let in_turn = |fall| harm(&[([Breaking, Turrets, Drones][fall as usize % 3], 100)]);
+        let in_turn = |fall| harm(&[([Breaking, Guns, Drones][fall as usize % 3], 100)]);
         for tactic in Tactic::ALL {
             assert_eq!(learned_in(tactic, Answer::Partly, in_turn), None);
         }
@@ -226,13 +226,13 @@ mod tests {
     #[test]
     fn forgets_as_fast_as_the_design_says() {
         // The fifth lesson teaches it fully, and that answer hatches after fall 6.
-        let mut hive = play(5, |_| harm(&[(Turrets, 100)]));
+        let mut hive = play(5, |_| harm(&[(Guns, 100)]));
         hive.grow(6, &RULES);
         hive.hatch(6);
-        let mut answers = vec![hive.lesson(Turrets).answer];
+        let mut answers = vec![hive.lesson(Guns).answer];
         for _ in 0..4 {
             hive.learn(&harm(&[(Quiet, 1)]), &RULES);
-            answers.push(hive.lesson(Turrets).answer);
+            answers.push(hive.lesson(Guns).answer);
         }
         use Answer::{Fully, None, Partly};
         assert_eq!(answers, [Fully, Fully, Partly, Partly, None]);
@@ -282,7 +282,7 @@ mod tests {
         // Memory goes from 77 to 58, 44, 33 and 25.
         use Answer::{Fully, Partly};
         for left in [Some(Fully), Some(Partly), Some(Partly), None] {
-            hive.learn(&harm(&[(Turrets, 9)]), &RULES);
+            hive.learn(&harm(&[(Guns, 9)]), &RULES);
             let pods = hive.lesson(Breaking).pods;
             assert_eq!(pods.map(|pods| pods.answer), left);
         }
@@ -300,17 +300,17 @@ mod tests {
         assert_eq!(hive.grow(5, &RULES), [Breaking]);
         hive.break_pods(Breaking);
         // From 58 to 44, which is too little to grow new ones.
-        hive.learn(&harm(&[(Turrets, 9)]), &RULES);
+        hive.learn(&harm(&[(Guns, 9)]), &RULES);
         assert_eq!(hive.grow(6, &RULES), []);
     }
 
     #[test]
     fn can_be_taught_the_wrong_lesson() {
-        // Three falls of turrets, and then breaking, which nothing has prepared it for.
+        // Three falls of guns, and then breaking, which nothing has prepared it for.
         let hive = play(4, |fall| {
-            harm(&[(if fall <= 3 { Turrets } else { Breaking }, 100)])
+            harm(&[(if fall <= 3 { Guns } else { Breaking }, 100)])
         });
-        assert_eq!(hive.lesson(Turrets).answer, Answer::Partly);
+        assert_eq!(hive.lesson(Guns).answer, Answer::Partly);
         assert_eq!(hive.harm_done(Breaking, 100, &RULES), 100);
     }
 
@@ -334,10 +334,10 @@ mod tests {
 
     #[test]
     fn no_tactic_is_ever_switched_off() {
-        let hive = play(20, |_| harm(&[(Turrets, 1)]));
-        assert_eq!(hive.lesson(Turrets).answer, Answer::Fully);
-        assert_eq!(hive.harm_done(Turrets, 100, &RULES), 50);
-        assert_eq!(hive.harm_done(Turrets, 1, &RULES), 1);
-        assert_eq!(hive.harm_done(Turrets, 0, &RULES), 0);
+        let hive = play(20, |_| harm(&[(Guns, 1)]));
+        assert_eq!(hive.lesson(Guns).answer, Answer::Fully);
+        assert_eq!(hive.harm_done(Guns, 100, &RULES), 50);
+        assert_eq!(hive.harm_done(Guns, 1, &RULES), 1);
+        assert_eq!(hive.harm_done(Guns, 0, &RULES), 0);
     }
 }

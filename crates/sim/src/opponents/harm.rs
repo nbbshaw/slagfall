@@ -5,7 +5,8 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Tactic {
     Breaking,
-    Turrets,
+    /// Only when aimed at the ground.
+    Guns,
     Drones,
     Strikes,
     Lures,
@@ -16,7 +17,7 @@ pub(crate) enum Tactic {
 impl Tactic {
     pub(crate) const ALL: [Self; 6] = [
         Self::Breaking,
-        Self::Turrets,
+        Self::Guns,
         Self::Drones,
         Self::Strikes,
         Self::Lures,
@@ -65,9 +66,9 @@ mod tests {
     #[test]
     fn shares_are_of_the_harm_done() {
         let mut harm = Harm::default();
-        harm.add(Tactic::Turrets, 30);
+        harm.add(Tactic::Guns, 30);
         harm.add(Tactic::Quiet, 10);
-        harm.add(Tactic::Turrets, 30);
+        harm.add(Tactic::Guns, 30);
         harm.add(Tactic::Lures, 30);
         assert_eq!(harm.shares(), Some([0, 60, 0, 0, 30, 10]));
     }
