@@ -10,16 +10,32 @@ var _sim: SimLink
 var _camera: MapCamera
 
 
-## Has the same methods as the Rust class. Its only rule is that steps count up.
+## Has the same methods as the Rust class. Steps count up and orders are accepted, but
+## nothing moves by itself: a test sets the state it wants to see drawn.
 class FakeSim:
 	extends RefCounted
 	var run_seed := 0
 	var steps := 0
-	func start(value: int) -> void: run_seed = value
+	var phase := "calm"
+	var crews: Array[Dictionary] = []
+	var zones: Array[Dictionary] = []
+	func start(value: int) -> void:
+		run_seed = value
+		for id: int in [1, 2, 3]:
+			var x := 6000 + id * 1000
+			crews.append({"id": id, "x": x, "y": 8192, "target_x": x, "target_y": 8192})
 	func steps_per_second() -> int: return 20
 	func platform_check() -> String: return "recording"
 	func send(command: Dictionary) -> Array:
-		return [{"type": "order_refused", "step": command.step, "reason": "no_such_crew"}]
+		for crew in crews:
+			if crew.id == command.crew:
+				crew.target_x = command.x
+				crew.target_y = command.y
+				return [{"type": "crew_ordered", "step": steps, "crew": crew.id, "x": command.x, "y": command.y}]
+		return [{"type": "order_refused", "step": steps, "reason": "no_such_crew"}]
+	func snapshot() -> Dictionary:
+		return {"seed": str(run_seed), "step": steps, "map_size": 16384, "phase": phase, "fall": 1,
+				"phase_ends_at_step": steps + 1450, "crews": crews, "zones": zones}
 	func step() -> int: return steps
 	func checksum() -> String: return "%d-%d" % [run_seed, steps]
 	func advance(count: int) -> Array:
@@ -53,6 +69,8 @@ func _initialize() -> void:
 		_test_without_simulation,
 		_test_run_controls,
 		_test_steps_follow_time,
+		_test_crew_orders,
+		_test_fall,
 		_test_touch_camera,
 		_test_mouse_camera,
 		_test_seed_box,
@@ -83,6 +101,7 @@ func _test_run_controls() -> void:
 	_sim.make_sim = func() -> Object: return FakeSim.new()
 	await _tap(_centre("%Start"))
 	_check(_sim.is_running() and not _sim.paused, "touching Start starts a run")
+	_check(not _hud("%Notice").visible, "starting takes away the last notice")
 	await _tap(_centre("%Pause"))
 	_check(_sim.paused, "touching Pause pauses once")
 	_check(_text("%Pause") == "Resume", "Pause turns into Resume")
@@ -126,6 +145,57 @@ func _test_steps_follow_time() -> void:
 	_sim.event_received.disconnect(listen)
 	_sim.set_paused(true)
 	_sim.set_process(true)
+	_reached_end = true
+
+
+func _test_crew_orders() -> void:
+	var view: RegionView = _main.get_node("RegionView")
+	_sim.start(1)
+	_sim.set_paused(true)
+	await process_frame
+	await _tap(Vector2(640, 250))
+	_check("Choose a crew" in _text("%Notice"), "a tap with no crew chosen says what to do")
+
+	await _tap(_centre("%Crews/Crew2"))
+	_check(_pressed("%Crews/Crew2"), "a crew's button chooses it")
+	var tap := Vector2(700, 250)
+	var ordered := Ground.to_units(_camera.ground_at(tap))
+	await _tap(tap)
+	var crew: Dictionary = _sim.snapshot().crews[1]
+	_check(Vector2i(crew.target_x, crew.target_y) == ordered, "a tap sends the crew there, even while paused")
+	_check(view._crews[2].goal.visible, "the order shows on the map")
+	_check(not view._crews[1].goal.visible, "only the chosen crew is sent")
+
+	var on_screen := _camera.unproject_position(view.crew_position(3))
+	await _tap(on_screen)
+	_check(_pressed("%Crews/Crew3") and not _pressed("%Crews/Crew2"), "touching a crew chooses it instead")
+	await _tap(on_screen)
+	_check(not _pressed("%Crews/Crew3"), "touching a chosen crew lets it go")
+	_reached_end = true
+
+
+func _test_fall() -> void:
+	var view: RegionView = _main.get_node("RegionView")
+	_check(_text("%Phase") == "Fall 1: warning in 1:13", "the wait for the warning is shown, not " + _text("%Phase"))
+	var sim: FakeSim = _sim._sim
+	sim.phase = "warning"
+	sim.zones = [
+		{"zone": 1, "x": 4096, "y": 4096, "radius": 768, "likely_size": 1},
+		{"zone": 2, "x": 8192, "y": 4096, "radius": 768, "likely_size": 3},
+	]
+	_sim.advanced.emit(sim.steps)
+	_check("slag lands in" in _text("%Phase"), "the warning says when slag lands")
+	_check(view._zones.size() == 2, "each landing zone is drawn")
+	_check(view._zones[1].position.distance_to(Vector3(64, 0, 64)) < 1.0, "a zone is drawn where it is")
+	sim.zones.remove_at(0)
+	_sim.event_received.emit({"type": "slag_landed", "step": sim.steps, "zone": 1, "x": 4000, "y": 4000, "size": 1})
+	_sim.event_received.emit({"type": "something_new", "step": sim.steps})
+	_sim.advanced.emit(sim.steps)
+	_check(view._zones.keys() == [2], "a zone goes once its slag is down")
+	_check(view._craters.get_child_count() == 1, "slag leaves a mark")
+	_sim.start(1)
+	await process_frame
+	_check(view._zones.is_empty() and view._craters.get_child_count() == 0, "a new run starts on clean ground")
 	_reached_end = true
 
 
@@ -186,7 +256,7 @@ func _test_mouse_camera() -> void:
 	await _mouse_button(Vector2(640, 300), MOUSE_BUTTON_WHEEL_DOWN, true)
 	_check(_camera.position.y > height, "the wheel zooms out")
 
-	_camera.look_at_ground(Vector3(32, 0, 32))
+	_camera.look_at_ground(Vector3(128, 0, 128))
 	var marker: Node3D = _main.get_node("Ground/Marker")
 	marker.hide()
 	await _mouse_button(Vector2(640, 300), MOUSE_BUTTON_LEFT, true)
@@ -201,8 +271,8 @@ func _test_mouse_camera() -> void:
 	await _move_mouse(Vector2(640, 300))
 	_check(_camera.position == place, "releasing the button ends the drag")
 
-	_camera.look_at_ground(Vector3(-500, 0, 500))
-	_check(_camera.ground_at(Vector2(640, 360)).distance_to(Vector3(0, 0, 64)) < 0.1, "the view stays on the map")
+	_camera.look_at_ground(Vector3(-900, 0, 900))
+	_check(_camera.ground_at(Vector2(640, 360)).distance_to(Vector3(0, 0, 256)) < 0.1, "the view stays on the map")
 	_reached_end = true
 
 
@@ -220,7 +290,7 @@ func _test_touch_target_sizes() -> void:
 		root.size = size
 		await process_frame
 		await process_frame
-		for control: Control in _hud("%Start").get_parent().get_children():
+		for control: Control in _hud("%Start").get_parent().get_children() + _hud("%Crews").get_children():
 			var rect := control.get_global_rect()
 			_check(rect.size.x >= 48 and rect.size.y >= 48, "%s is finger sized at %s" % [control.name, size])
 			_check(Rect2(Vector2.ZERO, size).encloses(rect), "%s is on screen at %s" % [control.name, size])
@@ -239,6 +309,10 @@ func _hud(path: String) -> Control:
 
 func _text(path: String) -> String:
 	return _hud(path).get("text")
+
+
+func _pressed(path: String) -> bool:
+	return (_hud(path) as Button).button_pressed
 
 
 func _centre(path: String) -> Vector2:

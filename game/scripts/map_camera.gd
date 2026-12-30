@@ -10,8 +10,8 @@ signal ground_tapped(point: Vector3)
 
 const MOUSE := -1
 const PITCH := deg_to_rad(-55.0)
-const MIN_DISTANCE := 10.0
-const MAX_DISTANCE := 90.0
+const MIN_DISTANCE := 40.0
+const MAX_DISTANCE := 360.0
 const WHEEL_ZOOM := 0.88
 const KEY_ZOOM_PER_SECOND := 2.5
 ## Screens crossed per second, roughly, at any zoom.
@@ -20,13 +20,13 @@ const KEY_PAN_SPEED := 0.8
 const TAP_SLOP := 12.0
 
 ## The area the camera may look at, in metres.
-var bounds := Rect2(0, 0, 64, 64):
+var bounds := Rect2(0, 0, 256, 256):
 	set(value):
 		bounds = value
 		look_at_ground(_target)
 
 var _target := Vector3.ZERO
-var _distance := 45.0
+var _distance := 180.0
 ## Pointers that are down, by touch index, with their last screen position.
 var _pointers: Dictionary[int, Vector2] = {}
 var _press_position := Vector2.ZERO

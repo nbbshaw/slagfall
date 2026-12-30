@@ -68,6 +68,20 @@ func step() -> int:
 	return _sim.step() if is_running() else 0
 
 
+## How far time is between the last step and the next, from 0 to 1, for smooth drawing.
+func part_step() -> float:
+	return _part_step
+
+
+## A read-only picture of the region. crates/sim/FORMATS.md lists its fields.
+func snapshot() -> Dictionary:
+	return _sim.snapshot() if is_running() else {}
+
+
+func steps_per_second() -> int:
+	return _sim.steps_per_second() if is_running() else 1
+
+
 func checksum() -> String:
 	return _sim.checksum() if is_running() else ""
 

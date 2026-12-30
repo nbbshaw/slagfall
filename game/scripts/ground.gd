@@ -1,30 +1,50 @@
 class_name Ground
 extends MeshInstance3D
-## A flat grey map with a tile grid, and a marker on the chosen tile.
-## Placeholder until the planet generator's region data is merged.
+## A flat map with a tile grid, and a marker on the chosen tile.
+## Flat until the planet generator's region data reaches Godot.
 
-const MARKER_HEIGHT := 0.05
+const TILE_METRES := 4.0
+## The simulation counts positions in whole units, this many to a tile.
+const UNITS_PER_TILE := 256
+const UNITS_PER_METRE := UNITS_PER_TILE / TILE_METRES
+const MARKER_HEIGHT := 0.2
 
 @onready var _marker: MeshInstance3D = $Marker
 
 var _pulse: Tween
 
 
-func size_in_tiles() -> Vector2i:
-	return Vector2i((mesh as PlaneMesh).size)
+## Turns a simulation position into a place in the world. Its y is the world's z.
+static func to_world(x: float, y: float) -> Vector3:
+	return Vector3(x, 0.0, y) / UNITS_PER_METRE
 
 
-func has_tile(tile: Vector2i) -> bool:
-	return Rect2i(Vector2i.ZERO, size_in_tiles()).has_point(tile)
+static func to_units(point: Vector3) -> Vector2i:
+	return Vector2i(floori(point.x * UNITS_PER_METRE), floori(point.z * UNITS_PER_METRE))
 
 
-## One tile is one metre, and tile 0, 0 starts at the world origin.
-func tile_at(point: Vector3) -> Vector2i:
-	return Vector2i(floori(point.x), floori(point.z))
+static func tile_at(point: Vector3) -> Vector2i:
+	return Vector2i(floori(point.x / TILE_METRES), floori(point.z / TILE_METRES))
+
+
+func _ready() -> void:
+	var material := (mesh as PlaneMesh).material as ShaderMaterial
+	material.set_shader_parameter("ground_colour", Palette.ASH)
+	material.set_shader_parameter("line_colour", Palette.ASH_LIGHT)
+	material.set_shader_parameter("tile_metres", TILE_METRES)
+
+
+func size_in_metres() -> Vector2:
+	return (mesh as PlaneMesh).size
+
+
+func has_point(point: Vector3) -> bool:
+	return Rect2(Vector2.ZERO, size_in_metres()).has_point(Vector2(point.x, point.z))
 
 
 func mark(tile: Vector2i) -> void:
-	_marker.position = Vector3(tile.x + 0.5, MARKER_HEIGHT, tile.y + 0.5) - position
+	_marker.position = Vector3(tile.x + 0.5, 0.0, tile.y + 0.5) * TILE_METRES - position
+	_marker.position.y = MARKER_HEIGHT
 	_marker.visible = true
 	if _pulse:
 		_pulse.kill()
