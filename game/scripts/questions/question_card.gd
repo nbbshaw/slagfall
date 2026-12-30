@@ -28,6 +28,8 @@ var _result := {}
 ## What the card says now, to leave it alone while that stays the same.
 var _shown := {}
 
+## Where the story reader puts what is said about a question.
+@onready var story: Label = %StoryOnCard
 @onready var _title: Label = %QuestionTitle
 @onready var _fold: Button = %QuestionFold
 @onready var _body: Control = %QuestionBody

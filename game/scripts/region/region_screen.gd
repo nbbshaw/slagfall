@@ -78,6 +78,7 @@ func _ready() -> void:
 	_story.above_report = _hud.report.story_above
 	_story.below_report = _hud.report.story_below
 	_story.reply = _hud.story_reply
+	_story.on_card = _hud.question.story
 	_story.crew_node = _region.crew_body
 	_story.watch(_sim)
 	_sim.pace_changed.connect(_on_pace_changed)

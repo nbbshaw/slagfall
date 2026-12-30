@@ -86,6 +86,38 @@ func test_continue_shows_what_is_still_open() -> void:
 	_check(_card().visible and _text("QuestionTitle") == "Audit: keep one crew outside", "a running audit is back")
 
 
+func test_the_story_speaks_on_the_card() -> void:
+	var rules: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(StoryLines.FILE))
+	var sim := _new_paused_run()
+	_ask(sim, VOTE)
+	_event({"type": "question_asked", "question": "house_vote", "ends_at_step": 9})
+	_check(not _control("StoryOnCard").visible, "nobody speaks while the story is off")
+
+	rules.enabled = true
+	(screen.get_node("StoryReader") as StoryReader).watch(_sim, StoryLines.new(rules))
+	sim = _new_paused_run()
+	_ask(sim, VOTE)
+	_event({"type": "question_asked", "question": "house_vote", "ends_at_step": 9})
+	var said := _text("StoryOnCard").split("\n")
+	_check(_control("StoryOnCard").is_visible_in_tree() and said.size() == 3, "Tally and two crews speak: %s" % [said])
+	_check(said[1].begins_with("Bellows: Medicine") and said[2].begins_with("Crucible: Walls"), "each crew by name: %s" % [said])
+	_end(sim, {"type": "question_answered", "question": "house_vote", "answer": "walls_first", "metal_paid": 0})
+	_check("one vote to none" in _text("StoryOnCard"), "Tally counts the vote: " + _text("StoryOnCard"))
+
+	_ask(sim, AUDIT)
+	_event({"type": "question_asked", "question": "audit", "ends_at_step": 9})
+	_check(_text("StoryOnCard").split("\n").size() == 2, "the bet, and its rule: " + _text("StoryOnCard"))
+	for reason: String in ["crew_down", "pad_hurt", "shield_failed", "nobody_outside"]:
+		_event({"type": "phase_started", "phase": "warning", "fall": 5, "ends_at_step": 9})
+		_check(_text("StoryOnCard").is_empty(), "the warning clears what was said")
+		_end(sim, {"type": "audit_failed", "reason": reason, "crew": 2 if reason == "crew_down" else null, "shield": null})
+		_check(_control("StoryOnCard").is_visible_in_tree() and not "{" in _text("StoryOnCard"),
+				"there is a line for %s: %s" % [reason, _text("StoryOnCard")])
+	_event({"type": "phase_started", "phase": "warning", "fall": 2, "ends_at_step": 9})
+	_end(sim, {"type": "question_lapsed", "question": "house_vote"})
+	_check("Time ran out" in _text("StoryOnCard"), "and one for a vote that ran out")
+
+
 func test_keys_reach_the_answers() -> void:
 	var sim := _new_paused_run()
 	await _press_key(KEY_V)
@@ -124,6 +156,8 @@ func test_it_fits_on_phones() -> void:
 				tree.root.size = size
 				_ask(sim, {})
 				_ask(sim, question)
+				_card().story.text = "Two proposals. You may pick one, or neither. I will count the vote. It is one.\nBellows: Medicine first! Walls don't get sore.\nCrucible: Walls first. I drew a diagram."
+				_card().story.show()
 				_card()._open(true)
 				await _settle()
 				var scroll := _control("TopScroll") as ScrollContainer

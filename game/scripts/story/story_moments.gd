@@ -119,6 +119,30 @@ func for_crew(event: Dictionary, crew_name: String) -> Array[Dictionary]:
 	return []
 
 
+## What is said on the card about a question, one moment for each line, in the order they are
+## said. Any crew may speak for its own rule, so all of `crew_names` are asked.
+func for_card(event: Dictionary, crew_name: String, crew_names: Array) -> Array[Dictionary]:
+	match event.type:
+		"question_asked":
+			var facts := {"question": event.question}
+			var said: Array[Dictionary] = [_moment(TALLY, event.type, facts)]
+			for each: String in crew_names:
+				said.append(_moment(each.to_lower(), event.type, facts, {"speaker": each}))
+			if event.question == "audit":
+				said.append(_moment(TALLY, "audit_rule"))
+			return said
+		"question_answered":
+			return [_moment(TALLY, event.type, {"question": event.question, "answer": event.answer})]
+		"question_lapsed":
+			return [_moment(TALLY, event.type, {"question": event.question})]
+		"audit_passed":
+			return [_moment(TALLY, event.type)]
+		"audit_failed":
+			var blanks := {} if crew_name.is_empty() else {"crew": crew_name}
+			return [_moment(TALLY, event.type, {"reason": event.reason}, blanks)]
+	return []
+
+
 func opening() -> Array[Dictionary]:
 	return [_moment(TALLY, "run_opened")]
 
