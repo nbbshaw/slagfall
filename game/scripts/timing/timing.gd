@@ -46,7 +46,7 @@ func _process(_delta: float) -> void:
 
 
 func _measure() -> void:
-	_say("version %s, planet seed %s, run seed %d, %s, %s, %s renderer, screen %s at %.0f Hz" % [
+	_say("version %s, land generator 7, planet seed %s, run seed %d, %s, %s, %s renderer, screen %s at %.0f Hz" % [
 		ProjectSettings.get_setting("application/config/version", "unknown"), SEED, RUN_SEED, OS.get_model_name(),
 		RenderingServer.get_video_adapter_name(), RenderingServer.get_current_rendering_method(),
 		DisplayServer.window_get_size(), DisplayServer.screen_get_refresh_rate()])
