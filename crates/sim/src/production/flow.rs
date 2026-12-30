@@ -160,13 +160,12 @@ impl Production {
                     speed = 0;
                 }
                 let (from, to) = (&from.stocks[belt.from.1], &to.stocks[belt.to.1]);
-                if from.to.len() > 1 {
+                if from.to.len() > 1 || to.from.len() > 1 {
                     shares = true;
-                    speed = speed.min(belt.now + from.may_leave().saturating_sub(from.out));
-                }
-                if to.from.len() > 1 {
-                    shares = true;
-                    speed = speed.min(belt.now + to.may_enter().saturating_sub(to.into));
+                    // Both ends count, or a blocked belt would claim its share again.
+                    let more = from.may_leave().saturating_sub(from.out);
+                    let more = more.min(to.may_enter().saturating_sub(to.into));
+                    speed = speed.min(belt.now + more);
                 }
             }
             speeds.push(speed);
@@ -318,7 +317,7 @@ impl Production {
         // Little also flows into a store that is full, so the emptiest is the one that is short.
         let short = used
             .filter(|(stock, count)| stock.into < work.most * u64::from(**count))
-            .min_by_key(|(stock, _)| stock.grains);
+            .min_by_key(|(stock, count)| stock.grains / u64::from(**count));
         Ok(match short {
             Some((stock, _)) if !full => Working::Short(stock.good),
             _ => Working::Blocked,

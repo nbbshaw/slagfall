@@ -414,6 +414,45 @@ fn a_belt_carries_what_a_blocked_one_beside_it_leaves_and_then_stays_steady() {
     assert!(production.next_change().unwrap() > 4_000_000);
 }
 
+/// The workshop is full of sulphur but has no cable, so it is only found to be blocked after the
+/// goods have been shared out.
+#[test]
+fn a_belt_beside_a_workshop_that_lacks_other_goods_stays_steady() {
+    for pads_in_a_row in [1, 8] {
+        let mut production = Production::new(0);
+        let mine = production.add_site(drill(None)).unwrap();
+        let shop = Plan::Maker {
+            takes: vec![(SULPHUR, 1), (CABLE, 1)],
+            makes: (POWDER, 1),
+            batch_seconds: 5,
+            holds: 20,
+            deposit: None,
+        };
+        let shop = production.add_site(shop).unwrap();
+        production.add_belt(mine, shop, SULPHUR, 60).unwrap();
+        let mut last = mine;
+        let mut belts = Vec::new();
+        for number in 1..=pads_in_a_row {
+            let holds = if number == pads_in_a_row { 100_000 } else { 20 };
+            let next = production.add_site(pad(holds)).unwrap();
+            belts.push(production.add_belt(last, next, SULPHUR, 60).unwrap());
+            last = next;
+        }
+        production.advance_to(20_000);
+        let mut changes = 0;
+        while let Some(change) = production.next_change()
+            && change < 120_000
+        {
+            production.advance_to(change);
+            changes += 1;
+        }
+        assert!(changes <= 2, "{changes} changes with {pads_in_a_row}");
+        for &belt in &belts {
+            assert_eq!(production.goods_an_hour(belt), Ok(720));
+        }
+    }
+}
+
 #[test]
 fn a_drill_that_makes_several_at_a_time_digs_its_whole_deposit() {
     let mut production = Production::new(0);
