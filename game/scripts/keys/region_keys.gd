@@ -19,6 +19,9 @@ const BUTTONS: Dictionary[StringName, StringName] = {
 @export var camera: MapCamera
 @export var hud: Hud
 
+## The key that is coming presses the button in focus.
+var _for_button := false
+
 @onready var _cross: MapCross = %Cross
 @onready var _actions: Dictionary[StringName, Callable] = {
 	&"shelter": orders.shelter, &"treat": orders.treat, &"repair_pad": orders.repair_pad,
@@ -32,9 +35,15 @@ func _ready() -> void:
 		KeyBindings.add_hint(hud.find_child(BUTTONS[action]), action)
 
 
+# Godot also passes on a key that pressed a button. By then the button may have lost focus.
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey:
+		_for_button = get_viewport().gui_get_focus_owner() is BaseButton and event.is_action(&"ui_accept")
+
+
 func _unhandled_key_input(event: InputEvent) -> void:
 	# Something such as the settings lies on top.
-	if not hud.visible:
+	if not hud.visible or _for_button:
 		return
 	# Leaves shortcuts such as Ctrl+C alone.
 	if event.ctrl_pressed or event.meta_pressed or event.alt_pressed or not event.is_pressed() or event.is_echo():

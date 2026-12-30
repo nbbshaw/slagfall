@@ -15,6 +15,7 @@ func test_new_run_by_key() -> void:
 	_check(_camera.position == place, "the map stays still while a button has the keys")
 	await _press_key(KEY_ENTER)
 	_check(_sim.is_running(), "Enter presses the button in focus")
+	_check(not _control("Cross").visible and not _sim.paused, "and does nothing else")
 	_check(tree.root.gui_get_focus_owner() == null, "a pressed button gives the keys back")
 
 	var first := _sim._sim
