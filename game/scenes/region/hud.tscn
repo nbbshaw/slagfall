@@ -9,6 +9,7 @@
 [ext_resource type="PackedScene" path="res://scenes/region/order_bar.tscn" id="order_bar"]
 [ext_resource type="PackedScene" path="res://scenes/region/pace_bar.tscn" id="pace_bar"]
 [ext_resource type="PackedScene" path="res://scenes/region/setup_panel.tscn" id="setup_panel"]
+[ext_resource type="PackedScene" path="res://scenes/accessibility/target_list.tscn" id="target_list"]
 
 [node name="Hud" type="CanvasLayer"]
 script = ExtResource("hud")
@@ -82,6 +83,15 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 0
 
+[node name="OpenList" type="Button" parent="SafeArea/Rows/Controls"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(56, 48)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 3
+text = "accessibility.list.open"
+
 [node name="SetupScroll" type="ScrollContainer" parent="SafeArea/Rows/Controls"]
 layout_mode = 2
 size_flags_horizontal = 3
@@ -92,3 +102,8 @@ share = 0.5
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
+
+[node name="TargetList" parent="SafeArea" instance=ExtResource("target_list")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
