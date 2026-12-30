@@ -12,6 +12,7 @@ name = "slagfall"
 crate-type = ["cdylib"]
 
 [dependencies]
+slagfall-sim = { path = "../sim" }
 # API level 4.7 is the newest this crate knows. Godot 4.8 loads it.
 godot = { version = "0.5.6", features = ["api-4-7"] }
 

@@ -13,9 +13,14 @@ mod entry {
     #[gdextension]
     unsafe impl ExtensionLibrary for SlagfallExtension {
         fn on_stage_init(stage: InitStage) {
-            // The automatic builds look for this line on every platform.
+            // The automatic builds look for this line on every platform, and compare the
+            // checksum at its end with crates/sim/tests/platform_check.json.
             if stage == InitStage::MainLoop {
-                godot_print!("SLAGFALL_READY {}", crate::describe_build());
+                godot_print!(
+                    "SLAGFALL_READY {} {}",
+                    crate::describe_build(),
+                    slagfall_sim::platform_check()
+                );
             }
         }
     }

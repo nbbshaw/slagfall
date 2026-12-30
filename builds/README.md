@@ -15,7 +15,7 @@ Every pull request and every merge to `main` runs [builds.yml](../.github/workfl
 
 1. Build the Rust library for each system, including iPhone.
 2. Export the game for Windows and Linux on ARM and x86, for Mac, and for Android.
-3. Start each exported game on its own system and check that the Rust library runs. Android uses an emulator.
+3. Start each exported game on its own system and check that the Rust library runs and the simulation gives the checksum in `crates/sim/tests/platform_check.json`. Android uses an emulator.
 4. Offer one download for each system at the bottom of the run's page.
 
 Downloads from `main` last 30 days. You must be signed in to GitHub to get them.

@@ -1,0 +1,96 @@
+class_name SimLink
+extends Node
+## The only script that talks to the Rust simulation.
+##
+## Turns frame time, pause and speed into a whole number of simulation steps, so
+## the simulation itself never sees a clock. Holds no game rules.
+
+signal started(run_seed: int)
+signal advanced(step: int)
+signal event_received(event: Dictionary)
+signal pace_changed(paused: bool, speed: int)
+
+const SIM_CLASS := &"SlagfallSim"
+const SPEEDS: Array[int] = [1, 2, 4]
+## After a long stall, catch up by at most this many seconds.
+const MAX_CATCH_UP := 0.25
+
+var paused := true
+var speed := 1
+
+## Makes a new simulation, or returns null when the Rust library is not loaded.
+## Tests replace this with a stand-in.
+var make_sim := func() -> Object:
+	return ClassDB.instantiate(SIM_CLASS) if ClassDB.class_exists(SIM_CLASS) else null
+
+var _sim: Object
+var _part_step := 0.0
+
+
+func is_running() -> bool:
+	return _sim != null
+
+
+## Starts a new run. Returns false when there is no simulation to run.
+func start(run_seed: int) -> bool:
+	var sim: Object = make_sim.call()
+	if sim == null:
+		return false
+	_sim = sim
+	_sim.start(run_seed)
+	_part_step = 0.0
+	started.emit(run_seed)
+	advanced.emit(step())
+	set_paused(false)
+	return true
+
+
+func set_paused(value: bool) -> void:
+	paused = value or not is_running()
+	pace_changed.emit(paused, speed)
+
+
+func set_speed(value: int) -> void:
+	assert(value in SPEEDS)
+	speed = value
+	pace_changed.emit(paused, speed)
+
+
+## Gives the simulation a player's order. It answers at once, even while paused.
+func send(command: Dictionary) -> void:
+	if not is_running():
+		return
+	command["step"] = step()
+	_report(_sim.send(command))
+
+
+func step() -> int:
+	return _sim.step() if is_running() else 0
+
+
+func checksum() -> String:
+	return _sim.checksum() if is_running() else ""
+
+
+## Plays the simulation's built-in recording and returns its checksum, which must be
+## the same on every device. Leaves the current run alone.
+func platform_check() -> String:
+	var sim: Object = make_sim.call()
+	return sim.platform_check() if sim != null else ""
+
+
+func _process(delta: float) -> void:
+	if paused or not is_running():
+		return
+	_part_step += minf(delta, MAX_CATCH_UP) * _sim.steps_per_second() * speed
+	var steps := floori(_part_step)
+	if steps == 0:
+		return
+	_part_step -= steps
+	_report(_sim.advance(steps))
+	advanced.emit(step())
+
+
+func _report(events: Array) -> void:
+	for event: Dictionary in events:
+		event_received.emit(event)

@@ -19,6 +19,7 @@ python3 tools/check_credits.py
 python3 builds/build_library.py
 godot --headless --path game --import
 godot --headless --path game --script ../tools/check_scripts.gd
+godot --headless --path game --script res://scripts/tests/run_tests.gd
 ```
 
 GitHub runs the same checks. The `CI passed` check must be green before a merge.
