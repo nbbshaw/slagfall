@@ -58,7 +58,7 @@ def depot(state: str = "working") -> Model:
     m.slab([(-0.8, 0.3), (-0.8, 4.0), (4.8, 1.6), (4.8, 0.3)], 10.4, (0, 0, 0), "HULL_DARK")
     # Sharp walls between the bays.
     for x in (-5.4, -1.8, 1.8, 5.4):
-        m.slab([(-3.6, 0.3), (-2.3, 4.3), (0.5, 4.0), (0.5, 0.3)], 0.6, (x, 0, 0), "OLD_RUST")
+        m.slab([(-3.6, 0.3), (-2.3, 4.3), (0.5, 4.0), (0.5, 0.3)], 0.6, (x, 0, 0), own_paint(state))
     # The roof: high at the front, falling to a sharp edge at the back.
     m.slab([(-2.7, 4.6), (-2.3, 5.4), (5.7, 1.7), (5.7, 1.3), (-2.3, 4.1)], 11.7, (0, 0, 0), "HULL_DARK")
     m.slab([(-2.8, 4.85), (-2.46, 5.52), (-2.0, 5.4), (-2.3, 4.7)], 11.4, (0, 0, 0), light)
@@ -92,13 +92,13 @@ def guard_post(state: str = "working") -> Model:
     floor(m, [(x * r, y * r) for (x, y), r in zip(star, (2.1, 4.8) * 4, strict=True)])
     # Four fins hold the tower up.
     for turn in (45, 135, 225, 315):
-        m.slab([(0.6, 0.3), (4.3, 0.3), (0.6, 2.4)], 0.5, (0, 0, 0), "OLD_RUST", along="y", turn=turn)
+        m.slab([(0.6, 0.3), (4.3, 0.3), (0.6, 2.4)], 0.5, (0, 0, 0), own_paint(state), along="y", turn=turn)
     m.box((2.2, 3.0, 5.6), (0, 0.2, 0.3), "ASH_DARK", narrow=(0.65, 0.6), shift=(0, 0.2))
     # The head: an arrow that points forward, with one eye across its edge.
     m.slab([(0, -2.6), (1.7, 0.2), (0.9, 2.2), (-0.9, 2.2), (-1.7, 0.2)], 0.9, (0, 0, 5.4), "HULL_DARK", along="z")
     m.slab([(0, -2.85), (1.95, 0.2), (1.5, 0.2), (0, -2.2), (-1.5, 0.2), (-1.95, 0.2)], 0.4, (0, 0, 5.75), light, along="z")
     # The blade on top.
-    m.slab([(-1.8, 6.3), (2.1, 6.3), (2.7, 8.0), (1.7, 8.0)], 0.7, (0, 0, 0), "OLD_RUST")
+    m.slab([(-1.8, 6.3), (2.1, 6.3), (2.7, 8.0), (1.7, 8.0)], 0.7, (0, 0, 0), own_paint(state))
     # A lit slit down the front of the tower.
     m.slab([(-1.42, 0.6), (-0.68, 4.9), (-0.4, 4.9), (-1.1, 0.6)], 0.35, (0, 0, 0), light)
     if state == "turned":
@@ -131,15 +131,15 @@ def repair_bay(state: str = "working") -> Model:
            1.3, (0, 2.2, 0), "HULL_DARK", along="y")
     m.slab(both([(5.0, 4.72), (1.8, 7.5)]) + both([(4.8, 4.5), (1.7, 7.2)])[::-1], 0.5, (0, 2.2, 0), light, along="y")
     for x in (-5, 5):
-        m.slab([(-3.2, 0.3), (0.9, 0.3), (0.9, 3.6)], 0.7, (x, 1.0, 0), "OLD_RUST")
+        m.slab([(-3.2, 0.3), (0.9, 0.3), (0.9, 3.6)], 0.7, (x, 1.0, 0), own_paint(state))
     # The claw. In a broken bay it has fallen, or pieces of it would float.
     if state != "dark":
-        m.box((1.8, 1.8, 1.0), (0, 1.9, 5.1), "OLD_RUST", narrow=(0.7, 0.7))
+        m.box((1.8, 1.8, 1.0), (0, 1.9, 5.1), own_paint(state), narrow=(0.7, 0.7))
         for turn in (30, 150, 270):
             finger = [(0.3, 5.3), (1.7, 4.3), (1.3, 2.9), (1.1, 4.1), (0.3, 4.6)]
             m.slab(finger, 0.4, (0, 1.9, 0), "HULL_DARK", along="y", turn=turn)
     # What it is working on: the shell of a machine, between two rows of light.
-    m.box((2.0, 3.2, 1.1), (0, -1.0, 0.3), "OLD_RUST", narrow=(0.4, 0.55), shift=(0, 0.4))
+    m.box((2.0, 3.2, 1.1), (0, -1.0, 0.3), own_paint(state), narrow=(0.4, 0.55), shift=(0, 0.4))
     for x in (-2.4, 2.4):
         m.box((0.4, 4.2, 0.2), (x, -1.0, 0.3), light)
     if state == "turned":
@@ -172,7 +172,7 @@ def factory(state: str = "working") -> Model:
     m.box((6.6, 4.2, 1.7), (0, 0.7, 2.6), "HULL_DARK", narrow=(0.8, 0.8), shift=(0, 0.2))
     m.box((3.6, 2.2, 0.9), (0, 1.1, 4.3), "HULL_DARK", narrow=(0.6, 0.6), shift=(0, 0.2))
     for wide, y, z in ((8.7, -2.45, 2.6), (5.5, -0.85, 4.3)):
-        m.box((wide, 0.4, 0.2), (0, y + 0.15, z), "OLD_RUST")
+        m.box((wide, 0.4, 0.2), (0, y + 0.15, z), own_paint(state))
     # The crown: each blade is wide at its middle and ends in a point.
     for lean, reach, y in ((0, 7.0, 3.9), (-32, 7.0, 4.15), (32, 7.0, 4.15), (-64, 6.2, 4.4), (64, 6.2, 4.4)):
         a = math.radians(lean)
@@ -182,7 +182,7 @@ def factory(state: str = "working") -> Model:
             m.slab([(x * math.cos(a) + z * math.sin(a), 1.0 + z * math.cos(a) - x * math.sin(a)) for x, z in outline],
                    thick, (0, y, 0), colour, along="y")
     # The mouth, between two jaws.
-    m.slab([(-4.0, 0.3), (-3.3, 2.9), (-1.0, 2.9), (-1.0, 0.3)], 6.4, (0, 0, 0), "OLD_RUST")
+    m.slab([(-4.0, 0.3), (-3.3, 2.9), (-1.0, 2.9), (-1.0, 0.3)], 6.4, (0, 0, 0), own_paint(state))
     m.box((4.8, 0.7, 2.0), (0, -3.85, 0.32), "ASH_DARK")
     for x in (-3.3, 3.3):
         m.slab([(-5.4, 0.3), (-3.4, 3.4), (-1.6, 3.2), (-1.6, 0.3)], 0.8, (x, 0, 0), "HULL_DARK")

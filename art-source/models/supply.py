@@ -152,7 +152,7 @@ def belt_crossing() -> Model:
     """Two belts that do not mix. The low one runs from the back to the front, and the other one humps over it
     from right to left (-X to +X).
 
-    Its shape is the hump with rust-coloured sides. One version is enough: turned round, it serves every pair of ways, if the game
+    Its shape is the hump with painted sides. One version is enough: turned round, it serves every pair of ways, if the game
     may choose which belt goes over.
     """
     m = Model("belt_crossing", "supply", 180, sharp=True)

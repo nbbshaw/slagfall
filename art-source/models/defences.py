@@ -97,7 +97,7 @@ def gun_feet(m: Model, turns: tuple[int, ...] = (45, 135, 225, 315)) -> None:
         c, d = math.cos(math.radians(turn)), math.sin(math.radians(turn))
         m.tube([(0.4 * c, 0.4 * d, 0.8), (1.7 * c, 1.7 * d, 0.42), (2.5 * c, 2.5 * d, 0.2)], 0.24, "HULL", sides=4, caps=True, bevel=0.05)
         m.box((1.15, 1.15, 0.3 + 1), (2.5 * c, 2.5 * d, -1), "HULL_DARK", narrow=(0.8, 0.8), turn=turn, bevel=0.07)
-        m.drum(0.16, 0.25, (2.5 * c, 2.5 * d, 0.28), "RUST", sides=6)
+        m.drum(0.16, 0.25, (2.5 * c, 2.5 * d, 0.28), "PAINT", sides=6)
     m.drum(0.95, 0.75, (0, 0, 0.3), "HULL_DARK", sides=10, upper=0.8, bevel=0.06)
     m.drum(1.05, 0.2, (0, 0, TOP - 0.2), "HULL", sides=10, bevel=0.05)
 
@@ -113,7 +113,7 @@ def barrels(m: Model, long: float = 3.6) -> None:
 def shield_plate(m: Model) -> None:
     """The wide armour that the crew stands behind. It leans back and has a gap for the barrels."""
     for side in (-1, 1):
-        m.slab([(-1.15, -0.05), (-0.85, -0.05), (-0.25, 1.75), (-0.5, 1.75)], 1.0, (side * 1.2, 0, 0), "RUST", bevel=0.06)
+        m.slab([(-1.15, -0.05), (-0.85, -0.05), (-0.25, 1.75), (-0.5, 1.75)], 1.0, (side * 1.2, 0, 0), "PAINT", bevel=0.06)
         m.slab([(-1.22, 0.2), (-1.0, 0.2), (-0.42, 1.82), (-0.62, 1.82)], 0.2, (side * 1.68, 0, 0), "HULL", bevel=0)
     m.slab([(-0.72, 1.15), (-0.45, 1.15), (-0.25, 1.75), (-0.5, 1.75)], 1.5, (0, 0, 0), "HULL", bevel=0.05)
 
@@ -145,7 +145,7 @@ def ground_gun_packed() -> Model:
     m = Model("ground_gun_packed", "defences", 1000)
     for side in (-1, 1):
         m.slab([(-2.5, 0.35), (-2.1, 0.02), (2.0, 0.02), (2.0, 0.24), (-2.0, 0.24), (-2.4, 0.5)], 0.24, (side * 0.75, 0, 0), "HULL", bevel=0.04)
-        m.box((0.75, 1.2, 0.2), (side * 0.5, 1.0, 0.95), "RUST", bevel=0.05)
+        m.box((0.75, 1.2, 0.2), (side * 0.5, 1.0, 0.95), "PAINT", bevel=0.05)
         m.drum(0.2, 3.0, (side * 0.36, -0.9, 0.62), "HULL_DARK", sides=8, axis="y")
         m.drum(0.32, 0.5, (side * 0.36, -2.4, 0.62), "HULL", sides=8, axis="y")
         m.tube([(side * 0.95, -1.4, 0.5), (side * 0.95, 1.6, 0.5)], 0.18, "HULL", sides=4, caps=True)

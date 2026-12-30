@@ -25,7 +25,7 @@ def deck(m: Model, lit: bool) -> None:
         m.box((0.9, 0.34, 0.06), (x + 5.25 * math.cos(a), y + 5.25 * math.sin(a), 0.11), lamp(lit), turn=math.degrees(a) + 90, bevel=0)
     for step in range(4):
         a = math.radians(step * 90 + 45)
-        m.box((1.7, 0.26, 0.03), (x + 3.75 * math.cos(a), y + 3.75 * math.sin(a), 0.1), "RUST", turn=math.degrees(a), bevel=0)
+        m.box((1.7, 0.26, 0.03), (x + 3.75 * math.cos(a), y + 3.75 * math.sin(a), 0.1), "PAINT", turn=math.degrees(a), bevel=0)
 
 
 def hall(m: Model, lit: bool) -> None:
@@ -46,7 +46,7 @@ def tower(m: Model, lit: bool) -> None:
     """The control tower. Its lit band of windows under a wide hat is what tells the outpost apart from far away."""
     at = (4.9, 5.0, 0)
     m.lathe([(2.5, 0), (2.3, 1.1), (1.55, 1.7), (1.25, 5.2), (2.1, 6.1), (2.1, 6.5)], at,
-            ["HULL_DARK", "HULL_DARK", "HULL", "HULL_DARK", "RUST"], sides=8)
+            ["HULL_DARK", "HULL_DARK", "HULL", "HULL_DARK", "PAINT"], sides=8)
     m.lathe([(1.95, 6.5), (2.35, 7.9)], at, lamp(lit), sides=8)
     m.lathe([(2.4, 7.85), (2.4, 8.15), (1.3, 8.7), (0.6, 8.8), (0, 8.8)], at, ["HULL", "HULL", "HULL_DARK", "HULL_DARK"], sides=8)
     m.ribs([(2.6, 0), (2.4, 1.1), (1.62, 1.7), (1.3, 5.2), (2.2, 6.1)], at, 4, 0.2, start=45)
@@ -61,7 +61,7 @@ def generator(m: Model) -> None:
     """The power for the first two shields: a squat, ribbed drum with a thick cable to the hall."""
     at = (-7.3, 2.0, 0)
     m.lathe([(1.35, 0), (1.35, 1.5), (1.5, 1.5), (1.5, 1.85), (1.1, 2.2), (0, 2.25)], at,
-            ["HULL_DARK", "RUST", "RUST", "HULL", "HULL_DARK"], sides=10)
+            ["HULL_DARK", "PAINT", "PAINT", "HULL", "HULL_DARK"], sides=10)
     m.ribs([(1.45, 0), (1.45, 1.5)], at, 5, 0.15)
     m.tube([(-6.6, 2.7, 1.0), (-6.0, 3.6, 1.0), (-5.4, 4.4, 1.3)], 0.22, "ASH_DARK", sides=6)
 
@@ -74,7 +74,7 @@ def command_outpost(lit: bool = True) -> Model:
     tower(m, lit)
     generator(m)
     m.box((1.2, 1.2, 0.95), (7.7, 1.4, 0.1), "HULL", turn=14, bevel=0.06)
-    m.box((0.9, 0.9, 0.7), (6.7, 0.5, 0.1), "HULL", top="RUST", turn=-20, bevel=0.06)
+    m.box((0.9, 0.9, 0.7), (6.7, 0.5, 0.1), "HULL", top="PAINT", turn=-20, bevel=0.06)
     return m
 
 
@@ -91,7 +91,7 @@ def command_outpost_broken() -> Model:
             ["ASH_DARK", "HULL", "HULL", "HULL_DARK", "HULL_DARK"], sides=8)
     m.tube([(1.4, -2.6, 0.7), (-2.4, -4.6, 0.3)], 0.16, "HULL_DARK", sides=5, caps=True)
     m.rubble([(4.6, 1.6, 1.8), (2.4, 1.2, 1.3), (6.4, 0.6, 1.2), (0.4, 1.4, 1.1), (5.6, -2.8, 1.0)], "HULL", z=0.05)
-    m.rubble([(3.4, 2.6, 1.3), (-0.6, 0.4, 0.9)], "RUST", z=0.05)
+    m.rubble([(3.4, 2.6, 1.3), (-0.6, 0.4, 0.9)], "PAINT", z=0.05)
     return m
 
 
