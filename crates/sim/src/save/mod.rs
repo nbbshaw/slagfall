@@ -17,6 +17,7 @@ use slagfall_planet::{Region, RegionPos};
 use crate::checksum::Fnv;
 use crate::point::Point;
 use crate::sim::on_map;
+use crate::weather::Weather;
 use crate::{Rules, Sim, clock, crews, falls, pad, salvage, shields, weather};
 
 const FORMAT: &str = "slagfall-save";
@@ -108,6 +109,7 @@ impl Sim {
             crews,
             zones,
             salvage,
+            weather: weather_state,
             events: _,
         } = self;
         let mut out = Map::new();
@@ -135,9 +137,8 @@ impl Sim {
             &rules.salvage,
             salvage,
         );
-        // Which falls have weather is worked out again, so only the rules are kept.
         if let Some(rules) = &rules.weather {
-            write(&mut out, "weather", weather::VERSION, rules, &());
+            write(&mut out, "weather", weather::VERSION, rules, weather_state);
         }
         with_header(&Value::Object(out).to_string(), build)
     }
@@ -152,11 +153,11 @@ impl Sim {
         let (crew_rules, crews) = read(&mut saved, "crews", crews::VERSION)?;
         let (fall_rules, zones) = read(&mut saved, "falls", falls::VERSION)?;
         let (salvage_rules, salvage) = read(&mut saved, "salvage", salvage::VERSION)?;
-        let weather = if saved.contains_key("weather") {
-            let (rules, ()) = read(&mut saved, "weather", weather::VERSION)?;
-            Some(rules)
+        let (weather_rules, weather) = if saved.contains_key("weather") {
+            let (rules, weather) = read(&mut saved, "weather", weather::VERSION)?;
+            (Some(rules), weather)
         } else {
-            None
+            (None, Weather::default())
         };
         if let Some(name) = saved.keys().next() {
             let why = format!("this version does not know {name}");
@@ -175,7 +176,7 @@ impl Sim {
                 shields: shield_rules,
                 crews: crew_rules,
                 salvage: salvage_rules,
-                weather,
+                weather: weather_rules,
             },
             region,
             region_checksum: core.region_checksum,
@@ -186,6 +187,7 @@ impl Sim {
             crews,
             zones,
             salvage,
+            weather,
             events: Vec::new(),
         };
         sim.check_saved().map_err(LoadError::Damaged)?;
@@ -202,7 +204,8 @@ impl Sim {
         self.check_saved_shields()?;
         self.check_saved_salvage()?;
         self.check_saved_falls()?;
-        self.check_saved_crews()
+        self.check_saved_crews()?;
+        self.check_saved_weather()
     }
 }
 

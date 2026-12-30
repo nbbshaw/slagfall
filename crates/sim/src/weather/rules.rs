@@ -22,6 +22,8 @@ pub struct WeatherRules {
 pub struct FogRules {
     /// What a crew loses while it is outside and no working shield covers it.
     pub crew_damage_per_second: u32,
+    /// The player is warned when a crew outside has this long left, or less.
+    pub crew_warned_at_seconds: u32,
 }
 
 impl WeatherRules {
@@ -30,6 +32,8 @@ impl WeatherRules {
         in_range("falls_between", self.falls_between, 1, 100)?;
         in_range("chance_percent", self.chance_percent, 0, 100)?;
         let damage = self.acid_fog.crew_damage_per_second;
-        in_range("fog crew_damage_per_second", damage, 1, MOST)
+        in_range("fog crew_damage_per_second", damage, 1, MOST)?;
+        let warned_at = self.acid_fog.crew_warned_at_seconds;
+        in_range("fog crew_warned_at_seconds", warned_at, 1, 100)
     }
 }

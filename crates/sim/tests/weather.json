@@ -1,7 +1,7 @@
 {
   "seed": 61,
   "steps": 800,
-  "checksum": "f697619de0035d5b",
+  "checksum": "0a2c68e2f14b3b61",
   "rules": {
     "phases": {
       "calm_seconds": 4,
@@ -86,13 +86,15 @@
       "falls_between": 2,
       "chance_percent": 100,
       "acid_fog": {
-        "crew_damage_per_second": 3
+        "crew_damage_per_second": 3,
+        "crew_warned_at_seconds": 30
       }
     }
   },
   "commands": [
     {"step":450,"type":"shelter_crew","crew":1},
     {"step":460,"type":"move_crew","crew":2,"x":4000,"y":4000},
-    {"step":460,"type":"move_shield","shield":1,"x":8400,"y":8300}
+    {"step":460,"type":"move_shield","shield":1,"x":8400,"y":8300},
+    {"step":475,"type":"move_crew","crew":1,"x":6400,"y":6400}
   ]
 }

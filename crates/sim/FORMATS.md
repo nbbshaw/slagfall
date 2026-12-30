@@ -91,6 +91,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 {"step":200,"type":"weather_forecast","weather":"acid_fog","fall":3}
 {"step":440,"type":"weather_started","weather":"acid_fog","fall":3}
 {"step":450,"type":"fog_hurt_crew","crew":1,"x":8320,"y":8320,"damage":3,"health":97}
+{"step":510,"type":"fog_endangers_crew","crew":1,"x":7370,"y":7370,"seconds_left":30}
 {"step":600,"type":"weather_ended","weather":"acid_fog","fall":3}
 {"step":8550,"type":"run_ended","outcome":"survived","fall":3,"rare_metal":7,"rare_metal_gathered":22}
 ```
@@ -120,6 +121,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | `weather_forecast` | As calm begins. The fall after this one, `fall`, will have this `weather`. If it is the second fall, nothing announces it, because the first calm has no events, so look in the first snapshot. |
 | `weather_started`, `weather_ended` | As the warning of `fall` begins, and as the calm after it begins. Weather in the last fall of a run has no end event. |
 | `fog_hurt_crew` | Once a second for each crew that acid fog hurts. With `"health":0` the crew is down, as after a blast. |
+| `fog_endangers_crew` | Once, when a crew outside in acid fog has `seconds_left` or less before it is down. How soon that is comes from `crew_warned_at_seconds` in `weather.json`. A crew that takes cover and goes out again brings a new one. |
 | `order_refused` | `reason` is one of those below. |
 | `run_ended` | `outcome` is `survived` or `pad_lost`. `rare_metal` is what is left, which is the score, and `rare_metal_gathered` is everything gathered since the start. Nothing happens after it. |
 

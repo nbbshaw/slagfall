@@ -32,6 +32,13 @@ pub enum WeatherEvent {
         damage: u32,
         health: u32,
     },
+    /// Once for each time a crew stays out so long that it will soon be down.
+    FogEndangersCrew {
+        crew: u32,
+        x: i32,
+        y: i32,
+        seconds_left: u32,
+    },
 }
 
 /// The weather that is here or has been announced.

@@ -1,6 +1,6 @@
 //! Weather: it changes how one fall is played, and is announced a whole fall ahead.
 //!
-//! Which falls have weather follows from the seed and the rules, so there is no state to keep.
+//! Which falls have weather follows from the seed and the rules, so that is not state to keep.
 
 mod messages;
 mod rules;
@@ -8,12 +8,29 @@ mod rules;
 pub use messages::{WeatherEvent, WeatherKind, WeatherView};
 pub use rules::{FogRules, WeatherRules};
 
+use serde::{Deserialize, Serialize};
+
 use crate::random::Random;
+use crate::save::ensure;
 use crate::sim::Sim;
 use crate::{EventKind, Phase, STEPS_PER_SECOND};
 
 /// Raise this when what a save holds of this feature changes shape.
 pub(crate) const VERSION: u32 = 1;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Weather {
+    /// The crews out in the fog that the player has been warned about.
+    warned_of: Vec<u32>,
+}
+
+impl Weather {
+    /// Always so while weather is off, which keeps it out of the checksum.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.warned_of.is_empty()
+    }
+}
 
 impl WeatherRules {
     /// The weather of a fall, from nothing that the player did.
@@ -79,13 +96,18 @@ impl Sim {
 
     /// Acid fog, once a second.
     pub(crate) fn weather_acts(&mut self) {
-        if !self.clock.step.is_multiple_of(STEPS_PER_SECOND) || self.weather_now().is_none() {
+        if !self.clock.step.is_multiple_of(STEPS_PER_SECOND) {
+            return;
+        }
+        let warned_before = std::mem::take(&mut self.weather.warned_of);
+        if self.weather_now().is_none() {
             return;
         }
         let Some(rules) = &self.rules.weather else {
             return;
         };
         let most = rules.acid_fog.crew_damage_per_second;
+        let warned_at = rules.acid_fog.crew_warned_at_seconds;
         for index in 0..self.crews.len() {
             let crew = &self.crews[index];
             if crew.health == 0 || crew.is_sheltered() || self.shield_over(crew.at).is_some() {
@@ -97,15 +119,42 @@ impl Sim {
             if crew.health == 0 {
                 crew.stop(self.clock.step);
             }
-            let event = WeatherEvent::FogHurtCrew {
-                crew: crew.id,
-                x: crew.at.x,
-                y: crew.at.y,
+            let (id, at, health) = (crew.id, crew.at, crew.health);
+            self.say_weather(WeatherEvent::FogHurtCrew {
+                crew: id,
+                x: at.x,
+                y: at.y,
                 damage,
-                health: crew.health,
-            };
-            self.say_weather(event);
+                health,
+            });
+            let seconds_left = health.div_ceil(most);
+            if seconds_left == 0 || seconds_left > warned_at {
+                continue;
+            }
+            // A crew that takes cover leaves the list, so going out again brings a new warning.
+            self.weather.warned_of.push(id);
+            if !warned_before.contains(&id) {
+                self.say_weather(WeatherEvent::FogEndangersCrew {
+                    crew: id,
+                    x: at.x,
+                    y: at.y,
+                    seconds_left,
+                });
+            }
         }
+    }
+
+    pub(crate) fn check_saved_weather(&self) -> Result<(), String> {
+        let warned_of = &self.weather.warned_of;
+        let known = |id: &u32| self.crews.iter().any(|crew| crew.id == *id);
+        ensure(
+            warned_of.is_empty() || self.weather_now().is_some(),
+            "a warning about fog that is not here",
+        )?;
+        ensure(
+            warned_of.iter().all(known) && warned_of.is_sorted_by(|a, b| a < b),
+            "the crews in danger from fog",
+        )
     }
 
     pub(crate) fn weather_view(&self) -> Option<WeatherView> {

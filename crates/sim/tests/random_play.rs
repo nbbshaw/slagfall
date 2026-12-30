@@ -145,6 +145,7 @@ fn easier(mut rules: Rules) -> Rules {
         chance_percent: 80,
         acid_fog: FogRules {
             crew_damage_per_second: 3,
+            crew_warned_at_seconds: 15,
         },
     });
     rules

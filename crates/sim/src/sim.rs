@@ -11,6 +11,7 @@ use crate::pad::Pad;
 use crate::point::Point;
 use crate::salvage::Salvage;
 use crate::shields::{Shield, starting_shields};
+use crate::weather::Weather;
 use crate::{
     Command, DamageView, Event, EventKind, MAP_SIZE, Order, Outcome, RefusedReason, Rules, Snapshot,
 };
@@ -33,6 +34,8 @@ pub struct Sim {
     /// The slag of this fall that has not come down yet.
     pub(crate) zones: Vec<Zone>,
     pub(crate) salvage: Salvage,
+    #[serde(skip_serializing_if = "Weather::is_empty")]
+    pub(crate) weather: Weather,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
     pub(crate) events: Vec<Event>,
@@ -51,6 +54,7 @@ impl Sim {
             zones: Vec::new(),
             salvage: Salvage::new(seed, &rules, &region),
             pad,
+            weather: Weather::default(),
             events: Vec::new(),
             region,
             rules,

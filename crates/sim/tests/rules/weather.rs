@@ -1,5 +1,5 @@
 use super::*;
-use slagfall_sim::{FogRules, WeatherEvent, WeatherKind, WeatherRules, WeatherView};
+use slagfall_sim::{FogRules, Land, WeatherEvent, WeatherKind, WeatherRules, WeatherView};
 
 const FOG: WeatherKind = WeatherKind::AcidFog;
 
@@ -14,6 +14,7 @@ fn rules_with_fog() -> Rules {
         chance_percent: 100,
         acid_fog: FogRules {
             crew_damage_per_second: 3,
+            crew_warned_at_seconds: 15,
         },
     });
     rules
@@ -33,7 +34,12 @@ fn weather_events(events: Vec<Event>) -> Vec<(u32, WeatherEvent)> {
             EventKind::Weather(said) => Some((event.step, said)),
             _ => None,
         })
-        .filter(|(_, said)| !matches!(said, WeatherEvent::FogHurtCrew { .. }))
+        .filter(|(_, said)| {
+            !matches!(
+                said,
+                WeatherEvent::FogHurtCrew { .. } | WeatherEvent::FogEndangersCrew { .. }
+            )
+        })
         .collect()
 }
 
@@ -237,4 +243,55 @@ fn fog_does_nothing_once_the_run_is_over() {
     let end = sim.checksum();
     assert!(run(&mut sim, 50).is_empty());
     assert_eq!(sim.checksum(), end);
+}
+
+/// When the player is warned about a crew, counted from the start of the fog, and what is left.
+fn fog_warnings(events: &[Event], id: u32) -> Vec<(u32, u32)> {
+    let warnings = events.iter().filter_map(|event| match event.kind {
+        EventKind::Weather(WeatherEvent::FogEndangersCrew {
+            crew, seconds_left, ..
+        }) if crew == id => Some((event.step - 2 * CYCLE - WARNING_AT, seconds_left)),
+        _ => None,
+    });
+    warnings.collect()
+}
+
+#[test]
+fn the_player_is_warned_once_before_fog_brings_a_crew_down() {
+    let mut rules = rules_with_fog();
+    rules.shields.start.clear();
+    let mut sim = sim_as_fog_begins(rules);
+    let events = run(&mut sim, 400);
+    // After 19 seconds it has 43 health left, which is 15 seconds.
+    assert_eq!(fog_warnings(&events, 1), [(190, 15)]);
+}
+
+#[test]
+fn a_crew_that_goes_out_again_brings_a_new_warning() {
+    let mut rules = rules_with_fog();
+    rules.shields.start.clear();
+    rules.crews.heal_per_second = 1;
+    let mut sim = sim_as_fog_begins(rules);
+    let pad = sim.snapshot().pad;
+    let mut events = run(&mut sim, 200);
+    give(&mut sim, Order::ShelterCrew { crew: 1 });
+    events.extend(run(&mut sim, 60));
+    give(&mut sim, move_crew(1, pad.x + 1_000, pad.y));
+    events.extend(run(&mut sim, 60));
+    let warnings = fog_warnings(&events, 1);
+    assert_eq!(warnings.len(), 2, "{warnings:?}");
+    assert!(warnings[1].0 > 260 && warnings[1].1 < 15, "{warnings:?}");
+}
+
+#[test]
+fn a_loaded_run_does_not_repeat_a_warning() {
+    let mut rules = rules_with_fog();
+    rules.shields.start.clear();
+    let mut sim = sim_as_fog_begins(rules);
+    run(&mut sim, 200);
+    let (mut loaded, _) = Sim::load(&sim.save("test", Land::Flat), "test").unwrap();
+    assert_eq!(loaded.checksum(), sim.checksum());
+    let events = run(&mut loaded, 50);
+    assert_eq!(fog_warnings(&events, 1), []);
+    assert_eq!(events, run(&mut sim, 50));
 }
