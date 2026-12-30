@@ -99,10 +99,12 @@ func _fill_list() -> void:
 	for kind: int in kinds:
 		var heading := Label.new()
 		heading.text = tr("globe.kind_count").format({"kind": _kind_name(kind), "count": of_kind[kind].size()})
+		heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_regions.add_child(heading)
 		for region: int in of_kind[kind]:
 			var row := Button.new()
 			row.text = _region_name(region)
+			row.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			row.toggle_mode = true
 			row.custom_minimum_size = Vector2(0, 48)
 			row.focus_mode = Control.FOCUS_ACCESSIBILITY

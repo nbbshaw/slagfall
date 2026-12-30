@@ -46,7 +46,7 @@ func _initialize() -> void:
 	await process_frame
 	root.size = Vector2i(1280, 720)
 	var tests: Array[Callable] = [
-		_test_texts, _test_choosing, _test_list, _test_zoom_is_smooth, _test_turning_back, _test_leaving_outwards,
+		_test_texts, _test_small_screens, _test_choosing, _test_list, _test_zoom_is_smooth, _test_turning_back, _test_leaving_outwards,
 		_test_buttons_do_it_all, _test_keys, _test_far_side_is_hidden, _test_reduced_motion, _test_failures, _test_no_library,
 	]
 	for test in tests:
@@ -75,16 +75,57 @@ func _test_texts() -> void:
 		_check(button.focus_mode != Control.FOCUS_NONE, "%s can take focus" % button.name)
 		_check(not button.visible or button.size.y >= 48.0, "%s is large enough to touch" % button.name)
 	_check(Main.SCREENS[&"globe"] == SCREEN, "the game knows the screen")
-	TextSize.apply(self, 2.0)
-	root.size = Vector2i(640, 360)
-	await _frames(3)
-	for button: Button in _screen.find_children("*", "Button", true, false):
-		if button.is_visible_in_tree():
-			_check(root.get_visible_rect().encloses(button.get_global_rect()), "%s is on a small screen with large text" % button.name)
+	_reached_end = true
+
+
+func _test_small_screens() -> void:
+	await _open(2)
+	var landing: int = _screen._link.facts.landing_region
+	for size: Vector2i in [Vector2i(360, 640), Vector2i(640, 360)]:
+		for text_size: float in [1.0, 2.0]:
+			root.size = size
+			TextSize.apply(self, text_size)
+			for region: int in [-1, landing]:
+				for status: String in ["", "globe.status.no_land"]:
+					for list: bool in [false, true]:
+						_button("ShowList").button_pressed = list
+						_screen._hud.show_region(region)
+						_screen._hud.show_place(true)
+						_screen._hud.show_status(status)
+						await _frames(4)
+						_check_fits("%s, text %s, region %d, '%s', list %s" % [size, text_size, region, status, list])
+			_screen._hud.show_place(false)
+			await _frames(4)
+			_check_fits("%s, text %s, over a region" % [size, text_size])
 	TextSize.apply(self, 1.0)
 	root.size = Vector2i(1280, 720)
 	await _frames(2)
 	_reached_end = true
+
+
+## Every text and button is on the screen, or can be scrolled there.
+func _check_fits(where: String) -> void:
+	var on_screen := root.get_visible_rect()
+	var scrolled: Array[Node] = _screen.find_children("*", "ScrollContainer", true, false)
+	for part: Control in _screen.find_children("*", "Control", true, false):
+		if not part.is_visible_in_tree() or not (part is Button or part is Label):
+			continue
+		var place := part.get_global_rect()
+		_check(place.size.x > 40.0, "%s has room for its text (%s)" % [part.name, where])
+		for scroll: ScrollContainer in scrolled:
+			if scroll.is_ancestor_of(part):
+				var window := scroll.get_global_rect()
+				_check(on_screen.encloses(window) and window.size.y >= 48.0, "the panel around %s is on the screen (%s)" % [part.name, where])
+				_check(place.position.x >= window.position.x and place.end.x <= window.end.x, "%s is not cut off (%s)" % [part.name, where])
+				_check(place.end.y <= scroll.get_child(0).get_global_rect().end.y + 0.5, "%s can be scrolled to (%s)" % [part.name, where])
+				place = window
+		_check(on_screen.encloses(place), "%s is on the screen (%s)" % [part.name, where])
+	var info := (_screen.find_child("Info", true, false) as Control).get_global_rect()
+	var buttons := (_screen.find_child("Buttons", true, false) as Control).get_global_rect()
+	var list: Control = _screen.find_child("List", true, false)
+	_check(not info.intersects(buttons), "the text and the buttons do not overlap (%s)" % where)
+	_check(not list.visible or not (list.get_global_rect().intersects(info) or list.get_global_rect().intersects(buttons)),
+			"the list overlaps nothing (%s)" % where)
 
 
 func _test_choosing() -> void:

@@ -7,10 +7,11 @@
 [ext_resource type="Script" path="res://scripts/globe/region_camera.gd" id="region_camera"]
 [ext_resource type="Script" path="res://scripts/globe/globe_hud.gd" id="hud"]
 [ext_resource type="Script" path="res://scripts/ui/safe_area.gd" id="safe_area"]
+[ext_resource type="Script" path="res://scripts/globe/globe_panels.gd" id="panels"]
 
 [sub_resource type="Environment" id="environment"]
 background_mode = 1
-background_color = Color(0.09, 0.09, 0.1, 1)
+background_color = Color(0.17, 0.18, 0.2, 1)
 ambient_light_source = 2
 ambient_light_color = Color(1, 1, 1, 1)
 ambient_light_energy = 0.5
@@ -55,39 +56,44 @@ script = ExtResource("safe_area")
 layout_mode = 2
 mouse_filter = 2
 
-[node name="Panels" type="HBoxContainer" parent="Hud/SafeArea/Rows"]
+[node name="Panels" type="Container" parent="Hud/SafeArea/Rows"]
 layout_mode = 2
 size_flags_vertical = 3
 mouse_filter = 2
+script = ExtResource("panels")
 
 [node name="Info" type="PanelContainer" parent="Hud/SafeArea/Rows/Panels"]
+unique_name_in_owner = true
 layout_mode = 2
-size_flags_vertical = 0
 
-[node name="Lines" type="VBoxContainer" parent="Hud/SafeArea/Rows/Panels/Info"]
+[node name="Scroll" type="ScrollContainer" parent="Hud/SafeArea/Rows/Panels/Info"]
 layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="Lines" type="VBoxContainer" parent="Hud/SafeArea/Rows/Panels/Info/Scroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
 mouse_filter = 2
 
-[node name="Title" type="Label" parent="Hud/SafeArea/Rows/Panels/Info/Lines"]
+[node name="Title" type="Label" parent="Hud/SafeArea/Rows/Panels/Info/Scroll/Lines"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"TitleLabel"
+autowrap_mode = 3
 
-[node name="About" type="Label" parent="Hud/SafeArea/Rows/Panels/Info/Lines"]
-unique_name_in_owner = true
-layout_mode = 2
-accessibility_live = 1
-
-[node name="Status" type="Label" parent="Hud/SafeArea/Rows/Panels/Info/Lines"]
+[node name="Status" type="Label" parent="Hud/SafeArea/Rows/Panels/Info/Scroll/Lines"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 accessibility_live = 1
+autowrap_mode = 3
 
-[node name="Space" type="Control" parent="Hud/SafeArea/Rows/Panels"]
+[node name="About" type="Label" parent="Hud/SafeArea/Rows/Panels/Info/Scroll/Lines"]
+unique_name_in_owner = true
 layout_mode = 2
-size_flags_horizontal = 3
-mouse_filter = 2
+accessibility_live = 1
+autowrap_mode = 3
 
 [node name="List" type="PanelContainer" parent="Hud/SafeArea/Rows/Panels"]
 unique_name_in_owner = true
