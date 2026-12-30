@@ -37,6 +37,8 @@ func test_orders_by_keyboard() -> void:
 	sim.refusal = ""
 	_row("crew 2").grab_focus()
 	await _press_key(KEY_ENTER)
+	_check(orders.chosen_crew() == 2 and _row("crew 2").button_pressed, "after an order, the first press keeps the crew")
+	await _press_key(KEY_ENTER)
 	_check(orders.chosen_crew() == 0 and "no longer chosen" in _text("ListMessage"), "letting a crew go says so")
 	await _press_key(KEY_ENTER)
 	_check(orders.chosen_crew() == 2, "Enter chooses it again")
