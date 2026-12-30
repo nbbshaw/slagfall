@@ -114,7 +114,8 @@ fn every_part_of_a_saved_fetch_is_checked() {
             Task::Fetch { .. } => sim.crews[0].at,
             _ => sim.pad.at,
         };
-        sim.crews[index].set_off(task, target, 0);
+        sim.crews[index].task = task;
+        assert!(sim.send_on(index, target));
     };
 
     let mut fetches = one_down();

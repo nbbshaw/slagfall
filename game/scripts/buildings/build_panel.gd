@@ -9,7 +9,9 @@ signal repair_pressed
 signal remove_pressed
 
 ## The width of the words beside two buttons, so that all three share a line on a phone.
-const NARROW := 124.0
+const NARROW := 112.0
+## The least width of a button that chooses a kind.
+const KIND_WIDTH := 88.0
 
 @onready var _build: Button = %BuildHere
 @onready var _repair: Button = %RepairBuilding
@@ -25,6 +27,12 @@ func _ready() -> void:
 	_remove.pressed.connect(remove_pressed.emit)
 
 
+func fit_text() -> void:
+	super()
+	for button in _kinds:
+		TextSize.wrap_button(button, SafeArea.room(self).x, KIND_WIDTH)
+
+
 ## Offers everything that can be built, with its size and price.
 func show_kinds(kinds: Array) -> void:
 	_show_only([])
@@ -38,6 +46,7 @@ func show_kinds(kinds: Array) -> void:
 			button.name = "Kind_" + kind.kind
 			button.set_meta(&"kind", kind.kind)
 			button.text = BuildingWords.offer(kind)
+			TextSize.wrap_button(button, SafeArea.room(self).x, KIND_WIDTH)
 	_appear()
 
 
@@ -54,12 +63,11 @@ func show_building(building: Dictionary, words: String, asks: bool) -> void:
 	_show_only([_words_panel, _repair, _remove])
 	_say(words, NARROW)
 	_repair.disabled = building.health >= building.max_health
-	if not asks:
-		_remove.text = tr("buildings.remove")
-	elif building.has("refund"):
-		_remove.text = tr("buildings.remove_for").format({"metal": building.refund})
-	else:
-		_remove.text = tr("buildings.remove_sure")
+	var question := tr("buildings.remove_for").format({"metal": building.refund}) if building.has("refund") \
+			else tr("buildings.remove_sure")
+	# With room for the question from the start, the second press is where the first was.
+	_remove.custom_minimum_size.x = ceilf(TextSize.button_width(_remove, question))
+	_remove.text = question if asks else tr("buildings.remove")
 	_appear()
 
 
@@ -72,7 +80,7 @@ func _show_only(parts: Array[Control]) -> void:
 
 func _new_kind_button() -> Button:
 	var button := Button.new()
-	button.custom_minimum_size = Vector2(88, 48)
+	button.custom_minimum_size = Vector2(KIND_WIDTH, 48)
 	button.focus_mode = Control.FOCUS_ACCESSIBILITY
 	button.pressed.connect(func() -> void: kind_pressed.emit(button.get_meta(&"kind")))
 	add_child(button)

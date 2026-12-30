@@ -124,8 +124,9 @@ impl Sim {
             let Point { x, y } = at;
             let event = match task {
                 Task::Fetch { .. } if there => {
-                    let (home, step) = (self.pad.at, self.clock.step);
-                    self.crews[index].set_off(Task::Carry { crew: other }, home, step);
+                    // It can always walk home, because that is where every crew has come from.
+                    self.crews[index].task = Task::Carry { crew: other };
+                    self.send_on(index, self.pad.at);
                     FetchingEvent::CrewLifted {
                         crew: id,
                         other,
