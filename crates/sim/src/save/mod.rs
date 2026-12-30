@@ -17,7 +17,7 @@ use slagfall_planet::{Region, RegionPos};
 use crate::checksum::Fnv;
 use crate::point::Point;
 use crate::sim::on_map;
-use crate::{Rules, Sim, clock, crews, falls, pad, salvage, scouting, shields};
+use crate::{Rules, Sim, buildings, clock, crews, falls, pad, people, salvage, scouting, shields};
 
 const FORMAT: &str = "slagfall-save";
 
@@ -109,6 +109,8 @@ impl Sim {
             zones,
             salvage,
             scouting,
+            buildings,
+            people,
             events: _,
         } = self;
         let mut out = Map::new();
@@ -145,6 +147,18 @@ impl Sim {
                 state,
             );
         }
+        if buildings.is_some() {
+            write(
+                &mut out,
+                "buildings",
+                buildings::VERSION,
+                &rules.buildings,
+                buildings,
+            );
+        }
+        if let Some(state) = people {
+            write(&mut out, "people", people::VERSION, &rules.people, state);
+        }
         with_header(&Value::Object(out).to_string(), build)
     }
 
@@ -160,6 +174,12 @@ impl Sim {
         let (salvage_rules, salvage) = read(&mut saved, "salvage", salvage::VERSION)?;
         let (scouting_rules, scouting) =
             read_if_there(&mut saved, "scouting", scouting::VERSION)?.unzip();
+        let (building_rules, buildings) = if saved.contains_key("buildings") {
+            read(&mut saved, "buildings", buildings::VERSION)?
+        } else {
+            (None, None)
+        };
+        let (people_rules, people) = read_if_there(&mut saved, "people", people::VERSION)?.unzip();
         if let Some(name) = saved.keys().next() {
             let why = format!("this version does not know {name}");
             return Err(LoadError::OtherVersion(why));
@@ -178,6 +198,8 @@ impl Sim {
                 crews: crew_rules,
                 salvage: salvage_rules,
                 scouting: scouting_rules,
+                buildings: building_rules,
+                people: people_rules,
             },
             region,
             region_checksum: core.region_checksum,
@@ -189,6 +211,8 @@ impl Sim {
             zones,
             salvage,
             scouting,
+            buildings,
+            people,
             events: Vec::new(),
         };
         sim.check_saved().map_err(LoadError::Damaged)?;
@@ -205,7 +229,9 @@ impl Sim {
         self.check_saved_shields()?;
         self.check_saved_salvage()?;
         self.check_saved_falls()?;
+        self.check_saved_buildings()?;
         self.check_saved_crews()?;
+        self.check_saved_people()?;
         self.check_saved_scouting()
     }
 }

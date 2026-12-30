@@ -1,5 +1,6 @@
 use slagfall_sim::{CrewSight, Land, ScoutingEvent, ScoutingRules, ZoneView};
 
+use super::buildings::{place, with_buildings};
 use super::*;
 
 /// Short sight, so that most of the map is hidden.
@@ -312,6 +313,71 @@ fn a_zone_that_a_shield_would_meet_is_shown_at_once() {
             let Some((x, y)) = place else { continue };
             let hidden = !sim.snapshot().zones.contains(&zone);
             let events = give(&mut sim, Order::MoveShield { shield: 1, x, y });
+            let answer = events.contains(&EventKind::ZoneForecast(zone));
+            assert_eq!(answer, hidden, "seed {seed}: {events:?}");
+            told += u32::from(answer);
+        }
+    }
+    assert!(told > 0);
+}
+
+#[test]
+fn a_building_stands_only_on_ground_that_is_all_seen() {
+    let mut sim = sim_with(1, with_buildings(hiding_rules()));
+    let refused = vec![EventKind::OrderRefused {
+        reason: RefusedReason::NotSeen,
+    }];
+    assert_eq!(give(&mut sim, place("shed", 1000, 1000)), refused);
+    let (mut good, mut partly_seen) = (0, 0);
+    for tile in 0..64 * 64 {
+        let (x, y) = (tile % 64 * 256 + 128, tile / 64 * 256 + 128);
+        let spot = sim.building_spot("hall", x, y).unwrap();
+        if spot.refused == Some(RefusedReason::OutsideMap) {
+            continue;
+        }
+        let tiles = (spot.tile_y..spot.tile_y + spot.depth)
+            .flat_map(|y| (spot.tile_x..spot.tile_x + spot.width).map(move |x| (x, y)));
+        let seen = tiles.filter(|&(x, y)| seen_at(&sim, x * 256, y * 256));
+        let seen = seen.count() as i32;
+        let whole = seen == spot.width * spot.depth;
+        assert_eq!(
+            spot.refused != Some(RefusedReason::NotSeen),
+            whole,
+            "{spot:?}"
+        );
+        good += u32::from(whole);
+        partly_seen += u32::from(seen > 0 && !whole);
+    }
+    assert!(good > 0 && partly_seen > 0);
+}
+
+/// Slag one size larger than forecast must not reach a building without a warning either.
+#[test]
+fn a_zone_that_could_hurt_a_building_is_shown_at_once() {
+    let mut told = 0;
+    for seed in 0..100 {
+        let mut rules = with_buildings(hiding_rules());
+        rules.crews.gather_per_second = 40;
+        let falls = rules.falls.clone();
+        let (mut sim, mut open) = (sim_with(seed, rules), sim(seed));
+        let Some(pile) = sim.snapshot().piles.first().map(|pile| pile.id) else {
+            continue;
+        };
+        give(&mut sim, Order::Gather { crew: 1, pile });
+        run(&mut sim, WARNING_AT);
+        run(&mut open, WARNING_AT);
+        for zone in hidden_zones(&open, &sim) {
+            let size = (zone.likely_size + 1).min(falls.largest_size) as i32;
+            let reach = falls.zone_radius + size * falls.blast_radius_per_size;
+            let spot = (0..64 * 64).find_map(|tile| {
+                let (x, y) = (tile % 64 * 256 + 128, tile / 64 * 256 + 128);
+                let near = (x - zone.x).pow(2) + (y - zone.y).pow(2) <= reach.pow(2);
+                let spot = sim.building_spot("shed", x, y).unwrap();
+                (near && spot.refused.is_none()).then_some((x, y))
+            });
+            let Some((x, y)) = spot else { continue };
+            let hidden = !sim.snapshot().zones.contains(&zone);
+            let events = give(&mut sim, place("shed", x, y));
             let answer = events.contains(&EventKind::ZoneForecast(zone));
             assert_eq!(answer, hidden, "seed {seed}: {events:?}");
             told += u32::from(answer);

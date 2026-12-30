@@ -37,7 +37,7 @@ screen.setup.start,,Start,
 screen.setup.continue,,Continue,Button. Goes on with the saved run.
 screen.setup.restart,,Restart,
 screen.setup.end_run,,End this run?,Takes the place of Restart until it is pressed again.
-screen.setup.replace_run,,Replace saved run?,Takes the place of Start until it is pressed again.
+screen.setup.replace_run,,Replace?,"Takes the place of Start until it is pressed again. Keep it short, so that the button stays where it is."
 screen.setup.end_run_notice,,This run will be lost. Press again to start over.,Shown after Restart is pressed once.
 screen.setup.check,,Check device,For testers.
 screen.setup.copy_log,,Copy play log,For testers.

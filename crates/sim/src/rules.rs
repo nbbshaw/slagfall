@@ -9,10 +9,12 @@ use serde::de::{DeserializeOwned, Error, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
+use crate::buildings::BuildingRules;
 use crate::clock::PhaseRules;
 use crate::crews::CrewRules;
 use crate::falls::FallRules;
 use crate::pad::PadRules;
+use crate::people::PeopleRules;
 use crate::salvage::SalvageRules;
 use crate::scouting::ScoutingRules;
 use crate::shields::ShieldRules;
@@ -29,6 +31,10 @@ pub struct Rules {
     pub salvage: SalvageRules,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scouting: Option<ScoutingRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub buildings: Option<BuildingRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub people: Option<PeopleRules>,
 }
 
 /// Large enough for any sensible rule. With the tighter limits below, no sum can overflow:
@@ -37,8 +43,16 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 7] = [
-        "phases", "falls", "pad", "shields", "crews", "salvage", "scouting",
+    pub const FILES: [&str; 9] = [
+        "phases",
+        "falls",
+        "pad",
+        "shields",
+        "crews",
+        "salvage",
+        "scouting",
+        "buildings",
+        "people",
     ];
 
     /// Puts the rules together from the content files. `read` gives the text of the file with
@@ -53,6 +67,8 @@ impl Rules {
             crews: from_file("crews", &read)?,
             salvage: from_file("salvage", &read)?,
             scouting: from_file("scouting", &read)?,
+            buildings: from_file("buildings", &read)?,
+            people: from_file("people", &read)?,
         };
         rules.check()?;
         Ok(rules)
@@ -69,6 +85,14 @@ impl Rules {
             (
                 "scouting",
                 self.scouting.as_ref().map_or(Ok(()), ScoutingRules::check),
+            ),
+            (
+                "buildings",
+                self.buildings.as_ref().map_or(Ok(()), BuildingRules::check),
+            ),
+            (
+                "people",
+                self.people.as_ref().map_or(Ok(()), PeopleRules::check),
             ),
         ] {
             result.map_err(|why| format!("{name}.json: {why}"))?;

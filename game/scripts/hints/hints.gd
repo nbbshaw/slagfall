@@ -157,11 +157,13 @@ func _light_buttons() -> void:
 	_light(Lessons.SPEED, _hud.pace.get_node("%Speed4") if _speed_would_help() else null)
 
 
-## Glows once, in a calm with nothing left to do. A hint that is still open comes first.
+## Glows once, in a calm with nothing left to do. An open hint, or something to pay for,
+## comes first, so that a calm never brings too much that is new.
 func _speed_would_help() -> bool:
 	if _snapshot.is_empty() or Lessons.knows(Lessons.SPEED):
 		return false
-	if not HintRules.is_idle(_snapshot) or not _hint.is_empty():
+	var can_pay := Lessons.NEW_SHIELD in _glows or Lessons.TREAT in _glows
+	if can_pay or not HintRules.is_idle(_snapshot) or not _hint.is_empty():
 		_idle = 0.0
 		return false
 	if _idle >= IDLE_TIME + SPEED_GLOW_TIME:
@@ -172,12 +174,13 @@ func _speed_would_help() -> bool:
 
 ## Moves the glow for a lesson to a button, or takes it away.
 func _light(lesson: String, button: Button) -> void:
-	var glow: HintGlow = _glows.get(lesson)
+	# Without a type, because a glow goes with its button, and Godot stops at a freed one.
+	var glow: Variant = _glows.get(lesson)
 	if is_instance_valid(glow):
 		if glow.get_parent() == button:
 			return
 		glow.leave()
-		_glows.erase(lesson)
+	_glows.erase(lesson)
 	if button != null:
 		_glows[lesson] = HintGlow.new()
 		_glows[lesson].tells_price = lesson != Lessons.SPEED

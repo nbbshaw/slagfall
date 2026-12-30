@@ -152,7 +152,7 @@ func test_zone_words_stay_in_sight() -> void:
 	var rects := view._zones.values().map(
 			func(zone: Node) -> Rect2: return (zone.get_child(0) as MapLabel)._rect_on_screen(_camera))
 	_check(not rects[0].grow(-1.0).intersects(status), "words come out from under a panel, not %s" % rects[0])
-	_check(rects[1].end.x <= 1281.0, "the side does not cut words, not %s" % rects[1])
+	_check(rects[1].end.x <= hud.safe_part().end.x + 1.0, "words keep clear of cameras and corners, not %s" % rects[1])
 
 
 ## Many copies of a word, rising together, would flicker.
