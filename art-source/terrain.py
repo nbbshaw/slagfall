@@ -23,8 +23,8 @@ TARGET = Path(__file__).resolve().parent.parent / "game" / "art" / "terrain" / "
 SIZE = 1024
 # A pattern repeats every 64 metres, which is 16 map tiles.
 METRES = 64
-# Towards the sun of region_screen.tscn: across, down the picture and up.
-SUN = (0.351, 0.513, 0.783)
+# Towards the sun: across, down the picture and up. GroundLight has the same one.
+SUN = (-0.750, 0.280, 0.600)
 
 
 def cells(count: int, seed: int) -> tuple[np.ndarray, np.ndarray]:
