@@ -119,7 +119,7 @@ Colours listed under `glow` give off light and show their exact colour in any li
 
 ### Sounds made by code
 
-`audio/make_effects.py` and `audio/make_music.py` make every sound in the game. They need numpy, and the music also needs ffmpeg.
+`audio/make_effects.py`, `audio/make_music.py` and `audio/make_places.py` make every sound in the game. They need numpy, and the music and places also need ffmpeg.
 
 1. Change or add a function, and its row in the `EFFECTS` table. The table sets how loud each sound is, so the whole mix is in one place.
 2. Run `python3 art-source/audio/make_effects.py <name>`. Several versions of a sound end in `_1`, `_2` and so on, and the game picks between them.
@@ -130,6 +130,21 @@ godot --headless --path game --script ../art-source/audio/check_sound.gd
 ```
 
 `game/audio/game_sound.gd` picks the sound for each event. An event with a silent answer must be listed there with a reason.
+
+### Places
+
+`audio/make_places.py` makes the background loops, and `game/audio/place_sound.gd` plays them from the snapshot. They are quieter than the music and have their own bus, `Places`.
+
+| Loop | Heard |
+| --- | --- |
+| `wind_open` | Everywhere, all the time |
+| `wind_canyon` | Instead of the open wind, as `enclosed` goes from 0 to 1. Nothing sets it until the game draws canyons |
+| `pad_hum` | At the pad, when the camera is close |
+| `pad_hum_hurt` | Instead of the hum, while the pad has a third of its health or less |
+| `work_gather`, `work_repair` | Where a crew is at work, when the camera is close. Silent while paused |
+
+- A loop holds only steady sound. Separate hits belong to events in `game_sound.gd`, or the two sound like a mistake.
+- After a change, import the project and run `godot --headless --path game --script ../art-source/audio/check_places.gd`.
 
 ### Music
 
