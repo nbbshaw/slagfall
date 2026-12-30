@@ -96,7 +96,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | `slag_landed` | Slag reached the ground and became `pile`. It lands somewhere inside its zone, and may be one size away from the forecast. The sizes always add up to the forecast total. |
 | `slag_cooled` | A pile dropped to the next step of `heat` and now holds `rare_metal`, after losing `rare_metal_lost`. At `heat` 0 it is cold. |
 | `shield_placed` | A shield was built or moved. |
-| `shield_ready` | A shield finished setting up and now protects. |
+| `shield_ready` | A shield finished setting up and now protects. A broken shield sends none, because it protects nothing until a crew repairs it. |
 | `shield_held` | A shield stopped a piece of slag. There is no `slag_landed` for it. `x` and `y` are where it hit. |
 | `shield_failed` | A piece of slag broke a shield. `slag_landed` for the same `zone` follows. |
 | `shield_repaired` | Once a second while a crew repairs a shield. |

@@ -78,8 +78,8 @@ The puffs are small, solid shapes, not see-through smoke, so they cost a phone l
 
 Any other number is drawn as dust. Kinds 3 to 7 are not on any map yet.
 
-- To add a kind, draw its pattern in [`terrain.py`](terrain.py) and add its colours to `LandMaterial`, in the generator's order. `test_terrain.gd` compares the two.
-- Keep every colour dark enough for `DANGER` to have 3:1 contrast on it in the game's light. Lit ground looks brighter than its palette colour.
+- To add a kind, draw its pattern in [`terrain.py`](terrain.py) and add its colours to `LandMaterial`, in the generator's order. `terrain_tests.gd` compares the two.
+- Landing zones can fall anywhere, so keep every ground dark enough for `DANGER` to have 3:1 contrast on it, measured in the game's light. Lit ground looks brighter than its palette colour. Use `ASH_LIGHT` only for thin lines and small shapes, such as rocks and crater rims, never for a large area.
 - The four rocks in `game/art/terrain/` are decoration. They stay under 1 metre tall, because taller ones hide slag and landing zones behind them. Keep them off the landing site.
 
 ## Effects
@@ -125,7 +125,17 @@ The licence file inside each download also says CC0.
 
 All models share one material and two tiny textures: `palette.png` for paint and `palette_glow.png` for light. The script draws both from `palette.gd`, so run it again after changing a colour, and never edit them by hand.
 
-Colours listed under `glow` give off light and show their exact colour in any lighting.
+Colours listed under `glow` give off light and show their exact colour in any lighting. Set `join` for a model made of several parts that never move on their own, so that it takes one draw call.
+
+[`build_crews.py`](build_crews.py) builds the crews and the low landing pad from plain shapes instead of a pack.
+
+## Icons
+
+The icons in `game/art/icons/` are for buttons and panels. [`icons.py`](icons.py) holds their shapes and draws them in the palette. Change the script and run `python3 art-source/icons.py`, never edit the SVG files by hand.
+
+- Show them at 24 layout units or larger. The puffs over hot slag must be easy to count, because they tell the steps of heat apart without colour.
+- Give each icon its own outline, and look at it in grey at 24 units before adding it.
+- Import them as `DPITexture`, which Godot redraws sharply at every screen scale. It does not work on 3D labels.
 
 ## Sound
 
@@ -134,6 +144,47 @@ Colours listed under `glow` give off light and show their exact colour in any li
 - Low, heavy sounds belong to slag. Short, dry clicks belong to the interface. Human voices and radio chatter belong to crews.
 - Use `.wav` for short effects and `.ogg` for music and loops. Export at 44.1 kHz, and use mono for anything placed in the world.
 - Vary sounds that repeat often. The same impact ten times in a row sounds broken.
+- A phone speaker plays almost nothing below 250 Hz. A low sound needs overtones above that to be heard at all.
+
+### Sounds made by code
+
+`audio/make_effects.py`, `audio/make_music.py` and `audio/make_places.py` make every sound in the game. They need numpy, and the music and places also need ffmpeg.
+
+1. Change or add a function, and its row in the `EFFECTS` table. The table sets how loud each sound is, so the whole mix is in one place.
+2. Run `python3 art-source/audio/make_effects.py <name>`. Several versions of a sound end in `_1`, `_2` and so on, and the game picks between them.
+3. Import the project in Godot, then run the check, which plays every example event in `crates/sim/FORMATS.md`:
+
+```sh
+godot --headless --path game --script ../art-source/audio/check_sound.gd
+```
+
+`game/audio/game_sound.gd` picks the sound for each event. An event with a silent answer must be listed there with a reason.
+
+### Places
+
+`audio/make_places.py` makes the background loops, and `game/audio/place_sound.gd` plays them from the snapshot. They are quieter than the music and have their own bus, `Places`.
+
+| Loop | Heard |
+| --- | --- |
+| `wind_open` | Everywhere, all the time |
+| `wind_canyon` | Instead of the open wind, as `enclosed` goes from 0 to 1. Nothing sets it until the game draws canyons |
+| `pad_hum` | At the pad, when the camera is close |
+| `pad_hum_hurt` | Instead of the hum, while the pad has a third of its health or less |
+| `work_gather`, `work_repair` | Where a crew is at work, when the camera is close. Silent while paused |
+
+- A loop holds only steady sound. Separate hits belong to events in `game_sound.gd`, or the two sound like a mistake.
+- After a change, import the project and run `godot --headless --path game --script ../art-source/audio/check_places.gd`.
+
+### Music
+
+The music is one 16-bar loop in four layers of the same length, so any of them can fade in or out at any moment.
+
+| Layer | Heard |
+| --- | --- |
+| `calm` | Always, but quieter in danger. Silent once the pad is lost |
+| `pulse` | Grows through the warning, stays through the fall and salvage, and returns in a calm when the pad is badly hurt |
+| `fall` | While slag comes down |
+| `salvage` | During the race for metal |
 
 ## Licences and AI
 

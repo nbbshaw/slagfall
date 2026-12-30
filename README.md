@@ -24,6 +24,15 @@ godot --path game --editor        # open the game project
 
 [CONTRIBUTING.md](CONTRIBUTING.md) covers how to make a change, and [docs/layout.md](docs/layout.md) says what each folder is for.
 
+## Ways to help
+
+You do not need to write code. Useful things right now:
+
+- Follow the steps above and [report](https://github.com/nbbshaw/slagfall/issues/new/choose) anything that fails or confuses you.
+- Suggest an idea, or ask a question in [Discussions](https://github.com/nbbshaw/slagfall/discussions).
+- Point us to free art or sound that fits. [CONTRIBUTING.md](CONTRIBUTING.md) lists the licences we can use.
+- Pick a [good first issue](https://github.com/nbbshaw/slagfall/labels/good%20first%20issue), when one is open.
+
 ## Licence
 
 Code is under the [Mozilla Public License 2.0](LICENSE). Art, sound and fonts keep their own free licences, listed file by file in [game/CREDITS.csv](game/CREDITS.csv).

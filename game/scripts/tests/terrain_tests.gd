@@ -1,6 +1,6 @@
 extends SceneTree
 ## Checks the ground material against the planet generator, and the rocks against the art guide.
-## Run: godot --headless --path game --script res://scripts/tests/test_terrain.gd
+## Run: godot --headless --path game --script res://scripts/tests/terrain_tests.gd
 
 const GENERATOR := "res://../crates/planet/src/region.rs"
 const ROCKS: Array[String] = ["rock_small", "rock_large", "rocks_wide", "rocks_pointed"]

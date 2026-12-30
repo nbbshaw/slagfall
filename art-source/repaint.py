@@ -7,7 +7,9 @@ The folder needs one folder for each pack: kenney, kaykit and quaternius.
 Each file in art-source/repaint/ lists the models for the folder of the same name
 in game/art/. For each model, every face takes the palette colour paired with the
 listed colour nearest to its original. Faces that point up can take the "top"
-colour instead. Colours listed under "glow" also give off light.
+colour instead. Colours listed under "glow" also give off light. "join" turns
+a model made of several parts into one, drawn in one call and standing at the
+origin. Its parts can no longer move on their own.
 
 Every model uses one material and two tiny shared textures, palette.png for paint
 and palette_glow.png for light. This script draws both from palette.gd. Run it
@@ -60,6 +62,48 @@ def read(gltf: dict, data: bytes, index: int) -> np.ndarray:
     return np.frombuffer(data, kind, accessor["count"] * size, start).reshape(-1, size)
 
 
+def placed(gltf: dict) -> list[tuple[dict, np.ndarray]]:
+    """Every mesh in the scene, with the matrix that puts it in its place."""
+    found = []
+
+    def visit(index: int, parent: np.ndarray) -> None:
+        node = gltf["nodes"][index]
+        if "matrix" in node:
+            raise ValueError("Nodes placed by a matrix are not supported")
+        x, y, z, w = node.get("rotation", [0, 0, 0, 1])
+        turn = np.array(
+            [
+                [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
+            ]
+        )
+        local = np.eye(4)
+        local[:3, :3] = turn * node.get("scale", [1, 1, 1])
+        local[:3, 3] = node.get("translation", [0, 0, 0])
+        here = parent @ local
+        if "mesh" in node:
+            found.append((gltf["meshes"][node["mesh"]], here))
+        for child in node.get("children", []):
+            visit(child, here)
+
+    for root in gltf["scenes"][gltf.get("scene", 0)]["nodes"]:
+        visit(root, np.eye(4))
+    return found
+
+
+def join(parts: list[dict[str, np.ndarray]], places: list[np.ndarray]) -> dict[str, np.ndarray]:
+    """One set of corners from many, centred and standing on the ground."""
+    for part, place in zip(parts, places, strict=True):
+        part["POSITION"] = part["POSITION"] @ place[:3, :3].T + place[:3, 3]
+        normals = part["NORMAL"] @ np.linalg.inv(place[:3, :3])
+        part["NORMAL"] = normals / np.linalg.norm(normals, axis=1, keepdims=True)
+    whole = {name: np.concatenate([part[name] for part in parts]).astype("<f4") for name in parts[0]}
+    low, high = whole["POSITION"].min(0), whole["POSITION"].max(0)
+    whole["POSITION"] -= np.array([(low[0] + high[0]) / 2, low[1], (low[2] + high[2]) / 2], "<f4")
+    return whole
+
+
 class Writer:
     """Collects arrays into one glTF buffer."""
 
@@ -82,6 +126,60 @@ class Writer:
         self.accessors.append(accessor)
         return len(self.accessors) - 1
 
+    def add_part(self, part: dict[str, np.ndarray]) -> dict:
+        """One primitive from the corners of its faces, three for each face."""
+        # Merge corners that match in every way.
+        packed = np.hstack([values.astype("<f8") for values in part.values()])
+        _, first, joined = np.unique(packed, axis=0, return_index=True, return_inverse=True)
+        attributes = {
+            name: self.add(np.ascontiguousarray(values[first]), 34962, name == "POSITION")
+            for name, values in part.items()
+        }
+        kind = "<u2" if len(first) < 65535 else "<u4"
+        indices = self.add(joined.reshape(-1, 1).astype(kind), 34963)
+        return {"attributes": attributes, "indices": indices, "material": 0}
+
+    def pack(self, scene: dict) -> bytes:
+        """The finished .glb file, with the one material that every model shares."""
+        result = {"asset": {"version": "2.0", "generator": "Slagfall repaint.py"}} | scene
+        result |= {
+            "materials": [
+                {
+                    "name": "palette",
+                    "pbrMetallicRoughness": {
+                        "baseColorTexture": {"index": 0},
+                        "metallicFactor": 0,
+                        "roughnessFactor": 0.8,
+                    },
+                    "emissiveTexture": {"index": 1},
+                    "emissiveFactor": [1, 1, 1],
+                }
+            ],
+            "textures": [{"source": 0, "sampler": 0}, {"source": 1, "sampler": 0}],
+            "images": [{"uri": "../palette.png"}, {"uri": "../palette_glow.png"}],
+            # Read one exact pixel, and never blend neighbouring colours.
+            "samplers": [{"magFilter": 9728, "minFilter": 9728}],
+            "accessors": self.accessors,
+            "bufferViews": self.views,
+            "buffers": [{"byteLength": len(self.data)}],
+        }
+        text = json.dumps(result, separators=(",", ":")).encode()
+        text += b" " * (-len(text) % 4)
+        body = bytes(self.data) + bytes(-len(self.data) % 4)
+        chunks = struct.pack("<II", len(text), 0x4E4F534A) + text + struct.pack("<II", len(body), 0x004E4942) + body
+        return struct.pack("<4sII", b"glTF", 2, 12 + len(chunks)) + chunks
+
+
+def read_palette() -> dict[str, np.ndarray]:
+    source = (ART / "palette.gd").read_text(encoding="utf-8")
+    return {name: rgb(colour) for name, colour in re.findall(r'const (\w+) := Color\("(#\w{6})"\)', source)}
+
+
+def places_in(palette: dict[str, np.ndarray], names: list[str] | np.ndarray, glow: list[str]) -> np.ndarray:
+    """Where each colour is in the palette texture. Glowing colours use the lower row."""
+    order = {name: (place + 0.5) / len(palette) for place, name in enumerate(palette)}
+    return np.array([[order[name], 0.75 if name in glow else 0.25] for name in names], "<f4")
+
 
 def original_colours(gltf: dict, primitive: dict, uv: np.ndarray, texture: Path) -> np.ndarray:
     """The original colour in the middle of each face."""
@@ -101,15 +199,11 @@ def repaint(packs: Path, recipe: dict, palette: dict[str, np.ndarray]) -> bytes:
     sources = np.array([rgb(colour) for colour in recipe["colours"]])
     targets = np.array(list(recipe["colours"].values()), dtype=object)
     glow = recipe.get("glow", [])
-    order = {name: (place + 0.5) / len(palette) for place, name in enumerate(palette)}
-    material = {
-        "name": "palette",
-        "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicFactor": 0, "roughnessFactor": 0.8},
-        "emissiveTexture": {"index": 1},
-        "emissiveFactor": [1, 1, 1],
-    }
-
-    for mesh in gltf["meshes"]:
+    joining = recipe.get("join", False)
+    if joining and gltf.get("skins"):
+        raise ValueError("An animated model cannot be joined")
+    parts, places_of_parts = [], []
+    for mesh, place in placed(gltf) if joining else [(mesh, None) for mesh in gltf["meshes"]]:
         primitives = []
         for primitive in mesh["primitives"]:
             faces = read(gltf, data, primitive["indices"]).reshape(-1, 3).astype(int)
@@ -127,20 +221,26 @@ def repaint(packs: Path, recipe: dict, palette: dict[str, np.ndarray]) -> bytes:
                     raise ValueError("Scale an animated model in the game, not here")
                 corners["POSITION"] = (corners["POSITION"] * recipe["scale"]).astype("<f4")
 
-            places = np.array([[order[name], 0.75 if name in glow else 0.25] for name in names], "<f4")
-            corners["TEXCOORD_0"] = np.repeat(places[:, None], 3, axis=1)
+            corners["TEXCOORD_0"] = np.repeat(places_in(palette, names, glow)[:, None], 3, axis=1)
             part = {name: values.reshape(-1, values.shape[2]) for name, values in corners.items()}
-            # Merge corners that match in every way.
-            packed = np.hstack([values.astype("<f8") for values in part.values()])
-            _, first, joined = np.unique(packed, axis=0, return_index=True, return_inverse=True)
-            attributes = {
-                name: out.add(np.ascontiguousarray(values[first]), 34962, name == "POSITION")
-                for name, values in part.items()
-            }
-            kind = "<u2" if len(first) < 65535 else "<u4"
-            indices = out.add(joined.reshape(-1, 1).astype(kind), 34963)
-            primitives.append({"attributes": attributes, "indices": indices, "material": 0})
-        mesh["primitives"] = primitives
+            if joining:
+                # The place is in the pack's own size, so scale its offset too.
+                scaled = place.copy()
+                scaled[:3, 3] *= recipe.get("scale", 1)
+                parts.append(part)
+                places_of_parts.append(scaled)
+            else:
+                primitives.append(out.add_part(part))
+        if not joining:
+            mesh["primitives"] = primitives
+    if joining:
+        name = Path(recipe["source"]).stem
+        gltf |= {
+            "scene": 0,
+            "scenes": [{"nodes": [0]}],
+            "nodes": [{"name": name, "mesh": 0}],
+            "meshes": [{"name": name, "primitives": [out.add_part(join(parts, places_of_parts))]}],
+        }
 
     moved: dict[int, int] = {}
 
@@ -161,28 +261,11 @@ def repaint(packs: Path, recipe: dict, palette: dict[str, np.ndarray]) -> bytes:
             node.pop("translation", None)
 
     kept = ("scene", "scenes", "nodes", "meshes", "skins", "animations")
-    result = {"asset": {"version": "2.0", "generator": "Slagfall repaint.py"}}
-    result |= {key: gltf[key] for key in kept if gltf.get(key) not in (None, [])}
-    result |= {
-        "materials": [material],
-        "textures": [{"source": 0, "sampler": 0}, {"source": 1, "sampler": 0}],
-        "images": [{"uri": "../palette.png"}, {"uri": "../palette_glow.png"}],
-        # Read one exact pixel, and never blend neighbouring colours.
-        "samplers": [{"magFilter": 9728, "minFilter": 9728}],
-        "accessors": out.accessors,
-        "bufferViews": out.views,
-        "buffers": [{"byteLength": len(out.data)}],
-    }
-    text = json.dumps(result, separators=(",", ":")).encode()
-    text += b" " * (-len(text) % 4)
-    body = bytes(out.data) + bytes(-len(out.data) % 4)
-    chunks = struct.pack("<II", len(text), 0x4E4F534A) + text + struct.pack("<II", len(body), 0x004E4942) + body
-    return struct.pack("<4sII", b"glTF", 2, 12 + len(chunks)) + chunks
+    return out.pack({key: gltf[key] for key in kept if gltf.get(key) not in (None, [])})
 
 
 def main(packs: Path) -> None:
-    source = (ART / "palette.gd").read_text(encoding="utf-8")
-    palette = {name: rgb(colour) for name, colour in re.findall(r'const (\w+) := Color\("(#\w{6})"\)', source)}
+    palette = read_palette()
     colours = np.array([colour * 255 for colour in palette.values()]).round().astype("u1")
     black = np.zeros_like(colours)
     # A glowing face reads the lower row: black paint, and its colour as light.

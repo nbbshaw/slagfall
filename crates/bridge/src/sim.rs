@@ -36,9 +36,10 @@ impl SlagfallSim {
         }
     }
 
-    /// Carries out one player action at once and returns what it caused.
+    /// Carries out one player action at once and returns what it caused. Takes typed dictionaries
+    /// too, because Godot would stop the game over one that did not match.
     #[func]
-    fn send(&mut self, command: VarDictionary) -> Array<VarDictionary> {
+    fn send(&mut self, command: AnyDictionary) -> Array<VarDictionary> {
         let text = to_json(&command).to_string();
         self.sim
             .as_mut()
@@ -121,7 +122,7 @@ fn to_variant(value: &Value) -> Variant {
 }
 
 /// Anything a command cannot hold becomes null, which the simulation refuses.
-fn to_json(command: &VarDictionary) -> Value {
+fn to_json(command: &AnyDictionary) -> Value {
     let fields = command.iter_shared().map(|(key, value)| {
         let value = match value.get_type() {
             VariantType::INT => Value::from(value.to::<i64>()),
