@@ -22,7 +22,8 @@ pub enum PlanetSize {
 
 /// Which region of the planet this is: a square on one of the cube's faces.
 ///
-/// `x` runs right and `y` runs down on the region's own map. Faces 4 and 5 hold the poles.
+/// `x` runs right and `y` runs down on the region's own map, as seen from above the ground. Faces 4
+/// and 5 hold the poles.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct RegionId {
     pub face: u8,
@@ -34,8 +35,10 @@ pub struct RegionId {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum Side {
+    /// Where `x` is 0.
     Left = 0,
     Right = 1,
+    /// Where `y` is 0.
     Up = 2,
     Down = 3,
 }
@@ -63,8 +66,9 @@ pub struct Place {
     pub down: i32,
 }
 
-/// Each face as three axes: outwards, right and down.
-const FACES: [[[i64; 3]; 3]; 6] = [
+/// Each face as three axes: outwards, right and down. All six are seen from outside the globe, so
+/// a map can be turned against its neighbour but never mirrored.
+pub(crate) const FACES: [[[i64; 3]; 3]; 6] = [
     [[0, 0, 1], [1, 0, 0], [0, -1, 0]],
     [[1, 0, 0], [0, 0, -1], [0, -1, 0]],
     [[0, 0, -1], [-1, 0, 0], [0, -1, 0]],
@@ -106,9 +110,13 @@ impl PlanetSize {
             .then(|| (usize::from(at.face) * edge + usize::from(at.y)) * edge + usize::from(at.x))
     }
 
-    /// The region across one edge. A region that this size does not have gives a meaningless
-    /// answer, so check with [`Self::contains`] first.
-    pub fn neighbour(self, at: RegionId, side: Side) -> Crossing {
+    /// The region across one edge, or `None` if this size does not have the first region.
+    pub fn neighbour(self, at: RegionId, side: Side) -> Option<Crossing> {
+        self.contains(at).then(|| self.cross(at, side))
+    }
+
+    /// [`Self::neighbour`] for a region that is known to exist.
+    pub(crate) fn cross(self, at: RegionId, side: Side) -> Crossing {
         let last = self.regions_per_edge() - 1;
         let same_face = |x, y, enters| Crossing {
             to: RegionId { x, y, ..at },
@@ -178,7 +186,7 @@ impl PlanetSize {
         while let Some(&(at, so_far)) = queue.get(next) {
             next += 1;
             for side in Side::ALL {
-                let to = self.neighbour(at, side).to;
+                let to = self.cross(at, side).to;
                 if let Some(index) = self.index(to)
                     && steps[index] == u32::MAX
                 {
@@ -195,18 +203,14 @@ impl PlanetSize {
         i32::from(self.regions_per_edge()) * REGION_SIZE as i32
     }
 
-    /// The radius of the globe in tiles, for drawing. A quarter of the way round is one face.
-    pub fn radius_in_tiles(self) -> f64 {
-        self.radius() as f64 / UNITS_PER_TILE as f64
-    }
-
-    /// The radius in the units of [`Self::point`].
+    /// The radius in the units of [`Self::point`]. A quarter of the way round is one face.
     pub(crate) fn radius(self) -> i64 {
         i64::from(self.half_span()) * UNITS_PER_TILE * 2 * 1_000_000 / 3_141_593
     }
 
-    /// The upper left corner of a tile. `x` and `y` may lie outside the region but not past the
-    /// end of its face.
+    /// The upper left corner of a tile. `x` and `y` may lie outside the region. Past the end of the
+    /// face, its grid is extended: up to 64 tiles for 54 and 96 regions, 32 for 24 and 16 for 6.
+    /// Further out the grid folds up. The real tiles there belong to another face.
     pub fn tile_corner(self, at: RegionId, x: i32, y: i32) -> Place {
         let place = |region: u8, tile: i32| {
             2 * (i32::from(region) * REGION_SIZE as i32 + tile) - self.half_span()
@@ -230,7 +234,7 @@ impl PlanetSize {
 
     /// The direction from the planet's centre, not yet of length one. Equal steps on the face are
     /// equal angles, which keeps tiles close to one size.
-    fn cube(self, place: Place) -> [i64; 3] {
+    pub(crate) fn cube(self, place: Place) -> [i64; 3] {
         let whole = 2 * i64::from(self.half_span());
         let (sin_a, cos_a) = sin_cos_quarter(i64::from(place.across), whole);
         let (sin_d, cos_d) = sin_cos_quarter(i64::from(place.down), whole);
@@ -248,33 +252,5 @@ impl PlanetSize {
         let v = self.cube(place);
         let length = (v.iter().map(|part| part * part).sum::<i64>() as u64).isqrt() as i64;
         v.map(|part| part * self.radius() / length)
-    }
-
-    /// The direction from the planet's centre, of length one. The globe turns around `y`. For
-    /// drawing only, because decimals can differ between platforms.
-    pub fn direction(self, place: Place) -> [f64; 3] {
-        let v = self.cube(place).map(|part| part as f64);
-        let length = v.iter().map(|part| part * part).sum::<f64>().sqrt();
-        v.map(|part| part / length)
-    }
-
-    /// The region under a direction from the planet's centre. For taps only, because decimals can
-    /// differ between platforms.
-    pub fn region_towards(self, direction: [f64; 3]) -> RegionId {
-        let dot = |axis: [i64; 3]| (0..3).map(|i| axis[i] as f64 * direction[i]).sum::<f64>();
-        let face = (0..FACES.len())
-            .max_by(|&a, &b| dot(FACES[a][0]).total_cmp(&dot(FACES[b][0])))
-            .expect("a cube has faces");
-        let [out, right, down] = FACES[face].map(dot);
-        let edge = self.regions_per_edge();
-        let place = |part: f64| {
-            let turn = part.atan2(out) / std::f64::consts::FRAC_PI_2 + 0.5;
-            ((turn * f64::from(edge)) as u8).min(edge - 1)
-        };
-        RegionId {
-            face: face as u8,
-            x: place(right),
-            y: place(down),
-        }
     }
 }

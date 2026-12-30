@@ -1,3 +1,4 @@
+use slagfall_planet::drawing::{direction, radius_in_tiles, region_towards};
 use slagfall_planet::{
     ICE_REACH, LEVEL_MAX, Opponent, Planet, PlanetSize, REGION_SIZE, RegionId, RegionKind, Side,
 };
@@ -41,6 +42,7 @@ fn regions_are_counted_in_order() {
             let nowhere = RegionId { face, x, y };
             assert_eq!(size.index(nowhere), None);
             assert_eq!(Planet::new(1, size).kind(nowhere), None);
+            assert_eq!(size.neighbour(nowhere, Side::Up), None);
         }
     }
 }
@@ -118,9 +120,9 @@ fn crossing_a_border_and_coming_back_returns_home() {
     for size in PlanetSize::ALL {
         for at in size.regions() {
             for side in Side::ALL {
-                let there = size.neighbour(at, side);
+                let there = size.neighbour(at, side).unwrap();
                 assert_ne!(there.to, at);
-                let back = size.neighbour(there.to, there.enters);
+                let back = size.neighbour(there.to, there.enters).unwrap();
                 assert_eq!((back.to, back.enters), (at, side));
                 assert_eq!(back.reversed, there.reversed);
             }
@@ -139,10 +141,10 @@ fn tiles_line_up_across_every_border() {
         Side::Down => (along, last),
     };
     for size in PlanetSize::ALL {
-        let look = |at, (x, y)| size.direction(size.tile_centre(at, x, y));
+        let look = |at, (x, y)| direction(size, size.tile_centre(at, x, y));
         for at in size.regions() {
             for side in Side::ALL {
-                let there = size.neighbour(at, side);
+                let there = size.neighbour(at, side).unwrap();
                 for along in 0..=last {
                     let beyond = if there.reversed { last - along } else { along };
                     let here = look(at, on_edge(side, along));
@@ -151,7 +153,7 @@ fn tiles_line_up_across_every_border() {
                         .map(|i| (here[i] - other[i]).powi(2))
                         .sum::<f64>()
                         .sqrt()
-                        * size.radius_in_tiles();
+                        * radius_in_tiles(size);
                     assert!((0.6..1.05).contains(&gap), "{at:?} {side:?} {along}: {gap}");
                 }
             }
@@ -164,9 +166,28 @@ fn a_tap_finds_the_region_under_it() {
     for size in PlanetSize::ALL {
         for at in size.regions() {
             for (x, y) in [(0, 0), (63, 0), (31, 32), (0, 63), (63, 63)] {
-                let direction = size.direction(size.tile_centre(at, x, y));
-                assert_eq!(size.region_towards(direction), at);
+                let towards = direction(size, size.tile_centre(at, x, y));
+                assert_eq!(region_towards(size, towards), at);
             }
+        }
+    }
+}
+
+/// Seen from above, `y` grows clockwise from `x` on every map. If one were mirrored, a neighbour
+/// could not be placed beside it by turning.
+#[test]
+fn no_map_is_mirrored() {
+    for size in PlanetSize::ALL {
+        for at in size.regions() {
+            let look = |x, y| direction(size, size.tile_corner(at, x, y));
+            let up = look(32, 32);
+            let [right, down] =
+                [look(33, 32), look(32, 33)].map(|v| [0, 1, 2].map(|i| v[i] - up[i]));
+            let turn = (0..3)
+                .map(|i| (i, (i + 1) % 3, (i + 2) % 3))
+                .map(|(i, j, k)| up[i] * (right[j] * down[k] - right[k] * down[j]))
+                .sum::<f64>();
+            assert!(turn < 0.0, "{at:?}");
         }
     }
 }

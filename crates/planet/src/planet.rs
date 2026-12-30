@@ -98,11 +98,12 @@ impl Planet {
 
     /// 0 for the slowest planets, up to [`LEVEL_MAX`]. The faster a planet turns, the more of it
     /// passes under the moon's debris, and the more slag seas it has.
+    /// Do not show it on a planet without slag seas, where it changes nothing.
     pub fn spin(&self) -> u8 {
         self.spin
     }
 
-    /// Everyone who holds land here, lowest number first.
+    /// Everyone who holds land here at the start, lowest number first.
     pub fn opponents(&self) -> &[Opponent] {
         &self.opponents
     }
