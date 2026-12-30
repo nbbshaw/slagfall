@@ -38,6 +38,8 @@ var _friendly := Palette.colour_blind_friendly
 var _lumps: Array[MultiMeshInstance3D] = []
 var _puffs: Array[MultiMeshInstance3D] = []
 var _impacts := Node3D.new()
+## The sparks that are in the air now, if any.
+var _sparks: CPUParticles3D
 
 
 func _ready() -> void:
@@ -84,9 +86,11 @@ func stop(at: Vector3, size: int, shield_at: Vector3, shield_radius: float) -> v
 	var height := sqrt(maxf(shield_radius * shield_radius - aside * aside, 0.0))
 	var bright := _may_flash()
 	var impact := _new_impact(at + Vector3.UP * height, size, bright)
-	_add_ring(impact, &"shield_ring" if bright or Motion.reduced else &"dim_shield_ring", 2.0 + 2.0 * size)
+	# The burst is as white as hot metal, so that it never hides some and then shows it again. Its
+	# ring sweeps past at the height of the camera, so a bright one would add a flash of its own.
+	_add_ring(impact, &"shield_ring" if Motion.reduced else &"dim_shield_ring", 2.0 + 2.0 * size)
 	if bright:
-		_add_flash(impact, &"shield_flash", size)
+		_add_flash(impact, &"flash", size)
 		# Up on the dome, close to the camera, sparks look about twice as large.
 		_add_sparks(impact, size, 0.5)
 
@@ -232,8 +236,11 @@ func _add_smoke(impact: Node3D, size: int) -> void:
 	smoke.restart()
 
 
-## Small, because larger ones brighten the screen again after the flash.
+## Small, and from one impact at a time, because more of them brighten the screen again after
+## the flash.
 func _add_sparks(impact: Node3D, size: int, scaled := 1.0) -> void:
+	if is_instance_valid(_sparks) and not _sparks.is_queued_for_deletion():
+		return
 	var chunks := _particles(&"chunk", mini(10 + 8 * size, MOST_CHUNKS), 0.9)
 	if chunks == null:
 		return
@@ -248,6 +255,7 @@ func _add_sparks(impact: Node3D, size: int, scaled := 1.0) -> void:
 	chunks.color_ramp = _cooling_colours()
 	impact.add_child(chunks)
 	chunks.restart()
+	_sparks = chunks
 
 
 ## Pieces of the hotter outside fall away, to draw the eye to what was lost.
@@ -319,7 +327,6 @@ static func _shape(name: StringName) -> Mesh:
 			&"puff": made[name] = SlagShapes.puff()
 			&"chunk": made[name] = SlagShapes.chunk()
 			&"flash": made[name] = SlagShapes.flash(Palette.SLAG_CORE)
-			&"shield_flash": made[name] = SlagShapes.flash(Palette.shown(Palette.SHIELD))
 	return made[name]
 
 
