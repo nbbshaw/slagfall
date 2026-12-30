@@ -427,7 +427,7 @@ pub struct CrewView {
     pub can_be_treated: bool,
     pub health: u32,
     pub max_health: u32,
-    /// The crew is down, and lies safe at the pad. `None` while fetching is off.
+    /// The crew is down, and was brought home to the pad. `None` while fetching is off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub home: Option<bool>,
     /// What treating this crew costs. `None` while fetching is off.

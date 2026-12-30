@@ -303,7 +303,32 @@ impl Sim {
 
 #[cfg(test)]
 mod tests {
+    use slagfall_planet::Region;
+
     use super::*;
+    use crate::{RECORDINGS, Replay};
+
+    #[test]
+    fn the_carrier_with_the_least_to_tell_remembers_a_fetch() {
+        let (_, text) = RECORDINGS
+            .iter()
+            .find(|(name, _)| *name == "fetching.json")
+            .unwrap();
+        let rules = Replay::from_json(text).unwrap().rules;
+        for step in 0..20 {
+            let mut sim = Sim::new(1, rules.clone(), Region::flat()).unwrap();
+            sim.clock.step = step;
+            let people = sim.people.as_mut().unwrap();
+            // The crews are three each, in order. Crew 2 brings crew 1 home.
+            people[0].down_in_fall = Some(1);
+            for person in [3, 5] {
+                people[person].moments = vec![Moment::Hit { fall: 1 }];
+            }
+            sim.remember_fetching(2, 1);
+            let told = Moment::CarriedOther { fall: 1, crew: 1 };
+            assert_eq!(sim.people.unwrap()[4].moments, [told]);
+        }
+    }
 
     #[test]
     fn the_oldest_hit_makes_room_and_otherwise_the_oldest() {

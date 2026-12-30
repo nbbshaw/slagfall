@@ -2,6 +2,8 @@
 
 mod messages;
 mod rules;
+#[cfg(test)]
+mod tests;
 
 use serde::{Deserialize, Serialize};
 
@@ -227,8 +229,7 @@ impl Sim {
             ensure(
                 on && !others.contains(&other)
                     && !self.is_home(other)
-                    && down(other).is_some_and(|other| other.at == place)
-                    && (crew.arrived_on_step.is_none() || matches!(crew.task, Task::Fetch { .. })),
+                    && down(other).is_some_and(|other| other.at == place),
                 "who fetches whom",
             )?;
             others.push(other);
