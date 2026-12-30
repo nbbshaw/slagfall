@@ -18,11 +18,11 @@ var _run_over := false
 @onready var _title: Label = %ReportTitle
 @onready var _text: Label = %ReportText
 @onready var _scroll: Control = %ReportScroll
-@onready var _button: Button = %ReportButton
+@onready var button: Button = %ReportButton
 
 
 func _ready() -> void:
-	_button.pressed.connect(_press_button)
+	button.pressed.connect(_press_button)
 	# Turning a phone changes how much room there is.
 	get_window().size_changed.connect(_fit_height)
 	for label: Label in [story_above, story_below]:
@@ -38,10 +38,14 @@ func show_report(title: String, text: String, run_over: bool) -> void:
 	show()
 
 
+func is_run_over() -> bool:
+	return _run_over
+
+
 ## Shows the whole report, or only its title.
 func open(whole: bool) -> void:
 	_scroll.visible = whole
-	_button.text = tr("screen.report.play_again" if _run_over
+	button.text = tr("screen.report.play_again" if _run_over
 			else "screen.report.close" if whole else "screen.report.details")
 
 

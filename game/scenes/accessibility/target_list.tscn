@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/accessibility/target_list.gd" id="target_list"]
+[ext_resource type="Script" path="res://scripts/ui/fit_scroll.gd" id="fit_scroll"]
 
 [node name="TargetList" type="PanelContainer"]
 script = ExtResource("target_list")
@@ -26,7 +27,13 @@ custom_minimum_size = Vector2(72, 48)
 size_flags_vertical = 0
 text = "accessibility.list.close"
 
-[node name="ListMessage" type="Label" parent="Lines"]
+[node name="MessageScroll" type="ScrollContainer" parent="Lines"]
+layout_mode = 2
+script = ExtResource("fit_scroll")
+share = 0.3
+
+[node name="ListMessage" type="Label" parent="Lines/MessageScroll"]
+size_flags_horizontal = 3
 unique_name_in_owner = true
 layout_mode = 2
 visible = false

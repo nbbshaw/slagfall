@@ -59,3 +59,4 @@ accessibility.list.south,,10 metres south,Button. Moves the place for an order.
 accessibility.list.west,,10 metres west,Button. Moves the place for an order.
 accessibility.list.east,,10 metres east,Button. Moves the place for an order.
 accessibility.list.let_go,,That crew is no longer chosen.,Shown when the player chooses a crew that was already chosen.
+accessibility.list.other_orders,,"Close the list for the buttons to shelter, repair, treat a crew or build a shield.",Added when the player chooses a crew while the list hides those buttons.

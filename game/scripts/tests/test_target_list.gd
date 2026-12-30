@@ -90,6 +90,9 @@ func test_fits_small_screens() -> void:
 			if size.x < 1000:
 				_check(not _control("Rows").is_visible_in_tree(), "the list has a small screen to itself: " + when)
 				_check("warning in" in _text("ListTitle"), "the time left stays in view: " + when)
+				orders.clear()
+				hud.targets._pick(_row("crew 1").get_meta("target"))
+				_check("Close the list for" in _text("ListMessage"), "it says where the hidden orders are: " + when)
 			var room := tree.root.get_visible_rect()
 			_check(room.encloses(hud.targets.get_global_rect()), "the list is on screen: " + when)
 			for button: Button in hud.targets.find_children("*", "Button", true, false):
@@ -110,9 +113,11 @@ func test_fits_small_screens() -> void:
 func test_ends_with_the_run() -> void:
 	_new_paused_run()
 	hud.targets.open()
+	_check(hud._place_after_list() == _control("OpenList"), "a screen reader goes back to the button for the list")
 	_sim.event_received.emit({"type": "run_ended", "step": 1, "outcome": "survived", "fall": 1, "rare_metal": 1,
 			"rare_metal_gathered": 2})
 	_check(not hud.targets.visible, "the final report is not hidden behind the list")
+	_check(hud._place_after_list() == _control("ReportButton"), "but goes on at the final report")
 
 
 func _row(key: String) -> Button:

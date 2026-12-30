@@ -205,7 +205,6 @@ func _on_phase_started(event: Dictionary) -> void:
 
 func _on_run_ended(event: Dictionary) -> void:
 	_run_over = true
-	_hud.targets.close()
 	_hud.status.hide_notice()
 	_orders.clear()
 	_sim.set_paused(true)
@@ -214,6 +213,7 @@ func _on_run_ended(event: Dictionary) -> void:
 	var score := tr("screen.report.score").format(
 			{"kept": event.rare_metal, "gathered": event.rare_metal_gathered})
 	_hud.report.show_report(title, score + "\n" + _report.run_text(), true)
+	_hud.targets.close()
 
 
 func _on_ground_tapped(point: Vector3) -> void:

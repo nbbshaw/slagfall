@@ -35,6 +35,7 @@ func _ready() -> void:
 	_open_list.pressed.connect(targets.open)
 	targets.visibility_changed.connect(_share_screen)
 	targets.resized.connect(_share_screen)
+	targets.closed.connect(_leave_list)
 	pace.open_more(true)
 	for part: Control in [_order_scroll, _controls]:
 		part.minimum_size_changed.connect(_share_height)
@@ -109,3 +110,14 @@ func _show_setup(on: bool) -> void:
 ## On a small screen, the list takes the place of everything else.
 func _share_screen() -> void:
 	_rows.visible = not (targets.visible and targets.covers_screen())
+
+
+## Gives someone with a screen reader a place on the screen again. For others, a button with
+## focus would take Space away from pause.
+func _leave_list() -> void:
+	if AccessOptions.has_screen_reader():
+		_place_after_list().grab_focus()
+
+
+func _place_after_list() -> Button:
+	return report.button if report.visible and report.is_run_over() else _open_list

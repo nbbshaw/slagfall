@@ -100,6 +100,7 @@ func show_choice(crew: int, shield: int) -> void:
 ## Says something at the top of the list. A screen reader reads it out.
 func show_message(text: String) -> void:
 	_message.text = text
+	(_message.get_parent() as FitScroll).scroll_vertical = 0
 	_message.visible = not text.is_empty()
 
 
@@ -161,6 +162,8 @@ func _pick(target: Dictionary) -> void:
 	var shield := _shield
 	picked.emit(target)
 	_mark_choice()
+	if covers_screen() and target.kind == "crew" and target.id == _crew:
+		show_message(_message.text + "\n" + tr("accessibility.list.other_orders"))
 	if _message.visible:
 		return
 	if crew != 0 and target.kind == "crew" and target.id == crew:
