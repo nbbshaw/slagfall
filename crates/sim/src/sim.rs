@@ -3,6 +3,7 @@
 use serde::Serialize;
 use slagfall_planet::Region;
 
+use crate::beacon::Beacon;
 use crate::buildings::Buildings;
 use crate::checksum::checksum;
 use crate::clock::Clock;
@@ -18,7 +19,8 @@ use crate::scouting::Scouting;
 use crate::shields::{Shield, starting_shields};
 use crate::weather::Weather;
 use crate::{
-    Command, DamageView, Event, EventKind, MAP_SIZE, Order, Outcome, RefusedReason, Rules, Snapshot,
+    BeaconOrder, Command, DamageView, Event, EventKind, MAP_SIZE, Order, Outcome, RefusedReason,
+    Rules, Snapshot,
 };
 
 /// Every field here is part of the checksum, apart from those marked `skip`. A feature that is
@@ -48,6 +50,8 @@ pub struct Sim {
     pub(crate) buildings: Option<Buildings>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) people: Option<Vec<Person>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) beacon: Option<Beacon>,
     #[serde(skip_serializing_if = "Weather::is_empty")]
     pub(crate) weather: Weather,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -75,6 +79,7 @@ impl Sim {
             salvage: Salvage::new(seed, &rules, &region, home.as_ref()),
             scouting: None,
             buildings: Buildings::new(&rules),
+            beacon: Beacon::new(&rules),
             questions: Questions::new(&rules),
             pad,
             ways,
@@ -156,6 +161,7 @@ impl Sim {
             Order::BuildShield { x, y } => self.build_shield(x, y),
             Order::MoveShield { shield, x, y } => self.move_shield(shield, x, y),
             Order::Buildings(ref order) => self.order_building(order),
+            Order::Beacon(BeaconOrder::PlaceBeacon { x, y }) => self.place_beacon(x, y),
             Order::Questions(ref order) => self.answer_question(order),
         }
     }
@@ -246,6 +252,7 @@ impl Sim {
             scouting: self.scouting_view(),
             buildings: self.buildings_view(),
             people: self.people_view(),
+            beacon: self.beacon_view(),
             weather: self.weather_view(),
             questions: self.questions_view(),
         }
