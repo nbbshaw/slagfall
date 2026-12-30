@@ -33,7 +33,7 @@ Colour is never the only signal, because some of these colours look alike to col
 
 | Pair | Hard to tell apart with | Told apart by |
 | --- | --- | --- |
-| `SLAG_CORE` and `LAMP` or `HULL_LIGHT` | Any eyesight | Lamps and hulls are steady and part of a building. Hot metal flickers and smokes |
+| `SLAG_CORE` and `LAMP` or `HULL_LIGHT` | Any eyesight | Hot metal is a lump with a dark crust around its sides, and it flickers and smokes. Lamps and hulls are steady and part of a building. Crews are upright, stand in a ring and have a name label |
 | `SLAG_DULL` and `RUST` | Red-blindness | Dull slag still glows and smokes. Cold slag does neither |
 | `DANGER` and `HULL` | Red- and green-blindness | The stripes and dark edge of a landing zone, which must also show over buildings |
 | `DANGER` and `ASH_LIGHT` | Red-blindness | The same stripes and dark edge |
