@@ -12,7 +12,7 @@ uniform float light_map_metres = 256.0;
 uniform vec3 glow_colour : source_color;
 uniform float shadow_shade : hint_range(0.0, 1.0) = 0.42;
 // Low enough that metal landing with its glow is no flash of its own.
-uniform float glow_strength : hint_range(0.0, 1.0) = 0.3;
+uniform float glow_strength : hint_range(0.0, 1.0) = 0.2;
 
 varying vec2 metres;
 

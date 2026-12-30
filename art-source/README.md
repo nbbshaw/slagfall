@@ -6,13 +6,28 @@ Milestone 2 starts in plain grey shapes, so nothing waits for art. Final art sta
 
 ## The look
 
-Low-poly 3D, industrial but futuristic. The planet starts lonely and vast, then grows warm and lived-in. Ground stays cold and quiet. Warmth comes from two things only: people and slag.
+The style is called **Foundry frontier**: heavy, patched buildings that a foundry crew made to stand under falling metal. The planet starts lonely and vast, then grows warm and lived-in. Ground stays cold and quiet. Warmth comes from two things only: people and slag.
 
-- Build big, readable shapes. On a phone, a building must be recognisable by its outline alone.
-- Leave out detail that cannot be seen at the normal camera distance.
-- Surfaces have texture: bolts, plate joints, scratches, stones and worn edges. It is grey and is multiplied over the palette colour, so the palette can still be swapped for colour-blind players. It may never change which palette colour a surface seems to have. It must fade out at the farthest zoom.
-- Keep parts that carry a meaning plain: lamps, hot metal, shields and machine red.
-- New colonies have few lamps. Settled ones have many.
+Shapes:
+
+- Build big, readable shapes. On a phone, a building must be recognisable by its outline alone, in grey, from the farthest zoom.
+- Give buildings a wide base, walls that slope in, thick ribs on the outside, and a steep roof of plates that sheds falling metal to one side.
+- Cut corners off. Never round them, except on tanks, domes and helmets.
+- Buildings are dark, so give the edges of their roofs a paler line, in `HULL`. Never use `HULL_LIGHT` there: from far away it looks like a crew, or like the puffs above hot metal.
+- One `RUST` panel and one lit opening on each building. New colonies have few lamps. Settled ones have many.
+
+Size:
+
+- People are drawn 1.2 times life size, about 2.2 metres tall, and a crew is three people. Doors, ladders, windows and rails fit that person. No home is lower than 4 metres.
+
+Surface:
+
+- Surfaces have texture: bolts, plate joints, scratches, stones and scraped edges, with soot where smoke comes out. It is laid over the palette colour, so the palette can still be swapped for colour-blind players. It may never change which palette colour a surface seems to have. It must fade out at the farthest zoom.
+- Keep parts that carry a meaning plain: lamps, hot metal, shields and hostile machines.
+
+Light:
+
+- The sun is low and comes from the left, so that shadows fall to the right and can be seen from the camera. Never draw a cast shadow into a model. [`GroundLight`](../game/art/terrain/ground_light.gd) draws the shadows of everything, and the warm glow around hot metal, into the ground.
 
 ## Colour
 
@@ -95,7 +110,7 @@ The puffs are small, solid shapes, not see-through smoke, so they cost a phone l
 | 6 | Ice | A smooth `ASH` sheet with long, pale cracks |
 | 7 | Ruin | Square `HULL_DARK` floor plates, ribbed, bolted and broken at the corners, with dark walls |
 
-The light and shadow of stones, cracks and plates are drawn into the patterns, from the direction of the sun in `region_screen.tscn`. If the sun moves, change `SUN` in `terrain.py` and run it again. Working them out in the game would cost a phone too much, because the ground fills the screen. For the same reason, never give the ground another texture to read.
+The light and shadow of stones, cracks and plates are drawn into the patterns, from the direction of the sun in `region_screen.tscn`. If the sun moves, change `SUN` in `terrain.py` and in `GroundLight`, and run `terrain.py` again. Working them out in the game would cost a phone too much, because the ground fills the screen. For the same reason, never give the ground another texture to read. `GroundLight` already uses one.
 
 Any other number is drawn as dust. Kinds 3 to 7 are not on any map yet.
 
@@ -113,19 +128,19 @@ The full list of accessibility rules is in [docs/accessibility.md](../docs/acces
 - **Flashes:** no more than 3 bright flashes in any one second across the whole screen, at every game speed. When the limit is reached, play the effect without its flash. Ask `FlashLimit.allow()` before every large flash, and never flash in `SLAG_DULL`, because the limit for saturated red is stricter.
 - **Reduced motion:** every effect has a version that gives the same information without flicker, shake, spreading rings or moving stripes.
 - **Landings past the limit:** they show only a dim ring, a thin dim streak, the crater and the metal. Their colours are too dark to be part of a flash (`SlagEffects.dimmed()`), and nothing covers the white-hot metal and uncovers it again. So any number of pieces can land together, however the rules place them.
+- **Close to the camera:** the bright parts of an impact are drawn smaller when the camera is nearer than 60 metres, so they never fill the screen. The closest zoom may be 24 metres. Measure the flashes again before it goes closer.
 - **Huge slag:** size 4 is larger, but its ring and thin streak are no wider and its crater no taller than at size 3.
 - **Nothing lingers:** smoke from an impact is gone within 2 seconds. A crater or the glow of the metal shows what lasts.
 - **Weather:** acid fog ([`AcidFog`](../game/art/weather/acid_fog.gd)) is wavy bars lying on the ground, like the usual sign for fog. While it is forecast, they wait outside the map. Once it is here, they cover all the ground except the shelter and working shields, so a place without bars is safe. Weather lies under landing zones and never tints or covers the whole view, because that would hide slag and cost a phone too much.
 - Prefer a few small, solid, low-poly chunks and sparks to large, soft smoke. Use unlit materials. Do not use particle lights, shadows or effects that read the screen behind them.
 
-These limits keep phones fast. They are guesses until a real phone is measured:
+These limits keep phones fast. They are guesses until a real phone is measured. The triangles and textures that models may use are in [docs/performance.md](../docs/performance.md).
 
 | What | Limit |
 | --- | --- |
 | See-through effects at the closest zoom | One full screen in total, counting every overlapping layer |
 | Particles | About 40 for each impact and 200 at once. Test with 4 impacts together |
 | Smoke puffs | About 6 for each impact |
-| Anything that appears in a crowd | 500 triangles and one material |
 | Walkers | About 10 on screen |
 
 ## Models
