@@ -1,6 +1,7 @@
 //! Scouting: which ground the player has seen, and what stays hidden on the rest.
 //!
-//! Ground stays seen. Without this feature, all of it is.
+//! Ground stays seen, but is in view only while something of the player's is near. Without this
+//! feature, all of it is both.
 
 mod rules;
 
@@ -9,6 +10,7 @@ use slagfall_planet::REGION_SIZE;
 
 pub use rules::{CrewSight, ScoutingRules};
 
+use crate::checksum::Fnv;
 use crate::falls::Zone;
 use crate::point::Point;
 use crate::save::ensure;
@@ -16,7 +18,7 @@ use crate::sim::Sim;
 use crate::{EventKind, UNITS_PER_TILE};
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
-pub(crate) const VERSION: u32 = 1;
+pub(crate) const VERSION: u32 = 2;
 
 /// Tiles along each side, and the bits in one row.
 const SIZE: i32 = REGION_SIZE as i32;
@@ -56,6 +58,8 @@ pub struct ScoutingView {
     pub fall_slag: u32,
     /// Landing zones still to come down that are on ground nobody has seen.
     pub hidden_zones: u32,
+    /// Stands for the whole list from `in_view`, and is another number when that changes.
+    pub view_number: u32,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -89,6 +93,21 @@ fn tiles_around(middle: Tile, reach: i32) -> impl Iterator<Item = Tile> {
     span(middle.y).flat_map(move |y| span(middle.x).map(move |x| Tile { x, y }))
 }
 
+/// The tiles within a circle of `sight` tiles.
+fn tiles_in_sight(from: Tile, sight: u32) -> impl Iterator<Item = Tile> {
+    let sight = sight as i32;
+    tiles_around(from, sight).filter(move |tile| {
+        let (dx, dy) = (tile.x - from.x, tile.y - from.y);
+        dx * dx + dy * dy <= sight * sight
+    })
+}
+
+fn short_checksum(bytes: &[u8]) -> u32 {
+    let mut hash = Fnv::new();
+    hash.add_bytes(bytes);
+    (hash.finish() >> 32) as u32 ^ hash.finish() as u32
+}
+
 impl Scouting {
     fn has_seen(&self, tile: Tile) -> bool {
         self.rows[tile.y as usize] >> tile.x & 1 == 1
@@ -100,11 +119,9 @@ impl Scouting {
 
     /// Marks all the ground within sight, and returns the tiles that are new.
     fn look(&mut self, from: Tile, sight: u32) -> Vec<Tile> {
-        let sight = sight as i32;
         let mut new = Vec::new();
-        for tile in tiles_around(from, sight) {
-            let (dx, dy) = (tile.x - from.x, tile.y - from.y);
-            if dx * dx + dy * dy <= sight * sight && !self.has_seen(tile) {
+        for tile in tiles_in_sight(from, sight) {
+            if !self.has_seen(tile) {
                 self.see(tile);
                 new.push(tile);
             }
@@ -273,6 +290,29 @@ impl Sim {
         tiles.map(|tile| u8::from(seen(tile))).collect()
     }
 
+    /// One byte for each tile, 1 if the player sees what happens there right now, in the same
+    /// order. Such a tile has always been seen. Worked out anew each time, so no save holds it.
+    pub fn in_view(&self) -> Vec<u8> {
+        let (Some(scouting), Some(rules)) = (&self.scouting, &self.rules.scouting) else {
+            return self.seen();
+        };
+        let crew_sight = rules.crew_sight.on(self.region.kind());
+        let crews = self.crews.iter().filter(|crew| crew.health > 0);
+        let watchers = std::iter::once((self.pad.at, rules.pad_sight))
+            .chain(crews.map(|crew| (crew.at, crew_sight)))
+            .chain(
+                self.standing_buildings()
+                    .map(|at| (at, rules.building_sight)),
+            );
+        let mut in_view = vec![0; REGION_SIZE * REGION_SIZE];
+        for (at, sight) in watchers {
+            for tile in tiles_in_sight(Tile::under(at), sight) {
+                in_view[(tile.y * SIZE + tile.x) as usize] = u8::from(scouting.has_seen(tile));
+            }
+        }
+        in_view
+    }
+
     pub(crate) fn scouting_view(&self) -> Option<ScoutingView> {
         let (scouting, rules) = (self.scouting.as_ref()?, self.rules.scouting.as_ref()?);
         let hidden = self.zones.iter().filter(|zone| !self.is_shown(zone));
@@ -283,6 +323,7 @@ impl Sim {
             goal_percent: rules.goal_percent,
             fall_slag: self.rules.falls.slag_in(self.clock.fall),
             hidden_zones: hidden.count() as u32,
+            view_number: short_checksum(&self.in_view()),
         })
     }
 
