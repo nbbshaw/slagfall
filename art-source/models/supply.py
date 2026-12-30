@@ -1,7 +1,7 @@
 """Belts, pipes and roads, one tile each.
 
 A piece faces the front, -Y here and +Z in the game. Things come in at the back edge and go out at the front edge,
-unless its text says otherwise. Left and right are those of somebody who walks along with the load, so left is +X.
+unless its text says otherwise. On sloping land the game shears each piece to fit its tile. Left and right are those of somebody who walks along with the load, so left is +X.
 
 At every tile edge a belt, a pipe or a road has one fixed outline: RAILS, TRENCH or ROAD. Any two pieces of one kind
 therefore meet without a gap or a step. Pipes and roads have no arrows, so one corner turned round fits every bend.
@@ -136,6 +136,18 @@ def belt_corner_right() -> Model:
 BRIDGE = 1.25
 
 
+def bridge(m: Model) -> None:
+    """The belt that humps over another one, on a pier at each side."""
+    top = RAIL + 0.03
+    path = [((x, 0, z), (1, 0)) for x, z in ((-EDGE, 0), (-top, BRIDGE), (top, BRIDGE), (EDGE, 0))]
+    sweep(m, path, RAILS, ["RUST", *RAIL_PAINT[1:-1], "RUST"], first="HULL_DARK", last="HULL_DARK")
+    # The bridge stands on a pier at each side of the low belt.
+    for side in (-1, 1):
+        m.slab([(side * EDGE, -1.65), (side * EDGE, 0.31), (side * top, 0.31 + BRIDGE), (side * top, -1.65)],
+               1.9, (0, 0, 0), "HULL_DARK", along="y")
+    arrow(m, (0, 0, BRIDGE), (1, 0))
+
+
 def belt_crossing() -> Model:
     """Two belts that do not mix. The low one runs from the back to the front, and the other one humps over it
     from right to left (-X to +X).
@@ -145,14 +157,7 @@ def belt_crossing() -> Model:
     """
     m = Model("belt_crossing", "supply", 180)
     sweep(m, ahead((EDGE, 0), (-EDGE, 0)), RAILS, RAIL_PAINT, first="HULL_DARK", last="HULL_DARK")
-    top = RAIL + 0.03
-    path = [((x, 0, z), (1, 0)) for x, z in ((-EDGE, 0), (-top, BRIDGE), (top, BRIDGE), (EDGE, 0))]
-    sweep(m, path, RAILS, ["RUST", *RAIL_PAINT[1:-1], "RUST"], first="HULL_DARK", last="HULL_DARK")
-    # The bridge stands on a pier at each side of the low belt.
-    for side in (-1, 1):
-        m.slab([(side * EDGE, -1.65), (side * EDGE, 0.31), (side * top, 0.31 + BRIDGE), (side * top, -1.65)],
-               1.9, (0, 0, 0), "HULL_DARK", along="y")
-    arrow(m, (0, 0, BRIDGE), (1, 0))
+    bridge(m)
     for y in (1.62, -1.55):
         arrow(m, (0, y, 0), (0, -1), size=0.6)
     return m
@@ -171,26 +176,6 @@ def belt_end() -> Model:
     return m
 
 
-def slope(name: str, low: float, high: float) -> Model:
-    m = Model(name, "supply", 100)
-    sweep(m, ahead((EDGE, low), (-EDGE, high)), RAILS, RAIL_PAINT, first="HULL_DARK", last="HULL_DARK")
-    for y in (-1, 1):
-        middle = low + (high - low) * (EDGE - y) / TILE
-        arrow(m, (0, y, middle), (0, -1), rise=(high - low) / TILE)
-        foot(m, 0, y, middle + BED - 0.2)
-    return m
-
-
-def belt_slope() -> Model:
-    """In at the back edge at the height of a flat belt, out at the front edge 1 m higher."""
-    return slope("belt_slope", 0, 1)
-
-
-def belt_slope_down() -> Model:
-    """In at the back edge 1 m above a flat belt, out at the front edge at the height of a flat belt."""
-    return slope("belt_slope_down", 1, 0)
-
-
 def belt_broken() -> Model:
     """In at the back edge, out at the front edge, with a hole between: both ends have buckled into the ground."""
     m = Model("belt_broken", "supply", 100)
@@ -201,6 +186,53 @@ def belt_broken() -> Model:
     # A rail torn off, and a lump of the bed.
     m.box((0.3, 1.7, 0.3), (1.6, -0.1, 0.0), "HULL", turn=-22)
     m.rubble([(-1.35, 0.25, 0.9)], "RUST")
+    return m
+
+
+def corner_broken(name: str, side: int) -> Model:
+    m = Model(name, "supply", 100)
+    back = [*bend(side, end=22, parts=1), ((side * 0.45, 0.75, -0.6), (side * 0.6, -1))]
+    front = [((side * 0.95, 0.3, -0.6), (1.0 * side, -0.35)), *bend(side, start=68, parts=1)]
+    for path in (back, front):
+        sweep(m, path, RAILS, RAIL_PAINT, first="HULL_DARK", last="HULL_DARK")
+    m.box((0.3, 1.5, 0.3), (-side * 0.75, -0.35, 0.0), "HULL", turn=side * 50)
+    m.rubble([(side * 0.45, -0.75, 0.9)], "RUST")
+    return m
+
+
+def belt_corner_left_broken() -> Model:
+    """In at the back edge, out at the left edge (+X), with a hole in the bend."""
+    return corner_broken("belt_corner_left_broken", 1)
+
+
+def belt_corner_right_broken() -> Model:
+    """In at the back edge, out at the right edge (-X), with a hole in the bend."""
+    return corner_broken("belt_corner_right_broken", -1)
+
+
+def belt_crossing_low_broken() -> Model:
+    """A crossing whose low belt is cut: its two ends have dropped into the ground beside the bridge."""
+    m = Model("belt_crossing_low_broken", "supply", 180)
+    bridge(m)
+    sweep(m, [((0, EDGE, 0), (0, -1)), ((0.1, 1.2, -0.75), (0.2, -1))], RAILS, RAIL_PAINT, first="HULL_DARK", last="HULL_DARK")
+    sweep(m, [((-0.1, -1.2, -0.75), (0.2, -1)), ((0, -EDGE, 0), (0, -1))], RAILS, RAIL_PAINT, first="HULL_DARK", last="HULL_DARK")
+    m.box((0.3, 1.5, 0.3), (0.5, -1.5, 0.15), "HULL", turn=62)
+    m.rubble([(-0.5, 1.5, 0.9), (-0.6, -1.5, 0.8)], "RUST", z=0.1)
+    return m
+
+
+def belt_crossing_high_broken() -> Model:
+    """A crossing whose bridge is cut: two torn ramps end in the air, and the low belt runs on between them."""
+    m = Model("belt_crossing_high_broken", "supply", 180)
+    sweep(m, ahead((EDGE, 0), (-EDGE, 0)), RAILS, RAIL_PAINT, first="HULL_DARK", last="HULL_DARK")
+    paint = ["RUST", *RAIL_PAINT[1:-1], "RUST"]
+    sweep(m, [((-EDGE, 0, 0), (1, 0)), ((-1.35, 0, 0.95), (1, 0.25))], RAILS, paint, first="HULL_DARK", last="ASH_DARK")
+    sweep(m, [((1.45, 0, 0.8), (1, -0.25)), ((EDGE, 0, 0), (1, 0))], RAILS, paint, first="ASH_DARK", last="HULL_DARK")
+    for side in (-1, 1):
+        m.slab([(side * EDGE, -1.65), (side * EDGE, 0.31), (side * 1.45, 1.1), (side * 1.45, -1.65)], 1.9, (0, 0, 0), "HULL_DARK", along="y")
+    for y in (1.2, -1.1):
+        arrow(m, (0, y, 0), (0, -1), size=0.8)
+    m.rubble([(1.6, 1.5, 0.8), (-1.6, -1.5, 0.7)], "RUST")
     return m
 
 
@@ -347,6 +379,7 @@ def road_broken() -> Model:
     return m
 
 
-MODELS = [belt_straight, belt_corner_left, belt_corner_right, belt_crossing, belt_end, belt_slope, belt_slope_down, belt_broken,
+MODELS = [belt_straight, belt_corner_left, belt_corner_right, belt_crossing, belt_end,
+          belt_broken, belt_corner_left_broken, belt_corner_right_broken, belt_crossing_low_broken, belt_crossing_high_broken,
           pipe_straight, pipe_corner, pipe_crossing, pipe_end, pipe_broken,
           road_straight, road_corner, road_t, road_crossing, road_end, road_broken]

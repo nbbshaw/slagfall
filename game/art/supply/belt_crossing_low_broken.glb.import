@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://crtlb3ko45lxd"
-path="res://.godot/imported/belt_slope_down.glb-bbec410e0eda937a35f223608b1bed3d.scn"
+uid="uid://vjr3fyshurck"
+path="res://.godot/imported/belt_crossing_low_broken.glb-24193f0fdf5689ff1e13afffd4c95621.scn"
 
 [deps]
 
-source_file="res://art/supply/belt_slope_down.glb"
-dest_files=["res://.godot/imported/belt_slope_down.glb-bbec410e0eda937a35f223608b1bed3d.scn"]
+source_file="res://art/supply/belt_crossing_low_broken.glb"
+dest_files=["res://.godot/imported/belt_crossing_low_broken.glb-24193f0fdf5689ff1e13afffd4c95621.scn"]
 
 [params]
 

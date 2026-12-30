@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://sn7euytubo36"
-path="res://.godot/imported/belt_slope.glb-a048d67c28d0a25f44db5ef4bcad8dae.scn"
+uid="uid://b3newo2iepx8j"
+path="res://.godot/imported/belt_corner_right_broken.glb-d305bf6aa837eadf764303ea4f6e52c4.scn"
 
 [deps]
 
-source_file="res://art/supply/belt_slope.glb"
-dest_files=["res://.godot/imported/belt_slope.glb-a048d67c28d0a25f44db5ef4bcad8dae.scn"]
+source_file="res://art/supply/belt_corner_right_broken.glb"
+dest_files=["res://.godot/imported/belt_corner_right_broken.glb-d305bf6aa837eadf764303ea4f6e52c4.scn"]
 
 [params]
 
