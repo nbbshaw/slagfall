@@ -71,6 +71,52 @@ Build b6e6fa5, which draws 15 frames a second from 1.5 seconds after the last to
 
 Paused is 49% of playing, so the target is only just met. One reading is too little to say what music costs.
 
+### The new look
+
+Build 2ca8398, made only for timing, from [pull request 184](https://github.com/nbbshaw/slagfall/pull/184). It compares the first finished models and ground with the textured models and ground that replace them. It ran at a limit of 60 frames a second, plugged in. Each stage lasted 15 seconds and was repeated in the opposite order, except the last row. Nothing fell in this build.
+
+| Region screen | Frames over 33 ms | Graphics time a frame, each time | Draw calls | Triangles |
+| --- | --- | --- | --- | --- |
+| Old models and ground | 0 of 1,800 | 12.1 and 12.0 ms | 101 | 34,360 |
+| New models and ground, no shadows | 1 of 1,798 | 10.5 and 10.6 ms | 125 | 93,530 |
+| The same with 55 shadows, 128 glows and walking crews | 2 of 1,792 | 10.5 and 10.6 ms | 125 | 93,530 |
+| The same from the closest zoom, 24 m | 0 of 1,800 | 10.3 and 10.8 ms | 44 | 30,578 |
+| New look with the sun's real shadows instead, once | 0 of 900 | 9.4 ms | **219** | 178,570 |
+
+Do not read the graphics times closer than about 2 ms. The phone changes its clock speed, and in a later start the second row took 10.6 ms the first time and 8.7 ms the second. So the new look is no heavier than the old one, but it is not proven lighter.
+
+| First time something is shown | Slowest frame |
+| --- | --- |
+| New models | 29 ms |
+| New ground, first start after installing | **960 ms** |
+| Shadows and glows | 53 to 77 ms |
+| Opening the globe, after the region screen | 255 and 483 ms, then about a second at 30 frames a second |
+
+The new ground froze only in the first of four starts. The later ones did not time it by itself, so they do not show whether the freeze comes back.
+
+Shaders that work out the sun themselves, instead of using Godot's lighting, were tried on the new models and ground. Both rows started fresh, with the phone's saved shaders in place:
+
+| | Memory with the new look | With shadows and glows | Above that start's empty screen |
+| --- | --- | --- | --- |
+| Godot's lighting | 667 MB | 656 MB | 225 and 214 MB |
+| Own sun | 644 MB | 643 MB | 209 and 208 MB |
+
+### What fills the memory
+
+Build 038295e, made only for this, from [pull request 177](https://github.com/nbbshaw/slagfall/pull/177). It draws one kind of thing after another and waits 10 seconds each time. It ran twice from a fresh start.
+
+| Step | Memory added, both runs |
+| --- | --- |
+| Empty screen | 443 and 432 MB in all |
+| First 3D view, with nothing in it | 45 and 50 MB |
+| Plain material without light | 13 and 10 MB |
+| Material that works out the sun itself | 3 and 4 MB |
+| Four kinds of lit material, each when first drawn | 9 to 34 MB |
+| The same four, together with three unlit ones, once the driver has given some back | 46 and 42 MB for all seven |
+| The land's material, when first drawn | 32 and 36 MB |
+| **Region screen, without land or models** | **91 and 89 MB**, of which 74 and 75 MB is graphics memory |
+| Region screen with land and models, at the end | 706 and 694 MB in all |
+
 ### The second timing build
 
 Build 7fc1649, made only for timing, from [pull request 141](https://github.com/nbbshaw/slagfall/pull/141). It ran at a limit of 60 frames a second, plugged in, and went through the first three stages twice, the second time backwards. Both times agreed within 0.1 ms, so these figures can be compared. The stages stood still for 20 seconds each.
@@ -95,7 +141,7 @@ Build 7fc1649, made only for timing, from [pull request 141](https://github.com/
 | First zoom into a region | slowest frame 28 ms. The freeze is gone |
 | Opening the globe | **two frames over a second, 1,286 and 1,080 ms** |
 | Memory, empty screen | 448 MB |
-| Memory, region screen with land on, after all the stages | **672 MB**, the same at every map resolution |
+| Memory, region screen with land on, after all the stages | **672 MB**, the same at every map resolution. This includes what the globe left behind |
 
 ### The first timing build
 
@@ -145,12 +191,16 @@ Measured on 30 December 2026 on a Linux computer without a graphics card, so the
 ## What this means
 
 - **The fall loop is light enough for a fast phone.** Nothing here should delay the first playtest. A cheaper phone still has to be tried.
-- **Generated land and the first finished models are smooth enough to switch on.** The slow frames of the first build did not come back, not even during a fall. When to do it is a design choice.
-- **Land is the dearest thing on the screen,** at 2.7 ms of graphics time. The models cost nothing that could be measured.
+- **The new look is smooth enough to switch on,** with its shadows and glows, once the freeze below is gone. A whole fall was timed only with the first finished models, so time one with the new look too. When to switch it on is a design choice.
+- **The new ground's first appearance freezes the game for about a second.** Its shader has to be prepared before it comes into view, as the globe screen already does.
+- **Keep the shadows drawn into the ground.** The sun's real shadows ran as smoothly here, but take 219 draw calls against a target of 150, and nearly twice the triangles.
+- **Land is the dearest thing on the screen,** at 2.7 ms of graphics time in the second timing build. The models cost nothing that could be measured there.
 - **A cheaper phone may need a lower map resolution.** Three quarters saves 30% of the graphics time. It does not save memory.
-- **Memory is over its target** once the globe and a region with land have been shown. This is the largest open problem for phones with little memory.
+- **Memory is over its target** as soon as a region with land has been shown, with or without the globe. This is the largest open problem for phones with little memory.
+- **Look for memory in the region screen first.** It adds about 90 MB before any land or model. What it uses them for is not known yet.
+- **Lighting is a smaller part than a computer suggested.** Our own sun saves at most 22 MB on the phone, not the 100 MB measured on a computer, so it is not worth changing the shaders for. Still reuse a lit material where one fits, because each new kind keeps roughly 10 MB.
 - **Sound takes more than a third of the processor use in a pause.**
-- **Opening the globe freezes twice for about a second.** Preparing the shaders there cured the first zoom, but the wait only moved.
+- **Opening the globe still freezes twice, for 255 and 483 ms** instead of over a second. The new build opened it after a region had been shown, so part of the gain may come from that.
 - **Pausing now halves the processor use**, with nothing to spare. Anything that keeps working during a pause will miss the target.
 - **At least two thirds of the memory is there before anything is drawn.** On a computer, an empty Godot project uses about as much as this game does at that point, so most of it is probably the engine and the graphics driver. The game's own share is what comes on top, 168 MB in the first timing build and 224 MB in the second, and that is what to watch.
 - **Limit the walker to about 10 on screen.** A crowd needs a model that draws 500 triangles or fewer from the usual distance, in one call with `MultiMesh`. From the usual distance a walker is about a dozen pixels tall, so most of its triangles are smaller than a pixel.
