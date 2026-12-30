@@ -1,0 +1,7 @@
+{
+  "on": false,
+  "metal_per_tile": 2,
+  "speed_percent": 200,
+  "cut_radius_per_size": 128,
+  "repair_metal_per_tile": 1
+}
