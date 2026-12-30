@@ -139,3 +139,18 @@ func test_report_of_blasts_on_shields() -> void:
 	_check("A shield broke when medium slag landed beside it." in report, "it says why a shield broke")
 	_check("1 loss" in _text("ReportTitle"), "a broken shield is a loss, and a cost is not")
 	_check(not "stopped" in report, "slag that landed was not stopped")
+
+
+## The bar beside a long report must not take room from the words. In a run at 412 by 915 that
+## wrapped them again and again within one frame, until the game ran out of memory and closed.
+func test_the_bar_leaves_the_words_their_width() -> void:
+	_new_paused_run()
+	var words: Control = _control("ReportScroll").get_child(0)
+	var widths := []
+	for length: int in [1, 60]:
+		hud.report.show_report("Fall 2", "One line.\n".repeat(length), false)
+		for frame in 4:
+			await tree.process_frame
+		widths.append(words.size.x)
+	_check(widths[0] == widths[1], "the words are as wide with a bar as without: %s" % [widths])
+	hud.report.hide()
