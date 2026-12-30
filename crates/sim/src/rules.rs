@@ -14,6 +14,7 @@ use crate::clock::PhaseRules;
 use crate::crews::CrewRules;
 use crate::falls::FallRules;
 use crate::pad::PadRules;
+use crate::people::PeopleRules;
 use crate::salvage::SalvageRules;
 use crate::shields::ShieldRules;
 
@@ -29,6 +30,8 @@ pub struct Rules {
     pub salvage: SalvageRules,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub buildings: Option<BuildingRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub people: Option<PeopleRules>,
 }
 
 /// Large enough for any sensible rule. With the tighter limits below, no sum can overflow:
@@ -37,7 +40,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 7] = [
+    pub const FILES: [&str; 8] = [
         "phases",
         "falls",
         "pad",
@@ -45,6 +48,7 @@ impl Rules {
         "crews",
         "salvage",
         "buildings",
+        "people",
     ];
 
     /// Puts the rules together from the content files. `read` gives the text of the file with
@@ -59,6 +63,7 @@ impl Rules {
             crews: from_file("crews", &read)?,
             salvage: from_file("salvage", &read)?,
             buildings: from_file("buildings", &read)?,
+            people: from_file("people", &read)?,
         };
         rules.check()?;
         Ok(rules)
@@ -75,6 +80,10 @@ impl Rules {
             (
                 "buildings",
                 self.buildings.as_ref().map_or(Ok(()), BuildingRules::check),
+            ),
+            (
+                "people",
+                self.people.as_ref().map_or(Ok(()), PeopleRules::check),
             ),
         ] {
             result.map_err(|why| format!("{name}.json: {why}"))?;

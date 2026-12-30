@@ -18,12 +18,13 @@ The examples are JSON. In Godot, the bridge (`crates/bridge/`) turns each messag
 
 ## How the loop works
 
-The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`, `pad`, `shields`, `crews`, `salvage` and `buildings`.
+The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`, `pad`, `shields`, `crews`, `salvage`, `buildings` and `people`.
 
 - **Shields** protect whatever is inside their radius. Slag that comes down on a working shield damages it and burns up, leaving no metal. If the hit is as much as the shield has left, it breaks and the slag lands at full size. A broken shield protects nothing until a crew repairs it. A shield that was built or moved protects nothing until it is set up.
 - **Slag that lands** hurts every exposed crew within its blast, and the pad if the blast reaches it, unless a working shield covers them. The shield loses nothing by that, unless `blast_damage_per_size` is in `shields.json`. That is a trial, and off for now. With it, a shield that keeps a blast from something loses that much for each size, once for each piece of slag. It then saves everything else it covers from that piece before another shield has to pay. If that is all it has left, it breaks and lets the blast through, unless another shield covers the same place.
 - **Crews** are safe only while sheltering at the pad. Being near the pad is not enough. A crew with no health left is down and refuses orders. During any calm, rare metal pays to bring it back to the pad at once, healed. Until then it stays down. If every crew is down during calm and there is not enough to treat one, the first comes back free at once. That also happens when building a shield uses up the metal. A sheltering crew heals slowly.
 - **Fallen slag** holds ordinary and rare metal. As it cools it drops through steps of heat, 3, 2, 1 and then 0 for cold. At each drop, rare metal above what that step allows is lost, and cold slag has none. Crews gather rare metal first.
+- **People** are off for now. Each crew then has named people. When a crew is hurt, one of them is named, and remembers it. They change no other rule.
 - **Metal** pays for repairs. Metal and rare metal pay for shields, and each new shield costs more than the last.
 - **Buildings** are off for now. They stand on whole tiles, are paid for at once, and are finished after a while without a crew. They never block a crew's way, and shields may stand over them. Slag hurts a building if its blast reaches any part of it, unless a working shield covers the middle. One with no health left is broken, and stays there until a crew repairs it or the player removes it. Slag may land on one, and leaves its metal there.
 - **The run ends** when the pad has no health left, or after the salvage of the last fall. Nothing changes after that, not even `step`.
@@ -101,6 +102,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 {"step":568,"type":"building_saved","building":2,"shield":1,"zone":1,"x":7552,"y":8064,"size":3}
 {"step":645,"type":"building_repaired","building":1,"crew":1,"x":6784,"y":7808,"health":6}
 {"step":690,"type":"building_removed","building":1,"x":6784,"y":7808,"metal":2}
+{"step":341,"type":"person_hurt","person":9,"crew":3,"zone":2,"x":9088,"y":8320,"down":false}
 ```
 
 | Type | When |
@@ -117,6 +119,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | `shield_repaired` | Once a second while a crew repairs a shield. |
 | `pad_damaged`, `crew_hurt` | `zone` and `size` say which slag did it. `cover` says why nothing stopped it, and `shield` is the id of the shield that should have, or `null`. `x` and `y` are the pad or the crew, not the impact. |
 | `pad_saved` | Slag landed near enough to do harm, but `shield` covered the pad. What that cost the shield, if anything, is in `shield_took_blast`. `x` and `y` are the pad. |
+| `person_hurt` | Only while people are on, straight after each `crew_hurt`. `person` is the one in the crew who was hurt worst, and `down` says whether the crew went down. A second hit in the same fall names the same person. |
 | `crew_saved` | Slag landed near enough to hurt a crew, but the crew was safe. `reason` is `shelter` when it was sheltering, or `shield` when a shield covered it. `shield` is that shield, or `null`. `x` and `y` are the crew. |
 | `pad_repaired` | Once a second while a crew repairs the pad. |
 | `crew_ordered` | A crew accepted an order. `x` and `y` are where it is going. |
@@ -170,6 +173,18 @@ A read-only picture for drawing. It never holds what the player should not know,
 - `placed` is what stands on the map. `x` and `y` are the middle, and `tile_x` and `tile_y` the first tile. A building is finished when it has health and `step` has reached `ready_at_step`.
 
 For a preview under the player's finger, `building_spot(kind, x, y)` on `SlagfallSim` gives the same `x`, `y`, `tile_x`, `tile_y`, `width` and `depth` for a building that is not placed yet. Its `refused` is the reason an order to place it there now would be refused, or `null`. A bad place is named before a price that is too high. It changes nothing, and gives an empty `Dictionary` if there is no such kind.
+
+### People
+
+`people` is in the snapshot only while people are on. It is one list of everyone in the crews. This is one of them:
+
+```json
+{"id":9,"crew":3,"given_name":23,"family_name":16,"job":20,"reason":2,"habit":4,"hurt_worst":false,"moments":[{"type":"hit","fall":1}]}
+```
+
+- `given_name`, `family_name`, `job`, `reason` and `habit` are numbers from 1 in the lists of `game/text/people.csv`. A `given_name` of 7 is the key `people.given.7`.
+- `hurt_worst` is true while the crew is down, for the one person who was hurt worst.
+- `moments` is what happened to that person, the oldest first, and at most `most_moments` of them. Each has the `fall` it happened in. Its `type` is `hit` for someone who was hit and stayed standing, or `down` for someone who went down and got up again. Skip a `type` you do not know, because more will come, with other fields.
 
 ## Saved runs
 

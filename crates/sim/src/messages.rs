@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::buildings::{BuildingEvent, BuildingOrder, BuildingsView};
+use crate::people::{PeopleEvent, PersonView};
 
 /// One player action. `step` must be the step the simulation is on now.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -224,6 +225,8 @@ pub enum EventKind {
     },
     #[serde(untagged)]
     Buildings(BuildingEvent),
+    #[serde(untagged)]
+    People(PeopleEvent),
 }
 
 /// Why a shield did not save something.
@@ -351,6 +354,9 @@ pub struct Snapshot {
     /// `None` while buildings are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub buildings: Option<BuildingsView>,
+    /// `None` while people are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub people: Option<Vec<PersonView>>,
 }
 
 /// Harm done by slag of size 1. Size 2 does twice as much, and so on.

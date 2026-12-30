@@ -36,6 +36,7 @@ fn main() {
             Some(index) => &new.remove(index).1,
             None if line.starts_with("{\"seed\":") => &guide.snapshot,
             None if line.starts_with("{\"kinds\":") => &guide.buildings,
+            None if line.starts_with("{\"id\":") => &guide.person,
             None => line,
         };
         text.push('\n');

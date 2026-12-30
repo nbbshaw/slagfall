@@ -9,6 +9,7 @@ use crate::clock::Clock;
 use crate::crews::{Crew, Task, starting_crews};
 use crate::falls::Zone;
 use crate::pad::Pad;
+use crate::people::{Person, starting_people};
 use crate::point::Point;
 use crate::salvage::Salvage;
 use crate::shields::{Shield, starting_shields};
@@ -36,6 +37,8 @@ pub struct Sim {
     pub(crate) salvage: Salvage,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) buildings: Option<Buildings>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) people: Option<Vec<Person>>,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
     pub(crate) events: Vec<Event>,
@@ -45,12 +48,14 @@ impl Sim {
     pub fn new(seed: u64, rules: Rules, region: Region) -> Result<Self, String> {
         rules.check()?;
         let pad = Pad::new(&rules, &region);
+        let crews = starting_crews(&rules, &pad);
         Ok(Self {
             region_checksum: region.checksum(),
             seed,
             clock: Clock::new(&rules, &region),
             shields: starting_shields(&rules, &pad),
-            crews: starting_crews(&rules, &pad),
+            people: starting_people(seed, &rules, &crews),
+            crews,
             zones: Vec::new(),
             salvage: Salvage::new(seed, &rules, &region),
             buildings: Buildings::new(&rules),
@@ -154,10 +159,10 @@ impl Sim {
 
     pub(crate) fn say(&mut self, kind: EventKind) {
         self.note_harm(&kind);
-        self.events.push(Event {
-            step: self.clock.step,
-            kind,
-        });
+        let step = self.clock.step;
+        let person = self.tell_people(&kind);
+        self.events.push(Event { step, kind });
+        self.events.extend(person.map(|kind| Event { step, kind }));
     }
 
     pub fn snapshot(&self) -> Snapshot {
@@ -198,6 +203,7 @@ impl Sim {
                 .map(|pile| self.pile_view(pile))
                 .collect(),
             buildings: self.buildings_view(),
+            people: self.people_view(),
         }
     }
 
