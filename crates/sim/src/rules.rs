@@ -11,6 +11,7 @@ use serde_json::{Map, Value};
 
 use crate::beacon::BeaconRules;
 use crate::buildings::BuildingRules;
+use crate::chains::ChainRules;
 use crate::clock::PhaseRules;
 use crate::crews::CrewRules;
 use crate::falls::FallRules;
@@ -44,6 +45,8 @@ pub struct Rules {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub weather: Option<WeatherRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chains: Option<ChainRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub questions: Option<QuestionRules>,
 }
 
@@ -53,7 +56,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 12] = [
+    pub const FILES: [&str; 13] = [
         "phases",
         "falls",
         "pad",
@@ -65,6 +68,7 @@ impl Rules {
         "people",
         "beacon",
         "weather",
+        "chains",
         "questions",
     ];
 
@@ -84,6 +88,7 @@ impl Rules {
             people: from_file("people", &read)?,
             beacon: from_file("beacon", &read)?,
             weather: from_file("weather", &read)?,
+            chains: from_file("chains", &read)?,
             questions: from_file("questions", &read)?,
         };
         rules.check()?;
@@ -117,6 +122,10 @@ impl Rules {
             (
                 "weather",
                 self.weather.as_ref().map_or(Ok(()), WeatherRules::check),
+            ),
+            (
+                "chains",
+                (self.chains.as_ref()).map_or(Ok(()), |all| all.check(self.buildings.as_ref())),
             ),
         ] {
             result.map_err(|why| format!("{name}.json: {why}"))?;

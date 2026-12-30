@@ -1,0 +1,828 @@
+//! Goods: drills dig them up, workshops turn them into others, and belts carry them.
+//!
+//! What flows where is worked out in [`crate::production`]. This folder ties it to the buildings
+//! on the map, and holds the belts that slag cuts and crews mend.
+
+mod belt;
+mod messages;
+mod rules;
+
+use serde::{Deserialize, Serialize};
+
+use belt::{Belt, Line, spot};
+pub use messages::*;
+pub use rules::*;
+
+use crate::buildings::{BuildingKind, Tiles};
+use crate::crews::Task;
+use crate::falls::Zone;
+use crate::paths::laid::Turns;
+use crate::paths::{TILES, Ways, centre_of, index_of};
+use crate::point::Point;
+use crate::production::{Deposit, Good, Plan, Production, SiteId, Working};
+use crate::save::{ensure, is_on_map};
+use crate::shields::Toll;
+use crate::sim::{Sim, on_map};
+use crate::{EventKind, FinishedReason, Phase, RefusedReason, Rules, STEPS_PER_SECOND};
+
+/// Raise this when what a save holds of this feature changes shape.
+pub(crate) const VERSION: u32 = 1;
+
+/// Far more than anyone can lay in a run.
+const MOST_IDS: u32 = 1_000_000_000;
+
+const KNOWN: &str = "everything here is kept in step with the flows";
+
+/// `None` in [`Sim`] while the feature is off.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Chains {
+    flows: Production,
+    pad: SiteId,
+    /// Oldest first.
+    works: Vec<WorkPlace>,
+    belts: Vec<Belt>,
+    /// The highest id given to a belt so far.
+    last_belt: u32,
+    /// What is left of each deposit in the rules. While a drill stands on one, the flows know
+    /// better.
+    left: Vec<Deposit>,
+}
+
+/// A drill or a workshop.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WorkPlace {
+    building: u32,
+    flow: SiteId,
+    /// The place in the list of the deposit under a drill.
+    deposit: Option<usize>,
+    /// Whether the player has been told that the deposit is empty.
+    told_empty: bool,
+}
+
+/// A belt that could be laid.
+struct Plans {
+    line: Line,
+    good: Good,
+    metal: u32,
+}
+
+impl ChainRules {
+    fn good(&self, name: &str) -> Good {
+        let place = self.goods.iter().position(|other| other == name);
+        Good(place.expect("the rules name only goods that exist") as u16)
+    }
+
+    fn name(&self, good: Good) -> String {
+        self.goods[usize::from(good.0)].clone()
+    }
+
+    fn pad_goods(&self) -> Vec<Good> {
+        self.pad.goods.iter().map(|name| self.good(name)).collect()
+    }
+}
+
+impl BeltRules {
+    /// Even a belt between neighbours costs something.
+    fn price(&self, line: &Line) -> u32 {
+        line.length().div_ceil(self.tiles_per_metal).max(1)
+    }
+
+    fn steps_to_lay(&self, line: &Line) -> u32 {
+        (line.length() * STEPS_PER_SECOND).div_ceil(self.tiles_laid_per_second)
+    }
+}
+
+impl Chains {
+    pub(crate) fn new(rules: &Rules) -> Option<Self> {
+        let rules = rules.chains.as_ref()?;
+        let mut flows = Production::new(0);
+        let pad = flows.add_site(Plan::Store {
+            goods: rules.pad_goods(),
+            holds: rules.pad.holds,
+        });
+        let left = rules.deposits.iter().map(|all| Deposit::new(all.holds));
+        Some(Self {
+            pad: pad.expect("the rules are checked"),
+            flows,
+            works: Vec::new(),
+            belts: Vec::new(),
+            last_belt: 0,
+            left: left.collect(),
+        })
+    }
+
+    fn work_of(&self, building: u32) -> Option<&WorkPlace> {
+        self.works.iter().find(|work| work.building == building)
+    }
+
+    /// Where goods for this end of a belt go. `None` stands for the landing pad.
+    fn flow_of(&self, end: Option<u32>) -> Option<SiteId> {
+        match end {
+            None => Some(self.pad),
+            Some(building) => Some(self.work_of(building)?.flow),
+        }
+    }
+
+    /// The drill on a deposit.
+    fn drill_on(&self, deposit: usize) -> Option<&WorkPlace> {
+        let mut works = self.works.iter();
+        works.find(|work| work.deposit == Some(deposit))
+    }
+
+    fn left_in(&self, deposit: usize) -> Deposit {
+        let drill = self.drill_on(deposit);
+        let left = drill.and_then(|work| self.flows.deposit(work.flow).ok().flatten());
+        left.unwrap_or(self.left[deposit])
+    }
+}
+
+/// Orders and previews.
+impl Sim {
+    pub(crate) fn order_chain(&mut self, order: &ChainOrder) -> Result<(), RefusedReason> {
+        match *order {
+            ChainOrder::LayBelt {
+                from,
+                to,
+                bend_x,
+                bend_y,
+            } => {
+                let bend = match (bend_x, bend_y) {
+                    (Some(x), Some(y)) => Some((x, y)),
+                    (None, None) => None,
+                    _ => return Err(RefusedReason::NotUnderstood),
+                };
+                self.lay_belt(from, to, bend)
+            }
+            ChainOrder::RemoveBelt { belt } => {
+                self.find_belt(belt)?;
+                self.remove_belt(belt);
+                Ok(())
+            }
+            ChainOrder::RepairBelt { crew, belt } => {
+                let line = &self.belts()[self.find_belt(belt)?].line;
+                if !line.is_cut() {
+                    return Err(RefusedReason::NothingToRepair);
+                }
+                let found = self.crews.iter().find(|other| other.id == crew);
+                let from = found.ok_or(RefusedReason::NoSuchCrew)?.at;
+                let cut = line.nearest_cut(from).expect("the line is cut");
+                self.order_crew(crew, Task::RepairBelt { belt }, cut)
+            }
+        }
+    }
+
+    /// Where a belt would go, and whether an order for it would be allowed now. `None` if there
+    /// are no belts.
+    pub fn belt_route(
+        &self,
+        from: u32,
+        to: Option<u32>,
+        bend: Option<(i32, i32)>,
+    ) -> Option<BeltRoute> {
+        self.chains.as_ref()?;
+        let plans = self.plan_belt(from, to, bend);
+        let refused = match &plans {
+            _ if self.clock.outcome.is_some() => Some(RefusedReason::RunOver),
+            Ok(plans) => self.may_lay(plans).err(),
+            Err(why) => Some(*why),
+        };
+        let plans = plans.ok();
+        Some(BeltRoute {
+            route: plans
+                .as_ref()
+                .map_or_else(Vec::new, |plans| plans.line.corners()),
+            tiles: plans.as_ref().map_or(0, |plans| plans.line.length()),
+            metal: plans.as_ref().map_or(0, |plans| plans.metal),
+            refused,
+        })
+    }
+
+    /// Everything that could use what this building makes. `None` stands for the landing pad.
+    pub fn belt_ends(&self, from: u32) -> Vec<Option<u32>> {
+        let works = self.chains.iter().flat_map(|chains| &chains.works);
+        let ends = works.map(|work| Some(work.building)).chain([None]);
+        ends.filter(|&to| self.goods_between(from, to).is_ok())
+            .collect()
+    }
+
+    /// What a belt between them would carry.
+    fn goods_between(&self, from: u32, to: Option<u32>) -> Result<Good, RefusedReason> {
+        let rules = self.rules.chains.as_ref();
+        let rules = rules.ok_or(RefusedReason::NoSuchBuilding)?;
+        let made = &self.work_done_by(from)?.ok_or(RefusedReason::WrongGoods)?;
+        let made = &made.makes.goods;
+        let fits = match to {
+            None => rules.pad.goods.contains(made),
+            Some(to) => self
+                .work_done_by(to)?
+                .is_some_and(|work| work.takes.iter().any(|taken| taken.goods == *made)),
+        };
+        if fits {
+            Ok(rules.good(made))
+        } else {
+            Err(RefusedReason::WrongGoods)
+        }
+    }
+
+    /// `None` if this building does nothing with goods.
+    fn work_done_by(&self, building: u32) -> Result<Option<&Work>, RefusedReason> {
+        Ok(self.work_of_kind(&self.kind_of_building(building)?.name))
+    }
+
+    fn work_of_kind(&self, name: &str) -> Option<&Work> {
+        let mut kinds = self.rules.chains.iter().flat_map(|all| &all.kinds);
+        let kind = kinds.find(|kind| kind.building.name == name)?;
+        Some(&kind.work)
+    }
+
+    /// Reasons that depend on the place come first, so that a player with too little metal
+    /// still sees the route.
+    fn plan_belt(
+        &self,
+        from: u32,
+        to: Option<u32>,
+        bend: Option<(i32, i32)>,
+    ) -> Result<Plans, RefusedReason> {
+        let good = self.goods_between(from, to)?;
+        let bend = bend.map(|(x, y)| on_map(x, y)).transpose()?;
+        if bend.is_some_and(|bend| !self.is_seen(bend)) {
+            return Err(RefusedReason::NotSeen);
+        }
+        let line = self.find_line(from, to, bend);
+        let line = line.ok_or(RefusedReason::NoRoute)?;
+        let rules = self.rules.chains.as_ref().expect("there are goods");
+        let metal = rules.belts.price(&line);
+        Ok(Plans { line, good, metal })
+    }
+
+    fn may_lay(&self, plans: &Plans) -> Result<(), RefusedReason> {
+        // Otherwise laying a new belt in the salvage would beat sending a crew to mend one.
+        if !matches!(self.clock.phase, Phase::Calm | Phase::Warning) {
+            return Err(RefusedReason::NotNow);
+        }
+        if self.salvage.metal < plans.metal {
+            return Err(RefusedReason::NotEnoughMetal);
+        }
+        Ok(())
+    }
+
+    /// A short way over ground that has been seen, round everything that stands on it. Belts may
+    /// cross. It is the shortest between the middles of the ends, so another could leave from a
+    /// better side and save a tile or two.
+    fn find_line(&self, from: u32, to: Option<u32>, bend: Option<Point>) -> Option<Line> {
+        let start = self.tiles_of(from)?;
+        let end = match to {
+            Some(to) => Some(self.tiles_of(to)?),
+            None => None,
+        };
+        let is_start = |tile: usize| start.contain(centre_of(tile));
+        let is_end = |tile: usize| match end {
+            Some(end) => end.contain(centre_of(tile)),
+            None => self.is_on_pad(Tiles::one(centre_of(tile))),
+        };
+        let taken: Vec<bool> = (0..TILES)
+            .map(|tile| {
+                let at = Tiles::one(centre_of(tile));
+                self.is_on_pad(at) || self.building_stands_on(at) || !self.is_seen(centre_of(tile))
+            })
+            .collect();
+        let ways = Ways::new(&self.region);
+        let lay = |stops: [Point; 2], is_open: &dyn Fn(usize) -> bool| {
+            ways.lay(
+                &stops,
+                |tile| taken[tile] && !is_open(tile),
+                Turns::SidesOnly,
+            )
+        };
+        let (from, to) = (start.middle(), end.map_or(self.pad.at, Tiles::middle));
+        // A bend on what the belt joins is no bend.
+        let bend = bend.filter(|&at| !is_start(index_of(at)) && !is_end(index_of(at)));
+        let way = match bend {
+            Some(bend) if taken[index_of(bend)] => return None,
+            Some(bend) => {
+                let mut way = lay([from, bend], &is_start)?;
+                way.extend(lay([bend, to], &is_end)?);
+                way
+            }
+            None => lay([from, to], &|tile| is_start(tile) || is_end(tile))?,
+        };
+        // From the last tile of the one to the first of the other.
+        let first = way.iter().rposition(|&tile| is_start(tile))?;
+        let last = way[first..].iter().position(|&tile| is_end(tile))?;
+        Some(Line::new(way[first..=first + last].iter().copied()))
+    }
+
+    fn lay_belt(
+        &mut self,
+        from: u32,
+        to: Option<u32>,
+        bend: Option<(i32, i32)>,
+    ) -> Result<(), RefusedReason> {
+        let plans = self.plan_belt(from, to, bend)?;
+        self.may_lay(&plans)?;
+        let Plans { line, good, metal } = plans;
+        let rules = self.rules.chains.as_ref().expect(KNOWN);
+        let goods = rules.name(good);
+        let most = rules.belts.goods_a_minute;
+        let ready_on_step = self.clock.step + rules.belts.steps_to_lay(&line);
+        let Point { x, y } = line.middle();
+
+        let chains = self.chains.as_mut().expect(KNOWN);
+        let ends = [chains.flow_of(Some(from)), chains.flow_of(to)];
+        let [giver, taker] = ends.map(|end| end.expect(KNOWN));
+        let flow = chains.flows.add_belt(giver, taker, good, most);
+        chains.last_belt += 1;
+        let id = chains.last_belt;
+        chains.belts.push(Belt {
+            id,
+            from,
+            to,
+            flow: flow.expect(KNOWN),
+            ready_on_step,
+            line,
+        });
+        self.salvage.metal -= metal;
+        self.tell_chain(ChainEvent::BeltLaid {
+            belt: id,
+            from,
+            to,
+            goods,
+            x,
+            y,
+            metal,
+            ready_at_step: ready_on_step,
+        });
+        if ready_on_step == self.clock.step {
+            self.tell_chain(ChainEvent::BeltReady { belt: id, x, y });
+        }
+        self.belt_changed(id);
+        self.show_zones();
+        Ok(())
+    }
+
+    fn belts(&self) -> &[Belt] {
+        self.chains.as_ref().map_or(&[], |chains| &chains.belts)
+    }
+
+    fn find_belt(&self, id: u32) -> Result<usize, RefusedReason> {
+        let found = self.belts().iter().position(|belt| belt.id == id);
+        found.ok_or(RefusedReason::NoSuchBelt)
+    }
+
+    /// The metal that taking it up would give back now.
+    fn belt_refund(&self, line: &Line) -> u32 {
+        let rules = self.rules.chains.as_ref().expect(KNOWN);
+        if line.is_cut() {
+            0
+        } else {
+            rules.belts.price(line) * self.refund_percent() / 100
+        }
+    }
+
+    /// The belt must exist.
+    fn remove_belt(&mut self, id: u32) {
+        let index = self.find_belt(id).expect(KNOWN);
+        let chains = self.chains.as_mut().expect(KNOWN);
+        let belt = chains.belts.remove(index);
+        chains.flows.remove_belt(belt.flow).expect(KNOWN);
+        let metal = self.belt_refund(&belt.line);
+        self.salvage.metal += metal;
+        let Point { x, y } = belt.line.middle();
+        self.tell_chain(ChainEvent::BeltRemoved {
+            belt: id,
+            x,
+            y,
+            metal,
+        });
+        self.end_repairs(Task::RepairBelt { belt: id }, FinishedReason::BeltRemoved);
+    }
+
+    fn tell_chain(&mut self, event: ChainEvent) {
+        self.say(EventKind::Chains(event));
+    }
+}
+
+/// What happens to the buildings that work with goods.
+impl Sim {
+    /// The deposit that a drill of this kind would dig from if it stood here. `None` for all
+    /// other kinds. `Some(None)` if a drill finds nothing here.
+    fn deposit_for(&self, kind: &BuildingKind, tiles: Tiles) -> Option<Option<usize>> {
+        let work = self.work_of_kind(&kind.name)?;
+        if !work.is_drill() {
+            return None;
+        }
+        let deposits = self.rules.chains.iter().flat_map(|all| &all.deposits);
+        let mut found = deposits.enumerate().filter(|&(index, deposit)| {
+            let at = self.deposit_at(index);
+            // Moving onto one that nobody has found would give it away.
+            deposit.goods == work.makes.goods && tiles.contain(at) && self.has_been_seen(at)
+        });
+        Some(found.next().map(|(index, _)| index))
+    }
+
+    /// The middle of its tile. It may be off the map if the landing pad is near the edge.
+    fn deposit_at(&self, index: usize) -> Point {
+        let deposit = &self.rules.chains.as_ref().expect(KNOWN).deposits[index];
+        let at = Point {
+            x: self.pad.at.x + deposit.x,
+            y: self.pad.at.y + deposit.y,
+        };
+        Tiles::one(at).middle()
+    }
+
+    fn has_been_seen(&self, deposit: Point) -> bool {
+        is_on_map(deposit) && self.is_seen(deposit)
+    }
+
+    /// A drill moves onto the deposit that lies under it. An error if there is none.
+    pub(crate) fn move_onto_deposit(
+        &self,
+        kind: &BuildingKind,
+        tiles: Tiles,
+    ) -> (Tiles, Result<(), RefusedReason>) {
+        match self.deposit_for(kind, tiles) {
+            None => (tiles, Ok(())),
+            Some(None) if self.is_unseen(tiles) => (tiles, Err(RefusedReason::NotSeen)),
+            Some(None) => (tiles, Err(RefusedReason::NoDeposit)),
+            Some(Some(index)) => (Tiles::around(self.deposit_at(index), kind), Ok(())),
+        }
+    }
+
+    /// Whether a belt lies on any of these tiles.
+    pub(crate) fn belt_lies_on(&self, tiles: Tiles) -> bool {
+        let covered = tiles.each().filter(|&at| is_on_map(at)).map(index_of);
+        let mut covered = covered.filter(|&tile| self.belts().iter().any(|b| b.line.covers(tile)));
+        covered.next().is_some()
+    }
+
+    pub(crate) fn work_placed(&mut self, building: u32) {
+        let Ok(Some(work)) = self.work_done_by(building) else {
+            return;
+        };
+        let rules = self.rules.chains.as_ref().expect(KNOWN);
+        let part = |batch: &Batch| (rules.good(&batch.goods), batch.count);
+        let deposit = self.kind_of_building(building).ok().and_then(|kind| {
+            let tiles = self.tiles_of(building)?;
+            self.deposit_for(kind, tiles).flatten()
+        });
+        let chains = self.chains.as_ref().expect(KNOWN);
+        let plan = Plan::Maker {
+            takes: work.takes.iter().map(part).collect(),
+            makes: part(&work.makes),
+            batch_seconds: work.batch_seconds,
+            holds: work.holds,
+            deposit: deposit.map(|index| chains.left[index]),
+        };
+        let chains = self.chains.as_mut().expect(KNOWN);
+        let flow = chains.flows.add_site(plan).expect(KNOWN);
+        chains.works.push(WorkPlace {
+            building,
+            flow,
+            deposit,
+            // An old hole needs no news.
+            told_empty: deposit.is_some_and(|index| chains.left[index] == Deposit::new(0)),
+        });
+        self.work_changed(building);
+    }
+
+    /// Takes the belts away before the building, while their ends still exist.
+    pub(crate) fn work_removed(&mut self, building: u32) {
+        let joined = |belt: &&Belt| belt.from == building || belt.to == Some(building);
+        let belts = self.belts().iter().filter(joined).map(|belt| belt.id);
+        for belt in belts.collect::<Vec<_>>() {
+            self.remove_belt(belt);
+        }
+        let Some(chains) = &mut self.chains else {
+            return;
+        };
+        let place = chains.works.iter().position(|w| w.building == building);
+        if let Some(place) = place {
+            let work = chains.works.remove(place);
+            if let Some(index) = work.deposit {
+                let left = chains.flows.deposit(work.flow).expect(KNOWN);
+                chains.left[index] = left.expect(KNOWN);
+            }
+            chains.flows.remove_site(work.flow).expect(KNOWN);
+        }
+    }
+
+    /// Call this whenever a building may have broken, been repaired or become ready.
+    pub(crate) fn work_changed(&mut self, building: u32) {
+        let in_use = self.is_in_use(building);
+        if let Some(chains) = &mut self.chains
+            && let Some(flow) = chains.work_of(building).map(|work| work.flow)
+            && (chains.flows.working(flow) == Ok(Working::Stopped)) == in_use
+        {
+            chains.flows.set_stopped(flow, !in_use).expect(KNOWN);
+        }
+    }
+
+    /// Call this whenever a belt may have been cut, been mended or become ready.
+    fn belt_changed(&mut self, id: u32) {
+        let step = self.clock.step;
+        let index = self.find_belt(id).expect(KNOWN);
+        let chains = self.chains.as_mut().expect(KNOWN);
+        let belt = &chains.belts[index];
+        let carries = !belt.line.is_cut() && belt.ready_on_step <= step;
+        chains.flows.set_cut(belt.flow, !carries).expect(KNOWN);
+    }
+}
+
+/// What happens as time goes on.
+impl Sim {
+    pub(crate) fn move_goods(&mut self) {
+        let step = self.clock.step;
+        let Some(chains) = &mut self.chains else {
+            return;
+        };
+        chains.flows.advance_to(step);
+        let mut empty = Vec::new();
+        for work in &mut chains.works {
+            if !work.told_empty && chains.flows.deposit(work.flow) == Ok(Some(Deposit::new(0))) {
+                work.told_empty = true;
+                empty.push(work.building);
+            }
+        }
+        let ready = chains.belts.iter().filter(|b| b.ready_on_step == step);
+        let ready: Vec<_> = ready.map(|belt| (belt.id, belt.line.middle())).collect();
+        for building in empty {
+            let work = self.work_done_by(building).ok().flatten();
+            let goods = work.expect(KNOWN).makes.goods.clone();
+            let Point { x, y } = self.tiles_of(building).expect(KNOWN).middle();
+            self.tell_chain(ChainEvent::DepositEmpty {
+                building,
+                x,
+                y,
+                goods,
+            });
+        }
+        for (belt, Point { x, y }) in ready {
+            self.tell_chain(ChainEvent::BeltReady { belt, x, y });
+            self.belt_changed(belt);
+        }
+        for building in self.buildings_ready_now() {
+            self.work_changed(building);
+        }
+    }
+
+    /// Only a direct hit cuts a belt, and only in one place. A shield over that place saves it.
+    pub(crate) fn cut_belts(&mut self, zone: &Zone, toll: &mut Toll) {
+        let Some(rules) = &self.rules.chains else {
+            return;
+        };
+        let reach = zone.size as i32 * rules.belts.cut_radius_per_size;
+        for index in 0..self.belts().len() {
+            let belt = &self.belts()[index];
+            let id = belt.id;
+            let Some(hit) = belt.line.hit_by(zone.lands_at, reach) else {
+                continue;
+            };
+            if self.stop_blast(zone, hit.at, toll).is_ok() {
+                continue;
+            }
+            self.chains.as_mut().expect(KNOWN).belts[index]
+                .line
+                .cut(&hit);
+            self.belt_changed(id);
+            self.tell_chain(ChainEvent::BeltCut {
+                belt: id,
+                zone: zone.id,
+                x: hit.at.x,
+                y: hit.at.y,
+                size: zone.size,
+            });
+        }
+    }
+
+    /// Whether slag of this size that lands within `spread` of this place could cut a belt.
+    pub(crate) fn could_cut_belt(&self, middle: Point, spread: i32, size: u32) -> bool {
+        let rules = self.rules.chains.as_ref();
+        rules.is_some_and(|rules| {
+            let reach = spread + size as i32 * rules.belts.cut_radius_per_size;
+            let mut belts = self.belts().iter();
+            belts.any(|belt| belt.line.comes_within(reach, middle))
+        })
+    }
+
+    /// One second of a crew's work at a cut, or at the place where one was. `seconds` is how
+    /// long it has been there.
+    pub(crate) fn mend_belt(&mut self, crew: usize, id: u32, seconds: u32) {
+        let index = self
+            .find_belt(id)
+            .expect("removing a belt ends its repairs");
+        let rules = &self.rules.chains.as_ref().expect(KNOWN).belts;
+        let (price, long_enough) = (rules.mend_metal, seconds >= rules.mend_seconds);
+        let at = self.crews[crew].at;
+        if self.belts()[index].line.cuts().any(|cut| cut == at) {
+            if self.salvage.metal < price {
+                self.finish(crew, FinishedReason::NoMetal);
+                return;
+            }
+            if !long_enough {
+                return;
+            }
+            self.salvage.metal -= price;
+            let line = &mut self.chains.as_mut().expect(KNOWN).belts[index].line;
+            line.mend(at);
+            let cuts = line.cuts().len() as u32;
+            self.belt_changed(id);
+            self.tell_chain(ChainEvent::BeltMended {
+                belt: id,
+                crew: self.crews[crew].id,
+                x: at.x,
+                y: at.y,
+                cuts,
+            });
+        }
+        // Another crew may have mended the rest.
+        match self.belts()[index].line.nearest_cut(at) {
+            Some(next) => {
+                if !self.send_on(crew, next) {
+                    self.finish(crew, FinishedReason::NoWayThere);
+                }
+            }
+            None => self.finish(crew, FinishedReason::Repaired),
+        }
+    }
+
+    /// Whether a crew that mends this belt could be on its way to this place. Another crew may
+    /// have mended the cut there.
+    pub(crate) fn belt_goes_over(&self, id: u32, at: Point) -> bool {
+        let mut belts = self.belts().iter();
+        belts.any(|belt| {
+            belt.id == id && belt.line.covers(index_of(at)) && centre_of(index_of(at)) == at
+        })
+    }
+}
+
+/// The snapshot and saves.
+impl Sim {
+    pub(crate) fn chains_view(&self) -> Option<ChainsView> {
+        let (rules, chains) = (self.rules.chains.as_ref()?, self.chains.as_ref()?);
+        let stock = |flow: SiteId, name: &String, holds: u32| StockView {
+            goods: name.clone(),
+            count: chains.flows.goods(flow, rules.good(name)).unwrap_or(0),
+            holds,
+        };
+        let deposits = rules.deposits.iter().enumerate();
+        let deposits = deposits.filter_map(|(index, deposit)| {
+            let at = self.deposit_at(index);
+            self.has_been_seen(at).then(|| DepositView {
+                id: index as u32 + 1,
+                goods: deposit.goods.clone(),
+                x: at.x,
+                y: at.y,
+                left: chains.left_in(index).goods(),
+                held: deposit.holds,
+                building: chains.drill_on(index).map(|work| work.building),
+            })
+        });
+        let works = chains.works.iter().filter_map(|place| {
+            let work = self.work_done_by(place.building).ok()??;
+            let is_moving = chains.flows.made_an_hour(place.flow) != Ok(0);
+            let held_up = if is_moving {
+                WorkState::Slow
+            } else {
+                WorkState::Stopped
+            };
+            let (state, lacks) = match chains.flows.working(place.flow).ok()? {
+                Working::Fully | Working::Stores => (WorkState::Working, None),
+                Working::Short(good) => (held_up, Some(rules.name(good))),
+                Working::Blocked => (held_up, None),
+                Working::Dry => (WorkState::Empty, None),
+                Working::Stopped => (WorkState::OutOfUse, None),
+            };
+            let goods = work.takes.iter().chain([&work.makes]);
+            Some(WorkView {
+                building: place.building,
+                makes: work.makes.goods.clone(),
+                state,
+                lacks,
+                stocks: goods
+                    .map(|batch| stock(place.flow, &batch.goods, work.holds))
+                    .collect(),
+            })
+        });
+        let belts = chains.belts.iter().map(|belt| BeltView {
+            id: belt.id,
+            from: belt.from,
+            to: belt.to,
+            goods: self
+                .goods_between(belt.from, belt.to)
+                .map_or_else(|_| String::new(), |good| rules.name(good)),
+            route: belt.line.corners(),
+            tiles: belt.line.length(),
+            goods_an_hour: chains.flows.goods_an_hour(belt.flow).unwrap_or(0),
+            cuts: belt.line.cuts().map(spot).collect(),
+            ready_at_step: belt.ready_on_step,
+            refund: self.belt_refund(&belt.line),
+        });
+        let pad = rules.pad.goods.iter();
+        Some(ChainsView {
+            deposits: deposits.collect(),
+            works: works.collect(),
+            pad: pad
+                .map(|name| stock(chains.pad, name, rules.pad.holds))
+                .collect(),
+            belts: belts.collect(),
+        })
+    }
+
+    /// Whether this kind makes goods, and must stand on a deposit.
+    pub(crate) fn made_by_kind(&self, name: &str) -> (Option<String>, bool) {
+        self.work_of_kind(name).map_or((None, false), |work| {
+            (Some(work.makes.goods.clone()), work.is_drill())
+        })
+    }
+
+    /// Call this after the buildings have been checked.
+    pub(crate) fn check_saved_chains(&self) -> Result<(), String> {
+        let (rules, chains) = match (&self.rules.chains, &self.chains) {
+            (None, None) => return Ok(()),
+            (Some(rules), Some(chains)) => (rules, chains),
+            _ => return Err("chains are both on and off".into()),
+        };
+        let flows = &chains.flows;
+        let step = self.clock.step;
+        ensure(flows.step() == step, "the time of the flows")?;
+        ensure(
+            flows.is_store(chains.pad, &rules.pad_goods()),
+            "what the pad keeps",
+        )?;
+        ensure(
+            chains.left.len() == rules.deposits.len()
+                && (chains.left.iter().zip(&rules.deposits))
+                    .all(|(left, rules)| *left <= Deposit::new(rules.holds)),
+            "what is left in the ground",
+        )?;
+
+        let working = self.building_ids().filter(|&id| {
+            let work = self.work_done_by(id);
+            work.is_ok_and(|work| work.is_some())
+        });
+        ensure(
+            working.eq(chains.works.iter().map(|work| work.building)),
+            "which buildings work with goods",
+        )?;
+        for (index, place) in chains.works.iter().enumerate() {
+            let work = self.work_done_by(place.building).ok().flatten();
+            let work = work.ok_or("the save makes no sense: a building without work")?;
+            let goods: Vec<_> = (work.takes.iter().chain([&work.makes]))
+                .map(|batch| rules.good(&batch.goods))
+                .collect();
+            let tiles = self.tiles_of(place.building);
+            let deposit = tiles.and_then(|tiles| {
+                let kind = self.kind_of_building(place.building).ok()?;
+                self.deposit_for(kind, tiles).flatten()
+            });
+            let left = flows.deposit(place.flow).ok().flatten();
+            let stopped = flows.working(place.flow) == Ok(Working::Stopped);
+            let mut others = chains.works[..index].iter();
+            ensure(
+                flows.is_maker(place.flow, &goods)
+                    && !others.any(|other| other.flow == place.flow)
+                    && place.deposit == deposit
+                    && work.is_drill() == deposit.is_some()
+                    && deposit.is_some() == left.is_some()
+                    && left.is_none_or(|left| {
+                        deposit.is_some_and(|index| left <= chains.left[index])
+                            && (left > Deposit::new(0) || place.told_empty)
+                    })
+                    && stopped != self.is_in_use(place.building),
+                "a drill or workshop",
+            )?;
+        }
+
+        ensure(chains.last_belt <= MOST_IDS, "the number of belts")?;
+        let mut last = 0;
+        for (index, belt) in chains.belts.iter().enumerate() {
+            let ends = [chains.flow_of(Some(belt.from)), chains.flow_of(belt.to)];
+            let [Some(giver), Some(taker)] = ends else {
+                return Err("the save makes no sense: the ends of a belt".into());
+            };
+            let good = self.goods_between(belt.from, belt.to);
+            let mut others = chains.belts[..index].iter();
+            ensure(
+                belt.id > last
+                    && belt.id <= chains.last_belt
+                    && belt.line.is_sound()
+                    && belt.ready_on_step <= step + rules.belts.steps_to_lay(&belt.line)
+                    && !others.any(|other| other.flow == belt.flow)
+                    && good.is_ok_and(|good| flows.joins(belt.flow) == Ok((giver, taker, good)))
+                    && flows.is_cut(belt.flow)
+                        == Ok(belt.line.is_cut() || belt.ready_on_step > step),
+                "a belt",
+            )?;
+            last = belt.id;
+        }
+        // Each one above is in the flows, and no two are the same. One more there could close a
+        // loop with a belt laid later.
+        ensure(
+            flows.counts() == (1 + chains.works.len(), chains.belts.len()),
+            "what the flows join",
+        )?;
+        Ok(())
+    }
+}

@@ -1,0 +1,53 @@
+{
+  "on": false,
+  "goods": ["sulphur", "powder"],
+  "deposits": [
+    { "goods": "sulphur", "holds": 120, "x": 2048, "y": -512 },
+    { "goods": "sulphur", "holds": 300, "x": -4096, "y": 2560 }
+  ],
+  "pad": { "goods": ["powder"], "holds": 20 },
+  "belts": {
+    "tiles_per_metal": 2,
+    "tiles_laid_per_second": 4,
+    "goods_a_minute": 60,
+    "mend_metal": 2,
+    "mend_seconds": 3,
+    "cut_radius_per_size": 128
+  },
+  "kinds": [
+    {
+      "building": {
+        "name": "sulphur_drill",
+        "width": 2,
+        "depth": 2,
+        "price": { "metal": 40, "rare_metal": 0 },
+        "build_seconds": 5,
+        "health": 60,
+        "damage_per_size": 20
+      },
+      "work": {
+        "takes": [],
+        "makes": { "goods": "sulphur", "count": 1 },
+        "batch_seconds": 5,
+        "holds": 10
+      }
+    },
+    {
+      "building": {
+        "name": "powder_workshop",
+        "width": 2,
+        "depth": 2,
+        "price": { "metal": 40, "rare_metal": 0 },
+        "build_seconds": 5,
+        "health": 60,
+        "damage_per_size": 20
+      },
+      "work": {
+        "takes": [{ "goods": "sulphur", "count": 2 }],
+        "makes": { "goods": "powder", "count": 1 },
+        "batch_seconds": 5,
+        "holds": 10
+      }
+    }
+  ]
+}

@@ -9,6 +9,7 @@
 
 mod beacon;
 mod buildings;
+mod chains;
 mod checksum;
 mod clock;
 mod crews;
@@ -41,6 +42,10 @@ pub use beacon::{
 pub use buildings::{
     BuildingEvent, BuildingKind, BuildingOrder, BuildingRules, BuildingSpot, BuildingView,
     BuildingsView, KindView, Price,
+};
+pub use chains::{
+    Batch, BeltRoute, BeltRules, BeltView, ChainEvent, ChainOrder, ChainRules, ChainsView,
+    DepositRules, DepositView, PadStore, Spot, StockView, Work, WorkKind, WorkState, WorkView,
 };
 pub use clock::{CalmPercent, PhaseRules};
 pub use crews::{CrewRules, CrewStart};

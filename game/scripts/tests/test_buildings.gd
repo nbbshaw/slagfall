@@ -295,6 +295,7 @@ func test_every_kind_has_a_name() -> void:
 		_check(tr(key) != key, "%s has a name in buildings.csv" % name)
 	for key: String in ["screen.crew.task.repair_building", "accessibility.crew.repair_building",
 			"screen.crew.finished.building_removed", "screen.refused.tile_taken", "screen.refused.bad_ground",
+			"screen.refused.molten_slag", "screen.refused.too_steep",
 			"screen.refused.no_such_kind", "screen.refused.no_such_building"]:
 		_check(tr(key) != key, key + " has words")
 

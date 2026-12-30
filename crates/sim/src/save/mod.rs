@@ -20,8 +20,8 @@ use crate::point::Point;
 use crate::sim::on_map;
 use crate::weather::Weather;
 use crate::{
-    Rules, Sim, beacon, buildings, clock, crews, falls, pad, people, questions, salvage, scouting,
-    shields, weather,
+    Rules, Sim, beacon, buildings, chains, clock, crews, falls, pad, people, questions, salvage,
+    scouting, shields, weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -118,6 +118,7 @@ impl Sim {
             people,
             beacon,
             weather: weather_state,
+            chains,
             questions,
             events: _,
         } = self;
@@ -182,6 +183,9 @@ impl Sim {
         if let Some(rules) = &rules.weather {
             write(&mut out, "weather", weather::VERSION, rules, weather_state);
         }
+        if let Some(state) = chains {
+            write(&mut out, "chains", chains::VERSION, &rules.chains, state);
+        }
         with_header(&Value::Object(out).to_string(), build)
     }
 
@@ -225,6 +229,7 @@ impl Sim {
         } else {
             (None, Weather::default())
         };
+        let (chain_rules, chains) = read_if_there(&mut saved, "chains", chains::VERSION)?.unzip();
         if let Some(name) = saved.keys().next() {
             let why = format!("this version does not know {name}");
             return Err(LoadError::OtherVersion(why));
@@ -248,6 +253,7 @@ impl Sim {
                 people: people_rules,
                 beacon: beacon_rules,
                 weather: weather_rules,
+                chains: chain_rules,
                 questions: question_rules,
             },
             region,
@@ -264,6 +270,7 @@ impl Sim {
             people,
             beacon,
             weather,
+            chains,
             questions,
             events: Vec::new(),
         };
@@ -283,12 +290,14 @@ impl Sim {
         self.check_saved_shields()?;
         self.check_saved_salvage()?;
         self.check_saved_falls()?;
+        // Buildings and belts keep to ground that has been seen.
+        self.check_saved_scouting()?;
         self.check_saved_buildings()?;
+        self.check_saved_chains()?;
         self.check_saved_questions()?;
         self.check_saved_crews()?;
         self.check_saved_people()?;
         self.check_saved_beacon()?;
-        self.check_saved_scouting()?;
         self.check_saved_weather()
     }
 }
