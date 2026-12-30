@@ -1,11 +1,12 @@
 class_name AccessibilitySection
 extends VBoxContainer
-## The part of the settings about text size, movement, automatic pauses and the map list.
+## The part of the settings about text size, colours, movement, automatic pauses and the map list.
 
 const SECTION := "accessibility"
 const TEXT_SIZES: Array[int] = [100, 115, 130, 150, 175, 200]
 ## Each switch, by the name it is saved under, with its text.
 const SWITCHES: Dictionary[String, String] = {
+	"friendly_colours": "accessibility.setting.friendly_colours",
 	"less_motion": "accessibility.setting.less_motion",
 	"pause_at_warning": "accessibility.setting.pause_at_warning",
 	"pause_at_report": "accessibility.setting.pause_at_report",
@@ -22,6 +23,7 @@ func _ready() -> void:
 ## Puts what the player last chose into effect.
 static func apply_saved(tree: SceneTree) -> void:
 	TextSize.apply(tree, _text_size() / 100.0)
+	Palette.colour_blind_friendly = _is_on("friendly_colours")
 	Motion.reduced = _is_on("less_motion")
 	AccessOptions.pause_at_warning = _is_on("pause_at_warning")
 	AccessOptions.pause_at_report = _is_on("pause_at_report")

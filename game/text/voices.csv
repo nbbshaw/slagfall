@@ -72,3 +72,23 @@ crucible.crew_saved.1,That was close. I measured.,"Radio, crew Crucible. The wor
 crucible.crew_saved.2,The shield held. It held.,"Radio, crew Crucible. The worrier, and usually correct. Keep it under 40 letters."
 crucible.crew_recovered.1,"Crucible, fit for work. Checked twice.","Radio, crew Crucible. The worrier, and usually correct. Keep it under 40 letters."
 story.reply,{crew}: {words},"What a screen reader says when a crew talks and its words do not name it. {crew} is a name and {words} is a whole reply."
+crucible.question_asked.house_vote.1,Walls first. I drew a diagram.,"Crucible asks for cheaper shields in the vote. Crucible may be down, so never write as if they stand. Never name a price."
+bellows.question_asked.house_vote.1,Medicine first! Walls don't get sore.,Bellows asks for cheaper treatment in the vote. Bellows may be down. Never name a price.
+tally.question_asked.house_vote.1,"Two proposals. You may pick one, or neither. I will count the vote. It is one.","The crews' vote on a rule, on a card in calm."
+tally.question_answered.house_vote.walls_first.1,"Walls first, by one vote to none. Crucible would like the diagram back.",The player chose Crucible's rule.
+tally.question_answered.house_vote.medicine_first.1,"Medicine first, by one vote to none. Bellows is being modest, loudly.",The player chose Bellows's rule.
+tally.question_answered.house_vote.neither.1,Neither. The minutes of this meeting are one word long.,The player chose neither rule.
+tally.question_lapsed.house_vote.1,"Time ran out on the vote. I have written down 'neither', as the rules say.",The warning began before the player answered.
+tally.question_asked.audit.1,The form bets that we cannot stay out of trouble. I have filled in its side badly.,"The insurer's form offers a bet. Tally hopes the player wins. The card gives the conditions, so no numbers here."
+tally.audit_rule.1,"Someone must stay outside, and no shield may fail. The auditor likes to watch. I asked. Twice.","Two of the audit's conditions: a crew stays outside and every shield holds. The rule is the insurer's, not Tally's."
+tally.question_answered.audit.stake.1,"Signed. The auditor is watching. So am I, but kindly.",The player took the bet.
+tally.question_answered.audit.neither.1,No wager. The form does not mind. I asked.,The player turned the bet down.
+tally.question_lapsed.audit.1,Time ran out on the wager. The form is back in its drawer.,The warning began before the player answered.
+tally.audit_passed.1,Audit passed. There is a certificate. I had the frame ready.,The bet is won.
+tally.audit_failed.crew_down.1,The audit is closed. {crew} matters more than the certificate.,The bet is lost because a crew went down. NOT A JOKE.
+tally.audit_failed.pad_hurt.1,Audit failed. Cause: the landing pad was hit. The certificate was only paper.,The bet is lost because the landing pad was hit.
+tally.audit_failed.shield_failed.1,Audit failed. Cause: a shield gave out. It was protecting us at the time. I noted that.,The bet is lost because a shield failed.
+tally.audit_failed.nobody_outside.1,Audit failed. Cause: no crew was outside. That was sensible. There is no box for sensible.,The bet is lost because every crew was in the shelter.
+anvil.ordered_grieving.1,We'll go. We don't like it.,Sent out in the fall after somebody in this crew died. NOT A JOKE.
+bellows.ordered_grieving.1,All right. It's quiet out here now.,Sent out in the fall after somebody in this crew died. NOT A JOKE.
+crucible.ordered_grieving.1,We'll go. We're not ready.,Sent out in the fall after somebody in this crew died. NOT A JOKE.

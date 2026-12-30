@@ -164,6 +164,7 @@ impl Sim {
             ends_at_step: self.clock.phase_ends,
             calm: self.calm_view(),
         });
+        self.tell_weather();
         // What each feature does as a phase begins. The order is part of the rules.
         match phase {
             Phase::Calm => self.care_for_crews(),
@@ -196,7 +197,7 @@ impl Sim {
         (self.clock.phase == Phase::Calm).then(|| self.calm())
     }
 
-    /// Remembers what makes the next calm longer.
+    /// Remembers what makes the next calm longer. Fog does not, because going home avoids it.
     pub(crate) fn note_harm(&mut self, kind: &EventKind) {
         self.clock.hard_fall |= matches!(
             kind,

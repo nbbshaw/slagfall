@@ -21,7 +21,7 @@ fn kind(name: &str, width: i32, depth: i32) -> BuildingKind {
     }
 }
 
-fn with_buildings(mut rules: Rules) -> Rules {
+pub(super) fn with_buildings(mut rules: Rules) -> Rules {
     rules.buildings = Some(BuildingRules {
         refund_percent: 50,
         steepest: 192,
@@ -43,7 +43,7 @@ fn rich(rules: Rules) -> Sim {
     sim
 }
 
-fn place(kind: &str, x: i32, y: i32) -> Order {
+pub(super) fn place(kind: &str, x: i32, y: i32) -> Order {
     Order::Buildings(BuildingOrder::PlaceBuilding {
         kind: kind.into(),
         x,
@@ -333,7 +333,8 @@ fn removing_gives_back_metal_but_never_rare_metal() {
 
 #[test]
 fn rare_metal_spent_on_a_building_is_gone() {
-    let (_, text) = RECORDINGS[2];
+    let named = |(name, _): &&(&str, &str)| *name == "buildings.json";
+    let (_, text) = RECORDINGS.iter().find(named).unwrap();
     let recording = Replay::from_json(text).unwrap();
     let mut late = None;
     // The last step before the end of the run, when taking everything down would tempt a player.

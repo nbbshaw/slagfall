@@ -15,10 +15,13 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `shields/` | Building, moving and breaking shields, and what they cover |
 | `crews/` | Walking, sheltering, work, injury and treatment |
 | `salvage/` | Metal on the ground, cooling and gathering |
+| `scouting/` | Which ground has been seen, and what stays hidden on the rest. Code that puts something on the map asks `is_seen` before it tells the player |
 | `buildings/` | Buildings on the grid. A kind that only stands there is just an entry in `buildings.json`. One that does something adds an optional field for that to `BuildingKind` |
 | `people/` | The named people in each crew, and what they remember. Their words are in `game/text/people.csv`, and `people.json` says how long each list is |
 | `paths/` | Which steps the land allows, and the shortest way over it. Nothing uses it yet |
 | `production/` | What buildings make and belts carry, worked out from change to change. Not used by the game yet |
+| `weather/` | Which falls have weather, and what it does. Off for now |
+| `opponents/` | How the hive and rival companies respond to the way the player plays. Nothing uses it yet |
 | `save/` | Writing a run out and reading it back |
 | `messages.rs` | Commands, events and the snapshot |
 

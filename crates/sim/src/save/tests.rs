@@ -180,6 +180,42 @@ fn an_edited_save_never_causes_a_crash() {
     assert!(accepted > EDITS / 20, "only {accepted} were accepted");
 }
 
+#[test]
+fn a_save_with_impossible_warnings_about_fog_is_refused() {
+    let (_, text) = RECORDINGS
+        .iter()
+        .find(|(name, _)| *name == "weather.json")
+        .unwrap();
+    let mut clear = None;
+    let mut foggy = None;
+    Replay::from_json(text)
+        .unwrap()
+        .watch(|sim, _| {
+            if let Some(weather) = sim.snapshot().weather {
+                let save = if weather.is_here {
+                    &mut foggy
+                } else {
+                    &mut clear
+                };
+                save.get_or_insert_with(|| body(sim));
+            }
+        })
+        .unwrap();
+    let accepts = |save: &Option<Value>, warned_of: &[u32]| {
+        let mut save = save.clone().unwrap();
+        save["weather"]["state"]["warned_of"] = warned_of.into();
+        match load(&with_header(&save.to_string(), BUILD)) {
+            Ok(_) => true,
+            Err(LoadError::Damaged(_)) => false,
+            Err(why) => panic!("{why}"),
+        }
+    };
+    assert!(accepts(&foggy, &[]) && accepts(&foggy, &[1, 2]));
+    assert!(!accepts(&foggy, &[4]), "there is no crew 4");
+    assert!(!accepts(&foggy, &[1, 1]) && !accepts(&foggy, &[2, 1]));
+    assert!(accepts(&clear, &[]) && !accepts(&clear, &[1]));
+}
+
 fn body(sim: &Sim) -> Value {
     let text = sim.save(BUILD, Land::Flat);
     serde_json::from_str(text.split_once('\n').unwrap().1).unwrap()
