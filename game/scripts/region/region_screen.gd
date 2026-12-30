@@ -104,6 +104,9 @@ func cover(on: bool) -> void:
 		_resume = not _sim.paused
 	if _resume:
 		_sim.set_paused(on)
+	# The settings may have changed the colours or the movement.
+	if not on and _sim.is_running():
+		_show_snapshot()
 
 
 ## Offers to go on with the saved run, or says why that is not possible.
