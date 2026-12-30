@@ -141,7 +141,7 @@ A read-only picture for drawing. It never holds what the player should not know,
 `Sim::save` gives a run as text, and `Sim::load` goes on with it as if it had never stopped, even in the middle of a fall. Only `crates/sim` reads that text, so nothing else should count on what is in it. The first line says which build made it and holds a checksum. The second has a section for each feature with its version, the rules the run started with, and its state.
 
 - **Rules stay with the run.** Changing `game/data/` does not change a run in progress.
-- **Land is not saved.** `Sim::load` takes the land, and refuses land with another checksum.
+- **Land is not saved.** The save says whether it is flat or made from the seed, and `Sim::load` makes it again. It refuses the save if that gives another checksum.
 - **Only the build that made a save opens it, for now.** Playtests change one rule at a time, so an old run must not go on in a new build. From the first public release on, later versions must open older saves.
 
 In Godot, `SlagfallSim` has three functions for this. Each takes a path such as `user://run.save`, and gives an empty text when it worked.
@@ -153,6 +153,18 @@ In Godot, `SlagfallSim` has three functions for this. Each takes a path such as 
 | `remove_run(path)` | What went wrong, for a log |
 
 A save is written beside the old one and then takes its place, so being closed halfway loses nothing. The one before is kept as `run.save.old`, and `load_run` falls back to it. Events are not repeated after loading, so draw from the snapshot.
+
+## The land
+
+In Godot, `region()` on `SlagfallSim` gives the land of the run as a `Dictionary`. It never changes during a run, so read it once after the start. `start(seed)` plays on flat land, and `start_on_land(seed)` on land made from the seed.
+
+| Field | What it holds |
+| --- | --- |
+| `size` | Tiles along each side, 64. Tile `x`, `y` is at index `y * size + x` in the lists below. |
+| `heights` | A `PackedInt32Array`, in the units of position: 256 is as high as a tile is wide. |
+| `ground` | A `PackedByteArray`: 0 dust, 1 rock, 2 old slag. Later versions may add numbers at the end, so draw one you do not know as dust. |
+| `fall_risk` | A `PackedByteArray`. Slag is twice as likely to be aimed at a tile with twice the number. |
+| `generator_version` | Goes up when the same seed would give different land. |
 
 ## Changing these formats
 

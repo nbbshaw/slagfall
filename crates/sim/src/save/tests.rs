@@ -1,18 +1,21 @@
 use serde_json::Value;
-use slagfall_planet::{Region, RegionPos};
+use slagfall_planet::Region;
 
-use super::{LoadError, with_header};
+use super::{Land, LoadError, with_header};
 use crate::random::Random;
 use crate::{Command, MAP_SIZE, Order, RECORDINGS, Replay, Sim};
 
 const BUILD: &str = "test";
 
 fn load(text: &str) -> Result<Sim, LoadError> {
-    Sim::load(text, BUILD, Region::flat())
+    Sim::load(text, BUILD).map(|(sim, land)| {
+        assert_eq!(land, Land::Flat);
+        sim
+    })
 }
 
 fn reload(sim: &Sim) -> Sim {
-    load(&sim.save(BUILD)).unwrap_or_else(|why| panic!("step {}: {why}", sim.step()))
+    load(&sim.save(BUILD, Land::Flat)).unwrap_or_else(|why| panic!("step {}: {why}", sim.step()))
 }
 
 fn recordings() -> impl Iterator<Item = Replay> {
@@ -64,7 +67,7 @@ fn a_run_reloaded_at_every_step_is_the_same_run() {
 
 #[test]
 fn damage_is_noticed_wherever_it_is_cut_or_changed() {
-    let text = start().save(BUILD);
+    let text = start().save(BUILD, Land::Flat);
     let damaged = |text: &str| matches!(load(text), Err(LoadError::Damaged(_)));
     for end in 0..text.len() {
         assert!(damaged(&text[..end]), "cut at {end}");
@@ -78,20 +81,27 @@ fn damage_is_noticed_wherever_it_is_cut_or_changed() {
 #[test]
 fn other_builds_versions_and_land_are_told_apart_from_damage() {
     let sim = start();
-    let text = sim.save(BUILD);
+    let text = sim.save(BUILD, Land::Flat);
     let other = |result| matches!(result, Err(LoadError::OtherVersion(_)));
-    assert!(other(Sim::load(&text, "next", Region::flat())));
+    assert!(other(Sim::load(&text, "next").map(|_| ())));
 
-    let land = Region::generate(1, RegionPos { x: 0, y: 0 });
-    assert!(other(Sim::load(&text, BUILD, land)));
+    let mut elsewhere = body(&sim);
+    elsewhere["core"]["state"]["land"] = "generated".into();
+    assert!(other(
+        load(&with_header(&elsewhere.to_string(), BUILD)).map(|_| ())
+    ));
 
     let mut newer = body(&sim);
     newer["crews"]["version"] = 99.into();
-    assert!(other(load(&with_header(&newer.to_string(), BUILD))));
+    assert!(other(
+        load(&with_header(&newer.to_string(), BUILD)).map(|_| ())
+    ));
 
     let mut unknown = body(&sim);
     unknown["trains"] = unknown["crews"].clone();
-    assert!(other(load(&with_header(&unknown.to_string(), BUILD))));
+    assert!(other(
+        load(&with_header(&unknown.to_string(), BUILD)).map(|_| ())
+    ));
 }
 
 /// Changes numbers in good saves and gives them a good checksum. Each must be refused or be
@@ -128,7 +138,7 @@ fn an_edited_save_never_causes_a_crash() {
 }
 
 fn body(sim: &Sim) -> Value {
-    let text = sim.save(BUILD);
+    let text = sim.save(BUILD, Land::Flat);
     serde_json::from_str(text.split_once('\n').unwrap().1).unwrap()
 }
 

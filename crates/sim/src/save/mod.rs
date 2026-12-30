@@ -2,8 +2,7 @@
 //!
 //! A save is two lines of JSON: a [`Header`], and then one [`Section`] for each feature. A
 //! section holds the feature's state and the rules the run started with, so tuning the content
-//! files never changes a run in progress. The land is not in it. The caller makes that again, and
-//! it must be the same land.
+//! files never changes a run in progress. The land is not in it, only how to make it again.
 
 #[cfg(test)]
 mod tests;
@@ -13,7 +12,7 @@ use std::fmt;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use slagfall_planet::Region;
+use slagfall_planet::{Region, RegionPos};
 
 use crate::checksum::Fnv;
 use crate::point::Point;
@@ -40,7 +39,28 @@ struct Header {
 #[serde(deny_unknown_fields)]
 struct Core {
     seed: u64,
+    land: Land,
+    /// Tells whether the land that is made again is still the same.
     region_checksum: u64,
+}
+
+/// How the land of a run is made.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Land {
+    #[default]
+    Flat,
+    /// From the seed of the run.
+    Generated,
+}
+
+impl Land {
+    pub fn region(self, seed: u64) -> Region {
+        match self {
+            Self::Flat => Region::flat(),
+            Self::Generated => Region::generate(seed, RegionPos { x: 0, y: 0 }),
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -74,8 +94,8 @@ impl Sim {
     /// Any time between two calls is a good time to save.
     ///
     /// `build` names the build of the game. Only the same build loads the save, because the
-    /// rules in code may differ in another.
-    pub fn save(&self, build: &str) -> String {
+    /// rules in code may differ in another. `land` must be what the run was started on.
+    pub fn save(&self, build: &str, land: Land) -> String {
         // Naming every field makes a new one fail to compile until it is saved.
         let Self {
             rules,
@@ -93,6 +113,7 @@ impl Sim {
         let mut out = Map::new();
         let core = Core {
             seed: *seed,
+            land,
             region_checksum: *region_checksum,
         };
         write(&mut out, "core", VERSION, &(), &core);
@@ -117,8 +138,8 @@ impl Sim {
         with_header(&Value::Object(out).to_string(), build)
     }
 
-    /// Reads a run back, on the land it was played on.
-    pub fn load(text: &str, build: &str, region: Region) -> Result<Self, LoadError> {
+    /// Reads a run back, and makes the land it was played on again.
+    pub fn load(text: &str, build: &str) -> Result<(Self, Land), LoadError> {
         let mut saved = sections(text, build)?;
         let ((), core) = read::<_, Core>(&mut saved, "core", VERSION)?;
         let (phases, clock) = read(&mut saved, "clock", clock::VERSION)?;
@@ -131,6 +152,7 @@ impl Sim {
             let why = format!("this version does not know {name}");
             return Err(LoadError::OtherVersion(why));
         }
+        let region = core.land.region(core.seed);
         if core.region_checksum != region.checksum() {
             let why = "this version makes different land for the run".into();
             return Err(LoadError::OtherVersion(why));
@@ -156,7 +178,7 @@ impl Sim {
             events: Vec::new(),
         };
         sim.check_saved().map_err(LoadError::Damaged)?;
-        Ok(sim)
+        Ok((sim, core.land))
     }
 
     /// Refuses any state that the rest of the code could not go on from. Working out a checksum

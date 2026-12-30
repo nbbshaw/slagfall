@@ -19,21 +19,19 @@ func _initialize() -> void:
 		printerr(SimLink.NO_SIM)
 		quit(1)
 		return
-	if DisplayServer.get_name() == "headless":
-		await _time_steps()
-	else:
-		await _count_drawing()
-	quit()
+	var problem: String = (await _time_steps()) if DisplayServer.get_name() == "headless" else (await _count_drawing())
+	if not problem.is_empty():
+		printerr(problem)
+	quit(0 if problem.is_empty() else 1)
 
 
 ## Times each part of one simulation step, while every crew keeps getting orders.
-func _time_steps() -> void:
+## Returns what went wrong, or nothing when it worked.
+func _time_steps() -> String:
 	var sim: Object = ClassDB.instantiate(SimLink.SIM_CLASS)
 	var problem: String = sim.start(SEED)
 	if not problem.is_empty():
-		printerr(problem)
-		quit(1)
-		return
+		return problem
 	var view := RegionView.new()
 	root.add_child(view)
 	await process_frame
@@ -67,18 +65,18 @@ func _time_steps() -> void:
 		var sorted := times[part]
 		sorted.sort()
 		print("  %-14s usual %5d, slowest 1 in 100 %5d" % [part, sorted[STEPS / 2], sorted[STEPS * 99 / 100]])
+	return ""
 
 
-func _count_drawing() -> void:
+## Returns what went wrong, or nothing when it worked.
+func _count_drawing() -> String:
 	var main: Node3D = load("res://scenes/region/region_screen.tscn").instantiate()
 	root.add_child(main)
 	await process_frame
 	var link: SimLink = main.get_node("SimLink")
 	var problem := link.start(SEED)
 	if not problem.is_empty():
-		printerr(problem)
-		quit(1)
-		return
+		return problem
 	link.set_paused(true)
 	print("Drawn by %s, %s renderer:" % [
 		RenderingServer.get_video_adapter_name(), RenderingServer.get_current_rendering_method()])
@@ -87,6 +85,14 @@ func _count_drawing() -> void:
 		link._sim.advance(1)
 	link.advanced.emit(link.step())
 	await _print_drawing("warning")
+	# Nobody gives orders, so all the metal stays and the map gets as full as it can.
+	while link.snapshot().outcome == null:
+		link._report(link._sim.advance(1))
+		link.advanced.emit(link.step())
+		if link.step() % 200 == 0:
+			await process_frame
+	await create_timer(1.5).timeout  # Until every burst and message is gone.
+	await _print_drawing("end of the run")
 
 	main.get_node("RegionView").hide()
 	main.get_node("Ground").hide()
@@ -103,6 +109,7 @@ func _count_drawing() -> void:
 			main.add_child(drawn)
 			made += 1
 		await _print_drawing("controls and %d walkers" % wanted)
+	return ""
 
 
 func _print_drawing(what: String) -> void:

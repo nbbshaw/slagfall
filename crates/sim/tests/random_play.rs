@@ -6,9 +6,9 @@ mod shipped;
 use std::collections::BTreeMap;
 
 use shipped::shipped_rules;
-use slagfall_planet::{Region, RegionPos};
 use slagfall_sim::{
-    Command, Event, EventKind, MAP_SIZE, Order, Outcome, Phase, RefusedReason, Rules, Sim, Snapshot,
+    Command, Event, EventKind, Land, MAP_SIZE, Order, Outcome, Phase, RefusedReason, Rules, Sim,
+    Snapshot,
 };
 
 const RUNS: u64 = 24;
@@ -240,13 +240,14 @@ fn play(seed: u64, reached: &mut Reached) {
     // Seeds from both ends of the range, on flat and on generated land.
     let run_seed = if seed.is_multiple_of(3) { !seed } else { seed };
     let land = if seed.is_multiple_of(2) {
-        Region::flat()
+        Land::Flat
     } else {
-        Region::generate(run_seed, RegionPos { x: 0, y: 0 })
+        Land::Generated
     };
-    let mut sim = Sim::new(run_seed, rules.clone(), land.clone()).unwrap();
+    let region = land.region(run_seed);
+    let mut sim = Sim::new(run_seed, rules.clone(), region.clone()).unwrap();
     // Gets the same orders as JSON, is saved and loaded now and then, and must stay the same.
-    let mut twin = Sim::new(run_seed, rules.clone(), land.clone()).unwrap();
+    let mut twin = Sim::new(run_seed, rules.clone(), region).unwrap();
     let (mut waiting, mut total) = (BTreeMap::new(), 0);
     let mut before = sim.snapshot();
     while sim.outcome().is_none() {
@@ -266,8 +267,9 @@ fn play(seed: u64, reached: &mut Reached) {
             before = after;
         }
         if before.step.is_multiple_of(31) {
-            let loaded = Sim::load(&twin.save("test"), "test", land.clone());
-            twin = loaded.unwrap_or_else(|why| panic!("seed {seed}, step {}: {why}", before.step));
+            let loaded = Sim::load(&twin.save("test", land), "test");
+            (twin, _) =
+                loaded.unwrap_or_else(|why| panic!("seed {seed}, step {}: {why}", before.step));
         }
         let events = sim.advance();
         assert_eq!(events, twin.advance(), "seed {seed}");

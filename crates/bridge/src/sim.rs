@@ -7,8 +7,8 @@ use godot::classes::{FileAccess, ProjectSettings};
 use godot::prelude::*;
 use serde::Serialize;
 use serde_json::{Map, Number, Value};
-use slagfall_planet::Region;
-use slagfall_sim::{Event, LoadError, Rules, STEPS_PER_SECOND, Sim, platform_check};
+use slagfall_planet::{GENERATOR_VERSION, REGION_SIZE, Region};
+use slagfall_sim::{Event, Land, LoadError, Rules, STEPS_PER_SECOND, Sim, platform_check};
 
 use crate::save_file;
 
@@ -29,18 +29,18 @@ pub(crate) fn read_rules() -> Result<Rules, String> {
 #[class(init, base = RefCounted)]
 struct SlagfallSim {
     sim: Option<Sim>,
+    /// What the run is played on, so that a save can say it.
+    land: Land,
 }
 
-#[godot_api]
 impl SlagfallSim {
-    /// Starts a new run on flat land. Returns an empty text, or what went wrong.
-    #[func]
-    fn start(&mut self, seed: i64) -> GString {
-        let started =
-            read_rules().and_then(|rules| Sim::new(seed.cast_unsigned(), rules, Region::flat()));
+    fn start_on(&mut self, seed: i64, land: Land) -> GString {
+        let seed = seed.cast_unsigned();
+        let started = read_rules().and_then(|rules| Sim::new(seed, rules, land.region(seed)));
         match started {
             Ok(sim) => {
                 self.sim = Some(sim);
+                self.land = land;
                 GString::new()
             }
             Err(why) => {
@@ -48,6 +48,29 @@ impl SlagfallSim {
                 GString::from(&why)
             }
         }
+    }
+}
+
+#[godot_api]
+impl SlagfallSim {
+    /// Starts a new run on flat land. Returns an empty text, or what went wrong.
+    #[func]
+    fn start(&mut self, seed: i64) -> GString {
+        self.start_on(seed, Land::Flat)
+    }
+
+    /// The same as `start`, but on land made from the seed.
+    #[func]
+    fn start_on_land(&mut self, seed: i64) -> GString {
+        self.start_on(seed, Land::Generated)
+    }
+
+    /// The land of this run, which never changes. `crates/sim/FORMATS.md` lists its fields.
+    #[func]
+    fn region(&self) -> VarDictionary {
+        self.sim
+            .as_ref()
+            .map_or_else(VarDictionary::new, |sim| land(sim.region()))
     }
 
     /// Keeps the run in one file, such as `user://run.save`. Returns an empty text, or what went
@@ -57,17 +80,21 @@ impl SlagfallSim {
         let Some(sim) = &self.sim else {
             return GString::from("nothing is running");
         };
-        problem(save_file::write(&on_disk(&path), &sim.save(BUILD)))
+        problem(save_file::write(
+            &on_disk(&path),
+            &sim.save(BUILD, self.land),
+        ))
     }
 
     /// Goes on with the run in that file, from the step where it was saved. Returns an empty text,
     /// or `no_save`, `other_version` or `damaged`, and then leaves the current run alone.
     #[func]
     fn load_run(&mut self, path: GString) -> GString {
-        let load = |text: &str| Sim::load(text, BUILD, Region::flat());
+        let load = |text: &str| Sim::load(text, BUILD);
         let reason = match save_file::read(&on_disk(&path), load) {
-            Some(Ok(sim)) => {
+            Some(Ok((sim, land))) => {
                 self.sim = Some(sim);
+                self.land = land;
                 ""
             }
             Some(Err(why)) => {
@@ -151,6 +178,24 @@ fn on_disk(path: &GString) -> PathBuf {
 fn problem(result: std::io::Result<()>) -> GString {
     let text = result.err().map(|why| why.to_string());
     GString::from(&text.unwrap_or_default())
+}
+
+/// Packed, because there are 4096 tiles.
+fn land(region: &Region) -> VarDictionary {
+    let heights: PackedInt32Array = region
+        .heights()
+        .iter()
+        .map(|&height| height.into())
+        .collect();
+    let ground: PackedByteArray = region.ground().iter().map(|&ground| ground as u8).collect();
+    let fall_risk = PackedByteArray::from(region.fall_risk());
+    vdict! {
+        "size" => REGION_SIZE as i64,
+        "generator_version" => GENERATOR_VERSION,
+        "heights" => &heights,
+        "ground" => &ground,
+        "fall_risk" => &fall_risk,
+    }
 }
 
 fn to_dictionaries(events: &[Event]) -> Array<VarDictionary> {
