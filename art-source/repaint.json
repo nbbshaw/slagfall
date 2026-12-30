@@ -13,12 +13,32 @@
     },
     "glow": ["LAMP"]
   },
-  "kenney/slag.glb": {
+  "kenney/slag_heat_0.glb": {
+    "source": "Models/GLTF format/meteor_detailed.glb",
+    "scale": 2.4,
+    "colours": { "#fdc8b2": "ASH_DARK" },
+    "top": "RUST"
+  },
+  "kenney/slag_heat_1.glb": {
+    "source": "Models/GLTF format/meteor_detailed.glb",
+    "scale": 2.4,
+    "colours": { "#fdc8b2": "ASH_DARK" },
+    "top": "SLAG_DULL",
+    "glow": ["SLAG_DULL"]
+  },
+  "kenney/slag_heat_2.glb": {
     "source": "Models/GLTF format/meteor_detailed.glb",
     "scale": 2.4,
     "colours": { "#fdc8b2": "ASH_DARK" },
     "top": "SLAG",
     "glow": ["SLAG"]
+  },
+  "kenney/slag_heat_3.glb": {
+    "source": "Models/GLTF format/meteor_detailed.glb",
+    "scale": 2.4,
+    "colours": { "#fdc8b2": "ASH_DARK" },
+    "top": "SLAG_CORE",
+    "glow": ["SLAG_CORE"]
   },
   "quaternius/walker.glb": {
     "source": "glTF/Enemy_QuadShell.gltf",
