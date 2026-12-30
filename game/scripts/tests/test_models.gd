@@ -22,7 +22,7 @@ func test_models() -> void:
 	_sim.send({"type": "move_crew", "crew": 1, "x": 16000, "y": 9500})
 	_sim.advanced.emit(sim.steps)
 	_check(absf(model.rotation.y - PI / 2.0) < 0.01, "a crew faces the way it goes")
-	_check(is_zero_approx(crew._body.rotation.y), "its label does not turn with it")
+	_check(is_zero_approx(crew.body.rotation.y), "its label does not turn with it")
 	Motion.reduced = false
 	_sim.send({"type": "move_crew", "crew": 1, "x": 0, "y": 9500})
 	_sim.advanced.emit(sim.steps)

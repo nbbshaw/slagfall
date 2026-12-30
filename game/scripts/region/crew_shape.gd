@@ -6,11 +6,12 @@ extends Node3D
 const HEIGHT := 0.35
 
 var ring := Shapes.shape(Shapes.ring_mesh(3.0, 3.8), Palette.LAMP)
+## The part that moves.
+var body := Node3D.new()
 
 var _from := Vector3.ZERO
 var _to := Vector3.ZERO
 var _target := Vector3.ZERO
-var _body := Node3D.new()
 ## The plain shape or the finished model, by Looks.models. The other is null.
 var _figure: MeshInstance3D
 var _model: CrewModel
@@ -23,13 +24,13 @@ func _init(crew: Dictionary) -> void:
 	_from = _to
 	if Looks.models:
 		_model = CrewModel.new()
-		_body.add_child(_model)
+		body.add_child(_model)
 	else:
 		_figure = _plain_figure()
-		_body.add_child(_figure)
-	_body.add_child(MapLabel.new(str(crew.id), 9.0))
-	_body.add_child(ring)
-	add_child(_body)
+		body.add_child(_figure)
+	body.add_child(MapLabel.new(str(crew.id), 9.0))
+	body.add_child(ring)
+	add_child(body)
 	add_child(_path)
 	add_child(_goal)
 
@@ -57,15 +58,15 @@ func update(crew: Dictionary, moved: bool) -> void:
 
 
 func draw(part_step: float) -> void:
-	_body.position = _from.lerp(_to, part_step)
-	var way := _target - _body.position
+	body.position = _from.lerp(_to, part_step)
+	var way := _target - body.position
 	var travelling := way.length() > 0.1
 	_path.visible = travelling
 	_goal.visible = travelling
 	if travelling:
 		if _model != null:
 			_model.face(way)
-		_path.position = _body.position + way / 2.0 + Vector3.UP * HEIGHT
+		_path.position = body.position + way / 2.0 + Vector3.UP * HEIGHT
 		_path.rotation.y = atan2(way.x, way.z)
 		_path.scale = Vector3(0.5, 0.05, way.length())
 		_goal.position = _target + Vector3.UP * HEIGHT
