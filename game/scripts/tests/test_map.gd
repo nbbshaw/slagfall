@@ -266,3 +266,31 @@ func test_the_closest_view_is_above_a_shield() -> void:
 	_camera.zoom_at(tree.root.get_visible_rect().get_center(), 0.01)
 	_check(_camera.position.y > view._shields[1].radius + 1.0, "the camera is not in the dome")
 	_camera.go_to(Ground.to_world(8192, 8192))
+
+
+## Labels keep their places without another search while nothing changes, and move when it does.
+func test_places_are_found_again_after_a_change() -> void:
+	var sim := _new_paused_run()
+	sim.state.zones.append({"zone": 1, "x": 8192, "y": 8192, "radius": 500, "likely_size": 2, "blast_radius": 900})
+	_camera.go_to(Ground.to_world(8192, 8192))
+	_sim.advanced.emit(sim.steps)
+	view.draw(0.0)
+	var words: MapLabel = view._zones[1].get_child(0)
+	var found := MapLabel._last_spread
+	view.draw(0.0)
+	_check(is_same(MapLabel._last_spread, found), "nothing changed, so nothing is searched")
+	words.offset += Vector2(500, 0)
+	view.draw(0.0)
+	_check(words.offset == words.home or words.offset.x < 500.0, "a label that was moved goes back")
+	for change: Array in [
+		["the camera", func() -> void: _camera.position.x += 5.0],
+		["the words", func() -> void: words.text += " and more"],
+		["the covered parts", func() -> void: view.covered = func() -> Array[Rect2]: return [Rect2(0, 0, 9, 9)]],
+		["the text size", func() -> void: words.pixel_size *= 1.5],
+		["what is shown", func() -> void: view._pad_label.hide()],
+	]:
+		found = MapLabel._last_spread
+		change[1].call()
+		view.draw(0.0)
+		_check(not is_same(MapLabel._last_spread, found), "%s changed, so places are found again" % change[0])
+	view.covered = hud.covers
