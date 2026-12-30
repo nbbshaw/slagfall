@@ -126,6 +126,9 @@ jobs:
       - name: Start the game
         if: matrix.start
         run: python3 builds/smoke_test.py "${{ matrix.expected }}" "game-build/${{ matrix.start }}"
+      - name: Test the simulation and planet code on this system
+        if: matrix.start
+        run: cargo test --release --locked -p slagfall-sim -p slagfall-planet
       - name: Allow hardware acceleration for the emulator
         if: ${{ !matrix.start }}
         run: |
