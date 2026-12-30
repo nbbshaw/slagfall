@@ -120,13 +120,14 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	_show_crews(snapshot.crews)
 
 
-## A crew that is down can only be treated, so the other orders make way for that.
-func show_choice(crew: int, crew_down: bool, shield: int, building: bool) -> void:
+## A crew that is down can only be treated, and only at times. New shield comes first, so
+## that it stays in place whatever is chosen.
+func show_choice(crew: int, crew_down: bool, can_be_treated: bool, shield: int, building: bool) -> void:
 	for button: Button in _crews.get_children():
 		button.set_pressed_no_signal(button.get_meta("crew") == crew)
 	_build_shield.set_pressed_no_signal(building)
 	_cancel.visible = shield != 0 or building
-	_treat.visible = crew_down
+	_treat.visible = can_be_treated
 	for order: Button in [_shelter, _repair_pad, _repair_shield]:
 		order.visible = crew != 0 and not crew_down
 

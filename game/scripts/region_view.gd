@@ -153,12 +153,13 @@ func _new_pile(pile: Dictionary) -> MeshInstance3D:
 	return drawn
 
 
-## Hot slag glows and says how much rare metal is left. Its colour drops a step each time it cools.
+## Hot slag glows and says how much rare metal is left, and other metal how much there is. Its colour drops a step each time it cools.
 func _show_pile(pile: Dictionary) -> void:
 	var drawn := _piles[pile.id]
 	var material: StandardMaterial3D = (drawn.mesh as PrimitiveMesh).material
 	material.albedo_color = HEAT_COLOURS[clampi(pile.heat, 0, 3)]
-	(drawn.get_child(0) as MapLabel).text = "%d rare" % pile.rare_metal if pile.rare_metal > 0 else ""
+	(drawn.get_child(0) as MapLabel).text = (
+			"%d rare" % pile.rare_metal if pile.rare_metal > 0 else "%d metal" % pile.metal)
 
 
 func _new_zone(zone: Dictionary) -> Node3D:

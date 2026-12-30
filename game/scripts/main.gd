@@ -31,6 +31,8 @@ const FINISHED: Dictionary[String, String] = {
 var _report := FallReport.new()
 var _crew_names := {}
 var _run_over := false
+## Names of the crews that wait for treatment as calm begins.
+var _awaiting: Array[String] = []
 
 
 func _ready() -> void:
@@ -76,6 +78,8 @@ func _on_started(_run_seed: int) -> void:
 	_ground.unmark()
 	_ground.resize(_sim.snapshot().map_size)
 	_camera.bounds = Rect2(Vector2.ZERO, _ground.size_in_metres())
+	var pad: Dictionary = _sim.snapshot().pad
+	_camera.go_to(Ground.to_world(pad.x, pad.y))
 	_region.clear()
 	_orders.clear()
 	_hud.show_new_run()
@@ -138,8 +142,8 @@ func _show_snapshot() -> void:
 
 func _on_choice_changed() -> void:
 	_region.choose(_orders.chosen_crew(), _orders.chosen_shield())
-	_hud.show_choice(_orders.chosen_crew(), _orders.chosen_crew_is_down(), _orders.chosen_shield(),
-			_orders.choice == Orders.Choice.NEW_SHIELD)
+	_hud.show_choice(_orders.chosen_crew(), _orders.chosen_crew_is_down(),
+			_orders.chosen_crew_can_be_treated(), _orders.chosen_shield(), _orders.choice == Orders.Choice.NEW_SHIELD)
 
 
 func _on_event(event: Dictionary) -> void:
@@ -149,8 +153,11 @@ func _on_event(event: Dictionary) -> void:
 		"order_refused":
 			_hud.show_notice(REFUSED.get(event.reason, "That order could not be carried out."))
 		"crew_awaits_treatment":
-			_hud.show_notice("%s is down. Choose it to treat it for %d rare metal."
-					% [_crew_names.get(event.crew, "A crew"), event.rare_metal_cost])
+			_awaiting.append(_crew_names.get(event.crew, "A crew"))
+			var who := "%s is down. Choose it to treat it for %d rare metal."
+			if _awaiting.size() > 1:
+				who = "%s are down. Choose one to treat it for %d rare metal."
+			_hud.show_notice(who % [" and ".join(_awaiting), event.rare_metal_cost])
 		"crew_finished":
 			if event.reason in FINISHED:
 				_hud.show_notice(FINISHED[event.reason] % _crew_names.get(event.crew, "A crew"))
@@ -162,6 +169,8 @@ func _on_event(event: Dictionary) -> void:
 
 func _on_phase_started(event: Dictionary) -> void:
 	match event.phase:
+		"calm":
+			_awaiting.clear()
 		"warning":
 			_report.start_fall(event.fall)
 			_hud.hide_report()

@@ -134,6 +134,9 @@ func _test_run_controls() -> void:
 	_sim.make_sim = func() -> Object: return FakeSim.new()
 	await _tap(_centre("%Start"))
 	_check(_sim.is_running() and not _sim.paused, "touching Start starts a run")
+	_camera.look_at_ground(Vector3.ZERO)
+	_sim.start(1)
+	_check(_camera.ground_at(Vector2(640, 360)).distance_to(Vector3(128, 0, 128)) < 0.1, "a new run looks at the pad")
 	_check(not _hud("%Notice").visible, "starting takes away the last notice")
 	await _tap(_centre("%Pause"))
 	_check(_sim.paused, "touching Pause pauses once")
@@ -238,6 +241,17 @@ func _test_shield_orders() -> void:
 	await process_frame
 	await _tap(_centre("%BuildShield"))
 	_check(_pressed("%BuildShield"), "the shield button waits for a place")
+	await _tap(_centre("%BuildShield"))
+	orders.toggle_crew(1)
+	for frame in 2:
+		await process_frame
+	var place := _centre("%BuildShield")
+	await _tap(place)
+	for frame in 2:
+		await process_frame
+	await _tap(place)
+	_check(orders.choice == Orders.Choice.NOTHING, "a second tap in the same place puts the shield away")
+	await _tap(place)
 	await _tap(_on_screen(8192, 8192))
 	_check(sim.command.type == "build_shield", "the next tap builds, even on the pad")
 	_check(not _pressed("%BuildShield"), "one press builds one shield")
@@ -308,7 +322,7 @@ func _test_treatment() -> void:
 	_check(not _hud("%Treat").visible and _hud("%Shelter").visible, "a healthy crew takes orders")
 	sim.state.crews[0].health = 0
 	_sim.advanced.emit(sim.steps)
-	_check(_hud("%Treat").visible and not _hud("%Shelter").visible, "a crew that is down can only be treated")
+	_check(not _hud("%Treat").visible and not _hud("%Shelter").visible, "a crew that is down takes no orders")
 	orders.clear()
 	orders.toggle_crew(1)
 	_check("once it is calm" in _text("%Notice"), "it says when treatment must wait")
@@ -316,6 +330,12 @@ func _test_treatment() -> void:
 	_sim.advanced.emit(sim.steps)
 	_sim.event_received.emit({"type": "crew_awaits_treatment", "step": 1, "crew": 1, "x": 0, "y": 0, "rare_metal_cost": 5})
 	_check("Anvil is down" in _text("%Notice") and "5 rare" in _text("%Notice"), "calm says who needs treatment, and the price")
+	_sim.event_received.emit({"type": "crew_awaits_treatment", "step": 1, "crew": 2, "x": 0, "y": 0, "rare_metal_cost": 5})
+	_check("Anvil and Bellows are down" in _text("%Notice"), "it names every crew that is down")
+	_sim.event_received.emit({"type": "phase_started", "step": 1, "phase": "calm", "fall": 2, "ends_at_step": 9})
+	_sim.event_received.emit({"type": "crew_awaits_treatment", "step": 1, "crew": 2, "x": 0, "y": 0, "rare_metal_cost": 5})
+	_check("Bellows is down" in _text("%Notice"), "the next calm starts a new list")
+	_check(_hud("%Treat").visible, "a crew that can be treated has a button for it")
 	_check("5 rare" in _text("%Treat"), "the button shows the price")
 	await process_frame
 	await _tap(_centre("%Treat"))
@@ -323,6 +343,11 @@ func _test_treatment() -> void:
 	sim.refusal = "not_enough_rare_metal"
 	await _tap(_centre("%Treat"))
 	_check("Not enough rare metal" in _text("%Notice"), "a refused treatment says why")
+	sim.state.outcome = "survived"
+	_sim.advanced.emit(sim.steps)
+	orders.clear()
+	orders.toggle_crew(1)
+	_check("run is over" in _text("%Notice"), "a finished run promises no treatment")
 	_reached_end = true
 
 

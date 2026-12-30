@@ -12,6 +12,7 @@ const MOUSE := -1
 const PITCH := deg_to_rad(-55.0)
 const MIN_DISTANCE := 40.0
 const MAX_DISTANCE := 360.0
+const START_DISTANCE := 180.0
 const WHEEL_ZOOM := 0.88
 const KEY_ZOOM_PER_SECOND := 2.5
 ## Screens crossed per second, roughly, at any zoom.
@@ -26,7 +27,7 @@ var bounds := Rect2(0, 0, 256, 256):
 		look_at_ground(_target)
 
 var _target := Vector3.ZERO
-var _distance := 180.0
+var _distance := START_DISTANCE
 ## Pointers that are down, by touch index, with their last screen position.
 var _pointers: Dictionary[int, Vector2] = {}
 var _press_position := Vector2.ZERO
@@ -48,6 +49,12 @@ func look_at_ground(point: Vector3) -> void:
 	)
 	var turn := Basis(Vector3.RIGHT, PITCH)
 	transform = Transform3D(turn, _target + turn.z * _distance)
+
+
+## Centres the view on a point and goes back to the usual distance.
+func go_to(point: Vector3) -> void:
+	_distance = START_DISTANCE
+	look_at_ground(point)
 
 
 ## The point on the ground under a screen position.
