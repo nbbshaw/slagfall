@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bcjrndorb73vp"
-path="res://.godot/imported/road_end.glb-f230479f83c69f216a09965667b0d50d.scn"
+uid="uid://cn3muntfqka5e"
+path="res://.godot/imported/road_arm.glb-8f7f08a054dc7b42f5da419b81cedcfd.scn"
 
 [deps]
 
-source_file="res://art/supply/road_end.glb"
-dest_files=["res://.godot/imported/road_end.glb-f230479f83c69f216a09965667b0d50d.scn"]
+source_file="res://art/supply/road_arm.glb"
+dest_files=["res://.godot/imported/road_arm.glb-8f7f08a054dc7b42f5da419b81cedcfd.scn"]
 
 [params]
 

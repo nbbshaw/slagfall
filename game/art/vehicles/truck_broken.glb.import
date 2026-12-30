@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://7x4wis3fd6f3"
-path="res://.godot/imported/road_corner.glb-b32685f85336cf565e1e844801982fb3.scn"
+uid="uid://c2xdce6j1g3x6"
+path="res://.godot/imported/truck_broken.glb-65a8f7a332325684cf71d9d383aa6cdf.scn"
 
 [deps]
 
-source_file="res://art/supply/road_corner.glb"
-dest_files=["res://.godot/imported/road_corner.glb-b32685f85336cf565e1e844801982fb3.scn"]
+source_file="res://art/vehicles/truck_broken.glb"
+dest_files=["res://.godot/imported/truck_broken.glb-65a8f7a332325684cf71d9d383aa6cdf.scn"]
 
 [params]
 

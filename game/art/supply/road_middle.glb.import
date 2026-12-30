@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://c8de6bqproaha"
-path="res://.godot/imported/road_crossing.glb-25e5b0827a148e3ba10695d6e17d3e17.scn"
+uid="uid://bnq1a3ulfke55"
+path="res://.godot/imported/road_middle.glb-5602170e3093ad5c418af7f539e1a922.scn"
 
 [deps]
 
-source_file="res://art/supply/road_crossing.glb"
-dest_files=["res://.godot/imported/road_crossing.glb-25e5b0827a148e3ba10695d6e17d3e17.scn"]
+source_file="res://art/supply/road_middle.glb"
+dest_files=["res://.godot/imported/road_middle.glb-5602170e3093ad5c418af7f539e1a922.scn"]
 
 [params]
 

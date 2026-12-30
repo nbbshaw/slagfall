@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bd2lfkhqopnil"
-path="res://.godot/imported/road_t.glb-96cb0501af6f260cd3cf5eb75c4afa92.scn"
+uid="uid://yo85d1bkc8pc"
+path="res://.godot/imported/belt_over_road.glb-bd3559f8fcb4ea35af97317851ce904e.scn"
 
 [deps]
 
-source_file="res://art/supply/road_t.glb"
-dest_files=["res://.godot/imported/road_t.glb-96cb0501af6f260cd3cf5eb75c4afa92.scn"]
+source_file="res://art/supply/belt_over_road.glb"
+dest_files=["res://.godot/imported/belt_over_road.glb-bd3559f8fcb4ea35af97317851ce904e.scn"]
 
 [params]
 

@@ -3,8 +3,10 @@
 A piece faces the front, -Y here and +Z in the game. Things come in at the back edge and go out at the front edge,
 unless its text says otherwise. On sloping land the game shears each piece to fit its tile. Left and right are those of somebody who walks along with the load, so left is +X.
 
-At every tile edge a belt, a pipe or a road has one fixed outline: RAILS, TRENCH or ROAD. Any two pieces of one kind
-therefore meet without a gap or a step. Pipes and roads have no arrows, so one corner turned round fits every bend.
+At every tile edge a belt or a pipe has one fixed outline: RAILS or TRENCH. Any two pieces of one kind
+therefore meet without a gap or a step. Pipes have no arrows, so one corner turned round fits every bend.
+
+Roads run to all 8 tiles around, so the game puts each road tile together from a middle and arms.
 """
 
 import math
@@ -29,11 +31,9 @@ BANK = 0.7
 PIPE = [(0.4, FILL), (0.24, 0.5), (-0.24, 0.5), (-0.4, FILL)]
 TRENCH = [(0.85, -1.0), (BANK, FILL), *PIPE, (-BANK, FILL), (-0.85, -1.0)]
 TRENCH_PAINT = ["ASH_DARK", "ASH_DARK", "HULL", "HULL", "HULL", "ASH_DARK", "ASH_DARK"]
-# A road is a dark bed with pale plates on it. Its joints hide the seams between tiles.
-ROAD = 1.7
-LOW, HIGH, SKIRT = 0.08, 0.14, -1.2
-PLATE = 1.35
-JOINT = 0.09
+# Every road tile has a round middle, and an arm to each of its 8 neighbours that has a road.
+ROAD = 1.35
+HIGH, SKIRT = 0.2, -1.2
 
 Spot = tuple[float, float, float]
 Step = tuple[Spot, tuple[float, float]]
@@ -296,90 +296,74 @@ def pipe_broken() -> Model:
     return m
 
 
-def road_bed(m: Model, outline: list[tuple[float, float]], top: float = LOW, colour: str = "HULL") -> None:
-    m.slab(outline, top - SKIRT, (0, 0, SKIRT), colour, along="z")
+def slabs(m: Model, outline: list[tuple[float, float]], inner: list[tuple[float, float]], high: float) -> None:
+    """A piece of road: a pale bed that goes into the ground, and a dark slab on it that leaves a thin edge."""
+    m.slab(outline, high - 0.05 - SKIRT, (0, 0, SKIRT), "HULL", along="z")
+    m.slab(inner, 0.08, (0, 0, high - 0.08), "HULL_DARK", along="z")
 
 
-def plate(m: Model, width: float, length: float, x: float, y: float) -> None:
-    m.box((width, length, HIGH - LOW + 0.03), (x, y, LOW - 0.03), "HULL_DARK")
+def eight(size: float) -> list[tuple[float, float]]:
+    """An octagon with a flat side towards each of the 8 tiles around. `size` is from its middle to a side."""
+    far = size / math.cos(math.pi / 8)
+    return [(far * math.cos(a), far * math.sin(a)) for a in ((step + 0.5) * math.pi / 4 for step in range(8))]
 
 
-def junction(m: Model, sides: tuple[int, ...]) -> None:
-    """The bed and the one big plate of a junction. `sides` says which sides are open, besides the back and the front: 1 for left, -1 for right."""
-    bed, top = [], []
-    for side in (1, -1):
-        far = EDGE - JOINT
-        if side in sides:
-            bed += [(side * ROAD, -side * EDGE), (side * EDGE, -side * ROAD), (side * EDGE, side * ROAD), (side * ROAD, side * EDGE)]
-            top += [(side * PLATE, -side * far), (side * PLATE, -side * PLATE), (side * far, -side * PLATE),
-                    (side * far, side * PLATE), (side * PLATE, side * PLATE), (side * PLATE, side * far)]
-        else:
-            bed += [(side * ROAD, -side * EDGE), (side * ROAD, side * EDGE)]
-            top += [(side * PLATE, -side * far), (side * PLATE, side * far)]
-    road_bed(m, bed)
-    m.slab(top, HIGH - LOW + 0.03, (0, 0, LOW - 0.03), "HULL_DARK", along="z")
-
-
-def road_straight() -> Model:
-    """Joins the back and front edges. Wide, flat, dark plates, with a thin pale edge and a joint across every 2 m."""
-    m = Model("road_straight", "supply", 100)
-    road_bed(m, [(ROAD, -EDGE), (ROAD, EDGE), (-ROAD, EDGE), (-ROAD, -EDGE)])
-    for y in (-1, 1):
-        plate(m, 2 * PLATE, EDGE - 2 * JOINT, 0, y)
+def road_middle() -> Model:
+    """The middle of every road tile. The game adds an arm for each neighbour that has a road."""
+    m = Model("road_middle", "supply", 100)
+    slabs(m, eight(ROAD), eight(ROAD - 0.18), HIGH)
     return m
 
 
-def road_corner() -> Model:
-    """Joins the back edge and the left edge (+X). Turned round, it fits every bend."""
-    m = Model("road_corner", "supply", 100)
-    sweep(m, bend(1), [(ROAD, SKIRT), (ROAD, LOW), (-ROAD, LOW), (-ROAD, SKIRT)], "HULL", first="HULL", last="HULL")
-    gap = math.degrees(JOINT / EDGE)
-    for start in (0, 45):
-        path = bend(1, start=start + gap, end=start + 45 - gap, parts=2)
-        sweep(m, path, [(PLATE, LOW - 0.03), (PLATE, HIGH), (-PLATE, HIGH), (-PLATE, LOW - 0.03)], "HULL_DARK", first="HULL_DARK", last="HULL_DARK")
+def arm(name: str, reach: float, high: float) -> Model:
+    """From under the middle to the front, `reach` metres away. It is a little lower than the middle, so that no two faces fight."""
+    m = Model(name, "supply", 100)
+    side = ROAD * math.tan(math.pi / 8) + 0.55
+    near = -ROAD + 0.35
+    slabs(m, [(-side, near), (-side, -reach), (side, -reach), (side, near)],
+          [(0.18 - side, near), (0.18 - side, 0.06 - reach), (side - 0.18, 0.06 - reach), (side - 0.18, near)], high)
     return m
 
 
-def road_t() -> Model:
-    """Joins the back, front and left (+X) edges with one big plate."""
-    m = Model("road_t", "supply", 100)
-    junction(m, (1,))
-    return m
+def road_arm() -> Model:
+    """Joins the middle to the front edge."""
+    return arm("road_arm", EDGE, HIGH - 0.04)
 
 
-def road_crossing() -> Model:
-    """Joins all four edges with one big plate."""
-    m = Model("road_crossing", "supply", 100)
-    junction(m, (1, -1))
-    return m
-
-
-def road_end() -> Model:
-    """In at the back edge. The road stops short of the front edge, between two low, rust-coloured kerbs."""
-    m = Model("road_end", "supply", 100)
-    road_bed(m, [(ROAD, EDGE), (-ROAD, EDGE), (-ROAD, -1.0), (-1.0, -1.7), (1.0, -1.7), (ROAD, -1.0)])
-    plate(m, 2 * PLATE, EDGE - 2 * JOINT, 0, 1)
-    m.slab([(PLATE, -JOINT), (-PLATE, -JOINT), (-PLATE, -0.85), (-0.85, -1.35), (0.85, -1.35), (PLATE, -0.85)],
-           HIGH - LOW + 0.03, (0, 0, LOW - 0.03), "HULL_DARK", along="z")
-    for side in (-1, 1):
-        m.box((0.3, 2.2, 1.75), (side * 1.85, -0.85, SKIRT), "RUST")
-    return m
+def road_arm_corner() -> Model:
+    """Joins the middle to a corner of the tile. It is drawn towards the front, so turn it by 45 degrees and quarter turns."""
+    return arm("road_arm_corner", EDGE * math.sqrt(2), HIGH - 0.08)
 
 
 def road_broken() -> Model:
-    """Joins the back and front edges, with a black crater between. The plates at its rim are cracked and stand up."""
+    """The middle of a tile with a hole in it. It fits every direction: a black crater with slabs that stand up round it."""
     m = Model("road_broken", "supply", 100)
-    m.drum(1.75, 1.24, (0.1, 0, SKIRT), "ASH_DARK", sides=7)
-    road_bed(m, [(ROAD, EDGE), (-ROAD, EDGE), (-ROAD, 0.75), (-0.5, 1.35), (0.4, 0.95), (ROAD, 1.45)])
-    road_bed(m, [(-ROAD, -EDGE), (ROAD, -EDGE), (ROAD, -0.8), (0.7, -1.35), (-0.5, -0.95), (-ROAD, -1.4)])
+    m.drum(ROAD + 0.1, HIGH + 0.02 - SKIRT, (0, 0, SKIRT), "ASH_DARK", sides=8, turn=22.5)
+    for turn, out, size in ((15, 1.35, 1.2), (140, 1.3, 1.35), (255, 1.4, 1.1)):
+        x, y = out * math.cos(math.radians(turn)), out * math.sin(math.radians(turn))
+        m.slab([(-0.6, -0.1), (0.5, 0.55), (0.42, 0.7), (-0.68, 0.05)], size, (x, y, 0), "HULL", top="HULL_DARK", turn=turn + 90)
+    m.rubble([(0.1, 0.1, 0.8)], "HULL_DARK")
+    return m
+
+
+def belt_over_road() -> Model:
+    """A straight belt under a flat deck with a ramp on each side, so that crews and trucks can pass over it.
+
+    It stands on a road tile. The belt runs from the back to the front, and the road may run any way.
+    """
+    m = Model("belt_over_road", "supply", 180)
+    sweep(m, ahead((EDGE, 0), (-EDGE, 0)), RAILS, RAIL_PAINT, first="HULL_DARK", last="HULL_DARK")
+    deck = [(-EDGE, 0.0), (EDGE, 0.0), (EDGE, 0.16), (1.2, 1.3), (-1.2, 1.3), (-EDGE, 0.16)]
+    for y in (-0.62, 0.62):
+        m.slab(deck, 1.0, (0, y, 0), "HULL", along="y", top="HULL_DARK")
     for side in (-1, 1):
-        plate(m, 2 * PLATE, 0.3, 0, side * (EDGE - JOINT - 0.15))
-        # A plate that the blast has tipped up, with its broken edge over the crater.
-        m.slab([(0.95, 0.06), (0.25, 0.75), (0.1, 0.65), (0.75, 0.0)], 1.3, (side * 0.7, 0, 0), "HULL_DARK", turn=90 - side * 90 + 14)
+        m.box((2.2, 0.16, 0.24), (0, side * 1.2, 1.22), "RUST")
+    for y in (1.62, -1.55):
+        arrow(m, (0, y, 0), (0, -1), size=0.6)
     return m
 
 
 MODELS = [belt_straight, belt_corner_left, belt_corner_right, belt_crossing, belt_end,
           belt_broken, belt_corner_left_broken, belt_corner_right_broken, belt_crossing_low_broken, belt_crossing_high_broken,
           pipe_straight, pipe_corner, pipe_crossing, pipe_end, pipe_broken,
-          road_straight, road_corner, road_t, road_crossing, road_end, road_broken]
+          belt_over_road, road_middle, road_arm, road_arm_corner, road_broken]
