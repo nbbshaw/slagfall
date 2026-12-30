@@ -11,11 +11,11 @@ signal crew_replied(crew: int, text: String)
 const REPLY_TIME := 3.0
 ## How far above a crew its reply is, in the label's own pixels, to clear the crew's number.
 const REPLY_GAP := 70.0
-## These lines go above the facts of a report. The others go below.
-const ABOVE: Array[String] = ["run_opened", "first_report"]
 
-@export var above_report: Label
-@export var below_report: Label
+## Where the lines go. Set these before `watch`.
+var opening: Label
+var above_report: Label
+var below_report: Label
 
 ## Gives the moving node of a crew by its id, or null. Replies hang from it.
 var crew_node := Callable()
@@ -26,24 +26,23 @@ var _moments := StoryMoments.new()
 var _crew_names: Dictionary[int, String] = {}
 ## The line in each label, kept so that it can change with the language.
 var _shown: Dictionary[Label, Dictionary] = {}
-var _opening := false
 ## The one reply on the map. Only one crew talks at a time, so that replies never overlap.
 var _reply_label: MapLabel
 
 
 ## Starts listening to a run. Tests pass their own `lines`.
 func watch(sim: SimLink, lines := StoryLines.from_file()) -> void:
-	for label in [above_report, below_report]:
+	for label: Label in [opening, above_report, below_report]:
 		_show(label, {})
 	if not lines.enabled:
 		return
 	_sim = sim
 	_lines = lines
 	StoryLines.load_words()
-	for label in [above_report, below_report]:
+	for label: Label in [opening, above_report, below_report]:
 		if label != null:
 			label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-			label.accessibility_live = DisplayServer.LIVE_POLITE
+			label.accessibility_live = AccessibilityServer.LIVE_POLITE
 	sim.started.connect(_on_started)
 	sim.event_received.connect(_on_event)
 	sim.pace_changed.connect(_on_pace_changed)
@@ -62,7 +61,6 @@ func _on_started(_run_seed: int) -> void:
 	_lines.start_run()
 	_moments.start_run(_sim.steps_per_second())
 	_say(_moments.opening())
-	_opening = true
 
 
 func _on_event(event: Dictionary) -> void:
@@ -70,9 +68,9 @@ func _on_event(event: Dictionary) -> void:
 	var crew_name := _name_of(crew) if crew != 0 else ""
 	if event.type == "phase_started" and event.phase == "warning":
 		_clear()
-	elif event.type == "crew_ordered" and _opening:
+	elif event.type == "crew_ordered":
 		# The opening line makes way as soon as the player gets to work.
-		_clear()
+		_show(opening, {})
 	_say(_moments.for_tally(event, crew_name))
 	if crew != 0:
 		var moments := _moments.for_crew(event, crew_name)
@@ -93,13 +91,18 @@ func _say(moments: Array[Dictionary]) -> void:
 	if line.is_empty():
 		return
 	_clear()
-	_show(above_report if moments[0].event in ABOVE else below_report, line)
+	match moments[0].event:
+		"run_opened":
+			_show(opening, line)
+		"first_report":
+			_show(above_report, line)
+		_:
+			_show(below_report, line)
 
 
 func _clear() -> void:
-	_opening = false
-	_show(above_report, {})
-	_show(below_report, {})
+	for label: Label in [opening, above_report, below_report]:
+		_show(label, {})
 
 
 func _show(label: Label, line: Dictionary) -> void:
@@ -121,6 +124,9 @@ func _reply(crew: int, line: Dictionary) -> void:
 	_remove_reply()
 	var label := MapLabel.new(text, 9.0)
 	label.offset.y = REPLY_GAP
+	# In front of other words on the map.
+	label.render_priority = 2
+	label.outline_render_priority = 1
 	var timer := Timer.new()
 	timer.one_shot = true
 	timer.autostart = true

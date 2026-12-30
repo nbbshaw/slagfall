@@ -46,7 +46,7 @@ func _test_shared_limit() -> void:
 
 func _test_reduced_motion() -> void:
 	var effects := _new_effects()
-	effects.reduced_motion = true
+	Motion.reduced = true
 	effects.land(HERE, 3, 24.0)
 	effects.stop(HERE, 3, HERE, 16.0)
 	effects.show_piles([_pile(3)])
@@ -55,6 +55,7 @@ func _test_reduced_motion() -> void:
 	_check(effects.find_children("*", "CPUParticles3D", true, false).is_empty(), "and nothing that flies")
 	_check(_find(effects, &"ring").scale.x == 24.0, "its ring stands at the full blast radius")
 	_check(_count(effects, [&"puff"]) == 1, "and it has a still puff")
+	Motion.reduced = false
 	effects.free()
 
 
@@ -110,13 +111,14 @@ func _test_craters() -> void:
 func _test_nothing_lingers() -> void:
 	for reduced: bool in [false, true]:
 		var effects := _new_effects()
-		effects.reduced_motion = reduced
+		Motion.reduced = reduced
 		effects.land(HERE, 3, 24.0)
 		effects.stop(HERE, 3, HERE, 16.0)
 		await create_timer(2.0).timeout
 		await process_frame
 		_check(effects._impacts.get_child_count() == 0, "everything but the crater is gone in 2 seconds")
 		effects.free()
+	Motion.reduced = false
 
 
 func _new_effects() -> SlagEffects:

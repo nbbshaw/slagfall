@@ -8,6 +8,9 @@ signal notice_changed(notice: Control)
 ## How long a short message stays, in seconds.
 const NOTICE_TIME := 5.0
 
+## Where the story reader greets the player as a run opens. Hidden while the story is off.
+@onready var story_opening: Label = %StoryOpening
+
 @onready var _phase: Label = %Phase
 @onready var _stores: Label = %Stores
 @onready var _status: Label = %Status
