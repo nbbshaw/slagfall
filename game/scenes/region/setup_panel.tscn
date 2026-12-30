@@ -7,6 +7,14 @@
 mouse_filter = 2
 script = ExtResource("setup_panel")
 
+[node name="Continue" type="Button" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+custom_minimum_size = Vector2(72, 48)
+focus_mode = 2
+text = "screen.setup.continue"
+
 [node name="SeedLabel" type="Label" parent="."]
 layout_mode = 2
 text = "screen.setup.seed"

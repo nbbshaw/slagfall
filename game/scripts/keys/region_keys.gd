@@ -51,7 +51,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		hud.pace.toggle_more()
 	elif event.is_action_pressed(&"ui_focus_next") and hud.setup.visible:
 		# Godot only moves on from a control that already has the keys.
-		hud.setup.focus_seed()
+		hud.setup.focus_first()
 	elif event.is_action_pressed(&"start_run"):
 		_start_run()
 	elif event.is_action_pressed(&"report"):
@@ -99,7 +99,7 @@ func _choose_place() -> void:
 		hud.notice.show_notice(tr("keys.cross").format({"key": _key_of(&"map_choose")}))
 
 
-## Presses Start, which asks first when that would end a run.
+## Presses Start, which asks first when that would end a run or replace a saved one.
 func _start_run() -> void:
 	if sim.is_running() and sim.snapshot().outcome != null:
 		hud.report.play_again_pressed.emit()

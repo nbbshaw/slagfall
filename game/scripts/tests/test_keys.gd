@@ -34,6 +34,27 @@ func test_new_run_by_key() -> void:
 	_check(_sim._sim != first, "one press plays again after a run")
 
 
+func test_saved_run_by_key() -> void:
+	_new_paused_run()
+	_main.show_screen(&"region")
+	_find_parts()
+	_sim.make_sim = func() -> Object: return FakeSim.new()
+	screen.look_for_save()
+	for frame in 2:
+		await tree.process_frame
+	await _press_key(KEY_N)
+	_check(not _sim.is_running() and _text("Start") == "Replace saved run?", "N asks before it replaces a saved run")
+	await _press_key(KEY_TAB)
+	_check(_control("Continue").has_focus(), "Tab reaches Continue first")
+	await _press_key(KEY_TAB)
+	_check(_control("Seed").has_focus(), "and then the seed box")
+	_control("Continue").grab_focus()
+	await _press_key(KEY_ENTER)
+	_check(_sim.is_running() and _sim.was_continued, "Enter on Continue goes on with the saved run")
+	_check(not _control("Cross").visible, "and does nothing else")
+	_check(tree.root.gui_get_focus_owner() == null, "Continue gives the keys back")
+
+
 func test_waiting_run_by_key() -> void:
 	_sim.make_sim = func() -> Object: return FakeSim.new()
 	_sim.start(1)
