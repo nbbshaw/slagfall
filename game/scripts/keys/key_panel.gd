@@ -46,7 +46,7 @@ func _take(event: InputEventKey) -> void:
 	if event.physical_keycode == KEY_ESCAPE and action != &"cancel":
 		_stop_waiting()
 		return
-	if not KeyBindings.can_use(event):
+	if not KeyBindings.can_use(event.physical_keycode):
 		return
 	_waiting = &""
 	var loser := KeyBindings.change(get_tree(), action, _slot, event.physical_keycode)

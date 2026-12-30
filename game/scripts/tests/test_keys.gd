@@ -186,20 +186,128 @@ func test_key_panel() -> void:
 
 
 func test_damaged_settings() -> void:
-	var file := ConfigFile.new()
-	file.set_value("other", "text_size", 2)
-	file.set_value("keys", "shelter", ["x", -4, KEY_SPACE])
-	file.set_value("keys", "treat", 7)
-	file.set_value("keys", "gone_action", [KEY_K])
-	file.save(SETTINGS_FILE)
-	Settings.path = SETTINGS_FILE
+	_save_keys({"shelter": ["x", -4, KEY_SHIFT, KEY_SPACE], "treat": 7, "repair_pad": ["x"], "gone_action": [KEY_K]})
 	KeyBindings.apply_saved(tree)
-	_check(KeyBindings.keys_of(&"shelter") == [KEY_SPACE], "only real keys are taken from a damaged file")
+	_check(KeyBindings.keys_of(&"shelter") == [KEY_SPACE], "only usable keys are taken from a damaged file")
 	_check(KeyBindings.keys_of(&"treat") == [KEY_T], "an entry that makes no sense is left out")
+	_check(KeyBindings.keys_of(&"repair_pad") == [KEY_E], "an entry without any key goes back to the first keys")
 	_check(KeyBindings.keys_of(&"pause").is_empty(), "a saved key wins over one the game starts with")
 	KeyBindings.reset(tree)
+	var file := ConfigFile.new()
 	file.load(SETTINGS_FILE)
 	_check(file.get_value("other", "text_size", 0) == 2, "saving keys leaves other settings alone")
+
+	_save_keys({"shelter": [KEY_K], "treat": [KEY_K, KEY_J]})
+	KeyBindings.apply_saved(tree)
+	_check(KeyBindings.keys_of(&"shelter") == [KEY_K] and KeyBindings.keys_of(&"treat") == [KEY_J],
+			"a key saved twice only does one thing")
+	KeyBindings.reset(tree)
+
+
+func test_saved_keys_at_start() -> void:
+	_save_keys({"shelter": [KEY_K]})
+	var other: Main = load("res://scenes/main.tscn").instantiate()
+	tree.root.add_child(other)
+	_check(KeyBindings.keys_of(&"shelter") == [KEY_K], "the game starts with the saved keys")
+	other.queue_free()
+	await tree.process_frame
+	KeyBindings.reset(tree)
+
+
+func test_held_keys() -> void:
+	_new_paused_run()
+	for frame in 2:
+		await _send(_key(KEY_1, true, frame > 0))
+	await _send(_key(KEY_1, false))
+	_check(orders.chosen_crew() == 1, "holding a crew's key does not let the crew go again")
+	for frame in 2:
+		await _send(_key(KEY_SPACE, true, frame > 0))
+	await _send(_key(KEY_SPACE, false))
+	_check(not _sim.paused, "holding Space pauses or resumes once")
+	_sim.set_paused(true)
+
+
+func test_buttons_and_keys() -> void:
+	_new_paused_run()
+	hud.pace.open_more(true)
+	await tree.process_frame
+	var start: Button = _control("Start")
+	var at := _centre("Start")
+	await _mouse_button(at, MOUSE_BUTTON_LEFT, true)
+	await _move_mouse(Vector2(640, 300))
+	await _mouse_button(Vector2(640, 300), MOUSE_BUTTON_LEFT, false)
+	await tree.process_frame
+	_check(not start.has_focus(), "Start gives the keys back when the mouse slides off it")
+	await _press_key(KEY_SPACE)
+	_check(not _sim.paused and start.text != "End this run?", "so Space still resumes")
+	_sim.set_paused(true)
+	await _click(at)
+	await tree.process_frame
+	_check(tree.root.gui_get_focus_owner() == null, "a clicked button gives the keys back")
+	hud.pace.open_more(false)
+
+	KeyBindings.change(tree, &"cancel", 0, KEY_ENTER)
+	_main.open_settings()
+	await tree.process_frame
+	var row: Button = _main.settings.find_child("shelter_1", true, false)
+	row.grab_focus()
+	await _press_key(KEY_ENTER)
+	await tree.process_frame
+	_check(_main.settings != null, "Enter on a key row does not also go back, whatever Enter does")
+	if _main.settings != null:
+		_main.settings.closed.emit()
+		await tree.process_frame
+	orders.toggle_crew(1)
+	hud.targets.open()
+	await _press_key(KEY_ENTER)
+	_check(hud.targets.visible, "nor does Enter in the list also close it")
+	hud.targets.close()
+	KeyBindings.reset(tree)
+
+
+func test_cross_on_a_small_screen() -> void:
+	var sim := _new_paused_run()
+	tree.root.size = Vector2i(640, 360)
+	TextSize.apply(tree, 2.0)
+	orders.toggle_crew(1)
+	for frame in 4:
+		await tree.process_frame
+	await _press_key(KEY_ENTER)
+	await tree.process_frame
+	var cross: MapCross = _control("Cross")
+	for part: Rect2 in hud.covered_parts():
+		_check(not part.has_point(cross.spot), "no panel covers the cross")
+	_check(Rect2(Vector2.ZERO, Vector2(640, 360)).has_point(cross.spot), "the cross is on the screen")
+	var wanted := Ground.to_units(_camera.ground_at(cross.spot))
+	sim.state.piles.clear()
+	sim.state.shields.clear()
+	_sim.advanced.emit(sim.steps)
+	await _press_key(KEY_ENTER)
+	_check(sim.command.type in ["move_crew", "shelter_crew"], "the key chooses the ground under the cross")
+	if sim.command.type == "move_crew":
+		_check(Vector2(sim.command.x - wanted.x, sim.command.y - wanted.y).length() < 30, "and not the middle of the screen")
+	TextSize.apply(tree, 1.0)
+	tree.root.size = Vector2i(1280, 720)
+	for frame in 2:
+		await tree.process_frame
+
+
+func _save_keys(keys: Dictionary) -> void:
+	var file := ConfigFile.new()
+	file.set_value("other", "text_size", 2)
+	for action: String in keys:
+		file.set_value("keys", action, keys[action])
+	file.save(SETTINGS_FILE)
+	Settings.path = SETTINGS_FILE
+
+
+func _key(key: Key, pressed: bool, echo := false) -> InputEventKey:
+	var event := InputEventKey.new()
+	event.physical_keycode = key
+	event.keycode = key
+	event.pressed = pressed
+	event.echo = echo
+	return event
 
 
 ## Holds a key while the camera takes a tenth of a second.

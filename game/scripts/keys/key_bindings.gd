@@ -35,11 +35,18 @@ static func keys_of(action: StringName) -> Array[Key]:
 static func apply_saved(tree: SceneTree) -> void:
 	InputMap.load_from_project_settings()
 	var saved := {}
+	var taken: Array[Key] = []
 	for action in actions():
-		var keys: Variant = Settings.read(SECTION, action, null)
-		if keys is Array:
-			saved[action] = true
-			_set_keys(action, _sound_keys(keys))
+		var value: Variant = Settings.read(SECTION, action, null)
+		if value is not Array:
+			continue
+		var keys := _sound_keys(value, taken)
+		# An empty entry is an action that lost its key. One with nothing sound in it is damaged.
+		if keys.is_empty() and not value.is_empty():
+			continue
+		saved[action] = true
+		taken.append_array(keys)
+		_set_keys(action, keys)
 	# An update may bring an action whose first keys the player already uses for another.
 	for action in actions():
 		if action in saved:
@@ -77,11 +84,18 @@ static func reset(tree: SceneTree) -> void:
 	show_hints(tree)
 
 
-## Whether a key press can be given to an action. Keys that only change other keys cannot,
-## and neither can the back button of a phone.
-static func can_use(event: InputEventKey) -> bool:
-	return event.physical_keycode not in [KEY_NONE, KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META, KEY_CAPSLOCK,
-			KEY_NUMLOCK, KEY_SCROLLLOCK, KEY_BACK, KEY_UNKNOWN]
+## Whether an action can have this key. Keys that only change other keys cannot be used, and
+## neither can the back button of a phone.
+static func can_use(key: Key) -> bool:
+	return key == key & KEY_CODE_MASK and not OS.get_keycode_string(key).is_empty() and key not in [
+			KEY_NONE, KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META, KEY_CAPSLOCK, KEY_NUMLOCK, KEY_SCROLLLOCK,
+			KEY_BACK, KEY_UNKNOWN]
+
+
+## Whether a key press goes to the button in focus. Godot passes it on afterwards, so
+## whoever reads keys must ask this, or the key does its other job too.
+static func presses_button(viewport: Viewport, event: InputEvent) -> bool:
+	return viewport.gui_get_focus_owner() is BaseButton and event.is_action(&"ui_accept")
 
 
 ## What is printed on a key, on the player's own keyboard.
@@ -127,11 +141,11 @@ static func _set_keys(action: StringName, keys: Array[Key]) -> void:
 		InputMap.action_add_event(action, event)
 
 
-## Leaves out anything in a saved file that is not a key.
-static func _sound_keys(saved: Array) -> Array[Key]:
+## Leaves out anything in a saved entry that is not a key, or that another action has.
+static func _sound_keys(saved: Array, taken: Array[Key]) -> Array[Key]:
 	var keys: Array[Key] = []
 	for value: Variant in saved:
-		if value is int and value > 0 and keys.size() < SLOTS and value not in keys:
+		if value is int and can_use(value) and value not in taken and value not in keys and keys.size() < SLOTS:
 			keys.append(value as Key)
 	return keys
 

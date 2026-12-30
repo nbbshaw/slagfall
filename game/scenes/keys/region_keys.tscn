@@ -7,7 +7,7 @@
 script = ExtResource("region_keys")
 
 [node name="Layer" type="CanvasLayer" parent="."]
-layer = 0
+layer = 2
 
 [node name="Cross" type="Control" parent="Layer"]
 unique_name_in_owner = true

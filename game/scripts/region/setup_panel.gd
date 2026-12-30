@@ -40,8 +40,9 @@ func _ready() -> void:
 	(%Check as Button).pressed.connect(check_pressed.emit)
 	(%CopyLog as Button).pressed.connect(copy_log_pressed.emit)
 	for button: Button in [_start, %Check, %CopyLog, %Settings, %Menu]:
-		# Tab reaches these. A pressed one must not keep the keys that play the game.
-		button.pressed.connect(button.release_focus)
+		# Tab reaches these. Once let go, one must not keep the keys that play the game, also
+		# when the finger or mouse slid off it.
+		button.button_up.connect(button.release_focus, CONNECT_DEFERRED)
 	(%Menu as Button).visible = Main.with_menu
 	(%Menu as Button).pressed.connect(menu_pressed.emit)
 	_seed.text_submitted.connect(func(_text: String) -> void: _seed.release_focus())

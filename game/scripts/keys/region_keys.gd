@@ -19,9 +19,6 @@ const BUTTONS: Dictionary[StringName, StringName] = {
 @export var camera: MapCamera
 @export var hud: Hud
 
-## The key that is coming presses the button in focus.
-var _for_button := false
-
 @onready var _cross: MapCross = %Cross
 @onready var _actions: Dictionary[StringName, Callable] = {
 	&"shelter": orders.shelter, &"treat": orders.treat, &"repair_pad": orders.repair_pad,
@@ -31,19 +28,14 @@ var _for_button := false
 
 
 func _ready() -> void:
+	_cross.covered = hud.covered_parts
 	for action in BUTTONS:
 		KeyBindings.add_hint(hud.find_child(BUTTONS[action]), action)
 
 
-# Godot also passes on a key that pressed a button. By then the button may have lost focus.
-func _input(event: InputEvent) -> void:
-	if event is InputEventKey:
-		_for_button = get_viewport().gui_get_focus_owner() is BaseButton and event.is_action(&"ui_accept")
-
-
 func _unhandled_key_input(event: InputEvent) -> void:
 	# Something such as the settings lies on top.
-	if not hud.visible or _for_button:
+	if not hud.visible or KeyBindings.presses_button(get_viewport(), event):
 		return
 	# Leaves shortcuts such as Ctrl+C alone.
 	if event.ctrl_pressed or event.meta_pressed or event.alt_pressed or not event.is_pressed() or event.is_echo():
@@ -100,8 +92,9 @@ func _choose_crew(number: int) -> void:
 ## The first press only shows where the next one will choose.
 func _choose_place() -> void:
 	if _cross.visible:
-		camera.ground_tapped.emit(camera.ground_at(camera.get_viewport().get_visible_rect().size / 2.0))
+		camera.ground_tapped.emit(camera.ground_at(_cross.spot))
 	else:
+		_cross.place()
 		_cross.show()
 		hud.notice.show_notice(tr("keys.cross").format({"key": _key_of(&"map_choose")}))
 

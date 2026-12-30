@@ -27,7 +27,7 @@ keys.action.map_up,,Move the map up,
 keys.action.map_down,,Move the map down,
 keys.action.map_zoom_in,,Zoom in,
 keys.action.map_zoom_out,,Zoom out,
-keys.action.map_choose,,Choose what is under the cross,The cross is in the middle of the map view.
+keys.action.map_choose,,Choose what is under the cross,The cross is a mark in the middle of the map.
 keys.action.crew_1,,Choose crew 1,
 keys.action.crew_2,,Choose crew 2,
 keys.action.crew_3,,Choose crew 3,

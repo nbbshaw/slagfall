@@ -86,6 +86,18 @@ func _share_height() -> void:
 	_top.limit = maxf(left - gaps * _rows.get_theme_constant(&"separation"), LEAST_TOP)
 
 
+## The parts of the screen where panels hide the map. Messages do not count, because they go.
+func covered_parts() -> Array[Rect2]:
+	var parts: Array[Rect2] = []
+	for panel: Control in [status, report]:
+		if panel.is_visible_in_tree():
+			parts.append(panel.get_global_rect().intersection(_top.get_global_rect()))
+	for panel: Control in [_order_scroll, _controls, targets]:
+		if panel.is_visible_in_tree():
+			parts.append(panel.get_global_rect())
+	return parts
+
+
 ## Setting up a run takes the place of giving orders, so that both fit on a phone.
 func _show_setup(on: bool) -> void:
 	setup.visible = on
