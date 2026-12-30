@@ -88,6 +88,7 @@ const HELP: &str = "Give any of these, in any order:
   seeds=300               how many seeds to play, from 2 to 100000
   from=0                  the first seed. Check a change on seeds that did not help choose it
   land=flat               flat or generated
+  rules=some/folder       rules to compare with the shipped ones: a changed copy of game/data/
   phases.calm_seconds=100 a number from game/data/ to change, as file.name=value";
 
 /// What to play.
@@ -110,9 +111,23 @@ impl Setup {
             changes: Vec::new(),
             changed: None,
         };
+        let words: Vec<String> = words.collect();
+        // First, because the other changes are made to these files.
+        let mut folders = words.iter().filter_map(|word| word.strip_prefix("rules="));
+        let folder = folders.next();
+        if folders.next().is_some() {
+            return Err(format!("Only one folder of rules.\n{HELP}"));
+        }
         let mut files = Map::new();
         for name in Rules::FILES {
-            let file = serde_json::from_str(&content(name)).map_err(|why| why.to_string())?;
+            let text = match folder {
+                Some(folder) => {
+                    let path = format!("{folder}/{name}.json");
+                    std::fs::read_to_string(&path).map_err(|why| format!("{path}: {why}"))?
+                }
+                None => content(name),
+            };
+            let file = serde_json::from_str(&text).map_err(|why| format!("{name}.json: {why}"))?;
             files.insert(name.to_owned(), file);
         }
         for word in words {
@@ -130,6 +145,7 @@ impl Setup {
                     let from = from.filter(|from| (0..=1_000_000_000).contains(from));
                     setup.from = from.ok_or_else(|| format!("Start from {value}?\n{HELP}"))?;
                 }
+                ("rules", _) => setup.changes.push(word),
                 ("land", "flat") => setup.generated_land = false,
                 ("land", "generated") => setup.generated_land = true,
                 ("land", _) => return Err(format!("{value} land?\n{HELP}")),
@@ -394,9 +410,30 @@ pub fn report(setup: &Setup) -> String {
     };
     causes("Why the pad was hit", |run| &run.pad_hits);
     causes("Why crews were hit", |run| &run.crew_hits);
+    text += "## Rules\n\n";
+    line(
+        &mut text,
+        "The numbers behind this report. Compare it only with one that has the same seeds and land.",
+    );
+    rules_used(&mut text, "Shipped", &shipped);
+    if let Some(changed) = &setup.changed {
+        rules_used(&mut text, "Changed", changed);
+    }
     text.truncate(text.trim_end().len());
     text.push('\n');
     text
+}
+
+fn rules_used(text: &mut String, name: &str, rules: &Rules) {
+    let rules = serde_json::to_value(rules).expect("rules can be written");
+    let _ = write!(text, "{name}:\n\n```\n");
+    for file in Rules::FILES {
+        // A feature that is switched off has no rules.
+        if let Some(rules) = rules.get(file) {
+            let _ = writeln!(text, "{file}: {rules}");
+        }
+    }
+    text.push_str("```\n\n");
 }
 
 /// The design's own rules, asked of the runs.

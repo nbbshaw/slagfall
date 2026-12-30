@@ -43,6 +43,8 @@ To try a change without editing `game/data/`, name the file and the number. The 
 cargo run --release -p slagfall-sim --example balance -- phases.calm_seconds=100 pad.health=80
 ```
 
+To change many numbers, copy `game/data/` to another folder, edit the copy and add `rules=path/to/folder`. The report ends with the rules it used.
+
 `seeds=1000` plays more seeds, `from=300` starts at another seed, and `land=generated` uses generated land. Once you have chosen a change, check it on seeds that you did not use to choose it.
 
 The players are in `tests/players/mod.rs`. A feature that gives the player a new choice needs a player who makes it, and a row in `CHOICES` in `report.rs`. The players are simple, so a surprising answer may come from how they play. They cannot say whether the game is fun.

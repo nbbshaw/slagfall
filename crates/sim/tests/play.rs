@@ -8,6 +8,7 @@ use players::report::{Setup, report};
 use players::{Plan, Run, play};
 use shipped::shipped_rules;
 use slagfall_planet::Region;
+use slagfall_sim::Rules;
 
 const SEEDS: u64 = 100;
 
@@ -101,11 +102,26 @@ fn a_balance_report_compares_changed_numbers() {
 }
 
 #[test]
+fn a_balance_report_reads_rules_from_a_folder() {
+    let folder = format!("{}/changed_rules", env!("CARGO_TARGET_TMPDIR"));
+    std::fs::create_dir_all(&folder).unwrap();
+    for name in Rules::FILES {
+        let text = shipped::content(name).replace("\"calm_seconds\": 150", "\"calm_seconds\": 90");
+        std::fs::write(format!("{folder}/{name}.json"), text).unwrap();
+    }
+    // The order does not matter: single numbers are changed on top of the folder.
+    let words = ["pad.health=70", &format!("rules={folder}")];
+    let changed = setup(&words).unwrap().changed.unwrap();
+    assert_eq!((changed.phases.calm_seconds, changed.pad.health), (90, 70));
+}
+
+#[test]
 fn a_balance_report_refuses_what_it_cannot_use() {
     for (word, why) in [
         ("seeds=1", "seeds"),
         ("from=-1", "from"),
         ("land=lava", "land"),
+        ("rules=no/such/folder", "no/such/folder/phases.json"),
         ("calm_seconds=100", "phases"),
         ("weather.rain=1", "weather"),
         ("phases.calm=100", "calm"),
