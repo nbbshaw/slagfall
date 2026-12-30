@@ -407,6 +407,13 @@ fn a_crew_lost_to_fog_does_not_make_the_next_calm_longer() {
     let mut rules = rules_with_fog();
     rules.shields.start.clear();
     rules.phases.hard_fall_seconds = 10;
+    // Slow enough that they go down while slag falls, because the harm of a fall counts from there.
+    rules
+        .weather
+        .as_mut()
+        .unwrap()
+        .acid_fog
+        .crew_damage_per_second = 2;
     let mut sim = sim_as_fog_begins(rules);
     let events = run(&mut sim, CYCLE - WARNING_AT);
     let downed = |event: &&Event| {

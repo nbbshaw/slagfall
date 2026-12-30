@@ -35,18 +35,46 @@ func _initialize() -> void:
 	fog.leave()
 	_check(not fog.visible, "nothing is left once it has gone")
 	fog.free()
+	_check_kinds()
 	print("Failed checks: %d" % _failed)
 	quit(1 if _failed else 0)
 
 
-## The middle of each bar that the shader draws on the map. This repeats the shader's own rules.
-func _shown(fog: AcidFog) -> Array[Vector2]:
-	var material: ShaderMaterial = (fog.get_child(0) as MultiMeshInstance3D).material_override
+func _check_kinds() -> void:
+	var gale := Gale.new(SIZE, Vector2(0.6, 0.8))
+	var kinds: Array[GroundWeather] = [ColdSnap.new(SIZE), DustStorm.new(SIZE), gale, SporeBloom.new(SIZE), SolarFlare.new(SIZE)]
+	for weather in kinds:
+		var kind: String = weather.get_script().get_global_name()
+		root.add_child(weather)
+		weather.forecast()
+		_check(weather.visible and _shown(weather).is_empty(), kind + " waits outside the map")
+		weather.arrive()
+		_check(_shown(weather).size() > 300, kind + " covers the map once it is here")
+		var many := (weather.get_child(0) as MultiMeshInstance3D).multimesh
+		_check(many.mesh.get_faces().size() / 3 <= 70, kind + " has few triangles")
+		_check(many.mesh.get_aabb().size.y < 0.01, kind + " lies flat")
+		var outlines: Array[Vector3] = [Vector3(100, 100, 16)]
+		weather.keep_off(outlines)
+		_check(weather._material.get_shader_parameter("outline_count") == 1, kind + " keeps off the outline of a blast")
+	for mark in gale.marks:
+		if not mark.basis.x.normalized().is_equal_approx(Vector3(0.6, 0.0, 0.8)):
+			_check(false, "an arrow does not point where the wind blows")
+			break
+	_check(GroundWeather.SHADER.code.contains("MOST_OUTLINES = %d;" % GroundWeather.MOST_OUTLINES), "the shader takes as many outlines")
+	for weather in kinds:
+		weather.leave()
+		_check(not weather.visible, "nothing is left once it has gone")
+		weather.free()
+
+
+## The middle of each mark that the shader draws on the map. This repeats the shader's own rules.
+func _shown(weather: GroundWeather) -> Array[Vector2]:
+	var material: ShaderMaterial = (weather.get_child(0) as MultiMeshInstance3D).material_override
 	var reach: float = material.get_shader_parameter("reach")
 	var count: Variant = material.get_shader_parameter("clear_count")
 	var circles: Array = material.get_shader_parameter("clear_circles").slice(0, count) if count else []
 	var found: Array[Vector2] = []
-	for bar in fog.bars:
+	for bar in weather.marks:
 		var at := Vector2(bar.origin.x, bar.origin.z)
 		var inside := minf(minf(at.x, at.y), minf(SIZE.x - at.x, SIZE.y - at.y))
 		if inside >= 0.0 and inside < reach and circles.all(

@@ -6,6 +6,8 @@ var run_seed := 0
 var steps := 0
 var problem := ""
 var on_land := false
+## How many columns of tiles have been seen, from the west.
+var seen_columns := 32
 ## The last command, and the reason to refuse the next one.
 var command := {}
 var refusal := ""
@@ -47,6 +49,14 @@ func region() -> Dictionary:
 			ground.append((x / 8 + y / 8) % 3)
 			fall_risk.append(24 if x < 10 else 96)
 	return {"size": 64, "heights": heights, "ground": ground, "fall_risk": fall_risk, "generator_version": 1}
+
+
+## 1 for each tile that has been seen.
+func seen() -> PackedByteArray:
+	var found := PackedByteArray()
+	for index in 64 * 64:
+		found.append(1 if index % 64 < seen_columns else 0)
+	return found
 
 
 func save_run(path: String) -> String:

@@ -63,7 +63,8 @@ jobs:
     secrets:
       ANDROID_TEST_KEY: ${{ secrets.ANDROID_TEST_KEY }}
 
-  # "CI passed" means that the full set passed. A run without the platform builds must never use that name.
+  # "CI passed" covers Windows, Linux and Android. Mac and iPhone are in apple.yml, which this does not wait for.
+  # A run without the platform builds must never use that name.
   # Add new jobs to `needs` and to the results.
   passed:
     name: ${{ (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full build')) && 'CI passed' || 'Quick checks passed' }}

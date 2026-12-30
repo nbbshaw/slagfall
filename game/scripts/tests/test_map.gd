@@ -225,7 +225,6 @@ func test_labels_do_not_cover_each_other() -> void:
 	_check(labels.size() == 5, "all five labels are there")
 
 
-## People are small, so a pile must not hide who works on it, and their number finds them.
 func test_badges_do_not_hide_landing_zones() -> void:
 	var sim := _new_paused_run()
 	var badge: CrewBadge = view._crews[1].number
@@ -243,6 +242,7 @@ func test_badges_do_not_hide_landing_zones() -> void:
 	_check(view._zones[1].get_child(0).outline_render_priority > badge.render_priority, "a size is drawn over a badge")
 
 
+## People are small, so a pile must not hide who works on it, and their number finds them.
 func test_people_are_small() -> void:
 	var sim := _new_paused_run()
 	sim.state.crews[0].merge({"x": 6000, "y": 6000, "target_x": 6000, "target_y": 6000}, true)
@@ -266,6 +266,14 @@ func test_the_closest_view_is_above_a_shield() -> void:
 	_camera.zoom_at(tree.root.get_visible_rect().get_center(), 0.01)
 	_check(_camera.position.y > view._shields[1].radius + 1.0, "the camera is not in the dome")
 	_camera.go_to(Ground.to_world(8192, 8192))
+
+
+func test_a_crew_says_why_it_leaves() -> void:
+	_new_paused_run()
+	view._rising.clear()
+	_sim.event_received.emit({"type": "crew_seeks_shelter", "step": 1, "crew": 1, "x": 4000, "y": 4000})
+	_check(view._rising.size() == 1 and view._rising[0].text == "Taking shelter", "a crew that goes to safety by itself says so")
+	_check(view._rising[0].get_meta("at") == view.crew_body(1).global_position, "over the crew, not over the pad it goes to")
 
 
 ## Labels keep their places without another search while nothing changes, and move when it does.
