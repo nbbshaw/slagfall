@@ -9,9 +9,10 @@ use shipped::{content, shipped_rules};
 use slagfall_sim::{
     BeaconEvent, BeaconOrder, BeaconRules, BuildingEvent, BuildingKind, BuildingOrder,
     BuildingRules, ChainEvent, ChainOrder, ChainRules, Command, CrewSight, Event, EventKind,
-    FogRules, Land, MAP_SIZE, Order, Outcome, PeopleRules, Phase, Price, Question, QuestionEvent,
-    QuestionOrder, QuestionRules, RefusedReason, RoadEvent, RoadOrder, RoadRules, Rules,
-    ScoutingEvent, ScoutingRules, Sim, Snapshot, WeatherEvent, WeatherRules,
+    FetchingEvent, FetchingOrder, FetchingRules, FogRules, Land, MAP_SIZE, Order, Outcome,
+    PeopleRules, Phase, Price, Question, QuestionEvent, QuestionOrder, QuestionRules,
+    RefusedReason, RoadEvent, RoadOrder, RoadRules, Rules, ScoutingEvent, ScoutingRules, Sim,
+    Snapshot, WeatherEvent, WeatherRules,
 };
 
 const RUNS: u64 = 24;
@@ -76,6 +77,11 @@ impl Random {
         let crew = self.id(now.crews.iter().map(|crew| crew.id));
         let shield = self.id(now.shields.iter().map(|shield| shield.id));
         let pile = self.id(now.piles.iter().map(|pile| pile.id));
+        let other = self.id(now
+            .crews
+            .iter()
+            .filter(|crew| crew.health == 0)
+            .map(|crew| crew.id));
         let (x, y) = self.place(now);
         let building = {
             let placed = now.buildings.iter().flat_map(|all| &all.placed);
@@ -88,7 +94,7 @@ impl Random {
         let belts: Vec<u32> = belts.map(|belt| belt.id).collect();
         // A question is open only for a moment, so it is answered more often then.
         let asked = now.questions.as_ref().is_some_and(|all| all.open.is_some());
-        let order = match self.between(0, 10) {
+        let order = match self.between(0, 12) {
             _ if now.questions.is_some() && self.one_in(if asked { 2 } else { 16 }) => {
                 let question = [Question::HouseVote, Question::Audit][self.between(0, 1) as usize];
                 let answers = ["walls_first", "medicine_first", "stake", "neither", "maybe"];
@@ -155,6 +161,7 @@ impl Random {
             4 => Order::RepairShield { crew, shield },
             5 => Order::BuildShield { x, y },
             6 => Order::MoveShield { shield, x, y },
+            7 | 8 => Order::Fetching(FetchingOrder::FetchCrew { crew, other }),
             _ => Order::Gather { crew, pile },
         };
         let late = u32::from(self.one_in(40));
@@ -242,6 +249,9 @@ struct Reached {
     buildings_broken: u32,
     buildings_repaired: u32,
     buildings_removed: u32,
+    brought_home: u32,
+    put_down: u32,
+    cheaper_treatments: u32,
     beacons_answered: u32,
     beacons_unanswered: u32,
     beacons_destroyed: u32,
@@ -298,6 +308,10 @@ fn easier(mut rules: Rules) -> Rules {
         refund_percent: 50,
         steepest: 192,
         kinds: vec![kind("shed", 1, 1, 5, 0), kind("hall", 3, 2, 10, 2)],
+    });
+    rules.fetching = Some(FetchingRules {
+        fetched_treatment_cost: 20,
+        carry_speed_percent: 50,
     });
     rules.beacon = Some(BeaconRules {
         metal_cost: 5,
@@ -403,11 +417,14 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
         );
     }
     check_buildings(before, after, events, seed);
+    let prices = after.crews.iter().map(|crew| crew.treatment_cost);
+    let prices = prices.map(|price| price.unwrap_or(after.treatment_cost));
+    let cheapest = prices.min().unwrap();
     check_chains(before, after, events, seed);
     check_roads(before, after, events, seed);
     let all_down = after.crews.iter().all(|crew| crew.health == 0);
     assert!(
-        after.phase != Phase::Calm || !all_down || after.rare_metal >= after.treatment_cost,
+        after.phase != Phase::Calm || !all_down || after.rare_metal >= cheapest,
         "seed {seed}, step {step}: calm, but no crew and no way to treat one"
     );
     for pile in &after.piles {
@@ -631,10 +648,19 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 rare_metal_paid: 0, ..
             } => {}
             EventKind::CrewRecovered {
-                rare_metal_paid, ..
+                crew,
+                rare_metal_paid,
+                ..
             } => {
-                assert_eq!(rare_metal_paid, before.treatment_cost);
-                reached.treatments_paid += 1;
+                let mut crews = before.crews.iter().filter(|one| one.id == crew);
+                let price = crews.next().unwrap().treatment_cost.unwrap();
+                assert_eq!(rare_metal_paid, price);
+                assert!(price <= before.treatment_cost, "home, and yet dearer");
+                if price < before.treatment_cost {
+                    reached.cheaper_treatments += 1;
+                } else {
+                    reached.treatments_paid += 1;
+                }
             }
             EventKind::Roads(ref event) => match event {
                 RoadEvent::RoadLaid { .. } => reached.roads_laid += 1,
@@ -660,6 +686,8 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 BuildingEvent::BuildingRemoved { .. } => reached.buildings_removed += 1,
                 _ => {}
             },
+            EventKind::Fetching(FetchingEvent::CrewBroughtHome { .. }) => reached.brought_home += 1,
+            EventKind::Fetching(FetchingEvent::CrewPutDown { .. }) => reached.put_down += 1,
             EventKind::Beacon(ref event) => match event {
                 BeaconEvent::BeaconPlaced { .. } => {}
                 BeaconEvent::BeaconAnswered { .. } => reached.beacons_answered += 1,
@@ -802,6 +830,9 @@ fn random_orders_never_break_a_run() {
             && reached.buildings_broken > 0
             && reached.buildings_repaired > 0
             && reached.buildings_removed > 0
+            && reached.brought_home > 0
+            && reached.put_down > 0
+            && reached.cheaper_treatments > 0
             && reached.beacons_answered > 0
             && reached.beacons_unanswered > 0
             && reached.beacons_destroyed > 0

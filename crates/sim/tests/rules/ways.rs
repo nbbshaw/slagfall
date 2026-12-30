@@ -181,3 +181,39 @@ fn while_it_is_off_the_snapshot_has_no_routes() {
     let text = serde_json::to_string(&sim.snapshot()).unwrap();
     assert!(!text.contains("route"));
 }
+
+#[test]
+fn a_crew_is_carried_home_round_a_cliff() {
+    let mut rules = rules_with_small_slag(1);
+    rules.crews.speed_per_second = 1000;
+    rules.crews.damage_per_size = 100;
+    rules.crews.start.truncate(2);
+    rules.shields.start.clear();
+    rules.fetching = Some(FetchingRules {
+        fetched_treatment_cost: 20,
+        carry_speed_percent: 50,
+    });
+    let mut sim = sim_on_land(SEED, rules, true);
+    give(&mut sim, to(1, BEHIND_CLIFF));
+    give(&mut sim, Order::ShelterCrew { crew: 2 });
+    run(&mut sim, SALVAGE_AT);
+    let order = FetchingOrder::FetchCrew { crew: 2, other: 1 };
+    give(&mut sim, Order::Fetching(order));
+    while sim.snapshot().crews[1].task == TaskKind::Fetch {
+        run(&mut sim, 1);
+    }
+
+    let [_, way_home] = &sim.snapshot().crews[..] else {
+        panic!("two crews")
+    };
+    assert_eq!(way_home.task, TaskKind::Carry);
+    assert!(way_home.route.len() > 2, "{:?}", way_home.route);
+    while sim.snapshot().crews[1].task == TaskKind::Carry {
+        run(&mut sim, 1);
+        let [carried, carrier] = &sim.snapshot().crews[..] else {
+            panic!("two crews")
+        };
+        assert_eq!((carried.x, carried.y), (carrier.x, carrier.y));
+    }
+    assert_eq!(sim.snapshot().crews[0].home, Some(true));
+}

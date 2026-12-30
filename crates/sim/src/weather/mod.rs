@@ -114,6 +114,7 @@ impl Sim {
             if crew.health == 0 || crew.is_sheltered() || self.shield_over(crew.at).is_some() {
                 continue;
             }
+            let task = crew.task;
             let crew = &mut self.crews[index];
             let damage = most.min(crew.health);
             crew.health -= damage;
@@ -128,6 +129,9 @@ impl Sim {
                 damage,
                 health,
             });
+            if health == 0 {
+                self.put_down(id, task);
+            }
             let seconds_left = health.div_ceil(most);
             if seconds_left == 0 || seconds_left > warned_at {
                 continue;

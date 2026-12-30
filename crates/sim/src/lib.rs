@@ -14,6 +14,7 @@ mod checksum;
 mod clock;
 mod crews;
 mod falls;
+mod fetching;
 mod messages;
 #[cfg_attr(
     not(test),
@@ -51,6 +52,7 @@ pub use chains::{
 pub use clock::{CalmPercent, PhaseRules};
 pub use crews::{CrewRules, CrewStart};
 pub use falls::FallRules;
+pub use fetching::{FetchingEvent, FetchingOrder, FetchingRules};
 pub use messages::*;
 pub use pad::PadRules;
 pub use people::{Moment, PeopleEvent, PeopleRules, PersonView};
