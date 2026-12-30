@@ -28,6 +28,7 @@ layout_mode = 2
 custom_minimum_size = Vector2(96, 48)
 focus_mode = 3
 size_flags_horizontal = 0
+size_flags_vertical = 0
 text = "screen.report.close"
 
 [node name="ReportScroll" type="ScrollContainer" parent="Lines"]

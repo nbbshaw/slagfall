@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://scripts/region/hud.gd" id="hud"]
 [ext_resource type="Script" path="res://scripts/ui/safe_area.gd" id="safe_area"]
+[ext_resource type="Script" path="res://scripts/ui/fit_scroll.gd" id="fit_scroll"]
 [ext_resource type="PackedScene" path="res://scenes/region/status_panel.tscn" id="status_panel"]
 [ext_resource type="PackedScene" path="res://scenes/region/report_panel.tscn" id="report_panel"]
 [ext_resource type="PackedScene" path="res://scenes/region/order_bar.tscn" id="order_bar"]
@@ -24,15 +25,21 @@ script = ExtResource("safe_area")
 layout_mode = 2
 mouse_filter = 2
 
-[node name="Top" type="HFlowContainer" parent="SafeArea/Rows"]
+[node name="TopScroll" type="ScrollContainer" parent="SafeArea/Rows"]
+unique_name_in_owner = true
 layout_mode = 2
+script = ExtResource("fit_scroll")
+
+[node name="Top" type="HFlowContainer" parent="SafeArea/Rows/TopScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
 mouse_filter = 2
 
-[node name="StatusPanel" parent="SafeArea/Rows/Top" instance=ExtResource("status_panel")]
+[node name="StatusPanel" parent="SafeArea/Rows/TopScroll/Top" instance=ExtResource("status_panel")]
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="ReportPanel" parent="SafeArea/Rows/Top" instance=ExtResource("report_panel")]
+[node name="ReportPanel" parent="SafeArea/Rows/TopScroll/Top" instance=ExtResource("report_panel")]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
@@ -43,11 +50,18 @@ layout_mode = 2
 size_flags_vertical = 3
 mouse_filter = 2
 
-[node name="OrderBar" parent="SafeArea/Rows" instance=ExtResource("order_bar")]
+[node name="OrderScroll" type="ScrollContainer" parent="SafeArea/Rows"]
 unique_name_in_owner = true
 layout_mode = 2
+script = ExtResource("fit_scroll")
+
+[node name="OrderBar" parent="SafeArea/Rows/OrderScroll" instance=ExtResource("order_bar")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
 
 [node name="Controls" type="HFlowContainer" parent="SafeArea/Rows"]
+unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
 
@@ -56,7 +70,13 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 0
 
-[node name="SetupPanel" parent="SafeArea/Rows/Controls" instance=ExtResource("setup_panel")]
+[node name="SetupScroll" type="ScrollContainer" parent="SafeArea/Rows/Controls"]
+layout_mode = 2
+size_flags_horizontal = 3
+script = ExtResource("fit_scroll")
+share = 0.5
+
+[node name="SetupPanel" parent="SafeArea/Rows/Controls/SetupScroll" instance=ExtResource("setup_panel")]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3

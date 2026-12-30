@@ -4,7 +4,7 @@
 
 [sub_resource type="ButtonGroup" id="speeds"]
 
-[node name="PaceBar" type="HBoxContainer"]
+[node name="PaceBar" type="HFlowContainer"]
 mouse_filter = 2
 script = ExtResource("pace_bar")
 

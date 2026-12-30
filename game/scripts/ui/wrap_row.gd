@@ -1,0 +1,40 @@
+class_name WrapRow
+extends HFlowContainer
+## A row that stays in one line while the screen is wide enough, and wraps when it is not.
+
+
+func _ready() -> void:
+	get_viewport().size_changed.connect(_fit)
+	child_entered_tree.connect(_watch)
+	child_exiting_tree.connect(func(_child: Node) -> void: _fit.call_deferred())
+	for child in get_children():
+		_watch(child)
+	_fit()
+
+
+## Buttons in a single line are as high as the row, as in any other row.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_SORT_CHILDREN and get_line_count() == 1:
+		for child in get_children():
+			if child is Control and child.visible:
+				child.size.y = size.y
+
+
+func _watch(child: Node) -> void:
+	if child is Control:
+		child.minimum_size_changed.connect(_fit)
+		child.visibility_changed.connect(_fit)
+		_fit.call_deferred()
+
+
+func _fit() -> void:
+	if not is_inside_tree():
+		return
+	var width := 0.0
+	var count := 0
+	for child in get_children():
+		if child is Control and child.visible:
+			width += child.get_combined_minimum_size().x
+			count += 1
+	width += get_theme_constant(&"h_separation") * maxi(count - 1, 0)
+	custom_minimum_size.x = minf(width, SafeArea.room(self).x)

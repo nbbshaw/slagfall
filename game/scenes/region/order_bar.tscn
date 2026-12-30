@@ -1,20 +1,23 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/region/order_bar.gd" id="order_bar"]
+[ext_resource type="Script" path="res://scripts/ui/wrap_row.gd" id="wrap_row"]
 
 [node name="OrderBar" type="HFlowContainer"]
 mouse_filter = 2
 script = ExtResource("order_bar")
 
-[node name="Crews" type="HBoxContainer" parent="."]
+[node name="Crews" type="HFlowContainer" parent="."]
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
+script = ExtResource("wrap_row")
 
-[node name="Actions" type="HBoxContainer" parent="."]
+[node name="Actions" type="HFlowContainer" parent="."]
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
+script = ExtResource("wrap_row")
 
 [node name="BuildShield" type="Button" parent="Actions"]
 unique_name_in_owner = true
