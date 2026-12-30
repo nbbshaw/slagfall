@@ -516,6 +516,72 @@ fn treatment_brings_a_crew_back_at_once() {
     assert!(!after.crews[1].can_be_treated);
 }
 
+/// The second calm of a run in which crew 1 gathered hot slag and then every crew went down.
+fn all_down_at_the_second_calm(treatment_cost: u32) -> (Sim, Vec<Event>) {
+    let mut rules = rules_where_slag_hits_everything();
+    rules.shields.start.clear();
+    rules.shields.metal_cost = 1;
+    rules.shields.rare_metal_cost = 1;
+    rules.pad.health = 10_000;
+    rules.crews.treatment_cost = treatment_cost;
+    let mut sim = sim_with(1, rules);
+    give(&mut sim, Order::ShelterCrew { crew: 1 });
+    run(&mut sim, SALVAGE_AT);
+    let pile = sim.snapshot().piles.pop().unwrap().id;
+    give(&mut sim, Order::Gather { crew: 1, pile });
+    let events = run(&mut sim, 2 * CYCLE - SALVAGE_AT);
+    (sim, events)
+}
+
+fn free_returns(events: &[EventKind]) -> usize {
+    let free = |kind: &&EventKind| {
+        matches!(
+            kind,
+            EventKind::CrewRecovered {
+                crew: 1,
+                rare_metal_paid: 0,
+                ..
+            }
+        )
+    };
+    events.iter().filter(free).count()
+}
+
+#[test]
+fn a_crew_returns_free_only_when_the_player_cannot_pay() {
+    let held = all_down_at_the_second_calm(10_000).0.snapshot().rare_metal;
+    assert!(held > 1);
+
+    let (sim, events) = all_down_at_the_second_calm(held + 1);
+    assert_eq!(free_returns(&kinds(events)), 1);
+    assert_eq!(sim.snapshot().crews[0].health, 100);
+
+    // Exactly enough is enough, so all three wait for the player to choose.
+    let (mut sim, events) = all_down_at_the_second_calm(held);
+    assert_eq!(free_returns(&kinds(events)), 0);
+    assert!(sim.snapshot().crews.iter().all(|crew| crew.can_be_treated));
+
+    // Spending it on a shield must not leave the player with no crew for a whole cycle.
+    let events = give(&mut sim, Order::BuildShield { x: 7, y: 8 });
+    assert!(matches!(events[0], EventKind::ShieldPlaced { .. }));
+    assert_eq!(free_returns(&events), 1);
+    assert_eq!(sim.snapshot().crews[0].health, 100);
+}
+
+#[test]
+fn crews_are_treated_only_during_calm() {
+    let (mut sim, _) = all_down_at_the_second_calm(1);
+    run(&mut sim, WARNING_AT);
+    assert_eq!(sim.snapshot().phase, Phase::Warning);
+    assert!(sim.snapshot().crews.iter().all(|crew| !crew.can_be_treated));
+    assert_eq!(
+        give(&mut sim, Order::TreatCrew { crew: 1 }),
+        [EventKind::OrderRefused {
+            reason: RefusedReason::NotCalm
+        }]
+    );
+}
+
 /// The design lead's rule: a full shield stops any one piece.
 #[test]
 fn a_full_shield_holds_the_largest_slag_once() {
@@ -698,6 +764,11 @@ fn slag_never_holds_more_than_its_heat_allows() {
             sim.advance();
         }
         for pile in sim.snapshot().piles {
+            assert_eq!(
+                pile.cools_at_step, None,
+                "nothing cools once the run is over"
+            );
+            assert_eq!(pile.rare_metal_after_cooling, pile.rare_metal);
             assert!(pile.rare_metal <= 3 * pile.heat * pile.size, "seed {seed}");
         }
     }
@@ -1009,6 +1080,11 @@ fn bad_content_is_named_in_the_error() {
         ("_percent\": 60", "_percent\": 101", "near_pad_percent"),
         ("[9, 6, 3]", "[9, 9, 3]", "rare_metal_per_size"),
         ("\"metal_cost\": 60", "\"metal_cost\": 0", "metal_cost"),
+        (
+            "_cost\": 30,\n    \"gather",
+            "_cost\": 10001,\n    \"gather",
+            "treatment_cost",
+        ),
     ] {
         let text = RULES.replace(from, to);
         assert_ne!(text, RULES, "{from}");

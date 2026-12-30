@@ -193,6 +193,9 @@ name = "slagfall-bridge"
 version = "0.0.0"
 dependencies = [
  "godot",
+ "serde",
+ "serde_json",
+ "slagfall-planet",
  "slagfall-sim",
 ]
 

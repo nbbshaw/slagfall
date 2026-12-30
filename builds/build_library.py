@@ -87,6 +87,12 @@ def build(name: str, release: bool) -> None:
         subprocess.run(["lipo", "-create", "-output", output, *built], check=True)
     print(f"Wrote {output.relative_to(ROOT)}")
 
+    # Without this list, Godot 4.8 aborts at the end of its first import when a library has classes.
+    extensions = ROOT / "game" / ".godot" / "extension_list.cfg"
+    if not extensions.exists():
+        extensions.parent.mkdir(exist_ok=True)
+        extensions.write_text("res://slagfall.gdextension\n")
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Build the Rust library that Godot loads.")
