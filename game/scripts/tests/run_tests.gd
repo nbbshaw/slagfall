@@ -11,7 +11,7 @@ var _camera: MapCamera
 
 
 ## Has the same methods as the Rust class. Steps count up and orders are accepted, but
-## nothing moves by itself: a test sets the state it wants to see drawn.
+## crews only move sideways, and a test sets any other state it wants to see drawn.
 class FakeSim:
 	extends RefCounted
 	var run_seed := 0
@@ -40,6 +40,8 @@ class FakeSim:
 	func checksum() -> String: return "%d-%d" % [run_seed, steps]
 	func advance(count: int) -> Array:
 		steps += count
+		for crew in crews:
+			crew.x = move_toward(crew.x, crew.target_x, 40 * count)
 		return [{"type": "advanced", "step": steps}]
 
 
@@ -70,6 +72,7 @@ func _initialize() -> void:
 		_test_run_controls,
 		_test_steps_follow_time,
 		_test_crew_orders,
+		_test_smooth_movement,
 		_test_fall,
 		_test_touch_camera,
 		_test_mouse_camera,
@@ -169,8 +172,34 @@ func _test_crew_orders() -> void:
 	var on_screen := _camera.unproject_position(view.crew_position(3))
 	await _tap(on_screen)
 	_check(_pressed("%Crews/Crew3") and not _pressed("%Crews/Crew2"), "touching a crew chooses it instead")
-	await _tap(on_screen)
-	_check(not _pressed("%Crews/Crew3"), "touching a chosen crew lets it go")
+	await _tap(on_screen + Vector2(20, 0))
+	_check(_pressed("%Crews/Crew3") and view._crews[3].goal.visible, "a chosen crew can be sent a short way")
+	await _tap(_centre("%Crews/Crew3"))
+	_check(not _pressed("%Crews/Crew3"), "a chosen crew's button lets it go")
+	_check(not _main.get_node("Ground/Marker").visible, "an order takes away the tile marker")
+	_reached_end = true
+
+
+func _test_smooth_movement() -> void:
+	var view: RegionView = _main.get_node("RegionView")
+	_sim.set_process(false)
+	for speed: int in SimLink.SPEEDS:
+		_sim.start(1)
+		_sim.set_speed(speed)
+		_sim.send({"type": "move_crew", "crew": 1, "x": 16000, "y": 8192})
+		var places: Array[float] = []
+		for frame in 40:
+			_sim._process(1.0 / 32.0)
+			places.append(view.crew_position(1).x)
+		# 40 units a step at 20 steps a second.
+		var expected := 40.0 / Ground.UNITS_PER_METRE * 20.0 * speed / 32.0
+		var even := true
+		for frame in range(10, 40):
+			even = even and absf(places[frame] - places[frame - 1] - expected) < 0.01
+		_check(even, "a crew moves evenly at %dx" % speed)
+	_sim.set_speed(1)
+	_sim.set_paused(true)
+	_sim.set_process(true)
 	_reached_end = true
 
 

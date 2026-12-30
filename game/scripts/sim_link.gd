@@ -7,6 +7,8 @@ extends Node
 
 signal started(run_seed: int)
 signal advanced(step: int)
+## Sent every frame after any steps, with how far time is towards the next one.
+signal frame_passed(part_step: float)
 signal event_received(event: Dictionary)
 signal pace_changed(paused: bool, speed: int)
 
@@ -68,11 +70,6 @@ func step() -> int:
 	return _sim.step() if is_running() else 0
 
 
-## How far time is between the last step and the next, from 0 to 1, for smooth drawing.
-func part_step() -> float:
-	return _part_step
-
-
 ## A read-only picture of the region. crates/sim/FORMATS.md lists its fields.
 func snapshot() -> Dictionary:
 	return _sim.snapshot() if is_running() else {}
@@ -94,15 +91,22 @@ func platform_check() -> String:
 
 
 func _process(delta: float) -> void:
-	if paused or not is_running():
-		return
+	if not paused and is_running():
+		_advance_by(delta)
+	frame_passed.emit(_part_step)
+
+
+func _advance_by(delta: float) -> void:
 	_part_step += minf(delta, MAX_CATCH_UP) * _sim.steps_per_second() * speed
 	var steps := floori(_part_step)
 	if steps == 0:
 		return
 	_part_step -= steps
-	_report(_sim.advance(steps))
-	advanced.emit(step())
+	# The last step goes alone, so that drawing can smooth over exactly one step.
+	for count: int in [steps - 1, 1]:
+		if count > 0:
+			_report(_sim.advance(count))
+			advanced.emit(step())
 
 
 func _report(events: Array) -> void:

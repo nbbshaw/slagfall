@@ -34,12 +34,23 @@ func _ready() -> void:
 	material.set_shader_parameter("tile_metres", TILE_METRES)
 
 
+## Sets the map's width and depth, given in the simulation's units.
+func resize(map_size: int) -> void:
+	var metres := map_size / UNITS_PER_METRE
+	(mesh as PlaneMesh).size = Vector2(metres, metres)
+	position = Vector3(metres, 0.0, metres) / 2.0
+
+
 func size_in_metres() -> Vector2:
 	return (mesh as PlaneMesh).size
 
 
 func has_point(point: Vector3) -> bool:
 	return Rect2(Vector2.ZERO, size_in_metres()).has_point(Vector2(point.x, point.z))
+
+
+func unmark() -> void:
+	_marker.hide()
 
 
 func mark(tile: Vector2i) -> void:

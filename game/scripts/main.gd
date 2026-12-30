@@ -8,6 +8,8 @@ const REFUSED: Dictionary[String, String] = {
 }
 ## How close to a crew a tap must be to choose it, in layout units.
 const CREW_REACH := 32.0
+## The same while another crew waits for its order, so that short trips can be ordered.
+const OTHER_CREW_REACH := 12.0
 
 @onready var _sim: SimLink = $SimLink
 @onready var _camera: MapCamera = $MapCamera
@@ -32,13 +34,10 @@ func _ready() -> void:
 	_sim.pace_changed.connect(_on_pace_changed)
 	_sim.started.connect(_on_started)
 	_sim.advanced.connect(_on_advanced)
+	_sim.frame_passed.connect(_region.draw)
 	_sim.event_received.connect(_on_event)
 	_hud.show_pace(false, true, _sim.speed)
 	_hud.show_status("Press Start to begin.")
-
-
-func _process(_delta: float) -> void:
-	_region.part_step = _sim.part_step()
 
 
 func _on_start_pressed(run_seed: int) -> void:
@@ -48,6 +47,9 @@ func _on_start_pressed(run_seed: int) -> void:
 
 func _on_started(_run_seed: int) -> void:
 	_chosen = 0
+	_ground.unmark()
+	_ground.resize(_sim.snapshot().map_size)
+	_camera.bounds = Rect2(Vector2.ZERO, _ground.size_in_metres())
 	_region.clear()
 	_region.choose_crew(0)
 	_hud.hide_notice()
@@ -133,17 +135,21 @@ func _choose_crew(crew: int) -> void:
 func _send_crew(crew: int, point: Vector3) -> void:
 	var to := Ground.to_units(point)
 	_hud.hide_notice()
+	_ground.unmark()
 	_sim.send({"type": "move_crew", "crew": crew, "x": to.x, "y": to.y})
 	# Shows the new destination even while paused.
 	_region.show_snapshot(_sim.snapshot())
 
 
-## The crew closest to a tap, if it is within a finger's reach on screen, or 0.
+## The crew closest to a tap, if it is within reach on screen, or 0. Never the chosen
+## crew: a tap beside it sends it a short way, and its button lets it go.
 func _crew_near(point: Vector3) -> int:
 	var tap := _camera.unproject_position(point)
 	var nearest := 0
-	var reach := CREW_REACH
+	var reach := CREW_REACH if _chosen == 0 else OTHER_CREW_REACH
 	for crew in _crews:
+		if crew == _chosen:
+			continue
 		# Aim for the middle of the figure, not its feet.
 		var distance := tap.distance_to(_camera.unproject_position(_region.crew_position(crew) + Vector3.UP * 3.0))
 		if distance < reach:

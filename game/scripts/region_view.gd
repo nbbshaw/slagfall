@@ -9,21 +9,21 @@ const CRATER_HEIGHT := 0.05
 const ZONE_HEIGHT := 0.1
 const FLASH_HEIGHT := 0.15
 
-## How far time is between the last step and the next, from 0 to 1.
-var part_step := 0.0
-
 var _crews: Dictionary[int, CrewShape] = {}
 var _zones: Dictionary[int, Node3D] = {}
 var _craters := Node3D.new()
 var _chosen := 0
 var _step := -1
+var _part_step := 0.0
 
 
 func _ready() -> void:
 	add_child(_craters)
 
 
-func _process(_delta: float) -> void:
+## Draws moving things part of the way, from 0 to 1, between the last two steps.
+func draw(part_step: float) -> void:
+	_part_step = part_step
 	for crew: CrewShape in _crews.values():
 		crew.draw(part_step)
 
@@ -90,7 +90,7 @@ func _show_crew(crew: Dictionary, moved: bool) -> void:
 		drawn.from = drawn.to
 	drawn.to = at
 	drawn.target = Ground.to_world(crew.target_x, crew.target_y)
-	drawn.draw(part_step)
+	drawn.draw(_part_step)
 
 
 func _add_zone(zone: Dictionary) -> void:
@@ -105,7 +105,7 @@ func _add_zone(zone: Dictionary) -> void:
 	var drawn := MeshInstance3D.new()
 	drawn.mesh = plane
 	drawn.position = Ground.to_world(zone.x, zone.y) + Vector3.UP * ZONE_HEIGHT
-	drawn.add_child(Shapes.label(SIZE_NAMES.get(int(zone.likely_size), "Huge"), 1.0))
+	drawn.add_child(MapLabel.new(SIZE_NAMES.get(int(zone.likely_size), "Huge"), 1.0))
 	add_child(drawn)
 	_zones[zone.zone] = drawn
 

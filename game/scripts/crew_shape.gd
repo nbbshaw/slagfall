@@ -22,7 +22,7 @@ func _init(id: int) -> void:
 	var figure := Shapes.shape(capsule, Palette.HULL_LIGHT, true)
 	figure.position.y = capsule.height / 2.0
 	body.add_child(figure)
-	body.add_child(Shapes.label("Crew %d" % id, 9.0))
+	body.add_child(MapLabel.new("Crew %d" % id, 9.0))
 	ring = Shapes.shape(Shapes.ring_mesh(3.0, 3.8), Palette.LAMP)
 	body.add_child(ring)
 	add_child(body)
