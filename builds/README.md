@@ -42,9 +42,18 @@ Publishing makes the tag `playtest-N`. GitHub may refuse that when the workflow 
 
 Android installs a newer build over the old one, and keeps the saves, only if both have the same key. Phone apps from `main` are signed with one lasting test key. It is only for test builds, never for a public release.
 
-- The key is the secret `ANDROID_TEST_KEY` in the GitHub environment `android-test-key`, which only `main` may use. Pull requests cannot read it, whatever they change, and keep a throwaway key. Without the secret, `main` does too.
+- The key is the secret `ANDROID_TEST_KEY` in the GitHub environment `android-test-key`, which must be limited to `main`. Pull requests then cannot read it, whatever they change, and keep a throwaway key. Without the secret, `main` does too.
 - [sign_trial.yml](../.github/workflows/sign_trial.yml) signs the app of a pull request's passed checks, for a trial that is not merged. The pull request needs the label `full build`, because only a full run makes an app. Start it by hand on `main` with the run's number.
 - [make_test_key.ps1](make_test_key.ps1) makes the key on Windows. The owner of the repository keeps the file. If it is lost, make a new one and remove the app from the phone once.
+
+To set it up, the owner of the repository does this, in this order. GitHub makes the environment without a limit when `main` first uses it, and a key added before the limit could be read from any branch.
+
+1. In the repository's Settings, open Environments and then `android-test-key`. Create it if it is missing.
+2. Under "Deployment branches and tags", choose "Selected branches and tags" and add `main` as the only rule.
+3. Run `make_test_key.ps1` in PowerShell. It saves the key file and copies the secret.
+4. In the same environment, add an environment secret named `ANDROID_TEST_KEY` and paste. Never add it as a repository secret, because every branch could read that.
+
+Afterwards, the job "Offer the downloads" on `main` must show a certificate, not "No lasting key here".
 
 ## Repeatable builds
 
