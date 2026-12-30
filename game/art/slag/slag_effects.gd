@@ -11,6 +11,8 @@ const MOST_PARTICLES := 200
 const SMOKE_SECONDS := 1.5
 const STILL_SECONDS := 1.5
 const HEATS := 4
+## How wide the streak of an impact that may not flash is, compared to a bright one.
+const DIM_STREAK := 0.25
 ## Close to the ground, but above the pad and below the landing zones.
 const RING_HEIGHT := 0.35
 const CRATER_HEIGHT := 0.11
@@ -53,16 +55,17 @@ func clear() -> void:
 ## because players read the ring as the edge of the blast. 0 draws no ring.
 func land(at: Vector3, size: int, reach: float) -> void:
 	_add_crater(at, size)
-	var impact := _new_impact(at, size)
+	var bright := _may_flash()
+	var impact := _new_impact(at, size, bright)
 	if reach > 0.0:
 		_add_ring(impact, &"ring", reach)
 	if Motion.reduced:
 		_add_still_smoke(impact, size)
 		return
-	if FlashLimit.allow():
+	if bright:
 		_add_flash(impact, &"flash", size)
 	_add_smoke(impact, size)
-	_add_chunks(impact, size)
+	_add_chunks(impact, size, bright)
 
 
 ## A working shield has burnt up slag that came down at `at`. It bursts where it meets
@@ -70,13 +73,14 @@ func land(at: Vector3, size: int, reach: float) -> void:
 func stop(at: Vector3, size: int, shield_at: Vector3, shield_radius: float) -> void:
 	var aside := Vector2(at.x - shield_at.x, at.z - shield_at.z).length()
 	var height := sqrt(maxf(shield_radius * shield_radius - aside * aside, 0.0))
-	var impact := _new_impact(at + Vector3.UP * height, size)
+	var bright := _may_flash()
+	var impact := _new_impact(at + Vector3.UP * height, size, bright)
 	_add_ring(impact, &"shield_ring", 2.0 + 2.0 * size)
 	if Motion.reduced:
 		return
-	if FlashLimit.allow():
+	if bright:
 		_add_flash(impact, &"shield_flash", size)
-	_add_chunks(impact, size)
+	_add_chunks(impact, size, bright)
 
 
 ## Draws the snapshot's piles. Crust breaks off each one that is cooler than last time.
@@ -124,13 +128,20 @@ func _add_crater(at: Vector3, size: int) -> void:
 	_craters.multimesh.visible_instance_count = mini(_crater_count, MOST_CRATERS)
 
 
+## A bright impact is one flash. Any other has a thin streak and dark pieces, because
+## zoomed in close, wide streaks and white-hot pieces brighten enough of the screen to
+## count as a flash themselves.
+func _may_flash() -> bool:
+	return not Motion.reduced and FlashLimit.allow()
+
+
 ## Starts an impact with its streak, which both kinds of motion show.
-func _new_impact(at: Vector3, size: int) -> Node3D:
+func _new_impact(at: Vector3, size: int, bright: bool) -> Node3D:
 	var impact := Node3D.new()
 	impact.position = at
 	_impacts.add_child(impact)
 	var streak := _drawn(_shape(&"streak"))
-	var width := 0.5 + 0.35 * size
+	var width := (0.5 + 0.35 * size) * (1.0 if bright else DIM_STREAK)
 	streak.scale = Vector3(width, 1.0, width)
 	impact.add_child(streak)
 	var life := impact.create_tween()
@@ -203,7 +214,7 @@ func _add_smoke(impact: Node3D, size: int) -> void:
 	smoke.restart()
 
 
-func _add_chunks(impact: Node3D, size: int) -> void:
+func _add_chunks(impact: Node3D, size: int, bright: bool) -> void:
 	var chunks := _particles(&"chunk", 10 + 8 * size, 0.9)
 	if chunks == null:
 		return
@@ -215,7 +226,10 @@ func _add_chunks(impact: Node3D, size: int) -> void:
 	chunks.scale_amount_min = 0.5 + 0.1 * size
 	chunks.scale_amount_max = 0.9 + 0.3 * size
 	chunks.angle_max = 360.0
-	chunks.color_ramp = _cooling_colours()
+	if bright:
+		chunks.color_ramp = _cooling_colours()
+	else:
+		chunks.color = Palette.ASH_DARK
 	impact.add_child(chunks)
 	chunks.restart()
 
