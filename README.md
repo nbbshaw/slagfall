@@ -17,8 +17,9 @@ You are the elected governor. Scout a region, clear it, secure it against the fa
 Install Godot 4.8 and [Rust](https://rustup.rs), then:
 
 ```sh
-cargo test --workspace     # simulation and planet code
-godot --path game --editor # open the game project
+cargo test --workspace            # simulation and planet code
+python3 builds/build_library.py   # build the Rust library for Godot
+godot --path game --editor        # open the game project
 ```
 
 [CONTRIBUTING.md](CONTRIBUTING.md) covers how to make a change, and [docs/layout.md](docs/layout.md) says what each folder is for.

@@ -22,7 +22,7 @@ Low-poly 3D, industrial but futuristic. The planet starts lonely and vast, then 
 | `ASH_DARK`, `ASH`, `ASH_LIGHT`, `DUST` | Ground, rock, sky and old wreckage |
 | `HULL_DARK`, `HULL`, `HULL_LIGHT`, `RUST` | Buildings, vehicles and crew suits |
 | `LAMP` | Windows and work lights: somebody is home |
-| `SLAG`, `SLAG_CORE` | Molten or hot metal. As it cools it fades to `RUST`, so colour shows how much value is left |
+| `SLAG_CORE`, `SLAG`, `SLAG_DULL` | Molten or hot metal, from hottest to coolest. See [Cooling slag](#cooling-slag) |
 | `DANGER` | Where slag will land, and anything about to be lost |
 | `SHIELD` | Shields and the area they protect |
 | `MACHINE` | Hostile machines |
@@ -33,7 +33,8 @@ Colour is never the only signal, because some of these colours look alike to col
 
 | Pair | Hard to tell apart with | Told apart by |
 | --- | --- | --- |
-| `SLAG_CORE` and `LAMP` | Blue-blindness | Lamps are small, steady and part of a building. Hot metal flickers and smokes |
+| `SLAG_CORE` and `LAMP` or `HULL_LIGHT` | Any eyesight | Lamps and hulls are steady and part of a building. Hot metal flickers and smokes |
+| `SLAG_DULL` and `RUST` | Red-blindness | Dull slag still glows and smokes. Cold slag does neither |
 | `DANGER` and `HULL` | Red- and green-blindness | The stripes and dark edge of a landing zone, which must also show over buildings |
 | `DANGER` and `ASH_LIGHT` | Red-blindness | The same stripes and dark edge |
 | `SLAG` and `DANGER` | Blue-blindness | Hot metal is a solid, smoking lump. A landing zone is a flat ring |
@@ -46,6 +47,17 @@ So each meaning always has its own shape or movement:
 - **Shields:** a smooth, unbroken dome or line.
 - **Machines:** sharp, angular outlines, such as jointed legs. A smooth, round machine is too easy to mistake for a shield.
 - **Hot metal:** flickers, and gives off smoke or sparks.
+
+### Cooling slag
+
+Slag cools in steps, and each step loses rare metal. Players must notice every drop, so change the look at once instead of fading it.
+
+| `heat` | Colour | Smoke |
+| --- | --- | --- |
+| 3 | `SLAG_CORE`, white | Thick, with sparks |
+| 2 | `SLAG`, orange | Thick |
+| 1 | `SLAG_DULL`, red | A thin wisp |
+| 0 | `RUST`, with no glow | None |
 
 ## Models
 
@@ -72,7 +84,7 @@ The licence file inside each download also says CC0.
 
 All models share one small texture, `game/art/palette.png`. The script draws it from `palette.gd`, so run the script again after changing a colour, never edit the texture by hand.
 
-Each model has up to two materials. `paint` is lit normally. `glow` gives off its own light over a black base colour. To cool a piece of slag, fade the light out and the base colour from black to `Palette.RUST` together. Fading the light alone turns it black.
+Each model has up to two materials. `paint` is lit normally. `glow` gives off its own light over a black base colour. The slag model comes in orange. For another step of heat, replace its `glow` material with one that glows in that step's colour. For cold slag, use one in `Palette.RUST` with no glow. Turning the glow off alone leaves slag black.
 
 ## Sound
 

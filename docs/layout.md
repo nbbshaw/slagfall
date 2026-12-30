@@ -13,7 +13,7 @@ Each folder has one owning area. The owning lead decides how it is organised ins
 | `builds/`, `.github/workflows/`, `game/export_presets.cfg` | Builds | Packaging and automatic builds for each platform |
 | `docs/`, `tools/`, files in the top folder | Shared | Any area may change these, in a separate small pull request |
 
-The Rust library that connects the crates to Godot will be `crates/bridge/`. Builds owns its setup for each platform, and Simulation owns the functions it exposes.
+`crates/bridge/` and `game/slagfall.gdextension` connect the crates to Godot. Builds owns their setup for each platform, and Simulation owns the functions the bridge exposes.
 
 ## Where areas meet
 
