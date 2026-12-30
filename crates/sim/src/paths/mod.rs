@@ -8,18 +8,17 @@
 //! [`PathMap`] holds the distance from every tile to one goal, so any number of walkers with the
 //! same goal can share it.
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "belts and roads will use it in later changes")
-)]
-pub(crate) mod laid;
+mod laid;
 mod line;
+mod roads;
 #[cfg(test)]
 mod tests;
 
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
+pub(crate) use laid::{Turns, is_cut_by};
+pub(crate) use roads::{Fast, Line};
 use slagfall_planet::{REGION_SIZE, Region, TilePos};
 
 use crate::point::Point;
@@ -123,12 +122,20 @@ impl Ways {
 
     /// The distance of every tile from `goal`.
     pub(crate) fn map_to(&self, goal: TilePos) -> PathMap {
-        self.search(index(goal), None)
+        self.search(index(goal), None, |_, _, length| length)
     }
 
+    /// `cost` says how much a step from one tile to another counts, given its length. It must be
+    /// the same in both directions.
+    ///
     /// Stops once it knows the way from `start`, if there is one. Tiles further from the goal
     /// than that may then have a distance that is too long, or none.
-    fn search(&self, goal: usize, start: Option<usize>) -> PathMap {
+    fn search(
+        &self,
+        goal: usize,
+        start: Option<usize>,
+        cost: impl Fn(usize, usize, u32) -> u32,
+    ) -> PathMap {
         let mut distances = vec![NO_WAY; TILES];
         distances[goal] = 0;
         let mut next = BinaryHeap::from([Reverse((0, goal))]);
@@ -140,7 +147,7 @@ impl Ways {
                 continue;
             }
             for (to, length) in self.around(from) {
-                let distance = distance + length;
+                let distance = distance + cost(from, to, length);
                 if distance < distances[to] {
                     distances[to] = distance;
                     next.push(Reverse((distance, to)));
@@ -153,12 +160,24 @@ impl Ways {
     /// The next tile on the shortest way to the goal of `map`. `None` at the goal, and where
     /// there is no way.
     fn next_index(&self, map: &PathMap, from: usize) -> Option<usize> {
+        self.next_by(map, from, |_, _, length| length)
+    }
+
+    /// The same, for a map that was made with this `cost`.
+    fn next_by(
+        &self,
+        map: &PathMap,
+        from: usize,
+        cost: impl Fn(usize, usize, u32) -> u32,
+    ) -> Option<usize> {
         let left = map.distances[from];
         if left == NO_WAY {
             return None;
         }
         self.around(from)
-            .find(|&(to, length)| map.distances[to].checked_add(length) == Some(left))
+            .find(|&(to, length)| {
+                map.distances[to].checked_add(cost(from, to, length)) == Some(left)
+            })
             .map(|(to, _)| to)
     }
 
@@ -171,7 +190,7 @@ impl Ways {
             return Some(vec![to]);
         }
         let mut at = index(tile_of(from));
-        let map = self.search(index(tile_of(to)), Some(at));
+        let map = self.search(index(tile_of(to)), Some(at), |_, _, length| length);
         if map.distances[at] == NO_WAY {
             return None;
         }
@@ -182,7 +201,11 @@ impl Ways {
             at = next;
         }
         points.push(to);
+        Some(self.straightened(&points))
+    }
 
+    /// The same way with fewer points, and without the first.
+    fn straightened(&self, points: &[Point]) -> Vec<Point> {
         let mut route = Vec::new();
         let mut reached = 0;
         while reached < points.len() - 1 {
@@ -193,7 +216,7 @@ impl Ways {
             reached = sight.unwrap_or(reached + 1);
             route.push(points[reached]);
         }
-        Some(route)
+        route
     }
 }
 

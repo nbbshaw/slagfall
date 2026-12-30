@@ -219,6 +219,18 @@ impl SlagfallSim {
             .collect()
     }
 
+    /// The road that `lay_road` would lay from one place to the other, its price, and whether it
+    /// would be allowed. `bend` is the `Vector2i` it goes through, or `null`. Changes nothing.
+    /// Empty while roads are off.
+    #[func]
+    fn road_plan(&self, x: i32, y: i32, to_x: i32, to_y: i32, bend: Variant) -> VarDictionary {
+        let bend = bend.try_to::<Vector2i>().ok().map(|bend| (bend.x, bend.y));
+        self.sim
+            .as_ref()
+            .and_then(|sim| sim.road_plan((x, y), (to_x, to_y), bend))
+            .map_or_else(VarDictionary::new, |plan| to_dictionary(&plan))
+    }
+
     /// As 16 hexadecimal digits, because Godot's whole numbers are signed.
     #[func]
     fn checksum(&self) -> GString {
