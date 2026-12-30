@@ -142,10 +142,11 @@ impl Sim {
         self.clock.step += 1;
         // The order of these is part of the rules: changing it changes results.
         self.move_crews();
-        self.look_around();
         self.shields_ready();
         // Before anything lands, because losing the pad ends the step there.
         self.cool_slag();
+        // After cooling, so that a pile found now holds what the player is told.
+        self.look_around();
         self.land_slag();
         if self.clock.outcome.is_none() {
             self.work();

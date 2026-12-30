@@ -176,6 +176,7 @@ impl Sim {
         {
             scouting.see(tile);
             self.find_piles(&[tile]);
+            self.show_zones();
         }
     }
 

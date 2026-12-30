@@ -161,11 +161,13 @@ fn somewhere_within(centre: Point, radius: i32, random: &mut Random) -> Point {
 impl Sim {
     pub(crate) fn land_slag(&mut self) {
         let step = self.clock.step;
-        let (landing, waiting) = std::mem::take(&mut self.zones)
-            .into_iter()
-            .partition(|zone| zone.lands_on_step == step);
-        self.zones = waiting;
-        for zone in landing {
+        // One at a time, because each can bring the zones still waiting into view.
+        while let Some(next) = self
+            .zones
+            .iter()
+            .position(|zone| zone.lands_on_step == step)
+        {
+            let zone = self.zones.remove(next);
             if self.clock.outcome.is_none() {
                 self.land(&zone);
             }
@@ -209,8 +211,7 @@ impl Sim {
             });
         }
 
-        // Slag that came down earlier on this step may have just shown the ground here.
-        let shown = self.is_shown(zone) || self.is_seen(zone.lands_at);
+        let shown = self.is_shown(zone);
         if shown {
             self.watch_landing(zone.lands_at);
         }

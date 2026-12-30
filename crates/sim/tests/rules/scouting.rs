@@ -1,4 +1,4 @@
-use slagfall_sim::{CrewSight, ScoutingEvent, ScoutingRules};
+use slagfall_sim::{CrewSight, Land, ScoutingEvent, ScoutingRules, ZoneView};
 
 use super::*;
 
@@ -146,6 +146,225 @@ fn a_crew_walking_up_to_a_hidden_zone_is_told() {
     let told = EventKind::ZoneForecast(zone.clone());
     assert_eq!(events.iter().filter(|&event| *event == told).count(), 1);
     assert!(sim.snapshot().zones.contains(zone));
+}
+
+/// The zones that `open`, the same run without scouting, shows and `sim` does not.
+fn hidden_zones(open: &Sim, sim: &Sim) -> Vec<ZoneView> {
+    let shown = sim.snapshot().zones;
+    let mut zones = open.snapshot().zones;
+    zones.retain(|zone| !shown.contains(zone));
+    zones
+}
+
+/// How far the zone is from the closest ground that has been seen, squared.
+fn gap_to_seen(sim: &Sim, zone: &ZoneView) -> i32 {
+    let seen = sim.seen();
+    let gap = |at: i32, start: i32| at - at.clamp(start, start + 255);
+    let gaps = (0..64 * 64).filter(|&tile| seen[tile as usize] == 1);
+    gaps.map(|tile| gap(zone.x, tile % 64 * 256).pow(2) + gap(zone.y, tile / 64 * 256).pow(2))
+        .min()
+        .unwrap()
+}
+
+#[test]
+fn slag_that_lands_shows_the_other_zones_on_that_ground() {
+    let mut rules = hiding_rules();
+    rules.falls.first_zones = 100;
+    rules.falls.first_slag = 100;
+    rules.falls.near_pad_percent = 0;
+    rules.pad.damage_per_size = 0;
+    let mut told_while_landing = 0;
+    for seed in 0..10 {
+        let mut sim = sim_with(seed, rules.clone());
+        let mut open = sim_with(
+            seed,
+            Rules {
+                scouting: None,
+                ..rules.clone()
+            },
+        );
+        run(&mut sim, FALL_AT);
+        run(&mut open, FALL_AT);
+        let mut forecast: Vec<u32> = sim.snapshot().zones.iter().map(|zone| zone.zone).collect();
+        let mut seen_before = 0;
+        while sim.step() < SALVAGE_AT && sim.outcome().is_none() {
+            for event in kinds(sim.advance()) {
+                match event {
+                    EventKind::ZoneForecast(zone) => {
+                        told_while_landing += 1;
+                        forecast.push(zone.zone);
+                    }
+                    EventKind::SlagLanded { zone, .. } => {
+                        assert!(
+                            forecast.contains(&zone),
+                            "seed {seed}: no forecast of {zone}"
+                        );
+                    }
+                    _ => {}
+                }
+            }
+            open.advance();
+            let seen = sim.snapshot().scouting.unwrap().seen_tiles;
+            if seen == seen_before {
+                continue;
+            }
+            seen_before = seen;
+            for zone in hidden_zones(&open, &sim) {
+                let gap = gap_to_seen(&sim, &zone);
+                assert!(gap > zone.radius.pow(2), "seed {seed}: {zone:?} is in view");
+            }
+        }
+    }
+    assert!(told_while_landing > 0);
+}
+
+#[test]
+fn slag_that_cools_out_of_sight_is_not_mentioned() {
+    let (mut told, mut kept_quiet) = (0, 0);
+    for seed in 0..10 {
+        let (mut sim, mut open) = (hiding(seed), sim(seed));
+        for _ in 0..2 * CYCLE {
+            let events = kinds(sim.advance());
+            let mut all = kinds(open.advance());
+            all.retain(|event| matches!(event, EventKind::SlagCooled { .. }));
+            for event in all {
+                let EventKind::SlagCooled { x, y, .. } = event else {
+                    unreachable!()
+                };
+                let seen = seen_at(&sim, x, y);
+                assert_eq!(events.contains(&event), seen, "seed {seed}: {event:?}");
+                *(if seen { &mut told } else { &mut kept_quiet }) += 1;
+            }
+        }
+    }
+    assert!(told > 0 && kept_quiet > 0);
+}
+
+/// Finding a pile on the very step it cools tells what is left, and not what was there before.
+#[test]
+fn a_pile_is_found_with_what_it_holds_after_cooling() {
+    let mut found_as_it_cooled = 0;
+    for seed in 0..40 {
+        let mut open = sim(seed);
+        run(&mut open, SALVAGE_AT);
+        let mut start = hiding(seed);
+        run(&mut start, SALVAGE_AT);
+        let known = start.snapshot().piles;
+        for hot in open.snapshot().piles {
+            let hidden = known.iter().all(|pile| pile.id != hot.id);
+            let (Some(cools), true) = (hot.cools_at_step, hidden) else {
+                continue;
+            };
+            // Walks there once to learn how long it takes, and then sets out in time.
+            let walk = |wait: u32| {
+                let mut sim = Sim::load(&start.save("test", Land::Flat), "test")
+                    .unwrap()
+                    .0;
+                run(&mut sim, wait);
+                give(&mut sim, move_crew(1, hot.x, hot.y));
+                (0..1500).find_map(|_| {
+                    let events = kinds(sim.advance());
+                    let found = events.iter().any(|event| {
+                        matches!(event, EventKind::Scouting(ScoutingEvent::PileFound { pile, .. })
+                            if *pile == hot.id)
+                    });
+                    found.then_some((sim.step(), events))
+                })
+            };
+            let Some((first, _)) = walk(0) else { continue };
+            if first > cools {
+                continue;
+            }
+            let (step, events) = walk(cools - first).unwrap();
+            if step != cools {
+                continue;
+            }
+            found_as_it_cooled += 1;
+            for event in events {
+                if let EventKind::Scouting(ScoutingEvent::PileFound {
+                    pile, rare_metal, ..
+                }) = event
+                    && pile == hot.id
+                {
+                    assert_eq!(rare_metal, hot.rare_metal_after_cooling, "seed {seed}");
+                }
+            }
+        }
+    }
+    assert!(found_as_it_cooled > 0);
+}
+
+/// A shield counts from the moment it is ordered, without waiting for the next step.
+#[test]
+fn a_zone_that_a_shield_would_meet_is_shown_at_once() {
+    let mut told = 0;
+    let reach = rules().falls.zone_radius + rules().shields.radius;
+    for seed in 0..60 {
+        let (mut sim, mut open) = (hiding(seed), sim(seed));
+        run(&mut sim, WARNING_AT);
+        run(&mut open, WARNING_AT);
+        for zone in hidden_zones(&open, &sim) {
+            let place = (0..64 * 64).find_map(|tile| {
+                let (x, y) = (tile % 64 * 256 + 128, tile / 64 * 256 + 128);
+                let near = (x - zone.x).pow(2) + (y - zone.y).pow(2) <= reach.pow(2);
+                (near && seen_at(&sim, x, y)).then_some((x, y))
+            });
+            let Some((x, y)) = place else { continue };
+            let hidden = !sim.snapshot().zones.contains(&zone);
+            let events = give(&mut sim, Order::MoveShield { shield: 1, x, y });
+            let answer = events.contains(&EventKind::ZoneForecast(zone));
+            assert_eq!(answer, hidden, "seed {seed}: {events:?}");
+            told += u32::from(answer);
+        }
+    }
+    assert!(told > 0);
+}
+
+/// The slag can be one size larger than forecast, so a zone is shown if even that could reach the
+/// pad or a crew. `close_calls` makes sure that the runs hold cases which only that size reaches.
+#[test]
+fn the_player_is_warned_of_slag_one_size_larger_than_forecast() {
+    let mut rules = hiding_rules();
+    let scouting = rules.scouting.as_mut().unwrap();
+    scouting.pad_sight = 1;
+    scouting.crew_sight.glass_desert = 1;
+    rules.falls.near_pad_percent = 0;
+    let mut open_rules = rules.clone();
+    open_rules.scouting = None;
+    let blast =
+        |zone: &ZoneView, size: u32| zone.radius + size as i32 * rules.falls.blast_radius_per_size;
+    let (mut close_to_pad, mut close_to_crew) = (0, 0);
+    for seed in 0..60 {
+        let (mut sim, mut open) = (
+            sim_with(seed, rules.clone()),
+            sim_with(seed, open_rules.clone()),
+        );
+        for sim in [&mut sim, &mut open] {
+            give(sim, move_crew(1, 3000, 3000));
+            run(sim, WARNING_AT);
+        }
+        let crews = sim.snapshot().crews;
+        let pad = sim.snapshot().pad;
+        let hidden = hidden_zones(&open, &sim);
+        for zone in open.snapshot().zones {
+            let reaches = |size: u32, x: i32, y: i32, extra: i32| {
+                let reach = i64::from(blast(&zone, size) + extra);
+                let (dx, dy) = (i64::from(zone.x - x), i64::from(zone.y - y));
+                dx * dx + dy * dy <= reach * reach
+            };
+            let pad_hit = |size| reaches(size, pad.x, pad.y, rules.pad.radius);
+            let crew_hit = |size| crews.iter().any(|crew| reaches(size, crew.x, crew.y, 0));
+            let most = (zone.likely_size + 1).min(rules.falls.largest_size);
+            if hidden.contains(&zone) {
+                assert!(!pad_hit(most) && !crew_hit(most), "seed {seed}: {zone:?}");
+            } else if gap_to_seen(&sim, &zone) > zone.radius.pow(2) {
+                let usual = zone.likely_size;
+                close_to_pad += u32::from(pad_hit(most) && !pad_hit(usual) && !crew_hit(most));
+                close_to_crew += u32::from(crew_hit(most) && !crew_hit(usual) && !pad_hit(most));
+            }
+        }
+    }
+    assert!(close_to_pad > 0 && close_to_crew > 0);
 }
 
 /// With slag that reaches everything, every zone could harm the pad, so none may be hidden.

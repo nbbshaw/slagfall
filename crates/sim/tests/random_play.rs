@@ -339,6 +339,8 @@ fn play(seed: u64, reached: &mut Reached) {
             }
             let after = sim.snapshot();
             check(&before, &after, &events, &rules, seed);
+            // Placing a shield can bring a zone into view.
+            check_fall(&mut waiting, &mut total, &events, seed);
             count(&events, &rules, reached);
             before = after;
         }
