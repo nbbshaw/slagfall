@@ -15,6 +15,9 @@ tally.crew_hurt.too_small.1,"Claim: injuries, {crew}. Cause: that slag was bigge
 tally.shield_failed.none.1,"Claim: one shield. Cause: used exactly as intended, once too often.","Fall report, last line. A shield broke and nothing else was harmed."
 tally.shield_failed.none.2,Claim: one shield. Cause: it was between us and the moon. Nobody else was hurt.,"Fall report, last line. A shield broke and nothing else was harmed."
 tally.slag_cooled.most.1,Claim: {amount} rare metal. Cause: it went cold before we got there. Filed under 'leftovers'.,"Fall report, last line. Most of the rare metal cooled uncollected. {amount} is a whole number."
+tally.slag_cooled.most.2,Claim: {amount} rare metal. Cause: it landed hot and we came late. Neither side has apologised.,"Fall report, last line. Most of the rare metal cooled uncollected. {amount} is a whole number."
+tally.slag_cooled.most.3,"Claim: {amount} rare metal. Cause: it cooled where it fell. Still metal, but less interesting.","Fall report, last line. Most of the rare metal cooled uncollected. {amount} is a whole number."
+tally.slag_cooled.most.4,"Claim: {amount} rare metal. Cause: too much slag, too few hands. I have applied for more hands.","Fall report, last line. Most of the rare metal cooled uncollected. {amount} is a whole number."
 tally.nothing_lost.1,"Nothing to claim. I have filed the blank form anyway, to see how it feels.","Fall report, last line. The first fall with no losses, from the second fall on."
 tally.death.1,Claim: {name}. Cause:,"NOT A JOKE. The line stops after 'Cause:' on purpose, because Tally cannot fill it in. Nothing else is said in this report. Milestone 4."
 tally.run_ended.pad_lost.1,Claim: one landing pad. Everyone I could count is aboard. I have counted twice.,The run is lost and the crews are lifted to the ship.

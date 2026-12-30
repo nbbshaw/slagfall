@@ -7,7 +7,9 @@ use std::collections::BTreeMap;
 
 use shipped::shipped_rules;
 use slagfall_planet::{Region, RegionPos};
-use slagfall_sim::{Command, Event, EventKind, MAP_SIZE, Order, Phase, Rules, Sim, Snapshot};
+use slagfall_sim::{
+    Command, Event, EventKind, MAP_SIZE, Order, Outcome, Phase, RefusedReason, Rules, Sim, Snapshot,
+};
 
 const RUNS: u64 = 24;
 
@@ -37,7 +39,7 @@ impl Random {
         if ids.is_empty() || self.one_in(20) {
             self.between(0, 99) as u32
         } else {
-            ids[self.next() as usize % ids.len()]
+            ids[(self.next() % ids.len() as u64) as usize]
         }
     }
 
@@ -110,6 +112,32 @@ fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32
     (metal, rare, gathered)
 }
 
+/// What the runs got to, so that rules nobody reached do not pass unnoticed.
+#[derive(Debug, Default)]
+struct Reached {
+    survived: u32,
+    pads_lost: u32,
+    shields_built: usize,
+    treatments_paid: u32,
+    free_returns: u32,
+}
+
+/// Random orders lose the shipped rules early and poor. These let a run last, and pay for
+/// shields and treatment, while crews still go down. Shorter phases keep the test quick.
+fn easier(mut rules: Rules) -> Rules {
+    rules.phases.calm_seconds = 60;
+    rules.phases.warning_seconds = 15;
+    rules.phases.salvage_seconds = 30;
+    rules.pad.health = 10_000;
+    rules.crews.speed_per_second = 2_000;
+    rules.crews.gather_per_second = 10;
+    rules.crews.treatment_cost = 10;
+    rules.shields.metal_cost_rise = 10;
+    rules.shields.rare_metal_cost = 10;
+    rules.shields.rare_metal_cost_rise = 5;
+    rules
+}
+
 /// What must hold after every command and every step.
 fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, seed: u64) {
     let step = after.step;
@@ -132,6 +160,11 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
             "seed {seed}, step {step}: a crew was hurt or brought back without an event: {is:?}"
         );
     }
+    let all_down = after.crews.iter().all(|crew| crew.health == 0);
+    assert!(
+        after.phase != Phase::Calm || !all_down || after.rare_metal >= after.treatment_cost,
+        "seed {seed}, step {step}: calm, but no crew and no way to treat one"
+    );
     for pile in &before.piles {
         let cooled = events.iter().any(|event| {
             matches!(event.kind, EventKind::SlagCooled { pile: id, rare_metal, .. }
@@ -173,8 +206,36 @@ fn check_fall(waiting: &mut BTreeMap<u32, u32>, total: &mut i64, events: &[Event
     }
 }
 
-fn play(seed: u64) {
-    let rules = shipped_rules();
+fn count(events: &[Event], rules: &Rules, reached: &mut Reached) {
+    for event in events {
+        match event.kind {
+            // Healed in the shelter, or back for free as the last crew standing.
+            EventKind::CrewRecovered {
+                rare_metal_paid: 0, ..
+            } => {}
+            EventKind::CrewRecovered {
+                rare_metal_paid, ..
+            } => {
+                assert_eq!(rare_metal_paid, rules.crews.treatment_cost);
+                reached.treatments_paid += 1;
+            }
+            EventKind::RunEnded { outcome, .. } => match outcome {
+                Outcome::Survived => reached.survived += 1,
+                Outcome::PadLost => reached.pads_lost += 1,
+            },
+            _ => {}
+        }
+    }
+}
+
+fn play(seed: u64, reached: &mut Reached) {
+    let shipped = shipped_rules();
+    // Pairs of seeds, so that both kinds of rules meet both kinds of land.
+    let rules = if (seed / 2).is_multiple_of(2) {
+        shipped
+    } else {
+        easier(shipped)
+    };
     let mut random = Random(seed);
     // Seeds from both ends of the range, on flat and on generated land.
     let run_seed = if seed.is_multiple_of(3) { !seed } else { seed };
@@ -201,6 +262,7 @@ fn play(seed: u64) {
             }
             let after = sim.snapshot();
             check(&before, &after, &events, &rules, seed);
+            count(&events, &rules, reached);
             before = after;
         }
         let events = sim.advance();
@@ -208,14 +270,43 @@ fn play(seed: u64) {
         let after = sim.snapshot();
         check(&before, &after, &events, &rules, seed);
         check_fall(&mut waiting, &mut total, &events, seed);
+        count(&events, &rules, reached);
+        // Nobody can treat a crew between steps, so one that was down came back for free.
+        reached.free_returns += before
+            .crews
+            .iter()
+            .zip(&after.crews)
+            .filter(|(was, is)| was.health == 0 && is.health > 0)
+            .count() as u32;
         before = after;
     }
+    reached.shields_built += before.shields.len() - rules.shields.start.len();
+
+    let end = sim.checksum();
+    for _ in 0..20 {
+        let events = sim.command(&random.command(&before));
+        let kinds: Vec<&EventKind> = events.iter().map(|event| &event.kind).collect();
+        let reason = RefusedReason::RunOver;
+        assert_eq!(kinds, [&EventKind::OrderRefused { reason }], "seed {seed}");
+        assert!(sim.advance().is_empty(), "seed {seed}");
+    }
+    assert_eq!(end, sim.checksum(), "seed {seed}: changed after the end");
     assert_eq!(sim.checksum(), twin.checksum(), "seed {seed}");
 }
 
 #[test]
 fn random_orders_never_break_a_run() {
+    let mut reached = Reached::default();
     for seed in 0..RUNS {
-        play(seed);
+        play(seed, &mut reached);
     }
+    println!("{reached:?}");
+    assert!(
+        reached.survived > 0
+            && reached.pads_lost > 0
+            && reached.shields_built > 0
+            && reached.treatments_paid > 0
+            && reached.free_returns > 0,
+        "the runs no longer reach everything: {reached:?}"
+    );
 }

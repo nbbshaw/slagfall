@@ -20,7 +20,7 @@ Low-poly 3D, industrial but futuristic. The planet starts lonely and vast, then 
 | Colours | Use |
 | --- | --- |
 | `ASH_DARK`, `ASH`, `ASH_LIGHT`, `DUST` | Ground, rock, sky and old wreckage |
-| `HULL_DARK`, `HULL`, `HULL_LIGHT`, `RUST` | Buildings, vehicles and crew suits |
+| `HULL_DARK`, `HULL`, `HULL_LIGHT`, `RUST` | Buildings, vehicles and crew suits. `HULL_LIGHT` is also the puffs above hot metal, so they can be counted against the ground |
 | `LAMP` | Windows and work lights: somebody is home |
 | `SLAG_CORE`, `SLAG`, `SLAG_DULL` | Molten or hot metal, from hottest to coolest. See [Cooling slag](#cooling-slag) |
 | `DANGER` | Where slag will land, and anything about to be lost |
@@ -46,7 +46,7 @@ So each meaning always has its own shape or movement:
 - **Landing zones:** a striped ring with an `ASH_DARK` edge. A larger ring means a larger fall. The dashed outline of the blast has the same dark edge, because `DANGER` alone is too faint on the ground.
 - **Shields:** a smooth, unbroken dome or line.
 - **Machines:** sharp, angular outlines, such as jointed legs. A smooth, round machine is too easy to mistake for a shield.
-- **Hot metal:** a lump with a dark crust around its sides, and puffs of smoke above it. It may flicker too, but must be clear without that.
+- **Hot metal:** a lump with a dark crust around its sides, and puffs of smoke above it. Its brightness is steady: piles that flickered together could break the flash limit below.
 
 ### Cooling slag
 
@@ -59,11 +59,34 @@ Slag cools in steps, and each step loses rare metal. Players must notice every d
 | 1 | `slag_heat_1.glb` | `SLAG_DULL`, red | One |
 | 0 | `slag_heat_0.glb` | `RUST`, with no glow | None |
 
-The puffs are small, solid shapes, not see-through smoke, so they cost a phone little and also work standing still. They are not in the models yet.
+The puffs are small, solid shapes, not see-through smoke, so they cost a phone little and also work standing still. [`SlagEffects`](../game/art/slag/slag_effects.gd) adds them.
+
+## Ground
+
+[`LandMaterial`](../game/art/terrain/land_material.gd) draws all the land of a region on one mesh, in one draw call. Give it the planet generator's ground numbers. Each kind has a pattern as well as a colour:
+
+| Number | Ground | Look |
+| --- | --- | --- |
+| 0 | Dust | `DUST` with soft wind ripples |
+| 1 | Rock | `ASH` slabs with `ASH_DARK` cracks |
+| 2 | Old slag | `ASH_DARK` crusts with `ASH` rims, and never a warm colour, because it cannot be collected |
+| 3 | Glass | Large, dark shards with thin, straight glints |
+| 4 | Molten slag | `ASH_DARK` plates with `SLAG_DULL` cracks, darkened. This is the one ground allowed a slag colour, and only in thin cracks that do not flicker |
+| 5 | Fungus | Clumps of round `HULL_DARK` caps |
+| 6 | Ice | A smooth `ASH` sheet with long, pale cracks |
+| 7 | Ruin | Square `HULL_DARK` floor plates with dark walls |
+
+Any other number is drawn as dust. Kinds 3 to 7 are not on any map yet.
+
+- To add a kind, draw its pattern in [`terrain.py`](terrain.py) and add its colours to `LandMaterial`, in the generator's order. `terrain_tests.gd` compares the two.
+- Landing zones can fall anywhere, so keep every ground dark enough for `DANGER` to have 3:1 contrast on it, measured in the game's light. Lit ground looks brighter than its palette colour. Use `ASH_LIGHT` only for thin lines and small shapes, such as rocks and crater rims, never for a large area.
+- The four rocks in `game/art/terrain/` are decoration. They stay under 1 metre tall, because taller ones hide slag and landing zones behind them. Keep them off the landing site.
 
 ## Effects
 
-- **Flashes:** no more than 3 bright flashes in any one second across the whole screen, at every game speed. When the limit is reached, play the effect without its flash.
+The full list of accessibility rules is in [docs/accessibility.md](../docs/accessibility.md).
+
+- **Flashes:** no more than 3 bright flashes in any one second across the whole screen, at every game speed. When the limit is reached, play the effect without its flash. Ask `FlashLimit.allow()` before every large flash, and never flash in `SLAG_DULL`, because the limit for saturated red is stricter.
 - **Reduced motion:** every effect has a version that gives the same information without flicker, shake, spreading rings or moving stripes.
 - **Nothing lingers:** smoke from an impact is gone within 2 seconds. A crater or the glow of the metal shows what lasts.
 - Prefer a few small, solid, low-poly chunks and sparks to large, soft smoke. Use unlit materials. Do not use particle lights, shadows or effects that read the screen behind them.
@@ -104,7 +127,17 @@ The licence file inside each download also says CC0.
 
 All models share one material and two tiny textures: `palette.png` for paint and `palette_glow.png` for light. The script draws both from `palette.gd`, so run it again after changing a colour, and never edit them by hand.
 
-Colours listed under `glow` give off light and show their exact colour in any lighting.
+Colours listed under `glow` give off light and show their exact colour in any lighting. Set `join` for a model made of several parts that never move on their own, so that it takes one draw call.
+
+[`build_crews.py`](build_crews.py) builds the crews and the low landing pad from plain shapes instead of a pack.
+
+## Icons
+
+The icons in `game/art/icons/` are for buttons and panels. [`icons.py`](icons.py) holds their shapes and draws them in the palette. Change the script and run `python3 art-source/icons.py`, never edit the SVG files by hand.
+
+- Show them at 24 layout units or larger. The puffs over hot slag must be easy to count, because they tell the steps of heat apart without colour.
+- Give each icon its own outline, and look at it in grey at 24 units before adding it.
+- Import them as `DPITexture`, which Godot redraws sharply at every screen scale. It does not work on 3D labels.
 
 ## Sound
 
@@ -117,7 +150,7 @@ Colours listed under `glow` give off light and show their exact colour in any li
 
 ### Sounds made by code
 
-`audio/make_effects.py` and `audio/make_music.py` make every sound in the game. They need numpy, and the music also needs ffmpeg.
+`audio/make_effects.py`, `audio/make_music.py`, `audio/make_themes.py` and `audio/make_places.py` make every sound in the game. They need numpy, and all but the effects also need ffmpeg.
 
 1. Change or add a function, and its row in the `EFFECTS` table. The table sets how loud each sound is, so the whole mix is in one place.
 2. Run `python3 art-source/audio/make_effects.py <name>`. Several versions of a sound end in `_1`, `_2` and so on, and the game picks between them.
@@ -129,16 +162,41 @@ godot --headless --path game --script ../art-source/audio/check_sound.gd
 
 `game/audio/game_sound.gd` picks the sound for each event. An event with a silent answer must be listed there with a reason.
 
+### Places
+
+`audio/make_places.py` makes the background loops, and `game/audio/place_sound.gd` plays them from the snapshot. They are quieter than the music and have their own bus, `Places`.
+
+| Loop | Heard |
+| --- | --- |
+| `wind_open` | Everywhere, all the time |
+| `wind_canyon` | Instead of the open wind, as `enclosed` goes from 0 to 1. Nothing sets it until the game draws canyons |
+| `pad_hum` | At the pad, when the camera is close |
+| `pad_hum_hurt` | Instead of the hum, while the pad has a third of its health or less |
+| `work_gather`, `work_repair` | Where a crew is at work, when the camera is close. Silent while paused |
+
+- A loop holds only steady sound. Separate hits belong to events in `game_sound.gd`, or the two sound like a mistake.
+- After a change, import the project and run `godot --headless --path game --script ../art-source/audio/check_places.gd`.
+
 ### Music
 
 The music is one 16-bar loop in four layers of the same length, so any of them can fade in or out at any moment.
 
 | Layer | Heard |
 | --- | --- |
-| `calm` | Always, but quieter in danger. Silent once the pad is lost |
+| `calm` | Always, but quieter in danger. Silent once the run ends |
 | `pulse` | Grows through the warning, stays through the fall and salvage, and returns in a calm when the pad is badly hurt |
 | `fall` | While slag comes down |
 | `salvage` | During the race for metal |
+
+Three themes play outside a run. They share one tune, and the key and tempo of the layers.
+
+| Theme | Heard |
+| --- | --- |
+| `menu` | In the menu, as a loop. The tune comes first on lonely bells, then on a warm horn |
+| `win` | Once, when the pad survives. The tune climbs home in major |
+| `loss` | Once, when the pad is lost. The tune sinks, then two bells begin the menu's tune again |
+
+The endings start with about 3 quiet seconds, because `run_survived` or `pad_lost` plays at the same moment.
 
 ## Licences and AI
 

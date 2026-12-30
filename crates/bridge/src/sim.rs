@@ -8,6 +8,13 @@ use serde_json::{Map, Number, Value};
 use slagfall_planet::Region;
 use slagfall_sim::{Event, Rules, STEPS_PER_SECOND, Sim, platform_check};
 
+/// Reads the rules that ship with the game.
+pub(crate) fn read_rules() -> Result<Rules, String> {
+    Rules::from_files(|name| {
+        FileAccess::get_file_as_string(&format!("res://data/{name}.json")).to_string()
+    })
+}
+
 #[derive(GodotClass)]
 #[class(init, base = RefCounted)]
 struct SlagfallSim {
@@ -19,11 +26,8 @@ impl SlagfallSim {
     /// Starts a new run on flat land. Returns an empty text, or what went wrong.
     #[func]
     fn start(&mut self, seed: i64) -> GString {
-        let read = |name: &str| {
-            FileAccess::get_file_as_string(&format!("res://data/{name}.json")).to_string()
-        };
-        let started = Rules::from_files(read)
-            .and_then(|rules| Sim::new(seed.cast_unsigned(), rules, Region::flat()));
+        let started =
+            read_rules().and_then(|rules| Sim::new(seed.cast_unsigned(), rules, Region::flat()));
         match started {
             Ok(sim) => {
                 self.sim = Some(sim);

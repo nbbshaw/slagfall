@@ -1,0 +1,193 @@
+use slagfall_planet::drawing::{direction, radius_in_tiles, region_towards};
+use slagfall_planet::{
+    ICE_REACH, LEVEL_MAX, Opponent, Planet, PlanetSize, REGION_SIZE, RegionId, RegionKind, Side,
+};
+
+fn planets(size: PlanetSize) -> impl Iterator<Item = Planet> {
+    (0..500).map(move |seed| Planet::new(seed, size))
+}
+
+fn count(planet: &Planet, kind: RegionKind) -> usize {
+    planet.kinds().iter().filter(|&&k| k == kind).count()
+}
+
+/// These numbers must match on every platform. If you change the planets on purpose, raise
+/// `GENERATOR_VERSION` and update them.
+#[test]
+fn checksums_match_every_platform() {
+    let found = PlanetSize::ALL.map(|size| {
+        planets(size)
+            .chain([Planet::new(u64::MAX, size)])
+            .fold(0_u64, |sum, planet| sum.rotate_left(5) ^ planet.checksum())
+    });
+    let expected = [
+        0x0da7_e881_1379_39a8,
+        0xa9cf_9ec1_b73c_688a,
+        0xb6ce_c8fa_1e39_30b6,
+        0x9c1f_a634_cfa6_d72f,
+    ];
+    assert_eq!(found, expected, "found {found:#x?}");
+}
+
+#[test]
+fn regions_are_counted_in_order() {
+    for (size, count) in PlanetSize::ALL.into_iter().zip([6, 24, 54, 96]) {
+        assert_eq!(size.region_count(), count);
+        assert_eq!(size.regions().count(), count);
+        for (index, at) in size.regions().enumerate() {
+            assert_eq!(size.index(at), Some(index));
+        }
+        let edge = size.regions_per_edge();
+        for (face, x, y) in [(6, 0, 0), (0, edge, 0), (0, 0, edge)] {
+            let nowhere = RegionId { face, x, y };
+            assert_eq!(size.index(nowhere), None);
+            assert_eq!(Planet::new(1, size).kind(nowhere), None);
+            assert_eq!(size.neighbour(nowhere, Side::Up), None);
+        }
+    }
+}
+
+#[test]
+fn every_planet_meets_the_targets_for_its_size() {
+    for size in PlanetSize::ALL {
+        for planet in planets(size) {
+            let counts = RegionKind::ALL.map(|kind| count(&planet, kind));
+            let different = counts.iter().filter(|&&count| count > 0).count();
+            let most = counts.into_iter().max().unwrap();
+            let seed = planet.seed();
+            let (kinds, limit) = match size {
+                PlanetSize::Tiny => (4..=5, 2),
+                PlanetSize::Small => (5..=6, 9),
+                PlanetSize::Medium => (6..=6, 14),
+                PlanetSize::Large => (6..=6, 25),
+            };
+            assert!(kinds.contains(&different), "{size:?} {seed}: {counts:?}");
+            assert!(most <= limit, "{size:?} {seed}: {counts:?}");
+        }
+    }
+}
+
+/// Colonies need water, so ice must exist, lie at the poles and be close to the first landing.
+#[test]
+fn ice_is_polar_and_near_the_landing_region() {
+    for size in PlanetSize::ALL {
+        for planet in planets(size) {
+            let ice: Vec<_> = size
+                .regions()
+                .filter(|&at| planet.kind(at) == Some(RegionKind::PolarIce))
+                .collect();
+            assert!(!ice.is_empty());
+            assert!(ice.iter().all(|at| at.face >= 4), "ice away from the poles");
+            let landing = planet.landing_region();
+            assert_ne!(planet.kind(landing), Some(RegionKind::PolarIce));
+            let steps = size.steps_from(&ice)[size.index(landing).unwrap()];
+            assert!(steps <= ICE_REACH, "{size:?} {}: {steps}", planet.seed());
+        }
+    }
+}
+
+/// Heat and spin must show, or they would be hidden numbers.
+#[test]
+fn heat_melts_ice_and_spin_adds_seas() {
+    for size in [PlanetSize::Medium, PlanetSize::Large] {
+        let mut ice = [0; LEVEL_MAX as usize + 1];
+        let mut seas = ice;
+        for planet in planets(size) {
+            ice[usize::from(planet.heat())] = count(&planet, RegionKind::PolarIce);
+            seas[usize::from(planet.spin())] = count(&planet, RegionKind::SlagSea);
+        }
+        assert!(
+            ice.is_sorted_by(|colder, hotter| colder > hotter),
+            "{ice:?}"
+        );
+        assert!(
+            seas.is_sorted_by(|slower, faster| slower < faster),
+            "{seas:?}"
+        );
+    }
+}
+
+#[test]
+fn opponents_are_listed() {
+    for size in PlanetSize::ALL {
+        let planet = Planet::new(3, size);
+        assert_eq!(planet.opponents(), [Opponent::Machines, Opponent::Wilds]);
+    }
+}
+
+#[test]
+fn crossing_a_border_and_coming_back_returns_home() {
+    for size in PlanetSize::ALL {
+        for at in size.regions() {
+            for side in Side::ALL {
+                let there = size.neighbour(at, side).unwrap();
+                assert_ne!(there.to, at);
+                let back = size.neighbour(there.to, there.enters).unwrap();
+                assert_eq!((back.to, back.enters), (at, side));
+                assert_eq!(back.reversed, there.reversed);
+            }
+        }
+    }
+}
+
+/// Every tile along every border lies about one tile from its partner on the other side.
+#[test]
+fn tiles_line_up_across_every_border() {
+    let last = REGION_SIZE as i32 - 1;
+    let on_edge = |side, along| match side {
+        Side::Left => (0, along),
+        Side::Right => (last, along),
+        Side::Up => (along, 0),
+        Side::Down => (along, last),
+    };
+    for size in PlanetSize::ALL {
+        let look = |at, (x, y)| direction(size, size.tile_centre(at, x, y));
+        for at in size.regions() {
+            for side in Side::ALL {
+                let there = size.neighbour(at, side).unwrap();
+                for along in 0..=last {
+                    let beyond = if there.reversed { last - along } else { along };
+                    let here = look(at, on_edge(side, along));
+                    let other = look(there.to, on_edge(there.enters, beyond));
+                    let gap = (0..3)
+                        .map(|i| (here[i] - other[i]).powi(2))
+                        .sum::<f64>()
+                        .sqrt()
+                        * radius_in_tiles(size);
+                    assert!((0.6..1.05).contains(&gap), "{at:?} {side:?} {along}: {gap}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_tap_finds_the_region_under_it() {
+    for size in PlanetSize::ALL {
+        for at in size.regions() {
+            for (x, y) in [(0, 0), (63, 0), (31, 32), (0, 63), (63, 63)] {
+                let towards = direction(size, size.tile_centre(at, x, y));
+                assert_eq!(region_towards(size, towards), at);
+            }
+        }
+    }
+}
+
+/// Seen from above, `y` grows clockwise from `x` on every map. If one were mirrored, a neighbour
+/// could not be placed beside it by turning.
+#[test]
+fn no_map_is_mirrored() {
+    for size in PlanetSize::ALL {
+        for at in size.regions() {
+            let look = |x, y| direction(size, size.tile_corner(at, x, y));
+            let up = look(32, 32);
+            let [right, down] =
+                [look(33, 32), look(32, 33)].map(|v| [0, 1, 2].map(|i| v[i] - up[i]));
+            let turn = (0..3)
+                .map(|i| (i, (i + 1) % 3, (i + 2) % 3))
+                .map(|(i, j, k)| up[i] * (right[j] * down[k] - right[k] * down[j]))
+                .sum::<f64>();
+            assert!(turn < 0.0, "{at:?}");
+        }
+    }
+}

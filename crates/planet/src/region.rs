@@ -48,7 +48,7 @@ pub struct TilePos {
 }
 
 /// What the surface is made of. The numbers are part of the format, so only add new
-/// ones at the end.
+/// ones at the end. Code that reads them must accept numbers it does not know.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum Ground {
@@ -58,6 +58,16 @@ pub enum Ground {
     Rock = 1,
     /// Slag from old falls, cooled in the low places.
     OldSlag = 2,
+    /// Sand that old falls melted.
+    Glass = 3,
+    /// Slag that never cooled. It is level, and nothing can stand on it.
+    MoltenSlag = 4,
+    /// Growth that eats metal.
+    Fungus = 5,
+    /// Polar ice, the only source of water.
+    Ice = 6,
+    /// Floors and walls of an old building.
+    Ruin = 7,
 }
 
 /// Everything known about one tile.

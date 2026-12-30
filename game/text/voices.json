@@ -137,7 +137,10 @@
    "once_per_run": false,
    "rest_falls": 2,
    "lines": [
-    "tally.slag_cooled.most.1"
+    "tally.slag_cooled.most.1",
+    "tally.slag_cooled.most.2",
+    "tally.slag_cooled.most.3",
+    "tally.slag_cooled.most.4"
    ]
   },
   {
