@@ -1,0 +1,56 @@
+//! Works out the checksum of every recording again, and the examples in `FORMATS.md`:
+//!
+//!     cargo run -p slagfall-sim --example update_recordings
+//!
+//! Run it after a change that is meant to change results, and look at which files it changed. A
+//! recording that you did not expect to move is a sign of a mistake.
+
+#[path = "../tests/guide/mod.rs"]
+mod guide;
+
+use std::fs;
+
+use slagfall_sim::{RECORDINGS, Replay};
+
+fn main() {
+    let folder = env!("CARGO_MANIFEST_DIR");
+    for (name, text) in RECORDINGS {
+        let recording = Replay::from_json(text).expect(name);
+        let checksum = recording.play().expect(name);
+        write(
+            &format!("{folder}/tests/{name}"),
+            text,
+            &text.replace(&recording.checksum, &checksum),
+        );
+    }
+
+    let guide = guide::guide();
+    let mut new: Vec<&(String, String)> = guide.commands.iter().chain(&guide.events).collect();
+    let path = format!("{folder}/FORMATS.md");
+    let old = fs::read_to_string(&path).expect("the guide can be read");
+    let mut text = String::new();
+    for line in old.lines() {
+        let example = new
+            .iter()
+            .position(|(kind, _)| guide::type_of(line) == Some(kind));
+        text += match example {
+            Some(index) => &new.remove(index).1,
+            None if line.starts_with("{\"seed\":") => &guide.snapshot,
+            None => line,
+        };
+        text.push('\n');
+    }
+    write(&path, &old, &text);
+    for (_, text) in new {
+        println!("Add this example to FORMATS.md, and explain it: {text}");
+    }
+}
+
+fn write(path: &str, old: &str, new: &str) {
+    if old == new {
+        println!("Same: {path}");
+    } else {
+        fs::write(path, new).expect("the file can be written");
+        println!("Changed: {path}");
+    }
+}

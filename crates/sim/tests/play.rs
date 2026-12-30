@@ -1,13 +1,14 @@
 //! Simple automatic players, to check that a run can be both won and lost. They cannot say
 //! whether it is fun.
 
+mod shipped;
+
+use shipped::shipped_rules;
 use slagfall_planet::Region;
 use slagfall_sim::{
-    Command, CrewView, Event, EventKind, Order, Outcome, Phase, PileView, Rules, Sim, Snapshot,
-    TaskKind,
+    Command, CrewView, Event, EventKind, Order, Outcome, Phase, PileView, Sim, Snapshot, TaskKind,
 };
 
-const RULES: &str = include_str!("../../../game/data/fall_loop.json");
 const SEEDS: u64 = 100;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -34,7 +35,7 @@ struct Run {
 }
 
 fn play(player: Player, seed: u64) -> Run {
-    let rules = Rules::from_json(RULES).unwrap();
+    let rules = shipped_rules();
     let mut sim = Sim::new(seed, rules, Region::flat()).unwrap();
     let mut downs = 0;
     let mut treated = 0;

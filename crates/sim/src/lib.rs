@@ -8,18 +8,28 @@
 #![deny(clippy::float_arithmetic)]
 
 mod checksum;
+mod clock;
 mod crews;
-mod fall;
+mod falls;
 mod messages;
+mod pad;
 mod point;
 mod random;
 mod replay;
 mod rules;
+mod salvage;
+mod shields;
 mod sim;
 
+pub use clock::PhaseRules;
+pub use crews::{CrewRules, CrewStart};
+pub use falls::FallRules;
 pub use messages::*;
-pub use replay::{Replay, platform_check};
-pub use rules::*;
+pub use pad::PadRules;
+pub use replay::{RECORDINGS, Replay, platform_check};
+pub use rules::Rules;
+pub use salvage::SalvageRules;
+pub use shields::{ShieldRules, ShieldStart};
 pub use sim::Sim;
 
 /// How many steps make one second of game time at normal speed.

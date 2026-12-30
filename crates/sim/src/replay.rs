@@ -20,13 +20,27 @@ pub struct Replay {
     pub checksum: String,
 }
 
-/// Plays a fixed recording and returns the checksum this device reaches. Every platform must
-/// return the same text.
+/// Every recording, by its path in `tests/`. The first is the fall loop itself, and the others
+/// each cover one feature that the fall loop does without.
+pub const RECORDINGS: [(&str, &str); 1] = [(
+    "platform_check.json",
+    include_str!("../tests/platform_check.json"),
+)];
+
+/// Plays every recording. Returns the checksum this device reaches for the fall loop, so every
+/// platform must return the same text. If another recording goes wrong, names that one instead.
 pub fn platform_check() -> String {
-    let replay = Replay::from_json(include_str!("../tests/platform_check.json"));
-    replay
-        .and_then(|replay| replay.play())
-        .expect("the built-in recording always plays")
+    let mut results = RECORDINGS.iter().map(|&(name, text)| {
+        let recording = Replay::from_json(text).expect(name);
+        let checksum = recording.play().expect(name);
+        let right = checksum == recording.checksum;
+        (name, checksum, right)
+    });
+    let (_, fall_loop, _) = results.next().expect("there is always one recording");
+    match results.find(|(_, _, right)| !right) {
+        Some((name, checksum, _)) => format!("{name} gave {checksum}"),
+        None => fall_loop,
+    }
 }
 
 impl Replay {

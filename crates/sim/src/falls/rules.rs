@@ -1,0 +1,69 @@
+//! The numbers in `game/data/falls.json`.
+
+use serde::{Deserialize, Serialize};
+
+use crate::MAP_SIZE;
+use crate::rules::{MOST, in_range};
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FallRules {
+    /// The run is won after this many.
+    pub count: u32,
+    pub first_zones: u32,
+    pub extra_zones: u32,
+    /// The sizes of all the slag in the first fall, added up.
+    pub first_slag: u32,
+    pub extra_slag: u32,
+    /// Slag comes in sizes from 1 to this.
+    pub largest_size: u32,
+    pub zone_radius: i32,
+    /// This share of the zones is aimed at land within `near_pad_distance` of the pad.
+    pub near_pad_percent: u32,
+    pub near_pad_distance: i32,
+    /// How often two pieces of slag turn out one size away from the forecast, one larger and
+    /// one smaller.
+    pub surprise_percent: u32,
+    pub blast_radius_per_size: i32,
+}
+
+impl FallRules {
+    pub(crate) fn zones_in(&self, fall: u32) -> u32 {
+        self.first_zones + self.extra_zones * (fall - 1)
+    }
+
+    pub(crate) fn slag_in(&self, fall: u32) -> u32 {
+        self.first_slag + self.extra_slag * (fall - 1)
+    }
+}
+
+impl FallRules {
+    pub(crate) fn check(&self) -> Result<(), String> {
+        in_range("count", self.count, 1, 100)?;
+        in_range("first_zones", self.first_zones, 1, 100)?;
+        in_range("extra_zones", self.extra_zones, 0, 10)?;
+        in_range("first_slag", self.first_slag, 1, MOST)?;
+        in_range("extra_slag", self.extra_slag, 0, MOST)?;
+        in_range("largest_size", self.largest_size, 1, 10)?;
+        for fall in 1..=self.count {
+            let zones = self.zones_in(fall);
+            in_range(
+                &format!("the total slag in fall {fall}"),
+                self.slag_in(fall),
+                zones,
+                zones * self.largest_size,
+            )?;
+        }
+        in_range("zone_radius", self.zone_radius, 1, MAP_SIZE / 4)?;
+        in_range("near_pad_percent", self.near_pad_percent, 0, 100)?;
+        in_range("near_pad_distance", self.near_pad_distance, 256, MAP_SIZE)?;
+        in_range("surprise_percent", self.surprise_percent, 0, 100)?;
+        in_range(
+            "blast_radius_per_size",
+            self.blast_radius_per_size,
+            0,
+            MAP_SIZE,
+        )?;
+        Ok(())
+    }
+}

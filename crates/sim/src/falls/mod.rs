@@ -1,20 +1,22 @@
-//! Forecasting a fall, and what happens when slag comes down.
+//! Forecasting a fall, and slag coming down.
 
-use std::cmp::Reverse;
+mod rules;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use slagfall_planet::{REGION_SIZE, Region};
+
+pub use rules::FallRules;
 
 use crate::point::Point;
 use crate::random::Random;
-use crate::sim::{Pile, Sim};
-use crate::{
-    Cover, EventKind, MAP_SIZE, Outcome, Rules, STEPS_PER_SECOND, SavedReason, UNITS_PER_TILE,
-};
+use crate::salvage::Pile;
+use crate::sim::Sim;
+use crate::{EventKind, MAP_SIZE, Rules, STEPS_PER_SECOND, UNITS_PER_TILE, ZoneView};
 
 /// A forecast piece of slag. Where, when and how big it really lands stays out of the
 /// snapshot, so that the player has a forecast and not an answer.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Zone {
     pub(crate) id: u32,
     pub(crate) centre: Point,
@@ -26,7 +28,7 @@ pub(crate) struct Zone {
 
 /// Works out a whole fall from the seed, the fall number and the land, and nothing the
 /// player did.
-pub(crate) fn forecast(
+fn forecast(
     seed: u64,
     fall: u32,
     starts_on_step: u32,
@@ -80,7 +82,7 @@ fn split(total: u32, count: u32, largest: u32, random: &mut Random) -> Vec<u32> 
 
 /// The sizes that really land. Slag only moves from one piece to another, so the fall is as
 /// heavy as forecast.
-fn surprise(likely: &[u32], falls: &crate::rules::FallRules, random: &mut Random) -> Vec<u32> {
+fn surprise(likely: &[u32], falls: &FallRules, random: &mut Random) -> Vec<u32> {
     let mut order: Vec<usize> = (0..likely.len()).collect();
     for last in (1..order.len()).rev() {
         order.swap(last, random.below(last as u32 + 1) as usize);
@@ -152,13 +154,13 @@ fn somewhere_within(centre: Point, radius: i32, random: &mut Random) -> Point {
 
 impl Sim {
     pub(crate) fn land_slag(&mut self) {
-        let step = self.step;
+        let step = self.clock.step;
         let (landing, waiting) = std::mem::take(&mut self.zones)
             .into_iter()
             .partition(|zone| zone.lands_on_step == step);
         self.zones = waiting;
         for zone in landing {
-            if self.outcome.is_none() {
+            if self.clock.outcome.is_none() {
                 self.land(&zone);
             }
         }
@@ -201,13 +203,13 @@ impl Sim {
             });
         }
 
-        let pile = self.add_pile(Pile {
+        let pile = self.salvage.add_pile(Pile {
             id: 0,
             at: zone.lands_at,
             size,
             metal: size * self.rules.salvage.metal_per_size,
             rare_metal: size * self.rules.salvage.rare_metal_per_size[0],
-            landed_on_step: self.step,
+            landed_on_step: self.clock.step,
         });
         self.say(EventKind::SlagLanded {
             zone: id,
@@ -220,128 +222,28 @@ impl Sim {
         self.damage_pad(zone, broken);
     }
 
-    fn hurt_crews(&mut self, zone: &Zone, broken: Option<(u32, Point)>) {
-        let blast = zone.size as i32 * self.rules.falls.blast_radius_per_size;
-        for index in 0..self.crews.len() {
-            let crew = &self.crews[index];
-            if crew.health == 0 || !crew.at.within(blast, zone.lands_at) {
-                continue;
-            }
-            let safe = if crew.is_sheltered() {
-                Ok((SavedReason::Shelter, None))
-            } else {
-                self.cover(crew.at, broken)
-                    .map(|shield| (SavedReason::Shield, Some(shield)))
-            };
-            let (cover, shield) = match safe {
-                Ok((reason, shield)) => {
-                    self.say(EventKind::CrewSaved {
-                        crew: crew.id,
-                        reason,
-                        shield,
-                        zone: zone.id,
-                        x: crew.at.x,
-                        y: crew.at.y,
-                        size: zone.size,
-                    });
-                    continue;
-                }
-                Err(why) => why,
-            };
-            let crew = &mut self.crews[index];
-            let damage = (zone.size * self.rules.crews.damage_per_size).min(crew.health);
-            crew.health -= damage;
-            if crew.health == 0 {
-                crew.stop(self.step);
-            }
-            let event = EventKind::CrewHurt {
-                crew: crew.id,
-                zone: zone.id,
-                x: crew.at.x,
-                y: crew.at.y,
-                size: zone.size,
-                damage,
-                health: crew.health,
-                cover,
-                shield,
-            };
-            self.say(event);
+    pub(crate) fn forecast_fall(&mut self) {
+        self.zones = forecast(
+            self.seed,
+            self.clock.fall,
+            self.clock.phase_ends,
+            &self.rules,
+            &self.region,
+            self.pad.at,
+        );
+        for index in 0..self.zones.len() {
+            self.say(EventKind::ZoneForecast(self.zone_view(&self.zones[index])));
         }
     }
 
-    fn damage_pad(&mut self, zone: &Zone, broken: Option<(u32, Point)>) {
-        let blast = zone.size as i32 * self.rules.falls.blast_radius_per_size;
-        if !self
-            .pad
-            .within(blast + self.rules.pad.radius, zone.lands_at)
-        {
-            return;
-        }
-        let (cover, shield) = match self.cover(self.pad, broken) {
-            Ok(shield) => {
-                self.say(EventKind::PadSaved {
-                    shield,
-                    zone: zone.id,
-                    x: self.pad.x,
-                    y: self.pad.y,
-                    size: zone.size,
-                });
-                return;
-            }
-            Err(why) => why,
-        };
-        let damage = (zone.size * self.rules.pad.damage_per_size).min(self.pad_health);
-        self.pad_health -= damage;
-        self.say(EventKind::PadDamaged {
+    pub(crate) fn zone_view(&self, zone: &Zone) -> ZoneView {
+        ZoneView {
             zone: zone.id,
-            x: self.pad.x,
-            y: self.pad.y,
-            size: zone.size,
-            damage,
-            health: self.pad_health,
-            cover,
-            shield,
-        });
-        if self.pad_health == 0 {
-            self.end(Outcome::PadLost);
-        }
-    }
-
-    /// The working shield that protects this place. The strongest does, and the oldest of
-    /// those that are equal.
-    fn shield_over(&self, at: Point) -> Option<usize> {
-        let radius = self.rules.shields.radius;
-        (0..self.shields.len())
-            .filter(|&index| self.shields[index].protects(self.step, radius, at))
-            .min_by_key(|&index| Reverse(self.shields[index].health))
-    }
-
-    /// The shield that protects this place, or else why none does and which one should have.
-    /// `broken` is a shield that this same slag just broke.
-    fn cover(&self, at: Point, broken: Option<(u32, Point)>) -> Result<u32, (Cover, Option<u32>)> {
-        if let Some(index) = self.shield_over(at) {
-            return Ok(self.shields[index].id);
-        }
-        let radius = self.rules.shields.radius;
-        if let Some((id, middle)) = broken
-            && middle.within(radius, at)
-        {
-            return Err((Cover::Failed, Some(id)));
-        }
-        let mut here = self
-            .shields
-            .iter()
-            .filter(|shield| shield.at.within(radius, at));
-        let Some(first) = here.next() else {
-            return Err((Cover::None, None));
-        };
-        // One still being set up came closest to helping, so it is the better answer.
-        match std::iter::once(first)
-            .chain(here)
-            .find(|shield| shield.health > 0)
-        {
-            Some(shield) => Err((Cover::SettingUp, Some(shield.id))),
-            None => Err((Cover::Broken, Some(first.id))),
+            x: zone.centre.x,
+            y: zone.centre.y,
+            radius: self.rules.falls.zone_radius,
+            likely_size: zone.likely_size,
+            blast_radius: zone.likely_size as i32 * self.rules.falls.blast_radius_per_size,
         }
     }
 }

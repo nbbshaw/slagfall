@@ -1,0 +1,13 @@
+{
+  "count": 6,
+  "first_zones": 4,
+  "extra_zones": 1,
+  "first_slag": 8,
+  "extra_slag": 2,
+  "largest_size": 3,
+  "zone_radius": 768,
+  "near_pad_percent": 60,
+  "near_pad_distance": 1792,
+  "surprise_percent": 50,
+  "blast_radius_per_size": 512
+}

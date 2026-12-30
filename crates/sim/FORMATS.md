@@ -18,7 +18,7 @@ The examples are JSON. In Godot, the bridge (`crates/bridge/`) turns each messag
 
 ## How the loop works
 
-The numbers are in `game/data/fall_loop.json`.
+The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`, `pad`, `shields`, `crews` and `salvage`.
 
 - **Shields** protect whatever is inside their radius. Slag that comes down on a working shield damages it and burns up, leaving no metal. If the hit is as much as the shield has left, it breaks and the slag lands at full size. A broken shield protects nothing until a crew repairs it. A shield that was built or moved protects nothing until it is set up.
 - **Slag that lands** hurts every exposed crew within its blast, and the pad if the blast reaches it, unless a working shield covers them.
@@ -142,4 +142,6 @@ Adding a type or a field to events or the snapshot is safe, so readers must igno
 
 ## Checking that platforms agree
 
-`platform_check()` plays `tests/platform_check.json`, a recorded run on flat land, and returns a checksum of one generated region, every event and of the state after every step, as 16 hexadecimal digits. Every platform must return the same text. The run has every type of command and event at least once. The recording holds its own rules, so tuning `game/data/fall_loop.json` does not change it. When a change to the rules in Rust or to the generated land is meant to change the result, update the checksum in that file and say so in the pull request.
+`platform_check()` plays the recorded runs in `tests/` on flat land. Each has a checksum of one generated region, every event and the state after every step, as 16 hexadecimal digits. It returns the checksum of `platform_check.json`, the fall loop, which has every type of command and event at least once. If another recording goes wrong, it names that one instead. Every platform must return the same text.
+
+Recordings hold their own rules, so tuning `game/data/` does not change them. When a change to the rules in Rust or to the generated land is meant to change the result, run `cargo run -p slagfall-sim --example update_recordings`, which also updates the examples here, and say so in the pull request.
