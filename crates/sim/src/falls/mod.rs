@@ -16,7 +16,7 @@ use crate::shields::Toll;
 use crate::sim::Sim;
 use crate::{EventKind, MAP_SIZE, Phase, Rules, STEPS_PER_SECOND, UNITS_PER_TILE, ZoneView};
 
-/// Raise this when what a save holds of this feature changes shape.
+/// Raise this when what a save holds of this feature changes shape or meaning.
 pub(crate) const VERSION: u32 = 1;
 
 /// A forecast piece of slag. Where, when and how big it really lands stays out of the
@@ -169,6 +169,7 @@ impl Sim {
         {
             let zone = self.zones.remove(next);
             if self.clock.outcome.is_none() {
+                self.destroy_beacon_under(zone.id);
                 self.land(&zone);
             }
         }
@@ -237,6 +238,7 @@ impl Sim {
         self.hurt_crews(zone, &mut toll);
         // Before the pad, because losing it ends the run.
         self.damage_buildings(zone, &mut toll);
+        self.cut_belts(zone, &mut toll);
         self.damage_pad(zone, &mut toll);
     }
 
@@ -257,10 +259,19 @@ impl Sim {
             zone: zone.id,
             x: zone.centre.x,
             y: zone.centre.y,
-            radius: self.rules.falls.zone_radius,
+            // Slag that a beacon called lands exactly there.
+            radius: if self.is_called(zone.id) {
+                0
+            } else {
+                self.rules.falls.zone_radius
+            },
             likely_size: zone.likely_size,
-            blast_radius: zone.likely_size as i32 * self.rules.falls.blast_radius_per_size,
+            blast_radius: self.blast_radius(zone.likely_size),
         }
+    }
+
+    pub(crate) fn blast_radius(&self, size: u32) -> i32 {
+        size as i32 * self.rules.falls.blast_radius_per_size
     }
 
     pub(crate) fn check_saved_falls(&self) -> Result<(), String> {
@@ -278,8 +289,13 @@ impl Sim {
             Phase::Warning => clock.phase_ends + self.rules.phases.fall_seconds * STEPS_PER_SECOND,
             _ => clock.phase_ends,
         };
-        let sizes = 1..=falls.largest_size;
         for zone in &self.zones {
+            let largest = if self.is_called(zone.id) {
+                self.largest_slag()
+            } else {
+                falls.largest_size
+            };
+            let sizes = 1..=largest;
             ensure(
                 is_on_map(zone.centre)
                     && is_on_map(zone.lands_at)

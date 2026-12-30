@@ -20,8 +20,8 @@ use crate::point::Point;
 use crate::sim::on_map;
 use crate::weather::Weather;
 use crate::{
-    Rules, Sim, buildings, clock, crews, falls, pad, people, questions, salvage, scouting, shields,
-    weather,
+    Rules, Sim, beacon, buildings, chains, clock, crews, falls, pad, people, questions, salvage,
+    scouting, shields, weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -33,7 +33,7 @@ const VERSION: u32 = 1;
 struct Header {
     format: String,
     version: u32,
-    /// The build of the game that made it.
+    /// The build of the game that made it, for a log.
     build: String,
     /// Of the second line, as 16 hexadecimal digits. It catches damage, not deliberate edits.
     checksum: String,
@@ -98,8 +98,7 @@ impl Sim {
     /// The whole run as text. Loading it gives a run that goes on exactly as this one would.
     /// Any time between two calls is a good time to save.
     ///
-    /// `build` names the build of the game. Only the same build loads the save, because the
-    /// rules in code may differ in another. `land` must be what the run was started on.
+    /// `build` names the build of the game, for a log. `land` must be what the run was started on.
     pub fn save(&self, build: &str, land: Land) -> String {
         // Naming every field makes a new one fail to compile until it is saved.
         let Self {
@@ -117,7 +116,9 @@ impl Sim {
             scouting,
             buildings,
             people,
+            beacon,
             weather: weather_state,
+            chains,
             questions,
             events: _,
         } = self;
@@ -167,6 +168,9 @@ impl Sim {
         if let Some(state) = people {
             write(&mut out, "people", people::VERSION, &rules.people, state);
         }
+        if let Some(beacon) = beacon {
+            write(&mut out, "beacon", beacon::VERSION, &rules.beacon, beacon);
+        }
         if questions.is_some() {
             write(
                 &mut out,
@@ -179,12 +183,25 @@ impl Sim {
         if let Some(rules) = &rules.weather {
             write(&mut out, "weather", weather::VERSION, rules, weather_state);
         }
+        if let Some(state) = chains {
+            write(&mut out, "chains", chains::VERSION, &rules.chains, state);
+        }
         with_header(&Value::Object(out).to_string(), build)
     }
 
-    /// Reads a run back, and makes the land it was played on again.
-    pub fn load(text: &str, build: &str) -> Result<(Self, Land), LoadError> {
-        let mut saved = sections(text, build)?;
+    /// Reads a run back, and makes the land it was played on again. The run keeps the rules it
+    /// started with, which may not be the ones that ship with this build.
+    pub fn load(text: &str) -> Result<(Self, Land), LoadError> {
+        let (build, saved) = sections(text)?;
+        Self::from_sections(saved).map_err(|why| match why {
+            LoadError::OtherVersion(why) => {
+                LoadError::OtherVersion(format!("{why}. The save is from build {build}"))
+            }
+            damaged @ LoadError::Damaged(_) => damaged,
+        })
+    }
+
+    fn from_sections(mut saved: Map<String, Value>) -> Result<(Self, Land), LoadError> {
         let ((), core) = read::<_, Core>(&mut saved, "core", VERSION)?;
         let (phases, clock) = read(&mut saved, "clock", clock::VERSION)?;
         let (pad_rules, pad) = read(&mut saved, "pad", pad::VERSION)?;
@@ -200,6 +217,7 @@ impl Sim {
             (None, None)
         };
         let (people_rules, people) = read_if_there(&mut saved, "people", people::VERSION)?.unzip();
+        let (beacon_rules, beacon) = read_if_there(&mut saved, "beacon", beacon::VERSION)?.unzip();
         let (question_rules, questions) = if saved.contains_key("questions") {
             read(&mut saved, "questions", questions::VERSION)?
         } else {
@@ -211,6 +229,7 @@ impl Sim {
         } else {
             (None, Weather::default())
         };
+        let (chain_rules, chains) = read_if_there(&mut saved, "chains", chains::VERSION)?.unzip();
         if let Some(name) = saved.keys().next() {
             let why = format!("this version does not know {name}");
             return Err(LoadError::OtherVersion(why));
@@ -232,7 +251,9 @@ impl Sim {
                 scouting: scouting_rules,
                 buildings: building_rules,
                 people: people_rules,
+                beacon: beacon_rules,
                 weather: weather_rules,
+                chains: chain_rules,
                 questions: question_rules,
             },
             region,
@@ -247,7 +268,9 @@ impl Sim {
             scouting,
             buildings,
             people,
+            beacon,
             weather,
+            chains,
             questions,
             events: Vec::new(),
         };
@@ -267,11 +290,14 @@ impl Sim {
         self.check_saved_shields()?;
         self.check_saved_salvage()?;
         self.check_saved_falls()?;
+        // Buildings and belts keep to ground that has been seen.
+        self.check_saved_scouting()?;
         self.check_saved_buildings()?;
+        self.check_saved_chains()?;
         self.check_saved_questions()?;
         self.check_saved_crews()?;
         self.check_saved_people()?;
-        self.check_saved_scouting()?;
+        self.check_saved_beacon()?;
         self.check_saved_weather()
     }
 }
@@ -309,7 +335,10 @@ fn read<R: DeserializeOwned, S: DeserializeOwned>(
     name: &str,
     version: u32,
 ) -> Result<(R, S), LoadError> {
-    let section = saved.remove(name).unwrap_or_default();
+    // The checksum is right, so a section that is not there never was.
+    let section = saved
+        .remove(name)
+        .ok_or_else(|| LoadError::OtherVersion(format!("the save is from before {name}")))?;
     let found = section["version"].as_u64();
     if found.is_some_and(|found| found != u64::from(version)) {
         let why = format!("{name} has another version than {version}");
@@ -332,8 +361,8 @@ fn read_if_there<R: DeserializeOwned, S: DeserializeOwned>(
     read(saved, name, version).map(Some)
 }
 
-/// Checks everything outside the sections.
-fn sections(text: &str, build: &str) -> Result<Map<String, Value>, LoadError> {
+/// Checks everything outside the sections, and gives them with the build that made the save.
+fn sections(text: &str) -> Result<(String, Map<String, Value>), LoadError> {
     let damaged = |why: &str| LoadError::Damaged(why.to_owned());
     let (header, body) = text
         .split_once('\n')
@@ -345,11 +374,12 @@ fn sections(text: &str, build: &str) -> Result<Map<String, Value>, LoadError> {
     if header.checksum != checksum(body) {
         return Err(damaged("the save does not match its checksum"));
     }
-    if header.version != VERSION || header.build != build {
-        let why = format!("the save is from build {}, not {build}", header.build);
+    if header.version != VERSION {
+        let why = format!("the save as a whole has another version than {VERSION}");
         return Err(LoadError::OtherVersion(why));
     }
-    serde_json::from_str(body).map_err(|why| damaged(&why.to_string()))
+    let saved = serde_json::from_str(body).map_err(|why| damaged(&why.to_string()))?;
+    Ok((header.build, saved))
 }
 
 fn with_header(body: &str, build: &str) -> String {

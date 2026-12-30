@@ -18,7 +18,7 @@ use crate::{
     SavedReason, TaskKind,
 };
 
-/// Raise this when what a save holds of this feature changes shape.
+/// Raise this when what a save holds of this feature changes shape or meaning.
 pub(crate) const VERSION: u32 = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,6 +31,7 @@ pub(crate) enum Task {
     RepairPad,
     RepairShield { shield: u32 },
     RepairBuilding { building: u32 },
+    RepairBelt { belt: u32 },
 }
 
 /// The position is worked out from where the crew set off, so rounding never adds up.
@@ -128,6 +129,7 @@ impl Task {
             Self::RepairPad => TaskKind::RepairPad,
             Self::RepairShield { .. } => TaskKind::RepairShield,
             Self::RepairBuilding { .. } => TaskKind::RepairBuilding,
+            Self::RepairBelt { .. } => TaskKind::RepairBelt,
         }
     }
 }
@@ -239,7 +241,8 @@ impl Sim {
                 self.finish(index, FinishedReason::PileEmpty);
                 continue;
             }
-            let second_passed = crew.arrived_on_step.is_some_and(|arrived| {
+            let arrived = crew.arrived_on_step;
+            let second_passed = arrived.is_some_and(|arrived| {
                 self.clock.step > arrived
                     && (self.clock.step - arrived).is_multiple_of(STEPS_PER_SECOND)
             });
@@ -252,6 +255,10 @@ impl Sim {
                 Task::Gather { pile } => self.gather(index, pile),
                 Task::RepairPad | Task::RepairShield { .. } | Task::RepairBuilding { .. } => {
                     self.repair(index, task);
+                }
+                Task::RepairBelt { belt } => {
+                    let arrived = arrived.expect("a crew works where it has arrived");
+                    self.mend_belt(index, belt, (self.clock.step - arrived) / STEPS_PER_SECOND);
                 }
             }
         }
@@ -326,6 +333,15 @@ impl Sim {
         }
     }
 
+    /// Stops every crew with this task, because there is nothing left to repair.
+    pub(crate) fn end_repairs(&mut self, task: Task, reason: FinishedReason) {
+        for index in 0..self.crews.len() {
+            if self.crews[index].task == task {
+                self.finish(index, reason);
+            }
+        }
+    }
+
     pub(crate) fn finish(&mut self, index: usize, reason: FinishedReason) {
         let crew = &mut self.crews[index];
         crew.stop(self.clock.step);
@@ -336,6 +352,25 @@ impl Sim {
             y: crew.at.y,
         };
         self.say(event);
+        let slag_is_near = matches!(self.clock.phase, Phase::Warning | Phase::Fall);
+        let shelters = self.rules.crews.shelter_after_work && slag_is_near;
+        // Only the player's own order may lose them the audit.
+        if shelters && !self.audit_needs_outside(index) {
+            self.seek_shelter(index);
+        }
+    }
+
+    /// A crew with nothing left to do does not wait in the open for slag, unless it cannot get to
+    /// the pad.
+    fn seek_shelter(&mut self, index: usize) {
+        let Point { x, y } = self.pad.at;
+        if self.send_on(index, self.pad.at) {
+            let crew = &mut self.crews[index];
+            crew.task = Task::Shelter;
+            let crew = crew.id;
+            self.say(EventKind::CrewSeeksShelter { crew, x, y });
+            self.arrivals();
+        }
     }
 
     /// If every crew is down and there is not enough to treat even one, the first comes back
@@ -516,6 +551,7 @@ impl Sim {
                     .iter()
                     .any(|other| other.id == shield && other.at == crew.target),
                 Task::RepairBuilding { building } => self.building_stands_at(building, crew.target),
+                Task::RepairBelt { belt } => self.belt_goes_over(belt, crew.target),
             };
             let there = crew
                 .arrived_on_step

@@ -4,14 +4,14 @@ use slagfall_planet::Region;
 use super::{Land, LoadError, with_header};
 use crate::random::Random;
 use crate::{
-    BuildingOrder, Command, MAP_SIZE, Order, Phase, Question, QuestionOrder, RECORDINGS, Replay,
-    Sim,
+    BeaconOrder, BuildingOrder, ChainOrder, Command, MAP_SIZE, Order, Phase, Question,
+    QuestionOrder, RECORDINGS, Replay, Rules, Sim,
 };
 
 const BUILD: &str = "test";
 
 fn load(text: &str) -> Result<Sim, LoadError> {
-    Sim::load(text, BUILD).map(|(sim, land)| {
+    Sim::load(text).map(|(sim, land)| {
         assert_eq!(land, land_of(&sim));
         sim
     })
@@ -88,11 +88,14 @@ fn damage_is_noticed_wherever_it_is_cut_or_changed() {
 }
 
 #[test]
-fn other_builds_versions_and_land_are_told_apart_from_damage() {
+fn other_versions_and_land_are_told_apart_from_damage() {
     let sim = start();
     let text = sim.save(BUILD, Land::Flat);
     let other = |result| matches!(result, Err(LoadError::OtherVersion(_)));
-    assert!(other(Sim::load(&text, "next").map(|_| ())));
+    assert_eq!(
+        load(&text.replace("\"build\":\"test\"", "\"build\":\"older\"")),
+        Ok(start())
+    );
 
     let mut elsewhere = body(&sim);
     elsewhere["core"]["state"]["land"] = "generated".into();
@@ -106,11 +109,60 @@ fn other_builds_versions_and_land_are_told_apart_from_damage() {
         load(&with_header(&newer.to_string(), BUILD)).map(|_| ())
     ));
 
+    let mut before = body(&sim);
+    before.as_object_mut().unwrap().remove("crews");
+    assert!(other(
+        load(&with_header(&before.to_string(), BUILD)).map(|_| ())
+    ));
+
     let mut unknown = body(&sim);
     unknown["trains"] = unknown["crews"].clone();
     assert!(other(
         load(&with_header(&unknown.to_string(), BUILD)).map(|_| ())
     ));
+}
+
+/// One wrong number of the clock at a time, because random edits seldom find these.
+#[test]
+fn a_clock_that_cannot_be_is_refused() {
+    let Replay { mut rules, .. } = recordings().next().unwrap();
+    // A calm after a hard fall is longer than everything before it, but no fall here is hard.
+    rules.phases.hard_fall_seconds = 3600;
+    rules.pad.damage_per_size = 0;
+    rules.crews.damage_per_size = 0;
+    rules.shields.damage_per_size = 0;
+    let mut sim = Sim::new(1, rules, Region::flat()).unwrap();
+    let refused = |save: &Value| load(&with_header(&save.to_string(), BUILD)).is_err();
+
+    // Some way into the calm, so that the step fits it even if the calm is a little off.
+    for _ in 0..10 {
+        sim.advance();
+    }
+    let good = body(&sim);
+    assert!(!refused(&good));
+    for change in [-1, 1] {
+        let mut save = good.clone();
+        let ends = &mut save["clock"]["state"]["phase_ends"];
+        *ends = (ends.as_i64().unwrap() + change).into();
+        assert!(refused(&save), "the calm ends {change} steps late");
+    }
+    let hard = |sim: &Sim| {
+        let mut save = body(sim);
+        let hard_fall = &mut save["clock"]["state"]["hard_fall"];
+        assert_eq!(*hard_fall, false);
+        *hard_fall = true.into();
+        save
+    };
+    while sim.clock.phase == Phase::Calm {
+        sim.advance();
+    }
+    assert!(refused(&hard(&sim)), "a hard fall before the first");
+
+    while sim.clock.fall == 1 {
+        sim.advance();
+    }
+    assert!(!refused(&body(&sim)));
+    assert!(refused(&hard(&sim)), "a calm that began before the run");
 }
 
 #[test]
@@ -128,6 +180,77 @@ fn a_crew_on_its_way_to_where_no_way_leads_is_refused() {
     let refused = load(&with_header(&save.to_string(), BUILD));
     let why = "the save makes no sense: where a crew is going";
     assert_eq!(refused, Err(LoadError::Damaged(why.into())));
+}
+
+#[test]
+fn a_beacon_that_misremembers_what_it_called_is_refused() {
+    let mut falling = 0;
+    for replay in recordings() {
+        replay
+            .watch(|sim, _| {
+                let mut save = body(sim);
+                let called = &mut save["beacon"]["state"]["standing"]["called_size"];
+                let Some(size @ 1..) = called.as_u64() else {
+                    return;
+                };
+                *called = (size + 1).into();
+                let result = load(&with_header(&save.to_string(), BUILD));
+                assert!(matches!(result, Err(LoadError::Damaged(_))));
+                falling += 1;
+            })
+            .unwrap();
+    }
+    assert!(falling > 0);
+}
+
+/// The run of `chains.json` when a drill, a workshop and the belt between them stand.
+fn with_a_belt(change: impl Fn(&mut Rules)) -> Value {
+    let mut replay = recordings().find(|r| r.rules.chains.is_some()).unwrap();
+    change(&mut replay.rules);
+    let mut save = None;
+    replay
+        .watch(|sim, _| {
+            let laid = sim
+                .snapshot()
+                .chains
+                .is_some_and(|all| !all.belts.is_empty());
+            if laid && save.is_none() {
+                save = Some(body(sim));
+            }
+        })
+        .unwrap();
+    save.expect("the recording lays a belt")
+}
+
+#[test]
+fn chains_on_land_that_is_not_all_there_are_refused() {
+    let scouting = recordings().find_map(|r| r.rules.scouting);
+    let mut save = with_a_belt(|rules| {
+        rules.scouting = scouting.clone();
+        rules.scouting.as_mut().unwrap().pad_sight = 64;
+    });
+    assert!(load(&with_header(&save.to_string(), BUILD)).is_ok());
+    save["scouting"]["state"]["rows"] = Value::Array(Vec::new());
+    let why = "the save makes no sense: the seen ground";
+    let refused = load(&with_header(&save.to_string(), BUILD)).map(|_| ());
+    assert_eq!(refused, Err(LoadError::Damaged(why.into())));
+}
+
+/// Something in the flows that is nowhere on the map could close a loop with a belt laid later.
+#[test]
+fn flows_with_more_in_them_than_the_map_are_refused() {
+    let save = with_a_belt(|_| {});
+    assert!(load(&with_header(&save.to_string(), BUILD)).is_ok());
+    for list in ["sites", "belts"] {
+        let mut save = save.clone();
+        let list = save["chains"]["state"]["flows"][list].as_array_mut();
+        let list = list.unwrap();
+        let hidden = list.iter().rfind(|one| !one.is_null()).unwrap().clone();
+        list.push(hidden);
+        let why = "the save makes no sense: what the flows join";
+        let refused = load(&with_header(&save.to_string(), BUILD)).map(|_| ());
+        assert_eq!(refused, Err(LoadError::Damaged(why.into())));
+    }
 }
 
 /// Changes numbers in good saves and gives them a good checksum. Each must be refused or be
@@ -298,8 +421,17 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
         ][random.below(2) as usize];
         let answer = answer.to_owned();
         let building = 1 + random.below(5);
-        let kind = ["shed", "long_hall"][random.below(2) as usize].to_owned();
-        let order = match random.below(13) {
+        let kinds = ["shed", "long_hall", "sulphur_drill", "powder_workshop"];
+        let kind = kinds[random.below(4) as usize].to_owned();
+        let belt = 1 + random.below(3);
+        let to = 1 + random.below(5);
+        let lay = ChainOrder::LayBelt {
+            from: building,
+            to: (random.below(2) == 0).then_some(to),
+            bend_x: None,
+            bend_y: None,
+        };
+        let order = match random.below(18) {
             0 => Order::MoveCrew { crew, x, y },
             1 => Order::ShelterCrew { crew },
             2 => Order::TreatCrew { crew },
@@ -311,6 +443,10 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             8 => Order::Buildings(BuildingOrder::RepairBuilding { crew, building }),
             9 => Order::Buildings(BuildingOrder::RemoveBuilding { building }),
             10 => Order::Questions(QuestionOrder::AnswerQuestion { question, answer }),
+            11 | 12 => Order::Chains(lay),
+            13 => Order::Chains(ChainOrder::RepairBelt { crew, belt }),
+            14 => Order::Chains(ChainOrder::RemoveBelt { belt }),
+            15 => Order::Beacon(BeaconOrder::PlaceBeacon { x, y }),
             _ => Order::Gather { crew, pile },
         };
         let step = sim.step();

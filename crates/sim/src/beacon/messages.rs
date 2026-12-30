@@ -1,0 +1,82 @@
+//! What goes in and out about the beacon. `FORMATS.md` explains it.
+
+use serde::{Deserialize, Serialize};
+
+use crate::RefusedReason;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum BeaconOrder {
+    /// Buys a beacon, or moves the one that stands.
+    PlaceBeacon { x: i32, y: i32 },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum BeaconEvent {
+    BeaconPlaced {
+        x: i32,
+        y: i32,
+        /// 0 for a move.
+        metal_paid: u32,
+    },
+    /// The fall has begun, and `zones` have become the single zone `zone`.
+    BeaconAnswered {
+        x: i32,
+        y: i32,
+        zone: u32,
+        zones: Vec<u32>,
+        /// What it really weighs, which shows whether it holds more than was forecast.
+        size: u32,
+        blast_radius: i32,
+    },
+    /// The fall has begun with nothing in reach. The beacon stays for the next.
+    BeaconUnanswered { x: i32, y: i32 },
+    /// The slag it called has come.
+    BeaconDestroyed { x: i32, y: i32, zone: u32 },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct BeaconView {
+    pub metal_cost: u32,
+    pub reach: i32,
+    pub hold: u32,
+    /// `None` if there is none.
+    pub standing: Option<StandingBeacon>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct StandingBeacon {
+    pub x: i32,
+    pub y: i32,
+    #[serde(flatten)]
+    pub call: BeaconCall,
+}
+
+/// The slag that a beacon at some place takes, which lands there as one piece.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct BeaconCall {
+    /// The zones, nearest first.
+    pub takes: Vec<u32>,
+    /// Their forecast sizes added up. Once slag is falling, what the piece really weighs.
+    pub size: u32,
+    pub blast_radius: i32,
+    /// The most it can weigh, as far as the forecast tells.
+    pub largest_size: u32,
+    pub largest_blast_radius: i32,
+    /// Whether a piece that large would get through to the pad, with the shields as they are.
+    pub would_hurt_pad: bool,
+}
+
+/// What a beacon would do at some place, for a preview under the player's finger.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct BeaconSpot {
+    pub x: i32,
+    pub y: i32,
+    #[serde(flatten)]
+    pub call: BeaconCall,
+    /// What an order to place it here now would cost.
+    pub metal: u32,
+    /// Why that order would be refused, or `None` if it would not.
+    pub refused: Option<RefusedReason>,
+}

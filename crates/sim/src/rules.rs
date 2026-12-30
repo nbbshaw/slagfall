@@ -9,7 +9,9 @@ use serde::de::{DeserializeOwned, Error, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
+use crate::beacon::BeaconRules;
 use crate::buildings::BuildingRules;
+use crate::chains::ChainRules;
 use crate::clock::PhaseRules;
 use crate::crews::CrewRules;
 use crate::falls::FallRules;
@@ -37,9 +39,13 @@ pub struct Rules {
     pub buildings: Option<BuildingRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub people: Option<PeopleRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beacon: Option<BeaconRules>,
     /// Off if left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub weather: Option<WeatherRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chains: Option<ChainRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub questions: Option<QuestionRules>,
 }
@@ -50,7 +56,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 11] = [
+    pub const FILES: [&str; 13] = [
         "phases",
         "falls",
         "pad",
@@ -60,7 +66,9 @@ impl Rules {
         "scouting",
         "buildings",
         "people",
+        "beacon",
         "weather",
+        "chains",
         "questions",
     ];
 
@@ -78,7 +86,9 @@ impl Rules {
             scouting: from_file("scouting", &read)?,
             buildings: from_file("buildings", &read)?,
             people: from_file("people", &read)?,
+            beacon: from_file("beacon", &read)?,
             weather: from_file("weather", &read)?,
+            chains: from_file("chains", &read)?,
             questions: from_file("questions", &read)?,
         };
         rules.check()?;
@@ -106,8 +116,16 @@ impl Rules {
                 self.people.as_ref().map_or(Ok(()), PeopleRules::check),
             ),
             (
+                "beacon",
+                self.beacon.as_ref().map_or(Ok(()), BeaconRules::check),
+            ),
+            (
                 "weather",
                 self.weather.as_ref().map_or(Ok(()), WeatherRules::check),
+            ),
+            (
+                "chains",
+                (self.chains.as_ref()).map_or(Ok(()), |all| all.check(self.buildings.as_ref())),
             ),
         ] {
             result.map_err(|why| format!("{name}.json: {why}"))?;

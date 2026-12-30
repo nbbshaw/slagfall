@@ -24,7 +24,7 @@ use crate::{
     EventKind, FinishedReason, MAP_SIZE, RefusedReason, Rules, STEPS_PER_SECOND, UNITS_PER_TILE,
 };
 
-/// Raise this when what a save holds of this feature changes shape.
+/// Raise this when what a save holds of this feature changes shape or meaning.
 pub(crate) const VERSION: u32 = 1;
 
 /// Far more than anyone can build in a run.
@@ -54,7 +54,7 @@ struct Building {
 /// The rectangle of tiles under a building.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Tiles {
+pub(crate) struct Tiles {
     x: i32,
     y: i32,
     width: i32,
@@ -63,7 +63,7 @@ struct Tiles {
 
 impl Tiles {
     /// The whole tiles whose middle is nearest to `at`.
-    fn around(at: Point, kind: &BuildingKind) -> Self {
+    pub(crate) fn around(at: Point, kind: &BuildingKind) -> Self {
         let first = |middle: i32, length: i32| {
             (middle - length * UNITS_PER_TILE / 2 + UNITS_PER_TILE / 2).div_euclid(UNITS_PER_TILE)
         };
@@ -75,7 +75,31 @@ impl Tiles {
         }
     }
 
-    fn middle(self) -> Point {
+    /// The tile under this point.
+    pub(crate) fn one(at: Point) -> Self {
+        Self {
+            x: at.x.div_euclid(UNITS_PER_TILE),
+            y: at.y.div_euclid(UNITS_PER_TILE),
+            width: 1,
+            depth: 1,
+        }
+    }
+
+    /// The middle of every tile.
+    pub(crate) fn each(self) -> impl Iterator<Item = Point> {
+        let row = move |y| (self.x..self.x + self.width).map(move |x| (x, y));
+        let tiles = (self.y..self.y + self.depth).flat_map(row);
+        tiles.map(|(x, y)| Point {
+            x: x * UNITS_PER_TILE + UNITS_PER_TILE / 2,
+            y: y * UNITS_PER_TILE + UNITS_PER_TILE / 2,
+        })
+    }
+
+    pub(crate) fn contain(self, at: Point) -> bool {
+        self.overlaps(Self::one(at))
+    }
+
+    pub(crate) fn middle(self) -> Point {
         Point {
             x: self.x * UNITS_PER_TILE + self.width * UNITS_PER_TILE / 2,
             y: self.y * UNITS_PER_TILE + self.depth * UNITS_PER_TILE / 2,
@@ -93,17 +117,6 @@ impl Tiles {
             && other.x < self.x + self.width
             && self.y < other.y + other.depth
             && other.y < self.y + self.depth
-    }
-
-    /// The middle of each tile.
-    fn each(self) -> impl Iterator<Item = Point> {
-        let middle = |tile: i32| tile * UNITS_PER_TILE + UNITS_PER_TILE / 2;
-        (self.y..self.y + self.depth).flat_map(move |y| {
-            (self.x..self.x + self.width).map(move |x| Point {
-                x: middle(x),
-                y: middle(y),
-            })
-        })
     }
 
     /// The point of the rectangle that is nearest to `to`.
@@ -146,18 +159,20 @@ impl Sim {
     /// Where a building of this kind would go, and whether an order for it would be allowed now.
     /// `None` if there is no such kind.
     pub fn building_spot(&self, kind: &str, x: i32, y: i32) -> Option<BuildingSpot> {
-        let kind = &self.building_kinds()[self.find_kind(kind)?];
+        let kind = self.building_kind(self.find_kind(kind)?);
         // Far outside the map, so that a wild number cannot overflow.
         let far = 2 * MAP_SIZE;
         let asked = Point {
             x: x.clamp(-far, far),
             y: y.clamp(-far, far),
         };
-        let tiles = Tiles::around(asked, kind);
+        let (tiles, ground) = self.move_onto_deposit(kind, Tiles::around(asked, kind));
         let refused = if self.clock.outcome.is_some() {
             Err(RefusedReason::RunOver)
         } else {
-            on_map(x, y).and_then(|_| self.may_build(kind, tiles))
+            on_map(x, y)
+                .and(ground)
+                .and_then(|()| self.may_build(kind, tiles))
         };
         let middle = tiles.middle();
         Some(BuildingSpot {
@@ -171,8 +186,16 @@ impl Sim {
         })
     }
 
-    fn building_kinds(&self) -> &[BuildingKind] {
-        self.rules.buildings.as_ref().map_or(&[], |all| &all.kinds)
+    /// Those that work with goods come last, so that they can be off without the others.
+    fn building_kinds(&self) -> impl Iterator<Item = &BuildingKind> {
+        let plain = self.rules.buildings.iter().flat_map(|all| &all.kinds);
+        let works = self.rules.chains.iter().flat_map(|all| &all.kinds);
+        plain.chain(works.map(|kind| &kind.building))
+    }
+
+    fn building_kind(&self, index: usize) -> &BuildingKind {
+        let kind = self.building_kinds().nth(index);
+        kind.expect("a building is of a kind in the rules")
     }
 
     fn placed(&self) -> &[Building] {
@@ -186,18 +209,21 @@ impl Sim {
     }
 
     fn kind_of(&self, building: &Building) -> &BuildingKind {
-        &self.building_kinds()[building.kind]
+        self.building_kind(building.kind)
     }
 
     fn find_kind(&self, name: &str) -> Option<usize> {
-        self.building_kinds()
-            .iter()
-            .position(|kind| kind.name == name)
+        self.building_kinds().position(|kind| kind.name == name)
     }
 
     fn find_building(&self, id: u32) -> Result<usize, RefusedReason> {
         let found = self.placed().iter().position(|other| other.id == id);
         found.ok_or(RefusedReason::NoSuchBuilding)
+    }
+
+    /// Whether nobody has seen part of this place.
+    pub(crate) fn is_unseen(&self, tiles: Tiles) -> bool {
+        tiles.on_map() && !tiles.each().all(|middle| self.is_seen(middle))
     }
 
     /// The place comes before the price, so that a player with too little metal still learns
@@ -207,7 +233,7 @@ impl Sim {
             return Err(RefusedReason::OutsideMap);
         }
         // Before the rest, which would tell the player about ground nobody has seen.
-        if !tiles.each().all(|middle| self.is_seen(middle)) {
+        if self.is_unseen(tiles) {
             return Err(RefusedReason::NotSeen);
         }
         if self.is_taken(tiles) {
@@ -227,14 +253,48 @@ impl Sim {
 
     /// Whether something already stands there. The only place that decides it.
     fn is_taken(&self, tiles: Tiles) -> bool {
-        self.is_on_pad(tiles)
-            || self
-                .placed()
-                .iter()
-                .any(|other| other.tiles.overlaps(tiles))
+        self.is_on_pad(tiles) || self.building_stands_on(tiles) || self.belt_lies_on(tiles)
     }
 
-    fn is_on_pad(&self, tiles: Tiles) -> bool {
+    pub(crate) fn building_stands_on(&self, tiles: Tiles) -> bool {
+        self.placed()
+            .iter()
+            .any(|other| other.tiles.overlaps(tiles))
+    }
+
+    pub(crate) fn kind_of_building(&self, id: u32) -> Result<&BuildingKind, RefusedReason> {
+        Ok(self.kind_of(&self.placed()[self.find_building(id)?]))
+    }
+
+    pub(crate) fn tiles_of(&self, id: u32) -> Option<Tiles> {
+        Some(self.placed()[self.find_building(id).ok()?].tiles)
+    }
+
+    pub(crate) fn building_ids(&self) -> impl Iterator<Item = u32> {
+        self.placed().iter().map(|building| building.id)
+    }
+
+    /// Whether it is finished and not broken.
+    pub(crate) fn is_in_use(&self, id: u32) -> bool {
+        let mut placed = self.placed().iter();
+        placed.any(|other| {
+            other.id == id && other.health > 0 && other.ready_on_step <= self.clock.step
+        })
+    }
+
+    pub(crate) fn buildings_ready_now(&self) -> Vec<u32> {
+        let placed = self.placed().iter();
+        let ready = placed.filter(|other| other.ready_on_step == self.clock.step);
+        ready.map(|building| building.id).collect()
+    }
+
+    /// How much of its metal comes back when the player takes something down.
+    pub(crate) fn refund_percent(&self) -> u32 {
+        let rules = self.rules.buildings.as_ref();
+        rules.map_or(0, |all| all.refund_percent)
+    }
+
+    pub(crate) fn is_on_pad(&self, tiles: Tiles) -> bool {
         // One less, so that a building may touch the edge.
         let inside = (self.rules.pad.radius - 1).max(0);
         self.pad.at.within(inside, tiles.nearest(self.pad.at))
@@ -265,8 +325,9 @@ impl Sim {
     fn place_building(&mut self, name: &str, x: i32, y: i32) -> Result<(), RefusedReason> {
         let index = self.find_kind(name).ok_or(RefusedReason::NoSuchKind)?;
         let at = on_map(x, y)?;
-        let kind = &self.building_kinds()[index];
-        let tiles = Tiles::around(at, kind);
+        let kind = self.building_kind(index);
+        let (tiles, ground) = self.move_onto_deposit(kind, Tiles::around(at, kind));
+        ground?;
         self.may_build(kind, tiles)?;
         let (price, health) = (kind.price.clone(), kind.health);
         let ready_on_step = self.clock.step + kind.build_seconds * STEPS_PER_SECOND;
@@ -292,23 +353,26 @@ impl Sim {
             y,
             ready_at_step: ready_on_step,
         });
+        self.work_placed(id);
         self.show_zones();
         // The player may have just spent what a treatment would have cost.
         self.rescue_if_stuck();
         Ok(())
     }
 
+    /// The metal that taking it down would give back now, without that of its belts.
+    fn refund_for(&self, building: &Building) -> u32 {
+        let kind = self.kind_of(building);
+        let percent = u64::from(self.refund_percent());
+        let worth = u64::from(kind.price.metal) * percent * u64::from(building.health);
+        (worth / (100 * u64::from(kind.health))) as u32
+    }
+
     fn remove_building(&mut self, id: u32) -> Result<(), RefusedReason> {
         let index = self.find_building(id)?;
+        self.work_removed(id);
         let building = &self.placed()[index];
-        let kind = self.kind_of(building);
-        let percent = self
-            .rules
-            .buildings
-            .as_ref()
-            .map_or(0, |all| all.refund_percent);
-        let worth = u64::from(kind.price.metal) * u64::from(percent) * u64::from(building.health);
-        let metal = (worth / (100 * u64::from(kind.health))) as u32;
+        let metal = self.refund_for(building);
         let Point { x, y } = building.tiles.middle();
         if let Some(buildings) = &mut self.buildings {
             buildings.placed.remove(index);
@@ -321,11 +385,10 @@ impl Sim {
             metal,
         });
         // At once, so that no crew is ever on its way to a building that is gone.
-        for index in 0..self.crews.len() {
-            if self.crews[index].task == (Task::RepairBuilding { building: id }) {
-                self.finish(index, FinishedReason::BuildingRemoved);
-            }
-        }
+        self.end_repairs(
+            Task::RepairBuilding { building: id },
+            FinishedReason::BuildingRemoved,
+        );
         Ok(())
     }
 
@@ -385,6 +448,7 @@ impl Sim {
                 cover,
                 shield,
             });
+            self.work_changed(id);
         }
     }
 
@@ -414,6 +478,7 @@ impl Sim {
             y,
             health,
         });
+        self.work_changed(id);
     }
 
     /// Whether a repair of this building goes to this place.
@@ -429,14 +494,19 @@ impl Sim {
 
     pub(crate) fn buildings_view(&self) -> Option<BuildingsView> {
         self.buildings.as_ref()?;
-        let kind_view = |kind: &BuildingKind| KindView {
-            kind: kind.name.clone(),
-            width: kind.width,
-            depth: kind.depth,
-            price: kind.price.clone(),
-            build_seconds: kind.build_seconds,
-            max_health: kind.health,
-            damage_per_size: kind.damage_per_size,
+        let kind_view = |kind: &BuildingKind| {
+            let (makes, on_deposit) = self.made_by_kind(&kind.name);
+            KindView {
+                makes,
+                on_deposit,
+                kind: kind.name.clone(),
+                width: kind.width,
+                depth: kind.depth,
+                price: kind.price.clone(),
+                build_seconds: kind.build_seconds,
+                max_health: kind.health,
+                damage_per_size: kind.damage_per_size,
+            }
         };
         let view = |building: &Building| {
             let kind = self.kind_of(building);
@@ -454,10 +524,11 @@ impl Sim {
                 health: building.health,
                 max_health: kind.health,
                 ready_at_step: building.ready_on_step,
+                refund: self.refund_for(building),
             }
         };
         Some(BuildingsView {
-            kinds: self.building_kinds().iter().map(kind_view).collect(),
+            kinds: self.building_kinds().map(kind_view).collect(),
             placed: self.placed().iter().map(view).collect(),
         })
     }
@@ -474,7 +545,7 @@ impl Sim {
         let mut last = 0;
         for (index, building) in buildings.placed.iter().enumerate() {
             let tiles = building.tiles;
-            let kind = self.building_kinds().get(building.kind);
+            let kind = self.building_kinds().nth(building.kind);
             // The size comes first, because the other checks count on it.
             ensure(
                 kind.is_some_and(|kind| {

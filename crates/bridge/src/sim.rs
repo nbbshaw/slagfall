@@ -5,12 +5,12 @@ use std::path::PathBuf;
 
 use godot::classes::{FileAccess, ProjectSettings};
 use godot::prelude::*;
-use serde::Serialize;
 use serde_json::{Map, Number, Value};
 use slagfall_planet::{GENERATOR_VERSION, REGION_SIZE, Region};
 use slagfall_sim::{Event, Land, LoadError, Rules, STEPS_PER_SECOND, Sim, platform_check};
 
 use crate::save_file;
+use crate::to_godot::{to_dictionaries, to_dictionary};
 
 /// The commit this was built from, which `builds/build_library.py` gives.
 const BUILD: &str = match option_env!("SLAGFALL_BUILD") {
@@ -98,7 +98,15 @@ impl SlagfallSim {
     /// or `no_save`, `other_version` or `damaged`, and then leaves the current run alone.
     #[func]
     fn load_run(&mut self, path: GString) -> GString {
-        let load = |text: &str| Sim::load(text, BUILD);
+        // Each new build may try a new rule, so for now a run does not outlive the rules of the
+        // game. That ends with the first build that has more than one region.
+        let load = |text: &str| {
+            let (sim, land) = Sim::load(text)?;
+            match read_rules() {
+                Ok(rules) if rules == *sim.rules() => Ok((sim, land)),
+                _ => Err(LoadError::OtherVersion("the rules have changed".into())),
+            }
+        };
         let reason = match save_file::read(&on_disk(&path), load) {
             Some(Ok((sim, land))) => {
                 self.sim = Some(sim);
@@ -170,6 +178,47 @@ impl SlagfallSim {
             .map_or_else(VarDictionary::new, |spot| to_dictionary(&spot))
     }
 
+    /// What placing the beacon here now would do, for a preview. Changes nothing. Empty while
+    /// beacons are off.
+    #[func]
+    fn beacon_spot(&self, x: i32, y: i32) -> VarDictionary {
+        self.sim
+            .as_ref()
+            .and_then(|sim| sim.beacon_spot(x, y))
+            .map_or_else(VarDictionary::new, |spot| to_dictionary(&spot))
+    }
+
+    /// Where a belt would go, what it would cost, and whether it would be allowed. `to` is a
+    /// building, or `null` for the landing pad, and `bend` is a `Vector2i` or `null`. Changes
+    /// nothing. Empty while there are no belts, or if `to` or `bend` is anything else.
+    #[func]
+    fn belt_route(&self, from: u32, to: Variant, bend: Variant) -> VarDictionary {
+        let to = if to.is_nil() {
+            Some(None)
+        } else {
+            to.try_to::<u32>().ok().map(Some)
+        };
+        let bend = if bend.is_nil() {
+            Some(None)
+        } else {
+            bend.try_to::<Vector2i>().ok().map(Some)
+        };
+        let (Some(sim), Some(to), Some(bend)) = (&self.sim, to, bend) else {
+            return VarDictionary::new();
+        };
+        sim.belt_route(from, to, bend.map(|at| (at.x, at.y)))
+            .map_or_else(VarDictionary::new, |route| to_dictionary(&route))
+    }
+
+    /// Everything that a belt from this building could go to: the ids of buildings, and `null`
+    /// for the landing pad.
+    #[func]
+    fn belt_ends(&self, from: u32) -> VarArray {
+        let ends = self.sim.iter().flat_map(|sim| sim.belt_ends(from));
+        ends.map(|end| end.map_or_else(Variant::nil, |id| id.to_variant()))
+            .collect()
+    }
+
     /// As 16 hexadecimal digits, because Godot's whole numbers are signed.
     #[func]
     fn checksum(&self) -> GString {
@@ -213,37 +262,6 @@ fn land(region: &Region) -> VarDictionary {
         "heights" => &heights,
         "ground" => &ground,
         "fall_risk" => &fall_risk,
-    }
-}
-
-fn to_dictionaries(events: &[Event]) -> Array<VarDictionary> {
-    events.iter().map(to_dictionary).collect()
-}
-
-fn to_dictionary(message: &impl Serialize) -> VarDictionary {
-    let value = serde_json::to_value(message).expect("every message can be written as JSON");
-    to_variant(&value).to()
-}
-
-fn to_variant(value: &Value) -> Variant {
-    match value {
-        Value::Null => Variant::nil(),
-        Value::Bool(value) => value.to_variant(),
-        // No message holds a fraction or a number past the signed range.
-        Value::Number(number) => number.as_i64().expect("a whole number").to_variant(),
-        Value::String(text) => text.to_variant(),
-        Value::Array(items) => items
-            .iter()
-            .map(to_variant)
-            .collect::<VarArray>()
-            .to_variant(),
-        Value::Object(fields) => {
-            let mut dictionary = VarDictionary::new();
-            for (key, value) in fields {
-                dictionary.set(key.as_str(), &to_variant(value));
-            }
-            dictionary.to_variant()
-        }
     }
 }
 
