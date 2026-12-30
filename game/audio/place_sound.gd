@@ -67,6 +67,11 @@ var _loops: Dictionary[String, Loop] = {}
 ## Loops that have been replaced or have ended, and are fading out.
 var _leaving: Array[Loop] = []
 var _paused := false
+## Whether a pause has gone on for long enough to fall silent. Stays until the run goes on, so
+## that sounds do not come and go with every touch.
+var _hushed := false
+## What is left of every loop's loudness while all of them fall silent together, from 0 to 1.
+var _share := 1.0
 
 ## How many versions each sound has. Counted once, because a phone reads folders slowly.
 static var _versions: Dictionary[String, int] = {}
@@ -83,7 +88,7 @@ func clear() -> void:
 		if key != "wind":
 			_loops[key].player.queue_free()
 			_loops.erase(key)
-	_paused = false
+	set_paused(false)
 	if "wind" not in _loops:
 		_play("wind", "wind_" + land)
 
@@ -123,9 +128,11 @@ func follow(snapshot: Dictionary) -> void:
 	_quiet_work()
 
 
-## Crews stop while the game is paused, so their work goes quiet. Everything else goes on.
+## Crews stop while the game is paused, so their work goes quiet. The rest follows once the
+## game draws fewer frames, because sound costs a phone as much work in a pause as in play.
 func set_paused(paused: bool) -> void:
 	_paused = paused
+	_hushed = _hushed and paused
 	_quiet_work()
 
 
@@ -163,6 +170,8 @@ func _add_closest(places: Dictionary[String, Vector3], things: Array, name_of: C
 
 
 func _process(delta: float) -> void:
+	_hushed = _hushed or (_paused and FrameSaver.saving)
+	_share = move_toward(_share, 0.0 if _hushed else 1.0, delta / FADE_SECONDS)
 	# First, so that a loop that starts to leave below does so in step with the one that replaces it.
 	for loop: Loop in _leaving.duplicate():
 		_fade(loop, delta)
@@ -172,16 +181,18 @@ func _process(delta: float) -> void:
 	for key: String in _loops.keys():
 		var loop := _loops[key]
 		_fade(loop, delta)
-		loop.stay -= delta
+		# Nobody would hear it change, and starting another costs work.
+		if not _hushed:
+			loop.stay -= delta
 		if loop.stay <= 0.0:
 			_play(key, loop.sound, 1.0, DRIFT_SECONDS)
 
 
 func _fade(loop: Loop, delta: float) -> void:
 	loop.level = move_toward(loop.level, loop.target, delta / loop.fade)
-	loop.player.volume_linear = sqrt(loop.level)
-	# A silent loop still costs a phone work, unless it is paused.
-	loop.player.stream_paused = loop.level == 0.0
+	loop.player.volume_linear = sqrt(loop.level * _share)
+	# A silent loop still costs a phone work, unless it is paused. It goes on from the same moment.
+	loop.player.stream_paused = loop.level * _share == 0.0
 
 
 ## Starts a loop under a key. What played there before fades out as the new one fades in.

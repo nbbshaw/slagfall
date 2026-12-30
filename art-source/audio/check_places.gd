@@ -21,6 +21,7 @@ func _initialize() -> void:
 	_check_slag(snapshot)
 	await _check_wind()
 	await _check_variety(snapshot)
+	await _check_long_pause(snapshot)
 	_check_new_run(snapshot)
 	_places.queue_free()
 	# The audio thread needs a moment to let go of what was playing.
@@ -190,6 +191,53 @@ func _check_variety(snapshot: Dictionary) -> void:
 	for last in range(1, 5):
 		for turn in 20:
 			_check(PlaceSound._other_version("wind_open", last) != last, "a version never follows itself")
+
+
+## The parts of a pause that cost work: sounds that play, whether or not anyone hears them.
+func _sounding() -> int:
+	return _places.get_children().filter(func(player: Node) -> bool: return not player.stream_paused).size()
+
+
+func _check_long_pause(snapshot: Dictionary) -> void:
+	# Time passes only where this says so, or the few frames it waits would count too.
+	_places.set_process(false)
+	_places.follow(_with_crew(snapshot, {"id": 1, "task": "gather"}))
+	await _settle()
+	var before := _places._loops.duplicate()
+	_places.set_paused(true)
+	await _settle()
+	_check(_places._loops.wind.player.volume_linear == 1.0, "the wind blows on in a short pause")
+
+	FrameSaver.saving = true
+	_places._process(PlaceSound.FADE_SECONDS / 2.0)
+	var halfway: float = _places._loops.wind.player.volume_linear
+	_check(halfway > 0.0 and halfway < 1.0 and _sounding() > 0, "places fade in a long pause")
+	_places.set_paused(false)
+	_places._process(0.0)
+	_check(is_equal_approx(_places._loops.wind.player.volume_linear, halfway), "going on during the fade makes no jump")
+	FrameSaver.saving = false
+	await _settle()
+	_check(_places._loops.wind.player.volume_linear == 1.0, "and brings the sounds back")
+
+	_places.set_paused(true)
+	FrameSaver.saving = true
+	await _settle()
+	_check(_sounding() == 0, "places are silent and cost nothing in a long pause")
+	var stopped_at: float = _places._loops.wind.player.get_playback_position()
+	# A touch, and an order whose result is shown at once.
+	FrameSaver.saving = false
+	_places.follow(_with_crew(snapshot, {"id": 1, "task": "gather"}))
+	_places._process(PlaceSound.LONGEST_STAY * 2.0)
+	_check(_sounding() == 0, "a touch does not bring them back")
+	await create_timer(0.2).timeout
+	_places.set_paused(false)
+	await _settle()
+	_check(_places._loops == before and _places._leaving.is_empty(), "the same sounds go on after the pause")
+	_check(_places._loops.wind.player.playing and _places._loops.wind.level == 1.0
+			and _places._loops.wind.player.volume_linear == 1.0, "as loud as before")
+	var moved: float = _places._loops.wind.player.get_playback_position() - stopped_at
+	_check(moved >= 0.0 and moved < 0.15, "from the same moment, not %.2f seconds on" % moved)
+	_places.set_process(true)
 
 
 func _check_new_run(snapshot: Dictionary) -> void:

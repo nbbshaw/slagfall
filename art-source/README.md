@@ -187,12 +187,13 @@ godot --headless --path game --script ../art-source/audio/check_sound.gd
 
 | Sound | Heard |
 | --- | --- |
-| `wind_*` | Everywhere, all the time. Each kind of land has its own, chosen with `PlaceSound.land`. It stays `open` until the game draws the planet's land |
+| `wind_*` | Everywhere. Each kind of land has its own, chosen with `PlaceSound.land`. It stays `open` until the game draws the planet's land |
 | `pad_hum`, `pad_hum_hurt` | At the pad. It is hurt with a third of its health or less |
 | `work_gather`, `work_repair` | Where a crew is at work. Silent while paused |
 | `shield_hum` | At a shield that protects now. Silence means that it does not |
 | `slag_hot` | At slag that still holds rare metal, quieter at each step of heat |
 
+- In a pause, every place falls silent once the game draws fewer frames, and goes on from the same moment with the run. Playing them costs a phone work. The music plays on, so that a pause is never empty.
 - Everything but the wind gets louder as the camera comes closer. Only the closest few of each kind play.
 - Each sound has several versions, and the game picks between them. The wind and the pad also change slowly to another version every minute or so. To add a version, add a line to `LOOPS`.
 - Never fill a place with steady noise, because players hear it as static. Build it from things they can recognise, such as gusts that whistle, insects, bubbles, embers and engines. The script stops if a sound is too much like static.
