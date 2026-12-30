@@ -243,6 +243,38 @@ fn a_bend_moves_the_route_and_its_price() {
 }
 
 #[test]
+fn a_belt_goes_round_other_buildings() {
+    let mut sim = rich(chain_rules());
+    give(&mut sim, place("sulphur_drill", DRILL));
+    give(&mut sim, place("powder_workshop", SHOP));
+    assert_eq!(sim.belt_route(1, Some(2), None).unwrap().tiles, 2);
+    // It fills the gap between them.
+    give(&mut sim, place("powder_workshop", (39 * 256, 31 * 256)));
+    let round = sim.belt_route(1, Some(2), None).unwrap();
+    assert_eq!(round.refused, None);
+    assert!(round.tiles > 2, "{round:?}");
+}
+
+/// It has no tiles, so there is nothing to wait for.
+#[test]
+fn a_belt_between_buildings_that_touch_is_ready_at_once() {
+    let mut sim = rich(chain_rules());
+    give(&mut sim, place("sulphur_drill", DRILL));
+    give(&mut sim, place("powder_workshop", (39 * 256, 31 * 256)));
+    let events = chain_events_of(give(&mut sim, lay(1, Some(2))));
+    assert!(matches!(
+        events[..],
+        [
+            ChainEvent::BeltLaid { belt: 1, .. },
+            ChainEvent::BeltReady { belt: 1, .. }
+        ]
+    ));
+    assert_eq!(chains(&sim).belts[0].tiles, 0);
+    assert!(chain_events(run(&mut sim, 60)).is_empty());
+    assert!(chains(&sim).belts[0].goods_an_hour > 0);
+}
+
+#[test]
 fn belts_are_laid_only_before_a_fall() {
     let mut sim = whole_line(chain_rules());
     run_to(&mut sim, WARNING_AT + 1);
@@ -363,6 +395,34 @@ fn a_shield_that_holds_keeps_belts_whole() {
     assert!(chains(&sim).belts.iter().all(|belt| belt.cuts.is_empty()));
 }
 
+/// The slag lands outside the shield, but the place where it would cut a belt is inside.
+#[test]
+fn a_shield_over_the_cut_saves_the_belt() {
+    let mut open = whole_line(rules_that_cut());
+    let events = run_to(&mut open, SALVAGE_AT);
+    let lands_at = events.iter().find_map(|event| match event.kind {
+        EventKind::SlagLanded { x, y, .. } => Some((x, y)),
+        _ => None,
+    });
+    let (x, y) = lands_at.unwrap();
+    let cut = chains(&open).belts[0].cuts[0];
+
+    let mut rules = rules_that_cut();
+    rules.shields.radius = 100;
+    rules.shields.health = 10_000;
+    let apart = i64::from(x - cut.x).pow(2) + i64::from(y - cut.y).pow(2);
+    assert!(apart > 100 * 100);
+    let start = &chain_rules().shields.start[0];
+    let mut over_the_cut = start.clone();
+    (over_the_cut.x, over_the_cut.y) = (cut.x - PAD, cut.y - PAD);
+    rules.shields.start = vec![over_the_cut];
+    let mut sim = whole_line(rules);
+    run_to(&mut sim, SALVAGE_AT);
+    let belts = chains(&sim).belts;
+    assert!(belts[0].cuts.is_empty());
+    assert_eq!(belts[1].cuts.len(), 1, "it is not under the shield");
+}
+
 #[test]
 fn a_broken_building_stands_still_and_keeps_its_goods() {
     let mut rules = chain_rules();
@@ -426,6 +486,14 @@ fn a_deposit_runs_dry_once_and_stays_so() {
     assert_eq!(view.deposits[0].left, 0);
     assert_eq!(view.works[1].state, WorkState::Empty);
     assert_eq!(view.pad[0].count, 6);
+
+    // A new drill on the old hole is no news.
+    let order = Order::Buildings(BuildingOrder::RemoveBuilding { building: 3 });
+    give(&mut sim, order);
+    let placed = give(&mut sim, place("sulphur_drill", DRILL));
+    assert!(!matches!(placed[0], EventKind::OrderRefused { .. }));
+    let empty = |event: &(u32, ChainEvent)| matches!(event.1, ChainEvent::DepositEmpty { .. });
+    assert!(!chain_events(run(&mut sim, 100)).iter().any(empty));
 }
 
 /// With scouting on, nothing gives away what lies on ground that nobody has seen.
@@ -452,6 +520,40 @@ fn deposits_and_belts_keep_to_seen_ground() {
     let route = sim.belt_route(1, Some(2), Some((99, 99))).unwrap();
     assert_eq!(route.refused, Some(RefusedReason::NotSeen));
     assert_eq!(sim.belt_route(1, Some(2), None).unwrap().refused, None);
+}
+
+/// The only way anyone has seen to the deposit far from the pad is a long one.
+#[test]
+fn a_belt_keeps_to_ground_that_has_been_seen() {
+    let (x, y) = (PAD - 4096, PAD + 2560);
+    let route = |scouting| {
+        let mut rules = chain_rules();
+        rules.scouting = scouting;
+        // So many that some lie on seen ground.
+        rules.salvage.old_piles = 100;
+        let mut sim = rich(rules);
+        for (x, y) in [(PAD, PAD + 6144), (x, PAD + 6144), (x, y)] {
+            give(&mut sim, Order::MoveCrew { crew: 2, x, y });
+            run(&mut sim, 20);
+        }
+        give(&mut sim, place("sulphur_drill", (x, y)));
+        give(&mut sim, place("powder_workshop", SHOP));
+        let route = sim.belt_route(1, Some(2), None).unwrap();
+        assert!(!route.route.is_empty());
+        (sim, route)
+    };
+    let (_, short) = route(None);
+    let (sim, long) = route(hiding_rules().scouting);
+    assert!(long.tiles > short.tiles + 10, "{long:?}");
+    let seen = sim.seen();
+    for ends in long.route.windows(2) {
+        let [a, b] = [ends[0], ends[1]].map(|at| (at.x / 256, at.y / 256));
+        for y in a.1.min(b.1)..=a.1.max(b.1) {
+            for x in a.0.min(b.0)..=a.0.max(b.0) {
+                assert_eq!(seen[(y * 64 + x) as usize], 1, "tile {x}, {y}");
+            }
+        }
+    }
 }
 
 #[test]
@@ -496,6 +598,13 @@ fn bad_chain_numbers_are_named() {
         (
             try_with(|r| r.chains.as_mut().unwrap().kinds[1].work.holds = 1),
             "powder_workshop: takes",
+        ),
+        (
+            try_with(|r| {
+                let deposits = &mut r.chains.as_mut().unwrap().deposits;
+                (deposits[1].x, deposits[1].y) = (deposits[0].x + 511, deposits[0].y - 511);
+            }),
+            "sulphur_drill: two deposits",
         ),
         (
             try_with(|r| {

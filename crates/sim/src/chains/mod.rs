@@ -268,8 +268,9 @@ impl Sim {
         Ok(())
     }
 
-    /// The shortest way over ground that has been seen, round everything that stands on it. Belts
-    /// may cross.
+    /// A short way over ground that has been seen, round everything that stands on it. Belts may
+    /// cross. It is the shortest between the middles of the ends, so another could leave from a
+    /// better side and save a tile or two.
     fn find_line(&self, from: u32, to: Option<u32>, bend: Option<Point>) -> Option<Line> {
         let start = self.tiles_of(from)?;
         let end = match to {
@@ -353,6 +354,9 @@ impl Sim {
             metal,
             ready_at_step: ready_on_step,
         });
+        if ready_on_step == self.clock.step {
+            self.tell_chain(ChainEvent::BeltReady { belt: id, x, y });
+        }
         self.belt_changed(id);
         self.show_zones();
         Ok(())
@@ -813,6 +817,12 @@ impl Sim {
             )?;
             last = belt.id;
         }
+        // Each one above is in the flows, and no two are the same. One more there could close a
+        // loop with a belt laid later.
+        ensure(
+            flows.counts() == (1 + chains.works.len(), chains.belts.len()),
+            "what the flows join",
+        )?;
         Ok(())
     }
 }

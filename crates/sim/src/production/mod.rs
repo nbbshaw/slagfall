@@ -8,7 +8,7 @@
 //! Goods on their way along a belt are not counted anywhere: a belt hands on what it takes at
 //! once. The screen draws them from the belt's flow.
 //!
-//! Nothing in the game uses this yet.
+//! [`crate::chains`] ties it to the buildings and belts on the map.
 
 mod flow;
 mod saved;
@@ -391,6 +391,14 @@ impl Production {
         let work = self.site(site)?.work.as_ref();
         let made = work.map_or(0, |work| work.now * u64::from(work.makes));
         Ok((made * steps / GRAINS) as u32)
+    }
+
+    /// How many buildings and how many belts there are.
+    pub fn counts(&self) -> (usize, usize) {
+        (
+            self.sites.iter().flatten().count(),
+            self.belts.iter().flatten().count(),
+        )
     }
 
     /// Whether this building uses and makes exactly these goods, what it makes last.

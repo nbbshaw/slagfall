@@ -73,8 +73,8 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 | `move_shield` | `shield`, `x`, `y` | Moves a shield and starts setting it up again. An order to where it already stands changes nothing and returns the same `shield_placed`. |
 | `place_building` | `kind`, `x`, `y` | Pays for a building and starts it. `x` and `y` are where its middle should be, and it goes on the nearest whole tiles. A drill moves onto the deposit under those tiles. |
 | `repair_building` | `crew`, `building` | Sends a crew to repair a building, at the same speed and price as other repairs. |
-| `remove_building` | `building` | Takes a building down. It gives back `refund_percent` of its ordinary metal, and less if it is damaged. Rare metal never comes back, because what is left of it is the score. A crew that was repairing it stops. Its belts go with it. |
-| `lay_belt` | `from`, `to`, and both or neither of `bend_x`, `bend_y` | Pays for a belt between two buildings. `to` is `null` for the landing pad. It takes the shortest route, through the bend if there is one. Allowed only in the calm and the warning. |
+| `remove_building` | `building` | Takes a building down. It gives back `refund_percent` of its ordinary metal, and less if it is damaged. Rare metal never comes back, because what is left of it is the score. A crew that was repairing it stops. Its belts go with it, and so do the goods inside. |
+| `lay_belt` | `from`, `to`, and both or neither of `bend_x`, `bend_y` | Pays for a belt between two buildings. `to` is `null` for the landing pad. It takes a short route, through the bend if there is one. Allowed only in the calm and the warning. |
 | `repair_belt` | `crew`, `belt` | Sends a crew to mend every cut in a belt, the nearest first. |
 | `remove_belt` | `belt` | Takes a belt up and gives back `refund_percent` of its metal, or nothing if it is cut. |
 | `answer_question` | `question`, `answer` | Answers the question that is open. `question` is `house_vote` or `audit`. `answer` is the name of a rule from the vote, or `stake` to take the audit. `neither` turns either down. |
@@ -172,7 +172,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | `fog_hurt_crew` | Once a second for each crew that acid fog hurts. With `"health":0` the crew is down, as after a blast. |
 | `fog_endangers_crew` | Once, when a crew outside in acid fog has `seconds_left` or less before it is down. How soon that is comes from `crew_warned_at_seconds` in `weather.json`. A crew that takes cover and goes out again brings a new one. |
 | `belt_laid` | The player laid a belt. `x` and `y` are its middle, and also in `belt_ready` and `belt_removed`. |
-| `belt_ready` | A belt is finished. It carries unless it is cut already. |
+| `belt_ready` | A belt is finished, which is at once between buildings that touch. It carries unless it is cut already. |
 | `belt_cut` | Slag cut a belt at `x`, `y`. |
 | `belt_mended` | A crew mended the cut at `x`, `y`. The belt has `cuts` left. |
 | `belt_removed` | The player took up a belt, or a building at its end, and got `metal` back. |

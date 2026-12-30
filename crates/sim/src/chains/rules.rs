@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::UNITS_PER_TILE;
 use crate::buildings::{BuildingKind, BuildingRules};
 use crate::rules::{MOST, in_range};
 
@@ -133,6 +134,27 @@ impl ChainRules {
                 .any(|other| other.name == *name)
             {
                 return Err(format!("the kind {name} is given twice"));
+            }
+            if kind.work.is_drill() {
+                self.check_drill(kind).map_err(named)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// A drill digs from one deposit, so no second one with its goods may fit under it.
+    fn check_drill(&self, kind: &WorkKind) -> Result<(), String> {
+        let (width, depth) = (
+            kind.building.width * UNITS_PER_TILE,
+            kind.building.depth * UNITS_PER_TILE,
+        );
+        let of_its_goods = |deposit: &&DepositRules| deposit.goods == kind.work.makes.goods;
+        let deposits: Vec<_> = self.deposits.iter().filter(of_its_goods).collect();
+        for (index, a) in deposits.iter().enumerate() {
+            let is_near =
+                |b: &&DepositRules| (a.x - b.x).abs() < width && (a.y - b.y).abs() < depth;
+            if deposits[..index].iter().any(is_near) {
+                return Err("two deposits of its goods fit under it".into());
             }
         }
         Ok(())
