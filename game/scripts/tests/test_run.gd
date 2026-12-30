@@ -78,7 +78,7 @@ func test_restart_stays_in_place() -> void:
 		for frame in 3:
 			await tree.process_frame
 		var place := _control("Start").get_global_rect()
-		hud.setup._press_start_button()
+		hud.setup.press_start_button()
 		for frame in 3:
 			await tree.process_frame
 		_check("End" in _text("Start"), "Restart asks")
