@@ -10,10 +10,14 @@ pub(crate) struct Point {
 }
 
 impl Point {
-    pub(crate) fn within(self, distance: i32, other: Self) -> bool {
+    pub(crate) fn squared_distance(self, other: Self) -> i64 {
         let dx = i64::from(other.x - self.x);
         let dy = i64::from(other.y - self.y);
-        dx * dx + dy * dy <= i64::from(distance).pow(2)
+        dx * dx + dy * dy
+    }
+
+    pub(crate) fn within(self, distance: i32, other: Self) -> bool {
+        self.squared_distance(other) <= i64::from(distance).pow(2)
     }
 
     /// The point `travelled` units along the straight line to `target`, or `target` itself

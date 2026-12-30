@@ -7,8 +7,8 @@ use std::collections::BTreeMap;
 
 use shipped::shipped_rules;
 use slagfall_sim::{
-    Command, Event, EventKind, Land, MAP_SIZE, Order, Outcome, Phase, RefusedReason, Rules, Sim,
-    Snapshot,
+    BeaconEvent, BeaconOrder, BeaconRules, Command, Event, EventKind, Land, MAP_SIZE, Order,
+    Outcome, Phase, RefusedReason, Rules, Sim, Snapshot,
 };
 
 const RUNS: u64 = 24;
@@ -62,6 +62,9 @@ impl Random {
         let pile = self.id(now.piles.iter().map(|pile| pile.id));
         let (x, y) = self.place(now);
         let order = match self.between(0, 10) {
+            _ if now.beacon.is_some() && self.one_in(6) => {
+                Order::Beacon(BeaconOrder::PlaceBeacon { x, y })
+            }
             0 => Order::MoveCrew { crew, x, y },
             1 => Order::ShelterCrew { crew },
             2 => Order::TreatCrew { crew },
@@ -106,6 +109,7 @@ fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32
                 metal -= before.shield_metal_cost;
                 rare -= before.shield_rare_metal_cost;
             }
+            EventKind::Beacon(BeaconEvent::BeaconPlaced { metal_paid, .. }) => metal -= metal_paid,
             _ => {}
         }
     }
@@ -121,6 +125,9 @@ struct Reached {
     treatments_paid: u32,
     free_returns: u32,
     blasts_taken: u32,
+    beacons_answered: u32,
+    beacons_unanswered: u32,
+    beacons_destroyed: u32,
 }
 
 /// Random orders lose the shipped rules early and poor. These let a run last, and pay for
@@ -137,6 +144,11 @@ fn easier(mut rules: Rules) -> Rules {
     rules.shields.rare_metal_cost = 10;
     rules.shields.rare_metal_cost_rise = 5;
     rules.shields.blast_damage_per_size = Some(15);
+    rules.beacon = Some(BeaconRules {
+        metal_cost: 5,
+        reach: 1500,
+        hold: 5,
+    });
     rules
 }
 
@@ -191,13 +203,34 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
     }
 }
 
+/// What is still to come down in this fall.
+#[derive(Default)]
+struct Falling {
+    /// The forecast size of each piece, by its zone.
+    waiting: BTreeMap<u32, u32>,
+    /// How much heavier the forecast was than what has come down.
+    left: i64,
+}
+
 /// Every piece in the forecast comes down once, and together they weigh what was forecast.
-fn check_fall(waiting: &mut BTreeMap<u32, u32>, total: &mut i64, events: &[Event], seed: u64) {
+fn check_fall(falling: &mut Falling, events: &[Event], seed: u64) {
+    let Falling { waiting, left } = falling;
     for event in events {
         match &event.kind {
             EventKind::ZoneForecast(zone) => {
                 waiting.insert(zone.zone, zone.likely_size);
-                *total += i64::from(zone.likely_size);
+                *left += i64::from(zone.likely_size);
+            }
+            // They come down as one, and each may still be one size away from the forecast.
+            EventKind::Beacon(BeaconEvent::BeaconAnswered {
+                zone, zones, size, ..
+            }) => {
+                let likely: Option<u32> = zones.iter().map(|zone| waiting.remove(zone)).sum();
+                assert!(
+                    likely.is_some_and(|likely| likely.abs_diff(*size) <= zones.len() as u32),
+                    "seed {seed}: {event:?}"
+                );
+                waiting.insert(*zone, *size);
             }
             EventKind::SlagLanded { zone, size, .. } | EventKind::ShieldHeld { zone, size, .. } => {
                 let likely = waiting.remove(zone);
@@ -205,13 +238,13 @@ fn check_fall(waiting: &mut BTreeMap<u32, u32>, total: &mut i64, events: &[Event
                     likely.is_some_and(|likely| likely.abs_diff(*size) <= 1),
                     "seed {seed}: not as forecast: {event:?}"
                 );
-                *total -= i64::from(*size);
+                *left -= i64::from(*size);
             }
             EventKind::PhaseStarted {
                 phase: Phase::Salvage,
                 ..
             } => assert!(
-                waiting.is_empty() && *total == 0,
+                waiting.is_empty() && *left == 0,
                 "seed {seed}: the fall was not as heavy as forecast: {event:?}"
             ),
             _ => {}
@@ -233,6 +266,12 @@ fn count(events: &[Event], rules: &Rules, reached: &mut Reached) {
                 reached.treatments_paid += 1;
             }
             EventKind::ShieldTookBlast { .. } => reached.blasts_taken += 1,
+            EventKind::Beacon(ref event) => match event {
+                BeaconEvent::BeaconPlaced { .. } => {}
+                BeaconEvent::BeaconAnswered { .. } => reached.beacons_answered += 1,
+                BeaconEvent::BeaconUnanswered { .. } => reached.beacons_unanswered += 1,
+                BeaconEvent::BeaconDestroyed { .. } => reached.beacons_destroyed += 1,
+            },
             EventKind::RunEnded { outcome, .. } => match outcome {
                 Outcome::Survived => reached.survived += 1,
                 Outcome::PadLost => reached.pads_lost += 1,
@@ -262,7 +301,7 @@ fn play(seed: u64, reached: &mut Reached) {
     let mut sim = Sim::new(run_seed, rules.clone(), region.clone()).unwrap();
     // Gets the same orders as JSON, is saved and loaded now and then, and must stay the same.
     let mut twin = Sim::new(run_seed, rules.clone(), region).unwrap();
-    let (mut waiting, mut total) = (BTreeMap::new(), 0);
+    let mut falling = Falling::default();
     let mut before = sim.snapshot();
     while sim.outcome().is_none() {
         while random.one_in(8) {
@@ -289,7 +328,7 @@ fn play(seed: u64, reached: &mut Reached) {
         assert_eq!(events, twin.advance(), "seed {seed}");
         let after = sim.snapshot();
         check(&before, &after, &events, &rules, seed);
-        check_fall(&mut waiting, &mut total, &events, seed);
+        check_fall(&mut falling, &events, seed);
         count(&events, &rules, reached);
         // Nobody can treat a crew between steps, so one that was down came back for free.
         reached.free_returns += before
@@ -327,7 +366,10 @@ fn random_orders_never_break_a_run() {
             && reached.shields_built > 0
             && reached.treatments_paid > 0
             && reached.free_returns > 0
-            && reached.blasts_taken > 0,
+            && reached.blasts_taken > 0
+            && reached.beacons_answered > 0
+            && reached.beacons_unanswered > 0
+            && reached.beacons_destroyed > 0,
         "the runs no longer reach everything: {reached:?}"
     );
 }

@@ -1,0 +1,277 @@
+//! The slag beacon: slagfall is a delivery, and this changes the address.
+//!
+//! What it calls comes down as one piece. When the pieces stayed apart, the same distance from
+//! the pad was the right place in every fall.
+
+mod messages;
+mod rules;
+
+use serde::{Deserialize, Serialize};
+
+pub use messages::{BeaconCall, BeaconEvent, BeaconOrder, BeaconSpot, BeaconView, StandingBeacon};
+pub use rules::BeaconRules;
+
+use crate::falls::Zone;
+use crate::point::Point;
+use crate::save::{ensure, is_on_map};
+use crate::sim::{Sim, on_map};
+use crate::{EventKind, Phase, RefusedReason, Rules};
+
+/// Raise this when what a save holds of this feature changes shape.
+pub(crate) const VERSION: u32 = 1;
+
+/// All there is of the feature while it is on.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Beacon {
+    standing: Option<Standing>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Standing {
+    at: Point,
+    /// The zones it has called, nearest first. They are now one, which has the number of the
+    /// first. Empty until the fall begins.
+    called: Vec<u32>,
+}
+
+impl Beacon {
+    pub(crate) fn new(rules: &Rules) -> Option<Self> {
+        rules.beacon.as_ref().map(|_| Self { standing: None })
+    }
+}
+
+impl Sim {
+    /// Pays for a beacon, or moves the one that stands, which is free.
+    pub(crate) fn place_beacon(&mut self, x: i32, y: i32) -> Result<(), RefusedReason> {
+        let (at, metal_paid) = self.may_place_beacon(x, y)?;
+        self.salvage.metal -= metal_paid;
+        self.beacon = Some(Beacon {
+            standing: Some(Standing {
+                at,
+                called: Vec::new(),
+            }),
+        });
+        self.say(EventKind::Beacon(BeaconEvent::BeaconPlaced {
+            x,
+            y,
+            metal_paid,
+        }));
+        Ok(())
+    }
+
+    /// Where the beacon goes and what it costs. A bad place is named before a price that is too
+    /// high.
+    fn may_place_beacon(&self, x: i32, y: i32) -> Result<(Point, u32), RefusedReason> {
+        let price = self.beacon_price().ok_or(RefusedReason::SwitchedOff)?;
+        let at = on_map(x, y)?;
+        if !matches!(self.clock.phase, Phase::Calm | Phase::Warning) {
+            Err(RefusedReason::TooLate)
+        } else if self.salvage.metal < price {
+            Err(RefusedReason::NotEnoughMetal)
+        } else {
+            Ok((at, price))
+        }
+    }
+
+    /// `None` while beacons are off.
+    fn beacon_price(&self) -> Option<u32> {
+        let rules = self.rules.beacon.as_ref()?;
+        let moves = self.standing_beacon().is_some();
+        Some(if moves { 0 } else { rules.metal_cost })
+    }
+
+    fn standing_beacon(&self) -> Option<&Standing> {
+        self.beacon.as_ref()?.standing.as_ref()
+    }
+
+    /// What an order to place the beacon here now would do. Changes nothing. `None` while beacons
+    /// are off.
+    pub fn beacon_spot(&self, x: i32, y: i32) -> Option<BeaconSpot> {
+        let metal = self.beacon_price()?;
+        let refused = if self.clock.outcome.is_some() {
+            Some(RefusedReason::RunOver)
+        } else {
+            self.may_place_beacon(x, y).err()
+        };
+        // Once slag is falling, a beacon calls nothing more.
+        let call = match on_map(x, y) {
+            Ok(at) if self.clock.phase == Phase::Warning => {
+                self.expected(at, &self.zones_called_to(at))
+            }
+            _ => BeaconCall::default(),
+        };
+        Some(BeaconSpot {
+            x,
+            y,
+            call,
+            metal,
+            refused,
+        })
+    }
+
+    /// The zones a beacon here takes, nearest first. One that no longer fits is left out, and a
+    /// smaller one further away may still be taken.
+    fn zones_called_to(&self, at: Point) -> Vec<&Zone> {
+        let Some(rules) = &self.rules.beacon else {
+            return Vec::new();
+        };
+        let mut near: Vec<&Zone> = self.zones.iter().collect();
+        near.retain(|zone| at.within(rules.reach, zone.centre));
+        near.sort_by_key(|zone| (at.squared_distance(zone.centre), zone.id));
+        let mut room = rules.hold;
+        near.retain(|zone| {
+            let fits = zone.likely_size <= room;
+            if fits {
+                room -= zone.likely_size;
+            }
+            fits
+        });
+        near
+    }
+
+    /// What the player can expect of these zones, worked out from the forecast alone, so that it
+    /// never gives away what really comes.
+    fn expected(&self, at: Point, called: &[&Zone]) -> BeaconCall {
+        let falls = &self.rules.falls;
+        let takes: Vec<u32> = called.iter().map(|zone| zone.id).collect();
+        let size = called.iter().map(|zone| zone.likely_size).sum();
+        // Slag only moves from one piece to another. So for each piece that turns out larger than
+        // forecast, one that was not called must turn out smaller, or the sum stays the same.
+        let can_grow = |zone: &&&Zone| zone.likely_size < falls.largest_size;
+        let can_shrink = |zone: &&Zone| zone.likely_size > 1 && !takes.contains(&zone.id);
+        let surprises = if falls.surprise_percent == 0 {
+            0
+        } else {
+            let growing = called.iter().filter(can_grow).count();
+            growing.min(self.zones.iter().filter(can_shrink).count())
+        };
+        self.call(at, takes, size, size + surprises as u32)
+    }
+
+    fn call(&self, at: Point, takes: Vec<u32>, size: u32, largest_size: u32) -> BeaconCall {
+        BeaconCall {
+            takes,
+            size,
+            blast_radius: self.blast_radius(size),
+            largest_size,
+            largest_blast_radius: self.blast_radius(largest_size),
+            would_hurt_pad: self.would_hurt_pad(at, largest_size),
+        }
+    }
+
+    /// As the fall begins, slag changes course.
+    pub(crate) fn beacon_calls(&mut self) {
+        let Some(Standing { at, .. }) = self.standing_beacon() else {
+            return;
+        };
+        let at = *at;
+        let Point { x, y } = at;
+        let called = self.zones_called_to(at);
+        let zones: Vec<u32> = called.iter().map(|zone| zone.id).collect();
+        // No slag is lost, so it weighs what the pieces really do, and not what was forecast.
+        let size = called.iter().map(|zone| zone.size).sum();
+        // It keeps the number of the nearest, and comes down with the last of them.
+        let last = called.iter().map(|zone| zone.lands_on_step).max();
+        let (Some(&zone), Some(lands_on_step)) = (zones.first(), last) else {
+            self.say(EventKind::Beacon(BeaconEvent::BeaconUnanswered { x, y }));
+            return;
+        };
+        self.zones.retain(|other| !zones.contains(&other.id));
+        self.zones.push(Zone {
+            id: zone,
+            centre: at,
+            likely_size: size,
+            lands_at: at,
+            lands_on_step,
+            size,
+        });
+        self.beacon = Some(Beacon {
+            standing: Some(Standing {
+                at,
+                called: zones.clone(),
+            }),
+        });
+        self.say(EventKind::Beacon(BeaconEvent::BeaconAnswered {
+            x,
+            y,
+            zone,
+            zones,
+            size,
+            blast_radius: self.blast_radius(size),
+        }));
+    }
+
+    /// Goes just before the slag lands, because losing the pad to it ends the run.
+    pub(crate) fn destroy_beacon_under(&mut self, zone: u32) {
+        if let Some(&Standing { at, .. }) = self.standing_beacon()
+            && self.is_called(zone)
+        {
+            self.beacon = Some(Beacon { standing: None });
+            let Point { x, y } = at;
+            self.say(EventKind::Beacon(BeaconEvent::BeaconDestroyed {
+                x,
+                y,
+                zone,
+            }));
+        }
+    }
+
+    /// Whether this is the one piece made of all the beacon called.
+    pub(crate) fn is_called(&self, zone: u32) -> bool {
+        self.standing_beacon()
+            .is_some_and(|beacon| beacon.called.first() == Some(&zone))
+    }
+
+    pub(crate) fn beacon_view(&self) -> Option<BeaconView> {
+        let rules = self.rules.beacon.as_ref()?;
+        let standing = self.standing_beacon().map(|beacon| {
+            let at = beacon.at;
+            let piece = self.zones.iter().find(|zone| self.is_called(zone.id));
+            let call = match piece {
+                Some(piece) => self.call(at, beacon.called.clone(), piece.size, piece.size),
+                None => self.expected(at, &self.zones_called_to(at)),
+            };
+            StandingBeacon {
+                x: at.x,
+                y: at.y,
+                call,
+            }
+        });
+        Some(BeaconView {
+            metal_cost: rules.metal_cost,
+            reach: rules.reach,
+            hold: rules.hold,
+            standing,
+        })
+    }
+
+    pub(crate) fn check_saved_beacon(&self) -> Result<(), String> {
+        ensure(
+            self.beacon.is_some() == self.rules.beacon.is_some(),
+            "a beacon that is switched off",
+        )?;
+        let Some(beacon) = self.standing_beacon() else {
+            return Ok(());
+        };
+        // Losing the pad ends the run with slag still in the air, and drops it.
+        let its_own = |zone: &Zone| {
+            self.is_called(zone.id)
+                && zone.centre == beacon.at
+                && zone.lands_at == beacon.at
+                && zone.likely_size == zone.size
+        };
+        let called_fits = beacon.called.is_empty()
+            || self.clock.phase == Phase::Fall
+                && (self.clock.outcome.is_some() || self.zones.iter().any(its_own));
+        ensure(is_on_map(beacon.at) && called_fits, "the beacon")
+    }
+
+    /// The largest slag that can lie on the ground, for checking a save. A beacon calls at most
+    /// `hold` pieces, because none weighs less than 1.
+    pub(crate) fn largest_slag(&self) -> u32 {
+        let pieces = self.rules.beacon.as_ref().map_or(1, |rules| rules.hold);
+        self.rules.falls.largest_size * pieces
+    }
+}

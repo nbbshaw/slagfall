@@ -152,6 +152,16 @@ impl SlagfallSim {
             .map_or_else(VarDictionary::new, |sim| to_dictionary(&sim.snapshot()))
     }
 
+    /// What placing the beacon here now would do, for a preview. Changes nothing. Empty while
+    /// beacons are off.
+    #[func]
+    fn beacon_spot(&self, x: i32, y: i32) -> VarDictionary {
+        self.sim
+            .as_ref()
+            .and_then(|sim| sim.beacon_spot(x, y))
+            .map_or_else(VarDictionary::new, |spot| to_dictionary(&spot))
+    }
+
     /// As 16 hexadecimal digits, because Godot's whole numbers are signed.
     #[func]
     fn checksum(&self) -> GString {

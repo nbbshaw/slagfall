@@ -3,6 +3,7 @@
 #[path = "../shipped/mod.rs"]
 mod shipped;
 
+mod beacon;
 mod clock;
 mod content;
 mod crews;

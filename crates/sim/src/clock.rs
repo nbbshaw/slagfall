@@ -104,7 +104,8 @@ impl Sim {
         match phase {
             Phase::Calm => self.care_for_crews(),
             Phase::Warning => self.forecast_fall(),
-            Phase::Fall | Phase::Salvage => {}
+            Phase::Fall => self.beacon_calls(),
+            Phase::Salvage => {}
         }
     }
 

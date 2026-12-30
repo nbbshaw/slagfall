@@ -32,6 +32,8 @@ func _initialize() -> void:
 		var order := {"step": 0, "type": "move_crew", "crew": 1, "x": wrong, "y": 6}
 		_expect(sim.send(order), refused, "x of %s is refused" % var_to_str(wrong))
 
+	_expect(sim.beacon_spot(5, 6), {}, "there is nothing to preview while beacons are off")
+
 	var types := []
 	for event: Dictionary in sim.advance(1500):
 		types.append(event["type"])

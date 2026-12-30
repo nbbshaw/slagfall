@@ -8,12 +8,14 @@ extends Node3D
 ## Events that are meant to be silent, because something else already covers them.
 const SILENT: Array[String] = [
 	"zone_forecast",  # The horn for the warning phase sounds once for all zones.
+	"beacon_destroyed",  # The slag that destroys it lands in the same moment, and is heard.
 ]
 ## Heard across the whole map, because the player must not miss them. Others fade with distance.
 const IMPORTANT: Array[String] = [
 	"slag_landed_small", "slag_landed_medium", "slag_landed_large",
 	"shield_held_small", "shield_held_medium", "shield_held_large", "shield_failed", "shield_saved",
 	"pad_damaged", "crew_hurt", "crew_down", "crew_saved_shelter", "crew_awaits_treatment",
+	"beacon_answered",
 ]
 ## Spoken over the radio, at a pitch of its own for each crew.
 const RADIO: Array[String] = ["crew_ordered", "crew_arrived", "crew_finished", "crew_recovered", "crew_hurt", "crew_down"]
@@ -179,7 +181,8 @@ static func sound_for(event: Dictionary) -> String:
 		"run_ended":
 			return "pad_lost" if event.outcome == "pad_lost" else "run_survived"
 		"crew_ordered", "crew_finished", "crew_recovered", "crew_awaits_treatment", "shield_placed", \
-		"shield_ready", "shield_failed", "shield_repaired", "pad_repaired", "pad_damaged", "order_refused":
+		"shield_ready", "shield_failed", "shield_repaired", "pad_repaired", "pad_damaged", "order_refused", \
+		"beacon_placed", "beacon_answered", "beacon_unanswered":
 			return event.type
 	return ""
 

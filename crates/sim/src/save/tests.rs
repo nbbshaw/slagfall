@@ -3,7 +3,7 @@ use slagfall_planet::Region;
 
 use super::{Land, LoadError, with_header};
 use crate::random::Random;
-use crate::{Command, MAP_SIZE, Order, RECORDINGS, Replay, Sim};
+use crate::{BeaconOrder, Command, MAP_SIZE, Order, RECORDINGS, Replay, Sim};
 
 const BUILD: &str = "test";
 
@@ -178,7 +178,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
         let pile = 1 + random.below(20);
         let x = random.between(0, MAP_SIZE - 1);
         let y = random.between(0, MAP_SIZE - 1);
-        let order = match random.below(9) {
+        let order = match random.below(10) {
             0 => Order::MoveCrew { crew, x, y },
             1 => Order::ShelterCrew { crew },
             2 => Order::TreatCrew { crew },
@@ -186,6 +186,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             4 => Order::RepairShield { crew, shield },
             5 => Order::BuildShield { x, y },
             6 => Order::MoveShield { shield, x, y },
+            7 => Order::Beacon(BeaconOrder::PlaceBeacon { x, y }),
             _ => Order::Gather { crew, pile },
         };
         let step = sim.step();

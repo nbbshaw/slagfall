@@ -17,7 +17,7 @@ use slagfall_planet::{Region, RegionPos};
 use crate::checksum::Fnv;
 use crate::point::Point;
 use crate::sim::on_map;
-use crate::{Rules, Sim, clock, crews, falls, pad, salvage, shields};
+use crate::{Rules, Sim, beacon, clock, crews, falls, pad, salvage, shields};
 
 const FORMAT: &str = "slagfall-save";
 
@@ -108,6 +108,7 @@ impl Sim {
             crews,
             zones,
             salvage,
+            beacon,
             events: _,
         } = self;
         let mut out = Map::new();
@@ -135,6 +136,9 @@ impl Sim {
             &rules.salvage,
             salvage,
         );
+        if let Some(beacon) = beacon {
+            write(&mut out, "beacon", beacon::VERSION, &rules.beacon, beacon);
+        }
         with_header(&Value::Object(out).to_string(), build)
     }
 
@@ -148,6 +152,11 @@ impl Sim {
         let (crew_rules, crews) = read(&mut saved, "crews", crews::VERSION)?;
         let (fall_rules, zones) = read(&mut saved, "falls", falls::VERSION)?;
         let (salvage_rules, salvage) = read(&mut saved, "salvage", salvage::VERSION)?;
+        let (beacon_rules, beacon) = if saved.contains_key("beacon") {
+            read(&mut saved, "beacon", beacon::VERSION)?
+        } else {
+            (None, None)
+        };
         if let Some(name) = saved.keys().next() {
             let why = format!("this version does not know {name}");
             return Err(LoadError::OtherVersion(why));
@@ -165,6 +174,7 @@ impl Sim {
                 shields: shield_rules,
                 crews: crew_rules,
                 salvage: salvage_rules,
+                beacon: beacon_rules,
             },
             region,
             region_checksum: core.region_checksum,
@@ -175,6 +185,7 @@ impl Sim {
             crews,
             zones,
             salvage,
+            beacon,
             events: Vec::new(),
         };
         sim.check_saved().map_err(LoadError::Damaged)?;
@@ -191,6 +202,7 @@ impl Sim {
         self.check_saved_shields()?;
         self.check_saved_salvage()?;
         self.check_saved_falls()?;
+        self.check_saved_beacon()?;
         self.check_saved_crews()
     }
 }

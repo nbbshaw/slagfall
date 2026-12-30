@@ -12,6 +12,8 @@ pub struct Guide {
     pub commands: Vec<(String, String)>,
     pub events: Vec<(String, String)>,
     pub snapshot: String,
+    /// The part of the snapshot about the beacon.
+    pub beacon: String,
 }
 
 pub fn to_text(message: &impl Serialize) -> String {
@@ -51,6 +53,13 @@ pub fn guide() -> Guide {
                     view.zones.truncate(1);
                     view.piles.drain(..view.piles.len() - 1);
                     guide.snapshot = to_text(&view);
+                }
+                if let Some(beacon) = sim.snapshot().beacon
+                    && let Some(standing) = &beacon.standing
+                    && !standing.call.takes.is_empty()
+                    && guide.beacon.is_empty()
+                {
+                    guide.beacon = to_text(&beacon);
                 }
             })
             .unwrap();

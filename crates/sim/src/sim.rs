@@ -3,6 +3,7 @@
 use serde::Serialize;
 use slagfall_planet::Region;
 
+use crate::beacon::Beacon;
 use crate::checksum::checksum;
 use crate::clock::Clock;
 use crate::crews::{Crew, Task, starting_crews};
@@ -12,7 +13,8 @@ use crate::point::Point;
 use crate::salvage::Salvage;
 use crate::shields::{Shield, starting_shields};
 use crate::{
-    Command, DamageView, Event, EventKind, MAP_SIZE, Order, Outcome, RefusedReason, Rules, Snapshot,
+    BeaconOrder, Command, DamageView, Event, EventKind, MAP_SIZE, Order, Outcome, RefusedReason,
+    Rules, Snapshot,
 };
 
 /// Every field here is part of the checksum, apart from the two marked `skip`. `Eq` keeps
@@ -33,6 +35,8 @@ pub struct Sim {
     /// The slag of this fall that has not come down yet.
     pub(crate) zones: Vec<Zone>,
     pub(crate) salvage: Salvage,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) beacon: Option<Beacon>,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
     pub(crate) events: Vec<Event>,
@@ -50,6 +54,7 @@ impl Sim {
             crews: starting_crews(&rules, &pad),
             zones: Vec::new(),
             salvage: Salvage::new(seed, &rules, &region),
+            beacon: Beacon::new(&rules),
             pad,
             events: Vec::new(),
             region,
@@ -117,6 +122,7 @@ impl Sim {
             }
             Order::BuildShield { x, y } => self.build_shield(x, y),
             Order::MoveShield { shield, x, y } => self.move_shield(shield, x, y),
+            Order::Beacon(BeaconOrder::PlaceBeacon { x, y }) => self.place_beacon(x, y),
         }
     }
 
@@ -189,6 +195,7 @@ impl Sim {
                 .iter()
                 .map(|pile| self.pile_view(pile))
                 .collect(),
+            beacon: self.beacon_view(),
         }
     }
 

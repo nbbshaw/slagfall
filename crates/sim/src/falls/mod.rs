@@ -166,6 +166,7 @@ impl Sim {
         self.zones = waiting;
         for zone in landing {
             if self.clock.outcome.is_none() {
+                self.destroy_beacon_under(zone.id);
                 self.land(&zone);
             }
         }
@@ -246,10 +247,19 @@ impl Sim {
             zone: zone.id,
             x: zone.centre.x,
             y: zone.centre.y,
-            radius: self.rules.falls.zone_radius,
+            // Slag that a beacon called lands exactly there.
+            radius: if self.is_called(zone.id) {
+                0
+            } else {
+                self.rules.falls.zone_radius
+            },
             likely_size: zone.likely_size,
-            blast_radius: zone.likely_size as i32 * self.rules.falls.blast_radius_per_size,
+            blast_radius: self.blast_radius(zone.likely_size),
         }
+    }
+
+    pub(crate) fn blast_radius(&self, size: u32) -> i32 {
+        size as i32 * self.rules.falls.blast_radius_per_size
     }
 
     pub(crate) fn check_saved_falls(&self) -> Result<(), String> {
@@ -264,8 +274,13 @@ impl Sim {
             "the number of landing zones",
         )?;
         let fall_ends = self.rules.phases.ends_on_step(Phase::Fall, clock.fall);
-        let sizes = 1..=falls.largest_size;
         for zone in &self.zones {
+            let largest = if self.is_called(zone.id) {
+                self.largest_slag()
+            } else {
+                falls.largest_size
+            };
+            let sizes = 1..=largest;
             ensure(
                 is_on_map(zone.centre)
                     && is_on_map(zone.lands_at)

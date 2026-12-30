@@ -13,7 +13,7 @@ use crate::pad::Pad;
 use crate::point::Point;
 use crate::save::{ensure, is_on_map};
 use crate::sim::{Sim, on_map};
-use crate::{Cover, EventKind, RefusedReason, Rules, STEPS_PER_SECOND, ShieldView};
+use crate::{Cover, EventKind, Phase, RefusedReason, Rules, STEPS_PER_SECOND, ShieldView};
 
 /// Raise this when what a save holds of this feature changes shape.
 pub(crate) const VERSION: u32 = 2;
@@ -209,6 +209,33 @@ impl Sim {
             Some(shield) => Err((Cover::SettingUp, Some(shield.id))),
             None => Err((Cover::Broken, Some(first.id))),
         }
+    }
+
+    /// Whether slag of this size, coming down here, would get through to the pad, with the shields
+    /// as they are now. It counts those that will be ready when the fall begins. The same rules as
+    /// when slag lands, but nothing changes.
+    pub(crate) fn would_hurt_pad(&self, at: Point, size: u32) -> bool {
+        let rules = &self.rules.shields;
+        let step = if self.clock.phase == Phase::Warning {
+            self.clock.phase_ends
+        } else {
+            self.clock.step
+        };
+        let over = |place: Point| {
+            let covers = move |shield: &&Shield| shield.protects(step, rules.radius, place);
+            self.shields.iter().filter(covers)
+        };
+        // The strongest shield over the slag takes the hit, and is gone if it cannot hold.
+        let hit = over(at).max_by_key(|shield| (shield.health, Reverse(shield.id)));
+        if hit.is_some_and(|shield| shield.health > size * rules.damage_per_size) {
+            return false;
+        }
+        let blast = self.blast_radius(size) + self.rules.pad.radius;
+        let cost = size * rules.blast_damage_per_size.unwrap_or(0);
+        size > 0
+            && self.pad.at.within(blast, at)
+            && !over(self.pad.at)
+                .any(|shield| Some(shield.id) != hit.map(|hit| hit.id) && shield.health > cost)
     }
 
     pub(crate) fn shield_views(&self) -> Vec<ShieldView> {

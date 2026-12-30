@@ -7,6 +7,7 @@
 // Decimals can differ between processors. `clippy.toml` bans the clock and hash maps.
 #![deny(clippy::float_arithmetic)]
 
+mod beacon;
 mod checksum;
 mod clock;
 mod crews;
@@ -22,6 +23,9 @@ mod save;
 mod shields;
 mod sim;
 
+pub use beacon::{
+    BeaconCall, BeaconEvent, BeaconOrder, BeaconRules, BeaconSpot, BeaconView, StandingBeacon,
+};
 pub use clock::PhaseRules;
 pub use crews::{CrewRules, CrewStart};
 pub use falls::FallRules;

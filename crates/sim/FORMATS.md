@@ -10,7 +10,7 @@ The examples are JSON. In Godot, the bridge (`crates/bridge/`) turns each messag
 | --- | --- |
 | Time | Steps. 10 steps are one second at normal speed (`STEPS_PER_SECOND`). |
 | Position, radius | 256 units are one map tile (`UNITS_PER_TILE`), the same unit Planet uses for height. `x` and `y` run from 0 up to, but not including, `map_size`. The tile is `x / 256`, rounded down. |
-| Slag size | 1 small, 2 medium, 3 large |
+| Slag size | 1 small, 2 medium, 3 large. Slag that a beacon called can be larger. |
 | Health | Whole numbers, from 0 to `max_health` |
 | Ids | Whole numbers from 1. Crews, shields and piles keep theirs for the whole run. Zone ids start again with each fall. |
 
@@ -18,13 +18,14 @@ The examples are JSON. In Godot, the bridge (`crates/bridge/`) turns each messag
 
 ## How the loop works
 
-The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`, `pad`, `shields`, `crews` and `salvage`.
+The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`, `pad`, `shields`, `crews`, `salvage` and `beacon`.
 
 - **Shields** protect whatever is inside their radius. Slag that comes down on a working shield damages it and burns up, leaving no metal. If the hit is as much as the shield has left, it breaks and the slag lands at full size. A broken shield protects nothing until a crew repairs it. A shield that was built or moved protects nothing until it is set up.
 - **Slag that lands** hurts every exposed crew within its blast, and the pad if the blast reaches it, unless a working shield covers them. The shield loses nothing by that, unless `blast_damage_per_size` is in `shields.json`. That is a trial, and off for now. With it, a shield that keeps a blast from something loses that much for each size, once for each piece of slag. It then saves everything else it covers from that piece before another shield has to pay. If that is all it has left, it breaks and lets the blast through, unless another shield covers the same place.
 - **Crews** are safe only while sheltering at the pad. Being near the pad is not enough. A crew with no health left is down and refuses orders. During any calm, rare metal pays to bring it back to the pad at once, healed. Until then it stays down. If every crew is down during calm and there is not enough to treat one, the first comes back free at once. That also happens when building a shield uses up the metal. A sheltering crew heals slowly.
 - **Fallen slag** holds ordinary and rare metal. As it cools it drops through steps of heat, 3, 2, 1 and then 0 for cold. At each drop, rare metal above what that step allows is lost, and cold slag has none. Crews gather rare metal first.
 - **Metal** pays for repairs. Metal and rare metal pay for shields, and each new shield costs more than the last.
+- **The beacon** is off for now. It costs ordinary metal, and there is one at a time. As the fall begins it calls the landing zones whose middle is within its reach, nearest first, up to a total forecast size of `hold`. One that no longer fits is left out, and a smaller one further away may still be taken. They come down exactly on the beacon as one piece, and that uses it up. No slag is lost: the piece weighs what the others really would have, which can be more or less than forecast, and more than `hold`. It can stand anywhere, also over a building or under a shield. If it calls nothing, it stays for the next fall.
 - **The run ends** when the pad has no health left, or after the salvage of the last fall. Nothing changes after that, not even `step`.
 
 ## Commands in
@@ -38,6 +39,7 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 {"step":5700,"type":"treat_crew","crew":1}
 {"step":5750,"type":"repair_pad","crew":1}
 {"step":7812,"type":"build_shield","x":7920,"y":8420}
+{"step":91,"type":"place_beacon","x":200,"y":300}
 ```
 
 - `step` is the step the simulation is on now, from the snapshot.
@@ -57,6 +59,7 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 | `repair_shield` | `crew`, `shield` | Sends a crew to repair a shield. It follows if the shield moves. |
 | `build_shield` | `x`, `y` | Pays for a new shield and starts setting it up. No crew is needed. |
 | `move_shield` | `shield`, `x`, `y` | Moves a shield and starts setting it up again. An order to where it already stands changes nothing and returns the same `shield_placed`. |
+| `place_beacon` | `x`, `y` | Pays for a beacon, or moves the one that stands, which is free. Allowed during calm and warning. |
 
 A new order to a crew replaces the old one.
 
@@ -88,6 +91,10 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 {"step":5700,"type":"crew_recovered","crew":1,"x":8320,"y":8320,"rare_metal_paid":5}
 {"step":5760,"type":"pad_repaired","crew":1,"x":8320,"y":8320,"health":122}
 {"step":8550,"type":"run_ended","outcome":"survived","fall":3,"rare_metal":7,"rare_metal_gathered":22}
+{"step":91,"type":"beacon_placed","x":200,"y":300,"metal_paid":5}
+{"step":300,"type":"beacon_unanswered","x":200,"y":300}
+{"step":1000,"type":"beacon_answered","x":8033,"y":7750,"zone":3,"zones":[3,4],"size":5,"blast_radius":2560}
+{"step":1278,"type":"beacon_destroyed","x":8033,"y":7750,"zone":3}
 ```
 
 | Type | When |
@@ -112,12 +119,16 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | `crew_awaits_treatment` | As calm begins, for each crew that is still down. |
 | `crew_recovered` | A sheltering crew is fully healed, or a crew that was down is back at the pad. `rare_metal_paid` is 0 when a crew healed in the shelter or came back free. |
 | `metal_gathered` | Once a second while a crew gathers, with what it gained. |
+| `beacon_placed` | The player bought or moved the beacon. `metal_paid` is 0 for a move. |
+| `beacon_answered` | The fall begins, and every zone in `zones` changes course. They are now the single zone `zone`, which is one of them. The others are gone from the snapshot, and no slag lands for them. `size` is what the piece really weighs, and it lands at exactly that size. |
+| `beacon_unanswered` | The fall begins with nothing in the beacon's reach. It stays for the next fall. |
+| `beacon_destroyed` | The slag it called arrives. `slag_landed`, `shield_held` or `shield_failed` for the same `zone` follows. |
 | `order_refused` | `reason` is one of those below. |
 | `run_ended` | `outcome` is `survived` or `pad_lost`. `rare_metal` is what is left, which is the score, and `rare_metal_gathered` is everything gathered since the start. Nothing happens after it. |
 
 `cover` is `none` when no shield reached that far, `broken` when one was broken earlier, `setting_up` when one was not ready in time, and `failed` when this slag broke it.
 
-Reasons for `order_refused`: `wrong_step`, `run_over`, `outside_map`, `no_such_crew`, `no_such_pile`, `no_such_shield`, `crew_down`, `crew_not_down`, `not_calm`, `nothing_to_repair`, `not_enough_metal`, `not_enough_rare_metal` and `not_understood`. The last covers an unknown type, a missing field, a fraction or a number that is far too large, and means a bug in the interface.
+Reasons for `order_refused`: `wrong_step`, `run_over`, `outside_map`, `no_such_crew`, `no_such_pile`, `no_such_shield`, `crew_down`, `crew_not_down`, `not_calm`, `nothing_to_repair`, `not_enough_metal`, `not_enough_rare_metal`, `too_late` (for a beacon, slag is falling already or calm has not come yet), `switched_off` (the feature is off) and `not_understood`. The last covers an unknown type, a missing field, a fraction or a number that is far too large, and means a bug in the interface.
 
 ## State snapshot
 
@@ -135,8 +146,24 @@ A read-only picture for drawing. It never holds what the player should not know,
 - `damage_per_size` is the harm done by slag of size 1. Multiply it by the size, for example to show whether a shield would hold. `shield_by_blast` is what a shield loses for keeping a blast from what it covers, and 0 while the trial is off.
 - A shield works when it has health and `step` has reached `ready_at_step`.
 - A crew's `task` is `idle`, `move`, `shelter`, `gather`, `repair_pad` or `repair_shield`. It is there when its position equals its target.
-- `zones` holds slag that has not come down yet. Each has the same fields as `zone_forecast`.
+- `zones` holds slag that has not come down yet. Each has the same fields as `zone_forecast`. Once slag is falling, the zone that a beacon called has `radius` 0 and its real size as `likely_size`, because where and how large it lands is no longer in doubt.
 - `piles` holds metal on the ground. `size` is 0 for metal that was there before the first fall. `heat` is the step of cooling, and `heat_percent` falls smoothly from 100 to 0. The next drop in `heat` comes at `cools_at_step`, or never if that is `null`, because the pile is cold or the run is over, and leaves `rare_metal_after_cooling` if nobody gathers before then.
+
+### The beacon
+
+`beacon` is in the snapshot only while beacons are on. This is what it holds:
+
+```json
+{"metal_cost":5,"reach":1500,"hold":5,"standing":{"x":8033,"y":7750,"takes":[3,4],"size":5,"blast_radius":2560,"largest_size":6,"largest_blast_radius":3072,"would_hurt_pad":true}}
+```
+
+- `standing` is `null` when there is no beacon.
+- `takes` holds the zones it calls from where it stands, nearest first. In calm there is no forecast yet, so it takes nothing.
+- `size` is their forecast sizes added up, and `blast_radius` is that of the one piece they become. `largest_size` and `largest_blast_radius` are the most it can be, worked out from the forecast alone. When the two sizes differ, show both.
+- `would_hurt_pad` says whether a piece of `largest_size` would get through to the pad, with the shields as they are now, counting those that will be ready when the fall begins. Other slag may weaken them first.
+- Once slag is falling, `takes` still holds every zone it called, although only the first is left in `zones`. Both sizes are then what the piece really weighs.
+
+For a preview under the player's finger, `beacon_spot(x, y)` on `SlagfallSim` gives the same fields as `standing` for a beacon that is not placed yet. Its `metal` is what the order would cost now, 0 for a move, and `refused` is the reason it would be refused, or `null`. It changes nothing, and gives an empty `Dictionary` while beacons are off.
 
 ## Saved runs
 
