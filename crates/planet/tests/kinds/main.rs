@@ -8,7 +8,8 @@ mod polar_ice;
 mod slag_sea;
 
 use slagfall_planet::{
-    Ground, Planet, PlanetSize, REGION_SIZE, Region, RegionId, RegionKind, Tile, TilePos,
+    Ground, HEIGHT_PER_TILE, Planet, PlanetSize, REGION_SIZE, Region, RegionId, RegionKind, Tile,
+    TilePos,
 };
 
 /// Regions of one kind, from planets of every size.
@@ -73,10 +74,47 @@ fn count_failing(kind: RegionKind, passes: impl Fn(&Region) -> bool + Sync) -> u
     })
 }
 
-/// The share of tiles that pass a check, in tenths of a percent.
-fn tiles_with(region: &Region, check: impl Fn(Tile) -> bool) -> usize {
+/// The most that the height may change between two tiles for a crew to walk across. This is a
+/// starting guess: the simulation has no limit yet.
+const WALKABLE: i32 = HEIGHT_PER_TILE * 3 / 4;
+
+/// Whether a crew can walk to each tile from the landing pad without leaving the region.
+fn reachable(region: &Region) -> Vec<bool> {
+    let site = region.landing_site();
+    let mut reached = vec![false; REGION_SIZE * REGION_SIZE];
+    reached[site.y * REGION_SIZE + site.x] = true;
+    let mut next = vec![site];
+    while let Some(TilePos { x, y }) = next.pop() {
+        let here = region.tile(TilePos { x, y }).unwrap();
+        let beside = [
+            (x.wrapping_sub(1), y),
+            (x + 1, y),
+            (x, y.wrapping_sub(1)),
+            (x, y + 1),
+        ];
+        for (x, y) in beside {
+            let at = TilePos { x, y };
+            let Some(there) = region.tile(at) else {
+                continue;
+            };
+            let step = (i32::from(there.height) - i32::from(here.height)).abs();
+            let index = y * REGION_SIZE + x;
+            if !reached[index] && step <= WALKABLE && there.ground != Ground::MoltenSlag {
+                reached[index] = true;
+                next.push(at);
+            }
+        }
+    }
+    reached
+}
+
+/// The share of all tiles that a crew can walk to and that pass a check, in tenths of a percent.
+fn walkable_tiles_with(region: &Region, check: impl Fn(Tile) -> bool) -> usize {
     let places = (0..REGION_SIZE).flat_map(|y| (0..REGION_SIZE).map(move |x| TilePos { x, y }));
-    let count = places.filter(|&at| check(region.tile(at).unwrap())).count();
+    let count = places
+        .zip(reachable(region))
+        .filter(|&(at, reached)| reached && check(region.tile(at).unwrap()))
+        .count();
     count * 1000 / (REGION_SIZE * REGION_SIZE)
 }
 

@@ -1,6 +1,6 @@
 use slagfall_planet::{Ground, RegionKind};
 
-use crate::{checksum, count_failing, land_matters, samples, share, tiles_with};
+use crate::{checksum, count_failing, land_matters, samples, share, walkable_tiles_with};
 
 #[test]
 fn looks_like_itself_on_every_platform() {
@@ -18,8 +18,8 @@ fn looks_like_itself_on_every_platform() {
 fn cellars_shelter_and_yards_stay_open() {
     let wrong = count_failing(RegionKind::Megastructure, |region| {
         land_matters(region)
-            && tiles_with(region, |tile| tile.fall_risk <= 48) >= 30
-            && tiles_with(region, |tile| tile.fall_risk >= 88) >= 450
+            && walkable_tiles_with(region, |tile| tile.fall_risk <= 48) >= 30
+            && walkable_tiles_with(region, |tile| tile.fall_risk >= 88) >= 450
     });
     assert!(wrong <= 2, "{wrong} of 200 regions");
 }

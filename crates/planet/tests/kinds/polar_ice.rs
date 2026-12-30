@@ -1,6 +1,6 @@
 use slagfall_planet::{Ground, RegionKind};
 
-use crate::{checksum, count_failing, samples, share, tiles_with};
+use crate::{checksum, count_failing, samples, share, walkable_tiles_with};
 
 #[test]
 fn looks_like_itself_on_every_platform() {
@@ -18,10 +18,10 @@ fn looks_like_itself_on_every_platform() {
 #[test]
 fn the_ice_is_an_open_sheet_with_few_crevasses() {
     let wrong = count_failing(RegionKind::PolarIce, |region| {
-        let open = tiles_with(region, |tile| tile.fall_risk >= 88);
-        let sheltered = tiles_with(region, |tile| tile.fall_risk <= 48);
-        let ice = tiles_with(region, |tile| tile.ground == Ground::Ice);
-        let sheltered_ice = tiles_with(region, |tile| {
+        let open = walkable_tiles_with(region, |tile| tile.fall_risk >= 88);
+        let sheltered = walkable_tiles_with(region, |tile| tile.fall_risk <= 48);
+        let ice = walkable_tiles_with(region, |tile| tile.ground == Ground::Ice);
+        let sheltered_ice = walkable_tiles_with(region, |tile| {
             tile.ground == Ground::Ice && tile.fall_risk <= 48
         });
         open >= 600 && (3..=180).contains(&sheltered) && sheltered_ice * 20 <= ice

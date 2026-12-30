@@ -1,6 +1,6 @@
 use slagfall_planet::{Ground, LANDING_SIZE, Region, RegionKind, TilePos};
 
-use crate::{checksum, count_failing, samples, share, tiles_with};
+use crate::{checksum, count_failing, samples, share, walkable_tiles_with};
 
 #[test]
 fn looks_like_itself_on_every_platform() {
@@ -31,8 +31,8 @@ fn cover_is_weak_and_among_the_fungus() {
         risk.sort_unstable();
         let tenth = &risk[..risk.len() / 10];
         let safest = tenth.iter().map(|&risk| usize::from(risk)).sum::<usize>() / tenth.len();
-        let covered = tiles_with(region, |tile| tile.fall_risk <= 72);
-        let bare = tiles_with(region, |tile| {
+        let covered = walkable_tiles_with(region, |tile| tile.fall_risk <= 72);
+        let bare = walkable_tiles_with(region, |tile| {
             tile.fall_risk <= 72 && tile.ground != Ground::Fungus
         });
         let near_pad = around_pad(region, 12).filter(|tile| tile.fall_risk <= 72);
