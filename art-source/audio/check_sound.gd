@@ -17,6 +17,7 @@ func _initialize() -> void:
 	_check_every_file_is_used(sound)
 	_check_music(sound)
 	await _check_themes(sound)
+	await _check_pieces(sound)
 	_check_refusal_keeps_the_horn(sound)
 	await _check_voices(sound)
 	sound.queue_free()
@@ -104,7 +105,7 @@ func _check_themes(sound: GameSound) -> void:
 	_check(themes._players.menu.stream.loop, "the menu music loops")
 	sound.play_menu()
 	_check(themes._players.menu.playing, "the menu has music")
-	for layer in GameSound.LAYERS:
+	for layer in RunMusic.LAYERS:
 		_check(sound.layer_target(layer) == 0.0, "the %s layer is silent in the menu" % layer)
 	sound.clear()
 	_check(themes.current().is_empty() and sound.layer_target("calm") == 1.0, "a new run swaps the menu music for the calm")
@@ -121,6 +122,40 @@ func _check_themes(sound: GameSound) -> void:
 	await create_timer(GameSound.FADE_SECONDS + 0.5).timeout
 	for theme in themes._players:
 		_check(not themes._players[theme].playing, "the %s music has faded out" % theme)
+
+
+## A run has six falls. Each gets its own piece, whose layers stay in step.
+func _check_pieces(sound: GameSound) -> void:
+	var music := sound._music
+	for run in 20:
+		sound.clear()
+		var heard: Array[String] = [music.piece]
+		for fall in range(2, 7):
+			var last := music.piece
+			for phase: String in ["warning", "fall", "salvage"]:
+				sound.play_event({"step": 1, "type": "phase_started", "phase": phase, "fall": fall - 1, "ends_at_step": 9})
+				_check(music.piece == last, "the piece stays through the %s" % phase)
+			sound.play_event({"step": 1, "type": "phase_started", "phase": "calm", "fall": fall, "ends_at_step": 9})
+			_check(music.piece.get_slice("_", 0) != last.get_slice("_", 0), "the next piece is from another set")
+			_check(music.piece not in heard, "no piece comes back in a run")
+			heard.append(music.piece)
+	for style in RunMusic.SETS:
+		for tune in RunMusic.TUNES:
+			var calm: AudioStream = load("res://audio/music/%s_calm_%d.ogg" % [style, tune])
+			for layer: String in ["pulse", "fall", "salvage"]:
+				var times := calm.get_length() / (load("res://audio/music/%s_%s.ogg" % [style, layer]) as AudioStream).get_length()
+				_check(absf(times - roundf(times)) < 0.0001, "%s_%s fits calm piece %d" % [style, layer, tune])
+	var warned := [0]
+	var count := func() -> void: warned[0] += 1
+	sound.important_heard.connect(count)
+	sound.play_event({"step": 2, "type": "slag_landed", "zone": 1, "pile": 1, "x": 0, "y": 0, "size": 3})
+	_check(warned[0] == 0, "slag does not dip the music")
+	sound.play_event({"step": 2, "type": "phase_started", "phase": "warning", "fall": 1, "ends_at_step": 9})
+	await create_timer(0.5).timeout
+	_check(warned[0] == 1 and music._dip == RunMusic.DIPPED, "the music dips under the warning horn")
+	await create_timer(RunMusic.CHANGE_SECONDS).timeout
+	_check(music._dip == 1.0, "the music comes back after the horn")
+	_check(music.get_child_count() == 1, "the last piece is gone after the change")
 
 
 func _check_refusal_keeps_the_horn(sound: GameSound) -> void:

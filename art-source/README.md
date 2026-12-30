@@ -181,16 +181,21 @@ godot --headless --path game --script ../art-source/audio/check_sound.gd
 
 ### Music
 
-The music is one 16-bar loop in four layers of the same length, so any of them can fade in or out at any moment.
+The music of a run comes in three sets: `ash`, `lamp` and `ridge`. A set has one key, one tempo and 16 bars of chords, so any of its layers can fade in or out at any moment. `audio/make_music.py` makes them, and `game/audio/run_music.gd` plays them.
 
 | Layer | Heard |
 | --- | --- |
-| `calm` | Always, but quieter in danger. Silent once the run ends |
-| `pulse` | Grows through the warning, stays through the fall and salvage, and returns in a calm when the pad is badly hurt |
-| `fall` | While slag comes down |
-| `salvage` | During the race for metal |
+| `<set>_calm_1` or `_2` | Always, but quieter in danger. Silent once the run ends |
+| `<set>_pulse` | Grows through the warning, stays through the fall and salvage, and returns in a calm when the pad is badly hurt |
+| `<set>_fall` | While slag comes down |
+| `<set>_salvage` | During the race for metal |
 
-Three themes play outside a run. They share one tune, and the key and tempo of the layers.
+- **Variety:** every calm brings a new piece from another set. There are six, one for each fall of a run.
+- **Room:** a calm piece carries a tune, but thins out twice, so that the place can be heard. The music also dips under the horn and other sounds that the player must not miss.
+- **No hiss:** steady noise sounds like static. Keep time with taps of wood instead.
+- **A new calm piece** needs a row in `PIECES`. Its length must be a whole number of 16 bars.
+
+Three themes play outside a run. They share one tune, and the key and tempo of the `ash` set.
 
 | Theme | Heard |
 | --- | --- |

@@ -5,6 +5,10 @@ extends Node3D
 ## Give it every event with `play_event`, every snapshot with `follow`, and call `clear`
 ## when a run starts. Call `play_menu` when the menu opens. It decides nothing, and the game plays the same without it.
 
+## Sent with a sound that the player must not miss. The music dips under it, and other steady
+## sounds should too.
+signal important_heard
+
 ## Events that are meant to be silent, because something else already covers them.
 const SILENT: Array[String] = [
 	"zone_forecast",  # The horn for the warning phase sounds once for all zones.
@@ -15,6 +19,8 @@ const IMPORTANT: Array[String] = [
 	"shield_held_small", "shield_held_medium", "shield_held_large", "shield_failed", "shield_saved",
 	"pad_damaged", "crew_hurt", "crew_down", "crew_saved_shelter", "crew_awaits_treatment",
 ]
+## The music dips under these. Slag landings are left out, or it would stay down for a whole fall.
+const DIPS_MUSIC: Array[String] = ["warning_started", "shield_failed", "pad_damaged", "crew_down"]
 ## Spoken over the radio, at a pitch of its own for each crew.
 const RADIO: Array[String] = ["crew_ordered", "crew_arrived", "crew_finished", "crew_recovered", "crew_hurt", "crew_down"]
 const RADIO_PITCHES: Array[float] = [1.0, 0.86, 1.14]
@@ -28,8 +34,7 @@ const FLAT_VOICES := 4
 const EFFECTS_BUS := &"Effects"
 const MUSIC_BUS := &"Music"
 
-## How loud each music layer is, from 0 to 1, in each phase.
-const LAYERS: Array[String] = ["calm", "pulse", "fall", "salvage"]
+## How loud each of `RunMusic.LAYERS` is, from 0 to 1, in each phase.
 const MIX: Dictionary[String, Array] = {
 	"calm": [1.0, 0.0, 0.0, 0.0],
 	"warning": [0.8, 1.0, 0.0, 0.0],
@@ -50,11 +55,8 @@ var mood := "calm"
 var _sounds: Dictionary[String, AudioStreamRandomizer] = {}
 var _voices: Array[AudioStreamPlayer3D] = []
 var _flat_voices: Array[AudioStreamPlayer] = []
-var _music := AudioStreamPlayer.new()
-var _layers := AudioStreamSynchronized.new()
+var _music := RunMusic.new()
 var _themes := ThemeMusic.new()
-var _levels: Array[float] = [1.0, 0.0, 0.0, 0.0]
-var _targets: Array[float] = [1.0, 0.0, 0.0, 0.0]
 var _last_played: Dictionary[String, int] = {}
 var _last_saved: Dictionary[String, String] = {}
 var _phase_length := 0
@@ -82,38 +84,29 @@ func _ready() -> void:
 		add_child(voice)
 		_voices.append(voice)
 
-	_layers.stream_count = LAYERS.size()
-	for number in LAYERS.size():
-		var layer: AudioStreamOggVorbis = load("res://audio/music/%s.ogg" % LAYERS[number])
-		layer.loop = true
-		_layers.set_sync_stream(number, layer)
-		_set_layer(number, _levels[number])
-	_music.stream = _layers
-	_music.bus = MUSIC_BUS
 	add_child(_music)
 	add_child(_themes)
 
 
-## Forgets the last run and starts the music again from calm.
+## Forgets the last run and starts a new piece of music, in calm.
 func clear() -> void:
 	_last_played.clear()
 	_last_saved.clear()
 	_phase_length = 0
 	mood = "calm"
-	_targets.assign(MIX.calm)
+	_music.targets.assign(MIX.calm)
 	for voice in _voices:
 		voice.stop()
 	for flat in _flat_voices:
 		flat.stop()
 	_themes.stop()
-	if not _music.playing:
-		_music.play()
+	_music.start()
 
 
 ## Swaps the music of a run for the menu's. `clear` swaps it back.
 func play_menu() -> void:
 	mood = "menu"
-	_targets.assign(MIX.menu)
+	_music.targets.assign(MIX.menu)
 	_themes.play_menu()
 
 
@@ -122,12 +115,19 @@ func play_event(event: Dictionary) -> String:
 	if event.type == "phase_started":
 		mood = event.phase
 		_phase_length = event.ends_at_step - event.step
+		if event.phase == "salvage":
+			_music.prepare()
+		elif event.phase == "calm":
+			_music.change()
 	elif event.type == "run_ended":
 		mood = event.outcome
 		_themes.play_ending(event.outcome)
 	var sound := sound_for(event)
 	if sound.is_empty() or _already_saved(event, sound):
 		return ""
+	if sound in DIPS_MUSIC:
+		_music.dip()
+		important_heard.emit()
 	var pitch := RADIO_PITCHES[(int(event.crew) - 1) % RADIO_PITCHES.size()] if sound in RADIO else 1.0
 	if event.has("x") and event.has("y"):
 		_play_at(sound, Vector3(event.x, 0, event.y) / Ground.UNITS_PER_METRE, pitch)
@@ -142,17 +142,19 @@ func follow(snapshot: Dictionary) -> void:
 		mood = snapshot.outcome
 	else:
 		mood = snapshot.phase
-	_targets.assign(MIX.get(mood, MIX.calm))
+	var targets: Array[float] = []
+	targets.assign(MIX.get(mood, MIX.calm))
 	if mood == "warning" and _phase_length > 0:
 		var left := float(snapshot.phase_ends_at_step - snapshot.step) / _phase_length
-		_targets[1] *= lerpf(1.0, 0.35, clampf(left, 0.0, 1.0))
+		targets[1] *= lerpf(1.0, 0.35, clampf(left, 0.0, 1.0))
 	if snapshot.outcome == null and snapshot.pad.health * 3 <= snapshot.pad.max_health:
-		_targets[1] = maxf(_targets[1], PAD_IN_TROUBLE)
+		targets[1] = maxf(targets[1], PAD_IN_TROUBLE)
+	_music.targets = targets
 
 
 ## How loud a music layer is heading to be, from 0 to 1.
 func layer_target(layer: String) -> float:
-	return _targets[LAYERS.find(layer)]
+	return _music.targets[RunMusic.LAYERS.find(layer)]
 
 
 ## The sound for an event, or "" when it is meant to be silent.
@@ -180,17 +182,6 @@ static func sound_for(event: Dictionary) -> String:
 		"shield_ready", "shield_failed", "shield_repaired", "pad_repaired", "pad_damaged", "order_refused":
 			return event.type
 	return ""
-
-
-func _process(delta: float) -> void:
-	for number in LAYERS.size():
-		if _levels[number] != _targets[number]:
-			_levels[number] = move_toward(_levels[number], _targets[number], delta / FADE_SECONDS)
-			_set_layer(number, _levels[number])
-
-
-func _set_layer(number: int, level: float) -> void:
-	_layers.set_sync_stream_volume(number, linear_to_db(maxf(level, 0.0001)))
 
 
 ## One piece of slag can spare the pad and several crews. That is one sound, not four.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Make the menu, win and loss music in game/audio/music/ from code.
 
-All three share one tune and the key and tempo of the layers in make_music.py. The menu loops.
+All three share one tune and the key and tempo of the ash set in make_music.py. The menu loops.
 The other two play once, and leave room at the start for the sound of the run ending.
 
 Run: python3 art-source/audio/make_themes.py
@@ -10,8 +10,8 @@ Needs numpy, and ffmpeg with libvorbis.
 
 import numpy as np
 
-from make_music import BEAT, CHORDS, OUT, pitch, save
-from synth import RATE, band, decay, drive, fade, glide, room, saw, seconds, struck, times, tone
+from make_music import BEAT, CHORDS, OUT, Score, pitch, save
+from synth import RATE, band, decay, drive, fade, glide, saw, struck, times, tone
 
 # The tune, as (beat, length in beats, note above D). The menu plays it over CHORDS.
 TUNE = [
@@ -36,33 +36,6 @@ LOSS_TUNE = [
     (18, 2, 0), (20, 1, -2), (21, 3, -4), (24, 4, -5), (28, 7, 0),
 ]
 LOSS_CHORDS = [(5, 7, (0, 3, 7)), (12, 6, (-4, 0, 3)), (18, 6, (-7, -4, 0)), (24, 4, (-5, 0, 2)), (28, 10, (0, 7, 12))]
-
-
-class Score:
-    """Stereo, for a number of beats. A loop is a circle: its end runs into its start."""
-
-    def __init__(self, beats: float, loop: bool):
-        self.sides = np.zeros((2, round(beats * BEAT)))
-        self.loop = loop
-
-    def add(self, beat: float, signal: np.ndarray, level: float, pan: float = 0) -> None:
-        at = round(beat * BEAT) + np.arange(len(signal))
-        if self.loop:
-            at %= self.sides.shape[1]
-        else:
-            at = at[at < self.sides.shape[1]]
-            signal = signal[: len(at)]
-        for side, gain in enumerate((np.cos((pan + 1) * np.pi / 4), np.sin((pan + 1) * np.pi / 4))):
-            np.add.at(self.sides[side], at, signal * level * gain)
-
-    def finish(self, seed: int, wet: float, tail: float, high: float, level: float) -> np.ndarray:
-        """The level is the average loudness in dB, as in make_music.py."""
-        sides = np.stack([room(side, np.random.default_rng([seed, n]), wet, tail, high, wrap=self.loop)
-                          for n, side in enumerate(self.sides)])
-        if not self.loop:
-            sides = np.stack([fade(side, 0.002, 3.0) for side in sides])
-        sides *= 10 ** (level / 20) / np.sqrt(np.mean(sides**2))
-        return 0.89 * np.tanh(sides / 0.89)
 
 
 def pad(score: Score, beat: float, beats: float, chord, level: float, high: float = 900) -> None:
