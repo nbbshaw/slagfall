@@ -26,8 +26,9 @@ Low-poly 3D, industrial but futuristic. The planet starts lonely and vast, then 
 | `DANGER` | Where slag will land, and anything about to be lost |
 | `SHIELD` | Shields and the area they protect |
 | `MACHINE` | Hostile machines |
+| `FOG` | Acid fog. For effects only, so models cannot use it |
 
-The colours in the last four rows carry meaning, so never use them as decoration.
+The colours in the last five rows carry meaning, so never use them as decoration.
 
 Colour is never the only signal, because some of these colours look alike to colour-blind players. These are the closest pairs, and what must tell them apart:
 
@@ -109,6 +110,7 @@ The full list of accessibility rules is in [docs/accessibility.md](../docs/acces
 - **Landings past the limit:** they show only a dim ring, a thin dim streak, the crater and the metal. Their colours are too dark to be part of a flash (`SlagEffects.dimmed()`), and nothing covers the white-hot metal and uncovers it again. So any number of pieces can land together, however the rules place them.
 - **Huge slag:** size 4 is larger, but its ring and thin streak are no wider and its crater no taller than at size 3.
 - **Nothing lingers:** smoke from an impact is gone within 2 seconds. A crater or the glow of the metal shows what lasts.
+- **Weather:** acid fog ([`AcidFog`](../game/art/weather/acid_fog.gd)) is wavy bars lying on the ground, like the usual sign for fog. While it is forecast, they wait outside the map. Once it is here, they cover all the ground except the shelter and working shields, so a place without bars is safe. Weather lies under landing zones and never tints or covers the whole view, because that would hide slag and cost a phone too much.
 - Prefer a few small, solid, low-poly chunks and sparks to large, soft smoke. Use unlit materials. Do not use particle lights, shadows or effects that read the screen behind them.
 
 These limits keep phones fast. They are guesses until a real phone is measured:

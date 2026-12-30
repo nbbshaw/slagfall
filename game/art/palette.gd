@@ -23,6 +23,9 @@ const DANGER := Color("#ff5c93")
 const SHIELD := Color("#4cc9f0")
 const MACHINE := Color("#b08cff")
 
+# Effects only. Models cannot use these, so adding one leaves palette.png alone.
+const FOG := Color("#a8a77c")
+
 ## Stand-ins for players who are colour-blind, used while `colour_blind_friendly` is on.
 ## Shapes, words and puffs still carry every meaning.
 const FRIENDLY: Dictionary[Color, Color] = {

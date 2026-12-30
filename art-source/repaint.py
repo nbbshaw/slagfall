@@ -171,7 +171,8 @@ class Writer:
 
 
 def read_palette() -> dict[str, np.ndarray]:
-    source = (ART / "palette.gd").read_text(encoding="utf-8")
+    # A colour for effects only must not move the others in the texture.
+    source = (ART / "palette.gd").read_text(encoding="utf-8").split("# Effects only")[0]
     return {name: rgb(colour) for name, colour in re.findall(r'const (\w+) := Color\("(#\w{6})"\)', source)}
 
 
