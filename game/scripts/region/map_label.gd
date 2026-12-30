@@ -19,9 +19,10 @@ func _init(words: String, height: float) -> void:
 
 
 func _ready() -> void:
-	get_viewport().size_changed.connect(_fit_screen)
-	_fit_screen()
+	add_to_group(TextSize.GROUP)
+	get_viewport().size_changed.connect(fit_text)
+	fit_text()
 
 
-func _fit_screen() -> void:
-	pixel_size = SCALE / get_viewport().get_visible_rect().size.y
+func fit_text() -> void:
+	pixel_size = SCALE * TextSize.factor / get_viewport().get_visible_rect().size.y

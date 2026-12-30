@@ -1,0 +1,75 @@
+extends RefCounted
+## Has the same methods as the Rust class. Steps count up and crews move sideways. A test
+## sets any other state it wants to see drawn.
+
+var run_seed := 0
+var steps := 0
+var problem := ""
+## The last command, and the reason to refuse the next one.
+var command := {}
+var refusal := ""
+var state := {
+	"map_size": 16384, "phase": "calm", "fall": 1, "last_fall": 6, "outcome": null,
+	"metal": 40, "rare_metal": 5, "shield_metal_cost": 60, "shield_rare_metal_cost": 30,
+	"treatment_cost": 5,
+	"pad": {"x": 8192, "y": 8192, "radius": 640, "health": 100, "max_health": 100},
+	"shields": [_shield(1, 8192, 6000)], "crews": [], "zones": [],
+	"piles": [{"id": 4, "x": 6000, "y": 6000, "size": 2, "metal": 20, "rare_metal": 17, "heat": 3, "heat_percent": 81,
+			"cools_at_step": 200, "rare_metal_after_cooling": 11}],
+}
+
+
+func start(value: int) -> String:
+	run_seed = value
+	for id: int in [1, 2, 3]:
+		state.crews.append(_crew(id, 5500 + id * 1500))
+	return problem
+
+
+func steps_per_second() -> int:
+	return 20
+
+
+func platform_check() -> String:
+	return "recording"
+
+
+func send(sent: Dictionary) -> Array:
+	command = sent
+	if not refusal.is_empty():
+		return [{"type": "order_refused", "step": steps, "reason": refusal}]
+	if sent.type == "move_crew":
+		var crew: Dictionary = state.crews[sent.crew - 1]
+		crew.target_x = sent.x
+		crew.target_y = sent.y
+		crew.task = "move"
+		return [{"type": "crew_ordered", "step": steps, "crew": sent.crew, "task": "move", "x": sent.x, "y": sent.y}]
+	return []
+
+
+func snapshot() -> Dictionary:
+	return state.merged({"seed": str(run_seed), "step": steps, "phase_ends_at_step": steps + 1450})
+
+
+func step() -> int:
+	return steps
+
+
+func checksum() -> String:
+	return "%d-%d" % [run_seed, steps]
+
+
+func advance(count: int) -> Array:
+	steps += count
+	for crew: Dictionary in state.crews:
+		crew.x = move_toward(crew.x, crew.target_x, 40 * count)
+	return [{"type": "advanced", "step": steps}]
+
+
+func _crew(id: int, x: int) -> Dictionary:
+	return {"id": id, "name": ["Anvil", "Bellows", "Crucible"][id - 1], "x": x, "y": 9500, "target_x": x,
+			"target_y": 9500, "task": "idle", "can_be_treated": false, "health": 100, "max_health": 100}
+
+
+func _shield(id: int, x: int, y: int) -> Dictionary:
+	return {"id": id, "x": x, "y": y, "radius": 1024, "health": 90, "max_health": 100, "ready_at_step": 0}

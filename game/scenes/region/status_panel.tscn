@@ -1,0 +1,40 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/region/status_panel.gd" id="status_panel"]
+
+[node name="StatusPanel" type="PanelContainer"]
+script = ExtResource("status_panel")
+
+[node name="Lines" type="VBoxContainer" parent="."]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Phase" type="Label" parent="Lines"]
+unique_name_in_owner = true
+layout_mode = 2
+visible = false
+theme_type_variation = &"TitleLabel"
+
+[node name="Stores" type="Label" parent="Lines"]
+unique_name_in_owner = true
+layout_mode = 2
+visible = false
+
+[node name="Status" type="Label" parent="Lines"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(280, 0)
+autowrap_mode = 3
+theme_type_variation = &"SmallLabel"
+
+[node name="Notice" type="Label" parent="Lines"]
+unique_name_in_owner = true
+layout_mode = 2
+visible = false
+custom_minimum_size = Vector2(280, 0)
+theme_type_variation = &"NoticeLabel"
+autowrap_mode = 3
+
+[node name="NoticeTimer" type="Timer" parent="."]
+unique_name_in_owner = true
+one_shot = true

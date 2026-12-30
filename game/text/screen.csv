@@ -1,0 +1,160 @@
+keys,?plural,en,_notes
+screen.start.begin,,Press Start to begin.,
+screen.start.no_library,,"The simulation library is not built, so nothing can run yet.",Only developers see this.
+screen.phase.calm,,Fall {fall} of {last_fall}: warning in {time},"{time} is minutes and seconds, such as 1:13."
+screen.phase.warning,,Fall {fall} of {last_fall}: slag lands in {time},
+screen.phase.fall,,Slag is landing: {time} left,
+screen.phase.salvage,,Salvage before it cools: {time},
+screen.phase.over,,The run is over,
+screen.stores,,Metal {metal}   Rare {rare}   Pad {health}/{max_health},Rare is short for rare metal. The pad is the landing pad.
+screen.step.running,,Step {step}   {checksum},For testers.
+screen.step.paused,,"Step {step}, paused   {checksum}",For testers.
+screen.check.result,,Every device must show this:\n{checksum},For testers.
+screen.warning,,"Slag will land in the striped rings, and usually hurts crews up to the dashed ones.",
+screen.pause.over,,This run is over. Press Play again.,
+screen.pause.nothing_runs,,Nothing is running yet. Press Start first.,
+screen.pace.pause,,Pause,
+screen.pace.resume,,Resume,
+screen.pace.speed_1,,1x,Game speed.
+screen.pace.speed_2,,2x,Game speed.
+screen.pace.speed_4,,4x,Game speed.
+screen.pace.more,,More,
+screen.setup.seed,,Seed,The number or word that a run's land and falls are made from.
+screen.setup.start,,Start,
+screen.setup.restart,,Restart,
+screen.setup.check,,Check device,For testers.
+screen.setup.copy_log,,Copy play log,For testers.
+screen.setup.frames,,"{rate} frames a second, slowest {slowest} ms\n{device}",For testers. ms is milliseconds.
+screen.play_log.none,,There is no play log yet. Play a run first.,
+screen.play_log.copied,,Copied the play log. Paste it wherever you want to share it.,
+screen.play_log.folder,,The play log is in {folder},
+screen.order.shelter,,Shelter,Button. Orders the chosen crew to safety.
+screen.order.treat,,Treat\n{rare} rare,Button. Pays rare metal to bring back a crew that is down.
+screen.order.repair_pad,,Repair\npad,Button.
+screen.order.repair_shield,,Repair\nshield,Button.
+screen.order.new_shield,,New shield\n{metal} + {rare} rare,"Button, with the price in metal and rare metal."
+screen.order.cancel,,Cancel,Button.
+screen.crew.button,,{number} {crew} {health}\n{task},Small button. Keep it short.
+screen.crew.task.idle,,Waiting,On a small button.
+screen.crew.task.move,,Moving,On a small button.
+screen.crew.task.shelter,,To shelter,On a small button.
+screen.crew.task.gather,,Gathering,On a small button.
+screen.crew.task.repair_pad,,Repairing,On a small button.
+screen.crew.task.repair_shield,,Repairing,On a small button.
+screen.crew.task.down,,Down,On a small button.
+screen.crew.task.safe,,Safe,On a small button.
+screen.crew.unknown,,A crew,Stands in for a crew's name.
+screen.crew.choose,,Choose a crew first.,
+screen.crew.choose_then_tap,,"Choose a crew first, then tap where to send it.",
+screen.crew.chosen,,"{crew}: tap ground, metal, a shield or the pad.",
+screen.crew.chosen_treatable,,{crew} is down. Treat it for {rare} rare metal.,
+screen.crew.chosen_down,,"{crew} is down, and can be treated once it is calm.",
+screen.crew.awaits_treatment,screen.crew.await_treatment,{crews} is down. Choose it to treat it for {rare} rare metal.,{crews} is one name or a list from screen.list.names.
+,,{crews} are down. Choose one to treat it for {rare} rare metal.,
+screen.crew.finished.no_metal,,{crew} stopped: there is no metal left for repairs.,
+screen.crew.finished.pile_empty,,{crew} has gathered everything there.,
+screen.crew.finished.repaired,,{crew} has finished the repair.,
+screen.shield.tap_to_build,,Tap where to build the shield.,
+screen.shield.tap_to_move,,Tap where to move it. It must set up again before it works.,
+screen.shield.none_damaged,,No shield is damaged.,
+screen.shield.stays,,The shield stays where it is.,
+screen.pile.steady,,{metal} metal and {rare} rare metal. Choose a crew to gather it.,
+screen.pile.cooling,,"{metal} metal and {rare} rare metal. Only {rare_later} rare in {seconds} seconds, as it cools. Choose a crew to gather it.",
+screen.refused.crew_down,,That crew is down. Choose it and press Treat once it is calm.,Why an order was refused.
+screen.refused.crew_not_down,,That crew does not need treatment.,Why an order was refused.
+screen.refused.not_calm,,Crews can only be treated while it is calm.,Why an order was refused.
+screen.refused.no_such_crew,,That crew is gone.,Why an order was refused.
+screen.refused.no_such_pile,,That metal is gone.,Why an order was refused.
+screen.refused.no_such_shield,,That shield is gone.,Why an order was refused.
+screen.refused.not_enough_metal,,Not enough metal.,Why an order was refused.
+screen.refused.not_enough_rare_metal,,Not enough rare metal. Gather it from slag while it is hot.,Why an order was refused.
+screen.refused.nothing_to_repair,,Nothing to repair there.,Why an order was refused.
+screen.refused.outside_map,,That is outside the map.,Why an order was refused.
+screen.refused.run_over,,This run is over.,Why an order was refused.
+screen.refused.other,,That order could not be carried out.,Why an order was refused.
+screen.report.close,,Close,Button.
+screen.report.details,,Details,Button.
+screen.report.play_again,,Play again,Button.
+screen.report.survived,,The pad survived every fall,
+screen.report.pad_lost,,The pad was lost in fall {fall},
+screen.report.score,,"You kept {kept} rare metal, of {gathered} gathered.",
+screen.report.no_losses,,Fall {fall}: no losses,
+screen.report.loss,screen.report.losses,Fall {fall}: {count} loss,
+,,Fall {fall}: {count} losses,
+screen.report.nothing_hurt,,Nothing was hurt or broken.,
+screen.report.stopped_one,screen.report.stopped_many,Shields stopped {count} piece of slag.,
+,,Shields stopped {count} pieces of slag.,
+screen.report.shields_saved,,Shields saved {names}.,{names} is a list from screen.list.names.
+screen.report.sheltering_saved,,Sheltering saved {names}.,{names} is a list from screen.list.names.
+screen.report.the_pad,,the pad,In the list of what shields saved.
+screen.list.names,, and ,Goes between names in a list. Keep the spaces.
+screen.list.reasons,,", and ",Goes between reasons in screen.report.fall_hurt_pad. Keep the spaces.
+screen.report.pad_never_hurt,,The pad was never hurt.,
+screen.report.fall_hurt_pad,,Fall {fall} took {damage} health from the pad: {reasons}.,{reasons} is one or more of the four below.
+screen.report.reason.none,,no shield reached that far,In screen.report.fall_hurt_pad.
+screen.report.reason.broken,,the shield there was already broken,In screen.report.fall_hurt_pad.
+screen.report.reason.setting_up,,the shield there was still setting up,In screen.report.fall_hurt_pad.
+screen.report.reason.failed,,the slag broke the shield there,In screen.report.fall_hurt_pad.
+screen.report.shield_failed.1,,A shield broke under small slag.,
+screen.report.shield_failed.2,,A shield broke under medium slag.,
+screen.report.shield_failed.3,,A shield broke under large slag.,
+screen.report.pad_damaged.none.1,,The pad lost {damage} health to small slag: no shield reached that far.,
+screen.report.pad_damaged.none.2,,The pad lost {damage} health to medium slag: no shield reached that far.,
+screen.report.pad_damaged.none.3,,The pad lost {damage} health to large slag: no shield reached that far.,
+screen.report.pad_damaged.broken.1,,The pad lost {damage} health to small slag: the shield there was already broken.,
+screen.report.pad_damaged.broken.2,,The pad lost {damage} health to medium slag: the shield there was already broken.,
+screen.report.pad_damaged.broken.3,,The pad lost {damage} health to large slag: the shield there was already broken.,
+screen.report.pad_damaged.setting_up.1,,The pad lost {damage} health to small slag: the shield there was still setting up.,
+screen.report.pad_damaged.setting_up.2,,The pad lost {damage} health to medium slag: the shield there was still setting up.,
+screen.report.pad_damaged.setting_up.3,,The pad lost {damage} health to large slag: the shield there was still setting up.,
+screen.report.pad_damaged.failed.1,,The pad lost {damage} health to small slag: the slag broke the shield there.,
+screen.report.pad_damaged.failed.2,,The pad lost {damage} health to medium slag: the slag broke the shield there.,
+screen.report.pad_damaged.failed.3,,The pad lost {damage} health to large slag: the slag broke the shield there.,
+screen.report.crew_hurt.none.1,,{crew} lost {damage} health to small slag: no shield reached that far.,
+screen.report.crew_hurt.none.2,,{crew} lost {damage} health to medium slag: no shield reached that far.,
+screen.report.crew_hurt.none.3,,{crew} lost {damage} health to large slag: no shield reached that far.,
+screen.report.crew_hurt.broken.1,,{crew} lost {damage} health to small slag: the shield there was already broken.,
+screen.report.crew_hurt.broken.2,,{crew} lost {damage} health to medium slag: the shield there was already broken.,
+screen.report.crew_hurt.broken.3,,{crew} lost {damage} health to large slag: the shield there was already broken.,
+screen.report.crew_hurt.setting_up.1,,{crew} lost {damage} health to small slag: the shield there was still setting up.,
+screen.report.crew_hurt.setting_up.2,,{crew} lost {damage} health to medium slag: the shield there was still setting up.,
+screen.report.crew_hurt.setting_up.3,,{crew} lost {damage} health to large slag: the shield there was still setting up.,
+screen.report.crew_hurt.failed.1,,{crew} lost {damage} health to small slag: the slag broke the shield there.,
+screen.report.crew_hurt.failed.2,,{crew} lost {damage} health to medium slag: the slag broke the shield there.,
+screen.report.crew_hurt.failed.3,,{crew} lost {damage} health to large slag: the slag broke the shield there.,
+screen.report.crew_down.none.1,,{crew} was knocked out by small slag: no shield reached that far.,
+screen.report.crew_down.none.2,,{crew} was knocked out by medium slag: no shield reached that far.,
+screen.report.crew_down.none.3,,{crew} was knocked out by large slag: no shield reached that far.,
+screen.report.crew_down.broken.1,,{crew} was knocked out by small slag: the shield there was already broken.,
+screen.report.crew_down.broken.2,,{crew} was knocked out by medium slag: the shield there was already broken.,
+screen.report.crew_down.broken.3,,{crew} was knocked out by large slag: the shield there was already broken.,
+screen.report.crew_down.setting_up.1,,{crew} was knocked out by small slag: the shield there was still setting up.,
+screen.report.crew_down.setting_up.2,,{crew} was knocked out by medium slag: the shield there was still setting up.,
+screen.report.crew_down.setting_up.3,,{crew} was knocked out by large slag: the shield there was still setting up.,
+screen.report.crew_down.failed.1,,{crew} was knocked out by small slag: the slag broke the shield there.,
+screen.report.crew_down.failed.2,,{crew} was knocked out by medium slag: the slag broke the shield there.,
+screen.report.crew_down.failed.3,,{crew} was knocked out by large slag: the slag broke the shield there.,
+screen.map.size.1,,Small,Shown on the map. Keep it short.
+screen.map.size.2,,Medium,Shown on the map. Keep it short.
+screen.map.size.3,,Large,Shown on the map. Keep it short.
+screen.map.pad,,Pad {health},Shown on the map. Keep it short.
+screen.map.pad_hurt,,Pad -{damage},Shown on the map. Keep it short.
+screen.map.metal,,{count} metal,Shown on the map. Keep it short.
+screen.map.rare,,{count} rare,Shown on the map. Keep it short.
+screen.map.rare_gained,,+{count} rare,Shown on the map. Keep it short.
+screen.map.broken,,Broken,Shown on the map. Keep it short.
+screen.map.ready_in,,Ready in {seconds},Shown on the map. Keep it short.
+screen.map.on_the_way,,On the way,Shown on the map when there is too much to flash. Keep it short.
+screen.map.arrived,,Arrived,Shown on the map when there is too much to flash. Keep it short.
+screen.map.shield_placed,,Shield placed,Shown on the map when there is too much to flash. Keep it short.
+screen.map.shield_ready,,Shield ready,Shown on the map when there is too much to flash. Keep it short.
+screen.map.impact,,Impact,Shown on the map when there is too much to flash. Keep it short.
+screen.map.recovered,,Recovered,Shown on the map. Keep it short.
+screen.map.needs_treatment,,Needs treatment,Shown on the map. Keep it short.
+screen.map.cooler,,Cooler,Shown on the map. Keep it short.
+screen.map.cold,,Cold,Shown on the map. Keep it short.
+screen.map.cooler_with_loss,,Cooler: -{count} rare,Shown on the map. Keep it short.
+screen.map.cold_with_loss,,Cold: -{count} rare,Shown on the map. Keep it short.
+screen.map.saved,,Saved,Shown on the map. Keep it short.
+screen.map.stopped,,Stopped,Shown on the map. Keep it short.
+screen.map.shield_broke,,Shield broke,Shown on the map. Keep it short.

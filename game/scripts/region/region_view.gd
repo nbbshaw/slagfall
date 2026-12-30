@@ -2,8 +2,7 @@ class_name RegionView
 extends Node3D
 ## Draws the simulation's snapshot and events in plain shapes. Decides nothing.
 
-const ZONE_SHADER := preload("res://scenes/zone.gdshader")
-const SIZE_NAMES: Dictionary[int, String] = {1: "Small", 2: "Medium", 3: "Large"}
+const ZONE_SHADER := preload("res://scenes/region/zone.gdshader")
 ## Heights that keep flat shapes from flickering into each other.
 const CRATER_HEIGHT := 0.05
 ## The colour of a pile at each step of heat, from cold to just landed.
@@ -92,44 +91,45 @@ func show_event(event: Dictionary) -> void:
 	var at := Ground.to_world(event.x, event.y)
 	match event.type:
 		"crew_ordered":
-			_flash(at, 3.0, Palette.HULL_LIGHT, "On the way")
+			_flash(at, 3.0, Palette.HULL_LIGHT, tr("screen.map.on_the_way"))
 		"crew_arrived":
-			_flash(at, 4.0, Palette.LAMP, "Arrived")
+			_flash(at, 4.0, Palette.LAMP, tr("screen.map.arrived"))
 		"crew_recovered":
-			_say(at, "Recovered", Palette.LAMP)
+			_say(at, tr("screen.map.recovered"), Palette.LAMP)
 		"crew_awaits_treatment":
-			_say(at, "Needs treatment", Palette.DANGER)
+			_say(at, tr("screen.map.needs_treatment"), Palette.DANGER)
 		"crew_hurt":
 			_say(at, "-%d" % event.damage, Palette.DANGER)
 			_flash(at, 5.0, Palette.DANGER)
 		"pad_damaged":
-			_say(at, "Pad -%d" % event.damage, Palette.DANGER)
+			_say(at, tr("screen.map.pad_hurt").format({"damage": event.damage}), Palette.DANGER)
 			_flash(at, 14.0, Palette.DANGER)
 		"pad_repaired", "shield_repaired":
 			_glow(Vector2i(event.x, event.y))
 		"metal_gathered":
 			if event.rare_metal > 0:
-				_say(at, "+%d rare" % event.rare_metal, Palette.SLAG_CORE)
+				_say(at, tr("screen.map.rare_gained").format({"count": event.rare_metal}), Palette.SLAG_CORE)
 			elif event.metal > 0:
 				_say(at, "+%d" % event.metal, Palette.HULL_LIGHT)
 		"slag_landed":
 			_land_slag(at, event.size)
 		"slag_cooled":
-			var state := "Cooler" if event.heat > 0 else "Cold"
-			_say(at, "%s: -%d rare" % [state, event.rare_metal_lost] if event.rare_metal_lost > 0 else state,
-					Palette.HULL_LIGHT)
+			var key := "screen.map.cooler" if event.heat > 0 else "screen.map.cold"
+			if event.rare_metal_lost > 0:
+				key += "_with_loss"
+			_say(at, tr(key).format({"count": event.rare_metal_lost}), Palette.HULL_LIGHT)
 		"shield_placed":
-			_flash(at, 16.0, Palette.SHIELD, "Shield placed")
+			_flash(at, 16.0, Palette.SHIELD, tr("screen.map.shield_placed"))
 		"shield_ready":
-			_flash(at, 16.0, Palette.SHIELD, "Shield ready")
+			_flash(at, 16.0, Palette.SHIELD, tr("screen.map.shield_ready"))
 		"pad_saved", "crew_saved":
-			_say(at, "Saved", Palette.SHIELD)
+			_say(at, tr("screen.map.saved"), Palette.SHIELD)
 			_flash(at, 6.0, Palette.SHIELD)
 		"shield_held":
 			_burst(at, event.size, Palette.SHIELD)
-			_say(at, "Stopped", Palette.SHIELD)
+			_say(at, tr("screen.map.stopped"), Palette.SHIELD)
 		"shield_failed":
-			_say(at, "Shield broke", Palette.DANGER)
+			_say(at, tr("screen.map.shield_broke"), Palette.DANGER)
 			_flash(at, 16.0, Palette.DANGER)
 
 
@@ -144,7 +144,7 @@ func _show_pad(pad: Dictionary) -> void:
 		_pad_label = MapLabel.new("", 1.0)
 		_pad.add_child(_pad_label)
 		add_child(_pad)
-	_pad_label.text = "Pad %d" % pad.health
+	_pad_label.text = tr("screen.map.pad").format({"health": pad.health})
 
 
 func _new_pile(pile: Dictionary) -> MeshInstance3D:
@@ -165,13 +165,14 @@ func _show_pile(pile: Dictionary) -> void:
 	var material: StandardMaterial3D = (drawn.mesh as PrimitiveMesh).material
 	material.albedo_color = HEAT_COLOURS[clampi(pile.heat, 0, 3)]
 	(drawn.get_child(0) as MapLabel).text = (
-			"%d rare" % pile.rare_metal if pile.rare_metal > 0 else "%d metal" % pile.metal)
+			tr("screen.map.rare").format({"count": pile.rare_metal}) if pile.rare_metal > 0
+			else tr("screen.map.metal").format({"count": pile.metal}))
 
 
 func _new_zone(zone: Dictionary) -> Node3D:
 	var drawn := _zone_ring(zone.radius / Ground.UNITS_PER_METRE, 0.12 * zone.likely_size, false)
 	drawn.position = Ground.to_world(zone.x, zone.y) + Vector3.UP * ZONE_HEIGHT
-	drawn.add_child(MapLabel.new(SIZE_NAMES.get(int(zone.likely_size), "Huge"), 1.0))
+	drawn.add_child(MapLabel.new(tr("screen.map.size.%d" % zone.likely_size), 1.0))
 	# How far from the ring's centre a crew is usually hurt.
 	var reach: float = (zone.radius + zone.blast_radius) / Ground.UNITS_PER_METRE
 	drawn.add_child(_zone_ring(reach, 1.2 / reach, true))
@@ -187,6 +188,7 @@ func _zone_ring(radius: float, thickness: float, dashed: bool) -> MeshInstance3D
 	material.set_shader_parameter("edge_colour", Palette.ASH_DARK)
 	material.set_shader_parameter("thickness", thickness)
 	material.set_shader_parameter("dashed", dashed)
+	material.set_shader_parameter("speed", 0.0 if Motion.reduced else 0.5)
 	plane.material = material
 	var drawn := MeshInstance3D.new()
 	drawn.mesh = plane
@@ -202,11 +204,14 @@ func _land_slag(at: Vector3, size: int) -> void:
 	scorch.position = at + Vector3.UP * CRATER_HEIGHT
 	_craters.add_child(scorch)
 
-	_burst(at, size, Palette.SLAG_CORE, "Impact")
+	_burst(at, size, Palette.SLAG_CORE, tr("screen.map.impact"))
 
 
 ## A bright ball. Shows `instead`, if there is any, when there have been too many flashes.
 func _burst(at: Vector3, size: int, colour: Color, instead := "") -> void:
+	if Motion.reduced:
+		_flash(at, 4.0 * size, colour, instead)
+		return
 	if not _may_flash(at, colour, instead):
 		return
 	var ball := SphereMesh.new()
@@ -230,7 +235,10 @@ func _say(at: Vector3, text: String, colour: Color) -> void:
 	words.position = at + Vector3.UP * 6.0
 	add_child(words)
 	var tween := words.create_tween()
-	tween.tween_property(words, "position:y", 14.0, 1.2)
+	if Motion.reduced:
+		tween.tween_interval(1.2)
+	else:
+		tween.tween_property(words, "position:y", 14.0, 1.2)
 	tween.tween_callback(words.queue_free)
 
 
@@ -243,7 +251,9 @@ func _flash(at: Vector3, radius: float, colour: Color, instead := "") -> void:
 	ring.position = at + Vector3.UP * FLASH_HEIGHT
 	_flashes.add_child(ring)
 	var tween := ring.create_tween()
-	tween.tween_property(ring, "scale", Vector3(radius, 1.0, radius), 0.5).from(Vector3(0.5, 1.0, 0.5))
+	ring.scale = Vector3(radius, 1.0, radius)
+	if not Motion.reduced:
+		tween.tween_property(ring, "scale", ring.scale, 0.5).from(Vector3(0.5, 1.0, 0.5))
 	tween.parallel().tween_property(ring, "transparency", 1.0, 0.5)
 	tween.tween_callback(ring.queue_free)
 

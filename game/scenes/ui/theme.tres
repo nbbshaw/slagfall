@@ -1,0 +1,35 @@
+[gd_resource type="Theme" format=3]
+
+[sub_resource type="StyleBoxFlat" id="panel"]
+content_margin_left = 12.0
+content_margin_top = 8.0
+content_margin_right = 12.0
+content_margin_bottom = 8.0
+bg_color = Color(0.09, 0.09, 0.1, 0.85)
+
+[sub_resource type="StyleBoxFlat" id="chosen"]
+bg_color = Color(0.9, 0.9, 0.9, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[resource]
+default_font_size = 16
+ChoiceButton/base_type = &"Button"
+ChoiceButton/colors/font_hover_pressed_color = Color(0.1, 0.1, 0.1, 1)
+ChoiceButton/colors/font_pressed_color = Color(0.1, 0.1, 0.1, 1)
+ChoiceButton/styles/hover_pressed = SubResource("chosen")
+ChoiceButton/styles/pressed = SubResource("chosen")
+CrewButton/base_type = &"ChoiceButton"
+CrewButton/font_sizes/font_size = 13
+HBoxContainer/constants/separation = 8
+HFlowContainer/constants/h_separation = 8
+HFlowContainer/constants/v_separation = 8
+NoticeLabel/base_type = &"Label"
+NoticeLabel/colors/font_color = Color(1, 0.8, 0.45, 1)
+PanelContainer/styles/panel = SubResource("panel")
+SmallLabel/base_type = &"Label"
+SmallLabel/font_sizes/font_size = 13
+TitleLabel/base_type = &"Label"
+TitleLabel/font_sizes/font_size = 20

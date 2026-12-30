@@ -35,8 +35,11 @@ func add_frame(now: int, length: int) -> void:
 
 
 func describe() -> String:
-	return "%d frames a second, slowest %d ms\n%s" % [
-			Engine.get_frames_per_second(), ceili(_lengths.max() / 1000.0) if _lengths else 0, OS.get_model_name()]
+	return tr("screen.setup.frames").format({
+		"rate": Engine.get_frames_per_second(),
+		"slowest": ceili(_lengths.max() / 1000.0) if _lengths else 0,
+		"device": OS.get_model_name(),
+	})
 
 
 func _notification(what: int) -> void:

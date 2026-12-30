@@ -40,8 +40,9 @@ func update(shield: Dictionary, step: int, steps_per_second: int) -> void:
 	var steps_to_ready: int = shield.ready_at_step - step
 	_dome.visible = shield.health > 0 and steps_to_ready <= 0
 	if shield.health == 0:
-		_label.text = "Broken"
+		_label.text = tr("screen.map.broken")
 	elif steps_to_ready > 0:
-		_label.text = "Ready in %d" % ceili(float(steps_to_ready) / steps_per_second)
+		_label.text = tr("screen.map.ready_in").format(
+				{"seconds": ceili(float(steps_to_ready) / steps_per_second)})
 	else:
 		_label.text = "%d/%d" % [shield.health, shield.max_health]

@@ -97,6 +97,8 @@ func _write(type: String, details := {}) -> void:
 func _saved_files() -> Array[String]:
 	var name := RegEx.create_from_string("^\\d{4}-\\d\\d-\\d\\dT\\d\\d-\\d\\d-\\d\\d_\\d{3,}\\.jsonl$")
 	var files: Array[String] = []
+	if not DirAccess.dir_exists_absolute(folder):
+		return files
 	for file in DirAccess.get_files_at(folder):
 		if name.search(file) != null:
 			files.append(folder.path_join(file))

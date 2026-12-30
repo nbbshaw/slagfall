@@ -1,0 +1,47 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/region/setup_panel.gd" id="setup_panel"]
+[ext_resource type="Script" path="res://scripts/region/frame_meter.gd" id="frame_meter"]
+
+[node name="SetupPanel" type="HFlowContainer"]
+mouse_filter = 2
+script = ExtResource("setup_panel")
+
+[node name="SeedLabel" type="Label" parent="."]
+layout_mode = 2
+text = "screen.setup.seed"
+
+[node name="Seed" type="LineEdit" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(72, 48)
+text = "1"
+placeholder_text = "screen.setup.seed"
+max_length = 18
+
+[node name="Start" type="Button" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(72, 48)
+focus_mode = 3
+text = "screen.setup.start"
+
+[node name="Check" type="Button" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(56, 48)
+focus_mode = 3
+text = "screen.setup.check"
+
+[node name="CopyLog" type="Button" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(56, 48)
+focus_mode = 3
+text = "screen.setup.copy_log"
+
+[node name="FrameMeter" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"SmallLabel"
+script = ExtResource("frame_meter")
