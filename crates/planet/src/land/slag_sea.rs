@@ -1,6 +1,7 @@
 //! Slag seas: molten slag with islands of crust.
 //!
-//! This is only a first shape, to tell the kinds apart.
+//! This is only a first shape, to tell the kinds apart. Its molten part still ends in a straight
+//! line 8 tiles from the edge, where the neighbour's height starts to mix in.
 
 use super::{Land, Spot, ramp};
 use crate::Ground;
