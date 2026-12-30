@@ -144,9 +144,10 @@ fn nothing_appears_or_disappears() {
 /// belts share them out less evenly there.
 #[test]
 fn deliveries_match_a_model_with_every_item_on_its_belt() {
-    // The second number is how many goods in a thousand may arrive as another kind.
-    for (most_made, may_differ) in [(1, 20), (2, 40)] {
-        let (mut calculated, mut counted, mut apart) = (0, 0, 0);
+    // The second number is how many goods in a thousand may arrive as another kind, and the third
+    // is how many of one kind in one region.
+    for (most_made, may_differ, worst_may) in [(1, 20, 30), (2, 40, 50)] {
+        let (mut calculated, mut counted, mut apart, mut worst) = (0, 0, 0, 0);
         for seed in 0..40 {
             let mut random = Random(seed);
             let layout = Layout::random(&mut random, 3, 4, most_made);
@@ -167,11 +168,13 @@ fn deliveries_match_a_model_with_every_item_on_its_belt() {
                 calculated += one;
                 counted += other;
                 apart += one.abs_diff(other);
+                worst = worst.max(one.abs_diff(other));
             }
         }
         println!("{most_made} at most: calculated {calculated}, counted {counted}, apart {apart}");
         assert!(calculated.abs_diff(counted) * 100 < counted);
-        assert!(apart * 1_000 < counted * may_differ);
+        assert!(apart * 1_000 < counted * may_differ, "{apart} of {counted}");
+        assert!(worst <= worst_may, "{worst}");
     }
 }
 
