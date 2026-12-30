@@ -45,7 +45,7 @@ impl Sim {
         Ok(Self {
             region_checksum: region.checksum(),
             seed,
-            clock: Clock::new(&rules),
+            clock: Clock::new(&rules, &region),
             shields: starting_shields(&rules, &pad),
             crews: starting_crews(&rules, &pad),
             zones: Vec::new(),
@@ -147,6 +147,7 @@ impl Sim {
     }
 
     pub(crate) fn say(&mut self, kind: EventKind) {
+        self.note_harm(&kind);
         self.events.push(Event {
             step: self.clock.step,
             kind,
@@ -164,6 +165,7 @@ impl Sim {
             fall: self.clock.fall,
             last_fall: rules.falls.count,
             phase_ends_at_step: self.clock.phase_ends,
+            calm: self.calm_view(),
             outcome: self.clock.outcome,
             metal: self.salvage.metal,
             rare_metal: self.salvage.rare_metal,

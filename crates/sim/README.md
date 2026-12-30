@@ -9,7 +9,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | Folder or file | What it holds |
 | --- | --- |
 | `sim.rs` | The whole state, the player's orders, and the order in which features act in a step |
-| `clock.rs` | Steps, phases, falls and the end of the run. Its numbers are in `phases.json`, where `first_calm_seconds` can be left out to make the first calm as long as the others |
+| `clock.rs` | Steps, phases, falls and the end of the run. Its numbers are in `phases.json` |
 | `falls/` | The forecast, and slag coming down |
 | `pad/` | The landing pad |
 | `shields/` | Building, moving and breaking shields, and what they cover |
@@ -42,7 +42,7 @@ When two pull requests change the same recording, the second to merge takes in `
 To try a change without editing `game/data/`, name the file and the number. The report then shows both sets of numbers side by side:
 
 ```sh
-cargo run --release -p slagfall-sim --example balance -- phases.calm_seconds=100 pad.health=80
+cargo run --release -p slagfall-sim --example balance -- phases.warning_seconds=60 pad.health=80
 ```
 
 To change many numbers, copy `game/data/` to another folder, edit the copy and add `rules=path/to/folder`. The report ends with the rules it used.

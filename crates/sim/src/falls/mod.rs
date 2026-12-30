@@ -263,7 +263,10 @@ impl Sim {
             self.zones.len() <= falls.zones_in(clock.fall) as usize,
             "the number of landing zones",
         )?;
-        let fall_ends = self.rules.phases.ends_on_step(Phase::Fall, clock.fall);
+        let fall_ends = match clock.phase {
+            Phase::Warning => clock.phase_ends + self.rules.phases.fall_seconds * STEPS_PER_SECOND,
+            _ => clock.phase_ends,
+        };
         let sizes = 1..=falls.largest_size;
         for zone in &self.zones {
             ensure(
