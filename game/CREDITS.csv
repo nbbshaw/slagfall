@@ -1,6 +1,12 @@
 file,title,author,source,licence,ai_made
 art/palette*,Slagfall palette,Slagfall contributors,https://github.com/nbbshaw/slagfall,MPL-2.0,no
 art/slag/*,"Slag landing, crater and cooling effects",Slagfall contributors,"Written with Claude, https://github.com/nbbshaw/slagfall",MPL-2.0,yes
+art/crews/crew*,Crew figures,Slagfall contributors,Built by a script that Claude Code wrote: https://github.com/nbbshaw/slagfall,CC0-1.0,yes
+art/crews/landing_pad_low.glb,Low landing pad,Slagfall contributors,Built by a script that Claude Code wrote: https://github.com/nbbshaw/slagfall,CC0-1.0,yes
+art/crews/truck.glb,"Truck from Space Base Bits, repainted",Kay Lousberg,https://kaylousberg.itch.io/space-base-bits,CC0-1.0,no
 art/kaykit/*,"Space Base Bits, repainted",Kay Lousberg,https://kaylousberg.itch.io/space-base-bits,CC0-1.0,no
 art/kenney/*,"Space Kit, repainted",Kenney,https://kenney.nl/assets/space-kit,CC0-1.0,no
 art/quaternius/*,"Sci-Fi Essentials Kit, repainted",Quaternius,https://quaternius.com/packs/scifiessentialskit.html,CC0-1.0,no
+audio/effects/*,Slagfall sound effects,Slagfall contributors,Made by code written by Claude: art-source/audio/make_effects.py,CC0-1.0,yes
+audio/music/*,Slagfall music,Slagfall contributors,Made by code written by Claude: art-source/audio/make_music.py,CC0-1.0,yes
+audio/game_sound.*,Slagfall sound player,Slagfall contributors,https://github.com/nbbshaw/slagfall,MPL-2.0,no

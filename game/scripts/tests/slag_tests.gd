@@ -1,6 +1,6 @@
 extends SceneTree
 ## Checks the slag effects on their own, without the main scene.
-## Run: godot --headless --path game --script res://scripts/tests/test_slag.gd
+## Run: godot --headless --path game --script res://scripts/tests/slag_tests.gd
 
 const HERE := Vector3(100, 0, 100)
 
