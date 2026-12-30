@@ -48,6 +48,9 @@ func test_small_screens() -> void:
 		hud.report.open(true)
 		for frame in 3:
 			await tree.process_frame
+		var line_is_first := _control("StoryAbove").get_index() < _control("ReportText").get_index()
+		_check(line_is_first == (size.y >= ReportPanel.LOW_SCREEN),
+				"facts come before the first report's line only on a low screen, not %s" % size)
 		for part: String in ["ReportPanel", "Crews", "Shelter", "Pause"]:
 			_check(tree.root.get_visible_rect().encloses(_control(part).get_global_rect()),
 					"%s stays on a screen of %s with a story line" % [part, size])
