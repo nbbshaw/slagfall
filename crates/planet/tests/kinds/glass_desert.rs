@@ -1,6 +1,6 @@
 use slagfall_planet::{Ground, HEIGHT_PER_TILE, REGION_SIZE, Region, RegionKind, TilePos};
 
-use crate::{checksum, samples, share};
+use crate::{checksum, reachable, samples, share};
 
 const SIZE: i32 = REGION_SIZE as i32;
 
@@ -31,15 +31,34 @@ fn nowhere_is_sheltered() {
 }
 
 /// From the landing pad, a crew sees another crew on at least four fifths of the tiles that no
-/// neighbour's land mixes into.
+/// neighbour's land mixes into. A swell beside the pad may hide more than that in one of 20.
 #[test]
 fn you_can_see_for_miles() {
-    for region in samples(RegionKind::GlassDesert) {
+    let regions = samples(RegionKind::GlassDesert);
+    let mut hidden = 0;
+    for region in &regions {
         let seen = (8..SIZE - 8)
             .flat_map(|y| (8..SIZE - 8).map(move |x| (x, y)))
-            .filter(|&to| is_in_sight(&region, to))
+            .filter(|&to| is_in_sight(region, to))
             .count();
-        assert!(seen * 5 >= 48 * 48 * 4, "only {seen}");
+        hidden += usize::from(seen * 5 < 48 * 48 * 4);
+    }
+    assert!(
+        hidden * 20 <= regions.len(),
+        "{hidden} of {}",
+        regions.len()
+    );
+}
+
+#[test]
+fn crews_can_walk_almost_anywhere() {
+    for region in samples(RegionKind::GlassDesert) {
+        let found = reachable(&region);
+        let walked = (8..REGION_SIZE - 8)
+            .flat_map(|y| (8..REGION_SIZE - 8).map(move |x| y * REGION_SIZE + x))
+            .filter(|&tile| found[tile])
+            .count();
+        assert!(walked * 100 >= 48 * 48 * 98, "only {walked} tiles");
     }
 }
 

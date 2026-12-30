@@ -2,7 +2,7 @@ use slagfall_planet::{
     Ground, Planet, PlanetSize, REGION_SIZE, Region, RegionId, RegionKind, Side,
 };
 
-use crate::{checksum, samples, share};
+use crate::{checksum, reachable, samples, share};
 
 const LAST: i32 = REGION_SIZE as i32 - 1;
 
@@ -50,7 +50,7 @@ fn islands(region: &Region) -> Vec<Vec<usize>> {
 }
 
 /// The question in a slag sea is which island to stand on, so there must be a choice: the pad's
-/// island stands alone, and at least two others are big enough to stand on.
+/// island is one of several, and at least two others are big enough to stand on.
 #[test]
 fn there_are_islands_to_choose_from() {
     let regions = samples(RegionKind::SlagSea);
@@ -67,6 +67,24 @@ fn there_are_islands_to_choose_from() {
         few += usize::from(others.len() < 2);
     }
     assert!(few * 20 <= regions.len(), "{few} of {}", regions.len());
+}
+
+/// The hollow on the pad's own island is its shelter: ground at least an eighth safer than level
+/// land, which has a risk of 96. In 9 of 10 regions, crews can walk to 12 tiles of it.
+#[test]
+fn crews_can_walk_to_shelter() {
+    let regions = samples(RegionKind::SlagSea);
+    let mut without = 0;
+    for region in &regions {
+        let walked = reachable(region).into_iter().zip(region.fall_risk());
+        let sheltered = walked.filter(|&(found, &risk)| found && risk <= 84).count();
+        without += usize::from(sheltered < 12);
+    }
+    assert!(
+        without * 10 <= regions.len(),
+        "{without} of {}",
+        regions.len()
+    );
 }
 
 struct Shores {

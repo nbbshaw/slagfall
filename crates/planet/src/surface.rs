@@ -5,7 +5,7 @@
 
 use std::sync::OnceLock;
 
-use crate::land::{Lands, Spot};
+use crate::land::{LOWEST, Lands, Spot};
 use crate::noise::{NOISE_MAX, SphereNoise, UNITS_PER_TILE};
 use crate::region::TileShape;
 use crate::{Ground, Place, Planet, PlanetSize, REGION_SIZE, RegionId, RegionKind, Side};
@@ -19,10 +19,6 @@ pub const MIXED_EDGE: usize = 8;
 /// A region that would lose more than a quarter of its tiles keeps all but this many from an
 /// edge, which is less than a quarter.
 const STRICT_EDGE: i32 = 4;
-
-/// Land may be this far below a neighbour that is filled to a level, where the mixing starts. It
-/// climbs to that level at the edge. No land is lower than this, so none of it jumps.
-const LOWEST_BESIDE: i64 = 1700;
 
 /// Land must stand this far above a neighbour's level before the neighbour may spread onto it.
 const CLEARANCE: i64 = 200;
@@ -79,7 +75,14 @@ impl<'a> Surface<'a> {
         let point = size.point(place);
         let (at, near) = nearest_edges(size, size.fold(place));
         let from_edge = near[0].1.min(near[1].1) / 2;
-        let spot = self.lands.spot(point, (from_edge - BLEND_REACH).max(0));
+        let spot = self.lands.spot(
+            point,
+            size.index(at).expect("the region is on the planet"),
+            near.map(|(side, away)| match side {
+                Side::Left | Side::Up => away - REGION_SIZE as i32,
+                Side::Right | Side::Down => REGION_SIZE as i32 - away,
+            }),
+        );
 
         let mut shares = [(at, WHOLE); 4];
         let count = share_out(size, at, near, &mut shares);
@@ -106,9 +109,13 @@ impl<'a> Surface<'a> {
     /// The height of a tile of this kind, from the regions that share the land there.
     fn mixed_height(&self, kind: RegionKind, spot: &Spot, shares: &[(RegionId, i64)]) -> i64 {
         let level_of = |region| self.lands.of(self.kind_of(region)).level();
-        let filled = shares.iter().filter(|share| level_of(share.0).is_some());
-        let filled: i64 = filled.map(|share| share.1).sum();
-        let level = shares.iter().find_map(|share| level_of(share.0));
+        let (mut level, mut filled) = (None, 0);
+        for &(region, share) in shares {
+            if let Some(found) = level_of(region) {
+                level = Some(found);
+                filled += share;
+            }
+        }
 
         let (mut height, mut total) = (0, 0);
         for &(region, share) in shares {
@@ -119,7 +126,9 @@ impl<'a> Surface<'a> {
                     // Without this, land beside a shore would sink towards the sea bed.
                     part = part.max(level);
                 } else if level_of(region).is_none() {
-                    let below = LOWEST_BESIDE * (WHOLE - 2 * filled).max(0) / WHOLE;
+                    // It climbs from the lowest land there is, so that nothing jumps where
+                    // the mixing starts.
+                    let below = (level - LOWEST) * (WHOLE - 2 * filled).max(0) / WHOLE;
                     part = part.max(level - below);
                 }
             }
