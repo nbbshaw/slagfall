@@ -1,0 +1,125 @@
+{
+  "seed": 79,
+  "steps": 1400,
+  "checksum": "284fea66dc65c8ca",
+  "rules": {
+    "phases": {
+      "calm_seconds": 10,
+      "warning_seconds": 20,
+      "fall_seconds": 30,
+      "salvage_seconds": 10
+    },
+    "falls": {
+      "count": 2,
+      "first_zones": 4,
+      "extra_zones": 1,
+      "first_slag": 8,
+      "extra_slag": 2,
+      "largest_size": 3,
+      "zone_radius": 768,
+      "near_pad_percent": 60,
+      "near_pad_distance": 1792,
+      "surprise_percent": 50,
+      "blast_radius_per_size": 512
+    },
+    "pad": {
+      "health": 150,
+      "radius": 640,
+      "damage_per_size": 15
+    },
+    "shields": {
+      "health": 90,
+      "radius": 1024,
+      "damage_per_size": 30,
+      "setup_seconds": 15,
+      "metal_cost": 20,
+      "metal_cost_rise": 15,
+      "rare_metal_cost": 10,
+      "rare_metal_cost_rise": 5,
+      "start": [
+        {
+          "x": 0,
+          "y": 0
+        }
+      ]
+    },
+    "crews": {
+      "health": 100,
+      "speed_per_second": 384,
+      "damage_per_size": 50,
+      "heal_per_second": 2,
+      "treatment_cost": 5,
+      "gather_per_second": 20,
+      "repair_per_second": 6,
+      "repair_metal_per_second": 1,
+      "start": [
+        {
+          "name": "Anvil",
+          "x": -768,
+          "y": 0
+        },
+        {
+          "name": "Bellows",
+          "x": 0,
+          "y": -768
+        },
+        {
+          "name": "Crucible",
+          "x": 768,
+          "y": 0
+        }
+      ]
+    },
+    "salvage": {
+      "old_piles": 10,
+      "old_pile_metal": 40,
+      "metal_per_size": 10,
+      "rare_metal_per_size": [
+        9,
+        6,
+        3
+      ],
+      "cooling_step_seconds": 20
+    },
+    "buildings": {
+      "refund_percent": 50,
+      "steepest": 192,
+      "kinds": [
+        {
+          "name": "shed",
+          "width": 1,
+          "depth": 1,
+          "price": {
+            "metal": 10,
+            "rare_metal": 0
+          },
+          "build_seconds": 5,
+          "health": 60,
+          "damage_per_size": 20
+        },
+        {
+          "name": "long_hall",
+          "width": 3,
+          "depth": 2,
+          "price": {
+            "metal": 20,
+            "rare_metal": 5
+          },
+          "build_seconds": 10,
+          "health": 100,
+          "damage_per_size": 30
+        }
+      ]
+    }
+  },
+  "commands": [
+    {"step":0,"type":"gather","crew":3,"pile":8},
+    {"step":120,"type":"place_building","kind":"shed","x":6900,"y":7900},
+    {"step":120,"type":"place_building","kind":"shed","x":7500,"y":8000},
+    {"step":120,"type":"place_building","kind":"shed","x":7500,"y":8000},
+    {"step":600,"type":"gather","crew":2,"pile":13},
+    {"step":610,"type":"repair_building","crew":1,"building":1},
+    {"step":690,"type":"remove_building","building":1},
+    {"step":700,"type":"place_building","kind":"long_hall","x":10900,"y":7965}
+  ]
+}

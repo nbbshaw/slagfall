@@ -9,6 +9,7 @@ use serde::de::{DeserializeOwned, Error, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
+use crate::buildings::BuildingRules;
 use crate::clock::PhaseRules;
 use crate::crews::CrewRules;
 use crate::falls::FallRules;
@@ -26,6 +27,8 @@ pub struct Rules {
     pub shields: ShieldRules,
     pub crews: CrewRules,
     pub salvage: SalvageRules,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub buildings: Option<BuildingRules>,
 }
 
 /// Large enough for any sensible rule. With the tighter limits below, no sum can overflow:
@@ -34,7 +37,15 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 6] = ["phases", "falls", "pad", "shields", "crews", "salvage"];
+    pub const FILES: [&str; 7] = [
+        "phases",
+        "falls",
+        "pad",
+        "shields",
+        "crews",
+        "salvage",
+        "buildings",
+    ];
 
     /// Puts the rules together from the content files. `read` gives the text of the file with
     /// this name. A file with `"on": false` switches off its feature, if the game can do
@@ -47,6 +58,7 @@ impl Rules {
             shields: from_file("shields", &read)?,
             crews: from_file("crews", &read)?,
             salvage: from_file("salvage", &read)?,
+            buildings: from_file("buildings", &read)?,
         };
         rules.check()?;
         Ok(rules)
@@ -60,6 +72,10 @@ impl Rules {
             ("shields", self.shields.check()),
             ("crews", self.crews.check()),
             ("salvage", self.salvage.check()),
+            (
+                "buildings",
+                self.buildings.as_ref().map_or(Ok(()), BuildingRules::check),
+            ),
         ] {
             result.map_err(|why| format!("{name}.json: {why}"))?;
         }

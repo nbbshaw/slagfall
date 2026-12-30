@@ -3,6 +3,7 @@
 #[path = "../shipped/mod.rs"]
 mod shipped;
 
+mod buildings;
 mod clock;
 mod content;
 mod crews;
@@ -14,9 +15,9 @@ mod shields;
 use shipped::shipped_rules;
 use slagfall_planet::{Region, RegionPos};
 use slagfall_sim::{
-    Command, Cover, Event, EventKind, FinishedReason, MAP_SIZE, Order, Outcome, Phase, PhaseRules,
-    RECORDINGS, RefusedReason, Replay, Rules, STEPS_PER_SECOND, SavedReason, Sim, TaskKind,
-    platform_check,
+    BuildingEvent, BuildingKind, BuildingOrder, BuildingRules, Command, Cover, Event, EventKind,
+    FinishedReason, MAP_SIZE, Order, Outcome, Phase, PhaseRules, Price, RECORDINGS, RefusedReason,
+    Replay, Rules, STEPS_PER_SECOND, SavedReason, Sim, TaskKind, platform_check,
 };
 
 const CHECK: &str = include_str!("../platform_check.json");
