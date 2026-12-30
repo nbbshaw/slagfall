@@ -148,23 +148,28 @@ impl Sim {
     }
 
     /// The shield that keeps the blast of this slag from this place, or else why none does and
-    /// which one should have. In the trial, each shield pays for that once for each piece. One
-    /// left with nothing breaks, and then the next shield there has to stop it.
+    /// which one should have. In the trial, a shield pays for that once for each piece, and then
+    /// saves everything it covers from that piece before another shield has to pay. One left
+    /// with nothing breaks, and then the next shield there has to stop it.
     pub(crate) fn stop_blast(
         &mut self,
         zone: &Zone,
         at: Point,
         toll: &mut Toll,
     ) -> Result<u32, (Cover, Option<u32>)> {
+        let radius = self.rules.shields.radius;
+        let has_paid = |shield: &&Shield| {
+            toll.paid.contains(&shield.id) && shield.protects(self.clock.step, radius, at)
+        };
+        if let Some(shield) = self.shields.iter().find(has_paid) {
+            return Ok(shield.id);
+        }
         while let Some(index) = self.shield_over(at) {
             let shield = &mut self.shields[index];
             let id = shield.id;
             let Some(cost) = self.rules.shields.blast_damage_per_size else {
                 return Ok(id);
             };
-            if toll.paid.contains(&id) {
-                return Ok(id);
-            }
             toll.paid.push(id);
             let damage = (zone.size * cost).min(shield.health);
             shield.health -= damage;
@@ -185,7 +190,6 @@ impl Sim {
                 return Ok(id);
             }
         }
-        let radius = self.rules.shields.radius;
         let mut broken = toll.broken.iter();
         if let Some((id, _)) = broken.find(|(_, middle)| middle.within(radius, at)) {
             return Err((Cover::Failed, Some(*id)));

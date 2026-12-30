@@ -332,11 +332,33 @@ fn a_shield_with_too_little_left_breaks_and_lets_the_blast_through() {
     assert_eq!(covers, [failed, failed, broken, broken]);
 }
 
+/// After it pays for the crew beside the pad, the first shield is the weaker of the two. It
+/// must still save the pad, so that a stack of shields does not all pay for one piece.
+#[test]
+fn one_shield_pays_for_everything_that_it_and_another_cover() {
+    let mut rules = rules_with_small_slag(1);
+    rules.shields.blast_damage_per_size = Some(15);
+    rules.shields.radius = 300;
+    rules.shields.start = vec![rules.shields.start[0].clone(); 2];
+    rules.crews.start.truncate(1);
+    rules.crews.start[0].x = 200;
+    let health = rules.shields.health;
+    let events = kinds(run(&mut sim_with(1, rules), SALVAGE_AT));
+    assert_eq!(tolls(&events), [(1, 15, health - 15)]);
+    let saved = |event: &&EventKind| {
+        matches!(
+            event,
+            EventKind::CrewSaved {
+                shield: Some(1),
+                ..
+            } | EventKind::PadSaved { shield: 1, .. }
+        )
+    };
+    assert_eq!(events.iter().filter(saved).count(), 2);
+}
+
 #[test]
 fn the_next_shield_has_to_stop_a_blast_that_broke_the_first() {
-    let events = blasts(2, 20, 1, Some(15));
-    // Both could pay. The first is enough for the crew, and the second is then the stronger.
-    assert_eq!(tolls(&events), [(1, 15, 5), (2, 15, 5)]);
     let events = blasts(2, 15, 1, Some(15));
     assert_eq!(tolls(&events), [(1, 15, 0), (2, 15, 0)]);
     assert!(matches!(
