@@ -58,7 +58,7 @@ impl BuildingRules {
 }
 
 impl BuildingKind {
-    fn check(&self) -> Result<(), String> {
+    pub(crate) fn check(&self) -> Result<(), String> {
         let plain = |letter: char| letter.is_ascii_lowercase() || letter == '_';
         if self.name.is_empty() || !self.name.chars().all(plain) {
             return Err("the name of a kind must be small letters and _".into());

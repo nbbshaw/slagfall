@@ -4,8 +4,8 @@ use slagfall_planet::Region;
 use super::{Land, LoadError, with_header};
 use crate::random::Random;
 use crate::{
-    BeaconOrder, BuildingOrder, Command, MAP_SIZE, Order, Phase, Question, QuestionOrder,
-    RECORDINGS, Replay, Sim, UpgradeOrder,
+    BeaconOrder, BuildingOrder, ChainOrder, Command, MAP_SIZE, Order, Phase, Question,
+    QuestionOrder, RECORDINGS, Replay, Rules, Sim, UpgradeOrder,
 };
 
 const BUILD: &str = "test";
@@ -234,6 +234,56 @@ fn a_beacon_that_misremembers_what_it_called_is_refused() {
     assert!(falling > 0);
 }
 
+/// The run of `chains.json` when a drill, a workshop and the belt between them stand.
+fn with_a_belt(change: impl Fn(&mut Rules)) -> Value {
+    let mut replay = recordings().find(|r| r.rules.chains.is_some()).unwrap();
+    change(&mut replay.rules);
+    let mut save = None;
+    replay
+        .watch(|sim, _| {
+            let laid = sim
+                .snapshot()
+                .chains
+                .is_some_and(|all| !all.belts.is_empty());
+            if laid && save.is_none() {
+                save = Some(body(sim));
+            }
+        })
+        .unwrap();
+    save.expect("the recording lays a belt")
+}
+
+#[test]
+fn chains_on_land_that_is_not_all_there_are_refused() {
+    let scouting = recordings().find_map(|r| r.rules.scouting);
+    let mut save = with_a_belt(|rules| {
+        rules.scouting = scouting.clone();
+        rules.scouting.as_mut().unwrap().pad_sight = 64;
+    });
+    assert!(load(&with_header(&save.to_string(), BUILD)).is_ok());
+    save["scouting"]["state"]["rows"] = Value::Array(Vec::new());
+    let why = "the save makes no sense: the seen ground";
+    let refused = load(&with_header(&save.to_string(), BUILD)).map(|_| ());
+    assert_eq!(refused, Err(LoadError::Damaged(why.into())));
+}
+
+/// Something in the flows that is nowhere on the map could close a loop with a belt laid later.
+#[test]
+fn flows_with_more_in_them_than_the_map_are_refused() {
+    let save = with_a_belt(|_| {});
+    assert!(load(&with_header(&save.to_string(), BUILD)).is_ok());
+    for list in ["sites", "belts"] {
+        let mut save = save.clone();
+        let list = save["chains"]["state"]["flows"][list].as_array_mut();
+        let list = list.unwrap();
+        let hidden = list.iter().rfind(|one| !one.is_null()).unwrap().clone();
+        list.push(hidden);
+        let why = "the save makes no sense: what the flows join";
+        let refused = load(&with_header(&save.to_string(), BUILD)).map(|_| ());
+        assert_eq!(refused, Err(LoadError::Damaged(why.into())));
+    }
+}
+
 /// Changes numbers in good saves and gives them a good checksum. Each must be refused or be
 /// playable to the end. Overflow panics in tests, so this finds that too.
 #[test]
@@ -402,7 +452,6 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
         ][random.below(2) as usize];
         let answer = answer.to_owned();
         let building = 1 + random.below(5);
-        let kind = ["shed", "long_hall"][random.below(2) as usize].to_owned();
         let upgrade = [
             "tuned_dome",
             "wide_dome",
@@ -412,7 +461,17 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             "plated_suit",
         ][random.below(6) as usize]
             .to_owned();
-        let order = match random.below(16) {
+        let kinds = ["shed", "long_hall", "sulphur_drill", "powder_workshop"];
+        let kind = kinds[random.below(4) as usize].to_owned();
+        let belt = 1 + random.below(3);
+        let to = 1 + random.below(5);
+        let lay = ChainOrder::LayBelt {
+            from: building,
+            to: (random.below(2) == 0).then_some(to),
+            bend_x: None,
+            bend_y: None,
+        };
+        let order = match random.below(20) {
             0 => Order::MoveCrew { crew, x, y },
             1 => Order::ShelterCrew { crew },
             2 => Order::TreatCrew { crew },
@@ -423,9 +482,12 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             7 => Order::Buildings(BuildingOrder::PlaceBuilding { kind, x, y }),
             8 => Order::Buildings(BuildingOrder::RepairBuilding { crew, building }),
             9 => Order::Buildings(BuildingOrder::RemoveBuilding { building }),
-            10 | 11 => Order::Upgrades(UpgradeOrder::FitUpgrade { upgrade, id: crew }),
-            12 => Order::Questions(QuestionOrder::AnswerQuestion { question, answer }),
-            13 => Order::Beacon(BeaconOrder::PlaceBeacon { x, y }),
+            10 => Order::Questions(QuestionOrder::AnswerQuestion { question, answer }),
+            11 | 12 => Order::Chains(lay),
+            13 => Order::Chains(ChainOrder::RepairBelt { crew, belt }),
+            14 => Order::Chains(ChainOrder::RemoveBelt { belt }),
+            15 => Order::Beacon(BeaconOrder::PlaceBeacon { x, y }),
+            16 | 17 => Order::Upgrades(UpgradeOrder::FitUpgrade { upgrade, id: crew }),
             _ => Order::Gather { crew, pile },
         };
         let step = sim.step();
