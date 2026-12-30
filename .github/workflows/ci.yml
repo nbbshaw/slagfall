@@ -51,36 +51,6 @@ jobs:
     secrets:
       ANDROID_TEST_KEY: ${{ secrets.ANDROID_TEST_KEY }}
 
-  # TEMPORARY: tries the key script and the signing with a key that is thrown away.
-  trykey:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - shell: powershell
-        run: |
-          powershell -ExecutionPolicy Bypass -File builds\make_test_key.ps1
-          Get-Clipboard | Set-Content -Encoding ascii key.txt
-          (Get-Item key.txt).Length
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: thrown-away-key, path: key.txt, retention-days: 1 }
-  trysign:
-    needs: [builds, trykey]
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with: { name: thrown-away-key }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with: { name: packages }
-      - run: |
-          for apk in Slagfall-android-*.apk; do
-            ANDROID_TEST_KEY="$(tr -d '\r\n' < key.txt)" builds/sign_android.sh "$apk"
-          done
-
   # The branch rule on main requires this one check. Add new jobs to `needs`.
   passed:
     name: CI passed
