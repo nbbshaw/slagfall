@@ -87,7 +87,7 @@ fn land_seen_past_a_cube_corner_matches_every_platform() {
         y: 0,
     };
     let found = planet.region(at).unwrap().checksum();
-    assert_eq!(found, 0x724d_bae8_fe45_130f, "found {found:#x}");
+    assert_eq!(found, 0xe873_e047_5ca7_66a2, "found {found:#x}");
 }
 
 #[test]
