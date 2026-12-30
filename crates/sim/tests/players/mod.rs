@@ -6,7 +6,7 @@ pub mod report;
 use slagfall_planet::Region;
 use slagfall_sim::{
     Command, Cover, CrewView, Event, EventKind, Order, Outcome, Phase, PileView, Rules, Sim,
-    Snapshot, TaskKind,
+    Snapshot, TaskKind, ZoneView,
 };
 
 /// When a player sends crews to the shelter. Sizes are the smallest forecast size that counts.
@@ -20,6 +20,16 @@ pub enum Shelter {
     WhileAny(u32),
 }
 
+/// What a player moves shields for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Move {
+    Never,
+    /// Spare shields go over crews in danger, and back to the pad after the fall.
+    OverCrews,
+    /// The first shield goes where it still covers the pad and the least slag is expected on it.
+    AwayFromSlag,
+}
+
 /// How a player plays: which of the choices in the game it makes use of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Plan {
@@ -28,8 +38,7 @@ pub struct Plan {
     pub repairs: bool,
     pub treats: bool,
     pub builds: bool,
-    /// Moves spare shields over crews in danger, and back to the pad after the fall.
-    pub moves: bool,
+    pub moves: Move,
 }
 
 impl Plan {
@@ -40,7 +49,7 @@ impl Plan {
         repairs: false,
         treats: false,
         builds: false,
-        moves: false,
+        moves: Move::Never,
     };
     /// Shelters for every fall, then repairs and gathers.
     pub const CAREFUL: Self = Self {
@@ -49,7 +58,7 @@ impl Plan {
         repairs: true,
         treats: true,
         builds: true,
-        moves: false,
+        moves: Move::Never,
     };
     /// The same as careful, but shelters only a crew that a forecast piece could hurt.
     pub const WATCHFUL: Self = Self {
@@ -76,9 +85,14 @@ impl Plan {
         repairs: false,
         ..Self::BOLD
     };
+    /// The same as careful, but moves the first shield out of the way of slag.
+    pub const GUARDING: Self = Self {
+        moves: Move::AwayFromSlag,
+        ..Self::CAREFUL
+    };
     /// The same as watchful, and moves shields too, so it makes every choice there is.
     pub const EVERYTHING: Self = Self {
-        moves: true,
+        moves: Move::OverCrews,
         ..Self::WATCHFUL
     };
 }
@@ -304,7 +318,7 @@ fn shelters(plan: Plan, now: &Snapshot, crew: &CrewView) -> bool {
                 // until the last piece that matters is down.
                 let soon = now.phase == Phase::Fall || now.step + 150 >= now.phase_ends_at_step;
                 let waits = crew.task == TaskKind::Shelter && still_to_land(smallest);
-                let covered = plan.moves && is_covered(now, crew);
+                let covered = plan.moves == Move::OverCrews && is_covered(now, crew);
                 waits || soon && !covered && in_reach(now, crew, smallest)
             }
         }
@@ -326,7 +340,7 @@ fn is_covered(now: &Snapshot, crew: &CrewView) -> bool {
 
 /// The first shield stays at the pad. In the warning, each other one that works goes to a
 /// crew in danger where it stands, if it can be ready in time. In calm they come back.
-fn shield_moves(now: &Snapshot, rules: &Rules) -> Vec<Order> {
+fn moves_over_crews(now: &Snapshot, rules: &Rules) -> Vec<Order> {
     let setup = rules.shields.setup_seconds * slagfall_sim::STEPS_PER_SECOND;
     let in_time = now.step + setup <= now.phase_ends_at_step;
     let pad = (now.pad.x, now.pad.y);
@@ -355,6 +369,45 @@ fn shield_moves(now: &Snapshot, rules: &Rules) -> Vec<Order> {
     }
 }
 
+/// A better place for the first shield, if there is one and it can be ready in time. From the
+/// playtest lead's check of what a careful reader of the forecast could do.
+fn move_away_from_slag(now: &Snapshot, rules: &Rules) -> Option<Order> {
+    let setup = rules.shields.setup_seconds * slagfall_sim::STEPS_PER_SECOND;
+    let shield = now.shields.first()?;
+    let useful = now.phase == Phase::Warning
+        && now.step + setup <= now.phase_ends_at_step
+        && shield.health > 0
+        && shield.ready_at_step <= now.step;
+    if !useful {
+        return None;
+    }
+    let grid = |half: i32, apart: i32| {
+        (-half..=half).flat_map(move |x| (-half..=half).map(move |y| (x * apart, y * apart)))
+    };
+    // Looks at points spread over each zone, and counts those under the shield by size.
+    let expected = |at: (i32, i32)| -> u32 {
+        let on_shield = |zone: &ZoneView| {
+            let points = grid(4, zone.radius / 4).filter(|&point| {
+                within(zone.radius, (0, 0), point)
+                    && within(shield.radius, at, (zone.x + point.0, zone.y + point.1))
+            });
+            points.count() as u32 * zone.likely_size
+        };
+        now.zones.iter().map(on_shield).sum()
+    };
+    let pad = (now.pad.x, now.pad.y);
+    let (x, y) = grid(3, 300)
+        .map(|(x, y)| (pad.0 + x, pad.1 + y))
+        .filter(|&spot| within(shield.radius, spot, pad))
+        .min_by_key(|&spot| expected(spot))?;
+    let better = expected((x, y)) < expected((shield.x, shield.y));
+    better.then_some(Order::MoveShield {
+        shield: shield.id,
+        x,
+        y,
+    })
+}
+
 fn orders(plan: Plan, now: &Snapshot, rules: &Rules) -> Vec<Order> {
     let mut orders = Vec::new();
     let can_build =
@@ -367,8 +420,10 @@ fn orders(plan: Plan, now: &Snapshot, rules: &Rules) -> Vec<Order> {
         let down = now.crews.iter().filter(|crew| crew.can_be_treated);
         orders.extend(down.map(|crew| Order::TreatCrew { crew: crew.id }));
     }
-    if plan.moves {
-        orders.extend(shield_moves(now, rules));
+    match plan.moves {
+        Move::Never => {}
+        Move::OverCrews => orders.extend(moves_over_crews(now, rules)),
+        Move::AwayFromSlag => orders.extend(move_away_from_slag(now, rules)),
     }
     if !plan.gathers {
         return orders;

@@ -5,7 +5,7 @@ mod players;
 mod shipped;
 
 use players::report::{Setup, report};
-use players::{Plan, Run, play};
+use players::{Move, Plan, Run, play};
 use shipped::shipped_rules;
 use slagfall_planet::Region;
 use slagfall_sim::Rules;
@@ -71,7 +71,7 @@ fn a_player_who_does_everything_makes_every_choice() {
         "{:?}",
         total(all)
     );
-    let (treats, builds, moves) = (false, false, false);
+    let (treats, builds, moves) = (false, false, Move::Never);
     assert_eq!(total(Plan { treats, ..all })[0], 0);
     assert_eq!(total(Plan { builds, ..all })[1], 0);
     assert_eq!(total(Plan { moves, ..all })[2], 0);
