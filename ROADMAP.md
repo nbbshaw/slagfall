@@ -24,11 +24,14 @@ Prove the risky technology first, then the fun, then the scale. Each milestone m
 - more kinds of material, and chains that turn one into another: belts, pipes, workshops, and parts that lead to new buildings
 - roads, and vehicles that crews drive
 - new ways to defend against falls, besides shields
+- weather that changes how a fall is played
+- upgrades for buildings and units, which show in their models
 - the people: homes, jobs, health and morale
-- special events
+- special events, and the crews' house vote and the audit
+- how opponents respond to the player's faction and way of playing, with a first test of the hive in one region; both stay switched off, because players meet the machines first
 - blueprints and administrators that take work off the player, and an order in which things unlock
 - working out in the background what a region makes, without simulating every belt
 
-The owner also asked for politics and for something to spend money on late in a game. Those may be designed now, and are built in the milestones above.
+The owner also asked for the rest of politics, such as factions, laws and pacts, and for something to spend money on late in a game. Those may be designed now, and are built in the milestones above.
 
 Everything else keeps to the order above. That includes caves, trade between regions, and the rest of milestone 3. Milestone 3 still passes only after milestone 2.
