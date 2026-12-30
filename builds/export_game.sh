@@ -9,6 +9,9 @@ shift
 cd "$(dirname "$0")/.."
 mkdir -p dist/downloads
 
+# Without this list, Godot 4.8 aborts at the end of its first import when a library has classes.
+mkdir -p game/.godot
+echo "res://slagfall.gdextension" > game/.godot/extension_list.cfg
 "$godot" --headless --path game --import
 
 export_preset() { # preset, file
