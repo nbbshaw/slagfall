@@ -89,6 +89,8 @@ pub struct CrewRules {
     pub speed_per_second: i32,
     pub damage_per_size: u32,
     pub heal_per_second: u32,
+    /// The price in rare metal of having a crew that is down back. Only calm is quiet enough.
+    pub treatment_cost: u32,
     pub gather_per_second: u32,
     pub repair_per_second: u32,
     pub repair_metal_per_second: u32,
@@ -192,6 +194,7 @@ impl Rules {
         in_range("speed_per_second", crews.speed_per_second, 1, MAP_SIZE)?;
         in_range("crew damage_per_size", crews.damage_per_size, 0, MOST)?;
         in_range("heal_per_second", crews.heal_per_second, 1, MOST)?;
+        in_range("treatment_cost", crews.treatment_cost, 0, MOST)?;
         in_range("gather_per_second", crews.gather_per_second, 1, MOST)?;
         in_range("repair_per_second", crews.repair_per_second, 1, MOST)?;
         in_range(

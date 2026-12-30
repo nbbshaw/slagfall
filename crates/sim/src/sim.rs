@@ -25,7 +25,7 @@ pub struct Sim {
     region_checksum: u64,
     seed: u64,
     pub(crate) step: u32,
-    phase: Phase,
+    pub(crate) phase: Phase,
     phase_ends: u32,
     /// The fall being waited for or cleaned up after, counted from 1.
     fall: u32,
@@ -177,6 +177,7 @@ impl Sim {
         match *order {
             Order::MoveCrew { crew, x, y } => self.order_crew(crew, Task::Move, on_map(x, y)?),
             Order::ShelterCrew { crew } => self.order_crew(crew, Task::Shelter, self.pad),
+            Order::TreatCrew { crew } => self.treat(crew),
             Order::Gather { crew, pile } => {
                 let found = self.piles.iter().find(|other| other.id == pile);
                 let at = found.ok_or(RefusedReason::NoSuchPile)?.at;
@@ -351,7 +352,7 @@ impl Sim {
             ends_at_step: self.phase_ends,
         });
         if phase == Phase::Calm {
-            self.recover_crews();
+            self.care_for_crews();
         }
         if phase == Phase::Warning {
             self.zones = forecast(
@@ -411,6 +412,7 @@ impl Sim {
             shield_metal_cost,
             rare_metal_gathered: self.rare_metal_gathered,
             shield_rare_metal_cost,
+            treatment_cost: rules.crews.treatment_cost,
             damage_per_size: DamageView {
                 pad: rules.pad.damage_per_size,
                 shield: rules.shields.damage_per_size,
@@ -448,6 +450,7 @@ impl Sim {
                     target_x: crew.target.x,
                     target_y: crew.target.y,
                     task: crew.task.kind(),
+                    can_be_treated: crew.health == 0 && self.phase == Phase::Calm,
                     health: crew.health,
                     max_health: rules.crews.health,
                 })

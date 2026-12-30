@@ -4,7 +4,7 @@ use serde::Serialize;
 
 use crate::point::Point;
 use crate::sim::Sim;
-use crate::{EventKind, FinishedReason, RefusedReason, STEPS_PER_SECOND, TaskKind};
+use crate::{EventKind, FinishedReason, Phase, RefusedReason, STEPS_PER_SECOND, TaskKind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub(crate) enum Task {
@@ -21,7 +21,7 @@ pub(crate) enum Task {
 pub(crate) struct Crew {
     pub(crate) id: u32,
     pub(crate) at: Point,
-    /// A crew with none left is down: it does nothing until the next calm.
+    /// A crew with none left is down: it does nothing until it is treated.
     pub(crate) health: u32,
     pub(crate) task: Task,
     pub(crate) target: Point,
@@ -184,6 +184,7 @@ impl Sim {
                 crew: crew.id,
                 x: crew.at.x,
                 y: crew.at.y,
+                rare_metal_paid: 0,
             };
             self.say(event);
         }
@@ -282,23 +283,58 @@ impl Sim {
         self.say(event);
     }
 
-    /// Crews that were down come back at the pad as calm begins.
-    pub(crate) fn recover_crews(&mut self) {
+    /// As calm begins, crews that are down wait for treatment. If all are down and there is not
+    /// enough to treat even one, the first comes back free, so there is always a way out.
+    pub(crate) fn care_for_crews(&mut self) {
+        let cost = self.rules.crews.treatment_cost;
+        if self.rare_metal < cost && self.crews.iter().all(|crew| crew.health == 0) {
+            self.bring_back(0, 0);
+        }
         for index in 0..self.crews.len() {
-            let crew = &mut self.crews[index];
+            let crew = &self.crews[index];
             if crew.health > 0 {
                 continue;
             }
-            crew.health = self.rules.crews.health;
-            crew.at = self.pad;
-            crew.stop(self.step);
-            let event = EventKind::CrewRecovered {
+            let event = EventKind::CrewAwaitsTreatment {
                 crew: crew.id,
-                x: self.pad.x,
-                y: self.pad.y,
+                x: crew.at.x,
+                y: crew.at.y,
+                rare_metal_cost: cost,
             };
             self.say(event);
         }
+    }
+
+    pub(crate) fn treat(&mut self, id: u32) -> Result<(), RefusedReason> {
+        let index = self.crews.iter().position(|crew| crew.id == id);
+        let index = index.ok_or(RefusedReason::NoSuchCrew)?;
+        if self.crews[index].health > 0 {
+            return Err(RefusedReason::CrewNotDown);
+        }
+        if self.phase != Phase::Calm {
+            return Err(RefusedReason::NotCalm);
+        }
+        let price = self.rules.crews.treatment_cost;
+        if self.rare_metal < price {
+            return Err(RefusedReason::NotEnoughRareMetal);
+        }
+        self.rare_metal -= price;
+        self.bring_back(index, price);
+        Ok(())
+    }
+
+    fn bring_back(&mut self, index: usize, rare_metal_paid: u32) {
+        let crew = &mut self.crews[index];
+        crew.health = self.rules.crews.health;
+        crew.at = self.pad;
+        crew.stop(self.step);
+        let event = EventKind::CrewRecovered {
+            crew: crew.id,
+            x: self.pad.x,
+            y: self.pad.y,
+            rare_metal_paid,
+        };
+        self.say(event);
     }
 
     /// Crews on their way to a shield that has moved follow it.
