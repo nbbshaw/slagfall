@@ -61,6 +61,20 @@ Slag cools in steps, and each step loses rare metal. Players must notice every d
 
 The puffs are small, solid shapes, not see-through smoke, so they cost a phone little and also work standing still. They are not in the models yet.
 
+## Ground
+
+[`LandMaterial`](../game/art/terrain/land_material.gd) draws all the land of a region on one mesh, in one draw call. Give it the planet generator's ground numbers. Each kind has a pattern as well as a colour:
+
+| Number | Ground | Look |
+| --- | --- | --- |
+| 0 | Dust | `DUST` with soft wind ripples |
+| 1 | Rock | `ASH` slabs with `ASH_DARK` cracks |
+| 2 | Old slag | `ASH_DARK` crusts with `ASH` rims, and never a warm colour, because it cannot be collected |
+
+- To add a kind, draw its pattern in [`terrain.py`](terrain.py) and add its colours to `LandMaterial`, in the generator's order. `test_terrain.gd` compares the two.
+- Keep every colour dark enough for `DANGER` to have 3:1 contrast on it in the game's light. Lit ground looks brighter than its palette colour.
+- The four rocks in `game/art/terrain/` are decoration. They stay under 1 metre tall, because taller ones hide slag and landing zones behind them. Keep them off the landing site.
+
 ## Effects
 
 - **Flashes:** no more than 3 bright flashes in any one second across the whole screen, at every game speed. When the limit is reached, play the effect without its flash.
