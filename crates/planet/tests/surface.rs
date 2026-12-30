@@ -76,6 +76,20 @@ fn whole_regions_match_every_platform() {
     assert_eq!(found, expected, "found {found:#x?}");
 }
 
+/// Tiles near a corner of the cube look past the end of their face, and some places there round to
+/// exactly on an edge. The kind chosen for those places shows in this region's risk.
+#[test]
+fn land_seen_past_a_cube_corner_matches_every_platform() {
+    let planet = Planet::new(22, PlanetSize::Tiny);
+    let at = RegionId {
+        face: 1,
+        x: 0,
+        y: 0,
+    };
+    let found = planet.region(at).unwrap().checksum();
+    assert_eq!(found, 0x724d_bae8_fe45_130f, "found {found:#x}");
+}
+
 #[test]
 fn regions_match_the_globe_and_are_mostly_their_own_kind() {
     for_each_region(|planet, at, region| {
