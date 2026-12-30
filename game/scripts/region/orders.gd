@@ -116,6 +116,7 @@ func toggle_new_shield() -> void:
 
 
 ## The next places that are chosen are for this feature, until `clear`. Again, it stops.
+## Leave the hint empty if the feature's own panel says what to do.
 func place_with(feature: RegionFeature, hint: String) -> void:
 	if placing == feature:
 		clear()
@@ -383,7 +384,8 @@ func _distance(thing: Dictionary, tapped: Vector2, to_screen: Callable) -> float
 	return Geometry2D.get_closest_point_to_segment(tapped, foot, top).distance_to(tapped) - foot.distance_to(side)
 
 
-## About how wide, from the middle, and how tall something is drawn, in metres.
+## About how wide, from the middle, and how tall something is drawn, in metres. Crews count as
+## larger than they are, because people are small.
 func _drawn_size(thing: Dictionary) -> Vector2:
 	if thing.has("feature"):
 		return Vector2(thing.width, thing.height)
@@ -409,7 +411,8 @@ func _give(command: Dictionary) -> void:
 
 func _give_hint(text: String) -> void:
 	_hint = text
-	notice_wanted.emit(text)
+	if not text.is_empty():
+		notice_wanted.emit(text)
 
 
 func _choose(what: Choice, id: int, feature: RegionFeature = null) -> void:
