@@ -217,6 +217,8 @@ impl Sim {
                     ready_on_step: 0,
                 });
                 self.set_up_shield(id);
+                // The player may have just spent what a treatment would have cost.
+                self.rescue_if_stuck();
                 Ok(())
             }
             Order::MoveShield { shield, x, y } => {
@@ -484,6 +486,7 @@ impl Sim {
         let (heat, _) = heat(pile, self.step, &self.rules);
         let steps = salvage.rare_metal_per_size.len() as u32;
         let length = salvage.cooling_step_seconds * STEPS_PER_SECOND;
+        let will_cool = heat > 0 && self.outcome.is_none();
         let cooling = steps * length;
         let heat_percent = if heat == 0 {
             0
@@ -499,12 +502,12 @@ impl Sim {
             rare_metal: pile.rare_metal,
             heat,
             heat_percent,
-            cools_at_step: (heat > 0).then(|| pile.landed_on_step + (steps - heat + 1) * length),
-            rare_metal_after_cooling: match heat {
-                0 => pile.rare_metal,
-                _ => pile
-                    .rare_metal
-                    .min(most_rare_metal(pile, heat - 1, &self.rules)),
+            cools_at_step: will_cool.then(|| pile.landed_on_step + (steps - heat + 1) * length),
+            rare_metal_after_cooling: if will_cool {
+                let most = most_rare_metal(pile, heat - 1, &self.rules);
+                pile.rare_metal.min(most)
+            } else {
+                pile.rare_metal
             },
         }
     }

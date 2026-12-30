@@ -353,7 +353,7 @@ pub struct PileView {
     /// Cooling steps left, down to 0 when cold.
     pub heat: u32,
     pub heat_percent: u32,
-    /// When the next drop in heat comes, or `None` when cold.
+    /// When the next drop in heat comes, or `None` when cold or the run is over.
     pub cools_at_step: Option<u32>,
     /// What will be left at that drop if nobody gathers any before then.
     pub rare_metal_after_cooling: u32,
