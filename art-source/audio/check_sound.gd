@@ -100,6 +100,11 @@ func _check_music(sound: GameSound) -> void:
 			var track := music.track
 			sound.follow({"phase": "calm", "outcome": null})
 			_check(music.track == track, "a snapshot of the same calm changes nothing")
+	for fall in 30:
+		var last := music.track
+		music._now.seek(music._now.stream.get_length() - RunMusic.WORTH_RESUMING / 2)
+		_pass_a_fall(sound, fall)
+		_check(calms == 1 or music.track != last, "a calm track that ends is not the next one again")
 	var warned := [0]
 	sound.important_heard.connect(func() -> void: warned[0] += 1)
 	sound.play_event({"step": 2, "type": "slag_landed", "zone": 1, "pile": 1, "x": 0, "y": 0, "size": 3})

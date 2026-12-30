@@ -35,6 +35,7 @@ var _calms_left: Array[String] = []
 ## The calm track to go on with, or "" for the next one, and the second it stopped at.
 var _calm := ""
 var _calm_at := 0.0
+var _last_calm := ""
 ## The file loaded ahead of its turn, or "".
 var _prepared := ""
 var _dip := 1.0
@@ -117,6 +118,7 @@ func _next_calm() -> String:
 		if _calms_left.is_empty():
 			_calms_left = _shuffled()
 		_calm = _calms_left.pop_front()
+		_last_calm = _calm
 		_calm_at = 0.0
 	return _calm
 
@@ -125,7 +127,7 @@ func _next_calm() -> String:
 func _shuffled() -> Array[String]:
 	var order := _calms.duplicate()
 	order.shuffle()
-	if order.size() > 1 and order[0] == track:
+	if order.size() > 1 and order[0] == _last_calm:
 		order.append(order.pop_front())
 	return order
 
