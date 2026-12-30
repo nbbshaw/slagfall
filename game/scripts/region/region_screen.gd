@@ -2,6 +2,11 @@ class_name RegionScreen
 extends Node3D
 ## The screen for one region. Connects the simulation, the map, the orders and the panels.
 
+signal screen_wanted(id: StringName)
+signal settings_wanted
+
+const LEAVE := "res://scenes/menu/leave_screen.tscn"
+
 @onready var _sim: SimLink = $SimLink
 @onready var _orders: Orders = $Orders
 @onready var _camera: MapCamera = $MapCamera
@@ -18,6 +23,7 @@ var _crew_names := {}
 var _run_over := false
 ## Whether the run goes on once nothing covers the screen.
 var _resume := false
+var _leave: LeaveScreen
 ## Names of the crews that wait for treatment as calm begins.
 var _awaiting: Array[String] = []
 
@@ -31,6 +37,8 @@ func _ready() -> void:
 	_hud.setup.check_pressed.connect(_on_check_pressed)
 	_hud.setup.restart_asked.connect(_on_restart_asked)
 	_hud.setup.copy_log_pressed.connect(_on_copy_log_pressed)
+	_hud.setup.settings_pressed.connect(settings_wanted.emit)
+	_hud.setup.menu_pressed.connect(_on_menu_pressed)
 	_hud.report.play_again_pressed.connect(_on_play_again_pressed)
 	_hud.pause_pressed.connect(_on_pause_pressed)
 	_hud.speed_pressed.connect(_sim.set_speed)
@@ -42,6 +50,10 @@ func _ready() -> void:
 	_hud.orders.repair_pad_pressed.connect(_orders.repair_pad)
 	_hud.orders.repair_shield_pressed.connect(_orders.repair_shield)
 	_hud.orders.build_shield_pressed.connect(_orders.toggle_new_shield)
+	_hud.targets.picked.connect(_on_target_picked)
+	_hud.targets.place_moved.connect(func(x: int, y: int) -> void: _ground.mark(Ground.tile_at(Ground.to_world(x, y))))
+	_hud.targets.closed.connect(_ground.unmark)
+	_hud.notice.message_shown.connect(_hud.targets.show_message)
 	_orders.command_given.connect(_on_command_given)
 	_orders.choice_changed.connect(_on_choice_changed)
 	_orders.notice_wanted.connect(_hud.notice.show_notice)
@@ -60,6 +72,17 @@ func _ready() -> void:
 	_hud.show_pace(false, true, _sim.speed)
 	look_for_save()
 	_sound.play_menu()
+	# With a menu, Android's back button goes there instead of closing the game.
+	get_tree().quit_on_go_back = not Main.with_menu
+
+
+func _exit_tree() -> void:
+	get_tree().quit_on_go_back = true
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and Main.with_menu and _hud.visible:
+		_on_menu_pressed.call_deferred()
 
 
 ## Stops the run and every control while something lies on top, such as the settings.
@@ -88,6 +111,25 @@ func continue_saved_run() -> void:
 	if not _sim.continue_run().is_empty():
 		# The file changed since it was checked. This says what is wrong with it now.
 		look_for_save()
+
+
+## Goes to the menu, but asks first when that would end a run.
+func _on_menu_pressed() -> void:
+	if not _sim.is_running() or _run_over:
+		screen_wanted.emit(&"menu")
+		return
+	cover(true)
+	_leave = (load(LEAVE) as PackedScene).instantiate()
+	_leave.closed.connect(_stay, CONNECT_DEFERRED)
+	_leave.left.connect(screen_wanted.emit.bind(&"menu"))
+	add_child(_leave)
+
+
+func _stay() -> void:
+	if _leave != null:
+		_leave.free()
+		_leave = null
+		cover(false)
 
 
 func _on_start_pressed(run_seed: int) -> void:
@@ -194,6 +236,7 @@ func _show_snapshot() -> void:
 
 func _on_choice_changed() -> void:
 	_region.choose(_orders.chosen_crew(), _orders.chosen_shield())
+	_hud.targets.show_choice(_orders.chosen_crew(), _orders.chosen_shield())
 	_hud.orders.show_choice(_orders.chosen_crew(), _orders.chosen_crew_is_down(),
 			_orders.chosen_crew_can_be_treated(), _orders.chosen_shield(), _orders.choice == Orders.Choice.NEW_SHIELD)
 
@@ -227,6 +270,7 @@ func _on_phase_started(event: Dictionary) -> void:
 			_hud.notice.show_notice(tr("screen.warning"))
 		"salvage":
 			_hud.report.show_report(_report.title(), _report.text(), false)
+			_hud.targets.show_message(_report.title())
 
 
 func _on_run_ended(event: Dictionary) -> void:
@@ -240,6 +284,7 @@ func _on_run_ended(event: Dictionary) -> void:
 	var score := tr("screen.report.score").format(
 			{"kept": event.rare_metal, "gathered": event.rare_metal_gathered})
 	_hud.report.show_report(title, score + "\n" + _report.run_text(), true)
+	_hud.targets.close()
 
 
 func _on_ground_tapped(point: Vector3) -> void:
@@ -249,6 +294,11 @@ func _on_ground_tapped(point: Vector3) -> void:
 		_ground.mark(Ground.tile_at(point))
 		if _sim.is_running():
 			_hud.notice.show_notice(tr("screen.crew.choose_then_tap"))
+
+
+func _on_target_picked(target: Dictionary) -> void:
+	if not _orders.pick(target):
+		_hud.notice.show_notice(tr("accessibility.list.choose_first"))
 
 
 func _on_command_given(command: Dictionary) -> void:

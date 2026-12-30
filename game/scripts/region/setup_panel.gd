@@ -6,6 +6,8 @@ signal start_pressed(run_seed: int)
 signal continue_pressed
 signal check_pressed
 signal copy_log_pressed
+signal settings_pressed
+signal menu_pressed
 ## Start was pressed once while that would end a run or replace a saved one, and waits to be pressed again.
 signal restart_asked
 
@@ -38,6 +40,10 @@ func _ready() -> void:
 	(%Continue as Button).pressed.connect(continue_pressed.emit)
 	(%Check as Button).pressed.connect(check_pressed.emit)
 	(%CopyLog as Button).pressed.connect(copy_log_pressed.emit)
+	for button: Button in [%Settings, %Menu]:
+		button.visible = Main.with_menu
+	(%Settings as Button).pressed.connect(settings_pressed.emit)
+	(%Menu as Button).pressed.connect(menu_pressed.emit)
 	_seed.text_submitted.connect(func(_text: String) -> void: _seed.release_focus())
 
 
