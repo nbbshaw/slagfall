@@ -5,8 +5,8 @@ pub mod report;
 
 use slagfall_planet::Region;
 use slagfall_sim::{
-    Command, Cover, CrewView, Event, EventKind, Order, Outcome, Phase, PileView, Rules, Sim,
-    Snapshot, TaskKind, ZoneView,
+    Command, Cover, CrewView, Event, EventKind, Order, Outcome, Phase, PileView, Rules, ShieldView,
+    Sim, Snapshot, TaskKind, ZoneView,
 };
 
 /// When a player sends crews to the shelter. Sizes are the smallest forecast size that counts.
@@ -41,6 +41,8 @@ pub struct Plan {
     pub treats: bool,
     pub builds: bool,
     pub moves: Move,
+    /// Brings crews in before weather puts them down.
+    pub minds_weather: bool,
 }
 
 impl Plan {
@@ -52,6 +54,7 @@ impl Plan {
         treats: false,
         builds: false,
         moves: Move::Never,
+        minds_weather: false,
     };
     /// Shelters for every fall, then repairs and gathers.
     pub const CAREFUL: Self = Self {
@@ -61,6 +64,7 @@ impl Plan {
         treats: true,
         builds: true,
         moves: Move::Never,
+        minds_weather: true,
     };
     /// The same as careful, but shelters only a crew that a forecast piece could hurt.
     pub const WATCHFUL: Self = Self {
@@ -317,6 +321,28 @@ fn within(reach: i32, (x, y): (i32, i32), (to_x, to_y): (i32, i32)) -> bool {
     dx * dx + dy * dy <= i64::from(reach) * i64::from(reach)
 }
 
+/// Whether a crew must turn back now to reach the shelter with some health left. One that did
+/// stays in until it is well again.
+fn flees_weather(now: &Snapshot, crew: &CrewView, rules: &Rules) -> bool {
+    let Some(weather) = now.weather.as_ref().filter(|weather| weather.is_here) else {
+        return false;
+    };
+    if crew.task == TaskKind::Shelter {
+        return crew.health < crew.max_health * 3 / 4;
+    }
+    let kept_out = |shield: &ShieldView| {
+        shield.health > 0
+            && now.step >= shield.ready_at_step
+            && within(shield.radius, (crew.x, crew.y), (shield.x, shield.y))
+    };
+    if now.shields.iter().any(kept_out) {
+        return false;
+    }
+    let (x, y) = (i64::from(crew.x - now.pad.x), i64::from(crew.y - now.pad.y));
+    let walk = (x * x + y * y).isqrt() as u32 / rules.crews.speed_per_second as u32;
+    crew.health <= (walk + 5) * weather.crew_damage_per_second
+}
+
 fn shelters(plan: Plan, now: &Snapshot, crew: &CrewView) -> bool {
     let still_to_land = |smallest| now.zones.iter().any(|zone| zone.likely_size >= smallest);
     let danger = matches!(now.phase, Phase::Warning | Phase::Fall);
@@ -498,7 +524,7 @@ fn orders(plan: Plan, now: &Snapshot, rules: &Rules) -> Vec<Order> {
     }
     let mut wanted: Vec<&PileView> = now.piles.iter().collect();
     for crew in now.crews.iter().filter(|crew| crew.health > 0) {
-        if shelters(plan, now, crew) {
+        if shelters(plan, now, crew) || plan.minds_weather && flees_weather(now, crew, rules) {
             orders.push(Order::ShelterCrew { crew: crew.id });
             continue;
         }

@@ -251,3 +251,46 @@ func test_places_are_found_again_after_a_change() -> void:
 		view.draw(0.0)
 		_check(not is_same(MapLabel._last_spread, found), "%s changed, so places are found again" % change[0])
 	view.covered = hud.covers
+
+
+## People are small, so a pile must not hide who works on it, and their number finds them.
+func test_badges_do_not_hide_landing_zones() -> void:
+	var sim := _new_paused_run()
+	var badge: CrewBadge = view._crews[1].number
+	# As much as a crowd of zones would fill around a crew.
+	var crowd := MapLabel.new("\n".join(range(9).map(func(_line: int) -> String: return "Large or medium ".repeat(4))), 0.0)
+	badge.add_sibling(crowd)
+	_camera.look_at_ground(badge.global_position)
+	MapLabel.spread([crowd, badge], _camera)
+	_check(not crowd._rect_on_screen(_camera).intersects(badge._rect_on_screen(_camera).grow(-0.5)),
+			"a badge goes further than words to leave a size in sight")
+	crowd.queue_free()
+	# People who walk keep their badge above them, and a crowd may leave no room at all.
+	sim.state.zones.append({"zone": 1, "x": 8192, "y": 8300, "radius": 500, "likely_size": 2, "blast_radius": 900})
+	_sim.advanced.emit(sim.steps)
+	_check(view._zones[1].get_child(0).outline_render_priority > badge.render_priority, "a size is drawn over a badge")
+
+
+func test_people_are_small() -> void:
+	var sim := _new_paused_run()
+	sim.state.crews[0].merge({"x": 6000, "y": 6000, "target_x": 6000, "target_y": 6000}, true)
+	_sim.advanced.emit(sim.steps)
+	orders.clear()
+	var crew: CrewShape = view._crews[1]
+	var lump: SphereMesh = view._piles[4].mesh
+	_check(crew._figure.get_child_count() == 3, "a crew is three people")
+	_check(crew._figure.position.length() > lump.radius + 1.0, "they stand beside the pile that they work on")
+	_check(view._crews[2]._figure.position == Vector3.ZERO, "others stand where they are")
+	orders.toggle_crew(1)
+	_check(crew.number.is_chosen() and not view._crews[2].number.is_chosen(), "the badge of a chosen crew lights up")
+	await tree.process_frame
+	_check(crew.number._badge.offset == crew.number.offset * CrewBadge.SHARPNESS, "the badge goes where its number goes")
+	orders.clear()
+
+
+func test_the_closest_view_is_above_a_shield() -> void:
+	_new_paused_run()
+	_camera.go_to(Ground.to_world(8192, 6000))
+	_camera.zoom_at(tree.root.get_visible_rect().get_center(), 0.01)
+	_check(_camera.position.y > view._shields[1].radius + 1.0, "the camera is not in the dome")
+	_camera.go_to(Ground.to_world(8192, 8192))

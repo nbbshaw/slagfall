@@ -8,7 +8,7 @@ const SCALE := 0.5
 const REACH := 3.6
 ## The same for a label that others may push out of sight.
 const SHORT_REACH := 1.2
-## The same, straight up or down, for one that starts under a button or panel.
+## The same, straight up or down, for one that starts under a button or panel, or hides others.
 const REACH_FROM_UNDER := 7.0
 
 ## How many lines rising words may stack up.
@@ -23,6 +23,9 @@ var home := Vector2.ZERO:
 
 ## Whether it goes out of sight where there is no room, because others matter more.
 var gives_way := false
+
+## Whether nothing can be read through it, so it goes further to find a free place.
+var hides_others := false
 
 static var _moves: Array[Vector2] = []
 ## All that decided where the labels went the last time, and where that was.
@@ -75,7 +78,8 @@ static func _find_places(labels: Array, camera: Camera3D, covered: Array[Rect2],
 			at.x = clampf(at.x, room.position.x + size.x / 2.0, maxf(room.end.x, room.position.x + size.x) - size.x / 2.0)
 		var home_rect := Rect2(at - size / 2.0, size)
 		var reach := SHORT_REACH if label.gives_way else REACH
-		if not label.gives_way and covered.any(func(part: Rect2) -> bool: return part.intersects(home_rect)):
+		if label.hides_others or (not label.gives_way
+				and covered.any(func(part: Rect2) -> bool: return part.intersects(home_rect))):
 			reach = REACH_FROM_UNDER
 		var near := taken.filter(func(other: Rect2) -> bool: return other.intersects(home_rect.grow(reach * line)))
 		var move := Vector2.ZERO
@@ -141,6 +145,12 @@ func font_size_on_map() -> Vector2:
 ## How large one of the label's own pixels is on the screen, in layout units.
 func _screen_units(camera: Camera3D) -> float:
 	return pixel_size * get_viewport().get_visible_rect().size.y / (2.0 * tan(deg_to_rad(camera.fov) / 2.0))
+
+
+## Draws it over every other label, also over badges.
+func put_on_top() -> void:
+	render_priority = 4
+	outline_render_priority = 3
 
 
 ## `behind` puts it under labels that matter more where they overlap.
