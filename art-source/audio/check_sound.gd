@@ -77,6 +77,8 @@ func _check_every_file_is_used(sound: GameSound) -> void:
 
 func _check_music(sound: GameSound) -> void:
 	_check(sound._music.playing, "clear starts the music")
+	GameSound._limit_master()
+	_check(AudioServer.get_bus_effect_count(0) == 1, "Master has one limiter, however often a GameSound is made")
 	var snapshot := {"step": 100, "phase": "warning", "phase_ends_at_step": 550, "outcome": null, "pad": {"health": 100, "max_health": 100}}
 	sound.play_event({"step": 100, "type": "phase_started", "phase": "warning", "fall": 1, "ends_at_step": 550})
 	sound.follow(snapshot)
