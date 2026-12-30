@@ -1,0 +1,725 @@
+//! The balance report: what happens when each automatic player plays the same seeds.
+
+use std::fmt::Write;
+
+use serde_json::{Map, Value};
+use slagfall_planet::{Region, RegionPos};
+use slagfall_sim::Rules;
+
+use super::{Calm, Causes, Plan, Run, Shelter, play};
+use crate::shipped::{content, shipped_rules};
+
+const PLAYERS: [(Plan, &str); 8] = [
+    (Plan::ABSENT, "Does nothing"),
+    (Plan::CAREFUL, "Always shelters"),
+    (Plan::WATCHFUL, "Shelters when in reach"),
+    (Plan::SELECTIVE, "Shelters when larger slag is in reach"),
+    (Plan::SIZE_ONLY, "Shelters while larger slag is coming"),
+    (Plan::BOLD, "Never shelters"),
+    (Plan::GREEDY, "Never shelters or repairs"),
+    (Plan::EVERYTHING, "Makes every choice"),
+];
+
+/// Players who look at where slag will land before they shelter.
+const READERS: [Plan; 2] = [Plan::WATCHFUL, Plan::SELECTIVE];
+
+/// Each choice, how often a run made it if that is counted, and a player who makes every
+/// choice but that one.
+type Choice = (&'static str, Option<fn(&Run) -> u32>, Plan);
+const CHOICES: [Choice; 5] = [
+    (
+        "Paying to treat a crew",
+        Some(|run| run.treated),
+        Plan {
+            treats: false,
+            ..Plan::EVERYTHING
+        },
+    ),
+    (
+        "Building another shield",
+        Some(|run| run.built),
+        Plan {
+            builds: false,
+            ..Plan::EVERYTHING
+        },
+    ),
+    (
+        "Moving a shield",
+        Some(|run| run.moved),
+        Plan {
+            moves: false,
+            ..Plan::EVERYTHING
+        },
+    ),
+    (
+        "Repairing",
+        None,
+        Plan {
+            repairs: false,
+            ..Plan::EVERYTHING
+        },
+    ),
+    (
+        "Sheltering",
+        None,
+        Plan {
+            shelter: Shelter::Never,
+            ..Plan::EVERYTHING
+        },
+    ),
+];
+
+/// Seeds that matter by themselves, played whatever the others are.
+const NAMED_SEEDS: [(u64, &str); 2] = [
+    (1, "Seed 1, which testers play"),
+    (4191, "Seed 4191, proposed as a new player's first map"),
+];
+
+/// The most runs, in percent, that a player who does nothing may survive.
+const MOST_ABSENT_SURVIVALS: f64 = 30.0;
+
+/// A plan counts as always best if it is best alone on more seeds than this, in percent.
+const MOST_OFTEN_BEST: f64 = 70.0;
+
+/// It also does if it hauls this much more than the next plan on average, in percent.
+const MOST_AHEAD: f64 = 10.0;
+
+const HELP: &str = "Give any of these, in any order:
+  seeds=300               how many seeds to play, from 2 to 100000
+  from=0                  the first seed. Check a change on seeds that did not help choose it
+  land=flat               flat or generated
+  phases.calm_seconds=100 a number from game/data/ to change, as file.name=value";
+
+/// What to play.
+pub struct Setup {
+    pub seeds: u64,
+    pub from: u64,
+    pub generated_land: bool,
+    /// The changes as they were typed, for the report.
+    pub changes: Vec<String>,
+    /// The shipped rules with the changes made, if there are any.
+    pub changed: Option<Rules>,
+}
+
+impl Setup {
+    pub fn read(words: impl Iterator<Item = String>) -> Result<Self, String> {
+        let mut setup = Self {
+            seeds: 300,
+            from: 0,
+            generated_land: false,
+            changes: Vec::new(),
+            changed: None,
+        };
+        let mut files = Map::new();
+        for name in Rules::FILES {
+            let file = serde_json::from_str(&content(name)).map_err(|why| why.to_string())?;
+            files.insert(name.to_owned(), file);
+        }
+        for word in words {
+            let Some((name, value)) = word.split_once('=') else {
+                return Err(format!("{word} has no value.\n{HELP}"));
+            };
+            match (name, value) {
+                ("seeds", _) => {
+                    let seeds = value.parse().ok();
+                    let seeds = seeds.filter(|seeds| (2..=100_000).contains(seeds));
+                    setup.seeds = seeds.ok_or_else(|| format!("{value} seeds?\n{HELP}"))?;
+                }
+                ("from", _) => {
+                    let from = value.parse().ok();
+                    let from = from.filter(|from| (0..=1_000_000_000).contains(from));
+                    setup.from = from.ok_or_else(|| format!("Start from {value}?\n{HELP}"))?;
+                }
+                ("land", "flat") => setup.generated_land = false,
+                ("land", "generated") => setup.generated_land = true,
+                ("land", _) => return Err(format!("{value} land?\n{HELP}")),
+                _ => {
+                    change(&mut files, name, value)?;
+                    setup.changes.push(word);
+                }
+            }
+        }
+        if !setup.changes.is_empty() {
+            setup.changed = Some(Rules::from_files(|name| files[name].to_string())?);
+        }
+        Ok(setup)
+    }
+
+    fn land(&self, seed: u64) -> Region {
+        if self.generated_land {
+            Region::generate(seed, RegionPos { x: 0, y: 0 })
+        } else {
+            Region::flat()
+        }
+    }
+}
+
+/// Changes one number, which must already be in its file, so that a typing mistake is noticed.
+fn change(files: &mut Map<String, Value>, name: &str, value: &str) -> Result<(), String> {
+    let known = || Rules::FILES.join(", ");
+    let (file, key) = name
+        .split_once('.')
+        .ok_or_else(|| format!("Put the file before {name}, one of: {}", known()))?;
+    let content = files
+        .get_mut(file)
+        .ok_or_else(|| format!("There is no file {file}, only: {}", known()))?;
+    let old = content
+        .get_mut(key)
+        .ok_or_else(|| format!("There is no {key} in {file}.json"))?;
+    *old = serde_json::from_str(value).map_err(|why| format!("{name}={value}: {why}"))?;
+    Ok(())
+}
+
+/// Runs of the same seeds in the same order, for each player.
+struct Played {
+    /// In the order of `PLAYERS`.
+    players: Vec<Vec<Run>>,
+    /// In the order of `CHOICES`, by the player who does not make that choice.
+    skipping: Vec<Vec<Run>>,
+    /// In the order of `NAMED_SEEDS`, and then of `PLAYERS`.
+    named: Vec<Vec<Run>>,
+}
+
+impl Played {
+    fn new(setup: &Setup, rules: &Rules) -> Self {
+        let mut players = vec![Vec::new(); PLAYERS.len()];
+        let mut skipping = vec![Vec::new(); CHOICES.len()];
+        for seed in setup.from..setup.from + setup.seeds {
+            let land = setup.land(seed);
+            for ((plan, _), runs) in PLAYERS.iter().zip(&mut players) {
+                runs.push(play(*plan, seed, rules, land.clone()));
+            }
+            for ((_, _, plan), runs) in CHOICES.iter().zip(&mut skipping) {
+                runs.push(play(*plan, seed, rules, land.clone()));
+            }
+        }
+        let named = NAMED_SEEDS.map(|(seed, _)| {
+            let one = |(plan, _): &(Plan, _)| play(*plan, seed, rules, setup.land(seed));
+            PLAYERS.iter().map(one).collect()
+        });
+        Self {
+            players,
+            skipping,
+            named: named.into(),
+        }
+    }
+
+    fn of(&self, plan: Plan) -> &[Run] {
+        &self.players[index_of(plan)]
+    }
+}
+
+fn index_of(plan: Plan) -> usize {
+    let found = PLAYERS.iter().position(|(one, _)| *one == plan);
+    found.expect("the plan is in PLAYERS")
+}
+
+/// The whole report, as Markdown.
+pub fn report(setup: &Setup) -> String {
+    let shipped = shipped_rules();
+    let falls = |rules: &Rules| rules.falls.count;
+    let most_falls = falls(&shipped).max(setup.changed.as_ref().map_or(0, falls));
+    let mut sets = vec![Played::new(setup, &shipped)];
+    sets.extend(setup.changed.iter().map(|rules| Played::new(setup, rules)));
+
+    let mut text = String::from("# Balance report\n\n");
+    let land = if setup.generated_land {
+        "generated"
+    } else {
+        "flat"
+    };
+    let (first, next) = (setup.from, setup.from + setup.seeds);
+    line(
+        &mut text,
+        &format!(
+            "Each automatic player played seeds {first} to {} on {land} land. They play simply and never learn, so this shows where the numbers lean, not whether the game is fun.",
+            next - 1
+        ),
+    );
+    if !setup.changes.is_empty() {
+        let changes = setup.changes.join("`, `");
+        line(
+            &mut text,
+            &format!(
+                "Where two values stand as `before → after`, the first is with the shipped numbers and the second with `{changes}`. If these seeds helped you choose the change, check it on others by adding `from={next}`."
+            ),
+        );
+    }
+
+    text += "## Questions\n\n";
+    line(
+        &mut text,
+        "± is the margin: other seeds would give an average within it about 19 times in 20.",
+    );
+    questions(&mut text, &sets);
+
+    text += "## Results\n\n";
+    line(
+        &mut text,
+        "Averages for one run. Haul is the rare metal gathered, less what treating crews cost. Score is the rare metal left at the end, as the game shows it. A run that survives beats one that does not, and haul decides between runs that both survive. Best alone is the share of seeds on which a player beat all the others, and tied is the share on which it shared first place.",
+    );
+    let best: Vec<Vec<Best>> = sets.iter().map(often_best).collect();
+    table(
+        &mut text,
+        &[
+            "Survived",
+            "Best alone",
+            "Tied",
+            "Haul",
+            "Score",
+            "Pad health",
+            "Shields",
+            "Crews down",
+        ],
+        &sets,
+        |set, player, runs| {
+            vec![
+                percent(share(runs, survived)),
+                percent(best[set][player].alone),
+                percent(best[set][player].tied),
+                whole(mean(runs, haul)),
+                whole(mean(runs, |run| f64::from(run.score))),
+                whole(mean(runs, |run| f64::from(run.pad_health))),
+                tenth(mean(runs, |run| run.shields as f64)),
+                tenth(mean(runs, |run| f64::from(run.downs()))),
+            ]
+        },
+    );
+
+    choices(&mut text, &sets);
+    named_seeds(&mut text, &sets);
+
+    text += "## Time with nothing to do\n\n";
+    line(
+        &mut text,
+        "The share of calm that standing crews spent with nothing to gather or repair.",
+    );
+    table(
+        &mut text,
+        &["First calm", "Later calms"],
+        &sets,
+        |_, _, runs| {
+            let idle = |calm: fn(&Run) -> &Calm| {
+                let idle: u32 = runs.iter().map(|run| calm(run).idle).sum();
+                let all: u32 = runs.iter().map(|run| calm(run).all).sum();
+                if all == 0 {
+                    "–".to_owned()
+                } else {
+                    percent(100.0 * f64::from(idle) / f64::from(all))
+                }
+            };
+            vec![idle(|run| &run.first_calm), idle(|run| &run.later_calms)]
+        },
+    );
+
+    let names: Vec<String> = (1..=most_falls)
+        .map(|fall| format!("Fall {fall}"))
+        .collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    text += "## First loss\n\n";
+    line(
+        &mut text,
+        "The share of runs in which each fall was the first to hurt a crew, hit the pad or break a shield.",
+    );
+    let columns: Vec<&str> = names.iter().copied().chain(["Never"]).collect();
+    table(&mut text, &columns, &sets, |_, _, runs| {
+        let falls = (0..most_falls as usize).map(Some).chain([None]);
+        falls
+            .map(|fall| percent(share(runs, |run| first_loss(run) == fall)))
+            .collect()
+    });
+    let mut by_fall = |title: &str, about: &str, cell: fn(&[&Run], usize) -> String| {
+        let _ = write!(text, "## {title}\n\n");
+        line(&mut text, about);
+        table(&mut text, &names, &sets, |_, _, runs| {
+            (0..most_falls as usize)
+                .map(|fall| {
+                    let reached: Vec<&Run> =
+                        runs.iter().filter(|run| run.harm.len() > fall).collect();
+                    if reached.is_empty() {
+                        "–".to_owned()
+                    } else {
+                        cell(&reached, fall)
+                    }
+                })
+                .collect()
+        });
+    };
+    by_fall(
+        "Pads lost in each fall",
+        "Of the runs that got as far as that fall.",
+        |runs, fall| {
+            let lost = |run: &&&Run| !run.survived && run.last_fall as usize == fall + 1;
+            percent(100.0 * runs.iter().filter(lost).count() as f64 / runs.len() as f64)
+        },
+    );
+    by_fall(
+        "Pad damage in each fall",
+        "The average for the runs that got that far.",
+        |runs, fall| {
+            let total: u32 = runs.iter().map(|run| run.harm[fall].pad_damage).sum();
+            tenth(f64::from(total) / runs.len() as f64)
+        },
+    );
+    by_fall(
+        "Crews down in each fall",
+        "The average for the runs that got that far.",
+        |runs, fall| {
+            let total: u32 = runs.iter().map(|run| run.harm[fall].downs).sum();
+            hundredth(f64::from(total) / runs.len() as f64)
+        },
+    );
+
+    let mut causes = |title: &str, hits: fn(&Run) -> &Causes| {
+        let _ = write!(text, "## {title}\n\n");
+        line(&mut text, "Hits in one run, by why no shield stopped them.");
+        let names = [
+            "No shield there",
+            "Broken earlier",
+            "Setting up",
+            "Broke through",
+        ];
+        table(&mut text, &names, &sets, |_, _, runs| {
+            let kinds: [fn(&Causes) -> u32; 4] = [
+                |hits| hits.no_shield,
+                |hits| hits.broken,
+                |hits| hits.setting_up,
+                |hits| hits.failed,
+            ];
+            kinds
+                .iter()
+                .map(|kind| hundredth(mean(runs, |run| f64::from(kind(hits(run))))))
+                .collect()
+        });
+    };
+    causes("Why the pad was hit", |run| &run.pad_hits);
+    causes("Why crews were hit", |run| &run.crew_hits);
+    text.truncate(text.trim_end().len());
+    text.push('\n');
+    text
+}
+
+/// The design's own rules, asked of the runs.
+fn questions(text: &mut String, sets: &[Played]) {
+    let names = ["Shipped numbers", "Changed numbers"];
+    for (name, set) in names.iter().zip(sets) {
+        if sets.len() > 1 {
+            let _ = write!(text, "### {name}\n\n");
+        }
+        for (question, yes, detail) in ask(set) {
+            let answer = if yes { "Yes" } else { "**No**" };
+            let _ = writeln!(text, "- {question} {answer}. {detail}");
+        }
+        text.push('\n');
+    }
+    let [before, after] = sets else { return };
+    text.push_str("### What the change did to the haul\n\n");
+    for ((_, name), (before, after)) in PLAYERS
+        .iter()
+        .zip(before.players.iter().zip(&after.players))
+    {
+        let gain = Difference::between(before, after, haul);
+        let _ = writeln!(text, "- {name}: {}", gain.text());
+    }
+    text.push('\n');
+}
+
+fn ask(set: &Played) -> Vec<(&'static str, bool, String)> {
+    let absent = set.of(Plan::ABSENT);
+    let lasted = share(absent, survived);
+    let unhurt = share(absent, |run| !run.harm[0].any);
+
+    let careful = set.of(Plan::CAREFUL);
+    let mut reading_pays = false;
+    let mut readings = Vec::new();
+    for reader in READERS {
+        let gain = Difference::between(careful, set.of(reader), haul);
+        let safety = Difference::between(careful, set.of(reader), survival);
+        reading_pays |= gain.is_more() && !safety.is_less();
+        readings.push(format!(
+            "\"{}\" hauls {} against always sheltering, and survives {} against {}.",
+            PLAYERS[index_of(reader)].1,
+            gain.text(),
+            percent(share(set.of(reader), survived)),
+            percent(share(careful, survived))
+        ));
+    }
+    if !reading_pays {
+        readings.push("These players read the forecast in a simple way, so this may say more about them than about the rules.".to_owned());
+    }
+
+    let best = often_best(set);
+    let often = highest(best.iter().map(|best| best.alone));
+    let hauls: Vec<f64> = set.players.iter().map(|runs| mean(runs, haul)).collect();
+    let richest = highest(hauls.iter().copied());
+    let others = hauls.iter().enumerate().filter(|(one, _)| *one != richest);
+    let next = others.map(|(_, haul)| *haul).fold(0.0, f64::max);
+    let ahead = if next > 0.0 {
+        100.0 * (hauls[richest] / next - 1.0)
+    } else {
+        0.0
+    };
+
+    let unused: Vec<&str> = CHOICES
+        .iter()
+        .zip(&set.skipping)
+        .filter(|(_, skipping)| !is_missed(set.of(Plan::EVERYTHING), skipping))
+        .map(|((name, ..), _)| *name)
+        .collect();
+
+    let runs = || set.players.iter().chain(&set.skipping).flatten();
+    let stuck = runs().filter(|run| run.stuck).count();
+    let waited = runs().filter(|run| run.longest_wait > 0).count();
+    let longest = runs().map(|run| run.longest_wait).max().unwrap_or(0);
+    vec![
+        (
+            "Does doing nothing usually lose?",
+            lasted < MOST_ABSENT_SURVIVALS,
+            format!(
+                "It survives {} of runs, and the limit is {}. It loses nothing in the first fall on {} of seeds.",
+                percent(lasted),
+                percent(MOST_ABSENT_SURVIVALS),
+                percent(unhurt)
+            ),
+        ),
+        (
+            "Does reading the forecast beat hiding from every fall?",
+            reading_pays,
+            readings.join(" "),
+        ),
+        (
+            "Is every plan sometimes the wrong one?",
+            best[often].alone <= MOST_OFTEN_BEST && ahead <= MOST_AHEAD,
+            format!(
+                "\"{}\" is best alone most often, on {} of seeds, and the limit is {}. \"{}\" has the largest haul on average, {ahead:.1}% more than the next, and the limit is {}.",
+                PLAYERS[often].1,
+                percent(best[often].alone),
+                percent(MOST_OFTEN_BEST),
+                PLAYERS[richest].1,
+                percent(MOST_AHEAD)
+            ),
+        ),
+        (
+            "Is every choice missed by a player who never makes it?",
+            unused.is_empty(),
+            if unused.is_empty() {
+                "The table of choices has the details.".to_owned()
+            } else {
+                format!(
+                    "Not missed: {}. The table of choices has the details.",
+                    unused.join(", ").to_lowercase()
+                )
+            },
+        ),
+        (
+            "Does calm always offer a way out?",
+            stuck == 0,
+            format!(
+                "In {stuck} of {} runs there was a calm in which no order could change anything. In {waited} runs there was such a wait in some phase, and the longest was {longest} seconds.",
+                runs().count()
+            ),
+        ),
+    ]
+}
+
+/// What the choices are worth to a player who makes them all.
+fn choices(text: &mut String, sets: &[Played]) {
+    text.push_str("## What each choice is worth\n\n");
+    line(
+        text,
+        "How often \"Makes every choice\" makes this one, and what changes for a player who does the same but never makes it. A choice that nobody misses may not be worth having, or this player may use it badly.",
+    );
+    text.push_str("| Choice | Times a run | Haul without it | Survives without it | Missed |\n");
+    text.push_str("| --- | ---: | ---: | ---: | --- |\n");
+    for (index, (name, times, _)) in CHOICES.iter().enumerate() {
+        let cell = |value: &dyn Fn(&[Run], &[Run]) -> String| {
+            let one = |set: &Played| value(set.of(Plan::EVERYTHING), &set.skipping[index]);
+            sets.iter().map(one).collect::<Vec<_>>().join(" → ")
+        };
+        let _ = writeln!(
+            text,
+            "| {name} | {} | {} | {} | {} |",
+            cell(&|with, _| match times {
+                Some(times) => tenth(mean(with, |run| f64::from(times(run)))),
+                None => "–".to_owned(),
+            }),
+            cell(&|with, without| Difference::between(with, without, haul).text()),
+            cell(&|with, without| format!(
+                "{}, not {}",
+                percent(share(without, survived)),
+                percent(share(with, survived))
+            )),
+            cell(&|with, without| {
+                let missed = is_missed(with, without);
+                if missed { "yes" } else { "**no**" }.to_owned()
+            }),
+        );
+    }
+    text.push('\n');
+}
+
+fn is_missed(with: &[Run], without: &[Run]) -> bool {
+    Difference::between(with, without, haul).is_less()
+        || Difference::between(with, without, survival).is_less()
+}
+
+fn named_seeds(text: &mut String, sets: &[Played]) {
+    for (index, (_, title)) in NAMED_SEEDS.iter().enumerate() {
+        let _ = write!(text, "## {title}\n\n");
+        let columns = ["Result", "Haul", "Score", "Crews down", "First loss"];
+        table(text, &columns, sets, |set, player, _| {
+            let run = &sets[set].named[index][player];
+            let result = if run.survived {
+                "survived".to_owned()
+            } else {
+                format!("lost in fall {}", run.last_fall)
+            };
+            vec![
+                result,
+                run.haul.to_string(),
+                run.score.to_string(),
+                run.downs().to_string(),
+                first_loss(run).map_or("never".to_owned(), |fall| format!("fall {}", fall + 1)),
+            ]
+        });
+    }
+}
+
+/// How often a player came first, in percent of the seeds.
+#[derive(Clone, Default)]
+struct Best {
+    alone: f64,
+    tied: f64,
+}
+
+fn often_best(set: &Played) -> Vec<Best> {
+    let seeds = set.players[0].len();
+    let one = 100.0 / seeds as f64;
+    let mut wins = vec![Best::default(); set.players.len()];
+    for seed in 0..seeds {
+        // Haul does not tell two lost runs apart.
+        let result = |runs: &Vec<Run>| runs[seed].survived.then_some(runs[seed].haul);
+        let results: Vec<Option<u32>> = set.players.iter().map(result).collect();
+        let best = results.iter().max().expect("there are players");
+        let first = results.iter().filter(|result| *result == best).count();
+        for (result, wins) in results.iter().zip(&mut wins) {
+            if result == best && first == 1 {
+                wins.alone += one;
+            } else if result == best {
+                wins.tied += one;
+            }
+        }
+    }
+    wins
+}
+
+fn highest(values: impl Iterator<Item = f64>) -> usize {
+    let highest = values
+        .enumerate()
+        .max_by(|one, other| one.1.total_cmp(&other.1));
+    highest.expect("there are players").0
+}
+
+/// How much more of something the second runs have, seed by seed. Another set of seeds would
+/// give a mean within `margin` of this one about 19 times in 20.
+struct Difference {
+    mean: f64,
+    margin: f64,
+}
+
+impl Difference {
+    fn between(before: &[Run], after: &[Run], value: fn(&Run) -> f64) -> Self {
+        let count = before.len() as f64;
+        let pairs = before.iter().zip(after);
+        let each = pairs.map(|(before, after)| value(after) - value(before));
+        let mean = each.clone().sum::<f64>() / count;
+        let spread = each.map(|one| (one - mean).powi(2)).sum::<f64>() / (count - 1.0);
+        let margin = 1.96 * (spread / count).sqrt();
+        Self { mean, margin }
+    }
+
+    fn is_more(&self) -> bool {
+        self.mean > self.margin
+    }
+
+    fn is_less(&self) -> bool {
+        self.mean < -self.margin
+    }
+
+    fn text(&self) -> String {
+        // Adding zero turns -0 into 0.
+        let mean = (self.mean * 10.0).round() / 10.0 + 0.0;
+        format!("{mean:+.1} (±{:.1})", self.margin)
+    }
+}
+
+/// The first fall that cost something, counted from 0.
+fn first_loss(run: &Run) -> Option<usize> {
+    run.harm.iter().position(|harm| harm.any)
+}
+
+fn survived(run: &Run) -> bool {
+    run.survived
+}
+
+fn survival(run: &Run) -> f64 {
+    f64::from(u8::from(run.survived))
+}
+
+fn haul(run: &Run) -> f64 {
+    f64::from(run.haul)
+}
+
+fn mean(runs: &[Run], value: impl Fn(&Run) -> f64) -> f64 {
+    runs.iter().map(value).sum::<f64>() / runs.len() as f64
+}
+
+fn share(runs: &[Run], is: impl Fn(&Run) -> bool) -> f64 {
+    mean(runs, |run| if is(run) { 100.0 } else { 0.0 })
+}
+
+fn percent(value: f64) -> String {
+    format!("{value:.0}%")
+}
+
+fn whole(value: f64) -> String {
+    format!("{value:.0}")
+}
+
+fn tenth(value: f64) -> String {
+    format!("{value:.1}")
+}
+
+fn hundredth(value: f64) -> String {
+    format!("{value:.2}")
+}
+
+fn line(text: &mut String, words: &str) {
+    text.push_str(words);
+    text.push_str("\n\n");
+}
+
+/// One row for each player. `cells` gets which set of rules, which player and the runs.
+fn table(
+    text: &mut String,
+    columns: &[&str],
+    sets: &[Played],
+    cells: impl Fn(usize, usize, &[Run]) -> Vec<String>,
+) {
+    let _ = writeln!(text, "| Player | {} |", columns.join(" | "));
+    let _ = writeln!(text, "| --- |{}", " ---: |".repeat(columns.len()));
+    for (player, (_, name)) in PLAYERS.iter().enumerate() {
+        let mut row = vec![Vec::new(); columns.len()];
+        for (set, played) in sets.iter().enumerate() {
+            for (cell, value) in row
+                .iter_mut()
+                .zip(cells(set, player, &played.players[player]))
+            {
+                cell.push(value);
+            }
+        }
+        let row: Vec<String> = row.iter().map(|cell| cell.join(" → ")).collect();
+        let _ = writeln!(text, "| {name} | {} |", row.join(" | "));
+    }
+    text.push('\n');
+}
