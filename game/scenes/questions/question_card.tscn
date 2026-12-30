@@ -50,6 +50,7 @@ mouse_filter = 2
 [node name="Answer1" type="Button" parent="Lines/QuestionBody/Answers"]
 unique_name_in_owner = true
 layout_mode = 2
+focus_neighbor_right = NodePath("../Answer2")
 custom_minimum_size = Vector2(236, 48)
 size_flags_horizontal = 3
 focus_mode = 3
@@ -58,6 +59,7 @@ autowrap_mode = 3
 [node name="Answer2" type="Button" parent="Lines/QuestionBody/Answers"]
 unique_name_in_owner = true
 layout_mode = 2
+focus_neighbor_left = NodePath("../Answer1")
 custom_minimum_size = Vector2(236, 48)
 size_flags_horizontal = 3
 focus_mode = 3

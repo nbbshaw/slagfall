@@ -93,11 +93,26 @@ func test_keys_reach_the_answers() -> void:
 	_ask(sim, {})
 	await _press_key(KEY_V)
 	_check("no question" in _text("Notice"), "the key says when there is nothing to answer")
-	_ask(sim, VOTE)
-	await _press_key(KEY_V)
-	await _press_key(KEY_DOWN)
-	await _press_key(KEY_ENTER)
-	_check(sim.command.get("answer") == "medicine_first", "arrows and Enter answer: %s" % sim.command)
+	# Wide screens hold the two answers side by side, narrow ones stack them.
+	for layout: Array in [[Vector2i(1280, 720), KEY_RIGHT], [Vector2i(400, 860), KEY_DOWN]]:
+		tree.root.size = layout[0]
+		_ask(sim, {})
+		_ask(sim, VOTE)
+		await _settle()
+		sim.command = {}
+		await _press_key(KEY_V)
+		await _press_key(layout[1])
+		await _press_key(KEY_ENTER)
+		_check(sim.command.get("answer") == "medicine_first", "arrows and Enter answer at %s: %s" % [layout[0], sim.command])
+		sim.command = {}
+		_ask(sim, {})
+		_ask(sim, VOTE)
+		await _settle()
+		await _press_key(KEY_V)
+		await _press_key(layout[1])
+		await _press_key(KEY_LEFT if layout[1] == KEY_RIGHT else KEY_UP)
+		await _press_key(KEY_ENTER)
+		_check(sim.command.get("answer") == "walls_first", "arrows go back at %s: %s" % [layout[0], sim.command])
 
 
 func test_it_fits_on_phones() -> void:
