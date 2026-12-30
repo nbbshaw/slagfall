@@ -178,6 +178,7 @@ impl Sim {
             }
             Phase::Fall => {
                 self.clock.hard_fall = false;
+                self.beacon_calls();
                 self.watch_audit();
             }
             Phase::Salvage => {

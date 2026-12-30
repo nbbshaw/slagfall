@@ -33,6 +33,7 @@ func _initialize() -> void:
 		_expect(sim.send(order), refused, "x of %s is refused" % var_to_str(wrong))
 
 	_expect(sim.building_spot("shed", 5, 6), {}, "there is nothing to build while buildings are off")
+	_expect(sim.beacon_spot(5, 6), {}, "there is nothing to preview while beacons are off")
 
 	var types := []
 	for event: Dictionary in sim.advance(1500):

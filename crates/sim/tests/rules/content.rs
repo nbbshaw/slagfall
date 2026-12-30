@@ -47,6 +47,12 @@ fn bad_content_is_named_in_the_error() {
             "blast_damage_per_size",
         ),
         (
+            "beacon",
+            "false,\n  \"metal_cost\": 40",
+            "true, \"metal_cost\": 0",
+            "metal_cost",
+        ),
+        (
             "questions",
             "false,",
             "true, \"extra\": 1,",

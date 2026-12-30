@@ -20,8 +20,8 @@ use crate::point::Point;
 use crate::sim::on_map;
 use crate::weather::Weather;
 use crate::{
-    Rules, Sim, buildings, clock, crews, falls, pad, people, questions, salvage, scouting, shields,
-    stages, weather,
+    Rules, Sim, beacon, buildings, clock, crews, falls, pad, people, questions, salvage, scouting,
+    shields, stages, weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -117,6 +117,7 @@ impl Sim {
             stages,
             buildings,
             people,
+            beacon,
             weather: weather_state,
             questions,
             events: _,
@@ -170,6 +171,9 @@ impl Sim {
         if let Some(state) = people {
             write(&mut out, "people", people::VERSION, &rules.people, state);
         }
+        if let Some(beacon) = beacon {
+            write(&mut out, "beacon", beacon::VERSION, &rules.beacon, beacon);
+        }
         if questions.is_some() {
             write(
                 &mut out,
@@ -214,6 +218,7 @@ impl Sim {
             (None, None)
         };
         let (people_rules, people) = read_if_there(&mut saved, "people", people::VERSION)?.unzip();
+        let (beacon_rules, beacon) = read_if_there(&mut saved, "beacon", beacon::VERSION)?.unzip();
         let (question_rules, questions) = if saved.contains_key("questions") {
             read(&mut saved, "questions", questions::VERSION)?
         } else {
@@ -247,6 +252,7 @@ impl Sim {
                 stages: stage_rules,
                 buildings: building_rules,
                 people: people_rules,
+                beacon: beacon_rules,
                 weather: weather_rules,
                 questions: question_rules,
             },
@@ -263,6 +269,7 @@ impl Sim {
             stages,
             buildings,
             people,
+            beacon,
             weather,
             questions,
             events: Vec::new(),
@@ -287,6 +294,7 @@ impl Sim {
         self.check_saved_questions()?;
         self.check_saved_crews()?;
         self.check_saved_people()?;
+        self.check_saved_beacon()?;
         self.check_saved_scouting()?;
         self.check_saved_stages()?;
         self.check_saved_weather()
