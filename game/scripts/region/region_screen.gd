@@ -76,12 +76,11 @@ func cover(on: bool) -> void:
 ## Offers to go on with the saved run, or says why that is not possible.
 func look_for_save() -> void:
 	var problem := _sim.check_save()
-	var can_continue := problem.is_empty()
-	_hud.setup.offer_continue(can_continue)
+	_hud.setup.offer_continue(problem.is_empty())
 	if not _sim.is_running():
-		_hud.status.show_status(tr("screen.start.or_continue" if can_continue else "screen.start.begin"))
-	if problem not in ["", "no_save"]:
-		_hud.notice.show_notice(tr("screen.save." + problem))
+		# This line stays, unlike a notice, so that nobody is left wondering where their run went.
+		_hud.status.show_status(tr({"": "screen.start.or_continue", "no_save": "screen.start.begin"}
+				.get(problem, "screen.save." + problem)))
 
 
 ## Goes on with the saved run. The setup panel uses it, and any screen that offers the same.

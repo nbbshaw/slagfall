@@ -28,9 +28,8 @@ const MAX_CATCH_UP := 0.25
 ## A crash loses at most this many seconds of play.
 const SAVE_EVERY := 10.0
 
-## Whether runs are saved, and Continue is offered. Off for the first round of playtests,
-## so that every tester starts the same way.
-static var saves_runs := false
+## Whether runs are saved, and Continue is offered.
+static var saves_runs := true
 
 var paused := true
 var speed := 1

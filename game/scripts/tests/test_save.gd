@@ -2,16 +2,6 @@ extends "screen_test.gd"
 ## Saving a run by itself, and going on with it.
 
 
-func open_game() -> void:
-	SimLink.saves_runs = true
-	await super()
-
-
-func close_game() -> void:
-	await super()
-	SimLink.saves_runs = false
-
-
 func test_switched_off() -> void:
 	_new_paused_run()
 	_sim.save()
@@ -105,7 +95,7 @@ func test_save_that_cannot_open() -> void:
 		FakeSim.saved[SAVE_PATH] = reason
 		await _reopen()
 		_check(not _control("Continue").visible, "a save that is %s is not offered" % reason)
-		_check("can't be opened" in _text("Notice") and _control("NoticePanel").visible, "the player is told why")
+		_check(tr("screen.save." + reason) == _text("Status"), "the player is told why, for as long as it takes")
 		_check(FakeSim.saved.get(SAVE_PATH) == reason, "the file stays")
 	await _tap(_centre("Start"))
 	_check(_sim.is_running(), "a new run starts at once")
