@@ -107,20 +107,37 @@ func _pile(pile: Dictionary, snapshot: Dictionary, steps_per_second: int) -> Str
 func _danger(snapshot: Dictionary, kind: String, thing: Dictionary, size: int) -> String:
 	if kind in ["zone", "pile"] or (kind == "crew" and CrewShape.is_sheltered(thing)):
 		return ""
+	# The largest slag that a shield may have to keep away.
+	var covered := 0
 	for zone: Dictionary in snapshot.zones:
 		# A shield is hit by what comes down on it, and other things by the blast.
 		var reach: int = zone.radius + (thing.radius if kind == "shield" else zone.blast_radius + size)
 		if _distance(zone, thing) <= reach:
-			if kind != "shield" and _is_covered(snapshot, thing):
-				return tr("accessibility.danger.covered")
-			return tr("accessibility.danger." + kind)
-	return ""
+			if kind == "shield" or _cover_health(snapshot, thing) == 0:
+				return tr("accessibility.danger." + kind)
+			covered = maxi(covered, zone.likely_size)
+	return _cover(snapshot, thing, covered) if covered > 0 else ""
 
 
-func _is_covered(snapshot: Dictionary, thing: Dictionary) -> bool:
-	return snapshot.shields.any(func(shield: Dictionary) -> bool:
-		return (shield.health > 0 and shield.ready_at_step <= snapshot.step
-				and _distance(shield, thing) <= shield.radius))
+## Says that a shield covers this, and what slag of this size would cost the shield.
+func _cover(snapshot: Dictionary, thing: Dictionary, size: int) -> String:
+	var damage: int = snapshot.get("damage_per_size", {}).get("shield_by_blast", 0) * size
+	if damage == 0:
+		return tr("accessibility.danger.covered")
+	var health := _cover_health(snapshot, thing)
+	if damage >= health:
+		return tr("accessibility.danger.covered_but_weak").format({"health": health})
+	return tr("accessibility.danger.covered_at_a_cost").format({"damage": damage})
+
+
+## The health of the strongest working shield over this, which is the one that has to stop a
+## blast, or 0 when there is none.
+func _cover_health(snapshot: Dictionary, thing: Dictionary) -> int:
+	var most := 0
+	for shield: Dictionary in snapshot.shields:
+		if shield.ready_at_step <= snapshot.step and _distance(shield, thing) <= shield.radius:
+			most = maxi(most, shield.health)
+	return most
 
 
 func _distance(from: Dictionary, to: Dictionary) -> float:

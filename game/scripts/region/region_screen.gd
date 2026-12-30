@@ -59,6 +59,7 @@ func _ready() -> void:
 	_orders.command_given.connect(_on_command_given)
 	_orders.choice_changed.connect(_on_choice_changed)
 	_orders.notice_wanted.connect(_hud.notice.show_notice)
+	_orders.notice_outdated.connect(_hud.notice.take_back)
 	_play_log.watch(_sim, _camera)
 	_story.opening = _hud.status.story_opening
 	_story.above_report = _hud.report.story_above
@@ -277,10 +278,17 @@ func _on_phase_started(event: Dictionary) -> void:
 		"warning":
 			_report.start_fall(event.fall)
 			_hud.report.hide()
-			_hud.notice.show_notice(tr("screen.warning"))
+			if AccessOptions.pause_at_warning:
+				_sim.set_paused(true)
+				_hud.notice.show_notice(tr("accessibility.paused.warning"))
+			else:
+				_hud.notice.show_notice(tr("screen.warning"))
 		"salvage":
 			_hud.report.show_report(_report.title(), _report.text(), false)
 			_hud.targets.show_message(_report.title())
+			if AccessOptions.pause_at_report:
+				_sim.set_paused(true)
+				_hud.notice.show_notice(tr("accessibility.paused.report"))
 
 
 func _on_run_ended(event: Dictionary) -> void:

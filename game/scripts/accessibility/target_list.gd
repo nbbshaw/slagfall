@@ -9,7 +9,7 @@ signal closed
 signal place_moved(x: int, y: int)
 
 ## On screens smaller than this, at the normal text size, the list takes the whole screen.
-const SIDE_BY_SIDE := Vector2(1100, 480)
+const SIDE_BY_SIDE := Vector2(1140, 480)
 const WIDTH := 340.0
 ## How far one press moves the place for an order on open ground.
 const PLACE_STEP := 10 * int(Ground.UNITS_PER_METRE)
