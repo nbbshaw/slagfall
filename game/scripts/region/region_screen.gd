@@ -9,6 +9,7 @@ extends Node3D
 @onready var _region: RegionView = $RegionView
 @onready var _hud: Hud = $Hud
 @onready var _play_log: PlayLog = $PlayLog
+@onready var _sound: GameSound = $GameSound
 
 var _report := FallReport.new()
 var _crew_names := {}
@@ -68,6 +69,7 @@ func _on_started(_run_seed: int) -> void:
 	var pad: Dictionary = _sim.snapshot().pad
 	_camera.go_to(Ground.to_world(pad.x, pad.y))
 	_region.clear()
+	_sound.clear()
 	_orders.clear()
 	_hud.show_new_run()
 
@@ -126,6 +128,7 @@ func _show_snapshot() -> void:
 	_orders.steps_per_second = _sim.steps_per_second()
 	_orders.update(snapshot)
 	_region.show_snapshot(snapshot, _sim.steps_per_second())
+	_sound.follow(snapshot)
 	_hud.show_snapshot(snapshot, _sim.steps_per_second())
 	_on_choice_changed()
 
@@ -138,6 +141,7 @@ func _on_choice_changed() -> void:
 
 func _on_event(event: Dictionary) -> void:
 	_region.show_event(event)
+	_sound.play_event(event)
 	_report.add(event, _crew_names)
 	match event.type:
 		"order_refused":
