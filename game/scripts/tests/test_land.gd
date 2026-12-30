@@ -17,6 +17,8 @@ func test_mesh() -> void:
 	var ground: Ground = screen.get_node("Ground")
 	_check(ground.mesh == _land.mesh and ground.global_position == Vector3.ZERO, "the land starts at the region's corner")
 	_check(ground.material_override is LandMaterial, "the land uses the ground materials")
+	var risk: Texture2D = (ground.material_override as LandMaterial).get_shader_parameter("fall_risk_map")
+	_check(risk != null and risk.get_image().get_data() == sim.region().fall_risk, "sheltered ground is marked")
 	_check(ground.size_in_metres() == Vector2(256, 256), "the land is as large as the flat map")
 
 	var arrays := _land.mesh.surface_get_arrays(0)
