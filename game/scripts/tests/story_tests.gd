@@ -119,6 +119,13 @@ func _test_no_repeats() -> void:
 	lines.start_run()
 	_check(lines.pick([_moment("a")], 3).key == "x", "and again in the next run")
 
+	lines = StoryLines.new({"pools": [_pool("a", 1, ["x"]).merged({"rest_falls": 2}), _pool("b", 2, ["y"])]})
+	var said := range(2, 9).map(func(fall: int) -> String:
+		return lines.pick([_moment("a"), _moment("b")], fall).get("key", ""))
+	_check(said == ["x", "", "", "x", "", "", "x"], "a line can rest for two falls, and nothing fills the gap: %s" % [said])
+	lines.start_run()
+	_check(not lines.pick([_moment("a")], 2).is_empty(), "a new run ends the rest")
+
 
 func _test_blanks_and_ties() -> void:
 	var seconds := "tally.pad_damaged.setting_up.1"

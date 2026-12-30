@@ -11,7 +11,8 @@ var enabled := false
 var _pools: Array = []
 ## The lines already said from each pool, newest last. Starts again once all have been said.
 var _said: Dictionary[int, Array] = {}
-var _used_this_run: Dictionary[int, bool] = {}
+## The fall in which each pool last spoke in this run.
+var _spoke_in: Dictionary[int, int] = {}
 var _random := RandomNumberGenerator.new()
 var _blank := RegEx.create_from_string("\\{(\\w+)\\}")
 
@@ -37,11 +38,14 @@ static func load_words(folder := "res://text") -> void:
 
 
 func start_run() -> void:
-	_used_this_run.clear()
+	_spoke_in.clear()
 
 
 ## Picks a line for the most important of `moments`, which has the lowest rank. A tie goes
 ## to the first in the file. Returns its `key` and `blanks`, or nothing when no line fits.
+##
+## A pool with `rest_falls` stays silent for that many falls after it speaks. Nothing less
+## important takes its place, so that a player is not told something in every fall.
 func pick(moments: Array[Dictionary], fall: int) -> Dictionary:
 	var best := -1
 	var best_moment := {}
@@ -50,7 +54,7 @@ func pick(moments: Array[Dictionary], fall: int) -> Dictionary:
 		var pool: Dictionary = _pools[index]
 		if best >= 0 and pool.rank >= _pools[best].rank:
 			continue
-		if index in _used_this_run or fall < pool.get("from_fall", 1):
+		if (pool.get("once_per_run", false) and index in _spoke_in) or fall < pool.get("from_fall", 1):
 			continue
 		for moment in moments:
 			if not _fits(pool, moment):
@@ -63,8 +67,10 @@ func pick(moments: Array[Dictionary], fall: int) -> Dictionary:
 				break
 	if best < 0:
 		return {}
-	if _pools[best].get("once_per_run", false):
-		_used_this_run[best] = true
+	var rest: int = _pools[best].get("rest_falls", 0)
+	if rest > 0 and best in _spoke_in and fall - _spoke_in[best] <= rest:
+		return {}
+	_spoke_in[best] = fall
 	return {"key": _next_line(best, best_lines), "blanks": best_moment.blanks}
 
 

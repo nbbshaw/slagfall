@@ -135,6 +135,7 @@
    },
    "rank": 4,
    "once_per_run": false,
+   "rest_falls": 2,
    "lines": [
     "tally.slag_cooled.most.1"
    ]
