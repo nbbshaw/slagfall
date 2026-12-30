@@ -2,7 +2,8 @@ class_name RegionView
 extends Node3D
 ## Draws the simulation's snapshot and events in plain shapes. Decides nothing.
 
-const PAD_MODEL := preload("res://art/crews/landing_pad_low.glb")
+## Loaded when first drawn, so that it takes no memory while Looks.models is off.
+const PAD_MODEL := "res://art/crews/landing_pad_low.glb"
 ## How far the pad model reaches from its middle, in metres.
 const PAD_MODEL_RADIUS := 10.0
 const ZONE_SHADER := preload("res://scenes/region/zone.gdshader")
@@ -172,7 +173,7 @@ func _show_pad(pad: Dictionary) -> void:
 
 func _new_pad(radius: float) -> Node3D:
 	if Looks.models:
-		var model: Node3D = PAD_MODEL.instantiate()
+		var model: Node3D = (load(PAD_MODEL) as PackedScene).instantiate()
 		model.scale = Vector3(radius / PAD_MODEL_RADIUS, 1.0, radius / PAD_MODEL_RADIUS)
 		return model
 	var slab := CylinderMesh.new()

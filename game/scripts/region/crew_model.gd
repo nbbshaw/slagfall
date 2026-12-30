@@ -2,15 +2,16 @@ class_name CrewModel
 extends Node3D
 ## The finished look of one crew: standing and turned the way it walks, or flat on its back.
 
-const STANDING := preload("res://art/crews/crew.glb")
-const DOWN := preload("res://art/crews/crew_down.glb")
+## Loaded when first drawn, so that they take no memory while Looks.models is off.
+const STANDING := "res://art/crews/crew.glb"
+const DOWN := "res://art/crews/crew_down.glb"
 ## Larger than life, to be as tall as the plain shape: 6 metres instead of 1.8.
 const SCALE := 6.0 / 1.8
 ## Radians a second.
 const TURN_SPEED := 8.0
 
-var _standing: Node3D = STANDING.instantiate()
-var _down: Node3D = DOWN.instantiate()
+var _standing: Node3D = (load(STANDING) as PackedScene).instantiate()
+var _down: Node3D = (load(DOWN) as PackedScene).instantiate()
 var _heading := 0.0
 
 
