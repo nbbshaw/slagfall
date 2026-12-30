@@ -45,8 +45,8 @@ check_update() {
   [ -n "$before" ] || { echo "The game kept no files, so this check proves nothing."; exit 1; }
   timeout 120 "$adb" install -r "$apk"
   after="$("$adb" shell "cd $files && find . -type f | sort | xargs md5sum")"
-  echo "Files after the update:"
-  echo "$after"
+  echo "The game's files after the update, without its shader cache:"
+  grep -v shader_cache <<< "$after" || true
   [ "$before" = "$after" ] || { echo "The update changed the player's files. Before it:"; echo "$before"; exit 1; }
 }
 
