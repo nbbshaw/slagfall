@@ -9,6 +9,8 @@ The game shows one screen at a time. `game/scenes/main.tscn` only switches betwe
 | The planet as a globe, and the zoom into a region. Nothing opens it before milestone 3 | `game/scenes/globe/`, `game/scripts/globe/` |
 | What every screen shares: theme, safe area, text size, motion | `game/scenes/ui/`, `game/scripts/ui/` |
 | The main menu, settings, credits and the question before leaving a run | `game/scenes/menu/`, `game/scripts/menu/` |
+| Placing, repairing and removing buildings. A new kind needs its name in `game/text/buildings.csv`, as `buildings.kind.<kind>` | `game/scenes/buildings/`, `game/scripts/buildings/` |
+| What everything that is put on the map shares: the preview, the second tap, the row of words | `game/scripts/placing/` |
 | Hints for new players | `game/scenes/hints/`, `game/scripts/hints/` |
 | Playing by keyboard, changing keys | `game/scenes/keys/`, `game/scripts/keys/` |
 | Words | `game/text/` |
@@ -44,6 +46,8 @@ A feature is one kind of thing that a region can hold, such as buildings or scou
 8. Draw with `Ground.to_world`, `MapLabel` and `Palette`. Ask `FlashLimit.allow()` before anything that brightens and fades, and heed `Motion.reduced`. Do nothing in every frame while the run is paused.
 9. Put words in a CSV file of your own. It can also hold keys that the screen looks up by name: `screen.refused.<reason>`, `screen.crew.task.<task>`, `screen.crew.finished.<reason>`, `accessibility.crew.<task>`, and `screen.report.<outcome>` for the title when a run ends.
 10. Every new event needs a sound in `game/audio/game_sound.gd`.
+
+Whoever writes a feature writes its screens too, unless it says otherwise here. A feature may change how a crew or a shield looks, in `crew_shape.gd` and `shield_shape.gd`, in few lines. The interface lead writes the screens for the length of calms and for fetching hurt crews.
 
 If a feature needs more from the screen than this, ask the interface lead, so that the next one can use it too.
 

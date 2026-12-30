@@ -12,6 +12,15 @@ signal cancel_pressed
 
 ## Wide enough for a crew's name at the normal text size.
 const CREW_WIDTH := 104.0
+## Below this width or height, in layout units, a feature's panel can take the place of the crews.
+const SMALL_SCREEN := 480.0
+
+## While true, the crews make room for a feature's panel on a small screen, so that the map
+## does not have to. Cancel brings them back.
+var crews_make_room := false:
+	set(on):
+		crews_make_room = on
+		_fit_crews()
 
 @onready var _crews: Container = %Crews
 @onready var _actions: Container = %Actions
@@ -31,6 +40,7 @@ func _ready() -> void:
 	_build_shield.pressed.connect(build_shield_pressed.emit)
 	_cancel.pressed.connect(cancel_pressed.emit)
 	add_to_group(TextSize.GROUP)
+	get_viewport().size_changed.connect(_fit_crews)
 
 
 ## Puts a feature's panel above the orders, below the crews.
@@ -43,6 +53,11 @@ func add_panel(panel: Control) -> void:
 func add_button(button: Button) -> void:
 	_actions.add_child(button)
 	_actions.move_child(button, _cancel.get_index())
+
+
+func _fit_crews() -> void:
+	var screen := get_viewport_rect().size
+	_crews.visible = not (crews_make_room and minf(screen.x, screen.y) < SMALL_SCREEN)
 
 
 func fit_text() -> void:
