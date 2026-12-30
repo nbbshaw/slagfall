@@ -16,6 +16,7 @@ var settings: SettingsScreen
 
 func _ready() -> void:
 	SoundSection.apply_saved(get_tree())
+	KeyPanel.apply_saved(get_tree())
 	show_screen(FIRST)
 
 

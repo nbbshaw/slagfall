@@ -9,6 +9,7 @@ The game shows one screen at a time. `game/scenes/main.tscn` only switches betwe
 | The planet as a globe, and the zoom into a region. Nothing opens it before milestone 3 | `game/scenes/globe/`, `game/scripts/globe/` |
 | What every screen shares: theme, safe area, text size, motion | `game/scenes/ui/`, `game/scripts/ui/` |
 | The settings screen and its Sound section | `game/scenes/menu/`, `game/scripts/menu/` |
+| Playing by keyboard, changing keys | `game/scenes/keys/`, `game/scripts/keys/` |
 | Words | `game/text/` |
 | Tests | `game/scripts/tests/` |
 
@@ -66,7 +67,7 @@ The first import of a fresh copy prints "Cannot open file" for each translation,
 - Text sizes are in `theme.tres`. Use a type such as `SmallLabel` or `TitleLabel` instead of a size of your own. `TextSize.apply` changes all of them at once.
 - Players can double the text size, so nothing may rely on text staying short. Put buttons in a `WrapRow`, which wraps when the screen is too narrow. Put panels that can grow in a `FitScroll`, which scrolls only when they do not fit. Use `TextSize.wrap` for a label that is one line at the normal size. `test_large_text.gd` checks the region screen at 130% and 200% on phone sizes.
 - Buttons are at least 48 by 48, and use the focus mode "Accessibility" so that a screen reader can reach them.
-- Keys are actions in the project settings, such as `pause` or `map_left`. Never read a key directly.
+- Keys are actions in the project settings, such as `pause` or `map_left`. Never read a key directly. For a new action, add it there and name it in `keys.csv` as `keys.action.<name>`. The key settings then list it by themselves. On the region screen, `region_keys.gd` answers it.
 - Ask `Motion.reduced` before anything moves, spreads or flashes.
 - Ask `FlashLimit.allow()` before anything brightens and fades. Say the same thing in words when it says no.
 - Ask `Looks.models` before drawing a finished model or effect. While it is off, the map keeps its plain shapes.

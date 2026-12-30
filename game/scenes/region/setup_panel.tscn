@@ -23,21 +23,21 @@ max_length = 18
 unique_name_in_owner = true
 layout_mode = 2
 custom_minimum_size = Vector2(72, 48)
-focus_mode = 3
+focus_mode = 2
 text = "screen.setup.start"
 
 [node name="Check" type="Button" parent="."]
 unique_name_in_owner = true
 layout_mode = 2
 custom_minimum_size = Vector2(56, 48)
-focus_mode = 3
+focus_mode = 2
 text = "screen.setup.check"
 
 [node name="CopyLog" type="Button" parent="."]
 unique_name_in_owner = true
 layout_mode = 2
 custom_minimum_size = Vector2(56, 48)
-focus_mode = 3
+focus_mode = 2
 text = "screen.setup.copy_log"
 
 [node name="FrameMeter" type="Label" parent="."]

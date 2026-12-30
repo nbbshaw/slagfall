@@ -3,10 +3,13 @@ extends Camera3D
 ## Moves over the map by touch, mouse or keyboard, and reports taps on the ground.
 ##
 ## Touch: drag to move, pinch to zoom, tap to choose.
-## Mouse: drag with any button to move, wheel to zoom, left click to choose.
+## Mouse: drag with any button to move, wheel to zoom, left click to choose, right click
+## to let go of what is chosen.
 ## Keyboard: the map_ actions in the project settings, such as arrows or WASD to move.
 
 signal ground_tapped(point: Vector3)
+## A right click asks to drop whatever is chosen.
+signal let_go
 
 const MOUSE := -1
 const PITCH := deg_to_rad(-55.0)
@@ -74,7 +77,7 @@ func zoom_at(screen: Vector2, factor: float) -> void:
 
 
 func _process(delta: float) -> void:
-	if get_viewport().gui_get_focus_owner() is LineEdit:
+	if _keys_are_busy():
 		return
 	var move := Vector2(
 		Input.get_action_raw_strength(&"map_right") - Input.get_action_raw_strength(&"map_left"),
@@ -119,7 +122,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE:
 				if MOUSE not in _pointers:
 					_mouse_button = event.button_index
-					_press(MOUSE, event.position, _mouse_button == MOUSE_BUTTON_LEFT)
+					_press(MOUSE, event.position, _mouse_button != MOUSE_BUTTON_MIDDLE)
 	elif event is InputEventMagnifyGesture:
 		zoom_at(event.position, 1.0 / event.factor)
 
@@ -140,7 +143,10 @@ func _press(index: int, at: Vector2, can_tap: bool) -> void:
 func _release(index: int, at: Vector2, canceled: bool) -> void:
 	if _pointers.erase(index) and _can_tap and not canceled:
 		_can_tap = false
-		ground_tapped.emit(ground_at(at))
+		if index == MOUSE and _mouse_button == MOUSE_BUTTON_RIGHT:
+			let_go.emit()
+		else:
+			ground_tapped.emit(ground_at(at))
 
 
 func _drag(index: int, to: Vector2) -> void:
@@ -186,6 +192,14 @@ func _height_to_clear_hills() -> float:
 	var behind := _target.z + _distance * cos(PITCH)
 	var hills := maxf(Ground.land.cover_at(_target.x, _target.z), Ground.land.cover_at(_target.x, behind))
 	return maxf(hills - room, 0.0)
+
+
+## Whether keys go to a control, such as the seed box or a button reached with Tab. A
+## screen reader always keeps one in focus, so then only typing counts.
+func _keys_are_busy() -> bool:
+	var focused := get_viewport().gui_get_focus_owner()
+	return focused is LineEdit or (
+			focused != null and DisplayServer.accessibility_screen_reader_active() != 1)
 
 
 func _is_emulated(event: InputEvent) -> bool:

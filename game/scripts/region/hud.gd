@@ -9,8 +9,6 @@ signal speed_pressed(speed: int)
 ## Setting up a run has taken the place of the order buttons.
 signal setup_opened
 
-const SPEED_ACTIONS: Dictionary[StringName, int] = {&"speed_1": 1, &"speed_2": 2, &"speed_4": 4}
-
 @onready var status: StatusPanel = %StatusPanel
 @onready var report: ReportPanel = %ReportPanel
 @onready var orders: OrderBar = %OrderBar
@@ -58,17 +56,6 @@ func show_pace(running: bool, paused: bool, speed: int) -> void:
 	status.hold_notice(running and paused)
 	setup.show_running(running)
 	pace.show_pace(running and paused, speed)
-
-
-func _unhandled_key_input(event: InputEvent) -> void:
-	if event.is_action_pressed(&"cancel"):
-		cancel_pressed.emit()
-	elif event.is_action_pressed(&"pause"):
-		pause_pressed.emit()
-	else:
-		for action in SPEED_ACTIONS:
-			if event.is_action_pressed(action):
-				speed_pressed.emit(SPEED_ACTIONS[action])
 
 
 ## With large text the panels at the top can be taller than their space. What just came
