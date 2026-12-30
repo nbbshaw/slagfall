@@ -60,3 +60,21 @@ accessibility.list.west,,10 metres west,Button. Moves the place for an order.
 accessibility.list.east,,10 metres east,Button. Moves the place for an order.
 accessibility.list.let_go,,That crew is no longer chosen.,Shown when the player chooses a crew that was already chosen.
 accessibility.list.other_orders,,"Close the list for the buttons to shelter, repair, treat a crew or build a shield.",Added when the player chooses a crew while the list hides those buttons.
+accessibility.setting.title,,Accessibility,Heading in the settings.
+accessibility.setting.text_size,,Text size,Above a row of buttons such as 130%.
+accessibility.setting.percent,,{percent}%,Button with a text size.
+accessibility.setting.text_size_is,,Text size {percent}%,Read out by a screen reader for the button with a text size.
+accessibility.setting.less_motion,,Less movement and flashing,Switch. A screen reader reads this and says itself whether it is on.
+accessibility.setting.less_motion.on,,Less movement and flashing: on,Switch.
+accessibility.setting.less_motion.off,,Less movement and flashing: off,Switch.
+accessibility.setting.pause_at_warning,,Pause when a warning starts,Switch. A screen reader reads this and says itself whether it is on.
+accessibility.setting.pause_at_warning.on,,Pause when a warning starts: on,Switch.
+accessibility.setting.pause_at_warning.off,,Pause when a warning starts: off,Switch.
+accessibility.setting.pause_at_report,,Pause when a report opens,Switch. A screen reader reads this and says itself whether it is on.
+accessibility.setting.pause_at_report.on,,Pause when a report opens: on,Switch.
+accessibility.setting.pause_at_report.off,,Pause when a report opens: off,Switch.
+accessibility.setting.map_list,,Show a list of everything on the map,Switch. A screen reader reads this and says itself whether it is on.
+accessibility.setting.map_list.on,,Show a list of everything on the map: on,Switch.
+accessibility.setting.map_list.off,,Show a list of everything on the map: off,Switch.
+accessibility.paused.warning,,"Paused, because a warning has started. Slag will land in the striped rings, and usually hurts crews up to the dashed ones. Press Resume to go on.",
+accessibility.paused.report,,"Paused, so that you can read the report. Press Resume to go on.",

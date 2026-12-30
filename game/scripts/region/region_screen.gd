@@ -238,10 +238,17 @@ func _on_phase_started(event: Dictionary) -> void:
 		"warning":
 			_report.start_fall(event.fall)
 			_hud.report.hide()
-			_hud.notice.show_notice(tr("screen.warning"))
+			if AccessOptions.pause_at_warning:
+				_sim.set_paused(true)
+				_hud.notice.show_notice(tr("accessibility.paused.warning"))
+			else:
+				_hud.notice.show_notice(tr("screen.warning"))
 		"salvage":
 			_hud.report.show_report(_report.title(), _report.text(), false)
 			_hud.targets.show_message(_report.title())
+			if AccessOptions.pause_at_report:
+				_sim.set_paused(true)
+				_hud.notice.show_notice(tr("accessibility.paused.report"))
 
 
 func _on_run_ended(event: Dictionary) -> void:

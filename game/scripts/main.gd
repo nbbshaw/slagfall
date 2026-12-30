@@ -22,6 +22,7 @@ var _menu_music: ThemeMusic
 
 func _ready() -> void:
 	SoundSection.apply_saved(get_tree())
+	AccessibilitySection.apply_saved(get_tree())
 	show_screen(&"menu" if with_menu else &"region")
 
 
