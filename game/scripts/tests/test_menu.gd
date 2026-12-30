@@ -25,8 +25,8 @@ func test_menu_is_off_for_playtests() -> void:
 	var plain: Main = load("res://scenes/main.tscn").instantiate()
 	tree.root.add_child(plain)
 	_check(plain.screen is RegionScreen, "with the menu off, the game starts on the region screen")
-	for button: String in ["Settings", "Menu"]:
-		_check(not plain.screen.find_child(button, true, false).visible, "there is no %s button" % button)
+	_check(not plain.screen.find_child("Menu", true, false).visible, "there is no Menu button")
+	_check(plain.screen.find_child("Settings", true, false).visible, "the settings can be reached without the menu")
 	plain.free()
 	Main.with_menu = true
 

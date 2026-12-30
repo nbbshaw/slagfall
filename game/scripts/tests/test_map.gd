@@ -76,3 +76,23 @@ func test_flashes() -> void:
 	FlashLimit.reset()
 	_sim.event_received.emit({"type": "slag_landed", "step": 1, "zone": 9, "x": 4000, "y": 4000, "size": 3})
 	_check(flashes.get_child_count() - before == 4, "a later landing is bright again")
+
+
+func test_labels_do_not_cover_each_other() -> void:
+	var sim := _new_paused_run()
+	sim.state.shields[0].y = 8192
+	for id in [1, 2, 3]:
+		sim.state.zones.append({"zone": id, "x": 8192, "y": 8300, "radius": 500, "likely_size": id, "blast_radius": 900})
+	_sim.advanced.emit(sim.steps)
+	await tree.process_frame
+	await tree.process_frame
+	var labels: Array = [view._pad_label, view._shields[1].label]
+	labels += view._zones.values().map(func(zone: Node) -> Node: return zone.get_child(0))
+	var places: Array[float] = []
+	for label: MapLabel in labels:
+		var units := label._screen_units(_camera)
+		var at := _camera.unproject_position(label.global_position).y - label.offset.y * units
+		_check(places.all(func(other: float) -> bool: return absf(other - at) >= label.font_size_on_map().y * units - 1.0),
+				"%s has a line of its own" % label.text)
+		places.append(at)
+	_check(labels.size() == 5, "all five labels are there")

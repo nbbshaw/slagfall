@@ -9,8 +9,9 @@ var ring := LandMarking.ring(3.0, 3.8, Palette.LAMP)
 ## In metres.
 var radius := 0.0
 
+var label := MapLabel.new("", 12.0)
+
 var _dome: MeshInstance3D
-var _label := MapLabel.new("", 12.0)
 
 
 func _init(shield: Dictionary) -> void:
@@ -38,8 +39,8 @@ func _init(shield: Dictionary) -> void:
 	ring.position.y = HEIGHT
 	add_child(ring)
 	# Each a line higher, so that two shields side by side can both be read.
-	_label.offset.y = 70.0 * ((shield.id - 1) % 3)
-	add_child(_label)
+	label.home.y = 70.0 * ((shield.id - 1) % 3)
+	add_child(label)
 
 
 func update(shield: Dictionary, step: int, steps_per_second: int) -> void:
@@ -47,9 +48,9 @@ func update(shield: Dictionary, step: int, steps_per_second: int) -> void:
 	var steps_to_ready: int = shield.ready_at_step - step
 	_dome.visible = shield.health > 0 and steps_to_ready <= 0
 	if shield.health == 0:
-		_label.text = tr("screen.map.broken")
+		label.text = tr("screen.map.broken")
 	elif steps_to_ready > 0:
-		_label.text = tr("screen.map.ready_in").format(
+		label.text = tr("screen.map.ready_in").format(
 				{"seconds": ceili(float(steps_to_ready) / steps_per_second)})
 	else:
-		_label.text = "%d/%d" % [shield.health, shield.max_health]
+		label.text = "%d/%d" % [shield.health, shield.max_health]
