@@ -10,6 +10,8 @@ signal copy_log_pressed
 signal menu_pressed
 ## Start was pressed once while that would end a run or replace a saved one, and waits to be pressed again.
 signal restart_asked
+## Restart no longer waits for a second press.
+signal restart_dropped
 
 ## How long Restart waits for the second press, in seconds.
 const ASK_TIME := 5.0
@@ -92,6 +94,7 @@ func press_start_button() -> void:
 
 func _stop_asking() -> void:
 	_ask_timer.stop()
+	restart_dropped.emit()
 	if is_node_ready():
 		_name_start_button()
 

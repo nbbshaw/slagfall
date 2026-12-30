@@ -1,0 +1,332 @@
+extends "screen_test.gd"
+## Hints for new players: when each comes, when it stops for good, and that they are off.
+
+const PARTS: Array[String] = ["gather", "shelter", "hot_slag", "repair", "new_shield", "treat", "speed"]
+
+var _fake: FakeSim
+var _hints: Hints
+
+
+## The game starts with hints off, as it ships.
+func test_off() -> void:
+	_check(not Hints.enabled, "hints are switched off")
+	_new_paused_run()
+	await _wait(6.0)
+	_check(not _control("HintPanel").visible and orders.chosen_crew() == 0, "nothing helps while hints are off")
+	_sim.send({"type": "move_crew", "crew": 1, "x": 0, "y": 0})
+	_check(not PARTS.any(Lessons.knows), "and nothing is remembered")
+	_main.open_settings()
+	_check(_main.settings.find_child("ShowHints", true, false) == null, "the settings do not offer them")
+	_main._close_settings()
+
+
+func test_first_order() -> void:
+	Hints.enabled = true
+	_hints = screen.get_node("Hints")
+	_hints.watch(_sim, orders, hud)
+	_begin_run(false)
+	# Otherwise the next hint would be about mending it.
+	_fake.state.shields[0].health = 100
+	await tree.process_frame
+	_check(orders.chosen_crew() == 1, "the first crew is chosen for a new player")
+	_check(_hints._mark.visible, "the metal is pointed out at once")
+	_check(_words() == "", "words wait")
+	await _wait(5.1)
+	_check(_words() == "Tap the glowing metal.", "a stuck player gets words: " + _words())
+	orders.clear()
+	await tree.process_frame
+	_check(_words() == "Choose a crew, then tap the glowing metal.", "and others when no crew is chosen: " + _words())
+	_say_event("crew_ordered", {"crew": 1, "task": "gather", "x": 1, "y": 1})
+	await tree.process_frame
+	_check(_words() == "" and not _hints._mark.visible, "the hint goes when it is done")
+	_check(Lessons.knows("gather") and not Lessons.knows("hot_slag"), "the lesson is learned")
+	# Makes it read the file again.
+	Settings.path = Settings.path
+	_begin_run(false)
+	await _wait(6.0)
+	_check(_words() == "" and orders.chosen_crew() == 0, "it never comes back, also after a restart")
+
+
+func test_points_at_what_can_be_tapped() -> void:
+	Lessons.forget_all()
+	_begin_run(true)
+	_look()
+	await _wait(1.0)
+	var under := _camera.project_ray_origin(_centre("Pause"))
+	var way := _camera.project_ray_normal(_centre("Pause"))
+	var at := Ground.to_units(under - way * under.y / way.y)
+	_fake.state.piles.append(_fake.state.piles[0].merged({"id": 5, "x": at.x, "y": at.y}, true))
+	_fake.state.pad.merge({"x": at.x, "y": at.y}, true)
+	await _wait(1.0)
+	_check(_hints._mark.position.is_equal_approx(Ground.to_world(6000, 6000)), "metal under a button is passed over")
+	_fake.state.piles.pop_front()
+	await _wait(1.0)
+	_check(_hints._mark.position.is_equal_approx(Ground.to_world(at.x, at.y)), "but still marked when there is no other")
+	_advance(5.1)
+	await _wait(1.0)
+	_check(_words() == "Drag the map to find the glowing metal.", "with words that help to find it: " + _words())
+
+
+func test_words_wait_in_a_pause() -> void:
+	Lessons.forget_all()
+	_begin_run(true)
+	_look()
+	await _wait(6.0)
+	_check(_words() == "", "words do not come while the player has paused")
+	_advance(5.1)
+	await tree.process_frame
+	_check(_words() != "", "they come as the game goes on")
+	await _wait(6.0)
+	_check(_words() != "", "and stay in a pause")
+	(_control("More") as Button).button_pressed = true
+	await tree.process_frame
+	_check(_words() == "", "More hides them, because it hides the orders")
+	(_control("More") as Button).button_pressed = false
+	Settings.write(Hints.SECTION, Hints.SHOW, false)
+	_look()
+	await tree.process_frame
+	_check(_words() == "" and not _hints._mark.visible, "a player can turn hints off")
+	Settings.clear(Hints.SECTION)
+
+
+func test_first_warning() -> void:
+	_begin_run(true)
+	_fake.state.phase = "warning"
+	_look()
+	await tree.process_frame
+	_advance(9.0)
+	await tree.process_frame
+	_check(_words() == "", "ten seconds to find out alone")
+	_check(_hints._mark.visible and _hints._mark.position.is_equal_approx(Ground.to_world(8192, 8192)), "the pad is pointed out")
+	_advance(1.1)
+	await tree.process_frame
+	_check(_words() == "Choose Anvil, then tap the pad.", "words for a crew outside: " + _words())
+	orders.toggle_crew(2)
+	await tree.process_frame
+	_check(_words() == "Tap the pad to bring Bellows home.", "the chosen crew is named: " + _words())
+	# One is under a working shield, one is on its way home, and one is down.
+	_fake.state.crews[0].merge({"x": 8192, "y": 6000}, true)
+	_fake.state.crews[1].task = "shelter"
+	_fake.state.crews[2].health = 0
+	_look()
+	await tree.process_frame
+	_check(_words() == "" and not _hints._mark.visible, "nobody is left to bring home")
+	_fake.state.shields[0].health = 0
+	_look()
+	await tree.process_frame
+	_advance(11.0)
+	await tree.process_frame
+	_check(_words() != "", "a broken shield covers nobody")
+	_fake.state.fall = 2
+	_look()
+	_advance(11.0)
+	await tree.process_frame
+	_check(_words() == "", "later warnings give no advice")
+
+
+func test_hot_slag() -> void:
+	_begin_run(true)
+	_fake.state.phase = "salvage"
+	_look()
+	await tree.process_frame
+	_check(_hints._mark.position.is_equal_approx(Ground.to_world(6000, 6000)), "white slag is pointed out")
+	_advance(5.1)
+	await tree.process_frame
+	_check(_words() == "White slag pays most. Send a crew.", "with words: " + _words())
+	_fake.state.piles[0].heat = 2
+	_look()
+	await tree.process_frame
+	_check(_words() == "" and not _hints._mark.visible, "not once it has cooled")
+	_say_event("crew_ordered", {"crew": 1, "task": "gather", "x": 6000, "y": 6000})
+	_check(Lessons.knows("hot_slag") and Lessons.knows("gather"), "gathering hot slag teaches both")
+
+
+func test_repair() -> void:
+	Lessons.learn("gather")
+	_begin_run(true)
+	_fake.state.fall = 2
+	_look()
+	await tree.process_frame
+	_check(_hints._mark.position.is_equal_approx(Ground.to_world(8192, 6000)), "the damaged shield is pointed out")
+	_advance(20.1)
+	await tree.process_frame
+	_check(_words() == "Choose a crew, then tap the shield.", "words: " + _words())
+	orders.toggle_crew(1)
+	await tree.process_frame
+	_check(_words() == "Tap the shield to repair it.", "with a crew chosen: " + _words())
+	_fake.state.metal = 0
+	_look()
+	await tree.process_frame
+	_check(_words() == "" and not _hints._mark.visible, "not without metal")
+	_say_event("crew_ordered", {"crew": 1, "task": "repair_shield", "x": 1, "y": 1})
+	_check(Lessons.knows("repair"), "one repair is enough")
+
+
+func test_buttons_glow() -> void:
+	_begin_run(true)
+	_look()
+	await tree.process_frame
+	_check(not _glows("BuildShield"), "nothing glows that costs too much")
+	_fake.state.merge({"metal": 60, "rare_metal": 30}, true)
+	_fake.state.crews[1].merge({"health": 0, "can_be_treated": true}, true)
+	_look()
+	await tree.process_frame
+	_check(_glows("BuildShield") and _glows("Crew2"), "the shield and the crew can both be paid for")
+	_check(_control("BuildShield").accessibility_description == "You can pay for this now.", "a screen reader says so")
+	orders.toggle_crew(2)
+	_look()
+	await tree.process_frame
+	await tree.process_frame
+	_check(_glows("Treat") and not _glows("Crew2"), "Treat glows once it is in sight")
+	_fake.state.phase = "warning"
+	_look()
+	await tree.process_frame
+	await tree.process_frame
+	_check(not _glows("BuildShield"), "no shopping during a warning")
+	_check(_control("BuildShield").accessibility_description == "", "a screen reader is silent again")
+	_fake.state.phase = "salvage"
+	_say_event("shield_placed", {"shield": 1, "x": 0, "y": 0, "ready_at_step": 0})
+	_check(not Lessons.knows("new_shield"), "moving a shield is not buying one")
+	_say_event("crew_recovered", {"crew": 2, "x": 0, "y": 0, "rare_metal_paid": 0})
+	_check(not Lessons.knows("treat"), "healing in the shelter is not treating")
+	_say_event("shield_placed", {"shield": 2, "x": 0, "y": 0, "ready_at_step": 0})
+	_say_event("crew_recovered", {"crew": 2, "x": 0, "y": 0, "rare_metal_paid": 5})
+	await tree.process_frame
+	await tree.process_frame
+	_check(not _glows("BuildShield") and not _glows("Treat"), "both stop for good")
+
+
+func test_nothing_to_do() -> void:
+	_begin_run(true)
+	_fake.state.fall = 2
+	_look()
+	await tree.process_frame
+	_advance(14.0)
+	await tree.process_frame
+	_check(not _glows("Speed4"), "not at once")
+	_advance(2.0)
+	await tree.process_frame
+	_check(_glows("Speed4"), "the fastest speed glows when no crew has work")
+	_advance(10.0)
+	await tree.process_frame
+	await tree.process_frame
+	_check(not _glows("Speed4") and Lessons.knows("speed"), "once")
+
+
+func test_small_screens() -> void:
+	Lessons.forget_all()
+	var area: SafeArea = hud.get_node("SafeArea")
+	for factor: float in [1.0, 2.0]:
+		TextSize.apply(tree, factor)
+		for size: Vector2i in [Vector2i(360, 640), Vector2i(640, 360)]:
+			tree.root.size = size
+			_begin_run(true)
+			hud.report.show_report("Fall 1", "One line.\n".repeat(4), false)
+			hud.notice.show_notice("Slag will land in the striped rings, and usually hurts crews up to the dashed ones.")
+			_look()
+			await tree.process_frame
+			_advance(5.1)
+			for frame in 12:
+				await tree.process_frame
+			var when := "at %s, text at %s" % [size, factor]
+			var panel := _control("HintPanel")
+			_check(hud.hint.has_hint(), "there is a hint " + when)
+			if factor == 1.0 and size.y > size.x:
+				_check(panel.visible, "it shows " + when)
+			if panel.visible:
+				var rect := panel.get_global_rect()
+				_check(tree.root.get_visible_rect().encloses(rect), "it is on the screen " + when)
+				for part: String in ["TopScroll", "NoticePanel", "OrderScroll", "Controls"]:
+					_check(not rect.grow(-1).intersects(_control(part).get_global_rect()), "it covers no %s %s" % [part, when])
+			hud.notice.hide()
+			hud.report.hide()
+			for frame in 12:
+				await tree.process_frame
+			# A small phone held sideways has no room for words this large. The map still points.
+			_check(panel.visible or factor > 1.0 and size.x > size.y, "it comes back when there is room " + when)
+			_check(_hints._mark.visible, "the map points it out " + when)
+	TextSize.apply(tree, 1.0)
+	tree.root.size = Vector2i(1280, 720)
+	area._fit_screen()
+
+
+func test_list_says_hints() -> void:
+	_begin_run(true)
+	_look()
+	await tree.process_frame
+	hud.targets.open()
+	_advance(5.1)
+	await tree.process_frame
+	_check("glowing metal" in _text("ListMessage"), "the open list says the hint")
+	_check(_control("Hint").accessibility_live == AccessibilityServer.LIVE_OFF, "and nothing else does")
+	hud.targets.close()
+
+
+func test_less_movement() -> void:
+	Motion.reduced = true
+	_begin_run(true)
+	_look()
+	await tree.process_frame
+	await tree.process_frame
+	_check(_hints._mark._arrow.position.y == HintMark.ARROW_HEIGHT, "the arrow stands still")
+	Motion.reduced = false
+
+
+func test_settings() -> void:
+	Lessons.learn("repair")
+	_main.open_settings()
+	var box: CheckButton = _main.settings.find_child("ShowHints", true, false)
+	_check(box.button_pressed, "hints start on")
+	box.button_pressed = false
+	_check(not Hints.wanted(), "and can be turned off")
+	(_main.settings.find_child("HintsAgain", true, false) as Button).pressed.emit()
+	_check(not Lessons.knows("repair"), "a player can see them all again")
+	_main._close_settings()
+	Settings.clear(Hints.SECTION)
+
+
+## Last, so that no other file of tests sees hints.
+func test_switch_off_again() -> void:
+	Hints.enabled = false
+
+
+func _begin_run(begun: bool) -> void:
+	_sim.make_sim = func() -> Object: return FakeSim.new()
+	_sim.start(1)
+	_fake = _sim._sim
+	if begun:
+		_sim.set_paused(false)
+		_sim.set_paused(true)
+		orders.clear()
+	hud.notice.hide()
+
+
+## Shows a changed state, without any time passing.
+func _look() -> void:
+	_sim.advanced.emit(_fake.steps)
+
+
+## Lets this many seconds of the game pass.
+func _advance(seconds: float) -> void:
+	_fake.steps += ceili(seconds * _fake.steps_per_second())
+	_look()
+
+
+## Lets this many seconds pass on the clock.
+func _wait(seconds: float) -> void:
+	await tree.process_frame
+	(screen.get_node("Hints") as Hints)._process(seconds) if Hints.enabled else null
+	await tree.process_frame
+
+
+func _words() -> String:
+	return _text("Hint") if hud.hint.has_hint() else ""
+
+
+func _glows(button: String) -> bool:
+	return _control(button).get_children().any(
+			func(child: Node) -> bool: return child is HintGlow and not child.is_queued_for_deletion())
+
+
+func _say_event(type: String, fields: Dictionary) -> void:
+	_sim.event_received.emit(fields.merged({"type": type, "step": _fake.steps}))

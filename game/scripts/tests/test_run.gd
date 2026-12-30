@@ -83,7 +83,9 @@ func test_restart_stays_in_place() -> void:
 			await tree.process_frame
 		_check("End" in _text("Start"), "Restart asks")
 		_check(_control("Start").get_global_rect() == place, "Restart stays in place %d wide" % width)
+		_check("lost" in _text("Notice") and _control("NoticePanel").visible, "it says what is at stake")
 		hud.setup._stop_asking()
+		_check(not _control("NoticePanel").visible, "the message goes with the question")
 	(_control("More") as Button).button_pressed = false
 	tree.root.size = Vector2i(1280, 720)
 

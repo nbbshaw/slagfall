@@ -106,7 +106,8 @@ The full list of accessibility rules is in [docs/accessibility.md](../docs/acces
 
 - **Flashes:** no more than 3 bright flashes in any one second across the whole screen, at every game speed. When the limit is reached, play the effect without its flash. Ask `FlashLimit.allow()` before every large flash, and never flash in `SLAG_DULL`, because the limit for saturated red is stricter.
 - **Reduced motion:** every effect has a version that gives the same information without flicker, shake, spreading rings or moving stripes.
-- **Huge slag:** size 4 is larger, but not brighter. The width of its ring and thin streak and the height of its crater stop growing at size 3, because five huge landings close together, seen from the closest zoom, would come near the flash limit.
+- **Landings past the limit:** they show only a dim ring, a thin dim streak, the crater and the metal. Their colours are too dark to be part of a flash (`SlagEffects.dimmed()`), and nothing covers the white-hot metal and uncovers it again. So any number of pieces can land together, however the rules place them.
+- **Huge slag:** size 4 is larger, but its ring and thin streak are no wider and its crater no taller than at size 3.
 - **Nothing lingers:** smoke from an impact is gone within 2 seconds. A crater or the glow of the metal shows what lasts.
 - Prefer a few small, solid, low-poly chunks and sparks to large, soft smoke. Use unlit materials. Do not use particle lights, shadows or effects that read the screen behind them.
 

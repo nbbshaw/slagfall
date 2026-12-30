@@ -236,7 +236,13 @@ func _tapped_with_crew(at: Vector2i, tapped: Vector2, to_screen: Callable) -> Di
 	var danger: bool = _snapshot.phase in ["warning", "fall"]
 	if on_pad and (danger or pile.is_empty()):
 		return _target("pad", pad)
-	return _nearest_target(pile, shield, other, tapped, to_screen)
+	var target := _nearest_target(pile, shield, other, tapped, to_screen)
+	if not target.is_empty() or danger:
+		return target
+	# Under slag, the ground in a dome is a place to be safe. Otherwise the shield is meant, if
+	# there is something to repair.
+	var dome := _dome_at(at, tapped, to_screen)
+	return _target("shield", dome) if not dome.is_empty() and dome.health < dome.max_health else {}
 
 
 ## A shield comes before a crew standing at it, because a crew also has its button.
