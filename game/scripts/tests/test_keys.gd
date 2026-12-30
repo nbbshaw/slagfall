@@ -367,7 +367,11 @@ func test_cross_without_room() -> void:
 
 func _save_keys(keys: Dictionary) -> void:
 	var file := ConfigFile.new()
+	# Keeps what else is saved, such as the lessons that this player knows.
+	file.load(SETTINGS_FILE)
 	file.set_value("other", "text_size", 2)
+	if file.has_section("keys"):
+		file.erase_section("keys")
 	for action: String in keys:
 		file.set_value("keys", action, keys[action])
 	file.save(SETTINGS_FILE)

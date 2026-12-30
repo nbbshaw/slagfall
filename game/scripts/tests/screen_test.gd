@@ -24,6 +24,9 @@ var _camera: MapCamera
 func open_game() -> void:
 	remove_logs()
 	_remove_settings()
+	# The player here is not new. test_hints.gd is about those who are.
+	for lesson in Lessons.ALL:
+		Lessons.learn(lesson)
 	remove_save()
 	tree.root.size = Vector2i(1280, 720)
 	_main = load("res://scenes/main.tscn").instantiate()

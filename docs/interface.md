@@ -78,7 +78,7 @@ The credits read `game/CREDITS.csv` and ask Godot for its own parts, so a new as
 
 ## Hints for new players
 
-`Hints.enabled` switches them on, and the settings for them. It is off. `game/scripts/hints/` has everything:
+`Hints.enabled` switches them on, and the settings for them. It is on. Tests start with a player who knows every lesson, except those in `test_hints.gd`. `game/scripts/hints/` has everything:
 
 - `hint_rules.gd` decides which hint fits, from the snapshot alone. Hints say how to do something, and never what is wise.
 - `hints.gd` waits, and shows it: a mark on the map or a frame on a button first, words only for a player who is stuck.
