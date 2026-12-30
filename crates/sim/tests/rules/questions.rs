@@ -1,7 +1,8 @@
+use super::weather::rules_with_fog;
 use super::*;
 use slagfall_sim::{
-    AuditFailure, AuditView, FogRules, OpenQuestion, Question, QuestionEvent, QuestionOrder,
-    QuestionsView, WeatherEvent, WeatherRules,
+    AuditFailure, AuditView, OpenQuestion, Question, QuestionEvent, QuestionOrder, QuestionsView,
+    WeatherEvent,
 };
 
 /// The shipped numbers, switched on, at the pace of the other tests.
@@ -441,15 +442,10 @@ fn harm_fails_the_audit_at_once_and_says_why() {
 fn a_crew_that_fog_puts_down_fails_the_audit_at_once() {
     let mut rules = harmless(rules_with_questions());
     rules.shields.start.clear();
-    rules.weather = Some(WeatherRules {
-        first_fall: 4,
-        falls_between: 1,
-        chance_percent: 100,
-        acid_fog: FogRules {
-            crew_damage_per_second: 2,
-            crew_warned_at_seconds: 5,
-        },
-    });
+    rules.weather = rules_with_fog().weather;
+    let weather = rules.weather.as_mut().unwrap();
+    weather.first_fall = 4;
+    weather.acid_fog.crew_damage_per_second = 2;
     // It lasts through the warning, and gives out during the fall.
     rules.crews.health = 100;
     let mut sim = sim_at_audit(rules);

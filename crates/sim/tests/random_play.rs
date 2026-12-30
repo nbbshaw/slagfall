@@ -8,14 +8,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use shipped::{content, shipped_rules};
 use slagfall_sim::{
     BeaconEvent, BeaconOrder, BeaconRules, BuildingEvent, BuildingKind, BuildingOrder,
-    BuildingRules, ChainEvent, ChainOrder, ChainRules, Command, CrewSight, Event, EventKind,
-    FetchingEvent, FetchingOrder, FetchingRules, FogRules, Land, MAP_SIZE, MachineEvent,
+    BuildingRules, ChainEvent, ChainOrder, ChainRules, ColdRules, Command, CrewSight, Event,
+    EventKind, FetchingEvent, FetchingOrder, FetchingRules, FogRules, Land, MAP_SIZE, MachineEvent,
     MachineOrder, MachineRules, Order, Outcome, PeopleRules, Phase, Price, Question, QuestionEvent,
-    QuestionOrder, QuestionRules, RefusedReason, RoadEvent, RoadOrder, RoadRules, Rules,
-    ScoutingEvent, ScoutingRules, Sim, SiteRules, SiteView, Snapshot, WeatherEvent, WeatherRules,
+    QuestionOrder, QuestionRules, RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules,
+    Rules, ScoutingEvent, ScoutingRules, Sim, SiteRules, SiteView, Snapshot, WeatherEvent,
+    WeatherKind, WeatherRules,
 };
 
-const RUNS: u64 = 24;
+const RUNS: u64 = 36;
 /// More runs, with machine sites. They are apart so that they change nothing in the others.
 const RUNS_WITH_SITES: u64 = 8;
 
@@ -280,6 +281,7 @@ struct Reached {
     sites_broken_by_slag: u32,
     sites_half_turned: u32,
     sites_turned: u32,
+    cracked_and_gathered: u32,
     belts_laid: u32,
     belts_cut: u32,
     belts_mended: u32,
@@ -355,9 +357,18 @@ fn easier(mut rules: Rules) -> Rules {
         first_fall: 2,
         falls_between: 1,
         chance_percent: 80,
+        regions: RegionWeather {
+            flat: vec![WeatherKind::AcidFog, WeatherKind::ColdSnap],
+            canyon: vec![WeatherKind::ColdSnap, WeatherKind::AcidFog],
+            ..RegionWeather::default()
+        },
         acid_fog: FogRules {
             crew_damage_per_second: 3,
             crew_warned_at_seconds: 15,
+        },
+        cold_snap: ColdRules {
+            cools_times_faster: 2,
+            gathered_times_faster: 2,
         },
     });
     rules
@@ -881,6 +892,14 @@ fn play(seed: u64, reached: &mut Reached) {
             .zip(&after.crews)
             .filter(|(was, is)| was.health == 0 && is.health > 0)
             .count() as u32;
+        let cracked = before.piles.iter().filter(|pile| pile.cracked);
+        reached.cracked_and_gathered += cracked
+            .filter(|pile| {
+                events.iter().any(|event| {
+                    matches!(event.kind, EventKind::MetalGathered { pile: id, .. } if id == pile.id)
+                })
+            })
+            .count() as u32;
         before = after;
     }
     let pad = before.chains.iter().flat_map(|all| &all.pad);
@@ -931,6 +950,7 @@ fn random_orders_never_break_a_run() {
             && reached.sites_broken_by_slag > 0
             && reached.sites_half_turned > 0
             && reached.sites_turned > 0
+            && reached.cracked_and_gathered > 0
             && reached.belts_laid > 0
             && reached.belts_cut > 0
             && reached.belts_mended > 0

@@ -556,4 +556,8 @@ pub struct PileView {
     pub cools_at_step: Option<u32>,
     /// What will be left at that drop if nobody gathers any before then.
     pub rare_metal_after_cooling: u32,
+    /// Whether it landed in a cold snap, which changed how fast it cools and is gathered. Left
+    /// out for all other piles.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cracked: bool,
 }

@@ -1,11 +1,12 @@
 //! What weather says to the game.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WeatherKind {
     AcidFog,
+    ColdSnap,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -44,8 +45,22 @@ pub enum WeatherEvent {
 /// The weather that is here or has been announced.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct WeatherView {
-    pub kind: WeatherKind,
     pub fall: u32,
     pub is_here: bool,
-    pub crew_damage_per_second: u32,
+    #[serde(flatten)]
+    pub effect: WeatherEffect,
+}
+
+/// What each kind does, in the numbers of the rules.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum WeatherEffect {
+    AcidFog {
+        crew_damage_per_second: u32,
+    },
+    /// For all slag that lands in it, and for as long as that slag lies there.
+    ColdSnap {
+        cools_times_faster: u32,
+        gathered_times_faster: u32,
+    },
 }

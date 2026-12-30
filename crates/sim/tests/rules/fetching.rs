@@ -280,6 +280,7 @@ fn a_crew_that_fog_brings_down_puts_the_other_down() {
             crew_damage_per_second: 50,
             crew_warned_at_seconds: 1,
         },
+        ..super::weather::rules_with_fog().weather.unwrap()
     };
     let mut sim = one_down_with(true, USUAL, |rules| rules.weather = Some(weather));
     // It has just begun to carry when the fog comes.

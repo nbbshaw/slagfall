@@ -391,6 +391,7 @@ fn sim_in_fog() -> Sim {
             crew_damage_per_second: 3,
             crew_warned_at_seconds: 15,
         },
+        ..super::weather::rules_with_fog().weather.unwrap()
     });
     // So that crews stay where the test puts them.
     rules.crews.shelter_after_work = false;
