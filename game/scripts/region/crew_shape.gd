@@ -14,6 +14,7 @@ var _to := Vector3.ZERO
 var _target := Vector3.ZERO
 ## The plain shape or the finished model, by Looks.models. The other is null.
 var _figure: MeshInstance3D
+var _number: MapLabel
 var _model: CrewModel
 var _path := Shapes.shape(BoxMesh.new(), Palette.HULL_LIGHT)
 var _goal := LandMarking.ring(1.6, 2.4, Palette.HULL_LIGHT)
@@ -30,7 +31,8 @@ func _init(crew: Dictionary) -> void:
 	else:
 		_figure = _plain_figure()
 		body.add_child(_figure)
-	body.add_child(MapLabel.new(str(crew.id), 9.0))
+	_number = MapLabel.new(str(crew.id), 9.0)
+	body.add_child(_number)
 	body.add_child(ring)
 	add_child(body)
 	add_child(_path)
@@ -51,6 +53,8 @@ func update(crew: Dictionary, moved: bool) -> void:
 	_target = Ground.to_world(crew.target_x, crew.target_y)
 	var down: bool = crew.health == 0
 	# Out of sight under the pad while sheltered, and flat on the ground when down.
+	# Sheltered crews are all in one place, so their numbers stand side by side above it.
+	_number.offset = Vector2((crew.id - 2) * 36.0, 48.0) if is_sheltered(crew) else Vector2.ZERO
 	var shown := down or not is_sheltered(crew)
 	if _model != null:
 		_model.visible = shown

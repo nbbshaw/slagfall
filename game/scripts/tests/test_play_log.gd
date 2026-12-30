@@ -20,6 +20,7 @@ func test_play_log() -> void:
 	var orders := lines.filter(func(line: Dictionary) -> bool: return line.type == "order")
 	_check(orders.size() == 1 and orders[0].order.x == 12000 and orders[0].order.step == sim.steps,
 			"a log has each order and its step")
+	_check(orders[0].view.distance == roundi(_camera.distance()), "a log has how close the player was looking")
 	var paces := lines.filter(func(line: Dictionary) -> bool: return line.type == "pace")
 	_check(paces.any(func(line: Dictionary) -> bool: return line.speed == 4), "a log has each change of speed")
 	var types := lines.map(func(line: Dictionary) -> String: return line.type)
