@@ -124,6 +124,17 @@ fn a_balance_report_compares_changed_numbers() {
     assert!(row.unwrap().contains("→ 100%"), "{text}");
 }
 
+/// The shipped rules leave out a feature that the changed ones have.
+#[test]
+fn a_balance_report_judges_a_choice_that_only_the_changed_rules_offer() {
+    let upgrading = |words: &[&str]| {
+        let text = report(&setup(words).unwrap());
+        text.matches("| Upgrading crews and shields |").count()
+    };
+    assert_eq!(upgrading(&["seeds=2"]), 0);
+    assert!(upgrading(&["seeds=2", "upgrades.on=true"]) > 0);
+}
+
 #[test]
 fn a_balance_report_reads_rules_from_a_folder() {
     let folder = format!("{}/changed_rules", env!("CARGO_TARGET_TMPDIR"));
@@ -145,7 +156,7 @@ fn a_balance_report_reads_rules_from_a_folder() {
 #[test]
 fn a_balance_report_refuses_what_it_cannot_use() {
     for (word, why) in [
-        ("seeds=1", "seeds"),
+        ("seeds=2", "seeds"),
         ("from=-1", "from"),
         ("land=lava", "land"),
         ("rules=no/such/folder", "no/such/folder/phases.json"),

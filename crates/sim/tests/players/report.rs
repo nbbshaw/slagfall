@@ -70,6 +70,17 @@ fn offers(rules: &Rules, choice: &str) -> bool {
     }
 }
 
+/// The player who makes only the choices that are offered. While a feature is off, one who never
+/// uses it plays the very same runs, so they are played once.
+fn as_offered(offered: &[bool; CHOICES.len()], mut plan: Plan) -> Plan {
+    for ((.., give_up), offered) in CHOICES.iter().zip(offered) {
+        if !offered {
+            give_up(&mut plan);
+        }
+    }
+    plan
+}
+
 /// The judges who make a choice, each with the same player who never does.
 fn judges(give_up: fn(&mut Plan)) -> impl Iterator<Item = (Plan, Plan)> {
     let pairs = JUDGES.into_iter().map(move |plan| {
@@ -213,10 +224,12 @@ impl Played {
     fn new(setup: &Setup, rules: &Rules) -> Self {
         let mut players = vec![Vec::new(); PLAYERS.len()];
         let mut others: Vec<(Plan, Vec<Run>)> = Vec::new();
-        // While a feature is off, a player who never uses it plays the very same runs.
-        let choices = CHOICES.iter().filter(|(choice, ..)| offers(rules, choice));
-        for (_, plan) in choices.flat_map(|(.., give_up)| judges(*give_up)) {
-            let known = PLAYERS.iter().any(|(one, _)| *one == plan)
+        let offered = CHOICES.map(|(choice, ..)| offers(rules, choice));
+        for (_, plan) in CHOICES.iter().flat_map(|(.., give_up)| judges(*give_up)) {
+            let plan = as_offered(&offered, plan);
+            let known = PLAYERS
+                .iter()
+                .any(|(one, _)| as_offered(&offered, *one) == plan)
                 || others.iter().any(|(one, _)| *one == plan);
             if !known {
                 others.push((plan, Vec::new()));
@@ -239,7 +252,7 @@ impl Played {
             players,
             others,
             named: named.into(),
-            offered: CHOICES.map(|(choice, ..)| offers(rules, choice)),
+            offered,
         }
     }
 
@@ -249,10 +262,13 @@ impl Played {
     }
 
     fn of(&self, plan: Plan) -> &[Run] {
-        match self.others.iter().find(|(one, _)| *one == plan) {
-            Some((_, runs)) => runs,
-            None => &self.players[index_of(plan)],
+        let plan = as_offered(&self.offered, plan);
+        if let Some((_, runs)) = self.others.iter().find(|(one, _)| *one == plan) {
+            return runs;
         }
+        let same = |(one, _): &(Plan, _)| as_offered(&self.offered, *one) == plan;
+        let index = PLAYERS.iter().position(same);
+        &self.players[index.expect("the plan was played")]
     }
 }
 

@@ -42,7 +42,7 @@ func fit(upgrade: String) -> void:
 
 ## Draws the dome and its edge. An upgrade can change how far they reach.
 func _cover(new_radius: float) -> void:
-	if new_radius == radius:
+	if _dome != null and new_radius == radius:
 		return
 	radius = new_radius
 	for old: Node in [_dome, _edge]:

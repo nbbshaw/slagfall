@@ -307,6 +307,15 @@ fn a_shield_pays_once_for_each_blast_it_stops() {
 }
 
 #[test]
+fn the_strongest_shield_pays_for_each_blast() {
+    let events = blasts(2, 100, 4, Some(15));
+    assert_eq!(
+        tolls(&events),
+        [(1, 15, 85), (2, 15, 85), (1, 15, 70), (2, 15, 70)]
+    );
+}
+
+#[test]
 fn a_blast_costs_a_shield_nothing_with_the_trial_off() {
     let events = blasts(1, 1, 4, None);
     assert_eq!(tolls(&events), []);
