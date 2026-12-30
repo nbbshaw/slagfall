@@ -78,6 +78,14 @@ fn a_player_who_does_everything_makes_every_choice() {
 }
 
 #[test]
+fn players_upgrade_once_that_is_on() {
+    let changed = setup(&["upgrades.on=true"]).unwrap().changed.unwrap();
+    let play = |plan| play(plan, 1, &changed, Region::flat()).upgraded;
+    assert!(play(Plan::EVERYTHING) > 0);
+    assert_eq!(play(Plan::ABSENT), 0);
+}
+
+#[test]
 fn moving_a_shield_away_from_slag_saves_the_pad() {
     let rules = shipped_rules();
     let pad_damage = |plan: Plan| -> u32 {

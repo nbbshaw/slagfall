@@ -17,7 +17,7 @@ use slagfall_planet::{Region, RegionPos};
 use crate::checksum::Fnv;
 use crate::point::Point;
 use crate::sim::on_map;
-use crate::{Rules, Sim, clock, crews, falls, pad, salvage, shields};
+use crate::{Rules, Sim, clock, crews, falls, pad, salvage, shields, upgrades};
 
 const FORMAT: &str = "slagfall-save";
 
@@ -108,6 +108,7 @@ impl Sim {
             crews,
             zones,
             salvage,
+            upgrades,
             events: _,
         } = self;
         let mut out = Map::new();
@@ -135,6 +136,15 @@ impl Sim {
             &rules.salvage,
             salvage,
         );
+        if upgrades.is_some() {
+            write(
+                &mut out,
+                "upgrades",
+                upgrades::VERSION,
+                &rules.upgrades,
+                upgrades,
+            );
+        }
         with_header(&Value::Object(out).to_string(), build)
     }
 
@@ -148,6 +158,11 @@ impl Sim {
         let (crew_rules, crews) = read(&mut saved, "crews", crews::VERSION)?;
         let (fall_rules, zones) = read(&mut saved, "falls", falls::VERSION)?;
         let (salvage_rules, salvage) = read(&mut saved, "salvage", salvage::VERSION)?;
+        let (upgrade_rules, upgrades) = if saved.contains_key("upgrades") {
+            read(&mut saved, "upgrades", upgrades::VERSION)?
+        } else {
+            (None, None)
+        };
         if let Some(name) = saved.keys().next() {
             let why = format!("this version does not know {name}");
             return Err(LoadError::OtherVersion(why));
@@ -165,6 +180,7 @@ impl Sim {
                 shields: shield_rules,
                 crews: crew_rules,
                 salvage: salvage_rules,
+                upgrades: upgrade_rules,
             },
             region,
             region_checksum: core.region_checksum,
@@ -175,6 +191,7 @@ impl Sim {
             crews,
             zones,
             salvage,
+            upgrades,
             events: Vec::new(),
         };
         sim.check_saved().map_err(LoadError::Damaged)?;
@@ -191,6 +208,7 @@ impl Sim {
         self.check_saved_shields()?;
         self.check_saved_salvage()?;
         self.check_saved_falls()?;
+        self.check_saved_upgrades()?;
         self.check_saved_crews()
     }
 }

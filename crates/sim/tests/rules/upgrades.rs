@@ -1,0 +1,287 @@
+use super::*;
+use crate::shipped::content;
+
+/// The parts of the recording, so that tuning the shipped ones changes no test here.
+fn recorded_parts() -> serde_json::Value {
+    let recording = include_str!("../upgrades.json");
+    let mut recording: serde_json::Value = serde_json::from_str(recording).unwrap();
+    recording["rules"]["upgrades"].take()
+}
+
+/// Every part for nothing.
+fn free_upgrades(mut rules: Rules) -> Rules {
+    let mut upgrades: UpgradeRules = serde_json::from_value(recorded_parts()).unwrap();
+    for part in &mut upgrades.parts {
+        (part.metal, part.rare_metal) = (0, 0);
+    }
+    rules.upgrades = Some(upgrades);
+    // On the pad, where parts are fitted.
+    for crew in &mut rules.crews.start {
+        (crew.x, crew.y) = (0, 0);
+    }
+    rules
+}
+
+fn fit(sim: &mut Sim, upgrade: &str, id: u32) -> Vec<EventKind> {
+    let upgrade = upgrade.to_owned();
+    give(
+        sim,
+        Order::Upgrades(UpgradeOrder::FitUpgrade { upgrade, id }),
+    )
+}
+
+fn refused(reason: RefusedReason) -> Vec<EventKind> {
+    vec![EventKind::OrderRefused { reason }]
+}
+
+fn fitted(sim: &Sim) -> Vec<(UpgradeTarget, u32, String)> {
+    let all = sim.snapshot().upgrades.unwrap().fitted;
+    all.into_iter()
+        .map(|one| (one.on, one.id, one.upgrade))
+        .collect()
+}
+
+#[test]
+fn upgrades_are_off_in_the_shipped_game() {
+    let mut sim = sim(1);
+    assert_eq!(sim.snapshot().upgrades, None);
+    let state = sim.checksum();
+    assert_eq!(
+        fit(&mut sim, "padded_suit", 1),
+        refused(RefusedReason::NoSuchUpgrade)
+    );
+    assert_eq!(sim.checksum(), state);
+}
+
+#[test]
+fn the_first_step_opens_a_choice_that_can_be_changed_but_not_undone() {
+    let mut sim = sim_with(1, free_upgrades(rules()));
+    let needs_first = refused(RefusedReason::NeedsFirstStep);
+    let already = refused(RefusedReason::AlreadyFitted);
+    assert_eq!(fit(&mut sim, "plated_suit", 1), needs_first);
+    for upgrade in ["padded_suit", "plated_suit", "runner_frame"] {
+        assert_ne!(fit(&mut sim, upgrade, 1), needs_first, "{upgrade}");
+        assert_eq!(fit(&mut sim, upgrade, 1), already);
+        assert_eq!(fitted(&sim), [(UpgradeTarget::Crew, 1, upgrade.to_owned())]);
+    }
+    assert_eq!(fit(&mut sim, "padded_suit", 1), already);
+    // Another crew, and the shield with the same id, start from nothing.
+    assert_eq!(fit(&mut sim, "plated_suit", 2), needs_first);
+    assert_eq!(fit(&mut sim, "wide_dome", 1), needs_first);
+}
+
+#[test]
+fn parts_are_fitted_at_the_pad_in_calm_to_something_that_exists() {
+    let mut rules = free_upgrades(rules());
+    rules.crews.start[1].x = rules.pad.radius + 1;
+    let mut sim = sim_with(1, rules);
+    for (upgrade, id, reason) in [
+        ("horn", 1, RefusedReason::NoSuchUpgrade),
+        ("padded_suit", 9, RefusedReason::NoSuchCrew),
+        ("tuned_dome", 9, RefusedReason::NoSuchShield),
+        ("padded_suit", 2, RefusedReason::NotAtPad),
+    ] {
+        assert_eq!(fit(&mut sim, upgrade, id), refused(reason), "{upgrade}");
+    }
+    run(&mut sim, WARNING_AT);
+    for upgrade in ["padded_suit", "tuned_dome"] {
+        assert_eq!(
+            fit(&mut sim, upgrade, 1),
+            refused(RefusedReason::NotCalm),
+            "{upgrade}"
+        );
+    }
+}
+
+#[test]
+fn a_part_must_be_paid_for() {
+    let mut rules = free_upgrades(rules());
+    let parts = &mut rules.upgrades.as_mut().unwrap().parts;
+    parts[0].metal = 1;
+    parts[3].rare_metal = 1;
+    let mut sim = sim_with(1, rules);
+    let state = sim.checksum();
+    assert_eq!(
+        fit(&mut sim, "tuned_dome", 1),
+        refused(RefusedReason::NotEnoughMetal)
+    );
+    assert_eq!(
+        fit(&mut sim, "padded_suit", 1),
+        refused(RefusedReason::NotEnoughRareMetal)
+    );
+    assert_eq!(sim.checksum(), state);
+
+    let pile = sim.snapshot().piles[0].id;
+    give(&mut sim, Order::Gather { crew: 1, pile });
+    while sim.snapshot().metal == 0 {
+        sim.advance();
+    }
+    let before = sim.snapshot().metal;
+    assert!(matches!(
+        fit(&mut sim, "tuned_dome", 1)[..],
+        [EventKind::Upgrades(UpgradeEvent::UpgradeFitted {
+            metal: 1,
+            ..
+        })]
+    ));
+    assert_eq!(sim.snapshot().metal, before - 1);
+}
+
+/// How far crew 1 gets in 10 seconds, and the health one small piece leaves it.
+#[test]
+fn a_suit_changes_speed_and_harm() {
+    let outcome = |parts: &[&str]| {
+        let mut rules = free_upgrades(rules_where_slag_hits_everything());
+        rules.shields.radius = 0;
+        rules.falls.first_zones = 1;
+        rules.falls.first_slag = 1;
+        let mut sim = sim_with(1, rules);
+        for part in parts {
+            fit(&mut sim, part, 1);
+        }
+        let from = sim.snapshot().crews[0].x;
+        give(&mut sim, move_crew(1, 0, 8320));
+        run(&mut sim, 100);
+        let far = from - sim.snapshot().crews[0].x;
+        run(&mut sim, SALVAGE_AT - 100);
+        (far, sim.snapshot().crews[0].health)
+    };
+    assert_eq!(outcome(&[]), (3840, 50));
+    assert_eq!(outcome(&["padded_suit"]), (4220, 60));
+    assert_eq!(outcome(&["padded_suit", "runner_frame"]), (5760, 50));
+    assert_eq!(outcome(&["padded_suit", "plated_suit"]), (3450, 70));
+}
+
+#[test]
+fn a_new_speed_does_not_count_for_the_way_already_walked() {
+    let mut sim = sim_with(1, free_upgrades(rules()));
+    give(&mut sim, move_crew(1, 0, 8320));
+    run(&mut sim, 10);
+    let before = sim.snapshot().crews[0].x;
+    fit(&mut sim, "padded_suit", 1);
+    assert_eq!(sim.snapshot().crews[0].x, before);
+    run(&mut sim, 10);
+    assert_eq!(before - sim.snapshot().crews[0].x, 422);
+}
+
+#[test]
+fn a_dome_changes_reach_and_harm_and_is_set_up_again() {
+    // Two pieces of slag of size 1, which the first shield stops wherever they land.
+    let outcome = |parts: &[&str]| {
+        let mut rules = free_upgrades(rules_with_small_slag(2));
+        rules.shields.damage_per_size = 20;
+        rules.shields.radius = 10_000;
+        let mut sim = sim_with(1, rules);
+        for part in parts {
+            let step = sim.step();
+            let events = fit(&mut sim, part, 1);
+            let ready = step + shipped_rules().shields.setup_seconds * STEPS_PER_SECOND;
+            assert!(
+                matches!(events[..], [EventKind::Upgrades(UpgradeEvent::UpgradeFitted {
+                    ready_at_step, ..
+                })] if ready_at_step == ready),
+                "{events:?}"
+            );
+            assert_eq!(sim.snapshot().shields[0].ready_at_step, ready);
+        }
+        run(&mut sim, SALVAGE_AT);
+        let shield = sim.snapshot().shields[0].clone();
+        (shield.radius, shield.health)
+    };
+    assert_eq!(outcome(&[]), (10_000, 60));
+    assert_eq!(outcome(&["tuned_dome"]), (11_500, 68));
+    assert_eq!(outcome(&["tuned_dome", "wide_dome"]), (15_000, 60));
+    assert_eq!(outcome(&["tuned_dome", "braced_dome"]), (10_000, 80));
+}
+
+/// Each shield protects as far as its own part lets it, and no further.
+#[test]
+fn only_the_upgraded_shield_reaches_further() {
+    let saved = |part: bool| {
+        let mut rules = free_upgrades(rules_where_slag_hits_everything());
+        rules.pad.health = 10_000;
+        rules.shields.radius = 1000;
+        rules.shields.health = 10_000;
+        rules.shields.start[0].x = 1100;
+        let mut sim = sim_with(1, rules);
+        if part {
+            fit(&mut sim, "tuned_dome", 1);
+        }
+        let events = kinds(run(&mut sim, SALVAGE_AT));
+        let saved = |event: &EventKind| matches!(event, EventKind::PadSaved { shield: 1, .. });
+        events.iter().any(saved)
+    };
+    assert_eq!([false, true].map(saved), [false, true]);
+}
+
+#[test]
+fn the_snapshot_says_what_each_part_does() {
+    let sim = sim_with(1, free_upgrades(rules()));
+    let parts = sim.snapshot().upgrades.unwrap().parts;
+    let first = |on| parts.iter().find(|part| part.on == on).unwrap();
+    let dome = first(UpgradeTarget::Shield);
+    assert_eq!(
+        (dome.radius, dome.speed_per_second, dome.damage_per_size),
+        (Some(1177), None, 24)
+    );
+    let suit = first(UpgradeTarget::Crew);
+    assert_eq!(
+        (suit.radius, suit.speed_per_second, suit.damage_per_size),
+        (None, Some(422), 40)
+    );
+}
+
+#[test]
+fn the_shipped_parts_offer_a_first_step_and_then_a_choice_of_two() {
+    let mut rules = shipped_rules();
+    let text = content("upgrades").replacen("\"on\": false,", "", 1);
+    rules.upgrades = Some(serde_json::from_str(&text).unwrap());
+    let parts = sim_with(1, rules).snapshot().upgrades.unwrap().parts;
+    let first = |on| parts.iter().find(|part| part.on == on).unwrap();
+    // A first step and two parts to choose from, for each.
+    for on in [UpgradeTarget::Shield, UpgradeTarget::Crew] {
+        let first = first(on);
+        assert_eq!(first.needs, None);
+        let choice = parts
+            .iter()
+            .filter(|part| part.on == on && part.needs.as_ref() == Some(&first.upgrade));
+        assert_eq!(choice.count(), 2);
+    }
+}
+
+#[test]
+fn parts_that_make_no_sense_are_refused() {
+    for (from, to, named) in [
+        ("\"tuned_dome\"", "\"Tuned dome\"", "small letters"),
+        ("\"wide_dome\"", "\"tuned_dome\"", "given twice"),
+        ("\"needs\":\"tuned_dome\"", "\"needs\":\"horn\"", "horn"),
+        (
+            "\"needs\":\"tuned_dome\"",
+            "\"needs\":\"padded_suit\"",
+            "padded_suit",
+        ),
+        (
+            "\"radius_percent\":115",
+            "\"radius_percent\":0",
+            "radius_percent",
+        ),
+        (
+            "\"damage_percent\":80",
+            "\"damage_percent\":1001",
+            "damage_percent",
+        ),
+        ("\"shield\"", "\"ship\"", "ship"),
+    ] {
+        let error = Rules::from_files(|name| match name {
+            "upgrades" => {
+                let text = recorded_parts().to_string();
+                assert!(text.contains(from), "{from} in {text}");
+                text.replacen('{', "{\"on\":true,", 1).replacen(from, to, 1)
+            }
+            _ => content(name),
+        })
+        .unwrap_err();
+        assert!(error.starts_with("upgrades.json: "), "{error}");
+        assert!(error.contains(named), "{error}");
+    }
+}

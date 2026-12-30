@@ -39,7 +39,8 @@ const JUDGES: [Plan; 6] = [
 
 /// Each choice, how often a run made it if that is counted, and how to give it up.
 type Choice = (&'static str, Option<fn(&Run) -> u32>, fn(&mut Plan));
-const CHOICES: [Choice; 5] = [
+const UPGRADING: &str = "Upgrading crews and shields";
+const CHOICES: [Choice; 6] = [
     ("Paying to treat a crew", Some(|run| run.treated), |plan| {
         plan.treats = false
     }),
@@ -48,6 +49,9 @@ const CHOICES: [Choice; 5] = [
     }),
     ("Moving a shield", Some(|run| run.moved), |plan| {
         plan.moves = Move::Never
+    }),
+    (UPGRADING, Some(|run| run.upgraded), |plan| {
+        plan.upgrades = &[]
     }),
     ("Repairing", None, |plan| plan.repairs = false),
     ("Sheltering", None, |plan| plan.shelter = Shelter::Never),
@@ -188,6 +192,8 @@ struct Played {
     others: Vec<(Plan, Vec<Run>)>,
     /// In the order of `NAMED_SEEDS`, and then of `PLAYERS`.
     named: Vec<Vec<Run>>,
+    /// Whether there was anything to upgrade.
+    upgrades: bool,
 }
 
 impl Played {
@@ -218,7 +224,13 @@ impl Played {
             players,
             others,
             named: named.into(),
+            upgrades: rules.upgrades.is_some(),
         }
+    }
+
+    /// A choice that the rules switch off says nothing about the players.
+    fn offers(&self, choice: &str) -> bool {
+        choice != UPGRADING || self.upgrades
     }
 
     fn of(&self, plan: Plan) -> &[Run] {
@@ -503,6 +515,7 @@ fn ask(set: &Played) -> Vec<(&'static str, bool, String)> {
 
     let unused: Vec<String> = CHOICES
         .iter()
+        .filter(|(name, ..)| set.offers(name))
         .filter(|(.., give_up)| {
             !judges(*give_up).any(|(with, without)| is_missed(set.of(with), set.of(without)))
         })
@@ -575,11 +588,14 @@ fn choices(text: &mut String, sets: &[Played]) {
     text.push_str("## What each choice is worth\n\n");
     line(
         text,
-        "What changes for players who do well in different ways when they never make one choice. Haul leaves out what shields cost, and score does not. A choice is missed if the haul or survival falls by more than the margin. One that no player misses may not be worth having, but these players may also use it badly.",
+        "What changes for players who do well in different ways when they never make one choice. Haul leaves out what shields and upgrades cost, and score does not. A choice is missed if the haul or survival falls by more than the margin. One that no player misses may not be worth having, but these players may also use it badly.",
     );
     text.push_str("| Choice | Player | Times a run | Haul without it | Score without it | Survives without it | Missed |\n");
     text.push_str("| --- | --- | ---: | ---: | ---: | ---: | --- |\n");
     for (name, times, give_up) in CHOICES {
+        if !sets.iter().any(|set| set.offers(name)) {
+            continue;
+        }
         for (with, without) in judges(give_up) {
             let cell = |value: &dyn Fn(&[Run], &[Run]) -> String| {
                 let one = |set: &Played| value(set.of(with), set.of(without));

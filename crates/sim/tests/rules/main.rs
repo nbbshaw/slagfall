@@ -10,13 +10,14 @@ mod falls;
 mod pad;
 mod salvage;
 mod shields;
+mod upgrades;
 
 use shipped::shipped_rules;
 use slagfall_planet::{Region, RegionPos};
 use slagfall_sim::{
     Command, Cover, Event, EventKind, FinishedReason, MAP_SIZE, Order, Outcome, Phase, PhaseRules,
     RECORDINGS, RefusedReason, Replay, Rules, STEPS_PER_SECOND, SavedReason, Sim, TaskKind,
-    platform_check,
+    UpgradeEvent, UpgradeOrder, UpgradeRules, UpgradeTarget, platform_check,
 };
 
 const CHECK: &str = include_str!("../platform_check.json");

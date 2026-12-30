@@ -6,7 +6,7 @@ pub mod report;
 use slagfall_planet::Region;
 use slagfall_sim::{
     Command, Cover, CrewView, Event, EventKind, Order, Outcome, Phase, PileView, Rules, Sim,
-    Snapshot, TaskKind, ZoneView,
+    Snapshot, TaskKind, UpgradeOrder, UpgradeTarget, ZoneView,
 };
 
 /// When a player sends crews to the shelter. Sizes are the smallest forecast size that counts.
@@ -41,6 +41,8 @@ pub struct Plan {
     pub treats: bool,
     pub builds: bool,
     pub moves: Move,
+    /// The parts it buys when it can, for every crew and shield, while upgrades are on.
+    pub upgrades: &'static [&'static str],
 }
 
 impl Plan {
@@ -52,6 +54,7 @@ impl Plan {
         treats: false,
         builds: false,
         moves: Move::Never,
+        upgrades: &[],
     };
     /// Shelters for every fall, then repairs and gathers.
     pub const CAREFUL: Self = Self {
@@ -61,6 +64,7 @@ impl Plan {
         treats: true,
         builds: true,
         moves: Move::Never,
+        upgrades: &["tuned_dome", "braced_dome", "padded_suit", "plated_suit"],
     };
     /// The same as careful, but shelters only a crew that a forecast piece could hurt.
     pub const WATCHFUL: Self = Self {
@@ -105,6 +109,7 @@ impl Plan {
     /// The same as watchful, and moves shields too, so it makes every choice there is.
     pub const EVERYTHING: Self = Self {
         moves: Move::OverCrews,
+        upgrades: &["tuned_dome", "wide_dome", "padded_suit", "runner_frame"],
         ..Self::WATCHFUL
     };
 }
@@ -154,6 +159,7 @@ pub struct Run {
     pub treated: u32,
     pub built: u32,
     pub moved: u32,
+    pub upgraded: u32,
     /// The most seconds in a row in which no order could have changed anything: every crew was
     /// down, none could be treated, no shield worked and there was no metal for another.
     pub longest_wait: u32,
@@ -197,6 +203,7 @@ pub fn play(plan: Plan, seed: u64, rules: &Rules, region: Region) -> Run {
         treated: 0,
         built: 0,
         moved: 0,
+        upgraded: 0,
         longest_wait: 0,
         stuck: false,
     };
@@ -220,6 +227,7 @@ pub fn play(plan: Plan, seed: u64, rules: &Rules, region: Region) -> Run {
                 Order::TreatCrew { .. } => Some(&mut run.treated),
                 Order::BuildShield { .. } => Some(&mut run.built),
                 Order::MoveShield { .. } => Some(&mut run.moved),
+                Order::Upgrades(_) => Some(&mut run.upgraded),
                 _ => None,
             };
             let events = sim.command(&Command { step, order });
@@ -475,6 +483,27 @@ fn move_to_save_pad(now: &Snapshot, rules: &Rules) -> Option<Order> {
     })
 }
 
+/// The first part in the plan that a crew or shield still lacks, if it can be paid for now.
+fn next_part(plan: Plan, now: &Snapshot, on: UpgradeTarget, id: u32) -> Option<Order> {
+    let upgrades = now.upgrades.as_ref()?;
+    let fitted = upgrades
+        .fitted
+        .iter()
+        .find(|one| (one.on, one.id) == (on, id));
+    let fitted = fitted.map(|one| &one.upgrade);
+    let part = plan.upgrades.iter().find_map(|name| {
+        let part = upgrades.parts.iter().find(|part| part.upgrade == *name)?;
+        (part.on == on && part.needs.as_ref() == fitted).then_some(part)
+    })?;
+    let can_pay = now.metal >= part.metal && now.rare_metal >= part.rare_metal;
+    (now.phase == Phase::Calm && can_pay).then(|| {
+        Order::Upgrades(UpgradeOrder::FitUpgrade {
+            upgrade: part.upgrade.clone(),
+            id,
+        })
+    })
+}
+
 fn orders(plan: Plan, now: &Snapshot, rules: &Rules) -> Vec<Order> {
     let mut orders = Vec::new();
     let can_build =
@@ -493,6 +522,12 @@ fn orders(plan: Plan, now: &Snapshot, rules: &Rules) -> Vec<Order> {
         Move::AwayFromSlag => orders.extend(move_away_from_slag(now, rules)),
         Move::ToSavePad => orders.extend(move_to_save_pad(now, rules)),
     }
+    // One each second, because the first one changes what is left for the next.
+    let part = now.shields.iter().filter(|shield| shield.health > 0);
+    orders.extend(
+        part.filter_map(|shield| next_part(plan, now, UpgradeTarget::Shield, shield.id))
+            .next(),
+    );
     if !plan.gathers {
         return orders;
     }
@@ -503,6 +538,19 @@ fn orders(plan: Plan, now: &Snapshot, rules: &Rules) -> Vec<Order> {
             continue;
         }
         let busy = !matches!(crew.task, TaskKind::Idle | TaskKind::Shelter);
+        if !busy && let Some(part) = next_part(plan, now, UpgradeTarget::Crew, crew.id) {
+            let pad = (now.pad.x, now.pad.y);
+            orders.push(if within(now.pad.radius, (crew.x, crew.y), pad) {
+                part
+            } else {
+                Order::MoveCrew {
+                    crew: crew.id,
+                    x: pad.0,
+                    y: pad.1,
+                }
+            });
+            continue;
+        }
         if plan.repairs && !busy && now.metal > 0 && crew.id == 1 {
             if now.pad.health < now.pad.max_health {
                 orders.push(Order::RepairPad { crew: 1 });

@@ -15,6 +15,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `shields/` | Building, moving and breaking shields, and what they cover |
 | `crews/` | Walking, sheltering, work, injury and treatment |
 | `salvage/` | Metal on the ground, cooling and gathering |
+| `upgrades/` | One improvement and then a choice of two parts, for a crew or a shield. Rules that depend on a number a part can change ask here for it, such as `shield_radius(id)` |
 | `save/` | Writing a run out and reading it back |
 | `messages.rs` | Commands, events and the snapshot |
 

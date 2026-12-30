@@ -12,6 +12,8 @@ pub struct Guide {
     pub commands: Vec<(String, String)>,
     pub events: Vec<(String, String)>,
     pub snapshot: String,
+    /// The part of the snapshot that is there only while upgrades are on.
+    pub upgrades: String,
 }
 
 pub fn to_text(message: &impl Serialize) -> String {
@@ -51,6 +53,12 @@ pub fn guide() -> Guide {
                     view.zones.truncate(1);
                     view.piles.drain(..view.piles.len() - 1);
                     guide.snapshot = to_text(&view);
+                }
+                if let Some(upgrades) = sim.snapshot().upgrades
+                    && upgrades.fitted.len() > 1
+                    && guide.upgrades.is_empty()
+                {
+                    guide.upgrades = to_text(&upgrades);
                 }
             })
             .unwrap();

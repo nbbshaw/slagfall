@@ -3,6 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::upgrades::{UpgradeEvent, UpgradeOrder, UpgradesView};
+
 /// One player action. `step` must be the step the simulation is on now.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Command {
@@ -14,14 +16,39 @@ pub struct Command {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Order {
-    MoveCrew { crew: u32, x: i32, y: i32 },
-    ShelterCrew { crew: u32 },
-    TreatCrew { crew: u32 },
-    Gather { crew: u32, pile: u32 },
-    RepairPad { crew: u32 },
-    RepairShield { crew: u32, shield: u32 },
-    BuildShield { x: i32, y: i32 },
-    MoveShield { shield: u32, x: i32, y: i32 },
+    MoveCrew {
+        crew: u32,
+        x: i32,
+        y: i32,
+    },
+    ShelterCrew {
+        crew: u32,
+    },
+    TreatCrew {
+        crew: u32,
+    },
+    Gather {
+        crew: u32,
+        pile: u32,
+    },
+    RepairPad {
+        crew: u32,
+    },
+    RepairShield {
+        crew: u32,
+        shield: u32,
+    },
+    BuildShield {
+        x: i32,
+        y: i32,
+    },
+    MoveShield {
+        shield: u32,
+        x: i32,
+        y: i32,
+    },
+    #[serde(untagged)]
+    Upgrades(UpgradeOrder),
 }
 
 /// One thing that happened, for the game to show or play a sound for.
@@ -192,6 +219,8 @@ pub enum EventKind {
         rare_metal: u32,
         rare_metal_gathered: u32,
     },
+    #[serde(untagged)]
+    Upgrades(UpgradeEvent),
 }
 
 /// Why a shield did not save something.
@@ -246,6 +275,10 @@ pub enum RefusedReason {
     NothingToRepair,
     NotEnoughMetal,
     NotEnoughRareMetal,
+    NoSuchUpgrade,
+    AlreadyFitted,
+    NeedsFirstStep,
+    NotAtPad,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -297,6 +330,9 @@ pub struct Snapshot {
     pub crews: Vec<CrewView>,
     pub zones: Vec<ZoneView>,
     pub piles: Vec<PileView>,
+    /// `None` while upgrades are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub upgrades: Option<UpgradesView>,
 }
 
 /// Harm done by slag of size 1. Size 2 does twice as much, and so on.

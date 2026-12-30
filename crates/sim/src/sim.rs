@@ -11,12 +11,13 @@ use crate::pad::Pad;
 use crate::point::Point;
 use crate::salvage::Salvage;
 use crate::shields::{Shield, starting_shields};
+use crate::upgrades::Upgrades;
 use crate::{
     Command, DamageView, Event, EventKind, MAP_SIZE, Order, Outcome, RefusedReason, Rules, Snapshot,
 };
 
-/// Every field here is part of the checksum, apart from the two marked `skip`. `Eq` keeps
-/// decimal fields out.
+/// Every field here is part of the checksum, apart from the two marked `skip`. A feature that is
+/// off is `None` and leaves no trace in it. `Eq` keeps decimal fields out.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Sim {
     pub(crate) rules: Rules,
@@ -33,6 +34,8 @@ pub struct Sim {
     /// The slag of this fall that has not come down yet.
     pub(crate) zones: Vec<Zone>,
     pub(crate) salvage: Salvage,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) upgrades: Option<Upgrades>,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
     pub(crate) events: Vec<Event>,
@@ -50,6 +53,7 @@ impl Sim {
             crews: starting_crews(&rules, &pad),
             zones: Vec::new(),
             salvage: Salvage::new(seed, &rules, &region),
+            upgrades: Upgrades::new(&rules),
             pad,
             events: Vec::new(),
             region,
@@ -117,6 +121,7 @@ impl Sim {
             }
             Order::BuildShield { x, y } => self.build_shield(x, y),
             Order::MoveShield { shield, x, y } => self.move_shield(shield, x, y),
+            Order::Upgrades(ref order) => self.order_upgrade(order),
         }
     }
 
@@ -189,6 +194,7 @@ impl Sim {
                 .iter()
                 .map(|pile| self.pile_view(pile))
                 .collect(),
+            upgrades: self.upgrades_view(),
         }
     }
 

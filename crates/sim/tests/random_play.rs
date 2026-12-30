@@ -5,10 +5,10 @@ mod shipped;
 
 use std::collections::BTreeMap;
 
-use shipped::shipped_rules;
+use shipped::{content, shipped_rules};
 use slagfall_sim::{
     Command, Event, EventKind, Land, MAP_SIZE, Order, Outcome, Phase, RefusedReason, Rules, Sim,
-    Snapshot,
+    Snapshot, UpgradeEvent, UpgradeOrder, UpgradeRules,
 };
 
 const RUNS: u64 = 24;
@@ -62,6 +62,15 @@ impl Random {
         let pile = self.id(now.piles.iter().map(|pile| pile.id));
         let (x, y) = self.place(now);
         let order = match self.between(0, 10) {
+            _ if now.upgrades.is_some() && self.one_in(4) => {
+                let parts = &now.upgrades.as_ref().unwrap().parts;
+                let part = self.between(0, parts.len() as i32) as usize;
+                let upgrade = parts.get(part).map_or("horn", |part| &part.upgrade);
+                Order::Upgrades(UpgradeOrder::FitUpgrade {
+                    upgrade: upgrade.to_owned(),
+                    id: if self.one_in(2) { crew } else { shield },
+                })
+            }
             0 => Order::MoveCrew { crew, x, y },
             1 => Order::ShelterCrew { crew },
             2 => Order::TreatCrew { crew },
@@ -100,6 +109,14 @@ fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32
             EventKind::CrewRecovered {
                 rare_metal_paid, ..
             } => rare -= rare_metal_paid,
+            EventKind::Upgrades(UpgradeEvent::UpgradeFitted {
+                metal: price,
+                rare_metal,
+                ..
+            }) => {
+                metal -= price;
+                rare -= rare_metal;
+            }
             EventKind::ShieldPlaced { shield, .. }
                 if before.shields.iter().all(|other| other.id != shield) =>
             {
@@ -121,6 +138,8 @@ struct Reached {
     treatments_paid: u32,
     free_returns: u32,
     blasts_taken: u32,
+    first_steps: u32,
+    second_steps: u32,
 }
 
 /// Random orders lose the shipped rules early and poor. These let a run last, and pay for
@@ -137,6 +156,13 @@ fn easier(mut rules: Rules) -> Rules {
     rules.shields.rare_metal_cost = 10;
     rules.shields.rare_metal_cost_rise = 5;
     rules.shields.blast_damage_per_size = Some(15);
+    let text = content("upgrades").replacen("\"on\": false,", "", 1);
+    let mut upgrades: UpgradeRules = serde_json::from_str(&text).unwrap();
+    for part in &mut upgrades.parts {
+        part.metal /= 5;
+        part.rare_metal /= 5;
+    }
+    rules.upgrades = Some(upgrades);
     rules
 }
 
@@ -173,6 +199,7 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
             "seed {seed}, step {step}: a shield lost health without an event: {is:?}"
         );
     }
+    check_upgrades(before, after, events, seed);
     let all_down = after.crews.iter().all(|crew| crew.health == 0);
     assert!(
         after.phase != Phase::Calm || !all_down || after.rare_metal >= after.treatment_cost,
@@ -189,6 +216,42 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
             "seed {seed}, step {step}: a pile did not cool as the snapshot said: {pile:?}"
         );
     }
+}
+
+/// What is fitted changes only with an event, and only one step at a time.
+fn check_upgrades(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64) {
+    let (Some(before), Some(after)) = (&before.upgrades, &after.upgrades) else {
+        assert_eq!(before.upgrades, after.upgrades, "seed {seed}");
+        return;
+    };
+    let mut expected = before.fitted.clone();
+    for event in events {
+        if let EventKind::Upgrades(UpgradeEvent::UpgradeFitted {
+            upgrade, on, id, ..
+        }) = &event.kind
+        {
+            let part = after.parts.iter().find(|part| part.upgrade == *upgrade);
+            let needs = &part.unwrap().needs;
+            match expected
+                .iter_mut()
+                .find(|one| (one.on, one.id) == (*on, *id))
+            {
+                Some(one) => {
+                    let was = after.parts.iter().find(|part| part.upgrade == one.upgrade);
+                    assert!(
+                        needs.as_ref() == Some(&one.upgrade) || was.unwrap().needs == *needs,
+                        "seed {seed}: {event:?} after {one:?}"
+                    );
+                    one.upgrade.clone_from(upgrade);
+                }
+                None => {
+                    assert_eq!(*needs, None, "seed {seed}: skipped a step: {event:?}");
+                    expected.push(after.fitted.last().unwrap().clone());
+                }
+            }
+        }
+    }
+    assert_eq!(expected, after.fitted, "seed {seed}");
 }
 
 /// Every piece in the forecast comes down once, and together they weigh what was forecast.
@@ -233,6 +296,10 @@ fn count(events: &[Event], rules: &Rules, reached: &mut Reached) {
                 reached.treatments_paid += 1;
             }
             EventKind::ShieldTookBlast { .. } => reached.blasts_taken += 1,
+            EventKind::Upgrades(UpgradeEvent::UpgradeFitted { rare_metal: 0, .. }) => {
+                reached.first_steps += 1;
+            }
+            EventKind::Upgrades(_) => reached.second_steps += 1,
             EventKind::RunEnded { outcome, .. } => match outcome {
                 Outcome::Survived => reached.survived += 1,
                 Outcome::PadLost => reached.pads_lost += 1,
@@ -327,7 +394,9 @@ fn random_orders_never_break_a_run() {
             && reached.shields_built > 0
             && reached.treatments_paid > 0
             && reached.free_returns > 0
-            && reached.blasts_taken > 0,
+            && reached.blasts_taken > 0
+            && reached.first_steps > 0
+            && reached.second_steps > 0,
         "the runs no longer reach everything: {reached:?}"
     );
 }

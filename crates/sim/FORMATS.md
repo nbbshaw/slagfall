@@ -18,13 +18,14 @@ The examples are JSON. In Godot, the bridge (`crates/bridge/`) turns each messag
 
 ## How the loop works
 
-The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`, `pad`, `shields`, `crews` and `salvage`.
+The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`, `pad`, `shields`, `crews`, `salvage` and `upgrades`.
 
 - **Shields** protect whatever is inside their radius. Slag that comes down on a working shield damages it and burns up, leaving no metal. If the hit is as much as the shield has left, it breaks and the slag lands at full size. A broken shield protects nothing until a crew repairs it. A shield that was built or moved protects nothing until it is set up.
 - **Slag that lands** hurts every exposed crew within its blast, and the pad if the blast reaches it, unless a working shield covers them. The shield loses nothing by that, unless `blast_damage_per_size` is in `shields.json`. That is a trial, and off for now. With it, a shield that keeps a blast from something loses that much for each size, once for each piece of slag. It then saves everything else it covers from that piece before another shield has to pay. If that is all it has left, it breaks and lets the blast through, unless another shield covers the same place.
 - **Crews** are safe only while sheltering at the pad. Being near the pad is not enough. A crew with no health left is down and refuses orders. During any calm, rare metal pays to bring it back to the pad at once, healed. Until then it stays down. If every crew is down during calm and there is not enough to treat one, the first comes back free at once. That also happens when building a shield uses up the metal. A sheltering crew heals slowly.
 - **Fallen slag** holds ordinary and rare metal. As it cools it drops through steps of heat, 3, 2, 1 and then 0 for cold. At each drop, rare metal above what that step allows is lost, and cold slag has none. Crews gather rare metal first.
 - **Metal** pays for repairs. Metal and rare metal pay for shields, and each new shield costs more than the last.
+- **Upgrades** are off for now: `upgrades.json` has `"on": false`. With them on, metal and rare metal pay for parts for a crew or a shield, during any calm. The first part is a plain improvement. After it comes a choice of two, and the one chosen takes the place of the first. Choosing the other later costs its full price again. A crew must be at the pad, and a shield is set up again.
 - **The run ends** when the pad has no health left, or after the salvage of the last fall. Nothing changes after that, not even `step`.
 
 ## Commands in
@@ -38,6 +39,7 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 {"step":5700,"type":"treat_crew","crew":1}
 {"step":5750,"type":"repair_pad","crew":1}
 {"step":7812,"type":"build_shield","x":7920,"y":8420}
+{"step":0,"type":"fit_upgrade","upgrade":"wide_dome","id":1}
 ```
 
 - `step` is the step the simulation is on now, from the snapshot.
@@ -57,6 +59,7 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 | `repair_shield` | `crew`, `shield` | Sends a crew to repair a shield. It follows if the shield moves. |
 | `build_shield` | `x`, `y` | Pays for a new shield and starts setting it up. No crew is needed. |
 | `move_shield` | `shield`, `x`, `y` | Moves a shield and starts setting it up again. An order to where it already stands changes nothing and returns the same `shield_placed`. |
+| `fit_upgrade` | `upgrade`, `id` | Pays for a part and fits it to the crew or shield with that id. The part says which of the two it is for. A crew that is walking keeps its order. |
 
 A new order to a crew replaces the old one.
 
@@ -87,6 +90,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 {"step":5700,"type":"crew_awaits_treatment","crew":1,"x":9072,"y":10384,"rare_metal_cost":5}
 {"step":5700,"type":"crew_recovered","crew":1,"x":8320,"y":8320,"rare_metal_paid":5}
 {"step":5760,"type":"pad_repaired","crew":1,"x":8320,"y":8320,"health":122}
+{"step":0,"type":"upgrade_fitted","upgrade":"tuned_dome","on":"shield","id":1,"x":8320,"y":8320,"metal":0,"rare_metal":0,"ready_at_step":150}
 {"step":8550,"type":"run_ended","outcome":"survived","fall":3,"rare_metal":7,"rare_metal_gathered":22}
 ```
 
@@ -112,12 +116,13 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | `crew_awaits_treatment` | As calm begins, for each crew that is still down. |
 | `crew_recovered` | A sheltering crew is fully healed, or a crew that was down is back at the pad. `rare_metal_paid` is 0 when a crew healed in the shelter or came back free. |
 | `metal_gathered` | Once a second while a crew gathers, with what it gained. |
+| `upgrade_fitted` | A part was fitted to the crew or shield `id`, for `metal` and `rare_metal`. `on` is `crew` or `shield`. `ready_at_step` is when it works: at once for a crew, and after setting up for a shield, which then sends `shield_ready`. |
 | `order_refused` | `reason` is one of those below. |
 | `run_ended` | `outcome` is `survived` or `pad_lost`. `rare_metal` is what is left, which is the score, and `rare_metal_gathered` is everything gathered since the start. Nothing happens after it. |
 
 `cover` is `none` when no shield reached that far, `broken` when one was broken earlier, `setting_up` when one was not ready in time, and `failed` when this slag broke it.
 
-Reasons for `order_refused`: `wrong_step`, `run_over`, `outside_map`, `no_such_crew`, `no_such_pile`, `no_such_shield`, `crew_down`, `crew_not_down`, `not_calm`, `nothing_to_repair`, `not_enough_metal`, `not_enough_rare_metal` and `not_understood`. The last covers an unknown type, a missing field, a fraction or a number that is far too large, and means a bug in the interface.
+Reasons for `order_refused`: `wrong_step`, `run_over`, `outside_map`, `no_such_crew`, `no_such_pile`, `no_such_shield`, `crew_down`, `crew_not_down`, `not_calm`, `nothing_to_repair`, `not_enough_metal`, `not_enough_rare_metal`, `no_such_upgrade`, `already_fitted`, `needs_first_step`, `not_at_pad` and `not_understood`. The last covers an unknown type, a missing field, a fraction or a number that is far too large, and means a bug in the interface.
 
 ## State snapshot
 
@@ -137,6 +142,19 @@ A read-only picture for drawing. It never holds what the player should not know,
 - A crew's `task` is `idle`, `move`, `shelter`, `gather`, `repair_pad` or `repair_shield`. It is there when its position equals its target.
 - `zones` holds slag that has not come down yet. Each has the same fields as `zone_forecast`.
 - `piles` holds metal on the ground. `size` is 0 for metal that was there before the first fall. `heat` is the step of cooling, and `heat_percent` falls smoothly from 100 to 0. The next drop in `heat` comes at `cools_at_step`, or never if that is `null`, because the pile is cold or the run is over, and leaves `rare_metal_after_cooling` if nobody gathers before then.
+
+### Upgrades
+
+The snapshot has `upgrades` only while they are on. This example is from a recording with prices of its own.
+
+```json
+{"parts":[{"upgrade":"tuned_dome","on":"shield","needs":null,"metal":0,"rare_metal":0,"radius":1177,"damage_per_size":24},{"upgrade":"wide_dome","on":"shield","needs":"tuned_dome","metal":2,"rare_metal":1,"radius":1536,"damage_per_size":30},{"upgrade":"braced_dome","on":"shield","needs":"tuned_dome","metal":2,"rare_metal":1,"radius":1024,"damage_per_size":15},{"upgrade":"padded_suit","on":"crew","needs":null,"metal":0,"rare_metal":0,"speed_per_second":422,"damage_per_size":40},{"upgrade":"runner_frame","on":"crew","needs":"padded_suit","metal":1,"rare_metal":1,"speed_per_second":576,"damage_per_size":50},{"upgrade":"plated_suit","on":"crew","needs":"padded_suit","metal":1,"rare_metal":1,"speed_per_second":345,"damage_per_size":30}],"fitted":[{"on":"shield","id":1,"upgrade":"tuned_dome"},{"on":"crew","id":2,"upgrade":"padded_suit"}]}
+```
+
+- `parts` holds everything that can be fitted, in the order to show it. `on` is what it is for. `needs` is the part that must be fitted first, or `null` for a first step. Two parts that need the same one are the choice.
+- `speed_per_second` is there for a crew and `radius` for a shield. With `damage_per_size`, they are the numbers a crew or shield has with that part, not what is added.
+- `fitted` holds the newest part of each crew and shield that has one. Use it to choose the model. Crews and shields count their ids apart, so look at `on` too.
+- A shield's own `radius` in the snapshot already includes its part. `damage_per_size` at the top of the snapshot is for a crew or shield with no part.
 
 ## Saved runs
 

@@ -65,6 +65,14 @@ impl Crew {
         self.task == Task::Shelter && self.arrived_on_step.is_some()
     }
 
+    /// Counts the rest of the way from here, for a crew whose speed changes.
+    pub(crate) fn set_off_again(&mut self, step: u32) {
+        if self.arrived_on_step.is_none() {
+            self.set_off_from = self.at;
+            self.set_off_on_step = step;
+        }
+    }
+
     pub(crate) fn stop(&mut self, step: u32) {
         self.task = Task::Idle;
         self.target = self.at;
@@ -138,8 +146,9 @@ impl Sim {
     }
 
     pub(crate) fn move_crews(&mut self) {
-        let speed = i64::from(self.rules.crews.speed_per_second);
-        for crew in &mut self.crews {
+        for index in 0..self.crews.len() {
+            let speed = i64::from(self.crew_speed(self.crews[index].id));
+            let crew = &mut self.crews[index];
             if crew.arrived_on_step.is_none() {
                 let steps = i64::from(self.clock.step - crew.set_off_on_step);
                 let travelled = speed * steps / i64::from(STEPS_PER_SECOND);
@@ -377,8 +386,9 @@ impl Sim {
                 }
                 Err(why) => why,
             };
+            let damage = zone.size * self.crew_damage_per_size(id);
             let crew = &mut self.crews[index];
-            let damage = (zone.size * self.rules.crews.damage_per_size).min(crew.health);
+            let damage = damage.min(crew.health);
             crew.health -= damage;
             if crew.health == 0 {
                 crew.stop(self.clock.step);
