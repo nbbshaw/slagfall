@@ -30,8 +30,10 @@ pub(crate) fn read<T>(
     read: impl Fn(&str) -> Result<T, LoadError>,
 ) -> Option<Result<T, LoadError>> {
     let mut refused = None;
-    for path in [path.to_owned(), beside(path, ".old")] {
-        let result = match fs::read(path) {
+    // A complete new file is left over when a write was stopped just before the swap. It counts
+    // only if nothing else can be read.
+    for path in [path.to_owned(), beside(path, ".old"), beside(path, ".new")] {
+        let result = match fs::read(&path) {
             Err(why) if why.kind() == ErrorKind::NotFound => continue,
             Err(why) => Err(LoadError::Damaged(why.to_string())),
             Ok(bytes) => String::from_utf8(bytes)
@@ -40,6 +42,8 @@ pub(crate) fn read<T>(
         };
         match result {
             Ok(found) => return Some(Ok(found)),
+            // The first write of all was stopped halfway, so there never was a save.
+            Err(_) if refused.is_none() && path.extension().is_some_and(|end| end == "new") => {}
             Err(why) => refused = refused.or(Some(Err(why))),
         }
     }
@@ -116,6 +120,24 @@ mod tests {
 
         write(&path, "run 3").unwrap();
         assert_eq!(read(&path, good), Some(Ok("run 3".into())));
+    }
+
+    #[test]
+    fn a_write_that_was_cut_off_over_a_damaged_save_loses_nothing() {
+        let path = place("cut-damaged");
+        fs::write(&path, "x").unwrap();
+        fs::write(beside(&path, ".old"), "run 1").unwrap();
+        // What `write` does, up to its last rename.
+        fs::write(beside(&path, ".new"), "run 2").unwrap();
+        fs::rename(&path, beside(&path, ".old")).unwrap();
+        assert_eq!(read(&path, good), Some(Ok("run 2".into())));
+    }
+
+    #[test]
+    fn a_first_write_that_was_cut_off_is_no_save() {
+        let path = place("first");
+        fs::write(beside(&path, ".new"), "ru").unwrap();
+        assert_eq!(read(&path, good), None);
     }
 
     #[test]

@@ -71,12 +71,28 @@ def compiler_flags(name: str) -> list[str]:
     return flags
 
 
+def build_name() -> str:
+    """The commit, because only the build that made a saved run may open it.
+
+    It comes from Git and not from the build service, so that F-Droid gets the same file.
+    """
+
+    def git(*arguments: str) -> str:
+        return subprocess.run(["git", *arguments], cwd=ROOT, check=True, capture_output=True, text=True).stdout.strip()
+
+    try:
+        changed = git("status", "--porcelain", "--", "crates", "Cargo.toml", "Cargo.lock")
+        return git("rev-parse", "HEAD") + ("-changed" if changed else "")
+    except (OSError, subprocess.CalledProcessError):
+        return "local"
+
+
 def build(name: str, release: bool) -> None:
     target_folder = ROOT / os.environ.get("CARGO_TARGET_DIR", "target")
     built = []
     for triple in TARGETS[name]:
         subprocess.run(["rustup", "target", "add", triple], cwd=ROOT, check=True)
-        environment = dict(os.environ)
+        environment = dict(os.environ) | {"SLAGFALL_BUILD": build_name()}
         if name.startswith("android"):
             environment |= android_environment(triple)
         # This replaces every other way to set flags, and allows spaces in folder names.

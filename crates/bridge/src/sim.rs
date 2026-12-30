@@ -12,8 +12,8 @@ use slagfall_sim::{Event, Land, LoadError, Rules, STEPS_PER_SECOND, Sim, platfor
 
 use crate::save_file;
 
-/// The commit this was built from, or the same word for every build on a developer's computer.
-const BUILD: &str = match option_env!("GITHUB_SHA") {
+/// The commit this was built from, which `builds/build_library.py` gives.
+const BUILD: &str = match option_env!("SLAGFALL_BUILD") {
     Some(commit) => commit,
     None => "local",
 };
