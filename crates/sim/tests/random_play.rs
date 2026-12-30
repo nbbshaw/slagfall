@@ -16,6 +16,8 @@ use slagfall_sim::{
 };
 
 const RUNS: u64 = 24;
+/// More runs, with machine sites. They are apart so that they change nothing in the others.
+const RUNS_WITH_SITES: u64 = 8;
 
 /// SplitMix64. The simulation keeps its own to itself.
 struct Random(u64);
@@ -87,15 +89,17 @@ impl Random {
             kind[self.between(0, if now.chains.is_some() { 4 } else { 2 }) as usize].to_owned();
         let belts = now.chains.iter().flat_map(|all| &all.belts);
         let belts: Vec<u32> = belts.map(|belt| belt.id).collect();
-        let site = self.id(now.sites.iter().flatten().map(|site| site.id));
         // A question is open only for a moment, so it is answered more often then.
         let asked = now.questions.as_ref().is_some_and(|all| all.open.is_some());
         let order = match self.between(0, 10) {
-            _ if now.sites.is_some() && self.one_in(4) => Order::Machines(if self.one_in(3) {
-                MachineOrder::BreakSite { crew, site }
-            } else {
-                MachineOrder::TurnSite { crew, site }
-            }),
+            _ if now.sites.is_some() && self.one_in(3) => {
+                let site = self.id(now.sites.iter().flatten().map(|site| site.id));
+                Order::Machines(if self.one_in(8) {
+                    MachineOrder::BreakSite { crew, site }
+                } else {
+                    MachineOrder::TurnSite { crew, site }
+                })
+            }
             _ if now.questions.is_some() && self.one_in(if asked { 2 } else { 16 }) => {
                 let question = [Question::HouseVote, Question::Audit][self.between(0, 1) as usize];
                 let answers = ["walls_first", "medicine_first", "stake", "neither", "maybe"];
@@ -310,6 +314,10 @@ fn easier(mut rules: Rules) -> Rules {
             crew_warned_at_seconds: 15,
         },
     });
+    rules
+}
+
+fn with_sites(mut rules: Rules) -> Rules {
     let small_site = SiteRules {
         health: 100,
         damage_per_size: 100,
@@ -318,7 +326,7 @@ fn easier(mut rules: Rules) -> Rules {
     };
     rules.machines = Some(MachineRules {
         break_seconds: 3,
-        turn_seconds: 2,
+        turn_seconds: 1,
         hit_radius: 2560,
         factory: SiteRules {
             damage_per_size: 34,
@@ -682,7 +690,9 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
 fn play(seed: u64, reached: &mut Reached) {
     let shipped = shipped_rules();
     // Pairs of seeds, so that both kinds of rules meet both kinds of land.
-    let mut rules = if (seed / 2).is_multiple_of(2) {
+    let mut rules = if seed >= RUNS {
+        with_sites(easier(shipped))
+    } else if (seed / 2).is_multiple_of(2) {
         shipped
     } else if (seed / 4).is_multiple_of(2) {
         easier(shipped)
@@ -777,7 +787,7 @@ fn play(seed: u64, reached: &mut Reached) {
 #[test]
 fn random_orders_never_break_a_run() {
     let mut reached = Reached::default();
-    for seed in 0..RUNS {
+    for seed in 0..RUNS + RUNS_WITH_SITES {
         play(seed, &mut reached);
     }
     println!("{reached:?}");

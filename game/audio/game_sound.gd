@@ -16,6 +16,7 @@ const SILENT: Array[String] = [
 	"beacon_destroyed",  # The slag that destroys it lands in the same moment, and is heard.
 	"person_hurt",  # It comes with "crew_hurt", which is heard, or with "fog_hurt_crew".
 	"fog_hurt_crew",  # Comes every second. A loop will cover it before weather is switched on.
+	"site_worked",  # Comes every second. The crew's work is a loop in place_sound.gd.
 	"question_lapsed",  # The same horn sounds at that moment.
 ]
 ## Heard across the whole map, because the player must not miss them. Others fade with distance.
@@ -183,6 +184,15 @@ static func sound_for(event: Dictionary) -> String:
 			return "shield_repaired"
 		"deposit_empty":
 			return "slag_cold"
+		# Stand-ins, until machine sites have sounds of their own. They are off until then.
+		"site_found":
+			return "rare_metal_gathered"
+		"site_half_turned", "site_turned":
+			return "shield_ready"
+		"site_damaged":
+			return "shield_held_small"
+		"site_broken":
+			return "shield_failed" if event.crew == null else "shield_placed"
 		# Stand-ins, until questions have sounds of their own.
 		"question_asked":
 			return "crew_awaits_treatment"
