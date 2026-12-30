@@ -3,32 +3,50 @@ use crate::shipped::content;
 
 #[test]
 fn bad_content_is_named_in_the_error() {
-    for (from, to, named) in [
+    for (file, from, to, named) in [
+        ("phases", "_seconds\": 30", "_seconds\": 0", "fall_seconds"),
+        ("falls", "_radius\": 768", "_radius\": 4097", "zone_radius"),
+        ("falls", "_slag\": 8", "_slag\": 3", "slag in fall 1"),
+        ("falls", "_slag\": 2", "_slag\": 9", "slag in fall 2"),
         (
-            "\"fall_seconds\": 30",
-            "\"fall_seconds\": 0",
-            "fall_seconds",
+            "falls",
+            "_percent\": 60",
+            "_percent\": 101",
+            "near_pad_percent",
         ),
         (
-            "\"zone_radius\": 768",
-            "\"zone_radius\": 4097",
-            "zone_radius",
+            "crews",
+            "_second\": 384",
+            "_second\": 0",
+            "speed_per_second",
         ),
-        ("per_second\": 384", "per_second\": 0", "speed_per_second"),
-        ("\"calm_seconds\"", "\"calm_secs\"", "calm_secs"),
-        ("\"first_slag\": 8", "\"first_slag\": 3", "slag in fall 1"),
-        ("\"extra_slag\": 2", "\"extra_slag\": 9", "slag in fall 2"),
-        ("_percent\": 60", "_percent\": 101", "near_pad_percent"),
-        ("[9, 6, 3]", "[9, 9, 3]", "rare_metal_per_size"),
-        ("\"metal_cost\": 60", "\"metal_cost\": 0", "metal_cost"),
+        ("crews", "_cost\": 30", "_cost\": 10001", "treatment_cost"),
+        ("shields", "_cost\": 60", "_cost\": 0", "metal_cost"),
+        ("salvage", "[9, 6, 3]", "[9, 9, 3]", "rare_metal_per_size"),
+        // Not a number out of range, but a file that does not fit.
+        ("phases", "\"calm_seconds\"", "\"calm_secs\"", "calm_secs"),
+        ("pad", "\"health\"", "\"healthy\"", "healthy"),
+        ("falls", "_radius\": 768", "_radius\": 7.5", "7.5"),
         (
-            "_cost\": 30,\n  \"gather",
-            "_cost\": 10001,\n  \"gather",
-            "treatment_cost",
+            "falls",
+            "{",
+            "{\"near_pad_percent\": 1,",
+            "near_pad_percent is given twice",
+        ),
+        (
+            "crews",
+            "{",
+            "{\"on\": true, \"on\": false,",
+            "on is given twice",
         ),
     ] {
-        assert!(Rules::FILES.iter().any(|name| content(name).contains(from)));
-        let error = Rules::from_files(|name| content(name).replace(from, to)).unwrap_err();
+        assert!(content(file).contains(from), "{file} has no {from}");
+        let error = Rules::from_files(|name| match name == file {
+            true => content(name).replacen(from, to, 1),
+            false => content(name),
+        })
+        .unwrap_err();
+        assert!(error.starts_with(&format!("{file}.json: ")), "{error}");
         assert!(error.contains(named), "{error}");
     }
 }
@@ -72,6 +90,20 @@ fn a_content_file_can_switch_its_feature_off() {
     assert_eq!(with("true").unwrap(), rules());
     // The game cannot do without a pad, so leaving it out is an error.
     let error = with("false").unwrap_err();
-    assert!(error.contains("missing field `pad`"), "{error}");
+    assert!(
+        error.contains("pad.json: the game cannot do without"),
+        "{error}"
+    );
     assert!(with("1").unwrap_err().starts_with("pad.json"));
+}
+
+#[test]
+fn every_content_file_is_read_once() {
+    let read = std::cell::RefCell::new(Vec::new());
+    Rules::from_files(|name| {
+        read.borrow_mut().push(name.to_owned());
+        content(name)
+    })
+    .unwrap();
+    assert_eq!(read.into_inner(), Rules::FILES);
 }
