@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/menu/overlay_screen.tscn" id="overlay_screen"]
+[ext_resource type="Script" path="res://scripts/menu/credits_screen.gd" id="credits_screen"]
+
+[node name="CreditsScreen" instance=ExtResource("overlay_screen")]
+script = ExtResource("credits_screen")
+title = "menu.credits.title"

@@ -5,7 +5,7 @@ mod players;
 mod shipped;
 
 use players::report::{Setup, report};
-use players::{Plan, Run, play};
+use players::{Move, Plan, Run, play};
 use shipped::shipped_rules;
 use slagfall_planet::Region;
 use slagfall_sim::Rules;
@@ -71,10 +71,23 @@ fn a_player_who_does_everything_makes_every_choice() {
         "{:?}",
         total(all)
     );
-    let (treats, builds, moves) = (false, false, false);
+    let (treats, builds, moves) = (false, false, Move::Never);
     assert_eq!(total(Plan { treats, ..all })[0], 0);
     assert_eq!(total(Plan { builds, ..all })[1], 0);
     assert_eq!(total(Plan { moves, ..all })[2], 0);
+}
+
+#[test]
+fn moving_a_shield_away_from_slag_saves_the_pad() {
+    let rules = shipped_rules();
+    let pad_damage = |plan: Plan| -> u32 {
+        (0..SEEDS)
+            .flat_map(|seed| play(plan, seed, &rules, Region::flat()).harm)
+            .map(|harm| harm.pad_damage)
+            .sum()
+    };
+    let (still, moved) = (pad_damage(Plan::CAREFUL), pad_damage(Plan::GUARDING));
+    assert!(moved < still / 2, "{moved} against {still}");
 }
 
 fn setup(words: &[&str]) -> Result<Setup, String> {
@@ -108,7 +121,7 @@ fn a_balance_report_reads_rules_from_a_folder() {
     let folder = format!("{}/changed_rules", env!("CARGO_TARGET_TMPDIR"));
     std::fs::create_dir_all(&folder).unwrap();
     for name in Rules::FILES {
-        let text = shipped::content(name).replace("\"calm_seconds\": 150", "\"calm_seconds\": 90");
+        let text = shipped::content(name).replace("\"calm_seconds\": 60", "\"calm_seconds\": 90");
         std::fs::write(format!("{folder}/{name}.json"), text).unwrap();
     }
     // The order does not matter: single numbers are changed on top of the folder.

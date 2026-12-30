@@ -31,6 +31,10 @@ func test_everything_can_be_reached() -> void:
 			await _settle()
 			await _check_buttons("setup, " + when)
 			(_control("More") as Button).button_pressed = false
+			hud.targets.open()
+			await _settle()
+			await _check_buttons("the map list, " + when)
+			hud.targets.close()
 	TextSize.apply(tree, 1.0)
 
 
@@ -78,7 +82,8 @@ func _check_buttons(when: String) -> void:
 		if not control.is_visible_in_tree() or not (control is Button or control is LineEdit):
 			continue
 		count += 1
-		if control is Button:
+		# A button that wraps grows with its text instead.
+		if control is Button and control.autowrap_mode == TextServer.AUTOWRAP_OFF:
 			_check(_text_width(control) <= control.size.x, "%s shows all its text: %s" % [control.name, when])
 		var scroll := _scroll_around(control)
 		if scroll != null:
@@ -88,6 +93,10 @@ func _check_buttons(when: String) -> void:
 		var room := scroll.get_global_rect() if scroll != null else tree.root.get_visible_rect()
 		_check(rect.size.x >= 48 and rect.size.y >= 48, "%s is finger sized: %s" % [control.name, when])
 		_check(tree.root.get_visible_rect().encloses(room), "%s's panel is on screen: %s" % [control.name, when])
+		# With large text, an entry in the map list can be taller than the list.
+		if rect.size.y > room.size.y:
+			rect = rect.intersection(room)
+			_check(rect.size.y >= 48, "%s is in view: %s" % [control.name, when])
 		_check(room.grow(1).encloses(rect), "%s can be reached: %s" % [control.name, when])
 	_check(count >= 8, "the controls are there: %s" % when)
 
@@ -107,9 +116,9 @@ func _check_shown(part: Control, when: String) -> void:
 	_check(part.is_visible_in_tree() and room.has_point(top + Vector2(1, 1)), "in view: %s" % when)
 
 
-func _scroll_around(control: Control) -> FitScroll:
+func _scroll_around(control: Control) -> ScrollContainer:
 	var parent := control.get_parent()
-	while parent != null and parent is not FitScroll:
+	while parent != null and parent is not ScrollContainer:
 		parent = parent.get_parent()
 	return parent
 
