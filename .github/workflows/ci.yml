@@ -63,9 +63,9 @@ jobs:
     uses: ./.github/workflows/builds.yml
 
   # The branch rule on main requires "CI passed". GitHub counts a skipped job as passed, so a run without the
-  # platform builds must never use that name. Add new jobs to `needs` and to the results.
+  # platform builds must never use that name. When this job is skipped, GitHub shows the whole expression instead. Add new jobs to `needs` and to the results.
   passed:
-    name: ${{ (github.event.action == 'labeled' && github.event.label.name != 'full build') && 'No new checks' || (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full build')) && 'CI passed' || 'Quick checks passed' }}
+    name: ${{ (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full build')) && 'CI passed' || 'Quick checks passed' }}
     if: ${{ always() && !(github.event.action == 'labeled' && github.event.label.name != 'full build') }}
     needs: [rust, game, builds]
     runs-on: ubuntu-latest
