@@ -350,17 +350,20 @@ def make(name: str, version: int) -> np.ndarray:
     static = max(hiss(side) for side in sides)
     if static > MOST_HISS:
         raise ValueError(f"{name}_{version} sounds like static: {static:.1f} dB")
-    return 0.89 * np.tanh(sides / 0.89)
+    return sides
 
 
-def save(name: str, version: int) -> str:
-    sides = make(name, version)
-    samples = np.round(sides.T * 32767).astype("<i2").tobytes()
+def write(sides: np.ndarray, path: Path) -> None:
+    samples = np.round(0.89 * np.tanh(sides / 0.89).T * 32767).astype("<i2").tobytes()
     subprocess.run(
         ["ffmpeg", "-y", "-loglevel", "error", "-f", "s16le", "-ar", str(RATE), "-ac", str(len(sides)), "-i", "-",
          "-c:a", "libvorbis", "-q:a", "2", "-map_metadata", "-1", "-fflags", "+bitexact",
-         "-flags:a", "+bitexact", str(OUT / f"{name}_{version}.ogg")],
+         "-flags:a", "+bitexact", str(path)],
         input=samples, check=True)
+
+
+def save(name: str, version: int) -> str:
+    write(make(name, version), OUT / f"{name}_{version}.ogg")
     return f"{name}_{version}"
 
 
