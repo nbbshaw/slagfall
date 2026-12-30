@@ -16,7 +16,7 @@ void fragment() {
 	// Paint wears off along edges first, and there bare metal shows.
 	float bare = max(cover.a, COLOR.g * 0.85) * covered;
 	paint *= mix(1.0, 0.5 + cover.b, covered);
-	paint = mix(paint, paint * 0.6 + vec3(0.2, 0.19, 0.17), bare);
+	paint = mix(paint, paint * 0.6 + vec3(0.25, 0.235, 0.21), bare);
 	ALBEDO = paint * mix(0.4, 1.2, light);
 	AO = light;
 	NORMAL_MAP = mix(vec3(0.5, 0.5, 1.0), vec3(cover.rg, 1.0), covered);

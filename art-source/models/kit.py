@@ -31,7 +31,7 @@ FOOTING = 3.0
 SURFACE = {"HULL_DARK": 1, "ASH_DARK": 1, "ASH": 2, "ASH_LIGHT": 2, "DUST": 2}
 CLOTH, PLATES, PLAIN = 3, 4, 5
 # Faces that meet at a smaller angle than this look like one round surface.
-ROUND = math.radians(50)
+ROUND = math.radians(35)
 Point = tuple[float, float, float]
 
 
@@ -40,6 +40,8 @@ class Model:
 
     def __init__(self, name: str, folder: str, most_triangles: int, meaning: tuple[str, ...] = (), *, grain: float = 1) -> None:
         """`grain` makes the surface finer, for a model that the game enlarges."""
+        # While `scraped` is true, new parts show bare, bright metal all over, like an edge that slag has scraped.
+        self.scraped = False
         self.grain, self.surface, self.longest, self.least_light = grain, None, 2.2, 0.25
         self.name, self.folder, self.most_triangles = name, folder, most_triangles
         self.meaning = set(meaning)
@@ -59,6 +61,8 @@ class Model:
             cut = bmesh.ops.bevel(part, geom=edges, offset=bevel, segments=1, affect="EDGES", clamp_overlap=True)
             for face in cut["faces"]:
                 face[worn] = 1
+        for face in part.faces if self.scraped else ():
+            face[worn] = 1
         part.transform(place)
         if place.determinant() < 0:
             bmesh.ops.reverse_faces(part, faces=part.faces[:])
@@ -218,6 +222,41 @@ class Model:
         for step in range(count):
             a = math.radians(start) + step * 2 * math.pi / count
             self.drum(size, size * 0.7, (at[0] + radius * math.cos(a), at[1] + radius * math.sin(a), z), colour, sides=6, upper=size * 0.8)
+
+    def armour(self, width: float, front: tuple[float, float], back: tuple[float, float], at: tuple[float, float], *, thick: float = 0.3,
+               ribs: int = 3, panel: tuple[float, float, float, float] | None = None) -> None:
+        """A steep roof plate that sheds falling metal, from its low `front` (y, z) to its high `back`.
+
+        It has thick ribs, a pale edge that shows its outline from far away, and one painted `panel`: how far across and
+        up its middle is, from 0 to 1, and its width and length.
+        """
+        x, y = at
+        low, high = Vector((0, *front)), Vector((0, *back))
+        up = (high - low).normalized()
+        out = Vector((0, -up.z, up.y))
+
+        def plate(across: float, wide: float, start: float, end: float, bottom: float, top: float, colour: str, bevel: float | None = None) -> None:
+            corners = [low + (high - low) * share + out * lift for share, lift in ((start, bottom), (end, bottom), (end, top), (start, top))]
+            self.slab([(corner.y, corner.z) for corner in corners], wide, (x + across, y, 0), colour, bevel=bevel)
+
+        plate(0, width, 0, 1, 0, thick, "HULL")
+        self.scraped = True
+        for side in (-1, 1):
+            plate(side * (width / 2 - 0.08), 0.18, -0.01, 1.01, -0.03, thick + 0.12, "HULL", 0)
+        plate(0, width - 0.3, -0.02, 0.05, -0.03, thick + 0.12, "HULL", 0)
+        self.scraped = False
+        for rib in range(ribs):
+            across = (rib / (ribs - 1) - 0.5) * width * 0.72 if ribs > 1 else 0
+            plate(across, 0.3, 0.04, 0.96, thick - 0.05, thick + 0.24, "HULL_DARK", 0.06)
+        if panel:
+            across, share, wide, long = panel
+            half = long / 2 / (high - low).length
+            plate((across - 0.5) * width, wide, share - half, share + half, thick - 0.05, thick + 0.09, "RUST", 0.04)
+
+    def buttress(self, at: Point, turn: float, height: float, *, deep: float = 0.75, lean: float = 0.3, wide: float = 0.38,
+                 colour: str = "HULL_DARK") -> None:
+        """A thick rib against a wall that slopes in. It stands on `at` and leans `lean` towards the back of its `turn`."""
+        self.slab([(-deep, 0), (0.25, 0), (0.25 + lean, height), (lean - deep * 0.25, height), (-deep, height * 0.25)], wide, at, colour, turn=turn, bevel=0.07)
 
     def base(self, width: float, depth: float, *, height: float = 0.3, cut: float = 0.8, colour: str = "HULL_DARK",
              top: str | None = None) -> None:

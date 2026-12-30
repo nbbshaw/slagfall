@@ -28,7 +28,7 @@ def dish(m: Model, lit: bool) -> None:
     # Up the outside, over the rim and down the inside.
     rows = [(0, 0), (0.6, 0), (1.35, 0.42), (2.0, 0.92), (2.06, 1.0), (2.06, 1.2), (1.98, 1.28), (1.62, 1.28), (1.55, 1.2), (1.25, 0.82), (0.85, 0.5), (0, 0.4)]
     colours = ["HULL_DARK", "HULL_DARK", "HULL_DARK", "RUST", "RUST", "RUST", "HULL", "HULL", "ASH_DARK", "ASH_DARK", "ASH_DARK"]
-    m.lathe(rows, (0, 0, 0), colours, sides=24)
+    m.lathe(rows, (0, 0, 0), colours, sides=8)
     for step in range(8):
         # Ribs hold the bowl from outside, and a lighter rib runs down the inside to the lamp.
         a = step * math.pi / 4 + math.pi / 8
@@ -52,8 +52,8 @@ def leg(m: Model, turn: float, top: float) -> None:
     share = top / 2.2
     m.tube([spot(1.75, 0.98 * share), spot(2.15, 0.62 * share)], 0.39, "HULL_DARK", sides=4, caps=True, bevel=0.06)
     foot = spot(2.7, 0)
-    m.lathe([(0.7, -0.3), (0.7, 0.14), (0.6, 0.24), (0.36, 0.3), (0, 0.42)], foot, "RUST", sides=12)
-    m.bolts(4, 0.5, 0.22, 0.1, at=foot[:2], colour="HULL_DARK", start=turn + 45)
+    m.lathe([(0.7, -0.3), (0.72, 0.16), (0.5, 0.42), (0, 0.42)], foot, "RUST", sides=6)
+    m.bolts(3, 0.36, 0.4, 0.09, at=foot[:2], colour="HULL_DARK", start=turn + 45)
 
 
 def beacon() -> Model:
