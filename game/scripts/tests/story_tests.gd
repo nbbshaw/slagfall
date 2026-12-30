@@ -58,6 +58,7 @@ func _initialize() -> void:
 	_test_late_claims()
 	_test_run_end()
 	_test_continued_run()
+	_test_carrying()
 	_test_crew_replies()
 	await _test_replies_wait_while_paused()
 	_test_languages()
@@ -291,6 +292,16 @@ func _test_continued_run() -> void:
 	_sim.state = {}
 	_sim.started.emit(1)
 	_check(_opening.visible, "a new run after it opens with a line")
+
+
+func _test_carrying() -> void:
+	_start_fall()
+	_sim.phase("salvage", 1)
+	_sim.phase("calm", 2)
+	_sim.hear("carrying_started")
+	_check("a crew carries it home" in _below.text, "Tally says that metal must be carried: " + _below.text)
+	_sim.phase("warning", 2)
+	_check(not _below.visible, "until the next warning")
 
 
 func _test_crew_replies() -> void:

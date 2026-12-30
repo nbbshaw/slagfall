@@ -22,6 +22,7 @@ tally.nothing_lost.1,"Nothing to claim. I have filed the blank form anyway, to s
 tally.death.1,Claim: {name}. Cause:,"NOT A JOKE. The line stops after 'Cause:' on purpose, because Tally cannot fill it in. Nothing else is said in this report. Milestone 4."
 tally.run_ended.pad_lost.1,Claim: one landing pad. Everyone I could count is aboard. I have counted twice.,The run is lost and the crews are lifted to the ship.
 tally.run_ended.survived.1,The last fall is over. I had a final claim ready. I am deleting it.,The run is won.
+tally.carrying_started.1,"The crane is needed elsewhere. From now on, metal counts only once a crew carries it home.","A basic rule changes in the third region: cut metal used to count at once. NOT A JOKE. Shown under the last report, in the calm before the rule starts."
 tally.run_opened.1,"Three crews, one landing pad, one kettle. All present, Governor.","As a new game opens, before the first order. At most 70 letters."
 tally.first_report.none.1,That was the first one. Everyone is here. I counted.,"Top of the report after the player's first fall, above the facts. At most 70 letters. Nothing was damaged."
 tally.first_report.damage.1,That was the first one. We lost some paint. Everyone is here.,"Top of the report after the player's first fall, above the facts. At most 70 letters. The pad or a shield was damaged, but no crew was hurt."

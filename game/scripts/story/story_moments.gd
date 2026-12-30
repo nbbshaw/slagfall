@@ -92,6 +92,8 @@ func for_tally(event: Dictionary, crew_name: String) -> Array[Dictionary]:
 			_claims.append(_harm(event, {"crew": crew_name}))
 		"phase_started":
 			return _on_phase_started(event)
+		"carrying_started":
+			return [_moment(TALLY, event.type)]
 		"run_ended":
 			return [_moment(TALLY, "run_ended", {"outcome": event.outcome})]
 	return []
