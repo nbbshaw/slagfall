@@ -20,6 +20,10 @@ if [ -n "${GITHUB_SHA:-}" ]; then
   sed -i "s|^version/name=.*|version/name=\"$version\"|" game/export_presets.cfg
   sed -i "s|^config/version=.*|config/version=\"$version\"|" game/project.godot
   grep -q "^config/version=\"$version\"$" game/project.godot
+  # Windows and Mac allow only numbers, and would otherwise fall back to 1.0.0.
+  for option in file_version product_version short_version version; do
+    sed -i "/^\[preset\..*\.options\]$/a application/$option=\"0.0.0\"" game/export_presets.cfg
+  done
 fi
 
 "$godot" --headless --path game --import
