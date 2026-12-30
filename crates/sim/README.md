@@ -17,6 +17,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `salvage/` | Metal on the ground, cooling and gathering |
 | `buildings/` | Buildings on the grid. A kind that only stands there is just an entry in `buildings.json`. One that does something adds an optional field for that to `BuildingKind` |
 | `people/` | The named people in each crew, and what they remember. Their words are in `game/text/people.csv`, and `people.json` says how long each list is |
+| `paths/` | Which steps the land allows, and the shortest way over it. Nothing uses it yet |
 | `save/` | Writing a run out and reading it back |
 | `messages.rs` | Commands, events and the snapshot |
 
