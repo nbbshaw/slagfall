@@ -18,7 +18,7 @@ Builds:
     timeout: 14400
     sudo:
       - apt-get update
-      - apt-get install -y pkgconf scons g++ rustup
+      - apt-get install -y pkgconf scons g++ rustup python3-zstandard
     output: game/slagfall.apk
     srclibs:
       # 4.8-stable
@@ -28,6 +28,8 @@ Builds:
       - export ANDROID_NDK_ROOT=$$NDK$$
       - export ANDROID_NDK_HOME=$$NDK$$
       - export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
+      # Godot 4.8 refuses to export without this package.
+      - sdkmanager "cmdline-tools;latest"
       # Keep this version the same as rust-toolchain.toml.
       - rustup toolchain install 1.100.1 --profile minimal --target aarch64-linux-android
       # The editor needs the Linux library to import and export the project.
