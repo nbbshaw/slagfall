@@ -1,5 +1,5 @@
 //! Works out the checksum of every recording again, the examples in `FORMATS.md`, and the sample
-//! saves if a `VERSION` was raised:
+//! saves if a `VERSION` was raised or a recording shows more:
 //!
 //!     cargo run -p slagfall-sim --example update_recordings
 //!
@@ -28,11 +28,11 @@ fn main() {
 
     for (path, new) in samples::samples() {
         let old = samples::kept(&path);
-        let versions = |saves: &[String]| -> Vec<_> {
-            saves.iter().map(|save| samples::versions(save)).collect()
-        };
-        // Otherwise the old ones must still open, which a test checks.
-        if versions(&old) != versions(&new) {
+        let raised = samples::versions(&old) != samples::versions(&new);
+        let fine = old.iter().all(|save| samples::opens(save).is_ok());
+        let wider = !samples::all_contents(&new).is_subset(&samples::all_contents(&old));
+        // Saves that no longer open stay, so that a test asks for a new `VERSION`.
+        if raised || (fine && wider) {
             write(&path, "", &(new.join("\n") + "\n"));
         }
     }
@@ -55,6 +55,7 @@ fn main() {
             None if line.starts_with("{\"deposits\":") => &guide.chains,
             None if line.starts_with("{\"open\":") => &guide.questions,
             None if line.starts_with("{\"supply\":") => &guide.power,
+            None if line.starts_with("{\"metal_per_tile\":") => &guide.roads,
             None => line,
         };
         text.push('\n');

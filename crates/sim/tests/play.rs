@@ -122,7 +122,7 @@ fn a_balance_report_reads_rules_from_a_folder() {
     std::fs::create_dir_all(&folder).unwrap();
     for name in Rules::FILES {
         let text =
-            shipped::content(name).replace("\"warning_seconds\": 45", "\"warning_seconds\": 90");
+            shipped::content(name).replace("\"warning_seconds\": 30", "\"warning_seconds\": 90");
         std::fs::write(format!("{folder}/{name}.json"), text).unwrap();
     }
     // The order does not matter: single numbers are changed on top of the folder.

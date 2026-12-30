@@ -24,6 +24,8 @@ pub struct Guide {
     pub questions: String,
     /// The same for power.
     pub power: String,
+    /// The same for roads.
+    pub roads: String,
 }
 
 pub fn to_text(message: &impl Serialize) -> String {
@@ -100,6 +102,12 @@ pub fn guide() -> Guide {
                     && guide.chains.is_empty()
                 {
                     guide.chains = to_text(&chains);
+                }
+                if let Some(roads) = sim.snapshot().roads
+                    && !roads.cut.is_empty()
+                    && guide.roads.is_empty()
+                {
+                    guide.roads = to_text(&roads);
                 }
             })
             .unwrap();
