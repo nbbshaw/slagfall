@@ -5,14 +5,15 @@ extends Node
 ##
 ## Each line is one JSON object with the `step` it happened on, and `ms`, the real time
 ## since the run began. The seed and the orders are enough to play the run again, unless
-## `continued` says that the run was opened from a save. Then its start is in an older file.
+## `continued` says that the run was opened from a save. Then the file before this one has the
+## part before that. Copying and removing old files both keep the parts of a run together.
 
 const FORMAT := 1
-## Older files are removed, so that they never fill a phone.
-const KEPT_FILES := 20
+## Older runs are removed, so that they never fill a phone.
+const KEPT_RUNS := 20
 ## Copying reaches at least this many runs, even from before the game was last closed,
 ## because a run that ended in a crash is the one most worth seeing.
-const COPIED_FILES := 3
+const COPIED_RUNS := 3
 
 ## Tests write somewhere else.
 var folder := "user://play_logs"
@@ -22,7 +23,7 @@ var _camera: MapCamera
 var _file: FileAccess
 var _path := ""
 var _began := 0
-## How many runs were started since the game was opened.
+## How many files were begun since the game was opened, which is at least as many as the runs.
 var _runs := 0
 
 
@@ -42,7 +43,7 @@ func note_play_again() -> void:
 ## The runs since the game was opened, or the newest few if there are more of those.
 func text() -> String:
 	var all := ""
-	for file in _saved_files().slice(-maxi(_runs, COPIED_FILES)):
+	for file in _files_of_newest(maxi(_runs, COPIED_RUNS)):
 		all += FileAccess.get_file_as_string(file)
 	return all
 
@@ -76,9 +77,10 @@ func _on_started(run_seed: int) -> void:
 		"device": OS.get_model_name(),
 		"screen": [size.x, size.y],
 	})
-	var files := _saved_files()
-	for old in files.slice(0, maxi(files.size() - KEPT_FILES, 0)):
-		DirAccess.remove_absolute(old)
+	var kept := _files_of_newest(KEPT_RUNS)
+	for file in _saved_files():
+		if file not in kept:
+			DirAccess.remove_absolute(file)
 
 
 ## Where the player was looking, in the simulation's units, and from how far, in metres. With
@@ -101,6 +103,23 @@ func _write(type: String, details := {}) -> void:
 	_file.store_line(JSON.stringify(line.merged(details), "", false))
 	# So that nothing is lost if the game is closed.
 	_file.flush()
+
+
+## The files of the newest runs, each with all its parts.
+func _files_of_newest(runs: int) -> Array[String]:
+	var files := _saved_files()
+	var first := files.size()
+	while first > 0 and runs > 0:
+		first -= 1
+		if not _is_later_part(files[first]):
+			runs -= 1
+	return files.slice(first)
+
+
+## Whether the run began in an older file.
+func _is_later_part(path: String) -> bool:
+	var file := FileAccess.open(path, FileAccess.READ)
+	return file != null and '"continued":true' in file.get_line()
 
 
 ## From oldest to newest, because each name starts with the time. The log of this run is
