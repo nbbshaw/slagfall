@@ -18,7 +18,7 @@ Builds:
     timeout: 14400
     sudo:
       - apt-get update
-      - apt-get install -y pkgconf scons g++ rustup
+      - apt-get install -y pkgconf scons g++ rustup python3-zstandard
     output: game/slagfall.apk
     srclibs:
       # 4.8-stable
