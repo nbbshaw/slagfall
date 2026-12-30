@@ -6,7 +6,7 @@ config_version=5
 config/name="Slagfall"
 config/version="0.0.0"
 run/max_fps.mobile=60
-run/main_scene="res://scenes/main.tscn"
+run/main_scene="res://scenes/timing/timing.tscn"
 config/features=PackedStringArray("4.8", "Mobile")
 
 [display]
@@ -186,7 +186,7 @@ report_down={
 
 [internationalization]
 
-locale/translations=PackedStringArray("res://text/globe.en.translation", "res://text/menu.en.translation", "res://text/screen.en.translation", "res://text/accessibility.en.translation", "res://text/keys.en.translation")
+locale/translations=PackedStringArray("res://text/globe.en.translation", "res://text/menu.en.translation", "res://text/screen.en.translation", "res://text/accessibility.en.translation", "res://text/keys.en.translation", "res://text/hints.en.translation")
 
 [rendering]
 

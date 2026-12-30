@@ -9,7 +9,7 @@ func test_off() -> void:
 	for label: String in ["StoryOpening", "StoryAbove", "StoryBelow"]:
 		_check(not _control(label).visible, label + " stays hidden while the story is off")
 	_sim.send({"type": "move_crew", "crew": 1, "x": 0, "y": 0})
-	_check(_reply(1) == null, "crews say nothing while the story is off")
+	_check(not _control("StoryReply").visible, "crews say nothing while the story is off")
 
 
 func test_lines_have_a_place() -> void:
@@ -20,8 +20,14 @@ func test_lines_have_a_place() -> void:
 	_check(_control("StoryOpening").is_visible_in_tree(), "a run opens with a line")
 	_sim.send({"type": "move_crew", "crew": 1, "x": 0, "y": 0})
 	_check(not _control("StoryOpening").visible, "which goes at the first order")
-	_check(_reply(1) != null and _reply(1).text != "", "a crew answers beside itself")
-	_check(_reply(2) == null, "and only that crew")
+	_check(_control("StoryReply").is_visible_in_tree() and _text("StoryReply") != "", "a crew answers")
+	_camera.go_to(view.crew_body(1).global_position)
+	for frame in 3:
+		await tree.process_frame
+	var over := _camera.unproject_position(view.crew_body(1).global_position)
+	var reply := _control("StoryReply").get_global_rect()
+	_check(absf(reply.get_center().x - over.x) < 2.0 and reply.end.y < over.y, "above itself")
+	_check(_control("StoryReply").accessibility_live == AccessibilityServer.LIVE_POLITE, "a screen reader says it")
 
 	_play_a_fall(1)
 	_check(_control("StoryAbove").is_visible_in_tree(), "the first report starts with a line")
@@ -49,16 +55,36 @@ func test_small_screens() -> void:
 	tree.root.size = Vector2i(1280, 720)
 
 
+func test_replies_stay_on_the_screen() -> void:
+	var reader: StoryReader = screen.get_node("StoryReader")
+	var reply := _control("StoryReply")
+	var longest := ""
+	for key: String in StoryLines.from_file()._pools.reduce(
+			func(keys: Array, pool: Dictionary) -> Array: return keys + (pool.lines if pool.speaker != "tally" else []), []):
+		if longest.is_empty() or tr(key).length() > tr(longest).length():
+			longest = key
+	var crew := view.crew_body(1).global_position
+	var number := (view.crew_body(1).get_child(1) as MapLabel).position
+	for factor: float in [1.0, 2.0]:
+		TextSize.apply(tree, factor)
+		for size: Vector2i in [Vector2i(360, 640), Vector2i(640, 360)]:
+			tree.root.size = size
+			for away: Vector3 in [Vector3.ZERO, Vector3(40, 0, 0), Vector3(-40, 0, 0), Vector3(0, 0, 40), Vector3(0, 0, -40)]:
+				_camera.go_to(crew + away)
+				reader._reply(1, {"key": longest, "blanks": {}})
+				for frame in 3:
+					await tree.process_frame
+				_check((reply.get_parent() as Control).get_global_rect().grow(0.5).encloses(reply.get_global_rect()),
+						"a long reply stays on a screen of %s with text at %s: %s" % [size, factor, reply.get_global_rect()])
+				if away == Vector3.ZERO and factor == 1.0:
+					var at := _camera.unproject_position(crew + number)
+					_check(reply.get_global_rect().end.y <= at.y - 8.0, "it does not cover the crew's number")
+	TextSize.apply(tree, 1.0)
+	tree.root.size = Vector2i(1280, 720)
+
+
 func _play_a_fall(fall: int) -> void:
 	_sim.event_received.emit({"type": "phase_started", "step": 1, "phase": "warning", "fall": fall, "ends_at_step": 9})
 	_sim.event_received.emit({"type": "pad_damaged", "step": 2, "zone": 3, "x": 0, "y": 0, "size": 2,
 			"damage": 30, "health": 70, "cover": "none", "shield": null})
 	_sim.event_received.emit({"type": "phase_started", "step": 3, "phase": "salvage", "fall": fall, "ends_at_step": 9})
-
-
-## The words over a crew, apart from its number.
-func _reply(crew: int) -> MapLabel:
-	for child in view.crew_body(crew).get_children():
-		if child is MapLabel and child.text != str(crew):
-			return child
-	return null
