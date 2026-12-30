@@ -48,6 +48,22 @@ So each meaning always has its own shape or movement:
 - **Machines:** sharp, angular outlines, such as jointed legs. A smooth, round machine is too easy to mistake for a shield.
 - **Hot metal:** a lump with a dark crust around its sides, and puffs of smoke above it. Its brightness is steady: piles that flickered together could break the flash limit below.
 
+### Colour-blind friendly colours
+
+Players can choose a second set of colours. It changes only the colours that are hard to tell apart, and only where they carry a meaning:
+
+| Meaning | Usual colour | Friendly colour |
+| --- | --- | --- |
+| `DANGER` | Pink | Violet |
+| `SHIELD` | Blue | Pale cyan |
+| `SLAG_DULL` | Red | Brighter red |
+| Cold slag | `RUST` | `HULL` |
+
+- In a script, write `Palette.shown(Palette.DANGER)`, and `Palette.slag(heat)` for a pile. Never keep a copy of the colour, because the player can switch at any time.
+- Every rule above holds for both sets. The new `DANGER` is clear of `HULL` for every kind of colour blindness, but shapes still have to do their part.
+- `MACHINE` has no friendly colour yet. It is too close to the new `DANGER`, so it needs one before machines are drawn.
+- The icons keep their usual colours. Their outlines and puffs tell them apart.
+
 ### Cooling slag
 
 Slag cools in steps, and each step loses rare metal. Players must notice every drop, so change the look at once instead of fading it.
@@ -77,6 +93,8 @@ The puffs are small, solid shapes, not see-through smoke, so they cost a phone l
 | 7 | Ruin | Square `HULL_DARK` floor plates with dark walls |
 
 Any other number is drawn as dust. Kinds 3 to 7 are not on any map yet.
+
+Give `LandMaterial` the generator's fall risk as well, and it marks sheltered ground: 48 or less, where level ground has 96. That ground is darker, with an uneven `ASH_LIGHT` line around it and a darker rim inside the line, like the shadow of a ledge. The line alone shows shelter on ground that is already dark. Molten slag is never marked, because no crew can stand on it. It is never pink, blue, striped or perfectly round, so it cannot pass for a landing zone or a shield.
 
 - To add a kind, draw its pattern in [`terrain.py`](terrain.py) and add its colours to `LandMaterial`, in the generator's order. `terrain_tests.gd` compares the two.
 - Landing zones can fall anywhere, so keep every ground dark enough for `DANGER` to have 3:1 contrast on it, measured in the game's light. Lit ground looks brighter than its palette colour. Use `ASH_LIGHT` only for thin lines and small shapes, such as rocks and crater rims, never for a large area.

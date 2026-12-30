@@ -30,6 +30,10 @@ impl Fnv {
         serde_json::to_writer(self, value).expect("simulation state always serialises");
     }
 
+    pub(crate) fn add_bytes(&mut self, bytes: &[u8]) {
+        self.write_all(bytes).expect("hashing never fails");
+    }
+
     pub(crate) fn finish(&self) -> u64 {
         self.0
     }

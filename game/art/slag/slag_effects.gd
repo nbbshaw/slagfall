@@ -19,12 +19,15 @@ const CRATER_HEIGHT := 0.11
 ## The slag models are about this far from their middle to their edge.
 const MODEL_RADIUS := 1.04
 
-static var _shapes: Dictionary[StringName, Mesh] = {}
+## Every shape made so far, by name, for the usual colours and the colour-blind friendly ones.
+static var _shapes: Dictionary[bool, Dictionary] = {false: {}, true: {}}
 
 var _craters := _many(_shape(&"crater"), MOST_CRATERS)
 var _crater_count := 0
 ## The heat of each pile in the last snapshot, by id.
 var _heats: Dictionary[int, int] = {}
+## Which colours the piles were last drawn in.
+var _friendly := Palette.colour_blind_friendly
 ## One of each for every step of heat, from cold to just landed.
 var _lumps: Array[MultiMeshInstance3D] = []
 var _puffs: Array[MultiMeshInstance3D] = []
@@ -91,6 +94,10 @@ func show_piles(piles: Array) -> void:
 		var scaled := turn.scaled(Vector3.ONE * lump_radius(pile.size) / MODEL_RADIUS)
 		places[clampi(pile.heat, 0, HEATS - 1)].append(Transform3D(scaled, Ground.to_world(pile.x, pile.y)))
 	_drop_crust(piles)
+	if _friendly != Palette.colour_blind_friendly:
+		_friendly = Palette.colour_blind_friendly
+		for heat in HEATS:
+			_lumps[heat].multimesh.mesh = _slag_model(heat)
 	for heat in HEATS:
 		_place(_lumps[heat].multimesh, places[heat])
 		if heat > 0:
@@ -251,7 +258,7 @@ func _add_crust(pile: Dictionary) -> void:
 	crust.scale_amount_min = 0.7
 	crust.scale_amount_max = 1.2
 	crust.angle_max = 360.0
-	crust.color = [Palette.SLAG_DULL, Palette.SLAG, Palette.SLAG_CORE][pile.heat]
+	crust.color = Palette.slag(pile.heat + 1)
 	_impacts.add_child(crust)
 	crust.finished.connect(crust.queue_free)
 	crust.restart()
@@ -262,7 +269,7 @@ static func _cooling_colours() -> Gradient:
 	var colours := Gradient.new()
 	colours.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
 	colours.offsets = [0.0, 0.2, 0.5, 0.75]
-	colours.colors = [Palette.SLAG_CORE, Palette.SLAG, Palette.SLAG_DULL, Palette.ASH_DARK]
+	colours.colors = [Palette.slag(3), Palette.slag(2), Palette.slag(1), Palette.ASH_DARK]
 	return colours
 
 
@@ -286,24 +293,46 @@ func _particles(shape: StringName, wanted: int, seconds: float) -> CPUParticles3
 
 
 static func _shape(name: StringName) -> Mesh:
-	if name not in _shapes:
+	var made := _shapes[Palette.colour_blind_friendly]
+	if name not in made:
 		match name:
-			&"crater": _shapes[name] = SlagShapes.crater()
-			&"streak": _shapes[name] = SlagShapes.streak()
-			&"ring": _shapes[name] = SlagShapes.ring(Palette.SLAG)
-			&"shield_ring": _shapes[name] = SlagShapes.ring(Palette.SHIELD)
-			&"puff": _shapes[name] = SlagShapes.puff()
-			&"chunk": _shapes[name] = SlagShapes.chunk()
-			&"flash": _shapes[name] = SlagShapes.flash(Palette.SLAG_CORE)
-			&"shield_flash": _shapes[name] = SlagShapes.flash(Palette.SHIELD)
-	return _shapes[name]
+			&"crater": made[name] = SlagShapes.crater()
+			&"streak": made[name] = SlagShapes.streak()
+			&"ring": made[name] = SlagShapes.ring(Palette.SLAG)
+			&"shield_ring": made[name] = SlagShapes.ring(Palette.shown(Palette.SHIELD))
+			&"puff": made[name] = SlagShapes.puff()
+			&"chunk": made[name] = SlagShapes.chunk()
+			&"flash": made[name] = SlagShapes.flash(Palette.SLAG_CORE)
+			&"shield_flash": made[name] = SlagShapes.flash(Palette.shown(Palette.SHIELD))
+	return made[name]
 
 
 static func _slag_model(heat: int) -> Mesh:
 	var model: Node = load("res://art/kenney/slag_heat_%d.glb" % heat).instantiate()
 	var mesh: Mesh = model.find_children("*", "MeshInstance3D", true, false)[0].mesh
 	model.free()
+	if not Palette.colour_blind_friendly:
+		return mesh
+	# The model reads its colours from textures it shares with everything else, so give
+	# a copy of it textures of its own.
+	mesh = mesh.duplicate()
+	var material: StandardMaterial3D = mesh.surface_get_material(0).duplicate()
+	material.albedo_texture = _friendly_texture(material.albedo_texture)
+	material.emission_texture = _friendly_texture(material.emission_texture)
+	mesh.surface_set_material(0, material)
 	return mesh
+
+
+static func _friendly_texture(texture: Texture2D) -> Texture2D:
+	var image := texture.get_image()
+	var changed: Dictionary[Color, Color] = {Palette.RUST: Palette.slag(0), Palette.SLAG_DULL: Palette.slag(1)}
+	for y in image.get_height():
+		for x in image.get_width():
+			var colour := image.get_pixel(x, y)
+			for old in changed:
+				if colour.is_equal_approx(old):
+					image.set_pixel(x, y, changed[old])
+	return ImageTexture.create_from_image(image)
 
 
 static func _drawn(mesh: Mesh) -> MeshInstance3D:

@@ -6,7 +6,10 @@ extends Label3D
 const SCALE := 0.5
 
 
-func _init(words: String, height: float) -> void:
+## `behind` puts it under labels that matter more where they overlap.
+func _init(words: String, height: float, behind := false) -> void:
+	render_priority = 0 if behind else 2
+	outline_render_priority = render_priority - 1
 	text = words
 	position.y = height
 	billboard = BaseMaterial3D.BILLBOARD_ENABLED

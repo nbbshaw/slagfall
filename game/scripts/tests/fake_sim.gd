@@ -43,7 +43,7 @@ func region() -> Dictionary:
 			var hill := 0 if near_pad else (x * 37 + y * 91) % 300 + (2000 if x > 40 else 0)
 			heights.append(-500 + hill)
 			ground.append((x / 8 + y / 8) % 3)
-			fall_risk.append(96)
+			fall_risk.append(24 if x < 10 else 96)
 	return {"size": 64, "heights": heights, "ground": ground, "fall_risk": fall_risk, "generator_version": 1}
 
 
