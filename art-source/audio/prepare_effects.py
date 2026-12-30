@@ -47,7 +47,7 @@ EFFECTS: dict[str, tuple[float, list[int | str]]] = {
     "metal_gathered": (-28, [1]),
     "pad_repaired": (-31, [2, 3, 4, 5]),
     "pad_damaged": (-12, [5, 7]),
-    "warning_started": (-14, [10]),
+    "warning_started": (-14, ["10up18"]),
     "fall_started": (-15, [7]),
     "salvage_started": (-18, [7]),
     "calm_started": (-23, [11]),
