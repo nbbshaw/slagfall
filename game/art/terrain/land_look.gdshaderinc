@@ -7,6 +7,12 @@ uniform sampler2D ground_map : filter_nearest, repeat_disable;
 uniform sampler2DArray patterns : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 dark_colours[KINDS] : source_color;
 uniform vec3 light_colours[KINDS] : source_color;
+// One pixel for each tile, holding its fall risk. Without it, no shelter is marked.
+uniform sampler2D fall_risk_map : filter_nearest, repeat_disable, hint_default_white;
+// Ground with this fall risk or less is sheltered.
+uniform float sheltered_risk = 48.0;
+uniform float shelter_shade : hint_range(0.0, 1.0) = 0.42;
+uniform vec3 shelter_edge_colour : source_color;
 uniform vec3 grid_colour : source_color;
 uniform float grid_strength : hint_range(0.0, 1.0) = 1.0;
 // The place of the map's first corner, in metres.
@@ -42,10 +48,42 @@ vec3 kind_colour(int kind, vec2 metres) {
 	return mix(dark_colours[kind], light_colours[kind], shade);
 }
 
+// Bends borders by part of a tile, so that they do not follow the tiles.
+vec2 border_bend(vec2 metres) {
+	return zigzag(metres.yx * 0.057 + metres * 0.031) * 0.32 + zigzag(metres.yx * 0.143) * 0.14;
+}
+
+float risk_at(ivec2 tile) {
+	tile = clamp(tile, ivec2(0), textureSize(fall_risk_map, 0) - 1);
+	return texelFetch(fall_risk_map, tile, 0).r * 255.0;
+}
+
+// Darkens sheltered ground, with a line around it. A still darker rim follows the line on the
+// inside, like the shadow of a ledge, to show which side is the sheltered one.
+vec3 with_shelter(vec3 colour, vec2 metres) {
+	vec2 at = (metres - map_start) / tile_metres - 0.5 + border_bend(metres) * 0.5;
+	ivec2 corner = ivec2(floor(at));
+	vec2 part = fract(at);
+	float a = risk_at(corner);
+	float b = risk_at(corner + ivec2(1, 0));
+	float c = risk_at(corner + ivec2(0, 1));
+	float d = risk_at(corner + ivec2(1, 1));
+	float risk = mix(mix(a, b, part.x), mix(c, d, part.x), part.y);
+	vec2 slope = vec2(mix(b - a, d - c, part.y), mix(c - a, d - b, part.x));
+	// Tiles inside the edge. Where the risk hardly changes, the line must not spread out.
+	float inside = (sheltered_risk + 0.5 - risk) / max(length(slope), 6.0);
+	float blur = max(fwidth(at.x), fwidth(at.y));
+	colour *= mix(1.0, shelter_shade, smoothstep(-blur, blur, inside));
+	colour *= mix(1.0, 0.4, smoothstep(-blur, blur, inside) * (1.0 - smoothstep(0.64 - blur, 0.64 + blur, inside)));
+	// The line lies wholly inside, so that a tile just short of sheltered never gets one.
+	float width = max(0.18, 2.0 * blur);
+	float line = smoothstep(-blur, blur, inside) * (1.0 - smoothstep(width, width + blur, inside));
+	return mix(colour, shelter_edge_colour, line);
+}
+
 // The colour of the ground at a place, measured in metres.
 vec3 land_look(vec2 metres) {
-	// Bend the borders, so that they do not follow the tiles.
-	vec2 bend = zigzag(metres.yx * 0.057 + metres * 0.031) * 0.32 + zigzag(metres.yx * 0.143) * 0.14;
+	vec2 bend = border_bend(metres);
 	vec2 at = (metres - map_start) / tile_metres - 0.5 + bend;
 	ivec2 corner = ivec2(floor(at));
 	vec2 part = fract(at);
