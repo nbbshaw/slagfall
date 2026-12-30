@@ -14,6 +14,7 @@ signal cancel_pressed
 const CREW_WIDTH := 104.0
 
 @onready var _crews: Container = %Crews
+@onready var _actions: Container = %Actions
 @onready var _shelter: Button = %Shelter
 @onready var _treat: Button = %Treat
 @onready var _repair_pad: Button = %RepairPad
@@ -30,6 +31,18 @@ func _ready() -> void:
 	_build_shield.pressed.connect(build_shield_pressed.emit)
 	_cancel.pressed.connect(cancel_pressed.emit)
 	add_to_group(TextSize.GROUP)
+
+
+## Puts a feature's panel above the orders, below the crews.
+func add_panel(panel: Control) -> void:
+	add_child(panel)
+	move_child(panel, _actions.get_index())
+
+
+## Puts a feature's button after the others, before Cancel.
+func add_button(button: Button) -> void:
+	_actions.add_child(button)
+	_actions.move_child(button, _cancel.get_index())
 
 
 func fit_text() -> void:
@@ -50,11 +63,12 @@ func show_snapshot(snapshot: Dictionary) -> void:
 
 ## A crew that is down can only be treated, and only at times. New shield comes first, so
 ## that it stays in place whatever is chosen.
-func show_choice(crew: int, crew_down: bool, can_be_treated: bool, shield: int, building: bool) -> void:
+func show_choice(crew: int, crew_down: bool, can_be_treated: bool, shield: int, building: bool,
+		other: bool) -> void:
 	for button: Button in _crews.get_children():
 		button.set_pressed_no_signal(button.get_meta("crew") == crew)
 	_build_shield.set_pressed_no_signal(building)
-	_cancel.visible = shield != 0 or building
+	_cancel.visible = shield != 0 or building or other
 	_treat.visible = can_be_treated
 	for order: Button in [_shelter, _repair_pad, _repair_shield]:
 		order.visible = crew != 0 and not crew_down

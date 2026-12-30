@@ -33,11 +33,14 @@ var _size := Vector2.ZERO
 ## Moves labels that would cover each other, or lie under one of the `covered` parts of the
 ## screen, to the closest free place. Earlier ones go first and keep their places if they can.
 ## Where a crowd leaves no room, a label stays at home or, if it gives way, is not drawn.
-static func spread(labels: Array, camera: Camera3D, covered: Array[Rect2] = []) -> void:
+## Words of something in view stay inside `room`, or inside the whole screen without one.
+static func spread(labels: Array, camera: Camera3D, covered: Array[Rect2] = [], room := Rect2()) -> void:
 	if _moves.is_empty():
 		_moves = _all_moves()
 	var taken := covered.duplicate()
 	var screen := camera.get_viewport().get_visible_rect()
+	if not room.has_area():
+		room = screen
 	for label: MapLabel in labels:
 		if not label.is_visible_in_tree() or label.text.is_empty():
 			continue
@@ -49,7 +52,7 @@ static func spread(labels: Array, camera: Camera3D, covered: Array[Rect2] = []) 
 		var in_view := screen.has_point(place)
 		if in_view:
 			# The sides of the screen must not cut the words of something in view.
-			at.x = clampf(at.x, size.x / 2.0, maxf(screen.size.x - size.x / 2.0, size.x / 2.0))
+			at.x = clampf(at.x, room.position.x + size.x / 2.0, maxf(room.end.x, room.position.x + size.x) - size.x / 2.0)
 		var home_rect := Rect2(at - size / 2.0, size)
 		var reach := SHORT_REACH if label.gives_way else REACH
 		if not label.gives_way and covered.any(func(part: Rect2) -> bool: return part.intersects(home_rect)):
@@ -61,7 +64,7 @@ static func spread(labels: Array, camera: Camera3D, covered: Array[Rect2] = []) 
 			if step.length() > reach:
 				break
 			var rect := Rect2(home_rect.position + step * line, size)
-			if in_view and not screen.encloses(rect):
+			if in_view and not room.encloses(rect):
 				continue
 			found = true
 			for other: Rect2 in near:

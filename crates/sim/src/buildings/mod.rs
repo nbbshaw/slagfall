@@ -1,0 +1,483 @@
+//! Buildings: where they fit on the grid, and what they cost, suffer and give back.
+//!
+//! A building is paid for at once and needs no crew until it has to be repaired. It never blocks
+//! a crew's way. A new kind is an entry in `game/data/buildings.json`.
+
+mod messages;
+mod rules;
+
+use serde::{Deserialize, Serialize};
+use slagfall_planet::{Ground, TilePos};
+
+pub use messages::{
+    BuildingEvent, BuildingOrder, BuildingSpot, BuildingView, BuildingsView, KindView,
+};
+pub use rules::{BuildingKind, BuildingRules, Price};
+
+use crate::crews::Task;
+use crate::falls::Zone;
+use crate::point::Point;
+use crate::save::ensure;
+use crate::shields::Toll;
+use crate::sim::{Sim, on_map};
+use crate::{
+    EventKind, FinishedReason, MAP_SIZE, RefusedReason, Rules, STEPS_PER_SECOND, UNITS_PER_TILE,
+};
+
+/// Raise this when what a save holds of this feature changes shape.
+pub(crate) const VERSION: u32 = 1;
+
+/// Far more than anyone can build in a run.
+const MOST_IDS: u32 = 1_000_000_000;
+
+/// `None` in [`Sim`] while the feature is off.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Buildings {
+    /// Oldest first.
+    placed: Vec<Building>,
+    /// The highest id given so far. Removed buildings keep theirs, so ids are never used again.
+    last: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Building {
+    id: u32,
+    /// Its place in the list of kinds.
+    kind: usize,
+    tiles: Tiles,
+    health: u32,
+    ready_on_step: u32,
+}
+
+/// The rectangle of tiles under a building.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Tiles {
+    x: i32,
+    y: i32,
+    width: i32,
+    depth: i32,
+}
+
+impl Tiles {
+    /// The whole tiles whose middle is nearest to `at`.
+    fn around(at: Point, kind: &BuildingKind) -> Self {
+        let first = |middle: i32, length: i32| {
+            (middle - length * UNITS_PER_TILE / 2 + UNITS_PER_TILE / 2).div_euclid(UNITS_PER_TILE)
+        };
+        Self {
+            x: first(at.x, kind.width),
+            y: first(at.y, kind.depth),
+            width: kind.width,
+            depth: kind.depth,
+        }
+    }
+
+    fn middle(self) -> Point {
+        Point {
+            x: self.x * UNITS_PER_TILE + self.width * UNITS_PER_TILE / 2,
+            y: self.y * UNITS_PER_TILE + self.depth * UNITS_PER_TILE / 2,
+        }
+    }
+
+    fn on_map(self) -> bool {
+        let tiles = MAP_SIZE / UNITS_PER_TILE;
+        let fits = |first: i32, length: i32| first >= 0 && first <= tiles - length;
+        fits(self.x, self.width) && fits(self.y, self.depth)
+    }
+
+    fn overlaps(self, other: Self) -> bool {
+        self.x < other.x + other.width
+            && other.x < self.x + self.width
+            && self.y < other.y + other.depth
+            && other.y < self.y + self.depth
+    }
+
+    /// The point of the rectangle that is nearest to `to`.
+    fn nearest(self, to: Point) -> Point {
+        let nearest = |to: i32, first: i32, length: i32| {
+            to.clamp(
+                first * UNITS_PER_TILE,
+                (first + length) * UNITS_PER_TILE - 1,
+            )
+        };
+        Point {
+            x: nearest(to.x, self.x, self.width),
+            y: nearest(to.y, self.y, self.depth),
+        }
+    }
+}
+
+impl Buildings {
+    pub(crate) fn new(rules: &Rules) -> Option<Self> {
+        rules.buildings.as_ref().map(|_| Self::default())
+    }
+}
+
+impl Sim {
+    pub(crate) fn order_building(&mut self, order: &BuildingOrder) -> Result<(), RefusedReason> {
+        match *order {
+            BuildingOrder::PlaceBuilding { ref kind, x, y } => self.place_building(kind, x, y),
+            BuildingOrder::RemoveBuilding { building } => self.remove_building(building),
+            BuildingOrder::RepairBuilding { crew, building } => {
+                let found = &self.placed()[self.find_building(building)?];
+                if found.health == self.kind_of(found).health {
+                    return Err(RefusedReason::NothingToRepair);
+                }
+                let at = found.tiles.middle();
+                self.order_crew(crew, Task::RepairBuilding { building }, at)
+            }
+        }
+    }
+
+    /// Where a building of this kind would go, and whether an order for it would be allowed now.
+    /// `None` if there is no such kind.
+    pub fn building_spot(&self, kind: &str, x: i32, y: i32) -> Option<BuildingSpot> {
+        let kind = &self.building_kinds()[self.find_kind(kind)?];
+        // Far outside the map, so that a wild number cannot overflow.
+        let far = 2 * MAP_SIZE;
+        let asked = Point {
+            x: x.clamp(-far, far),
+            y: y.clamp(-far, far),
+        };
+        let tiles = Tiles::around(asked, kind);
+        let refused = if self.clock.outcome.is_some() {
+            Err(RefusedReason::RunOver)
+        } else {
+            on_map(x, y).and_then(|_| self.may_build(kind, tiles))
+        };
+        let middle = tiles.middle();
+        Some(BuildingSpot {
+            x: middle.x,
+            y: middle.y,
+            tile_x: tiles.x,
+            tile_y: tiles.y,
+            width: tiles.width,
+            depth: tiles.depth,
+            refused: refused.err(),
+        })
+    }
+
+    fn building_kinds(&self) -> &[BuildingKind] {
+        self.rules.buildings.as_ref().map_or(&[], |all| &all.kinds)
+    }
+
+    fn placed(&self) -> &[Building] {
+        self.buildings.as_ref().map_or(&[], |all| &all.placed)
+    }
+
+    fn placed_mut(&mut self) -> &mut [Building] {
+        self.buildings
+            .as_mut()
+            .map_or(&mut [], |all| &mut all.placed)
+    }
+
+    fn kind_of(&self, building: &Building) -> &BuildingKind {
+        &self.building_kinds()[building.kind]
+    }
+
+    fn find_kind(&self, name: &str) -> Option<usize> {
+        self.building_kinds()
+            .iter()
+            .position(|kind| kind.name == name)
+    }
+
+    fn find_building(&self, id: u32) -> Result<usize, RefusedReason> {
+        let found = self.placed().iter().position(|other| other.id == id);
+        found.ok_or(RefusedReason::NoSuchBuilding)
+    }
+
+    /// The place comes before the price, so that a player with too little metal still learns
+    /// which places are good.
+    fn may_build(&self, kind: &BuildingKind, tiles: Tiles) -> Result<(), RefusedReason> {
+        if !tiles.on_map() {
+            return Err(RefusedReason::OutsideMap);
+        }
+        if self.is_taken(tiles) {
+            return Err(RefusedReason::TileTaken);
+        }
+        if !self.can_carry(tiles) {
+            return Err(RefusedReason::BadGround);
+        }
+        if self.salvage.metal < kind.price.metal {
+            return Err(RefusedReason::NotEnoughMetal);
+        }
+        if self.salvage.rare_metal < kind.price.rare_metal {
+            return Err(RefusedReason::NotEnoughRareMetal);
+        }
+        Ok(())
+    }
+
+    /// Whether something already stands there. The only place that decides it.
+    fn is_taken(&self, tiles: Tiles) -> bool {
+        self.is_on_pad(tiles)
+            || self
+                .placed()
+                .iter()
+                .any(|other| other.tiles.overlaps(tiles))
+    }
+
+    fn is_on_pad(&self, tiles: Tiles) -> bool {
+        // One less, so that a building may touch the edge.
+        let inside = (self.rules.pad.radius - 1).max(0);
+        self.pad.at.within(inside, tiles.nearest(self.pad.at))
+    }
+
+    /// Whether the land is solid and level enough. The tiles must be on the map.
+    fn can_carry(&self, tiles: Tiles) -> bool {
+        let steepest = self.rules.buildings.as_ref().map_or(0, |all| all.steepest);
+        let (mut lowest, mut highest) = (i32::MAX, i32::MIN);
+        for y in tiles.y..tiles.y + tiles.depth {
+            for x in tiles.x..tiles.x + tiles.width {
+                let at = TilePos {
+                    x: x as _,
+                    y: y as _,
+                };
+                match self.region.tile(at) {
+                    Some(tile) if tile.ground != Ground::MoltenSlag => {
+                        lowest = lowest.min(tile.height.into());
+                        highest = highest.max(tile.height.into());
+                    }
+                    _ => return false,
+                }
+            }
+        }
+        highest - lowest <= steepest
+    }
+
+    fn place_building(&mut self, name: &str, x: i32, y: i32) -> Result<(), RefusedReason> {
+        let index = self.find_kind(name).ok_or(RefusedReason::NoSuchKind)?;
+        let at = on_map(x, y)?;
+        let kind = &self.building_kinds()[index];
+        let tiles = Tiles::around(at, kind);
+        self.may_build(kind, tiles)?;
+        let (price, health) = (kind.price.clone(), kind.health);
+        let ready_on_step = self.clock.step + kind.build_seconds * STEPS_PER_SECOND;
+
+        let buildings = self.buildings.as_mut();
+        let buildings = buildings.expect("there are kinds only while buildings are on");
+        buildings.last += 1;
+        let id = buildings.last;
+        buildings.placed.push(Building {
+            id,
+            kind: index,
+            tiles,
+            health,
+            ready_on_step,
+        });
+        self.salvage.metal -= price.metal;
+        self.salvage.rare_metal -= price.rare_metal;
+        let Point { x, y } = tiles.middle();
+        self.tell(BuildingEvent::BuildingPlaced {
+            building: id,
+            kind: name.to_owned(),
+            x,
+            y,
+            ready_at_step: ready_on_step,
+        });
+        // The player may have just spent what a treatment would have cost.
+        self.rescue_if_stuck();
+        Ok(())
+    }
+
+    fn remove_building(&mut self, id: u32) -> Result<(), RefusedReason> {
+        let index = self.find_building(id)?;
+        let building = &self.placed()[index];
+        let kind = self.kind_of(building);
+        let percent = self
+            .rules
+            .buildings
+            .as_ref()
+            .map_or(0, |all| all.refund_percent);
+        let worth = u64::from(kind.price.metal) * u64::from(percent) * u64::from(building.health);
+        let metal = (worth / (100 * u64::from(kind.health))) as u32;
+        let Point { x, y } = building.tiles.middle();
+        if let Some(buildings) = &mut self.buildings {
+            buildings.placed.remove(index);
+        }
+        self.salvage.metal += metal;
+        self.tell(BuildingEvent::BuildingRemoved {
+            building: id,
+            x,
+            y,
+            metal,
+        });
+        // At once, so that no crew is ever on its way to a building that is gone.
+        for index in 0..self.crews.len() {
+            if self.crews[index].task == (Task::RepairBuilding { building: id }) {
+                self.finish(index, FinishedReason::BuildingRemoved);
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn buildings_ready(&mut self) {
+        for index in 0..self.placed().len() {
+            let building = &self.placed()[index];
+            if building.ready_on_step == self.clock.step && building.health > 0 {
+                let Point { x, y } = building.tiles.middle();
+                self.tell(BuildingEvent::BuildingReady {
+                    building: building.id,
+                    x,
+                    y,
+                });
+            }
+        }
+    }
+
+    /// A blast reaches a building if it reaches any part of it. A shield protects a building if
+    /// it covers the middle, as with the pad.
+    pub(crate) fn damage_buildings(&mut self, zone: &Zone, toll: &mut Toll) {
+        let blast = zone.size as i32 * self.rules.falls.blast_radius_per_size;
+        for index in 0..self.placed().len() {
+            let building = &self.placed()[index];
+            let nearest = building.tiles.nearest(zone.lands_at);
+            if building.health == 0 || !nearest.within(blast, zone.lands_at) {
+                continue;
+            }
+            let (id, at) = (building.id, building.tiles.middle());
+            let damage = zone.size * self.kind_of(building).damage_per_size;
+            let Point { x, y } = at;
+            let (cover, shield) = match self.stop_blast(zone, at, toll) {
+                Ok(shield) => {
+                    self.tell(BuildingEvent::BuildingSaved {
+                        building: id,
+                        shield,
+                        zone: zone.id,
+                        x,
+                        y,
+                        size: zone.size,
+                    });
+                    continue;
+                }
+                Err(why) => why,
+            };
+            let building = &mut self.placed_mut()[index];
+            let damage = damage.min(building.health);
+            building.health -= damage;
+            let health = building.health;
+            self.tell(BuildingEvent::BuildingDamaged {
+                building: id,
+                zone: zone.id,
+                x,
+                y,
+                size: zone.size,
+                damage,
+                health,
+                cover,
+                shield,
+            });
+        }
+    }
+
+    /// Its health now and at most. A crew's task never names a building that is gone.
+    pub(crate) fn building_health(&self, id: u32) -> (u32, u32) {
+        let index = self.find_building(id);
+        let building = &self.placed()[index.expect("removing a building ends its repairs")];
+        (building.health, self.kind_of(building).health)
+    }
+
+    pub(crate) fn building_repaired(&mut self, id: u32, crew: u32, health: u32) {
+        let found = self.placed_mut().iter_mut().find(|other| other.id == id);
+        let building = found.expect("removing a building ends its repairs");
+        building.health = health;
+        let Point { x, y } = building.tiles.middle();
+        self.tell(BuildingEvent::BuildingRepaired {
+            building: id,
+            crew,
+            x,
+            y,
+            health,
+        });
+    }
+
+    /// Whether a repair of this building goes to this place.
+    pub(crate) fn building_stands_at(&self, id: u32, at: Point) -> bool {
+        self.placed()
+            .iter()
+            .any(|other| other.id == id && other.tiles.middle() == at)
+    }
+
+    fn tell(&mut self, event: BuildingEvent) {
+        self.say(EventKind::Buildings(event));
+    }
+
+    pub(crate) fn buildings_view(&self) -> Option<BuildingsView> {
+        self.buildings.as_ref()?;
+        let kind_view = |kind: &BuildingKind| KindView {
+            kind: kind.name.clone(),
+            width: kind.width,
+            depth: kind.depth,
+            price: kind.price.clone(),
+            build_seconds: kind.build_seconds,
+            max_health: kind.health,
+            damage_per_size: kind.damage_per_size,
+        };
+        let view = |building: &Building| {
+            let kind = self.kind_of(building);
+            let tiles = building.tiles;
+            let middle = tiles.middle();
+            BuildingView {
+                id: building.id,
+                kind: kind.name.clone(),
+                x: middle.x,
+                y: middle.y,
+                tile_x: tiles.x,
+                tile_y: tiles.y,
+                width: tiles.width,
+                depth: tiles.depth,
+                health: building.health,
+                max_health: kind.health,
+                ready_at_step: building.ready_on_step,
+            }
+        };
+        Some(BuildingsView {
+            kinds: self.building_kinds().iter().map(kind_view).collect(),
+            placed: self.placed().iter().map(view).collect(),
+        })
+    }
+
+    pub(crate) fn check_saved_buildings(&self) -> Result<(), String> {
+        ensure(
+            self.rules.buildings.is_some() == self.buildings.is_some(),
+            "buildings are both on and off",
+        )?;
+        let Some(buildings) = &self.buildings else {
+            return Ok(());
+        };
+        ensure(buildings.last <= MOST_IDS, "the number of buildings")?;
+        let mut last = 0;
+        for (index, building) in buildings.placed.iter().enumerate() {
+            let tiles = building.tiles;
+            let kind = self.building_kinds().get(building.kind);
+            // The size comes first, because the other checks count on it.
+            ensure(
+                kind.is_some_and(|kind| {
+                    tiles.width == kind.width
+                        && tiles.depth == kind.depth
+                        && building.health <= kind.health
+                        && building.ready_on_step
+                            <= self.clock.step + kind.build_seconds * STEPS_PER_SECOND
+                }),
+                "a building",
+            )?;
+            ensure(
+                tiles.on_map() && !self.is_on_pad(tiles) && self.can_carry(tiles),
+                "where a building stands",
+            )?;
+            ensure(
+                building.id > last && building.id <= buildings.last,
+                "the id of a building",
+            )?;
+            last = building.id;
+            let mut older = buildings.placed[..index].iter();
+            ensure(
+                !older.any(|other| other.tiles.overlaps(tiles)),
+                "two buildings on one tile",
+            )?;
+        }
+        Ok(())
+    }
+}

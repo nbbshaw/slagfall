@@ -10,8 +10,9 @@ const ROUND_TO := 5
 
 
 ## Returns {kind, id, x, y, text} for each thing, always in the same order. The words of an
-## entry are whole sentences on their own lines, the most important first.
-func list(snapshot: Dictionary, steps_per_second: int) -> Array[Dictionary]:
+## entry are whole sentences on their own lines, the most important first. The things of
+## features keep their own fields, and come before zones, because they belong to the player.
+func list(snapshot: Dictionary, steps_per_second: int, from_features: Array[Dictionary] = []) -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	if snapshot.is_empty():
 		return found
@@ -20,6 +21,8 @@ func list(snapshot: Dictionary, steps_per_second: int) -> Array[Dictionary]:
 		found.append(_entry(snapshot, "crew", crew.id, crew, _crew(crew, snapshot), 0))
 	for shield: Dictionary in snapshot.shields:
 		found.append(_entry(snapshot, "shield", shield.id, shield, _shield(shield, snapshot, steps_per_second), 0))
+	for thing in from_features:
+		found.append(thing.merged({"text": thing.text + "\n" + where(thing.x, thing.y, snapshot.pad)}, true))
 	for zone: Dictionary in snapshot.zones:
 		found.append(_entry(snapshot, "zone", zone.zone, zone, _zone(zone, snapshot), 0))
 	for pile: Dictionary in snapshot.piles:

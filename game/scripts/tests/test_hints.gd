@@ -196,9 +196,31 @@ func test_buttons_glow() -> void:
 	_check(not _glows("BuildShield") and not _glows("Treat"), "both stop for good")
 
 
+func test_glow_outlives_its_button() -> void:
+	var gone := Button.new()
+	hud.add_child(gone)
+	_hints._light("test", gone)
+	gone.free()
+	_hints._light("test", _control("Speed2"))
+	_check(_glows("Speed2"), "a glow moves on when its button is gone")
+	_hints._light("test", null)
+
+
 func test_nothing_to_do() -> void:
 	_begin_run(true)
 	_fake.state.fall = 2
+	_look()
+	await tree.process_frame
+	Lessons.forget_all()
+	for lesson: String in ["gather", "repair"]:
+		Lessons.learn(lesson)
+	_fake.state.merge({"metal": 60, "rare_metal": 30}, true)
+	_look()
+	await tree.process_frame
+	_advance(20.0)
+	await tree.process_frame
+	_check(_glows("BuildShield") and not _glows("Speed4"), "the speed waits while something can be paid for")
+	_fake.state.metal = 0
 	_look()
 	await tree.process_frame
 	_advance(14.0)
@@ -248,6 +270,24 @@ func test_small_screens() -> void:
 	TextSize.apply(tree, 1.0)
 	tree.root.size = Vector2i(1280, 720)
 	area._fit_screen()
+
+
+func test_message_at_the_top() -> void:
+	_begin_run(true)
+	_look()
+	await tree.process_frame
+	_advance(5.1)
+	await tree.process_frame
+	hud.notice.show_notice("A message.")
+	hud.notice.top_level = true
+	hud._share_height()
+	var gap := hud.notice.get_parent() as Control
+	_check(hud.hint.visible and is_equal_approx(hud.hint.get_global_rect().end.y, gap.get_global_rect().end.y),
+			"a hint is just above the buttons when the message is elsewhere")
+	hud.notice.top_level = false
+	hud._share_height()
+	_check(hud.hint.get_global_rect().end.y < gap.get_global_rect().end.y - 20.0, "and above a message that is there")
+	hud.notice.hide()
 
 
 func test_list_says_hints() -> void:
