@@ -1,7 +1,10 @@
 name: CI
 
+# Main gets the full set after every merge. For now, local tests decide each merge (see CONTRIBUTING.md), so a pull
+# request runs nothing here. With the label "full build" it gets the full set, and from a fork it gets `rust` and `game`.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
   push:
     branches: [main]
 
@@ -10,12 +13,13 @@ permissions:
 
 concurrency:
   # Merges come faster than the builds. On main, a started run finishes, and only the newest one waits.
-  # Each pull request passed these checks before it was merged.
-  group: ci-${{ github.ref }}
+  # Other labels start a run that does nothing, and it must not cancel a real one.
+  group: ci-${{ github.ref }}${{ (github.event.action == 'labeled' && github.event.label.name != 'full build') && github.run_id || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   rust:
+    if: ${{ !(github.event.action == 'labeled' && github.event.label.name != 'full build') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full build') || github.event.pull_request.head.repo.full_name != github.repository) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -32,6 +36,7 @@ jobs:
       - run: cargo test --workspace --locked
 
   game:
+    if: ${{ !(github.event.action == 'labeled' && github.event.label.name != 'full build') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full build') || github.event.pull_request.head.repo.full_name != github.repository) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -53,20 +58,26 @@ jobs:
         run: tools/run_godot_checks.sh "$RUNNER_TEMP/godot"
 
   builds:
+    if: ${{ !(github.event.action == 'labeled' && github.event.label.name != 'full build') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full build')) }}
     uses: ./.github/workflows/builds.yml
     secrets:
       ANDROID_TEST_KEY: ${{ secrets.ANDROID_TEST_KEY }}
 
-  # The branch rule on main requires this one check. Add new jobs to `needs`.
+  # "CI passed" means that the full set passed. A run without the platform builds must never use that name.
+  # Add new jobs to `needs` and to the results.
   passed:
-    name: CI passed
-    if: always()
+    name: ${{ (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full build')) && 'CI passed' || 'Quick checks passed' }}
+    if: ${{ always() && !(github.event.action == 'labeled' && github.event.label.name != 'full build') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full build') || github.event.pull_request.head.repo.full_name != github.repository) }}
     needs: [rust, game, builds]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          FULL: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full build') }}
+          QUICK_RESULTS: ${{ needs.rust.result }} ${{ needs.game.result }}
+          BUILDS_RESULT: ${{ needs.builds.result }}
         run: |
-          echo "$RESULTS"
-          for result in $RESULTS; do [ "$result" = success ] || exit 1; done
+          results="$QUICK_RESULTS"
+          [ "$FULL" = false ] || results="$results $BUILDS_RESULT"
+          echo "$results"
+          for result in $results; do [ "$result" = success ] || exit 1; done

@@ -18,7 +18,7 @@ func test_models() -> void:
 	var crew: CrewShape = view._crews[1]
 	var model: CrewModel = crew._model
 	_check(crew._figure == null, "a crew has no plain shape under its model")
-	_check(crew._parts == null, "and no upgrades that are never drawn")
+	_check(crew._parts.is_empty(), "and no upgrades that are never drawn")
 	_check(absf(_height(model) - 6.0) < 0.01, "a crew is as tall as the plain shape")
 	_check(is_zero_approx(model.rotation.y), "a crew that stands still keeps its direction")
 

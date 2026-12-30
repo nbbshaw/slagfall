@@ -3,6 +3,10 @@ extends Node3D
 ## What an upgrade adds to the plain shape of a crew or a shield. Each one changes the outline,
 ## so that it can be told apart from far away and without colour.
 
+## How tall the person is that the parts of a suit are made for, in metres. They are placed from
+## the middle of that person, and made smaller for a smaller one.
+const PERSON := 6.0
+
 ## The upgrade that is drawn. Empty for none.
 var fitted := ""
 
@@ -30,7 +34,7 @@ func fit(upgrade: String) -> void:
 			for side: float in [-1.0, 1.0]:
 				_box(Vector3(0.5, 7.0, 0.5), Vector3(side * 2.6, 0.5, -0.6), side * 0.25)
 		"plated_suit":
-			_box(Vector3(6.4, 1.8, 3.0), Vector3(0.0, 1.4, 0.0))
+			_box(Vector3(5.4, 1.8, 3.0), Vector3(0.0, 1.4, 0.0))
 			_drum(2.4, 2.0, -0.8)
 		"tuned_dome":
 			# Three long legs, low on the ground.

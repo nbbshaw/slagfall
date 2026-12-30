@@ -85,6 +85,8 @@ func _spread_labels() -> void:
 	labels += piles.filter(func(label: Node) -> bool: return not label.get_meta("metal_only", true))
 	labels += _amounts()
 	MapLabel.spread(labels, camera, covered.call(), safe_part.call())
+	for crew: CrewShape in _crews.values():
+		crew.number.follow()
 
 
 ## The numbers of crews that stand still. The others would push the words about as they walk.
@@ -127,6 +129,7 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 		_crews[crew.id].update(crew, moved)
 		_crews[crew.id].fit(UpgradeParts.on(snapshot, "crew", crew.id))
 		_crews[crew.id].draw(_part_step)
+		_crews[crew.id].stand_beside(_width_at(crew, snapshot), crew.id)
 	_match(_shields, snapshot.shields, "id", func(shield: Dictionary) -> Node3D: return ShieldShape.new(shield))
 	for shield: Dictionary in snapshot.shields:
 		_shields[shield.id].update(shield, _step, steps_per_second)
@@ -144,6 +147,23 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 				if FallForecast.hides_a_huge_one(snapshot) else "screen.map.size.%d" % zone.likely_size)
 
 
+## How far the pile or shield that a crew works on reaches from its middle, in metres.
+func _width_at(crew: Dictionary, snapshot: Dictionary) -> float:
+	if crew.x != crew.target_x or crew.y != crew.target_y:
+		return 0.0
+	for pile: Dictionary in snapshot.piles:
+		if pile.x == crew.x and pile.y == crew.y:
+			return _pile_radius(pile)
+	for shield: Dictionary in snapshot.shields:
+		if shield.x == crew.x and shield.y == crew.y:
+			return ShieldShape.POST
+	return 0.0
+
+
+func _pile_radius(pile: Dictionary) -> float:
+	return SlagEffects.lump_radius(pile.size) if _slag != null else 1.5 + 0.7 * pile.size
+
+
 ## The part of a crew that moves, for hanging things on it. Null when the crew is not drawn.
 func crew_body(id: int) -> Node3D:
 	return _crews[id].body if id in _crews else null
@@ -155,7 +175,7 @@ func choose(crew: int, shield: int) -> void:
 	for label: MapLabel in _amounts():
 		label.visible = _crew_chosen
 	for id in _crews:
-		_crews[id].ring.visible = id == crew
+		_crews[id].choose(id == crew)
 	for id in _shields:
 		_shields[id].ring.visible = id == shield
 
@@ -274,7 +294,7 @@ func _new_pile(pile: Dictionary) -> MeshInstance3D:
 	var lump := SphereMesh.new()
 	lump.radial_segments = 6
 	lump.rings = 2
-	lump.radius = 1.5 + 0.7 * pile.size
+	lump.radius = _pile_radius(pile)
 	lump.height = lump.radius * 1.4
 	var drawn := Shapes.shape(lump, Palette.RUST, true)
 	drawn.position = Ground.to_world(pile.x, pile.y)
@@ -309,6 +329,8 @@ func _new_zone(zone: Dictionary) -> Node3D:
 	var drawn := _zone_ring(at, zone.radius / Ground.UNITS_PER_METRE, 0.12 * zone.likely_size, false)
 	drawn.position = at + Vector3.UP * ZONE_HEIGHT
 	var words := MapLabel.new("", 1.0)
+	# A crew that walks past must not hide the size.
+	words.put_on_top()
 	drawn.add_child(words)
 	# How far from the ring's centre a crew is usually hurt.
 	var reach: float = (zone.radius + zone.blast_radius) / Ground.UNITS_PER_METRE

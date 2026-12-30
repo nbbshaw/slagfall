@@ -67,8 +67,10 @@ func _entry(snapshot: Dictionary, kind: String, id: int, thing: Dictionary, word
 func _pad(snapshot: Dictionary) -> String:
 	var pad: Dictionary = snapshot.pad
 	var words := tr("accessibility.pad").format({"health": pad.health, "max_health": pad.max_health})
-	var forecast := FallForecast.words(snapshot)
-	return words if forecast.is_empty() else words + "\n" + forecast
+	for more: String in [FallForecast.words(snapshot), CalmLength.words(snapshot)]:
+		if not more.is_empty():
+			words += "\n" + more
+	return words
 
 
 func _crew(crew: Dictionary, snapshot: Dictionary) -> String:
