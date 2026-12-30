@@ -1,7 +1,7 @@
 {
   "kaykit/landing_pad.glb": {
     "source": "KayKit_Space_Base_Bits_1.0_FREE/Assets/gltf/landingpad_large.gltf",
-    "scale": 6.4,
+    "scale": 8,
     "colours": {
       "#505050": "HULL_DARK",
       "#505070": "ASH_DARK",

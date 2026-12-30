@@ -16,8 +16,9 @@ const RUST := Color("#8a4b32")
 const LAMP := Color("#ffdf9e")
 
 # Meaning. Use these only for what they are named after.
+const SLAG_CORE := Color("#fff6d6")
 const SLAG := Color("#ff8a1f")
-const SLAG_CORE := Color("#ffe04d")
+const SLAG_DULL := Color("#c8321e")
 const DANGER := Color("#ff5c93")
 const SHIELD := Color("#4cc9f0")
 const MACHINE := Color("#b08cff")
