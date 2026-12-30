@@ -24,7 +24,7 @@ godot --headless --path game --script ../tools/check_scripts.gd
 godot --headless --path game --script res://scripts/tests/run_tests.gd
 ```
 
-GitHub runs the same checks. The `CI passed` check must be green before a merge.
+GitHub runs the same checks, and every file named `*_tests.gd` in `game/scripts/tests/`. The `CI passed` check must be green before a merge.
 
 ## Review
 

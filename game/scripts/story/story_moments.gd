@@ -1,0 +1,157 @@
+class_name StoryMoments
+extends RefCounted
+## Turns the simulation's events into moments that somebody may have something to say about.
+##
+## A moment has a `speaker`, an `event`, the `facts` that rules can ask for, and the `blanks`
+## that a line can fill in. crates/sim/FORMATS.md lists the simulation's events.
+
+const TALLY := "tally"
+const ORDERS: Dictionary[String, String] = {
+	"move": "ordered_move",
+	"gather": "ordered_gather",
+	"shelter": "ordered_shelter",
+	"repair_pad": "ordered_repair",
+	"repair_shield": "ordered_repair",
+}
+
+## The fall that is coming, landing or being cleaned up.
+var fall := 1
+
+var _steps_per_second := 1
+## Everything the last fall broke or hurt.
+var _claims: Array[Dictionary] = []
+var _pad_or_shield_hit := false
+var _crew_hurt := false
+var _forecast: Dictionary[int, int] = {}
+var _ready_at: Dictionary[int, int] = {}
+var _down: Dictionary[int, bool] = {}
+## Crews that have had their say about this fall.
+var _spoke_of_fall: Dictionary[int, bool] = {}
+## Rare metal from this fall's slag, by pile.
+var _gathered: Dictionary[int, int] = {}
+var _lost: Dictionary[int, int] = {}
+var _left: Dictionary[int, int] = {}
+
+
+func start_run(steps_per_second: int) -> void:
+	fall = 1
+	_steps_per_second = steps_per_second
+	_ready_at.clear()
+	_down.clear()
+	_start_fall()
+
+
+## What Tally may say now. Nothing at all for most events.
+func for_tally(event: Dictionary, crew_name: String) -> Array[Dictionary]:
+	match event.type:
+		"zone_forecast":
+			_forecast[event.zone] = event.likely_size
+		"shield_placed":
+			_ready_at[event.shield] = event.ready_at_step
+		"slag_landed":
+			_gathered[event.pile] = 0
+			_lost[event.pile] = 0
+			_left[event.pile] = 0
+		"metal_gathered":
+			if event.pile in _gathered:
+				_gathered[event.pile] += event.rare_metal
+				_left[event.pile] = maxi(_left[event.pile] - event.rare_metal, 0)
+		"slag_cooled":
+			if event.pile in _lost:
+				_lost[event.pile] += event.rare_metal_lost
+				_left[event.pile] = event.rare_metal
+		"shield_failed":
+			_pad_or_shield_hit = true
+		"pad_damaged":
+			_pad_or_shield_hit = true
+			_claims.append(_harm(event, {}))
+		"crew_hurt":
+			_crew_hurt = true
+			_claims.append(_harm(event, {"crew": crew_name}))
+		"phase_started":
+			return _on_phase_started(event)
+		"run_ended":
+			return [_moment(TALLY, "run_ended", {"outcome": event.outcome})]
+	return []
+
+
+## What a crew may say now, about an order or about what happened to it.
+func for_crew(event: Dictionary, crew_name: String) -> Array[Dictionary]:
+	var speaker := crew_name.to_lower()
+	match event.type:
+		"crew_ordered":
+			if event.task in ORDERS:
+				return [_moment(speaker, ORDERS[event.task])]
+		"crew_hurt":
+			var down: bool = event.health == 0
+			_down[event.crew] = down
+			_spoke_of_fall[event.crew] = true
+			return [_moment(speaker, "crew_hurt", {"down": "yes" if down else "no"})]
+		"crew_saved":
+			# The lines thank a shield, and one reply is enough for each fall.
+			if event.reason == "shield" and event.crew not in _spoke_of_fall:
+				_spoke_of_fall[event.crew] = true
+				return [_moment(speaker, "crew_saved")]
+		"crew_recovered":
+			# A crew that only had scratches also recovers, but it was never away.
+			if _down.get(event.crew, false):
+				_down.erase(event.crew)
+				return [_moment(speaker, "crew_recovered")]
+	return []
+
+
+func opening() -> Array[Dictionary]:
+	return [_moment(TALLY, "run_opened")]
+
+
+func _on_phase_started(event: Dictionary) -> Array[Dictionary]:
+	match event.phase:
+		"warning":
+			fall = event.fall
+			_start_fall()
+		"salvage":
+			if fall == 1:
+				var harm := "crew_hurt" if _crew_hurt else "damage" if _pad_or_shield_hit else "none"
+				return [_moment(TALLY, "first_report", {"harm": harm})]
+			if _claims.is_empty() and _pad_or_shield_hit:
+				_claims.append(_moment(TALLY, "shield_failed", {"harm": "none"}))
+			return _claims
+		"calm":
+			# Only now is it known what the cooling took.
+			if fall > 1 and _claims.is_empty():
+				return _after_salvage()
+	return []
+
+
+func _after_salvage() -> Array[Dictionary]:
+	var lost := _sum(_lost)
+	var most := lost * 2 > lost + _sum(_gathered) + _sum(_left)
+	return [
+		_moment(TALLY, "slag_cooled", {"left": "most" if most else "some"}, {"amount": lost}),
+		_moment(TALLY, "nothing_lost"),
+	]
+
+
+func _harm(event: Dictionary, blanks: Dictionary) -> Dictionary:
+	var facts := {"cover": event.cover}
+	if event.zone in _forecast:
+		facts.forecast = "too_small" if event.size > _forecast[event.zone] else "right"
+	if event.cover == "setting_up" and event.shield in _ready_at:
+		blanks.seconds = ceili(float(_ready_at[event.shield] - event.step) / _steps_per_second)
+	return _moment(TALLY, event.type, facts, blanks)
+
+
+func _start_fall() -> void:
+	_claims = []
+	_pad_or_shield_hit = false
+	_crew_hurt = false
+	for facts: Dictionary in [_forecast, _spoke_of_fall, _gathered, _lost, _left]:
+		facts.clear()
+
+
+func _sum(amounts: Dictionary[int, int]) -> int:
+	return amounts.values().reduce(func(total: int, amount: int) -> int: return total + amount, 0)
+
+
+func _moment(speaker: String, event: String, facts := {}, blanks := {}) -> Dictionary:
+	return {"speaker": speaker, "event": event, "facts": facts, "blanks": blanks}
