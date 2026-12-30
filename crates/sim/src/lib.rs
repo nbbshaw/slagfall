@@ -14,6 +14,7 @@ mod falls;
 mod messages;
 mod pad;
 mod point;
+pub mod production;
 mod random;
 mod replay;
 mod rules;

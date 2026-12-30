@@ -1,0 +1,415 @@
+//! What buildings make and belts carry, as steady flows.
+//!
+//! Flows change only when something happens: a store fills or runs low, a deposit runs dry, a
+//! belt is cut or mended, goods are spent. In between, any number of steps is one sum. So a
+//! region nobody looks at costs almost nothing, and [`Production::advance_to`] gives exactly the
+//! same state however the time is divided up. A region on screen uses it too, one step at a time.
+//!
+//! Goods on their way along a belt are not counted anywhere: a belt hands on what it takes at
+//! once. The screen draws them from the belt's flow.
+//!
+//! Nothing in the game uses this yet.
+
+mod flow;
+
+use crate::STEPS_PER_SECOND;
+
+/// How finely goods are counted. Most times and rates divide it exactly, and what does not is
+/// rounded down for all the goods of a batch alike, so nothing is ever made from nothing.
+const GRAINS: u64 = 3_603_600;
+
+/// The largest number of goods, seconds or goods in a second that a plan may name.
+const MOST: u32 = 1_000_000;
+
+/// A kind of goods. The content files will say which is which.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Good(pub u16);
+
+/// A building's place in the order they were added. Never used again after removal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct SiteId(usize);
+
+/// A belt's place in the order they were laid. Never used again after removal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct BeltId(usize);
+
+/// What a building does.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Plan {
+    /// Only keeps goods: the pad, a warehouse, a gun's magazine.
+    Store { goods: Vec<Good>, holds: u32 },
+    /// Turns goods into one other kind, or digs that kind up if it `takes` none.
+    Maker {
+        takes: Vec<(Good, u32)>,
+        makes: (Good, u32),
+        batch_seconds: u32,
+        /// How much of each kind of goods fits inside.
+        holds: u32,
+        /// How much there is left to make in all, for a drill on a deposit.
+        deposit: Option<u32>,
+    },
+}
+
+/// Why an order was turned down. Nothing has changed then.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refused {
+    /// A number is zero or far too large, or the same goods are listed twice.
+    BadPlan,
+    NoSuchSite,
+    NoSuchBelt,
+    /// The first building does not give these goods, or the second does not take them.
+    WrongGoods,
+    /// Goods would come back to where they started.
+    Loop,
+    NotEnough,
+    NoRoom,
+}
+
+/// One thing the screen can say about a building.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Working {
+    /// As fast as it can.
+    Fully,
+    /// Slower than it could, or not at all, for want of this.
+    Short(Good),
+    /// Slower than it could, or not at all, because its goods have nowhere to go.
+    Blocked,
+    /// The deposit is empty.
+    Dry,
+    /// It only keeps goods.
+    Stores,
+}
+
+/// All the buildings and belts of one region.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Production {
+    step: u32,
+    sites: Vec<Option<Site>>,
+    belts: Vec<Option<Belt>>,
+    /// All buildings, each after every building that sends goods to it.
+    order: Vec<usize>,
+    /// The step from which the flows below have to be worked out again.
+    next_change: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Site {
+    stocks: Vec<Stock>,
+    work: Option<Work>,
+}
+
+/// One kind of goods in one building.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Stock {
+    good: Good,
+    grains: u64,
+    room: u64,
+    /// What flows in and out in a step now, by belt or by the building's own work.
+    into: u64,
+    out: u64,
+    /// The belts that bring these goods, and those that take them away.
+    from: Vec<usize>,
+    to: Vec<usize>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Work {
+    /// Goods used in one batch, in the order of the first stocks. The last stock is what it makes.
+    takes: Vec<u32>,
+    makes: u32,
+    /// Batches still in the deposit, in grains.
+    left: Option<u64>,
+    /// Batches a step at full speed, in grains.
+    most: u64,
+    /// Batches a step now, in grains.
+    now: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Belt {
+    good: Good,
+    /// Which stock of which building it takes from, and which it fills.
+    from: (usize, usize),
+    to: (usize, usize),
+    cut: bool,
+    /// Grains a step, at most and now.
+    most: u64,
+    now: u64,
+}
+
+fn sensible(number: u32) -> bool {
+    (1..=MOST).contains(&number)
+}
+
+impl Site {
+    fn new(plan: Plan) -> Result<Self, Refused> {
+        let (goods, holds, work) = match plan {
+            Plan::Store { goods, holds } => (goods, holds, None),
+            Plan::Maker {
+                takes,
+                makes: (made, makes),
+                batch_seconds,
+                holds,
+                deposit,
+            } => {
+                let fits = |count: u32| (1..=holds).contains(&count);
+                let good = sensible(batch_seconds)
+                    && fits(makes)
+                    && takes.iter().all(|&(_, count)| fits(count))
+                    && deposit.is_none_or(|goods| sensible(goods) && goods % makes == 0);
+                if !good {
+                    return Err(Refused::BadPlan);
+                }
+                let steps = u64::from(batch_seconds) * u64::from(STEPS_PER_SECOND);
+                // A batch slower than a grain a step would never come.
+                let most = (GRAINS / steps).max(1);
+                let (mut goods, takes): (Vec<_>, Vec<_>) = takes.into_iter().unzip();
+                goods.push(made);
+                let work = Work {
+                    takes,
+                    makes,
+                    left: deposit.map(|goods| u64::from(goods / makes) * GRAINS),
+                    most,
+                    now: 0,
+                };
+                (goods, holds, Some(work))
+            }
+        };
+        let twice = (1..goods.len()).any(|index| goods[..index].contains(&goods[index]));
+        if goods.is_empty() || twice || !sensible(holds) {
+            return Err(Refused::BadPlan);
+        }
+        let room = u64::from(holds) * GRAINS;
+        let stock = |good| Stock {
+            good,
+            grains: 0,
+            room,
+            into: 0,
+            out: 0,
+            from: Vec::new(),
+            to: Vec::new(),
+        };
+        Ok(Self {
+            stocks: goods.into_iter().map(stock).collect(),
+            work,
+        })
+    }
+
+    fn stock_of(&self, good: Good) -> Option<usize> {
+        self.stocks.iter().position(|stock| stock.good == good)
+    }
+
+    /// Whether this stock is what the building makes, as opposed to what it uses.
+    fn is_made(&self, stock: usize) -> bool {
+        self.work
+            .as_ref()
+            .is_some_and(|work| stock == work.takes.len())
+    }
+}
+
+impl Production {
+    /// Nothing built yet, at this step of the run.
+    pub fn new(step: u32) -> Self {
+        Self {
+            step,
+            sites: Vec::new(),
+            belts: Vec::new(),
+            order: Vec::new(),
+            next_change: None,
+        }
+    }
+
+    pub fn step(&self) -> u32 {
+        self.step
+    }
+
+    /// The step at which flows next change by themselves. `None` if they never will.
+    pub fn next_change(&self) -> Option<u32> {
+        self.next_change
+    }
+
+    pub fn add_site(&mut self, plan: Plan) -> Result<SiteId, Refused> {
+        self.sites.push(Some(Site::new(plan)?));
+        self.rebuilt();
+        Ok(SiteId(self.sites.len() - 1))
+    }
+
+    /// Lays a belt that carries at most this many goods a minute.
+    pub fn add_belt(
+        &mut self,
+        from: SiteId,
+        to: SiteId,
+        good: Good,
+        goods_a_minute: u32,
+    ) -> Result<BeltId, Refused> {
+        if !sensible(goods_a_minute) {
+            return Err(Refused::BadPlan);
+        }
+        let giver = self.site(from)?;
+        let taker = self.site(to)?;
+        let out = giver.stock_of(good).ok_or(Refused::WrongGoods)?;
+        let into = taker.stock_of(good).ok_or(Refused::WrongGoods)?;
+        if giver.work.is_some() && !giver.is_made(out) || taker.is_made(into) {
+            return Err(Refused::WrongGoods);
+        }
+        if self.leads(to.0, from.0) {
+            return Err(Refused::Loop);
+        }
+        self.belts.push(Some(Belt {
+            good,
+            from: (from.0, out),
+            to: (to.0, into),
+            cut: false,
+            most: u64::from(goods_a_minute) * GRAINS / u64::from(60 * STEPS_PER_SECOND),
+            now: 0,
+        }));
+        self.rebuilt();
+        Ok(BeltId(self.belts.len() - 1))
+    }
+
+    /// Takes a building away, with the goods in it and every belt to or from it.
+    pub fn remove_site(&mut self, site: SiteId) -> Result<(), Refused> {
+        self.site(site)?;
+        self.sites[site.0] = None;
+        for belt in &mut self.belts {
+            let ends = |belt: &Belt| belt.from.0 == site.0 || belt.to.0 == site.0;
+            if belt.as_ref().is_some_and(ends) {
+                *belt = None;
+            }
+        }
+        self.rebuilt();
+        Ok(())
+    }
+
+    pub fn remove_belt(&mut self, belt: BeltId) -> Result<(), Refused> {
+        self.belt(belt)?;
+        self.belts[belt.0] = None;
+        self.rebuilt();
+        Ok(())
+    }
+
+    /// Cuts a belt, or mends it.
+    pub fn set_cut(&mut self, belt: BeltId, cut: bool) -> Result<(), Refused> {
+        self.belt(belt)?;
+        if let Some(belt) = &mut self.belts[belt.0] {
+            belt.cut = cut;
+        }
+        self.settle();
+        Ok(())
+    }
+
+    /// Spends whole goods, such as powder for a shot.
+    pub fn take(&mut self, site: SiteId, good: Good, count: u32) -> Result<(), Refused> {
+        let stock = self.stock_mut(site, good)?;
+        let left = stock.grains.checked_sub(u64::from(count) * GRAINS);
+        stock.grains = left.ok_or(Refused::NotEnough)?;
+        self.settle();
+        Ok(())
+    }
+
+    /// Brings whole goods from outside, such as what a crew carries home.
+    pub fn put(&mut self, site: SiteId, good: Good, count: u32) -> Result<(), Refused> {
+        let stock = self.stock_mut(site, good)?;
+        let more = stock.grains + u64::from(count) * GRAINS;
+        if more > stock.room {
+            return Err(Refused::NoRoom);
+        }
+        stock.grains = more;
+        self.settle();
+        Ok(())
+    }
+
+    /// Whole goods in a building. What is only partly there does not count.
+    pub fn goods(&self, site: SiteId, good: Good) -> Result<u32, Refused> {
+        let site = self.site(site)?;
+        let stock = site.stock_of(good).ok_or(Refused::WrongGoods)?;
+        Ok((site.stocks[stock].grains / GRAINS) as u32)
+    }
+
+    /// Whole goods left in a drill's deposit. `None` if it never runs dry.
+    pub fn deposit(&self, site: SiteId) -> Result<Option<u32>, Refused> {
+        let work = self.site(site)?.work.as_ref();
+        Ok(work.and_then(|work| {
+            let goods = work.left? * u64::from(work.makes) / GRAINS;
+            Some(goods as u32)
+        }))
+    }
+
+    /// How many goods a belt carries in an hour now, for drawing it.
+    pub fn goods_an_hour(&self, belt: BeltId) -> Result<u32, Refused> {
+        let steps = u64::from(3600 * STEPS_PER_SECOND);
+        Ok((self.belt(belt)?.now * steps / GRAINS) as u32)
+    }
+
+    fn site(&self, site: SiteId) -> Result<&Site, Refused> {
+        let found = self.sites.get(site.0).and_then(Option::as_ref);
+        found.ok_or(Refused::NoSuchSite)
+    }
+
+    fn belt(&self, belt: BeltId) -> Result<&Belt, Refused> {
+        let found = self.belts.get(belt.0).and_then(Option::as_ref);
+        found.ok_or(Refused::NoSuchBelt)
+    }
+
+    fn stock_mut(&mut self, site: SiteId, good: Good) -> Result<&mut Stock, Refused> {
+        let found = self.sites.get_mut(site.0).and_then(Option::as_mut);
+        let site = found.ok_or(Refused::NoSuchSite)?;
+        let stock = site.stock_of(good).ok_or(Refused::WrongGoods)?;
+        Ok(&mut site.stocks[stock])
+    }
+
+    /// Whether belts lead from one building to another, or they are the same.
+    fn leads(&self, from: usize, to: usize) -> bool {
+        // In this order, a building's goods have only ever come from earlier ones.
+        let mut reached = vec![false; self.sites.len()];
+        reached[from] = true;
+        for &site in &self.order {
+            if reached[site] {
+                for next in self.sent_to(site) {
+                    reached[next] = true;
+                }
+            }
+        }
+        reached[to]
+    }
+
+    /// The building at the far end of each belt that leaves this one.
+    fn sent_to(&self, site: usize) -> impl Iterator<Item = usize> {
+        let stocks = self.sites[site].iter().flat_map(|site| &site.stocks);
+        let belts = stocks.flat_map(|stock| &stock.to);
+        belts.filter_map(|&belt| Some(self.belts[belt].as_ref()?.to.0))
+    }
+
+    /// Notes which belts go where, after a building or a belt came or went.
+    fn rebuilt(&mut self) {
+        for stock in self.sites.iter_mut().flatten().flat_map(|s| &mut s.stocks) {
+            stock.from.clear();
+            stock.to.clear();
+        }
+        let mut coming = vec![0_usize; self.sites.len()];
+        for (index, belt) in self.belts.iter().enumerate() {
+            let Some(belt) = belt else { continue };
+            coming[belt.to.0] += 1;
+            if let Some(site) = &mut self.sites[belt.from.0] {
+                site.stocks[belt.from.1].to.push(index);
+            }
+            if let Some(site) = &mut self.sites[belt.to.0] {
+                site.stocks[belt.to.1].from.push(index);
+            }
+        }
+        let first = (0..coming.len()).filter(|&site| coming[site] == 0);
+        let mut order: Vec<usize> = first.collect();
+        let mut next = 0;
+        while let Some(&site) = order.get(next) {
+            next += 1;
+            for site in self.sent_to(site) {
+                coming[site] -= 1;
+                if coming[site] == 0 {
+                    order.push(site);
+                }
+            }
+        }
+        self.order = order;
+        self.settle();
+    }
+}
