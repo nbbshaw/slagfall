@@ -8,7 +8,7 @@ use crate::save::ensure;
 use crate::sim::Sim;
 use crate::{CalmView, EventKind, Outcome, Phase, Rules, STEPS_PER_SECOND};
 
-/// Raise this when what a save holds of this feature changes shape.
+/// Raise this when what a save holds of this feature changes shape or meaning.
 pub(crate) const VERSION: u32 = 3;
 
 /// The numbers in `game/data/phases.json`.

@@ -250,7 +250,8 @@ The game does not stop for a question, so the interface may leave one out, for e
 
 - **Rules stay with the run.** Changing `game/data/` does not change a run in progress.
 - **Land is not saved.** The save says whether it is flat or made from the seed, and `Sim::load` makes it again. It refuses the save if that gives another checksum.
-- **Only the build that made a save opens it, for now.** Playtests change one rule at a time, so an old run must not go on in a new build. From the first public release on, later versions must open older saves.
+- **A newer build opens a save if every section has the version that it knows.** The run keeps the rules it started with.
+- **For now, the game also ends a run when the rules in `game/data/` have changed.** Playtests try one rule at a time, so an old run must not go on under the old rule. `load_run` checks this, not `Sim::load`. This ends with the first build that has more than one region. From then on, every raised version needs a step that upgrades older saves. From the first public release on, that is a promise to players.
 
 In Godot, `SlagfallSim` has three functions for this. Each takes a path such as `user://run.save`, and gives an empty text when it worked.
 

@@ -11,7 +11,7 @@ use crate::{
 const BUILD: &str = "test";
 
 fn load(text: &str) -> Result<Sim, LoadError> {
-    Sim::load(text, BUILD).map(|(sim, land)| {
+    Sim::load(text).map(|(sim, land)| {
         assert_eq!(land, land_of(&sim));
         sim
     })
@@ -88,11 +88,14 @@ fn damage_is_noticed_wherever_it_is_cut_or_changed() {
 }
 
 #[test]
-fn other_builds_versions_and_land_are_told_apart_from_damage() {
+fn other_versions_and_land_are_told_apart_from_damage() {
     let sim = start();
     let text = sim.save(BUILD, Land::Flat);
     let other = |result| matches!(result, Err(LoadError::OtherVersion(_)));
-    assert!(other(Sim::load(&text, "next").map(|_| ())));
+    assert_eq!(
+        load(&text.replace("\"build\":\"test\"", "\"build\":\"older\"")),
+        Ok(start())
+    );
 
     let mut elsewhere = body(&sim);
     elsewhere["core"]["state"]["land"] = "generated".into();
@@ -104,6 +107,12 @@ fn other_builds_versions_and_land_are_told_apart_from_damage() {
     newer["crews"]["version"] = 99.into();
     assert!(other(
         load(&with_header(&newer.to_string(), BUILD)).map(|_| ())
+    ));
+
+    let mut before = body(&sim);
+    before.as_object_mut().unwrap().remove("crews");
+    assert!(other(
+        load(&with_header(&before.to_string(), BUILD)).map(|_| ())
     ));
 
     let mut unknown = body(&sim);

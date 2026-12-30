@@ -36,10 +36,10 @@ Keep to your own files as far as you can, so that people can work side by side. 
 4. **Acting:** a call in `Sim::advance`, or in `Sim::next_phase` for what happens as a phase begins. The order of the calls changes results, so agree it with the simulation lead.
 5. **Snapshot:** a view of what the player may know, added to `Snapshot`.
 6. **Recording:** a file in `tests/` whose rules switch the feature on, with every order and event it has. Give it any text as its `"checksum"`, `"land": "generated"` if the feature needs more than flat land, and add it to `RECORDINGS` in `replay.rs`.
-7. **Saving:** a `VERSION`, a section in `Sim::save` and `Sim::load`, and a `check_saved_…()` that refuses any state your code could not go on from. A state that is `None` has no section. Leave out what can be worked out again. Later, when the saved state or its rules change shape, raise only your own `VERSION`.
+7. **Saving:** a `VERSION`, a section in `Sim::save` and `Sim::load`, and a `check_saved_…()` that refuses any state your code could not go on from. A state that is `None` has no section. Leave out what can be worked out again. Later, when the saved state or its rules change shape or meaning, raise only your own `VERSION`, and run the command below to renew the sample saves. A test tells you if you forget. For now that ends older runs, and `FORMATS.md` says until when.
 8. **Guide:** explain the messages in `FORMATS.md`.
 
-Then run `cargo run -p slagfall-sim --example update_recordings`. It works out the checksums again and updates the examples in `FORMATS.md`. Only recordings you meant to change should move.
+Then run `cargo run -p slagfall-sim --example update_recordings`. It works out the checksums again and updates the examples in `FORMATS.md`, and makes new sample saves if a `VERSION` was raised. Only recordings you meant to change should move.
 
 When two pull requests change the same recording, the second to merge takes in `main` and runs the command again. Never edit a checksum by hand.
 

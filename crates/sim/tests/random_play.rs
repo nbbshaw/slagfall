@@ -497,7 +497,7 @@ fn play(seed: u64, reached: &mut Reached) {
             before = after;
         }
         if before.step.is_multiple_of(31) {
-            let loaded = Sim::load(&twin.save("test", land), "test");
+            let loaded = Sim::load(&twin.save("test", land));
             (twin, _) =
                 loaded.unwrap_or_else(|why| panic!("seed {seed}, step {}: {why}", before.step));
         }

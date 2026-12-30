@@ -57,7 +57,7 @@ Afterwards, the job "Offer the downloads" on `main` must show a certificate, not
 
 ## Repeatable builds
 
-The same commit gives the same Rust library in any folder, because `build_library.py` leaves local folder names out. F-Droid relies on this. The library also holds the name of its commit, which it reads from Git, so that a saved run opens only in the build that made it. It ends in `-changed` if the Rust code has changes that are not committed. To check that builds repeat, build with `--release` in two copies of the repository and compare the files in `game/bin/`.
+The same commit gives the same Rust library in any folder, because `build_library.py` leaves local folder names out. F-Droid relies on this. The library also holds the name of its commit, which it reads from Git, so that a saved run says which build made it. It ends in `-changed` if the Rust code has changes that are not committed. To check that builds repeat, build with `--release` in two copies of the repository and compare the files in `game/bin/`.
 
 ## F-Droid trial
 
