@@ -71,7 +71,7 @@ The puffs are small, solid shapes, not see-through smoke, so they cost a phone l
 | 1 | Rock | `ASH` slabs with `ASH_DARK` cracks |
 | 2 | Old slag | `ASH_DARK` crusts with `ASH` rims, and never a warm colour, because it cannot be collected |
 | 3 | Glass | Large, dark shards with thin, straight glints |
-| 4 | Molten slag | `ASH_DARK` plates with thin, dim `SLAG_DULL` cracks. The only hot ground |
+| 4 | Molten slag | `ASH_DARK` plates with `SLAG_DULL` cracks, darkened. This is the one ground allowed a slag colour, and only in thin cracks that do not flicker |
 | 5 | Fungus | Clumps of round `HULL_DARK` caps |
 | 6 | Ice | A smooth `ASH` sheet with long, pale cracks |
 | 7 | Ruin | Square `HULL_DARK` floor plates with dark walls |

@@ -13,7 +13,7 @@ const COLOURS: Dictionary[String, Array] = {
 	"Rock": [Palette.ASH_DARK, Palette.ASH],
 	"OldSlag": [Palette.ASH_DARK, Palette.ASH],
 	"Glass": [Palette.ASH_DARK * 0.8, Palette.ASH_LIGHT],
-	"MoltenSlag": [Palette.ASH_DARK, Palette.SLAG_DULL * 0.8],
+	"MoltenSlag": [Palette.ASH_DARK, Palette.SLAG_DULL * 0.6],
 	"Fungus": [Palette.ASH_DARK, Palette.HULL_DARK],
 	"Ice": [Palette.ASH * 0.85, Palette.HULL * 0.7],
 	"Ruin": [Palette.ASH_DARK, Palette.HULL_DARK * 0.9],

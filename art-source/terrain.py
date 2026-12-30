@@ -100,7 +100,7 @@ def molten_slag() -> np.ndarray:
     """Dark plates of crust, adrift on what still glows between them."""
     _, edge = cells(64, 31)
     edge = edge + waves([(6, 4, 0.12, 0.2), (-5, 8, 0.12, 0.6)])
-    return np.clip(1 - (edge - 0.15) / 0.2, 0, 1)
+    return np.clip(1 - (edge - 0.03) / 0.13, 0, 1)
 
 
 def fungus() -> np.ndarray:
