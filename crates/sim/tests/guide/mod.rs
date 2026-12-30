@@ -18,6 +18,8 @@ pub struct Guide {
     pub person: String,
     /// The part of the snapshot that is there only while questions are on.
     pub questions: String,
+    /// The same for roads.
+    pub roads: String,
 }
 
 pub fn to_text(message: &impl Serialize) -> String {
@@ -75,6 +77,12 @@ pub fn guide() -> Guide {
                     && let Some(person) = people.find(|person| !person.moments.is_empty())
                 {
                     guide.person = to_text(&person);
+                }
+                if let Some(roads) = sim.snapshot().roads
+                    && !roads.cut.is_empty()
+                    && guide.roads.is_empty()
+                {
+                    guide.roads = to_text(&roads);
                 }
             })
             .unwrap();

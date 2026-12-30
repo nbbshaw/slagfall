@@ -255,6 +255,7 @@ impl Sim {
             || crews.any(|crew| zone.centre.within(blast, crew.at))
             || shields.any(|shield| zone.centre.within(hit, shield.at))
             || self.could_hurt_building(zone.centre, blast)
+            || self.could_cut_road(zone.centre, falls.zone_radius, size)
     }
 
     /// One byte for each tile, 1 if it has been seen, in the order of the region's own lists.

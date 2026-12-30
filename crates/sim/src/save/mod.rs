@@ -20,8 +20,8 @@ use crate::point::Point;
 use crate::sim::on_map;
 use crate::weather::Weather;
 use crate::{
-    Rules, Sim, buildings, clock, crews, falls, pad, people, questions, salvage, scouting, shields,
-    weather,
+    Rules, Sim, buildings, clock, crews, falls, pad, people, questions, roads, salvage, scouting,
+    shields, weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -119,6 +119,7 @@ impl Sim {
             people,
             weather: weather_state,
             questions,
+            roads,
             events: _,
         } = self;
         let mut out = Map::new();
@@ -179,6 +180,9 @@ impl Sim {
         if let Some(rules) = &rules.weather {
             write(&mut out, "weather", weather::VERSION, rules, weather_state);
         }
+        if let Some(state) = roads {
+            write(&mut out, "roads", roads::VERSION, &rules.roads, state);
+        }
         with_header(&Value::Object(out).to_string(), build)
     }
 
@@ -211,6 +215,7 @@ impl Sim {
         } else {
             (None, Weather::default())
         };
+        let (road_rules, roads) = read_if_there(&mut saved, "roads", roads::VERSION)?.unzip();
         if let Some(name) = saved.keys().next() {
             let why = format!("this version does not know {name}");
             return Err(LoadError::OtherVersion(why));
@@ -234,6 +239,7 @@ impl Sim {
                 people: people_rules,
                 weather: weather_rules,
                 questions: question_rules,
+                roads: road_rules,
             },
             region,
             region_checksum: core.region_checksum,
@@ -249,6 +255,7 @@ impl Sim {
             people,
             weather,
             questions,
+            roads,
             events: Vec::new(),
         };
         sim.check_saved().map_err(LoadError::Damaged)?;
@@ -269,6 +276,7 @@ impl Sim {
         self.check_saved_falls()?;
         self.check_saved_buildings()?;
         self.check_saved_questions()?;
+        self.check_saved_roads()?;
         self.check_saved_crews()?;
         self.check_saved_people()?;
         self.check_saved_scouting()?;

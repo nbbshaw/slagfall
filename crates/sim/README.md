@@ -23,6 +23,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `production/` | What buildings make and belts carry, worked out from change to change. Not used by the game yet |
 | `weather/` | Which falls have weather, and what it does. Off for now |
 | `opponents/` | How the hive and rival companies respond to the way the player plays. Nothing uses it yet |
+| `roads/` | Laying, cutting and mending roads. `paths/roads.rs` finds the ways that use them |
 | `save/` | Writing a run out and reading it back |
 | `messages.rs` | Commands, events and the snapshot |
 

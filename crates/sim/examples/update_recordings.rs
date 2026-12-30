@@ -38,6 +38,7 @@ fn main() {
             None if line.starts_with("{\"kinds\":") => &guide.buildings,
             None if line.starts_with("{\"id\":") => &guide.person,
             None if line.starts_with("{\"open\":") => &guide.questions,
+            None if line.starts_with("{\"metal_per_tile\":") => &guide.roads,
             None => line,
         };
         text.push('\n');

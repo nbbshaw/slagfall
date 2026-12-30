@@ -2,10 +2,12 @@ use serde_json::Value;
 use slagfall_planet::Region;
 
 use super::{Land, LoadError, with_header};
+use crate::paths::centre_of;
+use crate::point::Point;
 use crate::random::Random;
 use crate::{
     BuildingOrder, Command, MAP_SIZE, Order, Phase, Question, QuestionOrder, RECORDINGS, Replay,
-    Sim,
+    RoadOrder, Sim,
 };
 
 const BUILD: &str = "test";
@@ -299,7 +301,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
         let answer = answer.to_owned();
         let building = 1 + random.below(5);
         let kind = ["shed", "long_hall"][random.below(2) as usize].to_owned();
-        let order = match random.below(13) {
+        let order = match random.below(15) {
             0 => Order::MoveCrew { crew, x, y },
             1 => Order::ShelterCrew { crew },
             2 => Order::TreatCrew { crew },
@@ -309,8 +311,26 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             6 => Order::MoveShield { shield, x, y },
             7 => Order::Buildings(BuildingOrder::PlaceBuilding { kind, x, y }),
             8 => Order::Buildings(BuildingOrder::RepairBuilding { crew, building }),
+            10 => {
+                let (to_x, to_y) = (sim.pad.at.x, sim.pad.at.y);
+                Order::Roads(RoadOrder::LayRoad {
+                    x,
+                    y,
+                    to_x,
+                    to_y,
+                    bend_x: None,
+                    bend_y: None,
+                })
+            }
+            11 => {
+                let cut = sim
+                    .roads_view()
+                    .and_then(|roads| roads.cut.first().copied());
+                let Point { x, y } = cut.map_or(Point { x, y }, centre_of);
+                Order::Roads(RoadOrder::RepairRoad { crew, x, y })
+            }
             9 => Order::Buildings(BuildingOrder::RemoveBuilding { building }),
-            10 => Order::Questions(QuestionOrder::AnswerQuestion { question, answer }),
+            12 => Order::Questions(QuestionOrder::AnswerQuestion { question, answer }),
             _ => Order::Gather { crew, pile },
         };
         let step = sim.step();

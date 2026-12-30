@@ -79,7 +79,10 @@ fn buildings_ship_switched_off() {
 /// The shipped file is thrown away while it is off, so this checks it as if it were on.
 #[test]
 fn the_shipped_file_is_good_when_switched_on() {
-    let rules = Rules::from_files(|name| content(name).replace("\"on\": false", "\"on\": true"));
+    let rules = Rules::from_files(|name| match name {
+        "buildings" => content(name).replace("\"on\": false", "\"on\": true"),
+        _ => content(name),
+    });
     assert!(rules.unwrap().buildings.is_some());
 }
 
