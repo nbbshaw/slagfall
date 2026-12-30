@@ -171,12 +171,14 @@ static func sound_for(event: Dictionary) -> String:
 		"pad_saved", "building_saved":
 			return "shield_saved"
 		# Stand-ins, until buildings have sounds of their own.
-		"building_placed", "building_ready", "building_repaired":
-			return str(event.type).replace("building", "shield")
+		"building_placed", "building_removed":
+			return "shield_placed"
+		"building_ready":
+			return "shield_ready"
+		"building_repaired":
+			return "shield_repaired"
 		"building_damaged":
-			return "pad_damaged" if event.health > 0 else "shield_failed"
-		"building_removed":
-			return "metal_gathered"
+			return "shield_held_medium" if event.health > 0 else "shield_failed"
 		"shield_took_blast":
 			return "shield_saved" if event.health > 0 else "shield_failed"
 		"metal_gathered":
