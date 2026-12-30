@@ -160,11 +160,11 @@ In Godot, `region()` on `SlagfallSim` gives the land of the run as a `Dictionary
 
 | Field | What it holds |
 | --- | --- |
-| `size` | Tiles along each side, 64. Tile `x`, `y` is at index `y * size + x` in the lists below. |
-| `heights` | A `PackedInt32Array`, in the units of position: 256 is as high as a tile is wide. |
-| `ground` | A `PackedByteArray`: 0 dust, 1 rock, 2 old slag. Later versions may add numbers at the end, so draw one you do not know as dust. |
-| `fall_risk` | A `PackedByteArray`. Slag is twice as likely to be aimed at a tile with twice the number. |
-| `generator_version` | Goes up when the same seed would give different land. |
+| `size` | Tiles along each side, 64. Tile `x`, `y` is at index `y * size + x` in the lists below. `y` on the map is `z` in Godot. |
+| `heights` | A `PackedInt32Array`, in the units of position: 256 is as high as a tile is wide. Heights can be negative. |
+| `ground` | A `PackedByteArray`: 0 dust, 1 rock, 2 old slag. `crates/planet/FORMATS.md` lists the others, which this land does not use yet. Draw one you do not know as dust. |
+| `fall_risk` | A `PackedByteArray`. Of two tiles equally close to the pad, slag is twice as likely to be aimed at the one with twice the number. This alone is not a map of where slag comes down, because most of it is aimed near the pad. Level ground has 96, and no tile has less than 24. |
+| `generator_version` | Goes up when the same seed would give different land. It means nothing for flat land. |
 
 ## Changing these formats
 

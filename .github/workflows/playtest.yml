@@ -48,7 +48,9 @@ jobs:
           [[ "$NUMBER" =~ ^[0-9]+$ ]] || { echo "The playtest number must be a whole number."; exit 1; }
           [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "Give the full 40-character commit."; exit 1; }
           # Drafts have no tag yet, so look through the releases as well.
-          if gh api --paginate "repos/$GH_REPO/releases" --jq '.[].tag_name' | grep -qx "playtest-$NUMBER"; then
+          # Saved first, so that a failed request stops the job.
+          releases="$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[].tag_name')"
+          if grep -qx "playtest-$NUMBER" <<< "$releases"; then
             echo "Playtest $NUMBER already has a release or a draft. Use the next number, or delete the draft."
             exit 1
           fi

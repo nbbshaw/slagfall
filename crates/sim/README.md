@@ -23,11 +23,11 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 Keep to your own files as far as you can, so that people can work side by side. In the shared files, a feature should need about one line in each place.
 
 1. **State:** one struct in your folder, and one field for it in `Sim`. If the game can do without the feature, make the field an `Option` with `#[serde(default, skip_serializing_if = "Option::is_none")]`. State that is `None` is not in the checksum, so old recordings stay valid.
-2. **Numbers:** a struct with a `check()`, an `Option` field in `Rules` with the same `serde` line, and a name in `Rules::FILES`. Add `"on": false` to the content file to switch the feature off.
+2. **Numbers:** a struct with a `check()`, an `Option` field in `Rules` with the same `serde` line, a name in `Rules::FILES`, and a line in `Rules::from_files` and in `Rules::check`. Add `"on": false` to the content file to switch the feature off.
 3. **Orders and events:** your own `enum` with `#[serde(tag = "type", rename_all = "snake_case")]`. Add it as the last variants of `Order` and `EventKind`, marked `#[serde(untagged)]`, such as `#[serde(untagged)] Carrying(CarryingEvent)`.
 4. **Acting:** a call in `Sim::advance`, or in `Sim::next_phase` for what happens as a phase begins. The order of the calls changes results, so agree it with the simulation lead.
 5. **Snapshot:** a view of what the player may know, added to `Snapshot`.
-6. **Recording:** a file in `tests/` whose rules switch the feature on, with every order and event it has. Add it to `RECORDINGS` in `replay.rs`.
+6. **Recording:** a file in `tests/` whose rules switch the feature on, with every order and event it has. Give it any text as its `"checksum"`, and add it to `RECORDINGS` in `replay.rs`.
 7. **Saving:** a `VERSION`, a section in `Sim::save` and `Sim::load`, and a `check_saved_…()` that refuses any state your code could not go on from. A state that is `None` has no section. Leave out what can be worked out again. Later, when the saved state or its rules change shape, raise only your own `VERSION`.
 8. **Guide:** explain the messages in `FORMATS.md`.
 

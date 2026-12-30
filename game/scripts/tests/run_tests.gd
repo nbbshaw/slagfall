@@ -26,23 +26,34 @@ func _initialize() -> void:
 	await process_frame
 	var only := OS.get_cmdline_user_args()
 	var count := 0
+	var areas: Array[String] = []
 	for file in DirAccess.get_files_at(FOLDER):
 		var area := file.trim_prefix("test_").trim_suffix(".gd")
 		if file.begins_with("test_") and file.ends_with(".gd") and (only.is_empty() or area in only):
+			areas.append(area)
 			count += await _run(area, FOLDER.path_join(file))
-	if count == 0:
-		_failed += 1
-		printerr("FAILED: there were no tests to run")
+	for area in only:
+		if area not in areas:
+			_fail("there is no test_%s.gd" % area)
+	if areas.is_empty():
+		_fail("there were no tests to run")
+	# Also catches errors between tests, such as while the game opens.
+	if _errors.count > 0:
+		_fail("there were %d script errors" % _errors.count)
 	print("Tests: %d. Failed checks: %d" % [count, _failed])
 	quit(1 if _failed else 0)
+
+
+func _fail(what: String) -> void:
+	_failed += 1
+	printerr("FAILED: " + what)
 
 
 ## Runs one file and returns how many tests it has.
 func _run(area: String, path: String) -> int:
 	var script: GDScript = load(path)
 	if script == null or not script.can_instantiate():
-		_failed += 1
-		printerr("FAILED: cannot load " + path)
+		_fail("cannot load " + path)
 		return 0
 	var tests: Object = script.new()
 	tests.tree = self
@@ -56,8 +67,9 @@ func _run(area: String, path: String) -> int:
 		await tests.call(method.name)
 		# A script error stops a test early without any other sign.
 		if _errors.count > errors:
-			_failed += 1
-			printerr("FAILED: %s in %s had a script error" % [method.name, area])
+			_fail("%s in %s had a script error" % [method.name, area])
 	await tests.close_game()
 	_failed += tests.failed
+	if count == 0:
+		_fail("there are no tests in " + path)
 	return count
