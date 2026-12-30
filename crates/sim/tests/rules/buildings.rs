@@ -79,7 +79,10 @@ fn buildings_ship_switched_off() {
 /// The shipped file is thrown away while it is off, so this checks it as if it were on.
 #[test]
 fn the_shipped_file_is_good_when_switched_on() {
-    let rules = Rules::from_files(|name| content(name).replace("\"on\": false", "\"on\": true"));
+    let rules = Rules::from_files(|name| match name {
+        "buildings" => content(name).replace("\"on\": false", "\"on\": true"),
+        _ => content(name),
+    });
     assert!(rules.unwrap().buildings.is_some());
 }
 
@@ -371,4 +374,159 @@ fn bad_numbers_are_named() {
         assert!(error.starts_with("buildings.json: "), "{error}");
         assert!(error.contains(named), "{error}");
     }
+}
+
+#[test]
+fn nothing_stands_on_molten_slag() {
+    let tiles = (0..6).flat_map(|face| [(face, 0, 0), (face, 0, 1), (face, 1, 0), (face, 1, 1)]);
+    let places = tiles.map(|(face, x, y)| RegionId { face, x, y });
+    let mut seas = (1..20).flat_map(|seed| {
+        let planet = Planet::new(seed, PlanetSize::Small);
+        let sea = move |&id: &RegionId| planet.kind(id) == Some(RegionKind::SlagSea);
+        places.clone().filter(sea).map(move |id| (seed, id))
+    });
+    let (seed, id) = seas.next().unwrap();
+    let region = Planet::new(seed, PlanetSize::Small).region(id).unwrap();
+    let sim = Sim::new(3, with_buildings(rules()), region.clone()).unwrap();
+    let mut molten = 0;
+    for (index, ground) in (0..).zip(region.ground()) {
+        if *ground == Ground::MoltenSlag {
+            let (x, y) = (index % 64 * 256 + 128, index / 64 * 256 + 128);
+            let spot = sim.building_spot("shed", x, y).unwrap();
+            assert_eq!(spot.refused, Some(RefusedReason::BadGround));
+            molten += 1;
+        }
+    }
+    assert!(molten > 100);
+}
+
+/// The last crew comes back free if the player spends what a treatment would have cost.
+#[test]
+fn a_building_never_leaves_the_player_without_a_way_out() {
+    let second_calm = |treatment_cost| {
+        let mut rules = with_buildings(rules_where_slag_hits_everything());
+        rules.shields.start.clear();
+        rules.pad.health = 10_000;
+        rules.crews.treatment_cost = treatment_cost;
+        rules.buildings.as_mut().unwrap().kinds[0].price.rare_metal = 1;
+        let mut sim = sim_with(1, rules);
+        give(&mut sim, Order::ShelterCrew { crew: 1 });
+        run(&mut sim, SALVAGE_AT);
+        let pile = sim.snapshot().piles.pop().unwrap().id;
+        give(&mut sim, Order::Gather { crew: 1, pile });
+        run(&mut sim, 2 * CYCLE - SALVAGE_AT);
+        sim
+    };
+    let held = second_calm(10_000).snapshot().rare_metal;
+    let mut sim = second_calm(held);
+    assert!(sim.snapshot().crews.iter().all(|crew| crew.health == 0));
+    let events = give(&mut sim, place("shed", FAR, FAR));
+    let free = |event: &EventKind| {
+        matches!(
+            event,
+            EventKind::CrewRecovered {
+                crew: 1,
+                rare_metal_paid: 0,
+                ..
+            }
+        )
+    };
+    assert!(events.iter().any(free), "{events:?}");
+}
+
+#[test]
+fn a_blast_that_reaches_only_the_edge_does_harm() {
+    let (mut edge, mut missed) = (0, 0);
+    for seed in 0..12 {
+        let mut rules = rules();
+        rules.shields.start.clear();
+        rules.pad.health = 10_000;
+        rules.crews.speed_per_second = MAP_SIZE;
+        rules.crews.gather_per_second = 40;
+        rules.falls.near_pad_percent = 100;
+        let blast_per_size = rules.falls.blast_radius_per_size;
+        let mut rules = with_buildings(rules);
+        rules.buildings.as_mut().unwrap().kinds[1].health = 1000;
+        let mut sim = sim_with(seed, rules);
+        give(&mut sim, Order::Gather { crew: 1, pile: 1 });
+        run(&mut sim, 40);
+        assert_eq!(give(&mut sim, place("hall", PAD + 1280, PAD)).len(), 1);
+        let hall = sim.snapshot().buildings.unwrap().placed.remove(0);
+        let away = |at: i32, tile: i32, length: i32| {
+            i64::from(at - at.clamp(tile * 256, (tile + length) * 256 - 1))
+        };
+        let steps = SALVAGE_AT - sim.step();
+        let events = kinds(run(&mut sim, steps));
+        let hurt_by = |zone: u32| {
+            events.iter().any(|event| {
+                matches!(event, EventKind::Buildings(BuildingEvent::BuildingDamaged {
+                    zone: by, ..
+                }) if *by == zone)
+            })
+        };
+        for event in &events {
+            let EventKind::SlagLanded {
+                zone, x, y, size, ..
+            } = *event
+            else {
+                continue;
+            };
+            let blast = i64::from(size as i32 * blast_per_size).pow(2);
+            let nearest = away(x, hall.tile_x, 3).pow(2) + away(y, hall.tile_y, 2).pow(2);
+            let middle = i64::from(x - hall.x).pow(2) + i64::from(y - hall.y).pow(2);
+            assert_eq!(hurt_by(zone), nearest <= blast, "seed {seed}: {event:?}");
+            edge += u32::from(nearest <= blast && middle > blast);
+            missed += u32::from(nearest > blast);
+        }
+    }
+    assert!(
+        edge > 0 && missed > 0,
+        "{edge} at the edge, {missed} missed"
+    );
+}
+
+#[test]
+fn a_broken_building_takes_no_more_harm_and_is_never_ready() {
+    let mut rules = rules_where_slag_hits_everything();
+    rules.shields.start.clear();
+    rules.pad.health = 10_000;
+    rules.crews.damage_per_size = 0;
+    // The first hit breaks it, long before it is finished.
+    let mut rules = with_buildings(rules);
+    let shed = &mut rules.buildings.as_mut().unwrap().kinds[0];
+    (shed.health, shed.build_seconds) = (1, 60);
+    rules.crews.speed_per_second = MAP_SIZE;
+    rules.crews.gather_per_second = 40;
+    let mut sim = sim_with(1, rules);
+    give(&mut sim, Order::Gather { crew: 1, pile: 1 });
+    run(&mut sim, FALL_AT - 1);
+    give(&mut sim, place("shed", FAR, FAR));
+    let steps = 2 * CYCLE - sim.step();
+    let events = kinds(run(&mut sim, steps));
+    let breaks = events.iter().filter(|event| {
+        matches!(
+            event,
+            EventKind::Buildings(BuildingEvent::BuildingDamaged { health: 0, .. })
+        )
+    });
+    assert_eq!(breaks.count(), 1);
+    assert!(!events.iter().any(|event| {
+        matches!(
+            event,
+            EventKind::Buildings(BuildingEvent::BuildingReady { .. })
+        )
+    }));
+}
+
+#[test]
+fn nothing_can_be_built_after_the_run() {
+    let mut rules = rules_where_slag_hits_everything();
+    rules.shields.start.clear();
+    rules.pad.health = 1;
+    let mut sim = rich(rules);
+    let steps = SALVAGE_AT - sim.step();
+    run(&mut sim, steps);
+    assert_eq!(sim.outcome(), Some(Outcome::PadLost));
+    let spot = sim.building_spot("shed", FAR, FAR).unwrap();
+    assert_eq!(spot.refused, Some(RefusedReason::RunOver));
 }
