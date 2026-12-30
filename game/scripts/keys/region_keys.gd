@@ -38,7 +38,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not hud.visible or KeyBindings.presses_button(get_viewport(), event):
 		return
 	# Leaves shortcuts such as Ctrl+C alone.
-	if event.ctrl_pressed or event.meta_pressed or event.alt_pressed or not event.is_pressed() or event.is_echo():
+	if event.ctrl_pressed or event.meta_pressed or event.alt_pressed or not event.is_pressed():
 		return
 	if event.is_action_pressed(&"cancel"):
 		# The open list closes itself.

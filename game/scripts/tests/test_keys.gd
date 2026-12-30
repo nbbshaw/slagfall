@@ -244,6 +244,10 @@ func test_buttons_and_keys() -> void:
 	await _click(at)
 	await tree.process_frame
 	_check(tree.root.gui_get_focus_owner() == null, "a clicked button gives the keys back")
+	(_control("Check") as Button).grab_focus()
+	await _press_key(KEY_ENTER)
+	_check("recording" in _text("Status"), "Enter presses the button in focus")
+	_check(hud.setup.visible and not _control("Cross").visible, "and does not also choose a place on the map")
 	hud.pace.open_more(false)
 
 	KeyBindings.change(tree, &"cancel", 0, KEY_ENTER)
