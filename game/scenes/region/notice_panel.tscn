@@ -10,6 +10,7 @@ script = ExtResource("notice_panel")
 [node name="Notice" type="Label" parent="."]
 unique_name_in_owner = true
 layout_mode = 2
+accessibility_live = 1
 theme_type_variation = &"NoticeLabel"
 horizontal_alignment = 1
 autowrap_mode = 3
