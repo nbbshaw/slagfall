@@ -15,6 +15,9 @@ class FakeSim:
 	var steps := 0
 	func start(value: int) -> void: run_seed = value
 	func steps_per_second() -> int: return 20
+	func platform_check() -> String: return "recording"
+	func send(command: Dictionary) -> Array:
+		return [{"type": "order_refused", "step": command.step, "reason": "no_such_crew"}]
 	func step() -> int: return steps
 	func checksum() -> String: return "%d-%d" % [run_seed, steps]
 	func advance(count: int) -> Array:
@@ -69,7 +72,7 @@ func _test_run_controls() -> void:
 	await _press_key(KEY_2)
 	_check(_sim.speed == 2, "the 2 key sets 2x")
 	await _tap(_centre("%Check"))
-	_check(_text("%Checksum") == "1-10000", "the device check stops at a fixed step")
+	_check(_text("%Checksum") == "recording", "the device check shows its checksum")
 
 
 func _test_steps_follow_time() -> void:
@@ -89,6 +92,10 @@ func _test_steps_follow_time() -> void:
 	_check(_sim.step() == 100, "one second at 4x is 80 more steps")
 	_sim._process(60.0)
 	_check(_sim.step() == 120, "a long stall does not fast-forward the run")
+	events.clear()
+	_sim.set_paused(true)
+	_sim.send({"type": "move_crew", "crew": 9, "x": 0, "y": 0})
+	_check(events.size() == 1 and events[0].step == 120, "an order is answered at once, even while paused")
 	_sim.event_received.disconnect(listen)
 	_sim.set_paused(true)
 	_sim.set_process(true)

@@ -56,9 +56,12 @@ func set_speed(value: int) -> void:
 	pace_changed.emit(paused, speed)
 
 
+## Gives the simulation a player's order. It answers at once, even while paused.
 func send(command: Dictionary) -> void:
-	if is_running():
-		_sim.send(command)
+	if not is_running():
+		return
+	command["step"] = step()
+	_report(_sim.send(command))
 
 
 func step() -> int:
@@ -69,15 +72,11 @@ func checksum() -> String:
 	return _sim.checksum() if is_running() else ""
 
 
-## Runs a separate simulation for a fixed number of steps and returns its checksum.
-## Two devices can only be compared at the same step, which a live run rarely hits.
-func check(run_seed: int, steps: int) -> String:
+## Plays the simulation's built-in recording and returns its checksum, which must be
+## the same on every device. Leaves the current run alone.
+func platform_check() -> String:
 	var sim: Object = make_sim.call()
-	if sim == null:
-		return ""
-	sim.start(run_seed)
-	sim.advance(steps)
-	return sim.checksum()
+	return sim.platform_check() if sim != null else ""
 
 
 func _process(delta: float) -> void:
@@ -88,6 +87,10 @@ func _process(delta: float) -> void:
 	if steps == 0:
 		return
 	_part_step -= steps
-	for event: Dictionary in _sim.advance(steps):
-		event_received.emit(event)
+	_report(_sim.advance(steps))
 	advanced.emit(step())
+
+
+func _report(events: Array) -> void:
+	for event: Dictionary in events:
+		event_received.emit(event)

@@ -5,7 +5,7 @@ extends CanvasLayer
 signal start_pressed(run_seed: int)
 signal pause_pressed
 signal speed_pressed(speed: int)
-signal check_pressed(run_seed: int)
+signal check_pressed
 
 @onready var _safe_area: MarginContainer = %SafeArea
 @onready var _status: Label = %Status
@@ -19,7 +19,7 @@ signal check_pressed(run_seed: int)
 
 func _ready() -> void:
 	_start.pressed.connect(func() -> void: start_pressed.emit(_seed_value()))
-	_check.pressed.connect(func() -> void: check_pressed.emit(_seed_value()))
+	_check.pressed.connect(check_pressed.emit)
 	_pause.pressed.connect(pause_pressed.emit)
 	for speed in _speeds:
 		_speeds[speed].pressed.connect(speed_pressed.emit.bind(speed))

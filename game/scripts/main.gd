@@ -1,8 +1,6 @@
 extends Node3D
 ## Connects the simulation, the map and the controls.
 
-## Steps used to compare devices. Every device must show the same checksum.
-const CHECK_STEPS := 10_000
 const NO_SIM := "The simulation library is not built, so nothing can run yet."
 
 @onready var _sim: SimLink = $SimLink
@@ -30,13 +28,13 @@ func _on_start_pressed(run_seed: int) -> void:
 		_hud.show_status(NO_SIM)
 
 
-func _on_check_pressed(run_seed: int) -> void:
-	var result := _sim.check(run_seed, CHECK_STEPS)
+func _on_check_pressed() -> void:
+	var result := _sim.platform_check()
 	if result.is_empty():
 		_hud.show_status(NO_SIM)
 		return
 	_sim.set_paused(true)
-	_hud.show_status("Device check: seed %d, step %d" % [run_seed, CHECK_STEPS])
+	_hud.show_status("Device check. Every device must show this:")
 	_hud.show_checksum(result)
 
 
