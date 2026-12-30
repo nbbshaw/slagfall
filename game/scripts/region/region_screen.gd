@@ -9,6 +9,8 @@ extends Node3D
 @onready var _region: RegionView = $RegionView
 @onready var _hud: Hud = $Hud
 @onready var _play_log: PlayLog = $PlayLog
+@onready var _sound: GameSound = $GameSound
+@onready var _places: PlaceSound = $PlaceSound
 @onready var _story: StoryReader = $StoryReader
 
 var _report := FallReport.new()
@@ -52,6 +54,7 @@ func _ready() -> void:
 	_sim.event_received.connect(_on_event)
 	_hud.show_pace(false, true, _sim.speed)
 	_hud.status.show_status(tr("screen.start.begin"))
+	_sound.play_menu()
 
 
 func _on_start_pressed(run_seed: int) -> void:
@@ -76,6 +79,9 @@ func _on_started(_run_seed: int) -> void:
 		_ground.show_land(RegionLand.new(_sim.region(), Vector2i(pad.x, pad.y)))
 	_camera.go_to(Ground.to_world(pad.x, pad.y))
 	_region.clear()
+	_sound.clear()
+	_places.clear()
+	_places.set_paused(_sim.paused)
 	_orders.clear()
 	_hud.show_new_run()
 
@@ -113,6 +119,7 @@ func _on_pace_changed(paused: bool, speed: int) -> void:
 	_hud.show_pace(_sim.is_running(), paused, speed)
 	if _run_over:
 		_hud.status.hold_notice(false)
+	_places.set_paused(paused)
 	if _sim.is_running():
 		_show_step(_sim.step())
 
@@ -134,6 +141,8 @@ func _show_snapshot() -> void:
 	_orders.steps_per_second = _sim.steps_per_second()
 	_orders.update(snapshot)
 	_region.show_snapshot(snapshot, _sim.steps_per_second())
+	_sound.follow(snapshot)
+	_places.follow(snapshot)
 	_hud.show_snapshot(snapshot, _sim.steps_per_second())
 	_on_choice_changed()
 
@@ -146,6 +155,7 @@ func _on_choice_changed() -> void:
 
 func _on_event(event: Dictionary) -> void:
 	_region.show_event(event)
+	_sound.play_event(event)
 	_report.add(event, _crew_names)
 	match event.type:
 		"order_refused":

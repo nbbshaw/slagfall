@@ -210,26 +210,42 @@ fn share_out(
 mod tests {
     use super::*;
 
-    /// No seed tried so far needs the strict rule, so this turns it on by hand.
+    fn own_tiles(surface: &Surface, at: RegionId) -> usize {
+        let last = REGION_SIZE as i32 - 1;
+        (0..=last)
+            .flat_map(|y| (0..=last).map(move |x| (x, y)))
+            .map(|(x, y)| surface.at(surface.size().centre_of(at, x, y)).kind)
+            .filter(|&kind| Some(kind) == surface.planet.kind(at))
+            .count()
+    }
+
+    /// Few regions need the strict rule. This one does.
+    #[test]
+    fn a_region_that_would_lose_too_much_turns_strict() {
+        let planet = Planet::new(868, PlanetSize::Tiny);
+        let at = RegionId {
+            face: 0,
+            x: 0,
+            y: 0,
+        };
+        let three_quarters = REGION_SIZE * REGION_SIZE * 3 / 4;
+        let mut loose = planet.surface();
+        loose.strict = vec![OnceLock::from(false); planet.size().region_count()];
+        assert!(own_tiles(&loose, at) < three_quarters);
+        assert!(own_tiles(&planet.surface(), at) >= three_quarters);
+    }
+
     #[test]
     fn a_strict_region_keeps_three_quarters() {
         let planet = Planet::new(1, PlanetSize::Tiny);
         let surface = planet.surface();
+        let mut strict = planet.surface();
+        strict.strict = vec![OnceLock::from(true); planet.size().region_count()];
         let mut changed = 0;
         for at in planet.size().regions() {
-            let count = |surface: &Surface| {
-                let last = REGION_SIZE as i32 - 1;
-                (0..=last)
-                    .flat_map(|y| (0..=last).map(move |x| (x, y)))
-                    .map(|(x, y)| surface.at(planet.size().centre_of(at, x, y)).kind)
-                    .filter(|&kind| Some(kind) == planet.kind(at))
-                    .count()
-            };
-            let mut strict = planet.surface();
-            strict.strict = vec![OnceLock::from(true); planet.size().region_count()];
-            let kept = count(&strict);
+            let kept = own_tiles(&strict, at);
             assert!(kept * 4 >= 3 * REGION_SIZE * REGION_SIZE);
-            changed += usize::from(kept > count(&surface));
+            changed += usize::from(kept > own_tiles(&surface, at));
         }
         assert!(changed > 0);
     }

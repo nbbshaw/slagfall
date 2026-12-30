@@ -85,7 +85,8 @@ func test_camera() -> void:
 
 func test_pad() -> void:
 	var middle := Ground.to_world(8192, 8192)
-	var top: float = view._pad.position.y + (view._pad.mesh as CylinderMesh).height / 2.0
+	var slab: MeshInstance3D = view._pad.get_child(0)
+	var top := slab.global_position.y + (slab.mesh as CylinderMesh).height / 2.0
 	var sunk := 0
 	for z in range(-10, 11):
 		for x in range(-10, 11):
