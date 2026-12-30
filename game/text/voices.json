@@ -508,93 +508,6 @@
    ]
   },
   {
-   "speaker": "rook",
-   "event": "question_asked",
-   "when": {
-    "question": "house_vote"
-   },
-   "rank": 0,
-   "once_per_run": false,
-   "lines": [
-    "rook.question_asked.house_vote.1"
-   ]
-  },
-  {
-   "speaker": "ember",
-   "event": "question_asked",
-   "when": {
-    "question": "house_vote"
-   },
-   "rank": 0,
-   "once_per_run": false,
-   "lines": [
-    "ember.question_asked.house_vote.1"
-   ]
-  },
-  {
-   "speaker": "tally",
-   "event": "question_asked",
-   "when": {
-    "question": "house_vote"
-   },
-   "rank": 0,
-   "once_per_run": false,
-   "lines": [
-    "tally.question_asked.house_vote.1"
-   ]
-  },
-  {
-   "speaker": "tally",
-   "event": "question_answered",
-   "when": {
-    "question": "house_vote",
-    "answer": "walls_first"
-   },
-   "rank": 0,
-   "once_per_run": false,
-   "lines": [
-    "tally.question_answered.house_vote.walls_first.1"
-   ]
-  },
-  {
-   "speaker": "tally",
-   "event": "question_answered",
-   "when": {
-    "question": "house_vote",
-    "answer": "medicine_first"
-   },
-   "rank": 0,
-   "once_per_run": false,
-   "lines": [
-    "tally.question_answered.house_vote.medicine_first.1"
-   ]
-  },
-  {
-   "speaker": "tally",
-   "event": "question_answered",
-   "when": {
-    "question": "house_vote",
-    "answer": "neither"
-   },
-   "rank": 0,
-   "once_per_run": false,
-   "lines": [
-    "tally.question_answered.house_vote.neither.1"
-   ]
-  },
-  {
-   "speaker": "tally",
-   "event": "question_lapsed",
-   "when": {
-    "question": "house_vote"
-   },
-   "rank": 0,
-   "once_per_run": false,
-   "lines": [
-    "tally.question_lapsed.house_vote.1"
-   ]
-  },
-  {
    "speaker": "tally",
    "event": "question_asked",
    "when": {
@@ -640,18 +553,6 @@
    "once_per_run": false,
    "lines": [
     "tally.question_answered.audit.neither.1"
-   ]
-  },
-  {
-   "speaker": "tally",
-   "event": "question_lapsed",
-   "when": {
-    "question": "audit"
-   },
-   "rank": 0,
-   "once_per_run": false,
-   "lines": [
-    "tally.question_lapsed.audit.1"
    ]
   },
   {

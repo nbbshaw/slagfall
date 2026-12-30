@@ -72,18 +72,10 @@ rook.crew_saved.1,That was close. I measured.,"Radio, crew Rook. The worrier, an
 rook.crew_saved.2,The shield held. It held.,"Radio, crew Rook. The worrier, and usually correct. Keep it under 40 letters."
 rook.crew_recovered.1,"Rook, fit for work. Checked twice.","Radio, crew Rook. The worrier, and usually correct. Keep it under 40 letters."
 story.reply,{crew}: {words},"What a screen reader says when a crew talks and its words do not name it. {crew} is a name and {words} is a whole reply."
-rook.question_asked.house_vote.1,Walls first. I drew a diagram.,"Rook asks for cheaper shields in the vote. Rook may be down, so never write as if they stand. Never name a price."
-ember.question_asked.house_vote.1,Medicine first! Walls don't get sore.,Ember asks for cheaper treatment in the vote. Ember may be down. Never name a price.
-tally.question_asked.house_vote.1,"Two proposals. You may pick one, or neither. I will count the vote. It is one.","The crews' vote on a rule, on a card in calm."
-tally.question_answered.house_vote.walls_first.1,"Walls first, by one vote to none. Rook would like the diagram back.",The player chose Rook's rule.
-tally.question_answered.house_vote.medicine_first.1,"Medicine first, by one vote to none. Ember is being modest, loudly.",The player chose Ember's rule.
-tally.question_answered.house_vote.neither.1,Neither. The minutes of this meeting are one word long.,The player chose neither rule.
-tally.question_lapsed.house_vote.1,"Time ran out on the vote. I have written down 'neither', as the rules say.",The warning began before the player answered.
 tally.question_asked.audit.1,The form bets that we cannot stay out of trouble. I have filled in its side badly.,"The insurer's form offers a bet. Tally hopes the player wins. The card gives the conditions, so no numbers here."
 tally.audit_rule.1,"Someone must stay outside, and no shield may fail. The auditor likes to watch. I asked. Twice.","Two of the audit's conditions: a crew stays outside and every shield holds. The rule is the insurer's, not Tally's."
 tally.question_answered.audit.stake.1,"Signed. The auditor is watching. So am I, but kindly.",The player took the bet.
 tally.question_answered.audit.neither.1,No wager. The form does not mind. I asked.,The player turned the bet down.
-tally.question_lapsed.audit.1,Time ran out on the wager. The form is back in its drawer.,The warning began before the player answered.
 tally.audit_passed.1,Audit passed. There is a certificate. I had the frame ready.,The bet is won.
 tally.audit_failed.crew_down.1,The audit is closed. {crew} matters more than the certificate.,The bet is lost because a crew went down. NOT A JOKE.
 tally.audit_failed.pad_hurt.1,Audit failed. Cause: the landing pad was hit. The certificate was only paper.,The bet is lost because the landing pad was hit.
