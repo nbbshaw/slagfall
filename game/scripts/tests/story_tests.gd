@@ -101,7 +101,8 @@ func _test_files() -> void:
 	for key: String in words:
 		_check(key in used or key == "story.reply", "%s belongs to a moment" % key)
 		var longest := LONGEST_CLAIM if key.begins_with("tally.") else LONGEST_REPLY
-		_check(words[key].length() <= longest, "%s fits in %d letters" % [key, longest])
+		var filled: String = words[key] if key.begins_with("tally.") else words[key].replace("{crew}", "Anchor 2")
+		_check(filled.length() <= longest, "%s fits in %d letters" % [key, longest])
 		for found in blank.search_all(words[key]):
 			_check(found.get_string(1) in BLANKS, "%s only has blanks that the game fills" % key)
 
@@ -296,8 +297,10 @@ func _test_crew_replies() -> void:
 	_start_fall()
 	for task: String in ["move", "gather", "shelter", "repair_pad", "repair_shield"]:
 		_check(_reply_to(_order.bind(task)) != "", "a crew answers the order to " + task)
-	_check(_reply_to(_sim.hear.bind("crew_ordered", {"crew": 9, "task": "move"})) == "",
-			"a crew without lines stays silent")
+	var hired: Array[String] = []
+	for order in 2:
+		hired.append(_reply_to(_sim.hear.bind("crew_ordered", {"crew": 9, "task": "move"})))
+	_check("Tongs, moving. Watching the sky." in hired, "a hired crew has a voice and its own name: %s" % [hired])
 	_check(_reply_to(_sim.hear.bind("crew_saved", {"crew": 1, "reason": "shelter"})) == "",
 			"a sheltering crew does not thank a shield")
 	var second := _sim.hear.bind("crew_saved", {"crew": 2, "reason": "shield"})
@@ -404,7 +407,7 @@ func _reply_to(happening: Callable) -> String:
 func _words(speaker: String, event: String, down: String) -> Array:
 	for pool: Dictionary in _rules.pools:
 		if pool.speaker == speaker and pool.event == event and pool.when.get("down") == down:
-			return pool.lines.map(func(key: String) -> String: return tr(key))
+			return pool.lines.map(func(key: String) -> String: return tr(key).format({"crew": "Flint"}))
 	return []
 
 
