@@ -412,6 +412,7 @@ fn easier(mut rules: Rules) -> Rules {
     rules.crews.speed_per_second = 2_000;
     rules.crews.gather_per_second = 10;
     rules.crews.treatment_cost = 30;
+    rules.shields.metal_cost = 60;
     rules.shields.metal_cost_rise = 10;
     rules.shields.rare_metal_cost = 10;
     rules.shields.rare_metal_cost_rise = 5;

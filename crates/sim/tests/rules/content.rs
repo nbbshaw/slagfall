@@ -38,7 +38,7 @@ fn bad_content_is_named_in_the_error() {
             "speed_per_second",
         ),
         ("crews", "_cost\": 30", "_cost\": 10001", "treatment_cost"),
-        ("shields", "_cost\": 60", "_cost\": 0", "metal_cost"),
+        ("shields", "_cost\": 90", "_cost\": 0", "metal_cost"),
         (
             "shields",
             "{",
