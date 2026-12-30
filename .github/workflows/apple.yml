@@ -1,0 +1,92 @@
+name: Apple builds
+
+# Kept apart from CI, because hosted Macs are often busy and would hold up every merge.
+# A failure here does not block a merge, but the Builds lead must fix it.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - .github/workflows/apple.yml
+      - builds/**
+      - crates/bridge/**
+      - game/export_presets.cfg
+      - game/slagfall.gdextension
+      - rust-toolchain.toml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apple-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  library:
+    name: Library (Mac and iPhone)
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Build
+        run: python3 builds/build_library.py --release macos.universal ios.arm64
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: library-apple
+          path: game/bin/*/*slagfall.*
+          if-no-files-found: error
+          retention-days: 1
+
+  package:
+    name: Package (Mac)
+    needs: library
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: library-apple
+          path: game/bin
+      - run: builds/install_godot.sh --templates
+      - name: Export
+        run: builds/export_game.sh "$RUNNER_TEMP/godot" macos
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: dist/downloads/Slagfall-macos.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: ${{ github.event_name == 'push' && 30 || 5 }}
+
+  smoke:
+    name: Run (${{ matrix.expected }})
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-26, expected: macos aarch64 }
+          - { os: macos-26-intel, expected: macos x86_64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Slagfall-macos.zip
+          path: dist
+          skip-decompress: true
+      - run: ditto -x -k dist/Slagfall-macos.zip game-build
+      - name: Start the game
+        run: python3 builds/smoke_test.py "${{ matrix.expected }}" game-build/Slagfall.app/Contents/MacOS/Slagfall
+      - name: Test the simulation and planet code on this system
+        run: cargo test --release --locked -p slagfall-sim -p slagfall-planet
