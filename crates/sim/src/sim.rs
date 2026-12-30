@@ -138,6 +138,7 @@ impl Sim {
         self.cool_slag();
         self.land_slag();
         if self.clock.outcome.is_none() {
+            self.weather_acts();
             self.work();
             if self.clock.step == self.clock.phase_ends {
                 self.next_phase();
@@ -189,6 +190,7 @@ impl Sim {
                 .iter()
                 .map(|pile| self.pile_view(pile))
                 .collect(),
+            weather: self.weather_view(),
         }
     }
 

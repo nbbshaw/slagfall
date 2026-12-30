@@ -100,6 +100,7 @@ impl Sim {
             fall,
             ends_at_step: self.clock.phase_ends,
         });
+        self.tell_weather();
         // What each feature does as a phase begins. The order is part of the rules.
         match phase {
             Phase::Calm => self.care_for_crews(),

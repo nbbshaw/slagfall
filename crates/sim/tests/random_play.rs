@@ -7,8 +7,8 @@ use std::collections::BTreeMap;
 
 use shipped::shipped_rules;
 use slagfall_sim::{
-    Command, Event, EventKind, Land, MAP_SIZE, Order, Outcome, Phase, RefusedReason, Rules, Sim,
-    Snapshot,
+    Command, Event, EventKind, FogRules, Land, MAP_SIZE, Order, Outcome, Phase, RefusedReason,
+    Rules, Sim, Snapshot, WeatherEvent, WeatherRules,
 };
 
 const RUNS: u64 = 24;
@@ -121,6 +121,8 @@ struct Reached {
     treatments_paid: u32,
     free_returns: u32,
     blasts_taken: u32,
+    fogs: u32,
+    downed_by_fog: u32,
 }
 
 /// Random orders lose the shipped rules early and poor. These let a run last, and pay for
@@ -137,6 +139,14 @@ fn easier(mut rules: Rules) -> Rules {
     rules.shields.rare_metal_cost = 10;
     rules.shields.rare_metal_cost_rise = 5;
     rules.shields.blast_damage_per_size = Some(15);
+    rules.weather = Some(WeatherRules {
+        first_fall: 2,
+        falls_between: 1,
+        chance_percent: 80,
+        acid_fog: FogRules {
+            crew_damage_per_second: 3,
+        },
+    });
     rules
 }
 
@@ -155,7 +165,8 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
     for (was, is) in before.crews.iter().zip(&after.crews) {
         let told = events.iter().any(|event| {
             matches!(event.kind, EventKind::CrewHurt { crew, .. }
-                | EventKind::CrewRecovered { crew, .. } if crew == is.id)
+                | EventKind::CrewRecovered { crew, .. }
+                | EventKind::Weather(WeatherEvent::FogHurtCrew { crew, .. }) if crew == is.id)
         });
         assert!(
             told || is.health >= was.health && (was.health > 0 || is.health == 0),
@@ -233,6 +244,10 @@ fn count(events: &[Event], rules: &Rules, reached: &mut Reached) {
                 reached.treatments_paid += 1;
             }
             EventKind::ShieldTookBlast { .. } => reached.blasts_taken += 1,
+            EventKind::Weather(WeatherEvent::WeatherStarted { .. }) => reached.fogs += 1,
+            EventKind::Weather(WeatherEvent::FogHurtCrew { health: 0, .. }) => {
+                reached.downed_by_fog += 1;
+            }
             EventKind::RunEnded { outcome, .. } => match outcome {
                 Outcome::Survived => reached.survived += 1,
                 Outcome::PadLost => reached.pads_lost += 1,
@@ -327,7 +342,9 @@ fn random_orders_never_break_a_run() {
             && reached.shields_built > 0
             && reached.treatments_paid > 0
             && reached.free_returns > 0
-            && reached.blasts_taken > 0,
+            && reached.blasts_taken > 0
+            && reached.fogs > 0
+            && reached.downed_by_fog > 0,
         "the runs no longer reach everything: {reached:?}"
     );
 }

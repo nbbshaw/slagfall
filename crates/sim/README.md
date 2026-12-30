@@ -15,6 +15,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `shields/` | Building, moving and breaking shields, and what they cover |
 | `crews/` | Walking, sheltering, work, injury and treatment |
 | `salvage/` | Metal on the ground, cooling and gathering |
+| `weather/` | Which falls have weather, and what it does. Off for now |
 | `save/` | Writing a run out and reading it back |
 | `messages.rs` | Commands, events and the snapshot |
 

@@ -11,6 +11,11 @@ impl Random {
         Self(mixed ^ u64::from(fall))
     }
 
+    /// Weather has sequences of its own, so switching it on changes no forecast.
+    pub(crate) fn for_weather(seed: u64, fall: u32) -> Self {
+        Self::for_fall(seed ^ 0x7765_6174_6865_7221, fall)
+    }
+
     fn next(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
         let mut z = self.0;

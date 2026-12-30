@@ -10,6 +10,7 @@ mod falls;
 mod pad;
 mod salvage;
 mod shields;
+mod weather;
 
 use shipped::shipped_rules;
 use slagfall_planet::{Region, RegionPos};

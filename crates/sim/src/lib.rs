@@ -21,6 +21,7 @@ mod salvage;
 mod save;
 mod shields;
 mod sim;
+mod weather;
 
 pub use clock::PhaseRules;
 pub use crews::{CrewRules, CrewStart};
@@ -33,6 +34,7 @@ pub use salvage::SalvageRules;
 pub use save::{Land, LoadError};
 pub use shields::{ShieldRules, ShieldStart};
 pub use sim::Sim;
+pub use weather::{FogRules, WeatherEvent, WeatherKind, WeatherRules, WeatherView};
 
 /// How many steps make one second of game time at normal speed.
 pub const STEPS_PER_SECOND: u32 = 10;

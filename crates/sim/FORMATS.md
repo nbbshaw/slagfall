@@ -18,13 +18,14 @@ The examples are JSON. In Godot, the bridge (`crates/bridge/`) turns each messag
 
 ## How the loop works
 
-The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`, `pad`, `shields`, `crews` and `salvage`.
+The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`, `pad`, `shields`, `crews`, `salvage` and `weather`.
 
 - **Shields** protect whatever is inside their radius. Slag that comes down on a working shield damages it and burns up, leaving no metal. If the hit is as much as the shield has left, it breaks and the slag lands at full size. A broken shield protects nothing until a crew repairs it. A shield that was built or moved protects nothing until it is set up.
 - **Slag that lands** hurts every exposed crew within its blast, and the pad if the blast reaches it, unless a working shield covers them. The shield loses nothing by that, unless `blast_damage_per_size` is in `shields.json`. That is a trial, and off for now. With it, a shield that keeps a blast from something loses that much for each size, once for each piece of slag. It then saves everything else it covers from that piece before another shield has to pay. If that is all it has left, it breaks and lets the blast through, unless another shield covers the same place.
 - **Crews** are safe only while sheltering at the pad. Being near the pad is not enough. A crew with no health left is down and refuses orders. During any calm, rare metal pays to bring it back to the pad at once, healed. Until then it stays down. If every crew is down during calm and there is not enough to treat one, the first comes back free at once. That also happens when building a shield uses up the metal. A sheltering crew heals slowly.
 - **Fallen slag** holds ordinary and rare metal. As it cools it drops through steps of heat, 3, 2, 1 and then 0 for cold. At each drop, rare metal above what that step allows is lost, and cold slag has none. Crews gather rare metal first.
 - **Metal** pays for repairs. Metal and rare metal pay for shields, and each new shield costs more than the last.
+- **Weather** changes how one fall is played. It is off for now, with `"on": false` in `weather.json`. The player hears of it a whole fall ahead, as the calm of the previous fall begins. It arrives with the warning and lasts to the end of the salvage. The only kind so far is `acid_fog`: once a second it hurts every crew that is outside, unless a working shield covers it. The shelter is safe, and heals. Weather changes neither where slag lands nor how much.
 - **The run ends** when the pad has no health left, or after the salvage of the last fall. Nothing changes after that, not even `step`.
 
 ## Commands in
@@ -87,6 +88,10 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 {"step":5700,"type":"crew_awaits_treatment","crew":1,"x":9072,"y":10384,"rare_metal_cost":5}
 {"step":5700,"type":"crew_recovered","crew":1,"x":8320,"y":8320,"rare_metal_paid":5}
 {"step":5760,"type":"pad_repaired","crew":1,"x":8320,"y":8320,"health":122}
+{"step":200,"type":"weather_forecast","weather":"acid_fog","fall":3}
+{"step":440,"type":"weather_started","weather":"acid_fog","fall":3}
+{"step":450,"type":"fog_hurt_crew","crew":1,"x":8320,"y":8320,"damage":3,"health":97}
+{"step":600,"type":"weather_ended","weather":"acid_fog","fall":3}
 {"step":8550,"type":"run_ended","outcome":"survived","fall":3,"rare_metal":7,"rare_metal_gathered":22}
 ```
 
@@ -112,6 +117,9 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | `crew_awaits_treatment` | As calm begins, for each crew that is still down. |
 | `crew_recovered` | A sheltering crew is fully healed, or a crew that was down is back at the pad. `rare_metal_paid` is 0 when a crew healed in the shelter or came back free. |
 | `metal_gathered` | Once a second while a crew gathers, with what it gained. |
+| `weather_forecast` | As calm begins. The fall after this one, `fall`, will have this `weather`. If it is the second fall, nothing announces it, because the first calm has no events, so look in the first snapshot. |
+| `weather_started`, `weather_ended` | As the warning of `fall` begins, and as the calm after it begins. Weather in the last fall of a run has no end event. |
+| `fog_hurt_crew` | Once a second for each crew that acid fog hurts. With `"health":0` the crew is down, as after a blast. |
 | `order_refused` | `reason` is one of those below. |
 | `run_ended` | `outcome` is `survived` or `pad_lost`. `rare_metal` is what is left, which is the score, and `rare_metal_gathered` is everything gathered since the start. Nothing happens after it. |
 
@@ -137,6 +145,7 @@ A read-only picture for drawing. It never holds what the player should not know,
 - A crew's `task` is `idle`, `move`, `shelter`, `gather`, `repair_pad` or `repair_shield`. It is there when its position equals its target.
 - `zones` holds slag that has not come down yet. Each has the same fields as `zone_forecast`.
 - `piles` holds metal on the ground. `size` is 0 for metal that was there before the first fall. `heat` is the step of cooling, and `heat_percent` falls smoothly from 100 to 0. The next drop in `heat` comes at `cools_at_step`, or never if that is `null`, because the pile is cold or the run is over, and leaves `rare_metal_after_cooling` if nobody gathers before then.
+- `weather` is there only when there is some to tell of, so never while weather is off. It is like `{"kind":"acid_fog","fall":3,"is_here":false,"crew_damage_per_second":3}`. `is_here` turns true as the warning of `fall` begins. A crew outside has its health divided by `crew_damage_per_second` left, in seconds, rounded up.
 
 ## Saved runs
 

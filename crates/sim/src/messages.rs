@@ -3,6 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::weather::{WeatherEvent, WeatherView};
+
 /// One player action. `step` must be the step the simulation is on now.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Command {
@@ -192,6 +194,8 @@ pub enum EventKind {
         rare_metal: u32,
         rare_metal_gathered: u32,
     },
+    #[serde(untagged)]
+    Weather(WeatherEvent),
 }
 
 /// Why a shield did not save something.
@@ -297,6 +301,9 @@ pub struct Snapshot {
     pub crews: Vec<CrewView>,
     pub zones: Vec<ZoneView>,
     pub piles: Vec<PileView>,
+    /// What is here or has been announced, if anything.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub weather: Option<WeatherView>,
 }
 
 /// Harm done by slag of size 1. Size 2 does twice as much, and so on.

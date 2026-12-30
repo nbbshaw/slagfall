@@ -1,0 +1,9 @@
+{
+  "on": false,
+  "first_fall": 3,
+  "falls_between": 2,
+  "chance_percent": 60,
+  "acid_fog": {
+    "crew_damage_per_second": 3
+  }
+}

@@ -17,7 +17,7 @@ use slagfall_planet::{Region, RegionPos};
 use crate::checksum::Fnv;
 use crate::point::Point;
 use crate::sim::on_map;
-use crate::{Rules, Sim, clock, crews, falls, pad, salvage, shields};
+use crate::{Rules, Sim, clock, crews, falls, pad, salvage, shields, weather};
 
 const FORMAT: &str = "slagfall-save";
 
@@ -135,6 +135,10 @@ impl Sim {
             &rules.salvage,
             salvage,
         );
+        // Which falls have weather is worked out again, so only the rules are kept.
+        if let Some(rules) = &rules.weather {
+            write(&mut out, "weather", weather::VERSION, rules, &());
+        }
         with_header(&Value::Object(out).to_string(), build)
     }
 
@@ -148,6 +152,12 @@ impl Sim {
         let (crew_rules, crews) = read(&mut saved, "crews", crews::VERSION)?;
         let (fall_rules, zones) = read(&mut saved, "falls", falls::VERSION)?;
         let (salvage_rules, salvage) = read(&mut saved, "salvage", salvage::VERSION)?;
+        let weather = if saved.contains_key("weather") {
+            let (rules, ()) = read(&mut saved, "weather", weather::VERSION)?;
+            Some(rules)
+        } else {
+            None
+        };
         if let Some(name) = saved.keys().next() {
             let why = format!("this version does not know {name}");
             return Err(LoadError::OtherVersion(why));
@@ -165,6 +175,7 @@ impl Sim {
                 shields: shield_rules,
                 crews: crew_rules,
                 salvage: salvage_rules,
+                weather,
             },
             region,
             region_checksum: core.region_checksum,

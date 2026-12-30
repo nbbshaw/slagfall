@@ -15,6 +15,7 @@ use crate::falls::FallRules;
 use crate::pad::PadRules;
 use crate::salvage::SalvageRules;
 use crate::shields::ShieldRules;
+use crate::weather::WeatherRules;
 
 /// Each field is the content file of the same name.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,6 +27,9 @@ pub struct Rules {
     pub shields: ShieldRules,
     pub crews: CrewRules,
     pub salvage: SalvageRules,
+    /// Off if left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weather: Option<WeatherRules>,
 }
 
 /// Large enough for any sensible rule. With the tighter limits below, no sum can overflow:
@@ -34,7 +38,9 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 6] = ["phases", "falls", "pad", "shields", "crews", "salvage"];
+    pub const FILES: [&str; 7] = [
+        "phases", "falls", "pad", "shields", "crews", "salvage", "weather",
+    ];
 
     /// Puts the rules together from the content files. `read` gives the text of the file with
     /// this name. A file with `"on": false` switches off its feature, if the game can do
@@ -47,6 +53,7 @@ impl Rules {
             shields: from_file("shields", &read)?,
             crews: from_file("crews", &read)?,
             salvage: from_file("salvage", &read)?,
+            weather: from_file("weather", &read)?,
         };
         rules.check()?;
         Ok(rules)
@@ -60,6 +67,10 @@ impl Rules {
             ("shields", self.shields.check()),
             ("crews", self.crews.check()),
             ("salvage", self.salvage.check()),
+            (
+                "weather",
+                self.weather.as_ref().map_or(Ok(()), WeatherRules::check),
+            ),
         ] {
             result.map_err(|why| format!("{name}.json: {why}"))?;
         }
