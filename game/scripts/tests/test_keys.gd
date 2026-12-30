@@ -43,7 +43,7 @@ func test_saved_run_by_key() -> void:
 	for frame in 2:
 		await tree.process_frame
 	await _press_key(KEY_N)
-	_check(not _sim.is_running() and _text("Start") == "Replace saved run?", "N asks before it replaces a saved run")
+	_check(not _sim.is_running() and _text("Start") == "Replace?", "N asks before it replaces a saved run")
 	await _press_key(KEY_TAB)
 	_check(_control("Continue").has_focus(), "Tab reaches Continue first")
 	await _press_key(KEY_TAB)

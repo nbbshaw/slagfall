@@ -128,9 +128,9 @@ func is_still() -> bool:
 	return _sim.paused
 
 
-## Goes to the menu, but asks first when that would end a run.
+## Goes to the menu, where Continue goes on with a saved run. Asks first when the run cannot be saved.
 func _on_menu_pressed() -> void:
-	if not _sim.is_running() or _run_over:
+	if not _sim.is_running() or _run_over or _sim.save():
 		screen_wanted.emit(&"menu")
 		return
 	cover(true)

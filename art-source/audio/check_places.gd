@@ -66,6 +66,9 @@ func _with_crew(snapshot: Dictionary, change: Dictionary) -> Dictionary:
 
 ## Runs the fades at once instead of waiting for them.
 func _settle() -> void:
+	# Godot starts a sound in space at the next physics step, and cannot pause it before that.
+	await physics_frame
+	await process_frame
 	_places._process(PlaceSound.FADE_SECONDS)
 	await process_frame
 
