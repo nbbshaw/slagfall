@@ -4,6 +4,7 @@ Packaging for each platform. The Builds lead owns this folder.
 
 ```sh
 python3 builds/build_library.py   # after every change to the Rust code
+godot --headless --path game --import   # the first time, and after changes to scenes or art
 godot --path game
 ```
 

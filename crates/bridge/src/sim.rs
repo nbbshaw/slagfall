@@ -10,6 +10,12 @@ use slagfall_sim::{Event, Rules, STEPS_PER_SECOND, Sim, platform_check};
 
 const RULES_PATH: &str = "res://data/fall_loop.json";
 
+/// Reads the rules that ship with the game.
+pub(crate) fn read_rules() -> Result<Rules, String> {
+    let text = FileAccess::get_file_as_string(RULES_PATH).to_string();
+    Rules::from_json(&text)
+}
+
 #[derive(GodotClass)]
 #[class(init, base = RefCounted)]
 struct SlagfallSim {
@@ -21,9 +27,8 @@ impl SlagfallSim {
     /// Starts a new run on flat land. Returns an empty text, or what went wrong.
     #[func]
     fn start(&mut self, seed: i64) -> GString {
-        let text = FileAccess::get_file_as_string(RULES_PATH).to_string();
-        let started = Rules::from_json(&text)
-            .and_then(|rules| Sim::new(seed.cast_unsigned(), rules, Region::flat()));
+        let started =
+            read_rules().and_then(|rules| Sim::new(seed.cast_unsigned(), rules, Region::flat()));
         match started {
             Ok(sim) => {
                 self.sim = Some(sim);

@@ -18,11 +18,15 @@ mod entry {
             // The automatic builds look for this line on every platform, and compare the
             // checksum at its end with crates/sim/tests/platform_check.json.
             if stage == InitStage::MainLoop {
-                godot_print!(
-                    "SLAGFALL_READY {} {}",
-                    crate::describe_build(),
-                    slagfall_sim::platform_check()
-                );
+                // It is left out when the game's rules are missing, so that such a build fails.
+                match crate::sim::read_rules() {
+                    Ok(_) => godot_print!(
+                        "SLAGFALL_READY {} {}",
+                        crate::describe_build(),
+                        slagfall_sim::platform_check()
+                    ),
+                    Err(why) => godot_error!("SLAGFALL_FAILED {why}"),
+                }
             }
         }
     }
