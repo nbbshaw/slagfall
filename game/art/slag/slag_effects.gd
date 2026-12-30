@@ -91,7 +91,10 @@ func stop(at: Vector3, size: int, shield_at: Vector3, shield_radius: float) -> v
 	var impact := _new_impact(at + Vector3.UP * height, size, bright)
 	# The burst is as white as hot metal, so that it never hides some and then shows it again. Its
 	# ring sweeps past at the height of the camera, so a bright one would add a flash of its own.
-	_add_ring(impact, &"shield_ring" if Motion.reduced else &"dim_shield_ring", 2.0 + 2.0 * size)
+	# From nearby it is also thinner, because many of them together darken the pale puffs over
+	# hot metal and then uncover them again.
+	var ring := &"dim_shield_ring" if _nearness(impact) == 1.0 else &"thin_shield_ring"
+	_add_ring(impact, &"shield_ring" if Motion.reduced else ring, 2.0 + 2.0 * size)
 	if bright:
 		_add_flash(impact, &"flash", size)
 		_add_sparks(impact, size)
@@ -345,6 +348,7 @@ static func _shape(name: StringName) -> Mesh:
 			&"dim_ring": made[name] = SlagShapes.ring(dimmed(Palette.SLAG))
 			&"dim_huge_ring": made[name] = SlagShapes.ring(dimmed(Palette.SLAG), 0.03 * LARGE / HUGE)
 			&"dim_shield_ring": made[name] = SlagShapes.ring(dimmed(Palette.shown(Palette.SHIELD)))
+			&"thin_shield_ring": made[name] = SlagShapes.ring(dimmed(Palette.shown(Palette.SHIELD)), 0.012)
 			&"ring": made[name] = SlagShapes.ring(Palette.SLAG)
 			# As wide on the ground as the ring of a large landing.
 			&"huge_ring": made[name] = SlagShapes.ring(Palette.SLAG, 0.03 * LARGE / HUGE)
