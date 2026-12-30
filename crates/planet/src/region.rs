@@ -1,6 +1,7 @@
 //! One region: the data that Simulation, Interface and Art read.
 
-use crate::{HEIGHT_PER_TILE, LANDING_SIZE, REGION_SIZE, terrain};
+use crate::surface::Surface;
+use crate::{HEIGHT_PER_TILE, LANDING_SIZE, REGION_SIZE, RegionId, RegionKind, terrain};
 
 /// How far around a tile to look when deciding whether it is exposed or sheltered.
 const EXPOSURE_REACH: usize = 8;
@@ -29,11 +30,22 @@ const LANDING_EXPOSURE: i32 = 200;
 /// unit of unevenness.
 const EXPOSURE_COST: i32 = 3;
 
+/// How much each tile that cannot carry the pad counts against a landing site. One is worse than
+/// any slope.
+const SOFT_COST: i32 = 1 << 16;
+
 /// The landing site stays this far from the edge, so levelling it never changes the risk or
 /// ground of a tile that a neighbouring region can see.
 const LANDING_MARGIN: usize = 16;
 
-/// Which region of the planet this is. Regions beside each other differ by 1.
+/// The ground around the landing pad may rise or drop this much for each tile away from it.
+const PAD_SLOPE: i32 = HEIGHT_PER_TILE * 3 / 4;
+
+/// How far that limit reaches past the pad. Like [`LANDING_MARGIN`], this keeps the change out of
+/// sight of the neighbouring regions.
+const PAD_EASE: usize = LANDING_MARGIN - LANDING_SIZE / 2 - EXPOSURE_REACH;
+
+/// Which region of the old flat land this is, until [`crate::Planet::region`] replaces it. Regions beside each other differ by 1.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct RegionPos {
     pub x: i32,
@@ -88,6 +100,7 @@ pub struct Tile {
 /// `y * REGION_SIZE + x`. In Godot, `y` here is the ground's `z` axis.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Region {
+    kind: RegionKind,
     heights: Vec<i16>,
     ground: Vec<Ground>,
     fall_risk: Vec<u8>,
@@ -98,25 +111,46 @@ impl Region {
     /// Makes the region at a position on the planet that `seed` describes.
     pub fn generate(seed: u64, at: RegionPos) -> Self {
         let mut land = Land::new(seed, at);
-        let landing_site = land.level_landing_site();
+        let landing_site = land.level_landing_site(|_, _| true);
+        Self::from_land(RegionKind::Canyon, &land, landing_site, |_, shape| {
+            shape.ground(Ground::Dust)
+        })
+    }
 
+    /// Makes one region of a globe.
+    pub(crate) fn on_globe(surface: &Surface, at: RegionId, kind: RegionKind) -> Self {
+        let (mut land, kinds) = Land::on_globe(surface, at);
+        let firm = |index: usize, height| surface.is_firm(kinds[index], height);
+        let landing_site = land.level_landing_site(firm);
+        land.ease_landing_site(landing_site);
+        Self::from_land(kind, &land, landing_site, |index, shape| {
+            surface.ground(kinds[index], shape)
+        })
+    }
+
+    /// `ground` gets the tile's place in the land's lists and its shape.
+    fn from_land(
+        kind: RegionKind,
+        land: &Land,
+        landing_site: TilePos,
+        ground_of: impl Fn(usize, TileShape) -> Ground,
+    ) -> Self {
         let mut heights = Vec::with_capacity(REGION_SIZE * REGION_SIZE);
         let mut ground = Vec::with_capacity(REGION_SIZE * REGION_SIZE);
         let mut fall_risk = Vec::with_capacity(REGION_SIZE * REGION_SIZE);
         for tile in tiles() {
-            let above_surroundings = land.above_surroundings(tile);
-            heights.push(land.height(tile) as i16);
-            ground.push(if land.slope(tile) >= ROCK_SLOPE {
-                Ground::Rock
-            } else if above_surroundings <= -SLAG_DEPTH {
-                Ground::OldSlag
-            } else {
-                Ground::Dust
-            });
-            let risk = LEVEL_RISK + above_surroundings / HEIGHT_PER_RISK;
+            let shape = TileShape {
+                height: land.height(tile),
+                slope: land.slope(tile),
+                above_surroundings: land.above_surroundings(tile),
+            };
+            heights.push(shape.height as i16);
+            ground.push(ground_of(Land::index(tile), shape));
+            let risk = LEVEL_RISK + shape.above_surroundings / HEIGHT_PER_RISK;
             fall_risk.push(risk.clamp(LOWEST_RISK, 255) as u8);
         }
         Self {
+            kind,
             heights,
             ground,
             fall_risk,
@@ -124,10 +158,12 @@ impl Region {
         }
     }
 
-    /// Level dust with the same risk everywhere, for testing rules without terrain.
+    /// Level dust with the same risk everywhere, for testing rules without terrain. It counts as
+    /// a glass desert, because it is open land.
     pub fn flat() -> Self {
         let count = REGION_SIZE * REGION_SIZE;
         Self {
+            kind: RegionKind::GlassDesert,
             heights: vec![0; count],
             ground: vec![Ground::Dust; count],
             fall_risk: vec![LEVEL_RISK as u8; count],
@@ -151,6 +187,10 @@ impl Region {
         })
     }
 
+    pub fn kind(&self) -> RegionKind {
+        self.kind
+    }
+
     pub fn heights(&self) -> &[i16] {
         &self.heights
     }
@@ -168,7 +208,7 @@ impl Region {
         self.landing_site
     }
 
-    /// A number that differs if any part of the region differs, for comparing platforms.
+    /// A number that differs if any tile or the landing site differs, for comparing platforms.
     /// This is 64-bit FNV-1a over each tile, then the landing site.
     pub fn checksum(&self) -> u64 {
         let mut hash = 0xcbf2_9ce4_8422_2325_u64;
@@ -185,6 +225,29 @@ impl Region {
         add(self.landing_site.x as u8);
         add(self.landing_site.y as u8);
         hash
+    }
+}
+
+/// What a tile's ground depends on.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct TileShape {
+    pub height: i32,
+    /// The largest height change to one of the four neighbours.
+    pub slope: i32,
+    /// How far it stands above the average of the land around it.
+    pub above_surroundings: i32,
+}
+
+impl TileShape {
+    /// Rock where it is steep and old slag where it is deep, and otherwise `usual`.
+    pub fn ground(self, usual: Ground) -> Ground {
+        if self.slope >= ROCK_SLOPE {
+            Ground::Rock
+        } else if self.above_surroundings <= -SLAG_DEPTH {
+            Ground::OldSlag
+        } else {
+            usual
+        }
     }
 }
 
@@ -212,6 +275,24 @@ impl Land {
         Self { heights }
     }
 
+    /// Also gives the kind of land at each tile, in the same order as the heights.
+    fn on_globe(surface: &Surface, at: RegionId) -> (Self, Vec<RegionKind>) {
+        let size = surface.size();
+        let first = -(EXPOSURE_REACH as i32);
+        let side = Self::SIDE as i32;
+        let (heights, kinds) = (0..side)
+            .flat_map(|y| (0..side).map(move |x| (first + x, first + y)))
+            .map(|(x, y)| {
+                // Read the tiles that really lie across a border, so both sides agree on the
+                // risk. Beyond a cube corner there is no tile, so extend this face instead.
+                let (at, x, y) = size.tile_beyond(at, x, y).unwrap_or((at, x, y));
+                let look = surface.at(size.tile_centre(at, x, y));
+                (look.height, look.kind)
+            })
+            .unzip();
+        (Self { heights }, kinds)
+    }
+
     fn index(tile: TilePos) -> usize {
         (tile.y + EXPOSURE_REACH) * Self::SIDE + tile.x + EXPOSURE_REACH
     }
@@ -220,13 +301,19 @@ impl Land {
         self.heights[Self::index(tile)]
     }
 
-    /// Heights in the square reaching `reach` tiles out from `tile`.
-    fn around(&self, tile: TilePos, reach: usize) -> impl Iterator<Item = i32> {
+    /// Places in the list for the square reaching `reach` tiles out from `tile`.
+    fn indexes_around(&self, tile: TilePos, reach: usize) -> impl Iterator<Item = usize> + use<> {
         let first = Self::index(tile) - reach * (Self::SIDE + 1);
         (0..=2 * reach).flat_map(move |row| {
             let start = first + row * Self::SIDE;
-            self.heights[start..=start + 2 * reach].iter().copied()
+            start..=start + 2 * reach
         })
+    }
+
+    /// Heights in the square reaching `reach` tiles out from `tile`.
+    fn around(&self, tile: TilePos, reach: usize) -> impl Iterator<Item = i32> {
+        self.indexes_around(tile, reach)
+            .map(|index| self.heights[index])
     }
 
     /// How far a tile stands above the average of the land around it.
@@ -248,7 +335,9 @@ impl Land {
     /// Picks a patch that is nearly level and neither sheltered nor exposed, levels it and
     /// returns its centre. Both count towards one score, so avoiding a ridge never forces a
     /// cliff at the edge of the pad.
-    fn level_landing_site(&mut self) -> TilePos {
+    ///
+    /// `is_firm` says whether a pad can stand on a tile, from its place in the lists and height.
+    fn level_landing_site(&mut self, is_firm: impl Fn(usize, i32) -> bool) -> TilePos {
         let reach = LANDING_SIZE / 2;
         let inside = LANDING_MARGIN..REGION_SIZE - LANDING_MARGIN;
         let site = tiles()
@@ -261,16 +350,32 @@ impl Land {
                         (low.min(height), high.max(height))
                     });
                 let exposure = self.above_surroundings(tile).abs();
-                high - low + (exposure - LANDING_EXPOSURE).max(0) * EXPOSURE_COST
+                let wet = self
+                    .indexes_around(tile, reach + 1)
+                    .filter(|&index| !is_firm(index, self.heights[index]))
+                    .count() as i32;
+                high - low + (exposure - LANDING_EXPOSURE).max(0) * EXPOSURE_COST + wet * SOFT_COST
             })
             .expect("the margin leaves tiles to choose from");
 
         let level = self.around(site, reach).sum::<i32>() / (LANDING_SIZE * LANDING_SIZE) as i32;
-        let first = Self::index(site) - reach * (Self::SIDE + 1);
-        for row in 0..LANDING_SIZE {
-            let start = first + row * Self::SIDE;
-            self.heights[start..start + LANDING_SIZE].fill(level);
+        for index in self.indexes_around(site, reach) {
+            self.heights[index] = level;
         }
         site
+    }
+
+    /// Softens cliffs beside the pad, so crews can always walk off it.
+    fn ease_landing_site(&mut self, site: TilePos) {
+        let reach = LANDING_SIZE / 2;
+        let level = self.height(site);
+        for y in site.y - reach - PAD_EASE..=site.y + reach + PAD_EASE {
+            for x in site.x - reach - PAD_EASE..=site.x + reach + PAD_EASE {
+                let away = x.abs_diff(site.x).max(y.abs_diff(site.y));
+                let most = away.saturating_sub(reach) as i32 * PAD_SLOPE;
+                let height = &mut self.heights[Self::index(TilePos { x, y })];
+                *height = (*height).clamp(level - most, level + most);
+            }
+        }
     }
 }

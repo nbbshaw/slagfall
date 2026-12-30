@@ -208,6 +208,64 @@ impl PlanetSize {
         i64::from(self.half_span()) * UNITS_PER_TILE * 2 * 1_000_000 / 3_141_593
     }
 
+    /// The tile that really lies at a place up to one region outside this one, following the turn
+    /// onto the next face. `None` beyond a corner of the cube, where only three regions meet, and
+    /// for a region that this size does not have.
+    pub fn tile_beyond(self, at: RegionId, x: i32, y: i32) -> Option<(RegionId, i32, i32)> {
+        if !self.contains(at) {
+            return None;
+        }
+        let last = REGION_SIZE as i32 - 1;
+        let edge = self.regions_per_edge() - 1;
+        let outside = |place: i32, low: Side, high: Side| {
+            if place < 0 {
+                Some(low)
+            } else if place > last {
+                Some(high)
+            } else {
+                None
+            }
+        };
+        let side_x = outside(x, Side::Left, Side::Right);
+        let side_y = outside(y, Side::Up, Side::Down);
+        let leaves_face = |side: Option<Side>| match side {
+            Some(Side::Left) => at.x == 0,
+            Some(Side::Right) => at.x == edge,
+            Some(Side::Up) => at.y == 0,
+            Some(Side::Down) => at.y == edge,
+            None => false,
+        };
+        let (first, second) = match (leaves_face(side_x), leaves_face(side_y)) {
+            (true, true) => return None,
+            // Cross the border inside the face first, so the map only turns on the last step.
+            (true, false) => (side_y, side_x),
+            _ => (side_x, side_y),
+        };
+        let mut found = (at, x, y);
+        for side in [first, second].into_iter().flatten() {
+            let (at, x, y) = found;
+            let Crossing {
+                to,
+                enters,
+                reversed,
+            } = self.cross(at, side);
+            let (along, beyond) = match side {
+                Side::Left => (y, -1 - x),
+                Side::Right => (y, x - last - 1),
+                Side::Up => (x, -1 - y),
+                Side::Down => (x, y - last - 1),
+            };
+            let along = if reversed { last - along } else { along };
+            found = match enters {
+                Side::Left => (to, beyond, along),
+                Side::Right => (to, last - beyond, along),
+                Side::Up => (to, along, beyond),
+                Side::Down => (to, along, last - beyond),
+            };
+        }
+        Some(found)
+    }
+
     /// The upper left corner of a tile. `x` and `y` may lie outside the region. Past the end of the
     /// face, its grid is extended: up to 64 tiles for 54 and 96 regions, 32 for 24 and 16 for 6.
     /// Further out the grid folds up. The real tiles there belong to another face.
@@ -229,6 +287,40 @@ impl PlanetSize {
             across: corner.across + 1,
             down: corner.down + 1,
             ..corner
+        }
+    }
+
+    /// Moves a place past the end of its face to the face it really lies on, at the nearest half
+    /// tile.
+    pub(crate) fn fold(self, place: Place) -> Place {
+        let span = self.half_span();
+        if place.across.abs() <= span && place.down.abs() <= span {
+            return place;
+        }
+        let v = self.cube(place);
+        let dot = |axis: [i64; 3]| (0..3).map(|i| axis[i] * v[i]).sum::<i64>();
+        let face = (0..FACES.len())
+            .max_by_key(|&face| dot(FACES[face][0]))
+            .expect("a cube has faces");
+        let [out, right, down] = FACES[face].map(|axis| dot(axis) >> 8);
+        // The furthest place whose angle is no more than the one wanted.
+        let find = |part: i64| {
+            let (mut low, mut high) = (-span, span);
+            while low < high {
+                let middle = low + (high - low + 1) / 2;
+                let (sin, cos) = sin_cos_quarter(i64::from(middle), 2 * i64::from(span));
+                if sin * out <= cos * part {
+                    low = middle;
+                } else {
+                    high = middle - 1;
+                }
+            }
+            low
+        };
+        Place {
+            face: face as u8,
+            across: find(right),
+            down: find(down),
         }
     }
 

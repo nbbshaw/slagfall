@@ -1,0 +1,278 @@
+//! Checks for the land of a whole planet, whatever kinds it has.
+
+use slagfall_planet::drawing::{direction, radius_in_tiles};
+use slagfall_planet::{
+    Ground, HEIGHT_PER_TILE, LANDING_SIZE, MIXED_EDGE, Planet, PlanetSize, REGION_SIZE, Region,
+    RegionId, Side, TilePos,
+};
+
+const LAST: i32 = REGION_SIZE as i32 - 1;
+
+/// Every size, with fewer seeds for the bigger ones because debug builds are slow.
+fn planets() -> Vec<Planet> {
+    let seeds = [6, 2, 1, 1];
+    let sizes = PlanetSize::ALL.into_iter().zip(seeds);
+    sizes
+        .flat_map(|(size, seeds)| (0..seeds).map(move |seed| Planet::new(seed, size)))
+        .collect()
+}
+
+/// Runs a check on every region, on several threads.
+fn for_each_region(check: impl Fn(&Planet, RegionId, &Region) + Sync) {
+    let planets = planets();
+    let work: Vec<_> = planets
+        .iter()
+        .flat_map(|planet| planet.size().regions().map(move |at| (planet, at)))
+        .collect();
+    std::thread::scope(|scope| {
+        for part in 0..4 {
+            let (work, check) = (&work, &check);
+            scope.spawn(move || {
+                for &(planet, at) in work.iter().skip(part).step_by(4) {
+                    check(planet, at, &planet.region(at).unwrap());
+                }
+            });
+        }
+    });
+}
+
+/// Runs a check on every size at the same time.
+fn for_each_size(check: impl Fn(PlanetSize) + Sync) {
+    std::thread::scope(|scope| {
+        for size in PlanetSize::ALL {
+            let check = &check;
+            scope.spawn(move || check(size));
+        }
+    });
+}
+
+fn height(region: &Region, x: i32, y: i32) -> i32 {
+    let at = TilePos {
+        x: x as usize,
+        y: y as usize,
+    };
+    i32::from(region.tile(at).unwrap().height)
+}
+
+/// Covers the edges, which the checksums of the kinds leave out. If you change a kind of land on
+/// purpose, raise `GENERATOR_VERSION` and update this too.
+#[test]
+fn whole_regions_match_every_platform() {
+    let found = PlanetSize::ALL.map(|size| {
+        let planet = Planet::new(7, size);
+        size.regions()
+            .step_by(size.regions_per_edge().into())
+            .fold(0_u64, |sum, at| {
+                sum.rotate_left(5) ^ planet.region(at).unwrap().checksum()
+            })
+    });
+    let expected = [
+        0xebfa_3f98_4427_f4da,
+        0x9302_20ef_a773_ceb8,
+        0x1c03_911b_f617_7330,
+        0x9029_efb6_2629_3a7a,
+    ];
+    assert_eq!(found, expected, "found {found:#x?}");
+}
+
+#[test]
+fn regions_match_the_globe_and_are_mostly_their_own_kind() {
+    for_each_region(|planet, at, region| {
+        let (size, surface) = (planet.size(), planet.surface());
+        let kind = planet.kind(at).unwrap();
+        assert_eq!(region.kind(), kind);
+        let mut own = 0;
+        for y in 0..=LAST {
+            for x in 0..=LAST {
+                let look = surface.at(size.tile_centre(at, x, y));
+                own += usize::from(look.kind == kind);
+                let edge = x.min(y).min(LAST - x).min(LAST - y);
+                assert!(look.kind == kind || edge < MIXED_EDGE as i32);
+                // The landing site may change the land up to 8 tiles from the edge.
+                if edge < 8 {
+                    assert_eq!(look.height, height(region, x, y), "{at:?} {x} {y}");
+                }
+            }
+        }
+        assert!(own * 4 >= REGION_SIZE * REGION_SIZE * 3);
+    });
+}
+
+#[test]
+fn landing_pads_are_level_firm_and_easy_to_leave() {
+    for_each_region(|_, at, region| {
+        let site = region.landing_site();
+        let reach = LANDING_SIZE as i32 / 2;
+        let (x, y) = (site.x as i32, site.y as i32);
+        let level = height(region, x, y);
+        let mut risk = 0;
+        for down in -reach - 1..=reach + 1 {
+            for across in -reach - 1..=reach + 1 {
+                let step = (height(region, x + across, y + down) - level).abs();
+                assert!(step < HEIGHT_PER_TILE, "{at:?}: {step} beside the pad");
+                if across.abs().max(down.abs()) <= reach {
+                    assert_eq!(step, 0);
+                    let tile = region.tile(TilePos {
+                        x: (x + across) as usize,
+                        y: (y + down) as usize,
+                    });
+                    assert_ne!(tile.unwrap().ground, Ground::MoltenSlag, "{at:?}");
+                    risk += i32::from(tile.unwrap().fall_risk);
+                }
+            }
+        }
+        let average = risk / (LANDING_SIZE * LANDING_SIZE) as i32;
+        assert!((30..=160).contains(&average), "{at:?}: risk {average}");
+    });
+}
+
+#[test]
+fn every_region_leaves_room_to_build() {
+    for_each_region(|_, at, region| {
+        let rock = region.ground().iter().filter(|&&g| g == Ground::Rock);
+        assert!(rock.count() * 2 < region.ground().len(), "{at:?}");
+    });
+}
+
+/// Steps in height and risk over a border should be like those inside a region.
+#[test]
+fn neighbours_line_up() {
+    for_each_size(|size| {
+        let planet = Planet::new(5, size);
+        let regions: Vec<_> = size
+            .regions()
+            .map(|at| planet.region(at).unwrap())
+            .collect();
+        let place = |side, along| match side {
+            Side::Left => (0, along),
+            Side::Right => (LAST, along),
+            Side::Up => (along, 0),
+            Side::Down => (along, LAST),
+        };
+        let look = |region: &Region, (x, y): (i32, i32)| {
+            let tile = region.tile(TilePos {
+                x: x as usize,
+                y: y as usize,
+            });
+            let tile = tile.unwrap();
+            [i32::from(tile.height), i32::from(tile.fall_risk)]
+        };
+        // The total and the largest step, for height and then risk.
+        let mut inside = [(0, 0); 2];
+        let mut across = [(0, 0); 2];
+        let (mut inside_count, mut across_count) = (0, 0);
+        let add = |sums: &mut [(i32, i32); 2], a: [i32; 2], b: [i32; 2]| {
+            for i in 0..2 {
+                let step = (a[i] - b[i]).abs();
+                sums[i] = (sums[i].0 + step, sums[i].1.max(step));
+            }
+        };
+        for (at, region) in size.regions().zip(&regions) {
+            for along in 0..=LAST {
+                for x in 0..LAST {
+                    add(
+                        &mut inside,
+                        look(region, (x, along)),
+                        look(region, (x + 1, along)),
+                    );
+                    inside_count += 1;
+                }
+                for side in Side::ALL {
+                    let there = size.neighbour(at, side).unwrap();
+                    let beyond = if there.reversed { LAST - along } else { along };
+                    let other = &regions[size.index(there.to).unwrap()];
+                    add(
+                        &mut across,
+                        look(region, place(side, along)),
+                        look(other, place(there.enters, beyond)),
+                    );
+                    across_count += 1;
+                }
+            }
+        }
+        for i in 0..2 {
+            let (usual, found) = (inside[i].0 / inside_count, across[i].0 / across_count);
+            assert!(found <= usual * 2 + 2, "{size:?}: {found} against {usual}");
+            assert!(
+                across[i].1 <= inside[i].1 * 3 / 2,
+                "{size:?}: {across:?} {inside:?}"
+            );
+        }
+    });
+}
+
+/// The tile over a border is the one that really lies there, also past a corner of a region.
+#[test]
+fn tiles_beyond_a_border_are_close_by() {
+    for size in PlanetSize::ALL {
+        for at in size.regions() {
+            let mut missing = 0;
+            for (x, y) in [
+                (-1, -1),
+                (LAST + 1, -1),
+                (-1, LAST + 1),
+                (LAST + 1, LAST + 1),
+            ] {
+                let Some((there, tx, ty)) = size.tile_beyond(at, x, y) else {
+                    missing += 1;
+                    continue;
+                };
+                assert_ne!(there, at);
+                let here = direction(
+                    size,
+                    size.tile_centre(at, x.clamp(0, LAST), y.clamp(0, LAST)),
+                );
+                let other = direction(size, size.tile_centre(there, tx, ty));
+                let gap = (0..3)
+                    .map(|i| (here[i] - other[i]).powi(2))
+                    .sum::<f64>()
+                    .sqrt();
+                assert!(gap * radius_in_tiles(size) < 1.8, "{at:?} {x} {y}");
+            }
+            let corners = match size {
+                PlanetSize::Tiny => 4,
+                _ => usize::from(
+                    at.x % (size.regions_per_edge() - 1) == 0
+                        && at.y % (size.regions_per_edge() - 1) == 0,
+                ),
+            };
+            assert_eq!(missing, corners);
+        }
+    }
+}
+
+/// The land carries on past the end of a face without a step, for drawing scenery.
+#[test]
+fn an_extended_face_shows_the_land_that_is_there() {
+    for_each_size(|size| {
+        let reach = match size {
+            PlanetSize::Tiny => 16,
+            PlanetSize::Small => 32,
+            _ => 64,
+        };
+        let planet = Planet::new(9, size);
+        let surface = planet.surface();
+        let at = RegionId {
+            face: 4,
+            x: 0,
+            y: 0,
+        };
+        let look = |x, y| surface.at(size.tile_centre(at, x, y)).height;
+        for y in -reach..64 {
+            for x in -reach..64 {
+                let step = (look(x, y) - look(x + 1, y)).abs();
+                assert!(step < HEIGHT_PER_TILE * 2, "{size:?} {x} {y}: {step}");
+            }
+        }
+        // A place on the edge is the same on both faces.
+        for along in 0..=REGION_SIZE as i32 {
+            let there = size.neighbour(at, Side::Left).unwrap();
+            assert_eq!(there.enters, Side::Up);
+            let along_there = if there.reversed { 64 - along } else { along };
+            let here = surface.at(size.tile_corner(at, 0, along));
+            let other = surface.at(size.tile_corner(there.to, along_there, 0));
+            assert!((here.height - other.height).abs() <= 2);
+            assert_eq!(here.kind, other.kind);
+        }
+    });
+}

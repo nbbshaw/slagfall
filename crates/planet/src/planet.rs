@@ -1,7 +1,7 @@
 //! One planet: its heat, its spin, who lives there and what each region is.
 
 use crate::noise::{NOISE_MAX, SphereNoise, mix, sin_cos_quarter};
-use crate::{PlanetSize, REGION_SIZE, RegionId};
+use crate::{PlanetSize, REGION_SIZE, Region, RegionId, Surface};
 
 /// The seven kinds of region. The numbers are part of the format, so only add new ones at the
 /// end.
@@ -121,6 +121,18 @@ impl Planet {
     /// Where every governor of this planet first lands.
     pub fn landing_region(&self) -> RegionId {
         self.landing_region
+    }
+
+    /// The land of one region, or `None` if this planet does not have it.
+    pub fn region(&self, at: RegionId) -> Option<Region> {
+        let kind = self.kind(at)?;
+        Some(Region::on_globe(&self.surface(), at, kind))
+    }
+
+    /// The land seen from above, for drawing the globe. It is the same land as in the regions,
+    /// before their landing sites are levelled.
+    pub fn surface(&self) -> Surface<'_> {
+        Surface::new(self)
     }
 
     /// A number that differs if anything here differs, for comparing platforms. It does not cover

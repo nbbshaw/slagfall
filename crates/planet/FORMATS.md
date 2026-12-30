@@ -5,10 +5,14 @@ A planet is made from a seed and a size, and never changes. Simulation, Interfac
 ```rust
 let planet = Planet::new(seed, PlanetSize::Tiny);
 let home = planet.landing_region();
-let kind = planet.kind(home);
+let land = planet.region(home);
 ```
 
-**Not here yet:** the land inside the regions of a planet. `Region::generate(seed, RegionPos)` still makes land on a flat grid until `planet.region(id)` replaces it. That will return the same `Region`, so tiles, heights, fall risk and the landing site keep their format. It will also know its own kind.
+`planet.region(id)` gives the land of one region as a `Region`: 64 by 64 tiles with heights, ground and fall risk, the landing site, and its kind.
+
+`planet.surface()` gives the height and kind at any place on the globe, for drawing it. That is the same land as in the regions, except within 8 tiles of a landing pad, where the region levels the ground. Both can be used from several threads at once.
+
+`Region::generate(seed, RegionPos)` still makes land on a flat grid until Simulation has moved to `planet.region`. New code should not use it.
 
 ## The planet
 
@@ -49,6 +53,8 @@ On a region's map, `x` grows to the right and `y` grows down, as seen from above
 
 A neighbour's map can be turned but never mirrored, so `enters` and `reversed` are enough to place it.
 
+`size.tile_beyond(id, x, y)` gives the real tile up to one region past an edge.
+
 Four regions meet at most corners, but only three at the eight corners of the cube.
 
 ## Kinds of region
@@ -57,7 +63,7 @@ Four regions meet at most corners, but only three at the eight corners of the cu
 
 No planet has caves yet, because they need a second layer of land.
 
-At least three quarters of a region's tiles will be land of its own kind, and the landing pad always stands on it. Kinds mix only near the edges.
+At least three quarters of a region's tiles are land of its own kind, and the landing pad always stands on it. Kinds mix only within 4 tiles of an edge, and heights within 8.
 
 The level patch around the landing site is always plain ground that crews can stand on, never molten slag or anything else that hurts them.
 
@@ -65,7 +71,7 @@ The level patch around the landing site is always plain ground that crews can st
 
 Each tile has one ground number: 0 dust, 1 rock, 2 old slag, 3 glass, 4 molten slag, 5 fungus, 6 ice, 7 ruin.
 
-Only 0 to 2 are used so far. The numbers describe the land. What each one does to crews and buildings is for Simulation to decide.
+The numbers describe the land. What each one does to crews and buildings is for Simulation to decide.
 
 ## For everyone who reads this
 
@@ -75,3 +81,12 @@ Only 0 to 2 are used so far. The numbers describe the land. What each one does t
 - **Save** the seed, the size, `GENERATOR_VERSION` and region ids. The checksum is optional. Do not save anything else from here.
 - **For drawing only:** everything in the `drawing` module (the globe's radius, the direction of a place and the region under a tap) uses decimals, which can differ between platforms. Never use it for a rule.
 - **Godot** should get the seed as text, and region ids both as `face`, `x`, `y` and as the single index.
+
+## Changing one kind of land
+
+Each kind has one file in `src/land/` and one in `tests/kinds/`. A change to a kind should touch only those two, plus:
+
+- `GENERATOR_VERSION`, which goes up whenever land changes
+- the checksums in `tests/surface.rs`, which cover the mixed edges
+
+If two pull requests change them at once, the second one to merge takes the next version and runs the tests again for new checksums. `cargo run --release -p slagfall-planet --example preview -- 1 2 > preview.ppm` draws a planet. The first number is the seed and the second the size.
