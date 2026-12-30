@@ -172,7 +172,7 @@ impl Sim {
         }
         while let Some(index) = self.shield_over(at) {
             let id = self.shields[index].id;
-            let Some(cost) = self.shield_blast_damage_per_size(id) else {
+            let Some(cost) = self.rules.shields.blast_damage_per_size else {
                 return Ok(id);
             };
             let shield = &mut self.shields[index];

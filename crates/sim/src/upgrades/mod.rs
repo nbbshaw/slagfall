@@ -203,16 +203,11 @@ impl Sim {
         self.rules.shields.radius * radius / 100
     }
 
+    /// Only for slag that lands on the shield. A blast from beside it costs the same with any
+    /// part, or one strong shield would do the work of two.
     pub(crate) fn shield_damage_per_size(&self, id: u32) -> u32 {
         let (_, damage) = self.percents(UpgradeTarget::Shield, id);
         share(self.rules.shields.damage_per_size, damage)
-    }
-
-    /// `None` while a shield keeps off a blast for free.
-    pub(crate) fn shield_blast_damage_per_size(&self, id: u32) -> Option<u32> {
-        let (_, damage) = self.percents(UpgradeTarget::Shield, id);
-        let usual = self.rules.shields.blast_damage_per_size?;
-        Some(share(usual, damage))
     }
 
     pub(crate) fn upgrades_view(&self) -> Option<UpgradesView> {

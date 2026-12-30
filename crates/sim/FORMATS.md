@@ -154,7 +154,7 @@ The snapshot has `upgrades` only while they are on. This example is from a recor
 - `parts` holds everything that can be fitted, in the order to show it. `on` is what it is for. `needs` is the part that must be fitted first, or `null` for a first step. Two parts that need the same one are the choice.
 - `speed_per_second` is there for a crew and `radius` for a shield. With `damage_per_size`, they are the numbers a crew or shield has with that part, not what is added.
 - `fitted` holds the newest part of each crew and shield that has one. Use it to choose the model. Crews and shields count their ids apart, so look at `on` too.
-- A shield's own `radius` in the snapshot already includes its part. `damage_per_size` at the top of the snapshot is for a crew or shield with no part.
+- A shield's own `radius` in the snapshot already includes its part. `damage_per_size` at the top of the snapshot is for a crew or shield with no part. A part for a shield counts only for slag that lands on it: `shield_by_blast` is the same with any part.
 
 ## Saved runs
 
