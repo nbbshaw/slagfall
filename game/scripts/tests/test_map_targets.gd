@@ -20,7 +20,7 @@ func test_every_kind_is_listed() -> void:
 func test_words() -> void:
 	var sim := _new_paused_run()
 	_check(_words(sim, "pad") == "Landing pad. Health 100 of 100.", "the pad: " + _words(sim, "pad"))
-	_check(_words(sim, "crew", 1) == "Crew 1, Anvil, is waiting. Health 100 of 100.\nIt is 30 metres south-west of the pad.",
+	_check(_words(sim, "crew", 1) == "Crew 1, Flint, is waiting. Health 100 of 100.\nIt is 30 metres south-west of the pad.",
 			"a crew: " + _words(sim, "crew", 1))
 	_check("Very hot pile with 20 metal and 17 rare metal. Only 11 rare in about 10 seconds" in _words(sim, "pile", 4),
 			"metal: " + _words(sim, "pile", 4))
