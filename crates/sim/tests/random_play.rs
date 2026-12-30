@@ -10,8 +10,9 @@ use slagfall_sim::{
     BeaconEvent, BeaconOrder, BeaconRules, BuildingEvent, BuildingKind, BuildingOrder,
     BuildingRules, ChainEvent, ChainOrder, ChainRules, ColdRules, Command, CrewSight, Event,
     EventKind, FogRules, Land, MAP_SIZE, Order, Outcome, PeopleRules, Phase, Price, Question,
-    QuestionEvent, QuestionOrder, QuestionRules, RefusedReason, RegionWeather, Rules,
-    ScoutingEvent, ScoutingRules, Sim, Snapshot, WeatherEvent, WeatherKind, WeatherRules,
+    QuestionEvent, QuestionOrder, QuestionRules, RefusedReason, RegionWeather, RoadEvent,
+    RoadOrder, RoadRules, Rules, ScoutingEvent, ScoutingRules, Sim, Snapshot, WeatherEvent,
+    WeatherKind, WeatherRules,
 };
 
 const RUNS: u64 = 36;
@@ -95,6 +96,29 @@ impl Random {
                 let answer = answers[self.between(0, 4) as usize].to_owned();
                 Order::Questions(QuestionOrder::AnswerQuestion { question, answer })
             }
+            _ if now.roads.is_some() && self.one_in(5) => {
+                let (to_x, to_y) = self.place(now);
+                let bend = self.one_in(4).then(|| self.place(now));
+                let cut = now.roads.as_ref().map_or(&[][..], |roads| &roads.cut);
+                let (cut_x, cut_y) = match cut {
+                    _ if self.one_in(10) => (x, y),
+                    [] => (x, y),
+                    [first, ..] => ((first % 64) as i32 * 256, (first / 64) as i32 * 256),
+                };
+                Order::Roads(if self.one_in(2) {
+                    RoadOrder::LayRoad {
+                        x,
+                        y,
+                        to_x,
+                        to_y,
+                        bend_x: bend.map(|(x, _)| x),
+                        bend_y: bend.map(|(_, y)| y),
+                    }
+                } else {
+                    let (x, y) = (cut_x, cut_y);
+                    RoadOrder::RepairRoad { crew, x, y }
+                })
+            }
             _ if now.buildings.is_some() && self.one_in(4) => {
                 Order::Buildings(match self.between(0, 9) {
                     0..=4 => {
@@ -161,6 +185,10 @@ fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32
                 metal -= price.metal;
                 rare -= price.rare_metal;
             }
+            EventKind::Roads(
+                RoadEvent::RoadLaid { metal: paid, .. }
+                | RoadEvent::RoadRepaired { metal: paid, .. },
+            ) => metal -= paid,
             EventKind::Buildings(BuildingEvent::BuildingRemoved { metal: back, .. }) => {
                 metal += back;
             }
@@ -227,12 +255,18 @@ struct Reached {
     powder_at_pad: u32,
     rules_chosen: u32,
     audits_failed: u32,
+    roads_laid: u32,
+    roads_cut: u32,
+    roads_repaired: u32,
 }
 
 /// The shipped ones, switched on, with a stake that random orders can pay. They hardly ever
 /// win the audit, so `questions.json` and the tests in `rules/` cover that.
 fn questions() -> Option<QuestionRules> {
-    let on = |name: &str| content(name).replacen("\"on\": false", "\"on\": true", 1);
+    let on = |name: &str| match name {
+        "questions" => content(name).replacen("\"on\": false", "\"on\": true", 1),
+        _ => content(name),
+    };
     let mut rules = Rules::from_files(on).unwrap().questions?;
     rules.audit.falls = 1;
     rules.audit.stake_metal = 5;
@@ -333,6 +367,18 @@ fn with_chains(mut rules: Rules) -> Rules {
     rules
 }
 
+/// Searching for ways takes most of the time of a run, so only some runs have roads.
+fn with_roads(mut rules: Rules) -> Rules {
+    rules.crews.walk_around = true;
+    rules.roads = Some(RoadRules {
+        metal_per_tile: 1,
+        speed_percent: 250,
+        cut_radius_per_size: 256,
+        repair_metal_per_tile: 1,
+    });
+    rules
+}
+
 /// What must hold after every command and every step.
 fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, seed: u64) {
     let step = after.step;
@@ -369,6 +415,7 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
     }
     check_buildings(before, after, events, seed);
     check_chains(before, after, events, seed);
+    check_roads(before, after, events, seed);
     let all_down = after.crews.iter().all(|crew| crew.health == 0);
     assert!(
         after.phase != Phase::Calm || !all_down || after.rare_metal >= after.treatment_cost,
@@ -396,6 +443,38 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
             "seed {seed}, step {step}: a pile did not cool as the snapshot said: {pile:?}"
         );
     }
+}
+
+/// The events alone say which tiles have a road, and where it is cut.
+fn check_roads(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64) {
+    let (Some(before), Some(after)) = (&before.roads, &after.roads) else {
+        assert_eq!(before.roads, after.roads, "seed {seed}");
+        return;
+    };
+    let mut open: BTreeSet<usize> = before.open.iter().copied().collect();
+    let mut cut: BTreeSet<usize> = before.cut.iter().copied().collect();
+    for event in events {
+        match &event.kind {
+            EventKind::Roads(RoadEvent::RoadLaid { tiles, .. }) => {
+                for &tile in tiles {
+                    assert!(!cut.contains(&tile) && open.insert(tile), "seed {seed}");
+                }
+            }
+            EventKind::Roads(RoadEvent::RoadCut { tiles, .. }) => {
+                for &tile in tiles {
+                    assert!(open.remove(&tile) && cut.insert(tile), "seed {seed}");
+                }
+            }
+            EventKind::Roads(RoadEvent::RoadRepaired { tile, .. }) => {
+                assert!(cut.remove(tile) && open.insert(*tile), "seed {seed}");
+            }
+            _ => {}
+        }
+    }
+    assert!(
+        open.iter().eq(&after.open) && cut.iter().eq(&after.cut),
+        "seed {seed}: a road changed without an event: {events:?}"
+    );
 }
 
 /// Buildings come, go and lose health only with an event, and never share a tile.
@@ -568,6 +647,11 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 assert_eq!(rare_metal_paid, before.treatment_cost);
                 reached.treatments_paid += 1;
             }
+            EventKind::Roads(ref event) => match event {
+                RoadEvent::RoadLaid { .. } => reached.roads_laid += 1,
+                RoadEvent::RoadCut { .. } => reached.roads_cut += 1,
+                RoadEvent::RoadRepaired { .. } => reached.roads_repaired += 1,
+            },
             EventKind::ShieldTookBlast { .. } => reached.blasts_taken += 1,
             EventKind::Scouting(ScoutingEvent::SlagLandedUnseen { .. }) => {
                 reached.landed_unseen += 1;
@@ -617,10 +701,15 @@ fn play(seed: u64, reached: &mut Reached) {
     // Pairs of seeds, so that both kinds of rules meet both kinds of land.
     let mut rules = if (seed / 2).is_multiple_of(2) {
         shipped
-    } else if (seed / 4).is_multiple_of(2) {
-        easier(shipped)
     } else {
-        with_chains(easier(shipped))
+        let mut rules = easier(shipped);
+        if !(seed / 4).is_multiple_of(2) {
+            rules = with_chains(rules);
+        }
+        if (seed / 4).is_multiple_of(3) {
+            rules = with_roads(rules);
+        }
+        rules
     };
     // In a third of the runs few can pay for treatment, so that crews also come back for free.
     if seed % 3 == 1 {
@@ -743,7 +832,10 @@ fn random_orders_never_break_a_run() {
             && reached.belts_mended > 0
             && reached.powder_at_pad > 0
             && reached.rules_chosen > 0
-            && reached.audits_failed > 0,
+            && reached.audits_failed > 0
+            && reached.roads_laid > 0
+            && reached.roads_cut > 0
+            && reached.roads_repaired > 0,
         "the runs no longer reach everything: {reached:?}"
     );
 }

@@ -13,7 +13,7 @@ pub(crate) enum Turns {
     /// To all eight tiles around one. It keeps close to the straight line.
     AnyWay,
     /// Only to tiles that share a side. Of the shortest ways it takes one with the fewest
-    /// corners.
+    /// corners between two places. A bend in between may add one that another way would save.
     SidesOnly,
 }
 
@@ -28,7 +28,8 @@ impl Ways {
     /// way that a crew could walk. `None` if there is no way. Each tile is listed once, so where
     /// the way turns back at a bend, two tiles in a row may lie apart.
     ///
-    /// It keeps off the tiles that are `closed`, apart from the places themselves.
+    /// It keeps off the tiles that are `closed`, apart from the places themselves. The ground under
+    /// a single place is not checked, because no step is taken there.
     pub(crate) fn lay(
         &self,
         places: &[Point],

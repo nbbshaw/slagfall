@@ -18,6 +18,7 @@ use crate::falls::FallRules;
 use crate::pad::PadRules;
 use crate::people::PeopleRules;
 use crate::questions::QuestionRules;
+use crate::roads::RoadRules;
 use crate::salvage::SalvageRules;
 use crate::scouting::ScoutingRules;
 use crate::shields::ShieldRules;
@@ -48,6 +49,8 @@ pub struct Rules {
     pub chains: Option<ChainRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub questions: Option<QuestionRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub roads: Option<RoadRules>,
 }
 
 /// Large enough for any sensible rule. With the tighter limits below, no sum can overflow:
@@ -56,7 +59,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 13] = [
+    pub const FILES: [&str; 14] = [
         "phases",
         "falls",
         "pad",
@@ -70,6 +73,7 @@ impl Rules {
         "weather",
         "chains",
         "questions",
+        "roads",
     ];
 
     /// Puts the rules together from the content files. `read` gives the text of the file with
@@ -90,6 +94,7 @@ impl Rules {
             weather: from_file("weather", &read)?,
             chains: from_file("chains", &read)?,
             questions: from_file("questions", &read)?,
+            roads: from_file("roads", &read)?,
         };
         rules.check()?;
         Ok(rules)
@@ -127,6 +132,7 @@ impl Rules {
                 "chains",
                 (self.chains.as_ref()).map_or(Ok(()), |all| all.check(self.buildings.as_ref())),
             ),
+            ("roads", self.check_roads()),
         ] {
             result.map_err(|why| format!("{name}.json: {why}"))?;
         }
@@ -136,6 +142,17 @@ impl Rules {
             result.map_err(|why| format!("questions.json: {why}"))?;
         }
         Ok(())
+    }
+
+    fn check_roads(&self) -> Result<(), String> {
+        let Some(roads) = &self.roads else {
+            return Ok(());
+        };
+        // Otherwise the straight way over a cliff would be quicker than the road around it.
+        if !self.crews.walk_around {
+            return Err("roads need walk_around in crews.json to be true".into());
+        }
+        roads.check()
     }
 }
 
