@@ -3,19 +3,21 @@
 importer="2d_array_texture"
 type="CompressedTexture2DArray"
 uid="uid://4ntqueldavrf"
-path="res://.godot/imported/patterns.png-8318ddc078bf522d692f2c1fa29f44cf.ctexarray"
+path.s3tc="res://.godot/imported/patterns.png-8318ddc078bf522d692f2c1fa29f44cf.s3tc.ctexarray"
+path.etc2="res://.godot/imported/patterns.png-8318ddc078bf522d692f2c1fa29f44cf.etc2.ctexarray"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://art/terrain/patterns.png"
-dest_files=["res://.godot/imported/patterns.png-8318ddc078bf522d692f2c1fa29f44cf.ctexarray"]
+dest_files=["res://.godot/imported/patterns.png-8318ddc078bf522d692f2c1fa29f44cf.s3tc.ctexarray", "res://.godot/imported/patterns.png-8318ddc078bf522d692f2c1fa29f44cf.etc2.ctexarray"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

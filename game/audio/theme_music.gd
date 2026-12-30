@@ -2,7 +2,7 @@ class_name ThemeMusic
 extends Node
 ## Plays the music outside a run: the menu's loop, and one piece each for a win and a loss.
 ##
-## `GameSound` owns one of these, and fades its own layers out while a theme plays.
+## `GameSound` owns one of these, and fades the music of a run out while a theme plays.
 
 const ENDINGS: Dictionary[String, String] = {"survived": "win", "pad_lost": "loss"}
 
@@ -19,6 +19,8 @@ func _ready() -> void:
 		player.stream = stream
 		player.bus = GameSound.MUSIC_BUS
 		add_child(player)
+		if theme != "menu":
+			player.finished.connect(_on_ending_finished.bind(theme))
 		_players[theme] = player
 
 
@@ -51,6 +53,12 @@ func stop() -> void:
 ## The theme that is meant to be heard now, or "" for none.
 func current() -> String:
 	return _current
+
+
+## The report can stay open for long after an ending, so the menu's music takes over.
+func _on_ending_finished(theme: String) -> void:
+	if _current == theme:
+		play_menu()
 
 
 func _process(delta: float) -> void:

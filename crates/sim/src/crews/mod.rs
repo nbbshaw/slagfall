@@ -337,7 +337,9 @@ impl Sim {
         };
         self.say(event);
         let slag_is_near = matches!(self.clock.phase, Phase::Warning | Phase::Fall);
-        if self.rules.crews.shelter_after_work && slag_is_near {
+        let shelters = self.rules.crews.shelter_after_work && slag_is_near;
+        // Only the player's own order may lose them the audit.
+        if shelters && !self.audit_needs_outside(index) {
             self.seek_shelter(index);
         }
     }
@@ -359,7 +361,7 @@ impl Sim {
     /// free, so there is always a way out. Only during calm, like treatment.
     pub(crate) fn rescue_if_stuck(&mut self) {
         if self.clock.phase == Phase::Calm
-            && self.salvage.rare_metal < self.rules.crews.treatment_cost
+            && self.salvage.rare_metal < self.treatment_cost()
             && self.crews.iter().all(|crew| crew.health == 0)
         {
             self.bring_back(0, 0);
@@ -369,7 +371,7 @@ impl Sim {
     /// As calm begins, crews that are down wait for treatment.
     pub(crate) fn care_for_crews(&mut self) {
         self.rescue_if_stuck();
-        let cost = self.rules.crews.treatment_cost;
+        let cost = self.treatment_cost();
         for index in 0..self.crews.len() {
             let crew = &self.crews[index];
             if crew.health > 0 {
@@ -394,7 +396,7 @@ impl Sim {
         if self.clock.phase != Phase::Calm {
             return Err(RefusedReason::NotCalm);
         }
-        let price = self.rules.crews.treatment_cost;
+        let price = self.treatment_cost();
         if self.salvage.rare_metal < price {
             return Err(RefusedReason::NotEnoughRareMetal);
         }

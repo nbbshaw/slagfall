@@ -1,0 +1,18 @@
+{
+ "file": "calm_1_3.wav",
+ "description": "TrackType: Music, VocalType: Instrumental, Instrumental cinematic science fiction game soundtrack, felt piano, solo cello, warm analog synthesizers, deep low strings, struck metal percussion, high quality, wide stereo, calm, hopeful and spacious, a clear memorable piano melody over slow warm synth chords, cello answers the melody, gentle steady pulse, exploring a vast quiet planet, 84 BPM, D minor",
+ "model": "stable-audio-3-medium",
+ "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+ "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+ "seed": 103,
+ "settings": {
+  "steps": 8,
+  "cfg": 1.0,
+  "dit_precision": "w8a8",
+  "decoder": "same-l",
+  "decoder_precision": "w8a8",
+  "seconds": 215
+ },
+ "model_licence": "Stability AI Community License",
+ "edited": "art-source/audio/prepare_track.py --start 25 --end 183 made it into game/audio/music/calm_1.ogg at -20 LUFS"
+}

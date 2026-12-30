@@ -12,6 +12,7 @@ use crate::pad::Pad;
 use crate::paths::{Ways, tile_of};
 use crate::people::{Person, starting_people};
 use crate::point::Point;
+use crate::questions::Questions;
 use crate::salvage::Salvage;
 use crate::scouting::Scouting;
 use crate::shields::{Shield, starting_shields};
@@ -49,6 +50,8 @@ pub struct Sim {
     pub(crate) people: Option<Vec<Person>>,
     #[serde(skip_serializing_if = "Weather::is_empty")]
     pub(crate) weather: Weather,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) questions: Option<Questions>,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
     pub(crate) events: Vec<Event>,
@@ -72,6 +75,7 @@ impl Sim {
             salvage: Salvage::new(seed, &rules, &region, home.as_ref()),
             scouting: None,
             buildings: Buildings::new(&rules),
+            questions: Questions::new(&rules),
             pad,
             ways,
             weather: Weather::default(),
@@ -147,6 +151,7 @@ impl Sim {
             Order::BuildShield { x, y } => self.build_shield(x, y),
             Order::MoveShield { shield, x, y } => self.move_shield(shield, x, y),
             Order::Buildings(ref order) => self.order_building(order),
+            Order::Questions(ref order) => self.answer_question(order),
         }
     }
 
@@ -172,6 +177,8 @@ impl Sim {
         self.land_slag();
         if self.clock.outcome.is_none() {
             self.weather_acts();
+            // After both, so that it also sees the harm that weather does.
+            self.watch_audit();
             self.work();
             if self.clock.step == self.clock.phase_ends {
                 self.next_phase();
@@ -206,7 +213,7 @@ impl Sim {
             shield_metal_cost,
             rare_metal_gathered: self.salvage.rare_metal_gathered,
             shield_rare_metal_cost,
-            treatment_cost: rules.crews.treatment_cost,
+            treatment_cost: self.treatment_cost(),
             repair_metal_per_second: rules.crews.repair_metal_per_second,
             repair_health_per_second: rules.crews.repair_per_second,
             damage_per_size: DamageView {
@@ -235,6 +242,7 @@ impl Sim {
             buildings: self.buildings_view(),
             people: self.people_view(),
             weather: self.weather_view(),
+            questions: self.questions_view(),
         }
     }
 

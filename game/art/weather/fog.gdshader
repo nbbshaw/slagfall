@@ -2,7 +2,7 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled;
 // Wisps of fog that lie on the ground. They are solid, so a phone draws each pixel once.
 
-const int MOST_CLEAR = 8;
+const int MOST_CLEAR = 16;
 
 uniform vec3 fog_colour : source_color;
 // Circles without fog: x, z, radius, unused.
