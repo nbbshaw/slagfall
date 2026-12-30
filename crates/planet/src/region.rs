@@ -35,8 +35,9 @@ const EXPOSURE_COST: i32 = 3;
 const SOFT_COST: i32 = 1 << 20;
 
 /// How much each unit that the land past [`PAD_EASE`] breaks its limit counts against a landing
-/// site. The easing would end there in a cliff, so this outweighs all but soft ground. A site's
-/// whole cost for this is at most half of [`SOFT_COST`], so firm ground always wins.
+/// site. The easing would end there in a cliff, so this counts for much more than unevenness.
+/// Still, a site a few units over the limit can win over much rougher ground. A site's whole cost
+/// for this is at most half of [`SOFT_COST`], so firm ground always wins.
 const CLIFF_COST: i32 = 64;
 
 /// The landing site stays this far from the edge, so levelling it never changes the risk or
