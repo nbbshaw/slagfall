@@ -91,7 +91,7 @@ func _shield(shield: Dictionary, snapshot: Dictionary, steps_per_second: int) ->
 		state = "setting_up"
 	return tr("accessibility.shield." + state).format({"number": shield.id, "health": shield.health,
 			"max_health": shield.max_health,
-			"seconds": _seconds(shield.ready_at_step - snapshot.step, steps_per_second)})
+			"seconds": seconds(shield.ready_at_step - snapshot.step, steps_per_second)})
 
 
 func _zone(zone: Dictionary, snapshot: Dictionary) -> String:
@@ -109,7 +109,7 @@ func _pile(pile: Dictionary, snapshot: Dictionary, steps_per_second: int) -> Str
 	var words := {"metal": pile.metal, "rare": pile.rare_metal}
 	if cools:
 		words["rare_later"] = pile.rare_metal_after_cooling
-		words["seconds"] = _seconds(pile.cools_at_step - snapshot.step, steps_per_second)
+		words["seconds"] = seconds(pile.cools_at_step - snapshot.step, steps_per_second)
 	return tr("accessibility.pile.%s.%d" % ["cooling" if cools else "steady", clampi(pile.heat, 0, 3)]).format(words)
 
 
@@ -154,5 +154,6 @@ func _distance(from: Dictionary, to: Dictionary) -> float:
 	return Vector2(to.x - from.x, to.y - from.y).length()
 
 
-func _seconds(steps: int, steps_per_second: int) -> int:
+## A time rounded up, so that the words do not change all the time.
+static func seconds(steps: int, steps_per_second: int) -> int:
 	return ceili(float(steps) / steps_per_second / ROUND_TO) * ROUND_TO
