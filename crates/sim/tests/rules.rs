@@ -689,8 +689,11 @@ fn the_snapshot_says_when_slag_next_cools_and_what_will_be_left() {
 /// Losing the pad ends a step early, which once let slag due to cool on that step stay hot.
 #[test]
 fn slag_never_holds_more_than_its_heat_allows() {
-    for seed in 100..120 {
-        let mut sim = sim(seed);
+    // Quick cooling makes the two fall on the same step in several of these runs.
+    let mut rules = rules();
+    rules.salvage.cooling_step_seconds = 1;
+    for seed in 0..100 {
+        let mut sim = sim_with(seed, rules.clone());
         while sim.outcome().is_none() {
             sim.advance();
         }
