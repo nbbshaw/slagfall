@@ -17,6 +17,8 @@ const ORDER_REACH := 16.0
 var choice := Choice.NOTHING
 ## The chosen crew or shield, or 0.
 var chosen := 0
+## How fast the simulation counts, for telling times in seconds.
+var steps_per_second := 1
 
 var _snapshot := {}
 
@@ -38,6 +40,11 @@ func chosen_crew() -> int:
 	return chosen if choice == Choice.CREW else 0
 
 
+func chosen_crew_is_down() -> bool:
+	var crew := _find(_snapshot.get("crews", []), chosen_crew())
+	return not crew.is_empty() and crew.health == 0
+
+
 func chosen_shield() -> int:
 	return chosen if choice == Choice.SHIELD else 0
 
@@ -48,8 +55,13 @@ func toggle_crew(id: int) -> void:
 		clear()
 		return
 	_choose(Choice.CREW, id)
-	notice_wanted.emit("%s: tap ground, metal, a shield or the pad."
-			% _find(_snapshot.crews, id).name)
+	var crew := _find(_snapshot.crews, id)
+	if crew.can_be_treated:
+		notice_wanted.emit("%s is down. Treat it for %d rare metal." % [crew.name, _snapshot.treatment_cost])
+	elif crew.health == 0:
+		notice_wanted.emit("%s is down, and can be treated once it is calm." % crew.name)
+	else:
+		notice_wanted.emit("%s: tap ground, metal, a shield or the pad." % crew.name)
 
 
 ## Waits for a tap on the ground to build a shield, or stops waiting.
@@ -63,6 +75,10 @@ func toggle_new_shield() -> void:
 
 func shelter() -> void:
 	_order_crew({"type": "shelter_crew"})
+
+
+func treat() -> void:
+	_order_crew({"type": "treat_crew"})
 
 
 func repair_pad() -> void:
@@ -161,9 +177,17 @@ func _tap_with_nothing(tapped: Vector2, to_screen: Callable) -> bool:
 		_choose(Choice.SHIELD, shield.id)
 		notice_wanted.emit("Tap where to move it. It must set up again before it works.")
 	else:
-		notice_wanted.emit("%d metal and %d rare metal. Choose a crew to gather it."
-				% [pile.metal, pile.rare_metal])
+		notice_wanted.emit(_describe(pile))
 	return true
+
+
+## What a pile holds, and what cooling will soon take from it.
+func _describe(pile: Dictionary) -> String:
+	var text := "%d metal and %d rare metal." % [pile.metal, pile.rare_metal]
+	if pile.cools_at_step != null and pile.rare_metal_after_cooling < pile.rare_metal:
+		text += " Only %d rare in %d seconds, as it cools." % [pile.rare_metal_after_cooling,
+				ceili(float(pile.cools_at_step - _snapshot.step) / steps_per_second)]
+	return text + " Choose a crew to gather it."
 
 
 ## Crews that can be touched. A sheltered crew is out of sight, and has its button.
