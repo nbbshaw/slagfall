@@ -170,6 +170,44 @@ fn a_crew_that_gets_faster_on_the_way_keeps_to_its_route() {
     assert_eq!(place(&sim), BEHIND_CLIFF);
 }
 
+/// The corners on the map must be those that this crew still has ahead, at its own speed.
+#[test]
+fn the_route_fits_where_a_crew_with_a_suit_is() {
+    for suit in ["runner_frame", "plated_suit"] {
+        let mut sim = sim_on_land(SEED, free_upgrades(rules()), true);
+        fit(&mut sim, "padded_suit", 1);
+        fit(&mut sim, suit, 1);
+        let first = sim.snapshot().crews.swap_remove(0);
+        give(&mut sim, to(1, BEHIND_CLIFF));
+        let corner = |corner: &slagfall_sim::Corner| (corner.x, corner.y);
+        let ahead = |sim: &Sim| -> Vec<_> {
+            let crew = sim.snapshot().crews.swap_remove(0);
+            crew.route.iter().map(corner).collect()
+        };
+        let mut way = vec![(first.x, first.y)];
+        way.extend(ahead(&sim));
+        assert!(way.len() > 3, "{way:?}");
+        let far = |a: (i32, i32), b: (i32, i32)| f64::from(a.0 - b.0).hypot(f64::from(a.1 - b.1));
+        loop {
+            sim.advance();
+            let left = ahead(&sim).len();
+            if left == 0 {
+                break;
+            }
+            let crew = sim.snapshot().crews.swap_remove(0);
+            let (at, next) = ((crew.x, crew.y), way.len() - left);
+            let (from, to) = (way[next - 1], way[next]);
+            let detour = far(from, at) + far(at, to) - far(from, to);
+            assert!(
+                detour < 3.0,
+                "{suit}: {at:?} is not between {from:?} and {to:?}"
+            );
+        }
+        let there = sim.snapshot().crews.swap_remove(0);
+        assert_eq!((there.x, there.y), BEHIND_CLIFF, "{suit}");
+    }
+}
+
 /// The rule only matters where there is something to go round.
 #[test]
 fn on_flat_land_nothing_changes() {

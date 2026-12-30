@@ -487,11 +487,11 @@ impl Sim {
     }
 
     pub(crate) fn crew_views(&self) -> Vec<CrewView> {
-        let speed = i64::from(self.rules.crews.speed_per_second);
         let route = |crew: &Crew| {
             if self.ways.is_none() || crew.arrived_on_step.is_some() {
                 return Vec::new();
             }
+            let speed = i64::from(self.crew_speed(crew.id));
             let (_, line) = crew.along_route(crew.travelled(speed, self.clock.step));
             let ahead = crew.route[line..].iter();
             ahead.map(|&Point { x, y }| Corner { x, y }).collect()
