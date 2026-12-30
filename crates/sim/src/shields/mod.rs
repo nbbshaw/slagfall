@@ -147,12 +147,25 @@ impl Sim {
         shield.protects(self.clock.step, self.shield_radius(shield.id), at)
     }
 
-    /// The working shield that protects this place. The strongest does, and the oldest of
-    /// those that are equal.
-    pub(crate) fn shield_over(&self, at: Point) -> Option<usize> {
+    /// The working shield that protects this place from a blast. The strongest does, and the
+    /// oldest of those that are equal.
+    fn shield_over(&self, at: Point) -> Option<usize> {
+        self.best_shield_over(at, |shield| i64::from(shield.health))
+    }
+
+    /// The working shield that takes slag of this size which lands here. It is the one that has
+    /// the most left afterwards, because a part can make a hit cost one shield less than another.
+    pub(crate) fn shield_to_hit(&self, at: Point, size: u32) -> Option<usize> {
+        self.best_shield_over(at, |shield| {
+            let damage = size * self.shield_damage_per_size(shield.id);
+            i64::from(shield.health) - i64::from(damage)
+        })
+    }
+
+    fn best_shield_over(&self, at: Point, worth: impl Fn(&Shield) -> i64) -> Option<usize> {
         (0..self.shields.len())
             .filter(|&index| self.is_protected_by(&self.shields[index], at))
-            .min_by_key(|&index| Reverse(self.shields[index].health))
+            .min_by_key(|&index| Reverse(worth(&self.shields[index])))
     }
 
     /// The shield that keeps the blast of this slag from this place, or else why none does and

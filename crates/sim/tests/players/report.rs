@@ -200,7 +200,12 @@ impl Played {
     fn new(setup: &Setup, rules: &Rules) -> Self {
         let mut players = vec![Vec::new(); PLAYERS.len()];
         let mut others: Vec<(Plan, Vec<Run>)> = Vec::new();
-        for (_, plan) in CHOICES.iter().flat_map(|(.., give_up)| judges(*give_up)) {
+        let upgrades = rules.upgrades.is_some();
+        // While upgrades are off, a player who never buys any plays the very same runs.
+        let choices = CHOICES
+            .iter()
+            .filter(|(choice, ..)| upgrades || *choice != UPGRADING);
+        for (_, plan) in choices.flat_map(|(.., give_up)| judges(*give_up)) {
             let known = PLAYERS.iter().any(|(one, _)| *one == plan)
                 || others.iter().any(|(one, _)| *one == plan);
             if !known {
@@ -224,7 +229,7 @@ impl Played {
             players,
             others,
             named: named.into(),
-            upgrades: rules.upgrades.is_some(),
+            upgrades,
         }
     }
 

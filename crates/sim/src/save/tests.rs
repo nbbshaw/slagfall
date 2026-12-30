@@ -104,6 +104,37 @@ fn other_builds_versions_and_land_are_told_apart_from_damage() {
     ));
 }
 
+#[test]
+fn a_part_belongs_to_one_crew_or_shield_that_exists() {
+    let mut saved = None;
+    for replay in recordings() {
+        replay
+            .watch(|sim, _| {
+                let fitted = sim.snapshot().upgrades.map_or(0, |all| all.fitted.len());
+                if saved.is_none() && fitted == 2 {
+                    saved = Some(body(sim));
+                }
+            })
+            .unwrap();
+    }
+    let saved = saved.expect("a recording fits two parts");
+    let with = |edit: fn(&mut Value)| {
+        let mut save = saved.clone();
+        edit(&mut save["upgrades"]["state"]["fitted"]);
+        load(&with_header(&save.to_string(), BUILD))
+    };
+    assert!(with(|_| {}).is_ok());
+    let edits: [fn(&mut Value); 3] = [
+        |fitted| fitted[0]["id"] = 99.into(),
+        |fitted| fitted[1]["id"] = 99.into(),
+        |fitted| fitted[1] = fitted[0].clone(),
+    ];
+    for edit in edits {
+        let why = with(edit).err();
+        assert!(matches!(why, Some(LoadError::Damaged(_))), "{why:?}");
+    }
+}
+
 /// Changes numbers in good saves and gives them a good checksum. Each must be refused or be
 /// playable to the end. Overflow panics in tests, so this finds that too.
 #[test]

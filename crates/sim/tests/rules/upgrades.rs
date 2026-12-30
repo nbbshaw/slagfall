@@ -127,6 +127,29 @@ fn a_part_must_be_paid_for() {
     assert_eq!(sim.snapshot().metal, before - 1);
 }
 
+#[test]
+fn a_crew_that_is_down_gets_no_part_and_paying_for_one_can_free_it() {
+    let all_down = |treatment_cost| {
+        let mut rules = free_upgrades(rules_where_slag_hits_everything());
+        rules.upgrades.as_mut().unwrap().parts[0].rare_metal = 1;
+        crews::all_down_with(rules, treatment_cost).0
+    };
+    let held = all_down(10_000).snapshot().rare_metal;
+    assert!(held > 2);
+
+    // After the shield there is exactly enough to treat one crew, and after its part there is not.
+    let mut sim = all_down(held - 1);
+    assert_eq!(
+        fit(&mut sim, "padded_suit", 1),
+        refused(RefusedReason::CrewDown)
+    );
+    let events = give(&mut sim, Order::BuildShield { x: 7, y: 8 });
+    assert_eq!(crews::free_returns(&events), 0);
+    let events = fit(&mut sim, "tuned_dome", 1);
+    assert_eq!(crews::free_returns(&events), 1);
+    assert_eq!(sim.snapshot().crews[0].health, 100);
+}
+
 /// How far crew 1 gets in 10 seconds, and the health one small piece leaves it.
 #[test]
 fn a_suit_changes_speed_and_harm() {
@@ -212,6 +235,65 @@ fn only_the_upgraded_shield_reaches_further() {
         events.iter().any(saved)
     };
     assert_eq!([false, true].map(saved), [false, true]);
+}
+
+/// Two shields side by side, the second with these parts. Says which one each piece of slag of
+/// size 1 hit, and whether it held. A hit costs 30 with no part and 15 with a braced dome.
+fn hits(health: u32, zones: u32, parts: &[&str]) -> Vec<(u32, bool)> {
+    let mut rules = free_upgrades(rules_with_small_slag(zones));
+    rules.shields.damage_per_size = 30;
+    rules.shields.health = health;
+    rules.shields.start = vec![rules.shields.start[0].clone(); 2];
+    let mut sim = sim_with(1, rules);
+    for part in parts {
+        fit(&mut sim, part, 2);
+    }
+    let events = kinds(run(&mut sim, SALVAGE_AT));
+    let hit = |event: &EventKind| match *event {
+        EventKind::ShieldHeld { shield, .. } => Some((shield, true)),
+        EventKind::ShieldFailed { shield, .. } => Some((shield, false)),
+        _ => None,
+    };
+    events.iter().filter_map(hit).collect()
+}
+
+#[test]
+fn slag_hits_the_shield_that_has_the_most_left_afterwards() {
+    let braced = ["tuned_dome", "braced_dome"];
+    assert_eq!(hits(30, 1, &[]), [(1, false)]);
+    assert_eq!(hits(30, 1, &braced), [(2, true)]);
+    // Left over by a hit on each: 70 or 85, 70 or 70, 40 or 70, and 40 or 55.
+    assert_eq!(
+        hits(100, 4, &braced),
+        [(2, true), (1, true), (2, true), (2, true)]
+    );
+}
+
+/// Two pieces land beside a shield that reaches the pad only with its part. The first breaks it.
+#[test]
+fn a_broken_shield_is_blamed_as_far_as_its_own_part_reached() {
+    let covers = |part: bool| {
+        let mut rules = free_upgrades(rules_with_small_slag(2));
+        rules.shields.radius = 1000;
+        rules.shields.health = 15;
+        rules.shields.blast_damage_per_size = Some(15);
+        rules.shields.start[0].x = 1100;
+        let mut sim = sim_with(1, rules);
+        if part {
+            fit(&mut sim, "tuned_dome", 1);
+        }
+        let events = kinds(run(&mut sim, SALVAGE_AT));
+        let cover = |event: &EventKind| match *event {
+            EventKind::PadDamaged { cover, shield, .. } => Some((cover, shield)),
+            _ => None,
+        };
+        events.iter().filter_map(cover).collect::<Vec<_>>()
+    };
+    assert_eq!(covers(false), [(Cover::None, None); 2]);
+    assert_eq!(
+        covers(true),
+        [(Cover::Failed, Some(1)), (Cover::Broken, Some(1))]
+    );
 }
 
 #[test]

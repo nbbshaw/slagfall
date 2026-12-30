@@ -174,7 +174,10 @@ fn treatment_brings_a_crew_back_at_once() {
 
 /// The second calm of a run in which crew 1 gathered hot slag and then every crew went down.
 fn all_down_at_the_second_calm(treatment_cost: u32) -> (Sim, Vec<Event>) {
-    let mut rules = rules_where_slag_hits_everything();
+    all_down_with(rules_where_slag_hits_everything(), treatment_cost)
+}
+
+pub(super) fn all_down_with(mut rules: Rules, treatment_cost: u32) -> (Sim, Vec<Event>) {
     rules.shields.start.clear();
     rules.shields.metal_cost = 1;
     rules.shields.rare_metal_cost = 1;
@@ -189,7 +192,7 @@ fn all_down_at_the_second_calm(treatment_cost: u32) -> (Sim, Vec<Event>) {
     (sim, events)
 }
 
-fn free_returns(events: &[EventKind]) -> usize {
+pub(super) fn free_returns(events: &[EventKind]) -> usize {
     let free = |kind: &&EventKind| {
         matches!(
             kind,

@@ -33,7 +33,10 @@ func fit(upgrade: String) -> void:
 			_box(Vector3(6.4, 1.8, 3.0), Vector3(0.0, 1.4, 0.0))
 			_drum(2.4, 2.0, -0.8)
 		"tuned_dome":
-			_drum(2.4, 1.2, 0.6)
+			# Three long legs, low on the ground.
+			for leg in 3:
+				var turn := TAU * leg / 3.0
+				_box(Vector3(4.0, 1.0, 1.2), Vector3(3.0, 0.5, 0.0).rotated(Vector3.UP, turn)).rotation.y = turn
 		"wide_dome":
 			_drum(0.5, 9.0, 4.5)
 			_box(Vector3(7.0, 0.5, 0.5), Vector3(0.0, 8.0, 0.0))
@@ -56,10 +59,12 @@ func _drum(radius: float, height: float, middle: float) -> void:
 	_add(drum, Vector3.UP * middle)
 
 
-func _box(size: Vector3, at: Vector3, lean := 0.0) -> void:
+func _box(size: Vector3, at: Vector3, lean := 0.0) -> MeshInstance3D:
 	var box := BoxMesh.new()
 	box.size = size
-	_add(box, at).rotation.z = lean
+	var part := _add(box, at)
+	part.rotation.z = lean
+	return part
 
 
 func _add(mesh: PrimitiveMesh, at: Vector3) -> MeshInstance3D:
