@@ -2,10 +2,14 @@ extends SceneTree
 ## Play the real simulation through Godot, to check that messages cross over unharmed.
 ## Run: godot --headless --path game --script ../crates/bridge/tests/check_bridge.gd
 
+const TIME_LIMIT := 60.0
+
 var _failed := 0
 
 
 func _initialize() -> void:
+	# A script error ends this function early and would leave Godot running for ever.
+	create_timer(TIME_LIMIT).timeout.connect(_give_up)
 	# ClassDB, because this script must still load when the library is missing.
 	var sim: Object = ClassDB.instantiate(&"SlagfallSim")
 	if sim == null:
@@ -21,6 +25,8 @@ func _initialize() -> void:
 		[{"step": 0, "type": "crew_ordered", "crew": 1, "task": "move", "x": 5, "y": 6}],
 		"an order is answered at once"
 	)
+	var typed: Dictionary[String, Variant] = {"step": 0, "type": "shelter_crew", "crew": 2}
+	_expect(sim.send(typed)[0]["type"], "crew_ordered", "a typed dictionary is understood")
 	var refused := [{"step": 0, "type": "order_refused", "reason": "not_understood"}]
 	for wrong: Variant in [5.5, 5.0, "5", null, Vector2.ZERO, -1099511627776]:
 		var order := {"step": 0, "type": "move_crew", "crew": 1, "x": wrong, "y": 6}
@@ -47,6 +53,11 @@ func _initialize() -> void:
 	_expect(before.length(), 16, "a checksum has 16 digits")
 	print("Failed bridge checks: %d" % _failed)
 	quit(1 if _failed else 0)
+
+
+func _give_up() -> void:
+	printerr("The bridge checks did not finish.")
+	quit(1)
 
 
 func _expect(found: Variant, wanted: Variant, what: String) -> void:

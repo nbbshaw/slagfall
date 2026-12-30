@@ -1114,6 +1114,7 @@ fn no_source_file_uses_decimal_types_or_the_clock() {
     }
     assert!(files > 1);
 }
+
 #[test]
 fn a_broken_shield_that_moves_does_not_say_it_is_ready() {
     let mut rules = rules_where_slag_hits_everything();
