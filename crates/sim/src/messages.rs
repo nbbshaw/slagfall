@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::buildings::{BuildingEvent, BuildingOrder, BuildingsView};
+use crate::fetching::{FetchingEvent, FetchingOrder};
 use crate::people::{PeopleEvent, PersonView};
 
 /// One player action. `step` must be the step the simulation is on now.
@@ -50,6 +51,8 @@ pub enum Order {
     },
     #[serde(untagged)]
     Buildings(BuildingOrder),
+    #[serde(untagged)]
+    Fetching(FetchingOrder),
 }
 
 /// One thing that happened, for the game to show or play a sound for.
@@ -227,6 +230,8 @@ pub enum EventKind {
     Buildings(BuildingEvent),
     #[serde(untagged)]
     People(PeopleEvent),
+    #[serde(untagged)]
+    Fetching(FetchingEvent),
 }
 
 /// Why a shield did not save something.
@@ -257,6 +262,8 @@ pub enum FinishedReason {
     Repaired,
     NoMetal,
     BuildingRemoved,
+    /// The crew it went to fetch is up again.
+    NobodyToFetch,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -286,6 +293,8 @@ pub enum RefusedReason {
     NoSuchBuilding,
     TileTaken,
     BadGround,
+    AlreadyHome,
+    AlreadyFetched,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -308,6 +317,8 @@ pub enum TaskKind {
     RepairPad,
     RepairShield,
     RepairBuilding,
+    Fetch,
+    Carry,
 }
 
 /// How long this calm is, and why.
@@ -402,6 +413,12 @@ pub struct CrewView {
     pub can_be_treated: bool,
     pub health: u32,
     pub max_health: u32,
+    /// The crew is down, and lies safe at the pad. `None` while fetching is off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub home: Option<bool>,
+    /// What treating this crew costs. `None` while fetching is off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub treatment_cost: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

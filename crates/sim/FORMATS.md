@@ -18,13 +18,14 @@ The examples are JSON. In Godot, the bridge (`crates/bridge/`) turns each messag
 
 ## How the loop works
 
-The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`, `pad`, `shields`, `crews`, `salvage`, `buildings` and `people`.
+The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`, `pad`, `shields`, `crews`, `salvage`, `buildings`, `people` and `fetching`.
 
 - **Shields** protect whatever is inside their radius. Slag that comes down on a working shield damages it and burns up, leaving no metal. If the hit is as much as the shield has left, it breaks and the slag lands at full size. A broken shield protects nothing until a crew repairs it. A shield that was built or moved protects nothing until it is set up.
 - **Slag that lands** hurts every exposed crew within its blast, and the pad if the blast reaches it, unless a working shield covers them. The shield loses nothing by that, unless `blast_damage_per_size` is in `shields.json`. That is a trial, and off for now. With it, a shield that keeps a blast from something loses that much for each size, once for each piece of slag. It then saves everything else it covers from that piece before another shield has to pay. If that is all it has left, it breaks and lets the blast through, unless another shield covers the same place.
 - **Crews** are safe only while sheltering at the pad. Being near the pad is not enough. A crew with no health left is down and refuses orders. During any calm, rare metal pays to bring it back to the pad at once, healed. Until then it stays down. If every crew is down during calm and there is not enough to treat one, the first comes back free at once. That also happens when building a shield uses up the metal. A sheltering crew heals slowly.
 - **Fallen slag** holds ordinary and rare metal. As it cools it drops through steps of heat, 3, 2, 1 and then 0 for cold. At each drop, rare metal above what that step allows is lost, and cold slag has none. Crews gather rare metal first.
 - **People** are off for now. Each crew then has named people. When a crew is hurt, one of them is named, and remembers it. They change no other rule.
+- **Fetching** is off for now. With it, a crew can walk to one that is down and carry it home to the pad, more slowly. A crew that is home before calm begins costs `fetched_treatment_cost` from `fetching.json` to treat, instead of the one from `crews.json`. One brought home during calm is not cheaper until the next calm.
 - **Metal** pays for repairs. Metal and rare metal pay for shields, and each new shield costs more than the last.
 - **Buildings** are off for now. They stand on whole tiles, are paid for at once, and are finished after a while without a crew. They never block a crew's way, and shields may stand over them. Slag hurts a building if its blast reaches any part of it, unless a working shield covers the middle. One with no health left is broken, and stays there until a crew repairs it or the player removes it. Slag may land on one, and leaves its metal there.
 - **The run ends** when the pad has no health left, or after the salvage of the last fall. Nothing changes after that, not even `step`.
@@ -43,6 +44,7 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 {"step":120,"type":"place_building","kind":"shed","x":6900,"y":7900}
 {"step":610,"type":"repair_building","crew":1,"building":1}
 {"step":690,"type":"remove_building","building":1}
+{"step":800,"type":"fetch_crew","crew":3,"other":1}
 ```
 
 - `step` is the step the simulation is on now, from the snapshot.
@@ -57,6 +59,7 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 | `move_crew` | `crew`, `x`, `y` | Sends a crew in a straight line to a position. |
 | `shelter_crew` | `crew` | Sends a crew to shelter at the pad. |
 | `treat_crew` | `crew` | Pays to bring back a crew that is down. Allowed only during calm. |
+| `fetch_crew` | `crew`, `other` | Only while fetching is on. Sends `crew` to `other`, which is down, and then home with it. If `crew` gets another order on the way back, it puts `other` down where they are. |
 | `gather` | `crew`, `pile` | Sends a crew to gather a pile until it is empty. |
 | `repair_pad` | `crew` | Sends a crew to repair the pad. It is not sheltered while it works. |
 | `repair_shield` | `crew`, `shield` | Sends a crew to repair a shield. It follows if the shield moves. |
@@ -103,6 +106,9 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 {"step":645,"type":"building_repaired","building":1,"crew":1,"x":6784,"y":7808,"health":6}
 {"step":690,"type":"building_removed","building":1,"x":6784,"y":7808,"metal":2}
 {"step":341,"type":"person_hurt","person":9,"crew":3,"zone":2,"x":9088,"y":8320,"down":false}
+{"step":833,"type":"crew_lifted","crew":3,"other":1,"x":7552,"y":8320}
+{"step":980,"type":"crew_put_down","crew":3,"other":2,"x":8320,"y":7782}
+{"step":873,"type":"crew_brought_home","crew":3,"other":1,"x":8320,"y":8320,"treatment_cost":1}
 ```
 
 | Type | When |
@@ -121,10 +127,13 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | `pad_saved` | Slag landed near enough to do harm, but `shield` covered the pad. What that cost the shield, if anything, is in `shield_took_blast`. `x` and `y` are the pad. |
 | `person_hurt` | Only while people are on, straight after each `crew_hurt`. `person` is the one in the crew who was hurt worst, and `down` says whether the crew went down. A second hit in the same fall names the same person. |
 | `crew_saved` | Slag landed near enough to hurt a crew, but the crew was safe. `reason` is `shelter` when it was sheltering, or `shield` when a shield covered it. `shield` is that shield, or `null`. `x` and `y` are the crew. |
+| `crew_lifted` | Only while fetching is on, like the next two. `crew` reached `other`, straight after its `crew_arrived` with `"task":"fetch"`, and carries it home from here. |
+| `crew_put_down` | `crew` stopped carrying `other` before the pad, because it got another order or went down itself. `other` lies at `x` and `y` and can be fetched again. |
+| `crew_brought_home` | `crew` carried `other` to the pad. `treatment_cost` is what treating `other` costs now, or in the next calm if it is not calm. |
 | `pad_repaired` | Once a second while a crew repairs the pad. |
 | `crew_ordered` | A crew accepted an order. `x` and `y` are where it is going. |
 | `crew_arrived` | A crew reached the place it was sent. With `"task":"shelter"` it is now safe. |
-| `crew_finished` | A crew stopped work. `reason` is `pile_empty`, `repaired`, `no_metal` or `building_removed`. |
+| `crew_finished` | A crew stopped work. `reason` is `pile_empty`, `repaired`, `no_metal`, `building_removed`, or `nobody_to_fetch` when the crew it went for was treated first. |
 | `crew_awaits_treatment` | As calm begins, for each crew that is still down. |
 | `crew_recovered` | A sheltering crew is fully healed, or a crew that was down is back at the pad. `rare_metal_paid` is 0 when a crew healed in the shelter or came back free. |
 | `metal_gathered` | Once a second while a crew gathers, with what it gained. |
@@ -139,7 +148,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 
 `cover` is `none` when no shield reached that far, `broken` when one was broken earlier, `setting_up` when one was not ready in time, and `failed` when this slag broke it.
 
-Reasons for `order_refused`: `wrong_step`, `run_over`, `outside_map`, `no_such_crew`, `no_such_pile`, `no_such_shield`, `crew_down`, `crew_not_down`, `not_calm`, `nothing_to_repair`, `not_enough_metal`, `not_enough_rare_metal`, `no_such_kind`, `no_such_building`, `tile_taken` (by another building or the pad), `bad_ground` (molten slag, or too steep) and `not_understood`. The last covers an unknown type, a missing field, a fraction or a number that is far too large, and means a bug in the interface.
+Reasons for `order_refused`: `wrong_step`, `run_over`, `outside_map`, `no_such_crew`, `no_such_pile`, `no_such_shield`, `crew_down`, `crew_not_down`, `not_calm`, `nothing_to_repair`, `not_enough_metal`, `not_enough_rare_metal`, `no_such_kind`, `no_such_building`, `tile_taken` (by another building or the pad), `bad_ground` (molten slag, or too steep), `already_home`, `already_fetched` (another crew is on its way or carrying) and `not_understood`. The last covers an unknown type, a missing field, a fraction or a number that is far too large, and means a bug in the interface.
 
 ## State snapshot
 
@@ -153,11 +162,12 @@ A read-only picture for drawing. It never holds what the player should not know,
 - `fall` out of `last_fall` is how far the run has come. `outcome` is `null` until the run ends.
 - `shield_metal_cost` and `shield_rare_metal_cost` are the price of the next shield.
 - `calm` says how long this calm is and why, so that the screen can explain it. It is `null` in the other phases. `usual_seconds` is the length that `calm_seconds` in `phases.json` gives for this fall, and gets shorter as the run goes on. `land_percent` is how the kind of land changes it, where 100 is no change. `hard_fall_seconds` is added when the last fall hit the pad, broke a shield or put a crew down, and is 0 otherwise. `seconds` is the length after all of that. It may be longer than they make it, because no calm but the first is shorter than `shortest_calm_seconds`.
-- `treatment_cost` is the price of `treat_crew`. A crew's `can_be_treated` says when that order is allowed, if there is enough rare metal.
+- `treatment_cost` is the price of `treat_crew`, unless the crew has its own `treatment_cost`. A crew's `can_be_treated` says when that order is allowed, if there is enough rare metal.
 - `repair_metal_per_second` is what a crew at work on a repair uses each second, and `repair_health_per_second` is what that second gives back.
 - `damage_per_size` is the harm done by slag of size 1. Multiply it by the size, for example to show whether a shield would hold. `shield_by_blast` is what a shield loses for keeping a blast from what it covers, and 0 while the trial is off.
 - A shield works when it has health and `step` has reached `ready_at_step`.
-- A crew's `task` is `idle`, `move`, `shelter`, `gather`, `repair_pad`, `repair_shield` or `repair_building`. It is there when its position equals its target.
+- A crew's `task` is `idle`, `move`, `shelter`, `gather`, `repair_pad`, `repair_shield`, `repair_building`, `fetch` or `carry`. It is there when its position equals its target.
+- While fetching is on, each crew also has `home`, which is true when it is down and lies at the pad, and its own `treatment_cost`. Without fetching, neither is there. Outside calm, `treatment_cost` is what the next calm will ask if nothing changes. A crew that is being carried moves along with the one that carries it.
 - `zones` holds slag that has not come down yet. Each has the same fields as `zone_forecast`.
 - `piles` holds metal on the ground. `size` is 0 for metal that was there before the first fall. `heat` is the step of cooling, and `heat_percent` falls smoothly from 100 to 0. The next drop in `heat` comes at `cools_at_step`, or never if that is `null`, because the pile is cold or the run is over, and leaves `rare_metal_after_cooling` if nobody gathers before then.
 
@@ -184,7 +194,7 @@ For a preview under the player's finger, `building_spot(kind, x, y)` on `Slagfal
 
 - `given_name`, `family_name`, `job`, `reason` and `habit` are numbers from 1 in the lists of `game/text/people.csv`. A `given_name` of 7 is the key `people.given.7`.
 - `hurt_worst` is true while the crew is down, for the one person who was hurt worst.
-- `moments` is what happened to that person, the oldest first, and at most `most_moments` of them. Each has the `fall` it happened in. Its `type` is `hit` for someone who was hit and stayed standing, or `down` for someone who went down and got up again. Skip a `type` you do not know, because more will come, with other fields.
+- `moments` is what happened to that person, the oldest first, and at most `most_moments` of them. Each has the `fall` it happened in. Its `type` is `hit` for someone who was hit and stayed standing, or `down` for someone who went down and got up again. While fetching is on, it can also be `carried` for someone who went down and was brought home by `crew`, which takes the place of `down`, or `carried_other` for someone who helped to bring `crew` home. Skip a `type` you do not know, because more will come, with other fields.
 
 ## Saved runs
 

@@ -3,7 +3,9 @@ use slagfall_planet::Region;
 
 use super::{Land, LoadError, with_header};
 use crate::random::Random;
-use crate::{BuildingOrder, Command, MAP_SIZE, Order, RECORDINGS, Replay, Sim};
+use crate::{
+    BuildingOrder, Command, FetchingOrder, MAP_SIZE, Order, RECORDINGS, Replay, Sim, TaskKind,
+};
 
 const BUILD: &str = "test";
 
@@ -137,6 +139,105 @@ fn an_edited_save_never_causes_a_crash() {
     assert!(accepted > EDITS / 20, "only {accepted} were accepted");
 }
 
+/// The first save of any recording in which `when` holds.
+fn save_when(when: impl Fn(&Sim) -> bool) -> Value {
+    let mut found = None;
+    for replay in recordings() {
+        replay
+            .watch(|sim, _| {
+                if found.is_none() && when(sim) {
+                    found = Some(body(sim));
+                }
+            })
+            .unwrap();
+    }
+    found.expect("no recording gets there")
+}
+
+fn is_refused(good: &Value, edit: impl Fn(&mut Value)) -> bool {
+    let mut bad = good.clone();
+    edit(&mut bad);
+    assert_ne!(bad, *good, "the edit changed nothing");
+    let result = load(&with_header(&bad.to_string(), BUILD));
+    matches!(result, Err(LoadError::Damaged(_)))
+}
+
+#[test]
+fn impossible_people_are_refused() {
+    let good = save_when(|sim| {
+        let snapshot = sim.snapshot();
+        let mut people = snapshot.people.iter().flatten();
+        snapshot.fall == 2 && people.any(|person| person.hurt_worst)
+    });
+    let people = good["people"]["state"].as_array().unwrap();
+    let hurt = |person: &Value| !person["down_in_fall"].is_null();
+    let down = people.iter().position(hurt).unwrap();
+    // The crews are three each, in order.
+    let mate = if down.is_multiple_of(3) {
+        down + 1
+    } else {
+        down - 1
+    };
+    let edit = |change: &dyn Fn(&mut Value)| {
+        is_refused(&good, |save| change(&mut save["people"]["state"]))
+    };
+    let hits = |falls: &[u32]| -> Value {
+        falls
+            .iter()
+            .map(|fall| serde_json::json!({"type": "hit", "fall": fall}))
+            .collect()
+    };
+
+    assert!(edit(&|people| people[down]["down_in_fall"] = Value::Null));
+    assert!(edit(&|people| people[mate]["down_in_fall"] = 1.into()));
+    assert!(edit(&|people| people[down]["down_in_fall"] = 3.into()));
+    assert!(edit(&|people| people[mate]["moments"] = hits(&[3])));
+    assert!(edit(&|people| people[mate]["moments"] = hits(&[2, 1])));
+    assert!(edit(&|people| people[mate]["moments"] = hits(&[1; 11])));
+    assert!(edit(
+        &|people| people[mate]["moments"] =
+            serde_json::json!([{"type": "carried_other", "fall": 1, "crew": 4}])
+    ));
+    assert!(!edit(&|people| people[mate]["moments"] = hits(&[2])));
+}
+
+#[test]
+fn impossible_fetching_is_refused() {
+    let carries = |sim: &Sim| {
+        let crews = sim.snapshot().crews;
+        crews.iter().position(|crew| crew.task == TaskKind::Carry)
+    };
+    let good = save_when(|sim| carries(sim).is_some());
+    let crews = good["crews"]["state"].as_array().unwrap();
+    let carried = |crew: &Value| crew["task"]["Carry"]["crew"].as_u64();
+    let carrier = crews
+        .iter()
+        .position(|crew| carried(crew).is_some())
+        .unwrap();
+    let other = carried(&crews[carrier]).unwrap() as usize - 1;
+
+    assert!(is_refused(
+        &good,
+        |save| save["crews"]["state"][other]["health"] = 1.into()
+    ));
+    assert!(is_refused(&good, |save| {
+        save["crews"]["state"][carrier]["task"]["Carry"]["crew"] = (carrier + 1).into();
+    }));
+    assert!(is_refused(&good, |save| {
+        let x = save["crews"]["state"][other]["at"]["x"].as_i64().unwrap() + 1;
+        for place in ["at", "target"] {
+            save["crews"]["state"][other][place]["x"] = x.into();
+        }
+    }));
+    let home = |crew: usize| serde_json::json!({"crew": crew + 1, "before_calm": false});
+    // It cannot be home and on the way there, nor home and standing.
+    for crew in [other, carrier] {
+        assert!(is_refused(&good, |save| {
+            save["fetching"]["state"]["home"] = serde_json::json!([home(crew)]);
+        }));
+    }
+}
+
 fn body(sim: &Sim) -> Value {
     let text = sim.save(BUILD, Land::Flat);
     serde_json::from_str(text.split_once('\n').unwrap().1).unwrap()
@@ -180,7 +281,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
         let y = random.between(0, MAP_SIZE - 1);
         let building = 1 + random.below(5);
         let kind = ["shed", "long_hall"][random.below(2) as usize].to_owned();
-        let order = match random.below(12) {
+        let order = match random.below(13) {
             0 => Order::MoveCrew { crew, x, y },
             1 => Order::ShelterCrew { crew },
             2 => Order::TreatCrew { crew },
@@ -191,6 +292,10 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             7 => Order::Buildings(BuildingOrder::PlaceBuilding { kind, x, y }),
             8 => Order::Buildings(BuildingOrder::RepairBuilding { crew, building }),
             9 => Order::Buildings(BuildingOrder::RemoveBuilding { building }),
+            10 => Order::Fetching(FetchingOrder::FetchCrew {
+                crew,
+                other: 1 + random.below(3),
+            }),
             _ => Order::Gather { crew, pile },
         };
         let step = sim.step();

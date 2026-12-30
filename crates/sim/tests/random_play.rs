@@ -7,8 +7,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use shipped::shipped_rules;
 use slagfall_sim::{
-    BuildingEvent, BuildingKind, BuildingOrder, BuildingRules, Command, Event, EventKind, Land,
-    MAP_SIZE, Order, Outcome, Phase, Price, RefusedReason, Rules, Sim, Snapshot,
+    BuildingEvent, BuildingKind, BuildingOrder, BuildingRules, Command, Event, EventKind,
+    FetchingEvent, FetchingOrder, FetchingRules, Land, MAP_SIZE, Order, Outcome, PeopleRules,
+    Phase, Price, RefusedReason, Rules, Sim, Snapshot,
 };
 
 const RUNS: u64 = 24;
@@ -60,13 +61,18 @@ impl Random {
         let crew = self.id(now.crews.iter().map(|crew| crew.id));
         let shield = self.id(now.shields.iter().map(|shield| shield.id));
         let pile = self.id(now.piles.iter().map(|pile| pile.id));
+        let other = self.id(now
+            .crews
+            .iter()
+            .filter(|crew| crew.health == 0)
+            .map(|crew| crew.id));
         let (x, y) = self.place(now);
         let building = {
             let placed = now.buildings.iter().flat_map(|all| &all.placed);
             self.id(placed.map(|building| building.id))
         };
         let kind = ["shed", "hall", "castle"][self.between(0, 2) as usize].to_owned();
-        let order = match self.between(0, 10) {
+        let order = match self.between(0, 12) {
             _ if now.buildings.is_some() && self.one_in(4) => {
                 Order::Buildings(match self.between(0, 9) {
                     0..=4 => BuildingOrder::PlaceBuilding { kind, x, y },
@@ -81,6 +87,7 @@ impl Random {
             4 => Order::RepairShield { crew, shield },
             5 => Order::BuildShield { x, y },
             6 => Order::MoveShield { shield, x, y },
+            7 | 8 => Order::Fetching(FetchingOrder::FetchCrew { crew, other }),
             _ => Order::Gather { crew, pile },
         };
         let late = u32::from(self.one_in(40));
@@ -153,6 +160,9 @@ struct Reached {
     buildings_broken: u32,
     buildings_repaired: u32,
     buildings_removed: u32,
+    brought_home: u32,
+    put_down: u32,
+    cheaper_treatments: u32,
 }
 
 /// Random orders lose the shipped rules early and poor. These let a run last, and pay for
@@ -182,6 +192,19 @@ fn easier(mut rules: Rules) -> Rules {
         refund_percent: 50,
         steepest: 192,
         kinds: vec![kind("shed", 1, 1, 5, 0), kind("hall", 3, 2, 10, 2)],
+    });
+    rules.fetching = Some(FetchingRules {
+        fetched_treatment_cost: 20,
+        carry_speed_percent: 50,
+    });
+    rules.people = Some(PeopleRules {
+        crew_size: 3,
+        most_moments: 3,
+        given_names: 40,
+        family_names: 40,
+        jobs: 20,
+        reasons: 12,
+        habits: 16,
     });
     rules
 }
@@ -220,9 +243,12 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
         );
     }
     check_buildings(before, after, events, seed);
+    let prices = after.crews.iter().map(|crew| crew.treatment_cost);
+    let prices = prices.map(|price| price.unwrap_or(after.treatment_cost));
+    let cheapest = prices.min().unwrap();
     let all_down = after.crews.iter().all(|crew| crew.health == 0);
     assert!(
-        after.phase != Phase::Calm || !all_down || after.rare_metal >= after.treatment_cost,
+        after.phase != Phase::Calm || !all_down || after.rare_metal >= cheapest,
         "seed {seed}, step {step}: calm, but no crew and no way to treat one"
     );
     for pile in &before.piles {
@@ -310,8 +336,16 @@ fn count(events: &[Event], rules: &Rules, reached: &mut Reached) {
             EventKind::CrewRecovered {
                 rare_metal_paid, ..
             } => {
-                assert_eq!(rare_metal_paid, rules.crews.treatment_cost);
-                reached.treatments_paid += 1;
+                if rare_metal_paid == rules.crews.treatment_cost {
+                    reached.treatments_paid += 1;
+                } else {
+                    let cheaper = rules
+                        .fetching
+                        .as_ref()
+                        .map(|rules| rules.fetched_treatment_cost);
+                    assert_eq!(Some(rare_metal_paid), cheaper);
+                    reached.cheaper_treatments += 1;
+                }
             }
             EventKind::ShieldTookBlast { .. } => reached.blasts_taken += 1,
             EventKind::Buildings(ref event) => match event {
@@ -321,6 +355,8 @@ fn count(events: &[Event], rules: &Rules, reached: &mut Reached) {
                 BuildingEvent::BuildingRemoved { .. } => reached.buildings_removed += 1,
                 _ => {}
             },
+            EventKind::Fetching(FetchingEvent::CrewBroughtHome { .. }) => reached.brought_home += 1,
+            EventKind::Fetching(FetchingEvent::CrewPutDown { .. }) => reached.put_down += 1,
             EventKind::RunEnded { outcome, .. } => match outcome {
                 Outcome::Survived => reached.survived += 1,
                 Outcome::PadLost => reached.pads_lost += 1,
@@ -419,7 +455,10 @@ fn random_orders_never_break_a_run() {
             && reached.buildings_placed > 0
             && reached.buildings_broken > 0
             && reached.buildings_repaired > 0
-            && reached.buildings_removed > 0,
+            && reached.buildings_removed > 0
+            && reached.brought_home > 0
+            && reached.put_down > 0
+            && reached.cheaper_treatments > 0,
         "the runs no longer reach everything: {reached:?}"
     );
 }

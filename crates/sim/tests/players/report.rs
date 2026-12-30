@@ -37,9 +37,12 @@ const JUDGES: [Plan; 6] = [
     Plan::EVERYTHING,
 ];
 
+/// Left out while the rules have it switched off.
+const FETCHING: &str = "Fetching a crew";
+
 /// Each choice, how often a run made it if that is counted, and how to give it up.
 type Choice = (&'static str, Option<fn(&Run) -> u32>, fn(&mut Plan));
-const CHOICES: [Choice; 5] = [
+const CHOICES: [Choice; 6] = [
     ("Paying to treat a crew", Some(|run| run.treated), |plan| {
         plan.treats = false
     }),
@@ -48,6 +51,9 @@ const CHOICES: [Choice; 5] = [
     }),
     ("Moving a shield", Some(|run| run.moved), |plan| {
         plan.moves = Move::Never
+    }),
+    (FETCHING, Some(|run| run.fetched), |plan| {
+        plan.fetches = false
     }),
     ("Repairing", None, |plan| plan.repairs = false),
     ("Sheltering", None, |plan| plan.shelter = Shelter::Never),
@@ -188,6 +194,7 @@ struct Played {
     others: Vec<(Plan, Vec<Run>)>,
     /// In the order of `NAMED_SEEDS`, and then of `PLAYERS`.
     named: Vec<Vec<Run>>,
+    fetching: bool,
 }
 
 impl Played {
@@ -218,7 +225,12 @@ impl Played {
             players,
             others,
             named: named.into(),
+            fetching: rules.fetching.is_some(),
         }
+    }
+
+    fn has(&self, choice: &str) -> bool {
+        choice != FETCHING || self.fetching
     }
 
     fn of(&self, plan: Plan) -> &[Run] {
@@ -503,6 +515,7 @@ fn ask(set: &Played) -> Vec<(&'static str, bool, String)> {
 
     let unused: Vec<String> = CHOICES
         .iter()
+        .filter(|(name, ..)| set.has(name))
         .filter(|(.., give_up)| {
             !judges(*give_up).any(|(with, without)| is_missed(set.of(with), set.of(without)))
         })
@@ -580,6 +593,9 @@ fn choices(text: &mut String, sets: &[Played]) {
     text.push_str("| Choice | Player | Times a run | Haul without it | Score without it | Survives without it | Missed |\n");
     text.push_str("| --- | --- | ---: | ---: | ---: | ---: | --- |\n");
     for (name, times, give_up) in CHOICES {
+        if !sets.iter().any(|set| set.has(name)) {
+            continue;
+        }
         for (with, without) in judges(give_up) {
             let cell = |value: &dyn Fn(&[Run], &[Run]) -> String| {
                 let one = |set: &Played| value(set.of(with), set.of(without));

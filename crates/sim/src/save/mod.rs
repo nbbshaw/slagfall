@@ -17,7 +17,7 @@ use slagfall_planet::{Region, RegionPos};
 use crate::checksum::Fnv;
 use crate::point::Point;
 use crate::sim::on_map;
-use crate::{Rules, Sim, buildings, clock, crews, falls, pad, people, salvage, shields};
+use crate::{Rules, Sim, buildings, clock, crews, falls, fetching, pad, people, salvage, shields};
 
 const FORMAT: &str = "slagfall-save";
 
@@ -110,6 +110,7 @@ impl Sim {
             salvage,
             buildings,
             people,
+            fetching,
             events: _,
         } = self;
         let mut out = Map::new();
@@ -149,6 +150,15 @@ impl Sim {
         if let Some(state) = people {
             write(&mut out, "people", people::VERSION, &rules.people, state);
         }
+        if let Some(state) = fetching {
+            write(
+                &mut out,
+                "fetching",
+                fetching::VERSION,
+                &rules.fetching,
+                state,
+            );
+        }
         with_header(&Value::Object(out).to_string(), build)
     }
 
@@ -168,6 +178,8 @@ impl Sim {
             (None, None)
         };
         let (people_rules, people) = read_if_there(&mut saved, "people", people::VERSION)?.unzip();
+        let (fetching_rules, fetching) =
+            read_if_there(&mut saved, "fetching", fetching::VERSION)?.unzip();
         if let Some(name) = saved.keys().next() {
             let why = format!("this version does not know {name}");
             return Err(LoadError::OtherVersion(why));
@@ -187,6 +199,7 @@ impl Sim {
                 salvage: salvage_rules,
                 buildings: building_rules,
                 people: people_rules,
+                fetching: fetching_rules,
             },
             region,
             region_checksum: core.region_checksum,
@@ -199,6 +212,7 @@ impl Sim {
             salvage,
             buildings,
             people,
+            fetching,
             events: Vec::new(),
         };
         sim.check_saved().map_err(LoadError::Damaged)?;
@@ -217,7 +231,8 @@ impl Sim {
         self.check_saved_falls()?;
         self.check_saved_buildings()?;
         self.check_saved_crews()?;
-        self.check_saved_people()
+        self.check_saved_people()?;
+        self.check_saved_fetching()
     }
 }
 
