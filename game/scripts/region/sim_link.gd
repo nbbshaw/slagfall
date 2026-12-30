@@ -94,22 +94,24 @@ func continue_run() -> String:
 	return ""
 
 
-## Keeps the run in the file. Once it is over, makes sure that the file is gone.
-func save() -> void:
+## Keeps the run in the file, and returns whether that worked. Once the run is over, makes
+## sure that the file is gone.
+func save() -> bool:
 	_unsaved = 0.0
 	_save_wanted = false
 	if not saves_runs or not is_running():
-		return
+		return false
 	if _over:
 		_remove_save()
-		return
+		return false
 	var problem: String = _sim.save_run(save_path)
 	if problem.is_empty():
-		return
+		return true
 	push_warning("The run was not saved: " + problem)
 	if not _save_failed:
 		_save_failed = true
 		save_failed.emit()
+	return false
 
 
 func set_paused(value: bool) -> void:
@@ -144,6 +146,12 @@ func step() -> int:
 ## A read-only picture of the region. crates/sim/FORMATS.md lists its fields.
 func snapshot() -> Dictionary:
 	return _sim.snapshot() if is_running() else {}
+
+
+## Asks the simulation something that changes nothing, such as `building_spot`, by the name
+## of its method. Returns null when nothing runs.
+func ask(question: StringName, details: Array = []) -> Variant:
+	return _sim.callv(question, details) if is_running() else null
 
 
 ## The land of the run, which never changes. crates/sim/FORMATS.md lists its fields.

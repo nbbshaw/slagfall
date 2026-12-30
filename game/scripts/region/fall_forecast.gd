@@ -1,0 +1,47 @@
+class_name FallForecast
+## Says what the next fall brings, while the simulation tells. It only does so in the trial of
+## showers and hammer falls: see "Kinds of fall" in crates/sim/FORMATS.md.
+
+const HUGE := 4
+
+
+## One or two sentences, or nothing.
+static func words(snapshot: Dictionary) -> String:
+	var fall: Dictionary = snapshot.get("next_fall", {})
+	if fall.is_empty():
+		return ""
+	var key: String = "screen.forecast." + fall.kind
+	var all := _tr_n(key, key + ".many", fall.pieces).format({"total": fall.total_size, "pieces": fall.pieces})
+	var more := ""
+	if hides_a_huge_one(snapshot):
+		more = "hidden_breaks" if _breaks_full_shield(snapshot) else "hidden"
+	elif fall.kind == "shower":
+		more = "hidden_is_down"
+	elif _has_huge(snapshot) and _breaks_full_shield(snapshot):
+		more = "huge_breaks"
+	return all if more.is_empty() else all + " " + _tr("screen.forecast." + more)
+
+
+## Whether one piece is huge, looks small, and is still to come down.
+static func hides_a_huge_one(snapshot: Dictionary) -> bool:
+	return snapshot.get("next_fall", {}).get("hidden_size", 0) > 0
+
+
+static func _has_huge(snapshot: Dictionary) -> bool:
+	var fall: Dictionary = snapshot.next_fall
+	# So much slag in so few pieces cannot do without one.
+	return (fall.total_size > (HUGE - 1) * fall.pieces
+			or snapshot.zones.any(func(zone: Dictionary) -> bool: return zone.likely_size >= HUGE))
+
+
+static func _breaks_full_shield(snapshot: Dictionary) -> bool:
+	var damage: int = HUGE * snapshot.get("damage_per_size", {}).get("shield", 0)
+	return not snapshot.shields.is_empty() and damage >= snapshot.shields[0].max_health
+
+
+static func _tr(key: String) -> String:
+	return TranslationServer.translate(key)
+
+
+static func _tr_n(key: String, many: String, count: int) -> String:
+	return TranslationServer.translate_plural(key, many, count)

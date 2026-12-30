@@ -10,18 +10,21 @@ const ROUND_TO := 5
 
 
 ## Returns {kind, id, x, y, text} for each thing, always in the same order. The words of an
-## entry are whole sentences on their own lines, the most important first.
-func list(snapshot: Dictionary, steps_per_second: int) -> Array[Dictionary]:
+## entry are whole sentences on their own lines, the most important first. The things of
+## features keep their own fields, and come before zones, because they belong to the player.
+func list(snapshot: Dictionary, steps_per_second: int, from_features: Array[Dictionary] = []) -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	if snapshot.is_empty():
 		return found
-	found.append(_entry(snapshot, "pad", 0, snapshot.pad, _pad(snapshot.pad), snapshot.pad.radius))
+	found.append(_entry(snapshot, "pad", 0, snapshot.pad, _pad(snapshot), snapshot.pad.radius))
 	for crew: Dictionary in snapshot.crews:
 		found.append(_entry(snapshot, "crew", crew.id, crew, _crew(crew, snapshot), 0))
 	for shield: Dictionary in snapshot.shields:
 		found.append(_entry(snapshot, "shield", shield.id, shield, _shield(shield, snapshot, steps_per_second), 0))
+	for thing in from_features:
+		found.append(thing.merged({"text": thing.text + "\n" + where(thing.x, thing.y, snapshot.pad)}, true))
 	for zone: Dictionary in snapshot.zones:
-		found.append(_entry(snapshot, "zone", zone.zone, zone, _zone(zone), 0))
+		found.append(_entry(snapshot, "zone", zone.zone, zone, _zone(zone, snapshot), 0))
 	for pile: Dictionary in snapshot.piles:
 		found.append(_entry(snapshot, "pile", pile.id, pile, _pile(pile, snapshot, steps_per_second), 0))
 	return found
@@ -60,8 +63,12 @@ func _entry(snapshot: Dictionary, kind: String, id: int, thing: Dictionary, word
 	return {"kind": kind, "id": id, "x": thing.x, "y": thing.y, "text": "\n".join(lines)}
 
 
-func _pad(pad: Dictionary) -> String:
-	return tr("accessibility.pad").format({"health": pad.health, "max_health": pad.max_health})
+## The pad comes first in the list, so it also says what the next fall brings.
+func _pad(snapshot: Dictionary) -> String:
+	var pad: Dictionary = snapshot.pad
+	var words := tr("accessibility.pad").format({"health": pad.health, "max_health": pad.max_health})
+	var forecast := FallForecast.words(snapshot)
+	return words if forecast.is_empty() else words + "\n" + forecast
 
 
 func _crew(crew: Dictionary, snapshot: Dictionary) -> String:
@@ -87,7 +94,10 @@ func _shield(shield: Dictionary, snapshot: Dictionary, steps_per_second: int) ->
 			"seconds": _seconds(shield.ready_at_step - snapshot.step, steps_per_second)})
 
 
-func _zone(zone: Dictionary) -> String:
+func _zone(zone: Dictionary, snapshot: Dictionary) -> String:
+	if FallForecast.hides_a_huge_one(snapshot):
+		var blast: float = float(zone.blast_radius) / zone.likely_size * snapshot.next_fall.hidden_size
+		return tr("accessibility.zone.unsure").format({"metres": roundi((zone.radius + blast) / Ground.UNITS_PER_METRE)})
 	return tr("accessibility.zone.%d" % zone.likely_size).format({
 			"metres": roundi((zone.radius + zone.blast_radius) / Ground.UNITS_PER_METRE)})
 
