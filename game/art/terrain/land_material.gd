@@ -1,0 +1,45 @@
+class_name LandMaterial
+extends ShaderMaterial
+## Draws a region's ground, for a mesh with its origin at the region's corner and
+## 1 unit to 1 metre.
+
+const SHADER := preload("res://art/terrain/land.gdshader")
+const PATTERNS := preload("res://art/terrain/patterns.png")
+## The dark and light colour of each kind of ground, in the order of the ground numbers
+## in crates/planet/src/region.rs. patterns.png holds their patterns in the same order.
+## Numbers without a colour here are drawn as dust.
+const COLOURS: Dictionary[String, Array] = {
+	"Dust": [Palette.DUST * 0.8, Palette.DUST],
+	"Rock": [Palette.ASH_DARK, Palette.ASH],
+	"OldSlag": [Palette.ASH_DARK, Palette.ASH],
+	"Glass": [Palette.ASH_DARK * 0.8, Palette.ASH_LIGHT],
+	"MoltenSlag": [Palette.ASH_DARK, Palette.SLAG_DULL * 0.6],
+	"Fungus": [Palette.ASH_DARK, Palette.HULL_DARK],
+	"Ice": [Palette.ASH * 0.85, Palette.HULL * 0.7],
+	"Ruin": [Palette.ASH_DARK, Palette.HULL_DARK * 0.9],
+}
+
+## How clearly the tile grid shows, from 0 for not at all to 1.
+var grid_strength := 1.0:
+	set(value):
+		grid_strength = value
+		set_shader_parameter("grid_strength", value)
+
+
+func _init(ground: PackedByteArray, tiles_per_side: int) -> void:
+	shader = SHADER
+	set_shader_parameter("patterns", PATTERNS)
+	set_shader_parameter("dark_colours", _colours(0))
+	set_shader_parameter("light_colours", _colours(1))
+	set_shader_parameter("grid_colour", Palette.ASH_LIGHT)
+	show_ground(ground, tiles_per_side)
+
+
+## Shows other land. Takes the generator's ground numbers, one byte for each tile, row by row.
+func show_ground(ground: PackedByteArray, tiles_per_side: int) -> void:
+	var map := Image.create_from_data(tiles_per_side, tiles_per_side, false, Image.FORMAT_R8, ground)
+	set_shader_parameter("ground_map", ImageTexture.create_from_image(map))
+
+
+func _colours(place: int) -> PackedColorArray:
+	return PackedColorArray(COLOURS.values().map(func(pair: Array) -> Color: return pair[place]))

@@ -29,8 +29,6 @@ Low-poly 3D, industrial but futuristic. The planet starts lonely and vast, then 
 
 The colours in the last four rows carry meaning, so never use them as decoration.
 
-Keep ground dark. `DANGER` needs at least 3:1 contrast with every kind of ground, measured after lighting, because landing zones can fall anywhere.
-
 Colour is never the only signal, because some of these colours look alike to colour-blind players. These are the closest pairs, and what must tell them apart:
 
 | Pair | Hard to tell apart with | Told apart by |
@@ -62,6 +60,27 @@ Slag cools in steps, and each step loses rare metal. Players must notice every d
 | 0 | `slag_heat_0.glb` | `RUST`, with no glow | None |
 
 The puffs are small, solid shapes, not see-through smoke, so they cost a phone little and also work standing still. [`SlagEffects`](../game/art/slag/slag_effects.gd) adds them.
+
+## Ground
+
+[`LandMaterial`](../game/art/terrain/land_material.gd) draws all the land of a region on one mesh, in one draw call. Give it the planet generator's ground numbers. Each kind has a pattern as well as a colour:
+
+| Number | Ground | Look |
+| --- | --- | --- |
+| 0 | Dust | `DUST` with soft wind ripples |
+| 1 | Rock | `ASH` slabs with `ASH_DARK` cracks |
+| 2 | Old slag | `ASH_DARK` crusts with `ASH` rims, and never a warm colour, because it cannot be collected |
+| 3 | Glass | Large, dark shards with thin, straight glints |
+| 4 | Molten slag | `ASH_DARK` plates with `SLAG_DULL` cracks, darkened. This is the one ground allowed a slag colour, and only in thin cracks that do not flicker |
+| 5 | Fungus | Clumps of round `HULL_DARK` caps |
+| 6 | Ice | A smooth `ASH` sheet with long, pale cracks |
+| 7 | Ruin | Square `HULL_DARK` floor plates with dark walls |
+
+Any other number is drawn as dust. Kinds 3 to 7 are not on any map yet.
+
+- To add a kind, draw its pattern in [`terrain.py`](terrain.py) and add its colours to `LandMaterial`, in the generator's order. `terrain_tests.gd` compares the two.
+- Landing zones can fall anywhere, so keep every ground dark enough for `DANGER` to have 3:1 contrast on it, measured in the game's light. Lit ground looks brighter than its palette colour. Use `ASH_LIGHT` only for thin lines and small shapes, such as rocks and crater rims, never for a large area.
+- The four rocks in `game/art/terrain/` are decoration. They stay under 1 metre tall, because taller ones hide slag and landing zones behind them. Keep them off the landing site.
 
 ## Effects
 
