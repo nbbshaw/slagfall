@@ -27,6 +27,14 @@ const RADIO: Array[String] = ["crew_ordered", "crew_arrived", "crew_finished", "
 const RADIO_PITCHES: Array[float] = [1.0, 0.86, 1.14]
 const SIZES: Array[String] = ["small", "medium", "large"]
 const PHASES: Array[String] = ["calm", "warning", "fall", "salvage"]
+## The kind of music in each phase, and the one that follows it. Calm comes back straight after
+## the fall and goes on through the next calm, so that the music does not change all the time.
+const PHASE_MUSIC: Dictionary[String, Array] = {
+	"calm": ["calm", "warning"],
+	"warning": ["warning", "fall"],
+	"fall": ["fall", "calm"],
+	"salvage": ["calm", "warning"],
+}
 ## The same sound does not start twice within this many milliseconds, which would only be louder.
 const SHORTEST_GAP := 50
 const VOICES := 20
@@ -99,8 +107,8 @@ func play_menu() -> void:
 func play_event(event: Dictionary) -> String:
 	if event.type == "phase_started":
 		mood = event.phase
-		_music.play(event.phase)
-		_music.prepare(PHASES[(PHASES.find(event.phase) + 1) % PHASES.size()])
+		_music.play(PHASE_MUSIC[mood][0])
+		_music.prepare(PHASE_MUSIC[mood][1])
 	elif event.type == "run_ended":
 		mood = event.outcome
 		_music.play("")
@@ -122,7 +130,7 @@ func play_event(event: Dictionary) -> String:
 ## Sets the music from a snapshot. Giving it the same one twice changes nothing.
 func follow(snapshot: Dictionary) -> void:
 	mood = snapshot.phase if snapshot.outcome == null else snapshot.outcome
-	_music.play(mood if mood in PHASES else "")
+	_music.play(PHASE_MUSIC[mood][0] if mood in PHASE_MUSIC else "")
 
 
 ## The sound for an event, or "" when it is meant to be silent.

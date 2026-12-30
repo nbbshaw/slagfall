@@ -210,16 +210,20 @@ godot --headless --path game --script ../art-source/audio/check_sound.gd
 
 ### Music
 
-The music is one 16-bar loop in four layers of the same length, so any of them can fade in or out at any moment.
+One whole track plays at a time, and `game/audio/run_music.gd` fades it into the next as the phase changes. There is no silence in between.
 
-| Layer | Heard |
+| Track | Heard |
 | --- | --- |
-| `calm` | Always, but quieter in danger. Silent once the run ends |
-| `pulse` | Grows through the warning, stays through the fall and salvage, and returns in a calm when the pad is badly hurt |
+| `calm_1`, `calm_2` | In the calm and the salvage |
+| `warning` | While slag is on its way |
 | `fall` | While slag comes down |
-| `salvage` | During the race for metal |
 
-Three themes play outside a run. They share one tune, and the key and tempo of the layers.
+- A calm goes on with the track of the last one, from where it stopped. When that track ends, the next one starts. To add a calm track, add `calm_3.ogg`.
+- Only the track that plays and the next one are in memory. Playing one track also costs a phone less than layers do.
+- The calm tracks were generated. `audio/prepare_track.py` cut them and set them to -20 LUFS. How each was generated is in `audio/records/`, and generated tracks need their own row in `CREDITS.csv`.
+- `warning` and `fall` are placeholders from `audio/make_music.py`. A generated track with the same name replaces each.
+
+Three themes play outside a run. They share one tune, and the key and tempo of the placeholders. The menu's music follows the other two.
 
 | Theme | Heard |
 | --- | --- |

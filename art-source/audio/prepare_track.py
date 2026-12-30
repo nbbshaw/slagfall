@@ -78,7 +78,8 @@ def main() -> None:
         over = np.abs(sides) > 0.5
         sides[over] = np.sign(sides[over]) * (0.5 + 0.39 * np.tanh((np.abs(sides[over]) - 0.5) / 0.39))
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "f32le", "-ar", str(RATE), "-ac", "2", "-i", "-",
-                    "-c:a", "libvorbis", "-q:a", "4", "-map_metadata", "-1", str(OUT / f"{options.name}.ogg")],
+                    "-c:a", "libvorbis", "-q:a", "4", "-map_metadata", "-1", "-fflags", "+bitexact",
+                    "-flags:a", "+bitexact", str(OUT / f"{options.name}.ogg")],
                    input=sides.astype("<f4").tobytes(), check=True)
     print(f"{options.name}: {len(sides) / RATE:.1f} s, {loudness(sides):.1f} LUFS, peak before rounding {peak:.2f}")
 

@@ -2,7 +2,7 @@ class_name ThemeMusic
 extends Node
 ## Plays the music outside a run: the menu's loop, and one piece each for a win and a loss.
 ##
-## `GameSound` owns one of these, and fades its own layers out while a theme plays.
+## `GameSound` owns one of these, and fades the music of a run out while a theme plays.
 
 const ENDINGS: Dictionary[String, String] = {"survived": "win", "pad_lost": "loss"}
 
