@@ -32,7 +32,7 @@ var _moments := StoryMoments.new()
 var _crew_names: Dictionary[int, String] = {}
 ## The line in each label, kept so that it can change with the language.
 var _shown: Dictionary[Label, Dictionary] = {}
-## The lines on the card, for the same reason. A crew's has the "speaker" in its blanks.
+## The lines on the card, for the same reason.
 var _on_card: Array[Dictionary] = []
 var _speaker: Node3D
 var _reply_timer := Timer.new()
@@ -131,10 +131,7 @@ func _say(moments: Array[Dictionary]) -> void:
 
 
 func _say_on_card(event: Dictionary, crew_name: String) -> void:
-	var names := []
-	if event.type == "question_asked":
-		names = _sim.snapshot().crews.map(func(crew: Dictionary) -> String: return crew.name)
-	var moments := _moments.for_card(event, crew_name, names)
+	var moments := _moments.for_card(event, crew_name)
 	if moments.is_empty():
 		return
 	var said: Array[Dictionary] = []
@@ -149,9 +146,7 @@ func _show_on_card(said: Array[Dictionary]) -> void:
 	_on_card = said
 	if on_card == null:
 		return
-	on_card.text = "\n".join(said.map(func(line: Dictionary) -> String:
-		var text := StoryLines.words(line)
-		return _with_name(line.blanks.speaker, text) if "speaker" in line.blanks else text))
+	on_card.text = "\n".join(said.map(StoryLines.words))
 	on_card.visible = not said.is_empty()
 
 

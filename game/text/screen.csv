@@ -81,6 +81,7 @@ screen.crew.awaits_treatment,screen.crew.await_treatment,{crews} is down. Choose
 screen.crew.finished.no_metal,,{crew} stopped: there is no metal left for repairs.,
 screen.crew.finished.pile_empty,,{crew} has gathered everything there.,
 screen.crew.finished.repaired,,{crew} has finished the repair.,
+screen.crew.finished.no_way_there,,{crew} stopped: nobody can walk to that shield any more.,
 screen.shield.tap_to_build,,Tap where to build the shield.,
 screen.shield.tap_to_move,,Tap where to move it. It must set up again before it works.,
 screen.shield.none_damaged,,No shield is damaged.,
@@ -99,6 +100,7 @@ screen.refused.not_enough_rare_metal,,Not enough rare metal. Gather it from slag
 screen.refused.nothing_to_repair,,Nothing to repair there.,Why an order was refused.
 screen.refused.outside_map,,That is outside the map.,Why an order was refused.
 screen.refused.run_over,,This run is over.,Why an order was refused.
+screen.refused.no_way_there,,Nobody can walk there. Cliffs or molten slag are in the way.,Why an order was refused.
 screen.refused.other,,That order could not be carried out.,Why an order was refused.
 screen.report.close,,Close,Button.
 screen.report.details,,Details,Button.
@@ -199,6 +201,7 @@ screen.map.arrived,,Arrived,Shown on the map when there is too much to flash. Ke
 screen.map.shield_placed,,Shield placed,Shown on the map when there is too much to flash. Keep it short.
 screen.map.shield_ready,,Shield ready,Shown on the map when there is too much to flash. Keep it short.
 screen.map.impact,,Impact,Shown on the map when there is too much to flash. Keep it short.
+screen.map.seeks_shelter,,Taking shelter,Rises over a crew that goes to safety by itself.
 screen.map.recovered,,Recovered,Shown on the map. Keep it short.
 screen.map.needs_treatment,,Needs treatment,Shown on the map. Keep it short.
 screen.map.cooler,,Cooler,Shown on the map. Keep it short.

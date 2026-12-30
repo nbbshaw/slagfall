@@ -49,7 +49,7 @@ keys.action.remove_building,,Remove the chosen building,
 keys.action.more,,Open or close More,More is the button with the choices for starting a run.
 keys.action.start_run,,Start a run,
 keys.action.report,,Open or close the report,
-keys.action.question,,Answer the question on the card,
+keys.action.question,,Go to the bet on the card,
 keys.action.report_up,,Move up in the report,
 keys.action.report_down,,Move down in the report,
 keys.key.space,,Space,Printed on a key.
