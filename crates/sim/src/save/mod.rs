@@ -20,8 +20,8 @@ use crate::point::Point;
 use crate::sim::on_map;
 use crate::weather::Weather;
 use crate::{
-    Rules, Sim, beacon, buildings, chains, clock, crews, falls, pad, people, questions, roads,
-    salvage, scouting, shields, weather,
+    Rules, Sim, beacon, buildings, chains, clock, crews, falls, fetching, pad, people, questions,
+    roads, salvage, scouting, shields, weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -116,6 +116,7 @@ impl Sim {
             scouting,
             buildings,
             people,
+            fetching,
             beacon,
             weather: weather_state,
             chains,
@@ -169,6 +170,15 @@ impl Sim {
         if let Some(state) = people {
             write(&mut out, "people", people::VERSION, &rules.people, state);
         }
+        if let Some(state) = fetching {
+            write(
+                &mut out,
+                "fetching",
+                fetching::VERSION,
+                &rules.fetching,
+                state,
+            );
+        }
         if let Some(beacon) = beacon {
             write(&mut out, "beacon", beacon::VERSION, &rules.beacon, beacon);
         }
@@ -221,6 +231,8 @@ impl Sim {
             (None, None)
         };
         let (people_rules, people) = read_if_there(&mut saved, "people", people::VERSION)?.unzip();
+        let (fetching_rules, fetching) =
+            read_if_there(&mut saved, "fetching", fetching::VERSION)?.unzip();
         let (beacon_rules, beacon) = read_if_there(&mut saved, "beacon", beacon::VERSION)?.unzip();
         let (question_rules, questions) = if saved.contains_key("questions") {
             read(&mut saved, "questions", questions::VERSION)?
@@ -256,6 +268,7 @@ impl Sim {
                 scouting: scouting_rules,
                 buildings: building_rules,
                 people: people_rules,
+                fetching: fetching_rules,
                 beacon: beacon_rules,
                 weather: weather_rules,
                 chains: chain_rules,
@@ -274,6 +287,7 @@ impl Sim {
             scouting,
             buildings,
             people,
+            fetching,
             beacon,
             weather,
             chains,
@@ -305,6 +319,8 @@ impl Sim {
         self.check_saved_roads()?;
         self.check_saved_crews()?;
         self.check_saved_people()?;
+        self.check_saved_fetching()?;
+        self.check_saved_scouting()?;
         self.check_saved_beacon()?;
         self.check_saved_weather()
     }

@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::beacon::{BeaconEvent, BeaconOrder, BeaconView};
 use crate::buildings::{BuildingEvent, BuildingOrder, BuildingsView};
 use crate::chains::{ChainEvent, ChainOrder, ChainsView};
+use crate::fetching::{FetchingEvent, FetchingOrder};
 use crate::people::{PeopleEvent, PersonView};
 use crate::questions::{QuestionEvent, QuestionOrder, QuestionsView};
 use crate::roads::{RoadEvent, RoadOrder, RoadsView};
@@ -56,6 +57,8 @@ pub enum Order {
     },
     #[serde(untagged)]
     Buildings(BuildingOrder),
+    #[serde(untagged)]
+    Fetching(FetchingOrder),
     #[serde(untagged)]
     Beacon(BeaconOrder),
     #[serde(untagged)]
@@ -250,6 +253,8 @@ pub enum EventKind {
     #[serde(untagged)]
     People(PeopleEvent),
     #[serde(untagged)]
+    Fetching(FetchingEvent),
+    #[serde(untagged)]
     Beacon(BeaconEvent),
     #[serde(untagged)]
     Weather(WeatherEvent),
@@ -289,6 +294,10 @@ pub enum FinishedReason {
     Repaired,
     NoMetal,
     BuildingRemoved,
+    /// The crew it went to fetch is up again.
+    NobodyToFetch,
+    /// It carried another crew to the pad.
+    BroughtHome,
     BeltRemoved,
     NoWayThere,
 }
@@ -322,6 +331,8 @@ pub enum RefusedReason {
     NoSuchBuilding,
     TileTaken,
     BadGround,
+    AlreadyHome,
+    AlreadyFetched,
     /// Slag is falling already, or calm has not come yet.
     TooLate,
     /// The feature is off in this run.
@@ -359,6 +370,8 @@ pub enum TaskKind {
     RepairPad,
     RepairShield,
     RepairBuilding,
+    Fetch,
+    Carry,
     RepairBelt,
     RepairRoad,
 }
@@ -477,6 +490,12 @@ pub struct CrewView {
     pub can_be_treated: bool,
     pub health: u32,
     pub max_health: u32,
+    /// The crew is down, and was brought home to the pad. `None` while fetching is off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub home: Option<bool>,
+    /// What treating this crew costs. `None` while fetching is off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub treatment_cost: Option<u32>,
 }
 
 /// Where a crew turns, or stops.

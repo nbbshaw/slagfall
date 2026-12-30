@@ -10,6 +10,7 @@ use crate::checksum::checksum;
 use crate::clock::Clock;
 use crate::crews::{Crew, Task, starting_crews};
 use crate::falls::Zone;
+use crate::fetching::Fetching;
 use crate::pad::Pad;
 use crate::paths::{Ways, tile_of};
 use crate::people::{Person, starting_people};
@@ -53,6 +54,8 @@ pub struct Sim {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) people: Option<Vec<Person>>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) fetching: Option<Fetching>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) beacon: Option<Beacon>,
     #[serde(skip_serializing_if = "Weather::is_empty")]
     pub(crate) weather: Weather,
@@ -81,6 +84,7 @@ impl Sim {
             shields: starting_shields(&rules, &pad),
             people: starting_people(seed, &rules, &crews),
             crews,
+            fetching: Fetching::new(&rules),
             zones: Vec::new(),
             salvage: Salvage::new(seed, &rules, &region, home.as_ref()),
             scouting: None,
@@ -169,6 +173,7 @@ impl Sim {
             Order::BuildShield { x, y } => self.build_shield(x, y),
             Order::MoveShield { shield, x, y } => self.move_shield(shield, x, y),
             Order::Buildings(ref order) => self.order_building(order),
+            Order::Fetching(ref order) => self.order_fetching(order),
             Order::Beacon(BeaconOrder::PlaceBeacon { x, y }) => self.place_beacon(x, y),
             Order::Chains(ref order) => self.order_chain(order),
             Order::Questions(ref order) => self.answer_question(order),
@@ -189,6 +194,7 @@ impl Sim {
         self.clock.step += 1;
         // The order of these is part of the rules: changing it changes results.
         self.move_crews();
+        self.carry_crews();
         self.shields_ready();
         self.buildings_ready();
         self.move_goods();

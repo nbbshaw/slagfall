@@ -8,7 +8,7 @@ use players::report::{Setup, report};
 use players::{Move, Plan, Run, play};
 use shipped::shipped_rules;
 use slagfall_planet::Region;
-use slagfall_sim::Rules;
+use slagfall_sim::{FetchingRules, Rules};
 
 const SEEDS: u64 = 100;
 
@@ -58,11 +58,20 @@ fn a_player_who_never_repairs_sometimes_survives() {
 /// The report asks what each choice is worth, so something must make that choice.
 #[test]
 fn a_player_who_does_everything_makes_every_choice() {
-    let rules = shipped_rules();
+    let mut rules = shipped_rules();
+    rules.fetching = Some(FetchingRules {
+        fetched_treatment_cost: 20,
+        carry_speed_percent: 50,
+    });
     let total = |plan: Plan| {
         let runs = (0..SEEDS).map(|seed| play(plan, seed, &rules, Region::flat()));
-        runs.fold([0; 3], |sum, run| {
-            [sum[0] + run.treated, sum[1] + run.built, sum[2] + run.moved]
+        runs.fold([0; 4], |sum, run| {
+            [
+                sum[0] + run.treated,
+                sum[1] + run.built,
+                sum[2] + run.moved,
+                sum[3] + run.fetched,
+            ]
         })
     };
     let all = Plan::EVERYTHING;
@@ -71,10 +80,11 @@ fn a_player_who_does_everything_makes_every_choice() {
         "{:?}",
         total(all)
     );
-    let (treats, builds, moves) = (false, false, Move::Never);
+    let (treats, builds, moves, fetches) = (false, false, Move::Never, false);
     assert_eq!(total(Plan { treats, ..all })[0], 0);
     assert_eq!(total(Plan { builds, ..all })[1], 0);
     assert_eq!(total(Plan { moves, ..all })[2], 0);
+    assert_eq!(total(Plan { fetches, ..all })[3], 0);
 }
 
 #[test]
