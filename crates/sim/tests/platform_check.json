@@ -1,36 +1,118 @@
 {
-  "seed": 18446744073709551557,
-  "steps": 9000,
-  "checksum": "a09efcf7e63be18a",
+  "seed": -1109,
+  "steps": 8560,
+  "checksum": "aa4607ebd4f963ce",
   "rules": {
-    "map_size": 16384,
-    "calm_seconds": 150,
-    "warning_seconds": 45,
-    "fall_seconds": 30,
-    "salvage_seconds": 60,
-    "first_fall_zones": 4,
-    "extra_zones_per_fall": 1,
-    "most_zones": 40,
-    "zone_radius": 768,
-    "largest_slag_size": 3,
-    "smaller_than_forecast_percent": 25,
-    "larger_than_forecast_percent": 25,
-    "crew_speed_per_second": 384,
-    "crews": [
-      { "x": 7680, "y": 8192 },
-      { "x": 8192, "y": 7680 },
-      { "x": 8704, "y": 8192 }
-    ]
+    "phases": {
+      "calm_seconds": 150,
+      "warning_seconds": 45,
+      "fall_seconds": 30,
+      "salvage_seconds": 60
+    },
+    "falls": {
+      "count": 3,
+      "first_zones": 4,
+      "extra_zones": 1,
+      "first_slag": 8,
+      "extra_slag": 2,
+      "largest_size": 3,
+      "zone_radius": 768,
+      "near_pad_percent": 60,
+      "near_pad_distance": 1792,
+      "surprise_percent": 50,
+      "blast_radius_per_size": 512
+    },
+    "pad": {
+      "health": 150,
+      "radius": 640,
+      "damage_per_size": 15
+    },
+    "shields": {
+      "health": 90,
+      "radius": 1024,
+      "damage_per_size": 35,
+      "setup_seconds": 15,
+      "metal_cost": 20,
+      "metal_cost_rise": 15,
+      "rare_metal_cost": 10,
+      "rare_metal_cost_rise": 5,
+      "start": [
+        {
+          "x": 0,
+          "y": 0
+        }
+      ]
+    },
+    "crews": {
+      "health": 100,
+      "speed_per_second": 384,
+      "damage_per_size": 40,
+      "heal_per_second": 2,
+      "gather_per_second": 1,
+      "repair_per_second": 2,
+      "repair_metal_per_second": 1,
+      "start": [
+        {
+          "name": "Anvil",
+          "x": -768,
+          "y": 0
+        },
+        {
+          "name": "Bellows",
+          "x": 0,
+          "y": -768
+        },
+        {
+          "name": "Crucible",
+          "x": 768,
+          "y": 0
+        }
+      ]
+    },
+    "salvage": {
+      "old_piles": 10,
+      "old_pile_metal": 40,
+      "metal_per_size": 10,
+      "rare_metal_per_size": [
+        9,
+        6,
+        3
+      ],
+      "cooling_step_seconds": 20
+    }
   },
   "commands": [
-    {"step": 0, "type": "move_crew", "crew": 1, "x": 769, "y": 16001},
-    {"step": 0, "type": "move_crew", "crew": 2, "x": 16383, "y": 0},
-    {"step": 137, "type": "move_crew", "crew": 1, "x": 13007, "y": 303},
-    {"step": 1600, "type": "move_crew", "crew": 3, "x": 1, "y": 1},
-    {"step": 1600, "type": "move_crew", "crew": 9, "x": 1, "y": 1},
-    {"step": 1999, "type": "move_crew", "crew": 3, "x": 8000, "y": 16384},
-    {"step": 2850, "type": "move_crew", "crew": 2, "x": 4345, "y": 2789},
-    {"step": 6001, "type": "move_crew", "crew": 1, "x": 777, "y": 11415},
-    {"step": 8990, "type": "move_crew", "crew": 3, "x": 10000, "y": 10000}
+    {"step":0,"type":"move_crew","crew":9,"x":1,"y":1},
+    {"step":0,"type":"move_crew","crew":1,"x":16383,"y":0},
+    {"step":137,"type":"move_crew","crew":1,"x":3001,"y":303},
+    {"step":250,"type":"gather","crew":2,"pile":2},
+    {"step":250,"type":"gather","crew":3,"pile":3},
+    {"step":400,"type":"gather","crew":1,"pile":7},
+    {"step":700,"type":"gather","crew":2,"pile":8},
+    {"step":850,"type":"gather","crew":3,"pile":6},
+    {"step":950,"type":"gather","crew":1,"pile":1},
+    {"step":1150,"type":"gather","crew":2,"pile":5},
+    {"step":1500,"type":"gather","crew":1,"pile":10},
+    {"step":1550,"type":"gather","crew":3,"pile":9},
+    {"step":1600,"type":"shelter_crew","crew":3},
+    {"step":1600,"type":"move_shield","shield":1,"x":8620,"y":8120},
+    {"step":2050,"type":"gather","crew":1,"pile":4},
+    {"step":2050,"type":"repair_shield","crew":2,"shield":1},
+    {"step":2650,"type":"repair_pad","crew":1},
+    {"step":2850,"type":"repair_shield","crew":2,"shield":1},
+    {"step":2850,"type":"gather","crew":3,"pile":12},
+    {"step":3050,"type":"gather","crew":1,"pile":13},
+    {"step":3200,"type":"gather","crew":3,"pile":9},
+    {"step":3350,"type":"gather","crew":2,"pile":11},
+    {"step":4950,"type":"repair_shield","crew":2,"shield":1},
+    {"step":4950,"type":"gather","crew":3,"pile":14},
+    {"step":5281,"type":"build_shield","x":7920,"y":8420},
+    {"step":5550,"type":"gather","crew":3,"pile":15},
+    {"step":5600,"type":"gather","crew":2,"pile":17},
+    {"step":5700,"type":"repair_pad","crew":1},
+    {"step":5900,"type":"gather","crew":3,"pile":18},
+    {"step":6100,"type":"gather","crew":1,"pile":16},
+    {"step":7700,"type":"gather","crew":2,"pile":19},
+    {"step":7700,"type":"gather","crew":3,"pile":19}
   ]
 }
