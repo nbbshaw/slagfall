@@ -30,6 +30,8 @@ var _distance := 45.0
 ## Pointers that are down, by touch index, with their last screen position.
 var _pointers: Dictionary[int, Vector2] = {}
 var _press_position := Vector2.ZERO
+## The mouse button that started the drag. Only its release ends the drag.
+var _mouse_button := MOUSE_BUTTON_NONE
 var _can_tap := false
 
 
@@ -75,12 +77,19 @@ func _process(delta: float) -> void:
 		zoom_at(get_viewport().get_visible_rect().size / 2.0, pow(KEY_ZOOM_PER_SECOND, zoom * delta))
 
 
-# Releases are read here, before the interface can take them. A drag that ends
-# over a button must still end.
+# Drags and releases are read here, before the interface can take them, so that a
+# drag keeps going over a button and still ends there. Only a press that reached the
+# map starts one.
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch and not event.pressed:
 		_release(event.index, event.position, event.canceled)
-	elif event is InputEventMouseButton and not event.pressed and not _is_emulated(event):
+	elif event is InputEventScreenDrag:
+		_drag(event.index, event.position)
+	elif _is_emulated(event):
+		return
+	elif event is InputEventMouseMotion:
+		_drag(MOUSE, event.position)
+	elif event is InputEventMouseButton and not event.pressed and event.button_index == _mouse_button:
 		_release(MOUSE, event.position, event.canceled)
 
 
@@ -90,8 +99,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventScreenTouch and event.pressed:
 		_press(event.index, event.position, true)
-	elif event is InputEventScreenDrag:
-		_drag(event.index, event.position)
 	elif event is InputEventMouseButton and event.pressed:
 		match event.button_index:
 			MOUSE_BUTTON_WHEEL_UP:
@@ -99,9 +106,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			MOUSE_BUTTON_WHEEL_DOWN:
 				zoom_at(event.position, 1.0 / WHEEL_ZOOM)
 			MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE:
-				_press(MOUSE, event.position, event.button_index == MOUSE_BUTTON_LEFT)
-	elif event is InputEventMouseMotion:
-		_drag(MOUSE, event.position)
+				if MOUSE not in _pointers:
+					_mouse_button = event.button_index
+					_press(MOUSE, event.position, _mouse_button == MOUSE_BUTTON_LEFT)
 	elif event is InputEventMagnifyGesture:
 		zoom_at(event.position, 1.0 / event.factor)
 
@@ -112,6 +119,8 @@ func _notification(what: int) -> void:
 
 
 func _press(index: int, at: Vector2, can_tap: bool) -> void:
+	# Leaving the seed box also puts away a phone's keyboard.
+	get_viewport().gui_release_focus()
 	_can_tap = can_tap and _pointers.is_empty()
 	_press_position = at
 	_pointers[index] = at

@@ -7,8 +7,13 @@ signal pause_pressed
 signal speed_pressed(speed: int)
 signal check_pressed
 
+## How long a short message stays, in seconds.
+const NOTICE_TIME := 4.0
+
 @onready var _safe_area: MarginContainer = %SafeArea
 @onready var _status: Label = %Status
+@onready var _notice: Label = %Notice
+@onready var _notice_timer: Timer = %NoticeTimer
 @onready var _checksum: Label = %Checksum
 @onready var _seed: LineEdit = %Seed
 @onready var _start: Button = %Start
@@ -24,6 +29,7 @@ func _ready() -> void:
 	for speed in _speeds:
 		_speeds[speed].pressed.connect(speed_pressed.emit.bind(speed))
 	_seed.text_submitted.connect(func(_text: String) -> void: _seed.release_focus())
+	_notice_timer.timeout.connect(_notice.hide)
 	get_window().size_changed.connect(_fit_screen)
 	_fit_screen()
 
@@ -32,13 +38,19 @@ func show_status(text: String) -> void:
 	_status.text = text
 
 
+## Answers an action that has no other visible result. Stays up while a run goes on.
+func show_notice(text: String) -> void:
+	_notice.text = text
+	_notice.show()
+	_notice_timer.start(NOTICE_TIME)
+
+
 func show_checksum(text: String) -> void:
 	_checksum.text = text
 
 
 func show_pace(running: bool, paused: bool, speed: int) -> void:
 	_start.text = "Restart" if running else "Start"
-	_pause.disabled = not running
 	_pause.text = "Resume" if running and paused else "Pause"
 	for option in _speeds:
 		_speeds[option].set_pressed_no_signal(option == speed)

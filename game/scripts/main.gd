@@ -25,13 +25,13 @@ func _ready() -> void:
 
 func _on_start_pressed(run_seed: int) -> void:
 	if not _sim.start(run_seed):
-		_hud.show_status(NO_SIM)
+		_hud.show_notice(NO_SIM)
 
 
 func _on_check_pressed() -> void:
 	var result := _sim.platform_check()
 	if result.is_empty():
-		_hud.show_status(NO_SIM)
+		_hud.show_notice(NO_SIM)
 		return
 	_sim.set_paused(true)
 	_hud.show_status("Device check. Every device must show this:")
@@ -42,7 +42,7 @@ func _on_pause_pressed() -> void:
 	if _sim.is_running():
 		_sim.set_paused(not _sim.paused)
 	else:
-		_hud.show_status("Nothing is running yet. Press Start first.")
+		_hud.show_notice("Nothing is running yet. Press Start first.")
 
 
 func _on_pace_changed(paused: bool, speed: int) -> void:
@@ -60,3 +60,5 @@ func _on_ground_tapped(point: Vector3) -> void:
 	var tile := _ground.tile_at(point)
 	if _ground.has_tile(tile):
 		_ground.mark(tile)
+	else:
+		_hud.show_notice("That is outside the map.")

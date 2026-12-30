@@ -3,6 +3,8 @@ extends SceneTree
 ## Run: godot --headless --path game --script res://scripts/tests/run_tests.gd
 
 var _failed := 0
+var _reached_end := false
+var _errors := ErrorCounter.new()
 var _main: Node3D
 var _sim: SimLink
 var _camera: MapCamera
@@ -25,7 +27,18 @@ class FakeSim:
 		return [{"type": "advanced", "step": steps}]
 
 
+## Counts script errors anywhere in the game while the tests run.
+class ErrorCounter:
+	extends Logger
+	var count := 0
+	func _log_error(_function: String, _file: String, _line: int, _code: String, _rationale: String,
+			_editor_notify: bool, error_type: int, _backtraces: Array[ScriptBacktrace]) -> void:
+		if error_type == ERROR_TYPE_SCRIPT:
+			count += 1
+
+
 func _initialize() -> void:
+	OS.add_logger(_errors)
 	# The window only accepts a size once it is running.
 	await process_frame
 	root.size = Vector2i(1280, 720)
@@ -36,25 +49,38 @@ func _initialize() -> void:
 	await process_frame
 	await process_frame
 
-	await _test_without_simulation()
-	_sim.make_sim = func() -> Object: return FakeSim.new()
-	await _test_run_controls()
-	await _test_steps_follow_time()
-	await _test_touch_camera()
-	await _test_mouse_camera()
-	await _test_touch_target_sizes()
+	var tests: Array[Callable] = [
+		_test_without_simulation,
+		_test_run_controls,
+		_test_steps_follow_time,
+		_test_touch_camera,
+		_test_mouse_camera,
+		_test_seed_box,
+		_test_touch_target_sizes,
+	]
+	for test in tests:
+		_reached_end = false
+		await test.call()
+		# A script error stops a test early without any other sign.
+		_check(_reached_end, "%s ran to its end" % test.get_method())
+	_check(_errors.count == 0, "no script errors, not %d" % _errors.count)
 
 	print("Failed checks: %d" % _failed)
 	quit(1 if _failed else 0)
 
 
 func _test_without_simulation() -> void:
+	_sim.make_sim = func() -> Object: return null
+	await _tap(_centre("%Pause"))
+	_check("Press Start" in _text("%Notice"), "Pause says why it did nothing")
 	await _tap(_centre("%Start"))
 	_check(not _sim.is_running(), "nothing runs without the library")
-	_check("not built" in _text("%Status"), "the player is told why Start did nothing")
+	_check("not built" in _text("%Notice"), "the player is told why Start did nothing")
+	_reached_end = true
 
 
 func _test_run_controls() -> void:
+	_sim.make_sim = func() -> Object: return FakeSim.new()
 	await _tap(_centre("%Start"))
 	_check(_sim.is_running() and not _sim.paused, "touching Start starts a run")
 	await _tap(_centre("%Pause"))
@@ -73,6 +99,7 @@ func _test_run_controls() -> void:
 	_check(_sim.speed == 2, "the 2 key sets 2x")
 	await _tap(_centre("%Check"))
 	_check(_text("%Checksum") == "recording", "the device check shows its checksum")
+	_reached_end = true
 
 
 func _test_steps_follow_time() -> void:
@@ -99,6 +126,7 @@ func _test_steps_follow_time() -> void:
 	_sim.event_received.disconnect(listen)
 	_sim.set_paused(true)
 	_sim.set_process(true)
+	_reached_end = true
 
 
 func _test_touch_camera() -> void:
@@ -136,15 +164,54 @@ func _test_touch_camera() -> void:
 	var place := _camera.position
 	await _slide(0, to)
 	_check(_camera.position == place, "a drag that ends over a button still ends")
+
+	await _touch(0, from, true)
+	await _slide(0, to)
+	place = _camera.position
+	await _slide(0, _centre("%Start"))
+	_check(_camera.position != place, "a drag keeps going over a button")
+	await _touch(0, _centre("%Start"), false)
+
+	_camera.look_at_ground(Vector3.ZERO)
+	_camera.zoom_at(Vector2(640, 360), 100.0)
+	await _tap(Vector2(20, 300))
+	_check("outside the map" in _text("%Notice"), "a tap outside the map is answered")
+	_camera.zoom_at(Vector2(640, 360), 0.5)
 	_camera.ground_tapped.disconnect(listen)
+	_reached_end = true
 
 
 func _test_mouse_camera() -> void:
 	var height := _camera.position.y
 	await _mouse_button(Vector2(640, 300), MOUSE_BUTTON_WHEEL_DOWN, true)
 	_check(_camera.position.y > height, "the wheel zooms out")
+
+	_camera.look_at_ground(Vector3(32, 0, 32))
+	var marker: Node3D = _main.get_node("Ground/Marker")
+	marker.hide()
+	await _mouse_button(Vector2(640, 300), MOUSE_BUTTON_LEFT, true)
+	await _mouse_button(Vector2(640, 300), MOUSE_BUTTON_WHEEL_UP, true)
+	await _mouse_button(Vector2(640, 300), MOUSE_BUTTON_WHEEL_UP, false)
+	_check(not marker.visible, "the wheel does not end a press")
+	var place := _camera.position
+	await _move_mouse(Vector2(700, 340))
+	_check(_camera.position != place, "a drag goes on after the wheel turns")
+	await _mouse_button(Vector2(700, 340), MOUSE_BUTTON_LEFT, false)
+	place = _camera.position
+	await _move_mouse(Vector2(640, 300))
+	_check(_camera.position == place, "releasing the button ends the drag")
+
 	_camera.look_at_ground(Vector3(-500, 0, 500))
 	_check(_camera.ground_at(Vector2(640, 360)).distance_to(Vector3(0, 0, 64)) < 0.1, "the view stays on the map")
+	_reached_end = true
+
+
+func _test_seed_box() -> void:
+	await _tap(_centre("%Seed"))
+	_check(_hud("%Seed").has_focus(), "touching the seed box selects it")
+	await _tap(Vector2(640, 300))
+	_check(not _hud("%Seed").has_focus(), "touching the map leaves the seed box")
+	_reached_end = true
 
 
 func _test_touch_target_sizes() -> void:
@@ -157,6 +224,7 @@ func _test_touch_target_sizes() -> void:
 			var rect := control.get_global_rect()
 			_check(rect.size.x >= 48 and rect.size.y >= 48, "%s is finger sized at %s" % [control.name, size])
 			_check(Rect2(Vector2.ZERO, size).encloses(rect), "%s is on screen at %s" % [control.name, size])
+	_reached_end = true
 
 
 func _check(ok: bool, what: String) -> void:
@@ -209,6 +277,13 @@ func _mouse_button(at: Vector2, button: MouseButton, pressed: bool) -> void:
 	event.global_position = at
 	event.button_index = button
 	event.pressed = pressed
+	await _send(event)
+
+
+func _move_mouse(to: Vector2) -> void:
+	var event := InputEventMouseMotion.new()
+	event.position = to
+	event.global_position = to
 	await _send(event)
 
 
