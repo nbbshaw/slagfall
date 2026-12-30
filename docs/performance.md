@@ -19,7 +19,11 @@ The game must stay smooth on an ordinary Android phone, without draining it. One
 
 ## Measured on a phone
 
-Build d824c23 on a Pixel 11 Pro XL with Android 17, on 30 December 2026: one run of all six falls, 23 minutes. The generated land, finished models and effects were not in this build. The phone was charging, so battery use is unknown.
+All of this is from one Pixel 11 Pro XL with Android 17, on 30 December 2026.
+
+### A whole run
+
+Build d824c23: one run of all six falls, 23 minutes. The generated land, finished models and effects were not in this build. The phone was charging, so battery use is unknown.
 
 | What | Result | Target |
 | --- | --- | --- |
@@ -32,7 +36,51 @@ Build d824c23 on a Pixel 11 Pro XL with Android 17, on 30 December 2026: one run
 | Memory | 552 MB after starting, 503 MB at the end of the run | Met, with little room |
 | Heat | No warning from Android. The battery went from 30.7 to 33.8 °C in 10 minutes and ended at 31.2 °C | |
 | Menu shows after a cold start | 2.1 to 2.8 seconds, measured once | Met |
-| Processor use | 44 to 55% of one core playing, 44% paused | **Paused: missed** |
+| Processor use | 44 to 55% of one core playing, 44% paused | Paused: missed, fixed since |
+
+### Pausing
+
+Build b6e6fa5, which draws 15 frames a second from 1.5 seconds after the last touch while nothing moves. Not charging, about 30 seconds each.
+
+| What | Processor use, of one core | Frames a second |
+| --- | --- | --- |
+| Playing, warning and fall | 65% | 60 |
+| Playing, music on | 65% | 60 |
+| Playing, music off | 63% | 60 |
+| Paused | 32% | 15 |
+| Paused with "More" open | 31% | 15 |
+
+Paused is 49% of playing, so the target is only just met. One reading is too little to say what music costs.
+
+### Generated land, finished models and the globe
+
+Build 9e09264, made only for timing, from [pull request 103](https://github.com/nbbshaw/slagfall/pull/103). The region screen stood still on a paused run, with 12 or 13 piles, for 20 seconds each. Nothing fell and the camera did not move.
+
+| Region screen | Frames over 33 ms | Triangles | Draw calls | Memory |
+| --- | --- | --- | --- | --- |
+| Land and models off | 0 of 1,223 | 10,068 | 57 | 599 MB |
+| Land on | 0 of 2,379 | 21,854 | 61 | 599 MB |
+| Land and models on | **12 of 1,184** | 23,808 | 59 | **615 MB** |
+
+Do not compare these three by frame time. The build had no frame limit, so frames waited for the 120 Hz screen and took either 8.3 or 16.7 ms, and the phone changes its clock speed as it goes. The middle frame of each fits 60 frames a second.
+
+| Planet | Result |
+| --- | --- |
+| Making a globe, any size | 35 to 41 ms, slowest 60 ms |
+| Making a region with its scenery | 108 to 132 ms, slowest 151 ms |
+| Land ready during the zoom | after 117 to 184 ms. The camera can wait for 720 ms |
+| Globe standing still | 13 of 1,182 frames over 33 ms, 92,670 triangles, 18 draw calls, 559 MB |
+| First zoom | **one frame of 1,006 ms** |
+| The other 11 zooms | slowest frame 34 ms |
+
+What Android says the memory was used for, in MB:
+
+| | Empty screen | Region screen, land and models on |
+| --- | --- | --- |
+| Program memory (native heap) | 142 | 243 |
+| Graphics memory | 229 | 302 |
+| Code | 60 | 61 |
+| Everything | 448 | 615 |
 
 ## Measured on a computer
 
@@ -40,7 +88,7 @@ Measured on 30 December 2026 on a Linux computer without a graphics card, so the
 
 | What | Result |
 | --- | --- |
-| Android download | 36 MB, most of it Godot |
+| Android download | 41 MB, most of it Godot |
 | One step with 3 crews | about 0.1 ms |
 | One step with 100 crews | about 1 ms. Half is copying the snapshot into Godot, most of the rest is updating the map |
 | Fall loop, first warning | 59 draw calls, 8,400 triangles |
@@ -52,8 +100,11 @@ Measured on 30 December 2026 on a Linux computer without a graphics card, so the
 ## What this means
 
 - **The fall loop is light enough for a fast phone.** Nothing here should delay the first playtest. A cheaper phone still has to be tried.
-- **Pausing should save power, and does not.** The game draws just as many frames while nothing moves. Drawing fewer while paused should fix it.
-- **Memory is close to the target before the land and models are switched on.** Nobody knows yet what fills it. Find out before adding much more.
+- **Generated land is light enough to switch on.** It added no slow frames and no memory. When to do it is a design choice.
+- **Keep the finished models off for now.** They were just over the limit for slow frames and for memory, in one short reading. Time them again, with a fall.
+- **The first zoom freezes for a second.** Shaders being prepared are the likely cause. Prepare them before the zoom.
+- **Pausing now halves the processor use**, with nothing to spare. Anything that keeps working during a pause will miss the target.
+- **Three quarters of the memory is there before anything is drawn.** On a computer, an empty Godot project uses about as much as this game does at that point, so most of it is probably the engine and the graphics driver. The game's own share is the 168 MB on top, and that is what to watch.
 - **Limit the walker to about 10 on screen.** A crowd needs a model of 500 triangles or fewer, drawn in one call with `MultiMesh`. From the usual distance a walker is about a dozen pixels tall, so most of its triangles are smaller than a pixel.
 - **Hundreds of colonists need a lighter snapshot.** Its cost grows with every crew, and all of it lands in one frame. Solve this in milestone 3, not before.
 

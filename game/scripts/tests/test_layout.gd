@@ -4,6 +4,7 @@ extends "screen_test.gd"
 
 func test_touch_target_sizes() -> void:
 	_new_paused_run()
+	_fill_setup()
 	# A small phone held upright, then sideways.
 	for size: Vector2i in [Vector2i(360, 640), Vector2i(640, 360)]:
 		tree.root.size = size
@@ -34,6 +35,7 @@ func _check_controls_fit(when: String) -> void:
 ## A phone with a camera at one edge and rounded corners: nothing lies under either.
 func test_clear_of_cameras_and_corners() -> void:
 	_new_paused_run()
+	_fill_setup()
 	var area: SafeArea = hud.get_node("SafeArea")
 	var was_clear := area.clear_part
 	area.on_phone = true

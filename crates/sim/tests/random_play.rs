@@ -120,6 +120,7 @@ struct Reached {
     shields_built: usize,
     treatments_paid: u32,
     free_returns: u32,
+    blasts_taken: u32,
 }
 
 /// Random orders lose the shipped rules early and poor. These let a run last, and pay for
@@ -135,6 +136,7 @@ fn easier(mut rules: Rules) -> Rules {
     rules.shields.metal_cost_rise = 10;
     rules.shields.rare_metal_cost = 10;
     rules.shields.rare_metal_cost_rise = 5;
+    rules.shields.blast_damage_per_size = Some(15);
     rules
 }
 
@@ -158,6 +160,17 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
         assert!(
             told || is.health >= was.health && (was.health > 0 || is.health == 0),
             "seed {seed}, step {step}: a crew was hurt or brought back without an event: {is:?}"
+        );
+    }
+    for (was, is) in before.shields.iter().zip(&after.shields) {
+        let told = events.iter().any(|event| {
+            matches!(event.kind, EventKind::ShieldHeld { shield, .. }
+                | EventKind::ShieldFailed { shield, .. }
+                | EventKind::ShieldTookBlast { shield, .. } if shield == is.id)
+        });
+        assert!(
+            told || is.health >= was.health,
+            "seed {seed}, step {step}: a shield lost health without an event: {is:?}"
         );
     }
     let all_down = after.crews.iter().all(|crew| crew.health == 0);
@@ -219,6 +232,7 @@ fn count(events: &[Event], rules: &Rules, reached: &mut Reached) {
                 assert_eq!(rare_metal_paid, rules.crews.treatment_cost);
                 reached.treatments_paid += 1;
             }
+            EventKind::ShieldTookBlast { .. } => reached.blasts_taken += 1,
             EventKind::RunEnded { outcome, .. } => match outcome {
                 Outcome::Survived => reached.survived += 1,
                 Outcome::PadLost => reached.pads_lost += 1,
@@ -312,7 +326,8 @@ fn random_orders_never_break_a_run() {
             && reached.pads_lost > 0
             && reached.shields_built > 0
             && reached.treatments_paid > 0
-            && reached.free_returns > 0,
+            && reached.free_returns > 0
+            && reached.blasts_taken > 0,
         "the runs no longer reach everything: {reached:?}"
     );
 }

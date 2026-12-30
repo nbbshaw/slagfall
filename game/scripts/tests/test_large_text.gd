@@ -8,6 +8,7 @@ const REPORT := "The pad lost 30 health to medium slag: no shield reached that f
 
 func test_everything_can_be_reached() -> void:
 	_new_paused_run()
+	_fill_setup()
 	for factor: float in [1.0, 1.3, 2.0]:
 		TextSize.apply(tree, factor)
 		for size in PHONES:
@@ -35,6 +36,25 @@ func test_everything_can_be_reached() -> void:
 			await _settle()
 			await _check_buttons("the map list, " + when)
 			hud.targets.close()
+	TextSize.apply(tree, 1.0)
+
+
+## Each automatic pause says why, and all of that can be read.
+func test_pause_messages_fit() -> void:
+	_new_paused_run()
+	TextSize.apply(tree, 2.0)
+	for size in PHONES:
+		tree.root.size = size
+		for key: String in ["accessibility.paused.warning", "accessibility.paused.report", "screen.warning"]:
+			hud.report.hide()
+			if key.ends_with("report"):
+				hud.report.show_report("Fall 1: 2 losses", REPORT.repeat(4), false)
+			hud.notice.show_notice(tr(key))
+			await _settle()
+			var safe := (screen.find_child("SafeArea", true, false) as Control).get_global_rect()
+			var rect := _control("NoticePanel").get_global_rect()
+			_check(safe.encloses(rect), "%s fits at 200%% text at %s, top at %d" % [key, size, rect.position.y])
+	hud.notice.hide()
 	TextSize.apply(tree, 1.0)
 
 

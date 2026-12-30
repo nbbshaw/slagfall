@@ -106,6 +106,7 @@ The full list of accessibility rules is in [docs/accessibility.md](../docs/acces
 
 - **Flashes:** no more than 3 bright flashes in any one second across the whole screen, at every game speed. When the limit is reached, play the effect without its flash. Ask `FlashLimit.allow()` before every large flash, and never flash in `SLAG_DULL`, because the limit for saturated red is stricter.
 - **Reduced motion:** every effect has a version that gives the same information without flicker, shake, spreading rings or moving stripes.
+- **Huge slag:** size 4 is larger, but not brighter. The width of its ring and thin streak and the height of its crater stop growing at size 3, because five huge landings close together, seen from the closest zoom, would come near the flash limit.
 - **Nothing lingers:** smoke from an impact is gone within 2 seconds. A crater or the glow of the metal shows what lasts.
 - Prefer a few small, solid, low-poly chunks and sparks to large, soft smoke. Use unlit materials. Do not use particle lights, shadows or effects that read the screen behind them.
 
@@ -183,17 +184,23 @@ godot --headless --path game --script ../art-source/audio/check_sound.gd
 
 ### Places
 
-`audio/make_places.py` makes the background loops, and `game/audio/place_sound.gd` plays them from the snapshot. They are quieter than the music and have their own bus, `Places`.
+`audio/make_places.py` makes the background sounds, and `game/audio/place_sound.gd` plays them from the snapshot. The music leads, so they stay at least 15 dB under it. They have their own bus, `Places`.
 
-| Loop | Heard |
+| Sound | Heard |
 | --- | --- |
-| `wind_open` | Everywhere, all the time |
-| `wind_canyon` | Instead of the open wind, as `enclosed` goes from 0 to 1. Nothing sets it until the game draws canyons |
-| `pad_hum` | At the pad, when the camera is close |
-| `pad_hum_hurt` | Instead of the hum, while the pad has a third of its health or less |
-| `work_gather`, `work_repair` | Where a crew is at work, when the camera is close. Silent while paused |
+| `wind_*` | Everywhere, all the time. Each kind of land has its own, chosen with `PlaceSound.land`. It stays `open` until the game draws the planet's land |
+| `pad_hum`, `pad_hum_hurt` | At the pad. It is hurt with a third of its health or less |
+| `work_gather`, `work_repair` | Where a crew is at work. Silent while paused |
+| `shield_hum` | At a shield that protects now. Silence means that it does not |
+| `slag_hot` | At slag that still holds rare metal, quieter at each step of heat |
 
-- A loop holds only steady sound. Separate hits belong to events in `game_sound.gd`, or the two sound like a mistake.
+- Everything but the wind gets louder as the camera comes closer. Only the closest few of each kind play.
+- Each sound has several versions, and the game picks between them. The wind and the pad also change slowly to another version every minute or so. To add a version, add a line to `LOOPS`.
+- Never fill a place with steady noise, because players hear it as static. Build it from things they can recognise, such as gusts that whistle, insects, bubbles, embers and engines. The script stops if a sound is too much like static.
+- Steady notes are D or A, which fit all of the music. Tunes belong to the music. A shield follows the notes of `shield_ready` instead.
+- The loops of work sites have no separate hits. Those belong to events in `game_sound.gd`, or the two sound like a mistake.
+- Leave out lone sounds that nothing on screen explains, such as a far-off creak, a drip or a ping. Players hear them as random noise.
+- Keep the wind a little lonely. Warmth belongs to the pad and to crews.
 - After a change, import the project and run `godot --headless --path game --script ../art-source/audio/check_places.gd`.
 
 ### Music

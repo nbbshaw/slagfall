@@ -36,6 +36,11 @@ func cover(on: bool) -> void:
 		_last.grab_focus()
 
 
+## Lets Main draw fewer frames, because nothing here moves by itself.
+func is_still() -> bool:
+	return true
+
+
 func _open_credits() -> void:
 	_last = _credits_button
 	cover(true)

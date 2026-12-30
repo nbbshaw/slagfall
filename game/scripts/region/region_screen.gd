@@ -33,9 +33,11 @@ func _ready() -> void:
 	_camera.bounds = Rect2(Vector2.ZERO, _ground.size_in_metres())
 	_camera.look_at_ground(_ground.position)
 	_camera.ground_tapped.connect(_on_ground_tapped)
+	_camera.let_go.connect(_orders.clear)
 	_hud.setup.start_pressed.connect(_on_start_pressed)
+	_hud.setup.continue_pressed.connect(continue_saved_run)
 	_hud.setup.check_pressed.connect(_on_check_pressed)
-	_hud.setup.restart_asked.connect(func() -> void: _hud.notice.show_notice(tr("screen.setup.end_run_notice")))
+	_hud.setup.restart_asked.connect(_on_restart_asked)
 	_hud.setup.copy_log_pressed.connect(_on_copy_log_pressed)
 	_hud.setup.settings_pressed.connect(settings_wanted.emit)
 	_hud.setup.menu_pressed.connect(_on_menu_pressed)
@@ -57,6 +59,7 @@ func _ready() -> void:
 	_orders.command_given.connect(_on_command_given)
 	_orders.choice_changed.connect(_on_choice_changed)
 	_orders.notice_wanted.connect(_hud.notice.show_notice)
+	_orders.notice_outdated.connect(_hud.notice.take_back)
 	_play_log.watch(_sim, _camera)
 	_story.opening = _hud.status.story_opening
 	_story.above_report = _hud.report.story_above
@@ -68,8 +71,9 @@ func _ready() -> void:
 	_sim.advanced.connect(_on_advanced)
 	_sim.frame_passed.connect(_region.draw)
 	_sim.event_received.connect(_on_event)
+	_sim.save_failed.connect(func() -> void: _hud.notice.show_notice(tr("screen.save.failed")))
 	_hud.show_pace(false, true, _sim.speed)
-	_hud.status.show_status(tr("screen.start.begin"))
+	look_for_save()
 	_sound.play_menu()
 	# With a menu, Android's back button goes there instead of closing the game.
 	get_tree().quit_on_go_back = not Main.with_menu
@@ -93,6 +97,28 @@ func cover(on: bool) -> void:
 		_resume = not _sim.paused
 	if _resume:
 		_sim.set_paused(on)
+
+
+## Offers to go on with the saved run, or says why that is not possible.
+func look_for_save() -> void:
+	var problem := _sim.check_save()
+	_hud.setup.offer_continue(problem.is_empty())
+	if not _sim.is_running():
+		# This line stays, unlike a notice, so that nobody is left wondering where their run went.
+		_hud.status.show_status(tr({"": "screen.start.or_continue", "no_save": "screen.start.begin"}
+				.get(problem, "screen.save." + problem)))
+
+
+## Goes on with the saved run. The setup panel uses it, and any screen that offers the same.
+func continue_saved_run() -> void:
+	if not _sim.continue_run().is_empty():
+		# The file changed since it was checked. This says what is wrong with it now.
+		look_for_save()
+
+
+## Lets Main draw fewer frames while the run is paused, over, or not started.
+func is_still() -> bool:
+	return _sim.paused
 
 
 ## Goes to the menu, but asks first when that would end a run.
@@ -120,13 +146,19 @@ func _on_start_pressed(run_seed: int) -> void:
 		_hud.notice.show_notice(problem)
 
 
+func _on_restart_asked() -> void:
+	_hud.notice.show_notice(tr("screen.setup.end_run_notice" if _sim.is_running() else "screen.save.start_replaces"))
+
+
 func _on_play_again_pressed() -> void:
 	_play_log.note_play_again()
 	_hud.setup.press_start()
 
 
-func _on_started(_run_seed: int) -> void:
+func _on_started(run_seed: int) -> void:
 	_run_over = false
+	_hud.setup.offer_continue(false)
+	_awaiting.clear()
 	_hud.setup.ends_run = true
 	_report.start_run()
 	_ground.unmark()
@@ -142,6 +174,11 @@ func _on_started(_run_seed: int) -> void:
 	_places.set_paused(_sim.paused)
 	_orders.clear()
 	_hud.show_new_run()
+	if _sim.was_continued:
+		var now := _sim.snapshot()
+		_report.continue_run(now.fall, now.phase)
+		_hud.setup.show_seed(run_seed)
+	_hud.notice.show_notice(tr("screen.start.give_order" if _sim.waits_for_order else "screen.save.continued"))
 
 
 func _on_check_pressed() -> void:
@@ -174,7 +211,7 @@ func _on_pause_pressed() -> void:
 
 
 func _on_pace_changed(paused: bool, speed: int) -> void:
-	_hud.show_pace(_sim.is_running(), paused, speed)
+	_hud.show_pace(_sim.is_running(), paused, speed, _sim.waits_for_order)
 	if _run_over:
 		_hud.notice.hold(false)
 	_places.set_paused(paused)
@@ -188,6 +225,9 @@ func _on_advanced(step: int) -> void:
 
 
 func _show_step(step: int) -> void:
+	if _sim.waits_for_order:
+		_hud.status.show_status(tr("screen.start.give_order"))
+		return
 	_hud.status.show_status(tr("screen.step.paused" if _sim.paused else "screen.step.running").format(
 			{"step": step, "checksum": _sim.checksum()}))
 
@@ -238,10 +278,17 @@ func _on_phase_started(event: Dictionary) -> void:
 		"warning":
 			_report.start_fall(event.fall)
 			_hud.report.hide()
-			_hud.notice.show_notice(tr("screen.warning"))
+			if AccessOptions.pause_at_warning:
+				_sim.set_paused(true)
+				_hud.notice.show_notice(tr("accessibility.paused.warning"))
+			else:
+				_hud.notice.show_notice(tr("screen.warning"))
 		"salvage":
 			_hud.report.show_report(_report.title(), _report.text(), false)
 			_hud.targets.show_message(_report.title())
+			if AccessOptions.pause_at_report:
+				_sim.set_paused(true)
+				_hud.notice.show_notice(tr("accessibility.paused.report"))
 
 
 func _on_run_ended(event: Dictionary) -> void:
@@ -292,3 +339,9 @@ func _refusal(reason: String) -> String:
 		text = tr("screen.refused.other")
 	var why := _orders.why_refused(reason)
 	return text if why.is_empty() else why
+
+
+## Called by the screen switcher, when another screen says how this one should begin.
+func open_with(details: Dictionary) -> void:
+	if details.get("continue", false):
+		continue_saved_run()

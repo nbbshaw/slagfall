@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 pub use rules::{ShieldRules, ShieldStart};
 
+use crate::falls::Zone;
 use crate::pad::Pad;
 use crate::point::Point;
 use crate::save::{ensure, is_on_map};
@@ -15,7 +16,7 @@ use crate::sim::{Sim, on_map};
 use crate::{Cover, EventKind, RefusedReason, Rules, STEPS_PER_SECOND, ShieldView};
 
 /// Raise this when what a save holds of this feature changes shape.
-pub(crate) const VERSION: u32 = 1;
+pub(crate) const VERSION: u32 = 2;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -30,6 +31,15 @@ impl Shield {
     pub(crate) fn protects(&self, step: u32, radius: i32, at: Point) -> bool {
         self.health > 0 && step >= self.ready_on_step && self.at.within(radius, at)
     }
+}
+
+/// What one piece of slag has done to shields so far.
+#[derive(Default)]
+pub(crate) struct Toll {
+    /// The shields it broke, and where they stand.
+    pub(crate) broken: Vec<(u32, Point)>,
+    /// The shields that took its blast.
+    paid: Vec<u32>,
 }
 
 /// The shields that stand from the start, ready.
@@ -137,21 +147,52 @@ impl Sim {
             .min_by_key(|&index| Reverse(self.shields[index].health))
     }
 
-    /// The shield that protects this place, or else why none does and which one should have.
-    /// `broken` is a shield that this same slag just broke.
-    pub(crate) fn cover(
-        &self,
+    /// The shield that keeps the blast of this slag from this place, or else why none does and
+    /// which one should have. In the trial, a shield pays for that once for each piece, and then
+    /// saves everything it covers from that piece before another shield has to pay. One left
+    /// with nothing breaks, and then the next shield there has to stop it.
+    pub(crate) fn stop_blast(
+        &mut self,
+        zone: &Zone,
         at: Point,
-        broken: Option<(u32, Point)>,
+        toll: &mut Toll,
     ) -> Result<u32, (Cover, Option<u32>)> {
-        if let Some(index) = self.shield_over(at) {
-            return Ok(self.shields[index].id);
-        }
         let radius = self.rules.shields.radius;
-        if let Some((id, middle)) = broken
-            && middle.within(radius, at)
-        {
-            return Err((Cover::Failed, Some(id)));
+        let has_paid = |shield: &&Shield| {
+            toll.paid.contains(&shield.id) && shield.protects(self.clock.step, radius, at)
+        };
+        if let Some(shield) = self.shields.iter().find(has_paid) {
+            return Ok(shield.id);
+        }
+        while let Some(index) = self.shield_over(at) {
+            let shield = &mut self.shields[index];
+            let id = shield.id;
+            let Some(cost) = self.rules.shields.blast_damage_per_size else {
+                return Ok(id);
+            };
+            toll.paid.push(id);
+            let damage = (zone.size * cost).min(shield.health);
+            shield.health -= damage;
+            let (health, Point { x, y }) = (shield.health, shield.at);
+            if health == 0 {
+                toll.broken.push((id, shield.at));
+            }
+            self.say(EventKind::ShieldTookBlast {
+                shield: id,
+                zone: zone.id,
+                x,
+                y,
+                size: zone.size,
+                damage,
+                health,
+            });
+            if health > 0 {
+                return Ok(id);
+            }
+        }
+        let mut broken = toll.broken.iter();
+        if let Some((id, _)) = broken.find(|(_, middle)| middle.within(radius, at)) {
+            return Err((Cover::Failed, Some(*id)));
         }
         let mut here = self
             .shields

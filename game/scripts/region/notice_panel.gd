@@ -19,6 +19,9 @@ func _ready() -> void:
 	_timer.timeout.connect(hide)
 	add_to_group(TextSize.GROUP)
 	get_viewport().size_changed.connect(fit_text)
+	# The lines of a text are counted a moment after its width changes, for example when a phone
+	# turns. Without this the panel would keep its old height and reach off the screen.
+	_text.minimum_size_changed.connect(reset_size, CONNECT_DEFERRED)
 	fit_text()
 
 
@@ -38,6 +41,17 @@ func show_notice(text: String) -> void:
 	fit_text()
 	_timer.start(SHOW_TIME)
 	message_shown.emit(text)
+
+
+## Takes a message away, unless another one has already taken its place.
+func take_back(text: String) -> void:
+	if _text.text == text:
+		hide()
+
+
+## Whether a screen reader says each message as it comes.
+func read_out(on: bool) -> void:
+	_text.accessibility_live = AccessibilityServer.LIVE_POLITE if on else AccessibilityServer.LIVE_OFF
 
 
 ## Keeps a message up, however long that takes, for example while the game is paused.

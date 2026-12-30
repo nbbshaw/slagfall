@@ -21,7 +21,7 @@ The examples are JSON. In Godot, the bridge (`crates/bridge/`) turns each messag
 The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`, `pad`, `shields`, `crews` and `salvage`.
 
 - **Shields** protect whatever is inside their radius. Slag that comes down on a working shield damages it and burns up, leaving no metal. If the hit is as much as the shield has left, it breaks and the slag lands at full size. A broken shield protects nothing until a crew repairs it. A shield that was built or moved protects nothing until it is set up.
-- **Slag that lands** hurts every exposed crew within its blast, and the pad if the blast reaches it, unless a working shield covers them.
+- **Slag that lands** hurts every exposed crew within its blast, and the pad if the blast reaches it, unless a working shield covers them. The shield loses nothing by that, unless `blast_damage_per_size` is in `shields.json`. That is a trial, and off for now. With it, a shield that keeps a blast from something loses that much for each size, once for each piece of slag. It then saves everything else it covers from that piece before another shield has to pay. If that is all it has left, it breaks and lets the blast through, unless another shield covers the same place.
 - **Crews** are safe only while sheltering at the pad. Being near the pad is not enough. A crew with no health left is down and refuses orders. During any calm, rare metal pays to bring it back to the pad at once, healed. Until then it stays down. If every crew is down during calm and there is not enough to treat one, the first comes back free at once. That also happens when building a shield uses up the metal. A sheltering crew heals slowly.
 - **Fallen slag** holds ordinary and rare metal. As it cools it drops through steps of heat, 3, 2, 1 and then 0 for cold. At each drop, rare metal above what that step allows is lost, and cold slag has none. Crews gather rare metal first.
 - **Metal** pays for repairs. Metal and rare metal pay for shields, and each new shield costs more than the last.
@@ -78,6 +78,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 {"step":1970,"type":"pad_saved","shield":1,"zone":3,"x":8320,"y":8320,"size":2}
 {"step":2015,"type":"shield_held","shield":1,"zone":2,"x":8586,"y":8090,"size":2,"damage":60,"health":30}
 {"step":2170,"type":"slag_cooled","pile":11,"x":9748,"y":8574,"heat":2,"rare_metal":12,"rare_metal_lost":6}
+{"step":448,"type":"shield_took_blast","shield":1,"zone":2,"x":8000,"y":8500,"size":2,"damage":30,"health":60}
 {"step":2261,"type":"shield_repaired","shield":1,"crew":2,"x":8620,"y":8120,"health":32}
 {"step":4867,"type":"crew_hurt","crew":1,"zone":3,"x":9072,"y":10384,"size":3,"damage":100,"health":0,"cover":"none","shield":null}
 {"step":4867,"type":"crew_saved","crew":2,"reason":"shield","shield":1,"zone":3,"x":9143,"y":8331,"size":3}
@@ -99,10 +100,11 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | `shield_ready` | A shield finished setting up and now protects. A broken shield sends none, because it protects nothing until a crew repairs it. |
 | `shield_held` | A shield stopped a piece of slag. There is no `slag_landed` for it. `x` and `y` are where it hit. |
 | `shield_failed` | A piece of slag broke a shield. `slag_landed` for the same `zone` follows. |
+| `shield_took_blast` | Only in the trial. Slag landed beside a shield, which kept its blast from the pad or a crew and lost `damage`. `slag_landed` for the same `zone` comes first, because the slag is on the ground and leaves metal. If `health` is 0, the shield broke and let the blast through. `x` and `y` are the middle of the shield, not the impact. |
 | `shield_repaired` | Once a second while a crew repairs a shield. |
 | `pad_damaged`, `crew_hurt` | `zone` and `size` say which slag did it. `cover` says why nothing stopped it, and `shield` is the id of the shield that should have, or `null`. `x` and `y` are the pad or the crew, not the impact. |
-| `pad_saved` | Slag landed near enough to do harm, but `shield` covered the pad. The shield takes no damage. `x` and `y` are the pad. |
-| `crew_saved` | Slag landed near enough to hurt a crew, but the crew was safe. `reason` is `shelter` when it was sheltering, or `shield` when a shield covered it. `shield` is that shield, which takes no damage, or `null`. `x` and `y` are the crew. |
+| `pad_saved` | Slag landed near enough to do harm, but `shield` covered the pad. What that cost the shield, if anything, is in `shield_took_blast`. `x` and `y` are the pad. |
+| `crew_saved` | Slag landed near enough to hurt a crew, but the crew was safe. `reason` is `shelter` when it was sheltering, or `shield` when a shield covered it. `shield` is that shield, or `null`. `x` and `y` are the crew. |
 | `pad_repaired` | Once a second while a crew repairs the pad. |
 | `crew_ordered` | A crew accepted an order. `x` and `y` are where it is going. |
 | `crew_arrived` | A crew reached the place it was sent. With `"task":"shelter"` it is now safe. |
@@ -122,7 +124,7 @@ Reasons for `order_refused`: `wrong_step`, `run_over`, `outside_map`, `no_such_c
 A read-only picture for drawing. It never holds what the player should not know, such as where slag will really land. This example shows one crew, zone and pile of several.
 
 ```json
-{"seed":"-2453","step":2100,"map_size":16384,"phase":"fall","fall":1,"last_fall":3,"phase_ends_at_step":2250,"outcome":null,"metal":315,"rare_metal":0,"rare_metal_gathered":0,"shield_metal_cost":20,"shield_rare_metal_cost":10,"treatment_cost":5,"repair_metal_per_second":1,"repair_health_per_second":2,"damage_per_size":{"pad":15,"shield":30,"crew":50},"pad":{"x":8320,"y":8320,"radius":640,"health":150,"max_health":150},"shields":[{"id":1,"x":8620,"y":8120,"radius":1024,"health":30,"max_health":90,"ready_at_step":1750}],"crews":[{"id":1,"name":"Anvil","x":13580,"y":11606,"target_x":13580,"target_y":11606,"task":"gather","can_be_treated":false,"health":100,"max_health":100}],"zones":[{"zone":1,"x":8815,"y":9526,"radius":768,"likely_size":3,"blast_radius":1536}],"piles":[{"id":12,"x":7649,"y":4118,"size":1,"metal":10,"rare_metal":9,"heat":3,"heat_percent":95,"cools_at_step":2267,"rare_metal_after_cooling":6}]}
+{"seed":"-2453","step":2100,"map_size":16384,"phase":"fall","fall":1,"last_fall":3,"phase_ends_at_step":2250,"outcome":null,"metal":315,"rare_metal":0,"rare_metal_gathered":0,"shield_metal_cost":20,"shield_rare_metal_cost":10,"treatment_cost":5,"repair_metal_per_second":1,"repair_health_per_second":2,"damage_per_size":{"pad":15,"shield":30,"crew":50,"shield_by_blast":0},"pad":{"x":8320,"y":8320,"radius":640,"health":150,"max_health":150},"shields":[{"id":1,"x":8620,"y":8120,"radius":1024,"health":30,"max_health":90,"ready_at_step":1750}],"crews":[{"id":1,"name":"Anvil","x":13580,"y":11606,"target_x":13580,"target_y":11606,"task":"gather","can_be_treated":false,"health":100,"max_health":100}],"zones":[{"zone":1,"x":8815,"y":9526,"radius":768,"likely_size":3,"blast_radius":1536}],"piles":[{"id":12,"x":7649,"y":4118,"size":1,"metal":10,"rare_metal":9,"heat":3,"heat_percent":95,"cools_at_step":2267,"rare_metal_after_cooling":6}]}
 ```
 
 - `seed` is a signed 64-bit number, the same one Godot passed in. It is text because some JSON readers round large numbers. The simulation and Planet use the same 64 bits as an unsigned number.
@@ -130,7 +132,7 @@ A read-only picture for drawing. It never holds what the player should not know,
 - `shield_metal_cost` and `shield_rare_metal_cost` are the price of the next shield.
 - `treatment_cost` is the price of `treat_crew`. A crew's `can_be_treated` says when that order is allowed, if there is enough rare metal.
 - `repair_metal_per_second` is what a crew at work on a repair uses each second, and `repair_health_per_second` is what that second gives back.
-- `damage_per_size` is the harm done by slag of size 1. Multiply it by the size, for example to show whether a shield would hold.
+- `damage_per_size` is the harm done by slag of size 1. Multiply it by the size, for example to show whether a shield would hold. `shield_by_blast` is what a shield loses for keeping a blast from what it covers, and 0 while the trial is off.
 - A shield works when it has health and `step` has reached `ready_at_step`.
 - A crew's `task` is `idle`, `move`, `shelter`, `gather`, `repair_pad` or `repair_shield`. It is there when its position equals its target.
 - `zones` holds slag that has not come down yet. Each has the same fields as `zone_forecast`.
@@ -172,6 +174,6 @@ Adding a type or a field to events or the snapshot is safe, so readers must igno
 
 ## Checking that platforms agree
 
-`platform_check()` plays the recorded runs in `tests/` on flat land. Each has a checksum of one generated region, every event and the state after every step, as 16 hexadecimal digits. It returns the checksum of `platform_check.json`, the fall loop, which has every type of command and event at least once. If another recording goes wrong, it names that one instead. Every platform must return the same text.
+`platform_check()` plays the recorded runs in `tests/` on flat land. Each has a checksum of one generated region, every event and the state after every step, as 16 hexadecimal digits. It returns the checksum of `platform_check.json`, the fall loop, which has every type of command and event that the game uses. The others each cover a rule that is off in the fall loop. If another recording goes wrong, it names that one instead. Every platform must return the same text.
 
 Recordings hold their own rules, so tuning `game/data/` does not change them. When a change to the rules in Rust or to the generated land is meant to change the result, run `cargo run -p slagfall-sim --example update_recordings`, which also updates the examples here, and say so in the pull request.

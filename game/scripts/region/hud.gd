@@ -11,7 +11,6 @@ signal setup_opened
 
 ## The panels at the top always keep room for a finger.
 const LEAST_TOP := 48.0
-const SPEED_ACTIONS: Dictionary[StringName, int] = {&"speed_1": 1, &"speed_2": 2, &"speed_4": 4}
 
 @onready var status: StatusPanel = %StatusPanel
 @onready var notice: NoticePanel = %NoticePanel
@@ -36,7 +35,10 @@ func _ready() -> void:
 	pace.more_toggled.connect(_show_setup)
 	orders.cancel_pressed.connect(cancel_pressed.emit)
 	_open_list.pressed.connect(targets.open)
+	# The settings hide this while they are open, and may have changed what it offers.
+	visibility_changed.connect(_offer_list)
 	targets.visibility_changed.connect(_share_screen)
+	targets.visibility_changed.connect(_choose_reader)
 	targets.resized.connect(_share_screen)
 	targets.closed.connect(_leave_list)
 	pace.open_more(true)
@@ -63,24 +65,13 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	orders.show_snapshot(snapshot)
 	targets.show_snapshot(snapshot, steps_per_second)
 	targets.show_phase(status.phase_text())
-	_open_list.visible = AccessOptions.wants_map_list()
+	_offer_list()
 
 
-func show_pace(running: bool, paused: bool, speed: int) -> void:
+func show_pace(running: bool, paused: bool, speed: int, waiting := false) -> void:
 	notice.hold(running and paused)
 	setup.show_running(running)
-	pace.show_pace(running and paused, speed)
-
-
-func _unhandled_key_input(event: InputEvent) -> void:
-	if event.is_action_pressed(&"cancel"):
-		cancel_pressed.emit()
-	elif event.is_action_pressed(&"pause"):
-		pause_pressed.emit()
-	else:
-		for action in SPEED_ACTIONS:
-			if event.is_action_pressed(action):
-				speed_pressed.emit(SPEED_ACTIONS[action])
+	pace.show_pace(running and paused, speed, waiting)
 
 
 ## The panels at the top get the height that the buttons leave, and scroll if they need more.
@@ -98,6 +89,18 @@ func _share_height() -> void:
 	_top.limit = maxf(left - gaps * _rows.get_theme_constant(&"separation"), LEAST_TOP)
 
 
+## The parts of the screen where panels hide the map. Messages do not count, because they go.
+func covered_parts() -> Array[Rect2]:
+	var parts: Array[Rect2] = []
+	for panel: Control in [status, report]:
+		if panel.is_visible_in_tree():
+			parts.append(panel.get_global_rect().intersection(_top.get_global_rect()))
+	for panel: Control in [_order_scroll, _controls, targets]:
+		if panel.is_visible_in_tree():
+			parts.append(panel.get_global_rect())
+	return parts
+
+
 ## Setting up a run takes the place of giving orders, so that both fit on a phone.
 func _show_setup(on: bool) -> void:
 	setup.visible = on
@@ -106,9 +109,20 @@ func _show_setup(on: bool) -> void:
 		setup_opened.emit()
 
 
+func _offer_list() -> void:
+	_open_list.visible = _running and AccessOptions.wants_map_list()
+
+
 ## On a small screen, the list takes the place of everything else.
 func _share_screen() -> void:
 	_rows.visible = not (targets.visible and targets.covers_screen())
+
+
+## Screen readers say messages and reports as they come. The open list says them itself, so
+## these stay quiet meanwhile.
+func _choose_reader() -> void:
+	notice.read_out(not targets.visible)
+	report.read_out(not targets.visible)
 
 
 ## Gives someone with a screen reader a place on the screen again. For others, a button with

@@ -72,7 +72,7 @@ func test_report() -> void:
 	_sim.event_received.emit({"type": "run_ended", "step": 4, "outcome": "pad_lost", "fall": 3, "rare_metal": 4,
 			"rare_metal_gathered": 13})
 	var end := _text("ReportText")
-	_check("4 rare metal, of 13" in end, "the end shows the score")
+	_check("score is the rare metal you kept: 4, of 13" in end, "the end shows the score")
 	_check("Fall 1 took 30 health from the pad: no shield reached that far." in end, "the end remembers earlier falls")
 	_check("Fall 2" not in end, "it leaves out a fall that did not hurt the pad")
 	_check("Fall 3 took 50 health from the pad: the shield there was already broken, and no shield reached that far."
@@ -84,7 +84,7 @@ func test_report() -> void:
 	_check("over" in _text("Notice"), "Pause after the end says why it does nothing")
 	await tree.process_frame
 	await _tap(_centre("ReportButton"))
-	_check(not _control("ReportPanel").visible and not _sim.paused, "Play again starts a new run")
+	_check(not _control("ReportPanel").visible and _sim.waits_for_order, "Play again starts a new run")
 	_sim.event_received.emit({"type": "run_ended", "step": 4, "outcome": "survived", "fall": 6, "rare_metal": 4,
 			"rare_metal_gathered": 13})
 	_check("never hurt" in _text("ReportText"), "a new run forgets the last one's losses")
@@ -123,3 +123,19 @@ func test_report_grows_with_its_words() -> void:
 	for frame in 4:
 		await tree.process_frame
 	_check(scroll.size.y < 60, "and a short one takes little room")
+
+
+func test_report_of_blasts_on_shields() -> void:
+	_new_paused_run()
+	_sim.event_received.emit({"type": "phase_started", "step": 1, "phase": "warning", "fall": 1, "ends_at_step": 9})
+	var event := {"type": "shield_took_blast", "step": 1, "shield": 1, "zone": 1, "x": 0, "y": 0, "size": 1,
+			"damage": 15, "health": 30}
+	_sim.event_received.emit(event)
+	event = event.merged({"zone": 2, "size": 2, "damage": 30, "health": 0}, true)
+	_sim.event_received.emit(event)
+	_sim.event_received.emit({"type": "phase_started", "step": 3, "phase": "salvage", "fall": 1, "ends_at_step": 9})
+	var report := _text("ReportText")
+	_check("Shields lost 45 health to slag that landed beside them." in report, "it says what blasts cost the shields")
+	_check("A shield broke when medium slag landed beside it." in report, "it says why a shield broke")
+	_check("1 loss" in _text("ReportTitle"), "a broken shield is a loss, and a cost is not")
+	_check(not "stopped" in report, "slag that landed was not stopped")

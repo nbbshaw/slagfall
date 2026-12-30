@@ -1,150 +1,250 @@
 class_name PlaceSound
 extends Node3D
-## Plays the steady background of places: the wind, the pad's hum and crews at work.
+## Plays the background of places: the wind, the pad, crews at work, shields and hot slag.
 ##
 ## Call `clear` when a run starts, give it every snapshot with `follow`, and tell it about a
-## pause with `set_paused`. It decides nothing, and the game plays the same without it.
+## pause with `set_paused`. Set `land` to the kind of land in view. It decides nothing, and the
+## game plays the same without it.
+##
+## Each sound has several versions. A loop picks one, and long ones drift to another over time.
 
 const PLACES_BUS := &"Places"
+const FOLDER := "res://audio/places/"
+## Every kind of land that has a wind of its own.
+const LANDS: Array[String] = ["open", "canyon", "glass", "sea", "fungus", "ice", "ruin"]
 ## The sound of each crew task that is done in one place.
 const WORK: Dictionary[String, String] = {
 	"gather": "work_gather",
 	"repair_pad": "work_repair",
 	"repair_shield": "work_repair",
 }
-## Work sites that sound at once. More would only be a louder blur, and work for the phone.
-const MOST_SITES := 6
+## Loops of one kind that sound at once: the closest to the camera. More would only be a louder
+## blur, and work for the phone.
+const MOST_OF_A_KIND := 4
+## A loop that is playing keeps its place until another is this much closer, so that two at the
+## same distance do not take turns.
+const KEEP := 0.8
 ## Crews' machines differ a little, so that two at the same job do not sound like one.
 const WORK_PITCHES: Array[float] = [1.0, 0.93, 1.07]
-## Pads and work sites are at full volume this close to the camera, in metres, and quieter
+## How loud slag is at each step of heat, as a share of its full power. Cold slag is silent.
+const HEAT_LEVELS: Array[float] = [0.0, 0.15, 0.4, 1.0]
+## Places on the map are at full volume this close to the camera, in metres, and quieter
 ## further out. From the normal distance of 180 they are faint, and zooming in brings them up.
 const NEAR := 60.0
 ## Beyond this they stop, which saves work on a phone.
 const FAR := 450.0
 const FADE_SECONDS := 1.5
+## The wind and the pad change to another version after a time between these, this slowly.
+const SHORTEST_STAY := 45.0
+const LONGEST_STAY := 90.0
+const DRIFT_SECONDS := 8.0
 
-## How far the place in view lies between rock walls, from 0 for open land to 1 for a canyon.
-## The map is flat for now, so nothing sets it yet.
-var enclosed := 0.0:
+
+class Loop:
+	var player: Node
+	var sound: String
+	var version: int
+	## How loud it is, and how loud it is heading to be, as a share of its full power. Two
+	## different sounds keep the same loudness while one's share goes to the other.
+	var level := 0.0
+	var target := 1.0
+	var fade := FADE_SECONDS
+	## Seconds until it changes to another version.
+	var stay := INF
+
+
+## The kind of land in view, one of LANDS. The region screen draws flat land for now, so
+## nothing sets it yet.
+var land := "open":
 	set(value):
-		enclosed = clampf(value, 0.0, 1.0)
-		# Two different noises keep the same loudness when their squares add up to 1.
-		_targets.wind_open = sqrt(1.0 - enclosed)
-		_targets.wind_canyon = sqrt(enclosed)
+		assert(value in LANDS)
+		land = value
+		if "wind" in _loops:
+			_play("wind", "wind_" + land)
 
-## Every loop that is playing: "wind_open", "pad_hum" and so on, and "work_gather 2" for crew 2.
-var _loops: Dictionary[String, Node] = {}
-## How loud each loop is, and how loud it is heading to be, from 0 to 1.
-var _levels: Dictionary[String, float] = {}
-var _targets: Dictionary[String, float] = {"wind_open": 1.0, "wind_canyon": 0.0}
-var _working: Array[String] = []
+## What is playing: "wind", "pad_hum", "work_gather 2" for crew 2, "slag_hot 7" for pile 7.
+var _loops: Dictionary[String, Loop] = {}
+## Loops that have been replaced or have ended, and are fading out.
+var _leaving: Array[Loop] = []
 var _paused := false
+
+## How many versions each sound has. Counted once, because a phone reads folders slowly.
+static var _versions: Dictionary[String, int] = {}
 
 
 func _ready() -> void:
 	GameSound._add_bus(PLACES_BUS, null)
+	_count_versions()
 
 
 ## Forgets the last run's pad and crews. The wind starts, or blows on.
 func clear() -> void:
-	for loop: String in _loops.keys():
-		if not loop.begins_with("wind"):
-			_remove(loop)
-	_working.clear()
+	for key: String in _loops.keys():
+		if key != "wind":
+			_loops[key].player.queue_free()
+			_loops.erase(key)
 	_paused = false
-	for wind: String in ["wind_open", "wind_canyon"]:
-		if wind not in _loops:
-			_add(wind, AudioStreamPlayer.new(), wind)
+	if "wind" not in _loops:
+		_play("wind", "wind_" + land)
 
 
 ## Sets the sounds from a snapshot. Giving it the same one twice changes nothing.
 func follow(snapshot: Dictionary) -> void:
-	_follow_pad(snapshot.pad)
-	_working.clear()
+	# The place and the level of everything that should be heard now, by its key.
+	var places: Dictionary[String, Vector3] = {}
+	var levels: Dictionary[String, float] = {}
+	if snapshot.pad.health > 0:
+		# The music turns tense at the same moment.
+		var pad := "pad_hum_hurt" if snapshot.pad.health * 3 <= snapshot.pad.max_health else "pad_hum"
+		places[pad] = Ground.to_world(snapshot.pad.x, snapshot.pad.y)
 	if snapshot.outcome == null:
-		for crew: Dictionary in snapshot.crews:
-			_follow_crew(crew)
-	_aim_work()
+		_add_closest(places, snapshot.crews.filter(_is_working), func(crew: Dictionary) -> String:
+			return "%s %d" % [WORK[crew.task], crew.id])
+	# Silence tells players that a shield does not protect.
+	_add_closest(places, snapshot.shields.filter(func(shield: Dictionary) -> bool:
+		return shield.health > 0 and snapshot.step >= shield.ready_at_step), func(shield: Dictionary) -> String:
+			return "shield_hum %d" % shield.id)
+	var hot := _add_closest(places, snapshot.piles.filter(func(pile: Dictionary) -> bool:
+		return pile.heat > 0), func(pile: Dictionary) -> String:
+			return "slag_hot %d" % pile.id)
+	for pile: Dictionary in hot:
+		levels["slag_hot %d" % pile.id] = HEAT_LEVELS[clampi(pile.heat, 0, 3)]
+
+	for key: String in _loops.keys():
+		if key != "wind" and key not in places:
+			_leave(key, FADE_SECONDS)
+	for key in places:
+		if key not in _loops:
+			var number := int(key.get_slice(" ", 1))
+			var pitch := WORK_PITCHES[(number - 1) % WORK_PITCHES.size()] if key.begins_with("work") else 1.0
+			_play(key, key.get_slice(" ", 0), pitch)
+		_loops[key].player.position = places[key]
+		_loops[key].target = levels.get(key, 1.0)
+	_quiet_work()
 
 
-## Crews stop while the game is paused, so their work goes quiet. The wind and the pad go on.
+## Crews stop while the game is paused, so their work goes quiet. Everything else goes on.
 func set_paused(paused: bool) -> void:
 	_paused = paused
-	_aim_work()
+	_quiet_work()
 
 
 ## How loud a loop is heading to be, from 0 to 1. 0 when it is not playing.
-func target(loop: String) -> float:
-	return _targets.get(loop, 0.0)
+func target(key: String) -> float:
+	return _loops[key].target if key in _loops else 0.0
 
 
-func _follow_pad(pad: Dictionary) -> void:
-	for loop: String in ["pad_hum", "pad_hum_hurt"]:
-		if loop not in _loops:
-			_add_at(loop, loop, Ground.to_world(pad.x, pad.y), 1.0)
-	# The music turns tense at the same moment. A lost pad is silent.
-	var hurt: bool = pad.health * 3 <= pad.max_health
-	_targets.pad_hum = 0.0 if hurt else 1.0
-	_targets.pad_hum_hurt = 1.0 if hurt and pad.health > 0 else 0.0
+static func _is_working(crew: Dictionary) -> bool:
+	return crew.task in WORK and crew.x == crew.target_x and crew.y == crew.target_y
 
 
-func _follow_crew(crew: Dictionary) -> void:
-	var there: bool = crew.x == crew.target_x and crew.y == crew.target_y
-	if crew.task not in WORK or not there or _working.size() >= MOST_SITES:
-		return
-	# The name holds the job, so a crew that changes jobs fades from one sound to the other.
-	var site := "%s %d" % [WORK[crew.task], crew.id]
-	var at := Ground.to_world(crew.x, crew.y)
-	if site in _loops:
-		_loops[site].position = at
-	else:
-		_add_at(site, WORK[crew.task], at, WORK_PITCHES[(int(crew.id) - 1) % WORK_PITCHES.size()])
-	_working.append(site)
+func _quiet_work() -> void:
+	for key in _loops:
+		if key.begins_with("work"):
+			_loops[key].target = 0.0 if _paused else 1.0
 
 
-func _aim_work() -> void:
-	for loop in _loops:
-		if loop.begins_with("work"):
-			_targets[loop] = 1.0 if loop in _working and not _paused else 0.0
+## Adds the few things closest to the camera, and returns them.
+func _add_closest(places: Dictionary[String, Vector3], things: Array, name_of: Callable) -> Array:
+	var camera := get_viewport().get_camera_3d()
+	var ranked := []
+	for thing: Dictionary in things:
+		var at := Ground.to_world(thing.x, thing.y)
+		var distance := at.distance_to(camera.global_position) if camera != null else 0.0
+		if distance > FAR:
+			continue
+		var key: String = name_of.call(thing)
+		ranked.append([distance * KEEP if key in _loops else distance, key, at, thing])
+	ranked.sort_custom(func(one: Array, other: Array) -> bool: return one[0] < other[0])
+	var chosen := ranked.slice(0, MOST_OF_A_KIND)
+	for entry: Array in chosen:
+		places[entry[1]] = entry[2]
+	return chosen.map(func(entry: Array) -> Dictionary: return entry[3])
 
 
 func _process(delta: float) -> void:
-	for loop: String in _loops.keys():
-		_levels[loop] = move_toward(_levels[loop], _targets[loop], delta / FADE_SECONDS)
-		_loops[loop].volume_linear = _levels[loop]
-		# A silent loop still costs a phone work, unless it is paused.
-		_loops[loop].stream_paused = _levels[loop] == 0.0
-		if loop.begins_with("work") and _levels[loop] == 0.0 and loop not in _working:
-			_remove(loop)
+	# First, so that a loop that starts to leave below does so in step with the one that replaces it.
+	for loop: Loop in _leaving.duplicate():
+		_fade(loop, delta)
+		if loop.level == 0.0:
+			loop.player.queue_free()
+			_leaving.erase(loop)
+	for key: String in _loops.keys():
+		var loop := _loops[key]
+		_fade(loop, delta)
+		loop.stay -= delta
+		if loop.stay <= 0.0:
+			_play(key, loop.sound, 1.0, DRIFT_SECONDS)
 
 
-func _add_at(loop: String, sound: String, at: Vector3, pitch: float) -> void:
+func _fade(loop: Loop, delta: float) -> void:
+	loop.level = move_toward(loop.level, loop.target, delta / loop.fade)
+	loop.player.volume_linear = sqrt(loop.level)
+	# A silent loop still costs a phone work, unless it is paused.
+	loop.player.stream_paused = loop.level == 0.0
+
+
+## Starts a loop under a key. What played there before fades out as the new one fades in.
+func _play(key: String, sound: String, pitch := 1.0, fade := FADE_SECONDS) -> void:
+	var loop := Loop.new()
+	loop.sound = sound
+	loop.fade = fade
+	var last := 0
+	var is_wind := key == "wind"
+	var is_pad := key.begins_with("pad")
+	loop.player = AudioStreamPlayer.new() if is_wind else _new_place(pitch)
+	if key in _loops:
+		if _loops[key].sound == sound:
+			last = _loops[key].version
+		if not is_wind:
+			loop.player.position = _loops[key].player.position
+		_leave(key, fade)
+	loop.version = _other_version(sound, last)
+	if is_wind or is_pad:
+		loop.stay = randf_range(SHORTEST_STAY, LONGEST_STAY)
+	var stream: AudioStreamOggVorbis = load("%s%s_%d.ogg" % [FOLDER, sound, loop.version])
+	stream.loop = true
+	loop.player.stream = stream
+	loop.player.bus = PLACES_BUS
+	loop.player.volume_linear = 0.0
+	add_child(loop.player)
+	# From a random moment, so that two of the same do not run in step.
+	loop.player.play(randf() * stream.get_length())
+	_loops[key] = loop
+
+
+func _leave(key: String, fade: float) -> void:
+	var loop := _loops[key]
+	loop.target = 0.0
+	loop.fade = fade
+	_loops.erase(key)
+	_leaving.append(loop)
+
+
+func _new_place(pitch: float) -> AudioStreamPlayer3D:
 	var player := AudioStreamPlayer3D.new()
-	player.position = at
 	player.pitch_scale = pitch
 	player.unit_size = NEAR
 	player.max_distance = FAR
 	player.max_db = 0.0
 	player.panning_strength = 0.6
 	player.attenuation_filter_db = 0.0
-	_add(loop, player, sound)
+	return player
 
 
-## Starts a loop in silence, at a random moment, so that two of the same do not run in step.
-func _add(loop: String, player: Node, sound: String) -> void:
-	var stream: AudioStreamOggVorbis = load("res://audio/places/%s.ogg" % sound)
-	stream.loop = true
-	player.stream = stream
-	player.bus = PLACES_BUS
-	player.volume_linear = 0.0
-	add_child(player)
-	player.play(randf() * stream.get_length())
-	_loops[loop] = player
-	_levels[loop] = 0.0
+## A random version of a sound, but not the one that played last.
+static func _other_version(sound: String, last: int) -> int:
+	var count := _versions[sound]
+	if last == 0:
+		return randi_range(1, count)
+	return (last - 1 + randi_range(1, count - 1)) % count + 1
 
 
-func _remove(loop: String) -> void:
-	_loops[loop].queue_free()
-	_loops.erase(loop)
-	_levels.erase(loop)
-	_targets.erase(loop)
+static func _count_versions() -> void:
+	if not _versions.is_empty():
+		return
+	# ResourceLoader also lists them in an exported game, where the .ogg files are gone.
+	for file in ResourceLoader.list_directory(FOLDER):
+		if file.get_extension() == "ogg":
+			var sound := file.get_basename().rstrip("0123456789").trim_suffix("_")
+			_versions[sound] = _versions.get(sound, 0) + 1
