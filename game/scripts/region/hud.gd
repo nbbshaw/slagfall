@@ -19,6 +19,11 @@ const SPEED_ACTIONS: Dictionary[StringName, int] = {&"speed_1": 1, &"speed_2": 2
 
 var _running := false
 
+@onready var _rows: Container = $SafeArea/Rows
+@onready var _top: FitScroll = %TopScroll
+@onready var _order_scroll: FitScroll = %OrderScroll
+@onready var _controls: Control = %Controls
+
 
 func _ready() -> void:
 	pace.pause_pressed.connect(pause_pressed.emit)
@@ -26,6 +31,13 @@ func _ready() -> void:
 	pace.more_toggled.connect(_show_setup)
 	orders.cancel_pressed.connect(cancel_pressed.emit)
 	pace.open_more(true)
+	for part: Control in [_order_scroll, _controls]:
+		part.minimum_size_changed.connect(_share_height)
+		part.visibility_changed.connect(_share_height)
+	get_viewport().size_changed.connect(_share_height)
+	status.notice_changed.connect(_show_newest)
+	report.visibility_changed.connect(func() -> void: _show_newest(report))
+	_share_height()
 
 
 ## Clears away the last run and the choices for starting one.
@@ -57,6 +69,24 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		for action in SPEED_ACTIONS:
 			if event.is_action_pressed(action):
 				speed_pressed.emit(SPEED_ACTIONS[action])
+
+
+## With large text the panels at the top can be taller than their space. What just came
+## is scrolled into view, and an open report comes back once a message goes.
+func _show_newest(part: Control) -> void:
+	_top.reveal(part if part.visible else report)
+
+
+## The panels at the top get the height that the buttons leave, and scroll if they need more.
+func _share_height() -> void:
+	if not is_inside_tree():
+		return
+	var left := SafeArea.room(_rows).y - _controls.get_combined_minimum_size().y
+	var gaps := 2
+	if _order_scroll.visible:
+		left -= _order_scroll.get_combined_minimum_size().y
+		gaps += 1
+	_top.limit = maxf(left - gaps * _rows.get_theme_constant(&"separation"), 48.0)
 
 
 ## Setting up a run takes the place of giving orders, so that both fit on a phone.

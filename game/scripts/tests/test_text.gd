@@ -4,14 +4,20 @@ extends "screen_test.gd"
 
 func test_every_text_exists() -> void:
 	var known: Array[String] = []
-	var table := FileAccess.open("res://text/screen.csv", FileAccess.READ)
-	table.get_csv_line()
-	while not table.eof_reached():
-		var row := table.get_csv_line()
-		if row.size() > 2:
-			known.append_array([row[0], row[1]])
-	_check(known.size() > 100, "the text file can be read")
-	var wanted := RegEx.create_from_string("\"(screen\\.[a-z0-9_.%]+)")
+	var starts: Array[String] = []
+	for file in DirAccess.get_files_at("res://text"):
+		# The story's own tests check its lines.
+		if file.get_extension() != "csv" or file == "voices.csv":
+			continue
+		starts.append(file.get_basename())
+		var table := FileAccess.open("res://text/" + file, FileAccess.READ)
+		table.get_csv_line()
+		while not table.eof_reached():
+			var row := table.get_csv_line()
+			if row.size() > 2:
+				known.append_array([row[0], row[1]])
+	_check("screen" in starts and known.size() > 100, "the text files can be read")
+	var wanted := RegEx.create_from_string("\"((?:%s)\\.[a-z0-9_.%%]+)" % "|".join(starts))
 	for path in _files("res://scripts") + _files("res://scenes"):
 		if "/tests/" in path:
 			continue

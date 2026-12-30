@@ -7,6 +7,8 @@ func test_plain_shapes() -> void:
 	_new_paused_run()
 	_check(view._crews[1]._model == null and view._crews[1]._figure != null, "a crew is a plain shape")
 	_check(view._pad.get_child(0) is MeshInstance3D, "the pad is a plain shape")
+	for path: String in [CrewModel.STANDING, CrewModel.DOWN, RegionView.PAD_MODEL]:
+		_check(not ResourceLoader.has_cached(path), path + " takes no memory while it is not drawn")
 
 
 func test_models() -> void:

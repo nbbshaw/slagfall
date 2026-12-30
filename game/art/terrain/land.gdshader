@@ -13,7 +13,8 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = mix(land_look(metres), grid_colour, land_grid(metres));
+	vec3 colour = with_shelter(land_look(metres), metres);
+	ALBEDO = mix(colour, grid_colour, land_grid(metres));
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 }

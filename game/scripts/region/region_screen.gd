@@ -16,6 +16,8 @@ extends Node3D
 var _report := FallReport.new()
 var _crew_names := {}
 var _run_over := false
+## Whether the run goes on once nothing covers the screen.
+var _resume := false
 ## Names of the crews that wait for treatment as calm begins.
 var _awaiting: Array[String] = []
 
@@ -57,6 +59,17 @@ func _ready() -> void:
 	_sound.play_menu()
 
 
+## Stops the run and every control while something lies on top, such as the settings.
+func cover(on: bool) -> void:
+	_hud.visible = not on
+	for part: Node in [_hud, _camera]:
+		part.process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
+	if on:
+		_resume = not _sim.paused
+	if _resume:
+		_sim.set_paused(on)
+
+
 func _on_start_pressed(run_seed: int) -> void:
 	var problem := _sim.start(run_seed)
 	if not problem.is_empty():
@@ -75,6 +88,8 @@ func _on_started(_run_seed: int) -> void:
 	_ground.resize(_sim.snapshot().map_size)
 	_camera.bounds = Rect2(Vector2.ZERO, _ground.size_in_metres())
 	var pad: Dictionary = _sim.snapshot().pad
+	if Looks.land:
+		_ground.show_land(RegionLand.new(_sim.region(), Vector2i(pad.x, pad.y)))
 	_camera.go_to(Ground.to_world(pad.x, pad.y))
 	_region.clear()
 	_sound.clear()
