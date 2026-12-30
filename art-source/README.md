@@ -63,6 +63,8 @@ The puffs are small, solid shapes, not see-through smoke, so they cost a phone l
 
 ## Effects
 
+The full list of accessibility rules is in [docs/accessibility.md](../docs/accessibility.md).
+
 - **Flashes:** no more than 3 bright flashes in any one second across the whole screen, at every game speed. When the limit is reached, play the effect without its flash. Ask `FlashLimit.allow()` before every large flash, and never flash in `SLAG_DULL`, because the limit for saturated red is stricter.
 - **Reduced motion:** every effect has a version that gives the same information without flicker, shake, spreading rings or moving stripes.
 - **Nothing lingers:** smoke from an impact is gone within 2 seconds. A crater or the glow of the metal shows what lasts.
