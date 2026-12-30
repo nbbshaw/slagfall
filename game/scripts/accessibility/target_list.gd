@@ -105,7 +105,7 @@ func show_message(text: String) -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if visible and event.is_action_pressed(&"cancel"):
+	if visible and event.is_action_pressed(&"cancel") and not KeyBindings.presses_button(get_viewport(), event):
 		close()
 		get_viewport().set_input_as_handled()
 
