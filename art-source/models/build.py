@@ -16,8 +16,9 @@ import argparse
 import bpy
 
 import defences
+import slag
 
-GROUPS = [defences]
+GROUPS = [defences, slag]
 
 
 def main() -> None:

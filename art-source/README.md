@@ -163,6 +163,10 @@ Slagfall's own buildings and devices are built in Blender by the scripts in [`mo
 3. Run `python3 art-source/models/build.py <name>`. Add `--blend file.blend` to open the result in Blender. The game reads only the `.glb` files, so bring any change back into the script.
 4. Import the project in Godot, and look at the model with [`preview.gd`](models/preview.gd), at the closest and the farthest zoom, in colour and in grey. A player must know it by its outline alone.
 
+Every model shares one material, [`model.tres`](../game/art/surface/model.tres). It takes the colour from the palette, and [`surface.png`](../game/art/surface/surface.png) lays joints, bumps, dirt and chipped paint over it. [`surface.py`](models/surface.py) draws that sheet. The kit also saves how much light reaches each corner, which edges are worn, and how much soot is on it. Colours with a meaning, lamps and hot slag stay plain, so that they always look the same.
+
+In the `.import` file of a new model, set `import_script/path` to `res://art/surface/import_model.gd`, which gives it that material, and `meshes/generate_lods` to `false`, because Godot's simpler versions lose lamps and limbs.
+
 The kit stops when a model has more triangles than its limit, or uses a colour with a meaning without saying so. A model that can be destroyed also gets a version whose name ends in `_broken`.
 
 ## Icons
