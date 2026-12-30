@@ -1,0 +1,16 @@
+name: Idea
+description: Suggest a feature or a change
+labels: [idea]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What is the idea?
+    validations:
+      required: true
+  - type: textarea
+    id: decision
+    attributes:
+      label: What decision does it give the player, and how does the planet answer?
+    validations:
+      required: true

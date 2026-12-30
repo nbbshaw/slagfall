@@ -1,2 +1,28 @@
-# slagfall
+# Slagfall
+
 A free, open source colony game about taking a hostile planet one region at a time, while molten slag rains from a shattered moon.
+
+You are the elected governor. Scout a region, clear it, secure it against the falls, and settle people there. The slag is the main danger and the most valuable resource. Every run generates a new planet.
+
+**Status:** just started. There is nothing to play yet. See the [roadmap](ROADMAP.md).
+
+## What it is built with
+
+- [Godot 4.8](https://godotengine.org/download/archive/4.8-stable/), with GDScript for the interface and game flow
+- Rust for the simulation and planet generation
+- Planned for iOS, Android, Linux, macOS and Windows, on ARM and x86 for the three desktop systems
+
+## Getting started
+
+Install Godot 4.8 and [Rust](https://rustup.rs), then:
+
+```sh
+cargo test --workspace     # simulation and planet code
+godot --path game --editor # open the game project
+```
+
+[CONTRIBUTING.md](CONTRIBUTING.md) covers how to make a change, and [docs/layout.md](docs/layout.md) says what each folder is for.
+
+## Licence
+
+Code is under the [Mozilla Public License 2.0](LICENSE). Art, sound and fonts keep their own free licences, listed file by file in [game/CREDITS.csv](game/CREDITS.csv).

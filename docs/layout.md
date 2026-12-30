@@ -1,0 +1,24 @@
+# Folder layout
+
+Each folder has one owning area. The owning lead decides how it is organised inside, and other areas ask before changing it.
+
+| Folder | Area | What goes there |
+| --- | --- | --- |
+| `crates/sim/` | Simulation | The rules of the game in Rust: falls, colonies, squads, saves |
+| `game/data/` | Simulation | Buildings, units and events as data files |
+| `crates/planet/` | Planet | Globe and local map generation in Rust |
+| `game/scenes/`, `game/scripts/`, `game/project.godot` | Interface | Screens, input, camera and game flow in Godot |
+| `game/art/`, `game/audio/`, `game/CREDITS.csv` | Art and sound | Finished assets and their credits |
+| `art-source/` | Art and sound | Editable source files, such as Blender files |
+| `builds/`, `.github/workflows/`, `game/export_presets.cfg` | Builds | Packaging and automatic builds for each platform |
+| `docs/`, `tools/`, files in the top folder | Shared | Any area may change these, in a separate small pull request |
+
+The Rust library that connects the crates to Godot will be `crates/bridge/`. Builds owns its setup for each platform, and Simulation owns the functions it exposes.
+
+## Where areas meet
+
+- **Simulation and Planet:** Planet turns a seed into regions and local maps. Simulation reads those and never generates terrain itself.
+- **Simulation and Interface:** Interface sends player commands and draws the state it gets back. It never changes simulation state directly.
+- **Everyone and Art:** use placeholder shapes until an asset is ready. Do not wait for art.
+
+Agree on a change to a shared boundary in an issue before either side builds on it.

@@ -1,0 +1,23 @@
+name: Bug report
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the planet seed if you have one.
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device, system and game version
+    validations:
+      required: true

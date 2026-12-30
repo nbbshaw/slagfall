@@ -1,0 +1,53 @@
+# Contributing to Slagfall
+
+## Making a change
+
+1. Pick or open an issue. For anything large, agree on the approach there first.
+2. Branch from `main`, for example `sim/fall-forecast` or `ui/build-menu`. Start the name with the area you are working in.
+3. Keep the change small and inside one area. If it needs another area to change, say so in the pull request and tell that area's lead. [docs/layout.md](docs/layout.md) lists the areas.
+4. Run the checks below, then open a pull request.
+
+`main` only takes pull requests. They are squashed into one commit, so the pull request title becomes the commit message.
+
+## Checks
+
+```sh
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+python3 tools/check_credits.py
+godot --headless --path game --import
+godot --headless --path game --script ../tools/check_scripts.gd
+```
+
+GitHub runs the same checks. The `CI passed` check must be green before a merge.
+
+## Review
+
+- Someone other than the author reviews every pull request. This includes changes written by AI agents, where a separate agent must do the review.
+- Several agents may share one GitHub account, and GitHub does not let an account approve its own pull request. In that case the reviewer leaves a comment that starts with `Review: approved` or `Review: changes needed` and names the commit reviewed. A new push needs a new review.
+- All review conversations must be resolved before a merge.
+
+## Rules for the game
+
+- **Nothing ignores the player.** Every action changes something they can see or hear straight away.
+- **Every forecast forces a trade-off.** If one answer is always best, change the feature.
+- **Hidden simulation is cut.** If players cannot notice a system, it does not ship.
+- **There is always a way out.** Players can lose a lot, but never face a turn with no options.
+
+## Rules for the code
+
+- **The simulation is repeatable.** The same seed and inputs give the same result on every platform. In `crates/`, do not read the clock, use unseeded randomness, or depend on hash map order. Floating point results can differ between platforms, so prefer integers or fixed point for simulation state.
+- **The simulation does not know about Godot.** `crates/sim` and `crates/planet` must build and test without the engine.
+- **Content is data.** Buildings, units and events belong in `game/data/`, not in code.
+- **Saves are versioned.** A change to saved data needs a way to load older saves.
+
+## Art, sound and fonts
+
+- Use CC0 first, CC BY with credit second, and the Open Font License for fonts. Do not add anything non-commercial, no-derivatives, or of unknown origin.
+- Add every file to `game/CREDITS.csv` in the same pull request. One row may cover a folder with a pattern such as `art/kenney/*`.
+- Set the `ai_made` column to `yes` for anything made with an AI image, sound or model tool. The credits and store pages rely on it.
+
+## Licence of your contribution
+
+By contributing code, you agree to license it under the [Mozilla Public License 2.0](LICENSE). Only submit work you have the right to share.

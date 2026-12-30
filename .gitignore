@@ -1,0 +1,20 @@
+/target/
+/dist/
+.godot/
+*.translation
+__pycache__/
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.blend[0-9]*
+
+# Signing material must never be committed
+*.keystore
+*.jks
+*.p12
+*.p8
+*.mobileprovision
+.env
+.env.*
+game/export_credentials.cfg

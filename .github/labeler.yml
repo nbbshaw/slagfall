@@ -1,0 +1,18 @@
+"area: simulation":
+  - changed-files:
+      - any-glob-to-any-file: ["crates/sim/**", "game/data/**"]
+"area: planet":
+  - changed-files:
+      - any-glob-to-any-file: ["crates/planet/**"]
+"area: interface":
+  - changed-files:
+      - any-glob-to-any-file: ["game/scenes/**", "game/scripts/**", "game/project.godot"]
+"area: art and sound":
+  - changed-files:
+      - any-glob-to-any-file: ["game/art/**", "game/audio/**", "game/CREDITS.csv", "art-source/**"]
+"area: builds":
+  - changed-files:
+      - any-glob-to-any-file: ["builds/**", "crates/bridge/**", ".github/workflows/**", "game/export_presets.cfg"]
+"area: docs":
+  - changed-files:
+      - any-glob-to-any-file: ["docs/**", "*.md"]
