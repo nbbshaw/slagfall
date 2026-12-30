@@ -205,8 +205,9 @@ impl Sim {
         }
     }
 
-    /// For when roads have changed. A crew on its way takes the way that is quickest now. That
-    /// also keeps its route one that can be worked out again when the run is loaded.
+    /// For when roads have changed. A crew on its way looks for a quick way from where it is now.
+    /// If it is off the middle of a tile, that can cost it up to about half a second. Doing this
+    /// every time keeps its route one that can be worked out again when the run is loaded.
     pub(crate) fn set_off_again(&mut self) {
         for index in 0..self.crews.len() {
             let crew = &self.crews[index];

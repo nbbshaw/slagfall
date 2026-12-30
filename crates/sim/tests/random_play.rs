@@ -602,6 +602,7 @@ fn check_fall(falling: &mut Falling, events: &[Event], seed: u64) {
                         | EventKind::CrewSaved { zone: id, .. }
                         | EventKind::ShieldFailed { zone: id, .. }
                         | EventKind::ShieldTookBlast { zone: id, .. }
+                        | EventKind::Roads(RoadEvent::RoadCut { zone: id, .. })
                         | EventKind::Buildings(BuildingEvent::BuildingDamaged { zone: id, .. }
                             | BuildingEvent::BuildingSaved { zone: id, .. }) if id == zone)
                 });
