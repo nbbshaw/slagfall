@@ -61,7 +61,7 @@ The same commit gives the same Rust library in any folder, because `build_librar
 
 ## F-Droid trial
 
-[fdroid.yml](../.github/workflows/fdroid.yml) builds the Android app with F-Droid's own tools, from the draft recipe in `docs/release/`. It compiles the engine from source, which is slow, so start it by hand. It also runs on pull requests that change the recipe or the trial itself. It publishes nothing and does not block a merge.
+[fdroid.yml](../.github/workflows/fdroid.yml) builds the Android app with F-Droid's own tools, from the draft recipe in `docs/release/`. It compiles the engine from source, which is slow, so start it by hand. It also runs on pull requests that change the recipe or the trial itself, if they have the label `full build`. It publishes nothing and does not block a merge.
 
 ## Limits
 
