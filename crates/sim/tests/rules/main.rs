@@ -12,6 +12,7 @@ mod crews;
 mod falls;
 mod pad;
 mod people;
+mod power;
 mod questions;
 mod salvage;
 mod scouting;

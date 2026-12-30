@@ -24,6 +24,7 @@ mod pad;
 mod paths;
 mod people;
 mod point;
+mod power;
 pub mod production;
 mod questions;
 mod random;
@@ -53,6 +54,7 @@ pub use falls::FallRules;
 pub use messages::*;
 pub use pad::PadRules;
 pub use people::{Moment, PeopleEvent, PeopleRules, PersonView};
+pub use power::{GeneratorKind, PowerEvent, PowerRules, PowerView};
 pub use questions::{
     AuditFailure, AuditRules, AuditView, HouseRule, HouseRuleView, OpenQuestion, Question,
     QuestionEvent, QuestionOrder, QuestionRules, QuestionsView, VoteRules,

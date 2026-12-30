@@ -7,6 +7,7 @@ use crate::beacon::{BeaconEvent, BeaconOrder, BeaconView};
 use crate::buildings::{BuildingEvent, BuildingOrder, BuildingsView};
 use crate::chains::{ChainEvent, ChainOrder, ChainsView};
 use crate::people::{PeopleEvent, PersonView};
+use crate::power::{PowerEvent, PowerView};
 use crate::questions::{QuestionEvent, QuestionOrder, QuestionsView};
 use crate::scouting::{ScoutingEvent, ScoutingView};
 use crate::weather::{WeatherEvent, WeatherView};
@@ -254,6 +255,8 @@ pub enum EventKind {
     Chains(ChainEvent),
     #[serde(untagged)]
     Questions(QuestionEvent),
+    #[serde(untagged)]
+    Power(PowerEvent),
 }
 
 /// Why a shield did not save something.
@@ -316,7 +319,8 @@ pub enum RefusedReason {
     NoSuchKind,
     NoSuchBuilding,
     TileTaken,
-    BadGround,
+    MoltenSlag,
+    TooSteep,
     /// Slag is falling already, or calm has not come yet.
     TooLate,
     /// The feature is off in this run.
@@ -417,6 +421,9 @@ pub struct Snapshot {
     /// `None` while questions are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub questions: Option<QuestionsView>,
+    /// `None` while power is off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub power: Option<PowerView>,
 }
 
 /// Harm done by slag of size 1. Size 2 does twice as much, and so on.

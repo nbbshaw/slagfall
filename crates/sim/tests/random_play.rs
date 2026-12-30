@@ -9,9 +9,9 @@ use shipped::{content, shipped_rules};
 use slagfall_sim::{
     BeaconEvent, BeaconOrder, BeaconRules, BuildingEvent, BuildingKind, BuildingOrder,
     BuildingRules, ChainEvent, ChainOrder, ChainRules, Command, CrewSight, Event, EventKind,
-    FogRules, Land, MAP_SIZE, Order, Outcome, PeopleRules, Phase, Price, Question, QuestionEvent,
-    QuestionOrder, QuestionRules, RefusedReason, Rules, ScoutingEvent, ScoutingRules, Sim,
-    Snapshot, WeatherEvent, WeatherRules,
+    FogRules, Land, MAP_SIZE, Order, Outcome, PeopleRules, Phase, PowerEvent, PowerRules, Price,
+    Question, QuestionEvent, QuestionOrder, QuestionRules, RefusedReason, Rules, ScoutingEvent,
+    ScoutingRules, Sim, Snapshot, TaskKind, WeatherEvent, WeatherRules,
 };
 
 const RUNS: u64 = 24;
@@ -62,18 +62,27 @@ impl Random {
     fn belt(&mut self, now: &Snapshot, bend: (i32, i32)) -> ChainOrder {
         let works = || now.chains.iter().flat_map(|all| &all.works);
         let from = self.id(works().map(|work| work.building));
-        let to = self.id(works().map(|work| work.building));
+        // Mostly a belt that can carry something, or powder would hardly ever be made.
+        let is_drill = works().any(|work| work.building == from && work.makes == "sulphur");
+        let any = self.one_in(4);
+        let shops = works().filter(|work| any || work.makes == "powder");
+        let to = self.id(shops.map(|work| work.building));
+        let to_pad = self.one_in(if is_drill { 8 } else { 2 });
         let bend = self.one_in(3).then_some(bend);
         ChainOrder::LayBelt {
             from,
-            to: (!self.one_in(2)).then_some(to),
+            to: (!to_pad).then_some(to),
             bend_x: bend.map(|(x, _)| x),
             bend_y: bend.map(|(_, y)| y),
         }
     }
 
     fn command(&mut self, now: &Snapshot) -> Command {
-        let crew = self.id(now.crews.iter().map(|crew| crew.id));
+        // Errands take long, and would hardly ever end if every crew kept getting new orders.
+        let on_errand = |task| task == TaskKind::RepairBelt;
+        let any = self.one_in(4);
+        let crews = now.crews.iter().filter(|crew| any || !on_errand(crew.task));
+        let crew = self.id(crews.map(|crew| crew.id));
         let shield = self.id(now.shields.iter().map(|shield| shield.id));
         let pile = self.id(now.piles.iter().map(|pile| pile.id));
         let (x, y) = self.place(now);
@@ -81,9 +90,16 @@ impl Random {
             let placed = now.buildings.iter().flat_map(|all| &all.placed);
             self.id(placed.map(|building| building.id))
         };
-        let kind = ["shed", "hall", "castle", "sulphur_drill", "powder_workshop"];
+        let kind = [
+            "shed",
+            "hall",
+            "castle",
+            "power_generator",
+            "sulphur_drill",
+            "powder_workshop",
+        ];
         let kind =
-            kind[self.between(0, if now.chains.is_some() { 4 } else { 2 }) as usize].to_owned();
+            kind[self.between(0, if now.chains.is_some() { 5 } else { 2 }) as usize].to_owned();
         let belts = now.chains.iter().flat_map(|all| &all.belts);
         let belts: Vec<u32> = belts.map(|belt| belt.id).collect();
         // A question is open only for a moment, so it is answered more often then.
@@ -226,6 +242,8 @@ struct Reached {
     powder_at_pad: u32,
     rules_chosen: u32,
     audits_failed: u32,
+    power_short: u32,
+    power_back: u32,
 }
 
 /// The shipped ones, switched on, with a stake that random orders can pay. They hardly ever
@@ -323,6 +341,16 @@ fn with_chains(mut rules: Rules) -> Rules {
     rules
 }
 
+/// The shipped power, with a generator so cheap that some get built.
+fn with_power(mut rules: Rules) -> Rules {
+    let shipped = shipped::content("power").replace("\"on\": false,", "");
+    let mut power: PowerRules = serde_json::from_str(&shipped).unwrap();
+    power.outpost_powers = 1;
+    power.generators[0].building.price.metal = 5;
+    rules.power = Some(power);
+    rules
+}
+
 /// What must hold after every command and every step.
 fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, seed: u64) {
     let step = after.step;
@@ -359,6 +387,7 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
     }
     check_buildings(before, after, events, seed);
     check_chains(before, after, events, seed);
+    check_power(before, after, events, seed);
     let all_down = after.crews.iter().all(|crew| crew.health == 0);
     assert!(
         after.phase != Phase::Calm || !all_down || after.rare_metal >= after.treatment_cost,
@@ -438,6 +467,30 @@ struct Falling {
     /// How much heavier the forecast was than what has come down, or `None` once some came down
     /// that was never shown.
     left: Option<i64>,
+}
+
+/// The player is told each time power runs short or is back.
+fn check_power(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64) {
+    let (Some(was), Some(is)) = (before.power, after.power) else {
+        assert_eq!(before.power, after.power, "seed {seed}");
+        return;
+    };
+    assert_eq!(is.is_short, is.needed > is.supply, "seed {seed}");
+    let told = events.iter().any(|event| {
+        let short = PowerEvent::PowerShort {
+            supply: is.supply,
+            needed: is.needed,
+        };
+        let back = PowerEvent::PowerBack {
+            supply: is.supply,
+            needed: is.needed,
+        };
+        event.kind == EventKind::Power(if is.is_short { short } else { back })
+    });
+    assert!(
+        told || was.is_short == is.is_short || after.outcome.is_some(),
+        "seed {seed}: nobody said so: {was:?}, {is:?}"
+    );
 }
 
 /// Belts come, go and are cut only with an event, join buildings that stand, and carry nothing
@@ -593,6 +646,8 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 ChainEvent::BeltMended { .. } => reached.belts_mended += 1,
                 _ => {}
             },
+            EventKind::Power(PowerEvent::PowerShort { .. }) => reached.power_short += 1,
+            EventKind::Power(PowerEvent::PowerBack { .. }) => reached.power_back += 1,
             EventKind::RunEnded { outcome, .. } => match outcome {
                 Outcome::Survived => reached.survived += 1,
                 Outcome::PadLost => reached.pads_lost += 1,
@@ -610,7 +665,7 @@ fn play(seed: u64, reached: &mut Reached) {
     } else if (seed / 4).is_multiple_of(2) {
         easier(shipped)
     } else {
-        with_chains(easier(shipped))
+        with_power(with_chains(easier(shipped)))
     };
     // In a third of the runs few can pay for treatment, so that crews also come back for free.
     if seed % 3 == 1 {
@@ -724,7 +779,9 @@ fn random_orders_never_break_a_run() {
             && reached.belts_mended > 0
             && reached.powder_at_pad > 0
             && reached.rules_chosen > 0
-            && reached.audits_failed > 0,
+            && reached.audits_failed > 0
+            && reached.power_short > 0
+            && reached.power_back > 0,
         "the runs no longer reach everything: {reached:?}"
     );
 }

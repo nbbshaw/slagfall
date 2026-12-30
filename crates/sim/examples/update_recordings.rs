@@ -54,6 +54,7 @@ fn main() {
             None if line.starts_with("{\"metal_cost\":") => &guide.beacon,
             None if line.starts_with("{\"deposits\":") => &guide.chains,
             None if line.starts_with("{\"open\":") => &guide.questions,
+            None if line.starts_with("{\"supply\":") => &guide.power,
             None => line,
         };
         text.push('\n');

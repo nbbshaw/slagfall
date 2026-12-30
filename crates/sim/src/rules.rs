@@ -17,6 +17,7 @@ use crate::crews::CrewRules;
 use crate::falls::FallRules;
 use crate::pad::PadRules;
 use crate::people::PeopleRules;
+use crate::power::PowerRules;
 use crate::questions::QuestionRules;
 use crate::salvage::SalvageRules;
 use crate::scouting::ScoutingRules;
@@ -48,6 +49,8 @@ pub struct Rules {
     pub chains: Option<ChainRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub questions: Option<QuestionRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub power: Option<PowerRules>,
 }
 
 /// Large enough for any sensible rule. With the tighter limits below, no sum can overflow:
@@ -56,7 +59,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 13] = [
+    pub const FILES: [&str; 14] = [
         "phases",
         "falls",
         "pad",
@@ -70,6 +73,7 @@ impl Rules {
         "weather",
         "chains",
         "questions",
+        "power",
     ];
 
     /// Puts the rules together from the content files. `read` gives the text of the file with
@@ -90,6 +94,7 @@ impl Rules {
             weather: from_file("weather", &read)?,
             chains: from_file("chains", &read)?,
             questions: from_file("questions", &read)?,
+            power: from_file("power", &read)?,
         };
         rules.check()?;
         Ok(rules)
@@ -127,6 +132,10 @@ impl Rules {
                 "chains",
                 (self.chains.as_ref()).map_or(Ok(()), |all| all.check(self.buildings.as_ref())),
             ),
+            (
+                "power",
+                (self.power.as_ref()).map_or(Ok(()), |all| all.check(self.building_names())),
+            ),
         ] {
             result.map_err(|why| format!("{name}.json: {why}"))?;
         }
@@ -136,6 +145,16 @@ impl Rules {
             result.map_err(|why| format!("questions.json: {why}"))?;
         }
         Ok(())
+    }
+}
+
+impl Rules {
+    /// Every kind of building but the generators. `None` while buildings are off.
+    fn building_names(&self) -> Option<Vec<&str>> {
+        let plain = self.buildings.as_ref()?.kinds.iter();
+        let works = self.chains.iter().flat_map(|all| &all.kinds);
+        let kinds = plain.chain(works.map(|kind| &kind.building));
+        Some(kinds.map(|kind| kind.name.as_str()).collect())
     }
 }
 
