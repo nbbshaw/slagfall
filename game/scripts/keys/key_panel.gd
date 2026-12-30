@@ -22,7 +22,8 @@ static func apply_saved(tree: SceneTree) -> void:
 
 func _ready() -> void:
 	for action in KeyBindings.actions():
-		_add_row(action)
+		if KeyBindings.is_used(action):
+			_add_row(action)
 	_reset.pressed.connect(_on_reset_pressed)
 	visibility_changed.connect(_stop_waiting)
 	_show_keys()

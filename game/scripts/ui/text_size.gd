@@ -32,3 +32,16 @@ static func wrap(label: Label, room: float) -> void:
 			label.get_theme_font_size(&"font_size")).x
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if width > room else TextServer.AUTOWRAP_OFF
 	label.custom_minimum_size.x = room if width > room else 0.0
+
+
+## How wide a button must be for this text in one line, and in each line it already has.
+static func button_width(button: Button, text: String) -> float:
+	return (button.get_theme_font(&"font").get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+			button.get_theme_font_size(&"font_size")).x + button.get_theme_stylebox(&"normal").get_minimum_size().x)
+
+
+## The same as `wrap` for a button that has its text already.
+static func wrap_button(button: Button, room: float, least := 0.0) -> void:
+	var width := ceilf(button_width(button, button.text))
+	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if width > room else TextServer.AUTOWRAP_OFF
+	button.custom_minimum_size.x = clampf(width, least, room)
