@@ -72,7 +72,7 @@ func _on_start_pressed(run_seed: int) -> void:
 
 func _on_started(_run_seed: int) -> void:
 	_run_over = false
-	_report.clear()
+	_report.start_run()
 	_ground.unmark()
 	_ground.resize(_sim.snapshot().map_size)
 	_camera.bounds = Rect2(Vector2.ZERO, _ground.size_in_metres())
@@ -163,7 +163,7 @@ func _on_event(event: Dictionary) -> void:
 func _on_phase_started(event: Dictionary) -> void:
 	match event.phase:
 		"warning":
-			_report.clear()
+			_report.start_fall(event.fall)
 			_hud.hide_report()
 			_hud.show_notice("Slag will land in the striped rings, and usually hurts crews up to the dashed ones.")
 		"salvage":
@@ -178,7 +178,7 @@ func _on_run_ended(event: Dictionary) -> void:
 	var won: bool = event.outcome == "survived"
 	var title := "The pad survived every fall" if won else "The pad was lost in fall %d" % event.fall
 	var score := "You kept %d rare metal, of %d gathered.\n" % [event.rare_metal, event.rare_metal_gathered]
-	_hud.show_report(title, score + _report.text(), true)
+	_hud.show_report(title, score + _report.run_text(), true)
 
 
 func _on_ground_tapped(point: Vector3) -> void:

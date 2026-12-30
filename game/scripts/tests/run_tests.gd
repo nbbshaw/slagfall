@@ -385,11 +385,23 @@ func _test_report() -> void:
 	root.size = Vector2i(1280, 720)
 	await process_frame
 
+	_sim.event_received.emit({"type": "phase_started", "step": 3, "phase": "warning", "fall": 3, "ends_at_step": 9})
+	for hit: Array in [[20, "broken"], [20, "broken"], [10, "none"]]:
+		_sim.event_received.emit({"type": "pad_damaged", "step": 3, "zone": 3, "x": 0, "y": 0, "size": 1,
+				"damage": hit[0], "health": 0, "cover": hit[1], "shield": null})
+	_sim.event_received.emit({"type": "crew_hurt", "step": 3, "crew": 1, "zone": 2, "x": 0, "y": 0, "size": 1,
+			"damage": 5, "health": 95, "cover": "none", "shield": null})
 	sim.state.outcome = "pad_lost"
 	_sim.set_paused(false)
 	_sim.event_received.emit({"type": "run_ended", "step": 4, "outcome": "pad_lost", "fall": 3, "rare_metal": 4,
 			"rare_metal_gathered": 13})
-	_check("4 rare metal, of 13" in _text("%ReportText"), "the end shows the score")
+	var end := _text("%ReportText")
+	_check("4 rare metal, of 13" in end, "the end shows the score")
+	_check("Fall 1 took 30 health from the pad: no shield reached that far." in end, "the end remembers earlier falls")
+	_check("Fall 2" not in end, "it leaves out a fall that did not hurt the pad")
+	_check("Fall 3 took 50 health from the pad: the shield there was already broken, and no shield reached that far."
+			in end, "it adds up what one fall did, with each reason once")
+	_check("The pad lost" not in end and "Anvil lost 5" in end, "it tells the rest of the last fall once")
 	_check("lost in fall 3" in _text("%ReportTitle"), "the end says how the run went")
 	_check(_sim.paused, "the run stops at its end")
 	await _press_key(KEY_SPACE)
@@ -397,6 +409,11 @@ func _test_report() -> void:
 	await process_frame
 	await _tap(_centre("%ReportButton"))
 	_check(not _hud("%Report").visible and not _sim.paused, "Play again starts a new run")
+	_sim.event_received.emit({"type": "run_ended", "step": 4, "outcome": "survived", "fall": 6, "rare_metal": 4,
+			"rare_metal_gathered": 13})
+	_check("never hurt" in _text("%ReportText"), "a new run forgets the last one's losses")
+	_sim.start(1)
+	_sim.set_paused(true)
 	_reached_end = true
 
 
