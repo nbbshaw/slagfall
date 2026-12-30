@@ -48,7 +48,7 @@ static func streak() -> ArrayMesh:
 		var to := Vector3.RIGHT.rotated(Vector3.UP, TAU * (side + 1) / 5.0)
 		var middle := top * 0.3
 		_quad(tool, from, middle + from * 0.6, middle + to * 0.6, to, Palette.SLAG)
-		_face(tool, [middle + from * 0.6, top, middle + to * 0.6], Palette.SLAG_DULL)
+		_face(tool, [middle + from * 0.6, top, middle + to * 0.6], Palette.slag(1))
 	return _finish(tool, _painted())
 
 
