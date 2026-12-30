@@ -43,6 +43,12 @@ func show_report(title: String, text: String, run_over: bool) -> void:
 	show()
 
 
+## Whether a screen reader says each report as it opens.
+func read_out(on: bool) -> void:
+	for label: Label in [_title, _text]:
+		label.accessibility_live = AccessibilityServer.LIVE_POLITE if on else AccessibilityServer.LIVE_OFF
+
+
 func is_run_over() -> bool:
 	return _run_over
 
