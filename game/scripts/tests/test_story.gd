@@ -2,20 +2,7 @@ extends "screen_test.gd"
 ## Where the story's lines show on the region screen. story_tests.gd checks how they are chosen.
 
 
-## The screen starts with the story off, as it ships.
-func test_off() -> void:
-	_new_paused_run()
-	_play_a_fall(1)
-	for label: String in ["StoryOpening", "StoryAbove", "StoryBelow"]:
-		_check(not _control(label).visible, label + " stays hidden while the story is off")
-	_sim.send({"type": "move_crew", "crew": 1, "x": 0, "y": 0})
-	_check(not _control("StoryReply").visible, "crews say nothing while the story is off")
-
-
 func test_lines_have_a_place() -> void:
-	var rules: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(StoryLines.FILE))
-	rules.enabled = true
-	(screen.get_node("StoryReader") as StoryReader).watch(_sim, StoryLines.new(rules))
 	_new_paused_run()
 	_check(_control("StoryOpening").is_visible_in_tree(), "a run opens with a line")
 	_sim.send({"type": "move_crew", "crew": 1, "x": 0, "y": 0})
@@ -48,6 +35,9 @@ func test_small_screens() -> void:
 		hud.report.open(true)
 		for frame in 3:
 			await tree.process_frame
+		var line_is_first := _control("StoryAbove").get_index() < _control("ReportText").get_index()
+		_check(line_is_first == (size.y >= ReportPanel.LOW_SCREEN),
+				"facts come before the first report's line only on a low screen, not %s" % size)
 		for part: String in ["ReportPanel", "Crews", "Shelter", "Pause"]:
 			_check(tree.root.get_visible_rect().encloses(_control(part).get_global_rect()),
 					"%s stays on a screen of %s with a story line" % [part, size])

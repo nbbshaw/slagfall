@@ -1,0 +1,295 @@
+//! Scouting: which ground the player has seen, and what stays hidden on the rest.
+//!
+//! Ground stays seen. Without this feature, all of it is.
+
+mod rules;
+
+use serde::{Deserialize, Serialize};
+use slagfall_planet::REGION_SIZE;
+
+pub use rules::{CrewSight, ScoutingRules};
+
+use crate::falls::Zone;
+use crate::point::Point;
+use crate::save::ensure;
+use crate::sim::Sim;
+use crate::{EventKind, UNITS_PER_TILE};
+
+/// Raise this when what a save holds of this feature changes shape or meaning.
+pub(crate) const VERSION: u32 = 1;
+
+/// Tiles along each side, and the bits in one row.
+const SIZE: i32 = REGION_SIZE as i32;
+const _: () = assert!(REGION_SIZE == u64::BITS as usize);
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Scouting {
+    /// One row of tiles each, with a bit for each tile that has been seen.
+    rows: Vec<u64>,
+    /// The landing zones of the latest forecast that the player has been told about.
+    shown_zones: Vec<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ScoutingEvent {
+    /// Slag came down out of sight. It says no more, so that finding it is up to the player.
+    SlagLandedUnseen { zone: u32 },
+    PileFound {
+        pile: u32,
+        x: i32,
+        y: i32,
+        size: u32,
+        metal: u32,
+        rare_metal: u32,
+        heat: u32,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ScoutingView {
+    pub seen_tiles: u32,
+    pub seen_percent: u32,
+    pub goal_percent: u32,
+    /// The sizes of all the slag in this fall, added up. Known from the start of calm.
+    pub fall_slag: u32,
+    /// Landing zones still to come down that are on ground nobody has seen.
+    pub hidden_zones: u32,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Tile {
+    x: i32,
+    y: i32,
+}
+
+impl Tile {
+    fn under(at: Point) -> Self {
+        Self {
+            x: at.x / UNITS_PER_TILE,
+            y: at.y / UNITS_PER_TILE,
+        }
+    }
+
+    /// Whether any part of this tile is within `radius` of `middle`.
+    fn touches(self, middle: Point, radius: i32) -> bool {
+        let (left, top) = (self.x * UNITS_PER_TILE, self.y * UNITS_PER_TILE);
+        let nearest = Point {
+            x: middle.x.clamp(left, left + UNITS_PER_TILE - 1),
+            y: middle.y.clamp(top, top + UNITS_PER_TILE - 1),
+        };
+        middle.within(radius, nearest)
+    }
+}
+
+/// The tiles in a square that reaches `reach` tiles each way, as far as the map goes.
+fn tiles_around(middle: Tile, reach: i32) -> impl Iterator<Item = Tile> {
+    let span = move |at: i32| (at - reach).max(0)..=(at + reach).min(SIZE - 1);
+    span(middle.y).flat_map(move |y| span(middle.x).map(move |x| Tile { x, y }))
+}
+
+impl Scouting {
+    fn has_seen(&self, tile: Tile) -> bool {
+        self.rows[tile.y as usize] >> tile.x & 1 == 1
+    }
+
+    fn seen_tiles(&self) -> u32 {
+        self.rows.iter().map(|row| row.count_ones()).sum()
+    }
+
+    /// Marks all the ground within sight, and returns the tiles that are new.
+    fn look(&mut self, from: Tile, sight: u32) -> Vec<Tile> {
+        let sight = sight as i32;
+        let mut new = Vec::new();
+        for tile in tiles_around(from, sight) {
+            let (dx, dy) = (tile.x - from.x, tile.y - from.y);
+            if dx * dx + dy * dy <= sight * sight && !self.has_seen(tile) {
+                self.see(tile);
+                new.push(tile);
+            }
+        }
+        new
+    }
+
+    fn see(&mut self, tile: Tile) {
+        self.rows[tile.y as usize] |= 1 << tile.x;
+    }
+}
+
+impl Sim {
+    /// What can be seen before the player does anything.
+    pub(crate) fn start_scouting(&mut self) {
+        let Some(rules) = &self.rules.scouting else {
+            return;
+        };
+        let mut scouting = Scouting {
+            rows: vec![0; REGION_SIZE],
+            shown_zones: Vec::new(),
+        };
+        scouting.look(Tile::under(self.pad.at), rules.pad_sight);
+        let sight = rules.crew_sight.on(self.region.kind());
+        for crew in &self.crews {
+            scouting.look(Tile::under(crew.at), sight);
+        }
+        // Shields stand only on ground that has been seen.
+        for shield in &self.shields {
+            scouting.see(Tile::under(shield.at));
+        }
+        self.scouting = Some(scouting);
+    }
+
+    /// Whether the player has seen this place, and so may know what is there.
+    pub(crate) fn is_seen(&self, at: Point) -> bool {
+        self.scouting
+            .as_ref()
+            .is_none_or(|scouting| scouting.has_seen(Tile::under(at)))
+    }
+
+    /// Whether the player knows about this landing zone.
+    pub(crate) fn is_shown(&self, zone: &Zone) -> bool {
+        self.scouting
+            .as_ref()
+            .is_none_or(|scouting| scouting.shown_zones.contains(&zone.id))
+    }
+
+    /// Crews look around where they are. Goes after they walk and before anything lands, so that
+    /// a crew never walks under slag that has not been shown.
+    pub(crate) fn look_around(&mut self) {
+        let (Some(scouting), Some(rules)) = (&mut self.scouting, &self.rules.scouting) else {
+            return;
+        };
+        let sight = rules.crew_sight.on(self.region.kind());
+        let mut new = Vec::new();
+        for crew in self.crews.iter().filter(|crew| crew.health > 0) {
+            new.extend(scouting.look(Tile::under(crew.at), sight));
+        }
+        self.find_piles(&new);
+        self.show_zones();
+    }
+
+    /// The player watches slag from a zone they know come down, so they see where it lies.
+    pub(crate) fn watch_landing(&mut self, at: Point) {
+        let tile = Tile::under(at);
+        if let Some(scouting) = &mut self.scouting
+            && !scouting.has_seen(tile)
+        {
+            scouting.see(tile);
+            self.find_piles(&[tile]);
+            self.show_zones();
+        }
+    }
+
+    fn find_piles(&mut self, new: &[Tile]) {
+        if new.is_empty() {
+            return;
+        }
+        for index in 0..self.salvage.piles.len() {
+            let pile = &self.salvage.piles[index];
+            if new.contains(&Tile::under(pile.at)) {
+                let pile = self.pile_view(pile);
+                self.say(EventKind::Scouting(ScoutingEvent::PileFound {
+                    pile: pile.id,
+                    x: pile.x,
+                    y: pile.y,
+                    size: pile.size,
+                    metal: pile.metal,
+                    rare_metal: pile.rare_metal,
+                    heat: pile.heat,
+                }));
+            }
+        }
+    }
+
+    /// Tells the player about a new forecast, as far as they can see it.
+    pub(crate) fn tell_forecast(&mut self) {
+        if let Some(scouting) = &mut self.scouting {
+            // Zone ids start again with each fall.
+            scouting.shown_zones.clear();
+            self.show_zones();
+            return;
+        }
+        for index in 0..self.zones.len() {
+            self.say(EventKind::ZoneForecast(self.zone_view(&self.zones[index])));
+        }
+    }
+
+    /// Tells the player about each landing zone that has come into view, or that could now harm
+    /// something of theirs.
+    pub(crate) fn show_zones(&mut self) {
+        for index in 0..self.zones.len() {
+            let zone = &self.zones[index];
+            if self.is_shown(zone) || !(self.is_in_view(zone) || self.could_do_harm(zone)) {
+                continue;
+            }
+            let (id, view) = (zone.id, self.zone_view(zone));
+            if let Some(scouting) = &mut self.scouting {
+                scouting.shown_zones.push(id);
+            }
+            self.say(EventKind::ZoneForecast(view));
+        }
+    }
+
+    /// Any part of the zone will do, so slag never lands on seen ground without a forecast.
+    fn is_in_view(&self, zone: &Zone) -> bool {
+        let radius = self.rules.falls.zone_radius;
+        let reach = radius / UNITS_PER_TILE + 1;
+        self.scouting.as_ref().is_none_or(|scouting| {
+            tiles_around(Tile::under(zone.centre), reach)
+                .any(|tile| scouting.has_seen(tile) && tile.touches(zone.centre, radius))
+        })
+    }
+
+    /// The forecast can be one size too low. Allowing for that every time means that a zone
+    /// being shown says nothing about its real size, unless the slag is larger still.
+    fn could_do_harm(&self, zone: &Zone) -> bool {
+        let falls = &self.rules.falls;
+        let forecast = (zone.likely_size + 1).min(falls.largest_size);
+        let size = forecast.max(zone.size);
+        let blast = falls.zone_radius + size as i32 * falls.blast_radius_per_size;
+        let hit = falls.zone_radius + self.rules.shields.radius;
+        let mut crews = self.crews.iter();
+        let mut shields = self.shields.iter();
+        zone.centre
+            .within(blast + self.rules.pad.radius, self.pad.at)
+            || crews.any(|crew| zone.centre.within(blast, crew.at))
+            || shields.any(|shield| zone.centre.within(hit, shield.at))
+            || self.could_hurt_building(zone.centre, blast)
+    }
+
+    /// One byte for each tile, 1 if it has been seen, in the order of the region's own lists.
+    pub fn seen(&self) -> Vec<u8> {
+        let tiles = tiles_around(Tile { x: 0, y: 0 }, SIZE);
+        let seen = |tile| {
+            let scouting = self.scouting.as_ref();
+            scouting.is_none_or(|scouting| scouting.has_seen(tile))
+        };
+        tiles.map(|tile| u8::from(seen(tile))).collect()
+    }
+
+    pub(crate) fn scouting_view(&self) -> Option<ScoutingView> {
+        let (scouting, rules) = (self.scouting.as_ref()?, self.rules.scouting.as_ref()?);
+        let hidden = self.zones.iter().filter(|zone| !self.is_shown(zone));
+        let seen_tiles = scouting.seen_tiles();
+        Some(ScoutingView {
+            seen_tiles,
+            seen_percent: seen_tiles * 100 / (SIZE * SIZE) as u32,
+            goal_percent: rules.goal_percent,
+            fall_slag: self.rules.falls.slag_in(self.clock.fall),
+            hidden_zones: hidden.count() as u32,
+        })
+    }
+
+    pub(crate) fn check_saved_scouting(&self) -> Result<(), String> {
+        let Some(scouting) = &self.scouting else {
+            return Ok(());
+        };
+        ensure(scouting.rows.len() == REGION_SIZE, "the seen ground")?;
+        let zones = 1..=self.rules.falls.zones_in(self.clock.fall);
+        let shown = &scouting.shown_zones;
+        ensure(
+            shown.len() <= zones.clone().count() && shown.iter().all(|id| zones.contains(id)),
+            "the landing zones that have been seen",
+        )
+    }
+}

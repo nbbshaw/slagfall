@@ -95,6 +95,17 @@ impl Tiles {
             && other.y < self.y + self.depth
     }
 
+    /// The middle of each tile.
+    fn each(self) -> impl Iterator<Item = Point> {
+        let middle = |tile: i32| tile * UNITS_PER_TILE + UNITS_PER_TILE / 2;
+        (self.y..self.y + self.depth).flat_map(move |y| {
+            (self.x..self.x + self.width).map(move |x| Point {
+                x: middle(x),
+                y: middle(y),
+            })
+        })
+    }
+
     /// The point of the rectangle that is nearest to `to`.
     fn nearest(self, to: Point) -> Point {
         let nearest = |to: i32, first: i32, length: i32| {
@@ -195,6 +206,10 @@ impl Sim {
         if !tiles.on_map() {
             return Err(RefusedReason::OutsideMap);
         }
+        // Before the rest, which would tell the player about ground nobody has seen.
+        if !tiles.each().all(|middle| self.is_seen(middle)) {
+            return Err(RefusedReason::NotSeen);
+        }
         if self.is_taken(tiles) {
             return Err(RefusedReason::TileTaken);
         }
@@ -277,6 +292,7 @@ impl Sim {
             y,
             ready_at_step: ready_on_step,
         });
+        self.show_zones();
         // The player may have just spent what a treatment would have cost.
         self.rescue_if_stuck();
         Ok(())
@@ -370,6 +386,13 @@ impl Sim {
                 shield,
             });
         }
+    }
+
+    /// Whether slag that does harm this far could hurt a building.
+    pub(crate) fn could_hurt_building(&self, at: Point, blast: i32) -> bool {
+        self.placed()
+            .iter()
+            .any(|building| building.health > 0 && building.tiles.nearest(at).within(blast, at))
     }
 
     /// Its health now and at most. A crew's task never names a building that is gone.
