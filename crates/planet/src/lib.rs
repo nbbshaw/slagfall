@@ -19,7 +19,7 @@ pub use region::{Ground, Region, RegionPos, Tile, TilePos};
 
 /// Goes up whenever the same seed would give different land. Saves store it beside the seed
 /// and position, because they do not store the tiles.
-pub const GENERATOR_VERSION: u32 = 1;
+pub const GENERATOR_VERSION: u32 = 2;
 
 /// Tiles along each side of a region.
 pub const REGION_SIZE: usize = 64;

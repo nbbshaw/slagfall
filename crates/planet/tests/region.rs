@@ -1,12 +1,28 @@
-use slagfall_planet::{Ground, LANDING_SIZE, REGION_SIZE, Region, RegionPos, TilePos};
+use std::sync::LazyLock;
+
+use slagfall_planet::{
+    Ground, HEIGHT_PER_TILE, LANDING_SIZE, REGION_SIZE, Region, RegionPos, TilePos,
+};
 
 fn at(x: i32, y: i32) -> RegionPos {
     RegionPos { x, y }
 }
 
-fn samples() -> impl Iterator<Item = Region> {
-    (0..300).map(|seed| Region::generate(seed, at(seed as i32 % 7 - 3, seed as i32 % 5 - 2)))
-}
+/// Made once and shared, on several threads because debug builds are slow.
+static SAMPLES: LazyLock<Vec<Region>> = LazyLock::new(|| {
+    let make = |seed: u64| Region::generate(seed, at(seed as i32 % 7 - 3, seed as i32 % 5 - 2));
+    std::thread::scope(|scope| {
+        let parts: Vec<_> = (0..6)
+            .map(|part| {
+                scope.spawn(move || (part * 50..(part + 1) * 50).map(make).collect::<Vec<_>>())
+            })
+            .collect();
+        parts
+            .into_iter()
+            .flat_map(|part| part.join().unwrap())
+            .collect()
+    })
+});
 
 /// These numbers must match on every platform. If you change the land on purpose, raise
 /// `GENERATOR_VERSION` and update them.
@@ -20,12 +36,21 @@ fn checksums_match_every_platform() {
     ]
     .map(|region| region.checksum());
     let expected = [
-        0x08dc_a115_3d96_ddd1,
-        0x1dd9_5fc3_3a3d_8663,
-        0x91fd_bc24_59e7_b711,
+        0x2056_9b73_029f_21f7,
+        0x6cd7_e5fd_d202_ae50,
+        0xcf71_1ee7_372d_4023,
         0xe79a_172d_14bb_d46d,
     ];
     assert_eq!(found, expected, "found {found:#x?}");
+}
+
+/// Four regions can miss a change that only affects some land, so this covers every sample.
+#[test]
+fn sample_checksums_match_every_platform() {
+    let combined = SAMPLES
+        .iter()
+        .fold(0_u64, |sum, region| sum.rotate_left(5) ^ region.checksum());
+    assert_eq!(combined, 0x909c_6678_e3ad_3cb6, "found {combined:#x}");
 }
 
 #[test]
@@ -69,7 +94,7 @@ fn neighbours_line_up() {
 
 #[test]
 fn landing_site_is_level_and_can_be_hit() {
-    for region in samples() {
+    for region in SAMPLES.iter() {
         let site = region.landing_site();
         let reach = LANDING_SIZE / 2;
         let level = region.tile(site).unwrap().height;
@@ -79,6 +104,19 @@ fn landing_site_is_level_and_can_be_hit() {
                 let tile = region.tile(TilePos { x, y }).unwrap();
                 assert_eq!(tile.height, level);
                 risk += u32::from(tile.fall_risk);
+            }
+        }
+        for i in 0..LANDING_SIZE {
+            let (left, top) = (site.x - reach, site.y - reach);
+            for (x, y) in [
+                (left - 1, top + i),
+                (left + LANDING_SIZE, top + i),
+                (left + i, top - 1),
+                (left + i, top + LANDING_SIZE),
+            ] {
+                let beside = region.tile(TilePos { x, y }).unwrap().height;
+                let step = (i32::from(beside) - i32::from(level)).abs();
+                assert!(step <= HEIGHT_PER_TILE, "step of {step} beside the pad");
             }
         }
         let average = risk / (LANDING_SIZE * LANDING_SIZE) as u32;
@@ -91,10 +129,10 @@ fn landing_site_is_level_and_can_be_hit() {
 #[test]
 fn shape_of_the_land_changes_the_risk() {
     let mut quiet = 0;
-    for region in samples() {
+    for region in SAMPLES.iter() {
         let mut risk = region.fall_risk().to_vec();
         risk.sort_unstable();
-        assert!(risk[0] >= 1);
+        assert!(risk[0] >= 24, "lowest risk {}", risk[0]);
         let tenth = risk.len() / 10;
         let total = |tiles: &[u8]| tiles.iter().map(|&r| u32::from(r)).sum::<u32>();
         let safest = total(&risk[..tenth]);
@@ -102,12 +140,12 @@ fn shape_of_the_land_changes_the_risk() {
         assert!(worst * 2 >= safest * 3, "worst {worst}, safest {safest}");
         quiet += usize::from(worst < safest * 2);
     }
-    assert!(quiet <= samples().count() / 100, "{quiet} quiet regions");
+    assert!(quiet <= SAMPLES.len() / 100, "{quiet} quiet regions");
 }
 
 #[test]
 fn every_region_leaves_room_to_build() {
-    for region in samples() {
+    for region in SAMPLES.iter() {
         let rock = region
             .ground()
             .iter()

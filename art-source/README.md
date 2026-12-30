@@ -44,7 +44,7 @@ So each meaning always has its own shape or movement:
 
 - **Landing zones:** a striped ring with an `ASH_DARK` edge. A larger ring means a larger fall.
 - **Shields:** a smooth, unbroken dome or line.
-- **Machines:** sharp, angular outlines.
+- **Machines:** sharp, angular outlines, such as jointed legs. A smooth, round machine is too easy to mistake for a shield.
 - **Hot metal:** flickers, and gives off smoke or sparks.
 
 ## Models
@@ -72,7 +72,7 @@ The licence file inside each download also says CC0.
 
 All models share one small texture, `game/art/palette.png`. The script draws it from `palette.gd`, so run the script again after changing a colour, never edit the texture by hand.
 
-Each model has up to two materials. `paint` is lit normally. `glow` gives off its own light, and the game can fade it as metal cools.
+Each model has up to two materials. `paint` is lit normally. `glow` gives off its own light over a black base colour. To cool a piece of slag, fade the light out and the base colour from black to `Palette.RUST` together. Fading the light alone turns it black.
 
 ## Sound
 
@@ -86,4 +86,6 @@ Each model has up to two materials. `paint` is lit normally. `glow` gives off it
 
 - Use CC0 first and CC BY with credit second. Fonts use the Open Font License.
 - Do not use anything non-commercial, no-derivatives or of unknown origin.
-- AI tools may make textures, icons and portraits only, not models, sound or music. This is a working rule and may change. Set `ai_made` to `yes` for each one.
+- AI tools may make any kind of art or sound, including models. The tool's terms must allow the result to be shared under one of the licences above.
+- Set `ai_made` to `yes` for anything an AI tool made, and name the tool in the `source` column. Steam requires AI-made content to be disclosed.
+- AI-made work follows the same palette, shape and size rules as everything else.
