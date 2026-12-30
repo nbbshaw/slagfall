@@ -4,9 +4,21 @@ extends SceneTree
 
 var _failed := 0
 var _places: PlaceSound
+var _errors := ErrorCounter.new()
+
+
+## Counts script errors, because one stops a check early without any other sign.
+class ErrorCounter:
+	extends Logger
+	var count := 0
+	func _log_error(_function: String, _file: String, _line: int, _code: String, _rationale: String,
+			_editor_notify: bool, error_type: int, _backtraces: Array[ScriptBacktrace]) -> void:
+		if error_type == ERROR_TYPE_SCRIPT:
+			count += 1
 
 
 func _initialize() -> void:
+	OS.add_logger(_errors)
 	await process_frame
 	_places = PlaceSound.new()
 	root.add_child(_places)
@@ -21,6 +33,7 @@ func _initialize() -> void:
 	_places.queue_free()
 	# The audio thread needs a moment to let go of what was playing.
 	await create_timer(0.3).timeout
+	_check(_errors.count == 0, "no script errors, not %d" % _errors.count)
 	print("Failed checks: %d" % _failed)
 	quit(1 if _failed else 0)
 
