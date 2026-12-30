@@ -1,1 +1,66 @@
-Editable source files for art and sound, such as Blender files. Finished exports go in `game/art/` and `game/audio/`.
+# Art and sound guide
+
+Editable source files live here, such as Blender files. Finished files go in `game/art/` and `game/audio/`, each with a row in `game/CREDITS.csv`.
+
+Milestone 2 starts in plain grey shapes, so nothing waits for art. Final art starts only after the fall loop passes its fun test.
+
+## The look
+
+Low-poly 3D, industrial but futuristic. The planet starts lonely and vast, then grows warm and lived-in. Ground stays cold and quiet. Warmth comes from two things only: people and slag.
+
+- Build big, readable shapes. On a phone, a building must be recognisable by its outline alone.
+- Leave out detail that cannot be seen at the normal camera distance.
+- Show wear with shape and `RUST`, not with noisy textures.
+- New colonies have few lamps. Settled ones have many.
+
+## Colour
+
+[`game/art/palette.gd`](../game/art/palette.gd) is the only place colours are defined. In a script, write `Palette.SLAG`.
+
+| Colours | Use |
+| --- | --- |
+| `ASH_DARK`, `ASH`, `ASH_LIGHT`, `DUST` | Ground, rock, sky and old wreckage |
+| `HULL_DARK`, `HULL`, `HULL_LIGHT`, `RUST` | Buildings, vehicles and crew suits |
+| `LAMP` | Windows and work lights: somebody is home |
+| `SLAG`, `SLAG_CORE` | Molten or hot metal. As it cools it fades to `RUST`, so colour shows how much value is left |
+| `DANGER` | Where slag will land, and anything about to be lost |
+| `SHIELD` | Shields and the area they protect |
+| `MACHINE` | Hostile machines |
+
+The colours in the last four rows carry meaning, so never use them as decoration.
+
+Colour is never the only signal, because some of these pairs look alike to colour-blind players. `DANGER` against `ASH_LIGHT` is hard to see with red-blindness, `SHIELD` against `MACHINE` is close with green-blindness, and `SLAG` against `DANGER` is close with blue-blindness. Give each one its own shape too:
+
+- **Landing zones:** a striped ring with an `ASH_DARK` edge. A larger ring means a larger fall.
+- **Shields:** a smooth, unbroken dome or line.
+- **Machines:** sharp, angular outlines.
+- **Hot metal:** glows and gives off smoke or sparks.
+
+## Models
+
+- Use `.glb`, with 1 unit to 1 metre, the origin at ground level in the centre, and the front facing +Z.
+- Repaint pack models in the palette before adding them. A model in its original colours is not finished.
+- Name files after what they are in the game, in `snake_case`, such as `landing_pad.glb`.
+- Keep each pack in its own folder, such as `game/art/kenney/`.
+
+| Pack | Author | Licence on its page |
+| --- | --- | --- |
+| [Space Kit](https://kenney.nl/assets/space-kit) | Kenney | CC0 |
+| [Space Base Bits](https://kaylousberg.itch.io/space-base-bits) | Kay Lousberg | CC0 |
+| [Sci-Fi Essentials Kit](https://quaternius.com/packs/scifiessentialskit.html) | Quaternius | CC0 |
+
+Check the licence file inside the download as well, because it is the one that applies.
+
+## Sound
+
+- Every event the simulation sends needs something the player can see or hear. An event with neither is a bug.
+- Anything important needs both, so the game can be played on mute and by players who cannot hear.
+- Low, heavy sounds belong to slag. Short, dry clicks belong to the interface. Human voices and radio chatter belong to crews.
+- Use `.wav` for short effects and `.ogg` for music and loops. Export at 44.1 kHz, and use mono for anything placed in the world.
+- Vary sounds that repeat often. The same impact ten times in a row sounds broken.
+
+## Licences and AI
+
+- Use CC0 first and CC BY with credit second. Fonts use the Open Font License.
+- Do not use anything non-commercial, no-derivatives or of unknown origin.
+- AI tools may make textures, icons and portraits only, not models, sound or music. This is a working rule and may change. Set `ai_made` to `yes` for each one.
