@@ -3,23 +3,27 @@
 //! What lies at a place depends only on the planet and the place, never on which region asked.
 //! That is what makes neighbouring regions line up, and the globe match the local maps.
 
+use std::sync::OnceLock;
+
 use crate::land::Lands;
-use crate::noise::{NOISE_MAX, SphereNoise};
+use crate::noise::{NOISE_MAX, SphereNoise, UNITS_PER_TILE};
 use crate::region::TileShape;
 use crate::{Ground, Place, Planet, PlanetSize, REGION_SIZE, RegionId, RegionKind, Side};
 
 /// The height of a neighbour's land is mixed in up to this many tiles from an edge.
-pub(crate) const BLEND_REACH: i32 = 8;
+const BLEND_REACH: i32 = 8;
 
-/// Only tiles this close to an edge can be of the neighbour's kind. So at least three quarters
-/// of every region is its own kind.
-pub const MIXED_EDGE: usize = 4;
+/// Only tiles this close to an edge can be of a neighbour's kind.
+pub const MIXED_EDGE: usize = 8;
+
+/// A region that would lose more than a quarter of its tiles keeps all but this many from an
+/// edge, which is less than a quarter.
+const STRICT_EDGE: i32 = 4;
 
 const WHOLE: i64 = 1 << 16;
 
-/// How strongly noise moves the border between two kinds, in tenths. More than 7 would break the
-/// promise of [`MIXED_EDGE`].
-const WANDER: i64 = 7;
+/// How far the border between two kinds wanders in each direction, in tiles.
+const WANDER: i64 = 5;
 
 /// What lies at one place.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,19 +37,19 @@ pub struct Look {
 pub struct Surface<'a> {
     planet: &'a Planet,
     lands: Lands,
-    /// Moves the border of each region, in the order of [`PlanetSize::index`].
-    borders: Vec<SphereNoise>,
+    /// Pushes places aside in three directions, so that borders between kinds are not straight.
+    wander: [SphereNoise; 3],
+    /// Whether each region keeps to [`STRICT_EDGE`], worked out when first needed.
+    strict: Vec<OnceLock<bool>>,
 }
 
 impl<'a> Surface<'a> {
     pub(crate) fn new(planet: &'a Planet) -> Self {
-        let borders = (0..planet.size().region_count() as u64)
-            .map(|index| SphereNoise::new(planet.seed(), 1000 + index, 16))
-            .collect();
         Self {
             planet,
             lands: Lands::new(planet.seed()),
-            borders,
+            wander: [10, 11, 12].map(|layer| SphereNoise::new(planet.seed(), layer, 20)),
+            strict: vec![OnceLock::new(); planet.size().region_count()],
         }
     }
 
@@ -66,39 +70,64 @@ impl<'a> Surface<'a> {
     pub fn at(&self, place: Place) -> Look {
         let size = self.size();
         let point = size.point(place);
-        let place = size.fold(place);
-        let (at, near) = nearest_edges(size, place);
-        let inside = near.iter().map(|&(_, away)| away).min().unwrap_or(0) / 2 - BLEND_REACH;
-        let spot = self.lands.spot(point, inside.max(0));
+        let (at, near) = nearest_edges(size, size.fold(place));
+        let from_edge = near[0].1.min(near[1].1) / 2;
+        let spot = self.lands.spot(point, (from_edge - BLEND_REACH).max(0));
 
-        // How much of the land here belongs to each region that is close enough.
         let mut shares = [(at, WHOLE); 4];
         let count = share_out(size, at, near, &mut shares);
-        let mut total = 0;
-        let mut height = 0;
-        let mut best = (0, at);
+        let (mut height, mut total) = (0, 0);
         for &(region, share) in &shares[..count] {
-            let index = size.index(region).expect("the place is on the planet");
-            let share = if count == 1 {
-                share
-            } else {
-                // Doubled, because noise seldom comes near its limits.
-                let noise = (2 * self.borders[index].at(point)).clamp(-NOISE_MAX, NOISE_MAX);
-                let wander = noise * WANDER / 10;
-                share * (NOISE_MAX + wander) / NOISE_MAX
-            };
+            height += share * self.lands.of(self.kind_of(region)).height(&spot);
             total += share;
-            height += share * self.lands.of(self.planet.kinds()[index]).height(&spot);
-            // The lowest region wins a tie, so both sides of a border agree.
-            if share > best.0 || (share == best.0 && region < best.1) {
-                best = (share, region);
+        }
+
+        let mut kind = self.kind_of(at);
+        let mixes = shares[..count]
+            .iter()
+            .any(|&(region, _)| self.kind_of(region) != kind);
+        if mixes && from_edge < MIXED_EDGE as i32 {
+            let wanted = self.kind_of(self.wander_from(point));
+            if wanted != kind && (from_edge < STRICT_EDGE || !self.is_strict(at)) {
+                kind = wanted;
             }
         }
-        let index = size.index(best.1).expect("the place is on the planet");
         Look {
             height: (height / total) as i32,
-            kind: self.planet.kinds()[index],
+            kind,
         }
+    }
+
+    fn kind_of(&self, at: RegionId) -> RegionKind {
+        self.planet.kind(at).expect("the region is on the planet")
+    }
+
+    /// The region that the borders' wandering gives a point to.
+    fn wander_from(&self, point: [i64; 3]) -> RegionId {
+        let aside = [0, 1, 2].map(|axis| {
+            // Doubled, because noise seldom comes near its limits.
+            let noise = (2 * self.wander[axis].at(point)).clamp(-NOISE_MAX, NOISE_MAX);
+            point[axis] + noise * WANDER * UNITS_PER_TILE / NOISE_MAX
+        });
+        self.size().region_under(aside)
+    }
+
+    /// Whether a region would lose more than a quarter of its tiles to other kinds.
+    fn is_strict(&self, at: RegionId) -> bool {
+        let index = self.size().index(at).expect("the region is on the planet");
+        *self.strict[index].get_or_init(|| {
+            let last = REGION_SIZE as i32 - 1;
+            let kind = self.kind_of(at);
+            let lost = (0..=last)
+                .flat_map(|y| (0..=last).map(move |x| (x, y)))
+                .filter(|&(x, y)| x.min(y).min(last - x).min(last - y) < MIXED_EDGE as i32)
+                .filter(|&(x, y)| {
+                    let point = self.size().point(self.size().tile_centre(at, x, y));
+                    self.kind_of(self.wander_from(point)) != kind
+                })
+                .count();
+            lost * 4 > REGION_SIZE * REGION_SIZE
+        })
     }
 }
 
@@ -126,6 +155,14 @@ fn nearest_edges(size: PlanetSize, place: Place) -> (RegionId, [(Side, i32); 2])
     (at, [across, down])
 }
 
+/// The part of the land that comes from over an edge which is `away` half tiles off. It is half on
+/// the edge itself, and eases to nothing at the end of the reach.
+fn over_edge(away: i32) -> i64 {
+    let reach = i64::from(2 * BLEND_REACH);
+    let part = (reach - i64::from(away)).max(0) * WHOLE / (2 * reach);
+    part * part / WHOLE * (3 * WHOLE - 2 * part) / WHOLE
+}
+
 /// Splits the land at a place between the regions around it, and returns how many share it.
 fn share_out(
     size: PlanetSize,
@@ -133,13 +170,7 @@ fn share_out(
     [across, down]: [(Side, i32); 2],
     shares: &mut [(RegionId, i64); 4],
 ) -> usize {
-    // Half on the edge itself, easing to nothing at the end of the reach.
-    let over = |away: i32| {
-        let reach = i64::from(2 * BLEND_REACH);
-        let part = (reach - i64::from(away)).max(0) * WHOLE / (2 * reach);
-        part * part / WHOLE * (3 * WHOLE - 2 * part) / WHOLE
-    };
-    let (x, y) = (over(across.1), over(down.1));
+    let (x, y) = (over_edge(across.1), over_edge(down.1));
     let next_x = size.cross(at, across.0).to;
     let next_y = size.cross(at, down.0).to;
     let mut parts = [
@@ -173,4 +204,33 @@ fn share_out(
         }
     }
     count
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// No seed tried so far needs the strict rule, so this turns it on by hand.
+    #[test]
+    fn a_strict_region_keeps_three_quarters() {
+        let planet = Planet::new(1, PlanetSize::Tiny);
+        let surface = planet.surface();
+        let mut changed = 0;
+        for at in planet.size().regions() {
+            let count = |surface: &Surface| {
+                let last = REGION_SIZE as i32 - 1;
+                (0..=last)
+                    .flat_map(|y| (0..=last).map(move |x| (x, y)))
+                    .map(|(x, y)| surface.at(planet.size().tile_centre(at, x, y)).kind)
+                    .filter(|&kind| Some(kind) == planet.kind(at))
+                    .count()
+            };
+            let mut strict = planet.surface();
+            strict.strict = vec![OnceLock::from(true); planet.size().region_count()];
+            let kept = count(&strict);
+            assert!(kept * 4 >= 3 * REGION_SIZE * REGION_SIZE);
+            changed += usize::from(kept > count(&surface));
+        }
+        assert!(changed > 0);
+    }
 }

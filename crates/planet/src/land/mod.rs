@@ -2,6 +2,10 @@
 //!
 //! To change a kind, edit only its file here and its file in `tests/kinds/`. Its checksums cover
 //! the middle of the region, which no other kind can reach.
+//!
+//! The land must matter. A kind is finished when, in 99 of 100 regions, a fall is at least twice as
+//! likely on the most dangerous tenth of the tiles as on the safest. When yours is, add a test that
+//! calls `assert_land_matters`, as the canyons have. Only canyons are finished so far.
 
 mod canyon;
 mod fungus_forest;

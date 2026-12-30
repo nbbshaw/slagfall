@@ -63,7 +63,7 @@ Four regions meet at most corners, but only three at the eight corners of the cu
 
 No planet has caves yet, because they need a second layer of land.
 
-At least three quarters of a region's tiles are land of its own kind, and the landing pad always stands on it. Kinds mix only within 4 tiles of an edge, and heights within 8.
+At least three quarters of a region's tiles are land of its own kind, and the landing pad always stands on it. Kinds and heights mix only within 8 tiles of an edge.
 
 The level patch around the landing site is always plain ground that crews can stand on, never molten slag or anything else that hurts them.
 

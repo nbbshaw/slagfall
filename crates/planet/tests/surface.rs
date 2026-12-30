@@ -8,9 +8,10 @@ use slagfall_planet::{
 
 const LAST: i32 = REGION_SIZE as i32 - 1;
 
-/// Every size, with fewer seeds for the bigger ones because debug builds are slow.
+/// Fewer seeds for the bigger sizes, because debug builds are slow. The largest has the same
+/// layout rules as 54 regions, and the tests below cover its borders.
 fn planets() -> Vec<Planet> {
-    let seeds = [6, 2, 1, 1];
+    let seeds = [6, 2, 1, 0];
     let sizes = PlanetSize::ALL.into_iter().zip(seeds);
     sizes
         .flat_map(|(size, seeds)| (0..seeds).map(move |seed| Planet::new(seed, size)))
@@ -67,10 +68,10 @@ fn whole_regions_match_every_platform() {
             })
     });
     let expected = [
-        0xebfa_3f98_4427_f4da,
-        0x9302_20ef_a773_ceb8,
-        0x1c03_911b_f617_7330,
-        0x9029_efb6_2629_3a7a,
+        0xa04e_de8a_b2c6_5351,
+        0x08b0_d7a9_43ea_4560,
+        0x4122_218b_78d0_20cf,
+        0xd486_0d37_2035_2f69,
     ];
     assert_eq!(found, expected, "found {found:#x?}");
 }
