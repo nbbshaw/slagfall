@@ -11,6 +11,7 @@ mod falls;
 mod pad;
 mod people;
 mod salvage;
+mod scouting;
 mod shields;
 
 use shipped::shipped_rules;

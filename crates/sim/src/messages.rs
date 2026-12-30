@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::buildings::{BuildingEvent, BuildingOrder, BuildingsView};
 use crate::people::{PeopleEvent, PersonView};
+use crate::scouting::{ScoutingEvent, ScoutingView};
 
 /// One player action. `step` must be the step the simulation is on now.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -224,6 +225,8 @@ pub enum EventKind {
         rare_metal_gathered: u32,
     },
     #[serde(untagged)]
+    Scouting(ScoutingEvent),
+    #[serde(untagged)]
     Buildings(BuildingEvent),
     #[serde(untagged)]
     People(PeopleEvent),
@@ -282,6 +285,8 @@ pub enum RefusedReason {
     NothingToRepair,
     NotEnoughMetal,
     NotEnoughRareMetal,
+    /// Nobody has seen that ground yet.
+    NotSeen,
     NoSuchKind,
     NoSuchBuilding,
     TileTaken,
@@ -351,6 +356,9 @@ pub struct Snapshot {
     pub crews: Vec<CrewView>,
     pub zones: Vec<ZoneView>,
     pub piles: Vec<PileView>,
+    /// Left out while scouting is off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scouting: Option<ScoutingView>,
     /// `None` while buildings are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub buildings: Option<BuildingsView>,

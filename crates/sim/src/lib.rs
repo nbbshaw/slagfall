@@ -32,6 +32,7 @@ mod replay;
 mod rules;
 mod salvage;
 mod save;
+mod scouting;
 mod shields;
 mod sim;
 
@@ -49,6 +50,7 @@ pub use replay::{RECORDINGS, Replay, platform_check};
 pub use rules::Rules;
 pub use salvage::SalvageRules;
 pub use save::{Land, LoadError};
+pub use scouting::{CrewSight, ScoutingEvent, ScoutingRules, ScoutingView};
 pub use shields::{ShieldRules, ShieldStart};
 pub use sim::Sim;
 

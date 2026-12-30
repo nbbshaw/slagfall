@@ -1,0 +1,14 @@
+{
+  "on": false,
+  "pad_sight": 8,
+  "crew_sight": {
+    "glass_desert": 10,
+    "slag_sea": 6,
+    "fungus_forest": 6,
+    "polar_ice": 7,
+    "canyon": 4,
+    "megastructure": 5,
+    "caves": 3
+  },
+  "goal_percent": 60
+}

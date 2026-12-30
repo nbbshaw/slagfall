@@ -16,6 +16,7 @@ use crate::falls::FallRules;
 use crate::pad::PadRules;
 use crate::people::PeopleRules;
 use crate::salvage::SalvageRules;
+use crate::scouting::ScoutingRules;
 use crate::shields::ShieldRules;
 
 /// Each field is the content file of the same name.
@@ -29,6 +30,8 @@ pub struct Rules {
     pub crews: CrewRules,
     pub salvage: SalvageRules,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scouting: Option<ScoutingRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub buildings: Option<BuildingRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub people: Option<PeopleRules>,
@@ -40,13 +43,14 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 8] = [
+    pub const FILES: [&str; 9] = [
         "phases",
         "falls",
         "pad",
         "shields",
         "crews",
         "salvage",
+        "scouting",
         "buildings",
         "people",
     ];
@@ -62,6 +66,7 @@ impl Rules {
             shields: from_file("shields", &read)?,
             crews: from_file("crews", &read)?,
             salvage: from_file("salvage", &read)?,
+            scouting: from_file("scouting", &read)?,
             buildings: from_file("buildings", &read)?,
             people: from_file("people", &read)?,
         };
@@ -77,6 +82,10 @@ impl Rules {
             ("shields", self.shields.check()),
             ("crews", self.crews.check()),
             ("salvage", self.salvage.check()),
+            (
+                "scouting",
+                self.scouting.as_ref().map_or(Ok(()), ScoutingRules::check),
+            ),
             (
                 "buildings",
                 self.buildings.as_ref().map_or(Ok(()), BuildingRules::check),

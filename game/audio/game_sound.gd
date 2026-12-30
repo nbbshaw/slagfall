@@ -161,6 +161,8 @@ static func sound_for(event: Dictionary) -> String:
 	match event.type:
 		"slag_landed", "shield_held":
 			return "%s_%s" % [event.type, SIZES[clampi(int(event.size) - 1, 0, 2)]]
+		"slag_landed_unseen":
+			return "slag_landed_small"  # The same for every size and from no direction, so it gives nothing away.
 		"slag_cooled":
 			return "slag_cooled" if event.heat > 0 else "slag_cold"
 		"crew_arrived":
@@ -182,7 +184,7 @@ static func sound_for(event: Dictionary) -> String:
 			return "shield_held_medium" if event.health > 0 else "shield_failed"
 		"shield_took_blast":
 			return "shield_saved" if event.health > 0 else "shield_failed"
-		"metal_gathered":
+		"metal_gathered", "pile_found":
 			return "rare_metal_gathered" if event.rare_metal > 0 else "metal_gathered"
 		"phase_started":
 			return event.phase + "_started" if event.phase in PHASES else ""

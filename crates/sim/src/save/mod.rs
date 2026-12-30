@@ -17,7 +17,7 @@ use slagfall_planet::{Region, RegionPos};
 use crate::checksum::Fnv;
 use crate::point::Point;
 use crate::sim::on_map;
-use crate::{Rules, Sim, buildings, clock, crews, falls, pad, people, salvage, shields};
+use crate::{Rules, Sim, buildings, clock, crews, falls, pad, people, salvage, scouting, shields};
 
 const FORMAT: &str = "slagfall-save";
 
@@ -108,6 +108,7 @@ impl Sim {
             crews,
             zones,
             salvage,
+            scouting,
             buildings,
             people,
             events: _,
@@ -137,6 +138,15 @@ impl Sim {
             &rules.salvage,
             salvage,
         );
+        if let Some(state) = scouting {
+            write(
+                &mut out,
+                "scouting",
+                scouting::VERSION,
+                &rules.scouting,
+                state,
+            );
+        }
         if buildings.is_some() {
             write(
                 &mut out,
@@ -162,6 +172,8 @@ impl Sim {
         let (crew_rules, crews) = read(&mut saved, "crews", crews::VERSION)?;
         let (fall_rules, zones) = read(&mut saved, "falls", falls::VERSION)?;
         let (salvage_rules, salvage) = read(&mut saved, "salvage", salvage::VERSION)?;
+        let (scouting_rules, scouting) =
+            read_if_there(&mut saved, "scouting", scouting::VERSION)?.unzip();
         let (building_rules, buildings) = if saved.contains_key("buildings") {
             read(&mut saved, "buildings", buildings::VERSION)?
         } else {
@@ -185,6 +197,7 @@ impl Sim {
                 shields: shield_rules,
                 crews: crew_rules,
                 salvage: salvage_rules,
+                scouting: scouting_rules,
                 buildings: building_rules,
                 people: people_rules,
             },
@@ -197,6 +210,7 @@ impl Sim {
             crews,
             zones,
             salvage,
+            scouting,
             buildings,
             people,
             events: Vec::new(),
@@ -217,7 +231,8 @@ impl Sim {
         self.check_saved_falls()?;
         self.check_saved_buildings()?;
         self.check_saved_crews()?;
-        self.check_saved_people()
+        self.check_saved_people()?;
+        self.check_saved_scouting()
     }
 }
 
