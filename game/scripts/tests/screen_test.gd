@@ -37,7 +37,7 @@ func open_game() -> void:
 	_sim = screen.get_node("SimLink")
 	# So that tests never touch, or trip over, a run of the person who starts them.
 	_sim.save_path = SAVE_PATH
-	hud.status.hide_notice()
+	hud.notice.hide()
 	screen.look_for_save()
 	_camera = screen.get_node("MapCamera")
 	await tree.process_frame
@@ -83,6 +83,12 @@ func _new_paused_run() -> FakeSim:
 	_sim.start(1)
 	_sim.set_paused(true)
 	return _sim._sim
+
+
+## Shows everything the setup panel can hold at once.
+func _fill_setup() -> void:
+	hud.setup.offer_continue(true)
+	hud.setup.show_seed(123456789012345678)
 
 
 ## Where a simulation position is on the screen.

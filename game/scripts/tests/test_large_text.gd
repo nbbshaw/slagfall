@@ -8,6 +8,7 @@ const REPORT := "The pad lost 30 health to medium slag: no shield reached that f
 
 func test_everything_can_be_reached() -> void:
 	_new_paused_run()
+	_fill_setup()
 	for factor: float in [1.0, 1.3, 2.0]:
 		TextSize.apply(tree, factor)
 		for size in PHONES:
@@ -17,12 +18,15 @@ func test_everything_can_be_reached() -> void:
 			orders.clear()
 			orders.toggle_crew(1)
 			await _settle()
-			_check_shown(_control("Notice"), "a message, " + when)
+			_check_message("orders, " + when)
 			await _check_buttons("orders, " + when)
 			hud.report.show_report("Fall 1: 2 losses", REPORT.repeat(4), false)
 			hud.report.open(true)
 			await _settle()
 			_check_shown(_control("ReportTitle"), "a report, " + when)
+			_check_message("report, " + when)
+			hud.notice.hide()
+			await _settle()
 			await _check_buttons("report, " + when)
 			(_control("More") as Button).button_pressed = true
 			await _settle()
@@ -87,6 +91,14 @@ func _check_buttons(when: String) -> void:
 		_check(tree.root.get_visible_rect().encloses(room), "%s's panel is on screen: %s" % [control.name, when])
 		_check(room.grow(1).encloses(rect), "%s can be reached: %s" % [control.name, when])
 	_check(count >= 8, "the controls are there: %s" % when)
+
+
+## A message is on the screen, and not over the words of the panels at the top.
+func _check_message(when: String) -> void:
+	var message := _control("NoticePanel")
+	var rect := message.get_global_rect()
+	_check(message.is_visible_in_tree() and tree.root.get_visible_rect().encloses(rect), "a message is on screen: " + when)
+	_check(not rect.grow(-1).intersects(_control("TopScroll").get_global_rect()), "a message covers no panel: " + when)
 
 
 ## The start of a part that just appeared is in view without scrolling.

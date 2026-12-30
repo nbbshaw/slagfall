@@ -24,11 +24,14 @@ screen.setup.seed,,Seed,The number or word that a run's land and falls are made 
 screen.setup.start,,Start,
 screen.setup.continue,,Continue,Button. Goes on with the saved run.
 screen.setup.restart,,Restart,
+screen.setup.end_run,,End this run?,Takes the place of Restart until it is pressed again.
+screen.setup.replace_run,,Replace saved run?,Takes the place of Start until it is pressed again.
+screen.setup.end_run_notice,,This run will be lost. Press again to start over.,Shown after Restart is pressed once.
 screen.setup.check,,Check device,For testers.
 screen.setup.copy_log,,Copy play log,For testers.
 screen.setup.frames,,"{rate} frames a second, slowest {slowest} ms\n{device}",For testers. ms is milliseconds.
 screen.save.continued,,Your run is as you left it. Press Resume to go on.,
-screen.save.start_replaces,,This will replace your saved run. Press Start again to begin a new one.,
+screen.save.start_replaces,,This will replace your saved run. Press again to start a new one.,
 screen.save.other_version,,Your saved run is from another version of the game and can't be opened here. Press Start for a new run.,
 screen.save.damaged,,Your saved run is damaged and can't be opened. Press Start for a new run.,
 screen.save.failed,,"This run could not be saved, so it will be lost if you close the game.",
@@ -54,8 +57,9 @@ screen.crew.unknown,,A crew,Stands in for a crew's name.
 screen.crew.choose,,Choose a crew first.,
 screen.crew.choose_then_tap,,"Choose a crew first, then tap where to send it.",
 screen.crew.chosen,,"{crew}: tap ground, metal, a shield or the pad.",
-screen.crew.chosen_treatable,,{crew} is down. Treat it for {rare} rare metal.,
-screen.crew.chosen_down,,"{crew} is down, and can be treated once it is calm.",
+screen.crew.let_go,,{crew} is no longer chosen.,
+screen.crew.chosen_treatable,,{crew} is down and takes no orders. Press Treat to bring it back for {rare} rare metal.,
+screen.crew.chosen_down,,{crew} is down and takes no orders. It can be treated once it is calm.,
 screen.crew.awaits_treatment,screen.crew.await_treatment,{crews} is down. Choose it to treat it for {rare} rare metal.,{crews} is one name or a list from screen.list.names.
 ,,{crews} are down. Choose one to treat it for {rare} rare metal.,
 screen.crew.finished.no_metal,,{crew} stopped: there is no metal left for repairs.,

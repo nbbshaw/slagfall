@@ -18,6 +18,7 @@ const COPIED_FILES := 3
 var folder := "user://play_logs"
 
 var _sim: SimLink
+var _camera: MapCamera
 var _file: FileAccess
 var _path := ""
 var _began := 0
@@ -25,10 +26,11 @@ var _began := 0
 var _runs := 0
 
 
-func watch(sim: SimLink) -> void:
+func watch(sim: SimLink, camera: MapCamera) -> void:
 	_sim = sim
+	_camera = camera
 	sim.started.connect(_on_started)
-	sim.command_given.connect(func(command: Dictionary) -> void: _write("order", {"order": command}))
+	sim.command_given.connect(func(command: Dictionary) -> void: _write("order", {"order": command, "view": _view()}))
 	sim.pace_changed.connect(func(paused: bool, speed: int) -> void: _write("pace", {"paused": paused, "speed": speed}))
 	sim.event_received.connect(_on_event)
 
@@ -77,6 +79,13 @@ func _on_started(run_seed: int) -> void:
 	var files := _saved_files()
 	for old in files.slice(0, maxi(files.size() - KEPT_FILES, 0)):
 		DirAccess.remove_absolute(old)
+
+
+## Where the player was looking, in the simulation's units, and from how far, in metres. With
+## the size of the screen, this tells where an order was tapped.
+func _view() -> Dictionary:
+	var at := Ground.to_units(_camera.looking_at())
+	return {"x": at.x, "y": at.y, "distance": roundi(_camera.distance())}
 
 
 func _on_event(event: Dictionary) -> void:

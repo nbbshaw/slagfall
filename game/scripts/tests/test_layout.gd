@@ -4,6 +4,7 @@ extends "screen_test.gd"
 
 func test_touch_target_sizes() -> void:
 	_new_paused_run()
+	_fill_setup()
 	# A small phone held upright, then sideways.
 	for size: Vector2i in [Vector2i(360, 640), Vector2i(640, 360)]:
 		tree.root.size = size
@@ -29,3 +30,53 @@ func _check_controls_fit(when: String) -> void:
 		_check(rect.size.x >= 48 and rect.size.y >= 48, "%s is finger sized: %s" % [control.name, when])
 		_check(tree.root.get_visible_rect().encloses(rect), "%s is on screen: %s" % [control.name, when])
 	_check(count >= 8, "the controls are there: %s" % when)
+
+
+## A phone with a camera at one edge and rounded corners: nothing lies under either.
+func test_clear_of_cameras_and_corners() -> void:
+	_new_paused_run()
+	_fill_setup()
+	var area: SafeArea = hud.get_node("SafeArea")
+	var was_clear := area.clear_part
+	area.on_phone = true
+	for size: Vector2i in [Vector2i(400, 890), Vector2i(890, 400), Vector2i(360, 640), Vector2i(640, 360)]:
+		var camera := Rect2i(0, 0, size.x, 45) if size.y > size.x else Rect2i(0, 0, 45, size.y)
+		var clear := Rect2i(Vector2i.ZERO, size)
+		if size.y > size.x:
+			clear = clear.grow_side(SIDE_TOP, -45)
+		else:
+			clear = clear.grow_side(SIDE_LEFT, -45)
+		area.clear_part = func() -> Rect2i: return clear
+		tree.root.size = size
+		area._fit_screen()
+		orders.clear()
+		orders.toggle_crew(1)
+		hud.report.show_report("Fall 1", "One line.\n".repeat(4), false)
+		for more: bool in [false, true]:
+			(_control("More") as Button).button_pressed = more
+			for frame in 12:
+				await tree.process_frame
+			_check_clear(camera, "at %s%s" % [size, " with More open" if more else ""])
+		(_control("More") as Button).button_pressed = false
+	area.on_phone = false
+	area.clear_part = was_clear
+	area._fit_screen()
+
+
+func _check_clear(camera: Rect2i, when: String) -> void:
+	var whole := tree.root.get_visible_rect()
+	var straight := whole.grow(-SafeArea.CORNER)
+	for part: Control in hud.find_children("*", "Control", true, false):
+		if not part.is_visible_in_tree() or not (part is Button or part is LineEdit or part is PanelContainer):
+			continue
+		var rect := part.get_global_rect()
+		if part.get_parent() is Control and (part.get_parent() as Control).get_parent() is FitScroll:
+			rect = rect.intersection(((part.get_parent() as Control).get_parent() as Control).get_global_rect())
+		# Scrolled out of view, because this phone is small.
+		if not rect.has_area():
+			continue
+		_check(not rect.intersects(Rect2(camera)), "%s is clear of the camera %s" % [part.name, when])
+		for corner: Vector2 in [rect.position, rect.end, Vector2(rect.position.x, rect.end.y), Vector2(rect.end.x, rect.position.y)]:
+			# Distance from the part of the screen where edges are straight.
+			var off := (corner - corner.clamp(straight.position, straight.end)).length()
+			_check(off <= SafeArea.CORNER, "%s is clear of the rounded corners %s" % [part.name, when])

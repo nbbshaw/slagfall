@@ -69,12 +69,31 @@ func test_continue() -> void:
 	_check("after you continued" in _text("ReportText"), "the last report says what it leaves out")
 
 
+func test_opened_to_continue() -> void:
+	var old := _new_paused_run()
+	old.steps = 345
+	_sim.save()
+	await _reopen()
+	screen.open_with({})
+	_check(not _sim.is_running(), "nothing goes on by itself")
+	screen.open_with({"continue": true})
+	_check(_sim.step() == 345 and _sim.paused, "another screen can ask to continue")
+
+
 func test_start_warns() -> void:
 	_new_paused_run()
 	_sim.save()
 	await _reopen()
 	await _tap(_centre("Start"))
 	_check(not _sim.is_running() and "replace" in _text("Notice"), "Start warns before it replaces a saved run")
+	_check("saved run" in _text("Start"), "the button says what pressing it again does")
+	hud.pace.open_more(false)
+	hud.pace.open_more(true)
+	await tree.process_frame
+	_check(_text("Start") == "Start", "closing More takes the question back")
+	await _tap(_centre("Start"))
+	_check(not _sim.is_running(), "it asks again")
+	hud.setup._asked_at -= SetupPanel.TOO_SOON
 	await _tap(_centre("Start"))
 	_check(_sim.is_running() and _sim.step() < 100, "pressing it again starts a new run")
 	_check('"continued":false' in play_log.text(), "the play log knows it is new")
@@ -86,7 +105,7 @@ func test_save_that_cannot_open() -> void:
 		FakeSim.saved[SAVE_PATH] = reason
 		await _reopen()
 		_check(not _control("Continue").visible, "a save that is %s is not offered" % reason)
-		_check("can't be opened" in _text("Notice") and _control("Notice").visible, "the player is told why")
+		_check("can't be opened" in _text("Notice") and _control("NoticePanel").visible, "the player is told why")
 		_check(FakeSim.saved.get(SAVE_PATH) == reason, "the file stays")
 	await _tap(_centre("Start"))
 	_check(_sim.is_running(), "a new run starts at once")
@@ -95,12 +114,12 @@ func test_save_that_cannot_open() -> void:
 func test_save_fails() -> void:
 	var sim := _new_paused_run()
 	sim.problem = "disk full"
-	hud.status.hide_notice()
+	hud.notice.hide()
 	_sim.save()
-	_check(_control("Notice").visible and "could not be saved" in _text("Notice"), "the player is told")
-	hud.status.hide_notice()
+	_check(_control("NoticePanel").visible and "could not be saved" in _text("Notice"), "the player is told")
+	hud.notice.hide()
 	_sim.save()
-	_check(not _control("Notice").visible, "but only once")
+	_check(not _control("NoticePanel").visible, "but only once")
 
 
 func test_partial_report() -> void:

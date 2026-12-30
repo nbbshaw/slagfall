@@ -9,10 +9,14 @@ signal notice_wanted(text: String)
 
 enum Choice { NOTHING, CREW, SHIELD, NEW_SHIELD }
 
-## How close a tap must be to something to mean it, in layout units.
+## How close a tap must be to the edge of something to mean it, in layout units.
 const REACH := 32.0
 ## The same while a crew waits for its order, so that short trips can be ordered.
-const ORDER_REACH := 16.0
+const ORDER_REACH := 24.0
+## The same for leaving a chosen shield where it is, so that it can also be moved a little.
+const STAY_REACH := 16.0
+## Something this close to another thing stands at it, in the simulation's units.
+const SAME_PLACE := Ground.UNITS_PER_TILE / 2.0
 
 var choice := Choice.NOTHING
 ## The chosen crew or shield, or 0.
@@ -21,6 +25,8 @@ var chosen := 0
 var steps_per_second := 1
 
 var _snapshot := {}
+## The chosen crew has been given an order since it was chosen.
+var _ordered := false
 
 
 ## Takes in what there is to choose from. Drops a choice that is gone.
@@ -54,22 +60,36 @@ func chosen_shield() -> int:
 	return chosen if choice == Choice.SHIELD else 0
 
 
-## Chooses a crew, or lets it go if it was already chosen.
+## Chooses a crew, or lets it go if it was already chosen. After an order, the first press
+## keeps it, because the player most likely means to give it another.
 func toggle_crew(id: int) -> void:
-	if chosen_crew() == id:
+	if chosen_crew() == id and not _ordered:
 		clear()
+		notice_wanted.emit(tr("screen.crew.let_go").format({"crew": _find(_snapshot.crews, id).name}))
 		return
 	_choose(Choice.CREW, id)
 	var crew := _find(_snapshot.crews, id)
 	if _snapshot.outcome != null:
 		notice_wanted.emit(tr("screen.refused.run_over"))
-	elif crew.can_be_treated:
-		notice_wanted.emit(tr("screen.crew.chosen_treatable").format(
-				{"crew": crew.name, "rare": _snapshot.treatment_cost}))
 	elif crew.health == 0:
-		notice_wanted.emit(tr("screen.crew.chosen_down").format({"crew": crew.name}))
+		notice_wanted.emit(how_to_treat(crew))
 	else:
 		notice_wanted.emit(tr("screen.crew.chosen").format({"crew": crew.name}))
+
+
+## What a player can do for a crew that is down.
+func how_to_treat(crew: Dictionary) -> String:
+	if crew.can_be_treated:
+		return tr("screen.crew.chosen_treatable").format({"crew": crew.name, "rare": _snapshot.treatment_cost})
+	return tr("screen.crew.chosen_down").format({"crew": crew.name})
+
+
+## Why the simulation refused an order, in words.
+func why_refused(reason: String) -> String:
+	var crew := _find(_snapshot.get("crews", []), chosen_crew())
+	if reason == "crew_down" and not crew.is_empty() and crew.health == 0:
+		return how_to_treat(crew)
+	return ""
 
 
 ## Waits for a tap on the ground to build a shield, or stops waiting.
@@ -126,7 +146,7 @@ func tap(point: Vector3, to_screen: Callable) -> bool:
 		Choice.CREW:
 			target = _tapped_with_crew(at, tapped, to_screen)
 		Choice.NOTHING:
-			target = _tapped_with_nothing(tapped, to_screen)
+			target = _tapped_with_nothing(at, tapped, to_screen)
 	return pick(target if not target.is_empty() else {"kind": "place", "id": 0, "x": at.x, "y": at.y})
 
 
@@ -191,43 +211,69 @@ func _pick_with_nothing(target: Dictionary) -> bool:
 
 
 func _tapped_with_shield(tapped: Vector2, to_screen: Callable) -> Dictionary:
-	var shield := _nearest([_find(_snapshot.shields, chosen)], tapped, to_screen, ORDER_REACH)
+	var shield := _nearest([_find(_snapshot.shields, chosen)], tapped, to_screen, STAY_REACH)
 	if not shield.is_empty():
 		return _target("shield", shield)
 	return _target("crew", _nearest(_crews_in_sight(), tapped, to_screen, ORDER_REACH))
 
 
-## Metal comes before a crew at work on it, so that a second crew can join in. The pad
-## comes before a shield on it, and before metal too while slag threatens, so that a tap
-## there brings the crew to safety.
+## The nearest thing counts. Metal and shields come before a crew at work on them, so that a
+## second crew can join in. The pad comes before a shield on it, and before metal too while
+## slag threatens, so that a tap there brings the crew to safety.
 func _tapped_with_crew(at: Vector2i, tapped: Vector2, to_screen: Callable) -> Dictionary:
 	var pile := _nearest(_snapshot.piles, tapped, to_screen, ORDER_REACH)
 	var shield := _nearest(_snapshot.shields, tapped, to_screen, ORDER_REACH)
 	var others := _crews_in_sight().filter(func(crew: Dictionary) -> bool: return crew.id != chosen)
 	var other := _nearest(others, tapped, to_screen, ORDER_REACH)
+	if _is_at(other, pile) or _is_at(other, shield):
+		other = {}
 	var pad: Dictionary = _snapshot.pad
 	var on_pad: bool = Vector2(at.x - pad.x, at.y - pad.y).length() <= pad.radius
 	var danger: bool = _snapshot.phase in ["warning", "fall"]
 	if on_pad and (danger or pile.is_empty()):
 		return _target("pad", pad)
-	if not pile.is_empty():
-		return _target("pile", pile)
-	if not shield.is_empty():
-		return _target("shield", shield)
-	return _target("crew", other)
+	return _nearest_target(pile, shield, other, tapped, to_screen)
 
 
 ## A shield comes before a crew standing at it, because a crew also has its button.
-func _tapped_with_nothing(tapped: Vector2, to_screen: Callable) -> Dictionary:
+func _tapped_with_nothing(at: Vector2i, tapped: Vector2, to_screen: Callable) -> Dictionary:
 	var crew := _nearest(_crews_in_sight(), tapped, to_screen, REACH)
 	var shield := _nearest(_snapshot.shields, tapped, to_screen, REACH)
-	if not _nearest(_snapshot.shields, tapped, to_screen, ORDER_REACH).is_empty():
+	if _is_at(crew, shield):
 		crew = {}
 	var pile := _nearest(_snapshot.piles, tapped, to_screen, REACH)
-	var closest := _nearest([crew, shield, pile].filter(
-			func(thing: Dictionary) -> bool: return not thing.is_empty()), tapped, to_screen, REACH)
-	var kind := "crew" if closest == crew else "shield" if closest == shield else "pile"
-	return _target(kind, closest)
+	var target := _nearest_target(pile, shield, crew, tapped, to_screen)
+	return target if not target.is_empty() else _target("shield", _dome_at(at, tapped, to_screen))
+
+
+func _nearest_target(pile: Dictionary, shield: Dictionary, crew: Dictionary, tapped: Vector2,
+		to_screen: Callable) -> Dictionary:
+	var things := [pile, shield, crew].filter(func(thing: Dictionary) -> bool: return not thing.is_empty())
+	var closest := _nearest(things, tapped, to_screen, INF)
+	return _target("pile" if closest == pile else "shield" if closest == shield else "crew", closest)
+
+
+## The shield whose dome, or the ground it covers, is under a tap. Nothing if there is none.
+func _dome_at(at: Vector2i, tapped: Vector2, to_screen: Callable) -> Dictionary:
+	# Half a circle, facing the camera, is the outline of a dome as it is seen.
+	var up := Vector3(0.0, cos(MapCamera.PITCH), sin(MapCamera.PITCH))
+	for shield: Dictionary in _snapshot.shields:
+		if Vector2(at.x - shield.x, at.y - shield.y).length() <= shield.radius:
+			return shield
+		var middle := Ground.to_world(shield.x, shield.y)
+		var radius: float = shield.radius / Ground.UNITS_PER_METRE
+		var outline := PackedVector2Array()
+		for corner in 13:
+			var turn := PI * corner / 12.0
+			outline.append(to_screen.call(middle + (Vector3.RIGHT * cos(turn) + up * sin(turn)) * radius))
+		if Geometry2D.is_point_in_polygon(tapped, outline):
+			return shield
+	return {}
+
+
+func _is_at(crew: Dictionary, thing: Dictionary) -> bool:
+	return (not crew.is_empty() and not thing.is_empty()
+			and Vector2(crew.x - thing.x, crew.y - thing.y).length() <= SAME_PLACE)
 
 
 ## Something from the snapshot as a target, or nothing for nothing.
@@ -257,11 +303,30 @@ func _crews_in_sight() -> Array:
 func _nearest(things: Array, tapped: Vector2, to_screen: Callable, reach: float) -> Dictionary:
 	var nearest := {}
 	for thing: Dictionary in things:
-		var distance := tapped.distance_to(to_screen.call(Ground.to_world(thing.x, thing.y)))
+		var distance := _distance(thing, tapped, to_screen)
 		if distance < reach:
 			reach = distance
 			nearest = thing
 	return nearest
+
+
+## How far a tap is from the edge of something as it is drawn. Below 0 on the thing itself.
+func _distance(thing: Dictionary, tapped: Vector2, to_screen: Callable) -> float:
+	var place := Ground.to_world(thing.x, thing.y)
+	var size := _drawn_size(thing)
+	var foot: Vector2 = to_screen.call(place)
+	var top: Vector2 = to_screen.call(place + Vector3.UP * size.y)
+	var side: Vector2 = to_screen.call(place + Vector3.RIGHT * size.x)
+	return Geometry2D.get_closest_point_to_segment(tapped, foot, top).distance_to(tapped) - foot.distance_to(side)
+
+
+## About how wide, from the middle, and how tall something is drawn, in metres.
+func _drawn_size(thing: Dictionary) -> Vector2:
+	if thing.has("task"):
+		return Vector2(1.8, 5.0 if thing.health > 0 else 1.0)
+	if thing.has("ready_at_step"):
+		return Vector2(1.6, 4.0)
+	return Vector2(1.5 + 0.7 * thing.size, 1.0)
 
 
 func _order_crew(command: Dictionary) -> void:
@@ -269,6 +334,7 @@ func _order_crew(command: Dictionary) -> void:
 		notice_wanted.emit(tr("screen.crew.choose"))
 		return
 	command["crew"] = chosen
+	_ordered = true
 	_give(command)
 
 
@@ -279,6 +345,7 @@ func _give(command: Dictionary) -> void:
 func _choose(what: Choice, id: int) -> void:
 	choice = what
 	chosen = id
+	_ordered = false
 	choice_changed.emit()
 
 

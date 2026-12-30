@@ -27,6 +27,7 @@ var _craters := Node3D.new()
 var _pad: Node3D
 var _pad_label: MapLabel
 var _step := -1
+var _crew_chosen := false
 var _part_step := 0.0
 ## Balls and rings that brighten and fade. FlashLimit allows each one.
 var _flashes := Node3D.new()
@@ -102,6 +103,9 @@ func crew_body(id: int) -> Node3D:
 
 ## Lights the ring under what is chosen. 0 means none.
 func choose(crew: int, shield: int) -> void:
+	_crew_chosen = crew != 0
+	for label: MapLabel in _amounts():
+		label.visible = _crew_chosen
 	for id in _crews:
 		_crews[id].ring.visible = id == crew
 	for id in _shields:
@@ -175,6 +179,8 @@ func _show_pad(pad: Dictionary) -> void:
 			_pad.add_child(base)
 		_pad.add_child(_new_pad(radius))
 		_pad_label = MapLabel.new("", 0.8)
+		# Below the middle, clear of a shield on the pad and of the crews in it.
+		_pad_label.offset.y = -40.0
 		_pad.add_child(_pad_label)
 		add_child(_pad)
 	_pad_label.text = tr("screen.map.pad").format({"health": pad.health})
@@ -203,7 +209,7 @@ func _new_pile(pile: Dictionary) -> MeshInstance3D:
 		# Only the words. SlagEffects draws the pile.
 		var words := MeshInstance3D.new()
 		words.position = Ground.to_world(pile.x, pile.y)
-		words.add_child(MapLabel.new("", 0.0))
+		words.add_child(MapLabel.new("", 0.0, true))
 		# In front of the pile, so that its colour and puffs stay in sight.
 		words.get_child(0).position.z = SlagEffects.lump_radius(pile.size) + 3.0
 		return words
@@ -214,7 +220,7 @@ func _new_pile(pile: Dictionary) -> MeshInstance3D:
 	lump.height = lump.radius * 1.4
 	var drawn := Shapes.shape(lump, Palette.RUST, true)
 	drawn.position = Ground.to_world(pile.x, pile.y)
-	drawn.add_child(MapLabel.new("", 5.0))
+	drawn.add_child(MapLabel.new("", 5.0, true))
 	return drawn
 
 
@@ -224,16 +230,29 @@ func _show_pile(pile: Dictionary) -> void:
 	if drawn.mesh != null:
 		var material: StandardMaterial3D = (drawn.mesh as PrimitiveMesh).material
 		material.albedo_color = HEAT_COLOURS[clampi(pile.heat, 0, 3)]
-	(drawn.get_child(0) as MapLabel).text = (
+	var label: MapLabel = drawn.get_child(0)
+	# Ordinary metal is always there, so its amount shows only while a crew waits for an order.
+	label.set_meta("metal_only", pile.rare_metal == 0)
+	label.visible = pile.rare_metal > 0 or _crew_chosen
+	label.text = (
 			tr("screen.map.rare").format({"count": pile.rare_metal}) if pile.rare_metal > 0
 			else tr("screen.map.metal").format({"count": pile.metal}))
+
+
+## The labels of piles that hold only ordinary metal.
+func _amounts() -> Array:
+	return _piles.values().map(func(pile: Node) -> Node: return pile.get_child(0)).filter(
+			func(label: Node) -> bool: return label.get_meta("metal_only", true))
 
 
 func _new_zone(zone: Dictionary) -> Node3D:
 	var at := Ground.to_world(zone.x, zone.y)
 	var drawn := _zone_ring(at, zone.radius / Ground.UNITS_PER_METRE, 0.12 * zone.likely_size, false)
 	drawn.position = at + Vector3.UP * ZONE_HEIGHT
-	drawn.add_child(MapLabel.new(tr("screen.map.size.%d" % zone.likely_size), 1.0))
+	var words := MapLabel.new(tr("screen.map.size.%d" % zone.likely_size), 1.0)
+	# Each a line lower, because landing zones often overlap.
+	words.offset.y = -36.0 * ((zone.zone - 1) % 3)
+	drawn.add_child(words)
 	# How far from the ring's centre a crew is usually hurt.
 	var reach: float = (zone.radius + zone.blast_radius) / Ground.UNITS_PER_METRE
 	drawn.add_child(_zone_ring(at, reach, 1.2 / reach, true))

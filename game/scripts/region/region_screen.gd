@@ -18,10 +18,6 @@ var _crew_names := {}
 var _run_over := false
 ## Whether the run goes on once nothing covers the screen.
 var _resume := false
-## The player was told that Start replaces the saved run.
-var _warned := false
-## Whether there is a saved run to go on with, and no run was started since.
-var _save_waits := false
 ## Names of the crews that wait for treatment as calm begins.
 var _awaiting: Array[String] = []
 
@@ -33,6 +29,7 @@ func _ready() -> void:
 	_hud.setup.start_pressed.connect(_on_start_pressed)
 	_hud.setup.continue_pressed.connect(continue_saved_run)
 	_hud.setup.check_pressed.connect(_on_check_pressed)
+	_hud.setup.restart_asked.connect(_on_restart_asked)
 	_hud.setup.copy_log_pressed.connect(_on_copy_log_pressed)
 	_hud.report.play_again_pressed.connect(_on_play_again_pressed)
 	_hud.pause_pressed.connect(_on_pause_pressed)
@@ -47,8 +44,8 @@ func _ready() -> void:
 	_hud.orders.build_shield_pressed.connect(_orders.toggle_new_shield)
 	_orders.command_given.connect(_on_command_given)
 	_orders.choice_changed.connect(_on_choice_changed)
-	_orders.notice_wanted.connect(_hud.status.show_notice)
-	_play_log.watch(_sim)
+	_orders.notice_wanted.connect(_hud.notice.show_notice)
+	_play_log.watch(_sim, _camera)
 	_story.opening = _hud.status.story_opening
 	_story.above_report = _hud.report.story_above
 	_story.below_report = _hud.report.story_below
@@ -59,7 +56,7 @@ func _ready() -> void:
 	_sim.advanced.connect(_on_advanced)
 	_sim.frame_passed.connect(_region.draw)
 	_sim.event_received.connect(_on_event)
-	_sim.save_failed.connect(func() -> void: _hud.status.show_notice(tr("screen.save.failed")))
+	_sim.save_failed.connect(func() -> void: _hud.notice.show_notice(tr("screen.save.failed")))
 	_hud.show_pace(false, true, _sim.speed)
 	look_for_save()
 	_sound.play_menu()
@@ -79,13 +76,12 @@ func cover(on: bool) -> void:
 ## Offers to go on with the saved run, or says why that is not possible.
 func look_for_save() -> void:
 	var problem := _sim.check_save()
-	_save_waits = problem.is_empty()
-	_warned = false
-	_hud.setup.offer_continue(_save_waits)
+	var can_continue := problem.is_empty()
+	_hud.setup.offer_continue(can_continue)
 	if not _sim.is_running():
-		_hud.status.show_status(tr("screen.start.or_continue" if _save_waits else "screen.start.begin"))
+		_hud.status.show_status(tr("screen.start.or_continue" if can_continue else "screen.start.begin"))
 	if problem not in ["", "no_save"]:
-		_hud.status.show_notice(tr("screen.save." + problem))
+		_hud.notice.show_notice(tr("screen.save." + problem))
 
 
 ## Goes on with the saved run. The setup panel uses it, and any screen that offers the same.
@@ -96,13 +92,13 @@ func continue_saved_run() -> void:
 
 
 func _on_start_pressed(run_seed: int) -> void:
-	if _save_waits and not _warned:
-		_warned = true
-		_hud.status.show_notice(tr("screen.save.start_replaces"))
-		return
 	var problem := _sim.start(run_seed)
 	if not problem.is_empty():
-		_hud.status.show_notice(problem)
+		_hud.notice.show_notice(problem)
+
+
+func _on_restart_asked() -> void:
+	_hud.notice.show_notice(tr("screen.setup.end_run_notice" if _sim.is_running() else "screen.save.start_replaces"))
 
 
 func _on_play_again_pressed() -> void:
@@ -112,9 +108,9 @@ func _on_play_again_pressed() -> void:
 
 func _on_started(run_seed: int) -> void:
 	_run_over = false
-	_save_waits = false
 	_hud.setup.offer_continue(false)
 	_awaiting.clear()
+	_hud.setup.ends_run = true
 	_report.start_run()
 	_ground.unmark()
 	_ground.resize(_sim.snapshot().map_size)
@@ -133,13 +129,13 @@ func _on_started(run_seed: int) -> void:
 		var now := _sim.snapshot()
 		_report.continue_run(now.fall, now.phase)
 		_hud.setup.show_seed(run_seed)
-		_hud.status.show_notice(tr("screen.save.continued"))
+		_hud.notice.show_notice(tr("screen.save.continued"))
 
 
 func _on_check_pressed() -> void:
 	var result := _sim.platform_check()
 	if result.is_empty():
-		_hud.status.show_notice(tr(SimLink.NO_SIM))
+		_hud.notice.show_notice(tr(SimLink.NO_SIM))
 		return
 	_sim.set_paused(true)
 	_hud.status.show_status(tr("screen.check.result").format({"checksum": result}))
@@ -148,27 +144,27 @@ func _on_check_pressed() -> void:
 func _on_copy_log_pressed() -> void:
 	var text := _play_log.text()
 	if text.is_empty():
-		_hud.status.show_notice(tr("screen.play_log.none"))
+		_hud.notice.show_notice(tr("screen.play_log.none"))
 	elif DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
 		DisplayServer.clipboard_set(text)
-		_hud.status.show_notice(tr("screen.play_log.copied"))
+		_hud.notice.show_notice(tr("screen.play_log.copied"))
 	else:
-		_hud.status.show_notice(tr("screen.play_log.folder").format({"folder": ProjectSettings.globalize_path(_play_log.folder)}))
+		_hud.notice.show_notice(tr("screen.play_log.folder").format({"folder": ProjectSettings.globalize_path(_play_log.folder)}))
 
 
 func _on_pause_pressed() -> void:
 	if _run_over:
-		_hud.status.show_notice(tr("screen.pause.over"))
+		_hud.notice.show_notice(tr("screen.pause.over"))
 	elif _sim.is_running():
 		_sim.set_paused(not _sim.paused)
 	else:
-		_hud.status.show_notice(tr("screen.pause.nothing_runs"))
+		_hud.notice.show_notice(tr("screen.pause.nothing_runs"))
 
 
 func _on_pace_changed(paused: bool, speed: int) -> void:
 	_hud.show_pace(_sim.is_running(), paused, speed)
 	if _run_over:
-		_hud.status.hold_notice(false)
+		_hud.notice.hold(false)
 	_places.set_paused(paused)
 	if _sim.is_running():
 		_show_step(_sim.step())
@@ -209,13 +205,13 @@ func _on_event(event: Dictionary) -> void:
 	_report.add(event, _crew_names)
 	match event.type:
 		"order_refused":
-			_hud.status.show_notice(_refusal(event.reason))
+			_hud.notice.show_notice(_refusal(event.reason))
 		"crew_awaits_treatment":
 			_awaiting.append(_crew_name(event.crew))
-			_hud.status.show_notice(tr_n("screen.crew.awaits_treatment", "screen.crew.await_treatment", _awaiting.size())
+			_hud.notice.show_notice(tr_n("screen.crew.awaits_treatment", "screen.crew.await_treatment", _awaiting.size())
 					.format({"crews": tr("screen.list.names").join(_awaiting), "rare": event.rare_metal_cost}))
 		"crew_finished":
-			_hud.status.show_notice(tr("screen.crew.finished." + event.reason).format({"crew": _crew_name(event.crew)}))
+			_hud.notice.show_notice(tr("screen.crew.finished." + event.reason).format({"crew": _crew_name(event.crew)}))
 		"phase_started":
 			_on_phase_started(event)
 		"run_ended":
@@ -229,14 +225,15 @@ func _on_phase_started(event: Dictionary) -> void:
 		"warning":
 			_report.start_fall(event.fall)
 			_hud.report.hide()
-			_hud.status.show_notice(tr("screen.warning"))
+			_hud.notice.show_notice(tr("screen.warning"))
 		"salvage":
 			_hud.report.show_report(_report.title(), _report.text(), false)
 
 
 func _on_run_ended(event: Dictionary) -> void:
 	_run_over = true
-	_hud.status.hide_notice()
+	_hud.setup.ends_run = false
+	_hud.notice.hide()
 	_orders.clear()
 	_sim.set_paused(true)
 	var won: bool = event.outcome == "survived"
@@ -248,15 +245,15 @@ func _on_run_ended(event: Dictionary) -> void:
 
 func _on_ground_tapped(point: Vector3) -> void:
 	if not _ground.has_point(point):
-		_hud.status.show_notice(_refusal("outside_map"))
+		_hud.notice.show_notice(_refusal("outside_map"))
 	elif not _orders.tap(point, _camera.unproject_position):
 		_ground.mark(Ground.tile_at(point))
 		if _sim.is_running():
-			_hud.status.show_notice(tr("screen.crew.choose_then_tap"))
+			_hud.notice.show_notice(tr("screen.crew.choose_then_tap"))
 
 
 func _on_command_given(command: Dictionary) -> void:
-	_hud.status.hide_notice()
+	_hud.notice.hide()
 	_ground.unmark()
 	_sim.send(command)
 	# Shows the result even while paused.
@@ -271,4 +268,13 @@ func _crew_name(id: int) -> String:
 func _refusal(reason: String) -> String:
 	var key := "screen.refused." + reason
 	var text := tr(key)
-	return text if text != key else tr("screen.refused.other")
+	if text == key:
+		text = tr("screen.refused.other")
+	var why := _orders.why_refused(reason)
+	return text if why.is_empty() else why
+
+
+## Called by the screen switcher, when another screen says how this one should begin.
+func open_with(details: Dictionary) -> void:
+	if details.get("continue", false):
+		continue_saved_run()
