@@ -1,7 +1,7 @@
 name: Apple builds
 
-# Kept apart from CI, because hosted Macs are often busy and would hold up every merge.
-# A failure here does not block a merge, but the Builds lead must fix it.
+# Kept apart from CI, because hosted Macs are often busy and would hold up "CI passed".
+# The Builds lead must fix a failure here before anyone gets a build of that commit.
 on:
   push:
     branches: [main]

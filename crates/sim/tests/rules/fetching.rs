@@ -1,5 +1,5 @@
 use super::*;
-use slagfall_sim::{FogRules, WeatherEvent, WeatherRules};
+use slagfall_sim::{FogRules, Question, QuestionOrder, WeatherEvent, WeatherRules};
 
 const USUAL: u32 = 30;
 const CHEAPER: u32 = 20;
@@ -8,10 +8,10 @@ const SPEED: i32 = 400;
 /// Crew 1 lies ten seconds east of the pad, and the others stand at the pad. No more slag comes
 /// near them.
 fn one_down(people: bool, usual: u32) -> Sim {
-    one_down_with(people, usual, None)
+    one_down_with(people, usual, |_| {})
 }
 
-fn one_down_with(people: bool, usual: u32, weather: Option<WeatherRules>) -> Sim {
+fn one_down_with(people: bool, usual: u32, edit: impl FnOnce(&mut Rules)) -> Sim {
     let mut rules = rules_with_small_slag(1);
     rules.crews.speed_per_second = SPEED;
     rules.crews.damage_per_size = 100;
@@ -23,10 +23,10 @@ fn one_down_with(people: bool, usual: u32, weather: Option<WeatherRules>) -> Sim
         fetched_treatment_cost: CHEAPER,
         carry_speed_percent: 50,
     });
-    rules.weather = weather;
     if people {
         rules.people = shipped_people();
     }
+    edit(&mut rules);
     let mut sim = sim_with(1, rules);
     let pad = sim.snapshot().pad;
     give(&mut sim, move_crew(1, pad.x + 10 * SPEED, pad.y));
@@ -150,6 +150,45 @@ fn only_a_crew_that_was_home_before_calm_is_cheaper_to_treat() {
 }
 
 #[test]
+fn a_crew_that_was_home_is_cheaper_under_every_house_rule() {
+    // The usual price without fetching, and the one for a crew that was home as calm began.
+    for (chosen, usual, cheaper) in [
+        ("walls_first", 45, 30),
+        ("medicine_first", 15, 10),
+        ("neither", USUAL, CHEAPER),
+    ] {
+        for (fetches, cost) in [(false, usual), (true, cheaper)] {
+            let mut sim = one_down_with(false, USUAL, |rules| {
+                rules.questions = super::questions::rules_with_questions().questions;
+            });
+            if fetches {
+                give(&mut sim, fetch(2, 1));
+            }
+            run(&mut sim, CYCLE - SALVAGE_AT);
+            give(
+                &mut sim,
+                Order::Questions(QuestionOrder::AnswerQuestion {
+                    question: Question::HouseVote,
+                    answer: chosen.into(),
+                }),
+            );
+            let snapshot = sim.snapshot();
+            assert_eq!(snapshot.treatment_cost, usual, "{chosen}");
+            assert_eq!(price(&sim, 1), Some(cost), "{chosen}, home: {fetches}");
+        }
+    }
+}
+
+#[test]
+fn a_crew_that_was_home_never_costs_more() {
+    let mut sim = one_down(false, CHEAPER - 5);
+    give(&mut sim, fetch(2, 1));
+    run(&mut sim, CYCLE - SALVAGE_AT);
+    assert_eq!(sim.snapshot().crews[0].home, Some(true));
+    assert_eq!(price(&sim, 1), Some(CHEAPER - 5));
+}
+
+#[test]
 fn another_order_puts_the_crew_down_where_it_is() {
     let mut sim = one_down(false, USUAL);
     let pad = sim.snapshot().pad;
@@ -236,7 +275,7 @@ fn a_crew_that_fog_brings_down_puts_the_other_down() {
             crew_warned_at_seconds: 1,
         },
     };
-    let mut sim = one_down_with(true, USUAL, Some(weather));
+    let mut sim = one_down_with(true, USUAL, |rules| rules.weather = Some(weather));
     // It has just begun to carry when the fog comes.
     run(&mut sim, CYCLE + WARNING_AT - SALVAGE_AT - 110);
     give(&mut sim, fetch(2, 1));
@@ -345,4 +384,25 @@ fn both_sides_remember_a_fetch() {
         [Moment::CarriedOther { fall: 1, crew: 1 }]
     );
     assert_eq!(moments(&sim, 3), []);
+}
+
+#[test]
+fn a_carrier_is_done_once_the_other_is_home() {
+    let mut sim = one_down(false, USUAL);
+    give(&mut sim, fetch(2, 1));
+    let events = kinds(run(&mut sim, 300));
+    let home = events.iter().position(|event| {
+        matches!(
+            event,
+            EventKind::Fetching(FetchingEvent::CrewBroughtHome { .. })
+        )
+    });
+    assert!(matches!(
+        events[home.unwrap() + 1],
+        EventKind::CrewFinished {
+            crew: 2,
+            reason: FinishedReason::BroughtHome,
+            ..
+        }
+    ));
 }

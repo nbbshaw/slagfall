@@ -40,7 +40,7 @@ func _test_shared_limit() -> void:
 		effects.land(HERE, 2, 16.0)
 	for stopped in 3:
 		effects.stop(HERE, 2, HERE, 16.0)
-	_check(_count(effects, [&"flash", &"shield_flash"]) == 3, "landings and shields share three flashes")
+	_check(_count(effects, [&"flash"]) == 3, "landings and shields share three flashes")
 	_check(_count(effects, [&"streak", &"dim_streak"]) == 5, "slag over the limit still shows its streak")
 	var wide := 0
 	for drawn: MeshInstance3D in effects.find_children("*", "MeshInstance3D", true, false):
@@ -49,8 +49,9 @@ func _test_shared_limit() -> void:
 	var hot := 0
 	for burst: CPUParticles3D in effects.find_children("*", "CPUParticles3D", true, false):
 		hot += int(burst.color_ramp != null)
-	_check(hot == 3, "and it throws no sparks, but %d landings did" % hot)
-	_check(_count(effects, [&"ring", &"shield_ring"]) == 3, "and its ring is dim")
+	_check(hot == 1, "sparks fly from one impact at a time, not from %d" % hot)
+	_check(_count(effects, [&"ring"]) == 2, "each landing that flashes has a bright ring")
+	_check(_count(effects, [&"dim_shield_ring"]) == 3, "and the ring of a burst is always dim")
 	for colour: Color in [Palette.SLAG, Palette.SLAG_DULL, Palette.SHIELD, Palette.FRIENDLY[Palette.SHIELD]]:
 		var light := SlagEffects.dimmed(colour).srgb_to_linear().get_luminance()
 		_check(light < 0.1, "a dimmed colour is too dark to be part of a flash, not %f" % light)
@@ -64,7 +65,7 @@ func _test_reduced_motion() -> void:
 	effects.stop(HERE, 3, HERE, 16.0)
 	effects.show_piles([_pile(3)])
 	effects.show_piles([_pile(2)])
-	_check(_count(effects, [&"flash", &"shield_flash"]) == 0, "reduced motion has no flashes")
+	_check(_count(effects, [&"flash"]) == 0, "reduced motion has no flashes")
 	_check(effects.find_children("*", "CPUParticles3D", true, false).is_empty(), "and nothing that flies")
 	_check(_find(effects, &"ring").scale.x == 24.0, "its ring stands at the full blast radius")
 	_check(_count(effects, [&"puff"]) == 1, "and it has a still puff")
@@ -85,7 +86,7 @@ func _test_ring_reach() -> void:
 
 func _test_particle_limit() -> void:
 	var effects := _new_effects()
-	for landing in 12:
+	for landing in 40:
 		# As if every landing were allowed its flash.
 		FlashLimit.reset()
 		effects.land(HERE, 3, 24.0)

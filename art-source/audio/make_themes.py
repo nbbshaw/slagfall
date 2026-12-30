@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Make the menu, win and loss music in game/audio/music/ from code.
 
-All three share one tune and the key and tempo of the layers in make_music.py. The menu loops.
+All three share one tune and the key and tempo of make_music.py. The menu loops.
 The other two play once, and leave room at the start for the sound of the run ending.
 
 Run: python3 art-source/audio/make_themes.py

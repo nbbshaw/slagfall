@@ -86,7 +86,7 @@ impl Sim {
     /// The price of treating this crew. During calm it counts what was home as the calm began.
     /// At other times it is the price in the next calm if nothing changes.
     pub(crate) fn treatment_price(&self, crew: u32) -> u32 {
-        let usual = self.rules.crews.treatment_cost;
+        let usual = self.treatment_cost();
         let (Some(rules), Some(fetching)) = (&self.rules.fetching, &self.fetching) else {
             return usual;
         };
@@ -95,7 +95,12 @@ impl Sim {
             .iter()
             .any(|home| home.crew == crew && (home.before_calm || self.clock.phase != Phase::Calm));
         if cheaper {
-            rules.fetched_treatment_cost
+            let rule = self.house_rule();
+            let fetched = rule.map_or(rules.fetched_treatment_cost, |rule| {
+                rule.fetched_treatment_cost
+            });
+            // Bringing a crew home never makes it dearer.
+            fetched.min(usual)
         } else {
             usual
         }
@@ -135,7 +140,6 @@ impl Sim {
                     }
                 }
                 Task::Carry { .. } => {
-                    let step = self.clock.step;
                     let carried = self.crews.iter_mut().find(|one| one.id == other);
                     if let Some(carried) = carried {
                         carried.at = at;
@@ -144,7 +148,6 @@ impl Sim {
                     if !there {
                         continue;
                     }
-                    self.crews[index].stop(step);
                     if let Some(fetching) = &mut self.fetching {
                         fetching.home.push(Home {
                             crew: other,
@@ -162,6 +165,9 @@ impl Sim {
                 _ => continue,
             };
             self.say(EventKind::Fetching(event));
+            if matches!(task, Task::Carry { .. }) {
+                self.finish(index, FinishedReason::BroughtHome);
+            }
         }
     }
 

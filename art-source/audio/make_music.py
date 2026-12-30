@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Make the music in game/audio/music/ from code.
 
-Four layers of one 16-bar loop, all the same length and in the same chords, so that the
-game can fade any of them in or out at any moment.
+The music of the warning and the fall, as two loops. Each is a mix of the same three layers
+of 16 bars. They are placeholders until generated tracks replace them.
 
 Run: python3 art-source/audio/make_music.py
 Needs numpy, and ffmpeg with libvorbis.
@@ -101,23 +101,11 @@ def fall() -> np.ndarray:
     return layer.finish(3, 0.35, 1.4, 2200, -20)
 
 
-def salvage() -> np.ndarray:
-    """The race for metal: quick, bright notes over light drums."""
-    layer = Layer()
-    rng = np.random.default_rng(4)
-    order = [0, 1, 2, 1, 0, 2, 1, 2]
-    for step in range(BEATS * 4):
-        chord = CHORDS[step // 32]
-        note = chord[order[step % 8]] + (12 if step % 16 >= 12 else 0)
-        pluck = tone(pitch(note, 1), 0.28, (1, 0.5, 0.3, 0.15)) * decay(0.28, 14)
-        layer.add(step / 4, fade(pluck), 0.3 if step % 4 == 0 else 0.2, 0.5 * np.sin(step * np.pi / 8))
-        if step % 4 == 2:
-            hat = band(rng.standard_normal(seconds(0.06)), 5000, 11000) * decay(0.06, 80)
-            layer.add(step / 4, hat, 0.12, 0.2)
-    kick = drive(tone(glide(170, 60, 0.3, 25), 0.3) * decay(0.3, 14), 2.5)
-    for beat in range(BEATS):
-        layer.add(beat, fade(kick), 0.4)
-    return layer.finish(4, 0.35, 1.0, 4500, -24)
+# How loud each layer is, from 0 to 1.
+MIXES = {
+    "warning": {calm: 0.8, pulse: 0.7},
+    "fall": {calm: 0.5, pulse: 0.9, fall: 1.0},
+}
 
 
 def save(name: str, sides: np.ndarray) -> None:
@@ -131,9 +119,11 @@ def save(name: str, sides: np.ndarray) -> None:
 
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
-    for maker in (calm, pulse, fall, salvage):
-        save(maker.__name__, maker())
-        print(maker.__name__)
+    layers = {maker: maker() for maker in (calm, pulse, fall)}
+    for name, levels in MIXES.items():
+        mix = sum(layers[maker] * level for maker, level in levels.items())
+        save(name, 0.89 * np.tanh(mix / 0.89))
+        print(name)
 
 
 if __name__ == "__main__":
