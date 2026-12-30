@@ -8,6 +8,7 @@ signal speed_pressed(speed: int)
 signal check_pressed
 signal crew_pressed(crew: int)
 signal shelter_pressed
+signal treat_pressed
 signal repair_pad_pressed
 signal repair_shield_pressed
 signal build_shield_pressed
@@ -45,6 +46,7 @@ var _run_over := false
 @onready var _order_row: Control = %OrderRow
 @onready var _crews: Container = %Crews
 @onready var _shelter: Button = %Shelter
+@onready var _treat: Button = %Treat
 @onready var _repair_pad: Button = %RepairPad
 @onready var _repair_shield: Button = %RepairShield
 @onready var _build_shield: Button = %BuildShield
@@ -62,6 +64,7 @@ func _ready() -> void:
 	(%Check as Button).pressed.connect(check_pressed.emit)
 	_pause.pressed.connect(pause_pressed.emit)
 	_shelter.pressed.connect(shelter_pressed.emit)
+	_treat.pressed.connect(treat_pressed.emit)
 	_repair_pad.pressed.connect(repair_pad_pressed.emit)
 	_repair_shield.pressed.connect(repair_shield_pressed.emit)
 	_build_shield.pressed.connect(build_shield_pressed.emit)
@@ -110,17 +113,19 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 			snapshot.metal, snapshot.rare_metal, snapshot.pad.health, snapshot.pad.max_health]
 	_stores.show()
 	_build_shield.text = "New shield\n%d + %d rare" % [snapshot.shield_metal_cost, snapshot.shield_rare_metal_cost]
+	_treat.text = "Treat\n%d rare" % snapshot.treatment_cost
 	_show_crews(snapshot.crews)
 
 
-func show_choice(crew: int, shield: int, building: bool) -> void:
+## A crew that is down can only be treated, so the other orders make way for that.
+func show_choice(crew: int, crew_down: bool, shield: int, building: bool) -> void:
 	for button: Button in _crews.get_children():
 		button.set_pressed_no_signal(button.get_meta("crew") == crew)
 	_build_shield.set_pressed_no_signal(building)
 	_cancel.visible = shield != 0 or building
-	_shelter.visible = crew != 0
-	_repair_pad.visible = crew != 0
-	_repair_shield.visible = crew != 0
+	_treat.visible = crew_down
+	for order: Button in [_shelter, _repair_pad, _repair_shield]:
+		order.visible = crew != 0 and not crew_down
 
 
 func show_report(title: String, text: String, run_over: bool) -> void:
