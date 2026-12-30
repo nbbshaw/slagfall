@@ -21,18 +21,19 @@ OUT = ROOT / "game" / "audio" / "effects"
 RECORDS = Path(__file__).resolve().parent / "records"
 
 ## For each effect: how loud it is in dB, then the takes that were picked. The game chooses
-## between them at random. This table sets the whole mix, so change levels here and nowhere else.
-EFFECTS: dict[str, tuple[float, list[int]]] = {
+## between them at random. A take called "mix" is layered from several recordings, listed in its
+## record. This table sets the whole mix, so change levels here and nowhere else.
+EFFECTS: dict[str, tuple[float, list[int | str]]] = {
     "slag_landed_large": (-11, [1, 7]),
     "slag_cooled": (-32, [5, 7, 8]),
     "slag_cold": (-29, [2, 4]),
     "crew_ordered": (-23, [1, 2, 3, 4]),
-    "crew_arrived": (-24, [5, 7, 8]),
+    "crew_arrived": (-24, ["mix2", "mix3", "mix4"]),
     "crew_finished": (-23, [1, 4]),
     "crew_recovered": (-21, [3, 4]),
     "crew_sheltered": (-20, [1, 2]),
     "crew_hurt": (-17, [1, 4]),
-    "crew_down": (-16, [5]),
+    "crew_down": (-16, ["mix2"]),
     "crew_awaits_treatment": (-22, [1]),
     "crew_saved_shelter": (-19, [2, 3]),
     "shield_placed": (-20, [6]),
@@ -41,7 +42,7 @@ EFFECTS: dict[str, tuple[float, list[int]]] = {
     "shield_held_small": (-18, [1, 4]),
     "shield_held_medium": (-16, [2, 3]),
     "shield_held_large": (-14, [5, 6]),
-    "shield_failed": (-13, [7]),
+    "shield_failed": (-13, ["mix1"]),
     "shield_repaired": (-31, [1, 9, 10, 11]),
     "metal_gathered": (-28, [1]),
     "pad_repaired": (-31, [2, 3, 4, 5]),
@@ -51,7 +52,7 @@ EFFECTS: dict[str, tuple[float, list[int]]] = {
     "salvage_started": (-18, [7]),
     "calm_started": (-23, [11]),
     "run_survived": (-16, [12]),
-    "pad_lost": (-13, [6]),
+    "pad_lost": (-13, ["mix1"]),
     "order_refused": (-22, [2, 4]),
 }
 ## Sounds that come once a second end within it, or they would pile up.
