@@ -1,7 +1,7 @@
 {
   "seed": 293,
   "steps": 2000,
-  "checksum": "7f9eeb55231fc89d",
+  "checksum": "f4f233df2251d463",
   "rules": {
     "phases": {
       "calm_seconds": [25],
@@ -115,6 +115,7 @@
     {"step":210,"type":"raise_wall","crew":2,"side":7},
     {"step":870,"type":"raise_wall","crew":1,"side":3},
     {"step":870,"type":"raise_wall","crew":3,"side":4},
-    {"step":1000,"type":"raise_wall","crew":2,"side":7}
+    {"step":1000,"type":"raise_wall","crew":2,"side":7},
+    {"step":1030,"type":"raise_wall","crew":2,"side":7}
   ]
 }

@@ -205,6 +205,27 @@ fn a_beacon_that_misremembers_what_it_called_is_refused() {
     assert!(falling > 0);
 }
 
+#[test]
+fn walls_that_cannot_be_are_refused() {
+    let replay = recordings().find(|r| r.rules.walls.is_some()).unwrap();
+    let most = replay.rules.walls.as_ref().unwrap().health;
+    let sim = Sim::new(1, replay.rules, Region::flat()).unwrap();
+    let accepts = |change: &dyn Fn(&mut Value)| {
+        let mut save = body(&sim);
+        change(&mut save["walls"]["state"]);
+        match load(&with_header(&save.to_string(), BUILD)) {
+            Ok(_) => true,
+            Err(LoadError::Damaged(_)) => false,
+            Err(why) => panic!("{why}"),
+        }
+    };
+    assert!(accepts(&|walls| walls["health"][7] = most.into()));
+    assert!(!accepts(&|walls| walls["health"][7] = (most + 1).into()));
+    assert!(accepts(&|walls| walls["leans_to"] = 7.into()));
+    assert!(!accepts(&|walls| walls["leans_to"] = 8.into()));
+    assert!(!accepts(&|walls| *walls = Value::Null));
+}
+
 /// The run of `chains.json` when a drill, a workshop and the belt between them stand.
 fn with_a_belt(change: impl Fn(&mut Rules)) -> Value {
     let mut replay = recordings().find(|r| r.rules.chains.is_some()).unwrap();

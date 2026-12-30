@@ -29,6 +29,8 @@ pub(crate) struct Walls {
     pub(crate) health: [u32; SIDES],
     /// The side the coming fall leans to, if the player has been told.
     pub(crate) leans_to: Option<u32>,
+    /// Where a crew has stopped short of a trap in this calm or salvage, so the player knows.
+    pub(crate) stopped: [bool; SIDES],
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -154,6 +156,7 @@ impl Walls {
         rules.walls.as_ref().map(|_| Self {
             health: [0; SIDES],
             leans_to: None,
+            stopped: [false; SIDES],
         })
     }
 
@@ -233,8 +236,8 @@ impl Sim {
             return Err(RefusedReason::NothingToRepair);
         }
         let at = place(rules, &self.pad, side as usize);
-        // A second order, once the crew has stopped short of a trap, means the player wants it.
-        let may_trap = walls.limit(rules, side as usize, false) <= health;
+        // A second order, once a crew has stopped short of a trap, means the player wants it.
+        let may_trap = walls.stopped[side as usize];
         self.order_crew(crew, Task::RaiseWall { side, may_trap }, at)
     }
 
@@ -273,7 +276,7 @@ impl Sim {
         };
         let missing = limit.saturating_sub(walls.health[place]);
         if missing == 0 {
-            self.finish(index, reason);
+            self.finish_wall(index, place, reason);
             return;
         }
         let slag = self.slag_for_wall(&rules, place);
@@ -315,8 +318,17 @@ impl Sim {
             pile,
         }));
         if health == limit {
-            self.finish(index, reason);
+            self.finish_wall(index, place, reason);
         }
+    }
+
+    fn finish_wall(&mut self, index: usize, side: usize, reason: FinishedReason) {
+        if reason == FinishedReason::WouldTrap
+            && let Some(walls) = &mut self.walls
+        {
+            walls.stopped[side] = true;
+        }
+        self.finish(index, reason);
     }
 
     /// The wall between a blast and this place, what it would lose, and what it would leave of
@@ -433,6 +445,7 @@ impl Sim {
         let (Some(rules), Some(walls)) = (&self.rules.walls, &mut self.walls) else {
             return;
         };
+        walls.stopped = [false; SIDES];
         let mut crumbled = Vec::new();
         for (side, health) in walls.health.iter_mut().enumerate() {
             let damage = rules.crumbles.min(*health);
@@ -496,10 +509,11 @@ impl Sim {
         }
     }
 
-    /// The fall it was about is over.
-    pub(crate) fn forget_side(&mut self) {
+    /// The fall is over, and may have changed the walls since a crew stopped at one.
+    pub(crate) fn forget_what_was_told(&mut self) {
         if let Some(walls) = &mut self.walls {
             walls.leans_to = None;
+            walls.stopped = [false; SIDES];
         }
     }
 

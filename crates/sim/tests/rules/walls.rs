@@ -506,10 +506,13 @@ fn walls_are_off_in_the_shipped_game() {
 #[test]
 fn a_beacon_warns_as_the_walls_stand() {
     let mut seen = BTreeSet::new();
+    // With the small blasts, only a trap makes slag beside the pad reach it.
+    let blasts = [700, 1000, 1300, 1700, 2100, 2500].map(|away| (away, 512));
     for seed in 0..12 {
         for raised in [&[][..], &[0], &[0, 4]] {
-            for away in [700, 1000, 1300, 1700, 2100, 2500] {
+            for (away, blast) in blasts.into_iter().chain([(700, 19)]) {
                 let mut rules = walled();
+                rules.falls.blast_radius_per_size = blast;
                 rules.shields.start.clear();
                 rules.pad.health = 10_000;
                 rules.crews.health = 10_000;
@@ -546,13 +549,167 @@ fn a_beacon_warns_as_the_walls_stand() {
                     .iter()
                     .any(|event| matches!(event, EventKind::PadDamaged { .. }));
                 assert_eq!(call.would_hurt_pad, hurt, "{seed} {raised:?} {away}");
-                seen.insert((raised.len(), away, hurt));
+                seen.insert((raised.len(), away, blast, hurt));
             }
         }
     }
     // A wall stops what would reach the pad.
     assert!(
-        seen.contains(&(0, 1000, true)) && seen.contains(&(1, 1000, false)),
+        seen.contains(&(0, 1000, 512, true)) && seen.contains(&(1, 1000, 512, false)),
         "{seen:?}"
     );
+    assert!(
+        seen.contains(&(2, 700, 19, true)) && !seen.contains(&(0, 700, 19, true)),
+        "{seen:?}"
+    );
+}
+
+/// A full wall crumbles to exactly where a crew would stop, but no crew has stopped there.
+#[test]
+fn a_crumbled_wall_does_not_count_as_a_warning() {
+    let mut rules = walled();
+    rules.crews.speed_per_second = MAP_SIZE;
+    rules.falls.near_pad_percent = 0;
+    rules.falls.blast_radius_per_size = 0;
+    let mut sim = with_metal(rules);
+    let reasons = |events: Vec<Event>| {
+        let kinds = kinds(events).into_iter();
+        kinds
+            .filter_map(|kind| match kind {
+                EventKind::CrewFinished { reason, .. } => Some(reason),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    give(&mut sim, raise(1, 0));
+    give(&mut sim, raise(2, 4));
+    assert_eq!(
+        reasons(run(&mut sim, 300)),
+        [FinishedReason::WouldTrap, FinishedReason::Raised]
+    );
+    give(&mut sim, raise(2, 4));
+    assert_eq!(reasons(run(&mut sim, 300)), [FinishedReason::Raised]);
+    let to_calm = CYCLE - sim.step();
+    run(&mut sim, to_calm + 1);
+    let now = walls(&sim);
+    let left = now.most_without_trap;
+    assert_eq!((now.sides[0].health, now.sides[4].health), (left, left));
+
+    give(&mut sim, raise(1, 4));
+    assert_eq!(reasons(run(&mut sim, 300)), [FinishedReason::Raised]);
+    // One order must not trap, also where a crew was told of it before the last fall.
+    give(&mut sim, raise(2, 0));
+    assert_eq!(reasons(run(&mut sim, 60)), [FinishedReason::WouldTrap]);
+    assert_eq!(walls(&sim).sides[0].health, left);
+    give(&mut sim, raise(2, 0));
+    assert_eq!(reasons(run(&mut sim, 300)), [FinishedReason::Raised]);
+    assert_eq!(walls(&sim).sides[0].traps_with, Some(4));
+}
+
+/// Crews, a building and the pad all stand behind weak walls, with or without a shield that
+/// pays for blasts.
+#[test]
+fn everything_behind_a_wall_gets_only_what_is_left() {
+    for shielded in [false, true] {
+        let mut rules = walled();
+        rules.pad.health = 10_000;
+        rules.crews.health = 10_000;
+        rules.crews.speed_per_second = MAP_SIZE;
+        rules.falls.blast_radius_per_size = MAP_SIZE;
+        rules.falls.near_pad_percent = 0;
+        rules.shields.health = 10_000;
+        rules.shields.blast_damage_per_size = Some(7);
+        if !shielded {
+            rules.shields.start.clear();
+        }
+        rules.buildings = Some(BuildingRules {
+            refund_percent: 50,
+            steepest: 255,
+            kinds: vec![BuildingKind {
+                name: "shed".into(),
+                width: 1,
+                depth: 1,
+                price: Price {
+                    metal: 1,
+                    rare_metal: 0,
+                },
+                build_seconds: 1,
+                health: 10_000,
+                damage_per_size: 23,
+            }],
+        });
+        let (crew_harm, pad_harm) = (rules.crews.damage_per_size, rules.pad.damage_per_size);
+        let numbers = rules.walls.as_mut().unwrap();
+        (numbers.health, numbers.health_per_metal) = (20, 20);
+        (numbers.trapped_sizes, numbers.distance) = (0, 1280);
+        let mut sim = with_metal(rules);
+        let pad = sim.snapshot().pad;
+        let kind = "shed".into();
+        let (x, y) = (pad.x + 1000, pad.y);
+        let shed = BuildingOrder::PlaceBuilding { kind, x, y };
+        give(&mut sim, Order::Buildings(shed));
+        for side in 0..8 {
+            give(&mut sim, raise(side % 3 + 1, side));
+            run(&mut sim, 60);
+        }
+        let left = SALVAGE_AT - sim.step();
+        let mut passed = BTreeMap::new();
+        let mut seen = BTreeSet::new();
+        for kind in kinds(run(&mut sim, left)) {
+            let (what, zone, size, damage, each) = match kind {
+                EventKind::Walls(WallEvent::WallFell {
+                    zone, size, damage, ..
+                }) => {
+                    passed.insert(zone, 15 * size - damage);
+                    continue;
+                }
+                EventKind::CrewHurt {
+                    zone, size, damage, ..
+                } => ("crew", zone, size, damage, crew_harm),
+                EventKind::PadDamaged {
+                    zone, size, damage, ..
+                } => ("pad", zone, size, damage, pad_harm),
+                EventKind::ShieldTookBlast {
+                    zone, size, damage, ..
+                } => ("shield", zone, size, damage, 7),
+                EventKind::Buildings(BuildingEvent::BuildingDamaged {
+                    zone, size, damage, ..
+                }) => ("building", zone, size, damage, 23),
+                _ => continue,
+            };
+            let blast = 15 * size;
+            let left = passed.get(&zone).copied().unwrap_or(blast);
+            assert_eq!(damage, (size * each * left).div_ceil(blast), "{what}");
+            if left < blast {
+                seen.insert(what);
+            }
+        }
+        let expected: &[_] = if shielded {
+            &["shield"]
+        } else {
+            &["building", "crew", "pad"]
+        };
+        assert!(expected.iter().all(|what| seen.contains(what)), "{seen:?}");
+    }
+}
+
+/// The fall between them may have changed the walls, so the crew stops and tells again.
+#[test]
+fn each_calm_and_each_salvage_needs_its_own_second_order() {
+    let mut rules = walled();
+    rules.crews.speed_per_second = MAP_SIZE;
+    rules.falls.near_pad_percent = 0;
+    rules.falls.blast_radius_per_size = 0;
+    rules.walls.as_mut().unwrap().crumbles = 0;
+    let mut sim = with_metal(rules);
+    give(&mut sim, raise(1, 4));
+    run(&mut sim, 230);
+    for from in [sim.step(), SALVAGE_AT, CYCLE] {
+        let left = from - sim.step();
+        run(&mut sim, left);
+        give(&mut sim, raise(2, 0));
+        run(&mut sim, 100);
+        let now = walls(&sim);
+        assert_eq!(now.sides[0].health, now.most_without_trap, "from {from}");
+    }
 }

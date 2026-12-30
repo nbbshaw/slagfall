@@ -450,6 +450,40 @@ fn a_wall_that_holds_keeps_belts_whole() {
     assert_eq!((cuts(false), cuts(true)), (2, 0));
 }
 
+/// The ring is so wide that the slag lands inside it.
+#[test]
+fn a_trapped_blast_cuts_belts_no_further_away() {
+    let cuts = |reach: i32, trapped_sizes: u32| {
+        let mut rules = rules_that_cut();
+        rules.chains.as_mut().unwrap().belts.cut_radius_per_size = reach;
+        let text = content("walls").replace("\"on\": false,", "");
+        let mut numbers: WallRules = serde_json::from_str(&text).unwrap();
+        numbers.health_per_metal = 60;
+        numbers.distance = MAP_SIZE / 4;
+        numbers.trapped_sizes = trapped_sizes;
+        rules.walls = Some(numbers);
+        let mut sim = whole_line(rules);
+        for side in [0, 0, 4, 4] {
+            give(
+                &mut sim,
+                Order::Walls(WallOrder::RaiseWall { crew: 2, side }),
+            );
+            run(&mut sim, 25);
+        }
+        let events = run_to(&mut sim, SALVAGE_AT);
+        let trapped = events
+            .iter()
+            .any(|event| matches!(event.kind, EventKind::Walls(WallEvent::BlastTrapped { .. })));
+        assert_eq!(trapped, trapped_sizes > 0);
+        let belts = chains(&sim).belts;
+        belts.iter().map(|belt| belt.cuts.len()).sum::<usize>()
+    };
+    let reaches = [100, 200, 400, 800, 1600, 3200];
+    let plain = reaches.map(|reach| cuts(reach, 0));
+    assert_eq!(reaches.map(|reach| cuts(reach, 9)), plain);
+    assert!(plain[0] == 0 && plain[5] > 0, "{plain:?}");
+}
+
 #[test]
 fn a_broken_building_stands_still_and_keeps_its_goods() {
     let mut rules = chain_rules();

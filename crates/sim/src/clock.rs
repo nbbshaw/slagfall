@@ -183,7 +183,7 @@ impl Sim {
                 self.watch_audit();
             }
             Phase::Salvage => {
-                self.forget_side();
+                self.forget_what_was_told();
                 self.finish_audit();
             }
         }
