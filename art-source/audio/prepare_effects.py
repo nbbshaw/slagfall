@@ -33,7 +33,7 @@ EFFECTS: dict[str, tuple[float, list[int | str]]] = {
     "crew_recovered": (-21, [3, 4]),
     "crew_sheltered": (-20, [1, 2]),
     "crew_hurt": (-17, [1, 4]),
-    "crew_down": (-16, ["mix2"]),
+    "crew_down": (-19, ["mix2"]),
     "crew_awaits_treatment": (-22, [1]),
     "crew_saved_shelter": (-19, [2, 3]),
     "shield_placed": (-20, [6]),
