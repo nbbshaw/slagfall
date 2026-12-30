@@ -31,6 +31,10 @@ Every pull request and every merge to `main` runs [builds.yml](../.github/workfl
 
 Downloads from `main` last 30 days. You must be signed in to GitHub to get them.
 
+## Playtest releases
+
+Testers without a GitHub account need a release. Start [playtest.yml](../.github/workflows/playtest.yml) by hand with a number and a commit of `main` whose checks passed. It reuses the tested Windows and Android files, and makes a draft unless you choose to publish. [playtest_notes.md](playtest_notes.md) is the text that testers see.
+
 ## Limits
 
 - Nothing is signed for a store yet. Windows and Mac warn before opening the game.
