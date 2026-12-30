@@ -166,7 +166,8 @@ impl Sim {
         {
             return;
         }
-        let pad_hurt = |event: &Event| matches!(event.kind, EventKind::PadDamaged { .. });
+        let pad_hurt =
+            |event: &Event| matches!(event.kind, EventKind::PadDamaged { damage: 1.., .. });
         let down = self.crews.iter().find(|crew| crew.health == 0);
         let broken = self.events.iter().find_map(|event| match event.kind {
             EventKind::ShieldFailed { shield, .. }
