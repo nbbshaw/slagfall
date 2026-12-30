@@ -1,0 +1,107 @@
+class_name FallReport
+## Collects what one fall did, and says why, so that players can explain their losses.
+
+var _lines: Array[String] = []
+## The lines that are about the pad.
+var _pad_lines: Array[String] = []
+var _fall := 1
+## For each fall that hurt the pad in this run: the health it lost, and every reason.
+var _pad_losses: Dictionary[int, Dictionary] = {}
+## What shields saved. A name appears once however often it was saved.
+var _saved: Array[String] = []
+## Names of the crews that were safe at the pad.
+var _sheltered: Array[String] = []
+var _stopped := 0
+
+
+func start_run() -> void:
+	start_fall(1)
+	_pad_losses.clear()
+
+
+## Forgets the last fall, but not what the pad has lost in the run.
+func start_fall(fall: int) -> void:
+	_fall = fall
+	_lines.clear()
+	_pad_lines.clear()
+	_saved.clear()
+	_sheltered.clear()
+	_stopped = 0
+
+
+## `crew_names` gives the name for each crew's id.
+func add(event: Dictionary, crew_names: Dictionary) -> void:
+	match event.type:
+		"shield_held":
+			_stopped += 1
+		"pad_saved":
+			_add_once(_saved, tr("screen.report.the_pad"))
+		"crew_saved":
+			_add_once(_sheltered if event.reason == "shelter" else _saved, _crew(event, crew_names))
+		"shield_failed":
+			_lines.append(tr("screen.report.shield_failed.%d" % event.size))
+		"pad_damaged":
+			_pad_lines.append(_loss("pad_damaged", event, crew_names))
+			_lines.append(_pad_lines[-1])
+			var loss: Dictionary = _pad_losses.get_or_add(_fall, {"damage": 0, "reasons": []})
+			loss.damage += event.damage
+			if event.cover not in loss.reasons:
+				loss.reasons.append(event.cover)
+		"crew_hurt":
+			_lines.append(_loss("crew_down" if event.health == 0 else "crew_hurt", event, crew_names))
+
+
+func title() -> String:
+	if _lines.is_empty():
+		return tr("screen.report.no_losses").format({"fall": _fall})
+	return tr_n("screen.report.loss", "screen.report.losses", _lines.size()).format(
+			{"fall": _fall, "count": _lines.size()})
+
+
+func text() -> String:
+	var all := _lines.duplicate()
+	if all.is_empty():
+		all.append(tr("screen.report.nothing_hurt"))
+	if _stopped > 0:
+		all.append(tr_n("screen.report.stopped_one", "screen.report.stopped_many", _stopped).format({"count": _stopped}))
+	if not _saved.is_empty():
+		all.append(tr("screen.report.shields_saved").format({"names": _list(_saved)}))
+	if not _sheltered.is_empty():
+		all.append(tr("screen.report.sheltering_saved").format({"names": _list(_sheltered)}))
+	return "\n".join(all)
+
+
+## What hurt the pad in the whole run, and whatever else the last fall did.
+func run_text() -> String:
+	var all: Array[String] = []
+	for fall in _pad_losses:
+		var loss := _pad_losses[fall]
+		var reasons: Array = loss.reasons.map(func(cover: String) -> String: return tr("screen.report.reason." + cover))
+		all.append(tr("screen.report.fall_hurt_pad").format(
+				{"fall": fall, "damage": loss.damage, "reasons": tr("screen.list.reasons").join(reasons)}))
+	if all.is_empty():
+		all.append(tr("screen.report.pad_never_hurt"))
+	for line in _lines:
+		if line not in _pad_lines:
+			all.append(line)
+	return "\n".join(all)
+
+
+## A whole sentence for each kind of loss, reason and size, because other languages
+## cannot put one together from the same pieces.
+func _loss(what: String, event: Dictionary, crew_names: Dictionary) -> String:
+	return tr("screen.report.%s.%s.%d" % [what, event.cover, event.size]).format(
+			{"crew": _crew(event, crew_names), "damage": event.damage})
+
+
+func _crew(event: Dictionary, crew_names: Dictionary) -> String:
+	return crew_names.get(event.get("crew"), tr("screen.crew.unknown"))
+
+
+func _list(names: Array[String]) -> String:
+	return tr("screen.list.names").join(names)
+
+
+func _add_once(names: Array[String], what: String) -> void:
+	if what not in names:
+		names.append(what)

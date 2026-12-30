@@ -5,6 +5,9 @@ pub const NOISE_MAX: i64 = 1 << 15;
 
 const ONE: i64 = 1 << 16;
 
+/// Wider cells would overflow in [`ease`].
+const WIDEST_CELL: i64 = 50_000;
+
 /// The mixing step of SplitMix64.
 pub fn mix(mut z: u64) -> u64 {
     z = z.wrapping_add(0x9e37_79b9_7f4a_7c15);
@@ -33,6 +36,7 @@ fn blend(a: i64, b: i64, amount: i64) -> i64 {
 /// The land flattens out along the grid lines, so the seed also shifts each layer's grid.
 /// Otherwise every planet would be flat in the same places.
 pub fn noise(seed: u64, layer: u64, cell: i64, x: i64, y: i64) -> i64 {
+    assert!((1..=WIDEST_CELL).contains(&cell), "noise cell of {cell}");
     let shift = mix(mix(seed) ^ !layer);
     let x = x + (shift as u32 as i64).rem_euclid(cell);
     let y = y + ((shift >> 32) as i64).rem_euclid(cell);
@@ -88,9 +92,10 @@ pub struct SphereNoise {
 }
 
 impl SphereNoise {
-    /// Features are about `cell` tiles across. Each `layer` is independent.
+    /// Features are about `cell` tiles across, at most 195. Each `layer` is independent.
     pub fn new(seed: u64, layer: u64, cell: i64) -> Self {
         let cell = cell * UNITS_PER_TILE;
+        assert!((1..=WIDEST_CELL).contains(&cell), "noise cell of {cell}");
         let key = mix(mix(seed) ^ layer);
         let shift = [1, 2, 3].map(|axis| i64::from(mix(key ^ axis) as u32).rem_euclid(cell));
         Self { key, cell, shift }
@@ -111,5 +116,22 @@ impl SphereNoise {
         let row = |y, z| blend(self.corner(x, y, z), self.corner(x + 1, y, z), across);
         let sheet = |z| blend(row(y, z), row(y + 1, z), down);
         blend(sheet(z), sheet(z + 1), deep)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The easing multiplies the largest numbers here. Debug builds stop if one overflows.
+    #[test]
+    fn the_widest_cells_do_not_overflow() {
+        let sphere = SphereNoise::new(1, 1, WIDEST_CELL / UNITS_PER_TILE);
+        for step in 0..=100 {
+            let place = step * WIDEST_CELL / 100;
+            assert!(noise(1, 1, WIDEST_CELL, place, place).abs() <= NOISE_MAX);
+            assert!(sphere.at([place; 3]).abs() <= NOISE_MAX);
+        }
+        assert_eq!(ease(WIDEST_CELL, WIDEST_CELL), ONE);
     }
 }
