@@ -166,8 +166,12 @@ func _show_pad(pad: Dictionary) -> void:
 		_pad.position = Ground.to_world(pad.x, pad.y)
 		var radius: float = pad.radius / Ground.UNITS_PER_METRE
 		if Ground.land != null:
-			# The landing site is not quite level, so the pad stands on its highest part.
+			# The landing site is not quite level. The pad stands on its highest part, and on a
+			# base that fills the gap where the ground falls away.
 			_pad.position.y = Ground.land.highest_around(_pad.position, radius)
+			var base := _new_slab(radius, 3.0)
+			base.position.y = -1.51
+			_pad.add_child(base)
 		_pad.add_child(_new_pad(radius))
 		_pad_label = MapLabel.new("", 0.8)
 		_pad.add_child(_pad_label)
@@ -180,14 +184,17 @@ func _new_pad(radius: float) -> Node3D:
 		var model: Node3D = PAD_MODEL.instantiate()
 		model.scale = Vector3(radius / PAD_MODEL_RADIUS, 1.0, radius / PAD_MODEL_RADIUS)
 		return model
+	var drawn := _new_slab(radius, 0.6)
+	drawn.position.y = PAD_HEIGHT - 0.3
+	return drawn
+
+
+func _new_slab(radius: float, height: float) -> MeshInstance3D:
 	var slab := CylinderMesh.new()
 	slab.top_radius = radius
 	slab.bottom_radius = radius
-	# On land, deep enough to leave no gap where the ground falls away.
-	slab.height = 0.6 if Ground.land == null else 3.0
-	var drawn := Shapes.shape(slab, Palette.HULL, true)
-	drawn.position.y = PAD_HEIGHT - slab.height / 2.0
-	return drawn
+	slab.height = height
+	return Shapes.shape(slab, Palette.HULL, true)
 
 
 func _new_pile(pile: Dictionary) -> MeshInstance3D:
