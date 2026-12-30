@@ -31,14 +31,18 @@ Light:
 
 ## Colour
 
+The scheme is called Verdigris: a dark red desert, sooty steel, and the green of old copper as the paint of our own side. Nothing else in the game is that green, so players find their base at a glance.
+
 [`game/art/palette.gd`](../game/art/palette.gd) is the only place colours are defined. In a script, write `Palette.SLAG`.
 
 | Colours | Use |
 | --- | --- |
 | `ASH_DARK`, `ASH`, `ASH_LIGHT`, `DUST` | Ground, rock, sky and old wreckage |
-| `HULL_DARK`, `HULL`, `HULL_LIGHT`, `RUST` | Buildings, vehicles and crew suits. `HULL_LIGHT` is also the puffs above hot metal, so they can be counted against the ground |
+| `HULL_DARK`, `HULL`, `HULL_LIGHT`, `RUST` | Buildings, vehicles and crew suits. `RUST` is the paint of our own side. `HULL_LIGHT` is also the puffs above hot metal, so they can be counted against the ground |
 | `LAMP` | Windows and work lights: somebody is home |
 | `PLANT` | Crops in farms, and never wild ground |
+| `SLAG_COLD` | Slag that has gone cold |
+| `OLD_RUST` | Rust that is nobody's paint: hostile machines and their sites, wrecks, copper and broken buildings |
 | `SLAG_CORE`, `SLAG`, `SLAG_DULL` | Molten or hot metal, from hottest to coolest. See [Cooling slag](#cooling-slag) |
 | `DANGER` | Where slag will land, and anything about to be lost |
 | `SHIELD` | Shields and the area they protect |
@@ -52,7 +56,7 @@ Colour is never the only signal, because some of these colours look alike to col
 | Pair | Hard to tell apart with | Told apart by |
 | --- | --- | --- |
 | `SLAG_CORE` and `LAMP` or `HULL_LIGHT` | Any eyesight | Hot metal is a lump with a dark crust around its sides and puffs of smoke. Lamps and hulls are steady and part of a building. Crews are upright and have a name label |
-| `SLAG_DULL` and `RUST` | Red-blindness | Dull slag glows and has a puff of smoke. Cold slag has neither |
+| `SLAG_DULL` and `SLAG_COLD` or `RUST` | Red-blindness | Dull slag glows and has a puff of smoke. Cold slag has neither |
 | `DANGER` and `HULL` | Red- and green-blindness | The stripes and dark edge of a landing zone, which must also show over buildings |
 | `DANGER` and `ASH_LIGHT` | Red-blindness | The same stripes and dark edge |
 | `SLAG` and `DANGER` | Blue-blindness | Hot metal is a solid, smoking lump. A landing zone is a flat ring |
@@ -74,12 +78,13 @@ Players can choose a second set of colours. It changes only the colours that are
 | --- | --- | --- |
 | `DANGER` | Pink | Violet |
 | `SHIELD` | Blue | Pale cyan |
+| `MACHINE` | Violet | Yellow-green |
 | `SLAG_DULL` | Red | Brighter red |
-| Cold slag | `RUST` | `HULL` |
+| Cold slag | `SLAG_COLD` | `HULL` |
 
 - In a script, write `Palette.shown(Palette.DANGER)`, and `Palette.slag(heat)` for a pile. Never keep a copy of the colour, because the player can switch at any time.
 - Every rule above holds for both sets. The new `DANGER` is clear of `HULL` for every kind of colour blindness, but shapes still have to do their part.
-- `MACHINE` has no friendly colour yet. It is too close to the new `DANGER`, so it needs one before machines are drawn.
+- The models of machines don't change to the friendly `MACHINE` yet. Give them a copy of the shared material with other `palette` and `glow` textures, as `SlagEffects` does, before machines are drawn.
 - The icons keep their usual colours. Their outlines and puffs tell them apart.
 
 ### Cooling slag
@@ -91,7 +96,7 @@ Slag cools in steps, and each step loses rare metal. Players must notice every d
 | 3 | `lump_3.glb` | `SLAG_CORE`, white | Three |
 | 2 | `lump_2.glb` | `SLAG`, orange | Two |
 | 1 | `lump_1.glb` | `SLAG_DULL`, red | One |
-| 0 | `lump_0.glb` | `RUST`, with no glow | None |
+| 0 | `lump_0.glb` | `SLAG_COLD`, with no glow | None |
 
 The puffs are small, solid shapes, not see-through smoke, so they cost a phone little and also work standing still. [`SlagEffects`](../game/art/slag/slag_effects.gd) adds them.
 
