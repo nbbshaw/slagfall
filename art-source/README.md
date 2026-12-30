@@ -177,7 +177,9 @@ godot --headless --path game --script ../art-source/audio/check_sound.gd
 
 - Everything but the wind and the far sounds gets louder as the camera comes closer. Only the closest few of each kind play.
 - Each sound has several versions, and the game picks between them. The wind and the pad also change slowly to another version every minute or so. To add a version, add a line to `LOOPS` or raise a count in `FAR`.
-- A loop holds only steady sound. Separate hits belong to events in `game_sound.gd`, or the two sound like a mistake.
+- Never fill a place with steady noise, because players hear it as static. Build it from things they can recognise, such as drips, insects, creaks, engines and gusts that whistle, with gaps between them. The script stops if a sound is too much like static.
+- Steady notes are D or A, which fit all of the music. Tunes belong to the music. A shield follows the notes of `shield_ready` instead.
+- The loops of work sites have no separate hits. Those belong to events in `game_sound.gd`, or the two sound like a mistake.
 - A far sound must never resemble an event, so none is a thud, a horn, a voice or a clear struck note.
 - Keep the wind a little lonely. Warmth belongs to the pad and to crews.
 - After a change, import the project and run `godot --headless --path game --script ../art-source/audio/check_places.gd`.

@@ -1,6 +1,6 @@
 class_name PlaceSound
 extends Node3D
-## Plays the steady background of places: the wind, the pad, crews at work, shields and hot slag.
+## Plays the background of places: the wind, the pad, crews at work, shields and hot slag.
 ##
 ## Call `clear` when a run starts, give it every snapshot with `follow`, and tell it about a
 ## pause with `set_paused`. Set `land` to the kind of land in view. It decides nothing, and the
@@ -12,12 +12,12 @@ const PLACES_BUS := &"Places"
 const FOLDER := "res://audio/places/"
 ## Every kind of land that has a wind of its own, and what is heard far off there.
 const LANDS: Dictionary[String, Array] = {
-	"open": ["far_creak", "far_sand", "far_cable"],
-	"canyon": ["far_stones", "far_sand", "far_creak"],
-	"glass": ["far_shards", "far_sand"],
+	"open": ["far_creak", "far_whistle", "far_cable"],
+	"canyon": ["far_stones", "far_whistle", "far_creak"],
+	"glass": ["far_shards", "far_whistle"],
 	"sea": ["far_bubbles", "far_creak"],
-	"fungus": ["far_drips", "far_creak"],
-	"ice": ["far_ice", "far_sand"],
+	"fungus": ["far_croaks", "far_creak"],
+	"ice": ["far_ice", "far_whistle"],
 	"ruin": ["far_creak", "far_cable", "far_stones"],
 }
 ## The sound of each crew task that is done in one place.
