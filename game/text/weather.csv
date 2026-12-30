@@ -14,4 +14,4 @@ weather.acid_fog.report_down,weather.acid_fog.report_down.many,Acid fog brought 
 ,,Acid fog brought {crews} down.,
 weather.acid_fog.report_hurt,weather.acid_fog.report_hurt.many,Acid fog hurt {crews}.,In the report after a fall. {crews} is one name or a list from screen.list.names.
 ,,Acid fog hurt {crews}.,
-weather.seconds,,{seconds} s,Over a crew in the fog: the seconds it can stay there. Keep it as short as you can.
+weather.seconds,,{crew}: {seconds} s,Over a crew in the fog: its number and the seconds it can stay there. Keep it as short as you can.

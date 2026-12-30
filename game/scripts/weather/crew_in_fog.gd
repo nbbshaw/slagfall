@@ -1,15 +1,15 @@
 class_name CrewInFog
 extends Node3D
-## How many seconds a crew can stay out in the fog, over its head.
+## How many seconds a crew can stay out in the fog, over the badge with its number.
 
 ## Times in the list are rounded to this, so that a screen reader does not say them every second.
 const ROUND_TO := 5
-## In metres, over the crew's own number.
-const HEIGHT := 9.0
+## How far over the crew's badge, in the label's own pixels.
+const OVER_BADGE := CrewShape.ABOVE + Vector2(0.0, CrewBadge.SIZE.y)
 
 var id := 0
 var seconds := 0
-var label := MapLabel.new("", HEIGHT)
+var label := MapLabel.new("", CrewShape.NUMBER_HEIGHT)
 
 var _from := Vector3.ZERO
 var _to := Vector3.ZERO
@@ -21,14 +21,17 @@ func _init(crew: Dictionary) -> void:
 	_from = Ground.to_world(crew.x, crew.y)
 	_to = _from
 	label.modulate = Palette.shown(Palette.DANGER)
-	label.home.y = 40.0
+	label.home = OVER_BADGE
+	# It matters as much as the badge, so it may go as far to find a free place.
+	label.hides_others = true
 	add_child(label)
 
 
 ## Takes in a new snapshot. The same step comes twice when an order is given while paused.
 func update(crew: Dictionary, step: int, seconds_left: int) -> void:
 	seconds = seconds_left
-	label.text = tr("weather.seconds").format({"seconds": seconds})
+	# With the crew's number, because other words may push it away from the crew.
+	label.text = tr("weather.seconds").format({"crew": id, "seconds": seconds})
 	if step != _step:
 		_from = _to
 	_step = step

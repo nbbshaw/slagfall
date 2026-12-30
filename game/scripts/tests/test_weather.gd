@@ -55,8 +55,8 @@ func test_fog_shows_how_long_each_crew_can_stay() -> void:
 	sim.state.crews[0].health = 40
 	sim.state.crews[1].merge({"task": "shelter", "x": 8192, "y": 8192, "target_x": 8192, "target_y": 8192}, true)
 	_show(sim, _here())
-	_check(_times() == {1: "14 s", 3: "34 s"}, "crews outside have a time, and sheltered ones none: %s" % [_times()])
-	_check(_feature().labels()[0].text == "14 s", "the shortest time keeps its place first")
+	_check(_times() == {1: "1: 14 s", 3: "3: 34 s"}, "crews outside have a time, and sheltered ones none: %s" % [_times()])
+	_check(_feature().labels()[0].text == "1: 14 s", "the shortest time keeps its place first")
 	_check(_feature()._outside[1].label in view.feature_labels.call(), "other words keep clear of it")
 	var crew: Dictionary = sim.state.crews[2]
 	crew.merge({"x": 8192, "y": 6500}, true)
