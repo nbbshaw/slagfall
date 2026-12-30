@@ -22,6 +22,7 @@ func _init(id: int, height: float) -> void:
 	# The space is the room for the figure.
 	super("\u2003 %d" % id, height)
 	outline_size = 0
+	hides_others = true
 	_badge.billboard = billboard
 	_badge.no_depth_test = true
 	_badge.fixed_size = true

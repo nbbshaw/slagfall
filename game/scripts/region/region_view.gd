@@ -322,6 +322,8 @@ func _new_zone(zone: Dictionary) -> Node3D:
 	var drawn := _zone_ring(at, zone.radius / Ground.UNITS_PER_METRE, 0.12 * zone.likely_size, false)
 	drawn.position = at + Vector3.UP * ZONE_HEIGHT
 	var words := MapLabel.new("", 1.0)
+	# A crew that walks past must not hide the size.
+	words.put_on_top()
 	drawn.add_child(words)
 	# How far from the ring's centre a crew is usually hurt.
 	var reach: float = (zone.radius + zone.blast_radius) / Ground.UNITS_PER_METRE

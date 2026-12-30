@@ -226,6 +226,23 @@ func test_labels_do_not_cover_each_other() -> void:
 
 
 ## People are small, so a pile must not hide who works on it, and their number finds them.
+func test_badges_do_not_hide_landing_zones() -> void:
+	var sim := _new_paused_run()
+	var badge: CrewBadge = view._crews[1].number
+	# As much as a crowd of zones would fill around a crew.
+	var crowd := MapLabel.new("\n".join(range(9).map(func(_line: int) -> String: return "Large or medium ".repeat(4))), 0.0)
+	badge.add_sibling(crowd)
+	_camera.look_at_ground(badge.global_position)
+	MapLabel.spread([crowd, badge], _camera)
+	_check(not crowd._rect_on_screen(_camera).intersects(badge._rect_on_screen(_camera).grow(-0.5)),
+			"a badge goes further than words to leave a size in sight")
+	crowd.queue_free()
+	# People who walk keep their badge above them, and a crowd may leave no room at all.
+	sim.state.zones.append({"zone": 1, "x": 8192, "y": 8300, "radius": 500, "likely_size": 2, "blast_radius": 900})
+	_sim.advanced.emit(sim.steps)
+	_check(view._zones[1].get_child(0).outline_render_priority > badge.render_priority, "a size is drawn over a badge")
+
+
 func test_people_are_small() -> void:
 	var sim := _new_paused_run()
 	sim.state.crews[0].merge({"x": 6000, "y": 6000, "target_x": 6000, "target_y": 6000}, true)
