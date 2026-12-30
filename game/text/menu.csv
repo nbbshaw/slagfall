@@ -1,6 +1,9 @@
 keys,?plural,en,_notes
 menu.back,,Back,Button that closes a screen.
 menu.title,,Slagfall,The name of the game. Leave it as it is unless your language needs other letters.
+menu.continue,,Continue,Button that goes on with the saved run.
+menu.save.other_version,,The game was updated and your saved run can't go on in this version.,
+menu.save.damaged,,Your saved run is damaged and can't be opened.,
 menu.new_run,,New run,Button that starts a new game.
 menu.quit,,Quit,Button that closes the game.
 menu.open,,Menu,Button that goes from a run to the main menu.
@@ -11,7 +14,7 @@ menu.sound.music,,Music: {percent}%,
 menu.sound.effects,,Events and warnings: {percent}%,"Sounds of single events, such as slag landing."
 menu.sound.places,,Background sounds: {percent}%,"Sounds that go on all the time, such as wind and the pad's hum."
 menu.leave.title,,Leave this run?,
-menu.leave.lost,,"The run will be lost, because the game cannot save yet.",
+menu.leave.lost,,"The run will be lost, because it could not be saved.",
 menu.leave.stay,,Stay,Button that goes back to the run.
 menu.leave.leave,,Leave the run,Button that ends the run and opens the main menu.
 menu.credits.title,,Credits,

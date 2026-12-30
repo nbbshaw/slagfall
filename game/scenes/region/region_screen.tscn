@@ -6,6 +6,7 @@
 [ext_resource type="Script" path="res://scripts/region/ground.gd" id="ground"]
 [ext_resource type="Shader" path="res://scenes/region/ground.gdshader" id="ground_shader"]
 [ext_resource type="Script" path="res://scripts/region/region_view.gd" id="region_view"]
+[ext_resource type="Script" path="res://scripts/region/region_features.gd" id="region_features"]
 [ext_resource type="Script" path="res://scripts/region/orders.gd" id="orders"]
 [ext_resource type="Script" path="res://scripts/region/play_log.gd" id="play_log"]
 [ext_resource type="Script" path="res://audio/game_sound.gd" id="game_sound"]
@@ -74,6 +75,9 @@ mesh = SubResource("marker_mesh")
 
 [node name="RegionView" type="Node3D" parent="."]
 script = ExtResource("region_view")
+
+[node name="Features" type="Node3D" parent="."]
+script = ExtResource("region_features")
 
 [node name="GameSound" type="Node3D" parent="."]
 script = ExtResource("game_sound")

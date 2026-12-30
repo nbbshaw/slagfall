@@ -32,6 +32,8 @@ func open_game() -> void:
 	tree.root.add_child(_main)
 	if _main.screen is RegionScreen:
 		_find_parts()
+	elif _main.screen is MainMenu:
+		_find_menu()
 	await tree.process_frame
 	await tree.process_frame
 
@@ -50,6 +52,14 @@ func _find_parts() -> void:
 	hud.notice.hide()
 	screen.look_for_save()
 	_camera = screen.get_node("MapCamera")
+
+
+## Keeps the menu away from a real saved run too.
+func _find_menu() -> void:
+	var menu: MainMenu = _main.screen
+	menu.saves.save_path = SAVE_PATH
+	menu.saves.make_sim = func() -> Object: return FakeSim.new()
+	menu.look_for_save()
 
 
 func close_game() -> void:

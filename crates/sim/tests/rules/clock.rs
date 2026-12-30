@@ -79,34 +79,111 @@ fn phases_follow_the_content_file_and_the_run_ends_after_the_last_fall() {
     );
 }
 
-/// The steps on which the phases of a run begin, and then the step on which it ends.
-fn times(first_calm_seconds: Option<u32>) -> Vec<u32> {
+/// Every calm of a run, as told by the event, or by the snapshot for the first. Checks that each
+/// lasts as long as it says.
+fn calms(rules: Rules, region: Region) -> Vec<CalmView> {
+    let mut sim = Sim::new(3, rules, region).unwrap();
+    let mut calms = vec![sim.snapshot().calm.unwrap()];
+    let mut started = 0;
+    while sim.outcome().is_none() {
+        for event in sim.advance() {
+            let now = sim.snapshot();
+            match event.kind {
+                EventKind::PhaseStarted {
+                    phase: Phase::Calm,
+                    calm,
+                    ..
+                } => {
+                    assert_eq!(calm, now.calm);
+                    calms.push(calm.unwrap());
+                    started = event.step;
+                }
+                EventKind::PhaseStarted { phase, calm, .. } => {
+                    assert_eq!((calm, now.calm), (None, None));
+                    if phase == Phase::Warning {
+                        let length = event.step - started;
+                        assert_eq!(length, calms.last().unwrap().seconds * STEPS_PER_SECOND);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    calms
+}
+
+fn seconds(calms: &[CalmView]) -> Vec<u32> {
+    calms.iter().map(|calm| calm.seconds).collect()
+}
+
+/// No fall can do any harm, so nothing makes a calm longer.
+fn harmless_rules() -> Rules {
     let mut rules = rules();
-    rules.falls.count = 2;
+    rules.phases.calm_seconds = vec![20, 60, 55, 50, 45];
+    rules.phases.hard_fall_seconds = 10;
+    rules.phases.shortest_calm_seconds = 30;
+    rules.falls.blast_radius_per_size = 0;
     rules.pad.damage_per_size = 0;
-    rules.phases.first_calm_seconds = first_calm_seconds;
-    run(&mut sim_with(3, rules), 2 * CYCLE)
-        .iter()
-        .filter(|event| {
-            matches!(
-                event.kind,
-                EventKind::PhaseStarted { .. } | EventKind::RunEnded { .. }
-            )
-        })
-        .map(|event| event.step)
-        .collect()
+    rules.crews.damage_per_size = 0;
+    rules.shields.damage_per_size = 0;
+    rules
 }
 
 #[test]
-fn a_shorter_first_calm_only_moves_what_comes_after_it() {
-    let usual = times(None);
-    assert_eq!(usual.len(), 8);
-    let calm = rules().phases.calm_seconds;
-    assert_eq!(times(Some(calm)), usual);
+fn each_fall_has_a_calm_of_its_own_length() {
+    let calms = calms(harmless_rules(), Region::flat());
+    // The list has five, so the last one comes twice.
+    assert_eq!(seconds(&calms), [20, 60, 55, 50, 45, 45]);
+}
 
-    let sooner = (calm - 20) * STEPS_PER_SECOND;
-    let moved: Vec<u32> = usual.iter().map(|step| step - sooner).collect();
-    assert_eq!(times(Some(20)), moved);
+#[test]
+fn land_changes_every_calm_but_only_the_first_may_be_very_short() {
+    let mut rules = harmless_rules();
+    rules.phases.calm_percent.canyon = 50;
+    let canyon = Region::generate(1, RegionPos { x: 0, y: 0 });
+    let calms = calms(rules, canyon);
+    assert_eq!(seconds(&calms), [10, 30, 30, 30, 30, 30]);
+    assert!(calms.iter().all(|calm| calm.land_percent == 50));
+    assert_eq!(calms[2].usual_seconds, 55);
+}
+
+#[test]
+fn a_fall_that_hurts_makes_only_the_next_calm_longer() {
+    type Change = fn(&mut Rules);
+    // The shield breaks once and stays broken. The pad is hit in every fall, and as every crew
+    // goes down, one comes back free to be hit again.
+    let harms: [(&str, Change, [u32; 6]); 3] = [
+        (
+            "the pad",
+            |rules| rules.pad.damage_per_size = 1,
+            [0, 10, 10, 10, 10, 10],
+        ),
+        (
+            "a crew",
+            |rules| rules.crews.damage_per_size = 1000,
+            [0, 10, 10, 10, 10, 10],
+        ),
+        (
+            "a shield",
+            |rules| {
+                rules.shields.start = shipped_rules().shields.start;
+                rules.shields.radius = MAP_SIZE;
+                rules.shields.damage_per_size = 1000;
+            },
+            [0, 10, 0, 0, 0, 0],
+        ),
+    ];
+    for (name, change, expected) in harms {
+        let mut rules = harmless_rules();
+        rules.falls.blast_radius_per_size = MAP_SIZE;
+        rules.shields.start.clear();
+        rules.pad.health = 1000;
+        change(&mut rules);
+        let calms = calms(rules, Region::flat());
+        let extra: Vec<u32> = calms.iter().map(|calm| calm.hard_fall_seconds).collect();
+        assert_eq!(extra, expected, "{name}");
+        assert_eq!(calms[1].seconds, 70, "{name}");
+    }
 }
 
 #[test]

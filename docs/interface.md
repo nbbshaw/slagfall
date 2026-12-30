@@ -30,6 +30,23 @@ The game shows one screen at a time. `game/scenes/main.tscn` only switches betwe
 
 Only `sim_link.gd` talks to the Rust simulation. Game rules stay in Rust.
 
+## Add a feature to the region screen
+
+A feature is one kind of thing that a region can hold, such as buildings or scouting. It lives in its own folder in `game/scripts/`, with one script that extends `RegionFeature` (`game/scripts/region/region_feature.gd`). That file lists all it can do. Everything has a default, so write only what you need.
+
+1. Add one line to `ALL` in `region_features.gd`. That is the only shared script you need to change.
+2. `is_on` looks for the feature's own part of the snapshot. While the simulation leaves that out, the feature is not asked for anything.
+3. `things` is what a tap and the list of the map can choose, with whole sentences for the list. `pick` does what choosing one means.
+4. To let the player choose a place, call `orders.place_with(self, hint)`. The places come to `place`, from a tap as well as from the list, until you call `orders.clear()`. To choose a thing of your own, such as a building to remove, call `orders.choose_thing(self, id, hint)`. Cancel, Escape, choosing a crew and opening More end both by themselves, and `show_choice` tells you.
+5. For a preview, read the mouse or a finger in your own `_unhandled_input` without marking the event as handled, and turn it into ground with `camera.ground_at`. Check that `show_choice` said the place is yours.
+6. Ask the simulation for what is not in the snapshot with `sim.ask(&"method", [arguments])`. It must change nothing.
+7. Send orders with `order_given`, never past the region screen. An order also ends the wait at the start of a run.
+8. Draw with `Ground.to_world`, `MapLabel` and `Palette`. Ask `FlashLimit.allow()` before anything that brightens and fades, and heed `Motion.reduced`. Do nothing in every frame while the run is paused.
+9. Put words in a CSV file of your own. It can also hold keys that the screen looks up by name: `screen.refused.<reason>`, `screen.crew.task.<task>`, `screen.crew.finished.<reason>`, `accessibility.crew.<task>`, and `screen.report.<outcome>` for the title when a run ends.
+10. Every new event needs a sound in `game/audio/game_sound.gd`.
+
+If a feature needs more from the screen than this, ask the interface lead, so that the next one can use it too.
+
 ## Add a setting
 
 The settings screen lies on top of the open screen, which waits beneath it. A screen opens it by sending a signal `settings_wanted`. A screen that has something to stop meanwhile has a method `cover(on: bool)`, as `region_screen.gd` does.

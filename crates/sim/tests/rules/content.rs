@@ -4,12 +4,24 @@ use crate::shipped::content;
 #[test]
 fn bad_content_is_named_in_the_error() {
     for (file, from, to, named) in [
-        ("phases", "_seconds\": 30", "_seconds\": 0", "fall_seconds"),
         (
             "phases",
-            "first_calm_seconds\": 20",
-            "first_calm_seconds\": 0",
-            "first_calm_seconds",
+            "\"fall_seconds\": 30",
+            "\"fall_seconds\": 0",
+            "fall_seconds",
+        ),
+        (
+            "phases",
+            "[20, 60, 55, 50, 45, 40]",
+            "[]",
+            "length of calm_seconds",
+        ),
+        ("phases", "[20,", "[0,", "calm_seconds is 0"),
+        (
+            "phases",
+            "canyon\": 110",
+            "canyon\": 9",
+            "calm_percent for canyon",
         ),
         ("falls", "_radius\": 768", "_radius\": 4097", "zone_radius"),
         ("falls", "_slag\": 8", "_slag\": 3", "slag in fall 1"),

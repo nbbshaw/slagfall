@@ -4,20 +4,23 @@
 mod shipped;
 
 mod beacon;
+mod buildings;
 mod clock;
 mod content;
 mod crews;
 mod falls;
 mod pad;
+mod people;
 mod salvage;
 mod shields;
 
 use shipped::shipped_rules;
 use slagfall_planet::{Region, RegionPos};
 use slagfall_sim::{
-    Command, Cover, Event, EventKind, FinishedReason, MAP_SIZE, Order, Outcome, Phase, PhaseRules,
-    RECORDINGS, RefusedReason, Replay, Rules, STEPS_PER_SECOND, SavedReason, Sim, TaskKind,
-    platform_check,
+    BuildingEvent, BuildingKind, BuildingOrder, BuildingRules, CalmPercent, CalmView, Command,
+    Cover, Event, EventKind, FinishedReason, MAP_SIZE, Moment, Order, Outcome, PeopleEvent,
+    PeopleRules, PersonView, Phase, PhaseRules, Price, RECORDINGS, RefusedReason, Replay, Rules,
+    STEPS_PER_SECOND, SavedReason, Sim, TaskKind, platform_check,
 };
 
 const CHECK: &str = include_str!("../platform_check.json");
@@ -33,8 +36,18 @@ const SALVAGE_AT: u32 = 2250;
 fn rules() -> Rules {
     let mut rules = shipped_rules();
     rules.phases = PhaseRules {
-        calm_seconds: 150,
-        first_calm_seconds: None,
+        calm_seconds: vec![150],
+        calm_percent: CalmPercent {
+            flat: 100,
+            glass_desert: 100,
+            slag_sea: 100,
+            fungus_forest: 100,
+            polar_ice: 100,
+            canyon: 100,
+            megastructure: 100,
+        },
+        hard_fall_seconds: 0,
+        shortest_calm_seconds: 1,
         warning_seconds: 45,
         fall_seconds: 30,
         salvage_seconds: 60,
