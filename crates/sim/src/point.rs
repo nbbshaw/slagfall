@@ -20,12 +20,19 @@ impl Point {
         self.squared_distance(other) <= i64::from(distance).pow(2)
     }
 
+    /// In a straight line, rounded down.
+    pub(crate) fn distance(self, other: Self) -> i64 {
+        let dx = i64::from(other.x - self.x);
+        let dy = i64::from(other.y - self.y);
+        (dx * dx + dy * dy).isqrt()
+    }
+
     /// The point `travelled` units along the straight line to `target`, or `target` itself
     /// once that far.
     pub(crate) fn towards(self, target: Self, travelled: i64) -> Self {
         let dx = i64::from(target.x - self.x);
         let dy = i64::from(target.y - self.y);
-        let distance = (dx * dx + dy * dy).isqrt();
+        let distance = self.distance(target);
         if distance <= travelled {
             return target;
         }

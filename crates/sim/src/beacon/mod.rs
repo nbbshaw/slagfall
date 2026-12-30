@@ -100,13 +100,7 @@ impl Sim {
         } else {
             self.may_place_beacon(x, y).err()
         };
-        // Once slag is falling, a beacon calls nothing more.
-        let call = match on_map(x, y) {
-            Ok(at) if self.clock.phase == Phase::Warning => {
-                self.expected(at, &self.zones_called_to(at))
-            }
-            _ => BeaconCall::default(),
-        };
+        let call = on_map(x, y).map_or_else(|_| BeaconCall::default(), |at| self.would_call(at));
         Some(BeaconSpot {
             x,
             y,
@@ -135,6 +129,16 @@ impl Sim {
             fits
         });
         near
+    }
+
+    /// What a beacon here would call as the fall begins. Once slag is falling, it calls nothing
+    /// more, even if a crew then uncovers a zone.
+    fn would_call(&self, at: Point) -> BeaconCall {
+        if self.clock.phase == Phase::Warning {
+            self.expected(at, &self.zones_called_to(at))
+        } else {
+            BeaconCall::default()
+        }
     }
 
     /// What the player can expect of these zones, worked out from the forecast alone, so that it
@@ -250,7 +254,7 @@ impl Sim {
         let standing = self.standing_beacon().map(|beacon| {
             let at = beacon.at;
             let call = if beacon.called.is_empty() {
-                self.expected(at, &self.zones_called_to(at))
+                self.would_call(at)
             } else {
                 let size = beacon.called_size;
                 self.call(at, beacon.called.clone(), size, size)

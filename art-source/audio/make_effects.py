@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Make every sound effect in game/audio/effects/ from code.
+"""Make the sound effects in game/audio/effects/ from code, apart from the beacon's, which are
+recordings with a record each in art-source/audio/records/.
 
 Run: python3 art-source/audio/make_effects.py [name ...]
 Needs numpy. The same script always gives the same files.

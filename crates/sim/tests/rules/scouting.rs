@@ -1,5 +1,5 @@
 use slagfall_sim::{
-    BeaconOrder, BeaconRules, CrewSight, Land, ScoutingEvent, ScoutingRules, ZoneView,
+    BeaconCall, BeaconOrder, BeaconRules, CrewSight, Land, ScoutingEvent, ScoutingRules, ZoneView,
 };
 
 use super::buildings::{place, with_buildings};
@@ -512,6 +512,8 @@ fn a_beacon_neither_calls_nor_gives_away_hidden_slag() {
             hold: 5,
         });
         rules.pad.health = 10_000;
+        // Enough to tell the count of hidden zones from what each of them weighs.
+        (rules.falls.first_zones, rules.falls.first_slag) = (5, 9);
         let largest = rules.falls.largest_size;
         let mut sim = sim_with(seed, rules);
         for pile in sim.snapshot().piles.iter().take(3) {
@@ -575,4 +577,58 @@ fn a_beacon_neither_calls_nor_gives_away_hidden_slag() {
         left_out += hidden;
     }
     assert!(left_out > 0 && may_shrink_out_of_sight > 0);
+}
+
+/// The zone still lands in its own place, so the beacon must not claim it.
+#[test]
+fn a_beacon_that_called_nothing_does_not_claim_a_zone_uncovered_later() {
+    const REACH: i32 = 3000;
+    let mut uncovered = 0;
+    for seed in 0..60 {
+        let mut rules = hiding_rules();
+        rules.beacon = Some(BeaconRules {
+            metal_cost: 1,
+            reach: REACH,
+            hold: 5,
+        });
+        rules.pad.health = 10_000;
+        rules.crews.health = 10_000;
+        rules.falls.near_pad_percent = 0;
+        let mut sim = sim_with(seed, rules);
+        // It takes some metal in sight to pay with.
+        let Some(pile) = sim.snapshot().piles.first().map(|pile| pile.id) else {
+            continue;
+        };
+        give(&mut sim, Order::Gather { crew: 1, pile });
+        run(&mut sim, WARNING_AT);
+        let now = sim.snapshot();
+        let from_pad = |&(x, y): &(i32, i32)| (x - now.pad.x).pow(2) + (y - now.pad.y).pow(2);
+        let calls_nothing = |&(x, y): &(i32, i32)| {
+            let spot = sim.beacon_spot(x, y).unwrap();
+            spot.refused.is_none() && spot.call.takes.is_empty()
+        };
+        let furthest = (0..64 * 64)
+            .map(|tile| (tile % 64 * 256, tile / 64 * 256))
+            .filter(calls_nothing)
+            .max_by_key(from_pad);
+        let Some((x, y)) = furthest else { continue };
+        give(&mut sim, Order::Beacon(BeaconOrder::PlaceBeacon { x, y }));
+        run(&mut sim, FALL_AT - WARNING_AT);
+        for crew in 1..=3 {
+            let away = |at: i32, pad: i32| (2 * at - pad).clamp(0, MAP_SIZE - 1);
+            let (x, y) = (away(x, now.pad.x), away(y, now.pad.y));
+            give(&mut sim, move_crew(crew, x, y));
+        }
+        for _ in FALL_AT..SALVAGE_AT - 1 {
+            for event in kinds(sim.advance()) {
+                if let EventKind::ZoneForecast(zone) = event {
+                    let far = (zone.x - x).pow(2) + (zone.y - y).pow(2);
+                    uncovered += u32::from(far <= REACH * REACH);
+                }
+            }
+            let beacon = sim.snapshot().beacon.unwrap().standing.unwrap();
+            assert_eq!(beacon.call, BeaconCall::default(), "seed {seed}");
+        }
+    }
+    assert!(uncovered > 0);
 }
