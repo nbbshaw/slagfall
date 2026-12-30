@@ -306,6 +306,40 @@ fn someone_must_stay_outside_through_the_whole_fall() {
     assert_eq!(seen(&sim).audit, None);
 }
 
+/// Crews that finish their work take shelter by themselves. The last one outside must not, or
+/// the player would lose the stake without an order.
+#[test]
+fn the_last_crew_outside_waits_when_its_work_is_done() {
+    let mut rules = harmless(rules_with_questions());
+    assert!(rules.crews.shelter_after_work);
+    rules.crews.gather_per_second = 100;
+    rules.crews.speed_per_second = MAP_SIZE;
+    let mut sim = sim_at_audit(rules);
+    stake(&mut sim);
+    run(&mut sim, WARNING_AT);
+    give(&mut sim, Order::ShelterCrew { crew: 1 });
+    let tasks = |sim: &Sim| {
+        let crews = sim.snapshot().crews;
+        [crews[0].task, crews[1].task, crews[2].task]
+    };
+    for (crew, expected) in [(2, TaskKind::Shelter), (3, TaskKind::Idle)] {
+        give(
+            &mut sim,
+            Order::Gather {
+                crew,
+                pile: 2 + crew,
+            },
+        );
+        let events = kinds(run(&mut sim, 5 * STEPS_PER_SECOND));
+        let finished = |event: &EventKind| matches!(event, EventKind::CrewFinished { .. });
+        assert!(events.iter().any(finished), "{events:?}");
+        assert_eq!(tasks(&sim)[crew as usize - 1], expected);
+    }
+    let steps = SALVAGE_AT - WARNING_AT - 2 * 5 * STEPS_PER_SECOND;
+    assert_eq!(questions(run(&mut sim, steps)), []);
+    assert!(seen(&sim).audit.is_some());
+}
+
 /// Every piece reaches everything, so the first one of the fall does the harm.
 #[test]
 fn harm_fails_the_audit_at_once_and_says_why() {

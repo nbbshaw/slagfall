@@ -11,6 +11,7 @@ pub use messages::{
 };
 pub use rules::{AuditRules, HouseRule, QuestionRules, VoteRules};
 
+use crate::crews::Task;
 use crate::save::ensure;
 use crate::sim::Sim;
 use crate::{Event, EventKind, Phase, RefusedReason, Rules};
@@ -218,6 +219,13 @@ impl Sim {
             crew,
             shield,
         }));
+    }
+
+    /// Whether the audit would fail for want of a crew outside if this one took shelter too.
+    pub(crate) fn audit_needs_outside(&self, index: usize) -> bool {
+        let mut others = (0..self.crews.len()).filter(|&other| other != index);
+        self.audit() == Audit::Running
+            && others.all(|other| self.crews[other].task == Task::Shelter)
     }
 
     /// As a fall ends.

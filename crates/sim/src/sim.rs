@@ -91,6 +91,11 @@ impl Sim {
         Ok(sim)
     }
 
+    /// The rules it started with. A run from a save keeps them, even if the game's have changed.
+    pub fn rules(&self) -> &Rules {
+        &self.rules
+    }
+
     pub fn step(&self) -> u32 {
         self.clock.step
     }
