@@ -1,0 +1,75 @@
+class_name RegionFeatures
+extends Node3D
+## Every feature of a region, and what the region screen asks all of them at once.
+
+## One line for each. Those further up win when two things are equally close to a tap.
+const ALL: Array[Script] = [
+]
+
+var _snapshot := {}
+
+
+## The features that this run has.
+func used() -> Array[RegionFeature]:
+	var found: Array[RegionFeature] = []
+	for feature: RegionFeature in get_children():
+		if not _snapshot.is_empty() and feature.is_on(_snapshot):
+			found.append(feature)
+	return found
+
+
+func clear() -> void:
+	_snapshot = {}
+	for feature: RegionFeature in get_children():
+		feature.clear()
+
+
+func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
+	_snapshot = snapshot
+	for feature in used():
+		feature.show_snapshot(snapshot, steps_per_second)
+
+
+func draw(part_step: float) -> void:
+	for feature in used():
+		feature.draw(part_step)
+
+
+func show_event(event: Dictionary) -> void:
+	for feature in used():
+		feature.show_event(event)
+
+
+func show_choice(orders: Orders) -> void:
+	for feature in used():
+		feature.show_choice(orders.chosen_crew(), orders.chosen_thing(feature), orders.placing == feature)
+
+
+## Everything that can be chosen, with the `feature` it belongs to.
+func things() -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	for feature in used():
+		for thing in feature.things(_snapshot):
+			thing["feature"] = feature
+			found.append(thing)
+	return found
+
+
+func words_at(kind: String, at: Vector2i) -> String:
+	return _join(used().map(func(feature: RegionFeature) -> String: return feature.words_at(kind, at)))
+
+
+func labels() -> Array:
+	var found := []
+	for feature in used():
+		found.append_array(feature.labels())
+	return found
+
+
+## The words of a report, followed by what each feature adds to them.
+func add_to_report(text: String, whole_run: bool) -> String:
+	return _join([text] + used().map(func(feature: RegionFeature) -> String: return feature.report(whole_run)))
+
+
+func _join(parts: Array) -> String:
+	return "\n".join(parts.filter(func(part: String) -> bool: return not part.is_empty()))

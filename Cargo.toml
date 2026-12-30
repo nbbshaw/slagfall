@@ -13,5 +13,12 @@ publish = false
 [profile.release]
 codegen-units = 1
 
+# The tests play whole runs and make whole planets, which takes minutes without this.
+# Overflow checks and debug assertions stay on.
+[profile.dev.package.slagfall-sim]
+opt-level = 1
+[profile.dev.package.slagfall-planet]
+opt-level = 1
+
 [workspace.lints.rust]
 unsafe_code = "deny"

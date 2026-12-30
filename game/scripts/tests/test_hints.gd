@@ -1,7 +1,7 @@
 extends "screen_test.gd"
 ## Hints for new players: when each comes, when it stops for good, and that they are off.
 
-const PARTS: Array[String] = ["gather", "shelter", "hot_slag", "repair", "new_shield", "treat", "speed"]
+const PARTS: Array[String] = ["gather", "shelter", "hot_slag", "repair", "new_shield", "move_shield", "treat", "speed"]
 
 var _fake: FakeSim
 var _hints: Hints
@@ -162,6 +162,50 @@ func test_repair() -> void:
 	_check(Lessons.knows("repair"), "one repair is enough")
 
 
+func test_moving_a_shield() -> void:
+	_begin_run(true)
+	_fake.state.merge({"phase": "warning", "fall": 3}, true)
+	_look()
+	await tree.process_frame
+	_check(not _hints._mark.visible, "not before the fourth fall")
+	_fake.state.fall = 4
+	_look()
+	await tree.process_frame
+	_check(_hints._mark.position.is_equal_approx(Ground.to_world(8192, 6000)), "a working shield is pointed out")
+	_advance(10.1)
+	await tree.process_frame
+	_check(_words() == "Tap a shield, then tap where it goes.", "with words: " + _words())
+	orders.toggle_crew(1)
+	await tree.process_frame
+	_check(_words() == "" and not _hints._mark.visible, "not with a crew chosen, because a tap would order a repair")
+	orders.clear()
+	var crews: Array = _fake.state.crews
+	for crew: Dictionary in crews:
+		crew.health = 0
+	await tree.process_frame
+	_check(_hints._mark.visible, "also when every crew is down")
+	_fake.state.shields[0].health = 0
+	_look()
+	await tree.process_frame
+	_check(not _hints._mark.visible, "a broken shield is not worth moving")
+	_fake.state.shields[0].health = 90
+	_look()
+	await tree.process_frame
+	# The stand-in's phases always have the same time left.
+	var state := _fake.snapshot()
+	for left: Array in [[20.5, true], [19.5, false]]:
+		state.phase_ends_at_step = state.step + int(left[0] * 20)
+		var hint := HintRules.lesson(state, 0, func(_pile: Dictionary) -> bool: return true, 20)
+		_check(hint.is_empty() != left[1], "%s seconds before the slag" % left[0])
+	_say_event("shield_placed", {"shield": 1, "x": 8192, "y": 6000, "ready_at_step": 0})
+	_check(not Lessons.knows("move_shield"), "an order to stay is not a move")
+	_say_event("shield_placed", {"shield": 1, "x": 9000, "y": 6000, "ready_at_step": 0})
+	await tree.process_frame
+	_check(Lessons.knows("move_shield") and not Lessons.knows("new_shield"), "one move is enough")
+	_check(not _hints._mark.visible, "and the hint goes")
+	Lessons.forget_all()
+
+
 func test_buttons_glow() -> void:
 	_begin_run(true)
 	_look()
@@ -196,9 +240,31 @@ func test_buttons_glow() -> void:
 	_check(not _glows("BuildShield") and not _glows("Treat"), "both stop for good")
 
 
+func test_glow_outlives_its_button() -> void:
+	var gone := Button.new()
+	hud.add_child(gone)
+	_hints._light("test", gone)
+	gone.free()
+	_hints._light("test", _control("Speed2"))
+	_check(_glows("Speed2"), "a glow moves on when its button is gone")
+	_hints._light("test", null)
+
+
 func test_nothing_to_do() -> void:
 	_begin_run(true)
 	_fake.state.fall = 2
+	_look()
+	await tree.process_frame
+	Lessons.forget_all()
+	for lesson: String in ["gather", "repair"]:
+		Lessons.learn(lesson)
+	_fake.state.merge({"metal": 60, "rare_metal": 30}, true)
+	_look()
+	await tree.process_frame
+	_advance(20.0)
+	await tree.process_frame
+	_check(_glows("BuildShield") and not _glows("Speed4"), "the speed waits while something can be paid for")
+	_fake.state.metal = 0
 	_look()
 	await tree.process_frame
 	_advance(14.0)
@@ -248,6 +314,24 @@ func test_small_screens() -> void:
 	TextSize.apply(tree, 1.0)
 	tree.root.size = Vector2i(1280, 720)
 	area._fit_screen()
+
+
+func test_message_at_the_top() -> void:
+	_begin_run(true)
+	_look()
+	await tree.process_frame
+	_advance(5.1)
+	await tree.process_frame
+	hud.notice.show_notice("A message.")
+	hud.notice.top_level = true
+	hud._share_height()
+	var gap := hud.notice.get_parent() as Control
+	_check(hud.hint.visible and is_equal_approx(hud.hint.get_global_rect().end.y, gap.get_global_rect().end.y),
+			"a hint is just above the buttons when the message is elsewhere")
+	hud.notice.top_level = false
+	hud._share_height()
+	_check(hud.hint.get_global_rect().end.y < gap.get_global_rect().end.y - 20.0, "and above a message that is there")
+	hud.notice.hide()
 
 
 func test_list_says_hints() -> void:

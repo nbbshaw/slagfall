@@ -34,6 +34,15 @@ func test_new_run_by_key() -> void:
 	_check(_sim._sim != first, "one press plays again after a run")
 
 
+func test_map_list_by_key() -> void:
+	_new_paused_run()
+	await _press_key(KEY_L)
+	_check(hud.targets.visible, "L opens the list, also while its button is switched off")
+	await _press_key(KEY_L)
+	_check(not hud.targets.visible, "L closes the list")
+	_check(tree.root.gui_get_focus_owner() == null, "and gives the keys back")
+
+
 func test_saved_run_by_key() -> void:
 	_new_paused_run()
 	_main.show_screen(&"region")
@@ -43,7 +52,7 @@ func test_saved_run_by_key() -> void:
 	for frame in 2:
 		await tree.process_frame
 	await _press_key(KEY_N)
-	_check(not _sim.is_running() and _text("Start") == "Replace saved run?", "N asks before it replaces a saved run")
+	_check(not _sim.is_running() and _text("Start") == "Replace?", "N asks before it replaces a saved run")
 	await _press_key(KEY_TAB)
 	_check(_control("Continue").has_focus(), "Tab reaches Continue first")
 	await _press_key(KEY_TAB)

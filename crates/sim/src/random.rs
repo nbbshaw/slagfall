@@ -11,6 +11,14 @@ impl Random {
         Self(mixed ^ u64::from(fall))
     }
 
+    /// Who is in the crews, and who is named for what happens to them. `key` stays below the top
+    /// bit, so none of these is the sequence of a fall.
+    pub(crate) fn for_people(seed: u64, key: u64) -> Self {
+        let mut mixer = Self(seed);
+        let mixed = mixer.next();
+        Self(mixed ^ (1 << 63) ^ key)
+    }
+
     fn next(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
         let mut z = self.0;

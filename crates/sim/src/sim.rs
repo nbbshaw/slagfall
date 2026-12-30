@@ -3,11 +3,13 @@
 use serde::Serialize;
 use slagfall_planet::Region;
 
+use crate::buildings::Buildings;
 use crate::checksum::checksum;
 use crate::clock::Clock;
 use crate::crews::{Crew, Task, starting_crews};
 use crate::falls::Zone;
 use crate::pad::Pad;
+use crate::people::{Person, starting_people};
 use crate::point::Point;
 use crate::salvage::Salvage;
 use crate::shields::{Shield, starting_shields};
@@ -15,8 +17,8 @@ use crate::{
     Command, DamageView, Event, EventKind, MAP_SIZE, Order, Outcome, RefusedReason, Rules, Snapshot,
 };
 
-/// Every field here is part of the checksum, apart from the two marked `skip`. `Eq` keeps
-/// decimal fields out.
+/// Every field here is part of the checksum, apart from the two marked `skip`. A feature that is
+/// off is `None` and leaves no trace in it. `Eq` keeps decimal fields out.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Sim {
     pub(crate) rules: Rules,
@@ -33,6 +35,10 @@ pub struct Sim {
     /// The slag of this fall that has not come down yet.
     pub(crate) zones: Vec<Zone>,
     pub(crate) salvage: Salvage,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) buildings: Option<Buildings>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) people: Option<Vec<Person>>,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
     pub(crate) events: Vec<Event>,
@@ -42,14 +48,17 @@ impl Sim {
     pub fn new(seed: u64, rules: Rules, region: Region) -> Result<Self, String> {
         rules.check()?;
         let pad = Pad::new(&rules, &region);
+        let crews = starting_crews(&rules, &pad);
         Ok(Self {
             region_checksum: region.checksum(),
             seed,
-            clock: Clock::new(&rules),
+            clock: Clock::new(&rules, &region),
             shields: starting_shields(&rules, &pad),
-            crews: starting_crews(&rules, &pad),
+            people: starting_people(seed, &rules, &crews),
+            crews,
             zones: Vec::new(),
             salvage: Salvage::new(seed, &rules, &region),
+            buildings: Buildings::new(&rules),
             pad,
             events: Vec::new(),
             region,
@@ -117,6 +126,7 @@ impl Sim {
             }
             Order::BuildShield { x, y } => self.build_shield(x, y),
             Order::MoveShield { shield, x, y } => self.move_shield(shield, x, y),
+            Order::Buildings(ref order) => self.order_building(order),
         }
     }
 
@@ -134,6 +144,7 @@ impl Sim {
         // The order of these is part of the rules: changing it changes results.
         self.move_crews();
         self.shields_ready();
+        self.buildings_ready();
         // Before anything lands, because losing the pad ends the step there.
         self.cool_slag();
         self.land_slag();
@@ -147,10 +158,11 @@ impl Sim {
     }
 
     pub(crate) fn say(&mut self, kind: EventKind) {
-        self.events.push(Event {
-            step: self.clock.step,
-            kind,
-        });
+        self.note_harm(&kind);
+        let step = self.clock.step;
+        let person = self.tell_people(&kind);
+        self.events.push(Event { step, kind });
+        self.events.extend(person.map(|kind| Event { step, kind }));
     }
 
     pub fn snapshot(&self) -> Snapshot {
@@ -164,6 +176,7 @@ impl Sim {
             fall: self.clock.fall,
             last_fall: rules.falls.count,
             phase_ends_at_step: self.clock.phase_ends,
+            calm: self.calm_view(),
             outcome: self.clock.outcome,
             metal: self.salvage.metal,
             rare_metal: self.salvage.rare_metal,
@@ -189,6 +202,8 @@ impl Sim {
                 .iter()
                 .map(|pile| self.pile_view(pile))
                 .collect(),
+            buildings: self.buildings_view(),
+            people: self.people_view(),
         }
     }
 
