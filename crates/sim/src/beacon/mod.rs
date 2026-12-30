@@ -69,7 +69,9 @@ impl Sim {
     fn may_place_beacon(&self, x: i32, y: i32) -> Result<(Point, u32), RefusedReason> {
         let price = self.beacon_price().ok_or(RefusedReason::SwitchedOff)?;
         let at = on_map(x, y)?;
-        if !matches!(self.clock.phase, Phase::Calm | Phase::Warning) {
+        if !self.is_seen(at) {
+            Err(RefusedReason::NotSeen)
+        } else if !matches!(self.clock.phase, Phase::Calm | Phase::Warning) {
             Err(RefusedReason::TooLate)
         } else if self.salvage.metal < price {
             Err(RefusedReason::NotEnoughMetal)
@@ -120,8 +122,9 @@ impl Sim {
         let Some(rules) = &self.rules.beacon else {
             return Vec::new();
         };
+        // Zones the player cannot see stay where they are, because the preview cannot tell of them.
         let mut near: Vec<&Zone> = self.zones.iter().collect();
-        near.retain(|zone| at.within(rules.reach, zone.centre));
+        near.retain(|zone| at.within(rules.reach, zone.centre) && self.is_shown(zone));
         near.sort_by_key(|zone| (at.squared_distance(zone.centre), zone.id));
         let mut room = rules.hold;
         near.retain(|zone| {
@@ -143,14 +146,28 @@ impl Sim {
         // Slag only moves from one piece to another. So for each piece that turns out larger than
         // forecast, one that was not called must turn out smaller, or the sum stays the same.
         let can_grow = |zone: &&&Zone| zone.likely_size < falls.largest_size;
-        let can_shrink = |zone: &&Zone| zone.likely_size > 1 && !takes.contains(&zone.id);
+        let can_shrink =
+            |zone: &&Zone| zone.likely_size > 1 && !takes.contains(&zone.id) && self.is_shown(zone);
         let surprises = if falls.surprise_percent == 0 {
             0
         } else {
             let growing = called.iter().filter(can_grow).count();
-            growing.min(self.zones.iter().filter(can_shrink).count())
+            growing
+                .min(self.zones.iter().filter(can_shrink).count() + self.hidden_that_can_shrink())
         };
         self.call(at, takes, size, size + surprises as u32)
+    }
+
+    /// The most zones out of sight that can turn out smaller than forecast. The player knows only
+    /// how many there are and what they weigh together, so nothing else counts here.
+    fn hidden_that_can_shrink(&self) -> usize {
+        let hidden = self.zones.iter().filter(|zone| !self.is_shown(zone));
+        let (mut count, mut size) = (0, 0);
+        for zone in hidden {
+            count += 1;
+            size += zone.likely_size as usize;
+        }
+        count.min(size - count)
     }
 
     fn call(&self, at: Point, takes: Vec<u32>, size: u32, largest_size: u32) -> BeaconCall {

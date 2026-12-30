@@ -11,6 +11,7 @@ use crate::point::Point;
 use crate::random::Random;
 use crate::salvage::Pile;
 use crate::save::{ensure, is_on_map};
+use crate::scouting::ScoutingEvent;
 use crate::shields::Toll;
 use crate::sim::Sim;
 use crate::{EventKind, MAP_SIZE, Phase, Rules, STEPS_PER_SECOND, UNITS_PER_TILE, ZoneView};
@@ -160,11 +161,13 @@ fn somewhere_within(centre: Point, radius: i32, random: &mut Random) -> Point {
 impl Sim {
     pub(crate) fn land_slag(&mut self) {
         let step = self.clock.step;
-        let (landing, waiting) = std::mem::take(&mut self.zones)
-            .into_iter()
-            .partition(|zone| zone.lands_on_step == step);
-        self.zones = waiting;
-        for zone in landing {
+        // One at a time, because each can bring the zones still waiting into view.
+        while let Some(next) = self
+            .zones
+            .iter()
+            .position(|zone| zone.lands_on_step == step)
+        {
+            let zone = self.zones.remove(next);
             if self.clock.outcome.is_none() {
                 self.destroy_beacon_under(zone.id);
                 self.land(&zone);
@@ -209,6 +212,10 @@ impl Sim {
             });
         }
 
+        let shown = self.is_shown(zone);
+        if shown {
+            self.watch_landing(zone.lands_at);
+        }
         let pile = self.salvage.add_pile(Pile {
             id: 0,
             at: zone.lands_at,
@@ -217,12 +224,16 @@ impl Sim {
             rare_metal: size * self.rules.salvage.rare_metal_per_size[0],
             landed_on_step: self.clock.step,
         });
-        self.say(EventKind::SlagLanded {
-            zone: id,
-            pile,
-            x,
-            y,
-            size,
+        self.say(if shown {
+            EventKind::SlagLanded {
+                zone: id,
+                pile,
+                x,
+                y,
+                size,
+            }
+        } else {
+            EventKind::Scouting(ScoutingEvent::SlagLandedUnseen { zone: id })
         });
         self.hurt_crews(zone, &mut toll);
         // Before the pad, because losing it ends the run.
@@ -239,9 +250,7 @@ impl Sim {
             &self.region,
             self.pad.at,
         );
-        for index in 0..self.zones.len() {
-            self.say(EventKind::ZoneForecast(self.zone_view(&self.zones[index])));
-        }
+        self.tell_forecast();
     }
 
     pub(crate) fn zone_view(&self, zone: &Zone) -> ZoneView {
