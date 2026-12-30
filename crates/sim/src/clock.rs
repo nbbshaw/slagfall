@@ -146,8 +146,8 @@ impl Sim {
             Phase::Calm => Phase::Warning,
             Phase::Warning => Phase::Fall,
             Phase::Fall => Phase::Salvage,
-            Phase::Salvage if self.clock.fall == self.rules.falls.count => {
-                self.end(Outcome::Survived);
+            Phase::Salvage if self.clock.fall == self.last_fall() => {
+                self.end(self.outcome_at_last());
                 return;
             }
             Phase::Salvage => Phase::Calm,
@@ -167,10 +167,13 @@ impl Sim {
         self.tell_weather();
         // What each feature does as a phase begins. The order is part of the rules.
         match phase {
-            Phase::Calm => self.care_for_crews(),
+            Phase::Calm => {
+                self.prove_if_due();
+                self.care_for_crews();
+            }
             Phase::Warning => self.forecast_fall(),
             Phase::Fall => self.clock.hard_fall = false,
-            Phase::Salvage => {}
+            Phase::Salvage => self.settle_if_proven(),
         }
     }
 
@@ -233,7 +236,7 @@ impl Sim {
 
     pub(crate) fn check_saved_clock(&self) -> Result<(), String> {
         let clock = &self.clock;
-        let falls = self.rules.falls.count;
+        let falls = self.last_fall();
         ensure(
             (1..=falls).contains(&clock.fall),
             "the fall is not one of this run's",
@@ -261,8 +264,12 @@ impl Sim {
         let outcome_fits = match clock.outcome {
             None => self.pad.health > 0 && !last,
             Some(Outcome::PadLost) => self.pad.health == 0,
-            Some(Outcome::Survived) => {
-                self.pad.health > 0 && last && clock.phase == Phase::Salvage && clock.fall == falls
+            Some(outcome) => {
+                outcome == self.outcome_at_last()
+                    && self.pad.health > 0
+                    && last
+                    && clock.phase == Phase::Salvage
+                    && clock.fall == falls
             }
         };
         ensure(

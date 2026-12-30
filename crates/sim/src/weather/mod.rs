@@ -53,7 +53,7 @@ impl WeatherRules {
 impl Sim {
     /// The weather of a fall of this run.
     pub(crate) fn weather_in(&self, fall: u32) -> Option<WeatherKind> {
-        if fall > self.rules.falls.count {
+        if fall > self.last_fall() {
             return None;
         }
         self.rules.weather.as_ref()?.in_fall(self.seed, fall)

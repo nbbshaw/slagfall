@@ -16,6 +16,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `crews/` | Walking, sheltering, work, injury and treatment |
 | `salvage/` | Metal on the ground, cooling and gathering |
 | `scouting/` | Which ground has been seen, and what stays hidden on the rest. Code that puts something on the map asks `is_seen` before it tells the player |
+| `stages/` | Scout, clear, secure and settle, and the proving fall that ends a region |
 | `buildings/` | Buildings on the grid. A kind that only stands there is just an entry in `buildings.json`. One that does something adds an optional field for that to `BuildingKind` |
 | `people/` | The named people in each crew, and what they remember. Their words are in `game/text/people.csv`, and `people.json` says how long each list is |
 | `paths/` | Which steps the land allows, and the shortest way over it. Nothing uses it yet |

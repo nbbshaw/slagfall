@@ -13,6 +13,7 @@ mod people;
 mod salvage;
 mod scouting;
 mod shields;
+mod stages;
 mod weather;
 
 use shipped::shipped_rules;

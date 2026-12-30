@@ -18,6 +18,7 @@ use crate::people::PeopleRules;
 use crate::salvage::SalvageRules;
 use crate::scouting::ScoutingRules;
 use crate::shields::ShieldRules;
+use crate::stages::StageRules;
 use crate::weather::WeatherRules;
 
 /// Each field is the content file of the same name.
@@ -33,6 +34,8 @@ pub struct Rules {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scouting: Option<ScoutingRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stages: Option<StageRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub buildings: Option<BuildingRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub people: Option<PeopleRules>,
@@ -47,7 +50,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 10] = [
+    pub const FILES: [&str; 11] = [
         "phases",
         "falls",
         "pad",
@@ -55,6 +58,7 @@ impl Rules {
         "crews",
         "salvage",
         "scouting",
+        "stages",
         "buildings",
         "people",
         "weather",
@@ -72,6 +76,7 @@ impl Rules {
             crews: from_file("crews", &read)?,
             salvage: from_file("salvage", &read)?,
             scouting: from_file("scouting", &read)?,
+            stages: from_file("stages", &read)?,
             buildings: from_file("buildings", &read)?,
             people: from_file("people", &read)?,
             weather: from_file("weather", &read)?,
@@ -83,7 +88,7 @@ impl Rules {
     pub(crate) fn check(&self) -> Result<(), String> {
         for (name, result) in [
             ("phases", self.phases.check()),
-            ("falls", self.falls.check()),
+            ("falls", self.falls.check(self.last_fall())),
             ("pad", self.pad.check()),
             ("shields", self.shields.check()),
             ("crews", self.crews.check()),
@@ -91,6 +96,10 @@ impl Rules {
             (
                 "scouting",
                 self.scouting.as_ref().map_or(Ok(()), ScoutingRules::check),
+            ),
+            (
+                "stages",
+                self.stages.as_ref().map_or(Ok(()), StageRules::check),
             ),
             (
                 "buildings",

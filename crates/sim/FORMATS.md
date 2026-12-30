@@ -18,7 +18,7 @@ The examples are JSON. In Godot, the bridge (`crates/bridge/`) turns each messag
 
 ## How the loop works
 
-The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`, `pad`, `shields`, `crews`, `salvage`, `scouting`, `buildings`, `people` and `weather`.
+The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`, `pad`, `shields`, `crews`, `salvage`, `scouting`, `stages`, `buildings`, `people` and `weather`.
 
 - **Shields** protect whatever is inside their radius. Slag that comes down on a working shield damages it and burns up, leaving no metal. If the hit is as much as the shield has left, it breaks and the slag lands at full size. A broken shield protects nothing until a crew repairs it. A shield that was built or moved protects nothing until it is set up.
 - **Slag that lands** hurts every exposed crew within its blast, and the pad if the blast reaches it, unless a working shield covers them. The shield loses nothing by that, unless `blast_damage_per_size` is in `shields.json`. That is a trial, and off for now. With it, a shield that keeps a blast from something loses that much for each size, once for each piece of slag. It then saves everything else it covers from that piece before another shield has to pay. If that is all it has left, it breaks and lets the blast through, unless another shield covers the same place.
@@ -27,9 +27,10 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 - **People** are off for now. Each crew then has named people. When a crew is hurt, one of them is named, and remembers it. They change no other rule.
 - **Metal** pays for repairs. Metal and rare metal pay for shields, and each new shield costs more than the last.
 - **Scouting** is off for now. With it, only the ground around the pad is seen at the start. Crews see more as they walk, how far depends on the type of region, and ground stays seen. Metal on unseen ground is not in the snapshot, and nor are landing zones that lie wholly on it. The player always knows how much slag is coming and how many zones are hidden. A zone that could harm the pad, a crew, a shield or a building is never hidden. Shields and buildings go only on ground that has been seen.
+- **Region stages** are off for now. With them, a region starts in `scout`, goes on to `clear` once enough ground has been seen, and then to `secure`. No region has enemy sites yet, so `clear` is over at once. A slag sea never has any, so it has no `clear` stage. In the secure stage the player may call the proving fall, during any calm. Falls keep growing, so an early one is smaller. A player who has not called it after a few falls gets it anyway: `prove_by` says which fall. A region that never reaches the secure stage is not taken, and the run ends as `not_secured` after the last fall the rules allow. If the pad survives it, `settle` begins with the salvage.
 - **Buildings** are off for now. They stand on whole tiles, are paid for at once, and are finished after a while without a crew. They never block a crew's way, and shields may stand over them. Slag hurts a building if its blast reaches any part of it, unless a working shield covers the middle. One with no health left is broken, and stays there until a crew repairs it or the player removes it. Slag may land on one, and leaves its metal there.
-- **Weather** changes how one fall is played. It is off for now, with `"on": false` in `weather.json`. The player hears of it a whole fall ahead, as the calm of the previous fall begins. It arrives with the warning and lasts to the end of the salvage. The only kind so far is `acid_fog`: once a second it hurts every crew that is outside, unless a working shield covers it. The shelter is safe, and heals. Weather changes neither where slag lands nor how much.
-- **The run ends** when the pad has no health left, or after the salvage of the last fall. Nothing changes after that, not even `step`.
+- **Weather** changes how one fall is played. It is off for now, with `"on": false` in `weather.json`. The player hears of it a whole fall ahead, as the calm of the previous fall begins. It arrives with the warning and lasts to the end of the salvage. The only kind so far is `acid_fog`: once a second it hurts every crew that is outside, unless a working shield covers it. The shelter is safe, and heals. Weather changes neither where slag lands nor how much. With region stages, weather that was forecast for a later fall leaves the snapshot when the player calls the proving fall.
+- **The run ends** when the pad has no health left, or after the salvage of the last fall, which is the proving fall if there are region stages. Nothing changes after that, not even `step`.
 
 ## Commands in
 
@@ -41,6 +42,7 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 {"step":2100,"type":"repair_shield","crew":2,"shield":1}
 {"step":5700,"type":"treat_crew","crew":1}
 {"step":5750,"type":"repair_pad","crew":1}
+{"step":0,"type":"call_proving_fall"}
 {"step":7812,"type":"build_shield","x":7920,"y":8420}
 {"step":120,"type":"place_building","kind":"shed","x":6900,"y":7900}
 {"step":610,"type":"repair_building","crew":1,"building":1}
@@ -64,6 +66,7 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 | `repair_shield` | `crew`, `shield` | Sends a crew to repair a shield. It follows if the shield moves. |
 | `build_shield` | `x`, `y` | Pays for a new shield and starts setting it up. No crew is needed. |
 | `move_shield` | `shield`, `x`, `y` | Moves a shield and starts setting it up again. An order to where it already stands changes nothing and returns the same `shield_placed`. |
+| `call_proving_fall` | none | Makes the coming fall the last one. Allowed only during calm, in the secure stage. The same again changes nothing and returns the same event. |
 | `place_building` | `kind`, `x`, `y` | Pays for a building and starts it. `x` and `y` are where its middle should be, and it goes on the nearest whole tiles. |
 | `repair_building` | `crew`, `building` | Sends a crew to repair a building, at the same speed and price as other repairs. |
 | `remove_building` | `building` | Takes a building down. It gives back `refund_percent` of its ordinary metal, and less if it is damaged. Rare metal never comes back, because what is left of it is the score. A crew that was repairing it stops. |
@@ -99,6 +102,8 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 {"step":5760,"type":"pad_repaired","crew":1,"x":8320,"y":8320,"health":122}
 {"step":30,"type":"pile_found","pile":1,"x":9457,"y":5899,"size":0,"metal":40,"rare_metal":0,"heat":0}
 {"step":1295,"type":"slag_landed_unseen","zone":5}
+{"step":1,"type":"stage_started","stage":"clear","fall":1}
+{"step":50,"type":"proving_fall_called","fall":1,"reason":"order"}
 {"step":200,"type":"weather_forecast","weather":"acid_fog","fall":3}
 {"step":440,"type":"weather_started","weather":"acid_fog","fall":3}
 {"step":450,"type":"fog_hurt_crew","crew":1,"x":8320,"y":8320,"damage":3,"health":97}
@@ -121,6 +126,8 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | `slag_landed` | Slag reached the ground and became `pile`. It lands somewhere inside its zone, and may be one size away from the forecast. The sizes always add up to the forecast total. |
 | `slag_landed_unseen` | Only with scouting. Slag from a hidden zone came down on ground nobody has seen. There is no `slag_landed` for it, and nothing says where it lies or how large it is. |
 | `pile_found` | Only with scouting. Metal that was hidden came into view. |
+| `stage_started` | Only with region stages. `stage` is `clear`, `secure` or `settle`. `scout` has no event, because the region starts in it. |
+| `proving_fall_called` | Only with region stages. This `fall` is the proving fall. `reason` is `order`, or `waited` when the player had no falls left to choose from. |
 | `slag_cooled` | A pile dropped to the next step of `heat` and now holds `rare_metal`, after losing `rare_metal_lost`. At `heat` 0 it is cold. |
 | `shield_placed` | A shield was built or moved. |
 | `shield_ready` | A shield finished setting up and now protects. A broken shield sends none, because it protects nothing until a crew repairs it. |
@@ -150,11 +157,11 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | `fog_hurt_crew` | Once a second for each crew that acid fog hurts. With `"health":0` the crew is down, as after a blast. |
 | `fog_endangers_crew` | Once, when a crew outside in acid fog has `seconds_left` or less before it is down. How soon that is comes from `crew_warned_at_seconds` in `weather.json`. A crew that takes cover and goes out again brings a new one. |
 | `order_refused` | `reason` is one of those below. |
-| `run_ended` | `outcome` is `survived` or `pad_lost`. `rare_metal` is what is left, which is the score, and `rare_metal_gathered` is everything gathered since the start. Nothing happens after it. |
+| `run_ended` | `outcome` is `survived` or `pad_lost`, or `not_secured` with region stages. `rare_metal` is what is left, which is the score, and `rare_metal_gathered` is everything gathered since the start. Nothing happens after it. |
 
 `cover` is `none` when no shield reached that far, `broken` when one was broken earlier, `setting_up` when one was not ready in time, and `failed` when this slag broke it.
 
-Reasons for `order_refused`: `wrong_step`, `run_over`, `outside_map`, `no_such_crew`, `no_such_pile`, `no_such_shield`, `crew_down`, `crew_not_down`, `not_calm`, `nothing_to_repair`, `not_enough_metal`, `not_enough_rare_metal`, `not_seen`, `no_such_kind`, `no_such_building`, `tile_taken` (by another building or the pad), `bad_ground` (molten slag, or too steep) and `not_understood`. `not_seen` is for a shield or a building on ground nobody has seen. A pile nobody has found gives `no_such_pile`. The last covers an unknown type, a missing field, a fraction or a number that is far too large, and means a bug in the interface.
+Reasons for `order_refused`: `wrong_step`, `run_over`, `outside_map`, `no_such_crew`, `no_such_pile`, `no_such_shield`, `crew_down`, `crew_not_down`, `not_calm`, `nothing_to_repair`, `not_enough_metal`, `not_enough_rare_metal`, `not_seen`, `no_such_kind`, `no_such_building`, `tile_taken` (by another building or the pad), `bad_ground` (molten slag, or too steep), `not_secured_yet` and `not_understood`. `not_secured_yet` is for calling the proving fall before the secure stage. `not_seen` is for a shield or a building on ground nobody has seen. A pile nobody has found gives `no_such_pile`. The last covers an unknown type, a missing field, a fraction or a number that is far too large, and means a bug in the interface.
 
 ## State snapshot
 
@@ -165,7 +172,7 @@ A read-only picture for drawing. It never holds what the player should not know,
 ```
 
 - `seed` is a signed 64-bit number, the same one Godot passed in. It is text because some JSON readers round large numbers. The simulation and Planet use the same 64 bits as an unsigned number.
-- `fall` out of `last_fall` is how far the run has come. `outcome` is `null` until the run ends.
+- `fall` out of `last_fall` is how far the run has come. With region stages, `last_fall` gets smaller once the proving fall is called or `prove_by` is known. `outcome` is `null` until the run ends.
 - `shield_metal_cost` and `shield_rare_metal_cost` are the price of the next shield.
 - `calm` says how long this calm is and why, so that the screen can explain it. It is `null` in the other phases. `usual_seconds` is the length that `calm_seconds` in `phases.json` gives for this fall, and gets shorter as the run goes on. `land_percent` is how the kind of land changes it, where 100 is no change. `hard_fall_seconds` is added when the last fall hit the pad, broke a shield or put a crew down, and is 0 otherwise. `seconds` is the length after all of that. It may be longer than they make it, because no calm but the first is shorter than `shortest_calm_seconds`.
 - `treatment_cost` is the price of `treat_crew`. A crew's `can_be_treated` says when that order is allowed, if there is enough rare metal.
@@ -187,6 +194,15 @@ With scouting on, the snapshot also has `scouting`. While it is off, that field 
 | `hidden_zones` | How many zones have not come down yet and are not in `zones` |
 
 The ground itself is in `seen()` on `SlagfallSim`, a `PackedByteArray` with 1 for each tile that has been seen, in the same order as the lists in `region()`. Read it again only when `seen_tiles` has changed.
+
+With region stages on, the snapshot also has `stages`. While they are off, that field is left out.
+
+| Field of `stages` | What it holds |
+| --- | --- |
+| `stage` | `scout`, `clear`, `secure` or `settle` |
+| `prove_by` | The `fall` that will be the proving fall if none is called before, or `null` until the secure stage |
+| `proving_fall` | Which `fall` it is, or `null` until that is known |
+| `can_call_proving_fall` | Whether `call_proving_fall` is allowed and still needed |
 
 ### Buildings
 

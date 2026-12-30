@@ -198,6 +198,10 @@ static func sound_for(event: Dictionary) -> String:
 			return "rare_metal_gathered" if event.rare_metal > 0 else "metal_gathered"
 		"phase_started":
 			return event.phase + "_started" if event.phase in PHASES else ""
+		"stage_started":
+			return "calm_started"
+		"proving_fall_called":
+			return "fall_started"
 		"run_ended":
 			return "pad_lost" if event.outcome == "pad_lost" else "run_survived"
 		"crew_ordered", "crew_finished", "crew_recovered", "crew_awaits_treatment", "shield_placed", \

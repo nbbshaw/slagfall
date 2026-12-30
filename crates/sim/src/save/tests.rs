@@ -3,6 +3,7 @@ use slagfall_planet::Region;
 
 use super::{Land, LoadError, with_header};
 use crate::random::Random;
+use crate::stages::StageOrder;
 use crate::{BuildingOrder, Command, MAP_SIZE, Order, RECORDINGS, Replay, Sim};
 
 const BUILD: &str = "test";
@@ -106,6 +107,38 @@ fn other_builds_versions_and_land_are_told_apart_from_damage() {
 
 /// Changes numbers in good saves and gives them a good checksum. Each must be refused or be
 /// playable to the end. Overflow panics in tests, so this finds that too.
+#[test]
+fn scouting_that_makes_no_sense_is_refused() {
+    let recording = recordings()
+        .find(|recording| recording.rules.scouting.is_some())
+        .unwrap();
+    let mut sim = Sim::new(
+        recording.seed.cast_unsigned(),
+        recording.rules,
+        Region::flat(),
+    )
+    .unwrap();
+    while sim.snapshot().zones.is_empty() {
+        sim.advance();
+    }
+    let edited = |change: fn(&mut Vec<Value>, &mut Vec<Value>)| {
+        let mut save = body(&sim);
+        let state = &mut save["scouting"]["state"];
+        let mut rows = state["rows"].as_array().unwrap().clone();
+        let mut shown = state["shown_zones"].as_array().unwrap().clone();
+        change(&mut rows, &mut shown);
+        state["rows"] = rows.into();
+        state["shown_zones"] = shown.into();
+        load(&with_header(&save.to_string(), BUILD))
+    };
+    assert!(edited(|_, _| {}).is_ok());
+    let refused = |result| matches!(result, Err(LoadError::Damaged(_)));
+    assert!(refused(edited(|_, shown| shown.push(shown[0].clone()))));
+    assert!(refused(edited(|_, shown| shown.push(99.into()))));
+    assert!(refused(edited(|rows, _| drop(rows.pop()))));
+    assert!(refused(edited(|rows, _| rows.push(0.into()))));
+}
+
 #[test]
 fn an_edited_save_never_causes_a_crash() {
     const EDITS: u32 = 1000;
@@ -216,7 +249,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
         let y = random.between(0, MAP_SIZE - 1);
         let building = 1 + random.below(5);
         let kind = ["shed", "long_hall"][random.below(2) as usize].to_owned();
-        let order = match random.below(12) {
+        let order = match random.below(13) {
             0 => Order::MoveCrew { crew, x, y },
             1 => Order::ShelterCrew { crew },
             2 => Order::TreatCrew { crew },
@@ -227,6 +260,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             7 => Order::Buildings(BuildingOrder::PlaceBuilding { kind, x, y }),
             8 => Order::Buildings(BuildingOrder::RepairBuilding { crew, building }),
             9 => Order::Buildings(BuildingOrder::RemoveBuilding { building }),
+            10 => Order::Stages(StageOrder::CallProvingFall),
             _ => Order::Gather { crew, pile },
         };
         let step = sim.step();
