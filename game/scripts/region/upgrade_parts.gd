@@ -36,7 +36,11 @@ func fit(upgrade: String) -> void:
 		"plated_suit":
 			_box(Vector3(5.4, 1.8, 3.0), Vector3(0.0, 1.4, 0.0))
 			_drum(2.4, 2.0, -0.8)
-		"tuned_dome":
+		"hot_cutter":
+			# A long cutter held out in front, and a tank on the back.
+			_box(Vector3(0.7, 0.7, 6.0), Vector3(1.4, 0.4, 3.4))
+			_box(Vector3(2.0, 0.5, 0.5), Vector3(1.4, 0.4, 6.4))
+			_drum(1.1, 3.4, 0.6).position.z = -2.0
 			# Three long legs, low on the ground.
 			for leg in 3:
 				var turn := TAU * leg / 3.0
@@ -52,7 +56,7 @@ func fit(upgrade: String) -> void:
 				_box(Vector3(1.2, 4.0, 1.2), at)
 
 
-func _drum(radius: float, height: float, middle: float) -> void:
+func _drum(radius: float, height: float, middle: float) -> MeshInstance3D:
 	var drum := CylinderMesh.new()
 	drum.top_radius = radius
 	drum.bottom_radius = radius
@@ -60,7 +64,7 @@ func _drum(radius: float, height: float, middle: float) -> void:
 	# Few triangles, because phones draw many of these.
 	drum.radial_segments = 12
 	drum.rings = 1
-	_add(drum, Vector3.UP * middle)
+	return _add(drum, Vector3.UP * middle)
 
 
 func _box(size: Vector3, at: Vector3, lean := 0.0) -> MeshInstance3D:

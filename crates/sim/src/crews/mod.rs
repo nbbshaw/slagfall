@@ -326,10 +326,12 @@ impl Sim {
             if !second_passed {
                 continue;
             }
+            let arrived = arrived.expect("a crew works where it has arrived");
+            let second = (self.clock.step - arrived) / STEPS_PER_SECOND;
             match task {
                 Task::Idle | Task::Move | Task::Fetch { .. } | Task::Carry { .. } => {}
                 Task::Shelter => self.heal(index),
-                Task::Gather { pile } => self.gather(index, pile),
+                Task::Gather { pile } => self.gather(index, pile, second),
                 Task::RepairPad | Task::RepairShield { .. } | Task::RepairBuilding { .. } => {
                     self.repair(index, task);
                 }
@@ -337,8 +339,7 @@ impl Sim {
                     self.work_on_site(index, site);
                 }
                 Task::RepairBelt { belt } => {
-                    let arrived = arrived.expect("a crew works where it has arrived");
-                    self.mend_belt(index, belt, (self.clock.step - arrived) / STEPS_PER_SECOND);
+                    self.mend_belt(index, belt, second);
                 }
                 Task::RepairRoad { tile } => self.mend_road(index, tile),
             }

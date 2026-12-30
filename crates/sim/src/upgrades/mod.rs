@@ -57,11 +57,22 @@ impl Changes {
             Self::Crew {
                 speed_percent: reach,
                 damage_percent,
+                ..
             }
             | Self::Shield {
                 radius_percent: reach,
                 damage_percent,
             } => (reach, damage_percent),
+        }
+    }
+
+    /// The share of what a crew usually gathers a second, for slag that is still hot.
+    fn hot_gather_percent(&self) -> u32 {
+        match *self {
+            Self::Crew {
+                hot_gather_percent, ..
+            } => hot_gather_percent,
+            Self::Shield { .. } => 100,
         }
     }
 }
@@ -204,6 +215,16 @@ impl Sim {
         share(self.rules.crews.damage_per_size, damage)
     }
 
+    /// What a crew gathers in this second of its work. A share such as one and a half is spread
+    /// over the seconds, because metal is counted whole.
+    pub(crate) fn crew_gathers(&self, id: u32, hot: bool, second: u32) -> u32 {
+        let part = self.part_on(UpgradeTarget::Crew, id).filter(|_| hot);
+        let percent = part.map_or(100, |part| self.parts()[part].changes.hot_gather_percent());
+        let rate = u64::from(self.rules.crews.gather_per_second * percent);
+        let by = |second: u32| u64::from(second) * rate / 100;
+        (by(second) - by(second - 1)) as u32
+    }
+
     pub(crate) fn shield_radius(&self, id: u32) -> i32 {
         let (radius, _) = self.percents(UpgradeTarget::Shield, id);
         self.rules.shields.radius * radius / 100
@@ -230,6 +251,7 @@ impl Sim {
                 metal: part.metal,
                 rare_metal: part.rare_metal,
                 speed_per_second: crew.then(|| speed_with(crews.speed_per_second, reach)),
+                hot_gather_percent: crew.then(|| part.changes.hot_gather_percent()),
                 radius: (!crew).then(|| shields.radius * reach / 100),
                 damage_per_size: if crew {
                     share(crews.damage_per_size, damage)
@@ -244,6 +266,7 @@ impl Sim {
             upgrade: self.parts()[fitted.part].name.clone(),
         };
         Some(UpgradesView {
+            crew_speed_per_second: self.rules.crews.speed_per_second,
             parts: self.parts().iter().map(part_view).collect(),
             fitted: upgrades.fitted.iter().map(fitted_view).collect(),
         })

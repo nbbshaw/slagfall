@@ -175,6 +175,61 @@ fn a_suit_changes_speed_and_harm() {
     assert_eq!(outcome(&["padded_suit", "plated_suit"]), (3450, 70));
 }
 
+/// It works half as fast again on hot slag.
+pub fn add_hot_cutter(rules: &mut Rules) {
+    let parts = &mut rules.upgrades.as_mut().unwrap().parts;
+    let mut cutter = parts.last().unwrap().clone();
+    cutter.name = "hot_cutter".to_owned();
+    cutter.changes = slagfall_sim::Changes::Crew {
+        speed_percent: 100,
+        damage_percent: 100,
+        hot_gather_percent: 150,
+    };
+    parts.push(cutter);
+}
+
+/// Slag stays hot for 60 seconds after it lands.
+#[test]
+fn a_hot_cutter_gathers_faster_only_while_the_slag_is_hot() {
+    let gathered = |part: Option<&str>| {
+        let mut rules = free_upgrades(rules());
+        rules.falls.first_zones = 1;
+        rules.falls.first_slag = 3;
+        rules.crews.speed_per_second = MAP_SIZE;
+        rules.crews.damage_per_size = 0;
+        rules.shields.radius = 0;
+        rules.salvage.metal_per_size = 100;
+        add_hot_cutter(&mut rules);
+        let mut sim = sim_with(1, rules);
+        for part in part.iter().flat_map(|part| ["padded_suit", part]) {
+            fit(&mut sim, part, 1);
+        }
+        run(&mut sim, SALVAGE_AT);
+        let slag = sim.snapshot().piles.into_iter().find(|pile| pile.size == 3);
+        let pile = slag.unwrap().id;
+        give(&mut sim, Order::Gather { crew: 1, pile });
+        let four_seconds = |sim: &mut Sim| {
+            let events = kinds(run(sim, 4 * STEPS_PER_SECOND));
+            let metal = events.iter().map(|event| match event {
+                EventKind::MetalGathered {
+                    metal, rare_metal, ..
+                } => metal + rare_metal,
+                _ => 0,
+            });
+            metal.sum::<u32>()
+        };
+        run(&mut sim, 5 * STEPS_PER_SECOND);
+        let hot = four_seconds(&mut sim);
+        run(&mut sim, 65 * STEPS_PER_SECOND);
+        let mut piles = sim.snapshot().piles.into_iter();
+        assert!(piles.any(|one| one.id == pile && one.heat == 0));
+        (hot, four_seconds(&mut sim))
+    };
+    assert_eq!(gathered(None), (4, 4));
+    assert_eq!(gathered(Some("plated_suit")), (4, 4));
+    assert_eq!(gathered(Some("hot_cutter")), (6, 4));
+}
+
 #[test]
 fn a_new_speed_does_not_count_for_the_way_already_walked() {
     let mut sim = sim_with(1, free_upgrades(rules()));
@@ -299,7 +354,12 @@ fn a_broken_shield_is_blamed_as_far_as_its_own_part_reached() {
 #[test]
 fn the_snapshot_says_what_each_part_does() {
     let sim = sim_with(1, free_upgrades(rules()));
-    let parts = sim.snapshot().upgrades.unwrap().parts;
+    let UpgradesView {
+        parts,
+        crew_speed_per_second,
+        ..
+    } = sim.snapshot().upgrades.unwrap();
+    assert_eq!(crew_speed_per_second, 384);
     let first = |on| parts.iter().find(|part| part.on == on).unwrap();
     let dome = first(UpgradeTarget::Shield);
     assert_eq!(
@@ -311,23 +371,27 @@ fn the_snapshot_says_what_each_part_does() {
         (suit.radius, suit.speed_per_second, suit.damage_per_size),
         (None, Some(422), 40)
     );
+    assert_eq!(
+        (dome.hot_gather_percent, suit.hot_gather_percent),
+        (None, Some(100))
+    );
 }
 
 #[test]
-fn the_shipped_parts_offer_a_first_step_and_then_a_choice_of_two() {
+fn the_shipped_parts_offer_a_first_step_and_then_a_choice() {
     let mut rules = shipped_rules();
     let text = content("upgrades").replacen("\"on\": false,", "", 1);
     rules.upgrades = Some(serde_json::from_str(&text).unwrap());
     let parts = sim_with(1, rules).snapshot().upgrades.unwrap().parts;
     let first = |on| parts.iter().find(|part| part.on == on).unwrap();
-    // A first step and two parts to choose from, for each.
-    for on in [UpgradeTarget::Shield, UpgradeTarget::Crew] {
+    // A first step and then parts to choose from, for each.
+    for (on, choices) in [(UpgradeTarget::Shield, 2), (UpgradeTarget::Crew, 3)] {
         let first = first(on);
         assert_eq!(first.needs, None);
         let choice = parts
             .iter()
             .filter(|part| part.on == on && part.needs.as_ref() == Some(&first.upgrade));
-        assert_eq!(choice.count(), 2);
+        assert_eq!(choice.count(), choices);
     }
 }
 
@@ -351,6 +415,11 @@ fn parts_that_make_no_sense_are_refused() {
             "\"damage_percent\":80",
             "\"damage_percent\":1001",
             "damage_percent",
+        ),
+        (
+            "\"speed_percent\":110",
+            "\"speed_percent\":110,\"hot_gather_percent\":99",
+            "hot_gather_percent",
         ),
         ("\"shield\"", "\"ship\"", "ship"),
     ] {
