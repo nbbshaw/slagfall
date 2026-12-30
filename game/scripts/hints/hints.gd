@@ -172,12 +172,13 @@ func _speed_would_help() -> bool:
 
 ## Moves the glow for a lesson to a button, or takes it away.
 func _light(lesson: String, button: Button) -> void:
-	var glow: HintGlow = _glows.get(lesson)
+	# Without a type, because a glow goes with its button, and Godot stops at a freed one.
+	var glow: Variant = _glows.get(lesson)
 	if is_instance_valid(glow):
 		if glow.get_parent() == button:
 			return
 		glow.leave()
-		_glows.erase(lesson)
+	_glows.erase(lesson)
 	if button != null:
 		_glows[lesson] = HintGlow.new()
 		_glows[lesson].tells_price = lesson != Lessons.SPEED

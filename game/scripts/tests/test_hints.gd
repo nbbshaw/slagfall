@@ -196,6 +196,16 @@ func test_buttons_glow() -> void:
 	_check(not _glows("BuildShield") and not _glows("Treat"), "both stop for good")
 
 
+func test_glow_outlives_its_button() -> void:
+	var gone := Button.new()
+	hud.add_child(gone)
+	_hints._light("test", gone)
+	gone.free()
+	_hints._light("test", _control("Speed2"))
+	_check(_glows("Speed2"), "a glow moves on when its button is gone")
+	_hints._light("test", null)
+
+
 func test_nothing_to_do() -> void:
 	_begin_run(true)
 	_fake.state.fall = 2
