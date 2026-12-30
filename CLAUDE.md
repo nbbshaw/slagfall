@@ -7,4 +7,4 @@ Read `CONTRIBUTING.md` for the checks, the review rules and the rules for code a
 - Never weaken a check, skip a test or change repository settings to get something merged.
 - This repository is public. Do not commit secrets, personal details or private links.
 - `ROADMAP.md` sets the order of work. Do not build features from a later milestone early.
-- The newest `godot` crate checked (0.5.6) has API levels up to 4.7. An extension built for 4.7 is expected to load in Godot 4.8, but nobody has tested that here yet.
+- The newest `godot` crate checked (0.5.6) has API levels up to 4.7. An extension built for 4.7 loads in Godot 4.8, as the automatic builds check.

@@ -1,0 +1,17 @@
+; The libraries are built from crates/bridge by builds/build_library.py.
+[configuration]
+
+entry_symbol = "gdext_rust_init"
+compatibility_minimum = 4.7
+reloadable = true
+
+[libraries]
+
+windows.x86_64 = "res://bin/windows.x86_64/slagfall.dll"
+windows.arm64 = "res://bin/windows.arm64/slagfall.dll"
+linux.x86_64 = "res://bin/linux.x86_64/libslagfall.so"
+linux.arm64 = "res://bin/linux.arm64/libslagfall.so"
+macos = "res://bin/macos.universal/libslagfall.dylib"
+android.arm64 = "res://bin/android.arm64/libslagfall.so"
+android.x86_64 = "res://bin/android.x86_64/libslagfall.so"
+ios.arm64 = "res://bin/ios.arm64/libslagfall.dylib"

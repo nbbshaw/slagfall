@@ -18,3 +18,4 @@ Thumbs.db
 .env
 .env.*
 game/export_credentials.cfg
+/game/bin/

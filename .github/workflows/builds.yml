@@ -1,0 +1,167 @@
+name: Builds
+
+# Called by ci.yml, so that a broken platform blocks a merge. Mac and iPhone are in apple.yml.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  library:
+    name: Library (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows, os: windows-latest, platforms: windows.x86_64 windows.arm64 }
+          # The oldest hosted Ubuntu, so that the game also runs on older Linux systems.
+          - { name: linux-x86_64, os: ubuntu-22.04, platforms: linux.x86_64 }
+          - { name: linux-arm64, os: ubuntu-22.04-arm, platforms: linux.arm64 }
+          - { name: android, os: ubuntu-24.04, platforms: android.arm64 android.x86_64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.name }}
+      - name: Build
+        run: python3 builds/build_library.py --release ${{ matrix.platforms }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: library-${{ matrix.name }}
+          path: game/bin/*/*slagfall.*
+          if-no-files-found: error
+          retention-days: 1
+
+  package:
+    name: Package
+    needs: library
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: library-*
+          merge-multiple: true
+          path: game/bin
+      - run: builds/install_godot.sh --templates
+      - name: Prepare Android signing
+        run: |
+          # A throwaway key. It only lets the test build install, and is not kept.
+          keytool -genkeypair -keystore "$RUNNER_TEMP/test.keystore" -storepass android -keypass android \
+            -alias test -keyalg RSA -validity 10000 -dname "CN=Slagfall test build"
+          {
+            echo "GODOT_ANDROID_KEYSTORE_RELEASE_PATH=$RUNNER_TEMP/test.keystore"
+            echo "GODOT_ANDROID_KEYSTORE_RELEASE_USER=test"
+            echo "GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=android"
+          } >> "$GITHUB_ENV"
+          mkdir -p ~/.config/godot
+          cat > ~/.config/godot/editor_settings-4.8.tres <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME_17_X64"
+          EOF
+      - name: Export
+        run: builds/export_game.sh "$RUNNER_TEMP/godot" windows-x86_64 windows-arm64 linux-x86_64 linux-arm64 android-arm64 android-x86_64
+      - name: Check that the Android libraries support 16 KB memory pages
+        run: |
+          zipalign="$(ls -d "$ANDROID_HOME"/build-tools/*/zipalign | sort -V | tail -1)"
+          "$zipalign" -c -P 16 4 dist/android-arm64/Slagfall.apk
+          readelf -lW game/bin/android.arm64/libslagfall.so | awk '$1 == "LOAD" && $NF != "0x4000" { bad = 1 } END { exit bad }'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: dist/downloads/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+
+  smoke:
+    name: Run (${{ matrix.expected || 'android emulator' }})
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows-x86_64, os: windows-latest, expected: windows x86_64, start: Slagfall.exe }
+          - { name: windows-arm64, os: windows-11-arm, expected: windows aarch64, start: Slagfall.exe }
+          - { name: linux-x86_64, os: ubuntu-22.04, expected: linux x86_64, start: Slagfall }
+          - { name: linux-arm64, os: ubuntu-22.04-arm, expected: linux aarch64, start: Slagfall }
+          - { name: android-x86_64, os: ubuntu-24.04 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: dist
+      - name: Unpack
+        if: matrix.start
+        run: |
+          mkdir game-build
+          case "${{ matrix.name }}" in
+            linux-*) tar -xzf dist/Slagfall-${{ matrix.name }}.tar.gz -C game-build ;;
+            *) python3 -m zipfile -e dist/Slagfall-${{ matrix.name }}.zip game-build ;;
+          esac
+      - name: Start the game
+        if: matrix.start
+        run: python3 builds/smoke_test.py "${{ matrix.expected }}" "game-build/${{ matrix.start }}"
+      - name: Test the simulation and planet code on this system
+        if: matrix.start
+        run: cargo test --release --locked -p slagfall-sim -p slagfall-planet
+      - name: Allow hardware acceleration for the emulator
+        if: ${{ !matrix.start }}
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Start the game on an Android emulator
+        if: ${{ !matrix.start }}
+        run: builds/smoke_test_android.sh dist/Slagfall-android-x86_64.apk
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !matrix.start && !cancelled() }}
+        with:
+          name: android-emulator-screen
+          path: |
+            android-screen.png
+            emulator.log
+          retention-days: 7
+
+  # Offered only after the game has started on every platform.
+  downloads:
+    name: Offer the downloads
+    needs: smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DAYS: ${{ github.event_name == 'push' && 30 || 5 }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { path: Slagfall-windows-x86_64.zip, archive: false, if-no-files-found: error, retention-days: "${{ env.DAYS }}" }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { path: Slagfall-windows-arm64.zip, archive: false, if-no-files-found: error, retention-days: "${{ env.DAYS }}" }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { path: Slagfall-linux-x86_64.tar.gz, archive: false, if-no-files-found: error, retention-days: "${{ env.DAYS }}" }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { path: Slagfall-linux-arm64.tar.gz, archive: false, if-no-files-found: error, retention-days: "${{ env.DAYS }}" }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { path: Slagfall-android-arm64.apk, archive: false, if-no-files-found: error, retention-days: "${{ env.DAYS }}" }
