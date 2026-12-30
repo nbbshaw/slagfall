@@ -45,7 +45,7 @@ godot --headless --path game --script ../tools/measure_performance.gd   # time p
 godot --path game --script ../tools/measure_performance.gd              # what is drawn
 ```
 
-To try a crowd, temporarily add crews to `game/data/fall_loop.json`. The rules allow 100.
+To try a crowd, temporarily add crews to the rules in `game/data/`. The rules allow 100.
 
 On a phone, use a release build. Play for 10 minutes, including one whole fall, starting with a full battery and a cool phone. Write down the phone's model, the frame rate at the start and the end, the battery used, and whether it got hot. Emulators only show that the game starts, never how fast it is.
 
