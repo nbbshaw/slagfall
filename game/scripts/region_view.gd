@@ -7,7 +7,7 @@ const SIZE_NAMES: Dictionary[int, String] = {1: "Small", 2: "Medium", 3: "Large"
 ## Heights that keep flat shapes from flickering into each other.
 const CRATER_HEIGHT := 0.05
 ## The colour of a pile at each step of heat, from cold to just landed.
-const HEAT_COLOURS: Array[Color] = [Palette.RUST, Color("#c46a28"), Palette.SLAG, Palette.SLAG_CORE]
+const HEAT_COLOURS: Array[Color] = [Palette.RUST, Palette.SLAG_DULL, Palette.SLAG, Palette.SLAG_CORE]
 ## The pad is sunk into the ground, so that landing zones show on top of it.
 const PAD_HEIGHT := 0.1
 const ZONE_HEIGHT := 0.25

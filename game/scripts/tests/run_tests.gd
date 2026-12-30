@@ -242,6 +242,32 @@ func _test_shield_orders() -> void:
 	await _tap(_on_screen(10000, 9500))
 	_check(sim.command.is_empty() and orders.chosen_crew() == 3, "touching a crew chooses the crew instead")
 	orders.clear()
+	var visitor: Dictionary = sim.state.crews[0]
+	var home := Vector2i(visitor.x, visitor.y)
+	visitor.merge({"x": 8192, "y": 6000, "target_x": 8192, "target_y": 6000}, true)
+	_sim.advanced.emit(sim.steps)
+	await _tap(_on_screen(8192, 6000))
+	_check(orders.chosen_shield() == 1, "a crew standing at a shield does not hide it")
+	await _tap(_on_screen(8192, 6000))
+	_check(sim.command.is_empty() and orders.choice == Orders.Choice.NOTHING, "nor keep it from being let go")
+	visitor.merge({"x": home.x, "y": home.y, "target_x": home.x, "target_y": home.y}, true)
+	_sim.advanced.emit(sim.steps)
+	await _tap(_on_screen(8192, 6000))
+	await _tap(_on_screen(8192 + 640, 6000))
+	_check(sim.command.get("type") == "move_shield", "a shield can be moved 10 metres")
+	sim.command = {}
+	sim.state.piles.append(sim.state.piles[0].merged({"id": 5, "x": 8192, "y": 8192}, true))
+	orders.toggle_crew(1)
+	for danger: Array in [["calm", "gather"], ["warning", "shelter_crew"], ["fall", "shelter_crew"]]:
+		sim.state.phase = danger[0]
+		_sim.advanced.emit(sim.steps)
+		await _tap(_on_screen(8192, 8192))
+		_check(sim.command.type == danger[1], "metal on the pad in the %s: %s" % danger)
+	sim.state.phase = "calm"
+	sim.state.piles.pop_back()
+	orders.clear()
+	_sim.advanced.emit(sim.steps)
+	sim.command = {}
 	await _tap(_centre("%BuildShield"))
 	await _tap(_centre("%More"))
 	await _tap(_on_screen(12000, 12000))
@@ -300,8 +326,15 @@ func _test_report() -> void:
 	_sim.event_received.emit({"type": "phase_started", "step": 3, "phase": "salvage", "fall": 2, "ends_at_step": 9})
 	_check("shield broke" in _text("%ReportText"), "a broken shield counts as a loss")
 	_check(not _hud("%ReportText").is_visible_in_tree(), "a low screen starts with one line")
-	for frame in 2:
-		await process_frame
+	for width: int in [800, 640]:
+		root.size = Vector2i(width, 360)
+		for frame in 3:
+			await process_frame
+		_check(_hud("%Report").size.y < 90, "the closed report stays low at %d wide, not %d" % [width, _hud("%Report").size.y])
+		for part: String in ["%Report", "%Pause", "%Crews", "%Shelter", "%BuildShield"]:
+			_check(not _hud(part).is_visible_in_tree()
+					or Rect2(0, 0, width, 360).encloses(_hud(part).get_global_rect()),
+					"%s stays on a screen %d wide, not at %s" % [part, width, _hud(part).get_global_rect()])
 	await _tap(_centre("%ReportButton"))
 	_check(_hud("%ReportText").is_visible_in_tree(), "the line opens into the report")
 	await _test_report_scrolls()

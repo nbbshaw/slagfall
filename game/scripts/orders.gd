@@ -111,28 +111,31 @@ func tap(point: Vector3, to_screen: Callable) -> bool:
 func _tap_with_shield(at: Vector2i, tapped: Vector2, to_screen: Callable) -> void:
 	var shield := chosen
 	var crew := _nearest(_crews_in_sight(), tapped, to_screen, ORDER_REACH)
-	if not crew.is_empty():
-		toggle_crew(crew.id)
-		return
-	clear()
-	if _nearest([_find(_snapshot.shields, shield)], tapped, to_screen, REACH).is_empty():
-		_give({"type": "move_shield", "shield": shield, "x": at.x, "y": at.y})
-	else:
+	if not _nearest([_find(_snapshot.shields, shield)], tapped, to_screen, ORDER_REACH).is_empty():
+		clear()
 		notice_wanted.emit("The shield stays where it is.")
+	elif not crew.is_empty():
+		toggle_crew(crew.id)
+	else:
+		clear()
+		_give({"type": "move_shield", "shield": shield, "x": at.x, "y": at.y})
 
 
 ## Metal comes before a crew at work on it, so that a second crew can join in. The pad
-## comes before a shield on it, so that a tap there always brings the crew to safety.
+## comes before a shield on it, and before metal too while slag threatens, so that a tap
+## there brings the crew to safety.
 func _tap_with_crew(at: Vector2i, tapped: Vector2, to_screen: Callable) -> void:
 	var pile := _nearest(_snapshot.piles, tapped, to_screen, ORDER_REACH)
 	var shield := _nearest(_snapshot.shields, tapped, to_screen, ORDER_REACH)
 	var others := _crews_in_sight().filter(func(crew: Dictionary) -> bool: return crew.id != chosen)
 	var other := _nearest(others, tapped, to_screen, ORDER_REACH)
 	var pad: Dictionary = _snapshot.pad
-	if not pile.is_empty():
-		_order_crew({"type": "gather", "pile": pile.id})
-	elif Vector2(at.x - pad.x, at.y - pad.y).length() <= pad.radius:
+	var on_pad: bool = Vector2(at.x - pad.x, at.y - pad.y).length() <= pad.radius
+	var danger: bool = _snapshot.phase in ["warning", "fall"]
+	if on_pad and (danger or pile.is_empty()):
 		shelter()
+	elif not pile.is_empty():
+		_order_crew({"type": "gather", "pile": pile.id})
 	elif not shield.is_empty():
 		_order_crew({"type": "repair_shield", "shield": shield.id})
 	elif not other.is_empty():
@@ -141,9 +144,12 @@ func _tap_with_crew(at: Vector2i, tapped: Vector2, to_screen: Callable) -> void:
 		_order_crew({"type": "move_crew", "x": at.x, "y": at.y})
 
 
+## A shield comes before a crew standing at it, because a crew also has its button.
 func _tap_with_nothing(tapped: Vector2, to_screen: Callable) -> bool:
 	var crew := _nearest(_crews_in_sight(), tapped, to_screen, REACH)
 	var shield := _nearest(_snapshot.shields, tapped, to_screen, REACH)
+	if not _nearest(_snapshot.shields, tapped, to_screen, ORDER_REACH).is_empty():
+		crew = {}
 	var pile := _nearest(_snapshot.piles, tapped, to_screen, REACH)
 	var closest := _nearest([crew, shield, pile].filter(
 			func(thing: Dictionary) -> bool: return not thing.is_empty()), tapped, to_screen, REACH)
