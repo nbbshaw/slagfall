@@ -13,13 +13,34 @@ package=io.github.nbbshaw.slagfall
 tools="$ANDROID_HOME/cmdline-tools/latest/bin"
 adb="$ANDROID_HOME/platform-tools/adb"
 
-(yes || true) | "$tools/sdkmanager" --install emulator "$image" > /dev/null
+# Both tools must agree on where virtual devices live. Their defaults differ on GitHub's machines.
+export ANDROID_AVD_HOME="$HOME/.android/avd"
+mkdir -p "$ANDROID_AVD_HOME"
+
+(yes 2> /dev/null || true) | "$tools/sdkmanager" --install emulator "$image" > /dev/null
 echo no | "$tools/avdmanager" create avd --force --name slagfall --package "$image" --device pixel_6
 "$ANDROID_HOME/emulator/emulator" -avd slagfall -no-window -no-audio -no-boot-anim -no-snapshot \
   -gpu swiftshader_indirect > emulator.log 2>&1 &
-trap '"$adb" emu kill > /dev/null 2>&1 || true' EXIT
+emulator=$!
 
-timeout 300 "$adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+finish() {
+  code=$?
+  if [ "$code" != 0 ]; then
+    echo "::group::Emulator log"
+    tail -100 emulator.log
+    echo "::endgroup::"
+  fi
+  "$adb" emu kill > /dev/null 2>&1 || true
+}
+trap finish EXIT
+
+SECONDS=0
+until [ "$("$adb" shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; do
+  kill -0 "$emulator" 2> /dev/null || { echo "The emulator stopped."; exit 1; }
+  [ "$SECONDS" -lt 300 ] || { echo "Android did not start within 5 minutes."; exit 1; }
+  sleep 2
+done
+echo "Android started after $SECONDS seconds."
 timeout 120 "$adb" install "$apk"
 "$adb" logcat -c
 "$adb" shell monkey -p "$package" -c android.intent.category.LAUNCHER 1
