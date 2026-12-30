@@ -1,45 +1,59 @@
 class_name CrewShape
 extends Node3D
-## One crew, its label, and the way to where it was sent.
+## One crew, its number, and the way to where it was sent.
 
 ## Keeps the path clear of the ground and anything flat on it.
 const HEIGHT := 0.15
 
-var from := Vector3.ZERO
-var to := Vector3.ZERO
-var target := Vector3.ZERO
-var body := Node3D.new()
-var ring: MeshInstance3D
-var path: MeshInstance3D
-var goal: MeshInstance3D
+var ring := Shapes.shape(Shapes.ring_mesh(3.0, 3.8), Palette.LAMP)
+
+var _from := Vector3.ZERO
+var _to := Vector3.ZERO
+var _target := Vector3.ZERO
+var _body := Node3D.new()
+var _figure: MeshInstance3D
+var _path := Shapes.shape(BoxMesh.new(), Palette.HULL_LIGHT)
+var _goal := Shapes.shape(Shapes.ring_mesh(1.6, 2.4), Palette.HULL_LIGHT)
 
 
-func _init(id: int) -> void:
+func _init(crew: Dictionary) -> void:
+	_to = Ground.to_world(crew.x, crew.y)
+	_from = _to
 	var capsule := CapsuleMesh.new()
 	# Larger than life, to be seen from far away on a phone.
 	capsule.radius = 1.8
 	capsule.height = 6.0
-	var figure := Shapes.shape(capsule, Palette.HULL_LIGHT, true)
-	figure.position.y = capsule.height / 2.0
-	body.add_child(figure)
-	body.add_child(MapLabel.new("Crew %d" % id, 9.0))
-	ring = Shapes.shape(Shapes.ring_mesh(3.0, 3.8), Palette.LAMP)
-	body.add_child(ring)
-	add_child(body)
-	path = Shapes.shape(BoxMesh.new(), Palette.HULL_LIGHT)
-	add_child(path)
-	goal = Shapes.shape(Shapes.ring_mesh(1.6, 2.4), Palette.HULL_LIGHT)
-	add_child(goal)
+	_figure = Shapes.shape(capsule, Palette.HULL_LIGHT, true)
+	_body.add_child(_figure)
+	_body.add_child(MapLabel.new(str(crew.id), 9.0))
+	_body.add_child(ring)
+	add_child(_body)
+	add_child(_path)
+	add_child(_goal)
+
+
+## Takes in a new snapshot. `moved` is false when it is for the same step as the last.
+func update(crew: Dictionary, moved: bool) -> void:
+	if moved:
+		_from = _to
+	_to = Ground.to_world(crew.x, crew.y)
+	_target = Ground.to_world(crew.target_x, crew.target_y)
+	var down: bool = crew.health == 0
+	var there: bool = crew.x == crew.target_x and crew.y == crew.target_y
+	# Out of sight under the pad while sheltered, and flat on the ground when down.
+	_figure.visible = down or not (crew.task == "shelter" and there)
+	_figure.rotation.z = PI / 2.0 if down else 0.0
+	_figure.position.y = 1.8 if down else 3.0
 
 
 func draw(part_step: float) -> void:
-	body.position = from.lerp(to, part_step)
-	var way := target - body.position
+	_body.position = _from.lerp(_to, part_step)
+	var way := _target - _body.position
 	var travelling := way.length() > 0.1
-	path.visible = travelling
-	goal.visible = travelling
+	_path.visible = travelling
+	_goal.visible = travelling
 	if travelling:
-		path.position = body.position + way / 2.0 + Vector3.UP * HEIGHT
-		path.rotation.y = atan2(way.x, way.z)
-		path.scale = Vector3(0.5, 0.05, way.length())
-		goal.position = target + Vector3.UP * HEIGHT
+		_path.position = _body.position + way / 2.0 + Vector3.UP * HEIGHT
+		_path.rotation.y = atan2(way.x, way.z)
+		_path.scale = Vector3(0.5, 0.05, way.length())
+		_goal.position = _target + Vector3.UP * HEIGHT

@@ -1,0 +1,45 @@
+class_name ShieldShape
+extends Node3D
+## A shield: a clear dome while it works, and only its outline while it does not.
+
+const HEIGHT := 0.12
+
+var ring := Shapes.shape(Shapes.ring_mesh(3.0, 3.8), Palette.LAMP)
+
+var _dome: MeshInstance3D
+var _label := MapLabel.new("", 12.0)
+
+
+func _init(shield: Dictionary) -> void:
+	var radius: float = shield.radius / Ground.UNITS_PER_METRE
+	var half := SphereMesh.new()
+	half.radius = radius
+	half.height = radius
+	half.is_hemisphere = true
+	_dome = Shapes.shape(half, Color(Palette.SHIELD, 0.22))
+	add_child(_dome)
+	var edge := Shapes.shape(Shapes.ring_mesh(radius - 0.4, radius), Palette.SHIELD)
+	edge.position.y = HEIGHT
+	add_child(edge)
+	var post := CylinderMesh.new()
+	post.top_radius = 0.8
+	post.bottom_radius = 1.6
+	post.height = 4.0
+	var stand := Shapes.shape(post, Palette.HULL, true)
+	stand.position.y = post.height / 2.0
+	add_child(stand)
+	ring.position.y = HEIGHT
+	add_child(ring)
+	add_child(_label)
+
+
+func update(shield: Dictionary, step: int, steps_per_second: int) -> void:
+	position = Ground.to_world(shield.x, shield.y)
+	var steps_to_ready: int = shield.ready_at_step - step
+	_dome.visible = shield.health > 0 and steps_to_ready <= 0
+	if shield.health == 0:
+		_label.text = "Broken"
+	elif steps_to_ready > 0:
+		_label.text = "Ready in %d" % ceili(float(steps_to_ready) / steps_per_second)
+	else:
+		_label.text = "%d/%d" % [shield.health, shield.max_health]

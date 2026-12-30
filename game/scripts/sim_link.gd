@@ -12,6 +12,7 @@ signal frame_passed(part_step: float)
 signal event_received(event: Dictionary)
 signal pace_changed(paused: bool, speed: int)
 
+const NO_SIM := "The simulation library is not built, so nothing can run yet."
 const SIM_CLASS := &"SlagfallSim"
 const SPEEDS: Array[int] = [1, 2, 4]
 ## After a long stall, catch up by at most this many seconds.
@@ -33,18 +34,20 @@ func is_running() -> bool:
 	return _sim != null
 
 
-## Starts a new run. Returns false when there is no simulation to run.
-func start(run_seed: int) -> bool:
+## Starts a new run. Returns what went wrong, or nothing when it worked.
+func start(run_seed: int) -> String:
 	var sim: Object = make_sim.call()
 	if sim == null:
-		return false
+		return NO_SIM
+	var problem: String = sim.start(run_seed)
+	if not problem.is_empty():
+		return problem
 	_sim = sim
-	_sim.start(run_seed)
 	_part_step = 0.0
 	started.emit(run_seed)
 	advanced.emit(step())
 	set_paused(false)
-	return true
+	return ""
 
 
 func set_paused(value: bool) -> void:

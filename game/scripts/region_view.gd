@@ -10,9 +10,12 @@ const ZONE_HEIGHT := 0.1
 const FLASH_HEIGHT := 0.15
 
 var _crews: Dictionary[int, CrewShape] = {}
+var _shields: Dictionary[int, ShieldShape] = {}
+var _piles: Dictionary[int, MeshInstance3D] = {}
 var _zones: Dictionary[int, Node3D] = {}
 var _craters := Node3D.new()
-var _chosen := 0
+var _pad: MeshInstance3D
+var _pad_label: MapLabel
 var _step := -1
 var _part_step := 0.0
 
@@ -30,70 +33,120 @@ func draw(part_step: float) -> void:
 
 ## Forgets everything drawn, for a new run.
 func clear() -> void:
-	for node: Node in _crews.values() + _zones.values() + _craters.get_children():
+	var drawn: Array = _crews.values() + _shields.values() + _piles.values() + _zones.values()
+	drawn += _craters.get_children()
+	if _pad != null:
+		drawn.append(_pad)
+	for node: Node in drawn:
 		node.queue_free()
+	_pad = null
 	_step = -1
 	_crews.clear()
+	_shields.clear()
+	_piles.clear()
 	_zones.clear()
 
 
-func show_snapshot(snapshot: Dictionary) -> void:
+func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	# The same step comes twice when an order is given while paused.
 	var moved: bool = snapshot.step != _step
 	_step = snapshot.step
-	var seen: Array[int] = []
+	_show_pad(snapshot.pad)
+	_match(_crews, snapshot.crews, "id", func(crew: Dictionary) -> Node3D: return CrewShape.new(crew))
 	for crew: Dictionary in snapshot.crews:
-		seen.append(crew.id)
-		_show_crew(crew, moved)
-	_drop_missing(_crews, seen)
-	seen.clear()
-	for zone: Dictionary in snapshot.zones:
-		seen.append(zone.zone)
-		if zone.zone not in _zones:
-			_add_zone(zone)
-	_drop_missing(_zones, seen)
+		_crews[crew.id].update(crew, moved)
+		_crews[crew.id].draw(_part_step)
+	_match(_shields, snapshot.shields, "id", func(shield: Dictionary) -> Node3D: return ShieldShape.new(shield))
+	for shield: Dictionary in snapshot.shields:
+		_shields[shield.id].update(shield, _step, steps_per_second)
+	_match(_piles, snapshot.piles, "id", _new_pile)
+	for pile: Dictionary in snapshot.piles:
+		_show_pile(pile)
+	_match(_zones, snapshot.zones, "zone", _new_zone)
 
 
-## Lights the ring under one crew. 0 lights none.
-func choose_crew(id: int) -> void:
-	_chosen = id
-	for crew in _crews:
-		_crews[crew].ring.visible = crew == id
-
-
-func crew_position(id: int) -> Vector3:
-	return _crews[id].body.position
+## Lights the ring under what is chosen. 0 means none.
+func choose(crew: int, shield: int) -> void:
+	for id in _crews:
+		_crews[id].ring.visible = id == crew
+	for id in _shields:
+		_shields[id].ring.visible = id == shield
 
 
 ## Answers an event with something to see.
 func show_event(event: Dictionary) -> void:
+	if not (event.has("x") and event.has("y")):
+		return
+	var at := Ground.to_world(event.x, event.y)
 	match event.type:
 		"crew_ordered":
-			_flash(Ground.to_world(event.x, event.y), 3.0, Palette.HULL_LIGHT)
+			_flash(at, 3.0, Palette.HULL_LIGHT)
 		"crew_arrived":
-			_flash(Ground.to_world(event.x, event.y), 4.0, Palette.LAMP)
+			_flash(at, 4.0, Palette.LAMP)
+		"crew_recovered":
+			_say(at, "Recovered", Palette.LAMP)
+		"crew_hurt":
+			_say(at, "-%d" % event.damage, Palette.DANGER)
+			_flash(at, 5.0, Palette.DANGER)
+		"pad_damaged":
+			_say(at, "Pad -%d" % event.damage, Palette.DANGER)
+			_flash(at, 14.0, Palette.DANGER)
+		"pad_repaired", "shield_repaired":
+			_flash(at, 5.0, Palette.LAMP)
+		"metal_gathered":
+			if event.rare_metal > 0:
+				_say(at, "+%d rare" % event.rare_metal, Palette.SLAG_CORE)
+			elif event.metal > 0:
+				_say(at, "+%d" % event.metal, Palette.HULL_LIGHT)
 		"slag_landed":
-			_land_slag(Ground.to_world(event.x, event.y), event.size)
+			_land_slag(at, event.size)
+		"slag_cooled":
+			_say(at, "Cold", Palette.ASH_LIGHT)
+		"shield_placed", "shield_ready":
+			_flash(at, 16.0, Palette.SHIELD)
+		"shield_held":
+			_burst(at, event.size, Palette.SHIELD)
+			_say(at, "Stopped", Palette.SHIELD)
+		"shield_failed":
+			_say(at, "Shield broke", Palette.DANGER)
+			_flash(at, 16.0, Palette.DANGER)
 
 
-func _show_crew(crew: Dictionary, moved: bool) -> void:
-	var at := Ground.to_world(crew.x, crew.y)
-	var drawn: CrewShape = _crews.get(crew.id)
-	if drawn == null:
-		drawn = CrewShape.new(crew.id)
-		drawn.from = at
-		drawn.to = at
-		drawn.ring.visible = crew.id == _chosen
-		add_child(drawn)
-		_crews[crew.id] = drawn
-	if moved:
-		drawn.from = drawn.to
-	drawn.to = at
-	drawn.target = Ground.to_world(crew.target_x, crew.target_y)
-	drawn.draw(_part_step)
+func _show_pad(pad: Dictionary) -> void:
+	if _pad == null:
+		var slab := CylinderMesh.new()
+		slab.top_radius = pad.radius / Ground.UNITS_PER_METRE
+		slab.bottom_radius = slab.top_radius
+		slab.height = 0.6
+		_pad = Shapes.shape(slab, Palette.HULL, true)
+		_pad.position = Ground.to_world(pad.x, pad.y)
+		_pad_label = MapLabel.new("", 1.0)
+		_pad.add_child(_pad_label)
+		add_child(_pad)
+	_pad_label.text = "Pad %d" % pad.health
 
 
-func _add_zone(zone: Dictionary) -> void:
+func _new_pile(pile: Dictionary) -> MeshInstance3D:
+	var lump := SphereMesh.new()
+	lump.radial_segments = 6
+	lump.rings = 2
+	lump.radius = 1.5 + 0.7 * pile.size
+	lump.height = lump.radius * 1.4
+	var drawn := Shapes.shape(lump, Palette.RUST, true)
+	drawn.position = Ground.to_world(pile.x, pile.y)
+	drawn.add_child(MapLabel.new("", 5.0))
+	return drawn
+
+
+## Hot slag glows and says how much rare metal is left. Its colour fades as it cools.
+func _show_pile(pile: Dictionary) -> void:
+	var drawn := _piles[pile.id]
+	var material: StandardMaterial3D = (drawn.mesh as PrimitiveMesh).material
+	material.albedo_color = Palette.RUST.lerp(Palette.SLAG, pile.heat_percent / 100.0)
+	(drawn.get_child(0) as MapLabel).text = "%d rare" % pile.rare_metal if pile.rare_metal > 0 else ""
+
+
+func _new_zone(zone: Dictionary) -> Node3D:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2.ONE * 2.0 * zone.radius / Ground.UNITS_PER_METRE
 	var material := ShaderMaterial.new()
@@ -106,8 +159,10 @@ func _add_zone(zone: Dictionary) -> void:
 	drawn.mesh = plane
 	drawn.position = Ground.to_world(zone.x, zone.y) + Vector3.UP * ZONE_HEIGHT
 	drawn.add_child(MapLabel.new(SIZE_NAMES.get(int(zone.likely_size), "Huge"), 1.0))
-	add_child(drawn)
-	_zones[zone.zone] = drawn
+	# How far from the ring's centre a crew can be hurt.
+	var reach: float = (zone.radius + zone.blast_radius) / Ground.UNITS_PER_METRE
+	drawn.add_child(Shapes.shape(Shapes.ring_mesh(reach - 0.3, reach), Color(Palette.DANGER, 0.6)))
+	return drawn
 
 
 func _land_slag(at: Vector3, size: int) -> void:
@@ -119,17 +174,32 @@ func _land_slag(at: Vector3, size: int) -> void:
 	scorch.position = at + Vector3.UP * CRATER_HEIGHT
 	_craters.add_child(scorch)
 
+	_burst(at, size, Palette.SLAG_CORE)
+	_flash(at, 8.0 * size, Palette.SLAG)
+
+
+func _burst(at: Vector3, size: int, colour: Color) -> void:
 	var ball := SphereMesh.new()
 	ball.radius = 2.0 * size
 	ball.height = ball.radius * 2.0
-	var burst := Shapes.shape(ball, Palette.SLAG_CORE)
+	var burst := Shapes.shape(ball, colour)
 	burst.position = at
 	add_child(burst)
 	var tween := burst.create_tween()
 	tween.tween_property(burst, "scale", Vector3.ONE * 1.6, 0.15).from(Vector3.ONE * 0.3)
 	tween.tween_property(burst, "scale", Vector3.ONE * 0.01, 0.6).set_ease(Tween.EASE_IN)
 	tween.tween_callback(burst.queue_free)
-	_flash(at, 8.0 * size, Palette.SLAG)
+
+
+## Words that rise from a place and disappear.
+func _say(at: Vector3, text: String, colour: Color) -> void:
+	var words := MapLabel.new(text, 0.0)
+	words.modulate = colour
+	words.position = at + Vector3.UP * 6.0
+	add_child(words)
+	var tween := words.create_tween()
+	tween.tween_property(words, "position:y", 14.0, 1.2)
+	tween.tween_callback(words.queue_free)
 
 
 ## A ring that spreads out and disappears.
@@ -143,7 +213,14 @@ func _flash(at: Vector3, radius: float, colour: Color) -> void:
 	tween.tween_callback(ring.queue_free)
 
 
-func _drop_missing(drawn: Dictionary, seen: Array[int]) -> void:
+## Makes a shape for each new thing, and removes those of things that are gone.
+func _match(drawn: Dictionary, things: Array, key: String, make: Callable) -> void:
+	var seen := {}
+	for thing: Dictionary in things:
+		seen[thing[key]] = true
+		if thing[key] not in drawn:
+			drawn[thing[key]] = make.call(thing)
+			add_child(drawn[thing[key]])
 	for id: int in drawn.keys():
 		if id not in seen:
 			drawn[id].queue_free()
