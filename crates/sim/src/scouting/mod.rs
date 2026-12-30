@@ -239,10 +239,12 @@ impl Sim {
         })
     }
 
-    /// Counts on nothing but the forecast, which can be one size too low.
+    /// The forecast can be one size too low. Allowing for that every time means that a zone
+    /// being shown says nothing about its real size, unless the slag is larger still.
     fn could_do_harm(&self, zone: &Zone) -> bool {
         let falls = &self.rules.falls;
-        let size = (zone.likely_size + 1).min(falls.largest_size);
+        let forecast = (zone.likely_size + 1).min(falls.largest_size);
+        let size = forecast.max(zone.size);
         let blast = falls.zone_radius + size as i32 * falls.blast_radius_per_size;
         let hit = falls.zone_radius + self.rules.shields.radius;
         let mut crews = self.crews.iter();
