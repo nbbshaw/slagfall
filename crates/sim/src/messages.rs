@@ -269,6 +269,7 @@ pub enum FinishedReason {
     NoMetal,
     BuildingRemoved,
     BeltRemoved,
+    NoWayThere,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -306,6 +307,7 @@ pub enum RefusedReason {
     NoRoute,
     /// Belts are not laid during a fall or the salvage.
     NotNow,
+    NoWayThere,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -427,11 +429,22 @@ pub struct CrewView {
     pub y: i32,
     pub target_x: i32,
     pub target_y: i32,
+    /// The straight lines still ahead, by where each one ends. The last is the target. Left out
+    /// when the crew is there, and while crews walk straight over everything.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub route: Vec<Corner>,
     pub task: TaskKind,
     /// The crew is down, and an order to treat it would be allowed if there is metal for it.
     pub can_be_treated: bool,
     pub health: u32,
     pub max_health: u32,
+}
+
+/// Where a crew turns, or stops.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct Corner {
+    pub x: i32,
+    pub y: i32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

@@ -634,7 +634,11 @@ impl Sim {
         }
         // Another crew may have mended the rest.
         match self.belts()[index].line.nearest_cut(at) {
-            Some(next) => self.send_on(crew, next),
+            Some(next) => {
+                if !self.send_on(crew, next) {
+                    self.finish(crew, FinishedReason::NoWayThere);
+                }
+            }
             None => self.finish(crew, FinishedReason::Repaired),
         }
     }
