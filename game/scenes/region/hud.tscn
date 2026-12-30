@@ -23,6 +23,18 @@ grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("safe_area")
 
+[node name="OverMap" type="Control" parent="SafeArea"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="StoryReply" type="Label" parent="SafeArea/OverMap"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 0
+theme_override_colors/font_outline_color = Color(0.09, 0.09, 0.1, 1)
+theme_override_constants/outline_size = 5
+horizontal_alignment = 1
+
 [node name="Rows" type="VBoxContainer" parent="SafeArea"]
 layout_mode = 2
 mouse_filter = 2

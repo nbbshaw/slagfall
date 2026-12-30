@@ -19,6 +19,8 @@ const LEAST_TOP := 48.0
 @onready var pace: PaceBar = %PaceBar
 @onready var setup: SetupPanel = %SetupPanel
 @onready var targets: TargetList = %TargetList
+## Where the story reader puts what a crew says. It lies over the map, beneath the panels.
+@onready var story_reply: Label = %StoryReply
 @onready var _open_list: Button = %OpenList
 
 var _running := false
