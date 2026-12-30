@@ -376,6 +376,22 @@ fn a_save_with_impossible_warnings_about_fog_is_refused() {
     assert!(accepts(&clear, &[]) && !accepts(&clear, &[1]));
 }
 
+#[test]
+fn questions_without_their_rules_or_the_other_way_round_are_refused() {
+    let replay = recordings().find(|r| r.rules.questions.is_some()).unwrap();
+    let sim = Sim::new(1, replay.rules, Region::flat()).unwrap();
+    for part in ["rules", "state"] {
+        let mut save = body(&sim);
+        assert!(save["questions"][part].is_object());
+        save["questions"][part] = Value::Null;
+        let result = load(&with_header(&save.to_string(), BUILD));
+        assert!(
+            matches!(&result, Err(LoadError::Damaged(why)) if why.contains("the other way round")),
+            "without {part}"
+        );
+    }
+}
+
 fn body(sim: &Sim) -> Value {
     let text = sim.save(BUILD, land_of(sim));
     serde_json::from_str(text.split_once('\n').unwrap().1).unwrap()

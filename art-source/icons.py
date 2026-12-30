@@ -68,7 +68,7 @@ ICONS: dict[str, Shapes] = {
         ("FOG", "M10 22q4-3 8 0t8 0a2 2 0 0 1 0 4q-4 3-8 0t-8 0a2 2 0 0 1 0-4z"),
     ],
     # The number is the simulation's heat, as in the slag models.
-    "slag_heat_0": slag("RUST", 0),
+    "slag_heat_0": slag("SLAG_COLD", 0),
     "slag_heat_1": slag("SLAG_DULL", 1),
     "slag_heat_2": slag("SLAG", 2),
     "slag_heat_3": slag("SLAG_CORE", 3),

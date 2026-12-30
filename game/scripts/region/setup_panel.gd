@@ -19,6 +19,8 @@ const ASK_TIME := 5.0
 const TOO_SOON := 500
 ## Of the button that starts, in layout units.
 const LEAST_WIDTH := 72.0
+## How many maps the menu chooses from. Few enough that a seed is easy to pass on.
+const MAPS := 9999
 
 ## While true, starting would end a run or replace a saved one, so it takes two presses.
 var ends_run := false:
@@ -70,6 +72,14 @@ func offer_continue(on: bool) -> void:
 ## So that playing again uses the seed of a run that was opened from a save.
 func show_seed(run_seed: int) -> void:
 	_seed.text = str(run_seed)
+
+
+## Starts a run on a map of its own. With a saved run, Start is left to the player, because it
+## asks before it replaces that one.
+func start_new() -> void:
+	show_seed(randi_range(1, MAPS))
+	if not ends_run:
+		press_start()
 
 
 ## Gives the keys to the first control.

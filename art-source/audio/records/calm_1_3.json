@@ -14,5 +14,5 @@
   "seconds": 215
  },
  "model_licence": "Stability AI Community License",
- "edited": "art-source/audio/prepare_track.py --start 25 --end 183 made it into game/audio/music/calm_1.ogg at -20 LUFS"
+ "edited": "art-source/audio/prepare_track.py calm_1_3.flac calm_1 -20 --start 25 --end 183"
 }
