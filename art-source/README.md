@@ -49,7 +49,8 @@ So each meaning always has its own shape or movement:
 
 ## Models
 
-- Use `.glb`, with 1 unit to 1 metre, the origin at ground level in the centre, and the front facing +Z.
+- Use `.glb`, with 1 unit to 1 metre, the origin at ground level in the centre, and the front facing +Z. Things that fly have their origin in the middle.
+- One map tile is 4 metres, so a region is 256 metres across.
 - Repaint pack models in the palette before adding them. A model in its original colours is not finished.
 - Name files after what they are in the game, in `snake_case`, such as `landing_pad.glb`.
 - Keep each pack in its own folder, such as `game/art/kenney/`.
@@ -60,7 +61,18 @@ So each meaning always has its own shape or movement:
 | [Space Base Bits](https://kaylousberg.itch.io/space-base-bits) | Kay Lousberg | CC0 |
 | [Sci-Fi Essentials Kit](https://quaternius.com/packs/scifiessentialskit.html) | Quaternius | CC0 |
 
-Check the licence file inside the download as well, because it is the one that applies.
+The licence file inside each download also says CC0.
+
+### Repainting a pack model
+
+1. Unpack the packs into folders called `kenney`, `kaykit` and `quaternius`, outside this repository.
+2. Add the model to [`repaint.json`](repaint.json). It pairs each original colour with a palette colour.
+3. Run `python3 art-source/repaint.py <that folder>`. It needs numpy and Pillow.
+4. Look at the result in Godot, then add its credits row.
+
+All models share one small texture, `game/art/palette.png`. The script draws it from `palette.gd`, so run the script again after changing a colour, never edit the texture by hand.
+
+Each model has up to two materials. `paint` is lit normally. `glow` gives off its own light, and the game can fade it as metal cools.
 
 ## Sound
 
