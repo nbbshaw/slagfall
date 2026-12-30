@@ -2,6 +2,11 @@ class_name RegionScreen
 extends Node3D
 ## The screen for one region. Connects the simulation, the map, the orders and the panels.
 
+signal screen_wanted(id: StringName)
+signal settings_wanted
+
+const LEAVE := "res://scenes/menu/leave_screen.tscn"
+
 @onready var _sim: SimLink = $SimLink
 @onready var _orders: Orders = $Orders
 @onready var _camera: MapCamera = $MapCamera
@@ -18,6 +23,7 @@ var _crew_names := {}
 var _run_over := false
 ## Whether the run goes on once nothing covers the screen.
 var _resume := false
+var _leave: LeaveScreen
 ## Names of the crews that wait for treatment as calm begins.
 var _awaiting: Array[String] = []
 
@@ -29,6 +35,8 @@ func _ready() -> void:
 	_hud.setup.start_pressed.connect(_on_start_pressed)
 	_hud.setup.check_pressed.connect(_on_check_pressed)
 	_hud.setup.copy_log_pressed.connect(_on_copy_log_pressed)
+	_hud.setup.settings_pressed.connect(settings_wanted.emit)
+	_hud.setup.menu_pressed.connect(_on_menu_pressed)
 	_hud.report.play_again_pressed.connect(_on_play_again_pressed)
 	_hud.pause_pressed.connect(_on_pause_pressed)
 	_hud.speed_pressed.connect(_sim.set_speed)
@@ -57,6 +65,17 @@ func _ready() -> void:
 	_hud.show_pace(false, true, _sim.speed)
 	_hud.status.show_status(tr("screen.start.begin"))
 	_sound.play_menu()
+	# With a menu, Android's back button goes there instead of closing the game.
+	get_tree().quit_on_go_back = not Main.with_menu
+
+
+func _exit_tree() -> void:
+	get_tree().quit_on_go_back = true
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and Main.with_menu and _hud.visible:
+		_on_menu_pressed.call_deferred()
 
 
 ## Stops the run and every control while something lies on top, such as the settings.
@@ -68,6 +87,25 @@ func cover(on: bool) -> void:
 		_resume = not _sim.paused
 	if _resume:
 		_sim.set_paused(on)
+
+
+## Goes to the menu, but asks first when that would end a run.
+func _on_menu_pressed() -> void:
+	if not _sim.is_running() or _run_over:
+		screen_wanted.emit(&"menu")
+		return
+	cover(true)
+	_leave = (load(LEAVE) as PackedScene).instantiate()
+	_leave.closed.connect(_stay, CONNECT_DEFERRED)
+	_leave.left.connect(screen_wanted.emit.bind(&"menu"))
+	add_child(_leave)
+
+
+func _stay() -> void:
+	if _leave != null:
+		_leave.free()
+		_leave = null
+		cover(false)
 
 
 func _on_start_pressed(run_seed: int) -> void:

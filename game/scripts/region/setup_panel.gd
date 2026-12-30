@@ -5,6 +5,8 @@ extends HFlowContainer
 signal start_pressed(run_seed: int)
 signal check_pressed
 signal copy_log_pressed
+signal settings_pressed
+signal menu_pressed
 
 @onready var _seed: LineEdit = %Seed
 @onready var _start: Button = %Start
@@ -14,6 +16,10 @@ func _ready() -> void:
 	_start.pressed.connect(press_start)
 	(%Check as Button).pressed.connect(check_pressed.emit)
 	(%CopyLog as Button).pressed.connect(copy_log_pressed.emit)
+	for button: Button in [%Settings, %Menu]:
+		button.visible = Main.with_menu
+	(%Settings as Button).pressed.connect(settings_pressed.emit)
+	(%Menu as Button).pressed.connect(menu_pressed.emit)
 	_seed.text_submitted.connect(func(_text: String) -> void: _seed.release_focus())
 
 
