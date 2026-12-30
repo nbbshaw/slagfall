@@ -1,8 +1,10 @@
 # Contributing to Slagfall
 
+Thank you for helping. New here? Say hello or ask anything in [Discussions](https://github.com/nbbshaw/slagfall/discussions). Small fixes, such as a typo or an unclear step, need no issue first: open a pull request.
+
 ## Making a change
 
-1. Pick or open an issue. For anything large, agree on the approach there first.
+1. For anything beyond a small fix, pick or open an issue. For anything large, agree on the approach there first.
 2. Branch from `main`, for example `sim/fall-forecast` or `ui/build-menu`. Start the name with the area you are working in.
 3. Keep the change small and inside one area. If it needs another area to change, say so in the pull request and tell that area's lead. [docs/layout.md](docs/layout.md) lists the areas.
 4. Run the checks below, then open a pull request.
@@ -49,6 +51,10 @@ GitHub runs the same checks. The `CI passed` check must be green before a merge.
 - Use CC0 first, CC BY with credit second, and the Open Font License for fonts. Do not add anything non-commercial, no-derivatives, or of unknown origin.
 - Add every file to `game/CREDITS.csv` in the same pull request. One row may cover a folder with a pattern such as `art/kenney/*`.
 - Set the `ai_made` column to `yes` for anything made with an AI image, sound or model tool. The credits and store pages rely on it.
+
+## Using AI tools
+
+You may use AI tools. You are still responsible for what you submit: read it, test it, and be ready to explain it. Mark AI-made art, sound and models in `game/CREDITS.csv` as described above.
 
 ## Licence of your contribution
 

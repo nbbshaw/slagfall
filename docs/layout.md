@@ -11,7 +11,8 @@ Each folder has one owning area. The owning lead decides how it is organised ins
 | `game/art/`, `game/audio/`, `game/CREDITS.csv` | Art and sound | Finished assets and their credits |
 | `art-source/` | Art and sound | Editable source files, such as Blender files |
 | `builds/`, `.github/workflows/`, `game/export_presets.cfg` | Builds | Packaging and automatic builds for each platform |
-| `docs/`, `tools/`, files in the top folder | Shared | Any area may change these, in a separate small pull request |
+| `docs/release/` | Release and community | Store requirements and the draft F-Droid recipe |
+| The rest of `docs/`, `tools/`, files in the top folder | Shared | Any area may change these, in a separate small pull request |
 
 `crates/bridge/` and `game/slagfall.gdextension` connect the crates to Godot. Builds owns their setup for each platform, and Simulation owns the functions the bridge exposes.
 
