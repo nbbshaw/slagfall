@@ -67,7 +67,7 @@ func test_directions() -> void:
 
 func test_danger() -> void:
 	var sim := _new_paused_run()
-	for size in [1, 2, 3]:
+	for size in [1, 2, 3, 4]:
 		sim.state.zones = [_zone(1, 5500 + 1500, 9500, size)]
 		_check("hurts crews up to %d metres" % (12 + 8 * size) in _words(sim, "zone", 1), "how far size %d reaches" % size)
 	_check("Slag may hit this crew" in _words(sim, "crew", 1), "a crew inside a zone")
@@ -76,6 +76,11 @@ func test_danger() -> void:
 	sim.state.shields[0].merge({"x": 7000, "y": 9500}, true)
 	_check("may land on this shield" in _words(sim, "shield", 1), "a shield under it")
 	_check("but a working shield covers it" in _words(sim, "crew", 1), "a covered crew")
+	sim.state.zones.append(_zone(2, 7000, 9500, 1))
+	sim.state.damage_per_size = {"shield_by_blast": 15}
+	_check("may lose about 60 health" in _words(sim, "crew", 1), "what the largest slag near it costs the shield")
+	sim.state.shields[0].health = 60
+	_check("has only 60 health left" in _words(sim, "crew", 1), "a shield that is too weak")
 	sim.state.shields[0].ready_at_step = 50
 	_check("no working shield covers it" in _words(sim, "crew", 1), "a shield that is not ready covers nothing")
 	sim.state.crews[0].task = "shelter"

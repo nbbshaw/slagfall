@@ -9,13 +9,17 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | Folder or file | What it holds |
 | --- | --- |
 | `sim.rs` | The whole state, the player's orders, and the order in which features act in a step |
-| `clock.rs` | Steps, phases, falls and the end of the run. Its numbers are in `phases.json`, where `first_calm_seconds` can be left out to make the first calm as long as the others |
+| `clock.rs` | Steps, phases, falls and the end of the run. Its numbers are in `phases.json` |
 | `falls/` | The forecast, and slag coming down |
 | `pad/` | The landing pad |
 | `shields/` | Building, moving and breaking shields, and what they cover |
 | `crews/` | Walking, sheltering, work, injury and treatment |
 | `salvage/` | Metal on the ground, cooling and gathering |
 | `opponents/` | How the hive and rival companies respond to the way the player plays. Nothing uses it yet |
+| `buildings/` | Buildings on the grid. A kind that only stands there is just an entry in `buildings.json`. One that does something adds an optional field for that to `BuildingKind` |
+| `people/` | The named people in each crew, and what they remember. Their words are in `game/text/people.csv`, and `people.json` says how long each list is |
+| `paths/` | Which steps the land allows, and the shortest way over it. Nothing uses it yet |
+| `production/` | What buildings make and belts carry, worked out from change to change. Not used by the game yet |
 | `save/` | Writing a run out and reading it back |
 | `messages.rs` | Commands, events and the snapshot |
 
@@ -43,7 +47,7 @@ When two pull requests change the same recording, the second to merge takes in `
 To try a change without editing `game/data/`, name the file and the number. The report then shows both sets of numbers side by side:
 
 ```sh
-cargo run --release -p slagfall-sim --example balance -- phases.calm_seconds=100 pad.health=80
+cargo run --release -p slagfall-sim --example balance -- phases.warning_seconds=60 pad.health=80
 ```
 
 To change many numbers, copy `game/data/` to another folder, edit the copy and add `rules=path/to/folder`. The report ends with the rules it used.
@@ -51,3 +55,22 @@ To change many numbers, copy `game/data/` to another folder, edit the copy and a
 `seeds=1000` plays more seeds, `from=300` starts at another seed, and `land=generated` uses generated land. Once you have chosen a change, check it on seeds that you did not use to choose it.
 
 The players are in `tests/players/mod.rs`. A feature that gives the player a new choice needs a player who makes it in `JUDGES`, and a row in `CHOICES`, both in `report.rs`. The players are simple, so a surprising answer may come from how they play. They cannot say whether the game is fun.
+
+## Production without simulating belts
+
+`production/` keeps the goods of one region as steady flows. They change only when something happens: a store fills or runs low, a deposit runs dry, a belt is cut or mended, goods are spent. Between two changes, any number of steps is one sum.
+
+- A region on screen and one in the background use the same sums. Moving on by 1,000 steps at once gives exactly the state that 1,000 single steps give, and reading a region changes nothing, so looking at it or leaving it can never gain or lose goods.
+- Items on a belt are only drawn, from `goods_an_hour`. The time they spend on the way is not counted.
+- For this to work, a building makes one kind of goods in a fixed time, and goods never travel in a loop. Speeds may change at a moment, but not drift.
+- A building that is broken or unfinished is stopped with `set_stopped`. A `Deposit` outlives its drill, and is passed to the next one.
+- `Production` can be a field of a feature's saved state. Reading it back checks it. The feature still checks that its step and the ids it keeps fit the rest of the run.
+- Before saving a region or comparing its checksum, move it on to the current step.
+
+The tests compare it with a model that moves every item by itself. To time the two on many regions:
+
+```sh
+cargo build --release -p slagfall-sim --example background
+time target/release/examples/background items 96
+time target/release/examples/background calculated 96
+```

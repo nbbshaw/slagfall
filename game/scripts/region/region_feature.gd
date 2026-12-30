@@ -1,0 +1,109 @@
+class_name RegionFeature
+extends Node3D
+## One kind of thing that a region can hold, such as buildings, in a folder of its own. Draws
+## it, and says what can be chosen, ordered and read about it, so that the region screen need
+## not know it. docs/interface.md says how to add one. Decides no rules.
+
+## Send this instead of talking to the simulation. The answer comes as events.
+signal order_given(command: Dictionary)
+signal notice_wanted(text: String)
+
+## For starting and ending a choice: `place_with`, `choose_thing` and `clear`.
+var orders: Orders
+## For questions that change nothing: `sim.ask`.
+var sim: SimLink
+## For a preview: `camera.ground_at` gives the ground under a mouse or a finger.
+var camera: MapCamera
+
+
+## Whether this run has the feature. Without it, nothing below is called except `clear`.
+func is_on(_snapshot: Dictionary) -> bool:
+	return false
+
+
+## Forgets everything drawn and hides every button, for a new run.
+func clear() -> void:
+	pass
+
+
+## Comes after every step, and again after an order in a pause.
+func show_snapshot(_snapshot: Dictionary, _steps_per_second: int) -> void:
+	pass
+
+
+## Comes with every frame. `part_step` is how far time is towards the next step, from 0 to 1.
+func draw(_part_step: float) -> void:
+	pass
+
+
+## Answers an event with something to see. Comes before the snapshot that follows from it.
+func show_event(_event: Dictionary) -> void:
+	pass
+
+
+## The crew that waits for an order and the chosen thing of this feature, or 0, and whether
+## the next place goes to `place`. Comes with every change, and after every snapshot.
+func show_choice(_crew: int, _thing: int, _placing: bool) -> void:
+	pass
+
+
+## Everything that can be touched, and chosen from the list of the map. Each has `kind`, `id`,
+## `x` and `y`, its size as drawn as `width` (from its middle) and `height` in metres, and
+## `text`, which says what it is and how it is in whole sentences.
+func things(_snapshot: Dictionary) -> Array[Dictionary]:
+	return []
+
+
+## One of the things was chosen, with a crew waiting or with 0. Returns false when that means
+## nothing. A waiting crew is then sent there.
+func pick(_target: Dictionary, _crew: int) -> bool:
+	return false
+
+
+## A place was chosen after `orders.place_with`, and the thing there or beside it, if any.
+## Goes on until `orders.clear()`.
+func place(_at: Vector2i, _thing: Dictionary) -> void:
+	pass
+
+
+## What the list says about the pad or about open ground at this place, besides the rest.
+## `kind` is pad or place.
+func words_at(_kind: String, _at: Vector2i) -> String:
+	return ""
+
+
+## A panel for the row at the top, beside what the phase and the stores are, made once.
+## Hides itself until it is of use, and is a PanelContainer like the others there.
+func top_panel() -> Control:
+	return null
+
+
+## A panel above the row of orders, such as for choosing what to build. The same holds.
+func order_panel() -> Control:
+	return null
+
+
+## Buttons for the row of orders, made once. Each hides itself until it is of use.
+func buttons() -> Array[Button]:
+	return []
+
+
+## Words on the map that must not cover others, the most important first.
+func labels() -> Array[MapLabel]:
+	return []
+
+
+## What the report after a fall, or at the end of a run, says about this. Nothing if empty.
+func report(_whole_run: bool) -> String:
+	return ""
+
+
+## A button that fits the row of orders. `text` is a key.
+func new_button(called: String, text: String) -> Button:
+	var button := Button.new()
+	button.name = called
+	button.text = text
+	button.custom_minimum_size = Vector2(72, 48)
+	button.focus_mode = Control.FOCUS_ACCESSIBILITY
+	button.hide()
+	return button
