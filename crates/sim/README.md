@@ -9,7 +9,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | Folder or file | What it holds |
 | --- | --- |
 | `sim.rs` | The whole state, the player's orders, and the order in which features act in a step |
-| `clock.rs` | Steps, phases, falls and the end of the run. Its numbers are in `phases.json` |
+| `clock.rs` | Steps, phases, falls and the end of the run. Its numbers are in `phases.json`, where `first_calm_seconds` can be left out to make the first calm as long as the others |
 | `falls/` | The forecast, and slag coming down |
 | `pad/` | The landing pad |
 | `shields/` | Building, moving and breaking shields, and what they cover |

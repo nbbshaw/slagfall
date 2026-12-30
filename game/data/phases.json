@@ -1,5 +1,6 @@
 {
-  "calm_seconds": 150,
+  "calm_seconds": 60,
+  "first_calm_seconds": 20,
   "warning_seconds": 45,
   "fall_seconds": 30,
   "salvage_seconds": 60
