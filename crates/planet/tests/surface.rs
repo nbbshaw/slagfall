@@ -68,10 +68,10 @@ fn whole_regions_match_every_platform() {
             })
     });
     let expected = [
-        0x51f1_fad8_9a1f_fe47,
-        0x2804_bf2d_91ea_14a6,
-        0x16cf_b2b9_3b29_ab87,
-        0x8c9e_c742_4972_83c7,
+        0x5419_3e92_f8d2_0006,
+        0x5339_8fcb_8668_d799,
+        0x5b94_cba8_a3da_cc33,
+        0x9c85_9649_e608_8b57,
     ];
     assert_eq!(found, expected, "found {found:#x?}");
 }

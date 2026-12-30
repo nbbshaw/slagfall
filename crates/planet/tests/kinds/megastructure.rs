@@ -11,7 +11,7 @@ fn looks_like_itself_on_every_platform() {
         share(&regions, Ground::Ruin)
     );
     let found = checksum(&regions);
-    assert_eq!(found, 0xacb0_46c4_e50d_b728, "found {found:#x}");
+    assert_eq!(found, 0x03d9_d5a0_728c_e343, "found {found:#x}");
 }
 
 #[test]

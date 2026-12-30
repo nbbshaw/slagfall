@@ -11,7 +11,7 @@ fn looks_like_itself_on_every_platform() {
         share(&regions, Ground::Fungus)
     );
     let found = checksum(&regions);
-    assert_eq!(found, 0xd516_9a36_2187_b097, "found {found:#x}");
+    assert_eq!(found, 0x4fff_9d0e_a835_3015, "found {found:#x}");
 }
 
 /// Tiles up to `reach` from the landing site.

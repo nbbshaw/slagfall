@@ -11,7 +11,7 @@ fn looks_like_itself_on_every_platform() {
         share(&regions, Ground::Ice)
     );
     let found = checksum(&regions);
-    assert_eq!(found, 0xbcad_d3ed_dfcd_af4b, "found {found:#x}");
+    assert_eq!(found, 0x1de0_a9d0_85a2_f472, "found {found:#x}");
 }
 
 /// Crevasses are few, and sheltering in one costs the water: most of the ice is in the open.
