@@ -5,6 +5,7 @@ extends RefCounted
 const FakeSim := preload("fake_sim.gd")
 const LOG_FOLDER := "user://test_play_logs"
 const SETTINGS_FILE := "user://test_settings.cfg"
+const SAVE_PATH := "user://test_run.save"
 
 var failed := 0
 var tree: SceneTree
@@ -23,6 +24,7 @@ var _camera: MapCamera
 func open_game() -> void:
 	remove_logs()
 	_remove_settings()
+	remove_save()
 	tree.root.size = Vector2i(1280, 720)
 	_main = load("res://scenes/main.tscn").instantiate()
 	tree.root.add_child(_main)
@@ -33,6 +35,10 @@ func open_game() -> void:
 	play_log = screen.get_node("PlayLog")
 	play_log.folder = LOG_FOLDER
 	_sim = screen.get_node("SimLink")
+	# So that tests never touch, or trip over, a run of the person who starts them.
+	_sim.save_path = SAVE_PATH
+	hud.status.hide_notice()
+	screen.look_for_save()
 	_camera = screen.get_node("MapCamera")
 	await tree.process_frame
 	await tree.process_frame
@@ -43,6 +49,14 @@ func close_game() -> void:
 	await tree.process_frame
 	remove_logs()
 	_remove_settings()
+	remove_save()
+
+
+func remove_save() -> void:
+	FakeSim.saved.clear()
+	for ending: String in ["", ".old", ".new"]:
+		if FileAccess.file_exists(SAVE_PATH + ending):
+			DirAccess.remove_absolute(SAVE_PATH + ending)
 
 
 func remove_logs() -> void:

@@ -1,5 +1,6 @@
 keys,?plural,en,_notes
 screen.start.begin,,Press Start to begin.,
+screen.start.or_continue,,"Press Continue to go on with your saved run, or Start for a new one.",
 screen.start.no_library,,"The simulation library is not built, so nothing can run yet.",Only developers see this.
 screen.phase.calm,,Fall {fall} of {last_fall}: warning in {time},"{time} is minutes and seconds, such as 1:13."
 screen.phase.warning,,Fall {fall} of {last_fall}: slag lands in {time},
@@ -21,10 +22,16 @@ screen.pace.speed_4,,4x,Game speed.
 screen.pace.more,,More,
 screen.setup.seed,,Seed,The number or word that a run's land and falls are made from.
 screen.setup.start,,Start,
+screen.setup.continue,,Continue,Button. Goes on with the saved run.
 screen.setup.restart,,Restart,
 screen.setup.check,,Check device,For testers.
 screen.setup.copy_log,,Copy play log,For testers.
 screen.setup.frames,,"{rate} frames a second, slowest {slowest} ms\n{device}",For testers. ms is milliseconds.
+screen.save.continued,,Your run is as you left it. Press Resume to go on.,
+screen.save.start_replaces,,This will replace your saved run. Press Start again to begin a new one.,
+screen.save.other_version,,Your saved run is from another version of the game and can't be opened here. Press Start for a new run.,
+screen.save.damaged,,Your saved run is damaged and can't be opened. Press Start for a new run.,
+screen.save.failed,,"This run could not be saved, so it will be lost if you close the game.",
 screen.play_log.none,,There is no play log yet. Play a run first.,
 screen.play_log.copied,,Copied the play log. Paste it wherever you want to share it.,
 screen.play_log.folder,,The play log is in {folder},
@@ -78,6 +85,8 @@ screen.report.play_again,,Play again,Button.
 screen.report.survived,,The pad survived every fall,
 screen.report.pad_lost,,The pad was lost in fall {fall},
 screen.report.score,,"You kept {kept} rare metal, of {gathered} gathered.",
+screen.report.since_continue,,This only covers what happened after you continued.,The first line of a report on a run that was opened from a save.
+screen.report.partial_fall,,Fall {fall},Title of a report that covers only part of a fall.
 screen.report.no_losses,,Fall {fall}: no losses,
 screen.report.loss,screen.report.losses,Fall {fall}: {count} loss,
 ,,Fall {fall}: {count} losses,

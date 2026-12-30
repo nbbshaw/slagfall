@@ -18,6 +18,10 @@ var _crew_names := {}
 var _run_over := false
 ## Whether the run goes on once nothing covers the screen.
 var _resume := false
+## The player was told that Start replaces the saved run.
+var _warned := false
+## Whether there is a saved run to go on with, and no run was started since.
+var _save_waits := false
 ## Names of the crews that wait for treatment as calm begins.
 var _awaiting: Array[String] = []
 
@@ -27,6 +31,7 @@ func _ready() -> void:
 	_camera.look_at_ground(_ground.position)
 	_camera.ground_tapped.connect(_on_ground_tapped)
 	_hud.setup.start_pressed.connect(_on_start_pressed)
+	_hud.setup.continue_pressed.connect(_on_continue_pressed)
 	_hud.setup.check_pressed.connect(_on_check_pressed)
 	_hud.setup.copy_log_pressed.connect(_on_copy_log_pressed)
 	_hud.report.play_again_pressed.connect(_on_play_again_pressed)
@@ -54,8 +59,9 @@ func _ready() -> void:
 	_sim.advanced.connect(_on_advanced)
 	_sim.frame_passed.connect(_region.draw)
 	_sim.event_received.connect(_on_event)
+	_sim.save_failed.connect(func() -> void: _hud.status.show_notice(tr("screen.save.failed")))
 	_hud.show_pace(false, true, _sim.speed)
-	_hud.status.show_status(tr("screen.start.begin"))
+	look_for_save()
 	_sound.play_menu()
 
 
@@ -70,7 +76,29 @@ func cover(on: bool) -> void:
 		_sim.set_paused(on)
 
 
+## Offers to go on with the saved run, or says why that is not possible.
+func look_for_save() -> void:
+	var problem := _sim.check_save()
+	_save_waits = problem.is_empty()
+	_warned = false
+	_hud.setup.offer_continue(_save_waits)
+	if not _sim.is_running():
+		_hud.status.show_status(tr("screen.start.or_continue" if _save_waits else "screen.start.begin"))
+	if problem not in ["", "no_save"]:
+		_hud.status.show_notice(tr("screen.save." + problem))
+
+
+func _on_continue_pressed() -> void:
+	if not _sim.continue_run().is_empty():
+		# The file changed since it was checked. This says what is wrong with it now.
+		look_for_save()
+
+
 func _on_start_pressed(run_seed: int) -> void:
+	if _save_waits and not _warned:
+		_warned = true
+		_hud.status.show_notice(tr("screen.save.start_replaces"))
+		return
 	var problem := _sim.start(run_seed)
 	if not problem.is_empty():
 		_hud.status.show_notice(problem)
@@ -81,8 +109,11 @@ func _on_play_again_pressed() -> void:
 	_hud.setup.press_start()
 
 
-func _on_started(_run_seed: int) -> void:
+func _on_started(run_seed: int) -> void:
 	_run_over = false
+	_save_waits = false
+	_hud.setup.offer_continue(false)
+	_awaiting.clear()
 	_report.start_run()
 	_ground.unmark()
 	_ground.resize(_sim.snapshot().map_size)
@@ -97,6 +128,11 @@ func _on_started(_run_seed: int) -> void:
 	_places.set_paused(_sim.paused)
 	_orders.clear()
 	_hud.show_new_run()
+	if _sim.was_continued:
+		var now := _sim.snapshot()
+		_report.continue_run(now.fall, now.phase)
+		_hud.setup.show_seed(run_seed)
+		_hud.status.show_notice(tr("screen.save.continued"))
 
 
 func _on_check_pressed() -> void:

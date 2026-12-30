@@ -4,7 +4,8 @@ extends Node
 ## The game never sends it anywhere. A player can copy it to share it by choice.
 ##
 ## Each line is one JSON object with the `step` it happened on, and `ms`, the real time
-## since the run began. The seed and the orders are enough to play the run again.
+## since the run began. The seed and the orders are enough to play the run again, unless
+## `continued` says that the run was opened from a save. Then its start is in an older file.
 
 const FORMAT := 1
 ## Older files are removed, so that they never fill a phone.
@@ -67,6 +68,7 @@ func _on_started(run_seed: int) -> void:
 		"format": FORMAT,
 		# As text, because some JSON readers round large numbers.
 		"seed": str(run_seed),
+		"continued": _sim.was_continued,
 		"version": ProjectSettings.get_setting("application/config/version", ""),
 		"system": OS.get_name(),
 		"device": OS.get_model_name(),
