@@ -4,6 +4,8 @@ extends Node3D
 
 ## Keeps the path clear of the ground and anything flat on it.
 const HEIGHT := 0.35
+## No crew walks this far in one step, in metres.
+const JUMP := 4.0
 
 var ring := LandMarking.ring(3.0, 3.8, Palette.LAMP)
 ## The part that moves.
@@ -11,6 +13,8 @@ var body := Node3D.new()
 
 var number: MapLabel
 var sheltered := false
+## Whether it is where it was sent, or has no order.
+var standing := false
 
 var _from := Vector3.ZERO
 var _to := Vector3.ZERO
@@ -49,14 +53,21 @@ static func is_sheltered(crew: Dictionary) -> bool:
 
 ## Takes in a new snapshot. `moved` is false when it is for the same step as the last.
 func update(crew: Dictionary, moved: bool) -> void:
-	if moved:
+	var place := Ground.to_world(crew.x, crew.y)
+	if place.distance_to(_to) > JUMP or (place != _to and not moved):
+		# It was brought back to the pad, and did not walk.
+		_from = place
+	elif moved:
 		_from = _to
-	_to = Ground.to_world(crew.x, crew.y)
+	_to = place
 	_target = Ground.to_world(crew.target_x, crew.target_y)
 	var down: bool = crew.health == 0
 	# Out of sight under the pad while sheltered, and flat on the ground when down.
 	# Sheltered crews are all in one place, so their numbers stand side by side above it.
 	sheltered = is_sheltered(crew)
+	standing = _to == _target and _from == _to
+	if not standing:
+		number.offset = Vector2.ZERO
 	number.home = Vector2((crew.id - 2) * 36.0, 48.0) if sheltered else Vector2.ZERO
 	var shown := down or not is_sheltered(crew)
 	if _model != null:

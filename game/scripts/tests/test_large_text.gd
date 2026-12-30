@@ -107,7 +107,11 @@ func _check_message(when: String) -> void:
 	var message := _control("NoticePanel")
 	var rect := message.get_global_rect()
 	_check(message.is_visible_in_tree() and tree.root.get_visible_rect().encloses(rect), "a message is on screen: " + when)
-	_check(not rect.grow(-1).intersects(_control("TopScroll").get_global_rect()), "a message covers no panel: " + when)
+	# The panels share a row that can have room beside them.
+	for panel: String in ["StatusPanel", "ReportPanel"]:
+		var words := _control(panel).get_global_rect().intersection(_control("TopScroll").get_global_rect())
+		_check(not _control(panel).is_visible_in_tree() or not rect.grow(-1).intersects(words),
+				"a message does not cover %s: %s" % [panel, when])
 
 
 ## The start of a part that just appeared is in view without scrolling.

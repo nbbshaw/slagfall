@@ -54,6 +54,6 @@ func describe() -> String:
 
 
 func _notification(what: int) -> void:
-	# Time spent in another app is not a slow frame.
-	if what == NOTIFICATION_APPLICATION_RESUMED:
+	# Time spent in another app, or under a screen such as the settings, is not a slow frame.
+	if what in [NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_ENABLED]:
 		_last = 0

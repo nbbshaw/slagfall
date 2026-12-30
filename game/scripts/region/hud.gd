@@ -11,6 +11,8 @@ signal setup_opened
 
 ## The panels at the top always keep room for a finger.
 const LEAST_TOP := 48.0
+## A message needs at least this width beside another panel, at the normal text size.
+const LEAST_NOTICE := 200.0
 
 @onready var status: StatusPanel = %StatusPanel
 @onready var notice: NoticePanel = %NoticePanel
@@ -44,6 +46,9 @@ func _ready() -> void:
 		part.minimum_size_changed.connect(_share_height)
 		part.visibility_changed.connect(_share_height)
 	get_viewport().size_changed.connect(_share_height)
+	for part: Control in [status, _rows]:
+		part.resized.connect(_place_notice)
+	report.visibility_changed.connect(_place_notice)
 	report.visibility_changed.connect(func() -> void: _top.reveal(report))
 	_share_height()
 
@@ -66,6 +71,19 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	_open_list.visible = AccessOptions.wants_map_list()
 
 
+## Each panel, message and button that hides a part of the map. More exact than `covered_parts`,
+## which takes whole rows.
+func covers() -> Array[Rect2]:
+	var parts: Array[Control] = [status, notice, report, targets]
+	for row: Node in [orders.get_node(^"Crews"), orders.get_node(^"Actions"), pace, setup]:
+		parts.append_array(row.get_children().filter(func(part: Node) -> bool: return part is Control))
+	var found: Array[Rect2] = []
+	for part in parts:
+		if part.is_visible_in_tree():
+			found.append(part.get_global_rect())
+	return found
+
+
 func show_pace(running: bool, paused: bool, speed: int, waiting := false) -> void:
 	notice.hold(running and paused)
 	setup.show_running(running)
@@ -82,7 +100,7 @@ func _share_height() -> void:
 		left -= _order_scroll.get_combined_minimum_size().y
 		gaps += 1
 	# A message lies over the map. Panels that would reach under it end above it instead.
-	if notice.visible:
+	if notice.visible and not notice.top_level:
 		left -= notice.get_combined_minimum_size().y
 	_top.limit = maxf(left - gaps * _rows.get_theme_constant(&"separation"), LEAST_TOP)
 
@@ -97,6 +115,17 @@ func covered_parts() -> Array[Rect2]:
 		if panel.is_visible_in_tree():
 			parts.append(panel.get_global_rect())
 	return parts
+
+
+## On a phone on its side, messages go beside the panel at the top, unless a report is there.
+func _place_notice() -> void:
+	var rows := _rows.get_global_rect()
+	var room := rows.end.x - status.get_global_rect().end.x - _rows.get_theme_constant(&"separation")
+	if rows.size.y < StatusPanel.LOW_SCREEN and not report.visible and room >= LEAST_NOTICE * TextSize.factor:
+		notice.go_to_top(Vector2(rows.end.x, rows.position.y), room)
+	else:
+		notice.go_to_bottom()
+	_share_height()
 
 
 ## Setting up a run takes the place of giving orders, so that both fit on a phone.
