@@ -150,6 +150,17 @@ Colours listed under `glow` give off light and show their exact colour in any li
 
 [`build_crews.py`](build_crews.py) builds the crews and the low landing pad from plain shapes instead of a pack.
 
+### Models made in Blender
+
+Slagfall's own buildings and devices are built in Blender by the scripts in [`models/`](models), so anyone can change one and get the same file as everybody else.
+
+1. Install Blender as a Python module, in a virtual environment outside this repository: `pip install bpy==5.3.1 numpy pillow`. It needs Python 3.13 and about 1 GB.
+2. Add a function to one of the files, and to its `MODELS` list. [`kit.py`](models/kit.py) has the shapes, and explains the directions.
+3. Run `python3 art-source/models/build.py <name>`. Add `--blend file.blend` to open the result in Blender. The game reads only the `.glb` files, so bring any change back into the script.
+4. Import the project in Godot, and look at the model with [`preview.gd`](models/preview.gd), at the closest and the farthest zoom, in colour and in grey. A player must know it by its outline alone.
+
+The kit stops when a model has more triangles than its limit, or uses a colour with a meaning without saying so. A model that can be destroyed also gets a version whose name ends in `_broken`.
+
 ## Icons
 
 The icons in `game/art/icons/` are for buttons and panels. [`icons.py`](icons.py) holds their shapes and draws them in the palette. Change the script and run `python3 art-source/icons.py`, never edit the SVG files by hand.

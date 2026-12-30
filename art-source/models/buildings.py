@@ -33,7 +33,7 @@ def assembly_shop(lit: int = 1) -> Model:
                 (3.6, y, 0), ["HULL", "RUST", "RUST", "RUST", "HULL", "HULL_DARK", "HULL_DARK"], sides=14)
     # The chimney, with a dark mouth.
     m.lathe([(1.15, 0.3), (0.85, 1.6), (0.62, 7.0), (0.8, 7.0), (0.8, 7.7), (0.5, 7.7), (0.5, 7.2), (0, 7.2)], (3.5, 4.3, 0),
-            ["HULL_DARK", "HULL", "RUST", "RUST", "HULL_LIGHT", "ASH_DARK", "ASH_DARK"], sides=10)
+            ["HULL_DARK", "HULL", "RUST", "RUST", "HULL", "ASH_DARK", "ASH_DARK"], sides=10)
     # Pipes from the hall to the tanks and on to the chimney.
     m.tube([(1.2, -0.2, 2.3), (2.4, -0.2, 2.3), (2.4, -1.6, 2.3), (3.0, -2.2, 2.3)], 0.24, "HULL_DARK")
     m.tube([(1.2, 3.6, 2.6), (2.2, 3.6, 2.6), (2.8, 4.1, 2.6)], 0.32, "HULL_DARK")
@@ -177,7 +177,7 @@ def workshop_powder(lit: bool = True) -> Model:
     m.box((4.2, 4.0, 2.4), (0, 0.3, 0.3), "HULL_DARK", bevel=0.15)
     gate(m, -1.6, lit, height=2.1)
     m.lathe([(1.0, 2.6), (1.0, 3.3), (2.75, 5.4), (2.75, 6.0), (2.4, 6.0), (0.7, 4.4), (0, 4.4)], (0, 0.6, 0),
-            ["HULL_DARK", "HULL", "RUST", "HULL_LIGHT", "ASH_DARK", "ASH_DARK"], sides=14)
+            ["HULL_DARK", "HULL", "RUST", "HULL", "ASH_DARK", "ASH_DARK"], sides=14)
     return m
 
 
@@ -226,7 +226,7 @@ def workshop_glass(lit: bool = True) -> Model:
     gate(m, -1.5, lit, height=2.0)
     m.lathe([(0, 0.32), (3.3, 0.32), (3.3, 1.5), (3.45, 1.5), (3.45, 1.95), (3.2, 1.95), (2.75, 3.2), (1.95, 4.2), (1.1, 4.75),
              (1.0, 5.8), (1.25, 5.8), (1.25, 6.3), (0.8, 6.3), (0.8, 5.6), (0, 5.6)], (0, 0.3, 0),
-            ["HULL", "HULL", "RUST", "RUST", "RUST", "HULL", "HULL", "HULL", "HULL_DARK", "RUST", "RUST", "HULL_LIGHT", "ASH_DARK", "ASH_DARK"],
+            ["HULL", "HULL", "RUST", "RUST", "RUST", "HULL", "HULL", "HULL", "HULL_DARK", "RUST", "RUST", "HULL", "ASH_DARK", "ASH_DARK"],
             sides=14)
     return m
 

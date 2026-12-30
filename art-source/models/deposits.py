@@ -132,8 +132,8 @@ def deposit_sulphur() -> Model:
     """A sulphur vent. Its signature is flat steps piled up off-centre, with a dark hole at the top."""
     m = Model("deposit_sulphur", "deposits", DEPOSIT)
     terrace(m, 0, 0, 5.0, -DEEP, 0.4, 1, "DUST", "HULL")
-    terrace(m, 0.6, 0.7, 3.5, 0.3, 0.9, 4, "HULL", "HULL_LIGHT")
-    terrace(m, 1.0, 1.2, 2.1, 0.8, 1.5, 2, "DUST", "HULL_LIGHT", hole=1.0)
+    terrace(m, 0.6, 0.7, 3.5, 0.3, 0.9, 4, "HULL_DARK", "HULL")
+    terrace(m, 1.0, 1.2, 2.1, 0.8, 1.5, 2, "DUST", "HULL", hole=1.0)
     return m
 
 
@@ -154,6 +154,8 @@ def vein(m: Model, start: tuple[float, float], end: tuple[float, float], wide: f
 def deposit_copper() -> Model:
     """Copper. Its signature is rust-red ridges that fork as they run outwards from a split rock, like a star."""
     m = Model("deposit_copper", "deposits", DEPOSIT)
+    # Stained ground, so that the ridges stand out without colour too.
+    m.drum(4.6, 0.1 + DEEP, (0, 0, -DEEP), "ASH_DARK", upper=4.3, sides=9)
     for angle, length, fork in ((12, 5.6, 32), (80, 5.0, -30), (150, 5.7, 28), (222, 5.3, -34), (292, 5.4, 30)):
         bend = around(length * 0.5, angle)
         far = around(length, angle - fork * 0.25)
@@ -217,7 +219,7 @@ def load_metal() -> Model:
     m = Model("load_metal", "goods", GOODS)
     bar = [(-0.36, 0), (0.36, 0), (0.24, 0.34), (-0.24, 0.34)]
     for x, z in ((-0.38, 0), (0.38, 0), (0, 0.34)):
-        m.slab([(x + a, z + b) for a, b in bar], 1.3, (0, 0, 0), "HULL_LIGHT", along="y", top="HULL")
+        m.slab([(x + a, z + b) for a, b in bar], 1.3, (0, 0, 0), "HULL", along="y", top="HULL")
     return m
 
 

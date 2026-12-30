@@ -217,7 +217,7 @@ def colony_university(lit: bool = True) -> Model:
     m.dome(radius, (0, 0, 2.8), "HULL", sides=16, rings=4, height=4.0)
     # The slit runs from the front up over the top.
     for wide, high, colour, x in ((1.7, 0.1, "ASH_DARK", 0),
-                                  (0.24, 0.3, "HULL_LIGHT", -0.95), (0.24, 0.3, "HULL_LIGHT", 0.95)):
+                                  (0.24, 0.3, "HULL", -0.95), (0.24, 0.3, "HULL", 0.95)):
         ways = [math.radians(10 + step * 15) for step in range(8)]
         outer = [(-(radius + high) * math.cos(a), 2.8 + (4.0 + high) * math.sin(a)) for a in ways]
         inner = [(-(radius - 0.5) * math.cos(a), 2.8 + 3.5 * math.sin(a)) for a in reversed(ways)]

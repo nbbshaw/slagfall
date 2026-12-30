@@ -20,9 +20,10 @@ import colony
 import defences
 import deposits
 import machines
+import shields
 import supply
 
-GROUPS = [buildings, colony, defences, deposits, machines, supply]
+GROUPS = [buildings, colony, defences, deposits, machines, shields, supply]
 
 
 def main() -> None:

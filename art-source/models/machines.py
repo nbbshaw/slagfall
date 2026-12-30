@@ -33,8 +33,8 @@ def both(outline: list[tuple[float, float]]) -> list[tuple[float, float]]:
 def our_sign(m: Model, at: Point, size: float = 1) -> None:
     """The company's board on a mast. It leans back, so that it shows from above."""
     x, y, z = at
-    m.box((0.3 * size, 0.3 * size, 1.85 * size), at, "HULL_LIGHT")
-    for wide, low, high, near, colour in ((2.6, 0, 1.9, 0, "HULL_LIGHT"), (2.1, 0.25, 1.65, 0.12, "RUST")):
+    m.box((0.3 * size, 0.3 * size, 1.85 * size), at, "HULL")
+    for wide, low, high, near, colour in ((2.6, 0, 1.9, 0, "HULL"), (2.1, 0.25, 1.65, 0.12, "RUST")):
         # Both boards lean by the same slope, and the painted one lies on the pale one.
         rows = [(low * 0.8 - near, low), (high * 0.8 - near, high), (high * 0.8 + 0.2, high), (low * 0.8 + 0.2, low)]
         m.slab([(a * size, b * size) for a, b in rows], wide * size, (x, y - 0.5 * size, z + 1.7 * size), colour)

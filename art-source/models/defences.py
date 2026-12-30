@@ -194,9 +194,9 @@ def slag_wall(low: dict[int, float] | None = None, high: dict[int, float] | None
 
 def slag_wall_cracked() -> Model:
     """Hit once: the middle is knocked out, so that the outline has a deep notch, and the blocks lie in front."""
-    m = slag_wall(low={1: 0.8, 2: 0.45}, high={2: 0, 3: 0, 1: 1.9}, frames=(FRAMES[0],))
+    m = slag_wall(low={1: 0.5, 2: 0.4}, high={1: 0, 2: 0, 3: 0}, frames=(FRAMES[0],))
     m.name = "slag_wall_cracked"
-    m.tube([(2.9, 1.3, 0.2), (2.9, 1.1, 2.2), (2.4, -0.6, 2.1)], 0.24, "HULL", sides=4, caps=True)
+    m.tube([(2.9, 1.3, 0.2), (3.0, 1.1, 2.2), (2.9, -0.6, 2.1)], 0.24, "HULL", sides=4, caps=True)
     m.rubble([(0.5, -1.8, 1.6), (2.2, -1.9, 1.2)], "ASH_DARK", z=-0.1)
     return m
 

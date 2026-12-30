@@ -264,12 +264,12 @@ def pipe_broken() -> Model:
     return m
 
 
-def road_bed(m: Model, outline: list[tuple[float, float]], top: float = LOW, colour: str = "HULL_DARK") -> None:
+def road_bed(m: Model, outline: list[tuple[float, float]], top: float = LOW, colour: str = "HULL") -> None:
     m.slab(outline, top - SKIRT, (0, 0, SKIRT), colour, along="z")
 
 
 def plate(m: Model, width: float, length: float, x: float, y: float) -> None:
-    m.box((width, length, HIGH - LOW + 0.03), (x, y, LOW - 0.03), "HULL")
+    m.box((width, length, HIGH - LOW + 0.03), (x, y, LOW - 0.03), "HULL_DARK")
 
 
 def junction(m: Model, sides: tuple[int, ...]) -> None:
@@ -285,11 +285,11 @@ def junction(m: Model, sides: tuple[int, ...]) -> None:
             bed += [(side * ROAD, -side * EDGE), (side * ROAD, side * EDGE)]
             top += [(side * PLATE, -side * far), (side * PLATE, side * far)]
     road_bed(m, bed)
-    m.slab(top, HIGH - LOW + 0.03, (0, 0, LOW - 0.03), "HULL", along="z")
+    m.slab(top, HIGH - LOW + 0.03, (0, 0, LOW - 0.03), "HULL_DARK", along="z")
 
 
 def road_straight() -> Model:
-    """Joins the back and front edges. Wide, flat, pale plates, with a dark joint across every 2 m."""
+    """Joins the back and front edges. Wide, flat, dark plates, with a thin pale edge and a joint across every 2 m."""
     m = Model("road_straight", "supply", 100)
     road_bed(m, [(ROAD, -EDGE), (ROAD, EDGE), (-ROAD, EDGE), (-ROAD, -EDGE)])
     for y in (-1, 1):
@@ -300,11 +300,11 @@ def road_straight() -> Model:
 def road_corner() -> Model:
     """Joins the back edge and the left edge (+X). Turned round, it fits every bend."""
     m = Model("road_corner", "supply", 100)
-    sweep(m, bend(1), [(ROAD, SKIRT), (ROAD, LOW), (-ROAD, LOW), (-ROAD, SKIRT)], "HULL_DARK", first="HULL_DARK", last="HULL_DARK")
+    sweep(m, bend(1), [(ROAD, SKIRT), (ROAD, LOW), (-ROAD, LOW), (-ROAD, SKIRT)], "HULL", first="HULL", last="HULL")
     gap = math.degrees(JOINT / EDGE)
     for start in (0, 45):
         path = bend(1, start=start + gap, end=start + 45 - gap, parts=2)
-        sweep(m, path, [(PLATE, LOW - 0.03), (PLATE, HIGH), (-PLATE, HIGH), (-PLATE, LOW - 0.03)], "HULL", first="HULL", last="HULL")
+        sweep(m, path, [(PLATE, LOW - 0.03), (PLATE, HIGH), (-PLATE, HIGH), (-PLATE, LOW - 0.03)], "HULL_DARK", first="HULL_DARK", last="HULL_DARK")
     return m
 
 
@@ -328,7 +328,7 @@ def road_end() -> Model:
     road_bed(m, [(ROAD, EDGE), (-ROAD, EDGE), (-ROAD, -1.0), (-1.0, -1.7), (1.0, -1.7), (ROAD, -1.0)])
     plate(m, 2 * PLATE, EDGE - 2 * JOINT, 0, 1)
     m.slab([(PLATE, -JOINT), (-PLATE, -JOINT), (-PLATE, -0.85), (-0.85, -1.35), (0.85, -1.35), (PLATE, -0.85)],
-           HIGH - LOW + 0.03, (0, 0, LOW - 0.03), "HULL", along="z")
+           HIGH - LOW + 0.03, (0, 0, LOW - 0.03), "HULL_DARK", along="z")
     for side in (-1, 1):
         m.box((0.3, 2.2, 1.75), (side * 1.85, -0.85, SKIRT), "RUST")
     return m
