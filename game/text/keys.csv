@@ -1,0 +1,63 @@
+keys,?plural,en,_notes
+keys.title,,Keys,Heading in the settings.
+keys.explain,,"Choose a key to change it, then press the new one. Escape leaves it as it is.",
+keys.press,,Press the new key for: {action},{action} is a name from the list below.
+keys.unchanged,,The key stays as it was.,
+keys.waiting,,Press a key,Small button. Keep it short.
+keys.none,,None,Small button. This action has no key here.
+keys.changed,,{key} is now the key for: {action},{action} is a name from the list below.
+keys.taken,,"{key} is now the key for: {action}. It no longer does: {other}","{action} and {other} are names from the list below."
+keys.taken_last,,"{key} is now the key for: {action}. This action has no key now: {other}","{action} and {other} are names from the list below."
+keys.reset,,Reset all keys,Button.
+keys.reset_done,,All keys are back to how they started.,
+keys.button.1,,"{action}, first key: {key}. Change it.",Read out by screen readers.
+keys.button.2,,"{action}, second key: {key}. Change it.",Read out by screen readers.
+keys.hint,,Key: {key},Shown when the mouse rests on a button.
+keys.no_crew,,There is no crew {number}.,
+keys.cross,,Move the map to put something under the cross. Then press {key} to choose it.,
+keys.no_report,,There is no report to show.,
+keys.action.pause,,Pause or resume,
+keys.action.cancel,,Let go of what is chosen,
+keys.action.speed_1,,Normal speed,
+keys.action.speed_2,,Double speed,
+keys.action.speed_4,,Four times speed,
+keys.action.map_left,,Move the map left,
+keys.action.map_right,,Move the map right,
+keys.action.map_up,,Move the map up,
+keys.action.map_down,,Move the map down,
+keys.action.map_zoom_in,,Zoom in,
+keys.action.map_zoom_out,,Zoom out,
+keys.action.map_choose,,Choose what is under the cross,The cross is a mark in the middle of the map.
+keys.action.crew_1,,Choose crew 1,
+keys.action.crew_2,,Choose crew 2,
+keys.action.crew_3,,Choose crew 3,
+keys.action.crew_4,,Choose crew 4,
+keys.action.crew_5,,Choose crew 5,
+keys.action.crew_6,,Choose crew 6,
+keys.action.crew_7,,Choose crew 7,
+keys.action.crew_8,,Choose crew 8,
+keys.action.crew_9,,Choose crew 9,
+keys.action.shelter,,Send crew to shelter,
+keys.action.treat,,Treat crew,
+keys.action.repair_pad,,Repair the pad,
+keys.action.repair_shield,,Repair the closest shield,
+keys.action.build_shield,,Place a new shield,
+keys.action.more,,Open or close More,More is the button with the choices for starting a run.
+keys.action.start_run,,Start a run,
+keys.action.report,,Open or close the report,
+keys.action.report_up,,Move up in the report,
+keys.action.report_down,,Move down in the report,
+keys.key.space,,Space,Printed on a key.
+keys.key.enter,,Enter,Printed on a key.
+keys.key.kp_enter,,Number pad Enter,A key.
+keys.key.kp_add,,Number pad +,A key.
+keys.key.kp_subtract,,Number pad -,A key.
+keys.key.escape,,Escape,Printed on a key.
+keys.key.left,,Left arrow,A key.
+keys.key.right,,Right arrow,A key.
+keys.key.up,,Up arrow,A key.
+keys.key.down,,Down arrow,A key.
+keys.key.pageup,,Page Up,Printed on a key.
+keys.key.pagedown,,Page Down,Printed on a key.
+keys.key.equal,,=,Printed on a key.
+keys.key.minus,,-,Printed on a key.
