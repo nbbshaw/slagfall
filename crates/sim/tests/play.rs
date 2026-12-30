@@ -77,6 +77,19 @@ fn a_player_who_does_everything_makes_every_choice() {
     assert_eq!(total(Plan { moves, ..all })[2], 0);
 }
 
+#[test]
+fn moving_a_shield_away_from_slag_saves_the_pad() {
+    let rules = shipped_rules();
+    let pad_damage = |plan: Plan| -> u32 {
+        (0..SEEDS)
+            .flat_map(|seed| play(plan, seed, &rules, Region::flat()).harm)
+            .map(|harm| harm.pad_damage)
+            .sum()
+    };
+    let (still, moved) = (pad_damage(Plan::CAREFUL), pad_damage(Plan::GUARDING));
+    assert!(moved < still / 2, "{moved} against {still}");
+}
+
 fn setup(words: &[&str]) -> Result<Setup, String> {
     Setup::read(words.iter().map(|&word| word.to_owned()))
 }
