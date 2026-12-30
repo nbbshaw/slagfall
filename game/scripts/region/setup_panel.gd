@@ -3,6 +3,7 @@ extends HFlowContainer
 ## Starts a run from a seed, and holds the tools for testers.
 
 signal start_pressed(run_seed: int)
+signal settings_pressed
 signal check_pressed
 signal copy_log_pressed
 ## Restart was pressed once during a run, and waits to be pressed again.
@@ -34,6 +35,7 @@ func _ready() -> void:
 	add_child(_ask_timer)
 	# Closing More also takes the question back.
 	visibility_changed.connect(_stop_asking)
+	(%Settings as Button).pressed.connect(settings_pressed.emit)
 	(%Check as Button).pressed.connect(check_pressed.emit)
 	(%CopyLog as Button).pressed.connect(copy_log_pressed.emit)
 	_seed.text_submitted.connect(func(_text: String) -> void: _seed.release_focus())

@@ -2,6 +2,9 @@ class_name RegionScreen
 extends Node3D
 ## The screen for one region. Connects the simulation, the map, the orders and the panels.
 
+## The player wants the settings, which lie on top of this screen.
+signal settings_wanted
+
 @onready var _sim: SimLink = $SimLink
 @onready var _orders: Orders = $Orders
 @onready var _camera: MapCamera = $MapCamera
@@ -27,6 +30,7 @@ func _ready() -> void:
 	_camera.look_at_ground(_ground.position)
 	_camera.ground_tapped.connect(_on_ground_tapped)
 	_hud.setup.start_pressed.connect(_on_start_pressed)
+	_hud.setup.settings_pressed.connect(settings_wanted.emit)
 	_hud.setup.check_pressed.connect(_on_check_pressed)
 	_hud.setup.restart_asked.connect(func() -> void: _hud.notice.show_notice(tr("screen.setup.end_run_notice")))
 	_hud.setup.copy_log_pressed.connect(_on_copy_log_pressed)
