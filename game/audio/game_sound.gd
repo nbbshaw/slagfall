@@ -3,7 +3,7 @@ extends Node3D
 ## Plays a sound for each event from the simulation, and fades the music with the danger.
 ##
 ## Give it every event with `play_event`, every snapshot with `follow`, and call `clear`
-## when a run starts. It decides nothing, and the game plays the same without it.
+## when a run starts. Call `play_menu` when the menu opens. It decides nothing, and the game plays the same without it.
 
 ## Events that are meant to be silent, because something else already covers them.
 const SILENT: Array[String] = [
@@ -35,8 +35,10 @@ const MIX: Dictionary[String, Array] = {
 	"warning": [0.8, 1.0, 0.0, 0.0],
 	"fall": [0.5, 0.9, 1.0, 0.0],
 	"salvage": [0.6, 0.5, 0.0, 1.0],
-	"survived": [1.0, 0.0, 0.0, 0.0],
+	# The themes take over here.
+	"survived": [0.0, 0.0, 0.0, 0.0],
 	"pad_lost": [0.0, 0.0, 0.0, 0.0],
+	"menu": [0.0, 0.0, 0.0, 0.0],
 }
 ## The pulse is never quieter than this while the pad has a third of its health or less.
 const PAD_IN_TROUBLE := 0.45
@@ -50,6 +52,7 @@ var _voices: Array[AudioStreamPlayer3D] = []
 var _flat_voices: Array[AudioStreamPlayer] = []
 var _music := AudioStreamPlayer.new()
 var _layers := AudioStreamSynchronized.new()
+var _themes := ThemeMusic.new()
 var _levels: Array[float] = [1.0, 0.0, 0.0, 0.0]
 var _targets: Array[float] = [1.0, 0.0, 0.0, 0.0]
 var _last_played: Dictionary[String, int] = {}
@@ -87,6 +90,7 @@ func _ready() -> void:
 	_music.stream = _layers
 	_music.bus = MUSIC_BUS
 	add_child(_music)
+	add_child(_themes)
 
 
 ## Forgets the last run and starts the music again from calm.
@@ -100,8 +104,16 @@ func clear() -> void:
 		voice.stop()
 	for flat in _flat_voices:
 		flat.stop()
+	_themes.stop()
 	if not _music.playing:
 		_music.play()
+
+
+## Swaps the music of a run for the menu's. `clear` swaps it back.
+func play_menu() -> void:
+	mood = "menu"
+	_targets.assign(MIX.menu)
+	_themes.play_menu()
 
 
 ## Answers one event from the simulation. Returns the name of the sound, or "" for none.
@@ -111,6 +123,7 @@ func play_event(event: Dictionary) -> String:
 		_phase_length = event.ends_at_step - event.step
 	elif event.type == "run_ended":
 		mood = event.outcome
+		_themes.play_ending(event.outcome)
 	var sound := sound_for(event)
 	if sound.is_empty() or _already_saved(event, sound):
 		return ""

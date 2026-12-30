@@ -97,7 +97,7 @@ Each model has up to two materials. `paint` is lit normally. `glow` gives off it
 
 ### Sounds made by code
 
-`audio/make_effects.py` and `audio/make_music.py` make every sound in the game. They need numpy, and the music also needs ffmpeg.
+`audio/make_effects.py`, `audio/make_music.py` and `audio/make_themes.py` make every sound in the game. They need numpy, and the music also needs ffmpeg.
 
 1. Change or add a function, and its row in the `EFFECTS` table. The table sets how loud each sound is, so the whole mix is in one place.
 2. Run `python3 art-source/audio/make_effects.py <name>`. Several versions of a sound end in `_1`, `_2` and so on, and the game picks between them.
@@ -115,10 +115,20 @@ The music is one 16-bar loop in four layers of the same length, so any of them c
 
 | Layer | Heard |
 | --- | --- |
-| `calm` | Always, but quieter in danger. Silent once the pad is lost |
+| `calm` | Always, but quieter in danger. Silent once the run ends |
 | `pulse` | Grows through the warning, stays through the fall and salvage, and returns in a calm when the pad is badly hurt |
 | `fall` | While slag comes down |
 | `salvage` | During the race for metal |
+
+Three themes play outside a run. They share one tune, and the key and tempo of the layers.
+
+| Theme | Heard |
+| --- | --- |
+| `menu` | In the menu, as a loop. The tune comes first on lonely bells, then on a warm horn |
+| `win` | Once, when the pad survives. The tune climbs home in major |
+| `loss` | Once, when the pad is lost. The tune sinks, then two bells begin the menu's tune again |
+
+The endings start with about 3 quiet seconds, because `run_survived` or `pad_lost` plays at the same moment.
 
 ## Licences and AI
 
