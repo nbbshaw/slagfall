@@ -23,7 +23,7 @@ All of these are *guesses*, set from the readings below. They leave room for tex
 
 | One model | Triangles in the file | Draw calls |
 | --- | --- | --- |
-| One tile of belt, pipe, road or wall | 150 | 1 |
+| One tile of belt, pipe, road or wall | 300, and at most 150 drawn from the usual distance | 1 |
 | Crews, small machines and carried goods | 1,000, and at most 500 drawn from the usual distance | 1 |
 | Vehicles and buildings | 2,500 | 1 |
 | Landmarks, one or two on screen | 6,000 | 1 |
@@ -31,7 +31,8 @@ All of these are *guesses*, set from the readings below. They leave room for tex
 - **On screen:** 120,000 triangles for all models together. The rest of the 200,000 is for land, effects and controls.
 - **Moving parts:** each adds one draw call.
 - **Textures:** 10 MB of graphics memory for all models together, on shared sheets with one shared material. Import them as "VRAM Compressed" with mipmaps. A sheet of 2048 by 2048 pixels without transparency then takes 2.8 MB instead of 22.4, and one of 1024 takes 0.7 MB instead of 5.6.
-- **Normal maps:** none at first. Bake shading into the sheet, and add them only if pictures from the usual distance show the need.
+- **Texture reads:** one more for each pixel of a model. The ground fills the screen, so a new read there has to replace an old one.
+- **Bumps:** only within that one read, and only if pictures from the usual distance show the need. Otherwise bake shading into the sheet.
 - **If memory goes over the target,** halve the sheets or draw the map at a lower resolution before cutting shapes.
 
 ## Measured on a phone
