@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::beacon::{BeaconEvent, BeaconOrder, BeaconView};
 use crate::buildings::{BuildingEvent, BuildingOrder, BuildingsView};
 use crate::machines::{MachineEvent, MachineOrder, SiteView};
 use crate::people::{PeopleEvent, PersonView};
@@ -56,6 +57,8 @@ pub enum Order {
     Buildings(BuildingOrder),
     #[serde(untagged)]
     Machines(MachineOrder),
+    #[serde(untagged)]
+    Beacon(BeaconOrder),
     #[serde(untagged)]
     Questions(QuestionOrder),
 }
@@ -246,6 +249,8 @@ pub enum EventKind {
     #[serde(untagged)]
     People(PeopleEvent),
     #[serde(untagged)]
+    Beacon(BeaconEvent),
+    #[serde(untagged)]
     Weather(WeatherEvent),
     #[serde(untagged)]
     Questions(QuestionEvent),
@@ -319,6 +324,10 @@ pub enum RefusedReason {
     NoSuchBuilding,
     TileTaken,
     BadGround,
+    /// Slag is falling already, or calm has not come yet.
+    TooLate,
+    /// The feature is off in this run.
+    SwitchedOff,
     NoWayThere,
     NoSuchSite,
     /// It is broken or turned already.
@@ -408,6 +417,9 @@ pub struct Snapshot {
     /// `None` while people are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub people: Option<Vec<PersonView>>,
+    /// `None` while beacons are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub beacon: Option<BeaconView>,
     /// What is here or has been announced, if anything.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub weather: Option<WeatherView>,

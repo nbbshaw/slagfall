@@ -18,6 +18,8 @@ pub struct Guide {
     pub site: String,
     /// One person of the snapshot, which has them only while people are on.
     pub person: String,
+    /// The part of the snapshot about the beacon.
+    pub beacon: String,
     /// The part of the snapshot that is there only while questions are on.
     pub questions: String,
 }
@@ -83,6 +85,13 @@ pub fn guide() -> Guide {
                     && let Some(person) = people.find(|person| !person.moments.is_empty())
                 {
                     guide.person = to_text(&person);
+                }
+                if let Some(beacon) = sim.snapshot().beacon
+                    && let Some(standing) = &beacon.standing
+                    && !standing.call.takes.is_empty()
+                    && guide.beacon.is_empty()
+                {
+                    guide.beacon = to_text(&beacon);
                 }
             })
             .unwrap();

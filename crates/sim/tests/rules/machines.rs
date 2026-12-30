@@ -1,7 +1,7 @@
 //! Sites with old machines, which are off in the shipped rules.
 
 use super::*;
-use slagfall_sim::{FogRules, WeatherRules};
+use slagfall_sim::{BeaconEvent, BeaconOrder, BeaconRules, FogRules, WeatherRules};
 
 /// The sites of flat land with seed 1, and where they stand.
 const SEED: u64 = 1;
@@ -449,4 +449,45 @@ fn a_crew_done_in_a_site_during_a_warning_leaves_only_if_it_is_no_shelter() {
     };
     assert_eq!(events.iter().filter_map(seeks).collect::<Vec<_>>(), [3]);
     assert_eq!(sim.snapshot().crews[0].task, TaskKind::Idle);
+}
+
+#[test]
+fn a_beacon_at_a_site_brings_the_slag_down_on_it() {
+    let factory_after_fall = |with_beacon: bool| {
+        let mut rules = rules_with_machines();
+        rules.pad.health = 10_000;
+        rules.beacon = Some(BeaconRules {
+            metal_cost: 1,
+            reach: MAP_SIZE,
+            hold: 5,
+        });
+        let mut sim = sim_at_sites(rules);
+        // For the metal that the beacon costs.
+        give(&mut sim, break_site(1, DEPOT));
+        go_to_warning(&mut sim, 1);
+        if with_beacon {
+            let (_, x, y) = FACTORY;
+            let answer = give(&mut sim, Order::Beacon(BeaconOrder::PlaceBeacon { x, y }));
+            let placed = |event: &EventKind| matches!(event, EventKind::Beacon(_));
+            assert!(answer.iter().all(placed), "{answer:?}");
+        }
+        let events = kinds(run(&mut sim, SALVAGE_AT - WARNING_AT));
+        (site(&sim, FACTORY), events)
+    };
+    let (untouched, _) = factory_after_fall(false);
+    assert_eq!(untouched.health, 100);
+
+    let (hit, events) = factory_after_fall(true);
+    let called = events.iter().find_map(|event| match event {
+        EventKind::Beacon(BeaconEvent::BeaconAnswered { zone, size, .. }) => Some((*zone, *size)),
+        _ => None,
+    });
+    let (called, size) = called.unwrap();
+    assert!(size >= 3, "{size}");
+    assert_eq!(hit.state, SiteState::Broken);
+    let broken = |event: &EventKind| {
+        matches!(event, EventKind::Machines(MachineEvent::SiteBroken { site, zone, .. })
+            if *site == FACTORY.0 && *zone == Some(called))
+    };
+    assert!(events.iter().any(broken), "{events:?}");
 }
