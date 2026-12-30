@@ -136,6 +136,18 @@ A read-only picture for drawing. It never holds what the player should not know,
 - `zones` holds slag that has not come down yet. Each has the same fields as `zone_forecast`.
 - `piles` holds metal on the ground. `size` is 0 for metal that was there before the first fall. `heat` is the step of cooling, and `heat_percent` falls smoothly from 100 to 0. The next drop in `heat` comes at `cools_at_step`, or never if that is `null`, because the pile is cold or the run is over, and leaves `rare_metal_after_cooling` if nobody gathers before then.
 
+## The land
+
+In Godot, `region()` on `SlagfallSim` gives the land of the run as a `Dictionary`. It never changes during a run, so read it once after the start. `start(seed)` plays on flat land, and `start_on_land(seed)` on land made from the seed.
+
+| Field | What it holds |
+| --- | --- |
+| `size` | Tiles along each side, 64. Tile `x`, `y` is at index `y * size + x` in the lists below. |
+| `heights` | A `PackedInt32Array`, in the units of position: 256 is as high as a tile is wide. |
+| `ground` | A `PackedByteArray`: 0 dust, 1 rock, 2 old slag. Later versions may add numbers at the end, so draw one you do not know as dust. |
+| `fall_risk` | A `PackedByteArray`. Slag is twice as likely to be aimed at a tile with twice the number. |
+| `generator_version` | Goes up when the same seed would give different land. |
+
 ## Changing these formats
 
 Adding a type or a field to events or the snapshot is safe, so readers must ignore ones they do not know. Rules files and recordings are strict: an unknown or missing field is an error, so a new rule must be added to them in the same pull request. Recordings are for tests and do not carry over between versions. Renaming or removing one needs the agreement of the leads who use it. Update this file in the same pull request.
