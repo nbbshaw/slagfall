@@ -22,7 +22,7 @@ func test_shower() -> void:
 
 	sim.state.next_fall.erase("hidden_size")
 	sim.state.zones.pop_back()
-	_sim.event_received.emit({"type": "slag_landed", "step": 1, "zone": 2, "x": 5000, "y": 5000, "size": 4})
+	_sim.event_received.emit({"type": "slag_landed", "step": 1, "zone": 2, "pile": 2, "x": 5000, "y": 5000, "size": 4})
 	_sim.advanced.emit(sim.steps)
 	_check(_text("Forecast").ends_with("pieces. The huge piece is down."), "it says when it is down: " + _text("Forecast"))
 	_check(_text("Notice") == "The huge piece is down.", "and so does a message")
