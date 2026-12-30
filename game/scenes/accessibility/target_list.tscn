@@ -1,0 +1,88 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/accessibility/target_list.gd" id="target_list"]
+
+[node name="TargetList" type="PanelContainer"]
+script = ExtResource("target_list")
+
+[node name="Lines" type="VBoxContainer" parent="."]
+layout_mode = 2
+
+[node name="Head" type="HBoxContainer" parent="Lines"]
+layout_mode = 2
+
+[node name="ListTitle" type="Label" parent="Lines/Head"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+autowrap_mode = 3
+theme_type_variation = &"TitleLabel"
+text = "accessibility.list.title"
+
+[node name="CloseList" type="Button" parent="Lines/Head"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(72, 48)
+size_flags_vertical = 0
+text = "accessibility.list.close"
+
+[node name="ListMessage" type="Label" parent="Lines"]
+unique_name_in_owner = true
+layout_mode = 2
+visible = false
+accessibility_live = 1
+theme_type_variation = &"NoticeLabel"
+autowrap_mode = 3
+
+[node name="Scroll" type="ScrollContainer" parent="Lines"]
+layout_mode = 2
+size_flags_vertical = 3
+follow_focus = true
+horizontal_scroll_mode = 0
+
+[node name="Everything" type="VBoxContainer" parent="Lines/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Things" type="VBoxContainer" parent="Lines/Scroll/Everything"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Ground" type="Label" parent="Lines/Scroll/Everything"]
+layout_mode = 2
+autowrap_mode = 3
+text = "accessibility.list.ground"
+
+[node name="Ways" type="HFlowContainer" parent="Lines/Scroll/Everything"]
+layout_mode = 2
+
+[node name="North" type="Button" parent="Lines/Scroll/Everything/Ways"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(72, 48)
+text = "accessibility.list.north"
+
+[node name="South" type="Button" parent="Lines/Scroll/Everything/Ways"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(72, 48)
+text = "accessibility.list.south"
+
+[node name="West" type="Button" parent="Lines/Scroll/Everything/Ways"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(72, 48)
+text = "accessibility.list.west"
+
+[node name="East" type="Button" parent="Lines/Scroll/Everything/Ways"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(72, 48)
+text = "accessibility.list.east"
+
+[node name="Place" type="Button" parent="Lines/Scroll/Everything"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(0, 48)
+alignment = 0
+autowrap_mode = 3

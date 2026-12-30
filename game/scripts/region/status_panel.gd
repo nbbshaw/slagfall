@@ -55,6 +55,10 @@ func hold_notice(hold: bool) -> void:
 	_notice_timer.paused = hold
 
 
+func phase_text() -> String:
+	return _phase.text
+
+
 func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	var steps_left: int = snapshot.phase_ends_at_step - snapshot.step
 	_show_phase(snapshot, ceili(float(steps_left) / steps_per_second))

@@ -16,6 +16,8 @@ const SPEED_ACTIONS: Dictionary[StringName, int] = {&"speed_1": 1, &"speed_2": 2
 @onready var orders: OrderBar = %OrderBar
 @onready var pace: PaceBar = %PaceBar
 @onready var setup: SetupPanel = %SetupPanel
+@onready var targets: TargetList = %TargetList
+@onready var _open_list: Button = %OpenList
 
 var _running := false
 
@@ -30,6 +32,9 @@ func _ready() -> void:
 	pace.speed_pressed.connect(speed_pressed.emit)
 	pace.more_toggled.connect(_show_setup)
 	orders.cancel_pressed.connect(cancel_pressed.emit)
+	_open_list.pressed.connect(targets.open)
+	targets.visibility_changed.connect(_share_screen)
+	targets.resized.connect(_share_screen)
 	pace.open_more(true)
 	for part: Control in [_order_scroll, _controls]:
 		part.minimum_size_changed.connect(_share_height)
@@ -45,6 +50,7 @@ func show_new_run() -> void:
 	_running = true
 	status.hide_notice()
 	report.hide()
+	targets.start_run()
 	pace.open_more(false)
 	_show_setup(false)
 
@@ -52,6 +58,9 @@ func show_new_run() -> void:
 func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	status.show_snapshot(snapshot, steps_per_second)
 	orders.show_snapshot(snapshot)
+	targets.show_snapshot(snapshot, steps_per_second)
+	targets.show_phase(status.phase_text())
+	_open_list.visible = AccessOptions.wants_map_list()
 
 
 func show_pace(running: bool, paused: bool, speed: int) -> void:
@@ -95,3 +104,8 @@ func _show_setup(on: bool) -> void:
 	orders.visible = _running and not on
 	if on:
 		setup_opened.emit()
+
+
+## On a small screen, the list takes the place of everything else.
+func _share_screen() -> void:
+	_rows.visible = not (targets.visible and targets.covers_screen())

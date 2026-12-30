@@ -40,6 +40,12 @@ func _ready() -> void:
 	_hud.orders.repair_pad_pressed.connect(_orders.repair_pad)
 	_hud.orders.repair_shield_pressed.connect(_orders.repair_shield)
 	_hud.orders.build_shield_pressed.connect(_orders.toggle_new_shield)
+	_hud.targets.picked.connect(_on_target_picked)
+	_hud.targets.place_moved.connect(func(x: int, y: int) -> void: _ground.mark(Ground.tile_at(Ground.to_world(x, y))))
+	_hud.targets.closed.connect(_ground.unmark)
+	_hud.status.notice_changed.connect(func(notice: Label) -> void:
+		if notice.visible:
+			_hud.targets.show_message(notice.text))
 	_orders.command_given.connect(_on_command_given)
 	_orders.choice_changed.connect(_on_choice_changed)
 	_orders.notice_wanted.connect(_hud.status.show_notice)
@@ -160,6 +166,7 @@ func _show_snapshot() -> void:
 
 func _on_choice_changed() -> void:
 	_region.choose(_orders.chosen_crew(), _orders.chosen_shield())
+	_hud.targets.show_choice(_orders.chosen_crew(), _orders.chosen_shield())
 	_hud.orders.show_choice(_orders.chosen_crew(), _orders.chosen_crew_is_down(),
 			_orders.chosen_crew_can_be_treated(), _orders.chosen_shield(), _orders.choice == Orders.Choice.NEW_SHIELD)
 
@@ -193,10 +200,12 @@ func _on_phase_started(event: Dictionary) -> void:
 			_hud.status.show_notice(tr("screen.warning"))
 		"salvage":
 			_hud.report.show_report(_report.title(), _report.text(), false)
+			_hud.targets.show_message(_report.title())
 
 
 func _on_run_ended(event: Dictionary) -> void:
 	_run_over = true
+	_hud.targets.close()
 	_hud.status.hide_notice()
 	_orders.clear()
 	_sim.set_paused(true)
@@ -214,6 +223,11 @@ func _on_ground_tapped(point: Vector3) -> void:
 		_ground.mark(Ground.tile_at(point))
 		if _sim.is_running():
 			_hud.status.show_notice(tr("screen.crew.choose_then_tap"))
+
+
+func _on_target_picked(target: Dictionary) -> void:
+	if not _orders.pick(target):
+		_hud.status.show_notice(tr("accessibility.list.choose_first"))
 
 
 func _on_command_given(command: Dictionary) -> void:
