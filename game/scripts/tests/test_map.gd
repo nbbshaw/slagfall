@@ -37,7 +37,7 @@ func test_fall() -> void:
 	_check(view._zones.size() == 2, "each landing zone is drawn")
 	_check(view._zones[1].position.distance_to(Vector3(64, 0, 64)) < 1.0, "a zone is drawn where it is")
 	sim.state.zones.remove_at(0)
-	_sim.event_received.emit({"type": "slag_landed", "step": sim.steps, "zone": 1, "x": 4000, "y": 4000, "size": 1})
+	_sim.event_received.emit({"type": "slag_landed", "step": sim.steps, "zone": 1, "pile": 1, "x": 4000, "y": 4000, "size": 1})
 	_sim.event_received.emit({"type": "something_new", "step": sim.steps})
 	_sim.advanced.emit(sim.steps)
 	_check(view._zones.keys() == [2], "a zone goes once its slag is down")
@@ -98,12 +98,12 @@ func test_flashes() -> void:
 	FlashLimit.reset()
 	var flashes: Node3D = view._flashes
 	var before := flashes.get_child_count()
-	_sim.event_received.emit({"type": "crew_hurt", "step": 1, "crew": 1, "x": 4000, "y": 4000, "size": 1,
+	_sim.event_received.emit({"type": "crew_hurt", "step": 1, "crew": 1, "zone": 8, "x": 4000, "y": 4000, "size": 1,
 			"cover": "none", "damage": 5, "health": 9})
 	_sim.event_received.emit({"type": "shield_held", "step": 1, "shield": 1, "zone": 8, "x": 4000, "y": 4000, "size": 2,
 			"health": 10})
 	for slag in 6:
-		_sim.event_received.emit({"type": "slag_landed", "step": 1, "zone": 9, "x": 4000, "y": 4000, "size": 3})
+		_sim.event_received.emit({"type": "slag_landed", "step": 1, "zone": 9, "pile": 9, "x": 4000, "y": 4000, "size": 3})
 	_check(flashes.get_child_count() - before == 3, "balls and rings share a limit of three a second")
 	_sim.event_received.emit({"type": "crew_ordered", "step": 1, "crew": 1, "x": 5000, "y": 4000, "task": "move"})
 	_check(flashes.get_child_count() - before == 3, "a ring past the limit is not drawn")
@@ -113,7 +113,7 @@ func test_flashes() -> void:
 		_sim.event_received.emit({"type": "pad_repaired", "step": 1, "crew": 1, "x": 4000, "y": 4000, "health": 9})
 	_check(flashes.get_child_count() - before == 3 and view._glows.size() == 1, "repairs keep one steady ring")
 	FlashLimit.reset()
-	_sim.event_received.emit({"type": "slag_landed", "step": 1, "zone": 9, "x": 4000, "y": 4000, "size": 3})
+	_sim.event_received.emit({"type": "slag_landed", "step": 1, "zone": 9, "pile": 9, "x": 4000, "y": 4000, "size": 3})
 	_check(flashes.get_child_count() - before == 4, "a later landing is bright again")
 
 
