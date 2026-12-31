@@ -1,4 +1,5 @@
 use super::*;
+use slagfall_sim::{AuditRules, Question, QuestionEvent, QuestionOrder, QuestionRules, StageRules};
 
 fn loss() -> Option<LossRules> {
     Some(LossRules {
@@ -252,6 +253,134 @@ fn a_grieving_crew_shelters_by_itself_and_may_be_sent_out() {
     assert_eq!(sim.snapshot().crews[0].task, TaskKind::Move);
     // The other crews lost nobody.
     assert_eq!(give(&mut sim, move_crew(2, pad.x, pad.y + 3000)).len(), 1);
+}
+
+/// Crews 1 and 2 lie outside, and crew 2 lost somebody. In the calm it is up again and sets off
+/// for crew 1 this many seconds before the warning, but takes ages to carry it home.
+fn a_grieving_carrier(before_warning: u32) -> (Sim, Vec<EventKind>) {
+    let mut sim = lying(|rules| {
+        rules.fetching = Some(FetchingRules {
+            fetched_treatment_cost: 0,
+            carry_speed_percent: 1,
+        });
+    });
+    let pad = sim.snapshot().pad;
+    give(&mut sim, move_crew(2, pad.x + 1000, pad.y));
+    let died = deaths(run(&mut sim, CYCLE + SALVAGE_AT));
+    assert!(died.iter().any(|&(_, crew)| crew == 2), "{died:?}");
+    run(&mut sim, CYCLE - SALVAGE_AT);
+    give(&mut sim, Order::TreatCrew { crew: 2 });
+    run(&mut sim, WARNING_AT - before_warning);
+    let order = FetchingOrder::FetchCrew { crew: 2, other: 1 };
+    give(&mut sim, Order::Fetching(order));
+    let events = kinds(run(&mut sim, before_warning));
+    assert_eq!(sim.snapshot().phase, Phase::Warning);
+    (sim, events)
+}
+
+#[test]
+fn a_goodbye_does_not_call_off_a_rescue() {
+    for (before_warning, task) in [(1, TaskKind::Fetch), (60, TaskKind::Carry)] {
+        let (sim, events) = a_grieving_carrier(before_warning);
+        assert_eq!(sim.snapshot().crews[1].task, task);
+        let called_off = events.iter().any(|event| {
+            matches!(
+                event,
+                EventKind::Loss(LossEvent::CrewGrieves { .. })
+                    | EventKind::Fetching(FetchingEvent::CrewPutDown { .. })
+            )
+        });
+        assert!(!called_off, "{task:?}: {events:?}");
+    }
+}
+
+#[test]
+fn a_goodbye_does_not_lose_the_audit_by_itself() {
+    let audit = AuditRules {
+        fall: 3,
+        falls: 1,
+        stake_metal: 1,
+    };
+    // Whether crew 2 is outside too, and so whether crew 1 may go in.
+    for another in [false, true] {
+        let mut sim = ready_to_remember(|rules| {
+            rules.questions = Some(QuestionRules {
+                audit: audit.clone(),
+            });
+        });
+        let pad = sim.snapshot().pad;
+        give(&mut sim, move_crew(1, pad.x + 1000, pad.y));
+        if another {
+            give(&mut sim, move_crew(2, pad.x, pad.y + 1000));
+        }
+        let stake = QuestionOrder::AnswerQuestion {
+            question: Question::Audit,
+            answer: "stake".into(),
+        };
+        let events = give(&mut sim, Order::Questions(stake));
+        assert!(
+            matches!(events[..], [EventKind::Questions(_)]),
+            "{events:?}"
+        );
+        let until_warning = 2 * CYCLE + WARNING_AT - sim.step();
+        let events = kinds(run(&mut sim, until_warning));
+        let failed = |event: &EventKind| {
+            matches!(
+                event,
+                EventKind::Questions(QuestionEvent::AuditFailed { .. })
+            )
+        };
+        assert!(!events.iter().any(failed), "{events:?}");
+        let went_in = sim.snapshot().crews[0].task == TaskKind::Shelter;
+        assert_eq!(went_in, another);
+    }
+}
+
+#[test]
+fn the_danger_counts_the_falls_that_region_stages_add() {
+    let mut sim = lying(|rules| {
+        rules.falls.count = 1;
+        rules.stages = Some(StageRules {
+            falls_to_call: 3,
+            last_fall: 6,
+        });
+    });
+    run(&mut sim, SALVAGE_AT);
+    assert_eq!(in_danger(&sim)[0], Some(true));
+    assert_eq!(deaths(run(&mut sim, CYCLE)).len(), 1);
+}
+
+#[test]
+fn a_memorial_is_not_sold_where_no_crew_can_walk() {
+    let seed = 2;
+    let region = || Region::generate(seed, RegionPos { x: 0, y: 0 });
+    let run_on_land = |walk_around| {
+        let mut rules = rules();
+        rules.people = people();
+        rules.buildings = no_buildings();
+        rules.loss = loss();
+        rules.loss.as_mut().unwrap().memorial_metal = 0;
+        rules.crews.walk_around = walk_around;
+        Sim::new(seed, rules, region()).unwrap()
+    };
+    let (over, mut round) = (run_on_land(false), run_on_land(true));
+    let places = (0..32).flat_map(|y| (0..32).map(move |x| (x * 512 + 256, y * 512 + 256)));
+    let mut cut_off = 0;
+    for (x, y) in places {
+        let spot = round.memorial_spot(x, y).unwrap();
+        if over.memorial_spot(x, y).unwrap().refused.is_some() {
+            continue;
+        }
+        let reason = RefusedReason::NoWayThere;
+        let answer = give(&mut round, move_crew(1, spot.x, spot.y));
+        assert_eq!(
+            spot.refused == Some(reason),
+            answer == refused(reason),
+            "{x}, {y}"
+        );
+        cut_off += u32::from(spot.refused == Some(reason));
+    }
+    assert!(cut_off > 0);
 }
 
 /// The run after a death, in the calm, with crew 1 up again and the metal to pay with.

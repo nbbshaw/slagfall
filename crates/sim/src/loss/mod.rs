@@ -72,8 +72,9 @@ impl Sim {
     }
 
     /// Whether slag could kill somebody in this crew. Nobody dies in the fall that first put the
-    /// crew down, or at the pad, and the last one in a crew never dies. Each death makes this
-    /// the fall in which the next one was hurt worst, so a crew loses at most one in each.
+    /// crew down, or after the crew was fetched home, and the last one in a crew never dies. Each
+    /// death makes this the fall in which the next one was hurt worst, so a crew loses at most
+    /// one in each.
     fn can_lose_someone(&self, crew: u32) -> bool {
         self.loss.is_some()
             && !self.is_home(crew)
@@ -83,7 +84,7 @@ impl Sim {
 
     /// Whether the crew could lose somebody in the next fall if it is left where it is.
     pub(crate) fn is_in_danger(&self, crew: u32) -> bool {
-        let another_fall = self.clock.fall < self.rules.falls.count;
+        let another_fall = self.clock.fall < self.last_fall();
         self.can_lose_someone(crew) && self.clock.phase != Phase::Salvage
             || another_fall
                 && self.hurt_worst(crew).is_some()
@@ -172,13 +173,19 @@ impl Sim {
     }
 
     /// As the warning starts, a crew that says goodbye heads for shelter by itself. One that
-    /// carries another home goes there anyway.
+    /// fetches another crew or carries it home goes on, and so does the last one outside that the
+    /// audit needs, because only the player's own order may lose them that.
     pub(crate) fn grieving_crews_shelter(&mut self) {
         for index in 0..self.crews.len() {
             let crew = &self.crews[index];
             let (id, Point { x, y }) = (crew.id, crew.at);
-            let stays = matches!(crew.task, Task::Shelter | Task::Carry { .. });
-            let Some(death) = self.goodbye(id).filter(|_| crew.health > 0 && !stays) else {
+            let stays = crew.health == 0
+                || matches!(
+                    crew.task,
+                    Task::Shelter | Task::Fetch { .. } | Task::Carry { .. }
+                )
+                || self.audit_needs_outside(index);
+            let Some(death) = self.goodbye(id).filter(|_| !stays) else {
                 continue;
             };
             let person = self.deaths()[death].person;
@@ -289,6 +296,10 @@ impl Sim {
     /// The place comes before the price, as with buildings.
     fn may_remember(&self, tiles: Tiles) -> Result<(), RefusedReason> {
         self.may_stand(tiles)?;
+        // Paid for where no crew can walk, it could never be built.
+        if !self.is_way(self.pad.at, tiles.middle()) {
+            return Err(RefusedReason::NoWayThere);
+        }
         let price = self.rules.loss.as_ref().map_or(0, |all| all.memorial_metal);
         if self.salvage.metal < price {
             return Err(RefusedReason::NotEnoughMetal);
@@ -387,24 +398,27 @@ impl Sim {
                 return ensure(off, "loss without rules");
             }
         };
-        ensure(
-            going.all(|(id, target)| {
-                let mut memorials = loss.memorials.iter();
-                memorials.any(|one| one.id == id && one.tiles.map(Tiles::middle) == Some(target))
-            }),
-            "who builds which memorial",
-        )?;
         let mut falls: Vec<u32> = loss.deaths.iter().map(|death| death.fall).collect();
         ensure(falls.is_sorted(), "the order of the deaths")?;
         falls.dedup();
         let remembered = loss.memorials.iter().map(|memorial| memorial.fall);
         ensure(remembered.eq(falls), "which falls have a memorial")?;
+        let in_lists = |death: &Death| {
+            self.rules.people.as_ref().is_some_and(|rules| {
+                (1..=rules.given_names).contains(&death.given_name)
+                    && (1..=rules.family_names).contains(&death.family_name)
+            })
+        };
         for (index, death) in loss.deaths.iter().enumerate() {
             let twice = loss.deaths[..index]
                 .iter()
                 .any(|other| (other.crew, other.fall) == (death.crew, death.fall));
             ensure(
                 !twice
+                    && in_lists(death)
+                    // Whoever is hurt worst now was hurt in that fall or later, so that nobody
+                    // else dies in it.
+                    && (self.hurt_worst(death.crew)).is_none_or(|(_, fall)| fall >= death.fall)
                     // Nobody dies in the first fall, because nobody was hurt before it.
                     && (2..=self.clock.fall).contains(&death.fall)
                     && (!death.replaced || death.fall + 2 <= self.clock.fall)
@@ -435,6 +449,13 @@ impl Sim {
             )?;
             taken.push(tiles);
         }
-        Ok(())
+        // Only now is it known that every place is on the map.
+        ensure(
+            going.all(|(id, target)| {
+                let mut memorials = loss.memorials.iter();
+                memorials.any(|one| one.id == id && one.tiles.map(Tiles::middle) == Some(target))
+            }),
+            "who builds which memorial",
+        )
     }
 }

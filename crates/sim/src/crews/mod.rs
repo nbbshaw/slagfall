@@ -243,6 +243,10 @@ impl Sim {
         }
     }
 
+    pub(crate) fn is_way(&self, from: Point, to: Point) -> bool {
+        self.route(from, to).is_some()
+    }
+
     /// For when roads have changed. A crew on its way looks for a quick way from where it is now.
     /// If it is off the middle of a tile, that can cost it up to about half a second. Doing this
     /// every time keeps its route one that can be worked out again when the run is loaded.
