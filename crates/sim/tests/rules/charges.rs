@@ -503,6 +503,7 @@ fn a_hired_crew_carries_a_charge_like_any_other() {
     let mut hiring: HiringRules = serde_json::from_str(&hiring).unwrap();
     hiring.metal_cost = 1;
     hiring.rare_metal_cost = 0;
+    hiring.rare_metal_cost_before_carrying = 0;
     rules.hiring = Some(hiring);
     let mut sim = whole_line(rules);
     let events = give(&mut sim, Order::Hiring(HiringOrder::HireCrew));

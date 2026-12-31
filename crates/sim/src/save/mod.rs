@@ -23,8 +23,8 @@ use crate::sim::on_map;
 use crate::weather::Weather;
 use crate::{
     Rules, Sim, beacon, blueprints, buildings, carry, chains, charges, clock, crews, falls,
-    fetching, hiring, loss, machines, pad, people, power, questions, roads, salvage, scouting,
-    settled, shields, stages, trucks, upgrades, walls, waves, weather,
+    fetching, guns, hiring, loss, machines, pad, people, power, questions, roads, salvage,
+    scouting, settled, shields, stages, trucks, upgrades, walls, waves, weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -163,6 +163,7 @@ impl Sim {
             waves,
             loads,
             hiring,
+            guns,
             events: _,
         } = self;
         let mut out = Map::new();
@@ -262,6 +263,9 @@ impl Sim {
         if let Some(state) = waves {
             write(&mut out, "waves", waves::VERSION, &rules.waves, state);
         }
+        if let Some(state) = guns {
+            write(&mut out, "guns", guns::VERSION, &rules.guns, state);
+        }
         if let Some(rules) = &rules.weather {
             write(&mut out, "weather", weather::VERSION, rules, weather_state);
         }
@@ -359,6 +363,7 @@ impl Sim {
         let (charge_rules, charges) =
             read_if_there(&mut saved, "charges", charges::VERSION)?.unzip();
         let (wave_rules, waves) = read_if_there(&mut saved, "waves", waves::VERSION)?.unzip();
+        let (gun_rules, guns) = read_if_there(&mut saved, "guns", guns::VERSION)?.unzip();
         let (blueprint_rules, _) =
             read_if_there::<_, ()>(&mut saved, "blueprints", blueprints::VERSION)?.unzip();
         let (hiring_rules, hiring) = read_if_there(&mut saved, "hiring", hiring::VERSION)?.unzip();
@@ -394,6 +399,7 @@ impl Sim {
                 charges: charge_rules,
                 loss: loss_rules,
                 waves: wave_rules,
+                guns: gun_rules,
                 shapes,
                 blueprints: blueprint_rules,
                 hiring: hiring_rules,
@@ -428,6 +434,7 @@ impl Sim {
             waves,
             loads,
             hiring,
+            guns,
             events: Vec::new(),
         };
         sim.check_saved().map_err(LoadError::Damaged)?;
@@ -461,6 +468,7 @@ impl Sim {
         self.check_saved_power()?;
         self.check_saved_roads()?;
         self.check_saved_trucks()?;
+        self.check_saved_guns()?;
         self.check_saved_charges()?;
         self.check_saved_loads()?;
         self.check_saved_crews()?;
@@ -575,6 +583,7 @@ pub(crate) fn version_of(file: &str) -> u32 {
         "loss" => loss::VERSION,
         "hiring" => hiring::VERSION,
         "waves" => waves::VERSION,
+        "guns" => guns::VERSION,
         "shapes" => falls::VERSION,
         "charges" => charges::VERSION,
         "blueprints" => blueprints::VERSION,

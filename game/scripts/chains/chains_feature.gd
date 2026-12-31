@@ -65,7 +65,7 @@ func order_panel() -> Control:
 	return _panel
 
 
-func buttons() -> Array[Button]:
+func offers() -> Array[Button]:
 	return [_button]
 
 
@@ -100,7 +100,7 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	_snapshot = snapshot
 	_steps_per_second = steps_per_second
 	_button.visible = snapshot.outcome == null
-	_button.disabled = not _may_lay()
+	_button.disabled = not _may_lay() or snapshot.metal == 0
 	_show_belts()
 	_show_deposits()
 	_show_troubles()

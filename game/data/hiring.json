@@ -4,6 +4,8 @@
   "metal_cost_rise": 30,
   "rare_metal_cost": 30,
   "rare_metal_cost_rise": 15,
+  "rare_metal_cost_before_carrying": 45,
+  "rare_metal_cost_rise_before_carrying": 22,
   "rations_at_start": 4,
   "rations_each_calm": 0,
   "rations_per_crew": 1,

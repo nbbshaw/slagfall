@@ -45,6 +45,11 @@ impl Sim {
         (self.clock.fall >= carry.from_fall).then_some(carry)
     }
 
+    /// Whether metal has to be brought home now before it counts.
+    pub(crate) fn must_carry(&self) -> bool {
+        self.carry_rules().is_some()
+    }
+
     /// As a calm begins.
     pub(crate) fn start_carrying(&mut self) {
         if self

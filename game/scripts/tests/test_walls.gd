@@ -297,7 +297,7 @@ func _check_fit(when: String, whole: bool) -> void:
 	_check(panel.is_visible_in_tree(), "there is a panel: " + when)
 	if whole:
 		_check(scroll.size.y >= _control("OrderBar").get_combined_minimum_size().y, "nothing scrolls: %s, %s" % [when, _control("OrderBar").get_combined_minimum_size().y - scroll.size.y])
-	for part: Control in [panel.get_node("WordsPanel"), _control("RaiseWall"), _control("Walls"), _control("Cancel")]:
+	for part: Control in [panel.get_node("WordsPanel"), _control("RaiseWall"), _control("Build"), _control("Cancel")]:
 		scroll.ensure_control_visible(part)
 		await tree.process_frame
 		var rect := part.get_global_rect()

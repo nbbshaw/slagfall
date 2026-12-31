@@ -98,7 +98,7 @@ impl Sim {
             HiringOrder::KeepCrewsFed { on } => self.keep_fed(on),
             _ if !calm => return Err(RefusedReason::NotCalm),
             HiringOrder::HireCrew => {
-                let (metal, rare_metal) = price(rules, hiring);
+                let (metal, rare_metal) = self.price_of_next(rules, hiring);
                 pay(Some(metal))?;
                 if self.salvage.rare_metal < rare_metal {
                     return Err(RefusedReason::NotEnoughRareMetal);
@@ -286,10 +286,25 @@ impl Sim {
         self.say(EventKind::Hiring(event));
     }
 
+    /// What the next crew costs in metal and rare metal.
+    fn price_of_next(&self, rules: &HiringRules, hiring: &Hiring) -> (u32, u32) {
+        let hired = hiring.calms_without.len() as u32;
+        let after = |first: u32, rise: u32| hired.saturating_mul(rise).saturating_add(first);
+        let rare_metal = if self.must_carry() {
+            after(rules.rare_metal_cost, rules.rare_metal_cost_rise)
+        } else {
+            after(
+                rules.rare_metal_cost_before_carrying,
+                rules.rare_metal_cost_rise_before_carrying,
+            )
+        };
+        (after(rules.metal_cost, rules.metal_cost_rise), rare_metal)
+    }
+
     pub(crate) fn hiring_view(&self) -> Option<HiringView> {
         let (rules, hiring) = (self.rules.hiring.as_ref()?, self.hiring.as_ref()?);
         let hired = hiring.calms_without.len() as u32;
-        let (metal_cost, rare_metal_cost) = price(rules, hiring);
+        let (metal_cost, rare_metal_cost) = self.price_of_next(rules, hiring);
         Some(HiringView {
             metal_cost,
             rare_metal_cost,
@@ -317,14 +332,4 @@ impl Sim {
 /// What this many hired crews eat in one calm.
 fn eaten(rules: &HiringRules, crews: u32) -> u32 {
     crews.saturating_mul(rules.rations_per_crew)
-}
-
-/// What the next crew costs in metal and rare metal.
-fn price(rules: &HiringRules, hiring: &Hiring) -> (u32, u32) {
-    let hired = hiring.calms_without.len() as u32;
-    let after = |first: u32, rise: u32| hired.saturating_mul(rise).saturating_add(first);
-    (
-        after(rules.metal_cost, rules.metal_cost_rise),
-        after(rules.rare_metal_cost, rules.rare_metal_cost_rise),
-    )
 }

@@ -1,7 +1,7 @@
 {
   "seed": 1,
   "steps": 2200,
-  "checksum": "73833acff8221605",
+  "checksum": "776b200db8fdca0d",
   "rules": {
     "phases": {
       "calm_seconds": [
@@ -107,6 +107,8 @@
       "metal_cost_rise": 5,
       "rare_metal_cost": 0,
       "rare_metal_cost_rise": 0,
+      "rare_metal_cost_before_carrying": 0,
+      "rare_metal_cost_rise_before_carrying": 0,
       "rations_at_start": 0,
       "rations_each_calm": 1,
       "rations_per_crew": 1,

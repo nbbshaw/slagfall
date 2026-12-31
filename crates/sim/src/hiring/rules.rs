@@ -11,9 +11,13 @@ pub struct HiringRules {
     pub metal_cost: u32,
     /// Each crew after that costs this much more than the one before.
     pub metal_cost_rise: u32,
-    /// The same in rare metal.
+    /// The same in rare metal, once metal has to be carried home. That makes a crew bring in less.
     pub rare_metal_cost: u32,
     pub rare_metal_cost_rise: u32,
+    /// The same while metal counts as soon as it is gathered. Never lower, so that the price does
+    /// not rise when carrying starts.
+    pub rare_metal_cost_before_carrying: u32,
+    pub rare_metal_cost_rise_before_carrying: u32,
     pub rations_at_start: u32,
     /// These arrive as each calm begins, before anyone eats.
     pub rations_each_calm: u32,
@@ -36,6 +40,18 @@ impl HiringRules {
         in_range("metal_cost_rise", self.metal_cost_rise, 0, MOST)?;
         in_range("rare_metal_cost", self.rare_metal_cost, 0, MOST)?;
         in_range("rare_metal_cost_rise", self.rare_metal_cost_rise, 0, MOST)?;
+        in_range(
+            "rare_metal_cost_before_carrying",
+            self.rare_metal_cost_before_carrying,
+            self.rare_metal_cost,
+            MOST,
+        )?;
+        in_range(
+            "rare_metal_cost_rise_before_carrying",
+            self.rare_metal_cost_rise_before_carrying,
+            self.rare_metal_cost_rise,
+            MOST,
+        )?;
         in_range("rations_at_start", self.rations_at_start, 0, MOST)?;
         in_range("rations_each_calm", self.rations_each_calm, 0, MOST)?;
         in_range("rations_per_crew", self.rations_per_crew, 0, MOST)?;

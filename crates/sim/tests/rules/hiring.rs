@@ -29,6 +29,8 @@ fn hiring_with(change: impl Fn(&mut HiringRules), edit: impl Fn(&mut Rules)) -> 
         metal_cost_rise: 5,
         rare_metal_cost: 0,
         rare_metal_cost_rise: 0,
+        rare_metal_cost_before_carrying: 0,
+        rare_metal_cost_rise_before_carrying: 0,
         rations_at_start: 0,
         rations_each_calm: 0,
         rations_per_crew: 1,
@@ -147,7 +149,7 @@ fn hiring_and_food_must_be_paid_for_during_calm() {
     );
     assert_eq!(buy(&mut sim, 0), refused(RefusedReason::NotUnderstood));
 
-    let mut rare = hiring(|rules| rules.rare_metal_cost = 10_000);
+    let mut rare = hiring(|rules| rules.rare_metal_cost_before_carrying = 10_000);
     assert_eq!(hire(&mut rare), refused(RefusedReason::NotEnoughRareMetal));
 
     let mut late = hiring(|_| {});
@@ -162,7 +164,7 @@ fn hiring_and_food_must_be_paid_for_during_calm() {
 
 #[test]
 fn rare_metal_is_part_of_the_price() {
-    let mut sim = hiring(|rules| rules.rare_metal_cost = 1);
+    let mut sim = hiring(|rules| rules.rare_metal_cost_before_carrying = 1);
     // Only slag that has just come down holds any.
     let until_salvage = SALVAGE_AT - sim.step();
     run(&mut sim, until_salvage);
@@ -425,4 +427,30 @@ fn a_hired_crew_that_goes_to_rest_brings_its_load_home() {
     assert_eq!(now.crews[3].task, TaskKind::Shelter);
     assert_eq!(metal_of_hired(&sim), Some(0));
     assert_eq!(now.metal, before + load);
+}
+
+#[test]
+fn a_crew_costs_less_rare_metal_once_metal_has_to_be_carried_home() {
+    let price = |rules: &mut HiringRules| {
+        rules.rare_metal_cost = 30;
+        rules.rare_metal_cost_before_carrying = 45;
+    };
+    let carrying = |rules: &mut Rules| {
+        rules.carry = Some(CarryRules {
+            from_fall: 2,
+            load: 30,
+            loaded_speed_percent: 50,
+            truck_load: 90,
+        });
+    };
+    let cost = |sim: &Sim| sim.snapshot().hiring.unwrap().rare_metal_cost;
+    let mut sim = hiring_with(price, carrying);
+    assert_eq!(cost(&sim), 45);
+    next_calm(&mut sim);
+    assert_eq!(cost(&sim), 30);
+
+    // Without carrying it stays as it is.
+    let mut sim = hiring(price);
+    next_calm(&mut sim);
+    assert_eq!(cost(&sim), 45);
 }
