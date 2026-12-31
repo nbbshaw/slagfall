@@ -15,6 +15,7 @@ The game shows one screen at a time. `game/scenes/main.tscn` only switches betwe
 | Hints for new players | `game/scenes/hints/`, `game/scripts/hints/` |
 | The card for the audit, a bet offered during calm. Off with `game/data/questions.json`, and never in a player's first run | `game/scenes/questions/`, `game/scripts/questions/` |
 | Scouting: ground nobody has seen, and what is hidden there. Off in `game/data/scouting.json` | `game/scenes/scouting/`, `game/scripts/scouting/` |
+| Waves of enemies: the way they walk, the enemies and their hits. Off in `game/data/waves.json` | `game/scenes/waves/`, `game/scripts/waves/` |
 | Playing by keyboard, changing keys | `game/scenes/keys/`, `game/scripts/keys/` |
 | Words | `game/text/` |
 | Tests | `game/scripts/tests/` |
@@ -67,7 +68,7 @@ Here, controls use the normal focus mode "All", so that arrow keys and Tab reach
 
 ## The menu
 
-`Main.with_menu` decides whether the game starts on the menu, and whether More has buttons for the settings and the menu. It is on. Most tests start without it: see `starts_on_menu` in `screen_test.gd`. New run starts a run at once on a random map, unless a saved run would be lost: then the player presses Start, which asks first.
+`Main.with_menu` decides whether the game starts on the menu, and whether More has buttons for the settings and the menu. It is on. Most tests start without it: see `starts_on_menu` in `screen_test.gd`. New run starts a run at once on a random map. If a saved run would be lost, the menu asks first.
 
 A page that lies on top of a screen inherits `overlay_screen.tscn`, which has the title, the Back button, scrolling and Android's back button. Put its controls in `%Content`.
 

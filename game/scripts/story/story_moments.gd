@@ -6,6 +6,9 @@ extends RefCounted
 ## that a line can fill in. crates/sim/FORMATS.md lists the simulation's events.
 
 const TALLY := "tally"
+## Crews talk in one of these three ways. Crew 4 sounds like crew 1, and so on, because a
+## player can hire more crews than there are voices.
+const VOICES: Array[String] = ["flint", "ember", "rook"]
 const ORDERS: Dictionary[String, String] = {
 	"move": "ordered_move",
 	"gather": "ordered_gather",
@@ -92,6 +95,8 @@ func for_tally(event: Dictionary, crew_name: String) -> Array[Dictionary]:
 			_claims.append(_harm(event, {"crew": crew_name}))
 		"phase_started":
 			return _on_phase_started(event)
+		"carrying_started":
+			return [_moment(TALLY, event.type)]
 		"run_ended":
 			return [_moment(TALLY, "run_ended", {"outcome": event.outcome})]
 	return []
@@ -99,26 +104,27 @@ func for_tally(event: Dictionary, crew_name: String) -> Array[Dictionary]:
 
 ## What a crew may say now, about an order or about what happened to it.
 func for_crew(event: Dictionary, crew_name: String) -> Array[Dictionary]:
-	var speaker := crew_name.to_lower()
+	var speaker := VOICES[(int(event.crew) - 1) % VOICES.size()]
+	var blanks := {"crew": crew_name}
 	match event.type:
 		"crew_ordered":
 			if event.task in ORDERS:
-				return [_moment(speaker, ORDERS[event.task])]
+				return [_moment(speaker, ORDERS[event.task], {}, blanks)]
 		"crew_hurt":
 			var down: bool = event.health == 0
 			_down[event.crew] = down
 			_spoke_of_fall[event.crew] = true
-			return [_moment(speaker, "crew_hurt", {"down": "yes" if down else "no"})]
+			return [_moment(speaker, "crew_hurt", {"down": "yes" if down else "no"}, blanks)]
 		"crew_saved":
 			# The lines thank a shield, and one reply is enough for each fall.
 			if event.reason == "shield" and event.crew not in _spoke_of_fall:
 				_spoke_of_fall[event.crew] = true
-				return [_moment(speaker, "crew_saved")]
+				return [_moment(speaker, "crew_saved", {}, blanks)]
 		"crew_recovered":
 			# A crew that only had scratches also recovers, but it was never away.
 			if _down.get(event.crew, false):
 				_down.erase(event.crew)
-				return [_moment(speaker, "crew_recovered")]
+				return [_moment(speaker, "crew_recovered", {}, blanks)]
 	return []
 
 

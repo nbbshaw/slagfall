@@ -96,6 +96,13 @@ pub struct KindView {
     /// Whether it must stand on a deposit of them.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub on_deposit: bool,
+    /// How many shields one of them keeps working.
+    #[serde(skip_serializing_if = "is_none")]
+    pub powers: u32,
+}
+
+fn is_none(number: &u32) -> bool {
+    *number == 0
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

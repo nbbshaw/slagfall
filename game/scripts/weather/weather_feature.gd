@@ -1,23 +1,32 @@
 class_name WeatherFeature
 extends RegionFeature
 ## Weather: says what is coming, draws it, and shows how long each crew can stay out in it.
-## The rules are in crates/sim/src/weather. The only kind so far is acid fog.
+## The rules are in crates/sim/src/weather. The kinds so far are acid
+## fog and the cold snap.
 
 ## Warnings that come this close together, in seconds of the game, share one message.
 const TOGETHER := 2
+## How far a frost star reaches beside its pile. The star itself is 3 metres to the tip.
+const STAR_REACH := 0.7
+## Times in the list are rounded to this, so that they do not change all the time.
+const ROUND_TO := 5
 
 var _panel := WeatherPanel.new()
-## Null until this run has fog to draw.
-var _fog: AcidFog
-## Whether the fog was made for reduced motion, which it only looks at once.
+## Null until this run has weather to draw.
+var _ground: GroundWeather
+## Which kind that is.
+var _kind := ""
+## A frost star around each pile of slag that the cold cracked, by the pile's id.
+var _cracked: Dictionary[int, MeshInstance3D] = {}
+## Whether it was made for reduced motion, which it only looks at once.
 var _made_reduced := false
 var _was_here := false
 ## Whether this run has told of weather. From then on this is on, to clear up after it.
 var _seen := false
-var _outside: Dictionary[int, CrewInFog] = {}
+## How many more seconds each crew out in the fog can stay there.
+var _outside: Dictionary[int, int] = {}
 var _names: Dictionary[int, String] = {}
 var _steps_per_second := 1
-var _part_step := 0.0
 ## What the last fall's fog did, by the names of the crews.
 var _hurt: Array[String] = []
 var _downed: Array[String] = []
@@ -48,10 +57,9 @@ func is_on(snapshot: Dictionary) -> bool:
 
 func clear() -> void:
 	_panel.hide()
-	_drop_fog()
-	for crew: CrewInFog in _outside.values():
-		crew.queue_free()
+	_drop_ground()
 	_outside.clear()
+	_show_cracked([])
 	_seen = false
 	_hurt.clear()
 	_downed.clear()
@@ -70,17 +78,9 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 		_names[crew.id] = crew.name
 	var weather: Dictionary = snapshot.get("weather", {})
 	_panel.show_weather(weather)
-	_show_fog(snapshot, weather)
+	_show_ground(snapshot, weather)
 	_show_crews(snapshot, weather)
-
-
-func draw(part_step: float) -> void:
-	# In a pause nothing moves, and moving it anyway would cost battery.
-	if part_step == _part_step:
-		return
-	_part_step = part_step
-	for crew: CrewInFog in _outside.values():
-		crew.draw(part_step)
+	_show_cracked(snapshot.piles)
 
 
 func show_event(event: Dictionary) -> void:
@@ -109,22 +109,18 @@ func words_at(kind: String, at: Vector2i) -> String:
 	if weather.is_empty():
 		return ""
 	if kind == "pad":
-		return "\n".join([_panel.words(weather)] + _outside.values().map(func(crew: CrewInFog) -> String:
-			return tr("weather.acid_fog.crew").format({"crew": _names[crew.id], "seconds": crew.rounded_seconds()})))
-	if not weather.is_here:
+		return "\n".join([_panel.words(weather)] + _outside.keys().map(func(crew: int) -> String:
+			return tr("weather.acid_fog.crew").format({"crew": _names[crew], "seconds": _rounded(_outside[crew])})))
+	if not weather.is_here or weather.kind != "acid_fog":
 		return ""
 	return tr("weather.acid_fog.place_covered" if is_covered(sim.snapshot(), at) else "weather.acid_fog.place")
 
 
-## The shortest time first, because that crew matters most.
-func labels() -> Array[MapLabel]:
-	var crews := _outside.values()
-	crews.sort_custom(func(a: CrewInFog, b: CrewInFog) -> bool:
-		return a.seconds < b.seconds if a.seconds != b.seconds else a.id < b.id)
-	var found: Array[MapLabel] = []
-	for crew: CrewInFog in crews:
-		found.append(crew.label)
-	return found
+func crew_notes() -> Dictionary[int, String]:
+	var notes: Dictionary[int, String] = {}
+	for crew in _outside:
+		notes[crew] = tr("weather.acid_fog.seconds").format({"seconds": _outside[crew]})
+	return notes
 
 
 func report(_whole_run: bool) -> String:
@@ -146,36 +142,48 @@ static func _works(shield: Dictionary, snapshot: Dictionary) -> bool:
 	return shield.health > 0 and shield.ready_at_step <= snapshot.step
 
 
-func _show_fog(snapshot: Dictionary, weather: Dictionary) -> void:
+func _show_ground(snapshot: Dictionary, weather: Dictionary) -> void:
 	if weather.is_empty():
-		if _fog != null and _was_here:
-			_fog.leave()
+		if _ground != null and _was_here:
+			_ground.leave()
 		_was_here = false
 		return
-	var is_new := _fog == null or _made_reduced != Motion.reduced
+	var is_new: bool = _ground == null or _kind != weather.kind or _made_reduced != Motion.reduced
 	if is_new:
-		_drop_fog()
-		_fog = _new_fog(snapshot)
-		add_child(_fog)
-	_fog.set_clear(_clear_circles(snapshot))
+		_drop_ground()
+		_ground = _new_ground(weather.kind, snapshot)
+		add_child(_ground)
+	if _ground is AcidFog:
+		(_ground as AcidFog).set_clear(_clear_circles(snapshot))
+	_ground.keep_off(_blasts(snapshot))
 	if weather.is_here and (is_new or not _was_here):
-		_fog.arrive()
-	elif not weather.is_here and (is_new or not _fog.visible):
-		_fog.forecast()
+		_ground.arrive()
+	elif not weather.is_here and (is_new or not _ground.visible):
+		_ground.forecast()
 	_was_here = weather.is_here
 
 
-func _new_fog(snapshot: Dictionary) -> AcidFog:
+func _new_ground(kind: String, snapshot: Dictionary) -> GroundWeather:
+	_kind = kind
 	_made_reduced = Motion.reduced
 	var size: Vector2 = Vector2.ONE * snapshot.map_size / Ground.UNITS_PER_METRE
-	return AcidFog.new(size, Ground.land.height_at if Ground.land != null else Callable())
+	var height_at := Ground.land.height_at if Ground.land != null else Callable()
+	return ColdSnap.new(size, height_at) if kind == "cold_snap" else AcidFog.new(size, height_at)
 
 
-func _drop_fog() -> void:
-	if _fog != null:
-		_fog.queue_free()
-		_fog = null
+func _drop_ground() -> void:
+	if _ground != null:
+		_ground.queue_free()
+		_ground = null
 	_was_here = false
+
+
+## The dashed outlines on the map, which must not get lost among the marks.
+func _blasts(snapshot: Dictionary) -> Array[Vector3]:
+	var circles: Array[Vector3] = []
+	for zone: Dictionary in snapshot.zones:
+		circles.append(Vector3(zone.x, zone.y, zone.radius + zone.blast_radius) / Ground.UNITS_PER_METRE)
+	return circles
 
 
 ## The shelter comes first, because only the first few circles are drawn.
@@ -191,21 +199,47 @@ func _circle(thing: Dictionary) -> Vector3:
 	return Vector3(thing.x, thing.y, thing.radius) / Ground.UNITS_PER_METRE
 
 
-func _show_crews(snapshot: Dictionary, weather: Dictionary) -> void:
-	var out: Array[int] = []
-	for crew: Dictionary in snapshot.crews if weather.get("is_here", false) else []:
-		if (crew.health == 0 or CrewShape.is_sheltered(crew) or is_covered(snapshot, Vector2i(crew.x, crew.y))):
+## They outlast the cold, because the slag stays quick to gather.
+func _show_cracked(piles: Array) -> void:
+	var gone := _cracked.duplicate()
+	for pile: Dictionary in piles:
+		if not pile.get("cracked", false):
 			continue
-		out.append(crew.id)
-		if crew.id not in _outside:
-			_outside[crew.id] = CrewInFog.new(crew)
-			add_child(_outside[crew.id])
-		_outside[crew.id].update(crew, snapshot.step, ceili(float(crew.health) / weather.crew_damage_per_second))
-		_outside[crew.id].draw(_part_step)
-	for id: int in _outside.keys():
-		if id not in out:
-			_outside[id].queue_free()
-			_outside.erase(id)
+		gone.erase(pile.id)
+		if pile.id not in _cracked:
+			_cracked[pile.id] = _new_star(pile)
+			add_child(_cracked[pile.id])
+	for id: int in gone:
+		_cracked[id].queue_free()
+		_cracked.erase(id)
+
+
+func _new_star(pile: Dictionary) -> MeshInstance3D:
+	var star := MeshInstance3D.new()
+	star.mesh = ColdSnap.star()
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Palette.shown(Palette.FROST)
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	star.material_override = material
+	star.position = Ground.to_world(pile.x, pile.y) + Vector3.UP * GroundWeather.HEIGHT
+	star.scale = Vector3.ONE * SlagEffects.lump_radius(pile.size) * STAR_REACH
+	return star
+
+
+func _show_crews(snapshot: Dictionary, weather: Dictionary) -> void:
+	_outside.clear()
+	if not weather.get("is_here", false) or weather.kind != "acid_fog":
+		return
+	for crew: Dictionary in snapshot.crews:
+		if (crew.health > 0 and not CrewShape.is_sheltered(crew)
+				and not is_covered(snapshot, Vector2i(crew.x, crew.y))):
+			_outside[crew.id] = ceili(float(crew.health) / weather.crew_damage_per_second)
+
+
+## Never more than is left, apart from the last few seconds.
+static func _rounded(seconds: int) -> int:
+	return maxi(seconds / ROUND_TO * ROUND_TO, ROUND_TO)
 
 
 func _name_of(crew: int) -> String:

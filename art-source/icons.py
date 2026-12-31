@@ -15,6 +15,7 @@ Show icons at 24 layout units or larger. Below that the puffs of smoke cannot be
 counted, and they are what tells the steps of heat apart without colour.
 """
 
+import math
 import re
 from pathlib import Path
 
@@ -35,6 +36,29 @@ def slag(glow: str, puffs: int) -> Shapes:
         ("HULL_DARK", "M3 27v-5l5-5 8-2 8 2 5 5v5l-3 2H6z"),
         (glow, "M3 22l5-5 8-2 8 2 5 5-6 1-3 4-4-3-5 2-3-3z"),
     ]
+
+
+def frost() -> Shapes:
+    """A star with six arms, each with two short branches, as on the ground."""
+    strokes = []
+    for arm in range(6):
+        way = math.tau * arm / 6 + math.tau / 12
+        strokes.append(stroke(16, 16, way, 13.5, 2.6))
+        fork = (16 + 7.5 * math.cos(way), 16 + 7.5 * math.sin(way))
+        strokes += [stroke(*fork, way + side * math.tau / 6, 5, 2.2) for side in (-1, 1)]
+    return [("FROST", path) for path in strokes]
+
+
+def stroke(x: float, y: float, way: float, length: float, thick: float) -> str:
+    along = (math.cos(way) * length, math.sin(way) * length)
+    side = (-math.sin(way) * thick / 2, math.cos(way) * thick / 2)
+    corners = [
+        (x + side[0], y + side[1]),
+        (x + along[0] + side[0], y + along[1] + side[1]),
+        (x + along[0] - side[0], y + along[1] - side[1]),
+        (x - side[0], y - side[1]),
+    ]
+    return "M" + " ".join(f"{a:.1f} {b:.1f}" for a, b in corners) + "z"
 
 
 # Shapes run from back to front.
@@ -67,6 +91,7 @@ ICONS: dict[str, Shapes] = {
         ("FOG", "M5 14q4-3 8 0t8 0a2 2 0 0 1 0 4q-4 3-8 0t-8 0a2 2 0 0 1 0-4z"),
         ("FOG", "M10 22q4-3 8 0t8 0a2 2 0 0 1 0 4q-4 3-8 0t-8 0a2 2 0 0 1 0-4z"),
     ],
+    "cold_snap": frost(),
     # The number is the simulation's heat, as in the slag models.
     "slag_heat_0": slag("SLAG_COLD", 0),
     "slag_heat_1": slag("SLAG_DULL", 1),

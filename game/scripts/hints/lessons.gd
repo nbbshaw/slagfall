@@ -7,10 +7,11 @@ const SHELTER := "shelter"
 const HOT_SLAG := "hot_slag"
 const REPAIR := "repair"
 const MOVE_SHIELD := "move_shield"
+const BEACON := "beacon"
 const NEW_SHIELD := "new_shield"
 const TREAT := "treat"
 const SPEED := "speed"
-const ALL: Array[String] = [GATHER, SHELTER, HOT_SLAG, REPAIR, MOVE_SHIELD, NEW_SHIELD, TREAT, SPEED]
+const ALL: Array[String] = [GATHER, SHELTER, HOT_SLAG, REPAIR, MOVE_SHIELD, BEACON, NEW_SHIELD, TREAT, SPEED]
 
 const SECTION := "lessons"
 

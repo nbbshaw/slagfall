@@ -16,6 +16,7 @@ const SILENT: Array[String] = [
 	"crew_put_down",  # It comes with "crew_ordered" or "crew_hurt", which are heard.
 	"crew_seeks_shelter",  # Comes with crew_finished, which has its own sound.
 	"beacon_destroyed",  # The slag that destroys it lands in the same moment, and is heard.
+	"shelter_alone_set",  # The switch in the settings shows it.
 	"person_hurt",  # It comes with "crew_hurt", which is heard, or with "fog_hurt_crew".
 	"fog_hurt_crew",  # Comes every second. A loop will cover it before weather is switched on.
 	"site_worked",  # Comes every second. The crew's work is a loop in place_sound.gd.
@@ -168,6 +169,10 @@ static func sound_for(event: Dictionary) -> String:
 			return "rare_metal_gathered" if event.rare_metal > 0 else "metal_gathered"
 		"phase_started":
 			return event.phase + "_started" if event.phase in PHASES else ""
+		"stage_started":
+			return "calm_started"
+		"proving_fall_called":
+			return "fall_started"
 		"run_ended":
 			return "pad_lost" if event.outcome == "pad_lost" else "run_survived"
 		"crew_ordered", "crew_finished", "crew_recovered", "crew_awaits_treatment", "shield_placed", \
@@ -177,7 +182,8 @@ static func sound_for(event: Dictionary) -> String:
 		"belt_laid", "belt_ready", "belt_cut", "belt_mended", "belt_removed", \
 		"weather_forecast", "weather_started", "weather_ended", "fog_endangers_crew", \
 		"question_asked", "question_answered", "audit_passed", "audit_failed", \
-		"road_laid", "road_repaired", "site_half_turned", "site_turned", "deposit_empty":
+		"road_laid", "road_repaired", "site_half_turned", "site_turned", "deposit_empty", \
+		"power_short", "power_back":
 			return event.type
 	return ""
 

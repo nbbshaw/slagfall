@@ -341,6 +341,30 @@ fn a_crew_that_finishes_waits_where_it_is_in_calm_or_with_the_rule_off() {
 }
 
 #[test]
+fn the_player_decides_whether_crews_shelter_by_themselves() {
+    for rule in [false, true] {
+        for on in [false, true] {
+            let mut rules = rules();
+            rules.crews.shelter_after_work = rule;
+            rules.crews.speed_per_second = MAP_SIZE;
+            rules.salvage.old_pile_metal = 1;
+            let mut sim = sim_with(1, rules);
+            let events = give(&mut sim, Order::SetShelterAlone { on });
+            assert_eq!(events, [EventKind::ShelterAloneSet { on }]);
+            run(&mut sim, WARNING_AT);
+            give(&mut sim, Order::Gather { crew: 1, pile: 1 });
+            run(&mut sim, 2 * STEPS_PER_SECOND + 10);
+            let task = if on {
+                TaskKind::Shelter
+            } else {
+                TaskKind::Idle
+            };
+            assert_eq!(sim.snapshot().crews[0].task, task, "{rule} {on}");
+        }
+    }
+}
+
+#[test]
 fn a_crew_still_walking_to_shelter_can_be_hurt() {
     let mut rules = rules_where_slag_hits_everything();
     rules.shields.start.clear();

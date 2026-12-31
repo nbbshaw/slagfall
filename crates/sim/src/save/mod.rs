@@ -21,7 +21,7 @@ use crate::sim::on_map;
 use crate::weather::Weather;
 use crate::{
     Rules, Sim, beacon, buildings, chains, clock, crews, falls, fetching, machines, pad, people,
-    questions, roads, salvage, scouting, shields, weather,
+    power, questions, roads, salvage, scouting, settled, shields, stages, weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -111,9 +111,11 @@ impl Sim {
             pad,
             shields,
             crews,
+            shelter_alone,
             zones,
             salvage,
             scouting,
+            stages,
             buildings,
             machines,
             people,
@@ -122,6 +124,7 @@ impl Sim {
             weather: weather_state,
             chains,
             questions,
+            power,
             roads,
             events: _,
         } = self;
@@ -142,6 +145,9 @@ impl Sim {
             shields,
         );
         write(&mut out, "crews", crews::VERSION, &rules.crews, crews);
+        if shelter_alone.is_some() {
+            write(&mut out, "shelter_alone", VERSION, &(), shelter_alone);
+        }
         write(&mut out, "falls", falls::VERSION, &rules.falls, zones);
         write(
             &mut out,
@@ -158,6 +164,9 @@ impl Sim {
                 &rules.scouting,
                 state,
             );
+        }
+        if let Some(state) = stages {
+            write(&mut out, "stages", stages::VERSION, &rules.stages, state);
         }
         if buildings.is_some() {
             write(
@@ -207,8 +216,15 @@ impl Sim {
         if let Some(state) = chains {
             write(&mut out, "chains", chains::VERSION, &rules.chains, state);
         }
+        if let Some(state) = power {
+            write(&mut out, "power", power::VERSION, &rules.power, state);
+        }
         if let Some(state) = roads {
             write(&mut out, "roads", roads::VERSION, &rules.roads, state);
+        }
+        // Only the rules: a settled region has no part in the run that won it.
+        if let Some(rules) = &rules.settled {
+            write(&mut out, "settled", settled::VERSION, rules, &());
         }
         with_header(&Value::Object(out).to_string(), build)
     }
@@ -231,10 +247,12 @@ impl Sim {
         let (pad_rules, pad) = read(&mut saved, "pad", pad::VERSION)?;
         let (shield_rules, shields) = read(&mut saved, "shields", shields::VERSION)?;
         let (crew_rules, crews) = read(&mut saved, "crews", crews::VERSION)?;
+        let shelter_alone = read_if_there::<(), _>(&mut saved, "shelter_alone", VERSION)?;
         let (fall_rules, zones) = read(&mut saved, "falls", falls::VERSION)?;
         let (salvage_rules, salvage) = read(&mut saved, "salvage", salvage::VERSION)?;
         let (scouting_rules, scouting) =
             read_if_there(&mut saved, "scouting", scouting::VERSION)?.unzip();
+        let (stage_rules, stages) = read_if_there(&mut saved, "stages", stages::VERSION)?.unzip();
         let (building_rules, buildings) = if saved.contains_key("buildings") {
             read(&mut saved, "buildings", buildings::VERSION)?
         } else {
@@ -258,7 +276,10 @@ impl Sim {
             (None, Weather::default())
         };
         let (chain_rules, chains) = read_if_there(&mut saved, "chains", chains::VERSION)?.unzip();
+        let (power_rules, power) = read_if_there(&mut saved, "power", power::VERSION)?.unzip();
         let (road_rules, roads) = read_if_there(&mut saved, "roads", roads::VERSION)?.unzip();
+        let (settled_rules, _) =
+            read_if_there::<_, ()>(&mut saved, "settled", settled::VERSION)?.unzip();
         if let Some(name) = saved.keys().next() {
             let why = format!("this version does not know {name}");
             return Err(LoadError::OtherVersion(why));
@@ -278,6 +299,7 @@ impl Sim {
                 crews: crew_rules,
                 salvage: salvage_rules,
                 scouting: scouting_rules,
+                stages: stage_rules,
                 buildings: building_rules,
                 machines: machine_rules,
                 people: people_rules,
@@ -286,7 +308,9 @@ impl Sim {
                 weather: weather_rules,
                 chains: chain_rules,
                 questions: question_rules,
+                power: power_rules,
                 roads: road_rules,
+                settled: settled_rules,
             },
             region,
             region_checksum: core.region_checksum,
@@ -295,9 +319,11 @@ impl Sim {
             pad,
             shields,
             crews,
+            shelter_alone: shelter_alone.map(|((), on)| on),
             zones,
             salvage,
             scouting,
+            stages,
             buildings,
             machines,
             people,
@@ -306,6 +332,7 @@ impl Sim {
             weather,
             chains,
             questions,
+            power,
             roads,
             events: Vec::new(),
         };
@@ -331,11 +358,13 @@ impl Sim {
         self.check_saved_chains()?;
         self.check_saved_machines()?;
         self.check_saved_questions()?;
+        self.check_saved_power()?;
         self.check_saved_roads()?;
         self.check_saved_crews()?;
         self.check_saved_people()?;
         self.check_saved_fetching()?;
         self.check_saved_beacon()?;
+        self.check_saved_stages()?;
         self.check_saved_weather()
     }
 }

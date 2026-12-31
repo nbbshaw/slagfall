@@ -13,6 +13,8 @@ var command := {}
 var refusal := ""
 ## What each saved run holds, by path. A text stands for a file that cannot be opened.
 static var saved := {}
+## The step on which the phase ends, or 0 for long after the present step.
+var phase_ends := 0
 var state := {
 	"map_size": 16384, "phase": "calm", "fall": 1, "last_fall": 6, "outcome": null,
 	"metal": 40, "rare_metal": 5, "shield_metal_cost": 60, "shield_rare_metal_cost": 30,
@@ -104,7 +106,7 @@ func send(sent: Dictionary) -> Array:
 
 
 func snapshot() -> Dictionary:
-	return state.merged({"seed": str(run_seed), "step": steps, "phase_ends_at_step": steps + 1450})
+	return state.merged({"seed": str(run_seed), "step": steps, "phase_ends_at_step": phase_ends if phase_ends > 0 else steps + 1450})
 
 
 func step() -> int:

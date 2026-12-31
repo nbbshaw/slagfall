@@ -412,6 +412,60 @@ fn roads_lie_only_on_seen_ground() {
     assert_eq!(answer, refused(RefusedReason::NotSeen));
 }
 
+/// `road_cut` would tell where slag came down, so what counts is every place in the zone.
+#[test]
+fn a_zone_is_shown_if_slag_anywhere_in_it_could_cut_a_road() {
+    let mut told = 0;
+    for seed in 0..100 {
+        let mut rules = with_roads(hiding_rules());
+        rules.roads.as_mut().unwrap().metal_per_tile = 1;
+        rules.roads.as_mut().unwrap().cut_radius_per_size = 512;
+        rules.falls.blast_radius_per_size = 0;
+        // Many zones at the edge of what is seen.
+        rules.falls.first_zones = 20;
+        rules.falls.first_slag = 40;
+        rules.falls.near_pad_percent = 100;
+        rules.falls.near_pad_distance = 5000;
+        let falls = rules.falls.clone();
+        let mut all_seen = rules.clone();
+        all_seen.scouting = None;
+        let (mut sim, mut open) = (sim_with(seed, rules), sim_with(seed, all_seen));
+        let Some(pile) = sim.snapshot().piles.first().map(|pile| pile.id) else {
+            continue;
+        };
+        give(&mut sim, Order::Gather { crew: 1, pile });
+        run(&mut sim, WARNING_AT);
+        run(&mut open, WARNING_AT);
+        let seen = sim.seen();
+        for zone in hidden_zones(&open, &sim) {
+            let size = (zone.likely_size + 1).min(falls.largest_size) as i32;
+            let away = |&(x, y): &(i32, i32)| {
+                let (dx, dy) = (i64::from(x - zone.x), i64::from(y - zone.y));
+                (dx * dx + dy * dy).isqrt() as i32
+            };
+            let middles = (0..64 * 64).filter(|&tile| seen[tile as usize] == 1);
+            let middles = middles.map(|tile| (tile % 64 * 256 + 128, tile / 64 * 256 + 128));
+            let closest = middles.min_by_key(away).unwrap();
+            // Only slag that lands on this side of the zone could reach so far.
+            let reach = size * 512;
+            if !(reach + 256..reach + falls.zone_radius).contains(&away(&closest)) {
+                continue;
+            }
+            let hidden = !sim.snapshot().zones.contains(&zone);
+            let events = give(&mut sim, lay(8_320, 8_320, closest.0, closest.1));
+            let laid = matches!(events[0], EventKind::Roads(RoadEvent::RoadLaid { .. }));
+            if laid && hidden {
+                assert!(
+                    events.contains(&EventKind::ZoneForecast(zone)),
+                    "seed {seed}"
+                );
+                told += 1;
+            }
+        }
+    }
+    assert!(told > 0);
+}
+
 #[test]
 fn a_zone_that_could_cut_a_road_is_shown_at_once() {
     let mut rules = with_roads(hiding_rules());

@@ -108,14 +108,15 @@ func _zone(zone: Dictionary, snapshot: Dictionary) -> String:
 
 
 func _pile(pile: Dictionary, snapshot: Dictionary, steps_per_second: int) -> String:
+	var cracked := " " + tr("weather.cold_snap.cracked") if pile.get("cracked", false) else ""
 	if pile.rare_metal == 0:
-		return tr("accessibility.pile.plain").format({"metal": pile.metal})
+		return tr("accessibility.pile.plain").format({"metal": pile.metal}) + cracked
 	var cools: bool = pile.cools_at_step != null and pile.rare_metal_after_cooling < pile.rare_metal
 	var words := {"metal": pile.metal, "rare": pile.rare_metal}
 	if cools:
 		words["rare_later"] = pile.rare_metal_after_cooling
 		words["seconds"] = seconds(pile.cools_at_step - snapshot.step, steps_per_second)
-	return tr("accessibility.pile.%s.%d" % ["cooling" if cools else "steady", clampi(pile.heat, 0, 3)]).format(words)
+	return tr("accessibility.pile.%s.%d" % ["cooling" if cools else "steady", clampi(pile.heat, 0, 3)]).format(words) + cracked
 
 
 ## Says when the forecast slag could do harm here. crates/sim/FORMATS.md says how far it reaches.

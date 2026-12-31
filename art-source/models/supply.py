@@ -140,7 +140,7 @@ def bridge(m: Model) -> None:
     """The belt that humps over another one, on a pier at each side."""
     top = RAIL + 0.03
     path = [((x, 0, z), (1, 0)) for x, z in ((-EDGE, 0), (-top, BRIDGE), (top, BRIDGE), (EDGE, 0))]
-    sweep(m, path, RAILS, ["RUST", *RAIL_PAINT[1:-1], "RUST"], first="HULL_DARK", last="HULL_DARK")
+    sweep(m, path, RAILS, ["PAINT", *RAIL_PAINT[1:-1], "PAINT"], first="HULL_DARK", last="HULL_DARK")
     # The bridge stands on a pier at each side of the low belt.
     for side in (-1, 1):
         m.slab([(side * EDGE, -1.65), (side * EDGE, 0.31), (side * top, 0.31 + BRIDGE), (side * top, -1.65)],
@@ -152,7 +152,7 @@ def belt_crossing() -> Model:
     """Two belts that do not mix. The low one runs from the back to the front, and the other one humps over it
     from right to left (-X to +X).
 
-    Its shape is the hump with rust-coloured sides. One version is enough: turned round, it serves every pair of ways, if the game
+    Its shape is the hump with painted sides. One version is enough: turned round, it serves every pair of ways, if the game
     may choose which belt goes over.
     """
     m = Model("belt_crossing", "supply", 180, sharp=True)
@@ -169,7 +169,7 @@ def belt_end() -> Model:
     sweep(m, ahead((EDGE, 0), (-0.7, 0)), RAILS, RAIL_PAINT, first="HULL_DARK", last="HULL_DARK")
     arrow(m, (0, 1, 0), (0, -1))
     foot(m, 0, 1)
-    m.drum(0.3, 2.3, (0, -0.72, 0.5), "RUST", sides=6, axis="x")
+    m.drum(0.3, 2.3, (0, -0.72, 0.5), "PAINT", sides=6, axis="x")
     m.slab([(-EDGE, -1.65), (-EDGE, 0.2), (-0.7, 0.5), (-0.7, -1.65)], 2.1, (0, 0, 0), "HULL_DARK", top="ASH_DARK")
     for side in (-1, 1):
         m.slab([(-EDGE, -1.65), (-EDGE, 0.75), (-1.5, 1.25), (0.1, 1.25), (0.1, -1.65)], 0.5, (side * 1.42, 0, 0), "HULL")
@@ -185,7 +185,7 @@ def belt_broken() -> Model:
     sweep(m, front, RAILS, RAIL_PAINT, first="HULL_DARK", last="HULL_DARK")
     # A rail torn off, and a lump of the bed.
     m.box((0.3, 1.7, 0.3), (1.6, -0.1, 0.0), "HULL", turn=-22)
-    m.rubble([(-1.35, 0.25, 0.9)], "RUST")
+    m.rubble([(-1.35, 0.25, 0.9)], "PAINT")
     return m
 
 
@@ -196,7 +196,7 @@ def corner_broken(name: str, side: int) -> Model:
     for path in (back, front):
         sweep(m, path, RAILS, RAIL_PAINT, first="HULL_DARK", last="HULL_DARK")
     m.box((0.3, 1.5, 0.3), (-side * 0.75, -0.35, 0.0), "HULL", turn=side * 50)
-    m.rubble([(side * 0.45, -0.75, 0.9)], "RUST")
+    m.rubble([(side * 0.45, -0.75, 0.9)], "PAINT")
     return m
 
 
@@ -217,7 +217,7 @@ def belt_crossing_low_broken() -> Model:
     sweep(m, [((0, EDGE, 0), (0, -1)), ((0.1, 1.2, -0.75), (0.2, -1))], RAILS, RAIL_PAINT, first="HULL_DARK", last="HULL_DARK")
     sweep(m, [((-0.1, -1.2, -0.75), (0.2, -1)), ((0, -EDGE, 0), (0, -1))], RAILS, RAIL_PAINT, first="HULL_DARK", last="HULL_DARK")
     m.box((0.3, 1.5, 0.3), (0.5, -1.5, 0.15), "HULL", turn=62)
-    m.rubble([(-0.5, 1.5, 0.9), (-0.6, -1.5, 0.8)], "RUST", z=0.1)
+    m.rubble([(-0.5, 1.5, 0.9), (-0.6, -1.5, 0.8)], "PAINT", z=0.1)
     return m
 
 
@@ -225,21 +225,21 @@ def belt_crossing_high_broken() -> Model:
     """A crossing whose bridge is cut: two torn ramps end in the air, and the low belt runs on between them."""
     m = Model("belt_crossing_high_broken", "supply", 180, sharp=True)
     sweep(m, ahead((EDGE, 0), (-EDGE, 0)), RAILS, RAIL_PAINT, first="HULL_DARK", last="HULL_DARK")
-    paint = ["RUST", *RAIL_PAINT[1:-1], "RUST"]
+    paint = ["PAINT", *RAIL_PAINT[1:-1], "PAINT"]
     sweep(m, [((-EDGE, 0, 0), (1, 0)), ((-1.35, 0, 0.95), (1, 0.25))], RAILS, paint, first="HULL_DARK", last="ASH_DARK")
     sweep(m, [((1.45, 0, 0.8), (1, -0.25)), ((EDGE, 0, 0), (1, 0))], RAILS, paint, first="ASH_DARK", last="HULL_DARK")
     for side in (-1, 1):
         m.slab([(side * EDGE, -1.65), (side * EDGE, 0.31), (side * 1.45, 1.1), (side * 1.45, -1.65)], 1.9, (0, 0, 0), "HULL_DARK", along="y")
     for y in (1.2, -1.1):
         arrow(m, (0, y, 0), (0, -1), size=0.8)
-    m.rubble([(1.6, 1.5, 0.8), (-1.6, -1.5, 0.7)], "RUST")
+    m.rubble([(1.6, 1.5, 0.8), (-1.6, -1.5, 0.7)], "PAINT")
     return m
 
 
 def collar(m: Model, y: float) -> None:
     """A joint of the pipe. In a row, they make a dotted line that no belt has."""
-    sweep(m, ahead((y + 0.3, 0), (y - 0.3, 0)), [(0.55, 0.1), (0.36, 0.62), (-0.36, 0.62), (-0.55, 0.1)], "RUST",
-          first="RUST", last="RUST")
+    sweep(m, ahead((y + 0.3, 0), (y - 0.3, 0)), [(0.55, 0.1), (0.36, 0.62), (-0.36, 0.62), (-0.55, 0.1)], "PAINT",
+          first="PAINT", last="PAINT")
 
 
 def pipe_straight() -> Model:
@@ -266,7 +266,7 @@ def pipe_crossing() -> Model:
         ground = [((side * EDGE, 0, 0), way), ((side * BANK, 0, 0), way)]
         sweep(m, ground, [TRENCH[0], TRENCH[1], TRENCH[-2], TRENCH[-1]], "ASH_DARK", first="ASH_DARK")
         sweep(m, [((side * EDGE, 0, 0), way), ((side * 1.35, 0, 0), way), ((side * 0.8, 0, -0.4), way)], PIPE, "HULL", first="HULL")
-    m.box((1.15, 1.7, 0.62), (0, 0, 0.1), "RUST", narrow=(0.65, 0.8))
+    m.box((1.15, 1.7, 0.62), (0, 0, 0.1), "PAINT", narrow=(0.65, 0.8))
     return m
 
 
@@ -276,9 +276,9 @@ def pipe_end() -> Model:
     sweep(m, ahead((EDGE, 0), (0.9, 0)), TRENCH, TRENCH_PAINT, first="ASH_DARK")
     m.box((1.9, 1.9, 1.6), (0, 0.2, -1.0), "HULL_DARK")
     m.tube([(0, 0.2, 0.5), (0, 0.2, 1.3), (0, -1.7, 1.3)], 0.4, "HULL")
-    m.drum(0.58, 0.4, (0, -EDGE + 0.2, 1.3), "RUST", axis="y", sides=5)
+    m.drum(0.58, 0.4, (0, -EDGE + 0.2, 1.3), "PAINT", axis="y", sides=5)
     m.drum(0.9, 0.16, (0, 0.2, 2.1), "HULL", sides=7)
-    m.drum(0.35, 0.8, (0, 0.2, 1.6), "RUST", sides=4)
+    m.drum(0.35, 0.8, (0, 0.2, 1.6), "PAINT", sides=4)
     return m
 
 
@@ -292,7 +292,7 @@ def pipe_broken() -> Model:
               first="ASH_DARK", last="ASH_DARK")
         sweep(m, [((0, side * EDGE, 0), way), ((0, side * 1.25, 0), way), ((side * 0.3, side * 0.55, 0.75), way)],
               [(0.4, FILL), (0.24, 0.5), (-0.24, 0.5), (-0.4, FILL)], "HULL", first="HULL", last="ASH_DARK")
-    m.rubble([(1.25, 0.35, 0.9), (-1.2, -0.3, 0.8)], "RUST")
+    m.rubble([(1.25, 0.35, 0.9), (-1.2, -0.3, 0.8)], "PAINT")
     return m
 
 
@@ -357,7 +357,7 @@ def belt_over_road() -> Model:
     for y in (-0.62, 0.62):
         m.slab(deck, 1.0, (0, y, 0), "HULL", along="y", top="HULL_DARK")
     for side in (-1, 1):
-        m.box((2.2, 0.16, 0.24), (0, side * 1.2, 1.22), "RUST")
+        m.box((2.2, 0.16, 0.24), (0, side * 1.2, 1.22), "PAINT")
     for y in (1.62, -1.55):
         arrow(m, (0, y, 0), (0, -1), size=0.6)
     return m

@@ -14,11 +14,14 @@ mod fetching;
 mod machines;
 mod pad;
 mod people;
+mod power;
 mod questions;
 mod roads;
 mod salvage;
 mod scouting;
+mod settled;
 mod shields;
+mod stages;
 mod ways;
 mod weather;
 

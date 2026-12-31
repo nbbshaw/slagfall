@@ -1,0 +1,13 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/waves/waves_panel.gd" id="waves_panel"]
+
+[node name="WavesPanel" type="PanelContainer"]
+visible = false
+size_flags_vertical = 0
+script = ExtResource("waves_panel")
+
+[node name="WavesWords" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"SmallLabel"
