@@ -5,8 +5,8 @@ pub mod report;
 
 use slagfall_planet::Region;
 use slagfall_sim::{
-    Command, Cover, CrewView, Event, EventKind, FetchingOrder, Order, Outcome, Phase, PileView,
-    Rules, ShieldView, Sim, Snapshot, TaskKind, UpgradeOrder, UpgradeTarget, WaveEvent,
+    Command, Cover, CrewView, Event, EventKind, FallKind, FetchingOrder, Order, Outcome, Phase,
+    PileView, Rules, ShieldView, Sim, Snapshot, TaskKind, UpgradeOrder, UpgradeTarget, WaveEvent,
     WeatherEffect, ZoneView,
 };
 
@@ -19,6 +19,9 @@ pub enum Shelter {
     InReach(u32),
     /// Every crew while such a piece is still to land, wherever it is.
     WhileAny(u32),
+    /// From every piece of a shower, whose zones may not show the large one, and otherwise while
+    /// such a piece is still to land.
+    ByKind(u32),
 }
 
 /// What a player moves shields for.
@@ -31,6 +34,8 @@ pub enum Move {
     AwayFromSlag,
     /// The first shield goes where the pad should lose least, and then the shield itself.
     ToSavePad,
+    /// Every shield goes to that place.
+    AllToSavePad,
 }
 
 /// What a player does about enemies.
@@ -127,6 +132,16 @@ impl Plan {
     pub const CATCHING_ALONE: Self = Self {
         builds: false,
         ..Self::CATCHING
+    };
+    /// The same as catching, but moves every shield and not only the first.
+    pub const CATCHING_ALL: Self = Self {
+        moves: Move::AllToSavePad,
+        ..Self::CATCHING
+    };
+    /// The same as that, but hides from the whole of a shower.
+    pub const KIND_READER: Self = Self {
+        shelter: Shelter::ByKind(2),
+        ..Self::CATCHING_ALL
     };
     /// The same as watchful, and moves shields and fetches crews too, so it makes every choice there is.
     pub const EVERYTHING: Self = Self {
@@ -412,6 +427,12 @@ fn shelters(plan: Plan, now: &Snapshot, crew: &CrewView) -> bool {
             Shelter::Never => false,
             Shelter::EveryFall => true,
             Shelter::WhileAny(smallest) => still_to_land(smallest),
+            Shelter::ByKind(smallest) => {
+                let shower = now
+                    .next_fall
+                    .is_some_and(|news| news.kind == FallKind::Shower);
+                still_to_land(if shower { 1 } else { smallest })
+            }
             Shelter::InReach(smallest) => {
                 // Starts to look 15 seconds before the fall. A crew in the shelter stays there
                 // until the last piece that matters is down.
@@ -507,22 +528,22 @@ fn move_away_from_slag(now: &Snapshot, rules: &Rules) -> Option<Order> {
     })
 }
 
-/// Where the first shield would leave the pad with the least damage to expect, under whichever
-/// rule for blasts is on.
-fn move_to_save_pad(now: &Snapshot, rules: &Rules) -> Option<Order> {
+/// Where the first `count` shields would leave the pad with the least damage to expect, under
+/// whichever rule for blasts is on.
+fn move_to_save_pad(now: &Snapshot, rules: &Rules, count: usize) -> Vec<Order> {
     let setup = rules.shields.setup_seconds * slagfall_sim::STEPS_PER_SECOND;
-    let shield = now.shields.first()?;
-    let useful = now.phase == Phase::Warning
-        && now.step + setup <= now.phase_ends_at_step
-        && shield.health > 0
-        && shield.ready_at_step <= now.step;
-    if !useful {
-        return None;
+    // Looking over the map is slow, and the forecast stays the same, so every 5 seconds will do.
+    if now.phase != Phase::Warning
+        || now.step + setup > now.phase_ends_at_step
+        || !now.step.is_multiple_of(50)
+    {
+        return Vec::new();
     }
+    let radius = rules.shields.radius;
     let pad = (now.pad.x, now.pad.y);
     let numbers = &rules.shields;
     let expected = |at: (i32, i32)| -> u32 {
-        let covers = within(shield.radius, at, pad);
+        let covers = within(radius, at, pad);
         let mut total = 0;
         for zone in &now.zones {
             for x in -4..=4 {
@@ -534,7 +555,7 @@ fn move_to_save_pad(now: &Snapshot, rules: &Rules) -> Option<Order> {
                     let size = zone.likely_size;
                     let reaches = within(zone.blast_radius + now.pad.radius, point, pad);
                     total += size
-                        * if within(shield.radius, at, point) {
+                        * if within(radius, at, point) {
                             numbers.damage_per_size
                         } else if !reaches {
                             0
@@ -548,18 +569,27 @@ fn move_to_save_pad(now: &Snapshot, rules: &Rules) -> Option<Order> {
         }
         total
     };
-    let (x, y) = (-7..=7)
+    let best = (-7..=7)
         .flat_map(|x| (-7..=7).map(move |y| (pad.0 + x * 280, pad.1 + y * 280)))
         .filter(|&(x, y)| {
             x >= 0 && y >= 0 && x < slagfall_sim::MAP_SIZE && y < slagfall_sim::MAP_SIZE
         })
-        .min_by_key(|&spot| expected(spot))?;
-    let better = expected((x, y)) < expected((shield.x, shield.y));
-    better.then_some(Order::MoveShield {
-        shield: shield.id,
-        x,
-        y,
-    })
+        .min_by_key(|&spot| expected(spot));
+    let Some((x, y)) = best else {
+        return Vec::new();
+    };
+    let least = expected((x, y));
+    now.shields
+        .iter()
+        .take(count)
+        .filter(|shield| shield.health > 0 && shield.ready_at_step <= now.step)
+        .filter(|shield| least < expected((shield.x, shield.y)))
+        .map(|shield| Order::MoveShield {
+            shield: shield.id,
+            x,
+            y,
+        })
+        .collect()
 }
 
 /// The first part in the plan that a crew or shield still lacks, if it can be paid for now.
@@ -665,7 +695,8 @@ fn orders(plan: Plan, now: &Snapshot, rules: &Rules) -> Vec<Order> {
         Move::Never => {}
         Move::OverCrews => orders.extend(moves_over_crews(now, rules)),
         Move::AwayFromSlag => orders.extend(move_away_from_slag(now, rules)),
-        Move::ToSavePad => orders.extend(move_to_save_pad(now, rules)),
+        Move::ToSavePad => orders.extend(move_to_save_pad(now, rules, 1)),
+        Move::AllToSavePad => orders.extend(move_to_save_pad(now, rules, usize::MAX)),
     }
     // One each second, because the first one changes what is left for the next.
     let part = now.shields.iter().filter(|shield| shield.health > 0);

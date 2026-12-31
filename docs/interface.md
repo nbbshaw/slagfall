@@ -13,6 +13,7 @@ The game shows one screen at a time. `game/scenes/main.tscn` only switches betwe
 | Placing and moving the slag beacon | `game/scenes/beacon/`, `game/scripts/beacon/` |
 | Laying, mending and taking up belts, deposits, and how drills and workshops get on. New goods need their name in `game/text/chains.csv`, as `chains.goods.<goods>` | `game/scenes/chains/`, `game/scripts/chains/` |
 | Raising slag walls around the pad | `game/scenes/walls/`, `game/scripts/walls/` |
+| Fitting upgrades to a crew or a shield. A new part needs its name in `game/text/upgrades.csv`, as `upgrades.part.<upgrade>` | `game/scenes/upgrades/`, `game/scripts/upgrades/` |
 | What everything that is put on the map shares: the preview, the second tap, the row of words | `game/scripts/placing/` |
 | Hints for new players | `game/scenes/hints/`, `game/scripts/hints/` |
 | The card for the audit, a bet offered during calm. Off with `game/data/questions.json`, and never in a player's first run | `game/scenes/questions/`, `game/scripts/questions/` |
@@ -91,6 +92,10 @@ The credits read `game/CREDITS.csv` and ask Godot for its own parts, so a new as
 - `lessons.gd` remembers what a player has done once, on this device. That hint never comes back, unless the player asks for it in the settings.
 
 A new hint needs a lesson, a rule, its patience in seconds, and at most eight words in `hints.csv`. Keep the words in `HintPanel`, not in `Hud.notice`, so that a message never wipes them.
+
+## Shaders
+
+A phone takes most of a second to prepare a shader that the sun lights, and the game freezes for that long if the thing is already in view. `ShaderRehearsal` has everything that the map can show prepared while the menu is open. Give it one line for each new shader, and for each new combination of a shader and what the points of a mesh hold. `test_shader_rehearsal.gd` fails if something that a run shows at its start is missing. Prefer a shader that is there already.
 
 ## Generated land
 

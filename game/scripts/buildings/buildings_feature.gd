@@ -196,7 +196,7 @@ func choose_kind(kind: String) -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if not _is_order_key(event, _button):
+	if not is_order_key(event, _button):
 		return
 	if event.is_action_pressed(&"cancel") and _choosing:
 		_choosing = false

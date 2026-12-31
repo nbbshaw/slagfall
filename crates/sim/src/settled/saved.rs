@@ -148,7 +148,6 @@ impl Settled {
         let (Some(rules), Some(chain_rules)) = (&self.rules.settled, &self.rules.chains) else {
             return Err("a settled region needs rules for belts and for itself".into());
         };
-        let falls = &self.rules.falls;
         ensure(
             (1..=self.rules.last_fall()).contains(&self.last_fall),
             "the fall it was settled after",
@@ -165,12 +164,12 @@ impl Settled {
         };
         ensure(fall_fits, "the time of a fall")?;
         // While one fall is coming down, the next may be known already.
-        let zones = falls.zones_in(self.last_fall) as usize;
+        let zones = self.rules.most_pieces(self.last_fall) as usize;
         let next_starts = self.fall_starts.unwrap_or(u32::MAX);
         let coming = (self.landings.iter())
             .filter(|zone| zone.lands_on_step > next_starts)
             .count();
-        let sizes = 1..=falls.largest_size;
+        let sizes = 1..=self.rules.largest_piece();
         ensure(
             coming <= zones
                 && self.landings.len() - coming <= zones

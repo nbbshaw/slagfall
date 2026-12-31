@@ -14,7 +14,7 @@ use crate::buildings::BuildingRules;
 use crate::chains::ChainRules;
 use crate::clock::PhaseRules;
 use crate::crews::CrewRules;
-use crate::falls::FallRules;
+use crate::falls::{FallRules, ShapeRules};
 use crate::fetching::FetchingRules;
 use crate::machines::MachineRules;
 use crate::pad::PadRules;
@@ -78,6 +78,8 @@ pub struct Rules {
     pub settled: Option<SettledRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waves: Option<WaveRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shapes: Option<ShapeRules>,
 }
 
 /// Large enough for any sensible rule. With the tighter limits below, no sum can overflow:
@@ -86,7 +88,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 23] = [
+    pub const FILES: [&str; 24] = [
         "phases",
         "falls",
         "pad",
@@ -110,6 +112,7 @@ impl Rules {
         "trucks",
         "settled",
         "waves",
+        "shapes",
     ];
 
     /// Puts the rules together from the content files. `read` gives the text of the file with
@@ -140,6 +143,7 @@ impl Rules {
             trucks: from_file("trucks", &read)?,
             settled: from_file("settled", &read)?,
             waves: from_file("waves", &read)?,
+            shapes: from_file("shapes", &read)?,
         };
         rules.check()?;
         Ok(rules)
@@ -218,6 +222,11 @@ impl Rules {
         if let Some(questions) = &self.questions {
             let result = questions.check(self);
             result.map_err(|why| format!("questions.json: {why}"))?;
+        }
+        // Last, because it adds up numbers that the check of the falls keeps small.
+        if let Some(shapes) = &self.shapes {
+            let result = shapes.check(&self.falls, self.last_fall());
+            result.map_err(|why| format!("shapes.json: {why}"))?;
         }
         Ok(())
     }
