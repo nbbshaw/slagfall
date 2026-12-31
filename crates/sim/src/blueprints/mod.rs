@@ -10,7 +10,6 @@ use serde::{Deserialize, Serialize};
 pub use messages::{Blueprint, BlueprintBelt, BlueprintBuilding, BlueprintOrder, BlueprintSpot};
 
 use crate::buildings::BuildingOrder;
-use crate::chains::ChainOrder;
 use crate::rules::in_range;
 use crate::sim::Sim;
 use crate::{BeltRoute, BuildingSpot, RefusedReason, UNITS_PER_TILE};
@@ -69,7 +68,12 @@ impl Sim {
         self.rules.blueprints.as_ref()?.check_size(blueprint).ok()?;
         let mut spot = self.try_blueprint(blueprint, x, y).1;
         if self.clock.outcome.is_some() {
-            spot.refused = Some(RefusedReason::RunOver);
+            let over = Some(RefusedReason::RunOver);
+            spot.buildings
+                .iter_mut()
+                .for_each(|part| part.refused = over);
+            spot.belts.iter_mut().for_each(|part| part.refused = over);
+            spot.refused = over;
         }
         Some(spot)
     }
@@ -177,28 +181,6 @@ impl Sim {
             refused,
         };
         (copy, spot)
-    }
-
-    /// Lays a belt if it can, and says where it goes or would have gone.
-    fn try_belt(&mut self, from: u32, to: Option<u32>) -> BeltRoute {
-        let order = ChainOrder::LayBelt {
-            from,
-            to,
-            bend_x: None,
-            bend_y: None,
-        };
-        // Finding a way is slow, so one that was laid is not looked for again.
-        match self.order_chain(&order) {
-            Ok(()) => self.newest_belt(),
-            Err(why) => {
-                let route = self.belt_route(from, to, None);
-                let route = route.unwrap_or_else(|| BeltRoute::nowhere(why));
-                BeltRoute {
-                    refused: Some(why),
-                    ..route
-                }
-            }
-        }
     }
 }
 

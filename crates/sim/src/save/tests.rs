@@ -949,7 +949,13 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             bend_x: None,
             bend_y: None,
         };
-        let order = match random.below(28) {
+        // Most runs are over soon, so those with blueprints try them often.
+        let pick = if sim.rules.blueprints.is_some() && random.below(3) == 0 {
+            25
+        } else {
+            random.below(28)
+        };
+        let order = match pick {
             0 => Order::MoveCrew { crew, x, y },
             1 => Order::ShelterCrew { crew },
             2 => Order::TreatCrew { crew },
@@ -1001,13 +1007,20 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
                     x,
                     y: 0,
                 };
-                let shop = kinds[random.below(5) as usize];
-                let blueprint = Blueprint {
-                    buildings: vec![part("sulphur_drill", 0), part(shop, -1024)],
-                    belts: vec![BlueprintBelt {
+                // Either next to the first deposit, or two sheds anywhere.
+                let (x, y, parts, belts) = if random.below(2) == 0 {
+                    let parts = ["sulphur_drill", "powder_workshop"];
+                    let belt = BlueprintBelt {
                         from: 0,
                         to: Some(1),
-                    }],
+                    };
+                    (sim.pad.at.x + 1536, sim.pad.at.y - 512, parts, vec![belt])
+                } else {
+                    (x, y, ["shed"; 2], vec![])
+                };
+                let blueprint = Blueprint {
+                    buildings: vec![part(parts[0], 512), part(parts[1], -512)],
+                    belts,
                 };
                 Order::Blueprints(BlueprintOrder::PlaceBlueprint { x, y, blueprint })
             }

@@ -464,14 +464,14 @@ While the player drags a belt, `belt_route(from, to, bend)` on `SlagfallSim` giv
 A blueprint is a group of buildings and the belts between them. It is not in the snapshot, because the simulation keeps none: the interface holds them, and sends one with each `place_blueprint`.
 
 - `buildings` holds the `kind` of each and where its middle is, counted from the middle of the blueprint. That middle goes on the nearest place where four tiles meet, so the parts keep their places to each other. Only a drill may shift, onto the deposit under it.
-- `belts` holds `from` and `to` as places in that list, counted from 0. `to` is `null` for the landing pad. Belts have no bend and find their own way when they are laid. It can be left out.
+- `belts` holds `from` and `to` as places in that list, counted from 0. `to` is `null` for the landing pad. It must be given. Belts have no bend and find their own way when they are laid. A blueprint without belts can leave out `belts`.
 - Each part follows the rules of a single one. As `lay_belt`, a blueprint with belts is allowed only in the calm and the warning.
 - All or nothing: if one part does not fit, or the metal does not pay for them all, `order_refused` gives the first reason and nothing has changed. Otherwise there is a `building_placed` for each building and then a `belt_laid` for each belt.
-- One with no buildings, more parts than `most_parts` in `blueprints.json`, or a belt to a building that is not in it is `not_understood`.
+- One with no buildings, more parts than `most_parts` in `blueprints.json`, or a belt to a building that is not in it is `not_understood`. So is one with a field that is not listed here, such as a name, or with a number that is not whole. Godot reads every number in JSON as one with decimals, so turn those of a blueprint that was kept as JSON back into `int` first.
 
 `blueprint_of(buildings)` on `SlagfallSim` takes the ids of buildings and gives a blueprint of them, with the belts that join them to each other and to the pad. It is empty if one of them does not exist or there are too many.
 
-For a preview, `blueprint_spot(blueprint, x, y)` gives `buildings`, each like the answer of `building_spot`, `belts`, each like that of `belt_route`, and `metal` and `rare_metal` for all that fits. Each part has its own `refused`, which never names a price, and the last `refused` is the reason an order would be refused, or `null`. A belt whose building does not fit has the reason `no_such_building`. It changes nothing. Finding a way for every belt takes a while, so ask again only when the place moves by a tile. Both are empty while blueprints are off.
+For a preview, `blueprint_spot(blueprint, x, y)` gives `buildings`, each like the answer of `building_spot`, `belts`, each like that of `belt_route`, and `metal` and `rare_metal` for all that fits. Each part has its own `refused`, which never names a price, and the last `refused` is the reason an order would be refused, or `null`. A belt whose building does not fit has the reason `no_such_building`. It changes nothing. Finding a way for every belt takes a while, so ask again only when the place moves by a tile. Both are empty while blueprints are off. `blueprint_spot` is also empty for a blueprint that would be `not_understood`.
 
 ### Questions
 

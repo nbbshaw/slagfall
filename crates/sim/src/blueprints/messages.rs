@@ -39,7 +39,9 @@ pub struct BlueprintBuilding {
 pub struct BlueprintBelt {
     /// The place in the list of buildings, counted from 0.
     pub from: u32,
-    /// The same, or `None` for the landing pad.
+    /// The same, or `None` for the landing pad. It must be given, so that a forgotten field is
+    /// noticed.
+    #[serde(deserialize_with = "Option::deserialize")]
     pub to: Option<u32>,
 }
 
