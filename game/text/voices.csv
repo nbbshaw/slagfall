@@ -82,6 +82,7 @@ tally.audit_failed.crew_down.1,The audit is closed. {crew} matters more than the
 tally.audit_failed.pad_hurt.1,Audit failed. Cause: the landing pad was hit. The certificate was only paper.,The bet is lost because the landing pad was hit.
 tally.audit_failed.shield_failed.1,Audit failed. Cause: a shield gave out. It was protecting us at the time. I noted that.,The bet is lost because a shield failed.
 tally.audit_failed.nobody_outside.1,Audit failed. Cause: no crew was outside. That was sensible. There is no box for sensible.,The bet is lost because every crew was in the shelter.
+tally.audit_failed.run_ends_first.1,Audit failed. Cause: you called the last fall first. The auditor was still on page two.,The bet is lost because the player called the region's last fall while the audit was running.
 flint.ordered_grieving.1,We'll go. We don't like it.,Sent out in the fall after somebody in this crew died. NOT A JOKE.
 ember.ordered_grieving.1,All right. It's quiet out here now.,Sent out in the fall after somebody in this crew died. NOT A JOKE.
 rook.ordered_grieving.1,We'll go. We're not ready.,Sent out in the fall after somebody in this crew died. NOT A JOKE.

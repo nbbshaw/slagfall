@@ -624,6 +624,18 @@
    ]
   },
   {
+   "speaker": "tally",
+   "event": "audit_failed",
+   "when": {
+    "reason": "run_ends_first"
+   },
+   "rank": 0,
+   "once_per_run": false,
+   "lines": [
+    "tally.audit_failed.run_ends_first.1"
+   ]
+  },
+  {
    "speaker": "flint",
    "event": "ordered_grieving",
    "when": {},
