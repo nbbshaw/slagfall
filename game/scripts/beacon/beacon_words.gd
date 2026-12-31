@@ -3,8 +3,9 @@ class_name BeaconWords
 
 
 ## What a beacon does at a place: `standing` from the snapshot, or the answer to `beacon_spot`.
-## `known` says whether the landing zones of the next fall are forecast already.
-static func about(beacon: Dictionary, known: bool) -> String:
+## `known` says whether the landing zones of the next fall are forecast already. A danger to the
+## pad comes first, because large text can push the end out of view.
+static func about(beacon: Dictionary, known: bool, pad: Dictionary) -> String:
 	if beacon.get("refused") != null:
 		return PlacingFeature.refusal(beacon.refused)
 	if beacon.takes.is_empty():
@@ -12,16 +13,20 @@ static func about(beacon: Dictionary, known: bool) -> String:
 	var key := "beacon.takes" if beacon.size == beacon.largest_size else "beacon.takes_unsure"
 	var words := TranslationServer.translate_plural(key, key + ".many", beacon.takes.size()).format(
 			{"count": beacon.takes.size(), "size": beacon.size, "largest": beacon.largest_size})
-	return words + "\n" + _tr("beacon.would_hurt_pad") if beacon.would_hurt_pad else words
+	if beacon.would_hurt_pad:
+		return _tr("beacon.would_hurt_pad") + "\n" + words
+	# The simulation counts the shields as they are now, but other slag may break them first.
+	var reaches: bool = Vector2(beacon.x - pad.x, beacon.y - pad.y).length() <= beacon.largest_blast_radius + pad.radius
+	return _tr("beacon.only_shield") + "\n" + words if reaches else words
 
 
-## The same in a few words, for the map. `warns` adds that it could hurt the pad.
-static func on_map(beacon: Dictionary, warns: bool) -> String:
+## The same in a few words, for the map.
+static func on_map(beacon: Dictionary) -> String:
 	if beacon.get("refused") != null or beacon.takes.is_empty():
 		return ""
 	var words := _tr("screen.map.size.certain" if beacon.size == beacon.largest_size else "beacon.map.unsure").format(
 			{"size": beacon.size, "largest": beacon.largest_size})
-	return words + "\n" + _tr("beacon.map.hurts_pad") if warns and beacon.would_hurt_pad else words
+	return words + "\n" + _tr("beacon.map.hurts_pad") if beacon.would_hurt_pad else words
 
 
 static func _tr(key: String) -> String:

@@ -91,6 +91,55 @@ func test_turned_phone_stays_clear() -> void:
 	area._fit_screen()
 
 
+## A phone on its side that is turned right over keeps its size, but not the side of its camera.
+func test_phone_turned_right_over() -> void:
+	_new_paused_run()
+	var area: SafeArea = hud.get_node("SafeArea")
+	var was_clear := area.clear_part
+	area.on_phone = true
+	tree.root.size = Vector2i(890, 400)
+	area.clear_part = func() -> Rect2i: return Rect2i(45, 0, 845, 400)
+	area._fit_screen()
+	area.clear_part = func() -> Rect2i: return Rect2i(0, 0, 845, 400)
+	area.look_for_camera()
+	for frame in 12:
+		await tree.process_frame
+	_check_clear(Rect2i(845, 0, 45, 400), "after turning it right over")
+	_check(area.get_theme_constant("margin_left") == SafeArea.PHONE_GAP, "and the other side is free again")
+	area.on_phone = false
+	area.clear_part = was_clear
+	area._fit_screen()
+
+
+## A report must not hide the pad for the whole calm.
+func test_an_order_uncovers_the_pad() -> void:
+	_new_paused_run()
+	var pad := Ground.to_world(8192, 8192)
+	for size: Vector2i in [Vector2i(412, 915), Vector2i(1280, 720)]:
+		tree.root.size = size
+		hud.report.show_report("Fall 3", "One line.\n".repeat(9), false)
+		for frame in 12:
+			await tree.process_frame
+		# The pad is moved under the report, or well away from it.
+		for covered: bool in [false, true]:
+			hud.report.open(true)
+			_camera.go_to(pad)
+			var at := _camera.unproject_position(pad)
+			if covered:
+				_camera._move_and_zoom(at, hud.report.get_global_rect().get_center(), 1.0)
+			else:
+				_camera._move_and_zoom(at, Vector2(size) * 0.99, 1.0)
+			orders.command_given.emit({"type": "shelter_crew", "crew": 1})
+			_check(hud.report.visible and hud.report._scroll.visible != covered,
+					"the report shrinks only when it covers the pad: %s at %s" % [covered, size])
+	hud.report.press_button()
+	_check(hud.report._scroll.visible, "its button shows it all again")
+	hud.report.show_report("Over", "One line.\n".repeat(9), true)
+	orders.command_given.emit({"type": "shelter_crew", "crew": 1})
+	_check(hud.report._scroll.visible, "the report on the whole run stays open")
+	hud.report.hide()
+
+
 func _check_clear(camera: Rect2i, when: String) -> void:
 	var whole := tree.root.get_visible_rect()
 	var straight := whole.grow(-SafeArea.CORNER)

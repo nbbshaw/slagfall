@@ -1,0 +1,39 @@
+{
+  "file": "power_back_1.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "model_licence": "Stability AI Community License",
+  "lead_in_removed_seconds": 0.0,
+  "layers": [
+    {
+      "take": "building_ready_5",
+      "seconds": [
+        3,
+        6.4
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": 0,
+      "speed": [
+        0.4,
+        0.55,
+        0.8,
+        0.95,
+        0.95,
+        0.95
+      ],
+      "filters": "lowpass=f=5000",
+      "description": "TrackType: SFX, A big diesel engine cranks and starts with a deep rumble, then idles steadily, realistic movie sound effect, clean, high quality",
+      "seed": 42225,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 8
+      }
+    }
+  ]
+}
