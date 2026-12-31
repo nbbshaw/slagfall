@@ -81,6 +81,7 @@ func test_placing_by_touch() -> void:
 	_check("2 pieces" in _said() and "4" in _said() and "6" in _said(), "both sizes are named: " + _said())
 	_check("4" in _feature()._preview.label.text and "6" in _feature()._preview.label.text, "on the map too")
 	_check(_feature()._preview._trail.multimesh.instance_count > 4, "and dots lead to it from what it takes")
+	_check(_zone_words() == [false, false], "the zones it takes leave the words to it")
 	await _tap(_on_screen(GOOD.x, GOOD.y) + Vector2(10, 5))
 	_check(sim.command.is_empty(), "a hasty second tap does nothing")
 	_feature()._shown_at -= BeaconFeature.TOO_SOON
@@ -101,11 +102,33 @@ func test_a_place_that_hurts_the_pad() -> void:
 	await _frames()
 	orders.pick({"kind": "place", "id": 0, "x": BAD.x, "y": BAD.y})
 	await _frames()
-	_check(tr("beacon.would_hurt_pad") in _said(), "it warns before anything is done: " + _said())
+	_check(_said().begins_with(tr("beacon.would_hurt_pad")), "it warns before anything is done: " + _said())
+	_check(tr("beacon.map.hurts_pad") in _feature()._preview.label.text, "on the map too")
 	_check(not (_control("PlaceBeacon") as Button).disabled, "but leaves the choice to the player")
 	await _tap(_centre("PlaceBeacon"))
 	await _frames()
 	_check(tr("beacon.map.hurts_pad") in _feature()._shape.label.text, "and the map goes on warning")
+	_check(_zone_words() == [false, false], "in words that the zones make room for")
+	var words: MapLabel = _feature()._shape.label
+	for other: MapLabel in _feature().labels() + [view._pad_label]:
+		_check(other == words or not other._rect_on_screen(_camera).intersects(words._rect_on_screen(_camera)),
+				"and that nothing covers: " + other.text)
+	await _press_key(KEY_V)
+	_check(_zone_words() == [false, false], "also while it is about to be moved")
+	await _press_key(KEY_V)
+
+
+func test_only_a_shield_protects_the_pad() -> void:
+	var sim := _new_beacon_run()
+	sim.warn()
+	_sim.advanced.emit(sim.steps)
+	await _tap(_centre("Beacon"))
+	orders.pick({"kind": "place", "id": 0, "x": GOOD.x, "y": GOOD.y})
+	await _frames()
+	_check(_said().begins_with(tr("beacon.only_shield")), "close to the pad, it says what the pad depends on: " + _said())
+	orders.pick({"kind": "place", "id": 0, "x": 14000, "y": 13000})
+	await _frames()
+	_check(tr("beacon.only_shield") not in _said() and "2 pieces" in _said(), "further away it does not: " + _said())
 
 
 func test_too_little_metal() -> void:
@@ -185,12 +208,15 @@ func test_a_fall() -> void:
 	await _tap(_centre("Beacon"))
 	_check(orders.placing != null, "it can be moved until the fall begins")
 	sim.state.phase = "fall"
+	# By then the size is certain.
+	sim.state.beacon.standing.merge({"size": 6, "blast_radius": 3072}, true)
 	sim.state.zones = [{"zone": 1, "x": GOOD.x, "y": GOOD.y, "radius": 0, "blast_radius": 3072, "likely_size": 6}]
 	_sim.event_received.emit({"type": "beacon_answered", "step": 1, "x": GOOD.x, "y": GOOD.y, "zone": 1, "zones": [1, 2],
 			"size": 6, "blast_radius": 3072})
 	_sim.advanced.emit(sim.steps)
 	await _frames()
 	_check(orders.placing == null and (_control("Beacon") as Button).disabled, "then no longer")
+	_check(_zone_words() == [true], "the slag that comes down says its size again")
 	_check("2 pieces" in _text("Notice") and "size 6" in _text("Notice"), "a message says what it called: " + _text("Notice"))
 	var drawn: Node3D = screen.get_node("RegionView")._zones[1]
 	_check(drawn.position.distance_to(Ground.to_world(GOOD.x, GOOD.y)) < 1.0, "the landing zone moves to the beacon")
@@ -210,6 +236,12 @@ func test_a_fall() -> void:
 	moments.for_tally(harm, "")
 	_check(moments._claims[0].facts.forecast == "right", "nobody blames the forecast for what the player called")
 	_check("2 pieces" in _feature().report(false), "and says what the beacon did")
+	_check("2 pieces" in _feature().report(true), "also at the end of the run")
+	_check(tr("beacon.stands") not in _feature().things(sim.snapshot())[0].text, "nobody is told to move it now")
+	var before := _feature().report(false)
+	_feature().clear()
+	_feature().show_snapshot(sim.snapshot(), 20)
+	_check(_feature().report(false) == before, "a run opened from a save in the fall still has the line")
 	sim.state.beacon = sim.state.beacon.merged({"standing": null}, true)
 	sim.state.zones = []
 	_sim.advanced.emit(sim.steps)
@@ -294,6 +326,11 @@ func _feature() -> BeaconFeature:
 		if feature is BeaconFeature:
 			return feature
 	return null
+
+
+## Whether the words of each landing zone can be seen.
+func _zone_words() -> Array:
+	return view._zones.values().map(func(zone: Node) -> bool: return zone.get_child(0).visible)
 
 
 ## Every feature has a panel with words of its own.

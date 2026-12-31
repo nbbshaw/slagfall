@@ -70,6 +70,14 @@ func labels() -> Array:
 	return found
 
 
+## The landing zones whose size a feature says itself.
+func named_zones() -> Array:
+	var found := []
+	for feature in used():
+		found.append_array(feature.zones_it_names())
+	return found
+
+
 ## The words of a report, followed by what each feature adds to them.
 func add_to_report(text: String, whole_run: bool) -> String:
 	return _join([text] + used().map(func(feature: RegionFeature) -> String: return feature.report(whole_run)))

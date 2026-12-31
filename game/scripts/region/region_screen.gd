@@ -73,6 +73,7 @@ func _ready() -> void:
 	_hud.targets.feature_things = _features.things
 	_hud.targets.feature_words = _features.words_at
 	_region.feature_labels = _features.labels
+	_region.named_zones = _features.named_zones
 	_play_log.watch(_sim, _camera)
 	_story.opening = _hud.status.story_opening
 	_story.above_report = _hud.report.story_above

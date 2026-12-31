@@ -93,6 +93,12 @@ func labels() -> Array[MapLabel]:
 	return []
 
 
+## Landing zones, by number, whose size this feature says itself. The map then leaves out their
+## own words, so that the two do not cover each other.
+func zones_it_names() -> Array:
+	return []
+
+
 ## What the report after a fall, or at the end of a run, says about this. Nothing if empty.
 func report(_whole_run: bool) -> String:
 	return ""
