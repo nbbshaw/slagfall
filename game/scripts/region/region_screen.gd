@@ -237,7 +237,7 @@ func _on_started(run_seed: int) -> void:
 	_hud.show_new_run()
 	if _sim.was_continued:
 		var now := _sim.snapshot()
-		_report.continue_run(now.fall, now.phase)
+		_report.continue_run(now.fall, now.phase, now.has("waves"))
 		_hud.setup.show_seed(run_seed)
 	# A run starts with this on. A saved one may have either.
 	_shelter_alone = null if _sim.was_continued else true
@@ -374,6 +374,7 @@ func _on_phase_started(event: Dictionary) -> void:
 		"salvage":
 			_hud.report.show_report(_report.title(), _features.add_to_report(_report.text(), false), false)
 			_hud.targets.show_message(_report.title())
+			_report.end_fall()
 			if AccessOptions.pause_at_report:
 				_sim.set_paused(true)
 				_hud.notice.show_notice(tr("accessibility.paused.report"))

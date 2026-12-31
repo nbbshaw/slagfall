@@ -165,6 +165,7 @@ fn slow_scouting(last_fall: u32) -> Sim {
             "glass_desert": 5, "slag_sea": 5, "fungus_forest": 5, "polar_ice": 5,
             "canyon": 5, "megastructure": 5, "caves": 5
         },
+        "building_sight": 1,
         "goal_percent": 8
     }))
     .unwrap();

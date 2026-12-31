@@ -24,10 +24,11 @@ mod shields;
 mod stages;
 mod upgrades;
 mod walls;
+mod waves;
 mod ways;
 mod weather;
 
-use shipped::shipped_rules;
+use shipped::{content, shipped_rules};
 use slagfall_planet::{Ground, Planet, PlanetSize, Region, RegionId, RegionKind, RegionPos};
 use slagfall_sim::{
     BuildingEvent, BuildingKind, BuildingOrder, BuildingRules, CalmPercent, CalmView, ChainEvent,

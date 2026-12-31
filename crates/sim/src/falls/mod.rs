@@ -213,7 +213,13 @@ impl Sim {
             });
         }
 
-        let shown = self.is_shown(zone);
+        // A trapped blast is larger, but what the piece itself hits is not.
+        let blast = &Zone {
+            size: hits_as_size,
+            ..zone.clone()
+        };
+        // An enemy that is hit shows the player where the slag came down.
+        let shown = self.is_shown(zone) || self.hits_an_enemy(blast);
         if shown {
             self.watch_landing(zone.lands_at);
         }
@@ -238,12 +244,8 @@ impl Sim {
             EventKind::Scouting(ScoutingEvent::SlagLandedUnseen { zone: id })
         });
         self.cut_roads(zone);
-        // A trapped blast is larger, but what the piece itself hits is not.
-        let blast = &Zone {
-            size: hits_as_size,
-            ..zone.clone()
-        };
         self.hurt_crews(blast, &mut toll);
+        self.hurt_enemies(blast);
         // Before the pad, because losing it ends the run.
         self.damage_sites(zone);
         self.damage_buildings(blast, &mut toll);

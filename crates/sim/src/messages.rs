@@ -16,6 +16,7 @@ use crate::scouting::{ScoutingEvent, ScoutingView};
 use crate::stages::{StageEvent, StageOrder, StagesView};
 use crate::upgrades::{UpgradeEvent, UpgradeOrder, UpgradesView};
 use crate::walls::{WallEvent, WallOrder, WallsView};
+use crate::waves::{WaveEvent, WavesView};
 use crate::weather::{WeatherEvent, WeatherView};
 
 /// One player action. `step` must be the step the simulation is on now.
@@ -295,6 +296,8 @@ pub enum EventKind {
     Power(PowerEvent),
     #[serde(untagged)]
     Roads(RoadEvent),
+    #[serde(untagged)]
+    Waves(WaveEvent),
 }
 
 /// Why a shield did not save something.
@@ -521,6 +524,9 @@ pub struct Snapshot {
     /// `None` while roads are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub roads: Option<RoadsView>,
+    /// `None` while waves are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub waves: Option<WavesView>,
 }
 
 /// Harm done by slag of size 1. Size 2 does twice as much, and so on.

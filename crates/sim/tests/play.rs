@@ -5,8 +5,8 @@ mod players;
 mod shipped;
 
 use players::report::{Setup, report};
-use players::{Move, Plan, Run, play};
-use shipped::shipped_rules;
+use players::{Fight, Move, Plan, Run, play};
+use shipped::{content, shipped_rules};
 use slagfall_planet::Region;
 use slagfall_sim::{FetchingRules, Rules};
 
@@ -106,6 +106,38 @@ fn moving_a_shield_away_from_slag_saves_the_pad() {
     };
     let (still, moved) = (pad_damage(Plan::CAREFUL), pad_damage(Plan::GUARDING));
     assert!(moved < still / 2, "{moved} against {still}");
+}
+
+/// Calm waits for a wave, so a player might keep an enemy alive to gather in peace.
+#[test]
+fn leaving_an_enemy_alive_gains_nothing() {
+    let on = |name: &str| match name {
+        "waves" => content(name).replacen("\"on\": false", "\"on\": true", 1),
+        _ => content(name),
+    };
+    let mut rules = shipped_rules();
+    rules.waves = Rules::from_files(on).unwrap().waves;
+    // Stands in for the guns that the player will have, so that some runs last to the end.
+    rules.waves.as_mut().unwrap().crew_hits_for_per_second = 16;
+    let total = |plan: Plan| {
+        let runs = (0..SEEDS).map(|seed| play(plan, seed, &rules, Region::flat()));
+        // As in the report, a haul counts only in a run that survives.
+        let survived = runs.filter(|run| run.survived);
+        survived.fold((0, 0), |(survived, haul), run| {
+            (survived + 1, haul + run.haul)
+        })
+    };
+    for plan in [Plan::CAREFUL, Plan::SIZE_ONLY, Plan::BOLD] {
+        let lingers = Plan {
+            fights: Fight::LeaveOne,
+            ..plan
+        };
+        let (all, one_left) = (total(plan), total(lingers));
+        assert!(
+            one_left.0 <= all.0 && one_left.1 <= all.1,
+            "{plan:?}: {one_left:?} against {all:?}"
+        );
+    }
 }
 
 fn setup(words: &[&str]) -> Result<Setup, String> {

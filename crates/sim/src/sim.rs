@@ -25,6 +25,7 @@ use crate::shields::{Shield, starting_shields};
 use crate::stages::{StageOrder, Stages};
 use crate::upgrades::Upgrades;
 use crate::walls::Walls;
+use crate::waves::Waves;
 use crate::weather::Weather;
 use crate::{
     BeaconOrder, Command, DamageView, Event, EventKind, MAP_SIZE, Order, Outcome, RefusedReason,
@@ -83,6 +84,8 @@ pub struct Sim {
     pub(crate) power: Option<Power>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) roads: Option<Roads>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) waves: Option<Waves>,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
     pub(crate) events: Vec<Event>,
@@ -116,6 +119,7 @@ impl Sim {
             questions: Questions::new(&rules),
             power: Power::new(&rules),
             roads: Roads::new(&rules),
+            waves: None,
             pad,
             ways,
             weather: Weather::default(),
@@ -127,6 +131,7 @@ impl Sim {
         sim.start_scouting();
         sim.tell_side();
         sim.start_machines();
+        sim.start_waves();
         Ok(sim)
     }
 
@@ -239,12 +244,16 @@ impl Sim {
         // After cooling, so that a pile found now holds what the player is told.
         self.look_around();
         self.follow_stages();
-        self.land_slag();
+        self.enemies_act();
+        if self.clock.outcome.is_none() {
+            self.land_slag();
+        }
         if self.clock.outcome.is_none() {
             self.weather_acts();
             // After both, so that it also sees the harm that weather does.
             self.watch_audit();
             self.work();
+            self.hold_phase();
             if self.clock.step == self.clock.phase_ends {
                 self.next_phase();
             }
@@ -317,6 +326,7 @@ impl Sim {
             questions: self.questions_view(),
             power: self.power_view(),
             roads: self.roads_view(),
+            waves: self.waves_view(),
         }
     }
 

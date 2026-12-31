@@ -42,6 +42,7 @@ mod sim;
 mod stages;
 mod upgrades;
 mod walls;
+mod waves;
 mod weather;
 
 pub use beacon::{
@@ -85,6 +86,9 @@ pub use upgrades::{
     UpgradeTarget, UpgradesView,
 };
 pub use walls::{WallEvent, WallOrder, WallRules, WallView, WallsView};
+pub use waves::{
+    EnemyKind, EnemyRules, EnemyView, WaveEvent, WaveRules, WaveTiming, WaveView, WavesView,
+};
 pub use weather::{
     ColdRules, FogRules, RegionWeather, WeatherEffect, WeatherEvent, WeatherKind, WeatherRules,
     WeatherView,
