@@ -22,7 +22,7 @@ script = ExtResource("wrap_row")
 [node name="BuildShield" type="Button" parent="Actions"]
 unique_name_in_owner = true
 layout_mode = 2
-custom_minimum_size = Vector2(104, 48)
+custom_minimum_size = Vector2(102, 48)
 focus_mode = 3
 toggle_mode = true
 theme_type_variation = &"ChoiceButton"

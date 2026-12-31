@@ -6,14 +6,13 @@ extends PlacingFeature
 const PANEL := preload("res://scenes/buildings/build_panel.tscn")
 
 var _panel: BuildPanel = PANEL.instantiate()
-var _button := new_button("Build", "buildings.build")
+## A button for each kind, in the order of the snapshot.
+var _offers: Array[Button] = []
 
 var _snapshot := {}
 var _steps_per_second := 1
 var _shapes: Dictionary[int, BuildingShape] = {}
 
-## Whether the panel offers what can be built.
-var _choosing := false
 ## The kind that waits for a place, as in the snapshot, or nothing.
 var _kind := {}
 var _preview: BuildingShape
@@ -34,11 +33,6 @@ var _saved := {}
 
 func _ready() -> void:
 	super()
-	_button.toggle_mode = true
-	_button.theme_type_variation = &"ChoiceButton"
-	_button.pressed.connect(_press_build)
-	KeyBindings.add_hint(_button, &"build")
-	_panel.kind_pressed.connect(choose_kind)
 	_panel.build_pressed.connect(_confirm)
 	_panel.repair_pressed.connect(_ask_for_crew)
 	_panel.remove_pressed.connect(_press_remove)
@@ -52,8 +46,8 @@ func order_panel() -> Control:
 	return _panel
 
 
-func buttons() -> Array[Button]:
-	return [_button]
+func offers() -> Array[Button]:
+	return _offers
 
 
 func labels() -> Array[MapLabel]:
@@ -72,14 +66,15 @@ func clear() -> void:
 	_to_repair = 0
 	stop_placing()
 	_forget_fall()
-	_button.hide()
+	for button in _offers:
+		button.hide()
 	_panel.hide()
 
 
 func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	_snapshot = snapshot
 	_steps_per_second = steps_per_second
-	_button.visible = not _kinds().is_empty() and snapshot.outcome == null
+	_show_offers()
 	var standing := {}
 	for building: Dictionary in snapshot.buildings.placed:
 		standing[building.id] = true
@@ -99,8 +94,6 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 func show_choice(crew: int, thing: int, placing: bool) -> void:
 	if not placing:
 		stop_placing()
-	if orders.choice != Orders.Choice.NOTHING:
-		_choosing = false
 	if thing != _chosen:
 		_asks = false
 	_chosen = thing
@@ -189,19 +182,15 @@ func choose_kind(kind: String) -> void:
 		if one.kind != kind:
 			continue
 		start_placing()
-		_choosing = false
 		_kind = one
 		_show_panel()
 		_say_if_covered(tr("buildings.choose_place"))
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if not is_order_key(event, _button):
+	if _offers.is_empty() or not is_order_key(event, _offers[0]):
 		return
-	if event.is_action_pressed(&"cancel") and _choosing:
-		_choosing = false
-		_show_panel()
-	elif event.is_action_pressed(&"build"):
+	if event.is_action_pressed(&"build"):
 		_choose_next_kind()
 	elif event.is_action_pressed(&"remove_building"):
 		if _chosen == 0 and orders.choice != Orders.Choice.THING:
@@ -210,12 +199,24 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_press_remove()
 
 
-## Opens and closes the offer of what can be built.
-func _press_build() -> void:
-	var opens := not _choosing
-	orders.clear()
-	_choosing = opens
-	_show_panel()
+func _show_offers() -> void:
+	var kinds := _kinds()
+	while _offers.size() < kinds.size():
+		var button := new_button("Kind", "")
+		button.toggle_mode = true
+		button.theme_type_variation = &"ChoiceButton"
+		button.pressed.connect(func() -> void: choose_kind(button.get_meta(&"kind")))
+		KeyBindings.add_hint(button, &"build")
+		_offers.append(button)
+	for index in _offers.size():
+		var button := _offers[index]
+		button.visible = index < kinds.size() and _snapshot.outcome == null
+		if button.visible:
+			var kind: Dictionary = kinds[index]
+			button.name = "Kind_" + kind.kind
+			button.set_meta(&"kind", kind.kind)
+			button.text = BuildingWords.offer(kind)
+			button.disabled = kind.price.metal > _snapshot.metal or kind.price.rare_metal > _snapshot.rare_metal
 
 
 ## With keys, each press goes on to the next kind.
@@ -289,12 +290,11 @@ func _say_if_covered(words: String) -> void:
 
 
 func _show_panel() -> void:
-	_button.set_pressed_no_signal(_choosing or not _kind.is_empty())
+	for button in _offers:
+		button.set_pressed_no_signal(button.get_meta(&"kind", "") == _kind.get("kind"))
 	var building := _find(_chosen)
 	if _snapshot.is_empty() or _snapshot.outcome != null:
 		_panel.hide()
-	elif _choosing:
-		_panel.show_kinds(_kinds())
 	elif not _kind.is_empty():
 		_panel.show_place(tr("buildings.choose_place") if spot.is_empty() else BuildingWords.about(_kind, spot),
 				not spot.is_empty() and spot.refused == null)

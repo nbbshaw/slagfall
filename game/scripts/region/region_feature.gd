@@ -88,6 +88,12 @@ func buttons() -> Array[Button]:
 	return []
 
 
+## Buttons that start to put something on the map, each with its price. The row of orders shows
+## them behind one Build button, or as they are while there is only one. Asked after every snapshot.
+func offers() -> Array[Button]:
+	return []
+
+
 ## Words on the map that must not cover others, the most important first.
 func labels() -> Array[MapLabel]:
 	return []
@@ -120,7 +126,7 @@ func new_button(called: String, text: String) -> Button:
 	return button
 
 
-## Whether a key press is for the map: not a repeat, not a shortcut, and with this in sight.
+## Whether a key press is for the map: not a repeat, not a shortcut, and with this in reach.
 func is_order_key(event: InputEvent, button: Button) -> bool:
-	return (button.is_visible_in_tree() and event.is_pressed() and not event.is_echo()
+	return (BuildMenu.has_in_reach(button) and event.is_pressed() and not event.is_echo()
 			and not event.ctrl_pressed and not event.meta_pressed and not event.alt_pressed)
