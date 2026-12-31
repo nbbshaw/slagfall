@@ -14,6 +14,8 @@ pub struct Guide {
     pub snapshot: String,
     /// The part of the snapshot that is there only while buildings are on.
     pub buildings: String,
+    /// One site of the snapshot, which has them only while machines are on.
+    pub site: String,
     /// One person of the snapshot, which has them only while people are on.
     pub person: String,
     /// The part of the snapshot about the beacon.
@@ -77,6 +79,12 @@ pub fn guide() -> Guide {
                     && guide.buildings.is_empty()
                 {
                     guide.buildings = to_text(&buildings);
+                }
+                let mut sites = sim.snapshot().sites.into_iter().flatten();
+                if guide.site.is_empty()
+                    && let Some(site) = sites.find(|site| site.half_turned)
+                {
+                    guide.site = to_text(&site);
                 }
                 let mut people = sim.snapshot().people.into_iter().flatten();
                 if guide.person.is_empty()

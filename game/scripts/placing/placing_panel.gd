@@ -1,7 +1,7 @@
 class_name PlacingPanel
 extends WrapRow
 ## A row above the orders with words and buttons for putting things on the map. On a phone it
-## takes the place of the crews while it is open.
+## takes the place of the crews and of New shield while it is open.
 
 ## Of the words, in layout units at the normal text size.
 const WIDTH := 196.0
@@ -50,4 +50,4 @@ func _appear() -> void:
 func _make_room() -> void:
 	var orders := get_parent() as OrderBar
 	if orders != null:
-		orders.crews_make_room = visible
+		orders.makes_room = visible

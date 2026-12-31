@@ -1,0 +1,258 @@
+class_name BeaconFeature
+extends PlacingFeature
+## The slag beacon on the region screen: placing and moving it, and seeing what it calls. The
+## simulation says which slag it takes and how large that becomes.
+
+const PANEL := preload("res://scenes/beacon/beacon_panel.tscn")
+## There is never more than one, so any number will do.
+const ID := 1
+## Two places this close on the screen are the same one, in layout units.
+const SAME_PLACE := 24.0
+## And no further apart than this on the map, so that a step in its list is another place.
+const SAME_GROUND := 2 * Ground.UNITS_PER_TILE
+
+var _panel: BeaconPanel = PANEL.instantiate()
+var _button := new_button("Beacon", "")
+
+var _snapshot := {}
+var _shape: BeaconShape
+var _preview: BeaconShape
+## Where each landing zone was in the forecast. A zone that was called is no longer there.
+var _forecast: Dictionary[int, Vector2i] = {}
+## What the report says about the last fall.
+var _report := ""
+
+
+func _ready() -> void:
+	super()
+	_button.toggle_mode = true
+	_button.theme_type_variation = &"ChoiceButton"
+	_button.pressed.connect(_press_beacon)
+	KeyBindings.add_hint(_button, &"beacon")
+	_panel.place_pressed.connect(_confirm)
+
+
+func is_on(snapshot: Dictionary) -> bool:
+	return snapshot.has("beacon")
+
+
+func order_panel() -> Control:
+	return _panel
+
+
+func buttons() -> Array[Button]:
+	return [_button]
+
+
+func labels() -> Array[MapLabel]:
+	var found: Array[MapLabel] = []
+	for shape: BeaconShape in [_preview, _shape]:
+		if shape != null:
+			found.append(shape.label)
+	return found
+
+
+func clear() -> void:
+	_snapshot = {}
+	_forecast.clear()
+	_report = ""
+	stop_placing()
+	_remove_shape()
+	_button.hide()
+	_panel.hide()
+
+
+func show_snapshot(snapshot: Dictionary, _steps_per_second: int) -> void:
+	_snapshot = snapshot
+	if snapshot.phase == "warning":
+		for zone: Dictionary in snapshot.zones:
+			_forecast[zone.zone] = Vector2i(zone.x, zone.y)
+	_button.visible = snapshot.outcome == null
+	_button.disabled = not _may_place()
+	_button.text = tr("beacon.move") if _standing() != null \
+			else tr("beacon.buy").format({"metal": snapshot.beacon.metal_cost})
+	if is_placing() and not _may_place():
+		orders.clear()
+	# Shields and the forecast change what it would do there.
+	ask_again()
+	_show_standing()
+
+
+## Comes with every change of choice, and after every snapshot.
+func show_choice(_crew: int, _thing: int, placing: bool) -> void:
+	if not placing and is_placing():
+		stop_placing()
+		_show_standing()
+	_show_panel()
+
+
+func things(snapshot: Dictionary) -> Array[Dictionary]:
+	var standing: Variant = snapshot.beacon.standing
+	if standing == null:
+		return []
+	var words := tr("beacon.stands")
+	if snapshot.phase != "fall":
+		words += "\n" + BeaconWords.about(standing, snapshot.phase == "warning")
+	return [{"kind": "beacon", "id": ID, "x": standing.x, "y": standing.y,
+			"width": 1.1, "height": BeaconShape.HEIGHT, "text": words}]
+
+
+## Choosing the beacon is for moving it. A waiting crew goes to the ground beside it.
+func pick(_target: Dictionary, crew: int) -> bool:
+	if crew != 0:
+		return false
+	_press_beacon()
+	return true
+
+
+func words_at(kind: String, at: Vector2i) -> String:
+	var here := _ask(at) if kind == "place" and is_placing() else {}
+	if here.is_empty():
+		return ""
+	var words := BeaconWords.about(here, _is_known())
+	return words if here.refused != null else words + "\n" + tr("beacon.press_twice")
+
+
+func show_event(event: Dictionary) -> void:
+	match event.type:
+		"phase_started":
+			if event.phase == "warning":
+				_forecast.clear()
+				_report = ""
+		"beacon_placed":
+			notice_wanted.emit(tr("beacon.placed" if event.metal_paid > 0 else "beacon.moved"))
+		"beacon_answered":
+			var count: int = event.zones.size()
+			_report = tr_n("beacon.answered", "beacon.answered.many", count).format({"count": count, "size": event.size})
+			notice_wanted.emit(_report)
+		"beacon_unanswered":
+			_report = tr("beacon.unanswered")
+			notice_wanted.emit(_report)
+
+
+func report(whole_run: bool) -> String:
+	return "" if whole_run else _report
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if _is_order_key(event, _button) and event.is_action_pressed(&"beacon"):
+		_press_beacon()
+
+
+## Starts to choose a place for it, or stops.
+func _press_beacon() -> void:
+	if is_placing():
+		orders.clear()
+	elif _may_place():
+		start_placing()
+		_show_panel()
+		if not _panel.is_visible_in_tree():
+			notice_wanted.emit(_how_to_choose())
+	else:
+		notice_wanted.emit(refusal("too_late"))
+	_button.set_pressed_no_signal(is_placing())
+
+
+func _confirm() -> void:
+	if spot.is_empty():
+		return
+	if spot.refused != null:
+		notice_wanted.emit(refusal(spot.refused))
+		return
+	var order := {"type": "place_beacon", "x": spot.x, "y": spot.y}
+	orders.clear()
+	order_given.emit(order)
+
+
+func _ask(at: Vector2i) -> Dictionary:
+	var answer: Variant = sim.ask(&"beacon_spot", [at.x, at.y])
+	return answer if answer != null else {}
+
+
+## A finger never comes down on the same point twice.
+func _is_same(one: Dictionary, other: Dictionary) -> bool:
+	if Vector2(one.x, one.y).distance_to(Vector2(other.x, other.y)) > SAME_GROUND:
+		return false
+	return camera.unproject_position(Ground.to_world(one.x, one.y)).distance_to(
+			camera.unproject_position(Ground.to_world(other.x, other.y))) <= SAME_PLACE
+
+
+func _draw_spot() -> void:
+	if _preview == null:
+		_preview = BeaconShape.new(_snapshot.beacon.reach)
+		add_child(_preview)
+	var allowed: bool = spot.refused == null
+	_preview.show_call(spot, _places_of(spot.takes) if allowed else ([] as Array[Vector2i]),
+			_blast_of(spot) if allowed else 0, BeaconWords.on_map(spot, false))
+	_preview.show_allowed(allowed)
+	_show_standing()
+
+
+func _remove_preview() -> void:
+	if _preview != null:
+		_preview.queue_free()
+		_preview = null
+
+
+## While a new place shows, the old one is only a mast, or its slag would seem to go to both.
+func _show_standing() -> void:
+	var standing: Variant = _standing()
+	if standing == null:
+		_remove_shape()
+		return
+	if _shape == null:
+		_shape = BeaconShape.new()
+		add_child(_shape)
+	if not spot.is_empty():
+		_shape.show_call(standing, [], 0, "")
+	elif _snapshot.phase == "fall":
+		# The one landing zone that is left shows how far it does harm.
+		_shape.show_call(standing, _places_of(standing.takes), 0, "")
+	else:
+		_shape.show_call(standing, _places_of(standing.takes), _blast_of(standing), BeaconWords.on_map(standing, true))
+
+
+func _remove_shape() -> void:
+	if _shape != null:
+		_shape.queue_free()
+		_shape = null
+
+
+func _show_panel() -> void:
+	_button.set_pressed_no_signal(is_placing())
+	if _snapshot.is_empty() or not is_placing():
+		_panel.hide()
+	else:
+		_panel.show_place(_how_to_choose() if spot.is_empty() else BeaconWords.about(spot, _is_known()),
+				not spot.is_empty() and spot.refused == null, _standing() != null)
+
+
+func _how_to_choose() -> String:
+	return tr("beacon.choose_place").format({"size": _snapshot.beacon.hold,
+			"metres": roundi(_snapshot.beacon.reach / Ground.UNITS_PER_METRE)})
+
+
+func _standing() -> Variant:
+	return _snapshot.beacon.standing if _snapshot.has("beacon") else null
+
+
+func _may_place() -> bool:
+	return _snapshot.outcome == null and _snapshot.phase in ["calm", "warning"]
+
+
+func _is_known() -> bool:
+	return _snapshot.phase == "warning"
+
+
+## The most harm it can do, or 0 when it calls nothing.
+func _blast_of(beacon: Dictionary) -> int:
+	return 0 if beacon.takes.is_empty() else beacon.largest_blast_radius
+
+
+## Those of a run that was opened from a save in the middle of a fall are not known any more.
+func _places_of(zones: Array) -> Array[Vector2i]:
+	var found: Array[Vector2i] = []
+	for zone: int in zones:
+		if zone in _forecast:
+			found.append(_forecast[zone])
+	return found

@@ -10,6 +10,8 @@ use crate::checksum::checksum;
 use crate::clock::Clock;
 use crate::crews::{Crew, Task, starting_crews};
 use crate::falls::Zone;
+use crate::fetching::Fetching;
+use crate::machines::Machines;
 use crate::pad::Pad;
 use crate::paths::{Ways, tile_of};
 use crate::people::{Person, starting_people};
@@ -52,7 +54,11 @@ pub struct Sim {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) buildings: Option<Buildings>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) machines: Option<Machines>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) people: Option<Vec<Person>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) fetching: Option<Fetching>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) beacon: Option<Beacon>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -84,10 +90,12 @@ impl Sim {
             shields: starting_shields(&rules, &pad),
             people: starting_people(seed, &rules, &crews),
             crews,
+            fetching: Fetching::new(&rules),
             zones: Vec::new(),
             salvage: Salvage::new(seed, &rules, &region, home.as_ref()),
             scouting: None,
             buildings: Buildings::new(&rules),
+            machines: None,
             beacon: Beacon::new(&rules),
             chains: Chains::new(&rules),
             questions: Questions::new(&rules),
@@ -102,8 +110,7 @@ impl Sim {
         };
         sim.start_scouting();
         sim.tell_side();
-        // The snapshot has it. Nothing is listening for events yet.
-        sim.events.clear();
+        sim.start_machines();
         Ok(sim)
     }
 
@@ -176,6 +183,8 @@ impl Sim {
             Order::BuildShield { x, y } => self.build_shield(x, y),
             Order::MoveShield { shield, x, y } => self.move_shield(shield, x, y),
             Order::Buildings(ref order) => self.order_building(order),
+            Order::Fetching(ref order) => self.order_fetching(order),
+            Order::Machines(ref order) => self.order_machines(order),
             Order::Beacon(BeaconOrder::PlaceBeacon { x, y }) => self.place_beacon(x, y),
             Order::Chains(ref order) => self.order_chain(order),
             Order::Walls(ref order) => self.wall_order(order),
@@ -197,6 +206,7 @@ impl Sim {
         self.clock.step += 1;
         // The order of these is part of the rules: changing it changes results.
         self.move_crews();
+        self.carry_crews();
         self.shields_ready();
         self.buildings_ready();
         self.move_goods();
@@ -243,7 +253,7 @@ impl Sim {
             shield_metal_cost,
             rare_metal_gathered: self.salvage.rare_metal_gathered,
             shield_rare_metal_cost,
-            treatment_cost: self.treatment_cost(),
+            treatment_cost: self.rules.crews.treatment_cost,
             repair_metal_per_second: rules.crews.repair_metal_per_second,
             repair_health_per_second: rules.crews.repair_per_second,
             damage_per_size: DamageView {
@@ -270,6 +280,7 @@ impl Sim {
                 .collect(),
             scouting: self.scouting_view(),
             buildings: self.buildings_view(),
+            sites: self.site_views(),
             people: self.people_view(),
             beacon: self.beacon_view(),
             walls: self.walls_view(),

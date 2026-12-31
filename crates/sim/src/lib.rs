@@ -14,6 +14,8 @@ mod checksum;
 mod clock;
 mod crews;
 mod falls;
+mod fetching;
+mod machines;
 mod messages;
 #[cfg_attr(
     not(test),
@@ -52,12 +54,16 @@ pub use chains::{
 pub use clock::{CalmPercent, PhaseRules};
 pub use crews::{CrewRules, CrewStart};
 pub use falls::FallRules;
+pub use fetching::{FetchingEvent, FetchingOrder, FetchingRules};
+pub use machines::{
+    MachineEvent, MachineOrder, MachineRules, MachineSiteKind, SiteRules, SiteState, SiteView,
+};
 pub use messages::*;
 pub use pad::PadRules;
 pub use people::{Moment, PeopleEvent, PeopleRules, PersonView};
 pub use questions::{
-    AuditFailure, AuditRules, AuditView, HouseRule, HouseRuleView, OpenQuestion, Question,
-    QuestionEvent, QuestionOrder, QuestionRules, QuestionsView, VoteRules,
+    AuditFailure, AuditRules, AuditView, OpenQuestion, Question, QuestionEvent, QuestionOrder,
+    QuestionRules, QuestionsView,
 };
 pub use replay::{RECORDINGS, Replay, platform_check};
 pub use roads::{RoadEvent, RoadOrder, RoadPlan, RoadRules, RoadsView};
@@ -68,7 +74,10 @@ pub use scouting::{CrewSight, ScoutingEvent, ScoutingRules, ScoutingView};
 pub use shields::{ShieldRules, ShieldStart};
 pub use sim::Sim;
 pub use walls::{WallEvent, WallOrder, WallRules, WallView, WallsView};
-pub use weather::{FogRules, WeatherEvent, WeatherKind, WeatherRules, WeatherView};
+pub use weather::{
+    ColdRules, FogRules, RegionWeather, WeatherEffect, WeatherEvent, WeatherKind, WeatherRules,
+    WeatherView,
+};
 
 /// How many steps make one second of game time at normal speed.
 pub const STEPS_PER_SECOND: u32 = 10;

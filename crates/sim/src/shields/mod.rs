@@ -126,19 +126,14 @@ impl Sim {
 
     /// Each shield costs more than the last, so there is never enough shield for everything.
     pub(crate) fn shield_cost(&self) -> (u32, u32) {
-        self.shield_cost_from(self.first_shield_cost())
-    }
-
-    /// The same, if the first shield cost this much metal and rare metal.
-    pub(crate) fn shield_cost_from(&self, (metal, rare_metal): (u32, u32)) -> (u32, u32) {
         let costs = &self.rules.shields;
         let built = (self.shields.len() - costs.start.len()) as u32;
         let rare_metal = if self.has_audit_prize() {
             0
         } else {
-            rare_metal + costs.rare_metal_cost_rise * built
+            costs.rare_metal_cost + costs.rare_metal_cost_rise * built
         };
-        (metal + costs.metal_cost_rise * built, rare_metal)
+        (costs.metal_cost + costs.metal_cost_rise * built, rare_metal)
     }
 
     fn set_up_shield(&mut self, id: u32) {

@@ -24,7 +24,7 @@ pub struct Replay {
 
 /// Every recording, by its path in `tests/`. The first is the fall loop itself, and the others
 /// each cover one feature that the fall loop does without.
-pub const RECORDINGS: [(&str, &str); 13] = [
+pub const RECORDINGS: [(&str, &str); 17] = [
     (
         "platform_check.json",
         include_str!("../tests/platform_check.json"),
@@ -35,7 +35,9 @@ pub const RECORDINGS: [(&str, &str); 13] = [
     ),
     ("scouting.json", include_str!("../tests/scouting.json")),
     ("buildings.json", include_str!("../tests/buildings.json")),
+    ("machines.json", include_str!("../tests/machines.json")),
     ("people.json", include_str!("../tests/people.json")),
+    ("fetching.json", include_str!("../tests/fetching.json")),
     ("beacon.json", include_str!("../tests/beacon.json")),
     ("walls.json", include_str!("../tests/walls.json")),
     ("weather.json", include_str!("../tests/weather.json")),
@@ -48,6 +50,11 @@ pub const RECORDINGS: [(&str, &str); 13] = [
     (
         "questions_lost.json",
         include_str!("../tests/questions_lost.json"),
+    ),
+    ("cold_snap.json", include_str!("../tests/cold_snap.json")),
+    (
+        "questions_lapsed.json",
+        include_str!("../tests/questions_lapsed.json"),
     ),
     ("roads.json", include_str!("../tests/roads.json")),
 ];

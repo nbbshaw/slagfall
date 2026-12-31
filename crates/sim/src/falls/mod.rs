@@ -225,6 +225,7 @@ impl Sim {
             rare_metal: size * self.rules.salvage.rare_metal_per_size[0],
             landed_on_step: self.clock.step,
         });
+        self.weather_meets_slag(pile);
         self.say(if shown {
             EventKind::SlagLanded {
                 zone: id,
@@ -237,15 +238,17 @@ impl Sim {
             EventKind::Scouting(ScoutingEvent::SlagLandedUnseen { zone: id })
         });
         self.cut_roads(zone);
-        let zone = &Zone {
+        // A trapped blast is larger, but what the piece itself hits is not.
+        let blast = &Zone {
             size: hits_as_size,
             ..zone.clone()
         };
-        self.hurt_crews(zone, &mut toll);
+        self.hurt_crews(blast, &mut toll);
         // Before the pad, because losing it ends the run.
-        self.damage_buildings(zone, &mut toll);
-        self.cut_belts(zone, &mut toll);
-        self.damage_pad(zone, &mut toll);
+        self.damage_sites(zone);
+        self.damage_buildings(blast, &mut toll);
+        self.cut_belts(blast, &mut toll);
+        self.damage_pad(blast, &mut toll);
     }
 
     pub(crate) fn forecast_fall(&mut self) {

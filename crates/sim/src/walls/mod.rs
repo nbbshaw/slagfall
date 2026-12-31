@@ -292,6 +292,7 @@ impl Sim {
             let (id, empty) = (pile.id, pile.metal == 0);
             if empty {
                 self.salvage.piles.remove(slag);
+                self.forget_cracked(id);
             }
             (used, Some(id))
         } else {
