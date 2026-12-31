@@ -38,6 +38,10 @@ func test_enemies_are_drawn() -> void:
 	_check(shapes._bodies.multimesh.visible_instance_count == 3, "one shape for each")
 	_check(is_equal_approx(shapes._enemies[2].health, 0.5), "with the health it has left")
 	_check("Wave: 4 of 6" in _text("WavesWords"), "those still to come count as left: " + _text("WavesWords"))
+	sim.state.waves.here["left"] = 5
+	_show(sim)
+	_check("Wave: 5 of 6" in _text("WavesWords"), "so does one that is out of view: " + _text("WavesWords"))
+	sim.state.waves.here.erase("left")
 	sim.state.waves.enemies[0].x += 100
 	sim.steps += 1
 	_show(sim)

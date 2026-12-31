@@ -196,7 +196,7 @@ func test_fits_on_phones() -> void:
 
 func _staged_run() -> FakeSim:
 	var sim := _new_paused_run()
-	sim.state["scouting"] = {"seen_tiles": 1270, "seen_percent": 31, "goal_percent": 60, "fall_slag": 14, "hidden_zones": 0}
+	sim.state["scouting"] = {"seen_tiles": 1270, "seen_percent": 31, "goal_percent": 60, "fall_slag": 14, "hidden_zones": 0, "view_number": 7}
 	sim.state["stages"] = {"stage": "scout", "prove_by": null, "proving_fall": null, "can_call_proving_fall": false}
 	sim.state.last_fall = 12
 	_show(sim)

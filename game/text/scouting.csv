@@ -10,6 +10,7 @@ scouting.landed_unseen,,Slag came down out of sight. A crew can go and find it.,
 scouting.found,,Found,"Rises over metal on the map that a crew has just found. At most two short words."
 scouting.rare_found,,Found slag with {rare} rare metal.,A message when a crew finds hot slag.
 scouting.unseen_place,,Nobody has seen this ground yet.,In the list of the map. Said of a place on open ground.
+scouting.not_in_view,,Nobody is near enough to see what moves here.,In the list of the map. Said of open ground that was seen before.
 scouting.report.unseen,scouting.report.unseen.many,{count} piece of slag came down out of sight.,A line in the report after a fall.
 ,,{count} pieces of slag came down out of sight.,
 scouting.report.seen,,You saw {percent}% of the region.,A line in the report at the end of a run.

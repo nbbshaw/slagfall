@@ -27,6 +27,26 @@ func test_unseen_ground() -> void:
 	_check("reached" in _words(), "the panel says when the goal is reached")
 
 
+func test_seen_ground_with_nobody_near_is_dim() -> void:
+	var sim := _scouted_run()
+	var west := Vector2i(1000, 100)
+	_check(_unseen().is_in_view(west) and _feature().words_at("place", west).is_empty(), "a crew is near")
+	sim.unwatched_columns = 10
+	_sim.advanced.emit(sim.steps)
+	_check(_unseen().is_in_view(west), "the same view number asks for nothing")
+	sim.state.scouting.view_number = 8
+	# Without a screen, Godot keeps only what a texture is made with.
+	_unseen()._mask = null
+	_sim.advanced.emit(sim.steps)
+	_check(_unseen().is_seen(west) and not _unseen().is_in_view(west), "it stays known when the crew leaves")
+	_check(_unseen().is_in_view(Vector2i(4000, 100)), "the rest is in view")
+	_check("near enough" in _feature().words_at("place", west), "the list of the map says so")
+	_check("Nobody has seen" in _feature().words_at("place", Vector2i(12000, 100)), "ground nobody saw is still that")
+	var mask := (_unseen()._material.get_shader_parameter("known_and_in_view") as ImageTexture).get_image()
+	_check(mask.get_pixel(3, 0).r > 0.9 and mask.get_pixel(3, 0).g < 0.1 and mask.get_pixel(20, 0).g > 0.9 and mask.get_pixel(50, 0).r < 0.1,
+			"three kinds of ground are drawn")
+
+
 func test_the_mask_is_read_only_when_it_changed() -> void:
 	var sim := _scouted_run()
 	sim.seen_columns = 50
@@ -172,7 +192,7 @@ func test_fits_on_phones() -> void:
 
 func _scouted_run() -> FakeSim:
 	var sim := _new_paused_run()
-	sim.state["scouting"] = {"seen_tiles": 2048, "seen_percent": 34, "goal_percent": 60, "fall_slag": 14, "hidden_zones": 0}
+	sim.state["scouting"] = {"seen_tiles": 2048, "seen_percent": 34, "goal_percent": 60, "fall_slag": 14, "hidden_zones": 0, "view_number": 7}
 	_sim.advanced.emit(sim.steps)
 	return sim
 
