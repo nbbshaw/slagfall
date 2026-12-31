@@ -14,7 +14,7 @@ const SILENT: Array[String] = [
 	"zone_forecast",  # The horn for the warning phase sounds once for all zones.
 	"crew_lifted", "crew_brought_home",  # They come with "crew_arrived", which is heard.
 	"crew_put_down",  # It comes with "crew_ordered" or "crew_hurt", which are heard.
-	"crew_seeks_shelter",  # Comes with crew_finished, which has its own sound.
+	"crew_seeks_shelter",  # Comes with "crew_finished" or the horn for the warning, which are heard.
 	"beacon_destroyed",  # The slag that destroys it lands in the same moment, and is heard.
 	"fall_leans",  # The calm it comes with is heard.
 	"blast_trapped",  # The slag lands in the same moment, and is heard.

@@ -455,6 +455,23 @@ fn a_crew_done_in_a_site_during_a_warning_leaves_only_if_it_is_no_shelter() {
 }
 
 #[test]
+fn as_a_warning_begins_a_crew_with_no_work_stays_in_a_site_that_shelters_it() {
+    let mut sim = sim_at_sites(rules_without_harm());
+    go_to_warning(&mut sim, 1);
+    give(&mut sim, turn_site(1, DEPOT));
+    let events = run(&mut sim, CYCLE - 1);
+    assert_eq!(finishes(&events), [(1, FinishedReason::WorkDone)]);
+    give(&mut sim, Order::SetShelterAlone { on: true });
+    let events = run(&mut sim, 1);
+    let seeks = |event: &Event| match event.kind {
+        EventKind::CrewSeeksShelter { crew, .. } => Some(crew),
+        _ => None,
+    };
+    assert_eq!(events.iter().filter_map(seeks).collect::<Vec<_>>(), [2, 3]);
+    assert_eq!(sim.snapshot().crews[0].task, TaskKind::Idle);
+}
+
+#[test]
 fn a_beacon_at_a_site_brings_the_slag_down_on_it() {
     let factory_after_fall = |with_beacon: bool| {
         let mut rules = rules_with_machines();
