@@ -1,0 +1,34 @@
+keys,?plural,en,_notes
+stages.title.scout,,Stage {number} of {count}: scout,"The stages of taking a region, shown while a run goes on."
+stages.title.clear,,Stage {number} of {count}: clear,The machines' main site has to go.
+stages.title.secure,,Stage {number} of {count}: secure,The colony has to prove that it can stand.
+stages.title.settle,,Stage {number} of {count}: settle,The colony has come through its last stand.
+stages.goal.scout,,Seen {percent}% of the {goal}% you need,What ends the scout stage. Crews see ground as they walk.
+stages.goal.clear,,Break the machines' main site,What ends the clear stage.
+stages.goal.secure,,Last stand: fall {fall} or sooner,"The last stand is the last fall, which the pad must survive. The player can call it, or it comes by itself in fall {fall}."
+stages.goal.proving,,Last stand: keep the pad standing,Shown once the next fall is the last stand.
+stages.goal.settle,,The pad held. Gather what you can,Shown during the last salvage.
+stages.late,,"Be ready in time for fall {last_fall}, or the region is lost",Shown in the last falls while the region is not ready to be secured.
+stages.short.scout,,Scout: seen {percent}% of {goal}%,One short line for small phones. The same as the goal of the stage.
+stages.short.clear,,Clear: break the main site,One short line for small phones. The same as the goal of the stage.
+stages.short.secure,,Last stand: fall {fall} or sooner,One short line for small phones. The same as the goal of the stage.
+stages.short.proving,,Last stand: keep the pad standing,One short line for small phones. The same as the goal of the stage.
+stages.short.settle,,Settle: gather what you can,One short line for small phones. The same as the goal of the stage.
+stages.begins.scout,,Scout the region.,Not used while every region starts with this stage.
+stages.begins.clear,,You have found enough. Now break the machines' main site.,A message as the clear stage begins.
+stages.begins.secure,,"The region is ready. Call your last stand in a calm, or it comes in fall {fall}.",A message as the secure stage begins.
+stages.begins.settle,,The pad held through the last stand. The region is yours.,A message as the settle stage begins.
+stages.call,,Call last stand,Button. Makes the next fall the last one.
+stages.call_now,,Call it now?,The same button after one press. The second press does it.
+stages.question,,Make fall {fall} your last stand? Press again to call it.,A message after the first press. Keep it short: with large text it has to fit on a small phone.
+stages.question.audit,,"Last stand in fall {fall}? You lose the audit's stake. Press again to call it.",The same message while an audit runs that would not be over.
+stages.question.wave,,Last stand in fall {fall}? {count} machines come. Press again to call it.,The same with waves on. How many enemies the call would bring.
+stages.question.audit.wave,,"Last stand now? {count} machines come and the audit's stake is lost. Press again.",The same with an audit and with waves on.
+stages.called.order,,You called it: fall {fall} is the last stand.,A message.
+stages.called.waited,,Fall {fall} is the last stand. Keep the pad standing.,A message when the player had no falls left to choose from.
+stages.report.taken,,The region is yours.,A line in the report at the end of a run.
+stages.report.not_taken.scout,,Too much of the region was still unseen.,Why the region was not taken. A line in the report at the end of a run.
+stages.report.not_taken.clear,,The machines' main site still stood.,Why the region was not taken. A line in the report at the end of a run.
+stages.report.not_taken.secure,,The region was ready too late for a last stand.,Why the region was not taken. A line in the report at the end of a run.
+screen.report.not_secured,,The region was not taken,The title of the report when the pad stands but the region was never secured.
+screen.refused.not_secured_yet,,The region is not ready for its last stand yet.,Why an order was refused.
