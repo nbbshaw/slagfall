@@ -1,0 +1,9 @@
+{
+  "on": false,
+  "metal_cost": 50,
+  "metal_cost_rise": 40,
+  "road_speed_percent": 300,
+  "open_speed_percent": 150,
+  "health": 60,
+  "damage_per_size": 30
+}

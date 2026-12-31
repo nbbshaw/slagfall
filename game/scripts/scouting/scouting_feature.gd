@@ -50,7 +50,9 @@ func clear() -> void:
 
 func show_snapshot(snapshot: Dictionary, _steps_per_second: int) -> void:
 	_snapshot = snapshot
-	_panel.show_snapshot(snapshot)
+	# With region stages, their panel says all of this beside the goal.
+	if not snapshot.has("stages"):
+		_panel.show_snapshot(snapshot)
 	if snapshot.scouting.seen_tiles != _seen_tiles:
 		if _seen_tiles < 0:
 			_unseen.cover_map(snapshot.map_size)
@@ -80,7 +82,7 @@ func show_event(event: Dictionary) -> void:
 
 func words_at(kind: String, at: Vector2i) -> String:
 	if kind == "pad":
-		return "\n".join(ScoutingPanel.lines(_snapshot))
+		return "" if _snapshot.has("stages") else "\n".join(ScoutingPanel.lines(_snapshot))
 	return "" if _unseen.is_seen(at) else tr("scouting.unseen_place")
 
 
