@@ -37,8 +37,8 @@ use slagfall_sim::{
     MachineRules, Moment, Order, Outcome, PeopleEvent, PeopleRules, PersonView, Phase, PhaseRules,
     Price, RECORDINGS, RefusedReason, Replay, RoadEvent, RoadOrder, RoadPlan, RoadRules, Rules,
     STEPS_PER_SECOND, SavedReason, ScoutingRules, Sim, SiteRules, SiteState, SiteView, TaskKind,
-    UpgradeEvent, UpgradeOrder, UpgradeRules, UpgradeTarget, WallEvent, WallOrder, WorkState,
-    platform_check,
+    UpgradeEvent, UpgradeOrder, UpgradeRules, UpgradeTarget, UpgradesView, WallEvent, WallOrder,
+    WorkState, platform_check,
 };
 
 const CHECK: &str = include_str!("../platform_check.json");
