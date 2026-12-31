@@ -169,6 +169,8 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 		var words := tr("screen.map.size.%d" % mini(zone.likely_size, FallForecast.HUGE))
 		if FallForecast.is_certain(zone):
 			words = tr("screen.map.size.certain").format({"size": zone.likely_size})
+		elif FallForecast.is_unknown(zone):
+			words = tr("weather.dust_storm.size")
 		elif FallForecast.hides_a_huge_one(snapshot):
 			# Any of a shower's pieces may be the huge one, until it is down.
 			words = tr("screen.map.size.unsure")

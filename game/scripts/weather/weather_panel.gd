@@ -6,6 +6,7 @@ extends PanelContainer
 const ICONS: Dictionary[String, Texture2D] = {
 	"acid_fog": preload("res://art/icons/acid_fog.svg"),
 	"cold_snap": preload("res://art/icons/cold_snap.svg"),
+	"dust_storm": preload("res://art/icons/dust_storm.svg"),
 }
 const ICON_SIZE := 28.0
 const WIDTH := 240.0
