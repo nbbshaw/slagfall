@@ -454,3 +454,46 @@ fn a_crew_costs_less_rare_metal_once_metal_has_to_be_carried_home() {
     next_calm(&mut sim);
     assert_eq!(cost(&sim), 45);
 }
+
+#[test]
+fn each_further_crew_costs_more_rare_metal() {
+    let mut sim = hiring(|rules| {
+        rules.rare_metal_cost_before_carrying = 0;
+        rules.rare_metal_cost_rise_before_carrying = 7;
+    });
+    hire(&mut sim);
+    assert_eq!(sim.snapshot().hiring.unwrap().rare_metal_cost, 7);
+
+    let mut sim = hiring_with(
+        |rules| {
+            rules.rare_metal_cost_rise = 5;
+            rules.rare_metal_cost_rise_before_carrying = 7;
+        },
+        |rules| {
+            rules.carry = Some(CarryRules {
+                from_fall: 2,
+                load: 30,
+                loaded_speed_percent: 50,
+                truck_load: 90,
+            });
+        },
+    );
+    hire(&mut sim);
+    next_calm(&mut sim);
+    assert_eq!(sim.snapshot().hiring.unwrap().rare_metal_cost, 5);
+}
+
+#[test]
+fn a_delivery_counts_as_food_for_the_next_calm() {
+    let mut sim = hiring(|rules| rules.rations_each_calm = 1);
+    keep_fed(&mut sim, false);
+    hire(&mut sim);
+    hire(&mut sim);
+    let runs_out = |sim: &Sim| {
+        let crews = sim.snapshot().crews;
+        [crews[3].food_runs_out, crews[4].food_runs_out]
+    };
+    assert_eq!(runs_out(&sim), [Some(false), Some(true)]);
+    next_calm(&mut sim);
+    assert_eq!(food(&sim)[3..], [Some(Food::Fed), Some(Food::Hungry)]);
+}

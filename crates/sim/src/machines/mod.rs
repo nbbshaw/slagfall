@@ -167,7 +167,7 @@ impl Sim {
 
     /// A crew has been at it for another second. What it did is lost if it leaves early, because
     /// only its time there counts.
-    pub(crate) fn work_on_site(&mut self, index: usize, id: u32) {
+    pub(crate) fn work_on_site(&mut self, index: usize, id: u32, spent: u32) {
         let Some(rules) = &self.rules.machines else {
             return;
         };
@@ -179,10 +179,7 @@ impl Sim {
         } else {
             rules.turn_seconds
         };
-        let since = crew.arrived_on_step.unwrap_or(self.clock.step);
-        // A hungry crew needs longer for the same work.
         let pace = self.steps_of_work(crew_id);
-        let spent = (self.clock.step - since) / pace;
         if spent < needed {
             self.tell_of_machines(MachineEvent::SiteWorked {
                 site: id,

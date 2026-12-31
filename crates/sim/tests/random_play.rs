@@ -509,6 +509,7 @@ struct Reached {
     loads_too_late: u32,
     hired: u32,
     fed: u32,
+    hungry: u32,
     rested: u32,
 }
 
@@ -1505,7 +1506,7 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
             EventKind::Hiring(HiringEvent::CrewFoodChanged { food, .. }) => match food {
                 Food::Fed => reached.fed += 1,
                 Food::Resting => reached.rested += 1,
-                Food::Hungry => {}
+                Food::Hungry => reached.hungry += 1,
             },
             EventKind::Loss(LossEvent::PersonDied { .. }) => reached.deaths += 1,
             EventKind::Loss(LossEvent::PersonJoined { .. }) => reached.joined += 1,
@@ -1771,6 +1772,7 @@ fn random_orders_never_break_a_run() {
             && reached.loads_too_late > 0
             && reached.hired > 0
             && reached.fed > 0
+            && reached.hungry > 0
             && reached.rested > 0,
         "the runs no longer reach everything: {reached:?}"
     );

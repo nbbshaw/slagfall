@@ -1264,7 +1264,23 @@ fn impossible_hiring_is_refused() {
         &|hiring| hiring["calms_without"] = Value::Array(Vec::new())
     ));
     // It has not seen that many calms.
-    assert!(edit(&|hiring| hiring["calms_without"][0] = 9.into()));
+    let fall = good["clock"]["state"]["fall"].clone();
+    assert!(edit(&|hiring| hiring["calms_without"][0] = fall.clone()));
+    assert!(edit(&|hiring| hiring["done"] = Value::Array(Vec::new())));
+    // More than a second of work in a second, or work that began or ends too late.
+    let step = good["clock"]["state"]["step"].as_u64().unwrap();
+    let done = |arrived: u64, seconds: u32, until: u64| {
+        edit(&|hiring| {
+            hiring["done"][0] = serde_json::json!({
+                "arrived_on_step": arrived, "seconds": seconds, "until_step": until
+            });
+        })
+    };
+    assert!(!done(step - 20, 2, step));
+    assert!(done(step - 20, 3, step));
+    assert!(done(step + 1, 0, step + 1));
+    assert!(done(step, 0, step - 1));
+    assert!(done(step, 1, step + 1_000));
 }
 
 fn body(sim: &Sim) -> Value {
@@ -1303,7 +1319,7 @@ fn find_numbers<'a>(value: &'a mut Value, found: &mut Vec<&'a mut Value>) {
 
 fn play_at_random(sim: &mut Sim, random: &mut Random) {
     if random.below(20) == 0 {
-        let crew = 1 + random.below(3);
+        let crew = 1 + random.below(sim.crews.len() as u32);
         let shield = 1 + random.below(3);
         let pile = 1 + random.below(20);
         let x = random.between(0, MAP_SIZE - 1);

@@ -16,7 +16,7 @@ use crate::crews::Task;
 use crate::point::Point;
 use crate::save::ensure;
 use crate::sim::Sim;
-use crate::{EventKind, FinishedReason, Phase, RefusedReason, Rules};
+use crate::{EventKind, FinishedReason, Food, Phase, RefusedReason, Rules};
 
 /// Raise this when what a save holds of this feature changes shape.
 pub(crate) const VERSION: u32 = 1;
@@ -100,7 +100,8 @@ impl Sim {
         for index in in_turn {
             let crew = &self.crews[index];
             let building = match crew.task {
-                Task::Shelter if by_itself => None,
+                // A crew that rests until it eats would only keep it from the others.
+                Task::Shelter if by_itself && self.food(crew.id) != Food::Resting => None,
                 Task::FetchCharge { building } => building,
                 _ => continue,
             };

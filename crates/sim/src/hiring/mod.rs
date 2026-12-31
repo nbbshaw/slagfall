@@ -3,6 +3,8 @@
 
 mod messages;
 mod rules;
+#[cfg(test)]
+mod tests;
 
 use serde::{Deserialize, Serialize};
 
@@ -24,8 +26,22 @@ pub(crate) struct Hiring {
     rations: u32,
     /// For each hired crew, the oldest first: how many calms in a row it has gone without.
     calms_without: Vec<u32>,
+    /// For each of the same crews, what it had done of its work when its food last changed.
+    done: Vec<Option<Done>>,
     /// Whether the outpost buys what is missing as calm begins.
     keeps_fed: bool,
+}
+
+/// The work of a crew up to a change of its pace. It counts only while the crew stays where it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Done {
+    /// When it began that work.
+    arrived_on_step: u32,
+    seconds: u32,
+    /// The end of the last of those seconds. One that had begun already ends at the old pace, so
+    /// this can still be to come.
+    until_step: u32,
 }
 
 impl Hiring {
@@ -35,6 +51,7 @@ impl Hiring {
         Some(Self {
             rations: rules.rations_at_start,
             calms_without: Vec::new(),
+            done: Vec::new(),
             keeps_fed: true,
         })
     }
@@ -85,6 +102,50 @@ impl Sim {
         }
     }
 
+    /// When this crew began its work, or the last step that counts in `Done`, and the seconds of
+    /// work up to then. `None` while it is on its way.
+    fn work_so_far(&self, index: usize) -> Option<(u32, u32)> {
+        let arrived = self.crews[index].arrived_on_step?;
+        let place = index.checked_sub(self.rules.crews.start.len());
+        let hiring = self.hiring.as_ref().zip(place);
+        let done = hiring.and_then(|(hiring, place)| hiring.done[place]);
+        let done = done.filter(|done| done.arrived_on_step == arrived);
+        Some(done.map_or((arrived, 0), |done| (done.until_step, done.seconds)))
+    }
+
+    /// How many seconds of work this crew has done where it is, if one of them ends on this step.
+    pub(crate) fn second_of_work(&self, index: usize) -> Option<u32> {
+        let crew = &self.crews[index];
+        let arrived = crew.arrived_on_step?;
+        // Rest does as much for a hungry crew.
+        let ((from, seconds), pace) = if crew.task == Task::Shelter {
+            ((arrived, 0), STEPS_PER_SECOND)
+        } else {
+            (self.work_so_far(index)?, self.steps_of_work(crew.id))
+        };
+        let since = self.clock.step.checked_sub(from)?;
+        let ends = self.clock.step > arrived && since.is_multiple_of(pace);
+        ends.then_some(seconds + since / pace)
+    }
+
+    /// Call this before the food of a crew may change, so that what it has done stays done.
+    fn keep_work(&mut self, index: usize) {
+        let Some((from, seconds)) = self.work_so_far(index) else {
+            return;
+        };
+        let pace = self.steps_of_work(self.crews[index].id);
+        let begun = self.clock.step.saturating_sub(from).div_ceil(pace);
+        let done = self.crews[index].arrived_on_step.map(|arrived| Done {
+            arrived_on_step: arrived,
+            seconds: seconds + begun,
+            until_step: from + begun * pace,
+        });
+        let place = index - self.rules.crews.start.len();
+        if let Some(hiring) = &mut self.hiring {
+            hiring.done[place] = done;
+        }
+    }
+
     pub(crate) fn order_hiring(&mut self, order: &HiringOrder) -> Result<(), RefusedReason> {
         let (Some(rules), Some(hiring)) = (&self.rules.hiring, &self.hiring) else {
             return Err(RefusedReason::NotUnderstood);
@@ -130,6 +191,7 @@ impl Sim {
         self.salvage.metal -= metal;
         self.salvage.rare_metal -= rare_metal;
         hiring.calms_without.push(0);
+        hiring.done.push(None);
         let id = self.crews.len() as u32 + 1;
         let mut crew = Crew::new(id, self.pad.at, self.rules.crews.health);
         crew.stop(self.clock.step);
@@ -205,13 +267,14 @@ impl Sim {
         for place in 0..self.crews.len() - first {
             let id = self.crews[first + place].id;
             let before = self.food(id);
+            if !calm_begins && before == Food::Fed {
+                continue;
+            }
+            self.keep_work(first + place);
             let Some(hiring) = &mut self.hiring else {
                 return;
             };
             let calms = &mut hiring.calms_without[place];
-            if !calm_begins && *calms == 0 {
-                continue;
-            }
             if hiring.rations >= portion {
                 hiring.rations -= portion;
                 eaten += portion;
@@ -247,6 +310,10 @@ impl Sim {
         let (Some(rules), Some(hiring)) = (&self.rules.hiring, &self.hiring) else {
             return false;
         };
+        // There is no calm after the last fall.
+        if self.clock.fall >= self.last_fall() {
+            return false;
+        }
         // Those who were hired before it eat first.
         let eaters = (crew as usize).saturating_sub(self.rules.crews.start.len()) as u32;
         let to_buy = if hiring.keeps_fed {
@@ -259,9 +326,7 @@ impl Sim {
     }
 
     fn warn_of_hunger(&mut self, crew: u32) {
-        // There is no calm after the last fall.
-        let last = self.clock.fall == self.rules.falls.count;
-        if last || self.food(crew) != Food::Fed || !self.runs_out_for(crew) {
+        if self.food(crew) != Food::Fed || !self.runs_out_for(crew) {
             return;
         }
         let Point { x, y } = self.crews[crew as usize - 1].at;
@@ -321,10 +386,30 @@ impl Sim {
     pub(crate) fn check_saved_hiring(&self) -> Result<(), String> {
         let on = self.rules.hiring.is_some();
         ensure(on == self.hiring.is_some(), "hiring without rules")?;
-        let calms = self.hiring.iter().flat_map(|all| &all.calms_without);
+        let (Some(rules), Some(hiring)) = (&self.rules.hiring, &self.hiring) else {
+            return Ok(());
+        };
+        let step = self.clock.step;
         ensure(
-            calms.into_iter().all(|&calms| calms < self.clock.fall),
+            hiring
+                .calms_without
+                .iter()
+                .all(|&calms| calms < self.clock.fall),
             "how long a crew went without food",
+        )?;
+        ensure(
+            hiring.done.len() == hiring.calms_without.len(),
+            "the work of the hired crews",
+        )?;
+        let slowest = STEPS_PER_SECOND * 100 / rules.hungry_work_percent;
+        ensure(
+            hiring.done.iter().flatten().all(|done| {
+                let steps = done.until_step.checked_sub(done.arrived_on_step);
+                done.arrived_on_step <= step
+                    && done.until_step < step.saturating_add(slowest)
+                    && steps.is_some_and(|steps| done.seconds <= steps / STEPS_PER_SECOND)
+            }),
+            "what a hired crew had done",
         )
     }
 }

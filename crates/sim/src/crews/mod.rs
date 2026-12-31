@@ -376,7 +376,8 @@ impl Sim {
         }
     }
 
-    /// Crews work once a second, counted from when each one arrived.
+    /// Crews work once a second, counted from when each one arrived. A hungry one needs longer for
+    /// the same work.
     pub(crate) fn work(&mut self) {
         for index in 0..self.crews.len() {
             let crew = &self.crews[index];
@@ -393,25 +394,14 @@ impl Sim {
                 self.next_road_repair(index);
                 continue;
             }
-            let pace = match task {
-                // Rest does as much for a hungry crew.
-                Task::Shelter => STEPS_PER_SECOND,
-                _ => self.steps_of_work(crew.id),
-            };
-            let arrived = crew.arrived_on_step;
             if let Task::BreakSite { .. } | Task::TurnSite { .. } = task
                 && !self.still_works_on_site(index)
             {
                 continue;
             }
-            let second_passed = arrived.is_some_and(|arrived| {
-                self.clock.step > arrived && (self.clock.step - arrived).is_multiple_of(pace)
-            });
-            if !second_passed {
+            let Some(second) = self.second_of_work(index) else {
                 continue;
-            }
-            let arrived = arrived.expect("a crew works where it has arrived");
-            let second = (self.clock.step - arrived) / pace;
+            };
             match task {
                 Task::Idle
                 | Task::Move
@@ -429,7 +419,7 @@ impl Sim {
                     self.repair(index, task);
                 }
                 Task::BreakSite { site } | Task::TurnSite { site } => {
-                    self.work_on_site(index, site);
+                    self.work_on_site(index, site, second);
                 }
                 Task::RepairBelt { belt } => {
                     self.mend_belt(index, belt, second);
