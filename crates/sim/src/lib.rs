@@ -100,8 +100,8 @@ pub use waves::{
     EnemyKind, EnemyRules, EnemyView, WaveEvent, WaveRules, WaveTiming, WaveView, WavesView,
 };
 pub use weather::{
-    ColdRules, DustRules, FogRules, RegionWeather, WeatherEffect, WeatherEvent, WeatherKind,
-    WeatherRules, WeatherView,
+    ColdRules, Compass, DustRules, FogRules, GaleRules, RegionWeather, WeatherEffect, WeatherEvent,
+    WeatherKind, WeatherRules, WeatherView,
 };
 
 /// How many steps make one second of game time at normal speed.

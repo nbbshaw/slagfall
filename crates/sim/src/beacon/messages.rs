@@ -2,6 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::Corner;
+
 use crate::RefusedReason;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -53,7 +55,8 @@ pub struct StandingBeacon {
     pub call: BeaconCall,
 }
 
-/// The slag that a beacon at some place takes, which lands there as one piece.
+/// The slag that a beacon at some place takes, which lands there as one piece unless a gale
+/// carries it on.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct BeaconCall {
     /// The zones, nearest first.
@@ -66,6 +69,10 @@ pub struct BeaconCall {
     pub largest_blast_radius: i32,
     /// Whether a piece that large would get through to the pad, with the shields as they are.
     pub would_hurt_pad: bool,
+    /// Where it lands if a gale carries it as far as it can. It then lands anywhere on the straight
+    /// line between the beacon and here. Left out when there is no gale.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub drifts_to: Option<Corner>,
 }
 
 /// What a beacon would do at some place, for a preview under the player's finger.

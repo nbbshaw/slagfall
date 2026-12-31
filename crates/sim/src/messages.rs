@@ -661,6 +661,10 @@ pub struct ZoneView {
     /// worst case. Left out for all other zones.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub size_unknown: bool,
+    /// Where the middle of the zone would be if a gale carried the slag as far as it can. The slag
+    /// lands within `radius` of some place between here and there. Left out when there is no gale.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub drifts_to: Option<Corner>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
