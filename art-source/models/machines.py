@@ -308,8 +308,42 @@ def mender_dark() -> Model:
     return topple(mender("dark"), "mender_dark", 160, "X", (0, 0.2, 1.0))
 
 
+def marcher(state: str = "working") -> Model:
+    """Walks to the landing pad and beats on it. Signature: a hunched back on two heavy legs, pushing a wide ram with two horns."""
+    m, light = begin("marcher", "machines", 1000, state)
+    # Caught in the middle of a step.
+    for side, step in ((-1, -0.5), (1, 0.55)):
+        m.tube([(side * 0.4, 0.35, 1.5), (side * 1.3, 0.75 + step, 1.35), (side * 1.45, 0.35 + step, 0.2)], 0.22, "ASH_DARK", sides=4, caps=True)
+        m.slab([(0.8 + step, 0), (0.65 + step, 0.35), (0.1 + step, 0.35), (-0.45 + step, 0)], 0.6, (side * 1.45, 0, 0), "HULL_DARK")
+    # The back slopes down to a sharp tail.
+    m.slab([(-1.0, 1.0), (-0.95, 1.85), (-0.1, 2.35), (1.6, 1.35), (0.7, 1.0)], 1.15, (0, 0, 0), "HULL_DARK")
+    for side in (-1, 1):
+        # Two lit lines along the back: no other machine has a pair.
+        m.slab([(-0.95, 1.7), (-0.97, 1.96), (-0.1, 2.47), (1.0, 1.82), (1.0, 1.6), (-0.1, 2.2)], 0.24, (side * 0.38, 0, 0), light)
+        m.tube([(side * 0.5, -0.5, 1.45), (side * 0.95, -1.35, 0.95)], 0.17, "ASH_DARK", sides=4, caps=True)
+    # Plates along the spine.
+    for y, z, tall in ((-0.45, 2.1, 0.75), (0.25, 2.1, 0.7), (0.9, 1.7, 0.55)):
+        m.slab([(y - 0.25, z), (y + 0.3, z), (y + 0.55, z + tall)], 0.16, (0, 0, 0), own_paint(state))
+    # The ram: a crescent that leans on what it hits, and its horns are what is left of the paint.
+    m.slab(both([(0.95, -1.6), (1.3, -1.8), (1.2, -1.2), (0.8, -1.1)]), 0.7, (0, 0, 0.6), "HULL_DARK", along="z")
+    for side in (-1, 1):
+        m.slab([(side * x, y) for x, y in ((0.95, -1.65), (1.65, -2.5), (1.6, -1.45), (1.1, -1.05))], 0.8, (0, 0, 0.58), own_paint(state), along="z")
+    return m
+
+
+def marcher_dark() -> Model:
+    """A marcher that fell on its side: one leg is gone, and its ram has broken in two."""
+    m = marcher("dark")
+    m.break_off((0.75, -1.4, 0.9), (1, -0.5, 0))
+    topple(m, "marcher_dark", -62, "Y", (0.7, 0, 0.55))
+    m.slab([(-0.65, -0.3), (0.1, -0.35), (0.75, 0.25), (0.05, 0.2), (-0.6, 0.35)], 0.4, (1.5, -2.0, 0), "OLD_RUST", along="z", turn=35)
+    m.rubble([(-1.3, -1.2, 0.6), (1.5, 0.9, 0.5)], "HULL_DARK")
+    return m
+
+
 MODELS = [
     depot, depot_turned, depot_broken, guard_post, guard_post_turned, guard_post_broken,
     repair_bay, repair_bay_turned, repair_bay_broken, factory, factory_turned, factory_broken,
     sentry, sentry_turned, sentry_dark, hauler, hauler_turned, hauler_dark, mender, mender_turned, mender_dark,
+    marcher, marcher_dark,
 ]
