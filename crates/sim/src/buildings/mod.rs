@@ -160,6 +160,27 @@ impl Sim {
     /// `None` if there is no such kind.
     pub fn building_spot(&self, kind: &str, x: i32, y: i32) -> Option<BuildingSpot> {
         let kind = self.building_kind(self.find_kind(kind)?);
+        Some(self.spot(kind, x, y, |tiles| self.may_build(kind, tiles)))
+    }
+
+    /// The same for a building that stands already and would be moved there.
+    pub(crate) fn spot_for_move(&self, id: u32, x: i32, y: i32) -> Option<BuildingSpot> {
+        let building = &self.placed()[self.find_building(id).ok()?];
+        Some(self.spot(self.kind_of(building), x, y, |tiles| {
+            if tiles == building.tiles {
+                return Err(RefusedReason::TileTaken);
+            }
+            self.may_stand(tiles, Some(id))
+        }))
+    }
+
+    fn spot(
+        &self,
+        kind: &BuildingKind,
+        x: i32,
+        y: i32,
+        may: impl Fn(Tiles) -> Result<(), RefusedReason>,
+    ) -> BuildingSpot {
         // Far outside the map, so that a wild number cannot overflow.
         let far = 2 * MAP_SIZE;
         let asked = Point {
@@ -170,12 +191,10 @@ impl Sim {
         let refused = if self.clock.outcome.is_some() {
             Err(RefusedReason::RunOver)
         } else {
-            on_map(x, y)
-                .and(ground)
-                .and_then(|()| self.may_build(kind, tiles))
+            on_map(x, y).and(ground).and_then(|()| may(tiles))
         };
         let middle = tiles.middle();
-        Some(BuildingSpot {
+        BuildingSpot {
             x: middle.x,
             y: middle.y,
             tile_x: tiles.x,
@@ -183,7 +202,7 @@ impl Sim {
             width: tiles.width,
             depth: tiles.depth,
             refused: refused.err(),
-        })
+        }
     }
 
     /// Those of features that can be off without the others come last.
@@ -191,9 +210,11 @@ impl Sim {
         let plain = self.rules.buildings.iter().flat_map(|all| &all.kinds);
         let works = self.rules.chains.iter().flat_map(|all| &all.kinds);
         let generators = self.rules.power.iter().flat_map(|all| &all.generators);
+        let guns = self.rules.guns.iter().flat_map(|all| &all.guns);
         plain
             .chain(works.map(|kind| &kind.building))
             .chain(generators.map(|kind| &kind.building))
+            .chain(guns.map(|kind| &kind.building))
     }
 
     fn building_kind(&self, index: usize) -> &BuildingKind {
@@ -232,17 +253,7 @@ impl Sim {
     /// The place comes before the price, so that a player with too little metal still learns
     /// which places are good.
     fn may_build(&self, kind: &BuildingKind, tiles: Tiles) -> Result<(), RefusedReason> {
-        if !tiles.on_map() {
-            return Err(RefusedReason::OutsideMap);
-        }
-        // Before the rest, which would tell the player about ground nobody has seen.
-        if self.is_unseen(tiles) {
-            return Err(RefusedReason::NotSeen);
-        }
-        if self.is_taken(tiles) {
-            return Err(RefusedReason::TileTaken);
-        }
-        self.check_ground(tiles)?;
+        self.may_stand(tiles, None)?;
         if self.salvage.metal < kind.price.metal {
             return Err(RefusedReason::NotEnoughMetal);
         }
@@ -252,9 +263,30 @@ impl Sim {
         Ok(())
     }
 
+    /// Whether this place is good and free. The building that would move there does not count.
+    fn may_stand(&self, tiles: Tiles, moving: Option<u32>) -> Result<(), RefusedReason> {
+        if !tiles.on_map() {
+            return Err(RefusedReason::OutsideMap);
+        }
+        // Before the rest, which would tell the player about ground nobody has seen.
+        if self.is_unseen(tiles) {
+            return Err(RefusedReason::NotSeen);
+        }
+        if self.is_taken(tiles, moving) {
+            return Err(RefusedReason::TileTaken);
+        }
+        self.check_ground(tiles)
+    }
+
     /// Whether something already stands there. The only place that decides it.
-    fn is_taken(&self, tiles: Tiles) -> bool {
-        self.is_on_pad(tiles) || self.building_stands_on(tiles) || self.belt_lies_on(tiles)
+    fn is_taken(&self, tiles: Tiles, moving: Option<u32>) -> bool {
+        let mut others = self
+            .placed()
+            .iter()
+            .filter(|other| Some(other.id) != moving);
+        self.is_on_pad(tiles)
+            || others.any(|other| other.tiles.overlaps(tiles))
+            || self.belt_lies_on(tiles)
     }
 
     pub(crate) fn building_stands_on(&self, tiles: Tiles) -> bool {
@@ -358,6 +390,7 @@ impl Sim {
             ready_at_step: ready_on_step,
         });
         self.work_placed(id);
+        self.gun_placed(id);
         self.show_zones();
         // The player may have just spent what a treatment would have cost.
         self.rescue_if_stuck();
@@ -393,6 +426,7 @@ impl Sim {
             Task::RepairBuilding { building: id },
             FinishedReason::BuildingRemoved,
         );
+        self.gun_removed(id);
         Ok(())
     }
 
@@ -497,6 +531,41 @@ impl Sim {
         self.work_changed(id);
     }
 
+    pub(crate) fn building_middle(&self, id: u32) -> Result<Point, RefusedReason> {
+        Ok(self.placed()[self.find_building(id)?].tiles.middle())
+    }
+
+    /// Moves it to a place that is good and free, and says where its middle was.
+    pub(crate) fn stand_building_at(&mut self, id: u32, to: Point) -> Point {
+        let index = self.find_building(id).expect("only what stands is moved");
+        let building = &self.placed()[index];
+        let from = building.tiles.middle();
+        let tiles = Tiles::around(to, self.kind_of(building));
+        self.placed_mut()[index].tiles = tiles;
+        from
+    }
+
+    /// The unbroken building nearest to this place, if any part of it is within reach. Of two
+    /// equally near, the older.
+    pub(crate) fn building_within(&self, reach: i32, at: Point) -> Option<u32> {
+        let standing = self.placed().iter().filter(|building| building.health > 0);
+        let near = standing.map(|building| (building.tiles.nearest(at), building.id));
+        let near = near.filter(|(nearest, _)| at.within(reach, *nearest));
+        near.min_by_key(|(nearest, id)| (at.squared_distance(*nearest), *id))
+            .map(|(_, id)| id)
+    }
+
+    /// Takes this off a building, and says how much it was and what is left.
+    pub(crate) fn hit_building(&mut self, id: u32, most: u32) -> (u32, u32) {
+        let index = self.find_building(id).expect("only what stands is hit");
+        let building = &mut self.placed_mut()[index];
+        let damage = most.min(building.health);
+        building.health -= damage;
+        let health = building.health;
+        self.work_changed(id);
+        (damage, health)
+    }
+
     /// Whether a repair of this building goes to this place.
     pub(crate) fn building_stands_at(&self, id: u32, at: Point) -> bool {
         self.placed()
@@ -523,6 +592,7 @@ impl Sim {
                 build_seconds: kind.build_seconds,
                 max_health: kind.health,
                 damage_per_size: kind.damage_per_size,
+                gun: self.gun_kind_view(&kind.name),
             }
         };
         let view = |building: &Building| {
@@ -542,6 +612,7 @@ impl Sim {
                 max_health: kind.health,
                 ready_at_step: building.ready_on_step,
                 refund: self.refund_for(building),
+                gun: self.gun_view(building.id),
             }
         };
         Some(BuildingsView {

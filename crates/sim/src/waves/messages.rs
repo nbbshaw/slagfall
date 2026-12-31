@@ -74,11 +74,23 @@ pub enum WaveEvent {
         /// What the crew has left.
         health: u32,
     },
-    /// By a crew or by slag.
+    /// Once a second for each enemy on its way with a building in reach, but no crew. The building
+    /// is broken if `health` is 0.
+    EnemyHitBuilding {
+        enemy: u32,
+        building: u32,
+        /// The middle of the building.
+        x: i32,
+        y: i32,
+        damage: u32,
+        health: u32,
+    },
+    /// By a crew, by slag or by a gun.
     EnemyHurt {
         enemy: u32,
         crew: Option<u32>,
         zone: Option<u32>,
+        building: Option<u32>,
         x: i32,
         y: i32,
         damage: u32,
@@ -90,6 +102,7 @@ pub enum WaveEvent {
         kind: EnemyKind,
         crew: Option<u32>,
         zone: Option<u32>,
+        building: Option<u32>,
         x: i32,
         y: i32,
     },
@@ -123,6 +136,7 @@ pub struct WavesView {
     pub pad_damage_per_second: u32,
     pub crew_damage_per_second: u32,
     pub wall_damage_per_second: u32,
+    pub building_damage_per_second: u32,
     pub damage_per_size: u32,
     pub crew_hits_for_per_second: u32,
 }

@@ -22,9 +22,9 @@ use crate::point::Point;
 use crate::sim::on_map;
 use crate::weather::Weather;
 use crate::{
-    Rules, Sim, beacon, buildings, chains, clock, crews, falls, fetching, machines, pad, people,
-    power, questions, roads, salvage, scouting, settled, shields, stages, trucks, upgrades, walls,
-    waves, weather,
+    Rules, Sim, beacon, buildings, chains, clock, crews, falls, fetching, guns, machines, pad,
+    people, power, questions, roads, salvage, scouting, settled, shields, stages, trucks, upgrades,
+    walls, waves, weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -158,6 +158,7 @@ impl Sim {
             roads,
             trucks,
             waves,
+            guns,
             events: _,
         } = self;
         let mut out = Map::new();
@@ -257,6 +258,9 @@ impl Sim {
         if let Some(state) = waves {
             write(&mut out, "waves", waves::VERSION, &rules.waves, state);
         }
+        if let Some(state) = guns {
+            write(&mut out, "guns", guns::VERSION, &rules.guns, state);
+        }
         if let Some(rules) = &rules.weather {
             write(&mut out, "weather", weather::VERSION, rules, weather_state);
         }
@@ -330,6 +334,7 @@ impl Sim {
         let (settled_rules, _) =
             read_if_there::<_, ()>(&mut saved, "settled", settled::VERSION)?.unzip();
         let (wave_rules, waves) = read_if_there(&mut saved, "waves", waves::VERSION)?.unzip();
+        let (gun_rules, guns) = read_if_there(&mut saved, "guns", guns::VERSION)?.unzip();
         nothing_left(&saved)?;
         let region = core.region()?;
         let mut sim = Self {
@@ -358,6 +363,7 @@ impl Sim {
                 trucks: truck_rules,
                 settled: settled_rules,
                 waves: wave_rules,
+                guns: gun_rules,
             },
             region,
             region_checksum: core.region_checksum,
@@ -385,6 +391,7 @@ impl Sim {
             roads,
             trucks,
             waves,
+            guns,
             events: Vec::new(),
         };
         sim.check_saved().map_err(LoadError::Damaged)?;
@@ -415,6 +422,7 @@ impl Sim {
         self.check_saved_power()?;
         self.check_saved_roads()?;
         self.check_saved_trucks()?;
+        self.check_saved_guns()?;
         self.check_saved_crews()?;
         self.check_saved_people()?;
         self.check_saved_upgrades()?;
@@ -522,6 +530,7 @@ pub(crate) fn version_of(file: &str) -> u32 {
         "upgrades" => upgrades::VERSION,
         "walls" => walls::VERSION,
         "waves" => waves::VERSION,
+        "guns" => guns::VERSION,
         _ => panic!("{file} needs a version here"),
     }
 }

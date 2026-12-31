@@ -15,6 +15,7 @@ mod clock;
 mod crews;
 mod falls;
 mod fetching;
+mod guns;
 mod machines;
 mod messages;
 #[cfg_attr(
@@ -61,6 +62,7 @@ pub use clock::{CalmPercent, PhaseRules};
 pub use crews::{CrewRules, CrewStart};
 pub use falls::FallRules;
 pub use fetching::{FetchingEvent, FetchingOrder, FetchingRules};
+pub use guns::{GunEvent, GunKind, GunKindView, GunOrder, GunRules, GunView};
 pub use machines::{
     MachineEvent, MachineOrder, MachineRules, MachineSiteKind, SiteRules, SiteState, SiteView,
 };

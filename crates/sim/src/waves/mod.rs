@@ -24,7 +24,7 @@ use crate::sim::Sim;
 use crate::{Corner, EventKind, Outcome, Phase, STEPS_PER_SECOND, UNITS_PER_TILE};
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
-pub(crate) const VERSION: u32 = 2;
+pub(crate) const VERSION: u32 = 3;
 
 /// The shortest and the longest way that a wave takes. If the land has none that short, it may
 /// be longer, but never shorter.
@@ -74,9 +74,10 @@ struct Enemy {
 
 /// Who or what hurt an enemy.
 #[derive(Clone, Copy)]
-enum By {
+pub(crate) enum By {
     Crew(u32),
     Slag(u32),
+    Gun(u32),
 }
 
 /// A wave of this run, whether or not it has started.
@@ -345,6 +346,7 @@ impl Sim {
             }
             if self.clock.outcome.is_none() {
                 self.crews_hit_enemies();
+                self.guns_fire();
             }
         }
     }
@@ -444,6 +446,11 @@ impl Sim {
         }
     }
 
+    pub(crate) fn enemy_there(&self, id: u32) -> (Point, u32) {
+        let enemy = self.enemy(id);
+        (enemy.at(self.wave_route()), enemy.health)
+    }
+
     fn enemy(&self, id: u32) -> &Enemy {
         let mut enemies = self.waves.iter().flat_map(|waves| &waves.enemies);
         let enemy = enemies.find(|enemy| enemy.id == id);
@@ -463,7 +470,7 @@ impl Sim {
     }
 
     /// Each hits one thing: the pad if it is there, or the wall that holds it up, or else the
-    /// nearest crew outside.
+    /// nearest crew outside, or else the nearest building.
     fn enemies_hit(&mut self) {
         let Some(rules) = &self.rules.waves else {
             return;
@@ -498,6 +505,7 @@ impl Sim {
                 crew.health > 0 && !crew.is_sheltered() && crew.at.within(rules.reach, at)
             });
             let Some(crew) = near.min_by_key(|crew| (crew.at.distance(at), crew.id)) else {
+                self.hit_nearest_building(enemy, at);
                 continue;
             };
             let (id, task) = (crew.id, crew.task);
@@ -523,6 +531,29 @@ impl Sim {
         }
     }
 
+    fn hit_nearest_building(&mut self, enemy: u32, at: Point) {
+        let Some(rules) = &self.rules.waves else {
+            return;
+        };
+        let (reach, most) = (
+            rules.marcher.reach,
+            rules.marcher.building_damage_per_second,
+        );
+        let Some(building) = self.building_within(reach, at).filter(|_| most > 0) else {
+            return;
+        };
+        let (damage, health) = self.hit_building(building, most);
+        let Point { x, y } = self.building_middle(building).expect("it was just hit");
+        self.tell_of_wave(WaveEvent::EnemyHitBuilding {
+            enemy,
+            building,
+            x,
+            y,
+            damage,
+            health,
+        });
+    }
+
     /// Crews with nothing else to do fight, so that no order takes one off its work by surprise.
     fn crews_hit_enemies(&mut self) {
         let Some(rules) = &self.rules.waves else {
@@ -545,14 +576,14 @@ impl Sim {
     }
 
     /// The nearest enemy within `reach`. Of two equally near, the one that appeared first.
-    fn nearest_enemy(&self, from: Point, reach: i32) -> Option<u32> {
+    pub(crate) fn nearest_enemy(&self, from: Point, reach: i32) -> Option<u32> {
         let enemies = self.enemies_at().into_iter();
         let near = enemies.filter(|(_, at)| from.within(reach, *at));
         near.min_by_key(|(id, at)| (from.distance(*at), *id))
             .map(|(id, _)| id)
     }
 
-    fn hurt_enemy(&mut self, id: u32, most: u32, by: By) {
+    pub(crate) fn hurt_enemy(&mut self, id: u32, most: u32, by: By) {
         let route = self.wave_route();
         let mut enemies = self.waves.iter().flat_map(|waves| &waves.enemies);
         let Some(enemy) = enemies.find(|enemy| enemy.id == id) else {
@@ -562,14 +593,16 @@ impl Sim {
         let damage = most.min(enemy.health);
         let health = enemy.health - damage;
         self.enemy_mut(id).health = health;
-        let (crew, zone) = match by {
-            By::Crew(crew) => (Some(crew), None),
-            By::Slag(zone) => (None, Some(zone)),
+        let (crew, zone, building) = match by {
+            By::Crew(crew) => (Some(crew), None, None),
+            By::Slag(zone) => (None, Some(zone), None),
+            By::Gun(building) => (None, None, Some(building)),
         };
         self.tell_of_wave(WaveEvent::EnemyHurt {
             enemy: id,
             crew,
             zone,
+            building,
             x,
             y,
             damage,
@@ -589,6 +622,7 @@ impl Sim {
             kind: EnemyKind::Marcher,
             crew,
             zone,
+            building,
             x,
             y,
         });
@@ -727,6 +761,7 @@ impl Sim {
             pad_damage_per_second: rules.marcher.pad_damage_per_second,
             crew_damage_per_second: rules.marcher.crew_damage_per_second,
             wall_damage_per_second: rules.marcher.wall_damage_per_second,
+            building_damage_per_second: rules.marcher.building_damage_per_second,
             damage_per_size: rules.marcher.damage_per_size,
             crew_hits_for_per_second: rules.crew_hits_for_per_second,
         })

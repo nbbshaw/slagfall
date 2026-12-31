@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::rules::Price;
-use crate::{Cover, RefusedReason};
+use crate::{Cover, GunKindView, GunView, RefusedReason};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -99,6 +99,9 @@ pub struct KindView {
     /// How many shields one of them keeps working.
     #[serde(skip_serializing_if = "is_none")]
     pub powers: u32,
+    /// Only for a gun.
+    #[serde(flatten)]
+    pub gun: Option<GunKindView>,
 }
 
 fn is_none(number: &u32) -> bool {
@@ -122,6 +125,9 @@ pub struct BuildingView {
     pub ready_at_step: u32,
     /// The metal that removing it would give back now, without that of its belts.
     pub refund: u32,
+    /// Only for a gun.
+    #[serde(flatten)]
+    pub gun: Option<GunView>,
 }
 
 /// Where a building would go, for a preview under the player's finger.

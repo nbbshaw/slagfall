@@ -186,6 +186,16 @@ impl SlagfallSim {
             .map_or_else(VarDictionary::new, |spot| to_dictionary(&spot))
     }
 
+    /// Where a gun that stands already would go if it were moved here, and whether that would be
+    /// allowed. Changes nothing. Empty if this building cannot be moved.
+    #[func]
+    fn move_spot(&self, building: u32, x: i32, y: i32) -> VarDictionary {
+        self.sim
+            .as_ref()
+            .and_then(|sim| sim.move_spot(building, x, y))
+            .map_or_else(VarDictionary::new, |spot| to_dictionary(&spot))
+    }
+
     /// What placing the beacon here now would do, for a preview. Changes nothing. Empty while
     /// beacons are off.
     #[func]

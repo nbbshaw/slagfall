@@ -1,0 +1,19 @@
+{
+  "on": false,
+  "guns": [
+    {
+      "building": {
+        "name": "ground_gun",
+        "width": 2,
+        "depth": 2,
+        "price": { "metal": 60, "rare_metal": 0 },
+        "build_seconds": 1,
+        "health": 40,
+        "damage_per_size": 20
+      },
+      "setup_seconds": 10,
+      "reach": 2048,
+      "damage_per_second": 10
+    }
+  ]
+}

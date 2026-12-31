@@ -7,6 +7,7 @@ use crate::beacon::{BeaconEvent, BeaconOrder, BeaconView};
 use crate::buildings::{BuildingEvent, BuildingOrder, BuildingsView};
 use crate::chains::{ChainEvent, ChainOrder, ChainsView};
 use crate::fetching::{FetchingEvent, FetchingOrder};
+use crate::guns::{GunEvent, GunOrder};
 use crate::machines::{MachineEvent, MachineOrder, SiteView};
 use crate::people::{PeopleEvent, PersonView};
 use crate::power::{PowerEvent, PowerView};
@@ -89,6 +90,8 @@ pub enum Order {
     Roads(RoadOrder),
     #[serde(untagged)]
     Trucks(TruckOrder),
+    #[serde(untagged)]
+    Guns(GunOrder),
 }
 
 /// One thing that happened, for the game to show or play a sound for.
@@ -303,6 +306,8 @@ pub enum EventKind {
     Trucks(TruckEvent),
     #[serde(untagged)]
     Waves(WaveEvent),
+    #[serde(untagged)]
+    Guns(GunEvent),
 }
 
 /// Why a shield did not save something.
@@ -356,6 +361,14 @@ pub enum FinishedReason {
     /// Another crew drives it now.
     TruckTaken,
     TruckBroken,
+    /// The gun is ready to shoot.
+    SetUp,
+    /// Another crew took the gun away.
+    BuildingMoved,
+    /// Something else stands where the gun should go. It is packed up and stays where it was.
+    PlaceTaken,
+    /// A later order to another crew says otherwise about this gun.
+    OtherOrder,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -425,6 +438,9 @@ pub enum RefusedReason {
     TruckTaken,
     TruckBroken,
     NotDriving,
+    AlreadySetUp,
+    /// This kind of building stays where it is.
+    CannotMove,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -456,6 +472,9 @@ pub enum TaskKind {
     RepairRoad,
     TakeTruck,
     RepairTruck,
+    SetUpBuilding,
+    /// Packing it up, and then on the way with it and setting it up again.
+    MoveBuilding,
 }
 
 /// How long this calm is, and why.

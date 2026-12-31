@@ -8,9 +8,9 @@ use crate::point::Point;
 use crate::random::Random;
 use crate::stages::{StageOrder, StageRules};
 use crate::{
-    BeaconOrder, BuildingOrder, ChainOrder, Command, FetchingOrder, MAP_SIZE, MachineOrder, Order,
-    Phase, Question, QuestionOrder, RECORDINGS, Replay, RoadOrder, Rules, Sim, TaskKind,
-    TruckOrder, UpgradeOrder, WallOrder,
+    BeaconOrder, BuildingOrder, ChainOrder, Command, FetchingOrder, GunOrder, MAP_SIZE,
+    MachineOrder, Order, Phase, Question, QuestionOrder, RECORDINGS, Replay, RoadOrder, Rules, Sim,
+    TaskKind, TruckOrder, UpgradeOrder, WallOrder,
 };
 
 const BUILD: &str = "test";
@@ -1017,8 +1017,9 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             "sulphur_drill",
             "powder_workshop",
             "power_generator",
+            "ground_gun",
         ];
-        let kind = kinds[random.below(5) as usize].to_owned();
+        let kind = kinds[random.below(6) as usize].to_owned();
         let belt = 1 + random.below(3);
         let to = 1 + random.below(5);
         let lay = ChainOrder::LayBelt {
@@ -1027,7 +1028,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             bend_x: None,
             bend_y: None,
         };
-        let order = match random.below(31) {
+        let order = match random.below(34) {
             0 => Order::MoveCrew { crew, x, y },
             1 => Order::ShelterCrew { crew },
             2 => Order::TreatCrew { crew },
@@ -1077,6 +1078,13 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             26 => Order::Trucks(TruckOrder::TakeTruck { crew, truck }),
             27 => Order::Trucks(TruckOrder::LeaveTruck { crew }),
             28 => Order::Trucks(TruckOrder::RepairTruck { crew, truck }),
+            29 | 30 => Order::Guns(GunOrder::SetUpBuilding { crew, building }),
+            31 => Order::Guns(GunOrder::MoveBuilding {
+                crew,
+                building,
+                x,
+                y,
+            }),
             _ => Order::Gather { crew, pile },
         };
         let step = sim.step();
@@ -1256,5 +1264,72 @@ fn a_save_with_an_impossible_wave_is_refused() {
         ),
     ] {
         assert!(matches!(load(&save), Err(LoadError::Damaged(_))), "{what}");
+    }
+}
+
+/// Each change makes a good save say something about guns that no run can.
+#[test]
+fn a_save_with_impossible_guns_is_refused() {
+    let replay = recordings().find(|r| r.rules.guns.is_some()).unwrap();
+    // One save while a crew packs the first gun up, and one while it is on its way with it.
+    let (mut packing, mut carrying) = (None, None);
+    replay
+        .watch(|sim, _| match sim.crews[2].task {
+            Task::PackGun { .. } if packing.is_none() => packing = Some(body(sim)),
+            Task::CarryGun { .. } if carrying.is_none() => carrying = Some(body(sim)),
+            _ => {}
+        })
+        .unwrap();
+    let (packing, carrying) = (packing.unwrap(), carrying.unwrap());
+    let loads = |save: &Value| load(&with_header(&save.to_string(), BUILD)).is_ok();
+    assert!(loads(&packing) && loads(&carrying));
+    let with = |save: &Value, path: &str, value: Value| {
+        let mut save = save.clone();
+        *save.pointer_mut(path).expect(path) = value;
+        loads(&save)
+    };
+    let setup = replay.rules.guns.as_ref().unwrap().guns[0].setup_seconds;
+    assert!(with(&packing, "/guns/state/guns/0/set_up", 0.into()));
+    assert!(with(&packing, "/guns/state/guns/0/set_up", setup.into()));
+    for (what, save, path, value) in [
+        (
+            "set up twice",
+            &packing,
+            "/guns/state/guns/0/set_up",
+            (setup + 1).into(),
+        ),
+        (
+            "no such building",
+            &packing,
+            "/guns/state/guns/0/building",
+            9.into(),
+        ),
+        (
+            "a gun is missing",
+            &packing,
+            "/guns/state/guns",
+            Value::Array(vec![]),
+        ),
+        (
+            "off the map",
+            &packing,
+            "/crews/state/2/task/PackGun/to/x",
+            (-1).into(),
+        ),
+        (
+            "another gun",
+            &packing,
+            "/crews/state/2/task/PackGun/building",
+            2.into(),
+        ),
+        (
+            "no gun to carry",
+            &carrying,
+            "/crews/state/2/task/CarryGun/building",
+            9.into(),
+        ),
+        ("guns are off", &carrying, "/guns/state", Value::Null),
+    ] {
+        assert!(!with(save, path, value), "{what}");
     }
 }

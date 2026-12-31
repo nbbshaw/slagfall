@@ -105,6 +105,8 @@ func test_hits_and_wrecks() -> void:
 	_check(shapes._hits.size() == 2, "there is never more than one for each")
 	_event({"type": "wall_struck", "side": 4, "enemy": 3, "x": 7424, "y": 8192, "damage": 1, "health": 59})
 	_check(shapes._hits.size() == 3, "one that a wall holds up has a line to it too")
+	_event({"type": "gun_fired", "building": 1, "x": 5000, "y": 8192, "enemy": 2, "enemy_x": 2400, "enemy_y": 8192, "damage": 20})
+	_check(shapes._hits.size() == 4, "and so has a gun that shoots")
 	_event({"type": "enemy_wrecked", "enemy": 2, "kind": "marcher", "crew": null, "zone": 4, "x": 2400, "y": 8192})
 	_check(shapes._wrecks.multimesh.visible_instance_count == 1, "a wreck stays for a moment")
 	shapes._process(1.1)

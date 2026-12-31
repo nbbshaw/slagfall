@@ -68,6 +68,18 @@ pub(crate) enum Task {
         side: u32,
         may_trap: bool,
     },
+    SetUpGun {
+        building: u32,
+    },
+    /// To take it to this place, which is where its middle will be.
+    PackGun {
+        building: u32,
+        to: Point,
+    },
+    /// On the way with it, and then setting it up.
+    CarryGun {
+        building: u32,
+    },
 }
 
 /// The position is worked out from where the crew set off, so rounding never adds up.
@@ -177,6 +189,8 @@ impl Task {
             Self::RepairRoad { .. } => TaskKind::RepairRoad,
             Self::TakeTruck { .. } => TaskKind::TakeTruck,
             Self::RepairTruck { .. } => TaskKind::RepairTruck,
+            Self::SetUpGun { .. } => TaskKind::SetUpBuilding,
+            Self::PackGun { .. } | Self::CarryGun { .. } => TaskKind::MoveBuilding,
         }
     }
 }
@@ -253,6 +267,10 @@ impl Sim {
             Some(fast) => ways.route_by_road(from, to, &fast),
             None => Some(ways.route(from, to)?.into_iter().map(Line::open).collect()),
         }
+    }
+
+    pub(crate) fn has_way(&self, crew: u32, from: Point, to: Point) -> bool {
+        self.route(crew, from, to).is_some()
     }
 
     /// For when roads have changed. A crew on its way looks for a quick way from where it is now.
@@ -389,6 +407,9 @@ impl Sim {
                 }
                 Task::RaiseWall { side, may_trap } => self.raise_wall(index, side, may_trap),
                 Task::RepairRoad { tile } => self.mend_road(index, tile),
+                Task::SetUpGun { .. } | Task::PackGun { .. } | Task::CarryGun { .. } => {
+                    self.work_on_gun(index, task);
+                }
             }
         }
     }
@@ -744,6 +765,9 @@ impl Sim {
                     crew.arrived_on_step.is_none() && self.can_be_taking(truck, crew.target)
                 }
                 Task::RepairTruck { truck } => self.can_be_repairing(truck, crew.id, crew.target),
+                Task::SetUpGun { .. } | Task::PackGun { .. } | Task::CarryGun { .. } => {
+                    self.gun_work_fits(crew.task, crew.target)
+                }
             };
             let there = crew
                 .arrived_on_step

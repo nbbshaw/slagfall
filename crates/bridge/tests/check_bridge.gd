@@ -33,6 +33,7 @@ func _initialize() -> void:
 		_expect(sim.send(order), refused, "x of %s is refused" % var_to_str(wrong))
 
 	_expect(sim.building_spot("shed", 5, 6), {}, "there is nothing to build while buildings are off")
+	_expect(sim.move_spot(1, 5, 6), {}, "and nothing to move")
 	var spot: Dictionary = sim.beacon_spot(5, 6)
 	_expect([spot.x, spot.y, spot.metal, spot.refused], [5, 6, 40, "not_enough_metal"],
 			"the beacon can be tried at a place")

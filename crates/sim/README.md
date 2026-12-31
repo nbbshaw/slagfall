@@ -31,6 +31,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `beacon/` | The slag beacon: calling slag to another place |
 | `walls/` | Walls of cold slag around the pad, off for now: raising them, what they stop and what they trap |
 | `waves/` | Waves of enemies that march on the pad: when they come, their way, and fighting them. Off for now |
+| `guns/` | Guns against enemies, off for now: setting them up, moving them and shooting. New ones are just entries in `guns.json` |
 | `weather/` | Which falls have weather, and what it does. Off for now |
 | `opponents/` | How the hive and rival companies respond to the way the player plays. Nothing uses it yet |
 | `roads/` | Laying, cutting and mending roads. `paths/roads.rs` finds the ways that use them |

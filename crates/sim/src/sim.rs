@@ -11,6 +11,7 @@ use crate::clock::Clock;
 use crate::crews::{Crew, Task, starting_crews};
 use crate::falls::Zone;
 use crate::fetching::Fetching;
+use crate::guns::Guns;
 use crate::machines::Machines;
 use crate::pad::Pad;
 use crate::paths::{Ways, tile_of};
@@ -89,6 +90,8 @@ pub struct Sim {
     pub(crate) trucks: Option<Trucks>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) waves: Option<Waves>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) guns: Option<Guns>,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
     pub(crate) events: Vec<Event>,
@@ -124,6 +127,7 @@ impl Sim {
             roads: Roads::new(&rules),
             trucks: Trucks::new(&rules),
             waves: None,
+            guns: Guns::new(&rules),
             pad,
             ways,
             weather: Weather::default(),
@@ -224,6 +228,7 @@ impl Sim {
             Order::Questions(ref order) => self.answer_question(order),
             Order::Roads(order) => self.order_road(order),
             Order::Trucks(order) => self.order_truck(order),
+            Order::Guns(order) => self.order_gun(order),
         }
     }
 
