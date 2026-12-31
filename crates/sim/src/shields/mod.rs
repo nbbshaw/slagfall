@@ -215,7 +215,7 @@ impl Sim {
     }
 
     /// The shield that keeps the blast of this slag from this place, or else why none does and
-    /// which one should have. In the trial, a shield pays for that once for each piece, and then
+    /// which one should have. A shield pays for that once for each piece, and then
     /// saves everything it covers from that piece before another shield has to pay. One left
     /// with nothing breaks, and then the next shield there has to stop it.
     pub(crate) fn stop_blast(

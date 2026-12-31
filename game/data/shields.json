@@ -2,6 +2,7 @@
   "health": 100,
   "radius": 1024,
   "damage_per_size": 30,
+  "blast_damage_per_size": 15,
   "setup_seconds": 15,
   "metal_cost": 90,
   "metal_cost_rise": 60,

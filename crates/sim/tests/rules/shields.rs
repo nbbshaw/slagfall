@@ -347,12 +347,12 @@ fn a_part_can_save_a_shield_from_a_blast() {
 }
 
 #[test]
-fn a_blast_costs_a_shield_nothing_with_the_trial_off() {
+fn a_blast_costs_a_shield_nothing_if_the_rules_leave_it_out() {
     let events = blasts(1, 1, 4, None);
     assert_eq!(tolls(&events), []);
     let saved = |event: &&EventKind| matches!(event, EventKind::PadSaved { .. });
     assert_eq!(events.iter().filter(saved).count(), 4);
-    assert_eq!(shipped_rules().shields.blast_damage_per_size, None);
+    assert_eq!(shipped_rules().shields.blast_damage_per_size, Some(15));
 }
 
 #[test]
