@@ -28,7 +28,14 @@ var ends_run := false:
 		ends_run = on
 		_stop_asking()
 
+## Gives the length of the run that a seed starts, as `SimLink.run_length` does.
+var length_of := func(_run_seed: int) -> Dictionary: return {}:
+	set(value):
+		length_of = value
+		show_length()
+
 @onready var _seed: LineEdit = %Seed
+@onready var _length: Label = %Length
 @onready var _start: Button = %Start
 
 var _running := false
@@ -56,6 +63,7 @@ func _ready() -> void:
 	add_to_group(TextSize.GROUP)
 	fit_text()
 	_seed.text_submitted.connect(func(_text: String) -> void: _seed.release_focus())
+	_seed.text_changed.connect(func(_text: String) -> void: show_length())
 
 
 func show_running(running: bool) -> void:
@@ -72,11 +80,23 @@ func offer_continue(on: bool) -> void:
 ## So that playing again uses the seed of a run that was opened from a save.
 func show_seed(run_seed: int) -> void:
 	_seed.text = str(run_seed)
+	show_length()
 
 
-## Starts a run on a map of its own. The menu has asked already if a saved run is lost by it.
-func start_new() -> void:
-	show_seed(randi_range(1, MAPS))
+## Says how many falls the map of this seed has, if maps differ in that.
+func show_length() -> void:
+	_length.text = RunLength.words(length_of.call(_seed_value()))
+	_length.visible = not _length.text.is_empty()
+
+
+static func random_map() -> int:
+	return randi_range(1, MAPS)
+
+
+## Starts a run on this map, or on a random one. The menu has asked already if a saved run is
+## lost by it.
+func start_new(run_seed := random_map()) -> void:
+	show_seed(run_seed)
 	press_start()
 
 
@@ -129,11 +149,11 @@ func fit_text() -> void:
 
 ## Starts at once, without asking.
 func press_start() -> void:
+	_seed.release_focus()
 	start_pressed.emit(_seed_value())
 
 
 ## Any text works as a seed: whole numbers are used as they are, words are hashed.
 func _seed_value() -> int:
-	_seed.release_focus()
 	var text := _seed.text.strip_edges()
 	return text.to_int() if text.is_valid_int() else text.hash()

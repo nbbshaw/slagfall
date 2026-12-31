@@ -5,6 +5,7 @@ menu.continue,,Continue,Button that goes on with the saved run.
 menu.save.other_version,,The game was updated and your saved run can't go on in this version.,
 menu.save.damaged,,Your saved run is damaged and can't be opened.,
 menu.new_run,,New run,Button that starts a new game.
+menu.other_map,,Another map,Button below New run. Picks another map for it and shows how long that one is.
 menu.quit,,Quit,Button that closes the game.
 menu.open,,Menu,Button that goes from a run to the main menu.
 menu.settings.title,,Settings,
@@ -12,7 +13,7 @@ menu.settings.sound,,Sound,Heading above the volume sliders.
 menu.sound.all,,All sound: {percent}%,"{percent} is a whole number from 0 to 100, here and below."
 menu.sound.music,,Music: {percent}%,
 menu.sound.effects,,Events and warnings: {percent}%,"Sounds of single events, such as slag landing."
-menu.sound.places,,Background sounds: {percent}%,"Sounds that go on all the time, such as wind and the pad's hum."
+menu.sound.places,,Background sounds: {percent}%,"Sounds that go on all the time, such as wind and the outpost's hum."
 menu.replace.title,,Start a new run?,
 menu.replace.lost,,The new run takes the place of your saved run.,
 menu.replace.replace,,Start a new run,Button that starts a run and gives up the saved one.

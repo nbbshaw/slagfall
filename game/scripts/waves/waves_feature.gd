@@ -50,6 +50,14 @@ func top_panel() -> Control:
 	return _panel
 
 
+func crowd() -> Dictionary[String, Transform3D]:
+	return _shapes.places
+
+
+func crowd_mesh() -> Mesh:
+	return _shapes.mesh()
+
+
 func labels() -> Array[MapLabel]:
 	return [_route_here.label, _route_coming.label]
 

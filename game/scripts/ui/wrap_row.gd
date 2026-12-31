@@ -21,7 +21,7 @@ func _notification(what: int) -> void:
 
 
 func _watch(child: Node) -> void:
-	if child is Control:
+	if child is Control and not child.minimum_size_changed.is_connected(_fit):
 		child.minimum_size_changed.connect(_fit)
 		child.visibility_changed.connect(_fit)
 		_fit.call_deferred()

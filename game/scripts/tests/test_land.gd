@@ -4,6 +4,13 @@ extends "screen_test.gd"
 var _land: RegionLand
 
 
+## Measures the plain look, whatever the game uses.
+func open_game() -> void:
+	Looks.models = false
+	Looks.land = false
+	await super()
+
+
 func test_off() -> void:
 	var sim := _new_paused_run()
 	_check(not Looks.land and not sim.on_land, "runs start on flat land unless it is switched on")

@@ -85,6 +85,23 @@ func offers() -> Array[Button]:
 	return found
 
 
+## What stands on the ground and throws a shadow, by name.
+func standing() -> Dictionary[String, Node3D]:
+	var found: Dictionary[String, Node3D] = {}
+	for feature in used():
+		found.merge(feature.standing())
+	return found
+
+
+## The same for many things that share a mesh: where each stands, by that mesh and its name.
+func crowds() -> Dictionary[Mesh, Dictionary]:
+	var found: Dictionary[Mesh, Dictionary] = {}
+	for feature in used():
+		if not feature.crowd().is_empty():
+			found[feature.crowd_mesh()] = feature.crowd()
+	return found
+
+
 ## The landing zones whose size a feature says itself.
 func named_zones() -> Array:
 	var found := []

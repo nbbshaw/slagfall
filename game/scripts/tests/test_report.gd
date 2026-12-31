@@ -20,7 +20,7 @@ func test_report() -> void:
 	_check(_control("ReportPanel").visible, "each fall ends with a report")
 	var report := _text("ReportText")
 	_check("Flint was knocked out by large slag: the shield there was still setting up." in report, "it says why a crew was hurt")
-	_check("The pad lost 30 health to medium slag: no shield reached that far." in report, "it says why the pad was hit")
+	_check("The outpost lost 30 health to medium slag: no shield reached that far." in report, "it says why the pad was hit")
 	_check("Shields saved Ember." in report, "it says what shields saved")
 	_check("Sheltering saved Rook." in report, "it does not credit a shield for a sheltered crew")
 	_check("stopped 1 piece" in report, "it says what shields did")
@@ -73,11 +73,11 @@ func test_report() -> void:
 			"rare_metal_gathered": 13})
 	var end := _text("ReportText")
 	_check("score is the rare metal you kept: 4, of 13" in end, "the end shows the score")
-	_check("Fall 1 took 30 health from the pad: no shield reached that far." in end, "the end remembers earlier falls")
+	_check("Fall 1 took 30 health from the outpost: no shield reached that far." in end, "the end remembers earlier falls")
 	_check("Fall 2" not in end, "it leaves out a fall that did not hurt the pad")
-	_check("Fall 3 took 50 health from the pad: the shield there was already broken, and no shield reached that far."
+	_check("Fall 3 took 50 health from the outpost: the shield there was already broken, and no shield reached that far."
 			in end, "it adds up what one fall did, with each reason once")
-	_check("The pad lost" not in end and "Flint lost 5" in end, "it tells the rest of the last fall once")
+	_check("The outpost lost" not in end and "Flint lost 5" in end, "it tells the rest of the last fall once")
 	_check("lost in fall 3" in _text("ReportTitle"), "the end says how the run went")
 	_check(_sim.paused, "the run stops at its end")
 	await _press_key(KEY_SPACE)

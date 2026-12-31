@@ -63,7 +63,8 @@ func _ready() -> void:
 		change.connect(func() -> void: _top.reveal(report))
 	report.item_rect_changed.connect(_share_height)
 	question.changed.connect(func() -> void: _top.reveal(question))
-	_top.heading = status.phase
+	_top.headings.assign([status.phase])
+	_top.short_heading = status.short_phase
 	_share_height()
 
 
@@ -71,6 +72,9 @@ func _ready() -> void:
 func add_top_panel(panel: Control) -> void:
 	_top_row.add_child(panel)
 	_top_row.move_child(panel, report.get_index())
+	if panel is WavesPanel:
+		# Danger stays in view, before what can wait.
+		_top.headings.append((panel as WavesPanel).words)
 	for change: Signal in [panel.resized, panel.visibility_changed]:
 		change.connect(_place_notice)
 
@@ -88,6 +92,7 @@ func show_new_run() -> void:
 
 func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	status.show_snapshot(snapshot, steps_per_second)
+	_top.heading_first = snapshot.phase in ["warning", "fall"]
 	_top.show_heading()
 	orders.show_snapshot(snapshot)
 	question.show_snapshot(snapshot)
