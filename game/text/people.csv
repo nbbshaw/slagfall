@@ -137,3 +137,5 @@ people.moment.carried,Carried home by {crew} in fall {fall}.,"Something that hap
 people.moment.carried_other,Carried {crew} home in fall {fall}.,"Something that happened to a crew member, under the name. {fall} is a number, {crew} a crew such as Ember, {name} a person."
 people.moment.lost_someone,Lost {name} in fall {fall}.,"Something that happened to a crew member, under the name. {fall} is a number, {crew} a crew such as Ember, {name} a person."
 people.moment.joined,Joined {crew} in fall {fall}.,"Something that happened to a crew member, under the name. {fall} is a number, {crew} a crew such as Ember, {name} a person."
+people.list,", ",Goes between the given names of a crew. Keep the space.
+people.report.crew,{crew}: {line},"In the fall report, before people.report.hit or people.report.down. {crew} is a crew such as Ember."

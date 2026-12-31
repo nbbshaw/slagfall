@@ -14,7 +14,7 @@ const MOST_ENEMIES: u32 = 40;
 pub struct WaveRules {
     /// The fall of the first wave. Never the very first, which nothing could announce.
     pub first_fall: u32,
-    /// How many falls after one with a wave have none, apart from the last fall. At least one, so
+    /// How many falls after one with a wave have none, apart from the last stand. At least one, so
     /// that there is a quiet calm to build in.
     pub falls_between: u32,
     /// Of this many waves, the last marches through the fall, and the others come in the calm
@@ -23,7 +23,7 @@ pub struct WaveRules {
     pub first_count: u32,
     /// Each wave has this many more than the one before.
     pub extra_count: u32,
-    /// The last fall always comes with a wave, which has this many more on top.
+    /// The last stand always comes with a wave, which has this many more on top.
     pub last_stand_extra: u32,
     pub most_enemies: u32,
     /// Counted from the start of the calm, for a wave that comes in it.
@@ -85,13 +85,15 @@ impl WaveRules {
         since.is_multiple_of(every).then_some(since / every)
     }
 
-    /// When the wave of this fall comes and how large it is, from the rules alone.
-    pub(super) fn wave(&self, fall: u32, last_fall: u32) -> Option<(WaveTiming, u32)> {
-        if fall == last_fall && fall >= self.first_fall {
-            let earlier = (fall - self.first_fall).div_ceil(self.falls_between + 1);
-            let count = self.count(earlier) + self.last_stand_extra;
-            return Some((WaveTiming::ThroughTheFall, count.min(self.most_enemies)));
-        }
+    /// The size of the wave of a last stand with this fall. It always marches through the fall.
+    pub(super) fn last_stand(&self, fall: u32) -> u32 {
+        let since = fall.saturating_sub(self.first_fall);
+        let earlier = since.div_ceil(self.falls_between + 1);
+        (self.count(earlier) + self.last_stand_extra).min(self.most_enemies)
+    }
+
+    /// When the wave of an ordinary fall comes and how large it is, from the rules alone.
+    pub(super) fn wave(&self, fall: u32) -> Option<(WaveTiming, u32)> {
         let number = self.number(fall)?;
         let every = self.through_a_fall_every;
         let timing = if every > 0 && (number + 1).is_multiple_of(every) {

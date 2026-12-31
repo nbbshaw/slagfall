@@ -105,10 +105,13 @@ func _process(delta: float) -> void:
 	_show_words()
 
 
-## Works out what to point out from what has changed.
+## Works out what to point out from what has changed. While the player chooses a place, a panel
+## says how, so words about something else would only be in the way.
 func _look() -> void:
 	_snapshot = _sim.snapshot() if wanted() else {}
-	var hint := HintRules.lesson(_snapshot, _orders.chosen_crew(), _is_in_sight, _sim.steps_per_second())
+	var hint := {}
+	if _orders.choice != Orders.Choice.PLACE:
+		hint = HintRules.lesson(_snapshot, _orders.chosen_crew(), _is_in_sight, _sim.steps_per_second())
 	if hint.get("lesson") != _hint.get("lesson"):
 		_waited = 0.0
 	_hint = hint
@@ -156,6 +159,10 @@ func _light_buttons() -> void:
 	_light(Lessons.TREAT, treat)
 	var repair: bool = _hint.get("words", "") == HintRules.REPAIR_WORDS
 	_light(Lessons.REPAIR, _hud.orders.get_node("%RepairShield") if repair else null)
+	var beacon: Button = null
+	if _hint.get("lesson") == Lessons.BEACON:
+		beacon = _hud.orders.find_child("Beacon", true, false)
+	_light(Lessons.BEACON, beacon)
 	_light(Lessons.SPEED, _hud.pace.get_node("%Speed4") if _speed_would_help() else null)
 
 
@@ -185,7 +192,7 @@ func _light(lesson: String, button: Button) -> void:
 	_glows.erase(lesson)
 	if button != null:
 		_glows[lesson] = HintGlow.new()
-		_glows[lesson].tells_price = lesson in [Lessons.NEW_SHIELD, Lessons.TREAT]
+		_glows[lesson].tells_price = lesson in [Lessons.NEW_SHIELD, Lessons.TREAT, Lessons.BEACON]
 		button.add_child(_glows[lesson])
 
 
@@ -209,6 +216,8 @@ func _on_event(event: Dictionary) -> void:
 					Lessons.learn(Lessons.SHELTER)
 				"repair_shield":
 					Lessons.learn(Lessons.REPAIR)
+		"beacon_placed":
+			Lessons.learn(Lessons.BEACON)
 		"shield_placed":
 			_learn_from_shield(event)
 		"crew_recovered":

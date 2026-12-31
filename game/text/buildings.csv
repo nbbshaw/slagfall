@@ -2,6 +2,7 @@ keys,?plural,en,_notes
 buildings.build,,Build,Button. Opens the list of what can be built.
 buildings.kind.sulphur_drill,,Sulphur drill,The name of a building. It takes sulphur out of the ground.
 buildings.kind.powder_workshop,,Powder workshop,The name of a building. It makes powder for the gun.
+buildings.kind.power_generator,,Generator,The name of a building. It gives power for one more shield.
 buildings.offer,,"{name} {width}×{depth}\n{metal} metal","Button. {width} and {depth} are its size in tiles, and {metal} its price."
 buildings.offer_with_rare,,"{name} {width}×{depth}\n{metal} + {rare} rare","Button. {width} and {depth} are its size in tiles. The price is in metal and rare metal."
 buildings.choose_place,,Choose a place on the map.,Shown after choosing what to build.

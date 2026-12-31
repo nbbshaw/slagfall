@@ -25,9 +25,11 @@ pub enum WaveTiming {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum WaveEvent {
-    /// The next fall comes with this wave. `x` and `y` are where it will come from.
+    /// This fall comes with this wave. It takes the place of what was said of the same fall
+    /// before. `x` and `y` are where the wave will come from.
     WaveForecast {
         fall: u32,
+        last_stand: bool,
         timing: WaveTiming,
         kind: EnemyKind,
         count: u32,
@@ -109,6 +111,9 @@ pub enum WaveEvent {
 pub struct WavesView {
     /// The next one, from a whole fall ahead until it starts.
     pub coming: Option<WaveView>,
+    /// What the coming fall brings instead if the player calls the last stand now. `None` while
+    /// they can't.
+    pub if_called: Option<WaveView>,
     /// From its start until it is beaten.
     pub here: Option<WaveView>,
     /// This phase goes on until the wave that is here is beaten, or until this step at the latest.

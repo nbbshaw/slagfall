@@ -22,6 +22,9 @@ var makes_room := false:
 		makes_room = on
 		_make_room()
 
+## A few signs for some crews by id, which stand before what the crew is doing.
+var crew_notes: Dictionary[int, String] = {}
+
 @onready var _crews: Container = %Crews
 @onready var _actions: Container = %Actions
 @onready var _shelter: Button = %Shelter
@@ -104,8 +107,12 @@ func _show_crews(crews: Array) -> void:
 		var button: Button = _crews.get_child(index)
 		button.name = "Crew%d" % crew.id
 		button.set_meta("crew", crew.id)
+		var task := tr(_task(crew))
+		if crew.id in crew_notes:
+			# The note first, because a narrow button cuts off the end.
+			task = tr("screen.crew.task.note").format({"note": crew_notes[crew.id], "task": task})
 		button.text = tr("screen.crew.button").format(
-				{"number": crew.id, "crew": crew.name, "health": crew.health, "task": tr(_task(crew))})
+				{"number": crew.id, "crew": crew.name, "health": crew.health, "task": task})
 
 
 func _new_crew_button() -> Button:

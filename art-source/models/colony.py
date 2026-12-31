@@ -39,7 +39,7 @@ def colony_mine(lit: bool = True) -> Model:
     m.box((1.2, 2.6, 0.8), (1.0, 4.2, 5.8), "HULL_DARK")
     winding_wheel(m, (1.1, 2.8, 6.1), "y")
     m.tube([(-0.7, 2.8, 6.1), (-0.7, 0.2, 0.1)], 0.14, "HULL", sides=4)
-    m.box((1.3, 1.3, 1.1), (-0.7, 0.2, 0.7), "RUST", narrow=(1.15, 1.15), bevel=0.14)
+    m.box((1.3, 1.3, 1.1), (-0.7, 0.2, 0.7), "PAINT", narrow=(1.15, 1.15), bevel=0.14)
     mine_pit(m)
     return m
 
@@ -57,7 +57,7 @@ def winding_wheel(m: Model, at: Point, along: str, keep: range | None = None) ->
     x, y, z = at
     if along == "y":
         m.drum(1.4, 0.2, (x, y + 0.12, z), "ASH_DARK", axis="y")
-    m.drum(0.5, 0.8, (x, y, z - (0.4 if along == "z" else 0)), "RUST", sides=8, axis=along)
+    m.drum(0.5, 0.8, (x, y, z - (0.4 if along == "z" else 0)), "PAINT", sides=8, axis=along)
     for way in (0, 60, 120):
         a, b, _ = spot(way, 1.4, 0)
         ends = [(x + s * a, y, z + s * b) if along == "y" else (x + s * a, y + s * b, z) for s in (-1, 1)]
@@ -147,7 +147,7 @@ def colony_farm_broken() -> Model:
     for (x, front), cover in zip(FORK, (-1.2, 3.2, 1.2), strict=True):
         vault(m, x, front, cover, False)
     m.drum(1.3, 2.4, (0.2, -4.4, 1.2), "HULL", sides=10, axis="x", turn=25)
-    m.drum(1.42, 0.5, (0.9, -4.07, 1.2), "RUST", sides=10, axis="x", turn=25)
+    m.drum(1.42, 0.5, (0.9, -4.07, 1.2), "PAINT", sides=10, axis="x", turn=25)
     return m
 
 
@@ -155,8 +155,8 @@ def furnace(m: Model) -> None:
     """The furnace stack: a wide foot, a fat belly and a narrower throat."""
     m.lathe([(3.1, 0.3), (3.1, 1.5), (2.5, 1.9), (2.9, 3.6), (3.05, 3.6), (3.05, 4.2), (2.85, 4.2), (1.75, 7.0),
              (2.05, 7.0), (2.05, 7.7), (1.45, 7.7), (1.3, 6.8), (0, 6.8)], (-1.7, 2.3, 0),
-            ["HULL_DARK", "HULL_DARK", "HULL", "RUST", "RUST", "RUST", "HULL",
-             "RUST", "RUST", "HULL", "ASH_DARK", "ASH_DARK"], sides=10)
+            ["HULL_DARK", "HULL_DARK", "HULL", "PAINT", "PAINT", "PAINT", "HULL",
+             "PAINT", "PAINT", "HULL", "ASH_DARK", "ASH_DARK"], sides=10)
     m.ribs([(3.2, 0.3), (3.15, 1.5), (2.6, 1.95), (3.0, 3.6), (3.1, 4.2), (2.9, 4.25), (1.85, 6.95)], (-1.7, 2.3, 0), 10, 0.2)
 
 
@@ -208,7 +208,7 @@ def colony_foundry_broken() -> Model:
     casting_hall(m, False, torn=True)
     ramp(m, 0.45)
     m.drum(1.8, 2.2, (-0.6, -3.0, 1.9), "HULL", upper=1.3, sides=12, axis="x", turn=-25)
-    m.drum(1.6, 0.5, (0.65, -3.58, 1.9), "RUST", sides=12, axis="x", turn=-25)
+    m.drum(1.6, 0.5, (0.65, -3.58, 1.9), "PAINT", sides=12, axis="x", turn=-25)
     m.drum(1.1, 0.06, (0.92, -3.7, 1.9), "ASH_DARK", sides=12, axis="x", turn=-25)
     m.rubble([(-4.6, -0.2, 1.7), (-2.4, -1.4, 1.4), (4.6, -5.0, 1.3)], "HULL_DARK", z=0.3)
     return m
@@ -222,7 +222,7 @@ def colony_university(lit: bool = True) -> Model:
     for side in (-1, 1):
         m.leaning((4.0, 5.0, 2.4), (side * 3.9, 0, 0.3), lean=0.86, ribs=(0, 3))
     radius = 3.9
-    m.lathe([(4.2, 0.3), (4.2, 2.3), (4.35, 2.3), (4.35, 2.8), (radius, 2.8)], (0, 0, 0), ["HULL_DARK", "HULL_DARK", "RUST", "HULL_DARK"],
+    m.lathe([(4.2, 0.3), (4.2, 2.3), (4.35, 2.3), (4.35, 2.8), (radius, 2.8)], (0, 0, 0), ["HULL_DARK", "HULL_DARK", "PAINT", "HULL_DARK"],
             sides=10)
     m.dome(radius, (0, 0, 2.8), "HULL", sides=10, rings=3, height=4.0)
     m.ribs([(radius * math.cos(a) + 0.03, 2.8 + 4.0 * math.sin(a)) for a in (0, math.pi / 6, math.pi / 3, 1.45)], (0, 0, 0), 10, 0.16)
@@ -233,7 +233,7 @@ def colony_university(lit: bool = True) -> Model:
         outer = [(-(radius + high) * math.cos(a), 2.8 + (4.0 + high) * math.sin(a)) for a in ways]
         inner = [(-(radius - 0.5) * math.cos(a), 2.8 + 3.5 * math.sin(a)) for a in reversed(ways)]
         m.slab(outer + inner, wide, (x, 0, 0), colour)
-    m.tube([(0, -1.0, 4.5), (0, -4.2, 7.0)], 0.55, "RUST", sides=8, caps=True)
+    m.tube([(0, -1.0, 4.5), (0, -4.2, 7.0)], 0.55, "PAINT", sides=8, caps=True)
     m.tube([(0, -4.15, 6.96), (0, -4.6, 7.31)], 0.72, "HULL_DARK", sides=8, caps=True)
     m.box((2.9, 1.3, 2.9), (0, -4.2, 0.3), "HULL", narrow=(0.86, 0.86), bevel=0.14)
     m.box((1.9, 0.3, 2.3), (0, -4.72, 0.33), "HULL_DARK", bevel=0.05)
@@ -246,7 +246,7 @@ def colony_university_broken() -> Model:
     m = colony_university(lit=False)
     m.name = "colony_university_broken"
     cut(m, (0.6, 0, 5.4), (0.75, -0.12, 1))
-    m.tube([(1.2, -3.6, 1.2), (4.4, -2.4, 3.0)], 0.6, "RUST", sides=8, caps=True)
+    m.tube([(1.2, -3.6, 1.2), (4.4, -2.4, 3.0)], 0.6, "PAINT", sides=8, caps=True)
     m.tube([(0.6, -3.83, 0.87), (1.2, -3.6, 1.2)], 0.8, "HULL_DARK", sides=8, caps=True)
     m.rubble([(-2.0, -4.0, 1.4), (1.7, 0.4, 2.0), (4.6, 1.2, 1.7)], "HULL", z=0.4)
     return m
@@ -267,9 +267,9 @@ def colony_fortress(lit: bool = True) -> Model:
     # The gatehouse.
     m.box((3.4, 2.0, 0.9), (0, -4.0, 2.4), "HULL", top="HULL_DARK", bevel=0.15)
     m.box((3.2, 1.3, 2.1), (0, -4.0, 0.31), "ASH_DARK")
-    m.box((1.3, 1.1, 0.12), (0, -4.0, 3.28), "RUST")
+    m.box((1.3, 1.1, 0.12), (0, -4.0, 3.28), "PAINT")
     m.box((2.0, 0.14, 0.35), (0, -5.03, 2.7), lamp(lit))
-    m.lathe([(1.7, 0.3), (1.5, 2.6), (1.5, 3.0), (0.8, 3.6), (0, 3.7)], (0, 0.5, 0), ["HULL", "RUST", "HULL_DARK", "HULL_DARK"], sides=8)
+    m.lathe([(1.7, 0.3), (1.5, 2.6), (1.5, 3.0), (0.8, 3.6), (0, 3.7)], (0, 0.5, 0), ["HULL", "PAINT", "HULL_DARK", "HULL_DARK"], sides=8)
     m.ribs([(1.75, 0.3), (1.55, 2.6), (1.5, 3.05), (0.8, 3.65)], (0, 0.5, 0), 8, 0.13)
     return m
 
@@ -280,7 +280,7 @@ def colony_fortress_broken() -> Model:
     m.name = "colony_fortress_broken"
     cut(m, (0, 0, 3.85), (0.37, -0.35, 1))
     m.rubble([(4.9, -4.6, 1.7), (2.2, -4.7, 1.6), (4.3, -1.4, 1.7), (1.8, -1.6, 1.4)], "HULL", z=0.3)
-    m.rubble([(3.4, -3.6, 1.6)], "RUST", z=0.7)
+    m.rubble([(3.4, -3.6, 1.6)], "PAINT", z=0.7)
     return m
 
 
@@ -318,7 +318,7 @@ def bunkhouse_broken() -> Model:
     m.name = "bunkhouse_broken"
     cut(m, (0, 0, 3.0), (0.7, -0.1, 1))
     m.rubble([(2.6, 0.6, 1.4), (1.2, 0.2, 1.1)], "HULL_DARK", z=0.5)
-    m.rubble([(3.0, -1.0, 1.1)], "RUST", z=0.4)
+    m.rubble([(3.0, -1.0, 1.1)], "PAINT", z=0.4)
     return m
 
 
@@ -350,7 +350,7 @@ def house_broken() -> Model:
     m = house(lit=False)
     m.name = "house_broken"
     cut(m, (0.3, 0, 3.2), (1, -0.1, 1))
-    m.box((0.7, 1.9, 0.6), (0.7, -1.2, 0.3), "RUST", turn=65)
+    m.box((0.7, 1.9, 0.6), (0.7, -1.2, 0.3), "PAINT", turn=65)
     m.rubble([(1.2, 0.2, 0.9), (0.1, 0.4, 0.9)], "HULL_DARK", z=0.6)
     return m
 

@@ -38,14 +38,14 @@ impl FallRules {
 }
 
 impl FallRules {
-    pub(crate) fn check(&self) -> Result<(), String> {
+    pub(crate) fn check(&self, last_fall: u32) -> Result<(), String> {
         in_range("count", self.count, 1, 100)?;
         in_range("first_zones", self.first_zones, 1, 100)?;
         in_range("extra_zones", self.extra_zones, 0, 10)?;
         in_range("first_slag", self.first_slag, 1, MOST)?;
         in_range("extra_slag", self.extra_slag, 0, MOST)?;
         in_range("largest_size", self.largest_size, 1, 10)?;
-        for fall in 1..=self.count {
+        for fall in 1..=last_fall.min(100) {
             let zones = self.zones_in(fall);
             in_range(
                 &format!("the total slag in fall {fall}"),

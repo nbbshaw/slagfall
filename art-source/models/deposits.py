@@ -80,9 +80,9 @@ def deposit_metal() -> Model:
     m = Model("deposit_metal", "deposits", DEPOSIT)
     girder(m, [(-5.6, -1.2), (-3.4, 0.1), (1.6, 0.35), (4.6, 1.7)], (0, 0.9, 0), 24, "HULL")
     girder(m, [(-4.6, -1.2), (-2.6, 0.5), (1.4, 0.9), (4.2, -1.0)], (0.6, 0, 0), -52, "HULL")
-    girder(m, [(-1.8, -1.4), (0, 0.2), (1.8, 1.5)], (-3.0, -3.0, 0), 200, "RUST")
+    girder(m, [(-1.8, -1.4), (0, 0.2), (1.8, 1.5)], (-3.0, -3.0, 0), 200, "OLD_RUST")
     for x, y, wide, long, turn, lean, colour in (
-            (3.4, -1.4, 3.2, 3.6, 15, 60, "HULL_DARK"), (-1.2, 3.4, 3.4, 3.2, 100, 62, "RUST"), 
+            (3.4, -1.4, 3.2, 3.6, 15, 60, "HULL_DARK"), (-1.2, 3.4, 3.4, 3.2, 100, 62, "OLD_RUST"), 
             (-3.4, 0.2, 2.8, 3.2, 170, 58, "HULL_DARK")):
         block(m, (0.22, wide, long), leaning((x, y, 0), turn, lean) @ Matrix.Translation((0, 0, -1.2)), colour, narrow=0.75)
     return m
@@ -147,8 +147,8 @@ def vein(m: Model, start: tuple[float, float], end: tuple[float, float], wide: f
         return [(px - y / length * wide * aside * size, py + x / length * wide * aside * size, z * size) for px, py, size in spine]
 
     crest = line(0, tall)
-    loft(m, [line(-1.35, -DEEP), line(-0.8, 0.3), crest], ["ASH_DARK", "RUST"])
-    loft(m, [crest, line(0.8, 0.3), line(1.35, -DEEP)], ["RUST", "ASH_DARK"])
+    loft(m, [line(-1.35, -DEEP), line(-0.8, 0.3), crest], ["ASH_DARK", "OLD_RUST"])
+    loft(m, [crest, line(0.8, 0.3), line(1.35, -DEEP)], ["OLD_RUST", "ASH_DARK"])
 
 
 def deposit_copper() -> Model:
@@ -237,7 +237,7 @@ def load_powder() -> Model:
     """Three round barrels."""
     m = Model("load_powder", "goods", GOODS, sharp=True)
     for x, y in ((-0.38, 0.34), (0.38, 0.34), (0, -0.34)):
-        m.lathe([(0.37, 0), (0.37, 0.8), (0, 0.8)], (x, y, 0), ["HULL", "RUST"], sides=8)
+        m.lathe([(0.37, 0), (0.37, 0.8), (0, 0.8)], (x, y, 0), ["HULL", "PAINT"], sides=8)
     return m
 
 
@@ -247,8 +247,8 @@ def load_copper() -> Model:
     for number in range(5):
         angle = 90 + number * 72
         x, y = around(0.42, angle)
-        m.box((0.62, 0.42, 0.42), (x, y, 0), "RUST", narrow=(0.5, 0.4), shift=(-0.08, 0), turn=angle)
-    m.box((0.5, 0.5, 0.5), (0, 0, 0.28), "RUST", narrow=(0.4, 0.4), turn=20)
+        m.box((0.62, 0.42, 0.42), (x, y, 0), "OLD_RUST", narrow=(0.5, 0.4), shift=(-0.08, 0), turn=angle)
+    m.box((0.5, 0.5, 0.5), (0, 0, 0.28), "OLD_RUST", narrow=(0.4, 0.4), turn=20)
     return m
 
 
@@ -256,7 +256,7 @@ def load_cable() -> Model:
     """A reel of copper cable that lies flat: a ring with a hole."""
     m = Model("load_cable", "goods", GOODS, sharp=True)
     m.lathe([(0.74, 0), (0.74, 0.14), (0.62, 0.14), (0.66, 0.6), (0.3, 0.6), (0.3, 0.1), (0, 0.1)], (0, 0, 0),
-            ["HULL", "HULL", "RUST", "RUST", "ASH_DARK", "ASH_DARK"], sides=9)
+            ["HULL", "HULL", "OLD_RUST", "OLD_RUST", "ASH_DARK", "ASH_DARK"], sides=9)
     return m
 
 
@@ -283,7 +283,7 @@ def load_motor() -> Model:
     m = Model("load_motor", "goods", GOODS, sharp=True)
     m.drum(0.42, 1.0, (0, 0.2, 0.42), "HULL", axis="y", sides=8)
     for y in (-0.1, 0.2, 0.5):
-        m.box((1.3, 0.13, 0.84), (0, y, 0), "HULL_DARK", top="RUST")
+        m.box((1.3, 0.13, 0.84), (0, y, 0), "HULL_DARK", top="PAINT")
     m.drum(0.16, 0.5, (0, -0.5, 0.42), "HULL_LIGHT", axis="y", sides=4)
     return m
 
@@ -296,7 +296,7 @@ def load_optic() -> Model:
     rows = [[(*around(radius, step * 36), z) for step in range(10)] for radius, z in ((0.68, 0), (0.68, 0.2), (0.5, 0.2), (0, 0.32))]
     loft(m, rows, ["HULL_DARK", "HULL", "ASH_DARK"], closed=True, place=leaning((0, 0, 0.34), 270, 30))
     for side in (-1, 1):
-        m.box((0.16, 0.3, 0.6), (side * 0.5, 0.36, 0.1), "RUST")
+        m.box((0.16, 0.3, 0.6), (side * 0.5, 0.36, 0.1), "PAINT")
     return m
 
 

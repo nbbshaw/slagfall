@@ -190,6 +190,16 @@
   },
   {
    "speaker": "tally",
+   "event": "carrying_started",
+   "when": {},
+   "rank": 0,
+   "once_per_run": true,
+   "lines": [
+    "tally.carrying_started.1"
+   ]
+  },
+  {
+   "speaker": "tally",
    "event": "run_opened",
    "when": {},
    "rank": 0,
