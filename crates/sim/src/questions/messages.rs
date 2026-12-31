@@ -5,7 +5,6 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Question {
-    HouseVote,
     Audit,
 }
 
@@ -56,32 +55,17 @@ pub enum AuditFailure {
 pub struct QuestionsView {
     /// The question that waits for an answer.
     pub open: Option<OpenQuestion>,
-    /// The name of the rule the player chose.
-    pub house_rule: Option<String>,
     pub audit: Option<AuditView>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "question", rename_all = "snake_case")]
 pub enum OpenQuestion {
-    HouseVote {
-        rules: Vec<HouseRuleView>,
-    },
     Audit {
         stake_metal: u32,
         first_fall: u32,
         last_fall: u32,
     },
-}
-
-/// The prices as they would be right after choosing this rule.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct HouseRuleView {
-    pub answer: String,
-    pub crew: u32,
-    pub shield_metal_cost: u32,
-    pub shield_rare_metal_cost: u32,
-    pub treatment_cost: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

@@ -1,8 +1,7 @@
 use slagfall_planet::{Planet, PlanetSize, RegionKind};
-use slagfall_sim::{
-    FogRules, ProvingReason, Stage, StageEvent, StageOrder, StageRules, WeatherRules,
-};
+use slagfall_sim::{ProvingReason, Stage, StageEvent, StageOrder, StageRules};
 
+use super::weather::rules_with_fog;
 use super::*;
 
 const CALL: Order = Order::Stages(StageOrder::CallProvingFall);
@@ -238,15 +237,9 @@ fn weather_comes_only_in_falls_the_region_still_has() {
         falls_to_call: 3,
         last_fall: 12,
     });
-    rules.weather = Some(WeatherRules {
-        first_fall: 2,
-        falls_between: 1,
-        chance_percent: 100,
-        acid_fog: FogRules {
-            crew_damage_per_second: 3,
-            crew_warned_at_seconds: 15,
-        },
-    });
+    rules.weather = rules_with_fog().weather;
+    let weather = rules.weather.as_mut().unwrap();
+    (weather.first_fall, weather.falls_between) = (2, 1);
     let mut sim = sim_with(3, rules);
     sim.advance();
     assert_eq!(sim.snapshot().weather.unwrap().fall, 2);

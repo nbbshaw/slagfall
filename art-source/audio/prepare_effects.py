@@ -25,6 +25,8 @@ RECORDS = Path(__file__).resolve().parent / "records"
 ## record. This table sets the whole mix, so change levels here and nowhere else.
 EFFECTS: dict[str, tuple[float, list[int | str]]] = {
     "slag_landed_large": (-11, [1, 7]),
+    "slag_landed_medium": (-14, ["large1"]),
+    "slag_landed_small": (-17, ["large1"]),
     "slag_cooled": (-32, [5, 7, 8]),
     "slag_cold": (-29, [2, 4]),
     "crew_ordered": (-23, [1, 2, 3, 4]),
@@ -44,7 +46,8 @@ EFFECTS: dict[str, tuple[float, list[int | str]]] = {
     "shield_held_large": (-14, [5, 6]),
     "shield_failed": (-13, ["mix1"]),
     "shield_repaired": (-31, [1, 9, 10, 11]),
-    "metal_gathered": (-28, [1]),
+    "metal_gathered": (-28, [1, 12]),
+    "rare_metal_gathered": (-27, [11]),
     "pad_repaired": (-31, [2, 3, 4, 5]),
     "pad_damaged": (-12, [5, 7]),
     "warning_started": (-14, ["10up18"]),
@@ -55,6 +58,14 @@ EFFECTS: dict[str, tuple[float, list[int | str]]] = {
     "pad_lost": (-13, ["mix1"]),
     "order_refused": (-22, [2, 4]),
 }
+## Sounds that repeat often but have few takes. Each take is also played a little slower or
+## faster, so that the same sound does not come twice in a row.
+SPEEDS = {
+    "slag_landed_medium": [1, 0.93, 1.07],
+    "slag_landed_small": [1, 0.93, 1.07],
+    "metal_gathered": [1, 1.05],
+    "rare_metal_gathered": [1, 0.96, 1.04],
+}
 ## Sounds that come once a second end within it, or they would pile up.
 LONGEST = {"shield_repaired": 0.9, "pad_repaired": 0.9}
 ## A recording starts where it first comes this close to its peak, less a few milliseconds.
@@ -64,9 +75,15 @@ LEAD = 0.004
 END = 0.002
 
 
-def read(path: Path) -> np.ndarray:
+def source_rate(path: Path) -> int:
+    return int(subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "stream=sample_rate", "-of", "csv=p=0", str(path)],
+        check=True, capture_output=True).stdout)
+
+
+def read(path: Path, speed: float) -> np.ndarray:
     raw = subprocess.run(
-        ["ffmpeg", "-v", "error", "-i", str(path), "-ac", "1", "-ar", str(RATE), "-f", "f32le", "-"],
+        ["ffmpeg", "-v", "error", "-i", str(path), "-af", f"asetrate={round(source_rate(path) * speed)}", "-ac", "1", "-ar", str(RATE), "-f", "f32le", "-"],
         check=True, capture_output=True).stdout
     return np.frombuffer(raw, "<f4").astype(float)
 
@@ -88,19 +105,20 @@ def main(folder: Path, names: list[str]) -> None:
     RECORDS.mkdir(exist_ok=True)
     for name in names or EFFECTS:
         level, takes = EFFECTS[name]
+        versions = [(take, speed) for take in takes for speed in SPEEDS.get(name, [1])]
         # Godot's .import files stay beside the versions that stay, because they hold their ids.
         for old in OUT.glob(f"{name}_[0-9]*.wav*"):
-            if int(old.name.split(".")[0].rsplit("_", 1)[1]) > len(takes):
+            if int(old.name.split(".")[0].rsplit("_", 1)[1]) > len(versions):
                 old.unlink()
-        for version, take in enumerate(takes, 1):
-            samples = np.round(prepare(read(folder / f"{name}_{take}.wav"), level, LONGEST.get(name, 99)) * 32767).astype("<i2")
+        for version, (take, speed) in enumerate(versions, 1):
+            samples = np.round(prepare(read(folder / f"{name}_{take}.wav", speed), level, LONGEST.get(name, 99)) * 32767).astype("<i2")
             with wave.open(str(OUT / f"{name}_{version}.wav"), "wb") as file:
                 file.setnchannels(1)
                 file.setsampwidth(2)
                 file.setframerate(RATE)
                 file.writeframes(samples.tobytes())
             shutil.copyfile(folder / f"{name}_{take}.json", RECORDS / f"{name}_{take}.json")
-            print(f"{name}_{version}: take {take}, {len(samples) / RATE:.2f} s")
+            print(f"{name}_{version}: take {take} at speed {speed}, {len(samples) / RATE:.2f} s")
 
 
 if __name__ == "__main__":

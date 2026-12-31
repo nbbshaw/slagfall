@@ -8,7 +8,7 @@ pub use rules::{CrewRules, CrewStart};
 
 use crate::falls::Zone;
 use crate::pad::Pad;
-use crate::paths::{PathMap, tile_of};
+use crate::paths::{Fast, Line, PathMap, tile_of};
 use crate::point::Point;
 use crate::save::{ensure, is_on_map};
 use crate::shields::Toll;
@@ -27,10 +27,36 @@ pub(crate) enum Task {
     Idle,
     Move,
     Shelter,
-    Gather { pile: u32 },
+    Gather {
+        pile: u32,
+    },
     RepairPad,
-    RepairShield { shield: u32 },
-    RepairBuilding { building: u32 },
+    RepairShield {
+        shield: u32,
+    },
+    RepairBuilding {
+        building: u32,
+    },
+    /// On the way to a crew that is down.
+    Fetch {
+        crew: u32,
+    },
+    /// Bringing that crew home.
+    Carry {
+        crew: u32,
+    },
+    RepairBelt {
+        belt: u32,
+    },
+    RepairRoad {
+        tile: usize,
+    },
+    BreakSite {
+        site: u32,
+    },
+    TurnSite {
+        site: u32,
+    },
 }
 
 /// The position is worked out from where the crew set off, so rounding never adds up.
@@ -48,9 +74,10 @@ pub(crate) struct Crew {
     /// Set once the crew is where its task is.
     pub(crate) arrived_on_step: Option<u32>,
     /// The straight lines from `set_off_from` to `target`, by where each one ends. Empty when the
-    /// crew is there. Worked out again from those two, so it is not part of the state.
+    /// crew is there. Worked out again from those two and the roads, so it is not part of the
+    /// state.
     #[serde(skip)]
-    route: Vec<Point>,
+    route: Vec<Line>,
 }
 
 impl Crew {
@@ -68,7 +95,7 @@ impl Crew {
         }
     }
 
-    fn set_off(&mut self, target: Point, route: Vec<Point>, step: u32) {
+    fn set_off(&mut self, target: Point, route: Vec<Line>, step: u32) {
         self.target = target;
         self.route = route;
         self.set_off_from = self.at;
@@ -76,20 +103,22 @@ impl Crew {
         self.arrived_on_step = None;
     }
 
+    /// How far the crew would be on open ground.
     fn travelled(&self, speed: i64, step: u32) -> i64 {
         speed * i64::from(step - self.set_off_on_step) / i64::from(STEPS_PER_SECOND)
     }
 
-    /// Where the crew is after this distance, and which line of its route it is on.
+    /// Where the crew is, given how far it would be on open ground, and which line of its route it
+    /// is on.
     fn along_route(&self, mut travelled: i64) -> (Point, usize) {
         let mut start = self.set_off_from;
-        for (line, &end) in self.route.iter().enumerate() {
-            let length = start.distance(end);
-            if travelled < length {
-                return (start.towards(end, travelled), line);
+        for (index, &line) in self.route.iter().enumerate() {
+            let along = travelled * i64::from(line.percent) / 100;
+            if along < start.distance(line.end) {
+                return (start.towards(line.end, along), index);
             }
-            travelled -= length;
-            start = end;
+            travelled -= line.cost(start);
+            start = line.end;
         }
         (self.target, self.route.len())
     }
@@ -128,6 +157,12 @@ impl Task {
             Self::RepairPad => TaskKind::RepairPad,
             Self::RepairShield { .. } => TaskKind::RepairShield,
             Self::RepairBuilding { .. } => TaskKind::RepairBuilding,
+            Self::Fetch { .. } => TaskKind::Fetch,
+            Self::Carry { .. } => TaskKind::Carry,
+            Self::BreakSite { .. } => TaskKind::BreakSite,
+            Self::TurnSite { .. } => TaskKind::TurnSite,
+            Self::RepairBelt { .. } => TaskKind::RepairBelt,
+            Self::RepairRoad { .. } => TaskKind::RepairRoad,
         }
     }
 }
@@ -139,20 +174,17 @@ impl Sim {
         task: Task,
         target: Point,
     ) -> Result<(), RefusedReason> {
-        let step = self.clock.step;
         let index = self.crews.iter().position(|crew| crew.id == id);
         let index = index.ok_or(RefusedReason::NoSuchCrew)?;
         let crew = &self.crews[index];
         if crew.health == 0 {
             return Err(RefusedReason::CrewDown);
         }
+        let before = crew.task;
         // The same order again must not restart the walk or the work.
-        if crew.task != task || crew.target != target {
-            let route = self.route(crew.at, target);
-            let route = route.ok_or(RefusedReason::NoWayThere)?;
-            let crew = &mut self.crews[index];
-            crew.task = task;
-            crew.set_off(target, route, step);
+        let is_new = crew.task != task || crew.target != target;
+        if is_new && !self.send_crew(index, task, target) {
+            return Err(RefusedReason::NoWayThere);
         }
         let Point { x, y } = target;
         self.say(EventKind::CrewOrdered {
@@ -161,6 +193,9 @@ impl Sim {
             x,
             y,
         });
+        if before != task {
+            self.put_down(id, before);
+        }
         if let Some(crew) = self.crews.iter().find(|crew| crew.id == id)
             && crew.arrived_on_step.is_some()
         {
@@ -175,11 +210,41 @@ impl Sim {
         Ok(())
     }
 
+    /// Whether there is a way. If not, nothing changes.
+    pub(crate) fn send_crew(&mut self, index: usize, task: Task, target: Point) -> bool {
+        let has_way = self.send_on(index, target);
+        if has_way {
+            self.crews[index].task = task;
+        }
+        has_way
+    }
+
     /// The straight lines a crew walks from one place to another. `None` if there is no way.
-    fn route(&self, from: Point, to: Point) -> Option<Vec<Point>> {
-        match &self.ways {
-            Some(ways) => ways.route(from, to),
-            None => Some(vec![to]),
+    fn route(&self, from: Point, to: Point) -> Option<Vec<Line>> {
+        let Some(ways) = &self.ways else {
+            return Some(vec![Line::open(to)]);
+        };
+        let roads = self.roads.as_ref().zip(self.rules.roads.as_ref());
+        let fast = roads.and_then(|(roads, rules)| {
+            Some(Fast {
+                tiles: roads.fast_tiles()?,
+                percent: rules.speed_percent,
+            })
+        });
+        match fast {
+            Some(fast) => ways.route_by_road(from, to, &fast),
+            None => Some(ways.route(from, to)?.into_iter().map(Line::open).collect()),
+        }
+    }
+
+    /// For when roads have changed. A crew on its way takes the way that is quickest now. That
+    /// also keeps its route one that can be worked out again when the run is loaded.
+    pub(crate) fn set_off_again(&mut self) {
+        for index in 0..self.crews.len() {
+            let crew = &self.crews[index];
+            if crew.arrived_on_step.is_none() && !self.send_on(index, crew.target) {
+                self.finish(index, FinishedReason::NoWayThere);
+            }
         }
     }
 
@@ -197,8 +262,9 @@ impl Sim {
     }
 
     pub(crate) fn move_crews(&mut self) {
-        let speed = i64::from(self.rules.crews.speed_per_second);
-        for crew in &mut self.crews {
+        for index in 0..self.crews.len() {
+            let speed = self.walking_speed(self.crews[index].task);
+            let crew = &mut self.crews[index];
             if crew.arrived_on_step.is_none() {
                 let travelled = crew.travelled(speed, self.clock.step);
                 (crew.at, _) = crew.along_route(travelled);
@@ -239,7 +305,19 @@ impl Sim {
                 self.finish(index, FinishedReason::PileEmpty);
                 continue;
             }
-            let second_passed = crew.arrived_on_step.is_some_and(|arrived| {
+            if let Task::RepairRoad { tile } = task
+                && !self.is_road_cut(tile)
+            {
+                self.next_road_repair(index);
+                continue;
+            }
+            let arrived = crew.arrived_on_step;
+            if let Task::BreakSite { .. } | Task::TurnSite { .. } = task
+                && !self.still_works_on_site(index)
+            {
+                continue;
+            }
+            let second_passed = arrived.is_some_and(|arrived| {
                 self.clock.step > arrived
                     && (self.clock.step - arrived).is_multiple_of(STEPS_PER_SECOND)
             });
@@ -247,12 +325,20 @@ impl Sim {
                 continue;
             }
             match task {
-                Task::Idle | Task::Move => {}
+                Task::Idle | Task::Move | Task::Fetch { .. } | Task::Carry { .. } => {}
                 Task::Shelter => self.heal(index),
                 Task::Gather { pile } => self.gather(index, pile),
                 Task::RepairPad | Task::RepairShield { .. } | Task::RepairBuilding { .. } => {
                     self.repair(index, task);
                 }
+                Task::BreakSite { site } | Task::TurnSite { site } => {
+                    self.work_on_site(index, site);
+                }
+                Task::RepairBelt { belt } => {
+                    let arrived = arrived.expect("a crew works where it has arrived");
+                    self.mend_belt(index, belt, (self.clock.step - arrived) / STEPS_PER_SECOND);
+                }
+                Task::RepairRoad { tile } => self.mend_road(index, tile),
             }
         }
     }
@@ -326,6 +412,15 @@ impl Sim {
         }
     }
 
+    /// Stops every crew with this task, because there is nothing left to repair.
+    pub(crate) fn end_repairs(&mut self, task: Task, reason: FinishedReason) {
+        for index in 0..self.crews.len() {
+            if self.crews[index].task == task {
+                self.finish(index, reason);
+            }
+        }
+    }
+
     pub(crate) fn finish(&mut self, index: usize, reason: FinishedReason) {
         let crew = &mut self.crews[index];
         crew.stop(self.clock.step);
@@ -338,8 +433,9 @@ impl Sim {
         self.say(event);
         let slag_is_near = matches!(self.clock.phase, Phase::Warning | Phase::Fall);
         let shelters = self.rules.crews.shelter_after_work && slag_is_near;
+        let in_site = self.site_around(&self.crews[index]).is_some();
         // Only the player's own order may lose them the audit.
-        if shelters && !self.audit_needs_outside(index) {
+        if shelters && !in_site && !self.audit_needs_outside(index) {
             self.seek_shelter(index);
         }
     }
@@ -361,8 +457,9 @@ impl Sim {
     /// free, so there is always a way out. Only during calm, like treatment.
     pub(crate) fn rescue_if_stuck(&mut self) {
         if self.clock.phase == Phase::Calm
-            && self.salvage.rare_metal < self.treatment_cost()
-            && self.crews.iter().all(|crew| crew.health == 0)
+            && self.crews.iter().all(|crew| {
+                crew.health == 0 && self.salvage.rare_metal < self.treatment_price(crew.id)
+            })
         {
             self.bring_back(0, 0);
         }
@@ -370,8 +467,8 @@ impl Sim {
 
     /// As calm begins, crews that are down wait for treatment.
     pub(crate) fn care_for_crews(&mut self) {
+        self.calm_finds_home();
         self.rescue_if_stuck();
-        let cost = self.treatment_cost();
         for index in 0..self.crews.len() {
             let crew = &self.crews[index];
             if crew.health > 0 {
@@ -381,7 +478,7 @@ impl Sim {
                 crew: crew.id,
                 x: crew.at.x,
                 y: crew.at.y,
-                rare_metal_cost: cost,
+                rare_metal_cost: self.treatment_price(crew.id),
             };
             self.say(event);
         }
@@ -396,7 +493,7 @@ impl Sim {
         if self.clock.phase != Phase::Calm {
             return Err(RefusedReason::NotCalm);
         }
-        let price = self.treatment_cost();
+        let price = self.treatment_price(id);
         if self.salvage.rare_metal < price {
             return Err(RefusedReason::NotEnoughRareMetal);
         }
@@ -416,7 +513,9 @@ impl Sim {
             y: self.pad.at.y,
             rare_metal_paid,
         };
+        let id = crew.id;
         self.say(event);
+        self.no_longer_down(id);
     }
 
     /// Crews on their way to a shield that has moved follow it, if they can get there.
@@ -448,7 +547,7 @@ impl Sim {
                 continue;
             }
             let (id, at) = (crew.id, crew.at);
-            let safe = if crew.is_sheltered() {
+            let safe = if crew.is_sheltered() || self.sheltered_in_site(crew, zone) {
                 Ok((SavedReason::Shelter, None))
             } else {
                 self.stop_blast(zone, at, toll)
@@ -472,6 +571,8 @@ impl Sim {
             let crew = &mut self.crews[index];
             let damage = (zone.size * self.rules.crews.damage_per_size).min(crew.health);
             crew.health -= damage;
+            let task = crew.task;
+            let down = crew.health == 0;
             if crew.health == 0 {
                 crew.stop(self.clock.step);
             }
@@ -487,18 +588,24 @@ impl Sim {
                 shield,
             };
             self.say(event);
+            if down {
+                self.put_down(id, task);
+            }
         }
     }
 
     pub(crate) fn crew_views(&self) -> Vec<CrewView> {
-        let speed = i64::from(self.rules.crews.speed_per_second);
         let route = |crew: &Crew| {
             if self.ways.is_none() || crew.arrived_on_step.is_some() {
                 return Vec::new();
             }
-            let (_, line) = crew.along_route(crew.travelled(speed, self.clock.step));
+            let (_, line) =
+                crew.along_route(crew.travelled(self.walking_speed(crew.task), self.clock.step));
             let ahead = crew.route[line..].iter();
-            ahead.map(|&Point { x, y }| Corner { x, y }).collect()
+            ahead
+                .map(|line| line.end)
+                .map(|Point { x, y }| Corner { x, y })
+                .collect()
         };
         let view = |(crew, start): (&Crew, &CrewStart)| CrewView {
             id: crew.id,
@@ -512,6 +619,11 @@ impl Sim {
             can_be_treated: crew.health == 0 && self.clock.phase == Phase::Calm,
             health: crew.health,
             max_health: self.rules.crews.health,
+            home: self.fetching.as_ref().map(|_| self.is_home(crew.id)),
+            treatment_cost: self
+                .fetching
+                .as_ref()
+                .map(|_| self.treatment_price(crew.id)),
         };
         self.crews
             .iter()
@@ -535,6 +647,14 @@ impl Sim {
                     .iter()
                     .any(|other| other.id == shield && other.at == crew.target),
                 Task::RepairBuilding { building } => self.building_stands_at(building, crew.target),
+                // Fetching checks these itself.
+                Task::Fetch { .. } => true,
+                Task::Carry { .. } => crew.target == self.pad.at,
+                Task::BreakSite { site } | Task::TurnSite { site } => {
+                    self.site_stands_at(site, crew.target)
+                }
+                Task::RepairBelt { belt } => self.belt_goes_over(belt, crew.target),
+                Task::RepairRoad { tile } => self.has_road_at(tile, crew.target),
             };
             let there = crew
                 .arrived_on_step

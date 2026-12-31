@@ -8,13 +8,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use shipped::{content, shipped_rules};
 use slagfall_sim::{
     BeaconEvent, BeaconOrder, BeaconRules, BuildingEvent, BuildingKind, BuildingOrder,
-    BuildingRules, Command, CrewSight, Event, EventKind, FogRules, Land, MAP_SIZE, Order, Outcome,
-    PeopleRules, Phase, Price, ProvingReason, Question, QuestionEvent, QuestionOrder,
-    QuestionRules, RefusedReason, Rules, ScoutingEvent, ScoutingRules, Sim, Snapshot, StageEvent,
-    StageOrder, StageRules, WeatherEvent, WeatherRules,
+    BuildingRules, ChainEvent, ChainOrder, ChainRules, ColdRules, Command, CrewSight, Event,
+    EventKind, FetchingEvent, FetchingOrder, FetchingRules, FogRules, Land, MAP_SIZE, MachineEvent,
+    MachineOrder, MachineRules, Order, Outcome, PeopleRules, Phase, Price, ProvingReason, Question,
+    QuestionEvent, QuestionOrder, QuestionRules, RefusedReason, RegionWeather, RoadEvent,
+    RoadOrder, RoadRules, Rules, ScoutingEvent, ScoutingRules, Sim, SiteRules, SiteView, Snapshot,
+    StageEvent, StageOrder, StageRules, WeatherEvent, WeatherKind, WeatherRules,
 };
 
-const RUNS: u64 = 24;
+const RUNS: u64 = 36;
+/// More runs, with machine sites. They are apart so that they change nothing in the others.
+const RUNS_WITH_SITES: u64 = 8;
 
 /// SplitMix64. The simulation keeps its own to itself.
 struct Random(u64);
@@ -59,34 +63,107 @@ impl Random {
         }
     }
 
+    fn belt(&mut self, now: &Snapshot, bend: (i32, i32)) -> ChainOrder {
+        let works = || now.chains.iter().flat_map(|all| &all.works);
+        let from = self.id(works().map(|work| work.building));
+        let to = self.id(works().map(|work| work.building));
+        let bend = self.one_in(3).then_some(bend);
+        ChainOrder::LayBelt {
+            from,
+            to: (!self.one_in(2)).then_some(to),
+            bend_x: bend.map(|(x, _)| x),
+            bend_y: bend.map(|(_, y)| y),
+        }
+    }
+
     fn command(&mut self, now: &Snapshot) -> Command {
         let crew = self.id(now.crews.iter().map(|crew| crew.id));
         let shield = self.id(now.shields.iter().map(|shield| shield.id));
         let pile = self.id(now.piles.iter().map(|pile| pile.id));
+        let other = self.id(now
+            .crews
+            .iter()
+            .filter(|crew| crew.health == 0)
+            .map(|crew| crew.id));
         let (x, y) = self.place(now);
         let building = {
             let placed = now.buildings.iter().flat_map(|all| &all.placed);
             self.id(placed.map(|building| building.id))
         };
-        let kind = ["shed", "hall", "castle"][self.between(0, 2) as usize].to_owned();
+        let kind = ["shed", "hall", "castle", "sulphur_drill", "powder_workshop"];
+        let kind =
+            kind[self.between(0, if now.chains.is_some() { 4 } else { 2 }) as usize].to_owned();
+        let belts = now.chains.iter().flat_map(|all| &all.belts);
+        let belts: Vec<u32> = belts.map(|belt| belt.id).collect();
         // A question is open only for a moment, so it is answered more often then.
         let asked = now.questions.as_ref().is_some_and(|all| all.open.is_some());
-        let order = match self.between(0, 11) {
+        let order = match self.between(0, 12) {
+            _ if now.sites.is_some() && self.one_in(3) => {
+                let site = self.id(now.sites.iter().flatten().map(|site| site.id));
+                Order::Machines(if self.one_in(8) {
+                    MachineOrder::BreakSite { crew, site }
+                } else {
+                    MachineOrder::TurnSite { crew, site }
+                })
+            }
             _ if now.questions.is_some() && self.one_in(if asked { 2 } else { 16 }) => {
-                let question = [Question::HouseVote, Question::Audit][self.between(0, 1) as usize];
-                let answers = ["walls_first", "medicine_first", "stake", "neither", "maybe"];
-                let answer = answers[self.between(0, 4) as usize].to_owned();
+                let question = Question::Audit;
+                let answers = ["stake", "neither", "maybe"];
+                let answer = answers[self.between(0, 2) as usize].to_owned();
                 Order::Questions(QuestionOrder::AnswerQuestion { question, answer })
+            }
+            _ if now.roads.is_some() && self.one_in(5) => {
+                let (to_x, to_y) = self.place(now);
+                let bend = self.one_in(4).then(|| self.place(now));
+                let cut = now.roads.as_ref().map_or(&[][..], |roads| &roads.cut);
+                let (cut_x, cut_y) = match cut {
+                    _ if self.one_in(10) => (x, y),
+                    [] => (x, y),
+                    [first, ..] => ((first % 64) as i32 * 256, (first / 64) as i32 * 256),
+                };
+                Order::Roads(if self.one_in(2) {
+                    RoadOrder::LayRoad {
+                        x,
+                        y,
+                        to_x,
+                        to_y,
+                        bend_x: bend.map(|(x, _)| x),
+                        bend_y: bend.map(|(_, y)| y),
+                    }
+                } else {
+                    let (x, y) = (cut_x, cut_y);
+                    RoadOrder::RepairRoad { crew, x, y }
+                })
             }
             _ if now.buildings.is_some() && self.one_in(4) => {
                 Order::Buildings(match self.between(0, 9) {
-                    0..=4 => BuildingOrder::PlaceBuilding { kind, x, y },
+                    0..=4 => {
+                        // Few places would do for a drill.
+                        let near = now.chains.iter().flat_map(|all| &all.deposits).next();
+                        let (x, y) = match near {
+                            Some(at) if kind == "sulphur_drill" => (at.x + 99, at.y),
+                            _ => (x, y),
+                        };
+                        BuildingOrder::PlaceBuilding { kind, x, y }
+                    }
                     5..=8 => BuildingOrder::RepairBuilding { crew, building },
                     _ => BuildingOrder::RemoveBuilding { building },
                 })
             }
             _ if now.beacon.is_some() && self.one_in(6) => {
                 Order::Beacon(BeaconOrder::PlaceBeacon { x, y })
+            }
+            _ if now.chains.is_some() && self.one_in(4) => {
+                Order::Chains(match self.between(0, 9) {
+                    0..=5 => self.belt(now, (x, y)),
+                    6..=8 => ChainOrder::RepairBelt {
+                        crew,
+                        belt: self.id(belts.into_iter()),
+                    },
+                    _ => ChainOrder::RemoveBelt {
+                        belt: self.id(belts.into_iter()),
+                    },
+                })
             }
             0 => Order::MoveCrew { crew, x, y },
             1 => Order::ShelterCrew { crew },
@@ -95,8 +172,9 @@ impl Random {
             4 => Order::RepairShield { crew, shield },
             5 => Order::BuildShield { x, y },
             6 => Order::MoveShield { shield, x, y },
+            7 | 8 => Order::Fetching(FetchingOrder::FetchCrew { crew, other }),
             // Seldom, so that some runs wait until the fall is called for them.
-            7 if self.one_in(8) => Order::Stages(StageOrder::CallProvingFall),
+            9 if self.one_in(8) => Order::Stages(StageOrder::CallProvingFall),
             _ => Order::Gather { crew, pile },
         };
         let late = u32::from(self.one_in(40));
@@ -126,17 +204,35 @@ fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32
                 metal -= price.metal;
                 rare -= price.rare_metal;
             }
+            EventKind::Roads(
+                RoadEvent::RoadLaid { metal: paid, .. }
+                | RoadEvent::RoadRepaired { metal: paid, .. },
+            ) => metal -= paid,
             EventKind::Buildings(BuildingEvent::BuildingRemoved { metal: back, .. }) => {
                 metal += back;
             }
             EventKind::Buildings(BuildingEvent::BuildingRepaired { .. }) => {
                 metal -= rules.crews.repair_metal_per_second;
             }
+            EventKind::Chains(ChainEvent::BeltLaid { metal: paid, .. }) => metal -= paid,
+            EventKind::Chains(ChainEvent::BeltRemoved { metal: back, .. }) => metal += back,
+            EventKind::Chains(ChainEvent::BeltMended { .. }) => {
+                metal -= rules.chains.as_ref().unwrap().belts.mend_metal;
+            }
             EventKind::MetalGathered {
                 metal: more,
                 rare_metal,
                 ..
             } => {
+                metal += more;
+                rare += rare_metal;
+                gathered += rare_metal;
+            }
+            EventKind::Machines(MachineEvent::SiteBroken {
+                metal: more,
+                rare_metal,
+                ..
+            }) => {
                 metal += more;
                 rare += rare_metal;
                 gathered += rare_metal;
@@ -177,19 +273,37 @@ struct Reached {
     buildings_broken: u32,
     buildings_repaired: u32,
     buildings_removed: u32,
+    brought_home: u32,
+    put_down: u32,
+    cheaper_treatments: u32,
     beacons_answered: u32,
     beacons_unanswered: u32,
     beacons_destroyed: u32,
     fogs: u32,
     downed_by_fog: u32,
-    rules_chosen: u32,
+    sites_broken_by_crews: u32,
+    sites_broken_by_slag: u32,
+    sites_half_turned: u32,
+    sites_turned: u32,
+    cracked_and_gathered: u32,
+    belts_laid: u32,
+    belts_cut: u32,
+    belts_mended: u32,
+    powder_at_pad: u32,
+    audits_taken: u32,
     audits_failed: u32,
+    roads_laid: u32,
+    roads_cut: u32,
+    roads_repaired: u32,
 }
 
 /// The shipped ones, switched on, with a stake that random orders can pay. They hardly ever
 /// win the audit, so `questions.json` and the tests in `rules/` cover that.
 fn questions() -> Option<QuestionRules> {
-    let on = |name: &str| content(name).replacen("\"on\": false", "\"on\": true", 1);
+    let on = |name: &str| match name {
+        "questions" => content(name).replacen("\"on\": false", "\"on\": true", 1),
+        _ => content(name),
+    };
     let mut rules = Rules::from_files(on).unwrap().questions?;
     rules.audit.falls = 1;
     rules.audit.stake_metal = 5;
@@ -224,6 +338,10 @@ fn easier(mut rules: Rules) -> Rules {
         steepest: 192,
         kinds: vec![kind("shed", 1, 1, 5, 0), kind("hall", 3, 2, 10, 2)],
     });
+    rules.fetching = Some(FetchingRules {
+        fetched_treatment_cost: 20,
+        carry_speed_percent: 50,
+    });
     rules.beacon = Some(BeaconRules {
         metal_cost: 5,
         reach: 1500,
@@ -243,10 +361,40 @@ fn easier(mut rules: Rules) -> Rules {
         first_fall: 2,
         falls_between: 1,
         chance_percent: 80,
+        regions: RegionWeather {
+            flat: vec![WeatherKind::AcidFog, WeatherKind::ColdSnap],
+            canyon: vec![WeatherKind::ColdSnap, WeatherKind::AcidFog],
+            ..RegionWeather::default()
+        },
         acid_fog: FogRules {
             crew_damage_per_second: 3,
             crew_warned_at_seconds: 15,
         },
+        cold_snap: ColdRules {
+            cools_times_faster: 2,
+            gathered_times_faster: 2,
+        },
+    });
+    rules
+}
+
+fn with_sites(mut rules: Rules) -> Rules {
+    let small_site = SiteRules {
+        health: 100,
+        damage_per_size: 100,
+        metal: 40,
+        rare_metal: 0,
+    };
+    rules.machines = Some(MachineRules {
+        break_seconds: 3,
+        turn_seconds: 1,
+        hit_radius: 2560,
+        factory: SiteRules {
+            damage_per_size: 34,
+            rare_metal: 10,
+            ..small_site.clone()
+        },
+        small_site,
     });
     rules
 }
@@ -269,6 +417,30 @@ fn with_scouting(mut rules: Rules) -> Rules {
     rules.stages = Some(StageRules {
         falls_to_call: 2,
         last_fall: 7,
+    });
+    rules
+}
+
+/// The shipped chains, cheaper and with belts that are easier to hit.
+fn with_chains(mut rules: Rules) -> Rules {
+    let shipped = shipped::content("chains").replace("\"on\": false,", "");
+    let mut chains: ChainRules = serde_json::from_str(&shipped).unwrap();
+    for kind in &mut chains.kinds {
+        kind.building.price.metal = 5;
+    }
+    chains.belts.cut_radius_per_size = 256;
+    rules.chains = Some(chains);
+    rules
+}
+
+/// Searching for ways takes most of the time of a run, so only some runs have roads.
+fn with_roads(mut rules: Rules) -> Rules {
+    rules.crews.walk_around = true;
+    rules.roads = Some(RoadRules {
+        metal_per_tile: 1,
+        speed_percent: 250,
+        cut_radius_per_size: 256,
+        repair_metal_per_tile: 1,
     });
     rules
 }
@@ -308,9 +480,15 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
         );
     }
     check_buildings(before, after, events, seed);
+    check_sites(before, after, events, seed);
+    let prices = after.crews.iter().map(|crew| crew.treatment_cost);
+    let prices = prices.map(|price| price.unwrap_or(after.treatment_cost));
+    let cheapest = prices.min().unwrap();
+    check_chains(before, after, events, seed);
+    check_roads(before, after, events, seed);
     let all_down = after.crews.iter().all(|crew| crew.health == 0);
     assert!(
-        after.phase != Phase::Calm || !all_down || after.rare_metal >= after.treatment_cost,
+        after.phase != Phase::Calm || !all_down || after.rare_metal >= cheapest,
         "seed {seed}, step {step}: calm, but no crew and no way to treat one"
     );
     for pile in &after.piles {
@@ -335,6 +513,38 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
             "seed {seed}, step {step}: a pile did not cool as the snapshot said: {pile:?}"
         );
     }
+}
+
+/// The events alone say which tiles have a road, and where it is cut.
+fn check_roads(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64) {
+    let (Some(before), Some(after)) = (&before.roads, &after.roads) else {
+        assert_eq!(before.roads, after.roads, "seed {seed}");
+        return;
+    };
+    let mut open: BTreeSet<usize> = before.open.iter().copied().collect();
+    let mut cut: BTreeSet<usize> = before.cut.iter().copied().collect();
+    for event in events {
+        match &event.kind {
+            EventKind::Roads(RoadEvent::RoadLaid { tiles, .. }) => {
+                for &tile in tiles {
+                    assert!(!cut.contains(&tile) && open.insert(tile), "seed {seed}");
+                }
+            }
+            EventKind::Roads(RoadEvent::RoadCut { tiles, .. }) => {
+                for &tile in tiles {
+                    assert!(open.remove(&tile) && cut.insert(tile), "seed {seed}");
+                }
+            }
+            EventKind::Roads(RoadEvent::RoadRepaired { tile, .. }) => {
+                assert!(cut.remove(tile) && open.insert(*tile), "seed {seed}");
+            }
+            _ => {}
+        }
+    }
+    assert!(
+        open.iter().eq(&after.open) && cut.iter().eq(&after.cut),
+        "seed {seed}: a road changed without an event: {events:?}"
+    );
 }
 
 /// Buildings come, go and lose health only with an event, and never share a tile.
@@ -365,10 +575,47 @@ fn check_buildings(before: &Snapshot, after: &Snapshot, events: &[Event], seed: 
             }
         }
     }
+    for event in events {
+        if let EventKind::Buildings(BuildingEvent::BuildingRemoved {
+            building, metal, ..
+        }) = event.kind
+        {
+            let was = before.placed.iter().find(|was| was.id == building);
+            assert_eq!(was.unwrap().refund, metal, "seed {seed}: another refund");
+        }
+    }
     for was in &before.placed {
         let stands = after.placed.iter().any(|other| other.id == was.id);
         assert!(stands || told(was.id), "seed {seed}: gone: {was:?}");
     }
+}
+
+/// Sites are found, lose health and change sides only with an event, and never go away.
+fn check_sites(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64) {
+    let (Some(before), Some(after)) = (&before.sites, &after.sites) else {
+        assert_eq!(before.sites, after.sites, "seed {seed}");
+        return;
+    };
+    for is in after {
+        let told = events.iter().any(|event| {
+            matches!(event.kind, EventKind::Machines(
+                MachineEvent::SiteFound { site, .. }
+                | MachineEvent::SiteHalfTurned { site, .. }
+                | MachineEvent::SiteTurned { site, .. }
+                | MachineEvent::SiteBroken { site, .. }
+                | MachineEvent::SiteDamaged { site, .. }) if site == is.id)
+        });
+        let was = before.iter().find(|other| other.id == is.id);
+        let same = was.is_some_and(|was| {
+            (was.health, was.state, was.half_turned) == (is.health, is.state, is.half_turned)
+        });
+        assert!(
+            told || same,
+            "seed {seed}: changed without an event: {is:?}"
+        );
+    }
+    let kept = |was: &SiteView| after.iter().any(|is| is.id == was.id);
+    assert!(before.iter().all(kept), "seed {seed}: a site is gone");
 }
 
 /// What is still to come down in this fall.
@@ -378,6 +625,52 @@ struct Falling {
     /// How much heavier the forecast was than what has come down, or `None` once some came down
     /// that was never shown.
     left: Option<i64>,
+}
+
+/// Belts come, go and are cut only with an event, join buildings that stand, and carry nothing
+/// while they are cut. What is dug up is never more than the ground held.
+fn check_chains(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64) {
+    let (Some(was), Some(is)) = (&before.chains, &after.chains) else {
+        assert_eq!(before.chains, after.chains, "seed {seed}");
+        return;
+    };
+    let told = |id: u32| {
+        events.iter().any(|event| {
+            matches!(event.kind, EventKind::Chains(
+                ChainEvent::BeltLaid { belt, .. }
+                | ChainEvent::BeltRemoved { belt, .. }
+                | ChainEvent::BeltCut { belt, .. }
+                | ChainEvent::BeltMended { belt, .. }) if belt == id)
+        })
+    };
+    let works = |id: u32| is.works.iter().any(|work| work.building == id);
+    for belt in &is.belts {
+        let same = was.belts.iter().find(|other| other.id == belt.id);
+        assert!(
+            told(belt.id) || same.is_some_and(|same| same.cuts == belt.cuts),
+            "seed {seed}: {belt:?}"
+        );
+        assert!(works(belt.from) && belt.to.is_none_or(works), "{belt:?}");
+        let stands_still = !belt.cuts.is_empty() || belt.ready_at_step > after.step;
+        assert!(!stands_still || belt.goods_an_hour == 0, "{belt:?}");
+    }
+    for event in events {
+        if let EventKind::Chains(ChainEvent::BeltRemoved { belt, metal, .. }) = event.kind {
+            let was = was.belts.iter().find(|was| was.id == belt);
+            assert_eq!(was.unwrap().refund, metal, "seed {seed}: another refund");
+        }
+    }
+    for belt in &was.belts {
+        let stays = is.belts.iter().any(|other| other.id == belt.id);
+        assert!(stays || told(belt.id), "seed {seed}: gone: {belt:?}");
+    }
+    for was in &was.deposits {
+        let is = is.deposits.iter().find(|is| is.id == was.id).unwrap();
+        assert!(is.left <= was.left, "seed {seed}: {is:?}");
+    }
+    for stock in is.works.iter().flat_map(|work| &work.stocks).chain(&is.pad) {
+        assert!(stock.count <= stock.holds, "seed {seed}: {stock:?}");
+    }
 }
 
 /// Every piece in the forecast comes down once, and together they weigh what was forecast.
@@ -419,7 +712,9 @@ fn check_fall(falling: &mut Falling, events: &[Event], seed: u64) {
                         | EventKind::ShieldFailed { zone: id, .. }
                         | EventKind::ShieldTookBlast { zone: id, .. }
                         | EventKind::Buildings(BuildingEvent::BuildingDamaged { zone: id, .. }
-                            | BuildingEvent::BuildingSaved { zone: id, .. }) if id == zone)
+                            | BuildingEvent::BuildingSaved { zone: id, .. })
+                        | EventKind::Machines(MachineEvent::SiteDamaged { zone: id, .. }
+                            | MachineEvent::SiteBroken { zone: Some(id), .. }) if id == zone)
                 });
                 assert!(!harm, "seed {seed}: harm without a warning: {events:?}");
                 *left = None;
@@ -447,19 +742,33 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 rare_metal_paid: 0, ..
             } => {}
             EventKind::CrewRecovered {
-                rare_metal_paid, ..
+                crew,
+                rare_metal_paid,
+                ..
             } => {
-                assert_eq!(rare_metal_paid, before.treatment_cost);
-                reached.treatments_paid += 1;
+                let mut crews = before.crews.iter().filter(|one| one.id == crew);
+                let price = crews.next().unwrap().treatment_cost.unwrap();
+                assert_eq!(rare_metal_paid, price);
+                assert!(price <= before.treatment_cost, "home, and yet dearer");
+                if price < before.treatment_cost {
+                    reached.cheaper_treatments += 1;
+                } else {
+                    reached.treatments_paid += 1;
+                }
             }
+            EventKind::Roads(ref event) => match event {
+                RoadEvent::RoadLaid { .. } => reached.roads_laid += 1,
+                RoadEvent::RoadCut { .. } => reached.roads_cut += 1,
+                RoadEvent::RoadRepaired { .. } => reached.roads_repaired += 1,
+            },
             EventKind::ShieldTookBlast { .. } => reached.blasts_taken += 1,
             EventKind::Scouting(ScoutingEvent::SlagLandedUnseen { .. }) => {
                 reached.landed_unseen += 1;
             }
             EventKind::Scouting(ScoutingEvent::PileFound { .. }) => reached.piles_found += 1,
             EventKind::Questions(ref event) => match event {
-                QuestionEvent::QuestionAnswered { answer, .. } if answer.ends_with("first") => {
-                    reached.rules_chosen += 1;
+                QuestionEvent::QuestionAnswered { answer, .. } if answer == "stake" => {
+                    reached.audits_taken += 1;
                 }
                 QuestionEvent::AuditFailed { .. } => reached.audits_failed += 1,
                 _ => {}
@@ -471,6 +780,8 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 BuildingEvent::BuildingRemoved { .. } => reached.buildings_removed += 1,
                 _ => {}
             },
+            EventKind::Fetching(FetchingEvent::CrewBroughtHome { .. }) => reached.brought_home += 1,
+            EventKind::Fetching(FetchingEvent::CrewPutDown { .. }) => reached.put_down += 1,
             EventKind::Beacon(ref event) => match event {
                 BeaconEvent::BeaconPlaced { .. } => {}
                 BeaconEvent::BeaconAnswered { .. } => reached.beacons_answered += 1,
@@ -481,6 +792,21 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
             EventKind::Weather(WeatherEvent::FogHurtCrew { health: 0, .. }) => {
                 reached.downed_by_fog += 1;
             }
+            EventKind::Machines(ref event) => match event {
+                MachineEvent::SiteBroken { crew: Some(_), .. } => {
+                    reached.sites_broken_by_crews += 1;
+                }
+                MachineEvent::SiteBroken { .. } => reached.sites_broken_by_slag += 1,
+                MachineEvent::SiteHalfTurned { .. } => reached.sites_half_turned += 1,
+                MachineEvent::SiteTurned { .. } => reached.sites_turned += 1,
+                _ => {}
+            },
+            EventKind::Chains(ref event) => match event {
+                ChainEvent::BeltLaid { .. } => reached.belts_laid += 1,
+                ChainEvent::BeltCut { .. } => reached.belts_cut += 1,
+                ChainEvent::BeltMended { .. } => reached.belts_mended += 1,
+                _ => {}
+            },
             EventKind::RunEnded { outcome, .. } => match outcome {
                 Outcome::Survived => reached.survived += 1,
                 Outcome::PadLost => reached.pads_lost += 1,
@@ -498,20 +824,34 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
 fn play(seed: u64, reached: &mut Reached) {
     let shipped = shipped_rules();
     // Pairs of seeds, so that both kinds of rules meet both kinds of land.
-    let mut rules = if (seed / 2).is_multiple_of(2) {
+    let mut rules = if seed >= RUNS {
+        with_sites(easier(shipped))
+    } else if (seed / 2).is_multiple_of(2) {
         shipped
     } else {
-        easier(shipped)
+        let mut rules = easier(shipped);
+        if !(seed / 4).is_multiple_of(2) {
+            rules = with_chains(rules);
+        }
+        if (seed / 4).is_multiple_of(3) {
+            rules = with_roads(rules);
+        }
+        rules
     };
     // In a third of the runs few can pay for treatment, so that crews also come back for free.
     if seed % 3 == 1 {
         rules.crews.treatment_cost = 200;
     }
-    let rules = if (seed / 4).is_multiple_of(2) {
+    // Half of the runs with belts see all the land, or too few belts would be laid.
+    let sees_all = rules.chains.is_some() && !(seed / 8).is_multiple_of(2);
+    let rules = if (seed / 4).is_multiple_of(2) || sees_all {
         rules
     } else {
         with_scouting(rules)
     };
+    let mut rules = rules;
+    // Three of every eight, so that it meets every other choice above.
+    rules.crews.walk_around = rules.roads.is_some() || seed % 8 % 3 == 1;
     let mut random = Random(seed);
     // Seeds from both ends of the range, on flat and on generated land.
     let run_seed = if seed.is_multiple_of(3) { !seed } else { seed };
@@ -565,8 +905,18 @@ fn play(seed: u64, reached: &mut Reached) {
             .zip(&after.crews)
             .filter(|(was, is)| was.health == 0 && is.health > 0)
             .count() as u32;
+        let cracked = before.piles.iter().filter(|pile| pile.cracked);
+        reached.cracked_and_gathered += cracked
+            .filter(|pile| {
+                events.iter().any(|event| {
+                    matches!(event.kind, EventKind::MetalGathered { pile: id, .. } if id == pile.id)
+                })
+            })
+            .count() as u32;
         before = after;
     }
+    let pad = before.chains.iter().flat_map(|all| &all.pad);
+    reached.powder_at_pad += pad.map(|stock| stock.count).sum::<u32>();
     reached.shields_built += before.shields.len() - rules.shields.start.len();
 
     let end = sim.checksum();
@@ -584,7 +934,7 @@ fn play(seed: u64, reached: &mut Reached) {
 #[test]
 fn random_orders_never_break_a_run() {
     let mut reached = Reached::default();
-    for seed in 0..RUNS {
+    for seed in 0..RUNS + RUNS_WITH_SITES {
         play(seed, &mut reached);
     }
     println!("{reached:?}");
@@ -603,13 +953,28 @@ fn random_orders_never_break_a_run() {
             && reached.buildings_broken > 0
             && reached.buildings_repaired > 0
             && reached.buildings_removed > 0
+            && reached.brought_home > 0
+            && reached.put_down > 0
+            && reached.cheaper_treatments > 0
             && reached.beacons_answered > 0
             && reached.beacons_unanswered > 0
             && reached.beacons_destroyed > 0
             && reached.fogs > 0
             && reached.downed_by_fog > 0
-            && reached.rules_chosen > 0
-            && reached.audits_failed > 0,
+            && reached.sites_broken_by_crews > 0
+            && reached.sites_broken_by_slag > 0
+            && reached.sites_half_turned > 0
+            && reached.sites_turned > 0
+            && reached.cracked_and_gathered > 0
+            && reached.belts_laid > 0
+            && reached.belts_cut > 0
+            && reached.belts_mended > 0
+            && reached.powder_at_pad > 0
+            && reached.audits_taken > 0
+            && reached.audits_failed > 0
+            && reached.roads_laid > 0
+            && reached.roads_cut > 0
+            && reached.roads_repaired > 0,
         "the runs no longer reach everything: {reached:?}"
     );
 }

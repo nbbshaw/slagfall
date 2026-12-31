@@ -3,10 +3,11 @@ use slagfall_sim::{
 };
 
 use super::buildings::{place, with_buildings};
+use super::roads::{lay, refused, with_roads};
 use super::*;
 
 /// Short sight, so that most of the map is hidden.
-fn hiding_rules() -> Rules {
+pub fn hiding_rules() -> Rules {
     let mut rules = rules();
     rules.scouting = Some(ScoutingRules {
         pad_sight: 6,
@@ -384,6 +385,53 @@ fn a_zone_that_could_hurt_a_building_is_shown_at_once() {
         }
     }
     assert!(told > 0);
+}
+
+/// The land here has cliffs, so that some shortest ways lead over unseen ground.
+#[test]
+fn roads_lie_only_on_seen_ground() {
+    let region = Region::generate(2, RegionPos { x: 0, y: 0 });
+    let mut sim = Sim::new(2, with_roads(hiding_rules()), region).unwrap();
+    let seen = sim.seen();
+    let middle = |tile: usize| {
+        (
+            (tile % 64) as i32 * 256 + 128,
+            (tile / 64) as i32 * 256 + 128,
+        )
+    };
+    let known: Vec<usize> = (0..64 * 64).filter(|&tile| seen[tile] == 1).collect();
+    let mut planned = 0;
+    for (from, to) in known.iter().step_by(3).zip(known.iter().rev().step_by(5)) {
+        let plan = sim.road_plan(middle(*from), middle(*to), None).unwrap();
+        planned += plan.tiles.len();
+        assert!(plan.tiles.iter().all(|&tile| seen[tile] == 1));
+    }
+    assert!(planned > 0);
+    let pad = sim.snapshot().pad;
+    let answer = give(&mut sim, lay(pad.x, pad.y, 100, 100));
+    assert_eq!(answer, refused(RefusedReason::NotSeen));
+}
+
+#[test]
+fn a_zone_that_could_cut_a_road_is_shown_at_once() {
+    let mut rules = with_roads(hiding_rules());
+    rules.roads.as_mut().unwrap().cut_radius_per_size = MAP_SIZE;
+    let mut sims = (0..100).map(|seed| sim_with(seed, rules.clone()));
+    let mut sim = sims
+        .find(|sim| !sim.snapshot().piles.is_empty())
+        .expect("some run starts with metal in sight");
+    let pile = sim.snapshot().piles[0].id;
+    give(&mut sim, Order::Gather { crew: 1, pile });
+    run(&mut sim, WARNING_AT);
+    let hidden = sim.snapshot().scouting.unwrap().hidden_zones;
+    assert!(hidden > 0);
+    let pad = sim.snapshot().pad;
+    let events = give(&mut sim, lay(pad.x, pad.y, pad.x + 5 * 256, pad.y));
+    let shown = events
+        .iter()
+        .filter(|event| matches!(event, EventKind::ZoneForecast(_)));
+    assert_eq!(shown.count(), hidden as usize);
+    assert_eq!(sim.snapshot().scouting.unwrap().hidden_zones, 0);
 }
 
 /// The slag can be one size larger than forecast, so a zone is shown if even that could reach the

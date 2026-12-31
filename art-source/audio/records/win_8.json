@@ -1,0 +1,18 @@
+{
+ "file": "win_8.wav",
+ "description": "TrackType: Music, VocalType: Instrumental, Instrumental cinematic science fiction game soundtrack, felt piano, solo cello, warm analog synthesizers, deep low strings, struck metal percussion, high quality, wide stereo, short victory theme with a clear ending, bright and joyful, soaring string melody, warm synths and big drums, final triumphant major chord held and left to ring out, 84 BPM, D major",
+ "model": "stable-audio-3-medium",
+ "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+ "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+ "seed": 1368,
+ "settings": {
+  "steps": 8,
+  "cfg": 1.0,
+  "dit_precision": "w8a8",
+  "decoder": "same-l",
+  "decoder_precision": "w8a8",
+  "seconds": 35
+ },
+ "model_licence": "Stability AI Community License",
+ "edited": "art-source/audio/prepare_track.py win_8.flac win -18 --lead 2"
+}

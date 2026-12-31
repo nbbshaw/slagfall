@@ -17,6 +17,9 @@ const HILL_ANGLE := 0.2
 ## How long the graphics driver gets to prepare the shaders, the first time a globe is shown. On a
 ## Pixel 11 Pro XL each took about a second. Nothing tells when the driver is done.
 const PREPARE_SECONDS := 1.5
+## How many frames the shaders are drawn for after that. After 1 or 3, the first zoom still had
+## one slow frame on a computer without a graphics card. After 10 it had none.
+const REHEARSAL_FRAMES := 10
 
 var sky := Color.BLACK
 
@@ -116,6 +119,15 @@ func wait_until_prepared() -> void:
 		_seconds_to_prepare = 0.0
 	# Some drivers only finish when something is drawn. That must not wait for the first zoom.
 	_show_rehearsals(not has_land())
+	_hide_rehearsals_soon()
+
+
+## A Pixel 11 Pro XL ran at 30 frames a second for as long as these triangles were drawn.
+func _hide_rehearsals_soon() -> void:
+	var tree := get_tree()
+	for frame in REHEARSAL_FRAMES:
+		await tree.process_frame
+	_show_rehearsals(false)
 
 
 func _show_rehearsals(shown: bool) -> void:

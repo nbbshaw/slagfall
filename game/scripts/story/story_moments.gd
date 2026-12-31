@@ -62,6 +62,9 @@ func for_tally(event: Dictionary, crew_name: String) -> Array[Dictionary]:
 	match event.type:
 		"zone_forecast":
 			_forecast[event.zone] = event.likely_size
+		"beacon_answered":
+			# The player called for a piece this large, so the forecast was not wrong.
+			_forecast[event.zone] = event.size
 		"shield_placed":
 			_ready_at[event.shield] = event.ready_at_step
 		"slag_landed":
@@ -116,6 +119,21 @@ func for_crew(event: Dictionary, crew_name: String) -> Array[Dictionary]:
 			if _down.get(event.crew, false):
 				_down.erase(event.crew)
 				return [_moment(speaker, "crew_recovered")]
+	return []
+
+
+## What Tally says on the card about the audit, one moment for each line.
+func for_card(event: Dictionary, crew_name: String) -> Array[Dictionary]:
+	match event.type:
+		"question_asked":
+			return [_moment(TALLY, event.type, {"question": event.question}), _moment(TALLY, "audit_rule")]
+		"question_answered":
+			return [_moment(TALLY, event.type, {"question": event.question, "answer": event.answer})]
+		"audit_passed":
+			return [_moment(TALLY, event.type)]
+		"audit_failed":
+			var blanks := {} if crew_name.is_empty() else {"crew": crew_name}
+			return [_moment(TALLY, event.type, {"reason": event.reason}, blanks)]
 	return []
 
 

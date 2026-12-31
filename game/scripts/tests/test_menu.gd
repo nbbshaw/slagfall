@@ -2,24 +2,19 @@ extends "screen_test.gd"
 ## The main menu, the credits, and the way between the menu and a run.
 
 
-func open_game() -> void:
-	Main.with_menu = true
-	await super()
+func _init() -> void:
+	starts_on_menu = true
 
 
-func close_game() -> void:
-	await super()
-	Main.with_menu = false
-
-
-## The game opens on the menu here, so the region screen's parts come later.
+## The game opens on the menu here, so the region screen's parts come later. New run itself would
+## start at once, and could replace a saved run of the person who starts the tests.
 func _open_run() -> void:
-	(_menu_part("NewRun") as Button).pressed.emit()
+	_main.show_screen(&"region")
 	await _frames()
 	_find_parts()
 
 
-func test_menu_is_off_for_playtests() -> void:
+func test_menu_can_be_off() -> void:
 	_check(_main.screen is MainMenu, "with the menu on, the game starts there")
 	Main.with_menu = false
 	var plain: Main = load("res://scenes/main.tscn").instantiate()
@@ -122,6 +117,30 @@ func test_menu_clear_of_cameras_and_corners() -> void:
 		if page != "menu":
 			shown.emit_signal("closed")
 			await _frames()
+
+
+func test_new_run() -> void:
+	var asked := []
+	_main.screen.screen_wanted.disconnect(_main.show_screen)
+	_main.screen.screen_wanted.connect(func(id: StringName, details: Dictionary) -> void: asked.append([id, details]))
+	(_menu_part("NewRun") as Button).pressed.emit()
+	_check(asked == [[&"region", {"new": true}]], "New run asks for a run")
+	await _open_run()
+	_sim.make_sim = func() -> Object: return FakeSim.new()
+	screen.open_with({"new": true})
+	_check(_sim.is_running(), "it starts at once")
+	var first: String = _control("Seed").text
+	_check(int(first) in range(1, SetupPanel.MAPS + 1), "on a map with a short number: " + first)
+	_main.show_screen(&"menu")
+	await _open_run()
+	_sim.make_sim = func() -> Object: return FakeSim.new()
+	screen.look_for_save()
+	screen.open_with({"new": true})
+	_check(not _sim.is_running() and _control("Start").is_visible_in_tree(), "a saved run is not replaced without a question")
+	remove_save()
+	screen.look_for_save()
+	_main.show_screen(&"menu")
+	await _frames()
 
 
 func test_leaving_a_run() -> void:

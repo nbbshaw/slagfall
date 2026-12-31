@@ -122,10 +122,10 @@ impl Sim {
                 Stage::Scout if self.is_scouted() && self.region.kind() == RegionKind::SlagSea => {
                     Stage::Secure
                 }
-                // Once there are enemy sites, finding the main one ends this instead.
+                // Once machine sites hold a region, finding the main one ends this instead.
                 Stage::Scout if self.is_scouted() => Stage::Clear,
-                // No region has enemy sites yet, so there is nothing to clear. Once there are,
-                // this waits until the main one is gone.
+                // Machine sites do not hold a region yet, so there is nothing to clear. Once
+                // they do, this waits until the main one is gone.
                 Stage::Clear => Stage::Secure,
                 Stage::Scout | Stage::Secure | Stage::Settle => return,
             };
