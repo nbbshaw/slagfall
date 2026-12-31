@@ -1,0 +1,569 @@
+class_name ChainsFeature
+extends PlacingFeature
+## Deposits, belts and what drills and workshops are doing. A belt is laid by dragging from the
+## building that makes something to where it should go, and bent by dragging its middle. Two
+## taps do the same as a drag. The simulation finds the route and says what it costs.
+
+const PANEL := preload("res://scenes/chains/belt_panel.tscn")
+## How close a finger must be to a belt or the edge of a building to take hold, in layout units.
+const GRIP := 32.0
+## Deposits and belts share one list of things, so deposits count down from here.
+const DEPOSITS := -1
+
+enum Drag { NOTHING, END, MIDDLE }
+
+var _panel: BeltPanel = PANEL.instantiate()
+var _button := new_button("Belt", "chains.belt_button")
+
+var _snapshot := {}
+var _steps_per_second := 1
+var _belts: Dictionary[int, BeltShape] = {}
+var _deposits: Dictionary[int, DepositShape] = {}
+## What is wrong at each drill or workshop, by the building's id.
+var _troubles: Dictionary[int, MapLabel] = {}
+## Rings on what can be chosen next, while a belt is planned.
+var _rings: Array[MeshInstance3D] = []
+var _ringed := []
+
+## The building that a new belt starts at, or 0.
+var _from := 0
+## `spot` is the planned route once it has an end, with its `to` and `bend`.
+var _plan: BeltShape
+var _dragging := Drag.NOTHING
+
+## The chosen belt, or 0.
+var _chosen := 0
+var _asks := false
+var _asked_at := 0
+## The belt that the next chosen crew mends, or 0.
+var _to_mend := 0
+## The belt the player took up, or 0. Others go with a building, which says so itself.
+var _taken_up := 0
+
+## The belts that the last fall cut.
+var _cut := {}
+
+
+func _ready() -> void:
+	super()
+	_button.toggle_mode = true
+	_button.theme_type_variation = &"ChoiceButton"
+	_button.pressed.connect(_press_belt)
+	KeyBindings.add_hint(_button, &"belt")
+	_panel.lay_pressed.connect(_confirm)
+	_panel.mend_pressed.connect(_ask_for_crew)
+	_panel.take_up_pressed.connect(_press_take_up)
+	camera.drag_moved.connect(_on_drag_moved)
+	camera.drag_ended.connect(_on_drag_ended)
+
+
+func is_on(snapshot: Dictionary) -> bool:
+	return snapshot.has("chains")
+
+
+func order_panel() -> Control:
+	return _panel
+
+
+func buttons() -> Array[Button]:
+	return [_button]
+
+
+func labels() -> Array[MapLabel]:
+	var found: Array[MapLabel] = []
+	if _plan != null:
+		found.append(_plan.label)
+	for shape in _belts.values():
+		found.append(shape.label)
+	found.append_array(_troubles.values())
+	for shape in _deposits.values():
+		found.append(shape.label)
+	return found
+
+
+func clear() -> void:
+	for drawn: Dictionary in [_belts, _deposits, _troubles]:
+		for node: Node in drawn.values():
+			node.queue_free()
+		drawn.clear()
+	_snapshot = {}
+	_chosen = 0
+	_to_mend = 0
+	_taken_up = 0
+	_cut.clear()
+	stop_placing()
+	_button.hide()
+	_panel.hide()
+
+
+func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
+	_snapshot = snapshot
+	_steps_per_second = steps_per_second
+	_button.visible = snapshot.outcome == null
+	_button.disabled = not _may_lay()
+	_show_belts()
+	_show_deposits()
+	_show_troubles()
+	if is_placing() and (not _may_lay() or _from != 0 and _work(_from).is_empty()):
+		orders.clear()
+	ask_again()
+
+
+func draw(part_step: float) -> void:
+	if Motion.reduced or _snapshot.is_empty():
+		return
+	for one: Dictionary in _snapshot.chains.belts:
+		if one.goods_an_hour > 0:
+			_belts[one.id].move_goods((_snapshot.step + part_step) / _steps_per_second)
+
+
+## Comes with every change of choice, and after every snapshot.
+func show_choice(crew: int, thing: int, placing: bool) -> void:
+	if not placing and is_placing():
+		stop_placing()
+	if thing != _chosen:
+		_asks = false
+	_chosen = thing
+	if _to_mend != 0 and thing != _to_mend:
+		if crew != 0:
+			# Later, because the crew is still being chosen.
+			_send_to_mend.call_deferred(crew, _to_mend)
+		_to_mend = 0
+	for id in _belts:
+		_belts[id].choose(id == thing)
+	_show_panel()
+
+
+func things(snapshot: Dictionary) -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	for one: Dictionary in snapshot.chains.belts:
+		if one.id in _belts:
+			var at := Ground.to_units(_belts[one.id].middle)
+			found.append({"kind": "belt", "id": one.id, "x": at.x, "y": at.y, "width": BeltShape.WIDTH,
+					"height": BeltShape.HEIGHT, "text": _about(one)})
+	for one: Dictionary in snapshot.chains.deposits:
+		# One with a drill on it is out of sight, and the drill says how it gets on.
+		if one.building == null:
+			found.append({"kind": "deposit", "id": DEPOSITS - one.id, "x": one.x, "y": one.y, "width": 3.0,
+					"height": 1.5, "text": ChainWords.deposit(one)})
+	return found
+
+
+func pick(target: Dictionary, crew: int) -> bool:
+	if target.kind == "deposit":
+		if crew == 0:
+			notice_wanted.emit(target.text)
+		return crew == 0
+	var belt := _belt(target.id)
+	if crew != 0:
+		if belt.is_empty() or belt.cuts.is_empty():
+			return false
+		_send_to_mend(crew, target.id)
+	elif target.id == orders.chosen_thing(self):
+		orders.clear()
+	else:
+		orders.choose_thing(self, target.id, "")
+		_say_if_covered(target.get("text", ""))
+	return true
+
+
+func words_at(kind: String, at: Vector2i) -> String:
+	if _snapshot.is_empty():
+		return ""
+	if kind == "pad":
+		return ChainWords.pad(_snapshot.chains)
+	if is_placing() and not spot.is_empty():
+		var bent := _route(spot.to, at)
+		if bent.refused != null:
+			return refusal(bent.refused)
+		return tr("chains.bend_here").format({"metal": bent.metal})
+	return ""
+
+
+func show_event(event: Dictionary) -> void:
+	match event.type:
+		"phase_started":
+			if event.phase == "warning":
+				_cut.clear()
+		"belt_cut":
+			_cut[event.belt] = true
+		"belt_laid":
+			notice_wanted.emit(tr("chains.laid").format({"metal": event.metal}))
+		"belt_removed":
+			if event.belt == _taken_up:
+				notice_wanted.emit(tr("chains.taken_up").format({"metal": event.metal}))
+				_taken_up = 0
+		"deposit_empty":
+			notice_wanted.emit(tr("chains.deposit.empty").format({"goods": ChainWords.goods(event.goods)}))
+
+
+func report(whole_run: bool) -> String:
+	if whole_run or _cut.is_empty():
+		return ""
+	return tr_n("chains.report.cut", "chains.report.cut.many", _cut.size()).format({"count": _cut.size()})
+
+
+func start_placing() -> void:
+	super()
+	camera.takes_drag = _takes_drag
+
+
+func stop_placing() -> void:
+	_from = 0
+	if _dragging != Drag.NOTHING:
+		_dragging = Drag.NOTHING
+		camera.drop_drag()
+	if camera.takes_drag == _takes_drag:
+		camera.takes_drag = Callable()
+	super()
+
+
+## Asks again about the same route, because metal and other buildings change what is allowed.
+func ask_again() -> void:
+	if not spot.is_empty():
+		_plan_to(spot.to, spot.bend)
+
+
+## A tap or an entry of the list: first the start, then the end, then the end again to lay it.
+## Any other ground bends the belt.
+func place(at: Vector2i, thing: Dictionary) -> void:
+	var building: int = thing.id if thing.get("kind") == "building" else 0
+	var on_pad: bool = Vector2(at.x - _snapshot.pad.x, at.y - _snapshot.pad.y).length() <= _snapshot.pad.radius
+	var end: Variant = null if building == 0 else building
+	if _from != 0 and (building != 0 or on_pad) and end in _ends(_from):
+		if not spot.is_empty() and spot.to == end:
+			_confirm_if_meant()
+		else:
+			_plan_to(end, null)
+	elif building != 0:
+		_start_at(building)
+	elif not spot.is_empty():
+		if spot.bend != null and Vector2(spot.bend).distance_to(at) < Ground.UNITS_PER_TILE:
+			_confirm_if_meant()
+		else:
+			_plan_to(spot.to, at)
+	else:
+		_say_if_covered(_how_to_go_on())
+	_show_panel()
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not _is_order_key(event, _button):
+		return
+	if event.is_action_pressed(&"belt"):
+		_press_belt()
+	elif event.is_action_pressed(&"remove_building") and _chosen != 0:
+		_press_take_up()
+
+
+## Belts do not follow a mouse that only hovers.
+func _unhandled_input(_event: InputEvent) -> void:
+	pass
+
+
+func _process(_delta: float) -> void:
+	pass
+
+
+func _press_belt() -> void:
+	if is_placing():
+		orders.clear()
+	elif not _may_lay():
+		notice_wanted.emit(refusal("not_now"))
+	else:
+		start_placing()
+		_show_panel()
+		_say_if_covered(_how_to_go_on())
+	_button.set_pressed_no_signal(is_placing())
+
+
+## Whether a drag that begins here is for a belt and not for the map.
+func _takes_drag(from: Vector2) -> bool:
+	if _plan != null and not spot.is_empty() and _plan.distance_on_screen(from, camera) <= GRIP:
+		# On its first building, the finger rather means to start anew.
+		if _building_under(from) != _from:
+			_dragging = Drag.MIDDLE
+			return true
+	var building := _building_under(from)
+	if building == 0 or not _start_at(building):
+		return false
+	_dragging = Drag.END
+	return true
+
+
+func _on_drag_moved(to: Vector2) -> void:
+	var at := Ground.to_units(camera.ground_at(to))
+	match _dragging:
+		Drag.MIDDLE:
+			_plan_to(spot.to, at)
+		Drag.END:
+			var building := _building_under(to)
+			var end: Variant = null if building == 0 else building
+			var on_pad: bool = Vector2(at.x - _snapshot.pad.x, at.y - _snapshot.pad.y).length() <= _snapshot.pad.radius
+			if (building != 0 or on_pad) and end in _ends(_from):
+				if spot.is_empty() or spot.to != end:
+					_plan_to(end, null)
+			else:
+				# Not a route yet, only a line to the finger.
+				spot = {}
+				var start := _building(_from)
+				_draw_line([{"x": start.x, "y": start.y}, {"x": at.x, "y": at.y}], "")
+	_show_panel()
+
+
+func _on_drag_ended(_to: Vector2, _canceled: bool) -> void:
+	if _dragging == Drag.END and spot.is_empty():
+		_remove_preview()
+		_say_if_covered(_how_to_go_on())
+	_dragging = Drag.NOTHING
+	_show_panel()
+
+
+## Begins at a building, if it makes something. Says why not otherwise.
+func _start_at(building: int) -> bool:
+	if _work(building).is_empty():
+		notice_wanted.emit(tr("chains.makes_nothing").format({"name": _name_of(building)}))
+		return false
+	_from = building
+	spot = {}
+	_remove_preview()
+	if _ends(building).is_empty():
+		notice_wanted.emit(tr("chains.nobody_takes").format({"goods": ChainWords.goods(_work(building).makes)}))
+	return true
+
+
+func _plan_to(to: Variant, bend: Variant) -> void:
+	var next := _route(to, bend)
+	if next.is_empty():
+		return
+	if spot.is_empty() or not _is_same(spot, next):
+		_shown_at = Time.get_ticks_msec()
+	spot = next
+	_draw_spot()
+
+
+func _route(to: Variant, bend: Variant) -> Dictionary:
+	var answer: Variant = sim.ask(&"belt_route", [_from, to, bend])
+	return {} if answer == null or answer.is_empty() else answer.merged({"to": to, "bend": bend})
+
+
+func _is_same(one: Dictionary, other: Dictionary) -> bool:
+	return one.to == other.to and one.bend == other.bend
+
+
+func _draw_spot() -> void:
+	_draw_line(spot.route, tr("chains.price").format({"metal": spot.metal}) if spot.refused == null
+			else tr("chains.map.not_possible"))
+
+
+func _draw_line(route: Array, words: String) -> void:
+	if _plan == null:
+		_plan = BeltShape.new(true)
+		add_child(_plan)
+	_plan.show_route(route)
+	_plan.label.text = words
+
+
+func _remove_preview() -> void:
+	if _plan != null:
+		_plan.queue_free()
+		_plan = null
+
+
+func _confirm_if_meant() -> void:
+	if Time.get_ticks_msec() - _shown_at >= TOO_SOON:
+		_confirm()
+
+
+func _confirm() -> void:
+	if spot.is_empty():
+		return
+	if spot.refused != null:
+		notice_wanted.emit(refusal(spot.refused))
+		return
+	var order := {"type": "lay_belt", "from": _from, "to": spot.to}
+	if spot.bend != null:
+		order["bend_x"] = spot.bend.x
+		order["bend_y"] = spot.bend.y
+	orders.clear()
+	order_given.emit(order)
+
+
+func _ask_for_crew() -> void:
+	_to_mend = _chosen
+	# On a phone, this brings back the crews.
+	_show_panel()
+	notice_wanted.emit(tr("chains.choose_crew"))
+
+
+func _send_to_mend(crew: int, belt: int) -> void:
+	order_given.emit({"type": "repair_belt", "crew": crew, "belt": belt})
+
+
+func _press_take_up() -> void:
+	if not _asks:
+		_asks = true
+		_asked_at = Time.get_ticks_msec()
+		_show_panel()
+	elif Time.get_ticks_msec() - _asked_at >= TOO_SOON:
+		_taken_up = _chosen
+		orders.clear()
+		order_given.emit({"type": "remove_belt", "belt": _taken_up})
+
+
+func _show_panel() -> void:
+	_button.set_pressed_no_signal(is_placing())
+	_show_rings()
+	var belt := _belt(_chosen)
+	if _snapshot.is_empty() or _snapshot.outcome != null:
+		_panel.hide()
+	elif is_placing():
+		var words := _how_to_go_on()
+		if not spot.is_empty():
+			words = tr("chains.planned").format({"goods": ChainWords.goods(_work(_from).makes),
+					"to": ChainWords.end(spot.to, _name_of)}) if spot.refused == null else refusal(spot.refused)
+		_panel.show_plan(words, spot.get("metal", 0), not spot.is_empty() and spot.refused == null)
+	elif not belt.is_empty() and _to_mend == 0:
+		_panel.show_belt(belt, tr("chains.belt.short").format({"goods": ChainWords.goods(belt.goods)}) + " "
+				+ ChainWords.belt_state(belt, _snapshot.step, _steps_per_second), _asks)
+	else:
+		_panel.hide()
+
+
+func _how_to_go_on() -> String:
+	if _from == 0:
+		return tr("chains.choose_start")
+	return tr("chains.choose_end").format({"goods": ChainWords.goods(_work(_from).makes)})
+
+
+## While the open list covers the panel, messages take its place.
+func _say_if_covered(words: String) -> void:
+	if not _panel.is_visible_in_tree() and not words.is_empty():
+		notice_wanted.emit(words)
+
+
+func _show_belts() -> void:
+	var laid := {}
+	for one: Dictionary in _snapshot.chains.belts:
+		laid[one.id] = true
+		if one.id not in _belts:
+			_belts[one.id] = BeltShape.new()
+			add_child(_belts[one.id])
+		var shape := _belts[one.id]
+		shape.show_route(one.route)
+		shape.show_cuts(one.cuts)
+		var steps_left: int = one.ready_at_step - _snapshot.step
+		shape.label.text = ""
+		if not one.cuts.is_empty():
+			shape.label.text = tr("chains.map.cut")
+		elif steps_left > 0:
+			shape.label.text = tr("screen.map.ready_in").format({"seconds": ceili(float(steps_left) / _steps_per_second)})
+	for id: int in _belts.keys():
+		if id not in laid:
+			_belts[id].queue_free()
+			_belts.erase(id)
+
+
+func _show_deposits() -> void:
+	for one: Dictionary in _snapshot.chains.deposits:
+		if one.id not in _deposits:
+			_deposits[one.id] = DepositShape.new(one)
+			add_child(_deposits[one.id])
+		_deposits[one.id].update(one)
+
+
+func _show_troubles() -> void:
+	var standing := {}
+	for one: Dictionary in _snapshot.chains.works:
+		var building := _building(one.building)
+		if building.is_empty():
+			continue
+		standing[one.building] = true
+		if one.building not in _troubles:
+			_troubles[one.building] = MapLabel.new("", 0.0)
+			add_child(_troubles[one.building])
+		var label := _troubles[one.building]
+		label.position = Ground.to_world(building.x, building.y) + Vector3.UP * (BuildingShape.HEIGHT + 2.0)
+		label.text = ChainWords.trouble(one)
+	for id: int in _troubles.keys():
+		if id not in standing:
+			_troubles[id].queue_free()
+			_troubles.erase(id)
+
+
+## Rings show what can be chosen next: where a belt can start, or where it can go.
+func _show_rings() -> void:
+	var wanted := []
+	if is_placing() and _from == 0:
+		wanted = _snapshot.chains.works.map(func(one: Dictionary) -> int: return one.building)
+	elif is_placing():
+		wanted = _ends(_from)
+	if wanted == _ringed:
+		return
+	_ringed = wanted
+	for ring in _rings:
+		ring.queue_free()
+	_rings.clear()
+	for id: Variant in wanted:
+		var place: Dictionary = _snapshot.pad if id == null else _building(id)
+		if place.is_empty():
+			continue
+		var reach: float = place.radius / Ground.UNITS_PER_METRE if id == null \
+				else Vector2(place.width, place.depth).length() * Ground.TILE_METRES / 2.0
+		var ring := LandMarking.ring(reach + 0.8, reach + 1.8, Palette.LAMP)
+		ring.position = Ground.to_world(place.x, place.y) + Vector3.UP * BuildingShape.BASE
+		add_child(ring)
+		_rings.append(ring)
+
+
+## The building at a place on the screen, or 0.
+func _building_under(place: Vector2) -> int:
+	var nearest := 0
+	var least := GRIP
+	for one: Dictionary in _snapshot.buildings.placed:
+		var foot := Ground.to_world(one.x, one.y)
+		var half: float = maxf(one.width, one.depth) * Ground.TILE_METRES / 2.0
+		var middle := camera.unproject_position(foot + Vector3.UP * BuildingShape.HEIGHT / 2.0)
+		var edge := camera.unproject_position(foot + Vector3(half, BuildingShape.HEIGHT / 2.0, 0.0))
+		var distance := place.distance_to(middle) - middle.distance_to(edge)
+		if distance < least:
+			least = distance
+			nearest = one.id
+	return nearest
+
+
+func _ends(building: int) -> Array:
+	var ends: Variant = sim.ask(&"belt_ends", [building])
+	return ends if ends != null else []
+
+
+func _may_lay() -> bool:
+	return _snapshot.outcome == null and _snapshot.phase in ["calm", "warning"]
+
+
+func _about(belt: Dictionary) -> String:
+	return ChainWords.belt(belt, _name_of, _snapshot.step, _steps_per_second)
+
+
+func _name_of(building: int) -> String:
+	var one := _building(building)
+	return tr("buildings.unknown") if one.is_empty() else BuildingWords.title(one.kind)
+
+
+func _belt(id: int) -> Dictionary:
+	return _first(_snapshot.get("chains", {}).get("belts", []), "id", id)
+
+
+func _work(building: int) -> Dictionary:
+	return _first(_snapshot.get("chains", {}).get("works", []), "building", building)
+
+
+func _building(id: int) -> Dictionary:
+	return _first(_snapshot.get("buildings", {}).get("placed", []), "id", id)
+
+
+func _first(from: Array, field: String, id: int) -> Dictionary:
+	for one: Dictionary in from:
+		if one[field] == id:
+			return one
+	return {}

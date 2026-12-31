@@ -46,6 +46,7 @@ keys.action.build_shield,,Place a new shield,
 keys.action.map_list,,Open or close the list of everything on the map,The list has the title On the map.
 keys.action.build,,Choose what to build,Each press goes on to the next kind of building.
 keys.action.beacon,,Place or move the slag beacon,
+keys.action.belt,,Lay a belt between two buildings,
 keys.action.remove_building,,Remove the chosen building,
 keys.action.more,,Open or close More,More is the button with the choices for starting a run.
 keys.action.start_run,,Start a run,

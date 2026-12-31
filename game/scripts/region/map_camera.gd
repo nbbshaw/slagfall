@@ -10,8 +10,12 @@ extends Camera3D
 signal ground_tapped(point: Vector3)
 ## A right click asks to drop whatever is chosen.
 signal let_go
+## A drag that `takes_drag` took, in screen positions. The map stays where it is meanwhile.
+signal drag_moved(to: Vector2)
+signal drag_ended(to: Vector2, canceled: bool)
 
 const MOUSE := -1
+const NOBODY := -2
 const PITCH := deg_to_rad(-55.0)
 ## Measure the flashes of slag that lands before going closer than 24.
 const MIN_DISTANCE := 40.0
@@ -30,6 +34,10 @@ var bounds := Rect2(0, 0, 256, 256):
 		bounds = value
 		look_at_ground(_target)
 
+## Asked with where a finger or the left mouse button went down, once it begins to drag. If it
+## returns true, the drag goes to `drag_moved` and does not move the map.
+var takes_drag := Callable()
+
 var _target := Vector3.ZERO
 var _distance := START_DISTANCE
 ## Pointers that are down, by touch index, with their last screen position.
@@ -38,6 +46,8 @@ var _press_position := Vector2.ZERO
 ## The mouse button that started the drag. Only its release ends the drag.
 var _mouse_button := MOUSE_BUTTON_NONE
 var _can_tap := false
+## The pointer whose drag was taken, or NOBODY.
+var _held := NOBODY
 
 
 func _ready() -> void:
@@ -141,6 +151,15 @@ func _unhandled_input(event: InputEvent) -> void:
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_DISABLED]:
 		_pointers.clear()
+		if _held != NOBODY:
+			_held = NOBODY
+			drag_ended.emit(Vector2.ZERO, true)
+
+
+## Ends a drag that was taken. The pointer then does nothing until it is pressed again.
+func drop_drag() -> void:
+	_pointers.erase(_held)
+	_held = NOBODY
 
 
 func _press(index: int, at: Vector2, can_tap: bool) -> void:
@@ -152,6 +171,10 @@ func _press(index: int, at: Vector2, can_tap: bool) -> void:
 
 
 func _release(index: int, at: Vector2, canceled: bool) -> void:
+	if index == _held:
+		drop_drag()
+		drag_ended.emit(at, canceled)
+		return
 	if _pointers.erase(index) and _can_tap and not canceled:
 		_can_tap = false
 		if index == MOUSE and _mouse_button == MOUSE_BUTTON_RIGHT:
@@ -163,10 +186,23 @@ func _release(index: int, at: Vector2, canceled: bool) -> void:
 func _drag(index: int, to: Vector2) -> void:
 	if index not in _pointers:
 		return
+	if index == _held:
+		_pointers[index] = to
+		drag_moved.emit(to)
+		return
+	if _held != NOBODY:
+		# A second finger does not pull the map away under the first.
+		return
 	if _can_tap:
 		if to.distance_to(_press_position) < TAP_SLOP:
 			return
 		_can_tap = false
+		if (index != MOUSE or _mouse_button == MOUSE_BUTTON_LEFT) and takes_drag.is_valid() \
+				and takes_drag.call(_press_position):
+			_held = index
+			_pointers[index] = to
+			drag_moved.emit(to)
+			return
 	var before := _pointers.values()
 	_pointers[index] = to
 	var after := _pointers.values()
