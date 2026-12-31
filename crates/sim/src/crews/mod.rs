@@ -432,7 +432,8 @@ impl Sim {
         };
         self.say(event);
         let slag_is_near = matches!(self.clock.phase, Phase::Warning | Phase::Fall);
-        let shelters = self.rules.crews.shelter_after_work && slag_is_near;
+        let alone = self.shelter_alone;
+        let shelters = alone.unwrap_or(self.rules.crews.shelter_after_work) && slag_is_near;
         let in_site = self.site_around(&self.crews[index]).is_some();
         // Only the player's own order may lose them the audit.
         if shelters && !in_site && !self.audit_needs_outside(index) {

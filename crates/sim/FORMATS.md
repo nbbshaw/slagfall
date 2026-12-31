@@ -64,6 +64,7 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 {"step":710,"type":"answer_question","question":"audit","answer":"stake"}
 {"step":140,"type":"lay_road","x":8320,"y":8320,"to_x":5760,"to_y":8000}
 {"step":405,"type":"repair_road","crew":3,"x":7300,"y":8300}
+{"step":900,"type":"set_shelter_alone","on":false}
 ```
 
 - `step` is the step the simulation is on now, from the snapshot.
@@ -96,6 +97,7 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 | `answer_question` | `question`, `answer` | Answers the question that is open. `question` is `audit`. `answer` is `stake` to take the bet, or `neither` to turn it down. |
 | `lay_road` | `x`, `y`, `to_x`, `to_y`, and optionally `bend_x`, `bend_y` | Pays for a road from one place to the other, through the bend if there is one, and lays it. It takes the shortest way a crew could walk. Tiles that have a road already, cut or not, cost nothing and stay as they are, and nor does it cover the pad. |
 | `repair_road` | `crew`, `x`, `y` | Sends a crew to mend the cut tile at this place. It then goes on by itself to other cut tiles close by, up to the width of the largest crater, so one order mends one gap. It mends a tile a second, for `repair_metal_per_tile` each. |
+| `set_shelter_alone` | `on` | The player's setting for whether a crew that finishes its work during a warning or a fall goes to the shelter by itself. It counts from then on, stays in the save, and changes nothing for a crew that is already walking. A run starts with `shelter_after_work` from `crews.json`. |
 
 A new order to a crew replaces the old one.
 
@@ -110,6 +112,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 {"step":340,"type":"metal_gathered","crew":2,"pile":8,"x":8005,"y":10576,"metal":1,"rare_metal":0}
 {"step":730,"type":"crew_finished","crew":2,"reason":"pile_empty","x":8005,"y":10576}
 {"step":889,"type":"crew_seeks_shelter","crew":3,"x":8320,"y":8320}
+{"step":900,"type":"shelter_alone_set","on":false}
 {"step":1500,"type":"phase_started","phase":"warning","fall":1,"ends_at_step":1950}
 {"step":1500,"type":"zone_forecast","zone":1,"x":8815,"y":9526,"radius":768,"likely_size":3,"blast_radius":1536}
 {"step":1600,"type":"shield_placed","shield":1,"x":8620,"y":8120,"ready_at_step":1750}
@@ -196,7 +199,8 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | `crew_ordered` | A crew accepted an order. `x` and `y` are where it is going. |
 | `crew_arrived` | A crew reached the place it was sent. With `"task":"shelter"` it is now safe. |
 | `crew_finished` | A crew stopped work. `reason` is `pile_empty`, `repaired`, `no_metal`, `building_removed`, `belt_removed`, `brought_home` right after `crew_brought_home`, `nobody_to_fetch` when the crew it went for was treated first, `no_way_there`, `work_done` (at a machine site), `site_ended`, `turned_this_fall` or `site_guarded`. The last three mean that a site can no longer be broken or turned as ordered. `no_way_there` comes only with `walk_around`, when the shield a crew was sent to repair moves out of reach, or no crew can walk to the next cut in a belt. |
-| `crew_seeks_shelter` | Right after `crew_finished` during a warning or a fall, if there is a way to the pad: the crew goes to the shelter without an order. The last crew outside stays there while an audit runs, and a crew in a machine site that is at least half turned stays in it, because it is a shelter. `x` and `y` are the pad. `crew_arrived` follows when it is there. |
+| `crew_seeks_shelter` | Right after `crew_finished` during a warning or a fall, if there is a way to the pad: the crew goes to the shelter without an order, unless the player turned that off. The last crew outside stays there while an audit runs, and a crew in a machine site that is at least half turned stays in it, because it is a shelter. `x` and `y` are the pad. `crew_arrived` follows when it is there. |
+| `shelter_alone_set` | The answer to `set_shelter_alone`, also when it changes nothing. |
 | `crew_awaits_treatment` | As calm begins, for each crew that is still down. |
 | `crew_recovered` | A sheltering crew is fully healed, or a crew that was down is back at the pad. `rare_metal_paid` is 0 when a crew healed in the shelter or came back free. |
 | `metal_gathered` | Once a second while a crew gathers, with what it gained. |

@@ -16,6 +16,7 @@ const SILENT: Array[String] = [
 	"crew_put_down",  # It comes with "crew_ordered" or "crew_hurt", which are heard.
 	"crew_seeks_shelter",  # Comes with crew_finished, which has its own sound.
 	"beacon_destroyed",  # The slag that destroys it lands in the same moment, and is heard.
+	"shelter_alone_set",  # The switch in the settings shows it.
 	"person_hurt",  # It comes with "crew_hurt", which is heard, or with "fog_hurt_crew".
 	"fog_hurt_crew",  # Comes every second. A loop will cover it before weather is switched on.
 	"site_worked",  # Comes every second. The crew's work is a loop in place_sound.gd.
