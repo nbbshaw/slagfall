@@ -928,7 +928,8 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             "padded_suit",
             "runner_frame",
             "plated_suit",
-        ][random.below(6) as usize]
+            "hot_cutter",
+        ][random.below(7) as usize]
             .to_owned();
         let site = 1 + random.below(12);
         let kinds = [

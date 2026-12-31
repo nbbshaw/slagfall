@@ -34,11 +34,22 @@ pub enum Changes {
     Crew {
         speed_percent: i32,
         damage_percent: u32,
+        /// How fast it gathers from slag that is still hot. Left out where nothing changes.
+        #[serde(default = "usual", skip_serializing_if = "is_usual")]
+        hot_gather_percent: u32,
     },
     Shield {
         radius_percent: i32,
         damage_percent: u32,
     },
+}
+
+fn usual() -> u32 {
+    100
+}
+
+fn is_usual(percent: &u32) -> bool {
+    *percent == usual()
 }
 
 impl UpgradeRules {
@@ -83,7 +94,12 @@ impl Upgrade {
             Changes::Crew {
                 speed_percent,
                 damage_percent,
-            } => (("speed_percent", speed_percent), damage_percent),
+                hot_gather_percent,
+            } => {
+                // Never less, or a crew that gathers 1 a second would gather nothing.
+                in_range("hot_gather_percent", hot_gather_percent, usual(), 1000)?;
+                (("speed_percent", speed_percent), damage_percent)
+            }
             Changes::Shield {
                 radius_percent,
                 damage_percent,
