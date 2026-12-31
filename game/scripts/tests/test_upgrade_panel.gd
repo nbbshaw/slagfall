@@ -41,6 +41,19 @@ func test_the_first_step_by_touch() -> void:
 	_check(not _shown("UpgradePanel") and orders.choice == Orders.Choice.NOTHING, "the next tap does not move the shield")
 
 
+func test_a_broken_shield_stays_broken() -> void:
+	var sim := _upgrade_run()
+	sim.state.shields[0].health = 0
+	_sim.advanced.emit(sim.steps)
+	orders.pick(_shield(sim))
+	await _press_key(KEY_U)
+	_check("until a crew repairs it" in _words() and "sets up" not in _words(), "it says so before paying: " + _words())
+	_sim.event_received.emit({"type": "upgrade_fitted", "step": 1, "upgrade": "tuned_dome", "on": "shield", "id": 1,
+			"x": 0, "y": 0, "metal": 40, "rare_metal": 0, "ready_at_step": 9})
+	_check("until a crew repairs it" in _text("Notice"), "and after: " + _text("Notice"))
+	sim.state.shields[0].health = 100
+
+
 func test_the_choice() -> void:
 	var sim := _upgrade_run({"on": "shield", "id": 1, "upgrade": "tuned_dome"})
 	orders.pick(_shield(sim))
