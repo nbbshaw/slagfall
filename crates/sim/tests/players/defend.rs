@@ -12,7 +12,8 @@ use super::within;
 pub struct Defend {
     /// The most guns it buys.
     pub guns: usize,
-    /// Raises the wall that the next wave comes to, and fights beside it.
+    /// Raises the wall that the next wave comes to while it has fewer than two guns, and fights
+    /// beside it.
     pub walls: bool,
     /// Raises the wall on the side that the fall leans to instead, and puts the beacon outside it.
     pub routine: bool,
@@ -240,7 +241,11 @@ pub fn work(
     if first && plan.walls && crew.task == TaskKind::RaiseWall {
         return Some(None);
     }
+    // A second gun does what a wall does, and the wall keeps a crew busy all through the calm.
+    let buildings = now.buildings.iter().flat_map(|all| &all.placed);
+    let guns = buildings.filter(|one| one.gun.is_some()).count();
     if plan.walls
+        && (guns < 2 || plan.routine)
         && first
         && matches!(now.phase, Phase::Calm | Phase::Salvage)
         && now.metal > 0
