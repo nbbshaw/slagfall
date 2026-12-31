@@ -593,3 +593,19 @@ fn free_mending_ends_with_time_and_can_be_saved() {
     assert!(region.cut_belts().is_empty());
     region.advance_to(u32::MAX);
 }
+
+/// A shower has more pieces than an ordinary fall, and both kinds have larger ones.
+#[test]
+fn a_region_with_showers_and_hammers_can_be_saved_before_each_fall() {
+    let mut rules = settling_rules();
+    let shapes = r#"{"kinds": ["shower", "hammer"], "shower_large_size": 4, "hammer_size": 4}"#;
+    rules.shapes = Some(serde_json::from_str(shapes).unwrap());
+    let mut region = settled(3, rules);
+    for fall in 2..8 {
+        let begins = region.step() + 1500;
+        region.expect_fall(fall, begins).unwrap();
+        let (loaded, _) = Settled::load(&region.save("test", Land::Flat)).unwrap();
+        assert_eq!(loaded, region);
+        region.advance_to(begins + FALL_STEPS);
+    }
+}

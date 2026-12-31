@@ -345,6 +345,43 @@ fn a_blast_costs_a_shield_nothing_with_the_trial_off() {
 }
 
 #[test]
+fn the_snapshot_says_what_a_blast_costs_a_shield() {
+    let cost = |rules| {
+        sim_with(1, rules)
+            .snapshot()
+            .damage_per_size
+            .shield_by_blast
+    };
+    let mut rules = rules();
+    assert_eq!(cost(rules.clone()), 0);
+    rules.shields.blast_damage_per_size = Some(15);
+    assert_eq!(cost(rules), 15);
+}
+
+#[test]
+fn a_shield_is_not_blamed_for_what_it_never_covered() {
+    let mut rules = rules_with_small_slag(1);
+    rules.shields.blast_damage_per_size = Some(15);
+    rules.shields.health = 15;
+    rules.shields.radius = 300;
+    rules.crews.start.truncate(2);
+    (rules.crews.start[0].x, rules.crews.start[0].y) = (200, 0);
+    (rules.crews.start[1].x, rules.crews.start[1].y) = (400, 0);
+    let events = kinds(run(&mut sim_with(1, rules), SALVAGE_AT));
+    let hurt = |event: &EventKind| match *event {
+        EventKind::CrewHurt {
+            crew,
+            cover,
+            shield,
+            ..
+        } => Some((crew, cover, shield)),
+        _ => None,
+    };
+    let hurt: Vec<_> = events.iter().filter_map(hurt).collect();
+    assert_eq!(hurt, [(1, Cover::Failed, Some(1)), (2, Cover::None, None)]);
+}
+
+#[test]
 fn a_shield_with_too_little_left_breaks_and_lets_the_blast_through() {
     let events = blasts(1, 15, 2, Some(15));
     assert_eq!(tolls(&events), [(1, 15, 0)]);
