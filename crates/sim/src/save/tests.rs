@@ -437,6 +437,34 @@ fn walls_that_cannot_be_are_refused() {
     assert!(accepts(&|walls| walls["leans_to"] = 7.into()));
     assert!(!accepts(&|walls| walls["leans_to"] = 8.into()));
     assert!(!accepts(&|walls| *walls = Value::Null));
+    // No wave is here to wait for.
+    assert!(!accepts(&|walls| {
+        walls["health"][7] = most.into();
+        walls["to_crumble"][7] = 1.into();
+    }));
+}
+
+#[test]
+fn walls_that_wait_for_a_wave_lose_no_more_than_they_have() {
+    let replay = recordings().find(|r| r.rules.walls.is_some() && r.rules.waves.is_some());
+    let mut save = None;
+    let waits = |sim: &Sim| sim.walls.as_ref().unwrap().to_crumble[5] > 0;
+    replay
+        .unwrap()
+        .watch(|sim, _| {
+            if save.is_none() && waits(sim) {
+                save = Some(body(sim));
+            }
+        })
+        .unwrap();
+    let save = save.expect("a wall waits in that run");
+    let loads = |less: u32| {
+        let mut save = save.clone();
+        save["walls"]["state"]["to_crumble"][5] = less.into();
+        load(&with_header(&save.to_string(), BUILD)).is_ok()
+    };
+    assert!(loads(40));
+    assert!(!loads(41));
 }
 
 /// The run of `chains.json` when a drill, a workshop and the belt between them stand.
@@ -1184,6 +1212,15 @@ fn a_save_with_an_impossible_wave_is_refused() {
         (
             "a fall to come",
             change(&here, "/here/fall", (number("/here/fall") + 1).into()),
+        ),
+        ("another size", change(&here, "/here/count", 1000.into())),
+        (
+            "found, but not here",
+            change(&here, "/factory_found_in", 1.into()),
+        ),
+        (
+            "ended, but not here",
+            change(&here, "/factory_ended_in", 1.into()),
         ),
         (
             "a last stand",

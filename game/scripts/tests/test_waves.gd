@@ -33,6 +33,16 @@ func test_a_wave_is_announced() -> void:
 	_check(_text("Notice") == "You called it", "but not in place of the answer to a call: " + _text("Notice"))
 
 
+func test_it_says_why_fewer_come() -> void:
+	var sim := _wave_run()
+	sim.state.waves.coming = _wave(2, "in_calm", 2, 2)
+	_show(sim)
+	_event({"type": "wave_forecast", "fall": 2, "timing": "in_calm", "kind": "marcher", "count": 2, "x": 128, "y": 8192})
+	_event({"type": "waves_weakened"})
+	_check("stopped working" in _text("Notice"), "the reason is the message that stays: " + _text("Notice"))
+	_check("stopped working" in _feature().report(false), "and it is in the report of the fall")
+
+
 func test_enemies_are_drawn() -> void:
 	var sim := _enemies_run()
 	var shapes := _feature()._shapes
@@ -108,6 +118,8 @@ func test_hits_and_wrecks() -> void:
 	_check(shapes._hits.size() == 2, "crews and enemies have a line to what they hit, and slag has none")
 	_event({"type": "enemy_hit_crew", "enemy": 1, "crew": 1, "x": 3100, "y": 8192, "damage": 5, "health": 90})
 	_check(shapes._hits.size() == 2, "there is never more than one for each")
+	_event({"type": "wall_struck", "side": 4, "enemy": 3, "x": 7424, "y": 8192, "damage": 1, "health": 59})
+	_check(shapes._hits.size() == 3, "one that a wall holds up has a line to it too")
 	_event({"type": "enemy_wrecked", "enemy": 2, "kind": "marcher", "crew": null, "zone": 4, "x": 2400, "y": 8192})
 	_check(shapes._wrecks.multimesh.visible_instance_count == 1, "a wreck stays for a moment")
 	shapes._process(1.1)
