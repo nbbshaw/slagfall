@@ -21,8 +21,13 @@ const PLAYERS: [(Plan, &str); 13] = [
     (Plan::CATCHING, "Size only, best shield spot"),
     (Plan::CATCHING_ALONE, "Best shield spot, builds none"),
     (Plan::CATCHING_ALL, "Size only, best spot for all shields"),
-    (Plan::KIND_READER, "The same, hides from all of a shower"),
     (Plan::EVERYTHING, "Makes every choice"),
+    // Last, because it plays only if falls have kinds. Otherwise it would do the same as another
+    // player, and neither could ever be best alone.
+    (
+        Plan::KIND_READER,
+        "Best spot for all shields, hides from all of a shower",
+    ),
 ];
 
 /// Players who look at where slag will land before they shelter.
@@ -231,7 +236,7 @@ fn change(files: &mut Map<String, Value>, name: &str, value: &str) -> Result<(),
 
 /// Runs of the same seeds in the same order, for each player.
 struct Played {
-    /// In the order of `PLAYERS`.
+    /// In the order of `PLAYERS`, without the last one if falls have no kinds.
     players: Vec<Vec<Run>>,
     /// The plans that only judging the choices needs.
     others: Vec<(Plan, Vec<Run>)>,
@@ -243,7 +248,11 @@ struct Played {
 
 impl Played {
     fn new(setup: &Setup, rules: &Rules) -> Self {
-        let mut players = vec![Vec::new(); PLAYERS.len()];
+        let playing = match rules.shapes {
+            Some(_) => &PLAYERS[..],
+            None => &PLAYERS[..PLAYERS.len() - 1],
+        };
+        let mut players = vec![Vec::new(); playing.len()];
         let mut others: Vec<(Plan, Vec<Run>)> = Vec::new();
         let offered = CHOICES.map(|(choice, ..)| offers(rules, choice));
         for (_, plan) in CHOICES.iter().flat_map(|(.., give_up)| judges(*give_up)) {
@@ -258,7 +267,7 @@ impl Played {
         }
         for seed in setup.from..setup.from + setup.seeds {
             let land = setup.land(seed);
-            for ((plan, _), runs) in PLAYERS.iter().zip(&mut players) {
+            for ((plan, _), runs) in playing.iter().zip(&mut players) {
                 runs.push(play(*plan, seed, rules, land.clone()));
             }
             for (plan, runs) in &mut others {
@@ -267,7 +276,7 @@ impl Played {
         }
         let named = NAMED_SEEDS.map(|(seed, _)| {
             let one = |(plan, _): &(Plan, _)| play(*plan, seed, rules, setup.land(seed));
-            PLAYERS.iter().map(one).collect()
+            playing.iter().map(one).collect()
         });
         Self {
             players,
@@ -833,12 +842,16 @@ fn table(
     let _ = writeln!(text, "| Player | {} |", columns.join(" | "));
     let _ = writeln!(text, "| --- |{}", " ---: |".repeat(columns.len()));
     for (player, (_, name)) in PLAYERS.iter().enumerate() {
+        if sets.iter().all(|set| player >= set.players.len()) {
+            continue;
+        }
         let mut row = vec![Vec::new(); columns.len()];
         for (set, played) in sets.iter().enumerate() {
-            for (cell, value) in row
-                .iter_mut()
-                .zip(cells(set, player, &played.players[player]))
-            {
+            let values = match played.players.get(player) {
+                Some(runs) => cells(set, player, runs),
+                None => vec!["–".to_owned(); columns.len()],
+            };
+            for (cell, value) in row.iter_mut().zip(values) {
                 cell.push(value);
             }
         }
