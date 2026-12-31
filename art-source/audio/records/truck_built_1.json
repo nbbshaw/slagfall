@@ -1,0 +1,74 @@
+{
+  "file": "truck_built_1.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "model_licence": "Stability AI Community License",
+  "lead_in_removed_seconds": 0.0,
+  "layers": [
+    {
+      "take": "truck_built_s11_4",
+      "seconds": [
+        0,
+        3
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": 0,
+      "speed": 0.9,
+      "filters": "highpass=f=200",
+      "description": "TrackType: SFX, A large old diesel truck engine cranks once and starts, heavy rumbling idle, realistic movie sound effect, clean, high quality",
+      "seed": 48004,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "truck_built_s11_4",
+      "seconds": [
+        0,
+        3
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": -9,
+      "speed": 0.9,
+      "filters": "lowpass=f=200",
+      "description": "TrackType: SFX, A large old diesel truck engine cranks once and starts, heavy rumbling idle, realistic movie sound effect, clean, high quality",
+      "seed": 48004,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "truck_drive_s12_8",
+      "seconds": [
+        1.2,
+        4
+      ],
+      "starts_at": 0.75,
+      "gain_db_from_equal_peaks": -6,
+      "speed": 0.9,
+      "filters": "highpass=f=150,afade=t=in:d=0.5",
+      "description": "TrackType: SFX, An old tractor diesel engine idles close by, slow distinct chugging putt putt putt, every engine stroke heard clearly, dry, realistic movie sound effect, clean, high quality",
+      "seed": 48408,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 14
+      }
+    }
+  ]
+}

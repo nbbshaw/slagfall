@@ -1,0 +1,53 @@
+{
+  "file": "truck_drive_1.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "model_licence": "Stability AI Community License",
+  "lead_in_removed_seconds": 0.0,
+  "layers": [
+    {
+      "take": "truck_drive_s12_8",
+      "seconds": [
+        1.2,
+        9.38
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": 0,
+      "speed": 0.88,
+      "filters": "highpass=f=90,lowpass=f=3000,afade=t=in:d=1:curve=qsin,afade=t=out:st=8.2864:d=1:curve=qsin",
+      "description": "TrackType: SFX, An old tractor diesel engine idles close by, slow distinct chugging putt putt putt, every engine stroke heard clearly, dry, realistic movie sound effect, clean, high quality",
+      "seed": 48408,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 14
+      }
+    },
+    {
+      "take": "truck_drive_s11_3",
+      "seconds": [
+        4,
+        13.3
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": -9,
+      "speed": 1,
+      "filters": "highpass=f=90,lowpass=f=450,afade=t=in:d=1:curve=qsin,afade=t=out:st=8.2864:d=1:curve=qsin",
+      "description": "TrackType: SFX, A heavy old diesel truck drives slowly, low steady engine, heard from outside, constant loudness, realistic movie sound effect, clean, high quality",
+      "seed": 48203,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 14
+      }
+    }
+  ]
+}

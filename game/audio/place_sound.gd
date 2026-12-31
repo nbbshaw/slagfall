@@ -1,6 +1,7 @@
 class_name PlaceSound
 extends Node3D
-## Plays the background of places: the wind, the pad, crews at work, shields, hot slag, acid fog and marching enemies.
+## Plays the background of places: the wind, the pad, crews at work, shields, hot slag, acid fog,
+## trucks and marching enemies.
 ##
 ## Call `clear` when a run starts, give it every snapshot with `follow`, and tell it about a
 ## pause with `set_paused`. Set `land` to the kind of land in view. It decides nothing, and the
@@ -27,12 +28,14 @@ const WORK: Dictionary[String, String] = {
 ## Loops of one kind that sound at once: the closest to the camera. More would only be a louder
 ## blur, and work for the phone.
 const MOST_OF_A_KIND := 4
+## What stands still in a pause and goes quiet with it: every loop whose key begins with one of these.
+const STOPS_IN_A_PAUSE: Array[String] = ["work", "truck_drive", "enemy_march"]
 ## Loops heard everywhere alike, because they have no place on the map.
 const EVERYWHERE: Array[String] = ["wind", "fog"]
 ## A loop that is playing keeps its place until another is this much closer, so that two at the
 ## same distance do not take turns.
 const KEEP := 0.8
-## Crews' machines differ a little, so that two at the same job do not sound like one.
+## Crews' machines and trucks differ a little, so that two at the same job do not sound like one.
 const WORK_PITCHES: Array[float] = [1.0, 0.93, 1.07]
 ## How loud slag is at each step of heat, as a share of its full power. Cold slag is silent.
 const HEAT_LEVELS: Array[float] = [0.0, 0.15, 0.4, 1.0]
@@ -113,6 +116,12 @@ func follow(snapshot: Dictionary) -> void:
 	if snapshot.outcome == null:
 		_add_closest(places, snapshot.crews.filter(_is_working), func(crew: Dictionary) -> String:
 			return "%s %d" % [WORK[crew.task], crew.id])
+		var drivers: Dictionary[int, Dictionary] = {}
+		for crew: Dictionary in snapshot.crews:
+			drivers[int(crew.id)] = crew
+		_add_closest(places, snapshot.get("trucks", {}).get("placed", []).filter(func(truck: Dictionary) -> bool:
+			return truck.driver != null and _is_on_its_way(drivers[int(truck.driver)])), func(truck: Dictionary) -> String:
+				return "truck_drive %d" % truck.id)
 	# Silence tells players that a shield does not protect.
 	_add_closest(places, snapshot.shields.filter(func(shield: Dictionary) -> bool:
 		return shield.health > 0 and snapshot.step >= shield.ready_at_step), func(shield: Dictionary) -> String:
@@ -145,14 +154,14 @@ func follow(snapshot: Dictionary) -> void:
 	for key in places:
 		if key not in _loops:
 			var number := int(key.get_slice(" ", 1))
-			var pitch := WORK_PITCHES[(number - 1) % WORK_PITCHES.size()] if key.begins_with("work") else 1.0
+			var pitch := WORK_PITCHES[(number - 1) % WORK_PITCHES.size()] if key.begins_with("work") or key.begins_with("truck") else 1.0
 			_play(key, key.get_slice(" ", 0), pitch)
 		_loops[key].player.position = places[key]
 		_loops[key].target = levels.get(key, 1.0)
 	_quiet_work()
 
 
-## Crews and enemies stop while the game is paused, so their work and march go quiet. The rest follows once the
+## Crews and enemies stop while the game is paused, so their work, trucks and march go quiet. The rest follows once the
 ## game draws fewer frames, because sound costs a phone as much work in a pause as in play.
 func set_paused(paused: bool) -> void:
 	_paused = paused
@@ -166,12 +175,16 @@ func target(key: String) -> float:
 
 
 static func _is_working(crew: Dictionary) -> bool:
-	return crew.task in WORK and crew.x == crew.target_x and crew.y == crew.target_y
+	return crew.task in WORK and not _is_on_its_way(crew)
+
+
+static func _is_on_its_way(crew: Dictionary) -> bool:
+	return crew.x != crew.target_x or crew.y != crew.target_y
 
 
 func _quiet_work() -> void:
 	for key in _loops:
-		if key.begins_with("work") or key == "enemy_march":
+		if STOPS_IN_A_PAUSE.any(key.begins_with):
 			_loops[key].target = 0.0 if _paused else 1.0
 
 

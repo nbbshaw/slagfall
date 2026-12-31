@@ -21,6 +21,7 @@ func _initialize() -> void:
 	_check_slag(snapshot)
 	_check_fog(snapshot)
 	_check_march(snapshot)
+	_check_trucks(snapshot)
 	await _check_wind()
 	await _check_variety(snapshot)
 	await _check_long_pause(snapshot)
@@ -50,7 +51,7 @@ func _example_snapshot() -> Dictionary:
 
 ## Every file can be played, and every sound the script can ask for has at least two versions.
 func _check_files() -> void:
-	var used: Array[String] = ["pad_hum", "pad_hum_hurt", "shield_hum", "slag_hot", "fog", "enemy_march"]
+	var used: Array[String] = ["pad_hum", "pad_hum_hurt", "shield_hum", "slag_hot", "fog", "enemy_march", "truck_drive"]
 	used.append_array(PlaceSound.WORK.values())
 	for land in PlaceSound.LANDS:
 		used.append("wind_" + land)
@@ -171,6 +172,21 @@ func _check_march(snapshot: Dictionary) -> void:
 	_check(_places.target("enemy_march") == 1.0, "and they march on after it")
 	_places.follow(snapshot.merged({"waves": {"enemies": [enemies[2]]}}, true))
 	_check(_count("enemy_march") == 0, "enemies at the pad do not march")
+
+
+func _check_trucks(snapshot: Dictionary) -> void:
+	var truck := {"id": 1, "x": 640, "y": 0, "driver": 1.0}
+	var driving := _with_crew(snapshot, {"id": 1, "task": "move", "x": 640, "target_x": 6400, "y": 0, "target_y": 0})
+	_places.follow(driving.merged({"trucks": {"placed": [truck, truck.merged({"id": 2, "driver": null}, true)]}}, true))
+	_check(_places._loops.keys().filter(func(key: String) -> bool: return key.begins_with("truck")) == ["truck_drive 1"],
+			"only a truck that somebody drives is heard")
+	_places.set_paused(true)
+	_check(_places.target("truck_drive 1") == 0.0, "trucks are silent in a pause")
+	_places.set_paused(false)
+	var there := _with_crew(snapshot, {"id": 1, "task": "gather", "x": 640, "target_x": 640, "y": 0, "target_y": 0})
+	_places.follow(there.merged({"trucks": {"placed": [truck]}}, true))
+	_check(_count("truck") == 0, "a truck that has arrived is not")
+	_check(_places.target("work_gather 1") == 1.0, "but its driver at work is")
 
 
 func _check_slag(snapshot: Dictionary) -> void:
