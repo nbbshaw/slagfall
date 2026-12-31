@@ -27,11 +27,14 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `settled/` | A region that was won, once an administrator runs it. Off for now, and nothing uses it until there is a second region |
 | `questions/` | Questions the player answers during calm. The audit, a bet, is the only one so far |
 | `fetching/` | Bringing home a crew that is down, and what that saves |
+| `upgrades/` | One improvement and then a choice of parts, for a crew or a shield. Rules that depend on a number a part can change ask here for it, such as `shield_radius(id)` |
 | `beacon/` | The slag beacon: calling slag to another place |
+| `walls/` | Walls of cold slag around the pad, off for now: raising them, what they stop and what they trap |
 | `waves/` | Waves of enemies that march on the pad: when they come, their way, and fighting them. Off for now |
 | `weather/` | Which falls have weather, and what it does. Off for now |
 | `opponents/` | How the hive and rival companies respond to the way the player plays. Nothing uses it yet |
 | `roads/` | Laying, cutting and mending roads. `paths/roads.rs` finds the ways that use them |
+| `trucks/` | Building trucks, driving them, and what slag does to them. A driver's speed on roads is chosen in `Sim::route` |
 | `save/` | Writing a run out and reading it back |
 | `messages.rs` | Commands, events and the snapshot |
 
@@ -40,7 +43,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 Keep to your own files as far as you can, so that people can work side by side. In the shared files, a feature should need about one line in each place.
 
 1. **State:** one struct in your folder, and one field for it in `Sim`. If the game can do without the feature, make the field an `Option` with `#[serde(default, skip_serializing_if = "Option::is_none")]`. State that is `None` is not in the checksum, so old recordings stay valid.
-2. **Numbers:** a struct with a `check()`, an `Option` field in `Rules` with the same `serde` line, a name in `Rules::FILES`, and a line in `Rules::from_files` and in `Rules::check`. Add `"on": false` to the content file to switch the feature off.
+2. **Numbers:** a struct with a `check()`, an `Option` field in `Rules` with the same `serde` line, a name in `Rules::FILES`, and a line in `Rules::from_files`, in `Rules::check` and in `version_of` in `save/mod.rs`. Add `"on": false` to the content file to switch the feature off.
 3. **Orders and events:** your own `enum` with `#[serde(tag = "type", rename_all = "snake_case")]`. Add it as the last variants of `Order` and `EventKind`, marked `#[serde(untagged)]`, such as `#[serde(untagged)] Carrying(CarryingEvent)`.
 4. **Acting:** a call in `Sim::advance`, or in `Sim::next_phase` for what happens as a phase begins. The order of the calls changes results, so agree it with the simulation lead.
 5. **Snapshot:** a view of what the player may know, added to `Snapshot`.
@@ -95,4 +98,5 @@ time target/release/examples/background calculated 96
 - The slag is the same `forecast` as in a run, and stays as heavy as the fall that the region was settled after. It only cuts belts, by the same rule as in a run. No metal comes from it.
 - Settling finishes and repairs every building and shield. From then on they and the pad take no damage. In a run, a shield can break and let slag through to a belt, so there a fall may cut more.
 - After each fall the administrator mends one belt at a time, the one cut nearest to the pad first, as long as that fall's metal lasts. If it runs out, the cuts that are left wait for the next fall. So do belts that were already cut when the region was settled.
+- `Settled::save` and `Settled::load` work like those of a run: the rules are in the save, the land is made again from the seed, and a save that makes no sense is refused. It is a text of its own, which `Sim::load` refuses.
 - As a fall begins, all mending stops, also a repair due on that very step. Then goods leave the pad, up to a limit.

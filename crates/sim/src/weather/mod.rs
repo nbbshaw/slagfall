@@ -6,7 +6,7 @@ mod messages;
 mod rules;
 
 pub use messages::{WeatherEffect, WeatherEvent, WeatherKind, WeatherView};
-pub use rules::{ColdRules, FogRules, RegionWeather, WeatherRules};
+pub use rules::{ColdRules, DustRules, FogRules, RegionWeather, WeatherRules};
 
 use serde::{Deserialize, Serialize};
 use slagfall_planet::Region;
@@ -17,7 +17,7 @@ use crate::sim::Sim;
 use crate::{EventKind, Phase, STEPS_PER_SECOND};
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
-pub(crate) const VERSION: u32 = 2;
+pub(crate) const VERSION: u32 = 3;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -26,6 +26,8 @@ pub(crate) struct Weather {
     warned_of: Vec<u32>,
     /// The piles of slag that landed in a cold snap and are still there.
     cracked: Vec<u32>,
+    /// The piles of slag that landed in a dust storm and are still there.
+    dusted: Vec<u32>,
 }
 
 impl Weather {
@@ -34,9 +36,14 @@ impl Weather {
         &self.cracked
     }
 
+    #[cfg(test)]
+    pub(crate) fn dusted_piles(&self) -> &[u32] {
+        &self.dusted
+    }
+
     /// Always so while weather is off, which keeps it out of the checksum.
     pub(crate) fn is_empty(&self) -> bool {
-        self.warned_of.is_empty() && self.cracked.is_empty()
+        self.warned_of.is_empty() && self.cracked.is_empty() && self.dusted.is_empty()
     }
 }
 
@@ -149,6 +156,7 @@ impl Sim {
             });
             if health == 0 {
                 self.put_down(id, task);
+                self.get_out(id);
             }
             let seconds_left = health.div_ceil(most);
             if seconds_left == 0 || seconds_left > warned_at {
@@ -167,16 +175,24 @@ impl Sim {
         }
     }
 
-    /// Slag lands as this pile. In a cold snap it cracks.
+    /// Slag lands as this pile. In a cold snap it cracks, and in a dust storm dust covers it.
     pub(crate) fn weather_meets_slag(&mut self, pile: u32) {
-        if self.weather_now() == Some(WeatherKind::ColdSnap) {
-            self.weather.cracked.push(pile);
+        match self.weather_now() {
+            Some(WeatherKind::ColdSnap) => self.weather.cracked.push(pile),
+            Some(WeatherKind::DustStorm) => self.weather.dusted.push(pile),
+            Some(WeatherKind::AcidFog) | None => {}
         }
     }
 
+    /// Whether a fall comes in a dust storm, so that nobody can tell how large its slag is.
+    pub(crate) fn hides_sizes(&self, fall: u32) -> bool {
+        self.weather_in(fall) == Some(WeatherKind::DustStorm)
+    }
+
     /// Nothing is left of this pile.
-    pub(crate) fn forget_cracked(&mut self, pile: u32) {
+    pub(crate) fn weather_forgets(&mut self, pile: u32) {
         self.weather.cracked.retain(|&other| other != pile);
+        self.weather.dusted.retain(|&other| other != pile);
     }
 
     /// The rules for a pile that landed in a cold snap, or `None` for any other.
@@ -185,6 +201,13 @@ impl Sim {
         // Ids only go up, so the list is in order.
         let found = self.weather.cracked.binary_search(&pile);
         found.is_ok().then_some(&rules.cold_snap)
+    }
+
+    /// The rules for a pile that landed in a dust storm, or `None` for any other.
+    pub(crate) fn dusted(&self, pile: u32) -> Option<&DustRules> {
+        let rules = self.rules.weather.as_ref()?;
+        let found = self.weather.dusted.binary_search(&pile);
+        found.is_ok().then_some(&rules.dust_storm)
     }
 
     pub(crate) fn check_saved_weather(&self) -> Result<(), String> {
@@ -198,19 +221,23 @@ impl Sim {
             warned_of.iter().all(known) && warned_of.is_sorted_by(|a, b| a < b),
             "the crews in danger from fog",
         )?;
-        let cracked = &self.weather.cracked;
         let is_slag = |id: &u32| {
             let mut piles = self.salvage.piles.iter();
             piles.any(|pile| pile.id == *id && pile.size > 0)
         };
-        let has_been_cold = || {
-            (1..=self.clock.fall).any(|fall| self.weather_in(fall) == Some(WeatherKind::ColdSnap))
+        let has_been = |kind| (1..=self.clock.fall).any(|fall| self.weather_in(fall) == Some(kind));
+        let fits = |piles: &[u32], kind| {
+            piles.iter().all(is_slag)
+                && piles.is_sorted_by(|a, b| a < b)
+                && (piles.is_empty() || has_been(kind))
         };
         ensure(
-            cracked.iter().all(is_slag)
-                && cracked.is_sorted_by(|a, b| a < b)
-                && (cracked.is_empty() || has_been_cold()),
+            fits(&self.weather.cracked, WeatherKind::ColdSnap),
             "the slag that cracked in the cold",
+        )?;
+        ensure(
+            fits(&self.weather.dusted, WeatherKind::DustStorm),
+            "the slag that dust covers",
         )
     }
 
@@ -230,6 +257,9 @@ impl Sim {
                 WeatherKind::ColdSnap => WeatherEffect::ColdSnap {
                     cools_times_faster: rules.cold_snap.cools_times_faster,
                     gathered_times_faster: rules.cold_snap.gathered_times_faster,
+                },
+                WeatherKind::DustStorm => WeatherEffect::DustStorm {
+                    cooling_percent: rules.dust_storm.cooling_percent,
                 },
             },
         })

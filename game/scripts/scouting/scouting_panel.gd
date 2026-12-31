@@ -24,7 +24,7 @@ func _ready() -> void:
 ## A turned phone may have room for more, or for less.
 func _fit_screen() -> void:
 	if visible:
-		_say(lines(_snapshot, _is_small()))
+		_say(_lines(_snapshot, _is_small()))
 	fit_text()
 
 
@@ -40,11 +40,18 @@ func fit_text() -> void:
 
 func show_snapshot(snapshot: Dictionary) -> void:
 	_snapshot = snapshot
-	_say(lines(snapshot, _is_small()))
+	_say(_lines(snapshot, _is_small()))
+
+
+## What this panel says. Panels that look the same but say something else replace this.
+func _lines(snapshot: Dictionary, short: bool) -> Array[String]:
+	return lines(snapshot, short)
 
 
 func _say(said: Array[String]) -> void:
 	var changed := not visible
+	while _row.get_child_count() < said.size():
+		_row.add_child(_row.get_child(0).duplicate())
 	for index in _row.get_child_count():
 		var line: Label = _row.get_child(index)
 		var text := said[index] if index < said.size() else ""
@@ -64,18 +71,26 @@ func _is_small() -> bool:
 ## Whole sentences, at most one for each label. `short` leaves out what can wait.
 static func lines(snapshot: Dictionary, short := false) -> Array[String]:
 	var scouting: Dictionary = snapshot.scouting
-	var hidden := str(TranslationServer.translate_plural("scouting.hidden", "scouting.hidden.many",
-			scouting.hidden_zones)).format({"count": scouting.hidden_zones})
 	if short and scouting.hidden_zones > 0:
-		return [hidden]
-	var found: Array[String] = [_tr("scouting.seen").format({"percent": scouting.seen_percent})]
+		return what_comes(snapshot, short)
 	var reached: bool = scouting.seen_percent >= scouting.goal_percent
-	found.append(_tr("scouting.goal_reached" if reached else "scouting.goal").format({"percent": scouting.goal_percent}))
+	var found: Array[String] = [
+		_tr("scouting.seen").format({"percent": scouting.seen_percent}),
+		_tr("scouting.goal_reached" if reached else "scouting.goal").format({"percent": scouting.goal_percent}),
+	]
+	return found + what_comes(snapshot, short)
+
+
+## What is known of the slag that nobody can see yet.
+static func what_comes(snapshot: Dictionary, short := false) -> Array[String]:
+	var found: Array[String] = []
 	var slag := _slag_to_come(snapshot)
 	if slag > 0 and not short:
 		found.append(_tr("scouting.slag").format({"total": slag}))
-	if scouting.hidden_zones > 0:
-		found.append(hidden)
+	var hidden: int = snapshot.scouting.hidden_zones
+	if hidden > 0:
+		found.append(str(TranslationServer.translate_plural("scouting.hidden", "scouting.hidden.many", hidden))
+				.format({"count": hidden}))
 	return found
 
 

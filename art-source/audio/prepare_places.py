@@ -18,21 +18,28 @@ import numpy as np
 from make_places import LOOPS, MOST_HISS, OUT, RATE, average, hiss, write
 from synth import band
 
-# For each loop: its recording, the seconds to use, and how long the end and the start overlap.
+# For each loop: its recording, the seconds to use, how long the end and the start overlap, and the speed.
 RECORDINGS = {
-    "wind_open_7": ("wind_open_8.wav", 1, 57, 4),
+    "wind_open_7": ("wind_open_8.wav", 1, 57, 4, 1),
+    "fog_1": ("fog_on_crew_2.wav", 0, 9, 1, 1),
+    "fog_2": ("fog_on_crew_2.wav", 0, 10, 1.2, 0.88),
 }
 # Loops that may be more like static than make_places.py allows, and why.
 ALLOWED = {
     "wind_open_7": "Nik picked it by ear. Its right side measures about -21 dB.",
 }
+# Loops whose faint hiss is removed: everything above this many Hz goes.
+HIGHEST = {"fog": 4000}
 RUMBLE = 60  # Hz. Phones can't play what is below it, and on big speakers it would drown the rest.
 MOST_LOW = 6  # dB. How far deep tones, which only big speakers play, may lift a loop above its level.
 HOP = 441  # Samples between two measurements of how the sound rises.
 
 
-def read(path: Path) -> np.ndarray:
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-ac", "2", "-ar", str(RATE), "-f", "f32le", "-"],
+def read(path: Path, speed: float, highest: int) -> np.ndarray:
+    filters = f"aresample={RATE},asetrate={round(RATE * speed)}"
+    if highest:
+        filters += f",lowpass=f={highest},lowpass=f={highest}"
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-af", filters, "-ac", "2", "-ar", str(RATE), "-f", "f32le", "-"],
                          capture_output=True, check=True).stdout
     return np.frombuffer(raw, "<f4").reshape(-1, 2).astype(float).T
 
@@ -58,9 +65,10 @@ def loop(sides: np.ndarray, overlap: float) -> np.ndarray:
     return out
 
 
-def prepare(folder: Path, name: str, recording: str, start: float, end: float, overlap: float) -> np.ndarray:
+def prepare(folder: Path, name: str, recording: str, start: float, end: float, overlap: float,
+            speed: float) -> np.ndarray:
     place = name.rstrip("0123456789").rstrip("_")
-    sides = read(folder / recording)
+    sides = read(folder / recording, speed, HIGHEST.get(place, 0))
     if not place.startswith("wind"):
         # It has a place on the map, so the game decides what comes from the left and the right.
         sides = sides.mean(axis=0, keepdims=True)

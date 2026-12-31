@@ -1,0 +1,73 @@
+class_name WallShape
+extends Node3D
+## One side of the ring around the pad: a plain wall as tall as it is strong. While a side is
+## being chosen, also a plate where a wall can go, and a pointer on the side most slag comes from.
+
+const HEIGHT := 3.5
+## The lowest that a wall is drawn, so that a weak one can still be seen.
+const LEAST := 0.6
+const THICK := 1.4
+## Leaves a gap between neighbours.
+const LENGTH := 8.6
+## Keeps the plate clear of the flat ground, in metres.
+const BASE := 0.45
+
+var label := MapLabel.new("", HEIGHT + 1.5)
+
+var _wall: MeshInstance3D
+var _plate: MeshInstance3D
+var _chosen: MeshInstance3D
+var _pointer := Node3D.new()
+
+
+func _init(side: Dictionary, pad: Dictionary) -> void:
+	position = Ground.to_world(side.x, side.y)
+	_wall = _box(Vector3(THICK, 1.0, LENGTH), Palette.HULL, true)
+	_plate = _box(Vector3(THICK + 0.8, 0.2, LENGTH), Color(Palette.HULL_LIGHT, 0.45))
+	_chosen = _box(Vector3(THICK + 1.8, 0.3, LENGTH + 0.6), Palette.LAMP)
+	_plate.position.y = BASE
+	_chosen.position.y = BASE
+	# Two bars that meet, outside the ring and pointing at the pad.
+	for turn: float in [-1.0, 1.0]:
+		var bar := _box(Vector3(3.6, 0.3, 0.9), Palette.LAMP)
+		bar.position = Vector3(4.2, BASE, turn * 1.2)
+		bar.rotation.y = -turn * 0.75
+		_pointer.add_child(bar)
+	var turned := Node3D.new()
+	# Its own x is the way out from the pad.
+	turned.rotation.y = -Vector2(side.x - pad.x, side.y - pad.y).angle()
+	for part: Node3D in [_wall, _plate, _chosen, _pointer]:
+		turned.add_child(part)
+	add_child(turned)
+	add_child(label)
+
+
+func show_wall(side: Dictionary, walls: Dictionary, choosing: bool, chosen: bool) -> void:
+	_wall.visible = side.health > 0
+	var height := maxf(HEIGHT * side.health / walls.max_health, LEAST)
+	_wall.scale.y = height
+	_wall.position.y = height / 2.0
+	_plate.visible = choosing and not chosen
+	_chosen.visible = chosen
+	_pointer.visible = walls.leans_to == side.side
+	# Many sides lie close together on a phone, and only a trap is worth covering others for.
+	label.gives_way = side.traps_with == null
+	label.text = _words(side, walls, choosing)
+
+
+## A trap shows at all times, and the rest only while a side is being chosen.
+func _words(side: Dictionary, walls: Dictionary, choosing: bool) -> String:
+	var lines: Array[String] = []
+	if choosing and side.health > 0:
+		lines.append("%d/%d" % [side.health, walls.max_health])
+	if side.traps_with != null:
+		lines.append(tr("walls.map.traps"))
+	if choosing and side.slag != null:
+		lines.append(tr("walls.map.slag"))
+	return "\n".join(lines)
+
+
+func _box(size: Vector3, colour: Color, lit := false) -> MeshInstance3D:
+	var box := BoxMesh.new()
+	box.size = size
+	return Shapes.shape(box, colour, lit)

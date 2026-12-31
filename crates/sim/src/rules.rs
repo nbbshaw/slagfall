@@ -27,6 +27,9 @@ use crate::scouting::ScoutingRules;
 use crate::settled::SettledRules;
 use crate::shields::ShieldRules;
 use crate::stages::StageRules;
+use crate::trucks::TruckRules;
+use crate::upgrades::UpgradeRules;
+use crate::walls::WallRules;
 use crate::waves::WaveRules;
 use crate::weather::WeatherRules;
 
@@ -51,9 +54,13 @@ pub struct Rules {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub people: Option<PeopleRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub upgrades: Option<UpgradeRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fetching: Option<FetchingRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beacon: Option<BeaconRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub walls: Option<WallRules>,
     /// Off if left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub weather: Option<WeatherRules>,
@@ -66,6 +73,8 @@ pub struct Rules {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub roads: Option<RoadRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trucks: Option<TruckRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settled: Option<SettledRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waves: Option<WaveRules>,
@@ -77,7 +86,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 20] = [
+    pub const FILES: [&str; 23] = [
         "phases",
         "falls",
         "pad",
@@ -89,13 +98,16 @@ impl Rules {
         "buildings",
         "machines",
         "people",
+        "upgrades",
         "fetching",
         "beacon",
+        "walls",
         "weather",
         "chains",
         "questions",
         "power",
         "roads",
+        "trucks",
         "settled",
         "waves",
     ];
@@ -116,13 +128,16 @@ impl Rules {
             buildings: from_file("buildings", &read)?,
             machines: from_file("machines", &read)?,
             people: from_file("people", &read)?,
+            upgrades: from_file("upgrades", &read)?,
             fetching: from_file("fetching", &read)?,
             beacon: from_file("beacon", &read)?,
+            walls: from_file("walls", &read)?,
             weather: from_file("weather", &read)?,
             chains: from_file("chains", &read)?,
             questions: from_file("questions", &read)?,
             power: from_file("power", &read)?,
             roads: from_file("roads", &read)?,
+            trucks: from_file("trucks", &read)?,
             settled: from_file("settled", &read)?,
             waves: from_file("waves", &read)?,
         };
@@ -159,12 +174,20 @@ impl Rules {
                 self.people.as_ref().map_or(Ok(()), PeopleRules::check),
             ),
             (
+                "upgrades",
+                self.upgrades.as_ref().map_or(Ok(()), UpgradeRules::check),
+            ),
+            (
                 "fetching",
                 self.fetching.as_ref().map_or(Ok(()), FetchingRules::check),
             ),
             (
                 "beacon",
                 self.beacon.as_ref().map_or(Ok(()), BeaconRules::check),
+            ),
+            (
+                "walls",
+                self.walls.as_ref().map_or(Ok(()), WallRules::check),
             ),
             (
                 "weather",
@@ -179,6 +202,7 @@ impl Rules {
                 (self.power.as_ref()).map_or(Ok(()), |all| all.check(self.building_names())),
             ),
             ("roads", self.check_roads()),
+            ("trucks", self.check_trucks()),
             (
                 "settled",
                 self.settled.as_ref().map_or(Ok(()), SettledRules::check),
@@ -207,6 +231,20 @@ impl Rules {
             return Err("roads need walk_around in crews.json to be true".into());
         }
         roads.check()
+    }
+
+    fn check_trucks(&self) -> Result<(), String> {
+        let Some(trucks) = &self.trucks else {
+            return Ok(());
+        };
+        // Off the road a truck gains too little to be worth its price.
+        let Some(roads) = &self.roads else {
+            return Err("trucks need roads to be on".into());
+        };
+        if trucks.road_speed_percent < roads.speed_percent {
+            return Err("a truck must not be slower on a road than a crew on foot".into());
+        }
+        trucks.check()
     }
 }
 

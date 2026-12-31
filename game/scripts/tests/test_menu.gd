@@ -119,6 +119,21 @@ func test_menu_clear_of_cameras_and_corners() -> void:
 			await _frames()
 
 
+## The list of keys is long, so nothing may stand below it.
+func test_keys_come_last_in_the_settings() -> void:
+	var was := SettingsScreen.has_keyboard
+	for keyboard: bool in [true, false]:
+		SettingsScreen.has_keyboard = func() -> bool: return keyboard
+		_main.open_settings()
+		await _frames()
+		var sections := _main.settings._content.get_children()
+		_check((sections[-1] is KeyPanel) == keyboard, "the keys are last, and only with a keyboard: %s" % keyboard)
+		_check(_main.settings.find_children("*", "KeyPanel", true, false).size() == int(keyboard), "and there once: %s" % keyboard)
+		_main.settings.closed.emit()
+		await _frames()
+	SettingsScreen.has_keyboard = was
+
+
 func test_new_run() -> void:
 	var asked := []
 	_main.screen.screen_wanted.disconnect(_main.show_screen)

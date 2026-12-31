@@ -18,16 +18,22 @@ pub struct Guide {
     pub site: String,
     /// One person of the snapshot, which has them only while people are on.
     pub person: String,
+    /// The part of the snapshot that is there only while upgrades are on.
+    pub upgrades: String,
     /// The part of the snapshot about the beacon.
     pub beacon: String,
     /// The same for chains.
     pub chains: String,
+    /// The part of the snapshot about slag walls, with one of the eight sides.
+    pub walls: String,
     /// The part of the snapshot that is there only while questions are on.
     pub questions: String,
     /// The same for power.
     pub power: String,
     /// The same for roads.
     pub roads: String,
+    /// The same for trucks.
+    pub trucks: String,
     /// The same for waves, once an enemy is on its way.
     pub waves: String,
 }
@@ -107,6 +113,12 @@ pub fn guide() -> Guide {
                 {
                     guide.person = to_text(&person);
                 }
+                if let Some(upgrades) = sim.snapshot().upgrades
+                    && upgrades.fitted.len() > 1
+                    && guide.upgrades.is_empty()
+                {
+                    guide.upgrades = to_text(&upgrades);
+                }
                 if let Some(beacon) = sim.snapshot().beacon
                     && let Some(standing) = &beacon.standing
                     && !standing.call.takes.is_empty()
@@ -120,11 +132,26 @@ pub fn guide() -> Guide {
                 {
                     guide.chains = to_text(&chains);
                 }
+                if let Some(mut walls) = sim.snapshot().walls
+                    && guide.walls.is_empty()
+                {
+                    walls.sides.retain(|wall| wall.traps_with.is_some());
+                    walls.sides.truncate(1);
+                    if !walls.sides.is_empty() {
+                        guide.walls = to_text(&walls);
+                    }
+                }
                 if let Some(roads) = sim.snapshot().roads
                     && !roads.cut.is_empty()
                     && guide.roads.is_empty()
                 {
                     guide.roads = to_text(&roads);
+                }
+                if let Some(trucks) = sim.snapshot().trucks
+                    && trucks.placed.iter().any(|truck| truck.driver.is_some())
+                    && guide.trucks.is_empty()
+                {
+                    guide.trucks = to_text(&trucks);
                 }
             })
             .unwrap();

@@ -14,6 +14,9 @@ use crate::questions::{QuestionEvent, QuestionOrder, QuestionsView};
 use crate::roads::{RoadEvent, RoadOrder, RoadsView};
 use crate::scouting::{ScoutingEvent, ScoutingView};
 use crate::stages::{StageEvent, StageOrder, StagesView};
+use crate::trucks::{TruckEvent, TruckOrder, TrucksView};
+use crate::upgrades::{UpgradeEvent, UpgradeOrder, UpgradesView};
+use crate::walls::{WallEvent, WallOrder, WallsView};
 use crate::waves::{WaveEvent, WavesView};
 use crate::weather::{WeatherEvent, WeatherView};
 
@@ -69,17 +72,23 @@ pub enum Order {
     #[serde(untagged)]
     Buildings(BuildingOrder),
     #[serde(untagged)]
+    Upgrades(UpgradeOrder),
+    #[serde(untagged)]
     Fetching(FetchingOrder),
     #[serde(untagged)]
     Machines(MachineOrder),
     #[serde(untagged)]
     Beacon(BeaconOrder),
     #[serde(untagged)]
+    Walls(WallOrder),
+    #[serde(untagged)]
     Chains(ChainOrder),
     #[serde(untagged)]
     Questions(QuestionOrder),
     #[serde(untagged)]
     Roads(RoadOrder),
+    #[serde(untagged)]
+    Trucks(TruckOrder),
 }
 
 /// One thing that happened, for the game to show or play a sound for.
@@ -273,9 +282,13 @@ pub enum EventKind {
     #[serde(untagged)]
     People(PeopleEvent),
     #[serde(untagged)]
+    Upgrades(UpgradeEvent),
+    #[serde(untagged)]
     Fetching(FetchingEvent),
     #[serde(untagged)]
     Beacon(BeaconEvent),
+    #[serde(untagged)]
+    Walls(WallEvent),
     #[serde(untagged)]
     Weather(WeatherEvent),
     #[serde(untagged)]
@@ -286,6 +299,8 @@ pub enum EventKind {
     Power(PowerEvent),
     #[serde(untagged)]
     Roads(RoadEvent),
+    #[serde(untagged)]
+    Trucks(TruckEvent),
     #[serde(untagged)]
     Waves(WaveEvent),
 }
@@ -309,6 +324,7 @@ pub enum Cover {
 pub enum SavedReason {
     Shelter,
     Shield,
+    Wall,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -316,6 +332,11 @@ pub enum SavedReason {
 pub enum FinishedReason {
     PileEmpty,
     Repaired,
+    /// A wall is as strong as it can be.
+    Raised,
+    /// More would make the wall trap blasts with the one across the pad. The same order again
+    /// goes on.
+    WouldTrap,
     NoMetal,
     BuildingRemoved,
     /// The crew it went to fetch is up again.
@@ -332,6 +353,9 @@ pub enum FinishedReason {
     TurnedThisFall,
     /// The machines came out before the crew was done.
     SiteGuarded,
+    /// Another crew drives it now.
+    TruckTaken,
+    TruckBroken,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -353,6 +377,7 @@ pub enum RefusedReason {
     NoSuchCrew,
     NoSuchPile,
     NoSuchShield,
+    NoSuchSide,
     CrewDown,
     CrewNotDown,
     NotCalm,
@@ -368,9 +393,13 @@ pub enum RefusedReason {
     TileTaken,
     MoltenSlag,
     TooSteep,
+    NoSuchUpgrade,
+    AlreadyFitted,
+    NeedsFirstStep,
+    NotAtPad,
     AlreadyHome,
     AlreadyFetched,
-    /// Slag is falling already, or calm has not come yet.
+    /// The time in the loop when this could be done has passed, or has not come yet.
     TooLate,
     /// The feature is off in this run.
     SwitchedOff,
@@ -392,6 +421,10 @@ pub enum RefusedReason {
     NoSuchAnswer,
     NoSuchRoad,
     NothingToLay,
+    NoSuchTruck,
+    TruckTaken,
+    TruckBroken,
+    NotDriving,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -419,7 +452,10 @@ pub enum TaskKind {
     BreakSite,
     TurnSite,
     RepairBelt,
+    RaiseWall,
     RepairRoad,
+    TakeTruck,
+    RepairTruck,
 }
 
 /// How long this calm is, and why.
@@ -478,9 +514,15 @@ pub struct Snapshot {
     /// `None` while people are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub people: Option<Vec<PersonView>>,
+    /// `None` while upgrades are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub upgrades: Option<UpgradesView>,
     /// `None` while beacons are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub beacon: Option<BeaconView>,
+    /// `None` while walls are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub walls: Option<WallsView>,
     /// What is here or has been announced, if anything.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub weather: Option<WeatherView>,
@@ -496,6 +538,9 @@ pub struct Snapshot {
     /// `None` while roads are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub roads: Option<RoadsView>,
+    /// `None` while trucks are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trucks: Option<TrucksView>,
     /// `None` while waves are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub waves: Option<WavesView>,
@@ -572,6 +617,10 @@ pub struct ZoneView {
     pub likely_size: u32,
     /// How far from where it lands slag of the likely size does harm.
     pub blast_radius: i32,
+    /// Whether nobody can tell its size, as in a dust storm. The two fields above then hold the
+    /// worst case. Left out for all other zones.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub size_unknown: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -593,4 +642,8 @@ pub struct PileView {
     /// out for all other piles.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub cracked: bool,
+    /// Whether it landed in a dust storm, which keeps it hot for longer. Left out for all other
+    /// piles.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub dusted: bool,
 }

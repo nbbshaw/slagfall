@@ -1,5 +1,6 @@
 //! Roads, which are off in the shipped rules.
 
+use super::upgrades::{fit, free_upgrades};
 use super::*;
 use crate::shipped::content;
 
@@ -11,7 +12,7 @@ const ROADS: RoadRules = RoadRules {
 };
 
 /// The middle of the tile that the pad stands on, on flat land.
-const PAD: i32 = 32 * 256 + 128;
+pub const PAD: i32 = 32 * 256 + 128;
 
 pub fn with_roads(mut rules: Rules) -> Rules {
     rules.crews.walk_around = true;
@@ -21,7 +22,7 @@ pub fn with_roads(mut rules: Rules) -> Rules {
 }
 
 /// Flat land, and enough metal for any road here.
-fn rich(rules: Rules) -> Sim {
+pub fn rich(rules: Rules) -> Sim {
     let mut sim = sim_with(1, with_roads(rules));
     let piles: Vec<u32> = sim.snapshot().piles.iter().map(|pile| pile.id).collect();
     for (crew, pile) in (1..=3).zip(piles) {
@@ -56,7 +57,7 @@ pub fn refused(reason: RefusedReason) -> [EventKind; 1] {
     [EventKind::OrderRefused { reason }]
 }
 
-fn steps_to_arrive(sim: &mut Sim) -> usize {
+pub fn steps_to_arrive(sim: &mut Sim) -> usize {
     let arrived = |event: &EventKind| matches!(event, EventKind::CrewArrived { .. });
     1 + (0..5000)
         .position(|_| kinds(sim.advance()).iter().any(arrived))
@@ -220,6 +221,32 @@ fn a_crew_is_twice_as_fast_on_a_road() {
     // 20 tiles at 1.5 a second. The first three are the pad and the step off it.
     assert_eq!(steps_to_arrive(&mut on_foot), 134);
     assert_eq!(steps_to_arrive(&mut by_road), 77);
+}
+
+/// The frame is 1.5 times as fast everywhere, and a frame fitted on the way counts from there.
+#[test]
+fn a_suit_is_faster_on_a_road_too() {
+    let far = PAD + 20 * 256;
+    let steps = |parts_before: bool| {
+        let mut sim = rich(free_upgrades(rules()));
+        give(&mut sim, lay(PAD, PAD, far, PAD));
+        let fit_both = |sim: &mut Sim| {
+            for part in ["padded_suit", "runner_frame"] {
+                fit(sim, part, 1);
+            }
+        };
+        if parts_before {
+            fit_both(&mut sim);
+        }
+        give(&mut sim, move_crew(1, far, PAD));
+        if !parts_before {
+            fit_both(&mut sim);
+        }
+        steps_to_arrive(&mut sim)
+    };
+    let (before, on_the_way) = (steps(true), steps(false));
+    assert!((51..=53).contains(&before), "{before}");
+    assert!(on_the_way.abs_diff(before) <= 1, "{on_the_way}");
 }
 
 /// The road is a little out of the way, so it is used only for a long walk.

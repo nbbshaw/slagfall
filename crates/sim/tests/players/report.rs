@@ -42,7 +42,8 @@ const FETCHING: &str = "Fetching a crew";
 
 /// Each choice, how often a run made it if that is counted, and how to give it up.
 type Choice = (&'static str, Option<fn(&Run) -> u32>, fn(&mut Plan));
-const CHOICES: [Choice; 9] = [
+const UPGRADING: &str = "Upgrading crews and shields";
+const CHOICES: [Choice; 10] = [
     ("Paying to treat a crew", Some(|run| run.treated), |plan| {
         plan.treats = false
     }),
@@ -51,6 +52,9 @@ const CHOICES: [Choice; 9] = [
     }),
     ("Moving a shield", Some(|run| run.moved), |plan| {
         plan.moves = Move::Never
+    }),
+    (UPGRADING, Some(|run| run.upgraded), |plan| {
+        plan.upgrades = &[]
     }),
     (FETCHING, Some(|run| run.fetched), |plan| {
         plan.fetches = false
@@ -70,14 +74,26 @@ const AGAINST_WAVES: &str = "Fighting enemies";
 /// Without it, calm waits for the enemy that is left, and crews gather in that time.
 const TO_THE_LAST: &str = "Wrecking the last enemy of a wave";
 
-/// Whether the game has this choice under these rules.
-fn is_offered(name: &str, rules: &Rules) -> bool {
-    match name {
+/// A choice that the rules switch off says nothing about the players.
+fn offers(rules: &Rules, choice: &str) -> bool {
+    match choice {
+        UPGRADING => rules.upgrades.is_some(),
         FETCHING => rules.fetching.is_some(),
         IN_WEATHER => rules.weather.is_some(),
         AGAINST_WAVES | TO_THE_LAST => rules.waves.is_some(),
         _ => true,
     }
+}
+
+/// The player who makes only the choices that are offered. While a feature is off, one who never
+/// uses it plays the very same runs, so they are played once.
+fn as_offered(offered: &[bool; CHOICES.len()], mut plan: Plan) -> Plan {
+    for ((.., give_up), offered) in CHOICES.iter().zip(offered) {
+        if !offered {
+            give_up(&mut plan);
+        }
+    }
+    plan
 }
 
 /// The judges who make a choice, each with the same player who never does.
@@ -209,29 +225,26 @@ fn change(files: &mut Map<String, Value>, name: &str, value: &str) -> Result<(),
 
 /// Runs of the same seeds in the same order, for each player.
 struct Played {
-    /// The names of the choices that the game has under these rules.
-    offered: Vec<&'static str>,
     /// In the order of `PLAYERS`.
     players: Vec<Vec<Run>>,
     /// The plans that only judging the choices needs.
     others: Vec<(Plan, Vec<Run>)>,
     /// In the order of `NAMED_SEEDS`, and then of `PLAYERS`.
     named: Vec<Vec<Run>>,
+    /// Whether the rules offered each of `CHOICES`.
+    offered: [bool; CHOICES.len()],
 }
 
 impl Played {
     fn new(setup: &Setup, rules: &Rules) -> Self {
         let mut players = vec![Vec::new(); PLAYERS.len()];
         let mut others: Vec<(Plan, Vec<Run>)> = Vec::new();
-        // The report compares two sets of rules in one table, so both need the same players.
-        let shipped = shipped_rules();
-        let either = [Some(&shipped), setup.changed.as_ref()];
-        let shown = CHOICES.iter().filter(|(name, ..)| {
-            let mut rules = either.iter().flatten();
-            rules.any(|rules| is_offered(name, rules))
-        });
-        for (_, plan) in shown.flat_map(|(.., give_up)| judges(*give_up)) {
-            let known = PLAYERS.iter().any(|(one, _)| *one == plan)
+        let offered = CHOICES.map(|(choice, ..)| offers(rules, choice));
+        for (_, plan) in CHOICES.iter().flat_map(|(.., give_up)| judges(*give_up)) {
+            let plan = as_offered(&offered, plan);
+            let known = PLAYERS
+                .iter()
+                .any(|(one, _)| as_offered(&offered, *one) == plan)
                 || others.iter().any(|(one, _)| *one == plan);
             if !known {
                 others.push((plan, Vec::new()));
@@ -251,22 +264,26 @@ impl Played {
             PLAYERS.iter().map(one).collect()
         });
         Self {
-            offered: CHOICES
-                .iter()
-                .map(|(name, ..)| *name)
-                .filter(|name| is_offered(name, rules))
-                .collect(),
             players,
             others,
             named: named.into(),
+            offered,
         }
     }
 
+    fn offers(&self, choice: &str) -> bool {
+        let found = CHOICES.iter().position(|(name, ..)| *name == choice);
+        self.offered[found.expect("the choice is in CHOICES")]
+    }
+
     fn of(&self, plan: Plan) -> &[Run] {
-        match self.others.iter().find(|(one, _)| *one == plan) {
-            Some((_, runs)) => runs,
-            None => &self.players[index_of(plan)],
+        let plan = as_offered(&self.offered, plan);
+        if let Some((_, runs)) = self.others.iter().find(|(one, _)| *one == plan) {
+            return runs;
         }
+        let same = |(one, _): &(Plan, _)| as_offered(&self.offered, *one) == plan;
+        let index = PLAYERS.iter().position(same);
+        &self.players[index.expect("the plan was played")]
     }
 }
 
@@ -545,7 +562,7 @@ fn ask(set: &Played) -> Vec<(&'static str, bool, String)> {
     let unused: Vec<String> = CHOICES
         .iter()
         .filter(|(name, _, give_up)| {
-            set.offered.contains(name)
+            set.offers(name)
                 && !judges(*give_up).any(|(with, without)| is_missed(set.of(with), set.of(without)))
         })
         .map(|(name, _, give_up)| {
@@ -617,12 +634,12 @@ fn choices(text: &mut String, sets: &[Played]) {
     text.push_str("## What each choice is worth\n\n");
     line(
         text,
-        "What changes for players who do well in different ways when they never make one choice. Haul leaves out what shields cost, and score does not. A choice is missed if the haul or survival falls by more than the margin. One that no player misses may not be worth having, but these players may also use it badly.",
+        "What changes for players who do well in different ways when they never make one choice. Haul leaves out what shields and upgrades cost, and score does not. A choice is missed if the haul or survival falls by more than the margin. One that no player misses may not be worth having, but these players may also use it badly.",
     );
     text.push_str("| Choice | Player | Times a run | Haul without it | Score without it | Survives without it | Missed |\n");
     text.push_str("| --- | --- | ---: | ---: | ---: | ---: | --- |\n");
     for (name, times, give_up) in CHOICES {
-        if !sets.iter().any(|set| set.offered.contains(&name)) {
+        if !sets.iter().any(|set| set.offers(name)) {
             continue;
         }
         for (with, without) in judges(give_up) {

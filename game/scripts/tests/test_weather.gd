@@ -3,6 +3,7 @@ extends "screen_test.gd"
 
 const FORECAST := {"kind": "acid_fog", "fall": 3, "is_here": false, "crew_damage_per_second": 3}
 const COLD := {"kind": "cold_snap", "fall": 3, "is_here": false, "cools_times_faster": 2, "gathered_times_faster": 2}
+const DUST := {"kind": "dust_storm", "fall": 3, "is_here": false, "cooling_percent": 150}
 
 
 func _feature() -> WeatherFeature:
@@ -122,6 +123,34 @@ func test_cracked_slag_is_marked_until_it_is_gone() -> void:
 	sim.state.piles.erase(pile)
 	_show(sim, {})
 	_check(_feature()._cracked.is_empty(), "the mark goes with the slag")
+
+
+func test_dust_hides_the_size_of_slag() -> void:
+	var sim := _new_paused_run()
+	var zone := {"zone": 1, "x": 6400, "y": 12800, "radius": 640, "likely_size": 3, "blast_radius": 1920}
+	sim.state.zones.append(zone)
+	_show(sim, DUST)
+	_check(_feature()._ground is DustStorm and _control("WeatherPanel").visible, "it has a look and words of its own")
+	_check("{" not in _feature().words_at("pad", Vector2i(8192, 8192)), "with nothing left to fill in")
+	_check("arge" in view._zones[1].get_child(0).text, "before it comes, sizes are known")
+	zone["size_unknown"] = true
+	_show(sim, DUST.merged({"is_here": true}, true))
+	_check(view._zones[1].get_child(0).text == "Size\nunknown", "the map names no size: " + view._zones[1].get_child(0).text)
+	var words := MapTargets.new()._zone(zone, _sim.snapshot())
+	_check("40 metres" in words and "is likely" not in words, "nor does the list: " + words)
+	var pile: Dictionary = sim.state.piles[0]
+	pile["dusted"] = true
+	_check("dust" in orders._describe(pile) and "dust" in MapTargets.new()._pile(pile, _sim.snapshot(), 10), "slag says that dust covers it")
+
+
+func test_nobody_calls_a_forecast_wrong_that_dust_hid() -> void:
+	var moments := StoryMoments.new()
+	moments.start_run(10)
+	var zone := {"type": "zone_forecast", "zone": 1, "x": 1, "y": 1, "radius": 640, "likely_size": 3, "blast_radius": 1920}
+	moments.for_tally(zone.merged({"size_unknown": true}), "")
+	_check(moments._forecast.is_empty(), "dust gives no forecast")
+	moments.for_tally(zone, "")
+	_check(moments._forecast == {1: 3}, "a clear sky does")
 
 
 func test_warnings_name_crews_together() -> void:

@@ -1,7 +1,7 @@
 use serde_json::Value;
 use slagfall_planet::Region;
 
-use super::{Land, LoadError, with_header};
+use super::{FORMAT, Land, LoadError};
 use crate::crews::Task;
 use crate::paths::centre_of;
 use crate::point::Point;
@@ -10,9 +10,40 @@ use crate::stages::{StageOrder, StageRules};
 use crate::{
     BeaconOrder, BuildingOrder, ChainOrder, Command, FetchingOrder, MAP_SIZE, MachineOrder, Order,
     Phase, Question, QuestionOrder, RECORDINGS, Replay, RoadOrder, Rules, Sim, TaskKind,
+    TruckOrder, UpgradeOrder, WallOrder,
 };
 
 const BUILD: &str = "test";
+
+fn with_header(body: &str, build: &str) -> String {
+    super::with_header(FORMAT, body, build)
+}
+
+/// The version of each file of rules is the one that the save of a run gives its section.
+#[test]
+fn every_file_of_rules_has_the_version_of_its_section() {
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../game/data");
+    let rules = Rules::from_files(|name| {
+        let text = std::fs::read_to_string(format!("{folder}/{name}.json")).unwrap();
+        let mut file: Value = serde_json::from_str(&text).unwrap();
+        if let Some(on) = file.get_mut("on") {
+            *on = true.into();
+        }
+        if name == "crews" {
+            // Roads need it.
+            file["walk_around"] = true.into();
+        }
+        file.to_string()
+    });
+    let sim = Sim::new(1, rules.unwrap(), Region::flat()).unwrap();
+    let save = body(&sim);
+    for name in Rules::FILES {
+        // The one feature that is not called like its file.
+        let section = if name == "phases" { "clock" } else { name };
+        let version = &save[section]["version"];
+        assert_eq!(*version, Value::from(super::version_of(name)), "{name}");
+    }
+}
 
 fn load(text: &str) -> Result<Sim, LoadError> {
     Sim::load(text).map(|(sim, land)| {
@@ -167,6 +198,37 @@ fn a_clock_that_cannot_be_is_refused() {
     }
     assert!(!refused(&body(&sim)));
     assert!(refused(&hard(&sim)), "a calm that began before the run");
+}
+
+#[test]
+fn a_part_belongs_to_one_crew_or_shield_that_exists() {
+    let mut saved = None;
+    for replay in recordings() {
+        replay
+            .watch(|sim, _| {
+                let fitted = sim.snapshot().upgrades.map_or(0, |all| all.fitted.len());
+                if saved.is_none() && fitted == 2 {
+                    saved = Some(body(sim));
+                }
+            })
+            .unwrap();
+    }
+    let saved = saved.expect("a recording fits two parts");
+    let with = |edit: fn(&mut Value)| {
+        let mut save = saved.clone();
+        edit(&mut save["upgrades"]["state"]["fitted"]);
+        load(&with_header(&save.to_string(), BUILD))
+    };
+    assert!(with(|_| {}).is_ok());
+    let edits: [fn(&mut Value); 3] = [
+        |fitted| fitted[0]["id"] = 99.into(),
+        |fitted| fitted[1]["id"] = 99.into(),
+        |fitted| fitted[1] = fitted[0].clone(),
+    ];
+    for edit in edits {
+        let why = with(edit).err();
+        assert!(matches!(why, Some(LoadError::Damaged(_))), "{why:?}");
+    }
 }
 
 #[test]
@@ -356,6 +418,55 @@ fn a_beacon_that_misremembers_what_it_called_is_refused() {
     assert!(falling > 0);
 }
 
+#[test]
+fn walls_that_cannot_be_are_refused() {
+    let replay = recordings().find(|r| r.rules.walls.is_some()).unwrap();
+    let most = replay.rules.walls.as_ref().unwrap().health;
+    let sim = Sim::new(1, replay.rules, Region::flat()).unwrap();
+    let accepts = |change: &dyn Fn(&mut Value)| {
+        let mut save = body(&sim);
+        change(&mut save["walls"]["state"]);
+        match load(&with_header(&save.to_string(), BUILD)) {
+            Ok(_) => true,
+            Err(LoadError::Damaged(_)) => false,
+            Err(why) => panic!("{why}"),
+        }
+    };
+    assert!(accepts(&|walls| walls["health"][7] = most.into()));
+    assert!(!accepts(&|walls| walls["health"][7] = (most + 1).into()));
+    assert!(accepts(&|walls| walls["leans_to"] = 7.into()));
+    assert!(!accepts(&|walls| walls["leans_to"] = 8.into()));
+    assert!(!accepts(&|walls| *walls = Value::Null));
+    // No wave is here to wait for.
+    assert!(!accepts(&|walls| {
+        walls["health"][7] = most.into();
+        walls["to_crumble"][7] = 1.into();
+    }));
+}
+
+#[test]
+fn walls_that_wait_for_a_wave_lose_no_more_than_they_have() {
+    let replay = recordings().find(|r| r.rules.walls.is_some() && r.rules.waves.is_some());
+    let mut save = None;
+    let waits = |sim: &Sim| sim.walls.as_ref().unwrap().to_crumble[5] > 0;
+    replay
+        .unwrap()
+        .watch(|sim, _| {
+            if save.is_none() && waits(sim) {
+                save = Some(body(sim));
+            }
+        })
+        .unwrap();
+    let save = save.expect("a wall waits in that run");
+    let loads = |less: u32| {
+        let mut save = save.clone();
+        save["walls"]["state"]["to_crumble"][5] = less.into();
+        load(&with_header(&save.to_string(), BUILD)).is_ok()
+    };
+    assert!(loads(40));
+    assert!(!loads(41));
+}
+
 /// The run of `chains.json` when a drill, a workshop and the belt between them stand.
 fn with_a_belt(change: impl Fn(&mut Rules)) -> Value {
     let mut replay = recordings().find(|r| r.rules.chains.is_some()).unwrap();
@@ -404,6 +515,56 @@ fn flows_with_more_in_them_than_the_map_are_refused() {
         let refused = load(&with_header(&save.to_string(), BUILD)).map(|_| ());
         assert_eq!(refused, Err(LoadError::Damaged(why.into())));
     }
+}
+
+/// A truck is where its driver is, and each crew drives at most one.
+#[test]
+fn a_save_with_an_impossible_truck_is_refused() {
+    let find = |(name, _): &&(&str, &str)| *name == "trucks.json";
+    let (_, text) = RECORDINGS.iter().find(find).unwrap();
+    let mut driving = None;
+    let replay = Replay::from_json(text).unwrap();
+    replay
+        .watch(|sim, _| {
+            let save = body(sim);
+            let placed = save["trucks"]["state"]["placed"].as_array().unwrap();
+            if placed.iter().any(|truck| !truck["driver"].is_null()) {
+                driving.get_or_insert(save);
+            }
+        })
+        .unwrap();
+    let good = driving.expect("a crew drives a truck");
+    assert!(load(&with_header(&good.to_string(), BUILD)).is_ok());
+    let refused_for = |change: &dyn Fn(&mut Vec<Value>, usize), why: &str| {
+        let mut save = good.clone();
+        let placed = save["trucks"]["state"]["placed"].as_array_mut().unwrap();
+        let driven = placed.iter().position(|truck| !truck["driver"].is_null());
+        change(placed, driven.unwrap());
+        let why = format!("the save makes no sense: {why}");
+        let refused = load(&with_header(&save.to_string(), BUILD));
+        assert_eq!(refused, Err(LoadError::Damaged(why)));
+    };
+    refused_for(&|all, one| all[one]["id"] = 9.into(), "a truck");
+    refused_for(&|all, one| all[one]["health"] = 0.into(), "a truck");
+    refused_for(&|all, one| all[one]["health"] = 10_000.into(), "a truck");
+    refused_for(&|all, one| all[one]["driver"] = 9.into(), "a truck");
+    refused_for(&|all, one| all[one]["at"]["x"] = (-1).into(), "a truck");
+    refused_for(&|all, one| all[one]["at"]["x"] = 1.into(), "a truck");
+    let twice = |all: &mut Vec<Value>, one: usize| {
+        let mut second = all[one].clone();
+        second["id"] = (all.len() + 1).into();
+        all.push(second);
+    };
+    refused_for(&twice, "a truck");
+    let crowd = |all: &mut Vec<Value>, one: usize| {
+        let mut parked = all[one].clone();
+        parked["driver"] = Value::Null;
+        for id in all.len() + 1..=10_001 {
+            parked["id"] = id.into();
+            all.push(parked.clone());
+        }
+    };
+    refused_for(&crowd, "the number of trucks");
 }
 
 /// Roads are found by searching a sorted list, and a crew mends the tile it stands on.
@@ -667,7 +828,7 @@ fn a_question_that_does_not_fit_the_moment_is_refused() {
 }
 
 #[test]
-fn a_save_with_impossible_cracked_slag_is_refused() {
+fn a_save_with_impossible_cracked_or_dusted_slag_is_refused() {
     let recording = |wanted: &str| {
         let (_, text) = RECORDINGS.iter().find(|(name, _)| *name == wanted).unwrap();
         Replay::from_json(text).unwrap()
@@ -694,6 +855,21 @@ fn a_save_with_impossible_cracked_slag_is_refused() {
     assert!(!accepts(&save, &[1]), "pile 1 is no slag");
     assert!(!accepts(&save, &[1_000]), "there is no such pile");
 
+    let mut seen = None;
+    let watched = recording("dust_storm.json").watch(|sim, _| {
+        if let Some(&pile) = sim.weather.dusted_piles().first() {
+            seen.get_or_insert_with(|| (body(sim), pile));
+        }
+    });
+    watched.unwrap();
+    let (mut save, pile) = seen.unwrap();
+    assert!(
+        accepts(&save, &[]) && !accepts(&save, &[pile]),
+        "dust is no cold"
+    );
+    save["weather"]["state"]["dusted"] = [1].into();
+    assert!(!accepts(&save, &[]), "pile 1 is no slag");
+
     // In a run that only has fog, no slag can have cracked.
     let mut last = None;
     let watched = recording("weather.json").watch(|sim, _| {
@@ -704,6 +880,27 @@ fn a_save_with_impossible_cracked_slag_is_refused() {
     watched.unwrap();
     let (save, slag) = last.unwrap();
     assert!(accepts(&save, &[]) && !accepts(&save, &[slag]));
+}
+
+#[test]
+fn a_save_that_tells_a_size_in_a_dust_storm_is_refused() {
+    let (_, text) = RECORDINGS
+        .iter()
+        .find(|(name, _)| *name == "dust_storm.json")
+        .unwrap();
+    let mut seen = None;
+    let watched = Replay::from_json(text).unwrap().watch(|sim, _| {
+        if sim.hides_sizes(sim.clock.fall) && !sim.zones.is_empty() {
+            seen.get_or_insert_with(|| body(sim));
+        }
+    });
+    watched.unwrap();
+    let mut save = seen.unwrap();
+    let mut accepts = |size: u32| {
+        save["falls"]["state"][0]["likely_size"] = size.into();
+        load(&with_header(&save.to_string(), BUILD)).is_ok()
+    };
+    assert!(accepts(3) && !accepts(2) && !accepts(1));
 }
 
 #[test]
@@ -763,7 +960,7 @@ fn body(sim: &Sim) -> Value {
     serde_json::from_str(text.split_once('\n').unwrap().1).unwrap()
 }
 
-fn change_a_number(save: &mut Value, random: &mut Random) {
+pub(crate) fn change_a_number(save: &mut Value, random: &mut Random) {
     let mut numbers = Vec::new();
     find_numbers(save, &mut numbers);
     let pick = random.below(numbers.len() as u32) as usize;
@@ -802,6 +999,17 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
         let question = Question::Audit;
         let answer = "stake".to_owned();
         let building = 1 + random.below(5);
+        let truck = 1 + random.below(3);
+        let upgrade = [
+            "tuned_dome",
+            "wide_dome",
+            "braced_dome",
+            "padded_suit",
+            "runner_frame",
+            "plated_suit",
+            "hot_cutter",
+        ][random.below(7) as usize]
+            .to_owned();
         let site = 1 + random.below(12);
         let kinds = [
             "shed",
@@ -819,7 +1027,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             bend_x: None,
             bend_y: None,
         };
-        let order = match random.below(24) {
+        let order = match random.below(31) {
             0 => Order::MoveCrew { crew, x, y },
             1 => Order::ShelterCrew { crew },
             2 => Order::TreatCrew { crew },
@@ -859,7 +1067,16 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             15 => Order::Beacon(BeaconOrder::PlaceBeacon { x, y }),
             19 => Order::Machines(MachineOrder::BreakSite { crew, site }),
             20 => Order::Machines(MachineOrder::TurnSite { crew, site }),
-            21 => Order::Stages(StageOrder::CallProvingFall),
+            21 | 22 => Order::Upgrades(UpgradeOrder::FitUpgrade { upgrade, id: crew }),
+            23 => Order::Stages(StageOrder::CallProvingFall),
+            24 => Order::Walls(WallOrder::RaiseWall {
+                crew,
+                side: random.below(9),
+            }),
+            25 => Order::Trucks(TruckOrder::BuildTruck {}),
+            26 => Order::Trucks(TruckOrder::TakeTruck { crew, truck }),
+            27 => Order::Trucks(TruckOrder::LeaveTruck { crew }),
+            28 => Order::Trucks(TruckOrder::RepairTruck { crew, truck }),
             _ => Order::Gather { crew, pile },
         };
         let step = sim.step();

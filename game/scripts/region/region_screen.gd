@@ -33,6 +33,10 @@ var _leave: LeaveScreen
 var _awaiting: Array[String] = []
 
 
+## Whether crews take shelter by themselves in this run. Null while that is not known.
+var _shelter_alone: Variant = null
+
+
 func _ready() -> void:
 	_camera.bounds = Rect2(Vector2.ZERO, _ground.size_in_metres())
 	_camera.look_at_ground(_ground.position)
@@ -73,6 +77,7 @@ func _ready() -> void:
 	_hud.targets.feature_things = _features.things
 	_hud.targets.feature_words = _features.words_at
 	_region.feature_labels = _features.labels
+	_region.named_zones = _features.named_zones
 	_play_log.watch(_sim, _camera)
 	_story.opening = _hud.status.story_opening
 	_story.above_report = _hud.report.story_above
@@ -134,6 +139,15 @@ func cover(on: bool) -> void:
 	# The settings may have changed the colours or the movement.
 	if not on and _sim.is_running():
 		_show_snapshot()
+		_tell_settings()
+
+
+## Tells the simulation what the player chose, if that is news to this run.
+func _tell_settings() -> void:
+	var alone := CrewSection.shelter_alone()
+	if alone != _shelter_alone and not _run_over:
+		_shelter_alone = alone
+		_sim.tell({"type": "set_shelter_alone", "on": alone})
 
 
 ## Offers to go on with the saved run, or says why that is not possible.
@@ -223,8 +237,11 @@ func _on_started(run_seed: int) -> void:
 	_hud.show_new_run()
 	if _sim.was_continued:
 		var now := _sim.snapshot()
-		_report.continue_run(now.fall, now.phase)
+		_report.continue_run(now.fall, now.phase, now.has("waves"))
 		_hud.setup.show_seed(run_seed)
+	# A run starts with this on. A saved one may have either.
+	_shelter_alone = null if _sim.was_continued else true
+	_tell_settings()
 	_hud.notice.show_notice(tr("screen.start.give_order" if _sim.waits_for_order else "screen.save.continued"))
 
 
@@ -357,6 +374,7 @@ func _on_phase_started(event: Dictionary) -> void:
 		"salvage":
 			_hud.report.show_report(_report.title(), _features.add_to_report(_report.text(), false), false)
 			_hud.targets.show_message(_report.title())
+			_report.end_fall()
 			if AccessOptions.pause_at_report:
 				_sim.set_paused(true)
 				_hud.notice.show_notice(tr("accessibility.paused.report"))
@@ -397,6 +415,22 @@ func _on_command_given(command: Dictionary) -> void:
 	_sim.send(command)
 	# Shows the result even while paused.
 	_show_snapshot()
+	_uncover_pad()
+
+
+## An order means that the player has read enough. A report over the pad then shrinks to its
+## title, and its button shows the rest again.
+func _uncover_pad() -> void:
+	if not _hud.report.visible or _hud.report.is_run_over():
+		return
+	var pad: Dictionary = _sim.snapshot().pad
+	var middle := Ground.to_world(pad.x, pad.y)
+	var radius: float = pad.radius / Ground.UNITS_PER_METRE
+	var seen := Rect2(_camera.unproject_position(middle), Vector2.ZERO)
+	for side: Vector3 in [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]:
+		seen = seen.expand(_camera.unproject_position(middle + side * radius))
+	if _hud.report.get_global_rect().intersects(seen):
+		_hud.report.open(false)
 
 
 func _on_question_answered(question: String, answer: String) -> void:

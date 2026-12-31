@@ -16,6 +16,8 @@ const SILENT: Array[String] = [
 	"crew_put_down",  # It comes with "crew_ordered" or "crew_hurt", which are heard.
 	"crew_seeks_shelter",  # Comes with crew_finished, which has its own sound.
 	"beacon_destroyed",  # The slag that destroys it lands in the same moment, and is heard.
+	"fall_leans",  # The calm it comes with is heard.
+	"blast_trapped",  # The slag lands in the same moment, and is heard.
 	"shelter_alone_set",  # The switch in the settings shows it.
 	"person_hurt",  # It comes with "crew_hurt", which is heard, or with "fog_hurt_crew".
 	"fog_hurt_crew",  # Comes every second. A loop will cover it before weather is switched on.
@@ -31,7 +33,7 @@ const IMPORTANT: Array[String] = [
 	"slag_landed_small", "slag_landed_medium", "slag_landed_large",
 	"shield_held_small", "shield_held_medium", "shield_held_large", "shield_failed", "shield_saved",
 	"pad_damaged", "crew_hurt", "crew_down", "crew_saved_shelter", "crew_awaits_treatment",
-	"beacon_answered",
+	"beacon_answered", "wall_held", "wall_fell", "building_damaged", "building_broken", "belt_cut", "fog_endangers_crew",
 ]
 ## The music dips under these. Slag landings are left out, or it would stay down for a whole fall.
 const DIPS_MUSIC: Array[String] = ["warning_started", "shield_failed", "pad_damaged", "crew_down"]
@@ -152,51 +154,32 @@ static func sound_for(event: Dictionary) -> String:
 		"crew_hurt":
 			return "crew_hurt" if event.health > 0 else "crew_down"
 		"crew_saved":
+			# A wall that saved a crew is heard itself.
+			if event.reason == "wall":
+				return ""
 			return "shield_saved" if event.reason == "shield" else "crew_saved_shelter"
-		"pad_saved", "building_saved":
+		"pad_saved", "building_saved", "truck_saved":
 			return "shield_saved"
-		# Stand-ins, until buildings and belts have sounds of their own.
-		"building_placed", "building_removed":
-			return "shield_placed"
-		"building_ready":
-			return "shield_ready"
 		"building_repaired":
 			return "shield_repaired"
-		# Stand-ins too.
-		"road_laid":
-			return "shield_placed"
-		"road_repaired":
+		# Stand-ins, until trucks have sounds of their own. They are off until then.
+		"truck_repaired":
 			return "shield_repaired"
+		"truck_built":
+			return "shield_ready"
+		"truck_taken", "truck_left":
+			return "crew_ordered"
+		"truck_damaged":
+			return "building_damaged" if event.health > 0 else "building_broken"
 		"building_damaged":
-			return "shield_held_medium" if event.health > 0 else "shield_failed"
-		# Stand-ins until weather has sounds of its own. It is off until then.
-		"weather_forecast":
-			return "salvage_started"
-		"weather_started":
-			return "shield_held_small"
-		"weather_ended":
-			return "calm_started"
-		"fog_endangers_crew":
-			return "crew_awaits_treatment"
-		"belt_laid", "belt_removed":
-			return "shield_placed"
-		"belt_ready":
-			return "shield_ready"
-		"belt_cut":
-			return "shield_held_small"
-		"belt_mended":
-			return "shield_repaired"
-		"deposit_empty":
-			return "slag_cold"
-		# Stand-ins, until machine sites have sounds of their own. They are off until then.
+			return "building_damaged" if event.health > 0 else "building_broken"
 		"site_found":
-			return "rare_metal_gathered"
-		"site_half_turned", "site_turned":
-			return "shield_ready"
+			return "pile_found"
 		"site_damaged":
-			return "shield_held_small"
+			# `site_broken` comes with it when the site is gone, and has the sound.
+			return "building_damaged" if event.health > 0 else ""
 		"site_broken":
-			return "shield_failed" if event.crew == null else "shield_placed"
+			return "building_broken" if event.crew == null else "building_removed"
 		# Stand-ins, until waves have sounds of their own. They are off until then.
 		"wave_forecast":
 			return "salvage_started"
@@ -210,25 +193,13 @@ static func sound_for(event: Dictionary) -> String:
 			return "metal_gathered" if event.health > 0 else "crew_down"
 		"enemy_wrecked":
 			return "shield_held_small"
+		"wall_struck":
+			return "metal_gathered" if event.health > 0 else "wall_fell"  # The same, until the wall is down.
 		"wave_beaten":
 			return "calm_started"
-		# Stand-ins, until questions have sounds of their own.
-		"question_asked":
-			return "crew_awaits_treatment"
-		"question_answered":
-			return "shield_placed"
-		"audit_passed":
-			return "shield_ready"
-		"audit_failed":
-			return "order_refused"
-		# Stand-ins, until power has sounds of its own.
-		"power_short":
-			return "crew_awaits_treatment"
-		"power_back":
-			return "shield_ready"
 		"shield_took_blast":
 			return "shield_saved" if event.health > 0 else "shield_failed"
-		"metal_gathered", "pile_found":
+		"metal_gathered":
 			return "rare_metal_gathered" if event.rare_metal > 0 else "metal_gathered"
 		"phase_started":
 			return event.phase + "_started" if event.phase in PHASES else ""
@@ -237,17 +208,29 @@ static func sound_for(event: Dictionary) -> String:
 		"proving_fall_called":
 			return "fall_started"
 		"run_ended":
-			return "pad_lost" if event.outcome == "pad_lost" else "run_survived"
+			match event.outcome:
+				"pad_lost":
+					return "pad_lost"
+				"not_secured":
+					return "audit_failed"  # The pad still stands, but the region was not taken.
+			return "run_survived"
 		"crew_ordered", "crew_finished", "crew_recovered", "crew_awaits_treatment", "shield_placed", \
 		"shield_ready", "shield_failed", "shield_repaired", "pad_repaired", "pad_damaged", "order_refused", \
-		"beacon_placed", "beacon_answered", "beacon_unanswered":
+		"beacon_placed", "beacon_answered", "beacon_unanswered", "pile_found", \
+		"building_placed", "building_ready", "building_removed", \
+		"belt_laid", "belt_ready", "belt_cut", "belt_mended", "belt_removed", \
+		"weather_forecast", "weather_started", "weather_ended", "fog_endangers_crew", \
+		"question_asked", "question_answered", "audit_passed", "audit_failed", \
+		"road_laid", "road_repaired", "site_half_turned", "site_turned", "deposit_empty", \
+		"power_short", "power_back", "upgrade_fitted", \
+		"wall_raised", "wall_held", "wall_fell", "wall_crumbled":
 			return event.type
 	return ""
 
 
 ## One piece of slag can spare the pad and several crews. That is one sound, not four.
 func _already_saved(event: Dictionary, sound: String) -> bool:
-	if event.type not in ["crew_saved", "pad_saved", "shield_took_blast", "building_saved"]:
+	if event.type not in ["crew_saved", "pad_saved", "shield_took_blast", "building_saved", "truck_saved"]:
 		return false
 	var piece := "%d %d" % [event.step, event.zone]
 	if _last_saved.get(sound, "") == piece:

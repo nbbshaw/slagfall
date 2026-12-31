@@ -21,6 +21,8 @@ var _preview: BeaconShape
 var _forecast: Dictionary[int, Vector2i] = {}
 ## What the report says about the last fall.
 var _report := ""
+## How many pieces of slag beacons called in this run.
+var _called := 0
 
 
 func _ready() -> void:
@@ -52,10 +54,20 @@ func labels() -> Array[MapLabel]:
 	return found
 
 
+## Until the fall, the beacon's own words say how large the slag it calls becomes.
+func zones_it_names() -> Array:
+	if _snapshot.is_empty() or not _is_known():
+		return []
+	if not spot.is_empty():
+		return spot.takes if spot.refused == null else []
+	return [] if _standing() == null else _standing().takes
+
+
 func clear() -> void:
 	_snapshot = {}
 	_forecast.clear()
 	_report = ""
+	_called = 0
 	stop_placing()
 	_remove_shape()
 	_button.hide()
@@ -67,6 +79,11 @@ func show_snapshot(snapshot: Dictionary, _steps_per_second: int) -> void:
 	if snapshot.phase == "warning":
 		for zone: Dictionary in snapshot.zones:
 			_forecast[zone.zone] = Vector2i(zone.x, zone.y)
+	var standing: Variant = snapshot.beacon.standing
+	if _report.is_empty() and snapshot.phase == "fall" and standing != null and not standing.takes.is_empty():
+		# The run was opened from a save after the beacon answered.
+		_report = _answer(standing.takes.size(), standing.size)
+		_called += standing.takes.size()
 	_button.visible = snapshot.outcome == null
 	_button.disabled = not _may_place()
 	_button.text = tr("beacon.move") if _standing() != null \
@@ -90,9 +107,9 @@ func things(snapshot: Dictionary) -> Array[Dictionary]:
 	var standing: Variant = snapshot.beacon.standing
 	if standing == null:
 		return []
-	var words := tr("beacon.stands")
+	var words := tr("beacon.called" if snapshot.phase == "fall" else "beacon.stands")
 	if snapshot.phase != "fall":
-		words += "\n" + BeaconWords.about(standing, snapshot.phase == "warning")
+		words += "\n" + BeaconWords.about(standing, snapshot.phase == "warning", snapshot.pad)
 	return [{"kind": "beacon", "id": ID, "x": standing.x, "y": standing.y,
 			"width": 1.1, "height": BeaconShape.HEIGHT, "text": words}]
 
@@ -109,7 +126,7 @@ func words_at(kind: String, at: Vector2i) -> String:
 	var here := _ask(at) if kind == "place" and is_placing() else {}
 	if here.is_empty():
 		return ""
-	var words := BeaconWords.about(here, _is_known())
+	var words := BeaconWords.about(here, _is_known(), _snapshot.pad)
 	return words if here.refused != null else words + "\n" + tr("beacon.press_twice")
 
 
@@ -122,8 +139,8 @@ func show_event(event: Dictionary) -> void:
 		"beacon_placed":
 			notice_wanted.emit(tr("beacon.placed" if event.metal_paid > 0 else "beacon.moved"))
 		"beacon_answered":
-			var count: int = event.zones.size()
-			_report = tr_n("beacon.answered", "beacon.answered.many", count).format({"count": count, "size": event.size})
+			_called += event.zones.size()
+			_report = _answer(event.zones.size(), event.size)
 			notice_wanted.emit(_report)
 		"beacon_unanswered":
 			_report = tr("beacon.unanswered")
@@ -131,7 +148,13 @@ func show_event(event: Dictionary) -> void:
 
 
 func report(whole_run: bool) -> String:
-	return "" if whole_run else _report
+	if not whole_run:
+		return _report
+	return "" if _called == 0 else tr_n("beacon.run", "beacon.run.many", _called).format({"count": _called})
+
+
+func _answer(count: int, size: int) -> String:
+	return tr_n("beacon.answered", "beacon.answered.many", count).format({"count": count, "size": size})
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -183,7 +206,7 @@ func _draw_spot() -> void:
 		add_child(_preview)
 	var allowed: bool = spot.refused == null
 	_preview.show_call(spot, _places_of(spot.takes) if allowed else ([] as Array[Vector2i]),
-			_blast_of(spot) if allowed else 0, BeaconWords.on_map(spot, false))
+			_blast_of(spot) if allowed else 0, BeaconWords.on_map(spot))
 	_preview.show_allowed(allowed)
 	_show_standing()
 
@@ -209,7 +232,7 @@ func _show_standing() -> void:
 		# The one landing zone that is left shows how far it does harm.
 		_shape.show_call(standing, _places_of(standing.takes), 0, "")
 	else:
-		_shape.show_call(standing, _places_of(standing.takes), _blast_of(standing), BeaconWords.on_map(standing, true))
+		_shape.show_call(standing, _places_of(standing.takes), _blast_of(standing), BeaconWords.on_map(standing))
 
 
 func _remove_shape() -> void:
@@ -223,7 +246,7 @@ func _show_panel() -> void:
 	if _snapshot.is_empty() or not is_placing():
 		_panel.hide()
 	else:
-		_panel.show_place(_how_to_choose() if spot.is_empty() else BeaconWords.about(spot, _is_known()),
+		_panel.show_place(_how_to_choose() if spot.is_empty() else BeaconWords.about(spot, _is_known(), _snapshot.pad),
 				not spot.is_empty() and spot.refused == null, _standing() != null)
 
 

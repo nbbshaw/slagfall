@@ -7,17 +7,24 @@ extends OverlayScreen
 ## Its script has a static `apply_saved(tree)`, which main.gd calls when the game starts.
 const SECTIONS: Dictionary[String, String] = {
 	"menu.settings.sound": "res://scenes/menu/sound_section.tscn",
+	"screen.setting.crews": "res://scenes/region/crew_section.tscn",
 	"accessibility.setting.title": "res://scenes/accessibility/accessibility_section.tscn",
-	"keys.title": "res://scenes/keys/key_panel.tscn",
 }
+const HINTS := "res://scenes/hints/hint_section.tscn"
+const KEYS := "res://scenes/keys/key_panel.tscn"
+
+## A test replaces it.
+static var has_keyboard: Callable = DisplayServer.has_hardware_keyboard
 
 
 func _ready() -> void:
 	super()
 	var sections := SECTIONS.duplicate()
-	# Hints are switched off until Nik has played with them, so nothing offers them yet.
 	if Hints.enabled:
-		sections["hints.setting.title"] = "res://scenes/hints/hint_section.tscn"
+		sections["hints.setting.title"] = HINTS
+	# The keys come last, because their list is long. A phone has no use for it.
+	if has_keyboard.call():
+		sections["keys.title"] = KEYS
 	for heading: String in sections:
 		_add_heading(heading)
 		_content.add_child((load(sections[heading]) as PackedScene).instantiate())

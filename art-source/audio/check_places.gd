@@ -19,6 +19,7 @@ func _initialize() -> void:
 	_check_pad(snapshot)
 	_check_shields(snapshot)
 	_check_slag(snapshot)
+	_check_fog(snapshot)
 	await _check_wind()
 	await _check_variety(snapshot)
 	await _check_long_pause(snapshot)
@@ -48,7 +49,7 @@ func _example_snapshot() -> Dictionary:
 
 ## Every file can be played, and every sound the script can ask for has at least two versions.
 func _check_files() -> void:
-	var used: Array[String] = ["pad_hum", "pad_hum_hurt", "shield_hum", "slag_hot"]
+	var used: Array[String] = ["pad_hum", "pad_hum_hurt", "shield_hum", "slag_hot", "fog"]
 	used.append_array(PlaceSound.WORK.values())
 	for land in PlaceSound.LANDS:
 		used.append("wind_" + land)
@@ -144,6 +145,18 @@ func _check_shields(snapshot: Dictionary) -> void:
 		var shield: Dictionary = snapshot.shields[0].merged({"id": 1, "health": case[0], "ready_at_step": case[1]}, true)
 		_places.follow(snapshot.merged({"step": 2100, "shields": [shield]}, true))
 		_check(("shield_hum 1" in _places._loops) == case[2], "only a shield that protects hums: %s" % [case])
+
+
+func _check_fog(snapshot: Dictionary) -> void:
+	# The kind of weather, whether it is here, and whether the fog should be heard.
+	for case: Array in [["acid_fog", false, false], ["acid_fog", true, true], ["cold_snap", true, false]]:
+		_places.follow(snapshot.merged({"weather": {"fall": 3, "kind": case[0], "is_here": case[1]}}, true))
+		_check(("fog" in _places._loops) == case[2], "only fog that is here is heard: %s" % [case])
+	_places.follow(snapshot.merged({"weather": {"fall": 3, "kind": "acid_fog", "is_here": true}}, true))
+	var calm := snapshot.duplicate()
+	calm.erase("weather")
+	_places.follow(calm)
+	_check("fog" not in _places._loops, "fog ends when there is no weather")
 
 
 func _check_slag(snapshot: Dictionary) -> void:

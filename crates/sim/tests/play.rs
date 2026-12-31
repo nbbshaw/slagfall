@@ -88,6 +88,14 @@ fn a_player_who_does_everything_makes_every_choice() {
 }
 
 #[test]
+fn players_upgrade_once_that_is_on() {
+    let changed = setup(&["upgrades.on=true"]).unwrap().changed.unwrap();
+    let play = |plan| play(plan, 1, &changed, Region::flat()).upgraded;
+    assert!(play(Plan::EVERYTHING) > 0);
+    assert_eq!(play(Plan::ABSENT), 0);
+}
+
+#[test]
 fn moving_a_shield_away_from_slag_saves_the_pad() {
     let rules = shipped_rules();
     let pad_damage = |plan: Plan| -> u32 {
@@ -156,6 +164,17 @@ fn a_balance_report_compares_changed_numbers() {
     // With a pad that nothing harms, even a player who does nothing survives.
     let row = text.lines().find(|line| line.starts_with("| Does nothing"));
     assert!(row.unwrap().contains("→ 100%"), "{text}");
+}
+
+/// The shipped rules leave out a feature that the changed ones have.
+#[test]
+fn a_balance_report_judges_a_choice_that_only_the_changed_rules_offer() {
+    let upgrading = |words: &[&str]| {
+        let text = report(&setup(words).unwrap());
+        text.matches("| Upgrading crews and shields |").count()
+    };
+    assert_eq!(upgrading(&["seeds=2"]), 0);
+    assert!(upgrading(&["seeds=2", "upgrades.on=true"]) > 0);
 }
 
 #[test]

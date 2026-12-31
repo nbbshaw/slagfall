@@ -17,8 +17,10 @@ var _targets := MapTargets.new()
 var _started_at := -1
 ## Whether the player was told that this wave has reached the pad.
 var _told_of_pad := false
-## What the report says about the waves since the last one.
+## What the report says about the waves since the last one, and how many of these lines were
+## in a report already. A wave can also be beaten between two falls.
 var _report: Array[String] = []
+var _told_lines := 0
 
 
 func _ready() -> void:
@@ -37,10 +39,11 @@ func clear() -> void:
 	_started_at = -1
 	_told_of_pad = false
 	_report.clear()
+	_told_lines = 0
 	_shapes.clear()
 	_route_here.hide()
 	_route_coming.hide()
-	_panel.hide()
+	_panel.show_words("", "")
 
 
 func top_panel() -> Control:
@@ -55,7 +58,7 @@ func show_snapshot(snapshot: Dictionary, _steps_per_second: int) -> void:
 	_snapshot = snapshot
 	_shapes.show_enemies(snapshot.waves.enemies, snapshot.pad, snapshot.step != _step)
 	_step = snapshot.step
-	_panel.show_words(WaveWords.news(snapshot))
+	_panel.show_words(WaveWords.news(snapshot), WaveWords.news(snapshot, false))
 	for part: Array in [[_route_here, snapshot.waves.here], [_route_coming, snapshot.waves.coming]]:
 		var route: WaveRoute = part[0]
 		route.visible = part[1] != null and snapshot.outcome == null
@@ -118,11 +121,15 @@ func words_at(kind: String, at: Vector2i) -> String:
 func show_event(event: Dictionary) -> void:
 	match event.type:
 		"phase_started":
-			if event.phase == "warning":
-				_report.clear()
+			if event.phase == "salvage":
+				_told_lines = _report.size()
+			elif event.phase == "warning":
+				_report = _report.slice(_told_lines)
+				_told_lines = 0
 		"wave_forecast":
 			if event.step != _started_at:
-				notice_wanted.emit(WaveWords.coming(event, false))
+				# Calling the last stand brings one to the fall that comes next.
+				notice_wanted.emit(WaveWords.coming(event, event.fall == _snapshot.get("fall")))
 		"wave_started":
 			_told_of_pad = false
 			# As the warning begins, the message about slag matters more. The panel tells of the wave.
@@ -135,6 +142,8 @@ func show_event(event: Dictionary) -> void:
 				notice_wanted.emit(tr("waves.at_pad"))
 		"enemy_hit_pad":
 			show_hit("enemy %d" % event.enemy, _shapes.place_of(event.enemy), _edge_of_pad(event.enemy), true)
+		"wall_struck":
+			show_hit("enemy %d" % event.enemy, _shapes.place_of(event.enemy), Ground.to_world(event.x, event.y), true)
 		"enemy_hit_crew":
 			show_hit("enemy %d" % event.enemy, _shapes.place_of(event.enemy), Ground.to_world(event.x, event.y), true)
 			if event.health == 0:

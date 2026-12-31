@@ -1,3 +1,4 @@
+use super::trucks::{build, take, with_trucks};
 use super::*;
 use slagfall_sim::{FogRules, WeatherEvent, WeatherRules};
 
@@ -161,7 +162,8 @@ fn a_crew_that_was_home_never_costs_more() {
 #[test]
 fn a_carrier_that_comes_home_while_slag_is_near_goes_to_the_shelter() {
     for on in [false, true] {
-        let mut sim = one_down_with(false, USUAL, |rules| rules.crews.shelter_after_work = on);
+        let mut sim = one_down_with(false, USUAL, |_| {});
+        give(&mut sim, Order::SetShelterAlone { on });
         // So late that the two are home during the next warning.
         run(&mut sim, CYCLE - SALVAGE_AT + WARNING_AT - 100);
         give(&mut sim, fetch(2, 1));
@@ -412,4 +414,81 @@ fn a_carrier_is_done_once_the_other_is_home() {
             ..
         }
     ));
+}
+
+#[test]
+fn a_driver_is_not_slowed_by_whom_it_carries() {
+    let mut sim = one_down_with(false, USUAL, |rules| {
+        *rules = with_trucks(rules.clone());
+        rules.trucks.as_mut().unwrap().metal_cost = 0;
+    });
+    give(&mut sim, build());
+    give(&mut sim, take(2, 1));
+    give(&mut sim, fetch(2, 1));
+    let start = sim.step();
+    let steps: Vec<u32> = fetching(run(&mut sim, 200))
+        .into_iter()
+        .map(|(step, _)| step - start)
+        .collect();
+    // Half as fast again as on foot, there and back. Without the truck, the way back alone
+    // takes 200 steps.
+    assert_eq!(steps, [67, 134]);
+    let now = sim.snapshot();
+    assert_eq!(now.crews[0].home, Some(true));
+    let truck = &now.trucks.unwrap().placed[0];
+    assert_eq!((truck.x, truck.y), (now.pad.x, now.pad.y));
+}
+
+#[test]
+fn a_driver_hit_while_carrying_puts_the_other_down_and_leaves_the_truck() {
+    let mut sim = one_down_with(false, USUAL, |rules| {
+        *rules = with_trucks(rules.clone());
+        let trucks = rules.trucks.as_mut().unwrap();
+        // As fast as on foot, to be on the way for long enough. Slag does not break this one.
+        (trucks.metal_cost, trucks.open_speed_percent) = (0, 100);
+        trucks.damage_per_size = 0;
+    });
+    run(&mut sim, CYCLE + FALL_AT - SALVAGE_AT - 30);
+    give(&mut sim, build());
+    give(&mut sim, take(2, 1));
+    give(&mut sim, fetch(2, 1));
+    let events = kinds(run(&mut sim, SALVAGE_AT - FALL_AT + 30));
+    let at = |wanted: &dyn Fn(&EventKind) -> bool| events.iter().position(wanted);
+    let hit = at(&|event| {
+        matches!(
+            event,
+            EventKind::CrewHurt {
+                crew: 2,
+                health: 0,
+                ..
+            }
+        )
+    });
+    let put_down = at(&|event| {
+        matches!(
+            event,
+            EventKind::Fetching(FetchingEvent::CrewPutDown {
+                crew: 2,
+                other: 1,
+                ..
+            })
+        )
+    });
+    let left = at(&|event| {
+        matches!(
+            event,
+            EventKind::Trucks(TruckEvent::TruckLeft { crew: 2, .. })
+        )
+    });
+    assert!(
+        hit.is_some() && hit < put_down && put_down < left,
+        "{hit:?} {put_down:?} {left:?}"
+    );
+    let now = sim.snapshot();
+    let truck = &now.trucks.unwrap().placed[0];
+    assert_eq!(truck.driver, None);
+    for crew in &now.crews[..2] {
+        assert_eq!((crew.x, crew.y), (truck.x, truck.y));
+    }
+    assert_ne!(truck.x, now.pad.x);
 }

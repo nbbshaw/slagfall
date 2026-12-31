@@ -172,12 +172,17 @@ impl Sim {
             Phase::Calm => {
                 self.prove_if_due();
                 self.care_for_crews();
+                self.ask_again_before_a_trap();
+                self.walls_begin_calm();
+                self.tell_side();
                 self.ask_question();
             }
             Phase::Warning => {
                 self.drop_question();
+                self.crumble_walls();
                 self.forecast_fall();
                 self.warn_of_short_power();
+                self.shelter_idle_crews();
             }
             Phase::Fall => {
                 self.clock.hard_fall = false;
@@ -185,6 +190,8 @@ impl Sim {
                 self.watch_audit();
             }
             Phase::Salvage => {
+                self.forget_side();
+                self.ask_again_before_a_trap();
                 self.settle_if_proven();
                 self.finish_audit();
             }

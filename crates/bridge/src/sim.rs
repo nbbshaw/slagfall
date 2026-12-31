@@ -20,15 +20,7 @@ const BUILD: &str = match option_env!("SLAGFALL_BUILD") {
 
 /// Reads the rules that ship with the game.
 pub(crate) fn read_rules() -> Result<Rules, String> {
-    // For one test build only: the wave test has a wave and a pad of its own.
-    let timing = std::env::var_os("SLAGFALL_WAVES").is_some();
     Rules::from_files(|name| {
-        let own = timing && ["waves", "pad"].contains(&name);
-        let name = if own {
-            format!("timing_{name}")
-        } else {
-            name.to_owned()
-        };
         FileAccess::get_file_as_string(&format!("res://data/{name}.json")).to_string()
     })
 }
@@ -87,6 +79,14 @@ impl SlagfallSim {
     fn seen(&self) -> PackedByteArray {
         let seen = self.sim.as_ref().map(Sim::seen);
         PackedByteArray::from(seen.unwrap_or_default())
+    }
+
+    /// The same for what the player sees right now: 1 near a crew that stands, the pad or a
+    /// building, on ground that has been seen. Changes only when `view_number` does.
+    #[func]
+    fn in_view(&self) -> PackedByteArray {
+        let in_view = self.sim.as_ref().map(Sim::in_view);
+        PackedByteArray::from(in_view.unwrap_or_default())
     }
 
     /// Keeps the run in one file, such as `user://run.save`. Returns an empty text, or what went
@@ -316,6 +316,7 @@ fn land(region: &Region) -> VarDictionary {
 fn to_json(command: &AnyDictionary) -> Value {
     let fields = command.iter_shared().map(|(key, value)| {
         let value = match value.get_type() {
+            VariantType::BOOL => Value::from(value.to::<bool>()),
             VariantType::INT => Value::from(value.to::<i64>()),
             VariantType::FLOAT => Number::from_f64(value.to()).map_or(Value::Null, Value::Number),
             VariantType::STRING | VariantType::STRING_NAME => Value::from(value.to_string()),

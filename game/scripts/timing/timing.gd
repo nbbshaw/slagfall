@@ -1,52 +1,136 @@
 extends Node
-## Times this device's first use of the game's shaders, by itself. For one test build only: this
-## branch is never merged. Every result is a line in Godot's log that starts with TIMING.
+## Finds what still makes this device wait at its first New run, by itself. For one test build only:
+## this branch is never merged. Every result is a line in Godot's log that starts with TIMING.
 ##
-## Every start asks which test to run, with one large button for each. Each test needs a fresh
-## install or cleared data, because the phone keeps the shaders it has prepared.
+## Every start asks which test to run, with one large button for each, and closes the game after it.
 
 const SEED := "1"
-const RUN_SEED := 1
 const WARM_UP_SECONDS := 3.0
+const SLOW_USEC := 33_000
+## One line each, or the log would be flooded.
+const SLOW_LINES := 60
+const SWAPPY := "display/window/frame_pacing/android/swappy_mode"
+const OVERRIDE := "user://override.cfg"
+const PACING_TEST := 7
 const TESTS: Array[String] = [
-	"1: New run 2 s after the menu, then a whole fall",
-	"2: New run 10 s after the menu",
-	"3: New run 10 s after the menu, nothing prepared",
-	"4: Globe before any region",
-	"5: New run 10 s after the menu, plain look as in today's game",
-	"6: Waves of enemies",
+	"1: Plain look, New run 10 s after the menu",
+	"2: New look, New run 10 s after the menu",
+	"3: Test 2 again, WITHOUT clearing the data",
+	"4: New look, New run 1 s after the menu",
+	"5: New look, 10 s, nothing prepared",
+	"6: New look, 10 s, everything prepared is also drawn once",
+	"7: Globe before any region, then 5 s of standing",
+	"8: Test 7 without automatic frame rate. Closes, then start again",
 ]
+const COUNTERS: Dictionary[String, Performance.Monitor] = {
+	"canvas": Performance.PIPELINE_COMPILATIONS_CANVAS,
+	"mesh": Performance.PIPELINE_COMPILATIONS_MESH,
+	"surface": Performance.PIPELINE_COMPILATIONS_SURFACE,
+	"draw": Performance.PIPELINE_COMPILATIONS_DRAW,
+	"specialization": Performance.PIPELINE_COMPILATIONS_SPECIALIZATION,
+}
 
-class LastInFrame:
-	extends Node
-	signal reached
-	func _process(_delta: float) -> void:
-		reached.emit()
+
+## What one frame took, from the start of its scripts to the start of the next one's.
+class Frame:
+	var length := 0
+	## Until Godot began to draw: scripts, physics, sound and the screen's layout.
+	var before_draw := 0
+	## From then until Godot had handed the picture over.
+	var draw := 0
+	var setup := 0.0
+	var gpu := 0.0
+	var made: Array[int] = []
+
+
+## Prepares the same things in the same way, and then also shows each one for one frame.
+class DrawnRehearsal:
+	extends ShaderRehearsal
+	var drawn := 0
+	var pictures: Array[Image] = []
+	var keep_pictures := false
+	var _to_draw: Array[GeometryInstance3D] = []
+	var _shown: GeometryInstance3D
+	var _is_lit := false
+
+	func _ready() -> void:
+		super()
+		size = Vector2i(64, 64)
+
+	func _prepare_next() -> void:
+		var all_made := _waiting.is_empty()
+		super()
+		if not all_made or _frames_to_wait > 0:
+			return
+		_frames_to_wait = FRAMES_BETWEEN
+		if not _is_lit:
+			_light()
+		if _shown != null:
+			if keep_pictures:
+				pictures.append(get_texture().get_image())
+			_shown.hide()
+			_shown = null
+		if drawn < _to_draw.size():
+			_shown = _to_draw[drawn]
+			_shown.show()
+			drawn += 1
+			render_target_update_mode = UPDATE_ONCE
+
+	## Like the region screen's own, so that the driver meets the same kind of picture.
+	func _light() -> void:
+		_is_lit = true
+		for part in get_children():
+			if part is GeometryInstance3D:
+				_to_draw.append(part)
+		var sun := DirectionalLight3D.new()
+		sun.rotation = Vector3(-0.6432, -1.2135, 0)
+		sun.light_energy = 1.3
+		add_child(sun)
+		var surroundings := WorldEnvironment.new()
+		surroundings.environment = Environment.new()
+		surroundings.environment.background_mode = Environment.BG_COLOR
+		surroundings.environment.background_color = Color(0.09, 0.09, 0.1)
+		surroundings.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		surroundings.environment.ambient_light_color = Color.WHITE
+		surroundings.environment.ambient_light_energy = 0.5
+		add_child(surroundings)
+
+	## A triangle that fills the picture, in place of one without a size.
+	func _make_part(holds: int, make_material: Callable, kind: Mesh.PrimitiveType) -> GeometryInstance3D:
+		var part: MeshInstance3D = super(holds, make_material, kind)
+		var arrays := (part.mesh as ArrayMesh).surface_get_arrays(0)
+		arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3(-6, -4, 0), Vector3(0, 6, 0), Vector3(6, -4, 0)])
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(kind, arrays)
+		part.mesh = mesh
+		part.position = Vector3(0, 0, -2)
+		return part
+
+	func _at_any_distance(part: GeometryInstance3D) -> GeometryInstance3D:
+		part.position = Vector3(0, 0, -2)
+		return super(part)
+
 
 ## Shorter waits, to try the script itself: pass `-- quick 1`, with the test's number.
 var _arguments := OS.get_cmdline_user_args()
 var _quick := "quick" in _arguments
-var _memory_wait := 0.5 if _quick else 10.0
 
-var _frames: Array[int] = []
-var _gpu: Array[float] = []
-var _last := 0
-## How long all the game's _process functions took in each frame, in microseconds.
-var _scripts: Array[int] = []
+var _frames: Array[Frame] = []
 var _began := 0
-## Godot's own TIME_PROCESS, which it sets once a second to the slowest frame of that second.
-var _godot_process: Array[float] = []
+var _draw_began := 0
+var _draw_ended := 0
+var _counts: Array[int] = []
 var _note := Label.new()
 var _choices := VBoxContainer.new()
 
 
 func _ready() -> void:
 	process_priority = -1000
-	var last := LastInFrame.new()
-	last.process_priority = 1000
-	last.reached.connect(func() -> void: _scripts.append(Time.get_ticks_usec() - _began))
-	add_child(last)
 	Engine.max_fps = 60
+	RenderingServer.frame_pre_draw.connect(func() -> void: _draw_began = Time.get_ticks_usec())
+	RenderingServer.frame_post_draw.connect(func() -> void: _draw_ended = Time.get_ticks_usec())
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+	_counts = _count()
 	var layer := CanvasLayer.new()
 	layer.layer = 100
 	add_child(layer)
@@ -64,304 +148,245 @@ func _ready() -> void:
 	_note.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_note.hide()
 	layer.add_child(_note)
-	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
-	if _quick:
+	if FileAccess.file_exists(OVERRIDE):
+		_run(PACING_TEST)
+	elif _quick:
 		_run(_arguments[-1].to_int() - 1)
+	else:
+		_say("ready, choose a test")
 
 
 func _process(_delta: float) -> void:
 	var now := Time.get_ticks_usec()
-	if _last > 0:
-		_frames.append(now - _last)
-		_gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()))
-	_last = now
+	var counts := _count()
+	if _began > 0:
+		var frame := Frame.new()
+		frame.length = now - _began
+		if _draw_began > _began:
+			frame.before_draw = _draw_began - _began
+			frame.draw = _draw_ended - _draw_began
+		frame.setup = RenderingServer.get_frame_setup_time_cpu()
+		frame.gpu = RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())
+		for i in counts.size():
+			frame.made.append(counts[i] - _counts[i])
+		_frames.append(frame)
+	_counts = counts
 	_began = now
-	_godot_process.append(Performance.get_monitor(Performance.TIME_PROCESS))
 
 
 func _run(test: int) -> void:
 	_choices.hide()
 	_note.show()
+	if test == PACING_TEST and not FileAccess.file_exists(OVERRIDE):
+		var settings := FileAccess.open(OVERRIDE, FileAccess.WRITE)
+		settings.store_string("[display]\n\nwindow/frame_pacing/android/swappy_mode=0\n")
+		settings.close()
+		_say("test 8 is set up. The game closes now: start it again WITHOUT clearing its data")
+		await _wait(1.0)
+		get_tree().quit()
+		return
 	_say("test %s" % TESTS[test])
-	_say("version %s, planet seed %s, run seed %d, %s, %s, %s renderer, screen %s at %.0f Hz, limit %d" % [
-		ProjectSettings.get_setting("application/config/version", "unknown"), SEED, RUN_SEED, OS.get_model_name(),
+	_say("version %s, planet seed %s, %s, %s, %s renderer, screen %s at %.0f Hz, limit %d, frame pacing mode %d" % [
+		ProjectSettings.get_setting("application/config/version", "unknown"), SEED, OS.get_model_name(),
 		RenderingServer.get_video_adapter_name(), RenderingServer.get_current_rendering_method(),
-		DisplayServer.window_get_size(), DisplayServer.screen_get_refresh_rate(), Engine.max_fps])
+		DisplayServer.window_get_size(), DisplayServer.screen_get_refresh_rate(), Engine.max_fps,
+		ProjectSettings.get_setting_with_override(SWAPPY)])
+	if test == PACING_TEST and int(ProjectSettings.get_setting_with_override(SWAPPY)) != 0:
+		_say("FAILED: the frame pacing mode was not changed, so this repeats test 7")
+	_say("kept from earlier starts: %s" % _kept())
 	await _wait(WARM_UP_SECONDS)
 	match test:
-		0: await _time_new_run(2.0, true, true)
-		1: await _time_new_run(10.0, true, false)
-		2: await _time_new_run(10.0, false, false)
-		3: await _time_globe()
-		4: await _time_new_run(10.0, false, false, false)
-		5: await _time_waves()
+		0: await _time_new_run(10.0, false)
+		1, 2: await _time_new_run(10.0, true)
+		3: await _time_new_run(1.0, true)
+		4: await _time_new_run(10.0, true, "nothing")
+		5: await _time_new_run(10.0, true, "drawn")
+		_: await _time_globe()
+	_say("kept now: %s" % _kept())
 	_say("done, test %d" % (test + 1))
-	if _quick:
-		get_tree().quit()
-	_note.text = "Finished. You can close the game."
+	if test == PACING_TEST:
+		DirAccess.remove_absolute(OVERRIDE)
+	# Closing normally lets Godot keep the pipelines it has made, which test 3 needs.
+	await _wait(1.0)
+	get_tree().quit()
 
 
-## The real game from its menu on, with the new look. The first second of the menu is told apart,
-## because it holds the menu's own start.
-func _time_new_run(menu_seconds: float, prepared: bool, whole_fall: bool, new_look := true) -> void:
-	Looks.land = prepared
+## The real game from its menu on. `rehearsal` is how the menu prepares the map: as the game does,
+## not at all ("nothing"), or with each thing also drawn ("drawn").
+func _time_new_run(menu_seconds: float, new_look: bool, rehearsal := "as the game does") -> void:
+	Looks.land = new_look
 	Looks.models = new_look
 	_forget()
 	var main: Main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
-	Looks.land = new_look
 	# They would change the frame rate and the resolution while this measures.
 	main.frame_saver.set_process(false)
 	main.map_sharpness.set_process(false)
 	Engine.max_fps = 60
-	_say("shaders prepared in the menu: %s" % main.get_children().any(func(part: Node) -> bool: return part is ShaderRehearsal))
-	await _wait(1.0)
-	_say("menu, first second: %s" % _smoothness())
-	_forget()
-	await _wait(menu_seconds - 1.0)
-	_say("menu, until %.0f s: %s" % [menu_seconds, _smoothness()])
-	_forget()
-	var start := Time.get_ticks_usec()
-	var scene: PackedScene = load(Main.SCREENS[&"region"])
-	var loaded := Time.get_ticks_usec()
-	main.show_screen(&"region", {"new": true})
-	_say("region screen: scene loaded in %.0f ms, then opened and run started in %.0f ms" % [
-			(loaded - start) / 1000.0, (Time.get_ticks_usec() - loaded) / 1000.0])
-	await _wait(5.0)
-	scene = null
-	_say("new run, %.0f s after the menu, first 5 s: %s" % [menu_seconds, _smoothness()])
-	await _memory("region screen, just opened")
-	if whole_fall:
-		await _time_fall(main.screen)
-	_say("the region screen stays for 20 s: read SurfaceFlinger now")
-	await _wait(1.0 if _quick else 20.0)
-	main.queue_free()
-	await _wait(1.0)
-
-
-## From the second warning, with metal and craters from the first fall, until salvage.
-func _time_fall(screen: RegionScreen) -> void:
-	var link: SimLink = screen.get_node("SimLink")
-	var problem := link.start(RUN_SEED)
-	if not problem.is_empty():
-		_say("FAILED: %s" % problem)
+	var preparing: ShaderRehearsal
+	for part in main.get_children():
+		if part is ShaderRehearsal:
+			preparing = part
+	if preparing == null:
+		_say("FAILED: the menu prepares nothing")
 		return
-	link.set_paused(true)
-	var warnings := 0
-	var was := ""
-	while warnings < 2:
-		link._report(link._sim.advance(1))
-		link.advanced.emit(link.step())
-		var now := link.snapshot()
-		if now.outcome != null:
-			_say("FAILED: the run ended before the second warning")
-			return
-		if now.phase == "warning" and was != "warning":
-			warnings += 1
-		was = now.phase
-		if link.step() % 50 == 0:
-			await get_tree().process_frame
-	await _wait(WARM_UP_SECONDS)
+	# It has prepared nothing yet, because it waits for some frames first.
+	if rehearsal != "as the game does":
+		main.remove_child(preparing)
+		preparing.free()
+		preparing = null
+	if rehearsal == "drawn":
+		preparing = DrawnRehearsal.new()
+		(preparing as DrawnRehearsal).keep_pictures = _quick
+		main.add_child(preparing)
+	await _wait(1.0)
+	_say_frames("menu, first second")
+	if menu_seconds > 1.0:
+		_forget()
+		await _wait(menu_seconds - 1.0)
+		_say_frames("menu, until %.0f s" % menu_seconds)
+	if preparing == null:
+		_say("prepared: nothing")
+	else:
+		var drawn := preparing as DrawnRehearsal
+		_say("prepared: %d things, %d still waiting, %s drawn" % [
+			preparing.find_children("*", "GeometryInstance3D", true, false).size(), preparing._waiting.size(),
+			drawn.drawn if drawn != null else "none"])
+		if _quick and drawn != null:
+			for i in drawn.pictures.size():
+				drawn.pictures[i].save_png("user://drawn_%d.png" % i)
+	_say("pipelines made so far, just before New run: %s" % _in_words(_count()))
 	_forget()
-	link.set_paused(false)
-	var end := Time.get_ticks_msec() + 120_000
-	while link.snapshot().phase in ["warning", "fall"] and link.snapshot().outcome == null and Time.get_ticks_msec() < end:
-		await get_tree().process_frame
-	await _wait(2.0)
-	_say("whole fall: until %s at step %d, %s, %d draw calls, %d triangles" % [link.snapshot().phase, link.step(), _smoothness(),
-		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
-		Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)])
-	await _memory("after the fall")
+	_open_region(main)
+	await RenderingServer.frame_post_draw
+	_say("new run, first drawn frame: drawn in %.0f ms, Godot's setup %.1f ms" % [
+		(Time.get_ticks_usec() - _draw_began) / 1000.0, RenderingServer.get_frame_setup_time_cpu()])
+	await _wait(5.0)
+	_say_frames("new run, %.0f s after the menu, first 5 s" % menu_seconds)
+	_say("pipelines made so far, 5 s into the run: %s" % _in_words(_count()))
+	if _quick:
+		get_viewport().get_texture().get_image().save_png("user://new_run.png")
+	main.queue_free()
+	await _wait(0.5)
+
+
+## What Main.show_screen does when New run is pressed, with a clock between its steps.
+func _open_region(main: Main) -> void:
+	var clock: Array[int] = [Time.get_ticks_usec()]
+	main.remove_child(main.screen)
+	main.screen.queue_free()
+	clock.append(Time.get_ticks_usec())
+	var scene: PackedScene = load(Main.SCREENS[&"region"])
+	clock.append(Time.get_ticks_usec())
+	main.screen = scene.instantiate()
+	clock.append(Time.get_ticks_usec())
+	main.screen.connect(&"screen_wanted", main.show_screen, CONNECT_DEFERRED)
+	main.screen.connect(&"settings_wanted", main.open_settings)
+	main.add_child(main.screen)
+	clock.append(Time.get_ticks_usec())
+	main.screen.call(&"open_with", {"new": true})
+	clock.append(Time.get_ticks_usec())
+	main._play_menu_music(false)
+	clock.append(Time.get_ticks_usec())
+	var steps: Array[String] = ["menu taken away", "scene loaded", "scene's parts made", "screen added", "run started", "music changed"]
+	var words: Array[String] = []
+	for i in steps.size():
+		words.append("%s in %.0f ms" % [steps[i], (clock[i + 1] - clock[i]) / 1000.0])
+	_say("new run, steps: %s" % ", ".join(words))
 
 
 func _time_globe() -> void:
+	_say("pipelines made so far, just before the globe: %s" % _in_words(_count()))
 	_forget()
+	var start := Time.get_ticks_usec()
 	var screen: GlobeScreen = load("res://scenes/globe/globe_screen.tscn").instantiate()
 	screen.planet_seed = SEED
 	screen.planet_size = 4
 	add_child(screen)
 	await screen._link.globe_ready
+	_say("globe ready after %.0f ms" % ((Time.get_ticks_usec() - start) / 1000.0))
 	await _wait(WARM_UP_SECONDS)
-	_say("globe, opening: %s" % _smoothness())
+	_say_frames("globe, opening")
 	_forget()
 	await _wait(5.0)
-	_say("globe, standing for 5 s before the first zoom: %s" % _smoothness())
-	var landed := [0]
-	screen._link.land_ready.connect(func(_land: Dictionary) -> void: landed[0] = Time.get_ticks_usec())
-	var regions: Array[int] = [0, 4, 6]
-	for i in regions.size():
-		screen.choose(regions[i])
-		await _wait(1.5)
-		_forget()
-		var start := Time.get_ticks_usec()
-		screen.open_region(regions[i])
-		while screen.mode != GlobeScreen.Mode.REGION:
-			await get_tree().process_frame
-		_say("zoom %d, to region %d: %.2f s, land after %.0f ms, %s" % [i + 1, regions[i],
-				(Time.get_ticks_usec() - start) / 1e6, (landed[0] - start) / 1000.0, _smoothness()])
-		await _wait(0.5)
-		screen.leave_region()
-		while screen.mode != GlobeScreen.Mode.GLOBE:
-			await get_tree().process_frame
+	_say_frames("globe, standing for 5 s")
 	screen.queue_free()
-	await _wait(1.0)
+	await _wait(0.5)
 
 
-## The new look, with the rules of data/timing_waves.json: 40 enemies that walk slower than in the
-## game and cannot be beaten, so that all of them walk for as long as this measures.
-func _time_waves() -> void:
-	OS.set_environment("SLAGFALL_WAVES", "1")
-	Looks.land = true
-	Looks.models = true
-	var screen: RegionScreen = load("res://scenes/region/region_screen.tscn").instantiate()
-	add_child(screen)
-	await get_tree().process_frame
-	var link: SimLink = screen.get_node("SimLink")
-	await _time_wave_stages(link)
-	# The same moment of the same run again.
-	await _to_salvage(link)
-	await _time_stage(link, "5, without enemies again")
-	_say("the region screen stays for 20 s: read SurfaceFlinger now")
-	await _wait(1.0 if _quick else 20.0)
-	screen.queue_free()
-	await _wait(1.0)
+func _count() -> Array[int]:
+	var counts: Array[int] = []
+	for counter: Performance.Monitor in COUNTERS.values():
+		counts.append(int(Performance.get_monitor(counter)))
+	return counts
 
 
-func _time_wave_stages(link: SimLink) -> void:
-	await _to_salvage(link)
-	await _time_stage(link, "1, without enemies")
-	await _forward(link, func(now: Dictionary) -> bool: return now.waves.here != null and now.waves.here.to_come == now.waves.here.count - 1)
-	_forget()
-	link.set_paused(false)
-	await _wait(5.0)
-	link.set_paused(true)
-	_say("waves, the first enemies appear, 5 s: %s" % _smoothness())
-	await _forward(link, func(now: Dictionary) -> bool: return now.waves.here != null and now.waves.here.to_come == 0)
-	await _time_stage(link, "2, 40 enemies walking")
-	await _time_stage(link, "3, the same 40 paused", true)
-	await _time_stage(link, "4, 40 walking again")
-	await _forward(link, func(now: Dictionary) -> bool: return now.phase == "fall")
-	_look_along(link, link.snapshot().waves.here.route, 4000.0)
-	await _wait(1.0)
-	if _quick:
-		get_viewport().get_texture().get_image().save_png("user://waves_6.png")
-	_forget()
-	link.set_paused(false)
-	var before := _state(link)
-	while link.snapshot().phase == "fall" and link.snapshot().outcome == null:
-		await get_tree().process_frame
-	link.set_paused(true)
-	_say("waves 6, 40 walking while slag falls: from %s to %s" % [before, _state(link)])
-	_say_smoothness("waves 6")
+func _in_words(counts: Array[int]) -> String:
+	var words: Array[String] = []
+	for i in counts.size():
+		if counts[i] != 0:
+			words.append("%s %d" % [COUNTERS.keys()[i], counts[i]])
+	return "none" if words.is_empty() else ", ".join(words)
 
 
-## Starts the run and goes to the salvage before the wave's calm, with the metal of three falls.
-func _to_salvage(link: SimLink) -> void:
-	var problem := link.start(RUN_SEED)
-	if not problem.is_empty():
-		_say("FAILED: %s" % problem)
-	link.set_paused(true)
-	await _forward(link, func(now: Dictionary) -> bool: return now.phase == "salvage" and now.fall == 3)
-	if link.snapshot().waves.coming != null:
-		_look_along(link, link.snapshot().waves.coming.route, 1800.0)
+## The shaders and pipelines that this device has kept on its storage.
+func _kept() -> String:
+	var words: Array[String] = []
+	for folder: String in ["user://vulkan", "user://shader_cache"]:
+		var sizes := _sizes(folder)
+		words.append("%s %d files, %.0f KB" % [folder.get_file(), sizes.size(), sizes.reduce(func(sum: int, size: int) -> int: return sum + size, 0) / 1024.0])
+	return "; ".join(words)
 
 
-## Moves the camera to the middle of where the 40 enemies are, this far along their way.
-func _look_along(link: SimLink, route: Array, way: float) -> void:
-	for corner in route.size() - 1:
-		var from := Vector2(route[corner].x, route[corner].y)
-		var to := Vector2(route[corner + 1].x, route[corner + 1].y)
-		if way <= from.distance_to(to):
-			var at := from.move_toward(to, way)
-			(link.get_parent().get_node("MapCamera") as MapCamera).go_to(Ground.to_world(at.x, at.y))
-			return
-		way -= from.distance_to(to)
-
-
-func _forward(link: SimLink, reached: Callable) -> void:
-	while not reached.call(link.snapshot()):
-		if link.snapshot().outcome != null:
-			_say("FAILED: the run ended at step %d" % link.step())
-			return
-		link._report(link._sim.advance(1))
-		link.advanced.emit(link.step())
-		if link.step() % 50 == 0:
-			await get_tree().process_frame
-
-
-func _time_stage(link: SimLink, what: String, paused := false) -> void:
-	link.set_paused(paused)
-	await _wait(2.0)
-	var before := _state(link)
-	_forget()
-	if _quick:
-		get_viewport().get_texture().get_image().save_png("user://waves_%s.png" % what.left(1))
-	await _wait(15.0)
-	_say("waves %s: from %s to %s" % [what, before, _state(link)])
-	_say_smoothness("waves " + what.left(1))
-	link.set_paused(true)
-
-
-func _state(link: SimLink) -> String:
-	var now := link.snapshot()
-	var walking: int = now.waves.enemies.filter(func(enemy: Dictionary) -> bool: return not enemy.at_pad).size()
-	return "%s %d, step %d, %d of %d enemies walking" % [now.phase, now.fall, link.step(), walking, now.waves.enemies.size()]
-
-
-func _say_smoothness(what: String) -> void:
-	_say("%s: %s, %d draw calls, %d triangles" % [what, _smoothness(),
-		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
-		Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)])
-	var scripts := _scripts.duplicate()
-	scripts.sort()
-	var godot := _godot_process.duplicate()
-	godot.sort()
-	_say("%s, scripts: all _process functions median %.2f ms, 99th percentile %.2f ms, slowest %.2f ms. Godot's TIME_PROCESS, the slowest of each second: median %.2f ms, slowest %.2f ms" % [what,
-		scripts[scripts.size() / 2] / 1000.0, scripts[scripts.size() * 99 / 100] / 1000.0, scripts[-1] / 1000.0,
-		godot[godot.size() / 2] * 1000.0, godot[-1] * 1000.0])
-
-
-## Waits after each line, so that the memory of the whole app can be read from outside too.
-func _memory(what: String) -> void:
-	_say("memory, %s: video %.1f MB, textures %.1f MB, buffers %.1f MB, Godot's own %.1f MB. Waiting %.0f s" % [what,
-		Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1e6,
-		Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1e6,
-		Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) / 1e6,
-		Performance.get_monitor(Performance.MEMORY_STATIC) / 1e6, _memory_wait])
-	await _wait(_memory_wait)
+func _sizes(folder: String) -> Array[int]:
+	var sizes: Array[int] = []
+	if not DirAccess.dir_exists_absolute(folder):
+		return sizes
+	for file in DirAccess.get_files_at(folder):
+		sizes.append(FileAccess.get_file_as_bytes(folder.path_join(file)).size())
+	for inner in DirAccess.get_directories_at(folder):
+		sizes.append_array(_sizes(folder.path_join(inner)))
+	return sizes
 
 
 func _forget() -> void:
 	_frames.clear()
-	_gpu.clear()
-	_scripts.clear()
-	_godot_process.clear()
 
 
-func _smoothness() -> String:
-	if _frames.is_empty():
-		return "no frames"
+func _say_frames(what: String) -> void:
 	var frames := _frames.duplicate()
-	frames.sort()
-	var gpu := _gpu.duplicate()
+	if frames.is_empty():
+		_say("%s: no frames" % what)
+		return
+	var lengths: Array[int] = []
+	var gpu: Array[float] = []
+	var made: Array[int] = [0, 0, 0, 0, 0]
+	for frame: Frame in frames:
+		lengths.append(frame.length)
+		gpu.append(frame.gpu)
+		for i in made.size():
+			made[i] += frame.made[i]
+	lengths.sort()
 	gpu.sort()
-	var late: Array[String] = []
+	var slow := lengths.filter(func(length: int) -> bool: return length > SLOW_USEC).size()
+	_say("%s: %d frames, median %.1f ms, 99th percentile %.1f ms, slowest %.1f ms, %d over 17 ms, %d over 33 ms, GPU median %.2f ms, GPU slowest %.2f ms, pipelines made: %s" % [
+		what, lengths.size(), lengths[lengths.size() / 2] / 1000.0, lengths[lengths.size() * 99 / 100] / 1000.0, lengths[-1] / 1000.0,
+		lengths.filter(func(length: int) -> bool: return length > 17_000).size(), slow, gpu[gpu.size() / 2], gpu[-1], _in_words(made)])
 	var at := 0
-	var late_count := 0
-	for length in _frames:
-		at += length
-		late_count += int(length > 33_000)
-		# Android cuts long lines.
-		if length > 33_000 and late.size() < 40:
-			late.append("%.1f ms at %.1f s" % [length / 1000.0, at / 1e6])
-	var over_17 := frames.filter(func(length: int) -> bool: return length > 17_000).size()
-	return "%d frames, median %.1f ms, 99th percentile %.1f ms, slowest %.1f ms, %d over 17 ms, %d over 33 ms [%s], GPU median %.2f ms, GPU slowest %.2f ms" % [
-		frames.size(), frames[frames.size() / 2] / 1000.0, frames[frames.size() * 99 / 100] / 1000.0,
-		frames[-1] / 1000.0, over_17, late_count, ", ".join(late), gpu[gpu.size() / 2], gpu[-1]]
+	var told := 0
+	for frame: Frame in frames:
+		at += frame.length
+		if frame.length > SLOW_USEC and told < SLOW_LINES:
+			told += 1
+			_say("  slow frame, ends at %.2f s: %.1f ms = %.1f before drawing + %.1f drawing + %.1f waiting. Godot's setup %.1f ms, pipelines made: %s" % [
+				at / 1e6, frame.length / 1000.0, frame.before_draw / 1000.0, frame.draw / 1000.0,
+				(frame.length - frame.before_draw - frame.draw) / 1000.0, frame.setup, _in_words(frame.made)])
+	if slow > told:
+		_say("  and %d more slow frames" % (slow - told))
 
 
 func _wait(seconds: float) -> void:
-	await get_tree().create_timer(seconds).timeout
+	await get_tree().create_timer(minf(seconds, 3.0) if _quick else seconds).timeout
 
 
 func _say(what: String) -> void:

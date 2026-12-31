@@ -9,17 +9,19 @@ use shipped::{content, shipped_rules};
 use slagfall_sim::{
     BeaconEvent, BeaconOrder, BeaconRules, BuildingEvent, BuildingKind, BuildingOrder,
     BuildingRules, ChainEvent, ChainOrder, ChainRules, ColdRules, Command, CrewSight, CrewView,
-    EnemyRules, Event, EventKind, FetchingEvent, FetchingOrder, FetchingRules, FogRules, Land,
-    MAP_SIZE, MachineEvent, MachineOrder, MachineRules, Order, Outcome, PeopleRules, Phase,
-    PowerEvent, PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder,
-    QuestionRules, RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, Rules,
-    ScoutingEvent, ScoutingRules, Sim, SiteRules, SiteView, Snapshot, StageEvent, StageOrder,
-    StageRules, TaskKind, WaveEvent, WaveRules, WeatherEvent, WeatherKind, WeatherRules,
+    DustRules, EnemyRules, Event, EventKind, FetchingEvent, FetchingOrder, FetchingRules,
+    FinishedReason, FogRules, Land, MAP_SIZE, MachineEvent, MachineOrder, MachineRules, Order,
+    Outcome, PeopleRules, Phase, PowerEvent, PowerRules, Price, ProvingReason, Question,
+    QuestionEvent, QuestionOrder, QuestionRules, RefusedReason, RegionWeather, RoadEvent,
+    RoadOrder, RoadRules, Rules, ScoutingEvent, ScoutingRules, Sim, SiteRules, SiteView, Snapshot,
+    StageEvent, StageOrder, StageRules, TaskKind, TruckEvent, TruckOrder, TruckRules, UpgradeEvent,
+    UpgradeOrder, UpgradeRules, WallEvent, WallOrder, WallRules, WallView, WaveEvent, WaveRules,
+    WeatherEvent, WeatherKind, WeatherRules,
 };
 
-const RUNS: u64 = 36;
+const RUNS: u64 = 48;
 /// More runs, with machine sites. They are apart so that they change nothing in the others.
-const RUNS_WITH_SITES: u64 = 8;
+const RUNS_WITH_SITES: u64 = 16;
 /// The same for waves of enemies. Half of them also have sites.
 const RUNS_WITH_WAVES: u64 = 8;
 
@@ -160,6 +162,17 @@ impl Random {
                     RoadOrder::RepairRoad { crew, x, y }
                 })
             }
+            _ if now.trucks.is_some() && self.one_in(5) => {
+                // Drawn only here, so that runs without trucks stay as they were.
+                let placed = now.trucks.iter().flat_map(|all| &all.placed);
+                let truck = self.id(placed.map(|truck| truck.id));
+                Order::Trucks(match self.between(0, 6) {
+                    0 => TruckOrder::BuildTruck {},
+                    1..=3 => TruckOrder::TakeTruck { crew, truck },
+                    4 => TruckOrder::LeaveTruck { crew },
+                    _ => TruckOrder::RepairTruck { crew, truck },
+                })
+            }
             _ if now.buildings.is_some() && self.one_in(4) => {
                 Order::Buildings(match self.between(0, 9) {
                     0..=4 => {
@@ -175,13 +188,22 @@ impl Random {
                     _ => BuildingOrder::RemoveBuilding { building },
                 })
             }
+            _ if now.upgrades.is_some() && self.one_in(4) => {
+                let parts = &now.upgrades.as_ref().unwrap().parts;
+                let part = self.between(0, parts.len() as i32) as usize;
+                let upgrade = parts.get(part).map_or("horn", |part| &part.upgrade);
+                Order::Upgrades(UpgradeOrder::FitUpgrade {
+                    upgrade: upgrade.to_owned(),
+                    id: if self.one_in(2) { crew } else { shield },
+                })
+            }
             _ if now.beacon.is_some() && self.one_in(6) => {
                 Order::Beacon(BeaconOrder::PlaceBeacon { x, y })
             }
             _ if now.chains.is_some() && self.one_in(4) => {
                 Order::Chains(match self.between(0, 9) {
-                    0..=5 => self.belt(now, (x, y)),
-                    6..=8 => ChainOrder::RepairBelt {
+                    0..=4 => self.belt(now, (x, y)),
+                    5..=8 => ChainOrder::RepairBelt {
                         crew,
                         // Few belts are cut, so without this hardly any would be mended.
                         belt: cut_belt.unwrap_or_else(|| self.id(belts.into_iter())),
@@ -190,6 +212,10 @@ impl Random {
                         belt: self.id(belts.into_iter()),
                     },
                 })
+            }
+            _ if now.walls.is_some() && self.one_in(6) => {
+                let side = self.between(0, 8) as u32;
+                Order::Walls(WallOrder::RaiseWall { crew, side })
             }
             0 => Order::MoveCrew { crew, x, y },
             1 => Order::ShelterCrew { crew },
@@ -233,7 +259,11 @@ fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32
             EventKind::Roads(
                 RoadEvent::RoadLaid { metal: paid, .. }
                 | RoadEvent::RoadRepaired { metal: paid, .. },
-            ) => metal -= paid,
+            )
+            | EventKind::Trucks(TruckEvent::TruckBuilt { metal: paid, .. }) => metal -= paid,
+            EventKind::Trucks(TruckEvent::TruckRepaired { .. }) => {
+                metal -= rules.crews.repair_metal_per_second;
+            }
             EventKind::Buildings(BuildingEvent::BuildingRemoved { metal: back, .. }) => {
                 metal += back;
             }
@@ -269,6 +299,14 @@ fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32
             EventKind::CrewRecovered {
                 rare_metal_paid, ..
             } => rare -= rare_metal_paid,
+            EventKind::Upgrades(UpgradeEvent::UpgradeFitted {
+                metal: price,
+                rare_metal,
+                ..
+            }) => {
+                metal -= price;
+                rare -= rare_metal;
+            }
             EventKind::ShieldPlaced { shield, .. }
                 if before.shields.iter().all(|other| other.id != shield) =>
             {
@@ -276,6 +314,11 @@ fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32
                 rare -= before.shield_rare_metal_cost;
             }
             EventKind::Beacon(BeaconEvent::BeaconPlaced { metal_paid, .. }) => metal -= metal_paid,
+            EventKind::Walls(WallEvent::WallRaised {
+                metal: used,
+                pile: None,
+                ..
+            }) => metal -= used,
             _ => {}
         }
     }
@@ -299,12 +342,21 @@ struct Reached {
     buildings_broken: u32,
     buildings_repaired: u32,
     buildings_removed: u32,
+    first_steps: u32,
+    second_steps: u32,
     brought_home: u32,
     put_down: u32,
     cheaper_treatments: u32,
     beacons_answered: u32,
     beacons_unanswered: u32,
     beacons_destroyed: u32,
+    walls_raised: u32,
+    walls_raised_from_slag: u32,
+    walls_held: u32,
+    walls_fallen: u32,
+    walls_crumbled: u32,
+    blasts_trapped: u32,
+    traps_avoided: u32,
     fogs: u32,
     downed_by_fog: u32,
     sites_broken_by_crews: u32,
@@ -312,6 +364,7 @@ struct Reached {
     sites_half_turned: u32,
     sites_turned: u32,
     cracked_and_gathered: u32,
+    dusted_and_cooled: u32,
     belts_laid: u32,
     belts_cut: u32,
     belts_mended: u32,
@@ -323,6 +376,12 @@ struct Reached {
     roads_laid: u32,
     roads_cut: u32,
     roads_repaired: u32,
+    trucks_built: u32,
+    trucks_taken: u32,
+    trucks_left: u32,
+    trucks_broken: u32,
+    trucks_repaired: u32,
+    walls_struck: u32,
     waves_beaten: u32,
     waves_left: u32,
     downed_by_enemies: u32,
@@ -371,6 +430,13 @@ fn easier(mut rules: Rules) -> Rules {
         steepest: 192,
         kinds: vec![kind("shed", 1, 1, 5, 0), kind("hall", 3, 2, 10, 2)],
     });
+    let text = content("upgrades").replacen("\"on\": false,", "", 1);
+    let mut upgrades: UpgradeRules = serde_json::from_str(&text).unwrap();
+    for part in &mut upgrades.parts {
+        part.metal /= 5;
+        part.rare_metal /= 5;
+    }
+    rules.upgrades = Some(upgrades);
     rules.fetching = Some(FetchingRules {
         fetched_treatment_cost: 20,
         carry_speed_percent: 50,
@@ -379,6 +445,19 @@ fn easier(mut rules: Rules) -> Rules {
         metal_cost: 5,
         reach: 1500,
         hold: 5,
+    });
+    rules.walls = Some(WallRules {
+        health: 60,
+        distance: 768,
+        damage_per_size: 15,
+        metal_per_second: 3,
+        health_per_metal: 3,
+        health_per_slag_metal: 6,
+        slag_reach: 2560,
+        trapped_sizes: 2,
+        traps_from_health: 21,
+        crumbles: 20,
+        tells_side: true,
     });
     rules.questions = questions();
     rules.people = Some(PeopleRules {
@@ -396,7 +475,7 @@ fn easier(mut rules: Rules) -> Rules {
         chance_percent: 80,
         regions: RegionWeather {
             flat: vec![WeatherKind::AcidFog, WeatherKind::ColdSnap],
-            canyon: vec![WeatherKind::ColdSnap, WeatherKind::AcidFog],
+            canyon: vec![WeatherKind::ColdSnap, WeatherKind::DustStorm],
             ..RegionWeather::default()
         },
         acid_fog: FogRules {
@@ -406,6 +485,9 @@ fn easier(mut rules: Rules) -> Rules {
         cold_snap: ColdRules {
             cools_times_faster: 2,
             gathered_times_faster: 2,
+        },
+        dust_storm: DustRules {
+            cooling_percent: 150,
         },
     });
     rules
@@ -453,6 +535,7 @@ fn with_waves(mut rules: Rules) -> Rules {
             reach: 1_500,
             pad_damage_per_second: 1,
             crew_damage_per_second: 10,
+            wall_damage_per_second: 10,
             damage_per_size: 50,
         },
     });
@@ -472,6 +555,7 @@ fn with_scouting(mut rules: Rules) -> Rules {
             megastructure: 3,
             caves: 3,
         },
+        building_sight: 2,
         goal_percent: 10,
     });
     rules.stages = Some(StageRules {
@@ -493,6 +577,11 @@ fn with_chains(mut rules: Rules) -> Rules {
     rules
 }
 
+/// The eight sides, or none while walls are off.
+fn walls(now: &Snapshot) -> &[WallView] {
+    now.walls.as_ref().map_or(&[], |walls| &walls.sides)
+}
+
 /// The shipped power, with a generator so cheap that some get built.
 fn with_power(mut rules: Rules) -> Rules {
     let shipped = shipped::content("power").replace("\"on\": false,", "");
@@ -503,7 +592,7 @@ fn with_power(mut rules: Rules) -> Rules {
     rules
 }
 
-/// Searching for ways takes most of the time of a run, so only some runs have roads.
+/// Searching for ways takes most of the time of a run, so only some runs have roads and trucks.
 fn with_roads(mut rules: Rules) -> Rules {
     rules.crews.walk_around = true;
     rules.roads = Some(RoadRules {
@@ -511,6 +600,14 @@ fn with_roads(mut rules: Rules) -> Rules {
         speed_percent: 250,
         cut_radius_per_size: 256,
         repair_metal_per_tile: 1,
+    });
+    rules.trucks = Some(TruckRules {
+        metal_cost: 5,
+        metal_cost_rise: 5,
+        road_speed_percent: 400,
+        open_speed_percent: 150,
+        health: 60,
+        damage_per_size: 30,
     });
     rules
 }
@@ -551,13 +648,36 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
         );
     }
     check_buildings(before, after, events, seed);
+    check_upgrades(before, after, events, seed);
     check_sites(before, after, events, seed);
     let prices = after.crews.iter().map(|crew| crew.treatment_cost);
     let prices = prices.map(|price| price.unwrap_or(after.treatment_cost));
     let cheapest = prices.min().unwrap();
     check_chains(before, after, events, seed);
+    for wall in walls(after) {
+        assert!(
+            wall.slag
+                .is_none_or(|slag| after.piles.iter().any(|pile| pile.id == slag)),
+            "seed {seed}, step {step}: a wall gives away slag nobody has found: {wall:?}"
+        );
+    }
+    for (was, is) in walls(before).iter().zip(walls(after)) {
+        let told = events.iter().any(|event| {
+            matches!(event.kind, EventKind::Walls(
+                WallEvent::WallRaised { side, .. }
+                | WallEvent::WallHeld { side, .. }
+                | WallEvent::WallFell { side, .. }
+                | WallEvent::WallStruck { side, .. }
+                | WallEvent::WallCrumbled { side, .. }) if side == is.side)
+        });
+        assert!(
+            told || was.health == is.health,
+            "seed {seed}, step {step}: a wall changed without an event: {is:?}"
+        );
+    }
     check_power(before, after, events, seed);
     check_roads(before, after, events, seed);
+    check_trucks(before, after, events, seed);
     let all_down = after.crews.iter().all(|crew| crew.health == 0);
     assert!(
         after.phase != Phase::Calm || !all_down || after.rare_metal >= cheapest,
@@ -619,6 +739,61 @@ fn check_roads(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64)
     );
 }
 
+/// The events alone say who drives, and a truck never moves by itself.
+fn check_trucks(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64) {
+    let (Some(was), Some(is)) = (&before.trucks, &after.trucks) else {
+        assert_eq!(before.trucks, after.trucks, "seed {seed}");
+        return;
+    };
+    let mut drivers: Vec<Option<u32>> = was.placed.iter().map(|truck| truck.driver).collect();
+    let mut health: Vec<u32> = was.placed.iter().map(|truck| truck.health).collect();
+    for event in events {
+        let EventKind::Trucks(event) = &event.kind else {
+            continue;
+        };
+        match *event {
+            TruckEvent::TruckBuilt { .. } => {
+                drivers.push(None);
+                health.push(is.placed[health.len()].max_health);
+            }
+            TruckEvent::TruckTaken { truck, crew, .. } => {
+                assert_eq!(drivers[truck as usize - 1].replace(crew), None);
+            }
+            TruckEvent::TruckLeft { truck, crew, .. } => {
+                assert_eq!(drivers[truck as usize - 1].take(), Some(crew));
+            }
+            TruckEvent::TruckDamaged { truck, damage, .. } => {
+                health[truck as usize - 1] -= damage;
+            }
+            TruckEvent::TruckRepaired {
+                truck, health: now, ..
+            } => health[truck as usize - 1] = now,
+            TruckEvent::TruckSaved { .. } => {}
+        }
+    }
+    assert!(
+        is.placed.iter().map(|truck| truck.driver).eq(drivers)
+            && is.placed.iter().map(|truck| truck.health).eq(health),
+        "seed {seed}: a truck changed without an event: {events:?}"
+    );
+    for (index, truck) in is.placed.iter().enumerate() {
+        match truck.driver {
+            Some(driver) => {
+                let driver = &after.crews[driver as usize - 1];
+                assert_eq!((truck.x, truck.y), (driver.x, driver.y), "seed {seed}");
+                assert!(driver.health > 0 && truck.health > 0, "seed {seed}");
+            }
+            None => {
+                let old = was.placed.get(index).filter(|old| old.driver.is_none());
+                assert!(
+                    old.is_none_or(|old| (old.x, old.y) == (truck.x, truck.y)),
+                    "seed {seed}: a truck moved without a driver"
+                );
+            }
+        }
+    }
+}
+
 /// Buildings come, go and lose health only with an event, and never share a tile.
 fn check_buildings(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64) {
     let (Some(before), Some(after)) = (&before.buildings, &after.buildings) else {
@@ -662,6 +837,42 @@ fn check_buildings(before: &Snapshot, after: &Snapshot, events: &[Event], seed: 
     }
 }
 
+/// What is fitted changes only with an event, and only one step at a time.
+fn check_upgrades(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64) {
+    let (Some(before), Some(after)) = (&before.upgrades, &after.upgrades) else {
+        assert_eq!(before.upgrades, after.upgrades, "seed {seed}");
+        return;
+    };
+    let mut expected = before.fitted.clone();
+    for event in events {
+        if let EventKind::Upgrades(UpgradeEvent::UpgradeFitted {
+            upgrade, on, id, ..
+        }) = &event.kind
+        {
+            let part = after.parts.iter().find(|part| part.upgrade == *upgrade);
+            let needs = &part.unwrap().needs;
+            match expected
+                .iter_mut()
+                .find(|one| (one.on, one.id) == (*on, *id))
+            {
+                Some(one) => {
+                    let was = after.parts.iter().find(|part| part.upgrade == one.upgrade);
+                    assert!(
+                        needs.as_ref() == Some(&one.upgrade) || was.unwrap().needs == *needs,
+                        "seed {seed}: {event:?} after {one:?}"
+                    );
+                    one.upgrade.clone_from(upgrade);
+                }
+                None => {
+                    assert_eq!(*needs, None, "seed {seed}: skipped a step: {event:?}");
+                    expected.push(after.fitted.last().unwrap().clone());
+                }
+            }
+        }
+    }
+    assert_eq!(expected, after.fitted, "seed {seed}");
+}
+
 /// Sites are found, lose health and change sides only with an event, and never go away.
 fn check_sites(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64) {
     let (Some(before), Some(after)) = (&before.sites, &after.sites) else {
@@ -693,7 +904,7 @@ fn check_sites(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64)
 /// What is still to come down in this fall.
 struct Falling {
     /// The forecast size of each piece, by its zone.
-    waiting: BTreeMap<u32, u32>,
+    waiting: BTreeMap<u32, (u32, u32)>,
     /// How much heavier the forecast was than what has come down, or `None` once some came down
     /// that was never shown.
     left: Option<i64>,
@@ -776,24 +987,39 @@ fn check_fall(falling: &mut Falling, events: &[Event], seed: u64) {
     for event in events {
         match &event.kind {
             EventKind::ZoneForecast(zone) => {
-                waiting.insert(zone.zone, zone.likely_size);
+                if zone.size_unknown {
+                    waiting.insert(zone.zone, (zone.likely_size, zone.likely_size - 1));
+                    *left = None;
+                    continue;
+                }
+                waiting.insert(zone.zone, (zone.likely_size, 1));
                 *left = left.map(|left| left + i64::from(zone.likely_size));
             }
             // They come down as one, and each may still be one size away from the forecast.
             EventKind::Beacon(BeaconEvent::BeaconAnswered {
                 zone, zones, size, ..
             }) => {
-                let likely: Option<u32> = zones.iter().map(|zone| waiting.remove(zone)).sum();
-                assert!(
-                    likely.is_some_and(|likely| likely.abs_diff(*size) <= zones.len() as u32),
-                    "seed {seed}: {event:?}"
-                );
-                waiting.insert(*zone, *size);
+                let (mut likely, mut off_by) = (0, 0);
+                for zone in zones {
+                    let (one, by) = waiting.remove(zone).unwrap();
+                    (likely, off_by) = (likely + one, off_by + by);
+                }
+                assert!(likely.abs_diff(*size) <= off_by, "seed {seed}: {event:?}");
+                waiting.insert(*zone, (*size, 1));
             }
             EventKind::SlagLanded { zone, size, .. } | EventKind::ShieldHeld { zone, size, .. } => {
                 let likely = waiting.remove(zone);
+                // The one way in which slag that was never shown is seen as it lands.
+                let hits_an_enemy = events.iter().any(|event| {
+                    matches!(&event.kind, EventKind::Waves(WaveEvent::EnemyHurt { zone: Some(id), .. }
+                        | WaveEvent::EnemyWrecked { zone: Some(id), .. }) if id == zone)
+                });
+                if likely.is_none() && hits_an_enemy {
+                    *left = None;
+                    continue;
+                }
                 assert!(
-                    likely.is_some_and(|likely| likely.abs_diff(*size) <= 1),
+                    likely.is_some_and(|(likely, off_by)| likely.abs_diff(*size) <= off_by),
                     "seed {seed}: not as forecast: {event:?}"
                 );
                 *left = left.map(|left| left - i64::from(*size));
@@ -860,6 +1086,14 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 RoadEvent::RoadCut { .. } => reached.roads_cut += 1,
                 RoadEvent::RoadRepaired { .. } => reached.roads_repaired += 1,
             },
+            EventKind::Trucks(ref event) => match event {
+                TruckEvent::TruckBuilt { .. } => reached.trucks_built += 1,
+                TruckEvent::TruckTaken { .. } => reached.trucks_taken += 1,
+                TruckEvent::TruckLeft { .. } => reached.trucks_left += 1,
+                TruckEvent::TruckDamaged { health: 0, .. } => reached.trucks_broken += 1,
+                TruckEvent::TruckRepaired { .. } => reached.trucks_repaired += 1,
+                _ => {}
+            },
             EventKind::ShieldTookBlast { .. } => reached.blasts_taken += 1,
             EventKind::Scouting(ScoutingEvent::SlagLandedUnseen { .. }) => {
                 reached.landed_unseen += 1;
@@ -879,6 +1113,10 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 BuildingEvent::BuildingRemoved { .. } => reached.buildings_removed += 1,
                 _ => {}
             },
+            EventKind::Upgrades(UpgradeEvent::UpgradeFitted { rare_metal: 0, .. }) => {
+                reached.first_steps += 1;
+            }
+            EventKind::Upgrades(_) => reached.second_steps += 1,
             EventKind::Fetching(FetchingEvent::CrewBroughtHome { .. }) => reached.brought_home += 1,
             EventKind::Fetching(FetchingEvent::CrewPutDown { .. }) => reached.put_down += 1,
             EventKind::Beacon(ref event) => match event {
@@ -887,6 +1125,20 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 BeaconEvent::BeaconUnanswered { .. } => reached.beacons_unanswered += 1,
                 BeaconEvent::BeaconDestroyed { .. } => reached.beacons_destroyed += 1,
             },
+            EventKind::Walls(ref event) => match event {
+                WallEvent::FallLeans { .. } => {}
+                WallEvent::WallRaised { pile: None, .. } => reached.walls_raised += 1,
+                WallEvent::WallRaised { .. } => reached.walls_raised_from_slag += 1,
+                WallEvent::WallHeld { .. } => reached.walls_held += 1,
+                WallEvent::WallFell { .. } => reached.walls_fallen += 1,
+                WallEvent::WallStruck { .. } => reached.walls_struck += 1,
+                WallEvent::WallCrumbled { .. } => reached.walls_crumbled += 1,
+                WallEvent::BlastTrapped { .. } => reached.blasts_trapped += 1,
+            },
+            EventKind::CrewFinished {
+                reason: FinishedReason::WouldTrap,
+                ..
+            } => reached.traps_avoided += 1,
             EventKind::Weather(WeatherEvent::WeatherStarted { .. }) => reached.fogs += 1,
             EventKind::Weather(WeatherEvent::FogHurtCrew { health: 0, .. }) => {
                 reached.downed_by_fog += 1;
@@ -1029,6 +1281,14 @@ fn play(seed: u64, reached: &mut Reached) {
                 })
             })
             .count() as u32;
+        let dusted = after.piles.iter().filter(|pile| pile.dusted);
+        reached.dusted_and_cooled += dusted
+            .filter(|pile| {
+                events.iter().any(|event| {
+                    matches!(event.kind, EventKind::SlagCooled { pile: id, .. } if id == pile.id)
+                })
+            })
+            .count() as u32;
         before = after;
     }
     let pad = before.chains.iter().flat_map(|all| &all.pad);
@@ -1069,12 +1329,21 @@ fn random_orders_never_break_a_run() {
             && reached.buildings_broken > 0
             && reached.buildings_repaired > 0
             && reached.buildings_removed > 0
+            && reached.first_steps > 0
+            && reached.second_steps > 0
             && reached.brought_home > 0
             && reached.put_down > 0
             && reached.cheaper_treatments > 0
             && reached.beacons_answered > 0
             && reached.beacons_unanswered > 0
             && reached.beacons_destroyed > 0
+            && reached.walls_raised > 0
+            && reached.walls_raised_from_slag > 0
+            && reached.walls_held > 0
+            && reached.walls_fallen > 0
+            && reached.walls_crumbled > 0
+            && reached.blasts_trapped > 0
+            && reached.traps_avoided > 0
             && reached.fogs > 0
             && reached.downed_by_fog > 0
             && reached.sites_broken_by_crews > 0
@@ -1082,6 +1351,7 @@ fn random_orders_never_break_a_run() {
             && reached.sites_half_turned > 0
             && reached.sites_turned > 0
             && reached.cracked_and_gathered > 0
+            && reached.dusted_and_cooled > 0
             && reached.belts_laid > 0
             && reached.belts_cut > 0
             && reached.belts_mended > 0
@@ -1093,6 +1363,12 @@ fn random_orders_never_break_a_run() {
             && reached.roads_laid > 0
             && reached.roads_cut > 0
             && reached.roads_repaired > 0
+            && reached.trucks_built > 0
+            && reached.trucks_taken > 0
+            && reached.trucks_left > 0
+            && reached.trucks_broken > 0
+            && reached.trucks_repaired > 0
+            && reached.walls_struck > 0
             && reached.waves_beaten > 0
             && reached.waves_left > 0
             && reached.downed_by_enemies > 0

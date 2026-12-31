@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 pub enum WeatherKind {
     AcidFog,
     ColdSnap,
+    DustStorm,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -62,5 +63,9 @@ pub enum WeatherEffect {
     ColdSnap {
         cools_times_faster: u32,
         gathered_times_faster: u32,
+    },
+    /// Hides how large the slag is. What lands in it stays hot for longer, as long as it lies there.
+    DustStorm {
+        cooling_percent: u32,
     },
 }

@@ -1,0 +1,111 @@
+//! The numbers in `game/data/upgrades.json`.
+
+use serde::{Deserialize, Serialize};
+
+use crate::rules::{MOST, in_range};
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UpgradeRules {
+    /// Every part that can be fitted, to anything.
+    pub parts: Vec<Upgrade>,
+}
+
+/// What a crew or a shield can be given. The first step is one plain improvement, and the second
+/// a choice between parts that need it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Upgrade {
+    /// What orders and the snapshot call it, such as `wide_dome`. Players never see it.
+    pub name: String,
+    /// The first step that this one is built on. Left out for a first step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub needs: Option<String>,
+    pub metal: u32,
+    pub rare_metal: u32,
+    pub changes: Changes,
+}
+
+/// What it fits, and what it does there. Each number is a share of the usual one, in percent. A
+/// second step replaces the numbers of the first instead of adding to them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum Changes {
+    Crew {
+        speed_percent: i32,
+        damage_percent: u32,
+        /// How fast it gathers from slag that is still hot. Left out where nothing changes.
+        #[serde(default = "usual", skip_serializing_if = "is_usual")]
+        hot_gather_percent: u32,
+    },
+    Shield {
+        radius_percent: i32,
+        damage_percent: u32,
+    },
+}
+
+fn usual() -> u32 {
+    100
+}
+
+fn is_usual(percent: &u32) -> bool {
+    *percent == usual()
+}
+
+impl UpgradeRules {
+    pub(crate) fn check(&self) -> Result<(), String> {
+        in_range("the number of parts", self.parts.len(), 0, 100)?;
+        for (index, part) in self.parts.iter().enumerate() {
+            part.check()
+                .map_err(|why| format!("{}: {why}", part.name))?;
+            if self.parts[..index]
+                .iter()
+                .any(|other| other.name == part.name)
+            {
+                return Err(format!("the part {} is given twice", part.name));
+            }
+            if let Some(needs) = &part.needs {
+                let first = self.parts[..index].iter().find(|other| {
+                    other.name == *needs
+                        && other.needs.is_none()
+                        && other.changes.on() == part.changes.on()
+                });
+                if first.is_none() {
+                    let name = &part.name;
+                    return Err(format!(
+                        "{name} needs {needs}, which must be a first step for the same thing, given before it"
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Upgrade {
+    fn check(&self) -> Result<(), String> {
+        let plain = |letter: char| letter.is_ascii_lowercase() || letter == '_';
+        if self.name.is_empty() || !self.name.chars().all(plain) {
+            return Err("the name of a part must be small letters and _".into());
+        }
+        in_range("metal", self.metal, 0, MOST)?;
+        in_range("rare_metal", self.rare_metal, 0, MOST)?;
+        let (reach, damage) = match self.changes {
+            Changes::Crew {
+                speed_percent,
+                damage_percent,
+                hot_gather_percent,
+            } => {
+                // Never less, or a crew that gathers 1 a second would gather nothing.
+                in_range("hot_gather_percent", hot_gather_percent, usual(), 1000)?;
+                (("speed_percent", speed_percent), damage_percent)
+            }
+            Changes::Shield {
+                radius_percent,
+                damage_percent,
+            } => (("radius_percent", radius_percent), damage_percent),
+        };
+        in_range(reach.0, reach.1, 1, 1000)?;
+        in_range("damage_percent", damage, 0, 1000)
+    }
+}

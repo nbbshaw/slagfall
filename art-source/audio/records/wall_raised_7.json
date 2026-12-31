@@ -1,0 +1,32 @@
+{
+  "file": "wall_raised_7.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "model_licence": "Stability AI Community License",
+  "lead_in_removed_seconds": 0.205,
+  "layers": [
+    {
+      "take": "wall_raised_s7_3",
+      "seconds": [
+        0.65,
+        2.4
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": 0,
+      "speed": 1,
+      "filters": "",
+      "description": "TrackType: SFX, A shovel of gravel is dropped on a stone pile, short and crunchy, realistic movie sound effect, clean, high quality",
+      "seed": 44083,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 3
+      }
+    }
+  ]
+}
