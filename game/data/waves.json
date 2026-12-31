@@ -3,16 +3,16 @@
   "first_fall": 3,
   "falls_between": 1,
   "through_a_fall_every": 2,
-  "first_count": 4,
-  "extra_count": 2,
-  "last_stand_extra": 4,
+  "first_count": 3,
+  "extra_count": 1,
+  "last_stand_extra": 1,
   "most_enemies": 40,
   "sets_off_after_seconds": 10,
   "gap_seconds": 2,
   "reaches_pad_at_fall_percent": 50,
   "rest_seconds": 20,
   "longest_wait_seconds": 60,
-  "crew_hits_for_per_second": 3,
+  "crew_hits_for_per_second": 20,
   "marcher": {
     "health": 100,
     "speed_per_second": 288,
@@ -21,6 +21,6 @@
     "crew_damage_per_second": 5,
     "wall_damage_per_second": 1,
     "building_damage_per_second": 5,
-    "damage_per_size": 50
+    "damage_per_size": 100
   }
 }

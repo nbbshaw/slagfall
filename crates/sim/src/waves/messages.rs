@@ -154,7 +154,7 @@ pub struct WaveView {
     pub count: u32,
     /// How many have not appeared yet.
     pub to_come: u32,
-    /// The way they walk, from the edge of the map to the pad, in straight lines.
+    /// The way they walk, from the edge of the map or the factory to the pad, in straight lines.
     pub route: Vec<Corner>,
 }
 

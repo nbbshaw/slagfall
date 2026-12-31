@@ -18,7 +18,8 @@ var label := MapLabel.new("", HEIGHT + 2.0)
 var _size := Vector2.ZERO
 var _block: MeshInstance3D
 var _base: MeshInstance3D
-var _cross := Node3D.new()
+## Only a planned one has it.
+var _cross: Node3D
 
 
 ## Takes a building from the snapshot, or the answer to `building_spot`.
@@ -92,6 +93,7 @@ func _box(height: float, gap: float) -> BoxMesh:
 
 
 func _add_cross() -> void:
+	_cross = Node3D.new()
 	for side: float in [-1.0, 1.0]:
 		var bar := BoxMesh.new()
 		bar.size = Vector3(_size.length() * 0.9, 0.3, 0.8)

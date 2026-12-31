@@ -28,7 +28,7 @@ use crate::{Corner, EventKind, Outcome, Phase, STEPS_PER_SECOND, UNITS_PER_TILE}
 pub(crate) const VERSION: u32 = 4;
 
 /// The shortest and the longest way that a wave takes. If the land has none that short, it may
-/// be longer, but never shorter. A factory nearer than the shortest sends no waves.
+/// be longer, but never shorter. No factory is nearer than the shortest either: the planet sees to that.
 const NEAR: u32 = 16 * UNITS_PER_TILE as u32;
 const FAR: u32 = 56 * UNITS_PER_TILE as u32;
 
@@ -269,11 +269,11 @@ impl Sim {
                 self.forecast_wave(fall);
             }
         }
-        let some_to_come = (fall..=self.last_fall()).any(|fall| {
+        let fewer_come = (fall..=self.last_fall()).any(|fall| {
             let plan = self.wave_in(fall);
-            plan.is_some_and(|plan| !plan.has_started(&self.clock))
+            plan.is_some_and(|plan| !plan.has_started(&self.clock) && plan.count < plan.full_count)
         });
-        if !found && some_to_come {
+        if !found && fewer_come {
             self.tell_of_wave(WaveEvent::WavesWeakened);
         }
     }
@@ -299,13 +299,8 @@ impl Sim {
         };
         let pad = self.pad.at;
         waves.routes = routes(self.seed, falls, has_wave, ways, pad);
-        let far_enough = |at: &Point| {
-            let way = ways.map_to(tile_of(pad)).distance(tile_of(*at));
-            way.is_some_and(|way| way >= NEAR)
-        };
         let route = |at: Point| Some([vec![at], ways.route(at, pad)?].concat());
-        let route = factory.filter(far_enough).and_then(route);
-        waves.factory_route = route.unwrap_or_default();
+        waves.factory_route = factory.and_then(route).unwrap_or_default();
     }
 
     /// What there is to say and to start as a phase begins.
@@ -606,6 +601,7 @@ impl Sim {
             let down = crew.health == 0;
             self.tell_of_wave(event);
             if down {
+                self.drop_load(id as usize - 1);
                 self.put_down(id, task);
                 self.get_out(id);
             }
@@ -906,8 +902,9 @@ impl Sim {
         let Some(wave) = &waves.here else {
             return ensure(waves.enemies.is_empty(), "enemies without a wave");
         };
-        let plan = self.plan(wave.fall, wave.last_stand);
-        let Some(plan) = plan else {
+        let has_come = (1..=self.clock.fall).contains(&wave.fall);
+        let plan = has_come.then(|| self.plan(wave.fall, wave.last_stand));
+        let Some(plan) = plan.flatten() else {
             return ensure(false, "a wave that this run does not have");
         };
         let clock = &self.clock;
