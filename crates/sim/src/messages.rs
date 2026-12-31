@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 use crate::beacon::{BeaconEvent, BeaconOrder, BeaconView};
 use crate::buildings::{BuildingEvent, BuildingOrder, BuildingsView};
 use crate::chains::{ChainEvent, ChainOrder, ChainsView};
+use crate::fetching::{FetchingEvent, FetchingOrder};
+use crate::machines::{MachineEvent, MachineOrder, SiteView};
 use crate::people::{PeopleEvent, PersonView};
 use crate::questions::{QuestionEvent, QuestionOrder, QuestionsView};
 use crate::roads::{RoadEvent, RoadOrder, RoadsView};
@@ -59,6 +61,10 @@ pub enum Order {
     Buildings(BuildingOrder),
     #[serde(untagged)]
     Upgrades(UpgradeOrder),
+    #[serde(untagged)]
+    Fetching(FetchingOrder),
+    #[serde(untagged)]
+    Machines(MachineOrder),
     #[serde(untagged)]
     Beacon(BeaconOrder),
     #[serde(untagged)]
@@ -251,9 +257,13 @@ pub enum EventKind {
     #[serde(untagged)]
     Buildings(BuildingEvent),
     #[serde(untagged)]
+    Machines(MachineEvent),
+    #[serde(untagged)]
     People(PeopleEvent),
     #[serde(untagged)]
     Upgrades(UpgradeEvent),
+    #[serde(untagged)]
+    Fetching(FetchingEvent),
     #[serde(untagged)]
     Beacon(BeaconEvent),
     #[serde(untagged)]
@@ -294,8 +304,20 @@ pub enum FinishedReason {
     Repaired,
     NoMetal,
     BuildingRemoved,
+    /// The crew it went to fetch is up again.
+    NobodyToFetch,
+    /// It carried another crew to the pad.
+    BroughtHome,
     BeltRemoved,
     NoWayThere,
+    /// The crew broke a site, or finished a visit to turn one.
+    WorkDone,
+    /// Something else broke the site, or turned it, before the crew was done.
+    SiteEnded,
+    /// Another crew finished the visit for this fall.
+    TurnedThisFall,
+    /// The machines came out before the crew was done.
+    SiteGuarded,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -331,6 +353,8 @@ pub enum RefusedReason {
     AlreadyFitted,
     NeedsFirstStep,
     NotAtPad,
+    AlreadyHome,
+    AlreadyFetched,
     /// Slag is falling already, or calm has not come yet.
     TooLate,
     /// The feature is off in this run.
@@ -342,6 +366,13 @@ pub enum RefusedReason {
     /// Belts are not laid during a fall or the salvage.
     NotNow,
     NoWayThere,
+    NoSuchSite,
+    /// It is broken or turned already.
+    SiteEnded,
+    /// The second visit to turn a site must wait for the next fall.
+    TurnedThisFall,
+    /// A site cannot be turned while its machines are out.
+    SiteGuarded,
     NoSuchQuestion,
     NoSuchAnswer,
     NoSuchRoad,
@@ -368,6 +399,10 @@ pub enum TaskKind {
     RepairPad,
     RepairShield,
     RepairBuilding,
+    Fetch,
+    Carry,
+    BreakSite,
+    TurnSite,
     RepairBelt,
     RepairRoad,
 }
@@ -419,6 +454,9 @@ pub struct Snapshot {
     /// `None` while buildings are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub buildings: Option<BuildingsView>,
+    /// `None` while machine sites are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sites: Option<Vec<SiteView>>,
     /// `None` while people are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub people: Option<Vec<PersonView>>,
@@ -489,6 +527,12 @@ pub struct CrewView {
     pub can_be_treated: bool,
     pub health: u32,
     pub max_health: u32,
+    /// The crew is down, and was brought home to the pad. `None` while fetching is off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub home: Option<bool>,
+    /// What treating this crew costs. `None` while fetching is off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub treatment_cost: Option<u32>,
 }
 
 /// Where a crew turns, or stops.
@@ -524,4 +568,8 @@ pub struct PileView {
     pub cools_at_step: Option<u32>,
     /// What will be left at that drop if nobody gathers any before then.
     pub rare_metal_after_cooling: u32,
+    /// Whether it landed in a cold snap, which changed how fast it cools and is gathered. Left
+    /// out for all other piles.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cracked: bool,
 }

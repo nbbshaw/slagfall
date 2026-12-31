@@ -17,11 +17,13 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `salvage/` | Metal on the ground, cooling and gathering |
 | `scouting/` | Which ground has been seen, and what stays hidden on the rest. Code that puts something on the map asks `is_seen` before it tells the player |
 | `buildings/` | Buildings on the grid. A kind that only stands there is just an entry in `buildings.json`. One that does something adds an optional field for that to `BuildingKind` |
+| `machines/` | Sites with machines left from before, and what crews and slag do to them. What breaks a site does not ask what kind it is |
 | `people/` | The named people in each crew, and what they remember. Their words are in `game/text/people.csv`, and `people.json` says how long each list is |
 | `paths/` | Which steps the land allows, and the shortest way over it. Belts use it, and crews when `walk_around` is true in `crews.json` |
 | `production/` | What buildings make and belts carry, worked out from change to change. `chains/` uses it |
 | `chains/` | Goods, drills, workshops, and the belts between them. New goods, drills and workshops are just entries in `chains.json` |
-| `questions/` | Questions the player answers during calm: the house vote on a rule, and the audit, a bet |
+| `questions/` | Questions the player answers during calm. The audit, a bet, is the only one so far |
+| `fetching/` | Bringing home a crew that is down, and what that saves |
 | `upgrades/` | One improvement and then a choice of two parts, for a crew or a shield. Rules that depend on a number a part can change ask here for it, such as `shield_radius(id)` |
 | `beacon/` | The slag beacon, off for now: calling slag to another place |
 | `weather/` | Which falls have weather, and what it does. Off for now |

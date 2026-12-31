@@ -15,6 +15,8 @@ use crate::chains::ChainRules;
 use crate::clock::PhaseRules;
 use crate::crews::CrewRules;
 use crate::falls::FallRules;
+use crate::fetching::FetchingRules;
+use crate::machines::MachineRules;
 use crate::pad::PadRules;
 use crate::people::PeopleRules;
 use crate::questions::QuestionRules;
@@ -40,9 +42,13 @@ pub struct Rules {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub buildings: Option<BuildingRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machines: Option<MachineRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub people: Option<PeopleRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub upgrades: Option<UpgradeRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fetching: Option<FetchingRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beacon: Option<BeaconRules>,
     /// Off if left out.
@@ -62,7 +68,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 15] = [
+    pub const FILES: [&str; 17] = [
         "phases",
         "falls",
         "pad",
@@ -71,8 +77,10 @@ impl Rules {
         "salvage",
         "scouting",
         "buildings",
+        "machines",
         "people",
         "upgrades",
+        "fetching",
         "beacon",
         "weather",
         "chains",
@@ -93,8 +101,10 @@ impl Rules {
             salvage: from_file("salvage", &read)?,
             scouting: from_file("scouting", &read)?,
             buildings: from_file("buildings", &read)?,
+            machines: from_file("machines", &read)?,
             people: from_file("people", &read)?,
             upgrades: from_file("upgrades", &read)?,
+            fetching: from_file("fetching", &read)?,
             beacon: from_file("beacon", &read)?,
             weather: from_file("weather", &read)?,
             chains: from_file("chains", &read)?,
@@ -122,12 +132,20 @@ impl Rules {
                 self.buildings.as_ref().map_or(Ok(()), BuildingRules::check),
             ),
             (
+                "machines",
+                self.machines.as_ref().map_or(Ok(()), MachineRules::check),
+            ),
+            (
                 "people",
                 self.people.as_ref().map_or(Ok(()), PeopleRules::check),
             ),
             (
                 "upgrades",
                 self.upgrades.as_ref().map_or(Ok(()), UpgradeRules::check),
+            ),
+            (
+                "fetching",
+                self.fetching.as_ref().map_or(Ok(()), FetchingRules::check),
             ),
             (
                 "beacon",

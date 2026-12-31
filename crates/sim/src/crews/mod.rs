@@ -27,12 +27,36 @@ pub(crate) enum Task {
     Idle,
     Move,
     Shelter,
-    Gather { pile: u32 },
+    Gather {
+        pile: u32,
+    },
     RepairPad,
-    RepairShield { shield: u32 },
-    RepairBuilding { building: u32 },
-    RepairBelt { belt: u32 },
-    RepairRoad { tile: usize },
+    RepairShield {
+        shield: u32,
+    },
+    RepairBuilding {
+        building: u32,
+    },
+    /// On the way to a crew that is down.
+    Fetch {
+        crew: u32,
+    },
+    /// Bringing that crew home.
+    Carry {
+        crew: u32,
+    },
+    RepairBelt {
+        belt: u32,
+    },
+    RepairRoad {
+        tile: usize,
+    },
+    BreakSite {
+        site: u32,
+    },
+    TurnSite {
+        site: u32,
+    },
 }
 
 /// The position is worked out from where the crew set off, so rounding never adds up.
@@ -133,6 +157,10 @@ impl Task {
             Self::RepairPad => TaskKind::RepairPad,
             Self::RepairShield { .. } => TaskKind::RepairShield,
             Self::RepairBuilding { .. } => TaskKind::RepairBuilding,
+            Self::Fetch { .. } => TaskKind::Fetch,
+            Self::Carry { .. } => TaskKind::Carry,
+            Self::BreakSite { .. } => TaskKind::BreakSite,
+            Self::TurnSite { .. } => TaskKind::TurnSite,
             Self::RepairBelt { .. } => TaskKind::RepairBelt,
             Self::RepairRoad { .. } => TaskKind::RepairRoad,
         }
@@ -152,6 +180,7 @@ impl Sim {
         if crew.health == 0 {
             return Err(RefusedReason::CrewDown);
         }
+        let before = crew.task;
         // The same order again must not restart the walk or the work.
         let is_new = crew.task != task || crew.target != target;
         if is_new && !self.send_crew(index, task, target) {
@@ -164,6 +193,9 @@ impl Sim {
             x,
             y,
         });
+        if before != task {
+            self.put_down(id, before);
+        }
         if let Some(crew) = self.crews.iter().find(|crew| crew.id == id)
             && crew.arrived_on_step.is_some()
         {
@@ -231,7 +263,8 @@ impl Sim {
 
     pub(crate) fn move_crews(&mut self) {
         for index in 0..self.crews.len() {
-            let speed = i64::from(self.crew_speed(self.crews[index].id));
+            let Crew { id, task, .. } = self.crews[index];
+            let speed = self.walking_speed(id, task);
             let crew = &mut self.crews[index];
             if crew.arrived_on_step.is_none() {
                 let travelled = crew.travelled(speed, self.clock.step);
@@ -280,6 +313,11 @@ impl Sim {
                 continue;
             }
             let arrived = crew.arrived_on_step;
+            if let Task::BreakSite { .. } | Task::TurnSite { .. } = task
+                && !self.still_works_on_site(index)
+            {
+                continue;
+            }
             let second_passed = arrived.is_some_and(|arrived| {
                 self.clock.step > arrived
                     && (self.clock.step - arrived).is_multiple_of(STEPS_PER_SECOND)
@@ -288,11 +326,14 @@ impl Sim {
                 continue;
             }
             match task {
-                Task::Idle | Task::Move => {}
+                Task::Idle | Task::Move | Task::Fetch { .. } | Task::Carry { .. } => {}
                 Task::Shelter => self.heal(index),
                 Task::Gather { pile } => self.gather(index, pile),
                 Task::RepairPad | Task::RepairShield { .. } | Task::RepairBuilding { .. } => {
                     self.repair(index, task);
+                }
+                Task::BreakSite { site } | Task::TurnSite { site } => {
+                    self.work_on_site(index, site);
                 }
                 Task::RepairBelt { belt } => {
                     let arrived = arrived.expect("a crew works where it has arrived");
@@ -393,8 +434,9 @@ impl Sim {
         self.say(event);
         let slag_is_near = matches!(self.clock.phase, Phase::Warning | Phase::Fall);
         let shelters = self.rules.crews.shelter_after_work && slag_is_near;
+        let in_site = self.site_around(&self.crews[index]).is_some();
         // Only the player's own order may lose them the audit.
-        if shelters && !self.audit_needs_outside(index) {
+        if shelters && !in_site && !self.audit_needs_outside(index) {
             self.seek_shelter(index);
         }
     }
@@ -416,8 +458,9 @@ impl Sim {
     /// free, so there is always a way out. Only during calm, like treatment.
     pub(crate) fn rescue_if_stuck(&mut self) {
         if self.clock.phase == Phase::Calm
-            && self.salvage.rare_metal < self.treatment_cost()
-            && self.crews.iter().all(|crew| crew.health == 0)
+            && self.crews.iter().all(|crew| {
+                crew.health == 0 && self.salvage.rare_metal < self.treatment_price(crew.id)
+            })
         {
             self.bring_back(0, 0);
         }
@@ -425,8 +468,8 @@ impl Sim {
 
     /// As calm begins, crews that are down wait for treatment.
     pub(crate) fn care_for_crews(&mut self) {
+        self.calm_finds_home();
         self.rescue_if_stuck();
-        let cost = self.treatment_cost();
         for index in 0..self.crews.len() {
             let crew = &self.crews[index];
             if crew.health > 0 {
@@ -436,7 +479,7 @@ impl Sim {
                 crew: crew.id,
                 x: crew.at.x,
                 y: crew.at.y,
-                rare_metal_cost: cost,
+                rare_metal_cost: self.treatment_price(crew.id),
             };
             self.say(event);
         }
@@ -451,7 +494,7 @@ impl Sim {
         if self.clock.phase != Phase::Calm {
             return Err(RefusedReason::NotCalm);
         }
-        let price = self.treatment_cost();
+        let price = self.treatment_price(id);
         if self.salvage.rare_metal < price {
             return Err(RefusedReason::NotEnoughRareMetal);
         }
@@ -471,7 +514,9 @@ impl Sim {
             y: self.pad.at.y,
             rare_metal_paid,
         };
+        let id = crew.id;
         self.say(event);
+        self.no_longer_down(id);
     }
 
     /// Crews on their way to a shield that has moved follow it, if they can get there.
@@ -503,7 +548,7 @@ impl Sim {
                 continue;
             }
             let (id, at) = (crew.id, crew.at);
-            let safe = if crew.is_sheltered() {
+            let safe = if crew.is_sheltered() || self.sheltered_in_site(crew, zone) {
                 Ok((SavedReason::Shelter, None))
             } else {
                 self.stop_blast(zone, at, toll)
@@ -528,6 +573,8 @@ impl Sim {
             let crew = &mut self.crews[index];
             let damage = damage.min(crew.health);
             crew.health -= damage;
+            let task = crew.task;
+            let down = crew.health == 0;
             if crew.health == 0 {
                 crew.stop(self.clock.step);
             }
@@ -543,6 +590,9 @@ impl Sim {
                 shield,
             };
             self.say(event);
+            if down {
+                self.put_down(id, task);
+            }
         }
     }
 
@@ -551,7 +601,7 @@ impl Sim {
             if self.ways.is_none() || crew.arrived_on_step.is_some() {
                 return Vec::new();
             }
-            let speed = i64::from(self.crew_speed(crew.id));
+            let speed = self.walking_speed(crew.id, crew.task);
             let (_, line) = crew.along_route(crew.travelled(speed, self.clock.step));
             let ahead = crew.route[line..].iter();
             ahead
@@ -571,6 +621,11 @@ impl Sim {
             can_be_treated: crew.health == 0 && self.clock.phase == Phase::Calm,
             health: crew.health,
             max_health: self.rules.crews.health,
+            home: self.fetching.as_ref().map(|_| self.is_home(crew.id)),
+            treatment_cost: self
+                .fetching
+                .as_ref()
+                .map(|_| self.treatment_price(crew.id)),
         };
         self.crews
             .iter()
@@ -594,6 +649,12 @@ impl Sim {
                     .iter()
                     .any(|other| other.id == shield && other.at == crew.target),
                 Task::RepairBuilding { building } => self.building_stands_at(building, crew.target),
+                // Fetching checks these itself.
+                Task::Fetch { .. } => true,
+                Task::Carry { .. } => crew.target == self.pad.at,
+                Task::BreakSite { site } | Task::TurnSite { site } => {
+                    self.site_stands_at(site, crew.target)
+                }
                 Task::RepairBelt { belt } => self.belt_goes_over(belt, crew.target),
                 Task::RepairRoad { tile } => self.has_road_at(tile, crew.target),
             };

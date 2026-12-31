@@ -10,6 +10,8 @@ mod clock;
 mod content;
 mod crews;
 mod falls;
+mod fetching;
+mod machines;
 mod pad;
 mod people;
 mod questions;
@@ -25,11 +27,12 @@ use shipped::shipped_rules;
 use slagfall_planet::{Ground, Planet, PlanetSize, Region, RegionId, RegionKind, RegionPos};
 use slagfall_sim::{
     BuildingEvent, BuildingKind, BuildingOrder, BuildingRules, CalmPercent, CalmView, ChainEvent,
-    ChainOrder, ChainsView, Command, Cover, Event, EventKind, FinishedReason, MAP_SIZE, Moment,
-    Order, Outcome, PeopleEvent, PeopleRules, PersonView, Phase, PhaseRules, Price, RECORDINGS,
-    RefusedReason, Replay, RoadEvent, RoadOrder, RoadPlan, RoadRules, Rules, STEPS_PER_SECOND,
-    SavedReason, Sim, TaskKind, UpgradeEvent, UpgradeOrder, UpgradeRules, UpgradeTarget, WorkState,
-    platform_check,
+    ChainOrder, ChainsView, Command, Cover, CrewSight, Event, EventKind, FetchingEvent,
+    FetchingOrder, FetchingRules, FinishedReason, MAP_SIZE, MachineEvent, MachineOrder,
+    MachineRules, Moment, Order, Outcome, PeopleEvent, PeopleRules, PersonView, Phase, PhaseRules,
+    Price, RECORDINGS, RefusedReason, Replay, RoadEvent, RoadOrder, RoadPlan, RoadRules, Rules,
+    STEPS_PER_SECOND, SavedReason, ScoutingRules, Sim, SiteRules, SiteState, SiteView, TaskKind,
+    UpgradeEvent, UpgradeOrder, UpgradeRules, UpgradeTarget, WorkState, platform_check,
 };
 
 const CHECK: &str = include_str!("../platform_check.json");

@@ -7,10 +7,12 @@ class_name HintRules
 ## Seconds that a player gets to find out alone, before words come.
 const PATIENCE: Dictionary[String, float] = {
 	Lessons.GATHER: 5.0,
-	Lessons.SHELTER: 10.0,
+	# A warning may last only 30 seconds, and a crew far out needs about 20 to walk home.
+	Lessons.SHELTER: 5.0,
 	Lessons.HOT_SLAG: 5.0,
 	Lessons.REPAIR: 20.0,
-	Lessons.MOVE_SHIELD: 10.0,
+	# Soon, because the hint ends while a move can still finish.
+	Lessons.MOVE_SHIELD: 3.0,
 }
 ## The step of heat of slag that has just landed, which is drawn white.
 const WHITE_HOT := 3

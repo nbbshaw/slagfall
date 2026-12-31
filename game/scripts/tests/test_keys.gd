@@ -215,6 +215,10 @@ func test_key_panel() -> void:
 	_check(KeyBindings.keys_of(&"pause").is_empty(), "a key never does two things")
 	_check("Space" in _control("Shelter").tooltip_text, "the button in the game shows the new key")
 	(panel.find_child("shelter_2", true, false) as Button).pressed.emit()
+	await _press_key(KEY_V)
+	_check(KeyBindings.is_used(&"beacon") or KeyBindings.action_name(&"beacon") not in message.text,
+			"no message names an action that is not in the list: " + message.text)
+	(panel.find_child("shelter_2", true, false) as Button).pressed.emit()
 	await _press_key(KEY_J)
 	_check(KeyBindings.keys_of(&"shelter") == [KEY_SPACE, KEY_J], "an action can have two keys")
 
@@ -367,7 +371,11 @@ func test_cross_without_room() -> void:
 
 func _save_keys(keys: Dictionary) -> void:
 	var file := ConfigFile.new()
+	# Keeps what else is saved, such as the lessons that this player knows.
+	file.load(SETTINGS_FILE)
 	file.set_value("other", "text_size", 2)
+	if file.has_section("keys"):
+		file.erase_section("keys")
 	for action: String in keys:
 		file.set_value("keys", action, keys[action])
 	file.save(SETTINGS_FILE)

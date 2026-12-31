@@ -155,12 +155,21 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 		_slag.show_piles(snapshot.piles)
 	if _light != null:
 		_light.show_piles(snapshot.piles, _slag.lump_meshes())
+	for zone: Dictionary in snapshot.zones:
+		# The slag beacon can move one, and then it is drawn anew.
+		if zone.zone in _zones and _zones[zone.zone].get_meta(&"place") != _place_of(zone):
+			_zones[zone.zone].queue_free()
+			_zones.erase(zone.zone)
 	_match(_zones, snapshot.zones, "zone", _new_zone)
 	for zone: Dictionary in snapshot.zones:
 		_blast_per_size = zone.blast_radius / Ground.UNITS_PER_METRE / zone.likely_size
-		# Any of a shower's pieces may be the huge one, until it is down.
-		(_zones[zone.zone].get_child(0) as MapLabel).text = tr("screen.map.size.unsure"
-				if FallForecast.hides_a_huge_one(snapshot) else "screen.map.size.%d" % zone.likely_size)
+		var words := tr("screen.map.size.%d" % mini(zone.likely_size, FallForecast.HUGE))
+		if FallForecast.is_certain(zone):
+			words = tr("screen.map.size.certain").format({"size": zone.likely_size})
+		elif FallForecast.hides_a_huge_one(snapshot):
+			# Any of a shower's pieces may be the huge one, until it is down.
+			words = tr("screen.map.size.unsure")
+		(_zones[zone.zone].get_child(0) as MapLabel).text = words
 
 
 ## How far the pile or shield that a crew works on reaches from its middle, in metres.
@@ -357,9 +366,16 @@ func _amounts() -> Array:
 			func(label: Node) -> bool: return label.get_meta("metal_only", true))
 
 
+func _place_of(zone: Dictionary) -> Array:
+	return [zone.x, zone.y, zone.radius, zone.blast_radius]
+
+
 func _new_zone(zone: Dictionary) -> Node3D:
 	var at := Ground.to_world(zone.x, zone.y)
-	var drawn := _zone_ring(at, zone.radius / Ground.UNITS_PER_METRE, 0.12 * zone.likely_size, false)
+	# Without doubt about the place, only the ring of the blast is left.
+	var drawn := Node3D.new() if FallForecast.is_certain(zone) \
+			else _zone_ring(at, zone.radius / Ground.UNITS_PER_METRE, 0.12 * zone.likely_size, false)
+	drawn.set_meta(&"place", _place_of(zone))
 	drawn.position = at + Vector3.UP * ZONE_HEIGHT
 	var words := MapLabel.new("", 1.0)
 	# A crew that walks past must not hide the size.

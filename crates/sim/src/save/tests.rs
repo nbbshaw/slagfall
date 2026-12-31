@@ -6,8 +6,9 @@ use crate::paths::centre_of;
 use crate::point::Point;
 use crate::random::Random;
 use crate::{
-    BeaconOrder, BuildingOrder, ChainOrder, Command, MAP_SIZE, Order, Phase, Question,
-    QuestionOrder, RECORDINGS, Replay, RoadOrder, Rules, Sim, UpgradeOrder,
+    BeaconOrder, BuildingOrder, ChainOrder, Command, FetchingOrder, MAP_SIZE, MachineOrder, Order,
+    Phase, Question, QuestionOrder, RECORDINGS, Replay, RoadOrder, Rules, Sim, TaskKind,
+    UpgradeOrder,
 };
 
 const BUILD: &str = "test";
@@ -319,7 +320,106 @@ fn an_edited_save_never_causes_a_crash() {
     assert!(accepted > EDITS / 20, "only {accepted} were accepted");
 }
 
-/// What a save says of the vote and the audit must fit the moment it was made.
+/// The first save of any recording in which `when` holds.
+fn save_when(when: impl Fn(&Sim) -> bool) -> Value {
+    let mut found = None;
+    for replay in recordings() {
+        replay
+            .watch(|sim, _| {
+                if found.is_none() && when(sim) {
+                    found = Some(body(sim));
+                }
+            })
+            .unwrap();
+    }
+    found.expect("no recording gets there")
+}
+
+fn is_refused(good: &Value, edit: impl Fn(&mut Value)) -> bool {
+    let mut bad = good.clone();
+    edit(&mut bad);
+    assert_ne!(bad, *good, "the edit changed nothing");
+    let result = load(&with_header(&bad.to_string(), BUILD));
+    matches!(result, Err(LoadError::Damaged(_)))
+}
+
+#[test]
+fn impossible_people_are_refused() {
+    let good = save_when(|sim| {
+        let snapshot = sim.snapshot();
+        let mut people = snapshot.people.iter().flatten();
+        snapshot.fall == 2 && people.any(|person| person.hurt_worst)
+    });
+    let people = good["people"]["state"].as_array().unwrap();
+    let hurt = |person: &Value| !person["down_in_fall"].is_null();
+    let down = people.iter().position(hurt).unwrap();
+    // The crews are three each, in order.
+    let mate = if down.is_multiple_of(3) {
+        down + 1
+    } else {
+        down - 1
+    };
+    let edit = |change: &dyn Fn(&mut Value)| {
+        is_refused(&good, |save| change(&mut save["people"]["state"]))
+    };
+    let hits = |falls: &[u32]| -> Value {
+        falls
+            .iter()
+            .map(|fall| serde_json::json!({"type": "hit", "fall": fall}))
+            .collect()
+    };
+
+    assert!(edit(&|people| people[down]["down_in_fall"] = Value::Null));
+    assert!(edit(&|people| people[mate]["down_in_fall"] = 1.into()));
+    assert!(edit(&|people| people[down]["down_in_fall"] = 3.into()));
+    assert!(edit(&|people| people[mate]["moments"] = hits(&[3])));
+    assert!(edit(&|people| people[mate]["moments"] = hits(&[2, 1])));
+    assert!(edit(&|people| people[mate]["moments"] = hits(&[1; 11])));
+    assert!(edit(
+        &|people| people[mate]["moments"] =
+            serde_json::json!([{"type": "carried_other", "fall": 1, "crew": 4}])
+    ));
+    assert!(!edit(&|people| people[mate]["moments"] = hits(&[2])));
+}
+
+#[test]
+fn impossible_fetching_is_refused() {
+    let carries = |sim: &Sim| {
+        let crews = sim.snapshot().crews;
+        crews.iter().position(|crew| crew.task == TaskKind::Carry)
+    };
+    let good = save_when(|sim| carries(sim).is_some());
+    let crews = good["crews"]["state"].as_array().unwrap();
+    let carried = |crew: &Value| crew["task"]["Carry"]["crew"].as_u64();
+    let carrier = crews
+        .iter()
+        .position(|crew| carried(crew).is_some())
+        .unwrap();
+    let other = carried(&crews[carrier]).unwrap() as usize - 1;
+
+    assert!(is_refused(
+        &good,
+        |save| save["crews"]["state"][other]["health"] = 1.into()
+    ));
+    assert!(is_refused(&good, |save| {
+        save["crews"]["state"][carrier]["task"]["Carry"]["crew"] = (carrier + 1).into();
+    }));
+    assert!(is_refused(&good, |save| {
+        let x = save["crews"]["state"][other]["at"]["x"].as_i64().unwrap() + 1;
+        for place in ["at", "target"] {
+            save["crews"]["state"][other][place]["x"] = x.into();
+        }
+    }));
+    let home = |crew: usize| serde_json::json!({"crew": crew + 1, "before_calm": false});
+    // It cannot be home and on the way there, nor home and standing.
+    for crew in [other, carrier] {
+        assert!(is_refused(&good, |save| {
+            save["fetching"]["state"]["home"] = serde_json::json!([home(crew)]);
+        }));
+    }
+}
+
+/// What a save says of the audit must fit the moment it was made.
 #[test]
 fn a_question_that_does_not_fit_the_moment_is_refused() {
     let mut replay = recordings().find(|r| r.rules.questions.is_some()).unwrap();
@@ -330,30 +430,24 @@ fn a_question_that_does_not_fit_the_moment_is_refused() {
     let audit = &mut replay.rules.questions.as_mut().unwrap().audit;
     (audit.fall, audit.falls) = (4, 2);
     let mut sim = Sim::new(1, replay.rules, Region::flat()).unwrap();
-    let (vote, audit) = (Some("house_vote"), Some("audit"));
-    let walls = Some("walls_first");
-    for (fall, phase, open, rule, bet, fits) in [
-        (1, Phase::Calm, vote, None, "Nothing", false),
-        (1, Phase::Calm, None, walls, "Nothing", false),
-        (2, Phase::Calm, vote, None, "Nothing", true),
-        (2, Phase::Calm, audit, None, "Nothing", false),
-        (2, Phase::Calm, vote, walls, "Nothing", false),
-        (2, Phase::Calm, None, walls, "Nothing", true),
-        (2, Phase::Calm, None, Some("other"), "Nothing", false),
-        (2, Phase::Warning, vote, None, "Nothing", false),
-        (3, Phase::Salvage, None, None, "Running", false),
-        (4, Phase::Calm, audit, None, "Nothing", true),
-        (4, Phase::Calm, audit, None, "Running", false),
-        (4, Phase::Calm, None, None, "Running", true),
-        (4, Phase::Warning, audit, None, "Nothing", false),
-        (4, Phase::Salvage, None, None, "Running", true),
-        (4, Phase::Salvage, None, None, "PrizeWaiting", false),
-        (5, Phase::Fall, None, None, "Running", true),
-        (5, Phase::Fall, None, None, "PrizeWaiting", false),
-        (5, Phase::Salvage, None, None, "Running", false),
-        (5, Phase::Salvage, None, None, "PrizeWaiting", true),
-        (6, Phase::Calm, None, None, "Running", false),
-        (6, Phase::Calm, None, None, "PrizeWaiting", true),
+    let audit = Some("audit");
+    for (fall, phase, open, bet, fits) in [
+        (1, Phase::Calm, audit, "Nothing", false),
+        (1, Phase::Calm, None, "Nothing", true),
+        (3, Phase::Calm, audit, "Nothing", false),
+        (3, Phase::Salvage, None, "Running", false),
+        (4, Phase::Calm, audit, "Nothing", true),
+        (4, Phase::Calm, audit, "Running", false),
+        (4, Phase::Calm, None, "Running", true),
+        (4, Phase::Warning, audit, "Nothing", false),
+        (4, Phase::Salvage, None, "Running", true),
+        (4, Phase::Salvage, None, "PrizeWaiting", false),
+        (5, Phase::Fall, None, "Running", true),
+        (5, Phase::Fall, None, "PrizeWaiting", false),
+        (5, Phase::Salvage, None, "Running", false),
+        (5, Phase::Salvage, None, "PrizeWaiting", true),
+        (6, Phase::Calm, None, "Running", false),
+        (6, Phase::Calm, None, "PrizeWaiting", true),
     ] {
         while (sim.clock.fall, sim.clock.phase) != (fall, phase) {
             assert_eq!(sim.outcome(), None, "before fall {fall}");
@@ -362,13 +456,52 @@ fn a_question_that_does_not_fit_the_moment_is_refused() {
         let mut save = body(&sim);
         let state = &mut save["questions"]["state"];
         state["open"] = open.into();
-        state["house_rule"] = rule.into();
         state["audit"] = bet.into();
         let result = load(&with_header(&save.to_string(), BUILD));
         let refused = matches!(&result, Err(LoadError::Damaged(why)) if why.contains("a question"));
-        let case = format!("fall {fall}, {phase:?}, {open:?}, {rule:?}, {bet}");
+        let case = format!("fall {fall}, {phase:?}, {open:?}, {bet}");
         assert_eq!((result.is_ok(), refused), (fits, !fits), "{case}");
     }
+}
+
+#[test]
+fn a_save_with_impossible_cracked_slag_is_refused() {
+    let recording = |wanted: &str| {
+        let (_, text) = RECORDINGS.iter().find(|(name, _)| *name == wanted).unwrap();
+        Replay::from_json(text).unwrap()
+    };
+    let accepts = |save: &Value, cracked: &[u32]| {
+        let mut save = save.clone();
+        save["weather"]["state"]["cracked"] = cracked.into();
+        match load(&with_header(&save.to_string(), BUILD)) {
+            Ok(_) => true,
+            Err(LoadError::Damaged(_)) => false,
+            Err(why) => panic!("{why}"),
+        }
+    };
+    let mut seen = None;
+    let watched = recording("cold_snap.json").watch(|sim, _| {
+        if sim.weather.cracked_piles().len() > 1 {
+            seen.get_or_insert_with(|| (body(sim), sim.weather.cracked_piles().to_vec()));
+        }
+    });
+    watched.unwrap();
+    let (save, piles) = seen.unwrap();
+    assert!(accepts(&save, &piles) && accepts(&save, &piles[..1]) && accepts(&save, &[]));
+    assert!(!accepts(&save, &[piles[0], piles[0]]) && !accepts(&save, &[piles[1], piles[0]]));
+    assert!(!accepts(&save, &[1]), "pile 1 is no slag");
+    assert!(!accepts(&save, &[1_000]), "there is no such pile");
+
+    // In a run that only has fog, no slag can have cracked.
+    let mut last = None;
+    let watched = recording("weather.json").watch(|sim, _| {
+        if let Some(slag) = sim.salvage.piles.iter().find(|pile| pile.size > 0) {
+            last = Some((body(sim), slag.id));
+        }
+    });
+    watched.unwrap();
+    let (save, slag) = last.unwrap();
+    assert!(accepts(&save, &[]) && !accepts(&save, &[slag]));
 }
 
 #[test]
@@ -464,11 +597,8 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
         let pile = 1 + random.below(20);
         let x = random.between(0, MAP_SIZE - 1);
         let y = random.between(0, MAP_SIZE - 1);
-        let (question, answer) = [
-            (Question::HouseVote, "walls_first"),
-            (Question::Audit, "stake"),
-        ][random.below(2) as usize];
-        let answer = answer.to_owned();
+        let question = Question::Audit;
+        let answer = "stake".to_owned();
         let building = 1 + random.below(5);
         let upgrade = [
             "tuned_dome",
@@ -479,6 +609,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             "plated_suit",
         ][random.below(6) as usize]
             .to_owned();
+        let site = 1 + random.below(12);
         let kinds = ["shed", "long_hall", "sulphur_drill", "powder_workshop"];
         let kind = kinds[random.below(4) as usize].to_owned();
         let belt = 1 + random.below(3);
@@ -489,7 +620,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             bend_x: None,
             bend_y: None,
         };
-        let order = match random.below(22) {
+        let order = match random.below(25) {
             0 => Order::MoveCrew { crew, x, y },
             1 => Order::ShelterCrew { crew },
             2 => Order::TreatCrew { crew },
@@ -518,16 +649,95 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
                 Order::Roads(RoadOrder::RepairRoad { crew, x, y })
             }
             9 => Order::Buildings(BuildingOrder::RemoveBuilding { building }),
-            10 => Order::Questions(QuestionOrder::AnswerQuestion { question, answer }),
+            10 => Order::Fetching(FetchingOrder::FetchCrew {
+                crew,
+                other: 1 + random.below(3),
+            }),
+            18 => Order::Questions(QuestionOrder::AnswerQuestion { question, answer }),
             11 | 12 => Order::Chains(lay),
             13 => Order::Chains(ChainOrder::RepairBelt { crew, belt }),
             14 => Order::Chains(ChainOrder::RemoveBelt { belt }),
             15 => Order::Beacon(BeaconOrder::PlaceBeacon { x, y }),
-            18 | 19 => Order::Upgrades(UpgradeOrder::FitUpgrade { upgrade, id: crew }),
+            19 => Order::Machines(MachineOrder::BreakSite { crew, site }),
+            20 => Order::Machines(MachineOrder::TurnSite { crew, site }),
+            21 | 22 => Order::Upgrades(UpgradeOrder::FitUpgrade { upgrade, id: crew }),
             _ => Order::Gather { crew, pile },
         };
         let step = sim.step();
         sim.command(&Command { step, order });
     }
     sim.advance();
+}
+
+/// Each change makes a good save say something about machine sites that no run can.
+#[test]
+fn a_save_with_impossible_machine_sites_is_refused() {
+    let (_, text) = RECORDINGS
+        .iter()
+        .find(|(name, _)| *name == "machines.json")
+        .unwrap();
+    let mut good = None;
+    Replay::from_json(text)
+        .unwrap()
+        .watch(|sim, _| {
+            let sites = sim.snapshot().sites.unwrap();
+            if good.is_none() && sites.iter().any(|site| site.half_turned) {
+                good = Some((body(sim), sites));
+            }
+        })
+        .unwrap();
+    let (good, sites) = good.expect("a site is half turned in the recording");
+    let half = sites.iter().find(|site| site.half_turned).unwrap().id;
+    let all = good["machines"]["state"]["sites"].as_array().unwrap();
+    let place = |fits: &dyn Fn(&serde_json::Value) -> bool| all.iter().position(fits).unwrap();
+    let half = place(&|site| site["id"] == half);
+    let unknown = place(&|site| site["found"] == false);
+    let fall = good["clock"]["state"]["fall"].as_u64().unwrap();
+    let load = |save: &serde_json::Value| load(&with_header(&save.to_string(), BUILD));
+    assert!(load(&good).is_ok());
+
+    let site = |index: usize, field: &str, value: serde_json::Value| {
+        let mut save = good.clone();
+        save["machines"]["state"]["sites"][index][field] = value;
+        save
+    };
+    let mut fewer = good.clone();
+    let list = fewer["machines"]["state"]["sites"].as_array_mut();
+    list.unwrap().pop();
+    let mut blind = good.clone();
+    blind["scouting"]["state"]["rows"] = serde_json::json!([]);
+    for (what, save) in [
+        ("one site is missing", fewer),
+        ("no row of seen ground", blind),
+        ("another id", site(half, "id", 99.into())),
+        ("another kind", site(half, "kind", "other".into())),
+        (
+            "another place",
+            site(half, "at", serde_json::json!({ "x": 1, "y": 1 })),
+        ),
+        ("too much health", site(half, "health", 101.into())),
+        (
+            "a visit in fall 0",
+            site(half, "visits", serde_json::json!([0])),
+        ),
+        (
+            "a visit still to come",
+            site(half, "visits", serde_json::json!([fall + 1])),
+        ),
+        (
+            "two visits in one fall",
+            site(half, "visits", serde_json::json!([fall, fall])),
+        ),
+        (
+            "three visits",
+            site(half, "visits", serde_json::json!([1, 2, 3])),
+        ),
+        ("visited but not found", site(half, "found", false.into())),
+        (
+            "found on unseen ground",
+            site(unknown, "found", true.into()),
+        ),
+    ] {
+        assert!(matches!(load(&save), Err(LoadError::Damaged(_))), "{what}");
+    }
 }
