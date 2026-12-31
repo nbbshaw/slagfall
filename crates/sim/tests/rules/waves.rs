@@ -2,6 +2,7 @@
 //! says so, and nothing hurts crews much, so that what happens is the wave's doing.
 
 use super::people::with_people;
+use super::trucks::{build, take, with_trucks};
 use super::*;
 use slagfall_planet::{Planet, PlanetSize, RegionId, RegionKind};
 use slagfall_sim::{
@@ -271,6 +272,30 @@ fn a_crew_downed_by_enemies_has_someone_hurt_worst() {
         .collect();
     assert_eq!(down, [1]);
     assert_eq!(sim.snapshot().crews[0].task, TaskKind::Idle);
+}
+
+/// Enemies hit the driver, never the truck.
+#[test]
+fn a_driver_downed_by_enemies_leaves_the_truck_whole() {
+    let mut rules = with_trucks(rules_with_waves());
+    rules.waves.as_mut().unwrap().marcher.crew_damage_per_second = 100;
+    rules.trucks.as_mut().unwrap().metal_cost = 0;
+    let mut sim = sim_at(rules, 3, Phase::Calm);
+    give(&mut sim, Order::ShelterCrew { crew: 1 });
+    until(&mut sim, |now| {
+        (now.crews[0].x, now.crews[0].y) == (now.pad.x, now.pad.y)
+    });
+    give(&mut sim, build());
+    give(&mut sim, take(1, 1));
+    let start = waves(&sim).here.unwrap().route[0];
+    give(&mut sim, move_crew(1, start.x, start.y));
+    until(&mut sim, |now| now.crews[0].health == 0);
+    let now = sim.snapshot();
+    let truck = &now.trucks.unwrap().placed[0];
+    assert_eq!((truck.driver, truck.health), (None, truck.max_health));
+    assert_eq!((truck.x, truck.y), (now.crews[0].x, now.crews[0].y));
+    assert_ne!((truck.x, truck.y), (now.pad.x, now.pad.y));
+    loads(&sim);
 }
 
 #[test]

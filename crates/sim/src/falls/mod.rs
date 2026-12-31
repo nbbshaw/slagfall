@@ -250,6 +250,7 @@ impl Sim {
         self.damage_sites(zone);
         self.damage_buildings(blast, &mut toll);
         self.cut_belts(blast, &mut toll);
+        self.damage_trucks(blast, &mut toll);
         self.damage_pad(blast, &mut toll);
     }
 

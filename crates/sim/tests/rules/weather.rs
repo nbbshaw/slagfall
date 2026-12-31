@@ -1,4 +1,5 @@
 use super::people::with_people;
+use super::trucks::{build, take, with_trucks};
 use super::*;
 use slagfall_planet::{Planet, PlanetSize, RegionKind};
 use slagfall_sim::{
@@ -768,6 +769,24 @@ fn the_guide_shows_the_weather_of_each_kind() {
         let text = serde_json::to_string(&sim.snapshot().weather).unwrap();
         assert!(guide.contains(&text), "{text}");
     }
+}
+
+#[test]
+fn a_driver_that_fog_brings_down_leaves_the_truck() {
+    let mut rules = with_trucks(rules_with_fog());
+    rules.trucks.as_mut().unwrap().metal_cost = 0;
+    let mut sim = sim_as_fog_begins(rules);
+    give(&mut sim, build());
+    give(&mut sim, take(1, 1));
+    run(&mut sim, 50);
+    assert_eq!(sim.snapshot().trucks.unwrap().placed[0].driver, Some(1));
+    give(&mut sim, move_crew(1, 10_000, 8_320));
+    run(&mut sim, 350);
+    let now = sim.snapshot();
+    let truck = &now.trucks.unwrap().placed[0];
+    assert_eq!((now.crews[0].health, truck.driver), (0, None));
+    assert_eq!((truck.x, truck.y), (now.crews[0].x, now.crews[0].y));
+    assert_eq!(truck.health, truck.max_health);
 }
 
 /// A dust storm in falls 3 and 6. No shields, so that all slag lands.

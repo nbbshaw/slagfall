@@ -23,8 +23,8 @@ use crate::sim::on_map;
 use crate::weather::Weather;
 use crate::{
     Rules, Sim, beacon, buildings, chains, clock, crews, falls, fetching, machines, pad, people,
-    power, questions, roads, salvage, scouting, settled, shields, stages, upgrades, walls, waves,
-    weather,
+    power, questions, roads, salvage, scouting, settled, shields, stages, trucks, upgrades, walls,
+    waves, weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -156,6 +156,7 @@ impl Sim {
             questions,
             power,
             roads,
+            trucks,
             waves,
             events: _,
         } = self;
@@ -268,6 +269,9 @@ impl Sim {
         if let Some(state) = roads {
             write(&mut out, "roads", roads::VERSION, &rules.roads, state);
         }
+        if let Some(state) = trucks {
+            write(&mut out, "trucks", trucks::VERSION, &rules.trucks, state);
+        }
         // Only the rules: a settled region has no part in the run that won it.
         if let Some(rules) = &rules.settled {
             write(&mut out, "settled", settled::VERSION, rules, &());
@@ -322,6 +326,7 @@ impl Sim {
         let (chain_rules, chains) = read_if_there(&mut saved, "chains", chains::VERSION)?.unzip();
         let (power_rules, power) = read_if_there(&mut saved, "power", power::VERSION)?.unzip();
         let (road_rules, roads) = read_if_there(&mut saved, "roads", roads::VERSION)?.unzip();
+        let (truck_rules, trucks) = read_if_there(&mut saved, "trucks", trucks::VERSION)?.unzip();
         let (settled_rules, _) =
             read_if_there::<_, ()>(&mut saved, "settled", settled::VERSION)?.unzip();
         let (wave_rules, waves) = read_if_there(&mut saved, "waves", waves::VERSION)?.unzip();
@@ -350,6 +355,7 @@ impl Sim {
                 questions: question_rules,
                 power: power_rules,
                 roads: road_rules,
+                trucks: truck_rules,
                 settled: settled_rules,
                 waves: wave_rules,
             },
@@ -377,6 +383,7 @@ impl Sim {
             questions,
             power,
             roads,
+            trucks,
             waves,
             events: Vec::new(),
         };
@@ -407,6 +414,7 @@ impl Sim {
         self.check_saved_questions()?;
         self.check_saved_power()?;
         self.check_saved_roads()?;
+        self.check_saved_trucks()?;
         self.check_saved_crews()?;
         self.check_saved_people()?;
         self.check_saved_upgrades()?;
@@ -510,6 +518,7 @@ pub(crate) fn version_of(file: &str) -> u32 {
         "power" => power::VERSION,
         "roads" => roads::VERSION,
         "settled" => settled::VERSION,
+        "trucks" => trucks::VERSION,
         "upgrades" => upgrades::VERSION,
         "walls" => walls::VERSION,
         "waves" => waves::VERSION,

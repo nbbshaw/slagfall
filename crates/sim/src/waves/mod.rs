@@ -488,6 +488,7 @@ impl Sim {
             self.tell_of_wave(event);
             if down {
                 self.put_down(id, task);
+                self.get_out(id);
             }
         }
     }
