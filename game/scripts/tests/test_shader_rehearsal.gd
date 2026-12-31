@@ -38,6 +38,8 @@ func _check_look(look: String) -> void:
 		_check(not part.visible, "%s: nothing prepared is drawn, or the game would wait for it" % look)
 		for kind in _kinds(part):
 			prepared[kind] = true
+	if Looks.models:
+		_check_models("res://art", prepared)
 
 	await open_game()
 	var sim := _new_paused_run()
@@ -64,6 +66,21 @@ func _check_look(look: String) -> void:
 	for frame in ShaderRehearsal.FRAMES_IN_USE + 2:
 		await tree.process_frame
 	_check(not is_instance_valid(rehearsal), "%s: the rehearsal goes once the map is drawn" % look)
+
+
+## Most models come into view later in a run, or belong to something that is still switched off.
+func _check_models(folder: String, prepared: Dictionary) -> void:
+	for inner in DirAccess.get_directories_at(folder):
+		_check_models(folder.path_join(inner), prepared)
+	for file in DirAccess.get_files_at(folder):
+		if file.get_extension() != "glb":
+			continue
+		var model: Node = load(folder.path_join(file)).instantiate()
+		for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+			if part.get_active_material(0).resource_path == ShaderRehearsal.MODEL:
+				for kind in _kinds(part):
+					_check(prepared.has(kind), "%s has a shader that is not prepared: %s" % [file, kind])
+		model.free()
 
 
 ## What a driver tells apart: the shader, and what each point of the mesh holds.
