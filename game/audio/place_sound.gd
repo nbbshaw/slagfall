@@ -22,6 +22,7 @@ const WORK: Dictionary[String, String] = {
 	"repair_road": "work_repair",
 	"break_site": "work_gather",
 	"turn_site": "work_repair",
+	"repair_truck": "work_repair",
 }
 ## Loops of one kind that sound at once: the closest to the camera. More would only be a louder
 ## blur, and work for the phone.

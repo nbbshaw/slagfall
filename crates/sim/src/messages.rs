@@ -14,6 +14,7 @@ use crate::questions::{QuestionEvent, QuestionOrder, QuestionsView};
 use crate::roads::{RoadEvent, RoadOrder, RoadsView};
 use crate::scouting::{ScoutingEvent, ScoutingView};
 use crate::stages::{StageEvent, StageOrder, StagesView};
+use crate::trucks::{TruckEvent, TruckOrder, TrucksView};
 use crate::upgrades::{UpgradeEvent, UpgradeOrder, UpgradesView};
 use crate::walls::{WallEvent, WallOrder, WallsView};
 use crate::waves::{WaveEvent, WavesView};
@@ -86,6 +87,8 @@ pub enum Order {
     Questions(QuestionOrder),
     #[serde(untagged)]
     Roads(RoadOrder),
+    #[serde(untagged)]
+    Trucks(TruckOrder),
 }
 
 /// One thing that happened, for the game to show or play a sound for.
@@ -297,6 +300,8 @@ pub enum EventKind {
     #[serde(untagged)]
     Roads(RoadEvent),
     #[serde(untagged)]
+    Trucks(TruckEvent),
+    #[serde(untagged)]
     Waves(WaveEvent),
 }
 
@@ -348,6 +353,9 @@ pub enum FinishedReason {
     TurnedThisFall,
     /// The machines came out before the crew was done.
     SiteGuarded,
+    /// Another crew drives it now.
+    TruckTaken,
+    TruckBroken,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -413,6 +421,10 @@ pub enum RefusedReason {
     NoSuchAnswer,
     NoSuchRoad,
     NothingToLay,
+    NoSuchTruck,
+    TruckTaken,
+    TruckBroken,
+    NotDriving,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -442,6 +454,8 @@ pub enum TaskKind {
     RepairBelt,
     RaiseWall,
     RepairRoad,
+    TakeTruck,
+    RepairTruck,
 }
 
 /// How long this calm is, and why.
@@ -524,6 +538,9 @@ pub struct Snapshot {
     /// `None` while roads are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub roads: Option<RoadsView>,
+    /// `None` while trucks are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trucks: Option<TrucksView>,
     /// `None` while waves are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub waves: Option<WavesView>,

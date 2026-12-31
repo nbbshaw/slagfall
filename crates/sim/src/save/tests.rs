@@ -10,7 +10,7 @@ use crate::stages::{StageOrder, StageRules};
 use crate::{
     BeaconOrder, BuildingOrder, ChainOrder, Command, FetchingOrder, MAP_SIZE, MachineOrder, Order,
     Phase, Question, QuestionOrder, RECORDINGS, Replay, RoadOrder, Rules, Sim, TaskKind,
-    UpgradeOrder, WallOrder,
+    TruckOrder, UpgradeOrder, WallOrder,
 };
 
 const BUILD: &str = "test";
@@ -489,6 +489,56 @@ fn flows_with_more_in_them_than_the_map_are_refused() {
     }
 }
 
+/// A truck is where its driver is, and each crew drives at most one.
+#[test]
+fn a_save_with_an_impossible_truck_is_refused() {
+    let find = |(name, _): &&(&str, &str)| *name == "trucks.json";
+    let (_, text) = RECORDINGS.iter().find(find).unwrap();
+    let mut driving = None;
+    let replay = Replay::from_json(text).unwrap();
+    replay
+        .watch(|sim, _| {
+            let save = body(sim);
+            let placed = save["trucks"]["state"]["placed"].as_array().unwrap();
+            if placed.iter().any(|truck| !truck["driver"].is_null()) {
+                driving.get_or_insert(save);
+            }
+        })
+        .unwrap();
+    let good = driving.expect("a crew drives a truck");
+    assert!(load(&with_header(&good.to_string(), BUILD)).is_ok());
+    let refused_for = |change: &dyn Fn(&mut Vec<Value>, usize), why: &str| {
+        let mut save = good.clone();
+        let placed = save["trucks"]["state"]["placed"].as_array_mut().unwrap();
+        let driven = placed.iter().position(|truck| !truck["driver"].is_null());
+        change(placed, driven.unwrap());
+        let why = format!("the save makes no sense: {why}");
+        let refused = load(&with_header(&save.to_string(), BUILD));
+        assert_eq!(refused, Err(LoadError::Damaged(why)));
+    };
+    refused_for(&|all, one| all[one]["id"] = 9.into(), "a truck");
+    refused_for(&|all, one| all[one]["health"] = 0.into(), "a truck");
+    refused_for(&|all, one| all[one]["health"] = 10_000.into(), "a truck");
+    refused_for(&|all, one| all[one]["driver"] = 9.into(), "a truck");
+    refused_for(&|all, one| all[one]["at"]["x"] = (-1).into(), "a truck");
+    refused_for(&|all, one| all[one]["at"]["x"] = 1.into(), "a truck");
+    let twice = |all: &mut Vec<Value>, one: usize| {
+        let mut second = all[one].clone();
+        second["id"] = (all.len() + 1).into();
+        all.push(second);
+    };
+    refused_for(&twice, "a truck");
+    let crowd = |all: &mut Vec<Value>, one: usize| {
+        let mut parked = all[one].clone();
+        parked["driver"] = Value::Null;
+        for id in all.len() + 1..=10_001 {
+            parked["id"] = id.into();
+            all.push(parked.clone());
+        }
+    };
+    refused_for(&crowd, "the number of trucks");
+}
+
 /// Roads are found by searching a sorted list, and a crew mends the tile it stands on.
 #[test]
 fn a_save_with_an_impossible_road_is_refused() {
@@ -921,6 +971,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
         let question = Question::Audit;
         let answer = "stake".to_owned();
         let building = 1 + random.below(5);
+        let truck = 1 + random.below(3);
         let upgrade = [
             "tuned_dome",
             "wide_dome",
@@ -928,7 +979,8 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             "padded_suit",
             "runner_frame",
             "plated_suit",
-        ][random.below(6) as usize]
+            "hot_cutter",
+        ][random.below(7) as usize]
             .to_owned();
         let site = 1 + random.below(12);
         let kinds = [
@@ -947,7 +999,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             bend_x: None,
             bend_y: None,
         };
-        let order = match random.below(27) {
+        let order = match random.below(31) {
             0 => Order::MoveCrew { crew, x, y },
             1 => Order::ShelterCrew { crew },
             2 => Order::TreatCrew { crew },
@@ -993,6 +1045,10 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
                 crew,
                 side: random.below(9),
             }),
+            25 => Order::Trucks(TruckOrder::BuildTruck {}),
+            26 => Order::Trucks(TruckOrder::TakeTruck { crew, truck }),
+            27 => Order::Trucks(TruckOrder::LeaveTruck { crew }),
+            28 => Order::Trucks(TruckOrder::RepairTruck { crew, truck }),
             _ => Order::Gather { crew, pile },
         };
         let step = sim.step();

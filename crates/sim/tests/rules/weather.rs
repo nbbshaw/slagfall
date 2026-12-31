@@ -1,4 +1,5 @@
 use super::people::with_people;
+use super::trucks::{build, take, with_trucks};
 use super::*;
 use slagfall_planet::{Planet, PlanetSize, RegionKind};
 use slagfall_sim::{
@@ -544,6 +545,35 @@ fn cracked_slag_is_gathered_faster_for_as_long_as_it_lies_there() {
     assert_eq!((gathered(&warm), gathered(&cracked)), (10, 30));
 }
 
+/// Three times as fast for the cold, and half as fast again for the cutter.
+#[test]
+fn a_hot_cutter_counts_on_top_of_a_cold_snap() {
+    let gathered = |parts: &[&str]| {
+        let mut rules = upgrades::free_upgrades(rules_with_cold());
+        upgrades::add_hot_cutter(&mut rules);
+        rules.crews.speed_per_second = MAP_SIZE;
+        rules.salvage.metal_per_size = 1_000;
+        let mut sim = sim_with(1, rules);
+        for part in parts {
+            upgrades::fit(&mut sim, part, 1);
+        }
+        let pile = slag_of(&mut sim, 3).last().unwrap().1.id;
+        give(&mut sim, Order::Gather { crew: 1, pile });
+        run(&mut sim, 20);
+        let of = |sim: &Sim| {
+            let mut piles = sim.snapshot().piles.into_iter();
+            let is = piles.find(|one| one.id == pile).unwrap();
+            assert!(is.heat > 0);
+            is.metal + is.rare_metal
+        };
+        let before = of(&sim);
+        run(&mut sim, 40);
+        before - of(&sim)
+    };
+    assert_eq!(gathered(&[]), 12);
+    assert_eq!(gathered(&["padded_suit", "hot_cutter"]), 18);
+}
+
 #[test]
 fn a_run_can_be_saved_with_cracked_slag() {
     let mut rules = rules_with_cold();
@@ -743,6 +773,24 @@ fn the_guide_shows_the_weather_of_each_kind() {
         let text = serde_json::to_string(&sim.snapshot().weather).unwrap();
         assert!(guide.contains(&text), "{text}");
     }
+}
+
+#[test]
+fn a_driver_that_fog_brings_down_leaves_the_truck() {
+    let mut rules = with_trucks(rules_with_fog());
+    rules.trucks.as_mut().unwrap().metal_cost = 0;
+    let mut sim = sim_as_fog_begins(rules);
+    give(&mut sim, build());
+    give(&mut sim, take(1, 1));
+    run(&mut sim, 50);
+    assert_eq!(sim.snapshot().trucks.unwrap().placed[0].driver, Some(1));
+    give(&mut sim, move_crew(1, 10_000, 8_320));
+    run(&mut sim, 350);
+    let now = sim.snapshot();
+    let truck = &now.trucks.unwrap().placed[0];
+    assert_eq!((now.crews[0].health, truck.driver), (0, None));
+    assert_eq!((truck.x, truck.y), (now.crews[0].x, now.crews[0].y));
+    assert_eq!(truck.health, truck.max_health);
 }
 
 /// A dust storm in falls 3 and 6. No shields, so that all slag lands.
