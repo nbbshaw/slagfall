@@ -28,6 +28,7 @@ const SILENT: Array[String] = [
 	"question_lapsed",  # The same horn sounds at that moment.
 	# Death and goodbye stay quiet until they have sounds of their own.
 	"person_died", "person_joined", "crew_grieves", "memorial_placed", "memorial_built",
+	"load_set_off",  # The crew is seen turning back, and "load_delivered" is heard.
 	"road_cut",  # The slag that made the cut is heard landing.
 	"fall_announced",  # Comes with the start of calm, which has its own sound.
 ]
@@ -49,7 +50,7 @@ const PHASES: Array[String] = ["calm", "warning", "fall", "salvage"]
 ## The same sound does not start twice within this many milliseconds, which would only be louder.
 const SHORTEST_GAP := 50
 ## Longer gaps for what each enemy of a wave does by itself. Forty of them would rattle.
-const LONGER_GAPS: Dictionary[String, int] = {"enemy_hit_pad": 250, "enemy_hit_crew": 250, "wall_struck": 250, "enemy_reached_pad": 2000}
+const LONGER_GAPS: Dictionary[String, int] = {"enemy_hit_pad": 250, "enemy_hit_crew": 250, "wall_struck": 250, "gun_fired": 150, "enemy_reached_pad": 2000}
 const VOICES := 20
 ## Players for sounds with no place on the map.
 const FLAT_VOICES := 4
@@ -173,6 +174,13 @@ static func sound_for(event: Dictionary) -> String:
 			return "shield_repaired"
 		"truck_built":
 			return "shield_ready"
+		# Stand-ins, until loads have sounds of their own.
+		"carrying_started":
+			return "salvage_started"
+		"load_delivered":
+			return "metal_gathered"
+		"load_dropped", "load_too_late":
+			return "slag_cold"
 		"truck_taken", "truck_left":
 			return "crew_ordered"
 		"truck_damaged":
@@ -195,6 +203,8 @@ static func sound_for(event: Dictionary) -> String:
 			return "enemy_hit_crew" if event.health > 0 else "crew_down"
 		"wall_struck":
 			return "wall_struck" if event.health > 0 else "wall_fell"
+		"enemy_hit_building":
+			return "enemy_hit_pad" if event.health > 0 else "building_broken"
 		"shield_took_blast":
 			return "shield_saved" if event.health > 0 else "shield_failed"
 		"metal_gathered":
@@ -222,7 +232,8 @@ static func sound_for(event: Dictionary) -> String:
 		"road_laid", "road_repaired", "site_half_turned", "site_turned", "deposit_empty", \
 		"power_short", "power_back", "upgrade_fitted", \
 		"wall_raised", "wall_held", "wall_fell", "wall_crumbled", \
-		"wave_forecast", "wave_started", "wave_beaten", "waves_weakened", "enemy_reached_pad", "enemy_hit_pad", "enemy_wrecked":
+		"wave_forecast", "wave_started", "wave_beaten", "waves_weakened", "enemy_reached_pad", "enemy_hit_pad", "enemy_wrecked", \
+		"building_set_up", "building_packed", "gun_fired":
 			return event.type
 	return ""
 

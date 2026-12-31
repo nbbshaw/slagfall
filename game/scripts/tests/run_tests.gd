@@ -55,6 +55,7 @@ func _run(area: String, path: String) -> int:
 	if script == null or not script.can_instantiate():
 		_fail("cannot load " + path)
 		return 0
+	var orphans := Node.get_orphan_node_ids()
 	var tests: Object = script.new()
 	tests.tree = self
 	await tests.open_game()
@@ -70,6 +71,16 @@ func _run(area: String, path: String) -> int:
 			_fail("%s in %s had a script error" % [method.name, area])
 	await tests.close_game()
 	_failed += tests.failed
+	_look_for_orphans(area, orphans)
 	if count == 0:
 		_fail("there are no tests in " + path)
 	return count
+
+
+## Parts of the game that are never freed crash an exported game as it closes.
+func _look_for_orphans(area: String, before: Array[int]) -> void:
+	for id in Node.get_orphan_node_ids():
+		if id not in before:
+			var node := instance_from_id(id) as Node
+			var script: Script = node.get_script()
+			_fail("%s leaves a part behind: %s, %s" % [area, node, script.resource_path if script != null else node.get_class()])

@@ -75,6 +75,22 @@ pub(crate) enum Task {
         side: u32,
         may_trap: bool,
     },
+    /// Take a load to the pad, and then go back to this pile.
+    Deliver {
+        then: Option<u32>,
+    },
+    SetUpGun {
+        building: u32,
+    },
+    /// To take it to this place, which is where its middle will be.
+    PackGun {
+        building: u32,
+        to: Point,
+    },
+    /// On the way with it, and then setting it up.
+    CarryGun {
+        building: u32,
+    },
 }
 
 /// The position is worked out from where the crew set off, so rounding never adds up.
@@ -184,8 +200,11 @@ impl Task {
             Self::RepairRoad { .. } => TaskKind::RepairRoad,
             Self::TakeTruck { .. } => TaskKind::TakeTruck,
             Self::RepairTruck { .. } => TaskKind::RepairTruck,
+            Self::SetUpGun { .. } => TaskKind::SetUpBuilding,
+            Self::PackGun { .. } | Self::CarryGun { .. } => TaskKind::MoveBuilding,
             Self::FetchCharge { .. } => TaskKind::FetchCharge,
             Self::BuildMemorial { .. } => TaskKind::BuildMemorial,
+            Self::Deliver { .. } => TaskKind::Deliver,
         }
     }
 }
@@ -199,6 +218,7 @@ impl Sim {
     ) -> Result<(), RefusedReason> {
         let index = self.crews.iter().position(|crew| crew.id == id);
         let index = index.ok_or(RefusedReason::NoSuchCrew)?;
+        let (task, target) = self.unload_first(index, task, target);
         let crew = &self.crews[index];
         if crew.health == 0 {
             return Err(RefusedReason::CrewDown);
@@ -245,7 +265,7 @@ impl Sim {
     }
 
     /// The straight lines this crew takes from one place to another. `None` if there is no way.
-    fn route(&self, crew: u32, from: Point, to: Point) -> Option<Vec<Line>> {
+    pub(crate) fn route(&self, crew: u32, from: Point, to: Point) -> Option<Vec<Line>> {
         let Some(ways) = &self.ways else {
             return Some(vec![Line::open(to)]);
         };
@@ -316,7 +336,7 @@ impl Sim {
 
     pub(crate) fn move_crews(&mut self) {
         for index in 0..self.crews.len() {
-            let speed = self.open_speed(index);
+            let speed = self.loaded_speed(index);
             let crew = &mut self.crews[index];
             if crew.arrived_on_step.is_none() {
                 let travelled = crew.travelled(speed, self.clock.step);
@@ -346,6 +366,7 @@ impl Sim {
                 crew.task = Task::Idle;
             }
             self.say(event);
+            self.unload(index, task);
             if let Task::TakeTruck { truck } = task {
                 self.get_in(index, truck);
             }
@@ -360,7 +381,7 @@ impl Sim {
             if let Task::Gather { pile } = task
                 && !self.salvage.piles.iter().any(|other| other.id == pile)
             {
-                self.finish(index, FinishedReason::PileEmpty);
+                self.stop_or_carry_home(index, None);
                 continue;
             }
             if let Task::RepairRoad { tile } = task
@@ -390,7 +411,8 @@ impl Sim {
                 | Task::Fetch { .. }
                 | Task::Carry { .. }
                 | Task::TakeTruck { .. }
-                | Task::FetchCharge { .. } => {}
+                | Task::FetchCharge { .. }
+                | Task::Deliver { .. } => {}
                 Task::Shelter => self.heal(index),
                 Task::Gather { pile } => self.gather(index, pile, second),
                 Task::RepairPad
@@ -407,6 +429,9 @@ impl Sim {
                 }
                 Task::RaiseWall { side, may_trap } => self.raise_wall(index, side, may_trap),
                 Task::RepairRoad { tile } => self.mend_road(index, tile),
+                Task::SetUpGun { .. } | Task::PackGun { .. } | Task::CarryGun { .. } => {
+                    self.work_on_gun(index, task);
+                }
                 Task::BuildMemorial { memorial } => self.build_memorial(index, memorial),
             }
         }
@@ -503,6 +528,8 @@ impl Sim {
             y: crew.at.y,
         };
         self.say(event);
+        // It may have been stopped on its way, just as it came to the pad.
+        self.unload(index, Task::Idle);
         let slag_is_near = matches!(self.clock.phase, Phase::Warning | Phase::Fall);
         if slag_is_near {
             self.seek_shelter(index);
@@ -695,6 +722,7 @@ impl Sim {
             self.say(event);
             if down {
                 self.put_down(id, task);
+                self.drop_load(index);
                 self.get_out(id);
             }
         }
@@ -705,7 +733,7 @@ impl Sim {
             if self.ways.is_none() || crew.arrived_on_step.is_some() {
                 return Vec::new();
             }
-            let speed = self.open_speed(index);
+            let speed = self.loaded_speed(index);
             let (_, line) = crew.along_route(crew.travelled(speed, self.clock.step));
             let ahead = crew.route[line..].iter();
             ahead
@@ -731,6 +759,7 @@ impl Sim {
                 .as_ref()
                 .map(|_| self.treatment_price(crew.id)),
             in_danger: self.loss.as_ref().map(|_| self.is_in_danger(crew.id)),
+            load: self.load_view(index),
         };
         self.crews
             .iter()
@@ -743,7 +772,8 @@ impl Sim {
     pub(crate) fn check_saved_crews(&self) -> Result<(), String> {
         let rules = &self.rules.crews;
         ensure(self.crews.len() == rules.start.len(), "the number of crews")?;
-        for (id, crew) in (1..).zip(&self.crews) {
+        for (index, crew) in self.crews.iter().enumerate() {
+            let id = index as u32 + 1;
             let task_fits = match crew.task {
                 Task::Idle => crew.arrived_on_step.is_some(),
                 Task::Move => crew.arrived_on_step.is_none(),
@@ -768,8 +798,17 @@ impl Sim {
                     crew.arrived_on_step.is_none() && self.can_be_taking(truck, crew.target)
                 }
                 Task::RepairTruck { truck } => self.can_be_repairing(truck, crew.id, crew.target),
+                Task::SetUpGun { .. } | Task::PackGun { .. } | Task::CarryGun { .. } => {
+                    self.gun_work_fits(crew.task, crew.target)
+                }
                 Task::FetchCharge { building } => {
                     self.place_of_charges(building) == Ok(crew.target)
+                }
+                Task::Deliver { then } => {
+                    crew.arrived_on_step.is_none()
+                        && crew.target == self.pad.at
+                        && self.can_be_delivering(index)
+                        && then.is_none_or(|pile| self.had_pile(pile))
                 }
             };
             let there = crew

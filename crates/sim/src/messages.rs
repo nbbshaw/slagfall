@@ -6,10 +6,12 @@ use serde::{Deserialize, Serialize};
 use crate::beacon::{BeaconEvent, BeaconOrder, BeaconView};
 use crate::blueprints::BlueprintOrder;
 use crate::buildings::{BuildingEvent, BuildingOrder, BuildingsView};
+use crate::carry::{CarryEvent, LoadView};
 use crate::chains::{ChainEvent, ChainOrder, ChainsView};
 use crate::charges::{ChargeEvent, ChargeOrder, ChargesView};
 use crate::falls::{FallNews, ShapeEvent};
 use crate::fetching::{FetchingEvent, FetchingOrder};
+use crate::guns::{GunEvent, GunOrder};
 use crate::loss::{LossEvent, LossOrder, MemorialView};
 use crate::machines::{MachineEvent, MachineOrder, SiteView};
 use crate::people::{PeopleEvent, PersonView};
@@ -93,6 +95,8 @@ pub enum Order {
     Roads(RoadOrder),
     #[serde(untagged)]
     Trucks(TruckOrder),
+    #[serde(untagged)]
+    Guns(GunOrder),
     #[serde(untagged)]
     Charges(ChargeOrder),
     #[serde(untagged)]
@@ -318,7 +322,11 @@ pub enum EventKind {
     #[serde(untagged)]
     Waves(WaveEvent),
     #[serde(untagged)]
+    Guns(GunEvent),
+    #[serde(untagged)]
     Shape(ShapeEvent),
+    #[serde(untagged)]
+    Carry(CarryEvent),
 }
 
 /// Why a shield did not save something.
@@ -373,6 +381,14 @@ pub enum FinishedReason {
     /// Another crew drives it now.
     TruckTaken,
     TruckBroken,
+    /// The gun is ready to shoot.
+    SetUp,
+    /// Another crew took the gun away.
+    BuildingMoved,
+    /// Something else stands where the gun should go. It is packed up and stays where it was.
+    PlaceTaken,
+    /// A later order to another crew says otherwise about this gun.
+    OtherOrder,
     /// The memorial stands.
     Built,
 }
@@ -444,6 +460,9 @@ pub enum RefusedReason {
     TruckTaken,
     TruckBroken,
     NotDriving,
+    AlreadySetUp,
+    /// This kind of building stays where it is.
+    CannotMove,
     HasCharge,
     NoSuchMemorial,
     /// The memorial has a place.
@@ -482,8 +501,12 @@ pub enum TaskKind {
     RepairRoad,
     TakeTruck,
     RepairTruck,
+    SetUpBuilding,
+    /// Packing it up, and then on the way with it and setting it up again.
+    MoveBuilding,
     FetchCharge,
     BuildMemorial,
+    Deliver,
 }
 
 /// How long this calm is, and why.
@@ -639,6 +662,9 @@ pub struct CrewView {
     /// The next fall could kill somebody in the crew. `None` while loss is off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub in_danger: Option<bool>,
+    /// `None` while carrying is off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub load: Option<LoadView>,
 }
 
 /// Where a crew turns, or stops.

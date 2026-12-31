@@ -10,9 +10,9 @@ use crate::point::Point;
 use crate::random::Random;
 use crate::stages::{StageOrder, StageRules};
 use crate::{
-    BeaconOrder, BuildingOrder, ChainOrder, ChargeOrder, Command, FetchingOrder, LossOrder,
-    MAP_SIZE, MachineOrder, Order, Phase, Question, QuestionOrder, RECORDINGS, Replay, RoadOrder,
-    Rules, Sim, TaskKind, TruckOrder, UpgradeOrder, WallOrder,
+    BeaconOrder, BuildingOrder, ChainOrder, ChargeOrder, Command, FetchingOrder, GunOrder,
+    LossOrder, MAP_SIZE, MachineOrder, Order, Phase, Question, QuestionOrder, RECORDINGS, Replay,
+    RoadOrder, Rules, Sim, TaskKind, TruckOrder, UpgradeOrder, WallOrder,
 };
 
 const BUILD: &str = "test";
@@ -567,6 +567,50 @@ fn a_save_with_an_impossible_truck_is_refused() {
         }
     };
     refused_for(&crowd, "the number of trucks");
+}
+
+/// The largest numbers there are must not overflow, neither on loading nor later.
+#[test]
+fn a_save_with_an_impossible_load_is_refused() {
+    let find = |(name, _): &&(&str, &str)| *name == "carry.json";
+    let (_, text) = RECORDINGS.iter().find(find).unwrap();
+    let replay = Replay::from_json(text).unwrap();
+    let (mut early, mut late, mut full) = (None, None, None);
+    replay
+        .watch(|sim, _| {
+            let now = sim.snapshot();
+            let holds = |crew: &crate::CrewView| crew.load.as_ref().map(|load| load.metal > 0);
+            match holds(&now.crews[0]) {
+                None => early.get_or_insert_with(|| body(sim)),
+                Some(false) => late.get_or_insert_with(|| body(sim)),
+                Some(true) => full.get_or_insert_with(|| body(sim)),
+            };
+        })
+        .unwrap();
+    let refused_for = |good: &Value, change: &dyn Fn(&mut Value), why: &str| {
+        assert!(load(&with_header(&good.to_string(), BUILD)).is_ok());
+        let mut save = good.clone();
+        change(&mut save);
+        let why = format!("the save makes no sense: {why}");
+        let refused = load(&with_header(&save.to_string(), BUILD));
+        assert_eq!(refused, Err(LoadError::Damaged(why)));
+    };
+    let (early, late, full) = (early.unwrap(), late.unwrap(), full.unwrap());
+    let holds = |metal: u32, rare_metal: u32| {
+        move |save: &mut Value| {
+            let first = &mut save["carry"]["state"][0];
+            first["metal"] = metal.into();
+            first["rare_metal"] = rare_metal.into();
+        }
+    };
+    refused_for(&early, &holds(1, 0), "a load");
+    refused_for(&early, &holds(u32::MAX, u32::MAX), "a load");
+    refused_for(&late, &holds(u32::MAX, u32::MAX), "a load");
+    refused_for(&full, &holds(10_000, 0), "a load");
+    let last_pile = |save: &mut Value| {
+        save["salvage"]["state"]["last_pile"] = u32::MAX.into();
+    };
+    refused_for(&late, &last_pile, "the number of piles");
 }
 
 /// Roads are found by searching a sorted list, and a crew mends the tile it stands on.
@@ -1255,8 +1299,9 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             "sulphur_drill",
             "powder_workshop",
             "power_generator",
+            "ground_gun",
         ];
-        let kind = kinds[random.below(5) as usize].to_owned();
+        let kind = kinds[random.below(6) as usize].to_owned();
         let belt = 1 + random.below(3);
         let to = 1 + random.below(5);
         let lay = ChainOrder::LayBelt {
@@ -1269,7 +1314,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
         let pick = if sim.rules.blueprints.is_some() && random.below(3) == 0 {
             30
         } else {
-            random.below(35)
+            random.below(38)
         };
         let order = match pick {
             0 => Order::MoveCrew { crew, x, y },
@@ -1354,6 +1399,13 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             }),
             32 => Order::Loss(LossOrder::PlaceMemorial {
                 memorial: 1 + random.below(2),
+                x,
+                y,
+            }),
+            33 | 34 => Order::Guns(GunOrder::SetUpBuilding { crew, building }),
+            35 => Order::Guns(GunOrder::MoveBuilding {
+                crew,
+                building,
                 x,
                 y,
             }),
@@ -1469,6 +1521,10 @@ fn a_save_with_an_impossible_wave_is_refused() {
         *save["waves"]["state"].pointer_mut(path).unwrap() = value;
         save
     };
+    let last_stand_of = |fall: u32| {
+        let save = change(&here, "/here/last_stand", true.into());
+        change(&save, "/here/fall", fall.into())
+    };
     let state = &here["waves"]["state"];
     let number = |path: &str| state.pointer(path).unwrap().as_u64().unwrap();
     let step = here["clock"]["state"]["step"].as_u64().unwrap();
@@ -1506,6 +1562,8 @@ fn a_save_with_an_impossible_wave_is_refused() {
             "a last stand",
             change(&here, "/here/last_stand", true.into()),
         ),
+        ("the last stand of no fall", last_stand_of(0)),
+        ("the last stand of a fall far off", last_stand_of(u32::MAX)),
         (
             "too many to come",
             change(&here, "/here/to_come", 1000.into()),
@@ -1545,5 +1603,72 @@ fn a_save_with_an_impossible_wave_is_refused() {
         ),
     ] {
         assert!(matches!(load(&save), Err(LoadError::Damaged(_))), "{what}");
+    }
+}
+
+/// Each change makes a good save say something about guns that no run can.
+#[test]
+fn a_save_with_impossible_guns_is_refused() {
+    let replay = recordings().find(|r| r.rules.guns.is_some()).unwrap();
+    // One save while a crew packs the first gun up, and one while it is on its way with it.
+    let (mut packing, mut carrying) = (None, None);
+    replay
+        .watch(|sim, _| match sim.crews[2].task {
+            Task::PackGun { .. } if packing.is_none() => packing = Some(body(sim)),
+            Task::CarryGun { .. } if carrying.is_none() => carrying = Some(body(sim)),
+            _ => {}
+        })
+        .unwrap();
+    let (packing, carrying) = (packing.unwrap(), carrying.unwrap());
+    let loads = |save: &Value| load(&with_header(&save.to_string(), BUILD)).is_ok();
+    assert!(loads(&packing) && loads(&carrying));
+    let with = |save: &Value, path: &str, value: Value| {
+        let mut save = save.clone();
+        *save.pointer_mut(path).expect(path) = value;
+        loads(&save)
+    };
+    let setup = replay.rules.guns.as_ref().unwrap().guns[0].setup_seconds;
+    assert!(with(&packing, "/guns/state/guns/0/set_up", 0.into()));
+    assert!(with(&packing, "/guns/state/guns/0/set_up", setup.into()));
+    for (what, save, path, value) in [
+        (
+            "set up twice",
+            &packing,
+            "/guns/state/guns/0/set_up",
+            (setup + 1).into(),
+        ),
+        (
+            "no such building",
+            &packing,
+            "/guns/state/guns/0/building",
+            9.into(),
+        ),
+        (
+            "a gun is missing",
+            &packing,
+            "/guns/state/guns",
+            Value::Array(vec![]),
+        ),
+        (
+            "off the map",
+            &packing,
+            "/crews/state/2/task/PackGun/to/x",
+            (-1).into(),
+        ),
+        (
+            "another gun",
+            &packing,
+            "/crews/state/2/task/PackGun/building",
+            2.into(),
+        ),
+        (
+            "no gun to carry",
+            &carrying,
+            "/crews/state/2/task/CarryGun/building",
+            9.into(),
+        ),
+        ("guns are off", &carrying, "/guns/state", Value::Null),
+    ] {
+        assert!(!with(save, path, value), "{what}");
     }
 }

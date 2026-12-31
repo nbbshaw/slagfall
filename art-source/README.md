@@ -78,13 +78,13 @@ Players can choose a second set of colours. It changes only the colours that are
 | --- | --- | --- |
 | `DANGER` | Pink | Violet |
 | `SHIELD` | Blue | Pale cyan |
-| `MACHINE` | Violet | Yellow-green |
+| `MACHINE` | Violet | Bright yellow-green |
 | `SLAG_DULL` | Red | Brighter red |
-| Cold slag | `SLAG_COLD` | `HULL` |
+| Cold slag | Rust brown | Grayish violet |
 
 - In a script, write `Palette.shown(Palette.DANGER)`, and `Palette.slag(heat)` for a pile. Never keep a copy of the colour, because the player can switch at any time.
 - Every rule above holds for both sets. The new `DANGER` is clear of `HULL` for every kind of colour blindness, but shapes still have to do their part.
-- The models of machines don't change to the friendly `MACHINE` yet. Give them a copy of the shared material with other `palette` and `glow` textures, as `SlagEffects` does, before machines are drawn.
+- Finished models read their colours from a shared texture. Where one shows a meaning, such as hot slag or the lights of a machine, draw `Repainted.copy()` of its mesh while the friendly colours are on.
 - The icons keep their usual colours. Their outlines and puffs tell them apart.
 
 ### Cooling slag

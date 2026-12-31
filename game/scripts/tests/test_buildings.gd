@@ -365,7 +365,7 @@ func _open(what: String) -> void:
 
 
 func _check_fit(when: String, whole: bool) -> void:
-	var panel := _control("BuildPanel")
+	var panel := _control("BuildMenu" if "the offer" in when else "BuildPanel")
 	var scroll := _control("OrderScroll") as ScrollContainer
 	var safe := (hud.get_node("SafeArea/Rows") as Control).get_global_rect().grow(1)
 	_check(panel.is_visible_in_tree(), "there is a panel: " + when)

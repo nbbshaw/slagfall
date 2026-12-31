@@ -10,8 +10,9 @@ signal repair_shield_pressed
 signal build_shield_pressed
 signal cancel_pressed
 
-## Wide enough for a crew's name at the normal text size.
-const CREW_WIDTH := 104.0
+## Wide enough for a crew's name at the normal text size. Three fit beside each other on the
+## narrowest phone.
+const CREW_WIDTH := 102.0
 ## Below this width or height, in layout units, a feature's panel can take the place of the crews.
 const SMALL_SCREEN := 480.0
 
@@ -24,6 +25,13 @@ var makes_room := false:
 
 ## A few signs for some crews by id, which stand before what the crew is doing.
 var crew_notes: Dictionary[int, String] = {}
+
+## Holds what can be put on the map.
+var menu := BuildMenu.new()
+
+## Whether something is chosen that Cancel lets go, and all that is chosen.
+var _can_cancel := false
+var _choice := []
 
 @onready var _crews: Container = %Crews
 @onready var _actions: Container = %Actions
@@ -41,7 +49,11 @@ func _ready() -> void:
 	_repair_pad.pressed.connect(repair_pad_pressed.emit)
 	_repair_shield.pressed.connect(repair_shield_pressed.emit)
 	_build_shield.pressed.connect(build_shield_pressed.emit)
-	_cancel.pressed.connect(cancel_pressed.emit)
+	_cancel.pressed.connect(cancel)
+	add_button(menu.opener)
+	add_panel(menu)
+	menu.opened.connect(_on_menu_opened)
+	menu.visibility_changed.connect(_on_menu_changed)
 	add_to_group(TextSize.GROUP)
 	get_viewport().size_changed.connect(_make_room)
 
@@ -58,9 +70,34 @@ func add_button(button: Button) -> void:
 	_actions.move_child(button, _cancel.get_index())
 
 
+## Closes what can be built, or lets go what is chosen. Escape does the same.
+func cancel() -> void:
+	if menu.visible:
+		menu.close()
+	else:
+		cancel_pressed.emit()
+
+
+## A crew stays chosen, because it may be the one to build. Anything else would take the next tap.
+func _on_menu_opened() -> void:
+	if _can_cancel:
+		cancel_pressed.emit()
+
+
+func _on_menu_changed() -> void:
+	_cancel.visible = _can_cancel or menu.visible
+	_make_room()
+	var scroll := get_parent() as FitScroll
+	if menu.visible and scroll != null:
+		scroll.reveal(menu)
+
+
 func _make_room() -> void:
 	var screen := get_viewport_rect().size
-	var roomy := not makes_room or minf(screen.x, screen.y) >= SMALL_SCREEN
+	var small := minf(screen.x, screen.y) < SMALL_SCREEN
+	var roomy := not (small and (makes_room or menu.visible))
+	menu.alone = small and menu.visible
+	_actions.visible = not menu.alone
 	_crews.visible = roomy
 	_build_shield.visible = roomy
 
@@ -88,7 +125,13 @@ func show_choice(crew: int, crew_down: bool, can_be_treated: bool, shield: int, 
 	for button: Button in _crews.get_children():
 		button.set_pressed_no_signal(button.get_meta("crew") == crew)
 	_build_shield.set_pressed_no_signal(building)
-	_cancel.visible = shield != 0 or building or other
+	_can_cancel = shield != 0 or building or other
+	if _choice != [crew, shield, building, other]:
+		_choice = [crew, shield, building, other]
+		menu.close()
+	_cancel.visible = _can_cancel or menu.visible
+	# A feature may mark its own button only after this.
+	menu.show_pressed.call_deferred()
 	_treat.visible = can_be_treated
 	for order: Button in [_shelter, _repair_pad, _repair_shield]:
 		order.visible = crew != 0 and not crew_down
@@ -122,7 +165,9 @@ func _new_crew_button() -> Button:
 	button.focus_mode = Control.FOCUS_ACCESSIBILITY
 	button.custom_minimum_size = Vector2(CREW_WIDTH * TextSize.factor, 48)
 	button.clip_text = true
-	button.pressed.connect(func() -> void: crew_pressed.emit(button.get_meta("crew")))
+	button.pressed.connect(func() -> void:
+		menu.close()
+		crew_pressed.emit(button.get_meta("crew")))
 	return button
 
 

@@ -20,9 +20,11 @@ upgrades.weaker.shield,,Direct hits cost {percent}% more health.,What an upgrade
 upgrades.tougher.crew,,Slag hurts them {percent}% less.,What an upgrade changes about a crew.
 upgrades.weaker.crew,,Slag hurts them {percent}% more.,What an upgrade changes about a crew.
 upgrades.sets_up_again,,Off while it sets up again.,"Shown before paying for an upgrade. The shield protects nothing meanwhile. Keep it short."
+upgrades.stays_broken,,It stays broken until a crew repairs it.,Shown before paying for an upgrade for a broken shield. Keep it short.
 upgrades.only_in_calm,,Upgrades can only be fitted in a calm.,Shown before paying for an upgrade.
 upgrades.fitted.crew,,{part} is fitted.,A message. {part} is the name of the upgrade.
 upgrades.fitted.shield,,{part} is fitted. The shield is setting up again.,A message. {part} is the name of the upgrade.
+upgrades.fitted.broken_shield,,{part} is fitted. The shield stays broken until a crew repairs it.,A message. {part} is the name of the upgrade.
 upgrades.has,,Upgrade: {part}.,In the list of the map. Said of a crew or a shield.
 screen.refused.no_such_upgrade,,There is no such upgrade.,Why an order was refused.
 screen.refused.already_fitted,,That is fitted already.,Why an order was refused.

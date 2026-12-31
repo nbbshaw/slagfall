@@ -64,7 +64,11 @@ func show_choice(crew: int, _thing: int, _placing: bool) -> void:
 
 func show_event(event: Dictionary) -> void:
 	if event.type == "upgrade_fitted":
-		notice_wanted.emit(tr("upgrades.fitted." + event.on).format({"part": UpgradeWords.title(event.upgrade)}))
+		var on: String = event.on
+		if on == "shield" and _snapshot.shields.any(
+				func(shield: Dictionary) -> bool: return shield.id == event.id and shield.health == 0):
+			on = "broken_shield"
+		notice_wanted.emit(tr("upgrades.fitted." + on).format({"part": UpgradeWords.title(event.upgrade)}))
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -138,7 +142,7 @@ func _words(part: Dictionary) -> String:
 	if _snapshot.phase != "calm":
 		lines.append(tr("upgrades.only_in_calm"))
 	elif _on == "shield":
-		lines.append(tr("upgrades.sets_up_again"))
+		lines.append(tr("upgrades.stays_broken" if _chosen().health == 0 else "upgrades.sets_up_again"))
 	elif Vector2(_chosen().x - _snapshot.pad.x, _chosen().y - _snapshot.pad.y).length() > _snapshot.pad.radius:
 		lines.append(tr("screen.refused.not_at_pad"))
 	return " ".join(lines)

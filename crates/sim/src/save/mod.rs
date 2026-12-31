@@ -22,9 +22,9 @@ use crate::point::Point;
 use crate::sim::on_map;
 use crate::weather::Weather;
 use crate::{
-    Rules, Sim, beacon, blueprints, buildings, chains, charges, clock, crews, falls, fetching,
-    loss, machines, pad, people, power, questions, roads, salvage, scouting, settled, shields,
-    stages, trucks, upgrades, walls, waves, weather,
+    Rules, Sim, beacon, blueprints, buildings, carry, chains, charges, clock, crews, falls,
+    fetching, guns, loss, machines, pad, people, power, questions, roads, salvage, scouting,
+    settled, shields, stages, trucks, upgrades, walls, waves, weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -161,6 +161,8 @@ impl Sim {
             charges,
             loss,
             waves,
+            loads,
+            guns,
             events: _,
         } = self;
         let mut out = Map::new();
@@ -260,6 +262,9 @@ impl Sim {
         if let Some(state) = waves {
             write(&mut out, "waves", waves::VERSION, &rules.waves, state);
         }
+        if let Some(state) = guns {
+            write(&mut out, "guns", guns::VERSION, &rules.guns, state);
+        }
         if let Some(rules) = &rules.weather {
             write(&mut out, "weather", weather::VERSION, rules, weather_state);
         }
@@ -274,6 +279,9 @@ impl Sim {
         }
         if let Some(state) = trucks {
             write(&mut out, "trucks", trucks::VERSION, &rules.trucks, state);
+        }
+        if let Some(state) = loads {
+            write(&mut out, "carry", carry::VERSION, &rules.carry, state);
         }
         // Only the rules: a settled region has no part in the run that won it.
         if let Some(rules) = &rules.settled {
@@ -343,6 +351,7 @@ impl Sim {
         let (power_rules, power) = read_if_there(&mut saved, "power", power::VERSION)?.unzip();
         let (road_rules, roads) = read_if_there(&mut saved, "roads", roads::VERSION)?.unzip();
         let (truck_rules, trucks) = read_if_there(&mut saved, "trucks", trucks::VERSION)?.unzip();
+        let (carry_rules, loads) = read_if_there(&mut saved, "carry", carry::VERSION)?.unzip();
         let (settled_rules, _) =
             read_if_there::<_, ()>(&mut saved, "settled", settled::VERSION)?.unzip();
         let shapes =
@@ -350,6 +359,7 @@ impl Sim {
         let (charge_rules, charges) =
             read_if_there(&mut saved, "charges", charges::VERSION)?.unzip();
         let (wave_rules, waves) = read_if_there(&mut saved, "waves", waves::VERSION)?.unzip();
+        let (gun_rules, guns) = read_if_there(&mut saved, "guns", guns::VERSION)?.unzip();
         let (blueprint_rules, _) =
             read_if_there::<_, ()>(&mut saved, "blueprints", blueprints::VERSION)?.unzip();
         nothing_left(&saved)?;
@@ -379,10 +389,12 @@ impl Sim {
                 power: power_rules,
                 roads: road_rules,
                 trucks: truck_rules,
+                carry: carry_rules,
                 settled: settled_rules,
                 charges: charge_rules,
                 loss: loss_rules,
                 waves: wave_rules,
+                guns: gun_rules,
                 shapes,
                 blueprints: blueprint_rules,
             },
@@ -414,6 +426,8 @@ impl Sim {
             charges,
             loss,
             waves,
+            loads,
+            guns,
             events: Vec::new(),
         };
         sim.check_saved().map_err(LoadError::Damaged)?;
@@ -447,7 +461,9 @@ impl Sim {
         self.check_saved_power()?;
         self.check_saved_roads()?;
         self.check_saved_trucks()?;
+        self.check_saved_guns()?;
         self.check_saved_charges()?;
+        self.check_saved_loads()?;
         self.check_saved_crews()?;
         self.check_saved_people()?;
         self.check_saved_upgrades()?;
@@ -553,10 +569,12 @@ pub(crate) fn version_of(file: &str) -> u32 {
         "roads" => roads::VERSION,
         "settled" => settled::VERSION,
         "trucks" => trucks::VERSION,
+        "carry" => carry::VERSION,
         "upgrades" => upgrades::VERSION,
         "walls" => walls::VERSION,
         "loss" => loss::VERSION,
         "waves" => waves::VERSION,
+        "guns" => guns::VERSION,
         "shapes" => falls::VERSION,
         "charges" => charges::VERSION,
         "blueprints" => blueprints::VERSION,

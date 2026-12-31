@@ -120,6 +120,8 @@ func test_hits_and_wrecks() -> void:
 	_check(shapes._hits.size() == 2, "there is never more than one for each")
 	_event({"type": "wall_struck", "side": 4, "enemy": 3, "x": 7424, "y": 8192, "damage": 1, "health": 59})
 	_check(shapes._hits.size() == 3, "one that a wall holds up has a line to it too")
+	_event({"type": "gun_fired", "building": 1, "x": 5000, "y": 8192, "enemy": 2, "enemy_x": 2400, "enemy_y": 8192, "damage": 20})
+	_check(shapes._hits.size() == 4, "and so has a gun that shoots")
 	_event({"type": "enemy_wrecked", "enemy": 2, "kind": "marcher", "crew": null, "zone": 4, "x": 2400, "y": 8192})
 	_check(shapes._wrecks.multimesh.visible_instance_count == 1, "a wreck stays for a moment")
 	shapes._process(1.1)
@@ -248,8 +250,24 @@ func test_finished_models() -> void:
 	var sim := _enemies_run()
 	var mesh := _feature()._shapes._bodies.multimesh.mesh
 	_check(mesh.get_surface_count() == 1 and mesh.get_aabb().size.y > 1.5, "one mesh with one material")
+	Palette.colour_blind_friendly = true
+	_show(sim)
+	var friendly := _feature()._shapes._bodies.multimesh.mesh
+	_check(_palette_has(friendly, Palette.FRIENDLY[Palette.MACHINE]) and not _palette_has(friendly, Palette.MACHINE), "its lights change with the setting")
+	Palette.colour_blind_friendly = false
+	_show(sim)
+	_check(_feature()._shapes._bodies.multimesh.mesh == mesh, "and back")
 	Looks.models = false
 	_show(sim)
+
+
+func _palette_has(mesh: Mesh, colour: Color) -> bool:
+	var image: Image = mesh.surface_get_material(0).get_shader_parameter("palette").get_image()
+	for y in image.get_height():
+		for x in image.get_width():
+			if image.get_pixel(x, y).is_equal_approx(colour):
+				return true
+	return false
 
 
 func _wave_run() -> FakeSim:

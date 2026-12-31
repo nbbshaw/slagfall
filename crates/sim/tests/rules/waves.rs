@@ -3,24 +3,30 @@
 
 use std::collections::BTreeSet;
 
+use super::carry::{carried, with_carrying};
 use super::people::with_people;
 use super::trucks::{build, take, with_trucks};
 use super::*;
 use slagfall_planet::{Planet, PlanetSize, RegionId, RegionKind};
 use slagfall_sim::{
-    AuditFailure, EnemyView, Land, MachineOrder, Question, QuestionEvent, QuestionOrder,
-    ScoutingEvent, ScoutingRules, SiteState, Snapshot, StageOrder, StageRules, WallView, WaveEvent,
-    WaveTiming, WaveView, WavesView,
+    AuditFailure, CarryEvent, EnemyView, Land, MachineOrder, Question, QuestionEvent,
+    QuestionOrder, ScoutingEvent, ScoutingRules, SiteState, Snapshot, StageOrder, StageRules,
+    WallView, WaveEvent, WaveTiming, WaveView, WavesView,
 };
 
-/// The shipped numbers, on a pad that can take a lot.
-fn rules_with_waves() -> Rules {
+/// Mostly the shipped numbers, on a pad that can take a lot.
+pub(super) fn rules_with_waves() -> Rules {
     let on = |name: &str| match name {
         "waves" => content(name).replacen("\"on\": false", "\"on\": true", 1),
         _ => content(name),
     };
     let mut rules = rules();
     rules.waves = Rules::from_files(on).unwrap().waves;
+    // Counts of their own, so that tuning the game never changes what tests expect.
+    let waves = rules.waves.as_mut().unwrap();
+    (waves.first_count, waves.extra_count, waves.last_stand_extra) = (4, 2, 4);
+    waves.crew_hits_for_per_second = 3;
+    waves.marcher.damage_per_size = 50;
     rules.falls.blast_radius_per_size = 0;
     rules.pad.health = 10_000;
     rules
@@ -34,7 +40,7 @@ fn sim_at(rules: Rules, fall: u32, phase: Phase) -> Sim {
 }
 
 /// What happens up to and with the step after which `done` is true.
-fn until(sim: &mut Sim, done: impl Fn(&slagfall_sim::Snapshot) -> bool) -> Vec<Event> {
+pub(super) fn until(sim: &mut Sim, done: impl Fn(&slagfall_sim::Snapshot) -> bool) -> Vec<Event> {
     let mut events = Vec::new();
     while !done(&sim.snapshot()) {
         assert!(sim.outcome().is_none(), "the run ended too early");
@@ -43,7 +49,7 @@ fn until(sim: &mut Sim, done: impl Fn(&slagfall_sim::Snapshot) -> bool) -> Vec<E
     events
 }
 
-fn waves(sim: &Sim) -> WavesView {
+pub(super) fn waves(sim: &Sim) -> WavesView {
     sim.snapshot().waves.expect("waves are on")
 }
 
@@ -298,6 +304,46 @@ fn a_driver_downed_by_enemies_leaves_the_truck_whole() {
     assert_eq!((truck.driver, truck.health), (None, truck.max_health));
     assert_eq!((truck.x, truck.y), (now.crews[0].x, now.crews[0].y));
     assert_ne!((truck.x, truck.y), (now.pad.x, now.pad.y));
+    loads(&sim);
+}
+
+#[test]
+fn a_crew_downed_by_enemies_drops_its_load_there() {
+    let mut rules = with_carrying(rules_with_waves());
+    let marcher = &mut rules.waves.as_mut().unwrap().marcher;
+    // The crew is slow with its load, so they hit it from far away.
+    (marcher.crew_damage_per_second, marcher.reach) = (100, 4_000);
+    let mut sim = sim_at(rules, 2, Phase::Salvage);
+    let load = |now: &slagfall_sim::Snapshot| now.crews[0].load.clone().unwrap();
+    let pile = sim.snapshot().piles[0].id;
+    give(&mut sim, Order::Gather { crew: 1, pile });
+    until(&mut sim, |now| load(now).metal + load(now).rare_metal >= 10);
+    let now = sim.snapshot();
+    let held = load(&now);
+    // Stay there until the wave comes.
+    give(&mut sim, move_crew(1, now.crews[0].x, now.crews[0].y));
+    until(&mut sim, |now| (now.fall, now.phase) == (3, Phase::Calm));
+    let start = waves(&sim).here.unwrap().route[0];
+    give(&mut sim, move_crew(1, start.x, start.y));
+    let events = until(&mut sim, |now| now.crews[0].health == 0);
+    let now = sim.snapshot();
+    let dropped: Vec<_> = carried(&events)
+        .into_iter()
+        .filter_map(|(_, event)| match *event {
+            CarryEvent::LoadDropped {
+                crew: 1,
+                x,
+                y,
+                metal,
+                rare_metal,
+                ..
+            } => Some((x, y, metal, rare_metal)),
+            _ => None,
+        })
+        .collect();
+    let crew = &now.crews[0];
+    assert_eq!(dropped, [(crew.x, crew.y, held.metal, held.rare_metal)]);
+    assert_eq!((load(&now).metal, load(&now).rare_metal), (0, 0));
     loads(&sim);
 }
 
@@ -852,7 +898,7 @@ fn raise(sim: &mut Sim, crew: u32, side: u32) {
         matches!(answer[0], EventKind::CrewOrdered { .. }),
         "{answer:?}"
     );
-    run(sim, 20);
+    run(sim, 40);
 }
 
 /// The calm of the first wave begins, with a wall that the salvage before it left on the side
@@ -1007,6 +1053,175 @@ fn what_is_raised_during_a_wave_does_not_crumble_with_it() {
     assert_eq!(wall(&sim, other).health, 60);
 }
 
+#[test]
+fn a_wall_that_is_down_is_not_struck_again() {
+    let mut rules = rules_with_walls();
+    rules.waves.as_mut().unwrap().crew_hits_for_per_second = 0;
+    // The eighth hit ends it, while a third enemy waits for its turn.
+    rules.waves.as_mut().unwrap().marcher.wall_damage_per_second = 8;
+    let (mut sim, side, _) = calm_behind_a_wall(rules, 0);
+    let events = until(&mut sim, |now| {
+        let enemies = &now.waves.as_ref().unwrap().enemies;
+        enemies.len() == 4 && enemies.iter().all(|enemy| enemy.at_pad)
+    });
+    let struck = wall_events(&events);
+    assert_eq!(struck.len(), 8, "{struck:?}");
+    assert!(matches!(
+        struck[7],
+        WallEvent::WallStruck {
+            enemy: 2,
+            damage: 4,
+            health: 0,
+            ..
+        }
+    ));
+    assert_eq!(wall(&sim, side).health, 0);
+}
+
+#[test]
+fn a_wall_does_not_stop_enemies_that_are_past_it() {
+    let mut rules = rules_with_walls();
+    rules.waves.as_mut().unwrap().crew_hits_for_per_second = 0;
+    let marcher = &mut rules.waves.as_mut().unwrap().marcher;
+    (marcher.speed_per_second, marcher.crew_damage_per_second) = (100, 0);
+    let (mut sim, side, _) = calm_behind_a_wall(rules, 4);
+    let side = (side + 4) % 8;
+    // Between the ring and the pad.
+    let away = |sim: &Sim| {
+        let (enemy, pad) = (enemy(sim, 1), sim.snapshot().pad);
+        f64::from(enemy.x - pad.x).hypot(f64::from(enemy.y - pad.y))
+    };
+    until(&mut sim, |now| {
+        !now.waves.as_ref().unwrap().enemies.is_empty()
+    });
+    while away(&sim) > 768.0 {
+        sim.advance();
+    }
+    let order = WallOrder::RaiseWall { crew: 2, side };
+    give(&mut sim, Order::Walls(order));
+    until(&mut sim, |now| {
+        now.walls.as_ref().unwrap().sides[side as usize].health > 0
+    });
+    assert!(
+        away(&sim) > 650.0,
+        "it is raised before the enemy is at the pad"
+    );
+    let events = until(&mut sim, |now| {
+        now.waves
+            .as_ref()
+            .unwrap()
+            .enemies
+            .iter()
+            .any(|enemy| enemy.at_pad)
+    });
+    assert!(
+        told(&events).any(|(_, said)| matches!(said, WaveEvent::EnemyReachedPad { enemy: 1, .. }))
+    );
+}
+
+#[test]
+fn walls_also_wait_for_a_wave_that_an_earlier_fall_left() {
+    let mut rules = rules_with_walls();
+    rules.waves.as_mut().unwrap().crew_hits_for_per_second = 0;
+    let mut sim = sim_with(1, rules);
+    give(&mut sim, Order::Gather { crew: 1, pile: 1 });
+    until(&mut sim, |now| (now.fall, now.phase) == (5, Phase::Salvage));
+    assert_eq!(waves(&sim).here.unwrap().fall, 5);
+    raise(&mut sim, 1, 0);
+    until(&mut sim, |now| now.fall == 6);
+    assert_eq!(waves(&sim).here.unwrap().fall, 5);
+    let first = wall(&sim, 0);
+    assert_eq!((first.health, first.to_crumble), (60, 40));
+}
+
+/// Two walls that face each other, as calm with a wave begins. All they have is about to crumble.
+fn calm_between_old_walls(health: [u32; 2]) -> Sim {
+    let mut rules = rules_with_walls();
+    let walls = rules.walls.as_mut().unwrap();
+    (walls.crumbles, walls.health_per_metal) = (60, 2);
+    let mut sim = sim_with(1, rules);
+    for crew in 1..=3 {
+        give(&mut sim, Order::Gather { crew, pile: crew });
+    }
+    until(&mut sim, |now| (now.fall, now.phase) == (2, Phase::Salvage));
+    while sim.snapshot().phase == Phase::Salvage {
+        for (crew, side, health) in [(1, 0, health[0]), (2, 4, health[1])] {
+            let is_at_work = sim.snapshot().crews[crew as usize - 1].task == TaskKind::RaiseWall;
+            let is_done = wall(&sim, side).health == health;
+            if is_done && is_at_work {
+                give(&mut sim, Order::ShelterCrew { crew });
+            } else if !is_done && !is_at_work {
+                // Again, whenever it stops short of a trap.
+                give(&mut sim, Order::Walls(WallOrder::RaiseWall { crew, side }));
+            }
+        }
+        sim.advance();
+    }
+    let now = [wall(&sim, 0), wall(&sim, 4)];
+    assert_eq!(
+        now.map(|wall| (wall.health, wall.to_crumble)),
+        health.map(|all| (all, all))
+    );
+    sim
+}
+
+#[test]
+fn what_is_about_to_crumble_is_no_part_of_a_trap() {
+    let mut sim = calm_between_old_walls([32, 30]);
+    assert_eq!(wall(&sim, 0).traps_with, None);
+    assert_eq!(wall(&sim, 0).would_trap_with, None);
+    // The first goes on to full health, all of it lasting, because nothing across would trap.
+    let mut stopped = Vec::new();
+    for (crew, side) in [(1, 0), (2, 4)] {
+        give(&mut sim, Order::Walls(WallOrder::RaiseWall { crew, side }));
+        let events = until(&mut sim, |now| {
+            now.crews[crew as usize - 1].task != TaskKind::RaiseWall
+        });
+        stopped.extend(events.iter().filter_map(|event| match event.kind {
+            EventKind::CrewFinished { reason, .. } => Some(reason),
+            _ => None,
+        }));
+    }
+    assert_eq!(stopped, [FinishedReason::Raised, FinishedReason::WouldTrap]);
+    assert_eq!((wall(&sim, 0).health, wall(&sim, 0).to_crumble), (60, 0));
+    assert_eq!((wall(&sim, 4).health, wall(&sim, 4).to_crumble), (50, 30));
+
+    until(&mut sim, |now| now.phase == Phase::Warning);
+    assert_eq!([wall(&sim, 0).health, wall(&sim, 4).health], [60, 20]);
+    assert_eq!(wall(&sim, 0).traps_with, None);
+}
+
+#[test]
+fn work_on_a_full_wall_makes_more_of_it_last() {
+    let mut rules = rules_with_walls();
+    let marcher = &mut rules.waves.as_mut().unwrap().marcher;
+    marcher.speed_per_second = 10;
+    rules.walls.as_mut().unwrap().health_per_metal = 30;
+    let (mut sim, side, _) = calm_behind_a_wall(rules, 0);
+    let metal = sim.snapshot().metal;
+    assert_eq!(
+        (wall(&sim, side).health, wall(&sim, side).to_crumble),
+        (60, 40)
+    );
+    let order = Order::Walls(WallOrder::RaiseWall { crew: 1, side });
+    give(&mut sim, order.clone());
+    until(&mut sim, |now| {
+        now.walls.as_ref().unwrap().sides[side as usize].to_crumble < 40
+    });
+    assert_eq!(
+        (wall(&sim, side).health, wall(&sim, side).to_crumble),
+        (60, 10)
+    );
+    run(&mut sim, 10);
+    assert_eq!(
+        (wall(&sim, side).health, wall(&sim, side).to_crumble),
+        (60, 0)
+    );
+    assert_eq!(sim.snapshot().metal, metal - 2);
+    let reason = RefusedReason::NothingToRepair;
+    assert_eq!(give(&mut sim, order), [EventKind::OrderRefused { reason }]);
+}
+
 /// Flat land with a factory, which is seen from the start unless a test scouts.
 const FACTORY: (i32, i32) = (2432, 7296);
 const FACTORY_ID: u32 = 7;
@@ -1134,6 +1349,66 @@ fn a_wave_that_walks_keeps_its_size_when_the_factory_ends() {
 }
 
 #[test]
+fn a_wave_that_was_whole_is_beaten_whole_after_the_factory_ended() {
+    let mut rules = rules_with_factory();
+    let waves_rules = rules.waves.as_mut().unwrap();
+    waves_rules.crew_hits_for_per_second = 100;
+    waves_rules.marcher.crew_damage_per_second = 0;
+    let mut sim = sim_with(1, rules);
+    until(&mut sim, |now| now.fall == 3);
+    break_factory(&mut sim);
+    for crew in [2, 3] {
+        send_to_fight(&mut sim, crew);
+    }
+    let events = until(&mut sim, |now| now.waves.as_ref().unwrap().here.is_none());
+    let beaten = told(&events).find_map(|(_, event)| match event {
+        WaveEvent::WaveBeaten { fall, count, .. } => Some((*fall, *count)),
+        _ => None,
+    });
+    assert_eq!(beaten, Some((3, 4)));
+}
+
+/// The wave of fall 3 starts in the very step in which a crew breaks the factory.
+#[test]
+fn a_factory_that_ends_as_a_wave_starts_makes_it_smaller() {
+    let start = sim_at(rules_with_factory(), 3, Phase::Calm).step();
+    let sizes: Vec<u32> = (20..=40)
+        .filter_map(|before| {
+            let mut sim = sim_with(1, rules_with_factory());
+            give(&mut sim, move_crew(1, FACTORY.0, FACTORY.1));
+            let wait = start - before;
+            run(&mut sim, wait);
+            let (crew, site) = (1, FACTORY_ID);
+            give(
+                &mut sim,
+                Order::Machines(MachineOrder::BreakSite { crew, site }),
+            );
+            until(&mut sim, |now| factory(now) == Some(SiteState::Broken));
+            let here = waves(&sim).here;
+            (sim.step() == start).then(|| here.unwrap().count)
+        })
+        .collect();
+    assert_eq!(sizes, [2]);
+}
+
+#[test]
+fn slag_can_end_the_factory_and_the_run_at_once() {
+    let mut rules = rules_with_factory();
+    rules.falls.blast_radius_per_size = MAP_SIZE;
+    rules.pad.health = 1;
+    rules.shields.start.clear();
+    let machines = rules.machines.as_mut().unwrap();
+    (machines.hit_radius, machines.factory.damage_per_size) = (20_000, 100);
+    let mut sim = sim_with(1, rules);
+    while sim.outcome().is_none() {
+        assert_eq!(factory(&sim.snapshot()), Some(SiteState::Working));
+        sim.advance();
+    }
+    assert_eq!(factory(&sim.snapshot()), Some(SiteState::Broken));
+    loads(&sim);
+}
+
+#[test]
 fn the_last_stand_can_be_called_once_the_factory_is_gone_and_is_smaller() {
     let mut rules = rules_with_factory();
     rules.stages = Some(StageRules {
@@ -1196,7 +1471,16 @@ fn slag_on_a_hidden_factory_tells_why_fewer_come_but_not_where_it_was() {
     assert_eq!(waves(&hidden).coming.unwrap().count, 2);
     loads(&hidden);
 
-    // With no wave left to come, there is nothing to tell.
+    // Waves of one machine can't shrink, so there is nothing to tell.
+    let waves_rules = rules.waves.as_mut().unwrap();
+    (waves_rules.first_count, waves_rules.most_enemies) = (1, 1);
+    let mut small = sim_with(1, rules.clone());
+    let events = until(&mut small, |now| now.fall == 2);
+    assert_eq!(waves(&small).coming.unwrap().count, 1);
+    assert_eq!(weakened(&events), 0);
+
+    // Nor with no wave left to come.
+    rules.waves = rules_with_waves().waves;
     rules.falls.count = 1;
     let mut last = sim_with(1, rules);
     let events = until(&mut last, |now| now.outcome.is_some());
@@ -1229,7 +1513,10 @@ fn a_last_stand_that_is_sure_only_now_is_announced_anew() {
 }
 
 fn rules_with_fog_of_war(sight: u32) -> Rules {
-    let mut rules = rules_with_waves();
+    with_fog_of_war(rules_with_waves(), sight)
+}
+
+pub(super) fn with_fog_of_war(mut rules: Rules, sight: u32) -> Rules {
     rules.scouting = serde_json::from_value(serde_json::json!({
         "pad_sight": sight,
         "crew_sight": {
@@ -1391,7 +1678,7 @@ fn an_enemy_that_a_wall_holds_up_is_shown() {
     assert_eq!(in_view[(first.y / 256 * 64 + first.x / 256) as usize], 0);
 }
 
-fn on_show(sim: &Sim) -> BTreeSet<u32> {
+pub(super) fn on_show(sim: &Sim) -> BTreeSet<u32> {
     let enemies = waves(sim).enemies.into_iter();
     enemies.map(|enemy| enemy.id).collect()
 }

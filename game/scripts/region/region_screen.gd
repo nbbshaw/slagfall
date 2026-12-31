@@ -73,6 +73,7 @@ func _ready() -> void:
 	_orders.notice_outdated.connect(_hud.notice.take_back)
 	for feature in RegionFeatures.ALL:
 		add_feature(feature.new())
+	_hud.orders.menu.gather(_features.offers())
 	_orders.feature_things = _features.things
 	_orders.crew_at_badge = _region.crew_at_badge
 	_hud.targets.feature_things = _features.things
@@ -122,10 +123,12 @@ func add_feature(feature: RegionFeature) -> void:
 	_features.add_child(feature)
 	for button in feature.buttons():
 		_hud.orders.add_button(button)
-	if feature.top_panel() != null:
-		_hud.add_top_panel(feature.top_panel())
-	if feature.order_panel() != null:
-		_hud.orders.add_panel(feature.order_panel())
+	var top := feature.top_panel()
+	if top != null:
+		_hud.add_top_panel(top)
+	var order := feature.order_panel()
+	if order != null:
+		_hud.orders.add_panel(order)
 
 
 ## Stops the run and every control while something lies on top, such as the settings.
@@ -308,6 +311,7 @@ func _show_snapshot() -> void:
 	_orders.steps_per_second = _sim.steps_per_second()
 	_region.show_snapshot(snapshot, _sim.steps_per_second())
 	_features.show_snapshot(snapshot, _sim.steps_per_second())
+	_hud.orders.menu.gather(_features.offers())
 	# After the features, because it asks them what there is to choose.
 	_orders.update(snapshot)
 	_sound.follow(snapshot)
@@ -348,7 +352,7 @@ func _on_event(event: Dictionary) -> void:
 			if event.kind != "ordinary":
 				_hud.notice.show_notice(FallForecast.words(_sim.snapshot()))
 		"slag_landed":
-			if event.size >= FallForecast.HUGE and _sim.snapshot().get("next_fall", {}).get("kind") == "shower":
+			if event.size >= FallForecast.HUGE and FallForecast.huge_one_is_down(_sim.snapshot()):
 				_hud.notice.show_notice(tr("screen.forecast.hidden_is_down"))
 		"phase_started":
 			_on_phase_started(event)

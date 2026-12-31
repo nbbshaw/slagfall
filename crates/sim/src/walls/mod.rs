@@ -175,8 +175,13 @@ impl Walls {
         })
     }
 
-    /// How far a crew raises this wall. Unless told to go on, it stops short of a trap that is
-    /// not there yet.
+    /// The health that a wall still has for the next fall.
+    fn lasting(&self, side: usize) -> u32 {
+        self.health[side] - self.to_crumble[side]
+    }
+
+    /// How much lasting health a crew gives this wall. Unless told to go on, it stops short of a
+    /// trap that is not there yet.
     fn limit(&self, rules: &WallRules, side: usize, may_trap: bool) -> u32 {
         let would_trap = self.can_trap(rules, facing(side)) && !self.can_trap(rules, side);
         if would_trap && !may_trap {
@@ -191,9 +196,10 @@ impl Walls {
         self.can_trap(rules, side) && self.can_trap(rules, facing(side))
     }
 
-    /// Whether this wall is strong enough to trap a blast, if there is one across the pad.
+    /// Whether this wall is strong enough to trap a blast, if there is one across the pad. What
+    /// is about to crumble does not count, because no slag falls before it does.
     fn can_trap(&self, rules: &WallRules, side: usize) -> bool {
-        rules.trapped_sizes > 0 && self.health[side] >= rules.traps_from_health
+        rules.trapped_sizes > 0 && self.lasting(side) >= rules.traps_from_health
     }
 }
 
@@ -242,12 +248,13 @@ impl Sim {
         let (Some(rules), Some(walls)) = (&self.rules.walls, &self.walls) else {
             return Err(RefusedReason::SwitchedOff);
         };
-        let health = walls.health.get(side as usize);
-        let health = *health.ok_or(RefusedReason::NoSuchSide)?;
+        if side as usize >= SIDES {
+            return Err(RefusedReason::NoSuchSide);
+        }
         if !matches!(self.clock.phase, Phase::Calm | Phase::Salvage) {
             return Err(RefusedReason::TooLate);
         }
-        if health == rules.health {
+        if walls.lasting(side as usize) == rules.health {
             return Err(RefusedReason::NothingToRepair);
         }
         let at = place(rules, &self.pad, side as usize);
@@ -289,7 +296,7 @@ impl Sim {
         } else {
             FinishedReason::WouldTrap
         };
-        let missing = limit.saturating_sub(walls.health[place]);
+        let missing = limit.saturating_sub(walls.lasting(place));
         if missing == 0 {
             self.finish_wall(index, place, reason);
             return;
@@ -319,8 +326,12 @@ impl Sim {
             self.finish(index, FinishedReason::NoMetal);
             return;
         }
-        let health = (limit - missing + used * gives).min(limit);
+        let added = (used * gives).min(missing);
+        let mut health = 0;
         if let Some(walls) = &mut self.walls {
+            // A wall can hold no more than this, so on a full one the old part gives way.
+            health = (walls.health[place] + added).min(rules.health);
+            walls.to_crumble[place] -= walls.health[place] + added - health;
             walls.health[place] = health;
         }
         let crew = &self.crews[index];
@@ -333,7 +344,7 @@ impl Sim {
             metal: used,
             pile,
         }));
-        if health == limit {
+        if added == missing {
             self.finish_wall(index, place, reason);
         }
     }
@@ -487,7 +498,7 @@ impl Sim {
         let (rules, walls) = (self.rules.walls.as_ref()?, self.walls.as_ref()?);
         let pad = self.pad.at;
         let inside = |at| pad.within(rules.distance, at);
-        let side = side_of(pad, to);
+        let side = side_of(pad, from);
         (inside(to) && !inside(from) && walls.health[side] > 0).then_some(side as u32)
     }
 

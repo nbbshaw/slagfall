@@ -8,17 +8,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use shipped::{content, shipped_rules};
 use slagfall_sim::{
     BeaconEvent, BeaconOrder, BeaconRules, BuildingEvent, BuildingKind, BuildingOrder,
-    BuildingRules, ChainEvent, ChainOrder, ChainRules, ChargeEvent, ChargeOrder, ChargeRules,
-    ColdRules, Command, CrewSight, CrewView, DustRules, EnemyRules, Event, EventKind, FallKind,
-    FetchingEvent, FetchingOrder, FetchingRules, FinishedReason, FogRules, GaleRules, Land,
-    LossEvent, LossOrder, LossRules, MAP_SIZE, MachineEvent, MachineOrder, MachineRules, Order,
-    Outcome, PeopleRules, Phase, PowerEvent, PowerRules, Price, ProvingReason, Question,
-    QuestionEvent, QuestionOrder, QuestionRules, RefusedReason, RegionWeather, RoadEvent,
-    RoadOrder, RoadRules, Rules, ScoutingEvent, ScoutingRules, ShapeEvent, ShapeRules, Sim,
-    SiteRules, SiteView, Snapshot, StageEvent, StageOrder, StageRules, TaskKind, TruckEvent,
-    TruckOrder, TruckRules, UpgradeEvent, UpgradeOrder, UpgradeRules, WallEvent, WallOrder,
-    WallRules, WallView, WaveEvent, WaveRules, WeatherEvent, WeatherKind, WeatherRules, WorkView,
-    ZoneView,
+    BuildingRules, CarryEvent, CarryRules, ChainEvent, ChainOrder, ChainRules, ChargeEvent,
+    ChargeOrder, ChargeRules, ColdRules, Command, CrewSight, CrewView, DustRules, EnemyRules,
+    Event, EventKind, FallKind, FetchingEvent, FetchingOrder, FetchingRules, FinishedReason,
+    FogRules, GaleRules, GunEvent, GunKind, GunOrder, GunRules, Land, LossEvent, LossOrder,
+    LossRules, MAP_SIZE, MachineEvent, MachineOrder, MachineRules, Order, Outcome, PeopleRules,
+    Phase, PowerEvent, PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder,
+    QuestionRules, RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, Rules,
+    ScoutingEvent, ScoutingRules, ShapeEvent, ShapeRules, Sim, SiteRules, SiteView, Snapshot,
+    StageEvent, StageOrder, StageRules, TaskKind, TruckEvent, TruckOrder, TruckRules, UpgradeEvent,
+    UpgradeOrder, UpgradeRules, WallEvent, WallOrder, WallRules, WallView, WaveEvent, WaveRules,
+    WeatherEvent, WeatherKind, WeatherRules, WorkView, ZoneView,
 };
 
 const RUNS: u64 = 48;
@@ -132,6 +132,7 @@ impl Random {
         let kind = match now.charges {
             Some(_) if !has("sulphur") && self.one_in(2) => "sulphur_drill",
             Some(_) if !has("powder") && self.one_in(2) => "powder_workshop",
+            _ if now.waves.is_some() && self.one_in(2) => "ground_gun",
             _ => kind,
         }
         .to_owned();
@@ -211,6 +212,25 @@ impl Random {
                     _ => BuildingOrder::RemoveBuilding { building },
                 })
             }
+            _ if now.waves.is_some() && self.one_in(4) => {
+                // Mostly near the last place, because packing and walking far take long.
+                let gun = now.buildings.iter().flat_map(|all| &all.placed);
+                let gun = gun.clone().find(|one| one.id == building);
+                let (x, y) = match gun {
+                    Some(gun) if !self.one_in(4) => (gun.x + 700, gun.y + self.between(-700, 700)),
+                    _ => (x, y),
+                };
+                Order::Guns(if self.one_in(3) {
+                    GunOrder::MoveBuilding {
+                        crew,
+                        building,
+                        x,
+                        y,
+                    }
+                } else {
+                    GunOrder::SetUpBuilding { crew, building }
+                })
+            }
             _ if now.upgrades.is_some() && self.one_in(4) => {
                 let parts = &now.upgrades.as_ref().unwrap().parts;
                 let part = self.between(0, parts.len() as i32) as usize;
@@ -288,6 +308,12 @@ impl Random {
 fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32, u32) {
     let (mut metal, mut rare, mut gathered) =
         (before.metal, before.rare_metal, before.rare_metal_gathered);
+    // Whoever starts a phase does so after the work of that step.
+    let from = rules
+        .carry
+        .as_ref()
+        .map_or(u32::MAX, |carry| carry.from_fall);
+    let carries = before.fall >= from;
     for event in events {
         match event.kind {
             EventKind::Questions(QuestionEvent::QuestionAnswered { metal_paid, .. }) => {
@@ -326,7 +352,16 @@ fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32
                 metal: more,
                 rare_metal,
                 ..
-            } => {
+            } if !carries => {
+                metal += more;
+                rare += rare_metal;
+                gathered += rare_metal;
+            }
+            EventKind::Carry(CarryEvent::LoadDelivered {
+                metal: more,
+                rare_metal,
+                ..
+            }) => {
                 metal += more;
                 rare += rare_metal;
                 gathered += rare_metal;
@@ -433,6 +468,10 @@ struct Reached {
     trucks_broken: u32,
     trucks_repaired: u32,
     walls_struck: u32,
+    guns_set_up: u32,
+    guns_moved: u32,
+    shots: u32,
+    buildings_hit: u32,
     charges_from_pad: u32,
     charges_fetched: u32,
     charges_used: u32,
@@ -446,6 +485,9 @@ struct Reached {
     wrecked_by_crews: u32,
     wrecked_by_slag: u32,
     huge_pieces: u32,
+    loads_delivered: u32,
+    loads_dropped: u32,
+    loads_too_late: u32,
 }
 
 /// The shipped ones, switched on, with a stake that random orders can pay. They hardly ever
@@ -610,8 +652,28 @@ fn with_waves(mut rules: Rules) -> Rules {
             pad_damage_per_second: 1,
             crew_damage_per_second: 10,
             wall_damage_per_second: 10,
+            building_damage_per_second: 10,
             damage_per_size: 50,
         },
+    });
+    rules.guns = Some(GunRules {
+        guns: vec![GunKind {
+            building: BuildingKind {
+                name: "ground_gun".into(),
+                width: 2,
+                depth: 2,
+                price: Price {
+                    metal: 5,
+                    rare_metal: 0,
+                },
+                build_seconds: 1,
+                health: 40,
+                damage_per_size: 20,
+            },
+            setup_seconds: 3,
+            reach: 3_000,
+            damage_per_second: 20,
+        }],
     });
     rules
 }
@@ -696,6 +758,16 @@ fn with_roads(mut rules: Rules) -> Rules {
     rules
 }
 
+fn with_carrying(mut rules: Rules) -> Rules {
+    rules.carry = Some(CarryRules {
+        from_fall: 2,
+        load: 30,
+        loaded_speed_percent: 50,
+        truck_load: 90,
+    });
+    rules
+}
+
 /// What must hold after every command and every step.
 fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, seed: u64) {
     let step = after.step;
@@ -763,6 +835,7 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
     check_roads(before, after, events, seed);
     check_trucks(before, after, events, seed);
     check_charges(before, after, events, seed);
+    check_loads(before, after, events, seed);
     let all_down = after.crews.iter().all(|crew| crew.health == 0);
     assert!(
         after.phase != Phase::Calm || !all_down || after.rare_metal >= cheapest,
@@ -772,6 +845,7 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
         let known = before.piles.iter().any(|other| other.id == pile.id);
         let told = events.iter().any(|event| {
             matches!(event.kind, EventKind::SlagLanded { pile: id, .. }
+                | EventKind::Carry(CarryEvent::LoadDropped { pile: id, .. })
                 | EventKind::Scouting(ScoutingEvent::PileFound { pile: id, .. }) if id == pile.id)
         });
         assert!(
@@ -879,6 +953,59 @@ fn check_trucks(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64
     }
 }
 
+/// The events alone say what each crew carries.
+fn check_loads(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64) {
+    for (was, is) in before.crews.iter().zip(&after.crews) {
+        let (Some(was_load), Some(load)) = (&was.load, &is.load) else {
+            let started = events
+                .iter()
+                .any(|event| event.kind == EventKind::Carry(CarryEvent::CarryingStarted));
+            assert_eq!(
+                (was.load.is_none(), is.load.is_some()),
+                (true, started),
+                "seed {seed}"
+            );
+            continue;
+        };
+        let mut held = (was_load.metal, was_load.rare_metal);
+        for event in events {
+            match event.kind {
+                EventKind::MetalGathered {
+                    crew,
+                    metal,
+                    rare_metal,
+                    ..
+                } if crew == is.id => {
+                    assert!(metal + rare_metal > 0, "seed {seed}: gathered nothing");
+                    held = (held.0 + metal, held.1 + rare_metal);
+                }
+                EventKind::Carry(
+                    CarryEvent::LoadDelivered {
+                        crew,
+                        metal,
+                        rare_metal,
+                        ..
+                    }
+                    | CarryEvent::LoadDropped {
+                        crew,
+                        metal,
+                        rare_metal,
+                        ..
+                    },
+                ) if crew == is.id => held = (held.0 - metal, held.1 - rare_metal),
+                _ => {}
+            }
+        }
+        assert_eq!(
+            held,
+            (load.metal, load.rare_metal),
+            "seed {seed}: a load changed without an event: {events:?}"
+        );
+        assert!(held.0 + held.1 <= load.most, "seed {seed}: {is:?}");
+        assert!(is.health > 0 || held == (0, 0), "seed {seed}: {is:?}");
+    }
+}
+
 /// Buildings come, go and lose health only with an event, and never share a tile.
 fn check_buildings(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64) {
     let (Some(before), Some(after)) = (&before.buildings, &after.buildings) else {
@@ -890,7 +1017,15 @@ fn check_buildings(before: &Snapshot, after: &Snapshot, events: &[Event], seed: 
             matches!(event.kind, EventKind::Buildings(
                 BuildingEvent::BuildingPlaced { building, .. }
                 | BuildingEvent::BuildingRemoved { building, .. }
-                | BuildingEvent::BuildingDamaged { building, .. }) if building == id)
+                | BuildingEvent::BuildingDamaged { building, .. })
+                | EventKind::Waves(WaveEvent::EnemyHitBuilding { building, .. })
+                if building == id)
+        })
+    };
+    let packed = |id: u32| {
+        events.iter().any(|event| {
+            matches!(event.kind, EventKind::Guns(GunEvent::BuildingPacked { building, .. })
+                if building == id)
         })
     };
     let mut tiles = BTreeSet::new();
@@ -899,6 +1034,10 @@ fn check_buildings(before: &Snapshot, after: &Snapshot, events: &[Event], seed: 
         assert!(
             was.is_some_and(|was| is.health >= was.health) || told(is.id),
             "seed {seed}: a building came or was hurt without an event: {is:?}"
+        );
+        assert!(
+            was.is_none_or(|was| (was.x, was.y) == (is.x, is.y)) || packed(is.id),
+            "seed {seed}: a building moved without an event: {is:?}"
         );
         for x in is.tile_x..is.tile_x + is.width {
             for y in is.tile_y..is.tile_y + is.depth {
@@ -1248,6 +1387,12 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 RoadEvent::RoadCut { .. } => reached.roads_cut += 1,
                 RoadEvent::RoadRepaired { .. } => reached.roads_repaired += 1,
             },
+            EventKind::Carry(ref event) => match event {
+                CarryEvent::LoadDelivered { .. } => reached.loads_delivered += 1,
+                CarryEvent::LoadDropped { .. } => reached.loads_dropped += 1,
+                CarryEvent::LoadTooLate { .. } => reached.loads_too_late += 1,
+                CarryEvent::CarryingStarted | CarryEvent::LoadSetOff { .. } => {}
+            },
             EventKind::Trucks(ref event) => match event {
                 TruckEvent::TruckBuilt { .. } => reached.trucks_built += 1,
                 TruckEvent::TruckTaken { .. } => reached.trucks_taken += 1,
@@ -1286,6 +1431,11 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 BeaconEvent::BeaconAnswered { .. } => reached.beacons_answered += 1,
                 BeaconEvent::BeaconUnanswered { .. } => reached.beacons_unanswered += 1,
                 BeaconEvent::BeaconDestroyed { .. } => reached.beacons_destroyed += 1,
+            },
+            EventKind::Guns(ref event) => match event {
+                GunEvent::BuildingSetUp { .. } => reached.guns_set_up += 1,
+                GunEvent::BuildingPacked { .. } => reached.guns_moved += 1,
+                GunEvent::GunFired { .. } => reached.shots += 1,
             },
             EventKind::Walls(ref event) => match event {
                 WallEvent::FallLeans { .. } => {}
@@ -1332,6 +1482,7 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 ChargeEvent::ChargeUsed { .. } => reached.charges_used += 1,
             },
             EventKind::Waves(ref event) => match event {
+                WaveEvent::EnemyHitBuilding { .. } => reached.buildings_hit += 1,
                 WaveEvent::WaveBeaten { .. } => reached.waves_beaten += 1,
                 WaveEvent::WaveLeft { .. } => reached.waves_left += 1,
                 WaveEvent::EnemyHitCrew { health: 0, .. } => reached.downed_by_enemies += 1,
@@ -1391,7 +1542,11 @@ fn play(seed: u64, reached: &mut Reached) {
     } else {
         with_scouting(rules)
     };
-    let mut rules = rules;
+    let mut rules = if seed.is_multiple_of(3) {
+        with_carrying(rules)
+    } else {
+        rules
+    };
     // Three of every eight, so that it meets every other choice above.
     rules.crews.walk_around = rules.roads.is_some() || seed % 8 % 3 == 1;
     let mut random = Random(seed);
@@ -1551,6 +1706,10 @@ fn random_orders_never_break_a_run() {
             && reached.trucks_broken > 0
             && reached.trucks_repaired > 0
             && reached.walls_struck > 0
+            && reached.guns_set_up > 0
+            && reached.guns_moved > 0
+            && reached.shots > 0
+            && reached.buildings_hit > 0
             && reached.charges_from_pad > 0
             && reached.charges_fetched > 0
             && reached.charges_used > 0
@@ -1563,7 +1722,10 @@ fn random_orders_never_break_a_run() {
             && reached.downed_by_enemies > 0
             && reached.wrecked_by_crews > 0
             && reached.wrecked_by_slag > 0
-            && reached.huge_pieces > 0,
+            && reached.huge_pieces > 0
+            && reached.loads_delivered > 0
+            && reached.loads_dropped > 0
+            && reached.loads_too_late > 0,
         "the runs no longer reach everything: {reached:?}"
     );
 }

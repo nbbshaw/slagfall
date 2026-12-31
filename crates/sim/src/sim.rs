@@ -5,6 +5,7 @@ use slagfall_planet::Region;
 
 use crate::beacon::Beacon;
 use crate::buildings::Buildings;
+use crate::carry::{Load, empty_loads};
 use crate::chains::Chains;
 use crate::charges::Charges;
 use crate::checksum::checksum;
@@ -12,6 +13,7 @@ use crate::clock::Clock;
 use crate::crews::{Crew, Task, starting_crews};
 use crate::falls::Zone;
 use crate::fetching::Fetching;
+use crate::guns::Guns;
 use crate::loss::Loss;
 use crate::machines::Machines;
 use crate::pad::Pad;
@@ -98,6 +100,11 @@ pub struct Sim {
     pub(crate) loss: Option<Loss>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) waves: Option<Waves>,
+    /// What each crew carries, in the order of `crews`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) loads: Option<Vec<Load>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) guns: Option<Guns>,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
     pub(crate) events: Vec<Event>,
@@ -135,6 +142,8 @@ impl Sim {
             trucks: Trucks::new(&rules),
             charges: Charges::new(&rules),
             waves: None,
+            loads: empty_loads(&rules),
+            guns: Guns::new(&rules),
             pad,
             ways,
             to_scout: ground_to_scout(home.as_ref()),
@@ -238,6 +247,7 @@ impl Sim {
             Order::Roads(order) => self.order_road(order),
             Order::Blueprints(ref order) => self.order_blueprint(order),
             Order::Trucks(order) => self.order_truck(order),
+            Order::Guns(order) => self.order_gun(order),
             Order::Charges(ref order) => self.order_charge(order),
             Order::Loss(ref order) => self.order_loss(order),
         }

@@ -25,10 +25,10 @@ use crate::sim::Sim;
 use crate::{Corner, EventKind, Outcome, Phase, STEPS_PER_SECOND, UNITS_PER_TILE};
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
-pub(crate) const VERSION: u32 = 4;
+pub(crate) const VERSION: u32 = 5;
 
 /// The shortest and the longest way that a wave takes. If the land has none that short, it may
-/// be longer, but never shorter. A factory nearer than the shortest sends no waves.
+/// be longer, but never shorter. No factory is nearer than the shortest either: the planet sees to that.
 const NEAR: u32 = 16 * UNITS_PER_TILE as u32;
 const FAR: u32 = 56 * UNITS_PER_TILE as u32;
 
@@ -98,9 +98,10 @@ enum Sight {
 
 /// Who or what hurt an enemy.
 #[derive(Clone, Copy)]
-enum By {
+pub(crate) enum By {
     Crew(u32),
     Slag(u32),
+    Gun(u32),
 }
 
 /// A wave of this run, whether or not it has started.
@@ -282,11 +283,11 @@ impl Sim {
                 self.forecast_wave(fall);
             }
         }
-        let some_to_come = (fall..=self.last_fall()).any(|fall| {
+        let fewer_come = (fall..=self.last_fall()).any(|fall| {
             let plan = self.wave_in(fall);
-            plan.is_some_and(|plan| !plan.has_started(&self.clock))
+            plan.is_some_and(|plan| !plan.has_started(&self.clock) && plan.count < plan.full_count)
         });
-        if !found && some_to_come {
+        if !found && fewer_come {
             self.tell_of_wave(WaveEvent::WavesWeakened);
         }
     }
@@ -312,13 +313,8 @@ impl Sim {
         };
         let pad = self.pad.at;
         waves.routes = routes(self.seed, falls, has_wave, ways, pad);
-        let far_enough = |at: &Point| {
-            let way = ways.map_to(tile_of(pad)).distance(tile_of(*at));
-            way.is_some_and(|way| way >= NEAR)
-        };
         let route = |at: Point| Some([vec![at], ways.route(at, pad)?].concat());
-        let route = factory.filter(far_enough).and_then(route);
-        waves.factory_route = route.unwrap_or_default();
+        waves.factory_route = factory.and_then(route).unwrap_or_default();
     }
 
     /// What there is to say and to start as a phase begins.
@@ -443,6 +439,7 @@ impl Sim {
             }
             if self.clock.outcome.is_none() {
                 self.crews_hit_enemies();
+                self.guns_fire();
             }
         }
     }
@@ -539,13 +536,19 @@ impl Sim {
         }
     }
 
+    pub(crate) fn enemy_there(&self, id: u32) -> (Point, u32) {
+        let enemy = self.enemy(id);
+        (enemy.at(self.wave_route()), enemy.health)
+    }
+
     fn enemy(&self, id: u32) -> &Enemy {
         let mut enemies = self.waves.iter().flat_map(|waves| &waves.enemies);
         let enemy = enemies.find(|enemy| enemy.id == id);
         enemy.expect("the enemy was just there")
     }
 
-    /// Whether something lets the player see this enemy now. One that can do harm is never hidden.
+    /// Whether something lets the player see this enemy now. One that can do harm is never hidden,
+    /// and neither is one that a gun can shoot.
     fn can_see_enemy(&self, enemy: &Enemy) -> bool {
         let route = self.wave_route();
         let at = enemy.at(route);
@@ -554,6 +557,8 @@ impl Sim {
         self.at_pad(at)
             || self.is_watched(at)
             || self.crews.iter().any(near)
+            || self.building_within(reach, at).is_some()
+            || self.is_in_reach_of_a_gun(at)
             || self.held_by_wall(enemy, route).is_some()
     }
 
@@ -609,7 +614,7 @@ impl Sim {
     }
 
     /// Each hits one thing: the pad if it is there, or the wall that holds it up, or else the
-    /// nearest crew outside.
+    /// nearest crew outside, or else the nearest building.
     fn enemies_hit(&mut self) {
         let Some(rules) = &self.rules.waves else {
             return;
@@ -644,6 +649,7 @@ impl Sim {
                 crew.health > 0 && !crew.is_sheltered() && crew.at.within(rules.reach, at)
             });
             let Some(crew) = near.min_by_key(|crew| (crew.at.distance(at), crew.id)) else {
+                self.hit_nearest_building(enemy, at);
                 continue;
             };
             let (id, task) = (crew.id, crew.task);
@@ -663,10 +669,34 @@ impl Sim {
             let down = crew.health == 0;
             self.tell_of_wave(event);
             if down {
+                self.drop_load(id as usize - 1);
                 self.put_down(id, task);
                 self.get_out(id);
             }
         }
+    }
+
+    fn hit_nearest_building(&mut self, enemy: u32, at: Point) {
+        let Some(rules) = &self.rules.waves else {
+            return;
+        };
+        let (reach, most) = (
+            rules.marcher.reach,
+            rules.marcher.building_damage_per_second,
+        );
+        let Some(building) = self.building_within(reach, at).filter(|_| most > 0) else {
+            return;
+        };
+        let (damage, health) = self.hit_building(building, most);
+        let Point { x, y } = self.building_middle(building).expect("it was just hit");
+        self.tell_of_wave(WaveEvent::EnemyHitBuilding {
+            enemy,
+            building,
+            x,
+            y,
+            damage,
+            health,
+        });
     }
 
     /// Crews with nothing else to do fight, so that no order takes one off its work by surprise.
@@ -691,14 +721,14 @@ impl Sim {
     }
 
     /// The nearest enemy within `reach`. Of two equally near, the one that appeared first.
-    fn nearest_enemy(&self, from: Point, reach: i32) -> Option<u32> {
+    pub(crate) fn nearest_enemy(&self, from: Point, reach: i32) -> Option<u32> {
         let enemies = self.enemies_at().into_iter();
         let near = enemies.filter(|(_, at)| from.within(reach, *at));
         near.min_by_key(|(id, at)| (from.distance(*at), *id))
             .map(|(id, _)| id)
     }
 
-    fn hurt_enemy(&mut self, id: u32, most: u32, by: By) {
+    pub(crate) fn hurt_enemy(&mut self, id: u32, most: u32, by: By) {
         let route = self.wave_route();
         let mut enemies = self.waves.iter().flat_map(|waves| &waves.enemies);
         let Some(enemy) = enemies.find(|enemy| enemy.id == id) else {
@@ -709,15 +739,17 @@ impl Sim {
         let damage = most.min(enemy.health);
         let health = enemy.health - damage;
         self.enemy_mut(id).health = health;
-        let (crew, zone) = match by {
-            By::Crew(crew) => (Some(crew), None),
-            By::Slag(zone) => (None, Some(zone)),
+        let (crew, zone, building) = match by {
+            By::Crew(crew) => (Some(crew), None, None),
+            By::Slag(zone) => (None, Some(zone), None),
+            By::Gun(building) => (None, None, Some(building)),
         };
         if shown {
             self.tell_of_wave(WaveEvent::EnemyHurt {
                 enemy: id,
                 crew,
                 zone,
+                building,
                 x,
                 y,
                 damage,
@@ -739,6 +771,7 @@ impl Sim {
                 kind: EnemyKind::Marcher,
                 crew,
                 zone,
+                building,
                 x,
                 y,
             });
@@ -881,6 +914,7 @@ impl Sim {
             pad_damage_per_second: rules.marcher.pad_damage_per_second,
             crew_damage_per_second: rules.marcher.crew_damage_per_second,
             wall_damage_per_second: rules.marcher.wall_damage_per_second,
+            building_damage_per_second: rules.marcher.building_damage_per_second,
             damage_per_size: rules.marcher.damage_per_size,
             crew_hits_for_per_second: rules.crew_hits_for_per_second,
         })
@@ -944,8 +978,9 @@ impl Sim {
         let Some(wave) = &waves.here else {
             return ensure(waves.enemies.is_empty(), "enemies without a wave");
         };
-        let plan = self.plan(wave.fall, wave.last_stand);
-        let Some(plan) = plan else {
+        let has_come = (1..=self.clock.fall).contains(&wave.fall);
+        let plan = has_come.then(|| self.plan(wave.fall, wave.last_stand));
+        let Some(plan) = plan.flatten() else {
             return ensure(false, "a wave that this run does not have");
         };
         let clock = &self.clock;
