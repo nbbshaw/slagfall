@@ -776,10 +776,11 @@ fn nothing_lands_once_enemies_have_ended_the_run() {
 
 #[test]
 fn slag_that_hits_an_enemy_is_seen_only_as_it_lands() {
-    let mut rules = rules_with_waves();
-    rules.scouting = scouting(3, 100);
+    let mut rules = rules_with_fog_of_war(14);
+    // Slag far from the pad, with a blast that reaches enemies near it.
+    rules.falls.near_pad_percent = 0;
     rules.falls.first_slag = 10;
-    rules.falls.blast_radius_per_size = 300;
+    rules.falls.blast_radius_per_size = 1000;
     rules.crews.damage_per_size = 0;
     rules.pad.damage_per_size = 0;
     let waves_rules = rules.waves.as_mut().unwrap();
@@ -856,6 +857,10 @@ fn raise(sim: &mut Sim, crew: u32, side: u32) {
 /// where the enemies come, or on the one across the pad.
 fn calm_behind_a_wall(rules: Rules, turned: u32) -> (Sim, u32, Vec<Event>) {
     let mut sim = sim_with(1, rules);
+    // On foot first, so that it is seen also with scouting on.
+    let pile = super::sim(1).snapshot().piles[0].clone();
+    give(&mut sim, move_crew(1, pile.x, pile.y));
+    run(&mut sim, 20);
     give(&mut sim, Order::Gather { crew: 1, pile: 1 });
     until(&mut sim, |now| (now.fall, now.phase) == (2, Phase::Salvage));
     assert!(sim.snapshot().metal > 10);
@@ -1219,4 +1224,167 @@ fn a_last_stand_that_is_sure_only_now_is_announced_anew() {
     let coming = waves(&sim).coming.unwrap();
     assert_eq!((coming.fall, sim.snapshot().phase), (2, Phase::Calm));
     assert_eq!(forecasts(&events), [(2, true, coming.count)]);
+}
+
+fn rules_with_fog_of_war(sight: u32) -> Rules {
+    let mut rules = rules_with_waves();
+    rules.scouting = serde_json::from_value(serde_json::json!({
+        "pad_sight": sight,
+        "crew_sight": {
+            "glass_desert": sight, "slag_sea": sight, "fungus_forest": sight, "polar_ice": sight,
+            "canyon": sight, "megastructure": sight, "caves": sight
+        },
+        "goal_percent": 100,
+        "building_sight": sight
+    }))
+    .unwrap();
+    rules
+}
+
+#[test]
+fn only_enemies_in_view_are_shown() {
+    let (mut open, mut fog) = (
+        sim_at(rules_with_waves(), 3, Phase::Calm),
+        sim_at(rules_with_fog_of_war(5), 3, Phase::Calm),
+    );
+    let (mut hidden, mut shown) = (0, 0);
+    let mut appeared = std::collections::BTreeSet::new();
+    for _ in 0..600 {
+        open.advance();
+        let events = fog.advance();
+        for (_, said) in told(&events) {
+            if let WaveEvent::EnemyAppeared { enemy, .. } = said {
+                assert!(appeared.insert(*enemy), "told once");
+            }
+        }
+        let (all, seen) = (waves(&open), waves(&fog));
+        let in_view = fog.in_view();
+        let is_shown = |enemy: &EnemyView| {
+            enemy.at_pad || in_view[(enemy.y / 256 * 64 + enemy.x / 256) as usize] == 1
+        };
+        let expected: Vec<_> = all.enemies.iter().filter(|one| is_shown(one)).collect();
+        assert_eq!(seen.enemies.iter().collect::<Vec<_>>(), expected);
+        assert!(
+            seen.enemies
+                .iter()
+                .all(|enemy| appeared.contains(&enemy.id))
+        );
+        let (Some(here), Some(known)) = (all.here, seen.here) else {
+            continue;
+        };
+        assert_eq!(known.left, here.to_come + all.enemies.len() as u32);
+        assert_eq!(known, here, "the wave and its way are always known");
+        hidden += all.enemies.len() - expected.len();
+        shown += expected.len();
+    }
+    assert!(hidden > 0 && shown > 0);
+}
+
+/// Sight is shorter than an enemy's reach here.
+#[test]
+fn an_enemy_that_can_hit_a_crew_is_shown() {
+    let mut rules = rules_with_fog_of_war(1);
+    rules.waves.as_mut().unwrap().marcher.reach = 1500;
+    let mut sim = sim_at(rules, 3, Phase::Calm);
+    let route = waves(&sim).here.unwrap().route;
+    give(&mut sim, move_crew(1, route[1].x, route[1].y));
+    let mut hits = 0;
+    let mut appeared = std::collections::BTreeSet::new();
+    for _ in 0..600 {
+        let events = sim.advance();
+        let in_view = sim.in_view();
+        for (_, said) in told(&events) {
+            match said {
+                WaveEvent::EnemyAppeared { enemy, .. } => {
+                    appeared.insert(*enemy);
+                }
+                WaveEvent::EnemyHitCrew { enemy: id, .. } => {
+                    assert!(appeared.contains(id));
+                    let at = enemy(&sim, *id);
+                    hits += u32::from(in_view[(at.y / 256 * 64 + at.x / 256) as usize] == 0);
+                }
+                _ => {}
+            }
+        }
+    }
+    assert!(hits > 0);
+}
+
+#[test]
+fn slag_wrecks_an_enemy_out_of_view_without_a_word() {
+    let mut rules = rules_with_fog_of_war(1);
+    rules.falls.first_slag = 10;
+    rules.falls.blast_radius_per_size = 2000;
+    rules.crews.damage_per_size = 0;
+    rules.pad.damage_per_size = 0;
+    let wave = rules.waves.as_mut().unwrap();
+    wave.reaches_pad_at_fall_percent = 100;
+    wave.through_a_fall_every = 1;
+    let mut silent = 0;
+    for seed in 0..10 {
+        let mut sim = sim_with(seed, rules.clone());
+        while sim.outcome().is_none() {
+            let left = waves(&sim).here.map(|wave| wave.left);
+            let known: Vec<_> = waves(&sim).enemies.iter().map(|enemy| enemy.id).collect();
+            let events = sim.advance();
+            let now = waves(&sim).here.map(|wave| wave.left);
+            let mut wrecks = 0;
+            for (_, said) in told(&events) {
+                if let WaveEvent::EnemyWrecked { enemy, .. } = said {
+                    let new = |(_, said): (u32, &WaveEvent)| matches!(said, WaveEvent::EnemyAppeared { enemy: id, .. } if id == enemy);
+                    assert!(known.contains(enemy) || told(&events).any(new));
+                    wrecks += 1;
+                }
+            }
+            if let (Some(left), Some(now)) = (left, now) {
+                silent += left.saturating_sub(now).saturating_sub(wrecks);
+            }
+        }
+    }
+    assert!(silent > 0);
+}
+
+#[test]
+fn an_enemy_at_the_pad_is_shown_however_short_the_sight() {
+    let mut sim = sim_at(rules_with_fog_of_war(1), 3, Phase::Calm);
+    // Not at the edge of the pad, where a crew would see it too.
+    let pad = sim.snapshot().pad;
+    for crew in 1..=3 {
+        give(&mut sim, move_crew(crew, pad.x, pad.y));
+    }
+    let at_pad = |sim: &slagfall_sim::Snapshot| {
+        let enemies = &sim.waves.as_ref().unwrap().enemies;
+        enemies.iter().any(|enemy| enemy.at_pad)
+    };
+    let events = until(&mut sim, at_pad);
+    let first = told(&events).find_map(|(_, said)| match said {
+        WaveEvent::EnemyAppeared { enemy, .. } => Some(*enemy),
+        _ => None,
+    });
+    let enemy = enemy(&sim, first.unwrap());
+    assert!(enemy.at_pad);
+    assert_eq!(
+        sim.in_view()[(enemy.y / 256 * 64 + enemy.x / 256) as usize],
+        0
+    );
+}
+
+#[test]
+fn an_enemy_that_a_wall_holds_up_is_shown() {
+    let mut rules = rules_with_walls();
+    rules.scouting = rules_with_fog_of_war(1).scouting;
+    let (mut sim, ..) = calm_behind_a_wall(rules, 0);
+    let pad = sim.snapshot().pad;
+    for crew in 1..=3 {
+        give(&mut sim, move_crew(crew, pad.x, pad.y));
+    }
+    let events = until(&mut sim, |now| {
+        let enemies = &now.waves.as_ref().unwrap().enemies;
+        enemies.iter().any(|enemy| enemy.at_wall.is_some())
+    });
+    let appeared = |said: &WaveEvent| matches!(said, WaveEvent::EnemyAppeared { enemy: 1, .. });
+    assert_eq!(told(&events).filter(|(_, said)| appeared(said)).count(), 1);
+    let first = enemy(&sim, 1);
+    let in_view = sim.in_view();
+    assert_eq!(in_view[(first.y / 256 * 64 + first.x / 256) as usize], 0);
 }

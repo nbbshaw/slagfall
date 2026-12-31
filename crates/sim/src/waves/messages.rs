@@ -49,6 +49,7 @@ pub enum WaveEvent {
         y: i32,
         sets_off_at_step: u32,
     },
+    /// The player sees it for the first time.
     EnemyAppeared {
         enemy: u32,
         kind: EnemyKind,
@@ -77,7 +78,7 @@ pub enum WaveEvent {
         /// What the crew has left.
         health: u32,
     },
-    /// By a crew or by slag.
+    /// By a crew or by slag. Not said of an enemy out of view.
     EnemyHurt {
         enemy: u32,
         crew: Option<u32>,
@@ -121,6 +122,7 @@ pub struct WavesView {
     pub here: Option<WaveView>,
     /// This phase goes on until the wave that is here is beaten, or until this step at the latest.
     pub phase_waits_until_step: Option<u32>,
+    /// Those the player sees now.
     pub enemies: Vec<EnemyView>,
     pub reach: i32,
     pub pad_damage_per_second: u32,
@@ -138,8 +140,10 @@ pub struct WaveView {
     pub timing: WaveTiming,
     pub kind: EnemyKind,
     pub count: u32,
-    /// How many have not appeared yet.
+    /// How many have not set off yet.
     pub to_come: u32,
+    /// All that are not wrecked yet, also those out of view.
+    pub left: u32,
     /// The way they walk, from the edge of the map to the pad, in straight lines.
     pub route: Vec<Corner>,
 }
