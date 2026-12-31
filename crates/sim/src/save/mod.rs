@@ -21,7 +21,7 @@ use crate::sim::on_map;
 use crate::weather::Weather;
 use crate::{
     Rules, Sim, beacon, buildings, chains, clock, crews, falls, fetching, machines, pad, people,
-    questions, roads, salvage, scouting, shields, stages, weather,
+    power, questions, roads, salvage, scouting, shields, stages, weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -124,6 +124,7 @@ impl Sim {
             weather: weather_state,
             chains,
             questions,
+            power,
             roads,
             events: _,
         } = self;
@@ -215,6 +216,9 @@ impl Sim {
         if let Some(state) = chains {
             write(&mut out, "chains", chains::VERSION, &rules.chains, state);
         }
+        if let Some(state) = power {
+            write(&mut out, "power", power::VERSION, &rules.power, state);
+        }
         if let Some(state) = roads {
             write(&mut out, "roads", roads::VERSION, &rules.roads, state);
         }
@@ -268,6 +272,7 @@ impl Sim {
             (None, Weather::default())
         };
         let (chain_rules, chains) = read_if_there(&mut saved, "chains", chains::VERSION)?.unzip();
+        let (power_rules, power) = read_if_there(&mut saved, "power", power::VERSION)?.unzip();
         let (road_rules, roads) = read_if_there(&mut saved, "roads", roads::VERSION)?.unzip();
         if let Some(name) = saved.keys().next() {
             let why = format!("this version does not know {name}");
@@ -297,6 +302,7 @@ impl Sim {
                 weather: weather_rules,
                 chains: chain_rules,
                 questions: question_rules,
+                power: power_rules,
                 roads: road_rules,
             },
             region,
@@ -319,6 +325,7 @@ impl Sim {
             weather,
             chains,
             questions,
+            power,
             roads,
             events: Vec::new(),
         };
@@ -344,6 +351,7 @@ impl Sim {
         self.check_saved_chains()?;
         self.check_saved_machines()?;
         self.check_saved_questions()?;
+        self.check_saved_power()?;
         self.check_saved_roads()?;
         self.check_saved_crews()?;
         self.check_saved_people()?;

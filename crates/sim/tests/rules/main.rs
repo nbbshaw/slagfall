@@ -14,6 +14,7 @@ mod fetching;
 mod machines;
 mod pad;
 mod people;
+mod power;
 mod questions;
 mod roads;
 mod salvage;

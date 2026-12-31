@@ -205,7 +205,7 @@ fn no_road_lies_on_molten_slag() {
     let sim = Sim::new(3, with_roads(rules()), region).unwrap();
     let at = (tile % 64 * 256, tile / 64 * 256);
     let plan = sim.road_plan(at, at, None).unwrap();
-    assert_eq!(plan.refused, Some(RefusedReason::BadGround));
+    assert_eq!(plan.refused, Some(RefusedReason::MoltenSlag));
     assert!(plan.tiles.is_empty());
 }
 

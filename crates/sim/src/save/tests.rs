@@ -466,6 +466,29 @@ fn a_save_with_an_impossible_road_is_refused() {
     refused_for(save, "a crew");
 }
 
+/// The player would miss the next change if the save were wrong about what they last heard.
+#[test]
+fn a_save_that_is_wrong_about_power_is_refused() {
+    let replay = recordings().find(|r| r.rules.power.is_some()).unwrap();
+    let mut seen = [false; 2];
+    replay
+        .watch(|sim, _| {
+            let is_short = sim.snapshot().power.unwrap().is_short;
+            if seen[usize::from(is_short)] || sim.outcome().is_some() {
+                return;
+            }
+            seen[usize::from(is_short)] = true;
+            let mut save = body(sim);
+            assert_eq!(save["power"]["state"]["told_short"], is_short);
+            save["power"]["state"]["told_short"] = (!is_short).into();
+            let why = "the save makes no sense: the power for shields";
+            let refused = load(&with_header(&save.to_string(), BUILD)).map(|_| ());
+            assert_eq!(refused, Err(LoadError::Damaged(why.into())));
+        })
+        .unwrap();
+    assert_eq!(seen, [true; 2]);
+}
+
 /// Changes numbers in good saves and gives them a good checksum. Each must be refused or be
 /// playable to the end. Overflow panics in tests, so this finds that too.
 #[test]
@@ -780,8 +803,14 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
         let answer = "stake".to_owned();
         let building = 1 + random.below(5);
         let site = 1 + random.below(12);
-        let kinds = ["shed", "long_hall", "sulphur_drill", "powder_workshop"];
-        let kind = kinds[random.below(4) as usize].to_owned();
+        let kinds = [
+            "shed",
+            "long_hall",
+            "sulphur_drill",
+            "powder_workshop",
+            "power_generator",
+        ];
+        let kind = kinds[random.below(5) as usize].to_owned();
         let belt = 1 + random.below(3);
         let to = 1 + random.below(5);
         let lay = ChainOrder::LayBelt {

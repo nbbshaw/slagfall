@@ -175,6 +175,7 @@ impl Sim {
             Phase::Warning => {
                 self.drop_question();
                 self.forecast_fall();
+                self.warn_of_short_power();
             }
             Phase::Fall => {
                 self.clock.hard_fall = false;

@@ -10,11 +10,11 @@ use slagfall_sim::{
     BeaconEvent, BeaconOrder, BeaconRules, BuildingEvent, BuildingKind, BuildingOrder,
     BuildingRules, ChainEvent, ChainOrder, ChainRules, ColdRules, Command, CrewSight, CrewView,
     Event, EventKind, FetchingEvent, FetchingOrder, FetchingRules, FogRules, Land, MAP_SIZE,
-    MachineEvent, MachineOrder, MachineRules, Order, Outcome, PeopleRules, Phase, Price,
-    ProvingReason, Question, QuestionEvent, QuestionOrder, QuestionRules, RefusedReason,
-    RegionWeather, RoadEvent, RoadOrder, RoadRules, Rules, ScoutingEvent, ScoutingRules, Sim,
-    SiteRules, SiteView, Snapshot, StageEvent, StageOrder, StageRules, TaskKind, WeatherEvent,
-    WeatherKind, WeatherRules,
+    MachineEvent, MachineOrder, MachineRules, Order, Outcome, PeopleRules, Phase, PowerEvent,
+    PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder, QuestionRules,
+    RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, Rules, ScoutingEvent,
+    ScoutingRules, Sim, SiteRules, SiteView, Snapshot, StageEvent, StageOrder, StageRules,
+    TaskKind, WeatherEvent, WeatherKind, WeatherRules,
 };
 
 const RUNS: u64 = 36;
@@ -67,11 +67,16 @@ impl Random {
     fn belt(&mut self, now: &Snapshot, bend: (i32, i32)) -> ChainOrder {
         let works = || now.chains.iter().flat_map(|all| &all.works);
         let from = self.id(works().map(|work| work.building));
-        let to = self.id(works().map(|work| work.building));
+        // Mostly a belt that can carry something, or powder would hardly ever be made.
+        let is_drill = works().any(|work| work.building == from && work.makes == "sulphur");
+        let any = self.one_in(4);
+        let shops = works().filter(|work| any || work.makes == "powder");
+        let to = self.id(shops.map(|work| work.building));
+        let to_pad = self.one_in(if is_drill { 8 } else { 2 });
         let bend = self.one_in(3).then_some(bend);
         ChainOrder::LayBelt {
             from,
-            to: (!self.one_in(2)).then_some(to),
+            to: (!to_pad).then_some(to),
             bend_x: bend.map(|(x, _)| x),
             bend_y: bend.map(|(_, y)| y),
         }
@@ -98,9 +103,16 @@ impl Random {
             let placed = now.buildings.iter().flat_map(|all| &all.placed);
             self.id(placed.map(|building| building.id))
         };
-        let kind = ["shed", "hall", "castle", "sulphur_drill", "powder_workshop"];
+        let kind = [
+            "shed",
+            "hall",
+            "castle",
+            "power_generator",
+            "sulphur_drill",
+            "powder_workshop",
+        ];
         let kind =
-            kind[self.between(0, if now.chains.is_some() { 4 } else { 2 }) as usize].to_owned();
+            kind[self.between(0, if now.chains.is_some() { 5 } else { 2 }) as usize].to_owned();
         let belts = now.chains.iter().flat_map(|all| &all.belts);
         let cut_belt = belts.clone().find(|belt| !belt.cuts.is_empty());
         let cut_belt = cut_belt.map(|belt| belt.id);
@@ -304,6 +316,8 @@ struct Reached {
     powder_at_pad: u32,
     audits_taken: u32,
     audits_failed: u32,
+    power_short: u32,
+    power_back: u32,
     roads_laid: u32,
     roads_cut: u32,
     roads_repaired: u32,
@@ -445,6 +459,16 @@ fn with_chains(mut rules: Rules) -> Rules {
     rules
 }
 
+/// The shipped power, with a generator so cheap that some get built.
+fn with_power(mut rules: Rules) -> Rules {
+    let shipped = shipped::content("power").replace("\"on\": false,", "");
+    let mut power: PowerRules = serde_json::from_str(&shipped).unwrap();
+    power.outpost_powers = 1;
+    power.generators[0].building.price.metal = 5;
+    rules.power = Some(power);
+    rules
+}
+
 /// Searching for ways takes most of the time of a run, so only some runs have roads.
 fn with_roads(mut rules: Rules) -> Rules {
     rules.crews.walk_around = true;
@@ -497,6 +521,7 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
     let prices = prices.map(|price| price.unwrap_or(after.treatment_cost));
     let cheapest = prices.min().unwrap();
     check_chains(before, after, events, seed);
+    check_power(before, after, events, seed);
     check_roads(before, after, events, seed);
     let all_down = after.crews.iter().all(|crew| crew.health == 0);
     assert!(
@@ -637,6 +662,30 @@ struct Falling {
     /// How much heavier the forecast was than what has come down, or `None` once some came down
     /// that was never shown.
     left: Option<i64>,
+}
+
+/// The player is told each time power runs short or is back.
+fn check_power(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64) {
+    let (Some(was), Some(is)) = (before.power, after.power) else {
+        assert_eq!(before.power, after.power, "seed {seed}");
+        return;
+    };
+    assert_eq!(is.is_short, is.needed > is.supply, "seed {seed}");
+    let told = events.iter().any(|event| {
+        let short = PowerEvent::PowerShort {
+            supply: is.supply,
+            needed: is.needed,
+        };
+        let back = PowerEvent::PowerBack {
+            supply: is.supply,
+            needed: is.needed,
+        };
+        event.kind == EventKind::Power(if is.is_short { short } else { back })
+    });
+    assert!(
+        told || was.is_short == is.is_short || after.outcome.is_some(),
+        "seed {seed}: nobody said so: {was:?}, {is:?}"
+    );
 }
 
 /// Belts come, go and are cut only with an event, join buildings that stand, and carry nothing
@@ -822,6 +871,8 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 ChainEvent::BeltMended { .. } => reached.belts_mended += 1,
                 _ => {}
             },
+            EventKind::Power(PowerEvent::PowerShort { .. }) => reached.power_short += 1,
+            EventKind::Power(PowerEvent::PowerBack { .. }) => reached.power_back += 1,
             EventKind::RunEnded { outcome, .. } => match outcome {
                 Outcome::Survived => reached.survived += 1,
                 Outcome::PadLost => reached.pads_lost += 1,
@@ -846,7 +897,7 @@ fn play(seed: u64, reached: &mut Reached) {
     } else {
         let mut rules = easier(shipped);
         if !(seed / 4).is_multiple_of(2) {
-            rules = with_chains(rules);
+            rules = with_power(with_chains(rules));
         }
         if (seed / 4).is_multiple_of(3) {
             rules = with_roads(rules);
@@ -987,6 +1038,8 @@ fn random_orders_never_break_a_run() {
             && reached.powder_at_pad > 0
             && reached.audits_taken > 0
             && reached.audits_failed > 0
+            && reached.power_short > 0
+            && reached.power_back > 0
             && reached.roads_laid > 0
             && reached.roads_cut > 0
             && reached.roads_repaired > 0,

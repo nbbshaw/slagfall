@@ -9,6 +9,7 @@ use crate::chains::{ChainEvent, ChainOrder, ChainsView};
 use crate::fetching::{FetchingEvent, FetchingOrder};
 use crate::machines::{MachineEvent, MachineOrder, SiteView};
 use crate::people::{PeopleEvent, PersonView};
+use crate::power::{PowerEvent, PowerView};
 use crate::questions::{QuestionEvent, QuestionOrder, QuestionsView};
 use crate::roads::{RoadEvent, RoadOrder, RoadsView};
 use crate::scouting::{ScoutingEvent, ScoutingView};
@@ -281,6 +282,8 @@ pub enum EventKind {
     #[serde(untagged)]
     Questions(QuestionEvent),
     #[serde(untagged)]
+    Power(PowerEvent),
+    #[serde(untagged)]
     Roads(RoadEvent),
 }
 
@@ -360,7 +363,8 @@ pub enum RefusedReason {
     NoSuchKind,
     NoSuchBuilding,
     TileTaken,
-    BadGround,
+    MoltenSlag,
+    TooSteep,
     AlreadyHome,
     AlreadyFetched,
     /// Slag is falling already, or calm has not come yet.
@@ -483,6 +487,9 @@ pub struct Snapshot {
     /// `None` while questions are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub questions: Option<QuestionsView>,
+    /// `None` while power is off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub power: Option<PowerView>,
     /// `None` while roads are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub roads: Option<RoadsView>,

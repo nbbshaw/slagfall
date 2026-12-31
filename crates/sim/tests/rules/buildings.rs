@@ -183,7 +183,7 @@ fn steep_or_molten_ground_carries_nothing() {
         let (x, y) = (index % 64 * 256 + 128, index / 64 * 256 + 128);
         let spot = sim.building_spot("hall", x, y).unwrap();
         match spot.refused {
-            Some(RefusedReason::BadGround) => {
+            Some(RefusedReason::TooSteep) => {
                 assert!(steepness(&region, &spot) > 192);
                 bad += 1;
             }
@@ -393,7 +393,7 @@ fn nothing_stands_on_molten_slag() {
         if *ground == Ground::MoltenSlag {
             let (x, y) = (index % 64 * 256 + 128, index / 64 * 256 + 128);
             let spot = sim.building_spot("shed", x, y).unwrap();
-            assert_eq!(spot.refused, Some(RefusedReason::BadGround));
+            assert_eq!(spot.refused, Some(RefusedReason::MoltenSlag));
             molten += 1;
         }
     }
