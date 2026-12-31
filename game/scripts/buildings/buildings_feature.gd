@@ -61,6 +61,15 @@ func labels() -> Array[MapLabel]:
 	return found
 
 
+func standing() -> Dictionary[String, Node3D]:
+	var found: Dictionary[String, Node3D] = {}
+	for id in _shapes:
+		var solids := _shapes[id].solids()
+		for part in solids:
+			found["building %d %s" % [id, part]] = solids[part]
+	return found
+
+
 func clear() -> void:
 	for shape in _shapes.values():
 		shape.queue_free()
@@ -123,7 +132,7 @@ func things(snapshot: Dictionary) -> Array[Dictionary]:
 			words += "\n" + tr("buildings.danger")
 		found.append({"kind": "building", "id": building.id, "x": building.x, "y": building.y,
 				"width": mini(building.width, building.depth) * Ground.TILE_METRES / 2.0,
-				"height": BuildingShape.HEIGHT, "text": words})
+				"height": _height_of(building.id), "text": words})
 	return found
 
 
@@ -302,6 +311,10 @@ func _press_remove() -> void:
 		var building := _chosen
 		orders.clear()
 		order_given.emit({"type": "remove_building", "building": building})
+
+
+func _height_of(id: int) -> float:
+	return maxf(_shapes[id].height, BuildingShape.HEIGHT) if id in _shapes else BuildingShape.HEIGHT
 
 
 func _ask(at: Vector2i) -> Dictionary:
