@@ -251,7 +251,7 @@ impl Sim {
             if rest.is_nothing() {
                 continue;
             }
-            let (cover, shield) = match self.stop_blast(zone, at, rest, toll) {
+            let (cover, shield) = match self.stop_blast(zone, at, toll) {
                 Ok(shield) => {
                     self.tell_truck(TruckEvent::TruckSaved {
                         truck: id,

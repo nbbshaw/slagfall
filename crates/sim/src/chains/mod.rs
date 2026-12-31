@@ -614,7 +614,7 @@ impl Sim {
                 continue;
             };
             let rest = self.past_wall(zone, hit.at, toll);
-            if rest.is_nothing() || self.stop_blast(zone, hit.at, rest, toll).is_ok() {
+            if rest.is_nothing() || self.stop_blast(zone, hit.at, toll).is_ok() {
                 continue;
             }
             self.chains.as_mut().expect(KNOWN).belts[index]

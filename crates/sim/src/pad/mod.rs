@@ -60,7 +60,7 @@ impl Sim {
         if rest.is_nothing() {
             return;
         }
-        let (cover, shield) = match self.stop_blast(zone, self.pad.at, rest, toll) {
+        let (cover, shield) = match self.stop_blast(zone, self.pad.at, toll) {
             Ok(shield) => {
                 self.say(EventKind::PadSaved {
                     shield,

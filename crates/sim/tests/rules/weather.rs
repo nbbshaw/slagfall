@@ -881,6 +881,65 @@ fn told_of_fall(rules: Rules, seed: u64, fall: u32) -> (Vec<ZoneView>, Vec<ZoneV
     (said.collect(), sim.snapshot().zones)
 }
 
+/// Counted from the east through the south. 5/12 is where one eighth ends and the next begins.
+fn eighth(x: i32, y: i32) -> usize {
+    let sign = |own: i32, other: i32| match 12 * own.abs() <= 5 * other.abs() {
+        true => 0,
+        false => own.signum(),
+    };
+    let ways = [
+        (1, 0),
+        (1, 1),
+        (0, 1),
+        (-1, 1),
+        (-1, 0),
+        (-1, -1),
+        (0, -1),
+        (1, -1),
+    ];
+    let way = (sign(x, y), sign(y, x));
+    ways.iter().position(|&other| other == way).unwrap()
+}
+
+/// The side that walls are told of follows from the places alone in a dust storm. Otherwise it
+/// would give away where the large slag is.
+#[test]
+fn the_side_a_fall_leans_to_says_nothing_about_sizes_in_dust() {
+    let mut differs = 0;
+    for seed in 0..40 {
+        let sides = [true, false].map(|has_dust| {
+            let mut rules = rules_with_dust();
+            if !has_dust {
+                rules.weather = None;
+            }
+            let on = fall_loop::content("walls").replace("\"on\": false,", "");
+            rules.walls = Some(serde_json::from_str(&on).unwrap());
+            // Every blast reaches the pad, so that only the weight of a side can differ.
+            rules.falls.blast_radius_per_size = MAP_SIZE;
+            let inside = rules.walls.as_ref().unwrap().distance;
+            let mut sim = sim_with(seed, rules);
+            run(&mut sim, 2 * CYCLE + WARNING_AT);
+            let now = sim.snapshot();
+            // Counted from what the player is told, by the rule in FORMATS.md.
+            let mut slag = [0; 8];
+            for zone in &now.zones {
+                let (x, y) = (zone.x - now.pad.x, zone.y - now.pad.y);
+                if x * x + y * y > inside * inside {
+                    slag[eighth(x, y)] += zone.likely_size;
+                }
+            }
+            let leaning =
+                |side: usize| 2 * slag[side] + slag[(side + 1) % 8] + slag[(side + 7) % 8];
+            let most = (0..8).rev().max_by_key(|&side| leaning(side)).unwrap();
+            let told = now.walls.unwrap().leans_to;
+            assert_eq!(told, Some(most as u32), "{seed}, dust: {has_dust}");
+            told
+        });
+        differs += u32::from(sides[0] != sides[1]);
+    }
+    assert!(differs > 0, "the sizes never mattered");
+}
+
 /// The same places come up with and without dust, and only the sizes are not told.
 #[test]
 fn nobody_can_tell_how_large_slag_is_in_a_dust_storm() {
