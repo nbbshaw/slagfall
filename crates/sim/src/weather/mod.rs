@@ -2,6 +2,7 @@
 //!
 //! Which falls have weather follows from the seed and the rules, so that is not state to keep.
 
+mod flare;
 mod gale;
 mod messages;
 mod rules;
@@ -9,7 +10,7 @@ mod spores;
 
 pub use messages::{Compass, WeatherEffect, WeatherEvent, WeatherKind, WeatherView};
 pub use rules::{
-    ColdRules, DustRules, FogRules, GaleRules, RegionWeather, SporeRules, WeatherRules,
+    ColdRules, DustRules, FlareRules, FogRules, GaleRules, RegionWeather, SporeRules, WeatherRules,
 };
 
 use serde::{Deserialize, Serialize};
@@ -21,7 +22,7 @@ use crate::sim::Sim;
 use crate::{EventKind, Phase, STEPS_PER_SECOND};
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
-pub(crate) const VERSION: u32 = 5;
+pub(crate) const VERSION: u32 = 6;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -53,8 +54,15 @@ impl Weather {
 
 impl WeatherRules {
     /// The weather of a fall, from nothing that the player did.
-    pub(crate) fn in_fall(&self, seed: u64, region: &Region, fall: u32) -> Option<WeatherKind> {
-        let kinds = self.regions.on(region);
+    pub(crate) fn in_fall(
+        &self,
+        seed: u64,
+        region: &Region,
+        has_power: bool,
+        fall: u32,
+    ) -> Option<WeatherKind> {
+        let mut kinds = self.regions.on(region).to_vec();
+        kinds.retain(|&kind| has_power || kind != WeatherKind::SolarFlare);
         if kinds.is_empty() {
             return None;
         }
@@ -81,7 +89,7 @@ impl Sim {
             return None;
         }
         let rules = self.rules.weather.as_ref()?;
-        rules.in_fall(self.seed, &self.region, fall)
+        rules.in_fall(self.seed, &self.region, self.rules.power.is_some(), fall)
     }
 
     /// Weather comes with the warning and lasts to the end of the salvage.
@@ -189,7 +197,13 @@ impl Sim {
         match self.weather_now() {
             Some(WeatherKind::ColdSnap) => self.weather.cracked.push(pile),
             Some(WeatherKind::DustStorm) => self.weather.dusted.push(pile),
-            Some(WeatherKind::AcidFog | WeatherKind::Gale | WeatherKind::SporeBloom) | None => {}
+            Some(
+                WeatherKind::AcidFog
+                | WeatherKind::Gale
+                | WeatherKind::SporeBloom
+                | WeatherKind::SolarFlare,
+            )
+            | None => {}
         }
     }
 
@@ -277,6 +291,10 @@ impl Sim {
                 WeatherKind::SporeBloom => WeatherEffect::SporeBloom {
                     seconds_per_bite: rules.spore_bloom.seconds_per_bite,
                     metal_per_bite: rules.spore_bloom.metal_per_bite,
+                },
+                WeatherKind::SolarFlare => WeatherEffect::SolarFlare {
+                    outpost_power_percent: rules.solar_flare.outpost_power_percent,
+                    zone_radius_percent: rules.solar_flare.zone_radius_percent,
                 },
             },
         })

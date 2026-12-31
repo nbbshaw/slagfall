@@ -10,6 +10,7 @@ const ICONS: Dictionary[String, Texture2D] = {
 	# Points east, and turns with the wind.
 	"gale": preload("res://art/icons/gale.svg"),
 	"spore_bloom": preload("res://art/icons/spore_bloom.svg"),
+	"solar_flare": preload("res://art/icons/solar_flare.svg"),
 }
 const ICON_SIZE := 28.0
 const WIDTH := 240.0
@@ -61,21 +62,34 @@ func fit_text() -> void:
 		label.custom_minimum_size.x = minf(WIDTH * TextSize.factor, SafeArea.room(self).x - taken)
 
 
-## `weather` is the snapshot's part about it, or empty.
-func show_weather(weather: Dictionary) -> void:
-	visible = not weather.is_empty()
-	if visible:
-		var is_here: bool = weather.is_here
-		_icon.texture = ICONS[weather.kind]
-		_icon.rotation = wind(weather.blows_to).angle() if weather.kind == "gale" else 0.0
-		_title.text = _say(weather, "here" if is_here else "forecast")
-		# Shorter once it is here, because then the map itself shows which places are safe.
-		_text.text = _say(weather, "harm" if is_here else "effect")
+## `weather` and `power` are the snapshot's parts about them, or empty.
+func show_weather(weather: Dictionary, power: Dictionary = {}) -> void:
+	var lasting := after_flare(power) if weather.is_empty() else ""
+	visible = not weather.is_empty() or not lasting.is_empty()
+	if not visible:
+		return
+	var kind: String = weather.get("kind", "solar_flare")
+	_icon.texture = ICONS[kind]
+	_icon.rotation = wind(weather.blows_to).angle() if kind == "gale" else 0.0
+	if weather.is_empty():
+		_title.text = tr("weather.solar_flare.passed")
+		_text.text = tr("weather.solar_flare.lasts")
+		return
+	_title.text = _say(weather, "here" if weather.is_here else "forecast")
+	# Shorter once it is here, because then the map itself shows which places are safe.
+	_text.text = _say(weather, "harm" if weather.is_here else "effect")
 
 
 ## What the weather is and when, and then all that it does.
 func words(weather: Dictionary) -> String:
 	return _say(weather, "here" if weather.is_here else "forecast") + "\n" + _say(weather, "effect")
+
+
+## The harm of a flare lasts through the calm after its fall. Empty at any other time.
+func after_flare(power: Dictionary) -> String:
+	if not power.get("weakened_by_flare", false):
+		return ""
+	return tr("weather.solar_flare.passed") + "\n" + tr("weather.solar_flare.lasts")
 
 
 func _say(weather: Dictionary, what: String) -> String:

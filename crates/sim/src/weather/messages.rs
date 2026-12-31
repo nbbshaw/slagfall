@@ -10,6 +10,7 @@ pub enum WeatherKind {
     DustStorm,
     Gale,
     SporeBloom,
+    SolarFlare,
 }
 
 /// North is towards smaller `y`.
@@ -102,5 +103,11 @@ pub enum WeatherEffect {
     SporeBloom {
         seconds_per_bite: u32,
         metal_per_bite: u32,
+    },
+    /// The outpost gives less power until the next warning, and slag lands closer to the middle of
+    /// its zone, which `radius` of each zone already counts.
+    SolarFlare {
+        outpost_power_percent: u32,
+        zone_radius_percent: u32,
     },
 }

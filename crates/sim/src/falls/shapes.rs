@@ -91,7 +91,10 @@ impl Rules {
         let is_plain = |fall: u32| {
             // Weather ends with the run, but a region can go on having falls after it.
             let weather = self.weather.as_ref().filter(|_| fall <= self.last_fall());
-            fall > 1 && weather.is_none_or(|weather| weather.in_fall(seed, region, fall).is_none())
+            let has_power = self.power.is_some();
+            fall > 1
+                && weather
+                    .is_none_or(|weather| weather.in_fall(seed, region, has_power, fall).is_none())
         };
         let Some(shapes) = self.shapes.as_ref().filter(|_| is_plain(fall)) else {
             return FallKind::Ordinary;

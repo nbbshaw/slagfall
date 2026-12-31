@@ -279,6 +279,7 @@ impl Sim {
                 zone.likely_size = self.rules.falls.largest_size;
             }
         }
+        self.flare_sharpens_forecast();
         self.gale_carries_slag();
         self.tell_forecast();
     }
@@ -288,7 +289,7 @@ impl Sim {
         let radius = if self.is_called(zone.id) {
             0
         } else {
-            self.rules.falls.zone_radius
+            self.zone_radius()
         };
         let furthest = self.furthest_downwind(zone.centre, radius);
         ZoneView {

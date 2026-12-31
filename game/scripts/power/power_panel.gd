@@ -74,12 +74,12 @@ static func lacks_for_another(power: Dictionary) -> bool:
 
 
 func effect_of_another(power: Dictionary) -> String:
-	return tr("power.effect_of_another").format({"times": times(power)})
+	return tr("power.effect_of_another_in_flare" if power.get("weakened_by_flare", false) else "power.effect_of_another").format({"times": times(power)})
 
 
 ## How much is missing, and what it does.
 func effect(power: Dictionary) -> String:
-	return tr("power.effect").format({"needed": power.needed, "supply": power.supply, "times": times(power)})
+	return tr("power.effect_in_flare" if power.get("weakened_by_flare", false) else "power.effect").format({"needed": power.needed, "supply": power.supply, "times": times(power)})
 
 
 ## How many times the usual damage shields take, such as 2 or 1.5.

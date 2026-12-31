@@ -4,9 +4,9 @@ use super::trucks::{build, take, with_trucks};
 use super::*;
 use slagfall_planet::{Planet, PlanetSize, RegionKind};
 use slagfall_sim::{
-    BeaconEvent, BeaconOrder, CarryEvent, ColdRules, Compass, DustRules, FogRules, GaleRules, Land,
-    PileView, RegionWeather, ScoutingEvent, SporeRules, WeatherEffect, WeatherEvent, WeatherKind,
-    WeatherRules, WeatherView, ZoneView,
+    BeaconEvent, BeaconOrder, CarryEvent, ColdRules, Compass, DustRules, FlareRules, FogRules,
+    GaleRules, Land, PileView, PowerEvent, RegionWeather, ScoutingEvent, SporeRules, WeatherEffect,
+    WeatherEvent, WeatherKind, WeatherRules, WeatherView, ZoneView,
 };
 
 const FOG: WeatherKind = WeatherKind::AcidFog;
@@ -14,6 +14,7 @@ const COLD: WeatherKind = WeatherKind::ColdSnap;
 pub(super) const DUST: WeatherKind = WeatherKind::DustStorm;
 const GALE: WeatherKind = WeatherKind::Gale;
 const SPORES: WeatherKind = WeatherKind::SporeBloom;
+const FLARE: WeatherKind = WeatherKind::SolarFlare;
 
 /// Fog in falls 3 and 6. Slag does no harm, so whatever a crew loses, it loses to the fog.
 pub fn rules_with_fog() -> Rules {
@@ -43,6 +44,10 @@ pub fn rules_with_fog() -> Rules {
         spore_bloom: SporeRules {
             seconds_per_bite: 2,
             metal_per_bite: 1,
+        },
+        solar_flare: FlareRules {
+            outpost_power_percent: 50,
+            zone_radius_percent: 50,
         },
     });
     rules
@@ -667,6 +672,7 @@ fn kinds_on(region: &Region, regions: &RegionWeather) -> Vec<WeatherKind> {
             WeatherEffect::DustStorm { .. } => DUST,
             WeatherEffect::Gale { .. } => GALE,
             WeatherEffect::SporeBloom { .. } => SPORES,
+            WeatherEffect::SolarFlare { .. } => FLARE,
         });
         if kind.is_some_and(|kind| !found.contains(&kind)) {
             found.extend(kind);
@@ -740,9 +746,9 @@ fn the_shipped_weather_is_what_the_design_says() {
         glass_desert: vec![DUST, GALE],
         slag_sea: vec![FOG, GALE],
         fungus_forest: vec![FOG, SPORES],
-        polar_ice: vec![COLD],
+        polar_ice: vec![COLD, FLARE],
         canyon: vec![FOG, DUST],
-        megastructure: vec![FOG],
+        megastructure: vec![FOG, FLARE],
     };
     assert_eq!(weather.regions, designed);
     let mut rules = rules();
@@ -806,6 +812,7 @@ fn the_guide_shows_the_weather_of_each_kind() {
         rules_with_dust(),
         rules_with_gale(),
         rules_with_spores(),
+        rules_with_flare(1),
     ] {
         let mut sim = sim_with(1, rules);
         run(&mut sim, CYCLE);
@@ -1574,5 +1581,149 @@ fn spores_outside_their_limits_are_refused() {
         };
         let sim = Sim::new(1, rules, Region::flat());
         assert_eq!(sim.is_ok(), fine, "{seconds_per_bite}, {metal_per_bite}");
+    }
+}
+
+/// A flare in falls 3 and 6, on an outpost that powers two shields.
+fn rules_with_flare(shields: usize) -> Rules {
+    let mut rules = super::power::power_rules(rules_with_fog(), shields);
+    rules.weather.as_mut().unwrap().regions.flat = vec![FLARE];
+    rules.power.as_mut().unwrap().outpost_powers = 2;
+    rules
+}
+
+/// From the warning of the flare to the next warning, also once the slag has been gathered.
+#[test]
+fn a_flare_weakens_the_outpost_until_the_next_warning() {
+    let mut sim = sim_with(1, rules_with_flare(2));
+    let (begins, ends) = (2 * CYCLE + WARNING_AT, 3 * CYCLE + WARNING_AT);
+    let mut events = Vec::new();
+    while sim.step() < ends + 10 {
+        events.extend(sim.advance());
+        let now = super::power::power(&sim);
+        let weak = (begins..ends).contains(&sim.step());
+        assert_eq!(now.weakened_by_flare, weak, "step {}", sim.step());
+        assert_eq!(now.supply, if weak { 1 } else { 2 });
+        // Broken shields need none.
+        let standing = sim
+            .snapshot()
+            .shields
+            .iter()
+            .filter(|one| one.health > 0)
+            .count();
+        assert_eq!(now.is_short, weak && standing == 2);
+        let usual = rules().shields.damage_per_size;
+        let damage = if now.is_short { 2 * usual } else { usual };
+        assert_eq!(sim.snapshot().damage_per_size.shield, damage);
+    }
+    let told = super::power::told(&events);
+    let short = PowerEvent::PowerShort {
+        supply: 1,
+        needed: 2,
+    };
+    assert_eq!(told[0], (begins, short), "{told:?}");
+}
+
+#[test]
+fn a_flare_does_not_hurt_generators() {
+    let mut rules = rules_with_flare(1);
+    rules.power.as_mut().unwrap().outpost_powers = 1;
+    let mut sim = sim_with(1, rules);
+    give(&mut sim, Order::Gather { crew: 1, pile: 1 });
+    run(&mut sim, CYCLE);
+    let spot = 32 * 256 + 128 + 2_560;
+    let placed = give(
+        &mut sim,
+        super::buildings::place("power_generator", spot, spot),
+    );
+    assert!(matches!(placed[0], EventKind::Buildings(_)), "{placed:?}");
+    run(&mut sim, CYCLE + WARNING_AT);
+    assert_eq!(
+        super::power::power(&sim).supply,
+        1,
+        "all of the outpost's is gone"
+    );
+}
+
+/// The same falls with and without a flare: only the forecast is sharper.
+#[test]
+fn slag_lands_closer_to_the_middle_of_its_zone_in_a_flare() {
+    let mut flare = rules_with_flare(1);
+    flare.shields.start.clear();
+    let mut plain = flare.clone();
+    plain.weather = None;
+    let wide = flare.falls.zone_radius;
+    let mut far = 0;
+    for seed in 0..20 {
+        let (_, zones) = told_of_fall(plain.clone(), seed, 3);
+        let (_, sharp) = told_of_fall(flare.clone(), seed, 3);
+        let usual = landings(plain.clone(), seed, 3);
+        let closer = landings(flare.clone(), seed, 3);
+        for (((zone, narrow), before), after) in zones.iter().zip(&sharp).zip(&usual).zip(&closer) {
+            let halved = ZoneView {
+                radius: wide / 2,
+                ..zone.clone()
+            };
+            assert_eq!(*narrow, halved, "seed {seed}");
+            assert_eq!((zone.zone, before.3), (after.0, after.3));
+            let off = |x: i32, y: i32| ((x - zone.x), (y - zone.y));
+            let (from, to) = (off(before.1, before.2), off(after.1, after.2));
+            assert_eq!(to, (from.0 / 2, from.1 / 2), "seed {seed}");
+            assert!(to.0.pow(2) + to.1.pow(2) <= (wide / 2).pow(2));
+            far += u32::from(from.0.pow(2) + from.1.pow(2) > (wide / 2).pow(2));
+        }
+    }
+    assert!(far > 0, "all of it landed close anyway");
+}
+
+/// Without power rules a flare would only help the player.
+#[test]
+fn there_are_no_flares_while_power_is_off() {
+    let mut rules = rules_with_flare(1);
+    rules.weather.as_mut().unwrap().regions.flat = vec![FLARE, FOG];
+    rules.power = None;
+    let mut kinds = Vec::new();
+    for seed in 0..20 {
+        let mut sim = sim_with(seed, rules.clone());
+        run(&mut sim, CYCLE);
+        kinds.push(sim.snapshot().weather.unwrap().effect);
+    }
+    let fog = |kind: &WeatherEffect| matches!(kind, WeatherEffect::AcidFog { .. });
+    assert!(kinds.iter().all(fog), "{kinds:?}");
+    rules.weather.as_mut().unwrap().regions.flat = vec![FLARE];
+    let mut sim = sim_with(1, rules);
+    run(&mut sim, CYCLE);
+    assert_eq!(sim.snapshot().weather, None);
+}
+
+#[test]
+fn a_run_can_be_saved_in_and_after_a_flare() {
+    let mut sim = sim_with(1, rules_with_flare(2));
+    run(&mut sim, 2 * CYCLE + WARNING_AT - 5);
+    for _ in 0..(CYCLE + 10) {
+        sim.advance();
+        let (loaded, _) = Sim::load(&sim.save("test", Land::Flat))
+            .unwrap_or_else(|why| panic!("step {}: {why}", sim.step()));
+        assert_eq!(loaded.checksum(), sim.checksum());
+        assert_eq!(loaded.snapshot(), sim.snapshot());
+    }
+}
+
+#[test]
+fn a_flare_outside_its_limits_is_refused() {
+    for (power, radius, fine) in [
+        (0, 1, true),
+        (100, 100, true),
+        (101, 50, false),
+        (50, 0, false),
+        (50, 101, false),
+    ] {
+        let mut rules = rules_with_flare(1);
+        rules.weather.as_mut().unwrap().solar_flare = FlareRules {
+            outpost_power_percent: power,
+            zone_radius_percent: radius,
+        };
+        let sim = Sim::new(1, rules, Region::flat());
+        assert_eq!(sim.is_ok(), fine, "{power}, {radius}");
     }
 }
