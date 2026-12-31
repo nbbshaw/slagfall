@@ -367,6 +367,23 @@ impl Sim {
         self.chains.as_ref().map_or(&[], |chains| &chains.belts)
     }
 
+    /// The buildings that each belt joins. `None` stands for the landing pad.
+    pub(crate) fn belt_joins(&self) -> impl Iterator<Item = (u32, Option<u32>)> {
+        self.belts().iter().map(|belt| (belt.from, belt.to))
+    }
+
+    /// The route of the belt that was just laid.
+    pub(crate) fn newest_belt(&self) -> BeltRoute {
+        let line = &self.belts().last().expect("a belt was laid").line;
+        let rules = self.rules.chains.as_ref().expect(KNOWN);
+        BeltRoute {
+            route: line.corners(),
+            tiles: line.length(),
+            metal: rules.belts.price(line),
+            refused: None,
+        }
+    }
+
     fn find_belt(&self, id: u32) -> Result<usize, RefusedReason> {
         let found = self.belts().iter().position(|belt| belt.id == id);
         found.ok_or(RefusedReason::NoSuchBelt)

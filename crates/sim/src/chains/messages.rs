@@ -165,3 +165,14 @@ pub struct BeltRoute {
     /// Why an order to lay it now would be refused, or `None` if it would not.
     pub refused: Option<RefusedReason>,
 }
+
+impl BeltRoute {
+    pub(crate) fn nowhere(why: RefusedReason) -> Self {
+        Self {
+            route: Vec::new(),
+            tiles: 0,
+            metal: 0,
+            refused: Some(why),
+        }
+    }
+}

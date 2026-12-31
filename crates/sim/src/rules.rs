@@ -10,6 +10,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
 use crate::beacon::BeaconRules;
+use crate::blueprints::BlueprintRules;
 use crate::buildings::BuildingRules;
 use crate::chains::ChainRules;
 use crate::clock::PhaseRules;
@@ -75,6 +76,8 @@ pub struct Rules {
     pub settled: Option<SettledRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waves: Option<WaveRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blueprints: Option<BlueprintRules>,
 }
 
 /// Large enough for any sensible rule. With the tighter limits below, no sum can overflow:
@@ -83,7 +86,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 22] = [
+    pub const FILES: [&str; 23] = [
         "phases",
         "falls",
         "pad",
@@ -106,6 +109,7 @@ impl Rules {
         "roads",
         "settled",
         "waves",
+        "blueprints",
     ];
 
     /// Puts the rules together from the content files. `read` gives the text of the file with
@@ -135,6 +139,7 @@ impl Rules {
             roads: from_file("roads", &read)?,
             settled: from_file("settled", &read)?,
             waves: from_file("waves", &read)?,
+            blueprints: from_file("blueprints", &read)?,
         };
         rules.check()?;
         Ok(rules)
@@ -204,6 +209,10 @@ impl Rules {
             (
                 "waves",
                 self.waves.as_ref().map_or(Ok(()), WaveRules::check),
+            ),
+            (
+                "blueprints",
+                (self.blueprints.as_ref()).map_or(Ok(()), BlueprintRules::check),
             ),
         ] {
             result.map_err(|why| format!("{name}.json: {why}"))?;

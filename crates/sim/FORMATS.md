@@ -18,7 +18,7 @@ The examples are JSON. In Godot, the bridge (`crates/bridge/`) turns each messag
 
 ## How the loop works
 
-The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`, `pad`, `shields`, `crews`, `salvage`, `scouting`, `stages`, `buildings`, `machines`, `people`, `fetching`, `upgrades`, `beacon`, `walls`, `weather`, `chains`, `questions`, `power`, `roads`, `settled` and `waves`.
+The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`, `pad`, `shields`, `crews`, `salvage`, `scouting`, `stages`, `buildings`, `machines`, `people`, `fetching`, `upgrades`, `beacon`, `walls`, `weather`, `chains`, `questions`, `power`, `roads`, `settled`, `waves` and `blueprints`.
 
 - **Shields** protect whatever is inside their radius. Slag that comes down on a working shield damages it and burns up, leaving no metal. If the hit is as much as the shield has left, it breaks and the slag lands at full size. Where several cover the place, the one that would have the most health left after the hit takes it, or the oldest of those that are equal. A broken shield protects nothing until a crew repairs it. A shield that was built or moved protects nothing until it is set up.
 - **Slag that lands** hurts every exposed crew within its blast, and the pad if the blast reaches it, unless a working shield covers them. The shield loses nothing by that, unless `blast_damage_per_size` is in `shields.json`. That is a trial, and off for now. With it, a shield that keeps a blast from something loses that much for each size, once for each piece of slag. It then saves everything else it covers from that piece before another shield has to pay. If that is all it has left, it breaks and lets the blast through, unless another shield covers the same place.
@@ -73,6 +73,7 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 {"step":710,"type":"answer_question","question":"audit","answer":"stake"}
 {"step":140,"type":"lay_road","x":8320,"y":8320,"to_x":5760,"to_y":8000}
 {"step":405,"type":"repair_road","crew":3,"x":7300,"y":8300}
+{"step":130,"type":"place_blueprint","x":9984,"y":7936,"blueprint":{"buildings":[{"kind":"sulphur_drill","x":512,"y":0},{"kind":"powder_workshop","x":-512,"y":0}],"belts":[{"from":0,"to":1},{"from":1,"to":null}]}}
 {"step":900,"type":"set_shelter_alone","on":false}
 ```
 
@@ -109,6 +110,7 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 | `answer_question` | `question`, `answer` | Answers the question that is open. `question` is `audit`. `answer` is `stake` to take the bet, or `neither` to turn it down. |
 | `lay_road` | `x`, `y`, `to_x`, `to_y`, and optionally `bend_x`, `bend_y` | Pays for a road from one place to the other, through the bend if there is one, and lays it. It takes the shortest way a crew could walk. Tiles that have a road already, cut or not, cost nothing and stay as they are, and nor does it cover the pad. |
 | `repair_road` | `crew`, `x`, `y` | Sends a crew to mend the cut tile at this place. It then goes on by itself to other cut tiles close by, up to the width of the largest crater, so one order mends one gap. It mends a tile a second, for `repair_metal_per_tile` each. |
+| `place_blueprint` | `x`, `y`, `blueprint` | Only while blueprints are on. Pays for a group of buildings and belts at once, or refuses it and places nothing. See [Blueprints](#blueprints). |
 | `set_shelter_alone` | `on` | The player's setting for whether crews with no work go to the shelter by themselves, as a warning begins and as soon as they finish during a warning or a fall. It counts from then on, and changes nothing for a crew that is already on its way to the shelter. The choice is in the save, so send the player's setting after every load too, on or off. A run starts with `shelter_after_work` from `crews.json`. |
 
 A new order to a crew replaces the old one.
@@ -455,6 +457,20 @@ For a preview under the player's finger, `beacon_spot(x, y)` on `SlagfallSim` gi
 - `belts` is what has been laid. `route` holds both ends and every corner, so draw straight lines between them. `tiles` is the length between the two buildings, and `cuts` holds the middle of each tile where it is cut. `goods_an_hour` is what it carries now, and `refund` is the metal that taking it up would give back now. The simulation does not know where each item is, so items on a belt are only for show.
 
 While the player drags a belt, `belt_route(from, to, bend)` on `SlagfallSim` gives the `route`, `tiles` and `metal` it would have. `refused` is the reason an order to lay it now would be refused, or `null`. `to` is `null` for the pad, and `bend` is a `Vector2i` or `null`. The route is there even when there is too little metal or it is the wrong moment. `belt_ends(from)` lists what a belt from this building could go to, with `null` for the pad. Neither changes anything.
+
+### Blueprints
+
+A blueprint is a group of buildings and the belts between them. It is not in the snapshot, because the simulation keeps none: the interface holds them, and sends one with each `place_blueprint`.
+
+- `buildings` holds the `kind` of each and where its middle is, counted from the middle of the blueprint. That middle goes on the nearest place where four tiles meet, so the parts keep their places to each other. Only a drill may shift, onto the deposit under it.
+- `belts` holds `from` and `to` as places in that list, counted from 0. `to` is `null` for the landing pad. Belts have no bend and find their own way when they are laid. It can be left out.
+- Each part follows the rules of a single one. As `lay_belt`, a blueprint with belts is allowed only in the calm and the warning.
+- All or nothing: if one part does not fit, or the metal does not pay for them all, `order_refused` gives the first reason and nothing has changed. Otherwise there is a `building_placed` for each building and then a `belt_laid` for each belt.
+- One with no buildings, more parts than `most_parts` in `blueprints.json`, or a belt to a building that is not in it is `not_understood`.
+
+`blueprint_of(buildings)` on `SlagfallSim` takes the ids of buildings and gives a blueprint of them, with the belts that join them to each other and to the pad. It is empty if one of them does not exist or there are too many.
+
+For a preview, `blueprint_spot(blueprint, x, y)` gives `buildings`, each like the answer of `building_spot`, `belts`, each like that of `belt_route`, and `metal` and `rare_metal` for all that fits. Each part has its own `refused`, which never names a price, and the last `refused` is the reason an order would be refused, or `null`. A belt whose building does not fit has the reason `no_such_building`. It changes nothing. Finding a way for every belt takes a while, so ask again only when the place moves by a tile. Both are empty while blueprints are off.
 
 ### Questions
 

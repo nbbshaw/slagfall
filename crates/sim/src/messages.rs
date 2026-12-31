@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::beacon::{BeaconEvent, BeaconOrder, BeaconView};
+use crate::blueprints::BlueprintOrder;
 use crate::buildings::{BuildingEvent, BuildingOrder, BuildingsView};
 use crate::chains::{ChainEvent, ChainOrder, ChainsView};
 use crate::fetching::{FetchingEvent, FetchingOrder};
@@ -86,6 +87,8 @@ pub enum Order {
     Questions(QuestionOrder),
     #[serde(untagged)]
     Roads(RoadOrder),
+    #[serde(untagged)]
+    Blueprints(BlueprintOrder),
 }
 
 /// One thing that happened, for the game to show or play a sound for.

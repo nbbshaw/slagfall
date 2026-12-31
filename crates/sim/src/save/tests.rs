@@ -2,6 +2,7 @@ use serde_json::Value;
 use slagfall_planet::Region;
 
 use super::{FORMAT, Land, LoadError};
+use crate::blueprints::{Blueprint, BlueprintBelt, BlueprintBuilding, BlueprintOrder};
 use crate::crews::Task;
 use crate::paths::centre_of;
 use crate::point::Point;
@@ -947,7 +948,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             bend_x: None,
             bend_y: None,
         };
-        let order = match random.below(27) {
+        let order = match random.below(28) {
             0 => Order::MoveCrew { crew, x, y },
             1 => Order::ShelterCrew { crew },
             2 => Order::TreatCrew { crew },
@@ -993,6 +994,22 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
                 crew,
                 side: random.below(9),
             }),
+            25 => {
+                let part = |kind: &str, x| BlueprintBuilding {
+                    kind: kind.to_owned(),
+                    x,
+                    y: 0,
+                };
+                let shop = kinds[random.below(5) as usize];
+                let blueprint = Blueprint {
+                    buildings: vec![part("sulphur_drill", 0), part(shop, -1024)],
+                    belts: vec![BlueprintBelt {
+                        from: 0,
+                        to: Some(1),
+                    }],
+                };
+                Order::Blueprints(BlueprintOrder::PlaceBlueprint { x, y, blueprint })
+            }
             _ => Order::Gather { crew, pile },
         };
         let step = sim.step();

@@ -219,6 +219,7 @@ impl Sim {
             Order::Walls(ref order) => self.wall_order(order),
             Order::Questions(ref order) => self.answer_question(order),
             Order::Roads(order) => self.order_road(order),
+            Order::Blueprints(ref order) => self.order_blueprint(order),
         }
     }
 
