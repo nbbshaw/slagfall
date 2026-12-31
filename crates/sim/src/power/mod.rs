@@ -55,6 +55,17 @@ impl Sim {
         })
     }
 
+    /// Finishes every generator that would be ready by this step.
+    pub(crate) fn finish_generators(&mut self, by: u32) {
+        let ids: Vec<u32> = self.building_ids().collect();
+        for id in ids {
+            let kind = self.kind_of_building(id);
+            if kind.is_ok_and(|kind| self.powered_by_kind(&kind.name) > 0) {
+                self.finish_building(id, by);
+            }
+        }
+    }
+
     /// How many shields a building of this kind keeps working.
     pub(crate) fn powered_by_kind(&self, name: &str) -> u32 {
         let mut kinds = self.rules.power.iter().flat_map(|all| &all.generators);
@@ -62,17 +73,19 @@ impl Sim {
         kind.map_or(0, |kind| kind.powers)
     }
 
-    /// What a shield loses now for harm that would cost it this much with enough power.
+    /// What a shield loses now for harm that would cost it this much with enough power. Ask for
+    /// slag of size 1 and multiply that, as the screen does, or the two are rounded differently.
     pub(crate) fn strained(&self, damage: u32) -> u32 {
-        self.strained_without(0, damage)
+        match self.power_view() {
+            Some(power) if power.is_short => self.strained_if_short(damage),
+            _ => damage,
+        }
     }
 
-    /// The same once this many more shields have broken, which then need no power.
-    pub(crate) fn strained_without(&self, broken: u32, damage: u32) -> u32 {
-        let percent = match self.power_view() {
-            Some(power) if power.needed > power.supply + broken => power.short_damage_percent,
-            _ => return damage,
-        };
+    /// The most that it can come to, however much power there is.
+    pub(crate) fn strained_if_short(&self, damage: u32) -> u32 {
+        let rules = self.rules.power.as_ref();
+        let percent = rules.map_or(100, |rules| rules.short_damage_percent);
         // Both are checked to be small enough that this always fits, unless a save was edited.
         let damage = u64::from(damage) * u64::from(percent) / 100;
         u32::try_from(damage).unwrap_or(u32::MAX)

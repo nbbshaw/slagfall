@@ -185,7 +185,7 @@ impl Sim {
         }
     }
 
-    fn land(&mut self, zone: &Zone) {
+    pub(crate) fn land(&mut self, zone: &Zone) {
         let Point { x, y } = zone.lands_at;
         let (id, size) = (zone.id, zone.size);
 

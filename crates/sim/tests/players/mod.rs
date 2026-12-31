@@ -544,7 +544,6 @@ fn move_to_save_pad(now: &Snapshot, rules: &Rules, count: usize) -> Vec<Order> {
     }
     let radius = rules.shields.radius;
     let pad = (now.pad.x, now.pad.y);
-    let numbers = &rules.shields;
     let expected = |at: (i32, i32)| -> u32 {
         let covers = within(radius, at, pad);
         let mut total = 0;
@@ -559,7 +558,7 @@ fn move_to_save_pad(now: &Snapshot, rules: &Rules, count: usize) -> Vec<Order> {
                     let reaches = within(zone.blast_radius + now.pad.radius, point, pad);
                     total += size
                         * if within(radius, at, point) {
-                            numbers.damage_per_size
+                            now.damage_per_size.shield
                         } else if !reaches {
                             0
                         } else if covers {
