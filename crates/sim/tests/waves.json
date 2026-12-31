@@ -2,7 +2,7 @@
   "seed": 5,
   "land": "generated",
   "steps": 2000,
-  "checksum": "d0cb82535d4264f6",
+  "checksum": "8a6bae7b4b2484d8",
   "rules": {
     "phases": {
       "calm_seconds": [4],
@@ -113,6 +113,7 @@
         "reach": 384,
         "pad_damage_per_second": 1,
         "crew_damage_per_second": 10,
+        "wall_damage_per_second": 10,
         "damage_per_size": 50
       }
     }

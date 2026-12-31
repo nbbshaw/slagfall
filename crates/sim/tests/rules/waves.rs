@@ -7,7 +7,7 @@ use super::*;
 use slagfall_planet::{Planet, PlanetSize, RegionId, RegionKind};
 use slagfall_sim::{
     AuditFailure, EnemyView, Land, Question, QuestionEvent, QuestionOrder, ScoutingEvent,
-    StageOrder, StageRules, WaveEvent, WaveTiming, WavesView,
+    StageOrder, StageRules, WallView, WaveEvent, WaveTiming, WavesView,
 };
 
 /// The shipped numbers, on a pad that can take a lot.
@@ -826,4 +826,184 @@ fn slag_that_hits_an_enemy_is_seen_only_as_it_lands() {
         }
     }
     assert!(found > 0);
+}
+
+/// Crews 1 to 3 raise walls in no time, and have the metal for it.
+fn rules_with_walls() -> Rules {
+    let on = |name: &str| content(name).replacen("\"on\": false", "\"on\": true", 1);
+    let mut rules = rules_with_waves();
+    let walls = Rules::from_files(|name| match name {
+        "walls" => on(name),
+        _ => content(name),
+    });
+    rules.walls = walls.unwrap().walls;
+    let walls = rules.walls.as_mut().unwrap();
+    (walls.metal_per_second, walls.health_per_metal) = (1, 60);
+    // All of it comes from the store.
+    walls.slag_reach = 0;
+    rules.crews.speed_per_second = MAP_SIZE;
+    rules
+}
+
+fn wall(sim: &Sim, side: u32) -> WallView {
+    let walls = sim.snapshot().walls.unwrap();
+    walls.sides[side as usize].clone()
+}
+
+fn raise(sim: &mut Sim, crew: u32, side: u32) {
+    let order = Order::Walls(WallOrder::RaiseWall { crew, side });
+    let answer = give(sim, order);
+    assert!(
+        matches!(answer[0], EventKind::CrewOrdered { .. }),
+        "{answer:?}"
+    );
+    run(sim, 20);
+}
+
+/// The calm of the first wave begins, with a wall that the salvage before it left on the side
+/// where the enemies come, or on the one across the pad.
+fn calm_behind_a_wall(rules: Rules, turned: u32) -> (Sim, u32, Vec<Event>) {
+    let mut sim = sim_with(1, rules);
+    give(&mut sim, Order::Gather { crew: 1, pile: 1 });
+    until(&mut sim, |now| (now.fall, now.phase) == (2, Phase::Salvage));
+    assert!(sim.snapshot().metal > 10);
+    let snapshot = sim.snapshot();
+    let route = waves(&sim).coming.unwrap().route;
+    let from = &route[route.len() - 2];
+    let angle = f64::from(from.y - snapshot.pad.y).atan2(f64::from(from.x - snapshot.pad.x));
+    let eighths = (angle / std::f64::consts::FRAC_PI_4).round() as i32;
+    let side = (eighths.rem_euclid(8) as u32 + turned) % 8;
+    raise(&mut sim, 1, side);
+    assert_eq!(wall(&sim, side).health, 60);
+    let events = until(&mut sim, |now| now.fall == 3);
+    (sim, side, events)
+}
+
+fn wall_events(events: &[Event]) -> Vec<WallEvent> {
+    let only = events.iter().filter_map(|event| match &event.kind {
+        EventKind::Walls(said) if !matches!(said, WallEvent::FallLeans { .. }) => Some(said),
+        _ => None,
+    });
+    only.cloned().collect()
+}
+
+#[test]
+fn a_wall_holds_enemies_up_until_they_have_struck_it_down() {
+    let mut rules = rules_with_walls();
+    rules.waves.as_mut().unwrap().crew_hits_for_per_second = 0;
+    let (mut sim, side, _) = calm_behind_a_wall(rules, 0);
+    let at_wall = |now: &slagfall_sim::Snapshot| {
+        let enemies = &now.waves.as_ref().unwrap().enemies;
+        enemies
+            .iter()
+            .filter(|enemy| enemy.at_wall.is_some())
+            .count()
+    };
+    let mut events = until(&mut sim, |now| at_wall(now) == 1);
+    let first = enemy(&sim, 1);
+    assert_eq!((first.at_wall, first.at_pad), (Some(side), false));
+    let pad = sim.snapshot().pad;
+    let away = f64::from(first.x - pad.x).hypot(f64::from(first.y - pad.y));
+    // It stops within one step of the ring.
+    assert!((768.0..=768.0 + 30.0).contains(&away), "{away}");
+    events.extend(until(&mut sim, |now| at_wall(now) == 4));
+    // Crews pass, and stand beside it unhurt, because it strikes only the wall.
+    give(&mut sim, move_crew(2, first.x, first.y));
+
+    events.extend(until(&mut sim, |now| {
+        now.waves
+            .as_ref()
+            .unwrap()
+            .enemies
+            .iter()
+            .any(|enemy| enemy.at_pad)
+    }));
+    let struck: Vec<(u32, u32)> = wall_events(&events)
+        .iter()
+        .map(|said| match *said {
+            WallEvent::WallStruck {
+                side: at,
+                damage,
+                health,
+                ..
+            } if at == side => (damage, health),
+            _ => panic!("{said:?}"),
+        })
+        .collect();
+    let expected: Vec<(u32, u32)> = (0..60).rev().map(|health| (1, health)).collect();
+    assert_eq!(struck, expected);
+    assert_eq!(sim.snapshot().pad.health, 10_000);
+    assert_eq!(enemy(&sim, 1).at_wall, None);
+    assert_eq!(sim.snapshot().crews[1].health, 100);
+}
+
+#[test]
+fn a_wall_on_another_side_holds_nobody_up() {
+    let (mut sim, side, _) = calm_behind_a_wall(rules_with_walls(), 4);
+    let events = until(&mut sim, |now| {
+        let enemies = &now.waves.as_ref().unwrap().enemies;
+        enemies.len() == 4 && enemies.iter().all(|enemy| enemy.at_pad)
+    });
+    assert_eq!(wall_events(&events), []);
+    assert_eq!(wall(&sim, side).health, 60);
+}
+
+#[test]
+fn walls_stand_until_the_wave_of_the_calm_is_beaten() {
+    let mut rules = rules_with_walls();
+    rules.waves.as_mut().unwrap().crew_hits_for_per_second = 100;
+    let (mut sim, side, events) = calm_behind_a_wall(rules, 0);
+    assert_eq!(wall_events(&events), []);
+    assert_eq!(
+        (wall(&sim, side).health, wall(&sim, side).to_crumble),
+        (60, 40)
+    );
+    // Before the save, so that it holds walls that wait.
+    let mut loaded = Sim::load(&sim.save("test", Land::Flat)).unwrap().0;
+
+    // Three crews wreck each enemy as it comes to the wall.
+    for sim in [&mut sim, &mut loaded] {
+        for crew in 1..=3 {
+            send_to_fight(sim, crew);
+        }
+        let events = until(sim, |now| now.waves.as_ref().unwrap().here.is_none());
+        let struck = wall_events(&events)
+            .iter()
+            .filter(|said| matches!(said, WallEvent::WallStruck { .. }))
+            .count() as u32;
+        // What was struck off is part of what would have crumbled.
+        let crumbled = WallEvent::WallCrumbled {
+            side,
+            x: wall(sim, side).x,
+            y: wall(sim, side).y,
+            damage: 40 - struck,
+            health: 20,
+        };
+        assert_eq!(wall_events(&events).last(), Some(&crumbled));
+        assert_eq!(
+            (wall(sim, side).health, wall(sim, side).to_crumble),
+            (20, 0)
+        );
+    }
+    assert_eq!(sim, loaded);
+}
+
+#[test]
+fn what_is_raised_during_a_wave_does_not_crumble_with_it() {
+    let mut rules = rules_with_walls();
+    // They never get to the wall in time.
+    rules.waves.as_mut().unwrap().marcher.speed_per_second = 10;
+    let (mut sim, side, _) = calm_behind_a_wall(rules, 0);
+    let other = (side + 2) % 8;
+    raise(&mut sim, 2, other);
+    assert_eq!(
+        (wall(&sim, other).health, wall(&sim, other).to_crumble),
+        (60, 0)
+    );
+
+    // The wave is not beaten, so the old wall crumbles once calm has waited as long as it does.
+    let events = until(&mut sim, |now| now.phase == Phase::Warning);
+    assert_eq!(wall_events(&events).len(), 1);
+    assert_eq!(wall(&sim, side).health, 20);
+    assert_eq!(wall(&sim, other).health, 60);
 }

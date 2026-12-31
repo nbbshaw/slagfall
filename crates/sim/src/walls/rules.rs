@@ -26,7 +26,7 @@ pub struct WallRules {
     pub trapped_sizes: u32,
     /// Only walls with at least this much health do so, so what is left of an old one does not.
     pub traps_from_health: u32,
-    /// What every wall loses as each calm begins.
+    /// What every wall loses as each calm begins, or once the wave of that calm is beaten.
     pub crumbles: u32,
     /// As each calm begins, tells the player which side the next fall leans to.
     pub tells_side: bool,

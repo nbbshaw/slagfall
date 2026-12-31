@@ -142,6 +142,8 @@ func show_event(event: Dictionary) -> void:
 				notice_wanted.emit(tr("waves.at_pad"))
 		"enemy_hit_pad":
 			show_hit("enemy %d" % event.enemy, _shapes.place_of(event.enemy), _edge_of_pad(event.enemy), true)
+		"wall_struck":
+			show_hit("enemy %d" % event.enemy, _shapes.place_of(event.enemy), Ground.to_world(event.x, event.y), true)
 		"enemy_hit_crew":
 			show_hit("enemy %d" % event.enemy, _shapes.place_of(event.enemy), Ground.to_world(event.x, event.y), true)
 			if event.health == 0:

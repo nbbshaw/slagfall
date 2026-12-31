@@ -385,6 +385,7 @@ struct Reached {
     trucks_left: u32,
     trucks_broken: u32,
     trucks_repaired: u32,
+    walls_struck: u32,
     waves_beaten: u32,
     waves_left: u32,
     downed_by_enemies: u32,
@@ -544,6 +545,7 @@ fn with_waves(mut rules: Rules) -> Rules {
             reach: 1_500,
             pad_damage_per_second: 1,
             crew_damage_per_second: 10,
+            wall_damage_per_second: 10,
             damage_per_size: 50,
         },
     });
@@ -675,6 +677,7 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
                 WallEvent::WallRaised { side, .. }
                 | WallEvent::WallHeld { side, .. }
                 | WallEvent::WallFell { side, .. }
+                | WallEvent::WallStruck { side, .. }
                 | WallEvent::WallCrumbled { side, .. }) if side == is.side)
         });
         assert!(
@@ -1159,6 +1162,7 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 WallEvent::WallRaised { .. } => reached.walls_raised_from_slag += 1,
                 WallEvent::WallHeld { .. } => reached.walls_held += 1,
                 WallEvent::WallFell { .. } => reached.walls_fallen += 1,
+                WallEvent::WallStruck { .. } => reached.walls_struck += 1,
                 WallEvent::WallCrumbled { .. } => reached.walls_crumbled += 1,
                 WallEvent::BlastTrapped { .. } => reached.blasts_trapped += 1,
             },
@@ -1397,6 +1401,7 @@ fn random_orders_never_break_a_run() {
             && reached.trucks_left > 0
             && reached.trucks_broken > 0
             && reached.trucks_repaired > 0
+            && reached.walls_struck > 0
             && reached.waves_beaten > 0
             && reached.waves_left > 0
             && reached.downed_by_enemies > 0
