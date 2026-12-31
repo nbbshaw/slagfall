@@ -11,7 +11,7 @@ use slagfall_sim::{
     WaveTiming, WaveView, WavesView,
 };
 
-/// The shipped numbers, on a pad that can take a lot.
+/// Mostly the shipped numbers, on a pad that can take a lot.
 fn rules_with_waves() -> Rules {
     let on = |name: &str| match name {
         "waves" => content(name).replacen("\"on\": false", "\"on\": true", 1),
@@ -19,6 +19,10 @@ fn rules_with_waves() -> Rules {
     };
     let mut rules = rules();
     rules.waves = Rules::from_files(on).unwrap().waves;
+    // Counts of their own, so that tuning the game never changes what tests expect.
+    let waves = rules.waves.as_mut().unwrap();
+    (waves.first_count, waves.extra_count, waves.last_stand_extra) = (4, 2, 4);
+    waves.crew_hits_for_per_second = 3;
     rules.falls.blast_radius_per_size = 0;
     rules.pad.health = 10_000;
     rules
