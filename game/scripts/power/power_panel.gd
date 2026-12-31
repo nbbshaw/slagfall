@@ -3,6 +3,11 @@ extends PanelContainer
 ## Says that shields lack power, and what that costs, for as long as it is so.
 
 const WIDTH := 240.0
+## On a screen narrower than this, or a low one, one short line has to do, because the panel would
+## cover the shields. The shields and the list of the map say the rest.
+const NARROW_SCREEN := 520.0
+
+var _power := {}
 
 var _title := Label.new()
 var _text := Label.new()
@@ -25,7 +30,14 @@ func _init() -> void:
 
 func _ready() -> void:
 	add_to_group(TextSize.GROUP)
-	get_viewport().size_changed.connect(fit_text)
+	get_viewport().size_changed.connect(_fit_screen)
+	fit_text()
+
+
+## A turned phone may have room for more, or for less.
+func _fit_screen() -> void:
+	if visible:
+		_say()
 	fit_text()
 
 
@@ -39,8 +51,15 @@ func fit_text() -> void:
 func show_power(power: Dictionary) -> void:
 	visible = power.is_short
 	if visible:
-		_title.text = tr("power.short")
-		_text.text = effect(power)
+		_power = power
+		_say()
+
+
+func _say() -> void:
+	var screen := get_viewport_rect().size
+	_text.visible = screen.x >= NARROW_SCREEN and screen.y >= StatusPanel.LOW_SCREEN
+	_title.text = tr("power.short" if _text.visible else "power.short_line").format(_power)
+	_text.text = effect(_power)
 
 
 ## How much is missing, and what it does.

@@ -102,8 +102,8 @@ func _cover(new_radius: float) -> void:
 		# A whole ball, so that no gap shows where the land falls away.
 		half.is_hemisphere = false
 		half.height = radius * 2.0
-	_dome = Shapes.shape(half, Color(Palette.shown(Palette.SHIELD), CLEAR))
-	_lit = 1.0
+	_lit = brightness
+	_dome = Shapes.shape(half, Color(Palette.shown(Palette.SHIELD), lerpf(DIMMEST, CLEAR, _lit)))
 	add_child(_dome)
 	_edge = LandMarking.ring(radius - 0.4, radius, Palette.shown(Palette.SHIELD))
 	_edge.position.y = HEIGHT
@@ -111,7 +111,7 @@ func _cover(new_radius: float) -> void:
 
 
 func _process(_delta: float) -> void:
-	if _lit != brightness:
+	if _lit != brightness and not FrameSaver.saving:
 		_lit = brightness
 		var material: StandardMaterial3D = (_dome.mesh as PrimitiveMesh).material
 		material.albedo_color.a = lerpf(DIMMEST, CLEAR, brightness)

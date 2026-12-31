@@ -50,6 +50,9 @@ func words_at(kind: String, _at: Vector2i) -> String:
 
 
 func _process(delta: float) -> void:
+	# Nothing moves in a long pause, which spares a phone's battery.
+	if FrameSaver.saving:
+		return
 	_dim(minf(delta, LONGEST_FRAME))
 
 

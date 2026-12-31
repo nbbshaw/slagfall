@@ -79,7 +79,9 @@ func test_it_does_not_look_broken_or_unfinished() -> void:
 	var shape := view._shields[1]
 	shape._process(0.0)
 	_check(shape._dome.visible and _alpha(shape) < ShieldShape.CLEAR / 2.0, "a dim dome is still there")
-	_check(_alpha(shape) >= ShieldShape.DIMMEST - 0.001, "and never goes out")
+	_check(_alpha(shape) >= 0.05, "and never goes out")
+	shape._cover(20.0)
+	_check(_alpha(shape) < ShieldShape.CLEAR / 2.0, "a dome that grows does not flash")
 	sim.state.shields[0].health = 0
 	_show(sim, 3)
 	_check(shape.label.text == "Broken", "a broken one needs no power")
@@ -124,6 +126,28 @@ func test_it_stays_dim_with_less_movement() -> void:
 	Motion.reduced = false
 
 
+func test_it_rests_in_a_long_pause() -> void:
+	var sim := _new_paused_run()
+	_show(sim, 3)
+	_dim(1.0)
+	var before := ShieldShape.brightness
+	FrameSaver.saving = true
+	_feature()._process(0.1)
+	_check(ShieldShape.brightness == before, "nothing moves while frames are saved")
+	FrameSaver.saving = false
+	_feature()._process(0.1)
+	_check(ShieldShape.brightness != before, "and it goes on afterwards")
+
+
+func test_the_list_says_both_low_power_and_what_is_fitted() -> void:
+	var sim := _new_paused_run()
+	sim.state["upgrades"] = {"parts": [], "fitted": [{"on": "shield", "id": 1, "upgrade": "tuned_dome"}]}
+	_show(sim, 3)
+	var list := MapTargets.new().list(sim.snapshot(), 20)
+	var shield: String = list.filter(func(entry: Dictionary) -> bool: return entry.kind == "shield")[0].text
+	_check("2× damage.\nUpgrade: Tuned dome." in shield, "one after the other: " + shield)
+
+
 func test_a_new_run_starts_bright() -> void:
 	var sim := _new_paused_run()
 	_show(sim, 3)
@@ -155,6 +179,10 @@ func test_it_fits_on_a_phone() -> void:
 				orders_at.append(_control("OrderScroll").get_global_rect())
 			var width := _control("PowerPanel").get_global_rect().size.x
 			_check(width <= hud.safe_part().size.x, "the panel is no wider than %s at %sx" % [size, factor])
+			_check(_text("PowerTitle") == "Low power: 2 of 3 shields" and not _control("PowerText").visible,
+					"one line has to do on %s at %sx" % [size, factor])
 			_check(orders_at[0] == orders_at[1], "the orders stay where they are on %s at %sx" % [size, factor])
 	TextSize.apply(tree, 1.0)
 	tree.root.size = Vector2i(1280, 720)
+	await tree.process_frame
+	_check(_text("PowerTitle") == "Not enough power." and _control("PowerText").visible, "a large screen says it all")
