@@ -16,7 +16,7 @@ use crate::fetching::Fetching;
 use crate::loss::Loss;
 use crate::machines::Machines;
 use crate::pad::Pad;
-use crate::paths::{Ways, tile_of};
+use crate::paths::{HomeWays, Ways};
 use crate::people::{Person, starting_people};
 use crate::point::Point;
 use crate::power::Power;
@@ -50,6 +50,9 @@ pub struct Sim {
     /// Worked out from the land too.
     #[serde(skip)]
     pub(crate) to_scout: Vec<u64>,
+    /// Worked out from `ways` and the roads. `None` if crews walk straight over everything.
+    #[serde(skip)]
+    pub(crate) home_ways: Option<HomeWays>,
     pub(crate) region_checksum: u64,
     pub(crate) seed: u64,
     pub(crate) clock: Clock,
@@ -112,8 +115,9 @@ impl Sim {
         rules.check()?;
         let pad = Pad::new(&rules, &region);
         let ways = Ways::for_rules(&rules, &region);
-        let home = ways.as_ref().map(|ways| ways.map_to(tile_of(pad.at)));
-        let crews = starting_crews(&rules, &pad, home.as_ref());
+        let home_ways = ways.as_ref().map(|ways| HomeWays::new(ways, pad.at));
+        let home = home_ways.as_ref().map(HomeWays::on_foot);
+        let crews = starting_crews(&rules, &pad, home);
         let mut sim = Self {
             region_checksum: region.checksum(),
             seed,
@@ -125,7 +129,7 @@ impl Sim {
             shelter_alone: None,
             loss: Loss::new(&rules),
             zones: Vec::new(),
-            salvage: Salvage::new(seed, &rules, &region, home.as_ref()),
+            salvage: Salvage::new(seed, &rules, &region, home),
             scouting: None,
             stages: Stages::new(&rules),
             buildings: Buildings::new(&rules),
@@ -142,7 +146,8 @@ impl Sim {
             loads: empty_loads(&rules),
             pad,
             ways,
-            to_scout: ground_to_scout(home.as_ref()),
+            to_scout: ground_to_scout(home),
+            home_ways,
             weather: Weather::default(),
             events: Vec::new(),
             region,

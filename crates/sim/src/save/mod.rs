@@ -17,7 +17,7 @@ use serde_json::{Map, Value};
 use slagfall_planet::{Region, RegionPos};
 
 use crate::checksum::Fnv;
-use crate::paths::{Ways, tile_of};
+use crate::paths::{HomeWays, Ways};
 use crate::point::Point;
 use crate::sim::on_map;
 use crate::weather::Weather;
@@ -134,6 +134,7 @@ impl Sim {
             region: _,
             ways: _,
             to_scout: _,
+            home_ways: _,
             region_checksum,
             seed,
             clock,
@@ -362,6 +363,7 @@ impl Sim {
         let mut sim = Self {
             ways: None,
             to_scout: Vec::new(),
+            home_ways: None,
             rules: Rules {
                 phases,
                 falls: fall_rules,
@@ -425,9 +427,11 @@ impl Sim {
         };
         sim.check_saved().map_err(LoadError::Damaged)?;
         sim.ways = Ways::for_rules(&sim.rules, &sim.region);
-        let home = sim.ways.as_ref();
-        let home = home.map(|ways| ways.map_to(tile_of(sim.pad.at)));
-        sim.to_scout = scouting::ground_to_scout(home.as_ref());
+        let ways = sim.ways.as_ref();
+        sim.home_ways = ways.map(|ways| HomeWays::new(ways, sim.pad.at));
+        let home = sim.home_ways.as_ref().map(HomeWays::on_foot);
+        sim.to_scout = scouting::ground_to_scout(home);
+        sim.find_ways_home();
         sim.find_saved_routes().map_err(LoadError::Damaged)?;
         sim.find_wave_routes();
         sim.check_saved_waves().map_err(LoadError::Damaged)?;

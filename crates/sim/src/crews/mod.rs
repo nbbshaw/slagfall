@@ -13,6 +13,7 @@ use crate::point::Point;
 use crate::save::{ensure, is_on_map};
 use crate::shields::Toll;
 use crate::sim::Sim;
+use crate::trucks::TruckRules;
 use crate::walls::Rest;
 use crate::{
     Corner, CrewView, EventKind, FinishedReason, Phase, RefusedReason, Rules, STEPS_PER_SECOND,
@@ -255,20 +256,34 @@ impl Sim {
         let Some(ways) = &self.ways else {
             return Some(vec![Line::open(to)]);
         };
-        let roads = self.roads.as_ref().zip(self.rules.roads.as_ref());
-        let fast = roads.and_then(|(roads, rules)| {
-            Some(Fast {
-                tiles: roads.fast_tiles()?,
-                percent: self
-                    .driver_rules(crew)
-                    .map_or(rules.speed_percent, |truck| {
-                        truck.road_speed_percent * 100 / truck.open_speed_percent
-                    }),
-            })
-        });
-        match fast {
-            Some(fast) => ways.route_by_road(from, to, &fast),
-            None => Some(ways.route(from, to)?.into_iter().map(Line::open).collect()),
+        let home = self.home_ways.as_ref().and_then(|home| home.to(to));
+        match self.fast_for(self.driver_rules(crew)) {
+            Some(fast) => ways.route_by_road(home, from, to, &fast),
+            None => {
+                let corners = ways.route_with(home, from, to)?;
+                Some(corners.into_iter().map(Line::open).collect())
+            }
+        }
+    }
+
+    /// Where a crew is fast now, on foot or with a truck. `None` if it is nowhere.
+    fn fast_for(&self, truck: Option<&TruckRules>) -> Option<Fast> {
+        let rules = self.rules.roads.as_ref()?;
+        Some(Fast {
+            tiles: self.roads.as_ref()?.fast_tiles()?,
+            percent: truck.map_or(rules.speed_percent, |truck| {
+                truck.road_speed_percent * 100 / truck.open_speed_percent
+            }),
+        })
+    }
+
+    /// Works out the distances from the pad again, now that roads have changed.
+    pub(crate) fn find_ways_home(&mut self) {
+        let truck = self.rules.trucks.as_ref();
+        let driving = truck.and_then(|truck| self.fast_for(Some(truck)));
+        let speeds: Vec<Fast> = self.fast_for(None).into_iter().chain(driving).collect();
+        if let (Some(ways), Some(home)) = (&self.ways, &mut self.home_ways) {
+            home.use_roads(ways, &speeds);
         }
     }
 
@@ -282,6 +297,7 @@ impl Sim {
     /// If it is off the middle of a tile, that can cost it up to about half a second. Doing this
     /// every time keeps its route one that can be worked out again when the run is loaded.
     pub(crate) fn set_off_again(&mut self) {
+        self.find_ways_home();
         for index in 0..self.crews.len() {
             self.find_new_way(index);
         }
