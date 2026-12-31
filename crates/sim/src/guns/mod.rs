@@ -134,13 +134,7 @@ impl Sim {
                 if let Some(reason) = spot.refused {
                     return Err(reason);
                 }
-                let to = Point {
-                    x: spot.x,
-                    y: spot.y,
-                };
-                if !self.is_way(at, to) {
-                    return Err(RefusedReason::NoWayThere);
-                }
+                let to = spot.middle();
                 let task = Task::PackGun { building, to };
                 self.order_crew(crew, task, at)?;
                 self.stop_others(crew, building, |other| {
@@ -155,7 +149,12 @@ impl Sim {
     /// refused. `None` if it cannot be moved at all.
     pub fn move_spot(&self, building: u32, x: i32, y: i32) -> Option<BuildingSpot> {
         self.gun(building)?;
-        self.spot_for_move(building, x, y)
+        let mut spot = self.spot_for_move(building, x, y)?;
+        let (from, to) = (self.building_middle(building).ok()?, spot.middle());
+        if spot.refused.is_none() && !self.is_way(from, to) {
+            spot.refused = Some(RefusedReason::NoWayThere);
+        }
+        Some(spot)
     }
 
     /// The last order counts, so two crews never undo each other's work.
@@ -222,7 +221,7 @@ impl Sim {
 
     /// It is packed. The crew sets off with it, if its new place is still free.
     fn carry_gun(&mut self, index: usize, building: u32, to: Point) {
-        let spot = self.move_spot(building, to.x, to.y);
+        let spot = self.spot_for_move(building, to.x, to.y);
         if spot.is_none_or(|spot| spot.refused.is_some()) {
             self.finish(index, FinishedReason::PlaceTaken);
             return;

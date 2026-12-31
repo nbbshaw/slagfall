@@ -96,10 +96,12 @@ func _shield(shield: Dictionary, snapshot: Dictionary, steps_per_second: int) ->
 		state = "broken"
 	elif shield.ready_at_step > snapshot.step:
 		state = "setting_up"
-	return tr("accessibility.shield." + state).format({"number": shield.id, "health": shield.health,
+	var words := tr("accessibility.shield." + state).format({"number": shield.id, "health": shield.health,
 			"max_health": shield.max_health,
-			"seconds": seconds(shield.ready_at_step - snapshot.step, steps_per_second)}) \
-			+ _upgrade(snapshot, "shield", shield.id)
+			"seconds": seconds(shield.ready_at_step - snapshot.step, steps_per_second)})
+	if shield.health > 0 and snapshot.get("power", {}).get("is_short", false):
+		words += " " + tr("power.shield").format({"times": PowerPanel.times(snapshot.power)})
+	return words + _upgrade(snapshot, "shield", shield.id)
 
 
 ## What is fitted to a crew or a shield, if anything.
@@ -160,7 +162,7 @@ func _danger(snapshot: Dictionary, kind: String, thing: Dictionary, size: int) -
 		var reach: int = zone.radius + (thing.radius if kind == "shield" else FallForecast.worst_blast(zone, snapshot) + size)
 		var at := Vector2(thing.x, thing.y)
 		if FallForecast.nearest(zone, at).distance_to(at) <= reach:
-			if kind == "shield" or _cover_health(snapshot, thing) == 0:
+			if kind == "shield" or _cover_for(snapshot, thing, 0).is_empty():
 				return tr("accessibility.danger." + kind)
 			covered = maxi(covered, FallForecast.worst_size(zone, snapshot))
 	return _cover(snapshot, thing, covered) if covered > 0 else ""
@@ -168,24 +170,28 @@ func _danger(snapshot: Dictionary, kind: String, thing: Dictionary, size: int) -
 
 ## Says that a shield covers this, and what slag of this size would cost the shield.
 func _cover(snapshot: Dictionary, thing: Dictionary, size: int) -> String:
-	var damage: int = snapshot.get("damage_per_size", {}).get("shield_by_blast", 0) * size
+	var shield := _cover_for(snapshot, thing, size)
+	var damage := UpgradeParts.shield_blast_damage(snapshot, shield.id) * size
 	if damage == 0:
 		return tr("accessibility.danger.covered")
-	var health := _cover_health(snapshot, thing)
-	if damage >= health:
-		return tr("accessibility.danger.covered_but_weak").format({"health": health})
+	if damage >= shield.health:
+		return tr("accessibility.danger.covered_but_weak").format({"health": shield.health})
 	var is_worst: bool = FallForecast.hides_a_huge_one(snapshot) or snapshot.zones.any(FallForecast.is_unknown)
 	return tr("weather.dust_storm.covered" if is_worst else "accessibility.danger.covered_at_a_cost").format({"damage": damage})
 
 
-## The health of the strongest working shield over this, which is the one that has to stop a
-## blast, or 0 when there is none.
-func _cover_health(snapshot: Dictionary, thing: Dictionary) -> int:
-	var most := 0
+## The working shield over this that has to stop a blast of this size: the one with the most health
+## left afterwards. Nothing when there is none.
+func _cover_for(snapshot: Dictionary, thing: Dictionary, size: int) -> Dictionary:
+	var best := {}
+	var most := -INF
 	for shield: Dictionary in snapshot.shields:
-		if shield.ready_at_step <= snapshot.step and _distance(shield, thing) <= shield.radius:
-			most = maxi(most, shield.health)
-	return most
+		if shield.health > 0 and shield.ready_at_step <= snapshot.step and _distance(shield, thing) <= shield.radius:
+			var left: int = shield.health - UpgradeParts.shield_blast_damage(snapshot, shield.id) * size
+			if left > most:
+				best = shield
+				most = left
+	return best
 
 
 func _distance(from: Dictionary, to: Dictionary) -> float:

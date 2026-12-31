@@ -1,5 +1,7 @@
 //! What the rules promise, one file for each feature. What several files use is here.
 
+#[path = "../fall_loop/mod.rs"]
+mod fall_loop;
 #[path = "../shipped/mod.rs"]
 mod shipped;
 
@@ -16,6 +18,7 @@ mod falls;
 mod fetching;
 mod guns;
 mod hiring;
+mod lengths;
 mod loss;
 mod machines;
 mod pad;
@@ -36,7 +39,8 @@ mod waves;
 mod ways;
 mod weather;
 
-use shipped::{content, shipped_rules};
+use fall_loop::{content, fall_loop_rules};
+use shipped::shipped_rules;
 use slagfall_planet::{Ground, Planet, PlanetSize, Region, RegionId, RegionKind, RegionPos};
 use slagfall_sim::{
     BuildingEvent, BuildingKind, BuildingOrder, BuildingRules, CalmPercent, CalmView, ChainEvent,
@@ -58,10 +62,11 @@ const WARNING_AT: u32 = 1500;
 const FALL_AT: u32 = 1950;
 const SALVAGE_AT: u32 = 2250;
 
-/// The shipped rules with a pace of their own, because these tests count steps and the pace of
-/// the game changes often. The tests in `play.rs` and `random_play.rs` use the shipped pace.
+/// The shipped rules with a pace and a weight of slag of their own, because these tests count
+/// steps and harm, and those numbers of the game change often. The tests in `play.rs` and
+/// `random_play.rs` use the shipped ones.
 fn rules() -> Rules {
-    let mut rules = shipped_rules();
+    let mut rules = fall_loop_rules();
     rules.phases = PhaseRules {
         calm_seconds: vec![150],
         calm_percent: CalmPercent {
@@ -79,6 +84,10 @@ fn rules() -> Rules {
         fall_seconds: 30,
         salvage_seconds: 60,
     };
+    rules.falls.first_slag = 8;
+    rules.falls.extra_slag = 2;
+    // The tests about blasts beside a shield switch this on.
+    rules.shields.blast_damage_per_size = None;
     // Most tests need a crew to stay where it is put.
     rules.crews.shelter_after_work = false;
     rules

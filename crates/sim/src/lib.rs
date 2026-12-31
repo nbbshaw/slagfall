@@ -20,6 +20,7 @@ mod falls;
 mod fetching;
 mod guns;
 mod hiring;
+mod lengths;
 mod loss;
 mod machines;
 mod messages;
@@ -74,6 +75,7 @@ pub use falls::{FallKind, FallNews, FallRules, ShapeEvent, ShapeRules};
 pub use fetching::{FetchingEvent, FetchingOrder, FetchingRules};
 pub use guns::{GunEvent, GunKind, GunKindView, GunOrder, GunRules, GunView};
 pub use hiring::{Food, HiringEvent, HiringOrder, HiringRules, HiringView};
+pub use lengths::{LengthKind, LengthRules, MapRules, RunLength};
 pub use loss::{GriefReason, LossEvent, LossOrder, LossRules, MemorialView, NameView, PlaceView};
 pub use machines::{
     MachineEvent, MachineOrder, MachineRules, MachineSiteKind, SiteRules, SiteState, SiteView,

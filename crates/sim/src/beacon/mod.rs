@@ -149,44 +149,61 @@ impl Sim {
         if self.hides_sizes(self.clock.fall) {
             // All that is sure is that each piece has some size.
             let count = takes.len() as u32;
-            return self.call(at, takes, count, count * pieces.largest);
+            return self.call(at, takes, count, count..=count * pieces.largest);
         }
         let size = called.iter().map(|zone| zone.likely_size).sum();
         if let Some(hidden_size) = pieces.hidden_size() {
             // Any of these may be the large one, and nothing else is a surprise.
             let more = if takes.is_empty() { 0 } else { hidden_size - 1 };
-            return self.call(at, takes, size, size + more);
+            return self.call(at, takes, size, [size, size + more]);
         }
         // Slag only moves from one piece to another. So for each piece that turns out larger than
         // forecast, one that was not called must turn out smaller, or the sum stays the same.
-        let can_grow = |zone: &&&Zone| zone.likely_size < pieces.largest;
-        let can_shrink =
-            |zone: &&Zone| zone.likely_size > 1 && !takes.contains(&zone.id) && self.is_shown(zone);
-        let surprises = if self.rules.falls.surprise_percent == 0 {
-            0
-        } else {
-            let growing = called.iter().filter(can_grow).count();
-            growing
-                .min(self.zones.iter().filter(can_shrink).count() + self.hidden_that_can_shrink())
+        // The other way round for each that turns out smaller.
+        if self.rules.falls.surprise_percent == 0 {
+            return self.call(at, takes, size, [size]);
+        }
+        let can_grow = |zone: &&Zone| zone.likely_size < pieces.largest;
+        let can_shrink = |zone: &&Zone| zone.likely_size > 1;
+        let others = || {
+            let left = self.zones.iter().filter(|zone| !takes.contains(&zone.id));
+            left.filter(|zone| self.is_shown(zone))
         };
-        self.call(at, takes, size, size + surprises as u32)
+        let (hidden_grow, hidden_shrink) = self.hidden_surprises(pieces.largest);
+        let more = (called.iter().copied().filter(can_grow).count())
+            .min(others().filter(can_shrink).count() + hidden_shrink);
+        let less = (called.iter().copied().filter(can_shrink).count())
+            .min(others().filter(can_grow).count() + hidden_grow);
+        self.call(at, takes, size, size - less as u32..=size + more as u32)
     }
 
-    /// The most zones out of sight that can turn out smaller than forecast. The player knows only
-    /// how many there are and what they weigh together, so nothing else counts here.
-    fn hidden_that_can_shrink(&self) -> usize {
+    /// The most zones out of sight that can turn out larger than forecast, and the most that can
+    /// turn out smaller. The player knows only how many there are and what they weigh together,
+    /// so nothing else counts here.
+    fn hidden_surprises(&self, largest: u32) -> (usize, usize) {
         let hidden = self.zones.iter().filter(|zone| !self.is_shown(zone));
         let (mut count, mut size) = (0, 0);
         for zone in hidden {
             count += 1;
             size += zone.likely_size as usize;
         }
-        count.min(size - count)
+        let room = count * largest as usize - size;
+        (count.min(room), count.min(size - count))
     }
 
-    fn call(&self, at: Point, takes: Vec<u32>, size: u32, largest_size: u32) -> BeaconCall {
-        // Without slag nothing can hurt the pad, and most looks at a beacon find none.
-        let hurts_pad = |place| largest_size > 0 && self.would_hurt_pad(place, largest_size);
+    /// `sizes` are all that the piece can have. A smaller one can do harm that the largest does
+    /// not, because the largest may break a shield and so leave more power for the one at the pad.
+    fn call(
+        &self,
+        at: Point,
+        takes: Vec<u32>,
+        size: u32,
+        sizes: impl IntoIterator<Item = u32>,
+    ) -> BeaconCall {
+        let sizes: Vec<u32> = sizes.into_iter().collect();
+        let largest_size = sizes.iter().copied().max().unwrap_or(0);
+        // The largest is the most likely to do harm, and one that does ends the search.
+        let mut sizes = sizes.into_iter().rev();
         let furthest = self.furthest_downwind(at, 0);
         BeaconCall {
             drifts_to: furthest
@@ -197,7 +214,7 @@ impl Sim {
             blast_radius: self.blast_radius(size),
             largest_size,
             largest_blast_radius: self.blast_radius(largest_size),
-            would_hurt_pad: self.places_downwind(at).any(hurts_pad),
+            would_hurt_pad: sizes.any(|size| self.would_hurt_pad(self.places_downwind(at), size)),
         }
     }
 
@@ -273,7 +290,7 @@ impl Sim {
                 self.would_call(at)
             } else {
                 let size = beacon.called_size;
-                self.call(at, beacon.called.clone(), size, size)
+                self.call(at, beacon.called.clone(), size, [size])
             };
             StandingBeacon {
                 x: at.x,

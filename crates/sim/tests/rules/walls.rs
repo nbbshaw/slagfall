@@ -7,11 +7,12 @@ use super::*;
 
 fn walled() -> Rules {
     let mut rules = Rules::from_files(|name| match name {
-        "walls" => shipped::content(name).replace("\"on\": false", "\"on\": true"),
-        _ => shipped::content(name),
+        "walls" => fall_loop::content(name).replace("\"on\": false", "\"on\": true"),
+        _ => fall_loop::content(name),
     })
     .unwrap();
-    rules.phases = super::rules().phases;
+    let own = super::rules();
+    (rules.phases, rules.falls, rules.shields) = (own.phases, own.falls, own.shields);
     rules
 }
 
@@ -376,6 +377,52 @@ fn the_side_told_in_calm_does_not_change_the_fall() {
     assert_eq!(told.snapshot().zones, plain.snapshot().zones);
 }
 
+/// The same piece costs the shield the same, whether the first thing it saves stands behind the
+/// wall or beyond it.
+#[test]
+fn a_shield_pays_the_same_wherever_the_crew_stands() {
+    let mut pieces = 0;
+    for seed in 0..10 {
+        // On the pad, or outside the ring and still under the shield.
+        let [near, far] = [0, 900].map(|x| {
+            let mut rules = rules_with_small_slag(1);
+            rules.falls.blast_radius_per_size = MAP_SIZE;
+            rules.shields.blast_damage_per_size = Some(60);
+            rules.shields.start.truncate(1);
+            rules.shields.radius = 1024;
+            (rules.shields.start[0].x, rules.shields.start[0].y) = (0, 0);
+            rules.crews.start.truncate(1);
+            rules.crews.speed_per_second = MAP_SIZE;
+            rules.walls = walled().walls;
+            rules.walls.as_mut().unwrap().damage_per_size = 30;
+            let mut sim = sim_with(seed, rules);
+            give(&mut sim, Order::SetShelterAlone { on: false });
+            // Enough for a wall on every side.
+            give(&mut sim, Order::Gather { crew: 1, pile: 1 });
+            run(&mut sim, 900);
+            for side in 0..8 {
+                give(&mut sim, raise(1, side));
+                run(&mut sim, 20);
+            }
+            let pad = sim.snapshot().pad;
+            give(&mut sim, move_crew(1, pad.x + x, pad.y));
+            let left = SALVAGE_AT - sim.step();
+            let events = kinds(run(&mut sim, left));
+            let fell =
+                |event: &EventKind| matches!(event, EventKind::Walls(WallEvent::WallFell { .. }));
+            let paid = events.iter().find_map(|event| match event {
+                EventKind::ShieldTookBlast { damage, .. } => Some(*damage),
+                _ => None,
+            });
+            paid.filter(|_| events.iter().any(fell))
+        });
+        // The rest came down on the shield itself.
+        assert_eq!(near, far, "{seed}");
+        pieces += u32::from(near == Some(60));
+    }
+    assert!(pieces > 0);
+}
+
 /// The player hears that more would trap, and a second order goes on.
 #[test]
 fn a_crew_stops_short_of_a_trap_until_it_is_told_again() {
@@ -673,7 +720,7 @@ fn a_crumbled_wall_does_not_count_as_a_warning() {
 }
 
 /// Crews, a building and the pad all stand behind weak walls, with or without a shield that
-/// pays for blasts, and with enough power for it or not.
+/// pays for blasts, and with enough power for it or not. The shield pays for the whole blast.
 #[test]
 fn everything_behind_a_wall_gets_only_what_is_left() {
     for (shielded, is_short) in [(false, false), (true, false), (true, true)] {
@@ -689,7 +736,7 @@ fn everything_behind_a_wall_gets_only_what_is_left() {
             rules.shields.start.clear();
         }
         if is_short {
-            let text = shipped::content("power").replace("\"on\": false,", "");
+            let text = fall_loop::content("power").replace("\"on\": false,", "");
             let mut power: PowerRules = serde_json::from_str(&text).unwrap();
             (power.outpost_powers, power.short_damage_percent) = (0, 200);
             rules.power = Some(power);
@@ -753,7 +800,12 @@ fn everything_behind_a_wall_gets_only_what_is_left() {
             };
             let blast = 15 * size;
             let left = passed.get(&zone).copied().unwrap_or(blast);
-            assert_eq!(damage, (size * each * left).div_ceil(blast), "{what}");
+            if what == "shield" {
+                // The price of a piece never depends on what the shield saves from it.
+                assert_eq!(damage, size * each);
+            } else {
+                assert_eq!(damage, (size * each * left).div_ceil(blast), "{what}");
+            }
             if left < blast {
                 seen.insert(what);
             }
@@ -930,7 +982,7 @@ fn a_trapped_hit_costs_a_shield_with_a_part_less() {
 #[test]
 fn a_trapped_blast_hurts_enemies_at_its_larger_size() {
     let mut rules = walled();
-    let content = shipped::content("waves").replacen("\"on\": false,", "", 1);
+    let content = fall_loop::content("waves").replacen("\"on\": false,", "", 1);
     rules.waves = Some(serde_json::from_str(&content).unwrap());
     let waves = rules.waves.as_mut().unwrap();
     (waves.first_fall, waves.through_a_fall_every) = (2, 1);

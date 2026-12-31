@@ -12,9 +12,9 @@ const GUN: &str = "ground_gun";
 fn rules_with_guns() -> Rules {
     let on = |name: &str| match name {
         "waves" | "guns" | "buildings" => {
-            shipped::content(name).replacen("\"on\": false", "\"on\": true", 1)
+            fall_loop::content(name).replacen("\"on\": false", "\"on\": true", 1)
         }
-        _ => shipped::content(name),
+        _ => fall_loop::content(name),
     };
     let shipped = Rules::from_files(on).unwrap();
     let mut rules = rules_with_waves();
@@ -412,6 +412,43 @@ fn a_place_for_a_gun_is_refused_like_one_for_a_building() {
         refused(RefusedReason::AlreadySetUp)
     );
     assert_eq!(building(&sim, 2).gun, None);
+}
+
+/// The preview must not promise a place that the order then refuses.
+#[test]
+fn a_gun_is_not_moved_where_no_crew_can_walk() {
+    let seed = 2;
+    let region = Region::generate(seed, RegionPos { x: 0, y: 0 });
+    let mut rules = rules_with_guns();
+    rules.crews.walk_around = true;
+    let mut sim = Sim::new(seed, rules, region).unwrap();
+    give(&mut sim, Order::Gather { crew: 1, pile: 1 });
+    until(&mut sim, |now| now.metal > 0);
+    let places: Vec<(i32, i32)> = (0..32)
+        .flat_map(|y| (0..32).map(move |x| (x * 512 + 256, y * 512 + 256)))
+        .collect();
+    let good = places.iter().find(|(x, y)| {
+        let spot = sim.building_spot(GUN, *x, *y).unwrap();
+        spot.refused.is_none()
+    });
+    let &(x, y) = good.unwrap();
+    give(&mut sim, place(GUN, x, y));
+    let mut cut_off = 0;
+    for (x, y) in places {
+        let spot = sim.move_spot(1, x, y).unwrap();
+        // Each order is tried on a copy, so that the gun stays where it is.
+        let answer = give(&mut sim.clone(), move_gun(1, 1, (x, y)));
+        let expected = spot.refused.map(refused);
+        assert_eq!(
+            expected.is_some(),
+            matches!(answer[0], EventKind::OrderRefused { .. })
+        );
+        if let Some(expected) = expected {
+            assert_eq!(answer, expected, "{x}, {y}");
+        }
+        cut_off += u32::from(spot.refused == Some(RefusedReason::NoWayThere));
+    }
+    assert!(cut_off > 0);
 }
 
 #[test]

@@ -1,25 +1,27 @@
 //! Whole runs under random orders, many of them wrong or badly timed, to find what tests
 //! written for one rule at a time miss. Every failure names the seed that repeats it.
 
+mod fall_loop;
 mod shipped;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use shipped::{content, shipped_rules};
+use fall_loop::{content, fall_loop_rules};
+use shipped::shipped_rules;
 use slagfall_sim::{
     BeaconEvent, BeaconOrder, BeaconRules, BuildingEvent, BuildingKind, BuildingOrder,
     BuildingRules, CarryEvent, CarryRules, ChainEvent, ChainOrder, ChainRules, ChargeEvent,
     ChargeOrder, ChargeRules, ColdRules, Command, CrewSight, CrewView, DustRules, EnemyRules,
     Event, EventKind, FallKind, FetchingEvent, FetchingOrder, FetchingRules, FinishedReason,
     FogRules, Food, GaleRules, GunEvent, GunKind, GunOrder, GunRules, HiringEvent, HiringOrder,
-    HiringRules, Land, LossEvent, LossOrder, LossRules, MAP_SIZE, MachineEvent, MachineOrder,
-    MachineRules, Order, Outcome, PeopleRules, Phase, PowerEvent, PowerRules, Price, ProvingReason,
-    Question, QuestionEvent, QuestionOrder, QuestionRules, RefusedReason, RegionWeather, RoadEvent,
-    RoadOrder, RoadRules, Rules, ScoutingEvent, ScoutingRules, ShapeEvent, ShapeRules, Sim,
-    SiteRules, SiteView, Snapshot, StageEvent, StageOrder, StageRules, TaskKind, TruckEvent,
-    TruckOrder, TruckRules, UpgradeEvent, UpgradeOrder, UpgradeRules, WallEvent, WallOrder,
-    WallRules, WallView, WaveEvent, WaveRules, WeatherEvent, WeatherKind, WeatherRules, WorkView,
-    ZoneView,
+    HiringRules, Land, LengthRules, LossEvent, LossOrder, LossRules, MAP_SIZE, MachineEvent,
+    MachineOrder, MachineRules, MapRules, Order, Outcome, PeopleRules, Phase, PowerEvent,
+    PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder, QuestionRules,
+    RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, Rules, ScoutingEvent,
+    ScoutingRules, ShapeEvent, ShapeRules, Sim, SiteRules, SiteView, Snapshot, StageEvent,
+    StageOrder, StageRules, TaskKind, TruckEvent, TruckOrder, TruckRules, UpgradeEvent,
+    UpgradeOrder, UpgradeRules, WallEvent, WallOrder, WallRules, WallView, WaveEvent, WaveRules,
+    WeatherEvent, WeatherKind, WeatherRules, WorkView, ZoneView,
 };
 
 const RUNS: u64 = 48;
@@ -540,6 +542,7 @@ fn easier(mut rules: Rules) -> Rules {
     rules.falls.first_zones += 5;
     rules.falls.first_slag += 6;
     rules.falls.count = 8;
+    rules.shields.metal_cost = 60;
     rules.shields.metal_cost_rise = 10;
     rules.shields.rare_metal_cost = 10;
     rules.shields.rare_metal_cost_rise = 5;
@@ -736,24 +739,34 @@ fn with_scouting(mut rules: Rules) -> Rules {
         falls_to_call: 2,
         last_fall: 7,
     });
+    let map = |falls, extra_zones, extra_slag| MapRules {
+        falls,
+        extra_zones,
+        extra_slag,
+    };
+    rules.lengths = Some(LengthRules {
+        short: map(4, 1, 2),
+        normal: map(6, 1, 2),
+        hard: map(8, 2, 4),
+    });
     rules
 }
 
 /// The shipped chains, cheaper and with belts that are easier to hit.
 fn with_chains(mut rules: Rules) -> Rules {
-    let shipped = shipped::content("chains").replace("\"on\": false,", "");
+    let shipped = fall_loop::content("chains").replace("\"on\": false,", "");
     let mut chains: ChainRules = serde_json::from_str(&shipped).unwrap();
     for kind in &mut chains.kinds {
         kind.building.price.metal = 5;
     }
-    chains.belts.cut_radius_per_size = 256;
+    chains.belts.cut_radius_per_size = 512;
     rules.chains = Some(chains);
     rules
 }
 
 /// The shipped ones, for less powder and on every pile that has any rare metal.
 fn with_charges(mut rules: Rules) -> Rules {
-    let shipped = shipped::content("charges").replace("\"on\": false,", "");
+    let shipped = fall_loop::content("charges").replace("\"on\": false,", "");
     let mut charges: ChargeRules = serde_json::from_str(&shipped).unwrap();
     charges.goods_each = 1;
     charges.least_rare_metal = 1;
@@ -768,7 +781,7 @@ fn walls(now: &Snapshot) -> &[WallView] {
 
 /// The shipped power, with a generator so cheap that some get built.
 fn with_power(mut rules: Rules) -> Rules {
-    let shipped = shipped::content("power").replace("\"on\": false,", "");
+    let shipped = fall_loop::content("power").replace("\"on\": false,", "");
     let mut power: PowerRules = serde_json::from_str(&shipped).unwrap();
     power.outpost_powers = 1;
     power.generators[0].building.price.metal = 5;
@@ -1550,23 +1563,23 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
 }
 
 fn play(seed: u64, reached: &mut Reached) {
-    let shipped = shipped_rules();
+    let fall_loop = fall_loop_rules();
     // Pairs of seeds, so that both kinds of rules meet both kinds of land.
     let mut rules = if seed >= RUNS + RUNS_WITH_SITES + RUNS_WITH_WAVES {
-        with_charges(with_power(with_chains(easier(shipped))))
+        with_charges(with_power(with_chains(easier(fall_loop))))
     } else if seed >= RUNS + RUNS_WITH_SITES {
-        let rules = with_waves(easier(shipped));
+        let rules = with_waves(easier(fall_loop));
         if (seed / 2).is_multiple_of(2) {
             with_sites(rules)
         } else {
             rules
         }
     } else if seed >= RUNS {
-        with_sites(easier(shipped))
+        with_sites(easier(fall_loop))
     } else if (seed / 2).is_multiple_of(2) {
-        shipped
+        shipped_rules()
     } else {
-        let mut rules = easier(shipped);
+        let mut rules = easier(fall_loop);
         if !(seed / 4).is_multiple_of(2) {
             rules = with_power(with_chains(rules));
         }

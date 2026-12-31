@@ -16,6 +16,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `crews/` | Walking, sheltering, work, injury and treatment |
 | `salvage/` | Metal on the ground, cooling and gathering |
 | `scouting/` | Which ground has been seen, and what stays hidden on the rest. Code that puts something on the map asks `is_seen` before it tells the player |
+| `lengths/` | How many falls a map has and how fast they grow. Its rules put the numbers into those of `falls`, `stages` and `questions` as a run starts, so read them there and never in `lengths.json`. Off for now |
 | `stages/` | Scout, clear, secure and settle, and the proving fall that ends a region |
 | `buildings/` | Buildings on the grid. A kind that only stands there is just an entry in `buildings.json`. One that does something adds an optional field for that to `BuildingKind` |
 | `machines/` | Sites with machines left from before, and what crews and slag do to them. What breaks a site does not ask what kind it is |
@@ -71,7 +72,7 @@ To try a change without editing `game/data/`, name the file and the number. The 
 cargo run --release -p slagfall-sim --example balance -- phases.warning_seconds=60 pad.health=80
 ```
 
-This also switches on what is off for now, with `shields.blast_damage_per_size=15` or `shapes.on=true`.
+This also switches on what is off for now, with `shapes.on=true`.
 
 To change many numbers, copy `game/data/` to another folder, edit the copy and add `rules=path/to/folder`. The report ends with the rules it used.
 

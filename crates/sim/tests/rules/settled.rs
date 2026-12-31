@@ -3,8 +3,9 @@ use slagfall_sim::{FallRefused, Land, Settled, SettledEvent, SettledEventKind};
 use super::chains::{
     DRILL, chain_events, chain_rules, lay, place, rich, rich_on, run_to, whole_line_on,
 };
+use super::shapes::shipped_with;
 use super::*;
-use crate::shipped::content;
+use crate::fall_loop::content;
 
 const FALL_STEPS: u32 = 300;
 /// So far off that a slow belt to the pad takes longer than a short fall.
@@ -385,11 +386,19 @@ fn falls_stay_as_large_as_the_last_one() {
     let mut rules = settling_rules();
     rules.falls.extra_zones = 5;
     rules.falls.extra_slag = 10;
-    let mut region = settled(1, rules);
-    // With falls that grew, this one would have thousands of pieces, or stop the test.
-    let begins = region.step() + 10;
-    region.expect_fall(u32::MAX, begins).unwrap();
-    region.advance_to(begins + FALL_STEPS);
+    let mut with_kinds = rules.clone();
+    with_kinds.shapes = shipped_with("shapes").shapes;
+    with_kinds.weather = shipped_with("weather").weather;
+    for rules in [rules, with_kinds] {
+        let region = settled(1, rules);
+        // With falls that grew, these would have thousands of pieces, or stop the test.
+        for fall in u32::MAX - 9..=u32::MAX {
+            let mut region = region.clone();
+            let begins = region.step() + 10;
+            region.expect_fall(fall, begins).unwrap();
+            region.advance_to(begins + FALL_STEPS);
+        }
+    }
 }
 
 #[test]

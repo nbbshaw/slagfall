@@ -27,6 +27,8 @@ var _pad_or_shield_hit := false
 var _crew_hurt := false
 var _forecast: Dictionary[int, int] = {}
 var _ready_at: Dictionary[int, int] = {}
+## The huge piece that was announced for this fall without saying where, or 0.
+var _announced_size := 0
 var _down: Dictionary[int, bool] = {}
 ## Crews that have had their say about this fall.
 var _spoke_of_fall: Dictionary[int, bool] = {}
@@ -41,6 +43,7 @@ var _fall_is_partial := false
 func start_run(steps_per_second: int) -> void:
 	fall = 1
 	_steps_per_second = steps_per_second
+	_announced_size = 0
 	_ready_at.clear()
 	_down.clear()
 	_start_fall()
@@ -54,6 +57,7 @@ func continue_run(steps_per_second: int, snapshot: Dictionary) -> void:
 	_fall_is_partial = snapshot.phase in ["fall", "salvage"]
 	for zone: Dictionary in snapshot.zones:
 		_note_forecast(zone)
+	_announced_size = snapshot.get("next_fall", {}).get("hidden_size", 0)
 	for shield: Dictionary in snapshot.shields:
 		_ready_at[shield.id] = shield.ready_at_step
 	for crew: Dictionary in snapshot.crews:
@@ -74,6 +78,8 @@ func for_tally(event: Dictionary, crew_name: String) -> Array[Dictionary]:
 		"beacon_answered":
 			# The player called for a piece this large, so the forecast was not wrong.
 			_forecast[event.zone] = event.size
+		"fall_announced":
+			_announced_size = event.get("hidden_size", 0)
 		"shield_placed":
 			_ready_at[event.shield] = event.ready_at_step
 		"slag_landed":
@@ -190,7 +196,8 @@ func _after_salvage() -> Array[Dictionary]:
 func _harm(event: Dictionary, blanks: Dictionary) -> Dictionary:
 	var facts := {"cover": event.cover}
 	if event.zone in _forecast:
-		facts.forecast = "too_small" if event.size > _forecast[event.zone] else "right"
+		var was_told: bool = event.size <= _forecast[event.zone] or event.size == _announced_size
+		facts.forecast = "right" if was_told else "too_small"
 	if event.cover == "setting_up" and event.shield in _ready_at:
 		blanks.seconds = ceili(float(_ready_at[event.shield] - event.step) / _steps_per_second)
 	return _moment(TALLY, event.type, facts, blanks)

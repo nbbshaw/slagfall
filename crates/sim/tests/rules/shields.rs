@@ -330,18 +330,29 @@ fn the_strongest_shield_pays_for_each_blast() {
         tolls(&events),
         [(1, 15, 85), (2, 15, 85), (1, 15, 70), (2, 15, 70)]
     );
-    // A part against direct hits makes no difference to a blast.
+    // A braced dome halves the cost, so what counts is who has the most left: 85 or 93, 85 or
+    // 86, 85 or 79, and 70 or 79.
     let with_part = blasts_with(Some("braced_dome"), 2, 100, 4, Some(15));
-    assert_eq!(tolls(&with_part), tolls(&events));
+    assert_eq!(
+        tolls(&with_part),
+        [(2, 7, 93), (2, 7, 86), (1, 15, 85), (2, 7, 79)]
+    );
 }
 
 #[test]
-fn a_blast_costs_a_shield_nothing_with_the_trial_off() {
+fn a_part_can_save_a_shield_from_a_blast() {
+    assert_eq!(tolls(&blasts(2, 15, 1, Some(15))), [(1, 15, 0), (2, 15, 0)]);
+    let with_part = blasts_with(Some("braced_dome"), 2, 15, 1, Some(15));
+    assert_eq!(tolls(&with_part), [(2, 7, 8)]);
+}
+
+#[test]
+fn a_blast_costs_a_shield_nothing_if_the_rules_leave_it_out() {
     let events = blasts(1, 1, 4, None);
     assert_eq!(tolls(&events), []);
     let saved = |event: &&EventKind| matches!(event, EventKind::PadSaved { .. });
     assert_eq!(events.iter().filter(saved).count(), 4);
-    assert_eq!(shipped_rules().shields.blast_damage_per_size, None);
+    assert_eq!(shipped_rules().shields.blast_damage_per_size, Some(15));
 }
 
 #[test]
