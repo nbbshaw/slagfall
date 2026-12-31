@@ -58,6 +58,10 @@ pub const RECORDINGS: [(&str, &str); 32] = [
     ("dust_storm.json", include_str!("../tests/dust_storm.json")),
     ("gale.json", include_str!("../tests/gale.json")),
     (
+        "spore_bloom.json",
+        include_str!("../tests/spore_bloom.json"),
+    ),
+    (
         "questions_lapsed.json",
         include_str!("../tests/questions_lapsed.json"),
     ),

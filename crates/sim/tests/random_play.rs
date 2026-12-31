@@ -18,10 +18,10 @@ use slagfall_sim::{
     Outcome, PeopleRules, Phase, PowerEvent, PowerRules, Price, ProvingReason, Question,
     QuestionEvent, QuestionOrder, QuestionRules, RefusedReason, RegionWeather, RoadEvent,
     RoadOrder, RoadRules, Rules, ScoutingEvent, ScoutingRules, ShapeEvent, ShapeRules, Sim,
-    SiteRules, SiteView, Snapshot, StageEvent, StageOrder, StageRules, TaskKind, TruckEvent,
-    TruckOrder, TruckRules, UpgradeEvent, UpgradeOrder, UpgradeRules, WallEvent, WallOrder,
-    WallRules, WallView, WaveEvent, WaveRules, WeatherEvent, WeatherKind, WeatherRules, WorkView,
-    ZoneView,
+    SiteRules, SiteView, Snapshot, SporeRules, StageEvent, StageOrder, StageRules, TaskKind,
+    TruckEvent, TruckOrder, TruckRules, UpgradeEvent, UpgradeOrder, UpgradeRules, WallEvent,
+    WallOrder, WallRules, WallView, WaveEvent, WaveRules, WeatherEvent, WeatherKind, WeatherRules,
+    WorkView, ZoneView,
 };
 
 const RUNS: u64 = 48;
@@ -454,6 +454,7 @@ struct Reached {
     cracked_and_gathered: u32,
     dusted_and_cooled: u32,
     landed_in_a_gale: u32,
+    piles_eaten: u32,
     belts_laid: u32,
     belts_cut: u32,
     belts_mended: u32,
@@ -609,6 +610,10 @@ fn easier(mut rules: Rules) -> Rules {
             cooling_percent: 150,
         },
         gale: GaleRules { most_drift: 1_536 },
+        spore_bloom: SporeRules {
+            seconds_per_bite: 2,
+            metal_per_bite: 1,
+        },
     });
     rules
 }
@@ -1545,6 +1550,11 @@ fn play(seed: u64, reached: &mut Reached) {
         }
         rules
     };
+    if let Some(weather) = &mut rules.weather
+        && (seed / 8).is_multiple_of(2)
+    {
+        weather.regions.canyon = vec![WeatherKind::SporeBloom, WeatherKind::Gale];
+    }
     // In a third of the runs few can pay for treatment, so that crews also come back for free.
     if seed % 3 == 1 {
         rules.crews.treatment_cost = 200;
@@ -1631,6 +1641,13 @@ fn play(seed: u64, reached: &mut Reached) {
             let landed = |event: &&Event| matches!(event.kind, EventKind::SlagLanded { .. });
             reached.landed_in_a_gale += events.iter().filter(landed).count() as u32;
         }
+        let ate = |event: &&Event| {
+            matches!(
+                event.kind,
+                EventKind::Weather(WeatherEvent::SporesAteMetal { left: 0, .. })
+            )
+        };
+        reached.piles_eaten += events.iter().filter(ate).count() as u32;
         let dusted = after.piles.iter().filter(|pile| pile.dusted);
         reached.dusted_and_cooled += dusted
             .filter(|pile| {
@@ -1703,6 +1720,7 @@ fn random_orders_never_break_a_run() {
             && reached.cracked_and_gathered > 0
             && reached.dusted_and_cooled > 0
             && reached.landed_in_a_gale > 0
+            && reached.piles_eaten > 0
             && reached.belts_laid > 0
             && reached.belts_cut > 0
             && reached.belts_mended > 0
