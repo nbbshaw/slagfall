@@ -318,6 +318,7 @@ impl Sim {
             pad: self.pad_view(),
             shields: self.shield_views(),
             crews: self.crew_views(),
+            next_fall: self.fall_news(),
             zones: self
                 .zones
                 .iter()

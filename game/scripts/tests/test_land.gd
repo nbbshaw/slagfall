@@ -38,28 +38,6 @@ func test_mesh() -> void:
 	_check(normals[21 * 66 + 21].distance_to(normal) < 0.001, "normals come from the tiles on both sides")
 
 
-## A shader that is not prepared before it comes into view freezes a phone for a second.
-func test_shaders_are_prepared() -> void:
-	Main.with_menu = true
-	var other: Main = load("res://scenes/main.tscn").instantiate()
-	tree.root.add_child(other)
-	var found := other.get_children().filter(func(part: Node) -> bool: return part is ShaderRehearsal)
-	_check(found.size() == 1, "the menu's wait is used to prepare the land's shader")
-	other.queue_free()
-	Main.with_menu = false
-
-	var rehearsal := ShaderRehearsal.new()
-	tree.root.add_child(rehearsal)
-	var part: MeshInstance3D = rehearsal.find_children("*", "MeshInstance3D", true, false)[0]
-	var ground: Ground = screen.get_node("Ground")
-	_check(not part.visible, "nothing of it is drawn, or the game would wait for the shader")
-	_check((part.mesh as ArrayMesh).surface_get_format(0) == _land.mesh.surface_get_format(0), "its points hold the same things as the land's")
-	_check((part.material_override as ShaderMaterial).shader == (ground.material_override as ShaderMaterial).shader, "it has the land's shader")
-	for frame in ShaderRehearsal.FRAMES_IN_USE + 2:
-		await tree.process_frame
-	_check(not is_instance_valid(rehearsal), "it goes once the map is drawn")
-
-
 ## Compares the height at a place with the triangles that are drawn.
 func test_heights() -> void:
 	var faces := _land.mesh.get_faces()

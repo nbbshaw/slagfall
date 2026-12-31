@@ -194,7 +194,7 @@ func report(whole_run: bool) -> String:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if _is_order_key(event, _button) and event.is_action_pressed(&"walls"):
+	if is_order_key(event, _button) and event.is_action_pressed(&"walls"):
 		_press_walls()
 
 

@@ -60,7 +60,7 @@ pub use chains::{
 };
 pub use clock::{CalmPercent, PhaseRules};
 pub use crews::{CrewRules, CrewStart};
-pub use falls::FallRules;
+pub use falls::{FallKind, FallNews, FallRules, ShapeEvent, ShapeRules};
 pub use fetching::{FetchingEvent, FetchingOrder, FetchingRules};
 pub use guns::{GunEvent, GunKind, GunKindView, GunOrder, GunRules, GunView};
 pub use machines::{

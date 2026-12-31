@@ -21,6 +21,7 @@ mod roads;
 mod salvage;
 mod scouting;
 mod settled;
+mod shapes;
 mod shields;
 mod stages;
 mod trucks;

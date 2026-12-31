@@ -9,14 +9,15 @@ use shipped::{content, shipped_rules};
 use slagfall_sim::{
     BeaconEvent, BeaconOrder, BeaconRules, BuildingEvent, BuildingKind, BuildingOrder,
     BuildingRules, ChainEvent, ChainOrder, ChainRules, ColdRules, Command, CrewSight, CrewView,
-    DustRules, EnemyRules, Event, EventKind, FetchingEvent, FetchingOrder, FetchingRules,
+    DustRules, EnemyRules, Event, EventKind, FallKind, FetchingEvent, FetchingOrder, FetchingRules,
     FinishedReason, FogRules, GunEvent, GunKind, GunOrder, GunRules, Land, MAP_SIZE, MachineEvent,
     MachineOrder, MachineRules, Order, Outcome, PeopleRules, Phase, PowerEvent, PowerRules, Price,
     ProvingReason, Question, QuestionEvent, QuestionOrder, QuestionRules, RefusedReason,
-    RegionWeather, RoadEvent, RoadOrder, RoadRules, Rules, ScoutingEvent, ScoutingRules, Sim,
-    SiteRules, SiteView, Snapshot, StageEvent, StageOrder, StageRules, TaskKind, TruckEvent,
-    TruckOrder, TruckRules, UpgradeEvent, UpgradeOrder, UpgradeRules, WallEvent, WallOrder,
-    WallRules, WallView, WaveEvent, WaveRules, WeatherEvent, WeatherKind, WeatherRules,
+    RegionWeather, RoadEvent, RoadOrder, RoadRules, Rules, ScoutingEvent, ScoutingRules,
+    ShapeEvent, ShapeRules, Sim, SiteRules, SiteView, Snapshot, StageEvent, StageOrder, StageRules,
+    TaskKind, TruckEvent, TruckOrder, TruckRules, UpgradeEvent, UpgradeOrder, UpgradeRules,
+    WallEvent, WallOrder, WallRules, WallView, WaveEvent, WaveRules, WeatherEvent, WeatherKind,
+    WeatherRules,
 };
 
 const RUNS: u64 = 48;
@@ -129,6 +130,11 @@ impl Random {
         // A question is open only for a moment, so it is answered more often then.
         let asked = now.questions.as_ref().is_some_and(|all| all.open.is_some());
         let order = match self.between(0, 12) {
+            // Few belts are cut, so without this hardly any would be mended.
+            _ if cut_belt.is_some() && self.one_in(6) => Order::Chains(ChainOrder::RepairBelt {
+                crew,
+                belt: cut_belt.unwrap_or_default(),
+            }),
             _ if self.one_in(50) => Order::SetShelterAlone { on: self.one_in(2) },
             _ if now.sites.is_some() && self.one_in(3) => {
                 let site = self.id(now.sites.iter().flatten().map(|site| site.id));
@@ -229,8 +235,7 @@ impl Random {
                     0..=4 => self.belt(now, (x, y)),
                     5..=8 => ChainOrder::RepairBelt {
                         crew,
-                        // Few belts are cut, so without this hardly any would be mended.
-                        belt: cut_belt.unwrap_or_else(|| self.id(belts.into_iter())),
+                        belt: self.id(belts.into_iter()),
                     },
                     _ => ChainOrder::RemoveBelt {
                         belt: self.id(belts.into_iter()),
@@ -415,6 +420,7 @@ struct Reached {
     downed_by_enemies: u32,
     wrecked_by_crews: u32,
     wrecked_by_slag: u32,
+    huge_pieces: u32,
 }
 
 /// The shipped ones, switched on, with a stake that random orders can pay. They hardly ever
@@ -488,6 +494,11 @@ fn easier(mut rules: Rules) -> Rules {
         tells_side: true,
     });
     rules.questions = questions();
+    rules.shapes = Some(ShapeRules {
+        kinds: vec![FallKind::Shower, FallKind::Hammer, FallKind::Ordinary],
+        shower_large_size: 4,
+        hammer_size: 4,
+    });
     rules.people = Some(PeopleRules {
         crew_size: 3,
         most_moments: 3,
@@ -968,6 +979,8 @@ struct Falling {
     /// How much heavier the forecast was than what has come down, or `None` once some came down
     /// that was never shown.
     left: Option<i64>,
+    /// The size of the huge piece that a shower still hides.
+    hidden: Option<u32>,
 }
 
 /// The player is told each time power runs short or is back.
@@ -1041,11 +1054,22 @@ fn check_chains(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64
 }
 
 /// Every piece in the forecast comes down once, and together they weigh what was forecast.
-/// A piece that was never shown harms nothing. Its size stays unknown, so then nothing is weighed.
+/// Only the announced huge piece of a shower may be more than one size away. A piece that was
+/// never shown harms nothing. Its size stays unknown, so then nothing is weighed.
 fn check_fall(falling: &mut Falling, events: &[Event], seed: u64) {
-    let Falling { waiting, left } = falling;
+    let Falling {
+        waiting,
+        left,
+        hidden,
+    } = falling;
     for event in events {
         match &event.kind {
+            EventKind::Shape(ShapeEvent::FallAnnounced(news)) => {
+                assert_eq!(*hidden, None, "seed {seed}: a huge piece never came");
+                *hidden = news.hidden_size;
+                let extra = hidden.map_or(0, |size| i64::from(size) - 1);
+                *left = left.map(|left| left + extra);
+            }
             EventKind::ZoneForecast(zone) => {
                 if zone.size_unknown {
                     waiting.insert(zone.zone, (zone.likely_size, zone.likely_size - 1));
@@ -1064,7 +1088,10 @@ fn check_fall(falling: &mut Falling, events: &[Event], seed: u64) {
                     let (one, by) = waiting.remove(zone).unwrap();
                     (likely, off_by) = (likely + one, off_by + by);
                 }
-                assert!(likely.abs_diff(*size) <= off_by, "seed {seed}: {event:?}");
+                let more = size.abs_diff(likely);
+                let has_hidden =
+                    hidden.is_some_and(|size| size - 1 == more) && hidden.take().is_some();
+                assert!(has_hidden || more <= off_by, "seed {seed}: {event:?}");
                 waiting.insert(*zone, (*size, 1));
             }
             EventKind::SlagLanded { zone, size, .. } | EventKind::ShieldHeld { zone, size, .. } => {
@@ -1079,7 +1106,8 @@ fn check_fall(falling: &mut Falling, events: &[Event], seed: u64) {
                     continue;
                 }
                 assert!(
-                    likely.is_some_and(|(likely, off_by)| likely.abs_diff(*size) <= off_by),
+                    likely.is_some_and(|(likely, off_by)| likely.abs_diff(*size) <= off_by)
+                        || hidden.take() == Some(*size),
                     "seed {seed}: not as forecast: {event:?}"
                 );
                 *left = left.map(|left| left - i64::from(*size));
@@ -1110,6 +1138,10 @@ fn check_fall(falling: &mut Falling, events: &[Event], seed: u64) {
                     waiting.is_empty() && left.is_none_or(|left| left == 0),
                     "seed {seed}: the fall was not as heavy as forecast: {event:?}"
                 );
+                if left.is_none() {
+                    // The huge piece may have been among those that nobody saw.
+                    *hidden = None;
+                }
                 *left = Some(0);
             }
             _ => {}
@@ -1234,6 +1266,7 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 WaveEvent::EnemyWrecked { .. } => reached.wrecked_by_slag += 1,
                 _ => {}
             },
+            EventKind::SlagLanded { size: 4, .. } => reached.huge_pieces += 1,
             EventKind::RunEnded { outcome, .. } => match outcome {
                 Outcome::Survived => reached.survived += 1,
                 Outcome::PadLost => reached.pads_lost += 1,
@@ -1301,6 +1334,7 @@ fn play(seed: u64, reached: &mut Reached) {
     let mut falling = Falling {
         waiting: BTreeMap::new(),
         left: Some(0),
+        hidden: None,
     };
     let mut before = sim.snapshot();
     while sim.outcome().is_none() {
@@ -1443,7 +1477,8 @@ fn random_orders_never_break_a_run() {
             && reached.waves_left > 0
             && reached.downed_by_enemies > 0
             && reached.wrecked_by_crews > 0
-            && reached.wrecked_by_slag > 0,
+            && reached.wrecked_by_slag > 0
+            && reached.huge_pieces > 0,
         "the runs no longer reach everything: {reached:?}"
     );
 }
