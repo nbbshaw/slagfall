@@ -6,6 +6,7 @@ mod players;
 mod shipped;
 
 use fall_loop::{content, fall_loop_rules};
+use players::defend::Defend;
 use players::report::{Setup, report};
 use players::{Fight, Move, Plan, Run, play};
 use shipped::shipped_content;
@@ -143,6 +144,60 @@ fn leaving_an_enemy_alive_gains_nothing() {
             "{plan:?}: {one_left:?} against {all:?}"
         );
     }
+}
+
+/// Two guns, or a gun and a wall, must keep off most of what crews who fight alone let through.
+#[test]
+fn guns_and_walls_save_the_pad_from_enemies() {
+    let on = [
+        "waves.on=true",
+        "buildings.on=true",
+        "guns.on=true",
+        "walls.on=true",
+        // Weak crews, so that the defences do the work.
+        "waves.crew_hits_for_per_second=10",
+    ];
+    let rules = setup(&on).unwrap().changed.unwrap();
+    let lost = |guns, walls| -> u32 {
+        let plan = Plan {
+            defends: Defend {
+                guns,
+                walls,
+                ..Defend::NOTHING
+            },
+            ..Plan::SIZE_ONLY
+        };
+        let runs = (0..SEEDS).map(|seed| play(plan, seed, &rules, Region::flat()));
+        runs.map(|run| {
+            assert_eq!((run.guns > 0, run.walls > 0), (guns > 0, walls));
+            run.pad_lost_to_enemies
+        })
+        .sum()
+    };
+    let alone = lost(0, false);
+    for (guns, walls) in [(2, false), (1, true)] {
+        let with = lost(guns, walls);
+        assert!(with < alone / 2, "{with} against {alone}");
+    }
+}
+
+/// Players who need a feature stay out of the report while it is off.
+#[test]
+fn a_balance_report_has_the_routine_once_its_defences_are_on() {
+    let name = "One wall, a beacon beside it, every fall";
+    let words = [
+        "seeds=2",
+        "waves.on=true",
+        "buildings.on=true",
+        "walls.on=true",
+    ];
+    let without_guns = report(&setup(&words).unwrap());
+    let row = format!("| {name} | – → ");
+    assert!(without_guns.contains(&row), "{without_guns}");
+    assert!(!without_guns.contains("The same with a gun"));
+    let with_guns = report(&setup(&[&words[..], &["guns.on=true"]].concat()).unwrap());
+    assert!(with_guns.contains("| The same with a gun | – → "));
+    assert!(!report(&setup(&["seeds=2"]).unwrap()).contains(name));
 }
 
 fn setup(words: &[&str]) -> Result<Setup, String> {

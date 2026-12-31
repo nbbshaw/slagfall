@@ -1,8 +1,10 @@
 //! Simple automatic players, and what is worth knowing about their runs. They cannot say
 //! whether the game is fun.
 
+pub mod defend;
 pub mod report;
 
+use defend::Defend;
 use slagfall_planet::Region;
 use slagfall_sim::{
     BuildingOrder, Command, Cover, CrewView, Event, EventKind, FallKind, FetchingOrder, LossEvent,
@@ -66,6 +68,7 @@ pub struct Plan {
     /// Brings crews in before weather puts them down.
     pub minds_weather: bool,
     pub fights: Fight,
+    pub defends: Defend,
 }
 
 impl Plan {
@@ -82,6 +85,7 @@ impl Plan {
         fetches: false,
         minds_weather: false,
         fights: Fight::Never,
+        defends: Defend::NOTHING,
     };
     /// Shelters for every fall, then repairs and gathers.
     pub const CAREFUL: Self = Self {
@@ -96,6 +100,7 @@ impl Plan {
         fetches: false,
         minds_weather: true,
         fights: Fight::All,
+        defends: Defend::BOTH,
     };
     /// The same as careful, but shelters only a crew that a forecast piece could hurt.
     pub const WATCHFUL: Self = Self {
@@ -146,6 +151,30 @@ impl Plan {
     pub const KIND_READER: Self = Self {
         shelter: Shelter::ByKind(2),
         ..Self::CATCHING_ALL
+    };
+    /// Raises the wall that the fall leans to, puts the beacon just outside it, and builds no
+    /// other shield. If this were always best, nobody would need to look at the map.
+    pub const ROUTINE: Self = Self {
+        shelter: Shelter::ByKind(2),
+        upgrades: &[],
+        builds: false,
+        defends: Defend {
+            guns: 0,
+            walls: true,
+            routine: true,
+        },
+        ..Self::CATCHING
+    };
+    pub const ROUTINE_WITH_GUN: Self = Self {
+        defends: Defend {
+            guns: 1,
+            ..Self::ROUTINE.defends
+        },
+        ..Self::ROUTINE
+    };
+    pub const ROUTINE_WITH_SHIELDS: Self = Self {
+        builds: true,
+        ..Self::ROUTINE_WITH_GUN
     };
     /// The same as watchful, and moves shields and fetches crews too, so it makes every choice there is.
     pub const EVERYTHING: Self = Self {
@@ -204,10 +233,14 @@ pub struct Run {
     pub upgraded: u32,
     pub fetched: u32,
     pub deaths: u32,
+    pub guns: u32,
+    /// How often it sent a crew to raise a wall.
+    pub walls: u32,
     /// What enemies took off the pad.
     pub pad_lost_to_enemies: u32,
     pub wrecked_by_crews: u32,
     pub wrecked_by_slag: u32,
+    pub wrecked_by_guns: u32,
     /// Enemies that nothing wrecked before the next wave or the end.
     pub enemies_left: u32,
     pub generators: u32,
@@ -257,9 +290,12 @@ pub fn play(plan: Plan, seed: u64, rules: &Rules, region: Region) -> Run {
         upgraded: 0,
         fetched: 0,
         deaths: 0,
+        guns: 0,
+        walls: 0,
         pad_lost_to_enemies: 0,
         wrecked_by_crews: 0,
         wrecked_by_slag: 0,
+        wrecked_by_guns: 0,
         enemies_left: 0,
         generators: 0,
         longest_wait: 0,
@@ -279,15 +315,25 @@ pub fn play(plan: Plan, seed: u64, rules: &Rules, region: Region) -> Run {
             run.shields = now.shields.len();
             return run;
         }
-        for order in orders(plan, &now, rules) {
+        for order in orders(plan, &sim, &now, rules) {
             let step = now.step;
-            let count = match order {
+            let count = match &order {
                 Order::TreatCrew { .. } => Some(&mut run.treated),
                 Order::BuildShield { .. } => Some(&mut run.built),
                 Order::MoveShield { .. } => Some(&mut run.moved),
                 Order::Upgrades(_) => Some(&mut run.upgraded),
                 Order::Fetching(_) => Some(&mut run.fetched),
-                Order::Buildings(_) => Some(&mut run.generators),
+                Order::Buildings(BuildingOrder::PlaceBuilding { kind, .. }) => {
+                    let guns = rules.guns.iter().flat_map(|all| &all.guns);
+                    let mut guns = guns.map(|gun| &gun.building.name);
+                    let is_gun = guns.any(|name| name == kind);
+                    Some(if is_gun {
+                        &mut run.guns
+                    } else {
+                        &mut run.generators
+                    })
+                }
+                Order::Walls(_) => Some(&mut run.walls),
                 _ => None,
             };
             let events = sim.command(&Command { step, order });
@@ -376,7 +422,13 @@ fn count(event: &Event, run: &mut Run) {
             run.pad_lost_to_enemies += damage;
         }
         EventKind::Waves(WaveEvent::EnemyHitCrew { health: 0, .. }) => harm.downs += 1,
-        EventKind::Waves(WaveEvent::EnemyWrecked { crew, zone, .. }) => {
+        EventKind::Waves(WaveEvent::EnemyWrecked {
+            crew,
+            zone,
+            building,
+            ..
+        }) => {
+            run.wrecked_by_guns += u32::from(building.is_some());
             run.wrecked_by_crews += u32::from(crew.is_some());
             run.wrecked_by_slag += u32::from(zone.is_some());
         }
@@ -685,6 +737,12 @@ fn fighting_place(plan: Plan, now: &Snapshot) -> Option<(i32, i32)> {
     let length = (dx * dx + dy * dy).isqrt().max(1);
     let radius = i64::from(now.pad.radius).min(length);
     let place = |pad: i32, way: i64| pad + (way * radius / length) as i32;
+    if plan.defends.walls
+        && let Some(wall) = defend::wall(now, wave)
+        && wall.health > 0
+    {
+        return wants.then_some((wall.x, wall.y));
+    }
     wants.then_some((place(pad.x, dx), place(pad.y, dy)))
 }
 
@@ -717,14 +775,18 @@ fn generator(now: &Snapshot, rules: &Rules) -> Option<Order> {
     }))
 }
 
-fn orders(plan: Plan, now: &Snapshot, rules: &Rules) -> Vec<Order> {
+fn orders(plan: Plan, sim: &Sim, now: &Snapshot, rules: &Rules) -> Vec<Order> {
     let mut orders = Vec::new();
     if plan.powers {
         orders.extend(generator(now, rules));
     }
     let can_build =
         now.metal >= now.shield_metal_cost && now.rare_metal >= now.shield_rare_metal_cost;
-    if plan.builds && can_build {
+    let gun = defend::buy(plan.defends, sim, now);
+    let guns_first = !matches!(gun, Ok(None));
+    orders.extend(gun.unwrap_or(None));
+    orders.extend(defend::beside_wall(plan.defends, sim, now));
+    if plan.builds && can_build && !guns_first {
         let (x, y) = (now.pad.x, now.pad.y);
         orders.push(Order::BuildShield { x, y });
     }
@@ -753,6 +815,7 @@ fn orders(plan: Plan, now: &Snapshot, rules: &Rules) -> Vec<Order> {
     } else {
         Vec::new()
     };
+    let mut taken = Vec::new();
     let mut wanted: Vec<&PileView> = now.piles.iter().collect();
     for crew in now.crews.iter().filter(|crew| crew.health > 0) {
         let fetch = fetches.iter().find(|(one, _)| *one == crew.id);
@@ -762,6 +825,10 @@ fn orders(plan: Plan, now: &Snapshot, rules: &Rules) -> Vec<Order> {
         }
         if shelters(plan, now, crew) || plan.minds_weather && flees_weather(now, crew, rules) {
             orders.push(Order::ShelterCrew { crew: crew.id });
+            continue;
+        }
+        if let Some(order) = defend::work(plan.defends, sim, now, crew, &mut taken) {
+            orders.extend(order);
             continue;
         }
         if let Some((x, y)) = fighting_place(plan, now) {

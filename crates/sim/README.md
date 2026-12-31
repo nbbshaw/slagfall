@@ -71,13 +71,13 @@ To try a change without editing `game/data/`, name the file and the number. The 
 cargo run --release -p slagfall-sim --example balance -- phases.warning_seconds=60 pad.health=80
 ```
 
-This also switches on what is off for now, with `shapes.on=true`.
+This also switches on what is off for now, with `shapes.on=true`. Guns need `waves.on=true`, `buildings.on=true` and `guns.on=true`, and walls against enemies need `waves.on=true` and `walls.on=true`. With all of them on, 200 seeds take about 5 minutes.
 
 To change many numbers, copy `game/data/` to another folder, edit the copy and add `rules=path/to/folder`. The report ends with the rules it used.
 
 `seeds=1000` plays more seeds, `from=300` starts at another seed, and `land=generated` uses generated land. Once you have chosen a change, check it on seeds that you did not use to choose it.
 
-The players are in `tests/players/mod.rs`. A feature that gives the player a new choice needs a player who makes it in `JUDGES`, and a row in `CHOICES`, both in `report.rs`. The players are simple, so a surprising answer may come from how they play. They cannot say whether the game is fun.
+The players are in `tests/players/mod.rs`. A feature that gives the player a new choice needs a player who makes it in `JUDGES`, and a row in `CHOICES`, both in `report.rs`. How they use guns and walls is in `tests/players/defend.rs`. A player who needs a feature stays out of the report while it is off: see `plays` in `report.rs`. The players are simple, so a surprising answer may come from how they play. They cannot say whether the game is fun.
 
 ## Production without simulating belts
 
