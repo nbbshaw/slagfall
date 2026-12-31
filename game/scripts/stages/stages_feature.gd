@@ -5,7 +5,7 @@ extends RegionFeature
 
 const PANEL := preload("res://scenes/stages/stages_panel.tscn")
 ## Two presses closer together than this, in milliseconds, count as one.
-const TOO_SOON := 300
+const TOO_SOON := 500
 
 var _panel: StagesPanel = PANEL.instantiate()
 var _button := new_button("CallProvingFall", "stages.call")

@@ -4,14 +4,17 @@
 mod shipped;
 
 mod beacon;
+mod blueprints;
 mod buildings;
 mod chains;
+mod charges;
 mod clock;
 mod content;
 mod crews;
 mod falls;
 mod fetching;
 mod hive;
+mod loss;
 mod machines;
 mod pad;
 mod people;
@@ -21,6 +24,7 @@ mod roads;
 mod salvage;
 mod scouting;
 mod settled;
+mod shapes;
 mod shields;
 mod stages;
 mod trucks;
@@ -34,13 +38,14 @@ use shipped::{content, shipped_rules};
 use slagfall_planet::{Ground, Planet, PlanetSize, Region, RegionId, RegionKind, RegionPos};
 use slagfall_sim::{
     BuildingEvent, BuildingKind, BuildingOrder, BuildingRules, CalmPercent, CalmView, ChainEvent,
-    ChainOrder, ChainsView, Command, Cover, CrewSight, Event, EventKind, FetchingEvent,
-    FetchingOrder, FetchingRules, FinishedReason, MAP_SIZE, MachineEvent, MachineOrder,
-    MachineRules, Moment, Order, Outcome, PeopleEvent, PeopleRules, PersonView, Phase, PhaseRules,
-    Price, RECORDINGS, RefusedReason, Replay, RoadEvent, RoadOrder, RoadPlan, RoadRules, Rules,
-    STEPS_PER_SECOND, SavedReason, ScoutingRules, Sim, SiteRules, SiteState, SiteView, TaskKind,
-    TruckEvent, TruckOrder, TruckRules, TruckView, UpgradeEvent, UpgradeOrder, UpgradeRules,
-    UpgradeTarget, UpgradesView, WallEvent, WallOrder, WorkState, platform_check,
+    ChainOrder, ChainsView, ChargeEvent, ChargeOrder, Command, Cover, CrewSight, Event, EventKind,
+    FetchingEvent, FetchingOrder, FetchingRules, FinishedReason, GriefReason, LossEvent, LossOrder,
+    LossRules, MAP_SIZE, MachineEvent, MachineOrder, MachineRules, MemorialView, Moment, Order,
+    Outcome, PeopleEvent, PeopleRules, PersonView, Phase, PhaseRules, Price, RECORDINGS,
+    RefusedReason, Replay, RoadEvent, RoadOrder, RoadPlan, RoadRules, Rules, STEPS_PER_SECOND,
+    SavedReason, ScoutingRules, Sim, SiteRules, SiteState, SiteView, TaskKind, TruckEvent,
+    TruckOrder, TruckRules, TruckView, UpgradeEvent, UpgradeOrder, UpgradeRules, UpgradeTarget,
+    UpgradesView, WallEvent, WallOrder, WorkState, platform_check,
 };
 
 const CHECK: &str = include_str!("../platform_check.json");

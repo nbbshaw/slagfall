@@ -41,6 +41,17 @@ func _initialize() -> void:
 	_expect(sim.belt_ends(1), [], "a belt goes nowhere while belts are off")
 	_expect(sim.road_plan(5, 6, 700, 800, null), {}, "there is no road to lay while roads are off")
 
+	# Only an order that was read whole gets as far as the switch.
+	var parts: Array[Dictionary] = [{"kind": "shed", "x": 0, "y": 0}]
+	var blueprint := {"buildings": parts, "belts": [{"from": 0, "to": null}]}
+	var order := {"step": 0, "type": "place_blueprint", "x": 5, "y": 6, "blueprint": blueprint}
+	_expect(sim.send(order)[0]["reason"], "switched_off", "lists inside an order cross over")
+	_expect(sim.blueprint_spot(blueprint, 5, 6), {}, "no blueprint can be tried while they are off")
+	_expect(sim.blueprint_of([1]), {}, "there is nothing to copy while blueprints are off")
+	blueprint["buildings"] = [blueprint]
+	_expect(sim.send(order), refused, "an order that holds itself is refused")
+	blueprint.clear()
+
 	var types := []
 	for event: Dictionary in sim.advance(1500):
 		types.append(event["type"])

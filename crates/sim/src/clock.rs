@@ -171,8 +171,10 @@ impl Sim {
         match phase {
             Phase::Calm => {
                 self.prove_if_due();
+                self.announce_fall();
                 self.care_for_crews();
                 self.hive_rests();
+                self.welcome_new_people();
                 self.ask_again_before_a_trap();
                 self.walls_begin_calm();
                 self.tell_side();
@@ -184,6 +186,7 @@ impl Sim {
                 self.forecast_fall();
                 self.watcher_leaves();
                 self.warn_of_short_power();
+                self.grieving_crews_shelter();
                 self.shelter_idle_crews();
             }
             Phase::Fall => {

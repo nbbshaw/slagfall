@@ -369,8 +369,7 @@ impl Sim {
 
     /// Whether slag from a landing zone here could hit a nest that the player knows of. One that
     /// nobody has found must not make a zone visible, because that would give it away.
-    pub(crate) fn could_hit_found_nest(&self, centre: Point) -> bool {
-        let radius = self.rules.falls.zone_radius;
+    pub(crate) fn could_hit_found_nest(&self, centre: Point, radius: i32) -> bool {
         let hit = self.rules.hive.as_ref().map_or(0, |rules| rules.hit_radius);
         let mut nests = self.hive.iter().flat_map(Hold::standing);
         nests.any(|nest| nest.found && centre.within(radius + hit, nest.at))

@@ -4,9 +4,13 @@
 use serde::{Deserialize, Serialize};
 
 use crate::beacon::{BeaconEvent, BeaconOrder, BeaconView};
+use crate::blueprints::BlueprintOrder;
 use crate::buildings::{BuildingEvent, BuildingOrder, BuildingsView};
 use crate::chains::{ChainEvent, ChainOrder, ChainsView};
+use crate::charges::{ChargeEvent, ChargeOrder, ChargesView};
+use crate::falls::{FallNews, ShapeEvent};
 use crate::fetching::{FetchingEvent, FetchingOrder};
+use crate::loss::{LossEvent, LossOrder, MemorialView};
 use crate::machines::{MachineEvent, MachineOrder, SiteView};
 use crate::opponents::{HiveEvent, HiveOrder, HiveView};
 use crate::people::{PeopleEvent, PersonView};
@@ -92,6 +96,12 @@ pub enum Order {
     Hive(HiveOrder),
     #[serde(untagged)]
     Trucks(TruckOrder),
+    #[serde(untagged)]
+    Charges(ChargeOrder),
+    #[serde(untagged)]
+    Blueprints(BlueprintOrder),
+    #[serde(untagged)]
+    Loss(LossOrder),
 }
 
 /// One thing that happened, for the game to show or play a sound for.
@@ -307,7 +317,13 @@ pub enum EventKind {
     #[serde(untagged)]
     Trucks(TruckEvent),
     #[serde(untagged)]
+    Charges(ChargeEvent),
+    #[serde(untagged)]
+    Loss(LossEvent),
+    #[serde(untagged)]
     Waves(WaveEvent),
+    #[serde(untagged)]
+    Shape(ShapeEvent),
 }
 
 /// Why a shield did not save something.
@@ -350,6 +366,7 @@ pub enum FinishedReason {
     BroughtHome,
     BeltRemoved,
     NoWayThere,
+    ChargeTaken,
     /// The crew broke a site, or finished a visit to turn one.
     WorkDone,
     /// Something else broke the site, or turned it, before the crew was done.
@@ -363,6 +380,8 @@ pub enum FinishedReason {
     /// Another crew drives it now.
     TruckTaken,
     TruckBroken,
+    /// The memorial stands.
+    Built,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -432,6 +451,13 @@ pub enum RefusedReason {
     TruckTaken,
     TruckBroken,
     NotDriving,
+    HasCharge,
+    NoSuchMemorial,
+    /// The memorial has a place.
+    AlreadyPlaced,
+    /// The memorial has no place yet.
+    NotPlaced,
+    AlreadyBuilt,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -465,6 +491,8 @@ pub enum TaskKind {
     BreakPods,
     TakeTruck,
     RepairTruck,
+    FetchCharge,
+    BuildMemorial,
 }
 
 /// How long this calm is, and why.
@@ -506,6 +534,9 @@ pub struct Snapshot {
     pub pad: PadView,
     pub shields: Vec<ShieldView>,
     pub crews: Vec<CrewView>,
+    /// What is known about the coming fall, if falls come in kinds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_fall: Option<FallNews>,
     pub zones: Vec<ZoneView>,
     pub piles: Vec<PileView>,
     /// Left out while scouting is off.
@@ -553,6 +584,12 @@ pub struct Snapshot {
     /// `None` while trucks are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub trucks: Option<TrucksView>,
+    /// `None` while charges are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub charges: Option<ChargesView>,
+    /// `None` while loss is off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub memorials: Option<Vec<MemorialView>>,
     /// `None` while waves are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub waves: Option<WavesView>,
@@ -611,6 +648,9 @@ pub struct CrewView {
     /// What treating this crew costs. `None` while fetching is off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub treatment_cost: Option<u32>,
+    /// The next fall could kill somebody in the crew. `None` while loss is off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub in_danger: Option<bool>,
 }
 
 /// Where a crew turns, or stops.
@@ -633,6 +673,10 @@ pub struct ZoneView {
     /// worst case. Left out for all other zones.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub size_unknown: bool,
+    /// Where the middle of the zone would be if a gale carried the slag as far as it can. The slag
+    /// lands within `radius` of some place between here and there. Left out when there is no gale.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub drifts_to: Option<Corner>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

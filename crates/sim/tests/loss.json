@@ -1,0 +1,177 @@
+{
+  "seed": 125,
+  "steps": 1800,
+  "checksum": "c7e3fc56a8a39df7",
+  "rules": {
+    "phases": {
+      "calm_seconds": [
+        10
+      ],
+      "calm_percent": {
+        "flat": 100,
+        "glass_desert": 85,
+        "slag_sea": 90,
+        "fungus_forest": 100,
+        "polar_ice": 110,
+        "canyon": 110,
+        "megastructure": 100
+      },
+      "hard_fall_seconds": 0,
+      "shortest_calm_seconds": 1,
+      "warning_seconds": 10,
+      "fall_seconds": 20,
+      "salvage_seconds": 15
+    },
+    "falls": {
+      "count": 4,
+      "first_zones": 4,
+      "extra_zones": 1,
+      "first_slag": 8,
+      "extra_slag": 2,
+      "largest_size": 3,
+      "zone_radius": 768,
+      "near_pad_percent": 60,
+      "near_pad_distance": 1792,
+      "surprise_percent": 50,
+      "blast_radius_per_size": 512
+    },
+    "pad": {
+      "health": 150,
+      "radius": 640,
+      "damage_per_size": 15
+    },
+    "shields": {
+      "health": 90,
+      "radius": 1024,
+      "damage_per_size": 30,
+      "setup_seconds": 15,
+      "metal_cost": 20,
+      "metal_cost_rise": 15,
+      "rare_metal_cost": 10,
+      "rare_metal_cost_rise": 5,
+      "start": []
+    },
+    "crews": {
+      "health": 100,
+      "speed_per_second": 384,
+      "damage_per_size": 100,
+      "heal_per_second": 2,
+      "treatment_cost": 0,
+      "gather_per_second": 1,
+      "repair_per_second": 2,
+      "repair_metal_per_second": 1,
+      "start": [
+        {
+          "name": "Anvil",
+          "x": -768,
+          "y": 0
+        },
+        {
+          "name": "Bellows",
+          "x": 0,
+          "y": -768
+        },
+        {
+          "name": "Crucible",
+          "x": 768,
+          "y": 0
+        }
+      ]
+    },
+    "salvage": {
+      "old_piles": 10,
+      "old_pile_metal": 40,
+      "metal_per_size": 10,
+      "rare_metal_per_size": [
+        9,
+        6,
+        3
+      ],
+      "cooling_step_seconds": 20
+    },
+    "people": {
+      "crew_size": 3,
+      "most_moments": 3,
+      "given_names": 40,
+      "family_names": 40,
+      "jobs": 20,
+      "reasons": 12,
+      "habits": 5
+    },
+    "fetching": {
+      "fetched_treatment_cost": 0,
+      "carry_speed_percent": 50
+    },
+    "buildings": {
+      "refund_percent": 50,
+      "steepest": 192,
+      "kinds": []
+    },
+    "loss": {
+      "memorial_metal": 5,
+      "memorial_seconds": 5,
+      "memorial_tiles": 2
+    }
+  },
+  "commands": [
+    {
+      "step": 0,
+      "type": "gather",
+      "crew": 2,
+      "pile": 1
+    },
+    {
+      "step": 0,
+      "type": "gather",
+      "crew": 3,
+      "pile": 1
+    },
+    {
+      "step": 1100,
+      "type": "treat_crew",
+      "crew": 2
+    },
+    {
+      "step": 1120,
+      "type": "treat_crew",
+      "crew": 1
+    },
+    {
+      "step": 1140,
+      "type": "treat_crew",
+      "crew": 3
+    },
+    {
+      "step": 1200,
+      "type": "move_crew",
+      "crew": 1,
+      "x": 9020,
+      "y": 8320
+    },
+    {
+      "step": 1300,
+      "type": "place_memorial",
+      "memorial": 1,
+      "x": 7400,
+      "y": 8320
+    },
+    {
+      "step": 1300,
+      "type": "build_memorial",
+      "crew": 1,
+      "memorial": 1
+    },
+    {
+      "step": 1300,
+      "type": "build_memorial",
+      "crew": 2,
+      "memorial": 1
+    },
+    {
+      "step": 1300,
+      "type": "build_memorial",
+      "crew": 3,
+      "memorial": 1
+    }
+  ]
+}

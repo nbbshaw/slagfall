@@ -2,7 +2,7 @@ class_name WeatherFeature
 extends RegionFeature
 ## Weather: says what is coming, draws it, and shows how long each crew can stay out in it.
 ## The rules are in crates/sim/src/weather. The kinds so far are acid
-## fog, the cold snap and the dust storm.
+## fog, the cold snap, the dust storm and the gale.
 
 ## Warnings that come this close together, in seconds of the game, share one message.
 const TOGETHER := 2
@@ -16,6 +16,8 @@ var _panel := WeatherPanel.new()
 var _ground: GroundWeather
 ## Which kind that is.
 var _kind := ""
+## Which way the gale blows that is drawn.
+var _wind := ""
 ## A frost star around each pile of slag that the cold cracked, by the pile's id.
 var _cracked: Dictionary[int, MeshInstance3D] = {}
 ## Whether it was made for reduced motion, which it only looks at once.
@@ -148,14 +150,14 @@ func _show_ground(snapshot: Dictionary, weather: Dictionary) -> void:
 			_ground.leave()
 		_was_here = false
 		return
-	var is_new: bool = _ground == null or _kind != weather.kind or _made_reduced != Motion.reduced
+	var is_new: bool = _ground == null or _kind != weather.kind or _wind != weather.get("blows_to", _wind) or _made_reduced != Motion.reduced
 	if is_new:
 		_drop_ground()
-		_ground = _new_ground(weather.kind, snapshot)
+		_ground = _new_ground(weather, snapshot)
 		add_child(_ground)
 	if _ground is AcidFog:
 		(_ground as AcidFog).set_clear(_clear_circles(snapshot))
-	_ground.keep_off(_blasts(snapshot))
+	_ground.keep_off(_blasts(snapshot), _drifts(snapshot))
 	if weather.is_here and (is_new or not _was_here):
 		_ground.arrive()
 	elif not weather.is_here and (is_new or not _ground.visible):
@@ -163,16 +165,19 @@ func _show_ground(snapshot: Dictionary, weather: Dictionary) -> void:
 	_was_here = weather.is_here
 
 
-func _new_ground(kind: String, snapshot: Dictionary) -> GroundWeather:
-	_kind = kind
+func _new_ground(weather: Dictionary, snapshot: Dictionary) -> GroundWeather:
+	_kind = weather.kind
 	_made_reduced = Motion.reduced
 	var size: Vector2 = Vector2.ONE * snapshot.map_size / Ground.UNITS_PER_METRE
 	var height_at := Ground.land.height_at if Ground.land != null else Callable()
-	match kind:
+	match _kind:
 		"cold_snap":
 			return ColdSnap.new(size, height_at)
 		"dust_storm":
 			return DustStorm.new(size, height_at)
+		"gale":
+			_wind = weather.blows_to
+			return Gale.new(size, WeatherPanel.wind(_wind), height_at)
 		_:
 			return AcidFog.new(size, height_at)
 
@@ -190,6 +195,15 @@ func _blasts(snapshot: Dictionary) -> Array[Vector3]:
 	for zone: Dictionary in snapshot.zones:
 		circles.append(Vector3(zone.x, zone.y, zone.radius + zone.blast_radius) / Ground.UNITS_PER_METRE)
 	return circles
+
+
+## How far a gale may carry each of them.
+func _drifts(snapshot: Dictionary) -> Array[Vector2]:
+	var ways: Array[Vector2] = []
+	for zone: Dictionary in snapshot.zones:
+		var to: Dictionary = zone.get("drifts_to", zone)
+		ways.append(Vector2(to.x - zone.x, to.y - zone.y) / Ground.UNITS_PER_METRE)
+	return ways
 
 
 ## The shelter comes first, because only the first few circles are drawn.

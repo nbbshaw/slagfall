@@ -1,0 +1,7 @@
+{
+  "on": false,
+  "goods": "powder",
+  "goods_each": 5,
+  "gather_times": 4,
+  "least_rare_metal": 10
+}

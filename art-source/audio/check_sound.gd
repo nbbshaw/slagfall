@@ -14,6 +14,7 @@ func _initialize() -> void:
 	sound.clear()
 	_check_events(sound)
 	_check_saves(sound)
+	_check_gaps(sound)
 	_check_every_file_is_used(sound)
 	await _check_music(sound)
 	await _check_themes(sound)
@@ -65,6 +66,15 @@ func _check_saves(sound: GameSound) -> void:
 	_check(sound.play_event(saved.merged({"zone": 4}, true)) == "shield_saved", "the next piece of slag is heard")
 	var hurt := {"step": 9, "type": "hive_hurt_crew", "crew": 1, "x": 1, "y": 1, "damage": 2, "health": 0}
 	_check(GameSound.sound_for(hurt) == "crew_down", "a crew that the hive puts down is heard")
+
+
+## Forty enemies hit the pad once a second each, a step apart.
+func _check_gaps(sound: GameSound) -> void:
+	_check(not sound._too_soon("enemy_hit_pad"), "the first blow is heard")
+	sound._last_played["enemy_hit_pad"] -= GameSound.SHORTEST_GAP
+	_check(sound._too_soon("enemy_hit_pad"), "one a step later is not")
+	sound._last_played["enemy_hit_pad"] -= GameSound.LONGER_GAPS.enemy_hit_pad
+	_check(not sound._too_soon("enemy_hit_pad"), "one a moment later is")
 
 
 func _check_every_file_is_used(sound: GameSound) -> void:

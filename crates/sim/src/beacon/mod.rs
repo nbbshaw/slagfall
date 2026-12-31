@@ -15,7 +15,7 @@ use crate::falls::Zone;
 use crate::point::Point;
 use crate::save::{ensure, is_on_map};
 use crate::sim::{Sim, on_map};
-use crate::{EventKind, Phase, RefusedReason, Rules};
+use crate::{Corner, EventKind, Phase, RefusedReason, Rules};
 
 /// Raise this when what a save holds of this feature changes shape.
 pub(crate) const VERSION: u32 = 1;
@@ -153,20 +153,25 @@ impl Sim {
     /// What the player can expect of these zones, worked out from the forecast alone, so that it
     /// never gives away what really comes.
     fn expected(&self, at: Point, called: &[&Zone]) -> BeaconCall {
-        let falls = &self.rules.falls;
+        let pieces = self.rules.pieces(self.seed, &self.region, self.clock.fall);
         let takes: Vec<u32> = called.iter().map(|zone| zone.id).collect();
         if self.hides_sizes(self.clock.fall) {
             // All that is sure is that each piece has some size.
-            let pieces = takes.len() as u32;
-            return self.call(at, takes, pieces, pieces * falls.largest_size);
+            let count = takes.len() as u32;
+            return self.call(at, takes, count, count * pieces.largest);
         }
         let size = called.iter().map(|zone| zone.likely_size).sum();
+        if let Some(hidden_size) = pieces.hidden_size() {
+            // Any of these may be the large one, and nothing else is a surprise.
+            let more = if takes.is_empty() { 0 } else { hidden_size - 1 };
+            return self.call(at, takes, size, size + more);
+        }
         // Slag only moves from one piece to another. So for each piece that turns out larger than
         // forecast, one that was not called must turn out smaller, or the sum stays the same.
-        let can_grow = |zone: &&&Zone| zone.likely_size < falls.largest_size;
+        let can_grow = |zone: &&&Zone| zone.likely_size < pieces.largest;
         let can_shrink =
             |zone: &&Zone| zone.likely_size > 1 && !takes.contains(&zone.id) && self.is_shown(zone);
-        let surprises = if falls.surprise_percent == 0 {
+        let surprises = if self.rules.falls.surprise_percent == 0 {
             0
         } else {
             let growing = called.iter().filter(can_grow).count();
@@ -189,13 +194,19 @@ impl Sim {
     }
 
     fn call(&self, at: Point, takes: Vec<u32>, size: u32, largest_size: u32) -> BeaconCall {
+        // Without slag nothing can hurt the pad, and most looks at a beacon find none.
+        let hurts_pad = |place| largest_size > 0 && self.would_hurt_pad(place, largest_size);
+        let furthest = self.furthest_downwind(at, 0);
         BeaconCall {
+            drifts_to: furthest
+                .filter(|_| !takes.is_empty())
+                .map(|Point { x, y }| Corner { x, y }),
             takes,
             size,
             blast_radius: self.blast_radius(size),
             largest_size,
             largest_blast_radius: self.blast_radius(largest_size),
-            would_hurt_pad: self.would_hurt_pad(at, largest_size),
+            would_hurt_pad: self.places_downwind(at).any(hurts_pad),
         }
     }
 
@@ -221,7 +232,7 @@ impl Sim {
             id: zone,
             centre: at,
             likely_size: size,
-            lands_at: at,
+            lands_at: self.lands_from_beacon(at),
             lands_on_step,
             size,
         });
@@ -300,7 +311,7 @@ impl Sim {
         let its_own = |zone: &Zone| {
             self.is_called(zone.id)
                 && zone.centre == beacon.at
-                && zone.lands_at == beacon.at
+                && zone.lands_at == self.lands_from_beacon(beacon.at)
                 && zone.likely_size == zone.size
                 && zone.size == beacon.called_size
         };
@@ -318,6 +329,6 @@ impl Sim {
     /// `hold` pieces, because none weighs less than 1.
     pub(crate) fn largest_slag(&self) -> u32 {
         let pieces = self.rules.beacon.as_ref().map_or(1, |rules| rules.hold);
-        self.rules.falls.largest_size * pieces
+        self.rules.largest_piece() * pieces
     }
 }

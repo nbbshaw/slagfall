@@ -22,9 +22,9 @@ use crate::point::Point;
 use crate::sim::on_map;
 use crate::weather::Weather;
 use crate::{
-    Rules, Sim, beacon, buildings, chains, clock, crews, falls, fetching, machines, opponents, pad,
-    people, power, questions, roads, salvage, scouting, settled, shields, stages, trucks, upgrades,
-    walls, waves, weather,
+    Rules, Sim, beacon, blueprints, buildings, chains, charges, clock, crews, falls, fetching,
+    loss, machines, opponents, pad, people, power, questions, roads, salvage, scouting, settled,
+    shields, stages, trucks, upgrades, walls, waves, weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -159,6 +159,8 @@ impl Sim {
             power,
             roads,
             trucks,
+            charges,
+            loss,
             waves,
             events: _,
         } = self;
@@ -281,6 +283,18 @@ impl Sim {
         if let Some(rules) = &rules.settled {
             write(&mut out, "settled", settled::VERSION, rules, &());
         }
+        if let Some(shapes) = &rules.shapes {
+            write(&mut out, "shapes", falls::VERSION, shapes, &());
+        }
+        if let Some(state) = charges {
+            write(&mut out, "charges", charges::VERSION, &rules.charges, state);
+        }
+        if let Some(rules) = &rules.blueprints {
+            write(&mut out, "blueprints", blueprints::VERSION, rules, &());
+        }
+        if let Some(state) = loss {
+            write(&mut out, "loss", loss::VERSION, &rules.loss, state);
+        }
         with_header(FORMAT, &Value::Object(out).to_string(), build)
     }
 
@@ -329,13 +343,20 @@ impl Sim {
         } else {
             (None, Weather::default())
         };
+        let (loss_rules, loss) = read_if_there(&mut saved, "loss", loss::VERSION)?.unzip();
         let (chain_rules, chains) = read_if_there(&mut saved, "chains", chains::VERSION)?.unzip();
         let (power_rules, power) = read_if_there(&mut saved, "power", power::VERSION)?.unzip();
         let (road_rules, roads) = read_if_there(&mut saved, "roads", roads::VERSION)?.unzip();
         let (truck_rules, trucks) = read_if_there(&mut saved, "trucks", trucks::VERSION)?.unzip();
         let (settled_rules, _) =
             read_if_there::<_, ()>(&mut saved, "settled", settled::VERSION)?.unzip();
+        let shapes =
+            read_if_there::<_, ()>(&mut saved, "shapes", falls::VERSION)?.map(|(rules, ())| rules);
+        let (charge_rules, charges) =
+            read_if_there(&mut saved, "charges", charges::VERSION)?.unzip();
         let (wave_rules, waves) = read_if_there(&mut saved, "waves", waves::VERSION)?.unzip();
+        let (blueprint_rules, _) =
+            read_if_there::<_, ()>(&mut saved, "blueprints", blueprints::VERSION)?.unzip();
         nothing_left(&saved)?;
         let region = core.region()?;
         let mut sim = Self {
@@ -365,7 +386,11 @@ impl Sim {
                 roads: road_rules,
                 trucks: truck_rules,
                 settled: settled_rules,
+                charges: charge_rules,
+                loss: loss_rules,
                 waves: wave_rules,
+                shapes,
+                blueprints: blueprint_rules,
             },
             region,
             region_checksum: core.region_checksum,
@@ -393,6 +418,8 @@ impl Sim {
             power,
             roads,
             trucks,
+            charges,
+            loss,
             waves,
             events: Vec::new(),
         };
@@ -427,6 +454,7 @@ impl Sim {
         self.check_saved_power()?;
         self.check_saved_roads()?;
         self.check_saved_trucks()?;
+        self.check_saved_charges()?;
         self.check_saved_crews()?;
         self.check_saved_people()?;
         self.check_saved_upgrades()?;
@@ -435,7 +463,8 @@ impl Sim {
         self.check_saved_hive()?;
         self.check_saved_stages()?;
         self.check_saved_walls()?;
-        self.check_saved_weather()
+        self.check_saved_weather()?;
+        self.check_saved_loss()
     }
 }
 
@@ -535,7 +564,11 @@ pub(crate) fn version_of(file: &str) -> u32 {
         "trucks" => trucks::VERSION,
         "upgrades" => upgrades::VERSION,
         "walls" => walls::VERSION,
+        "loss" => loss::VERSION,
         "waves" => waves::VERSION,
+        "shapes" => falls::VERSION,
+        "charges" => charges::VERSION,
+        "blueprints" => blueprints::VERSION,
         _ => panic!("{file} needs a version here"),
     }
 }

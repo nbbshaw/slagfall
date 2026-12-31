@@ -49,6 +49,14 @@ pub enum Moment {
     Carried { fall: u32, crew: u32 },
     /// Helped to bring this crew home.
     CarriedOther { fall: u32, crew: u32 },
+    /// Somebody else in the crew died.
+    LostSomeone {
+        fall: u32,
+        given_name: u32,
+        family_name: u32,
+    },
+    /// Came to this crew in place of somebody who died.
+    Joined { fall: u32, crew: u32 },
 }
 
 impl Moment {
@@ -56,19 +64,35 @@ impl Moment {
         let (Self::Hit { fall }
         | Self::Down { fall }
         | Self::Carried { fall, .. }
-        | Self::CarriedOther { fall, .. }) = self;
+        | Self::CarriedOther { fall, .. }
+        | Self::LostSomeone { fall, .. }
+        | Self::Joined { fall, .. }) = self;
         fall
+    }
+
+    /// The largest news stays longest.
+    fn weight(self) -> u32 {
+        match self {
+            Self::Hit { .. } => 0,
+            Self::Down { .. } | Self::Carried { .. } | Self::CarriedOther { .. } => 1,
+            Self::LostSomeone { .. } | Self::Joined { .. } => 2,
+        }
     }
 }
 
 impl Person {
-    /// Keeps the news. The oldest hit makes room first, because it is the smallest news. Without
-    /// one, the oldest makes room, even for a hit, so that a person always knows of the last fall.
+    /// Keeps the news. The oldest of the smallest news makes room, even for a hit, so that a
+    /// person knows of the last fall. But a death or a new start never does for anything smaller.
     fn remember(&mut self, moment: Moment, most: usize) {
         if self.moments.len() >= most {
-            let is_hit = |moment: &Moment| matches!(moment, Moment::Hit { .. });
-            let oldest_hit = self.moments.iter().position(is_hit);
-            self.moments.remove(oldest_hit.unwrap_or(0));
+            let weights = self.moments.iter().map(|moment| moment.weight());
+            let smallest = weights.min().unwrap_or(0);
+            if smallest == 2 && moment.weight() < 2 {
+                return;
+            }
+            let oldest = |old: &Moment| old.weight() == smallest;
+            let oldest = self.moments.iter().position(oldest);
+            self.moments.remove(oldest.unwrap_or(0));
         }
         self.moments.push(moment);
         // News of an earlier fall can come late, such as of a crew that lay out for a while.
@@ -83,24 +107,42 @@ pub(crate) fn starting_people(seed: u64, rules: &Rules, crews: &[Crew]) -> Optio
     let mut people: Vec<Person> = Vec::new();
     for crew in crews {
         for _ in 0..rules.crew_size {
-            let mut pick = |length, of: fn(&Person) -> u32| {
-                least_used(&mut random, length, people.iter().map(of))
-            };
-            let person = Person {
-                given_name: pick(rules.given_names, |person| person.given_name),
-                family_name: pick(rules.family_names, |person| person.family_name),
-                job: pick(rules.jobs, |person| person.job),
-                reason: pick(rules.reasons, |person| person.reason),
-                habit: pick(rules.habits, |person| person.habit),
-                id: people.len() as u32 + 1,
-                crew: crew.id,
-                down_in_fall: None,
-                moments: Vec::new(),
-            };
+            let mut person = new_person(&mut random, rules, &people, &[], &[]);
+            person.id = people.len() as u32 + 1;
+            person.crew = crew.id;
             people.push(person);
         }
     }
     Some(people)
+}
+
+/// Somebody who shares as little as possible with the others, and no name with those who are
+/// `gone`. Whoever calls this sets the id and the crew.
+fn new_person(
+    random: &mut Random,
+    rules: &PeopleRules,
+    people: &[Person],
+    gone_given: &[u32],
+    gone_family: &[u32],
+) -> Person {
+    let mut pick = |length, of: fn(&Person) -> u32, gone: &[u32]| {
+        least_used(
+            random,
+            length,
+            people.iter().map(of).chain(gone.iter().copied()),
+        )
+    };
+    Person {
+        given_name: pick(rules.given_names, |person| person.given_name, gone_given),
+        family_name: pick(rules.family_names, |person| person.family_name, gone_family),
+        job: pick(rules.jobs, |person| person.job, &[]),
+        reason: pick(rules.reasons, |person| person.reason, &[]),
+        habit: pick(rules.habits, |person| person.habit, &[]),
+        id: 0,
+        crew: 0,
+        down_in_fall: None,
+        moments: Vec::new(),
+    }
 }
 
 /// A number from 1 to `length` that is not `used` yet, or is used least once all are.
@@ -224,7 +266,79 @@ impl Sim {
             .collect();
         let chosen = least[random.below(least.len() as u32) as usize];
         let moment = Moment::CarriedOther { fall, crew: other };
-        people[chosen as usize - 1].remember(moment, rules.most_moments);
+        if let Some(person) = people.iter_mut().find(|person| person.id == chosen) {
+            person.remember(moment, rules.most_moments);
+        }
+    }
+
+    pub(crate) fn people_in(&self, crew: u32) -> usize {
+        let people = self.people.iter().flatten();
+        people.filter(|person| person.crew == crew).count()
+    }
+
+    /// Who was hurt worst in a crew that is down, and in which fall.
+    pub(crate) fn hurt_worst(&self, crew: u32) -> Option<(u32, u32)> {
+        let mut people = self.people.iter().flatten();
+        people.find_map(|person| (person.crew == crew).then_some((person.id, person.down_in_fall?)))
+    }
+
+    /// The one who was hurt worst dies. The others remember them, and one of those with the
+    /// least to tell is now the one who was hurt worst. Gives the id and the names.
+    pub(crate) fn remove_hurt_worst(&mut self, crew: u32) -> Option<(u32, u32, u32)> {
+        let (id, _) = self.hurt_worst(crew)?;
+        let fall = self.clock.fall;
+        let mut random = Random::for_people(self.seed, u64::from(id) << 32 | u64::from(fall));
+        let most = self.rules.people.as_ref()?.most_moments;
+        let people = self.people.as_mut()?;
+        let index = people.iter().position(|person| person.id == id)?;
+        let dead = people.remove(index);
+        let mut left: Vec<&mut Person> = people
+            .iter_mut()
+            .filter(|person| person.crew == crew)
+            .collect();
+        let least = left.iter().map(|person| person.moments.len()).min()?;
+        let mut likely: Vec<usize> = (0..left.len()).collect();
+        likely.retain(|&index| left[index].moments.len() == least);
+        let next = likely[random.below(likely.len() as u32) as usize];
+        left[next].down_in_fall = Some(fall);
+        let moment = Moment::LostSomeone {
+            fall,
+            given_name: dead.given_name,
+            family_name: dead.family_name,
+        };
+        for person in left {
+            person.remember(moment, most);
+        }
+        Some((id, dead.given_name, dead.family_name))
+    }
+
+    /// Somebody new joins the crew. Gives their id. No name comes back from the dead while
+    /// there are others left.
+    pub(crate) fn add_person(&mut self, crew: u32) -> u32 {
+        let joined = self.deaths().iter().filter(|death| death.replaced).count();
+        let dead: Vec<(u32, u32)> = self
+            .deaths()
+            .iter()
+            .map(|death| (death.given_name, death.family_name))
+            .collect();
+        let fall = self.clock.fall;
+        let (Some(rules), Some(people)) = (&self.rules.people, &mut self.people) else {
+            return 0;
+        };
+        let id = self.crews.len() as u32 * rules.crew_size + joined as u32 + 1;
+        let mut random = Random::for_people(self.seed, u64::from(id));
+        let gone = |index: usize| {
+            let names = dead
+                .iter()
+                .map(move |&(given, family)| [given, family][index]);
+            names.collect::<Vec<u32>>()
+        };
+        let mut person = new_person(&mut random, rules, people, &gone(0), &gone(1));
+        person.id = id;
+        person.crew = crew;
+        person.moments.push(Moment::Joined { fall, crew });
+        people.push(person);
+        id
     }
 
     /// Only a crew that was down has someone who gets up.
@@ -245,10 +359,10 @@ impl Sim {
 
     fn knows_crews_of(&self, moment: Moment) -> bool {
         match moment {
-            Moment::Hit { .. } | Moment::Down { .. } => true,
-            Moment::Carried { crew, .. } | Moment::CarriedOther { crew, .. } => {
-                self.crews.iter().any(|one| one.id == crew)
-            }
+            Moment::Hit { .. } | Moment::Down { .. } | Moment::LostSomeone { .. } => true,
+            Moment::Carried { crew, .. }
+            | Moment::CarriedOther { crew, .. }
+            | Moment::Joined { crew, .. } => self.crews.iter().any(|one| one.id == crew),
         }
     }
 
@@ -274,19 +388,22 @@ impl Sim {
                 return ensure(rules.is_none() && people.is_none(), "people without rules");
             }
         };
-        let size = rules.crew_size as usize;
+        // Everyone who was ever here has a number, and the dead keep theirs.
+        let replaced = self.deaths().iter().filter(|death| death.replaced).count();
+        let everyone = self.crews.len() * rules.crew_size as usize + replaced;
+        let mut ids: Vec<u32> = self.deaths().iter().map(|death| death.person).collect();
+        ids.extend(people.iter().map(|person| person.id));
+        ids.sort_unstable();
         ensure(
-            people.len() == self.crews.len() * size,
+            ids.into_iter().eq(1..=everyone as u32) && people.is_sorted_by_key(|person| person.id),
             "the number of people",
         )?;
         let in_list = |word: u32, length: u32| (1..=length).contains(&word);
         let past = |fall: u32| (1..=self.clock.fall).contains(&fall);
-        for (index, person) in people.iter().enumerate() {
+        for person in people {
             let falls = person.moments.iter().map(|moment| moment.fall());
             ensure(
-                person.id as usize == index + 1
-                    && person.crew == self.crews[index / size].id
-                    && in_list(person.given_name, rules.given_names)
+                in_list(person.given_name, rules.given_names)
                     && in_list(person.family_name, rules.family_names)
                     && in_list(person.job, rules.jobs)
                     && in_list(person.reason, rules.reasons)
@@ -302,9 +419,19 @@ impl Sim {
                 "a person",
             )?;
         }
-        for (crew, people) in self.crews.iter().zip(people.chunks(size)) {
-            let down = people
+        for crew in &self.crews {
+            let missing = self
+                .deaths()
                 .iter()
+                .filter(|death| death.crew == crew.id && !death.replaced)
+                .count();
+            let size = self.people_in(crew.id);
+            ensure(
+                size > 0 && size + missing == rules.crew_size as usize,
+                "how many are in a crew",
+            )?;
+            let theirs = people.iter().filter(|person| person.crew == crew.id);
+            let down = theirs
                 .filter(|person| person.down_in_fall.is_some())
                 .count();
             ensure(
@@ -370,5 +497,15 @@ mod tests {
         // Late news goes where it belongs.
         let carried = CarriedOther { fall: 1, crew: 2 };
         assert_eq!(after(&[hit(2)], carried), [carried, hit(2)]);
+        let joined = |fall| Moment::Joined { fall, crew: 1 };
+        assert_eq!(after(&[joined(1), down(2)], hit(3)), [joined(1), hit(3)]);
+        assert_eq!(
+            after(&[joined(1), joined(2)], down(3)),
+            [joined(1), joined(2)]
+        );
+        assert_eq!(
+            after(&[joined(1), joined(2)], joined(3)),
+            [joined(2), joined(3)]
+        );
     }
 }

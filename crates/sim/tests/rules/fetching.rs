@@ -126,6 +126,53 @@ fn a_crew_is_walked_to_then_carried_home_at_half_speed() {
 }
 
 #[test]
+fn a_carrier_is_faster_on_a_road_but_still_slower_than_others() {
+    let mut sim = one_down_with(false, USUAL, |rules| {
+        rules.crews.walk_around = true;
+        rules.roads = Some(RoadRules {
+            metal_per_tile: 1,
+            speed_percent: 200,
+            cut_radius_per_size: 128,
+            repair_metal_per_tile: 1,
+        });
+    });
+    let snapshot = sim.snapshot();
+    let (pad, pile) = (snapshot.pad, snapshot.piles[0].id);
+    give(&mut sim, Order::Gather { crew: 3, pile });
+    run(&mut sim, 500);
+    // From ten tiles away to the edge of the pad.
+    let laid = give(&mut sim, roads::lay(pad.x + 2560, pad.y, pad.x, pad.y));
+    assert!(matches!(
+        laid[..],
+        [EventKind::Roads(RoadEvent::RoadLaid { .. })]
+    ));
+    give(&mut sim, fetch(2, 1));
+    while sim.snapshot().crews[1].task != TaskKind::Carry {
+        run(&mut sim, 1);
+    }
+
+    let mut paces = Vec::new();
+    let mut before = sim.snapshot().crews[1].clone();
+    let way = before.route.clone();
+    assert!(way.len() > 1, "{way:?}");
+    loop {
+        run(&mut sim, 10);
+        let now = sim.snapshot().crews[1].clone();
+        if now.task != TaskKind::Carry {
+            break;
+        }
+        let ahead: Vec<_> = way.iter().filter(|at| at.x < now.x).copied().collect();
+        assert_eq!(now.route, ahead, "at {}", now.x);
+        paces.push(before.x - now.x);
+        before = now;
+    }
+    // Half of its speed on open ground, and twice that on the road.
+    assert_eq!(paces[..3], [SPEED / 2; 3]);
+    assert_eq!(paces.iter().max(), Some(&SPEED));
+    assert!(paces.iter().filter(|&&pace| pace == SPEED).count() >= 3);
+}
+
+#[test]
 fn only_a_crew_that_was_home_before_calm_is_cheaper_to_treat() {
     // Leaves at once, or so late that it is home some time after calm began.
     for (wait, cost) in [(0, CHEAPER), (500, USUAL)] {

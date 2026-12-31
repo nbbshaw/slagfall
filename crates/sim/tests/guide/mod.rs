@@ -36,6 +36,10 @@ pub struct Guide {
     pub hive: String,
     /// The same for trucks.
     pub trucks: String,
+    /// The same for charges.
+    pub charges: String,
+    /// One memorial, which the snapshot has only while loss is on.
+    pub memorial: String,
     /// The same for waves, once an enemy is on its way.
     pub waves: String,
 }
@@ -109,6 +113,12 @@ pub fn guide() -> Guide {
                 {
                     guide.site = to_text(&site);
                 }
+                let mut memorials = sim.snapshot().memorials.into_iter().flatten();
+                if guide.memorial.is_empty()
+                    && let Some(memorial) = memorials.next()
+                {
+                    guide.memorial = to_text(&memorial);
+                }
                 let mut people = sim.snapshot().people.into_iter().flatten();
                 if guide.person.is_empty()
                     && let Some(person) = people.find(|person| !person.moments.is_empty())
@@ -160,6 +170,12 @@ pub fn guide() -> Guide {
                     && guide.trucks.is_empty()
                 {
                     guide.trucks = to_text(&trucks);
+                }
+                if let Some(charges) = sim.snapshot().charges
+                    && !charges.crews.is_empty()
+                    && guide.charges.is_empty()
+                {
+                    guide.charges = to_text(&charges);
                 }
             })
             .unwrap();

@@ -196,7 +196,7 @@ func choose_kind(kind: String) -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if not _is_order_key(event, _button):
+	if not is_order_key(event, _button):
 		return
 	if event.is_action_pressed(&"cancel") and _choosing:
 		_choosing = false
@@ -313,7 +313,10 @@ func _is_in_danger(building: Dictionary) -> bool:
 			return false
 	var half := Vector2(building.width, building.depth) * Ground.UNITS_PER_TILE / 2.0
 	return _snapshot.zones.any(func(zone: Dictionary) -> bool:
-		var centre := Vector2(zone.x, zone.y)
+		var centre := FallForecast.nearest(zone, middle)
+		for closer in 4:
+			# In a gale, the nearest place to the building's middle may not be the nearest to its walls.
+			centre = FallForecast.nearest(zone, centre.clamp(middle - half, middle + half))
 		return centre.distance_to(centre.clamp(middle - half, middle + half)) <= zone.radius + zone.blast_radius)
 
 

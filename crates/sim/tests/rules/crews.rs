@@ -408,6 +408,28 @@ fn the_player_decides_whether_crews_shelter_by_themselves() {
 }
 
 #[test]
+fn a_crew_already_on_its_way_to_shelter_goes_on_when_the_player_turns_it_off() {
+    let mut rules = rules();
+    rules.crews.shelter_after_work = true;
+    rules.salvage.old_pile_metal = 1;
+    let mut sim = sim_with(1, rules);
+    run(&mut sim, WARNING_AT);
+    give(&mut sim, Order::Gather { crew: 1, pile: 1 });
+    let seeks = |event: &Event| matches!(event.kind, EventKind::CrewSeeksShelter { .. });
+    while !sim.advance().iter().any(seeks) {
+        assert!(sim.outcome().is_none());
+    }
+    let walks = sim.snapshot().crews;
+    give(&mut sim, Order::SetShelterAlone { on: false });
+    assert_eq!(sim.snapshot().crews, walks);
+    while sim.snapshot().crews[0].x != sim.snapshot().pad.x {
+        assert_eq!(sim.snapshot().crews[0].task, TaskKind::Shelter);
+        sim.advance();
+        assert!(sim.outcome().is_none());
+    }
+}
+
+#[test]
 fn a_crew_still_walking_to_shelter_can_be_hurt() {
     let mut rules = rules_where_slag_hits_everything();
     rules.shields.start.clear();

@@ -1,0 +1,53 @@
+{
+  "file": "enemy_wrecked_2.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "model_licence": "Stability AI Community License",
+  "lead_in_removed_seconds": 0.003,
+  "layers": [
+    {
+      "take": "enemy_wrecked_s8_6",
+      "seconds": [
+        1.58,
+        3
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": 0,
+      "speed": 0.9,
+      "filters": "lowpass=f=7000",
+      "description": "TrackType: SFX, An old machine breaks and collapses into a heap of scrap metal, realistic movie sound effect, clean, high quality",
+      "seed": 45246,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 5
+      }
+    },
+    {
+      "take": "enemy_wrecked_s8_3",
+      "seconds": [
+        3.14,
+        5
+      ],
+      "starts_at": 0.75,
+      "gain_db_from_equal_peaks": -3,
+      "speed": 1,
+      "filters": "lowpass=f=6000",
+      "description": "TrackType: SFX, An old machine breaks and collapses into a heap of scrap metal, realistic movie sound effect, clean, high quality",
+      "seed": 45243,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 5
+      }
+    }
+  ]
+}

@@ -3,13 +3,15 @@ use super::trucks::{build, take, with_trucks};
 use super::*;
 use slagfall_planet::{Planet, PlanetSize, RegionKind};
 use slagfall_sim::{
-    BeaconEvent, BeaconOrder, ColdRules, DustRules, FogRules, Land, PileView, RegionWeather,
-    WeatherEffect, WeatherEvent, WeatherKind, WeatherRules, WeatherView, ZoneView,
+    BeaconEvent, BeaconOrder, ColdRules, Compass, DustRules, FogRules, GaleRules, Land, PileView,
+    RegionWeather, ScoutingEvent, WeatherEffect, WeatherEvent, WeatherKind, WeatherRules,
+    WeatherView, ZoneView,
 };
 
 const FOG: WeatherKind = WeatherKind::AcidFog;
 const COLD: WeatherKind = WeatherKind::ColdSnap;
-const DUST: WeatherKind = WeatherKind::DustStorm;
+pub(super) const DUST: WeatherKind = WeatherKind::DustStorm;
+const GALE: WeatherKind = WeatherKind::Gale;
 
 /// Fog in falls 3 and 6. Slag does no harm, so whatever a crew loses, it loses to the fog.
 pub fn rules_with_fog() -> Rules {
@@ -35,6 +37,7 @@ pub fn rules_with_fog() -> Rules {
         dust_storm: DustRules {
             cooling_percent: 150,
         },
+        gale: GaleRules { most_drift: 1_536 },
     });
     rules
 }
@@ -630,6 +633,7 @@ fn kinds_on(region: &Region, regions: &RegionWeather) -> Vec<WeatherKind> {
             WeatherEffect::AcidFog { .. } => FOG,
             WeatherEffect::ColdSnap { .. } => COLD,
             WeatherEffect::DustStorm { .. } => DUST,
+            WeatherEffect::Gale { .. } => GALE,
         });
         if kind.is_some_and(|kind| !found.contains(&kind)) {
             found.extend(kind);
@@ -700,8 +704,8 @@ fn the_shipped_weather_is_what_the_design_says() {
     let weather: WeatherRules = serde_json::from_str(&text).unwrap();
     let designed = RegionWeather {
         flat: vec![FOG],
-        glass_desert: vec![DUST],
-        slag_sea: vec![FOG],
+        glass_desert: vec![DUST, GALE],
+        slag_sea: vec![FOG, GALE],
         fungus_forest: vec![FOG],
         polar_ice: vec![COLD],
         canyon: vec![FOG, DUST],
@@ -763,7 +767,7 @@ fn the_guide_shows_the_weather_of_each_kind() {
         .unwrap()
         .cold_snap
         .gathered_times_faster = 2;
-    for rules in [rules_with_fog(), cold, rules_with_dust()] {
+    for rules in [rules_with_fog(), cold, rules_with_dust(), rules_with_gale()] {
         let mut sim = sim_with(1, rules);
         run(&mut sim, CYCLE);
         let text = serde_json::to_string(&sim.snapshot().weather).unwrap();
@@ -975,5 +979,271 @@ fn a_dust_storm_outside_its_limits_is_refused() {
         rules.weather.as_mut().unwrap().dust_storm = DustRules { cooling_percent };
         let sim = Sim::new(1, rules, Region::flat());
         assert_eq!(sim.is_ok(), fine, "{cooling_percent}");
+    }
+}
+
+/// A gale in falls 3 and 6. No shields, so that all slag lands.
+fn rules_with_gale() -> Rules {
+    let mut rules = rules_with_dust();
+    rules.weather.as_mut().unwrap().regions.flat = vec![GALE];
+    rules
+}
+
+/// Which way each word goes, east and south.
+fn way(blows_to: Compass) -> (i32, i32) {
+    match blows_to {
+        Compass::North => (0, -1),
+        Compass::NorthEast => (1, -1),
+        Compass::East => (1, 0),
+        Compass::SouthEast => (1, 1),
+        Compass::South => (0, 1),
+        Compass::SouthWest => (-1, 1),
+        Compass::West => (-1, 0),
+        Compass::NorthWest => (-1, -1),
+    }
+}
+
+fn gale_told(sim: &Sim) -> (Compass, i32) {
+    match sim.snapshot().weather.unwrap().effect {
+        WeatherEffect::Gale {
+            blows_to,
+            most_drift,
+        } => (blows_to, most_drift),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_gale_carries_all_slag_the_same_way_and_as_far() {
+    let gale = rules_with_gale();
+    let mut still = gale.clone();
+    still.weather = None;
+    let (mut directions, mut drifts) = (Vec::new(), Vec::new());
+    for seed in 0..60 {
+        let mut sim = sim_with(seed, gale.clone());
+        run(&mut sim, CYCLE);
+        // Told a whole fall ahead, so that shields can be put on the right side.
+        let (blows_to, most) = gale_told(&sim);
+        run(&mut sim, CYCLE + WARNING_AT);
+        assert_eq!(gale_told(&sim), (blows_to, most), "seed {seed}");
+        let zones = sim.snapshot().zones;
+        let (east, south) = way(blows_to);
+        let before = landings(still.clone(), seed, 3);
+        let after = landings(gale.clone(), seed, 3);
+        assert_eq!(before.len(), after.len());
+        let mut furthest = 0;
+        for ((id, x, y, size), (same, to_x, to_y, to_size)) in before.into_iter().zip(after) {
+            assert_eq!((id, size), (same, to_size), "seed {seed}");
+            let zone = zones.iter().find(|zone| zone.zone == id).unwrap();
+            let along = (to_x - x).abs().max((to_y - y).abs());
+            assert_eq!((to_x - x, to_y - y), (east * along, south * along));
+            // The strip that was told holds it, and is as long as the wind can ever carry slag.
+            let end = zone.drifts_to.unwrap();
+            let room = (end.x - zone.x).abs().max((end.y - zone.y).abs());
+            assert_eq!(
+                (end.x - zone.x, end.y - zone.y),
+                (east * room, south * room)
+            );
+            assert!(along <= room, "seed {seed}");
+            let full = if east * south == 0 {
+                most
+            } else {
+                most * 181 / 256
+            };
+            let edges = [end.x, end.y].map(|at| at.min(MAP_SIZE - 1 - at));
+            assert!(
+                room == full || edges.contains(&zone.radius),
+                "seed {seed}: {room} gives the distance away"
+            );
+            drifts.push((seed, along, room));
+            furthest = furthest.max(along);
+        }
+        // Less only at the edge of the map, where there is no more room.
+        for &(_, along, room) in drifts.iter().filter(|drift| drift.0 == seed) {
+            assert!(along == furthest || along == room, "seed {seed}");
+        }
+        if !directions.contains(&blows_to) {
+            directions.push(blows_to);
+        }
+    }
+    assert_eq!(directions.len(), 8, "every direction comes up");
+    assert!(drifts.iter().any(|&(_, along, _)| along > 1_200));
+    assert!(drifts.iter().any(|&(_, along, _)| along < 300));
+}
+
+#[test]
+fn only_the_fall_with_the_gale_drifts() {
+    let mut sim = sim_with(1, rules_with_gale());
+    let mut drifting = |steps| {
+        run(&mut sim, steps);
+        let zones = sim.snapshot().zones;
+        assert!(!zones.is_empty());
+        zones.iter().all(|zone| zone.drifts_to.is_some())
+    };
+    assert!(!drifting(CYCLE + WARNING_AT));
+    assert!(drifting(CYCLE));
+    assert!(!drifting(CYCLE));
+}
+
+/// The design lead's rule: nothing is hit without having been shown in danger first.
+#[test]
+fn a_gale_also_carries_what_a_beacon_gathered() {
+    let mut rules = rules_with_gale();
+    rules.beacon = super::beacon::rules_with_beacon().beacon;
+    // Close to every crew, so that it can pay.
+    rules.salvage.old_piles = 100;
+    rules.falls.blast_radius_per_size = super::rules().falls.blast_radius_per_size;
+    rules.pad.damage_per_size = 1;
+    let (mut moved, mut pad_in_danger_only_downwind) = (0, 0);
+    for seed in 0..40 {
+        let mut sim = super::beacon::warned(seed, rules.clone());
+        run(&mut sim, 2 * CYCLE);
+        let (blows_to, most) = gale_told(&sim);
+        let (east, south) = way(blows_to);
+        let zone = sim.snapshot().zones[0].clone();
+        let place = Order::Beacon(BeaconOrder::PlaceBeacon {
+            x: zone.x,
+            y: zone.y,
+        });
+        let spot = sim.beacon_spot(zone.x, zone.y).unwrap();
+        assert!(spot.call.drifts_to.is_some());
+        let placed = give(&mut sim, place);
+        assert!(matches!(placed[..], [EventKind::Beacon(_)]), "{placed:?}");
+        // The warning is for the whole strip: it can come from a beacon too far away to hurt the
+        // pad by itself.
+        let pad = sim.snapshot().pad;
+        for zone in sim.snapshot().zones {
+            let call = sim.beacon_spot(zone.x, zone.y).unwrap().call;
+            let near = i64::from(call.largest_blast_radius + pad.radius);
+            let away = i64::from(zone.x - pad.x).pow(2) + i64::from(zone.y - pad.y).pow(2);
+            pad_in_danger_only_downwind += u32::from(call.would_hurt_pad && away > near.pow(2));
+        }
+        let mut called = None;
+        for event in run(&mut sim, CYCLE - WARNING_AT) {
+            match event.kind {
+                EventKind::Beacon(BeaconEvent::BeaconAnswered { zone, .. }) => called = Some(zone),
+                EventKind::SlagLanded { zone: id, x, y, .. } if Some(id) == called => {
+                    let along = (x - zone.x).abs().max((y - zone.y).abs());
+                    assert_eq!((x - zone.x, y - zone.y), (east * along, south * along));
+                    assert!(along <= most);
+                    moved += u32::from(along > 0);
+                }
+                EventKind::PadDamaged { zone: id, .. } if Some(id) == called => {
+                    assert!(
+                        spot.call.would_hurt_pad,
+                        "seed {seed}: harm without a warning"
+                    );
+                }
+                _ => {}
+            }
+        }
+    }
+    assert!(
+        moved > 0 && pad_in_danger_only_downwind > 0,
+        "{moved}, {pad_in_danger_only_downwind}"
+    );
+}
+
+/// Everything that a hidden zone could harm anywhere along its strip shows it.
+/// Slag that hurts, short sight and a strong wind, with crews on their way to anywhere.
+#[test]
+fn hidden_slag_in_a_gale_never_harms_or_comes_into_view_without_a_warning() {
+    let mut rules = rules_with_gale();
+    let shipped = super::rules();
+    rules.crews.damage_per_size = shipped.crews.damage_per_size;
+    rules.falls.blast_radius_per_size = 512;
+    rules.falls.near_pad_percent = 0;
+    rules.weather.as_mut().unwrap().gale.most_drift = 2_048;
+    rules.scouting = super::scouting::hiding_rules().scouting;
+    let scouting = rules.scouting.as_mut().unwrap();
+    scouting.pad_sight = 2;
+    scouting.crew_sight = CrewSight {
+        glass_desert: 1,
+        slag_sea: 1,
+        fungus_forest: 1,
+        polar_ice: 1,
+        canyon: 1,
+        megastructure: 1,
+        caves: 1,
+    };
+    let (mut unseen, mut hurt) = (0, 0);
+    for seed in 0..150 {
+        let mut sim = sim_with(seed, rules.clone());
+        // Crews roam all the while, so they have also seen ground that they are far from now.
+        for walk in 0..8 {
+            for crew in 1..=3 {
+                let at = |factor| ((seed as u32 * 24 + walk * 3 + crew) * factor % 16_000) as i32;
+                give(&mut sim, move_crew(crew, 200 + at(7_919), 200 + at(5_227)));
+            }
+            run(&mut sim, (2 * CYCLE + WARNING_AT - 1) / 8);
+        }
+        let ready = 2 * CYCLE + WARNING_AT - 1 - sim.step();
+        run(&mut sim, ready);
+        let mut shown = Vec::new();
+        let mut landed = Vec::new();
+        for _ in 0..CYCLE - WARNING_AT {
+            for event in sim.advance() {
+                match event.kind {
+                    EventKind::ZoneForecast(zone) => shown.push(zone.zone),
+                    EventKind::PadDamaged { zone, .. } => {
+                        assert!(shown.contains(&zone), "seed {seed}: harm without a warning");
+                    }
+                    EventKind::SlagLanded { zone, pile, .. } => {
+                        assert!(shown.contains(&zone), "seed {seed}");
+                        landed.push(pile);
+                    }
+                    EventKind::CrewHurt { zone, .. } => {
+                        assert!(shown.contains(&zone), "seed {seed}: harm without a warning");
+                        hurt += 1;
+                    }
+                    EventKind::Scouting(ScoutingEvent::SlagLandedUnseen { .. }) => {
+                        unseen += 1;
+                    }
+                    _ => {}
+                }
+            }
+            // Slag that has only just landed. What lay there unseen for longer may be found.
+            let piles = sim.snapshot().piles;
+            let mut fresh = piles.iter().filter(|pile| pile.heat_percent == 100);
+            assert!(
+                fresh.all(|pile| landed.contains(&pile.id)),
+                "seed {seed}: slag came into view without a warning"
+            );
+        }
+    }
+    assert!(unseen > 100 && hurt > 20, "{unseen}, {hurt}");
+}
+
+#[test]
+fn a_run_can_be_saved_in_and_after_a_gale() {
+    let mut rules = rules_with_gale();
+    rules.beacon = super::beacon::rules_with_beacon().beacon;
+    // Close to every crew, so that it can pay.
+    rules.salvage.old_piles = 100;
+    let mut sim = super::beacon::warned(1, rules);
+    run(&mut sim, 2 * CYCLE);
+    let zone = sim.snapshot().zones[0].clone();
+    let place = BeaconOrder::PlaceBeacon {
+        x: zone.x,
+        y: zone.y,
+    };
+    let placed = give(&mut sim, Order::Beacon(place));
+    assert!(matches!(placed[..], [EventKind::Beacon(_)]), "{placed:?}");
+    for _ in 0..CYCLE {
+        sim.advance();
+        let (loaded, _) = Sim::load(&sim.save("test", Land::Flat))
+            .unwrap_or_else(|why| panic!("step {}: {why}", sim.step()));
+        assert_eq!(loaded.checksum(), sim.checksum());
+        assert_eq!(loaded.snapshot(), sim.snapshot());
+    }
+}
+
+#[test]
+fn a_gale_outside_its_limits_is_refused() {
+    for (most_drift, fine) in [(1, true), (2_048, true), (0, false), (2_049, false)] {
+        let mut rules = rules_with_gale();
+        rules.weather.as_mut().unwrap().gale = GaleRules { most_drift };
+        let sim = Sim::new(1, rules, Region::flat());
+        assert_eq!(sim.is_ok(), fine, "{most_drift}");
     }
 }
