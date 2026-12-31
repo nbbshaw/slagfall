@@ -208,7 +208,7 @@ fn a_content_file_can_switch_its_feature_off() {
             _ => content(name),
         })
     };
-    assert_eq!(with("true").unwrap(), shipped_rules());
+    assert_eq!(with("true").unwrap(), fall_loop_rules());
     // The game cannot do without a pad, so leaving it out is an error.
     let error = with("false").unwrap_err();
     assert!(

@@ -382,7 +382,7 @@ fn power_rules_that_cannot_work_are_refused() {
 fn a_generator_cannot_have_the_name_of_a_drill_or_workshop() {
     for taken in ["sulphur_drill", "powder_workshop"] {
         let rules = Rules::from_files(|name| {
-            let text = crate::shipped::content(name);
+            let text = crate::fall_loop::content(name);
             match name {
                 "buildings" | "chains" => text.replace("\"on\": false", "\"on\": true"),
                 "power" => text
@@ -401,7 +401,7 @@ fn a_generator_cannot_have_the_name_of_a_drill_or_workshop() {
 #[test]
 fn the_shipped_power_can_be_switched_on() {
     let rules = Rules::from_files(|name| {
-        let text = crate::shipped::content(name);
+        let text = crate::fall_loop::content(name);
         match name {
             "buildings" | "chains" | "power" => text.replace("\"on\": false", "\"on\": true"),
             _ => text,

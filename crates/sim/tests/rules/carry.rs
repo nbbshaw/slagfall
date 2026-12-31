@@ -1,7 +1,7 @@
 use super::trucks::{build, leave, take, with_trucks};
 use super::*;
+use crate::fall_loop::content;
 use crate::roads::{PAD, lay};
-use crate::shipped::content;
 use slagfall_sim::{CarryEvent, CarryRules, Land, Snapshot};
 
 fn carrying() -> Rules {

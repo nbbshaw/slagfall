@@ -5,7 +5,7 @@ use super::chains::{
 };
 use super::shapes::shipped_with;
 use super::*;
-use crate::shipped::content;
+use crate::fall_loop::content;
 
 const FALL_STEPS: u32 = 300;
 /// So far off that a slow belt to the pad takes longer than a short fall.

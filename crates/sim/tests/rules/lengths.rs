@@ -211,7 +211,7 @@ fn the_audit_comes_earlier_on_a_map_that_would_end_too_soon_for_it() {
 #[test]
 fn the_wave_of_the_last_stand_comes_with_the_last_fall_of_each_map() {
     let mut rules = rules_with_lengths();
-    let waves = crate::shipped::content("waves").replacen("\"on\": false,", "", 1);
+    let waves = crate::fall_loop::content("waves").replacen("\"on\": false,", "", 1);
     rules.waves = Some(serde_json::from_str(&waves).unwrap());
     rules.pad.health = 10_000;
     for (seed, falls) in one_of_each(&rules) {
