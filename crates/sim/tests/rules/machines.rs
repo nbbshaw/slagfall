@@ -11,7 +11,7 @@ const FACTORY: (u32, i32, i32) = (7, 2432, 7296);
 
 const START: [(u32, (u32, i32, i32)); 3] = [(1, DEPOT), (2, GUARD_POST), (3, FACTORY)];
 
-fn machine_rules() -> MachineRules {
+pub(super) fn machine_rules() -> MachineRules {
     let small_site = SiteRules {
         health: 100,
         damage_per_size: 100,

@@ -46,12 +46,7 @@ fn bad_content_is_named_in_the_error() {
             "{\"blast_damage_per_size\": 0,",
             "blast_damage_per_size",
         ),
-        (
-            "beacon",
-            "false,\n  \"metal_cost\": 40",
-            "true, \"metal_cost\": 0",
-            "metal_cost",
-        ),
+        ("beacon", "_cost\": 40", "_cost\": 0", "metal_cost"),
         (
             "walls",
             "false,\n  \"health\": 60",

@@ -713,3 +713,50 @@ fn each_calm_and_each_salvage_needs_its_own_second_order() {
         assert_eq!(now.sides[0].health, now.most_without_trap, "from {from}");
     }
 }
+
+/// Slag hits a site only with the piece itself, which a trap makes no larger.
+#[test]
+fn a_trapped_blast_hits_a_machine_site_at_its_real_size() {
+    let mut rules = walled();
+    rules.pad.health = 10_000;
+    rules.crews.speed_per_second = MAP_SIZE;
+    rules.shields.start.clear();
+    rules.falls.near_pad_percent = 100;
+    let numbers = rules.walls.as_mut().unwrap();
+    (numbers.distance, numbers.health_per_metal) = (MAP_SIZE / 4, 60);
+    let small_site = SiteRules {
+        health: 100,
+        damage_per_size: 1,
+        metal: 40,
+        rare_metal: 0,
+    };
+    rules.machines = Some(MachineRules {
+        hit_radius: MAP_SIZE,
+        factory: small_site.clone(),
+        small_site,
+        ..super::machines::machine_rules()
+    });
+    let mut sim = with_metal(rules);
+    for side in [0, 0, 4, 4] {
+        give(&mut sim, raise(1, side));
+        run(&mut sim, 30);
+    }
+    let left = SALVAGE_AT - sim.step();
+    let mut trapped = BTreeMap::new();
+    let mut hits = 0;
+    for kind in kinds(run(&mut sim, left)) {
+        match kind {
+            EventKind::Walls(WallEvent::BlastTrapped { zone, size, .. }) => {
+                trapped.insert(zone, size);
+            }
+            EventKind::Machines(MachineEvent::SiteDamaged {
+                zone, size, damage, ..
+            }) => {
+                assert_eq!((size, damage), (trapped[&zone], trapped[&zone]));
+                hits += 1;
+            }
+            _ => {}
+        }
+    }
+    assert!(hits > 0);
+}
