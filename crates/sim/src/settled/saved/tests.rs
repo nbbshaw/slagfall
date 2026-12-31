@@ -126,6 +126,13 @@ fn states_that_make_no_sense_are_refused() {
     let step = falling.step();
     let zone = good["settled"]["state"]["landings"][0].clone();
     let many = vec![zone; 1000];
+    let landings = |change: &dyn Fn(&mut Vec<Value>)| {
+        let mut landings = good["settled"]["state"]["landings"].clone();
+        change(landings.as_array_mut().unwrap());
+        landings
+    };
+    let backwards = landings(&|all| all.reverse());
+    let past = landings(&|all| all[0]["lands_on_step"] = json!(step));
     for (field, value, why) in [
         ("step", json!(step - 1), "the time of the flows"),
         ("last_fall", json!(0), "the fall it was settled after"),
@@ -135,6 +142,8 @@ fn states_that_make_no_sense_are_refused() {
         ("fall_starts", json!(u32::MAX), "the time of a fall"),
         ("fall_ends", json!(step), "the time of a fall"),
         ("landings", json!(many), "a landing zone"),
+        ("landings", backwards, "a landing zone"),
+        ("landings", past, "a landing zone"),
         ("metal", json!(11), "the mending"),
         ("next_mending", json!(step), "the mending"),
         ("next_mending", json!(u32::MAX), "the mending"),
@@ -152,7 +161,7 @@ type Edit = fn(&mut Value);
 #[test]
 fn chains_that_make_no_sense_are_refused() {
     let good = body(&settled());
-    let edits: [(&str, Edit); 7] = [
+    let edits: [(&str, Edit); 11] = [
         ("what is left in the ground", |chains| {
             chains["left"].as_array_mut().unwrap().clear();
         }),
@@ -167,6 +176,26 @@ fn chains_that_make_no_sense_are_refused() {
         }),
         ("a belt", |chains| {
             chains["belts"][0]["ready_on_step"] = json!(u32::MAX);
+        }),
+        // Its flow says otherwise.
+        ("a belt", |chains| {
+            chains["belts"][0]["line"]["cuts"] = json!([1]);
+        }),
+        ("a belt", |chains| {
+            chains["belts"][0]["to"] = Value::Null;
+        }),
+        ("a belt", |chains| {
+            chains["belts"][1]["from"] = chains["belts"][0]["from"].clone();
+        }),
+        ("what the pad keeps", |chains| {
+            // Then nothing may flow into it either.
+            chains["flows"]["sites"][0]["stopped"] = json!(true);
+            for belt in chains["flows"]["belts"].as_array_mut().unwrap() {
+                belt["now"] = json!(0);
+            }
+            for site in &mut chains["flows"]["sites"].as_array_mut().unwrap()[1..] {
+                site["work"]["now"] = json!(0);
+            }
         }),
         ("the number of belts", |chains| {
             chains["last_belt"] = json!(u32::MAX);
@@ -205,6 +234,10 @@ fn other_versions_and_other_saves_are_told_apart_from_damage() {
     let mut without = good.clone();
     without.as_object_mut().unwrap().remove("settled");
     assert!(matches!(load(&without), Err(LoadError::Damaged(_))));
+
+    let mut junk = good.clone();
+    junk["pad"]["state"] = json!(5);
+    assert!(matches!(load(&junk), Err(LoadError::Damaged(_))));
 
     let text = region.save("test", Land::Flat);
     assert!(matches!(Sim::load(&text), Err(LoadError::Damaged(_))));

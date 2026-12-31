@@ -99,6 +99,12 @@ impl Settled {
                 rules.insert(name.to_owned(), these);
                 if name == "settled" {
                     state = its_state;
+                } else {
+                    ensure(
+                        its_state.is_null(),
+                        "the state of a feature that has none here",
+                    )
+                    .map_err(LoadError::Damaged)?;
                 }
             }
         }
@@ -160,14 +166,14 @@ impl Settled {
         ensure(fall_fits, "the time of a fall")?;
         // While one fall is coming down, the next may be known already.
         let zones = falls.zones_in(self.last_fall) as usize;
-        let most = if self.fall_starts.is_some() {
-            2 * zones
-        } else {
-            zones
-        };
+        let next_starts = self.fall_starts.unwrap_or(u32::MAX);
+        let coming = (self.landings.iter())
+            .filter(|zone| zone.lands_on_step > next_starts)
+            .count();
         let sizes = 1..=falls.largest_size;
         ensure(
-            self.landings.len() <= most
+            coming <= zones
+                && self.landings.len() - coming <= zones
                 && self.landings.is_sorted_by_key(|zone| zone.lands_on_step)
                 && self.landings.iter().all(|zone| {
                     is_on_map(zone.centre)
@@ -180,12 +186,11 @@ impl Settled {
             "a landing zone",
         )?;
 
-        // A fall pays for this many repairs at most, and they come one after another.
+        // They come one after another. Each costs metal, or is free and then mends a whole belt.
+        let repairs = rules.metal_a_fall + self.chains.count_belts();
         let wait = rules.seconds_between_belts * STEPS_PER_SECOND;
-        let last = LAST_START
-            + fall_steps
-            + rules.mending_waits_seconds * STEPS_PER_SECOND
-            + rules.metal_a_fall * wait;
+        let first = LAST_START + fall_steps + rules.mending_waits_seconds * STEPS_PER_SECOND;
+        let last = first.saturating_add(repairs.saturating_mul(wait));
         ensure(
             self.metal <= rules.metal_a_fall
                 && self

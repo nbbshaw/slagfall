@@ -18,10 +18,29 @@ fn with_header(body: &str, build: &str) -> String {
     super::with_header(FORMAT, body, build)
 }
 
+/// The version of each file of rules is the one that the save of a run gives its section.
 #[test]
-fn every_file_of_rules_has_a_version() {
+fn every_file_of_rules_has_the_version_of_its_section() {
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../game/data");
+    let rules = Rules::from_files(|name| {
+        let text = std::fs::read_to_string(format!("{folder}/{name}.json")).unwrap();
+        let mut file: Value = serde_json::from_str(&text).unwrap();
+        if let Some(on) = file.get_mut("on") {
+            *on = true.into();
+        }
+        if name == "crews" {
+            // Roads need it.
+            file["walk_around"] = true.into();
+        }
+        file.to_string()
+    });
+    let sim = Sim::new(1, rules.unwrap(), Region::flat()).unwrap();
+    let save = body(&sim);
     for name in Rules::FILES {
-        assert!(super::version_of(name) > 0, "{name}");
+        // The one feature that is not called like its file.
+        let section = if name == "phases" { "clock" } else { name };
+        let version = &save[section]["version"];
+        assert_eq!(*version, Value::from(super::version_of(name)), "{name}");
     }
 }
 

@@ -1,6 +1,8 @@
 use slagfall_sim::{FallRefused, Land, Settled, SettledEvent, SettledEventKind};
 
-use super::chains::{DRILL, chain_events, chain_rules, lay, place, rich, run_to, whole_line_on};
+use super::chains::{
+    DRILL, chain_events, chain_rules, lay, place, rich, rich_on, run_to, whole_line_on,
+};
 use super::*;
 use crate::shipped::content;
 
@@ -215,14 +217,15 @@ fn a_shield_that_was_down_is_repaired_on_settling() {
     assert!(covered + 5 < open, "{covered} of {open}");
 }
 
-#[test]
-fn a_half_mended_belt_carries_nothing() {
+/// A region where belt 2, the one that ends at the pad, has two cuts or more, while belt 1 is
+/// whole and keeps bringing the workshop what it needs.
+fn cut_only_near_the_pad(seed: u64) -> Option<Settled> {
     let mut rules = settling_rules();
     // Pays for one cut.
     rules.settled.as_mut().unwrap().metal_a_fall = 3;
     rules.shields.start.clear();
     // Far from the pad, so that belt 2 is long enough for two cuts.
-    let mut sim = rich(rules);
+    let mut sim = rich_on(seed, rules);
     for order in [
         place("sulphur_drill", DRILL),
         place("powder_workshop", FAR_SHOP),
@@ -235,25 +238,58 @@ fn a_half_mended_belt_carries_nothing() {
         sim.advance();
     }
     let mut region = sim.settle().unwrap();
-    let mut fall = 2;
     let mut cuts = 0;
-    // Fall after fall, too fast for any mending. Belt 2 is the one that ends at the pad.
-    while cuts < 2 {
-        assert!(fall < 200, "{cuts} cuts");
+    // Fall after fall, too fast for any mending.
+    for fall in 2..20 {
         let begins = region.step() + 1;
         region.expect_fall(fall, begins).unwrap();
         for event in region.advance_to(begins + FALL_STEPS) {
             let is_last = matches!(event.kind, SettledEventKind::BeltCut { belt: 2, .. });
             cuts += u32::from(is_last);
         }
-        fall += 1;
+        if region.cut_belts().contains(&1) {
+            return None;
+        }
+        if cuts > 1 {
+            return Some(region);
+        }
     }
-    let is_half = |event: &SettledEvent| matches!(event.kind, SettledEventKind::BeltMended { belt: 2, cuts, .. } if cuts > 0);
-    let events = region.advance_to(region.step() + 400);
-    assert!(events.iter().any(is_half), "{events:?}");
+    None
+}
+
+#[test]
+fn a_half_mended_belt_carries_nothing() {
+    let mut region = (1..200).find_map(cut_only_near_the_pad).unwrap();
+    // The cuts of belt 2 that are left after a mending, and the step of it.
+    let mended = |events: Vec<SettledEvent>| {
+        events.into_iter().find_map(|event| match event.kind {
+            SettledEventKind::BeltMended { belt: 2, cuts, .. } => Some((event.step, cuts)),
+            _ => None,
+        })
+    };
+    let (_, cuts) = mended(region.advance_to(region.step() + 300)).unwrap();
+    assert!(cuts > 0);
     let before = region.goods_on_pad("powder");
     region.advance_to(region.step() + 3000);
     assert_eq!(region.goods_on_pad("powder"), before);
+
+    // Powder was waiting all the time: once the last cut is mended, ten come in as many seconds.
+    for fall in 20..200 {
+        let begins = region.step() + 1;
+        region.expect_fall(fall, begins).unwrap();
+        // One step before the mending.
+        region.advance_to(begins + FALL_STEPS + 299);
+        let before = region.goods_on_pad("powder");
+        let (step, cuts) = mended(region.advance_to(region.step() + 1)).unwrap();
+        region.advance_to(step + 110);
+        let more = region.goods_on_pad("powder") - before;
+        if cuts == 0 {
+            assert!((10..=12).contains(&more), "{more}");
+            return;
+        }
+        assert_eq!(more, 0);
+    }
+    panic!("never mended");
 }
 
 #[test]
@@ -532,4 +568,28 @@ fn a_region_settled_after_a_heavier_fall_keeps_getting_heavier_ones() {
     };
     let (growing, steady) = (cuts(growing), cuts(steady));
     assert!(growing * 2 > steady * 3, "{growing} against {steady}");
+}
+
+/// Mending may be free. Then it goes on as long as there are cut belts, even at the end of all
+/// steps that can be counted.
+#[test]
+fn free_mending_ends_with_time_and_can_be_saved() {
+    let mut rules = settling_rules();
+    let chains = rules.chains.as_mut().unwrap();
+    chains.belts.cut_radius_per_size = 10_000;
+    chains.belts.mend_metal = 0;
+    rules.shields.start.clear();
+    let settled_rules = rules.settled.as_mut().unwrap();
+    settled_rules.metal_a_fall = 0;
+    settled_rules.seconds_between_belts = 3600;
+    let mut region = settled(1, rules);
+    region.expect_fall(2, u32::MAX / 2).unwrap();
+    let ends = u32::MAX / 2 + FALL_STEPS;
+    for step in [ends, ends + 300, ends + 36_300, ends + 72_300] {
+        region.advance_to(step);
+        let (loaded, _) = Settled::load(&region.save("test", Land::Flat)).unwrap();
+        assert_eq!(loaded, region);
+    }
+    assert!(region.cut_belts().is_empty());
+    region.advance_to(u32::MAX);
 }

@@ -39,7 +39,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 Keep to your own files as far as you can, so that people can work side by side. In the shared files, a feature should need about one line in each place.
 
 1. **State:** one struct in your folder, and one field for it in `Sim`. If the game can do without the feature, make the field an `Option` with `#[serde(default, skip_serializing_if = "Option::is_none")]`. State that is `None` is not in the checksum, so old recordings stay valid.
-2. **Numbers:** a struct with a `check()`, an `Option` field in `Rules` with the same `serde` line, a name in `Rules::FILES`, and a line in `Rules::from_files` and in `Rules::check`. Add `"on": false` to the content file to switch the feature off.
+2. **Numbers:** a struct with a `check()`, an `Option` field in `Rules` with the same `serde` line, a name in `Rules::FILES`, and a line in `Rules::from_files`, in `Rules::check` and in `version_of` in `save/mod.rs`. Add `"on": false` to the content file to switch the feature off.
 3. **Orders and events:** your own `enum` with `#[serde(tag = "type", rename_all = "snake_case")]`. Add it as the last variants of `Order` and `EventKind`, marked `#[serde(untagged)]`, such as `#[serde(untagged)] Carrying(CarryingEvent)`.
 4. **Acting:** a call in `Sim::advance`, or in `Sim::next_phase` for what happens as a phase begins. The order of the calls changes results, so agree it with the simulation lead.
 5. **Snapshot:** a view of what the player may know, added to `Snapshot`.

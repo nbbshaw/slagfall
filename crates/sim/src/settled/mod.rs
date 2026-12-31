@@ -246,7 +246,8 @@ impl Settled {
         let (belt, mended, cuts) = self.chains.mend_nearest(self.pad, price, self.metal)?;
         let metal = mended * price;
         self.metal -= metal;
-        self.next_mending = Some(self.step + wait);
+        // None at the end of all steps that can be counted.
+        self.next_mending = self.step.checked_add(wait);
         Some(SettledEventKind::BeltMended { belt, metal, cuts })
     }
 }

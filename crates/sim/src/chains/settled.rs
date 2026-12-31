@@ -31,6 +31,10 @@ impl Chains {
         self.flows.goods(self.pad, rules.good(goods)).expect(KNOWN)
     }
 
+    pub(crate) fn count_belts(&self) -> u32 {
+        self.belts.len() as u32
+    }
+
     pub(crate) fn cut_belts(&self) -> Vec<u32> {
         let cut = self.belts.iter().filter(|belt| belt.line.is_cut());
         cut.map(|belt| belt.id).collect()
@@ -105,7 +109,8 @@ impl Chains {
         let flows = &self.flows;
         ensure(flows.step() == step, "the time of the flows")?;
         ensure(
-            flows.is_store(self.pad, &rules.pad_goods()),
+            flows.is_store(self.pad, &rules.pad_goods())
+                && flows.working(self.pad) != Ok(Working::Stopped),
             "what the pad keeps",
         )?;
         ensure(
