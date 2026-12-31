@@ -189,6 +189,7 @@ impl Sim {
             self.say(EventKind::OrderRefused { reason });
         }
         self.watch_power();
+        self.notice_enemies();
         std::mem::take(&mut self.events)
     }
 
@@ -300,6 +301,7 @@ impl Sim {
         // Again, because slag can end the factory and the run at once.
         self.watch_factory();
         self.watch_power();
+        self.notice_enemies();
         std::mem::take(&mut self.events)
     }
 
