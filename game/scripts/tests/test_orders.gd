@@ -86,6 +86,16 @@ func test_badges_of_crews() -> void:
 	_check(sim.command.type == "gather" and sim.command.crew == 2, "a hidden badge takes no taps")
 	badge.show()
 
+	# Crews in the shelter are out of sight, but their badges show above it.
+	sim.state.crews[2].merge({"x": 8192, "y": 8192, "target_x": 8192, "target_y": 8192, "task": "shelter"}, true)
+	_sim.advanced.emit(sim.steps)
+	view.draw(0.0)
+	await tree.process_frame
+	_check(CrewShape.is_sheltered(sim.state.crews[2]) and badge.is_visible_in_tree(), "crew 3 is in the shelter")
+	sim.command = {}
+	await _tap(badge._rect_on_screen(_camera).get_center())
+	_check(orders.chosen_crew() == 3 and sim.command.is_empty(), "the badge of a crew in the shelter chooses it")
+
 
 func test_domes() -> void:
 	var sim := _new_paused_run()

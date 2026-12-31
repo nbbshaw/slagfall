@@ -276,6 +276,7 @@ func _pick_from_feature(target: Dictionary) -> bool:
 
 ## The crew whose badge was tapped. A badge hides what is under it, so nothing else is meant.
 ## Only the pad comes first while slag threatens, or for a shield, because safety matters more.
+## Crews in the shelter count too, because their badges show above it.
 ## The badge of the crew that is chosen already changes nothing, so it can be sent a short way.
 func _tapped_badge(at: Vector2i, tapped: Vector2) -> Dictionary:
 	var pad: Dictionary = _snapshot.pad
@@ -283,7 +284,7 @@ func _tapped_badge(at: Vector2i, tapped: Vector2) -> Dictionary:
 	if on_pad and (choice == Choice.SHIELD or choice == Choice.CREW and _snapshot.phase in ["warning", "fall"]):
 		return {}
 	var id: int = crew_at_badge.call(tapped)
-	return {} if id == chosen_crew() else _target("crew", _find(_crews_in_sight(), id))
+	return {} if id == chosen_crew() else _target("crew", _find(_snapshot.crews, id))
 
 
 func _tapped_with_shield(tapped: Vector2, to_screen: Callable) -> Dictionary:
