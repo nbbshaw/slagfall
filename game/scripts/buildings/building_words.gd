@@ -20,9 +20,10 @@ static func offer(kind: Dictionary) -> String:
 
 
 ## Why nothing can be built at a place, or that it can. `spot` is what the simulation says.
-static func about(kind: Dictionary, spot: Dictionary) -> String:
+static func about(kind: Dictionary, spot: Dictionary, moves := false) -> String:
 	if spot.refused == null:
-		return _tr("buildings.fits").format({"name": title(kind.kind), "seconds": kind.build_seconds})
+		var words := _tr("guns.can_move" if moves else "guns.fits" if kind.has("reach") else "buildings.fits")
+		return words.format({"name": title(kind.kind), "seconds": kind.build_seconds}) + GunWords.about(kind, moves)
 	return PlacingFeature.refusal(spot.refused)
 
 
