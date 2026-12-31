@@ -29,6 +29,15 @@ func test_light() -> void:
 	view.draw(0.0)
 	_check(light._changed, "a crew that falls down changes its shadow")
 
+	sim.state.shields[0].health = 0
+	sim.state.upgrades = {"parts": [], "fitted": [{"on": "crew", "id": 1, "upgrade": "padded_suit"}]}
+	_sim.advanced.emit(sim.steps)
+	await view.get_tree().process_frame
+	view.draw(0.0)
+	_check("shield 1 broken 0" in light._places and "shield 1 0" not in light._places, "a shield that breaks throws another shadow")
+	_check(light._places.keys().any(func(thing: String) -> bool: return thing.begins_with("crew 1 padded_suit ")), "so does a crew with an upgrade")
+	_check(not light._places.keys().any(func(thing: String) -> bool: return thing.trim_prefix("crew 1 ").is_valid_int()), "and its old shadow is gone")
+
 	sim.state.piles.clear()
 	var gone: Dictionary = sim.state.crews.pop_back()
 	_sim.advanced.emit(sim.steps)

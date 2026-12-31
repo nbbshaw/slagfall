@@ -74,6 +74,7 @@ func _ready() -> void:
 	for feature in RegionFeatures.ALL:
 		add_feature(feature.new())
 	_orders.feature_things = _features.things
+	_orders.crew_at_badge = _region.crew_at_badge
 	_hud.targets.feature_things = _features.things
 	_hud.targets.feature_words = _features.words_at
 	_region.feature_labels = _features.labels
@@ -121,12 +122,10 @@ func add_feature(feature: RegionFeature) -> void:
 	_features.add_child(feature)
 	for button in feature.buttons():
 		_hud.orders.add_button(button)
-	var top := feature.top_panel()
-	if top != null:
-		_hud.add_top_panel(top)
-	var order := feature.order_panel()
-	if order != null:
-		_hud.orders.add_panel(order)
+	if feature.top_panel() != null:
+		_hud.add_top_panel(feature.top_panel())
+	if feature.order_panel() != null:
+		_hud.orders.add_panel(feature.order_panel())
 
 
 ## Stops the run and every control while something lies on top, such as the settings.
@@ -380,6 +379,8 @@ func _on_phase_started(event: Dictionary) -> void:
 			if AccessOptions.pause_at_report:
 				_sim.set_paused(true)
 				_hud.notice.show_notice(tr("accessibility.paused.report"))
+			else:
+				_open_beside_pad()
 
 
 func _on_run_ended(event: Dictionary) -> void:
@@ -418,6 +419,16 @@ func _on_command_given(command: Dictionary) -> void:
 	# Shows the result even while paused.
 	_show_snapshot()
 	_uncover_pad()
+
+
+## A new report that would cover the pad starts as its title. Its place is known only once it
+## has been laid out, so it stays unseen until then.
+func _open_beside_pad() -> void:
+	_hud.report.modulate.a = 0.0
+	for frame in 2:
+		await get_tree().process_frame
+	_uncover_pad()
+	_hud.report.modulate.a = 1.0
 
 
 ## An order means that the player has read enough. A report over the pad then shrinks to its

@@ -213,9 +213,9 @@ func _make_shapes() -> void:
 	var colour := Palette.shown(Palette.MACHINE)
 	_bodies.multimesh.mesh = _model(MODELS) if Looks.models else _plain_machine()
 	_wrecks.multimesh.mesh = _model(WRECKS) if Looks.models else _plain_wreck()
-	_rings.multimesh.mesh = _mesh(Shapes.ring_mesh(2.1, 2.6), colour)
-	_hits_by_enemies.multimesh.mesh = _mesh(BoxMesh.new(), colour)
-	_hits_by_crews.multimesh.mesh = _mesh(BoxMesh.new(), Palette.HULL_LIGHT)
+	_rings.multimesh.mesh = Shapes.shape(Shapes.ring_mesh(2.1, 2.6), colour).mesh
+	_hits_by_enemies.multimesh.mesh = Shapes.shape(BoxMesh.new(), colour).mesh
+	_hits_by_crews.multimesh.mesh = Shapes.shape(BoxMesh.new(), Palette.HULL_LIGHT).mesh
 	var bar := QuadMesh.new()
 	bar.size = Vector2(2.0, 2.0)
 	var material := ShaderMaterial.new()
@@ -296,9 +296,3 @@ static func _place(mesh: MultiMesh, places: Array[Transform3D]) -> void:
 	_make_room(mesh, places.size())
 	for index in places.size():
 		mesh.set_instance_transform(index, places[index])
-
-
-## Only the mesh with its colour. Its node would never be freed.
-func _mesh(mesh: PrimitiveMesh, colour: Color) -> Mesh:
-	Shapes.shape(mesh, colour).free()
-	return mesh

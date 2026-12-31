@@ -664,6 +664,7 @@ fn bad_scouting_numbers_are_refused() {
         with(|rules| rules.crew_sight.canyon = 0).starts_with("scouting.json: crew_sight canyon")
     );
     assert!(with(|rules| rules.pad_sight = 65).contains("pad_sight"));
+    assert!(with(|rules| rules.building_sight = 17).contains("building_sight"));
     assert!(with(|rules| rules.goal_percent = 101).contains("goal_percent"));
 }
 
@@ -867,9 +868,18 @@ fn ground_is_in_view_only_while_a_standing_crew_is_near() {
     assert!(changes > 5);
     assert!(seen_at(&sim, x, y) && !in_view_at(&sim, x, y));
     assert!(in_view_at(&sim, 5000, 1000));
-    // The pad always sees.
+}
+
+#[test]
+fn the_pad_always_sees() {
+    let mut sim = hiding(1);
+    for (crew, x) in [(1, 1000), (2, 3000), (3, 5000)] {
+        give(&mut sim, move_crew(crew, x, 1000));
+    }
+    run(&mut sim, 500);
     let pad = sim.snapshot().pad;
-    assert!(in_view_at(&sim, pad.x, pad.y));
+    let (near, beyond) = (pad.x + 6 * 256, pad.x + 7 * 256);
+    assert!(in_view_at(&sim, near, pad.y) && !in_view_at(&sim, beyond, pad.y));
 }
 
 #[test]
@@ -924,10 +934,19 @@ fn a_building_keeps_the_ground_around_it_in_view() {
 #[test]
 fn a_building_shows_no_ground_that_nobody_has_seen() {
     let mut rules = hiding_rules();
-    rules.scouting.as_mut().unwrap().building_sight = 64;
-    let (sim, ..) = with_shed(rules);
-    assert!(sim.seen().contains(&0));
-    assert_eq!(sim.in_view(), sim.seen());
+    rules.scouting.as_mut().unwrap().building_sight = 16;
+    let (sim, x, y) = with_shed(rules);
+    let (in_view, seen) = (sim.in_view(), sim.seen());
+    assert!(
+        in_view
+            .iter()
+            .zip(&seen)
+            .all(|(in_view, seen)| in_view <= seen)
+    );
+    let far = [(-10, 0), (10, 0), (0, -10), (0, 10)];
+    let mut far = far.map(|(dx, dy)| (x + dx * 256, y + dy * 256)).into_iter();
+    let on_map = |at: i32| (0..64 * 256).contains(&at);
+    assert!(far.any(|(x, y)| on_map(x) && on_map(y) && !seen_at(&sim, x, y)));
 }
 
 #[test]
@@ -954,4 +973,17 @@ fn a_loaded_run_has_the_same_ground_in_view() {
     let (loaded, _) = Sim::load(&saved).unwrap();
     assert_eq!(loaded.in_view(), sim.in_view());
     assert_eq!(loaded.snapshot().scouting, sim.snapshot().scouting);
+}
+
+#[test]
+fn a_loaded_run_has_the_same_ground_to_scout() {
+    let mut rules = hiding_rules();
+    rules.crews.walk_around = true;
+    rules.scouting.as_mut().unwrap().pad_sight = 25;
+    let land = Land::Generated;
+    let sim = Sim::new(1, rules, land.region(1)).unwrap();
+    let scouting = sim.snapshot().scouting.unwrap();
+    assert!(scouting.seen_percent > scouting.seen_tiles * 100 / 4096);
+    let (loaded, _) = Sim::load(&sim.save("test", land)).unwrap();
+    assert_eq!(loaded.snapshot().scouting, Some(scouting));
 }
