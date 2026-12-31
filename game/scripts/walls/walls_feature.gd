@@ -14,8 +14,11 @@ var _shapes: Array[WallShape] = []
 var _crew := 0
 ## The side that the next chosen crew raises, or -1.
 var _waits := -1
+## Whether the button said that this side goes on past its limit.
+var _waits_agreed := false
 ## The side whose trap a crew was just warned of, or -1. The same tap again goes on.
 var _warned := -1
+var _warned_at := 0
 ## The side of the order that is just being given, if the player agreed to a trap there, or -1.
 var _agreeing := -1
 ## The sides where the player agreed to a trap, by the crew that was sent. The simulation stops
@@ -99,7 +102,7 @@ func show_choice(crew: int, _thing: int, placing: bool) -> void:
 	if _waits >= 0 and orders.choice != Orders.Choice.NOTHING:
 		if crew != 0:
 			# Later, because the crew is still being chosen.
-			_send.call_deferred(crew, _waits)
+			_send.call_deferred(crew, _waits, _waits_agreed)
 		_waits = -1
 	_show_panel()
 
@@ -127,12 +130,14 @@ func pick(target: Dictionary, crew: int) -> bool:
 	# At a wall that needs nothing, a crew is sent to the ground beside it, as anywhere else.
 	if side.is_empty() or side.health >= _snapshot.walls.max_health or not _may_raise():
 		return false
-	if WallWords.next_order_traps(side, _snapshot.walls) and _warned != side.side:
+	var traps := WallWords.next_order_traps(side, _snapshot.walls)
+	if traps and _warned != side.side:
 		_warned = side.side
+		_warned_at = Time.get_ticks_msec()
 		notice_wanted.emit(WallWords.trap(_snapshot.walls) + " " + tr("walls.again_to_go_on"))
-	else:
+	elif not traps or Time.get_ticks_msec() - _warned_at >= TOO_SOON:
 		_warned = -1
-		_send(crew, side.side)
+		_send(crew, side.side, traps)
 	return true
 
 
@@ -149,7 +154,10 @@ func words_at(kind: String, at: Vector2i) -> String:
 func show_event(event: Dictionary) -> void:
 	match event.type:
 		"phase_started":
+			# A fall may have changed the walls, so nothing said before it counts.
 			_agreed.clear()
+			_waits_agreed = false
+			_warned = -1
 			if event.phase == "warning":
 				_forget_fall()
 		"crew_ordered":
@@ -215,16 +223,19 @@ func _confirm() -> void:
 		return
 	var crew := _crew
 	var side: int = spot.side
+	# What the button says now, because the walls can change before a crew is chosen.
+	var agreed := WallWords.next_order_traps(spot, _snapshot.walls)
 	orders.clear()
 	if crew != 0:
-		_send(crew, side)
+		_send(crew, side, agreed)
 	else:
 		_waits = side
+		_waits_agreed = agreed
 		notice_wanted.emit(tr("walls.choose_crew"))
 
 
-func _send(crew: int, side: int) -> void:
-	_agreeing = side if WallWords.next_order_traps(_side(side), _snapshot.walls) else -1
+func _send(crew: int, side: int, agreed: bool) -> void:
+	_agreeing = side if agreed else -1
 	order_given.emit({"type": "raise_wall", "crew": crew, "side": side})
 	_agreeing = -1
 

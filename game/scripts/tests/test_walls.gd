@@ -103,6 +103,10 @@ func test_traps() -> void:
 	_check(sim.command.is_empty() and "Above 20" in _text("Notice"), "a crew sent straight there is warned of too")
 	orders.pick(_target(sim, 4))
 	await _frames()
+	_check(sim.command.is_empty(), "a hasty second tap does not go on")
+	_feature()._warned_at -= WallsFeature.TOO_SOON
+	orders.pick(_target(sim, 4))
+	await _frames()
 	_check(_is_raise(sim, 1, 4), "and the same order again goes on: %s" % sim.command)
 	# The simulation stops the crew once more. The player has agreed already.
 	_sim.event_received.emit({"type": "crew_ordered", "step": 1, "crew": 1, "task": "raise_wall", "x": 0, "y": 0})
@@ -113,7 +117,7 @@ func test_traps() -> void:
 	_feature().order_given.connect(func(_order: Dictionary) -> void:
 		_sim.event_received.emit({"type": "crew_ordered", "step": 1, "crew": 1, "task": "raise_wall", "x": 0, "y": 0}),
 		CONNECT_ONE_SHOT)
-	_feature()._send(1, 4)
+	_feature()._send(1, 4, true)
 	sim.command = {}
 	_sim.event_received.emit({"type": "crew_finished", "step": 1, "crew": 1, "reason": "would_trap"})
 	await _frames()
@@ -130,6 +134,42 @@ func test_traps() -> void:
 	await _frames()
 	_check(tr("walls.map.traps") in _shape(4).label.text and tr("walls.map.traps") in _shape(0).label.text,
 			"the map marks both walls")
+
+
+func test_an_old_warning_does_not_count_after_a_fall() -> void:
+	var sim := _new_wall_run()
+	sim.change(0, {"health": 60})
+	sim.change(4, {"health": 20, "would_trap_with": 0})
+	_show(sim)
+	orders.toggle_crew(1)
+	orders.pick(_target(sim, 4))
+	await _frames()
+	_sim.event_received.emit({"type": "phase_started", "step": 1, "phase": "calm", "fall": 2, "ends_at_step": 9})
+	hud.notice.hide()
+	_feature()._warned_at -= WallsFeature.TOO_SOON
+	orders.pick(_target(sim, 4))
+	await _frames()
+	_check(sim.command.is_empty() and "Above 20" in _text("Notice"), "the crew is warned of it again")
+
+
+## The crew is chosen after the button was pressed, and the wall across grows in between.
+func test_raise_does_not_agree_to_a_later_trap() -> void:
+	var sim := _new_wall_run()
+	sim.change(4, {"health": 20})
+	_show(sim)
+	var agreed: Array[int] = []
+	_feature().order_given.connect(func(_order: Dictionary) -> void: agreed.append(_feature()._agreeing))
+	await _tap(_centre("Walls"))
+	orders.pick(_target(sim, 4))
+	await _frames()
+	_check(tr("walls.raise_anyway") not in _text("RaiseWall"), "the button warns of nothing yet")
+	await _tap(_centre("RaiseWall"))
+	sim.change(0, {"health": 60})
+	sim.change(4, {"would_trap_with": 0})
+	_show(sim)
+	orders.toggle_crew(1)
+	await _frames()
+	_check(_is_raise(sim, 1, 4) and agreed == [-1], "the crew is sent, but nobody agreed to a trap: %s" % [agreed])
 
 
 func test_slag_to_build_from() -> void:
