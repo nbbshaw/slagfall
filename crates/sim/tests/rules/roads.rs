@@ -1,5 +1,6 @@
 //! Roads, which are off in the shipped rules.
 
+use super::shapes::shipped_with;
 use super::upgrades::{fit, free_upgrades};
 use super::*;
 use crate::shipped::content;
@@ -351,6 +352,47 @@ fn one_order_mends_a_gap_and_pays_for_each_tile() {
         let (dx, dy) = (x + 128 - crew.x, y + 128 - crew.y);
         assert!(dx * dx + dy * dy > 256 * 256, "{x} {y}");
     }
+}
+
+/// With kinds of fall, a piece can be larger than those of an ordinary fall, and so can its gap.
+#[test]
+fn one_order_mends_the_whole_gap_of_a_hammer() {
+    let mut all = with_roads(rules());
+    all.falls.largest_size = 1;
+    all.falls.first_slag = all.falls.first_zones;
+    all.falls.extra_slag = all.falls.extra_zones;
+    all.pad.health = 10_000;
+    all.shields.start.clear();
+    all.shapes = shipped_with("shapes").shapes;
+    all.shapes.as_mut().unwrap().kinds = vec![slagfall_sim::FallKind::Hammer];
+    // A piece of size 1 would leave no two tiles so close that one order mends both.
+    all.roads.as_mut().unwrap().cut_radius_per_size = 100;
+    let mut gaps = 0;
+    for seed in 0..40 {
+        let mut sim = sim_with(seed, all.clone());
+        give(&mut sim, Order::Gather { crew: 1, pile: 1 });
+        run(&mut sim, 1400);
+        for (x, y) in [(-10, 0), (10, 0), (0, -10), (0, 10)] {
+            give(&mut sim, lay(PAD, PAD, PAD + x * 256, PAD + y * 256));
+        }
+        run(&mut sim, CYCLE + SALVAGE_AT - 1400);
+        let cut = sim.snapshot().roads.unwrap().cut;
+        let Some(two) = cut.windows(2).find(|two| two[1] == two[0] + 1) else {
+            continue;
+        };
+        let (x, y) = ((two[0] % 64) as i32 * 256, (two[0] / 64) as i32 * 256);
+        give(&mut sim, move_crew(1, x, y));
+        give(&mut sim, mend(1, x, y));
+        run(&mut sim, 550);
+        let left = sim.snapshot().roads.unwrap().cut;
+        if left.contains(&two[0]) {
+            // The crew is down, or has no metal.
+            continue;
+        }
+        assert!(!left.contains(&two[1]), "seed {seed}");
+        gaps += 1;
+    }
+    assert!(gaps > 0);
 }
 
 #[test]
