@@ -52,7 +52,8 @@ pub struct ScoutingView {
     pub seen_tiles: u32,
     pub seen_percent: u32,
     pub goal_percent: u32,
-    /// The sizes of all the slag in this fall, added up. Known from the start of calm.
+    /// The sizes of all the slag in this fall, added up. Known from the start of calm. In a dust
+    /// storm it is the most there could be.
     pub fall_slag: u32,
     /// Landing zones still to come down that are on ground nobody has seen.
     pub hidden_zones: u32,
@@ -275,13 +276,18 @@ impl Sim {
 
     pub(crate) fn scouting_view(&self) -> Option<ScoutingView> {
         let (scouting, rules) = (self.scouting.as_ref()?, self.rules.scouting.as_ref()?);
+        let falls = &self.rules.falls;
         let hidden = self.zones.iter().filter(|zone| !self.is_shown(zone));
         let seen_tiles = scouting.seen_tiles();
         Some(ScoutingView {
             seen_tiles,
             seen_percent: seen_tiles * 100 / (SIZE * SIZE) as u32,
             goal_percent: rules.goal_percent,
-            fall_slag: self.rules.falls.slag_in(self.clock.fall),
+            fall_slag: if self.hides_sizes(self.clock.fall) {
+                falls.zones_in(self.clock.fall) * falls.largest_size
+            } else {
+                falls.slag_in(self.clock.fall)
+            },
             hidden_zones: hidden.count() as u32,
         })
     }

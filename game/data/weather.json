@@ -5,11 +5,11 @@
   "chance_percent": 60,
   "regions": {
     "flat": ["acid_fog"],
-    "glass_desert": [],
+    "glass_desert": ["dust_storm"],
     "slag_sea": ["acid_fog"],
     "fungus_forest": ["acid_fog"],
     "polar_ice": ["cold_snap"],
-    "canyon": ["acid_fog"],
+    "canyon": ["acid_fog", "dust_storm"],
     "megastructure": ["acid_fog"]
   },
   "acid_fog": {
@@ -19,5 +19,8 @@
   "cold_snap": {
     "cools_times_faster": 2,
     "gathered_times_faster": 2
+  },
+  "dust_storm": {
+    "cooling_percent": 150
   }
 }

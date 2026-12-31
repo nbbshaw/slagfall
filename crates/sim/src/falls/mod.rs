@@ -254,6 +254,12 @@ impl Sim {
             &self.region,
             self.pad.at,
         );
+        // The real sizes are kept, and everything told to the player follows the worst case.
+        if self.hides_sizes(self.clock.fall) {
+            for zone in &mut self.zones {
+                zone.likely_size = self.rules.falls.largest_size;
+            }
+        }
         self.tell_forecast();
     }
 
@@ -270,6 +276,7 @@ impl Sim {
             },
             likely_size: zone.likely_size,
             blast_radius: self.blast_radius(zone.likely_size),
+            size_unknown: self.hides_sizes(self.clock.fall) && !self.is_called(zone.id),
         }
     }
 
@@ -303,6 +310,9 @@ impl Sim {
                 is_on_map(zone.centre)
                     && is_on_map(zone.lands_at)
                     && sizes.contains(&zone.likely_size)
+                    && (zone.likely_size == largest
+                        || self.is_called(zone.id)
+                        || !self.hides_sizes(clock.fall))
                     && sizes.contains(&zone.size)
                     && zone.lands_on_step > clock.step
                     && zone.lands_on_step <= fall_ends,

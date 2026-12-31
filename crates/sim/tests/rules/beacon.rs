@@ -9,7 +9,7 @@ use super::*;
 const COST: u32 = 40;
 const HOLD: u32 = 5;
 
-fn rules_with_beacon() -> Rules {
+pub fn rules_with_beacon() -> Rules {
     let mut rules = rules();
     rules.beacon = Some(BeaconRules {
         metal_cost: COST,
@@ -168,6 +168,7 @@ fn all_it_calls_lands_at_the_beacon_as_one_piece_and_nothing_is_lost() {
             radius: 0,
             likely_size: size,
             blast_radius,
+            size_unknown: false,
         };
         assert!(falling.zones.contains(&one), "{falling:?}");
         let now = standing(&sim).unwrap().call;

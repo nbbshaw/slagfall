@@ -566,6 +566,10 @@ pub struct ZoneView {
     pub likely_size: u32,
     /// How far from where it lands slag of the likely size does harm.
     pub blast_radius: i32,
+    /// Whether nobody can tell its size, as in a dust storm. The two fields above then hold the
+    /// worst case. Left out for all other zones.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub size_unknown: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -587,4 +591,8 @@ pub struct PileView {
     /// out for all other piles.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub cracked: bool,
+    /// Whether it landed in a dust storm, which keeps it hot for longer. Left out for all other
+    /// piles.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub dusted: bool,
 }

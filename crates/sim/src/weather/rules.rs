@@ -21,6 +21,7 @@ pub struct WeatherRules {
     pub regions: RegionWeather,
     pub acid_fog: FogRules,
     pub cold_snap: ColdRules,
+    pub dust_storm: DustRules,
 }
 
 /// A region without any never has weather.
@@ -53,6 +54,15 @@ pub struct FogRules {
 pub struct ColdRules {
     pub cools_times_faster: u32,
     pub gathered_times_faster: u32,
+}
+
+/// Nobody can tell how large the slag is, so the forecast shows the worst case. Slag that lands in
+/// it is covered in dust for as long as it lies there.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DustRules {
+    /// How long covered slag takes to cool, against 100 for any other.
+    pub cooling_percent: u32,
 }
 
 impl RegionWeather {
@@ -113,6 +123,8 @@ impl WeatherRules {
         // No more than there are steps in a second, so that every length stays above none.
         let most = STEPS_PER_SECOND;
         in_range("cools_times_faster", cold.cools_times_faster, 1, most)?;
-        in_range("gathered_times_faster", cold.gathered_times_faster, 1, most)
+        in_range("gathered_times_faster", cold.gathered_times_faster, 1, most)?;
+        let cooling = self.dust_storm.cooling_percent;
+        in_range("dust cooling_percent", cooling, 100, 1_000)
     }
 }

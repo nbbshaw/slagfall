@@ -667,7 +667,7 @@ fn a_question_that_does_not_fit_the_moment_is_refused() {
 }
 
 #[test]
-fn a_save_with_impossible_cracked_slag_is_refused() {
+fn a_save_with_impossible_cracked_or_dusted_slag_is_refused() {
     let recording = |wanted: &str| {
         let (_, text) = RECORDINGS.iter().find(|(name, _)| *name == wanted).unwrap();
         Replay::from_json(text).unwrap()
@@ -693,6 +693,21 @@ fn a_save_with_impossible_cracked_slag_is_refused() {
     assert!(!accepts(&save, &[piles[0], piles[0]]) && !accepts(&save, &[piles[1], piles[0]]));
     assert!(!accepts(&save, &[1]), "pile 1 is no slag");
     assert!(!accepts(&save, &[1_000]), "there is no such pile");
+
+    let mut seen = None;
+    let watched = recording("dust_storm.json").watch(|sim, _| {
+        if let Some(&pile) = sim.weather.dusted_piles().first() {
+            seen.get_or_insert_with(|| (body(sim), pile));
+        }
+    });
+    watched.unwrap();
+    let (mut save, pile) = seen.unwrap();
+    assert!(
+        accepts(&save, &[]) && !accepts(&save, &[pile]),
+        "dust is no cold"
+    );
+    save["weather"]["state"]["dusted"] = [1].into();
+    assert!(!accepts(&save, &[]), "pile 1 is no slag");
 
     // In a run that only has fog, no slag can have cracked.
     let mut last = None;

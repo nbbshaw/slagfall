@@ -79,8 +79,8 @@ pub use shields::{ShieldRules, ShieldStart};
 pub use sim::Sim;
 pub use stages::{ProvingReason, Stage, StageEvent, StageOrder, StageRules, StagesView};
 pub use weather::{
-    ColdRules, FogRules, RegionWeather, WeatherEffect, WeatherEvent, WeatherKind, WeatherRules,
-    WeatherView,
+    ColdRules, DustRules, FogRules, RegionWeather, WeatherEffect, WeatherEvent, WeatherKind,
+    WeatherRules, WeatherView,
 };
 
 /// How many steps make one second of game time at normal speed.
