@@ -20,7 +20,15 @@ const BUILD: &str = match option_env!("SLAGFALL_BUILD") {
 
 /// Reads the rules that ship with the game.
 pub(crate) fn read_rules() -> Result<Rules, String> {
+    // For one test build only: the wave test has a wave and a pad of its own.
+    let timing = std::env::var_os("SLAGFALL_WAVES").is_some();
     Rules::from_files(|name| {
+        let own = timing && ["waves", "pad"].contains(&name);
+        let name = if own {
+            format!("timing_{name}")
+        } else {
+            name.to_owned()
+        };
         FileAccess::get_file_as_string(&format!("res://data/{name}.json")).to_string()
     })
 }
