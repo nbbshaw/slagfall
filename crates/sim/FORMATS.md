@@ -18,11 +18,11 @@ The examples are JSON. In Godot, the bridge (`crates/bridge/`) turns each messag
 
 ## How the loop works
 
-The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`, `pad`, `shields`, `crews`, `salvage`, `scouting`, `stages`, `buildings`, `machines`, `people`, `fetching`, `upgrades`, `beacon`, `walls`, `weather`, `chains`, `questions`, `power`, `roads` and `settled`.
+The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`, `pad`, `shields`, `crews`, `salvage`, `scouting`, `stages`, `buildings`, `machines`, `people`, `fetching`, `upgrades`, `beacon`, `walls`, `weather`, `chains`, `questions`, `power`, `roads`, `settled` and `waves`.
 
 - **Shields** protect whatever is inside their radius. Slag that comes down on a working shield damages it and burns up, leaving no metal. If the hit is as much as the shield has left, it breaks and the slag lands at full size. Where several cover the place, the one that would have the most health left after the hit takes it, or the oldest of those that are equal. A broken shield protects nothing until a crew repairs it. A shield that was built or moved protects nothing until it is set up.
 - **Slag that lands** hurts every exposed crew within its blast, and the pad if the blast reaches it, unless a working shield covers them. The shield loses nothing by that, unless `blast_damage_per_size` is in `shields.json`. That is a trial, and off for now. With it, a shield that keeps a blast from something loses that much for each size, once for each piece of slag. It then saves everything else it covers from that piece before another shield has to pay. If that is all it has left, it breaks and lets the blast through, unless another shield covers the same place.
-- **Crews** are safe only while sheltering at the pad. Being near the pad is not enough. A crew with no health left is down and refuses orders. During any calm, rare metal pays to bring it back to the pad at once, healed. Until then it stays down. If every crew is down during calm and there is not enough to treat one, the first comes back free at once. That also happens when paying for a shield or an upgrade leaves too little. A sheltering crew heals slowly.
+- **Crews** are safe only while sheltering at the pad. Being near the pad is not enough. A crew with no health left is down and refuses orders. During any calm, rare metal pays to bring it back to the pad at once, healed. Until then it stays down. If every crew is down during calm and there is not enough to treat one, the first comes back free at once. That also happens when paying for a shield or an upgrade leaves too little, or when enemies put the last crew down. A sheltering crew heals slowly.
 - **Walking** is in straight lines over everything, unless `walk_around` is true in `crews.json`. That is off for now. With it, crews go round cliffs and molten slag: they cross between two tiles that share a side only if the heights differ by at most 192 and both are firm ground. They cut a corner only if all four tiles around it can be crossed like that. A crew that could not walk to the pad from its starting place starts on the pad instead. Metal that is there from the start is always within reach, but slag can land where nobody can go. On flat land the rule changes nothing.
 - **Fallen slag** holds ordinary and rare metal. As it cools it drops through steps of heat, 3, 2, 1 and then 0 for cold. At each drop, rare metal above what that step allows is lost, and cold slag has none. Crews gather rare metal first.
 - **People** are off for now. Each crew then has named people. When a crew is hurt, one of them is named, and remembers it. They change no other rule.
@@ -42,7 +42,8 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 - **Power** is off for now, and needs buildings to be on. The outpost has enough for `outpost_powers` shields, and each generator for `powers` more once it is finished and until it breaks. A shield uses power until it breaks, also while it is being set up. Nothing is refused for lack of power. While more shields use power than there is, every shield loses `short_damage_percent` of what it would lose otherwise.
 - **Questions** wait for an answer during some calms. They are off for now. The only one so far is the audit, a bet: the player stakes metal that some falls in a row pass with no crew down, no shield broken, the pad unhurt, and at least one crew out of the shelter from the start of each fall to its end. A crew on its way to the shelter is still out. If they do, the next shield built needs no rare metal. Turning a question down, or not answering, changes nothing. With region stages, the audit is not offered if the run could end before a later fall in which to use the prize, even without a call. So only the player's own call can cut a running audit short, and that loses the stake.
 - **Roads** are off for now, and need `walk_around`. A road is a row of tiles, laid at once and paid for by the tile. A crew that goes from one tile of road to the next is faster there, by `speed_percent`, and takes the quickest way by itself, whether that is a road or not. Slag that reaches the ground cuts the road on tiles whose middle is within `cut_radius_per_size` for each size. A crew crosses a cut at its usual speed, so a road never blocks anyone. Buildings, shields and slag can all be on a road, and take no notice of it.
-- **The run ends** when the pad has no health left, or after the salvage of the last fall, which is the proving fall if there are region stages. Nothing changes after that, not even `step`.
+- **Waves** of enemies march on the pad. They are off for now. The first comes with fall 3, then one with every second fall, and one more with the last stand, which is the last fall. With region stages the last stand is the proving fall, and calling it changes what comes: `wave_forecast` says so again, and `if_called` in the snapshot shows it beforehand. A wave that is here at the call stays until the warning. Each has more enemies than the one before. The player hears of a wave a whole fall ahead: how many come, when, and the way they walk. Some waves come in the calm before their fall. That calm then lasts until the wave is beaten, but no longer than `longest_wait_seconds` past its usual end. Others march through the fall itself, so that slag comes down among them. An enemy walks from the edge of the map to the pad, round cliffs and molten slag. On its way it hits the nearest crew in reach that is not in the shelter. A machine site keeps no enemy from the crew inside. At the pad it stops and hits only that, once a second. If the pad has no health left, the run is lost. A crew with nothing else to do hits the nearest enemy in reach, so to fight, the player sends it there. Slag hurts every enemy in its blast, and shields do not cover them. What is left of a wave stays through the next phases, until another wave starts or the run ends. Land that nothing can walk into from the edge, such as the islands of a slag sea, has no waves.
+- **The run ends** when the pad has no health left, or after the salvage of the last fall, which is the proving fall if there are region stages. That salvage waits for a wave as calm does. Nothing changes after that, not even `step`.
 
 ## Commands in
 
@@ -193,6 +194,16 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 {"step":140,"type":"road_laid","x":8320,"y":8320,"to_x":5760,"to_y":8000,"tiles":[2077,2076,2011,2010,2009,2008,2007,2006],"metal":16}
 {"step":384,"type":"road_cut","zone":1,"x":7386,"y":8066,"size":3,"tiles":[2010,2011,2076,2077]}
 {"step":462,"type":"road_repaired","crew":3,"x":7296,"y":8320,"tile":2076,"metal":1}
+{"step":200,"type":"wave_started","fall":2,"timing":"in_calm","kind":"marcher","count":3,"x":128,"y":5248,"sets_off_at_step":210}
+{"step":200,"type":"wave_forecast","fall":3,"last_stand":true,"timing":"through_the_fall","kind":"marcher","count":6,"x":16256,"y":7040}
+{"step":210,"type":"enemy_appeared","enemy":1,"kind":"marcher","x":128,"y":5248}
+{"step":263,"type":"enemy_reached_pad","enemy":1,"x":5071,"y":9250}
+{"step":270,"type":"enemy_hit_pad","enemy":1,"x":5071,"y":9250,"damage":1,"health":999}
+{"step":260,"type":"enemy_hit_crew","enemy":1,"crew":1,"x":4838,"y":9062,"damage":10,"health":90}
+{"step":260,"type":"enemy_hurt","enemy":1,"crew":1,"zone":null,"x":4791,"y":9023,"damage":10,"health":50}
+{"step":290,"type":"enemy_wrecked","enemy":1,"kind":"marcher","crew":2,"zone":null,"x":5071,"y":9250}
+{"step":340,"type":"wave_beaten","fall":2,"count":3,"wrecked_by_slag":0}
+{"step":850,"type":"wave_left","fall":3,"left":6}
 ```
 
 | Type | When |
@@ -200,7 +211,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | `phase_started` | `phase` is `calm`, `warning`, `fall` or `salvage`. `fall` counts from 1 and goes up when calm begins. The first calm has no event, because the game starts in it. When `phase` is `calm`, the event also has `calm`, which says how long it is and why. |
 | `zone_forecast` | One for each landing zone, as the warning starts. With scouting, a hidden zone has none until it comes into view or could harm something of the player's or a site they have found, which can be later in the warning or during the fall. `x` and `y` are the centre. The slag lands within `radius` of it, and hurts crews within `blast_radius` of where it lands if it is the likely size. So a crew is out of reach beyond the two added together, unless the slag turns out larger. |
 | `slag_landed` | Slag reached the ground and became `pile`. It lands somewhere inside its zone, and may be one size away from the forecast. The sizes always add up to the forecast total. |
-| `slag_landed_unseen` | Only with scouting. Slag from a hidden zone came down on ground nobody has seen. There is no `slag_landed` for it, and nothing says where it lies or how large it is. |
+| `slag_landed_unseen` | Only with scouting. Slag from a hidden zone came down on ground nobody has seen. There is no `slag_landed` for it, and nothing says where it lies or how large it is. Slag that hits an enemy counts as seen when it lands, so it sends `slag_landed` instead, though its zone stayed hidden until then. |
 | `pile_found` | Only with scouting. Metal that was hidden came into view. |
 | `stage_started` | Only with region stages. `stage` is `clear`, `secure` or `settle`. `scout` has no event, because the region starts in it. |
 | `proving_fall_called` | Only with region stages. This `fall` is the proving fall. `reason` is `order`, or `waited` when the player had no falls left to choose from. |
@@ -224,7 +235,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | `crew_finished` | A crew stopped work. `reason` is `pile_empty`, `repaired`, `no_metal`, `building_removed`, `belt_removed`, `raised` (the wall is at full health), `would_trap` (more health would make it trap blasts, and the same order again goes on), `brought_home` right after `crew_brought_home`, `nobody_to_fetch` when the crew it went for was treated first, `no_way_there`, `work_done` (at a machine site), `site_ended`, `turned_this_fall` or `site_guarded`. The last three mean that a site can no longer be broken or turned as ordered. `no_way_there` comes only with `walk_around`, when the shield a crew was sent to repair moves out of reach, or no crew can walk to the next cut in a belt. |
 | `crew_seeks_shelter` | Right after `crew_finished` during a warning or a fall, if there is a way to the pad: the crew goes to the shelter without an order, unless the player turned that off. The last crew outside stays there while an audit runs, and a crew in a machine site that is at least half turned stays in it, because it is a shelter. `x` and `y` are the pad. `crew_arrived` follows when it is there. |
 | `shelter_alone_set` | The answer to `set_shelter_alone`, also when it changes nothing. |
-| `crew_awaits_treatment` | As calm begins, for each crew that is still down. |
+| `crew_awaits_treatment` | As calm begins, for each crew that is still down, and during calm for a crew that enemies put down. |
 | `crew_recovered` | A sheltering crew is fully healed, or a crew that was down is back at the pad. `rare_metal_paid` is 0 when a crew healed in the shelter or came back free. |
 | `metal_gathered` | Once a second while a crew gathers, with what it gained. |
 | `building_placed` | The player placed a building. `x` and `y` are its middle, here and in the events below. |
@@ -271,6 +282,16 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | `power_short` | There is power for `supply` shields, and `needed` use it. It comes when that becomes too little, and again as a warning begins if it still is. |
 | `power_back` | There is enough power again. |
 | `audit_passed` | The last fall of the audit ended, and the prize waits. |
+| `wave_forecast` | The coming `fall` brings a wave of `count` enemies, and `last_stand` is true if it is the last. It comes as the calm of the fall before begins. With region stages it comes again if the last stand turns out to be another fall than was known, and then replaces what was said of the same `fall`. `x` and `y` are where they will come from. `timing` is `in_calm`, for the calm before that fall, or `through_the_fall`. A wave that comes with the second fall has no such event, so look in the first snapshot. |
+| `wave_started` | As the calm of a wave begins, or the warning if it marches through the fall. Its first enemy appears on `sets_off_at_step`. |
+| `enemy_appeared` | At the edge of the map. The only `kind` so far is `marcher`, an old machine. |
+| `enemy_reached_pad` | An enemy is at the edge of the pad and stops there. Several can stand in the same place, so draw them side by side. |
+| `enemy_hit_pad` | Once a second for each enemy at the pad. `x` and `y` are the enemy, and `health` is what the pad has left. |
+| `enemy_hit_crew` | Once a second for each enemy on its way that has a crew in reach. `x` and `y` are the crew, and `health` is what the crew has left. At 0 it is down. |
+| `enemy_hurt` | A crew or slag hurt an enemy. One of `crew` and `zone` says which, and the other is `null`. |
+| `enemy_wrecked` | Follows the `enemy_hurt` that left an enemy with no `health`. It is gone. |
+| `wave_beaten` | The last enemy of a wave is wrecked and none is still to come. `wrecked_by_slag` of its `count` fell to slag. In calm, at least `rest_seconds` are left from now on, so `phase_ends_at_step` can move. |
+| `wave_left` | A wave that was not beaten goes away, because the next one starts or the pad outlasted the last fall. `left` counts those still to come as well. |
 
 `cover` is `none` when no shield reached that far, `broken` when one was broken earlier, `setting_up` when one was not ready in time, and `failed` when this slag broke it.
 
@@ -287,7 +308,7 @@ A read-only picture for drawing. It never holds what the player should not know,
 - `seed` is a signed 64-bit number, the same one Godot passed in. It is text because some JSON readers round large numbers. The simulation and Planet use the same 64 bits as an unsigned number.
 - `fall` out of `last_fall` is how far the run has come. With region stages, `last_fall` gets smaller once the proving fall is called or `prove_by` is known. `outcome` is `null` until the run ends.
 - `shield_metal_cost` and `shield_rare_metal_cost` are the price of the next shield.
-- `calm` says how long this calm is and why, so that the screen can explain it. It is `null` in the other phases. `usual_seconds` is the length that `calm_seconds` in `phases.json` gives for this fall, and gets shorter as the run goes on. `land_percent` is how the kind of land changes it, where 100 is no change. `hard_fall_seconds` is added when the last fall hit the pad, broke a shield or put a crew down (fog that did so does not count), and is 0 otherwise. `seconds` is the length after all of that. It may be longer than they make it, because no calm but the first is shorter than `shortest_calm_seconds`.
+- `calm` says how long this calm is and why, so that the screen can explain it. It is `null` in the other phases. `usual_seconds` is the length that `calm_seconds` in `phases.json` gives for this fall, and gets shorter as the run goes on. `land_percent` is how the kind of land changes it, where 100 is no change. `hard_fall_seconds` is added when the last fall hit the pad, broke a shield or put a crew down (fog and enemies that did so do not count), and is 0 otherwise. `seconds` is the length after all of that. It may be longer than they make it, because no calm but the first is shorter than `shortest_calm_seconds`.
 - `treatment_cost` is the price of `treat_crew`, unless the crew has its own `treatment_cost`. A crew's `can_be_treated` says when that order is allowed, if there is enough rare metal.
 - `repair_metal_per_second` is what a crew at work on a repair uses each second, and `repair_health_per_second` is what that second gives back.
 - `damage_per_size` is the harm done by slag of size 1. Multiply it by the size, for example to show whether a shield would hold. `shield_by_blast` is what a shield loses for keeping a blast from what it covers, and 0 while the trial is off. Both already hold what shields lose more while power is short.
@@ -456,6 +477,19 @@ The game does not stop for a question, so the interface may leave one out, for e
 - Two tiles of road that touch, also at a corner, are joined, unless a cliff is between them.
 
 For a preview while the player drags, `road_plan(x, y, to_x, to_y, bend)` on `SlagfallSim`, where `bend` is a `Vector2i` or `null`, gives the new `tiles`, their price as `metal`, and `refused`, the reason an order to lay the road now would be refused, or `null`. It changes nothing, and gives an empty `Dictionary` while roads are off.
+
+### Waves
+
+`waves` is in the snapshot only while the feature is on:
+
+```json
+{"coming":{"fall":3,"last_stand":true,"timing":"through_the_fall","kind":"marcher","count":6,"to_come":6,"route":[{"x":16256,"y":7040},{"x":10368,"y":7040},{"x":9600,"y":6528},{"x":7040,"y":6784},{"x":6784,"y":7296},{"x":6528,"y":8576},{"x":5504,"y":9600}]},"if_called":null,"here":{"fall":2,"last_stand":false,"timing":"in_calm","kind":"marcher","count":3,"to_come":2,"route":[{"x":128,"y":5248},{"x":5504,"y":9600}]},"phase_waits_until_step":360,"enemies":[{"id":1,"kind":"marcher","x":128,"y":5248,"at_pad":false,"health":60,"max_health":60}],"reach":384,"pad_damage_per_second":1,"crew_damage_per_second":10,"damage_per_size":50,"crew_hits_for_per_second":10}
+```
+
+- `coming` is the next wave, from a whole fall ahead until it starts, and `here` is the one that has started and is not beaten. Either can be `null`. `to_come` is how many have not appeared yet. `last_stand` is true for the wave of the last stand. `if_called` is what the coming fall brings instead if the player calls the proving fall now, or `null` while they can't. `route` is the way they all walk, in straight lines from the edge of the map to the middle of the pad, though they stop at its edge.
+- `phase_waits_until_step` is a step while this phase waits for the wave that is here, and otherwise `null`. The phase then goes on after `phase_ends_at_step` until the wave is beaten, but not beyond that step. In that time `phase_ends_at_step` moves on by one with every step, so say that the wave holds up the clock, and do not show a countdown at 0.
+- `enemies` are those on the map. One with `at_pad` hits the pad and no crew.
+- `reach` is how far away an enemy can hit a crew, and a crew can hit an enemy. `damage_per_size` is what slag of size 1 takes off an enemy.
 
 ## Saved runs
 

@@ -1007,3 +1007,104 @@ fn a_save_with_impossible_machine_sites_is_refused() {
         assert!(matches!(load(&save), Err(LoadError::Damaged(_))), "{what}");
     }
 }
+
+/// Each change makes a good save say something about waves that no run can.
+#[test]
+fn a_save_with_an_impossible_wave_is_refused() {
+    let (_, text) = RECORDINGS
+        .iter()
+        .find(|(name, _)| *name == "waves.json")
+        .unwrap();
+    let (mut before, mut here) = (None, None);
+    Replay::from_json(text)
+        .unwrap()
+        .watch(|sim, _| {
+            let view = sim.snapshot().waves.unwrap();
+            if view.here.is_none() && view.enemies.is_empty() {
+                before.get_or_insert_with(|| body(sim));
+            }
+            let still = view.here.as_ref().is_some_and(|wave| wave.to_come > 0);
+            if still && view.enemies.len() == 2 {
+                here.get_or_insert_with(|| body(sim));
+            }
+        })
+        .unwrap();
+    let before = before.expect("no wave at first");
+    let here = here.expect("a wave is on its way in the recording");
+    let load = |save: &Value| load(&with_header(&save.to_string(), BUILD));
+    assert!(load(&before).is_ok() && load(&here).is_ok());
+
+    let change = |good: &Value, path: &str, value: Value| {
+        let mut save = good.clone();
+        *save["waves"]["state"].pointer_mut(path).unwrap() = value;
+        save
+    };
+    let state = &here["waves"]["state"];
+    let number = |path: &str| state.pointer(path).unwrap().as_u64().unwrap();
+    let step = here["clock"]["state"]["step"].as_u64().unwrap();
+    let health = here["waves"]["rules"]["marcher"]["health"]
+        .as_u64()
+        .unwrap();
+    for (what, save) in [
+        ("sent before any", change(&before, "/last_id", 1.into())),
+        (
+            "too many sent",
+            change(&before, "/last_id", u32::MAX.into()),
+        ),
+        (
+            "enemies without a wave",
+            change(&here, "/here", Value::Null),
+        ),
+        (
+            "one more sent than came",
+            change(&here, "/last_id", (number("/last_id") + 1).into()),
+        ),
+        (
+            "a fall to come",
+            change(&here, "/here/fall", (number("/here/fall") + 1).into()),
+        ),
+        (
+            "a last stand",
+            change(&here, "/here/last_stand", true.into()),
+        ),
+        (
+            "too many to come",
+            change(&here, "/here/to_come", 1000.into()),
+        ),
+        (
+            "one that came late",
+            change(&here, "/here/next_on_step", step.into()),
+        ),
+        (
+            "one that never comes",
+            change(&here, "/here/next_on_step", (step + 100_000).into()),
+        ),
+        (
+            "more wrecks than enemies",
+            change(&here, "/here/wrecked_by_slag", 1000.into()),
+        ),
+        ("no health", change(&here, "/enemies/0/health", 0.into())),
+        (
+            "too much health",
+            change(&here, "/enemies/0/health", (health + 1).into()),
+        ),
+        (
+            "beyond the pad",
+            change(&here, "/enemies/0/walked", u32::MAX.into()),
+        ),
+        (
+            "the same id twice",
+            change(&here, "/enemies/0/id", state["enemies"][1]["id"].clone()),
+        ),
+        (
+            "held up for ever",
+            change(&here, "/held_steps", u32::MAX.into()),
+        ),
+        (
+            "waited too long",
+            change(&here, "/waited_steps", 1_000_000.into()),
+        ),
+    ] {
+        assert!(matches!(load(&save), Err(LoadError::Damaged(_))), "{what}");
+    }
+}

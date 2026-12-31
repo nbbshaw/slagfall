@@ -13,6 +13,7 @@ pub use rules::{AuditRules, QuestionRules};
 use crate::crews::Task;
 use crate::save::ensure;
 use crate::sim::Sim;
+use crate::waves::WaveEvent;
 use crate::{Event, EventKind, Phase, RefusedReason, Rules};
 
 /// Raise this when what a save holds of this feature changes shape.
@@ -158,8 +159,13 @@ impl Sim {
         {
             return;
         }
-        let pad_hurt =
-            |event: &Event| matches!(event.kind, EventKind::PadDamaged { damage: 1.., .. });
+        let pad_hurt = |event: &Event| {
+            matches!(
+                event.kind,
+                EventKind::PadDamaged { damage: 1.., .. }
+                    | EventKind::Waves(WaveEvent::EnemyHitPad { .. })
+            )
+        };
         let down = self.crews.iter().find(|crew| crew.health == 0);
         let broken = self.events.iter().find_map(|event| match event.kind {
             EventKind::ShieldFailed { shield, .. }

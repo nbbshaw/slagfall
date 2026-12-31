@@ -32,6 +32,8 @@ pub struct Guide {
     pub power: String,
     /// The same for roads.
     pub roads: String,
+    /// The same for waves, once an enemy is on its way.
+    pub waves: String,
 }
 
 pub fn to_text(message: &impl Serialize) -> String {
@@ -83,6 +85,13 @@ pub fn guide() -> Guide {
                     && guide.questions.is_empty()
                 {
                     guide.questions = to_text(&questions);
+                }
+                if let Some(waves) = sim.snapshot().waves
+                    && !waves.enemies.is_empty()
+                    && waves.coming.is_some()
+                    && guide.waves.is_empty()
+                {
+                    guide.waves = to_text(&waves);
                 }
                 if let Some(buildings) = sim.snapshot().buildings
                     && !buildings.placed.is_empty()

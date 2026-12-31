@@ -22,6 +22,9 @@ const SILENT: Array[String] = [
 	"person_hurt",  # It comes with "crew_hurt", which is heard, or with "fog_hurt_crew".
 	"fog_hurt_crew",  # Comes every second. A loop will cover it before weather is switched on.
 	"site_worked",  # Comes every second. The crew's work is a loop in place_sound.gd.
+	"enemy_appeared",  # The horn for the wave sounds once for all enemies.
+	"enemy_hurt",  # Comes every second. A loop will cover the fight before waves are switched on.
+	"wave_left",  # The next wave starts, or the run ends, at that moment.
 	"question_lapsed",  # The same horn sounds at that moment.
 	"road_cut",  # The slag that made the cut is heard landing.
 ]
@@ -168,6 +171,21 @@ static func sound_for(event: Dictionary) -> String:
 			return "building_damaged" if event.health > 0 else ""
 		"site_broken":
 			return "building_broken" if event.crew == null else "building_removed"
+		# Stand-ins, until waves have sounds of their own. They are off until then.
+		"wave_forecast":
+			return "salvage_started"
+		"wave_started":
+			return "warning_started"
+		"enemy_reached_pad":
+			return "crew_awaits_treatment"
+		"enemy_hit_pad":
+			return "metal_gathered"  # Every second for each enemy there, so nothing loud.
+		"enemy_hit_crew":
+			return "metal_gathered" if event.health > 0 else "crew_down"
+		"enemy_wrecked":
+			return "shield_held_small"
+		"wave_beaten":
+			return "calm_started"
 		"shield_took_blast":
 			return "shield_saved" if event.health > 0 else "shield_failed"
 		# A stand-in, until upgrades have a sound of their own.

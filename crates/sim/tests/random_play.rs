@@ -9,18 +9,20 @@ use shipped::{content, shipped_rules};
 use slagfall_sim::{
     BeaconEvent, BeaconOrder, BeaconRules, BuildingEvent, BuildingKind, BuildingOrder,
     BuildingRules, ChainEvent, ChainOrder, ChainRules, ColdRules, Command, CrewSight, CrewView,
-    Event, EventKind, FetchingEvent, FetchingOrder, FetchingRules, FinishedReason, FogRules, Land,
-    MAP_SIZE, MachineEvent, MachineOrder, MachineRules, Order, Outcome, PeopleRules, Phase,
-    PowerEvent, PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder,
-    QuestionRules, RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, Rules,
-    ScoutingEvent, ScoutingRules, Sim, SiteRules, SiteView, Snapshot, StageEvent, StageOrder,
-    StageRules, TaskKind, UpgradeEvent, UpgradeOrder, UpgradeRules, WallEvent, WallOrder,
-    WallRules, WallView, WeatherEvent, WeatherKind, WeatherRules,
+    EnemyRules, Event, EventKind, FetchingEvent, FetchingOrder, FetchingRules, FinishedReason,
+    FogRules, Land, MAP_SIZE, MachineEvent, MachineOrder, MachineRules, Order, Outcome,
+    PeopleRules, Phase, PowerEvent, PowerRules, Price, ProvingReason, Question, QuestionEvent,
+    QuestionOrder, QuestionRules, RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules,
+    Rules, ScoutingEvent, ScoutingRules, Sim, SiteRules, SiteView, Snapshot, StageEvent,
+    StageOrder, StageRules, TaskKind, UpgradeEvent, UpgradeOrder, UpgradeRules, WallEvent,
+    WallOrder, WallRules, WallView, WaveEvent, WaveRules, WeatherEvent, WeatherKind, WeatherRules,
 };
 
 const RUNS: u64 = 36;
 /// More runs, with machine sites. They are apart so that they change nothing in the others.
 const RUNS_WITH_SITES: u64 = 16;
+/// The same for waves of enemies. Half of them also have sites.
+const RUNS_WITH_WAVES: u64 = 8;
 
 /// SplitMix64. The simulation keeps its own to itself.
 struct Random(u64);
@@ -357,6 +359,11 @@ struct Reached {
     roads_laid: u32,
     roads_cut: u32,
     roads_repaired: u32,
+    waves_beaten: u32,
+    waves_left: u32,
+    downed_by_enemies: u32,
+    wrecked_by_crews: u32,
+    wrecked_by_slag: u32,
 }
 
 /// The shipped ones, switched on, with a stake that random orders can pay. They hardly ever
@@ -481,6 +488,33 @@ fn with_sites(mut rules: Rules) -> Rules {
     rules
 }
 
+fn with_waves(mut rules: Rules) -> Rules {
+    rules.waves = Some(WaveRules {
+        first_fall: 2,
+        falls_between: 1,
+        through_a_fall_every: 2,
+        first_count: 4,
+        extra_count: 2,
+        last_stand_extra: 4,
+        most_enemies: 40,
+        sets_off_after_seconds: 5,
+        gap_seconds: 1,
+        reaches_pad_at_fall_percent: 50,
+        rest_seconds: 20,
+        longest_wait_seconds: 20,
+        crew_hits_for_per_second: 30,
+        marcher: EnemyRules {
+            health: 60,
+            speed_per_second: 1_000,
+            reach: 1_500,
+            pad_damage_per_second: 1,
+            crew_damage_per_second: 10,
+            damage_per_size: 50,
+        },
+    });
+    rules
+}
+
 /// Short sight, so that much stays hidden.
 fn with_scouting(mut rules: Rules) -> Rules {
     rules.scouting = Some(ScoutingRules {
@@ -558,6 +592,7 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
         let told = events.iter().any(|event| {
             matches!(event.kind, EventKind::CrewHurt { crew, .. }
                 | EventKind::CrewRecovered { crew, .. }
+                | EventKind::Waves(WaveEvent::EnemyHitCrew { crew, .. })
                 | EventKind::Weather(WeatherEvent::FogHurtCrew { crew, .. }) if crew == is.id)
         });
         assert!(
@@ -1008,6 +1043,14 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
             },
             EventKind::Power(PowerEvent::PowerShort { .. }) => reached.power_short += 1,
             EventKind::Power(PowerEvent::PowerBack { .. }) => reached.power_back += 1,
+            EventKind::Waves(ref event) => match event {
+                WaveEvent::WaveBeaten { .. } => reached.waves_beaten += 1,
+                WaveEvent::WaveLeft { .. } => reached.waves_left += 1,
+                WaveEvent::EnemyHitCrew { health: 0, .. } => reached.downed_by_enemies += 1,
+                WaveEvent::EnemyWrecked { crew: Some(_), .. } => reached.wrecked_by_crews += 1,
+                WaveEvent::EnemyWrecked { .. } => reached.wrecked_by_slag += 1,
+                _ => {}
+            },
             EventKind::RunEnded { outcome, .. } => match outcome {
                 Outcome::Survived => reached.survived += 1,
                 Outcome::PadLost => reached.pads_lost += 1,
@@ -1025,7 +1068,14 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
 fn play(seed: u64, reached: &mut Reached) {
     let shipped = shipped_rules();
     // Pairs of seeds, so that both kinds of rules meet both kinds of land.
-    let mut rules = if seed >= RUNS {
+    let mut rules = if seed >= RUNS + RUNS_WITH_SITES {
+        let rules = with_waves(easier(shipped));
+        if (seed / 2).is_multiple_of(2) {
+            with_sites(rules)
+        } else {
+            rules
+        }
+    } else if seed >= RUNS {
         with_sites(easier(shipped))
     } else if (seed / 2).is_multiple_of(2) {
         shipped
@@ -1135,7 +1185,7 @@ fn play(seed: u64, reached: &mut Reached) {
 #[test]
 fn random_orders_never_break_a_run() {
     let mut reached = Reached::default();
-    for seed in 0..RUNS + RUNS_WITH_SITES {
+    for seed in 0..RUNS + RUNS_WITH_SITES + RUNS_WITH_WAVES {
         play(seed, &mut reached);
     }
     println!("{reached:?}");
@@ -1186,7 +1236,12 @@ fn random_orders_never_break_a_run() {
             && reached.power_back > 0
             && reached.roads_laid > 0
             && reached.roads_cut > 0
-            && reached.roads_repaired > 0,
+            && reached.roads_repaired > 0
+            && reached.waves_beaten > 0
+            && reached.waves_left > 0
+            && reached.downed_by_enemies > 0
+            && reached.wrecked_by_crews > 0
+            && reached.wrecked_by_slag > 0,
         "the runs no longer reach everything: {reached:?}"
     );
 }

@@ -1,5 +1,4 @@
 use super::*;
-use crate::shipped::content;
 
 #[test]
 fn bad_content_is_named_in_the_error() {

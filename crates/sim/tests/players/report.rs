@@ -6,7 +6,7 @@ use serde_json::{Map, Value};
 use slagfall_planet::{Region, RegionPos};
 use slagfall_sim::Rules;
 
-use super::{Calm, Causes, Move, Plan, Run, Shelter, play};
+use super::{Calm, Causes, Fight, Move, Plan, Run, Shelter, play};
 use crate::shipped::{content, shipped_rules};
 
 const PLAYERS: [(Plan, &str); 11] = [
@@ -43,7 +43,7 @@ const FETCHING: &str = "Fetching a crew";
 /// Each choice, how often a run made it if that is counted, and how to give it up.
 type Choice = (&'static str, Option<fn(&Run) -> u32>, fn(&mut Plan));
 const UPGRADING: &str = "Upgrading crews and shields";
-const CHOICES: [Choice; 8] = [
+const CHOICES: [Choice; 10] = [
     ("Paying to treat a crew", Some(|run| run.treated), |plan| {
         plan.treats = false
     }),
@@ -62,10 +62,17 @@ const CHOICES: [Choice; 8] = [
     ("Repairing", None, |plan| plan.repairs = false),
     ("Sheltering", None, |plan| plan.shelter = Shelter::Never),
     (IN_WEATHER, None, |plan| plan.minds_weather = false),
+    (AGAINST_WAVES, None, |plan| plan.fights = Fight::Never),
+    (TO_THE_LAST, None, |plan| plan.fights = Fight::LeaveOne),
 ];
 
 /// There is nothing to judge about this one while weather is switched off.
 const IN_WEATHER: &str = "Coming in from bad weather";
+
+/// The same for these while waves are switched off.
+const AGAINST_WAVES: &str = "Fighting enemies";
+/// Without it, calm waits for the enemy that is left, and crews gather in that time.
+const TO_THE_LAST: &str = "Wrecking the last enemy of a wave";
 
 /// A choice that the rules switch off says nothing about the players.
 fn offers(rules: &Rules, choice: &str) -> bool {
@@ -73,6 +80,7 @@ fn offers(rules: &Rules, choice: &str) -> bool {
         UPGRADING => rules.upgrades.is_some(),
         FETCHING => rules.fetching.is_some(),
         IN_WEATHER => rules.weather.is_some(),
+        AGAINST_WAVES | TO_THE_LAST => rules.waves.is_some(),
         _ => true,
     }
 }

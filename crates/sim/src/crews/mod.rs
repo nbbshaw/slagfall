@@ -480,18 +480,22 @@ impl Sim {
         self.calm_finds_home();
         self.rescue_if_stuck();
         for index in 0..self.crews.len() {
-            let crew = &self.crews[index];
-            if crew.health > 0 {
-                continue;
-            }
-            let event = EventKind::CrewAwaitsTreatment {
-                crew: crew.id,
-                x: crew.at.x,
-                y: crew.at.y,
-                rare_metal_cost: self.treatment_price(crew.id),
-            };
-            self.say(event);
+            self.ask_for_treatment(index);
         }
+    }
+
+    pub(crate) fn ask_for_treatment(&mut self, index: usize) {
+        let crew = &self.crews[index];
+        if crew.health > 0 {
+            return;
+        }
+        let event = EventKind::CrewAwaitsTreatment {
+            crew: crew.id,
+            x: crew.at.x,
+            y: crew.at.y,
+            rare_metal_cost: self.treatment_price(crew.id),
+        };
+        self.say(event);
     }
 
     pub(crate) fn treat(&mut self, id: u32) -> Result<(), RefusedReason> {
