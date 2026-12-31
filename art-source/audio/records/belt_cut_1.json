@@ -1,0 +1,53 @@
+{
+  "file": "belt_cut_1.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "model_licence": "Stability AI Community License",
+  "lead_in_removed_seconds": 0.407,
+  "layers": [
+    {
+      "take": "rubber_part_2",
+      "seconds": [
+        3.2,
+        4.2
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": 0,
+      "speed": 0.6,
+      "filters": "",
+      "description": "TrackType: SFX, A thick rubber strap snaps and slaps hard against a metal drum, realistic field recording, clean, high quality",
+      "seed": 43262,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 5
+      }
+    },
+    {
+      "take": "belt_removed_8",
+      "seconds": [
+        0,
+        1.5
+      ],
+      "starts_at": 0.4,
+      "gain_db_from_equal_peaks": -4,
+      "speed": 0.8,
+      "filters": "",
+      "description": "TrackType: SFX, A pile of heavy steel rails and pipes is dumped on the ground, big deep ringing metal crashes, realistic movie sound effect, clean, high quality",
+      "seed": 42388,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 7
+      }
+    }
+  ]
+}

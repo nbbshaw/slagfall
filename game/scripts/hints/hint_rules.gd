@@ -26,6 +26,10 @@ const MOVE_SHIELD_FALL := 4
 const TIME_TO_MOVE := 5.0
 ## The words for a player who has only the Repair shield button left to press.
 const REPAIR_WORDS := "hints.repair"
+## The words for a player who has to let go of a crew first.
+const LET_GO_WORDS := "hints.move_shield.let_go"
+## The same after an order, when the first press only chooses the crew anew.
+const LET_GO_TWICE_WORDS := "hints.move_shield.let_go_twice"
 const SHIELD_RULES := "res://data/shields.json"
 
 ## Seconds that a moved shield needs before it works again. Read once from the game's rules.
@@ -105,13 +109,18 @@ static func _shelter(snapshot: Dictionary, chosen_crew: int) -> Dictionary:
 
 
 ## Says how, and never where to: reading the forecast is up to the player. With a crew chosen,
-## a tap on a shield orders a repair instead, so this waits.
+## a tap on a shield orders a repair instead, so the player lets go of that crew first. This
+## waits while that crew is out in the open, because it may still need an order.
 static func _move_shield(snapshot: Dictionary, chosen_crew: int, steps_per_second: int) -> Dictionary:
 	var seconds_left := float(snapshot.phase_ends_at_step - snapshot.step) / steps_per_second
-	if Lessons.knows(Lessons.MOVE_SHIELD) or chosen_crew != 0 or seconds_left < setup_seconds() + TIME_TO_MOVE:
+	if Lessons.knows(Lessons.MOVE_SHIELD) or seconds_left < setup_seconds() + TIME_TO_MOVE:
 		return {}
 	for shield: Dictionary in snapshot.shields:
 		if _works(snapshot, shield):
+			for crew: Dictionary in snapshot.crews:
+				if crew.id == chosen_crew:
+					var in_the_open: bool = _is_up(crew) and crew.task != "shelter" and not _is_shielded(snapshot, crew)
+					return {} if in_the_open else _hint(Lessons.MOVE_SHIELD, LET_GO_WORDS, {"crew": crew.name}, {})
 			return _hint(Lessons.MOVE_SHIELD, "hints.move_shield", {}, shield)
 	return {}
 

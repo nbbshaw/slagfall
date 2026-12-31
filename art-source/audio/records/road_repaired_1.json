@@ -1,0 +1,74 @@
+{
+  "file": "road_repaired_1.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "model_licence": "Stability AI Community License",
+  "lead_in_removed_seconds": 0.011,
+  "layers": [
+    {
+      "take": "wall_raised_s7_7",
+      "seconds": [
+        0.35,
+        1.4
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": -2,
+      "speed": 0.9,
+      "filters": "",
+      "description": "TrackType: SFX, A shovel of gravel is dropped on a stone pile, short and crunchy, realistic movie sound effect, clean, high quality",
+      "seed": 44087,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 3
+      }
+    },
+    {
+      "take": "road_laid_s7_6",
+      "seconds": [
+        1.86,
+        2.3
+      ],
+      "starts_at": 0.5,
+      "gain_db_from_equal_peaks": 0,
+      "speed": 0.8,
+      "filters": "",
+      "description": "TrackType: SFX, A heavy roller presses gravel flat, short crunch, realistic movie sound effect, clean, high quality",
+      "seed": 44206,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "wall_raised_6",
+      "seconds": [
+        0,
+        0.8
+      ],
+      "starts_at": 0.5,
+      "gain_db_from_equal_peaks": -4,
+      "speed": 1.1,
+      "filters": "",
+      "description": "TrackType: SFX, A huge boulder drops onto rock. One massive deep stone thud, low and dull, realistic movie sound effect, clean, high quality",
+      "seed": 42106,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 5
+      }
+    }
+  ]
+}
