@@ -1,0 +1,74 @@
+{
+  "file": "weather_forecast_1.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "model_licence": "Stability AI Community License",
+  "lead_in_removed_seconds": 0.046,
+  "layers": [
+    {
+      "take": "question_answered_3",
+      "seconds": [
+        0,
+        0.4
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": -8,
+      "speed": 1,
+      "filters": "",
+      "description": "TrackType: SFX, A heavy hand stamp thumps down once on a thick wooden desk, solid wooden thud, realistic sound effect, dry close recording, clean, high quality",
+      "seed": 2563,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 3
+      }
+    },
+    {
+      "take": "belt_mended_1",
+      "seconds": [
+        0.05,
+        0.5
+      ],
+      "starts_at": 0.15,
+      "gain_db_from_equal_peaks": -20,
+      "speed": 1,
+      "filters": "",
+      "description": "TrackType: SFX, A big ratchet strap is cranked tight, several strong metal ratchet clicks, ending in a solid clunk, realistic sound effect, dry close recording, clean, high quality",
+      "seed": 2361,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 3
+      }
+    },
+    {
+      "take": "weather_forecast_8",
+      "seconds": [
+        0,
+        5
+      ],
+      "starts_at": 0.45,
+      "gain_db_from_equal_peaks": 0,
+      "speed": 1,
+      "filters": "",
+      "description": "TrackType: SFX, A large old bronze church bell is struck once softly, low deep tone that slowly fades, realistic movie sound effect, clean, high quality",
+      "seed": 42408,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 8
+      }
+    }
+  ]
+}
