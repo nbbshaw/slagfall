@@ -1,0 +1,53 @@
+{
+  "file": "audit_failed_1.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "model_licence": "Stability AI Community License",
+  "lead_in_removed_seconds": 0.331,
+  "layers": [
+    {
+      "take": "audit_failed_8",
+      "seconds": [
+        1.7,
+        3
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": 0,
+      "speed": 0.75,
+      "filters": "",
+      "description": "TrackType: SFX, A huge heavy stack of books and papers is dropped on a big wooden table, deep loud thud, realistic movie sound effect, clean, high quality",
+      "seed": 42608,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 5
+      }
+    },
+    {
+      "take": "paper_torn_part_5",
+      "seconds": [
+        0,
+        1.2
+      ],
+      "starts_at": 0.65,
+      "gain_db_from_equal_peaks": -9,
+      "speed": 1.1,
+      "filters": "",
+      "description": "TrackType: SFX, One sheet of thick paper is torn slowly in half, close, long clear rip, realistic movie sound effect, clean, high quality",
+      "seed": 42725,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    }
+  ]
+}

@@ -93,6 +93,12 @@ func labels() -> Array[MapLabel]:
 	return []
 
 
+## Landing zones, by number, whose size this feature says itself. The map then leaves out their
+## own words, so that the two do not cover each other.
+func zones_it_names() -> Array:
+	return []
+
+
 ## A few signs for the badge and the button of a crew, by its id, such as "27 s".
 func crew_notes() -> Dictionary[int, String]:
 	return {}
