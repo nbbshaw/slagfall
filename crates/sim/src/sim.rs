@@ -16,11 +16,13 @@ use crate::pad::Pad;
 use crate::paths::{Ways, tile_of};
 use crate::people::{Person, starting_people};
 use crate::point::Point;
+use crate::power::Power;
 use crate::questions::Questions;
 use crate::roads::Roads;
 use crate::salvage::Salvage;
 use crate::scouting::Scouting;
 use crate::shields::{Shield, starting_shields};
+use crate::stages::{StageOrder, Stages};
 use crate::waves::Waves;
 use crate::weather::Weather;
 use crate::{
@@ -46,11 +48,16 @@ pub struct Sim {
     pub(crate) pad: Pad,
     pub(crate) shields: Vec<Shield>,
     pub(crate) crews: Vec<Crew>,
+    /// What the player chose instead of `shelter_after_work` in the rules.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) shelter_alone: Option<bool>,
     /// The slag of this fall that has not come down yet.
     pub(crate) zones: Vec<Zone>,
     pub(crate) salvage: Salvage,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) scouting: Option<Scouting>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) stages: Option<Stages>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) buildings: Option<Buildings>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -67,6 +74,8 @@ pub struct Sim {
     pub(crate) chains: Option<Chains>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) questions: Option<Questions>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) power: Option<Power>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) roads: Option<Roads>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -91,14 +100,17 @@ impl Sim {
             people: starting_people(seed, &rules, &crews),
             crews,
             fetching: Fetching::new(&rules),
+            shelter_alone: None,
             zones: Vec::new(),
             salvage: Salvage::new(seed, &rules, &region, home.as_ref()),
             scouting: None,
+            stages: Stages::new(&rules),
             buildings: Buildings::new(&rules),
             machines: None,
             beacon: Beacon::new(&rules),
             chains: Chains::new(&rules),
             questions: Questions::new(&rules),
+            power: Power::new(&rules),
             roads: Roads::new(&rules),
             waves: None,
             pad,
@@ -136,6 +148,7 @@ impl Sim {
         if let Err(reason) = result {
             self.say(EventKind::OrderRefused { reason });
         }
+        self.watch_power();
         std::mem::take(&mut self.events)
     }
 
@@ -182,6 +195,12 @@ impl Sim {
             }
             Order::BuildShield { x, y } => self.build_shield(x, y),
             Order::MoveShield { shield, x, y } => self.move_shield(shield, x, y),
+            Order::SetShelterAlone { on } => {
+                self.shelter_alone = Some(on);
+                self.say(EventKind::ShelterAloneSet { on });
+                Ok(())
+            }
+            Order::Stages(StageOrder::CallProvingFall) => self.call_proving_fall(),
             Order::Buildings(ref order) => self.order_building(order),
             Order::Fetching(ref order) => self.order_fetching(order),
             Order::Machines(ref order) => self.order_machines(order),
@@ -213,6 +232,7 @@ impl Sim {
         self.cool_slag();
         // After cooling, so that a pile found now holds what the player is told.
         self.look_around();
+        self.follow_stages();
         self.enemies_act();
         if self.clock.outcome.is_none() {
             self.land_slag();
@@ -227,6 +247,7 @@ impl Sim {
                 self.next_phase();
             }
         }
+        self.watch_power();
         std::mem::take(&mut self.events)
     }
 
@@ -247,7 +268,7 @@ impl Sim {
             map_size: MAP_SIZE,
             phase: self.clock.phase,
             fall: self.clock.fall,
-            last_fall: rules.falls.count,
+            last_fall: self.last_fall(),
             phase_ends_at_step: self.clock.phase_ends,
             calm: self.calm_view(),
             outcome: self.clock.outcome,
@@ -261,9 +282,9 @@ impl Sim {
             repair_health_per_second: rules.crews.repair_per_second,
             damage_per_size: DamageView {
                 pad: rules.pad.damage_per_size,
-                shield: rules.shields.damage_per_size,
+                shield: self.strained(rules.shields.damage_per_size),
                 crew: rules.crews.damage_per_size,
-                shield_by_blast: rules.shields.blast_damage_per_size.unwrap_or(0),
+                shield_by_blast: self.shield_blast_damage(1).unwrap_or(0),
             },
             pad: self.pad_view(),
             shields: self.shield_views(),
@@ -282,6 +303,7 @@ impl Sim {
                 .map(|pile| self.pile_view(pile))
                 .collect(),
             scouting: self.scouting_view(),
+            stages: self.stages_view(),
             buildings: self.buildings_view(),
             sites: self.site_views(),
             people: self.people_view(),
@@ -289,6 +311,7 @@ impl Sim {
             weather: self.weather_view(),
             chains: self.chains_view(),
             questions: self.questions_view(),
+            power: self.power_view(),
             roads: self.roads_view(),
             waves: self.waves_view(),
         }

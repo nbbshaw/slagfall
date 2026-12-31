@@ -1,7 +1,7 @@
 {
   "seed": 79,
   "steps": 1400,
-  "checksum": "559429cd1c11b695",
+  "checksum": "e555bf9eee9f8aaa",
   "rules": {
     "phases": {
       "calm_seconds": [10],
@@ -98,6 +98,7 @@
   "commands": [
     {"step":120,"type":"repair_shield","crew":1,"shield":1},
     {"step":120,"type":"move_shield","shield":1,"x":8000,"y":8500},
-    {"step":850,"type":"repair_shield","crew":3,"shield":1}
+    {"step":850,"type":"repair_shield","crew":3,"shield":1},
+    {"step":900,"type":"set_shelter_alone","on":false}
   ]
 }

@@ -31,9 +31,6 @@ pub(crate) const VERSION: u32 = 1;
 const NEAR: u32 = 16 * UNITS_PER_TILE as u32;
 const FAR: u32 = 56 * UNITS_PER_TILE as u32;
 
-/// More than any run can be held up. It keeps an edited save from overflowing the clock.
-const MOST_HELD_STEPS: u32 = 100_000_000;
-
 /// `None` in [`Sim`] while the feature is off.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -57,6 +54,8 @@ pub(crate) struct Waves {
 #[serde(deny_unknown_fields)]
 struct Wave {
     fall: u32,
+    /// A player can call the last stand while the ordinary wave of the same fall is here.
+    last_stand: bool,
     to_come: u32,
     next_on_step: u32,
     wrecked_by_slag: u32,
@@ -83,6 +82,7 @@ enum By {
 /// A wave of this run, whether or not it has started.
 struct Plan<'a> {
     fall: u32,
+    last_stand: bool,
     timing: WaveTiming,
     count: u32,
     route: &'a [Point],
@@ -115,11 +115,11 @@ impl Plan<'_> {
                 && (self.timing == WaveTiming::InCalm || clock.phase != Phase::Calm)
     }
 
-    fn view(&self, to_come: u32, last_fall: u32) -> WaveView {
+    fn view(&self, to_come: u32) -> WaveView {
         let corner = |&Point { x, y }: &Point| Corner { x, y };
         WaveView {
             fall: self.fall,
-            last_stand: self.fall == last_fall,
+            last_stand: self.last_stand,
             timing: self.timing,
             kind: EnemyKind::Marcher,
             count: self.count,
@@ -173,15 +173,25 @@ fn routes(
 }
 
 impl Sim {
-    /// The wave that comes with a fall of this run.
+    /// The wave that comes with a fall of this run, as far as anyone knows yet.
     fn wave_in(&self, fall: u32) -> Option<Plan<'_>> {
-        if fall > self.rules.falls.count {
+        if fall > self.last_fall() {
             return None;
         }
+        self.plan(fall, self.last_stand() == Some(fall))
+    }
+
+    /// The wave of a fall, if that is the last stand or if it is not.
+    fn plan(&self, fall: u32, last_stand: bool) -> Option<Plan<'_>> {
         let (rules, waves) = (self.rules.waves.as_ref()?, self.waves.as_ref()?);
-        let (timing, count) = rules.wave(fall, self.rules.falls.count)?;
+        let (timing, count) = if last_stand {
+            (WaveTiming::ThroughTheFall, rules.last_stand(fall))
+        } else {
+            rules.wave(fall)?
+        };
         Some(Plan {
             fall,
+            last_stand,
             timing,
             count,
             route: waves
@@ -201,8 +211,10 @@ impl Sim {
         let (Some(rules), Some(waves)) = (&self.rules.waves, &mut self.waves) else {
             return;
         };
-        let falls = self.rules.falls.count;
-        let has_wave = |fall| rules.wave(fall, falls).is_some();
+        let falls = self.rules.last_fall();
+        // With region stages, the player can make any fall the last stand.
+        let any = self.stages.is_some();
+        let has_wave = |fall| any || fall == falls || rules.wave(fall).is_some();
         // Enemies go round obstacles, also while crews walk straight over them.
         let own;
         let ways = match &self.ways {
@@ -230,11 +242,13 @@ impl Sim {
             && plan.timing == starts
         {
             let (count, Point { x, y }) = (plan.count, plan.route[0]);
+            let last_stand = plan.last_stand;
             let sets_off_at_step = self.sets_off_at_step(&plan);
             self.wave_leaves();
             if let Some(waves) = &mut self.waves {
                 waves.here = Some(Wave {
                     fall,
+                    last_stand,
                     to_come: count,
                     next_on_step: sets_off_at_step,
                     wrecked_by_slag: 0,
@@ -250,12 +264,29 @@ impl Sim {
                 sets_off_at_step,
             });
         }
-        if phase == Phase::Calm
-            && let Some(plan) = self.wave_in(fall + 1)
+        if phase == Phase::Calm {
+            self.forecast_wave(fall + 1);
+        }
+    }
+
+    /// Once another fall than `before` brings the last stand. What was said of the wave of a
+    /// fall that is close may no longer hold. Of one further off, nothing was said yet.
+    pub(crate) fn tell_new_last_stand(&mut self, before: Option<u32>) {
+        let (now, fall) = (self.last_stand(), self.clock.fall);
+        if let Some(last) = now
+            && now != before
+            && last <= fall + 1
         {
+            self.forecast_wave(last);
+        }
+    }
+
+    fn forecast_wave(&mut self, fall: u32) {
+        if let Some(plan) = self.wave_in(fall) {
             let Point { x, y } = plan.route[0];
             let event = WaveEvent::WaveForecast {
-                fall: plan.fall,
+                fall,
+                last_stand: plan.last_stand,
                 timing: plan.timing,
                 kind: EnemyKind::Marcher,
                 count: plan.count,
@@ -306,17 +337,31 @@ impl Sim {
         self.move_enemies();
         self.send_next_enemy();
         if self.clock.step.is_multiple_of(STEPS_PER_SECOND) {
+            let stood = |sim: &Self| sim.crews.iter().map(|crew| crew.health > 0).collect();
+            let before: Vec<bool> = stood(self);
             self.enemies_hit();
+            if self.clock.phase == Phase::Calm && before != stood(self) {
+                self.care_for_downed(&before);
+            }
             if self.clock.outcome.is_none() {
                 self.crews_hit_enemies();
             }
         }
     }
 
+    /// Calm began without these crews being down, so what it does for those that are comes now.
+    /// After every enemy has hit, or a crew that comes back could be hit again at once.
+    fn care_for_downed(&mut self, stood: &[bool]) {
+        self.rescue_if_stuck();
+        for (index, _) in stood.iter().enumerate().filter(|(_, stood)| **stood) {
+            self.ask_for_treatment(index);
+        }
+    }
+
     /// The way of the wave that is here.
     fn wave_route(&self) -> &[Point] {
         let here = self.waves.as_ref().and_then(|waves| waves.here.as_ref());
-        let plan = here.and_then(|wave| self.wave_in(wave.fall));
+        let plan = here.and_then(|wave| self.plan(wave.fall, wave.last_stand));
         plan.map_or(&[], |plan| plan.route)
     }
 
@@ -369,13 +414,17 @@ impl Sim {
             walked: 0,
             health: rules.marcher.health,
         });
-        let Point { x, y } = self.wave_route()[0];
+        let at = self.wave_route()[0];
+        let Point { x, y } = at;
         self.tell_of_wave(WaveEvent::EnemyAppeared {
             enemy: id,
             kind: EnemyKind::Marcher,
             x,
             y,
         });
+        if self.at_pad(at) {
+            self.tell_of_wave(WaveEvent::EnemyReachedPad { enemy: id, x, y });
+        }
     }
 
     fn enemy_mut(&mut self, id: u32) -> &mut Enemy {
@@ -525,7 +574,7 @@ impl Sim {
         };
         self.tell_of_wave(WaveEvent::WaveBeaten {
             fall: wave.fall,
-            count: self.wave_in(wave.fall).map_or(0, |plan| plan.count),
+            count: (self.plan(wave.fall, wave.last_stand)).map_or(0, |plan| plan.count),
             wrecked_by_slag: wave.wrecked_by_slag,
         });
         if self.clock.phase == Phase::Calm {
@@ -537,19 +586,30 @@ impl Sim {
 
     /// Slag spares nobody in its blast. Shields do not cover enemies.
     pub(crate) fn hurt_enemies(&mut self, zone: &Zone) {
-        let Some(rules) = &self.rules.waves else {
-            return;
-        };
-        let damage = zone.size * rules.marcher.damage_per_size;
+        let damage = self.slag_damage(zone);
+        for id in self.enemies_under(zone) {
+            self.hurt_enemy(id, damage, By::Slag(zone.id));
+        }
+    }
+
+    pub(crate) fn hits_an_enemy(&self, zone: &Zone) -> bool {
+        !self.enemies_under(zone).is_empty()
+    }
+
+    fn slag_damage(&self, zone: &Zone) -> u32 {
+        let rules = self.rules.waves.as_ref();
+        rules.map_or(0, |rules| zone.size * rules.marcher.damage_per_size)
+    }
+
+    /// Those that this slag hurts.
+    fn enemies_under(&self, zone: &Zone) -> Vec<u32> {
+        if self.slag_damage(zone) == 0 {
+            return Vec::new();
+        }
         let blast = zone.size as i32 * self.rules.falls.blast_radius_per_size;
-        if damage == 0 {
-            return;
-        }
-        for (id, at) in self.enemies_at() {
-            if at.within(blast, zone.lands_at) {
-                self.hurt_enemy(id, damage, By::Slag(zone.id));
-            }
-        }
+        let enemies = self.enemies_at().into_iter();
+        let near = enemies.filter(|(_, at)| at.within(blast, zone.lands_at));
+        near.map(|(id, _)| id).collect()
     }
 
     /// Until when this phase goes on if a wave is not beaten earlier. Calm waits for that, and so
@@ -558,7 +618,7 @@ impl Sim {
     fn phase_waits_until(&self) -> Option<u32> {
         let can_be_held = match self.clock.phase {
             Phase::Calm => true,
-            Phase::Salvage => self.clock.fall == self.rules.falls.count,
+            Phase::Salvage => self.clock.fall == self.last_fall(),
             Phase::Warning | Phase::Fall => false,
         };
         let here = self
@@ -604,7 +664,7 @@ impl Sim {
 
     pub(crate) fn waves_view(&self) -> Option<WavesView> {
         let (rules, waves) = (self.rules.waves.as_ref()?, self.waves.as_ref()?);
-        let (fall, last_fall) = (self.clock.fall, self.rules.falls.count);
+        let fall = self.clock.fall;
         let coming = [fall, fall + 1]
             .into_iter()
             .filter_map(|fall| self.wave_in(fall))
@@ -624,9 +684,14 @@ impl Sim {
             }
         };
         Some(WavesView {
-            coming: coming.map(|plan| plan.view(plan.count, last_fall)),
-            here: here
-                .and_then(|wave| Some(self.wave_in(wave.fall)?.view(wave.to_come, last_fall))),
+            coming: coming.map(|plan| plan.view(plan.count)),
+            if_called: (self.can_call_proving_fall().then(|| self.plan(fall, true)))
+                .flatten()
+                .map(|plan| plan.view(plan.count)),
+            here: here.and_then(|wave| {
+                let plan = self.plan(wave.fall, wave.last_stand)?;
+                Some(plan.view(wave.to_come))
+            }),
             phase_waits_until_step: self.phase_waits_until(),
             enemies: waves.enemies.iter().map(enemy_view).collect(),
             reach: rules.marcher.reach,
@@ -643,16 +708,31 @@ impl Sim {
             self.waves.is_some() == self.rules.waves.is_some(),
             "waves are both on and off",
         )?;
-        let longest = self
-            .rules
-            .waves
-            .as_ref()
-            .map_or(0, |rules| rules.longest_wait_seconds);
+        let rules = self.rules.waves.as_ref();
+        let (longest, rest) = rules.map_or((0, 0), |rules| {
+            (rules.longest_wait_seconds, rules.rest_seconds)
+        });
         let waited = self.waves.as_ref().map_or(0, |waves| waves.waited_steps);
+        // Each calm waits once, and so does the last salvage.
+        let most = (self.rules.last_fall() + 1) * (longest + rest);
         ensure(
-            self.held_steps() <= MOST_HELD_STEPS && waited <= longest * STEPS_PER_SECOND,
+            self.held_steps() <= most * STEPS_PER_SECOND && waited <= longest * STEPS_PER_SECOND,
             "how long waves held up the run",
         )
+    }
+
+    /// All enemies of the waves that can have started so far. It grows only as a wave starts, so
+    /// a run that fits it once always does.
+    fn most_enemies_sent(&self) -> u64 {
+        let (fall, in_calm) = (self.clock.fall, self.clock.phase == Phase::Calm);
+        let last_stand = self.last_stand() == Some(fall);
+        let ordinary = (1..=fall)
+            .filter_map(|fall| self.plan(fall, false))
+            .filter(|plan| {
+                plan.fall < fall || plan.timing == WaveTiming::InCalm || !in_calm && !last_stand
+            });
+        let last = self.plan(fall, true).filter(|_| last_stand && !in_calm);
+        ordinary.chain(last).map(|plan| u64::from(plan.count)).sum()
     }
 
     /// Needs the routes, so it comes after they are worked out again.
@@ -660,10 +740,15 @@ impl Sim {
         let (Some(rules), Some(waves)) = (&self.rules.waves, &self.waves) else {
             return Ok(());
         };
+        let to_come = waves.here.as_ref().map_or(0, |wave| wave.to_come);
+        ensure(
+            u64::from(waves.last_id) + u64::from(to_come) <= self.most_enemies_sent(),
+            "the number of enemies",
+        )?;
         let Some(wave) = &waves.here else {
             return ensure(waves.enemies.is_empty(), "enemies without a wave");
         };
-        let plan = self.wave_in(wave.fall);
+        let plan = self.plan(wave.fall, wave.last_stand);
         let Some(plan) = plan else {
             return ensure(false, "a wave that this run does not have");
         };
@@ -671,7 +756,14 @@ impl Sim {
         // The next wave to start sends this one away.
         let started = (1..=clock.fall).rev().filter_map(|fall| self.wave_in(fall));
         let mut started = started.filter(|plan| plan.has_started(clock));
-        let is_now = started.next().is_some_and(|plan| plan.fall == wave.fall);
+        let is_now = started
+            .next()
+            .is_some_and(|plan| (plan.fall, plan.last_stand) == (wave.fall, wave.last_stand));
+        // The player called the last stand while this wave was here already.
+        let was_here = self.stages.is_some()
+            && clock.phase == Phase::Calm
+            && self.last_stand() == Some(clock.fall)
+            && (wave.fall, wave.last_stand, plan.timing) == (clock.fall, false, WaveTiming::InCalm);
         let soonest = clock.step + 1;
         let phases = &self.rules.phases;
         let wait = (rules.sets_off_after_seconds.max(rules.gap_seconds))
@@ -679,7 +771,7 @@ impl Sim {
             * STEPS_PER_SECOND;
         let known = wave.to_come.saturating_add(waves.enemies.len() as u32);
         ensure(
-            is_now
+            (is_now || was_here)
                 && (1..=plan.count).contains(&known)
                 && wave.wrecked_by_slag <= plan.count - known
                 && (wave.to_come == 0
@@ -691,7 +783,6 @@ impl Sim {
         let ids = waves.enemies.iter().map(|enemy| enemy.id);
         ensure(
             ids.is_sorted_by(|first, second| first < second)
-                && waves.last_id <= MOST_HELD_STEPS
                 && waves.enemies.iter().all(|enemy| {
                     (1..=waves.last_id).contains(&enemy.id)
                         && (1..=rules.marcher.health).contains(&enemy.health)

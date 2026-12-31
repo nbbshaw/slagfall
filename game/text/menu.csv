@@ -13,6 +13,9 @@ menu.sound.all,,All sound: {percent}%,"{percent} is a whole number from 0 to 100
 menu.sound.music,,Music: {percent}%,
 menu.sound.effects,,Events and warnings: {percent}%,"Sounds of single events, such as slag landing."
 menu.sound.places,,Background sounds: {percent}%,"Sounds that go on all the time, such as wind and the pad's hum."
+menu.replace.title,,Start a new run?,
+menu.replace.lost,,The new run takes the place of your saved run.,
+menu.replace.replace,,Start a new run,Button that starts a run and gives up the saved one.
 menu.leave.title,,Leave this run?,
 menu.leave.lost,,"The run will be lost, because it could not be saved.",
 menu.leave.stay,,Stay,Button that goes back to the run.

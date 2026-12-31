@@ -5,8 +5,8 @@ use super::people::with_people;
 use super::*;
 use slagfall_planet::{Planet, PlanetSize, RegionId, RegionKind};
 use slagfall_sim::{
-    AuditFailure, EnemyView, Land, Question, QuestionEvent, QuestionOrder, WaveEvent, WaveTiming,
-    WavesView,
+    AuditFailure, EnemyView, Land, Question, QuestionEvent, QuestionOrder, ScoutingEvent,
+    StageOrder, StageRules, WaveEvent, WaveTiming, WavesView,
 };
 
 /// The shipped numbers, on a pad that can take a lot.
@@ -522,4 +522,282 @@ fn a_crew_downed_by_enemies_puts_down_whom_it_carries() {
         y: lies.y,
     });
     assert!(events.iter().any(|event| event.kind == put_down));
+}
+
+/// Everything is seen, so the player can call the last stand from the first calm on. If they
+/// never do, it comes with fall `falls_to_call`.
+fn staged(falls_to_call: u32) -> Sim {
+    let mut rules = rules_with_waves();
+    rules.stages = Some(StageRules {
+        falls_to_call,
+        last_fall: 12,
+    });
+    rules.pad.damage_per_size = 0;
+    let mut sim = sim_with(1, rules);
+    sim.advance();
+    sim
+}
+
+fn call_last_stand(sim: &mut Sim) -> Vec<Event> {
+    let step = sim.step();
+    let order = Order::Stages(StageOrder::CallProvingFall);
+    sim.command(&Command { step, order })
+}
+
+fn forecasts(events: &[Event]) -> Vec<(u32, bool, u32)> {
+    let forecast = |said: &WaveEvent| match *said {
+        WaveEvent::WaveForecast {
+            fall,
+            last_stand,
+            count,
+            ..
+        } => Some((fall, last_stand, count)),
+        _ => None,
+    };
+    told(events)
+        .filter_map(|(_, said)| forecast(said))
+        .collect()
+}
+
+fn loads(sim: &Sim) {
+    let (loaded, _) = Sim::load(&sim.save("test", Land::Flat)).unwrap();
+    assert_eq!(loaded.checksum(), sim.checksum());
+    assert_eq!(loaded.snapshot(), sim.snapshot());
+}
+
+#[test]
+fn calling_the_last_stand_brings_the_wave_that_was_shown() {
+    // Neither of these falls has a wave of its own.
+    for fall in [1, 2, 4] {
+        let mut sim = staged(8);
+        until(&mut sim, |now| (now.fall, now.phase) == (fall, Phase::Calm));
+        let shown = waves(&sim).if_called.unwrap();
+        assert_eq!((shown.fall, shown.last_stand), (fall, true));
+        assert_eq!(shown.timing, WaveTiming::ThroughTheFall);
+        assert!(!waves(&sim).coming.unwrap_or(shown.clone()).last_stand || fall == 1);
+
+        let events = call_last_stand(&mut sim);
+        assert_eq!(forecasts(&events), [(fall, true, shown.count)]);
+        let now = waves(&sim);
+        assert_eq!((now.coming.as_ref(), &now.if_called), (Some(&shown), &None));
+        loads(&sim);
+        assert_eq!(forecasts(&call_last_stand(&mut sim)), [], "told once");
+
+        until(&mut sim, |now| now.phase == Phase::Fall);
+        assert_eq!(waves(&sim).here.unwrap().route, shown.route);
+        loads(&sim);
+    }
+}
+
+#[test]
+fn a_wave_that_is_here_at_the_call_stays_until_the_warning() {
+    let mut sim = staged(8);
+    until(&mut sim, |now| {
+        now.waves.as_ref().unwrap().enemies.len() == 2
+    });
+    let before = waves(&sim).here.unwrap();
+    assert_eq!((before.fall, before.timing), (3, WaveTiming::InCalm));
+    call_last_stand(&mut sim);
+    let now = waves(&sim);
+    assert!(!now.here.unwrap().last_stand);
+    assert_eq!(now.enemies.len(), 2);
+    assert!(now.coming.unwrap().last_stand);
+    let mut events = Vec::new();
+    while sim.snapshot().phase == Phase::Calm {
+        loads(&sim);
+        events = sim.advance();
+    }
+    let mut said = told(&events)
+        .map(|(_, said)| said)
+        .filter(|said| !matches!(said, WaveEvent::EnemyHitPad { .. }));
+    assert!(matches!(
+        said.next(),
+        Some(WaveEvent::WaveLeft { fall: 3, .. })
+    ));
+    assert!(matches!(
+        said.next(),
+        Some(WaveEvent::WaveStarted { fall: 3, .. })
+    ));
+    assert!(waves(&sim).here.unwrap().last_stand);
+    loads(&sim);
+}
+
+#[test]
+fn a_last_stand_that_nobody_calls_is_announced_once_and_a_fall_ahead() {
+    let mut sim = staged(4);
+    let events = until(&mut sim, |now| (now.fall, now.phase) == (4, Phase::Warning));
+    let told: Vec<_> = forecasts(&events);
+    assert_eq!(told.len(), 2);
+    assert_eq!((told[0].0, told[0].1), (3, false));
+    assert_eq!((told[1].0, told[1].1), (4, true));
+    assert!(told[1].2 > told[0].2);
+    assert!(waves(&sim).here.unwrap().last_stand);
+}
+
+#[test]
+fn a_crew_comes_back_free_if_enemies_put_all_down_in_calm() {
+    let mut rules = rules_with_waves();
+    let waves_rules = rules.waves.as_mut().unwrap();
+    waves_rules.first_count = 30;
+    waves_rules.crew_hits_for_per_second = 1;
+    rules.salvage.old_piles = 0;
+    let mut sim = sim_at(rules, 3, Phase::Calm);
+    assert_eq!(sim.snapshot().rare_metal, 0);
+    let start = waves(&sim).here.unwrap().route[0];
+    for crew in 1..=3 {
+        give(&mut sim, move_crew(crew, start.x, start.y));
+    }
+    let free = |event: &Event| {
+        matches!(
+            event.kind,
+            EventKind::CrewRecovered {
+                crew: 1,
+                rare_metal_paid: 0,
+                ..
+            }
+        )
+    };
+    let mut asked = Vec::new();
+    loop {
+        let events = sim.advance();
+        let now = sim.snapshot();
+        assert_eq!(now.phase, Phase::Calm);
+        assert!(now.crews.iter().any(|crew| crew.health > 0));
+        asked.extend(events.iter().filter_map(|event| match event.kind {
+            EventKind::CrewAwaitsTreatment { crew, .. } => Some(crew),
+            _ => None,
+        }));
+        if events.iter().any(free) {
+            break;
+        }
+    }
+    asked.sort();
+    asked.dedup();
+    assert!(asked.contains(&2) && asked.contains(&3), "{asked:?}");
+}
+
+#[test]
+fn enemies_spare_a_crew_in_the_shelter() {
+    let mut rules = rules_with_waves();
+    let marcher = &mut rules.waves.as_mut().unwrap().marcher;
+    // Far enough to hit the pad's middle long before they are there.
+    (marcher.reach, marcher.crew_damage_per_second) = (4000, 100);
+    let mut sim = sim_at(rules, 3, Phase::Calm);
+    for crew in [1, 2] {
+        give(&mut sim, Order::ShelterCrew { crew });
+    }
+    let events = until(&mut sim, |now| {
+        now.waves
+            .as_ref()
+            .unwrap()
+            .enemies
+            .iter()
+            .any(|enemy| enemy.at_pad)
+    });
+    let hit: Vec<u32> = told(&events)
+        .filter_map(|(_, said)| match said {
+            WaveEvent::EnemyHitCrew { crew, .. } => Some(*crew),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(hit, [3], "only the one outside");
+}
+
+#[test]
+fn nothing_lands_once_enemies_have_ended_the_run() {
+    let mut rules = rules_with_waves();
+    rules.falls.first_slag = 10;
+    rules.pad.damage_per_size = 0;
+    let waves_rules = rules.waves.as_mut().unwrap();
+    waves_rules.marcher.damage_per_size = 0;
+    waves_rules.reaches_pad_at_fall_percent = 0;
+    let landings = |events: &[Event]| -> Vec<u32> {
+        let landed = events
+            .iter()
+            .filter(|event| matches!(event.kind, EventKind::SlagLanded { .. }));
+        landed.map(|event| event.step).collect()
+    };
+    // The same run twice. The second time, the pad has just enough health to be lost on a step
+    // on which slag would land.
+    let run_with_both = |seed| {
+        let mut events = Vec::new();
+        let mut sim = sim_with(seed, rules.clone());
+        while sim.outcome().is_none() {
+            events.extend(sim.advance());
+        }
+        let hits = |by: u32| -> Vec<(u32, u32)> {
+            let hit = |(at, said): (u32, &WaveEvent)| match said {
+                WaveEvent::EnemyHitPad { damage, .. } if at <= by => Some((at, *damage)),
+                _ => None,
+            };
+            told(&events).filter_map(hit).collect()
+        };
+        let on_both = |step: &u32| hits(*step).last().is_some_and(|(at, _)| at == step);
+        let both = landings(&events).into_iter().find(on_both)?;
+        let harm: u32 = hits(both).iter().map(|(_, damage)| damage).sum();
+        Some((seed, both, harm))
+    };
+    let (seed, both, harm) = (0..20).find_map(run_with_both).unwrap();
+    rules.pad.health = harm;
+    let mut sim = sim_with(seed, rules);
+    let mut events = Vec::new();
+    while sim.outcome().is_none() {
+        events = sim.advance();
+    }
+    assert_eq!((sim.step(), sim.outcome()), (both, Some(Outcome::PadLost)));
+    assert!(landings(&events).is_empty());
+}
+
+#[test]
+fn slag_that_hits_an_enemy_is_seen_only_as_it_lands() {
+    let mut rules = rules_with_waves();
+    rules.scouting = serde_json::from_value(serde_json::json!({
+        "pad_sight": 3,
+        "crew_sight": {
+            "glass_desert": 3, "slag_sea": 3, "fungus_forest": 3, "polar_ice": 3,
+            "canyon": 3, "megastructure": 3, "caves": 3
+        },
+        "goal_percent": 100
+    }))
+    .unwrap();
+    rules.falls.first_slag = 10;
+    rules.falls.blast_radius_per_size = 300;
+    rules.crews.damage_per_size = 0;
+    rules.pad.damage_per_size = 0;
+    let waves_rules = rules.waves.as_mut().unwrap();
+    waves_rules.first_count = 30;
+    waves_rules.reaches_pad_at_fall_percent = 100;
+    waves_rules.through_a_fall_every = 1;
+    waves_rules.marcher.damage_per_size = 1;
+    let mut found = 0;
+    for seed in 0..30 {
+        let mut sim = sim_with(seed, rules.clone());
+        let mut shown = std::collections::BTreeSet::new();
+        while sim.outcome().is_none() {
+            let events = sim.advance();
+            let hit = |zone: u32| {
+                told(&events).any(|(_, said)| {
+                    matches!(said, WaveEvent::EnemyHurt { zone: Some(by), .. } if *by == zone)
+                })
+            };
+            for event in &events {
+                match &event.kind {
+                    EventKind::ZoneForecast(view) => {
+                        shown.insert((sim.snapshot().fall, view.zone));
+                    }
+                    EventKind::Scouting(ScoutingEvent::SlagLandedUnseen { zone }) => {
+                        assert!(!hit(*zone));
+                    }
+                    EventKind::SlagLanded { zone, .. }
+                        if !shown.contains(&(sim.snapshot().fall, *zone)) =>
+                    {
+                        assert!(hit(*zone));
+                        found += 1;
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    assert!(found > 0);
 }

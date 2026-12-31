@@ -237,8 +237,9 @@ impl Sim {
         }
     }
 
-    /// For when roads have changed. A crew on its way takes the way that is quickest now. That
-    /// also keeps its route one that can be worked out again when the run is loaded.
+    /// For when roads have changed. A crew on its way looks for a quick way from where it is now.
+    /// If it is off the middle of a tile, that can cost it up to about half a second. Doing this
+    /// every time keeps its route one that can be worked out again when the run is loaded.
     pub(crate) fn set_off_again(&mut self) {
         for index in 0..self.crews.len() {
             let crew = &self.crews[index];
@@ -432,7 +433,8 @@ impl Sim {
         };
         self.say(event);
         let slag_is_near = matches!(self.clock.phase, Phase::Warning | Phase::Fall);
-        let shelters = self.rules.crews.shelter_after_work && slag_is_near;
+        let alone = self.shelter_alone;
+        let shelters = alone.unwrap_or(self.rules.crews.shelter_after_work) && slag_is_near;
         let in_site = self.site_around(&self.crews[index]).is_some();
         // Only the player's own order may lose them the audit.
         if shelters && !in_site && !self.audit_needs_outside(index) {
@@ -470,18 +472,22 @@ impl Sim {
         self.calm_finds_home();
         self.rescue_if_stuck();
         for index in 0..self.crews.len() {
-            let crew = &self.crews[index];
-            if crew.health > 0 {
-                continue;
-            }
-            let event = EventKind::CrewAwaitsTreatment {
-                crew: crew.id,
-                x: crew.at.x,
-                y: crew.at.y,
-                rare_metal_cost: self.treatment_price(crew.id),
-            };
-            self.say(event);
+            self.ask_for_treatment(index);
         }
+    }
+
+    pub(crate) fn ask_for_treatment(&mut self, index: usize) {
+        let crew = &self.crews[index];
+        if crew.health > 0 {
+            return;
+        }
+        let event = EventKind::CrewAwaitsTreatment {
+            crew: crew.id,
+            x: crew.at.x,
+            y: crew.at.y,
+            rare_metal_cost: self.treatment_price(crew.id),
+        };
+        self.say(event);
     }
 
     pub(crate) fn treat(&mut self, id: u32) -> Result<(), RefusedReason> {

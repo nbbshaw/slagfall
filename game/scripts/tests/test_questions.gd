@@ -36,7 +36,7 @@ func test_the_audit() -> void:
 	sim.state.questions.audit = null
 	_end(sim, {"type": "audit_failed", "reason": "crew_down", "crew": 2, "shield": null})
 	_check(sim.state.crews[1].name + " went down" in _text("QuestionText"), "a lost audit says why: " + _text("QuestionText"))
-	for reason: String in ["pad_hurt", "shield_failed", "nobody_outside"]:
+	for reason: String in ["pad_hurt", "shield_failed", "nobody_outside", "run_ends_first"]:
 		_end(sim, {"type": "audit_failed", "reason": reason, "crew": null, "shield": null})
 		_check(not "questions." in _text("QuestionText"), "there are words for " + reason)
 	_event({"type": "phase_started", "phase": "warning", "fall": 5, "ends_at_step": 9})

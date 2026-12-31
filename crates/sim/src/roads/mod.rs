@@ -148,7 +148,7 @@ impl Sim {
         // A road of one tile takes no step, so finding a way would not notice.
         let ground = |at: Point| self.region.ground()[index_of(at)];
         if places.iter().any(|&at| ground(at) == Ground::MoltenSlag) {
-            return Err(RefusedReason::BadGround);
+            return Err(RefusedReason::MoltenSlag);
         }
         let (Some(roads), Some(ways)) = (&self.roads, &self.ways) else {
             return Err(RefusedReason::NotUnderstood);

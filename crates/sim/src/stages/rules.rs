@@ -1,0 +1,28 @@
+//! The numbers in `game/data/stages.json`.
+
+use serde::{Deserialize, Serialize};
+
+use crate::rules::in_range;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StageRules {
+    /// How many falls the player can choose from once the region is ready to be secured. The
+    /// last of them is the proving fall if they have not called it before.
+    pub falls_to_call: u32,
+    /// A region that is not secured by this fall is not taken. It takes the place of `count` in
+    /// `falls.json`.
+    pub last_fall: u32,
+}
+
+impl StageRules {
+    pub(crate) fn check(&self) -> Result<(), String> {
+        in_range("falls_to_call", self.falls_to_call, 1, 100)?;
+        in_range("last_fall", self.last_fall, 1, 100)
+    }
+
+    /// The last fall the player can choose if `first` is the first.
+    pub(crate) fn prove_by(&self, first: u32) -> u32 {
+        (first + self.falls_to_call - 1).min(self.last_fall)
+    }
+}

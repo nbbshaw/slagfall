@@ -132,13 +132,33 @@ func test_new_run() -> void:
 	var first: String = _control("Seed").text
 	_check(int(first) in range(1, SetupPanel.MAPS + 1), "on a map with a short number: " + first)
 	_main.show_screen(&"menu")
-	await _open_run()
-	_sim.make_sim = func() -> Object: return FakeSim.new()
-	screen.look_for_save()
-	screen.open_with({"new": true})
-	_check(not _sim.is_running() and _control("Start").is_visible_in_tree(), "a saved run is not replaced without a question")
+	await _frames()
+
+
+func test_new_run_with_a_saved_one() -> void:
+	FakeSim.saved[SAVE_PATH] = ""
+	_find_menu()
+	var menu: MainMenu = _main.screen
+	var asked := []
+	menu.screen_wanted.disconnect(_main.show_screen)
+	menu.screen_wanted.connect(func(id: StringName, details: Dictionary) -> void: asked.append([id, details]))
+	_check(_menu_part("Continue").visible, "there is a saved run")
+	(_menu_part("NewRun") as Button).pressed.emit()
+	_check(asked.is_empty() and menu._page is ReplaceScreen, "the menu asks before the saved run is lost")
+	for text: float in [1.0, 2.0]:
+		TextSize.apply(tree, text)
+		for size: Vector2i in [Vector2i(360, 640), Vector2i(640, 360)]:
+			tree.root.size = size
+			await _check_fits(menu._page, "the question at %s, text %s" % [size, text])
+	TextSize.apply(tree, 1.0)
+	await _check_clear(menu._page, "the question")
+	await _press_key(KEY_ESCAPE)
+	await _frames()
+	_check(menu._page == null and menu.visible and _menu_part("NewRun").has_focus() and asked.is_empty(), "going back keeps it")
+	(_menu_part("NewRun") as Button).pressed.emit()
+	(menu._page.find_child("Replace", true, false) as Button).pressed.emit()
+	_check(asked == [[&"region", {"new": true}]], "agreeing starts the run")
 	remove_save()
-	screen.look_for_save()
 	_main.show_screen(&"menu")
 	await _frames()
 
@@ -157,7 +177,12 @@ func test_leaving_a_run() -> void:
 	await _tap(_centre("Menu"))
 	await _frames()
 	_check(_main.screen == screen and screen._leave != null and _sim.paused, "the game asks before a run is lost")
-	await _check_fits(screen._leave, "the question")
+	for text: float in [1.0, 2.0]:
+		TextSize.apply(tree, text)
+		for size: Vector2i in [Vector2i(360, 640), Vector2i(640, 360)]:
+			tree.root.size = size
+			await _check_fits(screen._leave, "the question at %s, text %s" % [size, text])
+	TextSize.apply(tree, 1.0)
 	await _check_clear(screen._leave, "the question")
 	await _press_key(KEY_ESCAPE)
 	await _frames()
@@ -282,7 +307,7 @@ func _words(page: Node) -> String:
 
 
 func _credits() -> CreditsScreen:
-	return (_main.screen as MainMenu)._credits
+	return (_main.screen as MainMenu)._page as CreditsScreen
 
 
 func _menu_part(name: String) -> Node:
