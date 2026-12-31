@@ -39,6 +39,58 @@ func test_everything_can_be_reached() -> void:
 	TextSize.apply(tree, 1.0)
 
 
+## A report below the other panels is scrolled to, and the time left must not go away with them.
+func test_clock_stays_in_view() -> void:
+	var sim := _new_paused_run()
+	TextSize.apply(tree, 2.0)
+	for size: Vector2i in [Vector2i(360, 640), Vector2i(640, 360)]:
+		tree.root.size = size
+		hud.report.hide()
+		hud.notice.hide()
+		orders.clear()
+		sim.state.phase = "warning"
+		_sim.advanced.emit(sim.steps)
+		await _settle()
+		_check(not hud._top.pinned_part().has_area(), "the clock is in its panel at first at %s" % size)
+		hud.report.show_report("Fall 1: 2 losses", REPORT.repeat(4), false)
+		hud.report.open(true)
+		await _settle()
+		var row := hud._top.get_global_rect()
+		var clock := hud._top.pinned_part()
+		_check(clock.has_area() and row.encloses(clock), "it stays as the row scrolls to a report at %s: %s in %s" % [size, clock, row])
+		_check(hud._top._pinned_words.text == hud.status.phase_text(), "with the same words at %s" % size)
+		var title := _control("ReportTitle").get_global_rect()
+		_check(title.position.y >= clock.end.y and row.end.y - title.position.y >= 40.0, "the report shows below it at %s" % size)
+		hud.report.open(false)
+		await _settle()
+		hud.report.press_button()
+		await _settle()
+		var words := _control("ReportScroll").get_global_rect().intersection(row)
+		_check(words.size.y >= 20.0, "its button brings its first words into view at %s, not %s" % [size, words])
+		sim.state.phase_ends_at_step = sim.steps + 900
+		_sim.advanced.emit(sim.steps)
+		_check(hud._top._pinned_words.text == hud.status.phase_text(), "it goes on counting at %s" % size)
+		hud.report.hide()
+		await _settle()
+		_check(not hud._top.pinned_part().has_area(), "it goes with the report at %s" % size)
+	TextSize.apply(tree, 1.0)
+
+
+## What only testers need does not take room from the rest.
+func test_line_for_testers() -> void:
+	_new_paused_run()
+	var line := _control("Status")
+	_sim.set_paused(false)
+	hud.status.show_status("Step 1", true)
+	_check(not line.visible, "it is hidden while playing")
+	(_control("More") as Button).button_pressed = true
+	_check(line.visible, "More shows it")
+	(_control("More") as Button).button_pressed = false
+	_check(not line.visible, "and hides it again")
+	hud.status.show_status("Give an order")
+	_check(line.visible, "words for the player always show")
+
+
 ## Each automatic pause says why, and all of that can be read.
 func test_pause_messages_fit() -> void:
 	_new_paused_run()

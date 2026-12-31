@@ -300,7 +300,7 @@ func _show_step(step: int) -> void:
 		return
 	_step_shown = step
 	_hud.status.show_status(tr("screen.step.paused" if _sim.paused else "screen.step.running").format(
-			{"step": step, "checksum": _sim.checksum()}))
+			{"step": step, "checksum": _sim.checksum()}), true)
 
 
 func _show_snapshot() -> void:
