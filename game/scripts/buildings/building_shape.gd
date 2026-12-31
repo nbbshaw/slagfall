@@ -71,7 +71,7 @@ func update(building: Dictionary, step: int, steps_per_second: int) -> void:
 		# One that is whole needs no words, or a base full of buildings could not be read.
 		label.text = "" if building.health >= building.max_health else "%d/%d" % [building.health, building.max_health]
 	var material: StandardMaterial3D = (_block.mesh as BoxMesh).material
-	material.albedo_color = Palette.RUST if building.health == 0 else Palette.HULL
+	material.albedo_color = Palette.OLD_RUST if building.health == 0 else Palette.HULL
 
 
 ## Whether a planned building may stand here. A cross over the tiles says that it may not.

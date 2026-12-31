@@ -345,9 +345,12 @@ func _test_shaders_are_prepared() -> void:
 	await _open(1)
 	var view := _screen._view
 	_check(view._rehearsals.all(func(part: Node3D) -> bool: return part.visible), "both are drawn once before the first zoom")
+	for frame in GlobeView.REHEARSAL_FRAMES + 1:
+		await process_frame
+	_check(not view._rehearsals.any(func(part: Node3D) -> bool: return part.visible), "but not for long, because that slows a phone down")
 	var fresh := GlobeView.new()
 	root.add_child(fresh)
-	_check(not fresh._rehearsals.any(func(part: Node3D) -> bool: return part.visible), "but hidden at first, or the game would wait for them")
+	_check(not fresh._rehearsals.any(func(part: Node3D) -> bool: return part.visible), "and hidden at first, or the game would wait for them")
 	fresh.queue_free()
 	_screen.open_region(0)
 	await _arrive()

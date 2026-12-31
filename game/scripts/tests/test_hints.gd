@@ -1,29 +1,39 @@
 extends "screen_test.gd"
-## Hints for new players: when each comes, when it stops for good, and that they are off.
-
-const PARTS: Array[String] = ["gather", "shelter", "hot_slag", "repair", "new_shield", "move_shield", "treat", "speed"]
+## Hints for new players: when each comes, when it stops for good, and that they can be off.
 
 var _fake: FakeSim
 var _hints: Hints
 
 
-## The game starts with hints off, as it ships.
+func open_game() -> void:
+	await super()
+	Lessons.forget_all()
+
+
+## As the game ships.
+func test_on() -> void:
+	_check(Hints.enabled, "hints are switched on")
+	_main.open_settings()
+	_check(_main.settings.find_child("ShowHints", true, false) != null, "the settings offer them")
+	_main._close_settings()
+
+
 func test_off() -> void:
-	_check(not Hints.enabled, "hints are switched off")
+	Hints.enabled = false
+	_open_region()
 	_new_paused_run()
 	await _wait(6.0)
 	_check(not _control("HintPanel").visible and orders.chosen_crew() == 0, "nothing helps while hints are off")
 	_sim.send({"type": "move_crew", "crew": 1, "x": 0, "y": 0})
-	_check(not PARTS.any(Lessons.knows), "and nothing is remembered")
+	_check(not Lessons.ALL.any(Lessons.knows), "and nothing is remembered")
 	_main.open_settings()
 	_check(_main.settings.find_child("ShowHints", true, false) == null, "the settings do not offer them")
 	_main._close_settings()
+	Hints.enabled = true
+	_open_region()
 
 
 func test_first_order() -> void:
-	Hints.enabled = true
-	_hints = screen.get_node("Hints")
-	_hints.watch(_sim, orders, hud)
 	_begin_run(false)
 	# Otherwise the next hint would be about mending it.
 	_fake.state.shields[0].health = 100
@@ -94,16 +104,16 @@ func test_first_warning() -> void:
 	_fake.state.phase = "warning"
 	_look()
 	await tree.process_frame
-	_advance(9.0)
+	_advance(4.0)
 	await tree.process_frame
-	_check(_words() == "", "ten seconds to find out alone")
+	_check(_words() == "", "five seconds to find out alone")
 	_check(_hints._mark.visible and _hints._mark.position.is_equal_approx(Ground.to_world(8192, 8192)), "the pad is pointed out")
 	_advance(1.1)
 	await tree.process_frame
-	_check(_words() == "Choose Anvil, then tap the pad.", "words for a crew outside: " + _words())
+	_check(_words() == "Choose Flint, then tap the pad.", "words for a crew outside: " + _words())
 	orders.toggle_crew(2)
 	await tree.process_frame
-	_check(_words() == "Tap the pad to bring Bellows home.", "the chosen crew is named: " + _words())
+	_check(_words() == "Tap the pad to bring Ember home.", "the chosen crew is named: " + _words())
 	# One is under a working shield, one is on its way home, and one is down.
 	_fake.state.crews[0].merge({"x": 8192, "y": 6000}, true)
 	_fake.state.crews[1].task = "shelter"
@@ -378,9 +388,47 @@ func test_settings() -> void:
 	Settings.clear(Hints.SECTION)
 
 
-## Last, so that no other file of tests sees hints.
-func test_switch_off_again() -> void:
-	Hints.enabled = false
+## A new player comes from the menu, and goes back to it.
+func test_with_the_menu() -> void:
+	var with_menu := Main.with_menu
+	Main.with_menu = true
+	Lessons.forget_all()
+	_main.show_screen(&"menu")
+	await tree.process_frame
+	# Not with the button for a new run, because that could touch a real saved one.
+	_open_region()
+	_begin_run(false)
+	await _wait(5.5)
+	_check(orders.chosen_crew() == 1 and _hints._mark.visible, "the first hint comes in a run from the menu")
+	_check(_words() == "Tap the glowing metal.", "with its words: " + _words())
+	_say_event("crew_ordered", {"crew": 1, "task": "gather", "x": 1, "y": 1})
+	_main.show_screen(&"menu")
+	await tree.process_frame
+	_main.open_settings()
+	(_main.settings.find_child("HintsAgain", true, false) as Button).pressed.emit()
+	_main._close_settings()
+	_check(not Lessons.knows("gather"), "the menu's settings can bring them all back")
+	Lessons.learn("gather")
+	_open_region()
+	_begin_run(false)
+	await tree.process_frame
+	_check(orders.chosen_crew() == 0, "what was learned holds in the next run")
+	Main.with_menu = with_menu
+
+
+## The shortest warning planned is 30 seconds. Words must come in time to act on them.
+func test_words_fit_a_short_warning() -> void:
+	var rules: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/phases.json"))
+	var warning := minf(rules.warning_seconds, 30.0)
+	var move_ends := warning - HintRules.setup_seconds() - HintRules.TIME_TO_MOVE
+	_check(move_ends - HintRules.PATIENCE[Lessons.MOVE_SHIELD] >= 5.0, "time to read how to move a shield")
+	_check(warning - HintRules.PATIENCE[Lessons.SHELTER] >= 25.0, "time to walk home")
+
+
+func _open_region() -> void:
+	_main.show_screen(&"region")
+	_find_parts()
+	_hints = screen.get_node("Hints")
 
 
 func _begin_run(begun: bool) -> void:

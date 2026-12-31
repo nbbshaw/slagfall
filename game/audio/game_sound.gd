@@ -12,10 +12,13 @@ signal important_heard
 ## Events that are meant to be silent, because something else already covers them.
 const SILENT: Array[String] = [
 	"zone_forecast",  # The horn for the warning phase sounds once for all zones.
+	"crew_lifted", "crew_brought_home",  # They come with "crew_arrived", which is heard.
+	"crew_put_down",  # It comes with "crew_ordered" or "crew_hurt", which are heard.
 	"crew_seeks_shelter",  # Comes with crew_finished, which has its own sound.
 	"beacon_destroyed",  # The slag that destroys it lands in the same moment, and is heard.
 	"person_hurt",  # It comes with "crew_hurt", which is heard, or with "fog_hurt_crew".
 	"fog_hurt_crew",  # Comes every second. A loop will cover it before weather is switched on.
+	"site_worked",  # Comes every second. The crew's work is a loop in place_sound.gd.
 	"question_lapsed",  # The same horn sounds at that moment.
 	"road_cut",  # The slag that made the cut is heard landing.
 ]
@@ -33,14 +36,6 @@ const RADIO: Array[String] = ["crew_ordered", "crew_arrived", "crew_finished", "
 const RADIO_PITCHES: Array[float] = [1.0, 0.86, 1.14]
 const SIZES: Array[String] = ["small", "medium", "large"]
 const PHASES: Array[String] = ["calm", "warning", "fall", "salvage"]
-## The kind of music in each phase, and the one that follows it. Calm comes back straight after
-## the fall and goes on through the next calm, so that the music does not change all the time.
-const PHASE_MUSIC: Dictionary[String, Array] = {
-	"calm": ["calm", "warning"],
-	"warning": ["warning", "fall"],
-	"fall": ["fall", "calm"],
-	"salvage": ["calm", "warning"],
-}
 ## The same sound does not start twice within this many milliseconds, which would only be louder.
 const SHORTEST_GAP := 50
 const VOICES := 20
@@ -113,8 +108,8 @@ func play_menu() -> void:
 func play_event(event: Dictionary) -> String:
 	if event.type == "phase_started":
 		mood = event.phase
-		_music.play(PHASE_MUSIC[mood][0])
-		_music.prepare(PHASE_MUSIC[mood][1])
+		_music.play(event.phase)
+		_music.prepare(PHASES[(PHASES.find(event.phase) + 1) % PHASES.size()])
 	elif event.type == "run_ended":
 		mood = event.outcome
 		_music.play("")
@@ -136,7 +131,7 @@ func play_event(event: Dictionary) -> String:
 ## Sets the music from a snapshot. Giving it the same one twice changes nothing.
 func follow(snapshot: Dictionary) -> void:
 	mood = snapshot.phase if snapshot.outcome == null else snapshot.outcome
-	_music.play(PHASE_MUSIC[mood][0] if mood in PHASE_MUSIC else "")
+	_music.play(mood if mood in PHASES else "")
 
 
 ## The sound for an event, or "" when it is meant to be silent.
@@ -189,6 +184,15 @@ static func sound_for(event: Dictionary) -> String:
 			return "shield_repaired"
 		"deposit_empty":
 			return "slag_cold"
+		# Stand-ins, until machine sites have sounds of their own. They are off until then.
+		"site_found":
+			return "rare_metal_gathered"
+		"site_half_turned", "site_turned":
+			return "shield_ready"
+		"site_damaged":
+			return "shield_held_small"
+		"site_broken":
+			return "shield_failed" if event.crew == null else "shield_placed"
 		# Stand-ins, until questions have sounds of their own.
 		"question_asked":
 			return "crew_awaits_treatment"

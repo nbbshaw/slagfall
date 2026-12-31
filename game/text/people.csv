@@ -131,9 +131,9 @@ people.habit.13,Ties every knot twice.,What a crew member always does. The name 
 people.habit.14,Tells the same joke every calm. It is improving.,What a crew member always does. The name is above it. Never guess whether the person is a man or a woman.
 people.habit.15,Folds the brochure into birds.,What a crew member always does. The name is above it. Never guess whether the person is a man or a woman.
 people.habit.16,Never sits with their back to the sky.,What a crew member always does. The name is above it. Never guess whether the person is a man or a woman.
-people.moment.down,"Went down in fall {fall}, and got up again.","Something that happened to a crew member, under the name. {fall} is a number, {crew} a crew such as Bellows, {name} a person."
-people.moment.hit,"Was hit in fall {fall}, and stayed standing.","Something that happened to a crew member, under the name. {fall} is a number, {crew} a crew such as Bellows, {name} a person."
-people.moment.carried,Carried home by {crew} in fall {fall}.,"Something that happened to a crew member, under the name. {fall} is a number, {crew} a crew such as Bellows, {name} a person."
-people.moment.carried_other,Carried {crew} home in fall {fall}.,"Something that happened to a crew member, under the name. {fall} is a number, {crew} a crew such as Bellows, {name} a person."
-people.moment.lost_someone,Lost {name} in fall {fall}.,"Something that happened to a crew member, under the name. {fall} is a number, {crew} a crew such as Bellows, {name} a person."
-people.moment.joined,Joined {crew} in fall {fall}.,"Something that happened to a crew member, under the name. {fall} is a number, {crew} a crew such as Bellows, {name} a person."
+people.moment.down,"Went down in fall {fall}, and got up again.","Something that happened to a crew member, under the name. {fall} is a number, {crew} a crew such as Ember, {name} a person."
+people.moment.hit,"Was hit in fall {fall}, and stayed standing.","Something that happened to a crew member, under the name. {fall} is a number, {crew} a crew such as Ember, {name} a person."
+people.moment.carried,Carried home by {crew} in fall {fall}.,"Something that happened to a crew member, under the name. {fall} is a number, {crew} a crew such as Ember, {name} a person."
+people.moment.carried_other,Carried {crew} home in fall {fall}.,"Something that happened to a crew member, under the name. {fall} is a number, {crew} a crew such as Ember, {name} a person."
+people.moment.lost_someone,Lost {name} in fall {fall}.,"Something that happened to a crew member, under the name. {fall} is a number, {crew} a crew such as Ember, {name} a person."
+people.moment.joined,Joined {crew} in fall {fall}.,"Something that happened to a crew member, under the name. {fall} is a number, {crew} a crew such as Ember, {name} a person."

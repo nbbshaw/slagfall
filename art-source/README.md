@@ -31,14 +31,18 @@ Light:
 
 ## Colour
 
+The scheme is called Verdigris: a dark red desert, sooty steel, and the green of old copper as the paint of our own side. Nothing else in the game is that green, so players find their base at a glance.
+
 [`game/art/palette.gd`](../game/art/palette.gd) is the only place colours are defined. In a script, write `Palette.SLAG`.
 
 | Colours | Use |
 | --- | --- |
 | `ASH_DARK`, `ASH`, `ASH_LIGHT`, `DUST` | Ground, rock, sky and old wreckage |
-| `HULL_DARK`, `HULL`, `HULL_LIGHT`, `RUST` | Buildings, vehicles and crew suits. `HULL_LIGHT` is also the puffs above hot metal, so they can be counted against the ground |
+| `HULL_DARK`, `HULL`, `HULL_LIGHT`, `RUST` | Buildings, vehicles and crew suits. `RUST` is the paint of our own side. `HULL_LIGHT` is also the puffs above hot metal, so they can be counted against the ground |
 | `LAMP` | Windows and work lights: somebody is home |
 | `PLANT` | Crops in farms, and never wild ground |
+| `SLAG_COLD` | Slag that has gone cold |
+| `OLD_RUST` | Rust that is nobody's paint: hostile machines and their sites, wrecks, copper and broken buildings |
 | `SLAG_CORE`, `SLAG`, `SLAG_DULL` | Molten or hot metal, from hottest to coolest. See [Cooling slag](#cooling-slag) |
 | `DANGER` | Where slag will land, and anything about to be lost |
 | `SHIELD` | Shields and the area they protect |
@@ -52,7 +56,7 @@ Colour is never the only signal, because some of these colours look alike to col
 | Pair | Hard to tell apart with | Told apart by |
 | --- | --- | --- |
 | `SLAG_CORE` and `LAMP` or `HULL_LIGHT` | Any eyesight | Hot metal is a lump with a dark crust around its sides and puffs of smoke. Lamps and hulls are steady and part of a building. Crews are upright and have a name label |
-| `SLAG_DULL` and `RUST` | Red-blindness | Dull slag glows and has a puff of smoke. Cold slag has neither |
+| `SLAG_DULL` and `SLAG_COLD` or `RUST` | Red-blindness | Dull slag glows and has a puff of smoke. Cold slag has neither |
 | `DANGER` and `HULL` | Red- and green-blindness | The stripes and dark edge of a landing zone, which must also show over buildings |
 | `DANGER` and `ASH_LIGHT` | Red-blindness | The same stripes and dark edge |
 | `SLAG` and `DANGER` | Blue-blindness | Hot metal is a solid, smoking lump. A landing zone is a flat ring |
@@ -74,12 +78,13 @@ Players can choose a second set of colours. It changes only the colours that are
 | --- | --- | --- |
 | `DANGER` | Pink | Violet |
 | `SHIELD` | Blue | Pale cyan |
+| `MACHINE` | Violet | Yellow-green |
 | `SLAG_DULL` | Red | Brighter red |
-| Cold slag | `RUST` | `HULL` |
+| Cold slag | `SLAG_COLD` | `HULL` |
 
 - In a script, write `Palette.shown(Palette.DANGER)`, and `Palette.slag(heat)` for a pile. Never keep a copy of the colour, because the player can switch at any time.
 - Every rule above holds for both sets. The new `DANGER` is clear of `HULL` for every kind of colour blindness, but shapes still have to do their part.
-- `MACHINE` has no friendly colour yet. It is too close to the new `DANGER`, so it needs one before machines are drawn.
+- The models of machines don't change to the friendly `MACHINE` yet. Give them a copy of the shared material with other `palette` and `glow` textures, as `SlagEffects` does, before machines are drawn.
 - The icons keep their usual colours. Their outlines and puffs tell them apart.
 
 ### Cooling slag
@@ -91,7 +96,7 @@ Slag cools in steps, and each step loses rare metal. Players must notice every d
 | 3 | `lump_3.glb` | `SLAG_CORE`, white | Three |
 | 2 | `lump_2.glb` | `SLAG`, orange | Two |
 | 1 | `lump_1.glb` | `SLAG_DULL`, red | One |
-| 0 | `lump_0.glb` | `RUST`, with no glow | None |
+| 0 | `lump_0.glb` | `SLAG_COLD`, with no glow | None |
 
 The puffs are small, solid shapes, not see-through smoke, so they cost a phone little and also work standing still. [`SlagEffects`](../game/art/slag/slag_effects.gd) adds them.
 
@@ -210,7 +215,7 @@ Most effects are generated with Stable Audio 3 and picked from several takes. `a
 
 We release our rights in these files under CC0. AI-made audio may have no copyright in some countries. We made them under the Stability AI Community License, which bars us from using them to build foundational AI models: https://stability.ai/community-license-agreement
 
-`audio/make_music.py`, `audio/make_themes.py` and `audio/make_places.py` make the music and the background sounds. All of them need numpy, and most need ffmpeg.
+`audio/make_places.py` makes the background sounds. All of these scripts need numpy, and most need ffmpeg.
 
 1. Change the effect's row in the `EFFECTS` table. It sets how loud the sound is and which takes are used. Set loudness only there. The `SPEEDS` table plays one take at slightly different speeds, for sounds that repeat often and have few takes.
 2. Run `python3 art-source/audio/prepare_effects.py <folder with the recordings> <name>`. Several versions of a sound end in `_1`, `_2` and so on, and the game picks between them.
@@ -251,24 +256,20 @@ One whole track plays at a time, and `game/audio/run_music.gd` fades it into the
 
 | Track | Heard |
 | --- | --- |
-| `calm_1`, `calm_2` | In the calm and the salvage |
+| `calm_1` to `calm_5` | In the calm |
 | `warning` | While slag is on its way |
 | `fall` | While slag comes down |
+| `salvage` | During the race for metal |
+| `menu` | In the menu, and after the end of a run |
+| `win`, `loss` | Once, when a run ends |
 
-- A calm goes on with the track of the last one, from where it stopped. When that track ends, the next one starts. To add a calm track, add `calm_3.ogg`.
+- A calm goes on with the track of the last one, from where it stopped. When that track ends, the next one starts. To add a calm track, add `calm_6.ogg`.
 - Only the track that plays and the next one are in memory. Playing one track also costs a phone less than layers do.
-- The calm tracks were generated. `audio/prepare_track.py` cut them and set them to -20 LUFS. How each was generated is in `audio/records/`, and generated tracks need their own row in `CREDITS.csv`.
-- `warning` and `fall` are placeholders from `audio/make_music.py`. A generated track with the same name replaces each.
-
-Three themes play outside a run. They share one tune, and the key and tempo of the placeholders. The menu's music follows the other two.
-
-| Theme | Heard |
-| --- | --- |
-| `menu` | In the menu, as a loop. The tune comes first on lonely bells, then on a warm horn |
-| `win` | Once, when the pad survives. The tune climbs home in major |
-| `loss` | Once, when the pad is lost. The tune sinks, then two bells begin the menu's tune again |
-
-The endings start with about 3 quiet seconds, because `run_survived` or `pad_lost` plays at the same moment.
+- All of the music is generated with Stable Audio 3 and picked from several takes. `audio/prepare_track.py` cuts a recording, makes loops and sets the loudness: -20 LUFS for calm, menu and loss, -18 for warning, salvage and win, and -16 for the fall.
+- `audio/records/` says how each track was made. The `edited` line there is the command that made the file in the game.
+- A loop sounds best when it is a whole number of bars. Give `--loop` its length in seconds.
+- `win` and `loss` start with about 2 silent seconds, because `run_survived` or `pad_lost` plays at the same moment. The menu's music follows them.
+- Music is most of the size of the game's sound, so keep an eye on it when you add a track.
 
 ## Licences and AI
 

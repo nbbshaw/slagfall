@@ -8,6 +8,8 @@ const SETTINGS_FILE := "user://test_settings.cfg"
 const SAVE_PATH := "user://test_run.save"
 
 var failed := 0
+## Most tests start on the region screen, though the game starts on the menu.
+var starts_on_menu := false
 var tree: SceneTree
 
 var _main: Main
@@ -22,8 +24,12 @@ var _camera: MapCamera
 
 ## Opens the game on the region screen, in a window of the usual size.
 func open_game() -> void:
+	Main.with_menu = starts_on_menu
 	remove_logs()
 	_remove_settings()
+	# The player here is not new. test_hints.gd is about those who are.
+	for lesson in Lessons.ALL:
+		Lessons.learn(lesson)
 	remove_save()
 	tree.root.size = Vector2i(1280, 720)
 	_main = load("res://scenes/main.tscn").instantiate()

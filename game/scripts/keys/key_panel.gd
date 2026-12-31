@@ -52,7 +52,8 @@ func _take(event: InputEventKey) -> void:
 	_waiting = &""
 	var loser := KeyBindings.change(get_tree(), action, _slot, event.physical_keycode)
 	var words := {"key": KeyBindings.label(event.physical_keycode), "action": KeyBindings.action_name(action)}
-	if loser.is_empty():
+	# An action that is not in the list has nothing to miss yet.
+	if loser.is_empty() or not KeyBindings.is_used(loser):
 		_say(tr("keys.changed").format(words))
 	else:
 		words["other"] = KeyBindings.action_name(loser)

@@ -9,8 +9,8 @@
   "repair_metal_per_second": 1,
   "shelter_after_work": true,
   "start": [
-    { "name": "Anvil", "x": -768, "y": 0 },
-    { "name": "Bellows", "x": 0, "y": -768 },
-    { "name": "Crucible", "x": 768, "y": 0 }
+    { "name": "Flint", "x": -768, "y": 0 },
+    { "name": "Ember", "x": 0, "y": -768 },
+    { "name": "Rook", "x": 768, "y": 0 }
   ]
 }

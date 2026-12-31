@@ -20,8 +20,8 @@ use crate::point::Point;
 use crate::sim::on_map;
 use crate::weather::Weather;
 use crate::{
-    Rules, Sim, beacon, buildings, chains, clock, crews, falls, pad, people, questions, roads,
-    salvage, scouting, settled, shields, weather,
+    Rules, Sim, beacon, buildings, chains, clock, crews, falls, fetching, machines, pad, people,
+    questions, roads, salvage, scouting, settled, shields, weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -115,7 +115,9 @@ impl Sim {
             salvage,
             scouting,
             buildings,
+            machines,
             people,
+            fetching,
             beacon,
             weather: weather_state,
             chains,
@@ -166,8 +168,26 @@ impl Sim {
                 buildings,
             );
         }
+        if let Some(state) = machines {
+            write(
+                &mut out,
+                "machines",
+                machines::VERSION,
+                &rules.machines,
+                state,
+            );
+        }
         if let Some(state) = people {
             write(&mut out, "people", people::VERSION, &rules.people, state);
+        }
+        if let Some(state) = fetching {
+            write(
+                &mut out,
+                "fetching",
+                fetching::VERSION,
+                &rules.fetching,
+                state,
+            );
         }
         if let Some(beacon) = beacon {
             write(&mut out, "beacon", beacon::VERSION, &rules.beacon, beacon);
@@ -224,7 +244,11 @@ impl Sim {
         } else {
             (None, None)
         };
+        let (machine_rules, machines) =
+            read_if_there(&mut saved, "machines", machines::VERSION)?.unzip();
         let (people_rules, people) = read_if_there(&mut saved, "people", people::VERSION)?.unzip();
+        let (fetching_rules, fetching) =
+            read_if_there(&mut saved, "fetching", fetching::VERSION)?.unzip();
         let (beacon_rules, beacon) = read_if_there(&mut saved, "beacon", beacon::VERSION)?.unzip();
         let (question_rules, questions) = if saved.contains_key("questions") {
             read(&mut saved, "questions", questions::VERSION)?
@@ -261,7 +285,9 @@ impl Sim {
                 salvage: salvage_rules,
                 scouting: scouting_rules,
                 buildings: building_rules,
+                machines: machine_rules,
                 people: people_rules,
+                fetching: fetching_rules,
                 beacon: beacon_rules,
                 weather: weather_rules,
                 chains: chain_rules,
@@ -280,7 +306,9 @@ impl Sim {
             salvage,
             scouting,
             buildings,
+            machines,
             people,
+            fetching,
             beacon,
             weather,
             chains,
@@ -304,14 +332,16 @@ impl Sim {
         self.check_saved_shields()?;
         self.check_saved_salvage()?;
         self.check_saved_falls()?;
-        // Buildings and belts keep to ground that has been seen.
+        // Before anything that asks what has been seen.
         self.check_saved_scouting()?;
         self.check_saved_buildings()?;
         self.check_saved_chains()?;
+        self.check_saved_machines()?;
         self.check_saved_questions()?;
         self.check_saved_roads()?;
         self.check_saved_crews()?;
         self.check_saved_people()?;
+        self.check_saved_fetching()?;
         self.check_saved_beacon()?;
         self.check_saved_weather()
     }

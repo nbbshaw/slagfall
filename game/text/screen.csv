@@ -94,6 +94,7 @@ screen.refused.not_calm,,Crews can only be treated while it is calm.,Why an orde
 screen.refused.no_such_crew,,That crew is gone.,Why an order was refused.
 screen.refused.no_such_pile,,That metal is gone.,Why an order was refused.
 screen.refused.no_such_shield,,That shield is gone.,Why an order was refused.
+screen.refused.no_such_question,,"That question is closed.",Why an order was refused.
 screen.refused.not_enough_metal,,Not enough metal.,Why an order was refused.
 screen.refused.not_enough_rare_metal,,Not enough rare metal. Gather it from slag while it is hot.,Why an order was refused.
 screen.refused.nothing_to_repair,,Nothing to repair there.,Why an order was refused.
@@ -188,6 +189,7 @@ screen.map.size.2,,"Medium,\n±1 size",Shown on the map. Keep it short.
 screen.map.size.3,,"Large or\nmedium",Shown on the map. Keep it short.
 screen.map.size.4,,"Huge or\nlarge",Shown on the map. Keep it short.
 screen.map.size.unsure,,Small?,"Shown on the map where slag looks small, while one piece of a shower is huge and nobody knows which. Keep it short."
+screen.map.size.certain,,Size {size},"Shown on the map where slag of a known size comes down. Small is 1, medium 2, large 3 and huge 4, and this can be larger. Keep it short."
 screen.map.pad,,Pad {health},Shown on the map. Keep it short.
 screen.map.pad_hurt,,Pad -{damage},Shown on the map. Keep it short.
 screen.map.metal,,{count} metal,Shown on the map. Keep it short.
