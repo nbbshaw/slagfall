@@ -10,7 +10,7 @@ use crate::stages::{StageOrder, StageRules};
 use crate::{
     BeaconOrder, BuildingOrder, ChainOrder, Command, FetchingOrder, MAP_SIZE, MachineOrder, Order,
     Phase, Question, QuestionOrder, RECORDINGS, Replay, RoadOrder, Rules, Sim, TaskKind,
-    UpgradeOrder,
+    UpgradeOrder, WallOrder,
 };
 
 const BUILD: &str = "test";
@@ -386,6 +386,27 @@ fn a_beacon_that_misremembers_what_it_called_is_refused() {
             .unwrap();
     }
     assert!(falling > 0);
+}
+
+#[test]
+fn walls_that_cannot_be_are_refused() {
+    let replay = recordings().find(|r| r.rules.walls.is_some()).unwrap();
+    let most = replay.rules.walls.as_ref().unwrap().health;
+    let sim = Sim::new(1, replay.rules, Region::flat()).unwrap();
+    let accepts = |change: &dyn Fn(&mut Value)| {
+        let mut save = body(&sim);
+        change(&mut save["walls"]["state"]);
+        match load(&with_header(&save.to_string(), BUILD)) {
+            Ok(_) => true,
+            Err(LoadError::Damaged(_)) => false,
+            Err(why) => panic!("{why}"),
+        }
+    };
+    assert!(accepts(&|walls| walls["health"][7] = most.into()));
+    assert!(!accepts(&|walls| walls["health"][7] = (most + 1).into()));
+    assert!(accepts(&|walls| walls["leans_to"] = 7.into()));
+    assert!(!accepts(&|walls| walls["leans_to"] = 8.into()));
+    assert!(!accepts(&|walls| *walls = Value::Null));
 }
 
 /// The run of `chains.json` when a drill, a workshop and the belt between them stand.
@@ -861,7 +882,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             bend_x: None,
             bend_y: None,
         };
-        let order = match random.below(26) {
+        let order = match random.below(27) {
             0 => Order::MoveCrew { crew, x, y },
             1 => Order::ShelterCrew { crew },
             2 => Order::TreatCrew { crew },
@@ -903,6 +924,10 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             20 => Order::Machines(MachineOrder::TurnSite { crew, site }),
             21 | 22 => Order::Upgrades(UpgradeOrder::FitUpgrade { upgrade, id: crew }),
             23 => Order::Stages(StageOrder::CallProvingFall),
+            24 => Order::Walls(WallOrder::RaiseWall {
+                crew,
+                side: random.below(9),
+            }),
             _ => Order::Gather { crew, pile },
         };
         let step = sim.step();

@@ -170,6 +170,9 @@ impl Sim {
             Phase::Calm => {
                 self.prove_if_due();
                 self.care_for_crews();
+                self.ask_again_before_a_trap();
+                self.crumble_walls();
+                self.tell_side();
                 self.ask_question();
             }
             Phase::Warning => {
@@ -183,6 +186,8 @@ impl Sim {
                 self.watch_audit();
             }
             Phase::Salvage => {
+                self.forget_side();
+                self.ask_again_before_a_trap();
                 self.settle_if_proven();
                 self.finish_audit();
             }

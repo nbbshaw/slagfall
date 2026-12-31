@@ -15,6 +15,7 @@ use crate::roads::{RoadEvent, RoadOrder, RoadsView};
 use crate::scouting::{ScoutingEvent, ScoutingView};
 use crate::stages::{StageEvent, StageOrder, StagesView};
 use crate::upgrades::{UpgradeEvent, UpgradeOrder, UpgradesView};
+use crate::walls::{WallEvent, WallOrder, WallsView};
 use crate::weather::{WeatherEvent, WeatherView};
 
 /// One player action. `step` must be the step the simulation is on now.
@@ -76,6 +77,8 @@ pub enum Order {
     Machines(MachineOrder),
     #[serde(untagged)]
     Beacon(BeaconOrder),
+    #[serde(untagged)]
+    Walls(WallOrder),
     #[serde(untagged)]
     Chains(ChainOrder),
     #[serde(untagged)]
@@ -281,6 +284,8 @@ pub enum EventKind {
     #[serde(untagged)]
     Beacon(BeaconEvent),
     #[serde(untagged)]
+    Walls(WallEvent),
+    #[serde(untagged)]
     Weather(WeatherEvent),
     #[serde(untagged)]
     Chains(ChainEvent),
@@ -311,6 +316,7 @@ pub enum Cover {
 pub enum SavedReason {
     Shelter,
     Shield,
+    Wall,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -318,6 +324,11 @@ pub enum SavedReason {
 pub enum FinishedReason {
     PileEmpty,
     Repaired,
+    /// A wall is as strong as it can be.
+    Raised,
+    /// More would make the wall trap blasts with the one across the pad. The same order again
+    /// goes on.
+    WouldTrap,
     NoMetal,
     BuildingRemoved,
     /// The crew it went to fetch is up again.
@@ -355,6 +366,7 @@ pub enum RefusedReason {
     NoSuchCrew,
     NoSuchPile,
     NoSuchShield,
+    NoSuchSide,
     CrewDown,
     CrewNotDown,
     NotCalm,
@@ -376,7 +388,7 @@ pub enum RefusedReason {
     NotAtPad,
     AlreadyHome,
     AlreadyFetched,
-    /// Slag is falling already, or calm has not come yet.
+    /// The time in the loop when this could be done has passed, or has not come yet.
     TooLate,
     /// The feature is off in this run.
     SwitchedOff,
@@ -425,6 +437,7 @@ pub enum TaskKind {
     BreakSite,
     TurnSite,
     RepairBelt,
+    RaiseWall,
     RepairRoad,
 }
 
@@ -490,6 +503,9 @@ pub struct Snapshot {
     /// `None` while beacons are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub beacon: Option<BeaconView>,
+    /// `None` while walls are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub walls: Option<WallsView>,
     /// What is here or has been announced, if anything.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub weather: Option<WeatherView>,
