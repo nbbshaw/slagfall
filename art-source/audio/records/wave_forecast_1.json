@@ -1,0 +1,53 @@
+{
+  "file": "wave_forecast_1.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "model_licence": "Stability AI Community License",
+  "lead_in_removed_seconds": 0.008,
+  "layers": [
+    {
+      "take": "wave_forecast_s8_8",
+      "seconds": [
+        0.42,
+        3.2
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": 0,
+      "speed": 1,
+      "filters": "highpass=f=200,lowpass=f=3000",
+      "description": "TrackType: SFX, Far away, a row of old diesel machines starts up, one after another, realistic movie sound effect, clean, high quality",
+      "seed": 45168,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 7
+      }
+    },
+    {
+      "take": "wave_forecast_s8_7",
+      "seconds": [
+        0.45,
+        2.2
+      ],
+      "starts_at": 1.15,
+      "gain_db_from_equal_peaks": -7,
+      "speed": 0.9,
+      "filters": "highpass=f=200,lowpass=f=3000",
+      "description": "TrackType: SFX, Far away, a row of old diesel machines starts up, one after another, realistic movie sound effect, clean, high quality",
+      "seed": 45167,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 7
+      }
+    }
+  ]
+}

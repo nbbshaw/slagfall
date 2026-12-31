@@ -1,6 +1,6 @@
 class_name PlaceSound
 extends Node3D
-## Plays the background of places: the wind, the pad, crews at work, shields, hot slag and acid fog.
+## Plays the background of places: the wind, the pad, crews at work, shields, hot slag, acid fog and marching enemies.
 ##
 ## Call `clear` when a run starts, give it every snapshot with `follow`, and tell it about a
 ## pause with `set_paused`. Set `land` to the kind of land in view. It decides nothing, and the
@@ -122,6 +122,15 @@ func follow(snapshot: Dictionary) -> void:
 			return "slag_hot %d" % pile.id)
 	for pile: Dictionary in hot:
 		levels["slag_hot %d" % pile.id] = HEAT_LEVELS[clampi(pile.heat, 0, 3)]
+
+	# One loop for a whole wave, in the middle of those that march. At the pad their blows are heard.
+	var marching: Array = snapshot.get("waves", {}).get("enemies", []).filter(func(enemy: Dictionary) -> bool:
+		return not enemy.at_pad)
+	if not marching.is_empty() and snapshot.outcome == null:
+		var sum := Vector3.ZERO
+		for enemy: Dictionary in marching:
+			sum += Ground.to_world(enemy.x, enemy.y)
+		places["enemy_march"] = sum / marching.size()
 
 	var weather: Dictionary = snapshot.get("weather", {})
 	var is_foggy: bool = weather.get("is_here", false) and weather.kind == "acid_fog"

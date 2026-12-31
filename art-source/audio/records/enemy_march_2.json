@@ -1,0 +1,53 @@
+{
+  "file": "enemy_march_2.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "model_licence": "Stability AI Community License",
+  "lead_in_removed_seconds": 0.0,
+  "layers": [
+    {
+      "take": "enemy_march_s8_6",
+      "seconds": [
+        0.4,
+        10.97
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": 0,
+      "speed": 1,
+      "filters": "dynaudnorm=f=400:g=5:p=0.5:m=4,afade=t=in:d=1:curve=qsin,afade=t=out:st=9.57:d=1:curve=qsin",
+      "description": "TrackType: SFX, Several heavy machines walk over gravel, steady slow metal footsteps, constant loudness, realistic movie sound effect, clean, high quality",
+      "seed": 45126,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 15
+      }
+    },
+    {
+      "take": "enemy_march_s8_8",
+      "seconds": [
+        2,
+        12.57
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": -3,
+      "speed": 1,
+      "filters": "dynaudnorm=f=400:g=5:p=0.5:m=4,afade=t=in:d=1:curve=qsin,afade=t=out:st=9.57:d=1:curve=qsin",
+      "description": "TrackType: SFX, Several heavy machines walk over gravel, steady slow metal footsteps, constant loudness, realistic movie sound effect, clean, high quality",
+      "seed": 45128,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 15
+      }
+    }
+  ]
+}

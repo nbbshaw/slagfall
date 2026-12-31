@@ -20,6 +20,7 @@ func _initialize() -> void:
 	_check_shields(snapshot)
 	_check_slag(snapshot)
 	_check_fog(snapshot)
+	_check_march(snapshot)
 	await _check_wind()
 	await _check_variety(snapshot)
 	await _check_long_pause(snapshot)
@@ -49,7 +50,7 @@ func _example_snapshot() -> Dictionary:
 
 ## Every file can be played, and every sound the script can ask for has at least two versions.
 func _check_files() -> void:
-	var used: Array[String] = ["pad_hum", "pad_hum_hurt", "shield_hum", "slag_hot", "fog"]
+	var used: Array[String] = ["pad_hum", "pad_hum_hurt", "shield_hum", "slag_hot", "fog", "enemy_march"]
 	used.append_array(PlaceSound.WORK.values())
 	for land in PlaceSound.LANDS:
 		used.append("wind_" + land)
@@ -157,6 +158,15 @@ func _check_fog(snapshot: Dictionary) -> void:
 	calm.erase("weather")
 	_places.follow(calm)
 	_check("fog" not in _places._loops, "fog ends when there is no weather")
+
+
+func _check_march(snapshot: Dictionary) -> void:
+	var enemies := [{"x": 0, "y": 0, "at_pad": false}, {"x": 6400, "y": 0, "at_pad": false}, {"x": 0, "y": 6400, "at_pad": true}]
+	_places.follow(snapshot.merged({"waves": {"enemies": enemies}}, true))
+	_check(_count("enemy_march") == 1, "a wave marches with one sound")
+	_check(_places._loops["enemy_march"].player.position.is_equal_approx(Ground.to_world(3200, 0)), "in the middle of those on their way")
+	_places.follow(snapshot.merged({"waves": {"enemies": [enemies[2]]}}, true))
+	_check(_count("enemy_march") == 0, "enemies at the pad do not march")
 
 
 func _check_slag(snapshot: Dictionary) -> void:
