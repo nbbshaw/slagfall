@@ -194,10 +194,27 @@ func test_moving_a_shield() -> void:
 	_advance(10.1)
 	await tree.process_frame
 	_check(_words() == "Tap a shield, then tap where it goes.", "with words: " + _words())
+	_fake.state.crews[0].merge({"task": "idle", "x": 1000, "y": 1000}, true)
 	orders.toggle_crew(1)
 	await tree.process_frame
-	_check(_words() == "" and not _hints._mark.visible, "not with a crew chosen, because a tap would order a repair")
-	orders.clear()
+	_check(_words() == "" and not _hints._mark.visible, "not while the chosen crew is out in the open")
+	_fake.state.crews[0].task = "shelter"
+	_look()
+	await tree.process_frame
+	_check(_glows("Crew1") and not _hints._mark.visible, "with a crew chosen, a tap on the shield would order a repair")
+	_advance(3.1)
+	await tree.process_frame
+	_check(_words() == "Press Flint again, then tap a shield.", "so the player lets go first: " + _words())
+	# After an order, the first press only chooses the crew anew.
+	orders._order_crew({"type": "shelter_crew"})
+	await tree.process_frame
+	for words: String in ["Press Flint twice, then tap a shield.", "Press Flint again, then tap a shield."]:
+		_check(orders.chosen_crew() == 1 and _glows("Crew1"), "the button glows until the crew is let go")
+		_check(_words() == words, "and the words say how many presses are left: " + _words())
+		(_control("Crew1") as Button).pressed.emit()
+		await tree.process_frame
+	_check(orders.chosen_crew() == 0 and not _glows("Crew1"), "then it stops")
+	_check(_words() == "Tap a shield, then tap where it goes." and _hints._mark.visible, "and the shield is next: " + _words())
 	var crews: Array = _fake.state.crews
 	for crew: Dictionary in crews:
 		crew.health = 0

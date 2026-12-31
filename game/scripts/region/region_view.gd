@@ -46,6 +46,8 @@ var covered := func() -> Array[Rect2]: return []
 var safe_part := func() -> Rect2: return Rect2()
 ## Gives the words on the map that belong to features.
 var feature_labels := func() -> Array: return []
+## Gives the landing zones whose size a feature says itself.
+var named_zones := func() -> Array: return []
 ## Words that rise from the map now.
 var _rising: Array = []
 ## The step and the zone of the last slag that something was saved from.
@@ -79,6 +81,9 @@ func _spread_labels() -> void:
 	# While nothing moves, this would only cost battery.
 	if camera == null or _pad == null or FrameSaver.saving:
 		return
+	var named: Array = named_zones.call()
+	for zone in _zones:
+		(_zones[zone].get_child(0) as MapLabel).visible = zone not in named
 	# Zones come first and keep their places, so that nobody has to guess which one is meant.
 	var labels: Array = _zones.values().map(func(zone: Node) -> Node: return zone.get_child(0))
 	labels += _standing_numbers()

@@ -73,6 +73,7 @@ func _ready() -> void:
 	_hud.targets.feature_things = _features.things
 	_hud.targets.feature_words = _features.words_at
 	_region.feature_labels = _features.labels
+	_region.named_zones = _features.named_zones
 	_play_log.watch(_sim, _camera)
 	_story.opening = _hud.status.story_opening
 	_story.above_report = _hud.report.story_above
@@ -397,6 +398,22 @@ func _on_command_given(command: Dictionary) -> void:
 	_sim.send(command)
 	# Shows the result even while paused.
 	_show_snapshot()
+	_uncover_pad()
+
+
+## An order means that the player has read enough. A report over the pad then shrinks to its
+## title, and its button shows the rest again.
+func _uncover_pad() -> void:
+	if not _hud.report.visible or _hud.report.is_run_over():
+		return
+	var pad: Dictionary = _sim.snapshot().pad
+	var middle := Ground.to_world(pad.x, pad.y)
+	var radius: float = pad.radius / Ground.UNITS_PER_METRE
+	var seen := Rect2(_camera.unproject_position(middle), Vector2.ZERO)
+	for side: Vector3 in [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]:
+		seen = seen.expand(_camera.unproject_position(middle + side * radius))
+	if _hud.report.get_global_rect().intersects(seen):
+		_hud.report.open(false)
 
 
 func _on_question_answered(question: String, answer: String) -> void:

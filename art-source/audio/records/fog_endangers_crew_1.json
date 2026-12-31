@@ -1,0 +1,95 @@
+{
+  "file": "fog_endangers_crew_1.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "model_licence": "Stability AI Community License",
+  "lead_in_removed_seconds": 0.007,
+  "layers": [
+    {
+      "take": "weather_forecast_8",
+      "seconds": [
+        0.07,
+        3
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": 0,
+      "speed": 2.2,
+      "filters": "",
+      "description": "TrackType: SFX, A large old bronze church bell is struck once softly, low deep tone that slowly fades, realistic movie sound effect, clean, high quality",
+      "seed": 42408,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 8
+      }
+    },
+    {
+      "take": "weather_forecast_8",
+      "seconds": [
+        0.07,
+        3
+      ],
+      "starts_at": 0.5,
+      "gain_db_from_equal_peaks": 0,
+      "speed": 2.2,
+      "filters": "",
+      "description": "TrackType: SFX, A large old bronze church bell is struck once softly, low deep tone that slowly fades, realistic movie sound effect, clean, high quality",
+      "seed": 42408,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 8
+      }
+    },
+    {
+      "take": "fog_endangers_crew_5",
+      "seconds": [
+        0.31,
+        2
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": -8,
+      "speed": 0.8,
+      "filters": "",
+      "description": "TrackType: SFX, A large ship's brass bell is rung twice, loud, fast and urgent, clang clang, realistic movie sound effect, clean, high quality",
+      "seed": 42485,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 6
+      }
+    },
+    {
+      "take": "fog_endangers_crew_5",
+      "seconds": [
+        0.31,
+        2
+      ],
+      "starts_at": 0.5,
+      "gain_db_from_equal_peaks": -8,
+      "speed": 0.8,
+      "filters": "",
+      "description": "TrackType: SFX, A large ship's brass bell is rung twice, loud, fast and urgent, clang clang, realistic movie sound effect, clean, high quality",
+      "seed": 42485,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 6
+      }
+    }
+  ]
+}
