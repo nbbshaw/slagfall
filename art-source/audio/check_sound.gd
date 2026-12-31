@@ -15,6 +15,7 @@ func _initialize() -> void:
 	_check_events(sound)
 	_check_saves(sound)
 	_check_gaps(sound)
+	_check_weakened_waves(sound)
 	_check_every_file_is_used(sound)
 	await _check_music(sound)
 	await _check_themes(sound)
@@ -73,6 +74,16 @@ func _check_gaps(sound: GameSound) -> void:
 	_check(sound._too_soon("enemy_hit_pad"), "one a step later is not")
 	sound._last_played["enemy_hit_pad"] -= GameSound.LONGER_GAPS.enemy_hit_pad
 	_check(not sound._too_soon("enemy_hit_pad"), "one a moment later is")
+
+
+## The new forecast of each wave comes in the same step, just before.
+func _check_weakened_waves(sound: GameSound) -> void:
+	var forecast := func(voice: AudioStreamPlayer3D) -> bool:
+		return voice.playing and voice.stream == sound._sounds["wave_forecast"]
+	sound.play_event({"step": 97, "type": "wave_forecast", "fall": 3, "last_stand": false, "x": 1, "y": 1})
+	_check(sound._voices.any(forecast), "a forecast is heard")
+	sound.play_event({"step": 97, "type": "waves_weakened"})
+	_check(not sound._voices.any(forecast), "waves that weaken are heard instead of their new forecast")
 
 
 func _check_every_file_is_used(sound: GameSound) -> void:

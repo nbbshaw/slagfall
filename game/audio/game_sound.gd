@@ -37,7 +37,7 @@ const IMPORTANT: Array[String] = [
 	"shield_held_small", "shield_held_medium", "shield_held_large", "shield_failed", "shield_saved",
 	"pad_damaged", "crew_hurt", "crew_down", "crew_saved_shelter", "crew_awaits_treatment",
 	"beacon_answered", "wall_held", "wall_fell", "building_damaged", "building_broken", "belt_cut", "fog_endangers_crew",
-	"wave_forecast", "wave_started", "waves_weakened", "enemy_reached_pad",
+	"wave_forecast", "wave_started", "waves_weakened", "enemy_reached_pad", "charge_used",
 ]
 ## The music dips under these. Slag landings are left out, or it would stay down for a whole fall.
 const DIPS_MUSIC: Array[String] = ["warning_started", "shield_failed", "pad_damaged", "crew_down"]
@@ -129,6 +129,8 @@ func play_event(event: Dictionary) -> String:
 	var sound := sound_for(event)
 	if sound.is_empty() or _already_saved(event, sound):
 		return ""
+	if sound == "waves_weakened":
+		_stop("wave_forecast")  # The new forecast comes just before it, and both are long.
 	if sound in DIPS_MUSIC:
 		_music.dip()
 		important_heard.emit()
@@ -179,11 +181,6 @@ static func sound_for(event: Dictionary) -> String:
 			return "building_damaged" if event.health > 0 else "building_broken"
 		"building_damaged":
 			return "building_damaged" if event.health > 0 else "building_broken"
-		# Stand-ins, until charges have sounds of their own. They are off until then.
-		"charge_taken":
-			return "shield_ready"
-		"charge_used":
-			return "shield_held_small"
 		"site_found":
 			return "pile_found"
 		"site_damaged":
@@ -220,7 +217,7 @@ static func sound_for(event: Dictionary) -> String:
 		"weather_forecast", "weather_started", "weather_ended", "fog_endangers_crew", \
 		"question_asked", "question_answered", "audit_passed", "audit_failed", \
 		"road_laid", "road_repaired", "site_half_turned", "site_turned", "deposit_empty", \
-		"power_short", "power_back", "upgrade_fitted", \
+		"power_short", "power_back", "upgrade_fitted", "charge_taken", "charge_used", \
 		"wall_raised", "wall_held", "wall_fell", "wall_crumbled", \
 		"wave_forecast", "wave_started", "wave_beaten", "waves_weakened", "enemy_reached_pad", "enemy_hit_pad", "enemy_wrecked":
 			return event.type
@@ -263,6 +260,12 @@ func _play_flat(sound: String) -> void:
 			flat.stream = _sounds[sound]
 			flat.play()
 			return
+
+
+func _stop(sound: String) -> void:
+	for voice in _voices:
+		if voice.playing and voice.stream == _sounds[sound]:
+			voice.stop()
 
 
 ## A small sound waits its turn. An important one takes the place of a small one.
