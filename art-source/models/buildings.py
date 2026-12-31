@@ -465,6 +465,44 @@ def pump_broken() -> Model:
     return m
 
 
+def generator(lit: bool = True) -> Model:
+    """Powers one more shield. Fills one tile. Signature: a fat drum that lies across a small square, wound with three thick coils."""
+    m = Model("generator", "buildings", 2500)
+    m.base(3.7, 3.7, cut=0.6)
+    middle = 1.6
+    # The cradle that holds the drum at both ends.
+    for side in (-1, 1):
+        m.slab([(-1.45, 0.3), (-1.0, 1.5), (-0.55, 2.05), (0.55, 2.05), (1.0, 1.5), (1.45, 0.3)], 0.42, (side * 1.42, 0.1, 0), "HULL")
+        m.drum(0.5, 0.3, (side * 1.72, 0.1, middle), "HULL_DARK", axis="x", sides=8, bevel=0.05)
+        m.drum(0.22, 0.44, (side * 1.72, 0.1, middle), "PAINT", axis="x", sides=6)
+    m.drum(0.88, 2.6, (0, 0.1, middle), "HULL_DARK", axis="x", sides=12)
+    for x in (-0.8, 0, 0.8):
+        m.drum(1.14, 0.42, (x, 0.1, middle), "PAINT", axis="x", sides=12, bevel=0.07)
+    # A lit window between the coils, on the front.
+    for x in (-0.4, 0.4):
+        m.slab([(-1.02, 1.35), (-0.92, 1.95), (-0.7, 1.95), (-0.7, 1.35)], 0.26, (x, 0, 0), "LAMP" if lit else "ASH_DARK", bevel=0)
+    # The switch box in front, with cables up to the drum and out to both sides.
+    m.box((1.5, 0.6, 0.85), (0, -1.45, 0.3), "HULL", top="HULL_DARK", bevel=0.08)
+    m.box((0.9, 0.08, 0.3), (0, -1.77, 0.62), "ASH_DARK", bevel=0)
+    for side in (-1, 1):
+        m.tube([(side * 0.55, -1.4, 0.9), (side * 1.2, -1.35, 0.9), (side * 1.42, -1.0, 0.75), (side * 1.42, -0.8, 1.3)], 0.12, "HULL_DARK", sides=6)
+    # Cooling fins at the back.
+    for x in (-1.05, -0.63, -0.21, 0.21, 0.63, 1.05):
+        m.slab([(1.0, 0.3), (1.7, 0.3), (1.7, 1.0), (1.25, 1.35), (1.0, 1.35)], 0.16, (x, 0, 0), "HULL", bevel=0)
+    return m
+
+
+def generator_broken() -> Model:
+    """The drum has burst: one end is gone, and a coil lies beside it."""
+    m = generator(False)
+    m.name = "generator_broken"
+    m.break_off((0.35, 0, 1.55), (0.8, -0.25, 1))
+    hoop(m, 1.12, 0.84, 0.4, (0.7, -0.75, 0.9), "PAINT", along="z", parts=12, keep=range(1, 10))
+    m.rubble([(1.4, 1.1, 0.7), (-1.3, -1.4, 0.5)], "HULL_DARK", z=0.3)
+    return m
+
+
 MODELS = [assembly_shop, assembly_shop_broken, drill, drill_broken, drill_faster, drill_fastest, drill_armoured,
           deep_drill, deep_drill_broken, workshop_powder, workshop_powder_broken, workshop_powder_faster, workshop_powder_double,
-          workshop_powder_sparing, workshop_cable, workshop_cable_broken, workshop_glass, workshop_glass_broken, pump, pump_broken]
+          workshop_powder_sparing, workshop_cable, workshop_cable_broken, workshop_glass, workshop_glass_broken, pump, pump_broken,
+          generator, generator_broken]
