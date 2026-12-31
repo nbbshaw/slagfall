@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 use slagfall_planet::{REGION_SIZE, Region, SiteKind, TilePos};
 
 pub use messages::{
-    HiveEvent, HiveOrder, HiveView, NestView, PodsView, Share, TacticView, WatcherState,
-    WatcherView,
+    FlightView, HiveEvent, HiveOrder, HiveView, NestView, PodsView, Share, TacticView,
+    WatcherState, WatcherView,
 };
 pub use rules::{HiveRules, NestRules, WatcherRules};
 
@@ -22,7 +22,9 @@ use crate::point::Point;
 use crate::random::Random;
 use crate::save::{ensure, is_on_map};
 use crate::sim::Sim;
-use crate::{EventKind, FinishedReason, Phase, RefusedReason, Rules, STEPS_PER_SECOND};
+use crate::{
+    EventKind, FinishedReason, Phase, RefusedReason, Rules, STEPS_PER_SECOND, UNITS_PER_TILE,
+};
 
 /// Raise this when what a save holds of this feature changes shape.
 pub(crate) const VERSION: u32 = 1;
@@ -780,7 +782,23 @@ impl Sim {
                 Watcher::Flying { .. } | Watcher::Watching { .. } => WatcherState::Watching,
                 Watcher::Stopped { .. } => WatcherState::Stopped,
             };
-            (state, at)
+            let to = match watcher {
+                Watcher::Watching { .. } => hold.home(),
+                Watcher::Flying { to, .. } if state != WatcherState::Home => Some(to),
+                Watcher::Flying { .. } | Watcher::Stopped { .. } => None,
+            };
+            let flight = to.map(|to| {
+                let mut found = hold.nests.iter().filter(|nest| nest.found);
+                let nest = found.find(|nest| nest.at == to).map(|nest| nest.id);
+                // The way it leaves in must not give away where a nest is that nobody has found.
+                let shown = nest.map_or_else(|| at.towards(to, i64::from(UNITS_PER_TILE)), |_| to);
+                FlightView {
+                    nest,
+                    x: shown.x,
+                    y: shown.y,
+                }
+            });
+            (state, at, flight)
         });
         let last_shares = hold.last_shares.unwrap_or_default();
         let tactics = Tactic::ALL.into_iter().zip(last_shares);
@@ -803,14 +821,15 @@ impl Sim {
                 health: pods.health,
                 max_health: rules.pod_health,
             }),
-            watcher: watcher
-                .filter(|(_, at)| self.is_seen(*at))
-                .map(|(state, Point { x, y })| WatcherView {
+            watcher: watcher.filter(|(_, at, _)| self.is_seen(*at)).map(
+                |(state, Point { x, y }, flight)| WatcherView {
                     state,
                     x,
                     y,
                     stopped_within: rules.watcher.stopped_within,
-                }),
+                    flight,
+                },
+            ),
             tactics: tactics
                 .filter(|view| view.last_share > 0 || view.memory > 0)
                 .collect(),

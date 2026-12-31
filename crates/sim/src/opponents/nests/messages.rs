@@ -174,6 +174,17 @@ pub struct WatcherView {
     pub y: i32,
     /// A crew this near stops it while it flies.
     pub stopped_within: i32,
+    /// Where it will fly, or flies now. `None` once it is home or stopped.
+    pub flight: Option<FlightView>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct FlightView {
+    /// The nest it flies to, or `None` if the player has not found it.
+    pub nest: Option<u32>,
+    /// That nest, or else only a place one tile further on its way.
+    pub x: i32,
+    pub y: i32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

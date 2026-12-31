@@ -1,7 +1,7 @@
 //! The hive's hold on a region, which is off in the shipped rules.
 
 use slagfall_sim::{
-    Answer, BeaconOrder, BeaconRules, HiveEvent, HiveOrder, HiveRules, HiveView, Land,
+    Answer, BeaconOrder, BeaconRules, FlightView, HiveEvent, HiveOrder, HiveRules, HiveView, Land,
     LearningRules, NestRules, NestView, Share, Stage, StageRules, Tactic, TacticView, WatcherRules,
     WatcherState,
 };
@@ -553,6 +553,44 @@ fn a_beacon_outside_the_map_is_refused_near_the_hive_too() {
         assert_eq!(spot.refused, Some(RefusedReason::OutsideMap));
         assert_eq!(spot.reach, 1500);
     }
+}
+
+#[test]
+fn the_watcher_shows_where_it_will_fly_but_not_where_a_hidden_nest_is() {
+    let (id, x, y) = FIRST;
+    let flight = |sim: &Sim| hive(sim).watcher.unwrap().flight;
+    let to_first = Some(FlightView {
+        nest: Some(id),
+        x,
+        y,
+    });
+    let mut sim = sim_with(SEED, rules_with_hive());
+    assert_eq!(flight(&sim), to_first);
+    for crew in 1..=3 {
+        give(&mut sim, Order::ShelterCrew { crew });
+    }
+    run(&mut sim, FALL_AT - 101);
+    assert_eq!(flight(&sim), to_first);
+    run(&mut sim, 1);
+    assert_eq!(flight(&sim), None);
+
+    let mut rules = rules_with_hive();
+    rules.scouting = Some(short_sight());
+    let mut sim = sim_with(SEED, rules);
+    let watcher = hive(&sim).watcher.unwrap();
+    let hint = watcher.flight.unwrap();
+    assert_eq!(hint.nest, None);
+    let (dx, dy) = (hint.x - watcher.x, hint.y - watcher.y);
+    let long = dx * dx + dy * dy;
+    assert!((250 * 250..=256 * 256).contains(&long), "{hint:?}");
+    // It points at the nest: the two directions agree.
+    let (nest_x, nest_y) = (x - watcher.x, y - watcher.y);
+    let across = i64::from(dx) * i64::from(nest_y) - i64::from(dy) * i64::from(nest_x);
+    let along = i64::from(dx) * i64::from(nest_x) + i64::from(dy) * i64::from(nest_y);
+    assert!(across.abs() * 50 < along, "{hint:?}");
+    give(&mut sim, go_to(1, FIRST));
+    run(&mut sim, 200);
+    assert_eq!(flight(&sim), to_first);
 }
 
 #[test]
