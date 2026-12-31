@@ -10,6 +10,8 @@ var _light: GroundLight
 ## The meshes of each thing that throw a shadow, by its name.
 var _parts: Dictionary[String, Array] = {}
 var _piles: Dictionary[int, bool] = {}
+## The names of those in a crowd that have a shadow.
+var _crowd: Array = []
 
 
 func _init(ground: Ground, sun: DirectionalLight3D) -> void:
@@ -34,6 +36,10 @@ func show_piles(piles: Array, lumps: Array[Mesh]) -> void:
 		_light.forget("pile %d" % id)
 
 
+func add_crater(at: Vector3, size: int) -> void:
+	_light.add_crater(at, SlagEffects.crater_radius(size))
+
+
 ## Gives each of these a shadow, by its name, and forgets those that are no longer there. Comes
 ## with every drawn frame: what has not moved is not drawn again.
 func show_things(things: Dictionary[String, Node3D]) -> void:
@@ -51,6 +57,19 @@ func show_things(things: Dictionary[String, Node3D]) -> void:
 				_light.show_shadow("%s %d" % [thing, number], part.mesh, part.global_transform)
 			else:
 				_light.forget("%s %d" % [thing, number])
+
+
+## The same for many things that share a mesh. Takes where each stands, by that mesh and its name.
+func show_crowds(crowds: Dictionary[Mesh, Dictionary]) -> void:
+	var here := []
+	for mesh in crowds:
+		for one: String in crowds[mesh]:
+			here.append(one)
+			_light.show_shadow(one, mesh, crowds[mesh][one])
+	for one: String in _crowd:
+		if one not in here:
+			_light.forget(one)
+	_crowd = here
 
 
 static func _meshes_in(thing: Node3D) -> Array:

@@ -59,6 +59,13 @@ func labels() -> Array[MapLabel]:
 	return found
 
 
+func standing() -> Dictionary[String, Node3D]:
+	var found: Dictionary[String, Node3D] = {}
+	for side in _shapes.size():
+		found["wall %d %s" % [side, _shapes[side].look()]] = _shapes[side].solid()
+	return found
+
+
 func clear() -> void:
 	for shape in _shapes:
 		shape.queue_free()

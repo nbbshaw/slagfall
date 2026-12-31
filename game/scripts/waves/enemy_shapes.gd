@@ -23,6 +23,9 @@ const WRECK_SECONDS := 4.0
 const SINK_SECONDS := 0.6
 const WRECK_DEPTH := 2.0
 
+## Where each enemy stands, by a name for each. Without its swaying, which its shadow leaves out.
+var places: Dictionary[String, Transform3D] = {}
+
 var _bodies := _many()
 var _rings := _many()
 var _bars := _many(true)
@@ -95,6 +98,11 @@ func draw(part_step: float, delta: float) -> void:
 	_draw_enemies(part_step, delta)
 
 
+## What every enemy looks like.
+func mesh() -> Mesh:
+	return _bodies.multimesh.mesh
+
+
 ## Where an enemy is drawn, or null when there is none of this id.
 func place_of(id: int) -> Variant:
 	return _enemies[id].drawn if id in _enemies else null
@@ -130,6 +138,7 @@ func _process(delta: float) -> void:
 
 func _draw_enemies(part_step: float, delta: float) -> void:
 	_settling = false
+	places.clear()
 	for part: MultiMeshInstance3D in [_bodies, _rings, _bars]:
 		_make_room(part.multimesh, _enemies.size())
 	var index := 0
@@ -146,8 +155,9 @@ func _draw_enemies(part_step: float, delta: float) -> void:
 			lean = sin((at.x + at.z) * 1.6 + id) * SWAY
 		enemy.drawn = at
 		heading.y = 0.0
-		var turned := Basis(Vector3.UP, atan2(heading.x, heading.z)) * Basis(Vector3.BACK, lean)
-		_bodies.multimesh.set_instance_transform(index, Transform3D(turned, at))
+		var turned := Basis(Vector3.UP, atan2(heading.x, heading.z))
+		places["enemy %d" % id] = Transform3D(turned, at)
+		_bodies.multimesh.set_instance_transform(index, Transform3D(turned * Basis(Vector3.BACK, lean), at))
 		_rings.multimesh.set_instance_transform(index, Transform3D(Basis.IDENTITY, at + Vector3.UP * 0.35))
 		_bars.multimesh.set_instance_transform(index, Transform3D(Basis.IDENTITY, at + Vector3.UP * BAR_HEIGHT))
 		_bars.multimesh.set_instance_custom_data(index, Color(enemy.health, 0.0, 0.0))

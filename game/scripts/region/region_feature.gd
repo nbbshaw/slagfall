@@ -94,6 +94,21 @@ func offers() -> Array[Button]:
 	return []
 
 
+## What stands on the ground and throws a shadow there, by a name for each. Comes with every frame.
+## A thing that gets another model needs another name.
+func standing() -> Dictionary[String, Node3D]:
+	return {}
+
+
+## The same for many things that share `crowd_mesh`: where each one stands.
+func crowd() -> Dictionary[String, Transform3D]:
+	return {}
+
+
+func crowd_mesh() -> Mesh:
+	return null
+
+
 ## Words on the map that must not cover others, the most important first.
 func labels() -> Array[MapLabel]:
 	return []

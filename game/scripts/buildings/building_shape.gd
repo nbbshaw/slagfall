@@ -1,7 +1,8 @@
 class_name BuildingShape
 extends Node3D
 ## A plain block on the tiles of a building, or of one that is only planned. Its shape says how
-## it is: low until it is finished, flat and leaning once it is broken.
+## it is: low until it is finished, flat and leaning once it is broken. With Looks.models, a
+## kind that has a finished model shows that instead, once it is finished.
 
 const HEIGHT := 3.5
 const LOW := 0.8
@@ -9,12 +10,23 @@ const LOW := 0.8
 const EDGE := 0.3
 ## Keeps it clear of the flat ground and of landing zones, in metres.
 const BASE := 0.45
+## The finished model of each kind. The broken one has the same name and `_broken`.
+const MODELS: Dictionary[String, String] = {
+	"power_generator": "res://art/buildings/generator",
+	"sulphur_drill": "res://art/buildings/drill",
+	"powder_workshop": "res://art/buildings/workshop_powder",
+}
 
 ## How far it reaches from its middle, in metres.
 var reach := 0.0
 var ring: MeshInstance3D
 var label := MapLabel.new("", HEIGHT + 2.0)
+## How high it reaches above the ground now, in metres.
+var height := HEIGHT
 
+var _model := FinishedModel.new()
+## The start of the finished model's path, or empty for a plain block.
+var _model_path := ""
 var _size := Vector2.ZERO
 var _block: MeshInstance3D
 var _base: MeshInstance3D
@@ -31,10 +43,12 @@ func _init(building: Dictionary, planned := false) -> void:
 	ring.hide()
 	_base = Shapes.shape(_box(BASE, 0.0), Palette.LAMP if planned else Palette.HULL_DARK, not planned)
 	_block = Shapes.shape(_box(1.0, EDGE), Color(Palette.HULL_LIGHT, 0.55) if planned else Palette.HULL, not planned)
-	for part: Node3D in [_base, _block, ring, label]:
+	for part: Node3D in [_base, _block, _model, ring, label]:
 		add_child(part)
 	if planned:
 		_add_cross()
+	elif Looks.models:
+		_model_path = MODELS.get(building.get("kind", ""), "")
 	move_to(building)
 
 
@@ -73,6 +87,19 @@ func update(building: Dictionary, step: int, steps_per_second: int) -> void:
 		label.text = "" if building.health >= building.max_health else "%d/%d" % [building.health, building.max_health]
 	var material: StandardMaterial3D = (_block.mesh as BoxMesh).material
 	material.albedo_color = Palette.OLD_RUST if building.health == 0 else Palette.HULL
+	if not _model_path.is_empty():
+		material.albedo_color = Palette.HULL_DARK
+		_show_model(building.health == 0, steps_left > 0)
+
+
+## What stands on the ground and throws a shadow.
+func solid() -> Node3D:
+	return _block if _model.path.is_empty() else _model
+
+
+## Which finished model is drawn. Empty for the plain block.
+func look() -> String:
+	return _model.path
 
 
 ## Whether a planned building may stand here. A cross over the tiles says that it may not.
@@ -81,9 +108,21 @@ func show_allowed(allowed: bool) -> void:
 	_cross.visible = not allowed
 
 
-func _stand(height: float) -> void:
-	_block.scale.y = height
-	_block.position.y = BASE + height / 2.0
+func _stand(tall: float) -> void:
+	height = tall
+	_block.scale.y = tall
+	_block.position.y = BASE + tall / 2.0
+
+
+## Until it is finished, the plain block is its foundation. A model has a foundation of its own.
+func _show_model(is_broken: bool, is_new: bool) -> void:
+	_model.show_model("" if is_new and not is_broken else _model_path + ("_broken.glb" if is_broken else ".glb"))
+	var has_model := not _model.path.is_empty()
+	_base.visible = not has_model
+	_block.visible = not has_model
+	if has_model:
+		height = _model.height()
+	label.position.y = height + 2.0
 
 
 func _box(height: float, gap: float) -> BoxMesh:

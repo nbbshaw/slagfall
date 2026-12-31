@@ -1,13 +1,15 @@
 class_name BeaconShape
 extends Node3D
 ## A plain mast with a lamp, or one that is only planned. Dots lead to it from every landing
-## zone it would call, and a ring shows how far the slag it calls can do harm.
+## zone it would call, and a ring shows how far the slag it calls can do harm. With Looks.models,
+## one that stands shows its finished model instead of the mast.
 
 const HEIGHT := 7.0
 ## Keeps it clear of the flat ground and of landing zones, in metres.
 const BASE := 0.45
 ## Between two dots of a trail, in metres.
 const DOTS_APART := 3.5
+const MODEL := "res://art/defences/beacon.glb"
 
 var label := MapLabel.new("", HEIGHT + 2.0)
 
@@ -24,22 +26,13 @@ var _trail_for := []
 
 ## `reach` is how far a planned one calls slag, in the simulation's units. 0 for one that stands.
 func _init(reach := 0) -> void:
-	var mast := CylinderMesh.new()
-	mast.top_radius = 0.35
-	mast.bottom_radius = 0.9
-	mast.height = HEIGHT
-	mast.radial_segments = 6
-	var lamp := SphereMesh.new()
-	lamp.radius = 1.1
-	lamp.height = 2.2
-	lamp.radial_segments = 8
-	lamp.rings = 4
-	var pole := Shapes.shape(mast, Palette.HULL if reach == 0 else Color(Palette.HULL_LIGHT, 0.55), reach == 0)
-	pole.position.y = HEIGHT / 2.0
-	var light := Shapes.shape(lamp, Palette.LAMP)
-	light.position.y = HEIGHT
-	_parts.add_child(pole)
-	_parts.add_child(light)
+	if reach == 0 and Looks.models:
+		var model := FinishedModel.new()
+		model.show_model(MODEL)
+		_parts.add_child(model)
+		label.position.y = model.height() + 2.0
+	else:
+		_add_mast(reach == 0)
 	_add_cross()
 	if reach > 0:
 		var far := reach / Ground.UNITS_PER_METRE
@@ -62,6 +55,25 @@ func _init(reach := 0) -> void:
 		add_child(part)
 
 
+func _add_mast(is_standing: bool) -> void:
+	var mast := CylinderMesh.new()
+	mast.top_radius = 0.35
+	mast.bottom_radius = 0.9
+	mast.height = HEIGHT
+	mast.radial_segments = 6
+	var lamp := SphereMesh.new()
+	lamp.radius = 1.1
+	lamp.height = 2.2
+	lamp.radial_segments = 8
+	lamp.rings = 4
+	var pole := Shapes.shape(mast, Palette.HULL if is_standing else Color(Palette.HULL_LIGHT, 0.55), is_standing)
+	pole.position.y = HEIGHT / 2.0
+	var light := Shapes.shape(lamp, Palette.LAMP)
+	light.position.y = HEIGHT
+	_parts.add_child(pole)
+	_parts.add_child(light)
+
+
 ## Takes `standing` from the snapshot, or the answer to `beacon_spot`. `from` holds the places
 ## of the landing zones that it calls. `blast` is how far to draw the harm, or 0 for not at all.
 func show_call(beacon: Dictionary, from: Array[Vector2i], blast: int, words: String) -> void:
@@ -71,6 +83,11 @@ func show_call(beacon: Dictionary, from: Array[Vector2i], blast: int, words: Str
 	label.hides_others = not words.is_empty()
 	_show_blast(blast, beacon)
 	_show_trail(Vector2i(beacon.x, beacon.y), from)
+
+
+## What stands on the ground and throws a shadow.
+func solid() -> Node3D:
+	return _parts
 
 
 ## Whether a planned beacon may stand here. A cross says that it may not.

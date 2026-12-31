@@ -31,6 +31,10 @@ const MODEL_RADIUS := 1.05
 ## Every shape made so far, by name, for the usual colours and the colour-blind friendly ones.
 static var _shapes: Dictionary[bool, Dictionary] = {false: {}, true: {}}
 
+## Whether it draws the craters itself. The generated land has GroundLight paint them on, because
+## a flat shape sinks into a slope.
+var draws_craters := true
+
 var _craters := _many(_shape(&"crater"), MOST_CRATERS)
 var _crater_count := 0
 ## The heat of each pile in the last snapshot, by id.
@@ -68,7 +72,8 @@ func clear() -> void:
 ## Slag of size 1 to 4 has reached the ground. `reach` is its exact blast radius in metres,
 ## because players read the ring as the edge of the blast. 0 draws no ring.
 func land(at: Vector3, size: int, reach: float) -> void:
-	_add_crater(at, size)
+	if draws_craters:
+		_add_crater(at, size)
 	var bright := _may_flash()
 	var impact := _new_impact(at, size, bright)
 	if reach > 0.0:

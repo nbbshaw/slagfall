@@ -47,6 +47,13 @@ func offers() -> Array[Button]:
 	return [_button]
 
 
+func standing() -> Dictionary[String, Node3D]:
+	var found: Dictionary[String, Node3D] = {}
+	if _shape != null:
+		found["beacon"] = _shape.solid()
+	return found
+
+
 func labels() -> Array[MapLabel]:
 	var found: Array[MapLabel] = []
 	for shape: BeaconShape in [_preview, _shape]:
