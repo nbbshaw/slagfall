@@ -29,7 +29,7 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 - **Fetching** is off for now. With it, a crew can walk to one that is down and carry it home to the pad, more slowly. A crew that is home before calm begins costs `fetched_treatment_cost` from `fetching.json` to treat, instead of the one from `crews.json`. A crew that was brought home never costs more than one that was not. One brought home during calm is not cheaper until the next calm.
 - **Metal** pays for repairs. Metal and rare metal pay for shields, and each new shield costs more than the last.
 - **Scouting** is off for now. With it, only the ground around the pad is seen at the start. Crews see more as they walk, how far depends on the type of region, and ground stays seen. It is in view only while the pad, a crew or a building is near. Metal on unseen ground is not in the snapshot, and nor are landing zones that lie wholly on it. The player always knows how much slag is coming and how many zones are hidden. A zone that could harm the pad, a crew, a shield, a building, a belt, a road or a machine site that has been found is never hidden. Shields, buildings and roads go only on ground that has been seen, and a road finds its way over seen ground only.
-- **Region stages** are off for now. With them, a region starts in `scout`, goes on to `clear` once enough ground has been seen, and then to `secure`. Sites with old machines do not hold a region yet, so `clear` is over at once. A slag sea never has any, so it has no `clear` stage. In the secure stage the player may call the proving fall, during any calm. Falls keep growing, so an early one is smaller. A player who has not called it after a few falls gets it anyway: `prove_by` says which fall. A region that has no proving fall by the last fall the rules allow is not taken, and the run ends as `not_secured`. That also happens to a region that becomes secure after the calm of that fall, although `prove_by` then names it. If the pad survives the proving fall, `settle` begins with the salvage.
+- **Region stages** are off for now. With them, a region starts in `scout`. The factory among the machine sites holds the region: `clear` begins once the player has found it, and `secure` once it is broken or turned, by whatever means. The other sites may stay. Where there is no factory, as on every slag sea or while machine sites are off, `secure` follows `scout` once enough ground has been seen. In the secure stage the player may call the proving fall, during any calm. Falls keep growing, so an early one is smaller. A player who has not called it after a few falls gets it anyway: `prove_by` says which fall. A region that has no proving fall by the last fall the rules allow is not taken, and the run ends as `not_secured`. That also happens to a region that becomes secure after the calm of that fall, although `prove_by` then names it. If the pad survives the proving fall, `settle` begins with the salvage.
 - **Buildings** are off for now. They stand on whole tiles, are paid for at once, and are finished after a while without a crew. They never block a crew's way, and shields may stand over them. Slag hurts a building if its blast reaches any part of it, unless a working shield covers the middle. One with no health left is broken, and stays there until a crew repairs it or the player removes it. Slag may land on one, and leaves its metal there.
 - **Upgrades** are off for now: `upgrades.json` has `"on": false`. With them on, metal and rare metal pay for parts for a crew or a shield, during any calm. The first part is a plain improvement. After it comes a choice between others, and the one chosen takes the place of the first. Choosing the other later costs its full price again. A crew must be at the pad, and a shield is set up again. A suit helps against slag, and not against weather.
 - **Machine sites** are off for now. Every type of region has a depot, a guard post, a repair bay and a factory left from before, except slag seas. No machines come out of them yet. A crew can break a site in one visit, and gets its metal, or turn it to the player's side in two shorter visits, one for each of two falls. A crew that leaves early has done nothing. As long as the guard post works, sites cannot be turned during calm, and a crew that is still at it stops when calm begins. Slag hits a site only if it comes down within 2 tiles of the middle. A hit ends any site but the factory, whoever holds it, and gives no metal. A blast from further off does nothing to a site, or to a crew inside one that is at least half turned. A shield over a site keeps slag from it, by holding the slag.
@@ -154,7 +154,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 {"step":0,"type":"upgrade_fitted","upgrade":"tuned_dome","on":"shield","id":1,"x":8320,"y":8320,"metal":0,"rare_metal":0,"ready_at_step":150}
 {"step":30,"type":"pile_found","pile":1,"x":9457,"y":5899,"size":0,"metal":40,"rare_metal":0,"heat":0}
 {"step":1295,"type":"slag_landed_unseen","zone":5}
-{"step":1,"type":"stage_started","stage":"clear","fall":1}
+{"step":1,"type":"stage_started","stage":"secure","fall":1}
 {"step":50,"type":"proving_fall_called","fall":1,"reason":"order"}
 {"step":200,"type":"weather_forecast","weather":"acid_fog","fall":3}
 {"step":440,"type":"weather_started","weather":"acid_fog","fall":3}
@@ -348,7 +348,8 @@ With scouting on, the snapshot also has `scouting`. While it is off, that field 
 
 | Field of `scouting` | What it holds |
 | --- | --- |
-| `seen_tiles`, `seen_percent` | How much of the ground has been seen |
+| `seen_tiles` | How many tiles have been seen |
+| `seen_percent` | The share that has been seen of the ground crews can walk to from the pad. Without `walk_around`, that is all of it |
 | `goal_percent` | The share that counts as scouted |
 | `fall_slag` | The sizes of all the slag in this `fall`, added up, known from the start of calm. In a dust storm it is the most there could be |
 | `hidden_zones` | How many zones have not come down yet and are not in `zones` |
@@ -356,7 +357,7 @@ With scouting on, the snapshot also has `scouting`. While it is off, that field 
 
 The ground itself is in `seen()` on `SlagfallSim`, a `PackedByteArray` with 1 for each tile that has been seen, in the same order as the lists in `region()`. Read it again only when `seen_tiles` has changed.
 
-`in_view()` is the same kind of list, with 1 for each tile the player sees at this moment: seen ground near the pad, a crew that is not down, or a building that stands. The rest of the seen ground is known, but what moves there now is not. Read it again only when `view_number` has changed.
+`in_view()` is the same kind of list, with 1 for each tile the player sees at this moment: seen ground near the pad, a crew that is not down, or a building that stands, finished or not. Shields and turned machine sites do not count. Ground that is seen only because slag landed there is not in view either. The rest of the seen ground is known, but what moves there now is not. Read it again only when `view_number` has changed.
 
 With region stages on, the snapshot also has `stages`. While they are off, that field is left out.
 
