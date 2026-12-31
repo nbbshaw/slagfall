@@ -203,6 +203,122 @@ fn the_beacon_knows_that_power_is_short() {
     assert!(!hurts_pad(2, 50, Some("braced_dome")), "the brace holds");
 }
 
+/// Two shields, of which one covers the pad, and a generator that both need. The one at the pad
+/// holds against the blast only while there is enough power.
+#[test]
+fn the_beacon_counts_generators_as_they_will_be() {
+    let hurts_pad = |health: u32, in_warning: bool| {
+        let mut rules = power_rules(rules_with_small_slag(1), 2);
+        rules.beacon = Some(BeaconRules {
+            metal_cost: 1,
+            reach: MAP_SIZE,
+            hold: 5,
+        });
+        let pad = &mut rules.pad;
+        pad.health = 10_000;
+        rules.shields.radius = pad.radius;
+        (rules.shields.start[0].x, rules.shields.start[0].y) = (0, 0);
+        (rules.shields.start[1].x, rules.shields.start[1].y) = (5000, 5000);
+        rules.shields.health = 50;
+        rules.shields.blast_damage_per_size = Some(35);
+        rules.crews.damage_per_size = 0;
+        // Away from the pad, or its shield would pay for them before the generator is hit.
+        for crew in &mut rules.crews.start {
+            (crew.x, crew.y) = (-5000, -5000);
+        }
+        let generator = &mut rules.power.as_mut().unwrap().generators[0];
+        generator.building.health = health;
+        let mut sim = rich(rules);
+        let generator = place("power_generator", SPOT + 512, SPOT);
+        if !in_warning {
+            give(&mut sim, generator.clone());
+        }
+        let steps = WARNING_AT - sim.step();
+        run(&mut sim, steps);
+        if in_warning {
+            give(&mut sim, generator);
+            assert!(power(&sim).is_short, "it is not finished yet");
+        }
+        let before = sim.checksum();
+        let warned = sim.beacon_spot(SPOT, SPOT).unwrap().call.would_hurt_pad;
+        assert_eq!(before, sim.checksum(), "a preview changes nothing");
+        give(
+            &mut sim,
+            Order::Beacon(BeaconOrder::PlaceBeacon { x: SPOT, y: SPOT }),
+        );
+        let steps = SALVAGE_AT - sim.step();
+        let events = run(&mut sim, steps);
+        let hurt = |event: &Event| matches!(event.kind, EventKind::PadDamaged { .. });
+        assert_eq!(warned, events.iter().any(hurt), "{health}, {in_warning}");
+        warned
+    };
+    assert!(!hurts_pad(1000, false), "there is enough power");
+    assert!(!hurts_pad(1000, true), "there will be enough power");
+    assert!(hurts_pad(1, false), "the blast breaks the generator first");
+}
+
+/// 35 at 150 percent is 52 and a half. The screen multiplies what the snapshot says of size 1.
+#[test]
+fn what_a_shield_loses_is_a_multiple_of_what_the_snapshot_says() {
+    for blast in [false, true] {
+        let mut rules = power_rules(rules_with_small_slag(1), 2);
+        rules.falls.largest_size = 4;
+        rules.falls.first_slag = 4;
+        rules.power.as_mut().unwrap().short_damage_percent = 150;
+        rules.shields.health = 1000;
+        if blast {
+            rules.shields.blast_damage_per_size = Some(35);
+            rules.shields.radius = rules.pad.radius / 2;
+        }
+        let mut sim = sim_with(1, rules);
+        let shown = sim.snapshot().damage_per_size;
+        let each = if blast {
+            shown.shield_by_blast
+        } else {
+            shown.shield
+        };
+        assert_eq!(each, 52);
+        run(&mut sim, SALVAGE_AT);
+        let shields = sim.snapshot().shields;
+        let left: u32 = shields.iter().map(|shield| shield.health).sum();
+        assert_eq!(2000 - left, 4 * 52);
+    }
+}
+
+#[test]
+fn a_generator_can_power_more_than_one_shield() {
+    let mut rules = power_rules(rules(), 3);
+    rules.power.as_mut().unwrap().generators[0].powers = 2;
+    let mut sim = rich(rules);
+    assert_eq!(power(&sim), view(1, 3));
+    give(&mut sim, place("power_generator", SPOT, SPOT));
+    run(&mut sim, 50);
+    assert_eq!(power(&sim), view(3, 3));
+}
+
+/// The last slag breaks the generator and then the pad.
+#[test]
+fn nothing_is_said_of_power_after_the_end() {
+    let mut rules = power_rules(rules_with_small_slag(1), 2);
+    rules.shields.radius = 1;
+    for shield in &mut rules.shields.start {
+        (shield.x, shield.y) = (5000, 5000);
+    }
+    rules.pad.health = 1;
+    rules.crews.damage_per_size = 0;
+    let generator = &mut rules.power.as_mut().unwrap().generators[0];
+    generator.building.health = 1;
+    let mut sim = rich(rules);
+    give(&mut sim, place("power_generator", SPOT, SPOT));
+    run(&mut sim, 50);
+    assert_eq!(power(&sim), view(2, 2));
+    let steps = SALVAGE_AT - sim.step();
+    let events = run(&mut sim, steps);
+    assert_eq!(sim.outcome(), Some(Outcome::PadLost));
+    assert!(power(&sim).is_short);
+    assert_eq!(told(&events), []);
+}
+
 #[test]
 fn broken_shields_and_generators_do_not_count() {
     let mut rules = power_rules(rules_with_small_slag(1), 2);
@@ -259,6 +375,25 @@ fn power_rules_that_cannot_work_are_refused() {
     ] {
         assert!(error.starts_with("power.json: "), "{error}");
         assert!(error.contains(named), "{error}");
+    }
+}
+
+#[test]
+fn a_generator_cannot_have_the_name_of_a_drill_or_workshop() {
+    for taken in ["sulphur_drill", "powder_workshop"] {
+        let rules = Rules::from_files(|name| {
+            let text = crate::shipped::content(name);
+            match name {
+                "buildings" | "chains" => text.replace("\"on\": false", "\"on\": true"),
+                "power" => text
+                    .replace("\"on\": false", "\"on\": true")
+                    .replace("power_generator", taken),
+                _ => text,
+            }
+        });
+        let error = rules.unwrap_err();
+        assert!(error.starts_with("power.json: "), "{error}");
+        assert!(error.contains("twice"), "{error}");
     }
 }
 

@@ -16,6 +16,7 @@ const MODEL := "res://art/surface/model.tres"
 const FLAT_GROUND := "res://scenes/region/ground.gdshader"
 const HEALTH_BAR := "res://scenes/waves/health_bar.gdshader"
 const ZONE := "res://scenes/region/zone.gdshader"
+const UNSEEN_GROUND := "res://scenes/scouting/unseen_ground.gdshader"
 const ZONE_BEHIND_HILLS := "res://scenes/region/land/zone_behind.gdshader"
 
 ## What each point of a mesh holds.
@@ -57,6 +58,11 @@ func _ready() -> void:
 	_rehearse(SHAPE, _unlit)
 	_rehearse(SHAPE, _unlit.bind({transparency = BaseMaterial3D.TRANSPARENCY_ALPHA}))
 	_rehearse(SHAPE, _with_shader.bind(HEALTH_BAR))
+	# The arrows on the way of a wave.
+	_rehearse(PLACE | COLOUR, _unlit.bind({vertex_color_use_as_albedo = true, vertex_color_is_srgb = true,
+			cull_mode = BaseMaterial3D.CULL_DISABLED}))
+	# It covers the ground, so its mesh holds what the ground's does.
+	_rehearse(PLACE | NORMAL | TANGENT | INDEX if Looks.land else SHAPE, _with_shader.bind(UNSEEN_GROUND))
 	if Looks.land:
 		for path: String in [ZONE, ZONE_BEHIND_HILLS, LandMarking.SHADER.resource_path]:
 			_rehearse(PLACE | UV | INDEX, _with_shader.bind(path))

@@ -708,7 +708,7 @@ fn with_chains(mut rules: Rules) -> Rules {
     for kind in &mut chains.kinds {
         kind.building.price.metal = 5;
     }
-    chains.belts.cut_radius_per_size = 256;
+    chains.belts.cut_radius_per_size = 512;
     rules.chains = Some(chains);
     rules
 }

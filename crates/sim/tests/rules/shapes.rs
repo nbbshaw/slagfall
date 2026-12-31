@@ -7,7 +7,7 @@ use slagfall_sim::{
 const CALM: u32 = WARNING_AT;
 
 /// The shipped rules, with this feature switched on.
-fn shipped_with(feature: &str) -> Rules {
+pub fn shipped_with(feature: &str) -> Rules {
     let read = |name: &str| switched_on(name, feature);
     Rules::from_files(read).unwrap()
 }
@@ -155,7 +155,8 @@ fn scouting_hides_a_zone_of_a_shower_only_where_the_huge_piece_does_no_harm() {
     let blast = 4 * rules.falls.blast_radius_per_size;
     let safe = i64::from(rules.falls.zone_radius + blast + rules.pad.radius);
     let mut hidden = 0;
-    for seed in 0..20 {
+    // Few zones lie where only the huge piece would do harm.
+    for seed in 0..200 {
         let zones = |rules: &Rules| {
             let mut sim = sim_with(seed, rules.clone());
             run(&mut sim, CYCLE + CALM);
