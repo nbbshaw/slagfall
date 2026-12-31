@@ -145,9 +145,12 @@ func test_new_run_with_a_saved_one() -> void:
 	_check(_menu_part("Continue").visible, "there is a saved run")
 	(_menu_part("NewRun") as Button).pressed.emit()
 	_check(asked.is_empty() and menu._page is ReplaceScreen, "the menu asks before the saved run is lost")
-	for size: Vector2i in [Vector2i(360, 640), Vector2i(640, 360)]:
-		tree.root.size = size
-		await _check_fits(menu._page, "the question at %s" % size)
+	for text: float in [1.0, 2.0]:
+		TextSize.apply(tree, text)
+		for size: Vector2i in [Vector2i(360, 640), Vector2i(640, 360)]:
+			tree.root.size = size
+			await _check_fits(menu._page, "the question at %s, text %s" % [size, text])
+	TextSize.apply(tree, 1.0)
 	await _check_clear(menu._page, "the question")
 	await _press_key(KEY_ESCAPE)
 	await _frames()
@@ -174,7 +177,12 @@ func test_leaving_a_run() -> void:
 	await _tap(_centre("Menu"))
 	await _frames()
 	_check(_main.screen == screen and screen._leave != null and _sim.paused, "the game asks before a run is lost")
-	await _check_fits(screen._leave, "the question")
+	for text: float in [1.0, 2.0]:
+		TextSize.apply(tree, text)
+		for size: Vector2i in [Vector2i(360, 640), Vector2i(640, 360)]:
+			tree.root.size = size
+			await _check_fits(screen._leave, "the question at %s, text %s" % [size, text])
+	TextSize.apply(tree, 1.0)
 	await _check_clear(screen._leave, "the question")
 	await _press_key(KEY_ESCAPE)
 	await _frames()
