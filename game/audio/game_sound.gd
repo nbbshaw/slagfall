@@ -50,7 +50,7 @@ const PHASES: Array[String] = ["calm", "warning", "fall", "salvage"]
 ## The same sound does not start twice within this many milliseconds, which would only be louder.
 const SHORTEST_GAP := 50
 ## Longer gaps for what each enemy of a wave does by itself. Forty of them would rattle.
-const LONGER_GAPS: Dictionary[String, int] = {"enemy_hit_pad": 250, "enemy_hit_crew": 250, "wall_struck": 250, "enemy_reached_pad": 2000}
+const LONGER_GAPS: Dictionary[String, int] = {"enemy_hit_pad": 250, "enemy_hit_crew": 250, "wall_struck": 250, "gun_fired": 150, "enemy_reached_pad": 2000}
 const VOICES := 20
 ## Players for sounds with no place on the map.
 const FLAT_VOICES := 4
@@ -203,6 +203,8 @@ static func sound_for(event: Dictionary) -> String:
 			return "enemy_hit_crew" if event.health > 0 else "crew_down"
 		"wall_struck":
 			return "wall_struck" if event.health > 0 else "wall_fell"
+		"enemy_hit_building":
+			return "enemy_hit_pad" if event.health > 0 else "building_broken"
 		"shield_took_blast":
 			return "shield_saved" if event.health > 0 else "shield_failed"
 		"metal_gathered":
@@ -230,7 +232,8 @@ static func sound_for(event: Dictionary) -> String:
 		"road_laid", "road_repaired", "site_half_turned", "site_turned", "deposit_empty", \
 		"power_short", "power_back", "upgrade_fitted", \
 		"wall_raised", "wall_held", "wall_fell", "wall_crumbled", \
-		"wave_forecast", "wave_started", "wave_beaten", "waves_weakened", "enemy_reached_pad", "enemy_hit_pad", "enemy_wrecked":
+		"wave_forecast", "wave_started", "wave_beaten", "waves_weakened", "enemy_reached_pad", "enemy_hit_pad", "enemy_wrecked", \
+		"building_set_up", "building_packed", "gun_fired":
 			return event.type
 	return ""
 

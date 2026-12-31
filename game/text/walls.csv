@@ -1,5 +1,6 @@
 keys,?plural,en,_notes
-walls.wall,,Walls,Button. Starts to choose a side of the pad for a wall made of slag.
+walls.wall,,"Walls
+up to {metal} metal","Button. Starts to choose a side of the pad for a wall made of slag. {metal} is the price of a whole wall."
 walls.choose_side,,Choose a side of the pad.,Shown after pressing Walls.
 walls.crumble,,Each calm takes {health} health off every wall.,Shown after pressing Walls.
 walls.choose_crew,,Choose the crew that should raise it.,Shown after choosing a side while no crew is chosen.

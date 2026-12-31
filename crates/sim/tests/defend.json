@@ -2,7 +2,7 @@
   "seed": 5,
   "land": "generated",
   "steps": 1000,
-  "checksum": "880b3bb6671a9a44",
+  "checksum": "9faff95510e72a5b",
   "rules": {
     "phases": {
       "calm_seconds": [4],
@@ -61,7 +61,7 @@
       "damage_per_size": 50,
       "heal_per_second": 2,
       "treatment_cost": 5,
-      "gather_per_second": 1,
+      "gather_per_second": 20,
       "repair_per_second": 2,
       "repair_metal_per_second": 1,
       "start": [
@@ -106,6 +106,32 @@
       "crumbles": 40,
       "tells_side": true
     },
+    "buildings": {
+      "refund_percent": 50,
+      "steepest": 192,
+      "kinds": []
+    },
+    "guns": {
+      "guns": [
+        {
+          "building": {
+            "name": "ground_gun",
+            "width": 2,
+            "depth": 2,
+            "price": {
+              "metal": 10,
+              "rare_metal": 0
+            },
+            "build_seconds": 1,
+            "health": 40,
+            "damage_per_size": 20
+          },
+          "setup_seconds": 2,
+          "reach": 2048,
+          "damage_per_second": 20
+        }
+      ]
+    },
     "waves": {
       "first_fall": 2,
       "falls_between": 1,
@@ -127,6 +153,7 @@
         "pad_damage_per_second": 1,
         "crew_damage_per_second": 10,
         "wall_damage_per_second": 5,
+        "building_damage_per_second": 10,
         "damage_per_size": 50
       }
     }
@@ -137,6 +164,11 @@
     {"step":0,"type":"gather","crew":3,"pile":3},
     {"step":142,"type":"raise_wall","crew":1,"side":5},
     {"step":142,"type":"raise_wall","crew":2,"side":5},
-    {"step":450,"type":"raise_wall","crew":3,"side":1}
+    {"step":160,"type":"place_building","kind":"ground_gun","x":4600,"y":10200},
+    {"step":160,"type":"place_building","kind":"ground_gun","x":3300,"y":7900},
+    {"step":161,"type":"set_up_building","crew":3,"building":1},
+    {"step":300,"type":"move_building","crew":3,"building":1,"x":4352,"y":9728},
+    {"step":450,"type":"raise_wall","crew":3,"side":1},
+    {"step":900,"type":"repair_building","crew":1,"building":2}
   ]
 }
