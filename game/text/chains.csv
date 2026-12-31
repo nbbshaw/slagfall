@@ -1,5 +1,6 @@
 keys,?plural,en,_notes
-chains.belt_button,,Belt,Button. Starts to lay a belt between two buildings.
+chains.belt_button,,"Belt
+by length",Button. Starts to lay a belt between two buildings.
 chains.goods.sulphur,,sulphur,Goods. Used inside sentences.
 chains.goods.powder,,powder,Goods. Used inside sentences. It is for blasting.
 chains.the_pad,,the landing pad,The end of a belt. Used inside sentences.

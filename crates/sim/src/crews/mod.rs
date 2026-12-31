@@ -79,6 +79,18 @@ pub(crate) enum Task {
     Deliver {
         then: Option<u32>,
     },
+    SetUpGun {
+        building: u32,
+    },
+    /// To take it to this place, which is where its middle will be.
+    PackGun {
+        building: u32,
+        to: Point,
+    },
+    /// On the way with it, and then setting it up.
+    CarryGun {
+        building: u32,
+    },
 }
 
 /// The position is worked out from where the crew set off, so rounding never adds up.
@@ -188,6 +200,8 @@ impl Task {
             Self::RepairRoad { .. } => TaskKind::RepairRoad,
             Self::TakeTruck { .. } => TaskKind::TakeTruck,
             Self::RepairTruck { .. } => TaskKind::RepairTruck,
+            Self::SetUpGun { .. } => TaskKind::SetUpBuilding,
+            Self::PackGun { .. } | Self::CarryGun { .. } => TaskKind::MoveBuilding,
             Self::FetchCharge { .. } => TaskKind::FetchCharge,
             Self::BuildMemorial { .. } => TaskKind::BuildMemorial,
             Self::Deliver { .. } => TaskKind::Deliver,
@@ -415,6 +429,9 @@ impl Sim {
                 }
                 Task::RaiseWall { side, may_trap } => self.raise_wall(index, side, may_trap),
                 Task::RepairRoad { tile } => self.mend_road(index, tile),
+                Task::SetUpGun { .. } | Task::PackGun { .. } | Task::CarryGun { .. } => {
+                    self.work_on_gun(index, task);
+                }
                 Task::BuildMemorial { memorial } => self.build_memorial(index, memorial),
             }
         }
@@ -781,6 +798,9 @@ impl Sim {
                     crew.arrived_on_step.is_none() && self.can_be_taking(truck, crew.target)
                 }
                 Task::RepairTruck { truck } => self.can_be_repairing(truck, crew.id, crew.target),
+                Task::SetUpGun { .. } | Task::PackGun { .. } | Task::CarryGun { .. } => {
+                    self.gun_work_fits(crew.task, crew.target)
+                }
                 Task::FetchCharge { building } => {
                     self.place_of_charges(building) == Ok(crew.target)
                 }

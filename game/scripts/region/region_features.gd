@@ -76,6 +76,14 @@ func labels() -> Array:
 	return found
 
 
+## A button for everything that can be put on the map. Those of features that are off are hidden.
+func offers() -> Array[Button]:
+	var found: Array[Button] = []
+	for feature: RegionFeature in get_children():
+		found.append_array(feature.offers())
+	return found
+
+
 ## The landing zones whose size a feature says itself.
 func named_zones() -> Array:
 	var found := []

@@ -19,6 +19,7 @@ use crate::clock::PhaseRules;
 use crate::crews::CrewRules;
 use crate::falls::{FallRules, ShapeRules};
 use crate::fetching::FetchingRules;
+use crate::guns::GunRules;
 use crate::loss::LossRules;
 use crate::machines::MachineRules;
 use crate::pad::PadRules;
@@ -88,6 +89,8 @@ pub struct Rules {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waves: Option<WaveRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guns: Option<GunRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shapes: Option<ShapeRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blueprints: Option<BlueprintRules>,
@@ -101,7 +104,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 28] = [
+    pub const FILES: [&str; 29] = [
         "phases",
         "falls",
         "pad",
@@ -128,6 +131,7 @@ impl Rules {
         "charges",
         "loss",
         "waves",
+        "guns",
         "shapes",
         "blueprints",
     ];
@@ -163,6 +167,7 @@ impl Rules {
             charges: from_file("charges", &read)?,
             loss: from_file("loss", &read)?,
             waves: from_file("waves", &read)?,
+            guns: from_file("guns", &read)?,
             shapes: from_file("shapes", &read)?,
             blueprints: from_file("blueprints", &read)?,
         };
@@ -245,6 +250,7 @@ impl Rules {
                 "waves",
                 self.waves.as_ref().map_or(Ok(()), WaveRules::check),
             ),
+            ("guns", self.check_guns()),
             (
                 "blueprints",
                 (self.blueprints.as_ref()).map_or(Ok(()), BlueprintRules::check),
@@ -292,7 +298,19 @@ impl Rules {
 }
 
 impl Rules {
-    /// Every kind of building but the generators. `None` while buildings are off.
+    fn check_guns(&self) -> Result<(), String> {
+        let Some(guns) = &self.guns else {
+            return Ok(());
+        };
+        let mut others = self.building_names();
+        if let (Some(others), Some(power)) = (&mut others, &self.power) {
+            let generators = power.generators.iter();
+            others.extend(generators.map(|kind| kind.building.name.as_str()));
+        }
+        guns.check(others, self.waves.is_some())
+    }
+
+    /// Every kind of building but the generators and guns. `None` while buildings are off.
     fn building_names(&self) -> Option<Vec<&str>> {
         let plain = self.buildings.as_ref()?.kinds.iter();
         let works = self.chains.iter().flat_map(|all| &all.kinds);

@@ -1,0 +1,32 @@
+{
+  "file": "building_packed_1.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "model_licence": "Stability AI Community License",
+  "lead_in_removed_seconds": 0.007,
+  "layers": [
+    {
+      "take": "building_packed_s9_4",
+      "seconds": [
+        1.5,
+        3.4
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": 0,
+      "speed": 1.1,
+      "filters": "",
+      "description": "TrackType: SFX, Huge hydraulic steel legs retract and fold, then a heavy steel container door slams and latches, realistic movie sound effect, clean, high quality",
+      "seed": 46364,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    }
+  ]
+}
