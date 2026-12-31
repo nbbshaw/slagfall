@@ -21,7 +21,7 @@ use crate::sim::on_map;
 use crate::weather::Weather;
 use crate::{
     Rules, Sim, beacon, buildings, chains, clock, crews, falls, fetching, machines, pad, people,
-    questions, roads, salvage, scouting, shields, weather,
+    questions, roads, salvage, scouting, shields, stages, weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -115,6 +115,7 @@ impl Sim {
             zones,
             salvage,
             scouting,
+            stages,
             buildings,
             machines,
             people,
@@ -162,6 +163,9 @@ impl Sim {
                 &rules.scouting,
                 state,
             );
+        }
+        if let Some(state) = stages {
+            write(&mut out, "stages", stages::VERSION, &rules.stages, state);
         }
         if buildings.is_some() {
             write(
@@ -240,6 +244,7 @@ impl Sim {
         let (salvage_rules, salvage) = read(&mut saved, "salvage", salvage::VERSION)?;
         let (scouting_rules, scouting) =
             read_if_there(&mut saved, "scouting", scouting::VERSION)?.unzip();
+        let (stage_rules, stages) = read_if_there(&mut saved, "stages", stages::VERSION)?.unzip();
         let (building_rules, buildings) = if saved.contains_key("buildings") {
             read(&mut saved, "buildings", buildings::VERSION)?
         } else {
@@ -283,6 +288,7 @@ impl Sim {
                 crews: crew_rules,
                 salvage: salvage_rules,
                 scouting: scouting_rules,
+                stages: stage_rules,
                 buildings: building_rules,
                 machines: machine_rules,
                 people: people_rules,
@@ -304,6 +310,7 @@ impl Sim {
             zones,
             salvage,
             scouting,
+            stages,
             buildings,
             machines,
             people,
@@ -342,6 +349,7 @@ impl Sim {
         self.check_saved_people()?;
         self.check_saved_fetching()?;
         self.check_saved_beacon()?;
+        self.check_saved_stages()?;
         self.check_saved_weather()
     }
 }

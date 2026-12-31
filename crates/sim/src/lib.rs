@@ -37,6 +37,7 @@ mod save;
 mod scouting;
 mod shields;
 mod sim;
+mod stages;
 mod weather;
 
 pub use beacon::{
@@ -72,6 +73,7 @@ pub use save::{Land, LoadError};
 pub use scouting::{CrewSight, ScoutingEvent, ScoutingRules, ScoutingView};
 pub use shields::{ShieldRules, ShieldStart};
 pub use sim::Sim;
+pub use stages::{ProvingReason, Stage, StageEvent, StageOrder, StageRules, StagesView};
 pub use weather::{
     ColdRules, FogRules, RegionWeather, WeatherEffect, WeatherEvent, WeatherKind, WeatherRules,
     WeatherView,

@@ -10,10 +10,11 @@ use slagfall_sim::{
     BeaconEvent, BeaconOrder, BeaconRules, BuildingEvent, BuildingKind, BuildingOrder,
     BuildingRules, ChainEvent, ChainOrder, ChainRules, ColdRules, Command, CrewSight, CrewView,
     Event, EventKind, FetchingEvent, FetchingOrder, FetchingRules, FogRules, Land, MAP_SIZE,
-    MachineEvent, MachineOrder, MachineRules, Order, Outcome, PeopleRules, Phase, Price, Question,
-    QuestionEvent, QuestionOrder, QuestionRules, RefusedReason, RegionWeather, RoadEvent,
-    RoadOrder, RoadRules, Rules, ScoutingEvent, ScoutingRules, Sim, SiteRules, SiteView, Snapshot,
-    TaskKind, WeatherEvent, WeatherKind, WeatherRules,
+    MachineEvent, MachineOrder, MachineRules, Order, Outcome, PeopleRules, Phase, Price,
+    ProvingReason, Question, QuestionEvent, QuestionOrder, QuestionRules, RefusedReason,
+    RegionWeather, RoadEvent, RoadOrder, RoadRules, Rules, ScoutingEvent, ScoutingRules, Sim,
+    SiteRules, SiteView, Snapshot, StageEvent, StageOrder, StageRules, TaskKind, WeatherEvent,
+    WeatherKind, WeatherRules,
 };
 
 const RUNS: u64 = 36;
@@ -184,6 +185,8 @@ impl Random {
             5 => Order::BuildShield { x, y },
             6 => Order::MoveShield { shield, x, y },
             7 | 8 => Order::Fetching(FetchingOrder::FetchCrew { crew, other }),
+            // Seldom, so that some runs wait until the fall is called for them.
+            9 if self.one_in(8) => Order::Stages(StageOrder::CallProvingFall),
             _ => Order::Gather { crew, pile },
         };
         let late = u32::from(self.one_in(40));
@@ -276,6 +279,8 @@ struct Reached {
     blasts_taken: u32,
     landed_unseen: u32,
     piles_found: u32,
+    proving_called: u32,
+    proving_waited: u32,
     buildings_placed: u32,
     buildings_broken: u32,
     buildings_repaired: u32,
@@ -419,7 +424,11 @@ fn with_scouting(mut rules: Rules) -> Rules {
             megastructure: 3,
             caves: 3,
         },
-        goal_percent: 60,
+        goal_percent: 10,
+    });
+    rules.stages = Some(StageRules {
+        falls_to_call: 2,
+        last_fall: 7,
     });
     rules
 }
@@ -816,6 +825,11 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
             EventKind::RunEnded { outcome, .. } => match outcome {
                 Outcome::Survived => reached.survived += 1,
                 Outcome::PadLost => reached.pads_lost += 1,
+                Outcome::NotSecured => {}
+            },
+            EventKind::Stages(StageEvent::ProvingFallCalled { reason, .. }) => match reason {
+                ProvingReason::Order => reached.proving_called += 1,
+                ProvingReason::Waited => reached.proving_waited += 1,
             },
             _ => {}
         }
@@ -948,6 +962,8 @@ fn random_orders_never_break_a_run() {
             && reached.blasts_taken > 0
             && reached.landed_unseen > 0
             && reached.piles_found > 0
+            && reached.proving_called > 0
+            && reached.proving_waited > 0
             && reached.buildings_placed > 0
             && reached.buildings_broken > 0
             && reached.buildings_repaired > 0

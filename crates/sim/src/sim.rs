@@ -21,6 +21,7 @@ use crate::roads::Roads;
 use crate::salvage::Salvage;
 use crate::scouting::Scouting;
 use crate::shields::{Shield, starting_shields};
+use crate::stages::{StageOrder, Stages};
 use crate::weather::Weather;
 use crate::{
     BeaconOrder, Command, DamageView, Event, EventKind, MAP_SIZE, Order, Outcome, RefusedReason,
@@ -53,6 +54,8 @@ pub struct Sim {
     pub(crate) salvage: Salvage,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) scouting: Option<Scouting>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) stages: Option<Stages>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) buildings: Option<Buildings>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -95,6 +98,7 @@ impl Sim {
             zones: Vec::new(),
             salvage: Salvage::new(seed, &rules, &region, home.as_ref()),
             scouting: None,
+            stages: Stages::new(&rules),
             buildings: Buildings::new(&rules),
             machines: None,
             beacon: Beacon::new(&rules),
@@ -186,6 +190,7 @@ impl Sim {
                 self.say(EventKind::ShelterAloneSet { on });
                 Ok(())
             }
+            Order::Stages(StageOrder::CallProvingFall) => self.call_proving_fall(),
             Order::Buildings(ref order) => self.order_building(order),
             Order::Fetching(ref order) => self.order_fetching(order),
             Order::Machines(ref order) => self.order_machines(order),
@@ -217,6 +222,7 @@ impl Sim {
         self.cool_slag();
         // After cooling, so that a pile found now holds what the player is told.
         self.look_around();
+        self.follow_stages();
         self.land_slag();
         if self.clock.outcome.is_none() {
             self.weather_acts();
@@ -247,7 +253,7 @@ impl Sim {
             map_size: MAP_SIZE,
             phase: self.clock.phase,
             fall: self.clock.fall,
-            last_fall: rules.falls.count,
+            last_fall: self.last_fall(),
             phase_ends_at_step: self.clock.phase_ends,
             calm: self.calm_view(),
             outcome: self.clock.outcome,
@@ -282,6 +288,7 @@ impl Sim {
                 .map(|pile| self.pile_view(pile))
                 .collect(),
             scouting: self.scouting_view(),
+            stages: self.stages_view(),
             buildings: self.buildings_view(),
             sites: self.site_views(),
             people: self.people_view(),

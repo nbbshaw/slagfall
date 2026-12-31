@@ -19,6 +19,7 @@ mod roads;
 mod salvage;
 mod scouting;
 mod shields;
+mod stages;
 mod ways;
 mod weather;
 

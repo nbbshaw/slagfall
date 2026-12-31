@@ -6,6 +6,7 @@ use crate::crews::Task;
 use crate::paths::centre_of;
 use crate::point::Point;
 use crate::random::Random;
+use crate::stages::{StageOrder, StageRules};
 use crate::{
     BeaconOrder, BuildingOrder, ChainOrder, Command, FetchingOrder, MAP_SIZE, MachineOrder, Order,
     Phase, Question, QuestionOrder, RECORDINGS, Replay, RoadOrder, Rules, Sim, TaskKind,
@@ -183,6 +184,155 @@ fn a_crew_on_its_way_to_where_no_way_leads_is_refused() {
     let refused = load(&with_header(&save.to_string(), BUILD));
     let why = "the save makes no sense: where a crew is going";
     assert_eq!(refused, Err(LoadError::Damaged(why.into())));
+}
+
+#[test]
+fn scouting_that_makes_no_sense_is_refused() {
+    let recording = recordings()
+        .find(|recording| recording.rules.scouting.is_some())
+        .unwrap();
+    let mut sim = Sim::new(
+        recording.seed.cast_unsigned(),
+        recording.rules,
+        Region::flat(),
+    )
+    .unwrap();
+    while sim.snapshot().zones.is_empty() {
+        sim.advance();
+    }
+    let edited = |change: fn(&mut Vec<Value>, &mut Vec<Value>)| {
+        let mut save = body(&sim);
+        let state = &mut save["scouting"]["state"];
+        let mut rows = state["rows"].as_array().unwrap().clone();
+        let mut shown = state["shown_zones"].as_array().unwrap().clone();
+        change(&mut rows, &mut shown);
+        state["rows"] = rows.into();
+        state["shown_zones"] = shown.into();
+        load(&with_header(&save.to_string(), BUILD))
+    };
+    assert!(edited(|_, _| {}).is_ok());
+    let refused = |result| matches!(result, Err(LoadError::Damaged(_)));
+    assert!(refused(edited(|_, shown| shown.push(shown[0].clone()))));
+    assert!(refused(edited(|_, shown| shown.push(99.into()))));
+    assert!(refused(edited(|rows, _| drop(rows.pop()))));
+    assert!(refused(edited(|rows, _| rows.push(0.into()))));
+}
+
+#[test]
+fn stages_that_make_no_sense_are_refused() {
+    let mut recording = recordings()
+        .find(|recording| recording.rules.stages.is_some())
+        .unwrap();
+    // Without scouting, a region is ready to be secured at once.
+    recording.rules.scouting = None;
+    recording.rules.stages = Some(StageRules {
+        falls_to_call: 3,
+        last_fall: 5,
+    });
+    recording.rules.pad.health = 10_000;
+    let mut sim = Sim::new(1, recording.rules, Region::flat()).unwrap();
+    let scout = body(&sim);
+    sim.advance();
+    let secure = body(&sim);
+    sim.command(&Command {
+        step: sim.step(),
+        order: Order::Stages(StageOrder::CallProvingFall),
+    });
+    while sim.snapshot().phase != Phase::Salvage {
+        sim.advance();
+    }
+    let settle = body(&sim);
+    while sim.outcome().is_none() {
+        sim.advance();
+    }
+    let ended = body(&sim);
+
+    let proving = "the proving fall";
+    let outcome = "the step or the outcome does not fit the phase";
+    for (good, section, field, value, why) in [
+        (&scout, "stages", "prove_by", 3.into(), proving),
+        (&scout, "stages", "proving_fall", 1.into(), proving),
+        (&secure, "stages", "prove_by", Value::Null, proving),
+        // There is no fall 6, and fall 1 would have been called by now.
+        (&secure, "stages", "prove_by", 6.into(), proving),
+        (&secure, "stages", "prove_by", 1.into(), proving),
+        // Only the coming fall can be the proving fall.
+        (&secure, "stages", "proving_fall", 2.into(), proving),
+        (&secure, "stages", "stage", "settle".into(), "the stage"),
+        (&settle, "stages", "stage", "secure".into(), "the stage"),
+        (&ended, "clock", "outcome", "not_secured".into(), outcome),
+    ] {
+        assert!(load(&with_header(&good.to_string(), BUILD)).is_ok());
+        let mut save = good.clone();
+        let state = save[section]["state"].as_object_mut().unwrap();
+        assert!(state.contains_key(field), "no {field}");
+        state.insert(field.into(), value);
+        let refused = load(&with_header(&save.to_string(), BUILD));
+        let why = format!("the save makes no sense: {why}");
+        assert_eq!(refused, Err(LoadError::Damaged(why)), "{field}");
+    }
+}
+
+/// Before the stages are checked, the clock must not count up to a fall that only they allow.
+#[test]
+fn a_fall_that_only_the_stages_in_a_save_allow_is_refused_at_once() {
+    let mut recording = recordings()
+        .find(|recording| recording.rules.stages.is_some())
+        .unwrap();
+    recording.rules.scouting = None;
+    let mut sim = Sim::new(1, recording.rules, Region::flat()).unwrap();
+    sim.advance();
+    for field in ["prove_by", "proving_fall"] {
+        let mut save = body(&sim);
+        save["stages"]["state"][field] = u32::MAX.into();
+        save["clock"]["state"]["fall"] = 100_000_000.into();
+        let refused = load(&with_header(&save.to_string(), BUILD));
+        let why = "the save makes no sense: the fall is not one of this run's";
+        assert_eq!(refused, Err(LoadError::Damaged(why.into())));
+    }
+}
+
+/// Calling the proving fall ends an audit that comes too late to pay, so no save holds both.
+#[test]
+fn an_audit_that_cannot_pay_is_refused() {
+    let mut rules = recordings().find_map(|recording| {
+        recording
+            .rules
+            .questions
+            .is_some()
+            .then_some(recording.rules)
+    });
+    let rules = rules.as_mut().unwrap();
+    rules.stages = Some(StageRules {
+        falls_to_call: 8,
+        last_fall: 12,
+    });
+    let questions = rules.questions.as_mut().unwrap();
+    questions.audit.fall = 2;
+    questions.audit.falls = 1;
+    questions.audit.stake_metal = 1;
+    rules.pad.health = 10_000;
+    let mut sim = Sim::new(1, rules.clone(), Region::flat()).unwrap();
+    while sim.snapshot().questions.unwrap().open.is_none() {
+        sim.advance();
+    }
+    let open = body(&sim);
+    sim.salvage.metal = 1;
+    sim.command(&Command {
+        step: sim.step(),
+        order: Order::Questions(QuestionOrder::AnswerQuestion {
+            question: Question::Audit,
+            answer: "stake".into(),
+        }),
+    });
+    assert!(sim.snapshot().questions.unwrap().audit.is_some());
+    for mut save in [open, body(&sim)] {
+        assert!(load(&with_header(&save.to_string(), BUILD)).is_ok());
+        save["stages"]["state"]["proving_fall"] = 2.into();
+        let refused = load(&with_header(&save.to_string(), BUILD));
+        let why = "the save makes no sense: a question";
+        assert_eq!(refused, Err(LoadError::Damaged(why.into())));
+    }
 }
 
 #[test]
@@ -640,7 +790,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             bend_x: None,
             bend_y: None,
         };
-        let order = match random.below(23) {
+        let order = match random.below(24) {
             0 => Order::MoveCrew { crew, x, y },
             1 => Order::ShelterCrew { crew },
             2 => Order::TreatCrew { crew },
@@ -680,6 +830,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             15 => Order::Beacon(BeaconOrder::PlaceBeacon { x, y }),
             19 => Order::Machines(MachineOrder::BreakSite { crew, site }),
             20 => Order::Machines(MachineOrder::TurnSite { crew, site }),
+            21 => Order::Stages(StageOrder::CallProvingFall),
             _ => Order::Gather { crew, pile },
         };
         let step = sim.step();
