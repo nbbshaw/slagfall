@@ -1,6 +1,9 @@
 use slagfall_planet::{Planet, PlanetSize, RegionKind};
-use slagfall_sim::{ProvingReason, Stage, StageEvent, StageOrder, StageRules};
+use slagfall_sim::{MachineSiteKind, ProvingReason, Stage, StageEvent, StageOrder, StageRules};
 
+use super::machines::{
+    DEPOT, FACTORY, SEED, break_site, rules_without_harm, short_sight, sim_at_sites, turn_site,
+};
 use super::weather::rules_with_fog;
 use super::*;
 
@@ -71,7 +74,7 @@ fn seeing_enough_ground_ends_the_scouting() {
             let is_scouted = scouted.seen_percent >= scouted.goal_percent;
             let stages = started(&events);
             if !stages.is_empty() {
-                assert_eq!(stages, [Stage::Clear, Stage::Secure]);
+                assert_eq!(stages, [Stage::Secure]);
                 assert!(reached.is_none(), "told once");
                 reached = Some(view.step);
             }
@@ -86,7 +89,7 @@ fn the_run_ends_after_the_fall_the_player_calls() {
     let mut sim = staged(5);
     assert_eq!(give(&mut sim, CALL), refused(RefusedReason::NotSecuredYet));
     let events = kinds(run(&mut sim, CYCLE + 1));
-    assert_eq!(started(&events), [Stage::Clear, Stage::Secure]);
+    assert_eq!(started(&events), [Stage::Secure]);
     let before = sim.snapshot();
     assert_eq!((before.fall, before.last_fall), (2, 3));
     assert!(before.stages.unwrap().can_call_proving_fall);
@@ -206,7 +209,7 @@ fn a_region_that_is_never_ready_is_not_taken() {
     run(&mut sim, CYCLE + WARNING_AT + 10);
     give(&mut sim, move_crew(1, 1000, 1000));
     let events = kinds(run(&mut sim, CYCLE));
-    assert_eq!(started(&events), [Stage::Clear, Stage::Secure]);
+    assert_eq!(started(&events), [Stage::Secure]);
     assert_eq!(sim.outcome(), Some(Outcome::NotSecured));
 }
 
@@ -227,6 +230,75 @@ fn a_slag_sea_has_nothing_to_clear() {
     });
     let mut sim = Sim::new(1, rules, land).unwrap();
     assert_eq!(started(&kinds(sim.advance())), [Stage::Secure]);
+}
+
+fn held_by_a_factory() -> Rules {
+    let mut rules = rules_without_harm();
+    rules.stages = Some(StageRules {
+        falls_to_call: 3,
+        last_fall: 12,
+    });
+    rules
+}
+
+fn stage(sim: &Sim) -> Stage {
+    sim.snapshot().stages.unwrap().stage
+}
+
+#[test]
+fn finding_the_factory_ends_the_scouting() {
+    let mut rules = held_by_a_factory();
+    rules.scouting = Some(ScoutingRules {
+        goal_percent: 1,
+        ..short_sight()
+    });
+    let mut sim = sim_with(SEED, rules);
+    run(&mut sim, 10);
+    let scouted = sim.snapshot().scouting.unwrap();
+    assert!(scouted.seen_percent >= scouted.goal_percent);
+    assert_eq!(stage(&sim), Stage::Scout, "seen ground is not enough");
+    let (_, x, y) = FACTORY;
+    give(&mut sim, move_crew(1, x, y));
+    let events = kinds(run(&mut sim, 500));
+    let found = |event: &EventKind| {
+        let kind = MachineSiteKind::Factory;
+        matches!(event, EventKind::Machines(MachineEvent::SiteFound { kind: is, .. }) if *is == kind)
+    };
+    assert!(events.iter().any(found));
+    assert_eq!(started(&events), [Stage::Clear]);
+}
+
+#[test]
+fn a_region_is_cleared_once_its_factory_is_broken() {
+    let mut sim = sim_at_sites(held_by_a_factory());
+    give(&mut sim, break_site(1, DEPOT));
+    let events = kinds(run(&mut sim, 310));
+    assert_eq!(started(&events), [], "the other sites do not hold it");
+    assert_eq!(stage(&sim), Stage::Clear);
+    give(&mut sim, break_site(3, FACTORY));
+    let events = kinds(run(&mut sim, 310));
+    assert_eq!(started(&events), [Stage::Secure]);
+}
+
+#[test]
+fn a_region_is_cleared_once_its_factory_is_turned() {
+    let mut rules = held_by_a_factory();
+    // Nobody guards the sites outside calm.
+    rules.phases.salvage_seconds = 60;
+    let mut sim = sim_at_sites(rules);
+    let mut secure_after = Vec::new();
+    for _ in 0..2 {
+        while sim.snapshot().phase != Phase::Salvage {
+            sim.advance();
+        }
+        give(&mut sim, turn_site(3, FACTORY));
+        run(&mut sim, 210);
+        secure_after.push(stage(&sim) == Stage::Secure);
+        while sim.snapshot().phase != Phase::Calm {
+            sim.advance();
+        }
+    }
+    assert_eq!(secure_after, [false, true], "it takes two visits");
 }
 
 /// The numbers for falls say how long a run without stages is, so they must not cut the weather.
