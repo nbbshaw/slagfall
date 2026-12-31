@@ -200,6 +200,11 @@ impl Sim {
         steps * percent / 100 / faster
     }
 
+    /// Whether nothing is left of its heat, and so of its rare metal.
+    pub(crate) fn is_cold(&self, pile: &Pile) -> bool {
+        self.heat(pile).0 == 0
+    }
+
     /// How many cooling steps a pile has left, and whether it dropped on this very step.
     fn heat(&self, pile: &Pile) -> (u32, bool) {
         if pile.size == 0 {
