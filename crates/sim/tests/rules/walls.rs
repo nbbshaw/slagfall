@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use slagfall_sim::{BeaconOrder, BeaconRules, Changes, Land, PowerRules, WallsView};
+use slagfall_sim::{BeaconOrder, BeaconRules, Changes, Land, PowerRules, WallsView, WaveEvent};
 
 use super::trucks::{build, with_trucks};
 use super::*;
@@ -924,4 +924,60 @@ fn a_trapped_hit_costs_a_shield_with_a_part_less() {
         }
     }
     assert!(hits > 0 && differ > 0, "{hits} hits, {differ} differ");
+}
+
+/// Enemies are hurt by the blast, as crews are, and not by the piece alone.
+#[test]
+fn a_trapped_blast_hurts_enemies_at_its_larger_size() {
+    let mut rules = walled();
+    let content = shipped::content("waves").replacen("\"on\": false,", "", 1);
+    rules.waves = Some(serde_json::from_str(&content).unwrap());
+    let waves = rules.waves.as_mut().unwrap();
+    (waves.first_fall, waves.through_a_fall_every) = (2, 1);
+    waves.crew_hits_for_per_second = 0;
+    waves.marcher.health = 1000;
+    waves.marcher.damage_per_size = 1;
+    rules.pad.health = 10_000;
+    rules.crews.speed_per_second = MAP_SIZE;
+    rules.shields.start.clear();
+    rules.falls.near_pad_percent = 100;
+    rules.falls.blast_radius_per_size = MAP_SIZE;
+    rules.crews.damage_per_size = 0;
+    let numbers = rules.walls.as_mut().unwrap();
+    (numbers.distance, numbers.health_per_metal) = (MAP_SIZE / 4, 60);
+    let mut sim = with_metal(rules);
+    let left = CYCLE - sim.step();
+    run(&mut sim, left);
+    for side in [0, 0, 4, 4, 4] {
+        give(&mut sim, raise(1, side));
+        run(&mut sim, 30);
+    }
+    let left = CYCLE + SALVAGE_AT - sim.step();
+    let mut trapped = BTreeMap::new();
+    let mut hits = 0;
+    for kind in kinds(run(&mut sim, left)) {
+        match kind {
+            EventKind::Walls(WallEvent::BlastTrapped {
+                zone,
+                size,
+                hits_as_size,
+                ..
+            }) => {
+                assert!(hits_as_size > size);
+                trapped.insert(zone, hits_as_size);
+            }
+            EventKind::Waves(WaveEvent::EnemyHurt {
+                zone: Some(zone),
+                damage,
+                ..
+            }) => {
+                if let Some(size) = trapped.get(&zone) {
+                    assert_eq!(damage, *size);
+                    hits += 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    assert!(hits > 0);
 }
