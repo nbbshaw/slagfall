@@ -6,7 +6,7 @@ extends PlacingFeature
 const PANEL := preload("res://scenes/walls/wall_panel.tscn")
 
 var _panel: WallPanel = PANEL.instantiate()
-var _button := new_button("Walls", "walls.wall")
+var _button := new_button("Walls", "")
 
 var _snapshot := {}
 var _shapes: Array[WallShape] = []
@@ -48,7 +48,7 @@ func order_panel() -> Control:
 	return _panel
 
 
-func buttons() -> Array[Button]:
+func offers() -> Array[Button]:
 	return [_button]
 
 
@@ -77,7 +77,10 @@ func clear() -> void:
 func show_snapshot(snapshot: Dictionary, _steps_per_second: int) -> void:
 	_snapshot = snapshot
 	_button.visible = snapshot.outcome == null
-	_button.disabled = not _may_raise()
+	_button.text = tr("walls.wall").format({"metal": WallWords.most(snapshot.walls)})
+	# Slag beside the pad costs nothing.
+	_button.disabled = not _may_raise() or snapshot.metal == 0 and snapshot.walls.sides.all(
+			func(side: Dictionary) -> bool: return side.slag == null)
 	if _shapes.is_empty():
 		for side: Dictionary in snapshot.walls.sides:
 			var shape := WallShape.new(side, snapshot.pad)

@@ -73,6 +73,7 @@ func _ready() -> void:
 	_orders.notice_outdated.connect(_hud.notice.take_back)
 	for feature in RegionFeatures.ALL:
 		add_feature(feature.new())
+	_hud.orders.menu.gather(_features.offers())
 	_orders.feature_things = _features.things
 	_orders.crew_at_badge = _region.crew_at_badge
 	_hud.targets.feature_things = _features.things
@@ -308,6 +309,7 @@ func _show_snapshot() -> void:
 	_orders.steps_per_second = _sim.steps_per_second()
 	_region.show_snapshot(snapshot, _sim.steps_per_second())
 	_features.show_snapshot(snapshot, _sim.steps_per_second())
+	_hud.orders.menu.gather(_features.offers())
 	# After the features, because it asks them what there is to choose.
 	_orders.update(snapshot)
 	_sound.follow(snapshot)

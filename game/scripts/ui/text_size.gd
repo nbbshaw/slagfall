@@ -42,6 +42,6 @@ static func button_width(button: Button, text: String) -> float:
 
 ## The same as `wrap` for a button that has its text already.
 static func wrap_button(button: Button, room: float, least := 0.0) -> void:
-	var width := ceilf(button_width(button, button.text))
+	var width := ceilf(button_width(button, button.atr(button.text)))
 	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if width > room else TextServer.AUTOWRAP_OFF
 	button.custom_minimum_size.x = clampf(width, least, room)

@@ -97,12 +97,12 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 ## which takes whole rows.
 func covers() -> Array[Rect2]:
 	var parts: Array[Control] = [notice, hint, story_reply, targets]
-	for row: Node in [_top_row, orders, orders.get_node(^"Crews"), orders.get_node(^"Actions"), pace, setup]:
+	for row: Node in [_top_row, orders, orders.get_node(^"Crews"), orders.get_node(^"Actions"), orders.menu, pace, setup]:
 		parts.append_array(row.get_children().filter(func(part: Node) -> bool: return part is Control))
 	var found: Array[Rect2] = []
 	for part in parts:
-		# These two only hold the buttons, with map between them.
-		if part.is_visible_in_tree() and part.name not in [&"Crews", &"Actions"]:
+		# These only hold the buttons, with map between them.
+		if part.is_visible_in_tree() and part.name not in [&"Crews", &"Actions", &"BuildMenu"]:
 			found.append(part.get_global_rect())
 	return found
 
