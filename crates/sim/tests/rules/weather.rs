@@ -1,7 +1,9 @@
+use super::carry::{carried, with_carrying};
 use super::people::with_people;
 use super::trucks::{build, take, with_trucks};
 use super::*;
 use slagfall_planet::{Planet, PlanetSize, RegionKind};
+use slagfall_sim::CarryEvent;
 use slagfall_sim::{
     BeaconEvent, BeaconOrder, ColdRules, DustRules, FogRules, Land, PileView, RegionWeather,
     WeatherEffect, WeatherEvent, WeatherKind, WeatherRules, WeatherView, ZoneView,
@@ -569,6 +571,32 @@ fn a_hot_cutter_counts_on_top_of_a_cold_snap() {
     };
     assert_eq!(gathered(&[]), 12);
     assert_eq!(gathered(&["padded_suit", "hot_cutter"]), 18);
+}
+
+#[test]
+fn cracked_slag_never_fills_a_crew_past_what_it_can_carry() {
+    let mut rules = with_carrying(rules_with_cold());
+    // Not a multiple of the three a second that a crew cuts from cracked slag.
+    rules.carry.as_mut().unwrap().load = 10;
+    rules.salvage.metal_per_size = 1_000;
+    let mut sim = sim_with(1, rules);
+    let pile = slag_of(&mut sim, 3)[0].1.id;
+    give(&mut sim, Order::Gather { crew: 1, pile });
+    let set_off = loop {
+        let events = sim.advance();
+        let loads = carried(&events);
+        if let Some((
+            _,
+            CarryEvent::LoadSetOff {
+                metal, rare_metal, ..
+            },
+        )) = loads.first()
+        {
+            break metal + rare_metal;
+        }
+        assert!(sim.step() < 5 * CYCLE, "no crew ever set off");
+    };
+    assert_eq!(set_off, 10);
 }
 
 #[test]

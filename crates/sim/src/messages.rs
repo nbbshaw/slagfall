@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::beacon::{BeaconEvent, BeaconOrder, BeaconView};
 use crate::buildings::{BuildingEvent, BuildingOrder, BuildingsView};
+use crate::carry::{CarryEvent, LoadView};
 use crate::chains::{ChainEvent, ChainOrder, ChainsView};
 use crate::fetching::{FetchingEvent, FetchingOrder};
 use crate::machines::{MachineEvent, MachineOrder, SiteView};
@@ -303,6 +304,8 @@ pub enum EventKind {
     Trucks(TruckEvent),
     #[serde(untagged)]
     Waves(WaveEvent),
+    #[serde(untagged)]
+    Carry(CarryEvent),
 }
 
 /// Why a shield did not save something.
@@ -456,6 +459,7 @@ pub enum TaskKind {
     RepairRoad,
     TakeTruck,
     RepairTruck,
+    Deliver,
 }
 
 /// How long this calm is, and why.
@@ -599,6 +603,9 @@ pub struct CrewView {
     /// What treating this crew costs. `None` while fetching is off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub treatment_cost: Option<u32>,
+    /// `None` while carrying is off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub load: Option<LoadView>,
 }
 
 /// Where a crew turns, or stops.

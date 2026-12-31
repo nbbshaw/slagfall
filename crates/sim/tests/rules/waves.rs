@@ -1,13 +1,14 @@
 //! Waves of enemies, which are off in the shipped rules. Slag does no harm here unless a test
 //! says so, and nothing hurts crews much, so that what happens is the wave's doing.
 
+use super::carry::{carried, with_carrying};
 use super::people::with_people;
 use super::trucks::{build, take, with_trucks};
 use super::*;
 use slagfall_planet::{Planet, PlanetSize, RegionId, RegionKind};
 use slagfall_sim::{
-    AuditFailure, EnemyView, Land, Question, QuestionEvent, QuestionOrder, ScoutingEvent,
-    StageOrder, StageRules, WaveEvent, WaveTiming, WavesView,
+    AuditFailure, CarryEvent, EnemyView, Land, Question, QuestionEvent, QuestionOrder,
+    ScoutingEvent, StageOrder, StageRules, WaveEvent, WaveTiming, WavesView,
 };
 
 /// The shipped numbers, on a pad that can take a lot.
@@ -295,6 +296,46 @@ fn a_driver_downed_by_enemies_leaves_the_truck_whole() {
     assert_eq!((truck.driver, truck.health), (None, truck.max_health));
     assert_eq!((truck.x, truck.y), (now.crews[0].x, now.crews[0].y));
     assert_ne!((truck.x, truck.y), (now.pad.x, now.pad.y));
+    loads(&sim);
+}
+
+#[test]
+fn a_crew_downed_by_enemies_drops_its_load_there() {
+    let mut rules = with_carrying(rules_with_waves());
+    let marcher = &mut rules.waves.as_mut().unwrap().marcher;
+    // The crew is slow with its load, so they hit it from far away.
+    (marcher.crew_damage_per_second, marcher.reach) = (100, 4_000);
+    let mut sim = sim_at(rules, 2, Phase::Salvage);
+    let load = |now: &slagfall_sim::Snapshot| now.crews[0].load.clone().unwrap();
+    let pile = sim.snapshot().piles[0].id;
+    give(&mut sim, Order::Gather { crew: 1, pile });
+    until(&mut sim, |now| load(now).metal + load(now).rare_metal >= 10);
+    let now = sim.snapshot();
+    let held = load(&now);
+    // Stay there until the wave comes.
+    give(&mut sim, move_crew(1, now.crews[0].x, now.crews[0].y));
+    until(&mut sim, |now| (now.fall, now.phase) == (3, Phase::Calm));
+    let start = waves(&sim).here.unwrap().route[0];
+    give(&mut sim, move_crew(1, start.x, start.y));
+    let events = until(&mut sim, |now| now.crews[0].health == 0);
+    let now = sim.snapshot();
+    let dropped: Vec<_> = carried(&events)
+        .into_iter()
+        .filter_map(|(_, event)| match *event {
+            CarryEvent::LoadDropped {
+                crew: 1,
+                x,
+                y,
+                metal,
+                rare_metal,
+                ..
+            } => Some((x, y, metal, rare_metal)),
+            _ => None,
+        })
+        .collect();
+    let crew = &now.crews[0];
+    assert_eq!(dropped, [(crew.x, crew.y, held.metal, held.rare_metal)]);
+    assert_eq!((load(&now).metal, load(&now).rare_metal), (0, 0));
     loads(&sim);
 }
 

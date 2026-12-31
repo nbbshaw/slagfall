@@ -5,6 +5,7 @@ use slagfall_planet::Region;
 
 use crate::beacon::Beacon;
 use crate::buildings::Buildings;
+use crate::carry::{Load, empty_loads};
 use crate::chains::Chains;
 use crate::checksum::checksum;
 use crate::clock::Clock;
@@ -89,6 +90,9 @@ pub struct Sim {
     pub(crate) trucks: Option<Trucks>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) waves: Option<Waves>,
+    /// What each crew carries, in the order of `crews`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) loads: Option<Vec<Load>>,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
     pub(crate) events: Vec<Event>,
@@ -124,6 +128,7 @@ impl Sim {
             roads: Roads::new(&rules),
             trucks: Trucks::new(&rules),
             waves: None,
+            loads: empty_loads(&rules),
             pad,
             ways,
             weather: Weather::default(),

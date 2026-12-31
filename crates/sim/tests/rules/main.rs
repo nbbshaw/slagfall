@@ -5,6 +5,7 @@ mod shipped;
 
 mod beacon;
 mod buildings;
+mod carry;
 mod chains;
 mod clock;
 mod content;

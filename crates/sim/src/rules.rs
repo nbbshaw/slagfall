@@ -11,6 +11,7 @@ use serde_json::{Map, Value};
 
 use crate::beacon::BeaconRules;
 use crate::buildings::BuildingRules;
+use crate::carry::CarryRules;
 use crate::chains::ChainRules;
 use crate::clock::PhaseRules;
 use crate::crews::CrewRules;
@@ -78,6 +79,8 @@ pub struct Rules {
     pub settled: Option<SettledRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waves: Option<WaveRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub carry: Option<CarryRules>,
 }
 
 /// Large enough for any sensible rule. With the tighter limits below, no sum can overflow:
@@ -86,7 +89,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 23] = [
+    pub const FILES: [&str; 24] = [
         "phases",
         "falls",
         "pad",
@@ -108,6 +111,7 @@ impl Rules {
         "power",
         "roads",
         "trucks",
+        "carry",
         "settled",
         "waves",
     ];
@@ -138,6 +142,7 @@ impl Rules {
             power: from_file("power", &read)?,
             roads: from_file("roads", &read)?,
             trucks: from_file("trucks", &read)?,
+            carry: from_file("carry", &read)?,
             settled: from_file("settled", &read)?,
             waves: from_file("waves", &read)?,
         };
@@ -203,6 +208,10 @@ impl Rules {
             ),
             ("roads", self.check_roads()),
             ("trucks", self.check_trucks()),
+            (
+                "carry",
+                self.carry.as_ref().map_or(Ok(()), CarryRules::check),
+            ),
             (
                 "settled",
                 self.settled.as_ref().map_or(Ok(()), SettledRules::check),

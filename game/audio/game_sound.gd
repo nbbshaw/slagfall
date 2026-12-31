@@ -26,6 +26,7 @@ const SILENT: Array[String] = [
 	"enemy_hurt",  # Comes every second. A loop will cover the fight before waves are switched on.
 	"wave_left",  # The next wave starts, or the run ends, at that moment.
 	"question_lapsed",  # The same horn sounds at that moment.
+	"load_set_off",  # The crew is seen turning back, and "load_delivered" is heard.
 	"road_cut",  # The slag that made the cut is heard landing.
 ]
 ## Heard across the whole map, because the player must not miss them. Others fade with distance.
@@ -167,6 +168,13 @@ static func sound_for(event: Dictionary) -> String:
 			return "shield_repaired"
 		"truck_built":
 			return "shield_ready"
+		# Stand-ins, until loads have sounds of their own.
+		"carrying_started":
+			return "salvage_started"
+		"load_delivered":
+			return "metal_gathered"
+		"load_dropped", "load_too_late":
+			return "slag_cold"
 		"truck_taken", "truck_left":
 			return "crew_ordered"
 		"truck_damaged":

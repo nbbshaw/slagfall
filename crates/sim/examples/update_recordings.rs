@@ -56,6 +56,7 @@ fn main() {
             None if line.starts_with("{\"metal_per_tile\":") => &guide.roads,
             None if line.starts_with("{\"truck_metal_cost\":") => &guide.trucks,
             None if line.starts_with("{\"coming\":") => &guide.waves,
+            None if line.starts_with("{\"metal\":") => &guide.load,
             None => line,
         };
         text.push('\n');
