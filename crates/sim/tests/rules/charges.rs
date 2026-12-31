@@ -2,7 +2,7 @@ use super::chains::{chain_rules, chains, refused, run_to, whole_line};
 use super::weather::{DUST, rules_with_cold};
 use super::*;
 use crate::shipped::content;
-use slagfall_sim::Land;
+use slagfall_sim::{HiringOrder, HiringRules, Land};
 
 /// The shipped charges, and slag that does no harm. Crews go to the shelter only when told to,
 /// because each that shelters takes a charge.
@@ -494,4 +494,22 @@ fn bad_charge_numbers_are_named() {
         assert!(error.starts_with("charges.json: "), "{error}");
         assert!(error.contains(named), "{error}");
     }
+}
+
+#[test]
+fn a_hired_crew_carries_a_charge_like_any_other() {
+    let mut rules = charge_rules();
+    let hiring = content("hiring").replace("\"on\": false,", "");
+    let mut hiring: HiringRules = serde_json::from_str(&hiring).unwrap();
+    hiring.metal_cost = 1;
+    hiring.rare_metal_cost = 0;
+    rules.hiring = Some(hiring);
+    let mut sim = whole_line(rules);
+    let events = give(&mut sim, Order::Hiring(HiringOrder::HireCrew));
+    assert!(matches!(events[0], EventKind::Hiring(_)), "{events:?}");
+    give(&mut sim, Order::ShelterCrew { crew: 4 });
+    run_to(&mut sim, SALVAGE_AT);
+    assert_eq!(carriers(&sim), [4]);
+    let save = sim.save("test", Land::Flat);
+    assert_eq!(Sim::load(&save).unwrap().0, sim);
 }

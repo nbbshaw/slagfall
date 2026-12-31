@@ -10,15 +10,15 @@ use slagfall_sim::{
     BeaconEvent, BeaconOrder, BeaconRules, BuildingEvent, BuildingKind, BuildingOrder,
     BuildingRules, ChainEvent, ChainOrder, ChainRules, ChargeEvent, ChargeOrder, ChargeRules,
     ColdRules, Command, CrewSight, CrewView, DustRules, EnemyRules, Event, EventKind, FallKind,
-    FetchingEvent, FetchingOrder, FetchingRules, FinishedReason, FogRules, GaleRules, Land,
-    LossEvent, LossOrder, LossRules, MAP_SIZE, MachineEvent, MachineOrder, MachineRules, Order,
-    Outcome, PeopleRules, Phase, PowerEvent, PowerRules, Price, ProvingReason, Question,
-    QuestionEvent, QuestionOrder, QuestionRules, RefusedReason, RegionWeather, RoadEvent,
-    RoadOrder, RoadRules, Rules, ScoutingEvent, ScoutingRules, ShapeEvent, ShapeRules, Sim,
-    SiteRules, SiteView, Snapshot, StageEvent, StageOrder, StageRules, TaskKind, TruckEvent,
-    TruckOrder, TruckRules, UpgradeEvent, UpgradeOrder, UpgradeRules, WallEvent, WallOrder,
-    WallRules, WallView, WaveEvent, WaveRules, WeatherEvent, WeatherKind, WeatherRules, WorkView,
-    ZoneView,
+    FetchingEvent, FetchingOrder, FetchingRules, FinishedReason, FogRules, Food, GaleRules,
+    HiringEvent, HiringOrder, HiringRules, Land, LossEvent, LossOrder, LossRules, MAP_SIZE,
+    MachineEvent, MachineOrder, MachineRules, Order, Outcome, PeopleRules, Phase, PowerEvent,
+    PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder, QuestionRules,
+    RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, Rules, ScoutingEvent,
+    ScoutingRules, ShapeEvent, ShapeRules, Sim, SiteRules, SiteView, Snapshot, StageEvent,
+    StageOrder, StageRules, TaskKind, TruckEvent, TruckOrder, TruckRules, UpgradeEvent,
+    UpgradeOrder, UpgradeRules, WallEvent, WallOrder, WallRules, WallView, WaveEvent, WaveRules,
+    WeatherEvent, WeatherKind, WeatherRules, WorkView, ZoneView,
 };
 
 const RUNS: u64 = 48;
@@ -154,6 +154,15 @@ impl Random {
                     MachineOrder::BreakSite { crew, site }
                 } else {
                     MachineOrder::TurnSite { crew, site }
+                })
+            }
+            _ if now.hiring.is_some() && self.one_in(16) => {
+                Order::Hiring(match self.between(0, 5) {
+                    0 => HiringOrder::BuyRations {
+                        amount: self.between(0, 3) as u32,
+                    },
+                    1 | 2 => HiringOrder::KeepCrewsFed { on: self.one_in(3) },
+                    _ => HiringOrder::HireCrew,
                 })
             }
             _ if now.questions.is_some() && self.one_in(if asked { 2 } else { 16 }) => {
@@ -346,6 +355,15 @@ fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32
             EventKind::CrewRecovered {
                 rare_metal_paid, ..
             } => rare -= rare_metal_paid,
+            EventKind::Hiring(HiringEvent::CrewHired {
+                metal: paid,
+                rare_metal,
+                ..
+            }) => {
+                metal -= paid;
+                rare -= rare_metal;
+            }
+            EventKind::Hiring(HiringEvent::RationsBought { metal: paid, .. }) => metal -= paid,
             EventKind::Loss(LossEvent::MemorialPlaced { .. }) => {
                 metal -= rules.loss.as_ref().unwrap().memorial_metal;
             }
@@ -446,6 +464,9 @@ struct Reached {
     wrecked_by_crews: u32,
     wrecked_by_slag: u32,
     huge_pieces: u32,
+    hired: u32,
+    fed: u32,
+    rested: u32,
 }
 
 /// The shipped ones, switched on, with a stake that random orders can pay. They hardly ever
@@ -527,6 +548,19 @@ fn easier(mut rules: Rules) -> Rules {
         kinds: vec![FallKind::Shower, FallKind::Hammer, FallKind::Ordinary],
         shower_large_size: 4,
         hammer_size: 4,
+    });
+    rules.hiring = Some(HiringRules {
+        metal_cost: 10,
+        metal_cost_rise: 5,
+        rare_metal_cost: 2,
+        rare_metal_cost_rise: 1,
+        rations_at_start: 2,
+        rations_each_calm: 0,
+        rations_per_crew: 1,
+        ration_metal_cost: 5,
+        hungry_work_percent: 50,
+        hungry_calms: 1,
+        names: vec!["Slate".into()],
     });
     rules.loss = Some(LossRules {
         memorial_metal: 40,
@@ -1314,6 +1348,12 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 MachineEvent::SiteTurned { .. } => reached.sites_turned += 1,
                 _ => {}
             },
+            EventKind::Hiring(HiringEvent::CrewHired { .. }) => reached.hired += 1,
+            EventKind::Hiring(HiringEvent::CrewFoodChanged { food, .. }) => match food {
+                Food::Fed => reached.fed += 1,
+                Food::Resting => reached.rested += 1,
+                Food::Hungry => {}
+            },
             EventKind::Loss(LossEvent::PersonDied { .. }) => reached.deaths += 1,
             EventKind::Loss(LossEvent::PersonJoined { .. }) => reached.joined += 1,
             EventKind::Loss(LossEvent::CrewGrieves { .. }) => reached.grieved += 1,
@@ -1563,7 +1603,10 @@ fn random_orders_never_break_a_run() {
             && reached.downed_by_enemies > 0
             && reached.wrecked_by_crews > 0
             && reached.wrecked_by_slag > 0
-            && reached.huge_pieces > 0,
+            && reached.huge_pieces > 0
+            && reached.hired > 0
+            && reached.fed > 0
+            && reached.rested > 0,
         "the runs no longer reach everything: {reached:?}"
     );
 }

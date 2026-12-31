@@ -180,7 +180,9 @@ impl Sim {
             rules.turn_seconds
         };
         let since = crew.arrived_on_step.unwrap_or(self.clock.step);
-        let spent = (self.clock.step - since) / STEPS_PER_SECOND;
+        // A hungry crew needs longer for the same work.
+        let pace = self.steps_of_work(crew_id);
+        let spent = (self.clock.step - since) / pace;
         if spent < needed {
             self.tell_of_machines(MachineEvent::SiteWorked {
                 site: id,
@@ -188,7 +190,7 @@ impl Sim {
                 x,
                 y,
                 task: task.kind(),
-                seconds_left: needed - spent,
+                seconds_left: (needed - spent) * pace / STEPS_PER_SECOND,
             });
             return;
         }
@@ -292,6 +294,14 @@ impl Sim {
             found: main.found,
             works: main.state() == SiteState::Working,
         })
+    }
+
+    /// Gives the place of a site that is a shelter from now on.
+    #[cfg(test)]
+    pub(crate) fn half_turn_a_site(&mut self) -> Point {
+        let site = &mut self.machines.as_mut().unwrap().sites[0];
+        site.visits.push(1);
+        site.at
     }
 
     /// Where the site is that a crew stands in, if the site is at least half turned and so a

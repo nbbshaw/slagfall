@@ -15,8 +15,8 @@ use crate::shields::Toll;
 use crate::sim::Sim;
 use crate::walls::Rest;
 use crate::{
-    Corner, CrewView, EventKind, FinishedReason, Phase, RefusedReason, Rules, STEPS_PER_SECOND,
-    SavedReason, TaskKind,
+    Corner, CrewView, EventKind, FinishedReason, Food, Phase, RefusedReason, Rules,
+    STEPS_PER_SECOND, SavedReason, TaskKind,
 };
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
@@ -203,6 +203,9 @@ impl Sim {
         if crew.health == 0 {
             return Err(RefusedReason::CrewDown);
         }
+        if self.food(id) == Food::Resting {
+            return Err(RefusedReason::CrewResting);
+        }
         let before = crew.task;
         // The same order again must not restart the walk or the work.
         let is_new = crew.task != task || crew.target != target;
@@ -369,6 +372,11 @@ impl Sim {
                 self.next_road_repair(index);
                 continue;
             }
+            let pace = match task {
+                // Rest does as much for a hungry crew.
+                Task::Shelter => STEPS_PER_SECOND,
+                _ => self.steps_of_work(crew.id),
+            };
             let arrived = crew.arrived_on_step;
             if let Task::BreakSite { .. } | Task::TurnSite { .. } = task
                 && !self.still_works_on_site(index)
@@ -376,14 +384,13 @@ impl Sim {
                 continue;
             }
             let second_passed = arrived.is_some_and(|arrived| {
-                self.clock.step > arrived
-                    && (self.clock.step - arrived).is_multiple_of(STEPS_PER_SECOND)
+                self.clock.step > arrived && (self.clock.step - arrived).is_multiple_of(pace)
             });
             if !second_passed {
                 continue;
             }
             let arrived = arrived.expect("a crew works where it has arrived");
-            let second = (self.clock.step - arrived) / STEPS_PER_SECOND;
+            let second = (self.clock.step - arrived) / pace;
             match task {
                 Task::Idle
                 | Task::Move
@@ -524,7 +531,9 @@ impl Sim {
     /// that or it cannot get to the pad.
     fn seek_shelter(&mut self, index: usize) {
         let alone = self.shelter_alone;
-        let wanted = alone.unwrap_or(self.rules.crews.shelter_after_work);
+        // Grief does not ask whether the player wants that.
+        let wanted = alone.unwrap_or(self.rules.crews.shelter_after_work)
+            || self.grieves(self.crews[index].id);
         let in_site = self.site_around(&self.crews[index]).is_some();
         // Only the player's own order may lose them the audit.
         if !wanted || in_site || self.audit_needs_outside(index) {
@@ -713,9 +722,10 @@ impl Sim {
                 .map(|Point { x, y }| Corner { x, y })
                 .collect()
         };
-        let view = |(index, (crew, start)): (usize, (&Crew, &CrewStart))| CrewView {
+        let hired = |crew: &Crew| crew.id as usize > self.rules.crews.start.len();
+        let view = |(index, crew): (usize, &Crew)| CrewView {
             id: crew.id,
-            name: start.name.clone(),
+            name: self.crew_name(crew.id),
             x: crew.at.x,
             y: crew.at.y,
             target_x: crew.target.x,
@@ -731,18 +741,15 @@ impl Sim {
                 .as_ref()
                 .map(|_| self.treatment_price(crew.id)),
             in_danger: self.loss.as_ref().map(|_| self.is_in_danger(crew.id)),
+            food: hired(crew).then(|| self.food(crew.id)),
+            food_runs_out: hired(crew).then(|| self.runs_out_for(crew.id)),
         };
-        self.crews
-            .iter()
-            .zip(&self.rules.crews.start)
-            .enumerate()
-            .map(view)
-            .collect()
+        self.crews.iter().enumerate().map(view).collect()
     }
 
     pub(crate) fn check_saved_crews(&self) -> Result<(), String> {
         let rules = &self.rules.crews;
-        ensure(self.crews.len() == rules.start.len(), "the number of crews")?;
+        ensure(self.crews.len() == self.crew_count(), "the number of crews")?;
         for (id, crew) in (1..).zip(&self.crews) {
             let task_fits = match crew.task {
                 Task::Idle => crew.arrived_on_step.is_some(),

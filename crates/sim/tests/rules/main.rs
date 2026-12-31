@@ -13,6 +13,7 @@ mod content;
 mod crews;
 mod falls;
 mod fetching;
+mod hiring;
 mod loss;
 mod machines;
 mod pad;

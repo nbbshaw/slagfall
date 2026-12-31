@@ -47,6 +47,13 @@ impl Charges {
 }
 
 impl Sim {
+    /// A new crew comes with none.
+    pub(crate) fn add_pack(&mut self) {
+        if let Some(charges) = &mut self.charges {
+            charges.crews.push(Pack::default());
+        }
+    }
+
     pub(crate) fn order_charge(&mut self, order: &ChargeOrder) -> Result<(), RefusedReason> {
         let ChargeOrder::FetchCharge { crew, building } = *order;
         let at = self.place_of_charges(building)?;
@@ -168,7 +175,7 @@ impl Sim {
             _ => return Err("charges are both on and off".into()),
         };
         ensure(
-            packs.len() == self.rules.crews.start.len()
+            packs.len() == self.crew_count()
                 && packs
                     .iter()
                     .all(|pack| pack.opened.is_none_or(|pile| self.had_pile(pile))),

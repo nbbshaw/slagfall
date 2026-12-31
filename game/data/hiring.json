@@ -1,0 +1,14 @@
+{
+  "on": false,
+  "metal_cost": 60,
+  "metal_cost_rise": 30,
+  "rare_metal_cost": 30,
+  "rare_metal_cost_rise": 15,
+  "rations_at_start": 4,
+  "rations_each_calm": 0,
+  "rations_per_crew": 1,
+  "ration_metal_cost": 10,
+  "hungry_work_percent": 50,
+  "hungry_calms": 1,
+  "names": ["Slate", "Comet", "Drift", "Anchor", "Kite", "Birch", "Moss", "Grit", "Pike", "Wren", "Onyx", "Thorn"]
+}

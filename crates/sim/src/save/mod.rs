@@ -23,8 +23,8 @@ use crate::sim::on_map;
 use crate::weather::Weather;
 use crate::{
     Rules, Sim, beacon, blueprints, buildings, chains, charges, clock, crews, falls, fetching,
-    loss, machines, pad, people, power, questions, roads, salvage, scouting, settled, shields,
-    stages, trucks, upgrades, walls, waves, weather,
+    hiring, loss, machines, pad, people, power, questions, roads, salvage, scouting, settled,
+    shields, stages, trucks, upgrades, walls, waves, weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -161,6 +161,7 @@ impl Sim {
             charges,
             loss,
             waves,
+            hiring,
             events: _,
         } = self;
         let mut out = Map::new();
@@ -291,6 +292,9 @@ impl Sim {
         if let Some(state) = loss {
             write(&mut out, "loss", loss::VERSION, &rules.loss, state);
         }
+        if let Some(state) = hiring {
+            write(&mut out, "hiring", hiring::VERSION, &rules.hiring, state);
+        }
         with_header(FORMAT, &Value::Object(out).to_string(), build)
     }
 
@@ -352,6 +356,7 @@ impl Sim {
         let (wave_rules, waves) = read_if_there(&mut saved, "waves", waves::VERSION)?.unzip();
         let (blueprint_rules, _) =
             read_if_there::<_, ()>(&mut saved, "blueprints", blueprints::VERSION)?.unzip();
+        let (hiring_rules, hiring) = read_if_there(&mut saved, "hiring", hiring::VERSION)?.unzip();
         nothing_left(&saved)?;
         let region = core.region()?;
         let mut sim = Self {
@@ -385,6 +390,7 @@ impl Sim {
                 waves: wave_rules,
                 shapes,
                 blueprints: blueprint_rules,
+                hiring: hiring_rules,
             },
             region,
             region_checksum: core.region_checksum,
@@ -414,6 +420,7 @@ impl Sim {
             charges,
             loss,
             waves,
+            hiring,
             events: Vec::new(),
         };
         sim.check_saved().map_err(LoadError::Damaged)?;
@@ -456,7 +463,8 @@ impl Sim {
         self.check_saved_stages()?;
         self.check_saved_walls()?;
         self.check_saved_weather()?;
-        self.check_saved_loss()
+        self.check_saved_loss()?;
+        self.check_saved_hiring()
     }
 }
 
@@ -556,6 +564,7 @@ pub(crate) fn version_of(file: &str) -> u32 {
         "upgrades" => upgrades::VERSION,
         "walls" => walls::VERSION,
         "loss" => loss::VERSION,
+        "hiring" => hiring::VERSION,
         "waves" => waves::VERSION,
         "shapes" => falls::VERSION,
         "charges" => charges::VERSION,

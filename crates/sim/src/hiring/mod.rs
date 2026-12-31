@@ -1,0 +1,329 @@
+//! Hiring more crews than a run starts with. Each of them eats rations, so what the player can
+//! feed is the limit.
+
+mod messages;
+mod rules;
+
+use serde::{Deserialize, Serialize};
+
+pub use messages::{Food, HiringEvent, HiringOrder, HiringView};
+pub use rules::HiringRules;
+
+use crate::crews::{Crew, Task};
+use crate::point::Point;
+use crate::save::ensure;
+use crate::sim::Sim;
+use crate::{EventKind, Phase, RefusedReason, Rules, STEPS_PER_SECOND};
+
+/// Raise this when what a save holds of this feature changes shape.
+pub(crate) const VERSION: u32 = 1;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Hiring {
+    rations: u32,
+    /// For each hired crew, the oldest first: how many calms in a row it has gone without.
+    calms_without: Vec<u32>,
+    /// Whether the outpost buys what is missing as calm begins.
+    keeps_fed: bool,
+}
+
+impl Hiring {
+    /// `None` while the feature is off.
+    pub(crate) fn new(rules: &Rules) -> Option<Self> {
+        let rules = rules.hiring.as_ref()?;
+        Some(Self {
+            rations: rules.rations_at_start,
+            calms_without: Vec::new(),
+            keeps_fed: true,
+        })
+    }
+}
+
+impl Sim {
+    /// How many crews there should be: those of the start, and those that were hired.
+    pub(crate) fn crew_count(&self) -> usize {
+        let hired = self
+            .hiring
+            .as_ref()
+            .map_or(0, |all| all.calms_without.len());
+        self.rules.crews.start.len() + hired
+    }
+
+    /// Once every name is taken they start again from the first, with a number: "Flint 2".
+    pub(crate) fn crew_name(&self, id: u32) -> String {
+        let hired = self.rules.hiring.iter().flat_map(|rules| &rules.names);
+        let start = self.rules.crews.start.iter().map(|start| &start.name);
+        let names: Vec<&String> = start.chain(hired).collect();
+        let index = id as usize - 1;
+        let name = names[index % names.len()];
+        match index / names.len() {
+            0 => name.clone(),
+            round => format!("{name} {}", round + 1),
+        }
+    }
+
+    pub(crate) fn food(&self, crew: u32) -> Food {
+        let (Some(rules), Some(hiring)) = (&self.rules.hiring, &self.hiring) else {
+            return Food::Fed;
+        };
+        let place = (crew as usize).checked_sub(self.rules.crews.start.len() + 1);
+        match place.and_then(|place| hiring.calms_without.get(place)) {
+            None | Some(0) => Food::Fed,
+            Some(&calms) if calms <= rules.hungry_calms => Food::Hungry,
+            Some(_) => Food::Resting,
+        }
+    }
+
+    /// How many steps this crew needs for one second of work.
+    pub(crate) fn steps_of_work(&self, crew: u32) -> u32 {
+        match &self.rules.hiring {
+            Some(rules) if self.food(crew) == Food::Hungry => {
+                STEPS_PER_SECOND * 100 / rules.hungry_work_percent
+            }
+            _ => STEPS_PER_SECOND,
+        }
+    }
+
+    pub(crate) fn order_hiring(&mut self, order: &HiringOrder) -> Result<(), RefusedReason> {
+        let (Some(rules), Some(hiring)) = (&self.rules.hiring, &self.hiring) else {
+            return Err(RefusedReason::NotUnderstood);
+        };
+        let calm = self.clock.phase == Phase::Calm;
+        let pay = |metal: Option<u32>| {
+            let metal = metal.filter(|&metal| metal <= self.salvage.metal);
+            metal.ok_or(RefusedReason::NotEnoughMetal)
+        };
+        match *order {
+            HiringOrder::KeepCrewsFed { on } => self.keep_fed(on),
+            _ if !calm => return Err(RefusedReason::NotCalm),
+            HiringOrder::HireCrew => {
+                let (metal, rare_metal) = price(rules, hiring);
+                pay(Some(metal))?;
+                if self.salvage.rare_metal < rare_metal {
+                    return Err(RefusedReason::NotEnoughRareMetal);
+                }
+                self.hire(metal, rare_metal);
+            }
+            HiringOrder::BuyRations { amount: 0 } => return Err(RefusedReason::NotUnderstood),
+            HiringOrder::BuyRations { amount } => {
+                let metal = pay(rules.ration_metal_cost.checked_mul(amount))?;
+                self.stock_up(amount, metal);
+                // Whoever went without this calm eats at once.
+                self.feed(false);
+            }
+        }
+        Ok(())
+    }
+
+    fn keep_fed(&mut self, on: bool) {
+        if let Some(hiring) = &mut self.hiring {
+            hiring.keeps_fed = on;
+        }
+        self.tell_hiring(HiringEvent::CrewsKeptFed { on });
+    }
+
+    fn hire(&mut self, metal: u32, rare_metal: u32) {
+        let Some(hiring) = &mut self.hiring else {
+            return;
+        };
+        self.salvage.metal -= metal;
+        self.salvage.rare_metal -= rare_metal;
+        hiring.calms_without.push(0);
+        let id = self.crews.len() as u32 + 1;
+        let mut crew = Crew::new(id, self.pad.at, self.rules.crews.health);
+        crew.stop(self.clock.step);
+        self.crews.push(crew);
+        self.add_people(id);
+        self.add_pack();
+        let Point { x, y } = self.pad.at;
+        self.tell_hiring(HiringEvent::CrewHired {
+            crew: id,
+            name: self.crew_name(id),
+            x,
+            y,
+            metal,
+            rare_metal,
+        });
+        self.warn_of_hunger(id);
+    }
+
+    fn stock_up(&mut self, amount: u32, metal: u32) {
+        let Some(hiring) = &mut self.hiring else {
+            return;
+        };
+        self.salvage.metal -= metal;
+        hiring.rations = hiring.rations.saturating_add(amount);
+        let rations = hiring.rations;
+        self.tell_hiring(HiringEvent::RationsBought {
+            amount,
+            metal,
+            rations,
+        });
+    }
+
+    /// Each hired crew eats as calm begins, the one hired first before the others.
+    pub(crate) fn feed_crews(&mut self) {
+        if let (Some(rules), Some(hiring)) = (&self.rules.hiring, &mut self.hiring)
+            && rules.rations_each_calm > 0
+        {
+            let amount = rules.rations_each_calm;
+            hiring.rations = hiring.rations.saturating_add(amount);
+            let rations = hiring.rations;
+            self.tell_hiring(HiringEvent::RationsDelivered { amount, rations });
+        }
+        self.buy_missing();
+        self.feed(true);
+        for index in self.rules.crews.start.len()..self.crews.len() {
+            self.warn_of_hunger(self.crews[index].id);
+        }
+    }
+
+    /// As many of the missing rations as there is metal for, unless the player turned that off.
+    fn buy_missing(&mut self) {
+        let (Some(rules), Some(hiring)) = (&self.rules.hiring, &self.hiring) else {
+            return;
+        };
+        let missing = eaten(rules, hiring.calms_without.len() as u32);
+        let missing = missing.saturating_sub(hiring.rations);
+        let amount = missing.min(self.salvage.metal / rules.ration_metal_cost);
+        let metal = amount * rules.ration_metal_cost;
+        if hiring.keeps_fed && amount > 0 {
+            self.stock_up(amount, metal);
+        }
+    }
+
+    /// Feeds every hired crew as a calm begins, or later only those who went without.
+    fn feed(&mut self, calm_begins: bool) {
+        let Some(rules) = &self.rules.hiring else {
+            return;
+        };
+        let (portion, first) = (rules.rations_per_crew, self.rules.crews.start.len());
+        let mut eaten = 0;
+        let mut changed = Vec::new();
+        for place in 0..self.crews.len() - first {
+            let id = self.crews[first + place].id;
+            let before = self.food(id);
+            let Some(hiring) = &mut self.hiring else {
+                return;
+            };
+            let calms = &mut hiring.calms_without[place];
+            if !calm_begins && *calms == 0 {
+                continue;
+            }
+            if hiring.rations >= portion {
+                hiring.rations -= portion;
+                eaten += portion;
+                *calms = 0;
+            } else if calm_begins {
+                *calms = calms.saturating_add(1);
+            }
+            let food = self.food(id);
+            if food != before {
+                changed.push((first + place, food));
+            }
+        }
+        if eaten > 0 {
+            let rations = self.hiring.as_ref().map_or(0, |hiring| hiring.rations);
+            self.tell_hiring(HiringEvent::RationsEaten {
+                amount: eaten,
+                rations,
+            });
+        }
+        for (index, food) in changed {
+            let Crew { id, at, .. } = self.crews[index];
+            self.tell_hiring(HiringEvent::CrewFoodChanged {
+                crew: id,
+                food,
+                x: at.x,
+                y: at.y,
+            });
+        }
+    }
+
+    /// Whether the next calm has nothing for this crew, as things are now.
+    pub(crate) fn runs_out_for(&self, crew: u32) -> bool {
+        let (Some(rules), Some(hiring)) = (&self.rules.hiring, &self.hiring) else {
+            return false;
+        };
+        // Those who were hired before it eat first.
+        let eaters = (crew as usize).saturating_sub(self.rules.crews.start.len()) as u32;
+        let to_buy = if hiring.keeps_fed {
+            self.salvage.metal / rules.ration_metal_cost
+        } else {
+            0
+        };
+        let stock = hiring.rations.saturating_add(rules.rations_each_calm);
+        eaten(rules, eaters) > stock.saturating_add(to_buy)
+    }
+
+    fn warn_of_hunger(&mut self, crew: u32) {
+        // There is no calm after the last fall.
+        let last = self.clock.fall == self.rules.falls.count;
+        if last || self.food(crew) != Food::Fed || !self.runs_out_for(crew) {
+            return;
+        }
+        let Point { x, y } = self.crews[crew as usize - 1].at;
+        self.tell_hiring(HiringEvent::FoodRunsOut { crew, x, y });
+    }
+
+    /// Crews with nothing to eat go to the shelter and stay there. One that carries another home
+    /// does that first.
+    pub(crate) fn rest_crews(&mut self) {
+        for index in self.rules.crews.start.len()..self.crews.len() {
+            let crew = &self.crews[index];
+            let busy = matches!(crew.task, Task::Shelter | Task::Carry { .. });
+            if crew.health > 0 && !busy && self.food(crew.id) == Food::Resting {
+                // It can always walk home, because that is where it was hired.
+                self.crews[index].task = Task::Shelter;
+                self.send_on(index, self.pad.at);
+            }
+        }
+    }
+
+    fn tell_hiring(&mut self, event: HiringEvent) {
+        self.say(EventKind::Hiring(event));
+    }
+
+    pub(crate) fn hiring_view(&self) -> Option<HiringView> {
+        let (rules, hiring) = (self.rules.hiring.as_ref()?, self.hiring.as_ref()?);
+        let hired = hiring.calms_without.len() as u32;
+        let (metal_cost, rare_metal_cost) = price(rules, hiring);
+        Some(HiringView {
+            metal_cost,
+            rare_metal_cost,
+            rations: hiring.rations,
+            ration_metal_cost: rules.ration_metal_cost,
+            rations_per_crew: rules.rations_per_crew,
+            eaten_each_calm: eaten(rules, hired),
+            keeps_fed: hiring.keeps_fed,
+            calms_left: hiring.rations.checked_div(eaten(rules, hired)),
+            calms_left_with_one_more: hiring.rations.checked_div(eaten(rules, hired + 1)),
+        })
+    }
+
+    pub(crate) fn check_saved_hiring(&self) -> Result<(), String> {
+        let on = self.rules.hiring.is_some();
+        ensure(on == self.hiring.is_some(), "hiring without rules")?;
+        let calms = self.hiring.iter().flat_map(|all| &all.calms_without);
+        ensure(
+            calms.into_iter().all(|&calms| calms < self.clock.fall),
+            "how long a crew went without food",
+        )
+    }
+}
+
+/// What this many hired crews eat in one calm.
+fn eaten(rules: &HiringRules, crews: u32) -> u32 {
+    crews.saturating_mul(rules.rations_per_crew)
+}
+
+/// What the next crew costs in metal and rare metal.
+fn price(rules: &HiringRules, hiring: &Hiring) -> (u32, u32) {
+    let hired = hiring.calms_without.len() as u32;
+    let after = |first: u32, rise: u32| hired.saturating_mul(rise).saturating_add(first);
+    (
+        after(rules.metal_cost, rules.metal_cost_rise),
+        after(rules.rare_metal_cost, rules.rare_metal_cost_rise),
+    )
+}
