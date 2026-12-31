@@ -1,0 +1,96 @@
+{
+  "file": "wave_forecast_1.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "model_licence": "Stability AI Community License",
+  "lead_in_removed_seconds": 0.002,
+  "layers": [
+    {
+      "take": "wave_forecast_s10_3",
+      "seconds": [
+        0,
+        5.2
+      ],
+      "starts_at": 0.0,
+      "gain_db_from_equal_peaks": -0.0,
+      "speed": 0.9,
+      "filters": "highpass=f=220,lowpass=f=1700,aecho=0.8:0.7:90|210|340:0.45|0.35|0.25",
+      "description": "TrackType: SFX, Several big diesel trucks start their engines one after another across a distant yard, starters crank and engines catch, heard from far away outdoors, realistic movie sound effect, clean, high quality",
+      "seed": 47003,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 6
+      }
+    },
+    {
+      "take": "wave_forecast_s10_6",
+      "seconds": [
+        0,
+        5.2
+      ],
+      "starts_at": 0.95,
+      "gain_db_from_equal_peaks": -1.5,
+      "speed": 1,
+      "filters": "highpass=f=220,lowpass=f=1700,aecho=0.8:0.7:90|210|340:0.45|0.35|0.25",
+      "description": "TrackType: SFX, Several big diesel trucks start their engines one after another across a distant yard, starters crank and engines catch, heard from far away outdoors, realistic movie sound effect, clean, high quality",
+      "seed": 47006,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 6
+      }
+    },
+    {
+      "take": "wave_forecast_s10_1",
+      "seconds": [
+        0,
+        5.2
+      ],
+      "starts_at": 1.9,
+      "gain_db_from_equal_peaks": -0.0,
+      "speed": 0.8,
+      "filters": "highpass=f=220,lowpass=f=1700,aecho=0.8:0.7:90|210|340:0.45|0.35|0.25",
+      "description": "TrackType: SFX, Several big diesel trucks start their engines one after another across a distant yard, starters crank and engines catch, heard from far away outdoors, realistic movie sound effect, clean, high quality",
+      "seed": 47001,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 6
+      }
+    },
+    {
+      "take": "wave_forecast_s10_4",
+      "seconds": [
+        0,
+        5.2
+      ],
+      "starts_at": 2.85,
+      "gain_db_from_equal_peaks": -1.5,
+      "speed": 0.9,
+      "filters": "highpass=f=220,lowpass=f=1700,aecho=0.8:0.7:90|210|340:0.45|0.35|0.25",
+      "description": "TrackType: SFX, Several big diesel trucks start their engines one after another across a distant yard, starters crank and engines catch, heard from far away outdoors, realistic movie sound effect, clean, high quality",
+      "seed": 47004,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 6
+      }
+    }
+  ],
+  "last_second_fades_out": true
+}

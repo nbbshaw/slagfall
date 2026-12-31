@@ -19,6 +19,10 @@ func test_each_stage_says_its_goal() -> void:
 	sim.state.last_fall = 12
 	_show(sim)
 	_check("fall 12" in _words() and "lost" in _words(), "late in the run it says what will happen")
+	sim.state.outcome = "not_secured"
+	_show(sim)
+	_check("lost" not in _words(), "but not once the run is over")
+	sim.state.outcome = null
 	sim.state.fall = 4
 	sim.state.stages.stage = "clear"
 	_show(sim)
@@ -196,7 +200,7 @@ func test_fits_on_phones() -> void:
 
 func _staged_run() -> FakeSim:
 	var sim := _new_paused_run()
-	sim.state["scouting"] = {"seen_tiles": 1270, "seen_percent": 31, "goal_percent": 60, "fall_slag": 14, "hidden_zones": 0}
+	sim.state["scouting"] = {"seen_tiles": 1270, "seen_percent": 31, "goal_percent": 60, "fall_slag": 14, "hidden_zones": 0, "view_number": 7}
 	sim.state["stages"] = {"stage": "scout", "prove_by": null, "proving_fall": null, "can_call_proving_fall": false}
 	sim.state.last_fall = 12
 	_show(sim)

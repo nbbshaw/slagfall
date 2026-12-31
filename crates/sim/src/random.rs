@@ -30,6 +30,11 @@ impl Random {
         Self::for_fall(seed ^ 0x656e_656d_7920_7721, fall)
     }
 
+    /// Which way the wind of a gale blows, and how far it carries slag.
+    pub(crate) fn for_wind(seed: u64, fall: u32) -> Self {
+        Self::for_fall(seed ^ 0x6761_6c65_2077_696e, fall)
+    }
+
     fn next(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
         let mut z = self.0;
@@ -41,6 +46,12 @@ impl Random {
     /// A number from 0 up to, but not including, `limit`.
     pub(crate) fn below(&mut self, limit: u32) -> u32 {
         (((self.next() >> 32) * u64::from(limit)) >> 32) as u32
+    }
+
+    pub(crate) fn shuffle<T>(&mut self, list: &mut [T]) {
+        for last in (1..list.len()).rev() {
+            list.swap(last, self.below(last as u32 + 1) as usize);
+        }
     }
 
     /// A number from `low` to `high`, both included.

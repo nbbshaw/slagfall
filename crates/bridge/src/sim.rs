@@ -227,6 +227,31 @@ impl SlagfallSim {
             .collect()
     }
 
+    /// Where the parts of a blueprint would go here, what they would cost together, and whether it
+    /// would be allowed. Changes nothing. Empty while blueprints are off, or if this is not one.
+    #[func]
+    fn blueprint_spot(&self, blueprint: AnyDictionary, x: i32, y: i32) -> VarDictionary {
+        let blueprint = serde_json::from_value(to_json(&blueprint)).ok();
+        self.sim
+            .as_ref()
+            .zip(blueprint)
+            .and_then(|(sim, blueprint)| sim.blueprint_spot(&blueprint, x, y))
+            .map_or_else(VarDictionary::new, |spot| to_dictionary(&spot))
+    }
+
+    /// The blueprint of these buildings and the belts between them, to place again elsewhere.
+    /// Empty while blueprints are off, or if a building does not exist or there are too many.
+    #[func]
+    fn blueprint_of(&self, buildings: PackedInt64Array) -> VarDictionary {
+        let ids = buildings.as_slice().iter().map(|&id| u32::try_from(id));
+        let ids: Option<Vec<u32>> = ids.collect::<Result<_, _>>().ok();
+        self.sim
+            .as_ref()
+            .zip(ids)
+            .and_then(|(sim, ids)| sim.blueprint_of(&ids))
+            .map_or_else(VarDictionary::new, |blueprint| to_dictionary(&blueprint))
+    }
+
     /// The road that `lay_road` would lay from one place to the other, its price, and whether it
     /// would be allowed. `bend` is the `Vector2i` it goes through, or `null`. Changes nothing.
     /// Empty while roads are off, and for a `bend` that is anything else.
@@ -312,17 +337,39 @@ fn land(region: &Region) -> VarDictionary {
     }
 }
 
+/// More than any command needs. A dictionary can hold itself, and must not go round for ever.
+const DEEPEST: u32 = 4;
+
 /// Anything a command cannot hold becomes null, which the simulation refuses.
 fn to_json(command: &AnyDictionary) -> Value {
-    let fields = command.iter_shared().map(|(key, value)| {
-        let value = match value.get_type() {
-            VariantType::BOOL => Value::from(value.to::<bool>()),
-            VariantType::INT => Value::from(value.to::<i64>()),
-            VariantType::FLOAT => Number::from_f64(value.to()).map_or(Value::Null, Value::Number),
-            VariantType::STRING | VariantType::STRING_NAME => Value::from(value.to_string()),
-            _ => Value::Null,
-        };
-        (key.to_string(), value)
-    });
+    fields_to_json(command, DEEPEST)
+}
+
+fn fields_to_json(fields: &AnyDictionary, deepest: u32) -> Value {
+    let fields = fields
+        .iter_shared()
+        .map(|(key, value)| (key.to_string(), value_to_json(&value, deepest)));
     Value::Object(fields.collect::<Map<_, _>>())
+}
+
+fn value_to_json(value: &Variant, deepest: u32) -> Value {
+    match value.get_type() {
+        VariantType::BOOL => Value::from(value.to::<bool>()),
+        VariantType::INT => Value::from(value.to::<i64>()),
+        VariantType::FLOAT => Number::from_f64(value.to()).map_or(Value::Null, Value::Number),
+        VariantType::STRING | VariantType::STRING_NAME => Value::from(value.to_string()),
+        VariantType::DICTIONARY if deepest > 0 => {
+            fields_to_json(&value.to::<AnyDictionary>(), deepest - 1)
+        }
+        VariantType::ARRAY if deepest > 0 => {
+            let items = value.to::<AnyArray>();
+            let items = items.iter_shared();
+            Value::Array(
+                items
+                    .map(|item| value_to_json(&item, deepest - 1))
+                    .collect(),
+            )
+        }
+        _ => Value::Null,
+    }
 }

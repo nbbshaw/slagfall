@@ -8,6 +8,21 @@ pub enum WeatherKind {
     AcidFog,
     ColdSnap,
     DustStorm,
+    Gale,
+}
+
+/// North is towards smaller `y`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Compass {
+    North,
+    NorthEast,
+    East,
+    SouthEast,
+    South,
+    SouthWest,
+    West,
+    NorthWest,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -67,5 +82,11 @@ pub enum WeatherEffect {
     /// Hides how large the slag is. What lands in it stays hot for longer, as long as it lies there.
     DustStorm {
         cooling_percent: u32,
+    },
+    /// Slag lands downwind of its zone, all of it by the same distance. How far that is this time
+    /// is not told, only the most it can be.
+    Gale {
+        blows_to: Compass,
+        most_drift: i32,
     },
 }

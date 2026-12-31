@@ -119,12 +119,6 @@ func _move_to(at: Vector2i) -> void:
 		_draw_spot()
 
 
-## Whether a key press is for the map: not a repeat, not a shortcut, and with this in sight.
-func _is_order_key(event: InputEvent, button: Button) -> bool:
-	return (button.is_visible_in_tree() and event.is_pressed() and not event.is_echo()
-			and not event.ctrl_pressed and not event.meta_pressed and not event.alt_pressed)
-
-
 ## Why something cannot go to a place. The simulation may give reasons this does not know.
 static func refusal(reason: String) -> String:
 	var key := "screen.refused." + reason

@@ -10,7 +10,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | --- | --- |
 | `sim.rs` | The whole state, the player's orders, and the order in which features act in a step |
 | `clock.rs` | Steps, phases, falls and the end of the run. Its numbers are in `phases.json` |
-| `falls/` | The forecast, and slag coming down |
+| `falls/` | The forecast, the kinds of fall, and slag coming down. The numbers of the kinds are in `shapes.json`, and are off for now |
 | `pad/` | The landing pad |
 | `shields/` | Building, moving and breaking shields, and what they cover |
 | `crews/` | Walking, sheltering, work, injury and treatment |
@@ -24,16 +24,19 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `production/` | What buildings make and belts carry, worked out from change to change. `chains/` uses it |
 | `chains/` | Goods, drills, workshops, and the belts between them. New goods, drills and workshops are just entries in `chains.json` |
 | `power/` | Generators, and what shields lose while there is too little power |
+| `blueprints/` | Placing a group of buildings and belts with one order. Off for now |
 | `settled/` | A region that was won, once an administrator runs it. Off for now, and nothing uses it until there is a second region |
 | `questions/` | Questions the player answers during calm. The audit, a bet, is the only one so far |
 | `fetching/` | Bringing home a crew that is down, and what that saves |
 | `upgrades/` | One improvement and then a choice of parts, for a crew or a shield. Rules that depend on a number a part can change ask here for it, such as `shield_radius(id)` |
 | `beacon/` | The slag beacon: calling slag to another place |
+| `charges/` | What crews take along to empty hot slag faster |
 | `walls/` | Walls of cold slag around the pad, off for now: raising them, what they stop and what they trap |
 | `waves/` | Waves of enemies that march on the pad: when they come, their way, and fighting them. Off for now |
 | `weather/` | Which falls have weather, and what it does. Off for now |
 | `opponents/` | How the hive and rival companies respond to the way the player plays. Nothing uses it yet |
 | `roads/` | Laying, cutting and mending roads. `paths/roads.rs` finds the ways that use them |
+| `loss/` | Death in a crew that is left lying, the goodbye, memorials, and new people. It needs people and buildings |
 | `trucks/` | Building trucks, driving them, and what slag does to them. A driver's speed on roads is chosen in `Sim::route` |
 | `save/` | Writing a run out and reading it back |
 | `messages.rs` | Commands, events and the snapshot |
@@ -48,7 +51,7 @@ Keep to your own files as far as you can, so that people can work side by side. 
 4. **Acting:** a call in `Sim::advance`, or in `Sim::next_phase` for what happens as a phase begins. The order of the calls changes results, so agree it with the simulation lead.
 5. **Snapshot:** a view of what the player may know, added to `Snapshot`.
 6. **Recording:** a file in `tests/` whose rules switch the feature on, with every order and event it has. Give it any text as its `"checksum"`, `"land": "generated"` if the feature needs more than flat land, and add it to `RECORDINGS` in `replay.rs`.
-7. **Saving:** a `VERSION`, a section in `Sim::save` and `Sim::load`, and a `check_saved_…()` that refuses any state your code could not go on from. A state that is `None` has no section. Leave out what can be worked out again. Later, when the saved state or its rules change shape or meaning, raise only your own `VERSION`, and run the command below to renew the sample saves. A test tells you if you forget. For now that ends older runs, and `FORMATS.md` says until when.
+7. **Saving:** a `VERSION`, a section in `Sim::save` and `Sim::load`, and a `check_saved_…()` that refuses any state your code could not go on from. A state that is `None` has no section. Leave out what can be worked out again. Later, when the saved state or its rules change shape or meaning, raise only your own `VERSION` (not when old saves still read the same and only what happens next is new), and run the command below to renew the sample saves. A test tells you if you forget. For now that ends older runs, and `FORMATS.md` says until when.
 8. **Guide:** explain the messages in `FORMATS.md`.
 
 Then run `cargo run -p slagfall-sim --example update_recordings`. It works out the checksums again and updates the examples in `FORMATS.md`, and makes new sample saves if a `VERSION` was raised or a recording shows more. Only recordings you meant to change should move.
@@ -64,6 +67,8 @@ To try a change without editing `game/data/`, name the file and the number. The 
 ```sh
 cargo run --release -p slagfall-sim --example balance -- phases.warning_seconds=60 pad.health=80
 ```
+
+This also switches on what is off for now, with `shields.blast_damage_per_size=15` or `shapes.on=true`.
 
 To change many numbers, copy `game/data/` to another folder, edit the copy and add `rules=path/to/folder`. The report ends with the rules it used.
 

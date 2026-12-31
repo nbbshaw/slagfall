@@ -1,0 +1,38 @@
+class_name UpgradeWords
+## What the game says about upgrades.
+
+
+## The name of a part. One without a name yet shows what the simulation calls it.
+static func title(upgrade: String) -> String:
+	var key := "upgrades.part." + upgrade
+	var words := _tr(key)
+	return upgrade.capitalize() if words == key else words
+
+
+## For the button that pays for a part.
+static func price(part: Dictionary) -> String:
+	return _tr("upgrades.fit" if part.rare_metal == 0 else "upgrades.fit_with_rare").format(
+			{"metal": part.metal, "rare": part.rare_metal})
+
+
+## What becomes better or worse than it is `now`, as a short sentence for each.
+static func changes(part: Dictionary, now: Dictionary) -> String:
+	var lines: Array[String] = []
+	_add(lines, part, now, "radius", "upgrades.wider", "upgrades.narrower")
+	_add(lines, part, now, "speed_per_second", "upgrades.faster", "upgrades.slower")
+	_add(lines, part, now, "hot_gather_percent", "upgrades.cuts_faster", "upgrades.cuts_slower")
+	_add(lines, part, now, "damage_per_size", "upgrades.weaker." + part.on, "upgrades.tougher." + part.on)
+	return " ".join(lines)
+
+
+static func _add(lines: Array[String], part: Dictionary, now: Dictionary, what: String, more: String, less: String) -> void:
+	# Crews have no radius, and shields no speed.
+	if not part.has(what) or not now.has(what) or now[what] == 0:
+		return
+	var percent := roundi(100.0 * part[what] / now[what]) - 100
+	if percent != 0:
+		lines.append(_tr(more if percent > 0 else less).format({"percent": absi(percent)}))
+
+
+static func _tr(key: String) -> String:
+	return TranslationServer.translate(key)

@@ -6,11 +6,13 @@ use slagfall_planet::Region;
 use crate::beacon::Beacon;
 use crate::buildings::Buildings;
 use crate::chains::Chains;
+use crate::charges::Charges;
 use crate::checksum::checksum;
 use crate::clock::Clock;
 use crate::crews::{Crew, Task, starting_crews};
 use crate::falls::Zone;
 use crate::fetching::Fetching;
+use crate::loss::Loss;
 use crate::machines::Machines;
 use crate::pad::Pad;
 use crate::paths::{Ways, tile_of};
@@ -91,6 +93,10 @@ pub struct Sim {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) trucks: Option<Trucks>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) charges: Option<Charges>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) loss: Option<Loss>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) waves: Option<Waves>,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
@@ -113,6 +119,7 @@ impl Sim {
             crews,
             fetching: Fetching::new(&rules),
             shelter_alone: None,
+            loss: Loss::new(&rules),
             zones: Vec::new(),
             salvage: Salvage::new(seed, &rules, &region, home.as_ref()),
             scouting: None,
@@ -126,6 +133,7 @@ impl Sim {
             power: Power::new(&rules),
             roads: Roads::new(&rules),
             trucks: Trucks::new(&rules),
+            charges: Charges::new(&rules),
             waves: None,
             pad,
             ways,
@@ -228,7 +236,10 @@ impl Sim {
             Order::Walls(ref order) => self.wall_order(order),
             Order::Questions(ref order) => self.answer_question(order),
             Order::Roads(order) => self.order_road(order),
+            Order::Blueprints(ref order) => self.order_blueprint(order),
             Order::Trucks(order) => self.order_truck(order),
+            Order::Charges(ref order) => self.order_charge(order),
+            Order::Loss(ref order) => self.order_loss(order),
         }
     }
 
@@ -249,6 +260,7 @@ impl Sim {
         self.shields_ready();
         self.buildings_ready();
         self.move_goods();
+        self.pick_up_charges();
         // Before anything lands, because losing the pad ends the step there.
         self.cool_slag();
         // After cooling, so that a pile found now holds what the player is told.
@@ -315,6 +327,7 @@ impl Sim {
             pad: self.pad_view(),
             shields: self.shield_views(),
             crews: self.crew_views(),
+            next_fall: self.fall_news(),
             zones: self
                 .zones
                 .iter()
@@ -342,6 +355,8 @@ impl Sim {
             power: self.power_view(),
             roads: self.roads_view(),
             trucks: self.trucks_view(),
+            charges: self.charges_view(),
+            memorials: self.memorial_views(),
             waves: self.waves_view(),
         }
     }
