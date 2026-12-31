@@ -1,0 +1,7 @@
+{
+  "on": false,
+  "from_fall": 1,
+  "load": 30,
+  "loaded_speed_percent": 50,
+  "truck_load": 90
+}

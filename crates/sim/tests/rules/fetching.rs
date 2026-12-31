@@ -1,6 +1,7 @@
+use super::carry::{carried, with_carrying};
 use super::trucks::{build, take, with_trucks};
 use super::*;
-use slagfall_sim::{FogRules, WeatherEvent, WeatherRules};
+use slagfall_sim::{CarryEvent, FogRules, WeatherEvent, WeatherRules};
 
 const USUAL: u32 = 30;
 const CHEAPER: u32 = 20;
@@ -538,4 +539,46 @@ fn a_driver_hit_while_carrying_puts_the_other_down_and_leaves_the_truck() {
         assert_eq!((crew.x, crew.y), (truck.x, truck.y));
     }
     assert_ne!(truck.x, now.pad.x);
+}
+
+#[test]
+fn a_crew_with_a_load_brings_both_home() {
+    let mut sim = one_down_with(false, USUAL, |rules| {
+        *rules = with_carrying(rules.clone());
+    });
+    let pile = sim.snapshot().piles[0].id;
+    give(&mut sim, Order::Gather { crew: 2, pile });
+    let held = |sim: &Sim| {
+        let load = sim.snapshot().crews[1].load.clone().unwrap();
+        load.metal + load.rare_metal
+    };
+    while held(&sim) < 10 {
+        sim.advance();
+        assert!(sim.step() < SALVAGE_AT + 2000, "crew 2 never gathered");
+    }
+    let before = sim.snapshot();
+    give(&mut sim, fetch(2, 1));
+    let events = run(&mut sim, 1500);
+    let delivered = carried(&events);
+    let [
+        (
+            step,
+            CarryEvent::LoadDelivered {
+                crew: 2,
+                metal,
+                rare_metal,
+                ..
+            },
+        ),
+    ] = delivered[..]
+    else {
+        panic!("one load should come home: {delivered:?}");
+    };
+    assert_eq!(metal + rare_metal, 10);
+    assert_eq!(sim.snapshot().metal, before.metal + metal);
+    let home = fetching(events).pop();
+    assert!(
+        matches!(home, Some((at, FetchingEvent::CrewBroughtHome { crew: 2, other: 1, .. })) if at == step),
+        "{home:?}"
+    );
 }
