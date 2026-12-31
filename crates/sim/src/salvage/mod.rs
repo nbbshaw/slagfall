@@ -228,7 +228,9 @@ impl Sim {
         )?;
         let fallen: u32 = (1..=self.clock.fall).map(|fall| falls.zones_in(fall)).sum();
         ensure(
-            salvage.last_pile <= rules.old_piles + fallen || self.rules.carry.is_some(),
+            // Crews can drop a load as often as they like.
+            salvage.last_pile <= rules.old_piles + fallen
+                || (self.rules.carry.is_some() && salvage.last_pile <= most),
             "the number of piles",
         )?;
         let mut last = 0;

@@ -2,7 +2,7 @@ use super::trucks::{build, leave, take, with_trucks};
 use super::*;
 use crate::roads::{PAD, lay};
 use crate::shipped::content;
-use slagfall_sim::{CarryEvent, CarryRules, Snapshot};
+use slagfall_sim::{CarryEvent, CarryRules, Land, Snapshot};
 
 fn carrying() -> Rules {
     with_carrying(rules())
@@ -252,11 +252,92 @@ fn a_load_still_on_the_way_when_the_run_ends_is_named() {
     );
     let events = run(&mut sim, CYCLE);
     let ends = &events[events.len() - 2..];
-    assert!(matches!(
-        ends[0].kind,
-        EventKind::Carry(CarryEvent::LoadTooLate { crew: 1, .. })
-    ));
+    let EventKind::Carry(CarryEvent::LoadTooLate { crew: 1, metal, .. }) = ends[0].kind else {
+        panic!("{ends:?}");
+    };
     assert!(matches!(ends[1].kind, EventKind::RunEnded { .. }));
+    let now = sim.snapshot();
+    assert_eq!(now.metal, 0);
+    assert_eq!(now.crews[0].load.as_ref().unwrap().metal, metal);
+}
+
+/// The way still ahead is worked out from how fast the crew was, and that depends on its load.
+#[test]
+fn a_crew_keeps_the_way_it_was_on_when_the_run_ends() {
+    let mut on_the_way = 0;
+    for seed in 0..20 {
+        let mut rules = carrying();
+        rules.crews.walk_around = true;
+        rules.crews.gather_per_second = 30;
+        rules.crews.damage_per_size = 0;
+        rules.pad.health = 1;
+        rules.shields.start.clear();
+        let mut sim = Sim::new(seed, rules, Land::Generated.region(seed)).unwrap();
+        let mut before = sim.snapshot();
+        while before.outcome.is_none() {
+            for (crew, pile) in before.crews.iter().zip(&before.piles) {
+                if crew.task == TaskKind::Idle {
+                    let (crew, pile) = (crew.id, pile.id);
+                    sim.command(&Command {
+                        step: sim.step(),
+                        order: Order::Gather { crew, pile },
+                    });
+                }
+            }
+            before = sim.snapshot();
+            sim.advance();
+            let now = sim.snapshot();
+            if now.outcome.is_some() {
+                for (was, is) in before.crews.iter().zip(&now.crews) {
+                    let ahead = &is.route;
+                    assert!(was.route.ends_with(ahead), "seed {seed}: {was:?} {is:?}");
+                    let walks = (is.x, is.y) != (is.target_x, is.target_y);
+                    assert_eq!(walks, !ahead.is_empty(), "seed {seed}: {is:?}");
+                    let loaded = is.load.as_ref().unwrap().metal > 0;
+                    on_the_way += u32::from(walks && loaded);
+                }
+            }
+            before = now;
+        }
+    }
+    assert!(on_the_way > 5, "{on_the_way}");
+}
+
+/// The truck stands on the pad. Another crew takes it just before this one gets there.
+#[test]
+fn a_crew_stopped_on_the_pad_unloads_too() {
+    let mut rules = with_trucks(carrying());
+    rules.trucks.as_mut().unwrap().metal_cost = 0;
+    let mut sim = sim_with(1, rules);
+    give(&mut sim, build());
+    give(&mut sim, Order::ShelterCrew { crew: 2 });
+    let pile = far_pile(&sim);
+    gather_until(&mut sim, pile, 5);
+    let (metal, _) = load(&sim);
+    give(&mut sim, take(1, 1));
+    loop {
+        let now = sim.snapshot();
+        let (x, y) = (now.crews[0].x - now.pad.x, now.crews[0].y - now.pad.y);
+        if x * x + y * y < now.pad.radius * now.pad.radius {
+            assert_ne!((x, y), (0, 0));
+            break;
+        }
+        sim.advance();
+    }
+    assert_eq!((load(&sim).0, sim.snapshot().metal), (metal, 0));
+    let events = give(&mut sim, take(2, 1));
+    let turned_away = |event: &EventKind| {
+        matches!(
+            event,
+            EventKind::CrewFinished {
+                crew: 1,
+                reason: FinishedReason::TruckTaken,
+                ..
+            }
+        )
+    };
+    assert!(events.iter().any(turned_away), "{events:?}");
+    assert_eq!((load(&sim).0, sim.snapshot().metal), (0, metal));
 }
 
 #[test]

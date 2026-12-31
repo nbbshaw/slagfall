@@ -862,12 +862,6 @@ fn check_loads(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64)
                         metal,
                         rare_metal,
                         ..
-                    }
-                    | CarryEvent::LoadTooLate {
-                        crew,
-                        metal,
-                        rare_metal,
-                        ..
                     },
                 ) if crew == is.id => held = (held.0 - metal, held.1 - rare_metal),
                 _ => {}

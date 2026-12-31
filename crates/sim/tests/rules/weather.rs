@@ -817,6 +817,32 @@ fn a_driver_that_fog_brings_down_leaves_the_truck() {
     assert_eq!(truck.health, truck.max_health);
 }
 
+#[test]
+fn a_crew_that_fog_brings_down_drops_its_load() {
+    let mut rules = with_carrying(rules_with_fog());
+    let carry = rules.carry.as_mut().unwrap();
+    (carry.load, carry.truck_load) = (1_000, 1_000);
+    rules.salvage.old_pile_metal = 1_000;
+    let mut sim = sim_as_fog_begins(rules);
+    let pile = sim.snapshot().piles[0].id;
+    give(&mut sim, Order::Gather { crew: 1, pile });
+    let mut held = 0;
+    let (step, dropped) = loop {
+        let events = sim.advance();
+        let loads = carried(&events);
+        if let Some((step, CarryEvent::LoadDropped { crew: 1, metal, .. })) = loads.last() {
+            break (*step, *metal);
+        }
+        held = sim.snapshot().crews[0].load.as_ref().unwrap().metal;
+        assert!(sim.step() < 3 * CYCLE, "the fog never brought it down");
+    };
+    assert!(held > 0);
+    assert!(dropped.abs_diff(held) <= 1, "{dropped} of {held}");
+    let now = sim.snapshot();
+    assert_eq!((now.step, now.crews[0].health), (step, 0));
+    assert_eq!(now.crews[0].load.as_ref().unwrap().metal, 0);
+}
+
 /// A dust storm in falls 3 and 6. No shields, so that all slag lands.
 fn rules_with_dust() -> Rules {
     let mut rules = rules_with_cold();

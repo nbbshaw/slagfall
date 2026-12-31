@@ -269,10 +269,11 @@ impl Sim {
         });
     }
 
-    /// What is still on the way when the run ends does not count.
+    /// What is still on the way when the run ends does not count. The crews keep it, because
+    /// nothing changes after the end, and how fast they were tells where on their way they are.
     pub(crate) fn lose_loads(&mut self) {
         for index in 0..self.crews.len() {
-            let load = self.take_load(index);
+            let load = self.load_of(index);
             let crew = &self.crews[index];
             let (crew, Point { x, y }) = (crew.id, crew.at);
             if load.total() > 0 {
@@ -318,9 +319,9 @@ impl Sim {
         Some(self.clock.phase_ends.saturating_sub(walk))
     }
 
-    /// Whether this crew can be on its way with a load. The end of a run takes the load away.
+    /// Whether this crew has something to bring home.
     pub(crate) fn can_be_delivering(&self, index: usize) -> bool {
-        self.load_of(index).total() > 0 || self.clock.outcome.is_some()
+        self.load_of(index) != Load::default()
     }
 
     /// The most that can lie in a pile that a crew dropped.
@@ -342,11 +343,10 @@ impl Sim {
         ensure(loads.len() == self.crews.len(), "the number of loads")?;
         for (index, load) in loads.iter().enumerate() {
             let most = self.most_load(index);
-            let fits = load.metal <= most && load.rare_metal <= most && load.total() <= most;
-            let may_hold = self.carry_rules().is_some()
-                && self.crews[index].health > 0
-                && self.clock.outcome.is_none();
-            ensure(fits && (may_hold || load.total() == 0), "a load")?;
+            // Before metal has to be carried, `most` has no limit, and the sum may not fit.
+            let may_hold = self.carry_rules().is_some() && self.crews[index].health > 0;
+            let fits = || load.metal <= most && load.rare_metal <= most && load.total() <= most;
+            ensure(*load == Load::default() || (may_hold && fits()), "a load")?;
         }
         Ok(())
     }

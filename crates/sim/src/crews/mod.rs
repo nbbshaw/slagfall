@@ -492,6 +492,8 @@ impl Sim {
             y: crew.at.y,
         };
         self.say(event);
+        // It may have been stopped on its way, just as it came to the pad.
+        self.unload(index, Task::Idle);
         let slag_is_near = matches!(self.clock.phase, Phase::Warning | Phase::Fall);
         if slag_is_near {
             self.seek_shelter(index);
