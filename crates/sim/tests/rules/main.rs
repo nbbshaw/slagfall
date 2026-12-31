@@ -17,6 +17,7 @@ mod crews;
 mod falls;
 mod fetching;
 mod guns;
+mod hiring;
 mod lengths;
 mod loss;
 mod machines;

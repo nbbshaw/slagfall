@@ -41,6 +41,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `loss/` | Death in a crew that is left lying, the goodbye, memorials, and new people. It needs people and buildings |
 | `carry/` | Bringing gathered metal home, on foot or by truck |
 | `trucks/` | Building trucks, driving them, and what slag does to them. A driver's speed on roads is chosen in `Sim::route` |
+| `hiring/` | Hiring more crews than a run starts with, and feeding them |
 | `save/` | Writing a run out and reading it back |
 | `messages.rs` | Commands, events and the snapshot |
 

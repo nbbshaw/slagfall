@@ -14,6 +14,7 @@ use crate::crews::{Crew, Task, starting_crews};
 use crate::falls::Zone;
 use crate::fetching::Fetching;
 use crate::guns::Guns;
+use crate::hiring::Hiring;
 use crate::loss::Loss;
 use crate::machines::Machines;
 use crate::pad::Pad;
@@ -107,6 +108,8 @@ pub struct Sim {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) loads: Option<Vec<Load>>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) hiring: Option<Hiring>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) guns: Option<Guns>,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
@@ -132,6 +135,7 @@ impl Sim {
             fetching: Fetching::new(&rules),
             shelter_alone: None,
             loss: Loss::new(&rules),
+            hiring: Hiring::new(&rules),
             zones: Vec::new(),
             salvage: Salvage::new(seed, &rules, &region, home),
             scouting: None,
@@ -256,6 +260,7 @@ impl Sim {
             Order::Guns(order) => self.order_gun(order),
             Order::Charges(ref order) => self.order_charge(order),
             Order::Loss(ref order) => self.order_loss(order),
+            Order::Hiring(ref order) => self.order_hiring(order),
         }
     }
 
@@ -297,6 +302,7 @@ impl Sim {
             if self.clock.step == self.clock.phase_ends {
                 self.next_phase();
             }
+            self.rest_crews();
         }
         // Again, because slag can end the factory and the run at once.
         self.watch_factory();
@@ -375,6 +381,7 @@ impl Sim {
             charges: self.charges_view(),
             memorials: self.memorial_views(),
             waves: self.waves_view(),
+            hiring: self.hiring_view(),
         }
     }
 

@@ -49,6 +49,9 @@ fn main() {
             None if line.starts_with("{\"id\":") && line.contains("\"built\":") => &guide.memorial,
             None if line.starts_with("{\"id\":") => &guide.person,
             None if line.starts_with("{\"crew_speed_per_second\":") => &guide.upgrades,
+            None if line.starts_with("{\"metal_cost\":") && line.contains("\"rations\":") => {
+                &guide.hiring
+            }
             None if line.starts_with("{\"metal_cost\":") => &guide.beacon,
             None if line.starts_with("{\"deposits\":") => &guide.chains,
             None if line.starts_with("{\"max_health\":") => &guide.walls,

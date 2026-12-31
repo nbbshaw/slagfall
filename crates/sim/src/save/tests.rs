@@ -11,8 +11,8 @@ use crate::random::Random;
 use crate::stages::{StageOrder, StageRules};
 use crate::{
     BeaconOrder, BuildingOrder, ChainOrder, ChargeOrder, Command, FetchingOrder, GunOrder,
-    LossOrder, MAP_SIZE, MachineOrder, Order, Phase, Question, QuestionOrder, RECORDINGS, Replay,
-    RoadOrder, Rules, Sim, TaskKind, TruckOrder, UpgradeOrder, WallOrder,
+    HiringOrder, LossOrder, MAP_SIZE, MachineOrder, Order, Phase, Question, QuestionOrder,
+    RECORDINGS, Replay, RoadOrder, Rules, Sim, TaskKind, TruckOrder, UpgradeOrder, WallOrder,
 };
 
 const BUILD: &str = "test";
@@ -1182,25 +1182,36 @@ fn a_memorial_on_a_belt_or_a_building_is_refused() {
         rules.people = with_loss.people.clone();
         rules.loss = with_loss.loss.clone();
         rules.crews.damage_per_size = 0;
+        rules.pad.damage_per_size = 0;
+        rules.falls.count = 4;
     });
     let mut sim = load(&with_header(&save.to_string(), BUILD)).unwrap();
-    while sim.snapshot().fall < 2 {
+    while sim.snapshot().fall < 3 {
+        assert_eq!(sim.outcome(), None);
         sim.advance();
     }
     let good = body(&sim);
-    let remember = |tiles: Tiles| {
+    // Crew 1 lost its first person in fall 2, and crew 2 its first in fall 3.
+    let remember_both = |tiles: Tiles, others: Option<Tiles>| {
         is_refused(&good, |save| {
             let people = save["people"]["state"].as_array_mut().unwrap();
-            people.retain(|person| person["id"] != 1);
+            people.retain(|person| person["id"] != 1 && person["id"] != 4);
+            let death = |person: u32, crew: u32, fall: u32| {
+                serde_json::json!({
+                    "person": person, "crew": crew, "fall": fall,
+                    "given_name": 1, "family_name": 1, "sent_out": false, "replaced": false,
+                })
+            };
             save["loss"]["state"] = serde_json::json!({
-                "deaths": [{
-                    "person": 1, "crew": 1, "fall": 2, "given_name": 1, "family_name": 1,
-                    "sent_out": false, "replaced": false,
-                }],
-                "memorials": [{ "id": 1, "fall": 2, "tiles": tiles, "done": 0 }],
+                "deaths": [death(1, 1, 2), death(4, 2, 3)],
+                "memorials": [
+                    { "id": 1, "fall": 2, "tiles": tiles, "done": 0 },
+                    { "id": 2, "fall": 3, "tiles": others, "done": 0 },
+                ],
             });
         })
     };
+    let remember = |tiles: Tiles| remember_both(tiles, None);
     let places = || {
         let all = (0..63).flat_map(|y| (0..63).map(move |x| (x, y)));
         all.map(|(x, y)| Tiles {
@@ -1217,6 +1228,11 @@ fn a_memorial_on_a_belt_or_a_building_is_refused() {
     let only_building = places().find(|tiles| built_on(tiles) && !belt_on(tiles));
     let free = places().find(|tiles| !built_on(tiles) && !belt_on(tiles));
     assert!(!remember(free.unwrap()));
+    let mut free = places().filter(|tiles| !built_on(tiles) && !belt_on(tiles));
+    let first = free.next().unwrap();
+    let apart = free.find(|tiles| !tiles.overlaps(first)).unwrap();
+    assert!(!remember_both(first, Some(apart)));
+    assert!(remember_both(first, Some(first)), "both on the same tiles");
     assert!(remember(only_belt.unwrap()));
     assert!(remember(only_building.unwrap()));
 }
@@ -1235,6 +1251,38 @@ fn questions_without_their_rules_or_the_other_way_round_are_refused() {
             "without {part}"
         );
     }
+}
+
+#[test]
+fn impossible_hiring_is_refused() {
+    let good = save_when(|sim| sim.snapshot().crews.len() == 5);
+    let edit = |change: &dyn Fn(&mut Value)| {
+        is_refused(&good, |save| change(&mut save["hiring"]["state"]))
+    };
+    assert!(!edit(&|hiring| hiring["rations"] = 7.into()));
+    assert!(edit(
+        &|hiring| hiring["calms_without"] = Value::Array(Vec::new())
+    ));
+    // It has not seen that many calms.
+    let fall = good["clock"]["state"]["fall"].clone();
+    assert!(edit(&|hiring| hiring["calms_without"][0] = fall.clone()));
+    assert!(edit(&|hiring| hiring["done"] = Value::Array(Vec::new())));
+    // More than a second of work in a second, or work that began or ends too late.
+    let step = good["clock"]["state"]["step"].as_u64().unwrap();
+    let done = |arrived: u64, seconds: u32, until: u64| {
+        edit(&|hiring| {
+            hiring["done"][0] = serde_json::json!({
+                "arrived_on_step": arrived, "seconds": seconds, "until_step": until
+            });
+        })
+    };
+    assert!(!done(step - 20, 2, step));
+    assert!(done(step - 20, 3, step));
+    assert!(done(step + 1, 0, step + 1));
+    assert!(done(step, 0, step - 1));
+    assert!(done(step, 1, step + 1_000));
+    // Time in which no second ended.
+    assert!(done(step - 5, 0, step + 1));
 }
 
 fn body(sim: &Sim) -> Value {
@@ -1273,7 +1321,7 @@ fn find_numbers<'a>(value: &'a mut Value, found: &mut Vec<&'a mut Value>) {
 
 fn play_at_random(sim: &mut Sim, random: &mut Random) {
     if random.below(20) == 0 {
-        let crew = 1 + random.below(3);
+        let crew = 1 + random.below(sim.crews.len() as u32);
         let shield = 1 + random.below(3);
         let pile = 1 + random.below(20);
         let x = random.between(0, MAP_SIZE - 1);
@@ -1314,7 +1362,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
         let pick = if sim.rules.blueprints.is_some() && random.below(3) == 0 {
             30
         } else {
-            random.below(38)
+            random.below(39)
         };
         let order = match pick {
             0 => Order::MoveCrew { crew, x, y },
@@ -1402,8 +1450,15 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
                 x,
                 y,
             }),
-            33 | 34 => Order::Guns(GunOrder::SetUpBuilding { crew, building }),
-            35 => Order::Guns(GunOrder::MoveBuilding {
+            33 => Order::Hiring(match random.below(4) {
+                0 => HiringOrder::BuyRations { amount: 1 },
+                1 => HiringOrder::KeepCrewsFed {
+                    on: random.below(2) == 0,
+                },
+                _ => HiringOrder::HireCrew,
+            }),
+            34 | 35 => Order::Guns(GunOrder::SetUpBuilding { crew, building }),
+            36 => Order::Guns(GunOrder::MoveBuilding {
                 crew,
                 building,
                 x,

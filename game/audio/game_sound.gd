@@ -30,6 +30,9 @@ const SILENT: Array[String] = [
 	# Death and goodbye stay quiet until they have sounds of their own.
 	"person_died", "person_joined", "crew_grieves", "memorial_placed", "memorial_built",
 	"load_set_off",  # The crew is seen turning back, and "load_delivered" is heard.
+	# Hiring and food too. Hunger will want one before hiring is switched on.
+	"crew_hired", "rations_bought", "rations_delivered", "crews_kept_fed",
+	"rations_eaten", "crew_food_changed", "food_runs_out",
 	"road_cut",  # The slag that made the cut is heard landing.
 	"fall_announced",  # Comes with the start of calm, which has its own sound.
 ]
