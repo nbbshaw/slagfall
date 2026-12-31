@@ -439,6 +439,7 @@ fn a_broken_site_shelters_nobody() {
 fn a_crew_done_in_a_site_during_a_warning_leaves_only_if_it_is_no_shelter() {
     let mut sim = sim_at_sites(rules_without_harm());
     go_to_warning(&mut sim, 1);
+    give(&mut sim, Order::SetShelterAlone { on: true });
     give(&mut sim, turn_site(1, DEPOT));
     give(&mut sim, break_site(3, FACTORY));
     let events = run(&mut sim, 300);

@@ -433,18 +433,32 @@ impl Sim {
         };
         self.say(event);
         let slag_is_near = matches!(self.clock.phase, Phase::Warning | Phase::Fall);
-        let alone = self.shelter_alone;
-        let shelters = alone.unwrap_or(self.rules.crews.shelter_after_work) && slag_is_near;
-        let in_site = self.site_around(&self.crews[index]).is_some();
-        // Only the player's own order may lose them the audit.
-        if shelters && !in_site && !self.audit_needs_outside(index) {
+        if slag_is_near {
             self.seek_shelter(index);
         }
     }
 
-    /// A crew with nothing left to do does not wait in the open for slag, unless it cannot get to
-    /// the pad.
+    /// As a warning begins, crews that wait outside for an order go to the shelter. The player
+    /// can still send them out again.
+    pub(crate) fn shelter_idle_crews(&mut self) {
+        for index in 0..self.crews.len() {
+            let crew = &self.crews[index];
+            if crew.health > 0 && crew.task == Task::Idle {
+                self.seek_shelter(index);
+            }
+        }
+    }
+
+    /// A crew with nothing left to do does not wait in the open for slag, unless the player wants
+    /// that or it cannot get to the pad.
     fn seek_shelter(&mut self, index: usize) {
+        let alone = self.shelter_alone;
+        let wanted = alone.unwrap_or(self.rules.crews.shelter_after_work);
+        let in_site = self.site_around(&self.crews[index]).is_some();
+        // Only the player's own order may lose them the audit.
+        if !wanted || in_site || self.audit_needs_outside(index) {
+            return;
+        }
         let Point { x, y } = self.pad.at;
         if self.send_on(index, self.pad.at) {
             let crew = &mut self.crews[index];
