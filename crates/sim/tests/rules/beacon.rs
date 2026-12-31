@@ -10,7 +10,7 @@ use super::*;
 const COST: u32 = 40;
 const HOLD: u32 = 5;
 
-fn rules_with_beacon() -> Rules {
+pub fn rules_with_beacon() -> Rules {
     let mut rules = rules();
     rules.beacon = Some(BeaconRules {
         metal_cost: COST,
@@ -33,7 +33,7 @@ fn squared((x, y): (i32, i32), (to_x, to_y): (i32, i32)) -> i64 {
 }
 
 /// In the warning of the first fall, with enough metal for a beacon and no shield at the pad.
-fn warned(seed: u64, rules: Rules) -> Sim {
+pub fn warned(seed: u64, rules: Rules) -> Sim {
     warned_with(seed, rules, None)
 }
 
@@ -178,6 +178,7 @@ fn all_it_calls_lands_at_the_beacon_as_one_piece_and_nothing_is_lost() {
             radius: 0,
             likely_size: size,
             blast_radius,
+            size_unknown: false,
         };
         assert!(falling.zones.contains(&one), "{falling:?}");
         let now = standing(&sim).unwrap().call;
