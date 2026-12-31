@@ -1,5 +1,6 @@
 use slagfall_sim::{
     FallRefused, Land, Priority, PriorityRules, Settled, SettledEvent, SettledEventKind,
+    SettledRules,
 };
 
 use super::chains::{
@@ -795,4 +796,52 @@ fn settling_starts_a_drill_that_had_stopped() {
     let before = region.goods_on_pad("powder");
     region.advance_to(region.step() + 8000);
     assert_eq!(region.goods_on_pad("powder"), before + 20);
+}
+
+#[test]
+fn metal_is_saved_up_to_exactly_the_limit() {
+    let mut rules = settling_rules();
+    rules.falls.near_pad_percent = 0;
+    // Not a part of the 30 that it saves.
+    rules.settled.as_mut().unwrap().fortify.metal_a_fall = 9;
+    rules.chains.as_mut().unwrap().belts.cut_radius_per_size = 1;
+    let mut region = settled(1, rules);
+    let mut saved = Vec::new();
+    for _ in 0..6 {
+        leaves_the_pad(&mut region, 1);
+        saved.push(region.saved_metal());
+    }
+    assert_eq!(saved, [0, 9, 18, 27, 30, 30]);
+}
+
+#[test]
+fn numbers_that_make_no_sense_are_refused() {
+    type Change = fn(&mut SettledRules);
+    let changes: [(&str, Change); 9] = [
+        ("mending_waits_seconds", |r| r.mending_waits_seconds = 3601),
+        ("seconds_between_belts", |r| r.seconds_between_belts = 0),
+        ("goods_sent_a_fall", |r| r.goods_sent_a_fall = 10_001),
+        ("empty_deposit_percent", |r| r.empty_deposit_percent = 101),
+        ("goods_a_growth_point", |r| r.goods_a_growth_point = 0),
+        ("most_growth_points", |r| r.most_growth_points = 10_001),
+        ("goods_sent_percent", |r| r.supply.goods_sent_percent = 1001),
+        ("goods_grown_percent", |r| {
+            r.grow.goods_grown_percent = 1001;
+        }),
+        ("metal_saved", |r| r.fortify.metal_saved = 10_001),
+    ];
+    let accepted = changes.iter().filter(|(_, change)| {
+        let mut rules = settling_rules();
+        change(rules.settled.as_mut().unwrap());
+        Sim::new(1, rules, Region::flat()).is_ok()
+    });
+    let accepted: Vec<_> = accepted.map(|(name, _)| name).collect();
+    assert!(accepted.is_empty(), "{accepted:?}");
+
+    for pick in 0..3 {
+        let mut rules = settling_rules();
+        let all = rules.settled.as_mut().unwrap();
+        [&mut all.supply, &mut all.grow, &mut all.fortify][pick].metal_a_fall = 10_001;
+        assert!(Sim::new(1, rules, Region::flat()).is_err(), "{pick}");
+    }
 }
