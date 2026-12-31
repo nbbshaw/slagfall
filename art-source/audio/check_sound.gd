@@ -16,6 +16,7 @@ func _initialize() -> void:
 	_check_saves(sound)
 	_check_gaps(sound)
 	_check_weakened_waves(sound)
+	_check_loads(sound)
 	_check_every_file_is_used(sound)
 	await _check_music(sound)
 	await _check_themes(sound)
@@ -84,6 +85,20 @@ func _check_weakened_waves(sound: GameSound) -> void:
 	_check(sound._voices.any(forecast), "a forecast is heard")
 	sound.play_event({"step": 97, "type": "waves_weakened"})
 	_check(not sound._voices.any(forecast), "waves that weaken are heard instead of their new forecast")
+
+
+## Metal that must be carried is heard once, when it counts.
+func _check_loads(sound: GameSound) -> void:
+	var gathered := {"step": 340, "type": "metal_gathered", "crew": 2, "pile": 8, "x": 1, "y": 1, "metal": 1, "rare_metal": 0}
+	var delivered := {"step": 1081, "type": "load_delivered", "crew": 2, "x": 1, "y": 1, "metal": 20, "rare_metal": 0, "back_to_pile": 2}
+	sound.follow({"phase": "calm", "outcome": null, "crews": [{"id": 2}]})
+	_check(sound.play_event(gathered) == "metal_gathered", "metal that counts at once is heard at the pile")
+	sound.follow({"phase": "calm", "outcome": null, "crews": [{"id": 2, "load": {}}]})
+	_check(sound.play_event(gathered).is_empty(), "metal that must be carried is not")
+	_check(sound.play_event(delivered) == "metal_gathered", "it is heard at home")
+	_check(sound.play_event(delivered.merged({"rare_metal": 3}, true)) == "rare_metal_gathered", "and so is rare metal")
+	sound.clear()
+	_check(sound.play_event(gathered) == "metal_gathered", "a new run forgets the carrying")
 
 
 func _check_every_file_is_used(sound: GameSound) -> void:

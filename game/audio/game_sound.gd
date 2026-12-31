@@ -38,6 +38,7 @@ const IMPORTANT: Array[String] = [
 	"shield_held_small", "shield_held_medium", "shield_held_large", "shield_failed", "shield_saved",
 	"pad_damaged", "crew_hurt", "crew_down", "crew_saved_shelter", "crew_awaits_treatment",
 	"beacon_answered", "wall_held", "wall_fell", "building_damaged", "building_broken", "belt_cut", "fog_endangers_crew",
+	"truck_damaged", "truck_broken", "load_dropped",
 	"wave_forecast", "wave_started", "waves_weakened", "enemy_reached_pad", "charge_used",
 ]
 ## The music dips under these. Slag landings are left out, or it would stay down for a whole fall.
@@ -62,6 +63,7 @@ const FADE_SECONDS := 1.5
 ## The phase or outcome that the music follows now.
 var mood := "calm"
 
+var _is_carrying := false
 var _sounds: Dictionary[String, AudioStreamRandomizer] = {}
 var _voices: Array[AudioStreamPlayer3D] = []
 var _flat_voices: Array[AudioStreamPlayer] = []
@@ -101,6 +103,7 @@ func _ready() -> void:
 func clear() -> void:
 	_last_played.clear()
 	_last_saved.clear()
+	_is_carrying = false
 	mood = "calm"
 	for voice in _voices:
 		voice.stop()
@@ -127,6 +130,8 @@ func play_event(event: Dictionary) -> String:
 		mood = event.outcome
 		_music.play("")
 		_themes.play_ending(event.outcome)
+	if event.type == "metal_gathered" and _is_carrying:
+		return ""  # It does not count yet. The pickup is heard when the load is home.
 	var sound := sound_for(event)
 	if sound.is_empty() or _already_saved(event, sound):
 		return ""
@@ -147,6 +152,8 @@ func play_event(event: Dictionary) -> String:
 func follow(snapshot: Dictionary) -> void:
 	mood = snapshot.phase if snapshot.outcome == null else snapshot.outcome
 	_music.play(mood if mood in PHASES else "")
+	# A crew has a load, empty or not, from the moment that metal must be carried home.
+	_is_carrying = snapshot.get("crews", []).any(func(crew: Dictionary) -> bool: return crew.has("load"))
 
 
 ## The sound for an event, or "" when it is meant to be silent.
@@ -169,24 +176,10 @@ static func sound_for(event: Dictionary) -> String:
 			return "shield_saved" if event.reason == "shield" else "crew_saved_shelter"
 		"pad_saved", "building_saved", "truck_saved":
 			return "shield_saved"
-		"building_repaired":
+		"building_repaired", "truck_repaired":
 			return "shield_repaired"
-		# Stand-ins, until trucks have sounds of their own. They are off until then.
-		"truck_repaired":
-			return "shield_repaired"
-		"truck_built":
-			return "shield_ready"
-		# Stand-ins, until loads have sounds of their own.
-		"carrying_started":
-			return "salvage_started"
-		"load_delivered":
-			return "metal_gathered"
-		"load_dropped", "load_too_late":
-			return "slag_cold"
-		"truck_taken", "truck_left":
-			return "crew_ordered"
 		"truck_damaged":
-			return "building_damaged" if event.health > 0 else "building_broken"
+			return "truck_damaged" if event.health > 0 else "truck_broken"
 		"building_damaged":
 			return "building_damaged" if event.health > 0 else "building_broken"
 		"site_found":
@@ -204,7 +197,7 @@ static func sound_for(event: Dictionary) -> String:
 			return "enemy_hit_pad" if event.health > 0 else "building_broken"
 		"shield_took_blast":
 			return "shield_saved" if event.health > 0 else "shield_failed"
-		"metal_gathered":
+		"metal_gathered", "load_delivered":
 			return "rare_metal_gathered" if event.rare_metal > 0 else "metal_gathered"
 		"phase_started":
 			return event.phase + "_started" if event.phase in PHASES else ""
@@ -228,6 +221,7 @@ static func sound_for(event: Dictionary) -> String:
 		"question_asked", "question_answered", "audit_passed", "audit_failed", \
 		"road_laid", "road_repaired", "site_half_turned", "site_turned", "deposit_empty", \
 		"power_short", "power_back", "upgrade_fitted", "charge_taken", "charge_used", \
+		"truck_built", "truck_taken", "truck_left", "carrying_started", "load_dropped", "load_too_late", \
 		"wall_raised", "wall_held", "wall_fell", "wall_crumbled", \
 		"wave_forecast", "wave_started", "wave_beaten", "waves_weakened", "enemy_reached_pad", "enemy_hit_pad", "enemy_wrecked", \
 		"building_set_up", "building_packed", "gun_fired":

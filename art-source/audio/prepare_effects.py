@@ -102,6 +102,14 @@ EFFECTS: dict[str, tuple[float, list[int | str]]] = {
     "building_packed": (-22, [1]),
     "charge_taken": (-23, [1]),
     "charge_used": (-15, [1, 2]),
+    "truck_built": (-20, [1]),
+    "truck_taken": (-22, [1, 2]),
+    "truck_left": (-24, [1, 2]),
+    "truck_damaged": (-16, [1, 2]),
+    "truck_broken": (-14, [1]),
+    "carrying_started": (-20, [1]),
+    "load_dropped": (-19, [1, 2]),
+    "load_too_late": (-20, [1]),
 }
 ## Sounds that repeat often but have few takes. Each take is also played a little slower or
 ## faster, so that the same sound does not come twice in a row.
@@ -117,7 +125,7 @@ LONGEST = {"shield_repaired": 0.9, "pad_repaired": 0.9, "belt_ready": 2.0, "powe
 LATE = {"building_broken": 0.6, "building_removed": 1.1, "weather_forecast": 0.3, "upgrade_fitted_1": 0.4}
 ## Recordings with nearly everything below what a phone speaker plays. The lows are turned down by
 ## this many dB, or the rest would have to be so loud that it distorts.
-LOWS = {"wall_held": 12, "wall_fell": 10, "wall_crumbled": 8, "question_answered": 8}
+LOWS = {"wall_held": 12, "wall_fell": 10, "wall_crumbled": 8, "question_answered": 8, "truck_built": 6, "load_too_late": 6}
 ## A recording starts where it first comes this close to its peak, less a few milliseconds.
 START = 0.03
 LEAD = 0.004
