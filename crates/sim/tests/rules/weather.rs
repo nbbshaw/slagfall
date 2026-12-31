@@ -1037,7 +1037,7 @@ fn a_gale_carries_all_slag_the_same_way_and_as_far() {
             let zone = zones.iter().find(|zone| zone.zone == id).unwrap();
             let along = (to_x - x).abs().max((to_y - y).abs());
             assert_eq!((to_x - x, to_y - y), (east * along, south * along));
-            // The strip that was told holds it.
+            // The strip that was told holds it, and is as long as the wind can ever carry slag.
             let end = zone.drifts_to.unwrap();
             let room = (end.x - zone.x).abs().max((end.y - zone.y).abs());
             assert_eq!(
@@ -1045,6 +1045,16 @@ fn a_gale_carries_all_slag_the_same_way_and_as_far() {
                 (east * room, south * room)
             );
             assert!(along <= room, "seed {seed}");
+            let full = if east * south == 0 {
+                most
+            } else {
+                most * 181 / 256
+            };
+            let edges = [end.x, end.y].map(|at| at.min(MAP_SIZE - 1 - at));
+            assert!(
+                room == full || edges.contains(&zone.radius),
+                "seed {seed}: {room} gives the distance away"
+            );
             drifts.push((seed, along, room));
             furthest = furthest.max(along);
         }
@@ -1135,29 +1145,73 @@ fn a_gale_also_carries_what_a_beacon_gathered() {
 }
 
 /// Everything that a hidden zone could harm anywhere along its strip shows it.
+/// Slag that hurts, short sight and a strong wind, with crews on their way to anywhere.
 #[test]
-fn hidden_slag_in_a_gale_never_harms_without_a_warning() {
+fn hidden_slag_in_a_gale_never_harms_or_comes_into_view_without_a_warning() {
     let mut rules = rules_with_gale();
+    let shipped = super::rules();
+    rules.crews.damage_per_size = shipped.crews.damage_per_size;
+    rules.falls.blast_radius_per_size = 512;
+    rules.falls.near_pad_percent = 0;
+    rules.weather.as_mut().unwrap().gale.most_drift = 2_048;
     rules.scouting = super::scouting::hiding_rules().scouting;
-    let mut unseen = 0;
-    for seed in 0..60 {
+    let scouting = rules.scouting.as_mut().unwrap();
+    scouting.pad_sight = 2;
+    scouting.crew_sight = CrewSight {
+        glass_desert: 1,
+        slag_sea: 1,
+        fungus_forest: 1,
+        polar_ice: 1,
+        canyon: 1,
+        megastructure: 1,
+        caves: 1,
+    };
+    let (mut unseen, mut hurt) = (0, 0);
+    for seed in 0..150 {
         let mut sim = sim_with(seed, rules.clone());
-        run(&mut sim, 2 * CYCLE);
-        let mut shown = Vec::new();
-        for event in run(&mut sim, CYCLE) {
-            match event.kind {
-                EventKind::ZoneForecast(zone) => shown.push(zone.zone),
-                EventKind::PadDamaged { zone, .. }
-                | EventKind::CrewHurt { zone, .. }
-                | EventKind::SlagLanded { zone, .. } => {
-                    assert!(shown.contains(&zone), "seed {seed}");
-                }
-                EventKind::Scouting(ScoutingEvent::SlagLandedUnseen { .. }) => unseen += 1,
-                _ => {}
+        // Crews roam all the while, so they have also seen ground that they are far from now.
+        for walk in 0..8 {
+            for crew in 1..=3 {
+                let at = |factor| ((seed as u32 * 24 + walk * 3 + crew) * factor % 16_000) as i32;
+                give(&mut sim, move_crew(crew, 200 + at(7_919), 200 + at(5_227)));
             }
+            run(&mut sim, (2 * CYCLE + WARNING_AT - 1) / 8);
+        }
+        let ready = 2 * CYCLE + WARNING_AT - 1 - sim.step();
+        run(&mut sim, ready);
+        let mut shown = Vec::new();
+        let mut landed = Vec::new();
+        for _ in 0..CYCLE - WARNING_AT {
+            for event in sim.advance() {
+                match event.kind {
+                    EventKind::ZoneForecast(zone) => shown.push(zone.zone),
+                    EventKind::PadDamaged { zone, .. } => {
+                        assert!(shown.contains(&zone), "seed {seed}: harm without a warning");
+                    }
+                    EventKind::SlagLanded { zone, pile, .. } => {
+                        assert!(shown.contains(&zone), "seed {seed}");
+                        landed.push(pile);
+                    }
+                    EventKind::CrewHurt { zone, .. } => {
+                        assert!(shown.contains(&zone), "seed {seed}: harm without a warning");
+                        hurt += 1;
+                    }
+                    EventKind::Scouting(ScoutingEvent::SlagLandedUnseen { .. }) => {
+                        unseen += 1;
+                    }
+                    _ => {}
+                }
+            }
+            // Slag that has only just landed. What lay there unseen for longer may be found.
+            let piles = sim.snapshot().piles;
+            let mut fresh = piles.iter().filter(|pile| pile.heat_percent == 100);
+            assert!(
+                fresh.all(|pile| landed.contains(&pile.id)),
+                "seed {seed}: slag came into view without a warning"
+            );
         }
     }
-    assert!(unseen > 0);
+    assert!(unseen > 100 && hurt > 20, "{unseen}, {hurt}");
 }
 
 #[test]

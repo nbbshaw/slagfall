@@ -180,8 +180,8 @@ impl Sim {
     }
 
     fn call(&self, at: Point, takes: Vec<u32>, size: u32, largest_size: u32) -> BeaconCall {
-        let (places, _) = self.landing_circles(at, 0);
-        let hurts_pad = |&place: &Point| self.would_hurt_pad(place, largest_size);
+        // Without slag nothing can hurt the pad, and most looks at a beacon find none.
+        let hurts_pad = |place| largest_size > 0 && self.would_hurt_pad(place, largest_size);
         let furthest = self.furthest_downwind(at, 0);
         BeaconCall {
             drifts_to: furthest
@@ -192,7 +192,7 @@ impl Sim {
             blast_radius: self.blast_radius(size),
             largest_size,
             largest_blast_radius: self.blast_radius(largest_size),
-            would_hurt_pad: places.iter().any(hurts_pad),
+            would_hurt_pad: self.places_downwind(at).any(hurts_pad),
         }
     }
 

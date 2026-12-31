@@ -875,6 +875,93 @@ fn a_save_that_tells_a_size_in_a_dust_storm_is_refused() {
     assert!(accepts(3) && !accepts(2) && !accepts(1));
 }
 
+/// The warning of the first fall with a gale, with scouting and beacons.
+fn warned_of_a_gale(seed: u64) -> Sim {
+    let rules_of = |wanted: &str| {
+        let (_, text) = RECORDINGS.iter().find(|(name, _)| *name == wanted).unwrap();
+        let sim = Replay::from_json(text).unwrap().start().unwrap();
+        sim.rules.clone()
+    };
+    let mut rules = rules_of("gale.json");
+    rules.beacon = rules_of("beacon.json").beacon;
+    rules.scouting = rules_of("scouting.json").scouting;
+    let mut sim = Sim::new(seed, rules, Region::flat()).unwrap();
+    let blows = |sim: &Sim| sim.furthest_downwind(sim.pad.at, 0).is_some();
+    while !blows(&sim) || sim.clock.phase != Phase::Warning {
+        sim.advance();
+        assert!(sim.clock.outcome.is_none());
+    }
+    sim
+}
+
+/// Two runs that differ only in how far the wind carries slag look the same until some lands.
+#[test]
+fn nothing_tells_how_far_a_gale_carries_slag() {
+    let mut compared = 0;
+    for seed in 0..30 {
+        let mut sim = warned_of_a_gale(seed);
+        let beacon = sim.zones[0].centre;
+        sim.salvage.metal = 100;
+        let Point { x, y } = beacon;
+        let step = sim.step();
+        let order = Order::Beacon(BeaconOrder::PlaceBeacon { x, y });
+        sim.command(&Command { step, order });
+        let radius = sim.rules.falls.zone_radius;
+        let carried = |far: bool| {
+            let mut save = body(&sim);
+            for (index, zone) in sim.zones.iter().enumerate() {
+                let end = sim.furthest_downwind(zone.centre, radius).unwrap();
+                let to = if far { end } else { zone.centre };
+                let lands_at = &mut save["falls"]["state"][index]["lands_at"];
+                *lands_at = serde_json::json!({"x": to.x, "y": to.y});
+            }
+            load(&with_header(&save.to_string(), BUILD)).unwrap()
+        };
+        let (mut near, mut far) = (carried(false), carried(true));
+        assert_ne!(near.zones[0].lands_at, far.zones[0].lands_at);
+        for crew in 1..=3 {
+            // They uncover ground on the way.
+            let (x, y) = (3_000 * crew as i32, 1_500);
+            for sim in [&mut near, &mut far] {
+                let step = sim.step();
+                let order = Order::MoveCrew { crew, x, y };
+                sim.command(&Command { step, order });
+            }
+        }
+        let first = near.zones.iter().map(|zone| zone.lands_on_step).min();
+        while near.step() + 1 < first.unwrap() {
+            let (one, other) = (near.advance(), far.advance());
+            assert_eq!(one, other, "seed {seed}");
+            assert_eq!(near.snapshot(), far.snapshot(), "seed {seed}");
+            compared += 1;
+        }
+    }
+    assert!(compared > 1_000, "{compared}");
+}
+
+#[test]
+fn a_called_piece_that_the_gale_did_not_carry_there_is_refused() {
+    let mut sim = warned_of_a_gale(1);
+    sim.salvage.metal = 100;
+    let shown = sim.snapshot().zones[0].clone();
+    let step = sim.step();
+    let order = Order::Beacon(BeaconOrder::PlaceBeacon {
+        x: shown.x,
+        y: shown.y,
+    });
+    sim.command(&Command { step, order });
+    while sim.clock.phase == Phase::Warning {
+        sim.advance();
+    }
+    let good = body(&sim);
+    let called = sim.zones.iter().position(|zone| sim.is_called(zone.id));
+    let called = called.expect("the beacon called nothing");
+    assert!(is_refused(&good, |save| {
+        let x = &mut save["falls"]["state"][called]["lands_at"]["x"];
+        *x = (x.as_i64().unwrap() + 1).into();
+    }));
+}
+
 #[test]
 fn a_save_with_impossible_warnings_about_fog_is_refused() {
     let (_, text) = RECORDINGS

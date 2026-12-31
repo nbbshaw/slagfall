@@ -365,6 +365,7 @@ struct Reached {
     sites_turned: u32,
     cracked_and_gathered: u32,
     dusted_and_cooled: u32,
+    landed_in_a_gale: u32,
     belts_laid: u32,
     belts_cut: u32,
     belts_mended: u32,
@@ -1314,6 +1315,11 @@ fn play(seed: u64, reached: &mut Reached) {
                 })
             })
             .count() as u32;
+        let is_gale = |zone: &ZoneView| zone.drifts_to.is_some();
+        if before.zones.iter().any(is_gale) {
+            let landed = |event: &&Event| matches!(event.kind, EventKind::SlagLanded { .. });
+            reached.landed_in_a_gale += events.iter().filter(landed).count() as u32;
+        }
         let dusted = after.piles.iter().filter(|pile| pile.dusted);
         reached.dusted_and_cooled += dusted
             .filter(|pile| {
@@ -1385,6 +1391,7 @@ fn random_orders_never_break_a_run() {
             && reached.sites_turned > 0
             && reached.cracked_and_gathered > 0
             && reached.dusted_and_cooled > 0
+            && reached.landed_in_a_gale > 0
             && reached.belts_laid > 0
             && reached.belts_cut > 0
             && reached.belts_mended > 0
