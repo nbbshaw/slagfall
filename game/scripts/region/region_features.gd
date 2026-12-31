@@ -13,7 +13,6 @@ const ALL: Array[Script] = [
 	preload("res://scripts/waves/waves_feature.gd"),
 	preload("res://scripts/chains/chains_feature.gd"),
 	preload("res://scripts/walls/walls_feature.gd"),
-	preload("res://scripts/power/power_feature.gd"),
 	preload("res://scripts/upgrades/upgrades_feature.gd"),
 ]
 

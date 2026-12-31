@@ -517,7 +517,6 @@ fn easier(mut rules: Rules) -> Rules {
     rules.falls.first_zones += 5;
     rules.falls.first_slag += 6;
     rules.falls.count = 8;
-    rules.shields.metal_cost = 60;
     rules.shields.metal_cost_rise = 10;
     rules.shields.rare_metal_cost = 10;
     rules.shields.rare_metal_cost_rise = 5;

@@ -96,12 +96,10 @@ func _shield(shield: Dictionary, snapshot: Dictionary, steps_per_second: int) ->
 		state = "broken"
 	elif shield.ready_at_step > snapshot.step:
 		state = "setting_up"
-	var words := tr("accessibility.shield." + state).format({"number": shield.id, "health": shield.health,
+	return tr("accessibility.shield." + state).format({"number": shield.id, "health": shield.health,
 			"max_health": shield.max_health,
-			"seconds": seconds(shield.ready_at_step - snapshot.step, steps_per_second)})
-	if shield.health > 0 and snapshot.get("power", {}).get("is_short", false):
-		words += " " + tr("power.shield").format({"times": PowerPanel.times(snapshot.power)})
-	return words + _upgrade(snapshot, "shield", shield.id)
+			"seconds": seconds(shield.ready_at_step - snapshot.step, steps_per_second)}) \
+			+ _upgrade(snapshot, "shield", shield.id)
 
 
 ## What is fitted to a crew or a shield, if anything.

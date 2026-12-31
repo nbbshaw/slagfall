@@ -38,8 +38,7 @@ func show_piles(piles: Array, lumps: Array[Mesh]) -> void:
 ## with every drawn frame: what has not moved is not drawn again.
 func show_things(things: Dictionary[String, Node3D]) -> void:
 	for thing: String in _parts.keys():
-		# A shield that is made anew can have the name of the one before it.
-		if thing not in things or not _are_there(_parts[thing]):
+		if thing not in things:
 			for number in _parts[thing].size():
 				_light.forget("%s %d" % [thing, number])
 			_parts.erase(thing)
@@ -52,11 +51,6 @@ func show_things(things: Dictionary[String, Node3D]) -> void:
 				_light.show_shadow("%s %d" % [thing, number], part.mesh, part.global_transform)
 			else:
 				_light.forget("%s %d" % [thing, number])
-
-
-## Whether none of these meshes has been freed.
-static func _are_there(meshes: Array) -> bool:
-	return meshes.all(func(mesh: Variant) -> bool: return is_instance_valid(mesh))
 
 
 static func _meshes_in(thing: Node3D) -> Array:

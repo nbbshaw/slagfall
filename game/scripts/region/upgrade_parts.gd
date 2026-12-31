@@ -19,15 +19,6 @@ static func on(snapshot: Dictionary, kind: String, id: int) -> String:
 	return ""
 
 
-## What slag of size 1 costs this shield if it lands on it.
-static func shield_damage(snapshot: Dictionary, id: int) -> int:
-	var fitted := on(snapshot, "shield", id)
-	for part: Dictionary in snapshot.get("upgrades", {}).get("parts", []):
-		if part.upgrade == fitted:
-			return part.damage_per_size
-	return snapshot.get("damage_per_size", {}).get("shield", 0)
-
-
 func fit(upgrade: String) -> void:
 	if upgrade == fitted:
 		return
