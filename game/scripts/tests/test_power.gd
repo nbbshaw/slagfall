@@ -30,6 +30,17 @@ func _steepest(all: Array[float]) -> float:
 	return most
 
 
+## The least time from bright to dim or back, in seconds, counted from one turn to the next.
+func _quickest_swing(all: Array[float], frame := 1.0 / 60.0) -> float:
+	var quickest := INF
+	var turned := 0
+	for index in range(1, all.size() - 1):
+		if (all[index] - all[index - 1]) * (all[index + 1] - all[index]) < 0.0:
+			quickest = minf(quickest, (index - turned) * frame)
+			turned = index
+	return quickest
+
+
 func _alpha(shape: ShieldShape) -> float:
 	return ((shape._dome.mesh as PrimitiveMesh).material as StandardMaterial3D).albedo_color.a
 
@@ -85,6 +96,7 @@ func test_dimming_is_slow_and_the_same_for_all() -> void:
 	for index in range(1, all.size()):
 		if all[index] < 0.5 and all[index - 1] >= 0.5:
 			dark += 1
+	_check(_quickest_swing(all) >= 2.0, "each time takes two seconds or more, not %.2f" % _quickest_swing(all))
 	_check(dark == 3, "once in each period, not %d times" % dark)
 	for id: int in [1, 2]:
 		view._shields[id]._process(0.0)
@@ -107,6 +119,8 @@ func test_it_stays_dim_with_less_movement() -> void:
 	_show(sim, 3)
 	_dim(2.0)
 	_check(_dim(6.0).all(func(bright: float) -> bool: return bright == 0.0), "it stays dim and does not swell")
+	_show(sim, 2)
+	_check(_dim(1.95)[-1] < 1.0 and _dim(0.1)[-1] == 1.0, "and takes two seconds to grow bright again")
 	Motion.reduced = false
 
 

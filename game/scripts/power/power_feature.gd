@@ -5,9 +5,9 @@ extends RegionFeature
 
 ## How long shields take to grow dim and bright again, in seconds of real time. At any speed of
 ## the game, and for all shields at once, so that it is never a flash. See docs/accessibility.md.
-const PERIOD := 4.0
+const PERIOD := 6.0
 ## The quickest that they go from bright to dim, in seconds, however fast power comes and goes.
-const QUICKEST := 1.5
+const QUICKEST := 2.0
 ## After a frame that took long, they go on from where they were.
 const LONGEST_FRAME := 0.1
 
