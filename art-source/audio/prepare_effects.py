@@ -79,7 +79,12 @@ EFFECTS: dict[str, tuple[float, list[int | str]]] = {
     "upgrade_fitted": (-20, [1, 2]),
     "power_short": (-17, [1, 2]),
     "power_back": (-20, [1]),
-    "wall_raised": (-31, [1, 2, 3, 4, 5]),
+    "deposit_empty": (-23, [2]),
+    "site_half_turned": (-22, [1]),
+    "site_turned": (-20, [1]),
+    "road_laid": (-23, [1, 2]),
+    "road_repaired": (-22, [1]),
+    "wall_raised": (-32, [6, 7, 8, 9, 10]),
     "wall_held": (-16, [1, 2, 3]),
     "wall_fell": (-14, [1, 2]),
     "wall_crumbled": (-30, [1, 2, 3, 4]),
@@ -98,7 +103,7 @@ LONGEST = {"shield_repaired": 0.9, "pad_repaired": 0.9, "belt_ready": 2.0, "powe
 LATE = {"building_broken": 0.6, "building_removed": 1.1, "weather_forecast": 0.3, "upgrade_fitted_1": 0.4}
 ## Recordings with nearly everything below what a phone speaker plays. The lows are turned down by
 ## this many dB, or the rest would have to be so loud that it distorts.
-LOWS = {"wall_raised": 14, "wall_held": 12, "wall_fell": 10, "wall_crumbled": 8, "question_answered": 8}
+LOWS = {"wall_held": 12, "wall_fell": 10, "wall_crumbled": 8, "question_answered": 8}
 ## A recording starts where it first comes this close to its peak, less a few milliseconds.
 START = 0.03
 LEAD = 0.004

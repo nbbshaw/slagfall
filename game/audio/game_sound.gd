@@ -153,22 +153,13 @@ static func sound_for(event: Dictionary) -> String:
 			return "shield_saved"
 		"building_repaired":
 			return "shield_repaired"
-		# Stand-ins, until roads have sounds of their own.
-		"road_laid":
-			return "shield_placed"
-		"road_repaired":
-			return "shield_repaired"
 		"building_damaged":
 			return "building_damaged" if event.health > 0 else "building_broken"
-		"deposit_empty":
-			return "slag_cold"  # A stand-in.
 		"site_found":
 			return "pile_found"
-		# Stand-ins, until turning a machine site has a sound of its own.
-		"site_half_turned", "site_turned":
-			return "shield_ready"
 		"site_damaged":
-			return "building_damaged"
+			# `site_broken` comes with it when the site is gone, and has the sound.
+			return "building_damaged" if event.health > 0 else ""
 		"site_broken":
 			return "building_broken" if event.crew == null else "building_removed"
 		"shield_took_blast":
@@ -185,7 +176,8 @@ static func sound_for(event: Dictionary) -> String:
 		"building_placed", "building_ready", "building_removed", \
 		"belt_laid", "belt_ready", "belt_cut", "belt_mended", "belt_removed", \
 		"weather_forecast", "weather_started", "weather_ended", "fog_endangers_crew", \
-		"question_asked", "question_answered", "audit_passed", "audit_failed":
+		"question_asked", "question_answered", "audit_passed", "audit_failed", \
+		"road_laid", "road_repaired", "site_half_turned", "site_turned", "deposit_empty":
 			return event.type
 	return ""
 
