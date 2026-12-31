@@ -14,6 +14,7 @@ questions.result.failed_text.crew_down,,{crew} went down. The stake is gone.,{cr
 questions.result.failed_text.pad_hurt,,The landing pad was hit. The stake is gone.,
 questions.result.failed_text.shield_failed,,A shield broke. The stake is gone.,
 questions.result.failed_text.nobody_outside,,Every crew was in the shelter during the fall. The stake is gone.,
+questions.result.failed_text.run_ends_first,,You called the last fall before the audit was over. The stake is gone.,The player ends a region with one fall that they call themselves.
 questions.close,,Close,Button.
 questions.open,,Details,Button. Shows the rest of the card.
 questions.none,,There is no question to answer.,Shown when the key for questions is pressed at the wrong time.
