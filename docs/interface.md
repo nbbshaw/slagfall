@@ -95,7 +95,7 @@ A new hint needs a lesson, a rule, its patience in seconds, and at most eight wo
 
 ## Shaders
 
-A phone takes most of a second to prepare a shader that the sun lights, and the game freezes for that long if the thing is already in view. `ShaderRehearsal` has everything that the map can show prepared while the menu is open. Give it one line for each new shader, and for each new combination of a shader and what the points of a mesh hold. `test_shader_rehearsal.gd` fails if something that a run shows at its start is missing. Prefer a shader that is there already.
+A phone takes most of a second to prepare a shader that the sun lights, and the game freezes for that long if the thing is already in view. `ShaderRehearsal` has everything that the map can show prepared while the menu is open. Give it one line for each new shader, and for each new combination of a shader and what the points of a mesh hold. `test_shader_rehearsal.gd` fails if something that a run shows at its start or in a warning is missing. Prefer a shader that is there already.
 
 ## Generated land
 
