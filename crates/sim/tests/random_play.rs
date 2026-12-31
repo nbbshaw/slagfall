@@ -15,16 +15,16 @@ use slagfall_sim::{
     PowerEvent, PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder,
     QuestionRules, RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, Rules,
     ScoutingEvent, ScoutingRules, Sim, SiteRules, SiteView, Snapshot, StageEvent, StageOrder,
-    StageRules, TaskKind, UpgradeEvent, UpgradeOrder, UpgradeRules, WallEvent, WallOrder,
-    WallRules, WallView, WatcherRules, WaveEvent, WaveRules, WeatherEvent, WeatherKind,
-    WeatherRules,
+    StageRules, TaskKind, TruckEvent, TruckOrder, TruckRules, UpgradeEvent, UpgradeOrder,
+    UpgradeRules, WallEvent, WallOrder, WallRules, WallView, WatcherRules, WaveEvent, WaveRules,
+    WeatherEvent, WeatherKind, WeatherRules,
 };
 
-const RUNS: u64 = 36;
+const RUNS: u64 = 48;
 /// More runs, with machine sites. They are apart so that they change nothing in the others.
 const RUNS_WITH_SITES: u64 = 16;
 /// The same for waves of enemies. Half of them also have sites.
-const RUNS_WITH_WAVES: u64 = 8;
+const RUNS_WITH_WAVES: u64 = 12;
 const HIVE_RUNS: u64 = 8;
 
 /// SplitMix64. The simulation keeps its own to itself.
@@ -171,6 +171,17 @@ impl Random {
                 let nest = self.id(nests.map(|nest| nest.id));
                 HiveOrder::BreakNest { crew, nest }
             }),
+            _ if now.trucks.is_some() && self.one_in(5) => {
+                // Drawn only here, so that runs without trucks stay as they were.
+                let placed = now.trucks.iter().flat_map(|all| &all.placed);
+                let truck = self.id(placed.map(|truck| truck.id));
+                Order::Trucks(match self.between(0, 6) {
+                    0 => TruckOrder::BuildTruck {},
+                    1..=3 => TruckOrder::TakeTruck { crew, truck },
+                    4 => TruckOrder::LeaveTruck { crew },
+                    _ => TruckOrder::RepairTruck { crew, truck },
+                })
+            }
             _ if now.buildings.is_some() && self.one_in(4) => {
                 Order::Buildings(match self.between(0, 9) {
                     0..=4 => {
@@ -257,7 +268,11 @@ fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32
             EventKind::Roads(
                 RoadEvent::RoadLaid { metal: paid, .. }
                 | RoadEvent::RoadRepaired { metal: paid, .. },
-            ) => metal -= paid,
+            )
+            | EventKind::Trucks(TruckEvent::TruckBuilt { metal: paid, .. }) => metal -= paid,
+            EventKind::Trucks(TruckEvent::TruckRepaired { .. }) => {
+                metal -= rules.crews.repair_metal_per_second;
+            }
             EventKind::Buildings(BuildingEvent::BuildingRemoved { metal: back, .. }) => {
                 metal += back;
             }
@@ -387,6 +402,12 @@ struct Reached {
     watchers_stopped: u32,
     pods_broken: u32,
     answers_hatched: u32,
+    trucks_built: u32,
+    trucks_taken: u32,
+    trucks_left: u32,
+    trucks_broken: u32,
+    trucks_repaired: u32,
+    walls_struck: u32,
     waves_beaten: u32,
     waves_left: u32,
     downed_by_enemies: u32,
@@ -540,6 +561,7 @@ fn with_waves(mut rules: Rules) -> Rules {
             reach: 1_500,
             pad_damage_per_second: 1,
             crew_damage_per_second: 10,
+            wall_damage_per_second: 10,
             damage_per_size: 50,
         },
     });
@@ -596,7 +618,7 @@ fn with_power(mut rules: Rules) -> Rules {
     rules
 }
 
-/// Searching for ways takes most of the time of a run, so only some runs have roads.
+/// Searching for ways takes most of the time of a run, so only some runs have roads and trucks.
 fn with_roads(mut rules: Rules) -> Rules {
     rules.crews.walk_around = true;
     rules.roads = Some(RoadRules {
@@ -604,6 +626,14 @@ fn with_roads(mut rules: Rules) -> Rules {
         speed_percent: 250,
         cut_radius_per_size: 256,
         repair_metal_per_tile: 1,
+    });
+    rules.trucks = Some(TruckRules {
+        metal_cost: 5,
+        metal_cost_rise: 5,
+        road_speed_percent: 400,
+        open_speed_percent: 150,
+        health: 60,
+        damage_per_size: 30,
     });
     rules
 }
@@ -664,6 +694,7 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
                 WallEvent::WallRaised { side, .. }
                 | WallEvent::WallHeld { side, .. }
                 | WallEvent::WallFell { side, .. }
+                | WallEvent::WallStruck { side, .. }
                 | WallEvent::WallCrumbled { side, .. }) if side == is.side)
         });
         assert!(
@@ -674,6 +705,7 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
     check_power(before, after, events, seed);
     check_roads(before, after, events, seed);
     check_hive(before, after, events, seed);
+    check_trucks(before, after, events, seed);
     let all_down = after.crews.iter().all(|crew| crew.health == 0);
     assert!(
         after.phase != Phase::Calm || !all_down || after.rare_metal >= cheapest,
@@ -733,6 +765,61 @@ fn check_roads(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64)
         open.iter().eq(&after.open) && cut.iter().eq(&after.cut),
         "seed {seed}: a road changed without an event: {events:?}"
     );
+}
+
+/// The events alone say who drives, and a truck never moves by itself.
+fn check_trucks(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64) {
+    let (Some(was), Some(is)) = (&before.trucks, &after.trucks) else {
+        assert_eq!(before.trucks, after.trucks, "seed {seed}");
+        return;
+    };
+    let mut drivers: Vec<Option<u32>> = was.placed.iter().map(|truck| truck.driver).collect();
+    let mut health: Vec<u32> = was.placed.iter().map(|truck| truck.health).collect();
+    for event in events {
+        let EventKind::Trucks(event) = &event.kind else {
+            continue;
+        };
+        match *event {
+            TruckEvent::TruckBuilt { .. } => {
+                drivers.push(None);
+                health.push(is.placed[health.len()].max_health);
+            }
+            TruckEvent::TruckTaken { truck, crew, .. } => {
+                assert_eq!(drivers[truck as usize - 1].replace(crew), None);
+            }
+            TruckEvent::TruckLeft { truck, crew, .. } => {
+                assert_eq!(drivers[truck as usize - 1].take(), Some(crew));
+            }
+            TruckEvent::TruckDamaged { truck, damage, .. } => {
+                health[truck as usize - 1] -= damage;
+            }
+            TruckEvent::TruckRepaired {
+                truck, health: now, ..
+            } => health[truck as usize - 1] = now,
+            TruckEvent::TruckSaved { .. } => {}
+        }
+    }
+    assert!(
+        is.placed.iter().map(|truck| truck.driver).eq(drivers)
+            && is.placed.iter().map(|truck| truck.health).eq(health),
+        "seed {seed}: a truck changed without an event: {events:?}"
+    );
+    for (index, truck) in is.placed.iter().enumerate() {
+        match truck.driver {
+            Some(driver) => {
+                let driver = &after.crews[driver as usize - 1];
+                assert_eq!((truck.x, truck.y), (driver.x, driver.y), "seed {seed}");
+                assert!(driver.health > 0 && truck.health > 0, "seed {seed}");
+            }
+            None => {
+                let old = was.placed.get(index).filter(|old| old.driver.is_none());
+                assert!(
+                    old.is_none_or(|old| (old.x, old.y) == (truck.x, truck.y)),
+                    "seed {seed}: a truck moved without a driver"
+                );
+            }
+        }
+    }
 }
 
 /// Buildings come, go and lose health only with an event, and never share a tile.
@@ -1106,6 +1193,14 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 RoadEvent::RoadCut { .. } => reached.roads_cut += 1,
                 RoadEvent::RoadRepaired { .. } => reached.roads_repaired += 1,
             },
+            EventKind::Trucks(ref event) => match event {
+                TruckEvent::TruckBuilt { .. } => reached.trucks_built += 1,
+                TruckEvent::TruckTaken { .. } => reached.trucks_taken += 1,
+                TruckEvent::TruckLeft { .. } => reached.trucks_left += 1,
+                TruckEvent::TruckDamaged { health: 0, .. } => reached.trucks_broken += 1,
+                TruckEvent::TruckRepaired { .. } => reached.trucks_repaired += 1,
+                _ => {}
+            },
             EventKind::ShieldTookBlast { .. } => reached.blasts_taken += 1,
             EventKind::Scouting(ScoutingEvent::SlagLandedUnseen { .. }) => {
                 reached.landed_unseen += 1;
@@ -1143,6 +1238,7 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 WallEvent::WallRaised { .. } => reached.walls_raised_from_slag += 1,
                 WallEvent::WallHeld { .. } => reached.walls_held += 1,
                 WallEvent::WallFell { .. } => reached.walls_fallen += 1,
+                WallEvent::WallStruck { .. } => reached.walls_struck += 1,
                 WallEvent::WallCrumbled { .. } => reached.walls_crumbled += 1,
                 WallEvent::BlastTrapped { .. } => reached.blasts_trapped += 1,
             },
@@ -1393,6 +1489,12 @@ fn random_orders_never_break_a_run() {
             && reached.roads_laid > 0
             && reached.roads_cut > 0
             && reached.roads_repaired > 0
+            && reached.trucks_built > 0
+            && reached.trucks_taken > 0
+            && reached.trucks_left > 0
+            && reached.trucks_broken > 0
+            && reached.trucks_repaired > 0
+            && reached.walls_struck > 0
             && reached.waves_beaten > 0
             && reached.waves_left > 0
             && reached.downed_by_enemies > 0

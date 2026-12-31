@@ -857,3 +857,23 @@ fn nests_eat_once_when_a_wave_holds_up_the_end_of_the_run() {
     assert!(sim.step() > 2 * CYCLE, "no wave held up the end");
     assert_eq!(meals, [sim.step()]);
 }
+
+#[test]
+fn a_crew_that_the_hive_puts_down_is_no_longer_in_its_truck() {
+    let mut rules = rules_with_hive();
+    rules.hive.as_mut().unwrap().crew_damage_per_second = 100;
+    let mut sim = roads::rich(trucks::with_trucks(rules));
+    give(&mut sim, trucks::build());
+    give(&mut sim, Order::ShelterCrew { crew: 1 });
+    run(&mut sim, 100);
+    give(&mut sim, trucks::take(1, 1));
+    let nest = hive(&sim).nests.swap_remove(0);
+    give(&mut sim, break_nest(1, (nest.id, nest.x, nest.y)));
+    let driver = |sim: &Sim| sim.snapshot().trucks.unwrap().placed[0].driver;
+    assert_eq!(driver(&sim), Some(1));
+    while health_of_crews(&sim)[0] > 0 {
+        sim.advance();
+    }
+    assert_eq!(driver(&sim), None);
+    assert!(Sim::load(&sim.save("test", Land::Flat)).is_ok());
+}

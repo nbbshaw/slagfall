@@ -10,7 +10,7 @@ use crate::stages::{StageOrder, StageRules};
 use crate::{
     BeaconOrder, BuildingOrder, ChainOrder, Command, FetchingOrder, HiveOrder, MAP_SIZE,
     MachineOrder, Order, Phase, Question, QuestionOrder, RECORDINGS, Replay, RoadOrder, Rules, Sim,
-    TaskKind, UpgradeOrder, WallOrder,
+    TaskKind, TruckOrder, UpgradeOrder, WallOrder,
 };
 
 const BUILD: &str = "test";
@@ -440,6 +440,34 @@ fn walls_that_cannot_be_are_refused() {
     assert!(accepts(&|walls| walls["leans_to"] = 7.into()));
     assert!(!accepts(&|walls| walls["leans_to"] = 8.into()));
     assert!(!accepts(&|walls| *walls = Value::Null));
+    // No wave is here to wait for.
+    assert!(!accepts(&|walls| {
+        walls["health"][7] = most.into();
+        walls["to_crumble"][7] = 1.into();
+    }));
+}
+
+#[test]
+fn walls_that_wait_for_a_wave_lose_no_more_than_they_have() {
+    let replay = recordings().find(|r| r.rules.walls.is_some() && r.rules.waves.is_some());
+    let mut save = None;
+    let waits = |sim: &Sim| sim.walls.as_ref().unwrap().to_crumble[5] > 0;
+    replay
+        .unwrap()
+        .watch(|sim, _| {
+            if save.is_none() && waits(sim) {
+                save = Some(body(sim));
+            }
+        })
+        .unwrap();
+    let save = save.expect("a wall waits in that run");
+    let loads = |less: u32| {
+        let mut save = save.clone();
+        save["walls"]["state"]["to_crumble"][5] = less.into();
+        load(&with_header(&save.to_string(), BUILD)).is_ok()
+    };
+    assert!(loads(40));
+    assert!(!loads(41));
 }
 
 /// The run of `chains.json` when a drill, a workshop and the belt between them stand.
@@ -490,6 +518,56 @@ fn flows_with_more_in_them_than_the_map_are_refused() {
         let refused = load(&with_header(&save.to_string(), BUILD)).map(|_| ());
         assert_eq!(refused, Err(LoadError::Damaged(why.into())));
     }
+}
+
+/// A truck is where its driver is, and each crew drives at most one.
+#[test]
+fn a_save_with_an_impossible_truck_is_refused() {
+    let find = |(name, _): &&(&str, &str)| *name == "trucks.json";
+    let (_, text) = RECORDINGS.iter().find(find).unwrap();
+    let mut driving = None;
+    let replay = Replay::from_json(text).unwrap();
+    replay
+        .watch(|sim, _| {
+            let save = body(sim);
+            let placed = save["trucks"]["state"]["placed"].as_array().unwrap();
+            if placed.iter().any(|truck| !truck["driver"].is_null()) {
+                driving.get_or_insert(save);
+            }
+        })
+        .unwrap();
+    let good = driving.expect("a crew drives a truck");
+    assert!(load(&with_header(&good.to_string(), BUILD)).is_ok());
+    let refused_for = |change: &dyn Fn(&mut Vec<Value>, usize), why: &str| {
+        let mut save = good.clone();
+        let placed = save["trucks"]["state"]["placed"].as_array_mut().unwrap();
+        let driven = placed.iter().position(|truck| !truck["driver"].is_null());
+        change(placed, driven.unwrap());
+        let why = format!("the save makes no sense: {why}");
+        let refused = load(&with_header(&save.to_string(), BUILD));
+        assert_eq!(refused, Err(LoadError::Damaged(why)));
+    };
+    refused_for(&|all, one| all[one]["id"] = 9.into(), "a truck");
+    refused_for(&|all, one| all[one]["health"] = 0.into(), "a truck");
+    refused_for(&|all, one| all[one]["health"] = 10_000.into(), "a truck");
+    refused_for(&|all, one| all[one]["driver"] = 9.into(), "a truck");
+    refused_for(&|all, one| all[one]["at"]["x"] = (-1).into(), "a truck");
+    refused_for(&|all, one| all[one]["at"]["x"] = 1.into(), "a truck");
+    let twice = |all: &mut Vec<Value>, one: usize| {
+        let mut second = all[one].clone();
+        second["id"] = (all.len() + 1).into();
+        all.push(second);
+    };
+    refused_for(&twice, "a truck");
+    let crowd = |all: &mut Vec<Value>, one: usize| {
+        let mut parked = all[one].clone();
+        parked["driver"] = Value::Null;
+        for id in all.len() + 1..=10_001 {
+            parked["id"] = id.into();
+            all.push(parked.clone());
+        }
+    };
+    refused_for(&crowd, "the number of trucks");
 }
 
 /// Roads are found by searching a sorted list, and a crew mends the tile it stands on.
@@ -924,6 +1002,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
         let question = Question::Audit;
         let answer = "stake".to_owned();
         let building = 1 + random.below(5);
+        let truck = 1 + random.below(3);
         let upgrade = [
             "tuned_dome",
             "wide_dome",
@@ -931,7 +1010,8 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             "padded_suit",
             "runner_frame",
             "plated_suit",
-        ][random.below(6) as usize]
+            "hot_cutter",
+        ][random.below(7) as usize]
             .to_owned();
         let site = 1 + random.below(12);
         let kinds = [
@@ -950,7 +1030,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             bend_x: None,
             bend_y: None,
         };
-        let order = match random.below(29) {
+        let order = match random.below(33) {
             0 => Order::MoveCrew { crew, x, y },
             1 => Order::ShelterCrew { crew },
             2 => Order::TreatCrew { crew },
@@ -996,8 +1076,12 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
                 crew,
                 side: random.below(9),
             }),
-            25 => Order::Hive(HiveOrder::BreakNest { crew, nest: site }),
-            26 => Order::Hive(HiveOrder::BreakPods { crew }),
+            25 => Order::Trucks(TruckOrder::BuildTruck {}),
+            26 => Order::Trucks(TruckOrder::TakeTruck { crew, truck }),
+            27 => Order::Trucks(TruckOrder::LeaveTruck { crew }),
+            28 => Order::Trucks(TruckOrder::RepairTruck { crew, truck }),
+            29 => Order::Hive(HiveOrder::BreakNest { crew, nest: site }),
+            30 => Order::Hive(HiveOrder::BreakPods { crew }),
             _ => Order::Gather { crew, pile },
         };
         let step = sim.step();
@@ -1133,6 +1217,15 @@ fn a_save_with_an_impossible_wave_is_refused() {
         (
             "a fall to come",
             change(&here, "/here/fall", (number("/here/fall") + 1).into()),
+        ),
+        ("another size", change(&here, "/here/count", 1000.into())),
+        (
+            "found, but not here",
+            change(&here, "/factory_found_in", 1.into()),
+        ),
+        (
+            "ended, but not here",
+            change(&here, "/factory_ended_in", 1.into()),
         ),
         (
             "a last stand",

@@ -35,6 +35,8 @@ pub enum UpgradeTarget {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct UpgradesView {
+    /// How fast a crew with no part walks, to compare the parts with.
+    pub crew_speed_per_second: i32,
     pub parts: Vec<PartView>,
     pub fitted: Vec<FittedView>,
 }
@@ -51,6 +53,9 @@ pub struct PartView {
     /// Only for a crew.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub speed_per_second: Option<i32>,
+    /// Only for a crew: how fast it gathers from slag that is still hot. 100 is as usual.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hot_gather_percent: Option<u32>,
     /// Only for a shield.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub radius: Option<i32>,

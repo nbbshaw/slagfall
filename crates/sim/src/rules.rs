@@ -28,6 +28,7 @@ use crate::scouting::ScoutingRules;
 use crate::settled::SettledRules;
 use crate::shields::ShieldRules;
 use crate::stages::StageRules;
+use crate::trucks::TruckRules;
 use crate::upgrades::UpgradeRules;
 use crate::walls::WallRules;
 use crate::waves::WaveRules;
@@ -75,6 +76,8 @@ pub struct Rules {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub roads: Option<RoadRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trucks: Option<TruckRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settled: Option<SettledRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waves: Option<WaveRules>,
@@ -86,7 +89,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 23] = [
+    pub const FILES: [&str; 24] = [
         "phases",
         "falls",
         "pad",
@@ -108,6 +111,7 @@ impl Rules {
         "questions",
         "power",
         "roads",
+        "trucks",
         "settled",
         "waves",
     ];
@@ -138,6 +142,7 @@ impl Rules {
             questions: from_file("questions", &read)?,
             power: from_file("power", &read)?,
             roads: from_file("roads", &read)?,
+            trucks: from_file("trucks", &read)?,
             settled: from_file("settled", &read)?,
             waves: from_file("waves", &read)?,
         };
@@ -203,6 +208,7 @@ impl Rules {
                 (self.power.as_ref()).map_or(Ok(()), |all| all.check(self.building_names())),
             ),
             ("roads", self.check_roads()),
+            ("trucks", self.check_trucks()),
             (
                 "settled",
                 self.settled.as_ref().map_or(Ok(()), SettledRules::check),
@@ -235,6 +241,20 @@ impl Rules {
             return Err("roads need walk_around in crews.json to be true".into());
         }
         roads.check()
+    }
+
+    fn check_trucks(&self) -> Result<(), String> {
+        let Some(trucks) = &self.trucks else {
+            return Ok(());
+        };
+        // Off the road a truck gains too little to be worth its price.
+        let Some(roads) = &self.roads else {
+            return Err("trucks need roads to be on".into());
+        };
+        if trucks.road_speed_percent < roads.speed_percent {
+            return Err("a truck must not be slower on a road than a crew on foot".into());
+        }
+        trucks.check()
     }
 }
 

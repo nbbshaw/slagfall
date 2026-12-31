@@ -7,7 +7,7 @@ func test_plain_shapes() -> void:
 	_new_paused_run()
 	_check(view._crews[1]._model == null and view._crews[1]._figure != null, "a crew is a plain shape")
 	_check(view._pad.get_child(0) is MeshInstance3D, "the pad is a plain shape")
-	for path: String in [CrewModel.STANDING, CrewModel.DOWN, OutpostModel.WHOLE]:
+	for path: String in [CrewModel.STANDING, CrewModel.DOWN, OutpostModel.WHOLE, ShieldShape.FOLDER + "shield.glb"]:
 		_check(not ResourceLoader.has_cached(path), path + " takes no memory while it is not drawn")
 
 
@@ -89,6 +89,53 @@ func test_outpost() -> void:
 	Motion.reduced = false
 	FrameSaver.saving = saving
 	Looks.models = false
+
+
+func test_upgraded_models() -> void:
+	Looks.models = true
+	var sim := _new_paused_run()
+	var crew: CrewModel = view._crews[1]._model
+	var shield: ShieldShape = view._shields[1]
+	for upgrade: String in ["padded_suit", "runner_frame", "plated_suit", "hot_cutter"]:
+		_fit(sim, "crew", upgrade)
+		var files := _files(crew._standing) + _files(crew._down)
+		_check(files == [CrewModel.FOLDER + "crew_%s.glb" % upgrade, CrewModel.FOLDER + "crew_%s_down.glb" % upgrade], "a crew wears its " + upgrade)
+		_check(crew._standing.get_child_count() == 3, "all three of them")
+	_check(_files(view._crews[2]._model._standing) == [CrewModel.STANDING], "another crew stays as it was")
+	sim.state.crews[0].health = 0
+	_fit(sim, "crew", "runner_frame")
+	_check(crew._down.visible and not crew._standing.visible, "a crew that is down stays down when its look changes")
+	_fit(sim, "crew", "not_drawn_yet")
+	_check(_files(crew._standing) == [CrewModel.STANDING], "an upgrade without a model keeps the usual one")
+	_check(crew._standing.get_child(0).get_children().any(func(part: Node) -> bool: return part is UpgradeParts and part.fitted == "not_drawn_yet"), "and has its plain shape added")
+
+	_check(_files(shield.stand) == [ShieldShape.FOLDER + "shield.glb"], "a shield has its model")
+	for upgrade: String in ["tuned_dome", "wide_dome", "braced_dome"]:
+		_fit(sim, "shield", upgrade)
+		_check(_files(shield.stand) == [ShieldShape.FOLDER + "shield_%s.glb" % upgrade], "a shield shows its " + upgrade)
+	_check(shield._parts.get_child_count() == 0, "without the plain shape")
+	var before: int = sim.state.shields[0].health
+	sim.state.shields[0].health = 0
+	_fit(sim, "shield", "braced_dome")
+	_check(_files(shield.stand) == [ShieldShape.FOLDER + "shield_broken.glb"], "a broken shield looks broken")
+	sim.state.shields[0].health = before
+	_fit(sim, "shield", "braced_dome")
+	_check(_files(shield.stand) == [ShieldShape.FOLDER + "shield_braced_dome.glb"], "and has its upgrade again once it is repaired")
+	Looks.models = false
+
+
+func _fit(sim: FakeSim, on: String, upgrade: String) -> void:
+	sim.state.upgrades = {"parts": [], "fitted": [{"on": on, "id": 1, "upgrade": upgrade}]}
+	_sim.advanced.emit(sim.steps)
+
+
+## The files that the models in a group come from, each once.
+func _files(group: Node3D) -> Array[String]:
+	var files: Array[String] = []
+	for model in group.get_children():
+		if model.scene_file_path not in files:
+			files.append(model.scene_file_path)
+	return files
 
 
 func _height(model: CrewModel) -> float:

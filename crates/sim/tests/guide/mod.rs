@@ -34,6 +34,8 @@ pub struct Guide {
     pub roads: String,
     /// The part of the snapshot about the hive.
     pub hive: String,
+    /// The same for trucks.
+    pub trucks: String,
     /// The same for waves, once an enemy is on its way.
     pub waves: String,
 }
@@ -152,6 +154,12 @@ pub fn guide() -> Guide {
                     && guide.hive.is_empty()
                 {
                     guide.hive = to_text(&hive);
+                }
+                if let Some(trucks) = sim.snapshot().trucks
+                    && trucks.placed.iter().any(|truck| truck.driver.is_some())
+                    && guide.trucks.is_empty()
+                {
+                    guide.trucks = to_text(&trucks);
                 }
             })
             .unwrap();

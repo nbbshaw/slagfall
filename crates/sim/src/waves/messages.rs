@@ -36,6 +36,9 @@ pub enum WaveEvent {
         x: i32,
         y: i32,
     },
+    /// The factory ended before the player found it, so fewer enemies come from now on. Never says
+    /// where it was.
+    WavesWeakened,
     /// The first enemy appears on the step `sets_off_at_step`.
     WaveStarted {
         fall: u32,
@@ -122,6 +125,7 @@ pub struct WavesView {
     pub reach: i32,
     pub pad_damage_per_second: u32,
     pub crew_damage_per_second: u32,
+    pub wall_damage_per_second: u32,
     pub damage_per_size: u32,
     pub crew_hits_for_per_second: u32,
 }
@@ -147,6 +151,8 @@ pub struct EnemyView {
     pub x: i32,
     pub y: i32,
     pub at_pad: bool,
+    /// The side of the wall that holds it up.
+    pub at_wall: Option<u32>,
     pub health: u32,
     pub max_health: u32,
 }

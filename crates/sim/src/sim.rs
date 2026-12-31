@@ -21,9 +21,10 @@ use crate::power::Power;
 use crate::questions::Questions;
 use crate::roads::Roads;
 use crate::salvage::Salvage;
-use crate::scouting::Scouting;
+use crate::scouting::{Scouting, ground_to_scout};
 use crate::shields::{Shield, starting_shields};
 use crate::stages::{StageOrder, Stages};
+use crate::trucks::Trucks;
 use crate::upgrades::Upgrades;
 use crate::walls::Walls;
 use crate::waves::Waves;
@@ -44,6 +45,9 @@ pub struct Sim {
     /// Worked out from the land. `None` while crews walk straight over everything.
     #[serde(skip)]
     pub(crate) ways: Option<Ways>,
+    /// Worked out from the land too.
+    #[serde(skip)]
+    pub(crate) to_scout: Vec<u64>,
     pub(crate) region_checksum: u64,
     pub(crate) seed: u64,
     pub(crate) clock: Clock,
@@ -88,6 +92,8 @@ pub struct Sim {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) roads: Option<Roads>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) trucks: Option<Trucks>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) waves: Option<Waves>,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
@@ -123,9 +129,11 @@ impl Sim {
             power: Power::new(&rules),
             roads: Roads::new(&rules),
             hive: None,
+            trucks: Trucks::new(&rules),
             waves: None,
             pad,
             ways,
+            to_scout: ground_to_scout(home.as_ref()),
             weather: Weather::default(),
             events: Vec::new(),
             region,
@@ -225,6 +233,7 @@ impl Sim {
             Order::Walls(ref order) => self.wall_order(order),
             Order::Questions(ref order) => self.answer_question(order),
             Order::Roads(order) => self.order_road(order),
+            Order::Trucks(order) => self.order_truck(order),
         }
     }
 
@@ -260,6 +269,8 @@ impl Sim {
             // After both, so that it also sees the harm that weather does.
             self.watch_audit();
             self.work();
+            // Before the next phase, which can start a wave.
+            self.watch_factory();
             self.hold_phase();
             // After a wave has put off the end, or nests that eat as it comes would eat twice.
             self.nests_eat();
@@ -267,6 +278,8 @@ impl Sim {
                 self.next_phase();
             }
         }
+        // Again, because slag can end the factory and the run at once.
+        self.watch_factory();
         self.watch_power();
         std::mem::take(&mut self.events)
     }
@@ -336,6 +349,7 @@ impl Sim {
             questions: self.questions_view(),
             power: self.power_view(),
             roads: self.roads_view(),
+            trucks: self.trucks_view(),
             waves: self.waves_view(),
         }
     }

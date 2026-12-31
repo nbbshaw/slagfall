@@ -76,7 +76,9 @@ func add(event: Dictionary, crew_names: Dictionary) -> void:
 		"pad_saved":
 			_add_once(_saved, tr("screen.report.the_pad"))
 		"crew_saved":
-			_add_once(_sheltered if event.reason == "shelter" else _saved, _crew(event, crew_names))
+			# What walls did is for their own lines to say.
+			if event.reason != "wall":
+				_add_once(_sheltered if event.reason == "shelter" else _saved, _crew(event, crew_names))
 		"shield_failed":
 			_lines.append(tr("screen.report.shield_failed.%d" % _size(event)))
 		"shield_took_blast":

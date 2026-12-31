@@ -1,7 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use slagfall_sim::{BeaconOrder, BeaconRules, Changes, Land, PowerRules, WallsView};
+use slagfall_sim::{BeaconOrder, BeaconRules, Changes, Land, PowerRules, WallsView, WaveEvent};
 
+use super::trucks::{build, with_trucks};
 use super::*;
 
 fn walled() -> Rules {
@@ -491,6 +492,71 @@ fn a_wall_shelters_the_buildings_behind_it() {
     assert!(walled < bare, "{walled} of {bare}");
 }
 
+/// What one fall takes off a truck at the pad, with these walls around it.
+fn harm_to_a_truck(raised: &[u32], change: fn(&mut Rules)) -> u32 {
+    let mut rules = with_trucks(walled());
+    rules.shields.start.clear();
+    rules.pad.health = 10_000;
+    rules.crews.health = 10_000;
+    rules.crews.speed_per_second = MAP_SIZE;
+    rules.falls.blast_radius_per_size = MAP_SIZE;
+    let trucks = rules.trucks.as_mut().unwrap();
+    (trucks.health, trucks.damage_per_size) = (10_000, 10);
+    change(&mut rules);
+    let mut sim = with_metal(rules);
+    give(&mut sim, build());
+    for &side in raised {
+        // The second order goes on if the crew stopped short of a trap.
+        for _ in 0..2 {
+            give(&mut sim, raise(side % 3 + 1, side));
+            run(&mut sim, 30);
+        }
+    }
+    let left = SALVAGE_AT - sim.step();
+    run(&mut sim, left);
+    let truck = &sim.snapshot().trucks.unwrap().placed[0];
+    truck.max_health - truck.health
+}
+
+#[test]
+fn a_wall_shelters_a_truck_behind_it() {
+    let strong = |rules: &mut Rules| {
+        rules.falls.near_pad_percent = 0;
+        let walls = rules.walls.as_mut().unwrap();
+        (walls.health, walls.health_per_metal) = (10_000, 10_000);
+        (walls.trapped_sizes, walls.distance) = (0, 1280);
+    };
+    // Each blast is more than this one can hold.
+    let weak = |rules: &mut Rules| {
+        rules.falls.near_pad_percent = 0;
+        let walls = rules.walls.as_mut().unwrap();
+        (walls.health, walls.health_per_metal) = (walls.damage_per_size / 2, 10_000);
+        (walls.trapped_sizes, walls.distance) = (0, 1280);
+        walls.crumbles = 0;
+    };
+    let all: Vec<u32> = (0..8).collect();
+    let bare = harm_to_a_truck(&[], strong);
+    let (behind_strong, behind_weak) = (harm_to_a_truck(&all, strong), harm_to_a_truck(&all, weak));
+    assert!(
+        behind_strong < behind_weak && behind_weak < bare,
+        "{behind_strong}, {behind_weak} and {bare}"
+    );
+}
+
+#[test]
+fn a_trapped_blast_hits_a_truck_harder() {
+    // The ring is so wide that all four pieces land inside it.
+    let change = |rules: &mut Rules| {
+        rules.falls.near_pad_percent = 100;
+        let walls = rules.walls.as_mut().unwrap();
+        (walls.distance, walls.health_per_metal) = (MAP_SIZE / 4, 60);
+        walls.trapped_sizes = 1;
+    };
+    let bare = harm_to_a_truck(&[], change);
+    assert_eq!(harm_to_a_truck(&[0], change), bare);
+    assert_eq!(harm_to_a_truck(&[0, 4], change), bare + 4 * 10);
+}
+
 #[test]
 fn walls_are_off_in_the_shipped_game() {
     let mut sim = sim(1);
@@ -858,4 +924,60 @@ fn a_trapped_hit_costs_a_shield_with_a_part_less() {
         }
     }
     assert!(hits > 0 && differ > 0, "{hits} hits, {differ} differ");
+}
+
+/// Enemies are hurt by the blast, as crews are, and not by the piece alone.
+#[test]
+fn a_trapped_blast_hurts_enemies_at_its_larger_size() {
+    let mut rules = walled();
+    let content = shipped::content("waves").replacen("\"on\": false,", "", 1);
+    rules.waves = Some(serde_json::from_str(&content).unwrap());
+    let waves = rules.waves.as_mut().unwrap();
+    (waves.first_fall, waves.through_a_fall_every) = (2, 1);
+    waves.crew_hits_for_per_second = 0;
+    waves.marcher.health = 1000;
+    waves.marcher.damage_per_size = 1;
+    rules.pad.health = 10_000;
+    rules.crews.speed_per_second = MAP_SIZE;
+    rules.shields.start.clear();
+    rules.falls.near_pad_percent = 100;
+    rules.falls.blast_radius_per_size = MAP_SIZE;
+    rules.crews.damage_per_size = 0;
+    let numbers = rules.walls.as_mut().unwrap();
+    (numbers.distance, numbers.health_per_metal) = (MAP_SIZE / 4, 60);
+    let mut sim = with_metal(rules);
+    let left = CYCLE - sim.step();
+    run(&mut sim, left);
+    for side in [0, 0, 4, 4, 4] {
+        give(&mut sim, raise(1, side));
+        run(&mut sim, 30);
+    }
+    let left = CYCLE + SALVAGE_AT - sim.step();
+    let mut trapped = BTreeMap::new();
+    let mut hits = 0;
+    for kind in kinds(run(&mut sim, left)) {
+        match kind {
+            EventKind::Walls(WallEvent::BlastTrapped {
+                zone,
+                size,
+                hits_as_size,
+                ..
+            }) => {
+                assert!(hits_as_size > size);
+                trapped.insert(zone, hits_as_size);
+            }
+            EventKind::Waves(WaveEvent::EnemyHurt {
+                zone: Some(zone),
+                damage,
+                ..
+            }) => {
+                if let Some(size) = trapped.get(&zone) {
+                    assert_eq!(damage, *size);
+                    hits += 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    assert!(hits > 0);
 }

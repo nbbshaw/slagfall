@@ -283,6 +283,7 @@ impl Sim {
             });
         }
         if health == 0 {
+            self.get_out(id);
             self.rescue_if_stuck();
         } else if done {
             self.finish(index, FinishedReason::WorkDone);
