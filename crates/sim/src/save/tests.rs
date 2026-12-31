@@ -569,6 +569,50 @@ fn a_save_with_an_impossible_truck_is_refused() {
     refused_for(&crowd, "the number of trucks");
 }
 
+/// The largest numbers there are must not overflow, neither on loading nor later.
+#[test]
+fn a_save_with_an_impossible_load_is_refused() {
+    let find = |(name, _): &&(&str, &str)| *name == "carry.json";
+    let (_, text) = RECORDINGS.iter().find(find).unwrap();
+    let replay = Replay::from_json(text).unwrap();
+    let (mut early, mut late, mut full) = (None, None, None);
+    replay
+        .watch(|sim, _| {
+            let now = sim.snapshot();
+            let holds = |crew: &crate::CrewView| crew.load.as_ref().map(|load| load.metal > 0);
+            match holds(&now.crews[0]) {
+                None => early.get_or_insert_with(|| body(sim)),
+                Some(false) => late.get_or_insert_with(|| body(sim)),
+                Some(true) => full.get_or_insert_with(|| body(sim)),
+            };
+        })
+        .unwrap();
+    let refused_for = |good: &Value, change: &dyn Fn(&mut Value), why: &str| {
+        assert!(load(&with_header(&good.to_string(), BUILD)).is_ok());
+        let mut save = good.clone();
+        change(&mut save);
+        let why = format!("the save makes no sense: {why}");
+        let refused = load(&with_header(&save.to_string(), BUILD));
+        assert_eq!(refused, Err(LoadError::Damaged(why)));
+    };
+    let (early, late, full) = (early.unwrap(), late.unwrap(), full.unwrap());
+    let holds = |metal: u32, rare_metal: u32| {
+        move |save: &mut Value| {
+            let first = &mut save["carry"]["state"][0];
+            first["metal"] = metal.into();
+            first["rare_metal"] = rare_metal.into();
+        }
+    };
+    refused_for(&early, &holds(1, 0), "a load");
+    refused_for(&early, &holds(u32::MAX, u32::MAX), "a load");
+    refused_for(&late, &holds(u32::MAX, u32::MAX), "a load");
+    refused_for(&full, &holds(10_000, 0), "a load");
+    let last_pile = |save: &mut Value| {
+        save["salvage"]["state"]["last_pile"] = u32::MAX.into();
+    };
+    refused_for(&late, &last_pile, "the number of piles");
+}
+
 /// Roads are found by searching a sorted list, and a crew mends the tile it stands on.
 #[test]
 fn a_save_with_an_impossible_road_is_refused() {

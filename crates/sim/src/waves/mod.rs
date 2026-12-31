@@ -593,6 +593,7 @@ impl Sim {
             let down = crew.health == 0;
             self.tell_of_wave(event);
             if down {
+                self.drop_load(id as usize - 1);
                 self.put_down(id, task);
                 self.get_out(id);
             }
