@@ -1,0 +1,26 @@
+keys,?plural,en,_notes
+waves.coming.next_calm,,Next calm: {count} machines come,"A wave of enemies, a whole fall ahead. {count} is at least 1."
+waves.coming.this_fall,,This fall: {count} machines come,The wave walks to the pad while slag comes down.
+waves.coming.next_fall,,Next fall: {count} machines come,The same for the fall after this one.
+waves.last_stand.next_calm,,Last stand next calm: {count} machines come,The last stand is the last fall of a run and its large wave.
+waves.last_stand.this_fall,,"Last stand, this fall: {count} machines come",The same while the last fall is the next to come down.
+waves.last_stand.next_fall,,"Last stand, next fall: {count} machines come",The same for the fall after this one.
+waves.here,,Wave: {left} of {count} machines left,While a wave is here. Those still to come count as well.
+waves.here.last_stand,,Last stand: {left} of {count} machines left,The same for the large wave of the last fall.
+waves.wait.fall,,Waiting for the wave: {time},"In place of the clock, while the calm goes on until the wave is beaten, but no longer than {time}, which is minutes and seconds, such as 0:45. Keep it short, for small phones."
+waves.wait.end,,Run ends after the wave: {time},The same at the end of the last fall.
+waves.started,,{count} machines are on their way to the pad.,A message as a wave sets off.
+waves.at_pad,,The machines are at the pad and take it apart.,"A message as the first of a wave gets there. They hit the pad once a second."
+waves.crew_down,,Machines knocked out {crew}.,A message.
+waves.beaten,,The wave is beaten. All {count} machines are wrecked.,A message and a line in the report.
+waves.beaten.by_slag,,"The wave is beaten. All {count} machines are wrecked, {slag} of them by slag.",The same when slag wrecked at least one.
+waves.map.comes,waves.map.comes.many,{count} machine,"On the map, where a wave comes from. How many have not appeared yet."
+,,{count} machines,The same for more than one.
+waves.enemy,,Machine on its way to the pad: {health} of {max_health} health.,An enemy in the list of the map.
+waves.enemy.at_pad,,Machine at the pad: {health} of {max_health} health.,An enemy that hits the pad.
+waves.how_to_fight,,A crew that stands still near it fights it.,After what a machine is and how it is. Said when the player touches one with no crew chosen.
+waves.sets_off,,This is where the next wave comes from:,"In the list of the map. The next line says where, as in accessibility.where.west."
+waves.passes_here,,A wave comes past here.,"About open ground, in the list of the map."
+waves.report.pad,,Machines took {damage} health from the pad.,A line in the report after a fall.
+waves.report.run,,Machines took {damage} health from the pad in this run.,A line in the report at the end of a run.
+waves.report.crew_down,,Machines knocked out {crew}.,A line in the report after a fall.
