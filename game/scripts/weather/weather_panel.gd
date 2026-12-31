@@ -7,11 +7,15 @@ const ICONS: Dictionary[String, Texture2D] = {
 	"acid_fog": preload("res://art/icons/acid_fog.svg"),
 	"cold_snap": preload("res://art/icons/cold_snap.svg"),
 	"dust_storm": preload("res://art/icons/dust_storm.svg"),
+	# Points east, and turns with the wind.
+	"gale": preload("res://art/icons/gale.svg"),
 }
 const ICON_SIZE := 28.0
 const WIDTH := 240.0
 
 var _icon := TextureRect.new()
+## Holds the icon, because a container would undo its turn.
+var _icon_place := Control.new()
 var _title := Label.new()
 var _text := Label.new()
 
@@ -22,7 +26,8 @@ func _init() -> void:
 	var row := HBoxContainer.new()
 	_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_icon.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_icon_place.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_icon_place.add_child(_icon)
 	var lines := VBoxContainer.new()
 	_title.name = "WeatherTitle"
 	_text.name = "WeatherText"
@@ -32,9 +37,9 @@ func _init() -> void:
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		label.accessibility_live = AccessibilityServer.LIVE_POLITE
 		lines.add_child(label)
-	for part: Control in [row, lines, _icon]:
+	for part: Control in [row, lines, _icon_place, _icon]:
 		part.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(_icon)
+	row.add_child(_icon_place)
 	row.add_child(lines)
 	add_child(row)
 	hide()
@@ -47,8 +52,10 @@ func _ready() -> void:
 
 
 func fit_text() -> void:
-	_icon.custom_minimum_size = Vector2.ONE * ICON_SIZE * TextSize.factor
-	var taken := get_theme_stylebox(&"panel").get_minimum_size().x + _icon.custom_minimum_size.x + 8.0
+	_icon_place.custom_minimum_size = Vector2.ONE * ICON_SIZE * TextSize.factor
+	_icon.size = _icon_place.custom_minimum_size
+	_icon.pivot_offset = _icon.size / 2.0
+	var taken := get_theme_stylebox(&"panel").get_minimum_size().x + _icon_place.custom_minimum_size.x + 8.0
 	for label: Label in [_title, _text]:
 		label.custom_minimum_size.x = minf(WIDTH * TextSize.factor, SafeArea.room(self).x - taken)
 
@@ -59,6 +66,7 @@ func show_weather(weather: Dictionary) -> void:
 	if visible:
 		var is_here: bool = weather.is_here
 		_icon.texture = ICONS[weather.kind]
+		_icon.rotation = wind(weather.blows_to).angle() if weather.kind == "gale" else 0.0
 		_title.text = _say(weather, "here" if is_here else "forecast")
 		# Shorter once it is here, because then the map itself shows which places are safe.
 		_text.text = _say(weather, "harm" if is_here else "effect")
@@ -71,4 +79,13 @@ func words(weather: Dictionary) -> String:
 
 func _say(weather: Dictionary, what: String) -> String:
 	# The numbers of each kind have their own names in the snapshot, and its words use them.
-	return tr("weather.%s.%s" % [weather.kind, what]).format(weather)
+	var words := weather
+	if weather.kind == "gale":
+		words = weather.merged({"way": tr("weather.gale.way." + weather.blows_to),
+				"metres": roundi(weather.most_drift / Ground.UNITS_PER_METRE)})
+	return tr("weather.%s.%s" % [weather.kind, what]).format(words)
+
+
+## The way that a compass word of the simulation points on the map, 1 long.
+static func wind(blows_to: String) -> Vector2:
+	return Vector2.from_angle(TAU / MapTargets.DIRECTIONS.size() * MapTargets.DIRECTIONS.find(blows_to))

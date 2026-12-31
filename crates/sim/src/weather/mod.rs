@@ -2,11 +2,12 @@
 //!
 //! Which falls have weather follows from the seed and the rules, so that is not state to keep.
 
+mod gale;
 mod messages;
 mod rules;
 
-pub use messages::{WeatherEffect, WeatherEvent, WeatherKind, WeatherView};
-pub use rules::{ColdRules, DustRules, FogRules, RegionWeather, WeatherRules};
+pub use messages::{Compass, WeatherEffect, WeatherEvent, WeatherKind, WeatherView};
+pub use rules::{ColdRules, DustRules, FogRules, GaleRules, RegionWeather, WeatherRules};
 
 use serde::{Deserialize, Serialize};
 use slagfall_planet::Region;
@@ -17,7 +18,7 @@ use crate::sim::Sim;
 use crate::{EventKind, Phase, STEPS_PER_SECOND};
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
-pub(crate) const VERSION: u32 = 3;
+pub(crate) const VERSION: u32 = 4;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -180,7 +181,7 @@ impl Sim {
         match self.weather_now() {
             Some(WeatherKind::ColdSnap) => self.weather.cracked.push(pile),
             Some(WeatherKind::DustStorm) => self.weather.dusted.push(pile),
-            Some(WeatherKind::AcidFog) | None => {}
+            Some(WeatherKind::AcidFog | WeatherKind::Gale) | None => {}
         }
     }
 
@@ -260,6 +261,10 @@ impl Sim {
                 },
                 WeatherKind::DustStorm => WeatherEffect::DustStorm {
                     cooling_percent: rules.dust_storm.cooling_percent,
+                },
+                WeatherKind::Gale => WeatherEffect::Gale {
+                    blows_to: self.wind(fall).blows_to,
+                    most_drift: rules.gale.most_drift,
                 },
             },
         })

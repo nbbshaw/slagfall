@@ -1,5 +1,8 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled, depth_test_inverted;
+
+#include "res://scenes/region/zone_strip.gdshaderinc"
+
 // The part of a landing zone that a hill or the pad hides, so that danger always shows. Fainter than the
 // part in sight, and without stripes.
 
@@ -8,11 +11,12 @@ uniform float thickness = 0.2;
 uniform bool dashed = false;
 
 void fragment() {
-	vec2 at = UV * 2.0 - 1.0;
-	float radius = length(at);
+	float times_longer;
+	vec2 place = round_strip(UV, times_longer);
+	float radius = place.x;
 	float ring = step(1.0 - thickness, radius) * step(radius, 1.0);
 	if (dashed) {
-		ring *= step(0.5, fract(atan(at.y, at.x) / TAU * 24.0));
+		ring *= step(0.5, fract(place.y * round(24.0 * times_longer)));
 	}
 	ALBEDO = stripe_colour;
 	ALPHA = max(0.5 * ring, dashed ? 0.0 : 0.12 * step(radius, 1.0));

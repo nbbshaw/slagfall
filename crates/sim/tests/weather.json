@@ -1,7 +1,7 @@
 {
   "seed": 61,
   "steps": 800,
-  "checksum": "834d3e2473651e7b",
+  "checksum": "ca0d1a1a9f2bc87c",
   "rules": {
     "phases": {
       "calm_seconds": [4],
@@ -115,6 +115,9 @@
       },
       "dust_storm": {
         "cooling_percent": 150
+      },
+      "gale": {
+        "most_drift": 1536
       }
     }
   },

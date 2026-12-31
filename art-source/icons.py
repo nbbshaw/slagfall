@@ -97,6 +97,10 @@ ICONS: dict[str, Shapes] = {
         ("GRIT", f"M{x - length} {y}L{x} {y - 2.6}L{x + length} {y}L{x} {y + 2.6}z")
         for x, y, length in [(12, 6, 7), (22, 12.5, 7), (9, 16, 6.5), (20, 21, 7), (10, 26, 6.5)]
     ],
+    # An arrow to the east. The game turns it to where the wind blows.
+    "gale": [
+        ("WIND", "M4 12.5H17V6L29 16L17 26V19.5H4z"),
+    ],
     # The number is the simulation's heat, as in the slag models.
     "slag_heat_0": slag("SLAG_COLD", 0),
     "slag_heat_1": slag("SLAG_DULL", 1),
