@@ -39,7 +39,41 @@ All of these are *guesses*, set from the readings below. They leave room for tex
 
 ## Measured on a phone
 
-All of this is from one Pixel 11 Pro XL with Android 17, on 30 December 2026.
+All of this is from one Pixel 11 Pro XL with Android 17, on 30 and 31 December 2026.
+
+### The first run after installing
+
+Builds [257](https://github.com/nbbshaw/slagfall/pull/257) and [301](https://github.com/nbbshaw/slagfall/pull/301), made only for timing, 31 December. The app's data was cleared before each test unless the row says otherwise, so the phone had no saved shaders. One run each.
+
+| From New run to the map | Slowest frame | Frames over 33 ms in the first 5 seconds |
+| --- | --- | --- |
+| New look, nothing prepared in the menu | **2,194 ms** | 2 |
+| Plain look, before [pull request 300](https://github.com/nbbshaw/slagfall/pull/300) | 1,785 ms | |
+| Plain look, prepared, 10 seconds after the menu | 336 ms | 51 |
+| New look, prepared, 10 seconds after the menu | 448 ms | 50 |
+| The same without clearing the data | 330 ms | 51 |
+| New look, 1 second after the menu, with 7 of 13 things still waiting | 895 ms | 38 |
+| New look, prepared and also drawn once | 466 ms | 43 |
+
+Preparing took most of the first two seconds of the menu, in frames of 60 to 135 ms. After that, the menu with the new look still had 83 frames over 33 ms in 9 seconds. With nothing prepared it had none.
+
+| Opening the globe before any region | Slowest frame | Frames over 33 ms in the next 5 seconds, standing |
+| --- | --- | --- |
+| Android's automatic frame rate, Godot's default | 483 ms | 29 of 260 |
+| Without it | 503 ms | 0 of 300 |
+
+### A fall and a crowd of enemies
+
+Build 257 again, plugged in, at a limit of 60 frames a second.
+
+| Region screen | Frames over 33 ms | Graphics time a frame | Draw calls | Triangles |
+| --- | --- | --- | --- | --- |
+| A whole fall with the new look | 2 of 3,707, the slowest 86 ms | 8.7 ms | 72 | 27,846 |
+| Without enemies, twice | 0 of 1,776 | 7.4 ms | 78 and 81 | 29,667 |
+| 40 enemies walking, twice | 1 of 1,797 | 6.8 and 7.1 ms | 97 and 96 | 52,087 |
+| 40 enemies walking while slag falls | 1 of 1,768 | 7.3 ms | 95 | 47,873 |
+
+All scripts together took 1.33 to 1.38 ms in the middle frame while the enemies walked, against 1.18 and 1.30 without them.
 
 ### A whole run
 
@@ -71,6 +105,16 @@ Build b6e6fa5, which draws 15 frames a second from 1.5 seconds after the last to
 | Paused with "More" open | 31% | 15 |
 
 Paused is 49% of playing, so the target is only just met. One reading is too little to say what music costs.
+
+Build 0e1ae96 on 31 December, where the sounds of places stop in a long pause and one music track plays instead of four. It was charging, and the phone itself was muted.
+
+| What | Processor use, of one core |
+| --- | --- |
+| Playing | 63 and 64% |
+| Paused, the game's sound on | 21% |
+| Paused, the game's sound off | 22% |
+
+Paused is now a third of playing. The game used 636 MB while playing. Of that, 103 MB is ten pictures the size of the screen: five belong to the game, and five to the ordinary Android window that Godot keeps behind it.
 
 ### The new look
 
@@ -206,18 +250,19 @@ Before and after on a computer, for changes merged on 30 December 2026. None of 
 ## What this means
 
 - **The fall loop is light enough for a fast phone.** Nothing here should delay the first playtest. A cheaper phone still has to be tried.
-- **The new look is smooth enough to switch on,** with its shadows and glows, once the freeze below is gone. A whole fall was timed only with the first finished models, so time one with the new look too. When to switch it on is a design choice.
-- **The new ground's first appearance freezes the game for about a second.** Since [pull request 224](https://github.com/nbbshaw/slagfall/pull/224) its shader is prepared while the menu shows. That has not been timed on a phone yet.
+- **The new look is smooth enough to switch on,** with its shadows and glows, also through a whole fall, now that the freeze below is short. When to switch it on is a design choice.
+- **The first New run after installing froze the game for about two seconds, in both looks.** A phone takes most of a second to prepare each kind of material that the sun lights, the first time it appears. Since [pull request 300](https://github.com/nbbshaw/slagfall/pull/300) this happens while the menu shows, and a third to half a second is left. Most of that is making the region screen, not drawing it.
+- **Android's automatic frame rate is off,** with `swappy_mode` in `project.godot`. After every long frame it seemed to halve the frame rate for seconds: the slow frames were spent waiting, while the graphics chip needed 3 to 11 ms. Only the globe has been timed without it, so time New run too. A phone too slow for 60 frames a second now gets an uneven rate instead of a steady 30. If that looks bad, put it back. The screen ran at 120 Hz without it, which may use more battery.
+- **40 enemies at once are fine.** They add about 20 draw calls and 22,000 triangles.
 - **Keep the shadows drawn into the ground.** The sun's real shadows ran as smoothly here, but take 219 draw calls against a target of 150, and nearly twice the triangles.
 - **Land is the dearest thing on the screen,** at 2.7 ms of graphics time in the second timing build. The models cost nothing that could be measured there.
 - **A cheaper phone may need a lower map resolution.** Three quarters saves 30% of the graphics time. It does not save memory.
 - **Memory is inside its new target, with little to spare.** The new look adds 200 to 262 MB to an empty screen, and the limit is 300. The target was loosened, the game did not get smaller. Whether a phone with 4 GB copes is unknown until one is tried.
 - **Look for memory in the region screen first.** It adds about 90 MB before any land or model. On a computer the same step adds about 21 MB to Godot's own count, against 43 on the phone, and nothing large could be found to remove.
 - **Lighting is a smaller part than a computer suggested.** Our own sun saves at most 22 MB on the phone, not the 100 MB measured on a computer, so it is not worth changing the shaders for. Still reuse a lit material where one fits, because each new kind keeps roughly 10 MB.
-- **Sound took more than a third of the processor use in a pause.** Since then, the sounds of places stop in a long pause, and one music track plays instead of four. The pause has to be measured again.
 - **A phone that can't keep up draws the map at three quarters of the resolution,** once, by itself. No phone slow enough to need it has been tried.
-- **Opening the globe still freezes twice, for 255 and 483 ms** instead of over a second. The new build opened it after a region had been shown, so part of the gain may come from that.
-- **Pausing now halves the processor use**, with nothing to spare. Anything that keeps working during a pause will miss the target.
+- **Opening the globe still freezes twice, for about half a second and a fifth of a second.** It was over a second each time.
+- **A pause uses a third of the processor time of playing,** so the target is met with room to spare. It was half before the sounds changed.
 - **At least two thirds of the memory is there before anything is drawn.** On a computer, an empty Godot project uses about as much as this game does at that point, so most of it is probably the engine and the graphics driver. The game's own share is what comes on top, 168 MB in the first timing build and 224 MB in the second, and that is what to watch.
 - **Limit the walker to about 10 on screen.** A crowd needs a model that draws 500 triangles or fewer from the usual distance, in one call with `MultiMesh`. From the usual distance a walker is about a dozen pixels tall, so most of its triangles are smaller than a pixel.
 - **Hundreds of colonists need a lighter snapshot.** Its cost grows with every crew, and all of it lands in one frame. Solve this in milestone 3, not before.

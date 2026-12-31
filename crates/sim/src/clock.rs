@@ -175,6 +175,7 @@ impl Sim {
                 self.care_for_crews();
                 self.hive_rests();
                 self.welcome_new_people();
+                self.start_carrying();
                 self.ask_again_before_a_trap();
                 self.walls_begin_calm();
                 self.tell_side();
@@ -258,6 +259,7 @@ impl Sim {
     }
 
     pub(crate) fn end(&mut self, outcome: Outcome) {
+        self.lose_loads();
         self.clock.outcome = Some(outcome);
         self.say(EventKind::RunEnded {
             outcome,

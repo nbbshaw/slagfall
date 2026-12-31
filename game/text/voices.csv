@@ -22,6 +22,7 @@ tally.nothing_lost.1,"Nothing to claim. I have filed the blank form anyway, to s
 tally.death.1,Claim: {name}. Cause:,"NOT A JOKE. The line stops after 'Cause:' on purpose, because Tally cannot fill it in. Nothing else is said in this report. Milestone 4."
 tally.run_ended.pad_lost.1,Claim: one landing pad. Everyone I could count is aboard. I have counted twice.,The run is lost and the crews are lifted to the ship.
 tally.run_ended.survived.1,The last fall is over. I had a final claim ready. I am deleting it.,The run is won.
+tally.run_ended.not_secured.1,The landing pad still stands. The region is still not ours. I have left that form open.,The run is over. The pad stands but the region was never taken. The screen says why.
 tally.carrying_started.1,"The crane is needed elsewhere. From now on, metal counts only once a crew carries it home.","A basic rule changes in the third region: cut metal used to count at once. NOT A JOKE. Shown under the last report, in the calm before the rule starts."
 tally.run_opened.1,"Three crews, one landing pad, one kettle. All present, Governor.","As a new game opens, before the first order. At most 70 letters."
 tally.first_report.none.1,That was the first one. Everyone is here. I counted.,"Top of the report after the player's first fall, above the facts. At most 70 letters. Nothing was damaged."
@@ -82,6 +83,7 @@ tally.audit_failed.crew_down.1,The audit is closed. {crew} matters more than the
 tally.audit_failed.pad_hurt.1,Audit failed. Cause: the landing pad was hit. The certificate was only paper.,The bet is lost because the landing pad was hit.
 tally.audit_failed.shield_failed.1,Audit failed. Cause: a shield gave out. It was protecting us at the time. I noted that.,The bet is lost because a shield failed.
 tally.audit_failed.nobody_outside.1,Audit failed. Cause: no crew was outside. That was sensible. There is no box for sensible.,The bet is lost because every crew was in the shelter.
+tally.audit_failed.run_ends_first.1,Audit failed. Cause: you called the last stand first. The auditor was still on page two.,The bet is lost because the player called the region's last stand while the audit was running.
 flint.ordered_grieving.1,We'll go. We don't like it.,Sent out in the fall after somebody in this crew died. NOT A JOKE.
 ember.ordered_grieving.1,All right. It's quiet out here now.,Sent out in the fall after somebody in this crew died. NOT A JOKE.
 rook.ordered_grieving.1,We'll go. We're not ready.,Sent out in the fall after somebody in this crew died. NOT A JOKE.

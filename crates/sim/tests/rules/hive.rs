@@ -1,9 +1,9 @@
 //! The hive's hold on a region, which is off in the shipped rules.
 
 use slagfall_sim::{
-    Answer, BeaconOrder, BeaconRules, FlightView, HiveEvent, HiveOrder, HiveRules, HiveView, Land,
-    LearningRules, NestRules, NestView, Share, Stage, StageRules, Tactic, TacticView, WatcherRules,
-    WatcherState,
+    Answer, BeaconOrder, BeaconRules, CarryEvent, FlightView, HiveEvent, HiveOrder, HiveRules,
+    HiveView, Land, LearningRules, NestRules, NestView, Share, Stage, StageRules, Tactic,
+    TacticView, WatcherRules, WatcherState,
 };
 
 use super::*;
@@ -875,5 +875,31 @@ fn a_crew_that_the_hive_puts_down_is_no_longer_in_its_truck() {
         sim.advance();
     }
     assert_eq!(driver(&sim), None);
+    assert!(Sim::load(&sim.save("test", Land::Flat)).is_ok());
+}
+
+#[test]
+fn a_crew_that_the_hive_puts_down_drops_its_load_beside_the_nest() {
+    let mut rules = carry::with_carrying(rules_with_hive());
+    rules.hive.as_mut().unwrap().crew_damage_per_second = 100;
+    let mut sim = sim_with(SEED, rules);
+    let pile = sim.snapshot().piles[0].id;
+    give(&mut sim, Order::Gather { crew: 1, pile });
+    let load = |sim: &Sim| sim.snapshot().crews[0].load.as_ref().unwrap().metal;
+    while load(&sim) == 0 {
+        sim.advance();
+    }
+    let nest = hive(&sim).nests.swap_remove(0);
+    give(&mut sim, break_nest(1, (nest.id, nest.x, nest.y)));
+    let had = load(&sim);
+    let mut events = Vec::new();
+    while health_of_crews(&sim)[0] > 0 {
+        events = sim.advance();
+    }
+    assert_eq!(load(&sim), 0);
+    let dropped = carry::carried(&events);
+    assert!(
+        matches!(dropped[..], [(_, &CarryEvent::LoadDropped { crew: 1, metal, .. })] if metal == had)
+    );
     assert!(Sim::load(&sim.save("test", Land::Flat)).is_ok());
 }

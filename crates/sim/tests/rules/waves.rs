@@ -1,17 +1,18 @@
 //! Waves of enemies, which are off in the shipped rules. Slag does no harm here unless a test
 //! says so, and nothing hurts crews much, so that what happens is the wave's doing.
 
+use super::carry::{carried, with_carrying};
 use super::people::with_people;
 use super::trucks::{build, take, with_trucks};
 use super::*;
 use slagfall_planet::{Planet, PlanetSize, RegionId, RegionKind};
 use slagfall_sim::{
-    AuditFailure, EnemyView, Land, MachineOrder, Question, QuestionEvent, QuestionOrder,
-    ScoutingEvent, ScoutingRules, SiteState, Snapshot, StageOrder, StageRules, WallView, WaveEvent,
-    WaveTiming, WaveView, WavesView,
+    AuditFailure, CarryEvent, EnemyView, Land, MachineOrder, Question, QuestionEvent,
+    QuestionOrder, ScoutingEvent, ScoutingRules, SiteState, Snapshot, StageOrder, StageRules,
+    WallView, WaveEvent, WaveTiming, WaveView, WavesView,
 };
 
-/// The shipped numbers, on a pad that can take a lot.
+/// Mostly the shipped numbers, on a pad that can take a lot.
 pub(super) fn rules_with_waves() -> Rules {
     let on = |name: &str| match name {
         "waves" => content(name).replacen("\"on\": false", "\"on\": true", 1),
@@ -19,6 +20,11 @@ pub(super) fn rules_with_waves() -> Rules {
     };
     let mut rules = rules();
     rules.waves = Rules::from_files(on).unwrap().waves;
+    // Counts of their own, so that tuning the game never changes what tests expect.
+    let waves = rules.waves.as_mut().unwrap();
+    (waves.first_count, waves.extra_count, waves.last_stand_extra) = (4, 2, 4);
+    waves.crew_hits_for_per_second = 3;
+    waves.marcher.damage_per_size = 50;
     rules.falls.blast_radius_per_size = 0;
     rules.pad.health = 10_000;
     rules
@@ -296,6 +302,46 @@ fn a_driver_downed_by_enemies_leaves_the_truck_whole() {
     assert_eq!((truck.driver, truck.health), (None, truck.max_health));
     assert_eq!((truck.x, truck.y), (now.crews[0].x, now.crews[0].y));
     assert_ne!((truck.x, truck.y), (now.pad.x, now.pad.y));
+    loads(&sim);
+}
+
+#[test]
+fn a_crew_downed_by_enemies_drops_its_load_there() {
+    let mut rules = with_carrying(rules_with_waves());
+    let marcher = &mut rules.waves.as_mut().unwrap().marcher;
+    // The crew is slow with its load, so they hit it from far away.
+    (marcher.crew_damage_per_second, marcher.reach) = (100, 4_000);
+    let mut sim = sim_at(rules, 2, Phase::Salvage);
+    let load = |now: &slagfall_sim::Snapshot| now.crews[0].load.clone().unwrap();
+    let pile = sim.snapshot().piles[0].id;
+    give(&mut sim, Order::Gather { crew: 1, pile });
+    until(&mut sim, |now| load(now).metal + load(now).rare_metal >= 10);
+    let now = sim.snapshot();
+    let held = load(&now);
+    // Stay there until the wave comes.
+    give(&mut sim, move_crew(1, now.crews[0].x, now.crews[0].y));
+    until(&mut sim, |now| (now.fall, now.phase) == (3, Phase::Calm));
+    let start = waves(&sim).here.unwrap().route[0];
+    give(&mut sim, move_crew(1, start.x, start.y));
+    let events = until(&mut sim, |now| now.crews[0].health == 0);
+    let now = sim.snapshot();
+    let dropped: Vec<_> = carried(&events)
+        .into_iter()
+        .filter_map(|(_, event)| match *event {
+            CarryEvent::LoadDropped {
+                crew: 1,
+                x,
+                y,
+                metal,
+                rare_metal,
+                ..
+            } => Some((x, y, metal, rare_metal)),
+            _ => None,
+        })
+        .collect();
+    let crew = &now.crews[0];
+    assert_eq!(dropped, [(crew.x, crew.y, held.metal, held.rare_metal)]);
+    assert_eq!((load(&now).metal, load(&now).rare_metal), (0, 0));
     loads(&sim);
 }
 
@@ -1127,6 +1173,66 @@ fn a_wave_that_walks_keeps_its_size_when_the_factory_ends() {
 }
 
 #[test]
+fn a_wave_that_was_whole_is_beaten_whole_after_the_factory_ended() {
+    let mut rules = rules_with_factory();
+    let waves_rules = rules.waves.as_mut().unwrap();
+    waves_rules.crew_hits_for_per_second = 100;
+    waves_rules.marcher.crew_damage_per_second = 0;
+    let mut sim = sim_with(1, rules);
+    until(&mut sim, |now| now.fall == 3);
+    break_factory(&mut sim);
+    for crew in [2, 3] {
+        send_to_fight(&mut sim, crew);
+    }
+    let events = until(&mut sim, |now| now.waves.as_ref().unwrap().here.is_none());
+    let beaten = told(&events).find_map(|(_, event)| match event {
+        WaveEvent::WaveBeaten { fall, count, .. } => Some((*fall, *count)),
+        _ => None,
+    });
+    assert_eq!(beaten, Some((3, 4)));
+}
+
+/// The wave of fall 3 starts in the very step in which a crew breaks the factory.
+#[test]
+fn a_factory_that_ends_as_a_wave_starts_makes_it_smaller() {
+    let start = sim_at(rules_with_factory(), 3, Phase::Calm).step();
+    let sizes: Vec<u32> = (20..=40)
+        .filter_map(|before| {
+            let mut sim = sim_with(1, rules_with_factory());
+            give(&mut sim, move_crew(1, FACTORY.0, FACTORY.1));
+            let wait = start - before;
+            run(&mut sim, wait);
+            let (crew, site) = (1, FACTORY_ID);
+            give(
+                &mut sim,
+                Order::Machines(MachineOrder::BreakSite { crew, site }),
+            );
+            until(&mut sim, |now| factory(now) == Some(SiteState::Broken));
+            let here = waves(&sim).here;
+            (sim.step() == start).then(|| here.unwrap().count)
+        })
+        .collect();
+    assert_eq!(sizes, [2]);
+}
+
+#[test]
+fn slag_can_end_the_factory_and_the_run_at_once() {
+    let mut rules = rules_with_factory();
+    rules.falls.blast_radius_per_size = MAP_SIZE;
+    rules.pad.health = 1;
+    rules.shields.start.clear();
+    let machines = rules.machines.as_mut().unwrap();
+    (machines.hit_radius, machines.factory.damage_per_size) = (20_000, 100);
+    let mut sim = sim_with(1, rules);
+    while sim.outcome().is_none() {
+        assert_eq!(factory(&sim.snapshot()), Some(SiteState::Working));
+        sim.advance();
+    }
+    assert_eq!(factory(&sim.snapshot()), Some(SiteState::Broken));
+    loads(&sim);
+}
+
+#[test]
 fn the_last_stand_can_be_called_once_the_factory_is_gone_and_is_smaller() {
     let mut rules = rules_with_factory();
     rules.stages = Some(StageRules {
@@ -1189,7 +1295,16 @@ fn slag_on_a_hidden_factory_tells_why_fewer_come_but_not_where_it_was() {
     assert_eq!(waves(&hidden).coming.unwrap().count, 2);
     loads(&hidden);
 
-    // With no wave left to come, there is nothing to tell.
+    // Waves of one machine can't shrink, so there is nothing to tell.
+    let waves_rules = rules.waves.as_mut().unwrap();
+    (waves_rules.first_count, waves_rules.most_enemies) = (1, 1);
+    let mut small = sim_with(1, rules.clone());
+    let events = until(&mut small, |now| now.fall == 2);
+    assert_eq!(waves(&small).coming.unwrap().count, 1);
+    assert_eq!(weakened(&events), 0);
+
+    // Nor with no wave left to come.
+    rules.waves = rules_with_waves().waves;
     rules.falls.count = 1;
     let mut last = sim_with(1, rules);
     let events = until(&mut last, |now| now.outcome.is_some());
