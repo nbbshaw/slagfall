@@ -72,6 +72,14 @@ func labels() -> Array:
 	return found
 
 
+## The landing zones whose size a feature says itself.
+func named_zones() -> Array:
+	var found := []
+	for feature in used():
+		found.append_array(feature.zones_it_names())
+	return found
+
+
 ## The notes for each crew that has any. If two features have one, the first counts.
 func crew_notes() -> Dictionary[int, String]:
 	var found: Dictionary[int, String] = {}
