@@ -35,7 +35,7 @@ const IMPORTANT: Array[String] = [
 	"shield_held_small", "shield_held_medium", "shield_held_large", "shield_failed", "shield_saved",
 	"pad_damaged", "crew_hurt", "crew_down", "crew_saved_shelter", "crew_awaits_treatment",
 	"beacon_answered", "wall_held", "wall_fell", "building_damaged", "building_broken", "belt_cut", "fog_endangers_crew",
-	"wave_forecast", "wave_started", "enemy_reached_pad",
+	"wave_forecast", "wave_started", "waves_weakened", "enemy_reached_pad",
 ]
 ## The music dips under these. Slag landings are left out, or it would stay down for a whole fall.
 const DIPS_MUSIC: Array[String] = ["warning_started", "shield_failed", "pad_damaged", "crew_down"]
@@ -188,8 +188,6 @@ static func sound_for(event: Dictionary) -> String:
 			return "enemy_hit_crew" if event.health > 0 else "crew_down"
 		"wall_struck":
 			return "wall_struck" if event.health > 0 else "wall_fell"
-		"waves_weakened":
-			return "wave_beaten"  # Good news of the same kind.
 		"shield_took_blast":
 			return "shield_saved" if event.health > 0 else "shield_failed"
 		"metal_gathered":
@@ -217,7 +215,7 @@ static func sound_for(event: Dictionary) -> String:
 		"road_laid", "road_repaired", "site_half_turned", "site_turned", "deposit_empty", \
 		"power_short", "power_back", "upgrade_fitted", \
 		"wall_raised", "wall_held", "wall_fell", "wall_crumbled", \
-		"wave_forecast", "wave_started", "wave_beaten", "enemy_reached_pad", "enemy_hit_pad", "enemy_wrecked":
+		"wave_forecast", "wave_started", "wave_beaten", "waves_weakened", "enemy_reached_pad", "enemy_hit_pad", "enemy_wrecked":
 			return event.type
 	return ""
 

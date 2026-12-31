@@ -1,0 +1,75 @@
+{
+  "file": "waves_weakened_1.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "model_licence": "Stability AI Community License",
+  "lead_in_removed_seconds": 0.0,
+  "layers": [
+    {
+      "take": "waves_weakened_s9_7",
+      "seconds": [
+        0,
+        5
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": 0,
+      "speed": 1,
+      "filters": "highpass=f=380,highpass=f=280,lowpass=f=3200",
+      "description": "TrackType: SFX, Huge industrial turbine powers down, deep motor whine falls in pitch and slows to a stop, distant, inside a factory hall, realistic movie sound effect, clean, high quality",
+      "seed": 46207,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 6
+      }
+    },
+    {
+      "take": "waves_weakened_s8_3",
+      "seconds": [
+        0,
+        5
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": -6,
+      "speed": 1,
+      "filters": "highpass=f=380,highpass=f=280,lowpass=f=3200",
+      "description": "TrackType: SFX, Far away, a huge factory engine groans, winds down and stops, realistic movie sound effect, clean, high quality",
+      "seed": 45323,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 6
+      }
+    },
+    {
+      "take": "wave_beaten_s8_1",
+      "seconds": [
+        2.8,
+        4
+      ],
+      "starts_at": 3.5,
+      "gain_db_from_equal_peaks": -10,
+      "speed": 0.6,
+      "filters": "highpass=f=420,highpass=f=300,lowpass=f=3000,aecho=0.8:0.6:80|170|290:0.4|0.3|0.2",
+      "description": "TrackType: SFX, A heavy steel hatch is closed and bolted, then quiet, realistic movie sound effect, clean, high quality",
+      "seed": 45281,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 5
+      }
+    }
+  ],
+  "last_second_fades_out": true
+}
