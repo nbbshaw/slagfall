@@ -22,9 +22,9 @@ use crate::point::Point;
 use crate::sim::on_map;
 use crate::weather::Weather;
 use crate::{
-    Rules, Sim, beacon, buildings, chains, clock, crews, falls, fetching, machines, pad, people,
-    power, questions, roads, salvage, scouting, settled, shields, stages, trucks, upgrades, walls,
-    waves, weather,
+    Rules, Sim, beacon, buildings, chains, charges, clock, crews, falls, fetching, machines, pad,
+    people, power, questions, roads, salvage, scouting, settled, shields, stages, trucks, upgrades,
+    walls, waves, weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -158,6 +158,7 @@ impl Sim {
             power,
             roads,
             trucks,
+            charges,
             waves,
             events: _,
         } = self;
@@ -280,6 +281,9 @@ impl Sim {
         if let Some(shapes) = &rules.shapes {
             write(&mut out, "shapes", falls::VERSION, shapes, &());
         }
+        if let Some(state) = charges {
+            write(&mut out, "charges", charges::VERSION, &rules.charges, state);
+        }
         with_header(FORMAT, &Value::Object(out).to_string(), build)
     }
 
@@ -335,6 +339,8 @@ impl Sim {
             read_if_there::<_, ()>(&mut saved, "settled", settled::VERSION)?.unzip();
         let shapes =
             read_if_there::<_, ()>(&mut saved, "shapes", falls::VERSION)?.map(|(rules, ())| rules);
+        let (charge_rules, charges) =
+            read_if_there(&mut saved, "charges", charges::VERSION)?.unzip();
         let (wave_rules, waves) = read_if_there(&mut saved, "waves", waves::VERSION)?.unzip();
         nothing_left(&saved)?;
         let region = core.region()?;
@@ -364,6 +370,7 @@ impl Sim {
                 roads: road_rules,
                 trucks: truck_rules,
                 settled: settled_rules,
+                charges: charge_rules,
                 waves: wave_rules,
                 shapes,
             },
@@ -392,6 +399,7 @@ impl Sim {
             power,
             roads,
             trucks,
+            charges,
             waves,
             events: Vec::new(),
         };
@@ -426,6 +434,7 @@ impl Sim {
         self.check_saved_power()?;
         self.check_saved_roads()?;
         self.check_saved_trucks()?;
+        self.check_saved_charges()?;
         self.check_saved_crews()?;
         self.check_saved_people()?;
         self.check_saved_upgrades()?;
@@ -534,6 +543,7 @@ pub(crate) fn version_of(file: &str) -> u32 {
         "walls" => walls::VERSION,
         "waves" => waves::VERSION,
         "shapes" => falls::VERSION,
+        "charges" => charges::VERSION,
         _ => panic!("{file} needs a version here"),
     }
 }

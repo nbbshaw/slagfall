@@ -64,6 +64,10 @@ pub(crate) enum Task {
     RepairTruck {
         truck: u32,
     },
+    /// `None` is the landing pad.
+    FetchCharge {
+        building: Option<u32>,
+    },
     RaiseWall {
         side: u32,
         may_trap: bool,
@@ -177,6 +181,7 @@ impl Task {
             Self::RepairRoad { .. } => TaskKind::RepairRoad,
             Self::TakeTruck { .. } => TaskKind::TakeTruck,
             Self::RepairTruck { .. } => TaskKind::RepairTruck,
+            Self::FetchCharge { .. } => TaskKind::FetchCharge,
         }
     }
 }
@@ -372,7 +377,8 @@ impl Sim {
                 | Task::Move
                 | Task::Fetch { .. }
                 | Task::Carry { .. }
-                | Task::TakeTruck { .. } => {}
+                | Task::TakeTruck { .. }
+                | Task::FetchCharge { .. } => {}
                 Task::Shelter => self.heal(index),
                 Task::Gather { pile } => self.gather(index, pile, second),
                 Task::RepairPad
@@ -465,8 +471,8 @@ impl Sim {
         }
     }
 
-    /// Stops every crew with this task, because there is nothing left to repair.
-    pub(crate) fn end_repairs(&mut self, task: Task, reason: FinishedReason) {
+    /// Stops every crew with this task, because what it was for is gone.
+    pub(crate) fn end_tasks(&mut self, task: Task, reason: FinishedReason) {
         for index in 0..self.crews.len() {
             if self.crews[index].task == task {
                 self.finish(index, reason);
@@ -744,6 +750,9 @@ impl Sim {
                     crew.arrived_on_step.is_none() && self.can_be_taking(truck, crew.target)
                 }
                 Task::RepairTruck { truck } => self.can_be_repairing(truck, crew.id, crew.target),
+                Task::FetchCharge { building } => {
+                    self.place_of_charges(building) == Ok(crew.target)
+                }
             };
             let there = crew
                 .arrived_on_step

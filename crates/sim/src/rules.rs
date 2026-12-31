@@ -12,6 +12,7 @@ use serde_json::{Map, Value};
 use crate::beacon::BeaconRules;
 use crate::buildings::BuildingRules;
 use crate::chains::ChainRules;
+use crate::charges::ChargeRules;
 use crate::clock::PhaseRules;
 use crate::crews::CrewRules;
 use crate::falls::{FallRules, ShapeRules};
@@ -77,6 +78,8 @@ pub struct Rules {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settled: Option<SettledRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub charges: Option<ChargeRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waves: Option<WaveRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shapes: Option<ShapeRules>,
@@ -88,7 +91,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 24] = [
+    pub const FILES: [&str; 25] = [
         "phases",
         "falls",
         "pad",
@@ -111,6 +114,7 @@ impl Rules {
         "roads",
         "trucks",
         "settled",
+        "charges",
         "waves",
         "shapes",
     ];
@@ -142,6 +146,7 @@ impl Rules {
             roads: from_file("roads", &read)?,
             trucks: from_file("trucks", &read)?,
             settled: from_file("settled", &read)?,
+            charges: from_file("charges", &read)?,
             waves: from_file("waves", &read)?,
             shapes: from_file("shapes", &read)?,
         };
@@ -210,6 +215,10 @@ impl Rules {
             (
                 "settled",
                 self.settled.as_ref().map_or(Ok(()), SettledRules::check),
+            ),
+            (
+                "charges",
+                (self.charges.as_ref()).map_or(Ok(()), |all| all.check(self.chains.as_ref())),
             ),
             (
                 "waves",

@@ -8,15 +8,16 @@ use std::collections::{BTreeMap, BTreeSet};
 use shipped::{content, shipped_rules};
 use slagfall_sim::{
     BeaconEvent, BeaconOrder, BeaconRules, BuildingEvent, BuildingKind, BuildingOrder,
-    BuildingRules, ChainEvent, ChainOrder, ChainRules, ColdRules, Command, CrewSight, CrewView,
-    DustRules, EnemyRules, Event, EventKind, FallKind, FetchingEvent, FetchingOrder, FetchingRules,
-    FinishedReason, FogRules, Land, MAP_SIZE, MachineEvent, MachineOrder, MachineRules, Order,
-    Outcome, PeopleRules, Phase, PowerEvent, PowerRules, Price, ProvingReason, Question,
-    QuestionEvent, QuestionOrder, QuestionRules, RefusedReason, RegionWeather, RoadEvent,
-    RoadOrder, RoadRules, Rules, ScoutingEvent, ScoutingRules, ShapeEvent, ShapeRules, Sim,
-    SiteRules, SiteView, Snapshot, StageEvent, StageOrder, StageRules, TaskKind, TruckEvent,
-    TruckOrder, TruckRules, UpgradeEvent, UpgradeOrder, UpgradeRules, WallEvent, WallOrder,
-    WallRules, WallView, WaveEvent, WaveRules, WeatherEvent, WeatherKind, WeatherRules,
+    BuildingRules, ChainEvent, ChainOrder, ChainRules, ChargeEvent, ChargeOrder, ChargeRules,
+    ColdRules, Command, CrewSight, CrewView, DustRules, EnemyRules, Event, EventKind, FallKind,
+    FetchingEvent, FetchingOrder, FetchingRules, FinishedReason, FogRules, Land, MAP_SIZE,
+    MachineEvent, MachineOrder, MachineRules, Order, Outcome, PeopleRules, Phase, PowerEvent,
+    PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder, QuestionRules,
+    RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, Rules, ScoutingEvent,
+    ScoutingRules, ShapeEvent, ShapeRules, Sim, SiteRules, SiteView, Snapshot, StageEvent,
+    StageOrder, StageRules, TaskKind, TruckEvent, TruckOrder, TruckRules, UpgradeEvent,
+    UpgradeOrder, UpgradeRules, WallEvent, WallOrder, WallRules, WallView, WaveEvent, WaveRules,
+    WeatherEvent, WeatherKind, WeatherRules, WorkView,
 };
 
 const RUNS: u64 = 48;
@@ -24,6 +25,8 @@ const RUNS: u64 = 48;
 const RUNS_WITH_SITES: u64 = 16;
 /// The same for waves of enemies. Half of them also have sites.
 const RUNS_WITH_WAVES: u64 = 12;
+/// The same for charges, which take powder away from where the other runs want to see it.
+const RUNS_WITH_CHARGES: u64 = 12;
 
 /// SplitMix64. The simulation keeps its own to itself.
 struct Random(u64);
@@ -87,9 +90,10 @@ impl Random {
     }
 
     fn command(&mut self, now: &Snapshot) -> Command {
-        // Mending a belt takes long, so a crew at it is mostly left alone.
-        let mends = |crew: &&CrewView| crew.task == TaskKind::RepairBelt;
-        let free = now.crews.iter().filter(|crew| !mends(crew));
+        // Errands take long, so a crew on one is mostly left alone.
+        let errand =
+            |crew: &&CrewView| matches!(crew.task, TaskKind::RepairBelt | TaskKind::FetchCharge);
+        let free = now.crews.iter().filter(|crew| !errand(crew));
         let crew = if self.one_in(10) {
             self.id(now.crews.iter().map(|crew| crew.id))
         } else {
@@ -115,8 +119,19 @@ impl Random {
             "sulphur_drill",
             "powder_workshop",
         ];
-        let kind =
-            kind[self.between(0, if now.chains.is_some() { 5 } else { 2 }) as usize].to_owned();
+        let kind = kind[self.between(0, if now.chains.is_some() { 5 } else { 2 }) as usize];
+        // Charges need a drill and a workshop at the same time, so one that is missing often comes
+        // first.
+        let has = |goods: &str| {
+            let mut works = now.chains.iter().flat_map(|all| &all.works);
+            works.any(|work| work.makes == goods)
+        };
+        let kind = match now.charges {
+            Some(_) if !has("sulphur") && self.one_in(2) => "sulphur_drill",
+            Some(_) if !has("powder") && self.one_in(2) => "powder_workshop",
+            _ => kind,
+        }
+        .to_owned();
         let belts = now.chains.iter().flat_map(|all| &all.belts);
         let cut_belt = belts.clone().find(|belt| !belt.cuts.is_empty());
         let cut_belt = cut_belt.map(|belt| belt.id);
@@ -205,6 +220,13 @@ impl Random {
             _ if now.beacon.is_some() && self.one_in(6) => {
                 Order::Beacon(BeaconOrder::PlaceBeacon { x, y })
             }
+            // Only a cut belt can be mended, and few are cut.
+            _ if now.charges.is_some() && cut_belt.is_some() && self.one_in(6) => {
+                Order::Chains(ChainOrder::RepairBelt {
+                    crew,
+                    belt: cut_belt.unwrap(),
+                })
+            }
             _ if now.chains.is_some() && self.one_in(4) => {
                 Order::Chains(match self.between(0, 9) {
                     0..=4 => self.belt(now, (x, y)),
@@ -215,6 +237,22 @@ impl Random {
                     _ => ChainOrder::RemoveBelt {
                         belt: self.id(belts.into_iter()),
                     },
+                })
+            }
+            _ if now.charges.is_some() && self.one_in(5) => {
+                let works = now.chains.iter().flat_map(|all| &all.works);
+                let shops: Vec<_> = works.filter(|work| work.makes == "powder").collect();
+                // Few workshops ever have any, so those are chosen first.
+                let has_some = |work: &&&WorkView| {
+                    let mut stocks = work.stocks.iter();
+                    stocks.any(|stock| stock.goods == "powder" && stock.count > 0)
+                };
+                let any = !shops.iter().any(|work| has_some(&work));
+                let shops = shops.iter().filter(|work| any || has_some(work));
+                let building = self.id(shops.map(|work| work.building));
+                Order::Charges(ChargeOrder::FetchCharge {
+                    crew,
+                    building: (!self.one_in(3)).then_some(building),
                 })
             }
             _ if now.walls.is_some() && self.one_in(6) => {
@@ -386,6 +424,9 @@ struct Reached {
     trucks_broken: u32,
     trucks_repaired: u32,
     walls_struck: u32,
+    charges_from_pad: u32,
+    charges_fetched: u32,
+    charges_used: u32,
     waves_beaten: u32,
     waves_left: u32,
     downed_by_enemies: u32,
@@ -587,6 +628,16 @@ fn with_chains(mut rules: Rules) -> Rules {
     rules
 }
 
+/// The shipped ones, for less powder and on every pile that has any rare metal.
+fn with_charges(mut rules: Rules) -> Rules {
+    let shipped = shipped::content("charges").replace("\"on\": false,", "");
+    let mut charges: ChargeRules = serde_json::from_str(&shipped).unwrap();
+    charges.goods_each = 1;
+    charges.least_rare_metal = 1;
+    rules.charges = Some(charges);
+    rules
+}
+
 /// The eight sides, or none while walls are off.
 fn walls(now: &Snapshot) -> &[WallView] {
     now.walls.as_ref().map_or(&[], |walls| &walls.sides)
@@ -688,6 +739,7 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
     check_power(before, after, events, seed);
     check_roads(before, after, events, seed);
     check_trucks(before, after, events, seed);
+    check_charges(before, after, events, seed);
     let all_down = after.crews.iter().all(|crew| crew.health == 0);
     assert!(
         after.phase != Phase::Calm || !all_down || after.rare_metal >= cheapest,
@@ -946,6 +998,30 @@ fn check_power(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64)
     );
 }
 
+/// A crew has a charge from when it takes one until it uses it.
+fn check_charges(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64) {
+    let carried = |now: &Snapshot| now.charges.as_ref().map(|all| all.crews.clone());
+    let mut crews = carried(before);
+    for event in events {
+        let EventKind::Charges(event) = &event.kind else {
+            continue;
+        };
+        let crews = crews.as_mut().unwrap();
+        match *event {
+            ChargeEvent::ChargeTaken { crew, .. } => {
+                assert!(!crews.contains(&crew), "seed {seed}: two charges");
+                crews.push(crew);
+                crews.sort_unstable();
+            }
+            ChargeEvent::ChargeUsed { crew, .. } => {
+                assert!(crews.contains(&crew), "seed {seed}: no charge to use");
+                crews.retain(|other| *other != crew);
+            }
+        }
+    }
+    assert_eq!(crews, carried(after), "seed {seed}: another charge");
+}
+
 /// Belts come, go and are cut only with an event, join buildings that stand, and carry nothing
 /// while they are cut. What is dug up is never more than the ground held.
 fn check_chains(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64) {
@@ -1191,6 +1267,11 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
             },
             EventKind::Power(PowerEvent::PowerShort { .. }) => reached.power_short += 1,
             EventKind::Power(PowerEvent::PowerBack { .. }) => reached.power_back += 1,
+            EventKind::Charges(ref event) => match event {
+                ChargeEvent::ChargeTaken { building: None, .. } => reached.charges_from_pad += 1,
+                ChargeEvent::ChargeTaken { .. } => reached.charges_fetched += 1,
+                ChargeEvent::ChargeUsed { .. } => reached.charges_used += 1,
+            },
             EventKind::Waves(ref event) => match event {
                 WaveEvent::WaveBeaten { .. } => reached.waves_beaten += 1,
                 WaveEvent::WaveLeft { .. } => reached.waves_left += 1,
@@ -1217,7 +1298,9 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
 fn play(seed: u64, reached: &mut Reached) {
     let shipped = shipped_rules();
     // Pairs of seeds, so that both kinds of rules meet both kinds of land.
-    let mut rules = if seed >= RUNS + RUNS_WITH_SITES {
+    let mut rules = if seed >= RUNS + RUNS_WITH_SITES + RUNS_WITH_WAVES {
+        with_charges(with_power(with_chains(easier(shipped))))
+    } else if seed >= RUNS + RUNS_WITH_SITES {
         let rules = with_waves(easier(shipped));
         if (seed / 2).is_multiple_of(2) {
             with_sites(rules)
@@ -1343,7 +1426,7 @@ fn play(seed: u64, reached: &mut Reached) {
 #[test]
 fn random_orders_never_break_a_run() {
     let mut reached = Reached::default();
-    for seed in 0..RUNS + RUNS_WITH_SITES + RUNS_WITH_WAVES {
+    for seed in 0..RUNS + RUNS_WITH_SITES + RUNS_WITH_WAVES + RUNS_WITH_CHARGES {
         play(seed, &mut reached);
     }
     println!("{reached:?}");
@@ -1402,6 +1485,9 @@ fn random_orders_never_break_a_run() {
             && reached.trucks_broken > 0
             && reached.trucks_repaired > 0
             && reached.walls_struck > 0
+            && reached.charges_from_pad > 0
+            && reached.charges_fetched > 0
+            && reached.charges_used > 0
             && reached.waves_beaten > 0
             && reached.waves_left > 0
             && reached.downed_by_enemies > 0

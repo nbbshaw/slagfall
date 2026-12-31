@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::beacon::{BeaconEvent, BeaconOrder, BeaconView};
 use crate::buildings::{BuildingEvent, BuildingOrder, BuildingsView};
 use crate::chains::{ChainEvent, ChainOrder, ChainsView};
+use crate::charges::{ChargeEvent, ChargeOrder, ChargesView};
 use crate::falls::{FallNews, ShapeEvent};
 use crate::fetching::{FetchingEvent, FetchingOrder};
 use crate::machines::{MachineEvent, MachineOrder, SiteView};
@@ -90,6 +91,8 @@ pub enum Order {
     Roads(RoadOrder),
     #[serde(untagged)]
     Trucks(TruckOrder),
+    #[serde(untagged)]
+    Charges(ChargeOrder),
 }
 
 /// One thing that happened, for the game to show or play a sound for.
@@ -303,6 +306,8 @@ pub enum EventKind {
     #[serde(untagged)]
     Trucks(TruckEvent),
     #[serde(untagged)]
+    Charges(ChargeEvent),
+    #[serde(untagged)]
     Waves(WaveEvent),
     #[serde(untagged)]
     Shape(ShapeEvent),
@@ -348,6 +353,7 @@ pub enum FinishedReason {
     BroughtHome,
     BeltRemoved,
     NoWayThere,
+    ChargeTaken,
     /// The crew broke a site, or finished a visit to turn one.
     WorkDone,
     /// Something else broke the site, or turned it, before the crew was done.
@@ -428,6 +434,7 @@ pub enum RefusedReason {
     TruckTaken,
     TruckBroken,
     NotDriving,
+    HasCharge,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -459,6 +466,7 @@ pub enum TaskKind {
     RepairRoad,
     TakeTruck,
     RepairTruck,
+    FetchCharge,
 }
 
 /// How long this calm is, and why.
@@ -547,6 +555,9 @@ pub struct Snapshot {
     /// `None` while trucks are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub trucks: Option<TrucksView>,
+    /// `None` while charges are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub charges: Option<ChargesView>,
     /// `None` while waves are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub waves: Option<WavesView>,

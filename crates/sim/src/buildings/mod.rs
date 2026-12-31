@@ -389,10 +389,12 @@ impl Sim {
             metal,
         });
         // At once, so that no crew is ever on its way to a building that is gone.
-        self.end_repairs(
+        for task in [
             Task::RepairBuilding { building: id },
-            FinishedReason::BuildingRemoved,
-        );
+            Task::FetchCharge { building: Some(id) },
+        ] {
+            self.end_tasks(task, FinishedReason::BuildingRemoved);
+        }
         Ok(())
     }
 

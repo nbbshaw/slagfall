@@ -29,6 +29,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `fetching/` | Bringing home a crew that is down, and what that saves |
 | `upgrades/` | One improvement and then a choice of parts, for a crew or a shield. Rules that depend on a number a part can change ask here for it, such as `shield_radius(id)` |
 | `beacon/` | The slag beacon: calling slag to another place |
+| `charges/` | What crews take along to empty hot slag faster |
 | `walls/` | Walls of cold slag around the pad, off for now: raising them, what they stop and what they trap |
 | `waves/` | Waves of enemies that march on the pad: when they come, their way, and fighting them. Off for now |
 | `weather/` | Which falls have weather, and what it does. Off for now |

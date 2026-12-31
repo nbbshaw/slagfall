@@ -177,6 +177,11 @@ static func sound_for(event: Dictionary) -> String:
 			return "building_damaged" if event.health > 0 else "building_broken"
 		"building_damaged":
 			return "building_damaged" if event.health > 0 else "building_broken"
+		# Stand-ins, until charges have sounds of their own. They are off until then.
+		"charge_taken":
+			return "shield_ready"
+		"charge_used":
+			return "shield_held_small"
 		"site_found":
 			return "pile_found"
 		"site_damaged":

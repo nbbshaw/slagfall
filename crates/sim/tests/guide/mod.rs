@@ -34,6 +34,8 @@ pub struct Guide {
     pub roads: String,
     /// The same for trucks.
     pub trucks: String,
+    /// The same for charges.
+    pub charges: String,
     /// The same for waves, once an enemy is on its way.
     pub waves: String,
 }
@@ -152,6 +154,12 @@ pub fn guide() -> Guide {
                     && guide.trucks.is_empty()
                 {
                     guide.trucks = to_text(&trucks);
+                }
+                if let Some(charges) = sim.snapshot().charges
+                    && !charges.crews.is_empty()
+                    && guide.charges.is_empty()
+                {
+                    guide.charges = to_text(&charges);
                 }
             })
             .unwrap();

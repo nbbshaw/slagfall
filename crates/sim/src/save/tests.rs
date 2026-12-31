@@ -8,9 +8,9 @@ use crate::point::Point;
 use crate::random::Random;
 use crate::stages::{StageOrder, StageRules};
 use crate::{
-    BeaconOrder, BuildingOrder, ChainOrder, Command, FetchingOrder, MAP_SIZE, MachineOrder, Order,
-    Phase, Question, QuestionOrder, RECORDINGS, Replay, RoadOrder, Rules, Sim, TaskKind,
-    TruckOrder, UpgradeOrder, WallOrder,
+    BeaconOrder, BuildingOrder, ChainOrder, ChargeOrder, Command, FetchingOrder, MAP_SIZE,
+    MachineOrder, Order, Phase, Question, QuestionOrder, RECORDINGS, Replay, RoadOrder, Rules, Sim,
+    TaskKind, TruckOrder, UpgradeOrder, WallOrder,
 };
 
 const BUILD: &str = "test";
@@ -782,6 +782,38 @@ fn impossible_fetching_is_refused() {
     }
 }
 
+#[test]
+fn impossible_charges_are_refused() {
+    let fetches = |task| matches!(task, Task::FetchCharge { building: Some(_) });
+    let good = save_when(|sim| sim.crews.iter().any(|crew| fetches(crew.task)));
+    assert!(load(&with_header(&good.to_string(), BUILD)).is_ok());
+    let packs = |save: &mut Value, change: &dyn Fn(&mut Vec<Value>)| {
+        change(save["charges"]["state"]["crews"].as_array_mut().unwrap());
+    };
+    assert!(is_refused(&good, |save| packs(save, &|all| {
+        all.pop();
+    })));
+    for pile in [0, 9999] {
+        assert!(is_refused(&good, |save| packs(save, &|all| {
+            all[0]["opened"] = pile.into();
+        })));
+    }
+    // Before any crew fetches one, which would need the rules anyway.
+    let early = save_when(|sim| sim.rules.charges.is_some());
+    for part in ["rules", "state"] {
+        assert!(early["charges"][part].is_object());
+        assert!(is_refused(&early, |save| save["charges"][part] = Value::Null));
+    }
+    // On its way to the workshop, and yet it wants a charge from the pad.
+    assert!(is_refused(&good, |save| {
+        for crew in save["crews"]["state"].as_array_mut().unwrap() {
+            if !crew["task"]["FetchCharge"].is_null() {
+                crew["task"]["FetchCharge"]["building"] = Value::Null;
+            }
+        }
+    }));
+}
+
 /// What a save says of the audit must fit the moment it was made.
 #[test]
 fn a_question_that_does_not_fit_the_moment_is_refused() {
@@ -1027,7 +1059,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             bend_x: None,
             bend_y: None,
         };
-        let order = match random.below(31) {
+        let order = match random.below(32) {
             0 => Order::MoveCrew { crew, x, y },
             1 => Order::ShelterCrew { crew },
             2 => Order::TreatCrew { crew },
@@ -1077,6 +1109,10 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             26 => Order::Trucks(TruckOrder::TakeTruck { crew, truck }),
             27 => Order::Trucks(TruckOrder::LeaveTruck { crew }),
             28 => Order::Trucks(TruckOrder::RepairTruck { crew, truck }),
+            29 => Order::Charges(ChargeOrder::FetchCharge {
+                crew,
+                building: (random.below(2) == 0).then_some(building),
+            }),
             _ => Order::Gather { crew, pile },
         };
         let step = sim.step();
