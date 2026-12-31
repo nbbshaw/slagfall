@@ -1,7 +1,7 @@
 keys,?plural,en,_notes
 walls.wall,,"Walls
-up to {metal} metal","Button. Starts to choose a side of the pad for a wall made of slag. {metal} is the price of a whole wall."
-walls.choose_side,,Choose a side of the pad.,Shown after pressing Walls.
+up to {metal} metal","Button. Starts to choose a side of the outpost for a wall made of slag. {metal} is the price of a whole wall."
+walls.choose_side,,Choose a side of the outpost.,Shown after pressing Walls.
 walls.crumble,,Each calm takes {health} health off every wall.,Shown after pressing Walls.
 walls.choose_crew,,Choose the crew that should raise it.,Shown after choosing a side while no crew is chosen.
 walls.raise,,Raise,Button. Sends a crew to raise the wall on the chosen side.
@@ -9,14 +9,14 @@ walls.raise_anyway,,Go on,"Button, at most about ten letters. Takes the place of
 walls.press_twice,,"Press once to choose this side, and again to send a crew.",In the list of the map.
 walls.again_to_go_on,,Choose the wall again to go on.,A message. Follows the warning that a stronger wall traps slag.
 walls.goes_on,,"The wall grows past its limit, as you chose.",A message. The player was warned that a stronger wall traps slag.
-walls.side.east,,East,A side of the pad. Begins a sentence about its wall.
-walls.side.south_east,,South-east,A side of the pad. Begins a sentence about its wall.
-walls.side.south,,South,A side of the pad. Begins a sentence about its wall.
-walls.side.south_west,,South-west,A side of the pad. Begins a sentence about its wall.
-walls.side.west,,West,A side of the pad. Begins a sentence about its wall.
-walls.side.north_west,,North-west,A side of the pad. Begins a sentence about its wall.
-walls.side.north,,North,A side of the pad. Begins a sentence about its wall.
-walls.side.north_east,,North-east,A side of the pad. Begins a sentence about its wall.
+walls.side.east,,East,A side of the outpost. Begins a sentence about its wall.
+walls.side.south_east,,South-east,A side of the outpost. Begins a sentence about its wall.
+walls.side.south,,South,A side of the outpost. Begins a sentence about its wall.
+walls.side.south_west,,South-west,A side of the outpost. Begins a sentence about its wall.
+walls.side.west,,West,A side of the outpost. Begins a sentence about its wall.
+walls.side.north_west,,North-west,A side of the outpost. Begins a sentence about its wall.
+walls.side.north,,North,A side of the outpost. Begins a sentence about its wall.
+walls.side.north_east,,North-east,A side of the outpost. Begins a sentence about its wall.
 walls.lean.east,,Most slag is forecast to the east.,A hint about the next fall. Some slag also comes down elsewhere.
 walls.lean.south_east,,Most slag is forecast to the south-east.,A hint about the next fall. Some slag also comes down elsewhere.
 walls.lean.south,,Most slag is forecast to the south.,A hint about the next fall. Some slag also comes down elsewhere.
@@ -43,5 +43,5 @@ walls.report.fell,walls.report.fell.many,{count} slag wall fell.,A line in the r
 screen.refused.no_such_side,,There is no wall on that side.,Why an order was refused.
 screen.crew.task.raise_wall,,Walling,"On a small button. The crew is raising a slag wall."
 screen.crew.finished.raised,,{crew} has finished the wall.,
-screen.crew.finished.would_trap,,"{crew} stopped: a stronger wall would trap slag with the one across the pad. Send them again to go on.",
+screen.crew.finished.would_trap,,"{crew} stopped: a stronger wall would trap slag with the one across the outpost. Send them again to go on.",
 accessibility.crew.raise_wall,,"Crew {number}, {crew}, is raising a slag wall. Health {health} of {max_health}.",{number} is the crew's number and {crew} its name.

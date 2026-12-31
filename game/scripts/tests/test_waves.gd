@@ -20,7 +20,7 @@ func test_a_wave_is_announced() -> void:
 	_check(route.visible and route.places.size() > 10, "its way is drawn")
 	_check(route.places[0].basis.z.normalized().is_equal_approx(Vector3.RIGHT), "and points to the pad")
 	_check(route.places[-1].origin.distance_to(Ground.to_world(8192, 8192)) > 10.0, "but never lies on it")
-	_check("west of the pad" in _feature().words_at("pad", Vector2i.ZERO), "the list says where from")
+	_check("west of the outpost" in _feature().words_at("pad", Vector2i.ZERO), "the list says where from")
 	_check("past here" in _feature().words_at("place", Vector2i(3000, 8300)), "and which ground it passes")
 	_check(_feature().words_at("place", Vector2i(3000, 12000)).is_empty(), "but nothing of the rest")
 	sim.state.waves.coming = _wave(1, "through_the_fall", 9, 9, true)
@@ -152,7 +152,7 @@ func test_the_report_says_what_they_did() -> void:
 	_enemies_run()
 	_event({"type": "phase_started", "phase": "warning", "fall": 3})
 	_event({"type": "enemy_reached_pad", "enemy": 1, "x": 7552, "y": 8192})
-	_check("at the pad" in _text("Notice"), "the first at the pad is told")
+	_check("at the outpost" in _text("Notice"), "the first at the pad is told")
 	for left: int in [99, 98]:
 		_event({"type": "enemy_hit_pad", "enemy": 1, "x": 7552, "y": 8192, "damage": 1, "health": left})
 	_event({"type": "enemy_hit_crew", "enemy": 1, "crew": 2, "x": 3100, "y": 8192, "damage": 5, "health": 0})
@@ -189,6 +189,22 @@ func test_small_screens_leave_out_a_wave_that_is_far() -> void:
 	tree.root.size = Vector2i(360, 640)
 	await _frames()
 	_check(not _control("WavesPanel").visible, "a small one shows no panel, also when it turns small while paused")
+	tree.root.size = Vector2i(1280, 720)
+	await _frames()
+
+
+## Danger stays in view, before what can wait.
+func test_wave_stays_beside_the_clock() -> void:
+	_enemies_run()
+	tree.root.size = Vector2i(640, 360)
+	hud.report.show_report("Fall 1: 2 losses", "The outpost lost 30 health to medium slag.\n".repeat(4), false)
+	hud.report.open(true)
+	for n in 12:
+		await tree.process_frame
+	var pinned := hud._top._pinned_words
+	_check(pinned.is_visible_in_tree() and hud.status.phase_text() in pinned.text and _text("WavesWords") in pinned.text,
+			"both show over a report on a phone on its side: " + pinned.text)
+	hud.report.hide()
 	tree.root.size = Vector2i(1280, 720)
 	await _frames()
 

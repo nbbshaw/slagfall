@@ -1,11 +1,11 @@
 keys,en,_notes
-tally.pad_damaged.none.1,Claim: landing pad. Cause: no shield covered it. 'Bad weather' is not an accepted answer.,"Fall report, last line. The landing pad was hit. Always give the real cause."
-tally.pad_damaged.none.2,Claim: landing pad. Cause: no shield in reach. The form asks if we saw it coming. We did.,"Fall report, last line. The landing pad was hit. Always give the real cause."
-tally.pad_damaged.broken.1,Claim: landing pad. Cause: the shield above it was already broken. There is a box for this.,"Fall report, last line. The landing pad was hit. Always give the real cause."
-tally.pad_damaged.broken.2,"Claim: landing pad. Cause: a broken shield, still in place. It was there for morale.","Fall report, last line. The landing pad was hit. Always give the real cause."
-tally.pad_damaged.setting_up.1,Claim: landing pad. Cause: the shield was {seconds} s from ready. The slag was on time.,"Fall report, last line. The landing pad was hit. Always give the real cause. {seconds} is a whole number."
-tally.pad_damaged.failed.1,Claim: landing pad. Cause: its shield broke first. I have given the shield its own form.,"Fall report, last line. The landing pad was hit. Always give the real cause."
-tally.pad_damaged.failed.2,"Claim: landing pad. Cause: one shield, too much slag. Both are listed as witnesses.","Fall report, last line. The landing pad was hit. Always give the real cause."
+tally.pad_damaged.none.1,Claim: outpost. Cause: no shield covered it. 'Bad weather' is not an accepted answer.,"Fall report, last line. The outpost was hit. Always give the real cause."
+tally.pad_damaged.none.2,Claim: outpost. Cause: no shield in reach. The form asks if we saw it coming. We did.,"Fall report, last line. The outpost was hit. Always give the real cause."
+tally.pad_damaged.broken.1,Claim: outpost. Cause: the shield above it was already broken. There is a box for this.,"Fall report, last line. The outpost was hit. Always give the real cause."
+tally.pad_damaged.broken.2,"Claim: outpost. Cause: a broken shield, still in place. It was there for morale.","Fall report, last line. The outpost was hit. Always give the real cause."
+tally.pad_damaged.setting_up.1,Claim: outpost. Cause: the shield was {seconds} s from ready. The slag was on time.,"Fall report, last line. The outpost was hit. Always give the real cause. {seconds} is a whole number."
+tally.pad_damaged.failed.1,Claim: outpost. Cause: its shield broke first. I have given the shield its own form.,"Fall report, last line. The outpost was hit. Always give the real cause."
+tally.pad_damaged.failed.2,"Claim: outpost. Cause: one shield, too much slag. Both are listed as witnesses.","Fall report, last line. The outpost was hit. Always give the real cause."
 tally.crew_hurt.none.1,"Claim: injuries, {crew}. Cause: no cover. Under 'place of work' I have written 'outside'.","Fall report, last line. A crew was hurt, not killed. {crew} is a call sign such as Flint."
 tally.crew_hurt.none.2,"Claim: injuries, {crew}. Cause: in the open during a fall. The form calls this a hobby.","Fall report, last line. A crew was hurt, not killed. {crew} is a call sign such as Flint."
 tally.crew_hurt.broken.1,"Claim: injuries, {crew}. Cause: standing under a broken shield. From below, they look the same.","Fall report, last line. A crew was hurt, not killed. {crew} is a call sign such as Flint."
@@ -20,13 +20,13 @@ tally.slag_cooled.most.3,"Claim: {amount} rare metal. Cause: it cooled where it 
 tally.slag_cooled.most.4,"Claim: {amount} rare metal. Cause: too much slag, too few hands. I have applied for more hands.","Fall report, last line. Most of the rare metal cooled uncollected. {amount} is a whole number."
 tally.nothing_lost.1,"Nothing to claim. I have filed the blank form anyway, to see how it feels.","Fall report, last line. The first fall with no losses, from the second fall on."
 tally.death.1,Claim: {name}. Cause:,"NOT A JOKE. The line stops after 'Cause:' on purpose, because Tally cannot fill it in. Nothing else is said in this report. Milestone 4."
-tally.run_ended.pad_lost.1,Claim: one landing pad. Everyone I could count is aboard. I have counted twice.,The run is lost and the crews are lifted to the ship.
+tally.run_ended.pad_lost.1,Claim: one outpost. Everyone I could count is aboard. I have counted twice.,The run is lost and the crews are lifted to the ship.
 tally.run_ended.survived.1,The last fall is over. I had a final claim ready. I am deleting it.,The run is won.
-tally.run_ended.not_secured.1,The landing pad still stands. The region is still not ours. I have left that form open.,The run is over. The pad stands but the region was never taken. The screen says why.
+tally.run_ended.not_secured.1,The outpost still stands. The region is still not ours. I have left that form open.,The run is over. The outpost stands but the region was never taken. The screen says why.
 tally.carrying_started.1,"The crane is needed elsewhere. From now on, metal counts only once a crew carries it home.","A basic rule changes in the third region: cut metal used to count at once. NOT A JOKE. Shown under the last report, in the calm before the rule starts."
-tally.run_opened.1,"Three crews, one landing pad, one kettle. All present, Governor.","As a new game opens, before the first order. At most 70 letters."
+tally.run_opened.1,"Three crews, one outpost, one kettle. All present, Governor.","As a new game opens, before the first order. At most 70 letters."
 tally.first_report.none.1,That was the first one. Everyone is here. I counted.,"Top of the report after the player's first fall, above the facts. At most 70 letters. Nothing was damaged."
-tally.first_report.damage.1,That was the first one. We lost some paint. Everyone is here.,"Top of the report after the player's first fall, above the facts. At most 70 letters. The pad or a shield was damaged, but no crew was hurt."
+tally.first_report.damage.1,That was the first one. We lost some paint. Everyone is here.,"Top of the report after the player's first fall, above the facts. At most 70 letters. The outpost or a shield was damaged, but no crew was hurt."
 tally.first_report.crew_hurt.1,That was the first one. We have injuries. Everyone is alive.,"Top of the report after the player's first fall, above the facts. At most 70 letters. One or more crews were hurt. Not a joke."
 flint.ordered_move.1,"{crew}, moving.","Radio, the voice of Flint and every third crew after it. Blunt and steady. Short sentences. Keep it under 40 letters. {crew} is the crew's name."
 flint.ordered_move.2,Right.,"Radio, the voice of Flint and every third crew after it. Blunt and steady. Short sentences. Keep it under 40 letters."
@@ -80,7 +80,7 @@ tally.question_answered.audit.stake.1,"Signed. The auditor is watching. So am I,
 tally.question_answered.audit.neither.1,No wager. The form does not mind. I asked.,The player turned the bet down.
 tally.audit_passed.1,Audit passed. There is a certificate. I had the frame ready.,The bet is won.
 tally.audit_failed.crew_down.1,The audit is closed. {crew} matters more than the certificate.,The bet is lost because a crew went down. NOT A JOKE.
-tally.audit_failed.pad_hurt.1,Audit failed. Cause: the landing pad was hit. The certificate was only paper.,The bet is lost because the landing pad was hit.
+tally.audit_failed.pad_hurt.1,Audit failed. Cause: the outpost was hit. The certificate was only paper.,The bet is lost because the outpost was hit.
 tally.audit_failed.shield_failed.1,Audit failed. Cause: a shield gave out. It was protecting us at the time. I noted that.,The bet is lost because a shield failed.
 tally.audit_failed.nobody_outside.1,Audit failed. Cause: no crew was outside. That was sensible. There is no box for sensible.,The bet is lost because every crew was in the shelter.
 tally.audit_failed.run_ends_first.1,Audit failed. Cause: you called the last stand first. The auditor was still on page two.,The bet is lost because the player called the region's last stand while the audit was running.
