@@ -74,6 +74,7 @@ enum Watcher {
         from: Point,
         to: Point,
         since: u32,
+        until: u32,
     },
     Stopped {
         at: Point,
@@ -142,14 +143,17 @@ impl Watcher {
         matches!(self, Self::Flying { to, since, .. } if step > since && at != to)
     }
 
-    fn at(self, rules: &WatcherRules, step: u32) -> Point {
+    fn at(self, step: u32) -> Point {
         match self {
             Self::Watching { at } | Self::Stopped { at } => at,
-            Self::Flying { from, to, since } => {
-                let speed = i64::from(rules.speed_per_second);
-                let travelled =
-                    speed * i64::from(step.saturating_sub(since)) / i64::from(STEPS_PER_SECOND);
-                from.towards(to, travelled)
+            Self::Flying {
+                from,
+                to,
+                since,
+                until,
+            } => {
+                let flown = i64::from(step.clamp(since, until) - since);
+                from.towards(to, from.distance(to) * flown / i64::from(until - since))
             }
         }
     }
@@ -452,9 +456,11 @@ impl Sim {
         let rules = self.rules.hive.as_ref()?;
         let salvage = self.rules.phases.salvage_seconds;
         let left = salvage.checked_sub(rules.eats_after_seconds)?;
+        if self.clock.phase != Phase::Salvage || self.clock.outcome.is_some() {
+            return None;
+        }
         let step = self.clock.phase_ends - left * STEPS_PER_SECOND;
-        let waits = self.clock.phase == Phase::Salvage && self.clock.outcome.is_none();
-        (waits && self.clock.step <= step).then_some(step)
+        (self.clock.step <= step).then_some(step)
     }
 
     /// Which nest would eat which pile now. Each takes the nearest hot one, unless a crew is
@@ -630,7 +636,8 @@ impl Sim {
     }
 
     /// As the warning begins, the watcher decides when to fly home with what it has seen. It goes
-    /// late, so that a crew that waits for it there has little time left to find cover.
+    /// late, so that a crew that waits for it there has little time left to find cover. If home is
+    /// too far for its usual speed, it leaves at once and flies as fast as it must.
     pub(crate) fn watcher_leaves(&mut self) {
         let (step, fall_begins) = (self.clock.step, self.clock.phase_ends);
         let Some((hold, rules)) = self.hive_and_rules() else {
@@ -641,10 +648,12 @@ impl Sim {
             let flight = at.distance(home) as u32 * STEPS_PER_SECOND;
             let flight = flight.div_ceil(rules.speed_per_second);
             let ahead = rules.home_before_fall_seconds * STEPS_PER_SECOND;
+            let until = fall_begins.saturating_sub(ahead).max(step + 1);
             hold.watcher = Some(Watcher::Flying {
                 from: at,
                 to: home,
-                since: fall_begins.saturating_sub(ahead + flight).max(step),
+                since: until.saturating_sub(flight.max(1)).max(step),
+                until,
             });
         }
     }
@@ -658,7 +667,7 @@ impl Sim {
         let Some(watcher) = hold.watcher else {
             return;
         };
-        let at = watcher.at(&rules.watcher, step);
+        let at = watcher.at(step);
         if !watcher.is_on_its_way(at, step) {
             return;
         }
@@ -764,7 +773,7 @@ impl Sim {
         let pods = hold.pods.as_ref().filter(|pods| self.is_seen(pods.at));
         let step = self.clock.step;
         let watcher = hold.watcher.map(|watcher| {
-            let at = watcher.at(&rules.watcher, step);
+            let at = watcher.at(step);
             let state = match watcher {
                 _ if watcher.is_on_its_way(at, step) => WatcherState::FlyingHome,
                 Watcher::Flying { since, .. } if step > since => WatcherState::Home,
@@ -835,12 +844,18 @@ impl Sim {
             None => !has_home || matches!(phase, Phase::Fall | Phase::Salvage),
             Some(Watcher::Watching { at }) => has_home && phase == Phase::Calm && is_on_map(at),
             Some(Watcher::Stopped { at }) => has_home && phase == Phase::Warning && is_on_map(at),
-            Some(Watcher::Flying { from, to, since }) => {
+            Some(Watcher::Flying {
+                from,
+                to,
+                since,
+                until,
+            }) => {
                 has_home
                     && phase == Phase::Warning
                     && is_on_map(from)
                     && hold.nests.iter().any(|nest| nest.at == to)
-                    && since <= self.clock.phase_ends
+                    && since < until
+                    && until <= self.clock.phase_ends
             }
         };
         ensure(watcher_fits, "the watcher")?;

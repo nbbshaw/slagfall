@@ -1,8 +1,8 @@
 use super::weather::rules_with_fog;
 use super::*;
 use slagfall_sim::{
-    AuditFailure, AuditView, OpenQuestion, Question, QuestionEvent, QuestionOrder, QuestionsView,
-    StageEvent, StageOrder, StageRules, WeatherEvent,
+    AuditFailure, AuditView, HiveOrder, OpenQuestion, Question, QuestionEvent, QuestionOrder,
+    QuestionsView, StageEvent, StageOrder, StageRules, WeatherEvent,
 };
 
 /// The shipped numbers, switched on, at the pace of the other tests.
@@ -399,6 +399,37 @@ fn sheltering_as_the_last_fall_ends_still_fails_the_audit() {
     let failed = QuestionEvent::AuditFailed {
         reason: AuditFailure::NobodyOutside,
         crew: None,
+        shield: None,
+    };
+    assert_eq!(questions(run(&mut sim, 1)), [failed]);
+    assert_eq!(sim.snapshot().phase, Phase::Salvage);
+}
+
+/// Work at a nest comes after the audit has looked at the step.
+#[test]
+fn a_crew_that_the_hive_puts_down_as_the_last_fall_ends_fails_the_audit() {
+    let mut rules = harmless(rules_with_questions());
+    rules.hive = Some(super::hive::hive_rules());
+    let hive = rules.hive.as_mut().unwrap();
+    hive.crew_damage_per_second = 100;
+    hive.slag_damage_per_size = 0;
+    let mut sim = sim_at_audit(rules);
+    stake(&mut sim);
+    let nest = sim.snapshot().hive.unwrap().nests.remove(0);
+    give(&mut sim, move_crew(1, nest.x, nest.y));
+    let last_step = CYCLE * 4 + SALVAGE_AT;
+    let steps = last_step - 10 - sim.step();
+    assert_eq!(questions(run(&mut sim, steps)), []);
+    let order = HiveOrder::BreakNest {
+        crew: 1,
+        nest: nest.id,
+    };
+    give(&mut sim, Order::Hive(order));
+    assert_eq!(questions(run(&mut sim, 9)), []);
+    assert_eq!(health_of_crews(&sim)[0], 100);
+    let failed = QuestionEvent::AuditFailed {
+        reason: AuditFailure::CrewDown,
+        crew: Some(1),
         shield: None,
     };
     assert_eq!(questions(run(&mut sim, 1)), [failed]);

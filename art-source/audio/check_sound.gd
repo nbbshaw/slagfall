@@ -63,6 +63,8 @@ func _check_saves(sound: GameSound) -> void:
 	_check(sound.play_event(saved.merged({"crew": 2}, true)).is_empty(), "a second crew saved from the same slag is not")
 	_check(sound.play_event(saved.merged({"crew": 3, "reason": "shelter"}, true)) == "crew_saved_shelter", "shelter sounds different")
 	_check(sound.play_event(saved.merged({"zone": 4}, true)) == "shield_saved", "the next piece of slag is heard")
+	var hurt := {"step": 9, "type": "hive_hurt_crew", "crew": 1, "x": 1, "y": 1, "damage": 2, "health": 0}
+	_check(GameSound.sound_for(hurt) == "crew_down", "a crew that the hive puts down is heard")
 
 
 func _check_every_file_is_used(sound: GameSound) -> void:

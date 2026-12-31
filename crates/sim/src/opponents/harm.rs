@@ -74,6 +74,14 @@ mod tests {
     }
 
     #[test]
+    fn harm_never_runs_over() {
+        let mut harm = Harm::default();
+        harm.add(Tactic::Guns, u32::MAX);
+        harm.add(Tactic::Guns, 1);
+        assert_eq!(harm.shares(), Some([0, 100, 0, 0, 0]));
+    }
+
+    #[test]
     fn no_harm_has_no_shares() {
         assert_eq!(shares([0; 5]), None);
     }

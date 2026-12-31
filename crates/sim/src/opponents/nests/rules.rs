@@ -30,7 +30,7 @@ pub struct HiveRules {
     pub beacon_reach: i32,
     /// How long into the salvage the nests eat.
     pub eats_after_seconds: u32,
-    /// How much of a fall all nests eat together. It is always at least one slag.
+    /// How much of a fall all nests eat together. A piece of size 1 always fits.
     pub eats_percent: u32,
     pub watcher: WatcherRules,
     pub learning: LearningRules,
@@ -51,9 +51,9 @@ pub struct WatcherRules {
     /// How far from the pad it sits, in position units.
     pub nearest: i32,
     pub furthest: i32,
+    /// It flies faster if it would not be home in time.
     pub speed_per_second: u32,
-    /// It takes off so that it is home this long before the fall, or as soon as the warning begins
-    /// if it has further to go than that.
+    /// It takes off so that it is home this long before the fall, but not before the warning.
     pub home_before_fall_seconds: u32,
     /// A crew this near stops it as it flies home.
     pub stopped_within: i32,

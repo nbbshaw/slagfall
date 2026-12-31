@@ -95,7 +95,8 @@ impl Sim {
     /// are off.
     pub fn beacon_spot(&self, x: i32, y: i32) -> Option<BeaconSpot> {
         let metal = self.beacon_price()?;
-        let reach = self.beacon_reach(Point { x, y }, self.rules.beacon.as_ref()?);
+        let rules = self.rules.beacon.as_ref()?;
+        let reach = on_map(x, y).map_or(rules.reach, |at| self.beacon_reach(at, rules));
         let refused = if self.clock.outcome.is_some() {
             Some(RefusedReason::RunOver)
         } else {

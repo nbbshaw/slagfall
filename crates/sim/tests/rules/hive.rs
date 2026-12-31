@@ -18,7 +18,7 @@ const EAST: Place = (6, 13_440, 8576);
 const FIRST: Place = (7, 2432, 7296);
 
 /// The numbers here are fixed, so that tuning the shipped ones breaks no test.
-fn hive_rules() -> HiveRules {
+pub(super) fn hive_rules() -> HiveRules {
     HiveRules {
         small_nest: NestRules {
             health: 300,
@@ -145,13 +145,48 @@ fn the_shipped_game_has_no_hive() {
     }
 }
 
-#[test]
-fn the_shipped_file_is_good_when_switched_on() {
+/// The shipped numbers and pace, with the hive switched on.
+fn shipped_with_hive() -> Rules {
     let rules = Rules::from_files(|name| match name {
         "hive" => shipped::content(name).replace("\"on\": false", "\"on\": true"),
         _ => shipped::content(name),
     });
-    assert!(rules.unwrap().hive.is_some());
+    let rules = rules.unwrap();
+    assert!(rules.hive.is_some());
+    rules
+}
+
+#[test]
+fn with_the_shipped_numbers_the_watcher_is_home_before_every_fall() {
+    for seed in 1..=20 {
+        let mut rules = shipped_with_hive();
+        rules.pad.health = 10_000;
+        let ahead = 10
+            * rules
+                .hive
+                .as_ref()
+                .unwrap()
+                .watcher
+                .home_before_fall_seconds;
+        let generated = Region::generate(seed, RegionPos { x: 0, y: 0 });
+        for region in [Region::flat(), generated] {
+            let mut sim = Sim::new(seed, rules.clone(), region).unwrap();
+            for crew in 1..=3 {
+                give(&mut sim, Order::ShelterCrew { crew });
+            }
+            let mut falls = 0;
+            while falls < 3 {
+                let now = sim.snapshot();
+                assert_eq!(now.outcome, None, "seed {seed}");
+                if now.phase == Phase::Warning && now.step + ahead == now.phase_ends_at_step {
+                    let watcher = now.hive.unwrap().watcher.unwrap();
+                    assert_eq!(watcher.state, WatcherState::Home, "seed {seed}");
+                    falls += 1;
+                }
+                sim.advance();
+            }
+        }
+    }
 }
 
 #[test]
@@ -486,6 +521,74 @@ fn a_nest_eats_the_slag_that_hits_it_and_the_hive_learns_who_called_it() {
 
     go_on(&mut sim, 2, FALL_AT);
     assert_eq!(knows(&sim, Tactic::Lures).unwrap().last_share, 100);
+}
+
+#[test]
+fn only_a_standing_nest_that_was_found_helps_a_beacon() {
+    let mut rules = quick_rules();
+    rules.beacon = Some(easy_beacon());
+    rules.scouting = Some(short_sight());
+    rules.hive.as_mut().unwrap().first_nest.health = 3;
+    let mut sim = sim_with(SEED, rules);
+    let (_, x, y) = FIRST;
+    let reach = |sim: &Sim| sim.beacon_spot(x, y).unwrap().reach;
+    // A longer reach would give its place away.
+    assert_eq!(reach(&sim), 1500);
+    give(&mut sim, go_to(1, FIRST));
+    run(&mut sim, 200);
+    assert_eq!(reach(&sim), 3584);
+    give(&mut sim, break_nest(1, FIRST));
+    run(&mut sim, 20);
+    assert_eq!(nest(&sim, FIRST).health, 0);
+    assert_eq!(reach(&sim), 1500);
+}
+
+#[test]
+fn a_beacon_outside_the_map_is_refused_near_the_hive_too() {
+    let mut rules = rules_with_hive();
+    rules.beacon = Some(easy_beacon());
+    let sim = sim_with(SEED, rules);
+    for (x, y) in [(i32::MIN, 0), (0, i32::MAX), (-1, 0)] {
+        let spot = sim.beacon_spot(x, y).unwrap();
+        assert_eq!(spot.refused, Some(RefusedReason::OutsideMap));
+        assert_eq!(spot.reach, 1500);
+    }
+}
+
+#[test]
+fn an_edited_save_with_an_impossible_hive_does_not_open() {
+    let mut sim = sim_with(SEED, quick_rules());
+    give(&mut sim, break_nest(1, MIDDLE));
+    // Pods grow in the second calm, and the watcher flies in the warning after it.
+    for (step, edits) in [
+        (
+            CYCLE + 100,
+            &[
+                ("\"pods\":{\"at\"", "\"pods\":null,\"was\":{\"at\""),
+                ("\"health\":45}", "\"health\":46}"),
+                ("\"health\":45}", "\"health\":0}"),
+                ("\"last_shares\":[100,", "\"last_shares\":[99,"),
+                ("\"watcher\":{\"Watching\"", "\"watcher\":{\"Stopped\""),
+            ][..],
+        ),
+        (
+            CYCLE + WARNING_AT + 10,
+            &[
+                ("\"until\":4700", "\"until\":4801"),
+                ("\"until\":4700", "\"until\":0"),
+            ][..],
+        ),
+    ] {
+        let steps = step - sim.step();
+        run(&mut sim, steps);
+        let saved = sim.save("test", Land::Flat);
+        assert_eq!(Sim::load(&saved).unwrap().0, sim);
+        for (old, new) in edits {
+            assert_eq!(saved.matches(old).count(), 1, "{old} in {saved}");
+            let edited = saved.replace(old, new);
+            assert!(Sim::load(&edited).is_err(), "{new}");
+        }
+    }
 }
 
 #[test]

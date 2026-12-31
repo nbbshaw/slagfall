@@ -22,7 +22,7 @@ const SILENT: Array[String] = [
 	"site_worked",  # Comes every second. The crew's work is a loop in place_sound.gd.
 	"nest_worked",  # The same.
 	"hive_pods_worked",  # The same.
-	"hive_hurt_crew",  # Comes with those. The work stops by itself before the crew is down.
+	"hive_hurt_crew",  # Comes with those, and is heard only when it puts the crew down.
 	"question_lapsed",  # The same horn sounds at that moment.
 	"road_cut",  # The slag that made the cut is heard landing.
 ]
@@ -179,6 +179,8 @@ static func sound_for(event: Dictionary) -> String:
 			return "shield_ready"
 		"hive_learned", "hive_growing", "hive_hatched":
 			return "crew_awaits_treatment"
+		"hive_hurt_crew":
+			return "" if event.health > 0 else "crew_down"
 		"hive_saw_nothing":
 			return "slag_cooled"
 		"shield_took_blast":
