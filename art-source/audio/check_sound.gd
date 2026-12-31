@@ -14,6 +14,7 @@ func _initialize() -> void:
 	sound.clear()
 	_check_events(sound)
 	_check_saves(sound)
+	_check_gaps(sound)
 	_check_every_file_is_used(sound)
 	await _check_music(sound)
 	await _check_themes(sound)
@@ -63,6 +64,15 @@ func _check_saves(sound: GameSound) -> void:
 	_check(sound.play_event(saved.merged({"crew": 2}, true)).is_empty(), "a second crew saved from the same slag is not")
 	_check(sound.play_event(saved.merged({"crew": 3, "reason": "shelter"}, true)) == "crew_saved_shelter", "shelter sounds different")
 	_check(sound.play_event(saved.merged({"zone": 4}, true)) == "shield_saved", "the next piece of slag is heard")
+
+
+## Forty enemies hit the pad once a second each, a step apart.
+func _check_gaps(sound: GameSound) -> void:
+	_check(not sound._too_soon("enemy_hit_pad"), "the first blow is heard")
+	sound._last_played["enemy_hit_pad"] -= GameSound.SHORTEST_GAP
+	_check(sound._too_soon("enemy_hit_pad"), "one a step later is not")
+	sound._last_played["enemy_hit_pad"] -= GameSound.LONGER_GAPS.enemy_hit_pad
+	_check(not sound._too_soon("enemy_hit_pad"), "one a moment later is")
 
 
 func _check_every_file_is_used(sound: GameSound) -> void:

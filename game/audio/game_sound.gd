@@ -22,8 +22,8 @@ const SILENT: Array[String] = [
 	"person_hurt",  # It comes with "crew_hurt", which is heard, or with "fog_hurt_crew".
 	"fog_hurt_crew",  # Comes every second. A loop will cover it before weather is switched on.
 	"site_worked",  # Comes every second. The crew's work is a loop in place_sound.gd.
-	"enemy_appeared",  # The horn for the wave sounds once for all enemies.
-	"enemy_hurt",  # Comes every second. A loop will cover the fight before waves are switched on.
+	"enemy_appeared",  # The sound for the wave plays once for all enemies, and their march is a loop.
+	"enemy_hurt",  # Comes every second. The enemy strikes back as often, and that is heard.
 	"wave_left",  # The next wave starts, or the run ends, at that moment.
 	"question_lapsed",  # The same horn sounds at that moment.
 	"road_cut",  # The slag that made the cut is heard landing.
@@ -35,6 +35,7 @@ const IMPORTANT: Array[String] = [
 	"shield_held_small", "shield_held_medium", "shield_held_large", "shield_failed", "shield_saved",
 	"pad_damaged", "crew_hurt", "crew_down", "crew_saved_shelter", "crew_awaits_treatment",
 	"beacon_answered", "wall_held", "wall_fell", "building_damaged", "building_broken", "belt_cut", "fog_endangers_crew",
+	"wave_forecast", "wave_started", "enemy_reached_pad",
 ]
 ## The music dips under these. Slag landings are left out, or it would stay down for a whole fall.
 const DIPS_MUSIC: Array[String] = ["warning_started", "shield_failed", "pad_damaged", "crew_down"]
@@ -45,6 +46,8 @@ const SIZES: Array[String] = ["small", "medium", "large"]
 const PHASES: Array[String] = ["calm", "warning", "fall", "salvage"]
 ## The same sound does not start twice within this many milliseconds, which would only be louder.
 const SHORTEST_GAP := 50
+## Longer gaps for what each enemy of a wave does by itself. Forty of them would rattle.
+const LONGER_GAPS: Dictionary[String, int] = {"enemy_hit_pad": 250, "enemy_hit_crew": 250, "wall_struck": 250, "enemy_reached_pad": 2000}
 const VOICES := 20
 ## Players for sounds with no place on the map.
 const FLAT_VOICES := 4
@@ -181,23 +184,12 @@ static func sound_for(event: Dictionary) -> String:
 			return "building_damaged" if event.health > 0 else ""
 		"site_broken":
 			return "building_broken" if event.crew == null else "building_removed"
-		# Stand-ins, until waves have sounds of their own. They are off until then.
-		"wave_forecast":
-			return "salvage_started"
-		"wave_started":
-			return "warning_started"
-		"enemy_reached_pad":
-			return "crew_awaits_treatment"
-		"enemy_hit_pad":
-			return "metal_gathered"  # Every second for each enemy there, so nothing loud.
 		"enemy_hit_crew":
-			return "metal_gathered" if event.health > 0 else "crew_down"
-		"enemy_wrecked":
-			return "shield_held_small"
+			return "enemy_hit_crew" if event.health > 0 else "crew_down"
 		"wall_struck":
-			return "metal_gathered" if event.health > 0 else "wall_fell"  # The same, until the wall is down.
-		"wave_beaten", "waves_weakened":
-			return "calm_started"
+			return "wall_struck" if event.health > 0 else "wall_fell"
+		"waves_weakened":
+			return "wave_beaten"  # Good news of the same kind.
 		"shield_took_blast":
 			return "shield_saved" if event.health > 0 else "shield_failed"
 		"metal_gathered":
@@ -224,7 +216,8 @@ static func sound_for(event: Dictionary) -> String:
 		"question_asked", "question_answered", "audit_passed", "audit_failed", \
 		"road_laid", "road_repaired", "site_half_turned", "site_turned", "deposit_empty", \
 		"power_short", "power_back", "upgrade_fitted", \
-		"wall_raised", "wall_held", "wall_fell", "wall_crumbled":
+		"wall_raised", "wall_held", "wall_fell", "wall_crumbled", \
+		"wave_forecast", "wave_started", "wave_beaten", "enemy_reached_pad", "enemy_hit_pad", "enemy_wrecked":
 			return event.type
 	return ""
 
@@ -281,7 +274,8 @@ func _free_voice(important: bool) -> AudioStreamPlayer3D:
 
 func _too_soon(sound: String) -> bool:
 	var now := Time.get_ticks_msec()
-	if now - _last_played.get(sound, -SHORTEST_GAP) < SHORTEST_GAP:
+	var gap: int = LONGER_GAPS.get(sound, SHORTEST_GAP)
+	if now - _last_played.get(sound, -gap) < gap:
 		return true
 	_last_played[sound] = now
 	return false
