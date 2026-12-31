@@ -128,7 +128,7 @@ The first import of a fresh copy prints "Cannot open file" for each translation,
 
 ## Tests
 
-`run_tests.gd` runs every file named `test_*.gd` in its folder, each with a fresh game. For a new area, add a file that starts with `extends "screen_test.gd"`. Functions whose names start with `test_` are run from top to bottom. To run one area:
+`run_tests.gd` runs every file named `test_*.gd` in its folder, each with a fresh game. For a new area, add a file that starts with `extends "screen_test.gd"`. Functions whose names start with `test_` are run from top to bottom. A file also fails if the game leaves nodes behind that are in no tree and were never freed, because an exported game then crashes as it closes. To run one area:
 
 ```
 godot --headless --path game --script res://scripts/tests/run_tests.gd -- report
