@@ -27,6 +27,7 @@ use crate::scouting::ScoutingRules;
 use crate::settled::SettledRules;
 use crate::shields::ShieldRules;
 use crate::stages::StageRules;
+use crate::upgrades::UpgradeRules;
 use crate::walls::WallRules;
 use crate::weather::WeatherRules;
 
@@ -50,6 +51,8 @@ pub struct Rules {
     pub machines: Option<MachineRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub people: Option<PeopleRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub upgrades: Option<UpgradeRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fetching: Option<FetchingRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -77,7 +80,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 20] = [
+    pub const FILES: [&str; 21] = [
         "phases",
         "falls",
         "pad",
@@ -89,6 +92,7 @@ impl Rules {
         "buildings",
         "machines",
         "people",
+        "upgrades",
         "fetching",
         "beacon",
         "walls",
@@ -116,6 +120,7 @@ impl Rules {
             buildings: from_file("buildings", &read)?,
             machines: from_file("machines", &read)?,
             people: from_file("people", &read)?,
+            upgrades: from_file("upgrades", &read)?,
             fetching: from_file("fetching", &read)?,
             beacon: from_file("beacon", &read)?,
             walls: from_file("walls", &read)?,
@@ -157,6 +162,10 @@ impl Rules {
             (
                 "people",
                 self.people.as_ref().map_or(Ok(()), PeopleRules::check),
+            ),
+            (
+                "upgrades",
+                self.upgrades.as_ref().map_or(Ok(()), UpgradeRules::check),
             ),
             (
                 "fetching",

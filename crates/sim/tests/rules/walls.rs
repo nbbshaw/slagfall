@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use slagfall_sim::{BeaconOrder, BeaconRules, Land, PowerRules, WallsView};
+use slagfall_sim::{BeaconOrder, BeaconRules, Changes, Land, PowerRules, WallsView};
 
 use super::*;
 
@@ -766,4 +766,95 @@ fn a_trapped_blast_hits_a_machine_site_at_its_real_size() {
         }
     }
     assert!(hits > 0);
+}
+
+/// Going on is allowed for one calm or salvage, also for a crew that is not done by then.
+#[test]
+fn a_crew_that_goes_on_stops_again_in_the_next_calm() {
+    let mut rules = walled();
+    rules.crews.speed_per_second = MAP_SIZE;
+    rules.falls.near_pad_percent = 0;
+    rules.falls.blast_radius_per_size = 0;
+    let numbers = rules.walls.as_mut().unwrap();
+    numbers.crumbles = 1;
+    let mut sim = with_metal(rules);
+    give(&mut sim, raise(1, 4));
+    run(&mut sim, 230);
+    let salvage = SALVAGE_AT - sim.step();
+    run(&mut sim, salvage);
+    give(&mut sim, raise(2, 0));
+    run(&mut sim, 100);
+    // Too late to finish before calm.
+    let nearly_calm = CYCLE - 2 - sim.step();
+    run(&mut sim, nearly_calm);
+    give(&mut sim, raise(2, 0));
+    run(&mut sim, 200);
+    let now = walls(&sim);
+    assert_eq!(now.sides[0].health, now.most_without_trap);
+    assert_eq!(now.sides[0].traps_with, None);
+}
+
+/// Of two shields, one has a part that makes a hit cost less. The trapped size counts, both for
+/// which of them takes the hit and for what it loses.
+#[test]
+fn a_trapped_hit_costs_a_shield_with_a_part_less() {
+    let (mut hits, mut differ) = (0, 0);
+    for seed in 0..12 {
+        let mut rules = super::upgrades::free_upgrades(walled());
+        rules.pad.health = 10_000;
+        rules.crews.health = 10_000;
+        rules.crews.speed_per_second = MAP_SIZE;
+        rules.falls.near_pad_percent = 100;
+        rules.shields.health = 10_000;
+        rules.shields.radius = MAP_SIZE;
+        rules.shields.damage_per_size = 100;
+        let shield = rules.shields.start[0].clone();
+        rules.shields.start = vec![shield.clone(), shield];
+        let parts = &mut rules.upgrades.as_mut().unwrap().parts;
+        let part = parts.iter_mut().find(|part| part.name == "tuned_dome");
+        let Changes::Shield { damage_percent, .. } = &mut part.unwrap().changes else {
+            panic!("it is a part for shields");
+        };
+        *damage_percent = 50;
+        let numbers = rules.walls.as_mut().unwrap();
+        (numbers.distance, numbers.health_per_metal) = (MAP_SIZE / 4, 60);
+        let mut sim = sim_with(seed, rules);
+        for (crew, pile) in [(1, 1), (2, 2), (3, 3)] {
+            give(&mut sim, Order::Gather { crew, pile });
+        }
+        run(&mut sim, 500);
+        for side in [0, 0, 4, 4] {
+            give(&mut sim, raise(1, side));
+            run(&mut sim, 30);
+        }
+        super::upgrades::fit(&mut sim, "tuned_dome", 2);
+        let left = SALVAGE_AT - sim.step();
+        let mut trapped = BTreeMap::new();
+        let mut health = [10_000; 2];
+        for kind in kinds(run(&mut sim, left)) {
+            match kind {
+                EventKind::Walls(WallEvent::BlastTrapped {
+                    zone, hits_as_size, ..
+                }) => _ = trapped.insert(zone, hits_as_size),
+                EventKind::ShieldHeld {
+                    shield,
+                    zone,
+                    size,
+                    damage,
+                    ..
+                } => {
+                    let after = |size: u32| [health[0] - 100 * size, health[1] - 50 * size];
+                    let hit = trapped[&zone];
+                    let best = |left: [u32; 2]| if left[1] > left[0] { 2 } else { 1 };
+                    assert_eq!(shield, best(after(hit)));
+                    assert_eq!(damage, hit * if shield == 2 { 50 } else { 100 });
+                    hits += 1;
+                    differ += u32::from(best(after(hit)) != best(after(size)));
+                    health[shield as usize - 1] -= damage;
+                }
+                _ => {}
+            }
+        }
+    }
+    assert!(hits > 0 && differ > 0, "{hits} hits, {differ} differ");
 }

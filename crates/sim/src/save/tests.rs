@@ -9,7 +9,8 @@ use crate::random::Random;
 use crate::stages::{StageOrder, StageRules};
 use crate::{
     BeaconOrder, BuildingOrder, ChainOrder, Command, FetchingOrder, MAP_SIZE, MachineOrder, Order,
-    Phase, Question, QuestionOrder, RECORDINGS, Replay, RoadOrder, Rules, Sim, TaskKind, WallOrder,
+    Phase, Question, QuestionOrder, RECORDINGS, Replay, RoadOrder, Rules, Sim, TaskKind,
+    UpgradeOrder, WallOrder,
 };
 
 const BUILD: &str = "test";
@@ -167,6 +168,37 @@ fn a_clock_that_cannot_be_is_refused() {
     }
     assert!(!refused(&body(&sim)));
     assert!(refused(&hard(&sim)), "a calm that began before the run");
+}
+
+#[test]
+fn a_part_belongs_to_one_crew_or_shield_that_exists() {
+    let mut saved = None;
+    for replay in recordings() {
+        replay
+            .watch(|sim, _| {
+                let fitted = sim.snapshot().upgrades.map_or(0, |all| all.fitted.len());
+                if saved.is_none() && fitted == 2 {
+                    saved = Some(body(sim));
+                }
+            })
+            .unwrap();
+    }
+    let saved = saved.expect("a recording fits two parts");
+    let with = |edit: fn(&mut Value)| {
+        let mut save = saved.clone();
+        edit(&mut save["upgrades"]["state"]["fitted"]);
+        load(&with_header(&save.to_string(), BUILD))
+    };
+    assert!(with(|_| {}).is_ok());
+    let edits: [fn(&mut Value); 3] = [
+        |fitted| fitted[0]["id"] = 99.into(),
+        |fitted| fitted[1]["id"] = 99.into(),
+        |fitted| fitted[1] = fitted[0].clone(),
+    ];
+    for edit in edits {
+        let why = with(edit).err();
+        assert!(matches!(why, Some(LoadError::Damaged(_))), "{why:?}");
+    }
 }
 
 #[test]
@@ -823,6 +855,15 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
         let question = Question::Audit;
         let answer = "stake".to_owned();
         let building = 1 + random.below(5);
+        let upgrade = [
+            "tuned_dome",
+            "wide_dome",
+            "braced_dome",
+            "padded_suit",
+            "runner_frame",
+            "plated_suit",
+        ][random.below(6) as usize]
+            .to_owned();
         let site = 1 + random.below(12);
         let kinds = [
             "shed",
@@ -840,7 +881,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             bend_x: None,
             bend_y: None,
         };
-        let order = match random.below(25) {
+        let order = match random.below(27) {
             0 => Order::MoveCrew { crew, x, y },
             1 => Order::ShelterCrew { crew },
             2 => Order::TreatCrew { crew },
@@ -880,8 +921,9 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             15 => Order::Beacon(BeaconOrder::PlaceBeacon { x, y }),
             19 => Order::Machines(MachineOrder::BreakSite { crew, site }),
             20 => Order::Machines(MachineOrder::TurnSite { crew, site }),
-            21 => Order::Stages(StageOrder::CallProvingFall),
-            22 => Order::Walls(WallOrder::RaiseWall {
+            21 | 22 => Order::Upgrades(UpgradeOrder::FitUpgrade { upgrade, id: crew }),
+            23 => Order::Stages(StageOrder::CallProvingFall),
+            24 => Order::Walls(WallOrder::RaiseWall {
                 crew,
                 side: random.below(9),
             }),

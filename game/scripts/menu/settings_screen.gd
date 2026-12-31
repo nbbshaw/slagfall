@@ -7,6 +7,7 @@ extends OverlayScreen
 ## Its script has a static `apply_saved(tree)`, which main.gd calls when the game starts.
 const SECTIONS: Dictionary[String, String] = {
 	"menu.settings.sound": "res://scenes/menu/sound_section.tscn",
+	"screen.setting.crews": "res://scenes/region/crew_section.tscn",
 	"accessibility.setting.title": "res://scenes/accessibility/accessibility_section.tscn",
 }
 const HINTS := "res://scenes/hints/hint_section.tscn"

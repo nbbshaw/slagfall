@@ -270,7 +270,8 @@ impl Sim {
 
     pub(crate) fn move_crews(&mut self) {
         for index in 0..self.crews.len() {
-            let speed = self.walking_speed(self.crews[index].task);
+            let Crew { id, task, .. } = self.crews[index];
+            let speed = self.walking_speed(id, task);
             let crew = &mut self.crews[index];
             if crew.arrived_on_step.is_none() {
                 let travelled = crew.travelled(speed, self.clock.step);
@@ -585,10 +586,9 @@ impl Sim {
                 }
                 Err(why) => why,
             };
+            let damage = zone.size * self.crew_damage_per_size(id);
             let crew = &mut self.crews[index];
-            let damage = rest
-                .of(zone.size * self.rules.crews.damage_per_size)
-                .min(crew.health);
+            let damage = rest.of(damage).min(crew.health);
             crew.health -= damage;
             let task = crew.task;
             let down = crew.health == 0;
@@ -618,8 +618,8 @@ impl Sim {
             if self.ways.is_none() || crew.arrived_on_step.is_some() {
                 return Vec::new();
             }
-            let (_, line) =
-                crew.along_route(crew.travelled(self.walking_speed(crew.task), self.clock.step));
+            let speed = self.walking_speed(crew.id, crew.task);
+            let (_, line) = crew.along_route(crew.travelled(speed, self.clock.step));
             let ahead = crew.route[line..].iter();
             ahead
                 .map(|line| line.end)

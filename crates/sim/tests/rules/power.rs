@@ -1,6 +1,7 @@
 use slagfall_sim::{BeaconOrder, BeaconRules, GeneratorKind, PowerEvent, PowerRules, PowerView};
 
 use super::buildings::{place, with_buildings};
+use super::upgrades::{fit, free_upgrades};
 use super::*;
 
 /// Outside the pad.
@@ -132,11 +133,29 @@ fn every_shield_loses_twice_as_much_while_power_is_short() {
     assert_eq!(lost(2, true), (30, 30));
 }
 
+/// A part keeps its share, and what the snapshot says of it is what the slag then costs.
+#[test]
+fn a_part_helps_while_power_is_short_too() {
+    for (shields, usual) in [(1, 17), (2, 34)] {
+        let mut rules = free_upgrades(power_rules(rules_with_small_slag(1), shields));
+        rules.shields.radius = MAP_SIZE;
+        rules.shields.health = 1000;
+        let mut sim = sim_with(1, rules);
+        fit(&mut sim, "tuned_dome", 1);
+        fit(&mut sim, "braced_dome", 1);
+        let parts = sim.snapshot().upgrades.unwrap().parts;
+        let part = parts.iter().find(|part| part.upgrade == "braced_dome");
+        assert_eq!(part.unwrap().damage_per_size, usual);
+        run(&mut sim, SALVAGE_AT);
+        assert_eq!(sim.snapshot().shields[0].health, 1000 - usual);
+    }
+}
+
 /// The preview counts the power that a broken shield leaves for the others.
 #[test]
 fn the_beacon_knows_that_power_is_short() {
-    let hurts_pad = |shields: usize, blast: u32| {
-        let mut rules = power_rules(rules_with_small_slag(1), shields);
+    let hurts_pad = |shields: usize, blast: u32, part: Option<&str>| {
+        let mut rules = free_upgrades(power_rules(rules_with_small_slag(1), shields));
         rules.beacon = Some(BeaconRules {
             metal_cost: 1,
             reach: MAP_SIZE,
@@ -147,6 +166,9 @@ fn the_beacon_knows_that_power_is_short() {
         rules.shields.health = 50;
         rules.pad.health = 10_000;
         let mut sim = rich(rules);
+        for part in part.iter().flat_map(|part| ["tuned_dome", part]) {
+            fit(&mut sim, part, 1);
+        }
         let steps = WARNING_AT - sim.step();
         run(&mut sim, steps);
         let spot = sim.beacon_spot(SPOT, SPOT).unwrap();
@@ -160,19 +182,25 @@ fn the_beacon_knows_that_power_is_short() {
         let hurt = events
             .iter()
             .any(|event| matches!(event.kind, EventKind::PadDamaged { .. }));
-        assert_eq!(spot.call.would_hurt_pad, hurt, "{shields}, {blast}");
+        assert_eq!(
+            spot.call.would_hurt_pad, hurt,
+            "{shields}, {blast}, {part:?}"
+        );
         hurt
     };
-    assert!(!hurts_pad(1, 10), "it holds");
+    assert!(!hurts_pad(1, 10, None), "it holds");
     assert!(
-        !hurts_pad(2, 35),
+        !hurts_pad(2, 35, None),
         "one breaks, and the other has enough power"
     );
-    assert!(hurts_pad(2, 50), "neither holds");
+    assert!(hurts_pad(2, 50, None), "neither holds");
     assert!(
-        !hurts_pad(3, 35),
+        !hurts_pad(3, 35, None),
         "two break, and the third has enough power"
     );
+    // Plain shields lose 70 while power is short, and one with a brace 34.
+    assert!(hurts_pad(2, 50, Some("wide_dome")), "52 is too much");
+    assert!(!hurts_pad(2, 50, Some("braced_dome")), "the brace holds");
 }
 
 #[test]

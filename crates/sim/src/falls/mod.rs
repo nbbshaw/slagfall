@@ -182,8 +182,8 @@ impl Sim {
         // A shield that would be left with nothing breaks and lets the slag through.
         let mut toll = Toll::of(size);
         let hits_as_size = self.size_with_echo(zone);
-        if let Some(index) = self.shield_over(zone.lands_at) {
-            let damage = self.strained(hits_as_size * self.rules.shields.damage_per_size);
+        if let Some(index) = self.shield_to_hit(zone.lands_at, hits_as_size) {
+            let damage = self.shield_hit_damage(self.shields[index].id, hits_as_size);
             let shield = &mut self.shields[index];
             let (number, at) = (shield.id, shield.at);
             if shield.health > damage {

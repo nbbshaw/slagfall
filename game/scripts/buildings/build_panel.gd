@@ -10,6 +10,8 @@ signal remove_pressed
 
 ## The width of the words beside two buttons, so that all three share a line on a phone.
 const NARROW := 112.0
+## The same on a phone held sideways, which has more width than height to spare.
+const WIDE := 300.0
 ## The least width of a button that chooses a kind.
 const KIND_WIDTH := 88.0
 
@@ -58,12 +60,13 @@ func show_place(words: String, allowed: bool) -> void:
 	_appear()
 
 
-## Shows what can be done with a building. `asks` changes Remove into its question.
-func show_building(building: Dictionary, words: String, asks: bool) -> void:
+## Shows what can be done with a building. `asks` changes Remove into its question, and
+## `belts` is the metal that comes back for the belts that go with it.
+func show_building(building: Dictionary, words: String, asks: bool, belts := 0) -> void:
 	_show_only([_words_panel, _repair, _remove])
-	_say(words, NARROW)
+	_say(words, WIDE if get_viewport_rect().size.y < StatusPanel.LOW_SCREEN else NARROW)
 	_repair.disabled = building.health >= building.max_health
-	var question := tr("buildings.remove_for").format({"metal": building.refund}) if building.has("refund") \
+	var question := tr("buildings.remove_for").format({"metal": building.refund + belts}) if building.has("refund") \
 			else tr("buildings.remove_sure")
 	# With room for the question from the start, the second press is where the first was.
 	_remove.custom_minimum_size.x = ceilf(TextSize.button_width(_remove, question))

@@ -4,6 +4,7 @@ use slagfall_sim::{
     BeaconCall, BeaconEvent, BeaconOrder, BeaconRules, Land, Snapshot, StandingBeacon, ZoneView,
 };
 
+use super::upgrades::{fit, free_upgrades};
 use super::*;
 
 const COST: u32 = 40;
@@ -33,7 +34,16 @@ fn squared((x, y): (i32, i32), (to_x, to_y): (i32, i32)) -> i64 {
 
 /// In the warning of the first fall, with enough metal for a beacon and no shield at the pad.
 fn warned(seed: u64, rules: Rules) -> Sim {
+    warned_with(seed, rules, None)
+}
+
+/// The same, with a second step fitted to the shield, for nothing.
+fn warned_with(seed: u64, rules: Rules, part: Option<&str>) -> Sim {
     let mut sim = sim_with(seed, rules);
+    if let Some(part) = part {
+        fit(&mut sim, "tuned_dome", 1);
+        fit(&mut sim, part, 1);
+    }
     for crew in sim.snapshot().crews {
         let far = |pile: &slagfall_sim::PileView| squared((pile.x, pile.y), (crew.x, crew.y));
         let pile = sim.snapshot().piles.into_iter().min_by_key(far).unwrap().id;
@@ -240,41 +250,80 @@ fn the_preview_gives_nothing_away() {
 #[test]
 fn it_warns_when_the_slag_would_get_through_to_the_pad() {
     let mut seen = BTreeSet::new();
-    for blast_damage in [None, Some(15), Some(40)] {
-        for size in 1..=3 {
-            let mut rules = rules_with_beacon();
-            rules.falls.first_zones = 1;
-            rules.falls.first_slag = size;
-            rules.falls.surprise_percent = 0;
-            rules.beacon.as_mut().unwrap().reach = MAP_SIZE;
-            rules.shields.blast_damage_per_size = blast_damage;
-            let ready = warned(1, rules);
-            let pad = ready.snapshot().pad;
-            // On the pad, at the edge of a shield there, beyond it, and out of reach.
-            for beacon in [0, 900, 1200, 2000, 5000] {
-                for shield in [None, Some(0), Some(700), Some(-700)] {
-                    let mut sim = ready.clone();
-                    if let Some(offset) = shield {
-                        let (x, y) = (pad.x + offset, pad.y);
-                        give(&mut sim, Order::MoveShield { shield: 1, x, y });
+    let mut by_part: BTreeMap<_, Vec<bool>> = BTreeMap::new();
+    for part in [None, Some("wide_dome"), Some("braced_dome")] {
+        for blast_damage in [None, Some(15), Some(40)] {
+            for size in 1..=3 {
+                let mut rules = free_upgrades(rules_with_beacon());
+                rules.falls.first_zones = 1;
+                rules.falls.first_slag = size;
+                rules.falls.surprise_percent = 0;
+                rules.beacon.as_mut().unwrap().reach = MAP_SIZE;
+                // Less than size 3 takes from a plain shield, and more than from a braced one.
+                rules.shields.health = 80;
+                rules.shields.blast_damage_per_size = blast_damage;
+                let ready = warned_with(1, rules, part);
+                let pad = ready.snapshot().pad;
+                // On the pad, at the edge of a shield there, beyond it, and out of reach.
+                for beacon in [0, 900, 1200, 2000, 5000] {
+                    for shield in [None, Some(0), Some(700), Some(-700)] {
+                        let what = format!("{part:?} {blast_damage:?} {size} {beacon} {shield:?}");
+                        let mut sim = ready.clone();
+                        if let Some(offset) = shield {
+                            let (x, y) = (pad.x + offset, pad.y);
+                            give(&mut sim, Order::MoveShield { shield: 1, x, y });
+                        }
+                        let spot = sim.beacon_spot(pad.x + beacon, pad.y).unwrap();
+                        let warned = spot.call.would_hurt_pad;
+                        give(&mut sim, place((pad.x + beacon, pad.y)));
+                        let events = kinds(run(&mut sim, SALVAGE_AT - WARNING_AT));
+                        let hurt = events
+                            .iter()
+                            .any(|event| matches!(event, EventKind::PadDamaged { .. }));
+                        assert_eq!(warned, hurt, "{what}");
+                        seen.insert((shield.is_some(), hurt));
+                        by_part.entry(part).or_default().push(hurt);
                     }
-                    let warned = sim
-                        .beacon_spot(pad.x + beacon, pad.y)
-                        .unwrap()
-                        .call
-                        .would_hurt_pad;
-                    give(&mut sim, place((pad.x + beacon, pad.y)));
-                    let events = kinds(run(&mut sim, SALVAGE_AT - WARNING_AT));
-                    let hurt = events
-                        .iter()
-                        .any(|event| matches!(event, EventKind::PadDamaged { .. }));
-                    assert_eq!(warned, hurt, "{blast_damage:?} {size} {beacon} {shield:?}");
-                    seen.insert((shield.is_some(), hurt));
                 }
             }
         }
     }
     assert_eq!(seen.len(), 4, "{seen:?}");
+    let answers: BTreeSet<_> = by_part.values().collect();
+    assert_eq!(answers.len(), 3, "each part must matter somewhere");
+}
+
+/// Both shields have the same health, but only the one with the brace holds.
+#[test]
+fn it_counts_on_the_shield_that_has_the_most_left() {
+    let mut rules = free_upgrades(rules_with_beacon());
+    rules.falls.first_zones = 1;
+    rules.falls.first_slag = 1;
+    rules.falls.surprise_percent = 0;
+    let beacon = rules.beacon.as_mut().unwrap();
+    (beacon.reach, beacon.metal_cost) = (MAP_SIZE, 1);
+    rules.crews.speed_per_second = MAP_SIZE;
+    rules.shields.start.truncate(1);
+    rules.shields.start.push(rules.shields.start[0].clone());
+    rules.shields.health = rules.shields.damage_per_size;
+    rules.shields.blast_damage_per_size = Some(rules.shields.damage_per_size);
+    let pad = sim_with(1, rules.clone()).snapshot().pad;
+    let hurts_pad = |braced: bool| {
+        let mut sim = sim_with(1, rules.clone());
+        for part in ["tuned_dome", "braced_dome"].iter().filter(|_| braced) {
+            fit(&mut sim, part, 2);
+        }
+        give(&mut sim, Order::Gather { crew: 1, pile: 1 });
+        run(&mut sim, WARNING_AT);
+        let spot = sim.beacon_spot(pad.x, pad.y).unwrap();
+        give(&mut sim, place((pad.x, pad.y)));
+        let events = kinds(run(&mut sim, SALVAGE_AT - WARNING_AT));
+        let hurt = |event: &EventKind| matches!(event, EventKind::PadDamaged { .. });
+        assert_eq!(spot.call.would_hurt_pad, events.iter().any(hurt));
+        spot.call.would_hurt_pad
+    };
+    assert!(hurts_pad(false));
+    assert!(!hurts_pad(true));
 }
 
 #[test]

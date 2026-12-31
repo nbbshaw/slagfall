@@ -5,7 +5,7 @@ const SIZES: Array[Vector2i] = [Vector2i(360, 640), Vector2i(640, 360), Vector2i
 ## A free place, and one that is taken, in the simulation's units.
 const FREE := Vector2i(11136, 7040)
 const TAKEN := Vector2i(12288, 9472)
-const LONG_REASON := "The ground there is too steep or molten."
+const LONG_REASON := "Nobody has seen that ground yet. Send a crew there first."
 
 
 ## Has two kinds, and refuses tiles near TAKEN.
@@ -26,7 +26,7 @@ class BuildSim:
 				var tile_x := roundi(x / 256.0 - one.width / 2.0)
 				var tile_y := roundi(y / 256.0 - one.depth / 2.0)
 				var middle := Vector2(tile_x + one.width / 2.0, tile_y + one.depth / 2.0) * 256.0
-				var refused: Variant = "bad_ground" if middle.distance_to(TAKEN) < 600 else null
+				var refused: Variant = "not_seen" if middle.distance_to(TAKEN) < 600 else null
 				return {"x": int(middle.x), "y": int(middle.y), "tile_x": tile_x, "tile_y": tile_y,
 						"width": one.width, "depth": one.depth, "refused": refused}
 		return {}
@@ -296,7 +296,7 @@ func test_every_kind_has_a_name() -> void:
 		var key := "buildings.kind." + name
 		_check(tr(key) != key, "%s has a name in buildings.csv" % name)
 	for key: String in ["screen.crew.task.repair_building", "accessibility.crew.repair_building",
-			"screen.crew.finished.building_removed", "screen.refused.tile_taken", "screen.refused.bad_ground",
+			"screen.crew.finished.building_removed", "screen.refused.tile_taken",
 			"screen.refused.molten_slag", "screen.refused.too_steep",
 			"screen.refused.no_such_kind", "screen.refused.no_such_building"]:
 		_check(tr(key) != key, key + " has words")

@@ -442,11 +442,23 @@ impl Sim {
         (size, between.map_or(Rest::WHOLE, |(.., rest)| rest))
     }
 
+    /// A calm or a salvage begins. The walls may have changed since a crew stopped at one, so
+    /// each has to stop and be told again, also one that is at work.
+    pub(crate) fn ask_again_before_a_trap(&mut self) {
+        if let Some(walls) = &mut self.walls {
+            walls.stopped = [false; SIDES];
+        }
+        for crew in &mut self.crews {
+            if let Task::RaiseWall { may_trap, .. } = &mut crew.task {
+                *may_trap = false;
+            }
+        }
+    }
+
     pub(crate) fn crumble_walls(&mut self) {
         let (Some(rules), Some(walls)) = (&self.rules.walls, &mut self.walls) else {
             return;
         };
-        walls.stopped = [false; SIDES];
         let mut crumbled = Vec::new();
         for (side, health) in walls.health.iter_mut().enumerate() {
             let damage = rules.crumbles.min(*health);
@@ -510,11 +522,10 @@ impl Sim {
         }
     }
 
-    /// The fall is over, and may have changed the walls since a crew stopped at one.
-    pub(crate) fn forget_what_was_told(&mut self) {
+    /// The fall it was about is over.
+    pub(crate) fn forget_side(&mut self) {
         if let Some(walls) = &mut self.walls {
             walls.leans_to = None;
-            walls.stopped = [false; SIDES];
         }
     }
 
