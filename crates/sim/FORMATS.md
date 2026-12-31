@@ -196,6 +196,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 {"step":384,"type":"road_cut","zone":1,"x":7386,"y":8066,"size":3,"tiles":[2010,2011,2076,2077]}
 {"step":462,"type":"road_repaired","crew":3,"x":7296,"y":8320,"tile":2076,"metal":1}
 {"step":200,"type":"wave_started","fall":2,"timing":"in_calm","kind":"marcher","count":3,"x":128,"y":5248,"sets_off_at_step":210}
+{"step":97,"type":"waves_weakened"}
 {"step":200,"type":"wave_forecast","fall":3,"last_stand":true,"timing":"through_the_fall","kind":"marcher","count":6,"x":16256,"y":7040}
 {"step":210,"type":"enemy_appeared","enemy":1,"kind":"marcher","x":128,"y":5248}
 {"step":263,"type":"enemy_reached_pad","enemy":1,"x":5071,"y":9250}
@@ -283,7 +284,8 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | `power_short` | There is power for `supply` shields, and `needed` use it. It comes when that becomes too little, and again as a warning begins if it still is. |
 | `power_back` | There is enough power again. |
 | `audit_passed` | The last fall of the audit ended, and the prize waits. |
-| `wave_forecast` | The coming `fall` brings a wave of `count` enemies, and `last_stand` is true if it is the last. It comes as the calm of the fall before begins. With region stages it comes again if the last stand turns out to be another fall than was known, and then replaces what was said of the same `fall`. The same goes for a wave that shrinks because the factory ended, even if the player never found it. `x` and `y` are where they will come from. `timing` is `in_calm`, for the calm before that fall, or `through_the_fall`. A wave that comes with the second fall has no such event, so look in the first snapshot. |
+| `wave_forecast` | The coming `fall` brings a wave of `count` enemies, and `last_stand` is true if it is the last. It comes as the calm of the fall before begins. With region stages it comes again if the last stand turns out to be another fall than was known, and then replaces what was said of the same `fall`. The same goes for a wave that shrinks because the factory ended. `x` and `y` are where they will come from. `timing` is `in_calm`, for the calm before that fall, or `through_the_fall`. A wave that comes with the second fall has no such event, so look in the first snapshot. |
+| `waves_weakened` | Slag ended the factory before the player found it, so waves are half as large from now on. It follows the new `wave_forecast` of each wave that was announced, and says nothing of where the factory was. When the player knows the factory, `site_broken` or the turning of it tells them instead. |
 | `wave_started` | As the calm of a wave begins, or the warning if it marches through the fall. Its first enemy appears on `sets_off_at_step`. |
 | `enemy_appeared` | Where `route` begins, at the edge of the map or at the factory. The only `kind` so far is `marcher`, an old machine. |
 | `enemy_reached_pad` | An enemy is at the edge of the pad and stops there. Several can stand in the same place, so draw them side by side. |

@@ -30,6 +30,16 @@ func test_a_wave_is_announced() -> void:
 	_check("Next fall: 6 machines" in _text("Notice"), "a message says it once")
 
 
+func test_it_says_why_fewer_come() -> void:
+	var sim := _wave_run()
+	sim.state.waves.coming = _wave(2, "in_calm", 2, 2)
+	_show(sim)
+	_event({"type": "wave_forecast", "fall": 2, "timing": "in_calm", "kind": "marcher", "count": 2, "x": 128, "y": 8192})
+	_event({"type": "waves_weakened"})
+	_check("stopped working" in _text("Notice"), "the reason is the message that stays: " + _text("Notice"))
+	_check("stopped working" in _feature().report(false), "and it is in the report of the fall")
+
+
 func test_enemies_are_drawn() -> void:
 	var sim := _enemies_run()
 	var shapes := _feature()._shapes

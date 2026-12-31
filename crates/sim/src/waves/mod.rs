@@ -268,6 +268,13 @@ impl Sim {
                 self.forecast_wave(fall);
             }
         }
+        let some_to_come = (fall..=self.last_fall()).any(|fall| {
+            let plan = self.wave_in(fall);
+            plan.is_some_and(|plan| !plan.has_started(&self.clock))
+        });
+        if !found && some_to_come {
+            self.tell_of_wave(WaveEvent::WavesWeakened);
+        }
     }
 
     /// Also for a run that was just loaded.

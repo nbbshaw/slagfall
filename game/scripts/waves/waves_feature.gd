@@ -129,6 +129,10 @@ func show_event(event: Dictionary) -> void:
 		"wave_forecast":
 			if event.step != _started_at:
 				notice_wanted.emit(WaveWords.coming(event, false))
+		"waves_weakened":
+			# It comes after the new forecast, so this is the message that stays.
+			_report.append(tr("waves.weakened"))
+			notice_wanted.emit(tr("waves.weakened"))
 		"wave_started":
 			_told_of_pad = false
 			# As the warning begins, the message about slag matters more. The panel tells of the wave.

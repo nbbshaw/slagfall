@@ -940,6 +940,44 @@ fn a_call_shows_a_smaller_last_stand_once_the_factory_is_gone() {
     loads(&sim);
 }
 
+#[test]
+fn slag_on_a_hidden_factory_tells_why_fewer_come_but_not_where_it_was() {
+    let weakened = |events: &[Event]| {
+        told(events)
+            .filter(|(_, event)| **event == WaveEvent::WavesWeakened)
+            .count()
+    };
+    let mut rules = rules_with_factory();
+    rules.falls.first_slag = 12;
+    rules.crews.damage_per_size = 0;
+    let machines = rules.machines.as_mut().unwrap();
+    machines.hit_radius = 20_000;
+    machines.small_site.damage_per_size = 0;
+
+    // A factory the player knows says so itself.
+    let mut known = sim_with(1, rules.clone());
+    let events = until(&mut known, |now| now.fall == 2);
+    assert_eq!(factory(&known.snapshot()), Some(SiteState::Broken));
+    assert_eq!(weakened(&events), 0);
+
+    rules.scouting = scouting(3, 100);
+    let mut hidden = sim_with(1, rules.clone());
+    let events = until(&mut hidden, |now| now.fall == 2);
+    assert_eq!(factory(&hidden.snapshot()), None);
+    assert_eq!(weakened(&events), 1);
+    let machines = |event: &&Event| matches!(event.kind, EventKind::Machines(_));
+    assert_eq!(events.iter().filter(machines).count(), 0);
+    assert_eq!(waves(&hidden).coming.unwrap().count, 2);
+    loads(&hidden);
+
+    // With no wave left to come, there is nothing to tell.
+    rules.falls.count = 1;
+    let mut last = sim_with(1, rules);
+    let events = until(&mut last, |now| now.outcome.is_some());
+    assert_eq!(factory(&last.snapshot()), None);
+    assert_eq!(weakened(&events), 0);
+}
+
 /// The region becomes secure so late that only the coming fall is left to call.
 #[test]
 fn a_last_stand_that_is_sure_only_now_is_announced_anew() {
