@@ -292,7 +292,7 @@ impl Sim {
             let (id, empty) = (pile.id, pile.metal == 0);
             if empty {
                 self.salvage.piles.remove(slag);
-                self.forget_cracked(id);
+                self.weather_forgets(id);
             }
             (used, Some(id))
         } else {

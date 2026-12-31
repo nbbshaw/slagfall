@@ -181,6 +181,7 @@ impl Sim {
                 self.drop_question();
                 self.forecast_fall();
                 self.warn_of_short_power();
+                self.shelter_idle_crews();
             }
             Phase::Fall => {
                 self.clock.hard_fall = false;

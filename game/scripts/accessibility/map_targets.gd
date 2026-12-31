@@ -100,6 +100,8 @@ func _zone(zone: Dictionary, snapshot: Dictionary) -> String:
 	if FallForecast.is_certain(zone):
 		return tr("accessibility.zone.certain").format({"size": zone.likely_size,
 				"metres": roundi(zone.blast_radius / Ground.UNITS_PER_METRE)})
+	if FallForecast.is_unknown(zone):
+		return tr("weather.dust_storm.zone").format({"metres": roundi((zone.radius + zone.blast_radius) / Ground.UNITS_PER_METRE)})
 	if FallForecast.hides_a_huge_one(snapshot):
 		var blast: float = float(zone.blast_radius) / zone.likely_size * snapshot.next_fall.hidden_size
 		return tr("accessibility.zone.unsure").format({"metres": roundi((zone.radius + blast) / Ground.UNITS_PER_METRE)})
@@ -108,15 +110,19 @@ func _zone(zone: Dictionary, snapshot: Dictionary) -> String:
 
 
 func _pile(pile: Dictionary, snapshot: Dictionary, steps_per_second: int) -> String:
-	var cracked := " " + tr("weather.cold_snap.cracked") if pile.get("cracked", false) else ""
+	var weathered := ""
+	if pile.get("cracked", false):
+		weathered = " " + tr("weather.cold_snap.cracked")
+	elif pile.get("dusted", false):
+		weathered = " " + tr("weather.dust_storm.dusted")
 	if pile.rare_metal == 0:
-		return tr("accessibility.pile.plain").format({"metal": pile.metal}) + cracked
+		return tr("accessibility.pile.plain").format({"metal": pile.metal}) + weathered
 	var cools: bool = pile.cools_at_step != null and pile.rare_metal_after_cooling < pile.rare_metal
 	var words := {"metal": pile.metal, "rare": pile.rare_metal}
 	if cools:
 		words["rare_later"] = pile.rare_metal_after_cooling
 		words["seconds"] = seconds(pile.cools_at_step - snapshot.step, steps_per_second)
-	return tr("accessibility.pile.%s.%d" % ["cooling" if cools else "steady", clampi(pile.heat, 0, 3)]).format(words) + cracked
+	return tr("accessibility.pile.%s.%d" % ["cooling" if cools else "steady", clampi(pile.heat, 0, 3)]).format(words) + weathered
 
 
 ## Says when the forecast slag could do harm here. crates/sim/FORMATS.md says how far it reaches.
@@ -143,7 +149,8 @@ func _cover(snapshot: Dictionary, thing: Dictionary, size: int) -> String:
 	var health := _cover_health(snapshot, thing)
 	if damage >= health:
 		return tr("accessibility.danger.covered_but_weak").format({"health": health})
-	return tr("accessibility.danger.covered_at_a_cost").format({"damage": damage})
+	var is_worst: bool = snapshot.zones.any(FallForecast.is_unknown)
+	return tr("weather.dust_storm.covered" if is_worst else "accessibility.danger.covered_at_a_cost").format({"damage": damage})
 
 
 ## The health of the strongest working shield over this, which is the one that has to stop a

@@ -1,7 +1,7 @@
 use serde_json::Value;
 use slagfall_planet::Region;
 
-use super::{Land, LoadError, with_header};
+use super::{FORMAT, Land, LoadError};
 use crate::crews::Task;
 use crate::paths::centre_of;
 use crate::point::Point;
@@ -14,6 +14,36 @@ use crate::{
 };
 
 const BUILD: &str = "test";
+
+fn with_header(body: &str, build: &str) -> String {
+    super::with_header(FORMAT, body, build)
+}
+
+/// The version of each file of rules is the one that the save of a run gives its section.
+#[test]
+fn every_file_of_rules_has_the_version_of_its_section() {
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../game/data");
+    let rules = Rules::from_files(|name| {
+        let text = std::fs::read_to_string(format!("{folder}/{name}.json")).unwrap();
+        let mut file: Value = serde_json::from_str(&text).unwrap();
+        if let Some(on) = file.get_mut("on") {
+            *on = true.into();
+        }
+        if name == "crews" {
+            // Roads need it.
+            file["walk_around"] = true.into();
+        }
+        file.to_string()
+    });
+    let sim = Sim::new(1, rules.unwrap(), Region::flat()).unwrap();
+    let save = body(&sim);
+    for name in Rules::FILES {
+        // The one feature that is not called like its file.
+        let section = if name == "phases" { "clock" } else { name };
+        let version = &save[section]["version"];
+        assert_eq!(*version, Value::from(super::version_of(name)), "{name}");
+    }
+}
 
 fn load(text: &str) -> Result<Sim, LoadError> {
     Sim::load(text).map(|(sim, land)| {
@@ -720,7 +750,7 @@ fn a_question_that_does_not_fit_the_moment_is_refused() {
 }
 
 #[test]
-fn a_save_with_impossible_cracked_slag_is_refused() {
+fn a_save_with_impossible_cracked_or_dusted_slag_is_refused() {
     let recording = |wanted: &str| {
         let (_, text) = RECORDINGS.iter().find(|(name, _)| *name == wanted).unwrap();
         Replay::from_json(text).unwrap()
@@ -747,6 +777,21 @@ fn a_save_with_impossible_cracked_slag_is_refused() {
     assert!(!accepts(&save, &[1]), "pile 1 is no slag");
     assert!(!accepts(&save, &[1_000]), "there is no such pile");
 
+    let mut seen = None;
+    let watched = recording("dust_storm.json").watch(|sim, _| {
+        if let Some(&pile) = sim.weather.dusted_piles().first() {
+            seen.get_or_insert_with(|| (body(sim), pile));
+        }
+    });
+    watched.unwrap();
+    let (mut save, pile) = seen.unwrap();
+    assert!(
+        accepts(&save, &[]) && !accepts(&save, &[pile]),
+        "dust is no cold"
+    );
+    save["weather"]["state"]["dusted"] = [1].into();
+    assert!(!accepts(&save, &[]), "pile 1 is no slag");
+
     // In a run that only has fog, no slag can have cracked.
     let mut last = None;
     let watched = recording("weather.json").watch(|sim, _| {
@@ -757,6 +802,27 @@ fn a_save_with_impossible_cracked_slag_is_refused() {
     watched.unwrap();
     let (save, slag) = last.unwrap();
     assert!(accepts(&save, &[]) && !accepts(&save, &[slag]));
+}
+
+#[test]
+fn a_save_that_tells_a_size_in_a_dust_storm_is_refused() {
+    let (_, text) = RECORDINGS
+        .iter()
+        .find(|(name, _)| *name == "dust_storm.json")
+        .unwrap();
+    let mut seen = None;
+    let watched = Replay::from_json(text).unwrap().watch(|sim, _| {
+        if sim.hides_sizes(sim.clock.fall) && !sim.zones.is_empty() {
+            seen.get_or_insert_with(|| body(sim));
+        }
+    });
+    watched.unwrap();
+    let mut save = seen.unwrap();
+    let mut accepts = |size: u32| {
+        save["falls"]["state"][0]["likely_size"] = size.into();
+        load(&with_header(&save.to_string(), BUILD)).is_ok()
+    };
+    assert!(accepts(3) && !accepts(2) && !accepts(1));
 }
 
 #[test]
@@ -816,7 +882,7 @@ fn body(sim: &Sim) -> Value {
     serde_json::from_str(text.split_once('\n').unwrap().1).unwrap()
 }
 
-fn change_a_number(save: &mut Value, random: &mut Random) {
+pub(crate) fn change_a_number(save: &mut Value, random: &mut Random) {
     let mut numbers = Vec::new();
     find_numbers(save, &mut numbers);
     let pick = random.below(numbers.len() as u32) as usize;

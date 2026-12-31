@@ -650,6 +650,7 @@ fn everything_behind_a_wall_gets_only_what_is_left() {
         (numbers.health, numbers.health_per_metal) = (20, 20);
         (numbers.trapped_sizes, numbers.distance) = (0, 1280);
         let mut sim = with_metal(rules);
+        give(&mut sim, Order::SetShelterAlone { on: false });
         let pad = sim.snapshot().pad;
         let kind = "shed".into();
         let (x, y) = (pad.x + 1000, pad.y);
