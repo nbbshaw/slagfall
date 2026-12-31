@@ -1,0 +1,74 @@
+{
+  "file": "building_ready_1.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "model_licence": "Stability AI Community License",
+  "lead_in_removed_seconds": 0.018,
+  "layers": [
+    {
+      "take": "upgrade_fitted_1",
+      "seconds": [
+        1.7,
+        2.6
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": -3,
+      "speed": 0.7,
+      "filters": "",
+      "description": "TrackType: SFX, A massive steel engine part slides into its housing and locks. Heavy sliding steel, then two deep solid clunks, realistic sound effect, dry close recording, clean, high quality",
+      "seed": 2001,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "building_ready_5",
+      "seconds": [
+        0,
+        6.5
+      ],
+      "starts_at": 0.35,
+      "gain_db_from_equal_peaks": 0,
+      "speed": 0.8,
+      "filters": "",
+      "description": "TrackType: SFX, A big diesel engine cranks and starts with a deep rumble, then idles steadily, realistic movie sound effect, clean, high quality",
+      "seed": 42225,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 8
+      }
+    },
+    {
+      "take": "tractor_part_4",
+      "seconds": [
+        2,
+        6
+      ],
+      "starts_at": 1.6,
+      "gain_db_from_equal_peaks": -7,
+      "speed": 0.75,
+      "filters": "afade=t=in:d=0.6",
+      "description": "TrackType: SFX, An old diesel tractor idles steadily, slow deep chugging, realistic field recording, clean, high quality",
+      "seed": 43144,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 10
+      }
+    }
+  ]
+}

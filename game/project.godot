@@ -224,5 +224,6 @@ locale/translations=PackedStringArray("res://text/globe.en.translation", "res://
 
 [rendering]
 
+2d/batching/item_buffer_size=4096
 renderer/rendering_method="mobile"
 textures/vram_compression/import_etc2_astc=true

@@ -90,6 +90,26 @@ func test_restart_stays_in_place() -> void:
 	tree.root.size = Vector2i(1280, 720)
 
 
+## The numbers of the frame meter change twice a second. No button may move with them.
+func test_frame_meter_moves_nothing() -> void:
+	_new_paused_run()
+	(_control("More") as Button).button_pressed = true
+	var meter := _control("FrameMeter") as FrameMeter
+	meter.set_process(false)
+	for width: int in range(360, 1000, 40):
+		tree.root.size = Vector2i(width, 720)
+		var places: Array[Rect2] = []
+		for numbers: Vector2i in [Vector2i(1, 1), Vector2i(60, 17), Vector2i(144, 1500)]:
+			meter.text = meter.words(numbers.x, numbers.y)
+			for frame in 4:
+				await tree.process_frame
+			places.append(_control("Start").get_global_rect())
+		_check(places[0] == places[1] and places[1] == places[2], "Start stays in place %d wide: %s" % [width, places])
+	meter.set_process(true)
+	(_control("More") as Button).button_pressed = false
+	tree.root.size = Vector2i(1280, 720)
+
+
 func test_restart_asks_first() -> void:
 	_new_paused_run()
 	var runs := [0]
