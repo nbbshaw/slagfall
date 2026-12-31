@@ -933,3 +933,16 @@ fn a_loaded_run_has_the_same_ground_in_view() {
     assert_eq!(loaded.in_view(), sim.in_view());
     assert_eq!(loaded.snapshot().scouting, sim.snapshot().scouting);
 }
+
+#[test]
+fn a_loaded_run_has_the_same_ground_to_scout() {
+    let mut rules = hiding_rules();
+    rules.crews.walk_around = true;
+    rules.scouting.as_mut().unwrap().pad_sight = 25;
+    let land = Land::Generated;
+    let sim = Sim::new(1, rules, land.region(1)).unwrap();
+    let scouting = sim.snapshot().scouting.unwrap();
+    assert!(scouting.seen_percent > scouting.seen_tiles * 100 / 4096);
+    let (loaded, _) = Sim::load(&sim.save("test", land)).unwrap();
+    assert_eq!(loaded.snapshot().scouting, Some(scouting));
+}

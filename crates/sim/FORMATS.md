@@ -324,7 +324,8 @@ With scouting on, the snapshot also has `scouting`. While it is off, that field 
 
 | Field of `scouting` | What it holds |
 | --- | --- |
-| `seen_tiles`, `seen_percent` | How much of the ground has been seen |
+| `seen_tiles` | How many tiles have been seen |
+| `seen_percent` | The share that has been seen of the ground crews can walk to from the pad. Without `walk_around`, that is all of it |
 | `goal_percent` | The share that counts as scouted |
 | `fall_slag` | The sizes of all the slag in this `fall`, added up, known from the start of calm |
 | `hidden_zones` | How many zones have not come down yet and are not in `zones` |

@@ -12,6 +12,7 @@ pub use rules::{CrewSight, ScoutingRules};
 
 use crate::checksum::Fnv;
 use crate::falls::Zone;
+use crate::paths::PathMap;
 use crate::point::Point;
 use crate::save::ensure;
 use crate::shields::Shield;
@@ -53,6 +54,7 @@ pub enum ScoutingEvent {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct ScoutingView {
     pub seen_tiles: u32,
+    /// The share of the ground that crews can walk to from the pad.
     pub seen_percent: u32,
     pub goal_percent: u32,
     /// The sizes of all the slag in this fall, added up. Known from the start of calm.
@@ -118,8 +120,14 @@ impl Scouting {
         self.rows.iter().map(|row| row.count_ones()).sum()
     }
 
-    fn seen_percent(&self) -> u32 {
-        self.seen_tiles() * 100 / (SIZE * SIZE) as u32
+    /// How much has been seen of the ground that counts.
+    fn seen_percent(&self, to_scout: &[u64]) -> u32 {
+        let rows = self.rows.iter().zip(to_scout);
+        let seen: u32 = rows
+            .map(|(seen, counts)| (seen & counts).count_ones())
+            .sum();
+        let all: u32 = to_scout.iter().map(|row| row.count_ones()).sum();
+        seen * 100 / all.max(1)
     }
 
     /// Marks all the ground within sight, and returns the tiles that are new.
@@ -137,6 +145,15 @@ impl Scouting {
     fn see(&mut self, tile: Tile) {
         self.rows[tile.y as usize] |= 1 << tile.x;
     }
+}
+
+/// The ground that counts for the goal, as rows of bits: what a crew can walk to from the pad.
+/// The islands of a slag sea are out of reach, and would keep the player from ever being done.
+pub(crate) fn ground_to_scout(home: Option<&PathMap>) -> Vec<u64> {
+    let counts = |tile: usize| home.is_none_or(|home| home.distance_from(tile).is_some());
+    let bit = |tile: usize| u64::from(counts(tile)) << (tile % REGION_SIZE);
+    let row = |y: usize| (0..REGION_SIZE).map(|x| bit(y * REGION_SIZE + x)).sum();
+    (0..REGION_SIZE).map(row).collect()
 }
 
 impl Sim {
@@ -323,7 +340,7 @@ impl Sim {
         let hidden = self.zones.iter().filter(|zone| !self.is_shown(zone));
         Some(ScoutingView {
             seen_tiles: scouting.seen_tiles(),
-            seen_percent: scouting.seen_percent(),
+            seen_percent: scouting.seen_percent(&self.to_scout),
             goal_percent: rules.goal_percent,
             fall_slag: self.rules.falls.slag_in(self.clock.fall),
             hidden_zones: hidden.count() as u32,
@@ -336,7 +353,7 @@ impl Sim {
         let (Some(scouting), Some(rules)) = (&self.scouting, &self.rules.scouting) else {
             return true;
         };
-        scouting.seen_percent() >= rules.goal_percent
+        scouting.seen_percent(&self.to_scout) >= rules.goal_percent
     }
 
     pub(crate) fn check_saved_scouting(&self) -> Result<(), String> {

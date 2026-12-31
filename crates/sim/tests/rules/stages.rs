@@ -1,4 +1,4 @@
-use slagfall_planet::{Planet, PlanetSize, RegionKind};
+use slagfall_planet::{Planet, PlanetSize, RegionId, RegionKind};
 use slagfall_sim::{MachineSiteKind, ProvingReason, Stage, StageEvent, StageOrder, StageRules};
 
 use super::machines::{
@@ -230,6 +230,41 @@ fn a_slag_sea_has_nothing_to_clear() {
     });
     let mut sim = Sim::new(1, rules, land).unwrap();
     assert_eq!(started(&kinds(sim.advance())), [Stage::Secure]);
+}
+
+/// The other islands are out of reach on foot.
+#[test]
+fn only_ground_that_crews_can_reach_has_to_be_scouted() {
+    let (seed, at) = (
+        0,
+        RegionId {
+            face: 0,
+            x: 0,
+            y: 0,
+        },
+    );
+    let planet = Planet::new(seed, PlanetSize::Small);
+    assert_eq!(planet.kind(at), Some(RegionKind::SlagSea));
+    let land = planet.region(at).unwrap();
+    let mut rules = held_by_a_factory();
+    rules.scouting = Some(short_sight());
+    rules.crews.walk_around = true;
+    let mut sim = Sim::new(seed, rules, land.clone()).unwrap();
+    let in_reach = land.reachable_from(land.landing_site());
+    let in_reach = (0..64 * 64).filter(|&tile| in_reach[tile]);
+    let mut stages = Vec::new();
+    for tile in in_reach.step_by(10) {
+        assert_eq!(stage(&sim), Stage::Scout);
+        let middle = |tile: usize| tile as i32 * 256 + 128;
+        give(&mut sim, move_crew(1, middle(tile % 64), middle(tile / 64)));
+        stages = started(&kinds(run(&mut sim, 200)));
+        if !stages.is_empty() {
+            break;
+        }
+    }
+    assert_eq!(stages, [Stage::Secure]);
+    let seen = sim.seen().iter().filter(|&&seen| seen == 1).count();
+    assert!(seen < 4096 / 5);
 }
 
 fn held_by_a_factory() -> Rules {
