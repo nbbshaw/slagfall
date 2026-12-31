@@ -118,6 +118,10 @@ impl Scouting {
         self.rows.iter().map(|row| row.count_ones()).sum()
     }
 
+    fn seen_percent(&self) -> u32 {
+        self.seen_tiles() * 100 / (SIZE * SIZE) as u32
+    }
+
     /// Marks all the ground within sight, and returns the tiles that are new.
     fn look(&mut self, from: Tile, sight: u32) -> Vec<Tile> {
         let mut new = Vec::new();
@@ -317,10 +321,9 @@ impl Sim {
     pub(crate) fn scouting_view(&self) -> Option<ScoutingView> {
         let (scouting, rules) = (self.scouting.as_ref()?, self.rules.scouting.as_ref()?);
         let hidden = self.zones.iter().filter(|zone| !self.is_shown(zone));
-        let seen_tiles = scouting.seen_tiles();
         Some(ScoutingView {
-            seen_tiles,
-            seen_percent: seen_tiles * 100 / (SIZE * SIZE) as u32,
+            seen_tiles: scouting.seen_tiles(),
+            seen_percent: scouting.seen_percent(),
             goal_percent: rules.goal_percent,
             fall_slag: self.rules.falls.slag_in(self.clock.fall),
             hidden_zones: hidden.count() as u32,
@@ -330,8 +333,10 @@ impl Sim {
 
     /// Whether enough of the region has been seen.
     pub(crate) fn is_scouted(&self) -> bool {
-        self.scouting_view()
-            .is_none_or(|view| view.seen_percent >= view.goal_percent)
+        let (Some(scouting), Some(rules)) = (&self.scouting, &self.rules.scouting) else {
+            return true;
+        };
+        scouting.seen_percent() >= rules.goal_percent
     }
 
     pub(crate) fn check_saved_scouting(&self) -> Result<(), String> {

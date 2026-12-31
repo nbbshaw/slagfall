@@ -332,7 +332,7 @@ With scouting on, the snapshot also has `scouting`. While it is off, that field 
 
 The ground itself is in `seen()` on `SlagfallSim`, a `PackedByteArray` with 1 for each tile that has been seen, in the same order as the lists in `region()`. Read it again only when `seen_tiles` has changed.
 
-`in_view()` is the same kind of list, with 1 for each tile the player sees at this moment: seen ground near the pad, a crew that is not down, or a building that stands. The rest of the seen ground is known, but what moves there now is not. Read it again only when `view_number` has changed.
+`in_view()` is the same kind of list, with 1 for each tile the player sees at this moment: seen ground near the pad, a crew that is not down, or a building that stands, finished or not. Shields and turned machine sites do not count. Ground that is seen only because slag landed there is not in view either. The rest of the seen ground is known, but what moves there now is not. Read it again only when `view_number` has changed.
 
 With region stages on, the snapshot also has `stages`. While they are off, that field is left out.
 
