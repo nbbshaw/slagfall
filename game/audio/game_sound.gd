@@ -174,7 +174,12 @@ static func sound_for(event: Dictionary) -> String:
 		"proving_fall_called":
 			return "fall_started"
 		"run_ended":
-			return "pad_lost" if event.outcome == "pad_lost" else "run_survived"
+			match event.outcome:
+				"pad_lost":
+					return "pad_lost"
+				"not_secured":
+					return "audit_failed"  # The pad still stands, but the region was not taken.
+			return "run_survived"
 		"crew_ordered", "crew_finished", "crew_recovered", "crew_awaits_treatment", "shield_placed", \
 		"shield_ready", "shield_failed", "shield_repaired", "pad_repaired", "pad_damaged", "order_refused", \
 		"beacon_placed", "beacon_answered", "beacon_unanswered", "pile_found", \
