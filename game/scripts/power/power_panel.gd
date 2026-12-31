@@ -47,19 +47,34 @@ func fit_text() -> void:
 		label.custom_minimum_size.x = minf(WIDTH * TextSize.factor, SafeArea.room(self).x - taken)
 
 
-## `power` is the snapshot's part about it.
-func show_power(power: Dictionary) -> void:
-	visible = power.is_short
+## `power` is the snapshot's part about it. `one_more` is true while the player chooses a place
+## for another shield, which is the last moment to say that it will lack power.
+func show_power(power: Dictionary, one_more: bool) -> void:
+	var too_many := one_more and lacks_for_another(power)
+	visible = power.is_short or too_many
 	if visible:
 		_power = power
 		_say()
 
 
+## Without being short, it is only there to warn of one more shield.
 func _say() -> void:
 	var screen := get_viewport_rect().size
 	_text.visible = screen.x >= NARROW_SCREEN and screen.y >= StatusPanel.LOW_SCREEN
-	_title.text = tr("power.short" if _text.visible else "power.short_line").format(_power)
-	_text.text = effect(_power)
+	if _power.is_short:
+		_title.text = tr("power.short" if _text.visible else "power.short_line").format(_power)
+		_text.text = effect(_power)
+	else:
+		_title.text = tr("power.none_for_another")
+		_text.text = effect_of_another(_power)
+
+
+static func lacks_for_another(power: Dictionary) -> bool:
+	return not power.is_short and power.needed >= power.supply
+
+
+func effect_of_another(power: Dictionary) -> String:
+	return tr("power.effect_of_another").format({"times": times(power)})
 
 
 ## How much is missing, and what it does.
