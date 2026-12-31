@@ -69,6 +69,11 @@ func figure() -> Node3D:
 	return _model if _model != null else _figure
 
 
+## Which finished model is drawn. Empty for the usual one and for the plain shape.
+func look() -> String:
+	return _model.fitted if _model != null else ""
+
+
 static func is_sheltered(crew: Dictionary) -> bool:
 	return crew.task == "shelter" and crew.health > 0 and crew.x == crew.target_x and crew.y == crew.target_y
 
@@ -121,8 +126,10 @@ func stand_beside(radius: float, id: int) -> void:
 		people.position = aside
 
 
-## Shows an upgrade, or none if it is empty. The finished models have none yet.
+## Shows an upgrade, or none if it is empty.
 func fit(upgrade: String) -> void:
+	if _model != null:
+		_model.fit(upgrade)
 	for parts in _parts:
 		parts.fit(upgrade)
 

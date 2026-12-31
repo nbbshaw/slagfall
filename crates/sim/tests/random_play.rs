@@ -23,7 +23,7 @@ const RUNS: u64 = 48;
 /// More runs, with machine sites. They are apart so that they change nothing in the others.
 const RUNS_WITH_SITES: u64 = 16;
 /// The same for waves of enemies. Half of them also have sites.
-const RUNS_WITH_WAVES: u64 = 8;
+const RUNS_WITH_WAVES: u64 = 12;
 
 /// SplitMix64. The simulation keeps its own to itself.
 struct Random(u64);

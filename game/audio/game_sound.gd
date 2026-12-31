@@ -195,7 +195,7 @@ static func sound_for(event: Dictionary) -> String:
 			return "shield_held_small"
 		"wall_struck":
 			return "metal_gathered" if event.health > 0 else "wall_fell"  # The same, until the wall is down.
-		"wave_beaten":
+		"wave_beaten", "waves_weakened":
 			return "calm_started"
 		"shield_took_blast":
 			return "shield_saved" if event.health > 0 else "shield_failed"
