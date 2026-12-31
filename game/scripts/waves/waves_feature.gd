@@ -17,8 +17,10 @@ var _targets := MapTargets.new()
 var _started_at := -1
 ## Whether the player was told that this wave has reached the pad.
 var _told_of_pad := false
-## What the report says about the waves since the last one.
+## What the report says about the waves since the last one, and how many of these lines were
+## in a report already. A wave can also be beaten between two falls.
 var _report: Array[String] = []
+var _told_lines := 0
 
 
 func _ready() -> void:
@@ -37,6 +39,7 @@ func clear() -> void:
 	_started_at = -1
 	_told_of_pad = false
 	_report.clear()
+	_told_lines = 0
 	_shapes.clear()
 	_route_here.hide()
 	_route_coming.hide()
@@ -118,8 +121,11 @@ func words_at(kind: String, at: Vector2i) -> String:
 func show_event(event: Dictionary) -> void:
 	match event.type:
 		"phase_started":
-			if event.phase == "warning":
-				_report.clear()
+			if event.phase == "salvage":
+				_told_lines = _report.size()
+			elif event.phase == "warning":
+				_report = _report.slice(_told_lines)
+				_told_lines = 0
 		"wave_forecast":
 			if event.step != _started_at:
 				notice_wanted.emit(WaveWords.coming(event, false))

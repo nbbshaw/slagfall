@@ -146,6 +146,48 @@ func test_the_report_says_what_they_did() -> void:
 	_check("in this run" in _text("ReportText") and "never hurt" not in _text("ReportText"), "so does the last one")
 
 
+func test_a_wave_in_the_calm_is_in_the_next_report() -> void:
+	_enemies_run()
+	_event({"type": "phase_started", "phase": "warning", "fall": 2})
+	_event({"type": "phase_started", "phase": "salvage", "fall": 2})
+	_check("no losses" in _text("ReportTitle"), "nothing happened in fall 2")
+	_event({"type": "enemy_hit_pad", "enemy": 1, "x": 7552, "y": 8192, "damage": 7, "health": 93})
+	_event({"type": "phase_started", "phase": "calm", "fall": 3})
+	_event({"type": "enemy_hit_pad", "enemy": 1, "x": 7552, "y": 8192, "damage": 3, "health": 90})
+	_event({"type": "enemy_hit_crew", "enemy": 1, "crew": 2, "x": 3100, "y": 8192, "damage": 5, "health": 0})
+	_event({"type": "wave_beaten", "fall": 3, "count": 6, "wrecked_by_slag": 0})
+	_event({"type": "phase_started", "phase": "warning", "fall": 3})
+	_event({"type": "enemy_hit_pad", "enemy": 1, "x": 7552, "y": 8192, "damage": 1, "health": 89})
+	_event({"type": "phase_started", "phase": "salvage", "fall": 3})
+	_check("Fall 3: 2 losses" in _text("ReportTitle"), "they count for fall 3: " + _text("ReportTitle"))
+	var words := _text("ReportText")
+	_check("took 11 health" in words and "knocked out Ember" in words and "wave is beaten" in words,
+			"its report has the salvage, the calm and the fall: " + words)
+	_event({"type": "phase_started", "phase": "warning", "fall": 4})
+	_event({"type": "phase_started", "phase": "salvage", "fall": 4})
+	words = _text("ReportText")
+	_check("no losses" in _text("ReportTitle") and "wave is beaten" not in words, "and nothing is told twice: " + words)
+	_event({"type": "enemy_hit_crew", "enemy": 1, "crew": 2, "x": 3100, "y": 8192, "damage": 5, "health": 0})
+	_event({"type": "run_ended", "outcome": "survived", "fall": 4, "rare_metal": 0, "rare_metal_gathered": 0})
+	_check("knocked out Ember" in _text("ReportText"), "the end of the run tells what no fall's report did")
+
+
+func test_a_report_after_continuing_in_the_calm() -> void:
+	for phase: String in ["salvage", "calm", "warning"]:
+		var report := FallReport.new()
+		report.continue_run(3, phase, true)
+		if phase != "warning":
+			report.start_fall(4 if phase == "salvage" else 3)
+		_check("no losses" not in report.title(), "a wave may have come before the game was opened in the " + phase)
+		report.end_fall()
+		report.start_fall(5)
+		_check("no losses" in report.title(), "the next fall is whole")
+	var first := FallReport.new()
+	first.continue_run(1, "calm", true)
+	first.start_fall(1)
+	_check("no losses" in first.title(), "nothing comes before the first fall")
+
+
 func test_colours_for_the_colour_blind() -> void:
 	var sim := _enemies_run()
 	Palette.colour_blind_friendly = true
