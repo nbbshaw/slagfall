@@ -1,5 +1,5 @@
 {
-  "on": false,
+  "on": true,
   "outpost_powers": 2,
   "short_damage_percent": 200,
   "generators": [
