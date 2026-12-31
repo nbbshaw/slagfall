@@ -326,6 +326,18 @@ impl Sim {
         })
     }
 
+    /// Makes a building ready now if it would be by this step. Only for buildings that make
+    /// nothing, because `chains/` is not told.
+    pub(crate) fn finish_building(&mut self, id: u32, by: u32) {
+        let step = self.clock.step;
+        let mut placed = self.placed_mut().iter_mut();
+        if let Some(building) = placed.find(|other| other.id == id)
+            && (step..=by).contains(&building.ready_on_step)
+        {
+            building.ready_on_step = step;
+        }
+    }
+
     pub(crate) fn buildings_ready_now(&self) -> Vec<u32> {
         let placed = self.placed().iter();
         let ready = placed.filter(|other| other.ready_on_step == self.clock.step);
