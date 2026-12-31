@@ -28,6 +28,7 @@ use crate::settled::SettledRules;
 use crate::shields::ShieldRules;
 use crate::stages::StageRules;
 use crate::upgrades::UpgradeRules;
+use crate::walls::WallRules;
 use crate::weather::WeatherRules;
 
 /// Each field is the content file of the same name.
@@ -56,6 +57,8 @@ pub struct Rules {
     pub fetching: Option<FetchingRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beacon: Option<BeaconRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub walls: Option<WallRules>,
     /// Off if left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub weather: Option<WeatherRules>,
@@ -77,7 +80,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 20] = [
+    pub const FILES: [&str; 21] = [
         "phases",
         "falls",
         "pad",
@@ -92,6 +95,7 @@ impl Rules {
         "upgrades",
         "fetching",
         "beacon",
+        "walls",
         "weather",
         "chains",
         "questions",
@@ -119,6 +123,7 @@ impl Rules {
             upgrades: from_file("upgrades", &read)?,
             fetching: from_file("fetching", &read)?,
             beacon: from_file("beacon", &read)?,
+            walls: from_file("walls", &read)?,
             weather: from_file("weather", &read)?,
             chains: from_file("chains", &read)?,
             questions: from_file("questions", &read)?,
@@ -169,6 +174,10 @@ impl Rules {
             (
                 "beacon",
                 self.beacon.as_ref().map_or(Ok(()), BeaconRules::check),
+            ),
+            (
+                "walls",
+                self.walls.as_ref().map_or(Ok(()), WallRules::check),
             ),
             (
                 "weather",

@@ -41,6 +41,7 @@ mod shields;
 mod sim;
 mod stages;
 mod upgrades;
+mod walls;
 mod weather;
 
 pub use beacon::{
@@ -83,6 +84,7 @@ pub use upgrades::{
     Changes, FittedView, PartView, Upgrade, UpgradeEvent, UpgradeOrder, UpgradeRules,
     UpgradeTarget, UpgradesView,
 };
+pub use walls::{WallEvent, WallOrder, WallRules, WallView, WallsView};
 pub use weather::{
     ColdRules, FogRules, RegionWeather, WeatherEffect, WeatherEvent, WeatherKind, WeatherRules,
     WeatherView,

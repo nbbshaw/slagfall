@@ -180,9 +180,10 @@ impl Sim {
         let (id, size) = (zone.id, zone.size);
 
         // A shield that would be left with nothing breaks and lets the slag through.
-        let mut toll = Toll::default();
-        if let Some(index) = self.shield_to_hit(zone.lands_at, size) {
-            let damage = self.shield_hit_damage(self.shields[index].id, size);
+        let mut toll = Toll::of(size);
+        let hits_as_size = self.size_with_echo(zone);
+        if let Some(index) = self.shield_to_hit(zone.lands_at, hits_as_size) {
+            let damage = self.shield_hit_damage(self.shields[index].id, hits_as_size);
             let shield = &mut self.shields[index];
             let (number, at) = (shield.id, shield.at);
             if shield.health > damage {
@@ -237,12 +238,17 @@ impl Sim {
             EventKind::Scouting(ScoutingEvent::SlagLandedUnseen { zone: id })
         });
         self.cut_roads(zone);
-        self.hurt_crews(zone, &mut toll);
+        // A trapped blast is larger, but what the piece itself hits is not.
+        let blast = &Zone {
+            size: hits_as_size,
+            ..zone.clone()
+        };
+        self.hurt_crews(blast, &mut toll);
         // Before the pad, because losing it ends the run.
         self.damage_sites(zone);
-        self.damage_buildings(zone, &mut toll);
-        self.cut_belts(zone, &mut toll);
-        self.damage_pad(zone, &mut toll);
+        self.damage_buildings(blast, &mut toll);
+        self.cut_belts(blast, &mut toll);
+        self.damage_pad(blast, &mut toll);
     }
 
     pub(crate) fn forecast_fall(&mut self) {

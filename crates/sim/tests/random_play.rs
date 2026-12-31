@@ -9,12 +9,13 @@ use shipped::{content, shipped_rules};
 use slagfall_sim::{
     BeaconEvent, BeaconOrder, BeaconRules, BuildingEvent, BuildingKind, BuildingOrder,
     BuildingRules, ChainEvent, ChainOrder, ChainRules, ColdRules, Command, CrewSight, CrewView,
-    Event, EventKind, FetchingEvent, FetchingOrder, FetchingRules, FogRules, Land, MAP_SIZE,
-    MachineEvent, MachineOrder, MachineRules, Order, Outcome, PeopleRules, Phase, PowerEvent,
-    PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder, QuestionRules,
-    RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, Rules, ScoutingEvent,
-    ScoutingRules, Sim, SiteRules, SiteView, Snapshot, StageEvent, StageOrder, StageRules,
-    TaskKind, UpgradeEvent, UpgradeOrder, UpgradeRules, WeatherEvent, WeatherKind, WeatherRules,
+    Event, EventKind, FetchingEvent, FetchingOrder, FetchingRules, FinishedReason, FogRules, Land,
+    MAP_SIZE, MachineEvent, MachineOrder, MachineRules, Order, Outcome, PeopleRules, Phase,
+    PowerEvent, PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder,
+    QuestionRules, RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, Rules,
+    ScoutingEvent, ScoutingRules, Sim, SiteRules, SiteView, Snapshot, StageEvent, StageOrder,
+    StageRules, TaskKind, UpgradeEvent, UpgradeOrder, UpgradeRules, WallEvent, WallOrder,
+    WallRules, WallView, WeatherEvent, WeatherKind, WeatherRules,
 };
 
 const RUNS: u64 = 36;
@@ -187,8 +188,8 @@ impl Random {
             }
             _ if now.chains.is_some() && self.one_in(4) => {
                 Order::Chains(match self.between(0, 9) {
-                    0..=5 => self.belt(now, (x, y)),
-                    6..=8 => ChainOrder::RepairBelt {
+                    0..=4 => self.belt(now, (x, y)),
+                    5..=8 => ChainOrder::RepairBelt {
                         crew,
                         // Few belts are cut, so without this hardly any would be mended.
                         belt: cut_belt.unwrap_or_else(|| self.id(belts.into_iter())),
@@ -197,6 +198,10 @@ impl Random {
                         belt: self.id(belts.into_iter()),
                     },
                 })
+            }
+            _ if now.walls.is_some() && self.one_in(6) => {
+                let side = self.between(0, 8) as u32;
+                Order::Walls(WallOrder::RaiseWall { crew, side })
             }
             0 => Order::MoveCrew { crew, x, y },
             1 => Order::ShelterCrew { crew },
@@ -291,6 +296,11 @@ fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32
                 rare -= before.shield_rare_metal_cost;
             }
             EventKind::Beacon(BeaconEvent::BeaconPlaced { metal_paid, .. }) => metal -= metal_paid,
+            EventKind::Walls(WallEvent::WallRaised {
+                metal: used,
+                pile: None,
+                ..
+            }) => metal -= used,
             _ => {}
         }
     }
@@ -322,6 +332,13 @@ struct Reached {
     beacons_answered: u32,
     beacons_unanswered: u32,
     beacons_destroyed: u32,
+    walls_raised: u32,
+    walls_raised_from_slag: u32,
+    walls_held: u32,
+    walls_fallen: u32,
+    walls_crumbled: u32,
+    blasts_trapped: u32,
+    traps_avoided: u32,
     fogs: u32,
     downed_by_fog: u32,
     sites_broken_by_crews: u32,
@@ -398,6 +415,19 @@ fn easier(mut rules: Rules) -> Rules {
         metal_cost: 5,
         reach: 1500,
         hold: 5,
+    });
+    rules.walls = Some(WallRules {
+        health: 60,
+        distance: 768,
+        damage_per_size: 15,
+        metal_per_second: 3,
+        health_per_metal: 3,
+        health_per_slag_metal: 6,
+        slag_reach: 2560,
+        trapped_sizes: 2,
+        traps_from_health: 21,
+        crumbles: 20,
+        tells_side: true,
     });
     rules.questions = questions();
     rules.people = Some(PeopleRules {
@@ -485,6 +515,11 @@ fn with_chains(mut rules: Rules) -> Rules {
     rules
 }
 
+/// The eight sides, or none while walls are off.
+fn walls(now: &Snapshot) -> &[WallView] {
+    now.walls.as_ref().map_or(&[], |walls| &walls.sides)
+}
+
 /// The shipped power, with a generator so cheap that some get built.
 fn with_power(mut rules: Rules) -> Rules {
     let shipped = shipped::content("power").replace("\"on\": false,", "");
@@ -548,6 +583,26 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
     let prices = prices.map(|price| price.unwrap_or(after.treatment_cost));
     let cheapest = prices.min().unwrap();
     check_chains(before, after, events, seed);
+    for wall in walls(after) {
+        assert!(
+            wall.slag
+                .is_none_or(|slag| after.piles.iter().any(|pile| pile.id == slag)),
+            "seed {seed}, step {step}: a wall gives away slag nobody has found: {wall:?}"
+        );
+    }
+    for (was, is) in walls(before).iter().zip(walls(after)) {
+        let told = events.iter().any(|event| {
+            matches!(event.kind, EventKind::Walls(
+                WallEvent::WallRaised { side, .. }
+                | WallEvent::WallHeld { side, .. }
+                | WallEvent::WallFell { side, .. }
+                | WallEvent::WallCrumbled { side, .. }) if side == is.side)
+        });
+        assert!(
+            told || was.health == is.health,
+            "seed {seed}, step {step}: a wall changed without an event: {is:?}"
+        );
+    }
     check_power(before, after, events, seed);
     check_roads(before, after, events, seed);
     let all_down = after.crews.iter().all(|crew| crew.health == 0);
@@ -919,6 +974,19 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 BeaconEvent::BeaconUnanswered { .. } => reached.beacons_unanswered += 1,
                 BeaconEvent::BeaconDestroyed { .. } => reached.beacons_destroyed += 1,
             },
+            EventKind::Walls(ref event) => match event {
+                WallEvent::FallLeans { .. } => {}
+                WallEvent::WallRaised { pile: None, .. } => reached.walls_raised += 1,
+                WallEvent::WallRaised { .. } => reached.walls_raised_from_slag += 1,
+                WallEvent::WallHeld { .. } => reached.walls_held += 1,
+                WallEvent::WallFell { .. } => reached.walls_fallen += 1,
+                WallEvent::WallCrumbled { .. } => reached.walls_crumbled += 1,
+                WallEvent::BlastTrapped { .. } => reached.blasts_trapped += 1,
+            },
+            EventKind::CrewFinished {
+                reason: FinishedReason::WouldTrap,
+                ..
+            } => reached.traps_avoided += 1,
             EventKind::Weather(WeatherEvent::WeatherStarted { .. }) => reached.fogs += 1,
             EventKind::Weather(WeatherEvent::FogHurtCrew { health: 0, .. }) => {
                 reached.downed_by_fog += 1;
@@ -1094,6 +1162,13 @@ fn random_orders_never_break_a_run() {
             && reached.beacons_answered > 0
             && reached.beacons_unanswered > 0
             && reached.beacons_destroyed > 0
+            && reached.walls_raised > 0
+            && reached.walls_raised_from_slag > 0
+            && reached.walls_held > 0
+            && reached.walls_fallen > 0
+            && reached.walls_crumbled > 0
+            && reached.blasts_trapped > 0
+            && reached.traps_avoided > 0
             && reached.fogs > 0
             && reached.downed_by_fog > 0
             && reached.sites_broken_by_crews > 0
