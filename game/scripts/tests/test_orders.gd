@@ -54,6 +54,39 @@ func test_crew_orders() -> void:
 	_check("no longer chosen" in _text("Notice"), "and says so")
 
 
+## A badge stands well away from its crew, often over metal that another crew could be sent to.
+func test_badges_of_crews() -> void:
+	var sim := _new_paused_run()
+	sim.state.piles[0].merge({"x": 11000, "y": 11000}, true)
+	_sim.advanced.emit(sim.steps)
+	view.draw(0.0)
+	await tree.process_frame
+	var badge: MapLabel = view._crews[3].number
+	# Moves the crew so that its badge lies right over the metal.
+	var off := _on_screen(11000, 11000) - badge._rect_on_screen(_camera).get_center()
+	var to := Ground.to_units(_camera.ground_at(_camera.unproject_position(view.crew_body(3).global_position) + off))
+	sim.state.crews[2].merge({"x": to.x, "y": to.y, "target_x": to.x, "target_y": to.y}, true)
+	_sim.advanced.emit(sim.steps)
+	view.draw(0.0)
+	await tree.process_frame
+	var middle := badge._rect_on_screen(_camera).get_center()
+	_check(middle.distance_to(_on_screen(11000, 11000)) < 20.0, "the badge is over the metal")
+	sim.command = {}
+	await _tap(_centre("Crew2"))
+	await _tap(middle)
+	_check(orders.chosen_crew() == 3 and sim.command.is_empty(), "a tap on another crew's badge chooses it, and orders nothing")
+	await _tap(middle)
+	_check(sim.command.get("type", "") == "gather" and sim.command.crew == 3, "the chosen crew's own badge is not in the way")
+	orders.clear()
+	await _tap(middle)
+	_check(orders.chosen_crew() == 3, "a badge also chooses with nothing chosen")
+	await _tap(_centre("Crew2"))
+	badge.hide()
+	await _tap(middle)
+	_check(sim.command.type == "gather" and sim.command.crew == 2, "a hidden badge takes no taps")
+	badge.show()
+
+
 func test_domes() -> void:
 	var sim := _new_paused_run()
 	await tree.process_frame

@@ -8,6 +8,8 @@ signal play_again_pressed
 const LOW_SCREEN := 400.0
 ## The most of the screen's height that the words may take. They scroll beyond that.
 const MOST_HEIGHT := 0.4
+## The words keep at least this much height, whatever else is there.
+const LEAST_HEIGHT := 48.0
 ## Words are this wide, and wider on a screen that has room for it beside the other panel.
 const WIDTH := 280.0
 const WIDE := 420.0
@@ -16,6 +18,14 @@ const WIDE_SCREEN := 800.0
 ## Where the story reader puts its line, above or below the facts. Hidden while the story is off.
 @onready var story_above: Label = %StoryAbove
 @onready var story_below: Label = %StoryBelow
+
+## How much height the whole report may take. The words scroll beyond that, so that the row
+## of panels it stands in does not have to.
+var room := INF:
+	set(value):
+		if not is_equal_approx(room, value):
+			room = value
+			_fit_height()
 
 var _run_over := false
 
@@ -68,7 +78,12 @@ func _fit_height() -> void:
 	var place := story_below.get_index() - 1 if _screen_height() < LOW_SCREEN else 0
 	if story_above.get_index() != place:
 		_words.move_child(story_above, place)
-	_scroll.custom_minimum_size.y = minf(_words.get_combined_minimum_size().y, most)
+	var height := minf(_words.get_combined_minimum_size().y, most)
+	# Everything but the words: the title, its button and the edges.
+	var rest := get_combined_minimum_size().y - _scroll.get_combined_minimum_size().y
+	if height > room - rest:
+		height = minf(height, maxf(room - rest, LEAST_HEIGHT))
+	_scroll.custom_minimum_size.y = height
 
 
 func _screen_height() -> float:

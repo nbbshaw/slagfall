@@ -60,6 +60,7 @@ func _ready() -> void:
 	for change: Signal in [question.resized, question.visibility_changed]:
 		change.connect(_place_notice)
 	report.visibility_changed.connect(func() -> void: _top.reveal(report))
+	report.item_rect_changed.connect(_share_height)
 	question.changed.connect(func() -> void: _top.reveal(question))
 	_share_height()
 
@@ -132,6 +133,7 @@ func _share_height() -> void:
 	left -= gaps * _rows.get_theme_constant(&"separation")
 	left -= _place_hint(left - maxf(LEAST_TOP, notice.size.y if notice.visible and notice.top_level else 0.0))
 	_top.limit = maxf(left, LEAST_TOP)
+	report.room = _top.limit - report.position.y
 
 
 ## A hint stands above the buttons, and above a message that is there too. A message that has

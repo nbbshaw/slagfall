@@ -27,6 +27,8 @@ var chosen := 0
 var steps_per_second := 1
 ## Gives the things of every feature that can be chosen.
 var feature_things := func() -> Array[Dictionary]: return []
+## Gives the id of the crew whose badge is at a place on the screen, or 0.
+var crew_at_badge := func(_at: Vector2) -> int: return 0
 ## The feature that the next chosen place is for.
 var placing: RegionFeature
 
@@ -180,7 +182,10 @@ func tap(point: Vector3, to_screen: Callable) -> bool:
 	var at := Ground.to_units(point)
 	var tapped: Vector2 = to_screen.call(point)
 	var target := {}
+	var badge := _tapped_badge(at, tapped)
 	match choice:
+		Choice.CREW, Choice.SHIELD, Choice.NOTHING, Choice.THING when not badge.is_empty():
+			target = badge
 		Choice.SHIELD:
 			target = _tapped_with_shield(tapped, to_screen)
 		Choice.CREW:
@@ -267,6 +272,18 @@ func _pick_with_nothing(target: Dictionary) -> bool:
 
 func _pick_from_feature(target: Dictionary) -> bool:
 	return target.has("feature") and (target.feature as RegionFeature).pick(target, chosen_crew())
+
+
+## The crew whose badge was tapped. A badge hides what is under it, so nothing else is meant.
+## Only the pad comes first while slag threatens, or for a shield, because safety matters more.
+## The badge of the crew that is chosen already changes nothing, so it can be sent a short way.
+func _tapped_badge(at: Vector2i, tapped: Vector2) -> Dictionary:
+	var pad: Dictionary = _snapshot.pad
+	var on_pad: bool = Vector2(at.x - pad.x, at.y - pad.y).length() <= pad.radius
+	if on_pad and (choice == Choice.SHIELD or choice == Choice.CREW and _snapshot.phase in ["warning", "fall"]):
+		return {}
+	var id: int = crew_at_badge.call(tapped)
+	return {} if id == chosen_crew() else _target("crew", _find(_crews_in_sight(), id))
 
 
 func _tapped_with_shield(tapped: Vector2, to_screen: Callable) -> Dictionary:
