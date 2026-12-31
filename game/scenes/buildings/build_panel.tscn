@@ -34,12 +34,26 @@ layout_mode = 2
 focus_mode = 3
 text = "buildings.build_here"
 
+[node name="SetUpGun" type="Button" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(72, 48)
+layout_mode = 2
+focus_mode = 3
+text = "guns.set_up"
+
 [node name="RepairBuilding" type="Button" parent="."]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(72, 48)
 layout_mode = 2
 focus_mode = 3
 text = "buildings.repair"
+
+[node name="MoveGun" type="Button" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(72, 48)
+layout_mode = 2
+focus_mode = 3
+text = "guns.move"
 
 [node name="RemoveBuilding" type="Button" parent="."]
 unique_name_in_owner = true

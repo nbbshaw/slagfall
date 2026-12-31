@@ -14,6 +14,7 @@ const SECTION := "keys"
 const FEATURES: Dictionary[StringName, String] = {
 	&"build": "buildings",
 	&"remove_building": "buildings",
+	&"move_gun": "guns",
 	&"question": "questions",
 	&"beacon": "beacon",
 	&"belt": "chains",
