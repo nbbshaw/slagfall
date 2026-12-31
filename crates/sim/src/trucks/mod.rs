@@ -193,7 +193,19 @@ impl Sim {
             y,
         });
         if let Some(index) = self.crews.iter().position(|other| other.id == crew) {
+            self.drop_what_is_too_much(index);
             self.find_new_way(index);
+        }
+    }
+
+    /// For the driver of a truck that has just broken. The load stays where the truck is.
+    fn wreck_under(&mut self, driver: u32) {
+        let index = self.crews.iter().position(|crew| crew.id == driver);
+        let index = index.expect("the driver is a crew");
+        self.drop_load(index);
+        self.get_out(driver);
+        if matches!(self.crews[index].task, Task::Deliver { .. }) {
+            self.finish(index, FinishedReason::TruckBroken);
         }
     }
 
@@ -270,7 +282,7 @@ impl Sim {
             });
             if health == 0 {
                 if let Some(driver) = driver {
-                    self.get_out(driver);
+                    self.wreck_under(driver);
                 }
                 self.turn_away(id, FinishedReason::TruckBroken, |task| {
                     matches!(task, Task::TakeTruck { .. })

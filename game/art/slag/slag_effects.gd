@@ -372,26 +372,7 @@ static func _slag_model(heat: int) -> Mesh:
 	model.free()
 	if not Palette.colour_blind_friendly:
 		return mesh
-	# The model reads its colours from textures it shares with everything else, so give
-	# a copy of it textures of its own. The copy keeps the shader, which costs the most memory.
-	mesh = mesh.duplicate()
-	var material: ShaderMaterial = mesh.surface_get_material(0).duplicate()
-	for colours: StringName in [&"palette", &"glow"]:
-		material.set_shader_parameter(colours, _friendly_texture(material.get_shader_parameter(colours)))
-	mesh.surface_set_material(0, material)
-	return mesh
-
-
-static func _friendly_texture(texture: Texture2D) -> Texture2D:
-	var image := texture.get_image()
-	var changed: Dictionary[Color, Color] = {Palette.SLAG_COLD: Palette.slag(0), Palette.SLAG_DULL: Palette.slag(1)}
-	for y in image.get_height():
-		for x in image.get_width():
-			var colour := image.get_pixel(x, y)
-			for old in changed:
-				if colour.is_equal_approx(old):
-					image.set_pixel(x, y, changed[old])
-	return ImageTexture.create_from_image(image)
+	return Repainted.copy(mesh, {Palette.SLAG_COLD: Palette.slag(0), Palette.SLAG_DULL: Palette.slag(1)})
 
 
 static func _drawn(mesh: Mesh) -> MeshInstance3D:

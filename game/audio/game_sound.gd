@@ -28,6 +28,7 @@ const SILENT: Array[String] = [
 	"question_lapsed",  # The same horn sounds at that moment.
 	# Death and goodbye stay quiet until they have sounds of their own.
 	"person_died", "person_joined", "crew_grieves", "memorial_placed", "memorial_built",
+	"load_set_off",  # The crew is seen turning back, and "load_delivered" is heard.
 	"road_cut",  # The slag that made the cut is heard landing.
 	"fall_announced",  # Comes with the start of calm, which has its own sound.
 ]
@@ -173,6 +174,13 @@ static func sound_for(event: Dictionary) -> String:
 			return "shield_repaired"
 		"truck_built":
 			return "shield_ready"
+		# Stand-ins, until loads have sounds of their own.
+		"carrying_started":
+			return "salvage_started"
+		"load_delivered":
+			return "metal_gathered"
+		"load_dropped", "load_too_late":
+			return "slag_cold"
 		"truck_taken", "truck_left":
 			return "crew_ordered"
 		"truck_damaged":

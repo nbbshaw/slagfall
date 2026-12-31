@@ -23,7 +23,7 @@ func test_new_look() -> void:
 	Looks.models = false
 
 
-## Everything that a run shows when it starts must have been prepared.
+## Everything that a run shows at its start, and in a warning, must have been prepared.
 func _check_look(look: String) -> void:
 	await close_game()
 	var rehearsal := ShaderRehearsal.new()
@@ -47,8 +47,12 @@ func _check_look(look: String) -> void:
 			"route": [{"x": 128, "y": 8192}, {"x": 8192, "y": 8192}]}
 	sim.state["waves"] = {"coming": null, "here": wave, "if_called": null, "phase_waits_until_step": null, "reach": 384,
 			"enemies": [{"id": 1, "kind": "marcher", "x": 3000, "y": 8192, "at_pad": false, "health": 60, "max_health": 100}]}
+	sim.state.phase = "warning"
+	sim.state.zones.append({"zone": 1, "x": 6400, "y": 12800, "radius": 640, "likely_size": 2, "blast_radius": 1280})
+	sim.steps += 1
 	_sim.advanced.emit(sim.steps)
 	await tree.process_frame
+	_check(not view._zones.is_empty(), "%s: a landing zone is on the map" % look)
 	var seen := 0
 	for part: GeometryInstance3D in screen.find_children("*", "GeometryInstance3D", true, false):
 		if not part.is_visible_in_tree():
