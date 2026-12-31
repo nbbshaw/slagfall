@@ -21,11 +21,22 @@ static func on(snapshot: Dictionary, kind: String, id: int) -> String:
 
 ## What slag of size 1 costs this shield if it lands on it.
 static func shield_damage(snapshot: Dictionary, id: int) -> int:
+	return _shield_part(snapshot, id).get("damage_per_size", snapshot.get("damage_per_size", {}).get("shield", 0))
+
+
+## What this shield loses when it keeps slag of size 1, which lands beside it, from what it covers.
+static func shield_blast_damage(snapshot: Dictionary, id: int) -> int:
+	return _shield_part(snapshot, id).get("blast_damage_per_size",
+			snapshot.get("damage_per_size", {}).get("shield_by_blast", 0))
+
+
+## The part on this shield, or nothing.
+static func _shield_part(snapshot: Dictionary, id: int) -> Dictionary:
 	var fitted := on(snapshot, "shield", id)
 	for part: Dictionary in snapshot.get("upgrades", {}).get("parts", []):
 		if part.upgrade == fitted:
-			return part.damage_per_size
-	return snapshot.get("damage_per_size", {}).get("shield", 0)
+			return part
+	return {}
 
 
 func fit(upgrade: String) -> void:

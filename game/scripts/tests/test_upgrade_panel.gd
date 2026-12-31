@@ -30,7 +30,7 @@ func test_the_first_step_by_touch() -> void:
 	_check(_shown("Upgrade") and not _shown("UpgradePanel"), "a chosen shield brings the button")
 	await _tap(_centre("Upgrade"))
 	await _frames()
-	_check("Tuned dome" in _words() and "20% less" in _words(), "it says what the first step does: " + _words())
+	_check("Tuned dome" in _words() and "Hits and near misses cost 20% less" in _words(), "it says what the first step does: " + _words())
 	_check("sets up again" in _words(), "and that the shield is off meanwhile")
 	_check(not _shown("Part_wide_dome"), "the choice comes later")
 	_check("40 metal" in _text("FitUpgrade"), "the button has the price")

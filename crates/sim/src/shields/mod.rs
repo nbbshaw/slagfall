@@ -172,8 +172,7 @@ impl Sim {
         shield.protects(self.clock.step, self.shield_radius(shield.id), at)
     }
 
-    /// The working shield that protects this place from a blast. The strongest does, and the
-    /// oldest of those that are equal.
+    /// The strongest working shield over this place, and the oldest of those that are equal.
     pub(crate) fn shield_over(&self, at: Point) -> Option<usize> {
         self.best_shield_over(at, |shield| i64::from(shield.health))
     }
@@ -182,6 +181,14 @@ impl Sim {
     /// the most left afterwards, because a part can make a hit cost one shield less than another.
     pub(crate) fn shield_to_hit(&self, at: Point, size: u32) -> Option<usize> {
         self.best_shield_over(at, |shield| self.health_after_hit(shield, size))
+    }
+
+    /// The working shield that keeps this blast from this place, chosen in the same way.
+    fn shield_to_stop(&self, at: Point, size: u32, rest: Rest) -> Option<usize> {
+        self.best_shield_over(at, |shield| {
+            let cost = self.shield_blast_damage(shield.id, size).unwrap_or(0);
+            i64::from(shield.health) - i64::from(rest.of(cost))
+        })
     }
 
     /// What slag of this size would leave of it. Nothing or less breaks it.
@@ -200,10 +207,10 @@ impl Sim {
         self.strained(size * self.shield_damage_per_size(id))
     }
 
-    /// What a shield loses now when it keeps a blast of this size from something. `None` while
-    /// that costs it nothing.
-    pub(crate) fn shield_blast_damage(&self, size: u32) -> Option<u32> {
-        let cost = self.rules.shields.blast_damage_per_size?;
+    /// What this shield loses now when it keeps a blast of this size from something. `None`
+    /// while that costs shields nothing.
+    pub(crate) fn shield_blast_damage(&self, id: u32, size: u32) -> Option<u32> {
+        let cost = self.shield_blast_damage_per_size(id)?;
         Some(self.strained(size * cost))
     }
 
@@ -223,9 +230,9 @@ impl Sim {
         if let Some(shield) = self.shields.iter().find(has_paid) {
             return Ok(shield.id);
         }
-        while let Some(index) = self.shield_over(at) {
+        while let Some(index) = self.shield_to_stop(at, zone.size, rest) {
             let id = self.shields[index].id;
-            let Some(cost) = self.shield_blast_damage(zone.size) else {
+            let Some(cost) = self.shield_blast_damage(id, zone.size) else {
                 return Ok(id);
             };
             let shield = &mut self.shields[index];
@@ -277,7 +284,6 @@ impl Sim {
     /// when slag lands, but nothing changes.
     pub(crate) fn would_hurt_pad(&self, at: Point, size: u32) -> bool {
         let (size, rest) = self.walls_would_leave(at, size);
-        let rules = &self.rules.shields;
         let step = if self.clock.phase == Phase::Warning {
             self.clock.phase_ends
         } else {
@@ -298,16 +304,24 @@ impl Sim {
         if size == 0 || rest.is_nothing() || !self.pad.at.within(blast, at) {
             return false;
         }
-        // The strongest pays for the blast first. Each that breaks leaves more power for the rest.
-        let cost = size * rules.blast_damage_per_size.unwrap_or(0);
-        let mut left: Vec<u32> = over(self.pad.at)
+        // The one with the most left pays first. Each that breaks leaves more power for the rest.
+        let mut others: Vec<&Shield> = over(self.pad.at)
             .filter(|shield| Some(shield.id) != hit.map(|hit| hit.id))
-            .map(|shield| shield.health)
             .collect();
-        left.sort_unstable_by_key(|&health| Reverse(health));
-        !(u32::from(hit.is_some())..)
-            .zip(left)
-            .any(|(broken, health)| health > rest.of(self.strained_without(broken, cost)))
+        for broken in u32::from(hit.is_some()).. {
+            let left = |shield: &Shield| {
+                let cost = size * self.shield_blast_damage_per_size(shield.id).unwrap_or(0);
+                i64::from(shield.health) - i64::from(rest.of(self.strained_without(broken, cost)))
+            };
+            let next = (0..others.len())
+                .max_by_key(|&index| (left(others[index]), Reverse(others[index].id)));
+            match next {
+                None => return true,
+                Some(index) if left(others[index]) > 0 => return false,
+                Some(index) => others.swap_remove(index),
+            };
+        }
+        true
     }
 
     pub(crate) fn shield_views(&self) -> Vec<ShieldView> {
