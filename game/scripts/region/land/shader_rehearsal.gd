@@ -51,7 +51,8 @@ func _ready() -> void:
 		_rehearse(SHAPE, _with_shader.bind(FLAT_GROUND))
 	if Looks.models:
 		_rehearse(SHAPE | COLOUR | UV2, func() -> Material: return load(MODEL))
-	_rehearse(SHAPE, StandardMaterial3D.new)
+	# Not StandardMaterial3D.new by itself: an exported game refuses the whole script for it.
+	_rehearse(SHAPE, func() -> Material: return StandardMaterial3D.new())
 
 	_rehearse(SHAPE, _unlit)
 	_rehearse(SHAPE, _unlit.bind({transparency = BaseMaterial3D.TRANSPARENCY_ALPHA}))
