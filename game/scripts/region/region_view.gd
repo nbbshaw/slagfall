@@ -14,6 +14,8 @@ const FLASH_HEIGHT := 0.35
 const GLOW_SECONDS := 1.6
 ## Within this many metres, the same words are shown only once at a time.
 const SAME_WORDS_APART := 16.0
+## A finger may miss a badge by this much, in layout units.
+const BADGE_REACH := 4.0
 
 var _crews: Dictionary[int, CrewShape] = {}
 var _shields: Dictionary[int, ShieldShape] = {}
@@ -203,6 +205,23 @@ func _pile_radius(pile: Dictionary) -> float:
 ## The part of a crew that moves, for hanging things on it. Null when the crew is not drawn.
 func crew_body(id: int) -> Node3D:
 	return _crews[id].body if id in _crews else null
+
+
+## The crew whose badge is at a place on the screen, or 0.
+func crew_at_badge(at: Vector2) -> int:
+	var camera := get_viewport().get_camera_3d()
+	var found := 0
+	var closest := INF
+	for id in _crews:
+		var badge := _crews[id].number
+		if camera == null or not badge.is_visible_in_tree():
+			continue
+		var place := badge._rect_on_screen(camera).grow(BADGE_REACH)
+		var distance := place.get_center().distance_to(at)
+		if place.has_point(at) and distance < closest:
+			closest = distance
+			found = id
+	return found
 
 
 ## Lights the ring under what is chosen. 0 means none.
