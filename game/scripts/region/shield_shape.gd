@@ -7,6 +7,13 @@ const HEIGHT := 0.3
 const POST := 1.6
 ## Loaded when first drawn, so that they take no memory while Looks.models is off.
 const FOLDER := "res://art/defences/"
+## How much of the dome shows while it has power, and at its dimmest while it has too little. It
+## never goes out, because a shield without a dome is broken or not ready.
+const CLEAR := 0.22
+const DIMMEST := 0.07
+
+## From 1 to 0 for every shield at once, while they lack power. PowerFeature changes it slowly.
+static var brightness := 1.0
 
 var ring := LandMarking.ring(3.0, 3.8, Palette.LAMP)
 
@@ -26,6 +33,8 @@ var _parts := UpgradeParts.new()
 var _drawn := ""
 var _upgrade := ""
 var _broken := false
+## The brightness that the dome is drawn with.
+var _lit := 1.0
 
 
 func _init(shield: Dictionary) -> void:
@@ -93,14 +102,23 @@ func _cover(new_radius: float) -> void:
 		# A whole ball, so that no gap shows where the land falls away.
 		half.is_hemisphere = false
 		half.height = radius * 2.0
-	_dome = Shapes.shape(half, Color(Palette.shown(Palette.SHIELD), 0.22))
+	_dome = Shapes.shape(half, Color(Palette.shown(Palette.SHIELD), CLEAR))
+	_lit = 1.0
 	add_child(_dome)
 	_edge = LandMarking.ring(radius - 0.4, radius, Palette.shown(Palette.SHIELD))
 	_edge.position.y = HEIGHT
 	add_child(_edge)
 
 
-func update(shield: Dictionary, step: int, steps_per_second: int) -> void:
+func _process(_delta: float) -> void:
+	if _lit != brightness:
+		_lit = brightness
+		var material: StandardMaterial3D = (_dome.mesh as PrimitiveMesh).material
+		material.albedo_color.a = lerpf(DIMMEST, CLEAR, brightness)
+
+
+## `lacks_power` is whether it takes more damage because there is too little power.
+func update(shield: Dictionary, step: int, steps_per_second: int, lacks_power := false) -> void:
 	position = Ground.to_world(shield.x, shield.y)
 	_cover(shield.radius / Ground.UNITS_PER_METRE)
 	var steps_to_ready: int = shield.ready_at_step - step
@@ -115,3 +133,5 @@ func update(shield: Dictionary, step: int, steps_per_second: int) -> void:
 				{"seconds": ceili(float(steps_to_ready) / steps_per_second)})
 	else:
 		label.text = "%d/%d" % [shield.health, shield.max_health]
+	if lacks_power and shield.health > 0:
+		label.text += "\n" + tr("power.map.short")

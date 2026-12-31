@@ -45,7 +45,7 @@ const FETCHING: &str = "Fetching a crew";
 /// Each choice, how often a run made it if that is counted, and how to give it up.
 type Choice = (&'static str, Option<fn(&Run) -> u32>, fn(&mut Plan));
 const UPGRADING: &str = "Upgrading crews and shields";
-const CHOICES: [Choice; 10] = [
+const CHOICES: [Choice; 11] = [
     ("Paying to treat a crew", Some(|run| run.treated), |plan| {
         plan.treats = false
     }),
@@ -54,6 +54,9 @@ const CHOICES: [Choice; 10] = [
     }),
     ("Moving a shield", Some(|run| run.moved), |plan| {
         plan.moves = Move::Never
+    }),
+    (POWERING, Some(|run| run.generators), |plan| {
+        plan.powers = false
     }),
     (UPGRADING, Some(|run| run.upgraded), |plan| {
         plan.upgrades = &[]
@@ -68,6 +71,8 @@ const CHOICES: [Choice; 10] = [
     (TO_THE_LAST, None, |plan| plan.fights = Fight::LeaveOne),
 ];
 
+const POWERING: &str = "Building generators";
+
 /// There is nothing to judge about this one while weather is switched off.
 const IN_WEATHER: &str = "Coming in from bad weather";
 
@@ -79,6 +84,7 @@ const TO_THE_LAST: &str = "Wrecking the last enemy of a wave";
 /// A choice that the rules switch off says nothing about the players.
 fn offers(rules: &Rules, choice: &str) -> bool {
     match choice {
+        POWERING => rules.power.is_some(),
         UPGRADING => rules.upgrades.is_some(),
         FETCHING => rules.fetching.is_some(),
         IN_WEATHER => rules.weather.is_some(),

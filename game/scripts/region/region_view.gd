@@ -154,8 +154,9 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 		_crews[crew.id].draw(_part_step)
 		_crews[crew.id].stand_beside(_width_at(crew, snapshot), crew.id)
 	_match(_shields, snapshot.shields, "id", func(shield: Dictionary) -> Node3D: return ShieldShape.new(shield))
+	var lacks_power: bool = snapshot.get("power", {}).get("is_short", false)
 	for shield: Dictionary in snapshot.shields:
-		_shields[shield.id].update(shield, _step, steps_per_second)
+		_shields[shield.id].update(shield, _step, steps_per_second, lacks_power)
 		_shields[shield.id].fit(UpgradeParts.on(snapshot, "shield", shield.id))
 	_match(_piles, snapshot.piles, "id", _new_pile)
 	for pile: Dictionary in snapshot.piles:
