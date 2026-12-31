@@ -1,0 +1,184 @@
+class_name WavesFeature
+extends RegionFeature
+## Waves of enemies on the region screen: which one comes next, the way it walks, every enemy
+## and what it does. The simulation says all of that.
+
+const PANEL := preload("res://scenes/waves/waves_panel.tscn")
+
+var _panel: WavesPanel = PANEL.instantiate()
+var _shapes := EnemyShapes.new()
+var _route_here := WaveRoute.new()
+var _route_coming := WaveRoute.new()
+
+var _snapshot := {}
+var _step := -1
+var _targets := MapTargets.new()
+## The step on which a wave set off, because what is said then matters more than the next one.
+var _started_at := -1
+## Whether the player was told that this wave has reached the pad.
+var _told_of_pad := false
+## What the report says about the waves since the last one.
+var _report: Array[String] = []
+
+
+func _ready() -> void:
+	for part: Node3D in [_route_here, _route_coming, _shapes]:
+		add_child(part)
+	clear()
+
+
+func is_on(snapshot: Dictionary) -> bool:
+	return snapshot.has("waves")
+
+
+func clear() -> void:
+	_snapshot = {}
+	_step = -1
+	_started_at = -1
+	_told_of_pad = false
+	_report.clear()
+	_shapes.clear()
+	_route_here.hide()
+	_route_coming.hide()
+	_panel.hide()
+
+
+func top_panel() -> Control:
+	return _panel
+
+
+func labels() -> Array[MapLabel]:
+	return [_route_here.label, _route_coming.label]
+
+
+func show_snapshot(snapshot: Dictionary, _steps_per_second: int) -> void:
+	_snapshot = snapshot
+	_shapes.show_enemies(snapshot.waves.enemies, snapshot.pad, snapshot.step != _step)
+	_step = snapshot.step
+	_panel.show_words(WaveWords.news(snapshot))
+	for part: Array in [[_route_here, snapshot.waves.here], [_route_coming, snapshot.waves.coming]]:
+		var route: WaveRoute = part[0]
+		route.visible = part[1] != null and snapshot.outcome == null
+		if route.visible:
+			var left: int = part[1].to_come
+			route.lay(part[1].route, snapshot.pad.radius, tr_n("waves.map.comes", "waves.map.comes.many", left).format({"count": left}) if left > 0 else "")
+
+
+func draw(part_step: float) -> void:
+	_shapes.draw(part_step, get_process_delta_time())
+
+
+func things(snapshot: Dictionary) -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	for enemy: Dictionary in snapshot.waves.enemies:
+		# At the pad they are drawn beside each other, and are touched where they are drawn.
+		var drawn: Variant = _shapes.place_of(enemy.id) if enemy.at_pad else null
+		var at := Ground.to_units(drawn) if drawn != null else Vector2i(enemy.x, enemy.y)
+		found.append({"kind": "enemy", "id": enemy.id, "x": at.x, "y": at.y, "width": 1.8, "height": 3.0,
+				"text": WaveWords.enemy(enemy)})
+	return found
+
+
+## A crew fights whatever is in reach while it stands still. An enemy walks on, so the crew
+## goes to a place that it reaches first.
+func pick(target: Dictionary, crew: int) -> bool:
+	var enemy := _find(_snapshot.waves.enemies, target.id)
+	if enemy.is_empty():
+		return false
+	if crew == 0:
+		notice_wanted.emit(WaveWords.enemy(enemy) + " " + tr("waves.how_to_fight"))
+		return true
+	var to := Vector2(enemy.x, enemy.y)
+	if not enemy.at_pad and _snapshot.waves.here != null:
+		var from := _find(_snapshot.crews, crew)
+		to = WaveRoute.ahead_of(_snapshot.waves.here.route, to, Vector2(from.x, from.y), _snapshot.pad.radius)
+	order_given.emit({"type": "move_crew", "crew": crew, "x": roundi(to.x), "y": roundi(to.y)})
+	return true
+
+
+func words_at(kind: String, at: Vector2i) -> String:
+	var lines: Array[String] = []
+	var waves: Dictionary = _snapshot.waves
+	if kind == "pad":
+		var news := WaveWords.news(_snapshot)
+		if not news.is_empty():
+			lines.append(news)
+		if waves.coming != null:
+			lines.append(tr("waves.sets_off"))
+			lines.append(_targets.where(waves.coming.route[0].x, waves.coming.route[0].y, _snapshot.pad))
+	elif kind == "place":
+		for wave: Variant in [waves.here, waves.coming]:
+			if wave != null and lines.is_empty():
+				var near := WaveRoute.at(wave.route, WaveRoute.way_to(wave.route, at))
+				if near.distance_to(at) <= waves.reach:
+					lines.append(tr("waves.passes_here"))
+	return "\n".join(lines)
+
+
+func show_event(event: Dictionary) -> void:
+	match event.type:
+		"phase_started":
+			if event.phase == "warning":
+				_report.clear()
+		"wave_forecast":
+			if event.step != _started_at:
+				notice_wanted.emit(WaveWords.coming(event, false))
+		"wave_started":
+			_told_of_pad = false
+			# As the warning begins, the message about slag matters more. The panel tells of the wave.
+			if event.timing == "in_calm":
+				_started_at = event.step
+				notice_wanted.emit(tr("waves.started").format({"count": event.count}))
+		"enemy_reached_pad":
+			if not _told_of_pad:
+				_told_of_pad = true
+				notice_wanted.emit(tr("waves.at_pad"))
+		"enemy_hit_pad":
+			show_hit("enemy %d" % event.enemy, _shapes.place_of(event.enemy), _edge_of_pad(event.enemy), true)
+		"enemy_hit_crew":
+			show_hit("enemy %d" % event.enemy, _shapes.place_of(event.enemy), Ground.to_world(event.x, event.y), true)
+			if event.health == 0:
+				notice_wanted.emit(tr("waves.crew_down").format(
+						{"crew": _find(_snapshot.get("crews", []), event.crew).get("name", tr("screen.crew.unknown"))}))
+		"enemy_hurt":
+			if event.crew != null:
+				var crew := _find(_snapshot.get("crews", []), event.crew)
+				if not crew.is_empty():
+					show_hit("crew %d" % event.crew, Ground.to_world(crew.x, crew.y), _shapes.place_of(event.enemy), false)
+		"enemy_wrecked":
+			show_wreck(event)
+		"wave_beaten":
+			var words := tr("waves.beaten.by_slag" if event.wrecked_by_slag > 0 else "waves.beaten").format(
+					{"count": event.count, "slag": event.wrecked_by_slag})
+			_report.append(words)
+			notice_wanted.emit(words)
+
+
+func report(whole_run: bool) -> String:
+	return "" if whole_run else "\n".join(_report)
+
+
+## What an enemy or a crew does to another. A finished effect would start here. `from` or `to`
+## is null when it is not drawn.
+func show_hit(who: String, from: Variant, to: Variant, by_enemy: bool) -> void:
+	if from != null and to != null:
+		_shapes.show_hit(who, from, to, by_enemy)
+
+
+## What is left of an enemy for a moment. A finished effect would start here.
+func show_wreck(event: Dictionary) -> void:
+	var drawn: Variant = _shapes.place_of(event.enemy)
+	_shapes.show_wreck(drawn if drawn != null else Ground.to_world(event.x, event.y), event.enemy)
+
+
+## The part of the pad in front of an enemy, a few metres in.
+func _edge_of_pad(id: int) -> Variant:
+	var from: Variant = _shapes.place_of(id)
+	return null if from == null else from.move_toward(Ground.to_world(_snapshot.pad.x, _snapshot.pad.y), 5.0)
+
+
+func _find(things_there: Array, id: int) -> Dictionary:
+	for thing: Dictionary in things_there:
+		if thing.id == id:
+			return thing
+	return {}
