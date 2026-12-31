@@ -146,6 +146,74 @@ func test_the_report_says_what_they_did() -> void:
 	_check("in this run" in _text("ReportText") and "never hurt" not in _text("ReportText"), "so does the last one")
 
 
+func test_small_screens_leave_out_a_wave_that_is_far() -> void:
+	var sim := _enemies_run()
+	sim.state.waves.coming = _wave(2, "in_calm", 8, 8)
+	for size: Vector2i in [Vector2i(360, 640), Vector2i(640, 360), Vector2i(1280, 720)]:
+		tree.root.size = size
+		await _frames()
+		sim.state.phase = "calm"
+		_show(sim)
+		var words := _text("WavesWords")
+		_check("Wave: " in words, "the wave that is here is always told: " + words)
+		_check(("Next calm" in words) == (size.x == 1280), "the one after the fall only with room: %s: %s" % [size, words])
+		_check("Next calm" in _feature().words_at("pad", Vector2i.ZERO), "the list of the map always has it")
+		sim.state.phase = "fall"
+		_show(sim)
+		_check("Next calm" in _text("WavesWords"), "once slag comes down, it is the next thing to come")
+	sim.state.waves.here = null
+	sim.state.phase = "calm"
+	_show(sim)
+	_check(_control("WavesPanel").visible, "a large screen shows it alone")
+	tree.root.size = Vector2i(360, 640)
+	await _frames()
+	_check(not _control("WavesPanel").visible, "a small one shows no panel, also when it turns small while paused")
+	tree.root.size = Vector2i(1280, 720)
+	await _frames()
+
+
+func test_a_wave_in_the_calm_is_in_the_next_report() -> void:
+	_enemies_run()
+	_event({"type": "phase_started", "phase": "warning", "fall": 2})
+	_event({"type": "phase_started", "phase": "salvage", "fall": 2})
+	_check("no losses" in _text("ReportTitle"), "nothing happened in fall 2")
+	_event({"type": "enemy_hit_pad", "enemy": 1, "x": 7552, "y": 8192, "damage": 7, "health": 93})
+	_event({"type": "phase_started", "phase": "calm", "fall": 3})
+	_event({"type": "enemy_hit_pad", "enemy": 1, "x": 7552, "y": 8192, "damage": 3, "health": 90})
+	_event({"type": "enemy_hit_crew", "enemy": 1, "crew": 2, "x": 3100, "y": 8192, "damage": 5, "health": 0})
+	_event({"type": "wave_beaten", "fall": 3, "count": 6, "wrecked_by_slag": 0})
+	_event({"type": "phase_started", "phase": "warning", "fall": 3})
+	_event({"type": "enemy_hit_pad", "enemy": 1, "x": 7552, "y": 8192, "damage": 1, "health": 89})
+	_event({"type": "phase_started", "phase": "salvage", "fall": 3})
+	_check("Fall 3: 2 losses" in _text("ReportTitle"), "they count for fall 3: " + _text("ReportTitle"))
+	var words := _text("ReportText")
+	_check("took 11 health" in words and "knocked out Ember" in words and "wave is beaten" in words,
+			"its report has the salvage, the calm and the fall: " + words)
+	_event({"type": "phase_started", "phase": "warning", "fall": 4})
+	_event({"type": "phase_started", "phase": "salvage", "fall": 4})
+	words = _text("ReportText")
+	_check("no losses" in _text("ReportTitle") and "wave is beaten" not in words, "and nothing is told twice: " + words)
+	_event({"type": "enemy_hit_crew", "enemy": 1, "crew": 2, "x": 3100, "y": 8192, "damage": 5, "health": 0})
+	_event({"type": "run_ended", "outcome": "survived", "fall": 4, "rare_metal": 0, "rare_metal_gathered": 0})
+	_check("knocked out Ember" in _text("ReportText"), "the end of the run tells what no fall's report did")
+
+
+func test_a_report_after_continuing_in_the_calm() -> void:
+	for phase: String in ["salvage", "calm", "warning"]:
+		var report := FallReport.new()
+		report.continue_run(3, phase, true)
+		if phase != "warning":
+			report.start_fall(4 if phase == "salvage" else 3)
+		_check("no losses" not in report.title(), "a wave may have come before the game was opened in the " + phase)
+		report.end_fall()
+		report.start_fall(5)
+		_check("no losses" in report.title(), "the next fall is whole")
+	var first := FallReport.new()
+	first.continue_run(1, "calm", true)
+	first.start_fall(1)
+	_check("no losses" in first.title(), "nothing comes before the first fall")
+
+
 func test_colours_for_the_colour_blind() -> void:
 	var sim := _enemies_run()
 	Palette.colour_blind_friendly = true
