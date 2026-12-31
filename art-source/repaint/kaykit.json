@@ -9,7 +9,7 @@
       "#707090": "LAMP",
       "#d07030": "HULL",
       "#f07030": "HULL_LIGHT",
-      "#b05030": "RUST"
+      "#b05030": "PAINT"
     },
     "glow": ["LAMP"]
   }

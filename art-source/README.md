@@ -14,7 +14,7 @@ Shapes:
 - Give buildings a wide base, walls that slope in, thick ribs on the outside, and a steep roof of plates that sheds falling metal to one side.
 - Cut corners off. Never round them, except on tanks, domes and helmets.
 - Buildings are dark, so give the edges of their roofs a paler line, in `HULL`. Never use `HULL_LIGHT` there: from far away it looks like a crew, or like the puffs above hot metal.
-- One `RUST` panel and one lit opening on each building. New colonies have few lamps. Settled ones have many.
+- One `PAINT` panel and one lit opening on each building. New colonies have few lamps. Settled ones have many.
 
 Size:
 
@@ -38,11 +38,11 @@ The scheme is called Verdigris: a dark red desert, sooty steel, and the green of
 | Colours | Use |
 | --- | --- |
 | `ASH_DARK`, `ASH`, `ASH_LIGHT`, `DUST` | Ground, rock, sky and old wreckage |
-| `HULL_DARK`, `HULL`, `HULL_LIGHT`, `RUST` | Buildings, vehicles and crew suits. `RUST` is the paint of our own side. `HULL_LIGHT` is also the puffs above hot metal, so they can be counted against the ground |
+| `HULL_DARK`, `HULL`, `HULL_LIGHT`, `PAINT` | Buildings, vehicles and crew suits. `PAINT` is the paint of our own side. `HULL_LIGHT` is also the puffs above hot metal, so they can be counted against the ground |
 | `LAMP` | Windows and work lights: somebody is home |
 | `PLANT` | Crops in farms, and never wild ground |
 | `SLAG_COLD` | Slag that has gone cold |
-| `OLD_RUST` | Rust that is nobody's paint: hostile machines and their sites, wrecks, copper and broken buildings |
+| `OLD_RUST` | Rust that is nobody's paint: hostile machines and their sites, old wrecks and copper. Our own broken buildings keep their `PAINT` |
 | `SLAG_CORE`, `SLAG`, `SLAG_DULL` | Molten or hot metal, from hottest to coolest. See [Cooling slag](#cooling-slag) |
 | `DANGER` | Where slag will land, and anything about to be lost |
 | `SHIELD` | Shields and the area they protect |
@@ -56,7 +56,7 @@ Colour is never the only signal, because some of these colours look alike to col
 | Pair | Hard to tell apart with | Told apart by |
 | --- | --- | --- |
 | `SLAG_CORE` and `LAMP` or `HULL_LIGHT` | Any eyesight | Hot metal is a lump with a dark crust around its sides and puffs of smoke. Lamps and hulls are steady and part of a building. Crews are upright and have a name label |
-| `SLAG_DULL` and `SLAG_COLD` or `RUST` | Red-blindness | Dull slag glows and has a puff of smoke. Cold slag has neither |
+| `SLAG_DULL` and `SLAG_COLD` or `PAINT` | Red-blindness | Dull slag glows and has a puff of smoke. Cold slag has neither |
 | `DANGER` and `HULL` | Red- and green-blindness | The stripes and dark edge of a landing zone, which must also show over buildings |
 | `DANGER` and `ASH_LIGHT` | Red-blindness | The same stripes and dark edge |
 | `SLAG` and `DANGER` | Blue-blindness | Hot metal is a solid, smoking lump. A landing zone is a flat ring |

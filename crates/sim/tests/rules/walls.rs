@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use slagfall_sim::{BeaconOrder, BeaconRules, Land, WallsView};
+use slagfall_sim::{BeaconOrder, BeaconRules, Land, PowerRules, WallsView};
 
 use super::*;
 
@@ -607,10 +607,10 @@ fn a_crumbled_wall_does_not_count_as_a_warning() {
 }
 
 /// Crews, a building and the pad all stand behind weak walls, with or without a shield that
-/// pays for blasts.
+/// pays for blasts, and with enough power for it or not.
 #[test]
 fn everything_behind_a_wall_gets_only_what_is_left() {
-    for shielded in [false, true] {
+    for (shielded, is_short) in [(false, false), (true, false), (true, true)] {
         let mut rules = walled();
         rules.pad.health = 10_000;
         rules.crews.health = 10_000;
@@ -622,6 +622,13 @@ fn everything_behind_a_wall_gets_only_what_is_left() {
         if !shielded {
             rules.shields.start.clear();
         }
+        if is_short {
+            let text = shipped::content("power").replace("\"on\": false,", "");
+            let mut power: PowerRules = serde_json::from_str(&text).unwrap();
+            (power.outpost_powers, power.short_damage_percent) = (0, 200);
+            rules.power = Some(power);
+        }
+        let shield_harm = if is_short { 14 } else { 7 };
         rules.buildings = Some(BuildingRules {
             refund_percent: 50,
             steepest: 255,
@@ -671,7 +678,7 @@ fn everything_behind_a_wall_gets_only_what_is_left() {
                 } => ("pad", zone, size, damage, pad_harm),
                 EventKind::ShieldTookBlast {
                     zone, size, damage, ..
-                } => ("shield", zone, size, damage, 7),
+                } => ("shield", zone, size, damage, shield_harm),
                 EventKind::Buildings(BuildingEvent::BuildingDamaged {
                     zone, size, damage, ..
                 }) => ("building", zone, size, damage, 23),

@@ -183,8 +183,8 @@ impl Sim {
         let mut toll = Toll::of(size);
         let hits_as_size = self.size_with_echo(zone);
         if let Some(index) = self.shield_over(zone.lands_at) {
+            let damage = self.strained(hits_as_size * self.rules.shields.damage_per_size);
             let shield = &mut self.shields[index];
-            let damage = hits_as_size * self.rules.shields.damage_per_size;
             let (number, at) = (shield.id, shield.at);
             if shield.health > damage {
                 shield.health -= damage;
