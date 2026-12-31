@@ -32,6 +32,10 @@ screen.pace.speed_1,,1x,Game speed.
 screen.pace.speed_2,,2x,Game speed.
 screen.pace.speed_4,,4x,Game speed.
 screen.pace.more,,More,
+screen.setting.crews,,Crews,Heading in the settings.
+screen.setting.shelter_alone,,Crews with nothing to do take shelter when slag is near,Switch in the settings.
+screen.setting.shelter_alone.on,,Crews with nothing to do take shelter when slag is near: on,Switch.
+screen.setting.shelter_alone.off,,Crews with nothing to do take shelter when slag is near: off,Switch.
 screen.setup.seed,,Seed,The number or word that a run's land and falls are made from.
 screen.setup.start,,Start,
 screen.setup.continue,,Continue,Button. Goes on with the saved run.

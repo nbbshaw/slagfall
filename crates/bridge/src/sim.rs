@@ -308,6 +308,7 @@ fn land(region: &Region) -> VarDictionary {
 fn to_json(command: &AnyDictionary) -> Value {
     let fields = command.iter_shared().map(|(key, value)| {
         let value = match value.get_type() {
+            VariantType::BOOL => Value::from(value.to::<bool>()),
             VariantType::INT => Value::from(value.to::<i64>()),
             VariantType::FLOAT => Number::from_f64(value.to()).map_or(Value::Null, Value::Number),
             VariantType::STRING | VariantType::STRING_NAME => Value::from(value.to_string()),
