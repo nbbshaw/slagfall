@@ -13,9 +13,13 @@ const PATIENCE: Dictionary[String, float] = {
 	Lessons.REPAIR: 20.0,
 	# Soon, because the hint ends while a move can still finish.
 	Lessons.MOVE_SHIELD: 3.0,
+	Lessons.BEACON: 5.0,
 }
 ## The step of heat of slag that has just landed, which is drawn white.
 const WHITE_HOT := 3
+## The first with a hint about the beacon. It waits for a warning, because only the forecast shows
+## which slag a beacon would call.
+const BEACON_FALL := 3
 ## By this fall a player knows how to repair and to shelter, and can take in one more thing.
 const MOVE_SHIELD_FALL := 4
 ## Seconds to move a shield in, on top of the time that it needs to set up.
@@ -34,7 +38,9 @@ static var _setup_seconds := -1.0
 static func lesson(snapshot: Dictionary, chosen_crew: int, in_sight: Callable, steps_per_second: int) -> Dictionary:
 	if snapshot.is_empty() or snapshot.outcome != null:
 		return {}
-	# Needs no crew, so it also helps when every crew is down.
+	# These need no crew, so they also help when every crew is down.
+	if snapshot.phase == "warning" and snapshot.fall == BEACON_FALL:
+		return _beacon(snapshot)
 	if snapshot.phase == "warning" and snapshot.fall == MOVE_SHIELD_FALL:
 		return _move_shield(snapshot, chosen_crew, steps_per_second)
 	if not snapshot.crews.any(_is_up):
@@ -108,6 +114,16 @@ static func _move_shield(snapshot: Dictionary, chosen_crew: int, steps_per_secon
 		if _works(snapshot, shield):
 			return _hint(Lessons.MOVE_SHIELD, "hints.move_shield", {}, shield)
 	return {}
+
+
+## Only that there is a beacon, and never where it is of use. A crew under it or a pad beside it
+## may be hurt, and its preview says so.
+static func _beacon(snapshot: Dictionary) -> Dictionary:
+	# Not in the snapshot while the feature is off.
+	if (Lessons.knows(Lessons.BEACON) or not snapshot.has("beacon") or snapshot.beacon.standing != null
+			or snapshot.metal < snapshot.beacon.metal_cost):
+		return {}
+	return _hint(Lessons.BEACON, "hints.beacon", {}, {})
 
 
 static func setup_seconds() -> float:
