@@ -169,18 +169,24 @@ impl Sim {
         match phase {
             Phase::Calm => {
                 self.care_for_crews();
+                self.hive_rests();
                 self.ask_question();
             }
             Phase::Warning => {
                 self.drop_question();
                 self.forecast_fall();
+                self.watcher_leaves();
             }
             Phase::Fall => {
                 self.clock.hard_fall = false;
+                self.hive_learns();
                 self.beacon_calls();
                 self.watch_audit();
             }
-            Phase::Salvage => self.finish_audit(),
+            Phase::Salvage => {
+                self.finish_audit();
+                self.pods_hatch();
+            }
         }
     }
 

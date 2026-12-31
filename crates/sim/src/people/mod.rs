@@ -14,7 +14,7 @@ use crate::random::Random;
 use crate::save::ensure;
 use crate::sim::Sim;
 use crate::weather::WeatherEvent;
-use crate::{EventKind, Rules};
+use crate::{EventKind, HiveEvent, Rules};
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
 pub(crate) const VERSION: u32 = 1;
@@ -129,8 +129,15 @@ impl Sim {
                 health,
                 ..
             } => (crew, Some(zone), x, y, health == 0),
-            // It hurts every second, so only the end of it is news.
+            // These hurt every second, so only the end of it is news.
             EventKind::Weather(WeatherEvent::FogHurtCrew {
+                crew,
+                x,
+                y,
+                health: 0,
+                ..
+            })
+            | EventKind::Hive(HiveEvent::HiveHurtCrew {
                 crew,
                 x,
                 y,

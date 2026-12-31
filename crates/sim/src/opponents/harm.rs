@@ -1,32 +1,32 @@
 //! What the player used to hurt an opponent.
 
+use serde::{Deserialize, Serialize};
+
 /// A way to hurt an opponent. Shared points go to the earliest here, so changing the order
 /// changes results.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Tactic {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Tactic {
     Breaking,
     /// Only when aimed at the ground.
     Guns,
     Drones,
     Strikes,
     Lures,
-    /// Ending a threat without a fight, such as calming a nest.
-    Quiet,
 }
 
 impl Tactic {
-    pub(crate) const ALL: [Self; 6] = [
+    pub(crate) const ALL: [Self; 5] = [
         Self::Breaking,
         Self::Guns,
         Self::Drones,
         Self::Strikes,
         Self::Lures,
-        Self::Quiet,
     ];
 }
 
 /// The health one opponent has lost to each tactic since it last took stock.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Harm([u32; Tactic::ALL.len()]);
 
 impl Harm {
@@ -59,7 +59,7 @@ impl Harm {
 mod tests {
     use super::*;
 
-    fn shares(harm: [u32; 6]) -> Option<[u32; 6]> {
+    fn shares(harm: [u32; 5]) -> Option<[u32; 5]> {
         Harm(harm).shares()
     }
 
@@ -67,32 +67,29 @@ mod tests {
     fn shares_are_of_the_harm_done() {
         let mut harm = Harm::default();
         harm.add(Tactic::Guns, 30);
-        harm.add(Tactic::Quiet, 10);
+        harm.add(Tactic::Drones, 10);
         harm.add(Tactic::Guns, 30);
         harm.add(Tactic::Lures, 30);
-        assert_eq!(harm.shares(), Some([0, 60, 0, 0, 30, 10]));
+        assert_eq!(harm.shares(), Some([0, 60, 10, 0, 30]));
     }
 
     #[test]
     fn no_harm_has_no_shares() {
-        assert_eq!(shares([0; 6]), None);
+        assert_eq!(shares([0; 5]), None);
     }
 
     #[test]
     fn points_left_over_go_to_the_largest_remainder_and_then_the_earliest() {
-        assert_eq!(shares([1, 1, 1, 0, 0, 0]), Some([34, 33, 33, 0, 0, 0]));
+        assert_eq!(shares([1, 1, 1, 0, 0]), Some([34, 33, 33, 0, 0]));
         // 14.3, 28.6 and 57.1 percent.
-        assert_eq!(shares([1, 2, 4, 0, 0, 0]), Some([14, 29, 57, 0, 0, 0]));
+        assert_eq!(shares([1, 2, 4, 0, 0]), Some([14, 29, 57, 0, 0]));
     }
 
     #[test]
     fn shares_always_add_up_to_100() {
-        for harm in [[7, 11, 13, 17, 19, 23], [1; 6], [u32::MAX; 6]] {
+        for harm in [[7, 11, 13, 17, 19], [1; 5], [u32::MAX; 5]] {
             assert_eq!(shares(harm).unwrap().iter().sum::<u32>(), 100);
         }
-        assert_eq!(
-            shares([u32::MAX, 0, 0, 0, 0, 1]),
-            Some([100, 0, 0, 0, 0, 0])
-        );
+        assert_eq!(shares([u32::MAX, 0, 0, 0, 1]), Some([100, 0, 0, 0, 0]));
     }
 }

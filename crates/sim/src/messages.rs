@@ -8,6 +8,7 @@ use crate::buildings::{BuildingEvent, BuildingOrder, BuildingsView};
 use crate::chains::{ChainEvent, ChainOrder, ChainsView};
 use crate::fetching::{FetchingEvent, FetchingOrder};
 use crate::machines::{MachineEvent, MachineOrder, SiteView};
+use crate::opponents::{HiveEvent, HiveOrder, HiveView};
 use crate::people::{PeopleEvent, PersonView};
 use crate::questions::{QuestionEvent, QuestionOrder, QuestionsView};
 use crate::roads::{RoadEvent, RoadOrder, RoadsView};
@@ -70,6 +71,8 @@ pub enum Order {
     Questions(QuestionOrder),
     #[serde(untagged)]
     Roads(RoadOrder),
+    #[serde(untagged)]
+    Hive(HiveOrder),
 }
 
 /// One thing that happened, for the game to show or play a sound for.
@@ -262,6 +265,8 @@ pub enum EventKind {
     #[serde(untagged)]
     Beacon(BeaconEvent),
     #[serde(untagged)]
+    Hive(HiveEvent),
+    #[serde(untagged)]
     Weather(WeatherEvent),
     #[serde(untagged)]
     Chains(ChainEvent),
@@ -313,6 +318,8 @@ pub enum FinishedReason {
     TurnedThisFall,
     /// The machines came out before the crew was done.
     SiteGuarded,
+    /// The crew is weak from working at the hive. It can be sent back.
+    TooHurt,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -396,6 +403,8 @@ pub enum TaskKind {
     TurnSite,
     RepairBelt,
     RepairRoad,
+    BreakNest,
+    BreakPods,
 }
 
 /// How long this calm is, and why.
@@ -454,6 +463,9 @@ pub struct Snapshot {
     /// `None` while beacons are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub beacon: Option<BeaconView>,
+    /// `None` while the hive is off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hive: Option<HiveView>,
     /// What is here or has been announced, if anything.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub weather: Option<WeatherView>,

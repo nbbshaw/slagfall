@@ -20,8 +20,8 @@ use crate::point::Point;
 use crate::sim::on_map;
 use crate::weather::Weather;
 use crate::{
-    Rules, Sim, beacon, buildings, chains, clock, crews, falls, fetching, machines, pad, people,
-    questions, roads, salvage, scouting, shields, weather,
+    Rules, Sim, beacon, buildings, chains, clock, crews, falls, fetching, machines, opponents, pad,
+    people, questions, roads, salvage, scouting, shields, weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -119,6 +119,7 @@ impl Sim {
             people,
             fetching,
             beacon,
+            hive,
             weather: weather_state,
             chains,
             questions,
@@ -201,6 +202,9 @@ impl Sim {
                 questions,
             );
         }
+        if let Some(state) = hive {
+            write(&mut out, "hive", opponents::VERSION, &rules.hive, state);
+        }
         if let Some(rules) = &rules.weather {
             write(&mut out, "weather", weather::VERSION, rules, weather_state);
         }
@@ -251,6 +255,7 @@ impl Sim {
         } else {
             (None, None)
         };
+        let (hive_rules, hive) = read_if_there(&mut saved, "hive", opponents::VERSION)?.unzip();
         let (weather_rules, weather) = if saved.contains_key("weather") {
             let (rules, weather) = read(&mut saved, "weather", weather::VERSION)?;
             (Some(rules), weather)
@@ -283,6 +288,7 @@ impl Sim {
                 people: people_rules,
                 fetching: fetching_rules,
                 beacon: beacon_rules,
+                hive: hive_rules,
                 weather: weather_rules,
                 chains: chain_rules,
                 questions: question_rules,
@@ -303,6 +309,7 @@ impl Sim {
             people,
             fetching,
             beacon,
+            hive,
             weather,
             chains,
             questions,
@@ -336,6 +343,7 @@ impl Sim {
         self.check_saved_people()?;
         self.check_saved_fetching()?;
         self.check_saved_beacon()?;
+        self.check_saved_hive()?;
         self.check_saved_weather()
     }
 }

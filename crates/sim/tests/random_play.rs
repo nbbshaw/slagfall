@@ -7,18 +7,20 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use shipped::{content, shipped_rules};
 use slagfall_sim::{
-    BeaconEvent, BeaconOrder, BeaconRules, BuildingEvent, BuildingKind, BuildingOrder,
+    Answer, BeaconEvent, BeaconOrder, BeaconRules, BuildingEvent, BuildingKind, BuildingOrder,
     BuildingRules, ChainEvent, ChainOrder, ChainRules, ColdRules, Command, CrewSight, Event,
-    EventKind, FetchingEvent, FetchingOrder, FetchingRules, FogRules, Land, MAP_SIZE, MachineEvent,
-    MachineOrder, MachineRules, Order, Outcome, PeopleRules, Phase, Price, Question, QuestionEvent,
-    QuestionOrder, QuestionRules, RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules,
-    Rules, ScoutingEvent, ScoutingRules, Sim, SiteRules, SiteView, Snapshot, WeatherEvent,
+    EventKind, FetchingEvent, FetchingOrder, FetchingRules, FogRules, HiveEvent, HiveOrder,
+    HiveRules, Land, LearningRules, MAP_SIZE, MachineEvent, MachineOrder, MachineRules, NestRules,
+    Order, Outcome, PeopleRules, Phase, Price, Question, QuestionEvent, QuestionOrder,
+    QuestionRules, RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, Rules,
+    ScoutingEvent, ScoutingRules, Sim, SiteRules, SiteView, Snapshot, WatcherRules, WeatherEvent,
     WeatherKind, WeatherRules,
 };
 
 const RUNS: u64 = 36;
 /// More runs, with machine sites. They are apart so that they change nothing in the others.
 const RUNS_WITH_SITES: u64 = 8;
+const HIVE_RUNS: u64 = 8;
 
 /// SplitMix64. The simulation keeps its own to itself.
 struct Random(u64);
@@ -135,6 +137,13 @@ impl Random {
                     RoadOrder::RepairRoad { crew, x, y }
                 })
             }
+            _ if now.hive.is_some() && self.one_in(3) => Order::Hive(if self.one_in(4) {
+                HiveOrder::BreakPods { crew }
+            } else {
+                let nests = now.hive.iter().flat_map(|hive| &hive.nests);
+                let nest = self.id(nests.map(|nest| nest.id));
+                HiveOrder::BreakNest { crew, nest }
+            }),
             _ if now.buildings.is_some() && self.one_in(4) => {
                 Order::Buildings(match self.between(0, 9) {
                     0..=4 => {
@@ -235,6 +244,15 @@ fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32
                 rare += rare_metal;
                 gathered += rare_metal;
             }
+            EventKind::Hive(HiveEvent::NestBroken {
+                metal: more,
+                rare_metal,
+                ..
+            }) => {
+                metal += more;
+                rare += rare_metal;
+                gathered += rare_metal;
+            }
             EventKind::PadRepaired { .. } | EventKind::ShieldRepaired { .. } => {
                 metal -= rules.crews.repair_metal_per_second;
             }
@@ -291,6 +309,14 @@ struct Reached {
     roads_laid: u32,
     roads_cut: u32,
     roads_repaired: u32,
+    nests_broken_by_crews: u32,
+    nests_broken_by_slag: u32,
+    nests_healed: u32,
+    piles_eaten: u32,
+    downed_by_hive: u32,
+    watchers_stopped: u32,
+    pods_broken: u32,
+    answers_hatched: u32,
 }
 
 /// The shipped ones, switched on, with a stake that random orders can pay. They hardly ever
@@ -453,6 +479,7 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
         let told = events.iter().any(|event| {
             matches!(event.kind, EventKind::CrewHurt { crew, .. }
                 | EventKind::CrewRecovered { crew, .. }
+                | EventKind::Hive(HiveEvent::HiveHurtCrew { crew, .. })
                 | EventKind::Weather(WeatherEvent::FogHurtCrew { crew, .. }) if crew == is.id)
         });
         assert!(
@@ -478,6 +505,7 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
     let cheapest = prices.min().unwrap();
     check_chains(before, after, events, seed);
     check_roads(before, after, events, seed);
+    check_hive(before, after, events, seed);
     let all_down = after.crews.iter().all(|crew| crew.health == 0);
     assert!(
         after.phase != Phase::Calm || !all_down || after.rare_metal >= cheapest,
@@ -608,6 +636,85 @@ fn check_sites(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64)
     }
     let kept = |was: &SiteView| after.iter().any(|is| is.id == was.id);
     assert!(before.iter().all(kept), "seed {seed}: a site is gone");
+}
+
+/// Nests change only with an event, never go away, and the player only hears of pods and answers
+/// that the snapshot then shows.
+fn check_hive(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64) {
+    let (Some(before), Some(after)) = (&before.hive, &after.hive) else {
+        assert_eq!(before.hive, after.hive, "seed {seed}");
+        return;
+    };
+    for is in &after.nests {
+        let told = events.iter().any(|event| {
+            matches!(event.kind, EventKind::Hive(
+                HiveEvent::NestFound { nest, .. }
+                | HiveEvent::NestWorked { nest, .. }
+                | HiveEvent::NestHitBySlag { nest, .. }
+                | HiveEvent::NestHealed { nest, .. }) if nest == is.id)
+        });
+        let was = before.nests.iter().find(|other| other.id == is.id);
+        let same = was.is_some_and(|was| was.health == is.health);
+        assert!(told || same, "seed {seed}: no event for {is:?}");
+    }
+    let kept = |id: u32| after.nests.iter().any(|is| is.id == id);
+    assert!(
+        before.nests.iter().all(|was| kept(was.id)),
+        "seed {seed}: a nest is gone"
+    );
+    for was in &before.tactics {
+        let is = after.tactics.iter().find(|is| is.tactic == was.tactic);
+        let told = events.iter().any(|event| {
+            matches!(event.kind, EventKind::Hive(
+                HiveEvent::HiveHatched { tactic, .. } | HiveEvent::HiveForgot { tactic, .. })
+                if tactic == was.tactic)
+        });
+        let same = is.map_or(Answer::None, |is| is.answer) == was.answer;
+        assert!(told || same, "seed {seed}: no event for {is:?}");
+    }
+}
+
+/// A hive that is broken easily, and learns and forgets within a fall or two.
+fn quick_hive() -> HiveRules {
+    let small_nest = NestRules {
+        health: 150,
+        metal: 40,
+        rare_metal: 0,
+    };
+    HiveRules {
+        first_nest: NestRules {
+            health: 200,
+            metal: 80,
+            rare_metal: 10,
+        },
+        small_nest,
+        heal_each_calm: 20,
+        breaking_per_second: 3,
+        crew_damage_per_second: 4,
+        crew_stops_at: 20,
+        pod_health: 6,
+        hit_radius: 2048,
+        slag_damage_per_size: 40,
+        beacon_reach: 5000,
+        eats_after_seconds: 5,
+        eats_percent: 25,
+        watcher: WatcherRules {
+            nearest: 512,
+            furthest: 2560,
+            speed_per_second: 256,
+            home_before_fall_seconds: 2,
+            stopped_within: 512,
+        },
+        learning: LearningRules {
+            old_parts: 0,
+            partly_from: 45,
+            fully_from: 70,
+            partly_until: 40,
+            fully_until: 60,
+            partly_percent: 67,
+            fully_percent: 50,
+        },
+    }
 }
 
 /// What is still to come down in this fall.
@@ -799,6 +906,17 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 ChainEvent::BeltMended { .. } => reached.belts_mended += 1,
                 _ => {}
             },
+            EventKind::Hive(ref event) => match event {
+                HiveEvent::NestBroken { crew: Some(_), .. } => reached.nests_broken_by_crews += 1,
+                HiveEvent::NestBroken { .. } => reached.nests_broken_by_slag += 1,
+                HiveEvent::NestHealed { .. } => reached.nests_healed += 1,
+                HiveEvent::NestAte { .. } => reached.piles_eaten += 1,
+                HiveEvent::HiveHurtCrew { health: 0, .. } => reached.downed_by_hive += 1,
+                HiveEvent::HiveWatcherStopped { .. } => reached.watchers_stopped += 1,
+                HiveEvent::HivePodsBroken { .. } => reached.pods_broken += 1,
+                HiveEvent::HiveHatched { .. } => reached.answers_hatched += 1,
+                _ => {}
+            },
             EventKind::RunEnded { outcome, .. } => match outcome {
                 Outcome::Survived => reached.survived += 1,
                 Outcome::PadLost => reached.pads_lost += 1,
@@ -808,12 +926,12 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
     }
 }
 
-fn play(seed: u64, reached: &mut Reached) {
+fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
     let shipped = shipped_rules();
     // Pairs of seeds, so that both kinds of rules meet both kinds of land.
-    let mut rules = if seed >= RUNS {
+    let mut rules = if seed >= RUNS && !against_hive {
         with_sites(easier(shipped))
-    } else if (seed / 2).is_multiple_of(2) {
+    } else if (seed / 2).is_multiple_of(2) && !against_hive {
         shipped
     } else {
         let mut rules = easier(shipped);
@@ -839,6 +957,10 @@ fn play(seed: u64, reached: &mut Reached) {
     let mut rules = rules;
     // Three of every eight, so that it meets every other choice above.
     rules.crews.walk_around = rules.roads.is_some() || seed % 8 % 3 == 1;
+    if against_hive {
+        rules.machines = None;
+        rules.hive = Some(quick_hive());
+    }
     let mut random = Random(seed);
     // Seeds from both ends of the range, on flat and on generated land.
     let run_seed = if seed.is_multiple_of(3) { !seed } else { seed };
@@ -922,7 +1044,7 @@ fn play(seed: u64, reached: &mut Reached) {
 fn random_orders_never_break_a_run() {
     let mut reached = Reached::default();
     for seed in 0..RUNS + RUNS_WITH_SITES {
-        play(seed, &mut reached);
+        play(seed, false, &mut reached);
     }
     println!("{reached:?}");
     assert!(
@@ -960,6 +1082,27 @@ fn random_orders_never_break_a_run() {
             && reached.roads_laid > 0
             && reached.roads_cut > 0
             && reached.roads_repaired > 0,
+        "the runs no longer reach everything: {reached:?}"
+    );
+}
+
+/// In runs of its own, because a region has the hive instead of machines.
+#[test]
+fn random_orders_never_break_a_run_against_the_hive() {
+    let mut reached = Reached::default();
+    for seed in 0..HIVE_RUNS {
+        play(seed, true, &mut reached);
+    }
+    println!("{reached:?}");
+    assert!(
+        reached.nests_broken_by_crews > 0
+            && reached.nests_broken_by_slag > 0
+            && reached.nests_healed > 0
+            && reached.piles_eaten > 0
+            && reached.downed_by_hive > 0
+            && reached.watchers_stopped > 0
+            && reached.pods_broken > 0
+            && reached.answers_hatched > 0,
         "the runs no longer reach everything: {reached:?}"
     );
 }

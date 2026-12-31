@@ -17,6 +17,7 @@ use crate::crews::CrewRules;
 use crate::falls::FallRules;
 use crate::fetching::FetchingRules;
 use crate::machines::MachineRules;
+use crate::opponents::HiveRules;
 use crate::pad::PadRules;
 use crate::people::PeopleRules;
 use crate::questions::QuestionRules;
@@ -48,6 +49,8 @@ pub struct Rules {
     pub fetching: Option<FetchingRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beacon: Option<BeaconRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hive: Option<HiveRules>,
     /// Off if left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub weather: Option<WeatherRules>,
@@ -65,7 +68,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 16] = [
+    pub const FILES: [&str; 17] = [
         "phases",
         "falls",
         "pad",
@@ -78,6 +81,7 @@ impl Rules {
         "people",
         "fetching",
         "beacon",
+        "hive",
         "weather",
         "chains",
         "questions",
@@ -101,6 +105,7 @@ impl Rules {
             people: from_file("people", &read)?,
             fetching: from_file("fetching", &read)?,
             beacon: from_file("beacon", &read)?,
+            hive: from_file("hive", &read)?,
             weather: from_file("weather", &read)?,
             chains: from_file("chains", &read)?,
             questions: from_file("questions", &read)?,
@@ -142,6 +147,7 @@ impl Rules {
                 "beacon",
                 self.beacon.as_ref().map_or(Ok(()), BeaconRules::check),
             ),
+            ("hive", self.hive.as_ref().map_or(Ok(()), HiveRules::check)),
             (
                 "weather",
                 self.weather.as_ref().map_or(Ok(()), WeatherRules::check),
@@ -158,6 +164,10 @@ impl Rules {
         if let Some(questions) = &self.questions {
             let result = questions.check(self);
             result.map_err(|why| format!("questions.json: {why}"))?;
+        }
+        if self.hive.is_some() && self.machines.is_some() {
+            // Their sites are the same places.
+            return Err("hive.json: a region holds machines or the hive, not both".to_owned());
         }
         Ok(())
     }

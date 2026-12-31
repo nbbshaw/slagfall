@@ -11,8 +11,8 @@ use slagfall_sim::Sim;
 const FORMATS: &str = include_str!("../FORMATS.md");
 
 /// How many types of event there are.
-const EVENT_TYPES: usize = 65;
-const COMMAND_TYPES: usize = 21;
+const EVENT_TYPES: usize = 80;
+const COMMAND_TYPES: usize = 23;
 
 #[test]
 fn the_guide_shows_the_real_messages() {
@@ -30,6 +30,7 @@ fn the_guide_shows_the_real_messages() {
         &guide.beacon,
         &guide.questions,
         &guide.roads,
+        &guide.hive,
     ]);
     let missing: Vec<&String> = lines.filter(|text| !FORMATS.contains(*text)).collect();
     assert!(

@@ -137,6 +137,7 @@ fn all_it_calls_lands_at_the_beacon_as_one_piece_and_nothing_is_lost() {
         assert_eq!(
             standing(&sim),
             Some(StandingBeacon {
+                reach: spot.reach,
                 x,
                 y,
                 call: call.clone()

@@ -57,6 +57,10 @@ pub(crate) enum Task {
     TurnSite {
         site: u32,
     },
+    BreakNest {
+        nest: u32,
+    },
+    BreakPods,
 }
 
 /// The position is worked out from where the crew set off, so rounding never adds up.
@@ -163,6 +167,8 @@ impl Task {
             Self::TurnSite { .. } => TaskKind::TurnSite,
             Self::RepairBelt { .. } => TaskKind::RepairBelt,
             Self::RepairRoad { .. } => TaskKind::RepairRoad,
+            Self::BreakNest { .. } => TaskKind::BreakNest,
+            Self::BreakPods => TaskKind::BreakPods,
         }
     }
 }
@@ -317,6 +323,11 @@ impl Sim {
             {
                 continue;
             }
+            if let Task::BreakNest { .. } | Task::BreakPods = task
+                && !self.still_works_at_hive(index)
+            {
+                continue;
+            }
             let second_passed = arrived.is_some_and(|arrived| {
                 self.clock.step > arrived
                     && (self.clock.step - arrived).is_multiple_of(STEPS_PER_SECOND)
@@ -339,6 +350,8 @@ impl Sim {
                     self.mend_belt(index, belt, (self.clock.step - arrived) / STEPS_PER_SECOND);
                 }
                 Task::RepairRoad { tile } => self.mend_road(index, tile),
+                Task::BreakNest { nest } => self.work_on_nest(index, nest),
+                Task::BreakPods => self.work_on_pods(index),
             }
         }
     }
@@ -655,6 +668,8 @@ impl Sim {
                 }
                 Task::RepairBelt { belt } => self.belt_goes_over(belt, crew.target),
                 Task::RepairRoad { tile } => self.has_road_at(tile, crew.target),
+                Task::BreakNest { nest } => self.nest_stands_at(nest, crew.target),
+                Task::BreakPods => self.pods_stand_at(crew.target),
             };
             let there = crew
                 .arrived_on_step

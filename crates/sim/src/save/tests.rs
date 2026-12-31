@@ -6,8 +6,9 @@ use crate::paths::centre_of;
 use crate::point::Point;
 use crate::random::Random;
 use crate::{
-    BeaconOrder, BuildingOrder, ChainOrder, Command, FetchingOrder, MAP_SIZE, MachineOrder, Order,
-    Phase, Question, QuestionOrder, RECORDINGS, Replay, RoadOrder, Rules, Sim, TaskKind,
+    BeaconOrder, BuildingOrder, ChainOrder, Command, FetchingOrder, HiveOrder, MAP_SIZE,
+    MachineOrder, Order, Phase, Question, QuestionOrder, RECORDINGS, Replay, RoadOrder, Rules, Sim,
+    TaskKind,
 };
 
 const BUILD: &str = "test";
@@ -579,7 +580,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             bend_x: None,
             bend_y: None,
         };
-        let order = match random.below(23) {
+        let order = match random.below(25) {
             0 => Order::MoveCrew { crew, x, y },
             1 => Order::ShelterCrew { crew },
             2 => Order::TreatCrew { crew },
@@ -619,6 +620,8 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             15 => Order::Beacon(BeaconOrder::PlaceBeacon { x, y }),
             19 => Order::Machines(MachineOrder::BreakSite { crew, site }),
             20 => Order::Machines(MachineOrder::TurnSite { crew, site }),
+            21 => Order::Hive(HiveOrder::BreakNest { crew, nest: site }),
+            22 => Order::Hive(HiveOrder::BreakPods { crew }),
             _ => Order::Gather { crew, pile },
         };
         let step = sim.step();

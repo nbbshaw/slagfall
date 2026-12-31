@@ -169,13 +169,15 @@ impl Sim {
         {
             let zone = self.zones.remove(next);
             if self.clock.outcome.is_none() {
+                let called = self.is_called(zone.id);
                 self.destroy_beacon_under(zone.id);
-                self.land(&zone);
+                self.land(&zone, called);
             }
         }
     }
 
-    fn land(&mut self, zone: &Zone) {
+    /// `called` says whether a beacon brought it here.
+    fn land(&mut self, zone: &Zone, called: bool) {
         let Point { x, y } = zone.lands_at;
         let (id, size) = (zone.id, zone.size);
 
@@ -240,6 +242,7 @@ impl Sim {
         self.hurt_crews(zone, &mut toll);
         // Before the pad, because losing it ends the run.
         self.damage_sites(zone);
+        self.damage_nests(zone, called, pile);
         self.damage_buildings(zone, &mut toll);
         self.cut_belts(zone, &mut toll);
         self.damage_pad(zone, &mut toll);

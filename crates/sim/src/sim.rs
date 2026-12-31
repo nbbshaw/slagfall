@@ -12,6 +12,7 @@ use crate::crews::{Crew, Task, starting_crews};
 use crate::falls::Zone;
 use crate::fetching::Fetching;
 use crate::machines::Machines;
+use crate::opponents::Hold;
 use crate::pad::Pad;
 use crate::paths::{Ways, tile_of};
 use crate::people::{Person, starting_people};
@@ -60,6 +61,8 @@ pub struct Sim {
     pub(crate) fetching: Option<Fetching>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) beacon: Option<Beacon>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) hive: Option<Hold>,
     #[serde(skip_serializing_if = "Weather::is_empty")]
     pub(crate) weather: Weather,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -97,6 +100,7 @@ impl Sim {
             chains: Chains::new(&rules),
             questions: Questions::new(&rules),
             roads: Roads::new(&rules),
+            hive: None,
             pad,
             ways,
             weather: Weather::default(),
@@ -106,6 +110,7 @@ impl Sim {
         };
         sim.start_scouting();
         sim.start_machines();
+        sim.start_hive();
         Ok(sim)
     }
 
@@ -180,6 +185,7 @@ impl Sim {
             Order::Buildings(ref order) => self.order_building(order),
             Order::Fetching(ref order) => self.order_fetching(order),
             Order::Machines(ref order) => self.order_machines(order),
+            Order::Hive(ref order) => self.order_against_hive(order),
             Order::Beacon(BeaconOrder::PlaceBeacon { x, y }) => self.place_beacon(x, y),
             Order::Chains(ref order) => self.order_chain(order),
             Order::Questions(ref order) => self.answer_question(order),
@@ -208,12 +214,14 @@ impl Sim {
         self.cool_slag();
         // After cooling, so that a pile found now holds what the player is told.
         self.look_around();
+        self.stop_watcher();
         self.land_slag();
         if self.clock.outcome.is_none() {
             self.weather_acts();
             // After both, so that it also sees the harm that weather does.
             self.watch_audit();
             self.work();
+            self.nests_eat();
             if self.clock.step == self.clock.phase_ends {
                 self.next_phase();
             }
@@ -277,6 +285,7 @@ impl Sim {
             sites: self.site_views(),
             people: self.people_view(),
             beacon: self.beacon_view(),
+            hive: self.hive_view(),
             weather: self.weather_view(),
             chains: self.chains_view(),
             questions: self.questions_view(),

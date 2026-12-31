@@ -449,7 +449,7 @@ fn a_crew_lost_to_fog_does_not_make_the_next_calm_longer() {
 }
 
 /// A cold snap in falls 3 and 6. No shields, so that all slag lands.
-fn rules_with_cold() -> Rules {
+pub fn rules_with_cold() -> Rules {
     let mut rules = rules_with_fog();
     rules.weather.as_mut().unwrap().regions.flat = vec![COLD];
     rules.shields.start.clear();

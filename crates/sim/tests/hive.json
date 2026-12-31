@@ -1,0 +1,222 @@
+{
+  "seed": 5,
+  "steps": 1900,
+  "land": "generated",
+  "checksum": "a79bca0d65ddae90",
+  "rules": {
+    "phases": {
+      "calm_seconds": [
+        15
+      ],
+      "calm_percent": {
+        "flat": 100,
+        "glass_desert": 100,
+        "slag_sea": 100,
+        "fungus_forest": 100,
+        "polar_ice": 100,
+        "canyon": 100,
+        "megastructure": 100
+      },
+      "hard_fall_seconds": 0,
+      "shortest_calm_seconds": 1,
+      "warning_seconds": 10,
+      "fall_seconds": 5,
+      "salvage_seconds": 10
+    },
+    "falls": {
+      "count": 6,
+      "first_zones": 4,
+      "extra_zones": 1,
+      "first_slag": 8,
+      "extra_slag": 2,
+      "largest_size": 3,
+      "zone_radius": 768,
+      "near_pad_percent": 60,
+      "near_pad_distance": 1792,
+      "surprise_percent": 50,
+      "blast_radius_per_size": 512
+    },
+    "pad": {
+      "health": 5000,
+      "radius": 640,
+      "damage_per_size": 15
+    },
+    "shields": {
+      "health": 90,
+      "radius": 1024,
+      "damage_per_size": 30,
+      "setup_seconds": 15,
+      "metal_cost": 20,
+      "metal_cost_rise": 15,
+      "rare_metal_cost": 10,
+      "rare_metal_cost_rise": 5,
+      "start": [
+        {
+          "x": 0,
+          "y": 0
+        }
+      ]
+    },
+    "crews": {
+      "health": 100,
+      "speed_per_second": 1024,
+      "damage_per_size": 1,
+      "heal_per_second": 2,
+      "treatment_cost": 5,
+      "gather_per_second": 1,
+      "repair_per_second": 2,
+      "repair_metal_per_second": 1,
+      "walk_around": false,
+      "start": [
+        {
+          "name": "Anvil",
+          "x": -768,
+          "y": 0
+        },
+        {
+          "name": "Bellows",
+          "x": 0,
+          "y": -768
+        },
+        {
+          "name": "Crucible",
+          "x": 768,
+          "y": 0
+        }
+      ]
+    },
+    "salvage": {
+      "old_piles": 10,
+      "old_pile_metal": 40,
+      "metal_per_size": 10,
+      "rare_metal_per_size": [
+        9,
+        6,
+        3
+      ],
+      "cooling_step_seconds": 20
+    },
+    "scouting": {
+      "pad_sight": 8,
+      "crew_sight": {
+        "glass_desert": 10,
+        "slag_sea": 6,
+        "fungus_forest": 6,
+        "polar_ice": 7,
+        "canyon": 4,
+        "megastructure": 5,
+        "caves": 3
+      },
+      "goal_percent": 60
+    },
+    "beacon": {
+      "metal_cost": 5,
+      "reach": 8000,
+      "hold": 20
+    },
+    "hive": {
+      "small_nest": {
+        "health": 300,
+        "metal": 40,
+        "rare_metal": 0
+      },
+      "first_nest": {
+        "health": 450,
+        "metal": 80,
+        "rare_metal": 10
+      },
+      "heal_each_calm": 20,
+      "breaking_per_second": 30,
+      "crew_damage_per_second": 2,
+      "crew_stops_at": 20,
+      "pod_health": 45,
+      "hit_radius": 512,
+      "slag_damage_per_size": 60,
+      "beacon_reach": 8000,
+      "eats_after_seconds": 4,
+      "eats_percent": 25,
+      "watcher": {
+        "nearest": 1536,
+        "furthest": 2560,
+        "speed_per_second": 1024,
+        "stopped_within": 256,
+        "home_before_fall_seconds": 2
+      },
+      "learning": {
+        "old_parts": 0,
+        "partly_from": 45,
+        "fully_from": 70,
+        "partly_until": 30,
+        "fully_until": 55,
+        "partly_percent": 67,
+        "fully_percent": 50
+      }
+    }
+  },
+  "commands": [
+    {
+      "step": 0,
+      "type": "move_crew",
+      "crew": 1,
+      "x": 8064,
+      "y": 7808
+    },
+    {
+      "step": 0,
+      "type": "move_crew",
+      "crew": 2,
+      "x": 9088,
+      "y": 3968
+    },
+    {
+      "step": 40,
+      "type": "break_nest",
+      "crew": 1,
+      "nest": 5
+    },
+    {
+      "step": 100,
+      "type": "move_crew",
+      "crew": 1,
+      "x": 6272,
+      "y": 9600
+    },
+    {
+      "step": 110,
+      "type": "move_crew",
+      "crew": 2,
+      "x": 9088,
+      "y": 5500
+    },
+    {
+      "step": 310,
+      "type": "gather",
+      "crew": 3,
+      "pile": 11
+    },
+    {
+      "step": 410,
+      "type": "break_pods",
+      "crew": 2
+    },
+    {
+      "step": 480,
+      "type": "move_crew",
+      "crew": 2,
+      "x": 9088,
+      "y": 5500
+    },
+    {
+      "step": 960,
+      "type": "place_beacon",
+      "x": 8100,
+      "y": 7900
+    },
+    {
+      "step": 1650,
+      "type": "break_nest",
+      "crew": 2,
+      "nest": 6
+    }
+  ]
+}

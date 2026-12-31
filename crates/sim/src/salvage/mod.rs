@@ -150,6 +150,10 @@ impl Sim {
         }
     }
 
+    pub(crate) fn is_hot(&self, pile: &Pile) -> bool {
+        self.heat(pile).0 > 0
+    }
+
     pub(crate) fn pile_view(&self, pile: &Pile) -> PileView {
         let salvage = &self.rules.salvage;
         let (heat, _) = self.heat(pile);
