@@ -4,6 +4,7 @@
 mod shipped;
 
 mod beacon;
+mod blueprints;
 mod buildings;
 mod chains;
 mod charges;

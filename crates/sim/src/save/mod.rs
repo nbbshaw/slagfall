@@ -22,9 +22,9 @@ use crate::point::Point;
 use crate::sim::on_map;
 use crate::weather::Weather;
 use crate::{
-    Rules, Sim, beacon, buildings, chains, charges, clock, crews, falls, fetching, machines, pad,
-    people, power, questions, roads, salvage, scouting, settled, shields, stages, trucks, upgrades,
-    walls, waves, weather,
+    Rules, Sim, beacon, blueprints, buildings, chains, charges, clock, crews, falls, fetching,
+    machines, pad, people, power, questions, roads, salvage, scouting, settled, shields, stages,
+    trucks, upgrades, walls, waves, weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -284,6 +284,9 @@ impl Sim {
         if let Some(state) = charges {
             write(&mut out, "charges", charges::VERSION, &rules.charges, state);
         }
+        if let Some(rules) = &rules.blueprints {
+            write(&mut out, "blueprints", blueprints::VERSION, rules, &());
+        }
         with_header(FORMAT, &Value::Object(out).to_string(), build)
     }
 
@@ -342,6 +345,8 @@ impl Sim {
         let (charge_rules, charges) =
             read_if_there(&mut saved, "charges", charges::VERSION)?.unzip();
         let (wave_rules, waves) = read_if_there(&mut saved, "waves", waves::VERSION)?.unzip();
+        let (blueprint_rules, _) =
+            read_if_there::<_, ()>(&mut saved, "blueprints", blueprints::VERSION)?.unzip();
         nothing_left(&saved)?;
         let region = core.region()?;
         let mut sim = Self {
@@ -373,6 +378,7 @@ impl Sim {
                 charges: charge_rules,
                 waves: wave_rules,
                 shapes,
+                blueprints: blueprint_rules,
             },
             region,
             region_checksum: core.region_checksum,
@@ -544,6 +550,7 @@ pub(crate) fn version_of(file: &str) -> u32 {
         "waves" => waves::VERSION,
         "shapes" => falls::VERSION,
         "charges" => charges::VERSION,
+        "blueprints" => blueprints::VERSION,
         _ => panic!("{file} needs a version here"),
     }
 }

@@ -8,6 +8,7 @@
 #![deny(clippy::float_arithmetic)]
 
 mod beacon;
+mod blueprints;
 mod buildings;
 mod chains;
 mod charges;
@@ -49,6 +50,9 @@ mod weather;
 
 pub use beacon::{
     BeaconCall, BeaconEvent, BeaconOrder, BeaconRules, BeaconSpot, BeaconView, StandingBeacon,
+};
+pub use blueprints::{
+    Blueprint, BlueprintBelt, BlueprintBuilding, BlueprintOrder, BlueprintRules, BlueprintSpot,
 };
 pub use buildings::{
     BuildingEvent, BuildingKind, BuildingOrder, BuildingRules, BuildingSpot, BuildingView,

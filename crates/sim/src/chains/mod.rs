@@ -69,6 +69,17 @@ struct Plans {
     metal: u32,
 }
 
+impl Plans {
+    fn route(&self) -> BeltRoute {
+        BeltRoute {
+            route: self.line.corners(),
+            tiles: self.line.length(),
+            metal: self.metal,
+            refused: None,
+        }
+    }
+}
+
 impl ChainRules {
     fn good(&self, name: &str) -> Good {
         let place = self.goods.iter().position(|other| other == name);
@@ -189,15 +200,8 @@ impl Sim {
             Ok(plans) => self.may_lay(plans).err(),
             Err(why) => Some(*why),
         };
-        let plans = plans.ok();
-        Some(BeltRoute {
-            route: plans
-                .as_ref()
-                .map_or_else(Vec::new, |plans| plans.line.corners()),
-            tiles: plans.as_ref().map_or(0, |plans| plans.line.length()),
-            metal: plans.as_ref().map_or(0, |plans| plans.metal),
-            refused,
-        })
+        let route = plans.map_or_else(BeltRoute::nowhere, |plans| plans.route());
+        Some(BeltRoute { refused, ..route })
     }
 
     /// Everything that could use what this building makes. `None` stands for the landing pad.
@@ -323,6 +327,26 @@ impl Sim {
     ) -> Result<(), RefusedReason> {
         let plans = self.plan_belt(from, to, bend)?;
         self.may_lay(&plans)?;
+        self.put_belt(from, to, plans);
+        Ok(())
+    }
+
+    /// Lays a belt if it can, and says where it goes or would have gone. Finding a way is slow,
+    /// so this looks for it only once.
+    pub(crate) fn try_belt(&mut self, from: u32, to: Option<u32>) -> BeltRoute {
+        let plans = match self.plan_belt(from, to, None) {
+            Ok(plans) => plans,
+            Err(why) => return BeltRoute::nowhere(why),
+        };
+        let route = plans.route();
+        let refused = self.may_lay(&plans).err();
+        if refused.is_none() {
+            self.put_belt(from, to, plans);
+        }
+        BeltRoute { refused, ..route }
+    }
+
+    fn put_belt(&mut self, from: u32, to: Option<u32>, plans: Plans) {
         let Plans { line, good, metal } = plans;
         let rules = self.rules.chains.as_ref().expect(KNOWN);
         let goods = rules.name(good);
@@ -360,11 +384,15 @@ impl Sim {
         }
         self.belt_changed(id);
         self.show_zones();
-        Ok(())
     }
 
     fn belts(&self) -> &[Belt] {
         self.chains.as_ref().map_or(&[], |chains| &chains.belts)
+    }
+
+    /// The buildings that each belt joins. `None` stands for the landing pad.
+    pub(crate) fn belt_joins(&self) -> impl Iterator<Item = (u32, Option<u32>)> {
+        self.belts().iter().map(|belt| (belt.from, belt.to))
     }
 
     fn find_belt(&self, id: u32) -> Result<usize, RefusedReason> {

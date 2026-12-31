@@ -2,6 +2,7 @@ use serde_json::Value;
 use slagfall_planet::Region;
 
 use super::{FORMAT, Land, LoadError};
+use crate::blueprints::{Blueprint, BlueprintBelt, BlueprintBuilding, BlueprintOrder};
 use crate::crews::Task;
 use crate::paths::centre_of;
 use crate::point::Point;
@@ -1059,7 +1060,13 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             bend_x: None,
             bend_y: None,
         };
-        let order = match random.below(32) {
+        // Most runs are over soon, so those with blueprints try them often.
+        let pick = if sim.rules.blueprints.is_some() && random.below(3) == 0 {
+            30
+        } else {
+            random.below(33)
+        };
+        let order = match pick {
             0 => Order::MoveCrew { crew, x, y },
             1 => Order::ShelterCrew { crew },
             2 => Order::TreatCrew { crew },
@@ -1113,6 +1120,29 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
                 crew,
                 building: (random.below(2) == 0).then_some(building),
             }),
+            30 => {
+                let part = |kind: &str, x| BlueprintBuilding {
+                    kind: kind.to_owned(),
+                    x,
+                    y: 0,
+                };
+                // Either next to the first deposit, or two sheds anywhere.
+                let (x, y, parts, belts) = if random.below(2) == 0 {
+                    let parts = ["sulphur_drill", "powder_workshop"];
+                    let belt = BlueprintBelt {
+                        from: 0,
+                        to: Some(1),
+                    };
+                    (sim.pad.at.x + 1536, sim.pad.at.y - 512, parts, vec![belt])
+                } else {
+                    (x, y, ["shed"; 2], vec![])
+                };
+                let blueprint = Blueprint {
+                    buildings: vec![part(parts[0], 512), part(parts[1], -512)],
+                    belts,
+                };
+                Order::Blueprints(BlueprintOrder::PlaceBlueprint { x, y, blueprint })
+            }
             _ => Order::Gather { crew, pile },
         };
         let step = sim.step();
