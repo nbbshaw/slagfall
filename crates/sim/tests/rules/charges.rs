@@ -56,9 +56,9 @@ fn charges_ship_switched_off() {
     assert!(content("charges").contains("\"on\": false"));
     let mut without = whole_line(chain_rules());
     assert_eq!(without.snapshot().charges, None);
-    let wrong_goods = refused(RefusedReason::WrongGoods);
-    assert_eq!(give(&mut without, fetch(1, 2)), wrong_goods);
-    assert_eq!(give(&mut without, fetch(1, None)), wrong_goods);
+    let off = refused(RefusedReason::SwitchedOff);
+    assert_eq!(give(&mut without, fetch(1, 2)), off);
+    assert_eq!(give(&mut without, fetch(1, None)), off);
     give(&mut without, Order::ShelterCrew { crew: 2 });
     assert!(charge_events(&run(&mut without, 1000)).is_empty());
     assert_eq!(chains(&without).pad[0].count, 9);
@@ -95,6 +95,82 @@ fn sheltering_crews_pick_up_a_charge_each_once_the_fall_begins() {
     assert!(more.is_empty(), "nobody takes a second one");
     let crew = &sim.snapshot().crews[1];
     assert_eq!(crew.task, TaskKind::Shelter, "it stays in the shelter");
+}
+
+#[test]
+fn a_crew_that_shelters_in_the_salvage_takes_one_too() {
+    let mut sim = line_with_charges();
+    run_to(&mut sim, SALVAGE_AT);
+    assert!(carriers(&sim).is_empty());
+    give(&mut sim, Order::ShelterCrew { crew: 2 });
+    run(&mut sim, 20);
+    assert_eq!(sim.snapshot().phase, Phase::Salvage);
+    assert_eq!(carriers(&sim), [2]);
+}
+
+/// There is enough for one charge only, and the crew that shelters comes first in the list.
+#[test]
+fn a_crew_that_was_sent_comes_before_one_that_shelters() {
+    let mut rules = charge_rules();
+    rules.charges.as_mut().unwrap().goods_each = 10;
+    let mut sim = whole_line(rules);
+    let pad = sim.snapshot().pad;
+    give(&mut sim, Order::ShelterCrew { crew: 2 });
+    give(
+        &mut sim,
+        Order::MoveCrew {
+            crew: 3,
+            x: pad.x,
+            y: pad.y,
+        },
+    );
+    run_to(&mut sim, FALL_AT);
+    let powder = chains(&sim).pad[0].count;
+    assert!((10..20).contains(&powder), "{powder}");
+    give(&mut sim, fetch(3, None));
+    run(&mut sim, 1);
+    assert_eq!(carriers(&sim), [3]);
+}
+
+#[test]
+fn a_crew_has_no_charge_before_it_is_there() {
+    let mut sim = line_with_charges();
+    let away = Order::MoveCrew {
+        crew: 2,
+        x: 9,
+        y: 9,
+    };
+    give(&mut sim, away);
+    run_to(&mut sim, WARNING_AT);
+    assert!(chains(&sim).pad[0].count >= 5);
+    give(&mut sim, fetch(2, None));
+    let arrived = |events: &[Event]| {
+        let there = |event: &Event| matches!(event.kind, EventKind::CrewArrived { crew: 2, .. });
+        events.iter().any(there)
+    };
+    for step in 0.. {
+        let events = run(&mut sim, 1);
+        if arrived(&events) {
+            assert!(step > 2, "it was there at once");
+            break;
+        }
+        assert!(carriers(&sim).is_empty(), "step {step} of the walk");
+    }
+    run(&mut sim, 1);
+    assert_eq!(carriers(&sim), [2]);
+}
+
+#[test]
+fn a_crew_that_goes_down_keeps_its_charge() {
+    let mut rules = charge_rules();
+    rules.falls.blast_radius_per_size = MAP_SIZE;
+    rules.crews.damage_per_size = 100;
+    rules.pad.damage_per_size = 0;
+    let mut sim = whole_line(rules);
+    give(&mut sim, fetch(2, None));
+    run_to(&mut sim, SALVAGE_AT);
+    assert_eq!(sim.snapshot().crews[1].health, 0);
+    assert_eq!(carriers(&sim), [2]);
 }
 
 #[test]
@@ -229,6 +305,31 @@ fn a_charge_empties_one_hot_pile_faster_for_the_crew_that_used_it() {
     assert!(!again.is_empty() && again.iter().all(|metal| *metal == 160));
 }
 
+#[test]
+fn a_pile_with_just_enough_rare_metal_is_worth_a_charge() {
+    let try_with = |least: u32| {
+        let mut rules = charge_rules();
+        rules.charges.as_mut().unwrap().least_rare_metal = least;
+        let mut sim = whole_line(rules);
+        give(&mut sim, fetch(2, None));
+        run_to(&mut sim, SALVAGE_AT);
+        let pile = sim.snapshot().piles.last().unwrap().clone();
+        give(
+            &mut sim,
+            Order::Gather {
+                crew: 2,
+                pile: pile.id,
+            },
+        );
+        run(&mut sim, 60);
+        (pile.rare_metal, carriers(&sim).is_empty())
+    };
+    let (holds, _) = try_with(1);
+    assert!(holds > 1);
+    assert_eq!(try_with(holds), (holds, true));
+    assert_eq!(try_with(holds + 1), (holds, false));
+}
+
 /// A cold snap already lets every crew gather faster. A charge multiplies that.
 #[test]
 fn a_charge_and_a_cold_snap_work_together() {
@@ -274,8 +375,24 @@ fn bad_charge_numbers_are_named() {
             "goods_each",
         ),
         (
+            try_with(|r| r.charges.as_mut().unwrap().goods_each = 0),
+            "goods_each",
+        ),
+        (
             try_with(|r| r.charges.as_mut().unwrap().gather_times = 0),
             "gather_times",
+        ),
+        (
+            try_with(|r| r.charges.as_mut().unwrap().gather_times = 101),
+            "gather_times",
+        ),
+        (
+            try_with(|r| r.charges.as_mut().unwrap().least_rare_metal = 0),
+            "least_rare_metal",
+        ),
+        (
+            try_with(|r| r.charges.as_mut().unwrap().least_rare_metal = 10_001),
+            "least_rare_metal",
         ),
     ] {
         assert!(error.starts_with("charges.json: "), "{error}");

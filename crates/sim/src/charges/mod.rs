@@ -60,9 +60,9 @@ impl Sim {
 
     /// Where a crew goes for a charge. `None` stands for the landing pad.
     pub(crate) fn place_of_charges(&self, building: Option<u32>) -> Result<Point, RefusedReason> {
-        let made = building.map(|id| self.goods_made_by(id)).transpose()?;
         let rules = self.rules.charges.as_ref();
-        let rules = rules.ok_or(RefusedReason::WrongGoods)?;
+        let rules = rules.ok_or(RefusedReason::SwitchedOff)?;
+        let made = building.map(|id| self.goods_made_by(id)).transpose()?;
         match building {
             None => Ok(self.pad.at),
             Some(_) if made.flatten() != Some(&rules.goods) => Err(RefusedReason::WrongGoods),
@@ -87,7 +87,10 @@ impl Sim {
         let (goods, count) = (rules.goods.clone(), rules.goods_each);
         // Before a fall the player may have other plans for the goods.
         let by_itself = matches!(self.clock.phase, Phase::Fall | Phase::Salvage);
-        for index in 0..self.crews.len() {
+        // Crews that were sent for one come before those that only shelter.
+        let mut in_turn: Vec<usize> = (0..self.crews.len()).collect();
+        in_turn.sort_by_key(|&index| self.crews[index].task == Task::Shelter);
+        for index in in_turn {
             let crew = &self.crews[index];
             let building = match crew.task {
                 Task::Shelter if by_itself => None,

@@ -21,6 +21,8 @@ use slagfall_sim::{
 const RUNS: u64 = 36;
 /// More runs, with machine sites. They are apart so that they change nothing in the others.
 const RUNS_WITH_SITES: u64 = 8;
+/// The same for charges, which take powder away from where the other runs want to see it.
+const RUNS_WITH_CHARGES: u64 = 12;
 
 /// SplitMix64. The simulation keeps its own to itself.
 struct Random(u64);
@@ -114,13 +116,13 @@ impl Random {
             "powder_workshop",
         ];
         let kind = kind[self.between(0, if now.chains.is_some() { 5 } else { 2 }) as usize];
-        // Goods need a drill and a workshop at the same time, so one that is missing often comes
+        // Charges need a drill and a workshop at the same time, so one that is missing often comes
         // first.
         let has = |goods: &str| {
             let mut works = now.chains.iter().flat_map(|all| &all.works);
             works.any(|work| work.makes == goods)
         };
-        let kind = match now.chains {
+        let kind = match now.charges {
             Some(_) if !has("sulphur") && self.one_in(2) => "sulphur_drill",
             Some(_) if !has("powder") && self.one_in(2) => "powder_workshop",
             _ => kind,
@@ -190,10 +192,12 @@ impl Random {
                 Order::Beacon(BeaconOrder::PlaceBeacon { x, y })
             }
             // Only a cut belt can be mended, and few are cut.
-            _ if cut_belt.is_some() && self.one_in(6) => Order::Chains(ChainOrder::RepairBelt {
-                crew,
-                belt: cut_belt.unwrap(),
-            }),
+            _ if now.charges.is_some() && cut_belt.is_some() && self.one_in(6) => {
+                Order::Chains(ChainOrder::RepairBelt {
+                    crew,
+                    belt: cut_belt.unwrap(),
+                })
+            }
             _ if now.chains.is_some() && self.one_in(4) => {
                 Order::Chains(match self.between(0, 9) {
                     0..=5 => self.belt(now, (x, y)),
@@ -493,6 +497,11 @@ fn with_chains(mut rules: Rules) -> Rules {
     }
     chains.belts.cut_radius_per_size = 256;
     rules.chains = Some(chains);
+    rules
+}
+
+/// The shipped ones, for less powder and on every pile that has any rare metal.
+fn with_charges(mut rules: Rules) -> Rules {
     let shipped = shipped::content("charges").replace("\"on\": false,", "");
     let mut charges: ChargeRules = serde_json::from_str(&shipped).unwrap();
     charges.goods_each = 1;
@@ -962,7 +971,9 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
 fn play(seed: u64, reached: &mut Reached) {
     let shipped = shipped_rules();
     // Pairs of seeds, so that both kinds of rules meet both kinds of land.
-    let mut rules = if seed >= RUNS {
+    let mut rules = if seed >= RUNS + RUNS_WITH_SITES {
+        with_charges(with_power(with_chains(easier(shipped))))
+    } else if seed >= RUNS {
         with_sites(easier(shipped))
     } else if (seed / 2).is_multiple_of(2) {
         shipped
@@ -1072,7 +1083,7 @@ fn play(seed: u64, reached: &mut Reached) {
 #[test]
 fn random_orders_never_break_a_run() {
     let mut reached = Reached::default();
-    for seed in 0..RUNS + RUNS_WITH_SITES {
+    for seed in 0..RUNS + RUNS_WITH_SITES + RUNS_WITH_CHARGES {
         play(seed, &mut reached);
     }
     println!("{reached:?}");
