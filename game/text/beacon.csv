@@ -24,5 +24,5 @@ beacon.moved,,The beacon was moved.,
 beacon.answered,beacon.answered.many,The beacon called {count} piece of slag. It is size {size}.,Shown as the fall begins and in the report after it.
 ,,The beacon called {count} pieces of slag. Together they are size {size}.,
 beacon.unanswered,,The beacon called no slag. It stays for the next fall.,Shown as the fall begins and in the report after it.
-screen.refused.too_late,,The beacon can only be placed or moved in a calm or during the warning.,Why an order was refused.
+screen.refused.too_late,,It is too late for that now. Wait for the next calm.,Why an order was refused.
 screen.refused.switched_off,,That is not part of this run.,Why an order was refused.

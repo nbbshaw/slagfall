@@ -12,6 +12,7 @@ const ALL: Array[Script] = [
 	preload("res://scripts/beacon/beacon_feature.gd"),
 	preload("res://scripts/waves/waves_feature.gd"),
 	preload("res://scripts/chains/chains_feature.gd"),
+	preload("res://scripts/walls/walls_feature.gd"),
 ]
 
 var _snapshot := {}
