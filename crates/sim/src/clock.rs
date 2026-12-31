@@ -174,12 +174,13 @@ impl Sim {
                 self.care_for_crews();
                 self.start_carrying();
                 self.ask_again_before_a_trap();
-                self.crumble_walls();
+                self.walls_begin_calm();
                 self.tell_side();
                 self.ask_question();
             }
             Phase::Warning => {
                 self.drop_question();
+                self.crumble_walls();
                 self.forecast_fall();
                 self.warn_of_short_power();
                 self.shelter_idle_crews();

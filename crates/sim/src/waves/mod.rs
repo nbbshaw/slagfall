@@ -24,7 +24,7 @@ use crate::sim::Sim;
 use crate::{Corner, EventKind, Outcome, Phase, STEPS_PER_SECOND, UNITS_PER_TILE};
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
-pub(crate) const VERSION: u32 = 1;
+pub(crate) const VERSION: u32 = 2;
 
 /// The shortest and the longest way that a wave takes. If the land has none that short, it may
 /// be longer, but never shorter.
@@ -365,6 +365,22 @@ impl Sim {
         plan.map_or(&[], |plan| plan.route)
     }
 
+    pub(crate) fn has_wave_here(&self) -> bool {
+        self.waves
+            .as_ref()
+            .is_some_and(|waves| waves.here.is_some())
+    }
+
+    /// The side of the wall that this enemy stands before, if one holds it up.
+    fn held_by_wall(&self, enemy: &Enemy, route: &[Point]) -> Option<u32> {
+        let speed = self.rules.waves.as_ref()?.marcher.speed_per_second;
+        let next = Enemy {
+            walked: enemy.walked + speed,
+            ..enemy.clone()
+        };
+        self.wall_ahead(enemy.at(route), next.at(route))
+    }
+
     fn at_pad(&self, at: Point) -> bool {
         at.within(self.rules.pad.radius, self.pad.at)
     }
@@ -378,6 +394,7 @@ impl Sim {
         let walking = self.waves.iter().flat_map(|waves| &waves.enemies);
         let moved: Vec<(u32, Point)> = walking
             .filter(|enemy| !self.at_pad(enemy.at(route)))
+            .filter(|enemy| self.held_by_wall(enemy, route).is_none())
             .map(|enemy| {
                 let further = Enemy {
                     walked: enemy.walked + speed,
@@ -427,6 +444,12 @@ impl Sim {
         }
     }
 
+    fn enemy(&self, id: u32) -> &Enemy {
+        let mut enemies = self.waves.iter().flat_map(|waves| &waves.enemies);
+        let enemy = enemies.find(|enemy| enemy.id == id);
+        enemy.expect("the enemy was just there")
+    }
+
     fn enemy_mut(&mut self, id: u32) -> &mut Enemy {
         let mut enemies = self.waves.iter_mut().flat_map(|waves| &mut waves.enemies);
         let enemy = enemies.find(|enemy| enemy.id == id);
@@ -439,7 +462,8 @@ impl Sim {
         enemies.map(|enemy| (enemy.id, enemy.at(route))).collect()
     }
 
-    /// Each hits one thing: the pad if it is there, or else the nearest crew outside.
+    /// Each hits one thing: the pad if it is there, or the wall that holds it up, or else the
+    /// nearest crew outside.
     fn enemies_hit(&mut self) {
         let Some(rules) = &self.rules.waves else {
             return;
@@ -462,6 +486,12 @@ impl Sim {
                     self.end(Outcome::PadLost);
                     return;
                 }
+                continue;
+            }
+            // Asked again for each, because the one before may have brought the wall down.
+            let held = self.held_by_wall(self.enemy(enemy), self.wave_route());
+            if let Some(side) = held {
+                self.strike_wall(side, enemy, rules.wall_damage_per_second);
                 continue;
             }
             let near = self.crews.iter_mut().filter(|crew| {
@@ -579,6 +609,7 @@ impl Sim {
             count: (self.plan(wave.fall, wave.last_stand)).map_or(0, |plan| plan.count),
             wrecked_by_slag: wave.wrecked_by_slag,
         });
+        self.crumble_walls();
         if self.clock.phase == Phase::Calm {
             let rest = self.rules.waves.as_ref();
             let rest = rest.map_or(0, |rules| rules.rest_seconds * STEPS_PER_SECOND);
@@ -623,15 +654,11 @@ impl Sim {
             Phase::Salvage => self.clock.fall == self.last_fall(),
             Phase::Warning | Phase::Fall => false,
         };
-        let here = self
-            .waves
-            .as_ref()
-            .is_some_and(|waves| waves.here.is_some());
         let left = self.waves.as_ref().zip(self.rules.waves.as_ref());
         let left = left.map(|(waves, rules)| {
             rules.longest_wait_seconds * STEPS_PER_SECOND - waves.waited_steps
         })?;
-        (can_be_held && here && self.clock.outcome.is_none())
+        (can_be_held && self.has_wave_here() && self.clock.outcome.is_none())
             .then_some(self.clock.phase_ends + left)
     }
 
@@ -681,6 +708,7 @@ impl Sim {
                 x: at.x,
                 y: at.y,
                 at_pad: self.at_pad(at),
+                at_wall: self.held_by_wall(enemy, route),
                 health: enemy.health,
                 max_health: rules.marcher.health,
             }
@@ -699,6 +727,7 @@ impl Sim {
             reach: rules.marcher.reach,
             pad_damage_per_second: rules.marcher.pad_damage_per_second,
             crew_damage_per_second: rules.marcher.crew_damage_per_second,
+            wall_damage_per_second: rules.marcher.wall_damage_per_second,
             damage_per_size: rules.marcher.damage_per_size,
             crew_hits_for_per_second: rules.crew_hits_for_per_second,
         })
