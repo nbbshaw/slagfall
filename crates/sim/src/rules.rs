@@ -18,6 +18,7 @@ use crate::clock::PhaseRules;
 use crate::crews::CrewRules;
 use crate::falls::{FallRules, ShapeRules};
 use crate::fetching::FetchingRules;
+use crate::loss::LossRules;
 use crate::machines::MachineRules;
 use crate::pad::PadRules;
 use crate::people::PeopleRules;
@@ -78,6 +79,9 @@ pub struct Rules {
     pub trucks: Option<TruckRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settled: Option<SettledRules>,
+    /// Needs people and buildings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loss: Option<LossRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub charges: Option<ChargeRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -94,7 +98,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 26] = [
+    pub const FILES: [&str; 27] = [
         "phases",
         "falls",
         "pad",
@@ -118,6 +122,7 @@ impl Rules {
         "trucks",
         "settled",
         "charges",
+        "loss",
         "waves",
         "shapes",
         "blueprints",
@@ -151,6 +156,7 @@ impl Rules {
             trucks: from_file("trucks", &read)?,
             settled: from_file("settled", &read)?,
             charges: from_file("charges", &read)?,
+            loss: from_file("loss", &read)?,
             waves: from_file("waves", &read)?,
             shapes: from_file("shapes", &read)?,
             blueprints: from_file("blueprints", &read)?,
@@ -221,6 +227,7 @@ impl Rules {
                 "settled",
                 self.settled.as_ref().map_or(Ok(()), SettledRules::check),
             ),
+            ("loss", self.check_loss()),
             (
                 "charges",
                 (self.charges.as_ref()).map_or(Ok(()), |all| all.check(self.chains.as_ref())),
@@ -282,6 +289,21 @@ impl Rules {
         let works = self.chains.iter().flat_map(|all| &all.kinds);
         let kinds = plain.chain(works.map(|kind| &kind.building));
         Some(kinds.map(|kind| kind.name.as_str()).collect())
+    }
+
+    fn check_loss(&self) -> Result<(), String> {
+        let Some(loss) = &self.loss else {
+            return Ok(());
+        };
+        if self.people.is_none() {
+            return Err("people.json must be on too".to_owned());
+        }
+        if self.buildings.is_none() {
+            return Err(
+                "buildings.json must be on too, for the ground a memorial needs".to_owned(),
+            );
+        }
+        loss.check()
     }
 }
 

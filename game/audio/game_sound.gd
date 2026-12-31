@@ -26,6 +26,8 @@ const SILENT: Array[String] = [
 	"enemy_hurt",  # Comes every second. The enemy strikes back as often, and that is heard.
 	"wave_left",  # The next wave starts, or the run ends, at that moment.
 	"question_lapsed",  # The same horn sounds at that moment.
+	# Death and goodbye stay quiet until they have sounds of their own.
+	"person_died", "person_joined", "crew_grieves", "memorial_placed", "memorial_built",
 	"road_cut",  # The slag that made the cut is heard landing.
 	"fall_announced",  # Comes with the start of calm, which has its own sound.
 ]

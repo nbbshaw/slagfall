@@ -12,6 +12,7 @@ use crate::clock::Clock;
 use crate::crews::{Crew, Task, starting_crews};
 use crate::falls::Zone;
 use crate::fetching::Fetching;
+use crate::loss::Loss;
 use crate::machines::Machines;
 use crate::pad::Pad;
 use crate::paths::{Ways, tile_of};
@@ -94,6 +95,8 @@ pub struct Sim {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) charges: Option<Charges>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) loss: Option<Loss>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) waves: Option<Waves>,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
@@ -116,6 +119,7 @@ impl Sim {
             crews,
             fetching: Fetching::new(&rules),
             shelter_alone: None,
+            loss: Loss::new(&rules),
             zones: Vec::new(),
             salvage: Salvage::new(seed, &rules, &region, home.as_ref()),
             scouting: None,
@@ -234,6 +238,7 @@ impl Sim {
             Order::Blueprints(ref order) => self.order_blueprint(order),
             Order::Trucks(order) => self.order_truck(order),
             Order::Charges(ref order) => self.order_charge(order),
+            Order::Loss(ref order) => self.order_loss(order),
         }
     }
 
@@ -349,6 +354,7 @@ impl Sim {
             roads: self.roads_view(),
             trucks: self.trucks_view(),
             charges: self.charges_view(),
+            memorials: self.memorial_views(),
             waves: self.waves_view(),
         }
     }

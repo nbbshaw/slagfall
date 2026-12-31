@@ -36,6 +36,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `weather/` | Which falls have weather, and what it does. Off for now |
 | `opponents/` | How the hive and rival companies respond to the way the player plays. Nothing uses it yet |
 | `roads/` | Laying, cutting and mending roads. `paths/roads.rs` finds the ways that use them |
+| `loss/` | Death in a crew that is left lying, the goodbye, memorials, and new people. It needs people and buildings |
 | `trucks/` | Building trucks, driving them, and what slag does to them. A driver's speed on roads is chosen in `Sim::route` |
 | `save/` | Writing a run out and reading it back |
 | `messages.rs` | Commands, events and the snapshot |

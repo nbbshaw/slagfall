@@ -126,6 +126,10 @@ func for_crew(event: Dictionary, crew_name: String) -> Array[Dictionary]:
 			if event.reason == "shield" and event.crew not in _spoke_of_fall:
 				_spoke_of_fall[event.crew] = true
 				return [_moment(speaker, "crew_saved", {}, blanks)]
+		"crew_grieves":
+			# Straight after the order, so this takes the place of the usual answer.
+			if event.reason == "sent_out":
+				return [_moment(speaker, "ordered_grieving")]
 		"crew_recovered":
 			# A crew that only had scratches also recovers, but it was never away.
 			if _down.get(event.crew, false):

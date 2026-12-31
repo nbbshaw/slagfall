@@ -290,7 +290,7 @@ impl Sim {
         let taken: Vec<bool> = (0..TILES)
             .map(|tile| {
                 let at = Tiles::one(centre_of(tile));
-                self.is_on_pad(at) || self.building_stands_on(at) || !self.is_seen(centre_of(tile))
+                self.is_on_pad(at) || self.something_stands_on(at) || !self.is_seen(centre_of(tile))
             })
             .collect();
         let ways = Ways::new(&self.region);
@@ -475,7 +475,10 @@ impl Sim {
             None => (tiles, Ok(())),
             Some(None) if self.is_unseen(tiles) => (tiles, Err(RefusedReason::NotSeen)),
             Some(None) => (tiles, Err(RefusedReason::NoDeposit)),
-            Some(Some(index)) => (Tiles::around(self.deposit_at(index), kind), Ok(())),
+            Some(Some(index)) => (
+                Tiles::around(self.deposit_at(index), kind.width, kind.depth),
+                Ok(()),
+            ),
         }
     }
 

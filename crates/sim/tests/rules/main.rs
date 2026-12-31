@@ -13,6 +13,7 @@ mod content;
 mod crews;
 mod falls;
 mod fetching;
+mod loss;
 mod machines;
 mod pad;
 mod people;
@@ -37,12 +38,13 @@ use slagfall_planet::{Ground, Planet, PlanetSize, Region, RegionId, RegionKind, 
 use slagfall_sim::{
     BuildingEvent, BuildingKind, BuildingOrder, BuildingRules, CalmPercent, CalmView, ChainEvent,
     ChainOrder, ChainsView, ChargeEvent, ChargeOrder, Command, Cover, CrewSight, Event, EventKind,
-    FetchingEvent, FetchingOrder, FetchingRules, FinishedReason, MAP_SIZE, MachineEvent,
-    MachineOrder, MachineRules, Moment, Order, Outcome, PeopleEvent, PeopleRules, PersonView,
-    Phase, PhaseRules, Price, RECORDINGS, RefusedReason, Replay, RoadEvent, RoadOrder, RoadPlan,
-    RoadRules, Rules, STEPS_PER_SECOND, SavedReason, ScoutingRules, Sim, SiteRules, SiteState,
-    SiteView, TaskKind, TruckEvent, TruckOrder, TruckRules, TruckView, UpgradeEvent, UpgradeOrder,
-    UpgradeRules, UpgradeTarget, UpgradesView, WallEvent, WallOrder, WorkState, platform_check,
+    FetchingEvent, FetchingOrder, FetchingRules, FinishedReason, GriefReason, LossEvent, LossOrder,
+    LossRules, MAP_SIZE, MachineEvent, MachineOrder, MachineRules, MemorialView, Moment, Order,
+    Outcome, PeopleEvent, PeopleRules, PersonView, Phase, PhaseRules, Price, RECORDINGS,
+    RefusedReason, Replay, RoadEvent, RoadOrder, RoadPlan, RoadRules, Rules, STEPS_PER_SECOND,
+    SavedReason, ScoutingRules, Sim, SiteRules, SiteState, SiteView, TaskKind, TruckEvent,
+    TruckOrder, TruckRules, TruckView, UpgradeEvent, UpgradeOrder, UpgradeRules, UpgradeTarget,
+    UpgradesView, WallEvent, WallOrder, WorkState, platform_check,
 };
 
 const CHECK: &str = include_str!("../platform_check.json");

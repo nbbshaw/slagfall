@@ -10,6 +10,7 @@ use crate::chains::{ChainEvent, ChainOrder, ChainsView};
 use crate::charges::{ChargeEvent, ChargeOrder, ChargesView};
 use crate::falls::{FallNews, ShapeEvent};
 use crate::fetching::{FetchingEvent, FetchingOrder};
+use crate::loss::{LossEvent, LossOrder, MemorialView};
 use crate::machines::{MachineEvent, MachineOrder, SiteView};
 use crate::people::{PeopleEvent, PersonView};
 use crate::power::{PowerEvent, PowerView};
@@ -96,6 +97,8 @@ pub enum Order {
     Charges(ChargeOrder),
     #[serde(untagged)]
     Blueprints(BlueprintOrder),
+    #[serde(untagged)]
+    Loss(LossOrder),
 }
 
 /// One thing that happened, for the game to show or play a sound for.
@@ -311,6 +314,8 @@ pub enum EventKind {
     #[serde(untagged)]
     Charges(ChargeEvent),
     #[serde(untagged)]
+    Loss(LossEvent),
+    #[serde(untagged)]
     Waves(WaveEvent),
     #[serde(untagged)]
     Shape(ShapeEvent),
@@ -368,6 +373,8 @@ pub enum FinishedReason {
     /// Another crew drives it now.
     TruckTaken,
     TruckBroken,
+    /// The memorial stands.
+    Built,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -438,6 +445,12 @@ pub enum RefusedReason {
     TruckBroken,
     NotDriving,
     HasCharge,
+    NoSuchMemorial,
+    /// The memorial has a place.
+    AlreadyPlaced,
+    /// The memorial has no place yet.
+    NotPlaced,
+    AlreadyBuilt,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -470,6 +483,7 @@ pub enum TaskKind {
     TakeTruck,
     RepairTruck,
     FetchCharge,
+    BuildMemorial,
 }
 
 /// How long this calm is, and why.
@@ -561,6 +575,9 @@ pub struct Snapshot {
     /// `None` while charges are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub charges: Option<ChargesView>,
+    /// `None` while loss is off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub memorials: Option<Vec<MemorialView>>,
     /// `None` while waves are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub waves: Option<WavesView>,
@@ -619,6 +636,9 @@ pub struct CrewView {
     /// What treating this crew costs. `None` while fetching is off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub treatment_cost: Option<u32>,
+    /// The next fall could kill somebody in the crew. `None` while loss is off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub in_danger: Option<bool>,
 }
 
 /// Where a crew turns, or stops.
