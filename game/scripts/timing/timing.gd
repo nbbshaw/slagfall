@@ -207,9 +207,10 @@ func _time_globe() -> void:
 	await _wait(1.0)
 
 
-## The new look with waves/ switched on in this build only: 40 enemies that walk slower than in the
+## The new look, with the rules of data/timing_waves.json: 40 enemies that walk slower than in the
 ## game and cannot be beaten, so that all of them walk for as long as this measures.
 func _time_waves() -> void:
+	OS.set_environment("SLAGFALL_WAVES", "1")
 	Looks.land = true
 	Looks.models = true
 	var screen: RegionScreen = load("res://scenes/region/region_screen.tscn").instantiate()
