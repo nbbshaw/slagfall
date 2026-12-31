@@ -231,14 +231,11 @@ impl Sim {
                 rare_metal: part.rare_metal,
                 speed_per_second: crew.then(|| speed_with(crews.speed_per_second, reach)),
                 radius: (!crew).then(|| shields.radius * reach / 100),
-                damage_per_size: share(
-                    if crew {
-                        crews.damage_per_size
-                    } else {
-                        shields.damage_per_size
-                    },
-                    damage,
-                ),
+                damage_per_size: if crew {
+                    share(crews.damage_per_size, damage)
+                } else {
+                    self.strained(share(shields.damage_per_size, damage))
+                },
             }
         };
         let fitted_view = |fitted: &Fitted| FittedView {

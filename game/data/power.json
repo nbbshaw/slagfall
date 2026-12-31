@@ -1,0 +1,19 @@
+{
+  "on": false,
+  "outpost_powers": 2,
+  "short_damage_percent": 200,
+  "generators": [
+    {
+      "building": {
+        "name": "power_generator",
+        "width": 1,
+        "depth": 1,
+        "price": { "metal": 40, "rare_metal": 0 },
+        "build_seconds": 5,
+        "health": 60,
+        "damage_per_size": 20
+      },
+      "powers": 1
+    }
+  ]
+}

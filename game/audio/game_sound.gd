@@ -202,6 +202,11 @@ static func sound_for(event: Dictionary) -> String:
 			return "shield_ready"
 		"audit_failed":
 			return "order_refused"
+		# Stand-ins, until power has sounds of its own.
+		"power_short":
+			return "crew_awaits_treatment"
+		"power_back":
+			return "shield_ready"
 		"shield_took_blast":
 			return "shield_saved" if event.health > 0 else "shield_failed"
 		# A stand-in, until upgrades have a sound of their own.

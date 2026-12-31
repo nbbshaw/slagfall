@@ -172,14 +172,25 @@ impl Sim {
 
     /// What slag of this size would leave of it. Nothing or less breaks it.
     fn health_after_hit(&self, shield: &Shield, size: u32) -> i64 {
-        let damage = size * self.shield_damage_per_size(shield.id);
-        i64::from(shield.health) - i64::from(damage)
+        i64::from(shield.health) - i64::from(self.shield_hit_damage(shield.id, size))
     }
 
     fn best_shield_over(&self, at: Point, worth: impl Fn(&Shield) -> i64) -> Option<usize> {
         (0..self.shields.len())
             .filter(|&index| self.is_protected_by(&self.shields[index], at))
             .min_by_key(|&index| Reverse(worth(&self.shields[index])))
+    }
+
+    /// What slag of this size costs the shield it lands on now.
+    pub(crate) fn shield_hit_damage(&self, id: u32, size: u32) -> u32 {
+        self.strained(size * self.shield_damage_per_size(id))
+    }
+
+    /// What a shield loses now when it keeps a blast of this size from something. `None` while
+    /// that costs it nothing.
+    pub(crate) fn shield_blast_damage(&self, size: u32) -> Option<u32> {
+        let cost = self.rules.shields.blast_damage_per_size?;
+        Some(self.strained(size * cost))
     }
 
     /// The shield that keeps the blast of this slag from this place, or else why none does and
@@ -199,12 +210,12 @@ impl Sim {
         }
         while let Some(index) = self.shield_over(at) {
             let id = self.shields[index].id;
-            let Some(cost) = self.rules.shields.blast_damage_per_size else {
+            let Some(cost) = self.shield_blast_damage(zone.size) else {
                 return Ok(id);
             };
             let shield = &mut self.shields[index];
             toll.paid.push(id);
-            let damage = (zone.size * cost).min(shield.health);
+            let damage = cost.min(shield.health);
             shield.health -= damage;
             let (health, Point { x, y }) = (shield.health, shield.at);
             if health == 0 {
@@ -268,11 +279,19 @@ impl Sim {
             return false;
         }
         let blast = self.blast_radius(size) + self.rules.pad.radius;
+        if size == 0 || !self.pad.at.within(blast, at) {
+            return false;
+        }
+        // The strongest pays for the blast first. Each that breaks leaves more power for the rest.
         let cost = size * rules.blast_damage_per_size.unwrap_or(0);
-        size > 0
-            && self.pad.at.within(blast, at)
-            && !over(self.pad.at)
-                .any(|shield| Some(shield.id) != hit.map(|hit| hit.id) && shield.health > cost)
+        let mut left: Vec<u32> = over(self.pad.at)
+            .filter(|shield| Some(shield.id) != hit.map(|hit| hit.id))
+            .map(|shield| shield.health)
+            .collect();
+        left.sort_unstable_by_key(|&health| Reverse(health));
+        !(u32::from(hit.is_some())..)
+            .zip(left)
+            .any(|(broken, health)| health > self.strained_without(broken, cost))
     }
 
     pub(crate) fn shield_views(&self) -> Vec<ShieldView> {

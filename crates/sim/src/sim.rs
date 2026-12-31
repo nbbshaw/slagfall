@@ -16,6 +16,7 @@ use crate::pad::Pad;
 use crate::paths::{Ways, tile_of};
 use crate::people::{Person, starting_people};
 use crate::point::Point;
+use crate::power::Power;
 use crate::questions::Questions;
 use crate::roads::Roads;
 use crate::salvage::Salvage;
@@ -70,6 +71,8 @@ pub struct Sim {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) questions: Option<Questions>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) power: Option<Power>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) roads: Option<Roads>,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
@@ -100,6 +103,7 @@ impl Sim {
             beacon: Beacon::new(&rules),
             chains: Chains::new(&rules),
             questions: Questions::new(&rules),
+            power: Power::new(&rules),
             roads: Roads::new(&rules),
             pad,
             ways,
@@ -135,6 +139,7 @@ impl Sim {
         if let Err(reason) = result {
             self.say(EventKind::OrderRefused { reason });
         }
+        self.watch_power();
         std::mem::take(&mut self.events)
     }
 
@@ -223,6 +228,7 @@ impl Sim {
                 self.next_phase();
             }
         }
+        self.watch_power();
         std::mem::take(&mut self.events)
     }
 
@@ -257,9 +263,9 @@ impl Sim {
             repair_health_per_second: rules.crews.repair_per_second,
             damage_per_size: DamageView {
                 pad: rules.pad.damage_per_size,
-                shield: rules.shields.damage_per_size,
+                shield: self.strained(rules.shields.damage_per_size),
                 crew: rules.crews.damage_per_size,
-                shield_by_blast: rules.shields.blast_damage_per_size.unwrap_or(0),
+                shield_by_blast: self.shield_blast_damage(1).unwrap_or(0),
             },
             pad: self.pad_view(),
             shields: self.shield_views(),
@@ -286,6 +292,7 @@ impl Sim {
             weather: self.weather_view(),
             chains: self.chains_view(),
             questions: self.questions_view(),
+            power: self.power_view(),
             roads: self.roads_view(),
         }
     }
