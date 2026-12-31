@@ -49,6 +49,7 @@ struct Site {
 /// How it stands with the site that holds the region.
 #[derive(Clone, Copy)]
 pub(crate) struct MainSite {
+    pub(crate) at: Point,
     pub(crate) found: bool,
     /// Nobody has broken it or turned it yet.
     pub(crate) works: bool,
@@ -287,6 +288,7 @@ impl Sim {
         let mut sites = self.machines.iter().flat_map(|all| &all.sites);
         let main = sites.find(|site| site.kind == MachineSiteKind::Factory)?;
         Some(MainSite {
+            at: main.at,
             found: main.found,
             works: main.state() == SiteState::Working,
         })

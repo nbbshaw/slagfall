@@ -262,11 +262,15 @@ impl Sim {
             // After both, so that it also sees the harm that weather does.
             self.watch_audit();
             self.work();
+            // Before the next phase, which can start a wave.
+            self.watch_factory();
             self.hold_phase();
             if self.clock.step == self.clock.phase_ends {
                 self.next_phase();
             }
         }
+        // Again, because slag can end the factory and the run at once.
+        self.watch_factory();
         self.watch_power();
         std::mem::take(&mut self.events)
     }
