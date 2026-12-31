@@ -50,10 +50,11 @@ A feature is one kind of thing that a region can hold, such as buildings or scou
 4. To let the player choose a place, call `orders.place_with(self, hint)`. The places come to `place`, from a tap as well as from the list, until you call `orders.clear()`. To choose a thing of your own, such as a building to remove, call `orders.choose_thing(self, id, hint)`. Cancel, Escape, choosing a crew and opening More end both by themselves, and `show_choice` tells you.
 5. For a preview, read the mouse or a finger in your own `_unhandled_input` without marking the event as handled, and turn it into ground with `camera.ground_at`. Check that `show_choice` said the place is yours.
 6. Ask the simulation for what is not in the snapshot with `sim.ask(&"method", [arguments])`. It must change nothing.
-7. Send orders with `order_given`, never past the region screen. An order also ends the wait at the start of a run.
-8. Draw with `Ground.to_world`, `MapLabel` and `Palette`. Ask `FlashLimit.allow()` before anything that brightens and fades, and heed `Motion.reduced`. Do nothing in every frame while the run is paused.
-9. Put words in a CSV file of your own. It can also hold keys that the screen looks up by name: `screen.refused.<reason>`, `screen.crew.task.<task>`, `screen.crew.finished.<reason>`, `accessibility.crew.<task>`, and `screen.report.<outcome>` for the title when a run ends.
-10. Every new event needs a sound in `game/audio/game_sound.gd`.
+7. Give a button that starts to put something on the map from `offers`, with its price, instead of `buttons`. All of them stand behind one Build button, or in the row of orders while there is only one. Read its key with `is_order_key`, which also works while they are out of sight. Grey the button out while it cannot be paid.
+8. Send orders with `order_given`, never past the region screen. An order also ends the wait at the start of a run.
+9. Draw with `Ground.to_world`, `MapLabel` and `Palette`. Ask `FlashLimit.allow()` before anything that brightens and fades, and heed `Motion.reduced`. Do nothing in every frame while the run is paused.
+10. Put words in a CSV file of your own. It can also hold keys that the screen looks up by name: `screen.refused.<reason>`, `screen.crew.task.<task>`, `screen.crew.finished.<reason>`, `accessibility.crew.<task>`, and `screen.report.<outcome>` for the title when a run ends.
+11. Every new event needs a sound in `game/audio/game_sound.gd`.
 
 Whoever writes a feature writes its screens too, unless it says otherwise here. A feature may change how a crew or a shield looks, in `crew_shape.gd` and `shield_shape.gd`, in few lines. The interface lead writes the screens for the length of calms and for fetching hurt crews.
 

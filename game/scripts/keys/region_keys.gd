@@ -44,7 +44,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		# The open list closes itself.
 		if hud.targets.visible:
 			return
-		hud.cancel_pressed.emit()
+		hud.orders.cancel()
 	elif event.is_action_pressed(&"pause"):
 		hud.pause_pressed.emit()
 	elif event.is_action_pressed(&"more"):

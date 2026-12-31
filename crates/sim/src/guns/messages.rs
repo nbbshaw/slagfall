@@ -1,0 +1,68 @@
+//! What goes in and out about guns. `FORMATS.md` explains it.
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum GunOrder {
+    SetUpBuilding {
+        crew: u32,
+        building: u32,
+    },
+    /// `x` and `y` are where its middle should be, as when a building is placed.
+    MoveBuilding {
+        crew: u32,
+        building: u32,
+        x: i32,
+        y: i32,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum GunEvent {
+    /// It shoots from now on.
+    BuildingSetUp {
+        building: u32,
+        crew: u32,
+        x: i32,
+        y: i32,
+    },
+    /// The crew takes it from `x` and `y` to its new place, which is taken from now on.
+    BuildingPacked {
+        building: u32,
+        crew: u32,
+        x: i32,
+        y: i32,
+        to_x: i32,
+        to_y: i32,
+    },
+    GunFired {
+        building: u32,
+        x: i32,
+        y: i32,
+        enemy: u32,
+        enemy_x: i32,
+        enemy_y: i32,
+        damage: u32,
+    },
+}
+
+/// What the kind of a gun shows on top of every other building.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct GunKindView {
+    pub setup_seconds: u32,
+    pub reach: i32,
+    pub damage_per_second: u32,
+}
+
+/// What a gun that was placed shows on top of every other building.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct GunView {
+    /// 0 once it is set up. A crew that packs it up makes this rise again.
+    pub setup_steps_left: u32,
+    /// The crew that is on its way with it.
+    pub carried_by: Option<u32>,
+    /// The enemy it shoots at now.
+    pub target: Option<u32>,
+}

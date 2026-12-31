@@ -18,6 +18,11 @@ static func price(side: Dictionary, walls: Dictionary) -> String:
 	return _tr("walls.from_store").format({"metal": ceili(float(goal - side.health) / walls.health_per_metal)})
 
 
+## The metal for a whole wall, if none of it stands yet.
+static func most(walls: Dictionary) -> int:
+	return ceili(float(walls.max_health) / walls.health_per_metal)
+
+
 ## A side: how its wall is, what it stops, and whether it traps slag.
 static func about(side: Dictionary, walls: Dictionary) -> String:
 	var key := "walls.stands"
