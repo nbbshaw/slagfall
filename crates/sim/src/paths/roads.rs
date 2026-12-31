@@ -1,6 +1,8 @@
 //! Ways that are quicker because of a road.
 
-use super::{Ways, centre, index, tile, tile_of};
+use std::borrow::Cow;
+
+use super::{HomeWays, Ways, centre, index, tile, tile_of};
 use crate::point::Point;
 
 /// A straight line of a route.
@@ -35,14 +37,32 @@ impl Fast {
     fn joins(&self, from: usize, to: usize) -> bool {
         self.tiles[from] && self.tiles[to]
     }
+
+    /// How much a step counts, given its length.
+    pub(super) fn cost(&self) -> impl Fn(usize, usize, u32) -> u32 {
+        |from, to, length| {
+            if self.joins(from, to) {
+                length * 100 / self.percent
+            } else {
+                length
+            }
+        }
+    }
 }
 
 impl Ways {
     /// Like [`Ways::route`], but the quickest way and not the shortest. The two are the same
     /// unless using a road saves time.
-    pub(crate) fn route_by_road(&self, from: Point, to: Point, fast: &Fast) -> Option<Vec<Line>> {
-        let on_foot: Vec<Line> = self.route(from, to)?.into_iter().map(Line::open).collect();
-        let by_road = self.along_roads(from, to, fast);
+    pub(crate) fn route_by_road(
+        &self,
+        home: Option<&HomeWays>,
+        from: Point,
+        to: Point,
+        fast: &Fast,
+    ) -> Option<Vec<Line>> {
+        let on_foot = self.route_with(home, from, to)?;
+        let on_foot: Vec<Line> = on_foot.into_iter().map(Line::open).collect();
+        let by_road = self.along_roads(home, from, to, fast);
         let time = |lines: &[Line]| -> i64 {
             let starts = std::iter::once(from).chain(lines.iter().map(|line| line.end));
             starts
@@ -59,23 +79,25 @@ impl Ways {
 
     /// The quickest way along the tiles, straightened where it leaves the road. There must be a
     /// way.
-    fn along_roads(&self, from: Point, to: Point, fast: &Fast) -> Vec<Line> {
-        let length = |from: usize, to: usize, length: u32| {
-            if fast.joins(from, to) {
-                length * 100 / fast.percent
-            } else {
-                length
-            }
-        };
+    fn along_roads(
+        &self,
+        home: Option<&HomeWays>,
+        from: Point,
+        to: Point,
+        fast: &Fast,
+    ) -> Vec<Line> {
         let start = index(tile_of(from));
-        let map = self.search(index(tile_of(to)), Some(start), length);
+        let map = match home.and_then(|home| home.at_speed(fast.percent)) {
+            Some(map) => Cow::Borrowed(map),
+            None => Cow::Owned(self.search(index(tile_of(to)), Some(start), fast.cost())),
+        };
         let mut lines: Vec<Line> = Vec::new();
         // The points since the road was left, or since the start.
         let mut open = vec![from];
         let mut at = start;
         // The way the last line goes, if it is along a road and began in the middle of a tile.
         let mut heading = None;
-        while let Some(next) = self.next_by(&map, at, length) {
+        while let Some(next) = self.next_by(&map, at, fast.cost()) {
             let end = centre(tile(next));
             if fast.joins(at, next) {
                 lines.extend(self.straightened(&open).into_iter().map(Line::open));

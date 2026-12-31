@@ -196,18 +196,18 @@ impl Sim {
 
     /// What slag of this size costs the shield it lands on now.
     pub(crate) fn shield_hit_damage(&self, id: u32, size: u32) -> u32 {
-        self.strained(size * self.shield_damage_per_size(id))
+        size.saturating_mul(self.strained(self.shield_damage_per_size(id)))
     }
 
     /// What a shield loses now when it keeps a blast of this size from something. `None` while
     /// that costs it nothing.
     pub(crate) fn shield_blast_damage(&self, size: u32) -> Option<u32> {
         let cost = self.rules.shields.blast_damage_per_size?;
-        Some(self.strained(size * cost))
+        Some(size.saturating_mul(self.strained(cost)))
     }
 
     /// The shield that keeps the blast of this slag from this place, or else why none does and
-    /// which one should have. In the trial, a shield pays for that once for each piece, and then
+    /// which one should have. A shield pays for that once for each piece, and then
     /// saves everything it covers from that piece before another shield has to pay. One left
     /// with nothing breaks, and then the next shield there has to stop it.
     ///
@@ -273,42 +273,64 @@ impl Sim {
         }
     }
 
-    /// Whether slag of this size, coming down here, would get through to the pad, with the shields
-    /// as they are now. It counts those that will be ready when the fall begins. The same rules as
-    /// when slag lands, but nothing changes.
-    pub(crate) fn would_hurt_pad(&self, at: Point, size: u32) -> bool {
-        let (size, rest) = self.walls_would_leave(at, size);
-        let rules = &self.rules.shields;
-        let step = if self.clock.phase == Phase::Warning {
-            self.clock.phase_ends
-        } else {
-            self.clock.step
-        };
-        let over = |place: Point| {
-            let covers =
-                move |shield: &&Shield| shield.protects(step, self.shield_radius(shield.id), place);
-            self.shields.iter().filter(covers)
-        };
-        // The one with the most left takes the hit, and is gone if that is nothing.
-        let left = |shield: &Shield| self.health_after_hit(shield, size);
-        let hit = over(at).max_by_key(|shield| (left(shield), Reverse(shield.id)));
-        if hit.is_some_and(|shield| left(shield) > 0) {
+    /// Whether slag of this size would get through to the pad from any of these places, with
+    /// everything as it is now. It counts the shields and generators that will be ready when the
+    /// fall begins. It lets the slag land on a copy, so that the preview can never go by other
+    /// rules.
+    pub(crate) fn would_hurt_pad(&self, places: impl Iterator<Item = Point>, size: u32) -> bool {
+        // Without slag nothing can hurt the pad, and most looks at a beacon find none.
+        if size == 0 {
             return false;
         }
-        let blast = self.blast_radius(size) + self.rules.pad.radius;
-        if size == 0 || rest.is_nothing() || !self.pad.at.within(blast, at) {
+        let mut then = self.clone();
+        then.events.clear();
+        // Time stands still in the copy, so what will be ready by then is made ready now.
+        if self.clock.phase == Phase::Warning {
+            let (step, by) = (self.clock.step, self.clock.phase_ends);
+            for shield in &mut then.shields {
+                if (step..=by).contains(&shield.ready_on_step) {
+                    shield.ready_on_step = step;
+                }
+            }
+            then.finish_generators(by);
+        }
+        let mut places = places.filter(|&at| then.may_reach_pad(at, size));
+        places.any(|at| then.landing_hurts_pad(at, size))
+    }
+
+    fn landing_hurts_pad(&self, at: Point, size: u32) -> bool {
+        let mut copy = self.clone();
+        copy.land(&Zone {
+            id: 0,
+            centre: at,
+            likely_size: size,
+            lands_at: at,
+            lands_on_step: self.clock.step,
+            size,
+        });
+        let mut events = copy.events.iter();
+        events.any(|event| matches!(event.kind, EventKind::PadDamaged { .. }))
+    }
+
+    /// A gale has many places to try, and this is much quicker than a copy. `false` only if slag
+    /// that lands here is too far from the pad, is held by the shield it lands on, or leaves
+    /// another shield over the pad that can take its blast at any strain.
+    fn may_reach_pad(&self, at: Point, size: u32) -> bool {
+        let size = self.hits_as_size(at, size);
+        let reach = self.blast_radius(size) + self.rules.pad.radius;
+        if !self.pad.at.within(reach, at) {
             return false;
         }
-        // The strongest pays for the blast first. Each that breaks leaves more power for the rest.
-        let cost = size * rules.blast_damage_per_size.unwrap_or(0);
-        let mut left: Vec<u32> = over(self.pad.at)
-            .filter(|shield| Some(shield.id) != hit.map(|hit| hit.id))
-            .map(|shield| shield.health)
-            .collect();
-        left.sort_unstable_by_key(|&health| Reverse(health));
-        !(u32::from(hit.is_some())..)
-            .zip(left)
-            .any(|(broken, health)| health > self.strained_without(broken, cost))
+        let hit = self.shield_to_hit(at, size);
+        if hit.is_some_and(|index| self.health_after_hit(&self.shields[index], size) > 0) {
+            return false;
+        }
+        let cost = self.rules.shields.blast_damage_per_size.unwrap_or(0);
+        let most = size.saturating_mul(self.strained_if_short(cost));
+        let mut others = self.shields.iter().enumerate();
+        !others.any(|(index, shield)| {
+            Some(index) != hit && shield.health > most && self.is_protected_by(shield, self.pad.at)
+        })
     }
 
     pub(crate) fn shield_views(&self) -> Vec<ShieldView> {
@@ -344,5 +366,43 @@ impl Sim {
             )?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Event, RECORDINGS, Replay};
+
+    /// The quick look may let a place through that is safe, but never leave out one that is not.
+    #[test]
+    fn no_place_that_hurts_the_pad_is_left_out() {
+        let (mut left_out, mut hurt) = (0, 0);
+        for (name, text) in RECORDINGS {
+            let look = |sim: &Sim, _: &[Event]| {
+                // A beacon calls nothing outside these, and slag never lands there.
+                let slag_is_near = matches!(sim.clock.phase, Phase::Warning | Phase::Fall);
+                if !slag_is_near || !sim.clock.step.is_multiple_of(100) {
+                    return;
+                }
+                for place in 0..17 * 17 {
+                    let at = Point {
+                        x: sim.pad.at.x + (place % 17 - 8) * 256,
+                        y: sim.pad.at.y + (place / 17 - 8) * 256,
+                    };
+                    for size in 1..=4 {
+                        let hurts = sim.landing_hurts_pad(at, size);
+                        hurt += u32::from(hurts);
+                        if !sim.may_reach_pad(at, size) {
+                            left_out += 1;
+                            let step = sim.clock.step;
+                            assert!(!hurts, "{name}, step {step}, {at:?}, size {size}");
+                        }
+                    }
+                }
+            };
+            Replay::from_json(text).unwrap().watch(look).unwrap();
+        }
+        assert!(left_out > 1000 && hurt > 1000, "{left_out} {hurt}");
     }
 }

@@ -11,7 +11,8 @@ fn walled() -> Rules {
         _ => shipped::content(name),
     })
     .unwrap();
-    rules.phases = super::rules().phases;
+    let own = super::rules();
+    (rules.phases, rules.falls, rules.shields) = (own.phases, own.falls, own.shields);
     rules
 }
 

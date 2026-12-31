@@ -41,6 +41,12 @@ func _check_look(look: String) -> void:
 
 	await open_game()
 	var sim := _new_paused_run()
+	# What is still switched off must be prepared too, or it would freeze phones once it is on.
+	sim.state["scouting"] = {"seen_tiles": 2048, "seen_percent": 34, "goal_percent": 60, "fall_slag": 14, "hidden_zones": 0, "view_number": 7}
+	var wave := {"fall": 1, "last_stand": false, "timing": "in_calm", "kind": "marcher", "count": 2, "to_come": 1, "left": 2,
+			"route": [{"x": 128, "y": 8192}, {"x": 8192, "y": 8192}]}
+	sim.state["waves"] = {"coming": null, "here": wave, "if_called": null, "phase_waits_until_step": null, "reach": 384,
+			"enemies": [{"id": 1, "kind": "marcher", "x": 3000, "y": 8192, "at_pad": false, "health": 60, "max_health": 100}]}
 	sim.state.phase = "warning"
 	sim.state.zones.append({"zone": 1, "x": 6400, "y": 12800, "radius": 640, "likely_size": 2, "blast_radius": 1280})
 	sim.steps += 1

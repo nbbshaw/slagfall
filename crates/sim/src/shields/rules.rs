@@ -11,8 +11,8 @@ pub struct ShieldRules {
     pub health: u32,
     pub radius: i32,
     pub damage_per_size: u32,
-    /// A trial, off if left out. What a shield loses when slag lands beside it, and the blast
-    /// would have hurt the pad or a crew that it covers. Without this it stops that for free.
+    /// What a shield loses when slag lands beside it, and the blast
+    /// would have hurt the pad or a crew that it covers. If left out, it stops that for free.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blast_damage_per_size: Option<u32>,
     /// A shield protects nothing for this long after it is built or moved.

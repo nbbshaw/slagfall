@@ -89,7 +89,8 @@ impl Rules {
     /// one surprise in a fall is enough. The other falls share the kinds out between them.
     fn kind_of_fall(&self, seed: u64, region: &Region, fall: u32) -> FallKind {
         let is_plain = |fall: u32| {
-            let weather = self.weather.as_ref();
+            // Weather ends with the run, but a region can go on having falls after it.
+            let weather = self.weather.as_ref().filter(|_| fall <= self.last_fall());
             fall > 1 && weather.is_none_or(|weather| weather.in_fall(seed, region, fall).is_none())
         };
         let Some(shapes) = self.shapes.as_ref().filter(|_| is_plain(fall)) else {
@@ -98,8 +99,7 @@ impl Rules {
         let length = shapes.kinds.len() as u32;
         let round = (fall - 2) / length;
         let first = 2 + round * length;
-        // A region can go on having falls after the run in it is over.
-        let mut last = first + length - 1;
+        let mut last = first.saturating_add(length - 1);
         if fall <= self.last_fall() {
             last = last.min(self.last_fall());
         }
