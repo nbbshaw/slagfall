@@ -2,6 +2,7 @@ use serde_json::Value;
 use slagfall_planet::Region;
 
 use super::{Land, LoadError, with_header};
+use crate::crews::Task;
 use crate::paths::centre_of;
 use crate::point::Point;
 use crate::random::Random;
@@ -253,6 +254,66 @@ fn flows_with_more_in_them_than_the_map_are_refused() {
         let refused = load(&with_header(&save.to_string(), BUILD)).map(|_| ());
         assert_eq!(refused, Err(LoadError::Damaged(why.into())));
     }
+}
+
+/// Roads are found by searching a sorted list, and a crew mends the tile it stands on.
+#[test]
+fn a_save_with_an_impossible_road_is_refused() {
+    let find = |(name, _): &&(&str, &str)| *name == "roads.json";
+    let (_, text) = RECORDINGS.iter().find(find).unwrap();
+    let mut mending = None;
+    let replay = Replay::from_json(text).unwrap();
+    replay
+        .watch(|sim, _| {
+            let mut crews = sim.crews.iter();
+            if crews.any(|crew| matches!(crew.task, Task::RepairRoad { .. })) {
+                mending.get_or_insert_with(|| body(sim));
+            }
+        })
+        .unwrap();
+    let good = mending.expect("a crew mends the road");
+    assert!(load(&with_header(&good.to_string(), BUILD)).is_ok());
+    let refused_for = |save: Value, why: &str| {
+        let why = format!("the save makes no sense: {why}");
+        let refused = load(&with_header(&save.to_string(), BUILD));
+        assert_eq!(refused, Err(LoadError::Damaged(why)));
+    };
+
+    let tiles = |save: &mut Value, change: &dyn Fn(&mut Vec<Value>)| {
+        change(save["roads"]["state"]["tiles"].as_array_mut().unwrap());
+    };
+    let mut save = good.clone();
+    tiles(&mut save, &|tiles| tiles.swap(0, 1));
+    refused_for(save, "where a road lies");
+    let mut save = good.clone();
+    tiles(&mut save, &|tiles| {
+        tiles.last_mut().unwrap()["tile"] = 4096.into();
+    });
+    refused_for(save, "where a road lies");
+
+    let mending = |save: &mut Value, tile: usize, moves: bool| {
+        for crew in save["crews"]["state"].as_array_mut().unwrap() {
+            if crew["task"]["RepairRoad"].is_null() {
+                continue;
+            }
+            crew["task"]["RepairRoad"]["tile"] = tile.into();
+            if moves {
+                let Point { x, y } = centre_of(tile);
+                crew["at"] = serde_json::json!({ "x": x, "y": y });
+                crew["target"] = crew["at"].clone();
+            }
+        }
+    };
+    // A tile in a corner of the map, which has no road.
+    let mut save = good.clone();
+    mending(&mut save, 0, true);
+    refused_for(save, "a crew");
+    // A tile with a road, but not the one that the crew goes to.
+    let mut save = good;
+    let last = save["roads"]["state"]["tiles"].as_array().unwrap().last();
+    let last = last.unwrap()["tile"].as_u64().unwrap() as usize;
+    mending(&mut save, last, false);
+    refused_for(save, "a crew");
 }
 
 /// Changes numbers in good saves and gives them a good checksum. Each must be refused or be

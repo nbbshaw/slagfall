@@ -294,9 +294,14 @@ fn one_order_mends_a_gap_and_pays_for_each_tile() {
     give(&mut sim, mend(1, x, y));
     assert_eq!(sim.snapshot().crews[0].task, TaskKind::RepairRoad);
     let mut mended = 0;
+    let mut last = (x + 128, y + 128);
     let finished = (0..2000).any(|_| {
         kinds(sim.advance()).into_iter().any(|event| match event {
-            EventKind::Roads(RoadEvent::RoadRepaired { metal: 1, .. }) => {
+            EventKind::Roads(RoadEvent::RoadRepaired { x, y, metal: 1, .. }) => {
+                // One piece of this size cuts tiles at most a tile's width apart.
+                let (dx, dy) = (x - last.0, y - last.1);
+                assert!(dx * dx + dy * dy <= 256 * 256, "{last:?} to {x} {y}");
+                last = (x, y);
                 mended += 1;
                 false
             }
@@ -312,6 +317,7 @@ fn one_order_mends_a_gap_and_pays_for_each_tile() {
     assert_eq!(after.metal, before.metal - mended);
     let cut = after.roads.unwrap().cut;
     assert_eq!(cut.len(), roads.cut.len() - mended as usize);
+    assert!(!cut.is_empty(), "there is another gap further off");
     // Only cuts that one piece of this size could not have made together are left.
     let crew = &after.crews[0];
     for (x, y) in cut.into_iter().map(place) {
