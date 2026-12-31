@@ -257,6 +257,58 @@ fn the_beacon_counts_generators_as_they_will_be() {
     assert!(hurts_pad(1, false), "the blast breaks the generator first");
 }
 
+/// What is ready as the fall begins counts, and what is ready one step later does not.
+#[test]
+fn the_beacon_counts_what_is_ready_exactly_as_the_fall_begins() {
+    let mut rules = power_rules(rules_with_small_slag(1), 2);
+    rules.beacon = Some(BeaconRules {
+        metal_cost: 1,
+        reach: MAP_SIZE,
+        hold: 5,
+    });
+    rules.pad.health = 10_000;
+    rules.shields.radius = rules.pad.radius;
+    (rules.shields.start[0].x, rules.shields.start[0].y) = (0, 0);
+    (rules.shields.start[1].x, rules.shields.start[1].y) = (5000, 5000);
+    rules.shields.health = 50;
+    rules.shields.blast_damage_per_size = Some(35);
+    let spot = |sim: &Sim| sim.beacon_spot(SPOT, SPOT).unwrap().call.would_hurt_pad;
+
+    let build = rules.power.as_ref().unwrap().generators[0]
+        .building
+        .build_seconds;
+    let start = FALL_AT - build * STEPS_PER_SECOND;
+    assert!(start > WARNING_AT);
+    for late in [0, 1] {
+        let mut sim = rich(rules.clone());
+        let steps = start + late - sim.step();
+        run(&mut sim, steps);
+        give(&mut sim, place("power_generator", 2000, 2000));
+        let ready = sim.snapshot().buildings.unwrap().placed[0].ready_at_step;
+        assert_eq!(ready, FALL_AT + late);
+        assert_eq!(spot(&sim), late == 1, "a generator, {late} late");
+    }
+
+    rules.power = None;
+    let start = FALL_AT - rules.shields.setup_seconds * STEPS_PER_SECOND;
+    assert!(start > WARNING_AT);
+    for late in [0, 1] {
+        let mut sim = rich(rules.clone());
+        let steps = start + late - sim.step();
+        run(&mut sim, steps);
+        let pad = sim.snapshot().pad;
+        // One unit away, which sets it up again.
+        let order = Order::MoveShield {
+            shield: 1,
+            x: pad.x + 1,
+            y: pad.y,
+        };
+        give(&mut sim, order);
+        assert_eq!(sim.snapshot().shields[0].ready_at_step, FALL_AT + late);
+        assert_eq!(spot(&sim), late == 1, "a shield, {late} late");
+    }
+}
+
 /// 35 at 150 percent is 52 and a half. The screen multiplies what the snapshot says of size 1.
 #[test]
 fn what_a_shield_loses_is_a_multiple_of_what_the_snapshot_says() {
