@@ -151,6 +151,7 @@ func _check_themes(sound: GameSound) -> void:
 	_check(not sound._music.playing, "the music of a run is silent in the menu")
 	sound.clear()
 	_check(themes.current().is_empty() and sound._music.playing, "a new run swaps the menu music for the calm")
+	_check(GameSound.sound_for({"type": "run_ended", "outcome": "not_secured"}) != "run_survived", "a region that was not taken does not sound like a win")
 	for outcome: String in ThemeMusic.ENDINGS:
 		var theme := ThemeMusic.ENDINGS[outcome]
 		sound.clear()
