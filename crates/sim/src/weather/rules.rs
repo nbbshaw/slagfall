@@ -4,8 +4,8 @@ use serde::{Deserialize, Serialize};
 use slagfall_planet::{Region, RegionKind};
 
 use super::WeatherKind;
-use crate::STEPS_PER_SECOND;
 use crate::rules::{MOST, in_range};
+use crate::{MAP_SIZE, STEPS_PER_SECOND};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -22,6 +22,7 @@ pub struct WeatherRules {
     pub acid_fog: FogRules,
     pub cold_snap: ColdRules,
     pub dust_storm: DustRules,
+    pub gale: GaleRules,
 }
 
 /// A region without any never has weather.
@@ -63,6 +64,15 @@ pub struct ColdRules {
 pub struct DustRules {
     /// How long covered slag takes to cool, against 100 for any other.
     pub cooling_percent: u32,
+}
+
+/// All slag of the fall drifts downwind by the same distance, so the first piece to land tells
+/// roughly where the rest will.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GaleRules {
+    /// The furthest that slag can drift.
+    pub most_drift: i32,
 }
 
 impl RegionWeather {
@@ -125,6 +135,7 @@ impl WeatherRules {
         in_range("cools_times_faster", cold.cools_times_faster, 1, most)?;
         in_range("gathered_times_faster", cold.gathered_times_faster, 1, most)?;
         let cooling = self.dust_storm.cooling_percent;
-        in_range("dust cooling_percent", cooling, 100, 1_000)
+        in_range("dust cooling_percent", cooling, 100, 1_000)?;
+        in_range("gale most_drift", self.gale.most_drift, 1, MAP_SIZE / 8)
     }
 }

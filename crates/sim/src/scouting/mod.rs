@@ -275,11 +275,13 @@ impl Sim {
 
     /// Any part of the zone will do, so slag never lands on seen ground without a forecast.
     fn is_in_view(&self, zone: &Zone) -> bool {
-        let radius = self.rules.falls.zone_radius;
+        let (middles, radius) = self.landing_circles(zone.centre, self.rules.falls.zone_radius);
         let reach = radius / UNITS_PER_TILE + 1;
         self.scouting.as_ref().is_none_or(|scouting| {
-            tiles_around(Tile::under(zone.centre), reach)
-                .any(|tile| scouting.has_seen(tile) && tile.touches(zone.centre, radius))
+            middles.into_iter().any(|middle| {
+                tiles_around(Tile::under(middle), reach)
+                    .any(|tile| scouting.has_seen(tile) && tile.touches(middle, radius))
+            })
         })
     }
 
@@ -289,19 +291,21 @@ impl Sim {
         let falls = &self.rules.falls;
         let pieces = self.rules.pieces(self.seed, &self.region, self.clock.fall);
         let size = pieces.at_worst(zone.likely_size).max(zone.size);
-        let blast = falls.zone_radius + size as i32 * falls.blast_radius_per_size;
-        let hit = |shield: &Shield| falls.zone_radius + self.shield_radius(shield.id);
-        let mut crews = self.crews.iter();
-        let mut shields = self.shields.iter();
-        zone.centre
-            .within(blast + self.rules.pad.radius, self.pad.at)
-            || crews.any(|crew| zone.centre.within(blast, crew.at))
-            || shields.any(|shield| zone.centre.within(hit(shield), shield.at))
-            || self.could_hurt_building(zone.centre, blast)
-            || self.could_hit_found_site(zone.centre)
-            || self.could_cut_belt(zone.centre, falls.zone_radius, size)
-            || self.could_hurt_truck(zone.centre, blast)
-            || self.could_cut_road(zone.centre, falls.zone_radius, size)
+        let (middles, radius) = self.landing_circles(zone.centre, falls.zone_radius);
+        let blast = radius + size as i32 * falls.blast_radius_per_size;
+        let hit = |shield: &Shield| radius + self.shield_radius(shield.id);
+        middles.into_iter().any(|middle| {
+            let mut crews = self.crews.iter();
+            let mut shields = self.shields.iter();
+            middle.within(blast + self.rules.pad.radius, self.pad.at)
+                || crews.any(|crew| middle.within(blast, crew.at))
+                || shields.any(|shield| middle.within(hit(shield), shield.at))
+                || self.could_hurt_building(middle, blast)
+                || self.could_hit_found_site(middle, radius)
+                || self.could_cut_belt(middle, radius, size)
+                || self.could_hurt_truck(middle, blast)
+                || self.could_cut_road(middle, radius, size)
+        })
     }
 
     /// One byte for each tile, 1 if it has been seen, in the order of the region's own lists.

@@ -26,6 +26,8 @@ const SILENT: Array[String] = [
 	"enemy_hurt",  # Comes every second. The enemy strikes back as often, and that is heard.
 	"wave_left",  # The next wave starts, or the run ends, at that moment.
 	"question_lapsed",  # The same horn sounds at that moment.
+	# Death and goodbye stay quiet until they have sounds of their own.
+	"person_died", "person_joined", "crew_grieves", "memorial_placed", "memorial_built",
 	"road_cut",  # The slag that made the cut is heard landing.
 	"fall_announced",  # Comes with the start of calm, which has its own sound.
 ]
@@ -177,6 +179,11 @@ static func sound_for(event: Dictionary) -> String:
 			return "building_damaged" if event.health > 0 else "building_broken"
 		"building_damaged":
 			return "building_damaged" if event.health > 0 else "building_broken"
+		# Stand-ins, until charges have sounds of their own. They are off until then.
+		"charge_taken":
+			return "shield_ready"
+		"charge_used":
+			return "shield_held_small"
 		"site_found":
 			return "pile_found"
 		"site_damaged":

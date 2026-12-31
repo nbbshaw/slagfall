@@ -2,8 +2,6 @@ class_name RegionView
 extends Node3D
 ## Draws the simulation's snapshot and events in plain shapes. Decides nothing.
 
-const ZONE_SHADER := preload("res://scenes/region/zone.gdshader")
-const HIDDEN_ZONE_SHADER := preload("res://scenes/region/land/zone_behind.gdshader")
 ## Heights that keep flat shapes from flickering into each other.
 const CRATER_HEIGHT := 0.05
 ## The pad is sunk into the ground, so that landing zones show on top of it.
@@ -412,47 +410,26 @@ func _amounts() -> Array:
 
 
 func _place_of(zone: Dictionary) -> Array:
-	return [zone.x, zone.y, zone.radius, zone.blast_radius]
+	return [zone.x, zone.y, zone.radius, zone.blast_radius, zone.get("drifts_to")]
 
 
 func _new_zone(zone: Dictionary) -> Node3D:
-	var at := Ground.to_world(zone.x, zone.y)
+	var from := Ground.to_world(zone.x, zone.y)
+	var to := from
+	if zone.has("drifts_to"):
+		to = Ground.to_world(zone.drifts_to.x, zone.drifts_to.y)
 	# Without doubt about the place, only the ring of the blast is left.
-	var drawn := Node3D.new() if FallForecast.is_certain(zone) \
-			else _zone_ring(at, zone.radius / Ground.UNITS_PER_METRE, 0.12 * zone.likely_size, false)
+	var drawn := Node3D.new() if zone.radius == 0 \
+			else ZoneRing.new(from, to, zone.radius / Ground.UNITS_PER_METRE, 0.12 * zone.likely_size, false)
 	drawn.set_meta(&"place", _place_of(zone))
-	drawn.position = at + Vector3.UP * ZONE_HEIGHT
+	drawn.position = ZoneRing.middle(from, to) + Vector3.UP * ZONE_HEIGHT
 	var words := MapLabel.new("", 1.0)
 	# A crew that walks past must not hide the size.
 	words.put_on_top()
 	drawn.add_child(words)
 	# How far from the ring's centre a crew is usually hurt.
 	var reach: float = (zone.radius + zone.blast_radius) / Ground.UNITS_PER_METRE
-	drawn.add_child(_zone_ring(at, reach, 1.2 / reach, true))
-	return drawn
-
-
-func _zone_ring(at: Vector3, radius: float, thickness: float, dashed: bool) -> MeshInstance3D:
-	var plane := PlaneMesh.new()
-	plane.size = Vector2.ONE * 2.0 * radius
-	var material := ShaderMaterial.new()
-	material.shader = ZONE_SHADER
-	material.set_shader_parameter("stripe_colour", Palette.shown(Palette.DANGER))
-	material.set_shader_parameter("edge_colour", Palette.ASH_DARK)
-	material.set_shader_parameter("thickness", thickness)
-	material.set_shader_parameter("dashed", dashed)
-	material.set_shader_parameter("speed", 0.0 if Motion.reduced else 0.5)
-	plane.material = material
-	var drawn := MeshInstance3D.new()
-	drawn.mesh = plane
-	if Ground.land != null:
-		drawn.mesh = Ground.land.patch(at, radius, 0.0)
-		drawn.material_override = material
-		var behind := ShaderMaterial.new()
-		behind.shader = HIDDEN_ZONE_SHADER
-		for name: String in ["stripe_colour", "thickness", "dashed"]:
-			behind.set_shader_parameter(name, material.get_shader_parameter(name))
-		material.next_pass = behind
+	drawn.add_child(ZoneRing.new(from, to, reach, 1.2 / reach, true))
 	return drawn
 
 

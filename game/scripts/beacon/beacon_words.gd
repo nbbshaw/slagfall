@@ -16,7 +16,9 @@ static func about(beacon: Dictionary, known: bool, pad: Dictionary) -> String:
 	if beacon.would_hurt_pad:
 		return _tr("beacon.would_hurt_pad") + "\n" + words
 	# The simulation counts the shields as they are now, but other slag may break them first.
-	var reaches: bool = Vector2(beacon.x - pad.x, beacon.y - pad.y).length() <= beacon.largest_blast_radius + pad.radius
+	# A gale may carry the slag closer to the pad than the beacon is.
+	var middle := Vector2(pad.x, pad.y)
+	var reaches: bool = FallForecast.nearest(beacon, middle).distance_to(middle) <= beacon.largest_blast_radius + pad.radius
 	return _tr("beacon.only_shield") + "\n" + words if reaches else words
 
 

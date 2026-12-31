@@ -15,7 +15,7 @@ use crate::falls::Zone;
 use crate::point::Point;
 use crate::save::{ensure, is_on_map};
 use crate::sim::{Sim, on_map};
-use crate::{EventKind, Phase, RefusedReason, Rules};
+use crate::{Corner, EventKind, Phase, RefusedReason, Rules};
 
 /// Raise this when what a save holds of this feature changes shape.
 pub(crate) const VERSION: u32 = 1;
@@ -185,13 +185,19 @@ impl Sim {
     }
 
     fn call(&self, at: Point, takes: Vec<u32>, size: u32, largest_size: u32) -> BeaconCall {
+        // Without slag nothing can hurt the pad, and most looks at a beacon find none.
+        let hurts_pad = |place| largest_size > 0 && self.would_hurt_pad(place, largest_size);
+        let furthest = self.furthest_downwind(at, 0);
         BeaconCall {
+            drifts_to: furthest
+                .filter(|_| !takes.is_empty())
+                .map(|Point { x, y }| Corner { x, y }),
             takes,
             size,
             blast_radius: self.blast_radius(size),
             largest_size,
             largest_blast_radius: self.blast_radius(largest_size),
-            would_hurt_pad: self.would_hurt_pad(at, largest_size),
+            would_hurt_pad: self.places_downwind(at).any(hurts_pad),
         }
     }
 
@@ -217,7 +223,7 @@ impl Sim {
             id: zone,
             centre: at,
             likely_size: size,
-            lands_at: at,
+            lands_at: self.lands_from_beacon(at),
             lands_on_step,
             size,
         });
@@ -295,7 +301,7 @@ impl Sim {
         let its_own = |zone: &Zone| {
             self.is_called(zone.id)
                 && zone.centre == beacon.at
-                && zone.lands_at == beacon.at
+                && zone.lands_at == self.lands_from_beacon(beacon.at)
                 && zone.likely_size == zone.size
                 && zone.size == beacon.called_size
         };

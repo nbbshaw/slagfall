@@ -28,8 +28,9 @@ func test_a_wave_is_announced() -> void:
 	_check("Last stand, this fall: 9" in _text("WavesWords"), "the last stand has its name")
 	_event({"type": "wave_forecast", "fall": 2, "timing": "through_the_fall", "kind": "marcher", "count": 6, "x": 128, "y": 8192})
 	_check("Next fall: 6 machines" in _text("Notice"), "a message says it once")
+	screen.get_node("Hud").notice.show_notice("You called it")
 	_event({"type": "wave_forecast", "fall": 1, "last_stand": true, "timing": "through_the_fall", "kind": "marcher", "count": 8, "x": 128, "y": 8192})
-	_check("Last stand, this fall: 8" in _text("Notice"), "a last stand that was called comes with this fall: " + _text("Notice"))
+	_check(_text("Notice") == "You called it", "but not in place of the answer to a call: " + _text("Notice"))
 
 
 func test_it_says_why_fewer_come() -> void:
@@ -48,6 +49,10 @@ func test_enemies_are_drawn() -> void:
 	_check(shapes._bodies.multimesh.visible_instance_count == 3, "one shape for each")
 	_check(is_equal_approx(shapes._enemies[2].health, 0.5), "with the health it has left")
 	_check("Wave: 4 of 6" in _text("WavesWords"), "those still to come count as left: " + _text("WavesWords"))
+	sim.state.waves.here["left"] = 5
+	_show(sim)
+	_check("Wave: 5 of 6" in _text("WavesWords"), "so does one that is out of view: " + _text("WavesWords"))
+	sim.state.waves.here.erase("left")
 	sim.state.waves.enemies[0].x += 100
 	sim.steps += 1
 	_show(sim)

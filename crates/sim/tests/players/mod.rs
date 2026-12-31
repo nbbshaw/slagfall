@@ -5,8 +5,8 @@ pub mod report;
 
 use slagfall_planet::Region;
 use slagfall_sim::{
-    BuildingOrder, Command, Cover, CrewView, Event, EventKind, FallKind, FetchingOrder, Order,
-    Outcome, Phase, PileView, Rules, ShieldView, Sim, Snapshot, TaskKind, UpgradeOrder,
+    BuildingOrder, Command, Cover, CrewView, Event, EventKind, FallKind, FetchingOrder, LossEvent,
+    Order, Outcome, Phase, PileView, Rules, ShieldView, Sim, Snapshot, TaskKind, UpgradeOrder,
     UpgradeTarget, WaveEvent, WeatherEffect, ZoneView,
 };
 
@@ -203,6 +203,7 @@ pub struct Run {
     pub moved: u32,
     pub upgraded: u32,
     pub fetched: u32,
+    pub deaths: u32,
     /// What enemies took off the pad.
     pub pad_lost_to_enemies: u32,
     pub wrecked_by_crews: u32,
@@ -255,6 +256,7 @@ pub fn play(plan: Plan, seed: u64, rules: &Rules, region: Region) -> Run {
         moved: 0,
         upgraded: 0,
         fetched: 0,
+        deaths: 0,
         pad_lost_to_enemies: 0,
         wrecked_by_crews: 0,
         wrecked_by_slag: 0,
@@ -367,6 +369,7 @@ fn count(event: &Event, run: &mut Run) {
             run.crew_hits.add(cover);
         }
         EventKind::ShieldFailed { .. } => harm.any = true,
+        EventKind::Loss(LossEvent::PersonDied { .. }) => run.deaths += 1,
         EventKind::Waves(WaveEvent::EnemyHitPad { damage, .. }) => {
             harm.pad_damage += damage;
             harm.any = true;

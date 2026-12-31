@@ -2,15 +2,17 @@ use serde_json::Value;
 use slagfall_planet::Region;
 
 use super::{FORMAT, Land, LoadError};
+use crate::blueprints::{Blueprint, BlueprintBelt, BlueprintBuilding, BlueprintOrder};
+use crate::buildings::Tiles;
 use crate::crews::Task;
 use crate::paths::centre_of;
 use crate::point::Point;
 use crate::random::Random;
 use crate::stages::{StageOrder, StageRules};
 use crate::{
-    BeaconOrder, BuildingOrder, ChainOrder, Command, FetchingOrder, MAP_SIZE, MachineOrder, Order,
-    Phase, Question, QuestionOrder, RECORDINGS, Replay, RoadOrder, Rules, Sim, TaskKind,
-    TruckOrder, UpgradeOrder, WallOrder,
+    BeaconOrder, BuildingOrder, ChainOrder, ChargeOrder, Command, FetchingOrder, LossOrder,
+    MAP_SIZE, MachineOrder, Order, Phase, Question, QuestionOrder, RECORDINGS, Replay, RoadOrder,
+    Rules, Sim, TaskKind, TruckOrder, UpgradeOrder, WallOrder,
 };
 
 const BUILD: &str = "test";
@@ -782,6 +784,38 @@ fn impossible_fetching_is_refused() {
     }
 }
 
+#[test]
+fn impossible_charges_are_refused() {
+    let fetches = |task| matches!(task, Task::FetchCharge { building: Some(_) });
+    let good = save_when(|sim| sim.crews.iter().any(|crew| fetches(crew.task)));
+    assert!(load(&with_header(&good.to_string(), BUILD)).is_ok());
+    let packs = |save: &mut Value, change: &dyn Fn(&mut Vec<Value>)| {
+        change(save["charges"]["state"]["crews"].as_array_mut().unwrap());
+    };
+    assert!(is_refused(&good, |save| packs(save, &|all| {
+        all.pop();
+    })));
+    for pile in [0, 9999] {
+        assert!(is_refused(&good, |save| packs(save, &|all| {
+            all[0]["opened"] = pile.into();
+        })));
+    }
+    // Before any crew fetches one, which would need the rules anyway.
+    let early = save_when(|sim| sim.rules.charges.is_some());
+    for part in ["rules", "state"] {
+        assert!(early["charges"][part].is_object());
+        assert!(is_refused(&early, |save| save["charges"][part] = Value::Null));
+    }
+    // On its way to the workshop, and yet it wants a charge from the pad.
+    assert!(is_refused(&good, |save| {
+        for crew in save["crews"]["state"].as_array_mut().unwrap() {
+            if !crew["task"]["FetchCharge"].is_null() {
+                crew["task"]["FetchCharge"]["building"] = Value::Null;
+            }
+        }
+    }));
+}
+
 /// What a save says of the audit must fit the moment it was made.
 #[test]
 fn a_question_that_does_not_fit_the_moment_is_refused() {
@@ -903,6 +937,93 @@ fn a_save_that_tells_a_size_in_a_dust_storm_is_refused() {
     assert!(accepts(3) && !accepts(2) && !accepts(1));
 }
 
+/// The warning of the first fall with a gale, with scouting and beacons.
+fn warned_of_a_gale(seed: u64) -> Sim {
+    let rules_of = |wanted: &str| {
+        let (_, text) = RECORDINGS.iter().find(|(name, _)| *name == wanted).unwrap();
+        let sim = Replay::from_json(text).unwrap().start().unwrap();
+        sim.rules.clone()
+    };
+    let mut rules = rules_of("gale.json");
+    rules.beacon = rules_of("beacon.json").beacon;
+    rules.scouting = rules_of("scouting.json").scouting;
+    let mut sim = Sim::new(seed, rules, Region::flat()).unwrap();
+    let blows = |sim: &Sim| sim.furthest_downwind(sim.pad.at, 0).is_some();
+    while !blows(&sim) || sim.clock.phase != Phase::Warning {
+        sim.advance();
+        assert!(sim.clock.outcome.is_none());
+    }
+    sim
+}
+
+/// Two runs that differ only in how far the wind carries slag look the same until some lands.
+#[test]
+fn nothing_tells_how_far_a_gale_carries_slag() {
+    let mut compared = 0;
+    for seed in 0..30 {
+        let mut sim = warned_of_a_gale(seed);
+        let beacon = sim.zones[0].centre;
+        sim.salvage.metal = 100;
+        let Point { x, y } = beacon;
+        let step = sim.step();
+        let order = Order::Beacon(BeaconOrder::PlaceBeacon { x, y });
+        sim.command(&Command { step, order });
+        let radius = sim.rules.falls.zone_radius;
+        let carried = |far: bool| {
+            let mut save = body(&sim);
+            for (index, zone) in sim.zones.iter().enumerate() {
+                let end = sim.furthest_downwind(zone.centre, radius).unwrap();
+                let to = if far { end } else { zone.centre };
+                let lands_at = &mut save["falls"]["state"][index]["lands_at"];
+                *lands_at = serde_json::json!({"x": to.x, "y": to.y});
+            }
+            load(&with_header(&save.to_string(), BUILD)).unwrap()
+        };
+        let (mut near, mut far) = (carried(false), carried(true));
+        assert_ne!(near.zones[0].lands_at, far.zones[0].lands_at);
+        for crew in 1..=3 {
+            // They uncover ground on the way.
+            let (x, y) = (3_000 * crew as i32, 1_500);
+            for sim in [&mut near, &mut far] {
+                let step = sim.step();
+                let order = Order::MoveCrew { crew, x, y };
+                sim.command(&Command { step, order });
+            }
+        }
+        let first = near.zones.iter().map(|zone| zone.lands_on_step).min();
+        while near.step() + 1 < first.unwrap() {
+            let (one, other) = (near.advance(), far.advance());
+            assert_eq!(one, other, "seed {seed}");
+            assert_eq!(near.snapshot(), far.snapshot(), "seed {seed}");
+            compared += 1;
+        }
+    }
+    assert!(compared > 1_000, "{compared}");
+}
+
+#[test]
+fn a_called_piece_that_the_gale_did_not_carry_there_is_refused() {
+    let mut sim = warned_of_a_gale(1);
+    sim.salvage.metal = 100;
+    let shown = sim.snapshot().zones[0].clone();
+    let step = sim.step();
+    let order = Order::Beacon(BeaconOrder::PlaceBeacon {
+        x: shown.x,
+        y: shown.y,
+    });
+    sim.command(&Command { step, order });
+    while sim.clock.phase == Phase::Warning {
+        sim.advance();
+    }
+    let good = body(&sim);
+    let called = sim.zones.iter().position(|zone| sim.is_called(zone.id));
+    let called = called.expect("the beacon called nothing");
+    assert!(is_refused(&good, |save| {
+        let x = &mut save["falls"]["state"][called]["lands_at"]["x"];
+        *x = (x.as_i64().unwrap() + 1).into();
+    }));
+}
+
 #[test]
 fn a_save_with_impossible_warnings_about_fog_is_refused() {
     let (_, text) = RECORDINGS
@@ -937,6 +1058,123 @@ fn a_save_with_impossible_warnings_about_fog_is_refused() {
     assert!(!accepts(&foggy, &[4]), "there is no crew 4");
     assert!(!accepts(&foggy, &[1, 1]) && !accepts(&foggy, &[2, 1]));
     assert!(accepts(&clear, &[]) && !accepts(&clear, &[1]));
+}
+
+#[test]
+fn impossible_losses_are_refused() {
+    let good = save_when(|sim| sim.snapshot().memorials.is_some_and(|all| !all.is_empty()));
+    let death = |key: &'static str, value: u32| {
+        is_refused(&good, |save| {
+            save["loss"]["state"]["deaths"][0][key] = value.into()
+        })
+    };
+    let person = good["loss"]["state"]["deaths"][0]["person"]
+        .as_u64()
+        .unwrap() as u32;
+    let crew = good["loss"]["state"]["deaths"][0]["crew"].as_u64().unwrap() as u32;
+    // Nobody dies in the first fall, or later than now.
+    assert!(death("fall", 1) && death("fall", 3));
+    assert!(death("person", person + 1));
+    assert!(death("crew", crew % 3 + 1));
+    for name in ["given_name", "family_name"] {
+        assert!(death(name, 0) && death(name, 41), "{name}");
+    }
+    // Hurt before that death, somebody else could die in the same fall.
+    assert!(is_refused(&good, |save| {
+        let people = save["people"]["state"].as_array_mut().unwrap();
+        let worst = people
+            .iter_mut()
+            .find(|one| one["crew"] == crew && !one["down_in_fall"].is_null());
+        worst.unwrap()["down_in_fall"] = 1.into();
+    }));
+    let edit =
+        |change: &dyn Fn(&mut Value)| is_refused(&good, |save| change(&mut save["loss"]["state"]));
+    assert!(edit(&|loss| loss["deaths"][0]["replaced"] = true.into()));
+    assert!(edit(&|loss| loss["deaths"] = Value::Array(Vec::new())));
+    assert!(edit(&|loss| loss["memorials"] = Value::Array(Vec::new())));
+    // Nobody works on one that has no place.
+    assert!(edit(&|loss| loss["memorials"][0]["done"] = 1.into()));
+    let place = |x: i32, y: i32, width: i32| {
+        edit(&|loss| {
+            loss["memorials"][0]["tiles"] =
+                serde_json::json!({ "x": x, "y": y, "width": width, "depth": width });
+        })
+    };
+    assert!(!place(20, 20, 2));
+    assert!(place(20, 20, 3), "too large");
+    assert!(place(32, 32, 2), "on the pad");
+    assert!(place(63, 20, 2), "off the map");
+    let done = |seconds: u32| {
+        edit(&|loss| {
+            loss["memorials"][0] = serde_json::json!({
+                "id": 1, "fall": 2, "done": seconds,
+                "tiles": { "x": 20, "y": 20, "width": 2, "depth": 2 },
+            });
+        })
+    };
+    assert!(!done(5) && done(6), "too much work");
+
+    // Wild numbers must not overflow, also while a crew is at work there.
+    let building = save_when(|sim| {
+        let crews = sim.snapshot().crews;
+        crews.iter().any(|one| one.task == TaskKind::BuildMemorial)
+    });
+    for side in ["x", "y", "width", "depth"] {
+        for wild in [i32::MAX, i32::MIN] {
+            assert!(is_refused(&building, |save| {
+                save["loss"]["state"]["memorials"][0]["tiles"][side] = wild.into();
+            }));
+        }
+    }
+    assert!(is_refused(&building, |save| {
+        save["loss"]["state"]["memorials"][0]["tiles"]["x"] = 20.into();
+    }));
+}
+
+#[test]
+fn a_memorial_on_a_belt_or_a_building_is_refused() {
+    let with_loss = recordings().find(|r| r.rules.loss.is_some()).unwrap().rules;
+    let save = with_a_belt(|rules| {
+        rules.people = with_loss.people.clone();
+        rules.loss = with_loss.loss.clone();
+        rules.crews.damage_per_size = 0;
+    });
+    let mut sim = load(&with_header(&save.to_string(), BUILD)).unwrap();
+    while sim.snapshot().fall < 2 {
+        sim.advance();
+    }
+    let good = body(&sim);
+    let remember = |tiles: Tiles| {
+        is_refused(&good, |save| {
+            let people = save["people"]["state"].as_array_mut().unwrap();
+            people.retain(|person| person["id"] != 1);
+            save["loss"]["state"] = serde_json::json!({
+                "deaths": [{
+                    "person": 1, "crew": 1, "fall": 2, "given_name": 1, "family_name": 1,
+                    "sent_out": false, "replaced": false,
+                }],
+                "memorials": [{ "id": 1, "fall": 2, "tiles": tiles, "done": 0 }],
+            });
+        })
+    };
+    let places = || {
+        let all = (0..63).flat_map(|y| (0..63).map(move |x| (x, y)));
+        all.map(|(x, y)| Tiles {
+            x,
+            y,
+            width: 2,
+            depth: 2,
+        })
+        .filter(|&tiles| sim.could_stand(tiles))
+    };
+    let built_on = |tiles: &Tiles| sim.something_stands_on(*tiles);
+    let belt_on = |tiles: &Tiles| sim.belt_lies_on(*tiles);
+    let only_belt = places().find(|tiles| belt_on(tiles) && !built_on(tiles));
+    let only_building = places().find(|tiles| built_on(tiles) && !belt_on(tiles));
+    let free = places().find(|tiles| !built_on(tiles) && !belt_on(tiles));
+    assert!(!remember(free.unwrap()));
+    assert!(remember(only_belt.unwrap()));
+    assert!(remember(only_building.unwrap()));
 }
 
 #[test]
@@ -1027,7 +1265,13 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             bend_x: None,
             bend_y: None,
         };
-        let order = match random.below(31) {
+        // Most runs are over soon, so those with blueprints try them often.
+        let pick = if sim.rules.blueprints.is_some() && random.below(3) == 0 {
+            30
+        } else {
+            random.below(35)
+        };
+        let order = match pick {
             0 => Order::MoveCrew { crew, x, y },
             1 => Order::ShelterCrew { crew },
             2 => Order::TreatCrew { crew },
@@ -1077,6 +1321,42 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             26 => Order::Trucks(TruckOrder::TakeTruck { crew, truck }),
             27 => Order::Trucks(TruckOrder::LeaveTruck { crew }),
             28 => Order::Trucks(TruckOrder::RepairTruck { crew, truck }),
+            29 => Order::Charges(ChargeOrder::FetchCharge {
+                crew,
+                building: (random.below(2) == 0).then_some(building),
+            }),
+            30 => {
+                let part = |kind: &str, x| BlueprintBuilding {
+                    kind: kind.to_owned(),
+                    x,
+                    y: 0,
+                };
+                // Either next to the first deposit, or two sheds anywhere.
+                let (x, y, parts, belts) = if random.below(2) == 0 {
+                    let parts = ["sulphur_drill", "powder_workshop"];
+                    let belt = BlueprintBelt {
+                        from: 0,
+                        to: Some(1),
+                    };
+                    (sim.pad.at.x + 1536, sim.pad.at.y - 512, parts, vec![belt])
+                } else {
+                    (x, y, ["shed"; 2], vec![])
+                };
+                let blueprint = Blueprint {
+                    buildings: vec![part(parts[0], 512), part(parts[1], -512)],
+                    belts,
+                };
+                Order::Blueprints(BlueprintOrder::PlaceBlueprint { x, y, blueprint })
+            }
+            31 => Order::Loss(LossOrder::BuildMemorial {
+                crew,
+                memorial: 1 + random.below(2),
+            }),
+            32 => Order::Loss(LossOrder::PlaceMemorial {
+                memorial: 1 + random.below(2),
+                x,
+                y,
+            }),
             _ => Order::Gather { crew, pile },
         };
         let step = sim.step();
