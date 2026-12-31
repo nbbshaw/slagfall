@@ -29,7 +29,7 @@ const IMPORTANT: Array[String] = [
 	"slag_landed_small", "slag_landed_medium", "slag_landed_large",
 	"shield_held_small", "shield_held_medium", "shield_held_large", "shield_failed", "shield_saved",
 	"pad_damaged", "crew_hurt", "crew_down", "crew_saved_shelter", "crew_awaits_treatment",
-	"beacon_answered",
+	"beacon_answered", "wall_held", "wall_fell",
 ]
 ## The music dips under these. Slag landings are left out, or it would stay down for a whole fall.
 const DIPS_MUSIC: Array[String] = ["warning_started", "shield_failed", "pad_damaged", "crew_down"]
@@ -170,15 +170,6 @@ static func sound_for(event: Dictionary) -> String:
 			return "shield_repaired"
 		"building_damaged":
 			return "shield_held_medium" if event.health > 0 else "shield_failed"
-		# Stand-ins too, until slag walls have sounds of their own.
-		"wall_raised":
-			return "shield_repaired"
-		"wall_held":
-			return "shield_held_medium"
-		"wall_fell":
-			return "shield_failed"
-		"wall_crumbled":
-			return "slag_cold"
 		# Stand-ins until weather has sounds of its own. It is off until then.
 		"weather_forecast":
 			return "salvage_started"
@@ -226,7 +217,8 @@ static func sound_for(event: Dictionary) -> String:
 			return "pad_lost" if event.outcome == "pad_lost" else "run_survived"
 		"crew_ordered", "crew_finished", "crew_recovered", "crew_awaits_treatment", "shield_placed", \
 		"shield_ready", "shield_failed", "shield_repaired", "pad_repaired", "pad_damaged", "order_refused", \
-		"beacon_placed", "beacon_answered", "beacon_unanswered":
+		"beacon_placed", "beacon_answered", "beacon_unanswered", \
+		"wall_raised", "wall_held", "wall_fell", "wall_crumbled":
 			return event.type
 	return ""
 
