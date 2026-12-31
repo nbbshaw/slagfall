@@ -146,6 +146,32 @@ func test_the_report_says_what_they_did() -> void:
 	_check("in this run" in _text("ReportText") and "never hurt" not in _text("ReportText"), "so does the last one")
 
 
+func test_small_screens_leave_out_a_wave_that_is_far() -> void:
+	var sim := _enemies_run()
+	sim.state.waves.coming = _wave(2, "in_calm", 8, 8)
+	for size: Vector2i in [Vector2i(360, 640), Vector2i(640, 360), Vector2i(1280, 720)]:
+		tree.root.size = size
+		await _frames()
+		sim.state.phase = "calm"
+		_show(sim)
+		var words := _text("WavesWords")
+		_check("Wave: " in words, "the wave that is here is always told: " + words)
+		_check(("Next calm" in words) == (size.x == 1280), "the one after the fall only with room: %s: %s" % [size, words])
+		_check("Next calm" in _feature().words_at("pad", Vector2i.ZERO), "the list of the map always has it")
+		sim.state.phase = "fall"
+		_show(sim)
+		_check("Next calm" in _text("WavesWords"), "once slag comes down, it is the next thing to come")
+	sim.state.waves.here = null
+	sim.state.phase = "calm"
+	_show(sim)
+	_check(_control("WavesPanel").visible, "a large screen shows it alone")
+	tree.root.size = Vector2i(360, 640)
+	await _frames()
+	_check(not _control("WavesPanel").visible, "a small one shows no panel, also when it turns small while paused")
+	tree.root.size = Vector2i(1280, 720)
+	await _frames()
+
+
 func test_a_wave_in_the_calm_is_in_the_next_report() -> void:
 	_enemies_run()
 	_event({"type": "phase_started", "phase": "warning", "fall": 2})

@@ -14,8 +14,9 @@ static func waiting(snapshot: Dictionary, steps_per_second: int) -> String:
 			"time": "%d:%02d" % [seconds / 60, seconds % 60]})
 
 
-## A line for the wave that is here and one for the next.
-static func news(snapshot: Dictionary) -> String:
+## A line for the wave that is here and one for the next. The second can be left out while a
+## whole fall still comes before that wave.
+static func news(snapshot: Dictionary, with_far := true) -> String:
 	var waves: Dictionary = snapshot.waves
 	var lines: Array[String] = []
 	if snapshot.outcome != null:
@@ -24,9 +25,13 @@ static func news(snapshot: Dictionary) -> String:
 		var left: int = waves.here.to_come + waves.enemies.size()
 		lines.append(_tr("waves.here.last_stand" if waves.here.last_stand else "waves.here").format(
 				{"left": left, "count": waves.here.count}))
-	if waves.coming != null:
+	if waves.coming != null and (with_far or not _is_far(snapshot)):
 		lines.append(coming(waves.coming, waves.coming.fall == snapshot.fall))
 	return "\n".join(lines)
+
+
+static func _is_far(snapshot: Dictionary) -> bool:
+	return snapshot.waves.coming.fall > snapshot.fall and snapshot.phase in ["calm", "warning"]
 
 
 ## When the next wave comes, and how large it is. `soon` is whether it is for this fall.

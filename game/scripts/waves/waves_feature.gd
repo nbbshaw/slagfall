@@ -43,7 +43,7 @@ func clear() -> void:
 	_shapes.clear()
 	_route_here.hide()
 	_route_coming.hide()
-	_panel.hide()
+	_panel.show_words("", "")
 
 
 func top_panel() -> Control:
@@ -58,7 +58,7 @@ func show_snapshot(snapshot: Dictionary, _steps_per_second: int) -> void:
 	_snapshot = snapshot
 	_shapes.show_enemies(snapshot.waves.enemies, snapshot.pad, snapshot.step != _step)
 	_step = snapshot.step
-	_panel.show_words(WaveWords.news(snapshot))
+	_panel.show_words(WaveWords.news(snapshot), WaveWords.news(snapshot, false))
 	for part: Array in [[_route_here, snapshot.waves.here], [_route_coming, snapshot.waves.coming]]:
 		var route: WaveRoute = part[0]
 		route.visible = part[1] != null and snapshot.outcome == null
