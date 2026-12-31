@@ -51,27 +51,27 @@ struct Building {
     ready_on_step: u32,
 }
 
-/// The rectangle of tiles under a building.
+/// The rectangle of tiles under a building or a memorial.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Tiles {
-    x: i32,
-    y: i32,
-    width: i32,
-    depth: i32,
+    pub(crate) x: i32,
+    pub(crate) y: i32,
+    pub(crate) width: i32,
+    pub(crate) depth: i32,
 }
 
 impl Tiles {
     /// The whole tiles whose middle is nearest to `at`.
-    pub(crate) fn around(at: Point, kind: &BuildingKind) -> Self {
+    pub(crate) fn around(at: Point, width: i32, depth: i32) -> Self {
         let first = |middle: i32, length: i32| {
             (middle - length * UNITS_PER_TILE / 2 + UNITS_PER_TILE / 2).div_euclid(UNITS_PER_TILE)
         };
         Self {
-            x: first(at.x, kind.width),
-            y: first(at.y, kind.depth),
-            width: kind.width,
-            depth: kind.depth,
+            x: first(at.x, width),
+            y: first(at.y, depth),
+            width,
+            depth,
         }
     }
 
@@ -112,7 +112,7 @@ impl Tiles {
         fits(self.x, self.width) && fits(self.y, self.depth)
     }
 
-    fn overlaps(self, other: Self) -> bool {
+    pub(crate) fn overlaps(self, other: Self) -> bool {
         self.x < other.x + other.width
             && other.x < self.x + self.width
             && self.y < other.y + other.depth
@@ -160,26 +160,34 @@ impl Sim {
     /// `None` if there is no such kind.
     pub fn building_spot(&self, kind: &str, x: i32, y: i32) -> Option<BuildingSpot> {
         let kind = self.building_kind(self.find_kind(kind)?);
-        Some(self.spot(kind, x, y, |tiles| self.may_build(kind, tiles)))
+        Some(self.spot(x, y, |asked| {
+            let around = Tiles::around(asked, kind.width, kind.depth);
+            let (tiles, ground) = self.move_onto_deposit(kind, around);
+            (tiles, ground.and_then(|()| self.may_build(kind, tiles)))
+        }))
     }
 
     /// The same for a building that stands already and would be moved there.
     pub(crate) fn spot_for_move(&self, id: u32, x: i32, y: i32) -> Option<BuildingSpot> {
         let building = &self.placed()[self.find_building(id).ok()?];
-        Some(self.spot(self.kind_of(building), x, y, |tiles| {
-            if tiles == building.tiles {
-                return Err(RefusedReason::TileTaken);
-            }
-            self.may_stand(tiles, Some(id))
+        let kind = self.kind_of(building);
+        Some(self.spot(x, y, |asked| {
+            let tiles = Tiles::around(asked, kind.width, kind.depth);
+            let good = if tiles == building.tiles {
+                Err(RefusedReason::TileTaken)
+            } else {
+                self.may_move(tiles, Some(id))
+            };
+            (tiles, good)
         }))
     }
 
-    fn spot(
+    /// Where something would go when asked for here, and what `place` says of it.
+    pub(crate) fn spot(
         &self,
-        kind: &BuildingKind,
         x: i32,
         y: i32,
-        may: impl Fn(Tiles) -> Result<(), RefusedReason>,
+        place: impl FnOnce(Point) -> (Tiles, Result<(), RefusedReason>),
     ) -> BuildingSpot {
         // Far outside the map, so that a wild number cannot overflow.
         let far = 2 * MAP_SIZE;
@@ -187,11 +195,11 @@ impl Sim {
             x: x.clamp(-far, far),
             y: y.clamp(-far, far),
         };
-        let (tiles, ground) = self.move_onto_deposit(kind, Tiles::around(asked, kind));
+        let (tiles, allowed) = place(asked);
         let refused = if self.clock.outcome.is_some() {
             Err(RefusedReason::RunOver)
         } else {
-            on_map(x, y).and(ground).and_then(|()| may(tiles))
+            on_map(x, y).and(allowed)
         };
         let middle = tiles.middle();
         BuildingSpot {
@@ -253,7 +261,7 @@ impl Sim {
     /// The place comes before the price, so that a player with too little metal still learns
     /// which places are good.
     fn may_build(&self, kind: &BuildingKind, tiles: Tiles) -> Result<(), RefusedReason> {
-        self.may_stand(tiles, None)?;
+        self.may_stand(tiles)?;
         if self.salvage.metal < kind.price.metal {
             return Err(RefusedReason::NotEnoughMetal);
         }
@@ -263,8 +271,13 @@ impl Sim {
         Ok(())
     }
 
+    /// Whether the place is good for a building or a memorial, whatever it costs.
+    pub(crate) fn may_stand(&self, tiles: Tiles) -> Result<(), RefusedReason> {
+        self.may_move(tiles, None)
+    }
+
     /// Whether this place is good and free. The building that would move there does not count.
-    fn may_stand(&self, tiles: Tiles, moving: Option<u32>) -> Result<(), RefusedReason> {
+    fn may_move(&self, tiles: Tiles, moving: Option<u32>) -> Result<(), RefusedReason> {
         if !tiles.on_map() {
             return Err(RefusedReason::OutsideMap);
         }
@@ -280,19 +293,17 @@ impl Sim {
 
     /// Whether something already stands there. The only place that decides it.
     fn is_taken(&self, tiles: Tiles, moving: Option<u32>) -> bool {
-        let mut others = self
-            .placed()
-            .iter()
-            .filter(|other| Some(other.id) != moving);
+        let others = (self.placed().iter()).filter(|other| Some(other.id) != moving);
+        let mut others = others.map(|other| other.tiles).chain(self.memorial_tiles());
         self.is_on_pad(tiles)
-            || others.any(|other| other.tiles.overlaps(tiles))
+            || others.any(|other| other.overlaps(tiles))
             || self.belt_lies_on(tiles)
     }
 
-    pub(crate) fn building_stands_on(&self, tiles: Tiles) -> bool {
-        self.placed()
-            .iter()
-            .any(|other| other.tiles.overlaps(tiles))
+    /// Whether a building or a memorial takes up any of these tiles.
+    pub(crate) fn something_stands_on(&self, tiles: Tiles) -> bool {
+        let mut taken = self.building_tiles().chain(self.memorial_tiles());
+        taken.any(|other| other.overlaps(tiles))
     }
 
     pub(crate) fn kind_of_building(&self, id: u32) -> Result<&BuildingKind, RefusedReason> {
@@ -333,6 +344,16 @@ impl Sim {
         self.pad.at.within(inside, tiles.nearest(self.pad.at))
     }
 
+    /// Whether the land there could hold something, whatever else stands on it.
+    pub(crate) fn could_stand(&self, tiles: Tiles) -> bool {
+        tiles.on_map() && !self.is_on_pad(tiles) && self.check_ground(tiles).is_ok()
+    }
+
+    /// The tiles under every building.
+    pub(crate) fn building_tiles(&self) -> impl Iterator<Item = Tiles> {
+        self.placed().iter().map(|building| building.tiles)
+    }
+
     /// Whether the land is solid and level enough, or else why not. The tiles must be on the map.
     fn check_ground(&self, tiles: Tiles) -> Result<(), RefusedReason> {
         let steepest = self.rules.buildings.as_ref().map_or(0, |all| all.steepest);
@@ -362,7 +383,8 @@ impl Sim {
         let index = self.find_kind(name).ok_or(RefusedReason::NoSuchKind)?;
         let at = on_map(x, y)?;
         let kind = self.building_kind(index);
-        let (tiles, ground) = self.move_onto_deposit(kind, Tiles::around(at, kind));
+        let around = Tiles::around(at, kind.width, kind.depth);
+        let (tiles, ground) = self.move_onto_deposit(kind, around);
         ground?;
         self.may_build(kind, tiles)?;
         let (price, health) = (kind.price.clone(), kind.health);
@@ -422,10 +444,12 @@ impl Sim {
             metal,
         });
         // At once, so that no crew is ever on its way to a building that is gone.
-        self.end_repairs(
+        for task in [
             Task::RepairBuilding { building: id },
-            FinishedReason::BuildingRemoved,
-        );
+            Task::FetchCharge { building: Some(id) },
+        ] {
+            self.end_tasks(task, FinishedReason::BuildingRemoved);
+        }
         self.gun_removed(id);
         Ok(())
     }
@@ -540,7 +564,8 @@ impl Sim {
         let index = self.find_building(id).expect("only what stands is moved");
         let building = &self.placed()[index];
         let from = building.tiles.middle();
-        let tiles = Tiles::around(to, self.kind_of(building));
+        let kind = self.kind_of(building);
+        let tiles = Tiles::around(to, kind.width, kind.depth);
         self.placed_mut()[index].tiles = tiles;
         from
     }
@@ -645,10 +670,7 @@ impl Sim {
                 }),
                 "a building",
             )?;
-            ensure(
-                tiles.on_map() && !self.is_on_pad(tiles) && self.check_ground(tiles).is_ok(),
-                "where a building stands",
-            )?;
+            ensure(self.could_stand(tiles), "where a building stands")?;
             ensure(
                 building.id > last && building.id <= buildings.last,
                 "the id of a building",

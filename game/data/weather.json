@@ -5,8 +5,8 @@
   "chance_percent": 60,
   "regions": {
     "flat": ["acid_fog"],
-    "glass_desert": ["dust_storm"],
-    "slag_sea": ["acid_fog"],
+    "glass_desert": ["dust_storm", "gale"],
+    "slag_sea": ["acid_fog", "gale"],
     "fungus_forest": ["acid_fog"],
     "polar_ice": ["cold_snap"],
     "canyon": ["acid_fog", "dust_storm"],
@@ -22,5 +22,8 @@
   },
   "dust_storm": {
     "cooling_percent": 150
+  },
+  "gale": {
+    "most_drift": 1536
   }
 }

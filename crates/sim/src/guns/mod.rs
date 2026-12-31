@@ -138,7 +138,7 @@ impl Sim {
                     x: spot.x,
                     y: spot.y,
                 };
-                if !self.has_way(crew, at, to) {
+                if !self.is_way(at, to) {
                     return Err(RefusedReason::NoWayThere);
                 }
                 let task = Task::PackGun { building, to };
@@ -242,7 +242,7 @@ impl Sim {
             to_y: to.y,
         }));
         self.end_gun_work(building, Some(index), FinishedReason::BuildingMoved);
-        self.end_repairs(
+        self.end_tasks(
             Task::RepairBuilding { building },
             FinishedReason::BuildingMoved,
         );

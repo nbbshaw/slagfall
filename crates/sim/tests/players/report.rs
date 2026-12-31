@@ -342,6 +342,8 @@ pub fn report(setup: &Setup) -> String {
         &mut text,
         "Averages for one run. Haul is the rare metal gathered, less what treating crews cost. Score is the rare metal left at the end, as the game shows it. A run that survives beats one that does not, and haul decides between runs that both survive. Best alone is the share of seeds on which a player beat all the others, and tied is the share on which it shared first place.",
     );
+    let mut played = setup.changed.iter().chain([&shipped]);
+    let deadly = played.any(|rules| rules.loss.is_some());
     let best: Vec<Vec<Best>> = sets.iter().map(often_best).collect();
     table(
         &mut text,
@@ -354,7 +356,9 @@ pub fn report(setup: &Setup) -> String {
             "Pad health",
             "Shields",
             "Crews down",
-        ],
+            // Only while loss is on.
+            "Deaths",
+        ][..if deadly { 9 } else { 8 }],
         &sets,
         |set, player, runs| {
             vec![
@@ -366,6 +370,7 @@ pub fn report(setup: &Setup) -> String {
                 whole(mean(runs, |run| f64::from(run.pad_health))),
                 tenth(mean(runs, |run| run.shields as f64)),
                 tenth(mean(runs, |run| f64::from(run.downs()))),
+                hundredth(mean(runs, |run| f64::from(run.deaths))),
             ]
         },
     );

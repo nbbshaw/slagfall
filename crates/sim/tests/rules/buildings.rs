@@ -4,7 +4,7 @@ use crate::shipped::content;
 /// The middle of the pad, which stands on tile 32, 32 of flat land.
 const PAD: i32 = 32 * 256 + 128;
 /// Outside the starting shield and clear of the pad.
-const FAR: i32 = PAD + 2560;
+pub(super) const FAR: i32 = PAD + 2560;
 
 fn kind(name: &str, width: i32, depth: i32) -> BuildingKind {
     BuildingKind {
@@ -400,23 +400,26 @@ fn nothing_stands_on_molten_slag() {
     assert!(molten > 100);
 }
 
+/// The second calm, with every crew down. A shed costs 1 rare metal.
+pub(super) fn all_down_in_calm(rules: Rules, treatment_cost: u32) -> Sim {
+    let mut rules = with_buildings(rules);
+    rules.shields.start.clear();
+    rules.pad.health = 10_000;
+    rules.crews.treatment_cost = treatment_cost;
+    rules.buildings.as_mut().unwrap().kinds[0].price.rare_metal = 1;
+    let mut sim = sim_with(1, rules);
+    give(&mut sim, Order::ShelterCrew { crew: 1 });
+    run(&mut sim, SALVAGE_AT);
+    let pile = sim.snapshot().piles.pop().unwrap().id;
+    give(&mut sim, Order::Gather { crew: 1, pile });
+    run(&mut sim, 2 * CYCLE - SALVAGE_AT);
+    sim
+}
+
 /// The last crew comes back free if the player spends what a treatment would have cost.
 #[test]
 fn a_building_never_leaves_the_player_without_a_way_out() {
-    let second_calm = |treatment_cost| {
-        let mut rules = with_buildings(rules_where_slag_hits_everything());
-        rules.shields.start.clear();
-        rules.pad.health = 10_000;
-        rules.crews.treatment_cost = treatment_cost;
-        rules.buildings.as_mut().unwrap().kinds[0].price.rare_metal = 1;
-        let mut sim = sim_with(1, rules);
-        give(&mut sim, Order::ShelterCrew { crew: 1 });
-        run(&mut sim, SALVAGE_AT);
-        let pile = sim.snapshot().piles.pop().unwrap().id;
-        give(&mut sim, Order::Gather { crew: 1, pile });
-        run(&mut sim, 2 * CYCLE - SALVAGE_AT);
-        sim
-    };
+    let second_calm = |cost| all_down_in_calm(rules_where_slag_hits_everything(), cost);
     let held = second_calm(10_000).snapshot().rare_metal;
     let mut sim = second_calm(held);
     assert!(sim.snapshot().crews.iter().all(|crew| crew.health == 0));

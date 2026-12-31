@@ -64,6 +64,13 @@ pub(crate) enum Task {
     RepairTruck {
         truck: u32,
     },
+    /// `None` is the landing pad.
+    FetchCharge {
+        building: Option<u32>,
+    },
+    BuildMemorial {
+        memorial: u32,
+    },
     RaiseWall {
         side: u32,
         may_trap: bool,
@@ -191,6 +198,8 @@ impl Task {
             Self::RepairTruck { .. } => TaskKind::RepairTruck,
             Self::SetUpGun { .. } => TaskKind::SetUpBuilding,
             Self::PackGun { .. } | Self::CarryGun { .. } => TaskKind::MoveBuilding,
+            Self::FetchCharge { .. } => TaskKind::FetchCharge,
+            Self::BuildMemorial { .. } => TaskKind::BuildMemorial,
         }
     }
 }
@@ -214,6 +223,7 @@ impl Sim {
         if is_new && !self.send_crew(index, task, target) {
             return Err(RefusedReason::NoWayThere);
         }
+        let at = self.crews[index].at;
         let Point { x, y } = target;
         self.say(EventKind::CrewOrdered {
             crew: id,
@@ -221,6 +231,7 @@ impl Sim {
             x,
             y,
         });
+        self.sent_out(id, at, task);
         if before != task {
             self.put_down(id, before);
         }
@@ -269,8 +280,10 @@ impl Sim {
         }
     }
 
-    pub(crate) fn has_way(&self, crew: u32, from: Point, to: Point) -> bool {
-        self.route(crew, from, to).is_some()
+    /// Roads and trucks make a way quicker, but they never open one.
+    pub(crate) fn is_way(&self, from: Point, to: Point) -> bool {
+        let ways = self.ways.as_ref();
+        ways.is_none_or(|ways| ways.route(from, to).is_some())
     }
 
     /// For when roads have changed. A crew on its way looks for a quick way from where it is now.
@@ -328,7 +341,7 @@ impl Sim {
         self.arrivals();
     }
 
-    fn arrivals(&mut self) {
+    pub(crate) fn arrivals(&mut self) {
         for index in 0..self.crews.len() {
             let crew = &mut self.crews[index];
             if crew.arrived_on_step.is_some() || crew.at != crew.target {
@@ -390,7 +403,8 @@ impl Sim {
                 | Task::Move
                 | Task::Fetch { .. }
                 | Task::Carry { .. }
-                | Task::TakeTruck { .. } => {}
+                | Task::TakeTruck { .. }
+                | Task::FetchCharge { .. } => {}
                 Task::Shelter => self.heal(index),
                 Task::Gather { pile } => self.gather(index, pile, second),
                 Task::RepairPad
@@ -410,6 +424,7 @@ impl Sim {
                 Task::SetUpGun { .. } | Task::PackGun { .. } | Task::CarryGun { .. } => {
                     self.work_on_gun(index, task);
                 }
+                Task::BuildMemorial { memorial } => self.build_memorial(index, memorial),
             }
         }
     }
@@ -486,8 +501,8 @@ impl Sim {
         }
     }
 
-    /// Stops every crew with this task, because there is nothing left to repair.
-    pub(crate) fn end_repairs(&mut self, task: Task, reason: FinishedReason) {
+    /// Stops every crew with this task, because what it was for is gone.
+    pub(crate) fn end_tasks(&mut self, task: Task, reason: FinishedReason) {
         for index in 0..self.crews.len() {
             if self.crews[index].task == task {
                 self.finish(index, reason);
@@ -637,10 +652,14 @@ impl Sim {
         let blast = zone.size as i32 * self.rules.falls.blast_radius_per_size;
         for index in 0..self.crews.len() {
             let crew = &self.crews[index];
-            if crew.health == 0 || !crew.at.within(blast, zone.lands_at) {
+            if !crew.at.within(blast, zone.lands_at) {
                 continue;
             }
             let (id, at) = (crew.id, crew.at);
+            if crew.health == 0 {
+                self.hit_lying(id, at, zone, toll);
+                continue;
+            }
             let is_sheltered = crew.is_sheltered() || self.sheltered_in_site(crew, zone);
             let rest = if is_sheltered {
                 Rest::WHOLE
@@ -728,6 +747,7 @@ impl Sim {
                 .fetching
                 .as_ref()
                 .map(|_| self.treatment_price(crew.id)),
+            in_danger: self.loss.as_ref().map(|_| self.is_in_danger(crew.id)),
         };
         self.crews
             .iter()
@@ -752,8 +772,8 @@ impl Sim {
                     .iter()
                     .any(|other| other.id == shield && other.at == crew.target),
                 Task::RepairBuilding { building } => self.building_stands_at(building, crew.target),
-                // Fetching checks these itself.
-                Task::Fetch { .. } => true,
+                // Their features check these themselves.
+                Task::Fetch { .. } | Task::BuildMemorial { .. } => true,
                 Task::Carry { .. } => crew.target == self.pad.at,
                 Task::BreakSite { site } | Task::TurnSite { site } => {
                     self.site_stands_at(site, crew.target)
@@ -767,6 +787,9 @@ impl Sim {
                 Task::RepairTruck { truck } => self.can_be_repairing(truck, crew.id, crew.target),
                 Task::SetUpGun { .. } | Task::PackGun { .. } | Task::CarryGun { .. } => {
                     self.gun_work_fits(crew.task, crew.target)
+                }
+                Task::FetchCharge { building } => {
+                    self.place_of_charges(building) == Ok(crew.target)
                 }
             };
             let there = crew

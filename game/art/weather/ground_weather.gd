@@ -71,9 +71,14 @@ func leave() -> void:
 
 
 ## Outlines that no mark may lie across, such as those of blasts. Each is an x, a z and a radius
-## in metres.
-func keep_off(outlines: Array[Vector3]) -> void:
+## in metres. In a gale, `ways` says how far and which way each is drawn out.
+func keep_off(outlines: Array[Vector3], ways: Array[Vector2] = []) -> void:
 	_set_circles("outline", outlines, MOST_OUTLINES)
+	var values: Array[Vector4] = []
+	for way in ways.slice(0, MOST_OUTLINES):
+		values.append(Vector4(way.x, way.y, 0.0, 0.0))
+	values.resize(MOST_OUTLINES)
+	_material.set_shader_parameter("outline_ways", values)
 
 
 func _set_circles(what: String, circles: Array[Vector3], most: int) -> void:

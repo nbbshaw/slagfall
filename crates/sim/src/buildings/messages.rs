@@ -142,3 +142,18 @@ pub struct BuildingSpot {
     /// Why an order to build here now would be refused, or `None` if it would not.
     pub refused: Option<RefusedReason>,
 }
+
+impl BuildingSpot {
+    /// For something that is not a building.
+    pub(crate) fn nowhere(why: RefusedReason) -> Self {
+        Self {
+            x: 0,
+            y: 0,
+            tile_x: 0,
+            tile_y: 0,
+            width: 0,
+            depth: 0,
+            refused: Some(why),
+        }
+    }
+}

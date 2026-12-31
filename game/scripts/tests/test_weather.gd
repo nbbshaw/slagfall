@@ -3,6 +3,7 @@ extends "screen_test.gd"
 
 const FORECAST := {"kind": "acid_fog", "fall": 3, "is_here": false, "crew_damage_per_second": 3}
 const COLD := {"kind": "cold_snap", "fall": 3, "is_here": false, "cools_times_faster": 2, "gathered_times_faster": 2}
+const GALE := {"kind": "gale", "fall": 3, "is_here": false, "blows_to": "south_east", "most_drift": 1536}
 const DUST := {"kind": "dust_storm", "fall": 3, "is_here": false, "cooling_percent": 150}
 
 
@@ -143,6 +144,46 @@ func test_dust_hides_the_size_of_slag() -> void:
 	_check("dust" in orders._describe(pile) and "dust" in MapTargets.new()._pile(pile, _sim.snapshot(), 10), "slag says that dust covers it")
 
 
+func test_a_gale_shows_which_way_slag_drifts() -> void:
+	var sim := _new_paused_run()
+	_show(sim, GALE)
+	_check("fall 3" in _text("WeatherTitle") and "south-east" in _text("WeatherText") and "24 metres" in _text("WeatherText"),
+			"it says when, which way and how far: " + _text("WeatherText"))
+	var icon: Control = _control("WeatherPanel")._icon
+	_check(is_equal_approx(icon.rotation, PI / 4.0), "the arrow in the panel points the same way")
+	_check(_feature()._ground is Gale and "{" not in _feature().words_at("pad", Vector2i(8192, 8192)), "it has a look of its own")
+	var arrow: Vector3 = _feature()._ground.marks[0].basis.x.normalized()
+	_check(arrow.is_equal_approx(Vector3(1, 0, 1).normalized()), "and so do the arrows on the ground: %s" % arrow)
+	_show(sim, GALE.merged({"blows_to": "west", "fall": 6}, true))
+	_check(_feature()._ground.marks[0].basis.x.normalized().is_equal_approx(Vector3.LEFT), "a later gale can blow another way")
+
+
+func test_a_gale_draws_out_landing_zones() -> void:
+	var sim := _new_paused_run()
+	var zone := {"zone": 1, "x": 3200, "y": 3200, "radius": 640, "likely_size": 2, "blast_radius": 1280, "drifts_to": {"x": 4480, "y": 3200}}
+	sim.state.zones.append(zone)
+	_show(sim, GALE.merged({"is_here": true, "blows_to": "east"}, true))
+	var ring: ZoneRing = view._zones[1]
+	_check(is_equal_approx(ring.position.x, 60.0) and is_equal_approx(ring.position.z, 50.0), "it lies halfway: %s" % ring.position)
+	var material: ShaderMaterial = ring.material_override if ring.material_override != null else ring.mesh.material
+	_check(material.get_shader_parameter("stretch") == Vector2(1, 0) and material.get_shader_parameter("drawn_to") == 2.0,
+			"and reaches from one end to the other")
+	var outline: ShaderMaterial = _feature()._ground._material
+	_check(outline.get_shader_parameter("outline_ways")[0] == Vector4(20, 0, 0, 0), "arrows keep off the whole outline")
+	var targets := MapTargets.new()
+	var words := targets._zone(zone, _sim.snapshot())
+	_check("20 metres east" in words, "the list says how far it may go: " + words)
+	# The harm reaches 1920 from the line between 3200 and 4480.
+	for at: Array in [[3200, true], [6300, true], [6500, false], [1200, false]]:
+		var danger: String = targets._danger(_sim.snapshot(), "place", {"x": at[0], "y": 3200}, 0)
+		_check(danger.is_empty() != at[1], "danger at %s is %s" % at)
+	zone.radius = 0
+	_show(sim, GALE.merged({"is_here": true, "blows_to": "east"}, true))
+	words = targets._zone(zone, _sim.snapshot())
+	_check("exactly" not in words and "20 metres east" in words, "the wind carries on what a beacon called: " + words)
+	_check(view._zones[1] is not ZoneRing and view._zones[1].get_child(1) is ZoneRing, "only the outline of its blast is left")
+
+
 func test_nobody_calls_a_forecast_wrong_that_dust_hid() -> void:
 	var moments := StoryMoments.new()
 	moments.start_run(10)
@@ -214,13 +255,13 @@ func test_it_fits_on_a_phone() -> void:
 			TextSize.apply(tree, factor)
 			tree.root.size = size
 			var orders_at: Array[Rect2] = []
-			for weather: Dictionary in [{}, _here()]:
+			for weather: Dictionary in [{}, _here(), GALE]:
 				_show(sim, weather)
 				for frame in 6:
 					await tree.process_frame
 				orders_at.append(_control("OrderScroll").get_global_rect())
 			var width := _control("WeatherPanel").get_global_rect().size.x
 			_check(width <= hud.safe_part().size.x, "the panel is no wider than %s at %sx" % [size, factor])
-			_check(orders_at[0] == orders_at[1], "the orders stay where they are on %s at %sx" % [size, factor])
+			_check(orders_at[0] == orders_at[1] and orders_at[0] == orders_at[2], "the orders stay where they are on %s at %sx" % [size, factor])
 	TextSize.apply(tree, 1.0)
 	tree.root.size = Vector2i(1280, 720)

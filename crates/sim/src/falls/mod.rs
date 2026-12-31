@@ -16,7 +16,9 @@ use crate::save::{ensure, is_on_map};
 use crate::scouting::ScoutingEvent;
 use crate::shields::Toll;
 use crate::sim::Sim;
-use crate::{EventKind, MAP_SIZE, Phase, Rules, STEPS_PER_SECOND, UNITS_PER_TILE, ZoneView};
+use crate::{
+    Corner, EventKind, MAP_SIZE, Phase, Rules, STEPS_PER_SECOND, UNITS_PER_TILE, ZoneView,
+};
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
 pub(crate) const VERSION: u32 = 1;
@@ -277,23 +279,27 @@ impl Sim {
                 zone.likely_size = self.rules.falls.largest_size;
             }
         }
+        self.gale_carries_slag();
         self.tell_forecast();
     }
 
     pub(crate) fn zone_view(&self, zone: &Zone) -> ZoneView {
+        // Slag that a beacon called starts from exactly there.
+        let radius = if self.is_called(zone.id) {
+            0
+        } else {
+            self.rules.falls.zone_radius
+        };
+        let furthest = self.furthest_downwind(zone.centre, radius);
         ZoneView {
             zone: zone.id,
             x: zone.centre.x,
             y: zone.centre.y,
-            // Slag that a beacon called lands exactly there.
-            radius: if self.is_called(zone.id) {
-                0
-            } else {
-                self.rules.falls.zone_radius
-            },
+            radius,
             likely_size: zone.likely_size,
             blast_radius: self.blast_radius(zone.likely_size),
             size_unknown: self.hides_sizes(self.clock.fall) && !self.is_called(zone.id),
+            drifts_to: furthest.map(|Point { x, y }| Corner { x, y }),
         }
     }
 

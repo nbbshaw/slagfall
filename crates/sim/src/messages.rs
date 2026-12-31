@@ -4,11 +4,14 @@
 use serde::{Deserialize, Serialize};
 
 use crate::beacon::{BeaconEvent, BeaconOrder, BeaconView};
+use crate::blueprints::BlueprintOrder;
 use crate::buildings::{BuildingEvent, BuildingOrder, BuildingsView};
 use crate::chains::{ChainEvent, ChainOrder, ChainsView};
+use crate::charges::{ChargeEvent, ChargeOrder, ChargesView};
 use crate::falls::{FallNews, ShapeEvent};
 use crate::fetching::{FetchingEvent, FetchingOrder};
 use crate::guns::{GunEvent, GunOrder};
+use crate::loss::{LossEvent, LossOrder, MemorialView};
 use crate::machines::{MachineEvent, MachineOrder, SiteView};
 use crate::people::{PeopleEvent, PersonView};
 use crate::power::{PowerEvent, PowerView};
@@ -93,6 +96,12 @@ pub enum Order {
     Trucks(TruckOrder),
     #[serde(untagged)]
     Guns(GunOrder),
+    #[serde(untagged)]
+    Charges(ChargeOrder),
+    #[serde(untagged)]
+    Blueprints(BlueprintOrder),
+    #[serde(untagged)]
+    Loss(LossOrder),
 }
 
 /// One thing that happened, for the game to show or play a sound for.
@@ -306,6 +315,10 @@ pub enum EventKind {
     #[serde(untagged)]
     Trucks(TruckEvent),
     #[serde(untagged)]
+    Charges(ChargeEvent),
+    #[serde(untagged)]
+    Loss(LossEvent),
+    #[serde(untagged)]
     Waves(WaveEvent),
     #[serde(untagged)]
     Guns(GunEvent),
@@ -353,6 +366,7 @@ pub enum FinishedReason {
     BroughtHome,
     BeltRemoved,
     NoWayThere,
+    ChargeTaken,
     /// The crew broke a site, or finished a visit to turn one.
     WorkDone,
     /// Something else broke the site, or turned it, before the crew was done.
@@ -372,6 +386,8 @@ pub enum FinishedReason {
     PlaceTaken,
     /// A later order to another crew says otherwise about this gun.
     OtherOrder,
+    /// The memorial stands.
+    Built,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -444,6 +460,13 @@ pub enum RefusedReason {
     AlreadySetUp,
     /// This kind of building stays where it is.
     CannotMove,
+    HasCharge,
+    NoSuchMemorial,
+    /// The memorial has a place.
+    AlreadyPlaced,
+    /// The memorial has no place yet.
+    NotPlaced,
+    AlreadyBuilt,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -478,6 +501,8 @@ pub enum TaskKind {
     SetUpBuilding,
     /// Packing it up, and then on the way with it and setting it up again.
     MoveBuilding,
+    FetchCharge,
+    BuildMemorial,
 }
 
 /// How long this calm is, and why.
@@ -566,6 +591,12 @@ pub struct Snapshot {
     /// `None` while trucks are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub trucks: Option<TrucksView>,
+    /// `None` while charges are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub charges: Option<ChargesView>,
+    /// `None` while loss is off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub memorials: Option<Vec<MemorialView>>,
     /// `None` while waves are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub waves: Option<WavesView>,
@@ -624,6 +655,9 @@ pub struct CrewView {
     /// What treating this crew costs. `None` while fetching is off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub treatment_cost: Option<u32>,
+    /// The next fall could kill somebody in the crew. `None` while loss is off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub in_danger: Option<bool>,
 }
 
 /// Where a crew turns, or stops.
@@ -646,6 +680,10 @@ pub struct ZoneView {
     /// worst case. Left out for all other zones.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub size_unknown: bool,
+    /// Where the middle of the zone would be if a gale carried the slag as far as it can. The slag
+    /// lands within `radius` of some place between here and there. Left out when there is no gale.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub drifts_to: Option<Corner>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

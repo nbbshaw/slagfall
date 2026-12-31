@@ -29,7 +29,16 @@ static func hides_a_huge_one(snapshot: Dictionary) -> bool:
 
 ## Whether the place and the size of a landing zone are beyond doubt, as once a beacon called it.
 static func is_certain(zone: Dictionary) -> bool:
-	return zone.radius == 0
+	return zone.radius == 0 and not zone.has("drifts_to")
+
+
+## The place nearest to `at` that a gale may carry the middle of a landing zone to. Without one,
+## that is always the middle itself. All in the simulation's units.
+static func nearest(zone: Dictionary, at: Vector2) -> Vector2:
+	var from := Vector2(zone.x, zone.y)
+	if not zone.has("drifts_to"):
+		return from
+	return Geometry2D.get_closest_point_to_segment(at, from, Vector2(zone.drifts_to.x, zone.drifts_to.y))
 
 
 ## Whether nobody can tell the size, as in a dust storm. The zone then shows the worst case.
