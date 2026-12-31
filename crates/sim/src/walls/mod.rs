@@ -442,6 +442,13 @@ impl Sim {
         self.trapped_size(size, &self.trapping_sides(lands_at))
     }
 
+    /// Whether a wall takes the whole blast of slag that hits as this size here, before any of it
+    /// comes to the pad.
+    pub(crate) fn wall_saves_pad(&self, lands_at: Point, hits_as_size: u32) -> bool {
+        let between = self.wall_between(lands_at, hits_as_size, self.pad.at);
+        between.is_some_and(|(.., rest)| rest.is_nothing())
+    }
+
     fn trapped_size(&self, size: u32, sides: &[u32]) -> u32 {
         let each = self.rules.walls.as_ref();
         size + sides.len() as u32 / 2 * each.map_or(0, |rules| rules.trapped_sizes)

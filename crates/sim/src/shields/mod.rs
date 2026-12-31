@@ -320,12 +320,12 @@ impl Sim {
     }
 
     /// A gale has many places to try, and this is much quicker than a copy. `false` only if slag
-    /// that lands here is too far from the pad, is held by the shield it lands on, or leaves
-    /// another shield over the pad that can take its blast at any strain.
+    /// that lands here is too far from the pad, is stopped whole by a wall or the shield it lands
+    /// on, or leaves another shield over the pad that can take its blast at any strain.
     fn may_reach_pad(&self, at: Point, size: u32) -> bool {
         let size = self.hits_as_size(at, size);
         let reach = self.blast_radius(size) + self.rules.pad.radius;
-        if !self.pad.at.within(reach, at) {
+        if !self.pad.at.within(reach, at) || self.wall_saves_pad(at, size) {
             return false;
         }
         let hit = self.shield_to_hit(at, size);
