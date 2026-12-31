@@ -24,7 +24,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `chains/` | Goods, drills, workshops, and the belts between them. New goods, drills and workshops are just entries in `chains.json` |
 | `questions/` | Questions the player answers during calm. The audit, a bet, is the only one so far |
 | `fetching/` | Bringing home a crew that is down, and what that saves |
-| `beacon/` | The slag beacon, off for now: calling slag to another place |
+| `beacon/` | The slag beacon: calling slag to another place |
 | `weather/` | Which falls have weather, and what it does. Off for now |
 | `opponents/` | How the hive and rival companies respond to the way the player plays. Nothing uses it yet |
 | `roads/` | Laying, cutting and mending roads. `paths/roads.rs` finds the ways that use them |
