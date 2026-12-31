@@ -1,6 +1,8 @@
 //! Waves of enemies, which are off in the shipped rules. Slag does no harm here unless a test
 //! says so, and nothing hurts crews much, so that what happens is the wave's doing.
 
+use std::collections::BTreeSet;
+
 use super::people::with_people;
 use super::trucks::{build, take, with_trucks};
 use super::*;
@@ -1387,4 +1389,144 @@ fn an_enemy_that_a_wall_holds_up_is_shown() {
     let first = enemy(&sim, 1);
     let in_view = sim.in_view();
     assert_eq!(in_view[(first.y / 256 * 64 + first.x / 256) as usize], 0);
+}
+
+fn on_show(sim: &Sim) -> BTreeSet<u32> {
+    let enemies = waves(sim).enemies.into_iter();
+    enemies.map(|enemy| enemy.id).collect()
+}
+
+/// Which enemies these events name, of those that something was said of.
+fn named(events: &[Event], which: impl Fn(&WaveEvent) -> Option<u32>) -> BTreeSet<u32> {
+    told(events).filter_map(|(_, said)| which(said)).collect()
+}
+
+fn appeared(said: &WaveEvent) -> Option<u32> {
+    match said {
+        WaveEvent::EnemyAppeared { enemy, .. } => Some(*enemy),
+        _ => None,
+    }
+}
+
+fn wrecked(said: &WaveEvent) -> Option<u32> {
+    match said {
+        WaveEvent::EnemyWrecked { enemy, .. } => Some(*enemy),
+        _ => None,
+    }
+}
+
+/// Half of the first line that the wave walks.
+fn on_the_way(sim: &Sim) -> (i32, i32) {
+    let route = waves(sim).here.unwrap().route;
+    let half = |from: i32, to: i32| from + (to - from) / 2;
+    (half(route[0].x, route[1].x), half(route[0].y, route[1].y))
+}
+
+/// Crew 1 stands where the wave passes, and nobody else is near.
+fn with_a_crew_on_the_way(mut rules: Rules, fall: u32, phase: Phase) -> Sim {
+    rules.crews.speed_per_second = MAP_SIZE;
+    let mut sim = sim_at(rules, fall, phase);
+    let pad = sim.snapshot().pad;
+    let (x, y) = on_the_way(&sim);
+    give(&mut sim, move_crew(1, x, y));
+    for crew in 2..=3 {
+        give(&mut sim, move_crew(crew, pad.x, pad.y));
+    }
+    sim
+}
+
+#[test]
+fn an_order_that_brings_an_enemy_into_view_says_so() {
+    let mut rules = super::buildings::with_buildings(rules_with_fog_of_war(4));
+    rules.scouting.as_mut().unwrap().building_sight = 16;
+    rules.crews.speed_per_second = MAP_SIZE;
+    let mut sim = sim_with(1, rules);
+    let pile = super::sim(1).snapshot().piles[0].clone();
+    give(&mut sim, move_crew(1, pile.x, pile.y));
+    run(&mut sim, 20);
+    let gather = Order::Gather {
+        crew: 1,
+        pile: pile.id,
+    };
+    give(&mut sim, gather);
+    until(&mut sim, |now| now.fall == 3);
+    let (x, y) = on_the_way(&sim);
+    // Enemies are in view only on ground that was seen, so crew 1 walks their way first.
+    let route = waves(&sim).here.unwrap().route;
+    for corner in &route[..2] {
+        give(&mut sim, move_crew(1, corner.x, corner.y));
+        run(&mut sim, 20);
+    }
+    give(&mut sim, Order::ShelterCrew { crew: 1 });
+    // All have set off, and none is near the pad yet.
+    until(&mut sim, |now| {
+        let waves = now.waves.as_ref().unwrap();
+        waves.here.as_ref().unwrap().to_come == 0
+    });
+    let before = on_show(&sim);
+    let answer = sim.command(&Command {
+        step: sim.step(),
+        order: super::buildings::place("shed", x, y),
+    });
+    assert!(
+        matches!(answer[0].kind, EventKind::Buildings(_)),
+        "{answer:?}"
+    );
+    let new: BTreeSet<u32> = on_show(&sim).difference(&before).copied().collect();
+    assert!(!new.is_empty());
+    assert_eq!(named(&answer, appeared), new);
+}
+
+#[test]
+fn an_enemy_stays_on_show_as_it_brings_down_the_crew_that_saw_it() {
+    let mut rules = rules_with_fog_of_war(1);
+    rules.waves.as_mut().unwrap().marcher.crew_damage_per_second = 1000;
+    let mut sim = with_a_crew_on_the_way(rules, 3, Phase::Calm);
+    let hit = |said: &WaveEvent| match said {
+        WaveEvent::EnemyHitCrew { enemy, health, .. } => {
+            assert_eq!(*health, 0);
+            Some(*enemy)
+        }
+        _ => None,
+    };
+    let mut by = BTreeSet::new();
+    while by.is_empty() {
+        assert_eq!(sim.outcome(), None);
+        by = named(&sim.advance(), hit);
+        assert!(on_show(&sim).is_superset(&by));
+    }
+    sim.advance();
+    assert!(on_show(&sim).is_disjoint(&by), "nobody sees it any more");
+}
+
+#[test]
+fn slag_that_brings_down_the_crew_too_still_says_what_it_wrecks() {
+    let mut rules = rules_with_fog_of_war(1);
+    rules.falls.blast_radius_per_size = 16_384;
+    rules.pad.damage_per_size = 0;
+    rules.crews.damage_per_size = 1000;
+    rules.shields.start.clear();
+    let crew_sight = &mut rules.scouting.as_mut().unwrap().crew_sight;
+    crew_sight.glass_desert = 20;
+    let wave = rules.waves.as_mut().unwrap();
+    (wave.first_fall, wave.through_a_fall_every) = (2, 1);
+    wave.marcher.damage_per_size = 1000;
+    wave.marcher.crew_damage_per_second = 0;
+    let mut sim = with_a_crew_on_the_way(rules, 2, Phase::Warning);
+    let mut wrecks = 0;
+    while wrecks == 0 {
+        assert_eq!(sim.outcome(), None);
+        let before = on_show(&sim);
+        let events = sim.advance();
+        let gone: BTreeSet<u32> = before.difference(&on_show(&sim)).copied().collect();
+        if events
+            .iter()
+            .any(|event| matches!(event.kind, EventKind::SlagLanded { .. }))
+        {
+            assert_eq!(sim.snapshot().crews[0].health, 0);
+            assert!(!gone.is_empty());
+            assert!(named(&events, wrecked).is_superset(&gone));
+            wrecks = gone.len();
+        }
+    }
 }

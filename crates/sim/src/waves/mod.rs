@@ -81,8 +81,19 @@ struct Enemy {
     walked: u32,
     /// Never 0. A wreck is gone.
     health: u32,
-    /// Whether the player has seen it at any time. Until then nothing is said of it.
-    seen: bool,
+    sight: Sight,
+}
+
+/// Whether the player sees an enemy. Kept, so that one stays on show for the whole step in which
+/// it brings down the crew that saw it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Sight {
+    /// Not yet, so nothing was said of it.
+    Never,
+    Shown,
+    /// It was shown before.
+    Lost,
 }
 
 /// Who or what hurt an enemy.
@@ -419,8 +430,10 @@ impl Sim {
             return;
         }
         self.move_enemies();
-        self.notice_enemies();
         self.send_next_enemy();
+        // After all have moved, and before anything does harm.
+        self.lose_sight_of_enemies();
+        self.notice_enemies();
         if self.clock.step.is_multiple_of(STEPS_PER_SECOND) {
             let stood = |sim: &Self| sim.crews.iter().map(|crew| crew.health > 0).collect();
             let before: Vec<bool> = stood(self);
@@ -516,7 +529,7 @@ impl Sim {
             id,
             walked: 0,
             health: rules.marcher.health,
-            seen: false,
+            sight: Sight::Never,
         });
         let at = self.wave_route()[0];
         let Point { x, y } = at;
@@ -532,8 +545,8 @@ impl Sim {
         enemy.expect("the enemy was just there")
     }
 
-    /// Whether the player sees this enemy. One that can do harm is never hidden.
-    fn shows_enemy(&self, enemy: &Enemy) -> bool {
+    /// Whether something lets the player see this enemy now. One that can do harm is never hidden.
+    fn can_see_enemy(&self, enemy: &Enemy) -> bool {
         let route = self.wave_route();
         let at = enemy.at(route);
         let reach = (self.rules.waves.as_ref()).map_or(0, |rules| rules.marcher.reach);
@@ -544,30 +557,43 @@ impl Sim {
             || self.held_by_wall(enemy, route).is_some()
     }
 
-    /// Tells the player of an enemy the first time they see it.
+    /// Shows an enemy that has come into view, and tells of it the first time.
     fn notice_enemy(&mut self, id: u32) {
         let enemy = self.enemy(id);
-        if enemy.seen || !self.shows_enemy(enemy) {
+        let before = enemy.sight;
+        if before == Sight::Shown || !self.can_see_enemy(enemy) {
             return;
         }
         let Point { x, y } = enemy.at(self.wave_route());
-        self.enemy_mut(id).seen = true;
-        self.tell_of_wave(WaveEvent::EnemyAppeared {
-            enemy: id,
-            kind: EnemyKind::Marcher,
-            x,
-            y,
-        });
+        self.enemy_mut(id).sight = Sight::Shown;
+        if before == Sight::Never {
+            self.tell_of_wave(WaveEvent::EnemyAppeared {
+                enemy: id,
+                kind: EnemyKind::Marcher,
+                x,
+                y,
+            });
+        }
     }
 
-    /// A crew can come near, or a wall go up, while an enemy stands still.
-    fn notice_enemies(&mut self) {
-        let enemies = self.waves.iter().flat_map(|waves| &waves.enemies);
-        let new = enemies.filter(|enemy| !enemy.seen);
-        let new: Vec<u32> = new.map(|enemy| enemy.id).collect();
-        for id in new {
+    /// Also at the end of every step and order, because both can bring something to see from.
+    pub(crate) fn notice_enemies(&mut self) {
+        for id in self.enemies_with(|enemy| enemy.sight != Sight::Shown) {
             self.notice_enemy(id);
         }
+    }
+
+    fn lose_sight_of_enemies(&mut self) {
+        let gone = |enemy: &Enemy| enemy.sight == Sight::Shown && !self.can_see_enemy(enemy);
+        for id in self.enemies_with(gone) {
+            self.enemy_mut(id).sight = Sight::Lost;
+        }
+    }
+
+    fn enemies_with(&self, is_one: impl Fn(&Enemy) -> bool) -> Vec<u32> {
+        let enemies = self.waves.iter().flat_map(|waves| &waves.enemies);
+        let found = enemies.filter(|enemy| is_one(enemy));
+        found.map(|enemy| enemy.id).collect()
     }
 
     fn enemy_mut(&mut self, id: u32) -> &mut Enemy {
@@ -678,12 +704,10 @@ impl Sim {
         let Some(enemy) = enemies.find(|enemy| enemy.id == id) else {
             return;
         };
-        let at = enemy.at(route);
-        let (Point { x, y }, shown) = (at, self.shows_enemy(enemy));
+        let Point { x, y } = enemy.at(route);
+        let shown = enemy.sight == Sight::Shown;
         let damage = most.min(enemy.health);
         let health = enemy.health - damage;
-        // A crew may have come near in this very step.
-        self.notice_enemy(id);
         self.enemy_mut(id).health = health;
         let (crew, zone) = match by {
             By::Crew(crew) => (Some(crew), None),
@@ -754,7 +778,7 @@ impl Sim {
     /// Whether the player sees an enemy being hit by this slag.
     pub(crate) fn hits_an_enemy(&self, zone: &Zone) -> bool {
         let mut hit = self.enemies_under(zone).into_iter();
-        hit.any(|id| self.shows_enemy(self.enemy(id)))
+        hit.any(|id| self.enemy(id).sight == Sight::Shown)
     }
 
     fn slag_damage(&self, zone: &Zone) -> u32 {
@@ -830,7 +854,7 @@ impl Sim {
         let route = self.wave_route();
         let enemy_view = |enemy: &Enemy| {
             let at = enemy.at(route);
-            self.shows_enemy(enemy).then(|| EnemyView {
+            (enemy.sight == Sight::Shown).then(|| EnemyView {
                 id: enemy.id,
                 kind: EnemyKind::Marcher,
                 x: at.x,
@@ -963,6 +987,7 @@ impl Sim {
                     (1..=waves.last_id).contains(&enemy.id)
                         && (1..=rules.marcher.health).contains(&enemy.health)
                         && i64::from(enemy.walked) <= furthest
+                        && (enemy.sight == Sight::Shown || !self.can_see_enemy(enemy))
                 }),
             "an enemy",
         )

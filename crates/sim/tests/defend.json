@@ -2,7 +2,7 @@
   "seed": 5,
   "land": "generated",
   "steps": 1000,
-  "checksum": "43c80d79d1195969",
+  "checksum": "fd4ec3afe5fa452e",
   "rules": {
     "phases": {
       "calm_seconds": [4],
