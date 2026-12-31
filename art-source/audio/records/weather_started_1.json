@@ -1,0 +1,53 @@
+{
+  "file": "weather_started_1.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "model_licence": "Stability AI Community License",
+  "lead_in_removed_seconds": 0.046,
+  "layers": [
+    {
+      "take": "weather_started_4",
+      "seconds": [
+        0.05,
+        5
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": 0,
+      "speed": 0.7,
+      "filters": "lowpass=f=3000",
+      "description": "TrackType: SFX, A large corrugated iron roof slowly creaks, groans and ticks under a heavy weight, quiet still air, realistic sound effect, dry close recording, clean, high quality",
+      "seed": 2424,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 7
+      }
+    },
+    {
+      "take": "hinge_part_4",
+      "seconds": [
+        0.2,
+        1.6
+      ],
+      "starts_at": 0.9,
+      "gain_db_from_equal_peaks": -14,
+      "speed": 0.4,
+      "filters": "lowpass=f=1200",
+      "description": "TrackType: SFX, A rusty iron gate hinge creaks slowly, long squeaking metal creaks, realistic field recording, clean, high quality",
+      "seed": 43104,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 8
+      }
+    }
+  ]
+}

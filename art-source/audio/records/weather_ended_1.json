@@ -1,0 +1,59 @@
+{
+  "file": "weather_ended_1.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "model_licence": "Stability AI Community License",
+  "lead_in_removed_seconds": 0.032,
+  "layers": [
+    {
+      "take": "wind_open_8",
+      "seconds": [
+        36.5,
+        41
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": 0,
+      "speed": 1,
+      "filters": "afade=t=in:d=0.7,afade=t=out:st=1.4:d=2.4",
+      "description": "TrackType: SFX, Gentle desert wind ambience. Soft low gusts slowly rise and fall in the open air, distant and calm, smooth and airy, outdoor field recording, clean, high quality",
+      "seed": 308,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-s",
+        "decoder_precision": "w8a8",
+        "seconds": 60
+      }
+    },
+    {
+      "take": "belt_ready_6",
+      "seconds": [
+        0.3,
+        2.6
+      ],
+      "starts_at": 0.7,
+      "gain_db_from_equal_peaks": -9,
+      "speed": [
+        1,
+        0.9,
+        0.6,
+        0.4,
+        0.25
+      ],
+      "filters": "afade=t=in:d=0.4,afade=t=out:st=0.8:d=2",
+      "description": "TrackType: SFX, A huge factory conveyor belt starts moving with a heavy jolt, then rolls along with a deep steady rumble and rattle of rollers, realistic movie sound effect, clean, high quality",
+      "seed": 42326,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 8
+      }
+    }
+  ]
+}
