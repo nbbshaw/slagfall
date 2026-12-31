@@ -15,6 +15,7 @@ var for_testers := false:
 		_show_status_line()
 
 var _status_is_for_testers := false
+var _short_phase := ""
 
 ## What the labels were last fitted to. Snapshots come ten times a second, and measuring text
 ## costs more than all the rest of them here.
@@ -66,6 +67,11 @@ func phase_text() -> String:
 	return phase.text
 
 
+## The clock in one line, also in large text on a narrow phone.
+func short_phase() -> String:
+	return _short_phase
+
+
 func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	var steps_left: int = snapshot.phase_ends_at_step - snapshot.step
 	_show_phase(snapshot, ceili(float(steps_left) / steps_per_second), WaveWords.waiting(snapshot, steps_per_second))
@@ -84,8 +90,10 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 ## `waiting` takes the place of the clock while something holds it up.
 func _show_phase(snapshot: Dictionary, seconds_left: int, waiting: String) -> void:
 	var key: String = snapshot.phase if snapshot.outcome == null else "over"
-	phase.text = waiting if not waiting.is_empty() else tr("screen.phase." + key).format({"fall": snapshot.fall, "last_fall": snapshot.last_fall,
-			"time": "%d:%02d" % [seconds_left / 60, seconds_left % 60]})
+	var details := {"fall": snapshot.fall, "last_fall": snapshot.last_fall,
+			"time": "%d:%02d" % [seconds_left / 60, seconds_left % 60]}
+	phase.text = waiting if not waiting.is_empty() else tr("screen.phase." + key).format(details)
+	_short_phase = waiting if not waiting.is_empty() else tr("screen.phase.short." + key).format(details)
 	var colour := Palette.shown(Palette.DANGER) if snapshot.phase in ["warning", "fall"] else Palette.HULL_LIGHT
 	# Setting it again would lay out the text again.
 	if not phase.has_theme_color_override("font_color") or phase.get_theme_color("font_color") != colour:

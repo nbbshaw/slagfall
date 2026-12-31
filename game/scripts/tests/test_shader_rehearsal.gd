@@ -12,6 +12,8 @@ func test_menu_prepares_them() -> void:
 
 
 func test_plain_look() -> void:
+	Looks.land = false
+	Looks.models = false
 	await _check_look("plain look")
 
 
@@ -19,8 +21,6 @@ func test_new_look() -> void:
 	Looks.land = true
 	Looks.models = true
 	await _check_look("new look")
-	Looks.land = false
-	Looks.models = false
 
 
 ## Everything that a run shows at its start, and in a warning, must have been prepared.

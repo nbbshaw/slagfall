@@ -56,6 +56,8 @@ func _run(area: String, path: String) -> int:
 		_fail("cannot load " + path)
 		return 0
 	var orphans := Node.get_orphan_node_ids()
+	var models := Looks.models
+	var land := Looks.land
 	var tests: Object = script.new()
 	tests.tree = self
 	await tests.open_game()
@@ -70,6 +72,9 @@ func _run(area: String, path: String) -> int:
 		if _errors.count > errors:
 			_fail("%s in %s had a script error" % [method.name, area])
 	await tests.close_game()
+	# A file may choose the look that it measures. The next one gets the game's own.
+	Looks.models = models
+	Looks.land = land
 	_failed += tests.failed
 	_look_for_orphans(area, orphans)
 	if count == 0:

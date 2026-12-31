@@ -16,7 +16,7 @@ func test_crew_orders() -> void:
 	_check(absi(sim.command.x - 12000) < 30 and absi(sim.command.y - 12000) < 30, "the crew goes where the tap was")
 	_check(view._crews[2]._goal.visible, "the order shows on the map, even while paused")
 	_check(not view._crews[1]._goal.visible, "only the chosen crew is sent")
-	_check(not screen.get_node("Ground/Marker").visible, "an order takes away the tile marker")
+	_check(not (screen.get_node("Ground") as Ground)._marker.visible, "an order takes away the tile marker")
 
 	await _tap(_on_screen(6000, 6000))
 	_check(sim.command.type == "gather" and sim.command.pile == 4, "a tap on metal gathers it")

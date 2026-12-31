@@ -29,4 +29,4 @@ upgrades.has,,Upgrade: {part}.,In the list of the map. Said of a crew or a shiel
 screen.refused.no_such_upgrade,,There is no such upgrade.,Why an order was refused.
 screen.refused.already_fitted,,That is fitted already.,Why an order was refused.
 screen.refused.needs_first_step,,Another upgrade has to come first.,Why an order was refused.
-screen.refused.not_at_pad,,The crew must be at the pad for this.,"Why an upgrade cannot be fitted, also shown before paying."
+screen.refused.not_at_pad,,The crew must be at the outpost for this.,"Why an upgrade cannot be fitted, also shown before paying."

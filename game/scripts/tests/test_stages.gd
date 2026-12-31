@@ -34,7 +34,7 @@ func test_each_stage_says_its_goal() -> void:
 	_check("lost" not in _words(), "a region that is ready is not lost for being late")
 	sim.state.stages.proving_fall = 5
 	_show(sim)
-	_check("keep the pad standing" in _words(), "the proving fall")
+	_check("keep the outpost standing" in _words(), "the proving fall")
 	sim.state.stages.stage = "settle"
 	_show(sim)
 	_check("4 of 4: settle" in _words(), "settling")

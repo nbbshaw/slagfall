@@ -2,6 +2,13 @@ extends "screen_test.gd"
 ## What is drawn on the map.
 
 
+## Measures the plain look, whatever the game uses.
+func open_game() -> void:
+	Looks.models = false
+	Looks.land = false
+	await super()
+
+
 func test_smooth_movement() -> void:
 	_new_paused_run()
 	_sim.set_process(false)

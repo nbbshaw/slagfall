@@ -2,6 +2,13 @@ extends "screen_test.gd"
 ## The accessibility settings, and what each of them does.
 
 
+## Measures the plain look, whatever the game uses.
+func open_game() -> void:
+	Looks.models = false
+	Looks.land = false
+	await super()
+
+
 func test_starts_off() -> void:
 	_check(TextSize.factor == 1.0, "text starts at its normal size")
 	_check(not AccessOptions.pause_at_warning and not AccessOptions.pause_at_report and not AccessOptions.map_list

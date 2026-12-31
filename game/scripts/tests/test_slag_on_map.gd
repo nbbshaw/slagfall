@@ -4,8 +4,9 @@ extends "screen_test.gd"
 
 func open_game() -> void:
 	Looks.models = true
+	# Its heights are counted from flat ground.
+	Looks.land = false
 	await super()
-	Looks.models = false
 
 
 func test_landing() -> void:

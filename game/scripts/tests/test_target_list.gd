@@ -50,7 +50,7 @@ func test_open_ground() -> void:
 	_press("North")
 	_press("East")
 	_check("20 metres north and 10 metres east" in _text("Place"), "the place says where it is: " + _text("Place"))
-	_check(screen.get_node("Ground/Marker").visible, "the place shows on the map")
+	_check((screen.get_node("Ground") as Ground)._marker.visible, "the place shows on the map")
 	_press("Place")
 	_check(sim.command.type == "move_crew" and sim.command.x == 8192 + 640 and sim.command.y == 8192 - 1280,
 			"the crew goes to the place")
@@ -76,7 +76,7 @@ func test_keeps_the_place() -> void:
 	_check(_row("zone 1").has_focus(), "when a thing goes, the one beside it takes over")
 	await _press_key(KEY_ESCAPE)
 	_check(not hud.targets.visible, "Escape closes the list")
-	_check(not screen.get_node("Ground/Marker").visible, "closing takes away the marker")
+	_check(not (screen.get_node("Ground") as Ground)._marker.visible, "closing takes away the marker")
 
 
 func test_fits_small_screens() -> void:

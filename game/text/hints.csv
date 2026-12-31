@@ -2,8 +2,8 @@ keys,?plural,en,_notes
 hints.gather,,Tap the glowing metal.,"A hint for new players. Eight words at most, in every language if possible."
 hints.gather.choose,,"Choose a crew, then tap the glowing metal.",A hint for when no crew is chosen.
 hints.gather.find,,Drag the map to find the glowing metal.,"A hint for when all metal is off the screen, or under buttons."
-hints.shelter,,Tap the pad to bring {crew} home.,A hint. The crew shelters at the landing pad.
-hints.shelter.choose,,"Choose {crew}, then tap the pad.",A hint for when another crew or none is chosen.
+hints.shelter,,Tap the outpost to bring {crew} home.,A hint. The crew shelters at the outpost.
+hints.shelter.choose,,"Choose {crew}, then tap the outpost.",A hint for when another crew or none is chosen.
 hints.hot_slag,,White slag pays most. Send a crew.,A hint. Slag that has just landed is white and holds the most rare metal.
 hints.hot_slag.find,,Drag the map to find the white slag.,"A hint for when all white slag is off the screen, or under buttons."
 hints.repair,,Press Repair shield.,A hint for when a crew is chosen. Use the words on the button.

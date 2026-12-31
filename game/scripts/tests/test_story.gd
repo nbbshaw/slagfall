@@ -25,7 +25,7 @@ func test_lines_have_a_place() -> void:
 	var claim := _control("StoryBelow")
 	_check(claim.is_visible_in_tree() and _control("ReportScroll").get_global_rect().encloses(claim.get_global_rect()),
 			"a claim can be read without scrolling")
-	_check("The pad lost" in _text("ReportText"), "the plain facts are still there")
+	_check("The outpost lost" in _text("ReportText"), "the plain facts are still there")
 
 
 func test_small_screens() -> void:

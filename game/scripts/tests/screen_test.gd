@@ -44,6 +44,7 @@ func open_game() -> void:
 	await tree.process_frame
 
 
+
 ## Finds the parts of the region screen that is open now.
 func _find_parts() -> void:
 	screen = _main.screen

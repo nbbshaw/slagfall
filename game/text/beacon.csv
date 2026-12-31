@@ -11,10 +11,10 @@ beacon.takes,beacon.takes.many,Calls {count} piece of slag here. Size {size}.,"W
 ,,Calls {count} pieces of slag here as one. Size {size}.,
 beacon.takes_unsure,beacon.takes_unsure.many,"Calls {count} piece of slag here. Size {size}, or up to {largest}.",The same where the forecast leaves the size open.
 ,,"Calls {count} pieces of slag here as one. Size {size}, or up to {largest}.",
-beacon.would_hurt_pad,,This could hurt the pad.,Comes before one of the four above.
-beacon.only_shield,,Only a shield keeps this off the pad.,Comes before one of the four above. Keep it short.
+beacon.would_hurt_pad,,Could hurt the outpost.,Comes before one of the four above.
+beacon.only_shield,,Only a shield saves the outpost.,Comes before one of the four above. Keep it short.
 beacon.map.unsure,,Size {size} to {largest},Shown on the map beside the beacon. Keep it short.
-beacon.map.hurts_pad,,Hurts the pad!,Shown on the map below the size. Keep it short.
+beacon.map.hurts_pad,,Hurts the outpost!,Shown on the map below the size. Keep it short.
 beacon.stands,,Slag beacon. Choose it to move it.,In the list of everything on the map.
 beacon.called,,Slag beacon. The slag it called comes down on it.,In the list of everything on the map during a fall.
 beacon.run,beacon.run.many,Beacons called {count} piece of slag.,In the report at the end of a run.
