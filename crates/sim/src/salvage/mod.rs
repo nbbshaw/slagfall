@@ -145,7 +145,7 @@ impl Sim {
         });
         if empty {
             self.salvage.piles.remove(place);
-            self.forget_cracked(pile);
+            self.weather_forgets(pile);
             self.finish(index, FinishedReason::PileEmpty);
         }
     }
@@ -179,6 +179,7 @@ impl Sim {
                 pile.rare_metal
             },
             cracked: self.cracked(pile.id).is_some(),
+            dusted: self.dusted(pile.id).is_some(),
         }
     }
 
@@ -188,7 +189,11 @@ impl Sim {
         let faster = self
             .cracked(pile.id)
             .map_or(1, |cold| cold.cools_times_faster);
-        steps / faster
+        let percent = self
+            .dusted(pile.id)
+            .map_or(100, |dust| dust.cooling_percent);
+        // No fall has two kinds of weather, so only one of them ever counts.
+        steps * percent / 100 / faster
     }
 
     /// How many cooling steps a pile has left, and whether it dropped on this very step.

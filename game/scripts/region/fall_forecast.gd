@@ -32,11 +32,16 @@ static func is_certain(zone: Dictionary) -> bool:
 	return zone.radius == 0
 
 
+## Whether nobody can tell the size, as in a dust storm. The zone then shows the worst case.
+static func is_unknown(zone: Dictionary) -> bool:
+	return zone.get("size_unknown", false)
+
+
 static func _has_huge(snapshot: Dictionary) -> bool:
 	var fall: Dictionary = snapshot.next_fall
 	# So much slag in so few pieces cannot do without one.
 	return (fall.total_size > (HUGE - 1) * fall.pieces
-			or snapshot.zones.any(func(zone: Dictionary) -> bool: return zone.likely_size >= HUGE))
+			or snapshot.zones.any(func(zone: Dictionary) -> bool: return zone.likely_size >= HUGE and not is_unknown(zone)))
 
 
 static func _breaks_full_shield(snapshot: Dictionary) -> bool:

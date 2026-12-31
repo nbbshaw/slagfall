@@ -362,6 +362,8 @@ func _describe(pile: Dictionary) -> String:
 		words["seconds"] = ceili(float(pile.cools_at_step - _snapshot.step) / steps_per_second)
 	if pile.get("cracked", false):
 		text += " " + tr("weather.cold_snap.cracked")
+	if pile.get("dusted", false):
+		text += " " + tr("weather.dust_storm.dusted")
 	return text.format(words)
 
 

@@ -2,7 +2,7 @@ class_name WeatherFeature
 extends RegionFeature
 ## Weather: says what is coming, draws it, and shows how long each crew can stay out in it.
 ## The rules are in crates/sim/src/weather. The kinds so far are acid
-## fog and the cold snap.
+## fog, the cold snap and the dust storm.
 
 ## Warnings that come this close together, in seconds of the game, share one message.
 const TOGETHER := 2
@@ -168,7 +168,13 @@ func _new_ground(kind: String, snapshot: Dictionary) -> GroundWeather:
 	_made_reduced = Motion.reduced
 	var size: Vector2 = Vector2.ONE * snapshot.map_size / Ground.UNITS_PER_METRE
 	var height_at := Ground.land.height_at if Ground.land != null else Callable()
-	return ColdSnap.new(size, height_at) if kind == "cold_snap" else AcidFog.new(size, height_at)
+	match kind:
+		"cold_snap":
+			return ColdSnap.new(size, height_at)
+		"dust_storm":
+			return DustStorm.new(size, height_at)
+		_:
+			return AcidFog.new(size, height_at)
 
 
 func _drop_ground() -> void:

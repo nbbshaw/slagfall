@@ -28,6 +28,9 @@ use crate::scouting::ScoutingRules;
 use crate::settled::SettledRules;
 use crate::shields::ShieldRules;
 use crate::stages::StageRules;
+use crate::upgrades::UpgradeRules;
+use crate::walls::WallRules;
+use crate::waves::WaveRules;
 use crate::weather::WeatherRules;
 
 /// Each field is the content file of the same name.
@@ -51,9 +54,13 @@ pub struct Rules {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub people: Option<PeopleRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub upgrades: Option<UpgradeRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fetching: Option<FetchingRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beacon: Option<BeaconRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub walls: Option<WallRules>,
     /// Off if left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub weather: Option<WeatherRules>,
@@ -69,6 +76,8 @@ pub struct Rules {
     pub settled: Option<SettledRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub charges: Option<ChargeRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waves: Option<WaveRules>,
 }
 
 /// Large enough for any sensible rule. With the tighter limits below, no sum can overflow:
@@ -77,7 +86,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 20] = [
+    pub const FILES: [&str; 23] = [
         "phases",
         "falls",
         "pad",
@@ -89,8 +98,10 @@ impl Rules {
         "buildings",
         "machines",
         "people",
+        "upgrades",
         "fetching",
         "beacon",
+        "walls",
         "weather",
         "chains",
         "questions",
@@ -98,6 +109,7 @@ impl Rules {
         "roads",
         "settled",
         "charges",
+        "waves",
     ];
 
     /// Puts the rules together from the content files. `read` gives the text of the file with
@@ -116,8 +128,10 @@ impl Rules {
             buildings: from_file("buildings", &read)?,
             machines: from_file("machines", &read)?,
             people: from_file("people", &read)?,
+            upgrades: from_file("upgrades", &read)?,
             fetching: from_file("fetching", &read)?,
             beacon: from_file("beacon", &read)?,
+            walls: from_file("walls", &read)?,
             weather: from_file("weather", &read)?,
             chains: from_file("chains", &read)?,
             questions: from_file("questions", &read)?,
@@ -125,6 +139,7 @@ impl Rules {
             roads: from_file("roads", &read)?,
             settled: from_file("settled", &read)?,
             charges: from_file("charges", &read)?,
+            waves: from_file("waves", &read)?,
         };
         rules.check()?;
         Ok(rules)
@@ -159,12 +174,20 @@ impl Rules {
                 self.people.as_ref().map_or(Ok(()), PeopleRules::check),
             ),
             (
+                "upgrades",
+                self.upgrades.as_ref().map_or(Ok(()), UpgradeRules::check),
+            ),
+            (
                 "fetching",
                 self.fetching.as_ref().map_or(Ok(()), FetchingRules::check),
             ),
             (
                 "beacon",
                 self.beacon.as_ref().map_or(Ok(()), BeaconRules::check),
+            ),
+            (
+                "walls",
+                self.walls.as_ref().map_or(Ok(()), WallRules::check),
             ),
             (
                 "weather",
@@ -186,6 +209,10 @@ impl Rules {
             (
                 "charges",
                 (self.charges.as_ref()).map_or(Ok(()), |all| all.check(self.chains.as_ref())),
+            ),
+            (
+                "waves",
+                self.waves.as_ref().map_or(Ok(()), WaveRules::check),
             ),
         ] {
             result.map_err(|why| format!("{name}.json: {why}"))?;

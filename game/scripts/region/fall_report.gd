@@ -14,30 +14,41 @@ var _sheltered: Array[String] = []
 var _stopped := 0
 ## The health that shields lost to slag that landed beside them.
 var _paid := 0
-## The health that enemies took from the pad since the last warning, and in the whole run.
+## The health that enemies took from the pad since the last report, and in the whole run.
 var _enemies_took := 0
 var _enemies_took_in_run := 0
+## Enemies also come between two falls. What they do once the report was shown is kept here
+## for the next one.
+var _is_told := false
+var _enemies_took_since := 0
+var _lines_since: Array[String] = []
+var _next_is_partial := false
 ## Whether part of the last fall, or of the run, came before a saved run was opened.
 var _fall_is_partial := false
 var _run_is_partial := false
 
 
 func start_run() -> void:
+	_forget_since()
 	start_fall(1)
 	_pad_losses.clear()
 	_enemies_took_in_run = 0
 	_run_is_partial = false
 
 
-## Begins in the middle of a run that was opened from a save.
-func continue_run(fall: int, phase: String) -> void:
+## Begins in the middle of a run that was opened from a save. With enemies, something can
+## have happened before the fall as well.
+func continue_run(fall: int, phase: String, has_enemies := false) -> void:
 	start_run()
 	start_fall(fall)
-	_fall_is_partial = phase == "fall"
+	_fall_is_partial = phase == "fall" or (has_enemies and phase == "warning" and fall > 1)
+	_next_is_partial = has_enemies and (phase == "salvage" or (phase == "calm" and fall > 1))
+	_is_told = phase in ["salvage", "calm"]
 	_run_is_partial = fall > 1 or phase in ["fall", "salvage"]
 
 
-## Forgets the last fall, but not what the pad has lost in the run.
+## Forgets the last fall, but not what the pad has lost in the run, nor what enemies did since
+## the last report.
 func start_fall(fall: int) -> void:
 	_fall = fall
 	_lines.clear()
@@ -46,8 +57,15 @@ func start_fall(fall: int) -> void:
 	_sheltered.clear()
 	_stopped = 0
 	_paid = 0
-	_enemies_took = 0
-	_fall_is_partial = false
+	_enemies_took = _enemies_took_since
+	_lines.append_array(_lines_since)
+	_fall_is_partial = _next_is_partial
+	_forget_since()
+
+
+## The report of this fall was shown. What enemies do from now on belongs to the next one.
+func end_fall() -> void:
+	_is_told = true
 
 
 ## `crew_names` gives the name for each crew's id.
@@ -75,11 +93,14 @@ func add(event: Dictionary, crew_names: Dictionary) -> void:
 		"crew_hurt":
 			_lines.append(_loss("crew_down" if event.health == 0 else "crew_hurt", event, crew_names))
 		"enemy_hit_pad":
-			_enemies_took += event.damage
+			if _is_told:
+				_enemies_took_since += event.damage
+			else:
+				_enemies_took += event.damage
 			_enemies_took_in_run += event.damage
 		"enemy_hit_crew":
 			if event.health == 0:
-				_lines.append(tr("waves.report.crew_down").format({"crew": _crew(event, crew_names)}))
+				(_lines_since if _is_told else _lines).append(tr("waves.report.crew_down").format({"crew": _crew(event, crew_names)}))
 
 
 func title() -> String:
@@ -124,10 +145,17 @@ func run_text() -> String:
 		all.append(tr("waves.report.run").format({"damage": _enemies_took_in_run}))
 	elif _pad_losses.is_empty():
 		all.append(tr("screen.report.pad_never_hurt"))
-	for line in _lines:
+	for line in _lines + _lines_since:
 		if line not in _pad_lines:
 			all.append(line)
 	return "\n".join(all)
+
+
+func _forget_since() -> void:
+	_is_told = false
+	_enemies_took_since = 0
+	_lines_since.clear()
+	_next_is_partial = false
 
 
 ## A whole sentence for each kind of loss, reason and size, because other languages

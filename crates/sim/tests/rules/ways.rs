@@ -1,6 +1,8 @@
 //! Crews that go round obstacles, which is off in the shipped rules.
 
+use super::upgrades::{fit, free_upgrades};
 use super::*;
+use slagfall_sim::Land;
 
 /// Land with a cliff between the pad and `BEHIND_CLIFF`, and a ledge nobody can climb.
 const SEED: u64 = 2;
@@ -124,12 +126,15 @@ fn a_repair_crew_stops_when_its_shield_moves_out_of_reach() {
 #[test]
 fn a_crew_that_seeks_shelter_goes_round_the_cliff() {
     let mut rules = rules_with_small_slag(4);
+    rules.crews.shelter_after_work = true;
     rules.shields.health = 1000;
     rules.crews.damage_per_size = 0;
     let mut sim = sim_on_land(SEED, rules, true);
+    run(&mut sim, CYCLE);
     give(&mut sim, to(1, BEHIND_CLIFF));
-    run(&mut sim, CYCLE + WARNING_AT);
+    run(&mut sim, WARNING_AT - 1);
     give(&mut sim, Order::RepairShield { crew: 1, shield: 1 });
+    run(&mut sim, 1);
     // It loses its work at once, because nobody can get to the ledge.
     let (x, y) = LEDGE;
     give(&mut sim, Order::MoveShield { shield: 1, x, y });
@@ -159,6 +164,75 @@ fn crews_can_reach_the_pad_and_the_metal_that_is_there_from_the_start() {
             );
             assert!(matches!(answer[0], EventKind::CrewOrdered { .. }));
         }
+    }
+}
+
+/// A suit is fitted when the crew is already past the first corner. It must go on from there, also
+/// in a run that is saved and loaded.
+#[test]
+fn a_crew_that_gets_faster_on_the_way_keeps_to_its_route() {
+    let mut rules = free_upgrades(rules());
+    rules.pad.radius = MAP_SIZE / 2;
+    let mut sim = sim_on_land(SEED, rules, true);
+    give(&mut sim, to(1, BEHIND_CLIFF));
+    let corners = |sim: &Sim| sim.snapshot().crews.swap_remove(0).route;
+    let start = corners(&sim).len();
+    while corners(&sim).len() == start {
+        sim.advance();
+    }
+    let place = |sim: &Sim| {
+        let crew = sim.snapshot().crews.swap_remove(0);
+        (crew.x, crew.y)
+    };
+    let before = (place(&sim), corners(&sim));
+    assert_ne!(before.1, []);
+    let events = fit(&mut sim, "padded_suit", 1);
+    assert!(matches!(events[..], [EventKind::Upgrades(_)]), "{events:?}");
+    assert_eq!((place(&sim), corners(&sim)), before);
+
+    let (mut copy, _) = Sim::load(&sim.save("test", Land::Generated)).unwrap();
+    while !corners(&sim).is_empty() {
+        assert_eq!(copy.advance(), sim.advance());
+        assert_eq!(copy.snapshot(), sim.snapshot());
+    }
+    assert_eq!(place(&sim), BEHIND_CLIFF);
+}
+
+/// The corners on the map must be those that this crew still has ahead, at its own speed.
+#[test]
+fn the_route_fits_where_a_crew_with_a_suit_is() {
+    for suit in ["runner_frame", "plated_suit"] {
+        let mut sim = sim_on_land(SEED, free_upgrades(rules()), true);
+        fit(&mut sim, "padded_suit", 1);
+        fit(&mut sim, suit, 1);
+        let first = sim.snapshot().crews.swap_remove(0);
+        give(&mut sim, to(1, BEHIND_CLIFF));
+        let corner = |corner: &slagfall_sim::Corner| (corner.x, corner.y);
+        let ahead = |sim: &Sim| -> Vec<_> {
+            let crew = sim.snapshot().crews.swap_remove(0);
+            crew.route.iter().map(corner).collect()
+        };
+        let mut way = vec![(first.x, first.y)];
+        way.extend(ahead(&sim));
+        assert!(way.len() > 3, "{way:?}");
+        let far = |a: (i32, i32), b: (i32, i32)| f64::from(a.0 - b.0).hypot(f64::from(a.1 - b.1));
+        loop {
+            sim.advance();
+            let left = ahead(&sim).len();
+            if left == 0 {
+                break;
+            }
+            let crew = sim.snapshot().crews.swap_remove(0);
+            let (at, next) = ((crew.x, crew.y), way.len() - left);
+            let (from, to) = (way[next - 1], way[next]);
+            let detour = far(from, at) + far(at, to) - far(from, to);
+            assert!(
+                detour < 3.0,
+                "{suit}: {at:?} is not between {from:?} and {to:?}"
+            );
+        }
+        let there = sim.snapshot().crews.swap_remove(0);
+        assert_eq!((there.x, there.y), BEHIND_CLIFF, "{suit}");
     }
 }
 

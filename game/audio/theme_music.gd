@@ -4,7 +4,7 @@ extends Node
 ##
 ## `GameSound` owns one of these, and fades the music of a run out while a theme plays.
 
-const ENDINGS: Dictionary[String, String] = {"survived": "win", "pad_lost": "loss"}
+const ENDINGS: Dictionary[String, String] = {"survived": "win", "pad_lost": "loss", "not_secured": "loss"}
 
 var _players: Dictionary[String, AudioStreamPlayer] = {}
 ## The theme that should be heard now, or "" for none. The others fade out.

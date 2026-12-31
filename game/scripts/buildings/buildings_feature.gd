@@ -117,7 +117,7 @@ func show_choice(crew: int, thing: int, placing: bool) -> void:
 func things(snapshot: Dictionary) -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	for building: Dictionary in snapshot.buildings.placed:
-		var words := BuildingWords.state(building, snapshot.step, _steps_per_second)
+		var words := _state(building, snapshot)
 		if _is_in_danger(building):
 			words += "\n" + tr("buildings.danger")
 		found.append({"kind": "building", "id": building.id, "x": building.x, "y": building.y,
@@ -164,7 +164,7 @@ func show_event(event: Dictionary) -> void:
 			_saved[event.building] = _name_of(event.building)
 		"building_removed":
 			notice_wanted.emit(tr("buildings.removed").format(
-					{"name": _name_of(event.building), "metal": event.metal}))
+					{"name": _name_of(event.building), "metal": event.metal + ChainWords.refund(event.building, _snapshot)}))
 
 
 func report(whole_run: bool) -> String:
@@ -204,9 +204,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"build"):
 		_choose_next_kind()
 	elif event.is_action_pressed(&"remove_building"):
-		if _chosen == 0:
+		if _chosen == 0 and orders.choice != Orders.Choice.THING:
 			notice_wanted.emit(tr("buildings.choose_first"))
-		else:
+		elif _chosen != 0:
 			_press_remove()
 
 
@@ -299,7 +299,7 @@ func _show_panel() -> void:
 		_panel.show_place(tr("buildings.choose_place") if spot.is_empty() else BuildingWords.about(_kind, spot),
 				not spot.is_empty() and spot.refused == null)
 	elif not building.is_empty() and _to_repair == 0:
-		_panel.show_building(building, BuildingWords.state(building, _snapshot.step, _steps_per_second), _asks)
+		_panel.show_building(building, _state(building, _snapshot), _asks, ChainWords.refund(_chosen, _snapshot))
 	else:
 		_panel.hide()
 
@@ -315,6 +315,13 @@ func _is_in_danger(building: Dictionary) -> bool:
 	return _snapshot.zones.any(func(zone: Dictionary) -> bool:
 		var centre := Vector2(zone.x, zone.y)
 		return centre.distance_to(centre.clamp(middle - half, middle + half)) <= zone.radius + zone.blast_radius)
+
+
+## How a building is, and how its work gets on if it has any.
+func _state(building: Dictionary, snapshot: Dictionary) -> String:
+	var words := BuildingWords.state(building, snapshot.step, _steps_per_second)
+	var work := ChainWords.work(building.id, snapshot.chains) if snapshot.has("chains") else ""
+	return words if work.is_empty() else words + " " + work
 
 
 func _kinds() -> Array:
