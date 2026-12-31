@@ -344,6 +344,46 @@ fn a_crew_that_finishes_waits_where_it_is_in_calm_or_with_the_rule_off() {
 }
 
 #[test]
+fn crews_with_no_work_go_to_shelter_as_a_warning_begins() {
+    for on in [true, false] {
+        let mut rules = rules();
+        rules.crews.shelter_after_work = on;
+        let mut sim = sim_with(1, rules);
+        // Crew 1 has work, crew 2 was sent out in the calm, and crew 3 never got an order.
+        give(
+            &mut sim,
+            Order::MoveCrew {
+                crew: 2,
+                x: 0,
+                y: 0,
+            },
+        );
+        run(&mut sim, WARNING_AT - 1);
+        give(&mut sim, Order::Gather { crew: 1, pile: 1 });
+        let events = kinds(run(&mut sim, 1));
+        let sent = |event: &EventKind| match *event {
+            EventKind::CrewSeeksShelter { crew, .. } => Some(crew),
+            _ => None,
+        };
+        let sent: Vec<u32> = events.iter().filter_map(sent).collect();
+        assert_eq!(sent, if on { vec![2, 3] } else { vec![] });
+
+        // The player has the last word.
+        give(
+            &mut sim,
+            Order::MoveCrew {
+                crew: 3,
+                x: 0,
+                y: 0,
+            },
+        );
+        run(&mut sim, SALVAGE_AT - WARNING_AT - 1);
+        let crew = sim.snapshot().crews.swap_remove(2);
+        assert_eq!((crew.x, crew.y), (0, 0));
+    }
+}
+
+#[test]
 fn the_player_decides_whether_crews_shelter_by_themselves() {
     for rule in [false, true] {
         for on in [false, true] {

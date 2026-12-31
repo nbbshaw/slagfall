@@ -235,7 +235,11 @@ impl Sim {
             }
             let (id, at, driver) = (truck.id, truck.at, truck.driver);
             let Point { x, y } = at;
-            let (cover, shield) = match self.stop_blast(zone, at, toll) {
+            let rest = self.past_wall(zone, at, toll);
+            if rest.is_nothing() {
+                continue;
+            }
+            let (cover, shield) = match self.stop_blast(zone, at, rest, toll) {
                 Ok(shield) => {
                     self.tell_truck(TruckEvent::TruckSaved {
                         truck: id,
@@ -243,14 +247,14 @@ impl Sim {
                         zone: zone.id,
                         x,
                         y,
-                        size: zone.size,
+                        size: toll.size,
                     });
                     continue;
                 }
                 Err(why) => why,
             };
             let truck = &mut self.placed_trucks_mut()[index];
-            let damage = full_damage.min(truck.health);
+            let damage = rest.of(full_damage).min(truck.health);
             truck.health -= damage;
             let health = truck.health;
             self.tell_truck(TruckEvent::TruckDamaged {
@@ -258,7 +262,7 @@ impl Sim {
                 zone: zone.id,
                 x,
                 y,
-                size: zone.size,
+                size: toll.size,
                 damage,
                 health,
                 cover,

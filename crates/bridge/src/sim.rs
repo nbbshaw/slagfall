@@ -81,6 +81,14 @@ impl SlagfallSim {
         PackedByteArray::from(seen.unwrap_or_default())
     }
 
+    /// The same for what the player sees right now: 1 near a crew that stands, the pad or a
+    /// building, on ground that has been seen. Changes only when `view_number` does.
+    #[func]
+    fn in_view(&self) -> PackedByteArray {
+        let in_view = self.sim.as_ref().map(Sim::in_view);
+        PackedByteArray::from(in_view.unwrap_or_default())
+    }
+
     /// Keeps the run in one file, such as `user://run.save`. Returns an empty text, or what went
     /// wrong. Works at any time, and a write that is cut off never loses the save before it.
     #[func]

@@ -6,8 +6,8 @@ pub mod report;
 use slagfall_planet::Region;
 use slagfall_sim::{
     Command, Cover, CrewView, Event, EventKind, FetchingOrder, Order, Outcome, Phase, PileView,
-    Rules, ShieldView, Sim, Snapshot, TaskKind, UpgradeOrder, UpgradeTarget, WeatherEffect,
-    ZoneView,
+    Rules, ShieldView, Sim, Snapshot, TaskKind, UpgradeOrder, UpgradeTarget, WaveEvent,
+    WeatherEffect, ZoneView,
 };
 
 /// When a player sends crews to the shelter. Sizes are the smallest forecast size that counts.
@@ -33,6 +33,16 @@ pub enum Move {
     ToSavePad,
 }
 
+/// What a player does about enemies.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fight {
+    Never,
+    /// Every crew goes to where enemies reach the pad and stays until they are gone.
+    All,
+    /// The same, but leaves the last enemy of a wave alone, so that calm waits for it.
+    LeaveOne,
+}
+
 /// How a player plays: which of the choices in the game it makes use of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Plan {
@@ -48,6 +58,7 @@ pub struct Plan {
     pub fetches: bool,
     /// Brings crews in before weather puts them down.
     pub minds_weather: bool,
+    pub fights: Fight,
 }
 
 impl Plan {
@@ -62,6 +73,7 @@ impl Plan {
         upgrades: &[],
         fetches: false,
         minds_weather: false,
+        fights: Fight::Never,
     };
     /// Shelters for every fall, then repairs and gathers.
     pub const CAREFUL: Self = Self {
@@ -74,6 +86,7 @@ impl Plan {
         upgrades: &["tuned_dome", "braced_dome", "padded_suit", "plated_suit"],
         fetches: false,
         minds_weather: true,
+        fights: Fight::All,
     };
     /// The same as careful, but shelters only a crew that a forecast piece could hurt.
     pub const WATCHFUL: Self = Self {
@@ -171,6 +184,12 @@ pub struct Run {
     pub moved: u32,
     pub upgraded: u32,
     pub fetched: u32,
+    /// What enemies took off the pad.
+    pub pad_lost_to_enemies: u32,
+    pub wrecked_by_crews: u32,
+    pub wrecked_by_slag: u32,
+    /// Enemies that nothing wrecked before the next wave or the end.
+    pub enemies_left: u32,
     /// The most seconds in a row in which no order could have changed anything: every crew was
     /// down, none could be treated, no shield worked and there was no metal for another.
     pub longest_wait: u32,
@@ -216,6 +235,10 @@ pub fn play(plan: Plan, seed: u64, rules: &Rules, region: Region) -> Run {
         moved: 0,
         upgraded: 0,
         fetched: 0,
+        pad_lost_to_enemies: 0,
+        wrecked_by_crews: 0,
+        wrecked_by_slag: 0,
+        enemies_left: 0,
         longest_wait: 0,
         stuck: false,
     };
@@ -322,6 +345,17 @@ fn count(event: &Event, run: &mut Run) {
             run.crew_hits.add(cover);
         }
         EventKind::ShieldFailed { .. } => harm.any = true,
+        EventKind::Waves(WaveEvent::EnemyHitPad { damage, .. }) => {
+            harm.pad_damage += damage;
+            harm.any = true;
+            run.pad_lost_to_enemies += damage;
+        }
+        EventKind::Waves(WaveEvent::EnemyHitCrew { health: 0, .. }) => harm.downs += 1,
+        EventKind::Waves(WaveEvent::EnemyWrecked { crew, zone, .. }) => {
+            run.wrecked_by_crews += u32::from(crew.is_some());
+            run.wrecked_by_slag += u32::from(zone.is_some());
+        }
+        EventKind::Waves(WaveEvent::WaveLeft { left, .. }) => run.enemies_left += left,
         _ => {}
     }
 }
@@ -592,6 +626,29 @@ fn fetches(now: &Snapshot, rules: &Rules) -> Vec<(u32, u32)> {
     chosen
 }
 
+/// How far from the place where it was sent a crew still counts as there.
+const FIGHTS_WITHIN: i32 = 10;
+
+/// Where enemies stop at the pad, while this player wants to fight those that are here.
+fn fighting_place(plan: Plan, now: &Snapshot) -> Option<(i32, i32)> {
+    let waves = now.waves.as_ref()?;
+    let wave = waves.here.as_ref()?;
+    let left = waves.enemies.len();
+    let wants = match plan.fights {
+        Fight::Never => false,
+        Fight::All => left > 0,
+        Fight::LeaveOne => left as u32 + wave.to_come > 1 && left > 0,
+    };
+    let [.., from, pad] = &wave.route[..] else {
+        return None;
+    };
+    let (dx, dy) = (i64::from(from.x - pad.x), i64::from(from.y - pad.y));
+    let length = (dx * dx + dy * dy).isqrt().max(1);
+    let radius = i64::from(now.pad.radius).min(length);
+    let place = |pad: i32, way: i64| pad + (way * radius / length) as i32;
+    wants.then_some((place(pad.x, dx), place(pad.y, dy)))
+}
+
 fn orders(plan: Plan, now: &Snapshot, rules: &Rules) -> Vec<Order> {
     let mut orders = Vec::new();
     let can_build =
@@ -633,6 +690,16 @@ fn orders(plan: Plan, now: &Snapshot, rules: &Rules) -> Vec<Order> {
         }
         if shelters(plan, now, crew) || plan.minds_weather && flees_weather(now, crew, rules) {
             orders.push(Order::ShelterCrew { crew: crew.id });
+            continue;
+        }
+        if let Some((x, y)) = fighting_place(plan, now) {
+            if crew.task != TaskKind::Idle || !within(FIGHTS_WITHIN, (crew.x, crew.y), (x, y)) {
+                orders.push(Order::MoveCrew {
+                    crew: crew.id,
+                    x,
+                    y,
+                });
+            }
             continue;
         }
         let busy = !matches!(crew.task, TaskKind::Idle | TaskKind::Shelter);

@@ -13,6 +13,7 @@ use crate::point::Point;
 use crate::save::{ensure, is_on_map};
 use crate::shields::Toll;
 use crate::sim::Sim;
+use crate::walls::Rest;
 use crate::{
     Corner, CrewView, EventKind, FinishedReason, Phase, RefusedReason, Rules, STEPS_PER_SECOND,
     SavedReason, TaskKind,
@@ -62,6 +63,10 @@ pub(crate) enum Task {
     },
     RepairTruck {
         truck: u32,
+    },
+    RaiseWall {
+        side: u32,
+        may_trap: bool,
     },
 }
 
@@ -168,6 +173,7 @@ impl Task {
             Self::BreakSite { .. } => TaskKind::BreakSite,
             Self::TurnSite { .. } => TaskKind::TurnSite,
             Self::RepairBelt { .. } => TaskKind::RepairBelt,
+            Self::RaiseWall { .. } => TaskKind::RaiseWall,
             Self::RepairRoad { .. } => TaskKind::RepairRoad,
             Self::TakeTruck { .. } => TaskKind::TakeTruck,
             Self::RepairTruck { .. } => TaskKind::RepairTruck,
@@ -380,6 +386,7 @@ impl Sim {
                     let arrived = arrived.expect("a crew works where it has arrived");
                     self.mend_belt(index, belt, (self.clock.step - arrived) / STEPS_PER_SECOND);
                 }
+                Task::RaiseWall { side, may_trap } => self.raise_wall(index, side, may_trap),
                 Task::RepairRoad { tile } => self.mend_road(index, tile),
             }
         }
@@ -477,18 +484,32 @@ impl Sim {
         };
         self.say(event);
         let slag_is_near = matches!(self.clock.phase, Phase::Warning | Phase::Fall);
-        let alone = self.shelter_alone;
-        let shelters = alone.unwrap_or(self.rules.crews.shelter_after_work) && slag_is_near;
-        let in_site = self.site_around(&self.crews[index]).is_some();
-        // Only the player's own order may lose them the audit.
-        if shelters && !in_site && !self.audit_needs_outside(index) {
+        if slag_is_near {
             self.seek_shelter(index);
         }
     }
 
-    /// A crew with nothing left to do does not wait in the open for slag, unless it cannot get to
-    /// the pad.
+    /// As a warning begins, crews that wait outside for an order go to the shelter. The player
+    /// can still send them out again.
+    pub(crate) fn shelter_idle_crews(&mut self) {
+        for index in 0..self.crews.len() {
+            let crew = &self.crews[index];
+            if crew.health > 0 && crew.task == Task::Idle {
+                self.seek_shelter(index);
+            }
+        }
+    }
+
+    /// A crew with nothing left to do does not wait in the open for slag, unless the player wants
+    /// that or it cannot get to the pad.
     fn seek_shelter(&mut self, index: usize) {
+        let alone = self.shelter_alone;
+        let wanted = alone.unwrap_or(self.rules.crews.shelter_after_work);
+        let in_site = self.site_around(&self.crews[index]).is_some();
+        // Only the player's own order may lose them the audit.
+        if !wanted || in_site || self.audit_needs_outside(index) {
+            return;
+        }
         let Point { x, y } = self.pad.at;
         if self.send_on(index, self.pad.at) {
             let crew = &mut self.crews[index];
@@ -516,18 +537,22 @@ impl Sim {
         self.calm_finds_home();
         self.rescue_if_stuck();
         for index in 0..self.crews.len() {
-            let crew = &self.crews[index];
-            if crew.health > 0 {
-                continue;
-            }
-            let event = EventKind::CrewAwaitsTreatment {
-                crew: crew.id,
-                x: crew.at.x,
-                y: crew.at.y,
-                rare_metal_cost: self.treatment_price(crew.id),
-            };
-            self.say(event);
+            self.ask_for_treatment(index);
         }
+    }
+
+    pub(crate) fn ask_for_treatment(&mut self, index: usize) {
+        let crew = &self.crews[index];
+        if crew.health > 0 {
+            return;
+        }
+        let event = EventKind::CrewAwaitsTreatment {
+            crew: crew.id,
+            x: crew.at.x,
+            y: crew.at.y,
+            rare_metal_cost: self.treatment_price(crew.id),
+        };
+        self.say(event);
     }
 
     pub(crate) fn treat(&mut self, id: u32) -> Result<(), RefusedReason> {
@@ -594,10 +619,18 @@ impl Sim {
                 continue;
             }
             let (id, at) = (crew.id, crew.at);
-            let safe = if crew.is_sheltered() || self.sheltered_in_site(crew, zone) {
-                Ok((SavedReason::Shelter, None))
+            let is_sheltered = crew.is_sheltered() || self.sheltered_in_site(crew, zone);
+            let rest = if is_sheltered {
+                Rest::WHOLE
             } else {
-                self.stop_blast(zone, at, toll)
+                self.past_wall(zone, at, toll)
+            };
+            let safe = if is_sheltered {
+                Ok((SavedReason::Shelter, None))
+            } else if rest.is_nothing() {
+                Ok((SavedReason::Wall, None))
+            } else {
+                self.stop_blast(zone, at, rest, toll)
                     .map(|shield| (SavedReason::Shield, Some(shield)))
             };
             let (cover, shield) = match safe {
@@ -609,7 +642,7 @@ impl Sim {
                         zone: zone.id,
                         x: at.x,
                         y: at.y,
-                        size: zone.size,
+                        size: toll.size,
                     });
                     continue;
                 }
@@ -617,7 +650,7 @@ impl Sim {
             };
             let damage = zone.size * self.crew_damage_per_size(id);
             let crew = &mut self.crews[index];
-            let damage = damage.min(crew.health);
+            let damage = rest.of(damage).min(crew.health);
             crew.health -= damage;
             let task = crew.task;
             let down = crew.health == 0;
@@ -629,7 +662,7 @@ impl Sim {
                 zone: zone.id,
                 x: crew.at.x,
                 y: crew.at.y,
-                size: zone.size,
+                size: toll.size,
                 damage,
                 health: crew.health,
                 cover,
@@ -704,6 +737,7 @@ impl Sim {
                     self.site_stands_at(site, crew.target)
                 }
                 Task::RepairBelt { belt } => self.belt_goes_over(belt, crew.target),
+                Task::RaiseWall { side, .. } => self.is_at_wall(side, crew.target),
                 Task::RepairRoad { tile } => self.has_road_at(tile, crew.target),
                 Task::TakeTruck { truck } => {
                     crew.arrived_on_step.is_none() && self.can_be_taking(truck, crew.target)

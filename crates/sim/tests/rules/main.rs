@@ -24,10 +24,12 @@ mod shields;
 mod stages;
 mod trucks;
 mod upgrades;
+mod walls;
+mod waves;
 mod ways;
 mod weather;
 
-use shipped::shipped_rules;
+use shipped::{content, shipped_rules};
 use slagfall_planet::{Ground, Planet, PlanetSize, Region, RegionId, RegionKind, RegionPos};
 use slagfall_sim::{
     BuildingEvent, BuildingKind, BuildingOrder, BuildingRules, CalmPercent, CalmView, ChainEvent,
@@ -37,7 +39,7 @@ use slagfall_sim::{
     Price, RECORDINGS, RefusedReason, Replay, RoadEvent, RoadOrder, RoadPlan, RoadRules, Rules,
     STEPS_PER_SECOND, SavedReason, ScoutingRules, Sim, SiteRules, SiteState, SiteView, TaskKind,
     TruckEvent, TruckOrder, TruckRules, TruckView, UpgradeEvent, UpgradeOrder, UpgradeRules,
-    UpgradeTarget, WorkState, platform_check,
+    UpgradeTarget, WallEvent, WallOrder, WorkState, platform_check,
 };
 
 const CHECK: &str = include_str!("../platform_check.json");
@@ -69,6 +71,8 @@ fn rules() -> Rules {
         fall_seconds: 30,
         salvage_seconds: 60,
     };
+    // Most tests need a crew to stay where it is put.
+    rules.crews.shelter_after_work = false;
     rules
 }
 

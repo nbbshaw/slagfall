@@ -42,6 +42,8 @@ mod sim;
 mod stages;
 mod trucks;
 mod upgrades;
+mod walls;
+mod waves;
 mod weather;
 
 pub use beacon::{
@@ -85,9 +87,13 @@ pub use upgrades::{
     Changes, FittedView, PartView, Upgrade, UpgradeEvent, UpgradeOrder, UpgradeRules,
     UpgradeTarget, UpgradesView,
 };
+pub use walls::{WallEvent, WallOrder, WallRules, WallView, WallsView};
+pub use waves::{
+    EnemyKind, EnemyRules, EnemyView, WaveEvent, WaveRules, WaveTiming, WaveView, WavesView,
+};
 pub use weather::{
-    ColdRules, FogRules, RegionWeather, WeatherEffect, WeatherEvent, WeatherKind, WeatherRules,
-    WeatherView,
+    ColdRules, DustRules, FogRules, RegionWeather, WeatherEffect, WeatherEvent, WeatherKind,
+    WeatherRules, WeatherView,
 };
 
 /// How many steps make one second of game time at normal speed.
