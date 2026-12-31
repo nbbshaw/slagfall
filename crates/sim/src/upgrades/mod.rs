@@ -1,0 +1,274 @@
+//! Upgrades for crews and shields: one plain improvement, and then a choice between two parts.
+//! Each holds one step at a time. The second replaces the first, and the player may pay again to
+//! change to the other part, but never goes back to the first step.
+//!
+//! The rest of the simulation never asks which part is fitted. It asks for a number, such as
+//! [`Sim::shield_radius`], and gets the usual one while upgrades are off.
+
+mod messages;
+mod rules;
+
+use serde::{Deserialize, Serialize};
+
+pub use messages::{FittedView, PartView, UpgradeEvent, UpgradeOrder, UpgradeTarget, UpgradesView};
+pub use rules::{Changes, Upgrade, UpgradeRules};
+
+use crate::save::ensure;
+use crate::sim::Sim;
+use crate::{EventKind, Phase, RefusedReason, Rules};
+
+/// Raise this when what a save holds of this feature changes shape.
+pub(crate) const VERSION: u32 = 1;
+
+/// `None` in [`Sim`] while the feature is off.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Upgrades {
+    /// In the order they were first fitted.
+    fitted: Vec<Fitted>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Fitted {
+    on: UpgradeTarget,
+    id: u32,
+    /// Its place in the list of parts.
+    part: usize,
+}
+
+impl Upgrades {
+    pub(crate) fn new(rules: &Rules) -> Option<Self> {
+        rules.upgrades.as_ref().map(|_| Self::default())
+    }
+}
+
+impl Changes {
+    fn on(&self) -> UpgradeTarget {
+        match self {
+            Self::Crew { .. } => UpgradeTarget::Crew,
+            Self::Shield { .. } => UpgradeTarget::Shield,
+        }
+    }
+
+    /// The share of its usual speed or radius, and of the usual damage.
+    fn percents(&self) -> (i32, u32) {
+        match *self {
+            Self::Crew {
+                speed_percent: reach,
+                damage_percent,
+            }
+            | Self::Shield {
+                radius_percent: reach,
+                damage_percent,
+            } => (reach, damage_percent),
+        }
+    }
+}
+
+/// The largest number is 10,000 and the largest share 1000 percent, so this never overflows.
+fn share(number: u32, percent: u32) -> u32 {
+    number * percent / 100
+}
+
+/// A crew always moves, or it would never arrive.
+fn speed_with(speed: i32, percent: i32) -> i32 {
+    (speed * percent / 100).max(1)
+}
+
+impl Sim {
+    pub(crate) fn order_upgrade(&mut self, order: &UpgradeOrder) -> Result<(), RefusedReason> {
+        let UpgradeOrder::FitUpgrade { upgrade, id } = order;
+        self.fit(upgrade, *id)
+    }
+
+    fn fit(&mut self, name: &str, id: u32) -> Result<(), RefusedReason> {
+        if self.upgrades.is_none() {
+            return Err(RefusedReason::SwitchedOff);
+        }
+        let mut parts = self.parts().iter();
+        let part = parts.position(|part| part.name == name);
+        let part = part.ok_or(RefusedReason::NoSuchUpgrade)?;
+        let Upgrade {
+            metal,
+            rare_metal,
+            ref changes,
+            ..
+        } = self.parts()[part];
+        let on = changes.on();
+        let index = match on {
+            UpgradeTarget::Crew => {
+                let index = self.crews.iter().position(|crew| crew.id == id);
+                let index = index.ok_or(RefusedReason::NoSuchCrew)?;
+                if self.crews[index].health == 0 {
+                    return Err(RefusedReason::CrewDown);
+                }
+                index
+            }
+            UpgradeTarget::Shield => {
+                let index = self.shields.iter().position(|shield| shield.id == id);
+                index.ok_or(RefusedReason::NoSuchShield)?
+            }
+        };
+        let fitted = self.part_on(on, id);
+        let needs = &self.parts()[part].needs;
+        match fitted.map(|fitted| &self.parts()[fitted]) {
+            Some(fitted) if fitted.name == name || needs.is_none() => {
+                return Err(RefusedReason::AlreadyFitted);
+            }
+            // The step before it, or the other part that needs the same step.
+            Some(fitted) if needs.as_ref() == Some(&fitted.name) || fitted.needs == *needs => {}
+            None if needs.is_none() => {}
+            _ => return Err(RefusedReason::NeedsFirstStep),
+        }
+        if self.clock.phase != Phase::Calm {
+            return Err(RefusedReason::NotCalm);
+        }
+        if on == UpgradeTarget::Crew
+            && !self
+                .pad
+                .at
+                .within(self.rules.pad.radius, self.crews[index].at)
+        {
+            return Err(RefusedReason::NotAtPad);
+        }
+        if self.salvage.metal < metal {
+            return Err(RefusedReason::NotEnoughMetal);
+        }
+        if self.salvage.rare_metal < rare_metal {
+            return Err(RefusedReason::NotEnoughRareMetal);
+        }
+        if on == UpgradeTarget::Crew {
+            // A crew's place is worked out from where it set off, so a new speed must not count
+            // for the way it has already walked.
+            let crew = &self.crews[index];
+            if crew.arrived_on_step.is_none() && !self.send_on(index, crew.target) {
+                return Err(RefusedReason::NoWayThere);
+            }
+        }
+
+        self.salvage.metal -= metal;
+        self.salvage.rare_metal -= rare_metal;
+        let upgrades = self.upgrades.as_mut();
+        let upgrades = upgrades.expect("there are parts only while upgrades are on");
+        match upgrades
+            .fitted
+            .iter_mut()
+            .find(|other| other.on == on && other.id == id)
+        {
+            Some(fitted) => fitted.part = part,
+            None => upgrades.fitted.push(Fitted { on, id, part }),
+        }
+        let (at, ready_at_step) = match on {
+            UpgradeTarget::Crew => (self.crews[index].at, self.clock.step),
+            UpgradeTarget::Shield => (self.shields[index].at, self.start_setup(id)),
+        };
+        self.say(EventKind::Upgrades(UpgradeEvent::UpgradeFitted {
+            upgrade: name.to_owned(),
+            on,
+            id,
+            x: at.x,
+            y: at.y,
+            metal,
+            rare_metal,
+            ready_at_step,
+        }));
+        // The player may have just spent what a treatment would have cost.
+        self.rescue_if_stuck();
+        Ok(())
+    }
+
+    fn parts(&self) -> &[Upgrade] {
+        self.rules.upgrades.as_ref().map_or(&[], |all| &all.parts)
+    }
+
+    fn part_on(&self, on: UpgradeTarget, id: u32) -> Option<usize> {
+        let mut fitted = self.upgrades.iter().flat_map(|all| &all.fitted);
+        let found = fitted.find(|other| other.on == on && other.id == id);
+        found.map(|fitted| fitted.part)
+    }
+
+    /// What the part on this thing does to its numbers, and nothing if there is none.
+    fn percents(&self, on: UpgradeTarget, id: u32) -> (i32, u32) {
+        self.part_on(on, id)
+            .map_or((100, 100), |part| self.parts()[part].changes.percents())
+    }
+
+    pub(crate) fn crew_speed(&self, id: u32) -> i32 {
+        let (speed, _) = self.percents(UpgradeTarget::Crew, id);
+        speed_with(self.rules.crews.speed_per_second, speed)
+    }
+
+    pub(crate) fn crew_damage_per_size(&self, id: u32) -> u32 {
+        let (_, damage) = self.percents(UpgradeTarget::Crew, id);
+        share(self.rules.crews.damage_per_size, damage)
+    }
+
+    pub(crate) fn shield_radius(&self, id: u32) -> i32 {
+        let (radius, _) = self.percents(UpgradeTarget::Shield, id);
+        self.rules.shields.radius * radius / 100
+    }
+
+    /// Only for slag that lands on the shield. A blast from beside it costs the same with any
+    /// part, or one strong shield would do the work of two.
+    pub(crate) fn shield_damage_per_size(&self, id: u32) -> u32 {
+        let (_, damage) = self.percents(UpgradeTarget::Shield, id);
+        share(self.rules.shields.damage_per_size, damage)
+    }
+
+    pub(crate) fn upgrades_view(&self) -> Option<UpgradesView> {
+        let upgrades = self.upgrades.as_ref()?;
+        let part_view = |part: &Upgrade| {
+            let on = part.changes.on();
+            let (reach, damage) = part.changes.percents();
+            let (crews, shields) = (&self.rules.crews, &self.rules.shields);
+            let crew = on == UpgradeTarget::Crew;
+            PartView {
+                upgrade: part.name.clone(),
+                on,
+                needs: part.needs.clone(),
+                metal: part.metal,
+                rare_metal: part.rare_metal,
+                speed_per_second: crew.then(|| speed_with(crews.speed_per_second, reach)),
+                radius: (!crew).then(|| shields.radius * reach / 100),
+                damage_per_size: if crew {
+                    share(crews.damage_per_size, damage)
+                } else {
+                    self.strained(share(shields.damage_per_size, damage))
+                },
+            }
+        };
+        let fitted_view = |fitted: &Fitted| FittedView {
+            on: fitted.on,
+            id: fitted.id,
+            upgrade: self.parts()[fitted.part].name.clone(),
+        };
+        Some(UpgradesView {
+            parts: self.parts().iter().map(part_view).collect(),
+            fitted: upgrades.fitted.iter().map(fitted_view).collect(),
+        })
+    }
+
+    pub(crate) fn check_saved_upgrades(&self) -> Result<(), String> {
+        ensure(
+            self.rules.upgrades.is_some() == self.upgrades.is_some(),
+            "upgrades are both on and off",
+        )?;
+        let fitted = self.upgrades.as_ref().map_or(&[][..], |all| &all.fitted);
+        for (index, one) in fitted.iter().enumerate() {
+            let exists = match one.on {
+                UpgradeTarget::Crew => self.crews.iter().any(|crew| crew.id == one.id),
+                UpgradeTarget::Shield => self.shields.iter().any(|shield| shield.id == one.id),
+            };
+            let part = self.parts().get(one.part);
+            let mut older = fitted[..index].iter();
+            ensure(
+                exists
+                    && part.is_some_and(|part| part.changes.on() == one.on)
+                    && !older.any(|other| other.on == one.on && other.id == one.id),
+                "an upgrade",
+            )?;
+        }
+        Ok(())
+    }
+}

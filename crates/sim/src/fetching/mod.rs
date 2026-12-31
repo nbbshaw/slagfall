@@ -102,9 +102,9 @@ impl Sim {
         }
     }
 
-    /// How fast a crew walks with this task.
-    pub(crate) fn walking_speed(&self, task: Task) -> i64 {
-        let speed = i64::from(self.rules.crews.speed_per_second);
+    /// How fast this crew walks with this task.
+    pub(crate) fn walking_speed(&self, crew: u32, task: Task) -> i64 {
+        let speed = i64::from(self.crew_speed(crew));
         match (task, &self.rules.fetching) {
             (Task::Carry { .. }, Some(rules)) => {
                 (speed * i64::from(rules.carry_speed_percent) / 100).max(1)
