@@ -1,4 +1,6 @@
-use slagfall_sim::{BeaconOrder, BeaconRules, GeneratorKind, PowerEvent, PowerRules, PowerView};
+use slagfall_sim::{
+    BeaconEvent, BeaconOrder, BeaconRules, GeneratorKind, PowerEvent, PowerRules, PowerView,
+};
 
 use super::buildings::{place, with_buildings};
 use super::upgrades::{fit, free_upgrades};
@@ -255,6 +257,70 @@ fn the_beacon_counts_generators_as_they_will_be() {
     assert!(!hurts_pad(1000, false), "there is enough power");
     assert!(!hurts_pad(1000, true), "there will be enough power");
     assert!(hurts_pad(1, false), "the blast breaks the generator first");
+}
+
+/// One shield covers the pad, and one a crew that only the blast of the largest size reaches. That
+/// blast breaks the shield over the crew, which leaves enough power for the one at the pad. A piece
+/// one size smaller leaves both standing, and the one at the pad loses too much.
+#[test]
+fn the_beacon_warns_when_only_a_smaller_piece_would_hurt_the_pad() {
+    let mut rules = power_rules(rules_with_small_slag(2), 2);
+    rules.power.as_mut().unwrap().outpost_powers = 1;
+    rules.falls.largest_size = 3;
+    rules.falls.blast_radius_per_size = 1000;
+    rules.falls.near_pad_percent = 0;
+    // The forecast is one piece of size 3 and one of size 2.
+    rules.falls.first_slag = 5;
+    (rules.shields.start[0].x, rules.shields.start[0].y) = (0, 0);
+    (rules.shields.start[1].x, rules.shields.start[1].y) = (4500, 0);
+    rules.shields.radius = rules.pad.radius;
+    rules.shields.health = 40;
+    rules.shields.blast_damage_per_size = Some(10);
+    rules.pad.health = 10_000;
+    rules.crews.start.truncate(2);
+    rules.crews.start[0].x = 4500;
+    rules.crews.start[0].y = 0;
+    rules.crews.shelter_after_work = false;
+    rules.beacon = Some(BeaconRules {
+        metal_cost: 1,
+        reach: MAP_SIZE,
+        hold: 3,
+    });
+    let (mut certain, mut hurt_by_two) = (0, 0);
+    for seed in 0..60 {
+        for surprise_percent in [0, 100] {
+            rules.falls.surprise_percent = surprise_percent;
+            let mut sim = sim_with(seed, rules.clone());
+            // It pays for the beacon, and is safe before the fall.
+            give(&mut sim, Order::Gather { crew: 2, pile: 1 });
+            run(&mut sim, 500);
+            give(&mut sim, Order::ShelterCrew { crew: 2 });
+            run(&mut sim, WARNING_AT - 500);
+            let pad = sim.snapshot().pad;
+            let (x, y) = (pad.x + 2000, pad.y);
+            let call = sim.beacon_spot(x, y).unwrap().call;
+            if call.size != 3 {
+                continue;
+            }
+            assert_eq!(call.largest_size, 3, "seed {seed}");
+            assert_eq!(call.would_hurt_pad, surprise_percent > 0, "seed {seed}");
+            give(&mut sim, Order::Beacon(BeaconOrder::PlaceBeacon { x, y }));
+            let events = run(&mut sim, SALVAGE_AT - WARNING_AT);
+            let mut answers = events.iter().filter_map(|event| match event.kind {
+                EventKind::Beacon(BeaconEvent::BeaconAnswered { zone, size, .. }) => {
+                    Some((zone, size))
+                }
+                _ => None,
+            });
+            let (called, size) = answers.next().unwrap();
+            let hurt = events.iter().any(
+                |event| matches!(event.kind, EventKind::PadDamaged { zone, .. } if zone == called),
+            );
+            certain += u32::from(surprise_percent == 0);
+            hurt_by_two += u32::from(hurt && size == 2);
+        }
+    }
+    assert!(certain > 0 && hurt_by_two > 0, "{certain} {hurt_by_two}");
 }
 
 /// What is ready as the fall begins counts, and what is ready one step later does not.
