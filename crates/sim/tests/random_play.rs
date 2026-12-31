@@ -528,6 +528,7 @@ fn with_scouting(mut rules: Rules) -> Rules {
             megastructure: 3,
             caves: 3,
         },
+        building_sight: 2,
         goal_percent: 10,
     });
     rules.stages = Some(StageRules {

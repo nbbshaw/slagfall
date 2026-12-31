@@ -467,6 +467,14 @@ impl Sim {
             .any(|building| building.health > 0 && building.tiles.nearest(at).within(blast, at))
     }
 
+    /// The middle of each building that is not in ruins.
+    pub(crate) fn standing_buildings(&self) -> impl Iterator<Item = Point> {
+        let placed = self.placed().iter();
+        placed
+            .filter(|building| building.health > 0)
+            .map(|building| building.tiles.middle())
+    }
+
     /// Its health now and at most. A crew's task never names a building that is gone.
     pub(crate) fn building_health(&self, id: u32) -> (u32, u32) {
         let index = self.find_building(id);

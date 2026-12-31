@@ -11,6 +11,8 @@ pub struct ScoutingRules {
     /// How many tiles far the ground around the pad is seen from the start.
     pub pad_sight: u32,
     pub crew_sight: CrewSight,
+    /// How many tiles far a building keeps known ground in view, from its middle.
+    pub building_sight: u32,
     /// The region is scouted once this share of it has been seen.
     pub goal_percent: u32,
 }
@@ -48,6 +50,7 @@ impl ScoutingRules {
         let sight = &self.crew_sight;
         for (name, tiles) in [
             ("pad_sight", self.pad_sight),
+            ("building_sight", self.building_sight),
             ("crew_sight glass_desert", sight.glass_desert),
             ("crew_sight slag_sea", sight.slag_sea),
             ("crew_sight fungus_forest", sight.fungus_forest),

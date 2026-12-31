@@ -757,7 +757,8 @@ fn slag_that_hits_an_enemy_is_seen_only_as_it_lands() {
             "glass_desert": 3, "slag_sea": 3, "fungus_forest": 3, "polar_ice": 3,
             "canyon": 3, "megastructure": 3, "caves": 3
         },
-        "goal_percent": 100
+        "goal_percent": 100,
+        "building_sight": 3
     }))
     .unwrap();
     rules.falls.first_slag = 10;

@@ -318,6 +318,7 @@ fn short_sight() -> ScoutingRules {
             megastructure: 3,
             caves: 3,
         },
+        building_sight: 2,
         goal_percent: 60,
     }
 }
