@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::rules::Price;
+use crate::point::Point;
 use crate::{Cover, GunKindView, GunView, RefusedReason};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -144,6 +145,13 @@ pub struct BuildingSpot {
 }
 
 impl BuildingSpot {
+    pub(crate) fn middle(&self) -> Point {
+        Point {
+            x: self.x,
+            y: self.y,
+        }
+    }
+
     /// For something that is not a building.
     pub(crate) fn nowhere(why: RefusedReason) -> Self {
         Self {

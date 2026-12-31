@@ -13,7 +13,6 @@ use crate::pad::Pad;
 use crate::point::Point;
 use crate::save::{ensure, is_on_map};
 use crate::sim::{Sim, on_map};
-use crate::walls::Rest;
 use crate::{Cover, EventKind, Phase, RefusedReason, Rules, STEPS_PER_SECOND, ShieldView};
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
@@ -44,7 +43,7 @@ pub(crate) struct Toll {
     /// The shields that took its blast.
     paid: Vec<u32>,
     /// What a wall left of its blast, once it has reached one.
-    pub(crate) past_wall: Option<Rest>,
+    pub(crate) past_wall: Option<crate::walls::Rest>,
 }
 
 impl Toll {
@@ -211,11 +210,13 @@ impl Sim {
     /// which one should have. In the trial, a shield pays for that once for each piece, and then
     /// saves everything it covers from that piece before another shield has to pay. One left
     /// with nothing breaks, and then the next shield there has to stop it.
+    ///
+    /// It always pays for the whole piece, also when a wall took part of the blast on the way to
+    /// this place. Otherwise the price would depend on who stands where.
     pub(crate) fn stop_blast(
         &mut self,
         zone: &Zone,
         at: Point,
-        rest: Rest,
         toll: &mut Toll,
     ) -> Result<u32, (Cover, Option<u32>)> {
         let has_paid =
@@ -230,7 +231,7 @@ impl Sim {
             };
             let shield = &mut self.shields[index];
             toll.paid.push(id);
-            let damage = rest.of(cost).min(shield.health);
+            let damage = cost.min(shield.health);
             shield.health -= damage;
             let (health, Point { x, y }) = (shield.health, shield.at);
             if health == 0 {
@@ -307,7 +308,7 @@ impl Sim {
         left.sort_unstable_by_key(|&health| Reverse(health));
         !(u32::from(hit.is_some())..)
             .zip(left)
-            .any(|(broken, health)| health > rest.of(self.strained_without(broken, cost)))
+            .any(|(broken, health)| health > self.strained_without(broken, cost))
     }
 
     pub(crate) fn shield_views(&self) -> Vec<ShieldView> {

@@ -681,7 +681,7 @@ impl Sim {
             } else if rest.is_nothing() {
                 Ok((SavedReason::Wall, None))
             } else {
-                self.stop_blast(zone, at, rest, toll)
+                self.stop_blast(zone, at, toll)
                     .map(|shield| (SavedReason::Shield, Some(shield)))
             };
             let (cover, shield) = match safe {
