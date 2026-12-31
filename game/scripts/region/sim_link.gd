@@ -131,12 +131,19 @@ func set_speed(value: int) -> void:
 func send(command: Dictionary) -> void:
 	if not is_running():
 		return
+	var events := tell(command)
+	if waits_for_order and not events.any(func(event: Dictionary) -> bool: return event.type == "order_refused"):
+		set_paused(false)
+
+
+## Gives it a choice from the settings, which does not start the clock as an order does.
+## Returns the events.
+func tell(command: Dictionary) -> Array:
 	command["step"] = step()
 	command_given.emit(command)
 	var events: Array = _sim.send(command)
 	_report(events)
-	if waits_for_order and not events.any(func(event: Dictionary) -> bool: return event.type == "order_refused"):
-		set_paused(false)
+	return events
 
 
 func step() -> int:

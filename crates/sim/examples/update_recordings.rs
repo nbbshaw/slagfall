@@ -52,12 +52,15 @@ fn main() {
             None if line.starts_with("{\"kinds\":") => &guide.buildings,
             None if line.starts_with("{\"id\":") && line.contains("half_turned") => &guide.site,
             None if line.starts_with("{\"id\":") => &guide.person,
+            None if line.starts_with("{\"parts\":") => &guide.upgrades,
             None if line.starts_with("{\"metal_cost\":") => &guide.beacon,
             None if line.starts_with("{\"deposits\":") => &guide.chains,
+            None if line.starts_with("{\"max_health\":") => &guide.walls,
             None if line.starts_with("{\"open\":") => &guide.questions,
             None if line.starts_with("{\"supply\":") => &guide.power,
             None if line.starts_with("{\"metal_per_tile\":") => &guide.roads,
             None if line.starts_with("{\"nests\":") => &guide.hive,
+            None if line.starts_with("{\"coming\":") => &guide.waves,
             None => line,
         };
         text.push('\n');

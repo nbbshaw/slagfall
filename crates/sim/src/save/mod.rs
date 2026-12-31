@@ -21,7 +21,8 @@ use crate::sim::on_map;
 use crate::weather::Weather;
 use crate::{
     Rules, Sim, beacon, buildings, chains, clock, crews, falls, fetching, machines, opponents, pad,
-    people, power, questions, roads, salvage, scouting, settled, shields, stages, weather,
+    people, power, questions, roads, salvage, scouting, settled, shields, stages, upgrades, walls,
+    waves, weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -119,14 +120,17 @@ impl Sim {
             buildings,
             machines,
             people,
+            upgrades,
             fetching,
             beacon,
             hive,
+            walls,
             weather: weather_state,
             chains,
             questions,
             power,
             roads,
+            waves,
             events: _,
         } = self;
         let mut out = Map::new();
@@ -190,6 +194,15 @@ impl Sim {
         if let Some(state) = people {
             write(&mut out, "people", people::VERSION, &rules.people, state);
         }
+        if let Some(state) = upgrades {
+            write(
+                &mut out,
+                "upgrades",
+                upgrades::VERSION,
+                &rules.upgrades,
+                state,
+            );
+        }
         if let Some(state) = fetching {
             write(
                 &mut out,
@@ -202,6 +215,9 @@ impl Sim {
         if let Some(beacon) = beacon {
             write(&mut out, "beacon", beacon::VERSION, &rules.beacon, beacon);
         }
+        if let Some(walls) = walls {
+            write(&mut out, "walls", walls::VERSION, &rules.walls, walls);
+        }
         if questions.is_some() {
             write(
                 &mut out,
@@ -213,6 +229,9 @@ impl Sim {
         }
         if let Some(state) = hive {
             write(&mut out, "hive", opponents::VERSION, &rules.hive, state);
+        }
+        if let Some(state) = waves {
+            write(&mut out, "waves", waves::VERSION, &rules.waves, state);
         }
         if let Some(rules) = &rules.weather {
             write(&mut out, "weather", weather::VERSION, rules, weather_state);
@@ -265,9 +284,12 @@ impl Sim {
         let (machine_rules, machines) =
             read_if_there(&mut saved, "machines", machines::VERSION)?.unzip();
         let (people_rules, people) = read_if_there(&mut saved, "people", people::VERSION)?.unzip();
+        let (upgrade_rules, upgrades) =
+            read_if_there(&mut saved, "upgrades", upgrades::VERSION)?.unzip();
         let (fetching_rules, fetching) =
             read_if_there(&mut saved, "fetching", fetching::VERSION)?.unzip();
         let (beacon_rules, beacon) = read_if_there(&mut saved, "beacon", beacon::VERSION)?.unzip();
+        let (wall_rules, walls) = read_if_there(&mut saved, "walls", walls::VERSION)?.unzip();
         let (question_rules, questions) = if saved.contains_key("questions") {
             read(&mut saved, "questions", questions::VERSION)?
         } else {
@@ -285,6 +307,7 @@ impl Sim {
         let (road_rules, roads) = read_if_there(&mut saved, "roads", roads::VERSION)?.unzip();
         let (settled_rules, _) =
             read_if_there::<_, ()>(&mut saved, "settled", settled::VERSION)?.unzip();
+        let (wave_rules, waves) = read_if_there(&mut saved, "waves", waves::VERSION)?.unzip();
         if let Some(name) = saved.keys().next() {
             let why = format!("this version does not know {name}");
             return Err(LoadError::OtherVersion(why));
@@ -308,15 +331,18 @@ impl Sim {
                 buildings: building_rules,
                 machines: machine_rules,
                 people: people_rules,
+                upgrades: upgrade_rules,
                 fetching: fetching_rules,
                 beacon: beacon_rules,
                 hive: hive_rules,
+                walls: wall_rules,
                 weather: weather_rules,
                 chains: chain_rules,
                 questions: question_rules,
                 power: power_rules,
                 roads: road_rules,
                 settled: settled_rules,
+                waves: wave_rules,
             },
             region,
             region_checksum: core.region_checksum,
@@ -333,19 +359,24 @@ impl Sim {
             buildings,
             machines,
             people,
+            upgrades,
             fetching,
             beacon,
             hive,
+            walls,
             weather,
             chains,
             questions,
             power,
             roads,
+            waves,
             events: Vec::new(),
         };
         sim.check_saved().map_err(LoadError::Damaged)?;
         sim.ways = Ways::for_rules(&sim.rules, &sim.region);
         sim.find_saved_routes().map_err(LoadError::Damaged)?;
+        sim.find_wave_routes();
+        sim.check_saved_waves().map_err(LoadError::Damaged)?;
         Ok((sim, core.land))
     }
 
@@ -354,6 +385,7 @@ impl Sim {
     fn check_saved(&self) -> Result<(), String> {
         // The rules come first, because the other checks count on them.
         self.rules.check()?;
+        self.check_saved_held_steps()?;
         self.check_saved_clock()?;
         self.check_saved_pad()?;
         self.check_saved_shields()?;
@@ -369,10 +401,12 @@ impl Sim {
         self.check_saved_roads()?;
         self.check_saved_crews()?;
         self.check_saved_people()?;
+        self.check_saved_upgrades()?;
         self.check_saved_fetching()?;
         self.check_saved_beacon()?;
         self.check_saved_hive()?;
         self.check_saved_stages()?;
+        self.check_saved_walls()?;
         self.check_saved_weather()
     }
 }

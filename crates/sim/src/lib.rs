@@ -36,6 +36,9 @@ mod settled;
 mod shields;
 mod sim;
 mod stages;
+mod upgrades;
+mod walls;
+mod waves;
 mod weather;
 
 pub use beacon::{
@@ -78,6 +81,14 @@ pub use settled::{FallRefused, Settled, SettledEvent, SettledEventKind, SettledR
 pub use shields::{ShieldRules, ShieldStart};
 pub use sim::Sim;
 pub use stages::{ProvingReason, Stage, StageEvent, StageOrder, StageRules, StagesView};
+pub use upgrades::{
+    Changes, FittedView, PartView, Upgrade, UpgradeEvent, UpgradeOrder, UpgradeRules,
+    UpgradeTarget, UpgradesView,
+};
+pub use walls::{WallEvent, WallOrder, WallRules, WallView, WallsView};
+pub use waves::{
+    EnemyKind, EnemyRules, EnemyView, WaveEvent, WaveRules, WaveTiming, WaveView, WavesView,
+};
 pub use weather::{
     ColdRules, FogRules, RegionWeather, WeatherEffect, WeatherEvent, WeatherKind, WeatherRules,
     WeatherView,

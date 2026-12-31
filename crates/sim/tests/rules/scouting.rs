@@ -1,9 +1,11 @@
 use slagfall_sim::{
-    BeaconCall, BeaconOrder, BeaconRules, CrewSight, Land, ScoutingEvent, ScoutingRules, ZoneView,
+    BeaconCall, BeaconOrder, BeaconRules, Changes, CrewSight, Land, ScoutingEvent, ScoutingRules,
+    WallRules, ZoneView,
 };
 
 use super::buildings::{place, with_buildings};
 use super::roads::{lay, refused, with_roads};
+use super::upgrades::{fit, free_upgrades};
 use super::*;
 
 /// Short sight, so that most of the map is hidden.
@@ -20,6 +22,7 @@ pub fn hiding_rules() -> Rules {
             megastructure: 4,
             caves: 4,
         },
+        building_sight: 2,
         goal_percent: 60,
     });
     rules
@@ -535,6 +538,29 @@ fn the_player_is_warned_of_slag_one_size_larger_than_forecast() {
     assert!(close_to_pad > 0 && close_to_crew > 0);
 }
 
+#[test]
+fn a_shield_with_a_wider_dome_shows_the_zones_it_would_meet() {
+    let hidden = |part: bool| {
+        let mut rules = free_upgrades(hiding_rules());
+        rules.shields.radius = 1200;
+        rules.falls.near_pad_percent = 0;
+        rules.falls.blast_radius_per_size = 0;
+        let dome = &mut rules.upgrades.as_mut().unwrap().parts[0];
+        dome.changes = Changes::Shield {
+            radius_percent: 1000,
+            damage_percent: 100,
+        };
+        let mut sim = sim_with(1, rules);
+        if part {
+            fit(&mut sim, "tuned_dome", 1);
+        }
+        run(&mut sim, WARNING_AT);
+        sim.snapshot().scouting.unwrap().hidden_zones
+    };
+    assert!(hidden(false) > 0);
+    assert_eq!(hidden(true), 0);
+}
+
 /// With slag that reaches everything, every zone could harm the pad, so none may be hidden.
 #[test]
 fn a_zone_that_could_do_harm_is_never_hidden() {
@@ -679,6 +705,42 @@ fn a_beacon_neither_calls_nor_gives_away_hidden_slag() {
     assert!(left_out > 0 && may_shrink_out_of_sight > 0);
 }
 
+/// The same run twice, and only one of them hides anything.
+#[test]
+fn a_wall_does_not_give_away_slag_nobody_has_found() {
+    let mut kept_back = 0;
+    for seed in 0..20 {
+        let [mut open, mut hidden] = [rules(), hiding_rules()].map(|mut rules| {
+            rules.walls = Some(WallRules {
+                health: 60,
+                distance: 768,
+                damage_per_size: 15,
+                metal_per_second: 1,
+                health_per_metal: 3,
+                health_per_slag_metal: 6,
+                slag_reach: MAP_SIZE,
+                trapped_sizes: 2,
+                traps_from_health: 21,
+                crumbles: 40,
+                tells_side: true,
+            });
+            rules.pad.health = 10_000;
+            sim_with(seed, rules)
+        });
+        run(&mut open, 2 * CYCLE);
+        run(&mut hidden, 2 * CYCLE);
+        let now = hidden.snapshot();
+        let (open, hidden) = (open.snapshot().walls.unwrap(), now.walls.unwrap());
+        assert_eq!(open.leans_to, hidden.leans_to);
+        for (open, hidden) in open.sides.iter().zip(&hidden.sides) {
+            let is_known = |slag| now.piles.iter().any(|pile| pile.id == slag);
+            assert!(hidden.slag.is_none_or(is_known), "seed {seed}: {hidden:?}");
+            kept_back += u32::from(open.slag.is_some_and(|slag| !is_known(slag)));
+        }
+    }
+    assert!(kept_back > 0);
+}
+
 /// The zone still lands in its own place, so the beacon must not claim it.
 #[test]
 fn a_beacon_that_called_nothing_does_not_claim_a_zone_uncovered_later() {
@@ -731,4 +793,124 @@ fn a_beacon_that_called_nothing_does_not_claim_a_zone_uncovered_later() {
         }
     }
     assert!(uncovered > 0);
+}
+
+fn in_view_at(sim: &Sim, x: i32, y: i32) -> bool {
+    sim.in_view()[(y / 256 * 64 + x / 256) as usize] == 1
+}
+
+#[test]
+fn everything_is_in_view_while_scouting_is_off() {
+    assert_eq!(sim(1).in_view(), [1; 64 * 64]);
+}
+
+#[test]
+fn ground_is_in_view_only_while_a_standing_crew_is_near() {
+    let mut sim = hiding(1);
+    let (x, y) = (1000, 1000);
+    give(&mut sim, move_crew(1, x, y));
+    run(&mut sim, 400);
+    assert!(in_view_at(&sim, x, y));
+    give(&mut sim, move_crew(1, 5000, 1000));
+    let number = |sim: &Sim| sim.snapshot().scouting.unwrap().view_number;
+    let mut changes = 0;
+    for _ in 0..400 {
+        let before = (sim.in_view(), number(&sim));
+        sim.advance();
+        let now = sim.in_view();
+        let mut tiles = now.iter().zip(sim.seen());
+        assert!(tiles.all(|(&in_view, seen)| in_view <= seen));
+        assert_eq!(now == before.0, number(&sim) == before.1);
+        changes += u32::from(now != before.0);
+    }
+    assert!(changes > 5);
+    assert!(seen_at(&sim, x, y) && !in_view_at(&sim, x, y));
+    assert!(in_view_at(&sim, 5000, 1000));
+    // The pad always sees.
+    let pad = sim.snapshot().pad;
+    assert!(in_view_at(&sim, pad.x, pad.y));
+}
+
+#[test]
+fn a_crew_that_is_down_sees_nothing() {
+    let mut rules = hiding_rules();
+    rules.weather = super::weather::rules_with_fog().weather;
+    let weather = rules.weather.as_mut().unwrap();
+    (weather.first_fall, weather.falls_between) = (2, 1);
+    weather.acid_fog.crew_damage_per_second = 100;
+    rules.falls.blast_radius_per_size = 0;
+    rules.pad.health = 10_000;
+    let mut sim = sim_with(1, rules);
+    give(&mut sim, move_crew(1, 1000, 1000));
+    run(&mut sim, CYCLE + WARNING_AT - 1);
+    assert!(in_view_at(&sim, 1000, 1000));
+    run(&mut sim, 20);
+    assert_eq!(sim.snapshot().crews[0].health, 0);
+    assert!(!in_view_at(&sim, 1000, 1000));
+}
+
+/// Crew 1 has paid for a shed with metal it found, and gone home. Also says where the shed is.
+fn with_shed(rules: Rules) -> (Sim, i32, i32) {
+    let mut rules = with_buildings(rules);
+    // Weak enough for one fall to ruin it.
+    rules.buildings.as_mut().unwrap().kinds[0].health = 10;
+    let mut sim = sim_with(1, rules);
+    let pile = super::sim(1).snapshot().piles[0].clone();
+    let (x, y) = (pile.x, pile.y);
+    give(&mut sim, move_crew(1, x, y));
+    run(&mut sim, 600);
+    let gather = Order::Gather {
+        crew: 1,
+        pile: pile.id,
+    };
+    give(&mut sim, gather);
+    run(&mut sim, 50);
+    let events = give(&mut sim, place("shed", x, y));
+    assert!(matches!(events[0], EventKind::Buildings(_)), "{events:?}");
+    give(&mut sim, Order::ShelterCrew { crew: 1 });
+    run(&mut sim, 600);
+    (sim, x, y)
+}
+
+#[test]
+fn a_building_keeps_the_ground_around_it_in_view() {
+    let (sim, x, y) = with_shed(hiding_rules());
+    let (near, beyond) = (x + 2 * 256, x + 3 * 256);
+    assert!(in_view_at(&sim, x, y) && in_view_at(&sim, near, y));
+    assert!(seen_at(&sim, beyond, y) && !in_view_at(&sim, beyond, y));
+}
+
+#[test]
+fn a_building_shows_no_ground_that_nobody_has_seen() {
+    let mut rules = hiding_rules();
+    rules.scouting.as_mut().unwrap().building_sight = 64;
+    let (sim, ..) = with_shed(rules);
+    assert!(sim.seen().contains(&0));
+    assert_eq!(sim.in_view(), sim.seen());
+}
+
+#[test]
+fn a_ruin_sees_nothing() {
+    let mut rules = hiding_rules();
+    rules.falls.blast_radius_per_size = 16_384;
+    rules.pad.health = 10_000;
+    rules.crews.health = 10_000;
+    rules.shields.start.clear();
+    let (mut sim, x, y) = with_shed(rules);
+    assert!(in_view_at(&sim, x, y));
+    let steps = SALVAGE_AT - sim.step();
+    run(&mut sim, steps);
+    assert_eq!(sim.snapshot().buildings.unwrap().placed[0].health, 0);
+    assert!(seen_at(&sim, x, y) && !in_view_at(&sim, x, y));
+}
+
+#[test]
+fn a_loaded_run_has_the_same_ground_in_view() {
+    let mut sim = hiding(1);
+    give(&mut sim, move_crew(1, 1000, 1000));
+    run(&mut sim, 200);
+    let saved = sim.save("test", Land::Flat);
+    let (loaded, _) = Sim::load(&saved).unwrap();
+    assert_eq!(loaded.in_view(), sim.in_view());
+    assert_eq!(loaded.snapshot().scouting, sim.snapshot().scouting);
 }

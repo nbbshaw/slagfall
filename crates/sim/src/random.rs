@@ -30,6 +30,11 @@ impl Random {
         Self::for_fall(seed ^ 0x6869_7665_2077_6174, fall)
     }
 
+    /// Where waves come from. The constant does the same here.
+    pub(crate) fn for_waves(seed: u64, fall: u32) -> Self {
+        Self::for_fall(seed ^ 0x656e_656d_7920_7721, fall)
+    }
+
     fn next(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
         let mut z = self.0;

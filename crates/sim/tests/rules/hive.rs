@@ -772,6 +772,7 @@ fn short_sight() -> ScoutingRules {
             megastructure: sight,
             caves: sight,
         },
+        building_sight: 2,
         goal_percent: 60,
     }
 }
@@ -834,4 +835,27 @@ fn nobody_hears_of_a_nest_out_of_sight() {
     };
     assert!(news(run(&mut sim, 200)).contains(&found));
     assert!(nest(&sim, FIRST).health < 450);
+}
+
+#[test]
+fn nests_eat_once_when_a_wave_holds_up_the_end_of_the_run() {
+    let mut rules = quick_rules();
+    rules.falls.count = 2;
+    let hive_rules = rules.hive.as_mut().unwrap();
+    hive_rules.eats_after_seconds = rules.phases.salvage_seconds;
+    // Slag stays hot, so that there is always more to eat.
+    rules.salvage.cooling_step_seconds = 3600;
+    rules.waves = waves::rules_with_waves().waves;
+    let mut sim = sim_with(SEED, rules);
+    let mut meals = Vec::new();
+    while sim.outcome().is_none() {
+        for event in sim.advance() {
+            if matches!(event.kind, EventKind::Hive(HiveEvent::NestAte { .. })) {
+                meals.push(event.step);
+            }
+        }
+    }
+    meals.dedup();
+    assert!(sim.step() > 2 * CYCLE, "no wave held up the end");
+    assert_eq!(meals, [sim.step()]);
 }

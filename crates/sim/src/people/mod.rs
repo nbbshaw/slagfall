@@ -13,6 +13,7 @@ use crate::fetching::FetchingEvent;
 use crate::random::Random;
 use crate::save::ensure;
 use crate::sim::Sim;
+use crate::waves::WaveEvent;
 use crate::weather::WeatherEvent;
 use crate::{EventKind, HiveEvent, Rules};
 
@@ -138,6 +139,13 @@ impl Sim {
                 ..
             })
             | EventKind::Hive(HiveEvent::HiveHurtCrew {
+                crew,
+                x,
+                y,
+                health: 0,
+                ..
+            })
+            | EventKind::Waves(WaveEvent::EnemyHitCrew {
                 crew,
                 x,
                 y,

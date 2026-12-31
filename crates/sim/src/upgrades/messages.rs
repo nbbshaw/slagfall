@@ -1,0 +1,65 @@
+//! What goes in and out about upgrades. `FORMATS.md` explains it.
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum UpgradeOrder {
+    /// `id` is the crew or the shield. The part decides which of the two it is.
+    FitUpgrade { upgrade: String, id: u32 },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum UpgradeEvent {
+    UpgradeFitted {
+        upgrade: String,
+        on: UpgradeTarget,
+        id: u32,
+        x: i32,
+        y: i32,
+        metal: u32,
+        rare_metal: u32,
+        /// When it can be used again.
+        ready_at_step: u32,
+    },
+}
+
+/// What kind of thing a part is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UpgradeTarget {
+    Crew,
+    Shield,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct UpgradesView {
+    pub parts: Vec<PartView>,
+    pub fitted: Vec<FittedView>,
+}
+
+/// A part the player can buy, and the numbers a crew or a shield has with it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct PartView {
+    pub upgrade: String,
+    pub on: UpgradeTarget,
+    /// What must be fitted first, or `None` for a first step.
+    pub needs: Option<String>,
+    pub metal: u32,
+    pub rare_metal: u32,
+    /// Only for a crew.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub speed_per_second: Option<i32>,
+    /// Only for a shield.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub radius: Option<i32>,
+    pub damage_per_size: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct FittedView {
+    pub on: UpgradeTarget,
+    pub id: u32,
+    pub upgrade: String,
+}

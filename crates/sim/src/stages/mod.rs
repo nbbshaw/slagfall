@@ -105,6 +105,17 @@ impl Sim {
         }
     }
 
+    /// The fall that brings the last stand unless the player calls an earlier one, once that is
+    /// sure. A fall that has begun can no longer become one.
+    pub(crate) fn last_stand(&self) -> Option<u32> {
+        let Some(stages) = &self.stages else {
+            return Some(self.rules.falls.count);
+        };
+        let clock = &self.clock;
+        let to_come = |by: &u32| *by > clock.fall || clock.phase == Phase::Calm;
+        stages.proving_fall.or(stages.prove_by.filter(to_come))
+    }
+
     /// How a run ends if the pad outlasts its last fall.
     pub(crate) fn outcome_at_last(&self) -> Outcome {
         if self.stages.is_none() || self.is_proving_fall() {
@@ -159,6 +170,7 @@ impl Sim {
         let first = self.clock.fall + u32::from(self.clock.phase != Phase::Calm);
         stages.prove_by = Some(rules.prove_by(first));
         self.prove_if_due();
+        self.tell_new_last_stand(None);
     }
 
     pub(crate) fn call_proving_fall(&mut self) -> Result<(), RefusedReason> {
@@ -169,7 +181,9 @@ impl Sim {
         if self.clock.phase != Phase::Calm {
             return Err(RefusedReason::NotCalm);
         }
+        let before = self.last_stand();
         self.set_proving_fall(ProvingReason::Order);
+        self.tell_new_last_stand(before);
         self.end_audit_without_prize();
         Ok(())
     }
@@ -211,11 +225,16 @@ impl Sim {
             stage: stages.stage,
             prove_by: stages.prove_by,
             proving_fall: stages.proving_fall,
-            can_call_proving_fall: stages.stage == Stage::Secure
-                && stages.proving_fall.is_none()
-                && self.clock.phase == Phase::Calm
-                && self.clock.outcome.is_none(),
+            can_call_proving_fall: self.can_call_proving_fall(),
         })
+    }
+
+    pub(crate) fn can_call_proving_fall(&self) -> bool {
+        let ready =
+            |stages: &Stages| stages.stage == Stage::Secure && stages.proving_fall.is_none();
+        self.stages.as_ref().is_some_and(ready)
+            && self.clock.phase == Phase::Calm
+            && self.clock.outcome.is_none()
     }
 
     pub(crate) fn check_saved_stages(&self) -> Result<(), String> {

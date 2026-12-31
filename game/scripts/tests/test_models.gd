@@ -18,6 +18,7 @@ func test_models() -> void:
 	var crew: CrewShape = view._crews[1]
 	var model: CrewModel = crew._model
 	_check(crew._figure == null, "a crew has no plain shape under its model")
+	_check(crew._parts.is_empty(), "and no upgrades that are never drawn")
 	_check(model._standing.get_child_count() == 3, "a crew is three people")
 	_check(absf(_height(model) - 2.2) < 0.1, "people are nearly life size")
 	var group := _bounds(model._standing)

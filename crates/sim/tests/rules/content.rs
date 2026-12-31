@@ -1,5 +1,4 @@
 use super::*;
-use crate::shipped::content;
 
 #[test]
 fn bad_content_is_named_in_the_error() {
@@ -47,6 +46,12 @@ fn bad_content_is_named_in_the_error() {
             "blast_damage_per_size",
         ),
         ("beacon", "_cost\": 40", "_cost\": 0", "metal_cost"),
+        (
+            "walls",
+            "false,\n  \"health\": 60",
+            "true, \"health\": 0",
+            "wall health",
+        ),
         (
             "questions",
             "false,",

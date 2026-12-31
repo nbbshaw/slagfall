@@ -2,7 +2,7 @@
   "seed": 5,
   "steps": 1900,
   "land": "generated",
-  "checksum": "0a825b413fb94330",
+  "checksum": "782757b74013ba58",
   "rules": {
     "phases": {
       "calm_seconds": [
@@ -107,6 +107,7 @@
         "megastructure": 5,
         "caves": 3
       },
+      "building_sight": 2,
       "goal_percent": 60
     },
     "beacon": {

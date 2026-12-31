@@ -5,8 +5,8 @@ mod players;
 mod shipped;
 
 use players::report::{Setup, report};
-use players::{Move, Plan, Run, play};
-use shipped::shipped_rules;
+use players::{Fight, Move, Plan, Run, play};
+use shipped::{content, shipped_rules};
 use slagfall_planet::Region;
 use slagfall_sim::{FetchingRules, Rules};
 
@@ -88,6 +88,14 @@ fn a_player_who_does_everything_makes_every_choice() {
 }
 
 #[test]
+fn players_upgrade_once_that_is_on() {
+    let changed = setup(&["upgrades.on=true"]).unwrap().changed.unwrap();
+    let play = |plan| play(plan, 1, &changed, Region::flat()).upgraded;
+    assert!(play(Plan::EVERYTHING) > 0);
+    assert_eq!(play(Plan::ABSENT), 0);
+}
+
+#[test]
 fn moving_a_shield_away_from_slag_saves_the_pad() {
     let rules = shipped_rules();
     let pad_damage = |plan: Plan| -> u32 {
@@ -98,6 +106,38 @@ fn moving_a_shield_away_from_slag_saves_the_pad() {
     };
     let (still, moved) = (pad_damage(Plan::CAREFUL), pad_damage(Plan::GUARDING));
     assert!(moved < still / 2, "{moved} against {still}");
+}
+
+/// Calm waits for a wave, so a player might keep an enemy alive to gather in peace.
+#[test]
+fn leaving_an_enemy_alive_gains_nothing() {
+    let on = |name: &str| match name {
+        "waves" => content(name).replacen("\"on\": false", "\"on\": true", 1),
+        _ => content(name),
+    };
+    let mut rules = shipped_rules();
+    rules.waves = Rules::from_files(on).unwrap().waves;
+    // Stands in for the guns that the player will have, so that some runs last to the end.
+    rules.waves.as_mut().unwrap().crew_hits_for_per_second = 16;
+    let total = |plan: Plan| {
+        let runs = (0..SEEDS).map(|seed| play(plan, seed, &rules, Region::flat()));
+        // As in the report, a haul counts only in a run that survives.
+        let survived = runs.filter(|run| run.survived);
+        survived.fold((0, 0), |(survived, haul), run| {
+            (survived + 1, haul + run.haul)
+        })
+    };
+    for plan in [Plan::CAREFUL, Plan::SIZE_ONLY, Plan::BOLD] {
+        let lingers = Plan {
+            fights: Fight::LeaveOne,
+            ..plan
+        };
+        let (all, one_left) = (total(plan), total(lingers));
+        assert!(
+            one_left.0 <= all.0 && one_left.1 <= all.1,
+            "{plan:?}: {one_left:?} against {all:?}"
+        );
+    }
 }
 
 fn setup(words: &[&str]) -> Result<Setup, String> {
@@ -124,6 +164,17 @@ fn a_balance_report_compares_changed_numbers() {
     // With a pad that nothing harms, even a player who does nothing survives.
     let row = text.lines().find(|line| line.starts_with("| Does nothing"));
     assert!(row.unwrap().contains("→ 100%"), "{text}");
+}
+
+/// The shipped rules leave out a feature that the changed ones have.
+#[test]
+fn a_balance_report_judges_a_choice_that_only_the_changed_rules_offer() {
+    let upgrading = |words: &[&str]| {
+        let text = report(&setup(words).unwrap());
+        text.matches("| Upgrading crews and shields |").count()
+    };
+    assert_eq!(upgrading(&["seeds=2"]), 0);
+    assert!(upgrading(&["seeds=2", "upgrades.on=true"]) > 0);
 }
 
 #[test]

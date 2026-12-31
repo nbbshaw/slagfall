@@ -24,6 +24,9 @@ use crate::salvage::Salvage;
 use crate::scouting::Scouting;
 use crate::shields::{Shield, starting_shields};
 use crate::stages::{StageOrder, Stages};
+use crate::upgrades::Upgrades;
+use crate::walls::Walls;
+use crate::waves::Waves;
 use crate::weather::Weather;
 use crate::{
     BeaconOrder, Command, DamageView, Event, EventKind, MAP_SIZE, Order, Outcome, RefusedReason,
@@ -65,11 +68,15 @@ pub struct Sim {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) people: Option<Vec<Person>>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) upgrades: Option<Upgrades>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) fetching: Option<Fetching>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) beacon: Option<Beacon>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) hive: Option<Hold>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) walls: Option<Walls>,
     #[serde(skip_serializing_if = "Weather::is_empty")]
     pub(crate) weather: Weather,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -80,6 +87,8 @@ pub struct Sim {
     pub(crate) power: Option<Power>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) roads: Option<Roads>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) waves: Option<Waves>,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
     pub(crate) events: Vec<Event>,
@@ -106,6 +115,7 @@ impl Sim {
             scouting: None,
             stages: Stages::new(&rules),
             buildings: Buildings::new(&rules),
+            upgrades: Upgrades::new(&rules),
             machines: None,
             beacon: Beacon::new(&rules),
             chains: Chains::new(&rules),
@@ -113,16 +123,20 @@ impl Sim {
             power: Power::new(&rules),
             roads: Roads::new(&rules),
             hive: None,
+            waves: None,
             pad,
             ways,
             weather: Weather::default(),
             events: Vec::new(),
             region,
+            walls: Walls::new(&rules),
             rules,
         };
         sim.start_scouting();
+        sim.tell_side();
         sim.start_machines();
         sim.start_hive();
+        sim.start_waves();
         Ok(sim)
     }
 
@@ -202,11 +216,13 @@ impl Sim {
             }
             Order::Stages(StageOrder::CallProvingFall) => self.call_proving_fall(),
             Order::Buildings(ref order) => self.order_building(order),
+            Order::Upgrades(ref order) => self.order_upgrade(order),
             Order::Fetching(ref order) => self.order_fetching(order),
             Order::Machines(ref order) => self.order_machines(order),
             Order::Hive(ref order) => self.order_against_hive(order),
             Order::Beacon(BeaconOrder::PlaceBeacon { x, y }) => self.place_beacon(x, y),
             Order::Chains(ref order) => self.order_chain(order),
+            Order::Walls(ref order) => self.wall_order(order),
             Order::Questions(ref order) => self.answer_question(order),
             Order::Roads(order) => self.order_road(order),
         }
@@ -235,12 +251,17 @@ impl Sim {
         self.look_around();
         self.stop_watcher();
         self.follow_stages();
-        self.land_slag();
+        self.enemies_act();
+        if self.clock.outcome.is_none() {
+            self.land_slag();
+        }
         if self.clock.outcome.is_none() {
             self.weather_acts();
             // After both, so that it also sees the harm that weather does.
             self.watch_audit();
             self.work();
+            self.hold_phase();
+            // After a wave has put off the end, or nests that eat as it comes would eat twice.
             self.nests_eat();
             if self.clock.step == self.clock.phase_ends {
                 self.next_phase();
@@ -306,13 +327,16 @@ impl Sim {
             buildings: self.buildings_view(),
             sites: self.site_views(),
             people: self.people_view(),
+            upgrades: self.upgrades_view(),
             beacon: self.beacon_view(),
             hive: self.hive_view(),
+            walls: self.walls_view(),
             weather: self.weather_view(),
             chains: self.chains_view(),
             questions: self.questions_view(),
             power: self.power_view(),
             roads: self.roads_view(),
+            waves: self.waves_view(),
         }
     }
 

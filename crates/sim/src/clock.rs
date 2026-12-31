@@ -147,6 +147,7 @@ impl Sim {
             Phase::Warning => Phase::Fall,
             Phase::Fall => Phase::Salvage,
             Phase::Salvage if self.clock.fall == self.last_fall() => {
+                self.wave_leaves();
                 self.end(self.outcome_at_last());
                 return;
             }
@@ -165,12 +166,16 @@ impl Sim {
             calm: self.calm_view(),
         });
         self.tell_weather();
+        self.waves_begin();
         // What each feature does as a phase begins. The order is part of the rules.
         match phase {
             Phase::Calm => {
                 self.prove_if_due();
                 self.care_for_crews();
                 self.hive_rests();
+                self.ask_again_before_a_trap();
+                self.crumble_walls();
+                self.tell_side();
                 self.ask_question();
             }
             Phase::Warning => {
@@ -186,6 +191,8 @@ impl Sim {
                 self.watch_audit();
             }
             Phase::Salvage => {
+                self.forget_side();
+                self.ask_again_before_a_trap();
                 self.settle_if_proven();
                 self.finish_audit();
                 self.pods_hatch();
@@ -216,7 +223,8 @@ impl Sim {
         (self.clock.phase == Phase::Calm).then(|| self.calm())
     }
 
-    /// Remembers what makes the next calm longer. Fog does not, because going home avoids it.
+    /// Remembers what makes the next calm longer. Fog does not, because going home avoids it, and nor do
+    /// enemies, because calm already waits for them.
     pub(crate) fn note_harm(&mut self, kind: &EventKind) {
         self.clock.hard_fall |= matches!(
             kind,
@@ -237,7 +245,11 @@ impl Sim {
                 .map(|fall| rules.calm(&self.region, fall, hard && fall > 1).seconds + others)
                 .sum()
         };
-        (sum(false) * STEPS_PER_SECOND, sum(true) * STEPS_PER_SECOND)
+        let held = self.held_steps();
+        (
+            sum(false) * STEPS_PER_SECOND + held,
+            sum(true) * STEPS_PER_SECOND + held,
+        )
     }
 
     pub(crate) fn end(&mut self, outcome: Outcome) {
@@ -276,8 +288,10 @@ impl Sim {
             (soonest - still_to_come..=latest - still_to_come).contains(&clock.phase_ends),
             "the phase ends at the wrong time",
         )?;
-        // An edited save can ask for a phase that is longer than the run so far.
+        // A wave may have held up this phase, or an earlier one. An edited save can ask for a phase
+        // that is longer than the run so far.
         let starts = clock.phase_ends.checked_sub(self.phase_steps());
+        let starts = starts.map(|starts| starts.saturating_sub(self.held_steps()));
         // The next phase begins on the last step of this one, unless the run ended there.
         let last = clock.step == clock.phase_ends;
         let outcome_fits = match clock.outcome {

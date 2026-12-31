@@ -13,6 +13,7 @@ use crate::point::Point;
 use crate::save::{ensure, is_on_map};
 use crate::shields::Toll;
 use crate::sim::Sim;
+use crate::walls::Rest;
 use crate::{
     Corner, CrewView, EventKind, FinishedReason, Phase, RefusedReason, Rules, STEPS_PER_SECOND,
     SavedReason, TaskKind,
@@ -61,6 +62,10 @@ pub(crate) enum Task {
         nest: u32,
     },
     BreakPods,
+    RaiseWall {
+        side: u32,
+        may_trap: bool,
+    },
 }
 
 /// The position is worked out from where the crew set off, so rounding never adds up.
@@ -166,6 +171,7 @@ impl Task {
             Self::BreakSite { .. } => TaskKind::BreakSite,
             Self::TurnSite { .. } => TaskKind::TurnSite,
             Self::RepairBelt { .. } => TaskKind::RepairBelt,
+            Self::RaiseWall { .. } => TaskKind::RaiseWall,
             Self::RepairRoad { .. } => TaskKind::RepairRoad,
             Self::BreakNest { .. } => TaskKind::BreakNest,
             Self::BreakPods => TaskKind::BreakPods,
@@ -270,7 +276,8 @@ impl Sim {
 
     pub(crate) fn move_crews(&mut self) {
         for index in 0..self.crews.len() {
-            let speed = self.walking_speed(self.crews[index].task);
+            let Crew { id, task, .. } = self.crews[index];
+            let speed = self.walking_speed(id, task);
             let crew = &mut self.crews[index];
             if crew.arrived_on_step.is_none() {
                 let travelled = crew.travelled(speed, self.clock.step);
@@ -350,6 +357,7 @@ impl Sim {
                     let arrived = arrived.expect("a crew works where it has arrived");
                     self.mend_belt(index, belt, (self.clock.step - arrived) / STEPS_PER_SECOND);
                 }
+                Task::RaiseWall { side, may_trap } => self.raise_wall(index, side, may_trap),
                 Task::RepairRoad { tile } => self.mend_road(index, tile),
                 Task::BreakNest { nest } => self.work_on_nest(index, nest),
                 Task::BreakPods => self.work_on_pods(index),
@@ -485,18 +493,22 @@ impl Sim {
         self.calm_finds_home();
         self.rescue_if_stuck();
         for index in 0..self.crews.len() {
-            let crew = &self.crews[index];
-            if crew.health > 0 {
-                continue;
-            }
-            let event = EventKind::CrewAwaitsTreatment {
-                crew: crew.id,
-                x: crew.at.x,
-                y: crew.at.y,
-                rare_metal_cost: self.treatment_price(crew.id),
-            };
-            self.say(event);
+            self.ask_for_treatment(index);
         }
+    }
+
+    pub(crate) fn ask_for_treatment(&mut self, index: usize) {
+        let crew = &self.crews[index];
+        if crew.health > 0 {
+            return;
+        }
+        let event = EventKind::CrewAwaitsTreatment {
+            crew: crew.id,
+            x: crew.at.x,
+            y: crew.at.y,
+            rare_metal_cost: self.treatment_price(crew.id),
+        };
+        self.say(event);
     }
 
     pub(crate) fn treat(&mut self, id: u32) -> Result<(), RefusedReason> {
@@ -562,10 +574,18 @@ impl Sim {
                 continue;
             }
             let (id, at) = (crew.id, crew.at);
-            let safe = if crew.is_sheltered() || self.sheltered_in_site(crew, zone) {
-                Ok((SavedReason::Shelter, None))
+            let is_sheltered = crew.is_sheltered() || self.sheltered_in_site(crew, zone);
+            let rest = if is_sheltered {
+                Rest::WHOLE
             } else {
-                self.stop_blast(zone, at, toll)
+                self.past_wall(zone, at, toll)
+            };
+            let safe = if is_sheltered {
+                Ok((SavedReason::Shelter, None))
+            } else if rest.is_nothing() {
+                Ok((SavedReason::Wall, None))
+            } else {
+                self.stop_blast(zone, at, rest, toll)
                     .map(|shield| (SavedReason::Shield, Some(shield)))
             };
             let (cover, shield) = match safe {
@@ -577,14 +597,15 @@ impl Sim {
                         zone: zone.id,
                         x: at.x,
                         y: at.y,
-                        size: zone.size,
+                        size: toll.size,
                     });
                     continue;
                 }
                 Err(why) => why,
             };
+            let damage = zone.size * self.crew_damage_per_size(id);
             let crew = &mut self.crews[index];
-            let damage = (zone.size * self.rules.crews.damage_per_size).min(crew.health);
+            let damage = rest.of(damage).min(crew.health);
             crew.health -= damage;
             let task = crew.task;
             let down = crew.health == 0;
@@ -596,7 +617,7 @@ impl Sim {
                 zone: zone.id,
                 x: crew.at.x,
                 y: crew.at.y,
-                size: zone.size,
+                size: toll.size,
                 damage,
                 health: crew.health,
                 cover,
@@ -614,8 +635,8 @@ impl Sim {
             if self.ways.is_none() || crew.arrived_on_step.is_some() {
                 return Vec::new();
             }
-            let (_, line) =
-                crew.along_route(crew.travelled(self.walking_speed(crew.task), self.clock.step));
+            let speed = self.walking_speed(crew.id, crew.task);
+            let (_, line) = crew.along_route(crew.travelled(speed, self.clock.step));
             let ahead = crew.route[line..].iter();
             ahead
                 .map(|line| line.end)
@@ -669,6 +690,7 @@ impl Sim {
                     self.site_stands_at(site, crew.target)
                 }
                 Task::RepairBelt { belt } => self.belt_goes_over(belt, crew.target),
+                Task::RaiseWall { side, .. } => self.is_at_wall(side, crew.target),
                 Task::RepairRoad { tile } => self.has_road_at(tile, crew.target),
                 Task::BreakNest { nest } => self.nest_stands_at(nest, crew.target),
                 Task::BreakPods => self.pods_stand_at(crew.target),
