@@ -26,7 +26,7 @@ static func lines(snapshot: Dictionary, short := false) -> Array[String]:
 		_tr("stages.title." + stage).format({"number": STAGES.find(stage) + 1, "count": STAGES.size()}),
 		goal(snapshot),
 	]
-	if stage in ["scout", "clear"] and snapshot.fall >= snapshot.last_fall - LATE:
+	if stage in ["scout", "clear"] and snapshot.outcome == null and snapshot.fall >= snapshot.last_fall - LATE:
 		found.append(_tr("stages.late").format({"last_fall": snapshot.last_fall}))
 	return found + coming
 

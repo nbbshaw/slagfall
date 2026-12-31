@@ -15,7 +15,7 @@ var _parts := Node3D.new()
 var _cross := Node3D.new()
 var _reach_ring: MeshInstance3D
 var _blast_ring: MeshInstance3D
-## How far the ring was drawn, and in which colour.
+## How far the ring was drawn, from where to where, and in which colour.
 var _blast_drawn := []
 var _trail := MultiMeshInstance3D.new()
 ## What the trail was last drawn for.
@@ -69,7 +69,7 @@ func show_call(beacon: Dictionary, from: Array[Vector2i], blast: int, words: Str
 	label.text = words
 	# These words decide the most, so they go as far as they need to be read.
 	label.hides_others = not words.is_empty()
-	_show_blast(blast)
+	_show_blast(blast, beacon)
 	_show_trail(Vector2i(beacon.x, beacon.y), from)
 
 
@@ -79,18 +79,25 @@ func show_allowed(allowed: bool) -> void:
 	_cross.visible = not allowed
 
 
-func _show_blast(blast: int) -> void:
+func _show_blast(blast: int, beacon: Dictionary) -> void:
 	var colour := Palette.shown(Palette.DANGER)
-	if _blast_drawn == [blast, colour]:
+	# Only in a gale, which carries the slag on from here.
+	var strip := [beacon.x, beacon.y, beacon.drifts_to] if beacon.has("drifts_to") else []
+	if _blast_drawn == [blast, colour, strip]:
 		return
-	_blast_drawn = [blast, colour]
+	_blast_drawn = [blast, colour, strip]
 	if _blast_ring != null:
 		_blast_ring.queue_free()
 		_blast_ring = null
 	if blast > 0:
 		var far := blast / Ground.UNITS_PER_METRE
-		_blast_ring = LandMarking.ring(far - 0.8, far, colour)
-		_blast_ring.position.y = BASE
+		if strip.is_empty():
+			_blast_ring = LandMarking.ring(far - 0.8, far, colour)
+		else:
+			var to := Ground.to_world(beacon.drifts_to.x, beacon.drifts_to.y)
+			_blast_ring = ZoneRing.new(position, to, far, 1.2 / far, true)
+			_blast_ring.position = ZoneRing.middle(position, to) - position
+		_blast_ring.position.y += BASE
 		add_child(_blast_ring)
 
 

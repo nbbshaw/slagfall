@@ -314,6 +314,12 @@ func _test_crew_replies() -> void:
 	_check("Tongs, moving. Watching the sky." in hired, "a hired crew has a voice and its own name: %s" % [hired])
 	_check(_reply_to(_sim.hear.bind("crew_saved", {"crew": 1, "reason": "shelter"})) == "",
 			"a sheltering crew does not thank a shield")
+	var grieves := {"crew": 1, "person": 1, "reason": "shelters"}
+	_check(_reply_to(_sim.hear.bind("crew_grieves", grieves)) == "", "a crew says goodbye in silence")
+	grieves.reason = "sent_out"
+	_order("move")
+	_check(_reply_to(_sim.hear.bind("crew_grieves", grieves)) == "We'll go. We don't like it.",
+			"but says so when it is sent out")
 	var second := _sim.hear.bind("crew_saved", {"crew": 2, "reason": "shield"})
 	_check(_reply_to(second) == "" and _reply.visible, "nor does good news talk over another crew")
 	_sim.started.emit(1)

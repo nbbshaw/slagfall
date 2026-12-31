@@ -42,14 +42,18 @@ func place(snapshot: Dictionary, x: int, y: int) -> Dictionary:
 	return {"kind": "place", "id": 0, "x": x, "y": y, "text": "\n".join(lines)}
 
 
+## The compass word for a way over the map.
+static func direction(way: Vector2) -> String:
+	return DIRECTIONS[posmod(roundi(way.angle() / (TAU / DIRECTIONS.size())), DIRECTIONS.size())]
+
+
 ## Says how far a position is from the middle of the pad, and which way. North is up.
 func where(x: int, y: int, pad: Dictionary) -> String:
 	var way := Vector2(x - pad.x, y - pad.y)
 	if way.length() <= pad.radius:
 		return tr("accessibility.where.pad")
 	var metres := maxi(roundi(way.length() / Ground.UNITS_PER_METRE / ROUND_TO) * ROUND_TO, ROUND_TO)
-	var direction := DIRECTIONS[posmod(roundi(way.angle() / (TAU / DIRECTIONS.size())), DIRECTIONS.size())]
-	var key := "accessibility.where." + direction
+	var key := "accessibility.where." + direction(way)
 	return tr_n(key, key + ".many", metres).format({"metres": metres})
 
 
@@ -105,6 +109,18 @@ func _upgrade(snapshot: Dictionary, on: String, id: int) -> String:
 
 
 func _zone(zone: Dictionary, snapshot: Dictionary) -> String:
+	if not zone.has("drifts_to"):
+		return _still_zone(zone, snapshot)
+	var words := tr("weather.gale.called").format({"size": zone.likely_size,
+			"metres": roundi(zone.blast_radius / Ground.UNITS_PER_METRE)}) if zone.radius == 0 else _still_zone(zone, snapshot)
+	var drift := Vector2(zone.drifts_to.x - zone.x, zone.drifts_to.y - zone.y)
+	if drift == Vector2.ZERO:
+		return words
+	return words + " " + tr("weather.gale.zone").format({"way": tr("weather.gale.way." + direction(drift)),
+			"metres": maxi(roundi(drift.length() / Ground.UNITS_PER_METRE), 1)})
+
+
+func _still_zone(zone: Dictionary, snapshot: Dictionary) -> String:
 	if FallForecast.is_certain(zone):
 		return tr("accessibility.zone.certain").format({"size": zone.likely_size,
 				"metres": roundi(zone.blast_radius / Ground.UNITS_PER_METRE)})
@@ -142,7 +158,8 @@ func _danger(snapshot: Dictionary, kind: String, thing: Dictionary, size: int) -
 	for zone: Dictionary in snapshot.zones:
 		# A shield is hit by what comes down on it, and other things by the blast.
 		var reach: int = zone.radius + (thing.radius if kind == "shield" else zone.blast_radius + size)
-		if _distance(zone, thing) <= reach:
+		var at := Vector2(thing.x, thing.y)
+		if FallForecast.nearest(zone, at).distance_to(at) <= reach:
 			if kind == "shield" or _cover_health(snapshot, thing) == 0:
 				return tr("accessibility.danger." + kind)
 			covered = maxi(covered, zone.likely_size)

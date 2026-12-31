@@ -46,6 +46,7 @@ fn main() {
             None if line.starts_with("{\"seed\":") => &guide.snapshot,
             None if line.starts_with("{\"kinds\":") => &guide.buildings,
             None if line.starts_with("{\"id\":") && line.contains("half_turned") => &guide.site,
+            None if line.starts_with("{\"id\":") && line.contains("\"built\":") => &guide.memorial,
             None if line.starts_with("{\"id\":") => &guide.person,
             None if line.starts_with("{\"parts\":") => &guide.upgrades,
             None if line.starts_with("{\"metal_cost\":") => &guide.beacon,
@@ -55,6 +56,7 @@ fn main() {
             None if line.starts_with("{\"supply\":") => &guide.power,
             None if line.starts_with("{\"metal_per_tile\":") => &guide.roads,
             None if line.starts_with("{\"truck_metal_cost\":") => &guide.trucks,
+            None if line.starts_with("{\"goods\":") => &guide.charges,
             None if line.starts_with("{\"coming\":") => &guide.waves,
             None => line,
         };

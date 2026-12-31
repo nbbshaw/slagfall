@@ -13,8 +13,9 @@ const SAME_WORDS_APART := 16.0
 var _panel: ScoutingPanel = PANEL.instantiate()
 var _unseen := UnseenGround.new()
 var _snapshot := {}
-## How many tiles had been seen when the ground was last drawn.
+## What had been seen, and which ground was in view, when the ground was last drawn.
 var _seen_tiles := -1
+var _view_number := -1
 var _marks: Array[MeshInstance3D] = []
 ## The step on which the latest warning started, or -1 when that was before the game was opened.
 var _warned_at := -1
@@ -39,6 +40,7 @@ func top_panel() -> Control:
 func clear() -> void:
 	_snapshot = {}
 	_seen_tiles = -1
+	_view_number = -1
 	_warned_at = -1
 	_landed_unseen = 0
 	for mark in _marks:
@@ -53,11 +55,12 @@ func show_snapshot(snapshot: Dictionary, _steps_per_second: int) -> void:
 	# With region stages, their panel says all of this beside the goal.
 	if not snapshot.has("stages"):
 		_panel.show_snapshot(snapshot)
-	if snapshot.scouting.seen_tiles != _seen_tiles:
+	if snapshot.scouting.seen_tiles != _seen_tiles or snapshot.scouting.view_number != _view_number:
 		if _seen_tiles < 0:
 			_unseen.cover_map(snapshot.map_size)
 		_seen_tiles = snapshot.scouting.seen_tiles
-		_unseen.show_seen(sim.ask(&"seen"))
+		_view_number = snapshot.scouting.view_number
+		_unseen.show_ground(sim.ask(&"seen"), sim.ask(&"in_view"))
 
 
 func show_event(event: Dictionary) -> void:
@@ -83,7 +86,9 @@ func show_event(event: Dictionary) -> void:
 func words_at(kind: String, at: Vector2i) -> String:
 	if kind == "pad":
 		return "" if _snapshot.has("stages") else "\n".join(ScoutingPanel.lines(_snapshot))
-	return "" if _unseen.is_seen(at) else tr("scouting.unseen_place")
+	if not _unseen.is_seen(at):
+		return tr("scouting.unseen_place")
+	return "" if _unseen.is_in_view(at) else tr("scouting.not_in_view")
 
 
 func labels() -> Array[MapLabel]:
