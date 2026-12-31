@@ -32,7 +32,7 @@ fn squared((x, y): (i32, i32), (to_x, to_y): (i32, i32)) -> i64 {
 }
 
 /// In the warning of the first fall, with enough metal for a beacon and no shield at the pad.
-fn warned(seed: u64, rules: Rules) -> Sim {
+pub fn warned(seed: u64, rules: Rules) -> Sim {
     let mut sim = sim_with(seed, rules);
     for crew in sim.snapshot().crews {
         let far = |pile: &slagfall_sim::PileView| squared((pile.x, pile.y), (crew.x, crew.y));

@@ -722,6 +722,27 @@ fn a_save_with_impossible_cracked_or_dusted_slag_is_refused() {
 }
 
 #[test]
+fn a_save_that_tells_a_size_in_a_dust_storm_is_refused() {
+    let (_, text) = RECORDINGS
+        .iter()
+        .find(|(name, _)| *name == "dust_storm.json")
+        .unwrap();
+    let mut seen = None;
+    let watched = Replay::from_json(text).unwrap().watch(|sim, _| {
+        if sim.hides_sizes(sim.clock.fall) && !sim.zones.is_empty() {
+            seen.get_or_insert_with(|| body(sim));
+        }
+    });
+    watched.unwrap();
+    let mut save = seen.unwrap();
+    let mut accepts = |size: u32| {
+        save["falls"]["state"][0]["likely_size"] = size.into();
+        load(&with_header(&save.to_string(), BUILD)).is_ok()
+    };
+    assert!(accepts(3) && !accepts(2) && !accepts(1));
+}
+
+#[test]
 fn a_save_with_impossible_warnings_about_fog_is_refused() {
     let (_, text) = RECORDINGS
         .iter()
