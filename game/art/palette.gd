@@ -13,7 +13,7 @@ const DUST := Color("#4c332a")
 const HULL_DARK := Color("#42464a")
 const HULL := Color("#868a88")
 const HULL_LIGHT := Color("#e2ddd2")
-const RUST := Color("#3b9584")
+const PAINT := Color("#3b9584")
 const LAMP := Color("#ffdf9e")
 
 # Meaning. Use these only for what they are named after.

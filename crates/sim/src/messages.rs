@@ -13,6 +13,7 @@ use crate::power::{PowerEvent, PowerView};
 use crate::questions::{QuestionEvent, QuestionOrder, QuestionsView};
 use crate::roads::{RoadEvent, RoadOrder, RoadsView};
 use crate::scouting::{ScoutingEvent, ScoutingView};
+use crate::stages::{StageEvent, StageOrder, StagesView};
 use crate::upgrades::{UpgradeEvent, UpgradeOrder, UpgradesView};
 use crate::weather::{WeatherEvent, WeatherView};
 
@@ -58,6 +59,13 @@ pub enum Order {
         x: i32,
         y: i32,
     },
+    /// The player's setting for whether crews that finish work near a fall go to the shelter by
+    /// themselves.
+    SetShelterAlone {
+        on: bool,
+    },
+    #[serde(untagged)]
+    Stages(StageOrder),
     #[serde(untagged)]
     Buildings(BuildingOrder),
     #[serde(untagged)]
@@ -204,6 +212,9 @@ pub enum EventKind {
         x: i32,
         y: i32,
     },
+    ShelterAloneSet {
+        on: bool,
+    },
     CrewHurt {
         crew: u32,
         zone: u32,
@@ -255,6 +266,8 @@ pub enum EventKind {
     },
     #[serde(untagged)]
     Scouting(ScoutingEvent),
+    #[serde(untagged)]
+    Stages(StageEvent),
     #[serde(untagged)]
     Buildings(BuildingEvent),
     #[serde(untagged)]
@@ -328,6 +341,8 @@ pub enum FinishedReason {
 pub enum Outcome {
     Survived,
     PadLost,
+    /// The pad stands, but the region never got as far as a proving fall.
+    NotSecured,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -348,6 +363,8 @@ pub enum RefusedReason {
     NotEnoughRareMetal,
     /// Nobody has seen that ground yet.
     NotSeen,
+    /// The region has not reached the secure stage.
+    NotSecuredYet,
     NoSuchKind,
     NoSuchBuilding,
     TileTaken,
@@ -455,6 +472,9 @@ pub struct Snapshot {
     /// Left out while scouting is off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scouting: Option<ScoutingView>,
+    /// Left out while region stages are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stages: Option<StagesView>,
     /// `None` while buildings are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub buildings: Option<BuildingsView>,

@@ -36,8 +36,10 @@ mod rules;
 mod salvage;
 mod save;
 mod scouting;
+mod settled;
 mod shields;
 mod sim;
+mod stages;
 mod upgrades;
 mod weather;
 
@@ -73,8 +75,10 @@ pub use rules::Rules;
 pub use salvage::SalvageRules;
 pub use save::{Land, LoadError};
 pub use scouting::{CrewSight, ScoutingEvent, ScoutingRules, ScoutingView};
+pub use settled::{FallRefused, Settled, SettledEvent, SettledEventKind, SettledRules};
 pub use shields::{ShieldRules, ShieldStart};
 pub use sim::Sim;
+pub use stages::{ProvingReason, Stage, StageEvent, StageOrder, StageRules, StagesView};
 pub use upgrades::{
     Changes, FittedView, PartView, Upgrade, UpgradeEvent, UpgradeOrder, UpgradeRules,
     UpgradeTarget, UpgradesView,

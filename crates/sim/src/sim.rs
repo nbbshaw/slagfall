@@ -22,6 +22,7 @@ use crate::roads::Roads;
 use crate::salvage::Salvage;
 use crate::scouting::Scouting;
 use crate::shields::{Shield, starting_shields};
+use crate::stages::{StageOrder, Stages};
 use crate::upgrades::Upgrades;
 use crate::weather::Weather;
 use crate::{
@@ -47,11 +48,16 @@ pub struct Sim {
     pub(crate) pad: Pad,
     pub(crate) shields: Vec<Shield>,
     pub(crate) crews: Vec<Crew>,
+    /// What the player chose instead of `shelter_after_work` in the rules.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) shelter_alone: Option<bool>,
     /// The slag of this fall that has not come down yet.
     pub(crate) zones: Vec<Zone>,
     pub(crate) salvage: Salvage,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) scouting: Option<Scouting>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) stages: Option<Stages>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) buildings: Option<Buildings>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -94,9 +100,11 @@ impl Sim {
             people: starting_people(seed, &rules, &crews),
             crews,
             fetching: Fetching::new(&rules),
+            shelter_alone: None,
             zones: Vec::new(),
             salvage: Salvage::new(seed, &rules, &region, home.as_ref()),
             scouting: None,
+            stages: Stages::new(&rules),
             buildings: Buildings::new(&rules),
             upgrades: Upgrades::new(&rules),
             machines: None,
@@ -186,6 +194,12 @@ impl Sim {
             }
             Order::BuildShield { x, y } => self.build_shield(x, y),
             Order::MoveShield { shield, x, y } => self.move_shield(shield, x, y),
+            Order::SetShelterAlone { on } => {
+                self.shelter_alone = Some(on);
+                self.say(EventKind::ShelterAloneSet { on });
+                Ok(())
+            }
+            Order::Stages(StageOrder::CallProvingFall) => self.call_proving_fall(),
             Order::Buildings(ref order) => self.order_building(order),
             Order::Upgrades(ref order) => self.order_upgrade(order),
             Order::Fetching(ref order) => self.order_fetching(order),
@@ -218,6 +232,7 @@ impl Sim {
         self.cool_slag();
         // After cooling, so that a pile found now holds what the player is told.
         self.look_around();
+        self.follow_stages();
         self.land_slag();
         if self.clock.outcome.is_none() {
             self.weather_acts();
@@ -249,7 +264,7 @@ impl Sim {
             map_size: MAP_SIZE,
             phase: self.clock.phase,
             fall: self.clock.fall,
-            last_fall: rules.falls.count,
+            last_fall: self.last_fall(),
             phase_ends_at_step: self.clock.phase_ends,
             calm: self.calm_view(),
             outcome: self.clock.outcome,
@@ -284,6 +299,7 @@ impl Sim {
                 .map(|pile| self.pile_view(pile))
                 .collect(),
             scouting: self.scouting_view(),
+            stages: self.stages_view(),
             buildings: self.buildings_view(),
             sites: self.site_views(),
             people: self.people_view(),

@@ -24,7 +24,9 @@ use crate::questions::QuestionRules;
 use crate::roads::RoadRules;
 use crate::salvage::SalvageRules;
 use crate::scouting::ScoutingRules;
+use crate::settled::SettledRules;
 use crate::shields::ShieldRules;
+use crate::stages::StageRules;
 use crate::upgrades::UpgradeRules;
 use crate::weather::WeatherRules;
 
@@ -40,6 +42,8 @@ pub struct Rules {
     pub salvage: SalvageRules,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scouting: Option<ScoutingRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stages: Option<StageRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub buildings: Option<BuildingRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -63,6 +67,8 @@ pub struct Rules {
     pub power: Option<PowerRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub roads: Option<RoadRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settled: Option<SettledRules>,
 }
 
 /// Large enough for any sensible rule. With the tighter limits below, no sum can overflow:
@@ -71,7 +77,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 18] = [
+    pub const FILES: [&str; 20] = [
         "phases",
         "falls",
         "pad",
@@ -79,6 +85,7 @@ impl Rules {
         "crews",
         "salvage",
         "scouting",
+        "stages",
         "buildings",
         "machines",
         "people",
@@ -90,6 +97,7 @@ impl Rules {
         "questions",
         "power",
         "roads",
+        "settled",
     ];
 
     /// Puts the rules together from the content files. `read` gives the text of the file with
@@ -104,6 +112,7 @@ impl Rules {
             crews: from_file("crews", &read)?,
             salvage: from_file("salvage", &read)?,
             scouting: from_file("scouting", &read)?,
+            stages: from_file("stages", &read)?,
             buildings: from_file("buildings", &read)?,
             machines: from_file("machines", &read)?,
             people: from_file("people", &read)?,
@@ -115,6 +124,7 @@ impl Rules {
             questions: from_file("questions", &read)?,
             power: from_file("power", &read)?,
             roads: from_file("roads", &read)?,
+            settled: from_file("settled", &read)?,
         };
         rules.check()?;
         Ok(rules)
@@ -123,7 +133,7 @@ impl Rules {
     pub(crate) fn check(&self) -> Result<(), String> {
         for (name, result) in [
             ("phases", self.phases.check()),
-            ("falls", self.falls.check()),
+            ("falls", self.falls.check(self.last_fall())),
             ("pad", self.pad.check()),
             ("shields", self.shields.check()),
             ("crews", self.crews.check()),
@@ -131,6 +141,10 @@ impl Rules {
             (
                 "scouting",
                 self.scouting.as_ref().map_or(Ok(()), ScoutingRules::check),
+            ),
+            (
+                "stages",
+                self.stages.as_ref().map_or(Ok(()), StageRules::check),
             ),
             (
                 "buildings",
@@ -169,6 +183,10 @@ impl Rules {
                 (self.power.as_ref()).map_or(Ok(()), |all| all.check(self.building_names())),
             ),
             ("roads", self.check_roads()),
+            (
+                "settled",
+                self.settled.as_ref().map_or(Ok(()), SettledRules::check),
+            ),
         ] {
             result.map_err(|why| format!("{name}.json: {why}"))?;
         }

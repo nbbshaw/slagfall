@@ -7,12 +7,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use shipped::{content, shipped_rules};
 use slagfall_sim::{
-    BeaconEvent, BeaconOrder, BeaconRules, BeltView, BuildingEvent, BuildingKind, BuildingOrder,
-    BuildingRules, ChainEvent, ChainOrder, ChainRules, ColdRules, Command, CrewSight, Event,
-    EventKind, FetchingEvent, FetchingOrder, FetchingRules, FogRules, Land, MAP_SIZE, MachineEvent,
-    MachineOrder, MachineRules, Order, Outcome, PeopleRules, Phase, PowerEvent, PowerRules, Price,
-    Question, QuestionEvent, QuestionOrder, QuestionRules, RefusedReason, RegionWeather, RoadEvent,
-    RoadOrder, RoadRules, Rules, ScoutingEvent, ScoutingRules, Sim, SiteRules, SiteView, Snapshot,
+    BeaconEvent, BeaconOrder, BeaconRules, BuildingEvent, BuildingKind, BuildingOrder,
+    BuildingRules, ChainEvent, ChainOrder, ChainRules, ColdRules, Command, CrewSight, CrewView,
+    Event, EventKind, FetchingEvent, FetchingOrder, FetchingRules, FogRules, Land, MAP_SIZE,
+    MachineEvent, MachineOrder, MachineRules, Order, Outcome, PeopleRules, Phase, PowerEvent,
+    PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder, QuestionRules,
+    RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, Rules, ScoutingEvent,
+    ScoutingRules, Sim, SiteRules, SiteView, Snapshot, StageEvent, StageOrder, StageRules,
     TaskKind, UpgradeEvent, UpgradeOrder, UpgradeRules, WeatherEvent, WeatherKind, WeatherRules,
 };
 
@@ -82,11 +83,14 @@ impl Random {
     }
 
     fn command(&mut self, now: &Snapshot) -> Command {
-        // Errands take long, and would hardly ever end if every crew kept getting new orders.
-        let on_errand = |task| task == TaskKind::RepairBelt;
-        let any = self.one_in(4);
-        let crews = now.crews.iter().filter(|crew| any || !on_errand(crew.task));
-        let crew = self.id(crews.map(|crew| crew.id));
+        // Mending a belt takes long, so a crew at it is mostly left alone.
+        let mends = |crew: &&CrewView| crew.task == TaskKind::RepairBelt;
+        let free = now.crews.iter().filter(|crew| !mends(crew));
+        let crew = if self.one_in(10) {
+            self.id(now.crews.iter().map(|crew| crew.id))
+        } else {
+            self.id(free.map(|crew| crew.id))
+        };
         let shield = self.id(now.shields.iter().map(|shield| shield.id));
         let pile = self.id(now.piles.iter().map(|pile| pile.id));
         let other = self.id(now
@@ -110,18 +114,13 @@ impl Random {
         let kind =
             kind[self.between(0, if now.chains.is_some() { 5 } else { 2 }) as usize].to_owned();
         let belts = now.chains.iter().flat_map(|all| &all.belts);
-        let (cut, whole): (Vec<_>, Vec<_>) = belts.partition(|belt| !belt.cuts.is_empty());
-        let ids = |belts: &[&BeltView]| -> Vec<u32> { belts.iter().map(|belt| belt.id).collect() };
-        let belts = [ids(&cut), ids(&whole)].concat();
-        // Only a cut belt can be mended, and few are cut.
-        let to_mend = if cut.is_empty() {
-            belts.clone()
-        } else {
-            ids(&cut)
-        };
+        let cut_belt = belts.clone().find(|belt| !belt.cuts.is_empty());
+        let cut_belt = cut_belt.map(|belt| belt.id);
+        let belts: Vec<u32> = belts.map(|belt| belt.id).collect();
         // A question is open only for a moment, so it is answered more often then.
         let asked = now.questions.as_ref().is_some_and(|all| all.open.is_some());
         let order = match self.between(0, 12) {
+            _ if self.one_in(50) => Order::SetShelterAlone { on: self.one_in(2) },
             _ if now.sites.is_some() && self.one_in(3) => {
                 let site = self.id(now.sites.iter().flatten().map(|site| site.id));
                 Order::Machines(if self.one_in(8) {
@@ -191,7 +190,8 @@ impl Random {
                     0..=5 => self.belt(now, (x, y)),
                     6..=8 => ChainOrder::RepairBelt {
                         crew,
-                        belt: self.id(to_mend.into_iter()),
+                        // Few belts are cut, so without this hardly any would be mended.
+                        belt: cut_belt.unwrap_or_else(|| self.id(belts.into_iter())),
                     },
                     _ => ChainOrder::RemoveBelt {
                         belt: self.id(belts.into_iter()),
@@ -206,6 +206,8 @@ impl Random {
             5 => Order::BuildShield { x, y },
             6 => Order::MoveShield { shield, x, y },
             7 | 8 => Order::Fetching(FetchingOrder::FetchCrew { crew, other }),
+            // Seldom, so that some runs wait until the fall is called for them.
+            9 if self.one_in(8) => Order::Stages(StageOrder::CallProvingFall),
             _ => Order::Gather { crew, pile },
         };
         let late = u32::from(self.one_in(40));
@@ -306,6 +308,8 @@ struct Reached {
     blasts_taken: u32,
     landed_unseen: u32,
     piles_found: u32,
+    proving_called: u32,
+    proving_waited: u32,
     buildings_placed: u32,
     buildings_broken: u32,
     buildings_repaired: u32,
@@ -460,7 +464,11 @@ fn with_scouting(mut rules: Rules) -> Rules {
             megastructure: 3,
             caves: 3,
         },
-        goal_percent: 60,
+        goal_percent: 10,
+    });
+    rules.stages = Some(StageRules {
+        falls_to_call: 2,
+        last_fall: 7,
     });
     rules
 }
@@ -827,6 +835,7 @@ fn check_fall(falling: &mut Falling, events: &[Event], seed: u64) {
                         | EventKind::CrewSaved { zone: id, .. }
                         | EventKind::ShieldFailed { zone: id, .. }
                         | EventKind::ShieldTookBlast { zone: id, .. }
+                        | EventKind::Roads(RoadEvent::RoadCut { zone: id, .. })
                         | EventKind::Buildings(BuildingEvent::BuildingDamaged { zone: id, .. }
                             | BuildingEvent::BuildingSaved { zone: id, .. })
                         | EventKind::Machines(MachineEvent::SiteDamaged { zone: id, .. }
@@ -863,9 +872,9 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 ..
             } => {
                 let mut crews = before.crews.iter().filter(|one| one.id == crew);
-                // A crew has a price of its own only while fetching is on.
-                let price = crews.next().unwrap().treatment_cost;
-                let price = price.unwrap_or(before.treatment_cost);
+                // Only fetching gives a crew a price of its own.
+                let own = crews.next().unwrap().treatment_cost;
+                let price = own.unwrap_or(before.treatment_cost);
                 assert_eq!(rare_metal_paid, price);
                 assert!(price <= before.treatment_cost, "home, and yet dearer");
                 if price < before.treatment_cost {
@@ -934,6 +943,11 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
             EventKind::RunEnded { outcome, .. } => match outcome {
                 Outcome::Survived => reached.survived += 1,
                 Outcome::PadLost => reached.pads_lost += 1,
+                Outcome::NotSecured => {}
+            },
+            EventKind::Stages(StageEvent::ProvingFallCalled { reason, .. }) => match reason {
+                ProvingReason::Order => reached.proving_called += 1,
+                ProvingReason::Waited => reached.proving_waited += 1,
             },
             _ => {}
         }
@@ -1066,6 +1080,8 @@ fn random_orders_never_break_a_run() {
             && reached.blasts_taken > 0
             && reached.landed_unseen > 0
             && reached.piles_found > 0
+            && reached.proving_called > 0
+            && reached.proving_waited > 0
             && reached.buildings_placed > 0
             && reached.buildings_broken > 0
             && reached.buildings_repaired > 0
