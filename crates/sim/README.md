@@ -105,3 +105,15 @@ time target/release/examples/background calculated 96
 - After each fall the administrator mends one belt at a time, the one cut nearest to the pad first, as long as that fall's metal lasts. If it runs out, the cuts that are left wait for the next fall. So do belts that were already cut when the region was settled.
 - `Settled::save` and `Settled::load` work like those of a run: the rules are in the save, the land is made again from the seed, and a save that makes no sense is refused. It is a text of its own, which `Sim::load` refuses.
 - As a fall begins, all mending stops, also a repair due on that very step. Then goods leave the pad, up to a limit.
+- `set_priority` says what the administrator cares about most, from the next fall on. **Supply** sends more goods and has less metal for mending. **Grow** sends fewer and uses up some of what is left on the pad, for points towards the next level of the colony. **Fortify** saves metal that a fall did not need, for a bad one. It is what a region starts with. Metal that was saved stays when the priority changes.
+- A region cannot send more than its lines make. If they make less than the limit, supply gains nothing, and a screen should say so.
+
+To see whether supply and fortify are both worth picking, on 600 random layouts:
+
+```sh
+cargo run --release -p slagfall-sim --example administrators
+```
+
+Add ` -- supply.metal_a_fall=5` to try another number.
+
+With the numbers that ship, each sends more than the other on about half of the layouts: supply mostly with one line, fortify mostly with four.

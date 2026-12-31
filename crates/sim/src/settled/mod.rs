@@ -8,7 +8,7 @@ mod saved;
 
 use slagfall_planet::Region;
 
-pub use rules::SettledRules;
+pub use rules::{Priority, PriorityRules, SettledRules};
 
 use crate::chains::Chains;
 use crate::falls::{Zone, forecast};
@@ -18,7 +18,7 @@ use crate::{Outcome, Rules, STEPS_PER_SECOND};
 
 /// Raise this when `SettledRules` or what a save holds of a settled region changes shape or
 /// meaning.
-pub(crate) const VERSION: u32 = 1;
+pub(crate) const VERSION: u32 = 2;
 
 /// Leaves room to count what follows a fall. It is about seven years from the start.
 const LAST_START: u32 = u32::MAX / 2;
@@ -43,8 +43,17 @@ pub struct Settled {
     fall_ends: u32,
     /// The slag still to come down, by the step it lands on.
     landings: Vec<Zone>,
+    /// For mending after this fall.
     metal: u32,
+    /// From earlier falls. It is spent once `metal` is gone.
+    saved_metal: u32,
     next_mending: Option<u32>,
+    /// The one that counts for this fall.
+    priority_now: Priority,
+    /// The one that counts from the next fall on.
+    priority: Priority,
+    /// The goods that were used up to grow.
+    grown: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -67,6 +76,11 @@ pub enum SettledEventKind {
         cuts: u32,
     },
     GoodsSent {
+        goods: String,
+        count: u32,
+    },
+    /// They were used up to grow.
+    GoodsGrown {
         goods: String,
         count: u32,
     },
@@ -110,7 +124,11 @@ impl Sim {
             fall_ends: self.clock.step,
             landings: Vec::new(),
             metal: 0,
+            saved_metal: 0,
             next_mending: None,
+            priority_now: Priority::default(),
+            priority: Priority::default(),
+            grown: 0,
         })
     }
 }
@@ -182,6 +200,27 @@ impl Settled {
         rules.map_or(0, |rules| self.chains.on_pad(rules, goods))
     }
 
+    /// Counts from the next fall on.
+    pub fn set_priority(&mut self, priority: Priority) {
+        self.priority = priority;
+    }
+
+    /// The one that was chosen last. It may only count from the next fall on.
+    pub fn priority(&self) -> Priority {
+        self.priority
+    }
+
+    /// What its goods have added to the next level of the colony.
+    pub fn growth_points(&self) -> u32 {
+        let rules = self.rules.settled.as_ref().expect("settling needs it");
+        self.grown / rules.goods_a_growth_point
+    }
+
+    /// The metal from earlier falls that is there for mending.
+    pub fn saved_metal(&self) -> u32 {
+        self.saved_metal
+    }
+
     /// The belts that carry nothing until they are mended, oldest first.
     pub fn cut_belts(&self) -> Vec<u32> {
         self.chains.cut_belts()
@@ -212,17 +251,29 @@ impl Settled {
         self.land(&zone)
     }
 
-    /// Mending stops until the fall is over, and what it could still have cost is gone.
+    /// Mending stops until the fall is over. Metal that is left is saved, or gone.
     fn start_fall(&mut self) -> Vec<SettledEventKind> {
         self.fall_starts = None;
         let rules = self.rules.settled.as_ref().expect("settling needs it");
-        self.metal = rules.metal_a_fall;
+        let before = rules.of(self.priority_now);
+        if self.saved_metal < before.metal_saved {
+            self.saved_metal = (self.saved_metal + self.metal).min(before.metal_saved);
+        }
+        self.priority_now = self.priority;
+        let now = rules.of(self.priority_now);
+        self.metal = now.metal_a_fall;
         self.next_mending = Some(self.fall_ends + rules.mending_waits_seconds * STEPS_PER_SECOND);
-        let most = rules.goods_sent_a_fall;
+        let part = |percent: u32| rules.goods_sent_a_fall * percent / 100;
         let chains = self.rules.chains.as_ref().expect("settling needs it");
-        let sent = self.chains.send_goods(chains, most).into_iter();
-        sent.map(|(goods, count)| SettledEventKind::GoodsSent { goods, count })
-            .collect()
+        let sent = (self.chains).send_goods(chains, part(now.goods_sent_percent));
+        let most = part(now.goods_grown_percent).min(rules.most_grown() - self.grown);
+        let grown = self.chains.send_goods(chains, most);
+        self.grown += grown.iter().map(|(_, count)| count).sum::<u32>();
+        let sent = sent.into_iter();
+        let sent = sent.map(|(goods, count)| SettledEventKind::GoodsSent { goods, count });
+        let grown = grown.into_iter();
+        let grown = grown.map(|(goods, count)| SettledEventKind::GoodsGrown { goods, count });
+        sent.chain(grown).collect()
     }
 
     fn land(&mut self, zone: &Zone) -> Vec<SettledEventKind> {
@@ -243,9 +294,14 @@ impl Settled {
         let price = self.rules.chains.as_ref()?.belts.mend_metal;
         let wait = self.rules.settled.as_ref()?.seconds_between_belts * STEPS_PER_SECOND;
         self.next_mending = None;
-        let (belt, mended, cuts) = self.chains.mend_nearest(self.pad, price, self.metal)?;
+        let (belt, mended, cuts) =
+            self.chains
+                .mend_nearest(self.pad, price, self.metal + self.saved_metal)?;
         let metal = mended * price;
-        self.metal -= metal;
+        // What would be gone after this fall goes first.
+        let saved = metal.saturating_sub(self.metal);
+        self.saved_metal -= saved;
+        self.metal -= metal - saved;
         // None at the end of all steps that can be counted.
         self.next_mending = self.step.checked_add(wait);
         Some(SettledEventKind::BeltMended { belt, metal, cuts })
