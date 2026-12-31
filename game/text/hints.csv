@@ -9,7 +9,8 @@ hints.hot_slag.find,,Drag the map to find the white slag.,"A hint for when all w
 hints.repair,,Press Repair shield.,A hint for when a crew is chosen. Use the words on the button.
 hints.repair.choose,,"Choose a crew, then press Repair shield.",A hint for when no crew is chosen. Use the words on the button.
 hints.move_shield,,"Tap a shield, then tap where it goes.",A hint for moving a shield. It must not say which place is better.
-hints.move_shield.let_go,,Press {crew} again to let go.,"A hint before the one above, while a crew is chosen. The crew has a button with its name."
+hints.move_shield.let_go,,"Press {crew} again, then tap a shield.","A hint before the one above, while a crew is chosen. The crew has a button with its name, which lets it go."
+hints.move_shield.let_go_twice,,"Press {crew} twice, then tap a shield.","The same after an order, when it takes two presses to let the crew go."
 hints.beacon,,"Press Beacon, then choose a place.","A hint. Use the word on the button. It must not say which place is better."
 hints.affordable,,You can pay for this now.,A screen reader says this about a glowing button.
 hints.setting.title,,Hints,Heading in the settings.

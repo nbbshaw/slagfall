@@ -138,7 +138,10 @@ func _show_words() -> void:
 	if _hint.is_empty() or not wanted() or _waited < HintRules.PATIENCE[_hint.lesson] or _hud.setup.visible:
 		_hud.hint.clear()
 	else:
-		_hud.hint.show_hint(tr(_hint.words).format(_hint.blanks))
+		var words: String = _hint.words
+		if words == HintRules.LET_GO_WORDS and _orders.holds_crew():
+			words = HintRules.LET_GO_TWICE_WORDS
+		_hud.hint.show_hint(tr(words).format(_hint.blanks))
 
 
 ## Buttons that a player can now pay for glow without words, because they show their price.

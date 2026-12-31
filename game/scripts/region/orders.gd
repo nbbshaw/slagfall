@@ -74,6 +74,11 @@ func chosen_shield() -> int:
 	return chosen if choice == Choice.SHIELD else 0
 
 
+## Whether it takes two presses to let go of the chosen crew. See toggle_crew.
+func holds_crew() -> bool:
+	return choice == Choice.CREW and _ordered
+
+
 ## Chooses a crew, or lets it go if it was already chosen. After an order, the first press
 ## keeps it, because the player most likely means to give it another.
 func toggle_crew(id: int) -> void:

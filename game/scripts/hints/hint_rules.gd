@@ -28,6 +28,8 @@ const TIME_TO_MOVE := 5.0
 const REPAIR_WORDS := "hints.repair"
 ## The words for a player who has to let go of a crew first.
 const LET_GO_WORDS := "hints.move_shield.let_go"
+## The same after an order, when the first press only chooses the crew anew.
+const LET_GO_TWICE_WORDS := "hints.move_shield.let_go_twice"
 const SHIELD_RULES := "res://data/shields.json"
 
 ## Seconds that a moved shield needs before it works again. Read once from the game's rules.
