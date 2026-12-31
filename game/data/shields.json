@@ -4,7 +4,7 @@
   "damage_per_size": 30,
   "blast_damage_per_size": 15,
   "setup_seconds": 15,
-  "metal_cost": 60,
+  "metal_cost": 90,
   "metal_cost_rise": 60,
   "rare_metal_cost": 30,
   "rare_metal_cost_rise": 30,

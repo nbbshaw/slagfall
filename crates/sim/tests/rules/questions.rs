@@ -149,7 +149,9 @@ fn an_answer_that_does_not_fit_leaves_the_question_open() {
 
 #[test]
 fn a_passed_audit_pays_the_rare_metal_of_one_shield() {
-    let mut sim = sim_at_audit(harmless(rules_with_questions()));
+    let mut rules = harmless(rules_with_questions());
+    rules.shields.metal_cost = 60;
+    let mut sim = sim_at_audit(rules);
     let build = Order::BuildShield { x: 9, y: 9 };
     stake(&mut sim);
     let running = Some(AuditView::Running {

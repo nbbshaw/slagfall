@@ -60,6 +60,10 @@ pub struct PartView {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub radius: Option<i32>,
     pub damage_per_size: u32,
+    /// Only for a shield: what it loses when it keeps a blast from what it covers. 0 while it
+    /// does so for free.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub blast_damage_per_size: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

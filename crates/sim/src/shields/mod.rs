@@ -172,8 +172,7 @@ impl Sim {
         shield.protects(self.clock.step, self.shield_radius(shield.id), at)
     }
 
-    /// The working shield that protects this place from a blast. The strongest does, and the
-    /// oldest of those that are equal.
+    /// The strongest working shield over this place, and the oldest of those that are equal.
     pub(crate) fn shield_over(&self, at: Point) -> Option<usize> {
         self.best_shield_over(at, |shield| i64::from(shield.health))
     }
@@ -182,6 +181,14 @@ impl Sim {
     /// the most left afterwards, because a part can make a hit cost one shield less than another.
     pub(crate) fn shield_to_hit(&self, at: Point, size: u32) -> Option<usize> {
         self.best_shield_over(at, |shield| self.health_after_hit(shield, size))
+    }
+
+    /// The working shield that keeps this blast from this place, chosen in the same way.
+    fn shield_to_stop(&self, at: Point, size: u32, rest: Rest) -> Option<usize> {
+        self.best_shield_over(at, |shield| {
+            let cost = self.shield_blast_damage(shield.id, size).unwrap_or(0);
+            i64::from(shield.health) - i64::from(rest.of(cost))
+        })
     }
 
     /// What slag of this size would leave of it. Nothing or less breaks it.
@@ -200,10 +207,10 @@ impl Sim {
         size.saturating_mul(self.strained(self.shield_damage_per_size(id)))
     }
 
-    /// What a shield loses now when it keeps a blast of this size from something. `None` while
-    /// that costs it nothing.
-    pub(crate) fn shield_blast_damage(&self, size: u32) -> Option<u32> {
-        let cost = self.rules.shields.blast_damage_per_size?;
+    /// What this shield loses now when it keeps a blast of this size from something. `None`
+    /// while that costs shields nothing.
+    pub(crate) fn shield_blast_damage(&self, id: u32, size: u32) -> Option<u32> {
+        let cost = self.shield_blast_damage_per_size(id)?;
         Some(size.saturating_mul(self.strained(cost)))
     }
 
@@ -223,9 +230,9 @@ impl Sim {
         if let Some(shield) = self.shields.iter().find(has_paid) {
             return Ok(shield.id);
         }
-        while let Some(index) = self.shield_over(at) {
+        while let Some(index) = self.shield_to_stop(at, zone.size, rest) {
             let id = self.shields[index].id;
-            let Some(cost) = self.shield_blast_damage(zone.size) else {
+            let Some(cost) = self.shield_blast_damage(id, zone.size) else {
                 return Ok(id);
             };
             let shield = &mut self.shields[index];
@@ -324,11 +331,16 @@ impl Sim {
         if hit.is_some_and(|index| self.health_after_hit(&self.shields[index], size) > 0) {
             return false;
         }
-        let cost = self.rules.shields.blast_damage_per_size.unwrap_or(0);
-        let most = size.saturating_mul(self.strained_if_short(cost));
+        // A part can raise the cost for one shield, so each has a worst of its own.
+        let worst = |id| {
+            let cost = self.shield_blast_damage_per_size(id).unwrap_or(0);
+            size.saturating_mul(self.strained_if_short(cost))
+        };
         let mut others = self.shields.iter().enumerate();
         !others.any(|(index, shield)| {
-            Some(index) != hit && shield.health > most && self.is_protected_by(shield, self.pad.at)
+            Some(index) != hit
+                && shield.health > worst(shield.id)
+                && self.is_protected_by(shield, self.pad.at)
         })
     }
 
@@ -370,38 +382,63 @@ impl Sim {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::{from_value, json};
+
     use super::*;
     use crate::{Event, RECORDINGS, Replay};
+
+    /// The same with a part on every shield. Slag costs the first one more, the next less, and so
+    /// on in turn.
+    fn with_parts(sim: &Sim) -> Sim {
+        let part = |name: &str, radius: i32, damage: u32| {
+            let shield = json!({"radius_percent": radius, "damage_percent": damage});
+            json!({"name": name, "metal": 0, "rare_metal": 0, "changes": {"shield": shield}})
+        };
+        let fitted =
+            |shield: &Shield| json!({"on": "shield", "id": shield.id, "part": shield.id % 2});
+        let fitted: Vec<_> = sim.shields.iter().map(fitted).collect();
+        let mut sim = sim.clone();
+        let rules = json!({"parts": [part("strong", 130, 60), part("weak", 100, 250)]});
+        sim.rules.upgrades = from_value(rules).unwrap();
+        sim.upgrades = from_value(json!({"fitted": fitted})).unwrap();
+        sim
+    }
 
     /// The quick look may let a place through that is safe, but never leave out one that is not.
     #[test]
     fn no_place_that_hurts_the_pad_is_left_out() {
-        let (mut left_out, mut hurt) = (0, 0);
-        for (name, text) in RECORDINGS {
-            let look = |sim: &Sim, _: &[Event]| {
-                // A beacon calls nothing outside these, and slag never lands there.
-                let slag_is_near = matches!(sim.clock.phase, Phase::Warning | Phase::Fall);
-                if !slag_is_near || !sim.clock.step.is_multiple_of(100) {
-                    return;
-                }
-                for place in 0..17 * 17 {
-                    let at = Point {
-                        x: sim.pad.at.x + (place % 17 - 8) * 256,
-                        y: sim.pad.at.y + (place / 17 - 8) * 256,
-                    };
-                    for size in 1..=4 {
-                        let hurts = sim.landing_hurts_pad(at, size);
-                        hurt += u32::from(hurts);
-                        if !sim.may_reach_pad(at, size) {
-                            left_out += 1;
-                            let step = sim.clock.step;
-                            assert!(!hurts, "{name}, step {step}, {at:?}, size {size}");
+        for parts in [false, true] {
+            let (mut left_out, mut hurt) = (0, 0);
+            for (name, text) in RECORDINGS {
+                let look = |sim: &Sim, _: &[Event]| {
+                    // A beacon calls nothing outside these, and slag never lands there.
+                    let slag_is_near = matches!(sim.clock.phase, Phase::Warning | Phase::Fall);
+                    if !slag_is_near || !sim.clock.step.is_multiple_of(100) {
+                        return;
+                    }
+                    let sim = if parts { with_parts(sim) } else { sim.clone() };
+                    for place in 0..17 * 17 {
+                        let at = Point {
+                            x: sim.pad.at.x + (place % 17 - 8) * 256,
+                            y: sim.pad.at.y + (place / 17 - 8) * 256,
+                        };
+                        for size in 1..=4 {
+                            let hurts = sim.landing_hurts_pad(at, size);
+                            hurt += u32::from(hurts);
+                            if !sim.may_reach_pad(at, size) {
+                                left_out += 1;
+                                let step = sim.clock.step;
+                                assert!(
+                                    !hurts,
+                                    "{name}, parts {parts}, step {step}, {at:?}, size {size}"
+                                );
+                            }
                         }
                     }
-                }
-            };
-            Replay::from_json(text).unwrap().watch(look).unwrap();
+                };
+                Replay::from_json(text).unwrap().watch(look).unwrap();
+            }
+            assert!(left_out > 1000 && hurt > 1000, "{left_out} {hurt}");
         }
-        assert!(left_out > 1000 && hurt > 1000, "{left_out} {hurt}");
     }
 }

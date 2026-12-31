@@ -241,7 +241,7 @@ report_down={
 
 [internationalization]
 
-locale/translations=PackedStringArray("res://text/globe.en.translation", "res://text/menu.en.translation", "res://text/screen.en.translation", "res://text/accessibility.en.translation", "res://text/keys.en.translation", "res://text/hints.en.translation", "res://text/buildings.en.translation", "res://text/weather.en.translation", "res://text/scouting.en.translation", "res://text/planets.en.translation", "res://text/questions.en.translation", "res://text/beacon.en.translation", "res://text/people.en.translation", "res://text/waves.en.translation", "res://text/stages.en.translation", "res://text/chains.en.translation", "res://text/walls.en.translation", "res://text/upgrades.en.translation")
+locale/translations=PackedStringArray("res://text/globe.en.translation", "res://text/menu.en.translation", "res://text/screen.en.translation", "res://text/accessibility.en.translation", "res://text/keys.en.translation", "res://text/hints.en.translation", "res://text/buildings.en.translation", "res://text/weather.en.translation", "res://text/scouting.en.translation", "res://text/planets.en.translation", "res://text/questions.en.translation", "res://text/beacon.en.translation", "res://text/people.en.translation", "res://text/waves.en.translation", "res://text/stages.en.translation", "res://text/chains.en.translation", "res://text/walls.en.translation", "res://text/upgrades.en.translation", "res://text/power.en.translation")
 
 [rendering]
 

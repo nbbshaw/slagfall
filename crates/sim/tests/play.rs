@@ -96,11 +96,13 @@ fn players_upgrade_once_that_is_on() {
     assert_eq!(play(Plan::ABSENT), 0);
 }
 
+/// On more maps than the other tests, because one hundred of them give anything from 32 to 61
+/// percent of the damage. Two thousand give 45.
 #[test]
 fn moving_a_shield_away_from_slag_saves_the_pad() {
     let rules = shipped_rules();
     let pad_damage = |plan: Plan| -> u32 {
-        (0..SEEDS)
+        (0..5 * SEEDS)
             .flat_map(|seed| play(plan, seed, &rules, Region::flat()).harm)
             .map(|harm| harm.pad_damage)
             .sum()
