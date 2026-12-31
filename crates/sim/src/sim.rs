@@ -6,6 +6,7 @@ use slagfall_planet::Region;
 use crate::beacon::Beacon;
 use crate::buildings::Buildings;
 use crate::chains::Chains;
+use crate::charges::Charges;
 use crate::checksum::checksum;
 use crate::clock::Clock;
 use crate::crews::{Crew, Task, starting_crews};
@@ -77,6 +78,8 @@ pub struct Sim {
     pub(crate) power: Option<Power>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) roads: Option<Roads>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) charges: Option<Charges>,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
     pub(crate) events: Vec<Event>,
@@ -109,6 +112,7 @@ impl Sim {
             questions: Questions::new(&rules),
             power: Power::new(&rules),
             roads: Roads::new(&rules),
+            charges: Charges::new(&rules),
             pad,
             ways,
             weather: Weather::default(),
@@ -203,6 +207,7 @@ impl Sim {
             Order::Chains(ref order) => self.order_chain(order),
             Order::Questions(ref order) => self.answer_question(order),
             Order::Roads(order) => self.order_road(order),
+            Order::Charges(ref order) => self.order_charge(order),
         }
     }
 
@@ -223,6 +228,7 @@ impl Sim {
         self.shields_ready();
         self.buildings_ready();
         self.move_goods();
+        self.pick_up_charges();
         // Before anything lands, because losing the pad ends the step there.
         self.cool_slag();
         // After cooling, so that a pile found now holds what the player is told.
@@ -304,6 +310,7 @@ impl Sim {
             questions: self.questions_view(),
             power: self.power_view(),
             roads: self.roads_view(),
+            charges: self.charges_view(),
         }
     }
 

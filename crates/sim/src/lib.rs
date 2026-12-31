@@ -10,6 +10,7 @@
 mod beacon;
 mod buildings;
 mod chains;
+mod charges;
 mod checksum;
 mod clock;
 mod crews;
@@ -53,6 +54,7 @@ pub use chains::{
     Batch, BeltRoute, BeltRules, BeltView, ChainEvent, ChainOrder, ChainRules, ChainsView,
     DepositRules, DepositView, PadStore, Spot, StockView, Work, WorkKind, WorkState, WorkView,
 };
+pub use charges::{ChargeEvent, ChargeOrder, ChargeRules, ChargesView};
 pub use clock::{CalmPercent, PhaseRules};
 pub use crews::{CrewRules, CrewStart};
 pub use falls::FallRules;

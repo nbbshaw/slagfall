@@ -397,7 +397,7 @@ impl Sim {
             y,
             metal,
         });
-        self.end_repairs(Task::RepairBelt { belt: id }, FinishedReason::BeltRemoved);
+        self.end_tasks(Task::RepairBelt { belt: id }, FinishedReason::BeltRemoved);
     }
 
     fn tell_chain(&mut self, event: ChainEvent) {
@@ -655,6 +655,26 @@ impl Sim {
         belts.any(|belt| {
             belt.id == id && belt.line.covers(index_of(at)) && centre_of(index_of(at)) == at
         })
+    }
+}
+
+/// What other features ask of the goods.
+impl Sim {
+    /// `None` if this building makes nothing.
+    pub(crate) fn goods_made_by(&self, building: u32) -> Result<Option<&String>, RefusedReason> {
+        Ok(self.work_done_by(building)?.map(|work| &work.makes.goods))
+    }
+
+    /// Takes goods out of a building, or out of the landing pad for `None`. Takes nothing and
+    /// returns false if there are not enough.
+    pub(crate) fn take_goods(&mut self, from: Option<u32>, goods: &str, count: u32) -> bool {
+        let (Some(rules), Some(chains)) = (&self.rules.chains, &mut self.chains) else {
+            return false;
+        };
+        let good = rules.good(goods);
+        chains
+            .flow_of(from)
+            .is_some_and(|flow| chains.flows.take(flow, good, count).is_ok())
     }
 }
 

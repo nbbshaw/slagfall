@@ -1,0 +1,284 @@
+use super::chains::{chain_rules, chains, refused, run_to, whole_line};
+use super::weather::rules_with_cold;
+use super::*;
+use crate::shipped::content;
+
+/// The shipped charges, and slag that does no harm.
+fn charge_rules() -> Rules {
+    let mut rules = chain_rules();
+    let charges = content("charges").replace("\"on\": false,", "");
+    rules.charges = Some(serde_json::from_str(&charges).unwrap());
+    rules.falls = rules_with_small_slag(1).falls;
+    rules.falls.first_slag = 3;
+    rules.falls.largest_size = 3;
+    rules.falls.surprise_percent = 0;
+    rules.falls.blast_radius_per_size = 1;
+    rules.shields.start.clear();
+    rules
+}
+
+fn line_with_charges() -> Sim {
+    whole_line(charge_rules())
+}
+
+fn fetch(crew: u32, building: impl Into<Option<u32>>) -> Order {
+    Order::Charges(ChargeOrder::FetchCharge {
+        crew,
+        building: building.into(),
+    })
+}
+
+fn carriers(sim: &Sim) -> Vec<u32> {
+    sim.snapshot().charges.unwrap().crews
+}
+
+fn charge_events(events: &[Event]) -> Vec<ChargeEvent> {
+    let only = |event: &Event| match &event.kind {
+        EventKind::Charges(event) => Some(event.clone()),
+        _ => None,
+    };
+    events.iter().filter_map(only).collect()
+}
+
+/// The rare metal that this crew gathered in each second.
+fn gathered(events: &[Event], by: u32) -> Vec<u32> {
+    let only = |event: &Event| match event.kind {
+        EventKind::MetalGathered {
+            crew, rare_metal, ..
+        } if crew == by => Some(rare_metal),
+        _ => None,
+    };
+    events.iter().filter_map(only).collect()
+}
+
+#[test]
+fn charges_ship_switched_off() {
+    assert!(content("charges").contains("\"on\": false"));
+    let mut without = whole_line(chain_rules());
+    assert_eq!(without.snapshot().charges, None);
+    let wrong_goods = refused(RefusedReason::WrongGoods);
+    assert_eq!(give(&mut without, fetch(1, 2)), wrong_goods);
+    assert_eq!(give(&mut without, fetch(1, None)), wrong_goods);
+    give(&mut without, Order::ShelterCrew { crew: 2 });
+    assert!(charge_events(&run(&mut without, 1000)).is_empty());
+    assert_eq!(chains(&without).pad[0].count, 9);
+}
+
+/// Before a fall the player may want the powder for something else.
+#[test]
+fn sheltering_crews_pick_up_a_charge_each_once_the_fall_begins() {
+    let mut sim = line_with_charges();
+    for crew in [2, 3] {
+        give(&mut sim, Order::ShelterCrew { crew });
+    }
+    assert!(charge_events(&run_to(&mut sim, FALL_AT)).is_empty());
+    let powder = chains(&sim).pad[0].count;
+    assert!(powder >= 10, "{powder}");
+    let taken = charge_events(&run(&mut sim, 1));
+    assert!(matches!(
+        taken[..],
+        [
+            ChargeEvent::ChargeTaken {
+                crew: 2,
+                building: None,
+                ..
+            },
+            ChargeEvent::ChargeTaken {
+                crew: 3,
+                building: None,
+                ..
+            },
+        ]
+    ));
+    assert_eq!(chains(&sim).pad[0].count, powder - 10);
+    let more = charge_events(&run_to(&mut sim, SALVAGE_AT));
+    assert!(more.is_empty(), "nobody takes a second one");
+    let crew = &sim.snapshot().crews[1];
+    assert_eq!(crew.task, TaskKind::Shelter, "it stays in the shelter");
+}
+
+#[test]
+fn a_crew_sent_to_the_pad_gets_a_charge_at_any_time() {
+    let mut sim = line_with_charges();
+    give(&mut sim, fetch(2, None));
+    let events = run_to(&mut sim, WARNING_AT);
+    assert!(matches!(
+        charge_events(&events)[..],
+        [ChargeEvent::ChargeTaken {
+            crew: 2,
+            building: None,
+            ..
+        }]
+    ));
+    assert_eq!(sim.snapshot().crews[1].task, TaskKind::Idle);
+    let step = sim.step();
+    let text = format!(r#"{{"step":{step},"type":"fetch_charge","crew":3}}"#);
+    let not_understood = refused(RefusedReason::NotUnderstood);
+    assert_eq!(kinds(sim.command_json(&text)), not_understood);
+}
+
+#[test]
+fn a_crew_waits_at_a_workshop_for_its_charge() {
+    let mut sim = line_with_charges();
+    // Without the belt to the pad the powder stays in the workshop.
+    give(&mut sim, Order::Chains(ChainOrder::RemoveBelt { belt: 2 }));
+    give(&mut sim, fetch(2, 2));
+    let events = run(&mut sim, 700);
+    let taken = charge_events(&events);
+    let [
+        ChargeEvent::ChargeTaken {
+            crew: 2,
+            building: Some(2),
+            x,
+            y,
+        },
+    ] = taken[..]
+    else {
+        panic!("{taken:?}");
+    };
+    assert_eq!((x, y), super::chains::SHOP);
+    let finished = events.iter().any(|event| {
+        let reason = FinishedReason::ChargeTaken;
+        matches!(event.kind, EventKind::CrewFinished { crew: 2, reason: why, .. } if why == reason)
+    });
+    assert!(finished);
+    assert_eq!(sim.snapshot().crews[1].task, TaskKind::Idle);
+    let has_one = refused(RefusedReason::HasCharge);
+    assert_eq!(give(&mut sim, fetch(2, 2)), has_one);
+}
+
+#[test]
+fn a_crew_stops_waiting_when_the_workshop_goes() {
+    let mut sim = line_with_charges();
+    give(&mut sim, fetch(2, 2));
+    run(&mut sim, 20);
+    let order = Order::Buildings(BuildingOrder::RemoveBuilding { building: 2 });
+    let events = give(&mut sim, order);
+    let stopped = events.iter().any(|event| {
+        let reason = FinishedReason::BuildingRemoved;
+        matches!(event, EventKind::CrewFinished { crew: 2, reason: why, .. } if *why == reason)
+    });
+    assert!(stopped, "{events:?}");
+}
+
+#[test]
+fn a_fetch_that_makes_no_sense_is_refused() {
+    let mut sim = line_with_charges();
+    for (order, reason) in [
+        (fetch(2, 9), RefusedReason::NoSuchBuilding),
+        (fetch(2, 1), RefusedReason::WrongGoods),
+        (fetch(9, 2), RefusedReason::NoSuchCrew),
+    ] {
+        let before = sim.checksum();
+        assert_eq!(give(&mut sim, order), refused(reason));
+        assert_eq!(before, sim.checksum());
+    }
+}
+
+/// Crew 2 has a charge and crew 3 has none. Both go to the same hot pile.
+#[test]
+fn a_charge_empties_one_hot_pile_faster_for_the_crew_that_used_it() {
+    let mut rules = charge_rules();
+    rules.salvage.rare_metal_per_size = vec![1000, 900, 800];
+    let mut sim = whole_line(rules);
+    give(&mut sim, fetch(2, None));
+    run_to(&mut sim, WARNING_AT);
+    assert_eq!(carriers(&sim), [2]);
+
+    // Old metal is not worth a charge.
+    let old = sim.snapshot().piles[0].id;
+    give(&mut sim, Order::Gather { crew: 2, pile: old });
+    assert!(charge_events(&run(&mut sim, 20)).is_empty());
+    give(
+        &mut sim,
+        Order::MoveCrew {
+            crew: 2,
+            x: 9,
+            y: 9,
+        },
+    );
+
+    run_to(&mut sim, SALVAGE_AT);
+    let hot = sim.snapshot().piles.last().unwrap().id;
+    for crew in [2, 3] {
+        give(&mut sim, Order::Gather { crew, pile: hot });
+    }
+    let events = run(&mut sim, 60);
+    let used = charge_events(&events);
+    assert!(matches!(
+        used[..],
+        [ChargeEvent::ChargeUsed { crew: 2, pile, .. }] if pile == hot
+    ));
+    assert!(carriers(&sim).is_empty());
+    let (with, without) = (gathered(&events, 2), gathered(&events, 3));
+    assert!(with.len() > 2 && with.iter().all(|metal| *metal == 160));
+    assert!(without.len() > 2 && without.iter().all(|metal| *metal == 40));
+
+    // The pile is still open after the crew has been away.
+    give(
+        &mut sim,
+        Order::MoveCrew {
+            crew: 2,
+            x: 9,
+            y: 9,
+        },
+    );
+    run(&mut sim, 20);
+    give(&mut sim, Order::Gather { crew: 2, pile: hot });
+    let again = gathered(&run(&mut sim, 40), 2);
+    assert!(!again.is_empty() && again.iter().all(|metal| *metal == 160));
+}
+
+/// A cold snap already lets every crew gather faster. A charge multiplies that.
+#[test]
+fn a_charge_and_a_cold_snap_work_together() {
+    let mut rules = charge_rules();
+    rules.salvage.rare_metal_per_size = vec![1000, 900, 800];
+    rules.weather = rules_with_cold().weather;
+    rules.weather.as_mut().unwrap().first_fall = 2;
+    let mut sim = whole_line(rules);
+    give(&mut sim, fetch(2, None));
+    run_to(&mut sim, CYCLE + SALVAGE_AT);
+    let pile = sim.snapshot().piles.last().unwrap().clone();
+    assert!(pile.cracked);
+    for crew in [2, 3] {
+        give(
+            &mut sim,
+            Order::Gather {
+                crew,
+                pile: pile.id,
+            },
+        );
+    }
+    let events = run(&mut sim, 60);
+    let (with, without) = (gathered(&events, 2), gathered(&events, 3));
+    assert_eq!((with[0], without[0]), (3 * 160, 3 * 40));
+}
+
+#[test]
+fn bad_charge_numbers_are_named() {
+    let try_with = |change: fn(&mut Rules)| {
+        let mut rules = charge_rules();
+        change(&mut rules);
+        Sim::new(1, rules, Region::flat()).unwrap_err()
+    };
+    for (error, named) in [
+        (try_with(|r| r.chains = None), "chains.json"),
+        (
+            try_with(|r| r.charges.as_mut().unwrap().goods = "sulphur".into()),
+            "the pad does not keep sulphur",
+        ),
+        // It would fit at the pad, but not in the workshop.
+        (
+            try_with(|r| r.charges.as_mut().unwrap().goods_each = 11),
+            "goods_each",
+        ),
+        (
+            try_with(|r| r.charges.as_mut().unwrap().gather_times = 0),
+            "gather_times",
+        ),
+    ] {
+        assert!(error.starts_with("charges.json: "), "{error}");
+        assert!(error.contains(named), "{error}");
+    }
+}

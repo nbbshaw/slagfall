@@ -57,6 +57,10 @@ pub(crate) enum Task {
     TurnSite {
         site: u32,
     },
+    /// `None` is the landing pad.
+    FetchCharge {
+        building: Option<u32>,
+    },
 }
 
 /// The position is worked out from where the crew set off, so rounding never adds up.
@@ -163,6 +167,7 @@ impl Task {
             Self::TurnSite { .. } => TaskKind::TurnSite,
             Self::RepairBelt { .. } => TaskKind::RepairBelt,
             Self::RepairRoad { .. } => TaskKind::RepairRoad,
+            Self::FetchCharge { .. } => TaskKind::FetchCharge,
         }
     }
 }
@@ -326,7 +331,11 @@ impl Sim {
                 continue;
             }
             match task {
-                Task::Idle | Task::Move | Task::Fetch { .. } | Task::Carry { .. } => {}
+                Task::Idle
+                | Task::Move
+                | Task::Fetch { .. }
+                | Task::Carry { .. }
+                | Task::FetchCharge { .. } => {}
                 Task::Shelter => self.heal(index),
                 Task::Gather { pile } => self.gather(index, pile),
                 Task::RepairPad | Task::RepairShield { .. } | Task::RepairBuilding { .. } => {
@@ -413,8 +422,8 @@ impl Sim {
         }
     }
 
-    /// Stops every crew with this task, because there is nothing left to repair.
-    pub(crate) fn end_repairs(&mut self, task: Task, reason: FinishedReason) {
+    /// Stops every crew with this task, because what it was for is gone.
+    pub(crate) fn end_tasks(&mut self, task: Task, reason: FinishedReason) {
         for index in 0..self.crews.len() {
             if self.crews[index].task == task {
                 self.finish(index, reason);
@@ -657,6 +666,9 @@ impl Sim {
                 }
                 Task::RepairBelt { belt } => self.belt_goes_over(belt, crew.target),
                 Task::RepairRoad { tile } => self.has_road_at(tile, crew.target),
+                Task::FetchCharge { building } => {
+                    self.place_of_charges(building) == Ok(crew.target)
+                }
             };
             let there = crew
                 .arrived_on_step

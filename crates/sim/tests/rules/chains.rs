@@ -7,7 +7,7 @@ const PAD: i32 = 32 * 256 + 128;
 /// On the nearer deposit, which lies on tile 40, 30.
 pub(super) const DRILL: (i32, i32) = (41 * 256, 31 * 256);
 /// Between the drill and the pad, on tiles 36 and 37.
-const SHOP: (i32, i32) = (37 * 256, 31 * 256);
+pub(super) const SHOP: (i32, i32) = (37 * 256, 31 * 256);
 
 pub(super) fn chain_rules() -> Rules {
     let rules = Rules::from_files(|name| {
@@ -65,11 +65,11 @@ fn remove(belt: u32) -> Order {
     Order::Chains(ChainOrder::RemoveBelt { belt })
 }
 
-fn refused(reason: RefusedReason) -> Vec<EventKind> {
+pub(super) fn refused(reason: RefusedReason) -> Vec<EventKind> {
     vec![EventKind::OrderRefused { reason }]
 }
 
-fn chains(sim: &Sim) -> ChainsView {
+pub(super) fn chains(sim: &Sim) -> ChainsView {
     sim.snapshot().chains.unwrap()
 }
 
@@ -82,7 +82,7 @@ pub(super) fn chain_events(events: Vec<Event>) -> Vec<(u32, ChainEvent)> {
 }
 
 /// Drill 1 feeds workshop 2 by belt 1, which feeds the pad by belt 2.
-fn whole_line(rules: Rules) -> Sim {
+pub(super) fn whole_line(rules: Rules) -> Sim {
     whole_line_on(1, rules)
 }
 

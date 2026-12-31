@@ -123,7 +123,7 @@ impl Sim {
         let faster = self
             .cracked(pile)
             .map_or(1, |cold| cold.gathered_times_faster);
-        let rate = self.rules.crews.gather_per_second * faster;
+        let rate = faster * self.gather_rate(index, pile, self.salvage.piles[place].rare_metal);
         let found = &mut self.salvage.piles[place];
         let rare_metal = rate.min(found.rare_metal);
         let metal = (rate - rare_metal).min(found.metal);

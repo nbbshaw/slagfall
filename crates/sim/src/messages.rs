@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::beacon::{BeaconEvent, BeaconOrder, BeaconView};
 use crate::buildings::{BuildingEvent, BuildingOrder, BuildingsView};
 use crate::chains::{ChainEvent, ChainOrder, ChainsView};
+use crate::charges::{ChargeEvent, ChargeOrder, ChargesView};
 use crate::fetching::{FetchingEvent, FetchingOrder};
 use crate::machines::{MachineEvent, MachineOrder, SiteView};
 use crate::people::{PeopleEvent, PersonView};
@@ -79,6 +80,8 @@ pub enum Order {
     Questions(QuestionOrder),
     #[serde(untagged)]
     Roads(RoadOrder),
+    #[serde(untagged)]
+    Charges(ChargeOrder),
 }
 
 /// One thing that happened, for the game to show or play a sound for.
@@ -285,6 +288,8 @@ pub enum EventKind {
     Power(PowerEvent),
     #[serde(untagged)]
     Roads(RoadEvent),
+    #[serde(untagged)]
+    Charges(ChargeEvent),
 }
 
 /// Why a shield did not save something.
@@ -321,6 +326,7 @@ pub enum FinishedReason {
     BroughtHome,
     BeltRemoved,
     NoWayThere,
+    ChargeTaken,
     /// The crew broke a site, or finished a visit to turn one.
     WorkDone,
     /// Something else broke the site, or turned it, before the crew was done.
@@ -389,6 +395,7 @@ pub enum RefusedReason {
     NoSuchAnswer,
     NoSuchRoad,
     NothingToLay,
+    HasCharge,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -417,6 +424,7 @@ pub enum TaskKind {
     TurnSite,
     RepairBelt,
     RepairRoad,
+    FetchCharge,
 }
 
 /// How long this calm is, and why.
@@ -493,6 +501,9 @@ pub struct Snapshot {
     /// `None` while roads are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub roads: Option<RoadsView>,
+    /// `None` while charges are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub charges: Option<ChargesView>,
 }
 
 /// Harm done by slag of size 1. Size 2 does twice as much, and so on.

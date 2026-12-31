@@ -20,8 +20,8 @@ use crate::point::Point;
 use crate::sim::on_map;
 use crate::weather::Weather;
 use crate::{
-    Rules, Sim, beacon, buildings, chains, clock, crews, falls, fetching, machines, pad, people,
-    power, questions, roads, salvage, scouting, settled, shields, stages, weather,
+    Rules, Sim, beacon, buildings, chains, charges, clock, crews, falls, fetching, machines, pad,
+    people, power, questions, roads, salvage, scouting, settled, shields, stages, weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -126,6 +126,7 @@ impl Sim {
             questions,
             power,
             roads,
+            charges,
             events: _,
         } = self;
         let mut out = Map::new();
@@ -226,6 +227,9 @@ impl Sim {
         if let Some(rules) = &rules.settled {
             write(&mut out, "settled", settled::VERSION, rules, &());
         }
+        if let Some(state) = charges {
+            write(&mut out, "charges", charges::VERSION, &rules.charges, state);
+        }
         with_header(&Value::Object(out).to_string(), build)
     }
 
@@ -280,6 +284,8 @@ impl Sim {
         let (road_rules, roads) = read_if_there(&mut saved, "roads", roads::VERSION)?.unzip();
         let (settled_rules, _) =
             read_if_there::<_, ()>(&mut saved, "settled", settled::VERSION)?.unzip();
+        let (charge_rules, charges) =
+            read_if_there(&mut saved, "charges", charges::VERSION)?.unzip();
         if let Some(name) = saved.keys().next() {
             let why = format!("this version does not know {name}");
             return Err(LoadError::OtherVersion(why));
@@ -311,6 +317,7 @@ impl Sim {
                 power: power_rules,
                 roads: road_rules,
                 settled: settled_rules,
+                charges: charge_rules,
             },
             region,
             region_checksum: core.region_checksum,
@@ -334,6 +341,7 @@ impl Sim {
             questions,
             power,
             roads,
+            charges,
             events: Vec::new(),
         };
         sim.check_saved().map_err(LoadError::Damaged)?;
@@ -360,6 +368,7 @@ impl Sim {
         self.check_saved_questions()?;
         self.check_saved_power()?;
         self.check_saved_roads()?;
+        self.check_saved_charges()?;
         self.check_saved_crews()?;
         self.check_saved_people()?;
         self.check_saved_fetching()?;

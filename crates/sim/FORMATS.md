@@ -18,7 +18,7 @@ The examples are JSON. In Godot, the bridge (`crates/bridge/`) turns each messag
 
 ## How the loop works
 
-The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`, `pad`, `shields`, `crews`, `salvage`, `scouting`, `stages`, `buildings`, `machines`, `people`, `fetching`, `beacon`, `weather`, `chains`, `questions`, `power`, `roads` and `settled`.
+The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`, `pad`, `shields`, `crews`, `salvage`, `scouting`, `stages`, `buildings`, `machines`, `people`, `fetching`, `beacon`, `weather`, `chains`, `questions`, `power`, `roads`, `settled` and `charges`.
 
 - **Shields** protect whatever is inside their radius. Slag that comes down on a working shield damages it and burns up, leaving no metal. If the hit is as much as the shield has left, it breaks and the slag lands at full size. A broken shield protects nothing until a crew repairs it. A shield that was built or moved protects nothing until it is set up.
 - **Slag that lands** hurts every exposed crew within its blast, and the pad if the blast reaches it, unless a working shield covers them. The shield loses nothing by that, unless `blast_damage_per_size` is in `shields.json`. That is a trial, and off for now. With it, a shield that keeps a blast from something loses that much for each size, once for each piece of slag. It then saves everything else it covers from that piece before another shield has to pay. If that is all it has left, it breaks and lets the blast through, unless another shield covers the same place.
@@ -40,6 +40,7 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 - **Power** is off for now, and needs buildings to be on. The outpost has enough for `outpost_powers` shields, and each generator for `powers` more once it is finished and until it breaks. A shield uses power until it breaks, also while it is being set up. Nothing is refused for lack of power. While more shields use power than there is, every shield loses `short_damage_percent` of what it would lose otherwise.
 - **Questions** wait for an answer during some calms. They are off for now. The only one so far is the audit, a bet: the player stakes metal that some falls in a row pass with no crew down, no shield broken, the pad unhurt, and at least one crew out of the shelter from the start of each fall to its end. A crew on its way to the shelter is still out. If they do, the next shield built needs no rare metal. Turning a question down, or not answering, changes nothing. With region stages, the audit is not offered if the run could end before a later fall in which to use the prize, even without a call. So only the player's own call can cut a running audit short, and that loses the stake.
 - **Roads** are off for now, and need `walk_around`. A road is a row of tiles, laid at once and paid for by the tile. A crew that goes from one tile of road to the next is faster there, by `speed_percent`, and takes the quickest way by itself, whether that is a road or not. Slag that reaches the ground cuts the road on tiles whose middle is within `cut_radius_per_size` for each size. A crew crosses a cut at its usual speed, so a road never blocks anyone. Buildings, shields and slag can all be on a road, and take no notice of it.
+- **Charges** are off for now, and need goods and belts to be on. A crew carries one at a time. During a fall and the salvage, a crew that shelters at the pad picks one up by itself as soon as the pad holds enough of the goods. Before that the goods stay there, in case the player has other plans for them. At any time, an order sends a crew for one, to the pad or to a workshop that makes them. It uses the charge by itself, on the first pile it gathers from that holds enough rare metal, and from then on empties that pile several times as fast. Other crews at the same pile do not. Slag that cracked in a cold snap is gathered faster anyway, and a charge multiplies that. An unused charge stays with the crew, also while it is down.
 - **The run ends** when the pad has no health left, or after the salvage of the last fall, which is the proving fall if there are region stages. Nothing changes after that, not even `step`.
 
 ## Commands in
@@ -68,6 +69,7 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 {"step":140,"type":"lay_road","x":8320,"y":8320,"to_x":5760,"to_y":8000}
 {"step":405,"type":"repair_road","crew":3,"x":7300,"y":8300}
 {"step":900,"type":"set_shelter_alone","on":false}
+{"step":200,"type":"fetch_charge","crew":3,"building":2}
 ```
 
 - `step` is the step the simulation is on now, from the snapshot.
@@ -102,6 +104,7 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 | `lay_road` | `x`, `y`, `to_x`, `to_y`, and optionally `bend_x`, `bend_y` | Pays for a road from one place to the other, through the bend if there is one, and lays it. It takes the shortest way a crew could walk. Tiles that have a road already, cut or not, cost nothing and stay as they are, and nor does it cover the pad. |
 | `repair_road` | `crew`, `x`, `y` | Sends a crew to mend the cut tile at this place. It then goes on by itself to other cut tiles close by, up to the width of the largest crater, so one order mends one gap. It mends a tile a second, for `repair_metal_per_tile` each. |
 | `set_shelter_alone` | `on` | The player's setting for whether a crew that finishes its work during a warning or a fall goes to the shelter by itself. It counts from then on, stays in the save, and changes nothing for a crew that is already walking. A run starts with `shelter_after_work` from `crews.json`. |
+| `fetch_charge` | `crew`, `building` | Sends a crew for a charge to a workshop, or to the pad for `null`. It waits there, not sheltered, until there is enough for one. |
 
 A new order to a crew replaces the old one.
 
@@ -180,6 +183,8 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 {"step":140,"type":"road_laid","x":8320,"y":8320,"to_x":5760,"to_y":8000,"tiles":[2077,2076,2011,2010,2009,2008,2007,2006],"metal":16}
 {"step":384,"type":"road_cut","zone":1,"x":7386,"y":8066,"size":3,"tiles":[2010,2011,2076,2077]}
 {"step":462,"type":"road_repaired","crew":3,"x":7296,"y":8320,"tile":2076,"metal":1}
+{"step":380,"type":"charge_taken","crew":2,"building":null,"x":8320,"y":8320}
+{"step":767,"type":"charge_used","crew":2,"pile":11,"x":2489,"y":8300}
 ```
 
 | Type | When |
@@ -208,7 +213,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | `pad_repaired` | Once a second while a crew repairs the pad. |
 | `crew_ordered` | A crew accepted an order. `x` and `y` are where it is going. |
 | `crew_arrived` | A crew reached the place it was sent. With `"task":"shelter"` it is now safe. |
-| `crew_finished` | A crew stopped work. `reason` is `pile_empty`, `repaired`, `no_metal`, `building_removed`, `belt_removed`, `brought_home` right after `crew_brought_home`, `nobody_to_fetch` when the crew it went for was treated first, `no_way_there`, `work_done` (at a machine site), `site_ended`, `turned_this_fall` or `site_guarded`. The last three mean that a site can no longer be broken or turned as ordered. `no_way_there` comes only with `walk_around`, when the shield a crew was sent to repair moves out of reach, or no crew can walk to the next cut in a belt. |
+| `crew_finished` | A crew stopped work. `reason` is `pile_empty`, `repaired`, `no_metal`, `building_removed`, `belt_removed`, `charge_taken`, `brought_home` right after `crew_brought_home`, `nobody_to_fetch` when the crew it went for was treated first, `no_way_there`, `work_done` (at a machine site), `site_ended`, `turned_this_fall` or `site_guarded`. The last three mean that a site can no longer be broken or turned as ordered. `no_way_there` comes only with `walk_around`, when the shield a crew was sent to repair moves out of reach, or no crew can walk to the next cut in a belt. |
 | `crew_seeks_shelter` | Right after `crew_finished` during a warning or a fall, if there is a way to the pad: the crew goes to the shelter without an order, unless the player turned that off. The last crew outside stays there while an audit runs, and a crew in a machine site that is at least half turned stays in it, because it is a shelter. `x` and `y` are the pad. `crew_arrived` follows when it is there. |
 | `shelter_alone_set` | The answer to `set_shelter_alone`, also when it changes nothing. |
 | `crew_awaits_treatment` | As calm begins, for each crew that is still down. |
@@ -238,6 +243,8 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | `belt_cut` | Slag cut a belt at `x`, `y`. |
 | `belt_mended` | A crew mended the cut at `x`, `y`. The belt has `cuts` left. |
 | `belt_removed` | The player took up a belt, or a building at its end, and got `metal` back. |
+| `charge_taken` | A crew picked up a charge at `building`, or at the pad for `null`. A crew that was sent for it has then finished. |
+| `charge_used` | A crew blew open a pile, and now gathers from it faster. |
 | `deposit_empty` | A drill has dug up the last of its deposit. |
 | `road_laid` | The player laid a road. `tiles` are the new ones, from one end to the other, and `metal` is what they cost. |
 | `road_cut` | Slag cut a road. `x` and `y` are where it landed, and `tiles` are the ones it cut. `slag_landed` for the same `zone` comes first. |
@@ -254,7 +261,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 
 `cover` is `none` when no shield reached that far, `broken` when one was broken earlier, `setting_up` when one was not ready in time, and `failed` when this slag broke it.
 
-Reasons for `order_refused`: `wrong_step`, `run_over`, `outside_map`, `no_such_crew`, `no_such_pile`, `no_such_shield`, `crew_down`, `crew_not_down`, `not_calm`, `nothing_to_repair`, `not_enough_metal`, `not_enough_rare_metal`, `not_seen`, `no_such_kind`, `no_such_building`, `tile_taken` (by another building, a belt or the pad), `molten_slag` (under a building, or where a road should start, bend or end), `too_steep` (for a building), `no_deposit` (for a drill), `no_such_belt`, `wrong_goods` (the first building makes nothing that the second takes), `no_route`, `not_now` (no belts in a fall or the salvage), `no_way_there`, `no_such_site` (also for one nobody has found), `site_ended` (broken or turned already), `turned_this_fall` (the second visit must wait for the next fall), `site_guarded` (the machines are out), `no_such_question` (it is not open), `no_such_answer`, `no_such_road`, `nothing_to_lay` (every tile has a road already, or is on the pad), `too_late` (for a beacon, slag is falling already or calm has not come yet), `switched_off` (the feature is off), `not_secured_yet` and `not_understood`. `not_secured_yet` is for calling the proving fall before the secure stage. `not_seen` is for a shield, a building, a beacon or the bend of a belt on ground nobody has seen. A pile nobody has found gives `no_such_pile`. `no_way_there` comes only with `walk_around`, for a place no crew can walk to. `not_understood` covers an unknown type, a missing field, a fraction or a number that is far too large, and means a bug in the interface. It is also the answer to orders about roads while roads are off.
+Reasons for `order_refused`: `wrong_step`, `run_over`, `outside_map`, `no_such_crew`, `no_such_pile`, `no_such_shield`, `crew_down`, `crew_not_down`, `not_calm`, `nothing_to_repair`, `not_enough_metal`, `not_enough_rare_metal`, `not_seen`, `no_such_kind`, `no_such_building`, `tile_taken` (by another building, a belt or the pad), `molten_slag` (under a building, or where a road should start, bend or end), `too_steep` (for a building), `no_deposit` (for a drill), `no_such_belt`, `wrong_goods` (the first building makes nothing that the second takes, or a crew was sent for a charge where none are made), `no_route`, `not_now` (no belts in a fall or the salvage), `has_charge` (a crew carries only one), `no_way_there`, `no_such_site` (also for one nobody has found), `site_ended` (broken or turned already), `turned_this_fall` (the second visit must wait for the next fall), `site_guarded` (the machines are out), `no_such_question` (it is not open), `no_such_answer`, `no_such_road`, `nothing_to_lay` (every tile has a road already, or is on the pad), `too_late` (for a beacon, slag is falling already or calm has not come yet), `switched_off` (the feature is off), `not_secured_yet` and `not_understood`. `not_secured_yet` is for calling the proving fall before the secure stage. `not_seen` is for a shield, a building, a beacon or the bend of a belt on ground nobody has seen. A pile nobody has found gives `no_such_pile`. `no_way_there` comes only with `walk_around`, for a place no crew can walk to. `not_understood` covers an unknown type, a missing field, a fraction or a number that is far too large, and means a bug in the interface. It is also the answer to orders about roads while roads are off.
 
 ## State snapshot
 
@@ -273,7 +280,7 @@ A read-only picture for drawing. It never holds what the player should not know,
 - `damage_per_size` is the harm done by slag of size 1. Multiply it by the size, for example to show whether a shield would hold. `shield_by_blast` is what a shield loses for keeping a blast from what it covers, and 0 while the trial is off. Both already hold what shields lose more while power is short.
 - A shield works when it has health and `step` has reached `ready_at_step`.
 - While fetching is on, each crew also has `home`, which is true when it is down and was brought home to the pad, and its own `treatment_cost`. Without fetching, neither is there. Outside calm, `treatment_cost` is what the next calm will ask if nothing changes. A crew that is being carried moves along with the one that carries it.
-- A crew's `task` is `idle`, `move`, `shelter`, `gather`, `repair_pad`, `repair_shield`, `repair_building`, `repair_belt`, `repair_road`, `fetch`, `carry`, `break_site` or `turn_site`. It is there when its position equals its target.
+- A crew's `task` is `idle`, `move`, `shelter`, `gather`, `repair_pad`, `repair_shield`, `repair_building`, `repair_belt`, `repair_road`, `fetch`, `carry`, `break_site`, `turn_site` or `fetch_charge`. It is there when its position equals its target.
 - A crew also has a `route` while it walks with `walk_around` on, such as `"route":[{"x":7296,"y":9600},{"x":7296,"y":7808}]`. It is the straight lines still ahead, by where each one ends, so draw from the crew through each of them. The last is the target. The field is absent, not empty, when the crew is there and while the rule is off.
 - `zones` holds slag that has not come down yet. Each has the same fields as `zone_forecast`. Once slag is falling, the zone that a beacon called has `radius` 0 and its real size as `likely_size`, because where and how large it lands is no longer in doubt.
 - `piles` holds metal on the ground. `size` is 0 for metal that was there before the first fall. `heat` is the step of cooling, and `heat_percent` falls smoothly from 100 to 0. The next drop in `heat` comes at `cools_at_step`, or never if that is `null`, because the pile is cold or the run is over, and leaves `rare_metal_after_cooling` if nobody gathers before then. Slag that landed in a cold snap also has `"cracked":true`, and no other pile has that field. Its `cools_at_step` already counts the faster cooling.
@@ -405,6 +412,18 @@ The game does not stop for a question, so the interface may leave one out, for e
 - Two tiles of road that touch, also at a corner, are joined, unless a cliff is between them.
 
 For a preview while the player drags, `road_plan(x, y, to_x, to_y, bend)` on `SlagfallSim`, where `bend` is a `Vector2i` or `null`, gives the new `tiles`, their price as `metal`, and `refused`, the reason an order to lay the road now would be refused, or `null`. It changes nothing, and gives an empty `Dictionary` while roads are off.
+
+### Charges
+
+`charges` is in the snapshot only while they are on. The numbers here are only for tests:
+
+```json
+{"goods":"powder","goods_each":2,"gather_times":4,"least_rare_metal":5,"crews":[2]}
+```
+
+- A charge takes `goods_each` of `goods`, from what the pad or a workshop holds in `chains`.
+- `gather_times` is how many times as fast a crew empties a pile it has blown open, and `least_rare_metal` what a pile must hold to be worth a charge.
+- `crews` lists the crews that have one with them.
 
 ## Saved runs
 

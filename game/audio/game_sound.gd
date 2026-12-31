@@ -183,6 +183,10 @@ static func sound_for(event: Dictionary) -> String:
 			return "shield_held_small"
 		"belt_mended":
 			return "shield_repaired"
+		"charge_taken":
+			return "shield_ready"
+		"charge_used":
+			return "shield_held_small"
 		"deposit_empty":
 			return "slag_cold"
 		# Stand-ins, until machine sites have sounds of their own. They are off until then.
