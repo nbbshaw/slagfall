@@ -409,7 +409,9 @@ fn it_is_refused_when_it_cannot_be_placed() {
             assert_eq!(spot.refused, Some(reason));
         }
     };
-    let mut off = sim(1);
+    let mut without = rules();
+    without.beacon = None;
+    let mut off = sim_with(1, without);
     refused(&mut off, (0, 0), RefusedReason::SwitchedOff);
     assert_eq!(off.beacon_spot(0, 0), None);
     assert_eq!(off.snapshot().beacon, None);

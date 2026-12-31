@@ -6,11 +6,13 @@ signal screen_wanted(id: StringName, details: Dictionary)
 signal settings_wanted
 
 const CREDITS := "res://scenes/menu/credits_screen.tscn"
+const REPLACE := "res://scenes/menu/replace_screen.tscn"
 
 ## Only looks at the saved run. The region screen has its own, which opens it.
 var saves := SimLink.new()
 
-var _credits: CreditsScreen
+## What lies on top of the menu: the credits or a question.
+var _page: OverlayScreen
 ## The button that opened a page, which takes the focus back.
 var _last: Button
 
@@ -23,12 +25,12 @@ var _last: Button
 
 
 func _ready() -> void:
-	_new_run.pressed.connect(func() -> void: screen_wanted.emit(&"region", {"new": true}))
+	_new_run.pressed.connect(_on_new_run_pressed)
 	_continue.pressed.connect(func() -> void: screen_wanted.emit(&"region", {"continue": true}))
 	_settings.pressed.connect(func() -> void:
 		_last = _settings
 		settings_wanted.emit())
-	_credits_button.pressed.connect(_open_credits)
+	_credits_button.pressed.connect(func() -> void: _open_page(CREDITS, _credits_button))
 	_quit.pressed.connect(func() -> void: get_tree().quit())
 	# Phones have a way of their own to leave a game.
 	_quit.visible = not OS.has_feature("mobile")
@@ -62,17 +64,29 @@ func is_still() -> bool:
 	return true
 
 
-func _open_credits() -> void:
-	_last = _credits_button
-	cover(true)
-	_credits = (load(CREDITS) as PackedScene).instantiate()
-	_credits.closed.connect(_close_credits, CONNECT_DEFERRED)
-	add_child(_credits)
-
-
-func _close_credits() -> void:
-	if _credits == null:
+func _on_new_run_pressed() -> void:
+	if not _continue.visible:
+		_start_new_run()
 		return
-	_credits.free()
-	_credits = null
+	_open_page(REPLACE, _new_run)
+	(_page as ReplaceScreen).agreed.connect(_start_new_run)
+
+
+func _start_new_run() -> void:
+	screen_wanted.emit(&"region", {"new": true})
+
+
+func _open_page(path: String, button: Button) -> void:
+	_last = button
+	cover(true)
+	_page = (load(path) as PackedScene).instantiate()
+	_page.closed.connect(_close_page, CONNECT_DEFERRED)
+	add_child(_page)
+
+
+func _close_page() -> void:
+	if _page == null:
+		return
+	_page.free()
+	_page = null
 	cover(false)

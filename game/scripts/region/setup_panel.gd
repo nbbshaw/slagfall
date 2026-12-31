@@ -74,12 +74,10 @@ func show_seed(run_seed: int) -> void:
 	_seed.text = str(run_seed)
 
 
-## Starts a run on a map of its own. With a saved run, Start is left to the player, because it
-## asks before it replaces that one.
+## Starts a run on a map of its own. The menu has asked already if a saved run is lost by it.
 func start_new() -> void:
 	show_seed(randi_range(1, MAPS))
-	if not ends_run:
-		press_start()
+	press_start()
 
 
 ## Gives the keys to the first control.
