@@ -30,6 +30,7 @@ func _ready() -> void:
 	_button.toggle_mode = true
 	_button.theme_type_variation = &"ChoiceButton"
 	_button.pressed.connect(_press_beacon)
+	_button.tree_entered.connect(_grey_out)
 	KeyBindings.add_hint(_button, &"beacon")
 	_panel.place_pressed.connect(_confirm)
 
@@ -42,7 +43,7 @@ func order_panel() -> Control:
 	return _panel
 
 
-func buttons() -> Array[Button]:
+func offers() -> Array[Button]:
 	return [_button]
 
 
@@ -85,7 +86,7 @@ func show_snapshot(snapshot: Dictionary, _steps_per_second: int) -> void:
 		_report = _answer(standing.takes.size(), standing.size)
 		_called += standing.takes.size()
 	_button.visible = snapshot.outcome == null
-	_button.disabled = not _may_place()
+	_grey_out()
 	_button.text = tr("beacon.move") if _standing() != null \
 			else tr("beacon.buy").format({"metal": snapshot.beacon.metal_cost})
 	if is_placing() and not _may_place():
@@ -93,6 +94,13 @@ func show_snapshot(snapshot: Dictionary, _steps_per_second: int) -> void:
 	# Shields and the forecast change what it would do there.
 	ask_again()
 	_show_standing()
+
+
+## Behind the Build button, it is also greyed out while it costs too much, like all that is there.
+func _grey_out() -> void:
+	if not _snapshot.is_empty():
+		_button.disabled = not _may_place() or (_button.get_parent() is BuildMenu
+				and _standing() == null and _snapshot.metal < _snapshot.beacon.metal_cost)
 
 
 ## Comes with every change of choice, and after every snapshot.

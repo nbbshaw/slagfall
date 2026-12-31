@@ -53,6 +53,8 @@ pub struct EnemyRules {
     pub crew_damage_per_second: u32,
     /// What a wall that holds it up loses.
     pub wall_damage_per_second: u32,
+    /// What a building in reach loses while no crew is.
+    pub building_damage_per_second: u32,
     /// What slag of size 1 takes off it, anywhere in the blast.
     pub damage_per_size: u32,
 }
@@ -123,6 +125,8 @@ impl EnemyRules {
         // With 0, a wall would hold up a wave for ever.
         let wall = self.wall_damage_per_second;
         in_range("wall_damage_per_second", wall, 1, MOST)?;
+        let building = self.building_damage_per_second;
+        in_range("building_damage_per_second", building, 0, MOST)?;
         in_range("damage_per_size", self.damage_per_size, 0, MOST)
     }
 }

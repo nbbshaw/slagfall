@@ -266,7 +266,7 @@ func test_fits_phones() -> void:
 			for state: String in ["start", "plan", "belt", "workshop"]:
 				orders.clear()
 				await _frames()
-				var parts: Array[String] = ["Belt", "Cancel"]
+				var parts: Array[String] = ["Build", "Cancel"]
 				if state in ["start", "plan"]:
 					parts.append("LayBelt")
 					(_control("Belt") as Button).pressed.emit()
