@@ -28,3 +28,17 @@ weather.dust_storm.size,,"Size\nunknown",Shown on the map where slag will land. 
 weather.dust_storm.zone,,"Slag comes down here, and dust hides how large it is. At worst it hurts crews up to {metres} metres from its middle.",In the list of the map.
 weather.dust_storm.covered,,"Slag may land close by. The working shield that covers it may lose up to {damage} health.",In the list of the map. The real loss can be less.
 weather.dust_storm.dusted,,"Covered in dust, so it stays hot for longer.",After what a piece of slag holds. The time until it cools is said before this.
+weather.gale.forecast,,A gale comes with fall {fall}.,Shown from the calm before the fall before it.
+weather.gale.here,,A gale is here.,
+weather.gale.effect,,"It carries all slag {way} by the same distance, up to {metres} metres.",After either of the two lines above. {way} is one of the words below.
+weather.gale.harm,,"All slag drifts {way}, up to {metres} metres. The first to land shows how far.",Takes the place of the line above on screen once the gale is here. {way} is one of the words below.
+weather.gale.zone,,The gale may carry it up to {metres} metres {way}.,"In the list of the map, after what kind of slag comes down. {way} is one of the words below."
+weather.gale.called,,Slag of size {size} comes down here. It hurts crews up to {metres} metres away.,"In the list of the map, for slag that the slag beacon called. The line about the gale comes after it."
+weather.gale.way.north,,north,The way that a gale carries slag.
+weather.gale.way.north_east,,north-east,The way that a gale carries slag.
+weather.gale.way.east,,east,The way that a gale carries slag.
+weather.gale.way.south_east,,south-east,The way that a gale carries slag.
+weather.gale.way.south,,south,The way that a gale carries slag.
+weather.gale.way.south_west,,south-west,The way that a gale carries slag.
+weather.gale.way.west,,west,The way that a gale carries slag.
+weather.gale.way.north_west,,north-west,The way that a gale carries slag.

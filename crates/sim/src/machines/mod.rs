@@ -300,8 +300,7 @@ impl Sim {
 
     /// Whether slag from a landing zone here could hit a site that the player knows of. One that
     /// nobody has found must not make a zone visible, because that would give it away.
-    pub(crate) fn could_hit_found_site(&self, centre: Point) -> bool {
-        let radius = self.rules.falls.zone_radius;
+    pub(crate) fn could_hit_found_site(&self, centre: Point, radius: i32) -> bool {
         let hit = self.rules.machines.as_ref().map_or(0, |all| all.hit_radius);
         let mut sites = self.machines.iter().flat_map(|all| &all.sites);
         sites.any(|site| site.health > 0 && site.found && centre.within(radius + hit, site.at))

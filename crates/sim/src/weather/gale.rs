@@ -1,0 +1,158 @@
+//! The gale: slag lands downwind of its zone. Its direction is told, and how far it carries is not.
+
+use super::{Compass, WeatherKind};
+use crate::MAP_SIZE;
+use crate::point::Point;
+use crate::random::Random;
+use crate::sim::Sim;
+
+const COMPASS: [Compass; 8] = [
+    Compass::North,
+    Compass::NorthEast,
+    Compass::East,
+    Compass::SouthEast,
+    Compass::South,
+    Compass::SouthWest,
+    Compass::West,
+    Compass::NorthWest,
+];
+
+impl Compass {
+    /// Which way it goes on each axis.
+    fn signs(self) -> (i32, i32) {
+        match self {
+            Self::North => (0, -1),
+            Self::NorthEast => (1, -1),
+            Self::East => (1, 0),
+            Self::SouthEast => (1, 1),
+            Self::South => (0, 1),
+            Self::SouthWest => (-1, 1),
+            Self::West => (-1, 0),
+            Self::NorthWest => (-1, -1),
+        }
+    }
+}
+
+pub(crate) struct Wind {
+    pub(crate) blows_to: Compass,
+    /// How far it carries every piece, which the player is never told.
+    drift: i32,
+}
+
+impl Wind {
+    /// Where something `distance` downwind of the middle of a zone is. The whole zone stays on
+    /// the map, so near the edge the wind carries less far.
+    fn carry(&self, centre: Point, radius: i32, distance: i32) -> Point {
+        let (x, y) = self.blows_to.signs();
+        let room = |sign: i32, at: i32| match sign {
+            1 => MAP_SIZE - 1 - radius - at,
+            -1 => at - radius,
+            _ => i32::MAX,
+        };
+        let along = if x != 0 && y != 0 {
+            // On a slant, this much on each axis: 1 / sqrt(2).
+            distance * 181 / 256
+        } else {
+            distance
+        };
+        let along = along.min(room(x, centre.x)).min(room(y, centre.y));
+        Point {
+            x: centre.x + x * along,
+            y: centre.y + y * along,
+        }
+    }
+}
+
+impl Sim {
+    /// The wind of a fall that has a gale, from nothing that the player did.
+    pub(super) fn wind(&self, fall: u32) -> Wind {
+        let mut random = Random::for_wind(self.seed, fall);
+        let blows_to = COMPASS[random.below(COMPASS.len() as u32) as usize];
+        let rules = self.rules.weather.as_ref();
+        let most = rules.map_or(0, |rules| rules.gale.most_drift);
+        Wind {
+            blows_to,
+            drift: random.between(0, most),
+        }
+    }
+
+    /// Moves where the slag of a new forecast lands. Its zones stay where they are.
+    pub(crate) fn gale_carries_slag(&mut self) {
+        let fall = self.clock.fall;
+        if self.weather_in(fall) != Some(WeatherKind::Gale) {
+            return;
+        }
+        let wind = self.wind(fall);
+        let radius = self.rules.falls.zone_radius;
+        for zone in &mut self.zones {
+            let to = wind.carry(zone.centre, radius, wind.drift);
+            zone.lands_at.x += to.x - zone.centre.x;
+            zone.lands_at.y += to.y - zone.centre.y;
+        }
+    }
+
+    /// Where the one piece that a beacon here gathered lands. The gale carries it like any other.
+    pub(crate) fn lands_from_beacon(&self, at: Point) -> Point {
+        let fall = self.clock.fall;
+        if self.weather_in(fall) != Some(WeatherKind::Gale) {
+            return at;
+        }
+        let wind = self.wind(fall);
+        wind.carry(at, 0, wind.drift)
+    }
+
+    /// Where slag from here would come down if the gale carried it as far as it can, or `None` if
+    /// this fall has no gale. `radius` is the doubt about the place, 0 for a beacon.
+    pub(crate) fn furthest_downwind(&self, from: Point, radius: i32) -> Option<Point> {
+        let fall = self.clock.fall;
+        if self.weather_in(fall) != Some(WeatherKind::Gale) {
+            return None;
+        }
+        let most = self.rules.weather.as_ref()?.gale.most_drift;
+        Some(self.wind(fall).carry(from, radius, most))
+    }
+
+    /// Circles that together hold every place where slag from here may land: their middles, and
+    /// one radius for all of them.
+    pub(crate) fn landing_circles(&self, from: Point, radius: i32) -> (Vec<Point>, i32) {
+        let Some(end) = self.furthest_downwind(from, radius) else {
+            return (vec![from], radius);
+        };
+        let apart = (radius / 8).max(64);
+        let count = from.distance(end) as i32 / apart + 1;
+        let (x, y) = (end.x - from.x, end.y - from.y);
+        let middles = (0..=count).map(|index| Point {
+            x: from.x + x * index / count,
+            y: from.y + y * index / count,
+        });
+        // Fills the notches between two circles, and makes up for rounding.
+        let notch = (apart * apart / (4 * radius.max(1))).min(apart / 2) + 2;
+        (middles.collect(), radius + notch)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn from(x: i32, y: i32, blows_to: Compass, distance: i32) -> (i32, i32) {
+        let wind = Wind { blows_to, drift: 0 };
+        let to = wind.carry(Point { x, y }, 700, distance);
+        (to.x - x, to.y - y)
+    }
+
+    #[test]
+    fn the_wind_carries_as_far_on_a_slant_as_along_an_axis() {
+        assert_eq!(from(4_000, 4_000, Compass::North, 1_000), (0, -1_000));
+        assert_eq!(from(4_000, 4_000, Compass::SouthEast, 1_000), (707, 707));
+        assert_eq!(from(4_000, 4_000, Compass::SouthWest, 1_000), (-707, 707));
+    }
+
+    #[test]
+    fn a_zone_stays_on_the_map_and_in_line_with_the_wind() {
+        let edge = MAP_SIZE - 1 - 700;
+        assert_eq!(from(edge - 100, 4_000, Compass::East, 1_000), (100, 0));
+        assert_eq!(from(800, 4_000, Compass::NorthWest, 1_000), (-100, -100));
+        assert_eq!(from(700, 700, Compass::NorthWest, 1_000), (0, 0));
+    }
+}

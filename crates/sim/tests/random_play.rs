@@ -10,13 +10,13 @@ use slagfall_sim::{
     BeaconEvent, BeaconOrder, BeaconRules, BuildingEvent, BuildingKind, BuildingOrder,
     BuildingRules, ChainEvent, ChainOrder, ChainRules, ColdRules, Command, CrewSight, CrewView,
     DustRules, EnemyRules, Event, EventKind, FetchingEvent, FetchingOrder, FetchingRules,
-    FinishedReason, FogRules, Land, MAP_SIZE, MachineEvent, MachineOrder, MachineRules, Order,
-    Outcome, PeopleRules, Phase, PowerEvent, PowerRules, Price, ProvingReason, Question,
+    FinishedReason, FogRules, GaleRules, Land, MAP_SIZE, MachineEvent, MachineOrder, MachineRules,
+    Order, Outcome, PeopleRules, Phase, PowerEvent, PowerRules, Price, ProvingReason, Question,
     QuestionEvent, QuestionOrder, QuestionRules, RefusedReason, RegionWeather, RoadEvent,
     RoadOrder, RoadRules, Rules, ScoutingEvent, ScoutingRules, Sim, SiteRules, SiteView, Snapshot,
     StageEvent, StageOrder, StageRules, TaskKind, UpgradeEvent, UpgradeOrder, UpgradeRules,
     WallEvent, WallOrder, WallRules, WallView, WaveEvent, WaveRules, WeatherEvent, WeatherKind,
-    WeatherRules,
+    WeatherRules, ZoneView,
 };
 
 const RUNS: u64 = 36;
@@ -454,7 +454,7 @@ fn easier(mut rules: Rules) -> Rules {
         chance_percent: 80,
         regions: RegionWeather {
             flat: vec![WeatherKind::AcidFog, WeatherKind::ColdSnap],
-            canyon: vec![WeatherKind::ColdSnap, WeatherKind::DustStorm],
+            canyon: vec![WeatherKind::DustStorm, WeatherKind::Gale],
             ..RegionWeather::default()
         },
         acid_fog: FogRules {
@@ -468,6 +468,7 @@ fn easier(mut rules: Rules) -> Rules {
         dust_storm: DustRules {
             cooling_percent: 150,
         },
+        gale: GaleRules { most_drift: 1_536 },
     });
     rules
 }
@@ -818,6 +819,8 @@ fn check_sites(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64)
 struct Falling {
     /// The forecast size of each piece, by its zone.
     waiting: BTreeMap<u32, (u32, u32)>,
+    /// Where each may land, apart from what a beacon calls.
+    places: BTreeMap<u32, ZoneView>,
     /// How much heavier the forecast was than what has come down, or `None` once some came down
     /// that was never shown.
     left: Option<i64>,
@@ -893,13 +896,33 @@ fn check_chains(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64
     }
 }
 
+/// How far a place is from the line along which a gale may carry the middle of a zone.
+fn distance_from_strip(zone: &ZoneView, x: i32, y: i32) -> f64 {
+    let (x, y) = (f64::from(x - zone.x), f64::from(y - zone.y));
+    let end = zone.drifts_to.map_or((0.0, 0.0), |end| {
+        (f64::from(end.x - zone.x), f64::from(end.y - zone.y))
+    });
+    let length = end.0 * end.0 + end.1 * end.1;
+    let along = if length == 0.0 {
+        0.0
+    } else {
+        ((x * end.0 + y * end.1) / length).clamp(0.0, 1.0)
+    };
+    (x - along * end.0).hypot(y - along * end.1)
+}
+
 /// Every piece in the forecast comes down once, and together they weigh what was forecast.
 /// A piece that was never shown harms nothing. Its size stays unknown, so then nothing is weighed.
 fn check_fall(falling: &mut Falling, events: &[Event], seed: u64) {
-    let Falling { waiting, left } = falling;
+    let Falling {
+        waiting,
+        places,
+        left,
+    } = falling;
     for event in events {
         match &event.kind {
             EventKind::ZoneForecast(zone) => {
+                places.insert(zone.zone, zone.clone());
                 if zone.size_unknown {
                     waiting.insert(zone.zone, (zone.likely_size, zone.likely_size - 1));
                     *left = None;
@@ -914,13 +937,26 @@ fn check_fall(falling: &mut Falling, events: &[Event], seed: u64) {
             }) => {
                 let (mut likely, mut off_by) = (0, 0);
                 for zone in zones {
+                    places.remove(zone);
                     let (one, by) = waiting.remove(zone).unwrap();
                     (likely, off_by) = (likely + one, off_by + by);
                 }
                 assert!(likely.abs_diff(*size) <= off_by, "seed {seed}: {event:?}");
                 waiting.insert(*zone, (*size, 1));
             }
-            EventKind::SlagLanded { zone, size, .. } | EventKind::ShieldHeld { zone, size, .. } => {
+            EventKind::SlagLanded {
+                zone, size, x, y, ..
+            }
+            | EventKind::ShieldHeld {
+                zone, size, x, y, ..
+            } => {
+                if let Some(place) = places.remove(zone) {
+                    let off = distance_from_strip(&place, *x, *y);
+                    assert!(
+                        off <= f64::from(place.radius) + 2.0,
+                        "seed {seed}: {place:?} {event:?}"
+                    );
+                }
                 let likely = waiting.remove(zone);
                 // The one way in which slag that was never shown is seen as it lands.
                 let hits_an_enemy = events.iter().any(|event| {
@@ -1137,6 +1173,7 @@ fn play(seed: u64, reached: &mut Reached) {
     // Gets the same orders as JSON, is saved and loaded now and then, and must stay the same.
     let mut twin = Sim::new(run_seed, rules.clone(), region).unwrap();
     let mut falling = Falling {
+        places: BTreeMap::new(),
         waiting: BTreeMap::new(),
         left: Some(0),
     };
