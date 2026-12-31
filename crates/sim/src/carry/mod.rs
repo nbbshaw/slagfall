@@ -1,0 +1,360 @@
+//! Carrying: metal counts only once a crew has brought it to the landing pad.
+
+mod messages;
+mod rules;
+
+use serde::{Deserialize, Serialize};
+
+pub use messages::{CarryEvent, LoadView};
+pub use rules::CarryRules;
+
+use crate::crews::Task;
+use crate::point::Point;
+use crate::salvage::Pile;
+use crate::save::ensure;
+use crate::sim::Sim;
+use crate::{EventKind, FinishedReason, Phase, Rules, STEPS_PER_SECOND};
+
+/// Raise this when what a save holds of this feature changes shape.
+pub(crate) const VERSION: u32 = 1;
+
+/// What one crew holds. Rare metal does not cool once it is cut from the slag.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Load {
+    metal: u32,
+    rare_metal: u32,
+}
+
+impl Load {
+    fn total(self) -> u32 {
+        self.metal + self.rare_metal
+    }
+}
+
+/// One load for each crew, or `None` if metal counts as soon as it is gathered.
+pub(crate) fn empty_loads(rules: &Rules) -> Option<Vec<Load>> {
+    let crews = rules.crews.start.len();
+    rules.carry.as_ref().map(|_| vec![Load::default(); crews])
+}
+
+impl Sim {
+    /// The rules, once metal has to be carried. That never stops again during a run.
+    fn carry_rules(&self) -> Option<&CarryRules> {
+        let carry = self.rules.carry.as_ref()?;
+        (self.clock.fall >= carry.from_fall).then_some(carry)
+    }
+
+    /// As a calm begins.
+    pub(crate) fn start_carrying(&mut self) {
+        if self
+            .carry_rules()
+            .is_some_and(|carry| carry.from_fall == self.clock.fall)
+        {
+            self.tell_load(CarryEvent::CarryingStarted);
+        }
+    }
+
+    /// A new crew carries nothing.
+    pub(crate) fn add_load(&mut self) {
+        if let Some(loads) = &mut self.loads {
+            loads.push(Load::default());
+        }
+    }
+
+    fn load_of(&self, index: usize) -> Load {
+        let loads = self.loads.as_ref();
+        loads.map_or(Load::default(), |loads| loads[index])
+    }
+
+    fn take_load(&mut self, index: usize) -> Load {
+        let loads = self.loads.as_mut();
+        loads.map_or(Load::default(), |loads| std::mem::take(&mut loads[index]))
+    }
+
+    /// The most this crew can carry, with the truck it drives.
+    fn most_load(&self, index: usize) -> u32 {
+        match self.carry_rules() {
+            Some(carry) if self.driver_rules(self.crews[index].id).is_some() => carry.truck_load,
+            Some(carry) => carry.load,
+            None => u32::MAX,
+        }
+    }
+
+    /// How much more this crew can pick up.
+    pub(crate) fn room(&self, index: usize) -> u32 {
+        let most = self.most_load(index);
+        most.saturating_sub(self.load_of(index).total())
+    }
+
+    /// A load changes only while a crew stands still, and getting out of a truck starts a new
+    /// walk, so this holds for a whole walk.
+    pub(crate) fn loaded_speed(&self, index: usize) -> i64 {
+        let speed = self.open_speed(index);
+        let Some(carry) = self.carry_rules() else {
+            return speed;
+        };
+        if self.driver_rules(self.crews[index].id).is_some() {
+            return speed;
+        }
+        let slower = (100 - carry.loaded_speed_percent) * self.load_of(index).total() / carry.load;
+        (speed * i64::from(100 - slower) / 100).max(1)
+    }
+
+    /// A full crew sent to a pile unloads first. One already doing that carries on.
+    pub(crate) fn unload_first(&self, index: usize, task: Task, target: Point) -> (Task, Point) {
+        if let Task::Gather { pile } = task {
+            let then = Task::Deliver { then: Some(pile) };
+            if self.room(index) == 0 || self.crews[index].task == then {
+                return (then, self.pad.at);
+            }
+        }
+        (task, target)
+    }
+
+    /// Puts what was gathered in the crew's load, or straight in the stores without this rule.
+    pub(crate) fn pick_up(&mut self, index: usize, metal: u32, rare_metal: u32) {
+        let carries = self.carry_rules().is_some();
+        if carries && let Some(loads) = &mut self.loads {
+            loads[index].metal += metal;
+            loads[index].rare_metal += rare_metal;
+        } else {
+            self.store(metal, rare_metal);
+        }
+    }
+
+    fn store(&mut self, metal: u32, rare_metal: u32) {
+        self.salvage.metal += metal;
+        self.salvage.rare_metal += rare_metal;
+        self.salvage.rare_metal_gathered += rare_metal;
+    }
+
+    /// After gathering, or once the pile is gone: a crew with a full load or nothing left to
+    /// gather takes home what it has.
+    pub(crate) fn stop_or_carry_home(&mut self, index: usize, pile: Option<u32>) {
+        let load = self.load_of(index);
+        if load.total() == 0 || (pile.is_some() && self.room(index) > 0) {
+            if pile.is_none() {
+                self.finish(index, FinishedReason::PileEmpty);
+            }
+            return;
+        }
+        if !self.send_crew(index, Task::Deliver { then: pile }, self.pad.at) {
+            self.finish(index, FinishedReason::NoWayThere);
+            return;
+        }
+        let crew = &self.crews[index];
+        let (crew, Point { x, y }) = (crew.id, crew.at);
+        self.tell_load(CarryEvent::LoadSetOff {
+            crew,
+            x,
+            y,
+            metal: load.metal,
+            rare_metal: load.rare_metal,
+            back_to_pile: pile,
+        });
+    }
+
+    /// How many steps this crew takes from one place to another with what it carries now.
+    /// `None` if there is no way.
+    fn steps_to_walk(&self, index: usize, from: Point, to: Point) -> Option<u32> {
+        let route = self.route(self.crews[index].id, from, to)?;
+        let starts = std::iter::once(from).chain(route.iter().map(|line| line.end));
+        let length: i64 = starts.zip(&route).map(|(at, line)| line.cost(at)).sum();
+        let speed = self.loaded_speed(index);
+        let steps = (length * i64::from(STEPS_PER_SECOND) + speed - 1) / speed;
+        Some(u32::try_from(steps).unwrap_or(u32::MAX))
+    }
+
+    /// Whether a crew at the pad can walk to a pile, work there for a second and be back before
+    /// something is lost by being away. Crews never set out by themselves during a fall.
+    fn has_time_for(&self, index: usize, pile: Point) -> bool {
+        if self.clock.phase == Phase::Fall {
+            return false;
+        }
+        if !self.must_be_home() {
+            return true;
+        }
+        let left = self.clock.phase_ends - self.clock.step;
+        let there = self.steps_to_walk(index, self.pad.at, pile);
+        there.is_some_and(|there| 2 * (there + STEPS_PER_SECOND) <= left)
+    }
+
+    /// Whether something is lost by not being on the pad when this phase ends: a crew in a
+    /// warning, and a load in the last salvage.
+    fn must_be_home(&self) -> bool {
+        match self.clock.phase {
+            Phase::Warning => true,
+            Phase::Salvage => self.clock.fall == self.last_fall(),
+            Phase::Calm | Phase::Fall => false,
+        }
+    }
+
+    /// Any crew that stops on the pad unloads there, whatever it was sent for. One that has
+    /// more to fetch goes back, or takes shelter if there is no time for that.
+    pub(crate) fn unload(&mut self, index: usize, task: Task) {
+        let (crew, at) = (self.crews[index].id, self.crews[index].at);
+        if self.load_of(index).total() == 0 || !self.pad.at.within(self.rules.pad.radius, at) {
+            return;
+        }
+        let load = self.take_load(index);
+        self.store(load.metal, load.rare_metal);
+        let more = match task {
+            Task::Deliver { then: Some(pile) } => {
+                let mut piles = self.salvage.piles.iter();
+                piles.find(|other| other.id == pile)
+            }
+            _ => None,
+        };
+        let more = more.map(|pile| (pile.id, pile.at));
+        let back_to = more.filter(|&(_, at)| self.has_time_for(index, at));
+        self.tell_load(CarryEvent::LoadDelivered {
+            crew,
+            x: at.x,
+            y: at.y,
+            metal: load.metal,
+            rare_metal: load.rare_metal,
+            back_to_pile: back_to.map(|(pile, _)| pile),
+        });
+        if let Some((pile, at)) = back_to {
+            if !self.send_crew(index, Task::Gather { pile }, at) {
+                self.finish(index, FinishedReason::NoWayThere);
+            }
+        } else if more.is_some() {
+            self.send_crew(index, Task::Shelter, self.pad.at);
+            self.arrivals();
+        } else if matches!(task, Task::Deliver { .. }) {
+            self.finish(index, FinishedReason::PileEmpty);
+        }
+    }
+
+    /// Leaves the whole load on the ground. It is not lost, and does not cool. A crew that was
+    /// taking it home has nothing left to do.
+    pub(crate) fn drop_load(&mut self, index: usize) {
+        let load = self.take_load(index);
+        self.leave_on_ground(index, load);
+    }
+
+    /// For a crew that has just left its truck: it keeps what it can carry on foot, and rare
+    /// metal before the rest.
+    pub(crate) fn drop_what_is_too_much(&mut self, index: usize) {
+        let most = self.most_load(index);
+        let Some(loads) = &mut self.loads else {
+            return;
+        };
+        let load = &mut loads[index];
+        let rare_metal = load.rare_metal.min(most);
+        let metal = load.metal.min(most - rare_metal);
+        let rest = Load {
+            metal: load.metal - metal,
+            rare_metal: load.rare_metal - rare_metal,
+        };
+        *load = Load { metal, rare_metal };
+        self.leave_on_ground(index, rest);
+    }
+
+    fn leave_on_ground(&mut self, index: usize, load: Load) {
+        if load.total() == 0 {
+            return;
+        }
+        let (crew, at) = (self.crews[index].id, self.crews[index].at);
+        let pile = self.salvage.add_pile(Pile {
+            id: 0,
+            at,
+            size: 0,
+            metal: load.metal,
+            rare_metal: load.rare_metal,
+            landed_on_step: self.clock.step,
+        });
+        self.tell_load(CarryEvent::LoadDropped {
+            crew,
+            pile,
+            x: at.x,
+            y: at.y,
+            metal: load.metal,
+            rare_metal: load.rare_metal,
+        });
+    }
+
+    /// What is still on the way when the run ends does not count. The crews keep it, because
+    /// nothing changes after the end, and how fast they were tells where on their way they are.
+    pub(crate) fn lose_loads(&mut self) {
+        for index in 0..self.crews.len() {
+            let load = self.load_of(index);
+            let crew = &self.crews[index];
+            let (crew, Point { x, y }) = (crew.id, crew.at);
+            if load.total() > 0 {
+                self.tell_load(CarryEvent::LoadTooLate {
+                    crew,
+                    x,
+                    y,
+                    metal: load.metal,
+                    rare_metal: load.rare_metal,
+                });
+            }
+        }
+    }
+
+    fn tell_load(&mut self, event: CarryEvent) {
+        self.say(EventKind::Carry(event));
+    }
+
+    pub(crate) fn load_view(&self, index: usize) -> Option<LoadView> {
+        self.carry_rules()?;
+        let load = self.load_of(index);
+        Some(LoadView {
+            metal: load.metal,
+            rare_metal: load.rare_metal,
+            most: self.most_load(index),
+            leave_by_step: self.leave_by(index),
+        })
+    }
+
+    /// The last step on which this crew, with what it carries now, can set off and be on the
+    /// pad in time. In a warning that is before the fall, and in the last salvage before the
+    /// run ends. Nothing is lost at the end of any other phase, so there it is `None`.
+    fn leave_by(&self, index: usize) -> Option<u32> {
+        let crew = &self.crews[index];
+        if !self.must_be_home()
+            || crew.health == 0
+            || crew.is_sheltered()
+            || self.clock.outcome.is_some()
+        {
+            return None;
+        }
+        let walk = self.steps_to_walk(index, crew.at, self.pad.at)?;
+        Some(self.clock.phase_ends.saturating_sub(walk))
+    }
+
+    /// Whether this crew has something to bring home.
+    pub(crate) fn can_be_delivering(&self, index: usize) -> bool {
+        self.load_of(index) != Load::default()
+    }
+
+    /// The most that can lie in a pile that a crew dropped.
+    pub(crate) fn largest_dropped_load(&self) -> u32 {
+        self.rules
+            .carry
+            .as_ref()
+            .map_or(0, |carry| carry.truck_load)
+    }
+
+    pub(crate) fn check_saved_loads(&self) -> Result<(), String> {
+        ensure(
+            self.rules.carry.is_some() == self.loads.is_some(),
+            "carrying is both on and off",
+        )?;
+        let Some(loads) = &self.loads else {
+            return Ok(());
+        };
+        ensure(loads.len() == self.crews.len(), "the number of loads")?;
+        for (index, load) in loads.iter().enumerate() {
+            let most = self.most_load(index);
+            // Before metal has to be carried, `most` has no limit, and the sum may not fit.
+            let may_hold = self.carry_rules().is_some() && self.crews[index].health > 0;
+            let fits = || load.metal <= most && load.rare_metal <= most && load.total() <= most;
+            ensure(*load == Load::default() || (may_hold && fits()), "a load")?;
+        }
+        Ok(())
+    }
+}

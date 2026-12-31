@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::beacon::{BeaconEvent, BeaconOrder, BeaconView};
 use crate::blueprints::BlueprintOrder;
 use crate::buildings::{BuildingEvent, BuildingOrder, BuildingsView};
+use crate::carry::{CarryEvent, LoadView};
 use crate::chains::{ChainEvent, ChainOrder, ChainsView};
 use crate::charges::{ChargeEvent, ChargeOrder, ChargesView};
 use crate::falls::{FallNews, ShapeEvent};
@@ -323,6 +324,8 @@ pub enum EventKind {
     #[serde(untagged)]
     Shape(ShapeEvent),
     #[serde(untagged)]
+    Carry(CarryEvent),
+    #[serde(untagged)]
     Hiring(HiringEvent),
 }
 
@@ -491,6 +494,7 @@ pub enum TaskKind {
     RepairTruck,
     FetchCharge,
     BuildMemorial,
+    Deliver,
 }
 
 /// How long this calm is, and why.
@@ -649,6 +653,9 @@ pub struct CrewView {
     /// The next fall could kill somebody in the crew. `None` while loss is off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub in_danger: Option<bool>,
+    /// `None` while carrying is off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub load: Option<LoadView>,
     /// Only for a crew that was hired.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub food: Option<Food>,

@@ -40,6 +40,8 @@ pub struct Guide {
     pub memorial: String,
     /// The same for waves, once an enemy is on its way.
     pub waves: String,
+    /// What a crew of the snapshot carries, which it has only while carrying is on.
+    pub load: String,
     /// The part of the snapshot that is there only while hiring is on.
     pub hiring: String,
 }
@@ -177,8 +179,17 @@ pub fn guide() -> Guide {
                 {
                     guide.charges = to_text(&charges);
                 }
+                let crews = sim.snapshot().crews;
+                let mut loads = crews.iter().filter_map(|crew| crew.load.as_ref());
+                if guide.load.is_empty()
+                    && let Some(load) =
+                        loads.find(|load| load.metal > 0 && load.leave_by_step.is_some())
+                {
+                    guide.load = to_text(load);
+                }
             })
             .unwrap();
     }
+    assert!(!guide.load.is_empty(), "no recording shows a load");
     guide
 }

@@ -1,4 +1,4 @@
-use slagfall_sim::{Food, HiringEvent, HiringOrder, HiringRules};
+use slagfall_sim::{CarryRules, Food, HiringEvent, HiringOrder, HiringRules, Land, TaskKind};
 
 use super::*;
 
@@ -377,4 +377,52 @@ fn a_hungry_crew_needs_twice_as_long_at_a_machine_site() {
             "the time that is really left"
         );
     }
+}
+
+#[test]
+fn a_hired_crew_that_goes_to_rest_brings_its_load_home() {
+    let carrying = |rules: &mut Rules| {
+        // Room for a whole pile, so nobody walks twice.
+        rules.carry = Some(CarryRules {
+            from_fall: 2,
+            load: 1_000,
+            loaded_speed_percent: 100,
+            truck_load: 1_000,
+        });
+    };
+    let mut sim = hiring_with(|_| {}, carrying);
+    keep_fed(&mut sim, false);
+    hire(&mut sim);
+    let metal_of_hired = |sim: &Sim| sim.snapshot().crews[3].load.as_ref().map(|load| load.metal);
+    next_calm(&mut sim);
+    assert_eq!(metal_of_hired(&sim), Some(0));
+
+    // Hungry in this calm, and resting from the next. It has picked something up by then.
+    assert_eq!(sim.snapshot().crews[3].food, Some(Food::Hungry));
+    let calm = sim.snapshot().fall;
+    while metal_of_hired(&sim) == Some(0) {
+        assert_eq!(sim.snapshot().fall, calm);
+        if sim.snapshot().crews[3].task == TaskKind::Idle {
+            let pile = sim.snapshot().piles[0].id;
+            give(&mut sim, Order::Gather { crew: 4, pile });
+        }
+        sim.advance();
+    }
+    let save = sim.save("test", Land::Flat);
+    assert_eq!(Sim::load(&save).unwrap().0, sim);
+    // It stays out there with its load until it has to rest. Then it takes the load along.
+    let far = sim.snapshot().pad.x + 2_000;
+    let y = sim.snapshot().pad.y;
+    give(&mut sim, move_crew(4, far, y));
+    let left = CYCLE - sim.step() % CYCLE;
+    run(&mut sim, left - 1);
+    let load = metal_of_hired(&sim).unwrap();
+    let before = sim.snapshot().metal;
+    assert!(load > 0);
+    run(&mut sim, 200);
+    let now = sim.snapshot();
+    assert_eq!(now.crews[3].food, Some(Food::Resting));
+    assert_eq!(now.crews[3].task, TaskKind::Shelter);
+    assert_eq!(metal_of_hired(&sim), Some(0));
+    assert_eq!(now.metal, before + load);
 }

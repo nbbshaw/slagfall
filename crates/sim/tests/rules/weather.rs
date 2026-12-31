@@ -1,7 +1,9 @@
+use super::carry::{carried, with_carrying};
 use super::people::with_people;
 use super::trucks::{build, take, with_trucks};
 use super::*;
 use slagfall_planet::{Planet, PlanetSize, RegionKind};
+use slagfall_sim::CarryEvent;
 use slagfall_sim::{
     BeaconEvent, BeaconOrder, ColdRules, Compass, DustRules, FogRules, GaleRules, Land, PileView,
     RegionWeather, ScoutingEvent, WeatherEffect, WeatherEvent, WeatherKind, WeatherRules,
@@ -575,6 +577,32 @@ fn a_hot_cutter_counts_on_top_of_a_cold_snap() {
 }
 
 #[test]
+fn cracked_slag_never_fills_a_crew_past_what_it_can_carry() {
+    let mut rules = with_carrying(rules_with_cold());
+    // Not a multiple of the three a second that a crew cuts from cracked slag.
+    rules.carry.as_mut().unwrap().load = 10;
+    rules.salvage.metal_per_size = 1_000;
+    let mut sim = sim_with(1, rules);
+    let pile = slag_of(&mut sim, 3)[0].1.id;
+    give(&mut sim, Order::Gather { crew: 1, pile });
+    let set_off = loop {
+        let events = sim.advance();
+        let loads = carried(&events);
+        if let Some((
+            _,
+            CarryEvent::LoadSetOff {
+                metal, rare_metal, ..
+            },
+        )) = loads.first()
+        {
+            break metal + rare_metal;
+        }
+        assert!(sim.step() < 5 * CYCLE, "no crew ever set off");
+    };
+    assert_eq!(set_off, 10);
+}
+
+#[test]
 fn a_run_can_be_saved_with_cracked_slag() {
     let mut rules = rules_with_cold();
     rules.salvage.metal_per_size = 1;
@@ -791,6 +819,32 @@ fn a_driver_that_fog_brings_down_leaves_the_truck() {
     assert_eq!((now.crews[0].health, truck.driver), (0, None));
     assert_eq!((truck.x, truck.y), (now.crews[0].x, now.crews[0].y));
     assert_eq!(truck.health, truck.max_health);
+}
+
+#[test]
+fn a_crew_that_fog_brings_down_drops_its_load() {
+    let mut rules = with_carrying(rules_with_fog());
+    let carry = rules.carry.as_mut().unwrap();
+    (carry.load, carry.truck_load) = (1_000, 1_000);
+    rules.salvage.old_pile_metal = 1_000;
+    let mut sim = sim_as_fog_begins(rules);
+    let pile = sim.snapshot().piles[0].id;
+    give(&mut sim, Order::Gather { crew: 1, pile });
+    let mut held = 0;
+    let (step, dropped) = loop {
+        let events = sim.advance();
+        let loads = carried(&events);
+        if let Some((step, CarryEvent::LoadDropped { crew: 1, metal, .. })) = loads.last() {
+            break (*step, *metal);
+        }
+        held = sim.snapshot().crews[0].load.as_ref().unwrap().metal;
+        assert!(sim.step() < 3 * CYCLE, "the fog never brought it down");
+    };
+    assert!(held > 0);
+    assert!(dropped.abs_diff(held) <= 1, "{dropped} of {held}");
+    let now = sim.snapshot();
+    assert_eq!((now.step, now.crews[0].health), (step, 0));
+    assert_eq!(now.crews[0].load.as_ref().unwrap().metal, 0);
 }
 
 /// A dust storm in falls 3 and 6. No shields, so that all slag lands.

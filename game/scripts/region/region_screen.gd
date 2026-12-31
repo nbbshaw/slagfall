@@ -122,10 +122,12 @@ func add_feature(feature: RegionFeature) -> void:
 	_features.add_child(feature)
 	for button in feature.buttons():
 		_hud.orders.add_button(button)
-	if feature.top_panel() != null:
-		_hud.add_top_panel(feature.top_panel())
-	if feature.order_panel() != null:
-		_hud.orders.add_panel(feature.order_panel())
+	var top := feature.top_panel()
+	if top != null:
+		_hud.add_top_panel(top)
+	var order := feature.order_panel()
+	if order != null:
+		_hud.orders.add_panel(order)
 
 
 ## Stops the run and every control while something lies on top, such as the settings.
@@ -348,7 +350,7 @@ func _on_event(event: Dictionary) -> void:
 			if event.kind != "ordinary":
 				_hud.notice.show_notice(FallForecast.words(_sim.snapshot()))
 		"slag_landed":
-			if event.size >= FallForecast.HUGE and _sim.snapshot().get("next_fall", {}).get("kind") == "shower":
+			if event.size >= FallForecast.HUGE and FallForecast.huge_one_is_down(_sim.snapshot()):
 				_hud.notice.show_notice(tr("screen.forecast.hidden_is_down"))
 		"phase_started":
 			_on_phase_started(event)

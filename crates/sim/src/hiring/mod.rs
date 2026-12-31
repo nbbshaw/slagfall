@@ -136,6 +136,7 @@ impl Sim {
         self.crews.push(crew);
         self.add_people(id);
         self.add_pack();
+        self.add_load();
         let Point { x, y } = self.pad.at;
         self.tell_hiring(HiringEvent::CrewHired {
             crew: id,
