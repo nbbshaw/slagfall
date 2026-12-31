@@ -28,8 +28,9 @@ func test_a_wave_is_announced() -> void:
 	_check("Last stand, this fall: 9" in _text("WavesWords"), "the last stand has its name")
 	_event({"type": "wave_forecast", "fall": 2, "timing": "through_the_fall", "kind": "marcher", "count": 6, "x": 128, "y": 8192})
 	_check("Next fall: 6 machines" in _text("Notice"), "a message says it once")
+	screen.get_node("Hud").notice.show_notice("You called it")
 	_event({"type": "wave_forecast", "fall": 1, "last_stand": true, "timing": "through_the_fall", "kind": "marcher", "count": 8, "x": 128, "y": 8192})
-	_check("Last stand, this fall: 8" in _text("Notice"), "a last stand that was called comes with this fall: " + _text("Notice"))
+	_check(_text("Notice") == "You called it", "but not in place of the answer to a call: " + _text("Notice"))
 
 
 func test_enemies_are_drawn() -> void:

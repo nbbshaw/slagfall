@@ -127,9 +127,10 @@ func show_event(event: Dictionary) -> void:
 				_report = _report.slice(_told_lines)
 				_told_lines = 0
 		"wave_forecast":
-			if event.step != _started_at:
-				# Calling the last stand brings one to the fall that comes next.
-				notice_wanted.emit(WaveWords.coming(event, event.fall == _snapshot.get("fall")))
+			# Only a last stand that has just been called brings one to this very fall. The answer to
+			# the call matters more, and the panel tells of the wave.
+			if event.step != _started_at and event.fall != _snapshot.get("fall"):
+				notice_wanted.emit(WaveWords.coming(event, false))
 		"wave_started":
 			_told_of_pad = false
 			# As the warning begins, the message about slag matters more. The panel tells of the wave.

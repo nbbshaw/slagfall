@@ -19,6 +19,10 @@ func test_each_stage_says_its_goal() -> void:
 	sim.state.last_fall = 12
 	_show(sim)
 	_check("fall 12" in _words() and "lost" in _words(), "late in the run it says what will happen")
+	sim.state.outcome = "not_secured"
+	_show(sim)
+	_check("lost" not in _words(), "but not once the run is over")
+	sim.state.outcome = null
 	sim.state.fall = 4
 	sim.state.stages.stage = "clear"
 	_show(sim)
