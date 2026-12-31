@@ -118,3 +118,9 @@ func new_button(called: String, text: String) -> Button:
 	button.focus_mode = Control.FOCUS_ACCESSIBILITY
 	button.hide()
 	return button
+
+
+## Whether a key press is for the map: not a repeat, not a shortcut, and with this in sight.
+func is_order_key(event: InputEvent, button: Button) -> bool:
+	return (button.is_visible_in_tree() and event.is_pressed() and not event.is_echo()
+			and not event.ctrl_pressed and not event.meta_pressed and not event.alt_pressed)

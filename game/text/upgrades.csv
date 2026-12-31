@@ -1,0 +1,30 @@
+keys,?plural,en,_notes
+upgrades.upgrade,,Upgrade,Button. Shows what can be fitted to the chosen crew or shield.
+upgrades.part.tuned_dome,,Tuned dome,The name of an upgrade for a shield.
+upgrades.part.wide_dome,,Wide dome,The name of an upgrade for a shield.
+upgrades.part.braced_dome,,Braced dome,The name of an upgrade for a shield.
+upgrades.part.padded_suit,,Padded suit,The name of an upgrade for a crew.
+upgrades.part.runner_frame,,Runner frame,The name of an upgrade for a crew. A frame worn on the legs.
+upgrades.part.plated_suit,,Plated suit,The name of an upgrade for a crew.
+upgrades.part.hot_cutter,,Hot cutter,The name of an upgrade for a crew. A tool for cutting slag that is still hot.
+upgrades.fit,,"Fit it\n{metal} metal",Button. Pays for the upgrade.
+upgrades.fit_with_rare,,"Fit it\n{metal} + {rare} rare",Button. Pays for the upgrade. The price is in metal and rare metal.
+upgrades.wider,,{percent}% wider.,What an upgrade changes about a shield. Keep it short.
+upgrades.narrower,,{percent}% narrower.,What an upgrade changes about a shield. Keep it short.
+upgrades.faster,,Walks {percent}% faster.,What an upgrade changes about a crew. Keep it short.
+upgrades.slower,,Walks {percent}% slower.,What an upgrade changes about a crew. Keep it short.
+upgrades.cuts_faster,,Cuts hot slag {percent}% faster.,What an upgrade changes about a crew. Keep it short.
+upgrades.cuts_slower,,Cuts hot slag {percent}% slower.,What an upgrade changes about a crew. Keep it short.
+upgrades.tougher.shield,,Direct hits cost {percent}% less health.,What an upgrade changes about a shield. A direct hit is slag that comes down on it.
+upgrades.weaker.shield,,Direct hits cost {percent}% more health.,What an upgrade changes about a shield. A direct hit is slag that comes down on it.
+upgrades.tougher.crew,,Slag hurts them {percent}% less.,What an upgrade changes about a crew.
+upgrades.weaker.crew,,Slag hurts them {percent}% more.,What an upgrade changes about a crew.
+upgrades.sets_up_again,,Off while it sets up again.,"Shown before paying for an upgrade. The shield protects nothing meanwhile. Keep it short."
+upgrades.only_in_calm,,Upgrades can only be fitted in a calm.,Shown before paying for an upgrade.
+upgrades.fitted.crew,,{part} is fitted.,A message. {part} is the name of the upgrade.
+upgrades.fitted.shield,,{part} is fitted. The shield is setting up again.,A message. {part} is the name of the upgrade.
+upgrades.has,,Upgrade: {part}.,In the list of the map. Said of a crew or a shield.
+screen.refused.no_such_upgrade,,There is no such upgrade.,Why an order was refused.
+screen.refused.already_fitted,,That is fitted already.,Why an order was refused.
+screen.refused.needs_first_step,,Another upgrade has to come first.,Why an order was refused.
+screen.refused.not_at_pad,,The crew must be at the pad for this.,"Why an upgrade cannot be fitted, also shown before paying."
