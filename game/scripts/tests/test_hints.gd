@@ -225,6 +225,47 @@ func test_moving_a_shield() -> void:
 	Lessons.forget_all()
 
 
+func test_beacon() -> void:
+	Lessons.forget_all()
+	_begin_run(true)
+	_fake.state.merge({"phase": "warning", "fall": 3, "metal": 60}, true)
+	_look()
+	await tree.process_frame
+	_advance(5.1)
+	await tree.process_frame
+	_check(_words() == "", "nothing while the beacon is off")
+	var beacon := {"metal_cost": 40, "reach": 1500, "hold": 5, "standing": null}
+	_fake.state["beacon"] = beacon
+	for state: Array in [[2, "warning", 60, false], [3, "calm", 60, false], [3, "warning", 39, false], [3, "warning", 40, true]]:
+		_fake.state.merge({"fall": state[0], "phase": state[1], "metal": state[2]}, true)
+		_look()
+		await tree.process_frame
+		_check(_glows("Beacon") == state[3], "the button in fall %d, %s, with %d metal" % state.slice(0, 3))
+	_check(_words() == "", "words wait")
+	_advance(5.1)
+	await tree.process_frame
+	_check(_words() == "Press Beacon, then choose a place.", "and come: " + _words())
+	_check(not _hints._mark.visible, "no place is pointed out")
+	orders.toggle_crew(1)
+	await tree.process_frame
+	_check(_glows("Beacon"), "also with a crew chosen")
+	(_control("Beacon") as Button).pressed.emit()
+	await tree.process_frame
+	_check(orders.choice == Orders.Choice.PLACE and _words() == "" and not _glows("Beacon"),
+			"the beacon's own panel takes over")
+	orders.clear()
+	await tree.process_frame
+	_check(_glows("Beacon"), "it comes back for a player who stops")
+	_fake.state["beacon"] = beacon.merged({"standing": {"x": 9000, "y": 9000, "takes": [], "size": 0,
+			"blast_radius": 0, "largest_size": 0, "largest_blast_radius": 0, "would_hurt_pad": false}}, true)
+	_look()
+	await tree.process_frame
+	_check(not _glows("Beacon"), "not while one stands")
+	_say_event("beacon_placed", {"x": 9000, "y": 9000, "metal_paid": 40})
+	_check(Lessons.knows("beacon"), "one is enough")
+	Lessons.forget_all()
+
+
 func test_buttons_glow() -> void:
 	_begin_run(true)
 	_look()
@@ -423,6 +464,7 @@ func test_words_fit_a_short_warning() -> void:
 	var move_ends := warning - HintRules.setup_seconds() - HintRules.TIME_TO_MOVE
 	_check(move_ends - HintRules.PATIENCE[Lessons.MOVE_SHIELD] >= 5.0, "time to read how to move a shield")
 	_check(warning - HintRules.PATIENCE[Lessons.SHELTER] >= 25.0, "time to walk home")
+	_check(warning - HintRules.PATIENCE[Lessons.BEACON] >= 20.0, "time to place a beacon")
 
 
 func _open_region() -> void:

@@ -71,8 +71,21 @@ func fit() -> void:
 	# Lets a finger that starts on a button scroll too.
 	for button: Button in _held.find_children("*", "Button", true, false):
 		button.mouse_filter = MOUSE_FILTER_PASS if scrolls else MOUSE_FILTER_STOP
+	# And one that starts on a panel. Panels that ignore touches keep doing so.
+	for part in _held.get_children():
+		if part is PanelContainer and part.mouse_filter != MOUSE_FILTER_IGNORE:
+			part.mouse_filter = MOUSE_FILTER_PASS if scrolls else MOUSE_FILTER_STOP
 
 
 func _place_bar() -> void:
 	_bar.size = Vector2(_bar.get_combined_minimum_size().x, size.y)
 	_bar.global_position = get_global_rect().position + Vector2(size.x + (SafeArea.GAP - _bar.size.x) / 2, 0)
+
+
+## Touches beside the panels reach the map, also while this scrolls.
+func _has_point(point: Vector2) -> bool:
+	if not Rect2(Vector2.ZERO, size).has_point(point):
+		return false
+	var at := global_position + point
+	return _held.get_children().any(func(part: Node) -> bool:
+		return part is Control and part.visible and part.get_global_rect().has_point(at))
