@@ -61,7 +61,13 @@ func test_it_says_so_while_paused() -> void:
 	_check(_control("PowerPanel").is_visible_in_tree(), "the panel stays while power is short")
 	_check("for 2 of 3 shields" in _text("PowerText") and "2× damage" in _text("PowerText"),
 			"it says how much is missing and what that does: " + _text("PowerText"))
-	_check(view._shields[1].label.text == "90/100\nLow power", "so does each shield: " + view._shields[1].label.text)
+	_check(view._shields[1].label.text == "90/100", "the map stays free: " + view._shields[1].label.text)
+	orders.pick({"kind": "shield", "id": 1, "x": sim.state.shields[0].x, "y": sim.state.shields[0].y})
+	_check(view._shields[1].label.text == "90/100\nLow power", "a chosen shield says it at once: " + view._shields[1].label.text)
+	_show(sim, 3)
+	_check(view._shields[1].label.text == "90/100\nLow power", "and goes on saying it")
+	orders.clear()
+	_check(view._shields[1].label.text == "90/100", "until the choice ends")
 	var list := MapTargets.new().list(sim.snapshot(), 20)
 	var shield: String = list.filter(func(entry: Dictionary) -> bool: return entry.kind == "shield")[0].text
 	_check("is working" in shield and tr("power.map.short") in shield and "2× damage" in shield, "and its row in the list: " + shield)
