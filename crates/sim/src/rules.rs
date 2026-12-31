@@ -16,6 +16,7 @@ use crate::clock::PhaseRules;
 use crate::crews::CrewRules;
 use crate::falls::FallRules;
 use crate::fetching::FetchingRules;
+use crate::loss::LossRules;
 use crate::machines::MachineRules;
 use crate::pad::PadRules;
 use crate::people::PeopleRules;
@@ -66,6 +67,9 @@ pub struct Rules {
     pub roads: Option<RoadRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settled: Option<SettledRules>,
+    /// Needs people and buildings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loss: Option<LossRules>,
 }
 
 /// Large enough for any sensible rule. With the tighter limits below, no sum can overflow:
@@ -74,7 +78,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 19] = [
+    pub const FILES: [&str; 20] = [
         "phases",
         "falls",
         "pad",
@@ -94,6 +98,7 @@ impl Rules {
         "power",
         "roads",
         "settled",
+        "loss",
     ];
 
     /// Puts the rules together from the content files. `read` gives the text of the file with
@@ -120,6 +125,7 @@ impl Rules {
             power: from_file("power", &read)?,
             roads: from_file("roads", &read)?,
             settled: from_file("settled", &read)?,
+            loss: from_file("loss", &read)?,
         };
         rules.check()?;
         Ok(rules)
@@ -178,6 +184,7 @@ impl Rules {
                 "settled",
                 self.settled.as_ref().map_or(Ok(()), SettledRules::check),
             ),
+            ("loss", self.check_loss()),
         ] {
             result.map_err(|why| format!("{name}.json: {why}"))?;
         }
@@ -208,6 +215,21 @@ impl Rules {
         let works = self.chains.iter().flat_map(|all| &all.kinds);
         let kinds = plain.chain(works.map(|kind| &kind.building));
         Some(kinds.map(|kind| kind.name.as_str()).collect())
+    }
+
+    fn check_loss(&self) -> Result<(), String> {
+        let Some(loss) = &self.loss else {
+            return Ok(());
+        };
+        if self.people.is_none() {
+            return Err("people.json must be on too".to_owned());
+        }
+        if self.buildings.is_none() {
+            return Err(
+                "buildings.json must be on too, for the ground a memorial needs".to_owned(),
+            );
+        }
+        loss.check()
     }
 }
 

@@ -5,8 +5,8 @@ pub mod report;
 
 use slagfall_planet::Region;
 use slagfall_sim::{
-    Command, Cover, CrewView, Event, EventKind, FetchingOrder, Order, Outcome, Phase, PileView,
-    Rules, ShieldView, Sim, Snapshot, TaskKind, WeatherEffect, ZoneView,
+    Command, Cover, CrewView, Event, EventKind, FetchingOrder, LossEvent, Order, Outcome, Phase,
+    PileView, Rules, ShieldView, Sim, Snapshot, TaskKind, WeatherEffect, ZoneView,
 };
 
 /// When a player sends crews to the shelter. Sizes are the smallest forecast size that counts.
@@ -164,6 +164,7 @@ pub struct Run {
     pub built: u32,
     pub moved: u32,
     pub fetched: u32,
+    pub deaths: u32,
     /// The most seconds in a row in which no order could have changed anything: every crew was
     /// down, none could be treated, no shield worked and there was no metal for another.
     pub longest_wait: u32,
@@ -208,6 +209,7 @@ pub fn play(plan: Plan, seed: u64, rules: &Rules, region: Region) -> Run {
         built: 0,
         moved: 0,
         fetched: 0,
+        deaths: 0,
         longest_wait: 0,
         stuck: false,
     };
@@ -313,6 +315,7 @@ fn count(event: &Event, run: &mut Run) {
             run.crew_hits.add(cover);
         }
         EventKind::ShieldFailed { .. } => harm.any = true,
+        EventKind::Loss(LossEvent::PersonDied { .. }) => run.deaths += 1,
         _ => {}
     }
 }

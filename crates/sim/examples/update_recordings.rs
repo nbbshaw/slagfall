@@ -51,6 +51,7 @@ fn main() {
             None if line.starts_with("{\"seed\":") => &guide.snapshot,
             None if line.starts_with("{\"kinds\":") => &guide.buildings,
             None if line.starts_with("{\"id\":") && line.contains("half_turned") => &guide.site,
+            None if line.starts_with("{\"id\":") && line.contains("\"built\":") => &guide.memorial,
             None if line.starts_with("{\"id\":") => &guide.person,
             None if line.starts_with("{\"metal_cost\":") => &guide.beacon,
             None if line.starts_with("{\"deposits\":") => &guide.chains,

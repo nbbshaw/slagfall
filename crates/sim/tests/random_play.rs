@@ -9,15 +9,15 @@ use shipped::{content, shipped_rules};
 use slagfall_sim::{
     BeaconEvent, BeaconOrder, BeaconRules, BuildingEvent, BuildingKind, BuildingOrder,
     BuildingRules, ChainEvent, ChainOrder, ChainRules, ColdRules, Command, CrewSight, CrewView,
-    Event, EventKind, FetchingEvent, FetchingOrder, FetchingRules, FogRules, Land, MAP_SIZE,
-    MachineEvent, MachineOrder, MachineRules, Order, Outcome, PeopleRules, Phase, PowerEvent,
-    PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder, QuestionRules,
-    RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, Rules, ScoutingEvent,
-    ScoutingRules, Sim, SiteRules, SiteView, Snapshot, StageEvent, StageOrder, StageRules,
-    TaskKind, WeatherEvent, WeatherKind, WeatherRules,
+    Event, EventKind, FetchingEvent, FetchingOrder, FetchingRules, FogRules, Land, LossEvent,
+    LossOrder, LossRules, MAP_SIZE, MachineEvent, MachineOrder, MachineRules, Order, Outcome,
+    PeopleRules, Phase, PowerEvent, PowerRules, Price, ProvingReason, Question, QuestionEvent,
+    QuestionOrder, QuestionRules, RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules,
+    Rules, ScoutingEvent, ScoutingRules, Sim, SiteRules, SiteView, Snapshot, StageEvent,
+    StageOrder, StageRules, TaskKind, WeatherEvent, WeatherKind, WeatherRules,
 };
 
-const RUNS: u64 = 36;
+const RUNS: u64 = 40;
 /// More runs, with machine sites. They are apart so that they change nothing in the others.
 const RUNS_WITH_SITES: u64 = 8;
 
@@ -98,6 +98,8 @@ impl Random {
             .iter()
             .filter(|crew| crew.health == 0)
             .map(|crew| crew.id));
+        let memorials = now.memorials.iter().flatten();
+        let memorial = self.id(memorials.map(|memorial| memorial.id));
         let (x, y) = self.place(now);
         let building = {
             let placed = now.buildings.iter().flat_map(|all| &all.placed);
@@ -119,7 +121,7 @@ impl Random {
         let belts: Vec<u32> = belts.map(|belt| belt.id).collect();
         // A question is open only for a moment, so it is answered more often then.
         let asked = now.questions.as_ref().is_some_and(|all| all.open.is_some());
-        let order = match self.between(0, 12) {
+        let order = match self.between(0, 14) {
             _ if self.one_in(50) => Order::SetShelterAlone { on: self.one_in(2) },
             _ if now.sites.is_some() && self.one_in(3) => {
                 let site = self.id(now.sites.iter().flatten().map(|site| site.id));
@@ -199,6 +201,8 @@ impl Random {
             7 | 8 => Order::Fetching(FetchingOrder::FetchCrew { crew, other }),
             // Seldom, so that some runs wait until the fall is called for them.
             9 if self.one_in(8) => Order::Stages(StageOrder::CallProvingFall),
+            10 => Order::Loss(LossOrder::PlaceMemorial { memorial, x, y }),
+            11 => Order::Loss(LossOrder::BuildMemorial { crew, memorial }),
             _ => Order::Gather { crew, pile },
         };
         let late = u32::from(self.one_in(40));
@@ -267,6 +271,9 @@ fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32
             EventKind::CrewRecovered {
                 rare_metal_paid, ..
             } => rare -= rare_metal_paid,
+            EventKind::Loss(LossEvent::MemorialPlaced { .. }) => {
+                metal -= rules.loss.as_ref().unwrap().memorial_metal;
+            }
             EventKind::ShieldPlaced { shield, .. }
                 if before.shields.iter().all(|other| other.id != shield) =>
             {
@@ -321,6 +328,10 @@ struct Reached {
     roads_laid: u32,
     roads_cut: u32,
     roads_repaired: u32,
+    deaths: u32,
+    joined: u32,
+    grieved: u32,
+    memorials_built: u32,
 }
 
 /// The shipped ones, switched on, with a stake that random orders can pay. They hardly ever
@@ -345,7 +356,11 @@ fn easier(mut rules: Rules) -> Rules {
     rules.pad.health = 10_000;
     rules.crews.speed_per_second = 2_000;
     rules.crews.gather_per_second = 10;
-    rules.crews.treatment_cost = 30;
+    rules.crews.treatment_cost = 60;
+    rules.crews.damage_per_size = 100;
+    rules.falls.first_zones += 5;
+    rules.falls.first_slag += 6;
+    rules.falls.count = 8;
     rules.shields.metal_cost_rise = 10;
     rules.shields.rare_metal_cost = 10;
     rules.shields.rare_metal_cost_rise = 5;
@@ -374,6 +389,11 @@ fn easier(mut rules: Rules) -> Rules {
         hold: 5,
     });
     rules.questions = questions();
+    rules.loss = Some(LossRules {
+        memorial_metal: 40,
+        memorial_seconds: 6,
+        memorial_tiles: 2,
+    });
     rules.people = Some(PeopleRules {
         crew_size: 3,
         most_moments: 3,
@@ -865,6 +885,10 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 MachineEvent::SiteTurned { .. } => reached.sites_turned += 1,
                 _ => {}
             },
+            EventKind::Loss(LossEvent::PersonDied { .. }) => reached.deaths += 1,
+            EventKind::Loss(LossEvent::PersonJoined { .. }) => reached.joined += 1,
+            EventKind::Loss(LossEvent::CrewGrieves { .. }) => reached.grieved += 1,
+            EventKind::Loss(LossEvent::MemorialBuilt { .. }) => reached.memorials_built += 1,
             EventKind::Chains(ref event) => match event {
                 ChainEvent::BeltLaid { .. } => reached.belts_laid += 1,
                 ChainEvent::BeltCut { .. } => reached.belts_cut += 1,
@@ -1042,7 +1066,11 @@ fn random_orders_never_break_a_run() {
             && reached.power_back > 0
             && reached.roads_laid > 0
             && reached.roads_cut > 0
-            && reached.roads_repaired > 0,
+            && reached.roads_repaired > 0
+            && reached.deaths > 0
+            && reached.joined > 0
+            && reached.grieved > 0
+            && reached.memorials_built > 0,
         "the runs no longer reach everything: {reached:?}"
     );
 }

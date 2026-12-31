@@ -20,8 +20,8 @@ use crate::point::Point;
 use crate::sim::on_map;
 use crate::weather::Weather;
 use crate::{
-    Rules, Sim, beacon, buildings, chains, clock, crews, falls, fetching, machines, pad, people,
-    power, questions, roads, salvage, scouting, settled, shields, stages, weather,
+    Rules, Sim, beacon, buildings, chains, clock, crews, falls, fetching, loss, machines, pad,
+    people, power, questions, roads, salvage, scouting, settled, shields, stages, weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -126,6 +126,7 @@ impl Sim {
             questions,
             power,
             roads,
+            loss,
             events: _,
         } = self;
         let mut out = Map::new();
@@ -226,6 +227,9 @@ impl Sim {
         if let Some(rules) = &rules.settled {
             write(&mut out, "settled", settled::VERSION, rules, &());
         }
+        if let Some(state) = loss {
+            write(&mut out, "loss", loss::VERSION, &rules.loss, state);
+        }
         with_header(&Value::Object(out).to_string(), build)
     }
 
@@ -275,6 +279,7 @@ impl Sim {
         } else {
             (None, Weather::default())
         };
+        let (loss_rules, loss) = read_if_there(&mut saved, "loss", loss::VERSION)?.unzip();
         let (chain_rules, chains) = read_if_there(&mut saved, "chains", chains::VERSION)?.unzip();
         let (power_rules, power) = read_if_there(&mut saved, "power", power::VERSION)?.unzip();
         let (road_rules, roads) = read_if_there(&mut saved, "roads", roads::VERSION)?.unzip();
@@ -311,6 +316,7 @@ impl Sim {
                 power: power_rules,
                 roads: road_rules,
                 settled: settled_rules,
+                loss: loss_rules,
             },
             region,
             region_checksum: core.region_checksum,
@@ -334,6 +340,7 @@ impl Sim {
             questions,
             power,
             roads,
+            loss,
             events: Vec::new(),
         };
         sim.check_saved().map_err(LoadError::Damaged)?;
@@ -365,7 +372,8 @@ impl Sim {
         self.check_saved_fetching()?;
         self.check_saved_beacon()?;
         self.check_saved_stages()?;
-        self.check_saved_weather()
+        self.check_saved_weather()?;
+        self.check_saved_loss()
     }
 }
 

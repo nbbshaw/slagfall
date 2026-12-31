@@ -28,6 +28,8 @@ pub struct Guide {
     pub power: String,
     /// The same for roads.
     pub roads: String,
+    /// One memorial, which the snapshot has only while loss is on.
+    pub memorial: String,
 }
 
 pub fn to_text(message: &impl Serialize) -> String {
@@ -91,6 +93,12 @@ pub fn guide() -> Guide {
                     && let Some(site) = sites.find(|site| site.half_turned)
                 {
                     guide.site = to_text(&site);
+                }
+                let mut memorials = sim.snapshot().memorials.into_iter().flatten();
+                if guide.memorial.is_empty()
+                    && let Some(memorial) = memorials.next()
+                {
+                    guide.memorial = to_text(&memorial);
                 }
                 let mut people = sim.snapshot().people.into_iter().flatten();
                 if guide.person.is_empty()

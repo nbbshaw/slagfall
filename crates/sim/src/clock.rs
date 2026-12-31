@@ -170,12 +170,14 @@ impl Sim {
             Phase::Calm => {
                 self.prove_if_due();
                 self.care_for_crews();
+                self.welcome_new_people();
                 self.ask_question();
             }
             Phase::Warning => {
                 self.drop_question();
                 self.forecast_fall();
                 self.warn_of_short_power();
+                self.grieving_crews_shelter();
             }
             Phase::Fall => {
                 self.clock.hard_fall = false;

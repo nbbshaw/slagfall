@@ -57,6 +57,9 @@ pub(crate) enum Task {
     TurnSite {
         site: u32,
     },
+    BuildMemorial {
+        memorial: u32,
+    },
 }
 
 /// The position is worked out from where the crew set off, so rounding never adds up.
@@ -163,6 +166,7 @@ impl Task {
             Self::TurnSite { .. } => TaskKind::TurnSite,
             Self::RepairBelt { .. } => TaskKind::RepairBelt,
             Self::RepairRoad { .. } => TaskKind::RepairRoad,
+            Self::BuildMemorial { .. } => TaskKind::BuildMemorial,
         }
     }
 }
@@ -186,6 +190,7 @@ impl Sim {
         if is_new && !self.send_crew(index, task, target) {
             return Err(RefusedReason::NoWayThere);
         }
+        let at = self.crews[index].at;
         let Point { x, y } = target;
         self.say(EventKind::CrewOrdered {
             crew: id,
@@ -193,6 +198,7 @@ impl Sim {
             x,
             y,
         });
+        self.sent_out(id, at, task);
         if before != task {
             self.put_down(id, before);
         }
@@ -274,7 +280,7 @@ impl Sim {
         self.arrivals();
     }
 
-    fn arrivals(&mut self) {
+    pub(crate) fn arrivals(&mut self) {
         for index in 0..self.crews.len() {
             let crew = &mut self.crews[index];
             if crew.arrived_on_step.is_some() || crew.at != crew.target {
@@ -340,6 +346,7 @@ impl Sim {
                     self.mend_belt(index, belt, (self.clock.step - arrived) / STEPS_PER_SECOND);
                 }
                 Task::RepairRoad { tile } => self.mend_road(index, tile),
+                Task::BuildMemorial { memorial } => self.build_memorial(index, memorial),
             }
         }
     }
@@ -545,10 +552,14 @@ impl Sim {
         let blast = zone.size as i32 * self.rules.falls.blast_radius_per_size;
         for index in 0..self.crews.len() {
             let crew = &self.crews[index];
-            if crew.health == 0 || !crew.at.within(blast, zone.lands_at) {
+            if !crew.at.within(blast, zone.lands_at) {
                 continue;
             }
             let (id, at) = (crew.id, crew.at);
+            if crew.health == 0 {
+                self.hit_lying(id, at, zone, toll);
+                continue;
+            }
             let safe = if crew.is_sheltered() || self.sheltered_in_site(crew, zone) {
                 Ok((SavedReason::Shelter, None))
             } else {
@@ -626,6 +637,7 @@ impl Sim {
                 .fetching
                 .as_ref()
                 .map(|_| self.treatment_price(crew.id)),
+            in_danger: self.loss.as_ref().map(|_| self.is_in_danger(crew.id)),
         };
         self.crews
             .iter()
@@ -649,8 +661,8 @@ impl Sim {
                     .iter()
                     .any(|other| other.id == shield && other.at == crew.target),
                 Task::RepairBuilding { building } => self.building_stands_at(building, crew.target),
-                // Fetching checks these itself.
-                Task::Fetch { .. } => true,
+                // Their features check these themselves.
+                Task::Fetch { .. } | Task::BuildMemorial { .. } => true,
                 Task::Carry { .. } => crew.target == self.pad.at,
                 Task::BreakSite { site } | Task::TurnSite { site } => {
                     self.site_stands_at(site, crew.target)

@@ -21,6 +21,8 @@ const SILENT: Array[String] = [
 	"fog_hurt_crew",  # Comes every second. A loop will cover it before weather is switched on.
 	"site_worked",  # Comes every second. The crew's work is a loop in place_sound.gd.
 	"question_lapsed",  # The same horn sounds at that moment.
+	# Death and goodbye stay quiet until they have sounds of their own.
+	"person_died", "person_joined", "crew_grieves", "memorial_placed", "memorial_built",
 	"road_cut",  # The slag that made the cut is heard landing.
 ]
 ## Heard across the whole map, because the player must not miss them. Others fade with distance.

@@ -164,6 +164,8 @@ impl Sim {
             if matches!(task, Task::Carry { .. }) {
                 self.finish(index, FinishedReason::BroughtHome);
             }
+            // One who was due may have waited for this crew to be safe.
+            self.welcome_new_people();
         }
     }
 
@@ -199,6 +201,8 @@ impl Sim {
                 self.finish(index, FinishedReason::NobodyToFetch);
             }
         }
+        // One who was due may have waited for this crew to be up.
+        self.welcome_new_people();
     }
 
     pub(crate) fn check_saved_fetching(&self) -> Result<(), String> {

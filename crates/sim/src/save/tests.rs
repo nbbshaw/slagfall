@@ -8,8 +8,9 @@ use crate::point::Point;
 use crate::random::Random;
 use crate::stages::{StageOrder, StageRules};
 use crate::{
-    BeaconOrder, BuildingOrder, ChainOrder, Command, FetchingOrder, MAP_SIZE, MachineOrder, Order,
-    Phase, Question, QuestionOrder, RECORDINGS, Replay, RoadOrder, Rules, Sim, TaskKind,
+    BeaconOrder, BuildingOrder, ChainOrder, Command, FetchingOrder, LossOrder, MAP_SIZE,
+    MachineOrder, Order, Phase, Question, QuestionOrder, RECORDINGS, Replay, RoadOrder, Rules, Sim,
+    TaskKind,
 };
 
 const BUILD: &str = "test";
@@ -743,6 +744,41 @@ fn a_save_with_impossible_warnings_about_fog_is_refused() {
 }
 
 #[test]
+fn impossible_losses_are_refused() {
+    let good = save_when(|sim| sim.snapshot().memorials.is_some_and(|all| !all.is_empty()));
+    let death = |key: &'static str, value: u32| {
+        is_refused(&good, |save| {
+            save["loss"]["state"]["deaths"][0][key] = value.into()
+        })
+    };
+    let person = good["loss"]["state"]["deaths"][0]["person"]
+        .as_u64()
+        .unwrap() as u32;
+    let crew = good["loss"]["state"]["deaths"][0]["crew"].as_u64().unwrap() as u32;
+    // Nobody dies in the first fall, or later than now.
+    assert!(death("fall", 1) && death("fall", 3));
+    assert!(death("person", person + 1));
+    assert!(death("crew", crew % 3 + 1));
+    let edit =
+        |change: &dyn Fn(&mut Value)| is_refused(&good, |save| change(&mut save["loss"]["state"]));
+    assert!(edit(&|loss| loss["deaths"][0]["replaced"] = true.into()));
+    assert!(edit(&|loss| loss["deaths"] = Value::Array(Vec::new())));
+    assert!(edit(&|loss| loss["memorials"] = Value::Array(Vec::new())));
+    // Nobody works on one that has no place.
+    assert!(edit(&|loss| loss["memorials"][0]["done"] = 1.into()));
+    let place = |x: i32, y: i32, width: i32| {
+        edit(&|loss| {
+            loss["memorials"][0]["tiles"] =
+                serde_json::json!({ "x": x, "y": y, "width": width, "depth": width });
+        })
+    };
+    assert!(!place(20, 20, 2));
+    assert!(place(20, 20, 3), "too large");
+    assert!(place(32, 32, 2), "on the pad");
+    assert!(place(63, 20, 2), "off the map");
+}
+
+#[test]
 fn questions_without_their_rules_or_the_other_way_round_are_refused() {
     let replay = recordings().find(|r| r.rules.questions.is_some()).unwrap();
     let sim = Sim::new(1, replay.rules, Region::flat()).unwrap();
@@ -819,7 +855,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             bend_x: None,
             bend_y: None,
         };
-        let order = match random.below(24) {
+        let order = match random.below(26) {
             0 => Order::MoveCrew { crew, x, y },
             1 => Order::ShelterCrew { crew },
             2 => Order::TreatCrew { crew },
@@ -860,6 +896,15 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             19 => Order::Machines(MachineOrder::BreakSite { crew, site }),
             20 => Order::Machines(MachineOrder::TurnSite { crew, site }),
             21 => Order::Stages(StageOrder::CallProvingFall),
+            22 => Order::Loss(LossOrder::BuildMemorial {
+                crew,
+                memorial: 1 + random.below(2),
+            }),
+            23 => Order::Loss(LossOrder::PlaceMemorial {
+                memorial: 1 + random.below(2),
+                x,
+                y,
+            }),
             _ => Order::Gather { crew, pile },
         };
         let step = sim.step();
