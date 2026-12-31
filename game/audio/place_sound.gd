@@ -1,6 +1,6 @@
 class_name PlaceSound
 extends Node3D
-## Plays the background of places: the wind, the pad, crews at work, shields and hot slag.
+## Plays the background of places: the wind, the pad, crews at work, shields, hot slag and acid fog.
 ##
 ## Call `clear` when a run starts, give it every snapshot with `follow`, and tell it about a
 ## pause with `set_paused`. Set `land` to the kind of land in view. It decides nothing, and the
@@ -26,6 +26,8 @@ const WORK: Dictionary[String, String] = {
 ## Loops of one kind that sound at once: the closest to the camera. More would only be a louder
 ## blur, and work for the phone.
 const MOST_OF_A_KIND := 4
+## Loops heard everywhere alike, because they have no place on the map.
+const EVERYWHERE: Array[String] = ["wind", "fog"]
 ## A loop that is playing keeps its place until another is this much closer, so that two at the
 ## same distance do not take turns.
 const KEEP := 0.8
@@ -67,7 +69,7 @@ var land := "open":
 		if "wind" in _loops:
 			_play("wind", "wind_" + land)
 
-## What is playing: "wind", "pad_hum", "work_gather 2" for crew 2, "slag_hot 7" for pile 7.
+## What is playing: "wind", "fog", "pad_hum", "work_gather 2" for crew 2, "slag_hot 7" for pile 7.
 var _loops: Dictionary[String, Loop] = {}
 ## Loops that have been replaced or have ended, and are fading out.
 var _leaving: Array[Loop] = []
@@ -120,8 +122,15 @@ func follow(snapshot: Dictionary) -> void:
 	for pile: Dictionary in hot:
 		levels["slag_hot %d" % pile.id] = HEAT_LEVELS[clampi(pile.heat, 0, 3)]
 
+	var weather: Dictionary = snapshot.get("weather", {})
+	var is_foggy: bool = weather.get("is_here", false) and weather.kind == "acid_fog"
+	if is_foggy and "fog" not in _loops:
+		_play("fog", "fog")
+	elif not is_foggy and "fog" in _loops:
+		_leave("fog", FADE_SECONDS)
+
 	for key: String in _loops.keys():
-		if key != "wind" and key not in places:
+		if key not in EVERYWHERE and key not in places:
 			_leave(key, FADE_SECONDS)
 	for key in places:
 		if key not in _loops:
@@ -206,17 +215,17 @@ func _play(key: String, sound: String, pitch := 1.0, fade := FADE_SECONDS) -> vo
 	loop.sound = sound
 	loop.fade = fade
 	var last := 0
-	var is_wind := key == "wind"
+	var is_everywhere := key in EVERYWHERE
 	var is_pad := key.begins_with("pad")
-	loop.player = AudioStreamPlayer.new() if is_wind else _new_place(pitch)
+	loop.player = AudioStreamPlayer.new() if is_everywhere else _new_place(pitch)
 	if key in _loops:
 		if _loops[key].sound == sound:
 			last = _loops[key].version
-		if not is_wind:
+		if not is_everywhere:
 			loop.player.position = _loops[key].player.position
 		_leave(key, fade)
 	loop.version = _other_version(sound, last)
-	if is_wind or is_pad:
+	if is_everywhere or is_pad:
 		loop.stay = randf_range(SHORTEST_STAY, LONGEST_STAY)
 	var stream: AudioStreamOggVorbis = load("%s%s_%d.ogg" % [FOLDER, sound, loop.version])
 	stream.loop = true

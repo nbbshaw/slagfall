@@ -57,6 +57,37 @@ EFFECTS: dict[str, tuple[float, list[int | str]]] = {
     "run_survived": (-16, [12]),
     "pad_lost": (-13, ["mix1"]),
     "order_refused": (-22, [2, 4]),
+    "building_placed": (-20, [1, 2]),
+    "building_ready": (-21, [1]),
+    "building_damaged": (-15, [1, 2]),
+    "building_broken": (-13, [1]),
+    "building_removed": (-21, [1]),
+    "belt_laid": (-22, [1, 2]),
+    "belt_ready": (-22, [1]),
+    "belt_cut": (-16, [1, 2]),
+    "belt_mended": (-29, [1, 2]),
+    "belt_removed": (-22, [1]),
+    "pile_found": (-25, [1, 2]),
+    "weather_forecast": (-21, [1]),
+    "weather_started": (-20, [1]),
+    "weather_ended": (-24, [1]),
+    "fog_endangers_crew": (-18, [1, 2]),
+    "question_asked": (-20, [1]),
+    "question_answered": (-22, [1]),
+    "audit_passed": (-20, [1]),
+    "audit_failed": (-20, [1]),
+    "upgrade_fitted": (-20, [1, 2]),
+    "power_short": (-17, [1, 2]),
+    "power_back": (-20, [1]),
+    "deposit_empty": (-23, [2]),
+    "site_half_turned": (-22, [1]),
+    "site_turned": (-20, [1]),
+    "road_laid": (-23, [1, 2]),
+    "road_repaired": (-22, [1]),
+    "wall_raised": (-32, [6, 7, 8, 9, 10]),
+    "wall_held": (-16, [1, 2, 3]),
+    "wall_fell": (-14, [1, 2]),
+    "wall_crumbled": (-30, [1, 2, 3, 4]),
 }
 ## Sounds that repeat often but have few takes. Each take is also played a little slower or
 ## faster, so that the same sound does not come twice in a row.
@@ -67,7 +98,12 @@ SPEEDS = {
     "rare_metal_gathered": [1, 0.96, 1.04],
 }
 ## Sounds that come once a second end within it, or they would pile up.
-LONGEST = {"shield_repaired": 0.9, "pad_repaired": 0.9}
+LONGEST = {"shield_repaired": 0.9, "pad_repaired": 0.9, "belt_ready": 2.0, "power_short": 2.0, "power_back": 2.0}
+## Seconds left out at the start of recordings that take too long to begin.
+LATE = {"building_broken": 0.6, "building_removed": 1.1, "weather_forecast": 0.3, "upgrade_fitted_1": 0.4}
+## Recordings with nearly everything below what a phone speaker plays. The lows are turned down by
+## this many dB, or the rest would have to be so loud that it distorts.
+LOWS = {"wall_held": 12, "wall_fell": 10, "wall_crumbled": 8, "question_answered": 8}
 ## A recording starts where it first comes this close to its peak, less a few milliseconds.
 START = 0.03
 LEAD = 0.004
@@ -81,9 +117,14 @@ def source_rate(path: Path) -> int:
         check=True, capture_output=True).stdout)
 
 
-def read(path: Path, speed: float) -> np.ndarray:
+def read(path: Path, speed: float, late: float, lows: float) -> np.ndarray:
+    filters = [f"asetrate={round(source_rate(path) * speed)}"]
+    if late:
+        filters.insert(0, f"atrim={late}")
+    if lows:
+        filters.append(f"bass=g={-lows}:f=250")
     raw = subprocess.run(
-        ["ffmpeg", "-v", "error", "-i", str(path), "-af", f"asetrate={round(source_rate(path) * speed)}", "-ac", "1", "-ar", str(RATE), "-f", "f32le", "-"],
+        ["ffmpeg", "-v", "error", "-i", str(path), "-af", ",".join(filters), "-ac", "1", "-ar", str(RATE), "-f", "f32le", "-"],
         check=True, capture_output=True).stdout
     return np.frombuffer(raw, "<f4").astype(float)
 
@@ -111,7 +152,8 @@ def main(folder: Path, names: list[str]) -> None:
             if int(old.name.split(".")[0].rsplit("_", 1)[1]) > len(versions):
                 old.unlink()
         for version, (take, speed) in enumerate(versions, 1):
-            samples = np.round(prepare(read(folder / f"{name}_{take}.wav", speed), level, LONGEST.get(name, 99)) * 32767).astype("<i2")
+            recording = read(folder / f"{name}_{take}.wav", speed, LATE.get(f"{name}_{take}", LATE.get(name, 0)), LOWS.get(name, 0))
+            samples = np.round(prepare(recording, level, LONGEST.get(name, 99)) * 32767).astype("<i2")
             with wave.open(str(OUT / f"{name}_{version}.wav"), "wb") as file:
                 file.setnchannels(1)
                 file.setsampwidth(2)

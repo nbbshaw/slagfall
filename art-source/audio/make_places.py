@@ -280,6 +280,8 @@ def slag_hot(rng, length, pops):
 # seconds and its settings. Loops count the average of what a phone speaker can play, where the
 # calm music measures -28. The music leads, so all of them stay well under it. Those with a place on the map are this loud only close by.
 LOOPS = {
+    # Its versions are recordings, see prepare_places.py. Only its level is set here.
+    "fog": (-42, None, []),
     "wind_open": (-46, wind_open, [
         (28, {}),
         # Warm: lower gusts.
