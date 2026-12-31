@@ -71,6 +71,10 @@ func fit() -> void:
 	# Lets a finger that starts on a button scroll too.
 	for button: Button in _held.find_children("*", "Button", true, false):
 		button.mouse_filter = MOUSE_FILTER_PASS if scrolls else MOUSE_FILTER_STOP
+	# And one that starts on a panel. Panels that ignore touches keep doing so.
+	for part in _held.get_children():
+		if part is PanelContainer and part.mouse_filter != MOUSE_FILTER_IGNORE:
+			part.mouse_filter = MOUSE_FILTER_PASS if scrolls else MOUSE_FILTER_STOP
 
 
 func _place_bar() -> void:

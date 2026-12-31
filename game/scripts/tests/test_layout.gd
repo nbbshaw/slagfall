@@ -178,7 +178,7 @@ func test_map_beside_a_long_report() -> void:
 	orders.toggle_crew(1)
 	for frame in 12:
 		await tree.process_frame
-	var strip: Control = _control("TopScroll")
+	var strip: ScrollContainer = _control("TopScroll")
 	_check(_control("Top").size.y > strip.size.y, "the report needs to scroll")
 	var beside := Vector2(strip.get_global_rect().end.x - 20, 100)
 	var tapped := [false]
@@ -190,4 +190,33 @@ func test_map_beside_a_long_report() -> void:
 	await _tap(_centre("ReportPanel"))
 	_check(not tapped[0], "a tap on the report does not")
 	_camera.ground_tapped.disconnect(note)
+
+	var place := _camera.position
+	# Lets the engine treat this computer as one with a touch screen.
+	Input.emulate_touch_from_mouse = true
+	var words: ScrollContainer = _control("ReportScroll")
+	# The words of the long report scroll by themselves. Those of the shorter one all show.
+	for lines: int in [9, 6]:
+		hud.report.show_report("Fall 1", "\n".join(PackedStringArray(range(lines))), false)
+		hud.report.open(true)
+		await _check_finger_scrolls(strip, "StatusPanel", strip, lines)
+		await _check_finger_scrolls(strip, "ReportPanel", words if lines == 9 else strip, lines)
+	Input.emulate_touch_from_mouse = false
+	_check(_camera.position == place, "scrolling leaves the map alone")
 	orders.clear()
+
+
+func _check_finger_scrolls(strip: ScrollContainer, panel: String, scrolled: ScrollContainer, lines: int) -> void:
+	# The last touch put the message away, so this brings it back.
+	orders.clear()
+	orders.toggle_crew(1)
+	for frame in 12:
+		await tree.process_frame
+	_check(_control("Top").size.y > strip.size.y, "%d lines need to scroll" % lines)
+	strip.scroll_vertical = 0
+	var from := _centre(panel)
+	await _touch(0, from, true)
+	for move in range(1, 6):
+		await _slide(0, from + Vector2(0, -8 * move), Vector2(0, -8))
+	await _touch(0, from + Vector2(0, -40), false)
+	_check(scrolled.scroll_vertical > 0, "a finger on %s scrolls with %d lines" % [panel, lines])
