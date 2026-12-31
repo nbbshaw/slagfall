@@ -1,6 +1,6 @@
-//! Upgrades for crews and shields: one plain improvement, and then a choice between two parts.
+//! Upgrades for crews and shields: one plain improvement, and then a choice of parts.
 //! Each holds one step at a time. The second replaces the first, and the player may pay again to
-//! change to the other part, but never goes back to the first step.
+//! change to another part, but never goes back to the first step.
 //!
 //! The rest of the simulation never asks which part is fitted. It asks for a number, such as
 //! [`Sim::shield_radius`], and gets the usual one while upgrades are off.
@@ -127,7 +127,7 @@ impl Sim {
             Some(fitted) if fitted.name == name || needs.is_none() => {
                 return Err(RefusedReason::AlreadyFitted);
             }
-            // The step before it, or the other part that needs the same step.
+            // The step before it, or another part that needs the same step.
             Some(fitted) if needs.as_ref() == Some(&fitted.name) || fitted.needs == *needs => {}
             None if needs.is_none() => {}
             _ => return Err(RefusedReason::NeedsFirstStep),

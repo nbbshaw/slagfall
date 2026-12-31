@@ -41,6 +41,7 @@ func fit(upgrade: String) -> void:
 			_box(Vector3(0.7, 0.7, 6.0), Vector3(1.4, 0.4, 3.4))
 			_box(Vector3(2.0, 0.5, 0.5), Vector3(1.4, 0.4, 6.4))
 			_drum(1.1, 3.4, 0.6).position.z = -2.0
+		"tuned_dome":
 			# Three long legs, low on the ground.
 			for leg in 3:
 				var turn := TAU * leg / 3.0

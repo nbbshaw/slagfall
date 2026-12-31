@@ -188,7 +188,8 @@ pub fn add_hot_cutter(rules: &mut Rules) {
     parts.push(cutter);
 }
 
-/// Slag stays hot for 60 seconds after it lands.
+/// Slag stays hot for 60 seconds after it lands. Metal is counted whole, and the extra comes in
+/// the second second, so that ordering again and again gains nothing.
 #[test]
 fn a_hot_cutter_gathers_faster_only_while_the_slag_is_hot() {
     let gathered = |part: Option<&str>| {
@@ -205,29 +206,45 @@ fn a_hot_cutter_gathers_faster_only_while_the_slag_is_hot() {
             fit(&mut sim, part, 1);
         }
         run(&mut sim, SALVAGE_AT);
-        let slag = sim.snapshot().piles.into_iter().find(|pile| pile.size == 3);
-        let pile = slag.unwrap().id;
-        give(&mut sim, Order::Gather { crew: 1, pile });
-        let four_seconds = |sim: &mut Sim| {
-            let events = kinds(run(sim, 4 * STEPS_PER_SECOND));
-            let metal = events.iter().map(|event| match event {
-                EventKind::MetalGathered {
-                    metal, rare_metal, ..
-                } => metal + rare_metal,
-                _ => 0,
-            });
-            metal.sum::<u32>()
+        // From the moment of a new order, in each of four seconds.
+        let four_seconds = |sim: &mut Sim, pile: u32| {
+            give(sim, Order::Gather { crew: 1, pile });
+            let mut metal = Vec::new();
+            while metal.len() < 4 {
+                metal.extend(sim.advance().iter().filter_map(|event| match event.kind {
+                    EventKind::MetalGathered {
+                        metal, rare_metal, ..
+                    } => Some(metal + rare_metal),
+                    _ => None,
+                }));
+            }
+            metal
         };
-        run(&mut sim, 5 * STEPS_PER_SECOND);
-        let hot = four_seconds(&mut sim);
-        run(&mut sim, 65 * STEPS_PER_SECOND);
-        let mut piles = sim.snapshot().piles.into_iter();
-        assert!(piles.any(|one| one.id == pile && one.heat == 0));
-        (hot, four_seconds(&mut sim))
+        let piles = sim.snapshot().piles;
+        let slag = piles.iter().find(|pile| pile.size == 3).unwrap().id;
+        let old = piles.iter().find(|pile| pile.size == 0).unwrap().id;
+        let heat = |sim: &Sim| {
+            let mut piles = sim.snapshot().piles.into_iter();
+            piles.find(|pile| pile.id == slag).unwrap().heat
+        };
+        let from_old = four_seconds(&mut sim, old);
+        let mut by_heat = Vec::new();
+        for wanted in [2, 1, 0] {
+            while heat(&sim) > wanted {
+                sim.advance();
+            }
+            by_heat.push(four_seconds(&mut sim, slag));
+        }
+        (from_old, by_heat)
     };
-    assert_eq!(gathered(None), (4, 4));
-    assert_eq!(gathered(Some("plated_suit")), (4, 4));
-    assert_eq!(gathered(Some("hot_cutter")), (6, 4));
+    let usual = vec![1, 1, 1, 1];
+    let faster = vec![1, 2, 1, 2];
+    for part in [None, Some("plated_suit")] {
+        assert_eq!(gathered(part), (usual.clone(), vec![usual.clone(); 3]));
+    }
+    let (from_old, by_heat) = gathered(Some("hot_cutter"));
+    assert_eq!(from_old, usual);
+    assert_eq!(by_heat, [faster.clone(), faster, usual]);
 }
 
 #[test]
