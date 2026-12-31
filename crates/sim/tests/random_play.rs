@@ -11,14 +11,15 @@ use slagfall_sim::{
     BuildingRules, CarryEvent, CarryRules, ChainEvent, ChainOrder, ChainRules, ChargeEvent,
     ChargeOrder, ChargeRules, ColdRules, Command, CrewSight, CrewView, DustRules, EnemyRules,
     Event, EventKind, FallKind, FetchingEvent, FetchingOrder, FetchingRules, FinishedReason,
-    FogRules, GaleRules, GunEvent, GunKind, GunOrder, GunRules, Land, LossEvent, LossOrder,
-    LossRules, MAP_SIZE, MachineEvent, MachineOrder, MachineRules, Order, Outcome, PeopleRules,
-    Phase, PowerEvent, PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder,
-    QuestionRules, RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, Rules,
-    ScoutingEvent, ScoutingRules, ShapeEvent, ShapeRules, Sim, SiteRules, SiteView, Snapshot,
-    StageEvent, StageOrder, StageRules, TaskKind, TruckEvent, TruckOrder, TruckRules, UpgradeEvent,
-    UpgradeOrder, UpgradeRules, WallEvent, WallOrder, WallRules, WallView, WaveEvent, WaveRules,
-    WeatherEvent, WeatherKind, WeatherRules, WorkView, ZoneView,
+    FogRules, GaleRules, GunEvent, GunKind, GunOrder, GunRules, Land, LengthRules, LossEvent,
+    LossOrder, LossRules, MAP_SIZE, MachineEvent, MachineOrder, MachineRules, MapRules, Order,
+    Outcome, PeopleRules, Phase, PowerEvent, PowerRules, Price, ProvingReason, Question,
+    QuestionEvent, QuestionOrder, QuestionRules, RefusedReason, RegionWeather, RoadEvent,
+    RoadOrder, RoadRules, Rules, ScoutingEvent, ScoutingRules, ShapeEvent, ShapeRules, Sim,
+    SiteRules, SiteView, Snapshot, StageEvent, StageOrder, StageRules, TaskKind, TruckEvent,
+    TruckOrder, TruckRules, UpgradeEvent, UpgradeOrder, UpgradeRules, WallEvent, WallOrder,
+    WallRules, WallView, WaveEvent, WaveRules, WeatherEvent, WeatherKind, WeatherRules, WorkView,
+    ZoneView,
 };
 
 const RUNS: u64 = 48;
@@ -697,6 +698,16 @@ fn with_scouting(mut rules: Rules) -> Rules {
     rules.stages = Some(StageRules {
         falls_to_call: 2,
         last_fall: 7,
+    });
+    let map = |falls, extra_zones, extra_slag| MapRules {
+        falls,
+        extra_zones,
+        extra_slag,
+    };
+    rules.lengths = Some(LengthRules {
+        short: map(4, 1, 2),
+        normal: map(6, 1, 2),
+        hard: map(8, 2, 4),
     });
     rules
 }

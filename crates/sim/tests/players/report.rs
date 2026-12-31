@@ -310,7 +310,7 @@ fn index_of(plan: Plan) -> usize {
 /// The whole report, as Markdown.
 pub fn report(setup: &Setup) -> String {
     let shipped = shipped_rules();
-    let falls = |rules: &Rules| rules.falls.count;
+    let falls = Rules::most_falls;
     let most_falls = falls(&shipped).max(setup.changed.as_ref().map_or(0, falls));
     let mut sets = vec![Played::new(setup, &shipped)];
     sets.extend(setup.changed.iter().map(|rules| Played::new(setup, rules)));
