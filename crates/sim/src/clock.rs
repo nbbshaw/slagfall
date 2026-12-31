@@ -171,6 +171,7 @@ impl Sim {
         match phase {
             Phase::Calm => {
                 self.prove_if_due();
+                self.announce_fall();
                 self.care_for_crews();
                 self.ask_again_before_a_trap();
                 self.walls_begin_calm();

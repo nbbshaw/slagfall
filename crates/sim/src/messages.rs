@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::beacon::{BeaconEvent, BeaconOrder, BeaconView};
 use crate::buildings::{BuildingEvent, BuildingOrder, BuildingsView};
 use crate::chains::{ChainEvent, ChainOrder, ChainsView};
+use crate::falls::{FallNews, ShapeEvent};
 use crate::fetching::{FetchingEvent, FetchingOrder};
 use crate::machines::{MachineEvent, MachineOrder, SiteView};
 use crate::people::{PeopleEvent, PersonView};
@@ -303,6 +304,8 @@ pub enum EventKind {
     Trucks(TruckEvent),
     #[serde(untagged)]
     Waves(WaveEvent),
+    #[serde(untagged)]
+    Shape(ShapeEvent),
 }
 
 /// Why a shield did not save something.
@@ -497,6 +500,9 @@ pub struct Snapshot {
     pub pad: PadView,
     pub shields: Vec<ShieldView>,
     pub crews: Vec<CrewView>,
+    /// What is known about the coming fall, if falls come in kinds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_fall: Option<FallNews>,
     pub zones: Vec<ZoneView>,
     pub piles: Vec<PileView>,
     /// Left out while scouting is off.

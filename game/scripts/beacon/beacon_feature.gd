@@ -158,7 +158,7 @@ func _answer(count: int, size: int) -> String:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if _is_order_key(event, _button) and event.is_action_pressed(&"beacon"):
+	if is_order_key(event, _button) and event.is_action_pressed(&"beacon"):
 		_press_beacon()
 
 

@@ -82,7 +82,8 @@ func _crew(crew: Dictionary, snapshot: Dictionary) -> String:
 	elif CrewShape.is_sheltered(crew):
 		state = "safe"
 	return tr("accessibility.crew." + state).format({"crew": crew.name, "number": crew.id,
-			"health": crew.health, "max_health": crew.max_health, "rare": snapshot.treatment_cost})
+			"health": crew.health, "max_health": crew.max_health, "rare": snapshot.treatment_cost}) \
+			+ _upgrade(snapshot, "crew", crew.id)
 
 
 func _shield(shield: Dictionary, snapshot: Dictionary, steps_per_second: int) -> String:
@@ -96,7 +97,13 @@ func _shield(shield: Dictionary, snapshot: Dictionary, steps_per_second: int) ->
 			"seconds": seconds(shield.ready_at_step - snapshot.step, steps_per_second)})
 	if shield.health > 0 and snapshot.get("power", {}).get("is_short", false):
 		words += " " + tr("power.shield").format({"times": PowerPanel.times(snapshot.power)})
-	return words
+	return words + _upgrade(snapshot, "shield", shield.id)
+
+
+## What is fitted to a crew or a shield, if anything.
+func _upgrade(snapshot: Dictionary, on: String, id: int) -> String:
+	var upgrade := UpgradeParts.on(snapshot, on, id)
+	return "" if upgrade.is_empty() else "\n" + tr("upgrades.has").format({"part": UpgradeWords.title(upgrade)})
 
 
 func _zone(zone: Dictionary, snapshot: Dictionary) -> String:

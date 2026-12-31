@@ -9,7 +9,7 @@ use slagfall_sim::Rules;
 use super::{Calm, Causes, Fight, Move, Plan, Run, Shelter, play};
 use crate::shipped::{content, shipped_rules};
 
-const PLAYERS: [(Plan, &str); 11] = [
+const PLAYERS: [(Plan, &str); 13] = [
     (Plan::ABSENT, "Does nothing"),
     (Plan::CAREFUL, "Always shelters"),
     (Plan::WATCHFUL, "Shelters when in reach"),
@@ -20,6 +20,8 @@ const PLAYERS: [(Plan, &str); 11] = [
     (Plan::GUARDING, "Always shelters, moves its shield"),
     (Plan::CATCHING, "Size only, best shield spot"),
     (Plan::CATCHING_ALONE, "Best shield spot, builds none"),
+    (Plan::CATCHING_ALL, "Size only, best spot for all shields"),
+    (Plan::KIND_READER, "The same, hides from all of a shower"),
     (Plan::EVERYTHING, "Makes every choice"),
 ];
 
@@ -213,7 +215,9 @@ impl Setup {
     }
 }
 
-/// Changes one number, which must already be in its file, so that a typing mistake is noticed.
+/// Changes one number, or adds one that its file leaves out. Reading the rules refuses a name that
+/// they do not have, so a typing mistake is noticed. A file that is switched off is not read, so
+/// there the number must exist.
 fn change(files: &mut Map<String, Value>, name: &str, value: &str) -> Result<(), String> {
     let known = || Rules::FILES.join(", ");
     let (file, key) = name
@@ -222,10 +226,12 @@ fn change(files: &mut Map<String, Value>, name: &str, value: &str) -> Result<(),
     let content = files
         .get_mut(file)
         .ok_or_else(|| format!("There is no file {file}, only: {}", known()))?;
-    let old = content
-        .get_mut(key)
-        .ok_or_else(|| format!("There is no {key} in {file}.json"))?;
-    *old = serde_json::from_str(value).map_err(|why| format!("{name}={value}: {why}"))?;
+    if content.get(key).is_none() && content.get("on") == Some(&Value::Bool(false)) {
+        return Err(format!(
+            "There is no {key} in {file}.json, which is switched off"
+        ));
+    }
+    content[key] = serde_json::from_str(value).map_err(|why| format!("{name}={value}: {why}"))?;
     Ok(())
 }
 
