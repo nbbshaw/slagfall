@@ -1469,6 +1469,10 @@ fn a_save_with_an_impossible_wave_is_refused() {
         *save["waves"]["state"].pointer_mut(path).unwrap() = value;
         save
     };
+    let last_stand_of = |fall: u32| {
+        let save = change(&here, "/here/last_stand", true.into());
+        change(&save, "/here/fall", fall.into())
+    };
     let state = &here["waves"]["state"];
     let number = |path: &str| state.pointer(path).unwrap().as_u64().unwrap();
     let step = here["clock"]["state"]["step"].as_u64().unwrap();
@@ -1506,6 +1510,8 @@ fn a_save_with_an_impossible_wave_is_refused() {
             "a last stand",
             change(&here, "/here/last_stand", true.into()),
         ),
+        ("the last stand of no fall", last_stand_of(0)),
+        ("the last stand of a fall far off", last_stand_of(u32::MAX)),
         (
             "too many to come",
             change(&here, "/here/to_come", 1000.into()),
