@@ -318,15 +318,16 @@ func _show_pad(pad: Dictionary) -> void:
 		(_pad_top as OutpostModel).show_health(pad.health, pad.max_health)
 
 
-## Everything but slag that throws a shadow, by a name of its own.
+## Everything but slag that throws a shadow, by a name of its own. The name also says which
+## model is drawn, so that a new model counts as a new thing.
 func _standing_things() -> Dictionary[String, Node3D]:
 	var things: Dictionary[String, Node3D] = {}
 	if _pad != null:
 		things["pad"] = _pad_top
 	for id in _shields:
-		things["shield %d" % id] = _shields[id].stand
+		things[("shield %d %s" % [id, _shields[id].look()]).strip_edges()] = _shields[id].stand
 	for id in _crews:
-		things["crew %d" % id] = _crews[id].figure()
+		things[("crew %d %s" % [id, _crews[id].look()]).strip_edges()] = _crews[id].figure()
 	return things
 
 
