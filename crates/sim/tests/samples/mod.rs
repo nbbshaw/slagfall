@@ -1,11 +1,11 @@
-//! The sample saves in `tests/saves/`, one file for each recording.
+//! The sample saves in `tests/saves/`, one file for each recording, and one of a settled region.
 
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::ErrorKind;
 
 use serde_json::Value;
-use slagfall_sim::{Event, RECORDINGS, Replay, Sim};
+use slagfall_sim::{Event, RECORDINGS, Replay, Settled, Sim};
 
 /// Where a sample is, and the saves that this version makes for it.
 pub fn samples() -> impl Iterator<Item = (String, Vec<String>)> {
@@ -30,6 +30,37 @@ pub fn samples() -> impl Iterator<Item = (String, Vec<String>)> {
         let path = format!("{}/tests/saves/{name}.save", env!("CARGO_MANIFEST_DIR"));
         (path, saves)
     })
+}
+
+/// The same for a settled region. It is the one in the recording of belts, once it is won.
+pub fn settled_samples() -> (String, Vec<String>) {
+    let find = |(name, _): &&(&str, &str)| *name == "chains.json";
+    let (_, text) = RECORDINGS.iter().find(find).expect("belts are recorded");
+    let mut recording = Replay::from_json(text).expect("it is a recording");
+    // Whatever ships, so that tuning it never changes the sample.
+    let rules = r#"{"metal_a_fall":10,"mending_waits_seconds":30,"seconds_between_belts":20,"goods_sent_a_fall":10}"#;
+    recording.rules.settled = Some(serde_json::from_str(rules).expect("these are rules"));
+    recording.rules.pad.health = 10_000;
+    let shields = r#"[{"x":2000,"y":2000}]"#;
+    recording.rules.shields.start = serde_json::from_str(shields).expect("these are places");
+    let mut sim = recording.start().expect("it starts");
+    let mut commands = recording.commands.iter().peekable();
+    while sim.outcome().is_none() {
+        while let Some(command) = commands.next_if(|command| command.step == sim.step()) {
+            sim.command(command);
+        }
+        sim.advance();
+    }
+    let mut region = sim.settle().expect("it is won");
+    let mut saves = vec![region.save("sample", recording.land)];
+    let begins = region.step() + 50;
+    region.expect_fall(9, begins).expect("it fits");
+    saves.push(region.save("sample", recording.land));
+    // In the middle of a fall, when the administrator has metal.
+    region.advance_to(begins + 100);
+    saves.push(region.save("sample", recording.land));
+    let path = format!("{}/tests/saves/settled.save", env!("CARGO_MANIFEST_DIR"));
+    (path, saves)
 }
 
 /// The saves in a file. Each is two lines.
@@ -63,6 +94,16 @@ pub fn opens(save: &str) -> Result<Sim, String> {
     let (sim, land) = Sim::load(save).map_err(|why| why.to_string())?;
     if sim.save("sample", land) == save {
         Ok(sim)
+    } else {
+        Err("it is not the same when it is saved again".to_owned())
+    }
+}
+
+/// The same as [`opens`], for a settled region.
+pub fn settled_opens(save: &str) -> Result<Settled, String> {
+    let (region, land) = Settled::load(save).map_err(|why| why.to_string())?;
+    if region.save("sample", land) == save {
+        Ok(region)
     } else {
         Err("it is not the same when it is saved again".to_owned())
     }

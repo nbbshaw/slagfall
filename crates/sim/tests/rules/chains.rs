@@ -32,7 +32,7 @@ pub(super) fn rich(rules: Rules) -> Sim {
     rich_on(1, rules)
 }
 
-fn rich_on(seed: u64, mut rules: Rules) -> Sim {
+pub(super) fn rich_on(seed: u64, mut rules: Rules) -> Sim {
     rules.crews.speed_per_second = MAP_SIZE;
     rules.crews.gather_per_second = 40;
     let mut sim = sim_with(seed, rules);

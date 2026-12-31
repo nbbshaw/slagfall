@@ -752,7 +752,8 @@ impl Sim {
         let step = self.clock.step;
         ensure(flows.step() == step, "the time of the flows")?;
         ensure(
-            flows.is_store(chains.pad, &rules.pad_goods()),
+            flows.is_store(chains.pad, &rules.pad_goods())
+                && flows.working(chains.pad) != Ok(Working::Stopped),
             "what the pad keeps",
         )?;
         ensure(

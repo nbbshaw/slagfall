@@ -1,7 +1,7 @@
 use serde_json::Value;
 use slagfall_planet::Region;
 
-use super::{Land, LoadError, with_header};
+use super::{FORMAT, Land, LoadError};
 use crate::crews::Task;
 use crate::paths::centre_of;
 use crate::point::Point;
@@ -14,6 +14,36 @@ use crate::{
 };
 
 const BUILD: &str = "test";
+
+fn with_header(body: &str, build: &str) -> String {
+    super::with_header(FORMAT, body, build)
+}
+
+/// The version of each file of rules is the one that the save of a run gives its section.
+#[test]
+fn every_file_of_rules_has_the_version_of_its_section() {
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../game/data");
+    let rules = Rules::from_files(|name| {
+        let text = std::fs::read_to_string(format!("{folder}/{name}.json")).unwrap();
+        let mut file: Value = serde_json::from_str(&text).unwrap();
+        if let Some(on) = file.get_mut("on") {
+            *on = true.into();
+        }
+        if name == "crews" {
+            // Roads need it.
+            file["walk_around"] = true.into();
+        }
+        file.to_string()
+    });
+    let sim = Sim::new(1, rules.unwrap(), Region::flat()).unwrap();
+    let save = body(&sim);
+    for name in Rules::FILES {
+        // The one feature that is not called like its file.
+        let section = if name == "phases" { "clock" } else { name };
+        let version = &save[section]["version"];
+        assert_eq!(*version, Value::from(super::version_of(name)), "{name}");
+    }
+}
 
 fn load(text: &str) -> Result<Sim, LoadError> {
     Sim::load(text).map(|(sim, land)| {
@@ -852,7 +882,7 @@ fn body(sim: &Sim) -> Value {
     serde_json::from_str(text.split_once('\n').unwrap().1).unwrap()
 }
 
-fn change_a_number(save: &mut Value, random: &mut Random) {
+pub(crate) fn change_a_number(save: &mut Value, random: &mut Random) {
     let mut numbers = Vec::new();
     find_numbers(save, &mut numbers);
     let pick = random.below(numbers.len() as u32) as usize;
