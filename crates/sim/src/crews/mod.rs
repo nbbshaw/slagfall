@@ -318,13 +318,13 @@ impl Sim {
                 x: crew.at.x,
                 y: crew.at.y,
             };
-            let (id, task) = (crew.id, crew.task);
+            let task = crew.task;
             if matches!(task, Task::Move | Task::TakeTruck { .. }) {
                 crew.task = Task::Idle;
             }
             self.say(event);
             if let Task::TakeTruck { truck } = task {
-                self.get_in(id, truck);
+                self.get_in(index, truck);
             }
         }
     }

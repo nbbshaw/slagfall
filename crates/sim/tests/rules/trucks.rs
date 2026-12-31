@@ -95,6 +95,27 @@ fn the_shipped_file_is_good_when_switched_on_with_roads() {
 }
 
 #[test]
+fn a_truck_that_is_slower_on_a_road_than_a_crew_on_foot_is_refused() {
+    let with_road_speed = |percent: u32| {
+        let speed = format!("\"road_speed_percent\": {percent}");
+        Rules::from_files(|name| match name {
+            "trucks" => content(name)
+                .replace("\"on\": false", "\"on\": true")
+                .replace("\"road_speed_percent\": 300", &speed),
+            "roads" => content(name).replace("\"on\": false", "\"on\": true"),
+            "crews" => content(name).replacen('{', "{\"walk_around\": true,", 1),
+            _ => content(name),
+        })
+    };
+    let on_foot = with_road_speed(300).unwrap().roads.unwrap().speed_percent;
+    assert!(with_road_speed(on_foot).is_ok());
+    assert_eq!(
+        with_road_speed(on_foot - 1).unwrap_err(),
+        "trucks.json: a truck must not be slower on a road than a crew on foot"
+    );
+}
+
+#[test]
 fn a_bad_order_is_refused_with_the_reason() {
     let mut poor = sim_with(1, with_trucks(rules()));
     let refusals = |sim: &mut Sim, orders: &[(Order, RefusedReason)]| {
@@ -218,6 +239,77 @@ fn only_the_first_of_two_crews_gets_the_truck() {
     let events = kinds(run(&mut sim, 50));
     assert_eq!(truck(&sim).driver, Some(2));
     assert!(is_finished(&events, 1, FinishedReason::TruckTaken));
+}
+
+/// In a warning, each crew that is turned away goes to the shelter at once.
+#[test]
+fn only_one_of_three_crews_that_arrive_together_in_a_warning_gets_the_truck() {
+    let mut rules = rules();
+    rules.crews.shelter_after_work = true;
+    let mut sim = with_truck(rules);
+    for crew in 1..=3 {
+        give(&mut sim, move_crew(crew, PAD + 2000, PAD));
+    }
+    while sim.snapshot().phase != Phase::Warning {
+        sim.advance();
+    }
+    for crew in 1..=3 {
+        give(&mut sim, take(crew, 1));
+    }
+    let events = kinds(run(&mut sim, 60));
+    let takers: Vec<u32> = events
+        .iter()
+        .filter_map(|event| match event {
+            EventKind::Trucks(TruckEvent::TruckTaken { crew, .. }) => Some(*crew),
+            _ => None,
+        })
+        .collect();
+    assert_eq!((takers, truck(&sim).driver), (vec![1], Some(1)));
+    for crew in [2, 3] {
+        assert!(is_finished(&events, crew, FinishedReason::TruckTaken));
+        let crew = &sim.snapshot().crews[crew as usize - 1];
+        assert_eq!(crew.task, TaskKind::Shelter);
+    }
+}
+
+#[test]
+fn a_crew_that_gets_out_on_a_road_walks_on_at_its_own_pace() {
+    let steps = |ordered_again: bool| {
+        let mut sim = with_truck(rules());
+        give(&mut sim, take(1, 1));
+        give(&mut sim, move_crew(1, FAR, PAD));
+        run(&mut sim, 20);
+        give(&mut sim, leave(1));
+        if ordered_again {
+            // The order it already has would change nothing.
+            give(&mut sim, move_crew(1, PAD, PAD));
+            give(&mut sim, move_crew(1, FAR, PAD));
+        }
+        steps_to_arrive(&mut sim)
+    };
+    assert_eq!(steps(false), steps(true));
+}
+
+/// This truck gains nothing on a road, so it takes the straight way over open ground.
+#[test]
+fn a_driver_chooses_its_way_by_the_speed_of_the_truck() {
+    let mut rules = with_trucks(rules());
+    let on_foot = rules.roads.as_ref().unwrap().speed_percent;
+    let trucks = rules.trucks.as_mut().unwrap();
+    trucks.road_speed_percent = on_foot;
+    trucks.open_speed_percent = on_foot;
+    let mut sim = rich(rules);
+    give(&mut sim, build());
+    give(&mut sim, lay(PAD, PAD, FAR, PAD));
+    give(&mut sim, lay(FAR, PAD, FAR, FAR));
+    give(&mut sim, take(1, 1));
+    for crew in [1, 2] {
+        give(&mut sim, move_crew(crew, FAR, FAR));
+    }
+    run(&mut sim, 40);
+    let crews = sim.snapshot().crews;
+    assert!(crews[0].y > PAD + 1000, "the driver: {:?}", crews[0]);
+    assert!((crews[1].y - PAD).abs() < 256, "on foot: {:?}", crews[1]);
 }
 
 /// One piece of slag reaches everything, and no shield helps.

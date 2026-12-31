@@ -211,8 +211,11 @@ impl Rules {
             return Ok(());
         };
         // Off the road a truck gains too little to be worth its price.
-        if self.roads.is_none() {
+        let Some(roads) = &self.roads else {
             return Err("trucks need roads to be on".into());
+        };
+        if trucks.road_speed_percent < roads.speed_percent {
+            return Err("a truck must not be slower on a road than a crew on foot".into());
         }
         trucks.check()
     }

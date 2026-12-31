@@ -45,7 +45,7 @@ impl Trucks {
         rules.trucks.as_ref().map(|_| Self::default())
     }
 
-    /// Broken ones count too. Crews are few, so the number of trucks needs no limit of its own.
+    /// Broken ones count too. Crews are few, so building needs no limit of its own.
     fn next_cost(&self, rules: &TruckRules) -> u32 {
         let built = self.placed.len() as u32;
         rules.metal_cost + rules.metal_cost_rise * built
@@ -147,12 +147,24 @@ impl Sim {
     }
 
     /// For a crew that has reached a truck to drive it.
-    pub(crate) fn get_in(&mut self, crew: u32, id: u32) {
+    pub(crate) fn get_in(&mut self, index: usize, id: u32) {
+        // Turning one crew away can send it to the shelter, and then the next one arrives here
+        // before it is turned away too.
+        let truck = self.find_truck(id).expect("no truck ever goes");
+        if truck.driver.is_some() || truck.health == 0 {
+            let why = if truck.driver.is_some() {
+                FinishedReason::TruckTaken
+            } else {
+                FinishedReason::TruckBroken
+            };
+            self.finish(index, why);
+            return;
+        }
+        let crew = self.crews[index].id;
         self.get_out(crew);
         let mut trucks = self.placed_trucks_mut().iter_mut();
-        let Some(truck) = trucks.find(|truck| truck.id == id) else {
-            return;
-        };
+        let truck = trucks.find(|truck| truck.id == id);
+        let truck = truck.expect("no truck ever goes");
         truck.driver = Some(crew);
         let Point { x, y } = truck.at;
         self.tell_truck(TruckEvent::TruckTaken {
@@ -333,6 +345,8 @@ impl Sim {
         let (Some(trucks), Some(rules)) = (&self.trucks, &self.rules.trucks) else {
             return Ok(());
         };
+        // Far more than anyone can build, and few enough that the next price cannot overflow.
+        ensure(trucks.placed.len() <= 10_000, "the number of trucks")?;
         for (index, truck) in trucks.placed.iter().enumerate() {
             let drives = |driver: u32| {
                 let mut crews = self.crews.iter();
