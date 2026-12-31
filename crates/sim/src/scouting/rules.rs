@@ -50,7 +50,6 @@ impl ScoutingRules {
         let sight = &self.crew_sight;
         for (name, tiles) in [
             ("pad_sight", self.pad_sight),
-            ("building_sight", self.building_sight),
             ("crew_sight glass_desert", sight.glass_desert),
             ("crew_sight slag_sea", sight.slag_sea),
             ("crew_sight fungus_forest", sight.fungus_forest),
@@ -61,6 +60,8 @@ impl ScoutingRules {
         ] {
             in_range(name, tiles, 1, REGION_SIZE as u32)?;
         }
+        // Lower than the others, because there can be thousands of buildings.
+        in_range("building_sight", self.building_sight, 1, 16)?;
         in_range("goal_percent", self.goal_percent, 1, 100)
     }
 }

@@ -36,6 +36,9 @@ pub enum WaveEvent {
         x: i32,
         y: i32,
     },
+    /// The factory ended before the player found it, so fewer enemies come from now on. Never says
+    /// where it was.
+    WavesWeakened,
     /// The first enemy appears on the step `sets_off_at_step`.
     WaveStarted {
         fall: u32,

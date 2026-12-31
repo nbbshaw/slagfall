@@ -1257,6 +1257,15 @@ fn a_save_with_an_impossible_wave_is_refused() {
             "a fall to come",
             change(&here, "/here/fall", (number("/here/fall") + 1).into()),
         ),
+        ("another size", change(&here, "/here/count", 1000.into())),
+        (
+            "found, but not here",
+            change(&here, "/factory_found_in", 1.into()),
+        ),
+        (
+            "ended, but not here",
+            change(&here, "/factory_ended_in", 1.into()),
+        ),
         (
             "a last stand",
             change(&here, "/here/last_stand", true.into()),

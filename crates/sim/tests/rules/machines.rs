@@ -4,10 +4,10 @@ use super::*;
 use slagfall_sim::{BeaconEvent, BeaconOrder, BeaconRules, FogRules, WeatherRules};
 
 /// The sites of flat land with seed 1, and where they stand.
-const SEED: u64 = 1;
-const DEPOT: (u32, i32, i32) = (4, 10_624, 3968);
+pub(super) const SEED: u64 = 1;
+pub(super) const DEPOT: (u32, i32, i32) = (4, 10_624, 3968);
 const GUARD_POST: (u32, i32, i32) = (5, 7552, 3712);
-const FACTORY: (u32, i32, i32) = (7, 2432, 7296);
+pub(super) const FACTORY: (u32, i32, i32) = (7, 2432, 7296);
 
 const START: [(u32, (u32, i32, i32)); 3] = [(1, DEPOT), (2, GUARD_POST), (3, FACTORY)];
 
@@ -40,7 +40,7 @@ fn rules_with_machines() -> Rules {
 }
 
 /// Falls that hurt no crew and hit no site.
-fn rules_without_harm() -> Rules {
+pub(super) fn rules_without_harm() -> Rules {
     let mut rules = rules_with_machines();
     rules.falls.blast_radius_per_size = 0;
     rules.pad.health = 10_000;
@@ -49,7 +49,7 @@ fn rules_without_harm() -> Rules {
 }
 
 /// Crews 1, 2 and 3 stand at the depot, the guard post and the factory.
-fn sim_at_sites(rules: Rules) -> Sim {
+pub(super) fn sim_at_sites(rules: Rules) -> Sim {
     let mut sim = sim_with(SEED, rules);
     for (crew, (_, x, y)) in START {
         give(&mut sim, move_crew(crew, x, y));
@@ -61,11 +61,11 @@ fn sim_at_sites(rules: Rules) -> Sim {
     sim
 }
 
-fn break_site(crew: u32, (site, ..): (u32, i32, i32)) -> Order {
+pub(super) fn break_site(crew: u32, (site, ..): (u32, i32, i32)) -> Order {
     Order::Machines(MachineOrder::BreakSite { crew, site })
 }
 
-fn turn_site(crew: u32, (site, ..): (u32, i32, i32)) -> Order {
+pub(super) fn turn_site(crew: u32, (site, ..): (u32, i32, i32)) -> Order {
     Order::Machines(MachineOrder::TurnSite { crew, site })
 }
 
@@ -306,7 +306,7 @@ fn slag_that_a_shield_holds_never_hits_a_site() {
     assert_eq!(site(&sim, DEPOT).health, 100);
 }
 
-fn short_sight() -> ScoutingRules {
+pub(super) fn short_sight() -> ScoutingRules {
     ScoutingRules {
         pad_sight: 5,
         crew_sight: CrewSight {

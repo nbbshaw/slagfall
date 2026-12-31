@@ -16,6 +16,7 @@ pub use rules::{EnemyRules, WaveRules};
 use crate::clock::Clock;
 use crate::crews::Task;
 use crate::falls::Zone;
+use crate::machines::MainSite;
 use crate::paths::{Ways, centre, tile_of};
 use crate::point::Point;
 use crate::random::Random;
@@ -24,10 +25,10 @@ use crate::sim::Sim;
 use crate::{Corner, EventKind, Outcome, Phase, STEPS_PER_SECOND, UNITS_PER_TILE};
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
-pub(crate) const VERSION: u32 = 2;
+pub(crate) const VERSION: u32 = 3;
 
 /// The shortest and the longest way that a wave takes. If the land has none that short, it may
-/// be longer, but never shorter.
+/// be longer, but never shorter. A factory nearer than the shortest sends no waves.
 const NEAR: u32 = 16 * UNITS_PER_TILE as u32;
 const FAR: u32 = 56 * UNITS_PER_TILE as u32;
 
@@ -44,6 +45,14 @@ pub(crate) struct Waves {
     held_steps: u32,
     /// How long this phase has waited for the wave that is here.
     waited_steps: u32,
+    /// The fall that was coming or under way when a crew found the factory, and when it was broken
+    /// or turned.
+    factory_found_in: Option<u32>,
+    factory_ended_in: Option<u32>,
+    /// The way from the factory to the pad. Empty if waves never come from there. Worked out
+    /// again like `routes`.
+    #[serde(skip)]
+    factory_route: Vec<Point>,
     /// The way of the wave of each fall of this run, from the edge of the map to the pad. Empty for a
     /// fall without a wave, and for all of them if the land lets nothing walk in. Worked out from the seed and the land, so it is not part of the state.
     #[serde(skip)]
@@ -56,6 +65,8 @@ struct Wave {
     fall: u32,
     /// A player can call the last stand while the ordinary wave of the same fall is here.
     last_stand: bool,
+    /// How many set off. The factory can end while they walk, and changes only later waves.
+    count: u32,
     to_come: u32,
     next_on_step: u32,
     wrecked_by_slag: u32,
@@ -85,7 +96,31 @@ struct Plan<'a> {
     last_stand: bool,
     timing: WaveTiming,
     count: u32,
+    /// The same if the factory still worked.
+    full_count: u32,
     route: &'a [Point],
+}
+
+/// What comes of a wave once no factory builds machines for it.
+fn halved(count: u32) -> u32 {
+    count.div_ceil(2)
+}
+
+impl Waves {
+    /// The way of the wave of a fall. Falls up to the one after the coming one are announced, so
+    /// what happens to the factory changes only the ways of later ones.
+    fn route(&self, fall: u32) -> Option<&[Point]> {
+        let unannounced = |since: Option<u32>| since.is_some_and(|since| fall > since + 1);
+        let from_factory = !self.factory_route.is_empty()
+            && unannounced(self.factory_found_in)
+            && !unannounced(self.factory_ended_in);
+        let route = if from_factory {
+            &self.factory_route
+        } else {
+            self.routes.get(fall as usize - 1)?
+        };
+        (!route.is_empty()).then_some(route)
+    }
 }
 
 impl Enemy {
@@ -115,14 +150,14 @@ impl Plan<'_> {
                 && (self.timing == WaveTiming::InCalm || clock.phase != Phase::Calm)
     }
 
-    fn view(&self, to_come: u32) -> WaveView {
+    fn view(&self, count: u32, to_come: u32) -> WaveView {
         let corner = |&Point { x, y }: &Point| Corner { x, y };
         WaveView {
             fall: self.fall,
             last_stand: self.last_stand,
             timing: self.timing,
             kind: EnemyKind::Marcher,
-            count: self.count,
+            count,
             to_come,
             route: self.route.iter().map(corner).collect(),
         }
@@ -184,7 +219,7 @@ impl Sim {
     /// The wave of a fall, if that is the last stand or if it is not.
     fn plan(&self, fall: u32, last_stand: bool) -> Option<Plan<'_>> {
         let (rules, waves) = (self.rules.waves.as_ref()?, self.waves.as_ref()?);
-        let (timing, count) = if last_stand {
+        let (timing, full_count) = if last_stand {
             (WaveTiming::ThroughTheFall, rules.last_stand(fall))
         } else {
             rules.wave(fall)?
@@ -193,21 +228,58 @@ impl Sim {
             fall,
             last_stand,
             timing,
-            count,
-            route: waves
-                .routes
-                .get(fall as usize - 1)
-                .filter(|route| !route.is_empty())?,
+            count: match waves.factory_ended_in {
+                Some(_) => halved(full_count),
+                None => full_count,
+            },
+            full_count,
+            route: waves.route(fall)?,
         })
     }
 
     pub(crate) fn start_waves(&mut self) {
         self.waves = self.rules.waves.as_ref().map(|_| Waves::default());
         self.find_wave_routes();
+        self.watch_factory();
+    }
+
+    /// Remembers when the factory was found and when it ended. Waves that were announced by then
+    /// keep their way, but without a factory fewer come.
+    pub(crate) fn watch_factory(&mut self) {
+        let fall = self.clock.fall;
+        let main_site = self.main_site();
+        let (Some(MainSite { found, works, .. }), Some(waves)) = (main_site, &mut self.waves)
+        else {
+            return;
+        };
+        if found && waves.factory_found_in.is_none() {
+            waves.factory_found_in = Some(fall);
+        }
+        if works || waves.factory_ended_in.is_some() {
+            return;
+        }
+        waves.factory_ended_in = Some(fall);
+        if self.clock.outcome.is_some() {
+            return;
+        }
+        for fall in [fall, fall + 1] {
+            let plan = self.wave_in(fall);
+            if plan.is_some_and(|plan| !plan.has_started(&self.clock)) {
+                self.forecast_wave(fall);
+            }
+        }
+        let some_to_come = (fall..=self.last_fall()).any(|fall| {
+            let plan = self.wave_in(fall);
+            plan.is_some_and(|plan| !plan.has_started(&self.clock))
+        });
+        if !found && some_to_come {
+            self.tell_of_wave(WaveEvent::WavesWeakened);
+        }
     }
 
     /// Also for a run that was just loaded.
     pub(crate) fn find_wave_routes(&mut self) {
+        let factory = self.main_site().map(|site| site.at);
         let (Some(rules), Some(waves)) = (&self.rules.waves, &mut self.waves) else {
             return;
         };
@@ -224,7 +296,15 @@ impl Sim {
                 &own
             }
         };
-        waves.routes = routes(self.seed, falls, has_wave, ways, self.pad.at);
+        let pad = self.pad.at;
+        waves.routes = routes(self.seed, falls, has_wave, ways, pad);
+        let far_enough = |at: &Point| {
+            let way = ways.map_to(tile_of(pad)).distance(tile_of(*at));
+            way.is_some_and(|way| way >= NEAR)
+        };
+        let route = |at: Point| Some([vec![at], ways.route(at, pad)?].concat());
+        let route = factory.filter(far_enough).and_then(route);
+        waves.factory_route = route.unwrap_or_default();
     }
 
     /// What there is to say and to start as a phase begins.
@@ -249,6 +329,7 @@ impl Sim {
                 waves.here = Some(Wave {
                     fall,
                     last_stand,
+                    count,
                     to_come: count,
                     next_on_step: sets_off_at_step,
                     wrecked_by_slag: 0,
@@ -606,7 +687,7 @@ impl Sim {
         };
         self.tell_of_wave(WaveEvent::WaveBeaten {
             fall: wave.fall,
-            count: (self.plan(wave.fall, wave.last_stand)).map_or(0, |plan| plan.count),
+            count: wave.count,
             wrecked_by_slag: wave.wrecked_by_slag,
         });
         self.crumble_walls();
@@ -714,13 +795,13 @@ impl Sim {
             }
         };
         Some(WavesView {
-            coming: coming.map(|plan| plan.view(plan.count)),
+            coming: coming.map(|plan| plan.view(plan.count, plan.count)),
             if_called: (self.can_call_proving_fall().then(|| self.plan(fall, true)))
                 .flatten()
-                .map(|plan| plan.view(plan.count)),
+                .map(|plan| plan.view(plan.count, plan.count)),
             here: here.and_then(|wave| {
                 let plan = self.plan(wave.fall, wave.last_stand)?;
-                Some(plan.view(wave.to_come))
+                Some(plan.view(wave.count, wave.to_come))
             }),
             phase_waits_until_step: self.phase_waits_until(),
             enemies: waves.enemies.iter().map(enemy_view).collect(),
@@ -763,7 +844,10 @@ impl Sim {
                 plan.fall < fall || plan.timing == WaveTiming::InCalm || !in_calm && !last_stand
             });
         let last = self.plan(fall, true).filter(|_| last_stand && !in_calm);
-        ordinary.chain(last).map(|plan| u64::from(plan.count)).sum()
+        ordinary
+            .chain(last)
+            .map(|plan| u64::from(plan.full_count))
+            .sum()
     }
 
     /// Needs the routes, so it comes after they are worked out again.
@@ -771,6 +855,15 @@ impl Sim {
         let (Some(rules), Some(waves)) = (&self.rules.waves, &self.waves) else {
             return Ok(());
         };
+        let main_site = self.main_site();
+        let found = main_site.is_some_and(|site| site.found);
+        let ended = main_site.is_some_and(|site| !site.works);
+        let falls = [waves.factory_found_in, waves.factory_ended_in];
+        ensure(
+            falls.map(|fall| fall.is_some()) == [found, ended]
+                && (falls.iter().flatten()).all(|fall| (1..=self.clock.fall).contains(fall)),
+            "when the factory was found or ended",
+        )?;
         let to_come = waves.here.as_ref().map_or(0, |wave| wave.to_come);
         ensure(
             u64::from(waves.last_id) + u64::from(to_come) <= self.most_enemies_sent(),
@@ -801,10 +894,14 @@ impl Sim {
             .max(phases.warning_seconds + phases.fall_seconds)
             * STEPS_PER_SECOND;
         let known = wave.to_come.saturating_add(waves.enemies.len() as u32);
+        let ended = waves.factory_ended_in.unwrap_or(u32::MAX);
+        let count_fits = wave.count == plan.full_count && wave.fall <= ended
+            || wave.count == halved(plan.full_count) && wave.fall >= ended;
         ensure(
             (is_now || was_here)
-                && (1..=plan.count).contains(&known)
-                && wave.wrecked_by_slag <= plan.count - known
+                && count_fits
+                && (1..=wave.count).contains(&known)
+                && wave.wrecked_by_slag <= wave.count - known
                 && (wave.to_come == 0
                     || (soonest..=clock.step + wait).contains(&wave.next_on_step)),
             "the wave that is here",
