@@ -4,4 +4,4 @@ power.effect,,"Enough for {supply} of {needed} shields. All of them take {times}
 power.now_short,,Not enough power. Shields take {times}× damage.,A message. {times} is a number such as 2 or 1.5.
 power.back,,Every shield has enough power again.,A message.
 power.map.short,,Low power,"On the map, under a shield's health. Keep it short."
-power.shield,,"It has too little power, so it takes {times}× damage.",In the list of the map. {times} is a number such as 2 or 1.5.
+power.shield,,"Low power, so it takes {times}× damage.",In the list of the map. Start with the words of power.map.short. {times} is a number such as 2 or 1.5.

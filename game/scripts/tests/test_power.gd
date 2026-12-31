@@ -64,7 +64,7 @@ func test_it_says_so_while_paused() -> void:
 	_check(view._shields[1].label.text == "90/100\nLow power", "so does each shield: " + view._shields[1].label.text)
 	var list := MapTargets.new().list(sim.snapshot(), 20)
 	var shield: String = list.filter(func(entry: Dictionary) -> bool: return entry.kind == "shield")[0].text
-	_check("is working" in shield and "2× damage" in shield, "and its row in the list: " + shield)
+	_check("is working" in shield and tr("power.map.short") in shield and "2× damage" in shield, "and its row in the list: " + shield)
 	_check("2 of 3 shields" in _feature().words_at("pad", Vector2i(8192, 8192)), "and the pad's")
 	_sim.event_received.emit({"type": "power_short", "step": 1, "supply": 2, "needed": 3})
 	_check(_text("Notice") == "Not enough power. Shields take 2× damage.", "a message comes too: " + _text("Notice"))
