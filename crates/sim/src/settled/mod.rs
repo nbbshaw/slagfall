@@ -4,6 +4,7 @@
 //! nobody watches costs almost nothing. A watched one runs the same code, only in smaller jumps.
 
 mod rules;
+mod saved;
 
 use slagfall_planet::Region;
 
@@ -15,7 +16,8 @@ use crate::point::Point;
 use crate::sim::Sim;
 use crate::{Outcome, Rules, STEPS_PER_SECOND};
 
-/// Raise this when `SettledRules` changes shape or meaning.
+/// Raise this when `SettledRules` or what a save holds of a settled region changes shape or
+/// meaning.
 pub(crate) const VERSION: u32 = 1;
 
 /// Leaves room to count what follows a fall. It is about seven years from the start.
@@ -27,8 +29,9 @@ const LAST_START: u32 = u32::MAX / 2;
 pub struct Settled {
     step: u32,
     seed: u64,
-    /// With falls that no longer grow.
     rules: Rules,
+    /// The fall it was settled after. Later ones are as heavy as this.
+    last_fall: u32,
     region: Region,
     pad: Point,
     /// The administrator keeps them whole, so only where they stand matters.
@@ -94,16 +97,11 @@ impl Sim {
         let mut chains = self.chains.clone()?;
         chains.finish_everything();
 
-        let mut rules = self.rules.clone();
-        let fall = self.clock.fall;
-        rules.falls.first_zones = self.rules.falls.zones_in(fall);
-        rules.falls.first_slag = self.rules.falls.slag_in(fall);
-        rules.falls.extra_zones = 0;
-        rules.falls.extra_slag = 0;
         Some(Settled {
             step: self.clock.step,
             seed: self.seed,
-            rules,
+            rules: self.rules.clone(),
+            last_fall: self.clock.fall,
             region: self.region.clone(),
             pad: self.pad.at,
             shields: self.shields.iter().map(|shield| shield.at).collect(),
@@ -137,11 +135,16 @@ impl Settled {
         if starts_on_step > LAST_START {
             return Err(FallRefused::TooLongAway);
         }
+        let mut rules = self.rules.clone();
+        rules.falls.first_zones = self.rules.falls.zones_in(self.last_fall);
+        rules.falls.first_slag = self.rules.falls.slag_in(self.last_fall);
+        rules.falls.extra_zones = 0;
+        rules.falls.extra_slag = 0;
         let coming = forecast(
             self.seed,
             fall,
             starts_on_step,
-            &self.rules,
+            &rules,
             &self.region,
             self.pad,
         );

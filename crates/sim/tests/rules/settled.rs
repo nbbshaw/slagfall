@@ -110,10 +110,7 @@ fn one_jump_and_single_steps_end_the_same() {
 
 /// Plays the same heavy fall on the same region, once with crews, shields and all the rest, and
 /// once in the background. Gives the number of cuts.
-fn cuts_in_both(seed: u64, shield: Option<(i32, i32)>) -> usize {
-    let mut rules = settling_rules();
-    rules.falls.first_zones = 8;
-    rules.falls.first_slag = 20;
+fn cuts_in_both(seed: u64, mut rules: Rules, shield: Option<(i32, i32)>) -> usize {
     rules.shields.radius = 600;
     let mut start = rules.shields.start.remove(0);
     if let Some((x, y)) = shield {
@@ -158,10 +155,105 @@ fn cuts_in_both(seed: u64, shield: Option<(i32, i32)>) -> usize {
 
 #[test]
 fn a_fall_does_the_same_as_in_a_full_run() {
-    let cuts = |shield| (1..=40).map(|seed| cuts_in_both(seed, shield)).sum();
+    let mut rules = settling_rules();
+    rules.falls.first_zones = 8;
+    rules.falls.first_slag = 20;
+    let cuts = |shield| {
+        let in_one = |seed| cuts_in_both(seed, rules.clone(), shield);
+        (1..=40).map(in_one).sum()
+    };
     let (open, covered): (usize, usize) = (cuts(None), cuts(Some((1000, 0))));
     // The shield stands beside the belts and saves some of them.
     assert!(covered > 0 && covered + 5 < open, "{covered} of {open}");
+}
+
+/// Slag that burns up on a shield cuts nothing, not even a belt that the shield does not cover.
+#[test]
+fn a_shield_saves_belts_beyond_it_from_what_lands_on_it() {
+    // Further from every belt than its radius of 600.
+    let near = Some((0, 1200));
+    let mut rules = settling_rules();
+    rules.falls.first_zones = 1;
+    rules.falls.first_slag = 2;
+    rules.chains.as_mut().unwrap().belts.cut_radius_per_size = 900;
+    // Belts that the first fall cut could not be cut again.
+    let mut bare = rules.clone();
+    bare.shields.start.clear();
+    let still_whole = |seed: &u64| settled(*seed, bare.clone()).cut_belts().is_empty();
+    let seeds: Vec<_> = (1..=200).filter(still_whole).collect();
+    let cuts = |shield| {
+        let in_one = |&seed| cuts_in_both(seed, rules.clone(), shield);
+        seeds.iter().map(in_one).sum()
+    };
+    let (open, covered): (usize, usize) = (cuts(None), cuts(near));
+    assert!(covered > 0 && covered < open, "{covered} of {open}");
+}
+
+#[test]
+fn a_shield_that_was_down_is_repaired_on_settling() {
+    let cuts = |region: &mut Settled| {
+        let events = ten_falls(region, u32::MAX / 2);
+        events.iter().filter(|event| is_cut(event)).count()
+    };
+    let (mut covered, mut open, mut down) = (0, 0, 0);
+    for seed in 1..=40 {
+        let mut rules = settling_rules();
+        rules.shields.health = 1;
+        rules.shields.radius = 1500;
+        rules.shields.start.truncate(1);
+        (rules.shields.start[0].x, rules.shields.start[0].y) = (1000, 0);
+        let mut bare = rules.clone();
+        bare.shields.start.clear();
+        let sim = won(seed, rules);
+        if sim.snapshot().shields[0].health == 0 {
+            down += 1;
+            covered += cuts(&mut sim.settle().unwrap());
+            open += cuts(&mut settled(seed, bare));
+        }
+    }
+    assert!(down > 3, "{down} were down");
+    assert!(covered + 5 < open, "{covered} of {open}");
+}
+
+#[test]
+fn a_half_mended_belt_carries_nothing() {
+    let mut rules = settling_rules();
+    // Pays for one cut.
+    rules.settled.as_mut().unwrap().metal_a_fall = 3;
+    rules.shields.start.clear();
+    // Far from the pad, so that belt 2 is long enough for two cuts.
+    let mut sim = rich(rules);
+    for order in [
+        place("sulphur_drill", DRILL),
+        place("powder_workshop", FAR_SHOP),
+        lay(1, Some(2)),
+        lay(2, None),
+    ] {
+        give(&mut sim, order);
+    }
+    while sim.outcome().is_none() {
+        sim.advance();
+    }
+    let mut region = sim.settle().unwrap();
+    let mut fall = 2;
+    let mut cuts = 0;
+    // Fall after fall, too fast for any mending. Belt 2 is the one that ends at the pad.
+    while cuts < 2 {
+        assert!(fall < 200, "{cuts} cuts");
+        let begins = region.step() + 1;
+        region.expect_fall(fall, begins).unwrap();
+        for event in region.advance_to(begins + FALL_STEPS) {
+            let is_last = matches!(event.kind, SettledEventKind::BeltCut { belt: 2, .. });
+            cuts += u32::from(is_last);
+        }
+        fall += 1;
+    }
+    let is_half = |event: &SettledEvent| matches!(event.kind, SettledEventKind::BeltMended { belt: 2, cuts, .. } if cuts > 0);
+    let events = region.advance_to(region.step() + 400);
+    assert!(events.iter().any(is_half), "{events:?}");
+    let before = region.goods_on_pad("powder");
+    region.advance_to(region.step() + 3000);
+    assert_eq!(region.goods_on_pad("powder"), before);
 }
 
 #[test]

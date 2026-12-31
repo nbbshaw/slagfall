@@ -1,7 +1,7 @@
 use serde_json::Value;
 use slagfall_planet::Region;
 
-use super::{Land, LoadError, with_header};
+use super::{FORMAT, Land, LoadError};
 use crate::crews::Task;
 use crate::paths::centre_of;
 use crate::point::Point;
@@ -13,6 +13,17 @@ use crate::{
 };
 
 const BUILD: &str = "test";
+
+fn with_header(body: &str, build: &str) -> String {
+    super::with_header(FORMAT, body, build)
+}
+
+#[test]
+fn every_file_of_rules_has_a_version() {
+    for name in Rules::FILES {
+        assert!(super::version_of(name) > 0, "{name}");
+    }
+}
 
 fn load(text: &str) -> Result<Sim, LoadError> {
     Sim::load(text).map(|(sim, land)| {
@@ -763,7 +774,7 @@ fn body(sim: &Sim) -> Value {
     serde_json::from_str(text.split_once('\n').unwrap().1).unwrap()
 }
 
-fn change_a_number(save: &mut Value, random: &mut Random) {
+pub(crate) fn change_a_number(save: &mut Value, random: &mut Random) {
     let mut numbers = Vec::new();
     find_numbers(save, &mut numbers);
     let pick = random.below(numbers.len() as u32) as usize;

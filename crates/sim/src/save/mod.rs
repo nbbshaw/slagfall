@@ -6,6 +6,8 @@
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use tests::change_a_number;
 
 use std::fmt;
 
@@ -27,7 +29,7 @@ use crate::{
 const FORMAT: &str = "slagfall-save";
 
 /// Raise this when the header, or something no feature owns, changes shape.
-const VERSION: u32 = 1;
+pub(crate) const VERSION: u32 = 1;
 
 #[derive(Serialize, Deserialize)]
 struct Header {
@@ -42,11 +44,24 @@ struct Header {
 /// What no feature owns.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Core {
-    seed: u64,
-    land: Land,
+pub(crate) struct Core {
+    pub(crate) seed: u64,
+    pub(crate) land: Land,
     /// Tells whether the land that is made again is still the same.
-    region_checksum: u64,
+    pub(crate) region_checksum: u64,
+}
+
+impl Core {
+    /// Makes the land again.
+    pub(crate) fn region(&self) -> Result<Region, LoadError> {
+        let region = self.land.region(self.seed);
+        if self.region_checksum == region.checksum() {
+            Ok(region)
+        } else {
+            let why = "this version makes different land for the run".into();
+            Err(LoadError::OtherVersion(why))
+        }
+    }
 }
 
 /// How the land of a run is made.
@@ -84,6 +99,18 @@ pub enum LoadError {
     OtherVersion(String),
     /// It was cut short, damaged or edited into something impossible.
     Damaged(String),
+}
+
+impl LoadError {
+    /// Adds to a log which build made the save.
+    pub(crate) fn naming_build(self, build: &str) -> Self {
+        match self {
+            Self::OtherVersion(why) => {
+                Self::OtherVersion(format!("{why}. The save is from build {build}"))
+            }
+            damaged @ Self::Damaged(_) => damaged,
+        }
+    }
 }
 
 /// For a log. The player gets plainer words from the interface.
@@ -226,19 +253,14 @@ impl Sim {
         if let Some(rules) = &rules.settled {
             write(&mut out, "settled", settled::VERSION, rules, &());
         }
-        with_header(&Value::Object(out).to_string(), build)
+        with_header(FORMAT, &Value::Object(out).to_string(), build)
     }
 
     /// Reads a run back, and makes the land it was played on again. The run keeps the rules it
     /// started with, which may not be the ones that ship with this build.
     pub fn load(text: &str) -> Result<(Self, Land), LoadError> {
-        let (build, saved) = sections(text)?;
-        Self::from_sections(saved).map_err(|why| match why {
-            LoadError::OtherVersion(why) => {
-                LoadError::OtherVersion(format!("{why}. The save is from build {build}"))
-            }
-            damaged @ LoadError::Damaged(_) => damaged,
-        })
+        let (build, saved) = sections(FORMAT, text)?;
+        Self::from_sections(saved).map_err(|why| why.naming_build(&build))
     }
 
     fn from_sections(mut saved: Map<String, Value>) -> Result<(Self, Land), LoadError> {
@@ -280,15 +302,8 @@ impl Sim {
         let (road_rules, roads) = read_if_there(&mut saved, "roads", roads::VERSION)?.unzip();
         let (settled_rules, _) =
             read_if_there::<_, ()>(&mut saved, "settled", settled::VERSION)?.unzip();
-        if let Some(name) = saved.keys().next() {
-            let why = format!("this version does not know {name}");
-            return Err(LoadError::OtherVersion(why));
-        }
-        let region = core.land.region(core.seed);
-        if core.region_checksum != region.checksum() {
-            let why = "this version makes different land for the run".into();
-            return Err(LoadError::OtherVersion(why));
-        }
+        nothing_left(&saved)?;
+        let region = core.region()?;
         let mut sim = Self {
             ways: None,
             rules: Rules {
@@ -381,7 +396,7 @@ pub(crate) fn is_on_map(at: Point) -> bool {
     on_map(at.x, at.y).is_ok()
 }
 
-fn write(
+pub(crate) fn write(
     out: &mut Map<String, Value>,
     name: &str,
     version: u32,
@@ -397,7 +412,7 @@ fn write(
     out.insert(name.to_owned(), section);
 }
 
-fn read<R: DeserializeOwned, S: DeserializeOwned>(
+pub(crate) fn read<R: DeserializeOwned, S: DeserializeOwned>(
     saved: &mut Map<String, Value>,
     name: &str,
     version: u32,
@@ -417,7 +432,7 @@ fn read<R: DeserializeOwned, S: DeserializeOwned>(
 }
 
 /// For a feature that can be off. Then it has no section.
-fn read_if_there<R: DeserializeOwned, S: DeserializeOwned>(
+pub(crate) fn read_if_there<R: DeserializeOwned, S: DeserializeOwned>(
     saved: &mut Map<String, Value>,
     name: &str,
     version: u32,
@@ -428,14 +443,54 @@ fn read_if_there<R: DeserializeOwned, S: DeserializeOwned>(
     read(saved, name, version).map(Some)
 }
 
+/// Once every section that this version knows has been read.
+pub(crate) fn nothing_left(saved: &Map<String, Value>) -> Result<(), LoadError> {
+    match saved.keys().next() {
+        None => Ok(()),
+        Some(name) => {
+            let why = format!("this version does not know {name}");
+            Err(LoadError::OtherVersion(why))
+        }
+    }
+}
+
+/// The version of the feature whose rules are in this content file.
+pub(crate) fn version_of(file: &str) -> u32 {
+    match file {
+        "phases" => clock::VERSION,
+        "falls" => falls::VERSION,
+        "pad" => pad::VERSION,
+        "shields" => shields::VERSION,
+        "crews" => crews::VERSION,
+        "salvage" => salvage::VERSION,
+        "scouting" => scouting::VERSION,
+        "stages" => stages::VERSION,
+        "buildings" => buildings::VERSION,
+        "machines" => machines::VERSION,
+        "people" => people::VERSION,
+        "fetching" => fetching::VERSION,
+        "beacon" => beacon::VERSION,
+        "weather" => weather::VERSION,
+        "chains" => chains::VERSION,
+        "questions" => questions::VERSION,
+        "power" => power::VERSION,
+        "roads" => roads::VERSION,
+        "settled" => settled::VERSION,
+        _ => panic!("{file} needs a version here"),
+    }
+}
+
 /// Checks everything outside the sections, and gives them with the build that made the save.
-fn sections(text: &str) -> Result<(String, Map<String, Value>), LoadError> {
+pub(crate) fn sections(
+    format: &str,
+    text: &str,
+) -> Result<(String, Map<String, Value>), LoadError> {
     let damaged = |why: &str| LoadError::Damaged(why.to_owned());
     let (header, body) = text
         .split_once('\n')
         .ok_or_else(|| damaged("the save is cut short"))?;
     let header: Header = serde_json::from_str(header).map_err(|why| damaged(&why.to_string()))?;
-    if header.format != FORMAT {
+    if header.format != format {
         return Err(damaged("this is not a save"));
     }
     if header.checksum != checksum(body) {
@@ -449,9 +504,9 @@ fn sections(text: &str) -> Result<(String, Map<String, Value>), LoadError> {
     Ok((header.build, saved))
 }
 
-fn with_header(body: &str, build: &str) -> String {
+pub(crate) fn with_header(format: &str, body: &str, build: &str) -> String {
     let header = Header {
-        format: FORMAT.into(),
+        format: format.into(),
         version: VERSION,
         build: build.into(),
         checksum: checksum(body),
