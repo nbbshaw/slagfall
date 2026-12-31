@@ -12,6 +12,7 @@ pub use rules::{CrewSight, ScoutingRules};
 use crate::falls::Zone;
 use crate::point::Point;
 use crate::save::ensure;
+use crate::shields::Shield;
 use crate::sim::Sim;
 use crate::{EventKind, UNITS_PER_TILE};
 
@@ -250,13 +251,13 @@ impl Sim {
         let forecast = (zone.likely_size + 1).min(falls.largest_size);
         let size = forecast.max(zone.size);
         let blast = falls.zone_radius + size as i32 * falls.blast_radius_per_size;
-        let hit = falls.zone_radius + self.rules.shields.radius;
+        let hit = |shield: &Shield| falls.zone_radius + self.shield_radius(shield.id);
         let mut crews = self.crews.iter();
         let mut shields = self.shields.iter();
         zone.centre
             .within(blast + self.rules.pad.radius, self.pad.at)
             || crews.any(|crew| zone.centre.within(blast, crew.at))
-            || shields.any(|shield| zone.centre.within(hit, shield.at))
+            || shields.any(|shield| zone.centre.within(hit(shield), shield.at))
             || self.could_hurt_building(zone.centre, blast)
             || self.could_hit_found_site(zone.centre)
             || self.could_cut_belt(zone.centre, falls.zone_radius, size)

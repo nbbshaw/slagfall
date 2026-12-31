@@ -122,11 +122,16 @@ impl Sim {
         (costs.metal_cost + costs.metal_cost_rise * built, rare_metal)
     }
 
-    fn set_up_shield(&mut self, id: u32) {
+    /// The shield protects nothing until the step that this returns.
+    pub(crate) fn start_setup(&mut self, id: u32) -> u32 {
         let ready_on_step = self.clock.step + self.rules.shields.setup_seconds * STEPS_PER_SECOND;
-        let shield = &mut self.shields[id as usize - 1];
-        shield.ready_on_step = ready_on_step;
-        let Point { x, y } = shield.at;
+        self.shields[id as usize - 1].ready_on_step = ready_on_step;
+        ready_on_step
+    }
+
+    fn set_up_shield(&mut self, id: u32) {
+        let ready_on_step = self.start_setup(id);
+        let Point { x, y } = self.shields[id as usize - 1].at;
         self.say(EventKind::ShieldPlaced {
             shield: id,
             x,
@@ -149,13 +154,36 @@ impl Sim {
         }
     }
 
-    /// The working shield that protects this place. The strongest does, and the oldest of
-    /// those that are equal.
+    fn is_protected_by(&self, shield: &Shield, at: Point) -> bool {
+        shield.protects(self.clock.step, self.shield_radius(shield.id), at)
+    }
+
+    /// The working shield that protects this place from a blast. The strongest does, and the
+    /// oldest of those that are equal.
     pub(crate) fn shield_over(&self, at: Point) -> Option<usize> {
-        let radius = self.rules.shields.radius;
+        self.best_shield_over(at, |shield| i64::from(shield.health))
+    }
+
+    /// The working shield that takes slag of this size which lands here. It is the one that has
+    /// the most left afterwards, because a part can make a hit cost one shield less than another.
+    pub(crate) fn shield_to_hit(&self, at: Point, size: u32) -> Option<usize> {
+        self.best_shield_over(at, |shield| self.health_after_hit(shield, size))
+    }
+
+    /// What slag of this size would leave of it. Nothing or less breaks it.
+    fn health_after_hit(&self, shield: &Shield, size: u32) -> i64 {
+        i64::from(shield.health) - i64::from(self.shield_hit_damage(shield.id, size))
+    }
+
+    fn best_shield_over(&self, at: Point, worth: impl Fn(&Shield) -> i64) -> Option<usize> {
         (0..self.shields.len())
-            .filter(|&index| self.shields[index].protects(self.clock.step, radius, at))
-            .min_by_key(|&index| Reverse(self.shields[index].health))
+            .filter(|&index| self.is_protected_by(&self.shields[index], at))
+            .min_by_key(|&index| Reverse(worth(&self.shields[index])))
+    }
+
+    /// What slag of this size costs the shield it lands on now.
+    pub(crate) fn shield_hit_damage(&self, id: u32, size: u32) -> u32 {
+        self.strained(size * self.shield_damage_per_size(id))
     }
 
     /// What a shield loses now when it keeps a blast of this size from something. `None` while
@@ -175,10 +203,8 @@ impl Sim {
         at: Point,
         toll: &mut Toll,
     ) -> Result<u32, (Cover, Option<u32>)> {
-        let radius = self.rules.shields.radius;
-        let has_paid = |shield: &&Shield| {
-            toll.paid.contains(&shield.id) && shield.protects(self.clock.step, radius, at)
-        };
+        let has_paid =
+            |shield: &&Shield| toll.paid.contains(&shield.id) && self.is_protected_by(shield, at);
         if let Some(shield) = self.shields.iter().find(has_paid) {
             return Ok(shield.id);
         }
@@ -209,13 +235,15 @@ impl Sim {
             }
         }
         let mut broken = toll.broken.iter();
-        if let Some((id, _)) = broken.find(|(_, middle)| middle.within(radius, at)) {
+        if let Some((id, _)) =
+            broken.find(|(id, middle)| middle.within(self.shield_radius(*id), at))
+        {
             return Err((Cover::Failed, Some(*id)));
         }
         let mut here = self
             .shields
             .iter()
-            .filter(|shield| shield.at.within(radius, at));
+            .filter(|shield| shield.at.within(self.shield_radius(shield.id), at));
         let Some(first) = here.next() else {
             return Err((Cover::None, None));
         };
@@ -240,12 +268,14 @@ impl Sim {
             self.clock.step
         };
         let over = |place: Point| {
-            let covers = move |shield: &&Shield| shield.protects(step, rules.radius, place);
+            let covers =
+                move |shield: &&Shield| shield.protects(step, self.shield_radius(shield.id), place);
             self.shields.iter().filter(covers)
         };
-        // The strongest shield over the slag takes the hit, and is gone if it cannot hold.
-        let hit = over(at).max_by_key(|shield| (shield.health, Reverse(shield.id)));
-        if hit.is_some_and(|shield| shield.health > self.strained(size * rules.damage_per_size)) {
+        // The one with the most left takes the hit, and is gone if that is nothing.
+        let left = |shield: &Shield| self.health_after_hit(shield, size);
+        let hit = over(at).max_by_key(|shield| (left(shield), Reverse(shield.id)));
+        if hit.is_some_and(|shield| left(shield) > 0) {
             return false;
         }
         let blast = self.blast_radius(size) + self.rules.pad.radius;
@@ -269,7 +299,7 @@ impl Sim {
             id: shield.id,
             x: shield.at.x,
             y: shield.at.y,
-            radius: self.rules.shields.radius,
+            radius: self.shield_radius(shield.id),
             health: shield.health,
             max_health: self.rules.shields.health,
             ready_at_step: shield.ready_on_step,

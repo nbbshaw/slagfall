@@ -1,9 +1,11 @@
 use slagfall_sim::{
-    BeaconCall, BeaconOrder, BeaconRules, CrewSight, Land, ScoutingEvent, ScoutingRules, ZoneView,
+    BeaconCall, BeaconOrder, BeaconRules, Changes, CrewSight, Land, ScoutingEvent, ScoutingRules,
+    ZoneView,
 };
 
 use super::buildings::{place, with_buildings};
 use super::roads::{lay, refused, with_roads};
+use super::upgrades::{fit, free_upgrades};
 use super::*;
 
 /// Short sight, so that most of the map is hidden.
@@ -533,6 +535,29 @@ fn the_player_is_warned_of_slag_one_size_larger_than_forecast() {
         }
     }
     assert!(close_to_pad > 0 && close_to_crew > 0);
+}
+
+#[test]
+fn a_shield_with_a_wider_dome_shows_the_zones_it_would_meet() {
+    let hidden = |part: bool| {
+        let mut rules = free_upgrades(hiding_rules());
+        rules.shields.radius = 1200;
+        rules.falls.near_pad_percent = 0;
+        rules.falls.blast_radius_per_size = 0;
+        let dome = &mut rules.upgrades.as_mut().unwrap().parts[0];
+        dome.changes = Changes::Shield {
+            radius_percent: 1000,
+            damage_percent: 100,
+        };
+        let mut sim = sim_with(1, rules);
+        if part {
+            fit(&mut sim, "tuned_dome", 1);
+        }
+        run(&mut sim, WARNING_AT);
+        sim.snapshot().scouting.unwrap().hidden_zones
+    };
+    assert!(hidden(false) > 0);
+    assert_eq!(hidden(true), 0);
 }
 
 /// With slag that reaches everything, every zone could harm the pad, so none may be hidden.

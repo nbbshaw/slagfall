@@ -14,6 +14,7 @@ use crate::questions::{QuestionEvent, QuestionOrder, QuestionsView};
 use crate::roads::{RoadEvent, RoadOrder, RoadsView};
 use crate::scouting::{ScoutingEvent, ScoutingView};
 use crate::stages::{StageEvent, StageOrder, StagesView};
+use crate::upgrades::{UpgradeEvent, UpgradeOrder, UpgradesView};
 use crate::weather::{WeatherEvent, WeatherView};
 
 /// One player action. `step` must be the step the simulation is on now.
@@ -67,6 +68,8 @@ pub enum Order {
     Stages(StageOrder),
     #[serde(untagged)]
     Buildings(BuildingOrder),
+    #[serde(untagged)]
+    Upgrades(UpgradeOrder),
     #[serde(untagged)]
     Fetching(FetchingOrder),
     #[serde(untagged)]
@@ -272,6 +275,8 @@ pub enum EventKind {
     #[serde(untagged)]
     People(PeopleEvent),
     #[serde(untagged)]
+    Upgrades(UpgradeEvent),
+    #[serde(untagged)]
     Fetching(FetchingEvent),
     #[serde(untagged)]
     Beacon(BeaconEvent),
@@ -365,6 +370,10 @@ pub enum RefusedReason {
     TileTaken,
     MoltenSlag,
     TooSteep,
+    NoSuchUpgrade,
+    AlreadyFitted,
+    NeedsFirstStep,
+    NotAtPad,
     AlreadyHome,
     AlreadyFetched,
     /// Slag is falling already, or calm has not come yet.
@@ -475,6 +484,9 @@ pub struct Snapshot {
     /// `None` while people are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub people: Option<Vec<PersonView>>,
+    /// `None` while upgrades are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub upgrades: Option<UpgradesView>,
     /// `None` while beacons are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub beacon: Option<BeaconView>,
