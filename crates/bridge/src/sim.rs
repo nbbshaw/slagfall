@@ -231,6 +231,27 @@ impl SlagfallSim {
             .map_or_else(VarDictionary::new, |plan| to_dictionary(&plan))
     }
 
+    /// Writes every message of every recorded run for Godot, also of features that are switched off
+    /// in the game, and returns how many states there were. It is for checks: a message with
+    /// something that `to_godot` does not know makes it fail. Not in the builds that players get.
+    #[cfg(debug_assertions)]
+    #[func]
+    fn write_recordings(&self) -> u32 {
+        let mut states = 0;
+        for (name, text) in slagfall_sim::RECORDINGS {
+            let see = |sim: &Sim, events: &[Event]| {
+                to_dictionaries(events);
+                to_dictionary(&sim.snapshot());
+                states += 1;
+            };
+            slagfall_sim::Replay::from_json(text)
+                .expect(name)
+                .watch(see)
+                .expect(name);
+        }
+        states
+    }
+
     /// As 16 hexadecimal digits, because Godot's whole numbers are signed.
     #[func]
     fn checksum(&self) -> GString {
