@@ -279,6 +279,7 @@ impl Sim {
             || self.could_hurt_building(zone.centre, blast)
             || self.could_hit_found_site(zone.centre)
             || self.could_cut_belt(zone.centre, falls.zone_radius, size)
+            || self.could_hurt_truck(zone.centre, blast)
             || self.could_cut_road(zone.centre, falls.zone_radius, size)
     }
 

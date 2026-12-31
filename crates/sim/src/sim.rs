@@ -23,6 +23,7 @@ use crate::salvage::Salvage;
 use crate::scouting::Scouting;
 use crate::shields::{Shield, starting_shields};
 use crate::stages::{StageOrder, Stages};
+use crate::trucks::Trucks;
 use crate::upgrades::Upgrades;
 use crate::walls::Walls;
 use crate::waves::Waves;
@@ -85,6 +86,8 @@ pub struct Sim {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) roads: Option<Roads>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) trucks: Option<Trucks>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) waves: Option<Waves>,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
@@ -119,6 +122,7 @@ impl Sim {
             questions: Questions::new(&rules),
             power: Power::new(&rules),
             roads: Roads::new(&rules),
+            trucks: Trucks::new(&rules),
             waves: None,
             pad,
             ways,
@@ -220,6 +224,7 @@ impl Sim {
             Order::Questions(ref order) => self.answer_question(order),
             Order::Roads(order) => self.order_road(order),
             Order::Blueprints(ref order) => self.order_blueprint(order),
+            Order::Trucks(order) => self.order_truck(order),
         }
     }
 
@@ -327,6 +332,7 @@ impl Sim {
             questions: self.questions_view(),
             power: self.power_view(),
             roads: self.roads_view(),
+            trucks: self.trucks_view(),
             waves: self.waves_view(),
         }
     }

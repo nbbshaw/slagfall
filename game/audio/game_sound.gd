@@ -158,10 +158,19 @@ static func sound_for(event: Dictionary) -> String:
 			if event.reason == "wall":
 				return ""
 			return "shield_saved" if event.reason == "shield" else "crew_saved_shelter"
-		"pad_saved", "building_saved":
+		"pad_saved", "building_saved", "truck_saved":
 			return "shield_saved"
 		"building_repaired":
 			return "shield_repaired"
+		# Stand-ins, until trucks have sounds of their own. They are off until then.
+		"truck_repaired":
+			return "shield_repaired"
+		"truck_built":
+			return "shield_ready"
+		"truck_taken", "truck_left":
+			return "crew_ordered"
+		"truck_damaged":
+			return "building_damaged" if event.health > 0 else "building_broken"
 		"building_damaged":
 			return "building_damaged" if event.health > 0 else "building_broken"
 		"site_found":
@@ -219,7 +228,7 @@ static func sound_for(event: Dictionary) -> String:
 
 ## One piece of slag can spare the pad and several crews. That is one sound, not four.
 func _already_saved(event: Dictionary, sound: String) -> bool:
-	if event.type not in ["crew_saved", "pad_saved", "shield_took_blast", "building_saved"]:
+	if event.type not in ["crew_saved", "pad_saved", "shield_took_blast", "building_saved", "truck_saved"]:
 		return false
 	var piece := "%d %d" % [event.step, event.zone]
 	if _last_saved.get(sound, "") == piece:

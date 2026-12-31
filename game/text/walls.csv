@@ -1,0 +1,45 @@
+keys,?plural,en,_notes
+walls.wall,,Walls,Button. Starts to choose a side of the pad for a wall made of slag.
+walls.choose_side,,Choose a side of the pad.,Shown after pressing Walls.
+walls.crumble,,Each calm takes {health} health off every wall.,Shown after pressing Walls.
+walls.choose_crew,,Choose the crew that should raise it.,Shown after choosing a side while no crew is chosen.
+walls.raise,,Raise,Button. Sends a crew to raise the wall on the chosen side.
+walls.raise_anyway,,Go on,"Button, at most about ten letters. Takes the place of Raise when a stronger wall would do harm, which the words beside it say."
+walls.press_twice,,"Press once to choose this side, and again to send a crew.",In the list of the map.
+walls.again_to_go_on,,Choose the wall again to go on.,A message. Follows the warning that a stronger wall traps slag.
+walls.goes_on,,"The wall grows past its limit, as you chose.",A message. The player was warned that a stronger wall traps slag.
+walls.side.east,,East,A side of the pad. Begins a sentence about its wall.
+walls.side.south_east,,South-east,A side of the pad. Begins a sentence about its wall.
+walls.side.south,,South,A side of the pad. Begins a sentence about its wall.
+walls.side.south_west,,South-west,A side of the pad. Begins a sentence about its wall.
+walls.side.west,,West,A side of the pad. Begins a sentence about its wall.
+walls.side.north_west,,North-west,A side of the pad. Begins a sentence about its wall.
+walls.side.north,,North,A side of the pad. Begins a sentence about its wall.
+walls.side.north_east,,North-east,A side of the pad. Begins a sentence about its wall.
+walls.lean.east,,Most slag is forecast to the east.,A hint about the next fall. Some slag also comes down elsewhere.
+walls.lean.south_east,,Most slag is forecast to the south-east.,A hint about the next fall. Some slag also comes down elsewhere.
+walls.lean.south,,Most slag is forecast to the south.,A hint about the next fall. Some slag also comes down elsewhere.
+walls.lean.south_west,,Most slag is forecast to the south-west.,A hint about the next fall. Some slag also comes down elsewhere.
+walls.lean.west,,Most slag is forecast to the west.,A hint about the next fall. Some slag also comes down elsewhere.
+walls.lean.north_west,,Most slag is forecast to the north-west.,A hint about the next fall. Some slag also comes down elsewhere.
+walls.lean.north,,Most slag is forecast to the north.,A hint about the next fall. Some slag also comes down elsewhere.
+walls.lean.north_east,,Most slag is forecast to the north-east.,A hint about the next fall. Some slag also comes down elsewhere.
+walls.none,,{side}: no wall. A full one stops size {full}.,"{side} is the name of a side, such as South-east. {full} is the largest slag that a full wall can stop."
+walls.stands,,"{side}: {health} of {max_health} health, stops size {size}, or {full} when full.","{side} is the name of a side. {size} is the largest slag that the wall can stop, or 0."
+walls.full,,"{side}: {health} of {max_health} health, stops size {size}.",{side} is the name of a side. {size} is the largest slag that the wall can stop.
+walls.from_store,,{metal} metal,"On a button under Raise, and in a list: what raising the wall costs."
+walls.from_slag,,Uses slag here,"In place of the price: the crew builds from slag that lies there, so it costs nothing."
+walls.would_trap,,"Above {health}, slag landing inside hits {extra} sizes harder.",A warning. Two strong walls that face each other make slag that lands between them worse.
+walls.traps,,"With the opposite wall, it makes slag landing inside hit {extra} sizes harder.",A warning. Two strong walls that face each other make slag that lands between them worse.
+walls.trapped,,Slag landed between two strong walls and hit like size {size}.,A message during a fall and a line in the report after it.
+walls.map.traps,,Traps slag,On the map above a wall. At most two short words.
+walls.map.slag,,Slag here,"On the map, on a side where a crew can build from slag. At most two short words."
+walls.report.stopped,walls.report.stopped.many,Slag walls stopped {count} piece of slag.,A line in the report after a fall.
+,,Slag walls stopped {count} pieces of slag.,
+walls.report.fell,walls.report.fell.many,{count} slag wall fell.,A line in the report after a fall.
+,,{count} slag walls fell.,
+screen.refused.no_such_side,,There is no wall on that side.,Why an order was refused.
+screen.crew.task.raise_wall,,Walling,"On a small button. The crew is raising a slag wall."
+screen.crew.finished.raised,,{crew} has finished the wall.,
+screen.crew.finished.would_trap,,"{crew} stopped: a stronger wall would trap slag with the one across the pad. Send them again to go on.",
+accessibility.crew.raise_wall,,"Crew {number}, {crew}, is raising a slag wall. Health {health} of {max_health}.",{number} is the crew's number and {crew} its name.
