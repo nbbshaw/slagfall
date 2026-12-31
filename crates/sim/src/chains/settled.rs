@@ -69,21 +69,32 @@ impl Chains {
         cuts
     }
 
-    /// Mends the whole belt that is cut nearest to this place, among those that `metal` is
-    /// enough for. Gives the belt and what that cost.
-    pub(crate) fn mend_nearest(&mut self, to: Point, price: u32, metal: u32) -> Option<(u32, u32)> {
-        let cost = |cuts: usize| cuts as u32 * price;
+    /// Mends the belt that is cut nearest to this place, as far as `metal` goes, and the nearest
+    /// cuts first. Gives the belt, how many cuts were mended and how many are left. `None` if
+    /// there is nothing to mend or too little metal for one cut.
+    pub(crate) fn mend_nearest(
+        &mut self,
+        to: Point,
+        price: u32,
+        metal: u32,
+    ) -> Option<(u32, u32, u32)> {
         let cut = self.belts.iter_mut().filter_map(|belt| {
             let nearest = belt.line.nearest_cut(to)?;
-            let enough = cost(belt.line.cuts().len()) <= metal;
-            enough.then(|| (to.squared_distance(nearest), belt))
+            Some((to.squared_distance(nearest), belt))
         });
         let (_, belt) = cut.min_by_key(|(distance, belt)| (*distance, belt.id))?;
-        let cuts: Vec<_> = belt.line.cuts().collect();
-        for &cut in &cuts {
+        let mut mended = 0;
+        while (mended + 1) * price <= metal
+            && let Some(cut) = belt.line.nearest_cut(to)
+        {
             belt.line.mend(cut);
+            mended += 1;
         }
-        self.flows.set_cut(belt.flow, false).expect(KNOWN);
-        Some((belt.id, cost(cuts.len())))
+        if mended == 0 {
+            return None;
+        }
+        let left = belt.line.cuts().len() as u32;
+        self.flows.set_cut(belt.flow, left > 0).expect(KNOWN);
+        Some((belt.id, mended, left))
     }
 }

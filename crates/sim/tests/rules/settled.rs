@@ -1,10 +1,12 @@
 use slagfall_sim::{FallRefused, Land, Settled, SettledEvent, SettledEventKind};
 
-use super::chains::{chain_events, chain_rules, run_to, whole_line_on};
+use super::chains::{DRILL, chain_events, chain_rules, lay, place, rich, run_to, whole_line_on};
 use super::*;
 use crate::shipped::content;
 
 const FALL_STEPS: u32 = 300;
+/// So far off that a slow belt to the pad takes longer than a short fall.
+const FAR_SHOP: (i32, i32) = (37 * 256, 45 * 256);
 
 /// A drill, a workshop and two belts, on a map whose first fall is also its last. All falls are
 /// the same size, and slag wrecks nothing but belts.
@@ -106,53 +108,60 @@ fn one_jump_and_single_steps_end_the_same() {
     assert!(cuts > 20 && mended > 20, "{cuts} cuts, {mended} mended");
 }
 
-/// The same fall on the same region, once with crews, shields and all the rest, and once in the
-/// background.
+/// Plays the same heavy fall on the same region, once with crews, shields and all the rest, and
+/// once in the background. Gives the number of cuts.
+fn cuts_in_both(seed: u64, shield: Option<(i32, i32)>) -> usize {
+    let mut rules = settling_rules();
+    rules.falls.first_zones = 8;
+    rules.falls.first_slag = 20;
+    rules.shields.radius = 600;
+    let mut start = rules.shields.start.remove(0);
+    if let Some((x, y)) = shield {
+        (start.x, start.y) = (x, y);
+        rules.shields.start.push(start);
+    }
+    let mut longer = rules.clone();
+    longer.falls.count = 2;
+    let mut full = whole_line_on(seed, longer);
+    let mut region = settled(seed, rules);
+    run_to(&mut full, region.step());
+    while full.snapshot().phase != Phase::Warning {
+        full.advance();
+    }
+    let begins = full.snapshot().phase_ends_at_step;
+    let ends = begins + FALL_STEPS;
+    region.expect_fall(2, begins).unwrap();
+
+    let in_full: Vec<_> = chain_events(run_to(&mut full, ends))
+        .into_iter()
+        .map(|(step, event)| match event {
+            ChainEvent::BeltCut { belt, x, y, .. } => (step, belt, x, y),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    let mut sent = 0;
+    let mut in_background = Vec::new();
+    for event in region.advance_to(ends) {
+        match event.kind {
+            SettledEventKind::BeltCut { belt, x, y } => {
+                in_background.push((event.step, belt, x, y));
+            }
+            SettledEventKind::GoodsSent { count, .. } => sent += count,
+            other => panic!("{other:?}"),
+        }
+    }
+    assert_eq!(in_full, in_background, "seed {seed}");
+    let pad = full.snapshot().chains.unwrap().pad[0].count;
+    assert_eq!(pad, sent + region.goods_on_pad("powder"), "seed {seed}");
+    in_full.len()
+}
+
 #[test]
 fn a_fall_does_the_same_as_in_a_full_run() {
-    let mut cuts = 0;
-    for seed in 1..=40 {
-        // A heavy fall, and a shield that covers only some of the belts.
-        let mut rules = settling_rules();
-        rules.falls.first_zones = 8;
-        rules.falls.first_slag = 20;
-        rules.shields.radius = 600;
-        let mut longer = rules.clone();
-        longer.falls.count = 2;
-        let mut full = whole_line_on(seed, longer);
-        let mut region = settled(seed, rules);
-        run_to(&mut full, region.step());
-        while full.snapshot().phase != Phase::Warning {
-            full.advance();
-        }
-        let begins = full.snapshot().phase_ends_at_step;
-        let ends = begins + FALL_STEPS;
-        region.expect_fall(2, begins).unwrap();
-
-        let in_full: Vec<_> = chain_events(run_to(&mut full, ends))
-            .into_iter()
-            .map(|(step, event)| match event {
-                ChainEvent::BeltCut { belt, x, y, .. } => (step, belt, x, y),
-                other => panic!("{other:?}"),
-            })
-            .collect();
-        let mut sent = 0;
-        let mut in_background = Vec::new();
-        for event in region.advance_to(ends) {
-            match event.kind {
-                SettledEventKind::BeltCut { belt, x, y } => {
-                    in_background.push((event.step, belt, x, y));
-                }
-                SettledEventKind::GoodsSent { count, .. } => sent += count,
-                other => panic!("{other:?}"),
-            }
-        }
-        assert_eq!(in_full, in_background, "seed {seed}");
-        cuts += in_full.len();
-        let pad = full.snapshot().chains.unwrap().pad[0].count;
-        assert_eq!(pad, sent + region.goods_on_pad("powder"), "seed {seed}");
-    }
-    assert!(cuts > 10, "{cuts}");
+    let cuts = |shield| (1..=40).map(|seed| cuts_in_both(seed, shield)).sum();
+    let (open, covered): (usize, usize) = (cuts(None), cuts(Some((1000, 0))));
+    // The shield stands beside the belts and saves some of them.
+    assert!(covered > 0 && covered + 5 < open, "{covered} of {open}");
 }
 
 #[test]
@@ -230,6 +239,13 @@ fn a_fall_must_fit_between_the_others() {
     region.advance_to(now + 10);
     assert_eq!(region.expect_fall(3, now + 9 + FALL_STEPS), too_soon);
     region.expect_fall(3, now + 10 + FALL_STEPS).unwrap();
+    region.advance_to(now + 5000);
+    for step in [u32::MAX, u32::MAX - 299, u32::MAX - 599, u32::MAX / 2 + 1] {
+        assert_eq!(region.expect_fall(4, step), Err(FallRefused::TooLongAway));
+    }
+    let mut last = region.clone();
+    last.expect_fall(4, u32::MAX / 2).unwrap();
+    last.advance_to(u32::MAX);
     // Time never runs backwards.
     let before = region.clone();
     assert!(region.advance_to(0).is_empty());
@@ -254,4 +270,174 @@ fn a_saved_run_can_still_be_settled() {
     let (loaded, _) = Sim::load(&sim.save("test", Land::Flat)).unwrap();
     assert!(sim.settle().is_some());
     assert_eq!(loaded.settle(), sim.settle());
+}
+
+#[test]
+fn slag_in_the_air_still_lands_when_the_next_fall_is_announced() {
+    let mut cuts = 0;
+    for seed in 1..=20 {
+        let mut rules = settling_rules();
+        rules.falls.first_zones = 8;
+        rules.falls.first_slag = 20;
+        rules.shields.start.clear();
+        let mut late = settled(seed, rules);
+        let mut early = late.clone();
+        let begins = late.step() + 10;
+        for region in [&mut late, &mut early] {
+            region.expect_fall(2, begins).unwrap();
+            region.advance_to(begins);
+        }
+        let next = begins + 5000;
+        early.expect_fall(3, next).unwrap();
+        let events = early.advance_to(begins + FALL_STEPS);
+        assert_eq!(events, late.advance_to(begins + FALL_STEPS), "seed {seed}");
+        late.expect_fall(3, next).unwrap();
+        assert_eq!(early, late, "seed {seed}");
+        cuts += events.iter().filter(|event| is_cut(event)).count();
+    }
+    assert!(cuts > 5, "{cuts}");
+}
+
+/// A fall brings metal for one cut, and there are three.
+#[test]
+fn a_belt_with_many_cuts_is_mended_over_several_falls() {
+    let mut rules = settling_rules();
+    rules.settled.as_mut().unwrap().metal_a_fall = 3;
+    rules.shields.start.clear();
+    let mut region = settled(1, rules);
+    assert!(region.cut_belts().is_empty());
+    let mut cuts = 0;
+    let mut fall = 2;
+    // Fall after fall, too fast for any mending.
+    while cuts < 3 {
+        assert!(fall < 100, "{cuts} cuts");
+        let begins = region.step().max(2) + 1;
+        region.expect_fall(fall, begins).unwrap();
+        let events = region.advance_to(begins + FALL_STEPS);
+        cuts += events.iter().filter(|event| is_cut(event)).count();
+        fall += 1;
+    }
+    let mut paid = 0;
+    let mut half_mended = false;
+    while !region.cut_belts().is_empty() {
+        assert!(fall < 100, "never mended");
+        let mut in_this_fall = 0;
+        let begins = region.step() + 10;
+        region.expect_fall(fall, begins).unwrap();
+        for event in region.advance_to(begins + 2900) {
+            match event.kind {
+                SettledEventKind::BeltCut { .. } => cuts += 1,
+                SettledEventKind::BeltMended { metal, cuts, .. } => {
+                    in_this_fall += metal;
+                    half_mended |= cuts > 0;
+                }
+                SettledEventKind::GoodsSent { .. } => {}
+            }
+        }
+        assert!(in_this_fall <= 2, "{in_this_fall}");
+        paid += in_this_fall;
+        fall += 1;
+    }
+    assert_eq!(paid, 2 * cuts as u32);
+    assert!(half_mended);
+}
+
+#[test]
+fn a_mended_line_brings_goods_again() {
+    let mut rules = settling_rules();
+    rules.chains.as_mut().unwrap().belts.cut_radius_per_size = 10_000;
+    rules.shields.start.clear();
+    rules.falls.first_zones = 1;
+    rules.falls.first_slag = 1;
+    let mut region = settled(1, rules);
+    let begins = region.step() + 100;
+    region.expect_fall(2, begins).unwrap();
+    region.advance_to(begins + FALL_STEPS + 501);
+    assert!(region.cut_belts().is_empty());
+    let before = region.goods_on_pad("powder");
+    region.advance_to(region.step() + 3000);
+    // One every ten seconds, and what the drill and the workshop held while the belts were cut.
+    let more = region.goods_on_pad("powder") - before;
+    assert!((29..=60).contains(&more), "{more}");
+}
+
+#[test]
+fn settling_finishes_and_repairs_what_the_player_left() {
+    let mut rules = settling_rules();
+    rules.phases.warning_seconds = 1;
+    rules.phases.fall_seconds = 1;
+    rules.phases.salvage_seconds = 1;
+    rules.falls.blast_radius_per_size = MAP_SIZE;
+    rules.shields.start.clear();
+    let chains = rules.chains.as_mut().unwrap();
+    chains.belts.cut_radius_per_size = 1;
+    chains.belts.tiles_laid_per_second = 1;
+    for kind in &mut chains.kinds {
+        kind.building.damage_per_size = 100;
+    }
+    let mut sim = rich(rules);
+    give(&mut sim, place("sulphur_drill", DRILL));
+    give(&mut sim, place("powder_workshop", FAR_SHOP));
+    while sim.snapshot().phase != Phase::Warning
+        || sim.step() + 1 < sim.snapshot().phase_ends_at_step
+    {
+        sim.advance();
+    }
+    give(&mut sim, lay(1, Some(2)));
+    give(&mut sim, lay(2, None));
+    while sim.outcome().is_none() {
+        sim.advance();
+    }
+    let snapshot = sim.snapshot();
+    let buildings = snapshot.buildings.unwrap().placed;
+    assert!(buildings.iter().all(|building| building.health == 0));
+    let belts = snapshot.chains.unwrap().belts;
+    assert_eq!(belts.len(), 2);
+    assert!(belts.iter().any(|belt| belt.ready_at_step > sim.step()));
+
+    let mut region = sim.settle().unwrap();
+    region.advance_to(region.step() + 3000);
+    let made = region.goods_on_pad("powder");
+    assert!((27..=60).contains(&made), "{made}");
+}
+
+#[test]
+fn a_lost_run_cannot_be_settled() {
+    let mut rules = settling_rules();
+    rules.falls.blast_radius_per_size = MAP_SIZE;
+    rules.pad.health = 1;
+    rules.shields.start.clear();
+    let mut sim = whole_line_on(1, rules);
+    while sim.outcome().is_none() {
+        sim.advance();
+    }
+    assert_eq!(sim.outcome(), Some(Outcome::PadLost));
+    assert_eq!(sim.settle(), None);
+}
+
+#[test]
+fn a_region_settled_after_a_heavier_fall_keeps_getting_heavier_ones() {
+    let mut growing = settling_rules();
+    growing.falls.count = 2;
+    growing.falls.extra_zones = 10;
+    growing.falls.extra_slag = 20;
+    growing.shields.start.clear();
+    let mut steady = growing.clone();
+    steady.falls.extra_zones = 0;
+    steady.falls.extra_slag = 0;
+    let cuts = |rules: Rules| -> usize {
+        let in_one = |seed| {
+            let mut region = settled(seed, rules.clone());
+            // Mended after fall 3, so that fall 4 finds whole belts.
+            let begins = region.step() + 10;
+            region.expect_fall(3, begins).unwrap();
+            region.advance_to(begins + 2900);
+            region.expect_fall(4, begins + 3000).unwrap();
+            let events = region.advance_to(begins + 3000 + FALL_STEPS);
+            events.iter().filter(|event| is_cut(event)).count()
+        };
+        (1..=40).map(in_one).sum()
+    };
+    let (growing, steady) = (cuts(growing), cuts(steady));
+    assert!(growing * 2 > steady * 3, "{growing} against {steady}");
 }

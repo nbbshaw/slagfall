@@ -18,6 +18,9 @@ use crate::{Outcome, Rules, STEPS_PER_SECOND};
 /// Raise this when `SettledRules` changes shape or meaning.
 pub(crate) const VERSION: u32 = 1;
 
+/// Leaves room to count what follows a fall. It is about seven years from the start.
+const LAST_START: u32 = u32::MAX / 2;
+
 /// What the player left behind, without crews, metal on the ground or a clock of its own.
 /// Nothing here is damaged but the belts.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -54,10 +57,11 @@ pub enum SettledEventKind {
         x: i32,
         y: i32,
     },
-    /// All its cuts at once.
+    /// `cuts` are the ones left. It carries goods again once there are none.
     BeltMended {
         belt: u32,
         metal: u32,
+        cuts: u32,
     },
     GoodsSent {
         goods: String,
@@ -74,10 +78,13 @@ pub enum FallRefused {
     TooLate,
     /// The fall before it is not over by then.
     TooSoon,
+    /// Beyond the steps that can be counted.
+    TooLongAway,
 }
 
 impl Sim {
-    /// Hands the region to an administrator, who first finishes and repairs every building.
+    /// Hands the region to an administrator, who first finishes and repairs every
+    /// building and shield. Cut belts wait until after the next fall.
     /// `None` until the player has won it, or if the rules leave out belts or settled regions.
     pub fn settle(&self) -> Option<Settled> {
         self.rules.settled.as_ref()?;
@@ -93,14 +100,13 @@ impl Sim {
         rules.falls.first_slag = self.rules.falls.slag_in(fall);
         rules.falls.extra_zones = 0;
         rules.falls.extra_slag = 0;
-        let whole = self.shields.iter().filter(|shield| shield.health > 0);
         Some(Settled {
             step: self.clock.step,
             seed: self.seed,
             rules,
             region: self.region.clone(),
             pad: self.pad.at,
-            shields: whole.map(|shield| shield.at).collect(),
+            shields: self.shields.iter().map(|shield| shield.at).collect(),
             chains,
             fall_starts: None,
             fall_ends: self.clock.step,
@@ -128,7 +134,10 @@ impl Settled {
         if self.fall_starts.is_some() || starts_on_step < self.fall_ends {
             return Err(FallRefused::TooSoon);
         }
-        self.landings = forecast(
+        if starts_on_step > LAST_START {
+            return Err(FallRefused::TooLongAway);
+        }
+        let coming = forecast(
             self.seed,
             fall,
             starts_on_step,
@@ -136,7 +145,9 @@ impl Settled {
             &self.region,
             self.pad,
         );
-        // Pieces that land together keep their order, as in a full run.
+        // Pieces of the fall before may still be in the air. Those that land together keep their
+        // order, as in a full run.
+        self.landings.extend(coming);
         self.landings.sort_by_key(|zone| zone.lands_on_step);
         self.fall_starts = Some(starts_on_step);
         self.fall_ends = starts_on_step + self.rules.phases.fall_seconds * STEPS_PER_SECOND;
@@ -223,14 +234,16 @@ impl Settled {
             .collect()
     }
 
-    /// One belt, the one cut nearest to the pad. If the metal is not enough for it, the next.
+    /// One belt, the one cut nearest to the pad. If the metal is not enough for all its cuts, the
+    /// rest wait for the next fall.
     fn mend(&mut self) -> Option<SettledEventKind> {
         let price = self.rules.chains.as_ref()?.belts.mend_metal;
         let wait = self.rules.settled.as_ref()?.seconds_between_belts * STEPS_PER_SECOND;
         self.next_mending = None;
-        let (belt, metal) = self.chains.mend_nearest(self.pad, price, self.metal)?;
+        let (belt, mended, cuts) = self.chains.mend_nearest(self.pad, price, self.metal)?;
+        let metal = mended * price;
         self.metal -= metal;
         self.next_mending = Some(self.step + wait);
-        Some(SettledEventKind::BeltMended { belt, metal })
+        Some(SettledEventKind::BeltMended { belt, metal, cuts })
     }
 }

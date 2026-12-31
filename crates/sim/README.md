@@ -74,14 +74,6 @@ The players are in `tests/players/mod.rs`. A feature that gives the player a new
 - `Production` can be a field of a feature's saved state. Reading it back checks it. The feature still checks that its step and the ids it keeps fit the rest of the run.
 - Before saving a region or comparing its checksum, move it on to the current step.
 
-### Falls in settled regions
-
-`Sim::settle()` turns a won run into a `Settled` region: its buildings and belts, and the places its shields cover. It has no crews, no metal on the ground and no clock.
-
-- The planet has one clock for falls, so whoever keeps it calls `expect_fall(fall, starts_on_step)`, and `advance_to(step)` does the rest. It jumps from one landing or repair to the next. A region on screen runs the same code in smaller jumps.
-- The slag is the same `forecast` as in a run, and stays as heavy as the fall that the region was settled after. It only cuts belts. Buildings, shields and the pad are looked after, and no metal comes from it.
-- After each fall the administrator mends one belt at a time, the one cut nearest to the pad first, as long as that fall's metal lasts. As a fall begins, goods leave the pad, up to a limit. The numbers are in `settled.json`.
-
 The tests compare it with a model that moves every item by itself. To time the two on many regions:
 
 ```sh
@@ -89,3 +81,13 @@ cargo build --release -p slagfall-sim --example background
 time target/release/examples/background items 96
 time target/release/examples/background calculated 96
 ```
+
+## Falls in settled regions
+
+`Sim::settle()` turns a won run into a `Settled` region: its buildings and belts, and the places its shields cover. It has no crews, no metal on the ground and no clock. The numbers are in `settled.json`.
+
+- The planet has one clock for falls, so whoever keeps it calls `expect_fall(fall, starts_on_step)`, and `advance_to(step)` does the rest. It jumps from one landing or repair to the next. A region on screen runs the same code in smaller jumps.
+- The slag is the same `forecast` as in a run, and stays as heavy as the fall that the region was settled after. It only cuts belts, by the same rule as in a run. No metal comes from it.
+- Settling finishes and repairs every building and shield. From then on they and the pad take no damage. In a run, a shield can break and let slag through to a belt, so there a fall may cut more.
+- After each fall the administrator mends one belt at a time, the one cut nearest to the pad first, as long as that fall's metal lasts. If it runs out, the cuts that are left wait for the next fall. So do belts that were already cut when the region was settled.
+- As a fall begins, all mending stops, also a repair due on that very step. Then goods leave the pad, up to a limit.

@@ -5,7 +5,7 @@ use crate::shipped::content;
 /// The middle of the pad, which stands on tile 32, 32 of flat land.
 const PAD: i32 = 32 * 256 + 128;
 /// On the nearer deposit, which lies on tile 40, 30.
-const DRILL: (i32, i32) = (41 * 256, 31 * 256);
+pub(super) const DRILL: (i32, i32) = (41 * 256, 31 * 256);
 /// Between the drill and the pad, on tiles 36 and 37.
 const SHOP: (i32, i32) = (37 * 256, 31 * 256);
 
@@ -27,7 +27,7 @@ pub(super) fn chain_rules() -> Rules {
 }
 
 /// Crew 1 has gathered 40 metal.
-fn rich(rules: Rules) -> Sim {
+pub(super) fn rich(rules: Rules) -> Sim {
     rich_on(1, rules)
 }
 
@@ -43,12 +43,12 @@ fn rich_on(seed: u64, mut rules: Rules) -> Sim {
     sim
 }
 
-fn place(kind: &str, (x, y): (i32, i32)) -> Order {
+pub(super) fn place(kind: &str, (x, y): (i32, i32)) -> Order {
     let kind = kind.into();
     Order::Buildings(BuildingOrder::PlaceBuilding { kind, x, y })
 }
 
-fn lay(from: u32, to: Option<u32>) -> Order {
+pub(super) fn lay(from: u32, to: Option<u32>) -> Order {
     Order::Chains(ChainOrder::LayBelt {
         from,
         to,
