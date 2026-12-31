@@ -6,6 +6,7 @@
 mod belt;
 mod messages;
 mod rules;
+mod settled;
 
 use serde::{Deserialize, Serialize};
 

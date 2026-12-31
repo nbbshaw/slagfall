@@ -4,10 +4,11 @@ extends GroundWeather
 
 
 func _init(size: Vector2, height_at := Callable()) -> void:
-	super(_star(), Palette.FROST, size, height_at)
+	super(star(), Palette.FROST, size, height_at)
 
 
-static func _star() -> ArrayMesh:
+## Also marks slag that the cold cracked.
+static func star() -> ArrayMesh:
 	var strokes: Array[PackedVector2Array] = []
 	for arm in 6:
 		var way := Vector2.from_angle(TAU * arm / 6.0)

@@ -355,6 +355,8 @@ func _describe(pile: Dictionary) -> String:
 	if cools:
 		words["rare_later"] = pile.rare_metal_after_cooling
 		words["seconds"] = ceili(float(pile.cools_at_step - _snapshot.step) / steps_per_second)
+	if pile.get("cracked", false):
+		text += " " + tr("weather.cold_snap.cracked")
 	return text.format(words)
 
 

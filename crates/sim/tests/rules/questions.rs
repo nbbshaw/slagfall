@@ -2,7 +2,7 @@ use super::weather::rules_with_fog;
 use super::*;
 use slagfall_sim::{
     AuditFailure, AuditView, OpenQuestion, Question, QuestionEvent, QuestionOrder, QuestionsView,
-    WeatherEvent,
+    StageEvent, StageOrder, StageRules, WeatherEvent,
 };
 
 /// The shipped numbers, switched on, at the pace of the other tests.
@@ -421,4 +421,102 @@ fn crews_that_are_down_are_named_before_the_question() {
         .iter()
         .position(|kind| matches!(kind, EventKind::Questions(_)));
     assert!(last_down.is_some() && last_down < asked);
+}
+
+/// Everything is seen, so the region is ready to be secured in the first step.
+fn with_stages(falls_to_call: u32) -> Rules {
+    let mut rules = harmless(rules_with_questions());
+    rules.stages = Some(StageRules {
+        falls_to_call,
+        last_fall: 12,
+    });
+    rules
+}
+
+fn call_proving_fall(sim: &mut Sim) -> Vec<EventKind> {
+    let mut events = give(sim, Order::Stages(StageOrder::CallProvingFall));
+    assert!(matches!(
+        events.remove(0),
+        EventKind::Stages(StageEvent::ProvingFallCalled { .. })
+    ));
+    events
+}
+
+/// The audit is over after fall 5, so its prize needs a fall 6.
+#[test]
+fn the_audit_is_offered_only_if_a_fall_comes_after_it() {
+    for (falls_to_call, offered) in [(5, false), (6, true)] {
+        let mut sim = sim_with(1, with_stages(falls_to_call));
+        run_to_calm(&mut sim, 3);
+        let asked = !run_to_calm(&mut sim, 4).is_empty();
+        assert_eq!(asked, offered);
+        assert_eq!(seen(&sim).open.is_some(), offered);
+    }
+}
+
+/// The region is not secure yet, but could be before the calm ends, and then ends too soon.
+#[test]
+fn the_audit_is_not_offered_if_securing_the_region_could_cut_it_short() {
+    for (falls_to_call, offered) in [(2, false), (3, true)] {
+        let mut rules = with_stages(falls_to_call);
+        let scouting = crate::shipped::content("scouting").replacen("\"on\": false,", "", 1);
+        rules.scouting = serde_json::from_str(&scouting).unwrap();
+        let mut sim = sim_with(1, rules);
+        run_to_calm(&mut sim, 3);
+        let asked = !run_to_calm(&mut sim, 4).is_empty();
+        assert_eq!(sim.snapshot().stages.unwrap().prove_by, None);
+        assert_eq!(asked, offered);
+    }
+}
+
+#[test]
+fn calling_the_proving_fall_ends_an_audit_that_can_no_longer_pay() {
+    let failed = [EventKind::Questions(QuestionEvent::AuditFailed {
+        reason: AuditFailure::RunEndsFirst,
+        crew: None,
+        shield: None,
+    })];
+    let lapsed = [EventKind::Questions(QuestionEvent::QuestionLapsed {
+        question: Question::Audit,
+    })];
+
+    let mut open = sim_at_audit(with_stages(8));
+    assert_eq!(call_proving_fall(&mut open), lapsed);
+    assert_eq!(seen(&open).open, None);
+    let late = give(&mut open, answer(Question::Audit, "stake"));
+    assert_eq!(late, refused(RefusedReason::NoSuchQuestion));
+
+    let mut running = sim_at_audit(with_stages(8));
+    stake(&mut running);
+    let metal = running.snapshot().metal;
+    assert_eq!(call_proving_fall(&mut running), failed);
+    assert_eq!(seen(&running).audit, None);
+    assert_eq!(running.snapshot().metal, metal);
+    // The same call again says nothing more about it.
+    assert!(call_proving_fall(&mut running).is_empty());
+}
+
+#[test]
+fn calling_the_proving_fall_leaves_a_won_prize_alone() {
+    let mut rules = with_stages(8);
+    rules.crews.health = 10_000;
+    let mut sim = sim_at_audit(rules);
+    stake(&mut sim);
+    give(&mut sim, move_crew(1, 1000, 1000));
+    assert_eq!(run_to_calm(&mut sim, 6), [QuestionEvent::AuditPassed]);
+    assert!(call_proving_fall(&mut sim).is_empty());
+    assert_eq!(seen(&sim).audit, Some(AuditView::PrizeWaiting));
+}
+
+/// The numbers for falls say how long a run without stages is.
+#[test]
+fn questions_may_come_in_every_fall_that_stages_allow() {
+    let start = |last_fall| {
+        let mut rules = with_stages(8);
+        rules.falls.count = 3;
+        rules.stages.as_mut().unwrap().last_fall = last_fall;
+        Sim::new(1, rules, Region::flat())
+    };
+    assert!(start(6).is_ok());
+    assert!(start(5).unwrap_err().starts_with("questions.json: "));
 }
