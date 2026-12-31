@@ -163,6 +163,8 @@ func _light_buttons() -> void:
 	if _hint.get("lesson") == Lessons.BEACON:
 		beacon = _hud.orders.find_child("Beacon", true, false)
 	_light(Lessons.BEACON, beacon)
+	var let_go: bool = _hint.get("words", "") == HintRules.LET_GO_WORDS
+	_light(Lessons.MOVE_SHIELD, _hud.orders.get_node("%Crews").get_node("Crew%d" % _orders.chosen_crew()) if let_go else null)
 	_light(Lessons.SPEED, _hud.pace.get_node("%Speed4") if _speed_would_help() else null)
 
 
