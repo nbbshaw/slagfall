@@ -5,10 +5,10 @@ mod players;
 mod shipped;
 
 use players::report::{Setup, report};
-use players::{Move, Plan, Run, play};
-use shipped::shipped_rules;
+use players::{Fight, Move, Plan, Run, play};
+use shipped::{content, shipped_rules};
 use slagfall_planet::Region;
-use slagfall_sim::Rules;
+use slagfall_sim::{FetchingRules, Rules};
 
 const SEEDS: u64 = 100;
 
@@ -58,11 +58,20 @@ fn a_player_who_never_repairs_sometimes_survives() {
 /// The report asks what each choice is worth, so something must make that choice.
 #[test]
 fn a_player_who_does_everything_makes_every_choice() {
-    let rules = shipped_rules();
+    let mut rules = shipped_rules();
+    rules.fetching = Some(FetchingRules {
+        fetched_treatment_cost: 20,
+        carry_speed_percent: 50,
+    });
     let total = |plan: Plan| {
         let runs = (0..SEEDS).map(|seed| play(plan, seed, &rules, Region::flat()));
-        runs.fold([0; 3], |sum, run| {
-            [sum[0] + run.treated, sum[1] + run.built, sum[2] + run.moved]
+        runs.fold([0; 4], |sum, run| {
+            [
+                sum[0] + run.treated,
+                sum[1] + run.built,
+                sum[2] + run.moved,
+                sum[3] + run.fetched,
+            ]
         })
     };
     let all = Plan::EVERYTHING;
@@ -71,10 +80,11 @@ fn a_player_who_does_everything_makes_every_choice() {
         "{:?}",
         total(all)
     );
-    let (treats, builds, moves) = (false, false, Move::Never);
+    let (treats, builds, moves, fetches) = (false, false, Move::Never, false);
     assert_eq!(total(Plan { treats, ..all })[0], 0);
     assert_eq!(total(Plan { builds, ..all })[1], 0);
     assert_eq!(total(Plan { moves, ..all })[2], 0);
+    assert_eq!(total(Plan { fetches, ..all })[3], 0);
 }
 
 #[test]
@@ -88,6 +98,38 @@ fn moving_a_shield_away_from_slag_saves_the_pad() {
     };
     let (still, moved) = (pad_damage(Plan::CAREFUL), pad_damage(Plan::GUARDING));
     assert!(moved < still / 2, "{moved} against {still}");
+}
+
+/// Calm waits for a wave, so a player might keep an enemy alive to gather in peace.
+#[test]
+fn leaving_an_enemy_alive_gains_nothing() {
+    let on = |name: &str| match name {
+        "waves" => content(name).replacen("\"on\": false", "\"on\": true", 1),
+        _ => content(name),
+    };
+    let mut rules = shipped_rules();
+    rules.waves = Rules::from_files(on).unwrap().waves;
+    // Stands in for the guns that the player will have, so that some runs last to the end.
+    rules.waves.as_mut().unwrap().crew_hits_for_per_second = 16;
+    let total = |plan: Plan| {
+        let runs = (0..SEEDS).map(|seed| play(plan, seed, &rules, Region::flat()));
+        // As in the report, a haul counts only in a run that survives.
+        let survived = runs.filter(|run| run.survived);
+        survived.fold((0, 0), |(survived, haul), run| {
+            (survived + 1, haul + run.haul)
+        })
+    };
+    for plan in [Plan::CAREFUL, Plan::SIZE_ONLY, Plan::BOLD] {
+        let lingers = Plan {
+            fights: Fight::LeaveOne,
+            ..plan
+        };
+        let (all, one_left) = (total(plan), total(lingers));
+        assert!(
+            one_left.0 <= all.0 && one_left.1 <= all.1,
+            "{plan:?}: {one_left:?} against {all:?}"
+        );
+    }
 }
 
 fn setup(words: &[&str]) -> Result<Setup, String> {

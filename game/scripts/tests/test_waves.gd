@@ -1,0 +1,213 @@
+extends "screen_test.gd"
+## The player sees a wave coming, every enemy with its health, and why the clock waits.
+
+const ROUTE := [{"x": 128, "y": 8192}, {"x": 4096, "y": 8192}, {"x": 8192, "y": 8192}]
+
+
+func test_nothing_shows_without_it() -> void:
+	_new_paused_run()
+	await _frames()
+	_check(not _control("WavesPanel").visible, "a run without waves has no panel for them")
+	_check(not _feature()._route_coming.visible, "and no route")
+
+
+func test_a_wave_is_announced() -> void:
+	var sim := _wave_run()
+	sim.state.waves.coming = _wave(2, "in_calm", 4, 4)
+	_show(sim)
+	_check(_control("WavesPanel").visible and "Next calm: 4 machines" in _text("WavesWords"), "when and how many: " + _text("WavesWords"))
+	var route := _feature()._route_coming
+	_check(route.visible and route.places.size() > 10, "its way is drawn")
+	_check(route.places[0].basis.z.normalized().is_equal_approx(Vector3.RIGHT), "and points to the pad")
+	_check(route.places[-1].origin.distance_to(Ground.to_world(8192, 8192)) > 10.0, "but never lies on it")
+	_check("west of the pad" in _feature().words_at("pad", Vector2i.ZERO), "the list says where from")
+	_check("past here" in _feature().words_at("place", Vector2i(3000, 8300)), "and which ground it passes")
+	_check(_feature().words_at("place", Vector2i(3000, 12000)).is_empty(), "but nothing of the rest")
+	sim.state.waves.coming = _wave(1, "through_the_fall", 9, 9, true)
+	_show(sim)
+	_check("Last stand, this fall: 9" in _text("WavesWords"), "the last stand has its name")
+	_event({"type": "wave_forecast", "fall": 2, "timing": "through_the_fall", "kind": "marcher", "count": 6, "x": 128, "y": 8192})
+	_check("Next fall: 6 machines" in _text("Notice"), "a message says it once")
+
+
+func test_enemies_are_drawn() -> void:
+	var sim := _enemies_run()
+	var shapes := _feature()._shapes
+	_check(shapes._bodies.multimesh.visible_instance_count == 3, "one shape for each")
+	_check(is_equal_approx(shapes._enemies[2].health, 0.5), "with the health it has left")
+	_check("Wave: 4 of 6" in _text("WavesWords"), "those still to come count as left: " + _text("WavesWords"))
+	sim.state.waves.enemies[0].x += 100
+	sim.steps += 1
+	_show(sim)
+	shapes.draw(0.5, 0.0)
+	_check(is_equal_approx(shapes.place_of(1).x, Ground.to_world(3050, 0).x), "they move smoothly between steps")
+	sim.state.waves.enemies.remove_at(0)
+	_show(sim)
+	shapes.draw(1.0, 0.0)
+	_check(shapes._bodies.multimesh.visible_instance_count == 2, "one that is gone is not drawn")
+
+
+func test_they_stand_side_by_side_at_the_pad() -> void:
+	var sim := _wave_run()
+	sim.state.waves.here = _wave(1, "in_calm", 40, 0)
+	for id in range(1, 41):
+		sim.state.waves.enemies.append(_enemy(id, 7552, true))
+	_show(sim)
+	var shapes := _feature()._shapes
+	shapes.draw(1.0, 100.0)
+	var least := INF
+	for one in range(1, 41):
+		for other in range(one + 1, 41):
+			least = minf(least, shapes.place_of(one).distance_to(shapes.place_of(other)))
+	_check(least > 3.5, "no two stand in each other: %s" % least)
+	shapes.draw(1.0, 0.1)
+	_check(not shapes._settling, "and then they stand still")
+	var thing: Dictionary = _feature().things(sim.snapshot())[20]
+	_check(Ground.to_world(thing.x, thing.y).distance_to(shapes.place_of(thing.id)) < 0.1, "they are touched where they are drawn")
+
+
+func test_the_list_and_orders() -> void:
+	var sim := _enemies_run()
+	hud.targets.open()
+	await _frames()
+	var rows := hud.targets._things.get_children().map(func(row: Button) -> String: return row.text)
+	var machines := rows.filter(func(row: String) -> bool: return "Machine" in row)
+	_check(machines.size() == 3 and "50 of 100" in machines[1], "each has a row with its health")
+	hud.targets.close()
+	var things := _feature().things(sim.snapshot())
+	things[0]["feature"] = _feature()
+	orders.pick(things[0])
+	_check("stands still near it" in _text("Notice"), "touching one says how to fight it")
+	orders.toggle_crew(1)
+	orders.pick(things[0])
+	_check(sim.command.type == "move_crew" and sim.command.crew == 1, "a chosen crew goes to fight it")
+	var way: float = sim.command.x - 3000
+	var walk := Vector2(sim.command.x, sim.command.y).distance_to(Vector2(7000, 9500))
+	_check(way > 0 and walk <= way and sim.command.y == 8192, "to a place on its way that the crew reaches first: %s, %s" % [way, walk])
+	orders.clear()
+
+
+func test_a_crew_too_far_away_goes_to_the_pad() -> void:
+	var place := WaveRoute.ahead_of(ROUTE, Vector2(7000, 8192), Vector2(16000, 8192), 640)
+	_check(place.is_equal_approx(Vector2(7552, 8192)), "the last place on the way is the edge of the pad")
+
+
+func test_hits_and_wrecks() -> void:
+	var sim := _enemies_run()
+	var shapes := _feature()._shapes
+	_event({"type": "enemy_hit_crew", "enemy": 1, "crew": 1, "x": 3100, "y": 8192, "damage": 5, "health": 95})
+	_event({"type": "enemy_hurt", "enemy": 2, "crew": 2, "zone": null, "x": 2400, "y": 8192, "damage": 3, "health": 47})
+	_event({"type": "enemy_hurt", "enemy": 2, "crew": null, "zone": 4, "x": 2400, "y": 8192, "damage": 50, "health": 0})
+	_check(shapes._hits.size() == 2, "crews and enemies have a line to what they hit, and slag has none")
+	_event({"type": "enemy_hit_crew", "enemy": 1, "crew": 1, "x": 3100, "y": 8192, "damage": 5, "health": 90})
+	_check(shapes._hits.size() == 2, "there is never more than one for each")
+	_event({"type": "enemy_wrecked", "enemy": 2, "kind": "marcher", "crew": null, "zone": 4, "x": 2400, "y": 8192})
+	_check(shapes._wrecks.multimesh.visible_instance_count == 1, "a wreck stays for a moment")
+	shapes._process(1.1)
+	_check(shapes._hits.is_empty(), "the lines go")
+	shapes._process(4.0)
+	_check(shapes._wrecks.multimesh.visible_instance_count == 0 and not shapes.is_processing(), "then the wreck, and nothing runs on")
+	_event({"type": "enemy_hit_crew", "enemy": 99, "crew": 1, "x": 3100, "y": 8192, "damage": 5, "health": 0})
+	_check("knocked out Flint" in _text("Notice"), "a crew that goes down is told, also by an enemy that is not drawn")
+	_show(sim)
+
+
+func test_the_clock_waits() -> void:
+	var sim := _enemies_run()
+	sim.phase_ends = sim.steps + 1
+	sim.state.waves.phase_waits_until_step = sim.steps + 45 * sim.steps_per_second()
+	_show(sim)
+	_check("Waiting for the wave: 0:45" in hud.status.phase_text(), "it says why, and for how long: " + hud.status.phase_text())
+	sim.phase_ends = sim.steps + 100
+	_show(sim)
+	_check("warning in 0:05" in hud.status.phase_text(), "before that, the clock runs as usual")
+	sim.phase_ends = sim.steps + 1
+	sim.state.phase = "salvage"
+	_show(sim)
+	_check("Run ends after the wave" in hud.status.phase_text(), "the end of the run waits too")
+
+
+func test_the_report_says_what_they_did() -> void:
+	_enemies_run()
+	_event({"type": "phase_started", "phase": "warning", "fall": 3})
+	_event({"type": "enemy_reached_pad", "enemy": 1, "x": 7552, "y": 8192})
+	_check("at the pad" in _text("Notice"), "the first at the pad is told")
+	for left: int in [99, 98]:
+		_event({"type": "enemy_hit_pad", "enemy": 1, "x": 7552, "y": 8192, "damage": 1, "health": left})
+	_event({"type": "enemy_hit_crew", "enemy": 1, "crew": 2, "x": 3100, "y": 8192, "damage": 5, "health": 0})
+	_event({"type": "wave_beaten", "fall": 3, "count": 6, "wrecked_by_slag": 2})
+	_check("2 of them by slag" in _text("Notice"), "a beaten wave is told")
+	_event({"type": "phase_started", "phase": "salvage", "fall": 3})
+	_check("2 losses" in _text("ReportTitle"), "what they did are losses: " + _text("ReportTitle"))
+	var words := _text("ReportText")
+	_check("took 2 health" in words and "knocked out Ember" in words and "wave is beaten" in words, "the report says which: " + words)
+	_check("Nothing was hurt" not in words, "and not that nothing happened")
+	_event({"type": "run_ended", "outcome": "pad_lost", "fall": 3, "rare_metal": 0, "rare_metal_gathered": 0})
+	_check("in this run" in _text("ReportText") and "never hurt" not in _text("ReportText"), "so does the last one")
+
+
+func test_colours_for_the_colour_blind() -> void:
+	var sim := _enemies_run()
+	Palette.colour_blind_friendly = true
+	_show(sim)
+	var bar: ShaderMaterial = (_feature()._shapes._bars.multimesh.mesh as QuadMesh).material
+	_check(bar.get_shader_parameter("colour") == Palette.FRIENDLY[Palette.MACHINE], "they change at once")
+	Palette.colour_blind_friendly = false
+	_show(sim)
+
+
+func test_finished_models() -> void:
+	Looks.models = true
+	var sim := _enemies_run()
+	var mesh := _feature()._shapes._bodies.multimesh.mesh
+	_check(mesh.get_surface_count() == 1 and mesh.get_aabb().size.y > 1.5, "one mesh with one material")
+	Looks.models = false
+	_show(sim)
+
+
+func _wave_run() -> FakeSim:
+	var sim := _new_paused_run()
+	sim.state["waves"] = {"coming": null, "here": null, "phase_waits_until_step": null, "enemies": [], "reach": 384,
+			"pad_damage_per_second": 1, "crew_damage_per_second": 5, "damage_per_size": 50, "crew_hits_for_per_second": 3}
+	_show(sim)
+	return sim
+
+
+func _enemies_run() -> FakeSim:
+	var sim := _wave_run()
+	sim.state.waves.here = _wave(1, "in_calm", 6, 1)
+	sim.state.waves.enemies = [_enemy(1, 3000), _enemy(2, 2400), _enemy(3, 1800)]
+	sim.state.waves.enemies[1].health = 50
+	_show(sim)
+	_feature()._shapes.draw(1.0, 0.0)
+	return sim
+
+
+func _wave(fall: int, timing: String, count: int, to_come: int, last_stand := false) -> Dictionary:
+	return {"fall": fall, "last_stand": last_stand, "timing": timing, "kind": "marcher", "count": count,
+			"to_come": to_come, "route": ROUTE}
+
+
+func _enemy(id: int, x: int, at_pad := false) -> Dictionary:
+	return {"id": id, "kind": "marcher", "x": x, "y": 8192, "at_pad": at_pad, "health": 100, "max_health": 100}
+
+
+func _show(sim: FakeSim) -> void:
+	_sim.advanced.emit(sim.steps)
+
+
+func _event(event: Dictionary) -> void:
+	event["step"] = _sim.step()
+	_sim.event_received.emit(event)
+
+
+func _feature() -> WavesFeature:
+	for feature in screen.get_node("Features").get_children():
+		if feature is WavesFeature:
+			return feature
+	return null
+
+
+func _frames(count := 3) -> void:
+	for frame in count:
+		await tree.process_frame

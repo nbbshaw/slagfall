@@ -1,0 +1,24 @@
+keys,?plural,en,_notes
+beacon.buy,,"Beacon\n{metal} metal","Button. Chooses a place for the slag beacon, a mast that calls slag to itself. {metal} is its price."
+beacon.move,,"Move\nbeacon",Button. Takes the place of the one above while a beacon stands. Moving is free.
+beacon.choose_place,,Choose a place. It calls slag from up to {metres} metres away and holds up to size {size}.,"Shown after pressing Beacon. Small slag is size 1, medium 2, large 3 and huge 4. Keep it short."
+beacon.place_here,,Place here,Button.
+beacon.move_here,,Move here,Button.
+beacon.press_twice,,"Press once to mark this place for the beacon, and again to put it there.",In the list of the map. Added to a place on open ground.
+beacon.not_known_yet,,Nobody knows yet where slag will fall. You can still move the beacon after the warning.,Shown for a place during calm. Keep it short.
+beacon.takes_nothing,,The forecast shows no slag near enough for the beacon here.,Shown for a place during the warning.
+beacon.takes,beacon.takes.many,Calls {count} piece of slag here. Size {size}.,"What the beacon does at a place. All the pieces come down there as one, and {size} is how large that is."
+,,Calls {count} pieces of slag here as one. Size {size}.,
+beacon.takes_unsure,beacon.takes_unsure.many,"Calls {count} piece of slag here. Size {size}, or up to {largest}.",The same where the forecast leaves the size open.
+,,"Calls {count} pieces of slag here as one. Size {size}, or up to {largest}.",
+beacon.would_hurt_pad,,This could hurt the pad.,Added to one of the four above.
+beacon.map.unsure,,Size {size} to {largest},Shown on the map beside the beacon. Keep it short.
+beacon.map.hurts_pad,,Hurts the pad!,Shown on the map below the size. Keep it short.
+beacon.stands,,Slag beacon. Choose it to move it.,In the list of everything on the map.
+beacon.placed,,The beacon stands. It works once and breaks when slag comes down on it.,Shown after buying a beacon.
+beacon.moved,,The beacon was moved.,
+beacon.answered,beacon.answered.many,The beacon called {count} piece of slag. It is size {size}.,Shown as the fall begins and in the report after it.
+,,The beacon called {count} pieces of slag. Together they are size {size}.,
+beacon.unanswered,,The beacon called no slag. It stays for the next fall.,Shown as the fall begins and in the report after it.
+screen.refused.too_late,,The beacon can only be placed or moved in a calm or during the warning.,Why an order was refused.
+screen.refused.switched_off,,That is not part of this run.,Why an order was refused.

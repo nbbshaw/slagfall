@@ -15,6 +15,8 @@ use crate::chains::ChainRules;
 use crate::clock::PhaseRules;
 use crate::crews::CrewRules;
 use crate::falls::FallRules;
+use crate::fetching::FetchingRules;
+use crate::machines::MachineRules;
 use crate::pad::PadRules;
 use crate::people::PeopleRules;
 use crate::questions::QuestionRules;
@@ -22,6 +24,7 @@ use crate::roads::RoadRules;
 use crate::salvage::SalvageRules;
 use crate::scouting::ScoutingRules;
 use crate::shields::ShieldRules;
+use crate::waves::WaveRules;
 use crate::weather::WeatherRules;
 
 /// Each field is the content file of the same name.
@@ -39,7 +42,11 @@ pub struct Rules {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub buildings: Option<BuildingRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machines: Option<MachineRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub people: Option<PeopleRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fetching: Option<FetchingRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beacon: Option<BeaconRules>,
     /// Off if left out.
@@ -51,6 +58,8 @@ pub struct Rules {
     pub questions: Option<QuestionRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub roads: Option<RoadRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waves: Option<WaveRules>,
 }
 
 /// Large enough for any sensible rule. With the tighter limits below, no sum can overflow:
@@ -59,7 +68,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 14] = [
+    pub const FILES: [&str; 17] = [
         "phases",
         "falls",
         "pad",
@@ -68,12 +77,15 @@ impl Rules {
         "salvage",
         "scouting",
         "buildings",
+        "machines",
         "people",
+        "fetching",
         "beacon",
         "weather",
         "chains",
         "questions",
         "roads",
+        "waves",
     ];
 
     /// Puts the rules together from the content files. `read` gives the text of the file with
@@ -89,12 +101,15 @@ impl Rules {
             salvage: from_file("salvage", &read)?,
             scouting: from_file("scouting", &read)?,
             buildings: from_file("buildings", &read)?,
+            machines: from_file("machines", &read)?,
             people: from_file("people", &read)?,
+            fetching: from_file("fetching", &read)?,
             beacon: from_file("beacon", &read)?,
             weather: from_file("weather", &read)?,
             chains: from_file("chains", &read)?,
             questions: from_file("questions", &read)?,
             roads: from_file("roads", &read)?,
+            waves: from_file("waves", &read)?,
         };
         rules.check()?;
         Ok(rules)
@@ -117,8 +132,16 @@ impl Rules {
                 self.buildings.as_ref().map_or(Ok(()), BuildingRules::check),
             ),
             (
+                "machines",
+                self.machines.as_ref().map_or(Ok(()), MachineRules::check),
+            ),
+            (
                 "people",
                 self.people.as_ref().map_or(Ok(()), PeopleRules::check),
+            ),
+            (
+                "fetching",
+                self.fetching.as_ref().map_or(Ok(()), FetchingRules::check),
             ),
             (
                 "beacon",
@@ -133,6 +156,10 @@ impl Rules {
                 (self.chains.as_ref()).map_or(Ok(()), |all| all.check(self.buildings.as_ref())),
             ),
             ("roads", self.check_roads()),
+            (
+                "waves",
+                self.waves.as_ref().map_or(Ok(()), WaveRules::check),
+            ),
         ] {
             result.map_err(|why| format!("{name}.json: {why}"))?;
         }

@@ -14,6 +14,9 @@ var _sheltered: Array[String] = []
 var _stopped := 0
 ## The health that shields lost to slag that landed beside them.
 var _paid := 0
+## The health that enemies took from the pad since the last warning, and in the whole run.
+var _enemies_took := 0
+var _enemies_took_in_run := 0
 ## Whether part of the last fall, or of the run, came before a saved run was opened.
 var _fall_is_partial := false
 var _run_is_partial := false
@@ -22,6 +25,7 @@ var _run_is_partial := false
 func start_run() -> void:
 	start_fall(1)
 	_pad_losses.clear()
+	_enemies_took_in_run = 0
 	_run_is_partial = false
 
 
@@ -42,6 +46,7 @@ func start_fall(fall: int) -> void:
 	_sheltered.clear()
 	_stopped = 0
 	_paid = 0
+	_enemies_took = 0
 	_fall_is_partial = false
 
 
@@ -55,11 +60,11 @@ func add(event: Dictionary, crew_names: Dictionary) -> void:
 		"crew_saved":
 			_add_once(_sheltered if event.reason == "shelter" else _saved, _crew(event, crew_names))
 		"shield_failed":
-			_lines.append(tr("screen.report.shield_failed.%d" % event.size))
+			_lines.append(tr("screen.report.shield_failed.%d" % _size(event)))
 		"shield_took_blast":
 			_paid += event.damage
 			if event.health == 0:
-				_lines.append(tr("screen.report.shield_broke_beside.%d" % event.size))
+				_lines.append(tr("screen.report.shield_broke_beside.%d" % _size(event)))
 		"pad_damaged":
 			_pad_lines.append(_loss("pad_damaged", event, crew_names))
 			_lines.append(_pad_lines[-1])
@@ -69,22 +74,30 @@ func add(event: Dictionary, crew_names: Dictionary) -> void:
 				loss.reasons.append(event.cover)
 		"crew_hurt":
 			_lines.append(_loss("crew_down" if event.health == 0 else "crew_hurt", event, crew_names))
+		"enemy_hit_pad":
+			_enemies_took += event.damage
+			_enemies_took_in_run += event.damage
+		"enemy_hit_crew":
+			if event.health == 0:
+				_lines.append(tr("waves.report.crew_down").format({"crew": _crew(event, crew_names)}))
 
 
 func title() -> String:
 	if _fall_is_partial:
 		return tr("screen.report.partial_fall").format({"fall": _fall})
-	if _lines.is_empty():
+	var losses := _lines.size() + (1 if _enemies_took > 0 else 0)
+	if losses == 0:
 		return tr("screen.report.no_losses").format({"fall": _fall})
-	return tr_n("screen.report.loss", "screen.report.losses", _lines.size()).format(
-			{"fall": _fall, "count": _lines.size()})
+	return tr_n("screen.report.loss", "screen.report.losses", losses).format({"fall": _fall, "count": losses})
 
 
 func text() -> String:
 	var all := _lines.duplicate()
 	if _fall_is_partial:
 		all.push_front(tr("screen.report.since_continue"))
-	if _lines.is_empty():
+	if _enemies_took > 0:
+		all.append(tr("waves.report.pad").format({"damage": _enemies_took}))
+	elif _lines.is_empty():
 		all.append(tr("screen.report.nothing_hurt"))
 	if _stopped > 0:
 		all.append(tr_n("screen.report.stopped_one", "screen.report.stopped_many", _stopped).format({"count": _stopped}))
@@ -107,7 +120,9 @@ func run_text() -> String:
 		var reasons: Array = loss.reasons.map(func(cover: String) -> String: return tr("screen.report.reason." + cover))
 		all.append(tr("screen.report.fall_hurt_pad").format(
 				{"fall": fall, "damage": loss.damage, "reasons": tr("screen.list.reasons").join(reasons)}))
-	if _pad_losses.is_empty():
+	if _enemies_took_in_run > 0:
+		all.append(tr("waves.report.run").format({"damage": _enemies_took_in_run}))
+	elif _pad_losses.is_empty():
 		all.append(tr("screen.report.pad_never_hurt"))
 	for line in _lines:
 		if line not in _pad_lines:
@@ -118,7 +133,7 @@ func run_text() -> String:
 ## A whole sentence for each kind of loss, reason and size, because other languages
 ## cannot put one together from the same pieces.
 func _loss(what: String, event: Dictionary, crew_names: Dictionary) -> String:
-	return tr("screen.report.%s.%s.%d" % [what, event.cover, event.size]).format(
+	return tr("screen.report.%s.%s.%d" % [what, event.cover, _size(event)]).format(
 			{"crew": _crew(event, crew_names), "damage": event.damage})
 
 
@@ -133,3 +148,8 @@ func _list(names: Array[String]) -> String:
 func _add_once(names: Array[String], what: String) -> void:
 	if what not in names:
 		names.append(what)
+
+
+## Slag that a beacon called can be larger than huge. The report has no other word for it.
+func _size(event: Dictionary) -> int:
+	return mini(event.size, FallForecast.HUGE)

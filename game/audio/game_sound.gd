@@ -12,10 +12,16 @@ signal important_heard
 ## Events that are meant to be silent, because something else already covers them.
 const SILENT: Array[String] = [
 	"zone_forecast",  # The horn for the warning phase sounds once for all zones.
+	"crew_lifted", "crew_brought_home",  # They come with "crew_arrived", which is heard.
+	"crew_put_down",  # It comes with "crew_ordered" or "crew_hurt", which are heard.
 	"crew_seeks_shelter",  # Comes with crew_finished, which has its own sound.
 	"beacon_destroyed",  # The slag that destroys it lands in the same moment, and is heard.
 	"person_hurt",  # It comes with "crew_hurt", which is heard, or with "fog_hurt_crew".
 	"fog_hurt_crew",  # Comes every second. A loop will cover it before weather is switched on.
+	"site_worked",  # Comes every second. The crew's work is a loop in place_sound.gd.
+	"enemy_appeared",  # The horn for the wave sounds once for all enemies.
+	"enemy_hurt",  # Comes every second. A loop will cover the fight before waves are switched on.
+	"wave_left",  # The next wave starts, or the run ends, at that moment.
 	"question_lapsed",  # The same horn sounds at that moment.
 	"road_cut",  # The slag that made the cut is heard landing.
 ]
@@ -181,6 +187,30 @@ static func sound_for(event: Dictionary) -> String:
 			return "shield_repaired"
 		"deposit_empty":
 			return "slag_cold"
+		# Stand-ins, until machine sites have sounds of their own. They are off until then.
+		"site_found":
+			return "rare_metal_gathered"
+		"site_half_turned", "site_turned":
+			return "shield_ready"
+		"site_damaged":
+			return "shield_held_small"
+		"site_broken":
+			return "shield_failed" if event.crew == null else "shield_placed"
+		# Stand-ins, until waves have sounds of their own. They are off until then.
+		"wave_forecast":
+			return "salvage_started"
+		"wave_started":
+			return "warning_started"
+		"enemy_reached_pad":
+			return "crew_awaits_treatment"
+		"enemy_hit_pad":
+			return "metal_gathered"  # Every second for each enemy there, so nothing loud.
+		"enemy_hit_crew":
+			return "metal_gathered" if event.health > 0 else "crew_down"
+		"enemy_wrecked":
+			return "shield_held_small"
+		"wave_beaten":
+			return "calm_started"
 		# Stand-ins, until questions have sounds of their own.
 		"question_asked":
 			return "crew_awaits_treatment"

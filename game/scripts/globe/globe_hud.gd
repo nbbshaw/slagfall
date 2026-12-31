@@ -14,9 +14,6 @@ const KINDS: Array[String] = [
 	"globe.kind.canyon", "globe.kind.megastructure", "globe.kind.caves",
 ]
 
-## How many names planets.csv has. Another number would rename the planets that people know.
-const NAMES := 24
-
 @onready var _title: Label = %Title
 @onready var _about: Label = %About
 @onready var _status: Label = %Status
@@ -42,11 +39,6 @@ func _ready() -> void:
 	show_planet({})
 
 
-## The key of a planet's name. Planet 1 has the first name, planet 25 has it again.
-static func name_key(planet_seed: String) -> String:
-	return "planets.name.%d" % (posmod(planet_seed.to_int() - 1, NAMES) + 1)
-
-
 ## Describes a planet from PlanetLink's facts, or none if they are empty.
 func show_planet(facts: Dictionary) -> void:
 	_facts = facts
@@ -69,9 +61,8 @@ func show_region(region: int) -> void:
 		return
 	if region < 0:
 		var count: int = _facts.regions.size()
-		_title.text = tr(name_key(_facts.seed))
-		# The number always goes with the name, because many planets share a name.
-		_about.text = tr("globe.planet").format({"seed": _facts.seed}) + "\n" + tr("globe.choose").format({"count": count})
+		_title.text = tr("globe.planet").format({"seed": _facts.seed})
+		_about.text = tr("globe.choose").format({"count": count})
 		return
 	var near: Array = _facts.regions[region].neighbours
 	_title.text = _region_name(region)

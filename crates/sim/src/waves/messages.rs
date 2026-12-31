@@ -1,0 +1,147 @@
+//! What waves say to the game.
+
+use serde::Serialize;
+
+use crate::Corner;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EnemyKind {
+    /// An old machine that walks to the pad.
+    Marcher,
+}
+
+/// When a wave comes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WaveTiming {
+    /// In the calm before the fall, which then lasts until the wave is beaten.
+    InCalm,
+    /// It is on its way as slag comes down.
+    ThroughTheFall,
+}
+
+/// `x` and `y` are the enemy, unless something else is said.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum WaveEvent {
+    /// The next fall comes with this wave. `x` and `y` are where it will come from.
+    WaveForecast {
+        fall: u32,
+        timing: WaveTiming,
+        kind: EnemyKind,
+        count: u32,
+        x: i32,
+        y: i32,
+    },
+    /// The first enemy appears on the step `sets_off_at_step`.
+    WaveStarted {
+        fall: u32,
+        timing: WaveTiming,
+        kind: EnemyKind,
+        count: u32,
+        x: i32,
+        y: i32,
+        sets_off_at_step: u32,
+    },
+    EnemyAppeared {
+        enemy: u32,
+        kind: EnemyKind,
+        x: i32,
+        y: i32,
+    },
+    /// It is close enough to hit the pad, and goes no further.
+    EnemyReachedPad { enemy: u32, x: i32, y: i32 },
+    /// Once a second for each enemy at the pad.
+    EnemyHitPad {
+        enemy: u32,
+        x: i32,
+        y: i32,
+        damage: u32,
+        /// What the pad has left.
+        health: u32,
+    },
+    /// Once a second for each enemy on its way with a crew in reach.
+    EnemyHitCrew {
+        enemy: u32,
+        crew: u32,
+        /// Where the crew is.
+        x: i32,
+        y: i32,
+        damage: u32,
+        /// What the crew has left.
+        health: u32,
+    },
+    /// By a crew or by slag.
+    EnemyHurt {
+        enemy: u32,
+        crew: Option<u32>,
+        zone: Option<u32>,
+        x: i32,
+        y: i32,
+        damage: u32,
+        health: u32,
+    },
+    /// Comes after the `EnemyHurt` that left it with no health.
+    EnemyWrecked {
+        enemy: u32,
+        kind: EnemyKind,
+        crew: Option<u32>,
+        zone: Option<u32>,
+        x: i32,
+        y: i32,
+    },
+    /// What was left of a wave goes, because the next one starts or the run is over.
+    WaveLeft {
+        fall: u32,
+        /// How many go, with those that had not appeared yet.
+        left: u32,
+    },
+    /// The last of a wave is gone, and none is still to come.
+    WaveBeaten {
+        fall: u32,
+        count: u32,
+        wrecked_by_slag: u32,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct WavesView {
+    /// The next one, from a whole fall ahead until it starts.
+    pub coming: Option<WaveView>,
+    /// From its start until it is beaten.
+    pub here: Option<WaveView>,
+    /// This phase goes on until the wave that is here is beaten, or until this step at the latest.
+    pub phase_waits_until_step: Option<u32>,
+    pub enemies: Vec<EnemyView>,
+    pub reach: i32,
+    pub pad_damage_per_second: u32,
+    pub crew_damage_per_second: u32,
+    pub damage_per_size: u32,
+    pub crew_hits_for_per_second: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct WaveView {
+    pub fall: u32,
+    /// It comes with the last fall of the run.
+    pub last_stand: bool,
+    pub timing: WaveTiming,
+    pub kind: EnemyKind,
+    pub count: u32,
+    /// How many have not appeared yet.
+    pub to_come: u32,
+    /// The way they walk, from the edge of the map to the pad, in straight lines.
+    pub route: Vec<Corner>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct EnemyView {
+    pub id: u32,
+    pub kind: EnemyKind,
+    pub x: i32,
+    pub y: i32,
+    pub at_pad: bool,
+    pub health: u32,
+    pub max_health: u32,
+}

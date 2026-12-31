@@ -1,0 +1,121 @@
+//! The numbers in `game/data/waves.json`.
+
+use serde::{Deserialize, Serialize};
+
+use super::WaveTiming;
+use crate::MAP_SIZE;
+use crate::rules::{MOST, in_range};
+
+/// More at once than this has never been timed on a phone.
+const MOST_ENEMIES: u32 = 40;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WaveRules {
+    /// The fall of the first wave. Never the very first, which nothing could announce.
+    pub first_fall: u32,
+    /// How many falls after one with a wave have none, apart from the last fall. At least one, so
+    /// that there is a quiet calm to build in.
+    pub falls_between: u32,
+    /// Of this many waves, the last marches through the fall, and the others come in the calm
+    /// before it. With 1 they all march through a fall, and with 0 none does.
+    pub through_a_fall_every: u32,
+    pub first_count: u32,
+    /// Each wave has this many more than the one before.
+    pub extra_count: u32,
+    /// The last fall always comes with a wave, which has this many more on top.
+    pub last_stand_extra: u32,
+    pub most_enemies: u32,
+    /// Counted from the start of the calm, for a wave that comes in it.
+    pub sets_off_after_seconds: u32,
+    /// Between one enemy and the next.
+    pub gap_seconds: u32,
+    /// When the first enemy of a wave that marches through a fall gets to the pad, if the way is
+    /// not too long for that. 0 is the start of the fall and 100 its end.
+    pub reaches_pad_at_fall_percent: u32,
+    /// The least that is left of a calm once its wave is beaten.
+    pub rest_seconds: u32,
+    /// How long calm, or the end of the run, waits for a wave to be beaten.
+    pub longest_wait_seconds: u32,
+    /// What an enemy loses to a crew that fights it.
+    pub crew_hits_for_per_second: u32,
+    pub marcher: EnemyRules,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EnemyRules {
+    pub health: u32,
+    pub speed_per_second: u32,
+    /// How far away it can hit a crew, and a crew can hit it.
+    pub reach: i32,
+    pub pad_damage_per_second: u32,
+    pub crew_damage_per_second: u32,
+    /// What slag of size 1 takes off it, anywhere in the blast.
+    pub damage_per_size: u32,
+}
+
+impl WaveRules {
+    pub(crate) fn check(&self) -> Result<(), String> {
+        in_range("first_fall", self.first_fall, 2, 100)?;
+        in_range("falls_between", self.falls_between, 1, 100)?;
+        in_range("through_a_fall_every", self.through_a_fall_every, 0, 100)?;
+        in_range("most_enemies", self.most_enemies, 1, MOST_ENEMIES)?;
+        in_range("first_count", self.first_count, 1, self.most_enemies)?;
+        in_range("extra_count", self.extra_count, 0, MOST_ENEMIES)?;
+        in_range("last_stand_extra", self.last_stand_extra, 0, MOST_ENEMIES)?;
+        let after = self.sets_off_after_seconds;
+        in_range("sets_off_after_seconds", after, 1, 3600)?;
+        in_range("gap_seconds", self.gap_seconds, 1, 60)?;
+        let percent = self.reaches_pad_at_fall_percent;
+        in_range("reaches_pad_at_fall_percent", percent, 0, 100)?;
+        in_range("rest_seconds", self.rest_seconds, 0, 3600)?;
+        in_range("longest_wait_seconds", self.longest_wait_seconds, 0, 3600)?;
+        let hits_for = self.crew_hits_for_per_second;
+        in_range("crew_hits_for_per_second", hits_for, 0, MOST)?;
+        self.marcher
+            .check()
+            .map_err(|why| format!("marcher: {why}"))
+    }
+
+    /// Which wave comes with this fall, counted from 0. The last fall has one of its own.
+    fn number(&self, fall: u32) -> Option<u32> {
+        let since = fall.checked_sub(self.first_fall)?;
+        let every = self.falls_between + 1;
+        since.is_multiple_of(every).then_some(since / every)
+    }
+
+    /// When the wave of this fall comes and how large it is, from the rules alone.
+    pub(super) fn wave(&self, fall: u32, last_fall: u32) -> Option<(WaveTiming, u32)> {
+        if fall == last_fall && fall >= self.first_fall {
+            let earlier = (fall - self.first_fall).div_ceil(self.falls_between + 1);
+            let count = self.count(earlier) + self.last_stand_extra;
+            return Some((WaveTiming::ThroughTheFall, count.min(self.most_enemies)));
+        }
+        let number = self.number(fall)?;
+        let every = self.through_a_fall_every;
+        let timing = if every > 0 && (number + 1).is_multiple_of(every) {
+            WaveTiming::ThroughTheFall
+        } else {
+            WaveTiming::InCalm
+        };
+        Some((timing, self.count(number)))
+    }
+
+    fn count(&self, number: u32) -> u32 {
+        (self.first_count + self.extra_count * number).min(self.most_enemies)
+    }
+}
+
+impl EnemyRules {
+    fn check(&self) -> Result<(), String> {
+        in_range("health", self.health, 1, MOST)?;
+        in_range("speed_per_second", self.speed_per_second, 10, MOST)?;
+        in_range("reach", self.reach, 0, MAP_SIZE)?;
+        let pad = self.pad_damage_per_second;
+        in_range("pad_damage_per_second", pad, 1, MOST)?;
+        let crew = self.crew_damage_per_second;
+        in_range("crew_damage_per_second", crew, 0, MOST)?;
+        in_range("damage_per_size", self.damage_per_size, 0, MOST)
+    }
+}
