@@ -8,6 +8,8 @@ var problem := ""
 var on_land := false
 ## How many columns of tiles have been seen, from the west.
 var seen_columns := 32
+## Of those, how many from the west have nobody near.
+var unwatched_columns := 0
 ## The last command, and the reason to refuse the next one.
 var command := {}
 var refusal := ""
@@ -58,6 +60,15 @@ func seen() -> PackedByteArray:
 	var found := PackedByteArray()
 	for index in 64 * 64:
 		found.append(1 if index % 64 < seen_columns else 0)
+	return found
+
+
+## 1 for each tile that is in view now.
+func in_view() -> PackedByteArray:
+	var found := seen()
+	for index in found.size():
+		if index % 64 < unwatched_columns:
+			found[index] = 0
 	return found
 
 

@@ -95,7 +95,7 @@ screen.pile.steady,,{metal} metal and {rare} rare metal. Choose a crew to gather
 screen.pile.cooling,,"{metal} metal and {rare} rare metal. Only {rare_later} rare in {seconds} seconds, as it cools. Choose a crew to gather it.",
 screen.refused.crew_down,,That crew is down. Choose it and press Treat once it is calm.,Why an order was refused.
 screen.refused.crew_not_down,,That crew does not need treatment.,Why an order was refused.
-screen.refused.not_calm,,Crews can only be treated while it is calm.,Why an order was refused.
+screen.refused.not_calm,,That is only possible while it is calm.,Why an order was refused.
 screen.refused.no_such_crew,,That crew is gone.,Why an order was refused.
 screen.refused.no_such_pile,,That metal is gone.,Why an order was refused.
 screen.refused.no_such_shield,,That shield is gone.,Why an order was refused.

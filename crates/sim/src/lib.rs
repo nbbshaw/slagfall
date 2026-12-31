@@ -8,13 +8,16 @@
 #![deny(clippy::float_arithmetic)]
 
 mod beacon;
+mod blueprints;
 mod buildings;
 mod chains;
+mod charges;
 mod checksum;
 mod clock;
 mod crews;
 mod falls;
 mod fetching;
+mod loss;
 mod machines;
 mod messages;
 #[cfg_attr(
@@ -49,6 +52,9 @@ mod weather;
 pub use beacon::{
     BeaconCall, BeaconEvent, BeaconOrder, BeaconRules, BeaconSpot, BeaconView, StandingBeacon,
 };
+pub use blueprints::{
+    Blueprint, BlueprintBelt, BlueprintBuilding, BlueprintOrder, BlueprintRules, BlueprintSpot,
+};
 pub use buildings::{
     BuildingEvent, BuildingKind, BuildingOrder, BuildingRules, BuildingSpot, BuildingView,
     BuildingsView, KindView, Price,
@@ -57,10 +63,12 @@ pub use chains::{
     Batch, BeltRoute, BeltRules, BeltView, ChainEvent, ChainOrder, ChainRules, ChainsView,
     DepositRules, DepositView, PadStore, Spot, StockView, Work, WorkKind, WorkState, WorkView,
 };
+pub use charges::{ChargeEvent, ChargeOrder, ChargeRules, ChargesView};
 pub use clock::{CalmPercent, PhaseRules};
 pub use crews::{CrewRules, CrewStart};
-pub use falls::FallRules;
+pub use falls::{FallKind, FallNews, FallRules, ShapeEvent, ShapeRules};
 pub use fetching::{FetchingEvent, FetchingOrder, FetchingRules};
+pub use loss::{GriefReason, LossEvent, LossOrder, LossRules, MemorialView, NameView, PlaceView};
 pub use machines::{
     MachineEvent, MachineOrder, MachineRules, MachineSiteKind, SiteRules, SiteState, SiteView,
 };
@@ -92,8 +100,8 @@ pub use waves::{
     EnemyKind, EnemyRules, EnemyView, WaveEvent, WaveRules, WaveTiming, WaveView, WavesView,
 };
 pub use weather::{
-    ColdRules, DustRules, FogRules, RegionWeather, WeatherEffect, WeatherEvent, WeatherKind,
-    WeatherRules, WeatherView,
+    ColdRules, Compass, DustRules, FogRules, GaleRules, RegionWeather, WeatherEffect, WeatherEvent,
+    WeatherKind, WeatherRules, WeatherView,
 };
 
 /// How many steps make one second of game time at normal speed.

@@ -11,6 +11,8 @@ uniform vec4 clear_circles[MOST_CLEAR];
 uniform int clear_count = 0;
 // Outlines that no mark may lie across: x, z, radius, unused.
 uniform vec4 outline_circles[MOST_OUTLINES];
+// Where the middle of each may move to, which draws the outline out: x and z of the way there.
+uniform vec4 outline_ways[MOST_OUTLINES];
 uniform int outline_count = 0;
 // The map's first and last corner, in metres.
 uniform vec4 map_edges;
@@ -63,7 +65,10 @@ void vertex() {
 		size *= smoothstep(2.0, 6.0, outside);
 	}
 	for (int i = 0; i < outline_count; i++) {
-		float away = abs(distance(now, outline_circles[i].xy) - outline_circles[i].z);
+		vec2 from = now - outline_circles[i].xy;
+		vec2 way = outline_ways[i].xy;
+		from -= way * clamp(dot(from, way) / max(dot(way, way), 0.001), 0.0, 1.0);
+		float away = abs(length(from) - outline_circles[i].z);
 		size *= smoothstep(2.0, 6.0, away);
 	}
 	VERTEX *= size;

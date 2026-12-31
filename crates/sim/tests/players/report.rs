@@ -9,7 +9,7 @@ use slagfall_sim::Rules;
 use super::{Calm, Causes, Fight, Move, Plan, Run, Shelter, play};
 use crate::shipped::{content, shipped_rules};
 
-const PLAYERS: [(Plan, &str); 11] = [
+const PLAYERS: [(Plan, &str); 13] = [
     (Plan::ABSENT, "Does nothing"),
     (Plan::CAREFUL, "Always shelters"),
     (Plan::WATCHFUL, "Shelters when in reach"),
@@ -20,6 +20,8 @@ const PLAYERS: [(Plan, &str); 11] = [
     (Plan::GUARDING, "Always shelters, moves its shield"),
     (Plan::CATCHING, "Size only, best shield spot"),
     (Plan::CATCHING_ALONE, "Best shield spot, builds none"),
+    (Plan::CATCHING_ALL, "Size only, best spot for all shields"),
+    (Plan::KIND_READER, "The same, hides from all of a shower"),
     (Plan::EVERYTHING, "Makes every choice"),
 ];
 
@@ -207,7 +209,9 @@ impl Setup {
     }
 }
 
-/// Changes one number, which must already be in its file, so that a typing mistake is noticed.
+/// Changes one number, or adds one that its file leaves out. Reading the rules refuses a name that
+/// they do not have, so a typing mistake is noticed. A file that is switched off is not read, so
+/// there the number must exist.
 fn change(files: &mut Map<String, Value>, name: &str, value: &str) -> Result<(), String> {
     let known = || Rules::FILES.join(", ");
     let (file, key) = name
@@ -216,10 +220,12 @@ fn change(files: &mut Map<String, Value>, name: &str, value: &str) -> Result<(),
     let content = files
         .get_mut(file)
         .ok_or_else(|| format!("There is no file {file}, only: {}", known()))?;
-    let old = content
-        .get_mut(key)
-        .ok_or_else(|| format!("There is no {key} in {file}.json"))?;
-    *old = serde_json::from_str(value).map_err(|why| format!("{name}={value}: {why}"))?;
+    if content.get(key).is_none() && content.get("on") == Some(&Value::Bool(false)) {
+        return Err(format!(
+            "There is no {key} in {file}.json, which is switched off"
+        ));
+    }
+    content[key] = serde_json::from_str(value).map_err(|why| format!("{name}={value}: {why}"))?;
     Ok(())
 }
 
@@ -336,6 +342,8 @@ pub fn report(setup: &Setup) -> String {
         &mut text,
         "Averages for one run. Haul is the rare metal gathered, less what treating crews cost. Score is the rare metal left at the end, as the game shows it. A run that survives beats one that does not, and haul decides between runs that both survive. Best alone is the share of seeds on which a player beat all the others, and tied is the share on which it shared first place.",
     );
+    let mut played = setup.changed.iter().chain([&shipped]);
+    let deadly = played.any(|rules| rules.loss.is_some());
     let best: Vec<Vec<Best>> = sets.iter().map(often_best).collect();
     table(
         &mut text,
@@ -348,7 +356,9 @@ pub fn report(setup: &Setup) -> String {
             "Pad health",
             "Shields",
             "Crews down",
-        ],
+            // Only while loss is on.
+            "Deaths",
+        ][..if deadly { 9 } else { 8 }],
         &sets,
         |set, player, runs| {
             vec![
@@ -360,6 +370,7 @@ pub fn report(setup: &Setup) -> String {
                 whole(mean(runs, |run| f64::from(run.pad_health))),
                 tenth(mean(runs, |run| run.shields as f64)),
                 tenth(mean(runs, |run| f64::from(run.downs()))),
+                hundredth(mean(runs, |run| f64::from(run.deaths))),
             ]
         },
     );

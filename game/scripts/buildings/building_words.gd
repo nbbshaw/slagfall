@@ -12,8 +12,11 @@ static func title(kind: String) -> String:
 ## For the button that chooses a kind.
 static func offer(kind: Dictionary) -> String:
 	var key := "buildings.offer" if kind.price.rare_metal == 0 else "buildings.offer_with_rare"
-	return _tr(key).format({"name": title(kind.kind), "width": kind.width, "depth": kind.depth,
+	var words := _tr(key).format({"name": title(kind.kind), "width": kind.width, "depth": kind.depth,
 			"metal": kind.price.metal, "rare": kind.price.rare_metal})
+	var powers: int = kind.get("powers", 0)
+	return words if powers == 0 else str(TranslationServer.translate_plural(
+			"buildings.powers", "buildings.powers.many", powers)).format({"offer": words, "count": powers})
 
 
 ## Why nothing can be built at a place, or that it can. `spot` is what the simulation says.

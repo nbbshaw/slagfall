@@ -302,6 +302,15 @@ func test_every_kind_has_a_name() -> void:
 		_check(tr(key) != key, key + " has words")
 
 
+func test_a_generator_says_what_it_gives() -> void:
+	var kind := {"kind": "power_generator", "width": 1, "depth": 1, "price": {"metal": 40, "rare_metal": 0}}
+	_check("powers" not in BuildingWords.offer(kind), "other buildings say nothing of power")
+	kind["powers"] = 1
+	_check("powers 1 shield" in BuildingWords.offer(kind), "one shield")
+	kind.powers = 2
+	_check("powers 2 shields" in BuildingWords.offer(kind), "two shields")
+
+
 func _data(file: String) -> Dictionary:
 	return JSON.parse_string(FileAccess.get_file_as_string("res://data/" + file))
 

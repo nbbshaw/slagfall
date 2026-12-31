@@ -5,6 +5,8 @@ buildings.kind.powder_workshop,,Powder workshop,The name of a building. It makes
 buildings.kind.power_generator,,Generator,The name of a building. It gives power for one more shield.
 buildings.offer,,"{name} {width}×{depth}\n{metal} metal","Button. {width} and {depth} are its size in tiles, and {metal} its price."
 buildings.offer_with_rare,,"{name} {width}×{depth}\n{metal} + {rare} rare","Button. {width} and {depth} are its size in tiles. The price is in metal and rare metal."
+buildings.powers,buildings.powers.many,"{offer}, powers {count} shield","On the button that chooses a kind of building. {offer} ends with its price, and {count} is how many more shields it gives power for."
+,,"{offer}, powers {count} shields",
 buildings.choose_place,,Choose a place on the map.,Shown after choosing what to build.
 buildings.fits,,{name} fits here. Ready in {seconds} seconds.,Shown while choosing a place. Keep it short.
 buildings.room_here,,"There is room for {name} here. Press once to mark the place, and again to build.",In the list of the map. Added to a place on open ground.

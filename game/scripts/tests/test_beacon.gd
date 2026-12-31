@@ -131,6 +131,15 @@ func test_only_a_shield_protects_the_pad() -> void:
 	_check(tr("beacon.only_shield") not in _said() and "2 pieces" in _said(), "further away it does not: " + _said())
 
 
+func test_a_gale_can_carry_its_slag_to_the_pad() -> void:
+	var pad := {"x": 8192, "y": 8192, "radius": 640}
+	var spot := {"x": 14000, "y": 8192, "takes": [1], "size": 2, "largest_size": 3, "largest_blast_radius": 3072, "would_hurt_pad": false}
+	var only_shield := tr("beacon.only_shield")
+	_check(only_shield not in BeaconWords.about(spot, true, pad), "without wind it lands too far off")
+	_check(only_shield in BeaconWords.about(spot.merged({"drifts_to": {"x": 11000, "y": 8192}}), true, pad), "the wind can bring it close")
+	_check(only_shield not in BeaconWords.about(spot.merged({"drifts_to": {"x": 15500, "y": 8192}}), true, pad), "or carry it away")
+
+
 func test_too_little_metal() -> void:
 	var sim := _new_beacon_run()
 	sim.state.metal = 5

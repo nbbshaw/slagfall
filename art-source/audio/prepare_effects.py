@@ -88,6 +88,20 @@ EFFECTS: dict[str, tuple[float, list[int | str]]] = {
     "wall_held": (-16, [1, 2, 3]),
     "wall_fell": (-14, [1, 2]),
     "wall_crumbled": (-30, [1, 2, 3, 4]),
+    "wall_struck": (-25, [1, 2, 3, 4]),
+    "wave_forecast": (-20, [1]),
+    "wave_started": (-17, [1]),
+    "wave_beaten": (-20, [1]),
+    "waves_weakened": (-18, [1]),
+    "enemy_reached_pad": (-18, [1, 2]),
+    "enemy_hit_pad": (-24, [1, 2, 3, 4, 5]),
+    "enemy_hit_crew": (-25, [1, 2, 3, 4]),
+    "enemy_wrecked": (-18, [1, 2, 3]),
+    "gun_fired": (-20, [1, 2, 3, 4]),
+    "building_set_up": (-22, [1]),
+    "building_packed": (-22, [1]),
+    "charge_taken": (-23, [1]),
+    "charge_used": (-15, [1, 2]),
 }
 ## Sounds that repeat often but have few takes. Each take is also played a little slower or
 ## faster, so that the same sound does not come twice in a row.
