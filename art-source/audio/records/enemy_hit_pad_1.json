@@ -5,7 +5,7 @@
   "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
   "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
   "model_licence": "Stability AI Community License",
-  "lead_in_removed_seconds": 0.04,
+  "lead_in_removed_seconds": 0.055,
   "layers": [
     {
       "take": "enemy_hit_pad_s8_3",
@@ -15,8 +15,8 @@
       ],
       "starts_at": 0,
       "gain_db_from_equal_peaks": 0,
-      "speed": 0.8,
-      "filters": "lowpass=f=3500",
+      "speed": 0.6,
+      "filters": "lowpass=f=2500",
       "description": "TrackType: SFX, A steel hammer strikes a thick metal wall once, dull, realistic movie sound effect, clean, high quality",
       "seed": 45003,
       "settings": {

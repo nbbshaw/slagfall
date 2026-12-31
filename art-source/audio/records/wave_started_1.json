@@ -5,20 +5,41 @@
   "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
   "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
   "model_licence": "Stability AI Community License",
-  "lead_in_removed_seconds": 0.031,
+  "lead_in_removed_seconds": 0.015,
   "layers": [
     {
-      "take": "wave_started_s8_3",
+      "take": "enemy_march_s8_6",
       "seconds": [
-        3.0,
-        6.4
+        0.05,
+        0.75
       ],
-      "starts_at": 0,
-      "gain_db_from_equal_peaks": 0,
-      "speed": 1,
-      "filters": "highpass=f=220",
-      "description": "TrackType: SFX, Many heavy metal machines begin to march over rock, footsteps coming closer, realistic movie sound effect, clean, high quality",
-      "seed": 45083,
+      "starts_at": 0.0,
+      "gain_db_from_equal_peaks": -12.0,
+      "speed": 0.8,
+      "filters": "highpass=f=120",
+      "description": "TrackType: SFX, Several heavy machines walk over gravel, steady slow metal footsteps, constant loudness, realistic movie sound effect, clean, high quality",
+      "seed": 45126,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 15
+      }
+    },
+    {
+      "take": "wave_started_s9_4",
+      "seconds": [
+        0.04,
+        0.95
+      ],
+      "starts_at": 0.02,
+      "gain_db_from_equal_peaks": -10.0,
+      "speed": 0.8,
+      "filters": "highpass=f=120,lowpass=f=3500",
+      "description": "TrackType: SFX, An army of giant robots stomps closer, massive heavy metal footsteps with clanking armour and hydraulics, each step louder, realistic movie sound effect, clean, high quality",
+      "seed": 46044,
       "settings": {
         "steps": 8,
         "cfg": 1.0,
@@ -29,17 +50,374 @@
       }
     },
     {
-      "take": "wave_started_s8_4",
+      "take": "wave_started_s9_7",
       "seconds": [
         3.6,
-        6.3
+        4.5
       ],
-      "starts_at": 0.25,
-      "gain_db_from_equal_peaks": -5,
-      "speed": 1,
-      "filters": "highpass=f=220",
+      "starts_at": 0.09,
+      "gain_db_from_equal_peaks": -13.0,
+      "speed": 0.75,
+      "filters": "highpass=f=120,lowpass=f=3500",
+      "description": "TrackType: SFX, An army of giant robots stomps closer, massive heavy metal footsteps with clanking armour and hydraulics, each step louder, realistic movie sound effect, clean, high quality",
+      "seed": 46047,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 7
+      }
+    },
+    {
+      "take": "wave_started_s8_8",
+      "seconds": [
+        3.96,
+        4.4
+      ],
+      "starts_at": 0.0,
+      "gain_db_from_equal_peaks": -11.0,
+      "speed": 0.8,
+      "filters": "highpass=f=150",
       "description": "TrackType: SFX, Many heavy metal machines begin to march over rock, footsteps coming closer, realistic movie sound effect, clean, high quality",
-      "seed": 45084,
+      "seed": 45088,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 7
+      }
+    },
+    {
+      "take": "enemy_march_s8_6",
+      "seconds": [
+        0.05,
+        0.75
+      ],
+      "starts_at": 0.62,
+      "gain_db_from_equal_peaks": -9.5,
+      "speed": 0.8,
+      "filters": "highpass=f=120",
+      "description": "TrackType: SFX, Several heavy machines walk over gravel, steady slow metal footsteps, constant loudness, realistic movie sound effect, clean, high quality",
+      "seed": 45126,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 15
+      }
+    },
+    {
+      "take": "wave_started_s9_4",
+      "seconds": [
+        0.04,
+        0.95
+      ],
+      "starts_at": 0.64,
+      "gain_db_from_equal_peaks": -7.5,
+      "speed": 0.8,
+      "filters": "highpass=f=120,lowpass=f=3500",
+      "description": "TrackType: SFX, An army of giant robots stomps closer, massive heavy metal footsteps with clanking armour and hydraulics, each step louder, realistic movie sound effect, clean, high quality",
+      "seed": 46044,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 7
+      }
+    },
+    {
+      "take": "wave_started_s9_7",
+      "seconds": [
+        3.6,
+        4.5
+      ],
+      "starts_at": 0.71,
+      "gain_db_from_equal_peaks": -10.5,
+      "speed": 0.75,
+      "filters": "highpass=f=120,lowpass=f=3500",
+      "description": "TrackType: SFX, An army of giant robots stomps closer, massive heavy metal footsteps with clanking armour and hydraulics, each step louder, realistic movie sound effect, clean, high quality",
+      "seed": 46047,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 7
+      }
+    },
+    {
+      "take": "wave_started_s8_8",
+      "seconds": [
+        3.96,
+        4.4
+      ],
+      "starts_at": 0.62,
+      "gain_db_from_equal_peaks": -8.5,
+      "speed": 0.8,
+      "filters": "highpass=f=150",
+      "description": "TrackType: SFX, Many heavy metal machines begin to march over rock, footsteps coming closer, realistic movie sound effect, clean, high quality",
+      "seed": 45088,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 7
+      }
+    },
+    {
+      "take": "enemy_march_s8_6",
+      "seconds": [
+        0.05,
+        0.75
+      ],
+      "starts_at": 1.24,
+      "gain_db_from_equal_peaks": -7.0,
+      "speed": 0.8,
+      "filters": "highpass=f=120",
+      "description": "TrackType: SFX, Several heavy machines walk over gravel, steady slow metal footsteps, constant loudness, realistic movie sound effect, clean, high quality",
+      "seed": 45126,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 15
+      }
+    },
+    {
+      "take": "wave_started_s9_4",
+      "seconds": [
+        0.04,
+        0.95
+      ],
+      "starts_at": 1.26,
+      "gain_db_from_equal_peaks": -5.0,
+      "speed": 0.8,
+      "filters": "highpass=f=120,lowpass=f=3500",
+      "description": "TrackType: SFX, An army of giant robots stomps closer, massive heavy metal footsteps with clanking armour and hydraulics, each step louder, realistic movie sound effect, clean, high quality",
+      "seed": 46044,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 7
+      }
+    },
+    {
+      "take": "wave_started_s9_7",
+      "seconds": [
+        3.6,
+        4.5
+      ],
+      "starts_at": 1.33,
+      "gain_db_from_equal_peaks": -8.0,
+      "speed": 0.75,
+      "filters": "highpass=f=120,lowpass=f=3500",
+      "description": "TrackType: SFX, An army of giant robots stomps closer, massive heavy metal footsteps with clanking armour and hydraulics, each step louder, realistic movie sound effect, clean, high quality",
+      "seed": 46047,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 7
+      }
+    },
+    {
+      "take": "wave_started_s8_8",
+      "seconds": [
+        3.96,
+        4.4
+      ],
+      "starts_at": 1.24,
+      "gain_db_from_equal_peaks": -6.0,
+      "speed": 0.8,
+      "filters": "highpass=f=150",
+      "description": "TrackType: SFX, Many heavy metal machines begin to march over rock, footsteps coming closer, realistic movie sound effect, clean, high quality",
+      "seed": 45088,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 7
+      }
+    },
+    {
+      "take": "enemy_march_s8_6",
+      "seconds": [
+        0.05,
+        0.75
+      ],
+      "starts_at": 1.86,
+      "gain_db_from_equal_peaks": -4.5,
+      "speed": 0.8,
+      "filters": "highpass=f=120",
+      "description": "TrackType: SFX, Several heavy machines walk over gravel, steady slow metal footsteps, constant loudness, realistic movie sound effect, clean, high quality",
+      "seed": 45126,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 15
+      }
+    },
+    {
+      "take": "wave_started_s9_4",
+      "seconds": [
+        0.04,
+        0.95
+      ],
+      "starts_at": 1.88,
+      "gain_db_from_equal_peaks": -2.5,
+      "speed": 0.8,
+      "filters": "highpass=f=120,lowpass=f=3500",
+      "description": "TrackType: SFX, An army of giant robots stomps closer, massive heavy metal footsteps with clanking armour and hydraulics, each step louder, realistic movie sound effect, clean, high quality",
+      "seed": 46044,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 7
+      }
+    },
+    {
+      "take": "wave_started_s9_7",
+      "seconds": [
+        3.6,
+        4.5
+      ],
+      "starts_at": 1.95,
+      "gain_db_from_equal_peaks": -5.5,
+      "speed": 0.75,
+      "filters": "highpass=f=120,lowpass=f=3500",
+      "description": "TrackType: SFX, An army of giant robots stomps closer, massive heavy metal footsteps with clanking armour and hydraulics, each step louder, realistic movie sound effect, clean, high quality",
+      "seed": 46047,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 7
+      }
+    },
+    {
+      "take": "wave_started_s8_8",
+      "seconds": [
+        3.96,
+        4.4
+      ],
+      "starts_at": 1.86,
+      "gain_db_from_equal_peaks": -3.5,
+      "speed": 0.8,
+      "filters": "highpass=f=150",
+      "description": "TrackType: SFX, Many heavy metal machines begin to march over rock, footsteps coming closer, realistic movie sound effect, clean, high quality",
+      "seed": 45088,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 7
+      }
+    },
+    {
+      "take": "enemy_march_s8_6",
+      "seconds": [
+        0.05,
+        0.75
+      ],
+      "starts_at": 2.48,
+      "gain_db_from_equal_peaks": -2.0,
+      "speed": 0.8,
+      "filters": "highpass=f=120",
+      "description": "TrackType: SFX, Several heavy machines walk over gravel, steady slow metal footsteps, constant loudness, realistic movie sound effect, clean, high quality",
+      "seed": 45126,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 15
+      }
+    },
+    {
+      "take": "wave_started_s9_4",
+      "seconds": [
+        0.04,
+        0.95
+      ],
+      "starts_at": 2.5,
+      "gain_db_from_equal_peaks": 0.0,
+      "speed": 0.8,
+      "filters": "highpass=f=120,lowpass=f=3500",
+      "description": "TrackType: SFX, An army of giant robots stomps closer, massive heavy metal footsteps with clanking armour and hydraulics, each step louder, realistic movie sound effect, clean, high quality",
+      "seed": 46044,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 7
+      }
+    },
+    {
+      "take": "wave_started_s9_7",
+      "seconds": [
+        3.6,
+        4.5
+      ],
+      "starts_at": 2.57,
+      "gain_db_from_equal_peaks": -3.0,
+      "speed": 0.75,
+      "filters": "highpass=f=120,lowpass=f=3500",
+      "description": "TrackType: SFX, An army of giant robots stomps closer, massive heavy metal footsteps with clanking armour and hydraulics, each step louder, realistic movie sound effect, clean, high quality",
+      "seed": 46047,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 7
+      }
+    },
+    {
+      "take": "wave_started_s8_8",
+      "seconds": [
+        3.96,
+        4.4
+      ],
+      "starts_at": 2.48,
+      "gain_db_from_equal_peaks": -1.0,
+      "speed": 0.8,
+      "filters": "highpass=f=150",
+      "description": "TrackType: SFX, Many heavy metal machines begin to march over rock, footsteps coming closer, realistic movie sound effect, clean, high quality",
+      "seed": 45088,
       "settings": {
         "steps": 8,
         "cfg": 1.0,
