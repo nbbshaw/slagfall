@@ -49,7 +49,7 @@ func phase_text() -> String:
 
 func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	var steps_left: int = snapshot.phase_ends_at_step - snapshot.step
-	_show_phase(snapshot, ceili(float(steps_left) / steps_per_second))
+	_show_phase(snapshot, ceili(float(steps_left) / steps_per_second), WaveWords.waiting(snapshot, steps_per_second))
 	_calm.text = CalmLength.words(snapshot)
 	_calm.visible = not _calm.text.is_empty()
 	_forecast.text = FallForecast.words(snapshot)
@@ -62,9 +62,10 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 		fit_text()
 
 
-func _show_phase(snapshot: Dictionary, seconds_left: int) -> void:
+## `waiting` takes the place of the clock while something holds it up.
+func _show_phase(snapshot: Dictionary, seconds_left: int, waiting: String) -> void:
 	var phase: String = snapshot.phase if snapshot.outcome == null else "over"
-	_phase.text = tr("screen.phase." + phase).format({"fall": snapshot.fall, "last_fall": snapshot.last_fall,
+	_phase.text = waiting if not waiting.is_empty() else tr("screen.phase." + phase).format({"fall": snapshot.fall, "last_fall": snapshot.last_fall,
 			"time": "%d:%02d" % [seconds_left / 60, seconds_left % 60]})
 	var colour := Palette.shown(Palette.DANGER) if snapshot.phase in ["warning", "fall"] else Palette.HULL_LIGHT
 	# Setting it again would lay out the text again.
