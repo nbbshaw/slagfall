@@ -131,14 +131,15 @@ func crew_notes() -> Dictionary[int, String]:
 	return notes
 
 
-func report(_whole_run: bool) -> String:
+## The report after a fall opens as the salvage begins, and spores go on until it ends.
+func report(whole_run: bool) -> String:
 	var lines: Array[String] = []
 	if not _downed.is_empty():
 		lines.append(_with_names("weather.acid_fog.report_down", _downed))
 	if not _hurt.is_empty():
 		lines.append(_with_names("weather.acid_fog.report_hurt", _hurt))
 	if _eaten > 0:
-		lines.append(tr("weather.spore_bloom.report").format({"metal": _eaten}))
+		lines.append(tr("weather.spore_bloom.report" if whole_run else "weather.spore_bloom.report_so_far").format({"metal": _eaten}))
 	return "\n".join(lines)
 
 

@@ -199,7 +199,9 @@ func test_spores_say_what_they_eat() -> void:
 	_check("Spores" not in targets._pile(pile.merged({"heat": 2}, true), _sim.snapshot(), 10), "but not of hot slag")
 	for bite in 3:
 		_hear("spores_ate_metal", 0, {"pile": 1, "metal": 1, "left": 5})
-	_check("Spores ate 3 metal" in _feature().report(false), "the report adds it up: " + _feature().report(false))
+	_check("eaten 3 metal so far" in _feature().report(false), "the report comes before they are done: " + _feature().report(false))
+	_hear("spores_ate_metal", 0, {"pile": 1, "metal": 1, "left": 4})
+	_check("Spores ate 4 metal" in _feature().report(true), "the end of the run tells it all: " + _feature().report(true))
 	_sim.event_received.emit({"type": "phase_started", "phase": "warning", "fall": 4, "step": 1, "ends_at_step": 900})
 	_check(_feature().report(false).is_empty(), "the next fall starts anew")
 
