@@ -56,26 +56,32 @@ impl Sim {
         {
             return;
         }
-        let (cover, shield) = match self.stop_blast(zone, self.pad.at, toll) {
+        let rest = self.past_wall(zone, self.pad.at, toll);
+        if rest.is_nothing() {
+            return;
+        }
+        let (cover, shield) = match self.stop_blast(zone, self.pad.at, rest, toll) {
             Ok(shield) => {
                 self.say(EventKind::PadSaved {
                     shield,
                     zone: zone.id,
                     x: self.pad.at.x,
                     y: self.pad.at.y,
-                    size: zone.size,
+                    size: toll.size,
                 });
                 return;
             }
             Err(why) => why,
         };
-        let damage = (zone.size * self.rules.pad.damage_per_size).min(self.pad.health);
+        let damage = rest
+            .of(zone.size * self.rules.pad.damage_per_size)
+            .min(self.pad.health);
         self.pad.health -= damage;
         self.say(EventKind::PadDamaged {
             zone: zone.id,
             x: self.pad.at.x,
             y: self.pad.at.y,
-            size: zone.size,
+            size: toll.size,
             damage,
             health: self.pad.health,
             cover,

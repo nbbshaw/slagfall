@@ -16,6 +16,8 @@ const SILENT: Array[String] = [
 	"crew_put_down",  # It comes with "crew_ordered" or "crew_hurt", which are heard.
 	"crew_seeks_shelter",  # Comes with crew_finished, which has its own sound.
 	"beacon_destroyed",  # The slag that destroys it lands in the same moment, and is heard.
+	"fall_leans",  # The calm it comes with is heard.
+	"blast_trapped",  # The slag lands in the same moment, and is heard.
 	"shelter_alone_set",  # The switch in the settings shows it.
 	"person_hurt",  # It comes with "crew_hurt", which is heard, or with "fog_hurt_crew".
 	"fog_hurt_crew",  # Comes every second. A loop will cover it before weather is switched on.
@@ -28,7 +30,7 @@ const IMPORTANT: Array[String] = [
 	"slag_landed_small", "slag_landed_medium", "slag_landed_large",
 	"shield_held_small", "shield_held_medium", "shield_held_large", "shield_failed", "shield_saved",
 	"pad_damaged", "crew_hurt", "crew_down", "crew_saved_shelter", "crew_awaits_treatment",
-	"beacon_answered", "building_damaged", "building_broken", "belt_cut", "fog_endangers_crew",
+	"beacon_answered", "wall_held", "wall_fell", "building_damaged", "building_broken", "belt_cut", "fog_endangers_crew",
 ]
 ## The music dips under these. Slag landings are left out, or it would stay down for a whole fall.
 const DIPS_MUSIC: Array[String] = ["warning_started", "shield_failed", "pad_damaged", "crew_down"]
@@ -149,6 +151,9 @@ static func sound_for(event: Dictionary) -> String:
 		"crew_hurt":
 			return "crew_hurt" if event.health > 0 else "crew_down"
 		"crew_saved":
+			# A wall that saved a crew is heard itself.
+			if event.reason == "wall":
+				return ""
 			return "shield_saved" if event.reason == "shield" else "crew_saved_shelter"
 		"pad_saved", "building_saved":
 			return "shield_saved"
@@ -188,7 +193,8 @@ static func sound_for(event: Dictionary) -> String:
 		"weather_forecast", "weather_started", "weather_ended", "fog_endangers_crew", \
 		"question_asked", "question_answered", "audit_passed", "audit_failed", \
 		"road_laid", "road_repaired", "site_half_turned", "site_turned", "deposit_empty", \
-		"power_short", "power_back", "upgrade_fitted":
+		"power_short", "power_back", "upgrade_fitted", \
+		"wall_raised", "wall_held", "wall_fell", "wall_crumbled":
 			return event.type
 	return ""
 
