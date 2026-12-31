@@ -18,7 +18,7 @@ use crate::sim::Sim;
 use crate::{EventKind, FinishedReason, Phase, RefusedReason, Rules};
 
 /// Raise this when what a save holds of this feature changes shape.
-pub(crate) const VERSION: u32 = 1;
+pub(crate) const VERSION: u32 = 2;
 
 pub(crate) const SIDES: usize = 8;
 
@@ -31,6 +31,8 @@ pub(crate) struct Walls {
     pub(crate) leans_to: Option<u32>,
     /// Where a crew has stopped short of a trap in this calm or salvage, so the player knows.
     pub(crate) stopped: [bool; SIDES],
+    /// What each wall still loses in this calm, once its wave is beaten or the calm is over.
+    pub(crate) to_crumble: [u32; SIDES],
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -76,7 +78,17 @@ pub enum WallEvent {
         damage: u32,
         passed_percent: u32,
     },
-    /// Cold slag settles as calm begins. Nothing is left of the wall if `health` is 0.
+    /// An enemy that a wall holds up hit it. The wall is gone if `health` is 0.
+    WallStruck {
+        side: u32,
+        enemy: u32,
+        x: i32,
+        y: i32,
+        damage: u32,
+        health: u32,
+    },
+    /// Cold slag settles as calm begins, or once the wave of that calm is beaten. Nothing is left
+    /// of the wall if `health` is 0.
     WallCrumbled {
         side: u32,
         x: i32,
@@ -104,7 +116,7 @@ pub struct WallsView {
     pub trapped_sizes: u32,
     /// What slag of size 1 takes off a wall.
     pub damage_per_size: u32,
-    /// What every wall loses as each calm begins.
+    /// What every wall loses in each calm.
     pub crumbles: u32,
     pub metal_per_second: u32,
     /// What a crew adds for each metal from the store.
@@ -123,6 +135,8 @@ pub struct WallView {
     pub x: i32,
     pub y: i32,
     pub health: u32,
+    /// How much of that it loses once the wave of this calm is beaten, or the calm is over.
+    pub to_crumble: u32,
     /// The wall across the pad, if the two trap blasts between them as they stand now.
     pub traps_with: Option<u32>,
     /// The wall across the pad, if this one would trap blasts with it once it is strong enough.
@@ -157,6 +171,7 @@ impl Walls {
             health: [0; SIDES],
             leans_to: None,
             stopped: [false; SIDES],
+            to_crumble: [0; SIDES],
         })
     }
 
@@ -455,13 +470,56 @@ impl Sim {
         }
     }
 
+    /// Calm begins. What is left from the fall crumbles now, but if a wave is here, the walls
+    /// stand until it is beaten.
+    pub(crate) fn walls_begin_calm(&mut self) {
+        if let (Some(rules), Some(walls)) = (&self.rules.walls, &mut self.walls) {
+            walls.to_crumble = walls.health.map(|health| health.min(rules.crumbles));
+        }
+        if !self.has_wave_here() {
+            self.crumble_walls();
+        }
+    }
+
+    /// The wall that stops an enemy on its next step from the first place to the second. Those
+    /// that are inside the ring already go on.
+    pub(crate) fn wall_ahead(&self, from: Point, to: Point) -> Option<u32> {
+        let (rules, walls) = (self.rules.walls.as_ref()?, self.walls.as_ref()?);
+        let pad = self.pad.at;
+        let inside = |at| pad.within(rules.distance, at);
+        let side = side_of(pad, to);
+        (inside(to) && !inside(from) && walls.health[side] > 0).then_some(side as u32)
+    }
+
+    /// What is left from the fall takes the harm first, so what was raised in this calm lasts.
+    pub(crate) fn strike_wall(&mut self, side: u32, enemy: u32, most: u32) {
+        let (Some(rules), Some(walls)) = (&self.rules.walls, &mut self.walls) else {
+            return;
+        };
+        let place_of = side as usize;
+        let damage = most.min(walls.health[place_of]);
+        walls.health[place_of] -= damage;
+        walls.to_crumble[place_of] = walls.to_crumble[place_of].saturating_sub(damage);
+        let health = walls.health[place_of];
+        let Point { x, y } = place(rules, &self.pad, place_of);
+        self.say(EventKind::Walls(WallEvent::WallStruck {
+            side,
+            enemy,
+            x,
+            y,
+            damage,
+            health,
+        }));
+    }
+
+    /// The wave of this calm is beaten, or the calm is over. What was raised in it stays.
     pub(crate) fn crumble_walls(&mut self) {
         let (Some(rules), Some(walls)) = (&self.rules.walls, &mut self.walls) else {
             return;
         };
         let mut crumbled = Vec::new();
         for (side, health) in walls.health.iter_mut().enumerate() {
-            let damage = rules.crumbles.min(*health);
+            let damage = std::mem::take(&mut walls.to_crumble[side]);
             if damage == 0 {
                 continue;
             }
@@ -540,6 +598,7 @@ impl Sim {
                 x,
                 y,
                 health: walls.health[side],
+                to_crumble: walls.to_crumble[side],
                 traps_with: walls.trap(rules, side).then_some(across as u32),
                 would_trap_with: walls.can_trap(rules, across).then_some(across as u32),
                 slag: slag.map(|index| self.salvage.piles[index].id),
@@ -570,7 +629,11 @@ impl Sim {
         let fits = match (&self.rules.walls, &self.walls) {
             (None, None) => true,
             (Some(rules), Some(walls)) => {
+                let waits = self.clock.phase == Phase::Calm && self.has_wave_here();
                 walls.health.iter().all(|&health| health <= rules.health)
+                    && (walls.to_crumble.iter().zip(&walls.health)).all(|(&less, &health)| {
+                        less <= health.min(rules.crumbles) && (less == 0 || waits)
+                    })
                     && walls.leans_to.is_none_or(|side| (side as usize) < SIDES)
             }
             _ => false,
