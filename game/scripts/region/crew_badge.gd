@@ -6,21 +6,32 @@ extends MapLabel
 
 ## In the label's own pixels.
 const SIZE := Vector2(76.0, 44.0)
+## How much wider it is while it holds a note.
+const NOTE_WIDTH := 80.0
 ## How many pixels of the picture make one of the label's own, to stay sharp on phones.
 const SHARPNESS := 2.0
-const DRAWING := """<svg xmlns="http://www.w3.org/2000/svg" width="76" height="44">
-<rect x="2" y="2" width="72" height="40" rx="10" fill="#%s" stroke="#%s" stroke-width="%d"/>
+const DRAWING := """<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="44">
+<rect x="2" y="2" width="%d" height="40" rx="10" fill="#%s" stroke="#%s" stroke-width="%d"/>
 <circle cx="23" cy="15" r="6.5" fill="#%s"/><path d="M11 35v-3a10 9 0 0 1 24 0v3z" fill="#%s"/></svg>"""
 
-## The picture for a crew that waits for an order, and for the others.
-static var _pictures: Dictionary[bool, ImageTexture] = {}
+## A few signs after the number, such as how many seconds the crew has left in acid fog.
+var note := "":
+	set(value):
+		if note != value:
+			note = value
+			_write()
 
+## The pictures so far, by width and whether the crew waits for an order.
+static var _pictures: Dictionary[Vector2i, ImageTexture] = {}
+
+var _id := 0
+var _chosen := false
 var _badge := Sprite3D.new()
 
 
 func _init(id: int, height: float) -> void:
-	# The space is the room for the figure.
-	super("\u2003 %d" % id, height)
+	super("", height)
+	_id = id
 	outline_size = 0
 	hides_others = true
 	_badge.billboard = billboard
@@ -32,22 +43,32 @@ func _init(id: int, height: float) -> void:
 
 
 func choose(on: bool) -> void:
-	if on not in _pictures:
+	_chosen = on
+	_write()
+
+
+func _write() -> void:
+	# The space is the room for the figure.
+	text = "\u2003 %d" % _id + ("" if note.is_empty() else "\u2002" + note)
+	var on := _chosen
+	var width := roundi(font_size_on_map().x)
+	var picture := Vector2i(width, int(on))
+	if picture not in _pictures:
 		var line := (Palette.LAMP if on else Palette.HULL_LIGHT).to_html(false)
 		var image := Image.new()
-		image.load_svg_from_string(DRAWING % [Palette.ASH_DARK.to_html(false), line, 4 if on else 2, line, line], SHARPNESS)
+		image.load_svg_from_string(DRAWING % [width, width - 4, Palette.ASH_DARK.to_html(false), line, 4 if on else 2, line, line], SHARPNESS)
 		image.generate_mipmaps()
-		_pictures[on] = ImageTexture.create_from_image(image)
-	_badge.texture = _pictures[on]
+		_pictures[picture] = ImageTexture.create_from_image(image)
+	_badge.texture = _pictures[picture]
 	modulate = Palette.LAMP if on else Palette.HULL_LIGHT
 
 
 func is_chosen() -> bool:
-	return _badge.texture == _pictures.get(true)
+	return _chosen
 
 
 func font_size_on_map() -> Vector2:
-	return SIZE
+	return SIZE if note.is_empty() else SIZE + Vector2(NOTE_WIDTH, 0.0)
 
 
 func fit_text() -> void:

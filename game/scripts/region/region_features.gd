@@ -71,6 +71,14 @@ func labels() -> Array:
 	return found
 
 
+## The notes for each crew that has any. If two features have one, the first counts.
+func crew_notes() -> Dictionary[int, String]:
+	var found: Dictionary[int, String] = {}
+	for feature in used():
+		found.merge(feature.crew_notes())
+	return found
+
+
 ## The words of a report, followed by what each feature adds to them.
 func add_to_report(text: String, whole_run: bool) -> String:
 	return _join([text] + used().map(func(feature: RegionFeature) -> String: return feature.report(whole_run)))

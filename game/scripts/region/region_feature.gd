@@ -93,6 +93,11 @@ func labels() -> Array[MapLabel]:
 	return []
 
 
+## A few signs for the badge and the button of a crew, by its id, such as "27 s".
+func crew_notes() -> Dictionary[int, String]:
+	return {}
+
+
 ## What the report after a fall, or at the end of a run, says about this. Nothing if empty.
 func report(_whole_run: bool) -> String:
 	return ""
