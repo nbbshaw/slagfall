@@ -225,6 +225,16 @@ fn a_drill_can_go_on_slowly_once_its_deposit_is_empty() {
     assert_eq!(production.deposit(mine), Ok(Some(Deposit::new(0))));
     assert_eq!(production.made_an_hour(endless), Ok(0), "its store is full");
     assert_eq!(production.deposit(endless), Ok(None));
+
+    // Never faster than at full speed, and never without a deposit.
+    let saved = serde_json::to_value(&production).unwrap();
+    let most = saved["sites"][0]["work"]["most"].as_u64().unwrap();
+    for (site, trickle, fine) in [(0, most, true), (0, most + 1, false), (1, 1, false)] {
+        let mut changed = saved.clone();
+        changed["sites"][site]["work"]["trickle"] = trickle.into();
+        let loaded = serde_json::from_value::<Production>(changed);
+        assert_eq!(loaded.is_ok(), fine, "{site} {trickle}");
+    }
 }
 
 #[test]
