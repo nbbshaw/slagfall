@@ -13,7 +13,6 @@ use crate::pad::Pad;
 use crate::point::Point;
 use crate::save::{ensure, is_on_map};
 use crate::sim::{Sim, on_map};
-use crate::walls::Rest;
 use crate::{Cover, EventKind, Phase, RefusedReason, Rules, STEPS_PER_SECOND, ShieldView};
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
@@ -44,7 +43,7 @@ pub(crate) struct Toll {
     /// The shields that took its blast.
     paid: Vec<u32>,
     /// What a wall left of its blast, once it has reached one.
-    pub(crate) past_wall: Option<Rest>,
+    pub(crate) past_wall: Option<crate::walls::Rest>,
 }
 
 impl Toll {
@@ -184,10 +183,10 @@ impl Sim {
     }
 
     /// The working shield that keeps this blast from this place, chosen in the same way.
-    fn shield_to_stop(&self, at: Point, size: u32, rest: Rest) -> Option<usize> {
+    fn shield_to_stop(&self, at: Point, size: u32) -> Option<usize> {
         self.best_shield_over(at, |shield| {
             let cost = self.shield_blast_damage(shield.id, size).unwrap_or(0);
-            i64::from(shield.health) - i64::from(rest.of(cost))
+            i64::from(shield.health) - i64::from(cost)
         })
     }
 
@@ -218,11 +217,13 @@ impl Sim {
     /// which one should have. A shield pays for that once for each piece, and then
     /// saves everything it covers from that piece before another shield has to pay. One left
     /// with nothing breaks, and then the next shield there has to stop it.
+    ///
+    /// It always pays for the whole piece, also when a wall took part of the blast on the way to
+    /// this place. Otherwise the price would depend on who stands where.
     pub(crate) fn stop_blast(
         &mut self,
         zone: &Zone,
         at: Point,
-        rest: Rest,
         toll: &mut Toll,
     ) -> Result<u32, (Cover, Option<u32>)> {
         let has_paid =
@@ -230,14 +231,14 @@ impl Sim {
         if let Some(shield) = self.shields.iter().find(has_paid) {
             return Ok(shield.id);
         }
-        while let Some(index) = self.shield_to_stop(at, zone.size, rest) {
+        while let Some(index) = self.shield_to_stop(at, zone.size) {
             let id = self.shields[index].id;
             let Some(cost) = self.shield_blast_damage(id, zone.size) else {
                 return Ok(id);
             };
             let shield = &mut self.shields[index];
             toll.paid.push(id);
-            let damage = rest.of(cost).min(shield.health);
+            let damage = cost.min(shield.health);
             shield.health -= damage;
             let (health, Point { x, y }) = (shield.health, shield.at);
             if health == 0 {
@@ -319,12 +320,12 @@ impl Sim {
     }
 
     /// A gale has many places to try, and this is much quicker than a copy. `false` only if slag
-    /// that lands here is too far from the pad, is held by the shield it lands on, or leaves
-    /// another shield over the pad that can take its blast at any strain.
+    /// that lands here is too far from the pad, is stopped whole by a wall or the shield it lands
+    /// on, or leaves another shield over the pad that can take its blast at any strain.
     fn may_reach_pad(&self, at: Point, size: u32) -> bool {
         let size = self.hits_as_size(at, size);
         let reach = self.blast_radius(size) + self.rules.pad.radius;
-        if !self.pad.at.within(reach, at) {
+        if !self.pad.at.within(reach, at) || self.wall_saves_pad(at, size) {
             return false;
         }
         let hit = self.shield_to_hit(at, size);

@@ -442,6 +442,13 @@ impl Sim {
         self.trapped_size(size, &self.trapping_sides(lands_at))
     }
 
+    /// Whether a wall takes the whole blast of slag that hits as this size here, before any of it
+    /// comes to the pad.
+    pub(crate) fn wall_saves_pad(&self, lands_at: Point, hits_as_size: u32) -> bool {
+        let between = self.wall_between(lands_at, hits_as_size, self.pad.at);
+        between.is_some_and(|(.., rest)| rest.is_nothing())
+    }
+
     fn trapped_size(&self, size: u32, sides: &[u32]) -> u32 {
         let each = self.rules.walls.as_ref();
         size + sides.len() as u32 / 2 * each.map_or(0, |rules| rules.trapped_sizes)
@@ -547,7 +554,8 @@ impl Sim {
     }
 
     /// As calm begins, tells which side the most slag is forecast for, counting the sides next
-    /// to it for half. Only zones beyond the walls whose blast could reach the pad count.
+    /// to it for half. Only zones beyond the walls whose blast could reach the pad count. In a dust
+    /// storm nobody knows a size, so each zone counts as the largest.
     pub(crate) fn tell_side(&mut self) {
         let inside = match &self.rules.walls {
             Some(rules) if rules.tells_side => rules.distance,
@@ -564,12 +572,17 @@ impl Sim {
         );
         let mut slag = [0; SIDES];
         for zone in &zones {
-            let blast = zone.likely_size as i32 * self.rules.falls.blast_radius_per_size;
+            let size = if self.hides_sizes(self.clock.fall) {
+                self.rules.falls.largest_size
+            } else {
+                zone.likely_size
+            };
+            let blast = size as i32 * self.rules.falls.blast_radius_per_size;
             let reaches = blast + self.rules.pad.radius;
             // Walls do nothing for what lands inside them.
             if self.pad.at.within(reaches, zone.centre) && !self.pad.at.within(inside, zone.centre)
             {
-                slag[side_of(self.pad.at, zone.centre)] += zone.likely_size;
+                slag[side_of(self.pad.at, zone.centre)] += size;
             }
         }
         let leaning = |side: usize| {

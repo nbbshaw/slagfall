@@ -283,6 +283,7 @@ LOOPS = {
     # The versions of these are recordings, see prepare_places.py. Only their levels are set here.
     "fog": (-42, None, []),
     "enemy_march": (-36, None, []),
+    "truck_drive": (-38, None, []),
     "wind_open": (-46, wind_open, [
         (28, {}),
         # Warm: lower gusts.
