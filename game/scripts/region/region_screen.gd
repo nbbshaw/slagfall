@@ -57,6 +57,7 @@ func _ready() -> void:
 	_hud.orders.repair_pad_pressed.connect(_orders.repair_pad)
 	_hud.orders.repair_shield_pressed.connect(_orders.repair_shield)
 	_hud.orders.build_shield_pressed.connect(_orders.toggle_new_shield)
+	_hud.question.answered.connect(_on_question_answered)
 	_hud.targets.picked.connect(_on_target_picked)
 	_hud.targets.place_moved.connect(func(x: int, y: int) -> void: _ground.mark(Ground.tile_at(Ground.to_world(x, y))))
 	_hud.targets.closed.connect(_ground.unmark)
@@ -77,6 +78,7 @@ func _ready() -> void:
 	_story.above_report = _hud.report.story_above
 	_story.below_report = _hud.report.story_below
 	_story.reply = _hud.story_reply
+	_story.on_card = _hud.question.story
 	_story.crew_node = _region.crew_body
 	_story.watch(_sim)
 	_sim.pace_changed.connect(_on_pace_changed)
@@ -306,6 +308,8 @@ func _on_choice_changed() -> void:
 
 
 func _on_event(event: Dictionary) -> void:
+	if event.type in QuestionCard.EVENTS and not _hud.question.show_event(event, _crew_name(event.get("crew") if event.get("crew") != null else 0)):
+		return
 	_region.show_event(event)
 	_features.show_event(event)
 	_sound.play_event(event)
@@ -338,6 +342,10 @@ func _on_phase_started(event: Dictionary) -> void:
 		"warning":
 			_report.start_fall(event.fall)
 			_hud.report.hide()
+			if AccessOptions.slow_at_warning and _sim.speed > 1:
+				_play_log.note_slowed()
+				_sim.set_speed(1)
+			_hud.question.forget_result()
 			if AccessOptions.pause_at_warning:
 				_sim.set_paused(true)
 				_hud.notice.show_notice(tr("accessibility.paused.warning"))
@@ -353,6 +361,7 @@ func _on_phase_started(event: Dictionary) -> void:
 
 func _on_run_ended(event: Dictionary) -> void:
 	_run_over = true
+	QuestionCard.note_run_end()
 	_hud.setup.ends_run = false
 	_hud.notice.hide()
 	_orders.clear()
@@ -387,6 +396,10 @@ func _on_command_given(command: Dictionary) -> void:
 	_show_snapshot()
 
 
+func _on_question_answered(question: String, answer: String) -> void:
+	_on_command_given({"type": "answer_question", "question": question, "answer": answer})
+
+
 func _crew_name(id: int) -> String:
 	return _crew_names.get(id, tr("screen.crew.unknown"))
 
@@ -405,3 +418,5 @@ func _refusal(reason: String) -> String:
 func open_with(details: Dictionary) -> void:
 	if details.get("continue", false):
 		continue_saved_run()
+	elif details.get("new", false):
+		_hud.setup.start_new()

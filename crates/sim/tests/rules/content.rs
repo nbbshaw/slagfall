@@ -58,18 +58,6 @@ fn bad_content_is_named_in_the_error() {
             "true, \"extra\": 1,",
             "unknown field `extra`",
         ),
-        (
-            "questions",
-            "false,\n  \"house_vote\": {\n    \"fall\": 2",
-            "true,\n  \"house_vote\": {\n    \"fall\": 4",
-            "a calm each",
-        ),
-        (
-            "questions",
-            "false,\n  \"house_vote\": {\n    \"fall\": 2",
-            "true,\n  \"house_vote\": {\n    \"fall\": 1",
-            "house_vote fall",
-        ),
         ("salvage", "[9, 6, 3]", "[9, 9, 3]", "rare_metal_per_size"),
         // Not a number out of range, but a file that does not fit.
         ("phases", "\"calm_seconds\"", "\"calm_secs\"", "calm_secs"),
@@ -96,6 +84,36 @@ fn bad_content_is_named_in_the_error() {
         .unwrap_err();
         assert!(error.starts_with(&format!("{file}.json: ")), "{error}");
         assert!(error.contains(named), "{error}");
+    }
+}
+
+#[test]
+fn questions_out_of_range_are_refused() {
+    let refusal = |place: &str, value: serde_json::Value| {
+        Rules::from_files(|name| {
+            let mut file: serde_json::Value = serde_json::from_str(&content(name)).unwrap();
+            if name == "questions" {
+                file["on"] = true.into();
+                *file.pointer_mut(place).unwrap() = value.clone();
+            }
+            file.to_string()
+        })
+        .err()
+    };
+    assert_eq!(refusal("/audit/fall", 4.into()), None, "as shipped");
+    for (place, value, named) in [
+        ("/audit/fall", 1.into(), "audit fall"),
+        ("/audit/fall", 7.into(), "audit fall"),
+        ("/audit/falls", 0.into(), "audit falls"),
+        ("/audit/falls", 3.into(), "the last fall of the audit"),
+        ("/audit/stake_metal", 0.into(), "stake_metal"),
+        ("/audit/stake_metal", 10_001.into(), "stake_metal"),
+    ] {
+        let error = refusal(place, value).unwrap_or_else(|| panic!("{place} was accepted"));
+        assert!(
+            error.starts_with("questions.json: ") && error.contains(named),
+            "{place}: {error}"
+        );
     }
 }
 

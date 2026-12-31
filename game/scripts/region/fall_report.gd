@@ -55,11 +55,11 @@ func add(event: Dictionary, crew_names: Dictionary) -> void:
 		"crew_saved":
 			_add_once(_sheltered if event.reason == "shelter" else _saved, _crew(event, crew_names))
 		"shield_failed":
-			_lines.append(tr("screen.report.shield_failed.%d" % event.size))
+			_lines.append(tr("screen.report.shield_failed.%d" % _size(event)))
 		"shield_took_blast":
 			_paid += event.damage
 			if event.health == 0:
-				_lines.append(tr("screen.report.shield_broke_beside.%d" % event.size))
+				_lines.append(tr("screen.report.shield_broke_beside.%d" % _size(event)))
 		"pad_damaged":
 			_pad_lines.append(_loss("pad_damaged", event, crew_names))
 			_lines.append(_pad_lines[-1])
@@ -118,7 +118,7 @@ func run_text() -> String:
 ## A whole sentence for each kind of loss, reason and size, because other languages
 ## cannot put one together from the same pieces.
 func _loss(what: String, event: Dictionary, crew_names: Dictionary) -> String:
-	return tr("screen.report.%s.%s.%d" % [what, event.cover, event.size]).format(
+	return tr("screen.report.%s.%s.%d" % [what, event.cover, _size(event)]).format(
 			{"crew": _crew(event, crew_names), "damage": event.damage})
 
 
@@ -133,3 +133,8 @@ func _list(names: Array[String]) -> String:
 func _add_once(names: Array[String], what: String) -> void:
 	if what not in names:
 		names.append(what)
+
+
+## Slag that a beacon called can be larger than huge. The report has no other word for it.
+func _size(event: Dictionary) -> int:
+	return mini(event.size, FallForecast.HUGE)

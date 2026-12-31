@@ -37,9 +37,12 @@ const JUDGES: [Plan; 6] = [
     Plan::EVERYTHING,
 ];
 
+/// Left out while the rules have it switched off.
+const FETCHING: &str = "Fetching a crew";
+
 /// Each choice, how often a run made it if that is counted, and how to give it up.
 type Choice = (&'static str, Option<fn(&Run) -> u32>, fn(&mut Plan));
-const CHOICES: [Choice; 6] = [
+const CHOICES: [Choice; 7] = [
     ("Paying to treat a crew", Some(|run| run.treated), |plan| {
         plan.treats = false
     }),
@@ -48,6 +51,9 @@ const CHOICES: [Choice; 6] = [
     }),
     ("Moving a shield", Some(|run| run.moved), |plan| {
         plan.moves = Move::Never
+    }),
+    (FETCHING, Some(|run| run.fetched), |plan| {
+        plan.fetches = false
     }),
     ("Repairing", None, |plan| plan.repairs = false),
     ("Sheltering", None, |plan| plan.shelter = Shelter::Never),
@@ -193,6 +199,7 @@ struct Played {
     others: Vec<(Plan, Vec<Run>)>,
     /// In the order of `NAMED_SEEDS`, and then of `PLAYERS`.
     named: Vec<Vec<Run>>,
+    has_fetching: bool,
 }
 
 impl Played {
@@ -224,6 +231,15 @@ impl Played {
             players,
             others,
             named: named.into(),
+            has_fetching: rules.fetching.is_some(),
+        }
+    }
+
+    fn has(&self, choice: &str) -> bool {
+        match choice {
+            FETCHING => self.has_fetching,
+            IN_WEATHER => self.has_weather,
+            _ => true,
         }
     }
 
@@ -510,7 +526,7 @@ fn ask(set: &Played) -> Vec<(&'static str, bool, String)> {
     let unused: Vec<String> = CHOICES
         .iter()
         .filter(|(name, _, give_up)| {
-            (set.has_weather || *name != IN_WEATHER)
+            set.has(name)
                 && !judges(*give_up).any(|(with, without)| is_missed(set.of(with), set.of(without)))
         })
         .map(|(name, _, give_up)| {
@@ -586,9 +602,8 @@ fn choices(text: &mut String, sets: &[Played]) {
     );
     text.push_str("| Choice | Player | Times a run | Haul without it | Score without it | Survives without it | Missed |\n");
     text.push_str("| --- | --- | ---: | ---: | ---: | ---: | --- |\n");
-    let has_weather = sets.iter().any(|set| set.has_weather);
     for (name, times, give_up) in CHOICES {
-        if name == IN_WEATHER && !has_weather {
+        if !sets.iter().any(|set| set.has(name)) {
             continue;
         }
         for (with, without) in judges(give_up) {

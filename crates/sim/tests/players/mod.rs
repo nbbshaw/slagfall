@@ -5,8 +5,8 @@ pub mod report;
 
 use slagfall_planet::Region;
 use slagfall_sim::{
-    Command, Cover, CrewView, Event, EventKind, Order, Outcome, Phase, PileView, Rules, ShieldView,
-    Sim, Snapshot, TaskKind, ZoneView,
+    Command, Cover, CrewView, Event, EventKind, FetchingOrder, Order, Outcome, Phase, PileView,
+    Rules, ShieldView, Sim, Snapshot, TaskKind, WeatherEffect, ZoneView,
 };
 
 /// When a player sends crews to the shelter. Sizes are the smallest forecast size that counts.
@@ -41,6 +41,8 @@ pub struct Plan {
     pub treats: bool,
     pub builds: bool,
     pub moves: Move,
+    /// Fetches crews that are down, while the rules have that.
+    pub fetches: bool,
     /// Brings crews in before weather puts them down.
     pub minds_weather: bool,
 }
@@ -54,6 +56,7 @@ impl Plan {
         treats: false,
         builds: false,
         moves: Move::Never,
+        fetches: false,
         minds_weather: false,
     };
     /// Shelters for every fall, then repairs and gathers.
@@ -64,6 +67,7 @@ impl Plan {
         treats: true,
         builds: true,
         moves: Move::Never,
+        fetches: false,
         minds_weather: true,
     };
     /// The same as careful, but shelters only a crew that a forecast piece could hurt.
@@ -106,9 +110,10 @@ impl Plan {
         builds: false,
         ..Self::CATCHING
     };
-    /// The same as watchful, and moves shields too, so it makes every choice there is.
+    /// The same as watchful, and moves shields and fetches crews too, so it makes every choice there is.
     pub const EVERYTHING: Self = Self {
         moves: Move::OverCrews,
+        fetches: true,
         ..Self::WATCHFUL
     };
 }
@@ -158,6 +163,7 @@ pub struct Run {
     pub treated: u32,
     pub built: u32,
     pub moved: u32,
+    pub fetched: u32,
     /// The most seconds in a row in which no order could have changed anything: every crew was
     /// down, none could be treated, no shield worked and there was no metal for another.
     pub longest_wait: u32,
@@ -201,6 +207,7 @@ pub fn play(plan: Plan, seed: u64, rules: &Rules, region: Region) -> Run {
         treated: 0,
         built: 0,
         moved: 0,
+        fetched: 0,
         longest_wait: 0,
         stuck: false,
     };
@@ -224,6 +231,7 @@ pub fn play(plan: Plan, seed: u64, rules: &Rules, region: Region) -> Run {
                 Order::TreatCrew { .. } => Some(&mut run.treated),
                 Order::BuildShield { .. } => Some(&mut run.built),
                 Order::MoveShield { .. } => Some(&mut run.moved),
+                Order::Fetching(_) => Some(&mut run.fetched),
                 _ => None,
             };
             let events = sim.command(&Command { step, order });
@@ -260,12 +268,16 @@ fn rare_metal_paid(event: &Event) -> u32 {
     }
 }
 
+fn can_treat(now: &Snapshot, crew: &CrewView) -> bool {
+    let price = crew.treatment_cost.unwrap_or(now.treatment_cost);
+    crew.can_be_treated && now.rare_metal >= price
+}
+
 fn is_helpless(now: &Snapshot) -> bool {
-    let can_treat = now.rare_metal >= now.treatment_cost;
     let mut crews = now.crews.iter();
     let can_build =
         now.metal >= now.shield_metal_cost && now.rare_metal >= now.shield_rare_metal_cost;
-    crews.all(|crew| crew.health == 0 && !(crew.can_be_treated && can_treat))
+    crews.all(|crew| crew.health == 0 && !can_treat(now, crew))
         && now.shields.iter().all(|shield| shield.health == 0)
         && !can_build
 }
@@ -327,6 +339,12 @@ fn flees_weather(now: &Snapshot, crew: &CrewView, rules: &Rules) -> bool {
     let Some(weather) = now.weather.as_ref().filter(|weather| weather.is_here) else {
         return false;
     };
+    let WeatherEffect::AcidFog {
+        crew_damage_per_second: damage,
+    } = weather.effect
+    else {
+        return false;
+    };
     if crew.task == TaskKind::Shelter {
         return crew.health < crew.max_health * 3 / 4;
     }
@@ -340,7 +358,7 @@ fn flees_weather(now: &Snapshot, crew: &CrewView, rules: &Rules) -> bool {
     }
     let (x, y) = (i64::from(crew.x - now.pad.x), i64::from(crew.y - now.pad.y));
     let walk = (x * x + y * y).isqrt() as u32 / rules.crews.speed_per_second as u32;
-    crew.health <= (walk + 5) * weather.crew_damage_per_second
+    crew.health <= (walk + 5) * damage
 }
 
 fn shelters(plan: Plan, now: &Snapshot, crew: &CrewView) -> bool {
@@ -501,6 +519,49 @@ fn move_to_save_pad(now: &Snapshot, rules: &Rules) -> Option<Order> {
     })
 }
 
+/// After a fall, the nearest standing crew goes for each one that lies no more than eight
+/// seconds from the pad, if both can be home before calm. From the people designer's trial.
+fn fetches(now: &Snapshot, rules: &Rules) -> Vec<(u32, u32)> {
+    let mut chosen: Vec<(u32, u32)> = Vec::new();
+    let Some(fetching) = &rules.fetching else {
+        return chosen;
+    };
+    if now.phase != Phase::Salvage {
+        return chosen;
+    }
+    let speed = i64::from(rules.crews.speed_per_second);
+    let left = i64::from(now.phase_ends_at_step - now.step) / 10 - 1;
+    let seconds = |from: (i32, i32), to: (i32, i32)| {
+        let (dx, dy) = (i64::from(from.0 - to.0), i64::from(from.1 - to.1));
+        (dx * dx + dy * dy).isqrt() / speed
+    };
+    let pad = (now.pad.x, now.pad.y);
+    let busy = |crew: &CrewView| matches!(crew.task, TaskKind::Fetch | TaskKind::Carry);
+    for down in now.crews.iter().filter(|crew| crew.home == Some(false)) {
+        let at = (down.x, down.y);
+        let mut others = now.crews.iter().filter(|crew| busy(crew));
+        let taken =
+            others.any(|crew| at == (crew.x, crew.y) || at == (crew.target_x, crew.target_y));
+        if down.health > 0 || taken || seconds(at, pad) > 8 {
+            continue;
+        }
+        let back = seconds(at, pad) * 100 / i64::from(fetching.carry_speed_percent);
+        let nearest = now
+            .crews
+            .iter()
+            .filter(|crew| crew.health > 0 && !busy(crew))
+            .filter(|crew| chosen.iter().all(|(one, _)| *one != crew.id))
+            .map(|crew| (seconds((crew.x, crew.y), at), crew.id))
+            .min();
+        if let Some((there, crew)) = nearest
+            && there + back <= left
+        {
+            chosen.push((crew, down.id));
+        }
+    }
+    chosen
+}
+
 fn orders(plan: Plan, now: &Snapshot, rules: &Rules) -> Vec<Order> {
     let mut orders = Vec::new();
     let can_build =
@@ -509,8 +570,8 @@ fn orders(plan: Plan, now: &Snapshot, rules: &Rules) -> Vec<Order> {
         let (x, y) = (now.pad.x, now.pad.y);
         orders.push(Order::BuildShield { x, y });
     }
-    if plan.treats && now.rare_metal >= now.treatment_cost {
-        let down = now.crews.iter().filter(|crew| crew.can_be_treated);
+    if plan.treats {
+        let down = now.crews.iter().filter(|crew| can_treat(now, crew));
         orders.extend(down.map(|crew| Order::TreatCrew { crew: crew.id }));
     }
     match plan.moves {
@@ -522,8 +583,18 @@ fn orders(plan: Plan, now: &Snapshot, rules: &Rules) -> Vec<Order> {
     if !plan.gathers {
         return orders;
     }
+    let fetches = if plan.fetches {
+        fetches(now, rules)
+    } else {
+        Vec::new()
+    };
     let mut wanted: Vec<&PileView> = now.piles.iter().collect();
     for crew in now.crews.iter().filter(|crew| crew.health > 0) {
+        let fetch = fetches.iter().find(|(one, _)| *one == crew.id);
+        if let Some(&(crew, other)) = fetch {
+            orders.push(Order::Fetching(FetchingOrder::FetchCrew { crew, other }));
+            continue;
+        }
         if shelters(plan, now, crew) || plan.minds_weather && flees_weather(now, crew, rules) {
             orders.push(Order::ShelterCrew { crew: crew.id });
             continue;

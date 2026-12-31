@@ -86,15 +86,15 @@ func test_warnings_name_crews_together() -> void:
 	_show(sim, _here())
 	_hear("fog_endangers_crew", 1, {"seconds_left": 15})
 	_hear("fog_endangers_crew", 2, {"seconds_left": 14})
-	_check(_text("Notice") == "Anvil and Bellows can last 14 more seconds in the fog.", "one message for both: " + _text("Notice"))
+	_check(_text("Notice") == "Flint and Ember can last 14 more seconds in the fog.", "one message for both: " + _text("Notice"))
 	sim.steps += 1000
 	_hear("fog_endangers_crew", 3, {"seconds_left": 15})
-	_check(_text("Notice").begins_with("Crucible can"), "a later one has a message of its own")
+	_check(_text("Notice").begins_with("Rook can"), "a later one has a message of its own")
 	hud.notice.hide()
 	_hear("fog_hurt_crew", 1, {"damage": 3, "health": 50})
 	_check(not _control("NoticePanel").visible, "being hurt every second is not a message")
 	_hear("fog_hurt_crew", 1, {"damage": 3, "health": 0})
-	_check(_text("Notice") == "The fog brought Anvil down.", "going down is")
+	_check(_text("Notice") == "The fog brought Flint down.", "going down is")
 
 
 func test_the_report_says_what_fog_did() -> void:
@@ -106,7 +106,7 @@ func test_the_report_says_what_fog_did() -> void:
 	_hear("fog_hurt_crew", 2, {"damage": 3, "health": 90})
 	_hear("fog_hurt_crew", 1, {"damage": 3, "health": 0})
 	_sim.event_received.emit({"type": "phase_started", "phase": "salvage", "fall": 3, "step": 1, "ends_at_step": 900})
-	_check("Acid fog brought Anvil down.\nAcid fog hurt Bellows." in _text("ReportText"), "each crew once: " + _text("ReportText"))
+	_check("Acid fog brought Flint down.\nAcid fog hurt Ember." in _text("ReportText"), "each crew once: " + _text("ReportText"))
 	_sim.event_received.emit({"type": "phase_started", "phase": "warning", "fall": 4, "step": 1, "ends_at_step": 900})
 	_check(_feature().report(false).is_empty(), "the next fall starts anew")
 
@@ -119,7 +119,7 @@ func test_the_map_list_tells_of_fog() -> void:
 	_check(feature.words_at("place", Vector2i(1000, 1000)).is_empty(), "no place is dangerous yet")
 	sim.state.crews[0].health = 40
 	_show(sim, _here())
-	_check("Anvil can last about 10 more" in feature.words_at("pad", Vector2i(8192, 8192)), "times are rounded to 5 seconds")
+	_check("Flint can last about 10 more" in feature.words_at("pad", Vector2i(8192, 8192)), "times are rounded to 5 seconds")
 	_check("hurts" in feature.words_at("place", Vector2i(1000, 1000)), "fog hurts in the open")
 	_check("shield" in feature.words_at("place", Vector2i(8192, 6000)), "and not under a shield")
 

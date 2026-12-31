@@ -1,7 +1,7 @@
 {
   "seed": -2453,
   "steps": 8560,
-  "checksum": "a81cf2b3eb6d12e6",
+  "checksum": "c8731ec12f1c715c",
   "rules": {
     "phases": {
       "calm_seconds": [150],
@@ -65,17 +65,17 @@
       "repair_metal_per_second": 1,
       "start": [
         {
-          "name": "Anvil",
+          "name": "Flint",
           "x": -768,
           "y": 0
         },
         {
-          "name": "Bellows",
+          "name": "Ember",
           "x": 0,
           "y": -768
         },
         {
-          "name": "Crucible",
+          "name": "Rook",
           "x": 768,
           "y": 0
         }

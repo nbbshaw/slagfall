@@ -1,6 +1,6 @@
 class_name MainMenu
 extends Control
-## The first screen. It stays out of the first playtests: see `Main.with_menu`.
+## The first screen, unless `Main.with_menu` is off.
 
 signal screen_wanted(id: StringName, details: Dictionary)
 signal settings_wanted
@@ -23,7 +23,7 @@ var _last: Button
 
 
 func _ready() -> void:
-	_new_run.pressed.connect(func() -> void: screen_wanted.emit(&"region", {}))
+	_new_run.pressed.connect(func() -> void: screen_wanted.emit(&"region", {"new": true}))
 	_continue.pressed.connect(func() -> void: screen_wanted.emit(&"region", {"continue": true}))
 	_settings.pressed.connect(func() -> void:
 		_last = _settings
