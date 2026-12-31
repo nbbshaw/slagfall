@@ -231,7 +231,7 @@ func choose(crew: int, shield: int) -> void:
 	for id in _crews:
 		_crews[id].choose(id == crew)
 	for id in _shields:
-		_shields[id].ring.visible = id == shield
+		_shields[id].choose(id == shield)
 
 
 ## Answers an event with something to see.
