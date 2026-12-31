@@ -42,7 +42,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 Keep to your own files as far as you can, so that people can work side by side. In the shared files, a feature should need about one line in each place.
 
 1. **State:** one struct in your folder, and one field for it in `Sim`. If the game can do without the feature, make the field an `Option` with `#[serde(default, skip_serializing_if = "Option::is_none")]`. State that is `None` is not in the checksum, so old recordings stay valid.
-2. **Numbers:** a struct with a `check()`, an `Option` field in `Rules` with the same `serde` line, a name in `Rules::FILES`, and a line in `Rules::from_files` and in `Rules::check`. Add `"on": false` to the content file to switch the feature off.
+2. **Numbers:** a struct with a `check()`, an `Option` field in `Rules` with the same `serde` line, a name in `Rules::FILES`, and a line in `Rules::from_files`, in `Rules::check` and in `version_of` in `save/mod.rs`. Add `"on": false` to the content file to switch the feature off.
 3. **Orders and events:** your own `enum` with `#[serde(tag = "type", rename_all = "snake_case")]`. Add it as the last variants of `Order` and `EventKind`, marked `#[serde(untagged)]`, such as `#[serde(untagged)] Carrying(CarryingEvent)`.
 4. **Acting:** a call in `Sim::advance`, or in `Sim::next_phase` for what happens as a phase begins. The order of the calls changes results, so agree it with the simulation lead.
 5. **Snapshot:** a view of what the player may know, added to `Snapshot`.
@@ -97,4 +97,5 @@ time target/release/examples/background calculated 96
 - The slag is the same `forecast` as in a run, and stays as heavy as the fall that the region was settled after. It only cuts belts, by the same rule as in a run. No metal comes from it.
 - Settling finishes and repairs every building and shield. From then on they and the pad take no damage. In a run, a shield can break and let slag through to a belt, so there a fall may cut more.
 - After each fall the administrator mends one belt at a time, the one cut nearest to the pad first, as long as that fall's metal lasts. If it runs out, the cuts that are left wait for the next fall. So do belts that were already cut when the region was settled.
+- `Settled::save` and `Settled::load` work like those of a run: the rules are in the save, the land is made again from the seed, and a save that makes no sense is refused. It is a text of its own, which `Sim::load` refuses.
 - As a fall begins, all mending stops, also a repair due on that very step. Then goods leave the pad, up to a limit.

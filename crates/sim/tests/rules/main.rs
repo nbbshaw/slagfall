@@ -71,6 +71,8 @@ fn rules() -> Rules {
         fall_seconds: 30,
         salvage_seconds: 60,
     };
+    // Most tests need a crew to stay where it is put.
+    rules.crews.shelter_after_work = false;
     rules
 }
 

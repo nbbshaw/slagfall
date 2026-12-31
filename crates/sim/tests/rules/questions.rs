@@ -208,18 +208,23 @@ fn someone_must_stay_outside_through_the_whole_fall() {
 #[test]
 fn the_last_crew_outside_waits_when_its_work_is_done() {
     let mut rules = harmless(rules_with_questions());
-    assert!(rules.crews.shelter_after_work);
+    rules.crews.shelter_after_work = true;
     rules.crews.gather_per_second = 100;
     rules.crews.speed_per_second = MAP_SIZE;
     let mut sim = sim_at_audit(rules);
     stake(&mut sim);
+    // The warnings before this one sent every crew home.
+    let (x, y) = (100, 100);
+    give(&mut sim, Order::MoveCrew { crew: 3, x, y });
     run(&mut sim, WARNING_AT);
-    give(&mut sim, Order::ShelterCrew { crew: 1 });
     let tasks = |sim: &Sim| {
         let crews = sim.snapshot().crews;
         [crews[0].task, crews[1].task, crews[2].task]
     };
-    for (crew, expected) in [(2, TaskKind::Shelter), (3, TaskKind::Idle)] {
+    // The warning did not call the last one in either.
+    let shelter = TaskKind::Shelter;
+    assert_eq!(tasks(&sim), [shelter, shelter, TaskKind::Idle]);
+    for (crew, expected) in [(2, shelter), (3, TaskKind::Idle)] {
         give(
             &mut sim,
             Order::Gather {

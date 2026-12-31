@@ -512,7 +512,7 @@ impl Sim {
             return;
         };
         let eaten = piles.remove(place);
-        self.forget_cracked(pile);
+        self.weather_forgets(pile);
         if self.is_seen(eaten.at) {
             let found = self.nest_mut(nest).found;
             self.tell_of_hive(HiveEvent::NestAte {

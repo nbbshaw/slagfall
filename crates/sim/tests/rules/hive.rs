@@ -630,22 +630,20 @@ fn an_edited_save_with_an_impossible_hive_does_not_open() {
 }
 
 #[test]
-fn a_run_can_be_saved_after_a_nest_ate_slag_that_cracked_in_the_cold() {
-    let mut rules = weather::rules_with_cold();
-    let mut hive_rules = hive_rules();
-    hive_rules.hit_radius = 2 * MAP_SIZE;
-    hive_rules.slag_damage_per_size = 0;
-    rules.hive = Some(hive_rules);
-    let mut sim = sim_with(SEED, rules);
-    // The cold comes in fall 3.
-    let events = news(go_on(&mut sim, 3, SALVAGE_AT));
-    assert!(
-        events
-            .iter()
-            .any(|event| matches!(event, HiveEvent::NestAte { .. }))
-    );
-    let saved = sim.save("test", Land::Flat);
-    assert_eq!(Sim::load(&saved).unwrap().0, sim);
+fn a_run_can_be_saved_after_a_nest_ate_slag_that_the_weather_changed() {
+    for mut rules in [weather::rules_with_cold(), weather::rules_with_dust()] {
+        let mut hive_rules = hive_rules();
+        hive_rules.hit_radius = 2 * MAP_SIZE;
+        hive_rules.slag_damage_per_size = 0;
+        rules.hive = Some(hive_rules);
+        let mut sim = sim_with(SEED, rules);
+        // The weather comes in fall 3.
+        let events = news(go_on(&mut sim, 3, SALVAGE_AT));
+        let ate = |event: &HiveEvent| matches!(event, HiveEvent::NestAte { .. });
+        assert!(events.iter().any(ate));
+        let saved = sim.save("test", Land::Flat);
+        assert_eq!(Sim::load(&saved).unwrap().0, sim);
+    }
 }
 
 #[test]

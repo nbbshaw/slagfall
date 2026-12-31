@@ -9,14 +9,15 @@ use shipped::{content, shipped_rules};
 use slagfall_sim::{
     Answer, BeaconEvent, BeaconOrder, BeaconRules, BuildingEvent, BuildingKind, BuildingOrder,
     BuildingRules, ChainEvent, ChainOrder, ChainRules, ColdRules, Command, CrewSight, CrewView,
-    EnemyRules, Event, EventKind, FetchingEvent, FetchingOrder, FetchingRules, FinishedReason,
-    FogRules, HiveEvent, HiveOrder, HiveRules, Land, LearningRules, MAP_SIZE, MachineEvent,
-    MachineOrder, MachineRules, NestRules, Order, Outcome, PeopleRules, Phase, PowerEvent,
-    PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder, QuestionRules,
-    RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, Rules, ScoutingEvent,
-    ScoutingRules, Sim, SiteRules, SiteView, Snapshot, StageEvent, StageOrder, StageRules,
-    TaskKind, UpgradeEvent, UpgradeOrder, UpgradeRules, WallEvent, WallOrder, WallRules, WallView,
-    WatcherRules, WaveEvent, WaveRules, WeatherEvent, WeatherKind, WeatherRules,
+    DustRules, EnemyRules, Event, EventKind, FetchingEvent, FetchingOrder, FetchingRules,
+    FinishedReason, FogRules, HiveEvent, HiveOrder, HiveRules, Land, LearningRules, MAP_SIZE,
+    MachineEvent, MachineOrder, MachineRules, NestRules, Order, Outcome, PeopleRules, Phase,
+    PowerEvent, PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder,
+    QuestionRules, RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, Rules,
+    ScoutingEvent, ScoutingRules, Sim, SiteRules, SiteView, Snapshot, StageEvent, StageOrder,
+    StageRules, TaskKind, UpgradeEvent, UpgradeOrder, UpgradeRules, WallEvent, WallOrder,
+    WallRules, WallView, WatcherRules, WaveEvent, WaveRules, WeatherEvent, WeatherKind,
+    WeatherRules,
 };
 
 const RUNS: u64 = 36;
@@ -366,6 +367,7 @@ struct Reached {
     sites_half_turned: u32,
     sites_turned: u32,
     cracked_and_gathered: u32,
+    dusted_and_cooled: u32,
     belts_laid: u32,
     belts_cut: u32,
     belts_mended: u32,
@@ -478,7 +480,7 @@ fn easier(mut rules: Rules) -> Rules {
         chance_percent: 80,
         regions: RegionWeather {
             flat: vec![WeatherKind::AcidFog, WeatherKind::ColdSnap],
-            canyon: vec![WeatherKind::ColdSnap, WeatherKind::AcidFog],
+            canyon: vec![WeatherKind::ColdSnap, WeatherKind::DustStorm],
             ..RegionWeather::default()
         },
         acid_fog: FogRules {
@@ -488,6 +490,9 @@ fn easier(mut rules: Rules) -> Rules {
         cold_snap: ColdRules {
             cools_times_faster: 2,
             gathered_times_faster: 2,
+        },
+        dust_storm: DustRules {
+            cooling_percent: 150,
         },
     });
     rules
@@ -919,7 +924,7 @@ fn quick_hive() -> HiveRules {
 /// What is still to come down in this fall.
 struct Falling {
     /// The forecast size of each piece, by its zone.
-    waiting: BTreeMap<u32, u32>,
+    waiting: BTreeMap<u32, (u32, u32)>,
     /// How much heavier the forecast was than what has come down, or `None` once some came down
     /// that was never shown.
     left: Option<i64>,
@@ -1002,24 +1007,39 @@ fn check_fall(falling: &mut Falling, events: &[Event], seed: u64) {
     for event in events {
         match &event.kind {
             EventKind::ZoneForecast(zone) => {
-                waiting.insert(zone.zone, zone.likely_size);
+                if zone.size_unknown {
+                    waiting.insert(zone.zone, (zone.likely_size, zone.likely_size - 1));
+                    *left = None;
+                    continue;
+                }
+                waiting.insert(zone.zone, (zone.likely_size, 1));
                 *left = left.map(|left| left + i64::from(zone.likely_size));
             }
             // They come down as one, and each may still be one size away from the forecast.
             EventKind::Beacon(BeaconEvent::BeaconAnswered {
                 zone, zones, size, ..
             }) => {
-                let likely: Option<u32> = zones.iter().map(|zone| waiting.remove(zone)).sum();
-                assert!(
-                    likely.is_some_and(|likely| likely.abs_diff(*size) <= zones.len() as u32),
-                    "seed {seed}: {event:?}"
-                );
-                waiting.insert(*zone, *size);
+                let (mut likely, mut off_by) = (0, 0);
+                for zone in zones {
+                    let (one, by) = waiting.remove(zone).unwrap();
+                    (likely, off_by) = (likely + one, off_by + by);
+                }
+                assert!(likely.abs_diff(*size) <= off_by, "seed {seed}: {event:?}");
+                waiting.insert(*zone, (*size, 1));
             }
             EventKind::SlagLanded { zone, size, .. } | EventKind::ShieldHeld { zone, size, .. } => {
                 let likely = waiting.remove(zone);
+                // The one way in which slag that was never shown is seen as it lands.
+                let hits_an_enemy = events.iter().any(|event| {
+                    matches!(&event.kind, EventKind::Waves(WaveEvent::EnemyHurt { zone: Some(id), .. }
+                        | WaveEvent::EnemyWrecked { zone: Some(id), .. }) if id == zone)
+                });
+                if likely.is_none() && hits_an_enemy {
+                    *left = None;
+                    continue;
+                }
                 assert!(
-                    likely.is_some_and(|likely| likely.abs_diff(*size) <= 1),
+                    likely.is_some_and(|(likely, off_by)| likely.abs_diff(*size) <= off_by),
                     "seed {seed}: not as forecast: {event:?}"
                 );
                 *left = left.map(|left| left - i64::from(*size));
@@ -1291,6 +1311,14 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
                 })
             })
             .count() as u32;
+        let dusted = after.piles.iter().filter(|pile| pile.dusted);
+        reached.dusted_and_cooled += dusted
+            .filter(|pile| {
+                events.iter().any(|event| {
+                    matches!(event.kind, EventKind::SlagCooled { pile: id, .. } if id == pile.id)
+                })
+            })
+            .count() as u32;
         before = after;
     }
     let pad = before.chains.iter().flat_map(|all| &all.pad);
@@ -1353,6 +1381,7 @@ fn random_orders_never_break_a_run() {
             && reached.sites_half_turned > 0
             && reached.sites_turned > 0
             && reached.cracked_and_gathered > 0
+            && reached.dusted_and_cooled > 0
             && reached.belts_laid > 0
             && reached.belts_cut > 0
             && reached.belts_mended > 0

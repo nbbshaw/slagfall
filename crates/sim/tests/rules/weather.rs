@@ -2,12 +2,13 @@ use super::people::with_people;
 use super::*;
 use slagfall_planet::{Planet, PlanetSize, RegionKind};
 use slagfall_sim::{
-    ColdRules, FogRules, Land, PileView, RegionWeather, WeatherEffect, WeatherEvent, WeatherKind,
-    WeatherRules, WeatherView,
+    BeaconEvent, BeaconOrder, ColdRules, DustRules, FogRules, Land, PileView, RegionWeather,
+    WeatherEffect, WeatherEvent, WeatherKind, WeatherRules, WeatherView, ZoneView,
 };
 
 const FOG: WeatherKind = WeatherKind::AcidFog;
 const COLD: WeatherKind = WeatherKind::ColdSnap;
+const DUST: WeatherKind = WeatherKind::DustStorm;
 
 /// Fog in falls 3 and 6. Slag does no harm, so whatever a crew loses, it loses to the fog.
 pub fn rules_with_fog() -> Rules {
@@ -29,6 +30,9 @@ pub fn rules_with_fog() -> Rules {
         cold_snap: ColdRules {
             cools_times_faster: 2,
             gathered_times_faster: 3,
+        },
+        dust_storm: DustRules {
+            cooling_percent: 150,
         },
     });
     rules
@@ -595,6 +599,7 @@ fn kinds_on(region: &Region, regions: &RegionWeather) -> Vec<WeatherKind> {
         let kind = sim.snapshot().weather.map(|weather| match weather.effect {
             WeatherEffect::AcidFog { .. } => FOG,
             WeatherEffect::ColdSnap { .. } => COLD,
+            WeatherEffect::DustStorm { .. } => DUST,
         });
         if kind.is_some_and(|kind| !found.contains(&kind)) {
             found.extend(kind);
@@ -665,11 +670,11 @@ fn the_shipped_weather_is_what_the_design_says() {
     let weather: WeatherRules = serde_json::from_str(&text).unwrap();
     let designed = RegionWeather {
         flat: vec![FOG],
-        glass_desert: vec![],
+        glass_desert: vec![DUST],
         slag_sea: vec![FOG],
         fungus_forest: vec![FOG],
         polar_ice: vec![COLD],
-        canyon: vec![FOG],
+        canyon: vec![FOG, DUST],
         megastructure: vec![FOG],
     };
     assert_eq!(weather.regions, designed);
@@ -728,10 +733,199 @@ fn the_guide_shows_the_weather_of_each_kind() {
         .unwrap()
         .cold_snap
         .gathered_times_faster = 2;
-    for rules in [rules_with_fog(), cold] {
+    for rules in [rules_with_fog(), cold, rules_with_dust()] {
         let mut sim = sim_with(1, rules);
         run(&mut sim, CYCLE);
         let text = serde_json::to_string(&sim.snapshot().weather).unwrap();
         assert!(guide.contains(&text), "{text}");
+    }
+}
+
+/// A dust storm in falls 3 and 6. No shields, so that all slag lands.
+pub fn rules_with_dust() -> Rules {
+    let mut rules = rules_with_cold();
+    rules.weather.as_mut().unwrap().regions.flat = vec![DUST];
+    rules
+}
+
+#[test]
+fn slag_that_lands_in_a_dust_storm_stays_hot_for_longer() {
+    let mut sim = sim_with(1, rules_with_dust());
+    for (fall, dusted, length) in [(2, false, 200), (3, true, 300), (4, false, 200)] {
+        let slag = slag_of(&mut sim, fall);
+        assert!(!slag.is_empty());
+        for (landed, pile) in slag {
+            assert_eq!((pile.dusted, pile.cracked), (dusted, false));
+            assert_eq!(pile.cools_at_step, Some(landed + length));
+        }
+    }
+}
+
+/// Everything that the player is told about the slag before it lands.
+fn told_of_fall(rules: Rules, seed: u64, fall: u32) -> (Vec<ZoneView>, Vec<ZoneView>) {
+    let mut sim = sim_with(seed, rules);
+    run(&mut sim, (fall - 1) * CYCLE + WARNING_AT - 1);
+    let said = sim
+        .advance()
+        .into_iter()
+        .filter_map(|event| match event.kind {
+            EventKind::ZoneForecast(zone) => Some(zone),
+            _ => None,
+        });
+    (said.collect(), sim.snapshot().zones)
+}
+
+/// The same places come up with and without dust, and only the sizes are not told.
+#[test]
+fn nobody_can_tell_how_large_slag_is_in_a_dust_storm() {
+    let dust = rules_with_dust();
+    let mut clear = dust.clone();
+    clear.weather = None;
+    let largest = dust.falls.largest_size;
+    let mut smaller = 0;
+    for seed in 0..10 {
+        let (_, known) = told_of_fall(clear.clone(), seed, 3);
+        let (said, shown) = told_of_fall(dust.clone(), seed, 3);
+        smaller += known
+            .iter()
+            .filter(|zone| zone.likely_size < largest)
+            .count();
+        let hidden: Vec<ZoneView> = known
+            .into_iter()
+            .map(|zone| ZoneView {
+                likely_size: largest,
+                blast_radius: largest as i32 * dust.falls.blast_radius_per_size,
+                size_unknown: true,
+                ..zone
+            })
+            .collect();
+        assert_eq!(said, hidden, "{seed}");
+        assert_eq!(shown, hidden, "{seed}");
+    }
+    assert!(smaller > 0, "there was nothing to hide");
+    let (said, _) = told_of_fall(dust, 1, 4);
+    assert!(said.iter().all(|zone| !zone.size_unknown), "only in dust");
+}
+
+/// Where each piece of a fall comes down and its size, by its zone.
+fn landings(rules: Rules, seed: u64, fall: u32) -> Vec<(u32, i32, i32, u32)> {
+    let mut sim = sim_with(seed, rules);
+    let events = run(&mut sim, fall * CYCLE);
+    let begins = (fall - 1) * CYCLE;
+    let landed = events.into_iter().filter(|event| event.step > begins);
+    let mut landed: Vec<_> = landed
+        .filter_map(|event| match event.kind {
+            EventKind::SlagLanded {
+                zone, x, y, size, ..
+            } => Some((zone, x, y, size)),
+            _ => None,
+        })
+        .collect();
+    landed.sort_unstable();
+    landed
+}
+
+#[test]
+fn the_same_slag_lands_with_and_without_dust() {
+    let dust = rules_with_dust();
+    let mut clear = dust.clone();
+    clear.weather = None;
+    let mut sizes = Vec::new();
+    for seed in 0..10 {
+        let landed = landings(dust.clone(), seed, 3);
+        assert!(!landed.is_empty());
+        assert_eq!(landed, landings(clear.clone(), seed, 3), "seed {seed}");
+        sizes.extend(landed.into_iter().map(|(_, _, _, size)| size));
+    }
+    sizes.sort_unstable();
+    sizes.dedup();
+    assert_eq!(sizes, [1, 2, 3], "every size comes up");
+}
+
+/// With few zones, all of it added up would tell how large each one is.
+#[test]
+fn dust_also_hides_how_much_slag_comes_down() {
+    let mut rules = rules_with_dust();
+    rules.scouting = super::scouting::hiding_rules().scouting;
+    let falls = rules.falls.clone();
+    let mut sim = sim_with(1, rules);
+    let mut told = |steps| {
+        run(&mut sim, steps);
+        let now = sim.snapshot();
+        (now.fall, now.scouting.unwrap().fall_slag)
+    };
+    assert_eq!(told(CYCLE), (2, falls.first_slag + falls.extra_slag));
+    let zones = falls.first_zones + 2 * falls.extra_zones;
+    assert_eq!(told(CYCLE), (3, zones * falls.largest_size));
+}
+
+#[test]
+fn a_beacon_in_dust_tells_only_the_least_and_the_most() {
+    let mut rules = rules_with_dust();
+    rules.beacon = super::beacon::rules_with_beacon().beacon;
+    let largest = rules.falls.largest_size;
+    let mut sim = sim_with(1, rules);
+    run(&mut sim, 2 * CYCLE + WARNING_AT);
+    let zone = sim.snapshot().zones[0].clone();
+    let spot = sim.beacon_spot(zone.x, zone.y).unwrap();
+    let takes = spot.call.takes.len() as u32;
+    assert!(takes > 0);
+    assert_eq!(spot.call.size, takes);
+    assert_eq!(spot.call.largest_size, takes * largest);
+}
+
+#[test]
+fn a_beacon_that_called_slag_in_dust_tells_what_it_weighs() {
+    let mut rules = rules_with_dust();
+    rules.beacon = super::beacon::rules_with_beacon().beacon;
+    rules.salvage.old_piles = 100;
+    let mut sim = super::beacon::warned(1, rules);
+    run(&mut sim, 2 * CYCLE);
+    let zone = sim.snapshot().zones[0].clone();
+    let place = BeaconOrder::PlaceBeacon {
+        x: zone.x,
+        y: zone.y,
+    };
+    give(&mut sim, Order::Beacon(place));
+    let mut called = None;
+    while called.is_none() {
+        called = sim
+            .advance()
+            .into_iter()
+            .find_map(|event| match event.kind {
+                EventKind::Beacon(BeaconEvent::BeaconAnswered { zone, size, .. }) => {
+                    Some((zone, size))
+                }
+                _ => None,
+            });
+    }
+    let (id, size) = called.unwrap();
+    let zones = sim.snapshot().zones;
+    let (known, hidden): (Vec<_>, Vec<_>) = zones.into_iter().partition(|zone| zone.zone == id);
+    assert!(!known[0].size_unknown && known[0].likely_size == size);
+    assert!(!hidden.is_empty() && hidden.iter().all(|zone| zone.size_unknown));
+}
+
+#[test]
+fn a_run_can_be_saved_in_and_after_a_dust_storm() {
+    let mut sim = sim_with(1, rules_with_dust());
+    run(&mut sim, 2 * CYCLE + WARNING_AT);
+    for _ in 0..(CYCLE + 100) {
+        sim.advance();
+        let (loaded, _) = Sim::load(&sim.save("test", Land::Flat))
+            .unwrap_or_else(|why| panic!("step {}: {why}", sim.step()));
+        assert_eq!(loaded.checksum(), sim.checksum());
+        assert_eq!(loaded.snapshot(), sim.snapshot());
+    }
+    assert!(sim.snapshot().piles.iter().any(|pile| pile.dusted));
+}
+
+#[test]
+fn a_dust_storm_outside_its_limits_is_refused() {
+    for (cooling_percent, fine) in [(100, true), (1_000, true), (99, false), (1_001, false)] {
+        let mut rules = rules_with_dust();
+        rules.weather.as_mut().unwrap().dust_storm = DustRules { cooling_percent };
+        let sim = Sim::new(1, rules, Region::flat());
+        assert_eq!(sim.is_ok(), fine, "{cooling_percent}");
     }
 }

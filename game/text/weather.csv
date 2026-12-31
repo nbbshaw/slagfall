@@ -20,3 +20,11 @@ weather.cold_snap.here,,A cold snap is here.,
 weather.cold_snap.effect,,"Slag that lands in it cools {cools_times_faster} times as fast, but crews gather it {gathered_times_faster} times as fast.",After either of the two lines above.
 weather.cold_snap.harm,,New slag cools {cools_times_faster} times as fast. Crews gather it {gathered_times_faster} times as fast.,Takes the place of the line above on screen once the cold is here.
 weather.cold_snap.cracked,,"Cracked by the cold, so it is quick to gather.",After what a piece of slag holds. The time until it cools is said before this.
+weather.dust_storm.forecast,,A dust storm comes with fall {fall}.,Shown from the calm before the fall before it.
+weather.dust_storm.here,,A dust storm is here.,
+weather.dust_storm.effect,,"Nobody can tell how large the slag is, so the rings show the worst. What lands stays hot for longer.",After either of the two lines above.
+weather.dust_storm.harm,,The rings show the worst case. New slag stays hot for longer.,Takes the place of the line above on screen once the dust is here.
+weather.dust_storm.size,,"Size\nunknown",Shown on the map where slag will land. Keep it short.
+weather.dust_storm.zone,,"Slag comes down here, and dust hides how large it is. At worst it hurts crews up to {metres} metres from its middle.",In the list of the map.
+weather.dust_storm.covered,,"Slag may land close by. The working shield that covers it may lose up to {damage} health.",In the list of the map. The real loss can be less.
+weather.dust_storm.dusted,,"Covered in dust, so it stays hot for longer.",After what a piece of slag holds. The time until it cools is said before this.

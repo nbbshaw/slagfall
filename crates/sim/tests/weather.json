@@ -1,7 +1,7 @@
 {
   "seed": 61,
   "steps": 800,
-  "checksum": "a6ee094616f0ef92",
+  "checksum": "834d3e2473651e7b",
   "rules": {
     "phases": {
       "calm_seconds": [4],
@@ -112,6 +112,9 @@
       "cold_snap": {
         "cools_times_faster": 2,
         "gathered_times_faster": 2
+      },
+      "dust_storm": {
+        "cooling_percent": 150
       }
     }
   },

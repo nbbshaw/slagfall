@@ -183,6 +183,7 @@ impl Sim {
                 self.forecast_fall();
                 self.watcher_leaves();
                 self.warn_of_short_power();
+                self.shelter_idle_crews();
             }
             Phase::Fall => {
                 self.clock.hard_fall = false;

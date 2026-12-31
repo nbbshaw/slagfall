@@ -155,6 +155,11 @@ impl Sim {
     fn expected(&self, at: Point, called: &[&Zone]) -> BeaconCall {
         let falls = &self.rules.falls;
         let takes: Vec<u32> = called.iter().map(|zone| zone.id).collect();
+        if self.hides_sizes(self.clock.fall) {
+            // All that is sure is that each piece has some size.
+            let pieces = takes.len() as u32;
+            return self.call(at, takes, pieces, pieces * falls.largest_size);
+        }
         let size = called.iter().map(|zone| zone.likely_size).sum();
         // Slag only moves from one piece to another. So for each piece that turns out larger than
         // forecast, one that was not called must turn out smaller, or the sum stays the same.
