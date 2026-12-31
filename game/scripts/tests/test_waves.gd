@@ -243,8 +243,24 @@ func test_finished_models() -> void:
 	var sim := _enemies_run()
 	var mesh := _feature()._shapes._bodies.multimesh.mesh
 	_check(mesh.get_surface_count() == 1 and mesh.get_aabb().size.y > 1.5, "one mesh with one material")
+	Palette.colour_blind_friendly = true
+	_show(sim)
+	var friendly := _feature()._shapes._bodies.multimesh.mesh
+	_check(_palette_has(friendly, Palette.FRIENDLY[Palette.MACHINE]) and not _palette_has(friendly, Palette.MACHINE), "its lights change with the setting")
+	Palette.colour_blind_friendly = false
+	_show(sim)
+	_check(_feature()._shapes._bodies.multimesh.mesh == mesh, "and back")
 	Looks.models = false
 	_show(sim)
+
+
+func _palette_has(mesh: Mesh, colour: Color) -> bool:
+	var image: Image = mesh.surface_get_material(0).get_shader_parameter("palette").get_image()
+	for y in image.get_height():
+		for x in image.get_width():
+			if image.get_pixel(x, y).is_equal_approx(colour):
+				return true
+	return false
 
 
 func _wave_run() -> FakeSim:

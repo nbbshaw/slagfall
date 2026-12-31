@@ -2,6 +2,7 @@ file,title,author,source,licence,ai_made
 art/palette*,Slagfall palette,Slagfall contributors,https://github.com/nbbshaw/slagfall,MPL-2.0,no
 art/slag/lump*,Slag lumps,Slagfall contributors,"Built with Blender by a script that Claude Code wrote, art-source/models: https://github.com/nbbshaw/slagfall",CC0-1.0,yes
 art/slag/*,"Slag landing, crater and cooling effects",Slagfall contributors,"Written with Claude, https://github.com/nbbshaw/slagfall",MPL-2.0,yes
+art/repainted.gd,Copies of models in other colours,Slagfall contributors,"Written with Claude, https://github.com/nbbshaw/slagfall",MPL-2.0,yes
 art/weather/*,Look of the weather,Slagfall contributors,"Written with Claude, https://github.com/nbbshaw/slagfall",MPL-2.0,yes
 art/crews/crew*,Crew figures,Slagfall contributors,"Built with Blender by a script that Claude Code wrote, art-source/models: https://github.com/nbbshaw/slagfall",CC0-1.0,yes
 art/crews/landing_pad_low.glb,Low landing pad,Slagfall contributors,"Built with Blender by a script that Claude Code wrote, art-source/models: https://github.com/nbbshaw/slagfall",CC0-1.0,yes

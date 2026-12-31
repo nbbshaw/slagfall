@@ -233,6 +233,8 @@ static func _model(paths: Array[String]) -> Mesh:
 			var model: Node = (load(path) as PackedScene).instantiate()
 			var mesh: Mesh = model.find_children("*", "MeshInstance3D", true, false)[0].mesh
 			model.free()
+			if Palette.colour_blind_friendly:
+				return Repainted.copy(mesh, {Palette.MACHINE: Palette.shown(Palette.MACHINE)})
 			return mesh
 	return _plain_machine()
 
