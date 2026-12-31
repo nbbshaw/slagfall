@@ -23,6 +23,7 @@ fn rules_with_waves() -> Rules {
     let waves = rules.waves.as_mut().unwrap();
     (waves.first_count, waves.extra_count, waves.last_stand_extra) = (4, 2, 4);
     waves.crew_hits_for_per_second = 3;
+    waves.marcher.damage_per_size = 50;
     rules.falls.blast_radius_per_size = 0;
     rules.pad.health = 10_000;
     rules

@@ -20,6 +20,6 @@
     "pad_damage_per_second": 1,
     "crew_damage_per_second": 5,
     "wall_damage_per_second": 1,
-    "damage_per_size": 50
+    "damage_per_size": 100
   }
 }
