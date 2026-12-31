@@ -38,7 +38,7 @@ pub fn settled_samples() -> (String, Vec<String>) {
     let (_, text) = RECORDINGS.iter().find(find).expect("belts are recorded");
     let mut recording = Replay::from_json(text).expect("it is a recording");
     // Whatever ships, so that tuning it never changes the sample.
-    let rules = r#"{"mending_waits_seconds":30,"seconds_between_belts":20,"goods_sent_a_fall":10,"goods_a_growth_point":5,"most_growth_points":10,"supply":{"goods_sent_percent":150,"goods_grown_percent":0,"metal_a_fall":5,"metal_saved":0},"grow":{"goods_sent_percent":50,"goods_grown_percent":50,"metal_a_fall":10,"metal_saved":0},"fortify":{"goods_sent_percent":100,"goods_grown_percent":0,"metal_a_fall":10,"metal_saved":30}}"#;
+    let rules = r#"{"mending_waits_seconds":30,"seconds_between_belts":20,"goods_sent_a_fall":10,"empty_deposit_percent":25,"goods_a_growth_point":5,"most_growth_points":10,"supply":{"goods_sent_percent":150,"goods_grown_percent":0,"metal_a_fall":5,"metal_saved":0},"grow":{"goods_sent_percent":50,"goods_grown_percent":50,"metal_a_fall":10,"metal_saved":0},"fortify":{"goods_sent_percent":100,"goods_grown_percent":0,"metal_a_fall":10,"metal_saved":30}}"#;
     recording.rules.settled = Some(serde_json::from_str(rules).expect("these are rules"));
     recording.rules.pad.health = 10_000;
     let shields = r#"[{"x":2000,"y":2000}]"#;

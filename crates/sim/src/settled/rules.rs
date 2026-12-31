@@ -26,6 +26,8 @@ pub struct SettledRules {
     /// What may leave the pad as each fall begins, all kinds of goods added up. The priority
     /// sends some percentage of it.
     pub goods_sent_a_fall: u32,
+    /// How fast a drill goes on once its deposit is empty, so that a colony never stops.
+    pub empty_deposit_percent: u32,
     pub goods_a_growth_point: u32,
     /// A colony gets no more points than this from goods.
     pub most_growth_points: u32,
@@ -74,6 +76,7 @@ impl SettledRules {
         in_range("mending_waits_seconds", self.mending_waits_seconds, 0, 3600)?;
         in_range("seconds_between_belts", self.seconds_between_belts, 1, 3600)?;
         in_range("goods_sent_a_fall", self.goods_sent_a_fall, 0, MOST)?;
+        in_range("empty_deposit_percent", self.empty_deposit_percent, 0, 100)?;
         in_range("goods_a_growth_point", self.goods_a_growth_point, 1, MOST)?;
         in_range("most_growth_points", self.most_growth_points, 0, MOST)?;
         for rules in [&self.supply, &self.grow, &self.fortify] {

@@ -749,3 +749,50 @@ fn saved_metal_is_spent_after_that_of_the_fall() {
     assert_eq!(saved, [0, 6, 12, 11, 10, 9]);
     assert_eq!(region.saved_metal(), 8);
 }
+
+#[test]
+fn a_drill_goes_on_slowly_once_its_deposit_is_empty() {
+    let mut rules = settling_rules();
+    rules.falls.near_pad_percent = 0;
+    let chains = rules.chains.as_mut().unwrap();
+    chains.belts.cut_radius_per_size = 1;
+    for deposit in &mut chains.deposits {
+        deposit.holds = 100;
+    }
+    let mut stops = rules.clone();
+    stops.settled.as_mut().unwrap().empty_deposit_percent = 0;
+    let sim = won(1, rules);
+    let mut region = sim.settle().unwrap();
+    assert!(region.drills_on_empty().is_empty());
+    region.advance_to(region.step() + 5000);
+    assert_eq!(region.drills_on_empty(), [1]);
+    // A drill digs one in 5 seconds, and now one in 20. Two make one powder.
+    let before = region.goods_on_pad("powder");
+    region.advance_to(region.step() + 8000);
+    assert_eq!(region.goods_on_pad("powder"), before + 20);
+
+    let mut dry = settled(1, stops);
+    dry.advance_to(dry.step() + 5000);
+    let before = dry.goods_on_pad("powder");
+    dry.advance_to(dry.step() + 8000);
+    assert_eq!(dry.goods_on_pad("powder"), before);
+}
+
+/// The deposit is empty before the region is settled, which stops the drill until then.
+#[test]
+fn settling_starts_a_drill_that_had_stopped() {
+    let mut rules = settling_rules();
+    rules.falls.near_pad_percent = 0;
+    let chains = rules.chains.as_mut().unwrap();
+    chains.belts.cut_radius_per_size = 1;
+    for deposit in &mut chains.deposits {
+        deposit.holds = 4;
+    }
+    let sim = won(1, rules);
+    assert_eq!(sim.snapshot().chains.unwrap().deposits[0].left, 0);
+    let mut region = sim.settle().unwrap();
+    assert_eq!(region.drills_on_empty(), [1]);
+    let before = region.goods_on_pad("powder");
+    region.advance_to(region.step() + 8000);
+    assert_eq!(region.goods_on_pad("powder"), before + 20);
+}

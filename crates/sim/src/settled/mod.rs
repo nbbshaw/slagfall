@@ -104,12 +104,12 @@ impl Sim {
     /// building and shield. Cut belts wait until after the next fall.
     /// `None` until the player has won it, or if the rules leave out belts or settled regions.
     pub fn settle(&self) -> Option<Settled> {
-        self.rules.settled.as_ref()?;
+        let rules = self.rules.settled.as_ref()?;
         if self.clock.outcome != Some(Outcome::Survived) {
             return None;
         }
         let mut chains = self.chains.clone()?;
-        chains.finish_everything();
+        chains.finish_everything(rules.empty_deposit_percent);
 
         Some(Settled {
             step: self.clock.step,
@@ -224,6 +224,11 @@ impl Settled {
     /// The belts that carry nothing until they are mended, oldest first.
     pub fn cut_belts(&self) -> Vec<u32> {
         self.chains.cut_belts()
+    }
+
+    /// The drills whose deposit is empty, so that they bring only a little.
+    pub fn drills_on_empty(&self) -> Vec<u32> {
+        self.chains.drills_on_empty()
     }
 
     fn move_on_to(&mut self, step: u32) {

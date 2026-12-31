@@ -3,9 +3,10 @@
   "mending_waits_seconds": 30,
   "seconds_between_belts": 20,
   "goods_sent_a_fall": 10,
+  "empty_deposit_percent": 25,
   "goods_a_growth_point": 5,
   "most_growth_points": 10,
-  "supply": { "goods_sent_percent": 150, "goods_grown_percent": 0, "metal_a_fall": 3, "metal_saved": 0 },
+  "supply": { "goods_sent_percent": 150, "goods_grown_percent": 0, "metal_a_fall": 2, "metal_saved": 0 },
   "grow": { "goods_sent_percent": 50, "goods_grown_percent": 50, "metal_a_fall": 10, "metal_saved": 0 },
   "fortify": { "goods_sent_percent": 100, "goods_grown_percent": 0, "metal_a_fall": 10, "metal_saved": 30 }
 }
