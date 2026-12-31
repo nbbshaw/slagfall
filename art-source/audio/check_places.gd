@@ -165,6 +165,10 @@ func _check_march(snapshot: Dictionary) -> void:
 	_places.follow(snapshot.merged({"waves": {"enemies": enemies}}, true))
 	_check(_count("enemy_march") == 1, "a wave marches with one sound")
 	_check(_places._loops["enemy_march"].player.position.is_equal_approx(Ground.to_world(3200, 0)), "in the middle of those on their way")
+	_places.set_paused(true)
+	_check(_places.target("enemy_march") == 0.0, "nobody marches in a pause")
+	_places.set_paused(false)
+	_check(_places.target("enemy_march") == 1.0, "and they march on after it")
 	_places.follow(snapshot.merged({"waves": {"enemies": [enemies[2]]}}, true))
 	_check(_count("enemy_march") == 0, "enemies at the pad do not march")
 

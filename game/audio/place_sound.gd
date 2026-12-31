@@ -152,7 +152,7 @@ func follow(snapshot: Dictionary) -> void:
 	_quiet_work()
 
 
-## Crews stop while the game is paused, so their work goes quiet. The rest follows once the
+## Crews and enemies stop while the game is paused, so their work and march go quiet. The rest follows once the
 ## game draws fewer frames, because sound costs a phone as much work in a pause as in play.
 func set_paused(paused: bool) -> void:
 	_paused = paused
@@ -171,7 +171,7 @@ static func _is_working(crew: Dictionary) -> bool:
 
 func _quiet_work() -> void:
 	for key in _loops:
-		if key.begins_with("work"):
+		if key.begins_with("work") or key == "enemy_march":
 			_loops[key].target = 0.0 if _paused else 1.0
 
 
