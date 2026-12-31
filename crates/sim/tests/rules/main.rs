@@ -19,6 +19,7 @@ mod questions;
 mod roads;
 mod salvage;
 mod scouting;
+mod settled;
 mod shields;
 mod stages;
 mod ways;

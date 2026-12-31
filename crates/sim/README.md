@@ -24,6 +24,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `production/` | What buildings make and belts carry, worked out from change to change. `chains/` uses it |
 | `chains/` | Goods, drills, workshops, and the belts between them. New goods, drills and workshops are just entries in `chains.json` |
 | `power/` | Generators, and what shields lose while there is too little power |
+| `settled/` | A region that was won, once an administrator runs it. Off for now, and nothing uses it until there is a second region |
 | `questions/` | Questions the player answers during calm. The audit, a bet, is the only one so far |
 | `fetching/` | Bringing home a crew that is down, and what that saves |
 | `beacon/` | The slag beacon: calling slag to another place |
@@ -84,3 +85,13 @@ cargo build --release -p slagfall-sim --example background
 time target/release/examples/background items 96
 time target/release/examples/background calculated 96
 ```
+
+## Falls in settled regions
+
+`Sim::settle()` turns a won run into a `Settled` region: its buildings and belts, and the places its shields cover. It has no crews, no metal on the ground and no clock. The numbers are in `settled.json`.
+
+- The planet has one clock for falls, so whoever keeps it calls `expect_fall(fall, starts_on_step)`, and `advance_to(step)` does the rest. It jumps from one landing or repair to the next. A region on screen runs the same code in smaller jumps.
+- The slag is the same `forecast` as in a run, and stays as heavy as the fall that the region was settled after. It only cuts belts, by the same rule as in a run. No metal comes from it.
+- Settling finishes and repairs every building and shield. From then on they and the pad take no damage. In a run, a shield can break and let slag through to a belt, so there a fall may cut more.
+- After each fall the administrator mends one belt at a time, the one cut nearest to the pad first, as long as that fall's metal lasts. If it runs out, the cuts that are left wait for the next fall. So do belts that were already cut when the region was settled.
+- As a fall begins, all mending stops, also a repair due on that very step. Then goods leave the pad, up to a limit.
