@@ -129,7 +129,7 @@ func _still_zone(zone: Dictionary, snapshot: Dictionary) -> String:
 	if FallForecast.is_unknown(zone):
 		return tr("weather.dust_storm.zone").format({"metres": roundi((zone.radius + zone.blast_radius) / Ground.UNITS_PER_METRE)})
 	if FallForecast.hides_a_huge_one(snapshot):
-		var blast: float = float(zone.blast_radius) / zone.likely_size * snapshot.next_fall.hidden_size
+		var blast := FallForecast.worst_blast(zone, snapshot)
 		return tr("accessibility.zone.unsure").format({"metres": roundi((zone.radius + blast) / Ground.UNITS_PER_METRE)})
 	return tr("accessibility.zone.%d" % mini(zone.likely_size, FallForecast.HUGE)).format({
 			"metres": roundi((zone.radius + zone.blast_radius) / Ground.UNITS_PER_METRE)})
@@ -159,12 +159,12 @@ func _danger(snapshot: Dictionary, kind: String, thing: Dictionary, size: int) -
 	var covered := 0
 	for zone: Dictionary in snapshot.zones:
 		# A shield is hit by what comes down on it, and other things by the blast.
-		var reach: int = zone.radius + (thing.radius if kind == "shield" else zone.blast_radius + size)
+		var reach: int = zone.radius + (thing.radius if kind == "shield" else FallForecast.worst_blast(zone, snapshot) + size)
 		var at := Vector2(thing.x, thing.y)
 		if FallForecast.nearest(zone, at).distance_to(at) <= reach:
 			if kind == "shield" or _cover_for(snapshot, thing, 0).is_empty():
 				return tr("accessibility.danger." + kind)
-			covered = maxi(covered, zone.likely_size)
+			covered = maxi(covered, FallForecast.worst_size(zone, snapshot))
 	return _cover(snapshot, thing, covered) if covered > 0 else ""
 
 
@@ -176,7 +176,7 @@ func _cover(snapshot: Dictionary, thing: Dictionary, size: int) -> String:
 		return tr("accessibility.danger.covered")
 	if damage >= shield.health:
 		return tr("accessibility.danger.covered_but_weak").format({"health": shield.health})
-	var is_worst: bool = snapshot.zones.any(FallForecast.is_unknown)
+	var is_worst: bool = FallForecast.hides_a_huge_one(snapshot) or snapshot.zones.any(FallForecast.is_unknown)
 	return tr("weather.dust_storm.covered" if is_worst else "accessibility.danger.covered_at_a_cost").format({"damage": damage})
 
 

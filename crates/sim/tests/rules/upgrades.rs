@@ -1,3 +1,4 @@
+use super::carry::with_carrying;
 use super::*;
 use crate::shipped::content;
 
@@ -245,6 +246,37 @@ fn a_hot_cutter_gathers_faster_only_while_the_slag_is_hot() {
     let (from_old, by_heat) = gathered(Some("hot_cutter"));
     assert_eq!(from_old, usual);
     assert_eq!(by_heat, [faster.clone(), faster, usual]);
+}
+
+#[test]
+fn a_hot_cutter_never_overfills_a_crew() {
+    let mut rules = with_carrying(free_upgrades(rules()));
+    rules.carry.as_mut().unwrap().load = 8;
+    rules.falls.first_zones = 1;
+    rules.falls.first_slag = 3;
+    rules.crews.speed_per_second = MAP_SIZE;
+    rules.crews.damage_per_size = 0;
+    rules.shields.radius = 0;
+    rules.salvage.metal_per_size = 100;
+    add_hot_cutter(&mut rules);
+    let mut sim = sim_with(1, rules);
+    fit(&mut sim, "padded_suit", 1);
+    fit(&mut sim, "hot_cutter", 1);
+    run(&mut sim, SALVAGE_AT);
+    let piles = sim.snapshot().piles;
+    let pile = piles.iter().find(|pile| pile.size == 3).unwrap().id;
+    give(&mut sim, Order::Gather { crew: 1, pile });
+    let mut cut = Vec::new();
+    while cut.iter().sum::<u32>() < 8 {
+        cut.extend(sim.advance().iter().filter_map(|event| match event.kind {
+            EventKind::MetalGathered {
+                metal, rare_metal, ..
+            } => Some(metal + rare_metal),
+            _ => None,
+        }));
+    }
+    assert_eq!(cut, [1, 2, 1, 2, 1, 1]);
+    assert_eq!(sim.snapshot().crews[0].task, TaskKind::Deliver);
 }
 
 #[test]

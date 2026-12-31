@@ -15,7 +15,7 @@ static func words(snapshot: Dictionary) -> String:
 	var more := ""
 	if hides_a_huge_one(snapshot):
 		more = "hidden_breaks" if _breaks_full_shield(snapshot) else "hidden"
-	elif fall.kind == "shower":
+	elif huge_one_is_down(snapshot):
 		more = "hidden_is_down"
 	elif _has_huge(snapshot) and _breaks_full_shield(snapshot):
 		more = "huge_breaks"
@@ -25,6 +25,25 @@ static func words(snapshot: Dictionary) -> String:
 ## Whether one piece is huge, looks small, and is still to come down.
 static func hides_a_huge_one(snapshot: Dictionary) -> bool:
 	return snapshot.get("next_fall", {}).get("hidden_size", 0) > 0
+
+
+## Whether the huge piece of a shower has come down. A beacon can call it, and can join others
+## into one just as large, so while such a piece is still falling, this says no.
+static func huge_one_is_down(snapshot: Dictionary) -> bool:
+	return (snapshot.get("next_fall", {}).get("kind") == "shower" and not hides_a_huge_one(snapshot)
+			and not snapshot.zones.any(func(zone: Dictionary) -> bool: return zone.likely_size >= HUGE))
+
+
+## The largest that the slag of a zone may turn out to be, as far as the player can know.
+static func worst_size(zone: Dictionary, snapshot: Dictionary) -> int:
+	if is_certain(zone) or not hides_a_huge_one(snapshot):
+		return zone.likely_size
+	return maxi(zone.likely_size, snapshot.next_fall.hidden_size)
+
+
+## How far slag of that size hurts crews, from where it lands.
+static func worst_blast(zone: Dictionary, snapshot: Dictionary) -> int:
+	return zone.blast_radius * worst_size(zone, snapshot) / zone.likely_size
 
 
 ## Whether the place and the size of a landing zone are beyond doubt, as once a beacon called it.
