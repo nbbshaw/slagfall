@@ -18,6 +18,7 @@ mod clock;
 mod crews;
 mod falls;
 mod fetching;
+mod guns;
 mod loss;
 mod machines;
 mod messages;
@@ -70,6 +71,7 @@ pub use clock::{CalmPercent, PhaseRules};
 pub use crews::{CrewRules, CrewStart};
 pub use falls::{FallKind, FallNews, FallRules, ShapeEvent, ShapeRules};
 pub use fetching::{FetchingEvent, FetchingOrder, FetchingRules};
+pub use guns::{GunEvent, GunKind, GunKindView, GunOrder, GunRules, GunView};
 pub use loss::{GriefReason, LossEvent, LossOrder, LossRules, MemorialView, NameView, PlaceView};
 pub use machines::{
     MachineEvent, MachineOrder, MachineRules, MachineSiteKind, SiteRules, SiteState, SiteView,
