@@ -28,7 +28,7 @@ def ball(m: Model, at: tuple[float, float, float], size: tuple[float, float, flo
 def rolls(m: Model) -> None:
     """The padded suit: thick rolls round the body and the legs, wider than anything else on a crew."""
     m.surface = CLOTH
-    for low, high, wide, colour in ((0.52, 0.78, 0.92, "HULL_LIGHT"), (0.78, 1.0, 1.0, "RUST"), (1.0, 1.2, 0.86, "HULL_LIGHT")):
+    for low, high, wide, colour in ((0.52, 0.78, 0.92, "HULL_LIGHT"), (0.78, 1.0, 1.0, "PAINT"), (1.0, 1.2, 0.86, "HULL_LIGHT")):
         middle = (low + high) / 2
         m.loft([(low, 0, 0, wide - 0.16, wide * 0.7 - 0.12), (middle, 0, 0, wide, wide * 0.72), (high, 0, 0, wide - 0.16, wide * 0.7 - 0.12)], [colour] * 2)
     m.surface = None
@@ -37,7 +37,7 @@ def rolls(m: Model) -> None:
 def plates(m: Model, down: bool) -> None:
     """The plated suit: a breastplate that slopes in, shoulder plates wider than the helmet, and shin plates."""
     m.slab([(-0.4, 0.84), (-0.36, 0.62), (0.2, 0.62), (0.2, 1.16), (-0.3, 1.16)], 0.62, (0, 0, 0), "HULL", bevel=0.05)
-    m.box((0.2, 0.04, 0.2), (0.14, -0.39, 0.76), "RUST", bevel=0)
+    m.box((0.2, 0.04, 0.2), (0.14, -0.39, 0.76), "PAINT", bevel=0)
     for side in (-1, 1):
         high = 1.22 if down else 1.12
         m.slab([(side * 0.32, high + 0.2), (side * 0.32, high + 0.08), (side * 0.86, high - 0.24), (side * 0.9, high - 0.14), (side * 0.6, high + 0.16)], 0.66,
@@ -55,7 +55,7 @@ def frame(m: Model, down: bool) -> None:
         far = (0.66 if down else 0.45) * side
         m.slab([(-0.55, 0), (-0.02, 0.0), (0.12, 0.16), (-0.12, 0.13), (-0.5, 0.07)], 0.17, (far, 0, 0), "HULL_DARK", bevel=0)
         m.tube([(far, -0.02, 0.1), (far, 0.36, 0.66)], 0.08, "HULL", sides=4)
-        m.box((0.24, 0.26, 0.24), (far, 0.34, 0.56), "RUST", bevel=0)
+        m.box((0.24, 0.26, 0.24), (far, 0.34, 0.56), "PAINT", bevel=0)
         m.tube([(far, 0.34, 0.7), (0.36 * side, 0.0, 1.22)], 0.095, "HULL", sides=4)
         m.box((0.2, 0.3, 0.22), (0.36 * side, 0, 1.12), "HULL_DARK", bevel=0)
 
@@ -90,7 +90,7 @@ def crew(down: bool = False, suit: str = "") -> Model:
         else:
             arm = [(1.1, 0.36), (0.9, 0.43), (0.7, 0.49), (0.62, 0.51), (0.48, 0.53)]
         path = [((x + out) * side, -0.03 * step / 2, z) for step, (z, x) in enumerate(arm)]
-        m.tube(path[:2], 0.135, "RUST", sides=7)
+        m.tube(path[:2], 0.135, "PAINT", sides=7)
         m.surface = CLOTH
         m.tube(path[1:3], 0.125, "HULL_LIGHT", sides=7)
         m.surface = None
@@ -101,7 +101,7 @@ def crew(down: bool = False, suit: str = "") -> Model:
             m.loft([(0.18, foot, 0, 0.3, 0.32), (0.36, foot, 0, 0.42, 0.46), (0.54, hip, 0, 0.34, 0.36)], ["HULL_LIGHT"] * 2)
             m.surface = None
         if not plated:
-            ball(m, path[0], (0.18, 0.19, 0.17), "RUST", steps=(6, 2), height=(-20, 90))
+            ball(m, path[0], (0.18, 0.19, 0.17), "PAINT", steps=(6, 2), height=(-20, 90))
     if padded:
         rolls(m)
     else:
@@ -109,7 +109,7 @@ def crew(down: bool = False, suit: str = "") -> Model:
         m.loft([(0.54, 0, 0, 0.44, 0.3), (0.62, 0, 0, 0.56, 0.38), (0.78, 0, 0, 0.55, 0.37)], ["HULL_LIGHT"] * 2)
         m.surface = None
         m.loft([(0.78, 0, 0, 0.58, 0.4), (0.83, 0, 0, 0.58, 0.4)], ["HULL"])
-        m.loft([(0.84, 0, 0, 0.56, 0.38), (0.94, 0, 0, 0.62, 0.42), (1.1, 0, 0, 0.62, 0.42), (1.2, 0, 0, 0.42, 0.34)], ["RUST"] * 3)
+        m.loft([(0.84, 0, 0, 0.56, 0.38), (0.94, 0, 0, 0.62, 0.42), (1.1, 0, 0, 0.62, 0.42), (1.2, 0, 0, 0.42, 0.34)], ["PAINT"] * 3)
         for x in () if suit else (-0.19, 0.19):
             m.box((0.13, 0.08, 0.13), (x, -0.2, 0.66), "HULL_LIGHT", bevel=0)
         # The controls on the chest.
@@ -124,7 +124,7 @@ def crew(down: bool = False, suit: str = "") -> Model:
     ball(m, head, (0.348, 0.348, 0.35), "HULL_DARK", around=(-66, 66), height=(-44, 30), steps=(6, 2))
     ball(m, head, (0.362, 0.366, 0.36), "LAMP", around=(-55, 55), height=(-35, 20), steps=(6, 2))
     for side in (-1, 1):
-        m.drum(0.09, 0.1, (side * 0.335, 0.02, 1.45), "RUST", axis="x", sides=6)
+        m.drum(0.09, 0.1, (side * 0.335, 0.02, 1.45), "PAINT", axis="x", sides=6)
     if not down:
         # The air pack: a frame, two bottles, and a light on top that shows from above and behind.
         m.box((0.4, 0.2, 0.56), (0, 0.29, 0.62), "HULL", bevel=0 if suit else 0.045)
