@@ -1,7 +1,7 @@
 {
   "seed": 1,
   "steps": 2790,
-  "checksum": "7bd94cc579777ce3",
+  "checksum": "cf01933ad625c22b",
   "rules": {
     "phases": {
       "calm_seconds": [10],
@@ -94,25 +94,6 @@
       "cooling_step_seconds": 20
     },
     "questions": {
-      "house_vote": {
-        "fall": 2,
-        "rules": [
-          {
-            "name": "walls_first",
-            "crew": 3,
-            "shield_metal_cost": 15,
-            "shield_rare_metal_cost": 5,
-            "treatment_cost": 8
-          },
-          {
-            "name": "medicine_first",
-            "crew": 2,
-            "shield_metal_cost": 25,
-            "shield_rare_metal_cost": 15,
-            "treatment_cost": 2
-          }
-        ]
-      },
       "audit": {
         "fall": 3,
         "falls": 1,
@@ -121,15 +102,12 @@
     }
   },
   "commands": [
-    {"step":0,"type":"answer_question","question":"house_vote","answer":"walls_first"},
     {"step":0,"type":"gather","crew":1,"pile":1},
     {"step":0,"type":"gather","crew":2,"pile":2},
     {"step":0,"type":"gather","crew":3,"pile":3},
     {"step":710,"type":"answer_question","question":"audit","answer":"stake"},
-    {"step":710,"type":"answer_question","question":"house_vote","answer":"dance"},
-    {"step":710,"type":"answer_question","question":"house_vote","answer":"walls_first"},
-    {"step":720,"type":"answer_question","question":"house_vote","answer":"neither"},
     {"step":720,"type":"gather","crew":1,"pile":4},
+    {"step":1410,"type":"answer_question","question":"audit","answer":"dance"},
     {"step":1410,"type":"answer_question","question":"audit","answer":"stake"},
     {"step":1500,"type":"shelter_crew","crew":1},
     {"step":1500,"type":"shelter_crew","crew":2},

@@ -5,8 +5,8 @@ extends Node
 ##
 ## Does nothing at all while `enabled` is false. Holds no game rules and gives no orders.
 
-## New rules and features are off until Nik has played them.
-static var enabled := false
+## Whether the game has hints at all. The player's own choice is SHOW.
+static var enabled := true
 
 const SECTION := "hints"
 ## Whether the player wants hints.

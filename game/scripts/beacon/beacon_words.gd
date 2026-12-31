@@ -1,0 +1,28 @@
+class_name BeaconWords
+## What the game says about the slag beacon, in whole sentences.
+
+
+## What a beacon does at a place: `standing` from the snapshot, or the answer to `beacon_spot`.
+## `known` says whether the landing zones of the next fall are forecast already.
+static func about(beacon: Dictionary, known: bool) -> String:
+	if beacon.get("refused") != null:
+		return PlacingFeature.refusal(beacon.refused)
+	if beacon.takes.is_empty():
+		return _tr("beacon.takes_nothing" if known else "beacon.not_known_yet")
+	var key := "beacon.takes" if beacon.size == beacon.largest_size else "beacon.takes_unsure"
+	var words := TranslationServer.translate_plural(key, key + ".many", beacon.takes.size()).format(
+			{"count": beacon.takes.size(), "size": beacon.size, "largest": beacon.largest_size})
+	return words + "\n" + _tr("beacon.would_hurt_pad") if beacon.would_hurt_pad else words
+
+
+## The same in a few words, for the map. `warns` adds that it could hurt the pad.
+static func on_map(beacon: Dictionary, warns: bool) -> String:
+	if beacon.get("refused") != null or beacon.takes.is_empty():
+		return ""
+	var words := _tr("screen.map.size.certain" if beacon.size == beacon.largest_size else "beacon.map.unsure").format(
+			{"size": beacon.size, "largest": beacon.largest_size})
+	return words + "\n" + _tr("beacon.map.hurts_pad") if warns and beacon.would_hurt_pad else words
+
+
+static func _tr(key: String) -> String:
+	return TranslationServer.translate(key)

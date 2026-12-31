@@ -27,6 +27,11 @@ static func hides_a_huge_one(snapshot: Dictionary) -> bool:
 	return snapshot.get("next_fall", {}).get("hidden_size", 0) > 0
 
 
+## Whether the place and the size of a landing zone are beyond doubt, as once a beacon called it.
+static func is_certain(zone: Dictionary) -> bool:
+	return zone.radius == 0
+
+
 static func _has_huge(snapshot: Dictionary) -> bool:
 	var fall: Dictionary = snapshot.next_fall
 	# So much slag in so few pieces cannot do without one.

@@ -1,7 +1,10 @@
 //! The numbers in `game/data/weather.json`.
 
 use serde::{Deserialize, Serialize};
+use slagfall_planet::{Region, RegionKind};
 
+use super::WeatherKind;
+use crate::STEPS_PER_SECOND;
 use crate::rules::{MOST, in_range};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -14,7 +17,24 @@ pub struct WeatherRules {
     pub falls_between: u32,
     /// How often a fall that may have weather does.
     pub chance_percent: u32,
+    /// Which kinds each type of region has. A fall that has weather has one of them.
+    pub regions: RegionWeather,
     pub acid_fog: FogRules,
+    pub cold_snap: ColdRules,
+}
+
+/// A region without any never has weather.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RegionWeather {
+    /// Only test runs are played on flat land.
+    pub flat: Vec<WeatherKind>,
+    pub glass_desert: Vec<WeatherKind>,
+    pub slag_sea: Vec<WeatherKind>,
+    pub fungus_forest: Vec<WeatherKind>,
+    pub polar_ice: Vec<WeatherKind>,
+    pub canyon: Vec<WeatherKind>,
+    pub megastructure: Vec<WeatherKind>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,14 +46,73 @@ pub struct FogRules {
     pub crew_warned_at_seconds: u32,
 }
 
+/// Slag that lands in the cold cracks. That is lasting, so it ends with the slag and not with
+/// the weather.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ColdRules {
+    pub cools_times_faster: u32,
+    pub gathered_times_faster: u32,
+}
+
+impl RegionWeather {
+    pub(crate) fn on(&self, region: &Region) -> &[WeatherKind] {
+        // Flat land has no kind of its own. It says that it is a glass desert.
+        if region.heights().iter().all(|&height| height == 0) {
+            return &self.flat;
+        }
+        match region.kind() {
+            RegionKind::GlassDesert => &self.glass_desert,
+            RegionKind::SlagSea => &self.slag_sea,
+            RegionKind::FungusForest => &self.fungus_forest,
+            RegionKind::PolarIce => &self.polar_ice,
+            RegionKind::Canyon => &self.canyon,
+            RegionKind::Megastructure => &self.megastructure,
+            RegionKind::Caves => &[],
+        }
+    }
+
+    /// Two at most, so that players learn what a place is like.
+    fn check(&self) -> Result<(), String> {
+        for (land, kinds) in [
+            ("flat", &self.flat),
+            ("glass_desert", &self.glass_desert),
+            ("slag_sea", &self.slag_sea),
+            ("fungus_forest", &self.fungus_forest),
+            ("polar_ice", &self.polar_ice),
+            ("canyon", &self.canyon),
+            ("megastructure", &self.megastructure),
+        ] {
+            in_range(
+                &format!("the kinds of weather for {land}"),
+                kinds.len(),
+                0,
+                2,
+            )?;
+            if let [first, second] = kinds[..]
+                && first == second
+            {
+                return Err(format!("the weather for {land} names one kind twice"));
+            }
+        }
+        Ok(())
+    }
+}
+
 impl WeatherRules {
     pub(crate) fn check(&self) -> Result<(), String> {
         in_range("first_fall", self.first_fall, 2, 100)?;
         in_range("falls_between", self.falls_between, 1, 100)?;
         in_range("chance_percent", self.chance_percent, 0, 100)?;
+        self.regions.check()?;
         let damage = self.acid_fog.crew_damage_per_second;
         in_range("fog crew_damage_per_second", damage, 1, MOST)?;
         let warned_at = self.acid_fog.crew_warned_at_seconds;
-        in_range("fog crew_warned_at_seconds", warned_at, 1, 100)
+        in_range("fog crew_warned_at_seconds", warned_at, 1, 100)?;
+        let cold = &self.cold_snap;
+        // No more than there are steps in a second, so that every length stays above none.
+        let most = STEPS_PER_SECOND;
+        in_range("cools_times_faster", cold.cools_times_faster, 1, most)?;
+        in_range("gathered_times_faster", cold.gathered_times_faster, 1, most)
     }
 }
