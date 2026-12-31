@@ -46,6 +46,15 @@ struct Site {
     found: bool,
 }
 
+/// How it stands with the site that holds the region.
+#[derive(Clone, Copy)]
+pub(crate) struct MainSite {
+    pub(crate) at: Point,
+    pub(crate) found: bool,
+    /// Nobody has broken it or turned it yet.
+    pub(crate) works: bool,
+}
+
 impl MachineSiteKind {
     fn of(kind: SiteKind) -> Option<Self> {
         match kind {
@@ -272,6 +281,17 @@ impl Sim {
                 y,
             });
         }
+    }
+
+    /// The factory holds the region, if the land has one.
+    pub(crate) fn main_site(&self) -> Option<MainSite> {
+        let mut sites = self.machines.iter().flat_map(|all| &all.sites);
+        let main = sites.find(|site| site.kind == MachineSiteKind::Factory)?;
+        Some(MainSite {
+            at: main.at,
+            found: main.found,
+            works: main.state() == SiteState::Working,
+        })
     }
 
     /// Where the site is that a crew stands in, if the site is at least half turned and so a

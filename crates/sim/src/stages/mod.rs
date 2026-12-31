@@ -4,7 +4,6 @@
 mod rules;
 
 use serde::{Deserialize, Serialize};
-use slagfall_planet::RegionKind;
 
 pub use rules::StageRules;
 
@@ -128,17 +127,13 @@ impl Sim {
     /// Goes on to the next stage once the player has done what this one asks.
     pub(crate) fn follow_stages(&mut self) {
         while let Some(stages) = &self.stages {
+            let main_site = self.main_site();
             let next = match stages.stage {
-                // Machines never hold a slag sea, so there is nothing to clear.
-                Stage::Scout if self.is_scouted() && self.region.kind() == RegionKind::SlagSea => {
-                    Stage::Secure
-                }
-                // Once machine sites hold a region, finding the main one ends this instead.
-                Stage::Scout if self.is_scouted() => Stage::Clear,
-                // Machine sites do not hold a region yet, so there is nothing to clear. Once
-                // they do, this waits until the main one is gone.
-                Stage::Clear => Stage::Secure,
-                Stage::Scout | Stage::Secure | Stage::Settle => return,
+                Stage::Scout if main_site.is_some_and(|site| site.found) => Stage::Clear,
+                // Nothing holds this land, as on every slag sea.
+                Stage::Scout if main_site.is_none() && self.is_scouted() => Stage::Secure,
+                Stage::Clear if main_site.is_none_or(|site| !site.works) => Stage::Secure,
+                _ => return,
             };
             self.start_stage(next);
             if next == Stage::Secure {

@@ -21,7 +21,7 @@ use crate::power::Power;
 use crate::questions::Questions;
 use crate::roads::Roads;
 use crate::salvage::Salvage;
-use crate::scouting::Scouting;
+use crate::scouting::{Scouting, ground_to_scout};
 use crate::shields::{Shield, starting_shields};
 use crate::stages::{StageOrder, Stages};
 use crate::trucks::Trucks;
@@ -45,6 +45,9 @@ pub struct Sim {
     /// Worked out from the land. `None` while crews walk straight over everything.
     #[serde(skip)]
     pub(crate) ways: Option<Ways>,
+    /// Worked out from the land too.
+    #[serde(skip)]
+    pub(crate) to_scout: Vec<u64>,
     pub(crate) region_checksum: u64,
     pub(crate) seed: u64,
     pub(crate) clock: Clock,
@@ -130,6 +133,7 @@ impl Sim {
             guns: Guns::new(&rules),
             pad,
             ways,
+            to_scout: ground_to_scout(home.as_ref()),
             weather: Weather::default(),
             events: Vec::new(),
             region,
@@ -263,11 +267,15 @@ impl Sim {
             // After both, so that it also sees the harm that weather does.
             self.watch_audit();
             self.work();
+            // Before the next phase, which can start a wave.
+            self.watch_factory();
             self.hold_phase();
             if self.clock.step == self.clock.phase_ends {
                 self.next_phase();
             }
         }
+        // Again, because slag can end the factory and the run at once.
+        self.watch_factory();
         self.watch_power();
         std::mem::take(&mut self.events)
     }

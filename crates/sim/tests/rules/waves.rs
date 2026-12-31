@@ -6,8 +6,9 @@ use super::trucks::{build, take, with_trucks};
 use super::*;
 use slagfall_planet::{Planet, PlanetSize, RegionId, RegionKind};
 use slagfall_sim::{
-    AuditFailure, EnemyView, Land, Question, QuestionEvent, QuestionOrder, ScoutingEvent,
-    StageOrder, StageRules, WallView, WaveEvent, WaveTiming, WavesView,
+    AuditFailure, EnemyView, Land, MachineOrder, Question, QuestionEvent, QuestionOrder,
+    ScoutingEvent, ScoutingRules, SiteState, Snapshot, StageOrder, StageRules, WallView, WaveEvent,
+    WaveTiming, WaveView, WavesView,
 };
 
 /// The shipped numbers, on a pad that can take a lot.
@@ -776,16 +777,7 @@ fn nothing_lands_once_enemies_have_ended_the_run() {
 #[test]
 fn slag_that_hits_an_enemy_is_seen_only_as_it_lands() {
     let mut rules = rules_with_waves();
-    rules.scouting = serde_json::from_value(serde_json::json!({
-        "pad_sight": 3,
-        "crew_sight": {
-            "glass_desert": 3, "slag_sea": 3, "fungus_forest": 3, "polar_ice": 3,
-            "canyon": 3, "megastructure": 3, "caves": 3
-        },
-        "goal_percent": 100,
-        "building_sight": 3
-    }))
-    .unwrap();
+    rules.scouting = scouting(3, 100);
     rules.falls.first_slag = 10;
     rules.falls.blast_radius_per_size = 300;
     rules.crews.damage_per_size = 0;
@@ -1175,4 +1167,225 @@ fn work_on_a_full_wall_makes_more_of_it_last() {
     assert_eq!(sim.snapshot().metal, metal - 2);
     let reason = RefusedReason::NothingToRepair;
     assert_eq!(give(&mut sim, order), [EventKind::OrderRefused { reason }]);
+}
+
+/// Flat land with a factory, which is seen from the start unless a test scouts.
+const FACTORY: (i32, i32) = (2432, 7296);
+const FACTORY_ID: u32 = 7;
+
+fn rules_with_factory() -> Rules {
+    let mut rules = rules_with_waves();
+    let mut machines = super::machines::machine_rules();
+    (machines.break_seconds, machines.turn_seconds) = (3, 1);
+    machines.hit_radius = 0;
+    rules.machines = Some(machines);
+    rules
+}
+
+fn scouting(pad_sight: u32, goal_percent: u32) -> Option<ScoutingRules> {
+    let rules = serde_json::json!({
+        "pad_sight": pad_sight,
+        "crew_sight": {
+            "glass_desert": 5, "slag_sea": 5, "fungus_forest": 5, "polar_ice": 5,
+            "canyon": 5, "megastructure": 5, "caves": 5
+        },
+        "building_sight": 3,
+        "goal_percent": goal_percent
+    });
+    Some(serde_json::from_value(rules).unwrap())
+}
+
+fn start_of(wave: &WaveView) -> (i32, i32) {
+    (wave.route[0].x, wave.route[0].y)
+}
+
+fn factory(now: &Snapshot) -> Option<SiteState> {
+    let mut sites = now.sites.iter().flatten();
+    let factory = sites.find(|site| site.id == FACTORY_ID)?;
+    Some(factory.state)
+}
+
+fn break_factory(sim: &mut Sim) -> Vec<Event> {
+    give(sim, move_crew(1, FACTORY.0, FACTORY.1));
+    let (crew, site) = (1, FACTORY_ID);
+    give(sim, Order::Machines(MachineOrder::BreakSite { crew, site }));
+    until(sim, |now| factory(now) == Some(SiteState::Broken))
+}
+
+#[test]
+fn waves_come_out_of_a_factory_that_was_found() {
+    let mut sim = sim_with(1, rules_with_factory());
+    until(&mut sim, |now| now.fall == 2);
+    let coming = waves(&sim).coming.unwrap();
+    assert_eq!((coming.fall, start_of(&coming)), (3, FACTORY));
+    let events = until(&mut sim, |now| {
+        !now.waves.as_ref().unwrap().enemies.is_empty()
+    });
+    let appeared = told(&events).last().unwrap().1;
+    assert!(matches!(
+        appeared,
+        WaveEvent::EnemyAppeared { x, y, .. } if (*x, *y) == FACTORY
+    ));
+    loads(&sim);
+}
+
+#[test]
+fn an_announced_wave_keeps_its_way_when_the_factory_is_found() {
+    let mut rules = rules_with_factory();
+    rules.scouting = scouting(3, 100);
+    let mut sim = sim_with(1, rules);
+    until(&mut sim, |now| now.fall == 2);
+    let announced = waves(&sim).coming.unwrap();
+    assert_ne!(start_of(&announced), FACTORY);
+    give(&mut sim, move_crew(1, FACTORY.0, FACTORY.1));
+    until(&mut sim, |now| factory(now).is_some());
+    assert_eq!(sim.snapshot().fall, 2);
+    assert_eq!(waves(&sim).coming.unwrap(), announced);
+    loads(&sim);
+    until(&mut sim, |now| now.fall == 3);
+    assert_eq!(waves(&sim).here.unwrap().route, announced.route);
+    until(&mut sim, |now| now.fall == 4);
+    assert_eq!(start_of(&waves(&sim).coming.unwrap()), FACTORY);
+    loads(&sim);
+}
+
+#[test]
+fn ending_the_factory_halves_waves_and_later_ones_come_from_the_edge() {
+    let mut rules = rules_with_factory();
+    rules.waves.as_mut().unwrap().first_count = 5;
+    let mut whole = sim_with(1, rules.clone());
+    let mut sim = sim_with(1, rules);
+    until(&mut sim, |now| now.fall == 2);
+    let before = waves(&sim).coming.unwrap();
+    assert_eq!(before.count, 5);
+    let events = break_factory(&mut sim);
+    // The one that was announced is halved too, and keeps its way.
+    assert_eq!(forecasts(&events), [(3, false, 3)]);
+    let after = waves(&sim).coming.unwrap();
+    assert_eq!((after.count, &after.route), (3, &before.route));
+    loads(&sim);
+    until(&mut sim, |now| now.fall == 3);
+    assert_eq!(waves(&sim).here.unwrap().count, 3);
+    loads(&sim);
+    // The last stand is no exception.
+    for (sim, count) in [(&mut whole, 13), (&mut sim, 7)] {
+        until(sim, |now| (now.fall, now.phase) == (6, Phase::Warning));
+        let here = waves(sim).here.unwrap();
+        assert_eq!((here.last_stand, here.count), (true, count));
+        assert_eq!(start_of(&here) == FACTORY, count == 13);
+    }
+}
+
+#[test]
+fn a_wave_that_walks_keeps_its_size_when_the_factory_ends() {
+    let mut rules = rules_with_factory();
+    let waves_rules = rules.waves.as_mut().unwrap();
+    waves_rules.crew_hits_for_per_second = 0;
+    waves_rules.marcher.crew_damage_per_second = 0;
+    let mut sim = sim_with(1, rules);
+    until(&mut sim, |now| now.fall == 3);
+    let events = break_factory(&mut sim);
+    let here = waves(&sim).here.unwrap();
+    assert_eq!((here.fall, here.count), (3, 4));
+    assert_eq!(forecasts(&events), []);
+    loads(&sim);
+    until(&mut sim, |now| {
+        now.waves.as_ref().unwrap().enemies.len() == 4
+    });
+    loads(&sim);
+}
+
+#[test]
+fn the_last_stand_can_be_called_once_the_factory_is_gone_and_is_smaller() {
+    let mut rules = rules_with_factory();
+    rules.stages = Some(StageRules {
+        falls_to_call: 8,
+        last_fall: 12,
+    });
+    // The same land with nothing that holds it, so the call is there from the start.
+    let mut free = sim_with(
+        1,
+        Rules {
+            machines: None,
+            ..rules.clone()
+        },
+    );
+    until(&mut free, |now| now.fall == 4);
+    let whole = waves(&free).if_called.unwrap();
+
+    let mut sim = sim_with(1, rules);
+    until(&mut sim, |now| now.fall == 4);
+    // The factory still holds the region.
+    assert_eq!(waves(&sim).if_called, None);
+    break_factory(&mut sim);
+    // The region becomes secure in the step after.
+    run(&mut sim, 1);
+    assert_eq!(sim.snapshot().fall, 4);
+    let half = waves(&sim).if_called.unwrap();
+    assert_eq!(half.count, whole.count.div_ceil(2));
+    // This fall was announced while the factory worked.
+    assert_eq!(start_of(&half), FACTORY);
+    loads(&sim);
+}
+
+#[test]
+fn slag_on_a_hidden_factory_tells_why_fewer_come_but_not_where_it_was() {
+    let weakened = |events: &[Event]| {
+        told(events)
+            .filter(|(_, event)| **event == WaveEvent::WavesWeakened)
+            .count()
+    };
+    let mut rules = rules_with_factory();
+    rules.falls.first_slag = 12;
+    rules.crews.damage_per_size = 0;
+    let machines = rules.machines.as_mut().unwrap();
+    machines.hit_radius = 20_000;
+    machines.small_site.damage_per_size = 0;
+
+    // A factory the player knows says so itself.
+    let mut known = sim_with(1, rules.clone());
+    let events = until(&mut known, |now| now.fall == 2);
+    assert_eq!(factory(&known.snapshot()), Some(SiteState::Broken));
+    assert_eq!(weakened(&events), 0);
+
+    rules.scouting = scouting(3, 100);
+    let mut hidden = sim_with(1, rules.clone());
+    let events = until(&mut hidden, |now| now.fall == 2);
+    assert_eq!(factory(&hidden.snapshot()), None);
+    assert_eq!(weakened(&events), 1);
+    let machines = |event: &&Event| matches!(event.kind, EventKind::Machines(_));
+    assert_eq!(events.iter().filter(machines).count(), 0);
+    assert_eq!(waves(&hidden).coming.unwrap().count, 2);
+    loads(&hidden);
+
+    // With no wave left to come, there is nothing to tell.
+    rules.falls.count = 1;
+    let mut last = sim_with(1, rules);
+    let events = until(&mut last, |now| now.outcome.is_some());
+    assert_eq!(factory(&last.snapshot()), None);
+    assert_eq!(weakened(&events), 0);
+}
+
+/// The region becomes secure so late that only the coming fall is left to call.
+#[test]
+fn a_last_stand_that_is_sure_only_now_is_announced_anew() {
+    let mut rules = rules_with_waves();
+    rules.scouting = scouting(1, 8);
+    rules.stages = Some(StageRules {
+        falls_to_call: 1,
+        last_fall: 12,
+    });
+    rules.crews.damage_per_size = 0;
+    rules.pad.damage_per_size = 0;
+    let mut sim = sim_with(3, rules);
+    until(&mut sim, |now| now.fall == 2);
+    assert!(!waves(&sim).coming.unwrap().last_stand);
+    give(&mut sim, move_crew(1, 1000, 1000));
+    let events = until(&mut sim, |now| {
+        let coming = now.waves.as_ref().and_then(|waves| waves.coming.as_ref());
+        coming.is_some_and(|wave| wave.last_stand)
+    });
+    let coming = waves(&sim).coming.unwrap();
+    assert_eq!((coming.fall, sim.snapshot().phase), (2, Phase::Calm));
+    assert_eq!(forecasts(&events), [(2, true, coming.count)]);
 }
