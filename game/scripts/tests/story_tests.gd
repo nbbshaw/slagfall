@@ -255,7 +255,11 @@ func _test_late_claims() -> void:
 
 
 func _test_run_end() -> void:
-	for end: Array in [["pad_lost", "I have counted twice"], ["survived", "I am deleting it"]]:
+	for end: Array in [
+		["pad_lost", "I have counted twice"],
+		["survived", "I am deleting it"],
+		["not_secured", "still not ours"],
+	]:
 		_start_fall()
 		_hurt_crew(1, 50)
 		_sim.phase("salvage", 2)

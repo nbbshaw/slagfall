@@ -190,6 +190,18 @@
   },
   {
    "speaker": "tally",
+   "event": "run_ended",
+   "when": {
+    "outcome": "not_secured"
+   },
+   "rank": 0,
+   "once_per_run": false,
+   "lines": [
+    "tally.run_ended.not_secured.1"
+   ]
+  },
+  {
+   "speaker": "tally",
    "event": "carrying_started",
    "when": {},
    "rank": 0,
