@@ -1,0 +1,243 @@
+//! The stages of taking a region: scout, clear, secure and settle. Each fall is larger than the
+//! last, so a player who gets to the proving fall early faces a smaller one.
+
+mod rules;
+
+use serde::{Deserialize, Serialize};
+use slagfall_planet::RegionKind;
+
+pub use rules::StageRules;
+
+use crate::save::ensure;
+use crate::sim::Sim;
+use crate::{EventKind, Outcome, Phase, RefusedReason, Rules};
+
+/// Raise this when what a save holds of this feature changes shape or meaning.
+pub(crate) const VERSION: u32 = 1;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Stage {
+    Scout,
+    Clear,
+    Secure,
+    /// The pad has survived the proving fall.
+    Settle,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Stages {
+    stage: Stage,
+    /// The fall that will be the proving fall if the player does not call one before. Known once
+    /// the secure stage begins.
+    prove_by: Option<u32>,
+    /// The number of the proving fall, once there is one. It is always the coming one.
+    proving_fall: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum StageOrder {
+    CallProvingFall,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum StageEvent {
+    StageStarted { stage: Stage, fall: u32 },
+    ProvingFallCalled { fall: u32, reason: ProvingReason },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProvingReason {
+    /// The player called it.
+    Order,
+    /// The player had no falls left to choose from.
+    Waited,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct StagesView {
+    pub stage: Stage,
+    /// The fall that will be the proving fall if none is called before.
+    pub prove_by: Option<u32>,
+    pub proving_fall: Option<u32>,
+    /// An order to call it would be allowed and would change something.
+    pub can_call_proving_fall: bool,
+}
+
+impl Stages {
+    pub(crate) fn new(rules: &Rules) -> Option<Self> {
+        rules.stages.as_ref().map(|_| Self {
+            stage: Stage::Scout,
+            prove_by: None,
+            proving_fall: None,
+        })
+    }
+}
+
+impl Rules {
+    /// The last fall that a run can have.
+    pub(crate) fn last_fall(&self) -> u32 {
+        let stages = self.stages.as_ref();
+        stages.map_or(self.falls.count, |stages| stages.last_fall)
+    }
+}
+
+impl Sim {
+    /// The fall after which the run ends, as far as anyone knows yet.
+    pub(crate) fn last_fall(&self) -> u32 {
+        let known = |stages: &Stages| stages.proving_fall.or(stages.prove_by);
+        let known = self.stages.as_ref().and_then(known);
+        known.unwrap_or(self.rules.last_fall())
+    }
+
+    /// The earliest fall that can be the last one if the player calls none. During calm, a region
+    /// that is not secure yet may become so at once.
+    pub(crate) fn soonest_last_fall(&self) -> u32 {
+        match (&self.stages, &self.rules.stages) {
+            (Some(stages), Some(rules)) if stages.prove_by.is_none() => {
+                rules.prove_by(self.clock.fall)
+            }
+            _ => self.last_fall(),
+        }
+    }
+
+    /// How a run ends if the pad outlasts its last fall.
+    pub(crate) fn outcome_at_last(&self) -> Outcome {
+        if self.stages.is_none() || self.is_proving_fall() {
+            Outcome::Survived
+        } else {
+            Outcome::NotSecured
+        }
+    }
+
+    /// Goes on to the next stage once the player has done what this one asks.
+    pub(crate) fn follow_stages(&mut self) {
+        while let Some(stages) = &self.stages {
+            let next = match stages.stage {
+                // Machines never hold a slag sea, so there is nothing to clear.
+                Stage::Scout if self.is_scouted() && self.region.kind() == RegionKind::SlagSea => {
+                    Stage::Secure
+                }
+                // Once machine sites hold a region, finding the main one ends this instead.
+                Stage::Scout
+                    if self
+                        .first_nest_is_known()
+                        .unwrap_or_else(|| self.is_scouted()) =>
+                {
+                    Stage::Clear
+                }
+                // Machine sites do not hold a region yet, so there is nothing to clear. Once
+                // they do, this waits until the main one is gone.
+                Stage::Clear if !self.has_nests() => Stage::Secure,
+                Stage::Scout | Stage::Clear | Stage::Secure | Stage::Settle => return,
+            };
+            self.start_stage(next);
+            if next == Stage::Secure {
+                self.wait_for_call();
+            }
+        }
+    }
+
+    fn start_stage(&mut self, stage: Stage) {
+        if let Some(stages) = &mut self.stages {
+            stages.stage = stage;
+            let fall = self.clock.fall;
+            self.say(EventKind::Stages(StageEvent::StageStarted { stage, fall }));
+        }
+    }
+
+    /// Counts the falls the player can choose from. The first is the coming one during calm, and
+    /// otherwise the one after.
+    fn wait_for_call(&mut self) {
+        let (Some(stages), Some(rules)) = (&mut self.stages, &self.rules.stages) else {
+            return;
+        };
+        let first = self.clock.fall + u32::from(self.clock.phase != Phase::Calm);
+        stages.prove_by = Some(rules.prove_by(first));
+        self.prove_if_due();
+    }
+
+    pub(crate) fn call_proving_fall(&mut self) -> Result<(), RefusedReason> {
+        let stage = self.stages.as_ref().map(|stages| stages.stage);
+        if stage != Some(Stage::Secure) {
+            return Err(RefusedReason::NotSecuredYet);
+        }
+        if self.clock.phase != Phase::Calm {
+            return Err(RefusedReason::NotCalm);
+        }
+        self.set_proving_fall(ProvingReason::Order);
+        self.end_audit_without_prize();
+        Ok(())
+    }
+
+    /// Makes the coming fall the proving fall. The same again changes nothing.
+    fn set_proving_fall(&mut self, reason: ProvingReason) {
+        if let Some(stages) = &mut self.stages {
+            let fall = self.clock.fall;
+            stages.proving_fall = Some(fall);
+            let called = StageEvent::ProvingFallCalled { fall, reason };
+            self.say(EventKind::Stages(called));
+        }
+    }
+
+    /// A player who has waited too long gets the proving fall anyway. Only during calm, so that
+    /// it never comes as a surprise.
+    pub(crate) fn prove_if_due(&mut self) {
+        let due = self.stages.as_ref().and_then(|stages| stages.prove_by);
+        if self.clock.phase == Phase::Calm && due == Some(self.clock.fall) {
+            self.set_proving_fall(ProvingReason::Waited);
+        }
+    }
+
+    /// As salvage begins. The pad still stands, or the run would be over.
+    pub(crate) fn settle_if_proven(&mut self) {
+        if self.is_proving_fall() {
+            self.start_stage(Stage::Settle);
+        }
+    }
+
+    fn is_proving_fall(&self) -> bool {
+        let stages = self.stages.as_ref();
+        stages.is_some_and(|stages| stages.proving_fall == Some(self.clock.fall))
+    }
+
+    pub(crate) fn stages_view(&self) -> Option<StagesView> {
+        let stages = self.stages.as_ref()?;
+        Some(StagesView {
+            stage: stages.stage,
+            prove_by: stages.prove_by,
+            proving_fall: stages.proving_fall,
+            can_call_proving_fall: stages.stage == Stage::Secure
+                && stages.proving_fall.is_none()
+                && self.clock.phase == Phase::Calm
+                && self.clock.outcome.is_none(),
+        })
+    }
+
+    pub(crate) fn check_saved_stages(&self) -> Result<(), String> {
+        let Some(stages) = &self.stages else {
+            return Ok(());
+        };
+        let clock = &self.clock;
+        let proving = self.is_proving_fall();
+        let secure = matches!(stages.stage, Stage::Secure | Stage::Settle);
+        let falls = clock.fall..=self.rules.last_fall();
+        let due = clock.phase == Phase::Calm && stages.prove_by == Some(clock.fall);
+        ensure(
+            stages.prove_by.is_some() == secure
+                && stages.prove_by.is_none_or(|by| falls.contains(&by))
+                && (stages.proving_fall.is_none() || proving && secure)
+                && (proving || !due),
+            "the proving fall",
+        )?;
+        let settled = stages.stage == Stage::Settle;
+        ensure(
+            settled == (proving && self.clock.phase == Phase::Salvage),
+            "the stage",
+        )
+    }
+}

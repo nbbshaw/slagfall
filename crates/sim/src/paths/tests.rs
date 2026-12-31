@@ -235,6 +235,8 @@ fn following_a_map_reaches_its_goal() {
     }
 }
 
+/// Walks routes the way crews do, a step at a time from where each line began, with every
+/// position rounded. Wherever a walker is stopped, it must be able to go on.
 #[test]
 fn walkers_never_leave_the_ways() {
     let mut random = Random::for_fall(7, 0);

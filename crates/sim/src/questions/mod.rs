@@ -51,10 +51,11 @@ impl Questions {
 impl Sim {
     /// As calm begins.
     pub(crate) fn ask_question(&mut self) {
+        let audit_can_pay = self.audit_can_pay();
         let (Some(rules), Some(state)) = (&self.rules.questions, &mut self.questions) else {
             return;
         };
-        if self.clock.fall != rules.audit.fall {
+        if self.clock.fall != rules.audit.fall || !audit_can_pay {
             return;
         }
         let question = Question::Audit;
@@ -65,7 +66,27 @@ impl Sim {
         }));
     }
 
-    /// As calm ends.
+    /// The prize pays for a shield, so a fall must still come after the last one that counts.
+    /// Once this holds, only the player can change it, by calling the proving fall.
+    fn audit_can_pay(&self) -> bool {
+        let rules = self.rules.questions.as_ref();
+        rules.is_some_and(|rules| rules.audit.last_fall() < self.soonest_last_fall())
+    }
+
+    /// After the player called the proving fall.
+    pub(crate) fn end_audit_without_prize(&mut self) {
+        if self.audit_can_pay() {
+            return;
+        }
+        if self.questions.as_ref().and_then(|state| state.open) == Some(Question::Audit) {
+            self.drop_question();
+        }
+        if self.audit() == Audit::Running {
+            self.fail_audit(AuditFailure::RunEndsFirst, None, None);
+        }
+    }
+
+    /// As calm ends, or when the question no longer makes sense.
     pub(crate) fn drop_question(&mut self) {
         if let Some(question) = self.questions.as_mut().and_then(|state| state.open.take()) {
             self.say(EventKind::Questions(QuestionEvent::QuestionLapsed {
@@ -159,6 +180,10 @@ impl Sim {
         } else {
             return;
         };
+        self.fail_audit(reason, crew, shield);
+    }
+
+    fn fail_audit(&mut self, reason: AuditFailure, crew: Option<u32>, shield: Option<u32>) {
         self.set_audit(Audit::Nothing);
         self.say(EventKind::Questions(QuestionEvent::AuditFailed {
             reason,
@@ -218,13 +243,16 @@ impl Sim {
         let open_fits = match state.open {
             None => true,
             Some(Question::Audit) => {
-                phase == Phase::Calm && fall == audit.fall && state.audit == Audit::Nothing
+                phase == Phase::Calm
+                    && fall == audit.fall
+                    && state.audit == Audit::Nothing
+                    && self.audit_can_pay()
             }
         };
         let over = fall > audit.last_fall() || fall == audit.last_fall() && phase == Phase::Salvage;
         let audit_fits = match state.audit {
             Audit::Nothing => true,
-            Audit::Running => fall >= audit.fall && !over,
+            Audit::Running => fall >= audit.fall && !over && self.audit_can_pay(),
             Audit::PrizeWaiting => over,
         };
         ensure(open_fits && audit_fits, "a question")

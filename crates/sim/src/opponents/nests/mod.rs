@@ -303,6 +303,20 @@ impl Sim {
         }
     }
 
+    /// Whether the player has found the First Nest, or it is gone. `None` if the hive does not
+    /// hold this region.
+    pub(crate) fn first_nest_is_known(&self) -> Option<bool> {
+        let mut nests = self.hive.as_ref()?.nests.iter();
+        nests
+            .find(|nest| nest.first)
+            .map(|nest| nest.found || nest.health_hundredths == 0)
+    }
+
+    pub(crate) fn has_nests(&self) -> bool {
+        let mut nests = self.hive.iter().flat_map(Hold::standing);
+        nests.next().is_some()
+    }
+
     /// Whether a crew that breaks this nest goes to this place.
     pub(crate) fn nest_stands_at(&self, id: u32, at: Point) -> bool {
         let mut nests = self.hive.iter().flat_map(|hold| &hold.nests);

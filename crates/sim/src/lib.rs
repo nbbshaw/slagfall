@@ -22,6 +22,7 @@ mod pad;
 mod paths;
 mod people;
 mod point;
+mod power;
 pub mod production;
 mod questions;
 mod random;
@@ -31,8 +32,10 @@ mod rules;
 mod salvage;
 mod save;
 mod scouting;
+mod settled;
 mod shields;
 mod sim;
+mod stages;
 mod weather;
 
 pub use beacon::{
@@ -60,6 +63,7 @@ pub use opponents::{
 };
 pub use pad::PadRules;
 pub use people::{Moment, PeopleEvent, PeopleRules, PersonView};
+pub use power::{GeneratorKind, PowerEvent, PowerRules, PowerView};
 pub use questions::{
     AuditFailure, AuditRules, AuditView, OpenQuestion, Question, QuestionEvent, QuestionOrder,
     QuestionRules, QuestionsView,
@@ -70,8 +74,10 @@ pub use rules::Rules;
 pub use salvage::SalvageRules;
 pub use save::{Land, LoadError};
 pub use scouting::{CrewSight, ScoutingEvent, ScoutingRules, ScoutingView};
+pub use settled::{FallRefused, Settled, SettledEvent, SettledEventKind, SettledRules};
 pub use shields::{ShieldRules, ShieldStart};
 pub use sim::Sim;
+pub use stages::{ProvingReason, Stage, StageEvent, StageOrder, StageRules, StagesView};
 pub use weather::{
     ColdRules, FogRules, RegionWeather, WeatherEffect, WeatherEvent, WeatherKind, WeatherRules,
     WeatherView,

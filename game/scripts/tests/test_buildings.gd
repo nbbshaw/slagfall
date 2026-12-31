@@ -290,6 +290,8 @@ func test_every_kind_has_a_name() -> void:
 	# Drills and workshops are listed with what they make.
 	if FileAccess.file_exists("res://data/chains.json"):
 		names += _data("chains.json").kinds.map(func(kind: Dictionary) -> String: return kind.building.name)
+	if FileAccess.file_exists("res://data/power.json"):
+		names += _data("power.json").generators.map(func(kind: Dictionary) -> String: return kind.building.name)
 	for name: String in names:
 		var key := "buildings.kind." + name
 		_check(tr(key) != key, "%s has a name in buildings.csv" % name)

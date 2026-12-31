@@ -1,5 +1,5 @@
 keys,en,_notes
-globe.planet,Planet {seed},Title of the planet screen. {seed} is the number that makes this planet
+globe.planet,Planet {seed},The line under the planet's name. {seed} is the number that makes this planet
 globe.choose,"{count} regions. Tap one to choose it.",{count} is 6 or 24 or 54 or 96
 globe.region,Region {number}: {kind},"Title and button. {kind} is one of the kinds of land below, such as Polar ice"
 globe.neighbours,"Next to regions {first}, {second}, {third} and {fourth}.",The numbers of the four regions around the chosen one

@@ -146,8 +146,8 @@ impl Sim {
             Phase::Calm => Phase::Warning,
             Phase::Warning => Phase::Fall,
             Phase::Fall => Phase::Salvage,
-            Phase::Salvage if self.clock.fall == self.rules.falls.count => {
-                self.end(Outcome::Survived);
+            Phase::Salvage if self.clock.fall == self.last_fall() => {
+                self.end(self.outcome_at_last());
                 return;
             }
             Phase::Salvage => Phase::Calm,
@@ -168,6 +168,7 @@ impl Sim {
         // What each feature does as a phase begins. The order is part of the rules.
         match phase {
             Phase::Calm => {
+                self.prove_if_due();
                 self.care_for_crews();
                 self.hive_rests();
                 self.ask_question();
@@ -176,6 +177,7 @@ impl Sim {
                 self.drop_question();
                 self.forecast_fall();
                 self.watcher_leaves();
+                self.warn_of_short_power();
             }
             Phase::Fall => {
                 self.clock.hard_fall = false;
@@ -184,6 +186,7 @@ impl Sim {
                 self.watch_audit();
             }
             Phase::Salvage => {
+                self.settle_if_proven();
                 self.finish_audit();
                 self.pods_hatch();
             }
@@ -249,7 +252,9 @@ impl Sim {
 
     pub(crate) fn check_saved_clock(&self) -> Result<(), String> {
         let clock = &self.clock;
-        let falls = self.rules.falls.count;
+        // What the stages say of the last fall is itself from the save, and is checked later. The
+        // rules are fine by now, and keep the sums below from running on without end.
+        let falls = self.last_fall().min(self.rules.last_fall());
         ensure(
             (1..=falls).contains(&clock.fall),
             "the fall is not one of this run's",
@@ -278,8 +283,12 @@ impl Sim {
         let outcome_fits = match clock.outcome {
             None => self.pad.health > 0 && !last,
             Some(Outcome::PadLost) => self.pad.health == 0,
-            Some(Outcome::Survived) => {
-                self.pad.health > 0 && last && clock.phase == Phase::Salvage && clock.fall == falls
+            Some(outcome) => {
+                outcome == self.outcome_at_last()
+                    && self.pad.health > 0
+                    && last
+                    && clock.phase == Phase::Salvage
+                    && clock.fall == falls
             }
         };
         ensure(

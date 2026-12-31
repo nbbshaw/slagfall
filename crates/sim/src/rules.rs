@@ -20,11 +20,14 @@ use crate::machines::MachineRules;
 use crate::opponents::HiveRules;
 use crate::pad::PadRules;
 use crate::people::PeopleRules;
+use crate::power::PowerRules;
 use crate::questions::QuestionRules;
 use crate::roads::RoadRules;
 use crate::salvage::SalvageRules;
 use crate::scouting::ScoutingRules;
+use crate::settled::SettledRules;
 use crate::shields::ShieldRules;
+use crate::stages::StageRules;
 use crate::weather::WeatherRules;
 
 /// Each field is the content file of the same name.
@@ -39,6 +42,8 @@ pub struct Rules {
     pub salvage: SalvageRules,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scouting: Option<ScoutingRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stages: Option<StageRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub buildings: Option<BuildingRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -59,7 +64,11 @@ pub struct Rules {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub questions: Option<QuestionRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub power: Option<PowerRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub roads: Option<RoadRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settled: Option<SettledRules>,
 }
 
 /// Large enough for any sensible rule. With the tighter limits below, no sum can overflow:
@@ -68,7 +77,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 17] = [
+    pub const FILES: [&str; 20] = [
         "phases",
         "falls",
         "pad",
@@ -76,6 +85,7 @@ impl Rules {
         "crews",
         "salvage",
         "scouting",
+        "stages",
         "buildings",
         "machines",
         "people",
@@ -85,7 +95,9 @@ impl Rules {
         "weather",
         "chains",
         "questions",
+        "power",
         "roads",
+        "settled",
     ];
 
     /// Puts the rules together from the content files. `read` gives the text of the file with
@@ -100,6 +112,7 @@ impl Rules {
             crews: from_file("crews", &read)?,
             salvage: from_file("salvage", &read)?,
             scouting: from_file("scouting", &read)?,
+            stages: from_file("stages", &read)?,
             buildings: from_file("buildings", &read)?,
             machines: from_file("machines", &read)?,
             people: from_file("people", &read)?,
@@ -109,7 +122,9 @@ impl Rules {
             weather: from_file("weather", &read)?,
             chains: from_file("chains", &read)?,
             questions: from_file("questions", &read)?,
+            power: from_file("power", &read)?,
             roads: from_file("roads", &read)?,
+            settled: from_file("settled", &read)?,
         };
         rules.check()?;
         Ok(rules)
@@ -118,7 +133,7 @@ impl Rules {
     pub(crate) fn check(&self) -> Result<(), String> {
         for (name, result) in [
             ("phases", self.phases.check()),
-            ("falls", self.falls.check()),
+            ("falls", self.falls.check(self.last_fall())),
             ("pad", self.pad.check()),
             ("shields", self.shields.check()),
             ("crews", self.crews.check()),
@@ -126,6 +141,10 @@ impl Rules {
             (
                 "scouting",
                 self.scouting.as_ref().map_or(Ok(()), ScoutingRules::check),
+            ),
+            (
+                "stages",
+                self.stages.as_ref().map_or(Ok(()), StageRules::check),
             ),
             (
                 "buildings",
@@ -156,7 +175,15 @@ impl Rules {
                 "chains",
                 (self.chains.as_ref()).map_or(Ok(()), |all| all.check(self.buildings.as_ref())),
             ),
+            (
+                "power",
+                (self.power.as_ref()).map_or(Ok(()), |all| all.check(self.building_names())),
+            ),
             ("roads", self.check_roads()),
+            (
+                "settled",
+                self.settled.as_ref().map_or(Ok(()), SettledRules::check),
+            ),
         ] {
             result.map_err(|why| format!("{name}.json: {why}"))?;
         }
@@ -181,6 +208,16 @@ impl Rules {
             return Err("roads need walk_around in crews.json to be true".into());
         }
         roads.check()
+    }
+}
+
+impl Rules {
+    /// Every kind of building but the generators. `None` while buildings are off.
+    fn building_names(&self) -> Option<Vec<&str>> {
+        let plain = self.buildings.as_ref()?.kinds.iter();
+        let works = self.chains.iter().flat_map(|all| &all.kinds);
+        let kinds = plain.chain(works.map(|kind| &kind.building));
+        Some(kinds.map(|kind| kind.name.as_str()).collect())
     }
 }
 

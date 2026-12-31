@@ -2,7 +2,8 @@
 
 use slagfall_sim::{
     Answer, BeaconOrder, BeaconRules, HiveEvent, HiveOrder, HiveRules, HiveView, Land,
-    LearningRules, NestRules, NestView, Share, Tactic, TacticView, WatcherRules, WatcherState,
+    LearningRules, NestRules, NestView, Share, Stage, StageRules, Tactic, TacticView, WatcherRules,
+    WatcherState,
 };
 
 use super::*;
@@ -617,11 +618,9 @@ fn the_hive_changes_no_forecast() {
     assert_eq!(forecasts(rules_with_hive()), forecasts(without));
 }
 
-#[test]
-fn nobody_hears_of_a_nest_out_of_sight() {
-    let mut rules = rules_with_hive();
+fn short_sight() -> ScoutingRules {
     let sight = 3;
-    rules.scouting = Some(ScoutingRules {
+    ScoutingRules {
         pad_sight: 11,
         crew_sight: CrewSight {
             glass_desert: sight,
@@ -633,7 +632,43 @@ fn nobody_hears_of_a_nest_out_of_sight() {
             caves: sight,
         },
         goal_percent: 60,
+    }
+}
+
+#[test]
+fn a_region_is_scouted_with_the_first_nest_and_clear_without_nests() {
+    let mut rules = quick_rules();
+    let hive_rules = rules.hive.as_mut().unwrap();
+    hive_rules.first_nest.health = 3;
+    hive_rules.small_nest.health = 3;
+    rules.scouting = Some(short_sight());
+    rules.stages = Some(StageRules {
+        falls_to_call: 3,
+        last_fall: 12,
     });
+    rules.phases.calm_seconds = vec![1000];
+    let mut sim = sim_with(SEED, rules);
+    let stage = |sim: &Sim| sim.snapshot().stages.unwrap().stage;
+    // Any other nest, or half the map, is not enough.
+    for (place, after) in [
+        (MIDDLE, Stage::Scout),
+        (FIRST, Stage::Clear),
+        (NORTH, Stage::Clear),
+        (EAST, Stage::Secure),
+    ] {
+        give(&mut sim, go_to(1, place));
+        run(&mut sim, 600);
+        give(&mut sim, break_nest(1, place));
+        run(&mut sim, 20);
+        assert_eq!(nest(&sim, place).health, 0);
+        assert_eq!(stage(&sim), after, "{place:?}");
+    }
+}
+
+#[test]
+fn nobody_hears_of_a_nest_out_of_sight() {
+    let mut rules = rules_with_hive();
+    rules.scouting = Some(short_sight());
     rules.hive.as_mut().unwrap().hit_radius = 2 * MAP_SIZE;
     let mut sim = sim_with(SEED, rules);
     assert_eq!(hive(&sim).nests, []);

@@ -289,6 +289,12 @@ impl Sim {
         })
     }
 
+    /// Whether enough of the region has been seen.
+    pub(crate) fn is_scouted(&self) -> bool {
+        self.scouting_view()
+            .is_none_or(|view| view.seen_percent >= view.goal_percent)
+    }
+
     pub(crate) fn check_saved_scouting(&self) -> Result<(), String> {
         let Some(scouting) = &self.scouting else {
             return Ok(());
@@ -297,7 +303,9 @@ impl Sim {
         let zones = 1..=self.rules.falls.zones_in(self.clock.fall);
         let shown = &scouting.shown_zones;
         ensure(
-            shown.len() <= zones.clone().count() && shown.iter().all(|id| zones.contains(id)),
+            (0..shown.len()).all(|index| {
+                zones.contains(&shown[index]) && !shown[..index].contains(&shown[index])
+            }),
             "the landing zones that have been seen",
         )
     }

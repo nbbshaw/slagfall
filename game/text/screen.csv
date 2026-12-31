@@ -57,6 +57,7 @@ screen.order.repair_shield,,Repair\nshield,Button.
 screen.order.new_shield,,New shield\n{metal} + {rare} rare,"Button, with the price in metal and rare metal."
 screen.order.cancel,,Cancel,Button.
 screen.crew.button,,{number} {crew} {health}\n{task},Small button. Keep it short.
+screen.crew.task.note,,"{note}, {task}","On a small button. {note} is very short, such as 27 s, and {task} is one of the lines below."
 screen.crew.task.idle,,Waiting,On a small button.
 screen.crew.task.move,,Moving,On a small button.
 screen.crew.task.shelter,,To shelter,On a small button.
