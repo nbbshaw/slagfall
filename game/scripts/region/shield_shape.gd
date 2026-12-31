@@ -33,6 +33,9 @@ var _parts := UpgradeParts.new()
 var _drawn := ""
 var _upgrade := ""
 var _broken := false
+## Its health, or why it does not work.
+var _words := ""
+var _lacks_power := false
 ## The brightness that the dome is drawn with.
 var _lit := 1.0
 
@@ -133,5 +136,18 @@ func update(shield: Dictionary, step: int, steps_per_second: int, lacks_power :=
 				{"seconds": ceili(float(steps_to_ready) / steps_per_second)})
 	else:
 		label.text = "%d/%d" % [shield.health, shield.max_health]
-	if lacks_power and shield.health > 0:
-		label.text += "\n" + tr("power.map.short")
+	_words = label.text
+	_lacks_power = lacks_power and shield.health > 0
+	_say()
+
+
+## Lights its ring while the player has chosen it.
+func choose(is_chosen: bool) -> void:
+	ring.visible = is_chosen
+	_say()
+
+
+## Low power is only told where the player looks, because it is the same for every shield, and on a
+## phone the words would hide each other. The panel and the list of the map say it all the time.
+func _say() -> void:
+	label.text = _words + ("\n" + tr("power.map.short") if _lacks_power and ring.visible else "")

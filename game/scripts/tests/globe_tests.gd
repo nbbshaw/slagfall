@@ -48,7 +48,8 @@ func _initialize() -> void:
 	var tests: Array[Callable] = [
 		_test_texts, _test_small_screens, _test_clear_of_cameras_and_corners, _test_choosing, _test_list,
 		_test_zoom_is_smooth, _test_turning_back, _test_leaving_outwards,
-		_test_buttons_do_it_all, _test_keys, _test_far_side_is_hidden, _test_shaders_are_prepared, _test_opening_a_region_early,
+		_test_buttons_do_it_all, _test_keys, _test_far_side_is_hidden, _test_shaders_are_prepared,
+		_test_one_shader_at_a_time, _test_opening_a_region_early,
 		_test_reduced_motion, _test_failures, _test_no_library,
 	]
 	for test in tests:
@@ -370,6 +371,33 @@ func _test_shaders_are_prepared() -> void:
 				"the points of rehearsal %d hold the same things" % i)
 		_check((rehearsal.material_override as ShaderMaterial).shader == (real[i].material_override as ShaderMaterial).shader,
 				"rehearsal %d has the same shader" % i)
+	_reached_end = true
+
+
+## A phone freezes for as long as all of them take together, if they come in one frame.
+func _test_one_shader_at_a_time() -> void:
+	GlobeView._seconds_to_prepare = 0.2
+	_screen = load("res://scenes/globe/globe_screen.tscn").instantiate()
+	_screen.planet_size = 1
+	root.add_child(_screen)
+	var view := _screen._view
+	var most_made := 0
+	var most_shown := 0
+	var made := view._rehearsals.size()
+	var shown := 0
+	_check(made == 0, "nothing is prepared in the frame that opens the screen")
+	var deadline := Time.get_ticks_msec() + 10_000
+	while view._faces.is_empty() and Time.get_ticks_msec() < deadline:
+		await process_frame
+		var made_now := view._rehearsals.size() + int(view._landing_mark.mesh != null)
+		var shown_now := view._rehearsals.filter(func(part: Node3D) -> bool: return part.visible).size()
+		most_made = maxi(most_made, made_now - made)
+		most_shown = maxi(most_shown, shown_now - shown)
+		made = made_now
+		shown = shown_now
+	_check(made == 3 and most_made == 1, "one shader is made at a time")
+	_check(shown == 2 and most_shown == 1, "and one is drawn at a time")
+	_check(view._landing_mark.visible, "the landing site is marked")
 	_reached_end = true
 
 

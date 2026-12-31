@@ -61,7 +61,13 @@ func test_it_says_so_while_paused() -> void:
 	_check(_control("PowerPanel").is_visible_in_tree(), "the panel stays while power is short")
 	_check("for 2 of 3 shields" in _text("PowerText") and "2× damage" in _text("PowerText"),
 			"it says how much is missing and what that does: " + _text("PowerText"))
-	_check(view._shields[1].label.text == "90/100\nLow power", "so does each shield: " + view._shields[1].label.text)
+	_check(view._shields[1].label.text == "90/100", "the map stays free: " + view._shields[1].label.text)
+	orders.pick({"kind": "shield", "id": 1, "x": sim.state.shields[0].x, "y": sim.state.shields[0].y})
+	_check(view._shields[1].label.text == "90/100\nLow power", "a chosen shield says it at once: " + view._shields[1].label.text)
+	_show(sim, 3)
+	_check(view._shields[1].label.text == "90/100\nLow power", "and goes on saying it")
+	orders.clear()
+	_check(view._shields[1].label.text == "90/100", "until the choice ends")
 	var list := MapTargets.new().list(sim.snapshot(), 20)
 	var shield: String = list.filter(func(entry: Dictionary) -> bool: return entry.kind == "shield")[0].text
 	_check("is working" in shield and tr("power.map.short") in shield and "2× damage" in shield, "and its row in the list: " + shield)
@@ -186,3 +192,27 @@ func test_it_fits_on_a_phone() -> void:
 	tree.root.size = Vector2i(1280, 720)
 	await tree.process_frame
 	_check(_text("PowerTitle") == "Not enough power." and _control("PowerText").visible, "a large screen says it all")
+
+
+func test_warned_before_paying_for_a_shield_too_many() -> void:
+	var sim := _new_paused_run()
+	_show(sim, 1)
+	orders.toggle_new_shield()
+	_check(not _control("PowerPanel").visible and _text("Notice").begins_with("Tap"), "a shield that will have power needs no warning")
+	orders.clear()
+	_show(sim, 2)
+	orders.toggle_new_shield()
+	_check(_control("PowerPanel").is_visible_in_tree() and "another shield" in _text("PowerTitle"),
+			"one that will not is told while its place is chosen: " + _text("PowerTitle"))
+	_check("2× damage" in _text("PowerText"), "with what it does to all: " + _text("PowerText"))
+	_check(_text("Notice").begins_with("No power for another shield. Tap"), "also in the message: " + _text("Notice"))
+	_check(sim.command.get("type") != "build_shield", "before anything is paid")
+	tree.root.size = Vector2i(360, 640)
+	await tree.process_frame
+	_check("another shield" in _text("PowerTitle") and not _control("PowerText").visible, "one line has to do on a phone")
+	tree.root.size = Vector2i(1280, 720)
+	await tree.process_frame
+	_check("another shield" in _feature().words_at("place", Vector2i(5000, 5000)), "also in the list")
+	orders.clear()
+	_check(not _control("PowerPanel").visible, "the warning goes with the choice")
+	_check(_feature().words_at("place", Vector2i(5000, 5000)).is_empty(), "in the list too")
