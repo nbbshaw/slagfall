@@ -33,6 +33,10 @@ var _pinned_words := Label.new()
 ## which can wrap a line and so make them need the bar.
 var _bar := VScrollBar.new()
 var _frames_left := 0
+## The finger that went down on the pinned heading, its height there, and the scrolling then.
+var _finger := -1
+var _finger_from := 0.0
+var _scroll_from := 0
 
 @onready var _held: Control = get_child(0)
 
@@ -46,8 +50,11 @@ func _ready() -> void:
 	add_child(_bar, false, INTERNAL_MODE_BACK)
 	get_v_scroll_bar().share(_bar)
 	_pinned.top_level = true
-	# A finger that starts on it still scrolls.
-	_pinned.mouse_filter = MOUSE_FILTER_PASS
+	# It keeps touches from the map and from buttons behind it. Godot passes none on from a
+	# top level part to this row, so the row follows such a finger itself.
+	_pinned.mouse_filter = MOUSE_FILTER_STOP
+	_pinned.gui_input.connect(_on_pinned_input)
+	set_process_input(false)
 	# Other words scroll behind it, and must not show through.
 	var solid: StyleBoxFlat = get_theme_stylebox(&"panel", &"PanelContainer").duplicate()
 	solid.bg_color.a = 1.0
@@ -87,6 +94,30 @@ func _process(_delta: float) -> void:
 	if at > 0.0:
 		at -= heading_height()
 	scroll_vertical = int(at)
+
+
+func _on_pinned_input(event: InputEvent) -> void:
+	_pinned.accept_event()
+	if event is InputEventScreenTouch and event.pressed and _finger < 0:
+		_finger = event.index
+		_finger_from = _pinned.global_position.y + event.position.y
+		_scroll_from = scroll_vertical
+		set_process_input(true)
+	elif event is InputEventMouseButton and event.pressed:
+		var step := int(size.y / 8.0 * event.factor)
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			scroll_vertical -= step
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			scroll_vertical += step
+
+
+## Follows the finger to its end, because the pinned heading goes once the real one is back.
+func _input(event: InputEvent) -> void:
+	if event is InputEventScreenDrag and event.index == _finger:
+		scroll_vertical = _scroll_from + int(_finger_from - event.position.y)
+	elif event is InputEventScreenTouch and event.index == _finger and not event.pressed:
+		_finger = -1
+		set_process_input(false)
 
 
 ## How much of the top the heading takes while it is pinned there, with the gap below it. 0 if

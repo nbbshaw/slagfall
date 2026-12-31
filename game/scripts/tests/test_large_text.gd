@@ -70,10 +70,33 @@ func test_clock_stays_in_view() -> void:
 		sim.state.phase_ends_at_step = sim.steps + 900
 		_sim.advanced.emit(sim.steps)
 		_check(hud._top._pinned_words.text == hud.status.phase_text(), "it goes on counting at %s" % size)
+		await _drag_from_clock(size)
 		hud.report.hide()
 		await _settle()
 		_check(not hud._top.pinned_part().has_area(), "it goes with the report at %s" % size)
 	TextSize.apply(tree, 1.0)
+
+
+## The clock lies over the row and the map, and is large enough that a thumb lands on it.
+func _drag_from_clock(size: Vector2i) -> void:
+	var looked_at := _camera.looking_at()
+	var from := hud._top.pinned_part().get_center()
+	var before := hud._top.scroll_vertical
+	await _touch(0, from, true)
+	await _slide(0, from + Vector2(0, 30), Vector2(0, 30))
+	_check(hud._top.scroll_vertical == before - 30, "the row follows a finger from the clock at %s" % size)
+	await _slide(0, from + Vector2(0, 900), Vector2(0, 870))
+	_check(hud._top.scroll_vertical == 0, "also past where the clock is in its panel again at %s" % size)
+	await _slide(0, from, Vector2(0, -900))
+	_check(hud._top.scroll_vertical == before, "and back at %s" % size)
+	await _touch(0, from, false)
+	await _slide(0, from + Vector2(0, 30), Vector2(0, 30))
+	_check(hud._top.scroll_vertical == before, "until it is lifted at %s" % size)
+	await _mouse_button(from, MOUSE_BUTTON_WHEEL_UP, true)
+	await _mouse_button(from, MOUSE_BUTTON_WHEEL_UP, false)
+	_check(hud._top.scroll_vertical < before, "a mouse wheel scrolls it too at %s" % size)
+	hud._top.scroll_vertical = before
+	_check(_camera.looking_at().is_equal_approx(looked_at), "the map stays where it is at %s" % size)
 
 
 ## What only testers need does not take room from the rest.
