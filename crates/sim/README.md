@@ -65,7 +65,7 @@ To try a change without editing `game/data/`, name the file and the number. The 
 cargo run --release -p slagfall-sim --example balance -- phases.warning_seconds=60 pad.health=80
 ```
 
-This also switches on what is off for now, with `shields.blast_damage_per_size=15` or `shapes.on=true`.
+This also switches on what is off for now, with `shapes.on=true`.
 
 To change many numbers, copy `game/data/` to another folder, edit the copy and add `rules=path/to/folder`. The report ends with the rules it used.
 

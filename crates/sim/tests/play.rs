@@ -50,9 +50,10 @@ fn a_bold_player_who_repairs_usually_survives() {
     assert!(survivors(Plan::BOLD) > 70);
 }
 
+/// Blasts beside a shield wear it down, so a run needs repairs.
 #[test]
-fn a_player_who_never_repairs_sometimes_survives() {
-    assert!((10..90).contains(&survivors(Plan::GREEDY)));
+fn a_player_who_never_repairs_usually_loses() {
+    assert!(survivors(Plan::GREEDY) < 30);
 }
 
 /// The report asks what each choice is worth, so something must make that choice.
