@@ -1,6 +1,6 @@
 use super::scouting::hiding_rules;
 use super::*;
-use crate::shipped::content;
+use crate::fall_loop::content;
 use slagfall_sim::WallRules;
 
 /// The middle of the pad, which stands on tile 32, 32 of flat land.

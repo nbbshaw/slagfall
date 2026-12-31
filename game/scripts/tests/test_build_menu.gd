@@ -16,7 +16,7 @@ class MenuSim:
 		state["buildings"] = {"placed": [], "kinds": [_kind("shed", 10, 0), _kind("drill", 10, 50)]}
 		state["chains"] = {"deposits": [], "works": [], "pad": [], "belts": []}
 		var sides := range(8).map(func(side: int) -> Dictionary:
-			return {"side": side, "x": 8192 + side * 100, "y": 8192, "health": 0, "slag": null, "traps_with": null, "would_trap_with": null})
+			return {"side": side, "x": 8192 + side * 100, "y": 8192, "health": 0, "to_crumble": 0, "slag": null, "traps_with": null, "would_trap_with": null})
 		state["walls"] = {"max_health": 60, "most_without_trap": 20, "trapped_sizes": 2, "damage_per_size": 10,
 				"crumbles": 40, "metal_per_second": 2, "health_per_metal": 1, "health_per_slag_metal": 2,
 				"leans_to": null, "sides": sides}

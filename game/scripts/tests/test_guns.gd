@@ -1,0 +1,261 @@
+extends "screen_test.gd"
+## Placing a ground gun, having a crew set it up, and moving it.
+
+const SIZES: Array[Vector2i] = [Vector2i(360, 640), Vector2i(640, 360)]
+const FREE := Vector2i(11264, 7168)
+const OTHER := Vector2i(6144, 10240)
+const TAKEN := Vector2i(12288, 9472)
+
+
+## A gun is a building with more to it.
+class GunSim:
+	extends FakeSim
+
+	func _init() -> void:
+		state["buildings"] = {"placed": [], "kinds": [{"kind": "ground_gun", "width": 2, "depth": 2,
+				"price": {"metal": 10, "rare_metal": 0}, "build_seconds": 1, "max_health": 40, "damage_per_size": 20,
+				"setup_seconds": 10, "reach": 2048, "damage_per_second": 10}]}
+		state["waves"] = {"enemies": [], "coming": null, "here": null}
+
+	func building_spot(_kind: String, x: int, y: int) -> Dictionary:
+		return {"x": x, "y": y, "tile_x": x / 256, "tile_y": y / 256, "width": 2, "depth": 2,
+				"refused": "tile_taken" if Vector2(x, y).distance_to(TAKEN) < 600 else null}
+
+	func move_spot(_building: int, x: int, y: int) -> Dictionary:
+		return building_spot("ground_gun", x, y)
+
+	func add(what := {}) -> void:
+		state.buildings = state.buildings.merged({"placed": [{"id": 9, "kind": "ground_gun", "x": FREE.x, "y": FREE.y,
+				"tile_x": FREE.x / 256, "tile_y": FREE.y / 256, "width": 2, "depth": 2, "health": 40, "max_health": 40,
+				"ready_at_step": 0, "refund": 30, "setup_steps_left": 200, "carried_by": null, "target": null}.merged(what, true)]}, true)
+
+	func send(sent: Dictionary) -> Array:
+		command = sent
+		if sent.type == "place_building":
+			add()
+			return [{"type": "building_placed", "step": steps, "building": 9, "kind": sent.kind, "x": sent.x, "y": sent.y,
+					"ready_at_step": steps}]
+		return []
+
+
+func test_a_new_gun_asks_for_a_crew() -> void:
+	var sim := _new_gun_run()
+	await _frames()
+	await _tap(_centre("Kind_ground_gun"))
+	await _frames()
+	await _tap(_at(FREE))
+	await _frames()
+	_check("32 metres" in _text("PlacingWords") and "crew" in _text("PlacingWords"), "the place says how far it shoots: " + _text("PlacingWords"))
+	_check((_feature()._preview as GunShape)._reach_ring.visible, "and a ring shows it")
+	await _tap(_centre("BuildHere"))
+	await _frames()
+	_check(sim.command.get("type") == "place_building" and "Choose the crew" in _text("Notice"), "it asks for a crew: " + _text("Notice"))
+	await _tap(_centre("Crew2"))
+	await _frames()
+	_check(sim.command.get("type") == "set_up_building" and sim.command.crew == 2 and sim.command.building == 9, "the crew goes: %s" % sim.command)
+
+
+func test_a_gun_says_how_it_is() -> void:
+	var sim := _new_gun_run()
+	sim.add()
+	_show(sim)
+	var shape: GunShape = _feature()._shapes[9]
+	_check("Not set up" in shape.label.text and shape._top.rotation.x < 0.0, "the map shows that it needs a crew")
+	await _tap(_at(FREE))
+	await _frames()
+	_check("A crew has to set it up" in _text("PlacingWords"), "so does the panel: " + _text("PlacingWords"))
+	_check(_shown("SetUpGun") and _shown("MoveGun") and not _shown("RepairBuilding"), "with what can be done")
+	_check(shape._reach_ring.visible, "a chosen gun shows its reach")
+	sim.add({"setup_steps_left": 0})
+	_show(sim)
+	_check("Ready to shoot" in _text("PlacingWords") and not _shown("SetUpGun"), "ready: " + _text("PlacingWords"))
+	_check(shape.label.text.is_empty() and is_zero_approx(shape._top.rotation.x), "and without words on the map")
+	sim.state.waves = sim.state.waves.merged({"enemies": [{"id": 4, "kind": "marcher", "x": FREE.x + 1000, "y": FREE.y,
+			"at_pad": false, "health": 100, "max_health": 100}]}, true)
+	sim.add({"setup_steps_left": 0, "target": 4})
+	_show(sim)
+	_check("shooting" in _text("PlacingWords"), "it says when it shoots")
+	_check((shape._top.global_basis * Vector3.FORWARD).is_equal_approx(Vector3.RIGHT), "and points at the enemy")
+	sim.add({"setup_steps_left": 200, "carried_by": 1})
+	_show(sim)
+	_check("Crew" in _text("PlacingWords") or "is taking it" in _text("PlacingWords"), "somebody carries it: " + _text("PlacingWords"))
+	_check(not _shown("SetUpGun"), "and sets it up there without another order")
+	sim.add({"health": 0})
+	_show(sim)
+	_check("Broken" in _text("PlacingWords") and "set it up" not in _text("PlacingWords"), "a broken one needs repair first")
+	_check(_shown("RepairBuilding") and not shape._top.visible, "which it offers")
+
+
+func test_moving() -> void:
+	var sim := _new_gun_run()
+	sim.add({"setup_steps_left": 0})
+	_show(sim)
+	await _tap(_at(FREE))
+	await _frames()
+	await _tap(_centre("MoveGun"))
+	await _frames()
+	_check(orders.placing == _feature() and "new place" in _text("PlacingWords"), "Move waits for a place: " + _text("PlacingWords"))
+	_check(not (_control("Kind_ground_gun") as Button).button_pressed, "nobody takes it for a new gun")
+	await _tap(_at(TAKEN))
+	await _frames()
+	_check((_control("BuildHere") as Button).disabled, "a taken place is refused")
+	await _tap(_at(OTHER))
+	await _frames()
+	_check("can move here" in _text("PlacingWords") and _text("BuildHere") == tr("guns.move_here"), "a free one is not: " + _text("PlacingWords"))
+	await _tap(_centre("BuildHere"))
+	await _frames()
+	_check(sim.command.is_empty() and "move it" in _text("Notice"), "then it asks for a crew: " + _text("Notice"))
+	await _tap(_centre("Crew3"))
+	await _frames()
+	_check(sim.command.get("type") == "move_building" and sim.command.crew == 3 and sim.command.building == 9
+			and Vector2i(sim.command.x, sim.command.y) == OTHER, "the crew moves it: %s" % sim.command)
+	await _tap(_centre("Kind_ground_gun"))
+	await _frames()
+	_check(_text("BuildHere") == tr("buildings.build_here"), "a new gun is built again, not moved")
+
+
+func test_a_crew_and_a_tap() -> void:
+	var sim := _new_gun_run()
+	sim.add()
+	_show(sim)
+	orders.toggle_crew(1)
+	await _tap(_at(FREE))
+	_check(sim.command.get("type") == "set_up_building" and sim.command.crew == 1, "a chosen crew sets it up")
+	sim.add({"health": 0})
+	_show(sim)
+	orders.clear()
+	orders.toggle_crew(1)
+	await _tap(_at(FREE))
+	_check(sim.command.get("type") == "repair_building", "but repairs a broken one first")
+	sim.add({"setup_steps_left": 0})
+	_show(sim)
+	sim.command = {}
+	orders.clear()
+	orders.toggle_crew(1)
+	await _tap(_at(FREE))
+	_check(sim.command.get("type") == "move_crew", "beside one that is ready, it only stands guard: %s" % sim.command)
+
+
+func test_moving_by_keys() -> void:
+	var sim := _new_gun_run()
+	sim.add({"setup_steps_left": 0})
+	_show(sim)
+	await _press_key(KEY_H)
+	_check("Choose a gun first" in _text("Notice"), "nothing is chosen")
+	orders.pick(_feature().things(sim.snapshot())[0].merged({"feature": _feature()}))
+	await _press_key(KEY_H)
+	orders.pick({"kind": "place", "id": 0, "x": OTHER.x, "y": OTHER.y})
+	_feature()._shown_at -= BuildingsFeature.TOO_SOON
+	orders.pick({"kind": "place", "id": 0, "x": OTHER.x, "y": OTHER.y})
+	await _press_key(KEY_1)
+	await _frames()
+	_check(sim.command.get("type") == "move_building" and sim.command.crew == 1, "keys do it all: %s" % sim.command)
+
+
+func test_a_gun_that_moved_is_drawn_there() -> void:
+	var sim := _new_gun_run()
+	sim.add()
+	_show(sim)
+	sim.add({"x": OTHER.x, "y": OTHER.y})
+	_show(sim)
+	_check(_feature()._shapes[9].position.is_equal_approx(Ground.to_world(OTHER.x, OTHER.y)), "at its new place")
+
+
+func test_enemies_break_one() -> void:
+	var sim := _new_gun_run()
+	sim.add({"health": 0})
+	_show(sim)
+	_sim.event_received.emit({"type": "enemy_hit_building", "step": 1, "enemy": 4, "building": 9, "x": 0, "y": 0, "damage": 5, "health": 0})
+	_check("Machines broke: Ground gun" in _text("Notice"), "the player hears of it: " + _text("Notice"))
+
+
+func test_every_word_is_there() -> void:
+	for key: String in ["screen.refused.already_set_up", "screen.refused.cannot_move", "screen.crew.task.set_up_building",
+			"screen.crew.task.move_building", "screen.crew.finished.set_up", "screen.crew.finished.building_moved",
+			"screen.crew.finished.place_taken", "screen.crew.finished.other_order", "accessibility.crew.set_up_building",
+			"accessibility.crew.move_building", "buildings.kind.ground_gun"]:
+		_check(tr(key) != key, "there are words for " + key)
+
+
+func test_fits_every_phone() -> void:
+	var sim := _new_gun_run()
+	var area: SafeArea = hud.get_node("SafeArea")
+	var was_clear := area.clear_part
+	area.on_phone = true
+	for factor: float in [1.0, 2.0]:
+		TextSize.apply(tree, factor)
+		for size in SIZES:
+			var strip := Vector2i(0, 40) if size.y > size.x else Vector2i(40, 0)
+			area.clear_part = func() -> Rect2i: return Rect2i(strip, size - strip)
+			tree.root.size = size
+			area._fit_screen()
+			for what: String in ["new", "damaged", "move"]:
+				orders.clear()
+				sim.add({"health": 20, "setup_steps_left": 0} if what == "damaged" else {})
+				_show(sim)
+				orders.pick(_feature().things(sim.snapshot())[0].merged({"feature": _feature()}))
+				var parts: Array[String] = ["SetUpGun", "MoveGun", "RemoveBuilding", "Cancel"]
+				if what == "damaged":
+					parts[0] = "RepairBuilding"
+				elif what == "move":
+					_feature()._press_move()
+					orders.pick({"kind": "place", "id": 0, "x": OTHER.x, "y": OTHER.y})
+					parts = ["BuildHere", "Cancel"]
+				await _frames(14)
+				await _check_fit(parts, factor == 1.0, "%s at %s, %d%% text" % [what, size, factor * 100])
+	TextSize.apply(tree, 1.0)
+	area.on_phone = false
+	area.clear_part = was_clear
+	area._fit_screen()
+	tree.root.size = Vector2i(1280, 720)
+
+
+func _check_fit(parts: Array[String], whole: bool, when: String) -> void:
+	var scroll := _control("OrderScroll") as ScrollContainer
+	var safe := (hud.get_node("SafeArea/Rows") as Control).get_global_rect().grow(1)
+	var needed := _control("OrderBar").get_combined_minimum_size().y
+	if whole:
+		_check(scroll.size.y >= needed, "nothing scrolls: %s, %d of %d" % [when, scroll.size.y, needed])
+	for part in parts:
+		var button := _control(part)
+		_check(button.is_visible_in_tree(), "%s shows: %s" % [part, when])
+		scroll.ensure_control_visible(button)
+		await tree.process_frame
+		var rect := button.get_global_rect()
+		_check(rect.size.x >= 48 and rect.size.y >= 48, "%s is finger sized: %s" % [part, when])
+		_check(safe.encloses(rect) and scroll.get_global_rect().grow(1).encloses(rect), "%s can be reached: %s" % [part, when])
+
+
+func _new_gun_run() -> GunSim:
+	_sim.make_sim = func() -> Object: return GunSim.new()
+	_sim.start(1)
+	_sim.set_paused(false)
+	_sim.set_paused(true)
+	hud.notice.hide()
+	orders.clear()
+	return _sim._sim
+
+
+func _show(sim: GunSim) -> void:
+	_sim.advanced.emit(sim.steps)
+
+
+func _feature() -> BuildingsFeature:
+	for feature in screen.get_node("Features").get_children():
+		if feature is BuildingsFeature:
+			return feature
+	return null
+
+
+func _at(place: Vector2i) -> Vector2:
+	return _on_screen(place.x, place.y)
+
+
+func _shown(part: String) -> bool:
+	var control := _control(part)
+	return control != null and control.is_visible_in_tree()
+
+
+func _frames(count := 3) -> void:
+	for frame in count:
+		await tree.process_frame

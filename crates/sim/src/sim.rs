@@ -17,7 +17,7 @@ use crate::guns::Guns;
 use crate::loss::Loss;
 use crate::machines::Machines;
 use crate::pad::Pad;
-use crate::paths::{Ways, tile_of};
+use crate::paths::{HomeWays, Ways};
 use crate::people::{Person, starting_people};
 use crate::point::Point;
 use crate::power::Power;
@@ -51,6 +51,9 @@ pub struct Sim {
     /// Worked out from the land too.
     #[serde(skip)]
     pub(crate) to_scout: Vec<u64>,
+    /// Worked out from `ways` and the roads. `None` if crews walk straight over everything.
+    #[serde(skip)]
+    pub(crate) home_ways: Option<HomeWays>,
     pub(crate) region_checksum: u64,
     pub(crate) seed: u64,
     pub(crate) clock: Clock,
@@ -113,10 +116,12 @@ pub struct Sim {
 impl Sim {
     pub fn new(seed: u64, rules: Rules, region: Region) -> Result<Self, String> {
         rules.check()?;
+        let rules = rules.for_run(seed);
         let pad = Pad::new(&rules, &region);
         let ways = Ways::for_rules(&rules, &region);
-        let home = ways.as_ref().map(|ways| ways.map_to(tile_of(pad.at)));
-        let crews = starting_crews(&rules, &pad, home.as_ref());
+        let home_ways = ways.as_ref().map(|ways| HomeWays::new(ways, pad.at));
+        let home = home_ways.as_ref().map(HomeWays::on_foot);
+        let crews = starting_crews(&rules, &pad, home);
         let mut sim = Self {
             region_checksum: region.checksum(),
             seed,
@@ -128,7 +133,7 @@ impl Sim {
             shelter_alone: None,
             loss: Loss::new(&rules),
             zones: Vec::new(),
-            salvage: Salvage::new(seed, &rules, &region, home.as_ref()),
+            salvage: Salvage::new(seed, &rules, &region, home),
             scouting: None,
             stages: Stages::new(&rules),
             buildings: Buildings::new(&rules),
@@ -146,7 +151,8 @@ impl Sim {
             guns: Guns::new(&rules),
             pad,
             ways,
-            to_scout: ground_to_scout(home.as_ref()),
+            to_scout: ground_to_scout(home),
+            home_ways,
             weather: Weather::default(),
             events: Vec::new(),
             region,
@@ -315,6 +321,7 @@ impl Sim {
             phase: self.clock.phase,
             fall: self.clock.fall,
             last_fall: self.last_fall(),
+            length: self.rules.run_length(self.seed),
             phase_ends_at_step: self.clock.phase_ends,
             calm: self.calm_view(),
             outcome: self.clock.outcome,
@@ -330,7 +337,7 @@ impl Sim {
                 pad: rules.pad.damage_per_size,
                 shield: self.strained(rules.shields.damage_per_size),
                 crew: rules.crews.damage_per_size,
-                shield_by_blast: self.shield_blast_damage(1).unwrap_or(0),
+                shield_by_blast: self.strained(rules.shields.blast_damage_per_size.unwrap_or(0)),
             },
             pad: self.pad_view(),
             shields: self.shield_views(),

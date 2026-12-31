@@ -8,15 +8,18 @@
 //! [`PathMap`] holds the distance from every tile to one goal, so any number of walkers with the
 //! same goal can share it.
 
+mod home;
 mod laid;
 mod line;
 mod roads;
 #[cfg(test)]
 mod tests;
 
+use std::borrow::Cow;
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
+pub(crate) use home::HomeWays;
 pub(crate) use laid::{Turns, is_cut_by};
 pub(crate) use roads::{Fast, Line};
 use slagfall_planet::{REGION_SIZE, Region, TilePos};
@@ -186,11 +189,24 @@ impl Ways {
     /// On open land this is `to` alone. Positions rounded on the way always lie on a tile that
     /// the walker can go on from.
     pub(crate) fn route(&self, from: Point, to: Point) -> Option<Vec<Point>> {
+        self.route_with(None, from, to)
+    }
+
+    /// `home` saves the search. It must be for walks to the same place.
+    pub(crate) fn route_with(
+        &self,
+        home: Option<&HomeWays>,
+        from: Point,
+        to: Point,
+    ) -> Option<Vec<Point>> {
         if self.is_clear(from, to) {
             return Some(vec![to]);
         }
         let mut at = index(tile_of(from));
-        let map = self.search(index(tile_of(to)), Some(at), |_, _, length| length);
+        let map = match home {
+            Some(home) => Cow::Borrowed(home.on_foot()),
+            None => Cow::Owned(self.search(index(tile_of(to)), Some(at), |_, _, length| length)),
+        };
         if map.distances[at] == NO_WAY {
             return None;
         }

@@ -72,9 +72,10 @@ static func _has_huge(snapshot: Dictionary) -> bool:
 			or snapshot.zones.any(func(zone: Dictionary) -> bool: return zone.likely_size >= HUGE and not is_unknown(zone)))
 
 
+## Whether no shield would hold, with the parts that they have.
 static func _breaks_full_shield(snapshot: Dictionary) -> bool:
-	var damage: int = HUGE * snapshot.get("damage_per_size", {}).get("shield", 0)
-	return not snapshot.shields.is_empty() and damage >= snapshot.shields[0].max_health
+	return not snapshot.shields.is_empty() and snapshot.shields.all(func(shield: Dictionary) -> bool:
+		return HUGE * UpgradeParts.shield_damage(snapshot, shield.id) >= shield.max_health)
 
 
 static func _tr(key: String) -> String:

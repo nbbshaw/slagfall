@@ -38,6 +38,26 @@ func test_light() -> void:
 	_check(light._places.keys().any(func(thing: String) -> bool: return thing.begins_with("crew 1 padded_suit ")), "so does a crew with an upgrade")
 	_check(not light._places.keys().any(func(thing: String) -> bool: return thing.trim_prefix("crew 1 ").is_valid_int()), "and its old shadow is gone")
 
+	# Both between two frames, so the shield has its old name and new meshes.
+	for health: int in [50, 0, 50]:
+		sim.state.shields[0].health = health
+		_sim.advanced.emit(sim.steps)
+		if health > 0:
+			await view.get_tree().process_frame
+			view.draw(0.0)
+	_check(_all_meshes_are_there(region_light), "a shield that breaks and is repaired at once keeps its shadow")
+	view._shields[1].stand.rotate_y(0.5)
+	light._changed = false
+	view.draw(0.0)
+	_check(light._changed, "and the shadow still follows it")
+
+	Palette.colour_blind_friendly = true
+	_sim.advanced.emit(sim.steps)
+	await view.get_tree().process_frame
+	view.draw(0.0)
+	_check(_all_meshes_are_there(region_light), "so do shields that are made again in other colours")
+	Palette.colour_blind_friendly = false
+
 	sim.state.piles.clear()
 	var gone: Dictionary = sim.state.crews.pop_back()
 	_sim.advanced.emit(sim.steps)
@@ -99,6 +119,20 @@ func test_what_features_put_on_the_land() -> void:
 	_check(shown.call("building 1 res://art/buildings/generator_broken.glb"), "and a broken one its broken model")
 	_check(not shown.call("building 2"), "one that is removed leaves nothing")
 
+	sim.state = sim.state.duplicate(true)
+	sim.state.buildings.kinds = [{"kind": "ground_gun", "width": 2, "depth": 2, "price": {"metal": 10, "rare_metal": 0},
+			"build_seconds": 1, "max_health": 40, "damage_per_size": 20, "setup_seconds": 10, "reach": 2048, "damage_per_second": 10}]
+	sim.state.buildings.placed = [hut.merged({"id": 3, "kind": "ground_gun", "health": 40, "max_health": 40,
+			"setup_steps_left": 100, "target": null, "ready_at_step": 0}, true)]
+	_draw_all(sim)
+	_check(shown.call("building 3 res://art/defences/ground_gun_packed.glb"), "a gun that is not set up lies packed")
+	_check(not shown.call("building 3 top"), "without the part that turns")
+	sim.state = sim.state.duplicate(true)
+	sim.state.buildings.placed[0].setup_steps_left = 0
+	_draw_all(sim)
+	_check(shown.call("building 3 res://art/defences/ground_gun_base.glb") and shown.call("building 3 top"),
+			"and one that is set up throws the shadow of its base and its top")
+
 	view._land_slag(Ground.to_world(pad.x + 3000, pad.y), 2)
 	_check(light._pits.size() == 1 and view._slag._crater_count == 0, "a crater is painted on the land")
 	Looks.models = false
@@ -115,3 +149,7 @@ func test_every_building_model_is_there() -> void:
 func _draw_all(sim: FakeSim) -> void:
 	_sim.advanced.emit(sim.steps)
 	_sim.frame_passed.emit(1.0)
+
+
+func _all_meshes_are_there(light: RegionLight) -> bool:
+	return light._parts.values().all(func(meshes: Array) -> bool: return RegionLight._are_there(meshes))

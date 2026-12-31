@@ -437,6 +437,11 @@ impl Sim {
         sides.map(|side| side as u32).collect()
     }
 
+    /// The size that slag of this size would hit as here, with the walls as they are now.
+    pub(crate) fn hits_as_size(&self, lands_at: Point, size: u32) -> u32 {
+        self.trapped_size(size, &self.trapping_sides(lands_at))
+    }
+
     fn trapped_size(&self, size: u32, sides: &[u32]) -> u32 {
         let each = self.rules.walls.as_ref();
         size + sides.len() as u32 / 2 * each.map_or(0, |rules| rules.trapped_sizes)
@@ -458,14 +463,6 @@ impl Sim {
             sides,
         }));
         hits_as_size
-    }
-
-    /// The size slag would hit as here, and what walls would leave of its blast at the pad, with
-    /// the walls as they are now. Changes nothing.
-    pub(crate) fn walls_would_leave(&self, lands_at: Point, size: u32) -> (u32, Rest) {
-        let size = self.trapped_size(size, &self.trapping_sides(lands_at));
-        let between = self.wall_between(lands_at, size, self.pad.at);
-        (size, between.map_or(Rest::WHOLE, |(.., rest)| rest))
     }
 
     /// A calm or a salvage begins. The walls may have changed since a crew stopped at one, so

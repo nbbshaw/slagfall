@@ -12,6 +12,7 @@ use crate::charges::{ChargeEvent, ChargeOrder, ChargesView};
 use crate::falls::{FallNews, ShapeEvent};
 use crate::fetching::{FetchingEvent, FetchingOrder};
 use crate::guns::{GunEvent, GunOrder};
+use crate::lengths::RunLength;
 use crate::loss::{LossEvent, LossOrder, MemorialView};
 use crate::machines::{MachineEvent, MachineOrder, SiteView};
 use crate::people::{PeopleEvent, PersonView};
@@ -531,6 +532,9 @@ pub struct Snapshot {
     pub phase: Phase,
     pub fall: u32,
     pub last_fall: u32,
+    /// Left out while every run is as long as the others.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub length: Option<RunLength>,
     pub phase_ends_at_step: u32,
     /// Only during calm.
     pub calm: Option<CalmView>,

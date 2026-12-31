@@ -35,6 +35,11 @@ impl Random {
         Self::for_fall(seed ^ 0x6761_6c65_2077_696e, fall)
     }
 
+    /// How long the run is. The constant keeps this from repeating what another feature rolls.
+    pub(crate) fn for_length(seed: u64) -> Self {
+        Self::for_fall(seed ^ 0x6c65_6e67_7468_2121, 0)
+    }
+
     fn next(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
         let mut z = self.0;

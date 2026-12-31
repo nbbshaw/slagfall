@@ -5,9 +5,9 @@ pub mod report;
 
 use slagfall_planet::Region;
 use slagfall_sim::{
-    Command, Cover, CrewView, Event, EventKind, FallKind, FetchingOrder, LossEvent, Order, Outcome,
-    Phase, PileView, Rules, ShieldView, Sim, Snapshot, TaskKind, UpgradeOrder, UpgradeTarget,
-    WaveEvent, WeatherEffect, ZoneView,
+    BuildingOrder, Command, Cover, CrewView, Event, EventKind, FallKind, FetchingOrder, LossEvent,
+    Order, Outcome, Phase, PileView, Rules, ShieldView, Sim, Snapshot, TaskKind, UpgradeOrder,
+    UpgradeTarget, WaveEvent, WeatherEffect, ZoneView,
 };
 
 /// When a player sends crews to the shelter. Sizes are the smallest forecast size that counts.
@@ -56,6 +56,8 @@ pub struct Plan {
     pub repairs: bool,
     pub treats: bool,
     pub builds: bool,
+    /// Builds a generator while shields lack power.
+    pub powers: bool,
     pub moves: Move,
     /// The parts it buys when it can, for every crew and shield, while upgrades are on.
     pub upgrades: &'static [&'static str],
@@ -74,6 +76,7 @@ impl Plan {
         repairs: false,
         treats: false,
         builds: false,
+        powers: false,
         moves: Move::Never,
         upgrades: &[],
         fetches: false,
@@ -87,6 +90,7 @@ impl Plan {
         repairs: true,
         treats: true,
         builds: true,
+        powers: true,
         moves: Move::Never,
         upgrades: &["tuned_dome", "braced_dome", "padded_suit", "plated_suit"],
         fetches: false,
@@ -206,6 +210,7 @@ pub struct Run {
     pub wrecked_by_slag: u32,
     /// Enemies that nothing wrecked before the next wave or the end.
     pub enemies_left: u32,
+    pub generators: u32,
     /// The most seconds in a row in which no order could have changed anything: every crew was
     /// down, none could be treated, no shield worked and there was no metal for another.
     pub longest_wait: u32,
@@ -256,6 +261,7 @@ pub fn play(plan: Plan, seed: u64, rules: &Rules, region: Region) -> Run {
         wrecked_by_crews: 0,
         wrecked_by_slag: 0,
         enemies_left: 0,
+        generators: 0,
         longest_wait: 0,
         stuck: false,
     };
@@ -281,6 +287,7 @@ pub fn play(plan: Plan, seed: u64, rules: &Rules, region: Region) -> Run {
                 Order::MoveShield { .. } => Some(&mut run.moved),
                 Order::Upgrades(_) => Some(&mut run.upgraded),
                 Order::Fetching(_) => Some(&mut run.fetched),
+                Order::Buildings(_) => Some(&mut run.generators),
                 _ => None,
             };
             let events = sim.command(&Command { step, order });
@@ -544,7 +551,6 @@ fn move_to_save_pad(now: &Snapshot, rules: &Rules, count: usize) -> Vec<Order> {
     }
     let radius = rules.shields.radius;
     let pad = (now.pad.x, now.pad.y);
-    let numbers = &rules.shields;
     let expected = |at: (i32, i32)| -> u32 {
         let covers = within(radius, at, pad);
         let mut total = 0;
@@ -559,7 +565,7 @@ fn move_to_save_pad(now: &Snapshot, rules: &Rules, count: usize) -> Vec<Order> {
                     let reaches = within(zone.blast_radius + now.pad.radius, point, pad);
                     total += size
                         * if within(radius, at, point) {
-                            numbers.damage_per_size
+                            now.damage_per_size.shield
                         } else if !reaches {
                             0
                         } else if covers {
@@ -682,8 +688,40 @@ fn fighting_place(plan: Plan, now: &Snapshot) -> Option<(i32, i32)> {
     wants.then_some((place(pad.x, dx), place(pad.y, dy)))
 }
 
+/// One more generator beside the pad, if shields lack power and it can be paid for.
+fn generator(now: &Snapshot, rules: &Rules) -> Option<Order> {
+    let kind = &rules.power.as_ref()?.generators.first()?.building;
+    let is_coming =
+        |one: &slagfall_sim::BuildingView| one.health > 0 && one.ready_at_step > now.step;
+    let placed = &now.buildings.as_ref()?.placed;
+    if !now.power?.is_short || now.metal < kind.price.metal || placed.iter().any(is_coming) {
+        return None;
+    }
+    // Round the pad, each a few tiles from the last, so that one piece of slag spares some.
+    let sides = [
+        (1, 0),
+        (0, 1),
+        (-1, 0),
+        (0, -1),
+        (1, 1),
+        (-1, 1),
+        (-1, -1),
+        (1, -1),
+    ];
+    let (x, y) = sides[placed.len() % sides.len()];
+    let far = now.pad.radius + 128 + 256 * (placed.len() / sides.len()) as i32;
+    Some(Order::Buildings(BuildingOrder::PlaceBuilding {
+        kind: kind.name.clone(),
+        x: now.pad.x + x * far,
+        y: now.pad.y + y * far,
+    }))
+}
+
 fn orders(plan: Plan, now: &Snapshot, rules: &Rules) -> Vec<Order> {
     let mut orders = Vec::new();
+    if plan.powers {
+        orders.extend(generator(now, rules));
+    }
     let can_build =
         now.metal >= now.shield_metal_cost && now.rare_metal >= now.shield_rare_metal_cost;
     if plan.builds && can_build {

@@ -1,7 +1,7 @@
 class_name WallShape
 extends Node3D
 ## One side of the ring around the pad: a plain wall as tall as it is strong. While a side is
-## being chosen, also a plate where a wall can go, and a pointer on the side most slag comes from.
+## being chosen, also a plate where a wall can go, and a mark on the side most slag comes from.
 ## With Looks.models, the finished models say in three steps how strong it is.
 
 const HEIGHT := 3.5
@@ -35,12 +35,11 @@ func _init(side: Dictionary, pad: Dictionary) -> void:
 	_chosen = _box(Vector3(THICK + 1.8, 0.3, LENGTH + 0.6), Palette.LAMP)
 	_plate.position.y = BASE
 	_chosen.position.y = BASE
-	# Two bars that meet, outside the ring and pointing at the pad.
-	for turn: float in [-1.0, 1.0]:
-		var bar := _box(Vector3(3.6, 0.3, 0.9), Palette.LAMP)
-		bar.position = Vector3(4.2, BASE, turn * 1.2)
-		bar.rotation.y = -turn * 0.75
-		_pointer.add_child(bar)
+	# A bar along the outside with three blocks behind it, like slag that heaps up there. Without
+	# an arrow head, because the way of a wave is a row of arrow heads.
+	_mark(Vector3(0.9, 0.3, LENGTH), 3.0)
+	for along: float in [-1.0, 0.0, 1.0]:
+		_mark(Vector3(1.7, 0.9, 1.7), 5.4, along * LENGTH * 0.36)
 	var turned := Node3D.new()
 	# Its own x is the way out from the pad.
 	turned.rotation.y = -Vector2(side.x - pad.x, side.y - pad.y).angle()
@@ -101,3 +100,13 @@ func _box(size: Vector3, colour: Color, lit := false) -> MeshInstance3D:
 	var box := BoxMesh.new()
 	box.size = size
 	return Shapes.shape(box, colour, lit)
+
+
+## A part of the mark for the side that most slag comes from, this far out from the wall.
+func _mark(size: Vector3, out: float, along := 0.0) -> void:
+	var edge := _box(Vector3(size.x + 0.6, 0.1, size.z + 0.6), Palette.ASH_DARK)
+	edge.position = Vector3(out, BASE, along)
+	var part := _box(size, Palette.LAMP)
+	part.position = Vector3(out, BASE + size.y / 2.0, along)
+	_pointer.add_child(edge)
+	_pointer.add_child(part)

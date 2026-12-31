@@ -12,9 +12,9 @@ const GUN: &str = "ground_gun";
 fn rules_with_guns() -> Rules {
     let on = |name: &str| match name {
         "waves" | "guns" | "buildings" => {
-            shipped::content(name).replacen("\"on\": false", "\"on\": true", 1)
+            fall_loop::content(name).replacen("\"on\": false", "\"on\": true", 1)
         }
-        _ => shipped::content(name),
+        _ => fall_loop::content(name),
     };
     let shipped = Rules::from_files(on).unwrap();
     let mut rules = rules_with_waves();

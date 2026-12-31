@@ -25,8 +25,6 @@ var label := MapLabel.new("", HEIGHT + 2.0)
 var height := HEIGHT
 
 var _model := FinishedModel.new()
-## The start of the finished model's path, or empty for a plain block.
-var _model_path := ""
 var _size := Vector2.ZERO
 var _block: MeshInstance3D
 var _base: MeshInstance3D
@@ -47,8 +45,6 @@ func _init(building: Dictionary, planned := false) -> void:
 		add_child(part)
 	if planned:
 		_add_cross()
-	elif Looks.models:
-		_model_path = MODELS.get(building.get("kind", ""), "")
 	move_to(building)
 
 
@@ -87,19 +83,28 @@ func update(building: Dictionary, step: int, steps_per_second: int) -> void:
 		label.text = "" if building.health >= building.max_health else "%d/%d" % [building.health, building.max_health]
 	var material: StandardMaterial3D = (_block.mesh as BoxMesh).material
 	material.albedo_color = Palette.OLD_RUST if building.health == 0 else Palette.HULL
-	if not _model_path.is_empty():
-		material.albedo_color = Palette.HULL_DARK
-		_show_model(building.health == 0, steps_left > 0)
+	if Looks.models:
+		if building.health > 0:
+			material.albedo_color = Palette.HULL_DARK
+		# Until it is finished, the plain block is its foundation.
+		_show_model("" if steps_left > 0 and building.health > 0 else _model_for(building))
 
 
-## What stands on the ground and throws a shadow.
-func solid() -> Node3D:
-	return _block if _model.path.is_empty() else _model
+## What stands on the ground and throws a shadow, by a name that changes with the model.
+func solids() -> Dictionary[String, Node3D]:
+	return {_model.path: _block if _model.path.is_empty() else _model}
 
 
-## Which finished model is drawn. Empty for the plain block.
-func look() -> String:
-	return _model.path
+## The finished model of a building as it is now, or empty for a plain block.
+func _model_for(building: Dictionary) -> String:
+	if building.kind not in MODELS:
+		return ""
+	return MODELS[building.kind] + ("_broken.glb" if building.health == 0 else ".glb")
+
+
+## Marks the one that is chosen.
+func show_ring(on: bool) -> void:
+	ring.visible = on
 
 
 ## Whether a planned building may stand here. A cross over the tiles says that it may not.
@@ -114,9 +119,9 @@ func _stand(tall: float) -> void:
 	_block.position.y = BASE + tall / 2.0
 
 
-## Until it is finished, the plain block is its foundation. A model has a foundation of its own.
-func _show_model(is_broken: bool, is_new: bool) -> void:
-	_model.show_model("" if is_new and not is_broken else _model_path + ("_broken.glb" if is_broken else ".glb"))
+## A finished model has a foundation of its own.
+func _show_model(path: String) -> void:
+	_model.show_model(path)
 	var has_model := not _model.path.is_empty()
 	_base.visible = not has_model
 	_block.visible = not has_model

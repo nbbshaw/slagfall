@@ -138,7 +138,7 @@ func pick(target: Dictionary, crew: int) -> bool:
 			notice_wanted.emit(target.text)
 		return true
 	# At a wall that needs nothing, a crew is sent to the ground beside it, as anywhere else.
-	if side.is_empty() or side.health >= _snapshot.walls.max_health or not _may_raise():
+	if side.is_empty() or WallWords.lasting(side) >= _snapshot.walls.max_health or not _may_raise():
 		return false
 	var traps := WallWords.next_order_traps(side, _snapshot.walls)
 	if traps and _warned != side.side:
@@ -262,7 +262,7 @@ func _ask(at: Vector2i) -> Dictionary:
 	var way := Vector2(at.x - _snapshot.pad.x, at.y - _snapshot.pad.y)
 	var count: int = _snapshot.walls.sides.size()
 	var side := _side(posmod(roundi(way.angle() / (TAU / count)), count))
-	return side.merged({"refused": "nothing_to_repair" if side.health >= _snapshot.walls.max_health else null})
+	return side.merged({"refused": "nothing_to_repair" if WallWords.lasting(side) >= _snapshot.walls.max_health else null})
 
 
 func _is_same(one: Dictionary, other: Dictionary) -> bool:
