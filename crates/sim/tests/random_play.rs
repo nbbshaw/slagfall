@@ -14,12 +14,13 @@ use slagfall_sim::{
     PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder, QuestionRules,
     RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, Rules, ScoutingEvent,
     ScoutingRules, Sim, SiteRules, SiteView, Snapshot, StageEvent, StageOrder, StageRules,
-    TaskKind, TruckEvent, TruckOrder, TruckRules, WeatherEvent, WeatherKind, WeatherRules,
+    TaskKind, TruckEvent, TruckOrder, TruckRules, UpgradeEvent, UpgradeOrder, UpgradeRules,
+    WeatherEvent, WeatherKind, WeatherRules,
 };
 
-const RUNS: u64 = 36;
+const RUNS: u64 = 48;
 /// More runs, with machine sites. They are apart so that they change nothing in the others.
-const RUNS_WITH_SITES: u64 = 8;
+const RUNS_WITH_SITES: u64 = 16;
 
 /// SplitMix64. The simulation keeps its own to itself.
 struct Random(u64);
@@ -117,10 +118,6 @@ impl Random {
         let cut_belt = belts.clone().find(|belt| !belt.cuts.is_empty());
         let cut_belt = cut_belt.map(|belt| belt.id);
         let belts: Vec<u32> = belts.map(|belt| belt.id).collect();
-        let truck = {
-            let placed = now.trucks.iter().flat_map(|all| &all.placed);
-            self.id(placed.map(|truck| truck.id))
-        };
         // A question is open only for a moment, so it is answered more often then.
         let asked = now.questions.as_ref().is_some_and(|all| all.open.is_some());
         let order = match self.between(0, 12) {
@@ -163,6 +160,9 @@ impl Random {
                 })
             }
             _ if now.trucks.is_some() && self.one_in(5) => {
+                // Drawn only here, so that runs without trucks stay as they were.
+                let placed = now.trucks.iter().flat_map(|all| &all.placed);
+                let truck = self.id(placed.map(|truck| truck.id));
                 Order::Trucks(match self.between(0, 6) {
                     0 => TruckOrder::BuildTruck {},
                     1..=3 => TruckOrder::TakeTruck { crew, truck },
@@ -183,6 +183,15 @@ impl Random {
                     }
                     5..=8 => BuildingOrder::RepairBuilding { crew, building },
                     _ => BuildingOrder::RemoveBuilding { building },
+                })
+            }
+            _ if now.upgrades.is_some() && self.one_in(4) => {
+                let parts = &now.upgrades.as_ref().unwrap().parts;
+                let part = self.between(0, parts.len() as i32) as usize;
+                let upgrade = parts.get(part).map_or("horn", |part| &part.upgrade);
+                Order::Upgrades(UpgradeOrder::FitUpgrade {
+                    upgrade: upgrade.to_owned(),
+                    id: if self.one_in(2) { crew } else { shield },
                 })
             }
             _ if now.beacon.is_some() && self.one_in(6) => {
@@ -283,6 +292,14 @@ fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32
             EventKind::CrewRecovered {
                 rare_metal_paid, ..
             } => rare -= rare_metal_paid,
+            EventKind::Upgrades(UpgradeEvent::UpgradeFitted {
+                metal: price,
+                rare_metal,
+                ..
+            }) => {
+                metal -= price;
+                rare -= rare_metal;
+            }
             EventKind::ShieldPlaced { shield, .. }
                 if before.shields.iter().all(|other| other.id != shield) =>
             {
@@ -313,6 +330,8 @@ struct Reached {
     buildings_broken: u32,
     buildings_repaired: u32,
     buildings_removed: u32,
+    first_steps: u32,
+    second_steps: u32,
     brought_home: u32,
     put_down: u32,
     cheaper_treatments: u32,
@@ -385,6 +404,13 @@ fn easier(mut rules: Rules) -> Rules {
         steepest: 192,
         kinds: vec![kind("shed", 1, 1, 5, 0), kind("hall", 3, 2, 10, 2)],
     });
+    let text = content("upgrades").replacen("\"on\": false,", "", 1);
+    let mut upgrades: UpgradeRules = serde_json::from_str(&text).unwrap();
+    for part in &mut upgrades.parts {
+        part.metal /= 5;
+        part.rare_metal /= 5;
+    }
+    rules.upgrades = Some(upgrades);
     rules.fetching = Some(FetchingRules {
         fetched_treatment_cost: 20,
         carry_speed_percent: 50,
@@ -545,6 +571,7 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
         );
     }
     check_buildings(before, after, events, seed);
+    check_upgrades(before, after, events, seed);
     check_sites(before, after, events, seed);
     let prices = after.crews.iter().map(|crew| crew.treatment_cost);
     let prices = prices.map(|price| price.unwrap_or(after.treatment_cost));
@@ -710,6 +737,42 @@ fn check_buildings(before: &Snapshot, after: &Snapshot, events: &[Event], seed: 
         let stands = after.placed.iter().any(|other| other.id == was.id);
         assert!(stands || told(was.id), "seed {seed}: gone: {was:?}");
     }
+}
+
+/// What is fitted changes only with an event, and only one step at a time.
+fn check_upgrades(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64) {
+    let (Some(before), Some(after)) = (&before.upgrades, &after.upgrades) else {
+        assert_eq!(before.upgrades, after.upgrades, "seed {seed}");
+        return;
+    };
+    let mut expected = before.fitted.clone();
+    for event in events {
+        if let EventKind::Upgrades(UpgradeEvent::UpgradeFitted {
+            upgrade, on, id, ..
+        }) = &event.kind
+        {
+            let part = after.parts.iter().find(|part| part.upgrade == *upgrade);
+            let needs = &part.unwrap().needs;
+            match expected
+                .iter_mut()
+                .find(|one| (one.on, one.id) == (*on, *id))
+            {
+                Some(one) => {
+                    let was = after.parts.iter().find(|part| part.upgrade == one.upgrade);
+                    assert!(
+                        needs.as_ref() == Some(&one.upgrade) || was.unwrap().needs == *needs,
+                        "seed {seed}: {event:?} after {one:?}"
+                    );
+                    one.upgrade.clone_from(upgrade);
+                }
+                None => {
+                    assert_eq!(*needs, None, "seed {seed}: skipped a step: {event:?}");
+                    expected.push(after.fitted.last().unwrap().clone());
+                }
+            }
+        }
+    }
+    assert_eq!(expected, after.fitted, "seed {seed}");
 }
 
 /// Sites are found, lose health and change sides only with an event, and never go away.
@@ -937,6 +1000,10 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 BuildingEvent::BuildingRemoved { .. } => reached.buildings_removed += 1,
                 _ => {}
             },
+            EventKind::Upgrades(UpgradeEvent::UpgradeFitted { rare_metal: 0, .. }) => {
+                reached.first_steps += 1;
+            }
+            EventKind::Upgrades(_) => reached.second_steps += 1,
             EventKind::Fetching(FetchingEvent::CrewBroughtHome { .. }) => reached.brought_home += 1,
             EventKind::Fetching(FetchingEvent::CrewPutDown { .. }) => reached.put_down += 1,
             EventKind::Beacon(ref event) => match event {
@@ -1112,6 +1179,8 @@ fn random_orders_never_break_a_run() {
             && reached.buildings_broken > 0
             && reached.buildings_repaired > 0
             && reached.buildings_removed > 0
+            && reached.first_steps > 0
+            && reached.second_steps > 0
             && reached.brought_home > 0
             && reached.put_down > 0
             && reached.cheaper_treatments > 0

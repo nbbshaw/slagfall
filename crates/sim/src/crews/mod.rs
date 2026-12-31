@@ -280,12 +280,12 @@ impl Sim {
     }
 
     /// How far this crew gets in a second on open ground. A driver is not slowed by whom it
-    /// carries. Who drives changes only while a crew stands still or as it sets off again, so
+    /// carries, and a suit makes no truck faster or slower. Who drives changes only while a crew stands still or as it sets off again, so
     /// this holds for a whole walk.
     pub(crate) fn open_speed(&self, index: usize) -> i64 {
         let crew = &self.crews[index];
         let Some(truck) = self.driver_rules(crew.id) else {
-            return self.walking_speed(crew.task);
+            return self.walking_speed(crew.id, crew.task);
         };
         let speed = i64::from(self.rules.crews.speed_per_second);
         speed * i64::from(truck.open_speed_percent) / 100
@@ -615,8 +615,9 @@ impl Sim {
                 }
                 Err(why) => why,
             };
+            let damage = zone.size * self.crew_damage_per_size(id);
             let crew = &mut self.crews[index];
-            let damage = (zone.size * self.rules.crews.damage_per_size).min(crew.health);
+            let damage = damage.min(crew.health);
             crew.health -= damage;
             let task = crew.task;
             let down = crew.health == 0;

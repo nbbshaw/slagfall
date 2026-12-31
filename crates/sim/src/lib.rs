@@ -41,6 +41,7 @@ mod shields;
 mod sim;
 mod stages;
 mod trucks;
+mod upgrades;
 mod weather;
 
 pub use beacon::{
@@ -80,6 +81,10 @@ pub use shields::{ShieldRules, ShieldStart};
 pub use sim::Sim;
 pub use stages::{ProvingReason, Stage, StageEvent, StageOrder, StageRules, StagesView};
 pub use trucks::{TruckEvent, TruckOrder, TruckRules, TruckView, TrucksView};
+pub use upgrades::{
+    Changes, FittedView, PartView, Upgrade, UpgradeEvent, UpgradeOrder, UpgradeRules,
+    UpgradeTarget, UpgradesView,
+};
 pub use weather::{
     ColdRules, FogRules, RegionWeather, WeatherEffect, WeatherEvent, WeatherKind, WeatherRules,
     WeatherView,

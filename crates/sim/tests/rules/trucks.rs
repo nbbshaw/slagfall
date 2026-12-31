@@ -1,5 +1,6 @@
 //! Trucks, which are off in the shipped rules.
 
+use super::upgrades::{fit, free_upgrades};
 use super::*;
 use crate::roads::{PAD, lay, refused, rich, steps_to_arrive, with_roads};
 use crate::shipped::content;
@@ -200,6 +201,33 @@ fn off_the_road_a_driver_is_half_as_fast_again_as_on_foot() {
     give(&mut sim, move_crew(1, PAD, FAR));
     // On foot this takes 134 steps.
     assert_eq!(steps_to_arrive(&mut sim), 89);
+}
+
+/// A faster suit works again as soon as the crew gets out.
+#[test]
+fn a_suit_changes_how_fast_a_crew_walks_and_not_how_fast_it_drives() {
+    let steps = |suit: bool, drives: bool| {
+        let mut rules = free_upgrades(rules());
+        rules.phases.calm_seconds = vec![600];
+        let mut sim = with_truck(rules);
+        give(&mut sim, Order::ShelterCrew { crew: 1 });
+        run(&mut sim, 200);
+        give(&mut sim, take(1, 1));
+        if suit {
+            for upgrade in ["padded_suit", "runner_frame"] {
+                let events = fit(&mut sim, upgrade, 1);
+                let refused = |event: &EventKind| matches!(event, EventKind::OrderRefused { .. });
+                assert!(!events.iter().any(refused), "{events:?}");
+            }
+        }
+        if !drives {
+            give(&mut sim, leave(1));
+        }
+        give(&mut sim, move_crew(1, PAD, FAR));
+        steps_to_arrive(&mut sim)
+    };
+    assert_eq!(steps(true, true), steps(false, true));
+    assert!(steps(true, false) < steps(false, false));
 }
 
 #[test]

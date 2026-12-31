@@ -32,6 +32,8 @@ var _corners: Array[Vector3] = []
 ## The plain shape or the finished model, by Looks.models. The other is null.
 var _figure: Node3D
 var _model: CrewModel
+## One for each person of the plain shape. Empty with the finished model.
+var _parts: Array[UpgradeParts] = []
 var _path := Shapes.shape(BoxMesh.new(), Palette.HULL_LIGHT)
 var _goal := LandMarking.ring(1.6, 2.4, Palette.HULL_LIGHT)
 ## Takes the place of the path on generated land. Null while the map is flat.
@@ -46,6 +48,11 @@ func _init(crew: Dictionary) -> void:
 		body.add_child(_model)
 	else:
 		_figure = _plain_figure()
+		for person in _figure.get_children():
+			var parts := UpgradeParts.new()
+			parts.scale = Vector3.ONE * PERSON / UpgradeParts.PERSON
+			person.add_child(parts)
+			_parts.append(parts)
 		body.add_child(_figure)
 	number = CrewBadge.new(crew.id, NUMBER_HEIGHT)
 	body.add_child(number)
@@ -112,6 +119,12 @@ func stand_beside(radius: float, id: int) -> void:
 	var aside := Vector3.ZERO if radius == 0.0 else Vector3((id - 2) * 4.0, 0.0, radius + 2.0)
 	if people.position != aside:
 		people.position = aside
+
+
+## Shows an upgrade, or none if it is empty. The finished models have none yet.
+func fit(upgrade: String) -> void:
+	for parts in _parts:
+		parts.fit(upgrade)
 
 
 func draw(part_step: float) -> void:

@@ -21,7 +21,8 @@ use crate::sim::on_map;
 use crate::weather::Weather;
 use crate::{
     Rules, Sim, beacon, buildings, chains, clock, crews, falls, fetching, machines, pad, people,
-    power, questions, roads, salvage, scouting, settled, shields, stages, trucks, weather,
+    power, questions, roads, salvage, scouting, settled, shields, stages, trucks, upgrades,
+    weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -119,6 +120,7 @@ impl Sim {
             buildings,
             machines,
             people,
+            upgrades,
             fetching,
             beacon,
             weather: weather_state,
@@ -189,6 +191,15 @@ impl Sim {
         }
         if let Some(state) = people {
             write(&mut out, "people", people::VERSION, &rules.people, state);
+        }
+        if let Some(state) = upgrades {
+            write(
+                &mut out,
+                "upgrades",
+                upgrades::VERSION,
+                &rules.upgrades,
+                state,
+            );
         }
         if let Some(state) = fetching {
             write(
@@ -265,6 +276,8 @@ impl Sim {
         let (machine_rules, machines) =
             read_if_there(&mut saved, "machines", machines::VERSION)?.unzip();
         let (people_rules, people) = read_if_there(&mut saved, "people", people::VERSION)?.unzip();
+        let (upgrade_rules, upgrades) =
+            read_if_there(&mut saved, "upgrades", upgrades::VERSION)?.unzip();
         let (fetching_rules, fetching) =
             read_if_there(&mut saved, "fetching", fetching::VERSION)?.unzip();
         let (beacon_rules, beacon) = read_if_there(&mut saved, "beacon", beacon::VERSION)?.unzip();
@@ -308,6 +321,7 @@ impl Sim {
                 buildings: building_rules,
                 machines: machine_rules,
                 people: people_rules,
+                upgrades: upgrade_rules,
                 fetching: fetching_rules,
                 beacon: beacon_rules,
                 weather: weather_rules,
@@ -333,6 +347,7 @@ impl Sim {
             buildings,
             machines,
             people,
+            upgrades,
             fetching,
             beacon,
             weather,
@@ -370,6 +385,7 @@ impl Sim {
         self.check_saved_trucks()?;
         self.check_saved_crews()?;
         self.check_saved_people()?;
+        self.check_saved_upgrades()?;
         self.check_saved_fetching()?;
         self.check_saved_beacon()?;
         self.check_saved_stages()?;

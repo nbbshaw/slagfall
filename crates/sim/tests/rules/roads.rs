@@ -1,5 +1,6 @@
 //! Roads, which are off in the shipped rules.
 
+use super::upgrades::{fit, free_upgrades};
 use super::*;
 use crate::shipped::content;
 
@@ -220,6 +221,32 @@ fn a_crew_is_twice_as_fast_on_a_road() {
     // 20 tiles at 1.5 a second. The first three are the pad and the step off it.
     assert_eq!(steps_to_arrive(&mut on_foot), 134);
     assert_eq!(steps_to_arrive(&mut by_road), 77);
+}
+
+/// The frame is 1.5 times as fast everywhere, and a frame fitted on the way counts from there.
+#[test]
+fn a_suit_is_faster_on_a_road_too() {
+    let far = PAD + 20 * 256;
+    let steps = |parts_before: bool| {
+        let mut sim = rich(free_upgrades(rules()));
+        give(&mut sim, lay(PAD, PAD, far, PAD));
+        let fit_both = |sim: &mut Sim| {
+            for part in ["padded_suit", "runner_frame"] {
+                fit(sim, part, 1);
+            }
+        };
+        if parts_before {
+            fit_both(&mut sim);
+        }
+        give(&mut sim, move_crew(1, far, PAD));
+        if !parts_before {
+            fit_both(&mut sim);
+        }
+        steps_to_arrive(&mut sim)
+    };
+    let (before, on_the_way) = (steps(true), steps(false));
+    assert!((51..=53).contains(&before), "{before}");
+    assert!(on_the_way.abs_diff(before) <= 1, "{on_the_way}");
 }
 
 /// The road is a little out of the way, so it is used only for a long walk.

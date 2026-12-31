@@ -24,6 +24,7 @@ use crate::scouting::Scouting;
 use crate::shields::{Shield, starting_shields};
 use crate::stages::{StageOrder, Stages};
 use crate::trucks::Trucks;
+use crate::upgrades::Upgrades;
 use crate::weather::Weather;
 use crate::{
     BeaconOrder, Command, DamageView, Event, EventKind, MAP_SIZE, Order, Outcome, RefusedReason,
@@ -64,6 +65,8 @@ pub struct Sim {
     pub(crate) machines: Option<Machines>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) people: Option<Vec<Person>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) upgrades: Option<Upgrades>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) fetching: Option<Fetching>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -106,6 +109,7 @@ impl Sim {
             scouting: None,
             stages: Stages::new(&rules),
             buildings: Buildings::new(&rules),
+            upgrades: Upgrades::new(&rules),
             machines: None,
             beacon: Beacon::new(&rules),
             chains: Chains::new(&rules),
@@ -201,6 +205,7 @@ impl Sim {
             }
             Order::Stages(StageOrder::CallProvingFall) => self.call_proving_fall(),
             Order::Buildings(ref order) => self.order_building(order),
+            Order::Upgrades(ref order) => self.order_upgrade(order),
             Order::Fetching(ref order) => self.order_fetching(order),
             Order::Machines(ref order) => self.order_machines(order),
             Order::Beacon(BeaconOrder::PlaceBeacon { x, y }) => self.place_beacon(x, y),
@@ -303,6 +308,7 @@ impl Sim {
             buildings: self.buildings_view(),
             sites: self.site_views(),
             people: self.people_view(),
+            upgrades: self.upgrades_view(),
             beacon: self.beacon_view(),
             weather: self.weather_view(),
             chains: self.chains_view(),

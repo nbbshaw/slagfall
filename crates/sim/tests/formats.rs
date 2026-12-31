@@ -11,8 +11,8 @@ use slagfall_sim::Sim;
 const FORMATS: &str = include_str!("../FORMATS.md");
 
 /// How many types of event there are.
-const EVENT_TYPES: usize = 76;
-const COMMAND_TYPES: usize = 27;
+const EVENT_TYPES: usize = 77;
+const COMMAND_TYPES: usize = 28;
 
 #[test]
 fn the_guide_shows_the_real_messages() {
@@ -27,6 +27,7 @@ fn the_guide_shows_the_real_messages() {
         &guide.site,
         &guide.chains,
         &guide.person,
+        &guide.upgrades,
         &guide.beacon,
         &guide.questions,
         &guide.power,

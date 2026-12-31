@@ -102,6 +102,8 @@ func send(sent: Dictionary) -> Array:
 		crew.target_y = sent.y
 		crew.task = "move"
 		return [{"type": "crew_ordered", "step": steps, "crew": sent.crew, "task": "move", "x": sent.x, "y": sent.y}]
+	if sent.type == "set_shelter_alone":
+		return [{"type": "shelter_alone_set", "step": steps, "on": sent.on}]
 	return []
 
 

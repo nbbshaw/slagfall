@@ -33,6 +33,10 @@ var _leave: LeaveScreen
 var _awaiting: Array[String] = []
 
 
+## Whether crews take shelter by themselves in this run. Null while that is not known.
+var _shelter_alone: Variant = null
+
+
 func _ready() -> void:
 	_camera.bounds = Rect2(Vector2.ZERO, _ground.size_in_metres())
 	_camera.look_at_ground(_ground.position)
@@ -135,6 +139,15 @@ func cover(on: bool) -> void:
 	# The settings may have changed the colours or the movement.
 	if not on and _sim.is_running():
 		_show_snapshot()
+		_tell_settings()
+
+
+## Tells the simulation what the player chose, if that is news to this run.
+func _tell_settings() -> void:
+	var alone := CrewSection.shelter_alone()
+	if alone != _shelter_alone and not _run_over:
+		_shelter_alone = alone
+		_sim.tell({"type": "set_shelter_alone", "on": alone})
 
 
 ## Offers to go on with the saved run, or says why that is not possible.
@@ -226,6 +239,9 @@ func _on_started(run_seed: int) -> void:
 		var now := _sim.snapshot()
 		_report.continue_run(now.fall, now.phase)
 		_hud.setup.show_seed(run_seed)
+	# A run starts with this on. A saved one may have either.
+	_shelter_alone = null if _sim.was_continued else true
+	_tell_settings()
 	_hud.notice.show_notice(tr("screen.start.give_order" if _sim.waits_for_order else "screen.save.continued"))
 
 
