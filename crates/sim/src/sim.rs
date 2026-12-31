@@ -24,6 +24,7 @@ use crate::scouting::Scouting;
 use crate::shields::{Shield, starting_shields};
 use crate::stages::{StageOrder, Stages};
 use crate::upgrades::Upgrades;
+use crate::walls::Walls;
 use crate::weather::Weather;
 use crate::{
     BeaconOrder, Command, DamageView, Event, EventKind, MAP_SIZE, Order, Outcome, RefusedReason,
@@ -70,6 +71,8 @@ pub struct Sim {
     pub(crate) fetching: Option<Fetching>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) beacon: Option<Beacon>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) walls: Option<Walls>,
     #[serde(skip_serializing_if = "Weather::is_empty")]
     pub(crate) weather: Weather,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -118,9 +121,11 @@ impl Sim {
             weather: Weather::default(),
             events: Vec::new(),
             region,
+            walls: Walls::new(&rules),
             rules,
         };
         sim.start_scouting();
+        sim.tell_side();
         sim.start_machines();
         Ok(sim)
     }
@@ -206,6 +211,7 @@ impl Sim {
             Order::Machines(ref order) => self.order_machines(order),
             Order::Beacon(BeaconOrder::PlaceBeacon { x, y }) => self.place_beacon(x, y),
             Order::Chains(ref order) => self.order_chain(order),
+            Order::Walls(ref order) => self.wall_order(order),
             Order::Questions(ref order) => self.answer_question(order),
             Order::Roads(order) => self.order_road(order),
         }
@@ -305,6 +311,7 @@ impl Sim {
             people: self.people_view(),
             upgrades: self.upgrades_view(),
             beacon: self.beacon_view(),
+            walls: self.walls_view(),
             weather: self.weather_view(),
             chains: self.chains_view(),
             questions: self.questions_view(),

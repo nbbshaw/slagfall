@@ -1,6 +1,7 @@
 use super::scouting::hiding_rules;
 use super::*;
 use crate::shipped::content;
+use slagfall_sim::WallRules;
 
 /// The middle of the pad, which stands on tile 32, 32 of flat land.
 const PAD: i32 = 32 * 256 + 128;
@@ -429,6 +430,66 @@ fn a_shield_over_the_cut_saves_the_belt() {
     let belts = chains(&sim).belts;
     assert!(belts[0].cuts.is_empty());
     assert_eq!(belts[1].cuts.len(), 1, "it is not under the shield");
+}
+
+/// The slag lands outside the ring, and the whole line lies inside.
+#[test]
+fn a_wall_that_holds_keeps_belts_whole() {
+    let cuts = |walled: bool| {
+        let mut rules = rules_that_cut();
+        rules.falls.near_pad_percent = 0;
+        let text = content("walls").replace("\"on\": false,", "");
+        let mut numbers: WallRules = serde_json::from_str(&text).unwrap();
+        (numbers.health, numbers.health_per_metal) = (10_000, 10_000);
+        numbers.distance = 2600;
+        rules.walls = Some(numbers);
+        let mut sim = whole_line(rules);
+        for side in (0..8).filter(|_| walled) {
+            for _ in 0..2 {
+                let raise = WallOrder::RaiseWall { crew: 2, side };
+                give(&mut sim, Order::Walls(raise));
+                run(&mut sim, 25);
+            }
+        }
+        run_to(&mut sim, SALVAGE_AT);
+        let belts = chains(&sim).belts;
+        belts.iter().map(|belt| belt.cuts.len()).sum::<usize>()
+    };
+    assert_eq!((cuts(false), cuts(true)), (2, 0));
+}
+
+/// The ring is so wide that the slag lands inside it.
+#[test]
+fn a_trapped_blast_cuts_belts_no_further_away() {
+    let cuts = |reach: i32, trapped_sizes: u32| {
+        let mut rules = rules_that_cut();
+        rules.chains.as_mut().unwrap().belts.cut_radius_per_size = reach;
+        let text = content("walls").replace("\"on\": false,", "");
+        let mut numbers: WallRules = serde_json::from_str(&text).unwrap();
+        numbers.health_per_metal = 60;
+        numbers.distance = MAP_SIZE / 4;
+        numbers.trapped_sizes = trapped_sizes;
+        rules.walls = Some(numbers);
+        let mut sim = whole_line(rules);
+        for side in [0, 0, 4, 4] {
+            give(
+                &mut sim,
+                Order::Walls(WallOrder::RaiseWall { crew: 2, side }),
+            );
+            run(&mut sim, 25);
+        }
+        let events = run_to(&mut sim, SALVAGE_AT);
+        let trapped = events
+            .iter()
+            .any(|event| matches!(event.kind, EventKind::Walls(WallEvent::BlastTrapped { .. })));
+        assert_eq!(trapped, trapped_sizes > 0);
+        let belts = chains(&sim).belts;
+        belts.iter().map(|belt| belt.cuts.len()).sum::<usize>()
+    };
+    let reaches = [100, 200, 400, 800, 1600, 3200];
+    let plain = reaches.map(|reach| cuts(reach, 0));
+    assert_eq!(reaches.map(|reach| cuts(reach, 9)), plain);
+    assert!(plain[0] == 0 && plain[5] > 0, "{plain:?}");
 }
 
 #[test]
