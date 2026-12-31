@@ -1,5 +1,5 @@
 use super::*;
-use crate::shipped::content;
+use crate::fall_loop::content;
 use slagfall_sim::{
     BeaconEvent, BeaconOrder, BeaconRules, FallKind, FallNews, FallRules, ShapeEvent,
 };

@@ -12,7 +12,7 @@ fn loss() -> Option<LossRules> {
 }
 
 fn shipped_walls() -> WallRules {
-    let text = crate::shipped::content("walls").replacen("\"on\": false,", "", 1);
+    let text = crate::fall_loop::content("walls").replacen("\"on\": false,", "", 1);
     serde_json::from_str(&text).unwrap()
 }
 

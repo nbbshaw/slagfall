@@ -38,6 +38,26 @@ func test_light() -> void:
 	_check(light._places.keys().any(func(thing: String) -> bool: return thing.begins_with("crew 1 padded_suit ")), "so does a crew with an upgrade")
 	_check(not light._places.keys().any(func(thing: String) -> bool: return thing.trim_prefix("crew 1 ").is_valid_int()), "and its old shadow is gone")
 
+	# Both between two frames, so the shield has its old name and new meshes.
+	for health: int in [50, 0, 50]:
+		sim.state.shields[0].health = health
+		_sim.advanced.emit(sim.steps)
+		if health > 0:
+			await view.get_tree().process_frame
+			view.draw(0.0)
+	_check(_all_meshes_are_there(region_light), "a shield that breaks and is repaired at once keeps its shadow")
+	view._shields[1].stand.rotate_y(0.5)
+	light._changed = false
+	view.draw(0.0)
+	_check(light._changed, "and the shadow still follows it")
+
+	Palette.colour_blind_friendly = true
+	_sim.advanced.emit(sim.steps)
+	await view.get_tree().process_frame
+	view.draw(0.0)
+	_check(_all_meshes_are_there(region_light), "so do shields that are made again in other colours")
+	Palette.colour_blind_friendly = false
+
 	sim.state.piles.clear()
 	var gone: Dictionary = sim.state.crews.pop_back()
 	_sim.advanced.emit(sim.steps)
@@ -51,3 +71,7 @@ func test_light() -> void:
 	Looks.land = false
 	_sim.start(1)
 	_check(view._light == null, "and the plain map has none")
+
+
+func _all_meshes_are_there(light: RegionLight) -> bool:
+	return light._parts.values().all(func(meshes: Array) -> bool: return RegionLight._are_there(meshes))

@@ -28,6 +28,7 @@ walls.lean.north_east,,Most slag is forecast to the north-east.,A hint about the
 walls.none,,{side}: no wall. A full one stops size {full}.,"{side} is the name of a side, such as South-east. {full} is the largest slag that a full wall can stop."
 walls.stands,,"{side}: {health} of {max_health} health, stops size {size}, or {full} when full.","{side} is the name of a side. {size} is the largest slag that the wall can stop, or 0."
 walls.full,,"{side}: {health} of {max_health} health, stops size {size}.",{side} is the name of a side. {size} is the largest slag that the wall can stop.
+walls.will_crumble,,{health} of that crumbles before the next fall.,Follows how much health a wall has. A crew can make up for it.
 walls.from_store,,{metal} metal,"On a button under Raise, and in a list: what raising the wall costs."
 walls.from_slag,,Uses slag here,"In place of the price: the crew builds from slag that lies there, so it costs nothing."
 walls.would_trap,,"Above {health}, slag landing inside hits {extra} sizes harder.",A warning. Two strong walls that face each other make slag that lands between them worse.

@@ -38,7 +38,7 @@ fn bad_content_is_named_in_the_error() {
             "speed_per_second",
         ),
         ("crews", "_cost\": 30", "_cost\": 10001", "treatment_cost"),
-        ("shields", "_cost\": 60", "_cost\": 0", "metal_cost"),
+        ("shields", "_cost\": 90", "_cost\": 0", "metal_cost"),
         (
             "shields",
             "blast_damage_per_size\": 15",
@@ -208,7 +208,7 @@ fn a_content_file_can_switch_its_feature_off() {
             _ => content(name),
         })
     };
-    assert_eq!(with("true").unwrap(), shipped_rules());
+    assert_eq!(with("true").unwrap(), fall_loop_rules());
     // The game cannot do without a pad, so leaving it out is an error.
     let error = with("false").unwrap_err();
     assert!(

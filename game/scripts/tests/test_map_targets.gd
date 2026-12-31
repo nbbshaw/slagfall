@@ -79,6 +79,10 @@ func test_danger() -> void:
 	sim.state.zones.append(_zone(2, 7000, 9500, 1))
 	sim.state.damage_per_size = {"shield_by_blast": 15}
 	_check("may lose about 60 health" in _words(sim, "crew", 1), "what the largest slag near it costs the shield")
+	sim.state["upgrades"] = {"parts": [{"upgrade": "tuned_dome", "damage_per_size": 24, "blast_damage_per_size": 12}],
+			"fitted": [{"on": "shield", "id": 1, "upgrade": "tuned_dome"}]}
+	_check("may lose about 48 health" in _words(sim, "crew", 1), "and less with a better dome")
+	sim.state.erase("upgrades")
 	sim.state.shields[0].health = 60
 	_check("has only 60 health left" in _words(sim, "crew", 1), "a shield that is too weak")
 	sim.state.shields[0].ready_at_step = 50

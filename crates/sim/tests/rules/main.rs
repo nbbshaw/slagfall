@@ -1,5 +1,7 @@
 //! What the rules promise, one file for each feature. What several files use is here.
 
+#[path = "../fall_loop/mod.rs"]
+mod fall_loop;
 #[path = "../shipped/mod.rs"]
 mod shipped;
 
@@ -15,6 +17,7 @@ mod crews;
 mod falls;
 mod fetching;
 mod guns;
+mod lengths;
 mod loss;
 mod machines;
 mod pad;
@@ -35,7 +38,8 @@ mod waves;
 mod ways;
 mod weather;
 
-use shipped::{content, shipped_rules};
+use fall_loop::{content, fall_loop_rules};
+use shipped::shipped_rules;
 use slagfall_planet::{Ground, Planet, PlanetSize, Region, RegionId, RegionKind, RegionPos};
 use slagfall_sim::{
     BuildingEvent, BuildingKind, BuildingOrder, BuildingRules, CalmPercent, CalmView, ChainEvent,
@@ -61,7 +65,7 @@ const SALVAGE_AT: u32 = 2250;
 /// steps and harm, and those numbers of the game change often. The tests in `play.rs` and
 /// `random_play.rs` use the shipped ones.
 fn rules() -> Rules {
-    let mut rules = shipped_rules();
+    let mut rules = fall_loop_rules();
     rules.phases = PhaseRules {
         calm_seconds: vec![150],
         calm_percent: CalmPercent {

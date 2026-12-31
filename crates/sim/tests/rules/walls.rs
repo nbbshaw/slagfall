@@ -7,8 +7,8 @@ use super::*;
 
 fn walled() -> Rules {
     let mut rules = Rules::from_files(|name| match name {
-        "walls" => shipped::content(name).replace("\"on\": false", "\"on\": true"),
-        _ => shipped::content(name),
+        "walls" => fall_loop::content(name).replace("\"on\": false", "\"on\": true"),
+        _ => fall_loop::content(name),
     })
     .unwrap();
     let own = super::rules();
@@ -690,7 +690,7 @@ fn everything_behind_a_wall_gets_only_what_is_left() {
             rules.shields.start.clear();
         }
         if is_short {
-            let text = shipped::content("power").replace("\"on\": false,", "");
+            let text = fall_loop::content("power").replace("\"on\": false,", "");
             let mut power: PowerRules = serde_json::from_str(&text).unwrap();
             (power.outpost_powers, power.short_damage_percent) = (0, 200);
             rules.power = Some(power);
@@ -931,7 +931,7 @@ fn a_trapped_hit_costs_a_shield_with_a_part_less() {
 #[test]
 fn a_trapped_blast_hurts_enemies_at_its_larger_size() {
     let mut rules = walled();
-    let content = shipped::content("waves").replacen("\"on\": false,", "", 1);
+    let content = fall_loop::content("waves").replacen("\"on\": false,", "", 1);
     rules.waves = Some(serde_json::from_str(&content).unwrap());
     let waves = rules.waves.as_mut().unwrap();
     (waves.first_fall, waves.through_a_fall_every) = (2, 1);

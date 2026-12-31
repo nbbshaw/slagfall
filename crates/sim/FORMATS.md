@@ -18,7 +18,7 @@ The examples are JSON. In Godot, the bridge (`crates/bridge/`) turns each messag
 
 ## How the loop works
 
-The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`, `pad`, `shields`, `crews`, `salvage`, `scouting`, `stages`, `buildings`, `machines`, `people`, `fetching`, `upgrades`, `beacon`, `walls`, `weather`, `chains`, `questions`, `power`, `roads`, `trucks`, `carry`, `settled`, `loss`, `shapes`, `charges`, `blueprints`, `waves` and `guns`.
+The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`, `pad`, `shields`, `crews`, `salvage`, `scouting`, `stages`, `buildings`, `machines`, `people`, `fetching`, `upgrades`, `beacon`, `walls`, `weather`, `chains`, `questions`, `power`, `roads`, `trucks`, `carry`, `settled`, `loss`, `shapes`, `charges`, `blueprints`, `waves`, `guns` and `lengths`.
 
 - **Shields** protect whatever is inside their radius. Slag that comes down on a working shield damages it and burns up, leaving no metal. If the hit is as much as the shield has left, it breaks and the slag lands at full size. Where several cover the place, the one that would have the most health left after the hit takes it, or the oldest of those that are equal. A broken shield protects nothing until a crew repairs it. A shield that was built or moved protects nothing until it is set up.
 - **Slag that lands** hurts every exposed crew within its blast, and the pad if the blast reaches it, unless a working shield covers them. A shield that keeps a blast from something loses `blast_damage_per_size` from `shields.json` for each size, once for each piece of slag. Leave that number out and it loses nothing. It then saves everything else it covers from that piece before another shield has to pay. If that is all it has left, it breaks and lets the blast through, unless another shield covers the same place.
@@ -383,6 +383,7 @@ A read-only picture for drawing. It never holds what the player should not know,
 
 - `seed` is a signed 64-bit number, the same one Godot passed in. It is text because some JSON readers round large numbers. The simulation and Planet use the same 64 bits as an unsigned number.
 - `fall` out of `last_fall` is how far the run has come. With region stages, `last_fall` gets smaller once the proving fall is called or `prove_by` is known. `outcome` is `null` until the run ends.
+- `length` is there only when maps have lengths of their own. See "The length of a run".
 - `shield_metal_cost` and `shield_rare_metal_cost` are the price of the next shield.
 - `calm` says how long this calm is and why, so that the screen can explain it. It is `null` in the other phases. `usual_seconds` is the length that `calm_seconds` in `phases.json` gives for this fall, and gets shorter as the run goes on. `land_percent` is how the kind of land changes it, where 100 is no change. `hard_fall_seconds` is added when the last fall hit the pad, broke a shield or put a crew down (fog and enemies that did so do not count), and is 0 otherwise. `seconds` is the length after all of that. It may be longer than they make it, because no calm but the first is shorter than `shortest_calm_seconds`.
 - `treatment_cost` is the price of `treat_crew`, unless the crew has its own `treatment_cost`. A crew's `can_be_treated` says when that order is allowed, if there is enough rare metal.
@@ -479,14 +480,14 @@ For a preview under the player's finger, `memorial_spot(x, y)` in the simulation
 The snapshot has `upgrades` only while they are on. This example is from a recording with prices of its own.
 
 ```json
-{"crew_speed_per_second":384,"parts":[{"upgrade":"tuned_dome","on":"shield","needs":null,"metal":0,"rare_metal":0,"radius":1177,"damage_per_size":24},{"upgrade":"wide_dome","on":"shield","needs":"tuned_dome","metal":2,"rare_metal":1,"radius":1536,"damage_per_size":30},{"upgrade":"braced_dome","on":"shield","needs":"tuned_dome","metal":2,"rare_metal":1,"radius":1024,"damage_per_size":15},{"upgrade":"padded_suit","on":"crew","needs":null,"metal":0,"rare_metal":0,"speed_per_second":422,"hot_gather_percent":100,"damage_per_size":40},{"upgrade":"runner_frame","on":"crew","needs":"padded_suit","metal":1,"rare_metal":1,"speed_per_second":576,"hot_gather_percent":100,"damage_per_size":50},{"upgrade":"plated_suit","on":"crew","needs":"padded_suit","metal":1,"rare_metal":1,"speed_per_second":345,"hot_gather_percent":100,"damage_per_size":30}],"fitted":[{"on":"shield","id":1,"upgrade":"tuned_dome"},{"on":"crew","id":2,"upgrade":"padded_suit"}]}
+{"crew_speed_per_second":384,"parts":[{"upgrade":"tuned_dome","on":"shield","needs":null,"metal":0,"rare_metal":0,"radius":1177,"damage_per_size":24,"blast_damage_per_size":12},{"upgrade":"wide_dome","on":"shield","needs":"tuned_dome","metal":2,"rare_metal":1,"radius":1536,"damage_per_size":30,"blast_damage_per_size":15},{"upgrade":"braced_dome","on":"shield","needs":"tuned_dome","metal":2,"rare_metal":1,"radius":1024,"damage_per_size":15,"blast_damage_per_size":7},{"upgrade":"padded_suit","on":"crew","needs":null,"metal":0,"rare_metal":0,"speed_per_second":422,"hot_gather_percent":100,"damage_per_size":40},{"upgrade":"runner_frame","on":"crew","needs":"padded_suit","metal":1,"rare_metal":1,"speed_per_second":576,"hot_gather_percent":100,"damage_per_size":50},{"upgrade":"plated_suit","on":"crew","needs":"padded_suit","metal":1,"rare_metal":1,"speed_per_second":345,"hot_gather_percent":100,"damage_per_size":30}],"fitted":[{"on":"shield","id":1,"upgrade":"tuned_dome"},{"on":"crew","id":2,"upgrade":"padded_suit"}]}
 ```
 
 - `parts` holds everything that can be fitted, in the order to show it. `on` is what it is for. `needs` is the part that must be fitted first, or `null` for a first step. The parts that need the same one are the choice.
 - `speed_per_second` is there for a crew and `radius` for a shield. With `damage_per_size`, they are the numbers a crew or shield has with that part, not what is added. `hot_gather_percent` is there for a crew too: how fast it gathers while the pile's `heat` is above 0, where 100 is as usual. A crew that gathers 1 a second gathers 1 and 2 in turn at 150.
 - `crew_speed_per_second` is the speed of a crew with no part.
 - `fitted` holds the newest part of each crew and shield that has one. Use it to choose the model. Crews and shields count their ids apart, so look at `on` too.
-- A shield's own `radius` in the snapshot already includes its part. `damage_per_size` at the top of the snapshot is for a crew or shield with no part. A part for a shield counts only for slag that lands on it: `shield_by_blast` is the same with any part.
+- A shield's own `radius` in the snapshot already includes its part. `damage_per_size` at the top of the snapshot is for a crew or shield with no part. A part for a shield counts for blasts too: its `blast_damage_per_size` takes the place of `shield_by_blast`.
 
 ### Power
 
@@ -645,6 +646,14 @@ Once carrying has started, each crew in the snapshot has a `load`:
 - `most` is what the crew can carry of both kinds together, with the truck it drives.
 - `leave_by_step` is the last step to set off and be on the pad in time with this load: before the fall in a warning, and before the run ends in the last salvage. It comes closer as the load grows, and may have passed. It is `null` in other phases, where being late costs nothing.
 - `metal_gathered` says what went into the load, and `load_delivered` what went into the stores.
+
+## The length of a run
+
+This is a trial, and `game/data/lengths.json` has it switched off. When it is on, each map is `short`, `normal` or `hard`, which decides how many falls its run has. The seed picks one, and each comes about as often. `extra_zones` and `extra_slag` of each kind of map take the place of those in `falls.json`, and say how fast its falls grow.
+
+To show it before the start, `run_length(seed)` on `SlagfallSim` gives a `Dictionary` such as `{"kind":"short","falls":5}`. It needs no run, and is empty while the trial is off, when every run has the `count` in `falls.json`. The snapshot holds the same as `length`, which never changes during a run.
+
+With region stages, `falls` includes the proving fall. The player may call that earlier, so `last_fall` can get smaller than `falls`. If they never do, it is the map's last fall, and `falls_to_call` and `last_fall` in `stages.json` do not count. On a map that would end too soon for the audit and one more fall, the audit is offered earlier. With 5 falls it covers falls 3 and 4.
 
 ## Saved runs
 

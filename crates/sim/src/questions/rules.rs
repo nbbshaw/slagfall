@@ -26,6 +26,11 @@ impl AuditRules {
     pub(crate) fn last_fall(&self) -> u32 {
         self.fall + self.falls - 1
     }
+
+    /// Moves it forward in a run that would end too soon, so that a fall is left for the prize.
+    pub(crate) fn fit_into(&mut self, falls: u32) {
+        self.fall = self.fall.min(falls.saturating_sub(self.falls));
+    }
 }
 
 impl QuestionRules {

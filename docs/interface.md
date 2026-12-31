@@ -13,6 +13,7 @@ The game shows one screen at a time. `game/scenes/main.tscn` only switches betwe
 | Placing and moving the slag beacon | `game/scenes/beacon/`, `game/scripts/beacon/` |
 | Laying, mending and taking up belts, deposits, and how drills and workshops get on. New goods need their name in `game/text/chains.csv`, as `chains.goods.<goods>` | `game/scenes/chains/`, `game/scripts/chains/` |
 | Raising slag walls around the pad | `game/scenes/walls/`, `game/scripts/walls/` |
+| Setting up and moving the ground gun, on the screens for buildings | `game/scripts/guns/`, `game/text/guns.csv` |
 | Fitting upgrades to a crew or a shield. A new part needs its name in `game/text/upgrades.csv`, as `upgrades.part.<upgrade>` | `game/scenes/upgrades/`, `game/scripts/upgrades/` |
 | What everything that is put on the map shares: the preview, the second tap, the row of words | `game/scripts/placing/` |
 | Hints for new players | `game/scenes/hints/`, `game/scripts/hints/` |

@@ -75,6 +75,11 @@ func update(building: Dictionary, step: int, steps_per_second: int) -> void:
 	material.albedo_color = Palette.OLD_RUST if building.health == 0 else Palette.HULL
 
 
+## Marks the one that is chosen.
+func show_ring(on: bool) -> void:
+	ring.visible = on
+
+
 ## Whether a planned building may stand here. A cross over the tiles says that it may not.
 func show_allowed(allowed: bool) -> void:
 	_block.visible = allowed

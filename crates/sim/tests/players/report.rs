@@ -7,7 +7,7 @@ use slagfall_planet::{Region, RegionPos};
 use slagfall_sim::Rules;
 
 use super::{Calm, Causes, Fight, Move, Plan, Run, Shelter, play};
-use crate::shipped::{content, shipped_rules};
+use crate::shipped::{shipped_content, shipped_rules};
 
 const PLAYERS: [(Plan, &str); 13] = [
     (Plan::ABSENT, "Does nothing"),
@@ -50,7 +50,7 @@ const FETCHING: &str = "Fetching a crew";
 /// Each choice, how often a run made it if that is counted, and how to give it up.
 type Choice = (&'static str, Option<fn(&Run) -> u32>, fn(&mut Plan));
 const UPGRADING: &str = "Upgrading crews and shields";
-const CHOICES: [Choice; 10] = [
+const CHOICES: [Choice; 11] = [
     ("Paying to treat a crew", Some(|run| run.treated), |plan| {
         plan.treats = false
     }),
@@ -59,6 +59,9 @@ const CHOICES: [Choice; 10] = [
     }),
     ("Moving a shield", Some(|run| run.moved), |plan| {
         plan.moves = Move::Never
+    }),
+    (POWERING, Some(|run| run.generators), |plan| {
+        plan.powers = false
     }),
     (UPGRADING, Some(|run| run.upgraded), |plan| {
         plan.upgrades = &[]
@@ -73,6 +76,8 @@ const CHOICES: [Choice; 10] = [
     (TO_THE_LAST, None, |plan| plan.fights = Fight::LeaveOne),
 ];
 
+const POWERING: &str = "Building generators";
+
 /// There is nothing to judge about this one while weather is switched off.
 const IN_WEATHER: &str = "Coming in from bad weather";
 
@@ -84,6 +89,7 @@ const TO_THE_LAST: &str = "Wrecking the last enemy of a wave";
 /// A choice that the rules switch off says nothing about the players.
 fn offers(rules: &Rules, choice: &str) -> bool {
     match choice {
+        POWERING => rules.power.is_some(),
         UPGRADING => rules.upgrades.is_some(),
         FETCHING => rules.fetching.is_some(),
         IN_WEATHER => rules.weather.is_some(),
@@ -169,7 +175,7 @@ impl Setup {
                     let path = format!("{folder}/{name}.json");
                     std::fs::read_to_string(&path).map_err(|why| format!("{path}: {why}"))?
                 }
-                None => content(name),
+                None => shipped_content(name),
             };
             let file = serde_json::from_str(&text).map_err(|why| format!("{name}.json: {why}"))?;
             files.insert(name.to_owned(), file);
@@ -310,7 +316,7 @@ fn index_of(plan: Plan) -> usize {
 /// The whole report, as Markdown.
 pub fn report(setup: &Setup) -> String {
     let shipped = shipped_rules();
-    let falls = |rules: &Rules| rules.falls.count;
+    let falls = Rules::most_falls;
     let most_falls = falls(&shipped).max(setup.changed.as_ref().map_or(0, falls));
     let mut sets = vec![Played::new(setup, &shipped)];
     sets.extend(setup.changed.iter().map(|rules| Played::new(setup, rules)));

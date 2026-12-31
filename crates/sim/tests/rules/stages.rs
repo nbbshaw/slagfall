@@ -46,8 +46,8 @@ fn without_stages_there_is_nothing_to_call() {
 
 #[test]
 fn seeing_enough_ground_ends_the_scouting() {
-    let mut rules = shipped_rules();
-    rules.scouting = serde_json::from_str(&crate::shipped::content("scouting").replacen(
+    let mut rules = fall_loop_rules();
+    rules.scouting = serde_json::from_str(&crate::fall_loop::content("scouting").replacen(
         "\"on\": false,",
         "",
         1,
