@@ -4,10 +4,12 @@ extends Node3D
 
 ## One line for each. Those further up win when two things are equally close to a tap.
 const ALL: Array[Script] = [
+	preload("res://scripts/people/people_feature.gd"),
 	preload("res://scripts/buildings/buildings_feature.gd"),
 	preload("res://scripts/weather/weather_feature.gd"),
 	preload("res://scripts/scouting/scouting_feature.gd"),
 	preload("res://scripts/beacon/beacon_feature.gd"),
+	preload("res://scripts/waves/waves_feature.gd"),
 ]
 
 var _snapshot := {}
@@ -75,6 +77,14 @@ func named_zones() -> Array:
 	var found := []
 	for feature in used():
 		found.append_array(feature.zones_it_names())
+	return found
+
+
+## The notes for each crew that has any. If two features have one, the first counts.
+func crew_notes() -> Dictionary[int, String]:
+	var found: Dictionary[int, String] = {}
+	for feature in used():
+		found.merge(feature.crew_notes())
 	return found
 
 

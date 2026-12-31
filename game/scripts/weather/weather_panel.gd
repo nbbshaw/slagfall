@@ -2,7 +2,11 @@ class_name WeatherPanel
 extends PanelContainer
 ## Says which weather is here or comes with the next fall, and what it does.
 
-const ICON := preload("res://art/icons/acid_fog.svg")
+## By kind.
+const ICONS: Dictionary[String, Texture2D] = {
+	"acid_fog": preload("res://art/icons/acid_fog.svg"),
+	"cold_snap": preload("res://art/icons/cold_snap.svg"),
+}
 const ICON_SIZE := 28.0
 const WIDTH := 240.0
 
@@ -15,7 +19,6 @@ func _init() -> void:
 	name = "WeatherPanel"
 	size_flags_vertical = 0
 	var row := HBoxContainer.new()
-	_icon.texture = ICON
 	_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_icon.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
@@ -54,6 +57,7 @@ func show_weather(weather: Dictionary) -> void:
 	visible = not weather.is_empty()
 	if visible:
 		var is_here: bool = weather.is_here
+		_icon.texture = ICONS[weather.kind]
 		_title.text = _say(weather, "here" if is_here else "forecast")
 		# Shorter once it is here, because then the map itself shows which places are safe.
 		_text.text = _say(weather, "harm" if is_here else "effect")
@@ -65,5 +69,5 @@ func words(weather: Dictionary) -> String:
 
 
 func _say(weather: Dictionary, what: String) -> String:
-	return tr("weather.%s.%s" % [weather.kind, what]).format(
-			{"fall": weather.fall, "damage": weather.crew_damage_per_second})
+	# The numbers of each kind have their own names in the snapshot, and its words use them.
+	return tr("weather.%s.%s" % [weather.kind, what]).format(weather)

@@ -186,11 +186,14 @@ impl Sim {
         })
     }
 
-    /// Those that work with goods come last, so that they can be off without the others.
+    /// Those of features that can be off without the others come last.
     fn building_kinds(&self) -> impl Iterator<Item = &BuildingKind> {
         let plain = self.rules.buildings.iter().flat_map(|all| &all.kinds);
         let works = self.rules.chains.iter().flat_map(|all| &all.kinds);
-        plain.chain(works.map(|kind| &kind.building))
+        let generators = self.rules.power.iter().flat_map(|all| &all.generators);
+        plain
+            .chain(works.map(|kind| &kind.building))
+            .chain(generators.map(|kind| &kind.building))
     }
 
     fn building_kind(&self, index: usize) -> &BuildingKind {
@@ -239,9 +242,7 @@ impl Sim {
         if self.is_taken(tiles) {
             return Err(RefusedReason::TileTaken);
         }
-        if !self.can_carry(tiles) {
-            return Err(RefusedReason::BadGround);
-        }
+        self.check_ground(tiles)?;
         if self.salvage.metal < kind.price.metal {
             return Err(RefusedReason::NotEnoughMetal);
         }
@@ -300,8 +301,8 @@ impl Sim {
         self.pad.at.within(inside, tiles.nearest(self.pad.at))
     }
 
-    /// Whether the land is solid and level enough. The tiles must be on the map.
-    fn can_carry(&self, tiles: Tiles) -> bool {
+    /// Whether the land is solid and level enough, or else why not. The tiles must be on the map.
+    fn check_ground(&self, tiles: Tiles) -> Result<(), RefusedReason> {
         let steepest = self.rules.buildings.as_ref().map_or(0, |all| all.steepest);
         let (mut lowest, mut highest) = (i32::MAX, i32::MIN);
         for y in tiles.y..tiles.y + tiles.depth {
@@ -315,11 +316,14 @@ impl Sim {
                         lowest = lowest.min(tile.height.into());
                         highest = highest.max(tile.height.into());
                     }
-                    _ => return false,
+                    _ => return Err(RefusedReason::MoltenSlag),
                 }
             }
         }
-        highest - lowest <= steepest
+        if highest - lowest > steepest {
+            return Err(RefusedReason::TooSteep);
+        }
+        Ok(())
     }
 
     fn place_building(&mut self, name: &str, x: i32, y: i32) -> Result<(), RefusedReason> {
@@ -499,6 +503,7 @@ impl Sim {
             KindView {
                 makes,
                 on_deposit,
+                powers: self.powered_by_kind(&kind.name),
                 kind: kind.name.clone(),
                 width: kind.width,
                 depth: kind.depth,
@@ -558,7 +563,7 @@ impl Sim {
                 "a building",
             )?;
             ensure(
-                tiles.on_map() && !self.is_on_pad(tiles) && self.can_carry(tiles),
+                tiles.on_map() && !self.is_on_pad(tiles) && self.check_ground(tiles).is_ok(),
                 "where a building stands",
             )?;
             ensure(

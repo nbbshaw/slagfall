@@ -27,7 +27,7 @@ def dish(m: Model, lit: bool) -> None:
     """The beacon's wide bowl, open to the sky, standing on the origin."""
     # Up the outside, over the rim and down the inside.
     rows = [(0, 0), (0.6, 0), (1.35, 0.42), (2.0, 0.92), (2.06, 1.0), (2.06, 1.2), (1.98, 1.28), (1.62, 1.28), (1.55, 1.2), (1.25, 0.82), (0.85, 0.5), (0, 0.4)]
-    colours = ["HULL_DARK", "HULL_DARK", "HULL_DARK", "RUST", "RUST", "RUST", "HULL", "HULL", "ASH_DARK", "ASH_DARK", "ASH_DARK"]
+    colours = ["HULL_DARK", "HULL_DARK", "HULL_DARK", "PAINT", "PAINT", "PAINT", "HULL", "HULL", "ASH_DARK", "ASH_DARK", "ASH_DARK"]
     m.lathe(rows, (0, 0, 0), colours, sides=8)
     for step in range(8):
         # Ribs hold the bowl from outside, and a lighter rib runs down the inside to the lamp.
@@ -52,7 +52,7 @@ def leg(m: Model, turn: float, top: float) -> None:
     share = top / 2.2
     m.tube([spot(1.75, 0.98 * share), spot(2.15, 0.62 * share)], 0.39, "HULL_DARK", sides=4, caps=True, bevel=0.06)
     foot = spot(2.7, 0)
-    m.lathe([(0.7, -0.3), (0.72, 0.16), (0.5, 0.42), (0, 0.42)], foot, "RUST", sides=6)
+    m.lathe([(0.7, -0.3), (0.72, 0.16), (0.5, 0.42), (0, 0.42)], foot, "PAINT", sides=6)
     m.bolts(3, 0.36, 0.4, 0.09, at=foot[:2], colour="HULL_DARK", start=turn + 45)
 
 
@@ -82,7 +82,92 @@ def beacon_broken() -> Model:
     leg(m, 90, 1.7)
     leg(m, 210, 0.6)
     m.tube([(1.2, -1.5, 0.2), (3.0, -1.0, 0.25)], 0.3, "HULL", sides=4, caps=True)
-    m.rubble([(2.0, 0.6, 1.0), (-1.4, -2.0, 0.7), (0.6, 2.0, 0.6)], "RUST")
+    m.rubble([(2.0, 0.6, 1.0), (-1.4, -2.0, 0.7), (0.6, 2.0, 0.6)], "PAINT")
+    return m
+
+
+# The ground gun. A crew sets it up and can pack it up again. Its top is a model of its own, so that the game can turn it.
+
+TOP = 1.25  # How high the top turns.
+
+
+def gun_feet(m: Model, turns: tuple[int, ...] = (45, 135, 225, 315)) -> None:
+    """Four flat feet in a cross, or those that are left, and the ring that the top turns on."""
+    for turn in turns:
+        c, d = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+        m.tube([(0.4 * c, 0.4 * d, 0.8), (1.7 * c, 1.7 * d, 0.42), (2.5 * c, 2.5 * d, 0.2)], 0.24, "HULL", sides=4, caps=True, bevel=0.05)
+        m.box((1.15, 1.15, 0.3 + 1), (2.5 * c, 2.5 * d, -1), "HULL_DARK", narrow=(0.8, 0.8), turn=turn, bevel=0.07)
+        m.drum(0.16, 0.25, (2.5 * c, 2.5 * d, 0.28), "PAINT", sides=6)
+    m.drum(0.95, 0.75, (0, 0, 0.3), "HULL_DARK", sides=10, upper=0.8, bevel=0.06)
+    m.drum(1.05, 0.2, (0, 0, TOP - 0.2), "HULL", sides=10, bevel=0.05)
+
+
+def barrels(m: Model, long: float = 3.6) -> None:
+    """Two level barrels side by side, pointing to the front, with a thick muzzle on each."""
+    for x in (-0.36, 0.36):
+        m.drum(0.2, long, (x, -0.6 - long / 2, 0.75), "HULL_DARK", sides=8, axis="y")
+        m.drum(0.32, 0.6, (x, -0.6 - long, 0.75), "HULL", sides=8, axis="y")
+    m.box((1.25, 0.35, 0.6), (0, -1.9, 0.45), "HULL", bevel=0.06)
+
+
+def shield_plate(m: Model) -> None:
+    """The wide armour that the crew stands behind. It leans back and has a gap for the barrels."""
+    for side in (-1, 1):
+        m.slab([(-1.15, -0.05), (-0.85, -0.05), (-0.25, 1.75), (-0.5, 1.75)], 1.0, (side * 1.2, 0, 0), "PAINT", bevel=0.06)
+        m.slab([(-1.22, 0.2), (-1.0, 0.2), (-0.42, 1.82), (-0.62, 1.82)], 0.2, (side * 1.68, 0, 0), "HULL", bevel=0)
+    m.slab([(-0.72, 1.15), (-0.45, 1.15), (-0.25, 1.75), (-0.5, 1.75)], 1.5, (0, 0, 0), "HULL", bevel=0.05)
+
+
+def ground_gun_top() -> Model:
+    """The part that turns: it stands on the origin, and the game lifts it to the top of `ground_gun_base`."""
+    m = Model("ground_gun_top", "defences", 1000)
+    m.drum(0.9, 0.25, (0, 0, 0), "HULL_DARK", sides=10, bevel=0.05)
+    m.box((1.5, 1.9, 0.95), (0, 0.05, 0.2), "HULL", narrow=(0.85, 0.9), bevel=0.1)
+    barrels(m)
+    shield_plate(m)
+    m.drum(0.5, 0.75, (1.12, 0.45, 0.6), "HULL_DARK", sides=8, axis="x", bevel=0.05)
+    m.box((0.5, 0.5, 0.35), (-0.35, 0.3, 1.15), "HULL", bevel=0.05)
+    m.box((0.36, 0.08, 0.2), (-0.35, 0.03, 1.22), "LAMP")
+    for x in (-0.45, 0.45):
+        m.tube([(x, 0.95, 0.7), (x, 1.5, 0.95)], 0.09, "HULL_DARK", sides=4, caps=True)
+    return m
+
+
+def ground_gun_base() -> Model:
+    """The part that stands still."""
+    m = Model("ground_gun_base", "defences", 1000)
+    gun_feet(m)
+    return m
+
+
+def ground_gun_packed() -> Model:
+    """Folded up for the way: feet and barrels lie on a low sledge that a crew pulls. Its signature is long and flat."""
+    m = Model("ground_gun_packed", "defences", 1000)
+    for side in (-1, 1):
+        m.slab([(-2.5, 0.35), (-2.1, 0.02), (2.0, 0.02), (2.0, 0.24), (-2.0, 0.24), (-2.4, 0.5)], 0.24, (side * 0.75, 0, 0), "HULL", bevel=0.04)
+        m.box((0.75, 1.2, 0.2), (side * 0.5, 1.0, 0.95), "PAINT", bevel=0.05)
+        m.drum(0.2, 3.0, (side * 0.36, -0.9, 0.62), "HULL_DARK", sides=8, axis="y")
+        m.drum(0.32, 0.5, (side * 0.36, -2.4, 0.62), "HULL", sides=8, axis="y")
+        m.tube([(side * 0.95, -1.4, 0.5), (side * 0.95, 1.6, 0.5)], 0.18, "HULL", sides=4, caps=True)
+    m.box((1.9, 3.4, 0.16), (0, 0, 0.22), "HULL_DARK", bevel=0.04)
+    m.box((1.4, 1.4, 0.65), (0, 1.0, 0.36), "HULL", bevel=0.08)
+    m.box((1.7, 0.2, 0.62), (0, -0.7, 0.36), "ASH_DARK")
+    m.tube([(-0.75, -2.4, 0.35), (0, -3.5, 0.75), (0.75, -2.4, 0.35)], 0.07, "ASH_DARK", sides=4)
+    return m
+
+
+def ground_gun_broken() -> Model:
+    """Knocked over: the top lies on its side beside the feet, with one barrel gone."""
+    m = Model("ground_gun_broken", "defences", 1000)
+    m.box((1.5, 1.9, 0.95), (0, 0.05, 0.2), "HULL", narrow=(0.85, 0.9), bevel=0.1)
+    shield_plate(m)
+    barrels(m, 1.6)
+    m.break_off((0, -2.0, 0), (0.3, -1, 0.2))
+    tilt(m, set(), (1.5, -1.3, 0.7), -60, 28)
+    gun_feet(m, (135, 225))
+    m.tube([(-0.6, -3.0, 0.25), (-3.0, -1.9, 0.3)], 0.2, "HULL_DARK", sides=6, caps=True)
+    m.tube([(1.0, 2.3, 0.2), (2.7, 1.4, 0.25)], 0.24, "HULL", sides=4, caps=True)
+    m.rubble([(1.9, -1.9, 0.8), (-1.2, 1.9, 0.7)], "HULL", z=0)
     return m
 
 
@@ -143,7 +228,7 @@ def slag_wall(low: dict[int, float] | None = None, high: dict[int, float] | None
               frames: tuple[float, ...] = FRAMES) -> Model:
     """Above 20 health, when two that face each other trap a blast.
 
-    Its signature is a tall, dark bank of rough blocks under pale steel hoops, with a rust red ridge.
+    Its signature is a tall, dark bank of rough blocks under pale steel hoops, with a painted ridge.
     """
     m = Model("slag_wall", "defences", 400)
     course(m, [-1, -0.52, 0.06, 0.5, 1], -FOOTING, 1.3, THICK, 1, worn=low)
@@ -151,17 +236,17 @@ def slag_wall(low: dict[int, float] | None = None, high: dict[int, float] | None
     for x in frames:
         frame(m, x)
     if frames == FRAMES:
-        m.box((7.2, 1.0, 0.5), (0, 0, 2.75), "RUST", bevel=0)
+        m.box((7.2, 1.0, 0.5), (0, 0, 2.75), "PAINT", bevel=0)
     else:
         for x in frames:
-            m.box((2.2, 1.0, 0.5), (x, 0, 2.75), "RUST")
+            m.box((2.2, 1.0, 0.5), (x, 0, 2.75), "PAINT")
     return m
 
 
 def slag_wall_cracked() -> Model:
     """Worn, but still above 20 health: a deep notch in the middle, and its blocks lie in front.
 
-    Both ends keep their hoop and red ridge, so that it is never taken for a low wall.
+    Both ends keep their hoop and ridge, so that it is never taken for a low wall.
     """
     m = slag_wall(low={1: 0.5, 2: 0.4}, high={1: 0, 2: 0, 3: 0}, frames=(FRAMES[0], FRAMES[2]))
     m.name = "slag_wall_cracked"
@@ -182,8 +267,8 @@ def slag_wall_broken() -> Model:
 def charge() -> Model:
     """A powder charge, carried by one crew. Its signature is a single upright shell with a pointed nose."""
     m = Model("charge", "goods", 60, sharp=True)
-    m.lathe([(0.19, 0), (0.19, 0.36), (0.16, 0.45), (0, 0.72)], (0, 0, 0), ["HULL", "HULL_DARK", "RUST"], sides=8)
+    m.lathe([(0.19, 0), (0.19, 0.36), (0.16, 0.45), (0, 0.72)], (0, 0, 0), ["HULL", "HULL_DARK", "PAINT"], sides=8)
     return m
 
 
-MODELS = [beacon, beacon_broken, slag_wall_low, slag_wall, slag_wall_cracked, slag_wall_broken, charge]
+MODELS = [beacon, beacon_broken, ground_gun_base, ground_gun_top, ground_gun_packed, ground_gun_broken, slag_wall_low, slag_wall, slag_wall_cracked, slag_wall_broken, charge]

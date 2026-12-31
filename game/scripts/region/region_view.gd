@@ -105,6 +105,11 @@ func _standing_numbers() -> Array:
 			func(crew: CrewShape) -> MapLabel: return crew.number)
 
 
+func show_crew_notes(notes: Dictionary[int, String]) -> void:
+	for id: int in _crews:
+		_crews[id].number.note = notes.get(id, "")
+
+
 ## Draws shadows and glow into this run's land. Comes after `clear`.
 func light(ground: Ground, sun: DirectionalLight3D) -> void:
 	_light = RegionLight.new(ground, sun)

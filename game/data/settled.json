@@ -1,0 +1,7 @@
+{
+  "on": false,
+  "metal_a_fall": 10,
+  "mending_waits_seconds": 30,
+  "seconds_between_belts": 20,
+  "goods_sent_a_fall": 10
+}
