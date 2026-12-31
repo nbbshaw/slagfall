@@ -46,7 +46,7 @@ const PHASES: Array[String] = ["calm", "warning", "fall", "salvage"]
 ## The same sound does not start twice within this many milliseconds, which would only be louder.
 const SHORTEST_GAP := 50
 ## Longer gaps for what each enemy of a wave does by itself. Forty of them would rattle.
-const LONGER_GAPS: Dictionary[String, int] = {"enemy_hit_pad": 250, "enemy_hit_crew": 250, "enemy_reached_pad": 2000}
+const LONGER_GAPS: Dictionary[String, int] = {"enemy_hit_pad": 250, "enemy_hit_crew": 250, "wall_struck": 250, "enemy_reached_pad": 2000}
 const VOICES := 20
 ## Players for sounds with no place on the map.
 const FLAT_VOICES := 4
@@ -185,6 +185,8 @@ static func sound_for(event: Dictionary) -> String:
 			return "building_broken" if event.crew == null else "building_removed"
 		"enemy_hit_crew":
 			return "enemy_hit_crew" if event.health > 0 else "crew_down"
+		"wall_struck":
+			return "wall_struck" if event.health > 0 else "wall_fell"
 		"shield_took_blast":
 			return "shield_saved" if event.health > 0 else "shield_failed"
 		"metal_gathered":
