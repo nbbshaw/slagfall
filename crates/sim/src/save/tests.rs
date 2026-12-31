@@ -1,7 +1,7 @@
 use serde_json::Value;
 use slagfall_planet::Region;
 
-use super::{Land, LoadError, with_header};
+use super::{FORMAT, Land, LoadError};
 use crate::buildings::Tiles;
 use crate::crews::Task;
 use crate::paths::centre_of;
@@ -11,10 +11,40 @@ use crate::stages::{StageOrder, StageRules};
 use crate::{
     BeaconOrder, BuildingOrder, ChainOrder, Command, FetchingOrder, LossOrder, MAP_SIZE,
     MachineOrder, Order, Phase, Question, QuestionOrder, RECORDINGS, Replay, RoadOrder, Rules, Sim,
-    TaskKind,
+    TaskKind, UpgradeOrder, WallOrder,
 };
 
 const BUILD: &str = "test";
+
+fn with_header(body: &str, build: &str) -> String {
+    super::with_header(FORMAT, body, build)
+}
+
+/// The version of each file of rules is the one that the save of a run gives its section.
+#[test]
+fn every_file_of_rules_has_the_version_of_its_section() {
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../game/data");
+    let rules = Rules::from_files(|name| {
+        let text = std::fs::read_to_string(format!("{folder}/{name}.json")).unwrap();
+        let mut file: Value = serde_json::from_str(&text).unwrap();
+        if let Some(on) = file.get_mut("on") {
+            *on = true.into();
+        }
+        if name == "crews" {
+            // Roads need it.
+            file["walk_around"] = true.into();
+        }
+        file.to_string()
+    });
+    let sim = Sim::new(1, rules.unwrap(), Region::flat()).unwrap();
+    let save = body(&sim);
+    for name in Rules::FILES {
+        // The one feature that is not called like its file.
+        let section = if name == "phases" { "clock" } else { name };
+        let version = &save[section]["version"];
+        assert_eq!(*version, Value::from(super::version_of(name)), "{name}");
+    }
+}
 
 fn load(text: &str) -> Result<Sim, LoadError> {
     Sim::load(text).map(|(sim, land)| {
@@ -169,6 +199,37 @@ fn a_clock_that_cannot_be_is_refused() {
     }
     assert!(!refused(&body(&sim)));
     assert!(refused(&hard(&sim)), "a calm that began before the run");
+}
+
+#[test]
+fn a_part_belongs_to_one_crew_or_shield_that_exists() {
+    let mut saved = None;
+    for replay in recordings() {
+        replay
+            .watch(|sim, _| {
+                let fitted = sim.snapshot().upgrades.map_or(0, |all| all.fitted.len());
+                if saved.is_none() && fitted == 2 {
+                    saved = Some(body(sim));
+                }
+            })
+            .unwrap();
+    }
+    let saved = saved.expect("a recording fits two parts");
+    let with = |edit: fn(&mut Value)| {
+        let mut save = saved.clone();
+        edit(&mut save["upgrades"]["state"]["fitted"]);
+        load(&with_header(&save.to_string(), BUILD))
+    };
+    assert!(with(|_| {}).is_ok());
+    let edits: [fn(&mut Value); 3] = [
+        |fitted| fitted[0]["id"] = 99.into(),
+        |fitted| fitted[1]["id"] = 99.into(),
+        |fitted| fitted[1] = fitted[0].clone(),
+    ];
+    for edit in edits {
+        let why = with(edit).err();
+        assert!(matches!(why, Some(LoadError::Damaged(_))), "{why:?}");
+    }
 }
 
 #[test]
@@ -356,6 +417,27 @@ fn a_beacon_that_misremembers_what_it_called_is_refused() {
             .unwrap();
     }
     assert!(falling > 0);
+}
+
+#[test]
+fn walls_that_cannot_be_are_refused() {
+    let replay = recordings().find(|r| r.rules.walls.is_some()).unwrap();
+    let most = replay.rules.walls.as_ref().unwrap().health;
+    let sim = Sim::new(1, replay.rules, Region::flat()).unwrap();
+    let accepts = |change: &dyn Fn(&mut Value)| {
+        let mut save = body(&sim);
+        change(&mut save["walls"]["state"]);
+        match load(&with_header(&save.to_string(), BUILD)) {
+            Ok(_) => true,
+            Err(LoadError::Damaged(_)) => false,
+            Err(why) => panic!("{why}"),
+        }
+    };
+    assert!(accepts(&|walls| walls["health"][7] = most.into()));
+    assert!(!accepts(&|walls| walls["health"][7] = (most + 1).into()));
+    assert!(accepts(&|walls| walls["leans_to"] = 7.into()));
+    assert!(!accepts(&|walls| walls["leans_to"] = 8.into()));
+    assert!(!accepts(&|walls| *walls = Value::Null));
 }
 
 /// The run of `chains.json` when a drill, a workshop and the belt between them stand.
@@ -669,7 +751,7 @@ fn a_question_that_does_not_fit_the_moment_is_refused() {
 }
 
 #[test]
-fn a_save_with_impossible_cracked_slag_is_refused() {
+fn a_save_with_impossible_cracked_or_dusted_slag_is_refused() {
     let recording = |wanted: &str| {
         let (_, text) = RECORDINGS.iter().find(|(name, _)| *name == wanted).unwrap();
         Replay::from_json(text).unwrap()
@@ -696,6 +778,21 @@ fn a_save_with_impossible_cracked_slag_is_refused() {
     assert!(!accepts(&save, &[1]), "pile 1 is no slag");
     assert!(!accepts(&save, &[1_000]), "there is no such pile");
 
+    let mut seen = None;
+    let watched = recording("dust_storm.json").watch(|sim, _| {
+        if let Some(&pile) = sim.weather.dusted_piles().first() {
+            seen.get_or_insert_with(|| (body(sim), pile));
+        }
+    });
+    watched.unwrap();
+    let (mut save, pile) = seen.unwrap();
+    assert!(
+        accepts(&save, &[]) && !accepts(&save, &[pile]),
+        "dust is no cold"
+    );
+    save["weather"]["state"]["dusted"] = [1].into();
+    assert!(!accepts(&save, &[]), "pile 1 is no slag");
+
     // In a run that only has fog, no slag can have cracked.
     let mut last = None;
     let watched = recording("weather.json").watch(|sim, _| {
@@ -706,6 +803,27 @@ fn a_save_with_impossible_cracked_slag_is_refused() {
     watched.unwrap();
     let (save, slag) = last.unwrap();
     assert!(accepts(&save, &[]) && !accepts(&save, &[slag]));
+}
+
+#[test]
+fn a_save_that_tells_a_size_in_a_dust_storm_is_refused() {
+    let (_, text) = RECORDINGS
+        .iter()
+        .find(|(name, _)| *name == "dust_storm.json")
+        .unwrap();
+    let mut seen = None;
+    let watched = Replay::from_json(text).unwrap().watch(|sim, _| {
+        if sim.hides_sizes(sim.clock.fall) && !sim.zones.is_empty() {
+            seen.get_or_insert_with(|| body(sim));
+        }
+    });
+    watched.unwrap();
+    let mut save = seen.unwrap();
+    let mut accepts = |size: u32| {
+        save["falls"]["state"][0]["likely_size"] = size.into();
+        load(&with_header(&save.to_string(), BUILD)).is_ok()
+    };
+    assert!(accepts(3) && !accepts(2) && !accepts(1));
 }
 
 #[test]
@@ -882,7 +1000,7 @@ fn body(sim: &Sim) -> Value {
     serde_json::from_str(text.split_once('\n').unwrap().1).unwrap()
 }
 
-fn change_a_number(save: &mut Value, random: &mut Random) {
+pub(crate) fn change_a_number(save: &mut Value, random: &mut Random) {
     let mut numbers = Vec::new();
     find_numbers(save, &mut numbers);
     let pick = random.below(numbers.len() as u32) as usize;
@@ -921,6 +1039,15 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
         let question = Question::Audit;
         let answer = "stake".to_owned();
         let building = 1 + random.below(5);
+        let upgrade = [
+            "tuned_dome",
+            "wide_dome",
+            "braced_dome",
+            "padded_suit",
+            "runner_frame",
+            "plated_suit",
+        ][random.below(6) as usize]
+            .to_owned();
         let site = 1 + random.below(12);
         let kinds = [
             "shed",
@@ -938,7 +1065,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             bend_x: None,
             bend_y: None,
         };
-        let order = match random.below(26) {
+        let order = match random.below(29) {
             0 => Order::MoveCrew { crew, x, y },
             1 => Order::ShelterCrew { crew },
             2 => Order::TreatCrew { crew },
@@ -978,12 +1105,17 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             15 => Order::Beacon(BeaconOrder::PlaceBeacon { x, y }),
             19 => Order::Machines(MachineOrder::BreakSite { crew, site }),
             20 => Order::Machines(MachineOrder::TurnSite { crew, site }),
-            21 => Order::Stages(StageOrder::CallProvingFall),
-            22 => Order::Loss(LossOrder::BuildMemorial {
+            21 | 22 => Order::Upgrades(UpgradeOrder::FitUpgrade { upgrade, id: crew }),
+            23 => Order::Stages(StageOrder::CallProvingFall),
+            24 => Order::Walls(WallOrder::RaiseWall {
+                crew,
+                side: random.below(9),
+            }),
+            25 => Order::Loss(LossOrder::BuildMemorial {
                 crew,
                 memorial: 1 + random.below(2),
             }),
-            23 => Order::Loss(LossOrder::PlaceMemorial {
+            26 => Order::Loss(LossOrder::PlaceMemorial {
                 memorial: 1 + random.below(2),
                 x,
                 y,
@@ -1063,6 +1195,107 @@ fn a_save_with_impossible_machine_sites_is_refused() {
         (
             "found on unseen ground",
             site(unknown, "found", true.into()),
+        ),
+    ] {
+        assert!(matches!(load(&save), Err(LoadError::Damaged(_))), "{what}");
+    }
+}
+
+/// Each change makes a good save say something about waves that no run can.
+#[test]
+fn a_save_with_an_impossible_wave_is_refused() {
+    let (_, text) = RECORDINGS
+        .iter()
+        .find(|(name, _)| *name == "waves.json")
+        .unwrap();
+    let (mut before, mut here) = (None, None);
+    Replay::from_json(text)
+        .unwrap()
+        .watch(|sim, _| {
+            let view = sim.snapshot().waves.unwrap();
+            if view.here.is_none() && view.enemies.is_empty() {
+                before.get_or_insert_with(|| body(sim));
+            }
+            let still = view.here.as_ref().is_some_and(|wave| wave.to_come > 0);
+            if still && view.enemies.len() == 2 {
+                here.get_or_insert_with(|| body(sim));
+            }
+        })
+        .unwrap();
+    let before = before.expect("no wave at first");
+    let here = here.expect("a wave is on its way in the recording");
+    let load = |save: &Value| load(&with_header(&save.to_string(), BUILD));
+    assert!(load(&before).is_ok() && load(&here).is_ok());
+
+    let change = |good: &Value, path: &str, value: Value| {
+        let mut save = good.clone();
+        *save["waves"]["state"].pointer_mut(path).unwrap() = value;
+        save
+    };
+    let state = &here["waves"]["state"];
+    let number = |path: &str| state.pointer(path).unwrap().as_u64().unwrap();
+    let step = here["clock"]["state"]["step"].as_u64().unwrap();
+    let health = here["waves"]["rules"]["marcher"]["health"]
+        .as_u64()
+        .unwrap();
+    for (what, save) in [
+        ("sent before any", change(&before, "/last_id", 1.into())),
+        (
+            "too many sent",
+            change(&before, "/last_id", u32::MAX.into()),
+        ),
+        (
+            "enemies without a wave",
+            change(&here, "/here", Value::Null),
+        ),
+        (
+            "one more sent than came",
+            change(&here, "/last_id", (number("/last_id") + 1).into()),
+        ),
+        (
+            "a fall to come",
+            change(&here, "/here/fall", (number("/here/fall") + 1).into()),
+        ),
+        (
+            "a last stand",
+            change(&here, "/here/last_stand", true.into()),
+        ),
+        (
+            "too many to come",
+            change(&here, "/here/to_come", 1000.into()),
+        ),
+        (
+            "one that came late",
+            change(&here, "/here/next_on_step", step.into()),
+        ),
+        (
+            "one that never comes",
+            change(&here, "/here/next_on_step", (step + 100_000).into()),
+        ),
+        (
+            "more wrecks than enemies",
+            change(&here, "/here/wrecked_by_slag", 1000.into()),
+        ),
+        ("no health", change(&here, "/enemies/0/health", 0.into())),
+        (
+            "too much health",
+            change(&here, "/enemies/0/health", (health + 1).into()),
+        ),
+        (
+            "beyond the pad",
+            change(&here, "/enemies/0/walked", u32::MAX.into()),
+        ),
+        (
+            "the same id twice",
+            change(&here, "/enemies/0/id", state["enemies"][1]["id"].clone()),
+        ),
+        (
+            "held up for ever",
+            change(&here, "/held_steps", u32::MAX.into()),
+        ),
+        (
+            "waited too long",
+            change(&here, "/waited_steps", 1_000_000.into()),
         ),
     ] {
         assert!(matches!(load(&save), Err(LoadError::Damaged(_))), "{what}");

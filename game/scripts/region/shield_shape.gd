@@ -17,10 +17,41 @@ var label := MapLabel.new("", 12.0)
 var stand: MeshInstance3D
 
 var _dome: MeshInstance3D
+var _edge: MeshInstance3D
+var _parts := UpgradeParts.new()
 
 
 func _init(shield: Dictionary) -> void:
-	radius = shield.radius / Ground.UNITS_PER_METRE
+	_cover(shield.radius / Ground.UNITS_PER_METRE)
+	var post := CylinderMesh.new()
+	post.top_radius = 0.8
+	post.bottom_radius = POST
+	post.height = 4.0
+	stand = Shapes.shape(post, Palette.HULL, true)
+	stand.position.y = post.height / 2.0
+	add_child(stand)
+	add_child(_parts)
+	ring.position.y = HEIGHT
+	add_child(ring)
+	# Each a line higher, so that two shields side by side can both be read.
+	label.home.y = 70.0 * ((shield.id - 1) % 3)
+	add_child(label)
+
+
+## Shows an upgrade, or none if it is empty.
+func fit(upgrade: String) -> void:
+	_parts.fit(upgrade)
+
+
+## Draws the dome and its edge. An upgrade can change how far they reach.
+func _cover(new_radius: float) -> void:
+	if _dome != null and new_radius == radius:
+		return
+	radius = new_radius
+	for old: Node in [_dome, _edge]:
+		if old != null:
+			remove_child(old)
+			old.queue_free()
 	var half := SphereMesh.new()
 	half.radius = radius
 	half.height = radius
@@ -31,25 +62,14 @@ func _init(shield: Dictionary) -> void:
 		half.height = radius * 2.0
 	_dome = Shapes.shape(half, Color(Palette.shown(Palette.SHIELD), 0.22))
 	add_child(_dome)
-	var edge := LandMarking.ring(radius - 0.4, radius, Palette.shown(Palette.SHIELD))
-	edge.position.y = HEIGHT
-	add_child(edge)
-	var post := CylinderMesh.new()
-	post.top_radius = 0.8
-	post.bottom_radius = POST
-	post.height = 4.0
-	stand = Shapes.shape(post, Palette.HULL, true)
-	stand.position.y = post.height / 2.0
-	add_child(stand)
-	ring.position.y = HEIGHT
-	add_child(ring)
-	# Each a line higher, so that two shields side by side can both be read.
-	label.home.y = 70.0 * ((shield.id - 1) % 3)
-	add_child(label)
+	_edge = LandMarking.ring(radius - 0.4, radius, Palette.shown(Palette.SHIELD))
+	_edge.position.y = HEIGHT
+	add_child(_edge)
 
 
 func update(shield: Dictionary, step: int, steps_per_second: int) -> void:
 	position = Ground.to_world(shield.x, shield.y)
+	_cover(shield.radius / Ground.UNITS_PER_METRE)
 	var steps_to_ready: int = shield.ready_at_step - step
 	_dome.visible = shield.health > 0 and steps_to_ready <= 0
 	if shield.health == 0:

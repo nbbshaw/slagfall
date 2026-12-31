@@ -180,9 +180,10 @@ impl Sim {
         let (id, size) = (zone.id, zone.size);
 
         // A shield that would be left with nothing breaks and lets the slag through.
-        let mut toll = Toll::default();
-        if let Some(index) = self.shield_over(zone.lands_at) {
-            let damage = self.strained(size * self.rules.shields.damage_per_size);
+        let mut toll = Toll::of(size);
+        let hits_as_size = self.size_with_echo(zone);
+        if let Some(index) = self.shield_to_hit(zone.lands_at, hits_as_size) {
+            let damage = self.shield_hit_damage(self.shields[index].id, hits_as_size);
             let shield = &mut self.shields[index];
             let (number, at) = (shield.id, shield.at);
             if shield.health > damage {
@@ -212,7 +213,13 @@ impl Sim {
             });
         }
 
-        let shown = self.is_shown(zone);
+        // A trapped blast is larger, but what the piece itself hits is not.
+        let blast = &Zone {
+            size: hits_as_size,
+            ..zone.clone()
+        };
+        // An enemy that is hit shows the player where the slag came down.
+        let shown = self.is_shown(zone) || self.hits_an_enemy(blast);
         if shown {
             self.watch_landing(zone.lands_at);
         }
@@ -237,12 +244,13 @@ impl Sim {
             EventKind::Scouting(ScoutingEvent::SlagLandedUnseen { zone: id })
         });
         self.cut_roads(zone);
-        self.hurt_crews(zone, &mut toll);
+        self.hurt_crews(blast, &mut toll);
+        self.hurt_enemies(blast);
         // Before the pad, because losing it ends the run.
         self.damage_sites(zone);
-        self.damage_buildings(zone, &mut toll);
-        self.cut_belts(zone, &mut toll);
-        self.damage_pad(zone, &mut toll);
+        self.damage_buildings(blast, &mut toll);
+        self.cut_belts(blast, &mut toll);
+        self.damage_pad(blast, &mut toll);
     }
 
     pub(crate) fn forecast_fall(&mut self) {
@@ -254,6 +262,12 @@ impl Sim {
             &self.region,
             self.pad.at,
         );
+        // The real sizes are kept, and everything told to the player follows the worst case.
+        if self.hides_sizes(self.clock.fall) {
+            for zone in &mut self.zones {
+                zone.likely_size = self.rules.falls.largest_size;
+            }
+        }
         self.tell_forecast();
     }
 
@@ -270,6 +284,7 @@ impl Sim {
             },
             likely_size: zone.likely_size,
             blast_radius: self.blast_radius(zone.likely_size),
+            size_unknown: self.hides_sizes(self.clock.fall) && !self.is_called(zone.id),
         }
     }
 
@@ -303,6 +318,9 @@ impl Sim {
                 is_on_map(zone.centre)
                     && is_on_map(zone.lands_at)
                     && sizes.contains(&zone.likely_size)
+                    && (zone.likely_size == largest
+                        || self.is_called(zone.id)
+                        || !self.hides_sizes(clock.fall))
                     && sizes.contains(&zone.size)
                     && zone.lands_on_step > clock.step
                     && zone.lands_on_step <= fall_ends,

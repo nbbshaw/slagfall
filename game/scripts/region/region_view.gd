@@ -2,10 +2,6 @@ class_name RegionView
 extends Node3D
 ## Draws the simulation's snapshot and events in plain shapes. Decides nothing.
 
-## Loaded when first drawn, so that it takes no memory while Looks.models is off.
-const PAD_MODEL := "res://art/crews/landing_pad_low.glb"
-## How far the pad model reaches from its middle, in metres.
-const PAD_MODEL_RADIUS := 10.0
 const ZONE_SHADER := preload("res://scenes/region/zone.gdshader")
 const HIDDEN_ZONE_SHADER := preload("res://scenes/region/land/zone_behind.gdshader")
 ## Heights that keep flat shapes from flickering into each other.
@@ -27,6 +23,8 @@ var _craters := Node3D.new()
 var _pad: Node3D
 var _pad_top: Node3D
 var _pad_label: MapLabel
+## Crews that have gathered metal since their last order.
+var _gatherers: Dictionary[int, bool] = {}
 var _step := -1
 var _crew_chosen := false
 var _part_step := 0.0
@@ -46,6 +44,8 @@ var covered := func() -> Array[Rect2]: return []
 var safe_part := func() -> Rect2: return Rect2()
 ## Gives the words on the map that belong to features.
 var feature_labels := func() -> Array: return []
+## Gives the landing zones whose size a feature says itself.
+var named_zones := func() -> Array: return []
 ## Words that rise from the map now.
 var _rising: Array = []
 ## The step and the zone of the last slag that something was saved from.
@@ -79,6 +79,9 @@ func _spread_labels() -> void:
 	# While nothing moves, this would only cost battery.
 	if camera == null or _pad == null or FrameSaver.saving:
 		return
+	var named: Array = named_zones.call()
+	for zone in _zones:
+		(_zones[zone].get_child(0) as MapLabel).visible = zone not in named
 	# Zones come first and keep their places, so that nobody has to guess which one is meant.
 	var labels: Array = _zones.values().map(func(zone: Node) -> Node: return zone.get_child(0))
 	labels += _standing_numbers()
@@ -126,6 +129,7 @@ func clear() -> void:
 	_piles.clear()
 	_zones.clear()
 	_glows.clear()
+	_gatherers.clear()
 	if _slag != null:
 		_slag.clear()
 	if _light != null:
@@ -146,11 +150,13 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	_match(_crews, snapshot.crews, "id", func(crew: Dictionary) -> Node3D: return CrewShape.new(crew))
 	for crew: Dictionary in snapshot.crews:
 		_crews[crew.id].update(crew, moved)
+		_crews[crew.id].fit(UpgradeParts.on(snapshot, "crew", crew.id))
 		_crews[crew.id].draw(_part_step)
 		_crews[crew.id].stand_beside(_width_at(crew, snapshot), crew.id)
 	_match(_shields, snapshot.shields, "id", func(shield: Dictionary) -> Node3D: return ShieldShape.new(shield))
 	for shield: Dictionary in snapshot.shields:
 		_shields[shield.id].update(shield, _step, steps_per_second)
+		_shields[shield.id].fit(UpgradeParts.on(snapshot, "shield", shield.id))
 	_match(_piles, snapshot.piles, "id", _new_pile)
 	for pile: Dictionary in snapshot.piles:
 		_show_pile(pile)
@@ -169,6 +175,8 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 		var words := tr("screen.map.size.%d" % mini(zone.likely_size, FallForecast.HUGE))
 		if FallForecast.is_certain(zone):
 			words = tr("screen.map.size.certain").format({"size": zone.likely_size})
+		elif FallForecast.is_unknown(zone):
+			words = tr("weather.dust_storm.size")
 		elif FallForecast.hides_a_huge_one(snapshot):
 			# Any of a shower's pieces may be the huge one, until it is down.
 			words = tr("screen.map.size.unsure")
@@ -210,6 +218,7 @@ func choose(crew: int, shield: int) -> void:
 
 ## Answers an event with something to see.
 func show_event(event: Dictionary) -> void:
+	_count_metal(event)
 	if not (event.has("x") and event.has("y")):
 		return
 	var at := Ground.to_world(event.x, event.y)
@@ -275,6 +284,16 @@ func show_event(event: Dictionary) -> void:
 				_flash(at, 16.0, Palette.DANGER)
 
 
+## The crane swings once for all that a crew has gathered, when it stops or gets a new order.
+func _count_metal(event: Dictionary) -> void:
+	match event.type:
+		"metal_gathered":
+			_gatherers[event.crew] = true
+		"crew_ordered", "crew_finished":
+			if _gatherers.erase(event.crew) and _pad_top is OutpostModel:
+				(_pad_top as OutpostModel).swing_crane()
+
+
 func _show_pad(pad: Dictionary) -> void:
 	if _pad == null:
 		_pad = Node3D.new()
@@ -295,6 +314,8 @@ func _show_pad(pad: Dictionary) -> void:
 		_pad.add_child(_pad_label)
 		add_child(_pad)
 	_pad_label.text = tr("screen.map.pad").format({"health": pad.health})
+	if _pad_top is OutpostModel:
+		(_pad_top as OutpostModel).show_health(pad.health, pad.max_health)
 
 
 ## Everything but slag that throws a shadow, by a name of its own.
@@ -311,8 +332,8 @@ func _standing_things() -> Dictionary[String, Node3D]:
 
 func _new_pad(radius: float) -> Node3D:
 	if Looks.models:
-		var model: Node3D = (load(PAD_MODEL) as PackedScene).instantiate()
-		model.scale = Vector3(radius / PAD_MODEL_RADIUS, 1.0, radius / PAD_MODEL_RADIUS)
+		var model := OutpostModel.new()
+		model.scale = Vector3(radius / OutpostModel.RADIUS, 1.0, radius / OutpostModel.RADIUS)
 		return model
 	var drawn := _new_slab(radius, 0.6)
 	drawn.position.y = PAD_HEIGHT - 0.3

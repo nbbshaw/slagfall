@@ -32,6 +32,10 @@ screen.pace.speed_1,,1x,Game speed.
 screen.pace.speed_2,,2x,Game speed.
 screen.pace.speed_4,,4x,Game speed.
 screen.pace.more,,More,
+screen.setting.crews,,Crews,Heading in the settings.
+screen.setting.shelter_alone,,Crews with nothing to do take shelter when slag is near,Switch in the settings.
+screen.setting.shelter_alone.on,,Crews with nothing to do take shelter when slag is near: on,Switch.
+screen.setting.shelter_alone.off,,Crews with nothing to do take shelter when slag is near: off,Switch.
 screen.setup.seed,,Seed,The number or word that a run's land and falls are made from.
 screen.setup.start,,Start,
 screen.setup.continue,,Continue,Button. Goes on with the saved run.
@@ -82,7 +86,7 @@ screen.crew.awaits_treatment,screen.crew.await_treatment,{crews} is down. Choose
 screen.crew.finished.no_metal,,{crew} stopped: there is no metal left for repairs.,
 screen.crew.finished.pile_empty,,{crew} has gathered everything there.,
 screen.crew.finished.repaired,,{crew} has finished the repair.,
-screen.crew.finished.no_way_there,,{crew} stopped: nobody can walk to that shield any more.,
+screen.crew.finished.no_way_there,,{crew} stopped: nobody can walk there any more.,
 screen.shield.tap_to_build,,Tap where to build the shield.,
 screen.shield.tap_to_move,,Tap where to move it. It must set up again before it works.,
 screen.shield.none_damaged,,No shield is damaged.,

@@ -451,7 +451,11 @@ impl Sim {
             let (id, at) = (building.id, building.tiles.middle());
             let damage = zone.size * self.kind_of(building).damage_per_size;
             let Point { x, y } = at;
-            let (cover, shield) = match self.stop_blast(zone, at, toll) {
+            let rest = self.past_wall(zone, at, toll);
+            if rest.is_nothing() {
+                continue;
+            }
+            let (cover, shield) = match self.stop_blast(zone, at, rest, toll) {
                 Ok(shield) => {
                     self.tell(BuildingEvent::BuildingSaved {
                         building: id,
@@ -459,14 +463,14 @@ impl Sim {
                         zone: zone.id,
                         x,
                         y,
-                        size: zone.size,
+                        size: toll.size,
                     });
                     continue;
                 }
                 Err(why) => why,
             };
             let building = &mut self.placed_mut()[index];
-            let damage = damage.min(building.health);
+            let damage = rest.of(damage).min(building.health);
             building.health -= damage;
             let health = building.health;
             self.tell(BuildingEvent::BuildingDamaged {
@@ -474,7 +478,7 @@ impl Sim {
                 zone: zone.id,
                 x,
                 y,
-                size: zone.size,
+                size: toll.size,
                 damage,
                 health,
                 cover,
@@ -489,6 +493,14 @@ impl Sim {
         self.placed()
             .iter()
             .any(|building| building.health > 0 && building.tiles.nearest(at).within(blast, at))
+    }
+
+    /// The middle of each building that is not in ruins.
+    pub(crate) fn standing_buildings(&self) -> impl Iterator<Item = Point> {
+        let placed = self.placed().iter();
+        placed
+            .filter(|building| building.health > 0)
+            .map(|building| building.tiles.middle())
     }
 
     /// Its health now and at most. A crew's task never names a building that is gone.

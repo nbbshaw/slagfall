@@ -10,6 +10,7 @@ const ALL: Array[Script] = [
 	preload("res://scripts/scouting/scouting_feature.gd"),
 	preload("res://scripts/beacon/beacon_feature.gd"),
 	preload("res://scripts/waves/waves_feature.gd"),
+	preload("res://scripts/chains/chains_feature.gd"),
 ]
 
 var _snapshot := {}
@@ -69,6 +70,14 @@ func labels() -> Array:
 	var found := []
 	for feature in used():
 		found.append_array(feature.labels())
+	return found
+
+
+## The landing zones whose size a feature says itself.
+func named_zones() -> Array:
+	var found := []
+	for feature in used():
+		found.append_array(feature.zones_it_names())
 	return found
 
 

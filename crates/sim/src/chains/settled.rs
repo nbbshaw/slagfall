@@ -1,8 +1,10 @@
 //! What settled regions need of chains, where no crews and no player are around.
 
-use super::{BeltRules, ChainRules, Chains, KNOWN};
+use super::{BeltRules, ChainRules, Chains, KNOWN, MOST_IDS};
 use crate::falls::Zone;
 use crate::point::Point;
+use crate::production::{Deposit, Working};
+use crate::save::ensure;
 
 impl Chains {
     /// Every building works and every belt lies, but cut belts stay cut.
@@ -27,6 +29,10 @@ impl Chains {
             return 0;
         }
         self.flows.goods(self.pad, rules.good(goods)).expect(KNOWN)
+    }
+
+    pub(crate) fn count_belts(&self) -> u32 {
+        self.belts.len() as u32
     }
 
     pub(crate) fn cut_belts(&self) -> Vec<u32> {
@@ -96,5 +102,67 @@ impl Chains {
         let left = belt.line.cuts().len() as u32;
         self.flows.set_cut(belt.flow, left > 0).expect(KNOWN);
         Some((belt.id, mended, left))
+    }
+
+    /// Refuses saved chains that the rest of this file could not go on from.
+    pub(crate) fn check_settled(&self, rules: &ChainRules, step: u32) -> Result<(), String> {
+        let flows = &self.flows;
+        ensure(flows.step() == step, "the time of the flows")?;
+        ensure(
+            flows.is_store(self.pad, &rules.pad_goods())
+                && flows.working(self.pad) != Ok(Working::Stopped),
+            "what the pad keeps",
+        )?;
+        ensure(
+            self.left.len() == rules.deposits.len()
+                && (self.left.iter().zip(&rules.deposits))
+                    .all(|(left, rules)| *left <= Deposit::new(rules.holds)),
+            "what is left in the ground",
+        )?;
+        for (index, place) in self.works.iter().enumerate() {
+            let mut others = self.works[..index].iter();
+            let mut kinds = rules.kinds.iter().map(|kind| &kind.work);
+            let left = flows.deposit(place.flow).ok().flatten();
+            ensure(
+                !others.any(|other| {
+                    other.building >= place.building
+                        || other.flow == place.flow
+                        || place.deposit.is_some() && other.deposit == place.deposit
+                }) && kinds.any(|work| {
+                    let goods = work.takes.iter().chain([&work.makes]);
+                    let goods: Vec<_> = goods.map(|batch| rules.good(&batch.goods)).collect();
+                    flows.is_maker(place.flow, &goods) && work.is_drill() == left.is_some()
+                }) && left.is_some() == place.deposit.is_some()
+                    && place.deposit.is_none_or(|index| {
+                        let before = self.left.get(index);
+                        before.is_some_and(|before| left <= Some(*before))
+                    })
+                    && flows.working(place.flow) != Ok(Working::Stopped),
+                "a drill or workshop",
+            )?;
+        }
+        ensure(self.last_belt <= MOST_IDS, "the number of belts")?;
+        let mut last = 0;
+        for (index, belt) in self.belts.iter().enumerate() {
+            let ends = [self.flow_of(Some(belt.from)), self.flow_of(belt.to)];
+            let mut others = self.belts[..index].iter();
+            ensure(
+                belt.id > last
+                    && belt.id <= self.last_belt
+                    && belt.line.is_sound()
+                    && belt.ready_on_step <= step
+                    && !others.any(|other| other.flow == belt.flow)
+                    && flows
+                        .joins(belt.flow)
+                        .is_ok_and(|(giver, taker, _)| ends == [Some(giver), Some(taker)])
+                    && flows.is_cut(belt.flow) == Ok(belt.line.is_cut()),
+                "a belt",
+            )?;
+            last = belt.id;
+        }
+        ensure(
+            flows.counts() == (1 + self.works.len(), self.belts.len()),
+            "what the flows join",
+        )
     }
 }

@@ -1,0 +1,45 @@
+{
+  "on": false,
+  "parts": [
+    {
+      "name": "tuned_dome",
+      "metal": 40,
+      "rare_metal": 0,
+      "changes": { "shield": { "radius_percent": 100, "damage_percent": 80 } }
+    },
+    {
+      "name": "wide_dome",
+      "needs": "tuned_dome",
+      "metal": 40,
+      "rare_metal": 10,
+      "changes": { "shield": { "radius_percent": 130, "damage_percent": 75 } }
+    },
+    {
+      "name": "braced_dome",
+      "needs": "tuned_dome",
+      "metal": 40,
+      "rare_metal": 15,
+      "changes": { "shield": { "radius_percent": 100, "damage_percent": 70 } }
+    },
+    {
+      "name": "padded_suit",
+      "metal": 30,
+      "rare_metal": 0,
+      "changes": { "crew": { "speed_percent": 110, "damage_percent": 80 } }
+    },
+    {
+      "name": "runner_frame",
+      "needs": "padded_suit",
+      "metal": 20,
+      "rare_metal": 10,
+      "changes": { "crew": { "speed_percent": 150, "damage_percent": 100 } }
+    },
+    {
+      "name": "plated_suit",
+      "needs": "padded_suit",
+      "metal": 20,
+      "rare_metal": 10,
+      "changes": { "crew": { "speed_percent": 90, "damage_percent": 60 } }
+    }
+  ]
+}

@@ -92,6 +92,11 @@ ICONS: dict[str, Shapes] = {
         ("FOG", "M10 22q4-3 8 0t8 0a2 2 0 0 1 0 4q-4 3-8 0t-8 0a2 2 0 0 1 0-4z"),
     ],
     "cold_snap": frost(),
+    # Pointed grains that all fly the same way.
+    "dust_storm": [
+        ("GRIT", f"M{x - length} {y}L{x} {y - 2.6}L{x + length} {y}L{x} {y + 2.6}z")
+        for x, y, length in [(12, 6, 7), (22, 12.5, 7), (9, 16, 6.5), (20, 21, 7), (10, 26, 6.5)]
+    ],
     # The number is the simulation's heat, as in the slag models.
     "slag_heat_0": slag("SLAG_COLD", 0),
     "slag_heat_1": slag("SLAG_DULL", 1),

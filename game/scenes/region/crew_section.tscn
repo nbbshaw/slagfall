@@ -1,0 +1,13 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/region/crew_section.gd" id="crew_section"]
+
+[node name="CrewSection" type="VBoxContainer"]
+script = ExtResource("crew_section")
+
+[node name="ShelterAlone" type="CheckButton" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+accessibility_name = "screen.setting.shelter_alone"
+autowrap_mode = 3

@@ -3,7 +3,7 @@ use slagfall_planet::Region;
 use super::{Fetching, FetchingOrder, FetchingRules, Home};
 use crate::crews::{Crew, Task};
 use crate::save::Land;
-use crate::{Command, EventKind, Order, Phase, RECORDINGS, Replay, Sim, TaskKind};
+use crate::{Command, EventKind, Order, Phase, RECORDINGS, Replay, Sim, TaskKind, UpgradeOrder};
 
 const USUAL: u32 = 30;
 const CHEAPER: u32 = 20;
@@ -90,7 +90,31 @@ fn a_crew_comes_back_free_only_when_none_can_be_paid_for() {
 #[test]
 fn even_the_slowest_crew_moves_while_it_carries() {
     let sim = sim_with(|rules| rules.crews.speed_per_second = 1);
-    assert_eq!(sim.walking_speed(Task::Carry { crew: 1 }), 1);
+    assert_eq!(sim.walking_speed(1, Task::Carry { crew: 1 }), 1);
+}
+
+#[test]
+fn a_suit_changes_how_fast_a_crew_carries() {
+    let recorded = |(name, _): &&(&str, &str)| *name == "upgrades.json";
+    let (_, text) = RECORDINGS.iter().find(recorded).unwrap();
+    let mut upgrades = Replay::from_json(text).unwrap().rules.upgrades;
+    for part in &mut upgrades.as_mut().unwrap().parts {
+        (part.metal, part.rare_metal) = (0, 0);
+    }
+    let mut sim = sim_with(|rules| {
+        rules.upgrades = upgrades;
+        rules.crews.speed_per_second = 400;
+    });
+    sim.crews[1] = Crew::new(2, sim.pad.at, 100);
+    for upgrade in ["padded_suit", "runner_frame"] {
+        let upgrade = upgrade.to_owned();
+        let fit = UpgradeOrder::FitUpgrade { upgrade, id: 2 };
+        give(&mut sim, Order::Upgrades(fit));
+    }
+    let carry = Task::Carry { crew: 1 };
+    assert_eq!(sim.walking_speed(3, carry), 200);
+    assert_eq!(sim.walking_speed(2, carry), 300);
+    assert_eq!(sim.walking_speed(2, Task::Move), 600);
 }
 
 #[test]

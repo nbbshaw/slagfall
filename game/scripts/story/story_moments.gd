@@ -53,18 +53,24 @@ func continue_run(steps_per_second: int, snapshot: Dictionary) -> void:
 	fall = snapshot.fall
 	_fall_is_partial = snapshot.phase in ["fall", "salvage"]
 	for zone: Dictionary in snapshot.zones:
-		_forecast[zone.zone] = zone.likely_size
+		_note_forecast(zone)
 	for shield: Dictionary in snapshot.shields:
 		_ready_at[shield.id] = shield.ready_at_step
 	for crew: Dictionary in snapshot.crews:
 		_down[crew.id] = crew.health == 0
 
 
+## In a dust storm nobody forecasts a size, so Tally makes no claim about one.
+func _note_forecast(zone: Dictionary) -> void:
+	if not zone.get("size_unknown", false):
+		_forecast[zone.zone] = zone.likely_size
+
+
 ## What Tally may say now. Nothing at all for most events.
 func for_tally(event: Dictionary, crew_name: String) -> Array[Dictionary]:
 	match event.type:
 		"zone_forecast":
-			_forecast[event.zone] = event.likely_size
+			_note_forecast(event)
 		"beacon_answered":
 			# The player called for a piece this large, so the forecast was not wrong.
 			_forecast[event.zone] = event.size

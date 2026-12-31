@@ -97,18 +97,25 @@ impl Sim {
         if !self.can_lose_someone(crew) {
             return;
         }
-        let Point { x, y } = at;
-        match self.stop_blast(zone, at, toll) {
-            Ok(shield) => self.say(EventKind::CrewSaved {
+        // Any part of the blast that gets past a wall is enough.
+        let rest = self.past_wall(zone, at, toll);
+        let safe = if rest.is_nothing() {
+            Ok((SavedReason::Wall, None))
+        } else {
+            self.stop_blast(zone, at, rest, toll)
+                .map(|shield| (SavedReason::Shield, Some(shield)))
+        };
+        match safe {
+            Ok((reason, shield)) => self.say(EventKind::CrewSaved {
                 crew,
-                reason: SavedReason::Shield,
-                shield: Some(shield),
+                reason,
+                shield,
                 zone: zone.id,
-                x,
-                y,
-                size: zone.size,
+                x: at.x,
+                y: at.y,
+                size: toll.size,
             }),
-            Err((cover, shield)) => self.lose_someone(crew, at, zone, cover, shield),
+            Err((cover, shield)) => self.lose_someone(crew, at, zone.id, toll.size, cover, shield),
         }
     }
 
@@ -116,7 +123,8 @@ impl Sim {
         &mut self,
         crew: u32,
         at: Point,
-        zone: &Zone,
+        zone: u32,
+        size: u32,
         cover: Cover,
         shield: Option<u32>,
     ) {
@@ -147,10 +155,10 @@ impl Sim {
             crew,
             given_name,
             family_name,
-            zone: zone.id,
+            zone,
             x: at.x,
             y: at.y,
-            size: zone.size,
+            size,
             cover,
             shield,
         }));

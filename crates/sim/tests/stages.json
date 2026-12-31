@@ -1,7 +1,7 @@
 {
   "seed": 1,
   "steps": 700,
-  "checksum": "f38bcf3a8d5aafa5",
+  "checksum": "99117924374ae86b",
   "rules": {
     "phases": {
       "calm_seconds": [10],
@@ -103,6 +103,7 @@
         "megastructure": 3,
         "caves": 3
       },
+      "building_sight": 2,
       "goal_percent": 2
     },
     "stages": {

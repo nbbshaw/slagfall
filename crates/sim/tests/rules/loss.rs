@@ -1,5 +1,7 @@
 use super::*;
-use slagfall_sim::{AuditRules, Question, QuestionEvent, QuestionOrder, QuestionRules, StageRules};
+use slagfall_sim::{
+    AuditRules, Question, QuestionEvent, QuestionOrder, QuestionRules, StageRules, WallRules,
+};
 
 fn loss() -> Option<LossRules> {
     Some(LossRules {
@@ -7,6 +9,11 @@ fn loss() -> Option<LossRules> {
         memorial_seconds: 20,
         memorial_tiles: 2,
     })
+}
+
+fn shipped_walls() -> WallRules {
+    let text = crate::shipped::content("walls").replacen("\"on\": false,", "", 1);
+    serde_json::from_str(&text).unwrap()
 }
 
 fn people() -> Option<PeopleRules> {
@@ -181,6 +188,70 @@ fn a_shield_over_a_crew_that_is_down_saves_it() {
     assert_eq!(crew_of(&sim, 1).len(), 3);
 }
 
+/// A crew lies behind walls of this much health on every side while the second fall comes down.
+fn lying_behind_walls(health: u32) -> Vec<EventKind> {
+    let mut sim = lying(|rules| {
+        rules.crews.speed_per_second = MAP_SIZE;
+        rules.crews.gather_per_second = 100;
+        rules.falls.near_pad_percent = 0;
+        rules.walls = Some(WallRules {
+            distance: 800,
+            health,
+            health_per_metal: health,
+            trapped_sizes: 0,
+            crumbles: 0,
+            ..shipped_walls()
+        });
+    });
+    run(&mut sim, CYCLE);
+    assert_eq!(sim.snapshot().crews[0].health, 0);
+    let pile = sim.snapshot().piles[0].id;
+    give(&mut sim, Order::Gather { crew: 2, pile });
+    run(&mut sim, 100);
+    for side in 0..8 {
+        // The second order goes on if the crew stopped short of a trap.
+        for _ in 0..2 {
+            give(
+                &mut sim,
+                Order::Walls(WallOrder::RaiseWall { crew: 2, side }),
+            );
+            run(&mut sim, 30);
+        }
+    }
+    let walls = sim.snapshot().walls.unwrap().sides;
+    assert!(walls.iter().all(|wall| wall.health == health), "{walls:?}");
+    give(&mut sim, Order::ShelterCrew { crew: 2 });
+    let rest = CYCLE + SALVAGE_AT - sim.step();
+    kinds(run(&mut sim, rest))
+}
+
+#[test]
+fn only_a_wall_that_takes_the_whole_blast_saves_a_crew_that_is_down() {
+    let died = |events: &[EventKind]| {
+        let died =
+            |event: &&EventKind| matches!(event, EventKind::Loss(LossEvent::PersonDied { .. }));
+        events.iter().filter(died).count()
+    };
+    let saved = |events: &[EventKind]| {
+        events.iter().any(|event| {
+            matches!(
+                event,
+                EventKind::CrewSaved {
+                    crew: 1,
+                    reason: SavedReason::Wall,
+                    shield: None,
+                    ..
+                }
+            )
+        })
+    };
+    let strong = lying_behind_walls(10_000);
+    assert_eq!((died(&strong), saved(&strong)), (0, true), "{strong:?}");
+    // Two thirds of the smallest blast.
+    let weak = lying_behind_walls(10);
+    assert_eq!((died(&weak), saved(&weak)), (1, false), "{weak:?}");
+}
+
 #[test]
 fn a_crew_at_home_is_safe() {
     let mut sim = lying(|rules| {
@@ -302,14 +373,15 @@ fn a_goodbye_does_not_lose_the_audit_by_itself() {
         stake_metal: 1,
     };
     // Whether crew 2 is outside too, and so whether crew 1 may go in.
-    for another in [false, true] {
+    for (another, idle_ones_shelter) in [(false, false), (true, false), (true, true)] {
         let mut sim = ready_to_remember(|rules| {
             rules.questions = Some(QuestionRules {
                 audit: audit.clone(),
             });
         });
+        let on = idle_ones_shelter;
+        give(&mut sim, Order::SetShelterAlone { on });
         let pad = sim.snapshot().pad;
-        give(&mut sim, move_crew(1, pad.x + 1000, pad.y));
         if another {
             give(&mut sim, move_crew(2, pad.x, pad.y + 1000));
         }
@@ -322,8 +394,11 @@ fn a_goodbye_does_not_lose_the_audit_by_itself() {
             matches!(events[..], [EventKind::Questions(_)]),
             "{events:?}"
         );
-        let until_warning = 2 * CYCLE + WARNING_AT - sim.step();
-        let events = kinds(run(&mut sim, until_warning));
+        let until_warning = 2 * CYCLE + WARNING_AT - 1 - sim.step();
+        run(&mut sim, until_warning);
+        // Crew 1 is still on its way, so it has something to do.
+        give(&mut sim, move_crew(1, pad.x + 5000, pad.y));
+        let events = kinds(run(&mut sim, 1));
         let failed = |event: &EventKind| {
             matches!(
                 event,
@@ -332,8 +407,37 @@ fn a_goodbye_does_not_lose_the_audit_by_itself() {
         };
         assert!(!events.iter().any(failed), "{events:?}");
         let went_in = sim.snapshot().crews[0].task == TaskKind::Shelter;
+        // The one that grieves goes first, and then the other has to stay out.
         assert_eq!(went_in, another);
+        if another {
+            assert_eq!(sim.snapshot().crews[1].task, TaskKind::Idle);
+        }
     }
+}
+
+#[test]
+fn a_crew_without_work_still_says_that_it_grieves() {
+    let mut sim = ready_to_remember(|_| {});
+    give(&mut sim, Order::SetShelterAlone { on: true });
+    let pad = sim.snapshot().pad;
+    give(&mut sim, move_crew(1, pad.x + 1000, pad.y));
+    let until_warning = 2 * CYCLE + WARNING_AT - 1 - sim.step();
+    run(&mut sim, until_warning);
+    assert_eq!(sim.snapshot().crews[0].task, TaskKind::Idle);
+    let events = kinds(run(&mut sim, 1));
+    let grieves = |event: &EventKind| {
+        matches!(
+            event,
+            EventKind::Loss(LossEvent::CrewGrieves {
+                crew: 1,
+                reason: GriefReason::Shelters,
+                ..
+            })
+        )
+    };
+    let seeks = |event: &EventKind| matches!(event, EventKind::CrewSeeksShelter { crew: 1, .. });
+    assert!(events.iter().any(grieves), "{events:?}");
+    assert!(!events.iter().any(seeks), "{events:?}");
 }
 
 #[test]

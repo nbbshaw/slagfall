@@ -10,5 +10,6 @@
     "megastructure": 5,
     "caves": 3
   },
+  "building_sight": 5,
   "goal_percent": 60
 }

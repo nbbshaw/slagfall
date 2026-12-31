@@ -13,6 +13,7 @@ use crate::fetching::FetchingEvent;
 use crate::random::Random;
 use crate::save::ensure;
 use crate::sim::Sim;
+use crate::waves::WaveEvent;
 use crate::weather::WeatherEvent;
 use crate::{EventKind, Rules};
 
@@ -173,6 +174,13 @@ impl Sim {
             } => (crew, Some(zone), x, y, health == 0),
             // It hurts every second, so only the end of it is news.
             EventKind::Weather(WeatherEvent::FogHurtCrew {
+                crew,
+                x,
+                y,
+                health: 0,
+                ..
+            })
+            | EventKind::Waves(WaveEvent::EnemyHitCrew {
                 crew,
                 x,
                 y,

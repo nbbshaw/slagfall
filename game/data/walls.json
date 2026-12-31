@@ -1,0 +1,14 @@
+{
+  "on": false,
+  "health": 60,
+  "distance": 768,
+  "damage_per_size": 15,
+  "metal_per_second": 1,
+  "health_per_metal": 3,
+  "health_per_slag_metal": 6,
+  "slag_reach": 2560,
+  "trapped_sizes": 2,
+  "traps_from_health": 21,
+  "crumbles": 40,
+  "tells_side": true
+}

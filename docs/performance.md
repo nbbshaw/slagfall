@@ -24,6 +24,7 @@ All of these are *guesses*, set from the readings below. They leave room for tex
 | One model | Triangles in the file | Draw calls |
 | --- | --- | --- |
 | One tile of belt, pipe, road or wall | 150 | 1 |
+| A crossing of two belts, whole or broken | 190 | 1 |
 | Crews, small machines and carried goods | 1,000, and at most 500 drawn from the usual distance | 1 |
 | Vehicles and buildings | 2,500 | 1 |
 | Landmarks, one or two on screen | 6,000 | 1 |
@@ -87,10 +88,10 @@ Do not read the graphics times closer than about 2 ms. The phone changes its clo
 
 | First time something is shown | Slowest frame |
 | --- | --- |
-| New models | 29 ms |
+| New models | 29 to 35 ms |
 | New ground, first start after installing | **960 ms** |
 | Shadows and glows | 53 to 77 ms |
-| Opening the globe, after the region screen | 255 and 483 ms, then about a second at 30 frames a second |
+| Opening the globe, after the region screen | 255 and 483 ms, then 30 frames a second, probably until the first region opened |
 
 The new ground froze only in the first of four starts. The later ones did not time it by itself, so they do not show whether the freeze comes back.
 
@@ -188,18 +189,33 @@ Measured on 30 December 2026 on a Linux computer without a graphics card, so the
 | One walker | 7,494 triangles in the file, about 3,100 drawn from the usual camera distance, and 2 draw calls |
 | 100 walkers | 229 draw calls and 313,000 triangles, with the controls |
 
+### Made faster since
+
+Before and after on a computer, for changes merged on 30 December 2026. None of it has been measured on a phone.
+
+| What | Before | After |
+| --- | --- | --- |
+| Sound and other background threads in a long pause ([135](https://github.com/nbbshaw/slagfall/pull/135)) | 1.69% of a core | 1.08% |
+| One step and everything that follows it, 3 crews, calm ([166](https://github.com/nbbshaw/slagfall/pull/166)) | 0.66 ms | 0.50 ms |
+| The same in a warning | 0.76 ms | 0.58 ms |
+| The same in salvage | 0.77 ms | 0.55 ms |
+| Placing the map's words, 18 piles, each frame ([176](https://github.com/nbbshaw/slagfall/pull/176)) | 0.10 ms | 0.03 to 0.07 ms |
+| Copying the game state, 3 crews ([189](https://github.com/nbbshaw/slagfall/pull/189)) | 0.06 ms | 0.05 ms |
+| Copying the game state, 100 crews | 0.39 ms | 0.25 ms |
+
 ## What this means
 
 - **The fall loop is light enough for a fast phone.** Nothing here should delay the first playtest. A cheaper phone still has to be tried.
 - **The new look is smooth enough to switch on,** with its shadows and glows, once the freeze below is gone. A whole fall was timed only with the first finished models, so time one with the new look too. When to switch it on is a design choice.
-- **The new ground's first appearance freezes the game for about a second.** Its shader has to be prepared before it comes into view, as the globe screen already does.
+- **The new ground's first appearance freezes the game for about a second.** Since [pull request 224](https://github.com/nbbshaw/slagfall/pull/224) its shader is prepared while the menu shows. That has not been timed on a phone yet.
 - **Keep the shadows drawn into the ground.** The sun's real shadows ran as smoothly here, but take 219 draw calls against a target of 150, and nearly twice the triangles.
 - **Land is the dearest thing on the screen,** at 2.7 ms of graphics time in the second timing build. The models cost nothing that could be measured there.
 - **A cheaper phone may need a lower map resolution.** Three quarters saves 30% of the graphics time. It does not save memory.
 - **Memory is inside its new target, with little to spare.** The new look adds 200 to 262 MB to an empty screen, and the limit is 300. The target was loosened, the game did not get smaller. Whether a phone with 4 GB copes is unknown until one is tried.
 - **Look for memory in the region screen first.** It adds about 90 MB before any land or model. On a computer the same step adds about 21 MB to Godot's own count, against 43 on the phone, and nothing large could be found to remove.
 - **Lighting is a smaller part than a computer suggested.** Our own sun saves at most 22 MB on the phone, not the 100 MB measured on a computer, so it is not worth changing the shaders for. Still reuse a lit material where one fits, because each new kind keeps roughly 10 MB.
-- **Sound takes more than a third of the processor use in a pause.**
+- **Sound took more than a third of the processor use in a pause.** Since then, the sounds of places stop in a long pause, and one music track plays instead of four. The pause has to be measured again.
+- **A phone that can't keep up draws the map at three quarters of the resolution,** once, by itself. No phone slow enough to need it has been tried.
 - **Opening the globe still freezes twice, for 255 and 483 ms** instead of over a second. The new build opened it after a region had been shown, so part of the gain may come from that.
 - **Pausing now halves the processor use**, with nothing to spare. Anything that keeps working during a pause will miss the target.
 - **At least two thirds of the memory is there before anything is drawn.** On a computer, an empty Godot project uses about as much as this game does at that point, so most of it is probably the engine and the graphics driver. The game's own share is what comes on top, 168 MB in the first timing build and 224 MB in the second, and that is what to watch.

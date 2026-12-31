@@ -67,6 +67,8 @@ func _init(reach := 0) -> void:
 func show_call(beacon: Dictionary, from: Array[Vector2i], blast: int, words: String) -> void:
 	position = Ground.to_world(beacon.x, beacon.y)
 	label.text = words
+	# These words decide the most, so they go as far as they need to be read.
+	label.hides_others = not words.is_empty()
 	_show_blast(blast)
 	_show_trail(Vector2i(beacon.x, beacon.y), from)
 
