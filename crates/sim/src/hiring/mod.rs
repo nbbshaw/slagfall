@@ -405,8 +405,10 @@ impl Sim {
         ensure(
             hiring.done.iter().flatten().all(|done| {
                 let steps = done.until_step.checked_sub(done.arrived_on_step);
+                let begun = done.seconds > 0;
                 done.arrived_on_step <= step
                     && done.until_step < step.saturating_add(slowest)
+                    && begun == steps.is_some_and(|steps| steps > 0)
                     && steps.is_some_and(|steps| done.seconds <= steps / STEPS_PER_SECOND)
             }),
             "what a hired crew had done",

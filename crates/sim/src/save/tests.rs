@@ -1281,6 +1281,8 @@ fn impossible_hiring_is_refused() {
     assert!(done(step + 1, 0, step + 1));
     assert!(done(step, 0, step - 1));
     assert!(done(step, 1, step + 1_000));
+    // Time in which no second ended.
+    assert!(done(step - 5, 0, step + 1));
 }
 
 fn body(sim: &Sim) -> Value {

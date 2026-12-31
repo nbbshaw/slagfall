@@ -125,6 +125,27 @@ fn a_crew_that_has_to_rest_first_brings_home_whom_it_carries() {
 }
 
 #[test]
+fn a_hungry_crew_heals_as_fast_as_any_other() {
+    let healed = |hungry: bool| {
+        let mut sim = hired(None);
+        let mut crew = Crew::new(4, sim.pad.at, 1);
+        crew.task = Task::Shelter;
+        crew.arrived_on_step = Some(sim.clock.step);
+        sim.crews[3] = crew;
+        if hungry {
+            sim.feed(true);
+            assert_eq!(sim.food(4), Food::Hungry);
+        }
+        for _ in 0..40 {
+            sim.advance();
+        }
+        sim.crews[3].health
+    };
+    assert!(healed(false) > 1);
+    assert_eq!(healed(true), healed(false));
+}
+
+#[test]
 fn hunger_is_foretold_only_if_a_calm_follows() {
     // The run may last longer or less long than the falls that have rules of their own.
     for (last_fall, falls) in [(4, 2), (2, 6)] {

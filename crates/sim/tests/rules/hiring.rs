@@ -497,3 +497,15 @@ fn a_delivery_counts_as_food_for_the_next_calm() {
     next_calm(&mut sim);
     assert_eq!(food(&sim)[3..], [Some(Food::Fed), Some(Food::Hungry)]);
 }
+
+#[test]
+fn a_crew_hired_without_food_for_it_says_so_at_once() {
+    for (rations, warned) in [(0, true), (1, false)] {
+        let mut sim = hiring(|rules| rules.rations_at_start = rations);
+        keep_fed(&mut sim, false);
+        let events = hiring_events(hire(&mut sim));
+        let runs_out =
+            |event: &HiringEvent| matches!(event, HiringEvent::FoodRunsOut { crew: 4, .. });
+        assert_eq!(events.iter().any(runs_out), warned, "{rations} rations");
+    }
+}
