@@ -3,7 +3,7 @@
 use super::shapes::shipped_with;
 use super::upgrades::{fit, free_upgrades};
 use super::*;
-use crate::shipped::content;
+use crate::fall_loop::content;
 
 const ROADS: RoadRules = RoadRules {
     metal_per_tile: 2,

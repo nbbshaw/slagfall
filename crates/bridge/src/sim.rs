@@ -65,6 +65,20 @@ impl SlagfallSim {
         self.start_on(seed, Land::Generated)
     }
 
+    /// How long a run on this seed is, for the player to see before the start: `kind` and
+    /// `falls`. Empty while every run is as long as the others.
+    #[func]
+    fn run_length(&self, seed: i64) -> VarDictionary {
+        let length = match read_rules() {
+            Ok(rules) => rules.run_length(seed.cast_unsigned()),
+            Err(why) => {
+                godot_error!("{why}");
+                None
+            }
+        };
+        length.map_or_else(VarDictionary::new, |length| to_dictionary(&length))
+    }
+
     /// The land of this run, which never changes. `crates/sim/FORMATS.md` lists its fields.
     #[func]
     fn region(&self) -> VarDictionary {
@@ -111,7 +125,7 @@ impl SlagfallSim {
         let load = |text: &str| {
             let (sim, land) = Sim::load(text)?;
             match read_rules() {
-                Ok(rules) if rules == *sim.rules() => Ok((sim, land)),
+                Ok(rules) if sim.plays_by(&rules) => Ok((sim, land)),
                 _ => Err(LoadError::OtherVersion("the rules have changed".into())),
             }
         };

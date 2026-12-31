@@ -1,7 +1,7 @@
 use super::chains::{chain_rules, chains, refused, run_to, whole_line};
 use super::weather::{DUST, rules_with_cold};
 use super::*;
-use crate::shipped::content;
+use crate::fall_loop::content;
 use slagfall_sim::Land;
 
 /// The shipped charges, and slag that does no harm. Crews go to the shelter only when told to,

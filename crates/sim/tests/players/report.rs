@@ -7,7 +7,7 @@ use slagfall_planet::{Region, RegionPos};
 use slagfall_sim::Rules;
 
 use super::{Calm, Causes, Fight, Move, Plan, Run, Shelter, play};
-use crate::shipped::{content, shipped_rules};
+use crate::shipped::{shipped_content, shipped_rules};
 
 const PLAYERS: [(Plan, &str); 13] = [
     (Plan::ABSENT, "Does nothing"),
@@ -175,7 +175,7 @@ impl Setup {
                     let path = format!("{folder}/{name}.json");
                     std::fs::read_to_string(&path).map_err(|why| format!("{path}: {why}"))?
                 }
-                None => content(name),
+                None => shipped_content(name),
             };
             let file = serde_json::from_str(&text).map_err(|why| format!("{name}.json: {why}"))?;
             files.insert(name.to_owned(), file);
@@ -316,7 +316,7 @@ fn index_of(plan: Plan) -> usize {
 /// The whole report, as Markdown.
 pub fn report(setup: &Setup) -> String {
     let shipped = shipped_rules();
-    let falls = |rules: &Rules| rules.falls.count;
+    let falls = Rules::most_falls;
     let most_falls = falls(&shipped).max(setup.changed.as_ref().map_or(0, falls));
     let mut sets = vec![Played::new(setup, &shipped)];
     sets.extend(setup.changed.iter().map(|rules| Played::new(setup, rules)));

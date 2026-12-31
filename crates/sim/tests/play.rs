@@ -1,19 +1,21 @@
 //! Checks that a run can be both won and lost, with automatic players, and that the balance
 //! report on them works.
 
+mod fall_loop;
 mod players;
 mod shipped;
 
+use fall_loop::{content, fall_loop_rules};
 use players::report::{Setup, report};
 use players::{Fight, Move, Plan, Run, play};
-use shipped::{content, shipped_rules};
+use shipped::shipped_content;
 use slagfall_planet::Region;
 use slagfall_sim::{FetchingRules, Rules};
 
 const SEEDS: u64 = 100;
 
 fn survivors(plan: Plan) -> usize {
-    let rules = shipped_rules();
+    let rules = fall_loop_rules();
     let runs: Vec<Run> = (0..SEEDS)
         .map(|seed| play(plan, seed, &rules, Region::flat()))
         .collect();
@@ -59,7 +61,7 @@ fn a_player_who_never_repairs_usually_loses() {
 /// The report asks what each choice is worth, so something must make that choice.
 #[test]
 fn a_player_who_does_everything_makes_every_choice() {
-    let mut rules = shipped_rules();
+    let mut rules = fall_loop_rules();
     rules.fetching = Some(FetchingRules {
         fetched_treatment_cost: 20,
         carry_speed_percent: 50,
@@ -100,7 +102,7 @@ fn players_upgrade_once_that_is_on() {
 /// percent of the damage. Two thousand give 45.
 #[test]
 fn moving_a_shield_away_from_slag_saves_the_pad() {
-    let rules = shipped_rules();
+    let rules = fall_loop_rules();
     let pad_damage = |plan: Plan| -> u32 {
         (0..5 * SEEDS)
             .flat_map(|seed| play(plan, seed, &rules, Region::flat()).harm)
@@ -118,7 +120,7 @@ fn leaving_an_enemy_alive_gains_nothing() {
         "waves" => content(name).replacen("\"on\": false", "\"on\": true", 1),
         _ => content(name),
     };
-    let mut rules = shipped_rules();
+    let mut rules = fall_loop_rules();
     rules.waves = Rules::from_files(on).unwrap().waves;
     // Stands in for the guns that the player will have, so that some runs last to the end.
     rules.waves.as_mut().unwrap().crew_hits_for_per_second = 16;
@@ -160,7 +162,13 @@ fn a_balance_report_can_be_repeated() {
 
 #[test]
 fn a_balance_report_compares_changed_numbers() {
-    let words = ["seeds=3", "land=generated", "pad.damage_per_size=0"];
+    let words = [
+        "seeds=3",
+        "land=generated",
+        "pad.damage_per_size=0",
+        "waves.on=false",
+        "guns.on=false",
+    ];
     let setup = setup(&words).unwrap();
     assert_eq!(setup.changed.as_ref().unwrap().pad.damage_per_size, 0);
     let text = report(&setup);
@@ -172,12 +180,12 @@ fn a_balance_report_compares_changed_numbers() {
 /// The shipped rules leave out a feature that the changed ones have.
 #[test]
 fn a_balance_report_judges_a_choice_that_only_the_changed_rules_offer() {
-    let upgrading = |words: &[&str]| {
+    let fetching = |words: &[&str]| {
         let text = report(&setup(words).unwrap());
-        text.matches("| Upgrading crews and shields |").count()
+        text.matches("| Fetching a crew |").count()
     };
-    assert_eq!(upgrading(&["seeds=2"]), 0);
-    assert!(upgrading(&["seeds=2", "upgrades.on=true"]) > 0);
+    assert_eq!(fetching(&["seeds=2"]), 0);
+    assert!(fetching(&["seeds=2", "fetching.on=true"]) > 0);
 }
 
 #[test]
@@ -186,7 +194,7 @@ fn a_balance_report_reads_rules_from_a_folder() {
     std::fs::create_dir_all(&folder).unwrap();
     for name in Rules::FILES {
         let text =
-            shipped::content(name).replace("\"warning_seconds\": 30", "\"warning_seconds\": 90");
+            shipped_content(name).replace("\"warning_seconds\": 30", "\"warning_seconds\": 90");
         std::fs::write(format!("{folder}/{name}.json"), text).unwrap();
     }
     // The order does not matter: single numbers are changed on top of the folder.

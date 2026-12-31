@@ -1,6 +1,6 @@
 use super::carry::with_carrying;
 use super::*;
-use crate::shipped::content;
+use crate::fall_loop::content;
 
 /// The parts of the recording, so that tuning the shipped ones changes no test here.
 fn recorded_parts() -> serde_json::Value {
@@ -434,7 +434,7 @@ fn the_snapshot_says_what_each_part_does() {
 
 #[test]
 fn the_shipped_parts_offer_a_first_step_and_then_a_choice() {
-    let mut rules = shipped_rules();
+    let mut rules = fall_loop_rules();
     let text = content("upgrades").replacen("\"on\": false,", "", 1);
     rules.upgrades = Some(serde_json::from_str(&text).unwrap());
     let parts = sim_with(1, rules).snapshot().upgrades.unwrap().parts;

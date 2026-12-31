@@ -728,7 +728,7 @@ fn each_type_of_region_has_its_own_weather() {
 
 #[test]
 fn the_shipped_weather_is_what_the_design_says() {
-    let text = shipped::content("weather").replace("\"on\": false,", "");
+    let text = fall_loop::content("weather").replace("\"on\": false,", "");
     let weather: WeatherRules = serde_json::from_str(&text).unwrap();
     let designed = RegionWeather {
         flat: vec![FOG],
