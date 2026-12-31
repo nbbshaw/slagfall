@@ -87,6 +87,7 @@ pub struct Sim {
     pub(crate) roads: Option<Roads>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) charges: Option<Charges>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) waves: Option<Waves>,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]

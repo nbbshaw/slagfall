@@ -8,10 +8,11 @@ func test_upgrades_change_the_shapes() -> void:
 	var shield: ShieldShape = view._shields[1]
 	_check(crew._parts[0].get_child_count() == 0 and shield._parts.get_child_count() == 0, "nothing is added while upgrades are off")
 	var outlines := {}
-	for upgrade: String in ["padded_suit", "runner_frame", "plated_suit"]:
+	for upgrade: String in ["padded_suit", "runner_frame", "hot_cutter", "plated_suit"]:
 		_fit(sim, "crew", upgrade)
 		outlines[_outline(crew._parts[0])] = true
-	_check(outlines.size() == 3, "each upgrade gives a crew another outline")
+		_check(crew._parts[0].get_child_count() > 0, "%s has a shape" % upgrade)
+	_check(outlines.size() == 4, "each upgrade gives a crew another outline")
 	_check(crew._parts.size() == 3 and crew._parts.all(func(parts: UpgradeParts) -> bool: return parts.fitted == "plated_suit"), "everyone in the crew wears it")
 	_check(crew._parts[0].scale.x * 5.4 < CrewShape.PERSON * 1.5, "it is as small as the people are")
 	_check(view._crews[2]._parts[0].get_child_count() == 0, "another crew stays as it was")
@@ -20,6 +21,7 @@ func test_upgrades_change_the_shapes() -> void:
 	for upgrade: String in ["tuned_dome", "wide_dome", "braced_dome"]:
 		_fit(sim, "shield", upgrade)
 		outlines[_outline(shield._parts)] = true
+		_check(shield._parts.get_child_count() > 0, "%s has a shape" % upgrade)
 	_check(outlines.size() == 3, "each upgrade gives a shield another outline")
 
 

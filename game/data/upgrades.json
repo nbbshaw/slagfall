@@ -40,6 +40,13 @@
       "metal": 20,
       "rare_metal": 10,
       "changes": { "crew": { "speed_percent": 90, "damage_percent": 60 } }
+    },
+    {
+      "name": "hot_cutter",
+      "needs": "padded_suit",
+      "metal": 20,
+      "rare_metal": 10,
+      "changes": { "crew": { "speed_percent": 100, "damage_percent": 100, "hot_gather_percent": 150 } }
     }
   ]
 }

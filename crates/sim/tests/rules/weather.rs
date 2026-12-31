@@ -8,7 +8,7 @@ use slagfall_sim::{
 
 const FOG: WeatherKind = WeatherKind::AcidFog;
 const COLD: WeatherKind = WeatherKind::ColdSnap;
-const DUST: WeatherKind = WeatherKind::DustStorm;
+pub(super) const DUST: WeatherKind = WeatherKind::DustStorm;
 
 /// Fog in falls 3 and 6. Slag does no harm, so whatever a crew loses, it loses to the fog.
 pub fn rules_with_fog() -> Rules {
@@ -539,6 +539,35 @@ fn cracked_slag_is_gathered_faster_for_as_long_as_it_lies_there() {
         before - left(&sim)
     };
     assert_eq!((gathered(&warm), gathered(&cracked)), (10, 30));
+}
+
+/// Three times as fast for the cold, and half as fast again for the cutter.
+#[test]
+fn a_hot_cutter_counts_on_top_of_a_cold_snap() {
+    let gathered = |parts: &[&str]| {
+        let mut rules = upgrades::free_upgrades(rules_with_cold());
+        upgrades::add_hot_cutter(&mut rules);
+        rules.crews.speed_per_second = MAP_SIZE;
+        rules.salvage.metal_per_size = 1_000;
+        let mut sim = sim_with(1, rules);
+        for part in parts {
+            upgrades::fit(&mut sim, part, 1);
+        }
+        let pile = slag_of(&mut sim, 3).last().unwrap().1.id;
+        give(&mut sim, Order::Gather { crew: 1, pile });
+        run(&mut sim, 20);
+        let of = |sim: &Sim| {
+            let mut piles = sim.snapshot().piles.into_iter();
+            let is = piles.find(|one| one.id == pile).unwrap();
+            assert!(is.heat > 0);
+            is.metal + is.rare_metal
+        };
+        let before = of(&sim);
+        run(&mut sim, 40);
+        before - of(&sim)
+    };
+    assert_eq!(gathered(&[]), 12);
+    assert_eq!(gathered(&["padded_suit", "hot_cutter"]), 18);
 }
 
 #[test]

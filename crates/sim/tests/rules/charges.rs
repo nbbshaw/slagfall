@@ -1,9 +1,11 @@
 use super::chains::{chain_rules, chains, refused, run_to, whole_line};
-use super::weather::rules_with_cold;
+use super::weather::{DUST, rules_with_cold};
 use super::*;
 use crate::shipped::content;
+use slagfall_sim::Land;
 
-/// The shipped charges, and slag that does no harm.
+/// The shipped charges, and slag that does no harm. Crews go to the shelter only when told to,
+/// because each that shelters takes a charge.
 fn charge_rules() -> Rules {
     let mut rules = chain_rules();
     let charges = content("charges").replace("\"on\": false,", "");
@@ -14,6 +16,7 @@ fn charge_rules() -> Rules {
     rules.falls.surprise_percent = 0;
     rules.falls.blast_radius_per_size = 1;
     rules.shields.start.clear();
+    rules.crews.shelter_after_work = false;
     rules
 }
 
@@ -354,6 +357,99 @@ fn a_charge_and_a_cold_snap_work_together() {
     let events = run(&mut sim, 60);
     let (with, without) = (gathered(&events, 2), gathered(&events, 3));
     assert_eq!((with[0], without[0]), (3 * 160, 3 * 40));
+}
+
+/// Dust only keeps slag hot for longer, so a charge does there what it does elsewhere.
+#[test]
+fn a_charge_works_as_usual_on_dusty_slag() {
+    let mut rules = charge_rules();
+    rules.salvage.rare_metal_per_size = vec![1000, 900, 800];
+    rules.weather = rules_with_cold().weather;
+    let weather = rules.weather.as_mut().unwrap();
+    weather.first_fall = 2;
+    weather.regions.flat = vec![DUST];
+    let mut sim = whole_line(rules);
+    give(&mut sim, fetch(2, None));
+    run_to(&mut sim, CYCLE + SALVAGE_AT);
+    let pile = sim.snapshot().piles.last().unwrap().clone();
+    assert!(pile.dusted);
+    let gather = Order::Gather {
+        crew: 2,
+        pile: pile.id,
+    };
+    give(&mut sim, gather);
+    let with = gathered(&run(&mut sim, 60), 2);
+    assert!(with.len() > 2 && with.iter().all(|metal| *metal == 160));
+}
+
+/// Four times as fast for the charge, and half as fast again for the cutter.
+#[test]
+fn a_charge_counts_on_top_of_a_hot_cutter() {
+    let mut rules = super::upgrades::free_upgrades(charge_rules());
+    super::upgrades::add_hot_cutter(&mut rules);
+    rules.salvage.rare_metal_per_size = vec![1000, 900, 800];
+    let mut sim = whole_line(rules);
+    for part in ["padded_suit", "hot_cutter"] {
+        super::upgrades::fit(&mut sim, part, 2);
+    }
+    give(&mut sim, fetch(2, None));
+    run_to(&mut sim, SALVAGE_AT);
+    let pile = sim.snapshot().piles.last().unwrap().id;
+    give(&mut sim, Order::Gather { crew: 2, pile });
+    let with = gathered(&run(&mut sim, 60), 2);
+    assert!(with.len() > 2 && with.iter().all(|metal| *metal == 240));
+}
+
+/// A crew remembers the pile it blew open, also once a wall has used up what was left of it.
+#[test]
+fn a_wall_can_use_up_a_pile_that_a_charge_opened() {
+    let mut rules = charge_rules();
+    let walls = content("walls").replace("\"on\": false,", "");
+    let mut walls: slagfall_sim::WallRules = serde_json::from_str(&walls).unwrap();
+    walls.health_per_slag_metal = 1;
+    walls.metal_per_second = 10;
+    rules.walls = Some(walls);
+    rules.falls.near_pad_percent = 100;
+    // The charge takes 160 of the 207 in slag of size 3.
+    rules.salvage.metal_per_size = 60;
+    let mut sim = whole_line(rules);
+    give(&mut sim, fetch(2, None));
+    run_to(&mut sim, SALVAGE_AT);
+    let opened = sim.snapshot().piles.last().unwrap().id;
+    give(
+        &mut sim,
+        Order::Gather {
+            crew: 2,
+            pile: opened,
+        },
+    );
+    while carriers(&sim) == [2] {
+        sim.advance();
+    }
+    give(&mut sim, Order::ShelterCrew { crew: 2 });
+    run_to(&mut sim, CYCLE);
+    let sides = sim.snapshot().walls.unwrap().sides;
+    let side = sides.iter().find(|wall| wall.slag == Some(opened));
+    let side = side.expect("the slag is cold and near").side;
+    give(
+        &mut sim,
+        Order::Walls(WallOrder::RaiseWall { crew: 1, side }),
+    );
+    let is_there = |sim: &Sim| sim.snapshot().piles.iter().any(|pile| pile.id == opened);
+    let mut seconds = 0;
+    while is_there(&sim) {
+        run(&mut sim, STEPS_PER_SECOND);
+        seconds += 1;
+        assert!(seconds < 60, "the wall leaves the slag alone");
+    }
+    let gone = refused(RefusedReason::NoSuchPile);
+    let gather = Order::Gather {
+        crew: 2,
+        pile: opened,
+    };
+    assert_eq!(give(&mut sim, gather), gone);
+    let (mut again, _) = Sim::load(&sim.save("test", Land::Flat)).unwrap();
+    assert_eq!(run(&mut again, 300), run(&mut sim, 300));
 }
 
 #[test]

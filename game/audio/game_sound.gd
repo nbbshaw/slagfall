@@ -193,9 +193,6 @@ static func sound_for(event: Dictionary) -> String:
 			return "calm_started"
 		"shield_took_blast":
 			return "shield_saved" if event.health > 0 else "shield_failed"
-		# A stand-in, until upgrades have a sound of their own.
-		"upgrade_fitted":
-			return "shield_placed"
 		"metal_gathered":
 			return "rare_metal_gathered" if event.rare_metal > 0 else "metal_gathered"
 		"phase_started":
@@ -219,7 +216,7 @@ static func sound_for(event: Dictionary) -> String:
 		"weather_forecast", "weather_started", "weather_ended", "fog_endangers_crew", \
 		"question_asked", "question_answered", "audit_passed", "audit_failed", \
 		"road_laid", "road_repaired", "site_half_turned", "site_turned", "deposit_empty", \
-		"power_short", "power_back", \
+		"power_short", "power_back", "upgrade_fitted", \
 		"wall_raised", "wall_held", "wall_fell", "wall_crumbled":
 			return event.type
 	return ""

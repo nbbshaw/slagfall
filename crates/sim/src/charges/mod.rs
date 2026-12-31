@@ -120,20 +120,19 @@ impl Sim {
         }
     }
 
-    /// How much this crew gathers from this pile in the second that has just passed. Uses its
-    /// charge if the pile is worth one.
-    pub(crate) fn gather_rate(&mut self, index: usize, pile: u32, rare_metal: u32) -> u32 {
-        let rate = self.rules.crews.gather_per_second;
+    /// How many times as fast as without a charge this crew gathers from this pile. Uses its charge
+    /// if the pile is worth one.
+    pub(crate) fn charge_times(&mut self, index: usize, pile: u32, rare_metal: u32) -> u32 {
         let (Some(rules), Some(charges)) = (&self.rules.charges, &mut self.charges) else {
-            return rate;
+            return 1;
         };
-        let faster = rate * rules.gather_times;
+        let faster = rules.gather_times;
         let pack = &mut charges.crews[index];
         if pack.opened == Some(pile) {
             return faster;
         }
         if !pack.has_charge || rare_metal < rules.least_rare_metal {
-            return rate;
+            return 1;
         }
         *pack = Pack {
             has_charge: false,

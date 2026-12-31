@@ -112,8 +112,9 @@ impl Sim {
         }
     }
 
-    /// Rare metal first, because it is the part that will not last.
-    pub(crate) fn gather(&mut self, index: usize, pile: u32) {
+    /// Rare metal first, because it is the part that will not last. `second` counts from 1 since
+    /// the crew arrived.
+    pub(crate) fn gather(&mut self, index: usize, pile: u32, second: u32) {
         let place = self
             .salvage
             .piles
@@ -123,7 +124,10 @@ impl Sim {
         let faster = self
             .cracked(pile)
             .map_or(1, |cold| cold.gathered_times_faster);
-        let rate = faster * self.gather_rate(index, pile, self.salvage.piles[place].rare_metal);
+        let (heat, _) = self.heat(&self.salvage.piles[place]);
+        let blown_open = self.charge_times(index, pile, self.salvage.piles[place].rare_metal);
+        let gathers = self.crew_gathers(self.crews[index].id, heat > 0, second);
+        let rate = gathers * faster * blown_open;
         let found = &mut self.salvage.piles[place];
         let rare_metal = rate.min(found.rare_metal);
         let metal = (rate - rare_metal).min(found.metal);
