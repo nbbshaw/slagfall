@@ -58,7 +58,8 @@ pub enum WeatherEvent {
         y: i32,
         seconds_left: u32,
     },
-    /// Spores took a bite of a pile that the player can see. With no metal `left` it is gone.
+    /// Spores took a bite of a pile that has been found, also one that is out of view now. It is
+    /// gone if nothing is `left`, unless it is a dropped load that also holds rare metal.
     SporesAteMetal {
         pile: u32,
         x: i32,

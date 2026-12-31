@@ -1404,6 +1404,7 @@ fn spores_eat_cold_metal_and_leave_hot_slag_alone() {
     // Enough that no old pile runs out.
     rules.salvage.old_pile_metal = 1_000;
     rules.salvage.metal_per_size = 1_000;
+    rules.weather.as_mut().unwrap().spore_bloom.metal_per_bite = 3;
     let mut sim = sim_with(1, rules);
     assert_eq!(bites(&run(&mut sim, 2 * CYCLE + WARNING_AT)), []);
     let mut before = sim.snapshot();
@@ -1417,7 +1418,7 @@ fn spores_eat_cold_metal_and_leave_hot_slag_alone() {
             let eaten = bitten.iter().filter(|bite| bite.1 == pile.id).count() as u32;
             // Slag that cools down on this very step is cold when the spores come.
             assert_eq!(eaten, u32::from(feeding && is.heat == 0), "{pile:?}");
-            assert_eq!(is.metal, pile.metal - eaten);
+            assert_eq!(is.metal, pile.metal - 3 * eaten);
             hot += u32::from(feeding && is.heat > 0);
             cold += eaten;
         }
@@ -1549,6 +1550,62 @@ fn spores_do_not_give_away_metal_that_nobody_has_found() {
         }
     }
     assert!(told > 0, "nothing was eaten");
+}
+
+/// They only leave less to find.
+#[test]
+fn spores_also_eat_metal_that_nobody_has_found() {
+    let mut rules = rules_with_spores();
+    rules.scouting = super::scouting::hiding_rules().scouting;
+    let full = 1_000;
+    rules.salvage.old_pile_metal = full;
+    let mut less = 0;
+    for seed in 0..10 {
+        let mut sim = sim_with(seed, rules.clone());
+        let mut told = bites(&run(&mut sim, 3 * CYCLE));
+        for (crew, x, y) in [(1, 1_000, 1_000), (2, 15_000, 15_000)] {
+            give(&mut sim, move_crew(crew, x, y));
+        }
+        for event in run(&mut sim, CYCLE) {
+            told.extend(bites(std::slice::from_ref(&event)));
+            if let EventKind::Scouting(ScoutingEvent::PileFound {
+                pile,
+                size: 0,
+                metal,
+                ..
+            }) = event.kind
+            {
+                assert!(told.iter().all(|bite| bite.1 != pile));
+                assert!(metal < full, "spores were at every old pile");
+                less += 1;
+            }
+        }
+    }
+    assert!(less > 0, "nothing was found after the bloom");
+}
+
+/// The run must forget that the slag was dusted, or its save does not fit together.
+#[test]
+fn a_run_can_be_saved_after_spores_finished_dusted_slag() {
+    let mut rules = rules_with_spores();
+    let weather = rules.weather.as_mut().unwrap();
+    weather.regions.flat = vec![DUST, SPORES];
+    weather.spore_bloom.metal_per_bite = 50;
+    let mut finished = 0;
+    for seed in 0..12 {
+        let mut sim = sim_with(seed, rules.clone());
+        run(&mut sim, 5 * CYCLE + WARNING_AT);
+        let piles = sim.snapshot().piles;
+        let dusted = piles.iter().filter(|pile| pile.dusted);
+        let dusted: Vec<u32> = dusted.map(|pile| pile.id).collect();
+        let events = run(&mut sim, CYCLE - WARNING_AT - 1);
+        let gone = |bite: &&(u32, u32, u32, u32)| bite.3 == 0 && dusted.contains(&bite.1);
+        finished += bites(&events).iter().filter(gone).count();
+        let loaded = Sim::load(&sim.save("test", Land::Flat));
+        let (loaded, _) = loaded.unwrap_or_else(|why| panic!("seed {seed}: {why}"));
+        assert_eq!(loaded.checksum(), sim.checksum());
+    }
+    assert!(finished > 0, "spores finished no dusted slag");
 }
 
 #[test]

@@ -1,7 +1,7 @@
 {
   "seed": 72,
   "steps": 800,
-  "checksum": "135aa04a8ff60162",
+  "checksum": "858b91ce4836dfce",
   "rules": {
     "phases": {
       "calm_seconds": [4],
@@ -83,7 +83,7 @@
     },
     "salvage": {
       "old_piles": 10,
-      "old_pile_metal": 40,
+      "old_pile_metal": 5,
       "metal_per_size": 10,
       "rare_metal_per_size": [
         9,

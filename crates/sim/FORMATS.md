@@ -187,7 +187,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 {"step":440,"type":"weather_started","weather":"acid_fog","fall":3}
 {"step":450,"type":"fog_hurt_crew","crew":1,"x":8320,"y":8320,"damage":3,"health":97}
 {"step":510,"type":"fog_endangers_crew","crew":1,"x":7370,"y":7370,"seconds_left":30}
-{"step":460,"type":"spores_ate_metal","pile":1,"x":3201,"y":9360,"metal":1,"left":39}
+{"step":460,"type":"spores_ate_metal","pile":1,"x":3201,"y":9360,"metal":1,"left":4}
 {"step":600,"type":"weather_ended","weather":"acid_fog","fall":3}
 {"step":8550,"type":"run_ended","outcome":"survived","fall":3,"rare_metal":7,"rare_metal_gathered":22}
 {"step":120,"type":"building_placed","building":1,"kind":"shed","x":6784,"y":7808,"ready_at_step":170}
@@ -345,7 +345,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | `weather_started`, `weather_ended` | As the warning of `fall` begins, and as the calm after it begins. Weather in the last fall of a run has no end event. |
 | `fog_hurt_crew` | Once a second for each crew that acid fog hurts. With `"health":0` the crew is down, as after a blast. |
 | `fog_endangers_crew` | Once, when a crew outside in acid fog has `seconds_left` or less before it is down. How soon that is comes from `crew_warned_at_seconds` in `weather.json`. A crew that takes cover and goes out again brings a new one. |
-| `spores_ate_metal` | Spores took `metal` from a pile that the player can see. `left` is the ordinary metal that is still there. A pile with neither kind of metal left is gone, and a crew that was gathering it stops on the same step, as if it had taken the last of it. |
+| `spores_ate_metal` | Spores took `metal` from a pile that has been found, also one that is out of view now. `left` is the ordinary metal that is still there. A pile with neither kind of metal left is gone, and a crew that was gathering it stops on the same step, as if it had taken the last of it. |
 | `belt_laid` | The player laid a belt. `x` and `y` are its middle, and also in `belt_ready` and `belt_removed`. |
 | `belt_ready` | A belt is finished, which is at once between buildings that touch. It carries unless it is cut already. |
 | `belt_cut` | Slag cut a belt at `x`, `y`. |
