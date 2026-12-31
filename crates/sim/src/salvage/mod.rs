@@ -13,7 +13,7 @@ use crate::point::Point;
 use crate::random::Random;
 use crate::save::{ensure, is_on_map};
 use crate::sim::Sim;
-use crate::{EventKind, FinishedReason, PileView, Rules, STEPS_PER_SECOND};
+use crate::{EventKind, PileView, Rules, STEPS_PER_SECOND};
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
 pub(crate) const VERSION: u32 = 1;
@@ -115,6 +115,10 @@ impl Sim {
     /// Rare metal first, because it is the part that will not last. `second` counts from 1 since
     /// the crew arrived.
     pub(crate) fn gather(&mut self, index: usize, pile: u32, second: u32) {
+        if self.room(index) == 0 {
+            self.stop_or_carry_home(index, Some(pile));
+            return;
+        }
         let place = self
             .salvage
             .piles
@@ -127,16 +131,14 @@ impl Sim {
         let (heat, _) = self.heat(&self.salvage.piles[place]);
         let blown_open = self.charge_times(index, pile, self.salvage.piles[place].rare_metal);
         let gathers = self.crew_gathers(self.crews[index].id, heat > 0, second);
-        let rate = gathers * faster * blown_open;
+        let rate = (gathers * faster * blown_open).min(self.room(index));
         let found = &mut self.salvage.piles[place];
         let rare_metal = rate.min(found.rare_metal);
         let metal = (rate - rare_metal).min(found.metal);
         found.rare_metal -= rare_metal;
         found.metal -= metal;
         let empty = found.rare_metal == 0 && found.metal == 0;
-        self.salvage.metal += metal;
-        self.salvage.rare_metal += rare_metal;
-        self.salvage.rare_metal_gathered += rare_metal;
+        self.pick_up(index, metal, rare_metal);
 
         let crew = &self.crews[index];
         self.say(EventKind::MetalGathered {
@@ -150,8 +152,8 @@ impl Sim {
         if empty {
             self.salvage.piles.remove(place);
             self.weather_forgets(pile);
-            self.finish(index, FinishedReason::PileEmpty);
         }
+        self.stop_or_carry_home(index, (!empty).then_some(pile));
     }
 
     pub(crate) fn pile_view(&self, pile: &Pile) -> PileView {
@@ -200,7 +202,8 @@ impl Sim {
         steps * percent / 100 / faster
     }
 
-    /// Whether nothing is left of its heat, and so of its rare metal.
+    /// Whether nothing is left of its heat. Slag has then lost its rare metal, but a load that a
+    /// crew dropped has not.
     pub(crate) fn is_cold(&self, pile: &Pile) -> bool {
         self.heat(pile).0 == 0
     }
@@ -233,7 +236,9 @@ impl Sim {
             .map(|fall| self.rules.pieces(self.seed, &self.region, fall).count)
             .sum();
         ensure(
-            salvage.last_pile <= rules.old_piles + fallen,
+            // Crews can drop a load as often as they like.
+            salvage.last_pile <= rules.old_piles + fallen
+                || (self.rules.carry.is_some() && salvage.last_pile <= most),
             "the number of piles",
         )?;
         let mut last = 0;
@@ -247,7 +252,10 @@ impl Sim {
                 "a pile",
             )?;
             let (metal, rare_metal) = match pile.size {
-                0 => (rules.old_pile_metal, 0),
+                0 => {
+                    let dropped = self.largest_dropped_load();
+                    (rules.old_pile_metal.max(dropped), dropped)
+                }
                 size => (
                     size * rules.metal_per_size,
                     size * rules.rare_metal_per_size[0],

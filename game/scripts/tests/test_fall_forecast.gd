@@ -29,6 +29,51 @@ func test_shower() -> void:
 	_check(_zone_words() == ["Small or\nmedium"], "the other zones are sure again: %s" % [_zone_words()])
 
 
+## A beacon can join small pieces into a huge one, and can call the huge one itself.
+func test_shower_with_a_beacon() -> void:
+	var sim := _run_with("shower", 12, 9)
+	var called := _zone(1, 4).merged({"radius": 0}, true)
+	sim.state.next_fall.hidden_size = 4
+	sim.state.zones = [_zone(2, 1)]
+	_sim.advanced.emit(sim.steps)
+	hud.notice.hide()
+	var landed := {"type": "slag_landed", "step": 1, "zone": 1, "pile": 2, "x": 5000, "y": 5000, "size": 4}
+	_sim.event_received.emit(landed)
+	_check(not hud.notice.visible, "a joined piece that lands is not the huge one")
+
+	sim.state.next_fall.erase("hidden_size")
+	sim.state.zones = [called, _zone(2, 1)]
+	_sim.advanced.emit(sim.steps)
+	_check(not "is down" in _text("Forecast"), "a called piece is not down while it falls: " + _text("Forecast"))
+	sim.state.zones = [_zone(2, 1)]
+	_sim.event_received.emit(landed)
+	_sim.advanced.emit(sim.steps)
+	_check("is down" in _text("Forecast") and "is down" in _text("Notice"), "it is once it has landed")
+
+
+## Any small zone may hold the huge piece, so whatever that could reach is in danger.
+func test_danger_in_a_shower() -> void:
+	var sim := _run_with("shower", 12, 9)
+	sim.state.shields = []
+	# Out of reach of small slag, which gets 768 + 512 units far, but not of the huge piece.
+	sim.state.crews[0].merge({"x": 8000, "y": 6000}, true)
+	sim.state.zones = [_zone(1, 1)]
+	_check(not "Slag may hit" in _crew_words(sim), "small slag does not reach this crew: " + _crew_words(sim))
+	sim.state.next_fall.hidden_size = 4
+	_check("Slag may hit" in _crew_words(sim), "the huge piece may: " + _crew_words(sim))
+	sim.state.zones[0].radius = 0
+	_check(not "Slag may hit" in _crew_words(sim), "a called zone is known to be small")
+	sim.state.zones[0].radius = 768
+	sim.state.damage_per_size.shield_by_blast = 10
+	sim.state.shields = [{"id": 1, "x": 8000, "y": 6000, "radius": 1024, "health": 90, "max_health": 90, "ready_at_step": 0}]
+	_check("may lose up to 40 health" in _crew_words(sim), "a shield may have to stop the huge piece: " + _crew_words(sim))
+
+
+func _crew_words(sim: RefCounted) -> String:
+	return MapTargets.new().list(sim.snapshot(), 20).filter(func(entry: Dictionary) -> bool:
+		return entry.kind == "crew" and entry.id == 1)[0].text
+
+
 func test_hammer() -> void:
 	var sim := _run_with("hammer", 8, 3)
 	_check(_text("Forecast") == "Hammer fall: 8 slag in 3 pieces.", "a hammer: " + _text("Forecast"))

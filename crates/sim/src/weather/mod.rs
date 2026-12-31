@@ -164,6 +164,7 @@ impl Sim {
             });
             if health == 0 {
                 self.put_down(id, task);
+                self.drop_load(index);
                 self.get_out(id);
             }
             let seconds_left = health.div_ceil(most);

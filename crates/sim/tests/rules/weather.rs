@@ -1,10 +1,11 @@
+use super::carry::{carried, with_carrying};
 use super::people::with_people;
 use super::trucks::{build, take, with_trucks};
 use super::*;
 use slagfall_planet::{Planet, PlanetSize, RegionKind};
 use slagfall_sim::{
-    BeaconEvent, BeaconOrder, ColdRules, Compass, DustRules, FogRules, GaleRules, Land, PileView,
-    RegionWeather, ScoutingEvent, SporeRules, WeatherEffect, WeatherEvent, WeatherKind,
+    BeaconEvent, BeaconOrder, CarryEvent, ColdRules, Compass, DustRules, FogRules, GaleRules, Land,
+    PileView, RegionWeather, ScoutingEvent, SporeRules, WeatherEffect, WeatherEvent, WeatherKind,
     WeatherRules, WeatherView, ZoneView,
 };
 
@@ -580,6 +581,32 @@ fn a_hot_cutter_counts_on_top_of_a_cold_snap() {
 }
 
 #[test]
+fn cracked_slag_never_fills_a_crew_past_what_it_can_carry() {
+    let mut rules = with_carrying(rules_with_cold());
+    // Not a multiple of the three a second that a crew cuts from cracked slag.
+    rules.carry.as_mut().unwrap().load = 10;
+    rules.salvage.metal_per_size = 1_000;
+    let mut sim = sim_with(1, rules);
+    let pile = slag_of(&mut sim, 3)[0].1.id;
+    give(&mut sim, Order::Gather { crew: 1, pile });
+    let set_off = loop {
+        let events = sim.advance();
+        let loads = carried(&events);
+        if let Some((
+            _,
+            CarryEvent::LoadSetOff {
+                metal, rare_metal, ..
+            },
+        )) = loads.first()
+        {
+            break metal + rare_metal;
+        }
+        assert!(sim.step() < 5 * CYCLE, "no crew ever set off");
+    };
+    assert_eq!(set_off, 10);
+}
+
+#[test]
 fn a_run_can_be_saved_with_cracked_slag() {
     let mut rules = rules_with_cold();
     rules.salvage.metal_per_size = 1;
@@ -803,6 +830,32 @@ fn a_driver_that_fog_brings_down_leaves_the_truck() {
     assert_eq!((now.crews[0].health, truck.driver), (0, None));
     assert_eq!((truck.x, truck.y), (now.crews[0].x, now.crews[0].y));
     assert_eq!(truck.health, truck.max_health);
+}
+
+#[test]
+fn a_crew_that_fog_brings_down_drops_its_load() {
+    let mut rules = with_carrying(rules_with_fog());
+    let carry = rules.carry.as_mut().unwrap();
+    (carry.load, carry.truck_load) = (1_000, 1_000);
+    rules.salvage.old_pile_metal = 1_000;
+    let mut sim = sim_as_fog_begins(rules);
+    let pile = sim.snapshot().piles[0].id;
+    give(&mut sim, Order::Gather { crew: 1, pile });
+    let mut held = 0;
+    let (step, dropped) = loop {
+        let events = sim.advance();
+        let loads = carried(&events);
+        if let Some((step, CarryEvent::LoadDropped { crew: 1, metal, .. })) = loads.last() {
+            break (*step, *metal);
+        }
+        held = sim.snapshot().crews[0].load.as_ref().unwrap().metal;
+        assert!(sim.step() < 3 * CYCLE, "the fog never brought it down");
+    };
+    assert!(held > 0);
+    assert!(dropped.abs_diff(held) <= 1, "{dropped} of {held}");
+    let now = sim.snapshot();
+    assert_eq!((now.step, now.crews[0].health), (step, 0));
+    assert_eq!(now.crews[0].load.as_ref().unwrap().metal, 0);
 }
 
 /// A dust storm in falls 3 and 6. No shields, so that all slag lands.
@@ -1311,6 +1364,68 @@ fn spores_eat_cold_metal_and_leave_hot_slag_alone() {
         [],
         "they are gone in the calm"
     );
+}
+
+/// A crew that is hit with a load drops it as a pile that is cold and still holds rare metal.
+#[test]
+fn spores_leave_the_rare_metal_in_a_dropped_load() {
+    let mut rules = super::carry::with_carrying(rules_with_spores());
+    rules.weather.as_mut().unwrap().spore_bloom.metal_per_bite = 5;
+    rules.falls.blast_radius_per_size = MAP_SIZE;
+    rules.crews.damage_per_size = 100;
+    rules.crews.gather_per_second = 10;
+    let mut sim = sim_with(1, rules);
+    give(&mut sim, Order::ShelterCrew { crew: 2 });
+    let mut dropped = None;
+    while dropped.is_none() {
+        let now = sim.snapshot();
+        assert!(
+            now.fall < 3 && now.outcome.is_none(),
+            "nothing was dropped in time"
+        );
+        let load = now.crews[1].load.as_ref().unwrap();
+        let hot = now.piles.iter().find(|pile| pile.rare_metal > 0);
+        if load.rare_metal > 0 && load.metal > 0 {
+            // Stands about in the open, until the next fall.
+            give(&mut sim, move_crew(2, now.pad.x + 700, now.pad.y));
+        } else if let Some(pile) = hot.filter(|_| now.phase == Phase::Salvage) {
+            give(
+                &mut sim,
+                Order::Gather {
+                    crew: 2,
+                    pile: pile.id,
+                },
+            );
+        }
+        dropped = sim
+            .advance()
+            .into_iter()
+            .find_map(|event| match event.kind {
+                EventKind::Carry(CarryEvent::LoadDropped {
+                    pile,
+                    metal,
+                    rare_metal,
+                    ..
+                }) => Some((pile, metal, rare_metal)),
+                _ => None,
+            });
+    }
+    let (pile, metal, rare_metal) = dropped.unwrap();
+    assert!(metal > 0 && rare_metal > 0);
+    let left = 3 * CYCLE - sim.step();
+    let events = run(&mut sim, left);
+    let eaten: Vec<_> = bites(&events)
+        .into_iter()
+        .filter(|bite| bite.1 == pile)
+        .collect();
+    assert_eq!(eaten.iter().map(|bite| bite.2).sum::<u32>(), metal);
+    assert!(
+        eaten.iter().all(|bite| bite.2 > 0),
+        "a bite of nothing is not told"
+    );
+    let now = sim.snapshot();
+    let left = now.piles.iter().find(|other| other.id == pile).unwrap();
+    assert_eq!((left.metal, left.rare_metal), (0, rare_metal));
 }
 
 #[test]

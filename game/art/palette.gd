@@ -45,7 +45,7 @@ const FRIENDLY: Dictionary[Color, Color] = {
 	SLAG_DULL: Color("#e03c1e"),
 	DANGER: Color("#d375ff"),
 	SHIELD: Color("#70f0ff"),
-	MACHINE: Color("#bbff66"),
+	MACHINE: Color("#ddff00"),
 }
 
 ## Set this from the player's settings. Anything already drawn needs drawing again.
@@ -59,5 +59,6 @@ static func shown(colour: Color) -> Color:
 
 ## The colour of slag at each step of heat, from 0 for cold to 3 for just landed.
 static func slag(heat: int) -> Color:
-	var cold := HULL if colour_blind_friendly else SLAG_COLD
+	# Not in FRIENDLY, because OLD_RUST has the same value as SLAG_COLD and does not change.
+	var cold := Color("#aa99bb") if colour_blind_friendly else SLAG_COLD
 	return shown([cold, SLAG_DULL, SLAG, SLAG_CORE][clampi(heat, 0, 3)])

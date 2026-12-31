@@ -20,14 +20,16 @@ impl Sim {
         }
         let mut gone = Vec::new();
         for index in 0..self.salvage.piles.len() {
-            if !self.is_cold(&self.salvage.piles[index]) {
+            let pile = &self.salvage.piles[index];
+            // Rare metal in a cold pile is from a load that a crew dropped. Spores leave it.
+            if pile.metal == 0 || !self.is_cold(pile) {
                 continue;
             }
             let pile = &mut self.salvage.piles[index];
             let metal = bite.min(pile.metal);
             pile.metal -= metal;
             let (id, at, left) = (pile.id, pile.at, pile.metal);
-            if left == 0 {
+            if left == 0 && pile.rare_metal == 0 {
                 gone.push(id);
             }
             // Metal that nobody has found must not give itself away.
