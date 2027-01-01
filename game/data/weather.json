@@ -4,12 +4,12 @@
   "falls_between": 2,
   "chance_percent": 60,
   "regions": {
-    "flat": ["acid_fog"],
+    "flat": ["cold_snap"],
     "glass_desert": ["dust_storm", "gale"],
     "slag_sea": ["acid_fog", "gale"],
     "fungus_forest": ["acid_fog"],
     "polar_ice": ["cold_snap", "solar_flare"],
-    "canyon": ["acid_fog", "dust_storm"],
+    "canyon": ["cold_snap"],
     "megastructure": ["acid_fog", "solar_flare"]
   },
   "acid_fog": {

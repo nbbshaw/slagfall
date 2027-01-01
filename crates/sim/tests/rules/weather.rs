@@ -735,13 +735,14 @@ fn each_type_of_region_has_its_own_weather() {
 fn the_shipped_weather_is_what_the_design_says() {
     let text = fall_loop::content("weather").replace("\"on\": false,", "");
     let weather: WeatherRules = serde_json::from_str(&text).unwrap();
+    // Every run is played on canyon or flat land so far. They have only the kind that goes on first.
     let designed = RegionWeather {
-        flat: vec![FOG],
+        flat: vec![COLD],
         glass_desert: vec![DUST, GALE],
         slag_sea: vec![FOG, GALE],
         fungus_forest: vec![FOG],
         polar_ice: vec![COLD, FLARE],
-        canyon: vec![FOG, DUST],
+        canyon: vec![COLD],
         megastructure: vec![FOG, FLARE],
     };
     assert_eq!(weather.regions, designed);
@@ -1410,6 +1411,15 @@ fn a_flare_weakens_the_outpost_until_the_next_warning() {
         needed: 2,
     };
     assert_eq!(told[0], (begins, short), "{told:?}");
+}
+
+#[test]
+fn what_a_flare_leaves_of_the_outposts_power_is_rounded_down() {
+    let mut rules = rules_with_flare(1);
+    rules.power.as_mut().unwrap().outpost_powers = 3;
+    let mut sim = sim_with(1, rules);
+    run(&mut sim, 2 * CYCLE + WARNING_AT);
+    assert_eq!(super::power::power(&sim).supply, 1);
 }
 
 #[test]
