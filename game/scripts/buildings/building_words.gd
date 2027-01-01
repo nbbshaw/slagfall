@@ -19,11 +19,13 @@ static func offer(kind: Dictionary) -> String:
 			"buildings.powers", "buildings.powers.many", powers)).format({"offer": words, "count": powers})
 
 
-## Why nothing can be built at a place, or that it can. `spot` is what the simulation says.
-static func about(kind: Dictionary, spot: Dictionary, moves := false, nests := false) -> String:
+## Why nothing can be built at a place, or that it can. `spot` is what the simulation says. A
+## `warning` takes the place of what the thing does, because a phone has no room for both.
+static func about(kind: Dictionary, spot: Dictionary, moves := false, nests := false, warning := "") -> String:
 	if spot.refused == null:
 		var words := _tr("guns.can_move" if moves else "guns.fits" if kind.has("reach") else "buildings.fits")
-		return words.format({"name": title(kind.kind), "seconds": kind.build_seconds}) + GunWords.about(kind, moves, nests)
+		return warning + words.format({"name": title(kind.kind), "seconds": kind.build_seconds}) \
+				+ (GunWords.about(kind, moves, nests) if warning.is_empty() else "")
 	return PlacingFeature.refusal(spot.refused)
 
 

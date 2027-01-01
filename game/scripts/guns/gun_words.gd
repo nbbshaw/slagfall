@@ -27,6 +27,22 @@ static func about(kind: Dictionary, moves: bool, nests := false) -> String:
 			"metres": roundi(kind.reach / Ground.UNITS_PER_METRE), "seconds": kind.setup_seconds})
 
 
+## That a gun could hit nothing from a place, as far as anybody knows, or nothing if it could. It is
+## said first, because large text can push the end out of view.
+static func out_of_reach(kind: Dictionary, spot: Dictionary, snapshot: Dictionary) -> String:
+	if not kind.has("reach") or spot.is_empty() or spot.refused != null or not snapshot.has("waves"):
+		return ""
+	var place := Vector2(spot.x, spot.y)
+	var nests: Array = snapshot.get("hive", {}).get("nests", [])
+	if nests.any(func(nest: Dictionary) -> bool: return nest.health > 0 and place.distance_to(Vector2(nest.x, nest.y)) <= kind.reach):
+		return ""
+	var waves := [snapshot.waves.here, snapshot.waves.coming].filter(func(wave: Variant) -> bool: return wave != null)
+	if waves.is_empty() or waves.any(func(wave: Dictionary) -> bool:
+			return WaveRoute.distance_to(wave.route, place, snapshot.pad.radius) <= kind.reach):
+		return ""
+	return _tr("guns.path_out_of_reach").format({"metres": roundi(kind.reach / Ground.UNITS_PER_METRE)}) + " "
+
+
 ## How far a gun is from shooting, or nothing for any other building. `crews` knows who carries it,
 ## and `kind` how hard it hits with powder.
 static func state(gun: Dictionary, crews: Array, steps_per_second: int, kind := {}) -> String:

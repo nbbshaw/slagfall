@@ -424,18 +424,10 @@ func _find_gaps(cut: Array) -> void:
 		return
 	_known_cuts = cut.duplicate()
 	_gaps.clear()
-	var left := {}
-	for tile: int in cut:
-		left[tile] = true
+	var left := cut.duplicate()
 	while not left.is_empty():
-		var gap: Array[int] = [left.keys().min()]
-		left.erase(gap[0])
-		var index := 0
-		while index < gap.size():
-			for next in RoadShape.beside(gap[index], left):
-				gap.append(next)
-				left.erase(next)
-			index += 1
+		var gap := RoadShape.gap_at(left.min(), left)
+		left = left.filter(func(tile: int) -> bool: return tile not in gap)
 		_gaps[gap[0] + 1] = gap
 	for id: int in _gap_labels.keys():
 		if id not in _gaps:

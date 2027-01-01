@@ -61,6 +61,41 @@ func test_a_new_gun_asks_for_a_crew() -> void:
 	_check(sim.command.get("type") == "set_up_building" and sim.command.crew == 2 and sim.command.building == 9, "the crew goes: %s" % sim.command)
 
 
+func test_a_place_where_it_hits_nothing() -> void:
+	var sim := _new_gun_run()
+	var warning := tr("guns.path_out_of_reach").format({"metres": 32})
+	var wave := {"fall": 3, "last_stand": false, "timing": "in_calm", "kind": "marcher", "count": 3, "to_come": 3, "left": 3,
+			"route": [{"x": 128, "y": OTHER.y}, {"x": OTHER.x, "y": OTHER.y}, {"x": 8192, "y": 8192}]}
+	sim.state.waves = {"enemies": [], "here": null, "coming": wave}
+	_show(sim)
+	await _tap(_centre("Kind_ground_gun"))
+	await _tap(_at(FREE))
+	await _frames()
+	_check(_text("PlacingWords").begins_with(warning), "the path comes from the other side: " + _text("PlacingWords"))
+	_check(not (_control("BuildHere") as Button).disabled, "a warning, not a refusal")
+	_check(warning in _feature().words_at("place", FREE), "the list says it too")
+	await _tap(_at(OTHER))
+	await _frames()
+	_check("fits here" in _text("PlacingWords") and warning not in _text("PlacingWords"), "beside the path all is well: " + _text("PlacingWords"))
+	orders.clear()
+	await _tap(_centre("Kind_ground_gun"))
+	await _move_mouse(_at(FREE))
+	_look_at_preview()
+	await _click(_at(FREE))
+	_check(sim.command.is_empty() and not _feature()._marked.is_empty(), "one click with a mouse does not pay for such a place")
+	orders.clear()
+	var kind: Dictionary = sim.state.buildings.kinds[0]
+	var spot := sim.building_spot("ground_gun", FREE.x, FREE.y)
+	var nest := {"x": FREE.x + 2000, "y": FREE.y, "health": 5}
+	for case: Array in [[{}, true], [{"waves": {"enemies": [], "here": null, "coming": null}}, false],
+			[{"waves": {"enemies": [], "here": wave, "coming": null}}, true], [{"hive": {"nests": [nest]}}, false],
+			[{"hive": {"nests": [nest.merged({"health": 0}, true)]}}, true]]:
+		_check(GunWords.out_of_reach(kind, spot, sim.state.merged(case[0], true)).is_empty() != case[1], "with %s" % case[0])
+	# It ends at the edge of the pad, so what is behind the pad is further away than its middle.
+	var behind := Vector2(8192 + 2000, 8192)
+	_check(WaveRoute.distance_to([{"x": 128, "y": 8192}, {"x": 8192, "y": 8192}], behind, 640) == 2640.0, "machines stop at the pad")
+
+
 func test_a_gun_says_how_it_is() -> void:
 	var sim := _new_gun_run()
 	sim.add()
@@ -253,7 +288,7 @@ func test_fits_every_phone() -> void:
 			area.clear_part = func() -> Rect2i: return Rect2i(strip, size - strip)
 			tree.root.size = size
 			area._fit_screen()
-			for what: String in ["new", "damaged", "move", "powder", "powder, loaded", "powder, damaged"]:
+			for what: String in ["new", "damaged", "move", "nothing in reach", "powder", "powder, loaded", "powder, damaged"]:
 				orders.clear()
 				var state := {"health": 20, "setup_steps_left": 0} if "damaged" in what else {"setup_steps_left": 0} if "powder" in what else {}
 				if "powder" in what:
@@ -272,6 +307,16 @@ func test_fits_every_phone() -> void:
 				elif what == "move":
 					_feature()._press_move()
 					orders.pick({"kind": "place", "id": 0, "x": OTHER.x, "y": OTHER.y})
+					parts = ["BuildHere", "Cancel"]
+				elif what == "nothing in reach":
+					orders.clear()
+					sim.state.waves = {"enemies": [], "here": null, "coming": {"fall": 3, "last_stand": false, "timing": "in_calm", "kind": "marcher",
+							"count": 3, "to_come": 3, "left": 3, "route": [{"x": 128, "y": 15000}, {"x": 8192, "y": 8192}]}}
+					_show(sim)
+					(_control("Kind_ground_gun") as Button).pressed.emit()
+					orders.pick({"kind": "place", "id": 0, "x": FREE.x, "y": FREE.y})
+					_check(tr("guns.path_out_of_reach").format({"metres": 32}) in _text("PlacingWords"), "it warns: " + _text("PlacingWords"))
+					sim.state.waves = {"enemies": [], "here": null, "coming": null}
 					parts = ["BuildHere", "Cancel"]
 				if "powder" in what:
 					parts.append("LoadGun")
