@@ -17,7 +17,8 @@ const ORDERS: Dictionary[String, String] = {
 	"repair_shield": "ordered_repair",
 }
 
-## Losses that Tally has no lines for. It must not say that nothing was lost after one.
+## Losses that no slag claim covers. Tally must not say that nothing was lost after one, also
+## when it has no line for it.
 const OTHER_LOSSES: Array[String] = [
 	"building_damaged", "enemy_hit_building", "enemy_hit_pad", "truck_damaged",
 	"belt_cut", "road_cut", "wall_fell",
@@ -33,7 +34,13 @@ var _steps_per_second := 1
 var _claims: Array[Dictionary] = []
 var _pad_or_shield_hit := false
 var _crew_hurt := false
+## There was such a loss, or there may have been one before the run was continued.
 var _other_loss := false
+## The report has been given. What machines do from then on counts for the next one, as it does
+## in the list above Tally's line.
+var _is_told := false
+var _claims_since: Array[Dictionary] = []
+var _other_loss_since := false
 var _forecast: Dictionary[int, int] = {}
 var _ready_at: Dictionary[int, int] = {}
 ## The huge piece that was announced for this fall without saying where, or 0.
@@ -55,6 +62,8 @@ func start_run(steps_per_second: int) -> void:
 	_announced_size = 0
 	_ready_at.clear()
 	_down.clear()
+	_claims_since = []
+	_other_loss_since = false
 	_start_fall()
 
 
@@ -64,6 +73,12 @@ func continue_run(steps_per_second: int, snapshot: Dictionary) -> void:
 	start_run(steps_per_second)
 	fall = snapshot.fall
 	_fall_is_partial = snapshot.phase in ["fall", "salvage"]
+	_is_told = snapshot.phase in ["salvage", "calm"]
+	# Machines may have done harm before the save, in the calm too. Nobody can say that they did
+	# not, so Tally doesn't. The first wave comes after the first fall.
+	if snapshot.has("waves") and (fall > 1 or snapshot.phase == "salvage"):
+		_other_loss = not _is_told
+		_other_loss_since = _is_told
 	for zone: Dictionary in snapshot.zones:
 		_note_forecast(zone)
 	_announced_size = snapshot.get("next_fall", {}).get("hidden_size", 0)
@@ -81,11 +96,10 @@ func _note_forecast(zone: Dictionary) -> void:
 
 ## What Tally may say now. Nothing at all for most events.
 func for_tally(event: Dictionary, crew_name: String) -> Array[Dictionary]:
-	if event.type in OTHER_LOSSES:
+	if event.type in OTHER_LOSSES or event.type in OTHER_HARM:
 		_other_loss = true
-	elif event.type in OTHER_HARM:
-		_other_loss = true
-		_crew_hurt = true
+		_other_loss_since = _other_loss_since or _is_told
+		_crew_hurt = _crew_hurt or event.type in OTHER_HARM
 	match event.type:
 		"zone_forecast":
 			_note_forecast(event)
@@ -119,6 +133,12 @@ func for_tally(event: Dictionary, crew_name: String) -> Array[Dictionary]:
 		"crew_hurt":
 			_crew_hurt = true
 			_claims.append(_harm(event, {"crew": crew_name}))
+		"enemy_hit_pad":
+			_claim_for_machines(event.type, {})
+		"enemy_hit_crew", "enemy_hit_building":
+			# These come once a second. Only the last one is worth a claim.
+			if event.health == 0:
+				_claim_for_machines(event.type, {"crew": crew_name})
 		"phase_started":
 			return _on_phase_started(event)
 		"carrying_started":
@@ -186,6 +206,7 @@ func _on_phase_started(event: Dictionary) -> Array[Dictionary]:
 			fall = event.fall
 			_start_fall()
 		"salvage":
+			_is_told = true
 			if _fall_is_partial:
 				return []
 			if fall == 1:
@@ -222,11 +243,21 @@ func _harm(event: Dictionary, blanks: Dictionary) -> Dictionary:
 	return _moment(TALLY, event.type, facts, blanks)
 
 
+func _claim_for_machines(event: String, blanks: Dictionary) -> void:
+	var claims := _claims_since if _is_told else _claims
+	var claim := _moment(TALLY, event, {}, blanks)
+	if claim not in claims:
+		claims.append(claim)
+
+
 func _start_fall() -> void:
-	_claims = []
+	_claims = _claims_since
+	_claims_since = []
+	_is_told = false
 	_pad_or_shield_hit = false
 	_crew_hurt = false
-	_other_loss = false
+	_other_loss = _other_loss_since
+	_other_loss_since = false
 	_fall_is_partial = false
 	for facts: Dictionary in [_forecast, _spoke_of_fall, _gathered, _lost, _left]:
 		facts.clear()
