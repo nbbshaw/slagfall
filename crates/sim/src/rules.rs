@@ -24,6 +24,7 @@ use crate::hiring::HiringRules;
 use crate::lengths::LengthRules;
 use crate::loss::LossRules;
 use crate::machines::MachineRules;
+use crate::opponents::HiveRules;
 use crate::pad::PadRules;
 use crate::people::PeopleRules;
 use crate::power::PowerRules;
@@ -66,6 +67,8 @@ pub struct Rules {
     pub fetching: Option<FetchingRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beacon: Option<BeaconRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hive: Option<HiveRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub walls: Option<WallRules>,
     /// Off if left out.
@@ -110,7 +113,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 31] = [
+    pub const FILES: [&str; 32] = [
         "phases",
         "falls",
         "pad",
@@ -125,6 +128,7 @@ impl Rules {
         "upgrades",
         "fetching",
         "beacon",
+        "hive",
         "walls",
         "weather",
         "chains",
@@ -163,6 +167,7 @@ impl Rules {
             upgrades: from_file("upgrades", &read)?,
             fetching: from_file("fetching", &read)?,
             beacon: from_file("beacon", &read)?,
+            hive: from_file("hive", &read)?,
             walls: from_file("walls", &read)?,
             weather: from_file("weather", &read)?,
             chains: from_file("chains", &read)?,
@@ -225,6 +230,7 @@ impl Rules {
                 "beacon",
                 self.beacon.as_ref().map_or(Ok(()), BeaconRules::check),
             ),
+            ("hive", self.hive.as_ref().map_or(Ok(()), HiveRules::check)),
             (
                 "walls",
                 self.walls.as_ref().map_or(Ok(()), WallRules::check),
@@ -276,6 +282,10 @@ impl Rules {
         if let Some(questions) = &self.questions {
             let result = questions.check(self);
             result.map_err(|why| format!("questions.json: {why}"))?;
+        }
+        if self.hive.is_some() && self.machines.is_some() {
+            // Their sites are the same places.
+            return Err("hive.json: a region holds machines or the hive, not both".to_owned());
         }
         // Last, because it adds up numbers that the check of the falls keeps small.
         if let Some(shapes) = &self.shapes {

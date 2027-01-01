@@ -207,8 +207,17 @@ impl Sim {
 
     /// As a fall ends.
     pub(crate) fn finish_audit(&mut self) {
-        let last = |rules: &QuestionRules| self.clock.fall == rules.audit.last_fall();
-        if self.audit() == Audit::Running && self.rules.questions.as_ref().is_some_and(last) {
+        let Some(rules) = &self.rules.questions else {
+            return;
+        };
+        let (first, last) = (rules.audit.fall, rules.audit.last_fall());
+        if self.audit() != Audit::Running || self.clock.fall < first {
+            return;
+        }
+        // The hive can put a crew down after this fall was last watched.
+        if let Some(crew) = self.crews.iter().find(|crew| crew.health == 0) {
+            self.fail_audit(AuditFailure::CrewDown, Some(crew.id), None);
+        } else if self.clock.fall == last {
             self.set_audit(Audit::PrizeWaiting);
             self.say(EventKind::Questions(QuestionEvent::AuditPassed));
         }

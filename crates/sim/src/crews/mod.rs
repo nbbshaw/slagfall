@@ -59,6 +59,10 @@ pub(crate) enum Task {
     TurnSite {
         site: u32,
     },
+    BreakNest {
+        nest: u32,
+    },
+    BreakPods,
     TakeTruck {
         truck: u32,
     },
@@ -199,6 +203,8 @@ impl Task {
             Self::RepairBelt { .. } => TaskKind::RepairBelt,
             Self::RaiseWall { .. } => TaskKind::RaiseWall,
             Self::RepairRoad { .. } => TaskKind::RepairRoad,
+            Self::BreakNest { .. } => TaskKind::BreakNest,
+            Self::BreakPods => TaskKind::BreakPods,
             Self::TakeTruck { .. } => TaskKind::TakeTruck,
             Self::RepairTruck { .. } => TaskKind::RepairTruck,
             Self::SetUpGun { .. } => TaskKind::SetUpBuilding,
@@ -415,6 +421,11 @@ impl Sim {
             {
                 continue;
             }
+            if let Task::BreakNest { .. } | Task::BreakPods = task
+                && !self.still_works_at_hive(index)
+            {
+                continue;
+            }
             let Some(second) = self.second_of_work(index) else {
                 continue;
             };
@@ -442,6 +453,8 @@ impl Sim {
                 }
                 Task::RaiseWall { side, may_trap } => self.raise_wall(index, side, may_trap),
                 Task::RepairRoad { tile } => self.mend_road(index, tile),
+                Task::BreakNest { nest } => self.work_on_nest(index, nest),
+                Task::BreakPods => self.work_on_pods(index),
                 Task::SetUpGun { .. } | Task::PackGun { .. } | Task::CarryGun { .. } => {
                     self.work_on_gun(index, task);
                 }
@@ -807,6 +820,8 @@ impl Sim {
                 Task::RepairBelt { belt } => self.belt_goes_over(belt, crew.target),
                 Task::RaiseWall { side, .. } => self.is_at_wall(side, crew.target),
                 Task::RepairRoad { tile } => self.has_road_at(tile, crew.target),
+                Task::BreakNest { nest } => self.nest_stands_at(nest, crew.target),
+                Task::BreakPods => self.pods_stand_at(crew.target),
                 Task::TakeTruck { truck } => {
                     crew.arrived_on_step.is_none() && self.can_be_taking(truck, crew.target)
                 }

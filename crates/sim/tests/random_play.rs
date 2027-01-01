@@ -9,19 +9,20 @@ use std::collections::{BTreeMap, BTreeSet};
 use fall_loop::{content, fall_loop_rules};
 use shipped::shipped_rules;
 use slagfall_sim::{
-    BeaconEvent, BeaconOrder, BeaconRules, BuildingEvent, BuildingKind, BuildingOrder,
+    Answer, BeaconEvent, BeaconOrder, BeaconRules, BuildingEvent, BuildingKind, BuildingOrder,
     BuildingRules, CarryEvent, CarryRules, ChainEvent, ChainOrder, ChainRules, ChargeEvent,
     ChargeOrder, ChargeRules, ColdRules, Command, CrewSight, CrewView, DustRules, EnemyRules,
     Event, EventKind, FallKind, FetchingEvent, FetchingOrder, FetchingRules, FinishedReason,
     FogRules, Food, GaleRules, GunEvent, GunKind, GunOrder, GunRules, HiringEvent, HiringOrder,
-    HiringRules, Land, LengthRules, LossEvent, LossOrder, LossRules, MAP_SIZE, MachineEvent,
-    MachineOrder, MachineRules, MapRules, Order, Outcome, PeopleRules, Phase, PowerEvent,
-    PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder, QuestionRules,
-    RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, Rules, ScoutingEvent,
-    ScoutingRules, ShapeEvent, ShapeRules, Sim, SiteRules, SiteView, Snapshot, SporeRules,
-    StageEvent, StageOrder, StageRules, TaskKind, TruckEvent, TruckOrder, TruckRules, UpgradeEvent,
-    UpgradeOrder, UpgradeRules, WallEvent, WallOrder, WallRules, WallView, WaveEvent, WaveRules,
-    WeatherEvent, WeatherKind, WeatherRules, WorkView, ZoneView,
+    HiringRules, HiveEvent, HiveOrder, HiveRules, Land, LearningRules, LengthRules, LossEvent,
+    LossOrder, LossRules, MAP_SIZE, MachineEvent, MachineOrder, MachineRules, MapRules, NestRules,
+    Order, Outcome, PeopleRules, Phase, PowerEvent, PowerRules, Price, ProvingReason, Question,
+    QuestionEvent, QuestionOrder, QuestionRules, RefusedReason, RegionWeather, RoadEvent,
+    RoadOrder, RoadRules, Rules, ScoutingEvent, ScoutingRules, ShapeEvent, ShapeRules, Sim,
+    SiteRules, SiteView, Snapshot, SporeRules, StageEvent, StageOrder, StageRules, TaskKind,
+    TruckEvent, TruckOrder, TruckRules, UpgradeEvent, UpgradeOrder, UpgradeRules, WallEvent,
+    WallOrder, WallRules, WallView, WatcherRules, WaveEvent, WaveRules, WeatherEvent, WeatherKind,
+    WeatherRules, WorkView, ZoneView,
 };
 
 const RUNS: u64 = 48;
@@ -31,6 +32,7 @@ const RUNS_WITH_SITES: u64 = 16;
 const RUNS_WITH_WAVES: u64 = 12;
 /// The same for charges, which take powder away from where the other runs want to see it.
 const RUNS_WITH_CHARGES: u64 = 12;
+const HIVE_RUNS: u64 = 8;
 
 /// SplitMix64. The simulation keeps its own to itself.
 struct Random(u64);
@@ -198,6 +200,13 @@ impl Random {
                     RoadOrder::RepairRoad { crew, x, y }
                 })
             }
+            _ if now.hive.is_some() && self.one_in(3) => Order::Hive(if self.one_in(4) {
+                HiveOrder::BreakPods { crew }
+            } else {
+                let nests = now.hive.iter().flat_map(|hive| &hive.nests);
+                let nest = self.id(nests.map(|nest| nest.id));
+                HiveOrder::BreakNest { crew, nest }
+            }),
             _ if now.trucks.is_some() && self.one_in(5) => {
                 // Drawn only here, so that runs without trucks stay as they were.
                 let placed = now.trucks.iter().flat_map(|all| &all.placed);
@@ -387,6 +396,15 @@ fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32
                 rare += rare_metal;
                 gathered += rare_metal;
             }
+            EventKind::Hive(HiveEvent::NestBroken {
+                metal: more,
+                rare_metal,
+                ..
+            }) => {
+                metal += more;
+                rare += rare_metal;
+                gathered += rare_metal;
+            }
             EventKind::PadRepaired { .. } | EventKind::ShieldRepaired { .. } => {
                 metal -= rules.crews.repair_metal_per_second;
             }
@@ -484,6 +502,14 @@ struct Reached {
     roads_laid: u32,
     roads_cut: u32,
     roads_repaired: u32,
+    nests_broken_by_crews: u32,
+    nests_broken_by_slag: u32,
+    nests_healed: u32,
+    eaten_by_nests: u32,
+    downed_by_hive: u32,
+    watchers_stopped: u32,
+    pods_broken: u32,
+    answers_hatched: u32,
     trucks_built: u32,
     trucks_taken: u32,
     trucks_left: u32,
@@ -840,6 +866,7 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
         let told = events.iter().any(|event| {
             matches!(event.kind, EventKind::CrewHurt { crew, .. }
                 | EventKind::CrewRecovered { crew, .. }
+                | EventKind::Hive(HiveEvent::HiveHurtCrew { crew, .. })
                 | EventKind::Waves(WaveEvent::EnemyHitCrew { crew, .. })
                 | EventKind::Weather(WeatherEvent::FogHurtCrew { crew, .. }) if crew == is.id)
         });
@@ -889,6 +916,7 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
     }
     check_power(before, after, events, seed);
     check_roads(before, after, events, seed);
+    check_hive(before, after, events, seed);
     check_trucks(before, after, events, seed);
     check_charges(before, after, events, seed);
     check_loads(before, after, events, seed);
@@ -1179,6 +1207,85 @@ fn check_sites(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64)
     }
     let kept = |was: &SiteView| after.iter().any(|is| is.id == was.id);
     assert!(before.iter().all(kept), "seed {seed}: a site is gone");
+}
+
+/// Nests change only with an event, never go away, and the player only hears of pods and answers
+/// that the snapshot then shows.
+fn check_hive(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64) {
+    let (Some(before), Some(after)) = (&before.hive, &after.hive) else {
+        assert_eq!(before.hive, after.hive, "seed {seed}");
+        return;
+    };
+    for is in &after.nests {
+        let told = events.iter().any(|event| {
+            matches!(event.kind, EventKind::Hive(
+                HiveEvent::NestFound { nest, .. }
+                | HiveEvent::NestWorked { nest, .. }
+                | HiveEvent::NestHitBySlag { nest, .. }
+                | HiveEvent::NestHealed { nest, .. }) if nest == is.id)
+        });
+        let was = before.nests.iter().find(|other| other.id == is.id);
+        let same = was.is_some_and(|was| was.health == is.health);
+        assert!(told || same, "seed {seed}: no event for {is:?}");
+    }
+    let kept = |id: u32| after.nests.iter().any(|is| is.id == id);
+    assert!(
+        before.nests.iter().all(|was| kept(was.id)),
+        "seed {seed}: a nest is gone"
+    );
+    for was in &before.tactics {
+        let is = after.tactics.iter().find(|is| is.tactic == was.tactic);
+        let told = events.iter().any(|event| {
+            matches!(event.kind, EventKind::Hive(
+                HiveEvent::HiveHatched { tactic, .. } | HiveEvent::HiveForgot { tactic, .. })
+                if tactic == was.tactic)
+        });
+        let same = is.map_or(Answer::None, |is| is.answer) == was.answer;
+        assert!(told || same, "seed {seed}: no event for {is:?}");
+    }
+}
+
+/// A hive that is broken easily, and learns and forgets within a fall or two.
+fn quick_hive() -> HiveRules {
+    let small_nest = NestRules {
+        health: 150,
+        metal: 40,
+        rare_metal: 0,
+    };
+    HiveRules {
+        first_nest: NestRules {
+            health: 200,
+            metal: 80,
+            rare_metal: 10,
+        },
+        small_nest,
+        heal_each_calm: 20,
+        breaking_per_second: 3,
+        crew_damage_per_second: 4,
+        crew_stops_at: 20,
+        pod_health: 6,
+        hit_radius: 2048,
+        slag_damage_per_size: 40,
+        beacon_reach: 5000,
+        eats_after_seconds: 5,
+        eats_percent: 25,
+        watcher: WatcherRules {
+            nearest: 512,
+            furthest: 2560,
+            speed_per_second: 256,
+            home_before_fall_seconds: 2,
+            stopped_within: 512,
+        },
+        learning: LearningRules {
+            old_parts: 0,
+            partly_from: 45,
+            fully_from: 70,
+            partly_until: 40,
+            fully_until: 60,
+            partly_percent: 67,
+            fully_percent: 50,
+        },
+    }
 }
 
 /// What is still to come down in this fall.
@@ -1536,6 +1643,17 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 ChainEvent::BeltMended { .. } => reached.belts_mended += 1,
                 _ => {}
             },
+            EventKind::Hive(ref event) => match event {
+                HiveEvent::NestBroken { crew: Some(_), .. } => reached.nests_broken_by_crews += 1,
+                HiveEvent::NestBroken { .. } => reached.nests_broken_by_slag += 1,
+                HiveEvent::NestHealed { .. } => reached.nests_healed += 1,
+                HiveEvent::NestAte { .. } => reached.eaten_by_nests += 1,
+                HiveEvent::HiveHurtCrew { health: 0, .. } => reached.downed_by_hive += 1,
+                HiveEvent::HiveWatcherStopped { .. } => reached.watchers_stopped += 1,
+                HiveEvent::HivePodsBroken { .. } => reached.pods_broken += 1,
+                HiveEvent::HiveHatched { .. } => reached.answers_hatched += 1,
+                _ => {}
+            },
             EventKind::Power(PowerEvent::PowerShort { .. }) => reached.power_short += 1,
             EventKind::Power(PowerEvent::PowerBack { .. }) => reached.power_back += 1,
             EventKind::Charges(ref event) => match event {
@@ -1567,21 +1685,21 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
     }
 }
 
-fn play(seed: u64, reached: &mut Reached) {
+fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
     let fall_loop = fall_loop_rules();
     // Pairs of seeds, so that both kinds of rules meet both kinds of land.
-    let mut rules = if seed >= RUNS + RUNS_WITH_SITES + RUNS_WITH_WAVES {
+    let mut rules = if seed >= RUNS + RUNS_WITH_SITES + RUNS_WITH_WAVES && !against_hive {
         with_charges(with_power(with_chains(easier(fall_loop))))
-    } else if seed >= RUNS + RUNS_WITH_SITES {
+    } else if seed >= RUNS + RUNS_WITH_SITES && !against_hive {
         let rules = with_waves(easier(fall_loop));
         if (seed / 2).is_multiple_of(2) {
             with_sites(rules)
         } else {
             rules
         }
-    } else if seed >= RUNS {
+    } else if seed >= RUNS && !against_hive {
         with_sites(easier(fall_loop))
-    } else if (seed / 2).is_multiple_of(2) {
+    } else if (seed / 2).is_multiple_of(2) && !against_hive {
         shipped_rules()
     } else {
         let mut rules = easier(fall_loop);
@@ -1616,6 +1734,14 @@ fn play(seed: u64, reached: &mut Reached) {
     };
     // Three of every eight, so that it meets every other choice above.
     rules.crews.walk_around = rules.roads.is_some() || seed % 8 % 3 == 1;
+    if against_hive {
+        rules.machines = None;
+        rules.hive = Some(quick_hive());
+        // In half of the runs, whichever way they differ otherwise.
+        if (seed / 2).is_multiple_of(2) {
+            rules = with_waves(rules);
+        }
+    }
     let mut random = Random(seed);
     // Seeds from both ends of the range, on flat and on generated land.
     let run_seed = if seed.is_multiple_of(3) { !seed } else { seed };
@@ -1721,7 +1847,7 @@ fn play(seed: u64, reached: &mut Reached) {
 fn random_orders_never_break_a_run() {
     let mut reached = Reached::default();
     for seed in 0..RUNS + RUNS_WITH_SITES + RUNS_WITH_WAVES + RUNS_WITH_CHARGES {
-        play(seed, &mut reached);
+        play(seed, false, &mut reached);
     }
     println!("{reached:?}");
     assert!(
@@ -1805,6 +1931,27 @@ fn random_orders_never_break_a_run() {
             && reached.fed > 0
             && reached.hungry > 0
             && reached.rested > 0,
+        "the runs no longer reach everything: {reached:?}"
+    );
+}
+
+/// In runs of its own, because a region has the hive instead of machines.
+#[test]
+fn random_orders_never_break_a_run_against_the_hive() {
+    let mut reached = Reached::default();
+    for seed in 0..HIVE_RUNS {
+        play(seed, true, &mut reached);
+    }
+    println!("{reached:?}");
+    assert!(
+        reached.nests_broken_by_crews > 0
+            && reached.nests_broken_by_slag > 0
+            && reached.nests_healed > 0
+            && reached.eaten_by_nests > 0
+            && reached.downed_by_hive > 0
+            && reached.watchers_stopped > 0
+            && reached.pods_broken > 0
+            && reached.answers_hatched > 0,
         "the runs no longer reach everything: {reached:?}"
     );
 }

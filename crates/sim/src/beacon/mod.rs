@@ -95,6 +95,8 @@ impl Sim {
     /// are off.
     pub fn beacon_spot(&self, x: i32, y: i32) -> Option<BeaconSpot> {
         let metal = self.beacon_price()?;
+        let rules = self.rules.beacon.as_ref()?;
+        let reach = on_map(x, y).map_or(rules.reach, |at| self.beacon_reach(at, rules));
         let refused = if self.clock.outcome.is_some() {
             Some(RefusedReason::RunOver)
         } else {
@@ -104,10 +106,16 @@ impl Sim {
         Some(BeaconSpot {
             x,
             y,
+            reach,
             call,
             metal,
             refused,
         })
+    }
+
+    /// A nest helps to pull slag in, so a beacon beside one calls from further.
+    fn beacon_reach(&self, at: Point, rules: &BeaconRules) -> i32 {
+        rules.reach.max(self.reach_beside_nest(at).unwrap_or(0))
     }
 
     /// The zones a beacon here takes, nearest first. One that no longer fits is left out, and a
@@ -118,7 +126,8 @@ impl Sim {
         };
         // Zones the player cannot see stay where they are, because the preview cannot tell of them.
         let mut near: Vec<&Zone> = self.zones.iter().collect();
-        near.retain(|zone| at.within(rules.reach, zone.centre) && self.is_shown(zone));
+        let reach = self.beacon_reach(at, rules);
+        near.retain(|zone| at.within(reach, zone.centre) && self.is_shown(zone));
         near.sort_by_key(|zone| (at.squared_distance(zone.centre), zone.id));
         let mut room = rules.hold;
         near.retain(|zone| {
@@ -295,6 +304,7 @@ impl Sim {
             StandingBeacon {
                 x: at.x,
                 y: at.y,
+                reach: self.beacon_reach(at, rules),
                 call,
             }
         });

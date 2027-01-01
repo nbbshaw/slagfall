@@ -129,6 +129,9 @@ impl Sim {
         while let Some(stages) = &self.stages {
             let main_site = self.main_site();
             let next = match stages.stage {
+                // The hive holds a region instead of machines, so this comes before the main site.
+                Stage::Scout if self.first_nest_is_known() == Some(true) => Stage::Clear,
+                Stage::Scout | Stage::Clear if self.has_nests() => return,
                 Stage::Scout if main_site.is_some_and(|site| site.found) => Stage::Clear,
                 // Nothing holds this land, as on every slag sea.
                 Stage::Scout if main_site.is_none() && self.is_scouted() => Stage::Secure,

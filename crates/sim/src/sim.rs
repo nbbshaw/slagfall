@@ -17,6 +17,7 @@ use crate::guns::Guns;
 use crate::hiring::Hiring;
 use crate::loss::Loss;
 use crate::machines::Machines;
+use crate::opponents::Hold;
 use crate::pad::Pad;
 use crate::paths::{HomeWays, Ways};
 use crate::people::{Person, starting_people};
@@ -85,6 +86,8 @@ pub struct Sim {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) beacon: Option<Beacon>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) hive: Option<Hold>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) walls: Option<Walls>,
     #[serde(skip_serializing_if = "Weather::is_empty")]
     pub(crate) weather: Weather,
@@ -148,6 +151,7 @@ impl Sim {
             questions: Questions::new(&rules),
             power: Power::new(&rules),
             roads: Roads::new(&rules),
+            hive: None,
             trucks: Trucks::new(&rules),
             charges: Charges::new(&rules),
             waves: None,
@@ -166,6 +170,7 @@ impl Sim {
         sim.start_scouting();
         sim.tell_side();
         sim.start_machines();
+        sim.start_hive();
         sim.start_waves();
         Ok(sim)
     }
@@ -250,6 +255,7 @@ impl Sim {
             Order::Upgrades(ref order) => self.order_upgrade(order),
             Order::Fetching(ref order) => self.order_fetching(order),
             Order::Machines(ref order) => self.order_machines(order),
+            Order::Hive(ref order) => self.order_against_hive(order),
             Order::Beacon(BeaconOrder::PlaceBeacon { x, y }) => self.place_beacon(x, y),
             Order::Chains(ref order) => self.order_chain(order),
             Order::Walls(ref order) => self.wall_order(order),
@@ -286,6 +292,7 @@ impl Sim {
         self.cool_slag();
         // After cooling, so that a pile found now holds what the player is told.
         self.look_around();
+        self.stop_watcher();
         self.follow_stages();
         self.enemies_act();
         if self.clock.outcome.is_none() {
@@ -299,6 +306,8 @@ impl Sim {
             // Before the next phase, which can start a wave.
             self.watch_factory();
             self.hold_phase();
+            // After a wave has put off the end, or nests that eat as it comes would eat twice.
+            self.nests_eat();
             if self.clock.step == self.clock.phase_ends {
                 self.next_phase();
             }
@@ -371,6 +380,7 @@ impl Sim {
             people: self.people_view(),
             upgrades: self.upgrades_view(),
             beacon: self.beacon_view(),
+            hive: self.hive_view(),
             walls: self.walls_view(),
             weather: self.weather_view(),
             chains: self.chains_view(),

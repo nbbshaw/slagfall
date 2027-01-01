@@ -15,11 +15,11 @@ pub(crate) enum Want {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Faction {
     /// Settle every region.
-    Stay,
+    Homesteaders,
     /// Stop the slagfall.
-    Quiet,
+    Skymenders,
     /// Launch the next ship.
-    GoOn,
+    Voyagers,
 }
 
 /// If two moves score the same, the earlier here is made, so changing the order changes results.
@@ -171,7 +171,7 @@ impl Situation {
                     wants(Want::Land),
                     (Reason::YouTookRegions, points(deeds.regions_taken)),
                     (Reason::Distrust, -trust),
-                    faction(Faction::Stay),
+                    faction(Faction::Homesteaders),
                 ],
             ),
             Move::BidForRareMetal => {
@@ -182,7 +182,7 @@ impl Situation {
                     vec![
                         wants(Want::Metal),
                         (Reason::YouSoldRareMetal, sold),
-                        faction(Faction::GoOn),
+                        faction(Faction::Voyagers),
                     ],
                 )
             }
@@ -192,7 +192,7 @@ impl Situation {
                 vec![
                     (Reason::YouKeptDeals, points(deeds.deals_kept)),
                     (Reason::Trust, trust),
-                    faction(Faction::Quiet),
+                    faction(Faction::Skymenders),
                 ],
             ),
             Move::AskForHelp => (rules.help + trust, Reason::FallHitIt, vec![]),
@@ -335,16 +335,16 @@ mod tests {
         };
         let choose = |faction| company(Some(faction)).choose(&RULES);
         assert_eq!(
-            choose(Faction::Quiet),
+            choose(Faction::Skymenders),
             choice(Move::OfferDeal, 4, Reason::YourLargestFaction)
         );
         // 3 for a claim, as for a deal, and then the claim comes first.
         assert_eq!(
-            choose(Faction::Stay),
+            choose(Faction::Homesteaders),
             choice(Move::ClaimRegion, 3, Reason::YourLargestFaction)
         );
         assert_eq!(
-            choose(Faction::GoOn),
+            choose(Faction::Voyagers),
             choice(Move::BidForRareMetal, 3, Reason::YourLargestFaction)
         );
     }

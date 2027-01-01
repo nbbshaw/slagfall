@@ -36,7 +36,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `waves/` | Waves of enemies that march on the pad: when they come, their way, and fighting them. |
 | `guns/` | Guns against enemies: setting them up, moving them and shooting. New ones are just entries in `guns.json` |
 | `weather/` | Which falls have weather, and what it does. Off for now |
-| `opponents/` | How the hive and rival companies respond to the way the player plays. Nothing uses it yet |
+| `opponents/` | How the hive and rival companies respond to the way the player plays. `nests/` is the hive's hold on a region, off for now, with its numbers in `hive.json`. Nothing uses the companies yet |
 | `roads/` | Laying, cutting and mending roads. `paths/roads.rs` finds the ways that use them |
 | `loss/` | Death in a crew that is left lying, the goodbye, memorials, and new people. It needs people and buildings |
 | `carry/` | Bringing gathered metal home, on foot or by truck |
@@ -64,7 +64,7 @@ When two pull requests change the same recording, the second to merge takes in `
 
 ## Checking the balance
 
-`cargo run --release -p slagfall-sim --example balance` plays automatic players over 300 seeds and prints a report in Markdown: who survives, what they gather, which fall hurts them and why, and whether each choice in the game is worth making. It takes well under a minute.
+`cargo run --release -p slagfall-sim --example balance` plays automatic players over 300 seeds and prints a report in Markdown: who survives, what they gather, which fall hurts them and why, and whether each choice in the game is worth making. It takes about 5 minutes, and `seeds=100` under 2.
 
 To try a change without editing `game/data/`, name the file and the number. The report then shows both sets of numbers side by side:
 
@@ -72,13 +72,13 @@ To try a change without editing `game/data/`, name the file and the number. The 
 cargo run --release -p slagfall-sim --example balance -- phases.warning_seconds=60 pad.health=80
 ```
 
-This also switches on what is off for now, with `shapes.on=true`.
+This also switches on what is off for now, with `shapes.on=true`, or takes something out, with `guns.on=false`. A comparison plays both sets of numbers, so it takes twice as long.
 
 To change many numbers, copy `game/data/` to another folder, edit the copy and add `rules=path/to/folder`. The report ends with the rules it used.
 
 `seeds=1000` plays more seeds, `from=300` starts at another seed, and `land=generated` uses generated land. Once you have chosen a change, check it on seeds that you did not use to choose it.
 
-The players are in `tests/players/mod.rs`. A feature that gives the player a new choice needs a player who makes it in `JUDGES`, and a row in `CHOICES`, both in `report.rs`. The players are simple, so a surprising answer may come from how they play. They cannot say whether the game is fun.
+The players are in `tests/players/mod.rs`. A feature that gives the player a new choice needs a player who makes it in `JUDGES`, and a row in `CHOICES`, both in `report.rs`. How they use guns and walls is in `tests/players/defend.rs`. A player who needs a feature stays out of the report while it is off: see `plays` in `report.rs`. The players are simple, so a surprising answer may come from how they play. They cannot say whether the game is fun.
 
 ## Production without simulating belts
 

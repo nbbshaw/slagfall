@@ -307,14 +307,17 @@ impl Sim {
 
     fn landing_hurts_pad(&self, at: Point, size: u32) -> bool {
         let mut copy = self.clone();
-        copy.land(&Zone {
-            id: 0,
-            centre: at,
-            likely_size: size,
-            lands_at: at,
-            lands_on_step: self.clock.step,
-            size,
-        });
+        copy.land(
+            &Zone {
+                id: 0,
+                centre: at,
+                likely_size: size,
+                lands_at: at,
+                lands_on_step: self.clock.step,
+                size,
+            },
+            true,
+        );
         let mut events = copy.events.iter();
         events.any(|event| matches!(event.kind, EventKind::PadDamaged { .. }))
     }

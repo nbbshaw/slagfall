@@ -24,10 +24,6 @@ mod lengths;
 mod loss;
 mod machines;
 mod messages;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the hive and the companies come in later changes")
-)]
 mod opponents;
 mod pad;
 mod paths;
@@ -81,6 +77,10 @@ pub use machines::{
     MachineEvent, MachineOrder, MachineRules, MachineSiteKind, SiteRules, SiteState, SiteView,
 };
 pub use messages::*;
+pub use opponents::{
+    Answer, FlightView, HiveEvent, HiveOrder, HiveRules, HiveView, LearningRules, NestRules,
+    NestView, PodsView, Share, Tactic, TacticView, WatcherRules, WatcherState, WatcherView,
+};
 pub use pad::PadRules;
 pub use people::{Moment, PeopleEvent, PeopleRules, PersonView};
 pub use power::{GeneratorKind, PowerEvent, PowerRules, PowerView};

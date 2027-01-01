@@ -859,7 +859,7 @@ fn a_crew_that_fog_brings_down_drops_its_load() {
 }
 
 /// A dust storm in falls 3 and 6. No shields, so that all slag lands.
-fn rules_with_dust() -> Rules {
+pub fn rules_with_dust() -> Rules {
     let mut rules = rules_with_cold();
     rules.weather.as_mut().unwrap().regions.flat = vec![DUST];
     rules

@@ -6,6 +6,7 @@ mod players;
 mod shipped;
 
 use fall_loop::{content, fall_loop_rules};
+use players::defend::Defend;
 use players::report::{Setup, report};
 use players::{Fight, Move, Plan, Run, play};
 use shipped::{shipped_content, shipped_rules};
@@ -162,6 +163,63 @@ fn leaving_an_enemy_alive_gains_nothing() {
             "{plan:?}: {one_left:?} against {all:?}"
         );
     }
+}
+
+/// Two guns, or a gun and a wall, must keep off most of what crews who fight alone let through.
+#[test]
+fn guns_and_walls_save_the_pad_from_enemies() {
+    let on = [
+        "waves.on=true",
+        "buildings.on=true",
+        "guns.on=true",
+        "walls.on=true",
+        // Weak crews, so that the defences do the work.
+        "waves.crew_hits_for_per_second=10",
+    ];
+    let rules = setup(&on).unwrap().changed.unwrap();
+    let lost = |guns, walls| -> u32 {
+        let plan = Plan {
+            defends: Defend {
+                guns,
+                walls,
+                ..Defend::NOTHING
+            },
+            ..Plan::SIZE_ONLY
+        };
+        let runs = (0..SEEDS).map(|seed| play(plan, seed, &rules, Region::flat()));
+        runs.map(|run| {
+            assert_eq!((run.guns > 0, run.walls > 0), (guns > 0, walls));
+            run.pad_lost_to_enemies
+        })
+        .sum()
+    };
+    let alone = lost(0, false);
+    for (guns, walls) in [(2, false), (1, true)] {
+        let with = lost(guns, walls);
+        assert!(with < alone / 2, "{with} against {alone}");
+    }
+}
+
+/// Players who need a feature stay out of the report while it is off.
+#[test]
+fn a_balance_report_has_the_routine_once_its_defences_are_on() {
+    let plain = "| One wall, a beacon beside it, every fall | ";
+    let with_gun = "| The same with a gun | ";
+    // Each player's first row in the report: does it play, and does it play with changed rules?
+    let plays = |words: &[&str], player: &str| {
+        let text = report(&setup(&[&["seeds=2"], words].concat()).unwrap());
+        let row = text.lines().find_map(|line| line.strip_prefix(player));
+        row.map(|row| {
+            let cell = row.split('|').next().unwrap();
+            let (before, after) = cell.split_once('→').unwrap_or((cell, cell));
+            (before.trim() != "–", after.trim() != "–")
+        })
+    };
+    assert_eq!(plays(&[], plain), Some((true, true)));
+    assert_eq!(plays(&[], with_gun), Some((true, true)));
+    assert_eq!(plays(&["guns.on=false"], plain), Some((true, true)));
+    assert_eq!(plays(&["guns.on=false"], with_gun), Some((true, false)));
+    assert_eq!(plays(&["walls.on=false"], plain), Some((true, false)));
 }
 
 fn setup(words: &[&str]) -> Result<Setup, String> {

@@ -23,8 +23,8 @@ use crate::sim::on_map;
 use crate::weather::Weather;
 use crate::{
     Rules, Sim, beacon, blueprints, buildings, carry, chains, charges, clock, crews, falls,
-    fetching, guns, hiring, lengths, loss, machines, pad, people, power, questions, roads, salvage,
-    scouting, settled, shields, stages, trucks, upgrades, walls, waves, weather,
+    fetching, guns, hiring, lengths, loss, machines, opponents, pad, people, power, questions,
+    roads, salvage, scouting, settled, shields, stages, trucks, upgrades, walls, waves, weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -152,6 +152,7 @@ impl Sim {
             upgrades,
             fetching,
             beacon,
+            hive,
             walls,
             weather: weather_state,
             chains,
@@ -261,6 +262,9 @@ impl Sim {
                 questions,
             );
         }
+        if let Some(state) = hive {
+            write(&mut out, "hive", opponents::VERSION, &rules.hive, state);
+        }
         if let Some(state) = waves {
             write(&mut out, "waves", waves::VERSION, &rules.waves, state);
         }
@@ -348,6 +352,7 @@ impl Sim {
         } else {
             (None, None)
         };
+        let (hive_rules, hive) = read_if_there(&mut saved, "hive", opponents::VERSION)?.unzip();
         let (weather_rules, weather) = if saved.contains_key("weather") {
             let (rules, weather) = read(&mut saved, "weather", weather::VERSION)?;
             (Some(rules), weather)
@@ -394,6 +399,7 @@ impl Sim {
                 upgrades: upgrade_rules,
                 fetching: fetching_rules,
                 beacon: beacon_rules,
+                hive: hive_rules,
                 walls: wall_rules,
                 weather: weather_rules,
                 chains: chain_rules,
@@ -430,6 +436,7 @@ impl Sim {
             upgrades,
             fetching,
             beacon,
+            hive,
             walls,
             weather,
             chains,
@@ -487,6 +494,7 @@ impl Sim {
         self.check_saved_upgrades()?;
         self.check_saved_fetching()?;
         self.check_saved_beacon()?;
+        self.check_saved_hive()?;
         self.check_saved_stages()?;
         self.check_saved_walls()?;
         self.check_saved_weather()?;
@@ -581,6 +589,7 @@ pub(crate) fn version_of(file: &str) -> u32 {
         "people" => people::VERSION,
         "fetching" => fetching::VERSION,
         "beacon" => beacon::VERSION,
+        "hive" => opponents::VERSION,
         "weather" => weather::VERSION,
         "chains" => chains::VERSION,
         "questions" => questions::VERSION,

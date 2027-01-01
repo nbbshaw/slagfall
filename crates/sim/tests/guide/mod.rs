@@ -32,6 +32,8 @@ pub struct Guide {
     pub power: String,
     /// The same for roads.
     pub roads: String,
+    /// The part of the snapshot about the hive.
+    pub hive: String,
     /// The same for trucks.
     pub trucks: String,
     /// The same for charges.
@@ -166,6 +168,12 @@ pub fn guide() -> Guide {
                     && guide.roads.is_empty()
                 {
                     guide.roads = to_text(&roads);
+                }
+                if let Some(hive) = sim.snapshot().hive
+                    && hive.pods.is_some()
+                    && guide.hive.is_empty()
+                {
+                    guide.hive = to_text(&hive);
                 }
                 if let Some(trucks) = sim.snapshot().trucks
                     && trucks.placed.iter().any(|truck| truck.driver.is_some())
