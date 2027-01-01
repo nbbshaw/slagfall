@@ -199,6 +199,15 @@ The icons in `game/art/icons/` are for buttons and panels. [`icons.py`](icons.py
 - Give each icon its own outline, and look at it in grey at 24 units before adding it.
 - Import them as `DPITexture`, which Godot redraws sharply at every screen scale. It does not work on 3D labels.
 
+## App icon
+
+The icon is the broken moon, chosen by the project owner. `app_icon/render.py` draws it in Blender as `moon.png`, and `app_icon/make.py` makes every size from that. Change the scripts, never the finished files in `game/art/app_icon/`.
+
+- `icon.png` is for Linux, Windows and the game's window. `export/` holds the files that go into the Mac and Android builds only, so Godot does not import them.
+- Android cuts the icon to its own shape. Only the middle 66 of its 108 units is always visible, and the moon and its pieces stay inside it.
+- `app_icon/one_colour.py` draws the one-colour version that Android tints to match the phone's theme. It is traced from the full icon: same cracks, same pieces. Keep the two alike. It also holds one-colour versions of five other icons, for a later choice of icon in the settings.
+- `make.py <folder>` also makes the pictures for Google Play (512 pixels) and Apple (1024 pixels).
+
 ## Sound
 
 - Every event the simulation sends needs something the player can see or hear. An event with neither is a bug.
