@@ -5,9 +5,9 @@ pub mod report;
 
 use slagfall_planet::Region;
 use slagfall_sim::{
-    BuildingOrder, Command, Cover, CrewView, Event, EventKind, FallKind, FetchingOrder, LossEvent,
-    Order, Outcome, Phase, PileView, Rules, ShieldView, Sim, Snapshot, TaskKind, UpgradeOrder,
-    UpgradeTarget, WaveEvent, WeatherEffect, ZoneView,
+    BuildingOrder, Command, Cover, CrewView, Event, EventKind, FallKind, FetchingOrder,
+    HiringOrder, LossEvent, Order, Outcome, Phase, PileView, Rules, ShieldView, Sim, Snapshot,
+    TaskKind, UpgradeOrder, UpgradeTarget, WaveEvent, WeatherEffect, ZoneView,
 };
 
 /// When a player sends crews to the shelter. Sizes are the smallest forecast size that counts.
@@ -63,6 +63,10 @@ pub struct Plan {
     pub upgrades: &'static [&'static str],
     /// Fetches crews that are down, while the rules have that.
     pub fetches: bool,
+    /// The most crews it hires, while the rules have that.
+    pub hires: u32,
+    /// Buys food for them.
+    pub feeds: bool,
     /// Brings crews in before weather puts them down.
     pub minds_weather: bool,
     pub fights: Fight,
@@ -80,6 +84,8 @@ impl Plan {
         moves: Move::Never,
         upgrades: &[],
         fetches: false,
+        hires: 0,
+        feeds: true,
         minds_weather: false,
         fights: Fight::Never,
     };
@@ -94,6 +100,8 @@ impl Plan {
         moves: Move::Never,
         upgrades: &["tuned_dome", "braced_dome", "padded_suit", "plated_suit"],
         fetches: false,
+        hires: 0,
+        feeds: true,
         minds_weather: true,
         fights: Fight::All,
     };
@@ -147,11 +155,12 @@ impl Plan {
         shelter: Shelter::ByKind(2),
         ..Self::CATCHING_ALL
     };
-    /// The same as watchful, and moves shields and fetches crews too, so it makes every choice there is.
+    /// The same as watchful, and moves shields, fetches crews and hires one too, so it makes every choice there is.
     pub const EVERYTHING: Self = Self {
         moves: Move::OverCrews,
         upgrades: &["tuned_dome", "wide_dome", "padded_suit", "runner_frame"],
         fetches: true,
+        hires: 1,
         ..Self::WATCHFUL
     };
 }
@@ -203,6 +212,7 @@ pub struct Run {
     pub moved: u32,
     pub upgraded: u32,
     pub fetched: u32,
+    pub hired: u32,
     pub deaths: u32,
     /// What enemies took off the pad.
     pub pad_lost_to_enemies: u32,
@@ -256,6 +266,7 @@ pub fn play(plan: Plan, seed: u64, rules: &Rules, region: Region) -> Run {
         moved: 0,
         upgraded: 0,
         fetched: 0,
+        hired: 0,
         deaths: 0,
         pad_lost_to_enemies: 0,
         wrecked_by_crews: 0,
@@ -287,6 +298,7 @@ pub fn play(plan: Plan, seed: u64, rules: &Rules, region: Region) -> Run {
                 Order::MoveShield { .. } => Some(&mut run.moved),
                 Order::Upgrades(_) => Some(&mut run.upgraded),
                 Order::Fetching(_) => Some(&mut run.fetched),
+                Order::Hiring(HiringOrder::HireCrew) => Some(&mut run.hired),
                 Order::Buildings(_) => Some(&mut run.generators),
                 _ => None,
             };
@@ -688,6 +700,24 @@ fn fighting_place(plan: Plan, now: &Snapshot) -> Option<(i32, i32)> {
     wants.then_some((place(pad.x, dx), place(pad.y, dy)))
 }
 
+/// Hires a crew as soon as there is metal for it, but none for the last fall.
+fn hires(plan: Plan, now: &Snapshot) -> Vec<Order> {
+    let mut orders = Vec::new();
+    let Some(hiring) = &now.hiring else {
+        return orders;
+    };
+    if hiring.keeps_fed != plan.feeds {
+        orders.push(Order::Hiring(HiringOrder::KeepCrewsFed { on: plan.feeds }));
+    }
+    let hired = now.crews.iter().filter(|crew| crew.food.is_some()).count();
+    let useful = now.phase == Phase::Calm && now.fall < now.last_fall;
+    let can_hire = now.metal >= hiring.metal_cost && now.rare_metal >= hiring.rare_metal_cost;
+    if useful && (hired as u32) < plan.hires && can_hire {
+        orders.push(Order::Hiring(HiringOrder::HireCrew));
+    }
+    orders
+}
+
 /// One more generator beside the pad, if shields lack power and it can be paid for.
 fn generator(now: &Snapshot, rules: &Rules) -> Option<Order> {
     let kind = &rules.power.as_ref()?.generators.first()?.building;
@@ -718,7 +748,7 @@ fn generator(now: &Snapshot, rules: &Rules) -> Option<Order> {
 }
 
 fn orders(plan: Plan, now: &Snapshot, rules: &Rules) -> Vec<Order> {
-    let mut orders = Vec::new();
+    let mut orders = hires(plan, now);
     if plan.powers {
         orders.extend(generator(now, rules));
     }

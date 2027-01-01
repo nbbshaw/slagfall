@@ -46,11 +46,12 @@ const JUDGES: [Plan; 6] = [
 
 /// Left out while the rules have it switched off.
 const FETCHING: &str = "Fetching a crew";
+const HIRING: &str = "Hiring a crew";
 
 /// Each choice, how often a run made it if that is counted, and how to give it up.
 type Choice = (&'static str, Option<fn(&Run) -> u32>, fn(&mut Plan));
 const UPGRADING: &str = "Upgrading crews and shields";
-const CHOICES: [Choice; 11] = [
+const CHOICES: [Choice; 12] = [
     ("Paying to treat a crew", Some(|run| run.treated), |plan| {
         plan.treats = false
     }),
@@ -69,6 +70,7 @@ const CHOICES: [Choice; 11] = [
     (FETCHING, Some(|run| run.fetched), |plan| {
         plan.fetches = false
     }),
+    (HIRING, Some(|run| run.hired), |plan| plan.hires = 0),
     ("Repairing", None, |plan| plan.repairs = false),
     ("Sheltering", None, |plan| plan.shelter = Shelter::Never),
     (IN_WEATHER, None, |plan| plan.minds_weather = false),
@@ -92,6 +94,7 @@ fn offers(rules: &Rules, choice: &str) -> bool {
         POWERING => rules.power.is_some(),
         UPGRADING => rules.upgrades.is_some(),
         FETCHING => rules.fetching.is_some(),
+        HIRING => rules.hiring.is_some(),
         IN_WEATHER => rules.weather.is_some(),
         AGAINST_WAVES | TO_THE_LAST => rules.waves.is_some(),
         _ => true,

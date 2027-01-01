@@ -318,6 +318,16 @@ impl Sim {
         self.placed().iter().map(|building| building.id)
     }
 
+    /// Whether it still stands and the blast of slag that lands here would reach it.
+    pub(crate) fn blast_reaches_building(&self, id: u32, lands_at: Point, blast: i32) -> bool {
+        let mut placed = self.placed().iter();
+        placed.any(|other| {
+            other.id == id
+                && other.health > 0
+                && other.tiles.nearest(lands_at).within(blast, lands_at)
+        })
+    }
+
     /// Whether it is finished and not broken.
     pub(crate) fn is_in_use(&self, id: u32) -> bool {
         let mut placed = self.placed().iter();

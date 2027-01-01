@@ -93,7 +93,7 @@ pub enum Working {
     Short(Good),
     /// Slower than it could, or not at all, because its goods have nowhere to go.
     Blocked,
-    /// The deposit is empty.
+    /// The deposit is empty. It may still make a little, see [`Production::set_trickle`].
     Dry,
     /// See [`Production::set_stopped`].
     Stopped,
@@ -155,6 +155,9 @@ struct Work {
     left: Option<u64>,
     /// Batches a step at full speed, in grains.
     most: u64,
+    /// The same once the deposit is empty. See [`Production::set_trickle`].
+    #[serde(default, skip_serializing_if = "is_zero")]
+    trickle: u64,
     /// Batches a step now, in grains.
     now: u64,
 }
@@ -170,6 +173,10 @@ struct Belt {
     /// Grains a step, at most and now.
     most: u64,
     now: u64,
+}
+
+fn is_zero(number: &u64) -> bool {
+    *number == 0
 }
 
 fn sensible(number: u32) -> bool {
@@ -205,6 +212,7 @@ impl Site {
                     makes,
                     left: deposit.map(|deposit| deposit.0 / u64::from(makes)),
                     most,
+                    trickle: 0,
                     now: 0,
                 };
                 (goods, holds, Some(work))
@@ -340,6 +348,21 @@ impl Production {
         self.site(site)?;
         if let Some(site) = &mut self.sites[site.0] {
             site.stopped = stopped;
+        }
+        self.settle();
+        Ok(())
+    }
+
+    /// Lets a drill go on for ever at this part of its speed once its deposit is empty. Does
+    /// nothing for other buildings.
+    pub fn set_trickle(&mut self, site: SiteId, percent: u32) -> Result<(), Refused> {
+        if percent > 100 {
+            return Err(Refused::BadPlan);
+        }
+        self.site(site)?;
+        let work = self.sites[site.0].as_mut().and_then(|s| s.work.as_mut());
+        if let Some(work) = work.filter(|work| work.left.is_some()) {
+            work.trickle = work.most * u64::from(percent) / 100;
         }
         self.settle();
         Ok(())

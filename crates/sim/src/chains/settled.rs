@@ -1,17 +1,20 @@
 //! What settled regions need of chains, where no crews and no player are around.
 
-use super::{BeltRules, ChainRules, Chains, KNOWN, MOST_IDS};
+use super::{BeltRules, ChainRules, Chains, KNOWN, MOST_IDS, WorkPlace};
 use crate::falls::Zone;
 use crate::point::Point;
 use crate::production::{Deposit, Working};
 use crate::save::ensure;
 
 impl Chains {
-    /// Every building works and every belt lies, but cut belts stay cut.
-    pub(crate) fn finish_everything(&mut self) {
+    /// Every building works and every belt lies, but cut belts stay cut. From now on, a drill on
+    /// an empty deposit goes on at `trickle_percent` of its speed.
+    pub(crate) fn finish_everything(&mut self, trickle_percent: u32) {
         let step = self.flows.step();
         for work in &self.works {
             self.flows.set_stopped(work.flow, false).expect(KNOWN);
+            let trickle = self.flows.set_trickle(work.flow, trickle_percent);
+            trickle.expect("the rules are checked");
         }
         for belt in &mut self.belts {
             belt.ready_on_step = belt.ready_on_step.min(step);
@@ -33,6 +36,12 @@ impl Chains {
 
     pub(crate) fn count_belts(&self) -> u32 {
         self.belts.len() as u32
+    }
+
+    pub(crate) fn drills_on_empty(&self) -> Vec<u32> {
+        let is_empty = |work: &&WorkPlace| self.flows.working(work.flow) == Ok(Working::Dry);
+        let works = self.works.iter().filter(is_empty);
+        works.map(|work| work.building).collect()
     }
 
     pub(crate) fn cut_belts(&self) -> Vec<u32> {

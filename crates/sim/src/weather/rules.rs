@@ -23,6 +23,7 @@ pub struct WeatherRules {
     pub cold_snap: ColdRules,
     pub dust_storm: DustRules,
     pub gale: GaleRules,
+    pub spore_bloom: SporeRules,
 }
 
 /// A region without any never has weather.
@@ -73,6 +74,15 @@ pub struct DustRules {
 pub struct GaleRules {
     /// The furthest that slag can drift.
     pub most_drift: i32,
+}
+
+/// Spores eat metal that lies on the ground. Slag that is still hot burns them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SporeRules {
+    pub seconds_per_bite: u32,
+    /// What each cold pile loses to a bite.
+    pub metal_per_bite: u32,
 }
 
 impl RegionWeather {
@@ -136,6 +146,9 @@ impl WeatherRules {
         in_range("gathered_times_faster", cold.gathered_times_faster, 1, most)?;
         let cooling = self.dust_storm.cooling_percent;
         in_range("dust cooling_percent", cooling, 100, 1_000)?;
-        in_range("gale most_drift", self.gale.most_drift, 1, MAP_SIZE / 8)
+        in_range("gale most_drift", self.gale.most_drift, 1, MAP_SIZE / 8)?;
+        let spores = &self.spore_bloom;
+        in_range("spore seconds_per_bite", spores.seconds_per_bite, 1, 100)?;
+        in_range("spore metal_per_bite", spores.metal_per_bite, 1, MOST)
     }
 }
