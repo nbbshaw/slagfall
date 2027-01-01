@@ -149,9 +149,10 @@ func crew_notes() -> Dictionary[int, String]:
 	return found
 
 
-## The words of a report, followed by what each feature adds to them.
+## The words of a report, after the reason for the end of a run and before what each feature adds.
 func add_to_report(text: String, whole_run: bool) -> String:
-	return _join([text] + used().map(func(feature: RegionFeature) -> String: return feature.report(whole_run)))
+	var reasons: Array = used().map(func(feature: RegionFeature) -> String: return feature.reason()) if whole_run else []
+	return _join(reasons + [text] + used().map(func(feature: RegionFeature) -> String: return feature.report(whole_run)))
 
 
 ## The losses that the features add to those the report knows itself.

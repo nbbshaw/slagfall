@@ -84,12 +84,11 @@ func words_at(kind: String, _at: Vector2i) -> String:
 
 
 func report(whole_run: bool) -> String:
-	match _outcome:
-		"survived":
-			return tr("stages.report.taken") if whole_run else ""
-		"not_secured":
-			return StagesPanel.in_stage(_snapshot, "stages.report.not_taken." + _snapshot.stages.stage) if whole_run else ""
-	return ""
+	return tr("stages.report.taken") if whole_run and _outcome == "survived" else ""
+
+
+func reason() -> String:
+	return StagesPanel.in_stage(_snapshot, "stages.report.not_taken." + _snapshot.stages.stage) if _outcome == "not_secured" else ""
 
 
 ## Nothing can take the proving fall back, so it needs a second press, as Restart does.

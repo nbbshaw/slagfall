@@ -146,6 +146,11 @@ func report(_whole_run: bool) -> String:
 	return ""
 
 
+## Why the run ended as it did, if this decided it. It comes first in the report at its end.
+func reason() -> String:
+	return ""
+
+
 ## How many losses of the last fall that report tells. They count in its title.
 func losses() -> int:
 	return 0
