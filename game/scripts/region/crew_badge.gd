@@ -6,8 +6,9 @@ extends MapLabel
 
 ## In the label's own pixels.
 const SIZE := Vector2(76.0, 44.0)
-## How much wider it is while it holds a note.
+## How much wider it is while it holds a note of up to four signs, and for each one more.
 const NOTE_WIDTH := 80.0
+const SIGN_WIDTH := 17.0
 ## How many pixels of the picture make one of the label's own, to stay sharp on phones.
 const SHARPNESS := 2.0
 const DRAWING := """<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="44">
@@ -68,7 +69,7 @@ func is_chosen() -> bool:
 
 
 func font_size_on_map() -> Vector2:
-	return SIZE if note.is_empty() else SIZE + Vector2(NOTE_WIDTH, 0.0)
+	return SIZE if note.is_empty() else SIZE + Vector2(NOTE_WIDTH + SIGN_WIDTH * maxi(note.length() - 4, 0), 0.0)
 
 
 func fit_text() -> void:

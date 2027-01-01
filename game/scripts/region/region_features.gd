@@ -15,6 +15,8 @@ const ALL: Array[Script] = [
 	preload("res://scripts/walls/walls_feature.gd"),
 	preload("res://scripts/power/power_feature.gd"),
 	preload("res://scripts/upgrades/upgrades_feature.gd"),
+	preload("res://scripts/trucks/trucks_feature.gd"),
+	preload("res://scripts/trucks/loads_feature.gd"),
 ]
 
 var _snapshot := {}
@@ -68,6 +70,11 @@ func things() -> Array[Dictionary]:
 
 func words_at(kind: String, at: Vector2i) -> String:
 	return _join(used().map(func(feature: RegionFeature) -> String: return feature.words_at(kind, at)))
+
+
+## What features say about a crew in the list of the map.
+func words_for_crew(id: int) -> String:
+	return _join(used().map(func(feature: RegionFeature) -> String: return feature.words_for_crew(id)))
 
 
 func labels() -> Array:

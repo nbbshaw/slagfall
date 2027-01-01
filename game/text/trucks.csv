@@ -1,0 +1,48 @@
+keys,?plural,en,_notes
+trucks.title,,Truck {number},The name of a truck. {number} tells several apart.
+trucks.offer,,Truck\n{metal} metal,Button that shows what a truck is good for. {metal} is its price.
+trucks.buy,,Buy\n{metal} metal,Button. {metal} is the price.
+trucks.about,,"{road}× as fast on roads, {open}× elsewhere.",{road} and {open} are numbers such as 3 and 1.5.
+trucks.carries_more,,Carries more metal.,After the sentence about how fast a truck is.
+trucks.one_each,,Helps most when every crew has one. Trucks: {trucks}. Crews: {crews}.,{trucks} is how many the player has now.
+trucks.take,,Take\ntruck,Button in two lines. Sends the chosen crew to the closest truck that nobody drives.
+trucks.leave,,Leave\ntruck,Button in two lines. The chosen crew gets out.
+trucks.repair_truck,,Repair\ntruck,Button in two lines. The chosen crew repairs its own or the closest truck.
+trucks.drive,,Drive,Button. Asks for a crew to drive the chosen truck.
+trucks.choose_driver,,Now choose the crew that will drive it.,
+trucks.choose_crew,,Now choose the crew that will repair it.,
+trucks.chosen,,{truck} is chosen. Close the list for the buttons to drive or repair it.,Shown after choosing a truck in the list of the map. {truck} is its name.
+trucks.state.free,,{truck}. Nobody drives it. Health {health} of {max_health}.,{truck} is its name.
+trucks.state.broken,,{truck}. Broken until a crew repairs it.,{truck} is its name.
+trucks.driven,,Drives {truck}. The truck has {health} of {max_health} health.,About a crew in the list of the map. {truck} is the truck's name.
+trucks.map.health,,Truck {health}/{max_health},On the map above a damaged truck. Keep it short.
+trucks.map.hurt,,Truck -{damage},On the map when slag hurts a truck. Keep it short.
+trucks.map.new,,New truck,On the map. Keep it short.
+trucks.broke,,{truck} is broken. A crew can repair it.,{truck} is its name.
+trucks.report.broken,,Slag broke: {trucks}.,In the report after a fall. {trucks} is one name or a list from screen.list.names.
+trucks.report.damaged,,Slag damaged: {trucks}.,In the report after a fall. {trucks} is one name or a list from screen.list.names.
+screen.refused.no_such_truck,,That truck is gone.,Why an order was refused.
+screen.refused.truck_taken,,Another crew drives that truck.,Why an order was refused.
+screen.refused.truck_broken,,That truck is broken. Repair it first.,Why an order was refused.
+screen.refused.not_driving,,That crew does not drive a truck.,Why an order was refused.
+screen.crew.task.take_truck,,To truck,On a small button.
+screen.crew.task.repair_truck,,Repairing,On a small button.
+screen.crew.task.deliver,,Going home,On a small button. The crew brings metal to the outpost.
+screen.crew.finished.truck_taken,,{crew} stopped: another crew drives that truck now.,
+screen.crew.finished.truck_broken,,{crew} stopped: the truck is broken.,
+accessibility.crew.take_truck,,"Crew {number}, {crew}, is on its way to a truck. Health {health} of {max_health}.",{number} is the crew's number and {crew} its name.
+accessibility.crew.repair_truck,,"Crew {number}, {crew}, is repairing a truck. Health {health} of {max_health}.",{number} is the crew's number and {crew} its name.
+accessibility.crew.deliver,,"Crew {number}, {crew}, is bringing metal home. Health {health} of {max_health}.",{number} is the crew's number and {crew} its name.
+loads.started,,Metal now counts only once a crew has brought it to the outpost.,A message.
+loads.note.load,,{held}/{most},How much metal a crew carries and the most it can. On a small badge.
+loads.note.leave,,leave {seconds} s,The seconds until a crew must leave to be home in time. On a small badge. Keep it very short.
+loads.note.late,,late,The crew cannot be home in time any more. On a small badge. Keep it very short.
+loads.carries,,"Carries {metal} metal and {rare} rare metal, {most} at most.",About a crew in the list of the map.
+loads.must_leave,,Must leave within {seconds} seconds to be home in time.,About a crew in the list of the map.
+loads.is_late,,Cannot be home in time any more.,About a crew in the list of the map.
+loads.map.home,,Going home,On the map above a crew that starts to carry its metal home. Keep it short.
+loads.map.metal,,+{metal} metal,On the map when a crew has brought metal to the outpost. Keep it short.
+loads.map.both,,"+{metal} metal, +{rare} rare",On the map when a crew has brought metal and rare metal to the outpost. Keep it short.
+loads.map.rare,,+{rare} rare,On the map when a crew has brought only rare metal to the outpost. Keep it short.
+loads.map.dropped,,Left here: {count},On the map where a crew left metal on the ground. Keep it short.
+loads.report.late,,"Not home in time, and lost: {metal} metal and {rare} rare metal.",In the report at the end of a run.

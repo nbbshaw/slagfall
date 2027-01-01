@@ -26,6 +26,8 @@ var _pad_label: MapLabel
 ## Crews that have gathered metal since their last order.
 var _gatherers: Dictionary[int, bool] = {}
 var _step := -1
+## Whether metal has to be carried home before it counts.
+var _carrying := false
 var _crew_chosen := false
 var _part_step := 0.0
 ## Balls and rings that brighten and fade. FlashLimit allows each one.
@@ -145,6 +147,7 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	# The same step comes twice when an order is given while paused.
 	var moved: bool = snapshot.step != _step
 	_step = snapshot.step
+	_carrying = snapshot.crews.any(func(crew: Dictionary) -> bool: return crew.has("load"))
 	if _made_with != _look():
 		_made_with = _look()
 		# They are made again below.
@@ -152,7 +155,9 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 		_match(_zones, [], "zone", Callable())
 	_show_pad(snapshot.pad)
 	_match(_crews, snapshot.crews, "id", func(crew: Dictionary) -> Node3D: return CrewShape.new(crew))
+	var drivers: Array = snapshot.get("trucks", {}).get("placed", []).map(func(truck: Dictionary) -> Variant: return truck.driver)
 	for crew: Dictionary in snapshot.crews:
+		_crews[crew.id].drives = crew.id in drivers
 		_crews[crew.id].update(crew, moved)
 		_crews[crew.id].fit(UpgradeParts.on(snapshot, "crew", crew.id))
 		_crews[crew.id].draw(_part_step)
@@ -267,6 +272,20 @@ func show_event(event: Dictionary) -> void:
 			_glow(Vector2i(event.x, event.y))
 		"metal_gathered":
 			_say_gain(at, event.metal, event.rare_metal)
+		"truck_built":
+			_flash(at, 14.0, Palette.LAMP, tr("trucks.map.new"))
+		"truck_damaged":
+			_say(at, tr("trucks.map.hurt").format({"damage": event.damage}), Palette.DANGER)
+		"truck_repaired":
+			_glow(Vector2i(event.x, event.y))
+		"load_set_off":
+			_say(at, tr("loads.map.home"), Palette.LAMP)
+		"load_delivered":
+			var gain := "loads.map.metal" if event.rare_metal == 0 else "loads.map.rare" if event.metal == 0 else "loads.map.both"
+			_say(at, tr(gain).format({"metal": event.metal, "rare": event.rare_metal}),
+					Palette.SLAG_CORE if event.rare_metal > 0 else Palette.HULL_LIGHT)
+		"load_dropped":
+			_say(at, tr("loads.map.dropped").format({"count": event.metal + event.rare_metal}), Palette.HULL_LIGHT)
 		"slag_landed":
 			_land_slag(at, event.size)
 		"slag_cooled":
@@ -278,8 +297,8 @@ func show_event(event: Dictionary) -> void:
 			_flash(at, 16.0, Palette.SHIELD, tr("screen.map.shield_placed"))
 		"shield_ready":
 			_flash(at, 16.0, Palette.SHIELD, tr("screen.map.shield_ready"))
-		"pad_saved", "crew_saved":
-			# One piece can spare the pad and every crew. The rings show which, so one word will do.
+		"pad_saved", "crew_saved", "truck_saved":
+			# One piece can spare the pad, trucks and every crew. The rings show which, so one word will do.
 			var piece := Vector2i(event.step, event.zone)
 			if piece != _last_saved:
 				_last_saved = piece
@@ -310,7 +329,12 @@ func show_event(event: Dictionary) -> void:
 func _count_metal(event: Dictionary) -> void:
 	match event.type:
 		"metal_gathered":
-			_gatherers[event.crew] = true
+			# While metal is carried, the crane has work once a load is home.
+			if not _carrying:
+				_gatherers[event.crew] = true
+		"load_delivered":
+			if _pad_top is OutpostModel:
+				(_pad_top as OutpostModel).swing_crane()
 		"crew_ordered", "crew_finished":
 			if _gatherers.erase(event.crew) and _pad_top is OutpostModel:
 				(_pad_top as OutpostModel).swing_crane()
