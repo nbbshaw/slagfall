@@ -89,6 +89,40 @@ screen.crew.short.repair_pad,,Repairs,On a very small button. At most seven lett
 screen.crew.short.repair_shield,,Repairs,On a very small button. At most seven letters.
 screen.crew.short.repair_building,,Repairs,On a very small button. At most seven letters.
 screen.crew.only_one,,Only {crew} does this.,Several crews are chosen but the order is for one.
+screen.left_work,,{crew} stops {work} to {next}.,An order took a crew away from work that is not done. {work} and {next} are lines below. Such as: Ember stops repairing the shield to raise the wall.
+screen.left_work.another,,{crew} stops {work} to do the same elsewhere.,"The same, when the new order is for another shield, wall and so on."
+screen.left_work.only,,{crew} stops {work}.,"The same, without what comes next."
+screen.left_work.several,,{crews} stop their work for this order.,"The same for several crews. {crews} are their names, or such as: 5 crews."
+screen.left_work.stops.repair_pad,,repairing the outpost,{work} in the lines above.
+screen.left_work.stops.repair_shield,,repairing the shield,{work} in the lines above.
+screen.left_work.stops.repair_building,,repairing the building,{work} in the lines above.
+screen.left_work.stops.repair_belt,,mending the belt,{work} in the lines above.
+screen.left_work.stops.repair_road,,mending the road,{work} in the lines above.
+screen.left_work.stops.repair_truck,,repairing the truck,{work} in the lines above.
+screen.left_work.stops.raise_wall,,raising the wall,{work} in the lines above.
+screen.left_work.stops.build_memorial,,building the memorial,{work} in the lines above.
+screen.left_work.stops.set_up_building,,setting up the gun,{work} in the lines above.
+screen.left_work.stops.move_building,,moving the gun,{work} in the lines above.
+screen.left_work.to.repair_pad,,repair the outpost,{next} in the lines above.
+screen.left_work.to.repair_shield,,repair the shield,{next} in the lines above.
+screen.left_work.to.repair_building,,repair the building,{next} in the lines above.
+screen.left_work.to.repair_belt,,mend the belt,{next} in the lines above.
+screen.left_work.to.repair_road,,mend the road,{next} in the lines above.
+screen.left_work.to.repair_truck,,repair the truck,{next} in the lines above.
+screen.left_work.to.raise_wall,,raise the wall,{next} in the lines above.
+screen.left_work.to.build_memorial,,build the memorial,{next} in the lines above.
+screen.left_work.to.set_up_building,,set up the gun,{next} in the lines above.
+screen.left_work.to.move_building,,move the gun,{next} in the lines above.
+screen.left_work.to.move,,walk elsewhere,{next} in the lines above.
+screen.left_work.to.shelter,,go to the shelter,{next} in the lines above.
+screen.left_work.to.gather,,gather metal,{next} in the lines above.
+screen.left_work.to.take_truck,,take the truck,{next} in the lines above.
+screen.left_work.to.fetch,,fetch someone,{next} in the lines above.
+screen.left_work.to.break_site,,break the machine site,{next} in the lines above.
+screen.left_work.to.turn_site,,turn the machine site,{next} in the lines above.
+screen.left_work.to.break_nest,,break the nest,{next} in the lines above.
+screen.left_work.to.break_pods,,break the pods,{next} in the lines above.
+screen.left_work.to.fetch_charge,,fetch a charge,{next} in the lines above.
 screen.crew.unknown,,A crew,Stands in for a crew's name.
 screen.calm.hard_fall,,{seconds} more seconds to recover from a hard fall.,Under how long the calm lasts. A hard fall hit the outpost or broke a shield or put a crew down.
 screen.calm.land_shorter,,Calms are shorter on this land.,Under how long the calm lasts.
@@ -219,6 +253,7 @@ screen.map.size.3,,"Large or\nmedium",Shown on the map. Keep it short.
 screen.map.size.4,,"Huge or\nlarge",Shown on the map. Keep it short.
 screen.map.size.unsure,,Small?,"Shown on the map where slag looks small, while one piece of a shower is huge and nobody knows which. Keep it short."
 screen.map.size.certain,,Size {size},"Shown on the map where slag of a known size comes down. Small is 1, medium 2, large 3 and huge 4, and this can be larger. Keep it short."
+screen.wave_outside,,"Machines are coming from this way, out of view.","Shown when the mouse rests on an arrow at the side of the map."
 screen.zones_outside,screen.zones_outside.many,"Slag lands this way, outside the view.","Shown when the mouse rests on an arrow at the side of the map."
 ,,"{count} pieces of slag land this way, outside the view.",
 screen.map.pad,,Outpost {health},Shown on the map. Keep it short.

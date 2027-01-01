@@ -54,6 +54,40 @@ func test_crew_orders() -> void:
 	_check("no longer chosen" in _text("Notice"), "and says so")
 
 
+func test_it_says_what_work_a_crew_leaves() -> void:
+	var sim := _new_paused_run()
+	var crew: Dictionary = sim.state.crews[0]
+	orders.toggle_crew(1)
+	for task: String in LeftWork.WORK:
+		crew.task = task
+		orders.command_given.emit({"type": "move_crew", "crew": 1, "x": 12000, "y": 12000})
+		var text := _text("Notice")
+		_check(text.begins_with(crew.name + " stops ") and text.ends_with(" to walk elsewhere."), "%s: %s" % [task, text])
+		_check(crew.task == "move", "the order goes through at once")
+	hud.notice.hide()
+	for task: String in ["idle", "move", "gather"]:
+		crew.task = task
+		orders.command_given.emit({"type": "move_crew", "crew": 1, "x": 9000, "y": 12000})
+		_check(not hud.notice.visible, "nothing is lost by leaving " + task)
+	crew.task = "repair_pad"
+	sim.refusal = "no_way_there"
+	orders.command_given.emit({"type": "move_crew", "crew": 1, "x": 12000, "y": 12000})
+	_check("stops" not in _text("Notice"), "a refused order takes nobody away")
+
+
+func test_words_for_every_kind_of_left_work() -> void:
+	var was := {"id": 1, "name": "Ember", "task": "repair_shield", "health": 100, "target_x": 100, "target_y": 100}
+	for task: String in LeftWork.WORK + LeftWork.OTHERS:
+		var words := LeftWork.words([was], [was.merged({"task": task, "target_x": 9000}, true)])
+		_check(words.begins_with("Ember stops repairing the shield to ") and "screen." not in words, words)
+	_check(LeftWork.words([was], [was.merged({"task": "raise_wall"}, true)]) == "Ember stops repairing the shield to raise the wall.", "both are named")
+	_check(LeftWork.words([was], [was.duplicate()]).is_empty(), "the same order again changes nothing")
+	_check(LeftWork.words([was], [was.merged({"task": "idle", "health": 0}, true)]).is_empty(), "one that is down left nothing")
+	var other := was.merged({"id": 2, "name": "Flint", "task": "raise_wall"}, true)
+	var gone := [was.merged({"task": "move"}, true), other.merged({"task": "move"}, true)]
+	_check(LeftWork.words([was, other], gone) == "Ember and Flint stop their work for this order.", LeftWork.words([was, other], gone))
+
+
 ## A badge stands well away from its crew, often over metal that another crew could be sent to.
 func test_badges_of_crews() -> void:
 	var sim := _new_paused_run()

@@ -13,6 +13,10 @@ var _route_coming := WaveRoute.new()
 var _snapshot := {}
 var _step := -1
 var _targets := MapTargets.new()
+## How far inside the map the arrow to a wave leads, in the simulation's units, so that pressing
+## it shows the way too.
+const WAY_IN := 768.0
+
 ## The step on which a wave set off, because what is said then matters more than the next one.
 var _started_at := -1
 ## Whether the player was told that this wave has reached the pad.
@@ -73,6 +77,16 @@ func show_snapshot(snapshot: Dictionary, _steps_per_second: int) -> void:
 		if route.visible:
 			var left: int = part[1].to_come
 			route.lay(part[1].route, snapshot.pad.radius, tr_n("waves.map.comes", "waves.map.comes.many", left).format({"count": left}) if left > 0 else "")
+
+
+## Until the first of them is at the outpost, because then that is where to look. This does not go
+## by where enemies are, since those that nobody sees are not in the snapshot.
+func ways_in() -> Array[Vector3]:
+	var here: Variant = _snapshot.waves.here
+	if here == null or _snapshot.outcome != null or _snapshot.waves.enemies.any(func(enemy: Dictionary) -> bool: return enemy.at_pad):
+		return []
+	var place := WaveRoute.at(here.route, WAY_IN)
+	return [Ground.to_world(place.x, place.y)]
 
 
 func draw(part_step: float) -> void:
@@ -168,7 +182,9 @@ func show_event(event: Dictionary) -> void:
 			# As the warning begins, the message about slag matters more. The panel tells of the wave.
 			if event.timing == "in_calm":
 				_started_at = event.step
-				notice_wanted.emit(tr("waves.started").format({"count": event.count}))
+				# Later, because calm begins in the same step, and what is told of it matters less.
+				var key := "waves.started.paused" if AccessOptions.pause_at_warning else "waves.started"
+				notice_wanted.emit.call_deferred(tr_n(key, key + ".many", event.count).format({"count": event.count}))
 		"enemy_reached_pad":
 			if not _told_of_pad:
 				_told_of_pad = true

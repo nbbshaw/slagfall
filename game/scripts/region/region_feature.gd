@@ -125,6 +125,11 @@ func zones_it_names() -> Array:
 	return []
 
 
+## Where enemies come from now. An arrow points to each place that is outside the view.
+func ways_in() -> Array[Vector3]:
+	return []
+
+
 ## How far something that crews work on reaches from its middle, in metres, so that they are drawn
 ## in front of it. 0 if this feature has nothing at that place.
 func width_at(_place: Vector2i, _snapshot: Dictionary) -> float:
