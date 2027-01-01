@@ -107,6 +107,15 @@ func pick(target: Dictionary, crew: int) -> bool:
 	return true
 
 
+## Nobody is called out of the shelter while slag threatens, only told what hiding costs.
+func _what_crews_can_do() -> String:
+	if _is_crew_fighting():
+		return ""
+	if _snapshot.phase not in ["warning", "fall"]:
+		return tr("waves.send_a_crew")
+	return tr("waves.sheltered_dont_fight") if _snapshot.get("crews", []).any(CrewShape.is_sheltered) else ""
+
+
 ## Only crews without orders fight, as in the rules. Those in the middle of the pad reach no
 ## enemy at its edge.
 func _is_crew_fighting() -> bool:
@@ -163,7 +172,7 @@ func show_event(event: Dictionary) -> void:
 		"enemy_reached_pad":
 			if not _told_of_pad:
 				_told_of_pad = true
-				notice_wanted.emit(tr("waves.at_pad") + ("" if _is_crew_fighting() else " " + tr("waves.send_a_crew")))
+				notice_wanted.emit((tr("waves.at_pad") + " " + _what_crews_can_do()).strip_edges())
 		"enemy_hit_pad":
 			show_hit("enemy %d" % event.enemy, _shapes.place_of(event.enemy), _edge_of_pad(event.enemy), true)
 		"wall_struck":

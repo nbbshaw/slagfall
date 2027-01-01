@@ -176,6 +176,43 @@ fn a_suit_changes_speed_and_harm() {
     assert_eq!(outcome(&["padded_suit", "plated_suit"]), (3450, 70));
 }
 
+/// With the numbers the game ships with: how much slag can hit a healthy crew before it is down.
+/// Whoever changes what slag does to crews has to look at the suits as well.
+#[test]
+fn shipped_suits_let_a_healthy_crew_stand_one_and_two_sizes_more() {
+    let text = content("upgrades").replacen("\"on\": false,", "", 1);
+    let survives = |parts: &[&str], size: u32| {
+        let mut rules = free_upgrades(rules_where_slag_hits_everything());
+        let shipped: Rules = fall_loop_rules();
+        rules.crews.health = shipped.crews.health;
+        rules.crews.damage_per_size = shipped.crews.damage_per_size;
+        let mut upgrades: UpgradeRules = serde_json::from_str(&text).unwrap();
+        for part in &mut upgrades.parts {
+            (part.metal, part.rare_metal) = (0, 0);
+        }
+        rules.upgrades = Some(upgrades);
+        rules.shields.radius = 0;
+        rules.falls.first_zones = 1;
+        (rules.falls.first_slag, rules.falls.largest_size) = (size, size);
+        (rules.falls.extra_zones, rules.falls.extra_slag) = (0, 0);
+        let mut sim = sim_with(1, rules);
+        for part in parts {
+            fit(&mut sim, part, 1);
+        }
+        give(&mut sim, move_crew(1, 0, 8320));
+        run(&mut sim, SALVAGE_AT);
+        sim.snapshot().crews[0].health > 0
+    };
+    for (parts, most) in [
+        (&[][..], 1),
+        (&["padded_suit"][..], 2),
+        (&["padded_suit", "plated_suit"][..], 3),
+    ] {
+        assert!(survives(parts, most), "{parts:?} against size {most}");
+        assert!(!survives(parts, most + 1), "{parts:?} against more");
+    }
+}
+
 /// It works half as fast again on hot slag.
 pub fn add_hot_cutter(rules: &mut Rules) {
     let parts = &mut rules.upgrades.as_mut().unwrap().parts;
