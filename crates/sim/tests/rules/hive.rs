@@ -59,6 +59,8 @@ pub(super) fn hive_rules() -> HiveRules {
             fully_percent: 50,
             hollow_partly_percent: 133,
             hollow_fully_percent: 150,
+            brittle_partly_percent: 133,
+            brittle_fully_percent: 150,
         },
     }
 }

@@ -29,7 +29,7 @@ use crate::{
 };
 
 /// Raise this when what a save holds of this feature changes shape.
-pub(crate) const VERSION: u32 = 2;
+pub(crate) const VERSION: u32 = 3;
 
 /// The health of a nest and the harm done to it are kept in hundredths, so that an answer
 /// weakens each second of work by exactly its percentage.

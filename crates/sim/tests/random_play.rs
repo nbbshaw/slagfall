@@ -34,7 +34,7 @@ const RUNS_WITH_WAVES: u64 = 12;
 const RUNS_WITH_CHARGES: u64 = 12;
 /// The same for waves and goods together, so that guns load with powder.
 const RUNS_WITH_LOADS: u64 = 8;
-const HIVE_RUNS: u64 = 8;
+const HIVE_RUNS: u64 = 12;
 
 /// SplitMix64. The simulation keeps its own to itself.
 struct Random(u64);
@@ -121,6 +121,11 @@ impl Random {
             let placed = now.buildings.iter().flat_map(|all| &all.placed);
             self.id(placed.map(|building| building.id))
         };
+        // They are of use against waves and against the hive.
+        let has_guns = {
+            let mut kinds = now.buildings.iter().flat_map(|all| &all.kinds);
+            kinds.any(|one| one.kind == "ground_gun")
+        };
         let kind = [
             "shed",
             "hall",
@@ -139,7 +144,7 @@ impl Random {
         let kind = match now.charges {
             Some(_) if !has("sulphur") && self.one_in(2) => "sulphur_drill",
             Some(_) if !has("powder") && self.one_in(2) => "powder_workshop",
-            _ if now.waves.is_some() && self.one_in(2) => "ground_gun",
+            _ if has_guns && self.one_in(2) => "ground_gun",
             _ => kind,
         }
         .to_owned();
@@ -235,7 +240,7 @@ impl Random {
                     _ => BuildingOrder::RemoveBuilding { building },
                 })
             }
-            _ if now.waves.is_some() && self.one_in(4) => {
+            _ if has_guns && self.one_in(4) => {
                 // Mostly near the last place, because packing and walking far take long.
                 let gun = now.buildings.iter().flat_map(|all| &all.placed);
                 let gun = gun.clone().find(|one| one.id == building);
@@ -1327,6 +1332,8 @@ fn quick_hive() -> HiveRules {
             fully_percent: 50,
             hollow_partly_percent: 133,
             hollow_fully_percent: 150,
+            brittle_partly_percent: 133,
+            brittle_fully_percent: 150,
         },
     }
 }
@@ -1777,7 +1784,7 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
         shipped_rules()
     } else {
         let mut rules = easier(fall_loop);
-        if !(seed / 4).is_multiple_of(2) {
+        if !!(seed / 4).is_multiple_of(2) {
             rules = with_power(with_chains(rules));
         }
         if (seed / 4).is_multiple_of(3) {
@@ -1805,7 +1812,7 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
     }
     // Half of the runs with belts see all the land, or too few belts would be laid.
     let sees_all = rules.chains.is_some() && !(seed / 8).is_multiple_of(2);
-    let rules = if (seed / 4).is_multiple_of(2) || sees_all {
+    let rules = if !(seed / 4).is_multiple_of(2) || sees_all {
         rules
     } else {
         with_scouting(rules)
@@ -1820,9 +1827,13 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
     if against_hive {
         rules.machines = None;
         rules.hive = Some(quick_hive());
-        // In half of the runs, whichever way they differ otherwise.
-        if (seed / 2).is_multiple_of(2) {
+        // Guns in three of every four runs, whichever way they differ otherwise, and waves in two.
+        let has_waves = (seed / 2).is_multiple_of(2);
+        if has_waves || !(seed / 4).is_multiple_of(2) {
             rules = with_waves(rules);
+            if !has_waves {
+                rules.waves = None;
+            }
             // Few guns are ever set up, and hardly one beside a nest.
             for gun in rules.guns.iter_mut().flat_map(|all| &mut all.guns) {
                 gun.reach = MAP_SIZE;
