@@ -50,6 +50,12 @@ var _hatched := ""
 var _told_lines := 0
 var _losses := 0
 var _told_losses := 0
+## Only for the lines of guns that shoot at nests, because a region with a hive may have no waves.
+var _shots := EnemyShapes.new()
+
+
+func _ready() -> void:
+	add_child(_shots)
 
 
 func is_on(snapshot: Dictionary) -> bool:
@@ -60,6 +66,7 @@ func clear() -> void:
 	_snapshot = {}
 	_step = -1
 	_forget_shapes()
+	_shots.clear()
 	_report.clear()
 	_pods_to_tell = ""
 	_hatched = ""
@@ -173,6 +180,9 @@ func show_event(event: Dictionary) -> void:
 				_told_losses = 0
 		"nest_found":
 			notice_wanted.emit(tr("hive.found.first" if event.first else "hive.found"))
+		"nest_shot":
+			_shots.show_hit("gun %d" % event.building, Ground.to_world(event.x, event.y),
+					Ground.to_world(event.nest_x, event.nest_y) + Vector3.UP * SHOT_AT, false, _is_loaded(event.building))
 		"nest_hit_by_slag":
 			if event.health > 0:
 				_tell("hive.hit_by_slag")
@@ -477,6 +487,10 @@ func _tell(key: String, with := {}, and_then := "") -> void:
 
 func _crew(id: int) -> String:
 	return _find(_snapshot.get("crews", []), id).get("name", tr("screen.crew.unknown"))
+
+
+func _is_loaded(gun: int) -> bool:
+	return GunWords.is_loaded(_find(_snapshot.get("buildings", {}).get("placed", []), gun))
 
 
 static func _find(list: Array, id: int) -> Dictionary:

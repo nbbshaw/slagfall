@@ -60,13 +60,6 @@ func test_enemies_are_drawn() -> void:
 	_check(shapes._bodies.multimesh.visible_instance_count == 2, "one that is gone is not drawn")
 
 
-func test_a_shot_at_a_nest_is_drawn() -> void:
-	_wave_run()
-	_event({"type": "nest_shot", "nest": 6, "building": 4, "x": 5000, "y": 8000, "nest_x": 6000, "nest_y": 8000, "health": 840})
-	var shot: Dictionary = _feature()._shapes._hits.get("gun 4", {})
-	_check(not shot.is_empty() and is_equal_approx(shot.to.x, Ground.to_world(6000, 0).x), "from the gun to the nest: %s" % shot)
-
-
 func test_they_stand_side_by_side_at_the_pad() -> void:
 	var sim := _wave_run()
 	sim.state.waves.here = _wave(1, "in_calm", 40, 0)

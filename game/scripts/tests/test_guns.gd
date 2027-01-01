@@ -268,6 +268,38 @@ func test_too_little_powder() -> void:
 	_check(not hud.notice.visible and "to load a gun" in feature.report(false), "as the warning begins, only the report says it: " + feature.report(false))
 
 
+func test_no_known_nest_in_reach() -> void:
+	var sim := _new_gun_run()
+	var kind: Dictionary = sim.state.buildings.kinds[0]
+	var nest := {"id": 1, "x": FREE.x + kind.reach - 300, "y": FREE.y, "first": true, "health": 600, "max_health": 600,
+			"eats_pile": null, "eats_at_step": null, "metal": 40, "rare_metal": 0}
+	sim.state["hive"] = {"nests": [nest], "pods": null, "watcher": null, "tactics": [], "hit_radius": 512}
+	sim.state.erase("waves")
+	_show(sim)
+	await _frames()
+	await _tap(_centre("Kind_ground_gun"))
+	await _frames()
+	_check("known nest" not in _text("PlacingWords"), "nothing is said before a place is chosen")
+	await _tap(_at(FREE))
+	await _frames()
+	_check("No known nest" not in _text("PlacingWords"), "a nest in reach counts: " + _text("PlacingWords"))
+	nest.x += 600
+	_show(sim)
+	await _frames()
+	_check(_text("PlacingWords").begins_with("No known nest within 32 metres. "), "one further off does not: " + _text("PlacingWords"))
+	_check(not (_control("BuildHere") as Button).disabled, "and the gun can still stand there")
+	_check("No known nest" in _feature().words_at("place", FREE), "the list says it too")
+	var spot := {"x": FREE.x, "y": FREE.y, "refused": null}
+	var words := func(nests: Array, more := {}) -> String:
+		return GunWords.out_of_reach(kind, spot, {"hive": {"nests": nests}}.merged(more))
+	_check(words.call([nest.merged({"x": FREE.x + kind.reach}, true)]) == "", "one at the very edge counts")
+	_check(words.call([nest.merged({"x": FREE.x + kind.reach + 1}, true)]) != "", "and one just outside does not")
+	_check(words.call([]) != "", "the same while no nest is found")
+	_check(words.call([nest.merged({"health": 0}, true)]) == "", "nothing once every known nest is broken")
+	_check(words.call([nest], {"waves": {"here": null, "coming": null}}) == "", "nor where machines attack")
+	_check(GunWords.out_of_reach(kind, spot, {}) == "", "nor without the hive")
+
+
 func test_every_word_is_there() -> void:
 	for key: String in ["screen.refused.already_set_up", "screen.refused.cannot_move", "screen.crew.task.set_up_building",
 			"screen.crew.task.move_building", "screen.crew.finished.set_up", "screen.crew.finished.building_moved",
@@ -288,7 +320,7 @@ func test_fits_every_phone() -> void:
 			area.clear_part = func() -> Rect2i: return Rect2i(strip, size - strip)
 			tree.root.size = size
 			area._fit_screen()
-			for what: String in ["new", "damaged", "move", "nothing in reach", "powder", "powder, loaded", "powder, damaged"]:
+			for what: String in ["new", "damaged", "move", "nothing in reach", "no nest in reach", "powder", "powder, loaded", "powder, damaged"]:
 				orders.clear()
 				var state := {"health": 20, "setup_steps_left": 0} if "damaged" in what else {"setup_steps_left": 0} if "powder" in what else {}
 				if "powder" in what:
@@ -317,6 +349,18 @@ func test_fits_every_phone() -> void:
 					orders.pick({"kind": "place", "id": 0, "x": FREE.x, "y": FREE.y})
 					_check(tr("guns.path_out_of_reach").format({"metres": 32}) in _text("PlacingWords"), "it warns: " + _text("PlacingWords"))
 					sim.state.waves = {"enemies": [], "here": null, "coming": null}
+					parts = ["BuildHere", "Cancel"]
+				elif what == "no nest in reach":
+					orders.clear()
+					var waves: Variant = sim.state.get("waves")
+					sim.state.erase("waves")
+					sim.state.hive = {"nests": [], "pods": null, "watcher": null, "tactics": [], "hit_radius": 512}
+					_show(sim)
+					(_control("Kind_ground_gun") as Button).pressed.emit()
+					orders.pick({"kind": "place", "id": 0, "x": FREE.x, "y": FREE.y})
+					_check("No known nest" in _text("PlacingWords"), "it warns: " + _text("PlacingWords"))
+					sim.state.erase("hive")
+					sim.state.waves = waves
 					parts = ["BuildHere", "Cancel"]
 				if "powder" in what:
 					parts.append("LoadGun")
