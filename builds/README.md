@@ -28,13 +28,13 @@ The download appears in `dist/downloads/`. Both scripts list the other platforms
 3. Start each exported game on its own system. Check that the Rust library runs and the simulation gives the checksum in `crates/sim/tests/platform_check.json`. Android uses an emulator, which also runs the planet tests.
 4. Offer one download for each system at the bottom of the run's page. Phones need `Slagfall-android-arm64.apk`.
 
-[apple.yml](../.github/workflows/apple.yml) does the same for Mac, and compiles the iPhone code. It runs at the same times. `CI passed` does not wait for it, because hosted Macs are often busy, so check it separately before handing out a build.
+[apple.yml](../.github/workflows/apple.yml) does the same for Mac, and compiles the iPhone code. Hosted Macs are often busy, so merges and test builds do not run it. The playtest release below runs it on its commit and stops if it fails. To run it at any other time, open "Apple builds" under Actions and choose "Run workflow", for example after a change that could behave differently on a Mac.
 
 Downloads from `main` last 30 days. You must be signed in to GitHub to get them.
 
 ## Playtest releases
 
-Testers without a GitHub account need a release. Start [playtest.yml](../.github/workflows/playtest.yml) by hand with a number and a commit of `main` whose checks passed. It reuses the tested Windows and Android files, and makes a draft unless you choose to publish. [playtest_notes.md](playtest_notes.md) is the text that testers see.
+Testers without a GitHub account need a release. Start [playtest.yml](../.github/workflows/playtest.yml) by hand with a number and a commit of `main` whose checks passed. It first runs the Mac and iPhone checks on that commit, which takes about 15 to 60 minutes. If they pass, it reuses the tested Windows and Android files, and makes a draft unless you choose to publish. If GitHub had no free Mac, choose "Re-run failed jobs" on the run's page. [playtest_notes.md](playtest_notes.md) is the text that testers see.
 
 Publishing makes the tag `playtest-N`. GitHub may refuse that when the workflow files have changed on `main` since the chosen commit. If it does, push the tag for that commit yourself, then start the workflow again.
 

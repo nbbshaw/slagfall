@@ -22,25 +22,23 @@ concurrency:
   group: playtest
 
 jobs:
-  release:
-    name: Playtest ${{ inputs.number }}
+  find:
+    name: Find the tested build
     # The copy of this file on main is the reviewed one.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       actions: read
-      contents: write
+      contents: write # To see drafts.
+    outputs:
+      run: ${{ steps.find.outputs.run }}
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       NUMBER: ${{ inputs.number }}
       COMMIT: ${{ inputs.commit }}
-      PUBLISH: ${{ inputs.publish }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
       # Use the files that the checks started and tested, instead of building again.
       - name: Find the tested build
         id: find
@@ -61,18 +59,47 @@ jobs:
             --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
           [ -n "$run" ] || { echo "No passing CI run on main for $COMMIT."; exit 1; }
           echo "run=$run" >> "$GITHUB_OUTPUT"
+
+  # Merges do not check Mac and iPhone, so every release does, drafts too.
+  # If no Mac was free, run the failed jobs again.
+  apple:
+    name: Mac and iPhone
+    needs: find
+    uses: ./.github/workflows/apple.yml
+    with:
+      commit: ${{ inputs.commit }}
+
+  release:
+    name: Playtest ${{ inputs.number }}
+    needs: [find, apple]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      NUMBER: ${{ inputs.number }}
+      COMMIT: ${{ inputs.commit }}
+      PUBLISH: ${{ inputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: Slagfall-windows-x86_64.zip
           path: release
-          run-id: ${{ steps.find.outputs.run }}
+          run-id: ${{ needs.find.outputs.run }}
           github-token: ${{ github.token }}
           skip-decompress: true
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: Slagfall-android-arm64.apk
           path: release
-          run-id: ${{ steps.find.outputs.run }}
+          run-id: ${{ needs.find.outputs.run }}
           github-token: ${{ github.token }}
           skip-decompress: true
       - name: Make the release
