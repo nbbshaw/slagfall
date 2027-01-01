@@ -493,6 +493,7 @@ struct Reached {
     landed_in_a_gale: u32,
     short_in_a_flare: u32,
     stopped_by_a_flare: u32,
+    went_to_defend: u32,
     belts_laid: u32,
     belts_cut: u32,
     belts_mended: u32,
@@ -720,6 +721,7 @@ fn with_waves(mut rules: Rules) -> Rules {
         rest_seconds: 20,
         longest_wait_seconds: 20,
         crew_hits_for_per_second: 30,
+        idle_crews_defend: true,
         marcher: EnemyRules {
             health: 60,
             speed_per_second: 1_000,
@@ -1845,6 +1847,10 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
         reached.short_in_a_flare +=
             u32::from(power.is_some_and(|power| power.is_short && power.weakened_by_flare));
         let waves = after.waves.as_ref();
+        reached.went_to_defend += events
+            .iter()
+            .filter(|event| matches!(event.kind, EventKind::Waves(WaveEvent::CrewDefends { .. })))
+            .count() as u32;
         reached.stopped_by_a_flare +=
             u32::from(waves.is_some_and(|waves| waves.enemies.iter().any(|one| one.stopped)));
         let dusted = after.piles.iter().filter(|pile| pile.dusted);
@@ -1922,6 +1928,7 @@ fn random_orders_never_break_a_run() {
             && reached.landed_in_a_gale > 0
             && reached.short_in_a_flare > 0
             && reached.stopped_by_a_flare > 0
+            && reached.went_to_defend > 0
             && reached.belts_laid > 0
             && reached.belts_cut > 0
             && reached.belts_mended > 0

@@ -195,6 +195,8 @@ static func sound_for(event: Dictionary) -> String:
 		"site_damaged":
 			# `site_broken` comes with it when the site is gone, and has the sound.
 			return "building_damaged" if event.health > 0 else ""
+		"crew_defends":
+			return "crew_ordered"  # It answers as if it had been sent.
 		"site_broken":
 			return "building_broken" if event.crew == null else "building_removed"
 		# Stand-ins, until the hive has sounds of its own. It is off until then.

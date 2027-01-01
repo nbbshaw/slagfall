@@ -506,6 +506,7 @@ pub enum Phase {
 pub enum TaskKind {
     Idle,
     Move,
+    Defend,
     Shelter,
     Gather,
     RepairPad,

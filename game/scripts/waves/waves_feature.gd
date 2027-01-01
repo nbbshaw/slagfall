@@ -17,6 +17,9 @@ var _targets := MapTargets.new()
 var _started_at := -1
 ## Whether the player was told that this wave has reached the pad.
 var _told_of_pad := false
+## The same since the last snapshot, and the crews that have gone to fight by themselves since then.
+var _pad_just_told := false
+var _defenders: Array[String] = []
 ## What the report says about the waves since the last one, and how many of these lines were
 ## in a report already. A wave can also be beaten between two falls.
 var _report: Array[String] = []
@@ -64,6 +67,8 @@ func labels() -> Array[MapLabel]:
 
 func show_snapshot(snapshot: Dictionary, _steps_per_second: int) -> void:
 	_snapshot = snapshot
+	_tell_who_defends()
+	_pad_just_told = false
 	_shapes.show_enemies(snapshot.waves.enemies, snapshot.pad, snapshot.step != _step)
 	_step = snapshot.step
 	_panel.show_words(WaveWords.news(snapshot), WaveWords.news(snapshot, false))
@@ -109,7 +114,7 @@ func pick(target: Dictionary, crew: int) -> bool:
 
 ## Nobody is called out of the shelter while slag threatens, only told what hiding costs.
 func _what_crews_can_do() -> String:
-	if _is_crew_fighting():
+	if _is_crew_fighting() or _snapshot.get("crews", []).any(func(crew: Dictionary) -> bool: return crew.task == "defend"):
 		return ""
 	if _snapshot.phase not in ["warning", "fall"]:
 		return tr("waves.send_a_crew")
@@ -146,6 +151,17 @@ func words_at(kind: String, at: Vector2i) -> String:
 	return "\n".join(lines)
 
 
+## Crews that went to fight by themselves since the last snapshot, in one message. It goes on from
+## the one about the outpost if that came just before, because it takes its place.
+func _tell_who_defends() -> void:
+	if _defenders.is_empty():
+		return
+	var key := "waves.crews_go" if _pad_just_told else "waves.crews_go_later"
+	var words := tr_n(key, key + ".many", _defenders.size()).format({"crew": Orders.names_of(_defenders)})
+	notice_wanted.emit(tr("waves.at_pad") + " " + words if _pad_just_told else words)
+	_defenders.clear()
+
+
 func show_event(event: Dictionary) -> void:
 	match event.type:
 		"phase_started":
@@ -172,7 +188,10 @@ func show_event(event: Dictionary) -> void:
 		"enemy_reached_pad":
 			if not _told_of_pad:
 				_told_of_pad = true
+				_pad_just_told = true
 				notice_wanted.emit((tr("waves.at_pad") + " " + _what_crews_can_do()).strip_edges())
+		"crew_defends":
+			_defenders.append(_find(_snapshot.get("crews", []), event.crew).get("name", tr("screen.crew.unknown")))
 		"enemy_hit_pad":
 			show_hit("enemy %d" % event.enemy, _shapes.place_of(event.enemy), _edge_of_pad(event.enemy), true)
 		"wall_struck":

@@ -4,6 +4,7 @@
 //! land and the rules, so that is not state to keep. All enemies of a wave walk the same way, so
 //! each one only remembers how far it has come.
 
+mod defending;
 mod messages;
 mod rules;
 
@@ -25,7 +26,7 @@ use crate::sim::Sim;
 use crate::{Corner, EventKind, Outcome, Phase, STEPS_PER_SECOND, UNITS_PER_TILE};
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
-pub(crate) const VERSION: u32 = 5;
+pub(crate) const VERSION: u32 = 6;
 
 /// The shortest and the longest way that a wave takes. If the land has none that short, it may
 /// be longer, but never shorter. No factory is nearer than the shortest either: the planet sees to that.
@@ -70,6 +71,8 @@ struct Wave {
     to_come: u32,
     next_on_step: u32,
     wrecked_by_slag: u32,
+    /// Crews that the player sent somewhere, or to the shelter, since enemies are at the pad. By id.
+    told_to_stay: Vec<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -360,6 +363,7 @@ impl Sim {
                     to_come: count,
                     next_on_step: sets_off_at_step,
                     wrecked_by_slag: 0,
+                    told_to_stay: Vec::new(),
                 });
             }
             self.tell_of_wave(WaveEvent::WaveStarted {
@@ -446,6 +450,7 @@ impl Sim {
     /// Everything a wave does in a step: enemies walk, appear and hit, and crews hit back.
     pub(crate) fn enemies_act(&mut self) {
         if self.waves.as_ref().is_none_or(|waves| waves.here.is_none()) {
+            self.crews_stop_defending();
             return;
         }
         self.move_enemies();
@@ -453,6 +458,7 @@ impl Sim {
         // After all have moved, and before anything does harm.
         self.lose_sight_of_enemies();
         self.notice_enemies();
+        self.idle_crews_defend();
         if self.clock.step.is_multiple_of(STEPS_PER_SECOND) {
             let stood = |sim: &Self| sim.crews.iter().map(|crew| crew.health > 0).collect();
             let before: Vec<bool> = stood(self);
@@ -1011,6 +1017,7 @@ impl Sim {
                 && (falls.iter().flatten()).all(|fall| (1..=self.clock.fall).contains(fall)),
             "when the factory was found or ended",
         )?;
+        self.check_saved_defence(waves)?;
         let to_come = waves.here.as_ref().map_or(0, |wave| wave.to_come);
         ensure(
             u64::from(waves.last_id) + u64::from(to_come) <= self.most_enemies_sent(),

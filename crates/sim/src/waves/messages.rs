@@ -58,6 +58,14 @@ pub enum WaveEvent {
     },
     /// It is close enough to hit the pad, and goes no further.
     EnemyReachedPad { enemy: u32, x: i32, y: i32 },
+    /// A crew with nothing to do goes to fight this enemy at the pad without an order. `x` and `y`
+    /// are where it goes.
+    CrewDefends {
+        crew: u32,
+        enemy: u32,
+        x: i32,
+        y: i32,
+    },
     /// Once a second for each enemy at the pad.
     EnemyHitPad {
         enemy: u32,

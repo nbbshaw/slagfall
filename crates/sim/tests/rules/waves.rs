@@ -26,6 +26,7 @@ pub(super) fn rules_with_waves() -> Rules {
     let waves = rules.waves.as_mut().unwrap();
     (waves.first_count, waves.extra_count, waves.last_stand_extra) = (4, 2, 4);
     waves.crew_hits_for_per_second = 3;
+    waves.idle_crews_defend = false;
     waves.marcher.damage_per_size = 50;
     rules.falls.blast_radius_per_size = 0;
     rules.pad.health = 10_000;
@@ -402,6 +403,182 @@ fn a_busy_crew_does_not_fight() {
     let events = run(&mut sim, 1000);
     assert!(told(&events).any(|(_, said)| matches!(said, WaveEvent::EnemyHitPad { .. })));
     assert!(!told(&events).any(|(_, said)| matches!(said, WaveEvent::EnemyHurt { .. })));
+}
+
+/// Crews at the pad go to fight by themselves, and every wave comes in a long calm.
+fn rules_that_defend() -> Rules {
+    let mut rules = rules_with_waves();
+    rules.phases.calm_seconds = vec![200];
+    let waves = rules.waves.as_mut().unwrap();
+    waves.idle_crews_defend = true;
+    waves.crew_hits_for_per_second = 20;
+    waves.through_a_fall_every = 0;
+    rules
+}
+
+fn task(sim: &Sim, crew: usize) -> TaskKind {
+    sim.snapshot().crews[crew - 1].task
+}
+
+fn is_attacked(now: &Snapshot) -> bool {
+    let waves = now.waves.as_ref().unwrap();
+    waves.enemies.iter().any(|enemy| enemy.at_pad)
+}
+
+fn defenders(events: &[Event]) -> Vec<u32> {
+    let who = |(_, said): (u32, &WaveEvent)| match said {
+        WaveEvent::CrewDefends { crew, .. } => Some(*crew),
+        _ => None,
+    };
+    told(events).filter_map(who).collect()
+}
+
+/// All crews stand in the middle of the pad or in the shelter as the first enemy gets there.
+fn attacked(mut rules: Rules, sheltered: bool) -> (Sim, Vec<Event>) {
+    for start in &mut rules.crews.start {
+        (start.x, start.y) = (0, 0);
+    }
+    let mut sim = sim_at(rules, 3, Phase::Calm);
+    for crew in 1..=3 {
+        if sheltered {
+            give(&mut sim, Order::ShelterCrew { crew });
+        }
+    }
+    let events = until(&mut sim, is_attacked);
+    (sim, events)
+}
+
+#[test]
+fn crews_with_nothing_to_do_defend_the_pad_by_themselves() {
+    for sheltered in [false, true] {
+        let (mut sim, events) = attacked(rules_that_defend(), sheltered);
+        assert_eq!(defenders(&events), [1, 2, 3], "all go, and at once");
+        let there = enemy(&sim, 1);
+        let last = events.last().unwrap();
+        assert_eq!(
+            last.kind,
+            EventKind::Waves(WaveEvent::CrewDefends {
+                crew: 3,
+                enemy: 1,
+                x: there.x,
+                y: there.y
+            })
+        );
+        assert_eq!(task(&sim, 1), TaskKind::Defend);
+        loads(&sim);
+        let events = until(&mut sim, |now| now.waves.as_ref().unwrap().here.is_none());
+        assert!(matches!(
+            events.last().unwrap().kind,
+            EventKind::Waves(WaveEvent::WaveBeaten { count: 4, .. })
+        ));
+        let (now, pad) = (sim.snapshot(), sim.snapshot().pad);
+        assert!(pad.health > 9_950, "they came in time: {}", pad.health);
+        for crew in &now.crews {
+            assert_eq!(crew.task, TaskKind::Idle);
+            let (dx, dy) = (crew.x - pad.x, crew.y - pad.y);
+            assert!(dx.pow(2) + dy.pow(2) <= pad.radius.pow(2), "never off it");
+        }
+    }
+}
+
+#[test]
+fn without_the_rule_they_stand_by() {
+    let mut rules = rules_that_defend();
+    rules.waves.as_mut().unwrap().idle_crews_defend = false;
+    let (mut sim, mut events) = attacked(rules, false);
+    events.extend(run(&mut sim, 100));
+    assert_eq!(defenders(&events), [0; 0]);
+    assert_eq!(task(&sim, 1), TaskKind::Idle);
+}
+
+#[test]
+fn what_the_player_orders_in_an_attack_wins() {
+    let (mut sim, _) = attacked(rules_that_defend(), true);
+    let pad = sim.snapshot().pad;
+    // Away from the enemies, but still on the pad.
+    let there = enemy(&sim, 1);
+    let (x, y) = (2 * pad.x - there.x, 2 * pad.y - there.y);
+    give(&mut sim, Order::ShelterCrew { crew: 1 });
+    give(&mut sim, move_crew(2, x, y));
+    assert_eq!(task(&sim, 1), TaskKind::Shelter);
+    loads(&sim);
+    let events = until(&mut sim, |now| now.waves.as_ref().unwrap().here.is_none());
+    assert_eq!(defenders(&events), [0; 0]);
+    let now = sim.snapshot();
+    assert_eq!(now.crews[0].task, TaskKind::Shelter);
+    assert_eq!((now.crews[1].x, now.crews[1].y), (x, y));
+    // The next wave is another attack.
+    let events = until(&mut sim, |now| now.fall == 5 && is_attacked(now));
+    assert!(defenders(&events).contains(&2));
+}
+
+#[test]
+fn a_crew_that_gets_work_in_an_attack_defends_after_it() {
+    let mut rules = rules_that_defend();
+    rules.waves.as_mut().unwrap().marcher.health = 1000;
+    let (mut sim, _) = attacked(rules, false);
+    run(&mut sim, 10);
+    give(&mut sim, Order::RepairPad { crew: 1 });
+    assert_eq!(task(&sim, 1), TaskKind::RepairPad);
+    // There is no metal, so the work is over at once.
+    let events = until(&mut sim, |now| now.crews[0].task == TaskKind::Defend);
+    assert!(finished(&events, 1));
+}
+
+fn finished(events: &[Event], who: u32) -> bool {
+    (events.iter())
+        .any(|event| matches!(event.kind, EventKind::CrewFinished { crew, .. } if crew == who))
+}
+
+#[test]
+fn a_crew_placed_away_from_the_pad_stays_there() {
+    let mut rules = rules_that_defend();
+    let start = &mut rules.crews.start[0];
+    (start.x, start.y) = (-3000, 3000);
+    let mut sim = sim_at(rules, 3, Phase::Calm);
+    let before = sim.snapshot().crews[0].clone();
+    let mut events = until(&mut sim, is_attacked);
+    events.extend(run(&mut sim, 50));
+    assert!(!defenders(&events).contains(&1));
+    let after = &sim.snapshot().crews[0];
+    assert_eq!((after.x, after.y), (before.x, before.y));
+}
+
+#[test]
+fn nobody_defends_by_themselves_in_a_warning_or_a_fall() {
+    let mut rules = rules_that_defend();
+    let waves = rules.waves.as_mut().unwrap();
+    waves.through_a_fall_every = 1;
+    waves.reaches_pad_at_fall_percent = 0;
+    waves.marcher.health = 1000;
+    let mut sim = sim_at(rules, 3, Phase::Warning);
+    let slag_is_near = |now: &Snapshot| now.phase == Phase::Salvage;
+    let events = until(&mut sim, slag_is_near);
+    assert!(is_attacked(&sim.snapshot()));
+    assert_eq!(defenders(&events), [0; 0]);
+    let events = run(&mut sim, 1);
+    assert!(
+        !defenders(&events).is_empty(),
+        "the salvage is another matter"
+    );
+}
+
+#[test]
+fn a_warning_calls_off_those_on_their_way_to_defend() {
+    let mut rules = rules_that_defend();
+    let waves = rules.waves.as_mut().unwrap();
+    (waves.longest_wait_seconds, waves.marcher.reach) = (0, 0);
+    // So slow that the warning comes before they are there.
+    rules.crews.speed_per_second = 20;
+    rules.crews.shelter_after_work = true;
+    let (sim, _) = attacked(rules.clone(), false);
+    let long = (sim.snapshot().step - sim_at(rules.clone(), 3, Phase::Calm).step()) / 10 + 2;
+    rules.phases.calm_seconds = vec![long];
+    let mut sim = attacked(rules, false).0;
+    assert_eq!(task(&sim, 1), TaskKind::Defend);
+    until(&mut sim, |now| now.phase == Phase::Warning);
+    assert_eq!(task(&sim, 1), TaskKind::Shelter);
+    loads(&sim);
 }
 
 #[test]

@@ -39,6 +39,8 @@ pub struct WaveRules {
     pub longest_wait_seconds: u32,
     /// What an enemy loses to a crew that fights it.
     pub crew_hits_for_per_second: u32,
+    /// Whether crews at the pad with nothing to do go to fight enemies there, in calm and salvage.
+    pub idle_crews_defend: bool,
     pub marcher: EnemyRules,
 }
 

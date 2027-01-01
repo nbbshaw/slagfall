@@ -178,6 +178,42 @@ func test_what_crews_can_do_about_machines_at_the_pad() -> void:
 	TextSize.apply(tree, 1.0)
 
 
+func test_crews_that_go_to_fight_by_themselves_are_named() -> void:
+	var sim := _enemies_run()
+	sim.state.phase = "calm"
+	_show(sim)
+	var names: Array = sim.state.crews.map(func(crew: Dictionary) -> String: return crew.name)
+	var go := func(crews: Array, reached: bool) -> void:
+		if reached:
+			_event({"type": "wave_started", "fall": 3, "count": 6, "timing": "through_fall"})
+			_event({"type": "enemy_reached_pad", "enemy": 1, "x": 7552, "y": 8192})
+		for crew: int in crews:
+			_event({"type": "crew_defends", "crew": crew, "enemy": 1, "x": 7552, "y": 8192})
+		_show(sim)
+	const AT_PAD := "The machines are at the outpost and take it apart. "
+	go.call([1], true)
+	_check(_text("Notice") == AT_PAD + "%s goes to fight them." % names[0], "one crew: " + _text("Notice"))
+	go.call([2], false)
+	_check(_text("Notice") == "%s goes to fight the machines at the outpost." % names[1], "one that goes later: " + _text("Notice"))
+	go.call([1, 3], false)
+	_check(_text("Notice") == "%s and %s go to fight the machines at the outpost." % [names[0], names[2]], "two in one message: " + _text("Notice"))
+	go.call([1, 2, 3], true)
+	_check(_text("Notice") == AT_PAD + "%s, %s and %s go to fight them." % names, "all of them: " + _text("Notice"))
+	for size: Vector2i in [Vector2i(360, 640), Vector2i(640, 360)]:
+		tree.root.size = size
+		TextSize.apply(tree, 2.0)
+		await _frames()
+		_check(hud.safe_part().encloses(hud.notice.get_global_rect()) and not hud.notice.get_global_rect().intersects(hud.get_node("%TopScroll").get_global_rect()),
+				"with large text it fits under the clock at %s: %s" % [size, hud.notice.get_global_rect()])
+	TextSize.apply(tree, 1.0)
+	sim.state.crews[2].task = "defend"
+	_show(sim)
+	go.call([], true)
+	_check(_text("Notice") == AT_PAD.strip_edges(), "nobody has to be sent while one is on its way: " + _text("Notice"))
+	for key: String in ["screen.crew.task.defend", "screen.crew.short.defend", "accessibility.crew.defend"]:
+		_check(tree.root.tr(key) != key, "there are words for " + key)
+
+
 func test_the_report_says_what_they_did() -> void:
 	_enemies_run()
 	_event({"type": "phase_started", "phase": "warning", "fall": 3})
