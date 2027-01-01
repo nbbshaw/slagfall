@@ -297,6 +297,7 @@ impl Sim {
         self.follow_stages();
         self.enemies_act();
         if self.clock.outcome.is_none() {
+            self.guns_hurt_nests();
             self.land_slag();
         }
         if self.clock.outcome.is_none() {

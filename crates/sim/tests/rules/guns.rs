@@ -9,7 +9,7 @@ use slagfall_sim::{BuildingView, GunEvent, GunOrder, GunView, Land, WaveEvent};
 const GUN: &str = "ground_gun";
 
 /// The shipped gun, but cheap and twice as strong, and crews that are anywhere at once and rich.
-fn rules_with_guns() -> Rules {
+pub(super) fn rules_with_guns() -> Rules {
     let on = |name: &str| match name {
         "waves" | "guns" | "buildings" => {
             fall_loop::content(name).replacen("\"on\": false", "\"on\": true", 1)
@@ -60,7 +60,7 @@ fn building(sim: &Sim, id: u32) -> BuildingView {
     placed.find(|building| building.id == id).unwrap()
 }
 
-fn gun(sim: &Sim, id: u32) -> GunView {
+pub(super) fn gun(sim: &Sim, id: u32) -> GunView {
     building(sim, id).gun.expect("it is a gun")
 }
 
@@ -99,7 +99,7 @@ fn beside_the_way(sim: &Sim, percent: i32, aside: f64) -> (i32, i32) {
 }
 
 /// Places a gun and has crew 1 set it up.
-fn gun_at(sim: &mut Sim, (x, y): (i32, i32)) -> u32 {
+pub(super) fn gun_at(sim: &mut Sim, (x, y): (i32, i32)) -> u32 {
     let answer = give(sim, place(GUN, x, y));
     let EventKind::Buildings(BuildingEvent::BuildingPlaced { building, .. }) = answer[0] else {
         panic!("{answer:?}");

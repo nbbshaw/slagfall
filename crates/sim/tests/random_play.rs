@@ -506,6 +506,7 @@ struct Reached {
     roads_repaired: u32,
     nests_broken_by_crews: u32,
     nests_broken_by_slag: u32,
+    nests_shot: u32,
     nests_healed: u32,
     eaten_by_nests: u32,
     downed_by_hive: u32,
@@ -1226,6 +1227,7 @@ fn check_hive(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64) 
             matches!(event.kind, EventKind::Hive(
                 HiveEvent::NestFound { nest, .. }
                 | HiveEvent::NestWorked { nest, .. }
+                | HiveEvent::NestShot { nest, .. }
                 | HiveEvent::NestHitBySlag { nest, .. }
                 | HiveEvent::NestHealed { nest, .. }) if nest == is.id)
         });
@@ -1266,6 +1268,7 @@ fn quick_hive() -> HiveRules {
         small_nest,
         heal_each_calm: 20,
         breaking_per_second: 3,
+        gun_percent: 50,
         crew_damage_per_second: 4,
         crew_stops_at: 20,
         pod_health: 6,
@@ -1289,6 +1292,8 @@ fn quick_hive() -> HiveRules {
             fully_until: 60,
             partly_percent: 67,
             fully_percent: 50,
+            hollow_partly_percent: 133,
+            hollow_fully_percent: 150,
         },
     }
 }
@@ -1654,7 +1659,8 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
             },
             EventKind::Hive(ref event) => match event {
                 HiveEvent::NestBroken { crew: Some(_), .. } => reached.nests_broken_by_crews += 1,
-                HiveEvent::NestBroken { .. } => reached.nests_broken_by_slag += 1,
+                HiveEvent::NestBroken { zone: Some(_), .. } => reached.nests_broken_by_slag += 1,
+                HiveEvent::NestShot { .. } => reached.nests_shot += 1,
                 HiveEvent::NestHealed { .. } => reached.nests_healed += 1,
                 HiveEvent::NestAte { .. } => reached.eaten_by_nests += 1,
                 HiveEvent::HiveHurtCrew { health: 0, .. } => reached.downed_by_hive += 1,
@@ -1761,6 +1767,10 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
         // In half of the runs, whichever way they differ otherwise.
         if (seed / 2).is_multiple_of(2) {
             rules = with_waves(rules);
+            // Few guns are ever set up, and hardly one beside a nest.
+            for gun in rules.guns.iter_mut().flat_map(|all| &mut all.guns) {
+                gun.reach = MAP_SIZE;
+            }
         }
     }
     let mut random = Random(seed);
@@ -1968,6 +1978,7 @@ fn random_orders_never_break_a_run_against_the_hive() {
     assert!(
         reached.nests_broken_by_crews > 0
             && reached.nests_broken_by_slag > 0
+            && reached.nests_shot > 0
             && reached.nests_healed > 0
             && reached.eaten_by_nests > 0
             && reached.downed_by_hive > 0
