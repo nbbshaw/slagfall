@@ -90,7 +90,7 @@ EFFECTS: dict[str, tuple[float, list[int | str]]] = {
     "wall_crumbled": (-30, [1, 2, 3, 4]),
     "wall_struck": (-25, [1, 2, 3, 4]),
     "wave_forecast": (-20, [1]),
-    "wave_started": (-17, [1]),
+    "wave_started": (-14, [1]),
     "wave_beaten": (-20, [1]),
     "waves_weakened": (-18, [1]),
     "enemy_reached_pad": (-18, [1, 2]),
@@ -126,6 +126,9 @@ LATE = {"building_broken": 0.6, "building_removed": 1.1, "weather_forecast": 0.3
 ## Recordings with nearly everything below what a phone speaker plays. The lows are turned down by
 ## this many dB, or the rest would have to be so loud that it distorts.
 LOWS = {"wall_held": 12, "wall_fell": 10, "wall_crumbled": 8, "question_answered": 8, "truck_built": 6, "load_too_late": 6}
+## Recordings that grow louder, though players must notice them at once. The start is turned up by
+## this many dB, and less and less until the end.
+EARLY = {"wave_started": 9}
 ## A recording starts where it first comes this close to its peak, less a few milliseconds.
 START = 0.03
 LEAD = 0.004
@@ -151,7 +154,7 @@ def read(path: Path, speed: float, late: float, lows: float) -> np.ndarray:
     return np.frombuffer(raw, "<f4").astype(float)
 
 
-def prepare(signal: np.ndarray, level: float, longest: float) -> np.ndarray:
+def prepare(signal: np.ndarray, level: float, longest: float, early: float) -> np.ndarray:
     """Cuts the silence around a sound, so that it starts with its event, and sets how loud it is."""
     # Nothing plays the lowest rumble, but it would push the music down in the limiter.
     signal = band(signal, 35)
@@ -159,6 +162,7 @@ def prepare(signal: np.ndarray, level: float, longest: float) -> np.ndarray:
     start = max(0, int(np.argmax(size > START)) - int(LEAD * RATE))
     end = len(size) - int(np.argmax(size[::-1] > END))
     signal = fade(signal[start:min(end, start + int(longest * RATE))], end=0.08)
+    signal = signal * 10 ** (np.linspace(early, 0, len(signal)) / 20)
     signal = signal * 10 ** ((level - loudness(signal)) / 20)
     # Round off peaks above -1 dB instead of cutting them.
     return signal if np.max(np.abs(signal)) < 0.89 else 0.89 * np.tanh(signal / 0.89)
@@ -175,7 +179,7 @@ def main(folder: Path, names: list[str]) -> None:
                 old.unlink()
         for version, (take, speed) in enumerate(versions, 1):
             recording = read(folder / f"{name}_{take}.wav", speed, LATE.get(f"{name}_{take}", LATE.get(name, 0)), LOWS.get(name, 0))
-            samples = np.round(prepare(recording, level, LONGEST.get(name, 99)) * 32767).astype("<i2")
+            samples = np.round(prepare(recording, level, LONGEST.get(name, 99), EARLY.get(name, 0)) * 32767).astype("<i2")
             with wave.open(str(OUT / f"{name}_{version}.wav"), "wb") as file:
                 file.setnchannels(1)
                 file.setsampwidth(2)
