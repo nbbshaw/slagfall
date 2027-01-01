@@ -77,6 +77,18 @@ func fit_text() -> void:
 		line.custom_minimum_size.x = minf(width, room)
 
 
+## With large text on a low screen, only the clock and the stores show, and the rest scrolls.
+func put_stores_first(on: bool) -> void:
+	if (_stores.get_index() == 1) != on:
+		_lines.move_child(_stores, 1 if on else _forecast.get_index())
+
+
+## The height of the clock and the stores.
+func least_height() -> float:
+	return (phase.get_combined_minimum_size().y + _lines.get_theme_constant(&"separation")
+			+ _stores.get_combined_minimum_size().y + get_theme_stylebox(&"panel").get_minimum_size().y)
+
+
 ## `testing` is for what tells a player nothing. It shows only while `for_testers` is on.
 func show_status(text: String, testing := false) -> void:
 	_status.text = text
