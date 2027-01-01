@@ -335,6 +335,7 @@ func _show_snapshot() -> void:
 func _on_choice_changed() -> void:
 	_features.show_choice(_orders)
 	_region.choose(_orders.chosen_crews(), _orders.chosen_shield())
+	_region.show_reach(_orders.chosen_shield(), _orders.choice == Orders.Choice.NEW_SHIELD)
 	_hud.targets.show_choice(_orders.chosen_crews(), _orders.chosen_shield())
 	_hud.orders.show_choice(_orders.chosen_crew(), _orders.chosen_crew_is_down(),
 			_orders.chosen_crew_can_be_treated(), _orders.chosen_shield(), _orders.choice == Orders.Choice.NEW_SHIELD,
@@ -433,8 +434,11 @@ func _on_command_given(command: Dictionary) -> void:
 	_ground.unmark()
 	if _orders.is_for_one(command):
 		_hud.notice.show_notice(tr("screen.crew.only_one").format({"crew": _crew_name(command.crew)}))
+	var was_covered: bool = command.type == "move_shield" and ShieldReach.covers_pad(_sim.snapshot())
 	for one in _orders.for_each_crew(command):
 		_sim.send(one)
+	if was_covered and not ShieldReach.covers_pad(_sim.snapshot()):
+		_hud.notice.show_notice(tr("screen.shield.leaves_outpost"))
 	if command.has("crew"):
 		_orders.end_adding()
 	# Shows the result even while paused.

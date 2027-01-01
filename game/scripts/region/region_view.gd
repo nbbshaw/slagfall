@@ -51,6 +51,8 @@ var feature_things := func() -> Dictionary[String, Node3D]: return {}
 var feature_crowds := func() -> Dictionary[Mesh, Dictionary]: return {}
 ## Gives the landing zones whose size a feature says itself.
 var named_zones := func() -> Array: return []
+## Where a shield covers the outpost from, while the player places one.
+var _reach: ShieldReach
 ## Points to the landing zones outside the view. Set by whoever owns the map.
 var pointers: ZonePointers
 ## Words that rise from the map now.
@@ -156,6 +158,7 @@ func clear() -> void:
 		drawn.append(_pad)
 	for node: Node in drawn:
 		node.queue_free()
+	show_reach(0, false)
 	_pad = null
 	_step = -1
 	_crews.clear()
@@ -276,6 +279,25 @@ func choose(crews: Array[int], shield: int) -> void:
 		_crews[id].choose(id in crews)
 	for id in _shields:
 		_shields[id].choose(id == shield)
+
+
+## Shows from where that shield, or a new one, would cover the outpost. 0 means no shield.
+func show_reach(shield: int, is_new: bool) -> void:
+	if _reach != null:
+		_reach.queue_free()
+		_reach = null
+	if _pad == null or _shields.is_empty():
+		return
+	var radius := 0.0
+	if is_new:
+		# Parts may have made some of them larger.
+		radius = _shields.values().map(func(shape: ShieldShape) -> float: return shape.radius).min()
+	elif shield in _shields:
+		radius = _shields[shield].radius
+	if radius > 0.0:
+		_reach = ShieldReach.new(radius)
+		_reach.position = Ground.to_world(roundi(_pad.position.x * Ground.UNITS_PER_METRE), roundi(_pad.position.z * Ground.UNITS_PER_METRE))
+		add_child(_reach)
 
 
 ## Answers an event with something to see.
