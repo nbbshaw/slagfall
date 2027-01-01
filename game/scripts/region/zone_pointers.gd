@@ -88,7 +88,7 @@ func _add_groups(groups: Array[Dictionary], places: Array, enemies: bool, camera
 	arrows.assign(groups.map(func(group: Dictionary) -> Rect2: return group.rect))
 	for place: Vector3 in outside:
 		var way := _way_to(place, camera)
-		var same := groups.filter(func(group: Dictionary) -> bool: 
+		var same := groups.filter(func(group: Dictionary) -> bool:
 			return group.enemies == enemies and group.way.dot(way) > SAME_WAY)
 		if not same.is_empty():
 			same[0].many += 1
