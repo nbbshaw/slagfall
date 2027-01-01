@@ -296,7 +296,7 @@ impl Sim {
     }
 
     /// Whether something already stands there. The only place that decides it.
-    fn is_taken(&self, tiles: Tiles, moving: Option<u32>) -> bool {
+    pub(crate) fn is_taken(&self, tiles: Tiles, moving: Option<u32>) -> bool {
         let others = (self.placed().iter()).filter(|other| Some(other.id) != moving);
         let mut others = others.map(|other| other.tiles).chain(self.memorial_tiles());
         self.is_on_pad(tiles)
@@ -703,7 +703,10 @@ impl Sim {
                 "a building",
             )?;
             let drills = kind.is_some_and(|kind| self.made_by_kind(&kind.name).1);
-            let holds = drills && !self.is_on_pad(tiles) && self.rise_under(tiles).is_some();
+            let holds = drills
+                && tiles.on_map()
+                && !self.is_on_pad(tiles)
+                && self.rise_under(tiles).is_some();
             ensure(holds || self.could_stand(tiles), "where a building stands")?;
             ensure(
                 building.id > last && building.id <= buildings.last,

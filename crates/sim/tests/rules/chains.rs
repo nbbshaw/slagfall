@@ -179,6 +179,21 @@ fn a_drill_moves_onto_a_deposit_and_needs_one() {
     assert_eq!(view.deposits[0].left, 110);
 }
 
+/// The deposit lies on tile 40, 30. A drill begins there, unless that way is taken.
+#[test]
+fn a_drill_makes_way_for_what_stands_beside_its_deposit() {
+    let mut sim = rich(chain_rules());
+    give(&mut sim, place("powder_workshop", (42 * 256, 31 * 256)));
+    let spot = sim
+        .building_spot("sulphur_drill", DRILL.0, DRILL.1)
+        .unwrap();
+    assert_eq!((spot.x, spot.y, spot.refused), (40 * 256, 31 * 256, None));
+    let placed = give(&mut sim, place("sulphur_drill", DRILL));
+    assert!(!matches!(placed[0], EventKind::OrderRefused { .. }));
+    let drill = &sim.snapshot().buildings.unwrap().placed[1];
+    assert_eq!((drill.tile_x, drill.tile_y), (39, 30));
+}
+
 #[test]
 fn a_whole_line_brings_powder_to_the_pad() {
     let mut sim = whole_line(chain_rules());

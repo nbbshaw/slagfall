@@ -502,6 +502,27 @@ fn chains_on_land_that_is_not_all_there_are_refused() {
     assert_eq!(refused, Err(LoadError::Damaged(why.into())));
 }
 
+/// Drills may stand on any slope, but not off the map.
+#[test]
+fn a_drill_off_the_map_is_refused() {
+    let save = with_a_belt(|_| {});
+    for place in [i32::MAX, i32::MIN, 1 << 24, -1, 63, 64] {
+        for side in ["x", "y"] {
+            let mut save = save.clone();
+            let drill = &mut save["buildings"]["state"]["placed"][0];
+            assert_eq!(drill["tiles"]["width"], 2);
+            drill["tiles"][side] = Value::from(place);
+            let why = "the save makes no sense: where a building stands";
+            let refused = load(&with_header(&save.to_string(), BUILD)).map(|_| ());
+            assert_eq!(
+                refused,
+                Err(LoadError::Damaged(why.into())),
+                "{side} {place}"
+            );
+        }
+    }
+}
+
 /// Something in the flows that is nowhere on the map could close a loop with a belt laid later.
 #[test]
 fn flows_with_more_in_them_than_the_map_are_refused() {

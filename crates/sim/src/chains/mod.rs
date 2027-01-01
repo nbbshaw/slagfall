@@ -483,9 +483,12 @@ impl Sim {
                 let ways = starts(tiles.y, tiles.depth).flat_map(|y| {
                     starts(tiles.x, tiles.width).map(move |x| Tiles { x, y, ..tiles })
                 });
-                // The most level one, and the first of those that are equal.
-                let level = ways.min_by_key(|&way| self.rise_under(way).unwrap_or(i32::MAX));
-                (level.unwrap_or(tiles), Ok(()))
+                // The most level one that is free, and the first of those that are equal.
+                let best = ways.min_by_key(|&way| {
+                    let rise = self.rise_under(way).unwrap_or(i32::MAX);
+                    (self.is_taken(way, None), rise)
+                });
+                (best.unwrap_or(tiles), Ok(()))
             }
         }
     }
