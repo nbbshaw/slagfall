@@ -1,0 +1,53 @@
+keys,?plural,en,_notes
+hive.nest,,Nest of the hive. Health {health} of {max_health}.,In the list of the map and as a message when the player touches it.
+hive.nest.first,,The First Nest. Health {health} of {max_health}.,The nest that the watcher flies to and where pods grow.
+hive.nest.broken,,A broken nest. Nothing lives in it.,
+hive.nest.eats,,In {seconds} s it eats a pile of slag.,Comes after what a nest is.
+hive.pods,,Pods of the hive. Health {health} of {max_health}.,Pods are eggs that make the hive harder to hurt once they hatch.
+hive.watcher.watching,,The hive's watcher. It watches what you do.,In the list of the map and as a message when the player touches it.
+hive.watcher.flying_home,,The hive's watcher. It flies home with what it saw.,
+hive.watcher.home,,The hive's watcher is home.,
+hive.watcher.stopped,,The hive's watcher was stopped.,
+hive.watcher.way,,Its way home leads {way}.,"{way} is a direction, such as: north-east."
+hive.how.nest,,"Choose a crew, then tap it to break it.",After what a nest is. Said when the player touches one with no crew chosen.
+hive.how.pods,,"Choose a crew, then tap them to break them.",The same for pods.
+hive.how.watcher,,A crew in its way stops it as it flies home.,The same for the watcher.
+hive.map.first,,First Nest,On the map. Keep it short.
+hive.map.eats,,Eats in {seconds} s,On the map. Keep it short.
+hive.map.pods,,Pods,On the map. Keep it short.
+hive.map.watcher,,Watcher,On the map. Keep it short.
+hive.tactic.breaking,,crews,"A way to hurt the hive. Also used at the start of a sentence, with a large first letter."
+hive.tactic.guns,,guns,The same.
+hive.tactic.drones,,drones,The same.
+hive.tactic.strikes,,strikes,The same.
+hive.tactic.lures,,called slag,The same. Slag that a beacon brought down on a nest.
+hive.memory.title,,What the hive remembers,The title of a panel.
+hive.memory.line,,"{tactic}: memory {memory} of 100, {percent}% harm","How well the hive remembers a tactic, and how much harm that still does. 100% is the usual harm."
+hive.short.memory,,The hive remembers {tactic}: {memory} of 100,One line for small phones.
+hive.short.harm,,{tactic} now: {percent}% harm to the hive,One line for small phones. 100% is the usual harm, and it can be more.
+hive.pods.against,,Pods grow against {tactic},In the panel and before the next text.
+hive.growing.what_to_do,,Break them before they hatch.,As the calm begins.
+hive.share,,{tactic} {percent}%,One part of a list. How much of the harm a tactic did.
+hive.found,,You found a nest of the hive.,A message.
+hive.found.first,,You found the First Nest.,A message.
+hive.hit_by_slag,,Slag hit a nest.,A message and a line in the report.
+hive.broken_by_slag,,Slag broke a nest. It gives no metal.,A message and a line in the report.
+hive.broken_by_crew,,{crew} broke a nest and brought back {metal} metal.,A message and a line in the report.
+hive.broken_by_crew.rare,,{crew} broke a nest and brought back {metal} metal and {rare} rare metal.,The same when it gave rare metal.
+hive.ate,,"A nest ate a pile of slag, metal and all.",A message.
+hive.crew_down,,{crew} is down. The hive hurt it too badly.,A message and a line in the report.
+hive.crew_waits,,{crew} is waiting for the watcher.,A message in the warning. The crew does not go to the shelter yet.
+hive.crew_waits.late,,{crew} is waiting for the watcher and can't be back before the fall.,The same when the crew will be outside as slag lands.
+hive.watcher_stopped,,{crew} stopped the watcher. The hive learns nothing from this fall.,A message and a line in the report.
+hive.learned,,The hive learned how you hurt it: {shares}.,A message and a line in the report. {shares} is a list.
+hive.saw_nothing,,The hive saw nothing to learn from.,A line in the report.
+hive.forgot,,The hive begins to forget {tactic}.,A message and a line in the report. The tactic does more harm again.
+hive.pods_broken,,{crew} broke the pods. Nothing hatches this time.,A message and a line in the report.
+hive.hatched,,The pods hatched. Less harm from {tactic} now.,A message and a line in the report.
+screen.crew.task.break_nest,,Breaking,On a small button. The crew is breaking a nest of the hive.
+screen.crew.task.break_pods,,Breaking,On a small button. The crew is breaking pods of the hive.
+screen.crew.finished.too_hurt,,{crew} stopped: too hurt to go on. You can send it in again.,The hive hurts the crews that work at a nest.
+screen.refused.no_such_site,,There is nothing to break there.,Why an order was refused.
+screen.refused.site_ended,,It is broken already.,Why an order was refused.
+accessibility.crew.break_nest,,"Crew {number}, {crew}, is breaking a nest. Health {health} of {max_health}.",{number} is the crew's number.
+accessibility.crew.break_pods,,"Crew {number}, {crew}, is breaking pods. Health {health} of {max_health}.",{number} is the crew's number.

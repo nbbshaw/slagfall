@@ -11,6 +11,7 @@ const ALL: Array[Script] = [
 	preload("res://scripts/stages/stages_feature.gd"),
 	preload("res://scripts/beacon/beacon_feature.gd"),
 	preload("res://scripts/waves/waves_feature.gd"),
+	preload("res://scripts/hive/hive_feature.gd"),
 	preload("res://scripts/chains/chains_feature.gd"),
 	preload("res://scripts/roads/roads_feature.gd"),
 	preload("res://scripts/walls/walls_feature.gd"),
@@ -119,6 +120,15 @@ func named_zones() -> Array:
 	for feature in used():
 		found.append_array(feature.zones_it_names())
 	return found
+
+
+func width_at(place: Vector2i, snapshot: Dictionary) -> float:
+	var width := 0.0
+	# The land is drawn before the features know this snapshot.
+	for feature: RegionFeature in get_children():
+		if feature.is_on(snapshot):
+			width = maxf(width, feature.width_at(place, snapshot))
+	return width
 
 
 ## The notes for each crew that has any. If two features have one, the first counts.
