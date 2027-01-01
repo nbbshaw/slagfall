@@ -82,13 +82,17 @@ func test_placing_by_touch() -> void:
 	_check("4" in _feature()._preview.label.text and "6" in _feature()._preview.label.text, "on the map too")
 	_check(_feature()._preview._trail.multimesh.instance_count > 4, "and dots lead to it from what it takes")
 	_check(_zone_words() == [false, false], "the zones it takes leave the words to it")
-	await _tap(_on_screen(GOOD.x, GOOD.y) + Vector2(10, 5))
-	_check(sim.command.is_empty(), "a hasty second tap does nothing")
-	_feature()._shown_at -= BeaconFeature.TOO_SOON
-	await _tap(_on_screen(GOOD.x, GOOD.y) + Vector2(10, 5))
+	# A player who lines it up on something taps a little beside it.
+	for step: Vector2 in [Vector2(2, 11), Vector2(2, 11), Vector2.ZERO]:
+		_feature()._shown_at -= BeaconFeature.TOO_SOON
+		await _tap(_on_screen(GOOD.x, GOOD.y) + step)
+		await _frames()
+		_check(sim.command.is_empty() and orders.placing == _feature(), "a second tap close by pays nothing: %s" % step)
+		_check(_preview_on_screen().distance_to(_on_screen(GOOD.x, GOOD.y) + step) < 1.5, "and moves the marker there: %s" % step)
+	await _tap(_centre("PlaceBeacon"))
 	await _frames()
 	_check(sim.command.get("type") == "place_beacon" and Vector2(sim.command.x, sim.command.y).distance_to(GOOD) < 40,
-			"a second tap close by places it where it was shown: %s" % sim.command)
+			"the button places it where it was last shown: %s" % sim.command)
 	_check(orders.placing == null and _feature()._preview == null and _feature()._shape != null, "and it stands")
 	_check(_text("Notice") == tr("beacon.placed"), "a message says that it works once")
 	_check(_text("Beacon") == tr("beacon.move"), "now the button moves it")
@@ -447,6 +451,10 @@ func _feature() -> BeaconFeature:
 
 
 ## Whether the words of each landing zone can be seen.
+func _preview_on_screen() -> Vector2:
+	return _on_screen(_feature().spot.x, _feature().spot.y)
+
+
 func _zone_words() -> Array:
 	return view._zones.values().map(func(zone: Node) -> bool: return zone.get_child(0).visible)
 
