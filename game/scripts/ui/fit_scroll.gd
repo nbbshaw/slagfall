@@ -32,8 +32,8 @@ var heading_first := false
 var _shown: Control
 var _pinned := PanelContainer.new()
 var _pinned_words := Label.new()
-var _style: StyleBoxFlat
-var _low_style: StyleBoxFlat
+var _style: StyleBox
+var _low_style: StyleBox
 ## Stands beside the panels, in the safe area's margin. The usual bar takes width from them,
 ## which can wrap a line and so make them need the bar.
 var _bar := VScrollBar.new()
@@ -61,8 +61,7 @@ func _ready() -> void:
 	_pinned.gui_input.connect(_on_pinned_input)
 	set_process_input(false)
 	# Other words scroll behind it, and must not show through.
-	_style = get_theme_stylebox(&"panel", &"PanelContainer").duplicate()
-	_style.bg_color.a = 1.0
+	_style = get_theme_stylebox(&"panel", &"PanelContainer")
 	_low_style = _style.duplicate()
 	_low_style.content_margin_top = 0.0
 	_low_style.content_margin_bottom = 0.0

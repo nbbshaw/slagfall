@@ -8,6 +8,7 @@ const GROUP := &"fits_text"
 static var factor := 1.0
 
 static var _base := {}
+static var _icon_width := 0
 
 
 static func apply(tree: SceneTree, new_factor: float) -> void:
@@ -23,6 +24,9 @@ static func apply(tree: SceneTree, new_factor: float) -> void:
 			theme.default_font_size = size
 		else:
 			theme.set_font_size(&"font_size", type, size)
+	if _icon_width == 0:
+		_icon_width = theme.get_constant(&"icon_max_width", &"Button")
+	theme.set_constant(&"icon_max_width", &"Button", roundi(_icon_width * factor))
 	tree.call_group(GROUP, &"fit_text")
 
 
@@ -36,7 +40,8 @@ static func wrap(label: Label, room: float) -> void:
 
 ## How wide a button must be for this text in one line, and in each line it already has.
 static func button_width(button: Button, text: String) -> float:
-	return (button.get_theme_font(&"font").get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+	var beside := 0 if button.icon == null else button.get_theme_constant(&"icon_max_width") + button.get_theme_constant(&"h_separation")
+	return beside + (button.get_theme_font(&"font").get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1,
 			button.get_theme_font_size(&"font_size")).x + button.get_theme_stylebox(&"normal").get_minimum_size().x)
 
 

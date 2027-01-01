@@ -5,6 +5,7 @@
 [node name="NoticePanel" type="PanelContainer"]
 visible = false
 mouse_filter = 2
+theme_type_variation = &"NoticePanel"
 script = ExtResource("notice_panel")
 
 [node name="Notice" type="Label" parent="."]

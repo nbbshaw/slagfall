@@ -50,6 +50,7 @@ func _ready() -> void:
 	super()
 	add_to_group(TextSize.GROUP)
 	get_viewport().size_changed.connect(fit_text)
+	fit_text()
 
 
 func fit_text() -> void:
@@ -113,4 +114,5 @@ func _put(button: Button, row: Node) -> void:
 ## Setting the same words or width again changes nothing, so this may come after every snapshot.
 func _fit_button(button: Button) -> void:
 	if is_inside_tree():
+		LineIcons.fit(button)
 		TextSize.wrap_button(button, SafeArea.room(self).x, LEAST_WIDTH)

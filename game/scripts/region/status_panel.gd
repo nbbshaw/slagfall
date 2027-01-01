@@ -134,6 +134,10 @@ func _show_phase(snapshot: Dictionary, seconds_left: int, waiting: String) -> vo
 	phase.text = waiting if not waiting.is_empty() else tr("screen.phase." + key).format(details)
 	_short_phase = waiting if not waiting.is_empty() else tr("screen.phase.short." + key).format(details)
 	var colour := Palette.shown(Palette.DANGER) if snapshot.phase in ["warning", "fall"] else Palette.HULL_LIGHT
+	var is_danger: bool = snapshot.phase in ["warning", "fall"]
+	var plate := &"" if not is_danger else &"WarningPanelFriendly" if Palette.colour_blind_friendly else &"WarningPanel"
+	if theme_type_variation != plate:
+		theme_type_variation = plate
 	# Setting it again would lay out the text again.
 	if not phase.has_theme_color_override("font_color") or phase.get_theme_color("font_color") != colour:
 		phase.add_theme_color_override("font_color", colour)
