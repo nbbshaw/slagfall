@@ -1,0 +1,74 @@
+{
+  "file": "nest_healed_1.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "model_licence": "Stability AI Community License",
+  "lead_in_removed_seconds": 0.001,
+  "layers": [
+    {
+      "take": "rope_part_s15_6",
+      "seconds": [
+        0.45,
+        1.7
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": 0,
+      "speed": 0.65,
+      "filters": "lowpass=f=3500",
+      "description": "TrackType: SFX, A thick wet rope is twisted tight, slow stretching creaks, realistic movie sound effect, clean, high quality",
+      "seed": 50486,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "squelch_part_s15_1",
+      "seconds": [
+        0.6,
+        1.5
+      ],
+      "starts_at": 0.25,
+      "gain_db_from_equal_peaks": -4,
+      "speed": 0.55,
+      "filters": "lowpass=f=3500",
+      "description": "TrackType: SFX, Hands slowly squeeze and squelch thick wet mud, slimy sucking squishes, realistic movie sound effect, clean, high quality",
+      "seed": 50401,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "hull_part_s15_6",
+      "seconds": [
+        1,
+        2.9
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": -6,
+      "speed": 0.9,
+      "filters": "highpass=f=150,lowpass=f=1500",
+      "description": "TrackType: SFX, An old wooden ship hull groans, one long slow low hollow creak, realistic movie sound effect, clean, high quality",
+      "seed": 50446,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 5
+      }
+    }
+  ]
+}

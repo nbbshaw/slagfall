@@ -1,0 +1,53 @@
+{
+  "file": "nest_broken_1.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "model_licence": "Stability AI Community License",
+  "lead_in_removed_seconds": 0.054,
+  "layers": [
+    {
+      "take": "nest_broken_s14_7",
+      "seconds": [
+        0.1,
+        1.7
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": 0,
+      "speed": 0.45,
+      "filters": "lowpass=f=5000",
+      "description": "TrackType: SFX, A huge dry wasp nest is crushed, crackling papery shells crumble and collapse, realistic movie sound effect, clean, high quality",
+      "seed": 50127,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 5
+      }
+    },
+    {
+      "take": "nest_broken_s14_2",
+      "seconds": [
+        0.7,
+        2.4
+      ],
+      "starts_at": 0.3,
+      "gain_db_from_equal_peaks": -4,
+      "speed": 0.5,
+      "filters": "lowpass=f=5000",
+      "description": "TrackType: SFX, A huge dry wasp nest is crushed, crackling papery shells crumble and collapse, realistic movie sound effect, clean, high quality",
+      "seed": 50122,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 5
+      }
+    }
+  ]
+}

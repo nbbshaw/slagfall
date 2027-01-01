@@ -1,0 +1,53 @@
+{
+  "file": "nest_shot_3.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "model_licence": "Stability AI Community License",
+  "lead_in_removed_seconds": 0.031,
+  "layers": [
+    {
+      "take": "gun_shot_s8_2",
+      "seconds": [
+        0.13,
+        0.6
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": 0,
+      "speed": 0.65,
+      "filters": "highpass=f=70,lowpass=f=700,lowpass=f=900,afade=t=out:st=0.2:d=0.2",
+      "description": "TrackType: SFX, A heavy cannon fires one dry short shot, no echo, realistic movie sound effect, clean, high quality",
+      "seed": 45362,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 3
+      }
+    },
+    {
+      "take": "splat_part_s15_6",
+      "seconds": [
+        0.04,
+        0.7
+      ],
+      "starts_at": 0.27,
+      "gain_db_from_equal_peaks": -5,
+      "speed": 0.8,
+      "filters": "highpass=f=180,lowpass=f=2200",
+      "description": "TrackType: SFX, A big wet lump of mud hits mud, one loud wet splat, realistic movie sound effect, clean, high quality",
+      "seed": 50606,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 2
+      }
+    }
+  ]
+}
