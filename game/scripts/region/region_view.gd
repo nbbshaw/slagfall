@@ -51,6 +51,8 @@ var feature_things := func() -> Dictionary[String, Node3D]: return {}
 var feature_crowds := func() -> Dictionary[Mesh, Dictionary]: return {}
 ## Gives the landing zones whose size a feature says itself.
 var named_zones := func() -> Array: return []
+## Points to the landing zones outside the view. Set by whoever owns the map.
+var pointers: ZonePointers
 ## Words that rise from the map now.
 var _rising: Array = []
 ## The step and the zone of the last slag that something was saved from.
@@ -99,7 +101,12 @@ func _spread_labels() -> void:
 	# Rare metal comes first, because it is what is lost by waiting.
 	labels += piles.filter(func(label: Node) -> bool: return not label.get_meta("metal_only", true))
 	labels += _amounts()
-	MapLabel.spread(labels, camera, covered.call(), safe_part.call())
+	var parts: Array[Rect2] = covered.call()
+	if pointers != null:
+		var places := _zones.values().map(func(zone: Node3D) -> Vector3: return zone.global_position)
+		pointers.follow(places, camera, parts, safe_part.call())
+		parts.append_array(pointers.covers())
+	MapLabel.spread(labels, camera, parts, safe_part.call())
 	for crew: CrewShape in _crews.values():
 		crew.number.follow()
 

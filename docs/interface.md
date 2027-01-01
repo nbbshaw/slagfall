@@ -116,6 +116,7 @@ A phone takes most of a second to prepare a shader that the sun lights, and the 
 
 - Place everything with `Ground.to_world`, which gives the ground's height. The landing pad is at height 0.
 - A flat shape disappears into a slope. Use `LandMarking.ring` for rings, and `Ground.land.patch` for anything that has its own shader.
+- `ZonePointers` shows where landing zones outside the view are. It gives their rectangles to `RegionView`, so that words on the map keep clear of them.
 - Danger must also show behind hills, as landing zones do with `zone_behind.gdshader`.
 
 ## Words

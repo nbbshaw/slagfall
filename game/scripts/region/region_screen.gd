@@ -101,6 +101,8 @@ func _ready() -> void:
 	_sim.frame_passed.connect(_region.draw)
 	_region.covered = _hud.covers
 	_region.safe_part = _hud.safe_part
+	_region.pointers = _hud.pointers
+	_hud.pointers.pressed.connect(_camera.look_at_ground)
 	_sim.event_received.connect(_on_event)
 	($Hints as Hints).watch(_sim, _orders, _hud)
 	_sim.save_failed.connect(func() -> void: _hud.notice.show_notice(tr("screen.save.failed")))
