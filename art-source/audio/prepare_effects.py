@@ -58,7 +58,7 @@ EFFECTS: dict[str, tuple[float, list[int | str]]] = {
     "pad_lost": (-13, ["mix1"]),
     "order_refused": (-22, [2, 4]),
     "building_placed": (-20, [1, 2]),
-    "building_ready": (-21, [1]),
+    "building_ready": (-19, ["c"]),
     "building_damaged": (-15, [1, 2]),
     "building_broken": (-13, [1]),
     "building_removed": (-21, [1]),
@@ -81,7 +81,7 @@ EFFECTS: dict[str, tuple[float, list[int | str]]] = {
     "power_back": (-20, [1]),
     "deposit_empty": (-23, [2]),
     "site_half_turned": (-22, [1]),
-    "site_turned": (-20, [1]),
+    "site_turned": (-20, ["a"]),
     "road_laid": (-23, [1, 2]),
     "road_repaired": (-22, [1]),
     "wall_raised": (-32, [6, 7, 8, 9, 10]),
@@ -95,7 +95,7 @@ EFFECTS: dict[str, tuple[float, list[int | str]]] = {
     "waves_weakened": (-18, [1]),
     "enemy_reached_pad": (-18, [1, 2]),
     "enemy_hit_pad": (-24, [1, 2, 3, 4, 5]),
-    "enemy_hit_crew": (-25, [1, 2, 3, 4]),
+    "enemy_hit_crew": (-25, ["b"]),
     "enemy_wrecked": (-18, [1, 2, 3]),
     "gun_fired": (-20, [1, 2, 3, 4]),
     "gun_fired_loaded": (-16, [1, 2, 3]),
@@ -137,6 +137,7 @@ SPEEDS = {
     "slag_landed_small": [1, 0.93, 1.07],
     "metal_gathered": [1, 1.05],
     "rare_metal_gathered": [1, 0.96, 1.04],
+    "enemy_hit_crew": [1, 0.94, 1.05, 0.9],
 }
 ## Sounds that come once a second end within it, or they would pile up.
 LONGEST = {"shield_repaired": 0.9, "pad_repaired": 0.9, "belt_ready": 2.0, "power_short": 2.0, "power_back": 2.0}
