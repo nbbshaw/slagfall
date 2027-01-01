@@ -1,10 +1,10 @@
 //! The hive's hold on a region, which is off in the shipped rules.
 
 use slagfall_sim::{
-    Answer, AuditRules, BeaconOrder, BeaconRules, CarryEvent, FlightView, Food, HiringOrder,
-    HiringRules, HiveEvent, HiveOrder, HiveRules, HiveView, Land, LearningRules, NestRules,
-    NestView, Question, QuestionOrder, QuestionRules, Share, Stage, StageRules, Tactic, TacticView,
-    WatcherRules, WatcherState,
+    AuditRules, BeaconOrder, BeaconRules, CarryEvent, FlightView, Food, HiringOrder, HiringRules,
+    HiveEvent, HiveOrder, HiveRules, HiveView, Land, LearningRules, NestRules, NestView, Question,
+    QuestionOrder, QuestionRules, Share, Stage, StageRules, Tactic, TacticView, WatcherRules,
+    WatcherState,
 };
 
 use super::*;
@@ -51,17 +51,8 @@ pub(super) fn hive_rules() -> HiveRules {
             stopped_within: 256,
         },
         learning: LearningRules {
-            old_parts: 3,
-            partly_from: 45,
-            fully_from: 70,
-            partly_until: 30,
-            fully_until: 55,
-            partly_percent: 67,
-            fully_percent: 50,
-            hollow_partly_percent: 133,
-            hollow_fully_percent: 150,
-            brittle_partly_percent: 133,
-            brittle_fully_percent: 150,
+            answered_percent: 50,
+            opened_percent: 150,
         },
     }
 }
@@ -75,11 +66,10 @@ fn rules_with_hive() -> Rules {
     rules
 }
 
-/// The hive learns everything from one fall, and working there does no harm.
+/// Working at the hive does no harm.
 fn quick_rules() -> Rules {
     let mut rules = rules_with_hive();
     let hive = rules.hive.as_mut().unwrap();
-    hive.learning.old_parts = 0;
     hive.crew_damage_per_second = 0;
     hive.small_nest.health = 10_000;
     hive.first_nest.health = 10_000;
@@ -245,6 +235,7 @@ fn work_on_a_nest_adds_up_over_visits() {
 
     give(&mut sim, break_nest(1, MIDDLE));
     let metal = sim.snapshot().metal;
+    let pile = sim.snapshot().piles.last().unwrap().id + 1;
     let (nest_id, x, y) = MIDDLE;
     let broken = HiveEvent::NestBroken {
         nest: nest_id,
@@ -253,14 +244,24 @@ fn work_on_a_nest_adds_up_over_visits() {
         building: None,
         x,
         y,
+        pile: Some(pile),
         metal: 40,
         rare_metal: 0,
     };
     assert_eq!(news(run(&mut sim, 100)), [broken]);
-    assert_eq!(sim.snapshot().metal, metal + 40);
+    // The metal lies there, until somebody gathers it.
+    assert_eq!(sim.snapshot().metal, metal);
+    let left = sim.snapshot().piles.pop().unwrap();
+    assert_eq!((left.id, left.x, left.y), (pile, x, y));
+    assert_eq!((left.size, left.metal, left.heat), (0, 40, 0));
     let reason = RefusedReason::SiteEnded;
     let answer = give(&mut sim, break_nest(1, MIDDLE));
     assert_eq!(answer, [EventKind::OrderRefused { reason }]);
+
+    give(&mut sim, Order::Gather { crew: 1, pile });
+    run(&mut sim, 400);
+    assert_eq!(sim.snapshot().metal, metal + 40);
+    assert!(sim.snapshot().piles.iter().all(|left| left.id != pile));
 }
 
 #[test]
@@ -304,7 +305,7 @@ fn only_a_nest_left_alone_heals() {
 }
 
 #[test]
-fn the_hive_answers_what_hurts_it_and_forgets_when_that_stops() {
+fn the_hive_answers_what_hurt_it_most_and_lures_change_nothing() {
     let mut rules = quick_rules();
     let hive_rules = rules.hive.as_mut().unwrap();
     hive_rules.slag_damage_per_size = 60;
@@ -316,12 +317,11 @@ fn the_hive_answers_what_hurts_it_and_forgets_when_that_stops() {
     give(&mut sim, Order::Gather { crew: 3, pile });
     assert_eq!(news(go_on(&mut sim, 1, FALL_AT)), [all_breaking()]);
     let known = knows(&sim, Tactic::Breaking).unwrap();
-    assert_eq!((known.memory, known.answer), (100, Answer::None));
+    assert_eq!((known.last_share, known.answered), (100, false));
 
     let events = news(go_on(&mut sim, 2, 0));
     let growing = HiveEvent::HiveGrowing {
         tactic: Tactic::Breaking,
-        answer: Answer::Fully,
         hatches_after_fall: 2,
     };
     assert_eq!(events.last(), Some(&growing));
@@ -337,7 +337,6 @@ fn the_hive_answers_what_hurts_it_and_forgets_when_that_stops() {
     let events = news(go_on(&mut sim, 2, SALVAGE_AT));
     let hatched = HiveEvent::HiveHatched {
         tactic: Tactic::Breaking,
-        answer: Answer::Fully,
     };
     assert_eq!(events.last(), Some(&hatched));
     assert_eq!(hive(&sim).pods, None);
@@ -346,7 +345,7 @@ fn the_hive_answers_what_hurts_it_and_forgets_when_that_stops() {
     run(&mut sim, 100);
     assert_eq!(nest(&sim, MIDDLE).health, before - 15);
 
-    // Another tactic takes its place, and lures are never answered.
+    // Called slag has no answer, and the one against crews stays.
     give(&mut sim, go_to(1, MIDDLE));
     go_on(&mut sim, 3, FALL_AT);
     go_on(&mut sim, 4, WARNING_AT + 10);
@@ -357,23 +356,26 @@ fn the_hive_answers_what_hurts_it_and_forgets_when_that_stops() {
         tactic: Tactic::Lures,
         percent: 100,
     };
-    let forgot = HiveEvent::HiveForgot {
-        tactic: Tactic::Breaking,
-        answer: Answer::None,
-    };
     let learned = HiveEvent::HiveLearned {
         shares: vec![lures],
     };
-    assert_eq!(events, [learned, forgot]);
-    go_on(&mut sim, 6, 0);
+    assert_eq!(events, [learned]);
+    let nothing = HiveEvent::HiveGrowsNothing {
+        tactic: Tactic::Lures,
+        answered: false,
+    };
+    let events = news(go_on(&mut sim, 6, 0));
+    assert_eq!(events.last(), Some(&nothing), "{events:?}");
     assert_eq!(hive(&sim).pods, None);
+    assert!(knows(&sim, Tactic::Lures).unwrap().grows_nothing);
     assert_eq!(knows(&sim, Tactic::Lures).unwrap().harm_percent, 100);
+    assert_eq!(knows(&sim, Tactic::Breaking).unwrap().harm_percent, 50);
 }
 
 #[test]
 fn an_answer_weakens_work_by_exactly_its_percentage() {
     let mut rules = quick_rules();
-    rules.hive.as_mut().unwrap().learning.fully_percent = 67;
+    rules.hive.as_mut().unwrap().learning.answered_percent = 67;
     let mut sim = sim_with(SEED, rules);
     give(&mut sim, break_nest(1, MIDDLE));
     go_on(&mut sim, 2, SALVAGE_AT);
@@ -384,7 +386,7 @@ fn an_answer_weakens_work_by_exactly_its_percentage() {
 }
 
 #[test]
-fn broken_pods_hatch_nothing_but_come_back() {
+fn broken_pods_hatch_nothing_and_a_new_lesson_grows_new_ones() {
     let mut sim = sim_with(SEED, quick_rules());
     give(&mut sim, break_nest(1, MIDDLE));
     let break_pods = Order::Hive(HiveOrder::BreakPods { crew: 1 });
@@ -411,7 +413,7 @@ fn broken_pods_hatch_nothing_but_come_back() {
     let events = news(go_on(&mut sim, 3, 0));
     let hatched = |event: &HiveEvent| matches!(event, HiveEvent::HiveHatched { .. });
     assert!(!events.iter().any(hatched));
-    // Breaking them was breaking too, so the hive has not forgotten.
+    // Breaking them was breaking too, so the next lesson is the same.
     assert!(events.contains(&all_breaking()));
     assert!(hive(&sim).pods.is_some());
 }
@@ -439,11 +441,23 @@ fn a_crew_that_catches_the_watcher_keeps_the_hive_from_learning() {
 
 #[test]
 fn nobody_can_stop_the_watcher_if_no_distance_is_near_enough() {
-    // The crew stands right where the watcher takes off, and could wait there.
-    let mut sim = sheltering(|rules| rules.hive.as_mut().unwrap().watcher.stopped_within = 0);
-    give(&mut sim, break_nest(1, FIRST));
+    let unstoppable = || {
+        let mut sim = sheltering(|rules| rules.hive.as_mut().unwrap().watcher.stopped_within = 0);
+        give(&mut sim, break_nest(1, FIRST));
+        sim
+    };
+    // A first run shows a place that the watcher flies over, and there the crew stands in the
+    // second one. Where it takes off nobody can stop it anyway.
+    let mut sim = unstoppable();
+    while hive(&sim).watcher.unwrap().state != WatcherState::FlyingHome {
+        run(&mut sim, 1);
+    }
+    run(&mut sim, 20);
     let watcher = hive(&sim).watcher.unwrap();
-    assert_eq!(watcher.stopped_within, 0);
+    assert_eq!(watcher.state, WatcherState::FlyingHome);
+
+    let mut sim = unstoppable();
+    assert_eq!(hive(&sim).watcher.unwrap().stopped_within, 0);
     give(&mut sim, move_crew(2, watcher.x, watcher.y));
     let events = news(go_on(&mut sim, 1, WARNING_AT + 1));
     assert!(

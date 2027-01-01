@@ -95,12 +95,12 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 		notice_wanted.emit(HiveWords.growing(_pods_to_tell) + (". " + tr("hive.growing.in_sight")
 				if snapshot.hive.pods != null else tr("hive.growing.out_of_sight")))
 		_pods_to_tell = ""
-	# A wave that is here matters more than what the hive remembers.
+	# A wave that is here matters more than what the hive does.
 	var wave: Variant = snapshot.get("waves", {}).get("here")
 	if _is_gone(snapshot):
 		_panel.show_words("", "")
 	else:
-		_panel.show_words(HiveWords.memory(snapshot.hive), HiveWords.short_memory(snapshot.hive) if wave == null else "")
+		_panel.show_words(HiveWords.answers(snapshot.hive), HiveWords.short_answer(snapshot.hive) if wave == null else "")
 
 
 ## Whether every nest is broken, so that nothing can hurt the hive any more. While the region has
@@ -119,12 +119,16 @@ func draw(part_step: float) -> void:
 func things(snapshot: Dictionary) -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	for nest: Dictionary in snapshot.hive.nests:
+		# A tap on a broken nest is for the metal that still lies in it.
+		if nest.health == 0 and snapshot.piles.any(
+				func(pile: Dictionary) -> bool: return pile.x == nest.x and pile.y == nest.y):
+			continue
 		found.append({"kind": "nest", "id": nest.id, "x": nest.x, "y": nest.y, "width": _nest_width(nest),
 				"height": 2.0 if nest.health == 0 else NEST_HEIGHT, "text": HiveWords.nest(nest, snapshot.step, _steps_per_second)})
 	var pods: Variant = snapshot.hive.pods
 	if pods != null:
 		found.append({"kind": "pods", "id": 1, "x": pods.x, "y": pods.y, "width": PODS_WIDTH, "height": 3.0,
-				"text": tr("hive.pods").format(pods)})
+				"text": HiveWords.pods(snapshot.hive)})
 	var watcher: Variant = snapshot.hive.watcher
 	if watcher != null:
 		found.append({"kind": "watcher", "id": 1, "x": watcher.x, "y": watcher.y, "width": 2.5, "height": FLIES_AT + 1.0,
@@ -138,7 +142,7 @@ func pick(target: Dictionary, crew: int) -> bool:
 	if found.is_empty():
 		return false
 	if crew == 0:
-		var how: String = "" if _is_over(target) else " " + tr("hive.how." + target.kind)
+		var how: String = "" if _is_over(target) or target.kind == "watcher" and not _can_be_stopped() else " " + tr("hive.how." + target.kind)
 		notice_wanted.emit(found[0].text + how)
 		return true
 	match target.kind:
@@ -147,7 +151,7 @@ func pick(target: Dictionary, crew: int) -> bool:
 		"pods":
 			order_given.emit({"type": "break_pods", "crew": crew})
 		"watcher":
-			if _snapshot.hive.watcher.flight == null:
+			if _snapshot.hive.watcher.flight == null or not _can_be_stopped():
 				notice_wanted.emit(found[0].text)
 			else:
 				var at := _where_to_wait(crew)
@@ -173,13 +177,13 @@ func show_event(event: Dictionary) -> void:
 			if event.health > 0:
 				_tell("hive.hit_by_slag")
 		"nest_broken":
+			var left := HiveWords.left(event, "hive.left")
 			if event.building != null:
-				_tell("hive.broken_by_gun")
+				_tell("hive.broken_by_gun", {}, left)
 			elif event.crew == null:
-				_tell("hive.broken_by_slag")
+				_tell("hive.broken_by_slag", {}, left)
 			else:
-				_tell("hive.broken_by_crew" if event.rare_metal == 0 else "hive.broken_by_crew.rare",
-						{"crew": _crew(event.crew), "metal": event.metal, "rare": event.rare_metal})
+				_tell("hive.broken_by_crew", {"crew": _crew(event.crew)}, left)
 		"nest_healed":
 			if event.step >= _healed_until:
 				_healed.clear()
@@ -206,10 +210,10 @@ func show_event(event: Dictionary) -> void:
 			_tell("hive.learned", {"shares": HiveWords.shares(event.shares)})
 		"hive_saw_nothing":
 			_report.append(tr("hive.saw_nothing"))
-		"hive_forgot":
-			_tell("hive.forgot", {"tactic": HiveWords.tactic(event.tactic, false)})
 		"hive_growing":
 			_pods_to_tell = event.tactic
+		"hive_grows_nothing":
+			notice_wanted.emit(HiveWords.nothing_grows(event.tactic, event.answered))
 		"hive_pods_broken":
 			_tell("hive.pods_broken", {"crew": _crew(event.crew)})
 		"hive_hatched":
@@ -312,7 +316,8 @@ func _nest_label(nest: Dictionary) -> String:
 	return "\n".join(lines)
 
 
-## How much harm the crews and guns that work at a nest do there, in percent.
+## How much harm crews and guns do at a nest where either is at work, in percent. Once the hive has
+## an answer both are told, even if only one is there, so that the player can compare them.
 func _harm_at(nest: Dictionary) -> Array[Dictionary]:
 	var at_work := {
 		"breaking": _snapshot.crews.any(func(crew: Dictionary) -> bool:
@@ -321,8 +326,10 @@ func _harm_at(nest: Dictionary) -> Array[Dictionary]:
 				return gun.get("nest") == nest.id),
 	}
 	var found: Array[Dictionary] = []
+	var compare: bool = at_work.values().has(true) and _snapshot.hive.tactics.any(
+			func(one: Dictionary) -> bool: return one.answered)
 	for one: Dictionary in _snapshot.hive.tactics:
-		if at_work.get(one.tactic, false):
+		if at_work.get(one.tactic, false) or compare and one.tactic in at_work:
 			found.append({"tactic": HiveWords.tactic(one.tactic), "percent": one.harm_percent})
 	return found
 
@@ -384,7 +391,8 @@ func _show_watcher(moved: bool) -> void:
 	var near: int = watcher.stopped_within
 	var at := Ground.to_world(watcher.x, watcher.y)
 	if _watcher == null:
-		_watcher = HivePart.new(near / Ground.UNITS_PER_METRE)
+		_watcher = HivePart.new(maxf(near / Ground.UNITS_PER_METRE, 1.0))
+		_watcher.show_ring(near > 0)
 		_watcher.show_look("watcher", HiveLook.watcher, FLIES_AT + 2.0)
 		_watcher.body().position.y = FLIES_AT
 		_watcher.label.text = tr("hive.map.watcher")
@@ -404,6 +412,11 @@ func _show_watcher(moved: bool) -> void:
 		_watcher.body().rotation.y = atan2(to.x - from.x, to.y - from.y)
 
 
+## Whether any crew can stop the watcher. Where the rules let nobody do it, nothing may suggest it.
+func _can_be_stopped() -> bool:
+	return _snapshot.hive.watcher.stopped_within > 0
+
+
 ## Says once, in the first warning with a watcher, what it does and what stops it.
 func _tell_of_watcher() -> void:
 	var watcher: Variant = _snapshot.hive.watcher
@@ -411,13 +424,14 @@ func _tell_of_watcher() -> void:
 		return
 	if _snapshot.step >= _warned_at + WARNING_FIRST_SECONDS * _steps_per_second:
 		_knows_watcher = true
-		notice_wanted.emit(tr("hive.watcher_leaves"))
+		notice_wanted.emit(tr("hive.watcher_leaves" if _can_be_stopped() else "hive.watcher_leaves.only"))
 
 
 ## Whether an order sends a crew where the watcher will come by, while it still sits there.
 func _is_in_its_way(order: Dictionary) -> bool:
 	var watcher: Variant = _snapshot.get("hive", {}).get("watcher")
-	if order.task != "move" or _snapshot.phase != "calm" or watcher == null or watcher.flight == null:
+	if order.task != "move" or _snapshot.phase != "calm" or watcher == null or watcher.flight == null \
+			or not _can_be_stopped():
 		return false
 	var to := Vector2(order.x, order.y)
 	var near := Geometry2D.get_closest_point_to_segment(to, Vector2(watcher.x, watcher.y), _end_of_flight(watcher))
@@ -455,8 +469,8 @@ func _is_over(target: Dictionary) -> bool:
 
 
 ## As a message now, and as a line in the next report.
-func _tell(key: String, with := {}) -> void:
-	var words := tr(key).format(with)
+func _tell(key: String, with := {}, and_then := "") -> void:
+	var words := tr(key).format(with) + and_then
 	_report.append(words)
 	notice_wanted.emit(words)
 

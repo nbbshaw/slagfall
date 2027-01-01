@@ -23,6 +23,18 @@ func open_more(open: bool) -> void:
 	_more.button_pressed = open
 
 
+## Its width with the longest word for pause, so that nothing beside it moves when that changes.
+func most_width() -> float:
+	var gap := get_theme_constant(&"h_separation")
+	var width := -float(gap)
+	for button: Button in get_children():
+		width += button.get_combined_minimum_size().x + gap
+	var longest := 0.0
+	for key: String in ["begin", "resume", "pause"]:
+		longest = maxf(longest, TextSize.button_width(_pause, tr("screen.pace." + key)))
+	return width + maxf(longest - _pause.get_combined_minimum_size().x, 0.0)
+
+
 func toggle_more() -> void:
 	_more.button_pressed = not _more.button_pressed
 

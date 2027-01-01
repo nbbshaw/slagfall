@@ -159,10 +159,10 @@ func test_how_it_ends() -> void:
 	sim.state.stages.stage = "settle"
 	_show(sim)
 	_send_event(ending.merged({"outcome": "survived"}))
-	_check("The region is yours" in _text("ReportText"), "a region that was taken")
+	_check(_text("ReportTitle") == "The region is yours", "a region that was taken")
 	_staged_run()
 	_send_event(ending.merged({"outcome": "pad_lost"}))
-	_check("The region is yours" not in _text("ReportText"), "a lost pad takes no region")
+	_check("The region is yours" not in _text("ReportTitle"), "a lost pad takes no region")
 
 
 func test_the_list_of_the_map() -> void:
@@ -250,7 +250,7 @@ func test_the_hive_has_words_of_its_own() -> void:
 	_check("by fall 12, or lose the region" in _words(), "the goal says what missing it costs: " + _words())
 	_check("The hive holds this region" in _text("Notice"), "but not if nothing had to be: " + _text("Notice"))
 	_send_event({"type": "run_ended", "step": 9, "fall": 12, "outcome": "not_secured", "rare_metal": 0, "rare_metal_gathered": 0})
-	_check(_feature().report(true) == "The hive still had nests.", "the report says why: " + _feature().report(true))
+	_check(_text("ReportText").begins_with("The hive still had nests."), "the report says why, before all else: " + _text("ReportText"))
 
 
 ## A run in which the proving fall can be called.

@@ -9,20 +9,21 @@ use std::collections::{BTreeMap, BTreeSet};
 use fall_loop::{content, fall_loop_rules};
 use shipped::shipped_rules;
 use slagfall_sim::{
-    Answer, BeaconEvent, BeaconOrder, BeaconRules, BuildingEvent, BuildingKind, BuildingOrder,
+    BeaconEvent, BeaconOrder, BeaconRules, BuildingEvent, BuildingKind, BuildingOrder,
     BuildingRules, CarryEvent, CarryRules, ChainEvent, ChainOrder, ChainRules, ChargeEvent,
     ChargeOrder, ChargeRules, ColdRules, Command, CrewSight, CrewView, DustRules, EnemyRules,
     Event, EventKind, FallKind, FetchingEvent, FetchingOrder, FetchingRules, FinishedReason,
     FlareRules, FogRules, Food, GaleRules, GunEvent, GunKind, GunOrder, GunRules, HiringEvent,
-    HiringOrder, HiringRules, HiveEvent, HiveOrder, HiveRules, Land, LearningRules, LengthRules,
-    LossEvent, LossOrder, LossRules, MAP_SIZE, MachineEvent, MachineOrder, MachineRules, MapRules,
-    NestRules, Order, Outcome, PeopleRules, Phase, PowderRules, PowerEvent, PowerRules, Price,
-    ProvingReason, Question, QuestionEvent, QuestionOrder, QuestionRules, RefusedReason,
-    RegionWeather, RoadEvent, RoadOrder, RoadRules, Rules, ScoutingEvent, ScoutingRules,
-    ShapeEvent, ShapeRules, Sim, SiteRules, SiteView, Snapshot, StageEvent, StageOrder, StageRules,
-    TaskKind, TruckEvent, TruckOrder, TruckRules, UpgradeEvent, UpgradeOrder, UpgradeRules,
-    UpgradeTarget, WallEvent, WallOrder, WallRules, WallView, WatcherRules, WaveEvent, WaveRules,
-    WeatherEvent, WeatherKind, WeatherRules, WorkView, ZoneView,
+    HiringOrder, HiringRules, HiveEvent, HiveOrder, HiveRules, HiveView, Land, LearningRules,
+    LengthRules, LossEvent, LossOrder, LossRules, MAP_SIZE, MachineEvent, MachineOrder,
+    MachineRules, MapRules, NestRules, Order, Outcome, PeopleRules, Phase, PowderRules, PowerEvent,
+    PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder, QuestionRules,
+    RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, Rules, ScoutingEvent,
+    ScoutingRules, ShapeEvent, ShapeRules, Sim, SiteRules, SiteView, Snapshot, StageEvent,
+    StageOrder, StageRules, TaskKind, TruckEvent, TruckOrder, TruckRules, UpgradeEvent,
+    UpgradeOrder, UpgradeRules, UpgradeTarget, WallEvent, WallOrder, WallRules, WallView,
+    WatcherRules, WaveEvent, WaveRules, WeatherEvent, WeatherKind, WeatherRules, WorkView,
+    ZoneView,
 };
 
 const RUNS: u64 = 48;
@@ -414,15 +415,6 @@ fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32
                 gathered += rare_metal;
             }
             EventKind::Machines(MachineEvent::SiteBroken {
-                metal: more,
-                rare_metal,
-                ..
-            }) => {
-                metal += more;
-                rare += rare_metal;
-                gathered += rare_metal;
-            }
-            EventKind::Hive(HiveEvent::NestBroken {
                 metal: more,
                 rare_metal,
                 ..
@@ -885,7 +877,7 @@ fn with_carrying(mut rules: Rules) -> Rules {
     rules.carry = Some(CarryRules {
         from_fall: 2,
         load: 30,
-        loaded_speed_percent: 50,
+        loaded_speed_percent: 25,
         truck_load: 90,
     });
     rules
@@ -971,6 +963,7 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
         let told = events.iter().any(|event| {
             matches!(event.kind, EventKind::SlagLanded { pile: id, .. }
                 | EventKind::Carry(CarryEvent::LoadDropped { pile: id, .. })
+                | EventKind::Hive(HiveEvent::NestBroken { pile: Some(id), .. })
                 | EventKind::Scouting(ScoutingEvent::PileFound { pile: id, .. }) if id == pile.id)
         });
         assert!(
@@ -1278,19 +1271,20 @@ fn check_hive(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64) 
         before.nests.iter().all(|was| kept(was.id)),
         "seed {seed}: a nest is gone"
     );
-    for was in &before.tactics {
-        let is = after.tactics.iter().find(|is| is.tactic == was.tactic);
-        let told = events.iter().any(|event| {
-            matches!(event.kind, EventKind::Hive(
-                HiveEvent::HiveHatched { tactic, .. } | HiveEvent::HiveForgot { tactic, .. })
-                if tactic == was.tactic)
-        });
-        let same = is.map_or(Answer::None, |is| is.answer) == was.answer;
-        assert!(told || same, "seed {seed}: no event for {is:?}");
-    }
+    let answered = |hive: &HiveView| {
+        let mut tactics = hive.tactics.iter().filter(|view| view.answered);
+        let answered = tactics.next().map(|view| view.tactic);
+        assert_eq!(tactics.next(), None, "seed {seed}: two answers");
+        answered
+    };
+    let hatched = events.iter().find_map(|event| match event.kind {
+        EventKind::Hive(HiveEvent::HiveHatched { tactic }) => Some(tactic),
+        _ => None,
+    });
+    assert_eq!(answered(after), hatched.or(answered(before)), "seed {seed}");
 }
 
-/// A hive that is broken easily, and learns and forgets within a fall or two.
+/// A hive that is broken easily.
 fn quick_hive() -> HiveRules {
     let small_nest = NestRules {
         health: 150,
@@ -1309,7 +1303,7 @@ fn quick_hive() -> HiveRules {
         gun_percent: 50,
         crew_damage_per_second: 4,
         crew_stops_at: 20,
-        pod_health: 6,
+        pod_health: 20,
         hit_radius: 2048,
         slag_damage_per_size: 40,
         beacon_within: 2560,
@@ -1324,17 +1318,8 @@ fn quick_hive() -> HiveRules {
             stopped_within: 512,
         },
         learning: LearningRules {
-            old_parts: 0,
-            partly_from: 45,
-            fully_from: 70,
-            partly_until: 40,
-            fully_until: 60,
-            partly_percent: 67,
-            fully_percent: 50,
-            hollow_partly_percent: 133,
-            hollow_fully_percent: 150,
-            brittle_partly_percent: 133,
-            brittle_fully_percent: 150,
+            answered_percent: 50,
+            opened_percent: 150,
         },
     }
 }
@@ -1766,6 +1751,13 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
             goods_each: 1,
             damage_percent: 200,
         });
+        // In half of them crews want the same goods for charges, and leave guns their share.
+        if seed.is_multiple_of(2) {
+            rules = with_charges(rules);
+            let charges = rules.charges.as_mut().unwrap();
+            charges.goods = "sulphur".into();
+            charges.goods_each = 1;
+        }
         rules
     } else if seed >= RUNS + RUNS_WITH_SITES + RUNS_WITH_WAVES && !against_hive {
         with_charges(with_power(with_chains(easier(fall_loop))))

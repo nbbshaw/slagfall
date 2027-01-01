@@ -21,7 +21,7 @@ The game shows one screen at a time. `game/scenes/main.tscn` only switches betwe
 | Bringing home crews that are down. Off in `game/data/fetching.json` | `game/scripts/fetching/`, `game/text/fetching.csv` |
 | People who die, goodbyes, and placing and building memorials. Off in `game/data/loss.json` | `game/scenes/loss/`, `game/scripts/loss/`, `game/text/loss.csv` |
 | Hiring crews and feeding them. Off in `game/data/hiring.json` | `game/scenes/hiring/`, `game/scripts/hiring/`, `game/text/hiring.csv` |
-| What everything that is put on the map shares: the preview, the second tap, the row of words | `game/scripts/placing/` |
+| What everything that is put on the map shares: the preview, what a second tap does, the row of words | `game/scripts/placing/` |
 | Hints for new players | `game/scenes/hints/`, `game/scripts/hints/` |
 | The card for the audit, a bet offered during calm. Off with `game/data/questions.json`, and never in a player's first run | `game/scenes/questions/`, `game/scripts/questions/` |
 | Scouting: ground nobody has seen, ground nobody is near, and what is hidden there. Off in `game/data/scouting.json` | `game/scenes/scouting/`, `game/scripts/scouting/` |
@@ -122,7 +122,7 @@ A phone takes most of a second to prepare a shader that the sun lights, and the 
 - A flat shape disappears into a slope. Use `LandMarking.ring` for rings, and `Ground.land.patch` for anything that has its own shader.
 - `ZonePointers` shows where landing zones outside the view are. It gives their rectangles to `RegionView`, so that words on the map keep clear of them.
 - While the player places a shield, `ShieldReach` rings the ground from where it covers the outpost.
-- A tap never pays for a shield. `NewShieldFeature` shows its place and what it covers, as every `PlacingFeature` does. With a mouse, one click is enough only if the preview was in sight and `_has_warning()` says nothing against the place.
+- A tap never pays for a shield. `NewShieldFeature` shows its place and what it covers, as every `PlacingFeature` does. Another tap moves it, however near, and only the button pays. A beacon is the same (`at_any_point`). With a mouse, one click is enough only if the preview was in sight and `_has_warning()` says nothing against the place.
 - Danger must also show behind hills, as landing zones do with `zone_behind.gdshader`.
 
 ## Words
@@ -137,7 +137,7 @@ The first import of a fresh copy prints "Cannot open file" for each translation,
 ## Sizes, keys and movement
 
 - Text sizes are in `theme.tres`. Use a type such as `SmallLabel` or `TitleLabel` instead of a size of your own. `TextSize.apply` changes all of them at once.
-- Players can double the text size, so nothing may rely on text staying short. Put buttons in a `WrapRow`, which wraps when the screen is too narrow. Put panels that can grow in a `FitScroll`, which scrolls only when they do not fit. Use `TextSize.wrap` for a label that is one line at the normal size. `test_large_text.gd` checks the region screen at 130% and 200% on phone sizes.
+- Players can double the text size, so nothing may rely on text staying short. Put buttons in a `WrapRow`, which wraps when the screen is too narrow. Put panels that can grow in a `FitScroll`, which scrolls only when they do not fit. Use `TextSize.wrap` for a label that is one line at the normal size. With large text on a phone on its side, the crews stand beside the speed buttons if they fit, and repairs that nothing needs go, so that the outpost stays in view. One that is needed later comes after or above the other orders, so that none of them moves. Ask `OrderBar.crews` for their row, because it is not always inside that bar. `test_large_text.gd` checks the region screen at 130% and 200% on phone sizes.
 - Everything that is read or pressed goes inside a `SafeArea`, which keeps it clear of cameras, notches and rounded corners. This holds for windows and lists that lie on top of a screen too. Backgrounds and the map fill the whole screen. `test_layout.gd` checks this with a pretend phone.
 - Short messages go to `Hud.notice`. It lies over the map and lets touches through. Never put something that comes and goes by itself where it moves a panel, because the player may be about to tap there.
 - Buttons are at least 48 by 48, and use the focus mode "Accessibility", so that a button that was pressed does not take keys such as Space.

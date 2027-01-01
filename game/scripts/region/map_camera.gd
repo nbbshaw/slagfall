@@ -34,6 +34,8 @@ var bounds := Rect2(0, 0, 256, 256):
 		bounds = value
 		look_at_ground(_target)
 
+## Whether the tap that `ground_tapped` tells of right now came from a finger.
+var by_finger := false
 ## Asked with where a finger or the left mouse button went down, once it begins to drag. If it
 ## returns true, the drag goes to `drag_moved` and does not move the map.
 var takes_drag := Callable()
@@ -180,7 +182,9 @@ func _release(index: int, at: Vector2, canceled: bool) -> void:
 		if index == MOUSE and _mouse_button == MOUSE_BUTTON_RIGHT:
 			let_go.emit()
 		else:
+			by_finger = index != MOUSE
 			ground_tapped.emit(ground_at(at))
+			by_finger = false
 
 
 func _drag(index: int, to: Vector2) -> void:

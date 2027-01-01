@@ -16,12 +16,13 @@ pub use messages::{
 pub use rules::{HiveRules, NestRules, WatcherRules};
 
 use super::harm::{Harm, Tactic};
-use super::hive::{Answer, Hive};
+use super::hive::Hive;
 use crate::crews::Task;
 use crate::falls::Zone;
 use crate::paths::{centre, centre_of, tile_of};
 use crate::point::Point;
 use crate::random::Random;
+use crate::salvage::Pile;
 use crate::save::{ensure, is_on_map};
 use crate::sim::Sim;
 use crate::{
@@ -29,7 +30,7 @@ use crate::{
 };
 
 /// Raise this when what a save holds of this feature changes shape.
-pub(crate) const VERSION: u32 = 4;
+pub(crate) const VERSION: u32 = 6;
 
 /// The health of a nest and the harm done to it are kept in hundredths, so that an answer
 /// weakens each second of work by exactly its percentage.
@@ -436,8 +437,8 @@ impl Sim {
         }
     }
 
-    /// A nest is gone for good. Only a crew brings anything back from it. Without nests, there is
-    /// no hive here.
+    /// A nest is gone for good. Its metal stays on the ground, whoever broke it, until a crew
+    /// fetches it. Without nests, there is no hive here.
     fn break_nest(&mut self, id: u32, by: Breaker) {
         let (crew, zone, building) = match by {
             Breaker::Crew(crew) => (Some(crew), None, None),
@@ -445,23 +446,31 @@ impl Sim {
             Breaker::Gun(building) => (None, None, Some(building)),
         };
         let nest = self.nest_mut(id);
-        let (first, found, Point { x, y }) = (nest.first, nest.found, nest.at);
-        let rules = self.rules.hive.as_ref().filter(|_| crew.is_some());
-        let (metal, rare_metal) = rules.map_or((0, 0), |rules| {
+        let (first, found, at) = (nest.first, nest.found, nest.at);
+        let (metal, rare_metal) = self.rules.hive.as_ref().map_or((0, 0), |rules| {
             let nest = rules.nest(first);
             (nest.metal, nest.rare_metal)
         });
-        self.salvage.metal += metal;
-        self.salvage.rare_metal += rare_metal;
-        self.salvage.rare_metal_gathered += rare_metal;
+        // Cold from the start, like metal from old falls, so nothing of it is lost by waiting.
+        let pile = (metal + rare_metal > 0).then(|| {
+            self.salvage.add_pile(Pile {
+                id: 0,
+                at,
+                size: 0,
+                metal,
+                rare_metal,
+                landed_on_step: self.clock.step,
+            })
+        });
         if found {
             self.tell_of_hive(HiveEvent::NestBroken {
                 nest: id,
                 crew,
                 zone,
                 building,
-                x,
-                y,
+                x: at.x,
+                y: at.y,
+                pile,
                 metal,
                 rare_metal,
             });
@@ -478,9 +487,7 @@ impl Sim {
     fn clear_pods(&mut self) {
         if let Some(hold) = &mut self.hive {
             hold.pods = None;
-            for tactic in Tactic::ALL {
-                hold.mind.break_pods(tactic);
-            }
+            hold.mind.break_pods();
         }
     }
 
@@ -596,28 +603,22 @@ impl Sim {
         let Some(home) = hold.home() else {
             return;
         };
-        let growing = hold.mind.grow(fall, &rules.learning);
-        if growing.is_empty() {
+        let Some(tactic) = hold.mind.grow(fall) else {
+            if let Some(tactic) = hold.mind.left_be() {
+                let answered = hold.mind.answered() == Some(tactic);
+                self.tell_of_hive(HiveEvent::HiveGrowsNothing { tactic, answered });
+            }
             return;
-        }
+        };
         let health = rules.pod_health;
         let at = self.beside(home);
-        let mut events = Vec::new();
         if let Some(hold) = &mut self.hive {
             hold.pods = Some(PodCluster { at, health });
-            for tactic in growing {
-                if let Some(pods) = hold.mind.lesson(tactic).pods {
-                    events.push(HiveEvent::HiveGrowing {
-                        tactic,
-                        answer: pods.answer,
-                        hatches_after_fall: pods.hatch_after_fall,
-                    });
-                }
-            }
         }
-        for event in events {
-            self.tell_of_hive(event);
-        }
+        self.tell_of_hive(HiveEvent::HiveGrowing {
+            tactic,
+            hatches_after_fall: fall,
+        });
     }
 
     /// Where pods grow: straight out from a nest, where a crew can walk to them from there. Nests are
@@ -739,7 +740,7 @@ impl Sim {
 
     /// As the fall begins, what the watcher brought home becomes a lesson.
     pub(crate) fn hive_learns(&mut self) {
-        let Some((hold, rules)) = self.hive.as_mut().zip(self.rules.hive.as_ref()) else {
+        let Some(hold) = &mut self.hive else {
             return;
         };
         let Some(Watcher::Flying { .. }) = hold.watcher.take() else {
@@ -750,31 +751,13 @@ impl Sim {
             self.tell_of_hive(HiveEvent::HiveSawNothing);
             return;
         };
-        let known = |mind: &Hive| {
-            Tactic::ALL.map(|tactic| {
-                let lesson = mind.lesson(tactic);
-                let growing = lesson.pods.map_or(Answer::None, |pods| pods.answer);
-                (lesson.answer, growing)
-            })
-        };
-        let before = known(&hold.mind);
-        hold.mind.learn(&harm, &rules.learning);
+        hold.mind.learn(&harm);
         hold.last_shares = Some(shares);
-        let after = known(&hold.mind);
-        if after.iter().all(|&(_, growing)| growing == Answer::None) {
-            hold.pods = None;
-        }
         let share = |(tactic, percent)| Share { tactic, percent };
         let seen = Tactic::ALL.into_iter().zip(shares).map(share);
         self.tell_of_hive(HiveEvent::HiveLearned {
             shares: seen.filter(|share| share.percent > 0).collect(),
         });
-        for (tactic, (was, is)) in Tactic::ALL.into_iter().zip(before.into_iter().zip(after)) {
-            if is != was {
-                let answer = is.0;
-                self.tell_of_hive(HiveEvent::HiveForgot { tactic, answer });
-            }
-        }
     }
 
     /// The fall is over, and what has grown counts from now on.
@@ -784,15 +767,8 @@ impl Sim {
             return;
         };
         hold.pods = None;
-        let hatched = hold.mind.hatch(fall).into_iter();
-        let events: Vec<HiveEvent> = hatched
-            .map(|tactic| HiveEvent::HiveHatched {
-                tactic,
-                answer: hold.mind.lesson(tactic).answer,
-            })
-            .collect();
-        for event in events {
-            self.tell_of_hive(event);
+        if let Some(tactic) = hold.mind.hatch(fall) {
+            self.tell_of_hive(HiveEvent::HiveHatched { tactic });
         }
     }
 }
@@ -822,6 +798,8 @@ impl Sim {
                 max_health: rules.nest(nest.first).health,
                 eats_pile,
                 eats_at_step: eats_at_step.filter(|_| eats_pile.is_some()),
+                metal: rules.nest(nest.first).metal,
+                rare_metal: rules.nest(nest.first).rare_metal,
             }
         });
         let pods = hold.pods.as_ref().filter(|pods| self.is_seen(pods.at));
@@ -856,19 +834,16 @@ impl Sim {
         let last_shares = hold.last_shares.unwrap_or_default();
         let once_hatched = hold.mind.once_hatched();
         let tactics = Tactic::ALL.into_iter().zip(last_shares);
-        let tactics = tactics.map(|(tactic, last_share)| {
-            let lesson = hold.mind.lesson(tactic);
-            TacticView {
-                tactic,
-                last_share,
-                memory: lesson.memory(),
-                answer: lesson.answer,
-                growing: lesson.pods.map(|pods| pods.answer),
-                harm_percent: hold.mind.percent_done(tactic, &rules.learning),
-                percent_once_hatched: once_hatched
-                    .as_ref()
-                    .map(|later| later.percent_done(tactic, &rules.learning)),
-            }
+        let tactics = tactics.map(|(tactic, last_share)| TacticView {
+            tactic,
+            last_share,
+            answered: hold.mind.answered() == Some(tactic),
+            growing: hold.mind.pods().is_some_and(|pods| pods.against == tactic),
+            grows_nothing: hold.mind.left_be() == Some(tactic),
+            harm_percent: hold.mind.percent_done(tactic, &rules.learning),
+            percent_once_hatched: once_hatched
+                .as_ref()
+                .map(|later| later.percent_done(tactic, &rules.learning)),
         });
         Some(HiveView {
             nests: nests.collect(),
@@ -892,13 +867,30 @@ impl Sim {
                     let unusual = |percent| percent != 100;
                     let changed = unusual(view.harm_percent)
                         || view.percent_once_hatched.is_some_and(unusual);
-                    view.last_share > 0 || view.memory > 0 || changed
+                    view.last_share > 0 || changed
                 })
                 .collect(),
             hit_radius: rules.hit_radius,
             beacon_within: rules.beacon_within,
             crew_damage_per_second: rules.crew_damage_per_second,
             crew_stops_at: rules.crew_stops_at,
+        })
+    }
+
+    /// How many nests are gone. Each may have left a pile.
+    pub(crate) fn broken_nests(&self) -> u32 {
+        let nests = self.hive.iter().flat_map(|hold| &hold.nests);
+        nests.filter(|nest| nest.health_hundredths == 0).count() as u32
+    }
+
+    /// The most metal and rare metal that a broken nest can leave.
+    pub(crate) fn most_in_a_nest(&self) -> (u32, u32) {
+        self.rules.hive.as_ref().map_or((0, 0), |rules| {
+            let (small, first) = (&rules.small_nest, &rules.first_nest);
+            (
+                small.metal.max(first.metal),
+                small.rare_metal.max(first.rare_metal),
+            )
         })
     }
 
@@ -942,8 +934,7 @@ impl Sim {
         };
         ensure(watcher_fits, "the watcher")?;
         self.check_saved_posts(&hold.posts)?;
-        let growing = Tactic::ALL.map(|tactic| hold.mind.lesson(tactic).pods.is_some());
-        let grows = growing.contains(&true);
+        let grows = hold.mind.pods().is_some();
         let pods_fit = match &hold.pods {
             None => !grows,
             Some(pods) => {

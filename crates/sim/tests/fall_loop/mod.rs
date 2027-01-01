@@ -11,7 +11,7 @@ pub fn content(name: &str) -> String {
     match name {
         // Part of the fall loop since the Defend build.
         "beacon" => text,
-        _ => text.replacen("\"on\": true", "\"on\": false", 1),
+        _ => text.replace("\"on\": true", "\"on\": false"),
     }
 }
 

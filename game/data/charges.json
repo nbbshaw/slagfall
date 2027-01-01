@@ -1,5 +1,5 @@
 {
-  "on": false,
+  "on": true,
   "goods": "powder",
   "goods_each": 5,
   "gather_times": 4,

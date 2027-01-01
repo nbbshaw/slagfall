@@ -4,6 +4,8 @@ extends RegionFeature
 ##
 ## Choosing a place shows the thing there, and choosing the same place again puts it there. A
 ## finger hides what is under it, and a wrong place costs metal, so one tap must not be enough.
+## For things that can stand at any point, a second tap nearby may be meant to shift them a
+## little, so a finger only ever moves those, and the button in the panel puts them there.
 ## With a mouse the preview is already in sight under the pointer, so there one click is, unless
 ## it came there only just now or something speaks against the place.
 
@@ -15,6 +17,9 @@ const GLANCE := 250
 ## Where the thing would stand, as the simulation says it, or nothing before a place is chosen.
 ## `refused` in it says why it may not.
 var spot := {}
+
+## Whether the thing can stand at any point, and not only on whole tiles or sides.
+var at_any_point := false
 
 ## Where the mouse is, while that is what moves the preview.
 var _mouse := Vector2.INF
@@ -38,8 +43,8 @@ func _is_same(_one: Dictionary, _other: Dictionary) -> bool:
 	return false
 
 
-## Whether two places are close both on the map and on the screen, in layout units. A finger never
-## comes down on the same point twice.
+## Whether two places are close both on the map and on the screen, in layout units, so that what
+## a player saw at one of them also holds for the other.
 func is_close(one: Dictionary, other: Dictionary, on_ground: float, on_screen: float) -> bool:
 	if Vector2(one.x, one.y).distance_to(Vector2(other.x, other.y)) > on_ground:
 		return false
@@ -102,10 +107,10 @@ func place(at: Vector2i, _thing: Dictionary) -> void:
 	if next.is_empty():
 		return
 	var now := Time.get_ticks_msec()
-	if not _marked.is_empty() and _is_same(_marked, next):
+	if not _marked.is_empty() and _is_marked(next):
 		if now - _shown_at >= TOO_SOON:
 			_confirm()
-	elif _mouse != Vector2.INF and _is_same(spot, next) and (spot.get("refused") != null
+	elif _mouse != Vector2.INF and not camera.by_finger and _is_same(spot, next) and (spot.get("refused") != null
 			or now - _came_at >= GLANCE and not _has_warning()):
 		_confirm()
 	else:
@@ -115,6 +120,13 @@ func place(at: Vector2i, _thing: Dictionary) -> void:
 		spot = next
 		_draw_spot()
 		_show_panel()
+
+
+## Whether choosing a place means the one that is marked already, and so puts the thing there.
+func _is_marked(next: Dictionary) -> bool:
+	if at_any_point:
+		return not camera.by_finger and next.x == _marked.x and next.y == _marked.y
+	return _is_same(_marked, next)
 
 
 ## Other things on the map may have changed what is allowed there.

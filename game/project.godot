@@ -297,4 +297,5 @@ locale/translations=PackedStringArray("res://text/globe.en.translation", "res://
 
 2d/batching/item_buffer_size=4096
 renderer/rendering_method="mobile"
+rendering_device/staging_buffer/max_size_mb=32
 textures/vram_compression/import_etc2_astc=true

@@ -289,7 +289,8 @@ impl Sim {
         self.buildings_ready();
         self.move_goods();
         // A gun comes before charges in the one step in which it asks for powder: as a wave sets off,
-        // or later if it can only shoot from then on. It sets none aside for the next wave.
+        // or later if it can only shoot from then on. Before that, crews that shelter
+        // leave it alone, but the player may send one for a charge.
         self.load_guns();
         self.pick_up_charges();
         // Before anything lands, because losing the pad ends the step there.

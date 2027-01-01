@@ -17,11 +17,17 @@ func test_nests_say_what_they_are() -> void:
 	sim.state.hive.nests[0].health = 270
 	_show(sim)
 	_check(_feature()._nests[1].label.text == "270/450", "a hurt one shows what it has left")
-	_check(_words("nest", 1) == "Nest of the hive. Health 270 of 450.", "the list says so too: " + _words("nest", 1))
+	_check(_words("nest", 1) == "Nest of the hive. Health 270 of 450. Whoever breaks it, 40 metal stays on the ground.", "the list says so too: " + _words("nest", 1))
 	sim.state.hive.nests[0].health = 0
 	_show(sim)
 	_check(_feature()._nests[1].look == "nest_broken", "a broken one looks broken")
 	_check("broken" in _words("nest", 1), "and is called that")
+	_check("80 metal and 10 rare metal stay" in _words("nest", 2), "the First Nest leaves both: " + _words("nest", 2))
+	var pile: Dictionary = sim.state.piles[0].duplicate()
+	pile.merge({"id": 90, "x": 5000, "y": 8000, "size": 0, "metal": 40, "rare_metal": 0}, true)
+	sim.state.piles.append(pile)
+	_show(sim)
+	_check(_words("nest", 1).is_empty(), "a tap there is for its metal while that lies in it")
 
 
 func test_a_nest_heals() -> void:
@@ -134,40 +140,45 @@ func test_pods_grow() -> void:
 
 func test_new_pods_are_told() -> void:
 	var sim := _hive_run()
-	var growing := {"type": "hive_growing", "tactic": "guns", "answer": "partly", "hatches_after_fall": 3}
+	var growing := {"type": "hive_growing", "tactic": "guns", "hatches_after_fall": 3}
 	_event(growing)
 	_show(sim)
 	_check("hatch after this fall" in _text("Notice"), "pods in sight say when they hatch: " + _text("Notice"))
+	_check(_words("pods", 1).ends_with("Broken pods don't hatch, and the present answer stays."), "a tap says what breaking them does: " + _words("pods", 1))
+	sim.state.hive.tactics[0].answered = false
+	_show(sim)
+	_check(_words("pods", 1).ends_with("Broken pods don't hatch."), "without an answer there is none to stay")
 	sim.state.hive.pods = null
 	_event(growing)
 	_show(sim)
-	_check(_text("Notice") == "Pods grow against guns, out of sight near the First Nest.", "others can't: " + _text("Notice"))
+	_check(_text("Notice") == "Guns did the most harm last fall. Pods grow against them, out of sight near the First Nest.", "others can't: " + _text("Notice"))
 
 
-func test_the_panel_says_what_it_remembers() -> void:
+func test_the_panel_says_how_it_answers() -> void:
 	var sim := _hive_run()
-	var words := _text("HiveText")
-	_check("Crews: memory 60 of 100, 67% harm" in words, "how well, and what that does: " + words)
-	_check("Pods grow against crews" in words, "and what comes next: " + words)
-	_check("When these hatch: crews 50%" in words, "with the harm it does then: " + words)
-	sim.state.hive.tactics[0].percent_once_hatched = null
-	sim.state.hive.tactics[0].growing = null
-	sim.state.hive.tactics[0].harm_percent = 133
+	var panel := "Harm to nests now: guns 200%, crews 50%\n" \
+			+ "Guns did the most harm last fall. Pods grow against them.\nWhen these hatch: crews 200%, guns 50%"
+	_check(_text("HiveText") == panel, "what counts now, and what comes, both with the weakness first: " + _text("HiveText"))
+	var tactics: Array = sim.state.hive.tactics
+	tactics[0].merge({"answered": false, "harm_percent": 200, "percent_once_hatched": null}, true)
+	tactics[1].merge({"answered": true, "growing": false, "harm_percent": 50, "percent_once_hatched": null}, true)
 	_show(sim)
-	_check("Crews hurt nests more now: 133% harm" in _text("HiveText"), "harm can be more than usual")
-	sim.state.hive.tactics[0].memory = 0
-	sim.state.hive.tactics[1] = {"tactic": "guns", "last_share": 100, "memory": 60, "answer": "partly", "growing": null, "harm_percent": 67, "percent_once_hatched": null}
+	panel = "Harm to nests now: crews 200%, guns 50%"
+	_check(_text("HiveText") == panel, "the same once they hatched: " + _text("HiveText"))
+	tactics[1].grows_nothing = true
 	_show(sim)
-	words = _text("HiveText")
-	_check(words.begins_with("Crews hurt nests more now: 133% harm") and "Guns: memory 60 of 100, 67% harm" in words, "both halves of what burrowers do: " + words)
-	_check("Burrowers hollow out" in words, "and why: " + words)
-	sim.state.hive.tactics[0].merge({"harm_percent": 67, "memory": 60}, true)
-	sim.state.hive.tactics[1].merge({"harm_percent": 200, "memory": 0}, true)
+	panel += "\nGuns did the most harm last fall. The hive already has its answer."
+	_check(_text("HiveText") == panel, "and why nothing grows when it learned the same again: " + _text("HiveText"))
+	_event({"type": "hive_grows_nothing", "tactic": "guns", "answered": true})
+	_check(_text("Notice").begins_with("Guns did the most harm last fall. The hive already"), "a message says so as the calm begins: " + _text("Notice"))
+	tactics[1].grows_nothing = false
+	_event({"type": "hive_grows_nothing", "tactic": "lures", "answered": false})
+	_check(_text("Notice") == "Called slag did the most harm last fall. No pods grow this time.", "without an answer it says only what happens: " + _text("Notice"))
+	tactics[0].harm_percent = 100
+	tactics[1].merge({"answered": false, "harm_percent": 100}, true)
 	_show(sim)
-	words = _text("HiveText")
-	_check(words.begins_with("Guns hurt nests more now: 200% harm\nCrews: memory 60 of 100, 67% harm"), "a weakness comes before a loss: " + words)
-	_check("brittle" in words, "and why: " + words)
-	sim.state.hive.tactics[0].harm_percent = 133
+	_check(not _control("HivePanel").visible, "nothing to say while nothing is unusual")
+	tactics[0].harm_percent = 133
 	_show(sim)
 	tree.root.size = Vector2i(360, 640)
 	await _frames()
@@ -198,15 +209,42 @@ func test_the_watcher_is_explained() -> void:
 	_check(not hud.notice.visible, "once")
 
 
+func test_nothing_suggests_stopping_what_nobody_can_stop() -> void:
+	var sim := _hive_run()
+	var given: Array[Dictionary] = []
+	_feature().order_given.connect(func(order: Dictionary) -> void: given.append(order))
+	sim.state.hive.watcher.stopped_within = 0
+	_feature()._forget_shapes()
+	_show(sim)
+	_check(not _feature()._watcher._ring.visible and not _feature()._way._lines[1].visible, "no ring, and one line for its way")
+	_feature().pick({"kind": "watcher", "id": 1}, 0)
+	_check("watches what hurts the nests" in _text("Notice") and "Nobody can stop it." in _text("Notice"), "a tap says what it is: " + _text("Notice"))
+	_feature().pick({"kind": "watcher", "id": 1}, 1)
+	_check(given.is_empty(), "no crew is sent to wait for it")
+	hud.notice.hide()
+	_event({"type": "crew_ordered", "crew": 1, "task": "move", "x": 6000, "y": 6000})
+	_check(not hud.notice.visible, "nor told to be in its way")
+	sim.state.phase = "warning"
+	_event({"type": "phase_started", "phase": "warning", "fall": 1})
+	sim.steps += HiveFeature.WARNING_FIRST_SECONDS * sim.steps_per_second()
+	sim.state.step = sim.steps
+	_show(sim)
+	_check(_text("Notice") == "The watcher flies home with what it saw.", "the warning says only what it does: " + _text("Notice"))
+
+
 func test_harm_shows_beside_a_nest() -> void:
 	var sim := _hive_run()
 	sim.state.crews[0].merge({"task": "break_nest", "x": 5000, "y": 8000}, true)
 	_show(sim)
-	_check(_feature()._nests[1].label.text == "Crews: 67% harm", "where a crew works: " + _feature()._nests[1].label.text)
+	_check(_feature()._nests[1].label.text == "Crews: 50% harm\nGuns: 200% harm", "of both, where a crew works: " + _feature()._nests[1].label.text)
 	sim.state.hive.nests[0].health = 20
 	_show(sim)
-	_check(_feature()._nests[1].label.text == "20/450, 67% harm", "in one line with its health: " + _feature()._nests[1].label.text)
+	_check(_feature()._nests[1].label.text == "20/450\nCrews: 50% harm\nGuns: 200% harm", "below its health: " + _feature()._nests[1].label.text)
 	_check("harm" not in _feature()._nests[2].label.text, "and nowhere else")
+	for one: Dictionary in sim.state.hive.tactics:
+		one.merge({"answered": false, "harm_percent": 100}, true)
+	_show(sim)
+	_check(_feature()._nests[1].label.text == "20/450, 100% harm", "without an answer only who is at work: " + _feature()._nests[1].label.text)
 
 
 func test_a_broken_hive_has_no_panel() -> void:
@@ -230,11 +268,10 @@ func test_events_are_told() -> void:
 		"before the fall": {"type": "hive_crew_waits", "crew": 1, "back_in_time": false},
 		"stopped the watcher": {"type": "hive_watcher_stopped", "crew": 1},
 		"called slag 30%": {"type": "hive_learned", "shares": [{"tactic": "breaking", "percent": 70}, {"tactic": "lures", "percent": 30}]},
-		"forget crews": {"type": "hive_forgot", "tactic": "breaking", "answer": "none"},
-		"Thick shells hatched. Harm to nests now: crews 67%": {"type": "hive_hatched", "tactic": "breaking", "answer": "partly"},
-		"A gun broke": {"type": "nest_broken", "nest": 1, "crew": null, "zone": null, "building": 4, "metal": 0, "rare_metal": 0},
-		"Slag broke": {"type": "nest_broken", "nest": 1, "crew": null, "zone": 2, "building": null, "metal": 0, "rare_metal": 0},
-		"Burrowers hatched. Harm to nests now": {"type": "hive_hatched", "tactic": "guns", "answer": "partly"},
+		"Thick shells hatched. Harm to nests now: guns 200%, crews 50%": {"type": "hive_hatched", "tactic": "breaking"},
+		"A gun broke a nest. Its 40 metal lies there": {"type": "nest_broken", "nest": 1, "crew": null, "zone": null, "building": 4, "pile": 9, "metal": 40, "rare_metal": 0},
+		"Slag broke a nest.": {"type": "nest_broken", "nest": 1, "crew": null, "zone": 2, "building": null, "pile": null, "metal": 0, "rare_metal": 0},
+		"Burrowers hatched. Harm to nests now": {"type": "hive_hatched", "tactic": "guns"},
 		"ate a pile": {"type": "nest_ate", "nest": null, "pile": 3},
 	}
 	for words: String in told:
@@ -270,9 +307,10 @@ func test_messages_fit_on_phones() -> void:
 				{"type": "hive_crew_waits", "crew": 1, "back_in_time": false},
 				{"type": "hive_watcher_stopped", "crew": 1},
 				{"type": "hive_learned", "shares": [{"tactic": "breaking", "percent": 70}, {"tactic": "lures", "percent": 30}]},
-				{"type": "hive_growing", "tactic": "lures", "answer": "partly", "hatches_after_fall": 3},
-				{"type": "hive_hatched", "tactic": "guns", "answer": "partly"},
-				{"type": "nest_broken", "nest": 1, "crew": 1, "zone": null, "building": null, "metal": 80, "rare_metal": 10},
+				{"type": "hive_growing", "tactic": "lures", "hatches_after_fall": 3},
+				{"type": "hive_hatched", "tactic": "guns"},
+				{"type": "hive_grows_nothing", "tactic": "lures", "answered": false},
+				{"type": "nest_broken", "nest": 1, "crew": 1, "zone": null, "building": null, "pile": 9, "metal": 80, "rare_metal": 10},
 				{"type": "nest_ate", "nest": null, "pile": 3},
 				{"type": "crew_ordered", "crew": 1, "task": "move", "x": 6100, "y": 6100},
 				{"type": "hive_hurt_crew", "crew": 1, "health": 0},
@@ -306,8 +344,8 @@ func _hive_run() -> FakeSim:
 		"pods": {"x": 11000, "y": 6500, "health": 45, "max_health": 45},
 		"watcher": _watcher("watching", {"nest": null, "x": 6256, "y": 6000}),
 		"tactics": [
-			{"tactic": "breaking", "last_share": 100, "memory": 60, "answer": "partly", "growing": "fully", "harm_percent": 67, "percent_once_hatched": 50},
-			{"tactic": "lures", "last_share": 0, "memory": 10, "answer": "none", "growing": null, "harm_percent": 100, "percent_once_hatched": null},
+			{"tactic": "breaking", "last_share": 30, "answered": true, "growing": false, "grows_nothing": false, "harm_percent": 50, "percent_once_hatched": 200},
+			{"tactic": "guns", "last_share": 70, "answered": false, "growing": true, "grows_nothing": false, "harm_percent": 200, "percent_once_hatched": 50},
 		],
 		"hit_radius": 512, "beacon_within": 768, "crew_damage_per_second": 2, "crew_stops_at": 20,
 	}
@@ -316,7 +354,8 @@ func _hive_run() -> FakeSim:
 
 
 func _nest(id: int, x: int, y: int, first: bool, health: int) -> Dictionary:
-	return {"id": id, "x": x, "y": y, "first": first, "health": health, "max_health": health, "eats_pile": null, "eats_at_step": null}
+	return {"id": id, "x": x, "y": y, "first": first, "health": health, "max_health": health, "eats_pile": null, "eats_at_step": null,
+			"metal": 80 if first else 40, "rare_metal": 10 if first else 0}
 
 
 func _watcher(state: String, flight: Variant) -> Dictionary:

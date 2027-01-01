@@ -15,7 +15,7 @@ mod hive;
 mod nests;
 
 pub use harm::Tactic;
-pub use hive::{Answer, LearningRules};
+pub use hive::LearningRules;
 pub use nests::{
     FlightView, HiveEvent, HiveOrder, HiveRules, HiveView, NestRules, NestView, PodsView, Share,
     TacticView, WatcherRules, WatcherState, WatcherView,
