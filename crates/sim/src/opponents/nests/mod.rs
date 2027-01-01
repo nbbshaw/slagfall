@@ -718,7 +718,9 @@ impl Sim {
         if !watcher.is_on_its_way(at, step) {
             return;
         }
-        let near = rules.watcher.stopped_within;
+        let Some(near) = rules.watcher.stopped_within() else {
+            return;
+        };
         let mut crews = self.crews.iter();
         let stops =
             crews.find(|crew| crew.health > 0 && !crew.is_sheltered() && crew.at.within(near, at));

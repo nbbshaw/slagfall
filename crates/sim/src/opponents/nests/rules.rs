@@ -57,8 +57,15 @@ pub struct WatcherRules {
     pub speed_per_second: u32,
     /// It takes off so that it is home this long before the fall, but not before the warning.
     pub home_before_fall_seconds: u32,
-    /// A crew this near stops it as it flies home.
+    /// A crew this near stops it as it flies home. With 0, nobody can stop it.
     pub stopped_within: i32,
+}
+
+impl WatcherRules {
+    /// How near a crew has to come to stop it, or `None` if nobody can.
+    pub(super) fn stopped_within(&self) -> Option<i32> {
+        (self.stopped_within > 0).then_some(self.stopped_within)
+    }
 }
 
 impl HiveRules {

@@ -192,7 +192,7 @@ pub struct WatcherView {
     pub state: WatcherState,
     pub x: i32,
     pub y: i32,
-    /// A crew this near stops it while it flies.
+    /// A crew this near stops it while it flies. With 0, nobody can stop it.
     pub stopped_within: i32,
     /// Where it will fly, or flies now. `None` once it is home or stopped.
     pub flight: Option<FlightView>,

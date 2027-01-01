@@ -437,6 +437,28 @@ fn a_crew_that_catches_the_watcher_keeps_the_hive_from_learning() {
 }
 
 #[test]
+fn nobody_can_stop_the_watcher_if_no_distance_is_near_enough() {
+    // The crew stands right where the watcher takes off, and could wait there.
+    let mut sim = sheltering(|rules| rules.hive.as_mut().unwrap().watcher.stopped_within = 0);
+    give(&mut sim, break_nest(1, FIRST));
+    let watcher = hive(&sim).watcher.unwrap();
+    assert_eq!(watcher.stopped_within, 0);
+    give(&mut sim, move_crew(2, watcher.x, watcher.y));
+    let events = news(go_on(&mut sim, 1, WARNING_AT + 1));
+    assert!(
+        !events
+            .iter()
+            .any(|event| matches!(event, HiveEvent::HiveCrewWaits { .. })),
+        "{events:?}"
+    );
+    assert_eq!(task_of(&sim, 2), TaskKind::Shelter);
+    // Sent out again, it still only watches.
+    give(&mut sim, move_crew(2, watcher.x, watcher.y));
+    let events = news(go_on(&mut sim, 2, 0));
+    assert!(events.contains(&all_breaking()), "{events:?}");
+}
+
+#[test]
 fn the_watcher_is_home_just_before_the_fall() {
     for seed in 1..=20 {
         let mut sim = sim_with(seed, rules_with_hive());
