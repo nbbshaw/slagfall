@@ -263,6 +263,8 @@ impl Sim {
             });
         }
         self.arrivals();
+        // It may have been there already.
+        self.wait_if_just_sent(index);
         Ok(())
     }
 
@@ -557,6 +559,7 @@ impl Sim {
 
     /// The same, but it stays where it is.
     pub(crate) fn halt(&mut self, index: usize, reason: FinishedReason) {
+        self.crew_leaves_post(self.crews[index].id);
         let crew = &mut self.crews[index];
         crew.stop(self.clock.step);
         let event = EventKind::CrewFinished {

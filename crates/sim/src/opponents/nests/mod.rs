@@ -699,6 +699,9 @@ impl Sim {
 
     /// Once it is home, nobody can stop it. A crew in the shelter does not go out for it.
     pub(crate) fn stop_watcher(&mut self) {
+        for index in 0..self.crews.len() {
+            self.wait_if_just_sent(index);
+        }
         self.catch_watcher();
         self.end_waiting();
     }
