@@ -19,6 +19,13 @@ const ORDER_REACH := 24.0
 const STAY_REACH := 16.0
 ## Something this close to another thing stands at it, in the simulation's units.
 const SAME_PLACE := Ground.UNITS_PER_TILE / 2.0
+## More crews than this are counted in a message and not named.
+const MOST_NAMES := 4
+## The orders that every chosen crew gets. The others are for one crew, such as driving a truck,
+## and go to the one that was chosen first.
+const FOR_SEVERAL: Array[String] = ["move_crew", "shelter_crew", "gather", "repair_pad", "repair_shield",
+		"repair_building", "repair_belt", "repair_road", "repair_truck", "set_up_building", "raise_wall",
+		"break_site", "break_nest", "break_pods", "build_memorial", "fetch_charge"]
 
 var choice := Choice.NOTHING
 ## The chosen crew or shield, or 0.
@@ -34,6 +41,19 @@ var placing: RegionFeature
 ## Said first when the player starts to place a new shield, for example that it will lack power.
 var new_shield_warning := ""
 
+## Whether this run lets a player choose several crews for one order.
+var allows_several := false
+## While true, choosing a crew adds it to those that are chosen, or takes it out again. An order
+## ends this, and so does letting go. Shift does the same while it is held.
+var adding := false:
+	set(on):
+		if adding != on:
+			adding = on
+			choice_changed.emit()
+
+## The crews that were chosen after the first one, which is `chosen`.
+var _others: Array[int] = []
+
 ## The feature that the chosen thing belongs to.
 var _thing_of: RegionFeature
 
@@ -47,6 +67,10 @@ var _hint := ""
 ## Takes in what there is to choose from. Drops a choice that is gone.
 func update(snapshot: Dictionary) -> void:
 	_snapshot = snapshot
+	# One that goes down takes no orders. The last one stays chosen, so that it can be treated.
+	for id in chosen_crews():
+		if not _others.is_empty() and not _can_join(_find(snapshot.crews, id)):
+			_drop(id)
 	if choice == Choice.CREW and _find(snapshot.crews, chosen).is_empty():
 		clear()
 	elif choice == Choice.SHIELD and _find(snapshot.shields, chosen).is_empty():
@@ -62,6 +86,49 @@ func clear() -> void:
 
 func chosen_crew() -> int:
 	return chosen if choice == Choice.CREW else 0
+
+
+## Every chosen crew, the first one first.
+func chosen_crews() -> Array[int]:
+	var found: Array[int] = []
+	if choice == Choice.CREW:
+		found.append(chosen)
+		found.append_array(_others)
+	return found
+
+
+## Chooses every crew that can take orders.
+func choose_all_crews() -> void:
+	for crew: Dictionary in _snapshot.crews:
+		if _can_join(crew) and crew.id not in chosen_crews():
+			# One that is down takes no orders, so it cannot stay the first of them.
+			if choice != Choice.CREW or chosen_crew_is_down():
+				_choose(Choice.CREW, crew.id)
+			else:
+				_others.append(crew.id)
+	adding = false
+	_ordered = false
+	choice_changed.emit()
+	_ask_for_target()
+
+
+## An order as the simulation takes it: one for each chosen crew, if it is for several.
+func for_each_crew(command: Dictionary) -> Array[Dictionary]:
+	var found: Array[Dictionary] = [command]
+	if not _others.is_empty() and command.get("crew", 0) == chosen and command.type in FOR_SEVERAL:
+		for id in _others:
+			found.append(command.merged({"crew": id}, true))
+	return found
+
+
+## Whether an order goes to only one of several chosen crews.
+func is_for_one(command: Dictionary) -> bool:
+	return not _others.is_empty() and command.get("crew", 0) == chosen and command.type not in FOR_SEVERAL
+
+
+## After an order, the next crew that is chosen takes the place of these.
+func end_adding() -> void:
+	adding = false
 
 
 func chosen_crew_is_down() -> bool:
@@ -86,7 +153,10 @@ func holds_crew() -> bool:
 ## Chooses a crew, or lets it go if it was already chosen. After an order, the first press
 ## keeps it, because the player most likely means to give it another.
 func toggle_crew(id: int) -> void:
-	if chosen_crew() == id and not _ordered:
+	if choice == Choice.CREW and _adds():
+		_add_or_drop(id)
+		return
+	if chosen_crew() == id and _others.is_empty() and not _ordered:
 		clear()
 		notice_wanted.emit(tr("screen.crew.let_go").format({"crew": _find(_snapshot.crews, id).name}))
 		return
@@ -98,6 +168,65 @@ func toggle_crew(id: int) -> void:
 		notice_wanted.emit(how_to_treat(crew))
 	else:
 		_give_hint(tr("screen.crew.chosen").format({"crew": crew.name}))
+
+
+## Whether the next crew that is chosen joins the others, or leaves them.
+func _adds() -> bool:
+	return allows_several and (adding or Input.is_key_pressed(KEY_SHIFT))
+
+
+func _add_or_drop(id: int) -> void:
+	var crew := _find(_snapshot.crews, id)
+	if id in chosen_crews():
+		_drop(id)
+		if choice == Choice.NOTHING:
+			notice_wanted.emit(tr("screen.crew.let_go").format({"crew": crew.name}))
+			return
+	elif crew.health == 0:
+		notice_wanted.emit(how_to_treat(crew))
+		return
+	elif not _can_join(crew):
+		notice_wanted.emit(tr("screen.refused.crew_resting"))
+		return
+	elif chosen_crew_is_down():
+		# Nothing can be ordered from the two of them together.
+		_choose(Choice.CREW, id)
+		adding = true
+	else:
+		_others.append(id)
+	_ordered = false
+	choice_changed.emit()
+	_ask_for_target()
+
+
+func _drop(id: int) -> void:
+	if id != chosen:
+		_others.erase(id)
+	elif _others.is_empty():
+		clear()
+	else:
+		chosen = _others.pop_front()
+
+
+func _can_join(crew: Dictionary) -> bool:
+	return not crew.is_empty() and crew.health > 0 and crew.get("food", "") != "resting"
+
+
+## Says who is chosen, and what an order needs.
+func _ask_for_target() -> void:
+	if choice == Choice.CREW:
+		_give_hint(tr("screen.crew.chosen").format({"crew": names_of(
+				chosen_crews().map(func(id: int) -> String: return _find(_snapshot.crews, id).name))}))
+
+
+## The names of crews as a list, or how many they are if that would be long.
+static func names_of(names: Array) -> String:
+	if names.size() > MOST_NAMES:
+		return str(TranslationServer.translate("screen.list.crews")).format({"count": names.size()})
+	var first: String = names[0]
+	for name: String in names.slice(1, -1):
+		first = str(TranslationServer.translate("screen.list.comma")).format({"names": first, "name": name})
+	return first if names.size() == 1 else str(TranslationServer.translate("screen.list.names")).join([first, names[-1]])
 
 
 ## What a player can do for a crew that is down.
@@ -286,7 +415,7 @@ func _tapped_badge(at: Vector2i, tapped: Vector2) -> Dictionary:
 	if on_pad and (choice == Choice.SHIELD or choice == Choice.CREW and _snapshot.phase in ["warning", "fall"]):
 		return {}
 	var id: int = crew_at_badge.call(tapped)
-	return {} if id == chosen_crew() else _target("crew", _find(_snapshot.crews, id))
+	return {} if id in chosen_crews() and not _adds() else _target("crew", _find(_snapshot.crews, id))
 
 
 func _tapped_with_shield(tapped: Vector2, to_screen: Callable) -> Dictionary:
@@ -302,7 +431,7 @@ func _tapped_with_shield(tapped: Vector2, to_screen: Callable) -> Dictionary:
 func _tapped_with_crew(at: Vector2i, tapped: Vector2, to_screen: Callable) -> Dictionary:
 	var pile := _nearest(_snapshot.piles, tapped, to_screen, ORDER_REACH)
 	var shield := _nearest(_snapshot.shields, tapped, to_screen, ORDER_REACH)
-	var others := _crews_in_sight().filter(func(crew: Dictionary) -> bool: return crew.id != chosen)
+	var others := _crews_in_sight().filter(func(crew: Dictionary) -> bool: return _adds() or crew.id not in chosen_crews())
 	var other := _nearest(others, tapped, to_screen, ORDER_REACH)
 	var thing := _nearest(feature_things.call(), tapped, to_screen, ORDER_REACH)
 	if _is_at(other, pile) or _is_at(other, shield) or _is_at(other, thing):
@@ -450,10 +579,14 @@ func _choose(what: Choice, id: int, feature: RegionFeature = null) -> void:
 		_hint = ""
 	choice = what
 	chosen = id
+	_others.clear()
 	placing = feature if what == Choice.PLACE else null
 	_thing_of = feature if what == Choice.THING else null
 	_ordered = false
-	choice_changed.emit()
+	if adding:
+		adding = false
+	else:
+		choice_changed.emit()
 
 
 func _find(things: Array, id: int) -> Dictionary:

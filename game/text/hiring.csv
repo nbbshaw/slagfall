@@ -1,0 +1,32 @@
+keys,?plural,en,_notes
+hiring.offer,,Crews\nand food,Button that shows what one more crew costs and how much food there is.
+hiring.hire,,Hire crew\n{metal} + {rare} rare,"Button, with the price in metal and rare metal."
+hiring.hire.metal_only,,Hire crew\n{metal} metal,"Button, with the price when no rare metal is needed."
+hiring.ration,,Ration\n{metal} metal,"Button. Buys food for one crew and one calm."
+hiring.keep_fed,,Buy food\nitself: {state},Button in two lines. Whether the outpost buys the food that is missing by itself. {state} is the next line or the one after it.
+hiring.keep_fed.on,,on,At the end of a button.
+hiring.keep_fed.off,,off,At the end of a button.
+hiring.about,hiring.about.many,A new crew stays and eats {count} ration each calm.,
+,,A new crew stays and eats {count} rations each calm.,
+hiring.stock,,Rations: {rations}.,How much food the outpost has.
+hiring.eaten,,Rations: {rations}. Crews eat {eaten} each calm.,How much food the outpost has and needs.
+hiring.lasts,hiring.lasts.many,With one more crew they last {count} calm.,After how many rations there are.
+,,With one more crew they last {count} calms.,
+hiring.hired,,{crew} has joined. Choose it to give it an order.,{crew} is the name of a new crew.
+hiring.bought,,"Food bought for {metal} metal. Rations now: {rations}.",
+hiring.delivered,,Food has arrived: {amount}. Rations now: {rations}.,{amount} is a number of rations.
+hiring.fed_by_outpost,,The outpost buys missing food as each calm begins.,After a press on the button for it.
+hiring.fed_by_player,,The outpost buys no more food by itself.,After a press on the button for it.
+hiring.runs_out,hiring.runs_out.many,{crews} gets no food at the next calm. Buy rations.,{crews} is one name or a list from screen.list.names.
+,,{crews} get no food at the next calm. Buy rations.,
+hiring.hungry,hiring.hungry.many,No food for {crews}. It works at half speed until it eats.,{crews} is one name or a list from screen.list.names.
+,,No food for {crews}. They work at half speed until they eat.,
+hiring.resting,hiring.resting.many,No food for {crews} again. It rests in the shelter until it eats.,{crews} is one name or a list from screen.list.names.
+,,No food for {crews} again. They rest in the shelter until they eat.,
+hiring.fed,hiring.fed.many,{crews} has eaten and works as usual.,{crews} is one name or a list from screen.list.names.
+,,{crews} have eaten and work as usual.,
+hiring.note,,No food,Beside a crew's number. At most seven letters.
+hiring.list.hungry,,"Went without food, and works slowly.",About a crew in the list of the map.
+hiring.list.resting,,Rests because it went without food for too long.,About a crew in the list of the map.
+hiring.list.runs_out,,Gets no food at the next calm unless you buy rations.,About a crew in the list of the map.
+screen.refused.crew_resting,,That crew rests until it has food. Buy rations in the calm.,Why an order was refused.

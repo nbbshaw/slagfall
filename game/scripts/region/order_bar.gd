@@ -3,6 +3,8 @@ extends HFlowContainer
 ## A button for each crew, and one for each order that needs no place on the map.
 
 signal crew_pressed(crew: int)
+signal add_crews_toggled(on: bool)
+signal all_crews_pressed
 signal shelter_pressed
 signal treat_pressed
 signal repair_pad_pressed
@@ -13,6 +15,8 @@ signal cancel_pressed
 ## Wide enough for a crew's name at the normal text size. Three fit beside each other on the
 ## narrowest phone.
 const CREW_WIDTH := 102.0
+## The same without the name, for when there are too many crews for that.
+const SHORT_CREW_WIDTH := 60.0
 ## Below this width or height, in layout units, a feature's panel can take the place of the crews.
 const SMALL_SCREEN := 480.0
 
@@ -25,6 +29,12 @@ var makes_room := false:
 
 ## A few signs for some crews by id, which stand before what the crew is doing.
 var crew_notes: Dictionary[int, String] = {}
+
+## Whether crews are short of room, and go without their names.
+var _short := false
+var _crews_shown: Array = []
+var _add_crews := _new_button("AddCrews", "screen.order.add_crews")
+var _all_crews := _new_button("AllCrews", "screen.order.all_crews")
 
 ## Holds what can be put on the map.
 var menu := BuildMenu.new()
@@ -44,6 +54,13 @@ var _choice := []
 
 
 func _ready() -> void:
+	for button: Button in [_all_crews, _add_crews]:
+		_actions.add_child(button)
+		_actions.move_child(button, _build_shield.get_index() + 1)
+	_add_crews.toggle_mode = true
+	_add_crews.theme_type_variation = &"ChoiceButton"
+	_add_crews.toggled.connect(add_crews_toggled.emit)
+	_all_crews.pressed.connect(all_crews_pressed.emit)
 	_shelter.pressed.connect(shelter_pressed.emit)
 	_treat.pressed.connect(treat_pressed.emit)
 	_repair_pad.pressed.connect(repair_pad_pressed.emit)
@@ -56,6 +73,7 @@ func _ready() -> void:
 	menu.visibility_changed.connect(_on_menu_changed)
 	add_to_group(TextSize.GROUP)
 	get_viewport().size_changed.connect(_make_room)
+	get_viewport().size_changed.connect(fit_text)
 
 
 ## Puts a feature's panel above the orders, below the crews.
@@ -103,8 +121,16 @@ func _make_room() -> void:
 
 
 func fit_text() -> void:
-	for button: Button in _crews.get_children():
-		button.custom_minimum_size.x = CREW_WIDTH * TextSize.factor
+	_show_crews(_crews_shown)
+
+
+## Crews with their names may take one line on a small screen, and two on a large one.
+func _is_short_of_room(count: int) -> bool:
+	var screen := get_viewport_rect().size
+	var gap := _crews.get_theme_constant(&"h_separation")
+	var in_line := maxi(floori((SafeArea.room(self).x + gap) / (CREW_WIDTH * TextSize.factor + gap)), 1)
+	# Three names take a line of their own each in large text, and that is fine.
+	return count > maxi(in_line * (1 if minf(screen.x, screen.y) < SMALL_SCREEN else 2), 3)
 
 
 func show_snapshot(snapshot: Dictionary) -> void:
@@ -137,8 +163,19 @@ func show_choice(crew: int, crew_down: bool, can_be_treated: bool, shield: int, 
 		order.visible = crew != 0 and not crew_down
 
 
+## Marks every chosen crew. With `allowed`, offers to choose more of them for the same order.
+func show_several(chosen: Array[int], allowed: bool, adding: bool) -> void:
+	for button: Button in _crews.get_children():
+		button.set_pressed_no_signal(button.get_meta("crew") in chosen)
+	_add_crews.visible = allowed and not chosen.is_empty() and _crews.get_child_count() > 1
+	_add_crews.set_pressed_no_signal(adding)
+	_all_crews.visible = _add_crews.visible and adding
+
+
 ## One button for each crew, with its health and what it is doing.
 func _show_crews(crews: Array) -> void:
+	_crews_shown = crews
+	_short = _is_short_of_room(crews.size())
 	while _crews.get_child_count() > crews.size():
 		var extra := _crews.get_child(-1)
 		_crews.remove_child(extra)
@@ -154,7 +191,13 @@ func _show_crews(crews: Array) -> void:
 		if crew.id in crew_notes:
 			# The note first, because a narrow button cuts off the end.
 			task = tr("screen.crew.task.note").format({"note": crew_notes[crew.id], "task": task})
-		button.text = tr("screen.crew.button").format(
+		button.accessibility_name = ""
+		if _short:
+			button.accessibility_name = tr("screen.crew.button").format(
+					{"number": crew.id, "crew": crew.name, "health": crew.health, "task": task})
+			task = crew_notes.get(crew.id, _short_task(crew))
+		button.custom_minimum_size.x = (SHORT_CREW_WIDTH if _short else CREW_WIDTH) * TextSize.factor
+		button.text = tr("screen.crew.button.short" if _short else "screen.crew.button").format(
 				{"number": crew.id, "crew": crew.name, "health": crew.health, "task": task})
 
 
@@ -163,12 +206,29 @@ func _new_crew_button() -> Button:
 	button.theme_type_variation = &"CrewButton"
 	button.toggle_mode = true
 	button.focus_mode = Control.FOCUS_ACCESSIBILITY
-	button.custom_minimum_size = Vector2(CREW_WIDTH * TextSize.factor, 48)
+	button.custom_minimum_size.y = 48
 	button.clip_text = true
 	button.pressed.connect(func() -> void:
 		menu.close()
 		crew_pressed.emit(button.get_meta("crew")))
 	return button
+
+
+func _new_button(called: String, key: String) -> Button:
+	var button := Button.new()
+	button.name = called
+	button.text = key
+	button.custom_minimum_size = Vector2(64, 48)
+	button.focus_mode = Control.FOCUS_ACCESSIBILITY
+	button.hide()
+	return button
+
+
+## What a crew is doing in few letters, or the usual words where there are none.
+func _short_task(crew: Dictionary) -> String:
+	var key := _task(crew).replace("screen.crew.task.", "screen.crew.short.")
+	var words := tr(key)
+	return words if words != key else tr(_task(crew))
 
 
 func _task(crew: Dictionary) -> String:
