@@ -735,6 +735,7 @@ fn with_waves(mut rules: Rules) -> Rules {
         longest_wait_seconds: 20,
         crew_hits_for_per_second: 30,
         idle_crews_defend: true,
+        defends_from_health: 50,
         marcher: EnemyRules {
             health: 60,
             speed_per_second: 1_000,

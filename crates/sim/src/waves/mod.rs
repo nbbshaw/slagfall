@@ -42,6 +42,8 @@ pub(crate) struct Waves {
     /// By id.
     enemies: Vec<Enemy>,
     last_id: u32,
+    /// Crews that left the shelter by themselves to fight, and go back after it. By id.
+    from_shelter: Vec<u32>,
     /// How much later than the rules for phases say this phase ends, because of waves so far.
     held_steps: u32,
     /// How long this phase has waited for the wave that is here.
@@ -71,8 +73,9 @@ struct Wave {
     to_come: u32,
     next_on_step: u32,
     wrecked_by_slag: u32,
-    /// Crews that the player sent somewhere, or to the shelter, since enemies are at the pad. By id.
-    told_to_stay: Vec<u32>,
+    /// Crews that the player sent somewhere, or to the shelter, since an enemy of this wave was first
+    /// at the pad in this calm or salvage. By id. `None` until then.
+    told_to_stay: Option<Vec<u32>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -354,6 +357,7 @@ impl Sim {
             let (count, Point { x, y }) = (plan.count, plan.route[0]);
             let last_stand = plan.last_stand;
             let sets_off_at_step = self.sets_off_at_step(&plan);
+            self.end_defence();
             self.wave_leaves();
             if let Some(waves) = &mut self.waves {
                 waves.here = Some(Wave {
@@ -363,7 +367,7 @@ impl Sim {
                     to_come: count,
                     next_on_step: sets_off_at_step,
                     wrecked_by_slag: 0,
-                    told_to_stay: Vec::new(),
+                    told_to_stay: None,
                 });
             }
             self.tell_of_wave(WaveEvent::WaveStarted {
@@ -450,7 +454,7 @@ impl Sim {
     /// Everything a wave does in a step: enemies walk, appear and hit, and crews hit back.
     pub(crate) fn enemies_act(&mut self) {
         if self.waves.as_ref().is_none_or(|waves| waves.here.is_none()) {
-            self.crews_stop_defending();
+            self.end_defence();
             return;
         }
         self.move_enemies();

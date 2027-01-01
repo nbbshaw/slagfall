@@ -606,6 +606,11 @@ impl Sim {
         if !wanted || in_site || self.audit_needs_outside(index) {
             return;
         }
+        self.go_to_shelter(index);
+    }
+
+    /// Without an order. It stays where it is if there is no way.
+    pub(crate) fn go_to_shelter(&mut self, index: usize) {
         let Point { x, y } = self.pad.at;
         if self.send_on(index, self.pad.at) {
             let crew = &mut self.crews[index];

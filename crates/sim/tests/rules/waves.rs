@@ -473,8 +473,14 @@ fn crews_with_nothing_to_do_defend_the_pad_by_themselves() {
         ));
         let (now, pad) = (sim.snapshot(), sim.snapshot().pad);
         assert!(pad.health > 9_950, "they came in time: {}", pad.health);
+        run(&mut sim, 1);
+        let after = if sheltered {
+            TaskKind::Shelter
+        } else {
+            TaskKind::Idle
+        };
         for crew in &now.crews {
-            assert_eq!(crew.task, TaskKind::Idle);
+            assert_eq!(task(&sim, crew.id as usize), after);
             let (dx, dy) = (crew.x - pad.x, crew.y - pad.y);
             assert!(dx.pow(2) + dy.pow(2) <= pad.radius.pow(2), "never off it");
         }
@@ -510,6 +516,68 @@ fn what_the_player_orders_in_an_attack_wins() {
     // The next wave is another attack.
     let events = until(&mut sim, |now| now.fall == 5 && is_attacked(now));
     assert!(defenders(&events).contains(&2));
+}
+
+#[test]
+fn an_order_between_two_enemies_counts_too() {
+    for again in [false, true] {
+        let mut rules = rules_that_defend();
+        let waves = rules.waves.as_mut().unwrap();
+        (waves.crew_hits_for_per_second, waves.gap_seconds) = (100, 10);
+        let (mut sim, _) = attacked(rules, true);
+        if again {
+            give(&mut sim, Order::ShelterCrew { crew: 1 });
+        }
+        until(&mut sim, |now| !is_attacked(now));
+        assert!(waves_here(&sim), "more are on their way");
+        give(&mut sim, Order::ShelterCrew { crew: 1 });
+        loads(&sim);
+        let events = until(&mut sim, |now| now.waves.as_ref().unwrap().here.is_none());
+        assert!(told(&events).any(|(_, said)| matches!(said, WaveEvent::EnemyReachedPad { .. })));
+        assert!(!defenders(&events).contains(&1));
+        assert_eq!(task(&sim, 1), TaskKind::Shelter);
+    }
+}
+
+fn waves_here(sim: &Sim) -> bool {
+    waves(sim).here.is_some()
+}
+
+#[test]
+fn crews_from_the_shelter_are_back_in_it_for_the_next_slag() {
+    let mut rules = rules_that_defend();
+    rules.falls.blast_radius_per_size = 16_384;
+    rules.pad.damage_per_size = 0;
+    // Nobody can beat this wave, so the warning is what sends them back.
+    let waves = rules.waves.as_mut().unwrap();
+    (waves.marcher.health, waves.longest_wait_seconds) = (1000, 0);
+    (
+        waves.crew_hits_for_per_second,
+        waves.marcher.damage_per_size,
+    ) = (1, 0);
+    let mut sim = sim_with(1, rules);
+    give(&mut sim, Order::SetShelterAlone { on: false });
+    for crew in 1..=3 {
+        give(&mut sim, Order::ShelterCrew { crew });
+    }
+    let events = until(&mut sim, |now| (now.fall, now.phase) == (3, Phase::Warning));
+    assert_eq!(defenders(&events).len(), 3);
+    for crew in 1..=3 {
+        assert_eq!(task(&sim, crew), TaskKind::Shelter);
+    }
+    loads(&sim);
+    until(&mut sim, |now| now.phase == Phase::Salvage);
+    assert!(sim.snapshot().crews.iter().all(|crew| crew.health > 0));
+}
+
+#[test]
+fn a_badly_hurt_crew_stays_where_it_is() {
+    let mut rules = rules_that_defend();
+    for (least, goes) in [(100, true), (101, false)] {
+        rules.waves.as_mut().unwrap().defends_from_health = least;
+        let (_, events) = attacked(rules.clone(), true);
+        assert_eq!(!defenders(&events).is_empty(), goes);
+    }
 }
 
 #[test]
