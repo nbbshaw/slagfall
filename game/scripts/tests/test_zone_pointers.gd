@@ -70,10 +70,28 @@ func test_stays_clear_of_panels() -> void:
 					var rect := arrow.get_global_rect()
 					_check(hud.safe_part().encloses(rect), "%s at %s: inside the safe part" % [way, size])
 					_check(rect.size.x >= 48.0, "large enough for a finger")
+					for side: Vector2 in [Vector2.ZERO, Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+						await _move_mouse(rect.get_center() + side * (rect.size.x / 2.0 - 3.0))
+						var hit := tree.root.gui_get_hovered_control()
+						_check(hit == arrow, "%s at %s, text %s: a finger at its %s side reaches it, not %s" % [way, size, text_size, side, hit])
 					for part: Rect2 in hud.covers():
 						_check(not part.intersects(rect), "%s at %s, text %s: %s is clear of %s" % [way, size, text_size, rect, part])
 				orders.clear()
 			_check(seen == SIDES.size() or text_size > 1.0, "every side has its arrow at %s: %d" % [size, seen])
+
+
+func test_keeps_off_the_outpost() -> void:
+	tree.root.size = Vector2i(360, 640)
+	TextSize.apply(tree, 2.0)
+	for way: Vector2 in SIDES:
+		await _show_zones([SIDES[way]])
+		for y: int in [4000, 7000, 10000, 13000]:
+			_camera.look_at_ground(Ground.to_world(8192, y))
+			for i in 3:
+				await tree.process_frame
+			var middle := _camera.unproject_position(view._pad.global_position)
+			for arrow: Control in _arrows():
+				_check(not arrow.get_global_rect().has_point(middle), "%s from %d: the outpost can be tapped" % [way, y])
 
 
 func test_words_on_the_map_keep_clear() -> void:

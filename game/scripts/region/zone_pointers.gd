@@ -35,13 +35,15 @@ func _ready() -> void:
 
 
 ## Safe to call every frame: it only works when something has changed. `covered` are the parts of
-## the screen under panels, and `room` is the part without cameras and rounded corners.
-func follow(places: Array, camera: Camera3D, covered: Array[Rect2], room: Rect2) -> void:
-	var state := [places, camera.global_transform, camera.fov, covered, room, TextSize.factor, Palette.shown(Palette.DANGER)]
+## the screen under panels, and `room` is the part without cameras and rounded corners. They keep
+## off `outpost`, its part of the screen, as long as there is another place, because a tap there
+## sends crews to safety.
+func follow(places: Array, camera: Camera3D, covered: Array[Rect2], room: Rect2, outpost := Rect2()) -> void:
+	var state := [places, camera.global_transform, camera.fov, covered, room, outpost, TextSize.factor, Palette.shown(Palette.DANGER)]
 	if state == _last:
 		return
 	_last = state
-	var groups := _groups(places, camera, covered, room)
+	var groups := _groups(places, camera, covered, room, outpost)
 	while _arrows.size() < groups.size():
 		var arrow := Arrow.new()
 		arrow.pressed.connect(func() -> void: pressed.emit(arrow.place))
@@ -64,7 +66,7 @@ func covers() -> Array[Rect2]:
 
 ## One entry for each arrow: its `rect`, the `way` it points, how `many` zones it stands for, and
 ## the `place` of the nearest.
-func _groups(places: Array, camera: Camera3D, covered: Array[Rect2], room: Rect2) -> Array[Dictionary]:
+func _groups(places: Array, camera: Camera3D, covered: Array[Rect2], room: Rect2, outpost: Rect2) -> Array[Dictionary]:
 	var screen := camera.get_viewport().get_visible_rect()
 	var outside := places.filter(func(place: Vector3) -> bool:
 		return camera.is_position_behind(place) or not screen.has_point(camera.unproject_position(place)))
@@ -79,7 +81,11 @@ func _groups(places: Array, camera: Camera3D, covered: Array[Rect2], room: Rect2
 		if not same.is_empty():
 			same[0].many += 1
 			continue
-		var rect := _free_place(way, covered, arrows, room)
+		var rect := Rect2()
+		# Close by, the outpost can fill the screen. Then only its middle is kept free.
+		for kept_free: Rect2 in [outpost, outpost.intersection(Rect2(outpost.get_center(), Vector2.ZERO).grow(LEAST_SIZE)), Rect2()]:
+			if not rect.has_area():
+				rect = _free_place(way, covered, arrows + ([kept_free] as Array[Rect2]) if kept_free.has_area() else arrows, room)
 		if rect.has_area():
 			groups.append({"rect": rect, "way": way, "many": 1, "place": place})
 			arrows.append(rect)

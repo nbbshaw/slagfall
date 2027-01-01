@@ -241,5 +241,13 @@ func _has_point(point: Vector2) -> bool:
 	if not Rect2(Vector2.ZERO, size).has_point(point):
 		return false
 	var at := global_position + point
-	return _held.get_children().any(func(part: Node) -> bool:
-		return part is Control and part.visible and part.get_global_rect().has_point(at))
+	return _held.get_children().any(func(part: Node) -> bool: return _is_at(part, at))
+
+
+## Rows that only hold buttons do not count themselves, because the map shows between those.
+func _is_at(part: Node, at: Vector2) -> bool:
+	if not (part is Control and part.visible and part.get_global_rect().has_point(at)):
+		return false
+	if part is FlowContainer and part.mouse_filter == MOUSE_FILTER_IGNORE:
+		return part.get_children().any(func(inner: Node) -> bool: return _is_at(inner, at))
+	return true

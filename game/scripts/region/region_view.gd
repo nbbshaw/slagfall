@@ -22,6 +22,8 @@ var _zones: Dictionary[int, Node3D] = {}
 var _craters := Node3D.new()
 var _pad: Node3D
 var _pad_top: Node3D
+## In metres.
+var _pad_radius := 0.0
 var _pad_label: MapLabel
 ## Crews that have gathered metal since their last order.
 var _gatherers: Dictionary[int, bool] = {}
@@ -106,11 +108,22 @@ func _spread_labels() -> void:
 	var parts: Array[Rect2] = covered.call()
 	if pointers != null:
 		var places := _zones.values().map(func(zone: Node3D) -> Vector3: return zone.global_position)
-		pointers.follow(places, camera, parts, safe_part.call())
+		pointers.follow(places, camera, parts, safe_part.call(), _pad_on_screen(camera))
 		parts.append_array(pointers.covers())
 	MapLabel.spread(labels, camera, parts, safe_part.call())
 	for crew: CrewShape in _crews.values():
 		crew.number.follow()
+
+
+func _pad_on_screen(camera: Camera3D) -> Rect2:
+	var middle := _pad.global_position
+	if camera.is_position_behind(middle):
+		return Rect2()
+	var found := Rect2(camera.unproject_position(middle), Vector2.ZERO)
+	for side: Vector3 in [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]:
+		if not camera.is_position_behind(middle + side * _pad_radius):
+			found = found.expand(camera.unproject_position(middle + side * _pad_radius))
+	return found
 
 
 ## Puts a zone's words above its ring where the ring is narrower than they are, because they
@@ -406,6 +419,7 @@ func _show_pad(pad: Dictionary) -> void:
 		_pad = Node3D.new()
 		_pad.position = Ground.to_world(pad.x, pad.y)
 		var radius: float = pad.radius / Ground.UNITS_PER_METRE
+		_pad_radius = radius
 		if Ground.land != null:
 			# The landing site is not quite level. The pad stands on its highest part, and on a
 			# base that fills the gap where the ground falls away.
