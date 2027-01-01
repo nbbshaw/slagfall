@@ -49,6 +49,8 @@ class Model:
         # While `scraped` is true, new parts show bare, bright metal all over, like an edge that slag has scraped.
         self.scraped, self.sharp, self.sooty = False, sharp, True
         self.grain, self.surface, self.longest, self.least_light = grain, None, 2.2, 0.25
+        # Faces that meet at a smaller angle than `soft` are shaded as one round surface. Raise it for things that have grown.
+        self.soft = ROUND
         self.name, self.folder, self.most_triangles = name, folder, most_triangles
         self.meaning = set(meaning)
         self.colours = list(read_palette())
@@ -377,7 +379,7 @@ class Model:
             for loop in face.loops:
                 normal = Vector((0, 0, 0))
                 for near in loop.vert.link_faces:
-                    if near is face or near.normal.angle(face.normal, 9) < ROUND:
+                    if near is face or near.normal.angle(face.normal, 9) < self.soft:
                         # Large faces win, so that they stay flat and the bevel between them bends.
                         normal += near.normal * near.calc_area() * (0.02 if near[worn] else 1)
                 normal = normal.normalized() if normal.length > 1e-9 else face.normal
