@@ -1707,7 +1707,9 @@ fn a_save_with_an_impossible_wave_is_refused() {
 /// Each change makes a good save say something about guns that no run can.
 #[test]
 fn a_save_with_impossible_guns_is_refused() {
-    let replay = recordings().find(|r| r.rules.guns.is_some()).unwrap();
+    // Nobody moves a gun in the recording against the hive.
+    let moved = |r: &crate::replay::Replay| r.rules.guns.is_some() && r.rules.hive.is_none();
+    let replay = recordings().find(moved).unwrap();
     // One save while a crew packs the first gun up, and one while it is on its way with it.
     let (mut packing, mut carrying) = (None, None);
     replay

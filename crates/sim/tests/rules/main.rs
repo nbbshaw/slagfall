@@ -8,6 +8,7 @@ mod shipped;
 mod beacon;
 mod blueprints;
 mod buildings;
+mod burrowers;
 mod carry;
 mod chains;
 mod charges;

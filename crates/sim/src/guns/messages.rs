@@ -65,4 +65,7 @@ pub struct GunView {
     pub carried_by: Option<u32>,
     /// The enemy it shoots at now.
     pub target: Option<u32>,
+    /// The nest it shoots at now, because no enemy is in its reach. Left out if there is none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nest: Option<u32>,
 }

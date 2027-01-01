@@ -2,7 +2,7 @@
   "seed": 5,
   "steps": 1900,
   "land": "generated",
-  "checksum": "813699b4440c8ae2",
+  "checksum": "9046aaa3f4c068e3",
   "rules": {
     "phases": {
       "calm_seconds": [
@@ -129,6 +129,7 @@
       },
       "heal_each_calm": 20,
       "breaking_per_second": 30,
+      "gun_percent": 50,
       "crew_damage_per_second": 2,
       "crew_stops_at": 20,
       "pod_health": 45,
@@ -151,7 +152,9 @@
         "partly_until": 30,
         "fully_until": 55,
         "partly_percent": 67,
-        "fully_percent": 50
+        "fully_percent": 50,
+        "hollow_partly_percent": 133,
+        "hollow_fully_percent": 150
       }
     }
   },

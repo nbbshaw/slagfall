@@ -249,7 +249,7 @@ impl Sim {
     }
 
     /// Where this gun shoots from and how far, once it is set up and unless it is broken.
-    fn covers(&self, building: u32) -> Option<(Point, i32)> {
+    pub(crate) fn covers(&self, building: u32) -> Option<(Point, i32)> {
         let (gun, kind) = self.gun(building)?;
         if gun.set_up < kind.setup_seconds || !self.is_in_use(building) {
             return None;
@@ -259,7 +259,7 @@ impl Sim {
 
     /// The enemy that this gun can shoot now: the nearest one in reach. The player sees every
     /// enemy in reach of a gun, so this gives no hidden one away.
-    fn target_of(&self, building: u32) -> Option<u32> {
+    pub(crate) fn target_of(&self, building: u32) -> Option<u32> {
         let (from, reach) = self.covers(building)?;
         self.nearest_enemy(from, reach)
     }
@@ -272,11 +272,19 @@ impl Sim {
         })
     }
 
+    pub(crate) fn gun_ids(&self) -> Vec<u32> {
+        let guns = self.guns.iter().flat_map(|all| &all.guns);
+        guns.map(|gun| gun.building).collect()
+    }
+
+    /// What one shot of this gun takes off an enemy.
+    pub(crate) fn gun_damage(&self, building: u32) -> Option<u32> {
+        self.gun(building).map(|(_, kind)| kind.damage_per_second)
+    }
+
     /// Every gun shoots once.
     pub(crate) fn guns_fire(&mut self) {
-        let guns = self.guns.iter().flat_map(|all| &all.guns);
-        let guns: Vec<u32> = guns.map(|gun| gun.building).collect();
-        for building in guns {
+        for building in self.gun_ids() {
             let (Some(enemy), Some((_, kind))) = (self.target_of(building), self.gun(building))
             else {
                 continue;
@@ -312,6 +320,7 @@ impl Sim {
             setup_steps_left: (kind.setup_seconds - gun.set_up) * STEPS_PER_SECOND,
             carried_by: self.carrier_of(building),
             target: self.target_of(building),
+            nest: self.nest_shot_by(building),
         })
     }
 

@@ -1,6 +1,7 @@
 //! The hive's hold on a region: its nests, the watcher that brings it lessons, and the pods in
 //! which it grows its answers. What it learns is worked out in `hive.rs`.
 
+mod gunfire;
 mod messages;
 mod rules;
 mod waiting;
@@ -28,11 +29,13 @@ use crate::{
 };
 
 /// Raise this when what a save holds of this feature changes shape.
-pub(crate) const VERSION: u32 = 1;
+pub(crate) const VERSION: u32 = 2;
 
 /// The health of a nest and the harm done to it are kept in hundredths, so that an answer
 /// weakens each second of work by exactly its percentage.
 const HUNDREDTHS: u32 = 100;
+/// How far from the First Nest pods grow.
+const PODS_TILES_AWAY: u32 = 3;
 
 /// `None` in [`Sim`] while the feature is off.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -51,6 +54,14 @@ pub(crate) struct Hold {
     pods: Option<PodCluster>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     posts: Vec<waiting::Post>,
+}
+
+/// Who or what ended a nest, by its id.
+#[derive(Clone, Copy)]
+enum Breaker {
+    Crew(u32),
+    Slag(u32),
+    Gun(u32),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -237,7 +248,7 @@ impl Sim {
             health: left,
         });
         if left == 0 {
-            self.break_nest(id, Some(crew), None);
+            self.break_nest(id, Breaker::Crew(crew));
         }
         self.after_work_at_hive(index, left == 0);
     }
@@ -412,7 +423,7 @@ impl Sim {
                 });
             }
             if health == 0 {
-                self.break_nest(id, None, Some(zone.id));
+                self.break_nest(id, Breaker::Slag(zone.id));
             }
         }
         if let Some(nest) = eater {
@@ -422,7 +433,12 @@ impl Sim {
 
     /// A nest is gone for good. Only a crew brings anything back from it. Without nests, there is
     /// no hive here.
-    fn break_nest(&mut self, id: u32, crew: Option<u32>, zone: Option<u32>) {
+    fn break_nest(&mut self, id: u32, by: Breaker) {
+        let (crew, zone, building) = match by {
+            Breaker::Crew(crew) => (Some(crew), None, None),
+            Breaker::Slag(zone) => (None, Some(zone), None),
+            Breaker::Gun(building) => (None, None, Some(building)),
+        };
         let nest = self.nest_mut(id);
         let (first, found, Point { x, y }) = (nest.first, nest.found, nest.at);
         let rules = self.rules.hive.as_ref().filter(|_| crew.is_some());
@@ -438,6 +454,7 @@ impl Sim {
                 nest: id,
                 crew,
                 zone,
+                building,
                 x,
                 y,
                 metal,
@@ -598,23 +615,34 @@ impl Sim {
         }
     }
 
-    /// The tile next to a nest that is nearest to the pad, of those a crew can walk to from there.
+    /// Where pods grow: straight out from a nest, where a crew can walk to them from there. Nests are
+    /// drawn 14 metres wide, so the pods stand clear of it if the land lets them. Of the sides that
+    /// are left, the one nearest to the pad counts, and then the south, where the camera looks from.
     fn beside(&self, nest: Point) -> Point {
-        let TilePos { x, y } = tile_of(nest);
-        let sides = [
-            (x.checked_sub(1), Some(y)),
-            (x.checked_add(1), Some(y)),
-            (Some(x), y.checked_sub(1)),
-            (Some(x), y.checked_add(1)),
-        ];
-        let sides = sides
-            .into_iter()
-            .filter_map(|(x, y)| Some(TilePos { x: x?, y: y? }));
-        let reached = sides.filter(|&side| self.region.can_step(tile_of(nest), side));
-        let nearest = reached
-            .map(centre)
-            .min_by_key(|side| self.pad.at.squared_distance(*side));
-        nearest.unwrap_or(nest)
+        let sides = [(0, 1), (-1, 0), (1, 0), (0, -1)];
+        let reached = (1..=PODS_TILES_AWAY).rev().find_map(|tiles| {
+            sides
+                .into_iter()
+                .filter_map(|side| self.walk_straight(nest, side, tiles))
+                .min_by_key(|&at| self.pad.at.squared_distance(at))
+        });
+        reached.unwrap_or(nest)
+    }
+
+    /// The middle of the tile that many steps away in one direction, if a crew can walk there straight.
+    fn walk_straight(&self, from: Point, (x, y): (isize, isize), tiles: u32) -> Option<Point> {
+        let mut tile = tile_of(from);
+        for _ in 0..tiles {
+            let next = TilePos {
+                x: tile.x.checked_add_signed(x)?,
+                y: tile.y.checked_add_signed(y)?,
+            };
+            if !self.region.can_step(tile, next) {
+                return None;
+            }
+            tile = next;
+        }
+        Some(centre(tile))
     }
 
     /// Chooses where the watcher sits this calm: somewhere the player can see it.
@@ -825,7 +853,7 @@ impl Sim {
                 memory: lesson.memory(),
                 answer: lesson.answer,
                 growing: lesson.pods.map(|pods| pods.answer),
-                harm_percent: rules.learning.percent_left(lesson.answer),
+                harm_percent: hold.mind.percent_done(tactic, &rules.learning),
             }
         });
         Some(HiveView {
@@ -846,7 +874,7 @@ impl Sim {
                 },
             ),
             tactics: tactics
-                .filter(|view| view.last_share > 0 || view.memory > 0)
+                .filter(|view| view.last_share > 0 || view.memory > 0 || view.harm_percent != 100)
                 .collect(),
             hit_radius: rules.hit_radius,
             crew_damage_per_second: rules.crew_damage_per_second,
@@ -928,5 +956,69 @@ fn a_tile_on(from: Point, to: Point) -> Point {
     Point {
         x: along(from.x, to.x),
         y: along(from.y, to.y),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use slagfall_planet::RegionPos;
+
+    use super::*;
+    use crate::replay::Replay;
+
+    fn rules() -> Rules {
+        let text = include_str!("../../../tests/hive.json");
+        Replay::from_json(text).unwrap().rules
+    }
+
+    #[test]
+    fn pods_stand_clear_of_every_nest() {
+        for seed in 0..40 {
+            let land = Region::generate(seed, RegionPos { x: 0, y: 0 });
+            for land in [Region::flat(), land] {
+                let sim = Sim::new(seed, rules(), land).unwrap();
+                for nest in &sim.hive.as_ref().unwrap().nests {
+                    let (x, y) = tiles_between(nest.at, sim.beside(nest.at));
+                    assert_eq!((x.min(y), x.max(y)), (0, PODS_TILES_AWAY as usize));
+                }
+            }
+        }
+    }
+
+    /// Nests stand on open land, so this looks from every tile of a few regions.
+    #[test]
+    fn on_steep_land_pods_stand_as_far_away_as_they_can() {
+        let mut sim = Sim::new(1, rules(), Region::flat()).unwrap();
+        let mut seen = [0; PODS_TILES_AWAY as usize + 1];
+        for tile in 0..8 * REGION_SIZE * REGION_SIZE {
+            let (x, tile) = (tile / REGION_SIZE.pow(2), tile % REGION_SIZE.pow(2));
+            if tile == 0 {
+                sim.region = Region::generate(1, RegionPos { x: x as i32, y: 0 });
+            }
+            let from = centre_of(tile);
+            let (x, y) = tiles_between(from, sim.beside(from));
+            assert!(x == 0 || y == 0, "not straight out");
+            let tiles = x + y;
+            seen[tiles] += 1;
+            if tiles < PODS_TILES_AWAY as usize {
+                for side in [(0, 1), (1, 0), (0, -1), (-1, 0)] {
+                    assert_eq!(sim.walk_straight(from, side, tiles as u32 + 1), None);
+                }
+            }
+        }
+        assert!(seen[1] > 0 && seen[2] > 0 && seen[3] > 0, "{seen:?}");
+    }
+
+    fn tiles_between(from: Point, to: Point) -> (usize, usize) {
+        let (from, to) = (tile_of(from), tile_of(to));
+        (from.x.abs_diff(to.x), from.y.abs_diff(to.y))
+    }
+
+    #[test]
+    fn of_two_sides_as_near_to_the_pad_pods_take_the_south() {
+        let mut sim = Sim::new(1, rules(), Region::flat()).unwrap();
+        let nest = centre(TilePos { x: 20, y: 20 });
+        sim.pad.at = centre(TilePos { x: 30, y: 30 });
+        assert_eq!(tile_of(sim.beside(nest)), TilePos { x: 20, y: 23 });
     }
 }

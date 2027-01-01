@@ -46,11 +46,22 @@ pub enum HiveEvent {
         called: bool,
         health: u32,
     },
-    /// By a crew or by slag, so one of `crew` and `zone` is `None`.
+    /// Once a second for each gun that shoots at a nest. `x` and `y` are the gun.
+    NestShot {
+        nest: u32,
+        building: u32,
+        x: i32,
+        y: i32,
+        nest_x: i32,
+        nest_y: i32,
+        health: u32,
+    },
+    /// By a crew, by slag or by a gun, so two of `crew`, `zone` and `building` are `None`.
     NestBroken {
         nest: u32,
         crew: Option<u32>,
         zone: Option<u32>,
+        building: Option<u32>,
         x: i32,
         y: i32,
         metal: u32,
@@ -206,6 +217,7 @@ pub struct TacticView {
     pub answer: Answer,
     /// The answer that grows in pods, or `None`.
     pub growing: Option<Answer>,
-    /// What is left of the harm this tactic does.
+    /// How much of its usual harm this tactic does. More than 100 for breaking while burrowers
+    /// hollow out the nests.
     pub harm_percent: u32,
 }

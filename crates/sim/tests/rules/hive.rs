@@ -9,14 +9,14 @@ use slagfall_sim::{
 
 use super::*;
 
-type Place = (u32, i32, i32);
+pub(super) type Place = (u32, i32, i32);
 
 /// The nests of flat land with seed 1, and where they stand.
-const SEED: u64 = 1;
+pub(super) const SEED: u64 = 1;
 const NORTH: Place = (4, 10_624, 3968);
 const MIDDLE: Place = (5, 7552, 3712);
-const EAST: Place = (6, 13_440, 8576);
-const FIRST: Place = (7, 2432, 7296);
+pub(super) const EAST: Place = (6, 13_440, 8576);
+pub(super) const FIRST: Place = (7, 2432, 7296);
 
 /// The numbers here are fixed, so that tuning the shipped ones breaks no test.
 pub(super) fn hive_rules() -> HiveRules {
@@ -33,6 +33,7 @@ pub(super) fn hive_rules() -> HiveRules {
         },
         heal_each_calm: 20,
         breaking_per_second: 3,
+        gun_percent: 5,
         crew_damage_per_second: 2,
         crew_stops_at: 20,
         pod_health: 45,
@@ -56,6 +57,8 @@ pub(super) fn hive_rules() -> HiveRules {
             fully_until: 55,
             partly_percent: 67,
             fully_percent: 50,
+            hollow_partly_percent: 133,
+            hollow_fully_percent: 150,
         },
     }
 }
@@ -82,30 +85,30 @@ fn quick_rules() -> Rules {
     rules
 }
 
-fn break_nest(crew: u32, (nest, ..): Place) -> Order {
+pub(super) fn break_nest(crew: u32, (nest, ..): Place) -> Order {
     Order::Hive(HiveOrder::BreakNest { crew, nest })
 }
 
-fn go_to(crew: u32, (_, x, y): Place) -> Order {
+pub(super) fn go_to(crew: u32, (_, x, y): Place) -> Order {
     move_crew(crew, x, y)
 }
 
-fn hive(sim: &Sim) -> HiveView {
+pub(super) fn hive(sim: &Sim) -> HiveView {
     sim.snapshot().hive.unwrap()
 }
 
-fn nest(sim: &Sim, (id, ..): Place) -> NestView {
+pub(super) fn nest(sim: &Sim, (id, ..): Place) -> NestView {
     let mut nests = hive(sim).nests.into_iter();
     nests.find(|nest| nest.id == id).unwrap()
 }
 
-fn knows(sim: &Sim, tactic: Tactic) -> Option<TacticView> {
+pub(super) fn knows(sim: &Sim, tactic: Tactic) -> Option<TacticView> {
     let mut known = hive(sim).tactics.into_iter();
     known.find(|known| known.tactic == tactic)
 }
 
 /// What was said about the hive, apart from what comes every second.
-fn news(events: Vec<Event>) -> Vec<HiveEvent> {
+pub(super) fn news(events: Vec<Event>) -> Vec<HiveEvent> {
     let told = |kind| match kind {
         EventKind::Hive(
             HiveEvent::NestWorked { .. }
@@ -244,6 +247,7 @@ fn work_on_a_nest_adds_up_over_visits() {
         nest: nest_id,
         crew: Some(1),
         zone: None,
+        building: None,
         x,
         y,
         metal: 40,
@@ -384,7 +388,7 @@ fn broken_pods_hatch_nothing_but_come_back() {
     go_on(&mut sim, 2, 0);
     let pods = hive(&sim).pods.unwrap();
     let (_, x, y) = FIRST;
-    assert_eq!((pods.x - x).abs() + (pods.y - y).abs(), 256);
+    assert_eq!((pods.x - x).abs() + (pods.y - y).abs(), 768);
     assert_eq!(pods.health, 45);
 
     give(&mut sim, break_pods);
@@ -758,7 +762,7 @@ fn the_hive_changes_no_forecast() {
     assert_eq!(forecasts(rules_with_hive()), forecasts(without));
 }
 
-fn short_sight() -> ScoutingRules {
+pub(super) fn short_sight() -> ScoutingRules {
     let sight = 3;
     ScoutingRules {
         pad_sight: 11,
