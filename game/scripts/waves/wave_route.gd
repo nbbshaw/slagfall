@@ -55,6 +55,23 @@ static func length_of(route: Array) -> float:
 	return length
 
 
+## How near a route comes to a place before it ends at the edge of the pad.
+static func distance_to(route: Array, place: Vector2, pad_radius: int) -> float:
+	var left := length_of(route) - pad_radius
+	var least := INF
+	for index in route.size() - 1:
+		var from := _point(route[index])
+		var to := _point(route[index + 1])
+		var length := from.distance_to(to)
+		if left <= 0.0:
+			break
+		if length > left:
+			to = from.lerp(to, left / length)
+		left -= length
+		least = minf(least, place.distance_to(Geometry2D.get_closest_point_to_segment(place, from, to)))
+	return least
+
+
 ## The place this far along a route, in the simulation's units.
 static func at(route: Array, way: float) -> Vector2:
 	for index in route.size() - 1:

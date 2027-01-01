@@ -154,6 +154,47 @@ func test_words_about_the_shelter() -> void:
 	_check(two.begins_with("Once inside the shelter, Ember and Flint are safe from slag and heal ") and two.ends_with(" each."), two)
 
 
+func test_a_repair_without_metal_says_what_it_needs() -> void:
+	var sim := _new_paused_run()
+	var shield: Dictionary = sim.state.shields[0]
+	shield.merge({"health": 41, "max_health": 100}, true)
+	sim.state.metal = 0
+	_sim.advanced.emit(sim.steps)
+	orders.toggle_crew(1)
+	orders.pick({"kind": "shield", "id": 1, "x": shield.x, "y": shield.y})
+	_check(sim.command.type == "repair_shield", "the order goes through: %s" % sim.command)
+	_check(_text("Notice") == "Order given, but you lack metal: this needs 30.", "and says at once what it lacks: " + _text("Notice"))
+	_sim.event_received.emit({"type": "crew_finished", "step": 1, "crew": 1, "x": 0, "y": 0, "reason": "no_metal"})
+	_check("needs 30" in _text("Notice"), "a crew that stops at once does not wipe that away")
+	hud.notice.hide()
+	_sim.event_received.emit({"type": "crew_finished", "step": 1, "crew": 1, "x": 0, "y": 0, "reason": "no_metal"})
+	_check("no metal left" in _text("Notice"), "later it does say that it stopped")
+	sim.refusal = "crew_down"
+	orders.command_given.emit({"type": "repair_shield", "crew": 1, "shield": 1})
+	_check("needs" not in _text("Notice"), "a refused order has another reason")
+	sim.refusal = ""
+	sim.state.metal = 1
+	hud.notice.hide()
+	orders.command_given.emit({"type": "repair_shield", "crew": 1, "shield": 1})
+	_check(not hud.notice.visible, "with some metal it can begin")
+
+
+func test_what_every_kind_of_repair_needs() -> void:
+	var half := {"id": 7, "health": 10, "max_health": 40}
+	var now := {"metal": 0, "repair_metal_per_second": 1, "repair_health_per_second": 2, "pad": half, "shields": [half],
+			"buildings": {"placed": [half]}, "trucks": {"placed": [half]}, "roads": {"repair_metal_per_tile": 1, "cut": [100, 101, 166, 900]},
+			"chains": {"belts": [{"id": 7, "cuts": [{"x": 0, "y": 0}, {"x": 256, "y": 0}]}]}}
+	var at := RoadShape.middle_of(101)
+	for case: Array in [[{"type": "repair_pad"}, 15], [{"type": "repair_shield", "shield": 7}, 15], [{"type": "repair_building", "building": 7}, 15],
+			[{"type": "repair_truck", "truck": 7}, 15], [{"type": "repair_belt", "belt": 7}, 4], [{"type": "repair_road", "x": at.x, "y": at.y}, 3]]:
+		var words := RepairMetal.words(case[0], now)
+		_check(words.ends_with("needs %d." % case[1]), "%s: %s" % [case[0].type, words])
+		_check(RepairMetal.words(case[0], now.merged({"metal": 2}, true)).is_empty(), "nothing with metal for " + case[0].type)
+	_check(RepairMetal.words({"type": "move_crew"}, now).is_empty(), "nor for other orders")
+	half.health = 40
+	_check(RepairMetal.words({"type": "repair_pad"}, now).is_empty(), "nor for what is whole")
+
+
 func test_words_for_every_kind_of_left_work() -> void:
 	var was := {"id": 1, "name": "Ember", "task": "repair_shield", "health": 100, "target_x": 100, "target_y": 100}
 	for task: String in LeftWork.WORK + LeftWork.OTHERS:

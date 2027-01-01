@@ -19,7 +19,7 @@ static var saved := {}
 var phase_ends := 0
 var state := {
 	"map_size": 16384, "phase": "calm", "fall": 1, "last_fall": 6, "outcome": null,
-	"metal": 40, "rare_metal": 5, "shield_metal_cost": 60, "shield_rare_metal_cost": 30,
+	"metal": 40, "rare_metal": 5, "repair_metal_per_second": 1, "repair_health_per_second": 2, "shield_metal_cost": 60, "shield_rare_metal_cost": 30,
 	"treatment_cost": 5,
 	"pad": {"x": 8192, "y": 8192, "radius": 640, "health": 100, "max_health": 100},
 	"shields": [_shield(1, 8192, 6000)], "crews": [], "zones": [],

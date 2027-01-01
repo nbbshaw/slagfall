@@ -39,6 +39,8 @@ var _awaiting: Dictionary[String, int] = {}
 var _shelter_alone: Variant = null
 ## Whether this run has said what the shelter does.
 var _told_of_shelter := false
+## What was said of the last order, if it was a repair without metal.
+var _lacks_metal := ""
 
 
 func _ready() -> void:
@@ -371,7 +373,9 @@ func _on_event(event: Dictionary) -> void:
 			_hud.notice.show_notice(_who_awaits_treatment())
 		"crew_finished":
 			# What became of a nest is the news then, and its own message says it.
-			if event.reason not in ["work_done", "site_ended"]:
+			# A repair without metal was told of when it was ordered, with what it needs.
+			if event.reason not in ["work_done", "site_ended"] \
+					and not (event.reason == "no_metal" and _hud.notice.is_showing(_lacks_metal)):
 				_hud.notice.show_notice(tr("screen.crew.finished." + event.reason).format({"crew": _crew_name(event.crew)}))
 		"fall_announced":
 			if event.kind != "ordinary":
@@ -479,7 +483,8 @@ func _on_command_given(command: Dictionary) -> void:
 	var crews: Array = _sim.snapshot().crews.duplicate(true) if command.has("crew") else []
 	var was_covered: bool = command.type == "move_shield" and ShieldReach.covers_pad(_sim.snapshot())
 	var refused: Array[int] = []
-	for one in _orders.for_each_crew(command):
+	var orders := _orders.for_each_crew(command)
+	for one in orders:
 		_was_refused = false
 		_sim.send(one)
 		if _was_refused and one.has("crew"):
@@ -489,10 +494,12 @@ func _on_command_given(command: Dictionary) -> void:
 	if command.has("crew"):
 		_orders.end_order(command, refused)
 		var left := LeftWork.words(crews, _sim.snapshot().crews)
-		if not left.is_empty():
-			told.append(left)
-			_hud.notice.show_notice(" ".join(told))
-		elif told.is_empty():
+		_lacks_metal = RepairMetal.words(command, _sim.snapshot()) if refused.size() < orders.size() else ""
+		for words: String in [left, _lacks_metal]:
+			if not words.is_empty():
+				told.append(words)
+				_hud.notice.show_notice(" ".join(told))
+		if told.is_empty():
 			_tell_of_shelter(ShelterWords.sent_in(crews, _sim.snapshot().crews))
 	# Shows the result even while paused.
 	_show_snapshot()
