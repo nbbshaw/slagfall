@@ -35,6 +35,7 @@ var _fitted := []
 @onready var _forecast: Label = %Forecast
 @onready var _calm: Label = %Calm
 @onready var _stores: Label = %Stores
+@onready var _goods: Label = %Goods
 @onready var _status: Label = %Status
 @onready var _lines: Control = $Lines
 
@@ -61,9 +62,9 @@ func _gui_input(event: InputEvent) -> void:
 
 ## Lets a line wrap when it is wider than the screen.
 func fit_text() -> void:
-	_fitted = [phase.text, _stores.text]
+	_fitted = [phase.text, _stores.text, _goods.text]
 	var room := SafeArea.room(self).x - get_theme_stylebox(&"panel").get_minimum_size().x
-	for line: Label in [phase, _stores]:
+	for line: Label in [phase, _stores, _goods]:
 		TextSize.wrap(line, room)
 	_status.custom_minimum_size.x = minf(280.0 * TextSize.factor, room)
 	# Keeps its width while that line is hidden.
@@ -106,8 +107,10 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	_stores.text = tr("screen.stores").format({"metal": snapshot.metal, "rare": snapshot.rare_metal,
 			"health": snapshot.pad.health, "max_health": snapshot.pad.max_health})
 	_stores.show()
+	_goods.text = ChargeWords.stores(snapshot)
+	_goods.visible = not _goods.text.is_empty()
 	# Changes of the screen or the text size call fit_text() themselves.
-	if _fitted != [phase.text, _stores.text]:
+	if _fitted != [phase.text, _stores.text, _goods.text]:
 		fit_text()
 
 

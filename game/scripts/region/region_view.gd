@@ -63,6 +63,8 @@ var _reach: ShieldReach
 var pointers: ZonePointers
 ## Words that rise from the map now.
 var _rising: Array = []
+## How many times as fast a crew with a charge gathers.
+var _charge_times := 1
 ## The step and the zone of the last slag that something was saved from.
 var _last_saved := Vector2i(-1, -1)
 ## The settings that the shields and landing zones were made with: colours and movement.
@@ -162,6 +164,12 @@ func show_crew_notes(notes: Dictionary[int, String]) -> void:
 		_crews[id].number.note = notes.get(id, "")
 
 
+## Marks the crews that carry a charge.
+func show_charges(carriers: Array) -> void:
+	for id: int in _crews:
+		_crews[id].number.has_charge = id in carriers
+
+
 ## Draws shadows and glow into this run's land. Comes after `clear`.
 func light(ground: Ground, sun: DirectionalLight3D) -> void:
 	_light = RegionLight.new(ground, sun)
@@ -196,6 +204,7 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	# The same step comes twice when an order is given while paused.
 	var moved: bool = snapshot.step != _step
 	_step = snapshot.step
+	_charge_times = snapshot.get("charges", {}).get("gather_times", 1)
 	_carrying = snapshot.crews.any(func(crew: Dictionary) -> bool: return crew.has("load"))
 	if _made_with != _look():
 		_made_with = _look()
@@ -337,6 +346,10 @@ func show_event(event: Dictionary) -> void:
 			_say(at, tr("fetching.map.lifted"), Palette.LAMP)
 		"crew_put_down":
 			_say(at, tr("fetching.map.put_down"), Palette.DANGER)
+		"charge_taken":
+			_say_once(at, tr("charges.map.taken"), Palette.LAMP)
+		"charge_used":
+			_say(at, tr("charges.map.used").format({"times": _charge_times}), Palette.LAMP)
 		"crew_recovered":
 			_say(at, tr("screen.map.recovered"), Palette.LAMP)
 		"crew_awaits_treatment":
