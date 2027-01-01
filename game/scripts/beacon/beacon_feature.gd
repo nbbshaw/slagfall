@@ -31,6 +31,7 @@ var _called := 0
 
 func _ready() -> void:
 	super()
+	at_any_point = true
 	_button.toggle_mode = true
 	_button.theme_type_variation = &"ChoiceButton"
 	_button.pressed.connect(_press_beacon)
