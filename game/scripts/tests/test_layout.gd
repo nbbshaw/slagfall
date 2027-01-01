@@ -250,6 +250,38 @@ func test_map_beside_a_long_report() -> void:
 	hud.report.hide()
 
 
+## Large text on a phone on its side: each button has one line, so that none is cut in two.
+func test_large_text_on_a_low_screen() -> void:
+	_new_paused_run()
+	tree.root.size = Vector2i(801, 360)
+	TextSize.apply(tree, 2.0)
+	orders.toggle_crew(1)
+	for frame in 12:
+		await tree.process_frame
+	for button: String in ["RepairPad", "RepairShield", "Shelter", "BuildShield", "Crew1"]:
+		_check(not "\n" in tr(_control(button).text), "%s has one line: %s" % [button, _control(button).text])
+	_check(_control("RepairPad").text != _control("RepairShield").text, "the two repairs read apart")
+	_check("1 Flint 100" in _text("Crew1") and "Waiting" in _control("Crew1").accessibility_name, "a crew keeps its name and health")
+	var seen: Rect2 = _control("OrderScroll").get_global_rect()
+	_check(seen.encloses(_control("BuildShield").get_global_rect()), "the second row is whole: %s in %s" % [_control("BuildShield").get_global_rect(), seen])
+	_sim._sim.state.crews[0].health = 0
+	_sim.advanced.emit(_sim._sim.steps)
+	_check("Flint Down" in _text("Crew1"), "a crew that is down says so: " + _text("Crew1"))
+	hud._show_setup(true)
+	for frame in 12:
+		await tree.process_frame
+	hud.setup.show_seed(123456789012345678)
+	for frame in 4:
+		await tree.process_frame
+	_check((_control("SetupScroll") as Control).get_global_rect().encloses(_control("Settings").get_global_rect()), "Settings is whole under More")
+	hud._show_setup(false)
+	TextSize.apply(tree, 1.0)
+	tree.root.size = Vector2i(1280, 720)
+	for frame in 4:
+		await tree.process_frame
+	_check("\n" in _text("Crew1") and "\n" in tr(_control("RepairPad").text), "small text has two lines again")
+
+
 func _show_long_report(lines: int) -> void:
 	hud.report.hide()
 	hud.report.show_report("Fall 1", "\n".join(PackedStringArray(range(lines))), false)
@@ -266,7 +298,11 @@ func _check_taps_beside_report(strip: ScrollContainer) -> void:
 	var tapped := [false]
 	var note := func(_at: Vector3) -> void: tapped[0] = true
 	_camera.ground_tapped.connect(note)
-	await _tap(Vector2(strip.get_global_rect().end.x - 20, 100))
+	var beside := Vector2(strip.get_global_rect().end.x - 20, 100)
+	if hud.report.get_global_rect().has_point(beside):
+		# It reaches the side of the screen. The map then shows between the panels.
+		beside.x = (hud.status.get_global_rect().end.x + hud.report.get_global_rect().position.x) / 2.0
+	await _tap(beside)
 	_check(tapped[0], "a tap beside the report reaches the map")
 	tapped[0] = false
 	await _tap(hud.report.get_global_rect().intersection(strip.get_global_rect()).get_center())

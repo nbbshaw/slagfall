@@ -36,10 +36,11 @@ func _ready() -> void:
 
 ## Safe to call every frame: it only works when something has changed. `covered` are the parts of
 ## the screen under panels, and `room` is the part without cameras and rounded corners. They keep
-## off `outpost`, its part of the screen, as long as there is another place, because a tap there
-## sends crews to safety.
+## off `outpost`, its part of the screen, or at least off its middle, because a tap there sends
+## crews to safety. Without another place, there is no arrow.
 func follow(places: Array, camera: Camera3D, covered: Array[Rect2], room: Rect2, outpost := Rect2()) -> void:
-	var state := [places, camera.global_transform, camera.fov, covered, room, outpost, TextSize.factor, Palette.shown(Palette.DANGER)]
+	# A copy, because the map adds the arrows to its own list afterwards.
+	var state := [places, camera.global_transform, camera.fov, covered.duplicate(), room, outpost, TextSize.factor, Palette.shown(Palette.DANGER)]
 	if state == _last:
 		return
 	_last = state
@@ -83,7 +84,7 @@ func _groups(places: Array, camera: Camera3D, covered: Array[Rect2], room: Rect2
 			continue
 		var rect := Rect2()
 		# Close by, the outpost can fill the screen. Then only its middle is kept free.
-		for kept_free: Rect2 in [outpost, outpost.intersection(Rect2(outpost.get_center(), Vector2.ZERO).grow(LEAST_SIZE)), Rect2()]:
+		for kept_free: Rect2 in [outpost, outpost.intersection(Rect2(outpost.get_center(), Vector2.ZERO).grow(LEAST_SIZE))]:
 			if not rect.has_area():
 				rect = _free_place(way, covered, arrows + ([kept_free] as Array[Rect2]) if kept_free.has_area() else arrows, room)
 		if rect.has_area():

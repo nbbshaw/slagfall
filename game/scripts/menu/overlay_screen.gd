@@ -24,11 +24,20 @@ func _ready() -> void:
 	_back.grab_focus()
 	# Android's back button would close the game.
 	_quit_on_go_back = get_tree().quit_on_go_back
+	FitScroll.let_buttons_scroll(_content)
+	# Pages and sections add their buttons later.
+	get_tree().node_added.connect(_on_node_added)
 	get_tree().quit_on_go_back = false
 
 
 func _exit_tree() -> void:
 	get_tree().quit_on_go_back = _quit_on_go_back
+	get_tree().node_added.disconnect(_on_node_added)
+
+
+func _on_node_added(node: Node) -> void:
+	if node is Button and _content.is_ancestor_of(node):
+		FitScroll.let_buttons_scroll(node)
 
 
 func _notification(what: int) -> void:

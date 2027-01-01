@@ -19,6 +19,9 @@ const CREW_WIDTH := 102.0
 const SHORT_CREW_WIDTH := 60.0
 ## Below this width or height, in layout units, a feature's panel can take the place of the crews.
 const SMALL_SCREEN := 480.0
+## On a low screen with text this large, each button gets a single line. Otherwise a second row
+## would be cut off in the middle of its words.
+const LARGE_TEXT := 1.5
 
 ## While true, the crews and New shield make room for a feature's panel on a small screen, so
 ## that the map does not have to. Cancel brings them back.
@@ -35,6 +38,10 @@ var _treatment_cost := 0
 
 ## Whether crews are short of room, and go without their names.
 var _short := false
+## Whether each button has a single line.
+var _flat := false
+## What the order buttons say, as keys or as words with their price.
+var _words: Dictionary[Button, String] = {}
 var _crews_shown: Array = []
 var _add_crews := _new_button("AddCrews", "screen.order.add_crews")
 var _all_crews := _new_button("AllCrews", "screen.order.all_crews")
@@ -60,6 +67,8 @@ func _ready() -> void:
 	for button: Button in [_all_crews, _add_crews]:
 		_actions.add_child(button)
 		_actions.move_child(button, _build_shield.get_index() + 1)
+	for button: Button in [_shelter, _repair_pad, _repair_shield, _add_crews, _all_crews]:
+		_words[button] = button.text
 	_add_crews.toggle_mode = true
 	_add_crews.theme_type_variation = &"ChoiceButton"
 	_add_crews.toggled.connect(add_crews_toggled.emit)
@@ -124,7 +133,11 @@ func _make_room() -> void:
 
 
 func fit_text() -> void:
+	_flat = TextSize.factor >= LARGE_TEXT and SafeArea.room(self).y < SMALL_SCREEN
 	_show_crews(_crews_shown)
+	(_crews as WrapRow).fit()
+	for button in _words:
+		button.text = tr(_words[button]).replace("\n", " ") if _flat else _words[button]
 
 
 ## Crews with their names may take one line on a small screen, and two on a large one.
@@ -137,14 +150,15 @@ func _is_short_of_room(count: int) -> bool:
 
 
 func show_snapshot(snapshot: Dictionary) -> void:
-	_build_shield.text = tr("screen.order.new_shield").format(
+	_words[_build_shield] = tr("screen.order.new_shield").format(
 			{"metal": snapshot.shield_metal_cost, "rare": snapshot.shield_rare_metal_cost})
 	_treatment_cost = snapshot.treatment_cost
 	# Greyed out while there is nothing to repair.
 	_repair_pad.disabled = snapshot.pad.health >= snapshot.pad.max_health
 	_repair_shield.disabled = not snapshot.shields.any(
 			func(shield: Dictionary) -> bool: return shield.health < shield.max_health)
-	_show_crews(snapshot.crews)
+	_crews_shown = snapshot.crews
+	fit_text()
 
 
 ## A crew that is down can only be treated, and only at times. New shield comes first, so
@@ -166,7 +180,8 @@ func show_choice(crew: int, crew_down: bool, can_be_treated: bool, shield: int, 
 	for one: Dictionary in _crews_shown:
 		if one.id == crew:
 			price = one.get("treatment_cost", price)
-	_treat.text = tr("screen.order.treat").format({"rare": price})
+	_words[_treat] = tr("screen.order.treat").format({"rare": price})
+	fit_text()
 	for order: Button in [_shelter, _repair_pad, _repair_shield]:
 		order.visible = crew != 0 and not crew_down
 
@@ -207,6 +222,11 @@ func _show_crews(crews: Array) -> void:
 		button.custom_minimum_size.x = (SHORT_CREW_WIDTH if _short else CREW_WIDTH) * TextSize.factor
 		button.text = tr("screen.crew.button.short" if _short else "screen.crew.button").format(
 				{"number": crew.id, "crew": crew.name, "health": crew.health, "task": task})
+		if _flat:
+			button.accessibility_name = button.text
+			# What is wrong matters more than the health.
+			var state: Variant = crew_notes.get(crew.id, task if crew.health == 0 else crew.health)
+			button.text = tr("screen.crew.button").format({"number": crew.id, "crew": crew.name, "health": state}).get_slice("\n", 0)
 
 
 func _new_crew_button() -> Button:

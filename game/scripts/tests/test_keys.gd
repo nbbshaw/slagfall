@@ -55,6 +55,10 @@ func test_saved_run_by_key() -> void:
 	_check(not _sim.is_running() and _text("Start") == "Replace?", "N asks before it replaces a saved run")
 	await _press_key(KEY_TAB)
 	_check(_control("Continue").has_focus(), "Tab reaches Continue first")
+	for button: String in ["Menu", "Settings"]:
+		if _control(button).visible:
+			await _press_key(KEY_TAB)
+			_check(_control(button).has_focus(), "then %s" % button)
 	await _press_key(KEY_TAB)
 	_check(_control("Seed").has_focus(), "and then the seed box")
 	_control("Continue").grab_focus()
