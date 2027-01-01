@@ -303,6 +303,22 @@ fn finding_the_factory_ends_the_scouting() {
     assert_eq!(started(&events), [Stage::Clear]);
 }
 
+/// Otherwise the region could never be taken.
+#[test]
+fn finding_the_wreck_of_the_factory_clears_the_region_at_once() {
+    let mut rules = held_by_a_factory();
+    rules.scouting = Some(short_sight());
+    let machines = rules.machines.as_mut().unwrap();
+    (machines.hit_radius, machines.factory.damage_per_size) = (16_384, 100);
+    let mut sim = sim_with(SEED, rules);
+    let events = kinds(run(&mut sim, CYCLE));
+    assert_eq!(started(&events), [], "nobody has found it");
+    let (_, x, y) = FACTORY;
+    give(&mut sim, move_crew(1, x, y));
+    let events = kinds(run(&mut sim, 500));
+    assert_eq!(started(&events), [Stage::Clear, Stage::Secure]);
+}
+
 #[test]
 fn a_region_is_cleared_once_its_factory_is_broken() {
     let mut sim = sim_at_sites(held_by_a_factory());

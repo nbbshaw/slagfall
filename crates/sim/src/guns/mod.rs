@@ -248,13 +248,28 @@ impl Sim {
         self.show_zones();
     }
 
-    /// The enemy that this gun can shoot now: the nearest one in reach.
-    fn target_of(&self, building: u32) -> Option<u32> {
+    /// Where this gun shoots from and how far, once it is set up and unless it is broken.
+    fn covers(&self, building: u32) -> Option<(Point, i32)> {
         let (gun, kind) = self.gun(building)?;
         if gun.set_up < kind.setup_seconds || !self.is_in_use(building) {
             return None;
         }
-        self.nearest_enemy(self.building_middle(building).ok()?, kind.reach)
+        Some((self.building_middle(building).ok()?, kind.reach))
+    }
+
+    /// The enemy that this gun can shoot now: the nearest one in reach. The player sees every
+    /// enemy in reach of a gun, so this gives no hidden one away.
+    fn target_of(&self, building: u32) -> Option<u32> {
+        let (from, reach) = self.covers(building)?;
+        self.nearest_enemy(from, reach)
+    }
+
+    pub(crate) fn is_in_reach_of_a_gun(&self, at: Point) -> bool {
+        let mut guns = self.guns.iter().flat_map(|all| &all.guns);
+        guns.any(|gun| {
+            let covers = self.covers(gun.building);
+            covers.is_some_and(|(from, reach)| from.within(reach, at))
+        })
     }
 
     /// Every gun shoots once.

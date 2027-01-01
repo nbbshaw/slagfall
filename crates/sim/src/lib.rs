@@ -19,6 +19,7 @@ mod crews;
 mod falls;
 mod fetching;
 mod guns;
+mod hiring;
 mod lengths;
 mod loss;
 mod machines;
@@ -73,6 +74,7 @@ pub use crews::{CrewRules, CrewStart};
 pub use falls::{FallKind, FallNews, FallRules, ShapeEvent, ShapeRules};
 pub use fetching::{FetchingEvent, FetchingOrder, FetchingRules};
 pub use guns::{GunEvent, GunKind, GunKindView, GunOrder, GunRules, GunView};
+pub use hiring::{Food, HiringEvent, HiringOrder, HiringRules, HiringView};
 pub use lengths::{LengthKind, LengthRules, MapRules, RunLength};
 pub use loss::{GriefReason, LossEvent, LossOrder, LossRules, MemorialView, NameView, PlaceView};
 pub use machines::{
@@ -92,7 +94,9 @@ pub use rules::Rules;
 pub use salvage::SalvageRules;
 pub use save::{Land, LoadError};
 pub use scouting::{CrewSight, ScoutingEvent, ScoutingRules, ScoutingView};
-pub use settled::{FallRefused, Settled, SettledEvent, SettledEventKind, SettledRules};
+pub use settled::{
+    FallRefused, Priority, PriorityRules, Settled, SettledEvent, SettledEventKind, SettledRules,
+};
 pub use shields::{ShieldRules, ShieldStart};
 pub use sim::Sim;
 pub use stages::{ProvingReason, Stage, StageEvent, StageOrder, StageRules, StagesView};
@@ -106,8 +110,8 @@ pub use waves::{
     EnemyKind, EnemyRules, EnemyView, WaveEvent, WaveRules, WaveTiming, WaveView, WavesView,
 };
 pub use weather::{
-    ColdRules, Compass, DustRules, FogRules, GaleRules, RegionWeather, WeatherEffect, WeatherEvent,
-    WeatherKind, WeatherRules, WeatherView,
+    ColdRules, Compass, DustRules, FogRules, GaleRules, RegionWeather, SporeRules, WeatherEffect,
+    WeatherEvent, WeatherKind, WeatherRules, WeatherView,
 };
 
 /// How many steps make one second of game time at normal speed.

@@ -21,6 +21,7 @@ const SILENT: Array[String] = [
 	"shelter_alone_set",  # The switch in the settings shows it.
 	"person_hurt",  # It comes with "crew_hurt", which is heard, or with "fog_hurt_crew".
 	"fog_hurt_crew",  # Comes every second. A loop will cover it before weather is switched on.
+	"spores_ate_metal",  # Comes every few seconds. A loop will cover it before weather is switched on.
 	"site_worked",  # Comes every second. The crew's work is a loop in place_sound.gd.
 	"enemy_appeared",  # The sound for the wave plays once for all enemies, and their march is a loop.
 	"enemy_hurt",  # Comes every second. The enemy strikes back as often, and that is heard.
@@ -29,6 +30,9 @@ const SILENT: Array[String] = [
 	# Death and goodbye stay quiet until they have sounds of their own.
 	"person_died", "person_joined", "crew_grieves", "memorial_placed", "memorial_built",
 	"load_set_off",  # The crew is seen turning back, and "load_delivered" is heard.
+	# Hiring and food too. Hunger will want one before hiring is switched on.
+	"crew_hired", "rations_bought", "rations_delivered", "crews_kept_fed",
+	"rations_eaten", "crew_food_changed", "food_runs_out",
 	"road_cut",  # The slag that made the cut is heard landing.
 	"fall_announced",  # Comes with the start of calm, which has its own sound.
 ]

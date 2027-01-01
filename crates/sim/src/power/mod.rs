@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 pub use messages::{PowerEvent, PowerView};
 pub use rules::{GeneratorKind, PowerRules};
 
+use crate::point::Point;
 use crate::save::ensure;
 use crate::sim::Sim;
 use crate::{EventKind, Rules};
@@ -64,6 +65,21 @@ impl Sim {
                 self.finish_building(id, by);
             }
         }
+    }
+
+    /// Whether power can be short after slag has landed here and broken this many shields. More
+    /// of them may break then, and that only helps. Only a broken generator makes it worse.
+    pub(crate) fn may_be_short_after(&self, broken: u32, lands_at: Point, blast: i32) -> bool {
+        let Some(PowerView { supply, needed, .. }) = self.power_view() else {
+            return false;
+        };
+        let mut buildings = self.building_ids();
+        needed > supply + broken
+            || buildings.any(|id| {
+                let kind = self.kind_of_building(id);
+                kind.is_ok_and(|kind| self.powered_by_kind(&kind.name) > 0)
+                    && self.blast_reaches_building(id, lands_at, blast)
+            })
     }
 
     /// How many shields a building of this kind keeps working.

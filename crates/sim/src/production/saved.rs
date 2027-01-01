@@ -71,6 +71,7 @@ impl Site {
                     && fits(&work.makes)
                     && (1..=GRAINS / u64::from(STEPS_PER_SECOND)).contains(&work.most)
                     && work.left.is_none_or(|left| left <= most_room)
+                    && work.trickle <= if work.left.is_some() { work.most } else { 0 }
                     && work.now <= if self.stopped { 0 } else { work.wanted() }
             })
     }

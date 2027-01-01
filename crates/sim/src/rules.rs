@@ -20,6 +20,7 @@ use crate::crews::CrewRules;
 use crate::falls::{FallRules, ShapeRules};
 use crate::fetching::FetchingRules;
 use crate::guns::GunRules;
+use crate::hiring::HiringRules;
 use crate::lengths::LengthRules;
 use crate::loss::LossRules;
 use crate::machines::MachineRules;
@@ -98,6 +99,8 @@ pub struct Rules {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub carry: Option<CarryRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hiring: Option<HiringRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lengths: Option<LengthRules>,
 }
 
@@ -107,7 +110,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 30] = [
+    pub const FILES: [&str; 31] = [
         "phases",
         "falls",
         "pad",
@@ -137,6 +140,7 @@ impl Rules {
         "guns",
         "shapes",
         "blueprints",
+        "hiring",
         "lengths",
     ];
 
@@ -174,6 +178,7 @@ impl Rules {
             guns: from_file("guns", &read)?,
             shapes: from_file("shapes", &read)?,
             blueprints: from_file("blueprints", &read)?,
+            hiring: from_file("hiring", &read)?,
             lengths: from_file("lengths", &read)?,
         };
         rules.check()?;
@@ -259,6 +264,10 @@ impl Rules {
             (
                 "blueprints",
                 (self.blueprints.as_ref()).map_or(Ok(()), BlueprintRules::check),
+            ),
+            (
+                "hiring",
+                self.hiring.as_ref().map_or(Ok(()), HiringRules::check),
             ),
         ] {
             result.map_err(|why| format!("{name}.json: {why}"))?;

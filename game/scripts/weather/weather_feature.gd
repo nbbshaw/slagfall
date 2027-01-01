@@ -2,7 +2,7 @@ class_name WeatherFeature
 extends RegionFeature
 ## Weather: says what is coming, draws it, and shows how long each crew can stay out in it.
 ## The rules are in crates/sim/src/weather. The kinds so far are acid
-## fog, the cold snap, the dust storm and the gale.
+## fog, the cold snap, the dust storm, the gale and the spore bloom.
 
 ## Warnings that come this close together, in seconds of the game, share one message.
 const TOGETHER := 2
@@ -32,6 +32,8 @@ var _steps_per_second := 1
 ## What the last fall's fog did, by the names of the crews.
 var _hurt: Array[String] = []
 var _downed: Array[String] = []
+## The metal that the last fall's spores ate, as far as the player saw.
+var _eaten := 0
 ## The crews in the message about danger, and in the one about crews that went down.
 var _warned := Group.new()
 var _lost := Group.new()
@@ -65,6 +67,7 @@ func clear() -> void:
 	_seen = false
 	_hurt.clear()
 	_downed.clear()
+	_eaten = 0
 	_warned = Group.new()
 	_lost = Group.new()
 
@@ -91,6 +94,7 @@ func show_event(event: Dictionary) -> void:
 			if event.phase == "warning":
 				_hurt.clear()
 				_downed.clear()
+				_eaten = 0
 		"fog_hurt_crew":
 			var who := _name_of(event.crew)
 			if event.health > 0:
@@ -101,6 +105,8 @@ func show_event(event: Dictionary) -> void:
 			_downed.append(who)
 			_lost.add(who, event.step, TOGETHER * _steps_per_second)
 			notice_wanted.emit(_with_names("weather.acid_fog.down", _lost.names))
+		"spores_ate_metal":
+			_eaten += event.metal
 		"fog_endangers_crew":
 			_warned.add(_name_of(event.crew), event.step, TOGETHER * _steps_per_second, event.seconds_left)
 			notice_wanted.emit(_with_names("weather.acid_fog.danger", _warned.names).format({"seconds": _warned.seconds}))
@@ -129,12 +135,15 @@ func losses() -> int:
 	return _downed.size() + _hurt.size()
 
 
-func report(_whole_run: bool) -> String:
+## The report after a fall opens as the salvage begins, and spores go on until it ends.
+func report(whole_run: bool) -> String:
 	var lines: Array[String] = []
 	if not _downed.is_empty():
 		lines.append(_with_names("weather.acid_fog.report_down", _downed))
 	if not _hurt.is_empty():
 		lines.append(_with_names("weather.acid_fog.report_hurt", _hurt))
+	if _eaten > 0:
+		lines.append(tr("weather.spore_bloom.report" if whole_run else "weather.spore_bloom.report_so_far").format({"metal": _eaten}))
 	return "\n".join(lines)
 
 
@@ -182,6 +191,8 @@ func _new_ground(weather: Dictionary, snapshot: Dictionary) -> GroundWeather:
 		"gale":
 			_wind = weather.blows_to
 			return Gale.new(size, WeatherPanel.wind(_wind), height_at)
+		"spore_bloom":
+			return SporeBloom.new(size, height_at)
 		_:
 			return AcidFog.new(size, height_at)
 

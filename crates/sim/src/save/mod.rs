@@ -23,7 +23,7 @@ use crate::sim::on_map;
 use crate::weather::Weather;
 use crate::{
     Rules, Sim, beacon, blueprints, buildings, carry, chains, charges, clock, crews, falls,
-    fetching, guns, lengths, loss, machines, pad, people, power, questions, roads, salvage,
+    fetching, guns, hiring, lengths, loss, machines, pad, people, power, questions, roads, salvage,
     scouting, settled, shields, stages, trucks, upgrades, walls, waves, weather,
 };
 
@@ -163,6 +163,7 @@ impl Sim {
             loss,
             waves,
             loads,
+            hiring,
             guns,
             events: _,
         } = self;
@@ -300,6 +301,9 @@ impl Sim {
         if let Some(state) = loss {
             write(&mut out, "loss", loss::VERSION, &rules.loss, state);
         }
+        if let Some(state) = hiring {
+            write(&mut out, "hiring", hiring::VERSION, &rules.hiring, state);
+        }
         if let Some(lengths) = &rules.lengths {
             write(&mut out, "lengths", lengths::VERSION, lengths, &());
         }
@@ -368,6 +372,7 @@ impl Sim {
         let (gun_rules, guns) = read_if_there(&mut saved, "guns", guns::VERSION)?.unzip();
         let (blueprint_rules, _) =
             read_if_there::<_, ()>(&mut saved, "blueprints", blueprints::VERSION)?.unzip();
+        let (hiring_rules, hiring) = read_if_there(&mut saved, "hiring", hiring::VERSION)?.unzip();
         nothing_left(&saved)?;
         let region = core.region()?;
         let mut sim = Self {
@@ -404,6 +409,7 @@ impl Sim {
                 guns: gun_rules,
                 shapes,
                 blueprints: blueprint_rules,
+                hiring: hiring_rules,
                 lengths,
             },
             region,
@@ -435,6 +441,7 @@ impl Sim {
             loss,
             waves,
             loads,
+            hiring,
             guns,
             events: Vec::new(),
         };
@@ -483,7 +490,8 @@ impl Sim {
         self.check_saved_stages()?;
         self.check_saved_walls()?;
         self.check_saved_weather()?;
-        self.check_saved_loss()
+        self.check_saved_loss()?;
+        self.check_saved_hiring()
     }
 }
 
@@ -584,6 +592,7 @@ pub(crate) fn version_of(file: &str) -> u32 {
         "upgrades" => upgrades::VERSION,
         "walls" => walls::VERSION,
         "loss" => loss::VERSION,
+        "hiring" => hiring::VERSION,
         "waves" => waves::VERSION,
         "guns" => guns::VERSION,
         "shapes" => falls::VERSION,

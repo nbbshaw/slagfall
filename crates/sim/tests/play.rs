@@ -79,14 +79,20 @@ fn a_player_who_does_everything_makes_every_choice() {
         fetched_treatment_cost: 20,
         carry_speed_percent: 50,
     });
+    let on = |name: &str| match name {
+        "hiring" => content(name).replacen("\"on\": false", "\"on\": true", 1),
+        _ => content(name),
+    };
+    rules.hiring = Rules::from_files(on).unwrap().hiring;
     let total = |plan: Plan| {
         let runs = (0..SEEDS).map(|seed| play(plan, seed, &rules, Region::flat()));
-        runs.fold([0; 4], |sum, run| {
+        runs.fold([0; 5], |sum, run| {
             [
                 sum[0] + run.treated,
                 sum[1] + run.built,
                 sum[2] + run.moved,
                 sum[3] + run.fetched,
+                sum[4] + run.hired,
             ]
         })
     };
@@ -101,6 +107,7 @@ fn a_player_who_does_everything_makes_every_choice() {
     assert_eq!(total(Plan { builds, ..all })[1], 0);
     assert_eq!(total(Plan { moves, ..all })[2], 0);
     assert_eq!(total(Plan { fetches, ..all })[3], 0);
+    assert_eq!(total(Plan { hires: 0, ..all })[4], 0);
 }
 
 #[test]

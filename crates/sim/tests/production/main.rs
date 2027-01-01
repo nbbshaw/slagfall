@@ -45,6 +45,11 @@ fn a_region_ends_up_the_same_however_its_time_is_divided() {
         let (drills, workshops) = (random.between(1, 4), random.between(0, 6));
         let layout = Layout::random(&mut random, drills, workshops, 2);
         let mut watched = layout.build();
+        // In every other region, drills go on slowly once their deposits are empty.
+        for &site in &watched.sites {
+            let percent = (seed % 2) as u32 * 30;
+            watched.production.set_trickle(site, percent).unwrap();
+        }
         let mut away = watched.clone();
         let mut visited = watched.clone();
         let pad = layout.pad();
@@ -197,6 +202,42 @@ fn a_whole_deposit_reaches_the_pad_to_the_last_grain() {
 }
 
 #[test]
+fn a_drill_can_go_on_slowly_once_its_deposit_is_empty() {
+    let mut production = Production::new(0);
+    let mine = production.add_site(drill(Some(120))).unwrap();
+    let endless = production.add_site(drill(None)).unwrap();
+    let store = production.add_site(pad(500)).unwrap();
+    production.add_belt(mine, store, SULPHUR, 60).unwrap();
+    assert_eq!(production.set_trickle(mine, 101), Err(Refused::BadPlan));
+    production.set_trickle(mine, 25).unwrap();
+    production.set_trickle(endless, 25).unwrap();
+
+    // One in 5 seconds.
+    production.advance_to(3_000);
+    assert_eq!(production.goods(store, SULPHUR), Ok(60));
+    production.advance_to(6_000);
+    assert_eq!(production.goods(store, SULPHUR), Ok(120));
+    assert_eq!(production.working(mine), Ok(Working::Dry));
+    assert_eq!(production.made_an_hour(mine), Ok(180));
+    // One in 20.
+    production.advance_to(10_000);
+    assert_eq!(production.goods(store, SULPHUR), Ok(140));
+    assert_eq!(production.deposit(mine), Ok(Some(Deposit::new(0))));
+    assert_eq!(production.made_an_hour(endless), Ok(0), "its store is full");
+    assert_eq!(production.deposit(endless), Ok(None));
+
+    // Never faster than at full speed, and never without a deposit.
+    let saved = serde_json::to_value(&production).unwrap();
+    let most = saved["sites"][0]["work"]["most"].as_u64().unwrap();
+    for (site, trickle, fine) in [(0, most, true), (0, most + 1, false), (1, 1, false)] {
+        let mut changed = saved.clone();
+        changed["sites"][site]["work"]["trickle"] = trickle.into();
+        let loaded = serde_json::from_value::<Production>(changed);
+        assert_eq!(loaded.is_ok(), fine, "{site} {trickle}");
+    }
+}
+
+#[test]
 fn a_full_store_stops_the_whole_line_and_spending_starts_it_again() {
     let mut production = Production::new(0);
     let mine = production.add_site(drill(None)).unwrap();
@@ -340,6 +381,9 @@ fn no_changed_number_in_a_save_can_cause_a_crash() {
     let mut random = Random(5);
     let layout = Layout::random(&mut random, 3, 3, 2);
     let mut region = layout.build();
+    for &site in &region.sites {
+        region.production.set_trickle(site, 30).unwrap();
+    }
     region.production.advance_to(1_234);
     let saved = serde_json::to_value(&region.production).unwrap();
     let mut places = Vec::new();
