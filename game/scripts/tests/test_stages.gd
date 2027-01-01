@@ -189,7 +189,7 @@ func test_fits_on_phones() -> void:
 			tree.root.size = size
 			area._fit_screen()
 			await _frames(12)
-			for key: String in ["question", "question.audit", "question.wave", "question.audit.wave", "called.order", "called.waited", "begins.clear", "begins.secure", "begins.secure.waits", "begins.secure.alone", "begins.settle"]:
+			for key: String in ["question", "question.audit", "question.wave", "question.audit.wave", "called.order", "called.waited", "begins.clear", "begins.clear.hive", "begins.clear.hive.found", "begins.secure", "begins.secure.waits", "begins.secure.alone", "begins.settle"]:
 				hud.notice.show_notice(tr("stages." + key).format({"fall": 12, "count": 40}))
 				await _frames(3)
 				_check(clear.encloses(_control("Notice").get_global_rect()),
@@ -224,6 +224,28 @@ func _staged_run() -> FakeSim:
 	sim.state.last_fall = 12
 	_show(sim)
 	return sim
+
+
+func test_the_hive_has_words_of_its_own() -> void:
+	var sim := _staged_run()
+	sim.state["hive"] = {"nests": [], "pods": null, "watcher": null, "tactics": []}
+	_show(sim)
+	_check("Find the First Nest" in _words(), "scouting is about the First Nest: " + _words())
+	sim.state.stages.stage = "clear"
+	_send_event({"type": "stage_started", "step": 9, "stage": "clear", "fall": 4})
+	_show(sim)
+	_check("Break every nest" in _words() and "machines" not in _words(), "clearing is about nests: " + _words())
+	_check("You found the First Nest" in _text("Notice"), "a message says what was found: " + _text("Notice"))
+	sim.state.erase("scouting")
+	sim.state.stages.stage = "scout"
+	_show(sim)
+	_check("2 of 4" in _words() and "Break every nest" in _words(), "without scouting, nests come first: " + _words())
+	sim.state.stages.stage = "clear"
+	_send_event({"type": "stage_started", "step": 9, "stage": "clear", "fall": 1})
+	_show(sim)
+	_check("The hive holds this region" in _text("Notice"), "but not if nothing had to be: " + _text("Notice"))
+	_send_event({"type": "run_ended", "step": 9, "fall": 12, "outcome": "not_secured", "rare_metal": 0, "rare_metal_gathered": 0})
+	_check(_feature().report(true) == "The hive still had nests.", "the report says why: " + _feature().report(true))
 
 
 ## A run in which the proving fall can be called.

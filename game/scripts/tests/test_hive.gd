@@ -24,6 +24,19 @@ func test_nests_say_what_they_are() -> void:
 	_check("broken" in _words("nest", 1), "and is called that")
 
 
+func test_a_nest_heals() -> void:
+	var sim := _hive_run()
+	sim.state.hive.nests[0].health = 270
+	_show(sim)
+	_event({"type": "nest_healed", "nest": 1, "x": 5000, "y": 8000, "health": 290})
+	sim.state.hive.nests[0].health = 290
+	_show(sim)
+	_check(_feature()._nests[1].label.text == "290/450 +20", "its number says so: " + _feature()._nests[1].label.text)
+	sim.steps += HiveFeature.HEALED_SECONDS * sim.steps_per_second()
+	_show(sim)
+	_check(_feature()._nests[1].label.text == "290/450", "for a while")
+
+
 func test_crews_stand_in_front() -> void:
 	var sim := _hive_run()
 	for place: Array in [[5000, 8000, HiveFeature.NEST_WIDTH], [12000, 6000, HiveFeature.FIRST_NEST_WIDTH], [11000, 6500, HiveFeature.PODS_WIDTH], [1, 1, 0.0]]:
@@ -155,6 +168,18 @@ func test_the_panel_says_what_it_remembers() -> void:
 	_check(not _control("HivePanel").visible, "and none while a wave is here")
 	tree.root.size = Vector2i(1280, 720)
 	await _frames()
+
+
+func test_a_broken_hive_has_no_panel() -> void:
+	var sim := _hive_run()
+	for nest: Dictionary in sim.state.hive.nests:
+		nest.health = 0
+	sim.state["scouting"] = {"seen_tiles": 1270, "seen_percent": 31, "goal_percent": 60, "fall_slag": 14, "hidden_zones": 0, "view_number": 7}
+	_show(sim)
+	_check(_control("HivePanel").visible, "there may be nests that nobody has found")
+	sim.state.erase("scouting")
+	_show(sim)
+	_check(not _control("HivePanel").visible, "nothing is left to say once every nest is broken")
 
 
 func test_events_are_told() -> void:

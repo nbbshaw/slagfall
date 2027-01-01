@@ -75,12 +75,14 @@ impl GunRules {
     pub(crate) fn check(
         &self,
         others: Option<Vec<&str>>,
-        has_waves: bool,
+        has_targets: bool,
         chains: Option<&ChainRules>,
     ) -> Result<(), String> {
         let mut names = others.ok_or("buildings.json must be on too")?;
-        if !has_waves {
-            return Err("waves.json must be on too, or there is nothing to shoot at".into());
+        if !has_targets {
+            return Err(
+                "waves.json or hive.json must be on too, or there is nothing to shoot at".into(),
+            );
         }
         in_range("the number of guns", self.guns.len(), 1, 100)?;
         for kind in &self.guns {
