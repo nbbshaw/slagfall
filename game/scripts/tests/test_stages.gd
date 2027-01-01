@@ -59,6 +59,24 @@ func test_calling_the_proving_fall_takes_two_presses() -> void:
 	_check(not _control("CallProvingFall").visible, "then the button goes")
 
 
+func test_the_last_stand_cannot_always_be_called() -> void:
+	var sim := _ready_run()
+	sim.state.stages.can_call_proving_fall = false
+	# Each is whether the player may call it at all, the waves before that, and what is said.
+	for case: Array in [[true, 2, "2 more waves"], [true, 1, "1 more wave"], [false, 0, "fall 6"], [false, 2, "fall 6"]]:
+		sim.state.stages.merge({"player_calls": case[0], "waves_before_call": case[1]}, true)
+		_send_event({"type": "stage_started", "step": 9, "stage": "secure", "fall": 4})
+		_show(sim)
+		for words: String in [_words(), _text("Notice"), StagesPanel.lines(sim.state, true)[0]]:
+			_check(case[2] in words, "%s: %s" % [case, words])
+			_check(case[0] or ("call" not in words.to_lower() and "sooner" not in words), "nothing about calling it: " + words)
+	sim.state.stages.merge({"player_calls": true, "waves_before_call": 2}, true)
+	_check("fall 6" in StagesPanel.goal(sim.state), "it also says when it comes by itself")
+	sim.state.stages.proving_fall = 5
+	_show(sim)
+	_check("keep the outpost standing" in _words(), "once it is next, only that matters")
+
+
 func test_the_question_says_which_wave_a_call_brings() -> void:
 	var sim := _ready_run()
 	sim.state["waves"] = {"coming": null, "here": null, "phase_waits_until_step": null, "enemies": [], "reach": 384,
@@ -171,7 +189,7 @@ func test_fits_on_phones() -> void:
 			tree.root.size = size
 			area._fit_screen()
 			await _frames(12)
-			for key: String in ["question", "question.audit", "question.wave", "question.audit.wave", "called.order", "called.waited", "begins.clear", "begins.secure", "begins.settle"]:
+			for key: String in ["question", "question.audit", "question.wave", "question.audit.wave", "called.order", "called.waited", "begins.clear", "begins.secure", "begins.secure.waits", "begins.secure.alone", "begins.settle"]:
 				hud.notice.show_notice(tr("stages." + key).format({"fall": 12, "count": 40}))
 				await _frames(3)
 				_check(clear.encloses(_control("Notice").get_global_rect()),
@@ -201,7 +219,8 @@ func test_fits_on_phones() -> void:
 func _staged_run() -> FakeSim:
 	var sim := _new_paused_run()
 	sim.state["scouting"] = {"seen_tiles": 1270, "seen_percent": 31, "goal_percent": 60, "fall_slag": 14, "hidden_zones": 0, "view_number": 7}
-	sim.state["stages"] = {"stage": "scout", "prove_by": null, "proving_fall": null, "can_call_proving_fall": false}
+	sim.state["stages"] = {"stage": "scout", "prove_by": null, "proving_fall": null, "can_call_proving_fall": false,
+			"player_calls": true, "waves_before_call": 0}
 	sim.state.last_fall = 12
 	_show(sim)
 	return sim

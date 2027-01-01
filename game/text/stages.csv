@@ -6,17 +6,26 @@ stages.title.settle,,Stage {number} of {count}: settle,The colony has come throu
 stages.goal.scout,,Seen {percent}% of the {goal}% you need,What ends the scout stage. Crews see ground as they walk.
 stages.goal.clear,,Break the machines' main site,What ends the clear stage.
 stages.goal.secure,,Last stand: fall {fall} or sooner,"The last stand is the last fall, which the outpost must survive. The player can call it, or it comes by itself in fall {fall}."
+stages.goal.secure.waits,stages.goal.secure.waits.many,"Last stand: call it after {count} more wave, or it comes in fall {fall}",The same goal while waves still have to be over before the player may call the last stand.
+,,"Last stand: call it after {count} more waves, or it comes in fall {fall}",The same for more than one.
+stages.goal.secure.alone,,Your last stand comes in fall {fall},The same goal in a player's first region. The last stand cannot be called there.
 stages.goal.proving,,Last stand: keep the outpost standing,Shown once the next fall is the last stand.
 stages.goal.settle,,The outpost held. Gather what you can,Shown during the last salvage.
 stages.late,,"Be ready in time for fall {last_fall}, or the region is lost",Shown in the last falls while the region is not ready to be secured.
 stages.short.scout,,Scout: seen {percent}% of {goal}%,One short line for small phones. The same as the goal of the stage.
 stages.short.clear,,Clear: break the main site,One short line for small phones. The same as the goal of the stage.
 stages.short.secure,,Last stand: fall {fall} or sooner,One short line for small phones. The same as the goal of the stage.
+stages.short.secure.waits,stages.short.secure.waits.many,Last stand: {count} more wave first,One short line for small phones. The same as the goal of the stage.
+,,Last stand: {count} more waves first,The same for more than one.
+stages.short.secure.alone,,Last stand: fall {fall},One short line for small phones. The same as the goal of the stage.
 stages.short.proving,,Last stand: keep the outpost standing,One short line for small phones. The same as the goal of the stage.
 stages.short.settle,,Settle: gather what you can,One short line for small phones. The same as the goal of the stage.
 stages.begins.scout,,Scout the region.,Not used while every region starts with this stage.
 stages.begins.clear,,You have found enough. Now break the machines' main site.,A message as the clear stage begins.
 stages.begins.secure,,"The region is ready. Call your last stand in a calm, or it comes in fall {fall}.",A message as the secure stage begins.
+stages.begins.secure.waits,stages.begins.secure.waits.many,"Ready. Call your last stand after {count} more wave, or it comes in fall {fall}.",The same while waves still have to be over first. Keep it short.
+,,"Ready. Call your last stand after {count} more waves, or it comes in fall {fall}.",The same for more than one.
+stages.begins.secure.alone,,The region is ready. Your last stand comes in fall {fall}.,The same in a player's first region. The last stand cannot be called there.
 stages.begins.settle,,The outpost held through the last stand. The region is yours.,A message as the settle stage begins.
 stages.call,,Call last stand,Button. Makes the next fall the last one.
 stages.call_now,,Call it now?,The same button after one press. The second press does it.
