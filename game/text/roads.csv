@@ -1,0 +1,25 @@
+keys,?plural,en,_notes
+roads.button,,"Road
+by length",Button. Starts to lay a road between two places.
+roads.choose_start,,"Drag from one place to another, or tap both. Two fingers move the map.",Shown after pressing Road.
+roads.choose_end,,Now choose where the road should end.,Shown after choosing where a road starts.
+roads.planned,,Crews are {times}× as fast on it. Drag its middle to bend it.,Shown while a road is planned. {times} is a number such as 2 or 1.5.
+roads.end_here,,"Press once to lead the road here, for {metal} metal.",In the list of the map. Added to a place on open ground.
+roads.bend_here,,"Press once to lead the road through here, for {metal} metal. Press again to lay it.",In the list of the map. Added to a place on open ground.
+roads.here,,There is a road here. Crews are {times}× as fast on it.,In the list of the map. {times} is a number such as 2 or 1.5.
+roads.cut_here,,The road is cut here.,In the list of the map.
+roads.lay,,Lay road,Button.
+roads.price,,{metal} metal,The price of a road. On a button and on the map.
+roads.mend,,Mend,Button. Sends a crew to mend a gap in a road.
+roads.choose_crew,,Choose the crew that should mend it.,Shown after pressing Mend.
+roads.laid,,The road is ready. It cost {metal} metal.,A message.
+roads.gap,roads.gap.many,A gap of {count} tile in a road. Mending it costs {metal} metal.,In the list of the map and when it is chosen.
+,,A gap of {count} tiles in a road. Mending it costs {metal} metal.,
+roads.map.cut,,Cut,On the map above a gap in a road. At most two short words.
+roads.map.not_possible,,Not possible,On the map above a road that cannot be laid there. At most two short words.
+roads.report.cut,roads.report.cut.many,Slag cut roads in {count} place.,A line in the report after a fall.
+,,Slag cut roads in {count} places.,
+screen.refused.no_such_road,,There is no road there.,Why an order was refused.
+screen.refused.nothing_to_lay,,There is a road already.,Why a road cannot be laid.
+screen.crew.task.repair_road,,Mending,On a small button. The crew is mending a road.
+accessibility.crew.repair_road,,"Crew {number}, {crew}, is mending a road. Health {health} of {max_health}.",{number} is the crew's number and {crew} its name.
