@@ -132,7 +132,7 @@ func test_words_where_a_crew_gathers() -> void:
 	for step in 2:
 		sim.state.crews[0].merge({"x": pile.x, "y": pile.y, "target_x": pile.x, "target_y": pile.y, "task": "gather"}, true)
 		_sim.advanced.emit(sim.steps + step)
-	view.choose(1, 0)
+	view.choose([1] as Array[int], 0)
 	await tree.process_frame
 	await tree.process_frame
 	view.show_event({"type": "metal_gathered", "step": 1, "crew": 1, "pile": 4, "x": pile.x, "y": pile.y, "metal": 1, "rare_metal": 0})

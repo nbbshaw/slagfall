@@ -11,16 +11,17 @@ use slagfall_planet::REGION_SIZE;
 pub use rules::{CrewSight, ScoutingRules};
 
 use crate::checksum::Fnv;
+use crate::crews::Task;
 use crate::falls::Zone;
 use crate::paths::PathMap;
 use crate::point::Point;
 use crate::save::ensure;
 use crate::shields::Shield;
 use crate::sim::Sim;
-use crate::{EventKind, Phase, UNITS_PER_TILE};
+use crate::{EventKind, FinishedReason, Phase, UNITS_PER_TILE};
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
-pub(crate) const VERSION: u32 = 2;
+pub(crate) const VERSION: u32 = 3;
 
 /// Tiles along each side, and the bits in one row.
 const SIZE: i32 = REGION_SIZE as i32;
@@ -33,6 +34,15 @@ pub(crate) struct Scouting {
     rows: Vec<u64>,
     /// The landing zones of the latest forecast that the player has been told about.
     shown_zones: Vec<u32>,
+    /// Who stops before which zone, because it came to light while they walked.
+    stops: Vec<Stop>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Stop {
+    crew: u32,
+    zone: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -107,6 +117,11 @@ fn tiles_in_sight(from: Tile, sight: u32) -> impl Iterator<Item = Tile> {
     tiles_around(from, sight as i32).filter(move |tile| tile.is_in_sight(from, sight))
 }
 
+/// Whether this order can still take a crew into slag that the player did not know of.
+fn has_stops(task: Task) -> bool {
+    !matches!(task, Task::Idle | Task::Shelter)
+}
+
 fn short_checksum(bytes: &[u8]) -> u32 {
     let mut hash = Fnv::new();
     hash.add_bytes(bytes);
@@ -167,6 +182,7 @@ impl Sim {
         let mut scouting = Scouting {
             rows: vec![0; REGION_SIZE],
             shown_zones: Vec::new(),
+            stops: Vec::new(),
         };
         scouting.look(Tile::under(self.pad.at), rules.pad_sight);
         let sight = rules.crew_sight.on(self.region.kind());
@@ -195,8 +211,9 @@ impl Sim {
     }
 
     /// Crews look around where they are. Goes after they walk and before anything lands, so that
-    /// a crew never walks under slag that has not been shown.
-    pub(crate) fn look_around(&mut self) {
+    /// a crew never walks under slag that has not been shown. `before` is where each crew was a
+    /// step ago.
+    pub(crate) fn look_around(&mut self, before: &[Point]) {
         let (Some(scouting), Some(rules)) = (&mut self.scouting, &self.rules.scouting) else {
             return;
         };
@@ -210,6 +227,76 @@ impl Sim {
         self.find_sites();
         self.find_nests();
         self.show_zones();
+        self.stop_before_slag(before);
+    }
+
+    fn stops_for_slag(&self) -> bool {
+        let rules = self.rules.scouting.as_ref();
+        rules.is_some_and(|rules| rules.stops_for_slag)
+    }
+
+    /// A crew on its way stops at the edge of each zone that has come to light since the player
+    /// sent it, because nobody could answer so short a warning. One that heads for the shelter or
+    /// carries a crew home goes on: standing still could be worse.
+    fn stop_before_slag(&mut self, before: &[Point]) {
+        for (index, &before) in before.iter().enumerate() {
+            let crew = &self.crews[index];
+            let (id, at) = (crew.id, crew.at);
+            let goes_on = matches!(crew.task, Task::Shelter | Task::Carry { .. });
+            if crew.health == 0 || at == before || goes_on {
+                continue;
+            }
+            // Only on its way in. One that was there already is better off walking.
+            let enters = |zone: &Zone| {
+                self.stops_at(id, zone.id)
+                    && self.could_hurt_at(zone, at)
+                    && !self.could_hurt_at(zone, before)
+            };
+            if !self.zones.iter().any(enters) {
+                continue;
+            }
+            let known = |zone: &Zone| self.is_shown(zone) && self.could_hurt_at(zone, before);
+            let is_safe = !self.zones.iter().any(known);
+            self.crews[index].at = before;
+            if is_safe {
+                self.halt(index, FinishedReason::SlagAhead);
+            } else {
+                self.finish(index, FinishedReason::SlagAhead);
+            }
+            self.move_trucks();
+        }
+        let busy = self.crews.iter().filter(|crew| has_stops(crew.task));
+        let busy: Vec<u32> = busy.map(|crew| crew.id).collect();
+        if let Some(scouting) = &mut self.scouting {
+            let to_come = |id: u32| self.zones.iter().any(|zone| zone.id == id);
+            let stops = &mut scouting.stops;
+            stops.retain(|stop| busy.contains(&stop.crew) && to_come(stop.zone));
+        }
+    }
+
+    fn stops_at(&self, crew: u32, zone: u32) -> bool {
+        let scouting = self.scouting.as_ref();
+        scouting.is_some_and(|scouting| scouting.stops.contains(&Stop { crew, zone }))
+    }
+
+    /// The player called these down themselves, and where they land is no surprise.
+    pub(crate) fn walk_on_past(&mut self, zones: &[u32]) {
+        if let Some(scouting) = &mut self.scouting {
+            scouting.stops.retain(|stop| !zones.contains(&stop.zone));
+        }
+    }
+
+    fn forget_stops(&mut self) {
+        if let Some(scouting) = &mut self.scouting {
+            scouting.stops.clear();
+        }
+    }
+
+    /// The player sent this crew knowing every zone that is shown, so it goes on.
+    pub(crate) fn walk_on(&mut self, crew: u32) {
+        if let Some(scouting) = &mut self.scouting {
+            scouting.stops.retain(|stop| stop.crew != crew);
+        }
     }
 
     /// The player watches slag from a zone they know come down, so they see where it lies.
@@ -253,6 +340,8 @@ impl Sim {
             // Zone ids start again with each fall.
             scouting.shown_zones.clear();
             self.show_zones();
+            // The player has the whole warning to answer these.
+            self.forget_stops();
             return;
         }
         for index in 0..self.zones.len() {
@@ -269,8 +358,19 @@ impl Sim {
                 continue;
             }
             let (id, view) = (zone.id, self.zone_view(zone));
+            let stops = self.stops_for_slag();
             if let Some(scouting) = &mut self.scouting {
                 scouting.shown_zones.push(id);
+                // Also those at work, which may walk on by themselves, and those that arrived in this
+                // very step.
+                let busy = self.crews.iter().filter(|crew| {
+                    stops && (has_stops(crew.task) || crew.arrived_on_step == Some(self.clock.step))
+                });
+                let stop = busy.map(|crew| Stop {
+                    crew: crew.id,
+                    zone: id,
+                });
+                scouting.stops.extend(stop);
             }
             self.say(EventKind::ZoneForecast(view));
         }
@@ -288,12 +388,25 @@ impl Sim {
         })
     }
 
-    /// The forecast can be too low, in a shower by far. Allowing for that every time means that a
-    /// zone being shown says nothing about its real size.
+    /// The size that slag of this zone could have. The forecast can be too low, in a shower by
+    /// far. Allowing for that every time means that a zone being shown says nothing about its real
+    /// size.
+    fn worst_size(&self, zone: &Zone) -> u32 {
+        let pieces = self.rules.pieces(self.seed, &self.region, self.clock.fall);
+        pieces.at_worst(zone.likely_size).max(zone.size)
+    }
+
+    /// Whether slag from this zone could hurt a crew that stands here.
+    fn could_hurt_at(&self, zone: &Zone, at: Point) -> bool {
+        let falls = &self.rules.falls;
+        let (middles, radius) = self.landing_circles(zone.centre, self.zone_radius());
+        let blast = radius + self.worst_size(zone) as i32 * falls.blast_radius_per_size;
+        middles.into_iter().any(|middle| middle.within(blast, at))
+    }
+
     fn could_do_harm(&self, zone: &Zone) -> bool {
         let falls = &self.rules.falls;
-        let pieces = self.rules.pieces(self.seed, &self.region, self.clock.fall);
-        let size = pieces.at_worst(zone.likely_size).max(zone.size);
+        let size = self.worst_size(zone);
         let (middles, radius) = self.landing_circles(zone.centre, self.zone_radius());
         let blast = radius + size as i32 * falls.blast_radius_per_size;
         let hit = |shield: &Shield| radius + self.shield_radius(shield.id);
@@ -403,6 +516,16 @@ impl Sim {
                 zones.contains(&shown[index]) && !shown[..index].contains(&shown[index])
             }),
             "the landing zones that have been seen",
+        )?;
+        let stops = &scouting.stops;
+        ensure(
+            (0..stops.len()).all(|index| {
+                let Stop { crew, zone } = stops[index];
+                self.crews.iter().any(|other| other.id == crew)
+                    && shown.contains(&zone)
+                    && !stops[..index].contains(&stops[index])
+            }) && (stops.is_empty() || calm == 0 && self.stops_for_slag()),
+            "which crews stop before slag",
         )
     }
 }

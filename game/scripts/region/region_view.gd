@@ -182,7 +182,7 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 		_crews[crew.id].update(crew, moved)
 		_crews[crew.id].fit(UpgradeParts.on(snapshot, "crew", crew.id))
 		_crews[crew.id].draw(_part_step)
-		_crews[crew.id].stand_beside(_width_at(crew, snapshot), crew.id)
+		_crews[crew.id].stand_beside(_width_at(crew, snapshot), crew.id, _shares_place(crew, snapshot))
 	_match(_shields, snapshot.shields, "id", func(shield: Dictionary) -> Node3D: return ShieldShape.new(shield))
 	var lacks_power: bool = snapshot.get("power", {}).get("is_short", false)
 	for shield: Dictionary in snapshot.shields:
@@ -212,6 +212,13 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 			# Any of a shower's pieces may be the huge one, until it is down.
 			words = tr("screen.map.size.unsure")
 		(_zones[zone.zone].get_child(0) as MapLabel).text = words
+
+
+## Whether another crew stands still in the very same place.
+func _shares_place(crew: Dictionary, snapshot: Dictionary) -> bool:
+	return crew.x == crew.target_x and crew.y == crew.target_y and snapshot.crews.any(
+			func(other: Dictionary) -> bool: return other.id != crew.id and other.x == crew.x and other.y == crew.y \
+					and other.target_x == other.x and other.target_y == other.y)
 
 
 ## How far the pile or shield that a crew works on reaches from its middle, in metres.
@@ -253,13 +260,13 @@ func crew_at_badge(at: Vector2) -> int:
 	return found
 
 
-## Lights the ring under what is chosen. 0 means none.
-func choose(crew: int, shield: int) -> void:
-	_crew_chosen = crew != 0
+## Lights the rings under what is chosen. 0 means no shield.
+func choose(crews: Array[int], shield: int) -> void:
+	_crew_chosen = not crews.is_empty()
 	for label: MapLabel in _amounts():
 		label.visible = _crew_chosen
 	for id in _crews:
-		_crews[id].choose(id == crew)
+		_crews[id].choose(id in crews)
 	for id in _shields:
 		_shields[id].choose(id == shield)
 

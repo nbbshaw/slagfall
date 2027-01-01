@@ -14,12 +14,18 @@ pub struct StageRules {
     /// A region that is not secured by this fall is not taken. It takes the place of `count` in
     /// `falls.json`.
     pub last_fall: u32,
+    /// Where no factory holds the region, the player can call the proving fall once this many
+    /// waves are over, or all that come before the last fall, if those are fewer.
+    pub waves_to_call: u32,
+    /// Off for a player's first region: the proving fall then comes by itself.
+    pub player_calls: bool,
 }
 
 impl StageRules {
     pub(crate) fn check(&self) -> Result<(), String> {
         in_range("falls_to_call", self.falls_to_call, 1, 100)?;
-        in_range("last_fall", self.last_fall, 1, 100)
+        in_range("last_fall", self.last_fall, 1, 100)?;
+        in_range("waves_to_call", self.waves_to_call, 0, 100)
     }
 
     /// The last fall the player can choose if `first` is the first.

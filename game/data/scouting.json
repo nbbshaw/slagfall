@@ -11,5 +11,6 @@
     "caves": 3
   },
   "building_sight": 5,
-  "goal_percent": 60
+  "goal_percent": 60,
+  "stops_for_slag": true
 }
