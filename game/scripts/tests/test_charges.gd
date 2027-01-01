@@ -1,0 +1,228 @@
+extends "screen_test.gd"
+## Sending crews for charges, and seeing who has one and how many there could be.
+
+const SIZES: Array[Vector2i] = [Vector2i(360, 640), Vector2i(640, 360)]
+const SHOP := Vector2i(10240, 9984)
+
+
+func test_hidden_while_the_feature_is_off() -> void:
+	var sim := _new_paused_run()
+	orders.toggle_crew(1)
+	_check(not _control("GetCharge").visible and not _control("Goods").visible, "nothing shows without charges")
+	sim.command = {}
+	await _press_key(KEY_BRACKETRIGHT)
+	_check(sim.command.is_empty(), "and the key does nothing")
+	sim.state["chains"] = {"deposits": [], "works": [], "belts": [], "pad": [{"goods": "powder", "count": 6, "holds": 20}]}
+	_show(sim)
+	_check(_text("Goods") == "Powder 6/20", "with goods alone, the stores have them: " + _text("Goods"))
+
+
+func test_send_a_crew() -> void:
+	var sim := _charge_run(12)
+	_check(not _control("GetCharge").visible, "no button before a crew is chosen")
+	orders.toggle_crew(1)
+	_check(_text("GetCharge") == "Get charge\n5 powder", "the button has the price: " + _text("GetCharge"))
+	_press()
+	_check(_was_sent(sim, {"type": "fetch_charge", "crew": 1, "building": null}), "it sends the crew to the outpost: %s" % sim.command)
+	sim.command = {}
+	await _press_key(KEY_BRACKETRIGHT)
+	_check(_was_sent(sim, {"type": "fetch_charge", "crew": 1, "building": null}), "and so does the key")
+	_send_for_one(sim, 1)
+	_check(not _control("GetCharge").visible, "one that is on its way needs no button")
+	_check("For charge" in _text("Crew1"), "its button says what it does: " + _text("Crew1"))
+	sim.state.crews[1].health = 0
+	_show(sim)
+	orders.toggle_crew(2)
+	_check(not _control("GetCharge").visible, "one that is down cannot go")
+
+
+func test_why_not() -> void:
+	var sim := _charge_run(3)
+	orders.toggle_crew(1)
+	_check("3/5 powder" in _text("GetCharge") and _button().disabled, "too little powder, and nothing makes it: " + _text("GetCharge"))
+	sim.command = {}
+	await _press_key(KEY_BRACKETRIGHT)
+	_check(sim.command.is_empty() and "nothing makes more" in _notice(), "the key says why: " + _notice())
+	sim.state.charges.crews = [1]
+	_show(sim)
+	_check("Has one" in _text("GetCharge") and _button().disabled, "a crew carries only one: " + _text("GetCharge"))
+	await _press_key(KEY_BRACKETRIGHT)
+	_check("has a charge already" in _notice(), "the key says so: " + _notice())
+
+
+func test_the_best_place() -> void:
+	var sim := _charge_run(3)
+	_add_workshop(sim, 7)
+	orders.toggle_crew(1)
+	_press()
+	_check(_was_sent(sim, {"building": 2}), "the workshop has enough: %s" % sim.command)
+	sim.state.chains.works[0].state = "out_of_use"
+	_show(sim)
+	_check("3/5" in _text("GetCharge") and not _button().disabled, "one that is not finished hands out nothing yet: " + _text("GetCharge"))
+	sim.state.buildings.placed[0].health = 0
+	_show(sim)
+	_check(_button().disabled, "and a broken one never will")
+	sim.state.buildings.placed[0].health = 60
+	sim.state.chains.works[0].merge({"state": "working", "stocks": [{"goods": "powder", "count": 1, "holds": 10}]}, true)
+	_show(sim)
+	_check("3/5" in _text("GetCharge") and not _button().disabled, "a crew can wait for more")
+	_press()
+	_check(_was_sent(sim, {"building": 2}), "at the workshop, as no belt brings any home: %s" % sim.command)
+	sim.state.chains.belts = [_belt_home()]
+	_show(sim)
+	_press()
+	_check(_was_sent(sim, {"building": null}), "or else at the outpost: %s" % sim.command)
+	sim.state.chains.pad[0].count = 5
+	_show(sim)
+	_check("5 powder" in _text("GetCharge"), "now there is enough for one")
+	_send_for_one(sim, 2)
+	_check("5/5" in _text("GetCharge"), "but another crew goes for it: " + _text("GetCharge"))
+
+
+func test_words_while_it_waits() -> void:
+	var sim := _charge_run(3)
+	_add_workshop(sim, 0)
+	sim.state.chains.belts = [_belt_home()]
+	_show(sim)
+	orders.toggle_crew(1)
+	# As the real simulation does at once on the order.
+	sim.state.crews[0].task = "fetch_charge"
+	_press()
+	_check("waits there" in _notice() and "3 of 5" in _notice(), "a message says what it waits for: " + _notice())
+
+
+func test_who_has_one() -> void:
+	var sim := _charge_run(12)
+	var narrow := view._crews[2].number.font_size_on_map().x
+	sim.state.charges.crews = [2]
+	_show(sim)
+	var badge: CrewBadge = view._crews[2].number
+	_check(badge.has_charge and not view._crews[1].number.has_charge, "the badge has a mark")
+	_check(badge.font_size_on_map().x > narrow and badge.text.ends_with("2"), "with room for it: " + badge.text)
+	_check((_control("Crew2").get_node("Charge") as Control).visible and not (_control("Crew1").get_node("Charge") as Control).visible,
+			"and so has its button")
+	hud.targets.open()
+	await tree.process_frame
+	_check(_list_has("10 rare metal or more, and gathers it 4× as fast"), "the list says what it does")
+	_check(_list_has("enough for 2 charges"), "and how many there could be")
+	hud.targets.close()
+	sim.state.charges.crews = []
+	_show(sim)
+	_check(not badge.has_charge and badge.font_size_on_map().x == narrow, "the mark goes with the charge")
+
+
+func test_stores() -> void:
+	var sim := _charge_run(12)
+	_check(_text("Goods") == "Powder 12/20, 2 charges", "the stores have both numbers: " + _text("Goods"))
+	sim.state.chains.pad[0].count = 5
+	_show(sim)
+	_check(_text("Goods") == "Powder 5/20, 1 charge", "one: " + _text("Goods"))
+	sim.state.chains.pad[0].count = 4
+	_show(sim)
+	_check(_text("Goods") == "Powder 4/20, 0 charges", "none: " + _text("Goods"))
+
+
+func test_events_are_told() -> void:
+	_charge_run(12)
+	_event({"type": "charge_taken", "crew": 1, "building": null, "x": 8192, "y": 8192})
+	_event({"type": "charge_used", "crew": 1, "pile": 4, "x": 6000, "y": 6000})
+	var said := view._rising.filter(func(words: Variant) -> bool: return is_instance_valid(words)).map(
+			func(words: MapLabel) -> String: return words.text)
+	_check("Charge" in said and "Blown open: 4× as fast" in said, "the map shows both: %s" % [said])
+	_event({"type": "crew_finished", "crew": 1, "x": 8192, "y": 8192, "reason": "charge_taken"})
+	_check("Flint has a charge" in _notice(), "and a message: " + _notice())
+
+
+func test_everything_has_words() -> void:
+	for key: String in ["screen.refused.has_charge", "screen.crew.task.fetch_charge", "screen.crew.short.fetch_charge",
+			"screen.crew.finished.charge_taken", "accessibility.crew.fetch_charge", "screen.left_work.to.fetch_charge"]:
+		_check(tr(key) != key, key + " has words")
+
+
+## Beside everything else that a crew can be told.
+func test_fits_on_phones() -> void:
+	var sim := _charge_run(3)
+	_add_workshop(sim, 0)
+	sim.state.pad.health = 50
+	sim.state.charges.crews = [2]
+	for factor: float in [1.0, 2.0]:
+		TextSize.apply(tree, factor)
+		for size in SIZES:
+			tree.root.size = size
+			_show(sim)
+			orders.clear()
+			orders.toggle_crew(1)
+			for frame in 14:
+				await tree.process_frame
+			var when := "at %s, %s" % [size, factor]
+			var scroll := _control("OrderScroll") as ScrollContainer
+			if factor == 1.0:
+				_check(_control("OrderBar").get_combined_minimum_size().y <= scroll.size.y, "nothing scrolls " + when)
+				_check((_control("TopScroll") as ScrollContainer).get_global_rect().grow(1).encloses(
+						_control("Goods").get_global_rect()), "the powder is in view " + when)
+			scroll.ensure_control_visible(_button())
+			await tree.process_frame
+			var rect := _button().get_global_rect()
+			_check(rect.size.x >= 48 and rect.size.y >= 48 and tree.root.get_visible_rect().encloses(rect)
+					and scroll.get_global_rect().grow(1).encloses(rect), "the button can be reached %s: %s" % [when, rect])
+			var mark := _control("Crew2").get_node("Charge") as Control
+			_check(_control("Crew2").get_global_rect().encloses(mark.get_global_rect()), "the mark is on its button " + when)
+	TextSize.apply(tree, 1.0)
+
+
+func _charge_run(powder: int) -> FakeSim:
+	var sim := _new_paused_run()
+	sim.state["buildings"] = {"kinds": [], "placed": []}
+	sim.state["chains"] = {"deposits": [], "works": [], "belts": [], "pad": [{"goods": "powder", "count": powder, "holds": 20}]}
+	sim.state["charges"] = {"goods": "powder", "goods_each": 5, "gather_times": 4, "least_rare_metal": 10, "crews": []}
+	_show(sim)
+	return sim
+
+
+func _add_workshop(sim: FakeSim, powder: int) -> void:
+	sim.state.buildings.placed = [{"id": 2, "kind": "powder_workshop", "x": SHOP.x, "y": SHOP.y, "width": 2, "depth": 2,
+			"tile_x": 0, "tile_y": 0, "health": 60, "max_health": 60, "ready_at_step": 0, "refund": 20}]
+	sim.state.chains.works = [{"building": 2, "makes": "powder", "state": "working", "lacks": null,
+			"stocks": [{"goods": "sulphur", "count": 9, "holds": 10}, {"goods": "powder", "count": powder, "holds": 10}]}]
+	_show(sim)
+
+
+func _belt_home() -> Dictionary:
+	return {"id": 1, "from": 2, "to": null, "goods": "powder", "route": [{"x": SHOP.x, "y": SHOP.y}, {"x": 8192, "y": 8192}],
+			"tiles": 10, "goods_an_hour": 720, "cuts": [], "ready_at_step": 0, "refund": 3}
+
+
+func _send_for_one(sim: FakeSim, crew: int) -> void:
+	sim.state.crews[crew - 1].merge({"task": "fetch_charge", "target_x": 8192, "target_y": 8192}, true)
+	_show(sim)
+
+
+func _button() -> Button:
+	return _control("GetCharge")
+
+
+func _press() -> void:
+	_button().pressed.emit()
+
+
+func _show(sim: FakeSim) -> void:
+	sim.steps += 1
+	_sim.advanced.emit(sim.steps)
+
+
+func _event(event: Dictionary) -> void:
+	_sim.event_received.emit(event.merged({"step": 1}))
+
+
+func _was_sent(sim: FakeSim, order: Dictionary) -> bool:
+	return sim.command.merged(order, true) == sim.command
+
+
+func _notice() -> String:
+	return hud.notice.find_children("*", "Label", true, false).reduce(
+			func(all: String, label: Label) -> String: return all + label.text, "")
+
+
+func _list_has(words: String) -> bool:
+	return hud.targets.find_children("*", "Button", true, false).any(
+			func(row: Button) -> bool: return words in row.text)

@@ -34,6 +34,7 @@ chains.deposit.free,,"A deposit of {goods}, {left} of {held} left. A drill can s
 chains.deposit.drilled,,"A deposit of {goods}, {left} of {held} left. A drill stands on it.",In the list of the map.
 chains.deposit.empty,,A deposit of {goods} is empty.,A message and in the list of the map.
 chains.pad,,The outpost keeps {count} of {holds} {goods}.,In the list of the map.
+chains.stores,,{goods} {count}/{holds},"Under the metal in store. {goods} is a kind of goods, with a capital letter."
 chains.map.cut,,Cut,On the map above a belt. At most two short words.
 chains.map.empty,,Empty,On the map above a drill or deposit. At most two short words.
 chains.map.full,,Full,On the map above a drill or workshop whose goods have nowhere to go. At most two short words.

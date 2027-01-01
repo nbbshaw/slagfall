@@ -1,0 +1,19 @@
+keys,?plural,en,_notes
+charges.get,,Get charge\n{price},"Button in two lines. Sends the chosen crew for a charge, which blows open hot slag. {price} is one of the next three lines."
+charges.price,,{count} {goods},"The second line of the button: what a charge takes, such as 5 powder."
+charges.too_few,,{held}/{count} {goods},"The second line of the button while the outpost has too little. {held} is what it has, {count} what a charge takes."
+charges.has_one,,Has one,The second line of the button while the crew has a charge already.
+charges.nothing_makes_it,,"A charge takes {count} {goods}. The outpost has {held}, and nothing makes more.",Shown when a crew cannot go for a charge.
+charges.waits,,{crew} waits there until there is enough {goods} for a charge: {held} of {count}.,A message after sending a crew for a charge.
+charges.carries,,"Carries a charge. It blows open the next pile with {rare} rare metal or more, and gathers it {times}× as fast.",About a crew in the list of the map.
+charges.in_store,charges.in_store.many,That is enough for {count} charge.,In the list of the map. Follows how much powder the outpost has.
+,,That is enough for {count} charges.,
+charges.stores,charges.stores.many,"{goods} {count}/{holds}, {charges} charge","Under the metal in store. {goods} is powder, with a capital letter. {charges} is how many charges it gives."
+,,"{goods} {count}/{holds}, {charges} charges",
+charges.map.taken,,Charge,On the map over a crew that takes a charge. Keep it short.
+charges.map.used,,Blown open: {times}× as fast,On the map over a crew that uses its charge. Keep it short.
+screen.refused.has_charge,,That crew has a charge already.,Why an order was refused.
+screen.crew.task.fetch_charge,,For charge,On a small button. The crew goes for a charge or waits for it.
+screen.crew.short.fetch_charge,,Charge,On a very small button. At most seven letters.
+screen.crew.finished.charge_taken,,{crew} has a charge. It blows open the next rich pile.,
+accessibility.crew.fetch_charge,,"Crew {number}, {crew}, is getting a charge. Health {health} of {max_health}.",{number} is the crew's number and {crew} its name.

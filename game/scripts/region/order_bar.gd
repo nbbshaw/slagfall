@@ -33,6 +33,9 @@ var makes_room := false:
 ## A few signs for some crews by id, which stand before what the crew is doing.
 var crew_notes: Dictionary[int, String] = {}
 
+## The crews that carry a charge, which a small mark says.
+var charged: Array = []
+
 ## For crews without a price of their own.
 var _treatment_cost := 0
 
@@ -212,6 +215,10 @@ func _show_crews(crews: Array) -> void:
 		var button: Button = _crews.get_child(index)
 		button.name = "Crew%d" % crew.id
 		button.set_meta("crew", crew.id)
+		var mark: TextureRect = button.get_node("Charge")
+		mark.visible = crew.id in charged
+		mark.offset_left = -4.0 - ChargeMark.SIZE.x * minf(TextSize.factor, 1.4)
+		mark.offset_top = -4.0 - ChargeMark.SIZE.y * minf(TextSize.factor, 1.4)
 		var task := tr(_task(crew))
 		if crew.id in crew_notes:
 			# The note first, because a narrow button cuts off the end.
@@ -238,6 +245,16 @@ func _new_crew_button() -> Button:
 	button.focus_mode = Control.FOCUS_ACCESSIBILITY
 	button.custom_minimum_size.y = 48
 	button.clip_text = true
+	var mark := TextureRect.new()
+	mark.name = "Charge"
+	mark.texture = ChargeMark.picture()
+	mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.add_child(mark)
+	mark.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	mark.offset_right = -4.0
+	mark.offset_bottom = -4.0
 	button.pressed.connect(func() -> void:
 		menu.close()
 		crew_pressed.emit(button.get_meta("crew")))

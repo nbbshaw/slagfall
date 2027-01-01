@@ -35,6 +35,7 @@ var _fitted := []
 @onready var _forecast: Label = %Forecast
 @onready var _calm: Label = %Calm
 @onready var _stores: Label = %Stores
+@onready var _goods: Label = %Goods
 @onready var _status: Label = %Status
 @onready var _lines: Control = $Lines
 
@@ -106,6 +107,8 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	_stores.text = tr("screen.stores").format({"metal": snapshot.metal, "rare": snapshot.rare_metal,
 			"health": snapshot.pad.health, "max_health": snapshot.pad.max_health})
 	_stores.show()
+	_goods.text = ChargeWords.stores(snapshot)
+	_goods.visible = not _goods.text.is_empty()
 	# Changes of the screen or the text size call fit_text() themselves.
 	if _fitted != [phase.text, _stores.text]:
 		fit_text()

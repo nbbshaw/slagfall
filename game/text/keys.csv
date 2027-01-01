@@ -59,6 +59,7 @@ keys.action.ride,,Take the closest truck or leave it,
 keys.action.repair_truck,,Repair a truck,
 keys.action.hire,,Look at the price of a crew and hire it,
 keys.action.fetch,,Bring home the closest crew that is down,
+keys.action.charge,,Get a charge for the chosen crew,
 keys.action.memorial,,Place a memorial or build it,
 keys.action.more,,Open or close More,More is the button with the choices for starting a run.
 keys.action.start_run,,Start a run,
@@ -83,3 +84,4 @@ keys.key.equal,,=,Printed on a key.
 keys.key.minus,,-,Printed on a key.
 keys.key.period,,.,Printed on a key.
 keys.key.slash,,/,Printed on a key.
+keys.key.bracketright,,],Printed on a key.
