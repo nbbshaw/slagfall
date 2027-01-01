@@ -42,7 +42,7 @@ pub fn rules_with_fog() -> Rules {
         gale: GaleRules { most_drift: 1_536 },
         solar_flare: FlareRules {
             outpost_power_percent: 50,
-            zone_radius_percent: 50,
+            zone_radius_percent: 40,
         },
     });
     rules
@@ -1373,7 +1373,7 @@ fn a_gale_outside_its_limits_is_refused() {
 }
 
 /// A flare in falls 3 and 6, on an outpost that powers two shields.
-fn rules_with_flare(shields: usize) -> Rules {
+pub(super) fn rules_with_flare(shields: usize) -> Rules {
     let mut rules = super::power::power_rules(rules_with_fog(), shields);
     rules.weather.as_mut().unwrap().regions.flat = vec![FLARE];
     rules.power.as_mut().unwrap().outpost_powers = 2;
@@ -1414,8 +1414,7 @@ fn a_flare_weakens_the_outpost_until_the_next_warning() {
 
 #[test]
 fn a_flare_does_not_hurt_generators() {
-    let mut rules = rules_with_flare(1);
-    rules.power.as_mut().unwrap().outpost_powers = 1;
+    let rules = rules_with_flare(1);
     let mut sim = sim_with(1, rules);
     give(&mut sim, Order::Gather { crew: 1, pile: 1 });
     run(&mut sim, CYCLE);
@@ -1425,11 +1424,13 @@ fn a_flare_does_not_hurt_generators() {
         super::buildings::place("power_generator", spot, spot),
     );
     assert!(matches!(placed[0], EventKind::Buildings(_)), "{placed:?}");
-    run(&mut sim, CYCLE + WARNING_AT);
+    run(&mut sim, CYCLE);
+    assert_eq!(super::power::power(&sim).supply, 2 + 1);
+    run(&mut sim, WARNING_AT);
     assert_eq!(
         super::power::power(&sim).supply,
-        1,
-        "all of the outpost's is gone"
+        1 + 1,
+        "half of the outpost's is gone"
     );
 }
 
@@ -1440,7 +1441,7 @@ fn slag_lands_closer_to_the_middle_of_its_zone_in_a_flare() {
     flare.shields.start.clear();
     let mut plain = flare.clone();
     plain.weather = None;
-    let wide = flare.falls.zone_radius;
+    let radius = (flare.falls.zone_radius * 2 + 4) / 5;
     let mut far = 0;
     for seed in 0..20 {
         let (_, zones) = told_of_fall(plain.clone(), seed, 3);
@@ -1448,20 +1449,72 @@ fn slag_lands_closer_to_the_middle_of_its_zone_in_a_flare() {
         let usual = landings(plain.clone(), seed, 3);
         let closer = landings(flare.clone(), seed, 3);
         for (((zone, narrow), before), after) in zones.iter().zip(&sharp).zip(&usual).zip(&closer) {
-            let halved = ZoneView {
-                radius: wide / 2,
+            let drawn_in = ZoneView {
+                radius,
                 ..zone.clone()
             };
-            assert_eq!(*narrow, halved, "seed {seed}");
+            assert_eq!(*narrow, drawn_in, "seed {seed}");
             assert_eq!((zone.zone, before.3), (after.0, after.3));
             let off = |x: i32, y: i32| ((x - zone.x), (y - zone.y));
             let (from, to) = (off(before.1, before.2), off(after.1, after.2));
-            assert_eq!(to, (from.0 / 2, from.1 / 2), "seed {seed}");
-            assert!(to.0.pow(2) + to.1.pow(2) <= (wide / 2).pow(2));
-            far += u32::from(from.0.pow(2) + from.1.pow(2) > (wide / 2).pow(2));
+            assert_eq!(to, (from.0 * 2 / 5, from.1 * 2 / 5), "seed {seed}");
+            assert!(to.0.pow(2) + to.1.pow(2) <= radius.pow(2));
+            far += u32::from(from.0.pow(2) + from.1.pow(2) > radius.pow(2));
         }
     }
     assert!(far > 0, "all of it landed close anyway");
+}
+
+/// Rounded down, slag could land a little outside the zone that is shown.
+#[test]
+fn the_narrow_zones_of_a_flare_are_rounded_up() {
+    for (usual, percent, narrow) in [(768, 50, 384), (768, 60, 461), (768, 1, 8), (1, 1, 1)] {
+        let mut rules = rules_with_flare(0);
+        rules.falls.zone_radius = usual;
+        let flare = &mut rules.weather.as_mut().unwrap().solar_flare;
+        flare.zone_radius_percent = percent;
+        let (told, _) = told_of_fall(rules, 1, 3);
+        assert!(!told.is_empty());
+        let fits = |zone: &ZoneView| zone.radius == narrow;
+        assert!(told.iter().all(fits), "{percent}% of {usual}: {told:?}");
+    }
+}
+
+/// A zone is shown if it reaches seen ground or could do harm, and both go by its narrow size.
+#[test]
+fn a_flare_does_not_show_zones_for_their_usual_size() {
+    // With hardly any blast only seen ground counts, and with a wide one mostly the harm.
+    for blast in [1, 2_048] {
+        let mut open_rules = rules_with_flare(0);
+        open_rules.falls.largest_size = 1;
+        open_rules.falls.first_zones = 20;
+        open_rules.falls.first_slag = 20;
+        open_rules.falls.extra_slag = open_rules.falls.extra_zones;
+        open_rules.falls.blast_radius_per_size = blast;
+        let wide = open_rules.falls.zone_radius;
+        let mut rules = open_rules.clone();
+        rules.scouting = super::scouting::hiding_rules().scouting;
+        let (mut shown, mut too_wide) = (0, 0);
+        for seed in 0..20 {
+            let mut sim = sim_with(seed, rules.clone());
+            let mut open = sim_with(seed, open_rules.clone());
+            run(&mut sim, 2 * CYCLE + WARNING_AT);
+            run(&mut open, 2 * CYCLE + WARNING_AT);
+            let (now, pad) = (sim.snapshot(), sim.snapshot().pad);
+            for zone in open.snapshot().zones {
+                let gap = super::scouting::gap_to_seen(&sim, &zone);
+                let away = (zone.x - pad.x).pow(2) + (zone.y - pad.y).pow(2);
+                let counts = |radius: i32| {
+                    gap <= radius.pow(2) || away <= (radius + blast + pad.radius).pow(2)
+                };
+                let is_shown = now.zones.contains(&zone);
+                assert_eq!(is_shown, counts(zone.radius), "seed {seed}: {zone:?}");
+                shown += u32::from(is_shown);
+                too_wide += u32::from(!is_shown && counts(wide));
+            }
+        }
+        assert!(shown > 0 && too_wide > 0, "{shown}, {too_wide}");
+    }
 }
 
 /// Without power rules a flare would only help the player.

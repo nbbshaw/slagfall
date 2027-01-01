@@ -1,7 +1,7 @@
 {
   "seed": 80,
   "steps": 800,
-  "checksum": "0c8b948e27f77554",
+  "checksum": "56d8f966dc78ab47",
   "rules": {
     "phases": {
       "calm_seconds": [
@@ -41,7 +41,7 @@
       "damage_per_size": 15
     },
     "shields": {
-      "health": 90,
+      "health": 300,
       "radius": 1024,
       "damage_per_size": 30,
       "setup_seconds": 15,
@@ -125,7 +125,7 @@
       ]
     },
     "power": {
-      "outpost_powers": 1,
+      "outpost_powers": 2,
       "short_damage_percent": 200,
       "generators": [
         {
@@ -176,7 +176,7 @@
       },
       "solar_flare": {
         "outpost_power_percent": 50,
-        "zone_radius_percent": 50
+        "zone_radius_percent": 40
       }
     }
   },
@@ -188,7 +188,7 @@
       "pile": 8
     },
     {
-      "step": 120,
+      "step": 350,
       "type": "build_shield",
       "x": 8320,
       "y": 9600
