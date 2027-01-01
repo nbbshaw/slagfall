@@ -36,6 +36,12 @@ unique_name_in_owner = true
 layout_mode = 2
 visible = false
 
+[node name="Goods" type="Label" parent="Lines"]
+unique_name_in_owner = true
+layout_mode = 2
+visible = false
+theme_type_variation = &"SmallLabel"
+
 [node name="Status" type="Label" parent="Lines"]
 unique_name_in_owner = true
 layout_mode = 2

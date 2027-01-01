@@ -8,20 +8,22 @@ signal repair_pressed
 signal remove_pressed
 signal set_up_pressed
 signal move_pressed
+signal powder_toggled(on: bool)
 
 ## The width of the words beside two buttons, so that all three share a line on a phone.
 const NARROW := 112.0
 ## The same on a phone held sideways, which has more width than height to spare.
 const WIDE := 300.0
-## The same beside three buttons.
-const GUN_WIDE := 236.0
+## The same for a gun, by how many parts share the line, with the words.
+const GUN_WIDES: Dictionary[int, float] = {3: WIDE, 4: 280.0, 5: 200.0}
 
 @onready var _build: Button = %BuildHere
 @onready var _repair: Button = %RepairBuilding
 @onready var _remove: Button = %RemoveBuilding
-## These two are for guns only.
+## These three are for guns only.
 @onready var _set_up: Button = %SetUpGun
 @onready var _move: Button = %MoveGun
+@onready var _powder: Button = %LoadGun
 
 
 func _ready() -> void:
@@ -31,6 +33,8 @@ func _ready() -> void:
 	_remove.pressed.connect(remove_pressed.emit)
 	_set_up.pressed.connect(set_up_pressed.emit)
 	_move.pressed.connect(move_pressed.emit)
+	_powder.toggled.connect(powder_toggled.emit)
+	KeyBindings.add_hint(_powder, &"load_gun")
 
 
 ## Says what is known about the place. The button is greyed out where nothing can be built.
@@ -43,8 +47,9 @@ func show_place(words: String, allowed: bool, moves := false) -> void:
 
 
 ## Shows what can be done with a building. `asks` changes Remove into its question, and
-## `belts` is the metal that comes back for the belts that go with it.
-func show_building(building: Dictionary, words: String, asks: bool, belts := 0) -> void:
+## `belts` is the metal that comes back for the belts that go with it. `loads` is the name of what
+## a gun can load with, or nothing.
+func show_building(building: Dictionary, words: String, asks: bool, belts := 0, loads := "") -> void:
 	var parts: Array[Control] = [_words_panel, _repair, _remove]
 	if GunWords.is_gun(building):
 		# Only what comes next, to keep them in one line.
@@ -53,11 +58,16 @@ func show_building(building: Dictionary, words: String, asks: bool, belts := 0) 
 			parts.append(_set_up)
 		elif building.health < building.max_health:
 			parts.append(_repair)
+		# One that is not set up loads nothing.
+		if not loads.is_empty() and building.setup_steps_left == 0:
+			parts.append(_powder)
+			_powder.set_pressed_no_signal(building.powder.on)
+			_powder.text = GunWords.switch(loads, building.powder.on)
 	_show_only(parts)
 	var is_low := get_viewport_rect().size.y < StatusPanel.LOW_SCREEN
 	if GunWords.is_gun(building):
 		# Three buttons take a line of their own on a phone.
-		_say(words, GUN_WIDE if is_low else WIDE)
+		_say(words, GUN_WIDES[parts.size()] if is_low else WIDE)
 	else:
 		_say(words, WIDE if is_low else NARROW)
 	_repair.disabled = building.health >= building.max_health
@@ -69,6 +79,11 @@ func show_building(building: Dictionary, words: String, asks: bool, belts := 0) 
 	_appear()
 
 
+## Whether the player sees the switch, and so what became of it.
+func shows_switch() -> bool:
+	return _powder.is_visible_in_tree()
+
+
 func _show_only(parts: Array[Control]) -> void:
-	for part: Control in [_words_panel, _build, _set_up, _repair, _move, _remove]:
+	for part: Control in [_words_panel, _build, _set_up, _repair, _move, _powder, _remove]:
 		part.visible = part in parts

@@ -331,6 +331,9 @@ func _show_snapshot() -> void:
 	_places.follow(snapshot)
 	var notes := _features.crew_notes()
 	_region.show_crew_notes(notes)
+	var charged: Array = snapshot.get("charges", {}).get("crews", [])
+	_region.show_charges(charged)
+	_hud.orders.charged = charged
 	_hud.orders.crew_notes = notes
 	_hud.show_snapshot(snapshot, _sim.steps_per_second())
 	_on_choice_changed()

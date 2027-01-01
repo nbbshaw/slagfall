@@ -11,10 +11,13 @@ const NOTE_WIDTH := 80.0
 const SIGN_WIDTH := 17.0
 ## Room beside the words.
 const ROUND_END := 24.0
+## How much wider it is while the crew carries a charge, and where its mark stands.
+const CHARGE_WIDTH := 20.0
+const CHARGE_AT := Vector2(40.0, 8.0)
 ## How many pixels of the picture make one of the label's own, to stay sharp on phones.
 const SHARPNESS := 2.0
 const DRAWING := """<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="44">
-<rect x="2" y="2" width="%d" height="40" rx="10" fill="#%s" stroke="#%s" stroke-width="%d"/>
+<rect x="2" y="2" width="%d" height="40" rx="10" fill="#%s" stroke="#%s" stroke-width="%d"/>%s
 <circle cx="23" cy="15" r="6.5" fill="#%s"/><path d="M11 35v-3a10 9 0 0 1 24 0v3z" fill="#%s"/></svg>"""
 
 ## A few signs after the number, such as how many seconds the crew has left in acid fog.
@@ -24,8 +27,15 @@ var note := "":
 			note = value
 			_write()
 
-## The pictures so far, by width and whether the crew waits for an order.
-static var _pictures: Dictionary[Vector2i, ImageTexture] = {}
+## Whether the crew carries a charge.
+var has_charge := false:
+	set(value):
+		if has_charge != value:
+			has_charge = value
+			_write()
+
+## The pictures so far, by width, whether the crew waits for an order and whether it has a charge.
+static var _pictures: Dictionary[Vector3i, ImageTexture] = {}
 
 var _id := 0
 var _chosen := false
@@ -52,14 +62,16 @@ func choose(on: bool) -> void:
 
 func _write() -> void:
 	# The space is the room for the figure.
-	text = "\u2003 %d" % _id + ("" if note.is_empty() else "\u2002" + note)
+	text = "\u2003 " + ("\u2002 " if has_charge else "") + str(_id) + ("" if note.is_empty() else "\u2002" + note)
 	var on := _chosen
 	var width := roundi(font_size_on_map().x)
-	var picture := Vector2i(width, int(on))
+	var picture := Vector3i(width, int(on), int(has_charge))
 	if picture not in _pictures:
 		var line := (Palette.LAMP if on else Palette.HULL_LIGHT).to_html(false)
+		var charge := '<g transform="translate(%d %d)">%s</g>' % [CHARGE_AT.x, CHARGE_AT.y,
+				ChargeMark.drawing(Palette.LAMP)] if has_charge else ""
 		var image := Image.new()
-		image.load_svg_from_string(DRAWING % [width, width - 4, Palette.ASH_DARK.to_html(false), line, 4 if on else 2, line, line], SHARPNESS)
+		image.load_svg_from_string(DRAWING % [width, width - 4, Palette.ASH_DARK.to_html(false), line, 4 if on else 2, charge, line, line], SHARPNESS)
 		image.generate_mipmaps()
 		_pictures[picture] = ImageTexture.create_from_image(image)
 	_badge.texture = _pictures[picture]
@@ -72,7 +84,7 @@ func is_chosen() -> bool:
 
 func font_size_on_map() -> Vector2:
 	# A number from 10 on is one sign longer.
-	var wide := SIZE + Vector2(SIGN_WIDTH * (str(_id).length() - 1), 0.0)
+	var wide := SIZE + Vector2(SIGN_WIDTH * (str(_id).length() - 1) + (CHARGE_WIDTH if has_charge else 0.0), 0.0)
 	if note.is_empty():
 		return wide
 	# Some signs are wider than others.
