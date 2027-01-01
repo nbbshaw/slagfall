@@ -798,7 +798,7 @@ impl Sim {
                 .map(|Point { x, y }| Corner { x, y })
                 .collect()
         };
-        let hired = |crew: &Crew| crew.id as usize > self.rules.crews.start.len();
+        let hired = |crew: &Crew| self.is_hired(crew.id);
         let view = |(index, crew): (usize, &Crew)| CrewView {
             id: crew.id,
             name: self.crew_name(crew.id),

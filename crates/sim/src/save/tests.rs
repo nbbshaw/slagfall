@@ -1320,18 +1320,21 @@ fn impossible_hiring_is_refused() {
         is_refused(&good, |save| change(&mut save["hiring"]["state"]))
     };
     assert!(!edit(&|hiring| hiring["rations"] = 7.into()));
-    assert!(edit(
-        &|hiring| hiring["calms_without"] = Value::Array(Vec::new())
-    ));
+    assert!(edit(&|hiring| hiring["crews"] = Value::Array(Vec::new())));
+    // Only the crews after the first three can be hired, and each only once.
+    for crew in [0, 3, 5, 6] {
+        assert!(edit(&|hiring| hiring["crews"][0]["crew"] = crew.into()));
+    }
     // It has not seen that many calms.
     let fall = good["clock"]["state"]["fall"].clone();
-    assert!(edit(&|hiring| hiring["calms_without"][0] = fall.clone()));
-    assert!(edit(&|hiring| hiring["done"] = Value::Array(Vec::new())));
+    assert!(edit(
+        &|hiring| hiring["crews"][0]["calms_without"] = fall.clone()
+    ));
     // More than a second of work in a second, or work that began or ends too late.
     let step = good["clock"]["state"]["step"].as_u64().unwrap();
     let done = |arrived: u64, seconds: u32, until: u64| {
         edit(&|hiring| {
-            hiring["done"][0] = serde_json::json!({
+            hiring["crews"][0]["done"] = serde_json::json!({
                 "arrived_on_step": arrived, "seconds": seconds, "until_step": until
             });
         })
