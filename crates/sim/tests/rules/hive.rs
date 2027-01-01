@@ -245,6 +245,7 @@ fn work_on_a_nest_adds_up_over_visits() {
 
     give(&mut sim, break_nest(1, MIDDLE));
     let metal = sim.snapshot().metal;
+    let pile = sim.snapshot().piles.last().unwrap().id + 1;
     let (nest_id, x, y) = MIDDLE;
     let broken = HiveEvent::NestBroken {
         nest: nest_id,
@@ -253,14 +254,24 @@ fn work_on_a_nest_adds_up_over_visits() {
         building: None,
         x,
         y,
+        pile: Some(pile),
         metal: 40,
         rare_metal: 0,
     };
     assert_eq!(news(run(&mut sim, 100)), [broken]);
-    assert_eq!(sim.snapshot().metal, metal + 40);
+    // The metal lies there, until somebody gathers it.
+    assert_eq!(sim.snapshot().metal, metal);
+    let left = sim.snapshot().piles.pop().unwrap();
+    assert_eq!((left.id, left.x, left.y), (pile, x, y));
+    assert_eq!((left.size, left.metal, left.heat), (0, 40, 0));
     let reason = RefusedReason::SiteEnded;
     let answer = give(&mut sim, break_nest(1, MIDDLE));
     assert_eq!(answer, [EventKind::OrderRefused { reason }]);
+
+    give(&mut sim, Order::Gather { crew: 1, pile });
+    run(&mut sim, 400);
+    assert_eq!(sim.snapshot().metal, metal + 40);
+    assert!(sim.snapshot().piles.iter().all(|left| left.id != pile));
 }
 
 #[test]
@@ -439,11 +450,23 @@ fn a_crew_that_catches_the_watcher_keeps_the_hive_from_learning() {
 
 #[test]
 fn nobody_can_stop_the_watcher_if_no_distance_is_near_enough() {
-    // The crew stands right where the watcher takes off, and could wait there.
-    let mut sim = sheltering(|rules| rules.hive.as_mut().unwrap().watcher.stopped_within = 0);
-    give(&mut sim, break_nest(1, FIRST));
+    let unstoppable = || {
+        let mut sim = sheltering(|rules| rules.hive.as_mut().unwrap().watcher.stopped_within = 0);
+        give(&mut sim, break_nest(1, FIRST));
+        sim
+    };
+    // A first run shows a place that the watcher flies over, and there the crew stands in the
+    // second one. Where it takes off nobody can stop it anyway.
+    let mut sim = unstoppable();
+    while hive(&sim).watcher.unwrap().state != WatcherState::FlyingHome {
+        run(&mut sim, 1);
+    }
+    run(&mut sim, 20);
     let watcher = hive(&sim).watcher.unwrap();
-    assert_eq!(watcher.stopped_within, 0);
+    assert_eq!(watcher.state, WatcherState::FlyingHome);
+
+    let mut sim = unstoppable();
+    assert_eq!(hive(&sim).watcher.unwrap().stopped_within, 0);
     give(&mut sim, move_crew(2, watcher.x, watcher.y));
     let events = news(go_on(&mut sim, 1, WARNING_AT + 1));
     assert!(

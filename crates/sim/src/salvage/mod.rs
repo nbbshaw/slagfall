@@ -235,7 +235,7 @@ impl Sim {
             .sum();
         ensure(
             // Crews can drop a load as often as they like.
-            salvage.last_pile <= rules.old_piles + fallen
+            salvage.last_pile <= rules.old_piles + fallen + self.broken_nests()
                 || (self.rules.carry.is_some() && salvage.last_pile <= most),
             "the number of piles",
         )?;
@@ -252,7 +252,11 @@ impl Sim {
             let (metal, rare_metal) = match pile.size {
                 0 => {
                     let dropped = self.largest_dropped_load();
-                    (rules.old_pile_metal.max(dropped), dropped)
+                    let (metal, rare_metal) = self.most_in_a_nest();
+                    (
+                        rules.old_pile_metal.max(dropped).max(metal),
+                        dropped.max(rare_metal),
+                    )
                 }
                 size => (
                     size * rules.metal_per_size,
