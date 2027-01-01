@@ -1,10 +1,22 @@
 //! The numbers in `game/data/chains.json`.
 
 use serde::{Deserialize, Serialize};
+use slagfall_planet::{Region, SiteKind};
 
 use crate::UNITS_PER_TILE;
 use crate::buildings::{BuildingKind, BuildingRules};
 use crate::rules::{MOST, in_range};
+
+/// The sites that hold raw goods of this name. Metal and machines are not goods.
+fn site_kind(goods: &str) -> Option<SiteKind> {
+    match goods {
+        "ice" => Some(SiteKind::Ice),
+        "sulphur" => Some(SiteKind::Sulphur),
+        "copper" => Some(SiteKind::Copper),
+        "sand" => Some(SiteKind::Sand),
+        _ => None,
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -12,8 +24,12 @@ pub struct ChainRules {
     /// Every kind of goods, by the name that orders and the snapshot use. Each is made only from
     /// goods before it in this list, so nothing can go round in a circle.
     pub goods: Vec<String>,
-    /// What lies in the ground at the start.
+    /// What lies in the ground at the start. With `in_land`, a run fills this in from its land
+    /// as it starts, and nothing else that stands here counts.
     pub deposits: Vec<DepositRules>,
+    /// The goods that lie where the land itself has them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub in_land: Vec<LandGoods>,
     /// The goods that the landing pad keeps.
     pub pad: PadStore,
     pub belts: BeltRules,
@@ -29,6 +45,17 @@ pub struct DepositRules {
     /// Counted from the landing pad.
     pub x: i32,
     pub y: i32,
+}
+
+/// Goods that a run finds at every site of the land with the same name. Land without such a site
+/// has none of them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LandGoods {
+    /// `ice`, `sulphur`, `copper` or `sand`.
+    pub goods: String,
+    /// What an ordinary site holds. A rich one holds more.
+    pub holds: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -106,6 +133,17 @@ impl ChainRules {
                 in_range("the place of a deposit", offset, -20_000, 20_000)?;
             }
         }
+        for (index, land) in self.in_land.iter().enumerate() {
+            let name = &land.goods;
+            self.place_of(name)?;
+            if site_kind(name).is_none() {
+                return Err(format!("no land has sites of {name}"));
+            }
+            if self.in_land[..index].iter().any(|all| all.goods == *name) {
+                return Err(format!("in_land has {name} twice"));
+            }
+            in_range("holds in in_land", land.holds, 1, MOST)?;
+        }
         in_range(
             "the number of goods at the pad",
             self.pad.goods.len(),
@@ -142,8 +180,33 @@ impl ChainRules {
         Ok(())
     }
 
+    /// Puts the deposits where this land has them. Doing it again changes nothing.
+    pub(crate) fn dig_into(&mut self, region: &Region, seed: u64) {
+        if self.in_land.is_empty() {
+            return;
+        }
+        let pad = region.landing_site();
+        let offset = |tile: usize, pad: usize| (tile as i32 - pad as i32) * UNITS_PER_TILE;
+        let sites = region.sites(seed);
+        let deposits = sites.iter().filter_map(|site| {
+            let here = |land: &&LandGoods| site_kind(&land.goods) == Some(site.kind);
+            let land = self.in_land.iter().find(here)?;
+            Some(DepositRules {
+                goods: land.goods.clone(),
+                holds: (land.holds * u32::from(site.richness) / 100).clamp(1, MOST),
+                x: offset(site.at.x, pad.x),
+                y: offset(site.at.y, pad.y),
+            })
+        });
+        self.deposits = deposits.collect();
+    }
+
     /// A drill digs from one deposit, so no second one with its goods may fit under it.
     fn check_drill(&self, kind: &WorkKind) -> Result<(), String> {
+        // The land keeps its sites only so far apart.
+        if !self.in_land.is_empty() && kind.building.width.max(kind.building.depth) > 3 {
+            return Err("a drill for in_land is at most 3 tiles wide and deep".into());
+        }
         let (width, depth) = (
             kind.building.width * UNITS_PER_TILE,
             kind.building.depth * UNITS_PER_TILE,

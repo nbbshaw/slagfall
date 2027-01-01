@@ -1,7 +1,8 @@
 use super::scouting::hiding_rules;
 use super::*;
 use crate::fall_loop::content;
-use slagfall_sim::WallRules;
+use slagfall_planet::{SiteKind, TilePos};
+use slagfall_sim::{DepositRules, Land, LandGoods, WallRules};
 
 /// The middle of the pad, which stands on tile 32, 32 of flat land.
 const PAD: i32 = 32 * 256 + 128;
@@ -10,7 +11,8 @@ pub(super) const DRILL: (i32, i32) = (41 * 256, 31 * 256);
 /// Between the drill and the pad, on tiles 36 and 37.
 pub(super) const SHOP: (i32, i32) = (37 * 256, 31 * 256);
 
-pub(super) fn chain_rules() -> Rules {
+/// The shipped rules with goods and buildings on.
+fn shipped_with_goods() -> Rules {
     let rules = Rules::from_files(|name| {
         let text = content(name);
         match name {
@@ -18,8 +20,22 @@ pub(super) fn chain_rules() -> Rules {
             _ => text,
         }
     });
-    let mut chains = rules.unwrap();
+    rules.unwrap()
+}
+
+pub(super) fn chain_rules() -> Rules {
+    let mut chains = shipped_with_goods();
     chains.phases = rules_with_small_slag(1).phases;
+    // Always in the same places, whatever the land has.
+    let fixed = [(120, 2048, -512), (300, -4096, 2560)].map(|(holds, x, y)| DepositRules {
+        goods: "sulphur".into(),
+        holds,
+        x,
+        y,
+    });
+    let all = chains.chains.as_mut().unwrap();
+    all.in_land.clear();
+    all.deposits = fixed.into();
     // Cheap enough for the metal of one pile.
     for kind in &mut chains.chains.as_mut().unwrap().kinds {
         kind.building.price.metal = 4;
@@ -161,6 +177,21 @@ fn a_drill_moves_onto_a_deposit_and_needs_one() {
     assert_eq!(view.works[0].state, WorkState::Stopped);
     assert_eq!(view.works[0].lacks, None);
     assert_eq!(view.deposits[0].left, 110);
+}
+
+/// The deposit lies on tile 40, 30. A drill begins there, unless that way is taken.
+#[test]
+fn a_drill_makes_way_for_what_stands_beside_its_deposit() {
+    let mut sim = rich(chain_rules());
+    give(&mut sim, place("powder_workshop", (42 * 256, 31 * 256)));
+    let spot = sim
+        .building_spot("sulphur_drill", DRILL.0, DRILL.1)
+        .unwrap();
+    assert_eq!((spot.x, spot.y, spot.refused), (40 * 256, 31 * 256, None));
+    let placed = give(&mut sim, place("sulphur_drill", DRILL));
+    assert!(!matches!(placed[0], EventKind::OrderRefused { .. }));
+    let drill = &sim.snapshot().buildings.unwrap().placed[1];
+    assert_eq!((drill.tile_x, drill.tile_y), (39, 30));
 }
 
 #[test]
@@ -643,6 +674,116 @@ fn a_zone_that_could_cut_a_belt_is_shown_at_once() {
     assert_eq!(hidden(&sim), 0);
 }
 
+/// The shipped deposits, with everything so cheap that the first metal pays for it.
+fn land_rules() -> Rules {
+    let mut rules = shipped_with_goods();
+    let all = rules.chains.as_mut().unwrap();
+    assert!(all.deposits.is_empty());
+    for kind in &mut all.kinds {
+        kind.building.price.metal = 1;
+    }
+    all.belts.tiles_per_metal = 1000;
+    all.pad.goods.push("sulphur".into());
+    rules
+}
+
+/// The difference in height between the four tiles from this one on.
+fn rise(region: &Region, (x, y): (i32, i32)) -> i32 {
+    let tiles = [(x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1)];
+    let heights = tiles.map(|(x, y)| {
+        let (x, y) = (x as usize, y as usize);
+        i32::from(region.tile(TilePos { x, y }).unwrap().height)
+    });
+    heights.iter().max().unwrap() - heights.iter().min().unwrap()
+}
+
+/// Puts a drill on every deposit. Gives the run, and how many of them stand where nothing else
+/// could.
+fn drill_everywhere(seed: u64, region: &Region) -> (Sim, u32) {
+    let rules = land_rules();
+    let mut sim = Sim::new(seed, rules.clone(), region.clone()).unwrap();
+    let about = format!("{:?}, seed {seed}", region.kind());
+    let sites = region.sites(seed).into_iter();
+    let sites = sites.filter(|site| site.kind == SiteKind::Sulphur);
+    let wanted = sites.map(|site| {
+        let middle = |tile: usize| tile as i32 * 256 + 128;
+        let holds = 120 * u32::from(site.richness) / 100;
+        (middle(site.at.x), middle(site.at.y), holds)
+    });
+    let deposits = chains(&sim).deposits;
+    let found = deposits.iter().map(|one| (one.x, one.y, one.held));
+    assert!(found.eq(wanted), "{about}: {deposits:?}");
+
+    // A new run finds the same, with the game's rules or with those of this run.
+    assert!(sim.plays_by(&rules));
+    let again = Sim::new(seed, sim.rules().clone(), region.clone()).unwrap();
+    assert_eq!(again.rules(), sim.rules());
+
+    let pile = sim.snapshot().piles[0].id;
+    give(&mut sim, Order::Gather { crew: 1, pile });
+    while sim.snapshot().metal < 10 {
+        sim.advance();
+    }
+    let mut steep = 0;
+    for (number, one) in (1..).zip(&deposits) {
+        let placed = give(&mut sim, place("sulphur_drill", (one.x, one.y)));
+        let refused = matches!(placed[0], EventKind::OrderRefused { .. });
+        assert!(!refused, "{about}, {one:?}: {placed:?}");
+        let placed = sim.snapshot().buildings.unwrap().placed;
+        let drill = placed.last().unwrap();
+        // Each way to cover the deposit begins at one of these.
+        let ways = [(0, 0), (1, 0), (0, 1), (1, 1)];
+        let ways = ways.map(|(x, y)| (one.x / 256 - x, one.y / 256 - y));
+        let first = (drill.tile_x, drill.tile_y);
+        assert!(ways.contains(&first), "{about}, {one:?}: {drill:?}");
+        let here = rise(region, first);
+        let level = ways.map(|way| rise(region, way));
+        assert_eq!(Some(&here), level.iter().min(), "{about}, {one:?}");
+        steep += u32::from(here > rules.buildings.as_ref().unwrap().steepest);
+        let route = sim.belt_route(number, None, None).unwrap();
+        assert_eq!(route.refused, None, "{about}, {one:?}");
+    }
+    (sim, steep)
+}
+
+#[test]
+fn drills_dig_where_the_land_has_their_goods() {
+    let mut met = [0; 6];
+    for seed in 1..40 {
+        let planet = Planet::new(seed, PlanetSize::Tiny);
+        for at in planet.size().regions() {
+            let region = planet.region(at).unwrap();
+            let count = &mut met[region.kind() as usize];
+            if *count == 5 {
+                continue;
+            }
+            *count += 1;
+            let (sim, _) = drill_everywhere(seed, &region);
+            let has_none = matches!(
+                region.kind(),
+                RegionKind::PolarIce | RegionKind::FungusForest
+            );
+            assert_eq!(chains(&sim).deposits.is_empty(), has_none);
+        }
+    }
+    assert_eq!(met, [5; 6]);
+}
+
+/// Their deposits leave them no choice, so drills hold on where nothing else could stand.
+#[test]
+fn a_drill_on_a_steep_slope_can_be_saved() {
+    let (mut drills, mut steep) = (0, 0);
+    for seed in 1..=60 {
+        let land = Land::Generated;
+        let (sim, on_slopes) = drill_everywhere(seed, &land.region(seed));
+        steep += on_slopes;
+        drills += chains(&sim).works.len();
+        let (loaded, _) = Sim::load(&sim.save("test", land)).unwrap();
+        assert_eq!(loaded, sim);
+    }
+    assert!(drills > 100 && steep > 0, "{drills} {steep}");
+}
+
 #[test]
 fn bad_chain_numbers_are_named() {
     let try_with = |change: fn(&mut Rules)| {
@@ -682,8 +823,34 @@ fn bad_chain_numbers_are_named() {
             }),
             "twice",
         ),
+        (try_with(|r| add_land(r, "tea", 1)), "no goods called tea"),
+        (
+            try_with(|r| add_land(r, "powder", 1)),
+            "no land has sites of powder",
+        ),
+        (try_with(|r| add_land(r, "sulphur", 0)), "holds in in_land"),
+        (
+            try_with(|r| {
+                add_land(r, "sulphur", 1);
+                add_land(r, "sulphur", 1);
+            }),
+            "in_land has sulphur twice",
+        ),
+        (
+            try_with(|r| {
+                add_land(r, "sulphur", 1);
+                r.chains.as_mut().unwrap().kinds[0].building.width = 4;
+            }),
+            "sulphur_drill: a drill for in_land",
+        ),
     ] {
         assert!(error.starts_with("chains.json: "), "{error}");
         assert!(error.contains(named), "{error}");
     }
+}
+
+fn add_land(rules: &mut Rules, goods: &str, holds: u32) {
+    let goods = goods.into();
+    let land = &mut rules.chains.as_mut().unwrap().in_land;
+    land.push(LandGoods { goods, holds });
 }
