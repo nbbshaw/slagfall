@@ -228,3 +228,19 @@ fn every_content_file_is_read_once() {
     .unwrap();
     assert_eq!(read.into_inner(), Rules::FILES);
 }
+
+/// What the game ships with. Switching a feature on or off changes this list too.
+#[test]
+fn the_shipped_rules_have_the_features_of_this_build() {
+    let file = |name: &str| -> serde_json::Value {
+        serde_json::from_str(&shipped::shipped_content(name)).unwrap()
+    };
+    let on: Vec<&str> = Rules::FILES
+        .into_iter()
+        .filter(|name| file(name)["on"] == true)
+        .collect();
+    let build = "buildings upgrades beacon walls power waves guns lengths";
+    let mut build: Vec<&str> = build.split(' ').collect();
+    build.sort_by_key(|name| Rules::FILES.iter().position(|file| file == name));
+    assert_eq!(on, build);
+}

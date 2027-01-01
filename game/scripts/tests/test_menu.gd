@@ -34,6 +34,7 @@ func test_menu_plays_its_music() -> void:
 	await tree.create_timer(GameSound.FADE_SECONDS + 0.2).timeout
 	_check(not is_instance_valid(music), "then it is gone")
 	_main.show_screen(&"menu")
+	_find_menu()
 	await _frames()
 
 
@@ -147,6 +148,7 @@ func test_new_run() -> void:
 	var first: String = _control("Seed").text
 	_check(int(first) in range(1, SetupPanel.MAPS + 1), "on a map with a short number: " + first)
 	_main.show_screen(&"menu")
+	_find_menu()
 	await _frames()
 
 
@@ -191,6 +193,7 @@ func test_length_of_the_next_run() -> void:
 	_check(_text("Length").is_empty(), "or nothing while all maps are alike")
 	remove_save()
 	_main.show_screen(&"menu")
+	_find_menu()
 	await _frames()
 
 
@@ -219,6 +222,7 @@ func test_new_run_with_a_saved_one() -> void:
 	_check(asked == [[&"region", {"new": true}]], "agreeing starts the run")
 	remove_save()
 	_main.show_screen(&"menu")
+	_find_menu()
 	await _frames()
 
 

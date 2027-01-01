@@ -109,8 +109,7 @@ fn gun_at(sim: &mut Sim, (x, y): (i32, i32)) -> u32 {
 }
 
 #[test]
-fn guns_ship_switched_off() {
-    assert_eq!(shipped_rules().guns, None);
+fn guns_that_are_off_refuse_orders() {
     let mut sim = sim(1);
     let off = refused(RefusedReason::SwitchedOff);
     assert_eq!(give(&mut sim, set_up(1, 1)), off);

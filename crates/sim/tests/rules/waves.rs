@@ -1,4 +1,4 @@
-//! Waves of enemies, which are off in the shipped rules. Slag does no harm here unless a test
+//! Waves of enemies. Slag does no harm here unless a test
 //! says so, and nothing hurts crews much, so that what happens is the wave's doing.
 
 use super::carry::{carried, with_carrying};
@@ -75,8 +75,7 @@ fn send_to_fight(sim: &mut Sim, crew: u32) {
 }
 
 #[test]
-fn the_shipped_rules_have_no_waves_yet() {
-    assert_eq!(shipped_rules().waves, None);
+fn without_the_feature_no_wave_comes() {
     let mut sim = sim(1);
     assert_eq!(sim.snapshot().waves, None);
     assert_eq!(told(&run(&mut sim, 6 * CYCLE)).count(), 0);

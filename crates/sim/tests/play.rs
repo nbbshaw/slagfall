@@ -8,16 +8,19 @@ mod shipped;
 use fall_loop::{content, fall_loop_rules};
 use players::report::{Setup, report};
 use players::{Fight, Move, Plan, Run, play};
-use shipped::shipped_content;
+use shipped::{shipped_content, shipped_rules};
 use slagfall_planet::Region;
 use slagfall_sim::{FetchingRules, Rules};
 
 const SEEDS: u64 = 100;
 
 fn survivors(plan: Plan) -> usize {
-    let rules = fall_loop_rules();
+    survivors_of(&fall_loop_rules(), plan)
+}
+
+fn survivors_of(rules: &Rules, plan: Plan) -> usize {
     let runs: Vec<Run> = (0..SEEDS)
-        .map(|seed| play(plan, seed, &rules, Region::flat()))
+        .map(|seed| play(plan, seed, rules, Region::flat()))
         .collect();
     let survived = runs.iter().filter(|run| run.survived).count();
     let mean = |value: fn(&Run) -> u32| runs.iter().map(value).sum::<u32>() / runs.len() as u32;
@@ -50,6 +53,15 @@ fn a_watchful_player_usually_survives() {
 #[test]
 fn a_bold_player_who_repairs_usually_survives() {
     assert!(survivors(Plan::BOLD) > 70);
+}
+
+/// With every feature of the build on. The players do not use guns, walls or the beacon yet. The
+/// bold one does well because its crews stay outside and fight.
+#[test]
+fn the_game_as_it_ships_can_be_won_and_lost() {
+    let rules = shipped_rules();
+    assert!(survivors_of(&rules, Plan::ABSENT) < 30);
+    assert!(survivors_of(&rules, Plan::BOLD) > 70);
 }
 
 /// Blasts beside a shield wear it down, so a run needs repairs.
