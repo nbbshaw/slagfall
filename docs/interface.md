@@ -101,7 +101,7 @@ A phone takes most of a second to prepare a shader that the sun lights, and the 
 
 ## Generated land
 
-`Looks.land` makes runs play on land made from their seed. It is off, so the map is flat and `Ground.land` is null.
+`Looks.land` makes runs play on land made from their seed. While it is off, the map is flat and `Ground.land` is null.
 
 - Place everything with `Ground.to_world`, which gives the ground's height. The landing pad is at height 0.
 - A flat shape disappears into a slope. Use `LandMarking.ring` for rings, and `Ground.land.patch` for anything that has its own shader.

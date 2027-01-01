@@ -103,6 +103,14 @@ func test_clock_above_a_message() -> void:
 		hud.notice.hide()
 		await _settle()
 		_check(not hud._top.pinned_part().has_area(), "the whole one is back after it at %s" % size)
+		hud.notice.show_notice(tr("screen.warning"))
+		await _settle()
+		var message := hud.notice.get_global_rect()
+		_check(hud._top.pinned_part().end.y <= message.position.y + 1.0, "the clock hides no line of a long message at %s: %s" % [size, message])
+		_check(message.end.y <= hud._controls.get_global_rect().position.y, "which stays above Pause at %s" % size)
+		hud.notice.hide()
+		await _settle()
+		_check(is_zero_approx(hud.notice.offset_bottom), "and goes back to its place at %s" % size)
 	TextSize.apply(tree, 1.0)
 
 
