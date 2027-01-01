@@ -119,7 +119,7 @@ pub struct Sim {
 impl Sim {
     pub fn new(seed: u64, rules: Rules, region: Region) -> Result<Self, String> {
         rules.check()?;
-        let rules = rules.for_run(seed);
+        let rules = rules.for_run(seed, &region);
         let pad = Pad::new(&rules, &region);
         let ways = Ways::for_rules(&rules, &region);
         let home_ways = ways.as_ref().map(|ways| HomeWays::new(ways, pad.at));

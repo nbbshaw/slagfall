@@ -261,7 +261,11 @@ impl Sim {
     /// The place comes before the price, so that a player with too little metal still learns
     /// which places are good.
     fn may_build(&self, kind: &BuildingKind, tiles: Tiles) -> Result<(), RefusedReason> {
-        self.may_stand(tiles)?;
+        match self.may_stand(tiles) {
+            // A drill can't choose its ground, so it holds on to any slope.
+            Err(RefusedReason::TooSteep) if self.made_by_kind(&kind.name).1 => {}
+            other => other?,
+        }
         if self.salvage.metal < kind.price.metal {
             return Err(RefusedReason::NotEnoughMetal);
         }
@@ -376,9 +380,9 @@ impl Sim {
         self.placed().iter().map(|building| building.tiles)
     }
 
-    /// Whether the land is solid and level enough, or else why not. The tiles must be on the map.
-    fn check_ground(&self, tiles: Tiles) -> Result<(), RefusedReason> {
-        let steepest = self.rules.buildings.as_ref().map_or(0, |all| all.steepest);
+    /// The difference in height between these tiles, or `None` if slag lies molten on one of them
+    /// or one is off the map.
+    pub(crate) fn rise_under(&self, tiles: Tiles) -> Option<i32> {
         let (mut lowest, mut highest) = (i32::MAX, i32::MIN);
         for y in tiles.y..tiles.y + tiles.depth {
             for x in tiles.x..tiles.x + tiles.width {
@@ -386,16 +390,22 @@ impl Sim {
                     x: x as _,
                     y: y as _,
                 };
-                match self.region.tile(at) {
-                    Some(tile) if tile.ground != Ground::MoltenSlag => {
-                        lowest = lowest.min(tile.height.into());
-                        highest = highest.max(tile.height.into());
-                    }
-                    _ => return Err(RefusedReason::MoltenSlag),
+                let tile = self.region.tile(at)?;
+                if tile.ground == Ground::MoltenSlag {
+                    return None;
                 }
+                lowest = lowest.min(tile.height.into());
+                highest = highest.max(tile.height.into());
             }
         }
-        if highest - lowest > steepest {
+        Some(highest - lowest)
+    }
+
+    /// Whether the land is solid and level enough, or else why not. The tiles must be on the map.
+    fn check_ground(&self, tiles: Tiles) -> Result<(), RefusedReason> {
+        let steepest = self.rules.buildings.as_ref().map_or(0, |all| all.steepest);
+        let rise = self.rise_under(tiles).ok_or(RefusedReason::MoltenSlag)?;
+        if rise > steepest {
             return Err(RefusedReason::TooSteep);
         }
         Ok(())
@@ -692,7 +702,9 @@ impl Sim {
                 }),
                 "a building",
             )?;
-            ensure(self.could_stand(tiles), "where a building stands")?;
+            let drills = kind.is_some_and(|kind| self.made_by_kind(&kind.name).1);
+            let holds = drills && !self.is_on_pad(tiles) && self.rise_under(tiles).is_some();
+            ensure(holds || self.could_stand(tiles), "where a building stands")?;
             ensure(
                 building.id > last && building.id <= buildings.last,
                 "the id of a building",
