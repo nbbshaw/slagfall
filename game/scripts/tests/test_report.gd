@@ -168,6 +168,15 @@ func test_it_says_early_that_rare_metal_is_the_score() -> void:
 	_sim.event_received.emit({"type": "phase_started", "step": 0, "phase": "salvage", "fall": 2, "ends_at_step": 9, "calm": null})
 	_check("your score" not in _text("ReportText"), "later ones don't repeat it")
 	hud.report.hide()
+	hud.notice.hide()
+	tree.root.size = Vector2i(640, 360)
+	for fall: int in [1, 2]:
+		_sim.event_received.emit({"type": "phase_started", "step": 0, "phase": "salvage", "fall": fall, "ends_at_step": 9, "calm": null})
+		for i in 4:
+			await tree.process_frame
+		_check(hud.notice.visible == (fall == 1), "a message says it where the first report shows only its title, fall %d" % fall)
+		hud.notice.hide()
+	hud.report.hide()
 	for size: Vector2i in [Vector2i(360, 640), Vector2i(640, 360)]:
 		tree.root.size = size
 		_sim.advanced.emit(sim.steps)

@@ -424,7 +424,10 @@ func _on_phase_started(event: Dictionary) -> void:
 				_sim.set_paused(true)
 				_hud.notice.show_notice(tr("accessibility.paused.report"))
 			else:
-				_open_beside_pad()
+				await _open_beside_pad()
+				# On a phone the report often starts as its title, which leaves this out.
+				if event.fall == 1 and _hud.report.visible and not _hud.report.is_open():
+					_hud.notice.show_notice(tr("screen.rare_metal"))
 
 
 func _on_run_ended(event: Dictionary) -> void:
