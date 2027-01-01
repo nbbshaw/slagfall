@@ -1912,3 +1912,115 @@ fn a_wave_that_is_beaten_counts_at_once_and_one_that_is_here_does_not() {
         (3, Phase::Calm)
     );
 }
+
+/// A flare in fall 5, whose wave comes through the fall, or in an earlier one.
+fn rules_with_waves_in_a_flare(fall: u32) -> Rules {
+    let flare = super::weather::rules_with_flare(1);
+    let mut rules = rules_with_waves();
+    (rules.weather, rules.power) = (flare.weather, flare.power);
+    rules.buildings = flare.buildings;
+    rules.weather.as_mut().unwrap().first_fall = fall;
+    // So that some have set off as the fall begins, and some have not.
+    rules.waves.as_mut().unwrap().gap_seconds = 8;
+    rules
+}
+
+#[test]
+fn a_flare_stops_machines_on_their_way_while_slag_comes_down() {
+    let mut sim = sim_at(rules_with_waves_in_a_flare(5), 5, Phase::Warning);
+    until(&mut sim, |now| now.phase == Phase::Fall);
+    let before = waves(&sim);
+    assert!(!before.enemies.is_empty() && before.here.as_ref().unwrap().to_come > 0);
+    assert!(before.enemies.iter().all(|one| one.stopped && !one.at_pad));
+    let one = &before.enemies[0];
+    give(&mut sim, move_crew(1, one.x, one.y));
+    let places = |waves: &WavesView| -> Vec<_> {
+        let all = waves.enemies.iter();
+        all.map(|one| (one.id, one.x, one.y)).collect()
+    };
+    let events = until(&mut sim, |now| {
+        let now_there = now.waves.as_ref().unwrap();
+        if now.phase == Phase::Fall {
+            assert_eq!(
+                now_there.here.as_ref().unwrap().to_come,
+                before.here.as_ref().unwrap().to_come
+            );
+            let there = places(now_there);
+            assert!(there.iter().all(|one| places(&before).contains(one)));
+        }
+        now.phase == Phase::Salvage
+    });
+    // They go on in the step in which the salvage begins.
+    let ends = events.last().unwrap().step;
+    let hit = told(&events)
+        .any(|(step, said)| step < ends && matches!(said, WaveEvent::EnemyHitCrew { .. }));
+    let fought = told(&events).any(|(_, said)| matches!(said, WaveEvent::EnemyHurt { .. }));
+    assert!(fought && !hit, "{events:?}");
+    // Then they go on.
+    assert!(waves(&sim).enemies.iter().all(|one| !one.stopped));
+    let reached = |said: &WaveEvent| matches!(said, WaveEvent::EnemyReachedPad { .. });
+    let events = until(&mut sim, |now| {
+        now.waves
+            .as_ref()
+            .unwrap()
+            .enemies
+            .iter()
+            .any(|one| one.at_pad)
+    });
+    assert!(told(&events).any(|(_, said)| reached(said)));
+}
+
+#[test]
+fn machines_at_the_pad_go_on_in_a_flare() {
+    let mut sim = sim_at(rules_with_waves_in_a_flare(3), 3, Phase::Fall);
+    let there = waves(&sim).enemies;
+    assert!(!there.is_empty() && there.iter().all(|one| one.at_pad && !one.stopped));
+    let health = sim.snapshot().pad.health;
+    run(&mut sim, 20);
+    assert!(sim.snapshot().pad.health < health);
+}
+
+/// A wave with a short way would set off during the fall.
+#[test]
+fn no_machine_sets_off_while_a_flare_stops_them() {
+    let mut late = 0;
+    for seed in 0..40 {
+        let start = |rules: Rules| {
+            let mut sim = sim_with(seed, rules);
+            let events = until(&mut sim, |now| (now.fall, now.phase) == (5, Phase::Warning));
+            let started = told(&events).last().unwrap().1.clone();
+            let WaveEvent::WaveStarted {
+                sets_off_at_step, ..
+            } = started
+            else {
+                panic!("{started:?}");
+            };
+            (sim, sets_off_at_step)
+        };
+        let mut rules = rules_with_waves_in_a_flare(5);
+        rules.waves.as_mut().unwrap().reaches_pad_at_fall_percent = 90;
+        rules.waves.as_mut().unwrap().marcher.speed_per_second = 600;
+        let mut plain = rules.clone();
+        plain.weather = None;
+        let (mut sim, sets_off) = start(rules);
+        let (usual, falls) = (start(plain).1, sim.snapshot().phase_ends_at_step);
+        if usual < falls {
+            assert_eq!(sets_off, usual, "seed {seed}");
+            continue;
+        }
+        late += 1;
+        until(&mut sim, |now| now.phase == Phase::Salvage);
+        assert_eq!(sim.step(), sets_off, "seed {seed}");
+        assert_eq!(waves(&sim).enemies.len(), 1, "seed {seed}");
+    }
+    assert!(late > 0, "every way was long");
+}
+
+#[test]
+fn a_run_can_be_saved_while_a_flare_stops_machines() {
+    let mut sim = sim_at(rules_with_waves_in_a_flare(5), 5, Phase::Warning);
+    while sim.snapshot().phase != Phase::Calm {
+        sim.advance();
+        loads(&sim);
+    }
+}

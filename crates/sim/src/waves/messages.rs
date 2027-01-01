@@ -171,6 +171,9 @@ pub struct EnemyView {
     pub at_pad: bool,
     /// The side of the wall that holds it up.
     pub at_wall: Option<u32>,
+    /// Whether a solar flare keeps it from walking and hitting now.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub stopped: bool,
     pub health: u32,
     pub max_health: u32,
 }

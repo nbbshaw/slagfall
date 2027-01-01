@@ -20,6 +20,7 @@ waves.beaten.by_slag,,"The wave is beaten. All {count} machines are wrecked, {sl
 waves.map.comes,waves.map.comes.many,{count} machine,"On the map, where a wave comes from. How many have not appeared yet."
 ,,{count} machines,The same for more than one.
 waves.enemy,,Machine on its way to the outpost: {health} of {max_health} health.,An enemy in the list of the map.
+waves.enemy.stopped,,"Machine on its way to the outpost, stopped by the solar flare until the slag has come down: {health} of {max_health} health.",An enemy that neither walks nor hits.
 waves.enemy.at_pad,,Machine at the outpost: {health} of {max_health} health.,An enemy that hits the outpost.
 waves.how_to_fight,,A crew that stands still near it fights it. Crews in the shelter don't.,After what a machine is and how it is. Said when the player touches one with no crew chosen.
 waves.sets_off,,This is where the next wave comes from:,"In the list of the map. The next line says where, as in accessibility.where.west."

@@ -492,6 +492,7 @@ struct Reached {
     dusted_and_cooled: u32,
     landed_in_a_gale: u32,
     short_in_a_flare: u32,
+    stopped_by_a_flare: u32,
     belts_laid: u32,
     belts_cut: u32,
     belts_mended: u32,
@@ -1703,6 +1704,9 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
         if (seed / 2).is_multiple_of(2) {
             with_sites(rules)
         } else {
+            // For flares, and slow enough that some machines are caught outside by one.
+            let mut rules = with_power(rules);
+            rules.waves.as_mut().unwrap().marcher.speed_per_second = 300;
             rules
         }
     } else if seed >= RUNS && !against_hive {
@@ -1728,6 +1732,10 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
         && let Some(weather) = &mut rules.weather
     {
         weather.regions.flat = vec![WeatherKind::SolarFlare, WeatherKind::AcidFog];
+        if rules.waves.is_some() {
+            weather.regions.flat = vec![WeatherKind::SolarFlare];
+            weather.regions.canyon = vec![WeatherKind::SolarFlare];
+        }
     }
     // In a third of the runs few can pay for treatment, so that crews also come back for free.
     if seed % 3 == 1 {
@@ -1826,6 +1834,9 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
         let power = after.power.as_ref();
         reached.short_in_a_flare +=
             u32::from(power.is_some_and(|power| power.is_short && power.weakened_by_flare));
+        let waves = after.waves.as_ref();
+        reached.stopped_by_a_flare +=
+            u32::from(waves.is_some_and(|waves| waves.enemies.iter().any(|one| one.stopped)));
         let dusted = after.piles.iter().filter(|pile| pile.dusted);
         reached.dusted_and_cooled += dusted
             .filter(|pile| {
@@ -1900,6 +1911,7 @@ fn random_orders_never_break_a_run() {
             && reached.dusted_and_cooled > 0
             && reached.landed_in_a_gale > 0
             && reached.short_in_a_flare > 0
+            && reached.stopped_by_a_flare > 0
             && reached.belts_laid > 0
             && reached.belts_cut > 0
             && reached.belts_mended > 0
