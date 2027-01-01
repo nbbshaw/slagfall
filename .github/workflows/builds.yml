@@ -106,7 +106,7 @@ jobs:
           - { name: linux-arm64, os: ubuntu-22.04-arm, expected: linux aarch64, start: Slagfall }
           - { name: android-x86_64, os: ubuntu-24.04 }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 40 # Windows x86-64 has taken 15, mostly for the simulation tests.
     defaults:
       run:
         shell: bash
