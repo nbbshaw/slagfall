@@ -254,6 +254,19 @@ fn a_balance_report_compares_changed_numbers() {
     assert!(row.unwrap().contains("→ 100%"), "{text}");
 }
 
+/// Such as the powder for guns, which has a switch and numbers of its own.
+#[test]
+fn a_balance_report_changes_numbers_inside_another() {
+    let words = [
+        "chains.on=true",
+        "guns.powder.on=true",
+        "guns.powder.damage_percent=300",
+    ];
+    let changed = setup(&words).unwrap().changed.unwrap();
+    let powder = changed.guns.unwrap().powder.unwrap();
+    assert_eq!((powder.goods_each, powder.damage_percent), (5, 300));
+}
+
 /// The shipped rules leave out a feature that the changed ones have.
 #[test]
 fn a_balance_report_judges_a_choice_that_only_the_changed_rules_offer() {
@@ -296,6 +309,8 @@ fn a_balance_report_refuses_what_it_cannot_use() {
         ("phases.calm_seconds=soon", "soon"),
         ("phases.calm_seconds=\"soon\"", "sequence"),
         ("pad.health=0", "pad health"),
+        ("pad.health.most=5", "health"),
+        ("guns.powder.on=true", "chains"),
         ("faster", "faster"),
     ] {
         let error = setup(&[word]).err().expect(word);

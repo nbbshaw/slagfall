@@ -342,7 +342,7 @@ impl Rules {
             let generators = power.generators.iter();
             others.extend(generators.map(|kind| kind.building.name.as_str()));
         }
-        guns.check(others, self.waves.is_some())
+        guns.check(others, self.waves.is_some(), self.chains.as_ref())
     }
 
     /// Every kind of building but the generators and guns. `None` while buildings are off.

@@ -248,7 +248,7 @@ impl Setup {
 
 /// Changes one number, or adds one that its file leaves out. Reading the rules refuses a name that
 /// they do not have, so a typing mistake is noticed. A file that is switched off is not read, so
-/// there the number must exist.
+/// there the number must exist. `guns.powder.on=true` changes one inside another.
 fn change(files: &mut Map<String, Value>, name: &str, value: &str) -> Result<(), String> {
     let known = || Rules::FILES.join(", ");
     let (file, key) = name
@@ -257,12 +257,22 @@ fn change(files: &mut Map<String, Value>, name: &str, value: &str) -> Result<(),
     let content = files
         .get_mut(file)
         .ok_or_else(|| format!("There is no file {file}, only: {}", known()))?;
-    if content.get(key).is_none() && content.get("on") == Some(&Value::Bool(false)) {
+    let first = key.split('.').next().unwrap_or(key);
+    if content.get(first).is_none() && content.get("on") == Some(&Value::Bool(false)) {
         return Err(format!(
             "There is no {key} in {file}.json, which is switched off"
         ));
     }
-    content[key] = serde_json::from_str(value).map_err(|why| format!("{name}={value}: {why}"))?;
+    let value = serde_json::from_str(value).map_err(|why| format!("{name}={value}: {why}"))?;
+    let Some((outer, inner)) = key.split_once('.') else {
+        content[key] = value;
+        return Ok(());
+    };
+    content
+        .get_mut(outer)
+        .and_then(Value::as_object_mut)
+        .ok_or_else(|| format!("{outer} in {file}.json holds no numbers of its own"))?
+        .insert(inner.into(), value);
     Ok(())
 }
 
