@@ -3,6 +3,7 @@ accessibility.pad,,Outpost. Health {health} of {max_health}.,"In the list of eve
 accessibility.crew.idle,,"Crew {number}, {crew}, is waiting. Health {health} of {max_health}.",{number} is the crew's number and {crew} its name.
 accessibility.crew.move,,"Crew {number}, {crew}, is moving. Health {health} of {max_health}.",{number} is the crew's number and {crew} its name.
 accessibility.crew.shelter,,"Crew {number}, {crew}, is on its way to shelter. Health {health} of {max_health}.",{number} is the crew's number and {crew} its name.
+accessibility.crew.healing,,"Crew {number}, {crew}, is safe in the shelter and heals {rate} health a second. Health {health} of {max_health}.","{number} is the crew's number and {crew} its name. {rate} is a whole number."
 accessibility.crew.safe,,"Crew {number}, {crew}, is safe in the shelter. Health {health} of {max_health}.",{number} is the crew's number and {crew} its name.
 accessibility.crew.gather,,"Crew {number}, {crew}, is gathering metal. Health {health} of {max_health}.",{number} is the crew's number and {crew} its name.
 accessibility.crew.repair_pad,,"Crew {number}, {crew}, is repairing the outpost. Health {health} of {max_health}.",{number} is the crew's number and {crew} its name.

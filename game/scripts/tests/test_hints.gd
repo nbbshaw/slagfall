@@ -112,10 +112,12 @@ func test_first_warning() -> void:
 	_check(_hints._mark.visible and _hints._mark.position.is_equal_approx(Ground.to_world(8192, 8192)), "the pad is pointed out")
 	_advance(1.1)
 	await tree.process_frame
-	_check(_words() == "Choose Flint, then tap the outpost.", "words for a crew outside: " + _words())
+	var rules: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/crews.json"))
+	var why := " Its shelter keeps slag off. Crews heal there, %d health a second." % rules.heal_per_second
+	_check(_words() == "Choose Flint, then tap the outpost." + why, "words for a crew outside: " + _words())
 	orders.toggle_crew(2)
 	await tree.process_frame
-	_check(_words() == "Tap the outpost to bring Ember home.", "the chosen crew is named: " + _words())
+	_check(_words() == "Tap the outpost to bring Ember home." + why, "the chosen crew is named: " + _words())
 	# One is under a working shield, one is on its way home, and one is down.
 	_fake.state.crews[0].merge({"x": 8192, "y": 6000}, true)
 	_fake.state.crews[1].task = "shelter"
@@ -587,6 +589,35 @@ func test_small_screens() -> void:
 	TextSize.apply(tree, 1.0)
 	tree.root.size = Vector2i(1280, 720)
 	area._fit_screen()
+
+
+## What to tap comes first. What the shelter does is left out where there is no room for it.
+func test_shelter_words_fit() -> void:
+	for factor: float in [1.0, 2.0]:
+		TextSize.apply(tree, factor)
+		for size: Vector2i in [Vector2i(360, 640), Vector2i(640, 360)]:
+			tree.root.size = size
+			_begin_run(true)
+			_fake.state.phase = "warning"
+			_look()
+			await tree.process_frame
+			for chosen in [0, 1]:
+				if chosen != 0:
+					orders.toggle_crew(chosen)
+					hud.notice.hide()
+				_advance(5.1)
+				for frame in 12:
+					await tree.process_frame
+				var panel := _control("HintPanel")
+				var when := "at %s, text at %s, crew %d" % [size, factor, chosen]
+				_check((" heal " in _words()) == (factor == 1.0), "all of it only where that fits %s: %s" % [when, _words()])
+				_check(panel.visible or factor > 1.0 and size.x > size.y, "the words fit " + when)
+				if size.y > size.x:
+					_check("keeps slag off" in _words(), "with the reason %s: %s" % [when, _words()])
+				_check(_hints._mark.visible, "the map points at the outpost " + when)
+	TextSize.apply(tree, 1.0)
+	tree.root.size = Vector2i(1280, 720)
+	(hud.get_node("SafeArea") as SafeArea)._fit_screen()
 
 
 func test_message_at_the_top() -> void:

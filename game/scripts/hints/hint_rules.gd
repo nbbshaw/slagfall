@@ -48,7 +48,8 @@ static var _first_wave := -1
 
 
 ## The one lesson that fits now, or an empty Dictionary. It has the `lesson`, the key of its
-## `words` with their `blanks`, and the thing on the map to `mark`, if there is one.
+## `words` with their `blanks`, and the thing on the map to `mark`, if there is one. Some also have
+## the keys of sentences that say `why`, the most important first, for where there is room.
 ## `in_sight` says whether a pile can be tapped where it is on the screen now.
 static func lesson(snapshot: Dictionary, chosen_crew: int, in_sight: Callable, steps_per_second: int) -> Dictionary:
 	if snapshot.is_empty() or snapshot.outcome != null:
@@ -135,10 +136,13 @@ static func _shelter(snapshot: Dictionary, chosen_crew: int) -> Dictionary:
 		return _is_up(crew) and crew.task != "shelter" and not _is_shielded(snapshot, crew))
 	if outside.is_empty():
 		return {}
+	var hint := _hint(Lessons.SHELTER, "hints.shelter.choose", {"crew": outside[0].name}, snapshot.pad)
 	for crew: Dictionary in outside:
 		if crew.id == chosen_crew:
-			return _hint(Lessons.SHELTER, "hints.shelter", {"crew": crew.name}, snapshot.pad)
-	return _hint(Lessons.SHELTER, "hints.shelter.choose", {"crew": outside[0].name}, snapshot.pad)
+			hint = _hint(Lessons.SHELTER, "hints.shelter", {"crew": crew.name}, snapshot.pad)
+	hint.why = ["hints.shelter.safe", "hints.shelter.heals"]
+	hint.blanks.rate = ShelterWords.heal_per_second()
+	return hint
 
 
 ## Says how, and never where to: reading the forecast is up to the player. With a crew chosen,

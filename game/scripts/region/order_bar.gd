@@ -391,5 +391,5 @@ func _task(crew: Dictionary) -> String:
 	if crew.health == 0:
 		return "screen.crew.task.down"
 	if CrewShape.is_sheltered(crew):
-		return "screen.crew.task.safe"
+		return "screen.crew.task.healing" if ShelterWords.is_healing(crew) else "screen.crew.task.safe"
 	return "screen.crew.task." + crew.task

@@ -114,6 +114,46 @@ func test_it_says_what_work_a_crew_leaves() -> void:
 	_check("stops" not in _text("Notice"), "a refused order takes nobody away")
 
 
+func test_it_says_what_the_shelter_does() -> void:
+	var sim := _new_paused_run()
+	var crews: Array = sim.state.crews
+	var rules: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/crews.json"))
+	var ends := "%d health a second." % rules.heal_per_second
+	var send_in := func(id: int) -> String:
+		hud.notice.hide()
+		orders.command_given.emit({"type": "shelter_crew", "crew": id})
+		return _text("Notice") if hud.notice.visible else ""
+	var said: String = send_in.call(1)
+	_check(said == "Once inside the shelter, %s is safe from slag and heals %s" % [crews[0].name, ends], "the first time: " + said)
+	_check(send_in.call(1) == "" and send_in.call(2) == "", "then not again for crews that are well")
+	crews[2].health = 40
+	said = send_in.call(3)
+	_check((crews[2].name + " is safe") in said and said.ends_with(ends), "but for one that is hurt: " + said)
+	_check(send_in.call(3) == "", "the same order again changes nothing")
+	crews[2].task = "repair_pad"
+	said = send_in.call(3)
+	_check("stops repairing" in said and "safe" not in said, "work that is left comes first: " + said)
+	crews[2].task = "idle"
+	sim.refusal = "no_way_there"
+	_check("safe" not in send_in.call(3), "a refused order says nothing about it")
+	sim.refusal = ""
+	_new_paused_run()
+	_check("is safe from slag" in send_in.call(1), "a new run says it again")
+
+
+func test_words_about_the_shelter() -> void:
+	var crew := {"id": 1, "name": "Ember", "task": "shelter", "health": 40, "max_health": 100, "x": 5, "y": 5,
+			"target_x": 5, "target_y": 5}
+	_check(ShelterWords.is_healing(crew), "a hurt crew inside heals")
+	for other: Dictionary in [{"x": 900}, {"health": 100}, {"health": 0}, {"task": "idle"}]:
+		_check(not ShelterWords.is_healing(crew.merged(other, true)), "but not with %s" % other)
+	for state: Array in [[40, "Healing", "Heals"], [100, "Safe", "Safe"]]:
+		crew.health = state[0]
+		_check(tr(hud.orders._task(crew)) == state[1] and hud.orders._short_task(crew) == state[2], "its button says %s" % [state])
+	var two := ShelterWords.for_crews([crew, crew.merged({"name": "Flint"}, true)])
+	_check(two.begins_with("Once inside the shelter, Ember and Flint are safe from slag and heal ") and two.ends_with(" each."), two)
+
+
 func test_a_repair_without_metal_says_what_it_needs() -> void:
 	var sim := _new_paused_run()
 	var shield: Dictionary = sim.state.shields[0]
