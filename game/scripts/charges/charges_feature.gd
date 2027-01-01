@@ -81,8 +81,6 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_press_get()
 
 
-## A grey button takes no presses, but a tap on it should still say why. The tap ends where it began,
-## or it was meant to scroll.
 func _press_get() -> void:
 	if is_refused(_get):
 		return

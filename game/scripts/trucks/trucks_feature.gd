@@ -102,7 +102,7 @@ func show_snapshot(snapshot: Dictionary, _steps_per_second: int) -> void:
 			_shapes.erase(id)
 	_offer.visible = snapshot.outcome == null
 	_offer.text = tr("trucks.offer").format({"metal": snapshot.trucks.truck_metal_cost})
-	_offer.disabled = snapshot.trucks.truck_metal_cost > snapshot.metal
+	grey_out(_offer, why_not_paid(snapshot, snapshot.trucks.truck_metal_cost))
 
 
 func draw(part_step: float) -> void:

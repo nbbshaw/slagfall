@@ -55,6 +55,7 @@ var shows_orders := false:
 
 ## A few signs for some crews by id, which stand before what the crew is doing.
 var crew_notes: Dictionary[int, String] = {}
+var _refits_soon := false
 ## The crews that carry a charge, which a small mark says.
 var charged: Array = []
 ## Holds what can be put on the map.
@@ -88,7 +89,6 @@ var _rows: Array[Array] = []
 var _heights: Array[float] = []
 ## The first row that lies on the steel beam.
 var _beam_from := 0
-var _pressed_at := Vector2.INF
 
 @onready var pace: PaceBar = %PaceBar
 @onready var crews: Control = %Crews
@@ -193,6 +193,7 @@ func fit_text() -> void:
 	refit()
 
 
+## The rows follow in `show_several`, which comes after every snapshot and choice, and only once.
 func show_snapshot(snapshot: Dictionary) -> void:
 	_run_over = snapshot.outcome != null
 	build_shield.visible = not _run_over
@@ -208,7 +209,6 @@ func show_snapshot(snapshot: Dictionary) -> void:
 		menu.close()
 	menu.show_pressed()
 	_crews_shown = snapshot.crews
-	refit()
 
 
 ## A crew that is down can only be treated, and only at times.
@@ -232,7 +232,6 @@ func show_choice(crew: int, crew_down: bool, can_be_treated: bool, shield: int, 
 	_set_off(_shelter, tr("screen.refused.crew_down") if crew_down else "")
 	_treat.text = tr("screen.order.treat").format({"rare": price})
 	_set_off(_treat, "" if can_be_treated else tr("screen.refused.crew_down" if crew_down else "screen.refused.crew_not_down"))
-	refit()
 
 
 ## Marks every chosen crew. With `allowed`, offers to choose more of them for the same order.
@@ -262,7 +261,7 @@ static func explain(button: Button, tell: Signal) -> void:
 		if event.pressed:
 			pressed_at[0] = event.global_position
 		elif event.global_position.distance_to(pressed_at[0]) <= TAP:
-			tell.emit(button.get_meta(&"why", button.tr("screen.refused.not_enough_metal"))))
+			tell.emit(button.get_meta(&"why")))
 
 
 ## A crew stays chosen, because it may be the one to build. Anything else would take the next tap.
@@ -305,12 +304,20 @@ func _watch(child: Node) -> void:
 	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	explain(button, refused)
 	for change: Signal in [button.minimum_size_changed, button.visibility_changed]:
-		change.connect(refit, CONNECT_DEFERRED)
+		change.connect(_refit_soon)
+
+
+## Once for all buttons that change in this moment.
+func _refit_soon() -> void:
+	if not _refits_soon:
+		_refits_soon = true
+		refit.call_deferred()
 
 
 ## Works out the rows again, for example when the text or the screen has another size. Changes
 ## nothing if nothing is different.
 func refit() -> void:
+	_refits_soon = false
 	if not is_node_ready():
 		return
 	_count_crews()
@@ -337,7 +344,7 @@ func refit() -> void:
 	_heights.clear()
 	for row in _rows:
 		_heights.append(row.reduce(func(most: float, spec: Array) -> float:
-			return maxf(most, _height(spec[0])), FINGER))
+			return maxf(most, ceilf(_height(spec[0]))), FINGER))
 	update_minimum_size()
 	queue_sort()
 

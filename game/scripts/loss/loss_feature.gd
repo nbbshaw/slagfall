@@ -91,7 +91,7 @@ func show_snapshot(snapshot: Dictionary, _steps_per_second: int) -> void:
 	_offer.visible = snapshot.outcome == null and not next.is_empty()
 	if _offer.visible:
 		_offer.text = tr("loss.memorial").format({"metal": next.metal_cost})
-		_offer.disabled = next.metal_cost > snapshot.metal
+		grey_out(_offer, why_not_paid(snapshot, next.metal_cost))
 	elif is_placing():
 		orders.clear()
 	# What else was built may stand in the way now.

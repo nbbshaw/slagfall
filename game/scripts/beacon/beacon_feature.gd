@@ -112,8 +112,9 @@ func show_snapshot(snapshot: Dictionary, _steps_per_second: int) -> void:
 ## Behind the Build button, it is also greyed out while it costs too much, like all that is there.
 func _grey_out() -> void:
 	if not _snapshot.is_empty():
-		_button.disabled = not _may_place() or (_button.get_parent() is BuildMenu
-				and _standing() == null and _snapshot.metal < _snapshot.beacon.metal_cost)
+		var is_bought := _button.get_parent() is BuildMenu and _standing() == null
+		grey_out(_button, tr("beacon.not_now") if not _may_place()
+				else why_not_paid(_snapshot, _snapshot.beacon.metal_cost) if is_bought else "")
 
 
 ## Comes with every change of choice, and after every snapshot.

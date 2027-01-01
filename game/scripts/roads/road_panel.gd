@@ -22,16 +22,17 @@ func _ready() -> void:
 func show_plan(words: String, metal: int, allowed: bool) -> void:
 	_lay.show()
 	_mend.hide()
-	_say(words, WIDE if _is_low() else WIDTH)
 	var lay := tr("roads.lay")
 	_lay.text = lay if metal == 0 else lay + (": " if _is_low() else "\n") + tr("roads.price").format({"metal": metal})
 	_lay.disabled = not allowed
+	_say_place(words, WIDE if _is_low() else WIDTH)
 	_appear()
 
 
 func show_gap(words: String) -> void:
 	_lay.hide()
 	_mend.show()
+	_wants_map = false
 	_say(words, WIDE if _is_low() else WIDTH)
 	_appear()
 

@@ -54,6 +54,10 @@ func _ready() -> void:
 	orders.crew_pressed.connect(func(_crew: int) -> void: pace.open_more(false))
 	orders.menu.opened.connect(pace.open_more.bind(false))
 	orders.hold_panels(%OrderPanels)
+	# The message would lie over the orders that the player opened.
+	orders.crew_menu.visibility_changed.connect(func() -> void:
+		if orders.crew_menu.visible:
+			notice.hide())
 	_open_list.pressed.connect(targets.open)
 	# The settings hide this while they are open, and may have changed what it offers.
 	visibility_changed.connect(_offer_list)
@@ -215,7 +219,8 @@ func _share_height() -> void:
 	status.put_stores_first(orders.is_flat())
 	if orders.is_flat() and not status.for_testers and _top_row.get_children().all(
 			func(panel: Control) -> bool: return panel == status or not panel.visible):
-		left = minf(left, status.least_height())
+		# While a place is being chosen, the map needs even the room of the stores.
+		left = minf(left, _top.heading_height() if orders.makes_room else status.least_height())
 	_top.limit = maxf(left, LEAST_TOP)
 	# Under the other panels if it fits there. Otherwise the row scrolls to it, and it gets
 	# all that shows then.

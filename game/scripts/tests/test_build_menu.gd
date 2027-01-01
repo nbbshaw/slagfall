@@ -122,6 +122,53 @@ func test_greyed_out_without_metal() -> void:
 	_check(not (_control("Walls") as Button).disabled, "slag beside the pad makes a wall for free")
 
 
+func test_grey_offers_give_their_real_reason() -> void:
+	var sim := _run_with(MenuSim.new())
+	sim.state.metal = 500
+	for spec: Array in [
+			["calm", "Kind_drill", "screen.refused.not_enough_rare_metal"],
+			["warning", "Walls", "walls.not_now"], ["fall", "Walls", "walls.not_now"],
+			["fall", "Beacon", "beacon.not_now"], ["salvage", "Beacon", "beacon.not_now"],
+			["fall", "Belt", "screen.refused.not_now"], ["salvage", "Belt", "screen.refused.not_now"]]:
+		sim.state.phase = spec[0]
+		_sim.advanced.emit(sim.steps)
+		hud.orders.menu.close()
+		(_control("Build") as Button).pressed.emit()
+		await _frames()
+		hud.notice.hide()
+		await _click(_centre(spec[1]))
+		_check(_text("Notice") == tr(spec[2]) and _text("Notice") != spec[2], "%s in %s: %s" % [spec[1], spec[0], _text("Notice")])
+	sim.state.metal = 0
+	for phase: String in ["calm", "warning", "fall", "salvage"]:
+		sim.state.phase = phase
+		_sim.advanced.emit(sim.steps)
+		for button: Button in hud.orders.menu.get_children():
+			_check(not button.disabled or not button.get_meta(&"why", "").is_empty(), "%s has a reason in %s" % [button.name, phase])
+
+
+func test_large_words_about_a_place_leave_the_map() -> void:
+	_run_with(MenuSim.new())
+	for spec: Array in [[Vector2i(640, 360), 2.0, 1], [Vector2i(360, 640), 2.0, 2], [Vector2i(916, 411), 1.0, 0]]:
+		tree.root.size = spec[0]
+		TextSize.apply(tree, spec[1])
+		await _frames()
+		var panel: BuildPanel = screen.find_children("*", "BuildPanel", true, false)[0]
+		panel.show_place("Ground gun fits here. Shoots machines up to 40 metres away, and nothing that flies. It stays where it is until you move it, and costs nothing to keep.", true)
+		await _frames()
+		_check(spec[2] == 0 and panel._words.max_lines_visible < 0 or panel._words.get_visible_line_count() == spec[2], "%s at %d%%: %d lines" % [spec[0], spec[1] * 100, panel._words.get_visible_line_count()])
+		if spec[2] > 0:
+			var free := panel.get_global_rect().position.y - hud._top.get_global_rect().end.y
+			_check(free >= 80.0, "there is map to tap at %s: %d units" % [spec[0], free])
+			await _click(panel._words_panel.get_global_rect().get_center())
+			await _frames()
+			_check(panel._words.get_visible_line_count() > spec[2], "a tap shows the rest")
+			await _click(panel._words_panel.get_global_rect().get_center())
+			await _frames()
+			_check(panel._words.get_visible_line_count() == spec[2], "and another puts it away")
+		panel.hide()
+	TextSize.apply(tree, 1.0)
+
+
 func test_gone_after_the_run() -> void:
 	var sim := _run_with(MenuSim.new())
 	(_control("Build") as Button).pressed.emit()
