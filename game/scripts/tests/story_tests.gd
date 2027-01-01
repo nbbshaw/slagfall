@@ -260,6 +260,18 @@ func _test_late_claims() -> void:
 	_sim.hear("slag_cooled", {"pile": 8, "heat": 0, "rare_metal": 0, "rare_metal_lost": 6})
 	_sim.phase("calm", 3)
 	_check("Nothing to claim" in _below.text, "metal gathered before it cools counts as saved")
+	for event in StoryMoments.OTHER_LOSSES + StoryMoments.OTHER_HARM:
+		_start_fall()
+		_sim.hear(event, {"crew": 1, "health": 90} if event in StoryMoments.OTHER_HARM else {})
+		_sim.phase("salvage", 2)
+		_sim.phase("calm", 3)
+		_check(not _below.visible, "Tally does not say that nothing was lost after " + event)
+	_start_fall()
+	_sim.hear("shield_failed", {"shield": 1})
+	_sim.hear("enemy_hit_crew", {"enemy": 1, "crew": 1, "health": 90})
+	_sim.phase("salvage", 2)
+	_sim.phase("calm", 3)
+	_check(not _below.visible, "nor that nobody else was hurt")
 
 
 func _test_run_end() -> void:
@@ -349,6 +361,12 @@ func _test_crew_replies() -> void:
 	_check(_reply_to(recovered) == "", "healing scratches is not news")
 	_check(_reply_to(_hurt_crew.bind(1, 0)) in _words("flint", "crew_hurt", "yes"), "a crew that is down says so")
 	_check(_reply_to(recovered) == "Flint's up. Where were we?", "coming back is news")
+	for event in StoryMoments.OTHER_HARM:
+		_check(_reply_to(_sim.hear.bind(event, {"crew": 1, "health": 10})) == "", "a crew does not repeat itself")
+		var down := _sim.hear.bind(event, {"crew": 1, "health": 0})
+		_check(_reply_to(down) in _words("flint", "crew_hurt", "yes"), "but says when it is down after " + event)
+		_check(_reply_to(down) == "", "once")
+		_check(_reply_to(recovered) == "Flint's up. Where were we?", "and when it is back")
 	_check(StoryReader._with_name("Flint", "That one landed.") == "Flint: That one landed.", "a listener hears who talks")
 	_check(StoryReader._with_name("Flint", "Flint's hit.") == "Flint's hit.", "but not twice")
 
