@@ -102,6 +102,8 @@ screen.crew.chosen_treatable,,{crew} is down and takes no orders. Press Treat to
 screen.crew.chosen_down,,{crew} is down and takes no orders. It can be treated once it is calm.,
 screen.crew.awaits_treatment,screen.crew.await_treatment,{crews} is down. Choose it to treat it for {rare} rare metal.,{crews} is one name or a list from screen.list.names.
 ,,{crews} are down. Choose one to treat it for {rare} rare metal.,
+screen.crew.await_at_prices,,{crews} are down. Choose one to treat it.,{crews} is a list from screen.list.names of entries from screen.crew.with_price.
+screen.crew.with_price,,{crew} ({rare} rare metal),A crew and what treating it costs.
 screen.crew.finished.no_metal,,{crew} stopped: there is no metal left for repairs.,
 screen.crew.finished.pile_empty,,{crew} has gathered everything there.,
 screen.crew.finished.repaired,,{crew} has finished the repair.,

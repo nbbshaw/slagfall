@@ -29,8 +29,8 @@ var _step_shown := 0
 ## Whether the run goes on once nothing covers the screen.
 var _resume := false
 var _leave: LeaveScreen
-## Names of the crews that wait for treatment as calm begins.
-var _awaiting: Array[String] = []
+## The crews that wait for treatment as calm begins, by name, and what it costs in rare metal.
+var _awaiting: Dictionary[String, int] = {}
 
 
 ## Whether crews take shelter by themselves in this run. Null while that is not known.
@@ -354,9 +354,8 @@ func _on_event(event: Dictionary) -> void:
 		"order_refused":
 			_hud.notice.show_notice(_refusal(event.reason))
 		"crew_awaits_treatment":
-			_awaiting.append(_crew_name(event.crew))
-			_hud.notice.show_notice(tr_n("screen.crew.awaits_treatment", "screen.crew.await_treatment", _awaiting.size())
-					.format({"crews": tr("screen.list.names").join(_awaiting), "rare": event.rare_metal_cost}))
+			_awaiting[_crew_name(event.crew)] = event.rare_metal_cost
+			_hud.notice.show_notice(_who_awaits_treatment())
 		"crew_finished":
 			_hud.notice.show_notice(tr("screen.crew.finished." + event.reason).format({"crew": _crew_name(event.crew)}))
 		"fall_announced":
@@ -369,6 +368,17 @@ func _on_event(event: Dictionary) -> void:
 			_on_phase_started(event)
 		"run_ended":
 			_on_run_ended(event)
+
+
+## Crews that were brought home may cost less than the others.
+func _who_awaits_treatment() -> String:
+	var prices := _awaiting.values()
+	if prices.min() == prices.max():
+		return tr_n("screen.crew.awaits_treatment", "screen.crew.await_treatment", _awaiting.size()).format(
+				{"crews": tr("screen.list.names").join(_awaiting.keys()), "rare": prices[0]})
+	var crews := _awaiting.keys().map(func(crew: String) -> String:
+		return tr("screen.crew.with_price").format({"crew": crew, "rare": _awaiting[crew]}))
+	return tr("screen.crew.await_at_prices").format({"crews": tr("screen.list.names").join(crews)})
 
 
 func _on_phase_started(event: Dictionary) -> void:
