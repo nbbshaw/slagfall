@@ -54,6 +54,18 @@ func test_a_place_is_looked_at_before_it_is_paid_for() -> void:
 	await _tap(_on_screen(8192, 7600))
 	_check("It would cover the outpost" in _words() and placer._preview.label.text == "Covers the outpost", "another tap moves it: " + _words())
 	_check(placer._preview.position.distance_to(Ground.to_world(8192, 7600)) < 1.0, "to where the tap was")
+	for step: Vector2 in [Vector2(2, 11), Vector2(2, 11)]:
+		placer._shown_at -= PlacingFeature.TOO_SOON
+		await _tap(_on_screen(8192, 7600) + step)
+		_check(sim.command.is_empty() and orders.choice == Orders.Choice.NEW_SHIELD, "a tap close by pays nothing either")
+		_check(_on_screen(placer.spot.x, placer.spot.y).distance_to(_on_screen(8192, 7600) + step) < 1.5, "but moves it there")
+	await _move_mouse(_on_screen(8192, 7600))
+	orders.clear()
+	orders.toggle_new_shield()
+	await _move_mouse(_on_screen(8192, 7600))
+	_look_at_preview()
+	await _tap(_on_screen(8192, 7600))
+	_check(sim.command.is_empty(), "nor does a finger where a mouse left the preview")
 	orders.clear()
 	_check(placer._preview == null and not _control("NewShieldPanel").visible, "it goes when nothing is placed")
 	for case: Array in [[12000, 12000, false], [8192, 7600, true]]:

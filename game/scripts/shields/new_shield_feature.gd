@@ -15,6 +15,7 @@ var _snapshot := {}
 
 func _ready() -> void:
 	super()
+	at_any_point = true
 	orders.shield_placer = self
 	_panel.build_pressed.connect(_confirm)
 
