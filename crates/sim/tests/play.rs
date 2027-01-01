@@ -144,6 +144,10 @@ fn leaving_an_enemy_alive_gains_nothing() {
     rules.waves = Rules::from_files(on).unwrap().waves;
     // Stands in for the guns that the player will have, so that some runs last to the end.
     rules.waves.as_mut().unwrap().crew_hits_for_per_second = 16;
+    // The pace this was tuned with. With repairs at 4 a second the two come out too close
+    // together for so few maps.
+    rules.crews.repair_per_second = 2;
+    rules.crews.repair_metal_per_second = 1;
     let total = |plan: Plan| {
         let runs = (0..SEEDS).map(|seed| play(plan, seed, &rules, Region::flat()));
         // As in the report, a haul counts only in a run that survives.
@@ -175,6 +179,9 @@ fn guns_and_walls_save_the_pad_from_enemies() {
         "walls.on=true",
         // Weak crews, so that the defences do the work.
         "waves.crew_hits_for_per_second=10",
+        // At twice this pace repairs cost so much at once that a player on 2 maps never buys a gun.
+        "crews.repair_per_second=2",
+        "crews.repair_metal_per_second=1",
     ];
     let rules = setup(&on).unwrap().changed.unwrap();
     let lost = |guns, walls| -> u32 {
