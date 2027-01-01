@@ -286,6 +286,10 @@ func show_event(event: Dictionary) -> void:
 			# The event says where it goes. The words belong over the crew.
 			var crew := crew_body(event.crew)
 			_say(crew.global_position if crew != null else at, tr("screen.map.seeks_shelter"), Palette.LAMP)
+		"crew_lifted":
+			_say(at, tr("fetching.map.lifted"), Palette.LAMP)
+		"crew_put_down":
+			_say(at, tr("fetching.map.put_down"), Palette.DANGER)
 		"crew_recovered":
 			_say(at, tr("screen.map.recovered"), Palette.LAMP)
 		"crew_awaits_treatment":
