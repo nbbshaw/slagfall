@@ -12,6 +12,7 @@
 [ext_resource type="PackedScene" path="res://scenes/region/setup_panel.tscn" id="setup_panel"]
 [ext_resource type="PackedScene" path="res://scenes/accessibility/target_list.tscn" id="target_list"]
 [ext_resource type="PackedScene" path="res://scenes/hints/hint_panel.tscn" id="hint_panel"]
+[ext_resource type="Script" path="res://scripts/region/zone_pointers.gd" id="zone_pointers"]
 
 [node name="Hud" type="CanvasLayer"]
 script = ExtResource("hud")
@@ -28,6 +29,11 @@ script = ExtResource("safe_area")
 [node name="OverMap" type="Control" parent="SafeArea"]
 layout_mode = 2
 mouse_filter = 2
+
+[node name="ZonePointers" type="Control" parent="SafeArea/OverMap"]
+unique_name_in_owner = true
+mouse_filter = 2
+script = ExtResource("zone_pointers")
 
 [node name="StoryReply" type="Label" parent="SafeArea/OverMap"]
 unique_name_in_owner = true

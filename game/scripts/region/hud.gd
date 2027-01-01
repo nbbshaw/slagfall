@@ -25,6 +25,8 @@ const LEAST_NOTICE := 200.0
 @onready var targets: TargetList = %TargetList
 ## Where the story reader puts what a crew says. It lies over the map, beneath the panels.
 @onready var story_reply: Label = %StoryReply
+## They lie there too.
+@onready var pointers: ZonePointers = %ZonePointers
 @onready var _open_list: Button = %OpenList
 
 var _running := false
@@ -111,7 +113,13 @@ func covers() -> Array[Rect2]:
 	for part in parts:
 		# These only hold the buttons, with map between them.
 		if part.is_visible_in_tree() and part.name not in [&"Crews", &"Actions", &"BuildMenu"]:
-			found.append(part.get_global_rect())
+			var rect := part.get_global_rect()
+			for scroll: Control in [_top, _order_scroll]:
+				if scroll.is_ancestor_of(part):
+					# The rest is scrolled away, with map to see there.
+					rect = rect.intersection(scroll.get_global_rect())
+			if rect.has_area():
+				found.append(rect)
 	if _top.pinned_part().has_area():
 		found.append(_top.pinned_part())
 	return found

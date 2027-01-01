@@ -237,6 +237,8 @@ func test_treatment() -> void:
 	_check("Flint is down" in _text("Notice") and "5 rare" in _text("Notice"), "calm says who needs treatment, and the price")
 	_sim.event_received.emit({"type": "crew_awaits_treatment", "step": 1, "crew": 2, "x": 0, "y": 0, "rare_metal_cost": 5})
 	_check("Flint and Ember are down" in _text("Notice"), "it names every crew that is down")
+	_sim.event_received.emit({"type": "crew_awaits_treatment", "step": 1, "crew": 3, "x": 0, "y": 0, "rare_metal_cost": 20})
+	_check("Flint (5 rare metal)" in _text("Notice") and "Rook (20 rare metal) are down" in _text("Notice"), "each has its own price where they differ")
 	_sim.event_received.emit({"type": "phase_started", "step": 1, "phase": "calm", "fall": 2, "ends_at_step": 9})
 	_sim.event_received.emit({"type": "crew_awaits_treatment", "step": 1, "crew": 2, "x": 0, "y": 0, "rare_metal_cost": 5})
 	_check("Ember is down" in _text("Notice"), "the next calm starts a new list")

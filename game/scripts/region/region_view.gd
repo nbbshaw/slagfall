@@ -22,6 +22,8 @@ var _zones: Dictionary[int, Node3D] = {}
 var _craters := Node3D.new()
 var _pad: Node3D
 var _pad_top: Node3D
+## In metres.
+var _pad_radius := 0.0
 var _pad_label: MapLabel
 ## Crews that have gathered metal since their last order.
 var _gatherers: Dictionary[int, bool] = {}
@@ -51,6 +53,10 @@ var feature_things := func() -> Dictionary[String, Node3D]: return {}
 var feature_crowds := func() -> Dictionary[Mesh, Dictionary]: return {}
 ## Gives the landing zones whose size a feature says itself.
 var named_zones := func() -> Array: return []
+## Where a shield covers the outpost from, while the player places one.
+var _reach: ShieldReach
+## Points to the landing zones outside the view. Set by whoever owns the map.
+var pointers: ZonePointers
 ## Words that rise from the map now.
 var _rising: Array = []
 ## The step and the zone of the last slag that something was saved from.
@@ -99,9 +105,25 @@ func _spread_labels() -> void:
 	# Rare metal comes first, because it is what is lost by waiting.
 	labels += piles.filter(func(label: Node) -> bool: return not label.get_meta("metal_only", true))
 	labels += _amounts()
-	MapLabel.spread(labels, camera, covered.call(), safe_part.call())
+	var parts: Array[Rect2] = covered.call()
+	if pointers != null:
+		var places := _zones.values().map(func(zone: Node3D) -> Vector3: return zone.global_position)
+		pointers.follow(places, camera, parts, safe_part.call(), _pad_on_screen(camera))
+		parts.append_array(pointers.covers())
+	MapLabel.spread(labels, camera, parts, safe_part.call())
 	for crew: CrewShape in _crews.values():
 		crew.number.follow()
+
+
+func _pad_on_screen(camera: Camera3D) -> Rect2:
+	var middle := _pad.global_position
+	if camera.is_position_behind(middle):
+		return Rect2()
+	var found := Rect2(camera.unproject_position(middle), Vector2.ZERO)
+	for side: Vector3 in [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]:
+		if not camera.is_position_behind(middle + side * _pad_radius):
+			found = found.expand(camera.unproject_position(middle + side * _pad_radius))
+	return found
 
 
 ## Puts a zone's words above its ring where the ring is narrower than they are, because they
@@ -149,6 +171,7 @@ func clear() -> void:
 		drawn.append(_pad)
 	for node: Node in drawn:
 		node.queue_free()
+	show_reach(0, false)
 	_pad = null
 	_step = -1
 	_crews.clear()
@@ -271,6 +294,25 @@ func choose(crews: Array[int], shield: int) -> void:
 		_shields[id].choose(id == shield)
 
 
+## Shows from where that shield, or a new one, would cover the outpost. 0 means no shield.
+func show_reach(shield: int, is_new: bool) -> void:
+	if _reach != null:
+		_reach.queue_free()
+		_reach = null
+	if _pad == null or _shields.is_empty():
+		return
+	var radius := 0.0
+	if is_new:
+		# Parts may have made some of them larger.
+		radius = _shields.values().map(func(shape: ShieldShape) -> float: return shape.radius).min()
+	elif shield in _shields:
+		radius = _shields[shield].radius
+	if radius > 0.0:
+		_reach = ShieldReach.new(radius)
+		_reach.position = Ground.to_world(roundi(_pad.position.x * Ground.UNITS_PER_METRE), roundi(_pad.position.z * Ground.UNITS_PER_METRE))
+		add_child(_reach)
+
+
 ## Answers an event with something to see.
 func show_event(event: Dictionary) -> void:
 	_count_metal(event)
@@ -377,6 +419,7 @@ func _show_pad(pad: Dictionary) -> void:
 		_pad = Node3D.new()
 		_pad.position = Ground.to_world(pad.x, pad.y)
 		var radius: float = pad.radius / Ground.UNITS_PER_METRE
+		_pad_radius = radius
 		if Ground.land != null:
 			# The landing site is not quite level. The pad stands on its highest part, and on a
 			# base that fills the gap where the ground falls away.
