@@ -3,13 +3,14 @@ class_name BeaconWords
 
 
 ## What a beacon does at a place: `standing` from the snapshot, or the answer to `beacon_spot`.
-## `known` says whether the landing zones of the next fall are forecast already. A danger to the
-## pad comes first, because large text can push the end out of view.
-static func about(beacon: Dictionary, known: bool, pad: Dictionary) -> String:
+## A danger to the pad comes first, because large text can push the end out of view.
+static func about(beacon: Dictionary, snapshot: Dictionary) -> String:
 	if beacon.get("refused") != null:
 		return PlacingFeature.refusal(beacon.refused)
 	if beacon.takes.is_empty():
-		return _tr("beacon.takes_nothing" if known else "beacon.not_known_yet")
+		# Only the warning brings the forecast.
+		var nothing := why_nothing(beacon, snapshot) if snapshot.phase == "warning" else _tr("beacon.not_known_yet")
+		return nothing + " " + _tr("beacon.nest_helps") if _is_just_off_a_nest(beacon, snapshot) else nothing
 	var key := "beacon.takes" if beacon.size == beacon.largest_size else "beacon.takes_unsure"
 	var words := TranslationServer.translate_plural(key, key + ".many", beacon.takes.size()).format(
 			{"count": beacon.takes.size(), "size": beacon.size, "largest": beacon.largest_size})
@@ -17,9 +18,43 @@ static func about(beacon: Dictionary, known: bool, pad: Dictionary) -> String:
 		return _tr("beacon.would_hurt_pad") + "\n" + words
 	# The simulation counts the shields as they are now, but other slag may break them first.
 	# A gale may carry the slag closer to the pad than the beacon is.
+	var pad: Dictionary = snapshot.pad
 	var middle := Vector2(pad.x, pad.y)
 	var reaches: bool = FallForecast.nearest(beacon, middle).distance_to(middle) <= beacon.largest_blast_radius + pad.radius
 	return _tr("beacon.only_shield") + "\n" + words if reaches else words
+
+
+## Why a beacon calls none of the slag that is forecast: all of it is too far away, or what is near is
+## too large for it.
+static func why_nothing(beacon: Dictionary, snapshot: Dictionary) -> String:
+	var nearest := {}
+	var least := INF
+	for zone: Dictionary in snapshot.zones:
+		var distance := Vector2(zone.x - beacon.x, zone.y - beacon.y).length()
+		if distance < least:
+			least = distance
+			nearest = zone
+	if nearest.is_empty():
+		return _tr("beacon.takes_nothing")
+	if least > beacon.reach:
+		return _tr("beacon.too_far").format({"metres": ceili((least - beacon.reach) / Ground.UNITS_PER_METRE)})
+	return _tr("beacon.unknown_size" if FallForecast.is_unknown(nearest) else "beacon.too_large").format(
+			{"size": nearest.likely_size, "hold": snapshot.beacon.hold})
+
+
+## Asks to move a beacon that stands where it will call nothing.
+static func reminder(beacon: Dictionary, snapshot: Dictionary) -> String:
+	var is_near: bool = snapshot.zones.any(func(zone: Dictionary) -> bool: return (
+			Vector2(zone.x - beacon.x, zone.y - beacon.y).length() <= beacon.reach))
+	return _tr("beacon.move_it.large" if is_near else "beacon.move_it")
+
+
+## Whether a nest of the hive is near, but not near enough to pull slag in together with the beacon.
+static func _is_just_off_a_nest(beacon: Dictionary, snapshot: Dictionary) -> bool:
+	if beacon.reach > snapshot.beacon.reach:
+		return false
+	return snapshot.get("hive", {}).get("nests", []).any(func(nest: Dictionary) -> bool: return (
+			nest.health > 0 and Vector2(nest.x - beacon.x, nest.y - beacon.y).length() <= beacon.reach))
 
 
 ## The same in a few words, for the map.

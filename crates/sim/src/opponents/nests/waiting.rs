@@ -101,7 +101,7 @@ impl Sim {
     /// The first step on which a crew here could stop the watcher in this warning. Not the one
     /// now, because an order comes after everything else in it.
     fn watcher_comes_by(&self, place: Point) -> Option<u32> {
-        let near = self.rules.hive.as_ref()?.watcher.stopped_within;
+        let near = self.rules.hive.as_ref()?.watcher.stopped_within()?;
         let watcher = self.hive.as_ref()?.watcher?;
         let Watcher::Flying { until, .. } = watcher else {
             return None;

@@ -35,3 +35,4 @@ audio/places/truck_drive_*,Slagfall truck engine,Slagfall contributors,Generated
 audio/places/fog_*,Slagfall acid fog,Slagfall contributors,Generated with Stable Audio 3 Medium by Stability AI,CC0-1.0,yes
 audio/places/wind_open_7.*,Slagfall desert wind,Slagfall contributors,Generated with Stable Audio 3 Small SFX by Stability AI,CC0-1.0,yes
 audio/place_sound.*,Slagfall background sound player,Slagfall contributors,https://github.com/nbbshaw/slagfall,MPL-2.0,no
+art/fonts/*,Slagfall symbols,Slagfall contributors,"Made by a script that Claude Code wrote, art-source/fonts: https://github.com/nbbshaw/slagfall",CC0-1.0,yes

@@ -27,7 +27,7 @@ class BeaconSim:
 		if state.phase != "calm" and Vector2i(x, y).distance_to(EMPTY) > 1000:
 			takes = [1, 2]
 		var some := not takes.is_empty()
-		return {"x": x, "y": y, "takes": takes, "size": 4 if some else 0, "blast_radius": 2048 if some else 0,
+		return {"x": x, "y": y, "reach": 1500, "takes": takes, "size": 4 if some else 0, "blast_radius": 2048 if some else 0,
 				"largest_size": 6 if some else 0, "largest_blast_radius": 3072 if some else 0,
 				"would_hurt_pad": some and Vector2i(x, y).distance_to(BAD) < 600}
 
@@ -74,7 +74,7 @@ func test_placing_by_touch() -> void:
 	sim.warn()
 	_sim.advanced.emit(sim.steps)
 	await _frames()
-	_check(_said() == tr("beacon.takes_nothing"), "with the forecast, it says that nothing is near")
+	_check(_said() == "The nearest slag is 16 metres too far away.", "with the forecast, it says how far away slag is: " + _said())
 	await _tap(_on_screen(GOOD.x, GOOD.y))
 	await _frames()
 	_check(sim.command.is_empty(), "one tap only shows it")
@@ -134,10 +134,11 @@ func test_only_a_shield_protects_the_pad() -> void:
 func test_a_gale_can_carry_its_slag_to_the_pad() -> void:
 	var pad := {"x": 8192, "y": 8192, "radius": 640}
 	var spot := {"x": 14000, "y": 8192, "takes": [1], "size": 2, "largest_size": 3, "largest_blast_radius": 3072, "would_hurt_pad": false}
+	var now := {"phase": "warning", "pad": pad, "zones": [], "beacon": {"reach": 1500, "hold": 3}}
 	var only_shield := tr("beacon.only_shield")
-	_check(only_shield not in BeaconWords.about(spot, true, pad), "without wind it lands too far off")
-	_check(only_shield in BeaconWords.about(spot.merged({"drifts_to": {"x": 11000, "y": 8192}}), true, pad), "the wind can bring it close")
-	_check(only_shield not in BeaconWords.about(spot.merged({"drifts_to": {"x": 15500, "y": 8192}}), true, pad), "or carry it away")
+	_check(only_shield not in BeaconWords.about(spot, now), "without wind it lands too far off")
+	_check(only_shield in BeaconWords.about(spot.merged({"drifts_to": {"x": 11000, "y": 8192}}), now), "the wind can bring it close")
+	_check(only_shield not in BeaconWords.about(spot.merged({"drifts_to": {"x": 15500, "y": 8192}}), now), "or carry it away")
 
 
 func test_too_little_metal() -> void:
@@ -280,9 +281,57 @@ func test_a_fall() -> void:
 	_sim.event_received.emit({"type": "phase_started", "step": 1, "phase": "warning", "fall": 2, "ends_at_step": 9})
 	_check(_feature().report(false).is_empty(), "the next fall starts afresh")
 	_sim.event_received.emit({"type": "beacon_unanswered", "step": 1, "x": 1, "y": 1})
-	_check(_feature().report(false) == tr("beacon.unanswered"), "a beacon that called nothing is in the report")
+	_check("called no slag" in _feature().report(false) and "{" not in _feature().report(false), "a beacon that called nothing is in the report")
 	_new_paused_run()
 	_check(_feature()._shape == null and not _control("Beacon").visible, "a run without a beacon starts clean")
+
+
+func test_why_it_calls_nothing() -> void:
+	var sim := _new_beacon_run()
+	sim.state.beacon.hold = 3
+	sim.stand(EMPTY.x, EMPTY.y)
+	_sim.advanced.emit(sim.steps)
+	sim.warn()
+	_sim.event_received.emit({"type": "phase_started", "step": 1, "phase": "warning", "fall": 1, "ends_at_step": 9})
+	sim.stand(EMPTY.x, EMPTY.y)
+	_sim.advanced.emit(sim.steps)
+	await _frames()
+	_check(_text("Notice") == "Move the beacon: it reaches no slag here.", "the warning reminds to move it: " + _text("Notice"))
+	_check("16 metres too far away" in _feature().things(sim.snapshot())[0].text, "the list says how far off it is")
+	# The fall begins before its snapshot comes.
+	_sim.event_received.emit({"type": "beacon_unanswered", "step": 9, "x": EMPTY.x, "y": EMPTY.y})
+	_check(_text("Notice") == "The beacon called no slag. The nearest slag is 16 metres too far away. It stays for the next fall.",
+			"a message says why: " + _text("Notice"))
+	_check(_feature().report(false) == _text("Notice"), "and so does the report")
+	sim.state.zones = [{"zone": 1, "x": EMPTY.x + 900, "y": EMPTY.y, "radius": 768, "blast_radius": 2048, "likely_size": 4}]
+	_sim.advanced.emit(sim.steps)
+	_sim.event_received.emit({"type": "phase_started", "step": 1, "phase": "warning", "fall": 2, "ends_at_step": 9})
+	await _frames()
+	_check(_text("Notice") == "Move the beacon: the slag near it is too large.", "or that it is too large: " + _text("Notice"))
+	await _press_key(KEY_V)
+	orders.pick({"kind": "place", "id": 0, "x": EMPTY.x, "y": EMPTY.y})
+	await _frames()
+	_check(_said() == "The slag near here is size 4. The beacon holds 3.", "in words for a place too: " + _said())
+	sim.state.zones[0].size_unknown = true
+	_sim.advanced.emit(sim.steps)
+	_check("size 4" not in _said() and "Nobody knows" in _said(), "dust hides the size: " + _said())
+	sim.stand(GOOD.x, GOOD.y)
+	_sim.advanced.emit(sim.steps)
+	hud.notice.hide()
+	_sim.event_received.emit({"type": "phase_started", "step": 1, "phase": "warning", "fall": 3, "ends_at_step": 9})
+	await _frames()
+	_check("Move the beacon" not in _text("Notice"), "nothing is said of one that calls some")
+
+
+func test_a_nest_helps_only_from_close_by() -> void:
+	var now := {"phase": "warning", "pad": {"x": 8192, "y": 8192, "radius": 640}, "beacon": {"reach": 1500, "hold": 3},
+			"zones": [{"x": 11002, "y": 2656, "likely_size": 2}], "hive": {"nests": [{"x": 13440, "y": 3200, "health": 600}]}}
+	var spot := {"x": 12929, "y": 3436, "reach": 1500, "takes": [], "size": 0, "largest_size": 0}
+	_check(tr("beacon.nest_helps") in BeaconWords.about(spot, now), "it says to go closer")
+	now.hive.nests[0].health = 0
+	_check(tr("beacon.nest_helps") not in BeaconWords.about(spot, now), "not to one that is broken")
+	now.hive.nests[0].health = 600
+	_check(tr("beacon.nest_helps") not in BeaconWords.about(spot.merged({"reach": 3584}, true), now), "nor when it is close enough")
 
 
 func test_every_refusal_has_words() -> void:
@@ -296,6 +345,10 @@ func test_fits_phones() -> void:
 	var sim := _new_beacon_run()
 	sim.state["buildings"] = {"placed": [], "kinds": [{"kind": "powder_workshop", "width": 3, "depth": 2,
 			"price": {"metal": 20, "rare_metal": 5}, "build_seconds": 10, "max_health": 100, "damage_per_size": 30}]}
+	# One that is not close enough to help, which adds a sentence.
+	sim.state["hive"] = {"nests": [{"id": 1, "x": EMPTY.x + 900, "y": EMPTY.y, "first": true, "health": 600, "max_health": 600,
+			"eats_pile": null, "eats_at_step": null}], "pods": null, "watcher": null, "tactics": [], "hit_radius": 512,
+			"crew_damage_per_second": 2, "crew_stops_at": 20}
 	sim.warn()
 	_sim.advanced.emit(sim.steps)
 	var area: SafeArea = hud.get_node("SafeArea")
@@ -308,7 +361,7 @@ func test_fits_phones() -> void:
 			area.clear_part = func() -> Rect2i: return Rect2i(strip, size - strip)
 			tree.root.size = size
 			area._fit_screen()
-			for at: Vector2i in [Vector2i.ZERO, BAD]:
+			for at: Vector2i in [Vector2i.ZERO, BAD, EMPTY]:
 				orders.clear()
 				await _frames()
 				(_control("Beacon") as Button).pressed.emit()

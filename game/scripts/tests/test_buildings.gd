@@ -66,7 +66,7 @@ func test_placing_by_touch() -> void:
 	await _tap(_centre("Build"))
 	await _frames()
 	_check(_shown("Kind_shed") and _shown("Kind_powder_workshop"), "Build offers every kind")
-	_check("10 metal" in _text("Kind_shed") and "20 + 5 rare" in _text("Kind_powder_workshop"), "with its price")
+	_check("10 metal" in _text("Kind_shed") and "20 + ◆5" in _text("Kind_powder_workshop"), "with its price")
 	_check("3×2" in _text("Kind_powder_workshop"), "and its size")
 	await _tap(_centre("Kind_shed"))
 	await _frames()

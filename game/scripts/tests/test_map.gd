@@ -180,7 +180,7 @@ func test_gains_add_up() -> void:
 	for gain in 5:
 		view.show_event({"type": "metal_gathered", "step": gain, "crew": 1, "pile": 4, "x": 3000, "y": 3000, "metal": 1, "rare_metal": 0})
 	view.show_event({"type": "metal_gathered", "step": 9, "crew": 1, "pile": 4, "x": 3000, "y": 3000, "metal": 0, "rare_metal": 2})
-	_check(view._rising.map(func(words: MapLabel) -> String: return words.text) == ["+5", "+2 rare"], "one word for each kind of metal")
+	_check(view._rising.map(func(words: MapLabel) -> String: return words.text) == ["+5", "+◆2 rare"], "one word for each kind of metal")
 
 
 func test_a_treated_crew_is_at_the_pad_at_once() -> void:
