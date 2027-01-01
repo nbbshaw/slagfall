@@ -3,15 +3,20 @@ extends RegionFeature
 ## Charges: what a crew takes along to blow open a hot pile. Sends the chosen crew for one, and
 ## says who has one and what it does. A crew uses it by itself.
 
+## How far a finger may slide in a tap, in layout units.
+const TAP := 16.0
+
 var _get := new_button("GetCharge", "")
 var _snapshot := {}
 var _crew := 0
 ## Why the chosen crew cannot go for one now, in a whole sentence, or nothing.
 var _why_not := ""
+var _tapped_at := Vector2.INF
 
 
 func _ready() -> void:
 	_get.pressed.connect(_press_get)
+	_get.gui_input.connect(_on_button_input)
 	KeyBindings.add_hint(_get, &"charge")
 
 
@@ -75,6 +80,17 @@ func words_at(kind: String, _at: Vector2i) -> String:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"charge") and is_order_key(event, _get):
+		_press_get()
+
+
+## A grey button takes no presses, but a tap on it should still say why. The tap ends where it began,
+## or it was meant to scroll.
+func _on_button_input(event: InputEvent) -> void:
+	if event is not InputEventMouseButton or event.button_index != MOUSE_BUTTON_LEFT or not _get.disabled:
+		return
+	if event.pressed:
+		_tapped_at = event.global_position
+	elif event.global_position.distance_to(_tapped_at) <= TAP:
 		_press_get()
 
 

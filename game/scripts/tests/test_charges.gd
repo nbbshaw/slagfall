@@ -42,7 +42,13 @@ func test_why_not() -> void:
 	_check("3/5 powder" in _text("GetCharge") and _button().disabled, "too little powder, and nothing makes it: " + _text("GetCharge"))
 	sim.command = {}
 	await _press_key(KEY_BRACKETRIGHT)
-	_check(sim.command.is_empty() and "nothing makes more" in _notice(), "the key says why: " + _notice())
+	_check(sim.command.is_empty() and "Build or repair a workshop" in _notice(), "the key says why: " + _notice())
+	hud.notice.hide()
+	hud.notice.show_notice("-")
+	for frame in 4:
+		await tree.process_frame
+	await _tap(_centre("GetCharge"))
+	_check(sim.command.is_empty() and "Build or repair a workshop" in _notice(), "so does a tap on the grey button: " + _notice())
 	sim.state.charges.crews = [1]
 	_show(sim)
 	_check("Has one" in _text("GetCharge") and _button().disabled, "a crew carries only one: " + _text("GetCharge"))
