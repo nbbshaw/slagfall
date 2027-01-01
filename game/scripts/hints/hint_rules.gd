@@ -18,6 +18,9 @@ const PATIENCE: Dictionary[String, float] = {
 	# Soon, because the machines are on their way already.
 	Lessons.MEET_MACHINES: 2.0,
 	Lessons.MARCH: 2.0,
+	Lessons.DRILL: 5.0,
+	Lessons.BELTS: 5.0,
+	Lessons.POWDER: 2.0,
 }
 ## The step of heat of slag that has just landed, which is drawn white.
 const WHITE_HOT := 3
@@ -34,6 +37,9 @@ const REPAIR_WORDS := "hints.repair"
 const LET_GO_WORDS := "hints.move_shield.let_go"
 ## The same after an order, when the first press only chooses the crew anew.
 const LET_GO_TWICE_WORDS := "hints.move_shield.let_go_twice"
+## The goods that the words about the supply line name.
+const DUG := "sulphur"
+const MADE := "powder"
 const SHIELD_RULES := "res://data/shields.json"
 
 ## Seconds that a moved shield needs before it works again. Read once from the game's rules.
@@ -61,11 +67,12 @@ static func lesson(snapshot: Dictionary, chosen_crew: int, in_sight: Callable, s
 	match snapshot.phase:
 		"calm":
 			fitting = [_meet_machines(snapshot), _gather(snapshot, chosen_crew, in_sight), _build_gun(snapshot),
-					_repair(snapshot, chosen_crew)]
+					_repair(snapshot, chosen_crew), _belts(snapshot), _powder(snapshot), _drill(snapshot, in_sight)]
 		"warning":
 			fitting = [_shelter(snapshot, chosen_crew)]
 		"salvage":
-			fitting = [_meet_machines(snapshot), _hot_slag(snapshot, in_sight), _build_gun(snapshot)]
+			fitting = [_meet_machines(snapshot), _hot_slag(snapshot, in_sight), _build_gun(snapshot),
+					_powder(snapshot)]
 	for hint in fitting:
 		if not hint.is_empty():
 			return hint
@@ -163,8 +170,7 @@ static func _beacon(snapshot: Dictionary) -> Dictionary:
 ## Once a wave is known for the next calm, for a player without a gun. Also without the metal for
 ## one, because there is still time to gather it.
 static func _build_gun(snapshot: Dictionary) -> Dictionary:
-	var coming: Variant = snapshot.get("waves", {}).get("coming")
-	if Lessons.knows(Lessons.BUILD_GUN) or coming == null or coming.timing != "in_calm" or coming.fall != snapshot.fall + 1:
+	if Lessons.knows(Lessons.BUILD_GUN) or not _comes_next_calm(snapshot):
 		return {}
 	var buildings: Dictionary = snapshot.get("buildings", {"kinds": [], "placed": []})
 	if (not buildings.kinds.any(func(kind: Dictionary) -> bool: return kind.has("reach"))
@@ -190,6 +196,76 @@ static func _march(snapshot: Dictionary) -> Dictionary:
 	if Lessons.knows(Lessons.MARCH) or here == null or here.timing != "through_the_fall":
 		return {}
 	return _hint(Lessons.MARCH, "hints.march", {}, {})
+
+
+## In a calm without machines, for a player who can pay for a drill and a workshop at once.
+static func _drill(snapshot: Dictionary, in_sight: Callable) -> Dictionary:
+	if Lessons.knows(Lessons.DRILL) or not snapshot.has("chains") or snapshot.chains.works.size() > 0:
+		return {}
+	var waves: Dictionary = snapshot.get("waves", {"here": null, "coming": null})
+	if waves.here != null or _comes_next_calm(snapshot):
+		return {}
+	var drill := _maker(snapshot, DUG)
+	var workshop := _maker(snapshot, MADE)
+	if (drill.is_empty() or workshop.is_empty() or snapshot.metal < drill.price.metal + workshop.price.metal
+			or snapshot.rare_metal < drill.price.rare_metal + workshop.price.rare_metal):
+		return {}
+	var free := func(deposit: Dictionary) -> bool:
+		return deposit.goods == DUG and deposit.building == null and deposit.left > 0
+	var deposit := _nearest(snapshot.chains.deposits, free, in_sight, snapshot.pad)
+	if deposit.is_empty():
+		return {}
+	return _hint(Lessons.DRILL, "hints.drill" if in_sight.call(deposit) else "hints.drill.find", {}, deposit)
+
+
+## One belt at a time, in the order the goods go.
+static func _belts(snapshot: Dictionary) -> Dictionary:
+	if Lessons.knows(Lessons.BELTS) or not snapshot.has("chains") or snapshot.metal == 0:
+		return {}
+	var drills := _workers(snapshot, DUG)
+	var workshops := _workers(snapshot, MADE)
+	if drills.is_empty() or workshops.is_empty():
+		return {}
+	var belts: Array = snapshot.chains.belts
+	if not belts.any(func(belt: Dictionary) -> bool: return belt.from in drills and belt.to in workshops):
+		return _hint(Lessons.BELTS, "hints.belts.to_workshop", {}, {})
+	if not belts.any(func(belt: Dictionary) -> bool: return belt.from in workshops and belt.to == null):
+		return _hint(Lessons.BELTS, "hints.belts.to_outpost", {}, {})
+	return {}
+
+
+## What powder is good for, once there is some. Both uses can be switched off.
+static func _powder(snapshot: Dictionary) -> Dictionary:
+	if Lessons.knows(Lessons.POWDER) or not snapshot.has("chains") or not snapshot.has("charges"):
+		return {}
+	var loads_guns: bool = snapshot.get("buildings", {}).get("kinds", []).any(
+			func(kind: Dictionary) -> bool: return kind.has("powder"))
+	if loads_guns and snapshot.chains.pad.any(func(stock: Dictionary) -> bool: return stock.goods == MADE and stock.count > 0):
+		return _hint(Lessons.POWDER, "hints.powder", {}, {})
+	return {}
+
+
+## The kind of building that makes these goods, or nothing.
+static func _maker(snapshot: Dictionary, goods: String) -> Dictionary:
+	for kind: Dictionary in snapshot.get("buildings", {}).get("kinds", []):
+		if kind.get("makes") == goods:
+			return kind
+	return {}
+
+
+static func drill_kind(snapshot: Dictionary) -> String:
+	return _maker(snapshot, DUG).get("kind", "")
+
+
+## The ids of the buildings that make these goods.
+static func _workers(snapshot: Dictionary, goods: String) -> Array:
+	return snapshot.chains.works.filter(func(work: Dictionary) -> bool: return work.makes == goods).map(
+			func(work: Dictionary) -> int: return work.building)
+
+
+static func _comes_next_calm(snapshot: Dictionary) -> bool:
+	var coming: Variant = snapshot.get("waves", {}).get("coming")
+	return coming != null and coming.timing == "in_calm" and coming.fall == snapshot.fall + 1
 
 
 ## Whether a gun that shoots, or a crew that fights, reaches the way a wave walks. What is about
@@ -269,12 +345,16 @@ static func _works(snapshot: Dictionary, shield: Dictionary) -> bool:
 ## Of the piles that `fits` accepts, the one closest to the pad. One in sight comes first,
 ## because metal under a button cannot be tapped.
 static func _nearest_pile(snapshot: Dictionary, fits: Callable, in_sight: Callable) -> Dictionary:
-	var piles: Array = snapshot.piles.filter(fits)
-	var seen := piles.filter(in_sight)
+	return _nearest(snapshot.piles, fits, in_sight, snapshot.pad)
+
+
+static func _nearest(things: Array, fits: Callable, in_sight: Callable, pad: Dictionary) -> Dictionary:
+	var fitting := things.filter(fits)
+	var seen := fitting.filter(in_sight)
 	var nearest := {}
-	for pile: Dictionary in piles if seen.is_empty() else seen:
-		if (nearest.is_empty() or _distance(pile, snapshot.pad) < _distance(nearest, snapshot.pad)):
-			nearest = pile
+	for thing: Dictionary in fitting if seen.is_empty() else seen:
+		if nearest.is_empty() or _distance(thing, pad) < _distance(nearest, pad):
+			nearest = thing
 	return nearest
 
 

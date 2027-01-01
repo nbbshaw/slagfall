@@ -191,6 +191,8 @@ func _light_buttons() -> void:
 	if _hint.get("lesson") == Lessons.BUILD_GUN and HintRules.affordable_gun(_snapshot) != "":
 		gun = _offer("Kind_" + HintRules.affordable_gun(_snapshot))
 	_light(Lessons.BUILD_GUN, gun)
+	_light(Lessons.DRILL, _offer("Kind_" + HintRules.drill_kind(_snapshot)) if _hint.get("lesson") == Lessons.DRILL else null)
+	_light(Lessons.BELTS, _offer("Belt") if _hint.get("lesson") == Lessons.BELTS else null)
 	var let_go: bool = _hint.get("words", "") == HintRules.LET_GO_WORDS
 	_light(Lessons.MOVE_SHIELD, _hud.orders.get_node("%Crews").get_node("Crew%d" % _orders.chosen_crew()) if let_go else null)
 	_light(Lessons.SPEED, _hud.pace.get_node("%Speed4") if _speed_would_help() else null)
@@ -230,7 +232,8 @@ func _light(lesson: String, button: Button) -> void:
 	_glows.erase(lesson)
 	if button != null:
 		_glows[lesson] = HintGlow.new()
-		_glows[lesson].tells_price = lesson in [Lessons.NEW_SHIELD, Lessons.TREAT, Lessons.BEACON, Lessons.BUILD_GUN]
+		_glows[lesson].tells_price = lesson in [Lessons.NEW_SHIELD, Lessons.TREAT, Lessons.BEACON, Lessons.BUILD_GUN,
+				Lessons.DRILL]
 		button.add_child(_glows[lesson])
 
 
@@ -259,6 +262,15 @@ func _on_event(event: Dictionary) -> void:
 		"building_placed":
 			if HintRules.is_gun_kind(_snapshot, event.kind):
 				Lessons.learn(Lessons.BUILD_GUN)
+			elif event.kind == HintRules.drill_kind(_snapshot):
+				Lessons.learn(Lessons.DRILL)
+		"belt_laid":
+			if event.goods == HintRules.MADE and event.to == null:
+				Lessons.learn(Lessons.BELTS)
+		"charge_taken":
+			# Someone who fetches charges at the workshop needs no belt from there.
+			if event.building != null:
+				Lessons.learn(Lessons.BELTS)
 		"enemy_hurt":
 			if event.crew != null:
 				Lessons.learn(Lessons.MEET_MACHINES)
