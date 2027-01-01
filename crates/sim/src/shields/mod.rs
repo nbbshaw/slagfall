@@ -321,10 +321,12 @@ impl Sim {
 
     /// A gale has many places to try, and this is much quicker than a copy. `false` only if slag
     /// that lands here is too far from the pad, is stopped whole by a wall or the shield it lands
-    /// on, or leaves another shield over the pad that can take its blast at any strain.
+    /// on, or leaves another shield over the pad that can take its blast with the power that is
+    /// left then.
     fn may_reach_pad(&self, at: Point, size: u32) -> bool {
         let size = self.hits_as_size(at, size);
-        let reach = self.blast_radius(size) + self.rules.pad.radius;
+        let blast = self.blast_radius(size);
+        let reach = blast + self.rules.pad.radius;
         if !self.pad.at.within(reach, at) || self.wall_saves_pad(at, size) {
             return false;
         }
@@ -333,9 +335,14 @@ impl Sim {
             return false;
         }
         // A part can raise the cost for one shield, so each has a worst of its own.
+        let may_be_short = self.may_be_short_after(u32::from(hit.is_some()), at, blast);
         let worst = |id| {
             let cost = self.shield_blast_damage_per_size(id).unwrap_or(0);
-            size.saturating_mul(self.strained_if_short(cost))
+            size.saturating_mul(if may_be_short {
+                self.strained_if_short(cost)
+            } else {
+                cost
+            })
         };
         let mut others = self.shields.iter().enumerate();
         !others.any(|(index, shield)| {
@@ -386,6 +393,7 @@ mod tests {
     use serde_json::{from_value, json};
 
     use super::*;
+    use crate::random::Random;
     use crate::{Event, RECORDINGS, Replay};
 
     /// The same with a part on every shield. Slag costs the first one more, the next less, and so
@@ -441,5 +449,63 @@ mod tests {
             }
             assert!(left_out > 1000 && hurt > 1000, "{left_out} {hurt}");
         }
+    }
+
+    /// The same while power decides whether the last shield over the pad holds.
+    #[test]
+    fn no_harm_is_left_out_while_power_is_short() {
+        let (_, text) = RECORDINGS
+            .iter()
+            .find(|(name, _)| *name == "power.json")
+            .unwrap();
+        // How often a place was left out with a generator near, and with power short.
+        let (mut near_generator, mut while_short) = (0, 0);
+        let look = |sim: &Sim, _: &[Event]| {
+            let step = sim.clock.step;
+            if sim.clock.phase != Phase::Warning || !step.is_multiple_of(10) {
+                return;
+            }
+            for seed in 0..200 {
+                let mut random = Random::for_fall(seed, step);
+                let mut sim = sim.clone();
+                let pad = sim.pad.at;
+                sim.rules.shields.blast_damage_per_size = Some(15);
+                sim.shields = (1..=2 + random.below(4))
+                    .map(|id| Shield {
+                        id,
+                        at: Point {
+                            x: pad.x + random.between(-1500, 1500),
+                            y: pad.y + random.between(-1500, 1500),
+                        },
+                        health: 1 + random.below(150),
+                        ready_on_step: 0,
+                    })
+                    .collect();
+                for _ in 0..20 {
+                    let at = Point {
+                        x: pad.x + random.between(-2048, 2048),
+                        y: pad.y + random.between(-2048, 2048),
+                    };
+                    let size = 1 + random.below(5);
+                    if sim.may_reach_pad(at, size) {
+                        continue;
+                    }
+                    let is_short = sim.power_view().unwrap().is_short;
+                    while_short += u32::from(is_short);
+                    let blast = sim.blast_radius(size);
+                    near_generator += u32::from(!is_short && sim.may_be_short_after(0, at, blast));
+                    let shields = &sim.shields;
+                    assert!(
+                        !sim.landing_hurts_pad(at, size),
+                        "step {step}, {at:?}, size {size}, {shields:?}"
+                    );
+                }
+            }
+        };
+        Replay::from_json(text).unwrap().watch(look).unwrap();
+        assert!(
+            near_generator > 100 && while_short > 100,
+            "{near_generator} {while_short}"
+        );
     }
 }
