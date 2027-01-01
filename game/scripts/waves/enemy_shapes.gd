@@ -19,6 +19,9 @@ const HIT_SECONDS := 0.3
 const HIT_SPREAD := 0.7
 const HIT_WIDTH := 0.22
 const HIT_HEIGHT := 1.4
+## A gun that is loaded with powder has a wider line with a dark edge.
+const STRONG_HIT := 2.0
+const EDGE := 0.12
 const WRECK_SECONDS := 4.0
 const SINK_SECONDS := 0.6
 const WRECK_DEPTH := 2.0
@@ -31,6 +34,7 @@ var _rings := _many()
 var _bars := _many(true)
 var _hits_by_enemies := _many()
 var _hits_by_crews := _many()
+var _hit_edges := _many()
 var _wrecks := _many()
 
 var _pad := Vector3.ZERO
@@ -48,7 +52,7 @@ var _made_with := []
 
 
 func _ready() -> void:
-	for part: MultiMeshInstance3D in [_bodies, _rings, _bars, _hits_by_enemies, _hits_by_crews, _wrecks]:
+	for part: MultiMeshInstance3D in [_bodies, _rings, _bars, _hits_by_enemies, _hits_by_crews, _hit_edges, _wrecks]:
 		add_child(part)
 	_make_shapes()
 	set_process(false)
@@ -109,13 +113,13 @@ func place_of(id: int) -> Variant:
 
 
 ## A steady thin line from who hits to what is hit. Never bright or large enough to be a flash.
-func show_hit(who: String, from: Vector3, to: Vector3, by_enemy: bool) -> void:
+func show_hit(who: String, from: Vector3, to: Vector3, by_enemy: bool, strong := false) -> void:
 	# At high speed the next hit comes before this line is gone.
 	if who in _hits:
 		return
 	var later := fposmod(hash(who) * 0.618, 1.0) * HIT_SPREAD
 	_hits[who] = {"from": from + Vector3.UP * HIT_HEIGHT, "to": to + Vector3.UP * HIT_HEIGHT,
-			"starts": _now + later, "by_enemy": by_enemy}
+			"starts": _now + later, "by_enemy": by_enemy, "strong": strong}
 	set_process(true)
 
 
@@ -165,12 +169,17 @@ func _draw_enemies(part_step: float, delta: float) -> void:
 
 
 func _draw_effects() -> void:
+	var edges: Array[Transform3D] = []
 	for by_enemy: bool in [true, false]:
 		var lines: Array[Transform3D] = []
 		for hit: Dictionary in _hits.values():
 			if hit.by_enemy == by_enemy and _now >= hit.starts:
-				lines.append(_line(hit.from, hit.to))
+				var width := HIT_WIDTH * STRONG_HIT if hit.strong else HIT_WIDTH
+				lines.append(_line(hit.from, hit.to, width))
+				if hit.strong:
+					edges.append(_line(hit.from, hit.to, width + 2.0 * EDGE))
 		_place((_hits_by_enemies if by_enemy else _hits_by_crews).multimesh, lines)
+	_place(_hit_edges.multimesh, edges)
 	var lying: Array[Transform3D] = []
 	for wreck in _wrecked:
 		var sunk := 0.0 if Motion.reduced else clampf(1.0 - (wreck.ends - _now) / SINK_SECONDS, 0.0, 1.0)
@@ -207,11 +216,11 @@ func _slot_place(slot: int) -> Vector3:
 	return at
 
 
-static func _line(from: Vector3, to: Vector3) -> Transform3D:
+static func _line(from: Vector3, to: Vector3, width := HIT_WIDTH) -> Transform3D:
 	var way := to - from
 	var length := maxf(way.length(), 0.01)
 	var up := Vector3.UP if absf(way.y) < length * 0.99 else Vector3.RIGHT
-	return Transform3D(Basis.looking_at(way / length, up).scaled_local(Vector3(HIT_WIDTH, HIT_WIDTH, length)), from + way / 2.0)
+	return Transform3D(Basis.looking_at(way / length, up).scaled_local(Vector3(width, width, length)), from + way / 2.0)
 
 
 func _look() -> Array:
@@ -226,6 +235,10 @@ func _make_shapes() -> void:
 	_rings.multimesh.mesh = _mesh(Shapes.ring_mesh(2.1, 2.6), colour)
 	_hits_by_enemies.multimesh.mesh = _mesh(BoxMesh.new(), colour)
 	_hits_by_crews.multimesh.mesh = _mesh(BoxMesh.new(), Palette.HULL_LIGHT)
+	# Only its far sides are drawn, so that it lies behind the line from everywhere.
+	var edge := BoxMesh.new()
+	edge.flip_faces = true
+	_hit_edges.multimesh.mesh = _mesh(edge, Palette.ASH_DARK)
 	var bar := QuadMesh.new()
 	bar.size = Vector2(2.0, 2.0)
 	var material := ShaderMaterial.new()

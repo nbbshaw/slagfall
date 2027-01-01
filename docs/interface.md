@@ -13,6 +13,7 @@ The game shows one screen at a time. `game/scenes/main.tscn` only switches betwe
 | Placing and moving the slag beacon | `game/scenes/beacon/`, `game/scripts/beacon/` |
 | Laying, mending and taking up belts, deposits, and how drills and workshops get on. New goods need their name in `game/text/chains.csv`, as `chains.goods.<goods>` | `game/scenes/chains/`, `game/scripts/chains/` |
 | Laying and mending roads | `game/scenes/roads/`, `game/scripts/roads/`, `game/text/roads.csv` |
+| Choosing a place for a new shield | `game/scenes/shields/`, `game/scripts/shields/`, `game/text/shields.csv` |
 | Raising slag walls around the pad | `game/scenes/walls/`, `game/scripts/walls/` |
 | Setting up and moving the ground gun, on the screens for buildings | `game/scripts/guns/`, `game/text/guns.csv` |
 | Fitting upgrades to a crew, a shield or a building. A new part needs its name in `game/text/upgrades.csv`, as `upgrades.part.<upgrade>`, and one for a building its model in `building_shape.gd` | `game/scenes/upgrades/`, `game/scripts/upgrades/` |
@@ -105,7 +106,7 @@ While hiring is on, a player can choose several crews, with "More crews" or by h
 - `hints.gd` waits, and shows it: a mark on the map or a frame on a button first, words only for a player who is stuck.
 - `lessons.gd` remembers what a player has done once, on this device. That hint never comes back, unless the player asks for it in the settings.
 
-A new hint needs a lesson, a rule, its patience in seconds, and at most eight words in `hints.csv`. Only the three about waves are longer. They warn and teach no gesture, so they stop once they have been in sight for `READ_TIME` seconds. Keep the words in `HintPanel`, not in `Hud.notice`, so that a message never wipes them.
+A new hint needs a lesson, a rule, its patience in seconds, and at most eight words in `hints.csv`. The ones in `Lessons.TO_READ` may be longer. They say what is coming or what something is for and teach no gesture, so they stop once they have been in sight for `READ_TIME` seconds. Keep the words in `HintPanel`, not in `Hud.notice`, so that a message never wipes them.
 
 ## Shaders
 
@@ -119,6 +120,7 @@ A phone takes most of a second to prepare a shader that the sun lights, and the 
 - A flat shape disappears into a slope. Use `LandMarking.ring` for rings, and `Ground.land.patch` for anything that has its own shader.
 - `ZonePointers` shows where landing zones outside the view are. It gives their rectangles to `RegionView`, so that words on the map keep clear of them.
 - While the player places a shield, `ShieldReach` rings the ground from where it covers the outpost.
+- A tap never pays for a shield. `NewShieldFeature` shows its place and what it covers, as every `PlacingFeature` does. With a mouse, one click is enough only if the preview was in sight and `_has_warning()` says nothing against the place.
 - Danger must also show behind hills, as landing zones do with `zone_behind.gdshader`.
 
 ## Words

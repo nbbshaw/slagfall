@@ -179,6 +179,13 @@ func _mouse_button(at: Vector2, button: MouseButton, pressed: bool) -> void:
 	await _send(event)
 
 
+## As if a mouse had rested long enough for the player to see the preview.
+func _look_at_preview() -> void:
+	for feature in screen.get_node("Features").get_children():
+		if feature is PlacingFeature:
+			feature._came_at -= PlacingFeature.GLANCE
+
+
 func _move_mouse(to: Vector2) -> void:
 	var event := InputEventMouseMotion.new()
 	event.position = to

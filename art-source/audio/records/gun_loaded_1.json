@@ -1,0 +1,74 @@
+{
+  "file": "gun_loaded_1.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "model_licence": "Stability AI Community License",
+  "lead_in_removed_seconds": 0.043,
+  "layers": [
+    {
+      "take": "load_too_late_s11_4",
+      "seconds": [
+        0.05,
+        0.9
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": -5,
+      "speed": 0.9,
+      "filters": "highpass=f=250,atempo=2",
+      "description": "TrackType: SFX, A heavy metal cargo hatch slides shut and slams closed, realistic movie sound effect, clean, high quality",
+      "seed": 48324,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "load_too_late_s11_1",
+      "seconds": [
+        0.37,
+        1.5
+      ],
+      "starts_at": 0.44,
+      "gain_db_from_equal_peaks": 0,
+      "speed": 0.85,
+      "filters": "highpass=f=130",
+      "description": "TrackType: SFX, A heavy metal cargo hatch slides shut and slams closed, realistic movie sound effect, clean, high quality",
+      "seed": 48321,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "gun_not_loaded_s13_1",
+      "seconds": [
+        1.7,
+        2.2
+      ],
+      "starts_at": 0.78,
+      "gain_db_from_equal_peaks": -7,
+      "speed": 0.9,
+      "filters": "highpass=f=200",
+      "description": "TrackType: SFX, A heavy steel cannon breech closes on an empty chamber, one hollow metal clunk and a dry click, realistic movie sound effect, clean, high quality",
+      "seed": 49041,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 3
+      }
+    }
+  ]
+}

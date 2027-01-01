@@ -198,14 +198,16 @@ func test_warned_before_paying_for_a_shield_too_many() -> void:
 	var sim := _new_paused_run()
 	_show(sim, 1)
 	orders.toggle_new_shield()
-	_check(not _control("PowerPanel").visible and _text("Notice").begins_with("Tap"), "a shield that will have power needs no warning")
+	_check(not _control("PowerPanel").visible and _words_of_place().begins_with("Tap"), "a shield that will have power needs no warning")
 	orders.clear()
 	_show(sim, 2)
 	orders.toggle_new_shield()
 	_check(_control("PowerPanel").is_visible_in_tree() and "another shield" in _text("PowerTitle"),
 			"one that will not is told while its place is chosen: " + _text("PowerTitle"))
 	_check("2× damage" in _text("PowerText"), "with what it does to all: " + _text("PowerText"))
-	_check(_text("Notice").begins_with("No power for another shield. Tap"), "also in the message: " + _text("Notice"))
+	_check(_words_of_place().begins_with("No power for it: all shields would take 2× damage. Tap"), "also beside the button: " + _words_of_place())
+	orders.pick({"kind": "place", "id": 0, "x": 8192, "y": 8192})
+	_check(_words_of_place().begins_with("No power for it: all shields would take 2× damage. It would cover"), "and once a place is chosen: " + _words_of_place())
 	_check(sim.command.get("type") != "build_shield", "before anything is paid")
 	tree.root.size = Vector2i(360, 640)
 	await tree.process_frame
@@ -216,3 +218,7 @@ func test_warned_before_paying_for_a_shield_too_many() -> void:
 	orders.clear()
 	_check(not _control("PowerPanel").visible, "the warning goes with the choice")
 	_check(_feature().words_at("place", Vector2i(5000, 5000)).is_empty(), "in the list too")
+
+
+func _words_of_place() -> String:
+	return (_control("NewShieldPanel").find_child("PlacingWords", true, false) as Label).text

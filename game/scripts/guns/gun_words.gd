@@ -7,6 +7,11 @@ static func is_gun(building: Dictionary) -> bool:
 	return building.has("setup_steps_left")
 
 
+## Whether a gun hits harder now, because it has loaded with powder.
+static func is_loaded(gun: Dictionary) -> bool:
+	return gun.get("powder", {}).get("loaded", false)
+
+
 ## Whether setting up comes next for a building. Whoever carries a gun does it anyway. A damaged gun shoots as well as a whole one, so
 ## only a broken one is repaired first.
 static func wants_set_up(building: Dictionary) -> bool:
@@ -21,8 +26,9 @@ static func about(kind: Dictionary, moves: bool) -> String:
 			"metres": roundi(kind.reach / Ground.UNITS_PER_METRE), "seconds": kind.setup_seconds})
 
 
-## How far a gun is from shooting, or nothing for any other building. `crews` knows who carries it.
-static func state(gun: Dictionary, crews: Array, steps_per_second: int) -> String:
+## How far a gun is from shooting, or nothing for any other building. `crews` knows who carries it,
+## and `kind` how hard it hits with powder.
+static func state(gun: Dictionary, crews: Array, steps_per_second: int, kind := {}) -> String:
 	if not is_gun(gun) or gun.health == 0:
 		return ""
 	if gun.carried_by != null:
@@ -32,9 +38,13 @@ static func state(gun: Dictionary, crews: Array, steps_per_second: int) -> Strin
 	if gun.setup_steps_left > 0:
 		return " " + _tr("guns.state.not_set_up").format(
 				{"seconds": MapTargets.seconds(gun.setup_steps_left, steps_per_second)})
-	if gun.has("nest"):
-		return " " + _tr("guns.state.at_nest")
-	return " " + _tr("guns.state.shooting" if gun.target != null else "guns.state.ready")
+	var words := "guns.state.at_nest" if gun.has("nest") else "guns.state.shooting" if gun.target != null else "guns.state.ready"
+	return " " + _tr(words) + (" " + _tr("guns.state.loaded").format({"times": times(kind)}) if is_loaded(gun) else "")
+
+
+## How many times as hard a gun hits with powder, such as "2" or "1.5".
+static func times(kind: Dictionary) -> String:
+	return str(snappedf(float(kind.powder.damage_per_second) / kind.damage_per_second, 0.1)).trim_suffix(".0")
 
 
 static func _tr(key: String) -> String:

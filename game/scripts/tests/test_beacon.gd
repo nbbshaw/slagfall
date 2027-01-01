@@ -161,9 +161,31 @@ func test_moving_by_mouse() -> void:
 	await _move_mouse(_on_screen(GOOD.x, GOOD.y))
 	await _frames()
 	_check("2 pieces" in _said() and _text("PlaceBeacon") == tr("beacon.move_here"), "the preview follows the mouse")
+	_look_at_preview()
 	await _click(_on_screen(GOOD.x, GOOD.y))
 	_check(sim.command.get("type") == "place_beacon", "one click moves it")
 	_check(_text("Notice") == tr("beacon.moved"), "and a message says so")
+
+
+func test_a_click_that_needs_a_second_look() -> void:
+	var sim := _new_beacon_run()
+	sim.warn()
+	_sim.advanced.emit(sim.steps)
+	for case: Array in [[GOOD, false, "nobody saw the preview yet"], [EMPTY, true, "it would call nothing"]]:
+		sim.command = {}
+		orders.clear()
+		_feature()._press_beacon()
+		await _move_mouse(_on_screen(case[0].x, case[0].y))
+		if case[1]:
+			_look_at_preview()
+		await _click(_on_screen(case[0].x, case[0].y))
+		_check(sim.command.is_empty() and not _feature().spot.is_empty(), "the first click only marks the place, because " + case[2])
+		var marked: Dictionary = _feature().spot
+		await _move_mouse(_on_screen(GOOD.x + 1500, GOOD.y))
+		_check(_feature().spot.x == marked.x and _feature().spot.y == marked.y, "the mouse can go to the button without moving it")
+		_feature()._shown_at -= BeaconFeature.TOO_SOON
+		await _click(_on_screen(case[0].x, case[0].y))
+		_check(sim.command.get("type") == "place_beacon", "the second click puts it there: %s" % sim.command)
 
 
 func test_placing_by_keys() -> void:

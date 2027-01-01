@@ -117,6 +117,7 @@ func test_placing_by_mouse() -> void:
 	var under := Ground.tile_at(_camera.ground_at(_feature()._mouse))
 	_check(Vector2i(_feature().spot.tile_x, _feature().spot.tile_y) == under, "it follows when the map moves too")
 	await _move_mouse(_at(FREE))
+	_look_at_preview()
 	await _click(_at(FREE))
 	_check(sim.command.get("type") == "place_building", "one click builds")
 	await _choose("shed")

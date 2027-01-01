@@ -394,6 +394,84 @@ func test_machines_march() -> void:
 	Lessons.forget_all()
 
 
+func test_supply_line() -> void:
+	_begin_wave_run()
+	Lessons.learn("repair")
+	_fake.state.merge({"fall": 4, "metal": 80}, true)
+	_look()
+	await tree.process_frame
+	_check(_hints._hint.is_empty(), "nothing while chains are off")
+	var kind := {"width": 2, "depth": 2, "price": {"metal": 40, "rare_metal": 0}, "build_seconds": 5, "max_health": 60,
+			"damage_per_size": 20}
+	_fake.state.buildings.kinds.append_array([kind.merged({"kind": "sulphur_drill", "makes": "sulphur", "on_deposit": true}),
+			kind.merged({"kind": "powder_workshop", "makes": "powder"})])
+	var deposit := {"id": 1, "goods": "sulphur", "x": 6000, "y": 6000, "left": 120, "held": 120, "building": null}
+	var chains := {"deposits": [deposit], "works": [], "belts": [], "pad": [{"goods": "powder", "count": 0, "holds": 20}]}
+	_fake.state["chains"] = chains
+	_look()
+	await tree.process_frame
+	_check(_hints._mark.visible and _hints._mark.position.is_equal_approx(Ground.to_world(6000, 6000)), "the deposit is pointed out")
+	_check(_glows("Build") or _glows("Kind_sulphur_drill"), "and the way to the drill")
+	_advance(5.1)
+	await tree.process_frame
+	_check(_words() == "A drill here digs sulphur. A workshop makes powder from it.", "with words: " + _words())
+	var seen := func(_thing: Dictionary) -> bool: return true
+	var state := _fake.snapshot()
+	_check(HintRules._drill(state.merged({"metal": 79}, true), seen).is_empty(), "not without metal for both")
+	_check(HintRules._drill(state, func(_thing: Dictionary) -> bool: return false).words == "hints.drill.find",
+			"other words while the deposit is off the screen")
+	deposit.building = 9
+	_check(HintRules._drill(state, seen).is_empty(), "nor for a deposit with a drill on it")
+	deposit.building = null
+	_fake.state.waves.here = _wave(4, "in_calm")
+	_check(HintRules._drill(_fake.snapshot(), seen).is_empty(), "nor while machines are here")
+	_fake.state.waves.merge({"here": null, "coming": _wave(5, "in_calm")}, true)
+	_check(HintRules._drill(_fake.snapshot(), seen).is_empty(), "nor right before they come")
+	_fake.state.waves.coming = _wave(5, "through_the_fall")
+	_check(not HintRules._drill(_fake.snapshot(), seen).is_empty(), "but before a fall that they march through")
+	_say_event("building_placed", {"building": 1, "kind": "powder_workshop", "x": 1, "y": 1, "ready_at_step": 0})
+	_check(not Lessons.knows("drill"), "a workshop is no drill")
+	_say_event("building_placed", {"building": 2, "kind": "sulphur_drill", "x": 1, "y": 1, "ready_at_step": 0})
+	_check(Lessons.knows("drill"), "building one is enough")
+
+	chains.works = [{"building": 2, "makes": "sulphur", "state": "stopped", "lacks": null, "stocks": []}]
+	_look()
+	await tree.process_frame
+	_check(_hints._hint.is_empty(), "a drill alone needs no belt yet")
+	chains.works.append({"building": 1, "makes": "powder", "state": "stopped", "lacks": "sulphur", "stocks": []})
+	_look()
+	await tree.process_frame
+	_check(_glows("Build") or _glows("Belt"), "the way to the belts glows")
+	_advance(5.1)
+	await tree.process_frame
+	_check(_words() == "Press Belt, then drag from the drill to the workshop.", "the first belt: " + _words())
+	chains.belts.append({"id": 1, "from": 2, "to": 1, "goods": "sulphur", "route": [{"x": 1, "y": 1}, {"x": 999, "y": 1}],
+			"tiles": 1, "goods_an_hour": 0, "cuts": [], "ready_at_step": 0, "refund": 0})
+	_say_event("belt_laid", {"belt": 1, "from": 2, "to": 1, "goods": "sulphur", "x": 1, "y": 1, "metal": 1, "ready_at_step": 0})
+	_look()
+	await tree.process_frame
+	_check(_words() == "Press Belt, then drag from the workshop to the outpost.", "then the second: " + _words())
+	_say_event("belt_laid", {"belt": 2, "from": 1, "to": null, "goods": "powder", "x": 1, "y": 1, "metal": 1, "ready_at_step": 0})
+	await tree.process_frame
+	_check(Lessons.knows("belts") and _words() == "", "then it is learned")
+
+	chains.pad[0].count = 1
+	_look()
+	_check(_hints._hint.is_empty(), "powder is good for nothing while guns and charges are off")
+	_fake.state["charges"] = {"goods": "powder", "goods_each": 5, "gather_times": 4, "least_rare_metal": 10, "crews": []}
+	_fake.state.buildings.kinds[0]["powder"] = {"goods": "powder", "goods_each": 5, "damage_per_second": 20}
+	_look()
+	await tree.process_frame
+	_advance(2.1)
+	await tree.process_frame
+	_check(_words() == "Powder loads guns. Charges of it empty hot slag faster.", "the first powder: " + _words())
+	_sim.paused = false
+	_hints._count_reading(Hints.READ_TIME)
+	_sim.paused = true
+	_check(Lessons.knows("powder"), "once")
+	Lessons.forget_all()
+
+
 func test_buttons_glow() -> void:
 	_begin_run(true)
 	_look()

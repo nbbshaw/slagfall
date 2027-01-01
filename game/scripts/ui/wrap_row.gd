@@ -12,11 +12,12 @@ func _ready() -> void:
 	fit()
 
 
-## Buttons in a single line are as high as the row, as in any other row.
+## Buttons in a single line are as high as the row, as in any other row, unless they ask to stay
+## at its top.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_SORT_CHILDREN and get_line_count() == 1:
 		for child in get_children():
-			if child is Control and child.visible:
+			if child is Control and child.visible and child.size_flags_vertical != Control.SIZE_SHRINK_BEGIN:
 				child.size.y = size.y
 
 

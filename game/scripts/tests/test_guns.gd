@@ -14,7 +14,8 @@ class GunSim:
 	func _init() -> void:
 		state["buildings"] = {"placed": [], "kinds": [{"kind": "ground_gun", "width": 2, "depth": 2,
 				"price": {"metal": 10, "rare_metal": 0}, "build_seconds": 1, "max_health": 40, "damage_per_size": 20,
-				"setup_seconds": 10, "reach": 2048, "damage_per_second": 10}]}
+				"setup_seconds": 10, "reach": 2048, "damage_per_second": 10,
+				"powder": {"goods": "powder", "goods_each": 5, "damage_per_second": 20}}]}
 		state["waves"] = {"enemies": [], "coming": null, "here": null}
 
 	func building_spot(_kind: String, x: int, y: int) -> Dictionary:
@@ -76,6 +77,15 @@ func test_a_gun_says_how_it_is() -> void:
 	_show(sim)
 	_check("shooting" in _text("PlacingWords"), "it says when it shoots")
 	_check((shape._top.global_basis * Vector3.FORWARD).is_equal_approx(Vector3.RIGHT), "and points at the enemy")
+	_check(not shape._drum.visible, "without powder it has no drum")
+	sim.add({"setup_steps_left": 0, "target": 4, "powder": {"on": true, "loaded": true}})
+	_show(sim)
+	_check("Powder loaded: 2× damage." in _text("PlacingWords") and shape._drum.visible, "a loaded one says and shows it: " + _text("PlacingWords"))
+	_check(shape.solids().has("top loaded"), "its shadow is another one")
+	sim.state.outcome = "pad_lost"
+	_show(sim)
+	_check(not shape._drum.visible, "once the run is over, nothing is loaded")
+	sim.state.outcome = null
 	sim.add({"setup_steps_left": 200, "carried_by": 1})
 	_show(sim)
 	_check("Crew" in _text("PlacingWords") or "is taking it" in _text("PlacingWords"), "somebody carries it: " + _text("PlacingWords"))
@@ -189,14 +199,17 @@ func test_fits_every_phone() -> void:
 			area.clear_part = func() -> Rect2i: return Rect2i(strip, size - strip)
 			tree.root.size = size
 			area._fit_screen()
-			for what: String in ["new", "damaged", "move"]:
+			for what: String in ["new", "damaged", "loaded", "move"]:
 				orders.clear()
-				sim.add({"health": 20, "setup_steps_left": 0} if what == "damaged" else {})
+				sim.add({"health": 20, "setup_steps_left": 0} if what == "damaged" else
+						{"setup_steps_left": 0, "target": 4, "powder": {"on": true, "loaded": true}} if what == "loaded" else {})
 				_show(sim)
 				orders.pick(_feature().things(sim.snapshot())[0].merged({"feature": _feature()}))
 				var parts: Array[String] = ["SetUpGun", "MoveGun", "RemoveBuilding", "Cancel"]
 				if what == "damaged":
 					parts[0] = "RepairBuilding"
+				elif what == "loaded":
+					parts.erase("SetUpGun")
 				elif what == "move":
 					_feature()._press_move()
 					orders.pick({"kind": "place", "id": 0, "x": OTHER.x, "y": OTHER.y})

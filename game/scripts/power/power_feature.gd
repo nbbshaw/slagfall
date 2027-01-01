@@ -40,7 +40,7 @@ func show_snapshot(snapshot: Dictionary, _steps_per_second: int) -> void:
 	_is_short = snapshot.power.is_short
 	_power = snapshot.power
 	# At large text on a phone, the panel can lie below what shows of the top of the screen.
-	orders.new_shield_warning = tr("power.none_for_another") if PowerPanel.lacks_for_another(_power) else ""
+	orders.new_shield_warning = tr("power.costs_all").format({"times": PowerPanel.times(_power)}) if PowerPanel.lacks_for_another(_power) else ""
 
 
 ## Comes with every change of choice, and after every snapshot.

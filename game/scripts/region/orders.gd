@@ -40,6 +40,8 @@ var crew_at_badge := func(_at: Vector2) -> int: return 0
 var placing: RegionFeature
 ## Said first when the player starts to place a new shield, for example that it will lack power.
 var new_shield_warning := ""
+## Shows what a new shield would cover at a chosen place, and gives the order once that is confirmed.
+var shield_placer: RegionFeature
 
 ## Whether this run lets a player choose several crews for one order.
 var allows_several := false
@@ -258,13 +260,12 @@ func why_refused(reason: String) -> String:
 	return ""
 
 
-## Waits for a tap on the ground to build a shield, or stops waiting.
+## Waits for a place to build a shield at, or stops waiting. The panel of `shield_placer` says how.
 func toggle_new_shield() -> void:
 	if choice == Choice.NEW_SHIELD:
 		clear()
 		return
 	_choose(Choice.NEW_SHIELD, 0)
-	_give_hint((new_shield_warning + " " + tr("screen.shield.tap_to_build")).strip_edges())
 
 
 ## The next places that are chosen are for this feature, until `clear`. Again, it stops.
@@ -363,8 +364,7 @@ func pick(target: Dictionary) -> bool:
 		return false
 	match choice:
 		Choice.NEW_SHIELD:
-			clear()
-			_give({"type": "build_shield", "x": target.x, "y": target.y})
+			shield_placer.place(Vector2i(target.x, target.y), {})
 		Choice.PLACE:
 			var thing: Dictionary = target if target.has("feature") else target.get("thing", {})
 			placing.place(Vector2i(target.x, target.y), thing)
