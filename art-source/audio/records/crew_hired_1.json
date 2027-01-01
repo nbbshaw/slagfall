@@ -1,0 +1,74 @@
+{
+  "file": "crew_hired_1.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "model_licence": "Stability AI Community License",
+  "lead_in_removed_seconds": 0.011,
+  "layers": [
+    {
+      "take": "ramp_part_s17_5",
+      "seconds": [
+        0.05,
+        0.8
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": 0,
+      "speed": 0.9,
+      "filters": "highpass=f=130",
+      "description": "TrackType: SFX, One heavy boot stomps on a hollow metal ramp, loud clanking steel footstep, realistic movie sound effect, clean, high quality",
+      "seed": 51205,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 3
+      }
+    },
+    {
+      "take": "crew_hired_s16_1",
+      "seconds": [
+        1.08,
+        1.8
+      ],
+      "starts_at": 0.68,
+      "gain_db_from_equal_peaks": -1,
+      "speed": 0.75,
+      "filters": "highpass=f=100,lowpass=f=4500",
+      "description": "TrackType: SFX, Heavy work boots step off a metal ramp onto gravel, slow footsteps, realistic movie sound effect, clean, high quality",
+      "seed": 51001,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "crew_hired_s16_3",
+      "seconds": [
+        1.63,
+        2.15
+      ],
+      "starts_at": 1.35,
+      "gain_db_from_equal_peaks": -2,
+      "speed": 0.8,
+      "filters": "highpass=f=100,lowpass=f=4500",
+      "description": "TrackType: SFX, Heavy work boots step off a metal ramp onto gravel, slow footsteps, realistic movie sound effect, clean, high quality",
+      "seed": 51003,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    }
+  ]
+}

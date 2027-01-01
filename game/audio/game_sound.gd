@@ -23,7 +23,6 @@ const SILENT: Array[String] = [
 	"fog_hurt_crew",  # Comes every second. The fog is a loop in place_sound.gd.
 	"site_worked",  # Comes every second. The crew's work is a loop in place_sound.gd.
 	"nest_worked",  # The same.
-	"nest_shot",  # The same, for each gun.
 	"hive_pods_worked",  # The same.
 	"hive_crew_waits",  # The screen says it by name.
 	"hive_hurt_crew",  # Comes with those, and is heard only when it puts the crew down.
@@ -31,12 +30,11 @@ const SILENT: Array[String] = [
 	"enemy_hurt",  # Comes every second. The enemy strikes back as often, and that is heard.
 	"wave_left",  # The next wave starts, or the run ends, at that moment.
 	"question_lapsed",  # The same horn sounds at that moment.
-	# Death and goodbye stay quiet until they have sounds of their own.
-	"person_died", "person_joined", "crew_grieves", "memorial_placed", "memorial_built",
+	"crew_grieves",  # Comes with "crew_ordered", or with the horn for the warning.
+	"memorial_placed",  # The player just placed it. It is heard once it stands.
 	"load_set_off",  # The crew is seen turning back, and "load_delivered" is heard.
-	# Hiring and food too. Hunger will want one before hiring is switched on.
-	"crew_hired", "rations_bought", "rations_delivered", "crews_kept_fed",
-	"rations_eaten", "crew_food_changed", "food_runs_out",
+	"rations_bought", "crews_kept_fed",  # The player's own choice, and the panel shows it.
+	"rations_eaten", "crew_food_changed",  # "food_runs_out" warned of hunger a calm before.
 	"road_cut",  # The slag that made the cut is heard landing.
 	"fall_announced",  # Comes with the start of calm, which has its own sound.
 ]
@@ -48,6 +46,7 @@ const IMPORTANT: Array[String] = [
 	"beacon_answered", "wall_held", "wall_fell", "building_damaged", "building_broken", "belt_cut", "fog_endangers_crew",
 	"truck_damaged", "truck_broken", "load_dropped",
 	"wave_forecast", "wave_started", "waves_weakened", "enemy_reached_pad", "charge_used",
+	"nest_hit_by_slag", "nest_broken", "person_died", "food_runs_out",
 ]
 ## The music dips under these. Slag landings are left out, or it would stay down for a whole fall.
 const DIPS_MUSIC: Array[String] = ["warning_started", "wave_started", "shield_failed", "pad_damaged", "crew_down"]
@@ -60,7 +59,7 @@ const PHASES: Array[String] = ["calm", "warning", "fall", "salvage"]
 const SHORTEST_GAP := 50
 ## Longer gaps for what each enemy of a wave does by itself, because forty of them would rattle, and
 ## for what a crew finds as it walks over new ground.
-const LONGER_GAPS: Dictionary[String, int] = {"enemy_hit_pad": 250, "enemy_hit_crew": 250, "wall_struck": 250, "gun_fired": 150, "enemy_reached_pad": 2000, "pile_found": 1500}
+const LONGER_GAPS: Dictionary[String, int] = {"enemy_hit_pad": 250, "enemy_hit_crew": 250, "wall_struck": 250, "gun_fired": 150, "nest_shot": 150, "enemy_reached_pad": 2000, "pile_found": 1500}
 const VOICES := 20
 ## Players for sounds with no place on the map.
 const FLAT_VOICES := 4
@@ -204,21 +203,12 @@ static func sound_for(event: Dictionary) -> String:
 			return "building_damaged" if event.health > 0 else ""
 		"site_broken":
 			return "building_broken" if event.crew == null else "building_removed"
-		# Stand-ins, until the hive has sounds of its own. It is off until then.
-		"nest_found":
-			return "pile_found"
-		"nest_hit_by_slag":
-			return "building_damaged"
-		"nest_broken":
-			return "building_broken" if event.crew == null else "building_removed"
-		"nest_ate", "nest_healed", "hive_forgot":
+		"hive_forgot":
 			return "slag_cold"
-		"hive_watcher_stopped", "hive_pods_broken":
-			return "shield_ready"
-		"hive_learned", "hive_growing", "hive_hatched":
-			return "crew_awaits_treatment"
 		"hive_hurt_crew":
 			return "" if event.health > 0 else "crew_down"
+		"person_joined":
+			return "crew_hired"
 		"hive_saw_nothing":
 			return "slag_cooled"
 		"enemy_hit_crew":
@@ -254,6 +244,9 @@ static func sound_for(event: Dictionary) -> String:
 		"road_laid", "road_repaired", "site_half_turned", "site_turned", "deposit_empty", \
 		"power_short", "power_back", "upgrade_fitted", "charge_taken", "charge_used", \
 		"truck_built", "truck_taken", "truck_left", "carrying_started", "load_dropped", "load_too_late", \
+		"nest_found", "nest_shot", "nest_hit_by_slag", "nest_broken", "nest_ate", "nest_healed", \
+		"hive_learned", "hive_growing", "hive_hatched", "hive_pods_broken", "hive_watcher_stopped", \
+		"crew_hired", "rations_delivered", "food_runs_out", "person_died", "memorial_built", \
 		"wall_raised", "wall_held", "wall_fell", "wall_crumbled", \
 		"wave_forecast", "wave_started", "wave_beaten", "waves_weakened", "enemy_reached_pad", "enemy_hit_pad", "enemy_wrecked", \
 		"building_set_up", "building_packed", "gun_fired":

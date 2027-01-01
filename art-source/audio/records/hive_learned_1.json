@@ -1,0 +1,704 @@
+{
+  "file": "hive_learned_1.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "model_licence": "Stability AI Community License",
+  "lead_in_removed_seconds": 0.003,
+  "layers": [
+    {
+      "take": "hive_watcher_stopped_s14_8",
+      "seconds": [
+        1.245,
+        1.32
+      ],
+      "starts_at": 0.0,
+      "gain_db_from_equal_peaks": -10.3,
+      "speed": 0.68,
+      "filters": "highpass=f=250,lowpass=f=5500",
+      "description": "TrackType: SFX, A large dead crab drops on gravel, its hard legs click and twitch a few times and go still, realistic movie sound effect, clean, high quality",
+      "seed": 50368,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "hive_watcher_stopped_s14_8",
+      "seconds": [
+        1.245,
+        1.32
+      ],
+      "starts_at": 0.166,
+      "gain_db_from_equal_peaks": -8.4,
+      "speed": 0.71,
+      "filters": "highpass=f=250,lowpass=f=5500",
+      "description": "TrackType: SFX, A large dead crab drops on gravel, its hard legs click and twitch a few times and go still, realistic movie sound effect, clean, high quality",
+      "seed": 50368,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "hive_watcher_stopped_s14_2",
+      "seconds": [
+        0.045000000000000005,
+        0.12000000000000001
+      ],
+      "starts_at": 0.315,
+      "gain_db_from_equal_peaks": -10.9,
+      "speed": 0.87,
+      "filters": "highpass=f=250,lowpass=f=5500",
+      "description": "TrackType: SFX, A large dead crab drops on gravel, its hard legs click and twitch a few times and go still, realistic movie sound effect, clean, high quality",
+      "seed": 50362,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "hive_watcher_stopped_s14_4",
+      "seconds": [
+        0.235,
+        0.31
+      ],
+      "starts_at": 0.45,
+      "gain_db_from_equal_peaks": -8.9,
+      "speed": 0.85,
+      "filters": "highpass=f=250,lowpass=f=5500",
+      "description": "TrackType: SFX, A large dead crab drops on gravel, its hard legs click and twitch a few times and go still, realistic movie sound effect, clean, high quality",
+      "seed": 50364,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "hive_watcher_stopped_s14_8",
+      "seconds": [
+        0.875,
+        0.95
+      ],
+      "starts_at": 0.571,
+      "gain_db_from_equal_peaks": -9.2,
+      "speed": 0.75,
+      "filters": "highpass=f=250,lowpass=f=5500",
+      "description": "TrackType: SFX, A large dead crab drops on gravel, its hard legs click and twitch a few times and go still, realistic movie sound effect, clean, high quality",
+      "seed": 50368,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "hive_watcher_stopped_s14_4",
+      "seconds": [
+        0.235,
+        0.31
+      ],
+      "starts_at": 0.681,
+      "gain_db_from_equal_peaks": -9.7,
+      "speed": 0.69,
+      "filters": "highpass=f=250,lowpass=f=5500",
+      "description": "TrackType: SFX, A large dead crab drops on gravel, its hard legs click and twitch a few times and go still, realistic movie sound effect, clean, high quality",
+      "seed": 50364,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "hive_watcher_stopped_s14_2",
+      "seconds": [
+        0.045000000000000005,
+        0.12000000000000001
+      ],
+      "starts_at": 0.782,
+      "gain_db_from_equal_peaks": -10.2,
+      "speed": 0.82,
+      "filters": "highpass=f=250,lowpass=f=5500",
+      "description": "TrackType: SFX, A large dead crab drops on gravel, its hard legs click and twitch a few times and go still, realistic movie sound effect, clean, high quality",
+      "seed": 50362,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "hive_watcher_stopped_s14_2",
+      "seconds": [
+        0.045000000000000005,
+        0.12000000000000001
+      ],
+      "starts_at": 0.873,
+      "gain_db_from_equal_peaks": -9.0,
+      "speed": 0.58,
+      "filters": "highpass=f=250,lowpass=f=5500",
+      "description": "TrackType: SFX, A large dead crab drops on gravel, its hard legs click and twitch a few times and go still, realistic movie sound effect, clean, high quality",
+      "seed": 50362,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "hive_watcher_stopped_s14_8",
+      "seconds": [
+        1.245,
+        1.32
+      ],
+      "starts_at": 0.956,
+      "gain_db_from_equal_peaks": -7.9,
+      "speed": 0.59,
+      "filters": "highpass=f=250,lowpass=f=5500",
+      "description": "TrackType: SFX, A large dead crab drops on gravel, its hard legs click and twitch a few times and go still, realistic movie sound effect, clean, high quality",
+      "seed": 50368,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "hive_watcher_stopped_s14_4",
+      "seconds": [
+        0.235,
+        0.31
+      ],
+      "starts_at": 1.033,
+      "gain_db_from_equal_peaks": -9.4,
+      "speed": 0.55,
+      "filters": "highpass=f=250,lowpass=f=5500",
+      "description": "TrackType: SFX, A large dead crab drops on gravel, its hard legs click and twitch a few times and go still, realistic movie sound effect, clean, high quality",
+      "seed": 50364,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "hive_watcher_stopped_s14_2",
+      "seconds": [
+        0.045000000000000005,
+        0.12000000000000001
+      ],
+      "starts_at": 1.103,
+      "gain_db_from_equal_peaks": -9.0,
+      "speed": 0.61,
+      "filters": "highpass=f=250,lowpass=f=5500",
+      "description": "TrackType: SFX, A large dead crab drops on gravel, its hard legs click and twitch a few times and go still, realistic movie sound effect, clean, high quality",
+      "seed": 50362,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "hive_watcher_stopped_s14_2",
+      "seconds": [
+        0.045000000000000005,
+        0.12000000000000001
+      ],
+      "starts_at": 1.167,
+      "gain_db_from_equal_peaks": -5.4,
+      "speed": 0.89,
+      "filters": "highpass=f=250,lowpass=f=5500",
+      "description": "TrackType: SFX, A large dead crab drops on gravel, its hard legs click and twitch a few times and go still, realistic movie sound effect, clean, high quality",
+      "seed": 50362,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "hive_watcher_stopped_s14_8",
+      "seconds": [
+        1.245,
+        1.32
+      ],
+      "starts_at": 1.227,
+      "gain_db_from_equal_peaks": -8.0,
+      "speed": 0.77,
+      "filters": "highpass=f=250,lowpass=f=5500",
+      "description": "TrackType: SFX, A large dead crab drops on gravel, its hard legs click and twitch a few times and go still, realistic movie sound effect, clean, high quality",
+      "seed": 50368,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "hive_watcher_stopped_s14_2",
+      "seconds": [
+        0.045000000000000005,
+        0.12000000000000001
+      ],
+      "starts_at": 1.282,
+      "gain_db_from_equal_peaks": -8.1,
+      "speed": 0.79,
+      "filters": "highpass=f=250,lowpass=f=5500",
+      "description": "TrackType: SFX, A large dead crab drops on gravel, its hard legs click and twitch a few times and go still, realistic movie sound effect, clean, high quality",
+      "seed": 50362,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "hive_watcher_stopped_s14_8",
+      "seconds": [
+        0.875,
+        0.95
+      ],
+      "starts_at": 1.333,
+      "gain_db_from_equal_peaks": -4.7,
+      "speed": 0.68,
+      "filters": "highpass=f=250,lowpass=f=5500",
+      "description": "TrackType: SFX, A large dead crab drops on gravel, its hard legs click and twitch a few times and go still, realistic movie sound effect, clean, high quality",
+      "seed": 50368,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "hive_watcher_stopped_s14_2",
+      "seconds": [
+        0.045000000000000005,
+        0.12000000000000001
+      ],
+      "starts_at": 1.38,
+      "gain_db_from_equal_peaks": -7.7,
+      "speed": 0.64,
+      "filters": "highpass=f=250,lowpass=f=5500",
+      "description": "TrackType: SFX, A large dead crab drops on gravel, its hard legs click and twitch a few times and go still, realistic movie sound effect, clean, high quality",
+      "seed": 50362,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "hive_watcher_stopped_s14_6",
+      "seconds": [
+        1.1150000000000002,
+        1.1900000000000002
+      ],
+      "starts_at": 1.424,
+      "gain_db_from_equal_peaks": -4.3,
+      "speed": 0.76,
+      "filters": "highpass=f=250,lowpass=f=5500",
+      "description": "TrackType: SFX, A large dead crab drops on gravel, its hard legs click and twitch a few times and go still, realistic movie sound effect, clean, high quality",
+      "seed": 50366,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "hive_watcher_stopped_s14_4",
+      "seconds": [
+        0.235,
+        0.31
+      ],
+      "starts_at": 1.464,
+      "gain_db_from_equal_peaks": -5.6,
+      "speed": 0.8,
+      "filters": "highpass=f=250,lowpass=f=5500",
+      "description": "TrackType: SFX, A large dead crab drops on gravel, its hard legs click and twitch a few times and go still, realistic movie sound effect, clean, high quality",
+      "seed": 50364,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "hive_watcher_stopped_s14_4",
+      "seconds": [
+        0.235,
+        0.31
+      ],
+      "starts_at": 1.503,
+      "gain_db_from_equal_peaks": -4.0,
+      "speed": 0.84,
+      "filters": "highpass=f=250,lowpass=f=5500",
+      "description": "TrackType: SFX, A large dead crab drops on gravel, its hard legs click and twitch a few times and go still, realistic movie sound effect, clean, high quality",
+      "seed": 50364,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "hive_watcher_stopped_s14_8",
+      "seconds": [
+        0.875,
+        0.95
+      ],
+      "starts_at": 1.538,
+      "gain_db_from_equal_peaks": -5.8,
+      "speed": 0.61,
+      "filters": "highpass=f=250,lowpass=f=5500",
+      "description": "TrackType: SFX, A large dead crab drops on gravel, its hard legs click and twitch a few times and go still, realistic movie sound effect, clean, high quality",
+      "seed": 50368,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "hive_watcher_stopped_s14_8",
+      "seconds": [
+        0.875,
+        0.95
+      ],
+      "starts_at": 1.572,
+      "gain_db_from_equal_peaks": -5.7,
+      "speed": 0.57,
+      "filters": "highpass=f=250,lowpass=f=5500",
+      "description": "TrackType: SFX, A large dead crab drops on gravel, its hard legs click and twitch a few times and go still, realistic movie sound effect, clean, high quality",
+      "seed": 50368,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "hive_watcher_stopped_s14_4",
+      "seconds": [
+        0.235,
+        0.31
+      ],
+      "starts_at": 1.603,
+      "gain_db_from_equal_peaks": -6.8,
+      "speed": 0.68,
+      "filters": "highpass=f=250,lowpass=f=5500",
+      "description": "TrackType: SFX, A large dead crab drops on gravel, its hard legs click and twitch a few times and go still, realistic movie sound effect, clean, high quality",
+      "seed": 50364,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "hive_watcher_stopped_s14_8",
+      "seconds": [
+        0.875,
+        0.95
+      ],
+      "starts_at": 1.632,
+      "gain_db_from_equal_peaks": -2.0,
+      "speed": 0.83,
+      "filters": "highpass=f=250,lowpass=f=5500",
+      "description": "TrackType: SFX, A large dead crab drops on gravel, its hard legs click and twitch a few times and go still, realistic movie sound effect, clean, high quality",
+      "seed": 50368,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "hive_watcher_stopped_s14_6",
+      "seconds": [
+        1.1150000000000002,
+        1.1900000000000002
+      ],
+      "starts_at": 1.66,
+      "gain_db_from_equal_peaks": -3.7,
+      "speed": 0.84,
+      "filters": "highpass=f=250,lowpass=f=5500",
+      "description": "TrackType: SFX, A large dead crab drops on gravel, its hard legs click and twitch a few times and go still, realistic movie sound effect, clean, high quality",
+      "seed": 50366,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "hive_watcher_stopped_s14_8",
+      "seconds": [
+        0.875,
+        0.95
+      ],
+      "starts_at": 1.686,
+      "gain_db_from_equal_peaks": -1.9,
+      "speed": 0.61,
+      "filters": "highpass=f=250,lowpass=f=5500",
+      "description": "TrackType: SFX, A large dead crab drops on gravel, its hard legs click and twitch a few times and go still, realistic movie sound effect, clean, high quality",
+      "seed": 50368,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "hive_watcher_stopped_s14_2",
+      "seconds": [
+        0.045000000000000005,
+        0.12000000000000001
+      ],
+      "starts_at": 1.711,
+      "gain_db_from_equal_peaks": -2.2,
+      "speed": 0.64,
+      "filters": "highpass=f=250,lowpass=f=5500",
+      "description": "TrackType: SFX, A large dead crab drops on gravel, its hard legs click and twitch a few times and go still, realistic movie sound effect, clean, high quality",
+      "seed": 50362,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "hive_watcher_stopped_s14_8",
+      "seconds": [
+        0.875,
+        0.95
+      ],
+      "starts_at": 1.734,
+      "gain_db_from_equal_peaks": -3.2,
+      "speed": 0.67,
+      "filters": "highpass=f=250,lowpass=f=5500",
+      "description": "TrackType: SFX, A large dead crab drops on gravel, its hard legs click and twitch a few times and go still, realistic movie sound effect, clean, high quality",
+      "seed": 50368,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "hive_watcher_stopped_s14_8",
+      "seconds": [
+        1.245,
+        1.32
+      ],
+      "starts_at": 1.757,
+      "gain_db_from_equal_peaks": -2.6,
+      "speed": 0.71,
+      "filters": "highpass=f=250,lowpass=f=5500",
+      "description": "TrackType: SFX, A large dead crab drops on gravel, its hard legs click and twitch a few times and go still, realistic movie sound effect, clean, high quality",
+      "seed": 50368,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "hive_watcher_stopped_s14_8",
+      "seconds": [
+        1.245,
+        1.32
+      ],
+      "starts_at": 1.778,
+      "gain_db_from_equal_peaks": -5.0,
+      "speed": 0.83,
+      "filters": "highpass=f=250,lowpass=f=5500",
+      "description": "TrackType: SFX, A large dead crab drops on gravel, its hard legs click and twitch a few times and go still, realistic movie sound effect, clean, high quality",
+      "seed": 50368,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "hive_watcher_stopped_s14_6",
+      "seconds": [
+        1.1150000000000002,
+        1.1900000000000002
+      ],
+      "starts_at": 1.798,
+      "gain_db_from_equal_peaks": -1.4,
+      "speed": 0.88,
+      "filters": "highpass=f=250,lowpass=f=5500",
+      "description": "TrackType: SFX, A large dead crab drops on gravel, its hard legs click and twitch a few times and go still, realistic movie sound effect, clean, high quality",
+      "seed": 50366,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "hive_watcher_stopped_s14_4",
+      "seconds": [
+        0.235,
+        0.31
+      ],
+      "starts_at": 1.818,
+      "gain_db_from_equal_peaks": -2.1,
+      "speed": 0.73,
+      "filters": "highpass=f=250,lowpass=f=5500",
+      "description": "TrackType: SFX, A large dead crab drops on gravel, its hard legs click and twitch a few times and go still, realistic movie sound effect, clean, high quality",
+      "seed": 50364,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "hive_watcher_stopped_s14_6",
+      "seconds": [
+        1.1150000000000002,
+        1.1900000000000002
+      ],
+      "starts_at": 1.836,
+      "gain_db_from_equal_peaks": -5.6,
+      "speed": 0.67,
+      "filters": "highpass=f=250,lowpass=f=5500",
+      "description": "TrackType: SFX, A large dead crab drops on gravel, its hard legs click and twitch a few times and go still, realistic movie sound effect, clean, high quality",
+      "seed": 50366,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "hive_learned_s14_5",
+      "seconds": [
+        2.35,
+        4.25
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": -9,
+      "speed": 0.5,
+      "filters": "atempo=2,highpass=f=300,lowpass=f=5000,afade=t=in:d=1.4",
+      "description": "TrackType: SFX, A huge swarm of beetles clicks and chitters faster and faster, then stops suddenly into silence, realistic movie sound effect, clean, high quality",
+      "seed": 50245,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 5
+      }
+    }
+  ]
+}

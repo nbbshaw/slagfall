@@ -1,0 +1,116 @@
+{
+  "file": "hive_hatched_1.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "model_licence": "Stability AI Community License",
+  "lead_in_removed_seconds": 0.01,
+  "layers": [
+    {
+      "take": "eggs_part_s15_4",
+      "seconds": [
+        1.2,
+        3.0
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": 0,
+      "speed": 0.75,
+      "filters": "lowpass=f=5500",
+      "description": "TrackType: SFX, Raw eggs crack and break, wet gooey splats of yolk and shell, realistic movie sound effect, clean, high quality",
+      "seed": 50524,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "eggs_part_s15_2",
+      "seconds": [
+        1.0,
+        2.7
+      ],
+      "starts_at": 0.25,
+      "gain_db_from_equal_peaks": -3,
+      "speed": 0.65,
+      "filters": "lowpass=f=5000",
+      "description": "TrackType: SFX, Raw eggs crack and break, wet gooey splats of yolk and shell, realistic movie sound effect, clean, high quality",
+      "seed": 50522,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "splat_part_s15_6",
+      "seconds": [
+        0.05,
+        0.6
+      ],
+      "starts_at": 0.5,
+      "gain_db_from_equal_peaks": -8,
+      "speed": 0.9,
+      "filters": "highpass=f=200",
+      "description": "TrackType: SFX, A big wet lump of mud hits mud, one loud wet splat, realistic movie sound effect, clean, high quality",
+      "seed": 50606,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 2
+      }
+    },
+    {
+      "take": "splat_part_s15_3",
+      "seconds": [
+        0.05,
+        0.6
+      ],
+      "starts_at": 1.4,
+      "gain_db_from_equal_peaks": -8,
+      "speed": 0.8,
+      "filters": "highpass=f=200",
+      "description": "TrackType: SFX, A big wet lump of mud hits mud, one loud wet splat, realistic movie sound effect, clean, high quality",
+      "seed": 50603,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 2
+      }
+    },
+    {
+      "take": "squelch_part_s15_1",
+      "seconds": [
+        0.7,
+        1.9
+      ],
+      "starts_at": 0.9,
+      "gain_db_from_equal_peaks": -7,
+      "speed": 0.7,
+      "filters": "lowpass=f=4000",
+      "description": "TrackType: SFX, Hands slowly squeeze and squelch thick wet mud, slimy sucking squishes, realistic movie sound effect, clean, high quality",
+      "seed": 50401,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    }
+  ]
+}
