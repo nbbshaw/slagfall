@@ -156,6 +156,11 @@ func show_event(event: Dictionary) -> void:
 			notice_wanted.emit(tr("roads.laid").format({"metal": event.metal}))
 
 
+## The number of places that the report names.
+func losses() -> int:
+	return _cuts
+
+
 func report(whole_run: bool) -> String:
 	if whole_run or _cuts == 0:
 		return ""
