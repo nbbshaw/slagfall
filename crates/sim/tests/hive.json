@@ -2,7 +2,7 @@
   "seed": 5,
   "steps": 1900,
   "land": "generated",
-  "checksum": "9c74fa5dc14c3b2f",
+  "checksum": "96d05da13cb6818e",
   "rules": {
     "phases": {
       "calm_seconds": [
@@ -154,7 +154,9 @@
         "partly_percent": 67,
         "fully_percent": 50,
         "hollow_partly_percent": 133,
-        "hollow_fully_percent": 150
+        "hollow_fully_percent": 150,
+        "brittle_partly_percent": 133,
+        "brittle_fully_percent": 150
       }
     }
   },

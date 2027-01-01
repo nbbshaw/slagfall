@@ -218,7 +218,7 @@ pub struct TacticView {
     /// The answer that grows in pods, or `None`.
     pub growing: Option<Answer>,
     /// How much of its usual harm this tactic does. More than 100 for breaking while burrowers
-    /// hollow out the nests.
+    /// hollow out the nests, and for guns while the shells are thick and brittle.
     pub harm_percent: u32,
     /// What `harm_percent` will be once the pods that grow have hatched, or `None` while none do.
     pub percent_once_hatched: Option<u32>,
