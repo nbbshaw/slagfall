@@ -105,6 +105,11 @@ func take_back(text: String) -> void:
 		hide()
 
 
+## Whether a message with these words in it can be read now.
+func is_showing(text: String) -> bool:
+	return visible and not text.is_empty() and text in _text.text
+
+
 ## Whether a screen reader says each message as it comes.
 func read_out(on: bool) -> void:
 	_text.accessibility_live = AccessibilityServer.LIVE_POLITE if on else AccessibilityServer.LIVE_OFF
