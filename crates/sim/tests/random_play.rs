@@ -422,15 +422,6 @@ fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32
                 rare += rare_metal;
                 gathered += rare_metal;
             }
-            EventKind::Hive(HiveEvent::NestBroken {
-                metal: more,
-                rare_metal,
-                ..
-            }) => {
-                metal += more;
-                rare += rare_metal;
-                gathered += rare_metal;
-            }
             EventKind::PadRepaired { .. } | EventKind::ShieldRepaired { .. } => {
                 metal -= rules.crews.repair_metal_per_second;
             }
@@ -971,6 +962,7 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
         let told = events.iter().any(|event| {
             matches!(event.kind, EventKind::SlagLanded { pile: id, .. }
                 | EventKind::Carry(CarryEvent::LoadDropped { pile: id, .. })
+                | EventKind::Hive(HiveEvent::NestBroken { pile: Some(id), .. })
                 | EventKind::Scouting(ScoutingEvent::PileFound { pile: id, .. }) if id == pile.id)
         });
         assert!(

@@ -22,6 +22,7 @@ use crate::falls::Zone;
 use crate::paths::{centre, centre_of, tile_of};
 use crate::point::Point;
 use crate::random::Random;
+use crate::salvage::Pile;
 use crate::save::{ensure, is_on_map};
 use crate::sim::Sim;
 use crate::{
@@ -436,8 +437,8 @@ impl Sim {
         }
     }
 
-    /// A nest is gone for good. Only a crew brings anything back from it. Without nests, there is
-    /// no hive here.
+    /// A nest is gone for good. Its metal stays on the ground, whoever broke it, until a crew
+    /// fetches it. Without nests, there is no hive here.
     fn break_nest(&mut self, id: u32, by: Breaker) {
         let (crew, zone, building) = match by {
             Breaker::Crew(crew) => (Some(crew), None, None),
@@ -445,23 +446,31 @@ impl Sim {
             Breaker::Gun(building) => (None, None, Some(building)),
         };
         let nest = self.nest_mut(id);
-        let (first, found, Point { x, y }) = (nest.first, nest.found, nest.at);
-        let rules = self.rules.hive.as_ref().filter(|_| crew.is_some());
-        let (metal, rare_metal) = rules.map_or((0, 0), |rules| {
+        let (first, found, at) = (nest.first, nest.found, nest.at);
+        let (metal, rare_metal) = self.rules.hive.as_ref().map_or((0, 0), |rules| {
             let nest = rules.nest(first);
             (nest.metal, nest.rare_metal)
         });
-        self.salvage.metal += metal;
-        self.salvage.rare_metal += rare_metal;
-        self.salvage.rare_metal_gathered += rare_metal;
+        // Cold from the start, like metal from old falls, so nothing of it is lost by waiting.
+        let pile = (metal + rare_metal > 0).then(|| {
+            self.salvage.add_pile(Pile {
+                id: 0,
+                at,
+                size: 0,
+                metal,
+                rare_metal,
+                landed_on_step: self.clock.step,
+            })
+        });
         if found {
             self.tell_of_hive(HiveEvent::NestBroken {
                 nest: id,
                 crew,
                 zone,
                 building,
-                x,
-                y,
+                x: at.x,
+                y: at.y,
+                pile,
                 metal,
                 rare_metal,
             });
@@ -822,6 +831,8 @@ impl Sim {
                 max_health: rules.nest(nest.first).health,
                 eats_pile,
                 eats_at_step: eats_at_step.filter(|_| eats_pile.is_some()),
+                metal: rules.nest(nest.first).metal,
+                rare_metal: rules.nest(nest.first).rare_metal,
             }
         });
         let pods = hold.pods.as_ref().filter(|pods| self.is_seen(pods.at));
@@ -899,6 +910,23 @@ impl Sim {
             beacon_within: rules.beacon_within,
             crew_damage_per_second: rules.crew_damage_per_second,
             crew_stops_at: rules.crew_stops_at,
+        })
+    }
+
+    /// How many nests are gone. Each may have left a pile.
+    pub(crate) fn broken_nests(&self) -> u32 {
+        let nests = self.hive.iter().flat_map(|hold| &hold.nests);
+        nests.filter(|nest| nest.health_hundredths == 0).count() as u32
+    }
+
+    /// The most metal and rare metal that a broken nest can leave.
+    pub(crate) fn most_in_a_nest(&self) -> (u32, u32) {
+        self.rules.hive.as_ref().map_or((0, 0), |rules| {
+            let (small, first) = (&rules.small_nest, &rules.first_nest);
+            (
+                small.metal.max(first.metal),
+                small.rare_metal.max(first.rare_metal),
+            )
         })
     }
 

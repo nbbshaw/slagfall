@@ -2,6 +2,8 @@ keys,?plural,en,_notes
 hive.nest,,Nest of the hive. Health {health} of {max_health}.,In the list of the map and as a message when the player touches it.
 hive.nest.first,,The First Nest. Health {health} of {max_health}.,The nest that the watcher flies to and where pods grow.
 hive.nest.broken,,A broken nest. Nothing lives in it.,
+hive.nest.leaves,,"Whoever breaks it, {metal} metal stays on the ground.",Comes after what a nest is.
+hive.nest.leaves.rare,,"Whoever breaks it, {metal} metal and {rare} rare metal stay on the ground.",The same with rare metal.
 hive.nest.eats,,In {seconds} s it eats a pile of slag.,Comes after what a nest is.
 hive.pods,,Pods of the hive. Health {health} of {max_health}.,Pods are eggs that make the hive harder to hurt once they hatch.
 hive.watcher.watching,,The hive's watcher. It watches what you do.,In the list of the map and as a message when the player touches it.
@@ -40,10 +42,11 @@ hive.share,,{tactic} {percent}%,One part of a list. How much of the harm a tacti
 hive.found,,You found a nest of the hive.,A message.
 hive.found.first,,You found the First Nest.,A message.
 hive.hit_by_slag,,Slag hit a nest.,A message and a line in the report.
-hive.broken_by_slag,,Slag broke a nest. It gives no metal.,A message and a line in the report.
-hive.broken_by_gun,,A gun broke a nest. It gives no metal.,A message and a line in the report.
-hive.broken_by_crew,,{crew} broke a nest and brought back {metal} metal.,A message and a line in the report.
-hive.broken_by_crew.rare,,{crew} broke a nest and brought back {metal} metal and {rare} rare metal.,The same when it gave rare metal.
+hive.broken_by_slag,,Slag broke a nest.,A message and a line in the report.
+hive.broken_by_gun,,A gun broke a nest.,A message and a line in the report.
+hive.broken_by_crew,,{crew} broke a nest.,A message and a line in the report.
+hive.left,,Its {metal} metal lies there for a crew to fetch.,"Follows a text such as: A gun broke a nest."
+hive.left.rare,,Its {metal} metal and {rare} rare metal lie there for a crew to fetch.,The same with rare metal.
 hive.ate,,"A nest ate a pile of slag, metal and all.",A message.
 hive.crew_down,,{crew} is down. The hive hurt it too badly.,A message and a line in the report.
 hive.watcher_leaves,,The watcher flies home with what it saw. A crew in its way stops it.,A message in the first warning with a watcher. Only what happens: whether to do it is for the player to decide.

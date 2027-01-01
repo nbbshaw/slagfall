@@ -17,11 +17,17 @@ func test_nests_say_what_they_are() -> void:
 	sim.state.hive.nests[0].health = 270
 	_show(sim)
 	_check(_feature()._nests[1].label.text == "270/450", "a hurt one shows what it has left")
-	_check(_words("nest", 1) == "Nest of the hive. Health 270 of 450.", "the list says so too: " + _words("nest", 1))
+	_check(_words("nest", 1) == "Nest of the hive. Health 270 of 450. Whoever breaks it, 40 metal stays on the ground.", "the list says so too: " + _words("nest", 1))
 	sim.state.hive.nests[0].health = 0
 	_show(sim)
 	_check(_feature()._nests[1].look == "nest_broken", "a broken one looks broken")
 	_check("broken" in _words("nest", 1), "and is called that")
+	_check("80 metal and 10 rare metal stay" in _words("nest", 2), "the First Nest leaves both: " + _words("nest", 2))
+	var pile: Dictionary = sim.state.piles[0].duplicate()
+	pile.merge({"id": 90, "x": 5000, "y": 8000, "size": 0, "metal": 40, "rare_metal": 0}, true)
+	sim.state.piles.append(pile)
+	_show(sim)
+	_check(_words("nest", 1).is_empty(), "a tap there is for its metal while that lies in it")
 
 
 func test_a_nest_heals() -> void:
@@ -232,8 +238,8 @@ func test_events_are_told() -> void:
 		"called slag 30%": {"type": "hive_learned", "shares": [{"tactic": "breaking", "percent": 70}, {"tactic": "lures", "percent": 30}]},
 		"forget crews": {"type": "hive_forgot", "tactic": "breaking", "answer": "none"},
 		"Thick shells hatched. Harm to nests now: crews 67%": {"type": "hive_hatched", "tactic": "breaking", "answer": "partly"},
-		"A gun broke": {"type": "nest_broken", "nest": 1, "crew": null, "zone": null, "building": 4, "metal": 0, "rare_metal": 0},
-		"Slag broke": {"type": "nest_broken", "nest": 1, "crew": null, "zone": 2, "building": null, "metal": 0, "rare_metal": 0},
+		"A gun broke a nest. Its 40 metal lies there": {"type": "nest_broken", "nest": 1, "crew": null, "zone": null, "building": 4, "pile": 9, "metal": 40, "rare_metal": 0},
+		"Slag broke a nest.": {"type": "nest_broken", "nest": 1, "crew": null, "zone": 2, "building": null, "pile": null, "metal": 0, "rare_metal": 0},
 		"Burrowers hatched. Harm to nests now": {"type": "hive_hatched", "tactic": "guns", "answer": "partly"},
 		"ate a pile": {"type": "nest_ate", "nest": null, "pile": 3},
 	}
@@ -272,7 +278,7 @@ func test_messages_fit_on_phones() -> void:
 				{"type": "hive_learned", "shares": [{"tactic": "breaking", "percent": 70}, {"tactic": "lures", "percent": 30}]},
 				{"type": "hive_growing", "tactic": "lures", "answer": "partly", "hatches_after_fall": 3},
 				{"type": "hive_hatched", "tactic": "guns", "answer": "partly"},
-				{"type": "nest_broken", "nest": 1, "crew": 1, "zone": null, "building": null, "metal": 80, "rare_metal": 10},
+				{"type": "nest_broken", "nest": 1, "crew": 1, "zone": null, "building": null, "pile": 9, "metal": 80, "rare_metal": 10},
 				{"type": "nest_ate", "nest": null, "pile": 3},
 				{"type": "crew_ordered", "crew": 1, "task": "move", "x": 6100, "y": 6100},
 				{"type": "hive_hurt_crew", "crew": 1, "health": 0},
@@ -316,7 +322,8 @@ func _hive_run() -> FakeSim:
 
 
 func _nest(id: int, x: int, y: int, first: bool, health: int) -> Dictionary:
-	return {"id": id, "x": x, "y": y, "first": first, "health": health, "max_health": health, "eats_pile": null, "eats_at_step": null}
+	return {"id": id, "x": x, "y": y, "first": first, "health": health, "max_health": health, "eats_pile": null, "eats_at_step": null,
+			"metal": 80 if first else 40, "rare_metal": 10 if first else 0}
 
 
 func _watcher(state: String, flight: Variant) -> Dictionary:
