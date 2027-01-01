@@ -111,7 +111,7 @@ func _show_panel() -> void:
 	if _snapshot.is_empty() or not is_placing():
 		_panel.hide()
 	else:
-		_panel.show_place(_about(), not spot.is_empty())
+		_panel.show_place(_about(), not spot.is_empty(), _snapshot.shield_metal_cost, _snapshot.shield_rare_metal_cost)
 
 
 ## The lack of power comes first, because large text can push the end out of view.

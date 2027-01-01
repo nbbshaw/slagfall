@@ -46,6 +46,7 @@ func test_a_place_is_looked_at_before_it_is_paid_for() -> void:
 	_sim.advanced.emit(sim.steps)
 	var placer: NewShieldFeature = orders.shield_placer
 	orders.toggle_new_shield()
+	_check(_text("BuildShieldHere") == "Build here\n%d + %d rare" % [sim.state.shield_metal_cost, sim.state.shield_rare_metal_cost], "the button has the price: " + _text("BuildShieldHere"))
 	_check("Inside the ring" in _words() and (_control("BuildShieldHere") as Button).disabled, "it says what to do first: " + _words())
 	await _tap(_on_screen(12000, 12000))
 	_check("outpost is not under this shield" in _words() and "covers 1 building" in _words(), "a place says what it covers: " + _words())
@@ -66,7 +67,9 @@ func test_a_place_is_looked_at_before_it_is_paid_for() -> void:
 
 
 func test_the_place_for_a_shield_fits_every_phone() -> void:
-	_run(8192)
+	var sim := _run(8192)
+	sim.state.merge({"shield_metal_cost": 210, "shield_rare_metal_cost": 90}, true)
+	_sim.advanced.emit(sim.steps)
 	for factor: float in [1.0, 2.0]:
 		TextSize.apply(tree, factor)
 		for size: Vector2i in [Vector2i(360, 640), Vector2i(640, 360)]:
@@ -80,6 +83,9 @@ func test_the_place_for_a_shield_fits_every_phone() -> void:
 			var scroll := _control("OrderScroll") as ScrollContainer
 			var needed := _control("OrderBar").get_combined_minimum_size().y
 			_check(factor > 1.0 or scroll.size.y >= needed, "nothing scrolls at %s: %d of %d" % [size, scroll.size.y, needed])
+			var words := _control("NewShieldPanel").find_child("WordsPanel", true, false) as Control
+			_check(size.x < size.y and factor > 1.0 or is_equal_approx(words.global_position.y, _control("BuildShieldHere").global_position.y),
+					"the button is beside the words at %s, %s" % [size, factor])
 			for part: String in ["BuildShieldHere", "Cancel"]:
 				scroll.ensure_control_visible(_control(part))
 				await tree.process_frame
