@@ -69,7 +69,10 @@ func _ask(at: Vector2i) -> Dictionary:
 	if _snapshot.is_empty():
 		return {}
 	# Parts may have made some of them larger.
-	var radius: int = _snapshot.shields.map(func(shield: Dictionary) -> int: return shield.radius).min()
+	var radii: Array = _snapshot.shields.map(func(shield: Dictionary) -> int: return shield.radius)
+	if radii.is_empty():
+		radii = [int(JSON.parse_string(FileAccess.get_file_as_string("res://data/shields.json")).radius)]
+	var radius: int = radii.min()
 	var covers := func(thing: Dictionary) -> bool: return Vector2(at).distance_to(Vector2(thing.x, thing.y)) <= radius
 	return {"id": 0, "x": at.x, "y": at.y, "radius": radius, "covers_pad": covers.call(_snapshot.pad),
 			"buildings": _snapshot.get("buildings", {}).get("placed", []).filter(covers).size()}

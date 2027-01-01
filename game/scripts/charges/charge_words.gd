@@ -1,0 +1,99 @@
+class_name ChargeWords
+extends RefCounted
+## How many charges the goods in store give, and where a crew best goes for one. The simulation
+## hands them out: this only reads what it shows.
+
+
+## What the outpost keeps, for the stores at the top, or nothing without goods.
+static func stores(snapshot: Dictionary) -> String:
+	var lines: Array[String] = []
+	for stock: Dictionary in snapshot.get("chains", {}).get("pad", []):
+		var words := {"goods": _capital(ChainWords.goods(stock.goods)), "count": stock.count, "holds": stock.holds}
+		if stock.goods == snapshot.get("charges", {}).get("goods"):
+			var charges := _in_stock(stock.count, snapshot)
+			var line := TranslationServer.translate_plural("charges.stores", "charges.stores.many", charges).format(
+					words.merged({"charges": charges}))
+			# Crews that help themselves leave this. One that the player sends may take it.
+			var kept: int = snapshot.charges.get("kept_for_guns", 0)
+			lines.append(line if kept == 0 else _tr("charges.stores.kept").format({"stores": line, "kept": kept}))
+		else:
+			lines.append(_tr("chains.stores").format(words))
+	return "\n".join(lines)
+
+
+## The goods for charges that lie at the outpost for `null`, or at a workshop that makes them.
+static func held(building: Variant, snapshot: Dictionary) -> int:
+	var stocks: Array = snapshot.chains.pad
+	if building != null:
+		for work: Dictionary in snapshot.chains.works:
+			if work.building == building:
+				stocks = work.stocks
+	for stock: Dictionary in stocks:
+		if stock.goods == snapshot.charges.goods:
+			return stock.count
+	return 0
+
+
+## Where a crew best goes for a charge: the closest place that has enough for it and for the
+## crews that wait there already. If none has, the outpost if goods for it can still come there, or
+## else a workshop. `found` is false if nothing makes them.
+static func place(crew: Dictionary, snapshot: Dictionary) -> Dictionary:
+	var best := {"building": null, "has_enough": false, "found": false}
+	var least := INF
+	var makers := _makers(snapshot)
+	for building: Variant in [null] + makers:
+		var at: Dictionary = snapshot.pad if building == null else _building(building, snapshot)
+		var needed: int = snapshot.charges.goods_each * (_waiting_at(at, crew, snapshot) + 1)
+		var distance := Vector2(at.x - crew.x, at.y - crew.y).length()
+		if held(building, snapshot) >= needed and distance < least:
+			least = distance
+			best = {"building": building, "has_enough": true, "found": true}
+	# One that is not finished yet will make some, and a broken one will not.
+	var coming := _makers(snapshot, false)
+	if best.found or coming.is_empty():
+		return best
+	best.found = true
+	var reaches_pad: bool = snapshot.chains.belts.any(func(belt: Dictionary) -> bool: return (
+			belt.to == null and belt.goods == snapshot.charges.goods))
+	if not reaches_pad:
+		best.building = coming[0]
+	return best
+
+
+## What the outpost's goods give.
+static func in_store(snapshot: Dictionary) -> int:
+	return _in_stock(held(null, snapshot), snapshot)
+
+
+static func _in_stock(count: int, snapshot: Dictionary) -> int:
+	return count / int(snapshot.charges.goods_each)
+
+
+## The workshops that make the goods: those that hand them out now, or all that are not broken.
+static func _makers(snapshot: Dictionary, now := true) -> Array:
+	return snapshot.chains.works.filter(func(work: Dictionary) -> bool: return (
+			work.makes == snapshot.charges.goods and _building(work.building, snapshot).get("health", 0) > 0
+			and not (now and work.state == "out_of_use"))
+			).map(func(work: Dictionary) -> int: return work.building)
+
+
+## Other crews that were sent there for a charge and have none yet.
+static func _waiting_at(at: Dictionary, crew: Dictionary, snapshot: Dictionary) -> int:
+	return snapshot.crews.filter(func(other: Dictionary) -> bool: return (
+			other.id != crew.id and other.health > 0 and other.task == "fetch_charge"
+			and Vector2(other.target_x - at.x, other.target_y - at.y).length() <= Orders.SAME_PLACE)).size()
+
+
+static func _building(id: int, snapshot: Dictionary) -> Dictionary:
+	for one: Dictionary in snapshot.get("buildings", {}).get("placed", []):
+		if one.id == id:
+			return one
+	return {}
+
+
+static func _capital(words: String) -> String:
+	return words.left(1).to_upper() + words.substr(1)
+
+
+static func _tr(key: String) -> String:
+	return TranslationServer.translate(key)

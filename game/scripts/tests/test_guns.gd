@@ -25,6 +25,10 @@ class GunSim:
 	func move_spot(_building: int, x: int, y: int) -> Dictionary:
 		return building_spot("ground_gun", x, y)
 
+	func use_powder() -> void:
+		var kind: Dictionary = state.buildings.kinds[0]
+		state.buildings = state.buildings.merged({"kinds": [kind.merged({"powder": {"goods": "powder", "goods_each": 5, "damage_per_second": 20}})]}, true)
+
 	func add(what := {}) -> void:
 		state.buildings = state.buildings.merged({"placed": [{"id": 9, "kind": "ground_gun", "x": FREE.x, "y": FREE.y,
 				"tile_x": FREE.x / 256, "tile_y": FREE.y / 256, "width": 2, "depth": 2, "health": 40, "max_health": 40,
@@ -179,6 +183,55 @@ func test_enemies_break_one() -> void:
 	_check("Machines broke: Ground gun" in _text("Notice"), "the player hears of it: " + _text("Notice"))
 
 
+func test_loading_with_powder() -> void:
+	var sim := _new_gun_run()
+	sim.add({"setup_steps_left": 0})
+	_show(sim)
+	await _tap(_at(FREE))
+	await _frames()
+	_check(_shown("MoveGun") and not _shown("LoadGun"), "no switch without powder")
+	sim.use_powder()
+	sim.add({"setup_steps_left": 0, "powder": {"on": true, "loaded": false}})
+	_show(sim)
+	_check(_text("LoadGun") == "Powder:\non" and (_control("LoadGun") as Button).button_pressed, "a switch that is on: " + _text("LoadGun"))
+	_check("Loads 5 powder a wave: 2× damage" in _text("PlacingWords"), "with what it does: " + _text("PlacingWords"))
+	await _tap(_centre("LoadGun"))
+	_check(sim.command.get("type") == "set_gun_powder" and sim.command.building == 9 and not sim.command.on, "a press turns it off: %s" % sim.command)
+	sim.add({"setup_steps_left": 0, "powder": {"on": false, "loaded": false}})
+	_show(sim)
+	_check("off" in _text("LoadGun") and not (_control("LoadGun") as Button).button_pressed, "and it says so: " + _text("LoadGun"))
+	_check("Loads" not in _text("PlacingWords"), "so do the words: " + _text("PlacingWords"))
+	await _press_key(KEY_SLASH)
+	_check(sim.command.on, "and a key turns it on again: %s" % sim.command)
+	sim.add({"powder": {"on": true, "loaded": false}})
+	_show(sim)
+	_check(_shown("SetUpGun") and not _shown("LoadGun") and "Loads" not in _text("PlacingWords"), "one that is not set up cannot load")
+	_feature().show_event({"type": "gun_powder_set", "step": 1, "building": 9, "on": false})
+	_check(_text("Notice") == "Powder: off", "the key answers without the switch too: " + _text("Notice"))
+	orders.clear()
+	await _press_key(KEY_SLASH)
+	_check("Choose a gun first" in _text("Notice"), "and asks for a gun: " + _text("Notice"))
+
+
+func test_too_little_powder() -> void:
+	var sim := _new_gun_run()
+	sim.add({"setup_steps_left": 0})
+	_show(sim)
+	var feature := _feature()
+	var missed := {"type": "gun_not_loaded", "step": 50, "building": 9, "x": FREE.x, "y": FREE.y}
+	feature.show_event({"type": "wave_started", "step": 50, "timing": "in_calm", "count": 3})
+	feature.show_event(missed)
+	_check("to load a gun" in _text("Notice"), "one gun: " + _text("Notice"))
+	feature.show_event(missed)
+	_check("to load 2 guns" in _text("Notice"), "two guns: " + _text("Notice"))
+	hud.notice.hide()
+	feature.show_event({"type": "phase_started", "step": 90, "phase": "warning"})
+	_check(feature.report(false).is_empty(), "the next fall starts afresh: " + feature.report(false))
+	feature.show_event({"type": "wave_started", "step": 90, "timing": "in_fall", "count": 3})
+	feature.show_event(missed.merged({"step": 90}, true))
+	_check(not hud.notice.visible and "to load a gun" in feature.report(false), "as the warning begins, only the report says it: " + feature.report(false))
+
+
 func test_every_word_is_there() -> void:
 	for key: String in ["screen.refused.already_set_up", "screen.refused.cannot_move", "screen.crew.task.set_up_building",
 			"screen.crew.task.move_building", "screen.crew.finished.set_up", "screen.crew.finished.building_moved",
@@ -199,21 +252,28 @@ func test_fits_every_phone() -> void:
 			area.clear_part = func() -> Rect2i: return Rect2i(strip, size - strip)
 			tree.root.size = size
 			area._fit_screen()
-			for what: String in ["new", "damaged", "loaded", "move"]:
+			for what: String in ["new", "damaged", "move", "powder", "powder, loaded", "powder, damaged"]:
 				orders.clear()
-				sim.add({"health": 20, "setup_steps_left": 0} if what == "damaged" else
-						{"setup_steps_left": 0, "target": 4, "powder": {"on": true, "loaded": true}} if what == "loaded" else {})
+				var state := {"health": 20, "setup_steps_left": 0} if "damaged" in what else {"setup_steps_left": 0} if "powder" in what else {}
+				if "powder" in what:
+					sim.use_powder()
+					state.powder = {"on": true, "loaded": "loaded" in what}
+				if "loaded" in what:
+					state.target = 4
+				sim.add(state)
 				_show(sim)
 				orders.pick(_feature().things(sim.snapshot())[0].merged({"feature": _feature()}))
 				var parts: Array[String] = ["SetUpGun", "MoveGun", "RemoveBuilding", "Cancel"]
-				if what == "damaged":
+				if "damaged" in what:
 					parts[0] = "RepairBuilding"
-				elif what == "loaded":
-					parts.erase("SetUpGun")
+				elif "powder" in what:
+					parts.remove_at(0)
 				elif what == "move":
 					_feature()._press_move()
 					orders.pick({"kind": "place", "id": 0, "x": OTHER.x, "y": OTHER.y})
 					parts = ["BuildHere", "Cancel"]
+				if "powder" in what:
+					parts.append("LoadGun")
 				await _frames(14)
 				await _check_fit(parts, factor == 1.0, "%s at %s, %d%% text" % [what, size, factor * 100])
 	TextSize.apply(tree, 1.0)

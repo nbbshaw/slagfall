@@ -105,6 +105,17 @@ func test_the_place_for_a_shield_fits_every_phone() -> void:
 	tree.root.size = Vector2i(1280, 720)
 
 
+## The rules allow a run that starts without any.
+func test_the_first_shield() -> void:
+	var sim := _run(8192)
+	sim.state.shields = []
+	_sim.advanced.emit(sim.steps)
+	orders.toggle_new_shield()
+	orders.pick({"kind": "place", "id": 0, "x": 8192, "y": 7600})
+	_check("It would cover the outpost" in _words(), "its reach is known too: " + _words())
+	orders.clear()
+
+
 ## However slowly the mouse gets to a place, one click pays only if it rested there.
 func test_a_mouse_on_its_way_has_seen_nothing() -> void:
 	var sim := _run(8192)

@@ -47,5 +47,18 @@ static func times(kind: Dictionary) -> String:
 	return str(snappedf(float(kind.powder.damage_per_second) / kind.damage_per_second, 0.1)).trim_suffix(".0")
 
 
+## What a gun will do with powder when the next wave sets off. Nothing is said of one that needs a crew
+## first, to keep that short.
+static func loading(gun: Dictionary, kind: Dictionary) -> String:
+	if not gun.has("powder") or gun.powder.loaded or not gun.powder.on or gun.health < gun.max_health or gun.setup_steps_left > 0:
+		return ""
+	return " " + _tr("guns.loads").format({"count": kind.powder.goods_each, "goods": ChainWords.goods(kind.powder.goods), "times": times(kind)})
+
+
+## On the switch for powder, in two lines.
+static func switch(goods: String, on: bool) -> String:
+	return _tr("guns.load").format({"goods": goods.left(1).to_upper() + goods.substr(1), "state": _tr("guns.load.on" if on else "guns.load.off")})
+
+
 static func _tr(key: String) -> String:
 	return TranslationServer.translate(key)

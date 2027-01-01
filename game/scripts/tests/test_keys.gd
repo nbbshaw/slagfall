@@ -204,7 +204,7 @@ func test_key_panel() -> void:
 		_check((panel.find_child(action + "_1", true, false) != null) == KeyBindings.is_used(action),
 				"%s is listed only if it does something" % action)
 	for action in KeyBindings.FEATURES:
-		_check(action in KeyBindings.actions() and FileAccess.file_exists("res://data/%s.json" % KeyBindings.FEATURES[action]),
+		_check(action in KeyBindings.actions() and FileAccess.file_exists("res://data/%s.json" % KeyBindings.FEATURES[action].get_slice("/", 0)),
 				"%s belongs to a feature that exists" % action)
 
 	var shelter: Button = panel.find_child("shelter_1", true, false)

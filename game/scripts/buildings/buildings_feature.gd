@@ -31,6 +31,9 @@ var _moving := 0
 var _broken := {}
 var _damaged := {}
 var _saved := {}
+## How many guns found too little powder for the wave, and the step that the last phase began on.
+var _not_loaded := 0
+var _phase_step := -1
 
 
 func _ready() -> void:
@@ -40,6 +43,7 @@ func _ready() -> void:
 	_panel.set_up_pressed.connect(_ask_for_crew.bind("set_up_building"))
 	_panel.move_pressed.connect(_press_move)
 	_panel.remove_pressed.connect(_press_remove)
+	_panel.powder_toggled.connect(_let_load)
 
 
 func is_on(snapshot: Dictionary) -> bool:
@@ -176,6 +180,7 @@ func words_at(kind: String, at: Vector2i) -> String:
 func show_event(event: Dictionary) -> void:
 	match event.type:
 		"phase_started":
+			_phase_step = event.step
 			if event.phase == "warning":
 				_forget_fall()
 		"building_placed":
@@ -184,6 +189,16 @@ func show_event(event: Dictionary) -> void:
 		"enemy_hit_building":
 			if event.health == 0:
 				notice_wanted.emit(tr("guns.broken_by_enemy").format({"name": _name_of(event.building)}))
+		"wave_started":
+			_not_loaded = 0
+		"gun_powder_set":
+			if not _panel.shows_switch():
+				notice_wanted.emit(GunWords.switch(_powder_of(_find(event.building)), event.on).replace("\n", " "))
+		"gun_not_loaded":
+			_not_loaded += 1
+			# As the warning begins, the message about slag matters more. The report tells of the guns.
+			if event.step != _phase_step:
+				notice_wanted.emit(_about_not_loaded())
 		"building_damaged":
 			(_broken if event.health == 0 else _damaged)[event.building] = _name_of(event.building)
 		"building_saved":
@@ -210,6 +225,8 @@ func report(whole_run: bool) -> String:
 		lines.append(tr("buildings.report.damaged").format({"names": _list(_damaged)}))
 	if not _saved.is_empty():
 		lines.append(tr("buildings.report.saved").format({"names": _list(_saved)}))
+	if _not_loaded > 0:
+		lines.append(_about_not_loaded())
 	return "\n".join(lines)
 
 
@@ -237,6 +254,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"move_gun"):
 		if GunWords.is_gun(_find(_chosen)):
 			_press_move()
+		else:
+			notice_wanted.emit(tr("guns.choose_first"))
+	elif event.is_action_pressed(&"load_gun") and _kinds().any(func(kind: Dictionary) -> bool: return kind.has("powder")):
+		var gun := _find(_chosen)
+		if gun.has("powder"):
+			_let_load(not gun.powder.on)
 		else:
 			notice_wanted.emit(tr("guns.choose_first"))
 
@@ -311,6 +334,10 @@ func _press_move() -> void:
 	_say_if_covered(tr("guns.choose_place"))
 
 
+func _let_load(on: bool) -> void:
+	order_given.emit({"type": "set_gun_powder", "building": _chosen, "on": on})
+
+
 func _press_remove() -> void:
 	# The question is asked on the panel.
 	orders.look_closer(false)
@@ -373,7 +400,8 @@ func _show_panel() -> void:
 				else BuildingWords.about(_kind, spot, moves), not spot.is_empty() and spot.refused == null, moves)
 	elif not building.is_empty() and _waiting.is_empty() and not orders.looks_closer:
 		var words := _state(building, _snapshot) + UpgradeWords.fitted(_snapshot, "building", _chosen).replace("\n", " ")
-		_panel.show_building(building, words, _asks, ChainWords.refund(_chosen, _snapshot))
+		words += GunWords.loading(building, _kind_of(building.kind))
+		_panel.show_building(building, words, _asks, ChainWords.refund(_chosen, _snapshot), _powder_of(building))
 	else:
 		_panel.hide()
 
@@ -409,6 +437,11 @@ func _kind_of(called: String) -> Dictionary:
 	return {}
 
 
+## The name of what a building can load with, or nothing.
+func _powder_of(building: Dictionary) -> String:
+	return ChainWords.goods(_kind_of(building.kind).powder.goods) if building.has("powder") else ""
+
+
 func _new_shape(place: Dictionary, kind: String, planned := false) -> BuildingShape:
 	var far: int = _kind_of(kind).get("reach", 0)
 	return BuildingShape.new(place, planned) if far == 0 else GunShape.new(place, far, planned)
@@ -441,6 +474,11 @@ func _forget_fall() -> void:
 	_broken.clear()
 	_damaged.clear()
 	_saved.clear()
+	_not_loaded = 0
+
+
+func _about_not_loaded() -> String:
+	return tr_n("guns.not_loaded", "guns.not_loaded.many", _not_loaded).format({"count": _not_loaded})
 
 
 func _list(names: Dictionary) -> String:

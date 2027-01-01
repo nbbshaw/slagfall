@@ -11,6 +11,12 @@ guns.set_up,,Set up,Button. A crew makes the chosen gun ready to shoot.
 guns.move,,Move,Button. Starts to choose a new place for the chosen gun.
 guns.move_here,,Move here,Button. Moves a gun to the place that was chosen.
 guns.broken_by_enemy,,Machines broke: {name}.,Shown when machines break a building. {name} is what it is called.
+guns.load,,{goods}:\n{state},"Button in two lines, as narrow as can be. Whether the chosen gun loads with powder as a wave sets off. {goods} is powder, with a capital letter. {state} is the next line or the one after it."
+guns.load.on,,on,At the end of a button.
+guns.load.off,,off,At the end of a button.
+guns.loads,,Loads {count} {goods} a wave: {times}× damage.,Follows the sentence with the gun's state. Keep it short. {goods} is powder. {times} is a number such as 2 or 1.5.
+guns.not_loaded,guns.not_loaded.many,Too little powder at the outpost to load a gun. It shoots as usual.,Shown when a wave sets off and in the report.
+,,Too little powder at the outpost to load {count} guns. They shoot as usual.,
 guns.state.not_set_up,,A crew has to set it up: about {seconds} seconds.,Follows the sentence with the gun's name and health.
 guns.state.carried,,{crew} is taking it to this place.,Follows the sentence with the gun's name and health. {crew} is the name of a crew.
 guns.state.ready,,Ready to shoot.,Follows the sentence with the gun's name and health.
