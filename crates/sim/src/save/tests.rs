@@ -1710,6 +1710,8 @@ fn a_save_with_impossible_guns_is_refused() {
         loads(&save)
     };
     let setup = replay.rules.guns.as_ref().unwrap().guns[0].setup_seconds;
+    let new_x = packing.pointer("/crews/state/2/task/PackGun/to/x");
+    let new_x = new_x.unwrap().as_i64().unwrap();
     assert!(with(&packing, "/guns/state/guns/0/set_up", 0.into()));
     assert!(with(&packing, "/guns/state/guns/0/set_up", setup.into()));
     for (what, save, path, value) in [
@@ -1736,6 +1738,12 @@ fn a_save_with_impossible_guns_is_refused() {
             &packing,
             "/crews/state/2/task/PackGun/to/x",
             (-1).into(),
+        ),
+        (
+            "not the middle of its new place",
+            &packing,
+            "/crews/state/2/task/PackGun/to/x",
+            (new_x + 1).into(),
         ),
         (
             "another gun",
