@@ -95,6 +95,7 @@ func _ready() -> void:
 	_repair_shield.pressed.connect(repair_shield_pressed.emit)
 	_build_shield.pressed.connect(build_shield_pressed.emit)
 	_cancel.pressed.connect(cancel)
+	_actions.child_entered_tree.connect(func(child: Node) -> void: LineIcons.fit(child as Button))
 	add_button(menu.opener)
 	add_panel(menu)
 	menu.opened.connect(_on_menu_opened)
@@ -170,6 +171,8 @@ func fit_text() -> void:
 	_show_orders()
 	_show_crews(_crews_shown)
 	(crews as WrapRow).fit()
+	for button: Button in _actions.get_children():
+		LineIcons.fit(button)
 	for button in _words:
 		button.text = tr(_words[button]).replace("\n", " ") if _flat else _words[button]
 

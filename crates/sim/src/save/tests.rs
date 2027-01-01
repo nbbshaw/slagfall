@@ -5,6 +5,7 @@ use super::{FORMAT, Land, LoadError};
 use crate::blueprints::{Blueprint, BlueprintBelt, BlueprintBuilding, BlueprintOrder};
 use crate::buildings::Tiles;
 use crate::crews::Task;
+use crate::falls::Area;
 use crate::paths::centre_of;
 use crate::point::Point;
 use crate::random::Random;
@@ -1052,7 +1053,7 @@ fn warned_of_a_gale(seed: u64) -> Sim {
     rules.beacon = rules_of("beacon.json").beacon;
     rules.scouting = rules_of("scouting.json").scouting;
     let mut sim = Sim::new(seed, rules, Region::flat()).unwrap();
-    let blows = |sim: &Sim| sim.furthest_downwind(sim.pad.at, 0).is_some();
+    let blows = |sim: &Sim| sim.furthest_downwind(&Area::spot(sim.pad.at)).is_some();
     while !blows(&sim) || sim.clock.phase != Phase::Warning {
         sim.advance();
         assert!(sim.clock.outcome.is_none());
@@ -1072,11 +1073,10 @@ fn nothing_tells_how_far_a_gale_carries_slag() {
         let step = sim.step();
         let order = Order::Beacon(BeaconOrder::PlaceBeacon { x, y });
         sim.command(&Command { step, order });
-        let radius = sim.rules.falls.zone_radius;
         let carried = |far: bool| {
             let mut save = body(&sim);
             for (index, zone) in sim.zones.iter().enumerate() {
-                let end = sim.furthest_downwind(zone.centre, radius).unwrap();
+                let end = sim.furthest_downwind(&sim.known_area(zone)).unwrap();
                 let to = if far { end } else { zone.centre };
                 let lands_at = &mut save["falls"]["state"][index]["lands_at"];
                 *lands_at = serde_json::json!({"x": to.x, "y": to.y});

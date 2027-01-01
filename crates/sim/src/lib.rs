@@ -69,7 +69,7 @@ pub use chains::{
 pub use charges::{ChargeEvent, ChargeOrder, ChargeRules, ChargesView};
 pub use clock::{CalmPercent, PhaseRules};
 pub use crews::{CrewRules, CrewStart};
-pub use falls::{FallKind, FallNews, FallRules, ShapeEvent, ShapeRules};
+pub use falls::{FallKind, FallNews, FallRules, RoughEvent, RoughRules, ShapeEvent, ShapeRules};
 pub use fetching::{FetchingEvent, FetchingOrder, FetchingRules};
 pub use guns::{
     GunEvent, GunKind, GunKindView, GunOrder, GunRules, GunView, PowderKindView, PowderRules,

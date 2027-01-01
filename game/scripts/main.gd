@@ -28,6 +28,10 @@ var _menu_music: ThemeMusic
 ## Before any screen measures its words.
 func _init() -> void:
 	ThemeDB.fallback_font.fallbacks = [load(SYMBOLS)]
+	# The engine's own font has the letters that ours lacks, such as Cyrillic ones.
+	var theme := ThemeDB.get_project_theme()
+	for font: Font in [theme.default_font, theme.get_font(&"font", &"TitleLabel")]:
+		font.fallbacks = [load(SYMBOLS), ThemeDB.fallback_font]
 
 
 func _ready() -> void:

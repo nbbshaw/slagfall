@@ -2,13 +2,6 @@
 
 [ext_resource type="Script" path="res://scripts/beacon/beacon_panel.gd" id="beacon_panel"]
 
-[sub_resource type="StyleBoxFlat" id="low_panel"]
-content_margin_left = 12.0
-content_margin_top = 6.0
-content_margin_right = 12.0
-content_margin_bottom = 6.0
-bg_color = Color(0.09, 0.09, 0.1, 0.85)
-
 [node name="BeaconPanel" type="HFlowContainer"]
 visible = false
 mouse_filter = 2
@@ -18,7 +11,7 @@ script = ExtResource("beacon_panel")
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
-theme_override_styles/panel = SubResource("low_panel")
+theme_type_variation = &"LowPanel"
 
 [node name="PlacingWords" type="Label" parent="WordsPanel"]
 unique_name_in_owner = true

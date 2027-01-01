@@ -395,6 +395,20 @@ fn from_file<T: DeserializeOwned>(name: &str, read: &impl Fn(&str) -> String) ->
     }
 }
 
+/// For part of a file that has a switch of its own, like a whole file.
+pub(crate) fn if_on<'de, D: Deserializer<'de>, T: DeserializeOwned>(
+    from: D,
+) -> Result<Option<T>, D::Error> {
+    let mut content = Value::deserialize(from)?;
+    let on = content.as_object_mut().and_then(|all| all.remove("on"));
+    let rules = match on {
+        None | Some(Value::Bool(true)) => serde_json::from_value(content),
+        Some(Value::Bool(false)) => Ok(None),
+        Some(_) => return Err(D::Error::custom("on must be true or false")),
+    };
+    rules.map_err(D::Error::custom)
+}
+
 /// Any JSON in which no name is given twice. `Value` alone would quietly keep the last one.
 struct Strict(Value);
 

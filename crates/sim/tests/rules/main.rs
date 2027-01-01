@@ -29,6 +29,7 @@ mod people;
 mod power;
 mod questions;
 mod roads;
+mod rough;
 mod salvage;
 mod scouting;
 mod settled;

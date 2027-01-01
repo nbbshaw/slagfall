@@ -137,7 +137,7 @@ func _rect_on_screen(camera: Camera3D) -> Rect2:
 func font_size_on_map() -> Vector2:
 	if _measured != text:
 		_measured = text
-		var drawn_with := font if font != null else ThemeDB.fallback_font
+		var drawn_with := font if font != null else ThemeDB.get_project_theme().default_font
 		_size = drawn_with.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
 	return _size
 
