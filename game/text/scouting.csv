@@ -15,3 +15,4 @@ scouting.report.unseen,scouting.report.unseen.many,{count} piece of slag came do
 ,,{count} pieces of slag came down out of sight.,
 scouting.report.seen,,You saw {percent}% of the region.,A line in the report at the end of a run.
 screen.refused.not_seen,,Nobody has seen that ground yet. Send a crew there first.,Why an order was refused.
+screen.crew.finished.slag_ahead,,{crew} stopped: slag is coming down ahead.,A landing zone came into view on the way. The same order again sends the crew on.

@@ -69,7 +69,9 @@ func is_chosen() -> bool:
 
 
 func font_size_on_map() -> Vector2:
-	return SIZE if note.is_empty() else SIZE + Vector2(NOTE_WIDTH + SIGN_WIDTH * maxi(note.length() - 4, 0), 0.0)
+	# A number from 10 on is one sign longer.
+	var wide := SIZE + Vector2(SIGN_WIDTH * (str(_id).length() - 1), 0.0)
+	return wide if note.is_empty() else wide + Vector2(NOTE_WIDTH + SIGN_WIDTH * maxi(note.length() - 4, 0), 0.0)
 
 
 func fit_text() -> void:

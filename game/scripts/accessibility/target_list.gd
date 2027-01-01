@@ -27,7 +27,9 @@ var _rows: Dictionary[String, Button] = {}
 var _snapshot := {}
 var _phase := ""
 var _steps_per_second := 1
+## The chosen crew that was chosen first, or 0, and all of them.
 var _crew := 0
+var _crews: Array[int] = []
 var _shield := 0
 var _place := Vector2i(-1, -1)
 
@@ -97,9 +99,10 @@ func show_phase(text: String) -> void:
 	_title.text = text if covers_screen() and not text.is_empty() else tr("accessibility.list.title")
 
 
-## Marks what is chosen. 0 means none.
-func show_choice(crew: int, shield: int) -> void:
-	_crew = crew
+## Marks what is chosen. 0 means no shield.
+func show_choice(crews: Array[int], shield: int) -> void:
+	_crew = 0 if crews.is_empty() else crews[0]
+	_crews = crews
 	_shield = shield
 	if visible:
 		_mark_choice()
@@ -189,7 +192,8 @@ func _pick(target: Dictionary) -> void:
 
 func _mark_choice() -> void:
 	for key in _rows:
-		_rows[key].set_pressed_no_signal(key in ["crew %d" % _crew, "shield %d" % _shield])
+		_rows[key].set_pressed_no_signal(key == "shield %d" % _shield
+				or _crews.any(func(crew: int) -> bool: return key == "crew %d" % crew))
 
 
 ## Moves the place for an order on open ground, and keeps it on the map.

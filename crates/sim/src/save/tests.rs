@@ -282,6 +282,18 @@ fn scouting_that_makes_no_sense_is_refused() {
     let refused = |result| matches!(result, Err(LoadError::Damaged(_)));
     assert!(refused(edited(|_, shown| shown.push(shown[0].clone()))));
     assert!(refused(edited(|_, shown| shown.push(99.into()))));
+    let with_stops = |stops: &[(u32, Value)]| {
+        let mut save = body(&sim);
+        let state = &mut save["scouting"]["state"];
+        let stop = |(crew, zone): &(u32, Value)| serde_json::json!({"crew": crew, "zone": zone});
+        state["stops"] = stops.iter().map(stop).collect();
+        load(&with_header(&save.to_string(), BUILD))
+    };
+    let zone = body(&sim)["scouting"]["state"]["shown_zones"][0].clone();
+    assert!(with_stops(&[(1, zone.clone()), (2, zone.clone())]).is_ok());
+    assert!(refused(with_stops(&[(99, zone.clone())])));
+    assert!(refused(with_stops(&[(1, 99.into())])));
+    assert!(refused(with_stops(&[(1, zone.clone()), (1, zone)])));
     assert!(refused(edited(|rows, _| drop(rows.pop()))));
     assert!(refused(edited(|rows, _| rows.push(0.into()))));
 }
@@ -296,6 +308,8 @@ fn stages_that_make_no_sense_are_refused() {
     recording.rules.stages = Some(StageRules {
         falls_to_call: 3,
         last_fall: 5,
+        waves_to_call: 0,
+        player_calls: true,
     });
     recording.rules.pad.health = 10_000;
     let mut sim = Sim::new(1, recording.rules, Region::flat()).unwrap();
@@ -374,6 +388,8 @@ fn an_audit_that_cannot_pay_is_refused() {
     rules.stages = Some(StageRules {
         falls_to_call: 8,
         last_fall: 12,
+        waves_to_call: 0,
+        player_calls: true,
     });
     let questions = rules.questions.as_mut().unwrap();
     questions.audit.fall = 2;

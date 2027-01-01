@@ -2,7 +2,7 @@
   "seed": 5,
   "steps": 1900,
   "land": "generated",
-  "checksum": "0c6c2d3b66112c86",
+  "checksum": "813699b4440c8ae2",
   "rules": {
     "phases": {
       "calm_seconds": [
@@ -108,7 +108,8 @@
         "caves": 3
       },
       "building_sight": 2,
-      "goal_percent": 60
+      "goal_percent": 60,
+      "stops_for_slag": true
     },
     "beacon": {
       "metal_cost": 5,

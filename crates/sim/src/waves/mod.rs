@@ -231,6 +231,23 @@ impl Sim {
         self.plan(fall, self.last_stand() == Some(fall))
     }
 
+    /// Of the ordinary waves up to this fall, how many are over and how many there are. One whose
+    /// time ran out is over too, or a single enemy left behind could keep the player waiting.
+    pub(crate) fn waves_over_by(&self, last: u32) -> (u32, u32) {
+        let waves = (1..=last).filter_map(|fall| self.plan(fall, false));
+        let here = |fall| {
+            let here = self.waves.as_ref().and_then(|waves| waves.here.as_ref());
+            here.is_some_and(|wave| wave.fall == fall)
+        };
+        let is_over = |plan: &Plan| {
+            let (fall, now) = (plan.fall, self.clock.fall);
+            fall < now || plan.has_started(&self.clock) && !here(fall)
+        };
+        waves.fold((0, 0), |(over, all), plan| {
+            (over + u32::from(is_over(&plan)), all + 1)
+        })
+    }
+
     /// The wave of a fall, if that is the last stand or if it is not.
     fn plan(&self, fall: u32, last_stand: bool) -> Option<Plan<'_>> {
         let (rules, waves) = (self.rules.waves.as_ref()?, self.waves.as_ref()?);

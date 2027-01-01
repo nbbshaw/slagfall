@@ -240,6 +240,7 @@ impl Sim {
             return Err(RefusedReason::NoWayThere);
         }
         let at = self.crews[index].at;
+        self.walk_on(id);
         let Point { x, y } = target;
         self.say(EventKind::CrewOrdered {
             crew: id,
@@ -547,6 +548,15 @@ impl Sim {
     }
 
     pub(crate) fn finish(&mut self, index: usize, reason: FinishedReason) {
+        self.halt(index, reason);
+        let slag_is_near = matches!(self.clock.phase, Phase::Warning | Phase::Fall);
+        if slag_is_near {
+            self.seek_shelter(index);
+        }
+    }
+
+    /// The same, but it stays where it is.
+    pub(crate) fn halt(&mut self, index: usize, reason: FinishedReason) {
         let crew = &mut self.crews[index];
         crew.stop(self.clock.step);
         let event = EventKind::CrewFinished {
@@ -558,10 +568,6 @@ impl Sim {
         self.say(event);
         // It may have been stopped on its way, just as it came to the pad.
         self.unload(index, Task::Idle);
-        let slag_is_near = matches!(self.clock.phase, Phase::Warning | Phase::Fall);
-        if slag_is_near {
-            self.seek_shelter(index);
-        }
     }
 
     /// As a warning begins, crews that wait outside for an order go to the shelter. The player

@@ -64,6 +64,8 @@ screen.play_log.copied,,Copied the play log. Paste it wherever you want to share
 screen.play_log.folder,,The play log is in {folder},
 screen.order.shelter,,Shelter,Button. Orders the chosen crew to safety.
 screen.order.treat,,Treat\n{rare} rare,Button. Pays rare metal to bring back a crew that is down.
+screen.order.add_crews,,More\ncrews,Button in two lines that stays pressed. The crews pressed after it join those that are chosen.
+screen.order.all_crews,,All\ncrews,Button in two lines. Chooses every crew.
 screen.order.repair_pad,,Repair\noutpost,Button.
 screen.order.repair_shield,,Repair\nshield,Button.
 screen.order.new_shield,,New shield\n{metal} + {rare} rare,"Button, with the price in metal and rare metal."
@@ -78,6 +80,15 @@ screen.crew.task.repair_pad,,Repairing,On a small button.
 screen.crew.task.repair_shield,,Repairing,On a small button.
 screen.crew.task.down,,Down,On a small button.
 screen.crew.task.safe,,Safe,On a small button.
+screen.crew.button.short,,{number}  {health}\n{task},On a very small button when there are many crews. Keep it short.
+screen.crew.short.idle,,Free,On a very small button. At most seven letters. The crew waits for an order.
+screen.crew.short.move,,Walks,On a very small button. At most seven letters.
+screen.crew.short.shelter,,Home,On a very small button. At most seven letters. The crew is on its way to shelter.
+screen.crew.short.gather,,Metal,On a very small button. At most seven letters. The crew gathers metal.
+screen.crew.short.repair_pad,,Repairs,On a very small button. At most seven letters.
+screen.crew.short.repair_shield,,Repairs,On a very small button. At most seven letters.
+screen.crew.short.repair_building,,Repairs,On a very small button. At most seven letters.
+screen.crew.only_one,,Only {crew} does this.,Several crews are chosen but the order is for one.
 screen.crew.unknown,,A crew,Stands in for a crew's name.
 screen.calm.hard_fall,,{seconds} more seconds to recover from a hard fall.,Under how long the calm lasts. A hard fall hit the outpost or broke a shield or put a crew down.
 screen.calm.land_shorter,,Calms are shorter on this land.,Under how long the calm lasts.
@@ -134,6 +145,8 @@ screen.report.shields_saved,,Shields saved {names}.,{names} is a list from scree
 screen.report.sheltering_saved,,Sheltering saved {names}.,{names} is a list from screen.list.names.
 screen.report.the_pad,,the outpost,In the list of what shields saved.
 screen.list.names,, and ,Goes between names in a list. Keep the spaces.
+screen.list.comma,,"{names}, {name}",Joins more than two names before the last one.
+screen.list.crews,,{count} crews,Takes the place of their names when there are more than four. {count} is at least 5.
 screen.list.reasons,,", and ",Goes between reasons in screen.report.fall_hurt_pad. Keep the spaces.
 screen.report.pad_never_hurt,,The outpost was never hurt.,
 screen.report.fall_hurt_pad,,Fall {fall} took {damage} health from the outpost: {reasons}.,{reasons} is one or more of the four below.

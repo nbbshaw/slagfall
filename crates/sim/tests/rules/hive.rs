@@ -773,6 +773,7 @@ fn short_sight() -> ScoutingRules {
         },
         building_sight: 2,
         goal_percent: 60,
+        stops_for_slag: true,
     }
 }
 
@@ -786,7 +787,10 @@ fn a_region_is_scouted_with_the_first_nest_and_clear_without_nests() {
     rules.stages = Some(StageRules {
         falls_to_call: 3,
         last_fall: 12,
+        waves_to_call: 2,
+        player_calls: true,
     });
+    rules.waves = super::waves::rules_with_waves().waves;
     rules.phases.calm_seconds = vec![1000];
     let mut sim = sim_with(SEED, rules);
     let stage = |sim: &Sim| sim.snapshot().stages.unwrap().stage;
@@ -804,6 +808,9 @@ fn a_region_is_scouted_with_the_first_nest_and_clear_without_nests() {
         assert_eq!(nest(&sim, place).health, 0);
         assert_eq!(stage(&sim), after, "{place:?}");
     }
+    // No wave is over yet, but the nests were enough of a fight.
+    let stages = sim.snapshot().stages.unwrap();
+    assert_eq!(stages.waves_before_call, 0);
 }
 
 #[test]

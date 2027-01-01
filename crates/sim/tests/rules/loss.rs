@@ -447,6 +447,8 @@ fn the_danger_counts_the_falls_that_region_stages_add() {
         rules.stages = Some(StageRules {
             falls_to_call: 3,
             last_fall: 6,
+            waves_to_call: 0,
+            player_calls: true,
         });
     });
     run(&mut sim, SALVAGE_AT);

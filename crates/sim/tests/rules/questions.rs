@@ -467,6 +467,8 @@ fn with_stages(falls_to_call: u32) -> Rules {
     rules.stages = Some(StageRules {
         falls_to_call,
         last_fall: 12,
+        waves_to_call: 0,
+        player_calls: true,
     });
     rules
 }

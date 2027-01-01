@@ -12,6 +12,10 @@ const STANDS: Array[Vector3] = [Vector3(0.0, 0.0, -1.2), Vector3(-1.1, 0.0, 0.7)
 const NUMBER_HEIGHT := 4.0
 ## How much higher it is on the screen, in its own pixels, so that small people stay in sight.
 const ABOVE := Vector2(0.0, 32.0)
+## How many crews stand side by side before the next row.
+const ABREAST := 3
+## How far apart they stand, in metres.
+const APART := Vector2(4.0, 3.5)
 ## No crew walks this far in one step, in metres.
 const JUMP := 4.0
 
@@ -101,7 +105,7 @@ func update(crew: Dictionary, moved: bool) -> void:
 	standing = _to == _target and _from == _to
 	if not standing:
 		number.offset = ABOVE
-	number.home = Vector2((crew.id - 2) * (CrewBadge.SIZE.x + 4.0), 48.0) if sheltered else ABOVE
+	number.home = _place_in_row(crew.id) * (CrewBadge.SIZE + Vector2(4.0, 4.0)) + Vector2(0.0, 48.0) if sheltered else ABOVE
 	var shown := down or not (sheltered or (drives and not standing))
 	if _model != null:
 		_model.visible = shown
@@ -120,12 +124,21 @@ func choose(on: bool) -> void:
 
 
 ## Draws the people beside something that is this wide from its middle, or in their own place
-## for 0. Otherwise a pile would hide who works on it. Several crews stand side by side.
-func stand_beside(radius: float, id: int) -> void:
+## for 0. Otherwise a pile would hide who works on it. Several crews stand side by side, also on
+## open ground that they `share`.
+func stand_beside(radius: float, id: int, share := false) -> void:
 	var people: Node3D = _model if _model != null else _figure
-	var aside := Vector3.ZERO if radius == 0.0 else Vector3((id - 2) * 4.0, 0.0, radius + 2.0)
+	var aside := Vector3.ZERO
+	if radius > 0.0 or share:
+		var place := _place_in_row(id) * APART
+		aside = Vector3(place.x, 0.0, place.y + (radius + 2.0 if radius > 0.0 else 0.0))
 	if people.position != aside:
 		people.position = aside
+
+
+## Columns from the middle one, and rows from the first.
+static func _place_in_row(id: int) -> Vector2:
+	return Vector2((id - 1) % ABREAST - 1, (id - 1) / ABREAST)
 
 
 ## Shows an upgrade, or none if it is empty.

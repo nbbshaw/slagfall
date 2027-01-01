@@ -57,6 +57,8 @@ func _ready() -> void:
 	_hud.cancel_pressed.connect(_orders.clear)
 	_hud.setup_opened.connect(_orders.clear)
 	_hud.orders.crew_pressed.connect(_orders.toggle_crew)
+	_hud.orders.add_crews_toggled.connect(func(on: bool) -> void: _orders.adding = on)
+	_hud.orders.all_crews_pressed.connect(_orders.choose_all_crews)
 	_hud.orders.shelter_pressed.connect(_orders.shelter)
 	_hud.orders.treat_pressed.connect(_orders.treat)
 	_hud.orders.repair_pad_pressed.connect(_orders.repair_pad)
@@ -316,6 +318,7 @@ func _show_snapshot() -> void:
 	_region.show_snapshot(snapshot, _sim.steps_per_second())
 	_features.show_snapshot(snapshot, _sim.steps_per_second())
 	_hud.orders.menu.gather(_features.offers())
+	_orders.allows_several = snapshot.has("hiring")
 	# After the features, because it asks them what there is to choose.
 	_orders.update(snapshot)
 	_sound.follow(snapshot)
@@ -329,11 +332,12 @@ func _show_snapshot() -> void:
 
 func _on_choice_changed() -> void:
 	_features.show_choice(_orders)
-	_region.choose(_orders.chosen_crew(), _orders.chosen_shield())
-	_hud.targets.show_choice(_orders.chosen_crew(), _orders.chosen_shield())
+	_region.choose(_orders.chosen_crews(), _orders.chosen_shield())
+	_hud.targets.show_choice(_orders.chosen_crews(), _orders.chosen_shield())
 	_hud.orders.show_choice(_orders.chosen_crew(), _orders.chosen_crew_is_down(),
 			_orders.chosen_crew_can_be_treated(), _orders.chosen_shield(), _orders.choice == Orders.Choice.NEW_SHIELD,
 			_orders.choice in [Orders.Choice.PLACE, Orders.Choice.THING])
+	_hud.orders.show_several(_orders.chosen_crews(), _orders.allows_several, _orders.adding)
 
 
 func _on_event(event: Dictionary) -> void:
@@ -425,7 +429,12 @@ func _on_target_picked(target: Dictionary) -> void:
 func _on_command_given(command: Dictionary) -> void:
 	_hud.notice.hide()
 	_ground.unmark()
-	_sim.send(command)
+	if _orders.is_for_one(command):
+		_hud.notice.show_notice(tr("screen.crew.only_one").format({"crew": _crew_name(command.crew)}))
+	for one in _orders.for_each_crew(command):
+		_sim.send(one)
+	if command.has("crew"):
+		_orders.end_adding()
 	# Shows the result even while paused.
 	_show_snapshot()
 	_uncover_pad()
