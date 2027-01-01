@@ -2,7 +2,7 @@
   "seed": 1,
   "steps": 1450,
   "land": "flat",
-  "checksum": "4f4484d16a14e7d6",
+  "checksum": "1eb73d86a1531aae",
   "rules": {
     "phases": {
       "calm_seconds": [
@@ -177,6 +177,8 @@
       "rest_seconds": 3,
       "longest_wait_seconds": 12,
       "crew_hits_for_per_second": 10,
+      "idle_crews_defend": true,
+      "defends_from_health": 50,
       "marcher": {
         "health": 60,
         "speed_per_second": 1200,

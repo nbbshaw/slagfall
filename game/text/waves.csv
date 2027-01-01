@@ -15,7 +15,11 @@ waves.started,waves.started.many,{count} machine is on its way to the outpost.,A
 waves.started.paused,waves.started.paused.many,Paused. {count} machine is on its way to the outpost.,The same with the setting that pauses the game when a warning starts.
 ,,Paused. {count} machines are on their way to the outpost.,
 waves.at_pad,,The machines are at the outpost and take it apart.,"A message as the first of a wave gets there. They hit the outpost once a second."
-waves.send_a_crew,,Send a crew to them.,"After the message above in calm and salvage, while no crew fights. One that stands still in the middle of the outpost is too far away."
+waves.send_a_crew,,Send a crew to them.,"After the message above in calm and salvage, while no crew fights or goes to fight by itself. One that stands still in the middle of the outpost is too far away."
+waves.crews_go,waves.crews_go.many,{crew} goes to fight them.,"After the message that the machines are at the outpost. Crews there with nothing to do go without an order. {crew} is one name."
+,,{crew} go to fight them.,"The same for several. {crew} is a list, such as Ember and Flint."
+waves.crews_go_later,waves.crews_go_later.many,{crew} goes to fight the machines at the outpost.,"A message of its own, for a crew that goes later, such as after a repair."
+,,{crew} go to fight the machines at the outpost.,The same for several.
 waves.sheltered_dont_fight,,Crews in the shelter don't fight.,"After the same message in a warning or a fall, while a crew is in the shelter and none fights. The player decides what matters more."
 waves.crew_down,,Machines knocked out {crew}.,A message.
 waves.beaten,,The wave is beaten. All {count} machines are wrecked.,A message and a line in the report.
@@ -31,3 +35,6 @@ waves.passes_here,,A wave comes past here.,"About open ground, in the list of th
 waves.report.pad,,Machines took {damage} health from the outpost.,A line in the report after a fall.
 waves.report.run,,Machines took {damage} health from the outpost in this run.,A line in the report at the end of a run.
 waves.report.crew_down,,Machines knocked out {crew}.,A line in the report after a fall.
+screen.crew.task.defend,,To fight,On a small button. The crew is on its way to fight machines at the outpost.
+screen.crew.short.defend,,Fights,On a very small button. At most seven letters.
+accessibility.crew.defend,,"Crew {number}, {crew}, is on its way to fight the machines at the outpost. Health {health} of {max_health}.",{number} is the crew's number and {crew} its name.
