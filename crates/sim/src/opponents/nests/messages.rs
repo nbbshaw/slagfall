@@ -152,6 +152,8 @@ pub struct HiveView {
     pub tactics: Vec<TacticView>,
     /// Slag that comes down this near to a nest hits it.
     pub hit_radius: i32,
+    /// A beacon this near to a nest calls from further away, and what it called hits the nest.
+    pub beacon_within: i32,
     pub crew_damage_per_second: u32,
     pub crew_stops_at: u32,
 }
@@ -192,7 +194,7 @@ pub struct WatcherView {
     pub state: WatcherState,
     pub x: i32,
     pub y: i32,
-    /// A crew this near stops it while it flies.
+    /// A crew this near stops it while it flies. With 0, nobody can stop it.
     pub stopped_within: i32,
     /// Where it will fly, or flies now. `None` once it is home or stopped.
     pub flight: Option<FlightView>,

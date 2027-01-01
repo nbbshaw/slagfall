@@ -27,8 +27,9 @@ pub struct HiveRules {
     /// Slag that comes down this near to a nest hits it.
     pub hit_radius: i32,
     pub slag_damage_per_size: u32,
-    /// A beacon as near to a nest as `hit_radius` calls slag from this far, because the nest pulls
-    /// too.
+    /// A beacon as near to a nest as `beacon_within` calls slag from `beacon_reach`, because the nest
+    /// pulls too. What it called then hits that nest, though it comes down on the beacon.
+    pub beacon_within: i32,
     pub beacon_reach: i32,
     /// How long into the salvage the nests eat.
     pub eats_after_seconds: u32,
@@ -57,8 +58,15 @@ pub struct WatcherRules {
     pub speed_per_second: u32,
     /// It takes off so that it is home this long before the fall, but not before the warning.
     pub home_before_fall_seconds: u32,
-    /// A crew this near stops it as it flies home.
+    /// A crew this near stops it as it flies home. With 0, nobody can stop it.
     pub stopped_within: i32,
+}
+
+impl WatcherRules {
+    /// How near a crew has to come to stop it, or `None` if nobody can.
+    pub(super) fn stopped_within(&self) -> Option<i32> {
+        (self.stopped_within > 0).then_some(self.stopped_within)
+    }
 }
 
 impl HiveRules {
@@ -82,6 +90,7 @@ impl HiveRules {
         in_range("pod_health", self.pod_health, 1, MOST)?;
         in_range("hit_radius", self.hit_radius, 0, 2 * MAP_SIZE)?;
         in_range("slag_damage_per_size", self.slag_damage_per_size, 0, MOST)?;
+        in_range("beacon_within", self.beacon_within, 0, 2 * MAP_SIZE)?;
         in_range("beacon_reach", self.beacon_reach, 1, 2 * MAP_SIZE)?;
         in_range("eats_after_seconds", self.eats_after_seconds, 1, 3600)?;
         in_range("eats_percent", self.eats_percent, 0, 100)?;

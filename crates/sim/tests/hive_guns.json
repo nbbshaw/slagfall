@@ -2,7 +2,7 @@
   "seed": 1,
   "steps": 1450,
   "land": "flat",
-  "checksum": "6f4151fcfca9378c",
+  "checksum": "47b92c61f3c4ebd4",
   "rules": {
     "phases": {
       "calm_seconds": [
@@ -115,6 +115,7 @@
       "pod_health": 45,
       "hit_radius": 512,
       "slag_damage_per_size": 60,
+      "beacon_within": 512,
       "beacon_reach": 8000,
       "eats_after_seconds": 4,
       "eats_percent": 25,

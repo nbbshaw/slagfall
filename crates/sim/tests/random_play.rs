@@ -1312,6 +1312,7 @@ fn quick_hive() -> HiveRules {
         pod_health: 6,
         hit_radius: 2048,
         slag_damage_per_size: 40,
+        beacon_within: 2560,
         beacon_reach: 5000,
         eats_after_seconds: 5,
         eats_percent: 25,

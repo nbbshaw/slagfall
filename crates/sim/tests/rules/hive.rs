@@ -39,6 +39,7 @@ pub(super) fn hive_rules() -> HiveRules {
         pod_health: 45,
         hit_radius: 512,
         slag_damage_per_size: 60,
+        beacon_within: 640,
         beacon_reach: 3584,
         eats_after_seconds: 20,
         eats_percent: 25,
@@ -437,6 +438,28 @@ fn a_crew_that_catches_the_watcher_keeps_the_hive_from_learning() {
 }
 
 #[test]
+fn nobody_can_stop_the_watcher_if_no_distance_is_near_enough() {
+    // The crew stands right where the watcher takes off, and could wait there.
+    let mut sim = sheltering(|rules| rules.hive.as_mut().unwrap().watcher.stopped_within = 0);
+    give(&mut sim, break_nest(1, FIRST));
+    let watcher = hive(&sim).watcher.unwrap();
+    assert_eq!(watcher.stopped_within, 0);
+    give(&mut sim, move_crew(2, watcher.x, watcher.y));
+    let events = news(go_on(&mut sim, 1, WARNING_AT + 1));
+    assert!(
+        !events
+            .iter()
+            .any(|event| matches!(event, HiveEvent::HiveCrewWaits { .. })),
+        "{events:?}"
+    );
+    assert_eq!(task_of(&sim, 2), TaskKind::Shelter);
+    // Sent out again, it still only watches.
+    give(&mut sim, move_crew(2, watcher.x, watcher.y));
+    let events = news(go_on(&mut sim, 2, 0));
+    assert!(events.contains(&all_breaking()), "{events:?}");
+}
+
+#[test]
 fn the_watcher_is_home_just_before_the_fall() {
     for seed in 1..=20 {
         let mut sim = sim_with(seed, rules_with_hive());
@@ -498,10 +521,12 @@ fn a_nest_eats_the_slag_that_hits_it_and_the_hive_learns_who_called_it() {
     hive_rules.small_nest.health = 10_000;
     let mut sim = warned(rules);
     let (id, x, y) = MIDDLE;
-    let spot = sim.beacon_spot(x + 512, y).unwrap();
+    let spot = sim.beacon_spot(x + 640, y).unwrap();
     assert_eq!(spot.reach, MAP_SIZE);
-    assert_eq!(sim.beacon_spot(x + 513, y).unwrap().reach, 1500);
-    set_beacon(&mut sim, MIDDLE);
+    assert_eq!(sim.beacon_spot(x + 641, y).unwrap().reach, 1500);
+    // Further away than slag that comes down by itself could be to hit it.
+    assert!(hive(&sim).hit_radius < 640);
+    set_beacon(&mut sim, (id, x + 640, y));
     let events = news(go_on(&mut sim, 1, SALVAGE_AT));
     let hits: Vec<(u32, u32, bool, u32)> = events
         .iter()
@@ -523,7 +548,7 @@ fn a_nest_eats_the_slag_that_hits_it_and_the_hive_learns_who_called_it() {
     assert!(events.contains(&HiveEvent::NestAte {
         nest: Some(id),
         pile: 101,
-        x,
+        x: x + 640,
         y,
         size
     }));

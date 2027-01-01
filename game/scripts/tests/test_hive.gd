@@ -309,7 +309,7 @@ func _hive_run() -> FakeSim:
 			{"tactic": "breaking", "last_share": 100, "memory": 60, "answer": "partly", "growing": "fully", "harm_percent": 67, "percent_once_hatched": 50},
 			{"tactic": "lures", "last_share": 0, "memory": 10, "answer": "none", "growing": null, "harm_percent": 100, "percent_once_hatched": null},
 		],
-		"hit_radius": 512, "crew_damage_per_second": 2, "crew_stops_at": 20,
+		"hit_radius": 512, "beacon_within": 768, "crew_damage_per_second": 2, "crew_stops_at": 20,
 	}
 	_show(sim)
 	return sim
