@@ -10,6 +10,8 @@ const TOO_SOON := 500
 var _panel: StagesPanel = PANEL.instantiate()
 var _button := new_button("CallProvingFall", "stages.call")
 var _snapshot := {}
+## What was chosen the last time.
+var _choice := []
 ## Whether the button was pressed once, and when.
 var _asks := false
 var _asked_at := 0
@@ -58,6 +60,10 @@ func show_snapshot(snapshot: Dictionary, _steps_per_second: int) -> void:
 
 
 func show_choice(_crew: int, _thing: int, _placing: bool) -> void:
+	var choice := [orders.choice, orders.chosen]
+	if choice != _choice:
+		_choice = choice
+		_ask(false)
 	_show_button()
 
 
@@ -109,10 +115,11 @@ func _ends_audit() -> bool:
 	return audit != null and audit.state == "running" and audit.last_fall > _snapshot.fall
 
 
-## While something is chosen, the row of orders is for that. Choosing it takes the question back.
+## It is about the whole run, so it stays while a crew or anything else is chosen. Only a place
+## for something new needs the row for itself. Choosing anything takes the question back.
 func _show_button() -> void:
 	_button.visible = (not _snapshot.is_empty() and _snapshot.stages.can_call_proving_fall
-			and orders.choice == Orders.Choice.NOTHING)
+			and orders.choice not in [Orders.Choice.PLACE, Orders.Choice.NEW_SHIELD])
 	if not _button.visible:
 		_ask(false)
 

@@ -205,6 +205,7 @@ func test_repairing() -> void:
 	_check(sim.command.is_empty(), "letting go of the building forgets the repair")
 	await _tap(_at(FREE))
 	_check(sim.command.get("type") == "repair_building" and sim.command.crew == 3, "a chosen crew and a tap repair it too")
+	orders.toggle_crew(3)
 	sim.state.buildings.placed[0].health = 60
 	_sim.advanced.emit(sim.steps)
 	await _tap(_at(FREE))

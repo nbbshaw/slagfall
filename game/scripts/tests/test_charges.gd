@@ -25,6 +25,7 @@ func test_send_a_crew() -> void:
 	_press()
 	_check(_was_sent(sim, {"type": "fetch_charge", "crew": 1, "building": null}), "it sends the crew to the outpost: %s" % sim.command)
 	sim.command = {}
+	orders.toggle_crew(1)
 	await _press_key(KEY_BRACKETRIGHT)
 	_check(_was_sent(sim, {"type": "fetch_charge", "crew": 1, "building": null}), "and so does the key")
 	_send_for_one(sim, 1)
@@ -62,6 +63,7 @@ func test_the_best_place() -> void:
 	orders.toggle_crew(1)
 	_press()
 	_check(_was_sent(sim, {"building": 2}), "the workshop has enough: %s" % sim.command)
+	orders.toggle_crew(1)
 	sim.state.chains.works[0].state = "out_of_use"
 	_show(sim)
 	_check("3/5" in _text("GetCharge") and not _button().disabled, "one that is not finished hands out nothing yet: " + _text("GetCharge"))
@@ -74,10 +76,12 @@ func test_the_best_place() -> void:
 	_check("3/5" in _text("GetCharge") and not _button().disabled, "a crew can wait for more")
 	_press()
 	_check(_was_sent(sim, {"building": 2}), "at the workshop, as no belt brings any home: %s" % sim.command)
+	orders.toggle_crew(1)
 	sim.state.chains.belts = [_belt_home()]
 	_show(sim)
 	_press()
 	_check(_was_sent(sim, {"building": null}), "or else at the outpost: %s" % sim.command)
+	orders.toggle_crew(1)
 	sim.state.chains.pad[0].count = 5
 	_show(sim)
 	_check("5 powder" in _text("GetCharge"), "now there is enough for one")

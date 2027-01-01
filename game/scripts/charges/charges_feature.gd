@@ -102,8 +102,8 @@ func _press_get() -> void:
 	var crew := _find(_crew)
 	var place := ChargeWords.place(crew, _snapshot)
 	order_given.emit({"type": "fetch_charge", "crew": _crew, "building": place.building})
-	# The order hides older messages, and may leave one of its own.
-	if not place.has_enough and _find(_crew).task == "fetch_charge":
+	# The order hides older messages, and may leave one of its own. It also lets go of the crew.
+	if not place.has_enough and _find(crew.id).task == "fetch_charge":
 		notice_wanted.emit(tr("charges.waits").format({"crew": crew.name,
 				"goods": ChainWords.goods(_snapshot.charges.goods), "count": _snapshot.charges.goods_each,
 				"held": ChargeWords.held(place.building, _snapshot)}))

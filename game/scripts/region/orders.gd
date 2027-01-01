@@ -15,6 +15,8 @@ enum Choice { NOTHING, CREW, SHIELD, NEW_SHIELD, PLACE, THING }
 const REACH := 32.0
 ## The same while a crew waits for its order, so that short trips can be ordered.
 const ORDER_REACH := 24.0
+## The same for the crew that is chosen, which a tap lets go.
+const OWN_REACH := 8.0
 ## The same for leaving a chosen shield where it is, so that it can also be moved a little.
 const STAY_REACH := 16.0
 ## Something this close to another thing stands at it, in the simulation's units.
@@ -62,8 +64,6 @@ var _thing_of: RegionFeature
 var looks_closer := false
 
 var _snapshot := {}
-## The chosen crew has been given an order since it was chosen.
-var _ordered := false
 ## The message that says what to tap for the present choice.
 var _hint := ""
 
@@ -111,7 +111,6 @@ func choose_all_crews() -> void:
 			else:
 				_others.append(crew.id)
 	adding = false
-	_ordered = false
 	choice_changed.emit()
 	_ask_for_target()
 
@@ -130,9 +129,19 @@ func is_for_one(command: Dictionary) -> bool:
 	return not _others.is_empty() and command.get("crew", 0) == chosen and command.type not in FOR_SEVERAL
 
 
-## After an order, the next crew that is chosen takes the place of these.
-func end_adding() -> void:
+## Lets go of the crew that took this order, so that the next tap does not send it off again by
+## mistake. Those that `refused` it stay chosen for another try. An order that a feature gives by
+## itself to a crew that is not chosen changes nothing.
+func end_order(command: Dictionary, refused: Array[int]) -> void:
 	adding = false
+	if command.crew not in chosen_crews():
+		return
+	if refused.is_empty():
+		clear()
+	elif not is_for_one(command):
+		for id in chosen_crews():
+			if id not in refused:
+				_drop(id)
 
 
 func chosen_crew_is_down() -> bool:
@@ -149,18 +158,12 @@ func chosen_shield() -> int:
 	return chosen if choice == Choice.SHIELD else 0
 
 
-## Whether it takes two presses to let go of the chosen crew. See toggle_crew.
-func holds_crew() -> bool:
-	return choice == Choice.CREW and _ordered
-
-
-## Chooses a crew, or lets it go if it was already chosen. After an order, the first press
-## keeps it, because the player most likely means to give it another.
+## Chooses a crew, or lets it go if it was already chosen.
 func toggle_crew(id: int) -> void:
 	if choice == Choice.CREW and _adds():
 		_add_or_drop(id)
 		return
-	if chosen_crew() == id and _others.is_empty() and not _ordered:
+	if chosen_crew() == id and _others.is_empty():
 		clear()
 		notice_wanted.emit(tr("screen.crew.let_go").format({"crew": _find(_snapshot.crews, id).name}))
 		return
@@ -208,7 +211,6 @@ func _add_or_drop(id: int) -> void:
 		adding = true
 	else:
 		_others.append(id)
-	_ordered = false
 	choice_changed.emit()
 	_ask_for_target()
 
@@ -408,10 +410,7 @@ func _pick_with_crew(target: Dictionary) -> void:
 			else:
 				toggle_crew(target.id)
 		_:
-			if _pick_from_feature(target):
-				# Its order may have come from the crew, which can now be let go.
-				_ordered = true
-			else:
+			if not _pick_from_feature(target):
 				_order_crew({"type": "move_crew", "x": target.x, "y": target.y})
 
 
@@ -437,14 +436,14 @@ func _pick_from_feature(target: Dictionary) -> bool:
 ## The crew whose badge was tapped. A badge hides what is under it, so nothing else is meant.
 ## Only the pad comes first while slag threatens, or for a shield, because safety matters more.
 ## Crews in the shelter count too, because their badges show above it.
-## The badge of the crew that is chosen already changes nothing, so it can be sent a short way.
+## The badge of a crew that is chosen already lets it go, as its button does.
 func _tapped_badge(at: Vector2i, tapped: Vector2) -> Dictionary:
 	var pad: Dictionary = _snapshot.pad
 	var on_pad: bool = Vector2(at.x - pad.x, at.y - pad.y).length() <= pad.radius
 	if on_pad and (choice == Choice.SHIELD or choice == Choice.CREW and _snapshot.phase in ["warning", "fall"]):
 		return {}
 	var id: int = crew_at_badge.call(tapped)
-	return {} if id in chosen_crews() and not _adds() else _target("crew", _find(_snapshot.crews, id))
+	return _target("crew", _find(_snapshot.crews, id))
 
 
 func _tapped_with_shield(tapped: Vector2, to_screen: Callable) -> Dictionary:
@@ -462,6 +461,9 @@ func _tapped_with_crew(at: Vector2i, tapped: Vector2, to_screen: Callable) -> Di
 	var shield := _nearest(_snapshot.shields, tapped, to_screen, ORDER_REACH)
 	var others := _crews_in_sight().filter(func(crew: Dictionary) -> bool: return _adds() or crew.id not in chosen_crews())
 	var other := _nearest(others, tapped, to_screen, ORDER_REACH)
+	if other.is_empty():
+		# The crew itself lets it go. Less near than for another one, it can be sent a short way.
+		other = _nearest(_crews_in_sight(), tapped, to_screen, OWN_REACH)
 	var thing := _nearest(feature_things.call(), tapped, to_screen, ORDER_REACH)
 	if _is_at(other, pile) or _is_at(other, shield) or _is_at(other, thing):
 		other = {}
@@ -588,7 +590,6 @@ func _order_crew(command: Dictionary) -> void:
 		notice_wanted.emit(tr("screen.crew.choose"))
 		return
 	command["crew"] = chosen
-	_ordered = true
 	_give(command)
 
 
@@ -612,7 +613,6 @@ func _choose(what: Choice, id: int, feature: RegionFeature = null) -> void:
 	placing = feature if what == Choice.PLACE else null
 	_thing_of = feature if what == Choice.THING else null
 	looks_closer = false
-	_ordered = false
 	if adding:
 		adding = false
 	else:

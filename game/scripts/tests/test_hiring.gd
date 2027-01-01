@@ -10,6 +10,8 @@ class HiringSim:
 
 	## Every order, because one for several crews comes as many.
 	var sent: Array[Dictionary] = []
+	## A crew that refuses every order.
+	var refuses := 0
 
 	func _init() -> void:
 		state["hiring"] = {"metal_cost": 60, "rare_metal_cost": 30, "rations": 4, "ration_metal_cost": 10, "keeps_fed": true,
@@ -28,6 +30,8 @@ class HiringSim:
 		order.erase("step")
 		sent.append(order)
 		command = order
+		if refuses != 0 and order.get("crew", 0) == refuses:
+			return [{"type": "order_refused", "step": steps, "reason": "crew_down"}]
 		match order.type:
 			"hire_crew":
 				var id := hire(NAMES[state.crews.size() - 3])
@@ -127,9 +131,19 @@ func test_one_order_for_several() -> void:
 	orders.pick({"kind": "pile", "id": 4, "x": 6000, "y": 6000})
 	_check(sim.sent == [{"type": "gather", "pile": 4, "crew": 1}, {"type": "gather", "pile": 4, "crew": 4}],
 			"one order for each: %s" % [sim.sent])
-	_check(not orders.adding and orders.chosen_crews() == [1, 4], "they stay chosen, and the next crew is no longer added")
+	_check(not orders.adding and orders.choice == Orders.Choice.NOTHING, "the order lets go of them all")
 	_press("Crew1")
 	_check(orders.chosen_crews() == [1], "a press chooses one alone again: %s" % [orders.chosen_crews()])
+	(_control("AddCrews") as Button).button_pressed = true
+	_press("Crew2")
+	_press("Crew4")
+	sim.refuses = 2
+	orders.pick({"kind": "pile", "id": 4, "x": 6000, "y": 6000})
+	_check(orders.chosen_crews() == [2], "one that refuses stays chosen, the others go: %s" % [orders.chosen_crews()])
+	sim.refuses = 0
+	orders.pick({"kind": "pile", "id": 4, "x": 6000, "y": 6000})
+	_check(orders.choice == Orders.Choice.NOTHING and sim.command.crew == 2, "until it takes one")
+	_press("Crew1")
 	(_control("AddCrews") as Button).button_pressed = true
 	_press("Crew1")
 	_check(orders.choice == Orders.Choice.NOTHING and not orders.adding, "taking out the last one lets go")
@@ -151,6 +165,8 @@ func test_all_crews() -> void:
 	_check(orders.chosen_crews() == [1, 3], "All takes those that can work: %s" % [orders.chosen_crews()])
 	orders.shelter()
 	_check(sim.sent.size() == 2, "all go to the shelter")
+	_press("Crew1")
+	_press("AllCrews")
 	sim.state.crews[0].health = 0
 	_show(sim)
 	_check(orders.chosen_crews() == [3], "one that goes down is let go: %s" % [orders.chosen_crews()])
