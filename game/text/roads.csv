@@ -1,7 +1,8 @@
 keys,?plural,en,_notes
 roads.button,,"Road
 by length",Button. Starts to lay a road between two places.
-roads.choose_start,,"Drag from one place to another, or tap both. Two fingers move the map.",Shown after pressing Road.
+roads.choose_start,,"Drag from one place to another, or tap both. Two fingers move the map.",Shown after pressing Road on a device with a touch screen.
+roads.choose_start_mouse,,"Drag from one place to another, or click both. Drag with the right mouse button to move the map.",Shown after pressing Road on a computer without a touch screen.
 roads.choose_end,,Now choose where the road should end.,Shown after choosing where a road starts.
 roads.planned,,Crews are {times}× as fast on it. Drag its middle to bend it.,Shown while a road is planned. {times} is a number such as 2 or 1.5.
 roads.end_here,,"Press once to lead the road here, for {metal} metal.",In the list of the map. Added to a place on open ground.

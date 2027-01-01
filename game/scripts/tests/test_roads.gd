@@ -48,7 +48,7 @@ func test_dragging_by_touch() -> void:
 	var sim := _new_road_run()
 	await _tap(_centre("Road"))
 	await _frames()
-	_check(_said() == tr("roads.choose_start") and _disabled("LayRoad"), "it says what to do: " + _said())
+	_check(_said() == tr("roads.choose_start" if DisplayServer.is_touchscreen_available() else "roads.choose_start_mouse") and _disabled("LayRoad"), "it says what to do: " + _said())
 	var looking := _camera.looking_at()
 	await _drag([_at(START), _at(END)])
 	await _frames()

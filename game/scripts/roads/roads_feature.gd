@@ -403,7 +403,9 @@ func _show_panel() -> void:
 
 
 func _how_to_go_on() -> String:
-	return tr("roads.choose_start" if _from == null else "roads.choose_end")
+	if _from != null:
+		return tr("roads.choose_end")
+	return tr("roads.choose_start" if DisplayServer.is_touchscreen_available() else "roads.choose_start_mouse")
 
 
 ## While the open list covers the panel, messages take its place.
