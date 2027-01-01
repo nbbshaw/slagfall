@@ -140,6 +140,8 @@ func test_places_by_key() -> void:
 	_camera.look_at_ground(Ground.to_world(6000, 6000))
 	await _press_key(KEY_ENTER)
 	_check(sim.command.type == "gather", "metal under the cross is gathered")
+	sim.state.merge({"metal": 60, "rare_metal": 30}, true)
+	_sim.advanced.emit(sim.steps)
 	await _press_key(KEY_B)
 	await _press_key(KEY_ENTER)
 	_check(sim.command.type != "build_shield", "Enter marks a place for a shield under the cross")

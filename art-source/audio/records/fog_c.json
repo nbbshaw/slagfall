@@ -1,0 +1,74 @@
+{
+  "file": "fog_c.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "model_licence": "Stability AI Community License",
+  "lead_in_removed_seconds": 0.0,
+  "layers": [
+    {
+      "take": "cello_part_s19_5",
+      "seconds": [
+        0.3,
+        5.8
+      ],
+      "starts_at": 0.3,
+      "gain_db_from_equal_peaks": 0,
+      "speed": 0.667,
+      "filters": "highpass=f=130,lowpass=f=3000,afade=t=in:d=2.5,afade=t=out:st=5.25:d=3",
+      "description": "TrackType: SFX, Solo cello, one long quiet bowed note in the middle register with gentle vibrato, swells slowly and fades to silence, warm wooden tone, realistic movie sound effect, clean, high quality",
+      "seed": 51905,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 12
+      }
+    },
+    {
+      "take": "cello_part_s19_3",
+      "seconds": [
+        0.3,
+        5.8
+      ],
+      "starts_at": 10,
+      "gain_db_from_equal_peaks": -2,
+      "speed": 0.667,
+      "filters": "highpass=f=130,lowpass=f=3000,afade=t=in:d=2.5,afade=t=out:st=5.25:d=3",
+      "description": "TrackType: SFX, Solo cello, one long quiet bowed note in the middle register with gentle vibrato, swells slowly and fades to silence, warm wooden tone, realistic movie sound effect, clean, high quality",
+      "seed": 51903,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 12
+      }
+    },
+    {
+      "take": "cello_part_s19_5",
+      "seconds": [
+        0.3,
+        5.8
+      ],
+      "starts_at": 19.6,
+      "gain_db_from_equal_peaks": -2,
+      "speed": 0.595,
+      "filters": "highpass=f=130,lowpass=f=3000,afade=t=in:d=2.5,afade=t=out:st=6.24:d=3",
+      "description": "TrackType: SFX, Solo cello, one long quiet bowed note in the middle register with gentle vibrato, swells slowly and fades to silence, warm wooden tone, realistic movie sound effect, clean, high quality",
+      "seed": 51905,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 12
+      }
+    }
+  ]
+}

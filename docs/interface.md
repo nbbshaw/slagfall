@@ -123,6 +123,7 @@ A phone takes most of a second to prepare a shader that the sun lights, and the 
 - `ZonePointers` shows where landing zones outside the view are. It gives their rectangles to `RegionView`, so that words on the map keep clear of them.
 - While the player places a shield, `ShieldReach` rings the ground from where it covers the outpost.
 - A tap never pays for a shield. `NewShieldFeature` shows its place and what it covers, as every `PlacingFeature` does. Another tap moves it, however near, and only the button pays. A beacon is the same (`at_any_point`). With a mouse, one click is enough only if the preview was in sight and `_has_warning()` says nothing against the place.
+- What is being placed stays chosen until it is built or the player presses Cancel. A refusal says why and keeps the place. For things that stand on tiles, a finger's second tap within `SAME_TAP` of the first counts as the same place, because from far away a tile is smaller than a fingertip. Build is grey meanwhile, so that it is not taken for "Build here".
 - Danger must also show behind hills, as landing zones do with `zone_behind.gdshader`.
 
 ## Words

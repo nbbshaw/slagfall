@@ -21,6 +21,9 @@ var alone := false:
 		alone = on
 		_close.visible = on
 
+## Whether a place is being chosen for something that is not from here, such as a shield.
+var places_other := false
+
 var _close := Button.new()
 
 
@@ -76,10 +79,12 @@ func gather(offers: Array[Button]) -> void:
 	show_pressed()
 
 
-## The button is also marked while a place is chosen for something from here.
+## The button is greyed out while a place is being chosen. Beside "Build here", it would look like
+## the one that builds, and opening this lets go of what is being placed.
 func show_pressed() -> void:
-	opener.set_pressed_no_signal(visible or get_children().any(
+	opener.disabled = not visible and (places_other or get_children().any(
 			func(button: Button) -> bool: return button.visible and button.button_pressed))
+	opener.set_pressed_no_signal(visible)
 
 
 func close() -> void:

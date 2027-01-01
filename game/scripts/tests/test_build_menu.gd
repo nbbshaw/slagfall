@@ -25,8 +25,8 @@ class MenuSim:
 		return {"kind": kind, "width": 1, "depth": 1, "price": {"metal": metal, "rare_metal": rare},
 				"build_seconds": 5, "max_health": 60, "damage_per_size": 20}
 
-	func beacon_call(x: int, y: int) -> Dictionary:
-		return {"x": x, "y": y, "takes": [], "size": 0, "blast_radius": 0, "refused": null}
+	func beacon_spot(x: int, y: int) -> Dictionary:
+		return {"x": x, "y": y, "takes": [], "size": 0, "blast_radius": 0, "reach": 1500, "refused": null}
 
 
 func test_one_thing_keeps_its_own_button() -> void:
@@ -76,14 +76,32 @@ func test_closes_after_a_choice() -> void:
 	await _tap(_centre("Beacon"))
 	await _frames()
 	_check(orders.choice == Orders.Choice.PLACE and not _shown("Walls"), "a thing closes it")
-	_check((_control("Build") as Button).button_pressed, "Build stays marked while a place is chosen")
+	await _tap(_centre("Cancel"))
 	await _tap(_centre("Build"))
 	await _frames()
-	_check(orders.placing == null and _shown("Walls"), "Build lets the place go and offers all again")
+	_check(orders.placing == null and _shown("Walls"), "after Cancel, Build offers all again")
 	await _tap(_centre("Crew1"))
 	await _frames()
 	_check(orders.chosen_crew() == 1 and not _shown("Walls"), "a crew closes it")
 	_check(not (_control("Build") as Button).button_pressed, "and Build is no longer marked")
+
+
+## Beside "Build here", it must not look like the button that builds, because it lets go of the place.
+func test_build_is_grey_while_a_place_is_chosen() -> void:
+	_run_with(MenuSim.new())
+	for start: Callable in [func() -> void: await _tap(_centre("Build")); await _tap(_centre("Beacon")),
+			func() -> void: orders.toggle_new_shield()]:
+		await start.call()
+		await _frames()
+		await _tap(_on_screen(8192, 7000))
+		await _frames()
+		var was := orders.choice
+		_check(_shown("Build") and (_control("Build") as Button).disabled and not _pressed("Build"), "Build is grey meanwhile")
+		await _tap(_centre("Build"))
+		_check(was in [Orders.Choice.PLACE, Orders.Choice.NEW_SHIELD] and orders.choice == was, "and a press on it drops nothing")
+		await _tap(_centre("Cancel"))
+		await _frames()
+		_check(not (_control("Build") as Button).disabled, "Cancel brings it back")
 
 
 func test_keys_go_straight_to_their_thing() -> void:

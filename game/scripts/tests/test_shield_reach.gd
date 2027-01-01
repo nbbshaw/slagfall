@@ -78,9 +78,39 @@ func test_a_place_is_looked_at_before_it_is_paid_for() -> void:
 		orders.clear()
 
 
+## Nothing that a tap does may drop the choice while the shield is not built.
+func test_a_shield_that_cannot_be_paid_stays_chosen() -> void:
+	var sim := _run(8192)
+	var placer: NewShieldFeature = orders.shield_placer
+	for case: Array in [[59, 30, "You lack 1 metal."], [60, 28, "You lack 2 rare metal."], [0, 0, "You lack 60 metal and 30 rare metal."]]:
+		sim.state.merge({"metal": case[0], "rare_metal": case[1]}, true)
+		_sim.advanced.emit(sim.steps)
+		orders.toggle_new_shield()
+		_check(case[2] in _words(), "it says at once what is missing: " + _words())
+		await _tap(_on_screen(8192, 7600))
+		_check(case[2] in _words() and "It would cover" in _words(), "and at a place: " + _words())
+		_check((_control("BuildShieldHere") as Button).disabled, "the button is greyed out")
+		await _tap(_centre("BuildShieldHere"))
+		await _move_mouse(_on_screen(8192, 7600))
+		await _click(_on_screen(8192, 7600))
+		_check(sim.command.is_empty() and orders.choice == Orders.Choice.NEW_SHIELD and not placer.spot.is_empty(), "no press drops it")
+		orders.clear()
+	orders.toggle_new_shield()
+	await _tap(_on_screen(8192, 7600))
+	sim.state.merge({"metal": 60, "rare_metal": 30}, true)
+	_sim.advanced.emit(sim.steps)
+	_check(not "lack" in _words() and not (_control("BuildShieldHere") as Button).disabled, "once it can be paid, it can be built: " + _words())
+	sim.refusal = "not_seen"
+	await _tap(_centre("BuildShieldHere"))
+	_check(sim.command.type == "build_shield" and orders.choice == Orders.Choice.NEW_SHIELD, "a refused one stays for another try")
+	sim.refusal = ""
+	await _tap(_centre("BuildShieldHere"))
+	_check(orders.choice == Orders.Choice.NOTHING, "a built one ends the choice")
+
+
 func test_the_place_for_a_shield_fits_every_phone() -> void:
 	var sim := _run(8192)
-	sim.state.merge({"shield_metal_cost": 210, "shield_rare_metal_cost": 90}, true)
+	sim.state.merge({"metal": 210, "rare_metal": 90, "shield_metal_cost": 210, "shield_rare_metal_cost": 90}, true)
 	_sim.advanced.emit(sim.steps)
 	var area: SafeArea = hud.get_node("SafeArea")
 	var was_clear := area.clear_part
@@ -181,6 +211,7 @@ func _run(y: int) -> FakeSim:
 	_sim.set_paused(true)
 	var sim: FakeSim = _sim._sim
 	sim.state.shields = [sim._shield(1, 8192, 6000 if y == 8192 else y)]
+	sim.state.merge({"metal": 60, "rare_metal": 30}, true)
 	_sim.advanced.emit(sim.steps)
 	return sim
 

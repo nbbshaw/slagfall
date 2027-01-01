@@ -4,6 +4,7 @@ extends RegionFeature
 ##
 ## Choosing a place shows the thing there, and choosing the same place again puts it there. A
 ## finger hides what is under it, and a wrong place costs metal, so one tap must not be enough.
+## No finger hits the same tile twice from far away, so a second tap close to the first one counts.
 ## For things that can stand at any point, a second tap nearby may be meant to shift them a
 ## little, so a finger only ever moves those, and the button in the panel puts them there.
 ## With a mouse the preview is already in sight under the pointer, so there one click is, unless
@@ -13,6 +14,8 @@ extends RegionFeature
 const TOO_SOON := 500
 ## A preview that a mouse brought to a place more recently than this has not been seen there yet.
 const GLANCE := 250
+## A finger's second tap this close to the first one means the same place, in layout units.
+const SAME_TAP := 24.0
 
 ## Where the thing would stand, as the simulation says it, or nothing before a place is chosen.
 ## `refused` in it says why it may not.
@@ -27,6 +30,8 @@ var _seen_from := Transform3D()
 var _shown_at := 0
 ## The place that a tap or click marked. It stays when the mouse moves on, for example to the button.
 var _marked := {}
+## Where exactly that tap or click was.
+var _marked_at := Vector2i.ZERO
 ## When the mouse brought the preview to where it is, and where that was. A slow mouse moves on in
 ## steps too small to be another place each, so they are all compared with the first one.
 var _came_at := 0
@@ -107,7 +112,7 @@ func place(at: Vector2i, _thing: Dictionary) -> void:
 	if next.is_empty():
 		return
 	var now := Time.get_ticks_msec()
-	if not _marked.is_empty() and _is_marked(next):
+	if not _marked.is_empty() and _is_marked(next, at):
 		if now - _shown_at >= TOO_SOON:
 			_confirm()
 	elif _mouse != Vector2.INF and not camera.by_finger and _is_same(spot, next) and (spot.get("refused") != null
@@ -117,16 +122,19 @@ func place(at: Vector2i, _thing: Dictionary) -> void:
 		_mouse = Vector2.INF
 		_shown_at = now
 		_marked = next
+		_marked_at = at
 		spot = next
 		_draw_spot()
 		_show_panel()
 
 
 ## Whether choosing a place means the one that is marked already, and so puts the thing there.
-func _is_marked(next: Dictionary) -> bool:
+func _is_marked(next: Dictionary, at: Vector2i) -> bool:
 	if at_any_point:
 		return not camera.by_finger and next.x == _marked.x and next.y == _marked.y
-	return _is_same(_marked, next)
+	# Beside a place that is not allowed, a finger looks for one that is.
+	return _is_same(_marked, next) or camera.by_finger and spot.get("refused") == null and is_close(
+			{"x": _marked_at.x, "y": _marked_at.y}, {"x": at.x, "y": at.y}, INF, SAME_TAP)
 
 
 ## Other things on the map may have changed what is allowed there.
