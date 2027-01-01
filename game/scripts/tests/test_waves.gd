@@ -148,6 +148,26 @@ func test_the_clock_waits() -> void:
 	_check("Run ends after the wave" in hud.status.phase_text(), "the end of the run waits too")
 
 
+func test_idle_crews_are_sent_to_the_edge_of_the_pad() -> void:
+	var sim := _enemies_run()
+	var crew: Dictionary = sim.state.crews[0]
+	sim.state.waves.enemies = [_enemy(1, 7552, true)]
+	# Each is a crew's place, task and health, and whether it fights there.
+	for case: Array in [[8192, "idle", 100, false], [7800, "idle", 100, true], [7800, "shelter", 100, false], [7800, "idle", 0, false]]:
+		crew.merge({"x": case[0], "y": 8192, "task": case[1], "health": case[2]}, true)
+		_show(sim)
+		_event({"type": "wave_started", "fall": 3, "count": 6, "timing": "through_fall"})
+		_event({"type": "enemy_reached_pad", "enemy": 1, "x": 7552, "y": 8192})
+		_check(("Send a crew" in _text("Notice")) != case[3], "%s: %s" % [case, _text("Notice")])
+	for size: Vector2i in [Vector2i(360, 640), Vector2i(640, 360)]:
+		tree.root.size = size
+		TextSize.apply(tree, 2.0)
+		await _frames()
+		_check(hud.safe_part().encloses(hud.notice.get_global_rect()) and not hud.notice.get_global_rect().intersects(hud.get_node("%TopScroll").get_global_rect()),
+				"with large text it fits under the clock at %s" % size)
+	TextSize.apply(tree, 1.0)
+
+
 func test_the_report_says_what_they_did() -> void:
 	_enemies_run()
 	_event({"type": "phase_started", "phase": "warning", "fall": 3})

@@ -107,6 +107,17 @@ func pick(target: Dictionary, crew: int) -> bool:
 	return true
 
 
+## Only crews without orders fight, as in the rules. Those in the middle of the pad reach no
+## enemy at its edge.
+func _is_crew_fighting() -> bool:
+	for crew: Dictionary in _snapshot.get("crews", []):
+		if crew.health > 0 and crew.task == "idle":
+			for enemy: Dictionary in _snapshot.waves.enemies:
+				if Vector2(crew.x - enemy.x, crew.y - enemy.y).length() <= _snapshot.waves.reach:
+					return true
+	return false
+
+
 func words_at(kind: String, at: Vector2i) -> String:
 	var lines: Array[String] = []
 	var waves: Dictionary = _snapshot.waves
@@ -152,7 +163,7 @@ func show_event(event: Dictionary) -> void:
 		"enemy_reached_pad":
 			if not _told_of_pad:
 				_told_of_pad = true
-				notice_wanted.emit(tr("waves.at_pad"))
+				notice_wanted.emit(tr("waves.at_pad") + ("" if _is_crew_fighting() else " " + tr("waves.send_a_crew")))
 		"enemy_hit_pad":
 			show_hit("enemy %d" % event.enemy, _shapes.place_of(event.enemy), _edge_of_pad(event.enemy), true)
 		"wall_struck":
