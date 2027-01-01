@@ -33,6 +33,11 @@ var _resume := false
 var _leave: LeaveScreen
 ## The crews that wait for treatment as calm begins, by name, and what it costs in rare metal.
 var _awaiting: Dictionary[String, int] = {}
+## The crews that the game already slowed down for in this fall, because they had to leave a zone.
+var _slowed_for: Dictionary[int, bool] = {}
+var _slowed_at := -1
+## The names of those that have to leave, until the message about them shows.
+var _leaving: Array[String] = []
 
 
 ## Whether crews take shelter by themselves in this run. Null while that is not known.
@@ -238,6 +243,8 @@ func _on_started(run_seed: int) -> void:
 	_run_over = false
 	_hud.setup.offer_continue(false)
 	_awaiting.clear()
+	_slowed_for.clear()
+	_slowed_at = -1
 	_hud.setup.ends_run = true
 	_report.start_run()
 	_ground.unmark()
@@ -389,6 +396,8 @@ func _on_event(event: Dictionary) -> void:
 				_slow_down()
 				if AccessOptions.pause_at_warning:
 					_sim.set_paused(true)
+		"crew_in_zone":
+			_on_crew_in_zone(event)
 		"phase_started":
 			_on_phase_started(event)
 		"run_ended":
@@ -406,11 +415,37 @@ func _who_awaits_treatment() -> String:
 	return tr("screen.crew.await_at_prices").format({"crews": tr("screen.list.names").join(crews)})
 
 
-## Gives the player time to see a danger that begins now.
-func _slow_down() -> void:
-	if AccessOptions.slow_at_warning and _sim.speed > 1:
-		_play_log.note_slowed()
-		_sim.set_speed(1)
+## Gives the player time to see a danger that begins now. Says whether that changed the speed.
+func _slow_down() -> bool:
+	if not AccessOptions.slow_at_warning or _sim.speed == 1:
+		return false
+	_play_log.note_slowed()
+	_sim.set_speed(1)
+	return true
+
+
+## Slows down once for each crew in a fall. A player who speeds up again knows about that crew, and
+## about the others that had to leave at the same moment.
+func _on_crew_in_zone(event: Dictionary) -> void:
+	if event.crew not in _slowed_for and _slow_down():
+		_slowed_at = event.step
+	if event.step == _slowed_at:
+		_slowed_for[event.crew] = true
+	if not AccessOptions.pause_to_leave:
+		return
+	_sim.set_paused(true)
+	# Others may have to leave at the same moment, and one message names them all.
+	if _leaving.is_empty():
+		_say_who_leaves.call_deferred()
+	var crew := _crew_name(event.crew)
+	if crew not in _leaving:
+		_leaving.append(crew)
+
+
+func _say_who_leaves() -> void:
+	_hud.notice.show_notice(tr_n("accessibility.paused.leave", "accessibility.paused.leave.many", _leaving.size()).format(
+			{"crews": tr("screen.list.names").join(_leaving)}))
+	_leaving.clear()
 
 
 func _on_phase_started(event: Dictionary) -> void:
@@ -418,6 +453,7 @@ func _on_phase_started(event: Dictionary) -> void:
 		"calm":
 			_awaiting.clear()
 		"warning":
+			_slowed_for.clear()
 			_report.start_fall(event.fall)
 			_hud.report.hide()
 			_slow_down()
