@@ -1,8 +1,8 @@
 keys,?plural,en,_notes
-loss.died,,{name} has died. {crew} was hit again where it lay.,{name} is a person's whole name and {crew} their crew. NOT A JOKE.
+loss.died,,{name} has died. {crew} was already down when it was hit again.,{name} is a person's whole name and {crew} their crew. NOT A JOKE.
 loss.joined,,{name} has joined {crew}.,{name} is a person's whole name and {crew} their crew.
-loss.grieves,,{crew} says goodbye to {name} and heads for shelter. It still takes orders.,NOT A JOKE.
-loss.grieves.unnamed,,{crew} says goodbye to a friend and heads for shelter. It still takes orders.,The same when the name is not known. NOT A JOKE.
+loss.grieves,,{crew} says goodbye to {name} and heads for shelter. It will still go out if you ask.,NOT A JOKE.
+loss.grieves.unnamed,,{crew} says goodbye to a friend and heads for shelter. It will still go out if you ask.,The same when the name is not known. NOT A JOKE.
 loss.report.died,,{name} of {crew} died.,In the fall report. NOT A JOKE.
 loss.report.run,,In memory of {names}.,In the report at the end of a run. {names} is a list from screen.list.names. NOT A JOKE.
 loss.memorial,,Memorial\n{metal} metal,Button to choose where a memorial goes. {metal} is its price.

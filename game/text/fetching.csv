@@ -9,7 +9,7 @@ fetching.danger,fetching.danger.many,{crews} is down in the open and could lose 
 ,,{crews} are down in the open and could lose somebody. Fetch or cover them.,
 fetching.note.danger,,Danger,Beside the number of a crew that is down. At most seven letters.
 fetching.map.lifted,,Carried home,On the map. Keep it short.
-fetching.map.put_down,,Put down here,On the map. Keep it short.
+fetching.map.put_down,,Set down here,On the map. Keep it short.
 screen.crew.task.fetch,,Fetching,On a small button.
 screen.crew.task.carry,,Carrying,On a small button.
 screen.crew.short.fetch,,Fetch,On a very small button. At most seven letters.

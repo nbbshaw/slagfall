@@ -103,7 +103,7 @@ func test_events_are_told() -> void:
 	_event({"type": "crew_put_down", "crew": 1, "other": 2, "x": 8300, "y": 9000})
 	var said := view._rising.filter(func(words: Variant) -> bool: return is_instance_valid(words)).map(
 			func(words: MapLabel) -> String: return words.text)
-	_check("Carried home" in said and "Put down here" in said, "the map shows it: %s" % [said])
+	_check("Carried home" in said and "Set down here" in said, "the map shows it: %s" % [said])
 	_event({"type": "crew_brought_home", "crew": 1, "other": 2, "x": 8192, "y": 8192, "treatment_cost": 20})
 	_event({"type": "crew_finished", "crew": 1, "x": 8192, "y": 8192, "reason": "brought_home"})
 	await tree.process_frame
