@@ -1,8 +1,8 @@
 class_name WeatherFeature
 extends RegionFeature
 ## Weather: says what is coming, draws it, and shows how long each crew can stay out in it.
-## The rules are in crates/sim/src/weather. The kinds so far are acid
-## fog, the cold snap, the dust storm, the gale and the spore bloom.
+## The rules are in crates/sim/src/weather. The kinds are acid fog, the
+## cold snap, the dust storm, the gale, the spore bloom and the solar flare.
 
 ## Warnings that come this close together, in seconds of the game, share one message.
 const TOGETHER := 2
@@ -56,7 +56,8 @@ class Group:
 
 
 func is_on(snapshot: Dictionary) -> bool:
-	return _seen or snapshot.has("weather")
+	# A run can be opened from a save in the calm after a flare.
+	return _seen or snapshot.has("weather") or snapshot.get("power", {}).get("weakened_by_flare", false)
 
 
 func clear() -> void:
@@ -82,7 +83,7 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	for crew: Dictionary in snapshot.crews:
 		_names[crew.id] = crew.name
 	var weather: Dictionary = snapshot.get("weather", {})
-	_panel.show_weather(weather)
+	_panel.show_weather(weather, snapshot.get("power", {}))
 	_show_ground(snapshot, weather)
 	_show_crews(snapshot, weather)
 	_show_cracked(snapshot.piles)
@@ -114,8 +115,9 @@ func show_event(event: Dictionary) -> void:
 
 func words_at(kind: String, at: Vector2i) -> String:
 	var weather: Dictionary = sim.snapshot().get("weather", {})
+	var power: Dictionary = sim.snapshot().get("power", {})
 	if weather.is_empty():
-		return ""
+		return _panel.after_flare(power) if kind == "pad" else ""
 	if kind == "pad":
 		return "\n".join([_panel.words(weather)] + _outside.keys().map(func(crew: int) -> String:
 			return tr("weather.acid_fog.crew").format({"crew": _names[crew], "seconds": _rounded(_outside[crew])})))
@@ -132,7 +134,7 @@ func crew_notes() -> Dictionary[int, String]:
 
 
 func losses() -> int:
-	return _downed.size() + _hurt.size()
+	return _downed.size() + _hurt.size() + (1 if _eaten > 0 else 0)
 
 
 ## The report after a fall opens as the salvage begins, and spores go on until it ends.
@@ -193,6 +195,8 @@ func _new_ground(weather: Dictionary, snapshot: Dictionary) -> GroundWeather:
 			return Gale.new(size, WeatherPanel.wind(_wind), height_at)
 		"spore_bloom":
 			return SporeBloom.new(size, height_at)
+		"solar_flare":
+			return SolarFlare.new(size, height_at)
 		_:
 			return AcidFog.new(size, height_at)
 

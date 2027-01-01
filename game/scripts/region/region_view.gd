@@ -88,6 +88,7 @@ func _spread_labels() -> void:
 	var named: Array = named_zones.call()
 	for zone in _zones:
 		(_zones[zone].get_child(0) as MapLabel).visible = zone not in named
+		_clear_ring(_zones[zone], camera)
 	# Zones come first and keep their places, so that nobody has to guess which one is meant.
 	var labels: Array = _zones.values().map(func(zone: Node) -> Node: return zone.get_child(0))
 	labels += _standing_numbers()
@@ -101,6 +102,26 @@ func _spread_labels() -> void:
 	MapLabel.spread(labels, camera, covered.call(), safe_part.call())
 	for crew: CrewShape in _crews.values():
 		crew.number.follow()
+
+
+## Puts a zone's words above its ring where the ring is narrower than they are, because they
+## would hide it. The words of a wider one stay in its middle.
+func _clear_ring(zone: Node3D, camera: Camera3D) -> void:
+	var words: MapLabel = zone.get_child(0)
+	var radius: float = zone.get_meta(&"radius")
+	if radius == 0.0 or camera.is_position_behind(zone.global_position):
+		return
+	var middle := camera.unproject_position(words.global_position)
+	var side := camera.unproject_position(zone.global_position + camera.global_basis.x * radius)
+	var size := words.font_size_on_map()
+	var zoom := words._screen_units(camera)
+	var above := 0.0
+	if absf(side.x - middle.x) * 2.0 < size.x * zoom:
+		var away := camera.global_basis.x.cross(Vector3.DOWN).normalized()
+		var top := minf(camera.unproject_position(zone.global_position + away * radius).y,
+				camera.unproject_position(zone.global_position - away * radius).y)
+		above = roundf((middle.y - top) / zoom + size.y / 2.0)
+	words.home = Vector2(0.0, above)
 
 
 ## The numbers of crews that stand still. The others would push the words about as they walk.
@@ -451,6 +472,8 @@ func _new_zone(zone: Dictionary) -> Node3D:
 	var drawn := Node3D.new() if zone.radius == 0 \
 			else ZoneRing.new(from, to, zone.radius / Ground.UNITS_PER_METRE, 0.12 * zone.likely_size, false)
 	drawn.set_meta(&"place", _place_of(zone))
+	# A strip is longer than its words, which stay in its middle.
+	drawn.set_meta(&"radius", 0.0 if zone.has("drifts_to") else zone.radius / Ground.UNITS_PER_METRE)
 	drawn.position = ZoneRing.middle(from, to) + Vector3.UP * ZONE_HEIGHT
 	var words := MapLabel.new("", 1.0)
 	# A crew that walks past must not hide the size.
