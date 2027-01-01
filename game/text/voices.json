@@ -129,6 +129,42 @@
   },
   {
    "speaker": "tally",
+   "event": "enemy_hit_crew",
+   "when": {},
+   "rank": 2,
+   "once_per_run": false,
+   "lines": [
+    "tally.enemy_hit_crew.1",
+    "tally.enemy_hit_crew.2"
+   ]
+  },
+  {
+   "speaker": "tally",
+   "event": "enemy_hit_building",
+   "when": {},
+   "rank": 4,
+   "once_per_run": false,
+   "rest_falls": 1,
+   "lines": [
+    "tally.enemy_hit_building.1",
+    "tally.enemy_hit_building.2"
+   ]
+  },
+  {
+   "speaker": "tally",
+   "event": "enemy_hit_pad",
+   "when": {},
+   "rank": 5,
+   "once_per_run": false,
+   "rest_falls": 2,
+   "lines": [
+    "tally.enemy_hit_pad.1",
+    "tally.enemy_hit_pad.2",
+    "tally.enemy_hit_pad.3"
+   ]
+  },
+  {
+   "speaker": "tally",
    "event": "slag_cooled",
    "when": {
     "left": "most"
