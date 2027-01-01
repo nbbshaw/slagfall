@@ -39,6 +39,59 @@ func test_ring_while_placing() -> void:
 	_check(view._reach == null, "a new run starts without it")
 
 
+func test_a_place_is_looked_at_before_it_is_paid_for() -> void:
+	var sim := _run(8192)
+	sim.state["buildings"] = {"kinds": [], "placed": [{"id": 1, "kind": "shed", "x": 12000, "y": 12000, "width": 2, "depth": 2,
+			"tile_x": 46, "tile_y": 46, "health": 60, "max_health": 60, "ready_at_step": 0, "refund": 20}]}
+	_sim.advanced.emit(sim.steps)
+	var placer: NewShieldFeature = orders.shield_placer
+	orders.toggle_new_shield()
+	_check("Inside the ring" in _words() and (_control("BuildShieldHere") as Button).disabled, "it says what to do first: " + _words())
+	await _tap(_on_screen(12000, 12000))
+	_check("outpost is not under this shield" in _words() and "covers 1 building" in _words(), "a place says what it covers: " + _words())
+	_check(placer._preview.label.text == "Misses the outpost" and sim.command.is_empty(), "so does the map, and nothing is paid")
+	await _tap(_on_screen(8192, 7600))
+	_check("It would cover the outpost" in _words() and placer._preview.label.text == "Covers the outpost", "another tap moves it: " + _words())
+	_check(placer._preview.position.distance_to(Ground.to_world(8192, 7600)) < 1.0, "to where the tap was")
+	orders.clear()
+	_check(placer._preview == null and not _control("NewShieldPanel").visible, "it goes when nothing is placed")
+	for case: Array in [[12000, 12000, false], [8192, 7600, true]]:
+		sim.command = {}
+		orders.toggle_new_shield()
+		await _move_mouse(_on_screen(case[0], case[1]))
+		_look_at_preview()
+		await _click(_on_screen(case[0], case[1]))
+		_check((sim.command.get("type") == "build_shield") == case[2], "one click builds only over the outpost: %s %s" % [case, sim.command])
+		orders.clear()
+
+
+func test_the_place_for_a_shield_fits_every_phone() -> void:
+	_run(8192)
+	for factor: float in [1.0, 2.0]:
+		TextSize.apply(tree, factor)
+		for size: Vector2i in [Vector2i(360, 640), Vector2i(640, 360)]:
+			tree.root.size = size
+			orders.clear()
+			orders.new_shield_warning = tr("power.costs_all").format({"times": 1.5})
+			orders.toggle_new_shield()
+			orders.pick({"kind": "place", "id": 0, "x": 12000, "y": 12000})
+			for frame in 14:
+				await tree.process_frame
+			var scroll := _control("OrderScroll") as ScrollContainer
+			var needed := _control("OrderBar").get_combined_minimum_size().y
+			_check(factor > 1.0 or scroll.size.y >= needed, "nothing scrolls at %s: %d of %d" % [size, scroll.size.y, needed])
+			for part: String in ["BuildShieldHere", "Cancel"]:
+				scroll.ensure_control_visible(_control(part))
+				await tree.process_frame
+				_check(scroll.get_global_rect().grow(1).encloses(_control(part).get_global_rect()), "%s can be reached at %s, %s" % [part, size, factor])
+	TextSize.apply(tree, 1.0)
+	tree.root.size = Vector2i(1280, 720)
+
+
+func _words() -> String:
+	return (_control("NewShieldPanel").find_child("PlacingWords", true, false) as Label).text
+
+
 func test_words_when_the_outpost_is_left_open() -> void:
 	var sim := _run(7600)
 	_move(8300)

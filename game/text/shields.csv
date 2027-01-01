@@ -1,0 +1,8 @@
+keys,?plural,en,_notes
+shields.covers_outpost,,It would cover the outpost here.,Shown while choosing a place for a new shield. Keep it short.
+shields.misses_outpost,,The outpost is not under this shield.,Shown while choosing a place for a new shield. Keep it short.
+shields.covers_buildings,shields.covers_buildings.many,It covers {count} building.,Follows either of the two lines above.
+,,It covers {count} buildings.,
+shields.press_twice,,"Press once to mark this place for the shield, and again to build it there.",In the list of the map. Added to one of the lines above.
+shields.map.covers,,Covers the outpost,On the map above a place for a new shield. Keep it short.
+shields.map.misses,,Misses the outpost,On the map above a place for a new shield. Keep it short.

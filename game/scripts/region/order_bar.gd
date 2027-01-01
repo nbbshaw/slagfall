@@ -91,7 +91,9 @@ func _ready() -> void:
 ## Puts a feature's panel above the orders, below the crews.
 func add_panel(panel: Control) -> void:
 	add_child(panel)
-	move_child(panel, _actions.get_index())
+	# The one for a new shield comes last, so that the button stays put and a second press stops it.
+	if panel is not NewShieldPanel:
+		move_child(panel, _actions.get_index())
 
 
 ## Puts a feature's button after the others, before Cancel.

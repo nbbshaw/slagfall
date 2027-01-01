@@ -4,6 +4,7 @@ power.short_line,,Low power: {supply} of {needed} shields,"The same on a small s
 power.effect,,"Enough for {supply} of {needed} shields. All of them take {times}× damage. Generators give more power.","After ""Not enough power."" {times} is a number such as 2 or 1.5."
 power.effect_in_flare,,"Enough for {supply} of {needed} shields. All of them take {times}× damage. The solar flare weakens the outpost until the next warning.",Takes the place of the line above while a solar flare takes some of the power.
 power.none_for_another,,No power for another shield.,A title while the player chooses a place for a new shield.
+power.costs_all,,No power for it: all shields would take {times}× damage.,"Before what a new shield would cover, where the player chooses its place. Keep it short. {times} is a number such as 2 or 1.5."
 power.effect_of_another,,"With one more, all shields take {times}× damage. Generators give more power.","After ""No power for another shield."" {times} is a number such as 2 or 1.5."
 power.effect_of_another_in_flare,,"The solar flare weakens the outpost until the next warning. Until then, with one more, all shields take {times}× damage.",Takes the place of the line above while a solar flare takes some of the power.
 power.now_short,,Not enough power. Shields take {times}× damage.,A message. {times} is a number such as 2 or 1.5.
