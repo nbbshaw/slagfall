@@ -10,11 +10,13 @@ const SLOTS := 2
 ## Buttons that show their key join this group and have the action's name as "action".
 const HINTS := &"key_hints"
 const SECTION := "keys"
-## Actions that do nothing while their feature is off, with the file in `data/` that says so.
+## Actions that do nothing while their feature is off, with the file in `data/` that says so,
+## and after a slash the part of it, if that is not the whole file.
 const FEATURES: Dictionary[StringName, String] = {
 	&"build": "buildings",
 	&"remove_building": "buildings",
 	&"move_gun": "guns",
+	&"load_gun": "guns/powder",
 	&"question": "questions",
 	&"beacon": "beacon",
 	&"belt": "chains",
@@ -45,7 +47,12 @@ static func actions() -> Array[StringName]:
 static func is_used(action: StringName) -> bool:
 	if action not in FEATURES:
 		return true
-	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/%s.json" % FEATURES[action]))
+	var parts := FEATURES[action].split("/")
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/%s.json" % parts[0]))
+	for part in parts.slice(1):
+		if data is not Dictionary or not data.get("on", true):
+			return false
+		data = data.get(part)
 	return data is Dictionary and data.get("on", true)
 
 

@@ -53,6 +53,7 @@ keys.action.upgrade,,Look at the next upgrade,
 keys.action.fit_upgrade,,Fit the upgrade,
 keys.action.remove_building,,Remove the chosen building,
 keys.action.move_gun,,Move the chosen gun,
+keys.action.load_gun,,Load the chosen gun with powder or not,
 keys.action.truck,,Look at the price of a truck and buy it,
 keys.action.ride,,Take the closest truck or leave it,
 keys.action.repair_truck,,Repair a truck,
@@ -81,3 +82,4 @@ keys.key.pagedown,,Page Down,Printed on a key.
 keys.key.equal,,=,Printed on a key.
 keys.key.minus,,-,Printed on a key.
 keys.key.period,,.,Printed on a key.
+keys.key.slash,,/,Printed on a key.
