@@ -197,6 +197,10 @@ func show_event(event: Dictionary) -> void:
 			notice_wanted.emit(tr("chains.deposit.empty").format({"goods": ChainWords.goods(event.goods)}))
 
 
+func losses() -> int:
+	return _cut.size()
+
+
 func report(whole_run: bool) -> String:
 	if whole_run or _cut.is_empty():
 		return ""

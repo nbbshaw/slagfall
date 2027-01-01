@@ -141,6 +141,9 @@ func _share_height() -> void:
 	if notice.visible and not notice.top_level:
 		left -= notice.get_combined_minimum_size().y
 	left -= gaps * _rows.get_theme_constant(&"separation")
+	# A long message in large text can be too high even for the clock alone. Then it reaches over
+	# the orders, and not under the clock.
+	notice.lower(maxf(LEAST_TOP - left, 0.0))
 	left -= _place_hint(left - maxf(LEAST_TOP, notice.size.y if notice.visible and notice.top_level else 0.0))
 	_top.limit = maxf(left, LEAST_TOP)
 	# Under the other panels if it fits there. Otherwise the row scrolls to it, and it gets

@@ -125,6 +125,10 @@ func crew_notes() -> Dictionary[int, String]:
 	return notes
 
 
+func losses() -> int:
+	return _downed.size() + _hurt.size()
+
+
 func report(_whole_run: bool) -> String:
 	var lines: Array[String] = []
 	if not _downed.is_empty():

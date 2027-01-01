@@ -55,7 +55,8 @@ A feature is one kind of thing that a region can hold, such as buildings or scou
 8. Send orders with `order_given`, never past the region screen. An order also ends the wait at the start of a run.
 9. Draw with `Ground.to_world`, `MapLabel` and `Palette`. Ask `FlashLimit.allow()` before anything that brightens and fades, and heed `Motion.reduced`. Do nothing in every frame while the run is paused. With `Looks.models`, show the finished model with a `FinishedModel`, and name what stands on the ground in `standing`, so that it throws a shadow. Many things that share one mesh go in `crowd`. A new kind of building needs a line in `BuildingShape.MODELS`; without one it stays a plain block. The ground gun is drawn by `GunShape`.
 10. Put words in a CSV file of your own. It can also hold keys that the screen looks up by name: `screen.refused.<reason>`, `screen.crew.task.<task>`, `screen.crew.finished.<reason>`, `accessibility.crew.<task>`, and `screen.report.<outcome>` for the title when a run ends.
-11. Every new event needs a sound in `game/audio/game_sound.gd`.
+11. What the last fall cost goes in `report`, and its number in `losses`, or the title could say that nothing was lost.
+12. Every new event needs a sound in `game/audio/game_sound.gd`.
 
 Whoever writes a feature writes its screens too, unless it says otherwise here. A feature may change how a crew or a shield looks, in `crew_shape.gd` and `shield_shape.gd`, in few lines. The interface lead writes the screens for the length of calms and for fetching hurt crews.
 
@@ -101,7 +102,7 @@ A phone takes most of a second to prepare a shader that the sun lights, and the 
 
 ## Generated land
 
-`Looks.land` makes runs play on land made from their seed. It is off, so the map is flat and `Ground.land` is null.
+`Looks.land` makes runs play on land made from their seed. While it is off, the map is flat and `Ground.land` is null.
 
 - Place everything with `Ground.to_world`, which gives the ground's height. The landing pad is at height 0.
 - A flat shape disappears into a slope. Use `LandMarking.ring` for rings, and `Ground.land.patch` for anything that has its own shader.

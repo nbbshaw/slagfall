@@ -234,6 +234,7 @@ func test_the_report() -> void:
 	_new_chain_run()
 	_sim.event_received.emit({"type": "belt_cut", "step": 1, "belt": 1, "zone": 1, "x": 1, "y": 1, "size": 2})
 	_check(_feature().report(false) == "Slag cut 1 belt.", "the report has it")
+	_check(_feature().losses() == 1, "as a loss")
 	_sim.event_received.emit({"type": "phase_started", "step": 1, "phase": "warning", "fall": 2, "ends_at_step": 9})
 	_check(_feature().report(false).is_empty(), "the next fall starts afresh")
 

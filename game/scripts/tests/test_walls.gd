@@ -267,6 +267,7 @@ func test_the_report() -> void:
 	_sim.event_received.emit({"type": "blast_trapped", "step": 1, "hits_as_size": 5})
 	var words := _feature().report(false)
 	_check("1 piece" in words and "1 slag wall fell" in words and "size 5" in words, "the report has all three: " + words)
+	_check(_feature().losses() == 1, "only the wall that fell is a loss")
 	_check(_feature().report(true).is_empty(), "the report of the run leaves them out")
 	_sim.event_received.emit({"type": "phase_started", "step": 1, "phase": "warning", "fall": 2, "ends_at_step": 9})
 	_check(_feature().report(false).is_empty(), "the next fall starts afresh")
