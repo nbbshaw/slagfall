@@ -15,6 +15,11 @@ hints.beacon,,"Press Beacon, then choose a place.","A hint. Use the word on the 
 hints.build_gun,,Machines come in the next calm. Build a gun near their path.,"A hint, once, when the first wave of machines is known a fall ahead and there is no gun. The Build button may glow."
 hints.meet_machines,,"Send crews to meet the machines, or the outpost takes the damage.","A hint, once, while machines walk to the outpost and no gun or crew reaches their path."
 hints.march,,Machines march during this fall. Crews in the shelter don't fight.,"A hint, once, in the warning before the first fall that machines march through. Use the same words as in waves.sheltered_dont_fight."
+hints.drill,,A drill here digs sulphur. A workshop makes powder from it.,"A hint, once, while the map points at a deposit. Use the names of the goods and buildings as on the buttons."
+hints.drill.find,,"Drag to find sulphur. A drill digs it, a workshop makes powder.","The same while the deposit is off the screen, or under buttons. Keep it short, for large text on small phones."
+hints.belts.to_workshop,,"Press Belt, then drag from the drill to the workshop.",A hint for when both stand without a belt between them. Use the word on the button.
+hints.belts.to_outpost,,"Press Belt, then drag from the workshop to the outpost.","The next hint, once the first belt is laid."
+hints.powder,,Powder loads guns. Charges of it empty hot slag faster.,"A hint, once, when the first powder is at the outpost. Crews carry the charges. Keep it short, for large text on small phones."
 hints.affordable,,You can pay for this now.,A screen reader says this about a glowing button.
 hints.setting.title,,Hints,Heading in the settings.
 hints.setting.show,,Show hints for new players,In the settings.
