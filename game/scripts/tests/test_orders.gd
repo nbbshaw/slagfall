@@ -194,7 +194,11 @@ func test_shield_orders() -> void:
 	_check(orders.choice == Orders.Choice.NOTHING, "a second tap in the same place puts the shield away")
 	await _tap(place)
 	await _tap(_on_screen(8192, 8192))
-	_check(sim.command.type == "build_shield", "the next tap builds, even on the pad")
+	_check(sim.command.get("type") != "build_shield" and _pressed("BuildShield"), "the next tap marks the place, even on the pad")
+	for frame in 2:
+		await tree.process_frame
+	await _tap(_centre("BuildShieldHere"))
+	_check(sim.command.type == "build_shield", "the button builds it there")
 	_check(not _pressed("BuildShield"), "one press builds one shield")
 	await _tap(_on_screen(8192, 6000))
 	_check(orders.chosen_shield() == 1, "touching a shield chooses it")
@@ -249,6 +253,7 @@ func test_shield_orders() -> void:
 	sim.refusal = "not_enough_metal"
 	await _tap(_centre("BuildShield"))
 	await _tap(_on_screen(12000, 12000))
+	(orders.shield_placer as NewShieldFeature)._confirm()
 	_check("Not enough metal" in _text("Notice"), "a refused order says why")
 
 
@@ -297,7 +302,7 @@ func test_treatment() -> void:
 ## What to tap is only worth saying while something waits for the tap.
 func test_hints_go_with_the_choice() -> void:
 	var sim := _new_paused_run()
-	for choose: Callable in [orders.toggle_new_shield, orders.toggle_crew.bind(2),
+	for choose: Callable in [orders.toggle_crew.bind(2),
 			func() -> void: orders.pick({"kind": "shield", "id": 1, "x": 8192, "y": 6000})]:
 		choose.call()
 		_check(_control("NoticePanel").visible, "it says what to tap")
@@ -308,6 +313,7 @@ func test_hints_go_with_the_choice() -> void:
 	orders.toggle_new_shield()
 	sim.refusal = "not_enough_metal"
 	orders.tap(Vector3(100, 0, 100), _camera.unproject_position)
+	(orders.shield_placer as NewShieldFeature)._confirm()
 	orders.clear()
 	_check(_control("NoticePanel").visible, "a refusal stays when the choice goes")
 	sim.refusal = ""

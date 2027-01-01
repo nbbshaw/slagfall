@@ -16,6 +16,7 @@ const ALL: Array[Script] = [
 	preload("res://scripts/roads/roads_feature.gd"),
 	preload("res://scripts/walls/walls_feature.gd"),
 	preload("res://scripts/power/power_feature.gd"),
+	preload("res://scripts/shields/new_shield_feature.gd"),
 	preload("res://scripts/upgrades/upgrades_feature.gd"),
 	preload("res://scripts/trucks/trucks_feature.gd"),
 	preload("res://scripts/trucks/loads_feature.gd"),

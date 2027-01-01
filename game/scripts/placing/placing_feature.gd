@@ -4,10 +4,13 @@ extends RegionFeature
 ##
 ## Choosing a place shows the thing there, and choosing the same place again puts it there. A
 ## finger hides what is under it, and a wrong place costs metal, so one tap must not be enough.
-## With a mouse the preview is already in sight under the pointer, so there one click is.
+## With a mouse the preview is already in sight under the pointer, so there one click is, unless
+## it came there only just now or something speaks against the place.
 
 ## Two taps closer together than this are one hasty tap, in milliseconds.
 const TOO_SOON := 500
+## A preview that a mouse brought to a place more recently than this has not been seen there yet.
+const GLANCE := 250
 
 ## Where the thing would stand, as the simulation says it, or nothing before a place is chosen.
 ## `refused` in it says why it may not.
@@ -17,6 +20,12 @@ var spot := {}
 var _mouse := Vector2.INF
 var _seen_from := Transform3D()
 var _shown_at := 0
+## The place that a tap or click marked. It stays when the mouse moves on, for example to the button.
+var _marked := {}
+## When the mouse brought the preview to where it is, and where that was. A slow mouse moves on in
+## steps too small to be another place each, so they are all compared with the first one.
+var _came_at := 0
+var _came_to := {}
 
 
 ## Asks the simulation about a place.
@@ -26,6 +35,20 @@ func _ask(_at: Vector2i) -> Dictionary:
 
 ## Whether two answers of the simulation mean the same place.
 func _is_same(_one: Dictionary, _other: Dictionary) -> bool:
+	return false
+
+
+## Whether two places are close both on the map and on the screen, in layout units. A finger never
+## comes down on the same point twice.
+func is_close(one: Dictionary, other: Dictionary, on_ground: float, on_screen: float) -> bool:
+	if Vector2(one.x, one.y).distance_to(Vector2(other.x, other.y)) > on_ground:
+		return false
+	return camera.unproject_position(Ground.to_world(one.x, one.y)).distance_to(
+			camera.unproject_position(Ground.to_world(other.x, other.y))) <= on_screen
+
+
+## Whether the player should read what is said about `spot` before one click pays for it.
+func _has_warning() -> bool:
 	return false
 
 
@@ -39,7 +62,7 @@ func _remove_preview() -> void:
 	pass
 
 
-## Gives the order for `spot`, or says why that is not possible.
+## Gives the order for `spot`, or says why that is not possible, which costs nothing.
 func _confirm() -> void:
 	pass
 
@@ -67,6 +90,8 @@ func start_placing() -> void:
 ## Forgets the place. Ending the choice is up to `orders`.
 func stop_placing() -> void:
 	spot = {}
+	_marked = {}
+	_came_to = {}
 	_mouse = Vector2.INF
 	set_process(false)
 	_remove_preview()
@@ -76,14 +101,20 @@ func place(at: Vector2i, _thing: Dictionary) -> void:
 	var next := _ask(at)
 	if next.is_empty():
 		return
-	if spot.is_empty() or not _is_same(spot, next):
+	var now := Time.get_ticks_msec()
+	if not _marked.is_empty() and _is_same(_marked, next):
+		if now - _shown_at >= TOO_SOON:
+			_confirm()
+	elif _mouse != Vector2.INF and _is_same(spot, next) and (spot.get("refused") != null
+			or now - _came_at >= GLANCE and not _has_warning()):
+		_confirm()
+	else:
 		_mouse = Vector2.INF
-		_shown_at = Time.get_ticks_msec()
+		_shown_at = now
+		_marked = next
 		spot = next
 		_draw_spot()
 		_show_panel()
-	elif _mouse != Vector2.INF or Time.get_ticks_msec() - _shown_at >= TOO_SOON:
-		_confirm()
 
 
 ## Other things on the map may have changed what is allowed there.
@@ -94,7 +125,7 @@ func ask_again() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	# Godot also sends touches as mouse events.
-	if not is_placing() or event is not InputEventMouseMotion or event.device == InputEvent.DEVICE_ID_EMULATION:
+	if not is_placing() or not _marked.is_empty() or event is not InputEventMouseMotion or event.device == InputEvent.DEVICE_ID_EMULATION:
 		return
 	_mouse = event.position
 	_follow_mouse()
@@ -109,6 +140,9 @@ func _process(_delta: float) -> void:
 func _follow_mouse() -> void:
 	_seen_from = camera.global_transform
 	_move_to(Ground.to_units(camera.ground_at(_mouse)))
+	if _came_to.is_empty() or not spot.is_empty() and not _is_same(_came_to, spot):
+		_came_at = Time.get_ticks_msec()
+		_came_to = spot
 	_show_panel()
 
 

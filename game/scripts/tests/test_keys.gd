@@ -138,7 +138,10 @@ func test_places_by_key() -> void:
 	_check(sim.command.type == "gather", "metal under the cross is gathered")
 	await _press_key(KEY_B)
 	await _press_key(KEY_ENTER)
-	_check(sim.command.type == "build_shield", "a shield is built under the cross")
+	_check(sim.command.type != "build_shield", "Enter marks a place for a shield under the cross")
+	(orders.shield_placer as PlacingFeature)._shown_at -= PlacingFeature.TOO_SOON
+	await _press_key(KEY_ENTER)
+	_check(sim.command.type == "build_shield", "and builds it there")
 	await _tap(_centre("Crew3"))
 	_check(not cross.visible, "a touch takes the cross away")
 

@@ -59,6 +59,9 @@ func test_open_ground() -> void:
 	_check(hud.targets._place.x == 0, "the place stays on the map")
 	orders.toggle_new_shield()
 	_press("Place")
+	_check(sim.command.type != "build_shield", "the first press marks the place for a new shield")
+	(orders.shield_placer as PlacingFeature)._shown_at -= PlacingFeature.TOO_SOON
+	_press("Place")
 	_check(sim.command.type == "build_shield" and sim.command.x == 0, "a new shield goes to the place")
 
 

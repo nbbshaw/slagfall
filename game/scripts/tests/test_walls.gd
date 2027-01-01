@@ -67,6 +67,7 @@ func test_a_crew_and_then_a_side_by_mouse() -> void:
 	await _move_mouse(_at_side(sim, 0))
 	await _frames()
 	_check(tr("walls.side.east") in _said(), "the words follow the mouse: " + _said())
+	_look_at_preview()
 	await _click(_at_side(sim, 0))
 	await _frames()
 	_check(_is_raise(sim, 1, 0), "one click sends the crew that was chosen first: %s" % sim.command)

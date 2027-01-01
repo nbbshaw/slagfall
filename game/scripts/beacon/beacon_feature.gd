@@ -207,12 +207,12 @@ func _ask(at: Vector2i) -> Dictionary:
 	return answer if answer != null else {}
 
 
-## A finger never comes down on the same point twice.
 func _is_same(one: Dictionary, other: Dictionary) -> bool:
-	if Vector2(one.x, one.y).distance_to(Vector2(other.x, other.y)) > SAME_GROUND:
-		return false
-	return camera.unproject_position(Ground.to_world(one.x, one.y)).distance_to(
-			camera.unproject_position(Ground.to_world(other.x, other.y))) <= SAME_PLACE
+	return is_close(one, other, SAME_GROUND, SAME_PLACE)
+
+
+func _has_warning() -> bool:
+	return spot.refused == null and (spot.would_hurt_pad or _is_known() and spot.takes.is_empty())
 
 
 func _draw_spot() -> void:

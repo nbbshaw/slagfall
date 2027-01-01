@@ -1,0 +1,35 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/shields/new_shield_panel.gd" id="new_shield_panel"]
+
+[sub_resource type="StyleBoxFlat" id="low_panel"]
+content_margin_left = 12.0
+content_margin_top = 6.0
+content_margin_right = 12.0
+content_margin_bottom = 6.0
+bg_color = Color(0.09, 0.09, 0.1, 0.85)
+
+[node name="NewShieldPanel" type="HFlowContainer"]
+visible = false
+mouse_filter = 2
+script = ExtResource("new_shield_panel")
+
+[node name="WordsPanel" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("low_panel")
+
+[node name="PlacingWords" type="Label" parent="WordsPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+accessibility_live = 1
+theme_type_variation = &"SmallLabel"
+autowrap_mode = 3
+
+[node name="BuildShieldHere" type="Button" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(88, 48)
+layout_mode = 2
+focus_mode = 3
+text = "buildings.build_here"
