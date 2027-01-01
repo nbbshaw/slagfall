@@ -16,5 +16,5 @@
       "damage_per_second": 10
     }
   ],
-  "powder": { "on": false, "goods": "powder", "goods_each": 5, "damage_percent": 200 }
+  "powder": { "on": true, "goods": "powder", "goods_each": 5, "damage_percent": 200 }
 }

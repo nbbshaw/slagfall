@@ -63,7 +63,7 @@ jobs:
     secrets:
       ANDROID_TEST_KEY: ${{ secrets.ANDROID_TEST_KEY }}
 
-  # "CI passed" covers Windows, Linux and Android. Mac and iPhone are in apple.yml, which this does not wait for.
+  # "CI passed" covers Windows, Linux and Android. Mac and iPhone are in apple.yml, which runs before a release.
   # A run without the platform builds must never use that name.
   # Add new jobs to `needs` and to the results.
   passed:

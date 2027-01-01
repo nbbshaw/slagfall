@@ -39,8 +39,8 @@ func _initialize() -> void:
 	_expect([spot.x, spot.y, spot.metal, spot.refused], [5, 6, 40, "not_enough_metal"],
 			"the beacon can be tried at a place")
 
-	_expect(sim.belt_route(1, null, null), {}, "there is no route while belts are off")
-	_expect(sim.belt_ends(1), [], "a belt goes nowhere while belts are off")
+	_expect(sim.belt_route(1, null, null).refused, "no_such_building", "there is no route without buildings")
+	_expect(sim.belt_ends(1), [], "a belt goes nowhere without buildings")
 	_expect(sim.road_plan(5, 6, 700, 800, null), {}, "there is no road to lay while roads are off")
 
 	# Only an order that was read whole gets as far as the switch.
