@@ -105,22 +105,24 @@ func add(event: Dictionary, crew_names: Dictionary) -> void:
 				(_lines_since if _is_told else _lines).append(tr("waves.report.crew_down").format({"crew": _crew(event, crew_names)}))
 
 
-func title() -> String:
+## `more` is how many losses others add to the report.
+func title(more := 0) -> String:
 	if _fall_is_partial:
 		return tr("screen.report.partial_fall").format({"fall": _fall})
-	var losses := _lines.size() + (1 if _enemies_took > 0 else 0)
+	var losses := _lines.size() + (1 if _enemies_took > 0 else 0) + more
 	if losses == 0:
 		return tr("screen.report.no_losses").format({"fall": _fall})
 	return tr_n("screen.report.loss", "screen.report.losses", losses).format({"fall": _fall, "count": losses})
 
 
-func text() -> String:
+## `more` is as for `title`.
+func text(more := 0) -> String:
 	var all := _lines.duplicate()
 	if _fall_is_partial:
 		all.push_front(tr("screen.report.since_continue"))
 	if _enemies_took > 0:
 		all.append(tr("waves.report.pad").format({"damage": _enemies_took}))
-	elif _lines.is_empty():
+	elif _lines.is_empty() and more == 0:
 		all.append(tr("screen.report.nothing_hurt"))
 	if _stopped > 0:
 		all.append(tr_n("screen.report.stopped_one", "screen.report.stopped_many", _stopped).format({"count": _stopped}))

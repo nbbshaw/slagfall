@@ -220,6 +220,7 @@ func test_the_report_says_what_fog_did() -> void:
 	_hear("fog_hurt_crew", 1, {"damage": 3, "health": 0})
 	_sim.event_received.emit({"type": "phase_started", "phase": "salvage", "fall": 3, "step": 1, "ends_at_step": 900})
 	_check("Acid fog brought Flint down.\nAcid fog hurt Ember." in _text("ReportText"), "each crew once: " + _text("ReportText"))
+	_check("2 losses" in _text("ReportTitle"), "the title counts both: " + _text("ReportTitle"))
 	_sim.event_received.emit({"type": "phase_started", "phase": "warning", "fall": 4, "step": 1, "ends_at_step": 900})
 	_check(_feature().report(false).is_empty(), "the next fall starts anew")
 
