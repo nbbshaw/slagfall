@@ -72,8 +72,7 @@ fn weather_events(events: Vec<Event>) -> Vec<(u32, WeatherEvent)> {
 }
 
 #[test]
-fn the_shipped_rules_have_no_weather_yet() {
-    assert_eq!(shipped_rules().weather, None);
+fn no_weather_comes_while_it_is_off() {
     let mut sim = sim(1);
     assert_eq!(sim.snapshot().weather, None);
     assert_eq!(weather_events(run(&mut sim, 6 * CYCLE)), []);

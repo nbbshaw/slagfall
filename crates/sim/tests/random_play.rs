@@ -877,7 +877,7 @@ fn with_carrying(mut rules: Rules) -> Rules {
     rules.carry = Some(CarryRules {
         from_fall: 2,
         load: 30,
-        loaded_speed_percent: 50,
+        loaded_speed_percent: 25,
         truck_load: 90,
     });
     rules
@@ -1751,6 +1751,13 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
             goods_each: 1,
             damage_percent: 200,
         });
+        // In half of them crews want the same goods for charges, and leave guns their share.
+        if seed.is_multiple_of(2) {
+            rules = with_charges(rules);
+            let charges = rules.charges.as_mut().unwrap();
+            charges.goods = "sulphur".into();
+            charges.goods_each = 1;
+        }
         rules
     } else if seed >= RUNS + RUNS_WITH_SITES + RUNS_WITH_WAVES && !against_hive {
         with_charges(with_power(with_chains(easier(fall_loop))))
