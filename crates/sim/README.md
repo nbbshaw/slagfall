@@ -63,7 +63,7 @@ When two pull requests change the same recording, the second to merge takes in `
 
 ## Checking the balance
 
-`cargo run --release -p slagfall-sim --example balance` plays automatic players over 300 seeds and prints a report in Markdown: who survives, what they gather, which fall hurts them and why, and whether each choice in the game is worth making. It takes well under a minute.
+`cargo run --release -p slagfall-sim --example balance` plays automatic players over 300 seeds and prints a report in Markdown: who survives, what they gather, which fall hurts them and why, and whether each choice in the game is worth making. It takes about 5 minutes, and `seeds=100` under 2.
 
 To try a change without editing `game/data/`, name the file and the number. The report then shows both sets of numbers side by side:
 
@@ -71,7 +71,7 @@ To try a change without editing `game/data/`, name the file and the number. The 
 cargo run --release -p slagfall-sim --example balance -- phases.warning_seconds=60 pad.health=80
 ```
 
-This also switches on what is off for now, with `shapes.on=true`. Guns need `waves.on=true`, `buildings.on=true` and `guns.on=true`, and walls against enemies need `waves.on=true` and `walls.on=true`. With all of them on, 200 seeds take about 5 minutes.
+This also switches on what is off for now, with `shapes.on=true`, or takes something out, with `guns.on=false`. A comparison plays both sets of numbers, so it takes twice as long.
 
 To change many numbers, copy `game/data/` to another folder, edit the copy and add `rules=path/to/folder`. The report ends with the rules it used.
 
