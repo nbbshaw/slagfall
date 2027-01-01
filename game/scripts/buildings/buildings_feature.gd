@@ -96,6 +96,8 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 			add_child(_shapes[building.id])
 		elif GunWords.is_gun(building):
 			_shapes[building.id].move_to(building)
+		if GunWords.is_gun(building):
+			_shapes[building.id].is_run_over = snapshot.outcome != null
 		_shapes[building.id].update(building, snapshot.step, steps_per_second,
 				UpgradeParts.on(snapshot, "building", building.id))
 		if building.get("target") != null:
@@ -396,7 +398,7 @@ func _is_in_danger(building: Dictionary) -> bool:
 func _state(building: Dictionary, snapshot: Dictionary) -> String:
 	var words := BuildingWords.state(building, snapshot.step, _steps_per_second)
 	var work := ChainWords.work(building.id, snapshot.chains) if snapshot.has("chains") else ""
-	words += GunWords.state(building, snapshot.crews, _steps_per_second)
+	words += GunWords.state(building, snapshot.crews, _steps_per_second, _kind_of(building.kind))
 	return words if work.is_empty() else words + " " + work
 
 
