@@ -6,7 +6,7 @@ mod tests;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use super::{LAST_START, Settled};
+use super::{LAST_START, Priority, Settled};
 use crate::chains::Chains;
 use crate::falls::Zone;
 use crate::pad::Pad;
@@ -28,7 +28,11 @@ struct State {
     fall_ends: u32,
     landings: Vec<Zone>,
     metal: u32,
+    saved_metal: u32,
     next_mending: Option<u32>,
+    priority_now: Priority,
+    priority: Priority,
+    grown: u32,
 }
 
 impl Settled {
@@ -48,7 +52,11 @@ impl Settled {
             fall_ends,
             landings,
             metal,
+            saved_metal,
             next_mending,
+            priority_now,
+            priority,
+            grown,
         } = self.clone();
         let core = Core {
             seed,
@@ -64,7 +72,11 @@ impl Settled {
             fall_ends,
             landings,
             metal,
+            saved_metal,
             next_mending,
+            priority_now,
+            priority,
+            grown,
         };
         let state = serde_json::to_value(state).expect("a settled region always serialises");
         let mut out = Map::new();
@@ -122,7 +134,11 @@ impl Settled {
             fall_ends,
             landings,
             metal,
+            saved_metal,
             next_mending,
+            priority_now,
+            priority,
+            grown,
         } = state;
         let settled = Self {
             step,
@@ -137,7 +153,11 @@ impl Settled {
             fall_ends,
             landings,
             metal,
+            saved_metal,
             next_mending,
+            priority_now,
+            priority,
+            grown,
         };
         settled.check_saved().map_err(LoadError::Damaged)?;
         Ok((settled, core.land))
@@ -186,16 +206,19 @@ impl Settled {
         )?;
 
         // They come one after another. Each costs metal, or is free and then mends a whole belt.
-        let repairs = rules.metal_a_fall + self.chains.count_belts();
+        let now = rules.of(self.priority_now);
+        let repairs = now.metal_a_fall + rules.most_saved() + self.chains.count_belts();
         let wait = rules.seconds_between_belts * STEPS_PER_SECOND;
         let first = LAST_START + fall_steps + rules.mending_waits_seconds * STEPS_PER_SECOND;
         let last = first.saturating_add(repairs.saturating_mul(wait));
         ensure(
-            self.metal <= rules.metal_a_fall
+            self.metal <= now.metal_a_fall
+                && self.saved_metal <= rules.most_saved()
                 && self
                     .next_mending
                     .is_none_or(|step| step > self.step && step <= last),
             "the mending",
-        )
+        )?;
+        ensure(self.grown <= rules.most_grown(), "what it grew from")
     }
 }

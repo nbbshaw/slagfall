@@ -1,4 +1,7 @@
-use slagfall_sim::{FallRefused, Land, Settled, SettledEvent, SettledEventKind};
+use slagfall_sim::{
+    FallRefused, Land, Priority, PriorityRules, Settled, SettledEvent, SettledEventKind,
+    SettledRules,
+};
 
 use super::chains::{
     DRILL, chain_events, chain_rules, lay, place, rich, rich_on, run_to, whole_line_on,
@@ -35,6 +38,16 @@ fn settling_rules() -> Rules {
         kind.building.damage_per_size = 1;
     }
     rules
+}
+
+/// Sends what the region may send, and saves no metal.
+fn pays(metal_a_fall: u32) -> PriorityRules {
+    PriorityRules {
+        goods_sent_percent: 100,
+        goods_grown_percent: 0,
+        metal_a_fall,
+        metal_saved: 0,
+    }
 }
 
 fn won(seed: u64, rules: Rules) -> Sim {
@@ -223,7 +236,7 @@ fn a_shield_that_was_down_is_repaired_on_settling() {
 fn cut_only_near_the_pad(seed: u64) -> Option<Settled> {
     let mut rules = settling_rules();
     // Pays for one cut.
-    rules.settled.as_mut().unwrap().metal_a_fall = 3;
+    rules.settled.as_mut().unwrap().fortify = pays(3);
     rules.shields.start.clear();
     // Far from the pad, so that belt 2 is long enough for two cuts.
     let mut sim = rich_on(seed, rules);
@@ -325,7 +338,7 @@ fn without_metal_a_belt_waits_and_carries_nothing() {
     let mut rules = settling_rules();
     rules.chains.as_mut().unwrap().belts.cut_radius_per_size = 10_000;
     rules.shields.start.clear();
-    rules.settled.as_mut().unwrap().metal_a_fall = 1;
+    rules.settled.as_mut().unwrap().fortify = pays(1);
     let mut region = settled(1, rules);
     let events = ten_falls(&mut region, 5000);
     let mended = |event: &SettledEvent| matches!(event.kind, SettledEventKind::BeltMended { .. });
@@ -439,7 +452,7 @@ fn slag_in_the_air_still_lands_when_the_next_fall_is_announced() {
 #[test]
 fn a_belt_with_many_cuts_is_mended_over_several_falls() {
     let mut rules = settling_rules();
-    rules.settled.as_mut().unwrap().metal_a_fall = 3;
+    rules.settled.as_mut().unwrap().fortify = pays(3);
     rules.shields.start.clear();
     let mut region = settled(1, rules);
     assert!(region.cut_belts().is_empty());
@@ -468,7 +481,7 @@ fn a_belt_with_many_cuts_is_mended_over_several_falls() {
                     in_this_fall += metal;
                     half_mended |= cuts > 0;
                 }
-                SettledEventKind::GoodsSent { .. } => {}
+                SettledEventKind::GoodsSent { .. } | SettledEventKind::GoodsGrown { .. } => {}
             }
         }
         assert!(in_this_fall <= 2, "{in_this_fall}");
@@ -589,7 +602,7 @@ fn free_mending_ends_with_time_and_can_be_saved() {
     chains.belts.mend_metal = 0;
     rules.shields.start.clear();
     let settled_rules = rules.settled.as_mut().unwrap();
-    settled_rules.metal_a_fall = 0;
+    settled_rules.fortify = pays(0);
     settled_rules.seconds_between_belts = 3600;
     let mut region = settled(1, rules);
     region.expect_fall(2, u32::MAX / 2).unwrap();
@@ -616,5 +629,228 @@ fn a_region_with_showers_and_hammers_can_be_saved_before_each_fall() {
         let (loaded, _) = Settled::load(&region.save("test", Land::Flat)).unwrap();
         assert_eq!(loaded, region);
         region.advance_to(begins + FALL_STEPS);
+    }
+}
+
+/// Falls every 1,500 steps, and what left the pad as each began: sent, and used up to grow.
+fn leaves_the_pad(region: &mut Settled, falls: u32) -> Vec<(u32, u32)> {
+    let mut all = Vec::new();
+    for fall in 1..=falls {
+        let begins = region.step() + 1500;
+        region.expect_fall(fall, begins).unwrap();
+        let (mut sent, mut grown) = (0, 0);
+        for event in region.advance_to(begins) {
+            match event.kind {
+                SettledEventKind::GoodsSent { count, .. } => sent += count,
+                SettledEventKind::GoodsGrown { count, .. } => grown += count,
+                _ => {}
+            }
+        }
+        all.push((sent, grown));
+    }
+    all
+}
+
+/// A region that slag never harms, with this much on its pad.
+fn with_goods(goods: u32) -> Settled {
+    let mut rules = settling_rules();
+    rules.falls.near_pad_percent = 0;
+    let chains = rules.chains.as_mut().unwrap();
+    chains.belts.cut_radius_per_size = 1;
+    chains.pad.holds = goods;
+    let mut region = settled(1, rules);
+    region.advance_to(region.step() + 10_000);
+    assert_eq!(region.goods_on_pad("powder"), goods);
+    region
+}
+
+#[test]
+fn a_priority_counts_from_the_next_fall_on() {
+    let mut region = with_goods(100);
+    assert_eq!(region.priority(), Priority::Fortify);
+    let begins = region.step() + 10;
+    region.expect_fall(1, begins).unwrap();
+    region.advance_to(begins);
+    region.set_priority(Priority::Supply);
+    assert_eq!(region.priority(), Priority::Supply);
+    let sent = |priority| {
+        let mut region = with_goods(100);
+        region.set_priority(priority);
+        leaves_the_pad(&mut region, 1)[0]
+    };
+    assert_eq!(sent(Priority::Supply), (15, 0));
+    assert_eq!(sent(Priority::Grow), (5, 5));
+    assert_eq!(sent(Priority::Fortify), (10, 0));
+    // The fall that is on still has the metal of the old priority.
+    let mut steady = region.clone();
+    steady.set_priority(Priority::Fortify);
+    let ends = begins + 1400;
+    assert_eq!(region.advance_to(ends), steady.advance_to(ends));
+    assert_eq!(leaves_the_pad(&mut region, 1), [(15, 0)]);
+}
+
+#[test]
+fn growing_uses_only_goods_that_are_there_and_stops_at_its_limit() {
+    // The lines bring at least 5 between two falls, so after ten there are 50.
+    let mut region = with_goods(100);
+    region.set_priority(Priority::Grow);
+    assert_eq!(
+        leaves_the_pad(&mut region, 11),
+        [[(5, 5); 10].as_slice(), &[(5, 0)]].concat()
+    );
+    assert_eq!(region.growth_points(), 10);
+
+    // A pad that holds 8 gives 3 to grow, and what is left of a point carries over.
+    let mut region = with_goods(8);
+    region.set_priority(Priority::Grow);
+    let mut points = Vec::new();
+    for _ in 0..4 {
+        assert_eq!(leaves_the_pad(&mut region, 1), [(5, 3)]);
+        points.push(region.growth_points());
+    }
+    assert_eq!(points, [0, 1, 1, 2]);
+
+    let mut region = with_goods(4);
+    region.set_priority(Priority::Grow);
+    assert_eq!(leaves_the_pad(&mut region, 1), [(4, 0)]);
+}
+
+#[test]
+fn only_fortify_saves_metal_and_any_priority_can_spend_it() {
+    let mut region = with_goods(100);
+    let mut saved = Vec::new();
+    for _ in 0..5 {
+        leaves_the_pad(&mut region, 1);
+        saved.push(region.saved_metal());
+    }
+    // What the first fall left is there as the second begins.
+    assert_eq!(saved, [0, 10, 20, 30, 30]);
+    region.set_priority(Priority::Supply);
+    leaves_the_pad(&mut region, 3);
+    assert_eq!(region.saved_metal(), 30);
+    let mut region = with_goods(100);
+    region.set_priority(Priority::Grow);
+    leaves_the_pad(&mut region, 3);
+    assert_eq!(region.saved_metal(), 0);
+}
+
+#[test]
+fn saved_metal_is_spent_after_that_of_the_fall() {
+    let mut rules = settling_rules();
+    // Every piece cuts both belts, at 2 metal each.
+    rules.chains.as_mut().unwrap().belts.cut_radius_per_size = 10_000;
+    rules.shields.start.clear();
+    rules.falls.first_zones = 1;
+    rules.falls.first_slag = 1;
+    rules.settled.as_mut().unwrap().supply.metal_a_fall = 3;
+    let mut region = settled(1, rules);
+    let mut saved = Vec::new();
+    for fall in 0..6 {
+        if fall == 2 {
+            region.set_priority(Priority::Supply);
+        }
+        leaves_the_pad(&mut region, 1);
+        saved.push(region.saved_metal());
+        // Long enough for all mending.
+        region.advance_to(region.step() + 1400);
+        assert!(region.cut_belts().is_empty(), "fall {fall}");
+    }
+    // Two falls each left 6 of 10. Then each fall costs 4 and brings 3.
+    assert_eq!(saved, [0, 6, 12, 11, 10, 9]);
+    assert_eq!(region.saved_metal(), 8);
+}
+
+#[test]
+fn a_drill_goes_on_slowly_once_its_deposit_is_empty() {
+    let mut rules = settling_rules();
+    rules.falls.near_pad_percent = 0;
+    let chains = rules.chains.as_mut().unwrap();
+    chains.belts.cut_radius_per_size = 1;
+    for deposit in &mut chains.deposits {
+        deposit.holds = 100;
+    }
+    let mut stops = rules.clone();
+    stops.settled.as_mut().unwrap().empty_deposit_percent = 0;
+    let sim = won(1, rules);
+    let mut region = sim.settle().unwrap();
+    assert!(region.drills_on_empty().is_empty());
+    region.advance_to(region.step() + 5000);
+    assert_eq!(region.drills_on_empty(), [1]);
+    // A drill digs one in 5 seconds, and now one in 20. Two make one powder.
+    let before = region.goods_on_pad("powder");
+    region.advance_to(region.step() + 8000);
+    assert_eq!(region.goods_on_pad("powder"), before + 20);
+
+    let mut dry = settled(1, stops);
+    dry.advance_to(dry.step() + 5000);
+    let before = dry.goods_on_pad("powder");
+    dry.advance_to(dry.step() + 8000);
+    assert_eq!(dry.goods_on_pad("powder"), before);
+}
+
+/// The deposit is empty before the region is settled, which stops the drill until then.
+#[test]
+fn settling_starts_a_drill_that_had_stopped() {
+    let mut rules = settling_rules();
+    rules.falls.near_pad_percent = 0;
+    let chains = rules.chains.as_mut().unwrap();
+    chains.belts.cut_radius_per_size = 1;
+    for deposit in &mut chains.deposits {
+        deposit.holds = 4;
+    }
+    let sim = won(1, rules);
+    assert_eq!(sim.snapshot().chains.unwrap().deposits[0].left, 0);
+    let mut region = sim.settle().unwrap();
+    assert_eq!(region.drills_on_empty(), [1]);
+    let before = region.goods_on_pad("powder");
+    region.advance_to(region.step() + 8000);
+    assert_eq!(region.goods_on_pad("powder"), before + 20);
+}
+
+#[test]
+fn metal_is_saved_up_to_exactly_the_limit() {
+    let mut rules = settling_rules();
+    rules.falls.near_pad_percent = 0;
+    // Not a part of the 30 that it saves.
+    rules.settled.as_mut().unwrap().fortify.metal_a_fall = 9;
+    rules.chains.as_mut().unwrap().belts.cut_radius_per_size = 1;
+    let mut region = settled(1, rules);
+    let mut saved = Vec::new();
+    for _ in 0..6 {
+        leaves_the_pad(&mut region, 1);
+        saved.push(region.saved_metal());
+    }
+    assert_eq!(saved, [0, 9, 18, 27, 30, 30]);
+}
+
+#[test]
+fn numbers_that_make_no_sense_are_refused() {
+    type Change = fn(&mut SettledRules);
+    let changes: [(&str, Change); 9] = [
+        ("mending_waits_seconds", |r| r.mending_waits_seconds = 3601),
+        ("seconds_between_belts", |r| r.seconds_between_belts = 0),
+        ("goods_sent_a_fall", |r| r.goods_sent_a_fall = 10_001),
+        ("empty_deposit_percent", |r| r.empty_deposit_percent = 101),
+        ("goods_a_growth_point", |r| r.goods_a_growth_point = 0),
+        ("most_growth_points", |r| r.most_growth_points = 10_001),
+        ("goods_sent_percent", |r| r.supply.goods_sent_percent = 1001),
+        ("goods_grown_percent", |r| {
+            r.grow.goods_grown_percent = 1001;
+        }),
+        ("metal_saved", |r| r.fortify.metal_saved = 10_001),
+    ];
+    let accepted = changes.iter().filter(|(_, change)| {
+        let mut rules = settling_rules();
+        change(rules.settled.as_mut().unwrap());
+        Sim::new(1, rules, Region::flat()).is_ok()
+    });
+    let accepted: Vec<_> = accepted.map(|(name, _)| name).collect();
+    assert!(accepted.is_empty(), "{accepted:?}");
+
+    for pick in 0..3 {
+        let mut rules = settling_rules();
+        let all = rules.settled.as_mut().unwrap();
+        [&mut all.supply, &mut all.grow, &mut all.fortify][pick].metal_a_fall = 10_001;
+        assert!(Sim::new(1, rules, Region::flat()).is_err(), "{pick}");
     }
 }

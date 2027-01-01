@@ -87,7 +87,7 @@ The players are in `tests/players/mod.rs`. A feature that gives the player a new
 - A region on screen and one in the background use the same sums. Moving on by 1,000 steps at once gives exactly the state that 1,000 single steps give, and reading a region changes nothing, so looking at it or leaving it can never gain or lose goods.
 - Items on a belt are only drawn, from `goods_an_hour`. The time they spend on the way is not counted.
 - For this to work, a building makes one kind of goods in a fixed time, and goods never travel in a loop. Speeds may change at a moment, but not drift.
-- A building that is broken or unfinished is stopped with `set_stopped`. A `Deposit` outlives its drill, and is passed to the next one.
+- A building that is broken or unfinished is stopped with `set_stopped`. `set_trickle` lets a drill go on slowly once its deposit is empty. A `Deposit` outlives its drill, and is passed to the next one.
 - `Production` can be a field of a feature's saved state. Reading it back checks it. The feature still checks that its step and the ids it keeps fit the rest of the run.
 - Before saving a region or comparing its checksum, move it on to the current step.
 
@@ -109,3 +109,16 @@ time target/release/examples/background calculated 96
 - After each fall the administrator mends one belt at a time, the one cut nearest to the pad first, as long as that fall's metal lasts. If it runs out, the cuts that are left wait for the next fall. So do belts that were already cut when the region was settled.
 - `Settled::save` and `Settled::load` work like those of a run: the rules are in the save, the land is made again from the seed, and a save that makes no sense is refused. It is a text of its own, which `Sim::load` refuses.
 - As a fall begins, all mending stops, also a repair due on that very step. Then goods leave the pad, up to a limit.
+- `set_priority` says what the administrator cares about most, from the next fall on. **Supply** sends more goods and has less metal for mending. **Grow** sends fewer and uses up some of what is left on the pad, for points towards the next level of the colony. **Fortify** saves metal that a fall did not need, for a bad one. It is what a region starts with. Metal that was saved stays when the priority changes.
+- A drill in a settled region never stops. Once its deposit is empty it goes on at a quarter of its speed, and `drills_on_empty` names it, so that a screen can say why less is coming. In a region that is still being fought over, an empty deposit stays empty.
+- A region cannot send more than its lines make. If they make less than the limit, supply gains nothing, and a screen should say so.
+
+To see whether supply and fortify are both worth picking, on 600 random layouts:
+
+```sh
+cargo run --release -p slagfall-sim --example administrators
+```
+
+Add ` -- supply.metal_a_fall=5` to try another number.
+
+With the numbers that ship, each sends more than the other on about half of the layouts: supply mostly with one line, fortify mostly with four.
