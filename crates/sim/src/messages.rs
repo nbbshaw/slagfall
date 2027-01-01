@@ -448,6 +448,8 @@ pub enum RefusedReason {
     NoSuchUpgrade,
     AlreadyFitted,
     NeedsFirstStep,
+    /// The building is broken or not finished.
+    OutOfUse,
     NotAtPad,
     AlreadyHome,
     AlreadyFetched,

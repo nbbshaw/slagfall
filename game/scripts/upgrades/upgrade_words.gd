@@ -9,6 +9,12 @@ static func title(upgrade: String) -> String:
 	return upgrade.capitalize() if words == key else words
 
 
+## A line that says what is fitted to one thing, or nothing.
+static func fitted(snapshot: Dictionary, on: String, id: int) -> String:
+	var upgrade := UpgradeParts.on(snapshot, on, id)
+	return "" if upgrade.is_empty() else "\n" + _tr("upgrades.has").format({"part": title(upgrade)})
+
+
 ## For the button that pays for a part.
 static func price(part: Dictionary) -> String:
 	return _tr("upgrades.fit" if part.rare_metal == 0 else "upgrades.fit_with_rare").format(

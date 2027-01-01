@@ -1,4 +1,5 @@
-//! Upgrades for crews and shields: one plain improvement, and then a choice of parts.
+//! Upgrades for crews, shields, drills and workshops: one plain improvement, and then a choice of
+//! parts. One more is bought once for every beacon.
 //! Each holds one step at a time. The second replaces the first, and the player may pay again to
 //! change to another part, but never goes back to the first step.
 //!
@@ -48,21 +49,37 @@ impl Changes {
         match self {
             Self::Crew { .. } => UpgradeTarget::Crew,
             Self::Shield { .. } => UpgradeTarget::Shield,
+            Self::Building { .. } => UpgradeTarget::Building,
+            Self::Beacon { .. } => UpgradeTarget::Beacon,
         }
     }
 
-    /// The share of its usual speed or radius, and of the usual damage.
-    fn percents(&self) -> (i32, u32) {
+    /// The kind of building that it is for, or is bought at.
+    fn kind(&self) -> Option<&String> {
+        match self {
+            Self::Crew { .. } | Self::Shield { .. } => None,
+            Self::Building { kind, .. } => Some(kind),
+            Self::Beacon { bought_at, .. } => Some(bought_at),
+        }
+    }
+
+    /// The share of its usual speed, radius or reach.
+    fn first_percent(&self) -> i32 {
         match *self {
-            Self::Crew {
-                speed_percent: reach,
-                damage_percent,
-                ..
-            }
-            | Self::Shield {
-                radius_percent: reach,
-                damage_percent,
-            } => (reach, damage_percent),
+            Self::Crew { speed_percent, .. } => speed_percent,
+            Self::Shield { radius_percent, .. } => radius_percent,
+            Self::Building { work_percent, .. } => work_percent as i32,
+            Self::Beacon { reach_percent, .. } => reach_percent,
+        }
+    }
+
+    /// The share of the usual damage.
+    fn damage_percent(&self) -> u32 {
+        match *self {
+            Self::Crew { damage_percent, .. }
+            | Self::Shield { damage_percent, .. }
+            | Self::Building { damage_percent, .. } => damage_percent,
+            Self::Beacon { .. } => 100,
         }
     }
 
@@ -72,7 +89,7 @@ impl Changes {
             Self::Crew {
                 hot_gather_percent, ..
             } => hot_gather_percent,
-            Self::Shield { .. } => 100,
+            _ => 100,
         }
     }
 }
@@ -98,7 +115,7 @@ impl Sim {
             return Err(RefusedReason::SwitchedOff);
         }
         let mut parts = self.parts().iter();
-        let part = parts.position(|part| part.name == name);
+        let part = parts.position(|part| part.name == name && self.is_offered(part));
         let part = part.ok_or(RefusedReason::NoSuchUpgrade)?;
         let Upgrade {
             metal,
@@ -120,8 +137,19 @@ impl Sim {
                 let index = self.shields.iter().position(|shield| shield.id == id);
                 index.ok_or(RefusedReason::NoSuchShield)?
             }
+            UpgradeTarget::Building | UpgradeTarget::Beacon => {
+                if changes.kind() != Some(&self.kind_of_building(id)?.name) {
+                    return Err(RefusedReason::NoSuchUpgrade);
+                }
+                if !self.is_in_use(id) {
+                    return Err(RefusedReason::OutOfUse);
+                }
+                0
+            }
         };
-        let fitted = self.part_on(on, id);
+        // The building where it is bought does not matter later.
+        let owner = if on == UpgradeTarget::Beacon { 0 } else { id };
+        let fitted = self.part_on(on, owner);
         let needs = &self.parts()[part].needs;
         match fitted.map(|fitted| &self.parts()[fitted]) {
             Some(fitted) if fitted.name == name || needs.is_none() => {
@@ -165,14 +193,23 @@ impl Sim {
         match upgrades
             .fitted
             .iter_mut()
-            .find(|other| other.on == on && other.id == id)
+            .find(|other| other.on == on && other.id == owner)
         {
             Some(fitted) => fitted.part = part,
-            None => upgrades.fitted.push(Fitted { on, id, part }),
+            None => upgrades.fitted.push(Fitted {
+                on,
+                id: owner,
+                part,
+            }),
         }
         let (at, ready_at_step) = match on {
             UpgradeTarget::Crew => (self.crews[index].at, self.clock.step),
             UpgradeTarget::Shield => (self.shields[index].at, self.start_setup(id)),
+            UpgradeTarget::Building => {
+                let at = self.building_middle(id)?;
+                (at, self.rebuild(id))
+            }
+            UpgradeTarget::Beacon => (self.building_middle(id)?, self.clock.step),
         };
         self.say(EventKind::Upgrades(UpgradeEvent::UpgradeFitted {
             upgrade: name.to_owned(),
@@ -199,10 +236,67 @@ impl Sim {
         found.map(|fitted| fitted.part)
     }
 
+    /// What the part on this thing does. `None` also for a part that the rules lack, because other
+    /// checks of a save ask for these numbers before [`Sim::check_saved_upgrades`] refuses it.
+    fn changes_on(&self, on: UpgradeTarget, id: u32) -> Option<&Changes> {
+        let part = self.part_on(on, id)?;
+        Some(&self.parts().get(part)?.changes)
+    }
+
+    /// Whether the part is on, and this run has what it is for.
+    fn is_offered(&self, part: &Upgrade) -> bool {
+        let kind = part.changes.kind();
+        part.on
+            && kind.is_none_or(|kind| self.has_building_kind(kind))
+            && (part.changes.on() != UpgradeTarget::Beacon || self.rules.beacon.is_some())
+    }
+
     /// What the part on this thing does to its numbers, and nothing if there is none.
     fn percents(&self, on: UpgradeTarget, id: u32) -> (i32, u32) {
-        self.part_on(on, id)
-            .map_or((100, 100), |part| self.parts()[part].changes.percents())
+        self.changes_on(on, id).map_or((100, 100), |changes| {
+            (changes.first_percent(), changes.damage_percent())
+        })
+    }
+
+    /// Call this once the building is gone.
+    pub(crate) fn upgrade_removed(&mut self, building: u32) {
+        if let Some(all) = &mut self.upgrades {
+            all.fitted
+                .retain(|one| one.on != UpgradeTarget::Building || one.id != building);
+        }
+    }
+
+    /// How fast it makes goods, as a share of the usual speed.
+    pub(crate) fn work_percent(&self, building: u32) -> u32 {
+        self.percents(UpgradeTarget::Building, building).0 as u32
+    }
+
+    /// How much it uses for a batch that usually takes this many goods.
+    pub(crate) fn upgraded_takes(&self, building: u32, usual: u32) -> u32 {
+        match self.changes_on(UpgradeTarget::Building, building) {
+            Some(Changes::Building { takes_percent, .. }) => {
+                (u64::from(usual) * u64::from(*takes_percent)).div_ceil(100) as u32
+            }
+            _ => usual,
+        }
+    }
+
+    /// `usual` is that of its kind.
+    pub(crate) fn building_damage_per_size(&self, id: u32, usual: u32) -> u32 {
+        share(usual, self.percents(UpgradeTarget::Building, id).1)
+    }
+
+    /// `usual` is the reach in the rules.
+    pub(crate) fn upgraded_beacon_reach(&self, usual: i32) -> i32 {
+        usual * self.percents(UpgradeTarget::Beacon, 0).0 / 100
+    }
+
+    /// `usual` is what a beacon holds in the rules.
+    pub(crate) fn upgraded_beacon_hold(&self, usual: u32) -> u32 {
+        match self.changes_on(UpgradeTarget::Beacon, 0) {
+            Some(Changes::Beacon { extra_hold, .. }) => usual + extra_hold,
+            _ => usual,
+        }
     }
 
     pub(crate) fn crew_speed(&self, id: u32) -> i32 {
@@ -218,8 +312,8 @@ impl Sim {
     /// What a crew gathers in this second of its work. A share such as one and a half is spread
     /// over the seconds, because metal is counted whole.
     pub(crate) fn crew_gathers(&self, id: u32, hot: bool, second: u32) -> u32 {
-        let part = self.part_on(UpgradeTarget::Crew, id).filter(|_| hot);
-        let percent = part.map_or(100, |part| self.parts()[part].changes.hot_gather_percent());
+        let changes = self.changes_on(UpgradeTarget::Crew, id).filter(|_| hot);
+        let percent = changes.map_or(100, Changes::hot_gather_percent);
         let rate = u64::from(self.rules.crews.gather_per_second * percent);
         let by = |second: u32| u64::from(second) * rate / 100;
         (by(second) - by(second - 1)) as u32
@@ -247,29 +341,56 @@ impl Sim {
     pub(crate) fn upgrades_view(&self) -> Option<UpgradesView> {
         let upgrades = self.upgrades.as_ref()?;
         let part_view = |part: &Upgrade| {
-            let on = part.changes.on();
-            let (reach, damage) = part.changes.percents();
+            let changes = &part.changes;
+            let (percent, damage) = (changes.first_percent(), changes.damage_percent());
             let (crews, shields) = (&self.rules.crews, &self.rules.shields);
-            let crew = on == UpgradeTarget::Crew;
-            PartView {
+            let mut view = PartView {
                 upgrade: part.name.clone(),
-                on,
+                on: changes.on(),
                 needs: part.needs.clone(),
+                kind: changes.kind().cloned(),
                 metal: part.metal,
                 rare_metal: part.rare_metal,
-                speed_per_second: crew.then(|| speed_with(crews.speed_per_second, reach)),
-                hot_gather_percent: crew.then(|| part.changes.hot_gather_percent()),
-                radius: (!crew).then(|| shields.radius * reach / 100),
-                damage_per_size: if crew {
-                    share(crews.damage_per_size, damage)
-                } else {
-                    self.strained(share(shields.damage_per_size, damage))
-                },
-                blast_damage_per_size: (!crew).then(|| {
-                    let cost = shields.blast_damage_per_size.unwrap_or(0);
-                    self.strained(share(cost, damage))
-                }),
+                speed_per_second: None,
+                hot_gather_percent: None,
+                radius: None,
+                work_percent: None,
+                takes_percent: None,
+                reach: None,
+                hold: None,
+                damage_per_size: None,
+                blast_damage_per_size: None,
+            };
+            match changes {
+                Changes::Crew { .. } => {
+                    view.speed_per_second = Some(speed_with(crews.speed_per_second, percent));
+                    view.hot_gather_percent = Some(changes.hot_gather_percent());
+                    view.damage_per_size = Some(share(crews.damage_per_size, damage));
+                }
+                Changes::Shield { .. } => {
+                    let strained = |cost| Some(self.strained(share(cost, damage)));
+                    view.radius = Some(shields.radius * percent / 100);
+                    view.damage_per_size = strained(shields.damage_per_size);
+                    view.blast_damage_per_size =
+                        strained(shields.blast_damage_per_size.unwrap_or(0));
+                }
+                Changes::Building {
+                    kind,
+                    work_percent,
+                    takes_percent,
+                    ..
+                } => {
+                    view.takes_percent = Some(*takes_percent);
+                    view.work_percent = Some(*work_percent);
+                    view.damage_per_size = Some(share(self.usual_damage_to(kind), damage));
+                }
+                Changes::Beacon { extra_hold, .. } => {
+                    let usual = self.rules.beacon.as_ref();
+                    view.reach = usual.map(|rules| rules.reach * percent / 100);
+                    view.hold = usual.map(|rules| rules.hold + extra_hold);
+                }
             }
+            view
         };
         let fitted_view = |fitted: &Fitted| FittedView {
             on: fitted.on,
@@ -278,7 +399,12 @@ impl Sim {
         };
         Some(UpgradesView {
             crew_speed_per_second: self.rules.crews.speed_per_second,
-            parts: self.parts().iter().map(part_view).collect(),
+            parts: self
+                .parts()
+                .iter()
+                .filter(|part| self.is_offered(part))
+                .map(part_view)
+                .collect(),
             fitted: upgrades.fitted.iter().map(fitted_view).collect(),
         })
     }
@@ -290,11 +416,17 @@ impl Sim {
         )?;
         let fitted = self.upgrades.as_ref().map_or(&[][..], |all| &all.fitted);
         for (index, one) in fitted.iter().enumerate() {
+            let part = self.parts().get(one.part);
             let exists = match one.on {
                 UpgradeTarget::Crew => self.crews.iter().any(|crew| crew.id == one.id),
                 UpgradeTarget::Shield => self.shields.iter().any(|shield| shield.id == one.id),
+                UpgradeTarget::Building => self.kind_of_building(one.id).is_ok_and(|kind| {
+                    part.is_some_and(|part| part.changes.kind() == Some(&kind.name))
+                }),
+                UpgradeTarget::Beacon => {
+                    one.id == 0 && part.is_some_and(|part| self.is_offered(part))
+                }
             };
-            let part = self.parts().get(one.part);
             let mut older = fitted[..index].iter();
             ensure(
                 exists

@@ -17,6 +17,16 @@ const MODELS: Dictionary[String, String] = {
 	"powder_workshop": "res://art/buildings/workshop_powder",
 }
 
+## The finished model of a building with each upgrade. A broken one looks the same with any.
+const UPGRADED: Dictionary[String, String] = {
+	"tuned_drill": "res://art/buildings/drill_faster.glb",
+	"rapid_drill": "res://art/buildings/drill_fastest.glb",
+	"armored_drill": "res://art/buildings/drill_armoured.glb",
+	"tuned_mill": "res://art/buildings/workshop_powder_faster.glb",
+	"twin_mill": "res://art/buildings/workshop_powder_double.glb",
+	"sparing_mill": "res://art/buildings/workshop_powder_sparing.glb",
+}
+
 ## How much of the width of its tiles a footing under a finished model takes. Narrower than the
 ## foundation of any model, so that it stays hidden where the model reaches the ground.
 const FOOTING := 0.82
@@ -73,7 +83,7 @@ func move_to(building: Dictionary) -> void:
 	_stand(HEIGHT)
 
 
-func update(building: Dictionary, step: int, steps_per_second: int) -> void:
+func update(building: Dictionary, step: int, steps_per_second: int, upgrade := "") -> void:
 	var steps_left: int = building.ready_at_step - step
 	_block.rotation.z = 0.0
 	if building.health == 0:
@@ -94,7 +104,7 @@ func update(building: Dictionary, step: int, steps_per_second: int) -> void:
 		if building.health > 0:
 			material.albedo_color = Palette.HULL_DARK
 		# Until it is finished, the plain block is its foundation.
-		_show_model("" if steps_left > 0 and building.health > 0 else _model_for(building))
+		_show_model("" if steps_left > 0 and building.health > 0 else _model_for(building, upgrade))
 
 
 ## What stands on the ground and throws a shadow, by a name that changes with the model.
@@ -103,7 +113,9 @@ func solids() -> Dictionary[String, Node3D]:
 
 
 ## The finished model of a building as it is now, or empty for a plain block.
-func _model_for(building: Dictionary) -> String:
+func _model_for(building: Dictionary, upgrade: String) -> String:
+	if upgrade in UPGRADED and building.health > 0:
+		return UPGRADED[upgrade]
 	if building.kind not in MODELS:
 		return ""
 	return MODELS[building.kind] + ("_broken.glb" if building.health == 0 else ".glb")

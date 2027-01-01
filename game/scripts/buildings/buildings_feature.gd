@@ -96,7 +96,8 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 			add_child(_shapes[building.id])
 		elif GunWords.is_gun(building):
 			_shapes[building.id].move_to(building)
-		_shapes[building.id].update(building, snapshot.step, steps_per_second)
+		_shapes[building.id].update(building, snapshot.step, steps_per_second,
+				UpgradeParts.on(snapshot, "building", building.id))
 		if building.get("target") != null:
 			_aim(_shapes[building.id], building.target)
 	for id: int in _shapes.keys():
@@ -127,7 +128,7 @@ func show_choice(crew: int, thing: int, placing: bool) -> void:
 func things(snapshot: Dictionary) -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	for building: Dictionary in snapshot.buildings.placed:
-		var words := _state(building, snapshot)
+		var words := _state(building, snapshot) + UpgradeWords.fitted(snapshot, "building", building.id)
 		if _is_in_danger(building):
 			words += "\n" + tr("buildings.danger")
 		found.append({"kind": "building", "id": building.id, "x": building.x, "y": building.y,

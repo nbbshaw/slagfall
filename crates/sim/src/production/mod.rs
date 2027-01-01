@@ -183,6 +183,14 @@ fn sensible(number: u32) -> bool {
     (1..=MOST).contains(&number)
 }
 
+/// Batches a step for work of this speed, in grains. A batch slower than a grain a step would
+/// never come, and none is faster than one a second.
+fn speed_of(batch_seconds: u32, percent: u32) -> u64 {
+    let steps = u64::from(batch_seconds) * u64::from(STEPS_PER_SECOND);
+    let most = GRAINS * u64::from(percent) / (100 * steps);
+    most.clamp(1, GRAINS / u64::from(STEPS_PER_SECOND))
+}
+
 impl Site {
     fn new(plan: Plan) -> Result<Self, Refused> {
         let (goods, holds, work) = match plan {
@@ -202,9 +210,7 @@ impl Site {
                 if !good {
                     return Err(Refused::BadPlan);
                 }
-                let steps = u64::from(batch_seconds) * u64::from(STEPS_PER_SECOND);
-                // A batch slower than a grain a step would never come.
-                let most = (GRAINS / steps).max(1);
+                let most = speed_of(batch_seconds, 100);
                 let (mut goods, takes): (Vec<_>, Vec<_>) = takes.into_iter().unzip();
                 goods.push(made);
                 let work = Work {
@@ -351,6 +357,46 @@ impl Production {
         }
         self.settle();
         Ok(())
+    }
+
+    /// Lets a building work at this part of the speed in its plan, and use this much for a batch.
+    /// More than 100 is faster. What it holds and a drill's trickle stay as they are.
+    pub fn set_work(
+        &mut self,
+        site: SiteId,
+        takes: &[u32],
+        batch_seconds: u32,
+        percent: u32,
+    ) -> Result<(), Refused> {
+        let room = self.site(site)?.stocks[0].room;
+        let fits = |&count: &u32| sensible(count) && u64::from(count) * GRAINS <= room;
+        let sensible_work =
+            sensible(batch_seconds) && (1..=1000).contains(&percent) && takes.iter().all(fits);
+        let as_it_is = self.works_like(site, takes, batch_seconds, percent)?;
+        let work = self.sites[site.0].as_mut().and_then(|s| s.work.as_mut());
+        let work = work.filter(|work| sensible_work && work.takes.len() == takes.len());
+        let work = work.ok_or(Refused::BadPlan)?;
+        // Working out the flows again is the slow part, and hardly ever needed.
+        if !as_it_is {
+            work.most = speed_of(batch_seconds, percent);
+            work.takes = takes.to_vec();
+            self.settle();
+        }
+        Ok(())
+    }
+
+    /// Whether a building works at this speed and uses this much. See [`Production::set_work`].
+    pub fn works_like(
+        &self,
+        site: SiteId,
+        takes: &[u32],
+        batch_seconds: u32,
+        percent: u32,
+    ) -> Result<bool, Refused> {
+        let work = self.site(site)?.work.as_ref();
+        Ok(work.is_some_and(|work| {
+            work.most == speed_of(batch_seconds, percent) && work.takes == takes
+        }))
     }
 
     /// Lets a drill go on for ever at this part of its speed once its deposit is empty. Does

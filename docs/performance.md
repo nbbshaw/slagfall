@@ -39,7 +39,32 @@ All of these are *guesses*, set from the readings below. They leave room for tex
 
 ## Measured on a phone
 
-All of this is from one Pixel 11 Pro XL with Android 17, on 30 and 31 December 2026.
+All of this is from one Pixel 11 Pro XL with Android 17, on 30 and 31 December 2026 and 1 January 2027.
+
+### Upgrade and Waves
+
+Build bcfd610, a normal build with the new look, upgrades and waves switched on, played on a hard map on 1 January. It was charging, with the sound on, and the app's data was not cleared. Each row was measured once.
+
+| What | Slowest frame | Frames over 33 ms | Processor use, of one core |
+| --- | --- | --- | --- |
+| First 5 seconds of New run | **450 ms** | 2 | |
+| First 5 seconds after Play again | 158 ms | 3 | |
+| First 5 seconds after Continue | 225 ms | 3 | |
+| Playing at normal speed, 30 seconds | 33 ms | 0 | 66% |
+| A fall, with the first finished gun and generator | none was slow | 0 | 62% |
+| First wave, three machines | 33 ms | 0 | 63% |
+| A fall at 4x speed, a shield breaks | 33 ms | 0 | 68% |
+| A wave, two guns firing and one breaking | 33 ms | 0 | 61% |
+| Closest zoom over about five craters, after the second fall | 33 ms | 0 | 60% |
+| Closest zoom over craters and hot slag, after the third fall | 33 ms | 0 | 65% |
+| Playing at 200% text, 9 seconds | 58 ms | 2 | 65% |
+| Settings scrolling at 200% text | 117 ms | 4 | 60% |
+| Credits scrolling at 200% text | 167 ms | 2 | 45% |
+| Paused, 30 seconds, at 15 frames a second | 217 ms, once | | 18% |
+
+The rows of falls, waves, craters and play at 200% text leave out the first moment after Resume, which takes one or two frames of 83 to 158 ms. Only play at 200% text had slow frames after that. The slow frames while scrolling come at the same kind of moment, when the game goes back from 15 to 60 frames a second.
+
+Memory was 702 MB in the first fall and 704 MB after the third, so it does not grow during a run. The screen stayed at 60 Hz. Android gave no heat warning, and the battery reached 32.9 °C. Graphics times, later falls and a cold start were not measured.
 
 ### The first run after installing
 
@@ -250,19 +275,20 @@ Before and after on a computer, for changes merged on 30 December 2026. None of 
 ## What this means
 
 - **The fall loop is light enough for a fast phone.** Nothing here should delay the first playtest. A cheaper phone still has to be tried.
-- **The new look is smooth enough to switch on,** with its shadows and glows, also through a whole fall, now that the freeze below is short. When to switch it on is a design choice.
+- **The new look is smooth in a normal game,** with its shadows, glows, craters, buildings and enemies. It has been on since 1 January.
 - **The first New run after installing froze the game for about two seconds, in both looks.** A phone takes most of a second to prepare each kind of material that the sun lights, the first time it appears. Since [pull request 300](https://github.com/nbbshaw/slagfall/pull/300) this happens while the menu shows, and a third to half a second is left. Most of that is making the region screen, not drawing it.
-- **Android's automatic frame rate is off,** with `swappy_mode` in `project.godot`. After every long frame it seemed to halve the frame rate for seconds: the slow frames were spent waiting, while the graphics chip needed 3 to 11 ms. Only the globe has been timed without it, so time New run too. A phone too slow for 60 frames a second now gets an uneven rate instead of a steady 30. If that looks bad, put it back. The screen ran at 120 Hz without it, which may use more battery.
+- **Android's automatic frame rate is off,** with `swappy_mode` in `project.godot`. After every long frame it seemed to halve the frame rate for seconds. Without it, New run stops once and is then even: 2 frames over 33 ms in 5 seconds, where there were about 50. A phone too slow for 60 frames a second now gets an uneven rate instead of a steady 30. If that looks bad, put it back.
+- **Going back to the full rate costs one or two long frames,** 83 to 158 ms after Resume. The picture stood still just before, so it is felt as a short delay, not as a stutter. At 15 frames a second a frame already lasts 67 ms, which probably explains most of it. This can wait until the game is polished. Pausing at 30 frames a second would shorten it, but use more battery.
 - **40 enemies at once are fine.** They add about 20 draw calls and 22,000 triangles.
 - **Keep the shadows drawn into the ground.** The sun's real shadows ran as smoothly here, but take 219 draw calls against a target of 150, and nearly twice the triangles.
 - **Land is the dearest thing on the screen,** at 2.7 ms of graphics time in the second timing build. The models cost nothing that could be measured there.
 - **A cheaper phone may need a lower map resolution.** Three quarters saves 30% of the graphics time. It does not save memory.
-- **Memory is inside its new target, with little to spare.** The new look adds 200 to 262 MB to an empty screen, and the limit is 300. The target was loosened, the game did not get smaller. Whether a phone with 4 GB copes is unknown until one is tried.
+- **Memory is inside its new target, with little to spare.** The new look adds 200 to 262 MB to an empty screen, and the limit is 300. A run with it used 704 MB after three falls, about 250 above an empty screen. The target was loosened, the game did not get smaller. Whether a phone with 4 GB copes is unknown until one is tried.
 - **Look for memory in the region screen first.** It adds about 90 MB before any land or model. On a computer the same step adds about 21 MB to Godot's own count, against 43 on the phone, and nothing large could be found to remove.
 - **Lighting is a smaller part than a computer suggested.** Our own sun saves at most 22 MB on the phone, not the 100 MB measured on a computer, so it is not worth changing the shaders for. Still reuse a lit material where one fits, because each new kind keeps roughly 10 MB.
 - **A phone that can't keep up draws the map at three quarters of the resolution,** once, by itself. No phone slow enough to need it has been tried.
 - **Opening the globe still freezes twice, for about half a second and a fifth of a second.** It was over a second each time.
-- **A pause uses a third of the processor time of playing,** so the target is met with room to spare. It was half before the sounds changed.
+- **A pause uses less than a third of the processor time of playing,** so the target is met with room to spare. It was half before the sounds changed.
 - **At least two thirds of the memory is there before anything is drawn.** On a computer, an empty Godot project uses about as much as this game does at that point, so most of it is probably the engine and the graphics driver. The game's own share is what comes on top, 168 MB in the first timing build and 224 MB in the second, and that is what to watch.
 - **Limit the walker to about 10 on screen.** A crowd needs a model that draws 500 triangles or fewer from the usual distance, in one call with `MultiMesh`. From the usual distance a walker is about a dozen pixels tall, so most of its triangles are smaller than a pixel.
 - **Hundreds of colonists need a lighter snapshot.** Its cost grows with every crew, and all of it lands in one frame. Solve this in milestone 3, not before.

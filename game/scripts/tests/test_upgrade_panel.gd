@@ -124,7 +124,7 @@ func test_words_for_lists_and_messages() -> void:
 	_sim.event_received.emit({"type": "upgrade_fitted", "step": 1, "upgrade": "wide_dome", "on": "shield", "id": 1,
 			"x": 0, "y": 0, "metal": 40, "rare_metal": 10, "ready_at_step": 9})
 	_check("Wide dome is fitted" in _text("Notice"), "a message comes when it is paid: " + _text("Notice"))
-	for reason: String in ["no_such_upgrade", "already_fitted", "needs_first_step", "not_at_pad"]:
+	for reason: String in ["no_such_upgrade", "already_fitted", "needs_first_step", "not_at_pad", "out_of_use"]:
 		_check(PlacingFeature.refusal(reason) != tr("screen.refused.other"), reason + " has words")
 	for part: Dictionary in JSON.parse_string(FileAccess.get_file_as_string("res://data/upgrades.json")).parts:
 		_check(tr("upgrades.part." + part.name) != "upgrades.part." + part.name, part.name + " has a name")
