@@ -39,6 +39,7 @@ pub(super) fn hive_rules() -> HiveRules {
         pod_health: 45,
         hit_radius: 512,
         slag_damage_per_size: 60,
+        beacon_within: 640,
         beacon_reach: 3584,
         eats_after_seconds: 20,
         eats_percent: 25,
@@ -520,10 +521,12 @@ fn a_nest_eats_the_slag_that_hits_it_and_the_hive_learns_who_called_it() {
     hive_rules.small_nest.health = 10_000;
     let mut sim = warned(rules);
     let (id, x, y) = MIDDLE;
-    let spot = sim.beacon_spot(x + 512, y).unwrap();
+    let spot = sim.beacon_spot(x + 640, y).unwrap();
     assert_eq!(spot.reach, MAP_SIZE);
-    assert_eq!(sim.beacon_spot(x + 513, y).unwrap().reach, 1500);
-    set_beacon(&mut sim, MIDDLE);
+    assert_eq!(sim.beacon_spot(x + 641, y).unwrap().reach, 1500);
+    // Further away than slag that comes down by itself could be to hit it.
+    assert!(hive(&sim).hit_radius < 640);
+    set_beacon(&mut sim, (id, x + 640, y));
     let events = news(go_on(&mut sim, 1, SALVAGE_AT));
     let hits: Vec<(u32, u32, bool, u32)> = events
         .iter()
@@ -545,7 +548,7 @@ fn a_nest_eats_the_slag_that_hits_it_and_the_hive_learns_who_called_it() {
     assert!(events.contains(&HiveEvent::NestAte {
         nest: Some(id),
         pile: 101,
-        x,
+        x: x + 640,
         y,
         size
     }));

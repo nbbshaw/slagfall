@@ -152,6 +152,8 @@ pub struct HiveView {
     pub tactics: Vec<TacticView>,
     /// Slag that comes down this near to a nest hits it.
     pub hit_radius: i32,
+    /// A beacon this near to a nest calls from further away, and what it called hits the nest.
+    pub beacon_within: i32,
     pub crew_damage_per_second: u32,
     pub crew_stops_at: u32,
 }

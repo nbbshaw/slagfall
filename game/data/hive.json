@@ -10,6 +10,7 @@
   "pod_health": 45,
   "hit_radius": 512,
   "slag_damage_per_size": 50,
+  "beacon_within": 768,
   "beacon_reach": 3584,
   "eats_after_seconds": 20,
   "eats_percent": 25,

@@ -29,7 +29,7 @@ use crate::{
 };
 
 /// Raise this when what a save holds of this feature changes shape.
-pub(crate) const VERSION: u32 = 3;
+pub(crate) const VERSION: u32 = 4;
 
 /// The health of a nest and the harm done to it are kept in hundredths, so that an answer
 /// weakens each second of work by exactly its percentage.
@@ -383,7 +383,7 @@ impl Sim {
     pub(crate) fn reach_beside_nest(&self, at: Point) -> Option<i32> {
         let (hold, rules) = (self.hive.as_ref()?, self.rules.hive.as_ref()?);
         let mut nests = hold.standing().filter(|nest| nest.found);
-        let helped = nests.any(|nest| nest.at.within(rules.hit_radius, at));
+        let helped = nests.any(|nest| nest.at.within(rules.beacon_within, at));
         helped.then_some(rules.beacon_reach)
     }
 
@@ -401,7 +401,12 @@ impl Sim {
         let Some((hold, rules)) = self.hive.as_ref().zip(self.rules.hive.as_ref()) else {
             return;
         };
-        let near = |nest: &&Nest| nest.at.within(rules.hit_radius, zone.lands_at);
+        let reach = if called {
+            rules.hit_radius.max(rules.beacon_within)
+        } else {
+            rules.hit_radius
+        };
+        let near = |nest: &&Nest| nest.at.within(reach, zone.lands_at);
         let hit: Vec<(u32, bool, Point)> = hold
             .standing()
             .filter(near)
@@ -891,6 +896,7 @@ impl Sim {
                 })
                 .collect(),
             hit_radius: rules.hit_radius,
+            beacon_within: rules.beacon_within,
             crew_damage_per_second: rules.crew_damage_per_second,
             crew_stops_at: rules.crew_stops_at,
         })
