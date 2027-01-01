@@ -225,7 +225,7 @@ func test_map_beside_a_long_report() -> void:
 	var words: ScrollContainer = _control("ReportScroll")
 	# Lets the engine treat this computer as one with a touch screen.
 	Input.emulate_touch_from_mouse = true
-	for lines: int in [6, 9, 30]:
+	for lines: int in [7, 9, 30]:
 		await _show_long_report(lines)
 		_check(hud.notice.visible, "a message shows with %d lines" % lines)
 		_check(_control("Top").size.y <= strip.size.y, "the row of panels does not scroll with %d lines" % lines)
