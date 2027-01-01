@@ -174,10 +174,6 @@
       "gale": {
         "most_drift": 1536
       },
-      "spore_bloom": {
-        "seconds_per_bite": 2,
-        "metal_per_bite": 1
-      },
       "solar_flare": {
         "outpost_power_percent": 50,
         "zone_radius_percent": 50

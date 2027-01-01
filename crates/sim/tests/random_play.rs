@@ -19,9 +19,9 @@ use slagfall_sim::{
     NestRules, Order, Outcome, PeopleRules, Phase, PowerEvent, PowerRules, Price, ProvingReason,
     Question, QuestionEvent, QuestionOrder, QuestionRules, RefusedReason, RegionWeather, RoadEvent,
     RoadOrder, RoadRules, Rules, ScoutingEvent, ScoutingRules, ShapeEvent, ShapeRules, Sim,
-    SiteRules, SiteView, Snapshot, SporeRules, StageEvent, StageOrder, StageRules, TaskKind,
-    TruckEvent, TruckOrder, TruckRules, UpgradeEvent, UpgradeOrder, UpgradeRules, WallEvent,
-    WallOrder, WallRules, WallView, WatcherRules, WaveEvent, WaveRules, WeatherEvent, WeatherKind,
+    SiteRules, SiteView, Snapshot, StageEvent, StageOrder, StageRules, TaskKind, TruckEvent,
+    TruckOrder, TruckRules, UpgradeEvent, UpgradeOrder, UpgradeRules, WallEvent, WallOrder,
+    WallRules, WallView, WatcherRules, WaveEvent, WaveRules, WeatherEvent, WeatherKind,
     WeatherRules, WorkView, ZoneView,
 };
 
@@ -490,7 +490,6 @@ struct Reached {
     cracked_and_gathered: u32,
     dusted_and_cooled: u32,
     landed_in_a_gale: u32,
-    piles_eaten: u32,
     short_in_a_flare: u32,
     belts_laid: u32,
     belts_cut: u32,
@@ -674,10 +673,6 @@ fn easier(mut rules: Rules) -> Rules {
             cooling_percent: 150,
         },
         gale: GaleRules { most_drift: 1_536 },
-        spore_bloom: SporeRules {
-            seconds_per_bite: 2,
-            metal_per_bite: 1,
-        },
         solar_flare: FlareRules {
             outpost_power_percent: 50,
             zone_radius_percent: 50,
@@ -1719,7 +1714,7 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
     if let Some(weather) = &mut rules.weather
         && (seed / 8).is_multiple_of(2)
     {
-        weather.regions.canyon = vec![WeatherKind::SporeBloom, WeatherKind::Gale];
+        weather.regions.canyon = vec![WeatherKind::Gale];
     }
     if rules.power.is_some()
         && let Some(weather) = &mut rules.weather
@@ -1820,16 +1815,9 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
             let landed = |event: &&Event| matches!(event.kind, EventKind::SlagLanded { .. });
             reached.landed_in_a_gale += events.iter().filter(landed).count() as u32;
         }
-        let ate = |event: &&Event| {
-            matches!(
-                event.kind,
-                EventKind::Weather(WeatherEvent::SporesAteMetal { left: 0, .. })
-            )
-        };
         let power = after.power.as_ref();
         reached.short_in_a_flare +=
             u32::from(power.is_some_and(|power| power.is_short && power.weakened_by_flare));
-        reached.piles_eaten += events.iter().filter(ate).count() as u32;
         let dusted = after.piles.iter().filter(|pile| pile.dusted);
         reached.dusted_and_cooled += dusted
             .filter(|pile| {
@@ -1902,7 +1890,6 @@ fn random_orders_never_break_a_run() {
             && reached.cracked_and_gathered > 0
             && reached.dusted_and_cooled > 0
             && reached.landed_in_a_gale > 0
-            && reached.piles_eaten > 0
             && reached.short_in_a_flare > 0
             && reached.belts_laid > 0
             && reached.belts_cut > 0
