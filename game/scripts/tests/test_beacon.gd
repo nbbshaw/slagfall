@@ -334,6 +334,34 @@ func test_a_nest_helps_only_from_close_by() -> void:
 	_check(tr("beacon.nest_helps") not in BeaconWords.about(spot.merged({"reach": 3584}, true), now), "nor when it is close enough")
 
 
+func test_rings_show_where_a_nest_helps() -> void:
+	var sim := _new_beacon_run()
+	var nests := [{"id": 1, "x": EMPTY.x, "y": EMPTY.y, "first": true, "health": 600, "max_health": 600, "eats_pile": null,
+			"eats_at_step": null}, {"id": 2, "x": GOOD.x, "y": GOOD.y, "first": false, "health": 0, "max_health": 300,
+			"eats_pile": null, "eats_at_step": null}]
+	sim.state["hive"] = {"nests": nests, "pods": null, "watcher": null, "tactics": [], "hit_radius": 512,
+			"beacon_within": 768, "crew_damage_per_second": 2, "crew_stops_at": 20}
+	_sim.advanced.emit(sim.steps)
+	await _frames()
+	var rings := _feature()._nest_rings
+	_check(rings.is_empty(), "no ring before a place is chosen")
+	(_control("Beacon") as Button).pressed.emit()
+	await _frames()
+	_check(rings.keys() == [EMPTY], "a ring round the nest that is left, and none round a broken one")
+	_check((rings[EMPTY] as LandMarking)._radius == 12.0, "it is as wide as the nest helps")
+	sim.state.hive = sim.state.hive.merged({"nests": [nests[1]]}, true)
+	_sim.advanced.emit(sim.steps)
+	await _frames()
+	_check(rings.is_empty(), "it goes with its nest")
+	sim.state.hive = sim.state.hive.merged({"nests": nests}, true)
+	_sim.advanced.emit(sim.steps)
+	await _frames()
+	_check(rings.size() == 1, "and comes back")
+	orders.clear()
+	await _frames()
+	_check(rings.is_empty(), "no ring once the choice is over")
+
+
 func test_every_refusal_has_words() -> void:
 	for key: String in ["screen.refused.too_late", "screen.refused.switched_off"]:
 		_check(tr(key) != key, key + " has words")
@@ -348,7 +376,7 @@ func test_fits_phones() -> void:
 	# One that is not close enough to help, which adds a sentence.
 	sim.state["hive"] = {"nests": [{"id": 1, "x": EMPTY.x + 900, "y": EMPTY.y, "first": true, "health": 600, "max_health": 600,
 			"eats_pile": null, "eats_at_step": null}], "pods": null, "watcher": null, "tactics": [], "hit_radius": 512,
-			"crew_damage_per_second": 2, "crew_stops_at": 20}
+			"beacon_within": 768, "crew_damage_per_second": 2, "crew_stops_at": 20}
 	sim.warn()
 	_sim.advanced.emit(sim.steps)
 	var area: SafeArea = hud.get_node("SafeArea")
