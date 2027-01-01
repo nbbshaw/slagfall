@@ -957,14 +957,24 @@ fn a_broken_gun_takes_no_powder_until_it_is_repaired() {
     assert!(matches!(loads(&events)[..], [(_, gun, true)] if gun == id));
 }
 
-/// Both want the same powder in the same step.
-#[test]
-fn guns_come_before_charges_as_a_wave_sets_off() {
+/// The shipped charges, 5 powder each. Crews go to the shelter only when told to.
+fn rules_with_powder_and_charges() -> Rules {
     let mut rules = rules_with_powder();
-    powder_rules(&mut rules).goods_each = 20;
     let charges = fall_loop::content("charges").replace("\"on\": false,", "");
     rules.charges = Some(serde_json::from_str(&charges).unwrap());
     rules.crews.shelter_after_work = false;
+    rules
+}
+
+fn all_charges(sim: &Sim) -> slagfall_sim::ChargesView {
+    sim.snapshot().charges.unwrap()
+}
+
+/// Both want the same powder in the same step.
+#[test]
+fn guns_come_before_charges_as_a_wave_sets_off() {
+    let mut rules = rules_with_powder_and_charges();
+    powder_rules(&mut rules).goods_each = 20;
     let mut sim = calm_with_powder(rules);
     let at = beside_the_way(&sim, 80, 700.0);
     let id = gun_at(&mut sim, at);
@@ -980,4 +990,49 @@ fn guns_come_before_charges_as_a_wave_sets_off() {
     let events = run(&mut sim, 50);
     assert_eq!(loads(&events), [(first, id, true)]);
     assert!(sim.snapshot().charges.unwrap().crews.is_empty());
+}
+
+/// The pad holds 20 powder, and the wave of fall 4 comes through the fall. With two guns to load,
+/// three crews in the shelter get only two charges.
+#[test]
+fn crews_that_shelter_leave_the_powder_that_guns_need() {
+    let run_with = |switched_off: bool| {
+        let mut rules = rules_with_powder_and_charges();
+        rules.waves.as_mut().unwrap().first_fall = 4;
+        rules.falls.blast_radius_per_size = 1;
+        let mut sim = calm_with_powder(rules);
+        let pad = sim.snapshot().pad;
+        gun_at(&mut sim, (pad.x + 1_500, pad.y));
+        assert_eq!(all_charges(&sim).kept_for_guns, 5);
+        let far = gun_at(&mut sim, (pad.x - 1_500, pad.y));
+        assert_eq!(all_charges(&sim).kept_for_guns, 10);
+        if switched_off {
+            give(&mut sim, set_powder(far, false));
+            assert_eq!(
+                all_charges(&sim).kept_for_guns,
+                5,
+                "its share is free at once"
+            );
+        }
+        for crew in 1..=3 {
+            give(&mut sim, Order::ShelterCrew { crew });
+        }
+        until(&mut sim, |now| now.phase == Phase::Salvage);
+        sim
+    };
+    let mut sim = run_with(false);
+    assert_eq!(all_charges(&sim).crews, [1, 2]);
+    assert_eq!((in_store(&sim), all_charges(&sim).kept_for_guns), (10, 10));
+    // The player may still use it all.
+    let order = ChargeOrder::FetchCharge {
+        crew: 3,
+        building: None,
+    };
+    give(&mut sim, Order::Charges(order));
+    run(&mut sim, 1);
+    assert_eq!(all_charges(&sim).crews, [1, 2, 3]);
+    assert_eq!((in_store(&sim), all_charges(&sim).kept_for_guns), (5, 5));
+
+    let sim = run_with(true);
+    assert_eq!(all_charges(&sim).crews, [1, 2, 3]);
 }

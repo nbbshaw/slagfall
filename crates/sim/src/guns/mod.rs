@@ -397,6 +397,21 @@ impl Sim {
         }
     }
 
+    /// How much of these goods the landing pad keeps back for the next wave: enough for each gun
+    /// that is set up and is to load. Crews leave it there unless the player sends one.
+    pub(crate) fn kept_for_guns(&self, goods: &str) -> u32 {
+        let powder = self.powder_rules().filter(|powder| powder.goods == goods);
+        let Some(powder) = powder.filter(|_| self.wave_will_set_off()) else {
+            return 0;
+        };
+        let guns = self.guns.iter().flat_map(|all| &all.guns);
+        let loads = guns.filter(|gun| {
+            let full = self.gun(gun.building).map(|(_, kind)| kind.setup_seconds);
+            full == Some(gun.set_up) && gun.powder.is_some_and(|powder| powder.on)
+        });
+        powder.goods_each * loads.count() as u32
+    }
+
     /// Call this once the wave that is here is over.
     pub(crate) fn unload_guns(&mut self) {
         let guns = self.guns.iter_mut().flat_map(|all| &mut all.guns);

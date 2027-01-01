@@ -509,6 +509,19 @@ impl Sim {
         })
     }
 
+    /// The next wave that has been announced and has not started.
+    fn coming_wave(&self) -> Option<Plan<'_>> {
+        let fall = self.clock.fall;
+        let falls = [fall, fall + 1].into_iter();
+        let mut plans = falls.filter_map(|fall| self.wave_in(fall));
+        plans.find(|plan| !plan.has_started(&self.clock))
+    }
+
+    /// Whether a wave that the player knows of is still to set off.
+    pub(crate) fn wave_will_set_off(&self) -> bool {
+        self.coming_wave().is_some() || self.has_wave_here() && !self.wave_is_on_its_way()
+    }
+
     /// How far this place is from the way of the wave that is here, squared.
     pub(crate) fn distance_to_wave_route(&self, at: Point) -> i64 {
         let lines = self.wave_route().windows(2);
@@ -950,10 +963,7 @@ impl Sim {
     pub(crate) fn waves_view(&self) -> Option<WavesView> {
         let (rules, waves) = (self.rules.waves.as_ref()?, self.waves.as_ref()?);
         let fall = self.clock.fall;
-        let coming = [fall, fall + 1]
-            .into_iter()
-            .filter_map(|fall| self.wave_in(fall))
-            .find(|plan| !plan.has_started(&self.clock));
+        let coming = self.coming_wave();
         let here = waves.here.as_ref();
         let route = self.wave_route();
         let enemy_view = |enemy: &Enemy| {
