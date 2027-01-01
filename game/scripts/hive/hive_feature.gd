@@ -5,6 +5,8 @@ extends RegionFeature
 
 const NEST_HEIGHT := 7.0
 const FIRST_NEST_HEIGHT := 12.0
+## Where guns hit a nest, above the ground.
+const SHOT_AT := 3.0
 const NEST_WIDTH := 4.7
 const FIRST_NEST_WIDTH := 7.0
 const PODS_WIDTH := 2.6
@@ -31,6 +33,8 @@ var _meals: Dictionary[int, Node3D] = {}
 var _made_with := []
 ## What the report says since the last one, and how many of these lines were in one already.
 var _report: Array[String] = []
+## The tactic that new pods grow against, until the snapshot says whether anybody can see them.
+var _pods_to_tell := ""
 var _told_lines := 0
 var _losses := 0
 var _told_losses := 0
@@ -45,6 +49,7 @@ func clear() -> void:
 	_step = -1
 	_forget_shapes()
 	_report.clear()
+	_pods_to_tell = ""
 	_told_lines = 0
 	_losses = 0
 	_told_losses = 0
@@ -66,6 +71,10 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	_show_pods()
 	_show_watcher(snapshot.step != _step)
 	_step = snapshot.step
+	if not _pods_to_tell.is_empty():
+		notice_wanted.emit(HiveWords.growing(_pods_to_tell) + (". " + tr("hive.growing.in_sight")
+				if snapshot.hive.pods != null else tr("hive.growing.out_of_sight")))
+		_pods_to_tell = ""
 	# A wave that is here matters more than what the hive remembers.
 	var wave: Variant = snapshot.get("waves", {}).get("here")
 	_panel.show_words(HiveWords.memory(snapshot.hive), HiveWords.short_memory(snapshot.hive) if wave == null else "")
@@ -132,7 +141,9 @@ func show_event(event: Dictionary) -> void:
 			if event.health > 0:
 				_tell("hive.hit_by_slag")
 		"nest_broken":
-			if event.crew == null:
+			if event.building != null:
+				_tell("hive.broken_by_gun")
+			elif event.crew == null:
 				_tell("hive.broken_by_slag")
 			else:
 				_tell("hive.broken_by_crew" if event.rare_metal == 0 else "hive.broken_by_crew.rare",
@@ -154,11 +165,11 @@ func show_event(event: Dictionary) -> void:
 		"hive_forgot":
 			_tell("hive.forgot", {"tactic": HiveWords.tactic(event.tactic, false)})
 		"hive_growing":
-			notice_wanted.emit(HiveWords.growing(event.tactic) + ". " + tr("hive.growing.what_to_do"))
+			_pods_to_tell = event.tactic
 		"hive_pods_broken":
 			_tell("hive.pods_broken", {"crew": _crew(event.crew)})
 		"hive_hatched":
-			_tell("hive.hatched", {"tactic": HiveWords.tactic(event.tactic, false)})
+			_tell("hive.hatched.guns" if event.tactic == "guns" else "hive.hatched", {"tactic": HiveWords.tactic(event.tactic, false)})
 
 
 func width_at(place: Vector2i, snapshot: Dictionary) -> float:

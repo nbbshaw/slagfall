@@ -32,6 +32,8 @@ static func state(gun: Dictionary, crews: Array, steps_per_second: int) -> Strin
 	if gun.setup_steps_left > 0:
 		return " " + _tr("guns.state.not_set_up").format(
 				{"seconds": MapTargets.seconds(gun.setup_steps_left, steps_per_second)})
+	if gun.has("nest"):
+		return " " + _tr("guns.state.at_nest")
 	return " " + _tr("guns.state.shooting" if gun.target != null else "guns.state.ready")
 
 
