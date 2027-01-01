@@ -27,7 +27,7 @@ New files named `*_tests.gd` in `game/scripts/tests/` are included automatically
 
 For now, these local checks decide each merge. They must pass on the exact commit that is merged. Reviewed pull requests are usually merged together in one batch, and then they must pass on the whole batch.
 
-GitHub runs the same checks on `main` after each merge, and also builds the game and starts it on Windows, Linux and Android. If merges come quickly, it tests only the newest one. If `CI passed` fails on `main`, fix the cause or take it out before merging anything else. Hand out a build only from a commit where it passed. Mac and iPhone are checked only before a release, or when someone starts `Apple builds` by hand.
+GitHub runs the same checks on `main` after each merge, and also builds the game and starts it on Windows, Linux and Android. If merges come quickly, it tests only the newest one. If `CI passed` fails on `main`, fix the cause or take it out before merging anything else. A build for the project's own testing can go out as soon as its files are there, if the local checks passed on that commit. Say what has not run yet. Give other people a build only from a commit where `CI passed`. Mac and iPhone are checked only before a release, or when someone starts `Apple builds` by hand.
 
 GitHub does not test a pull request by itself, except for the quick checks on one from a fork. Add the label `full build` to run the full set, for example when a change could behave differently on another system, changes how the game is built, or needs a build that someone can download.
 

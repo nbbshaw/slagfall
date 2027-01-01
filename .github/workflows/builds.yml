@@ -155,10 +155,10 @@ jobs:
             emulator.log
           retention-days: 7
 
-  # Offered only after the game has started on every platform.
+  # Offered while `smoke` still runs, so that test builds do not wait for it. "CI passed" does.
   downloads:
     name: Offer the downloads
-    needs: smoke
+    needs: package
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     # Only main may read the lasting Android test key. An empty name means no environment.
