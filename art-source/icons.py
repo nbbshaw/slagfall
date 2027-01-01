@@ -116,6 +116,12 @@ ICONS: dict[str, Shapes] = {
     "spore_bloom": [
         ("SPORES", bubble(x, y, radius)) for x, y, radius in [(11.5, 19, 8.5), (23, 11, 6), (24.5, 24.5, 4.5)]
     ],
+    # A disc with loose rays, as on the ground.
+    "solar_flare": [
+        ("FLARE", "M16 9.5l4.6 1.9 1.9 4.6-1.9 4.6-4.6 1.9-4.6-1.9L9.5 16l1.9-4.6z"),
+        ("FLARE", "M14.6 2h2.8v4.5h-2.8zM14.6 25.5h2.8V30h-2.8zM2 14.6h4.5v2.8H2zM25.5 14.6H30v2.8h-4.5z"),
+        ("FLARE", "M5.1 7.1l2-2 3.2 3.2-2 2zM21.7 23.7l2-2 3.2 3.2-2 2zM24.9 5.1l2 2-3.2 3.2-2-2zM8.3 21.7l2 2-3.2 3.2-2-2z"),
+    ],
     # The number is the simulation's heat, as in the slag models.
     "slag_heat_0": slag("SLAG_COLD", 0),
     "slag_heat_1": slag("SLAG_DULL", 1),

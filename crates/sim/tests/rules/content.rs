@@ -61,14 +61,14 @@ fn bad_content_is_named_in_the_error() {
         ("salvage", "[9, 6, 3]", "[9, 9, 3]", "rare_metal_per_size"),
         (
             "stages",
-            "false,\n  \"falls_to_call\": 3",
+            "false,\n  \"falls_to_call\": 12",
             "true,\n  \"falls_to_call\": 0",
             "falls_to_call is 0",
         ),
         (
             "stages",
-            "false,\n  \"falls_to_call\": 3,\n  \"last_fall\": 12",
-            "true,\n  \"falls_to_call\": 3,\n  \"last_fall\": 101",
+            "false,\n  \"falls_to_call\": 12,\n  \"last_fall\": 12",
+            "true,\n  \"falls_to_call\": 12,\n  \"last_fall\": 101",
             "last_fall is 101",
         ),
         // Not a number out of range, but a file that does not fit.

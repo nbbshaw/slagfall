@@ -9,6 +9,7 @@ use crate::rules::in_range;
 pub struct StageRules {
     /// How many falls the player can choose from once the region is ready to be secured. The
     /// last of them is the proving fall if they have not called it before.
+    /// As many as `last_fall` or more means that it never comes by itself before that one.
     pub falls_to_call: u32,
     /// A region that is not secured by this fall is not taken. It takes the place of `count` in
     /// `falls.json`.

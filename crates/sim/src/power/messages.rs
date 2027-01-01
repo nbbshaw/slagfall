@@ -20,4 +20,8 @@ pub struct PowerView {
     pub is_short: bool,
     /// What shields lose while power is short, against what they lose otherwise.
     pub short_damage_percent: u32,
+    /// Whether a solar flare takes some of the outpost's power now, which `supply` already counts.
+    /// It lasts through the calm after its fall. Left out at all other times.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub weakened_by_flare: bool,
 }

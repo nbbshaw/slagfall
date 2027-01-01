@@ -13,11 +13,11 @@ use slagfall_sim::{
     BuildingRules, CarryEvent, CarryRules, ChainEvent, ChainOrder, ChainRules, ChargeEvent,
     ChargeOrder, ChargeRules, ColdRules, Command, CrewSight, CrewView, DustRules, EnemyRules,
     Event, EventKind, FallKind, FetchingEvent, FetchingOrder, FetchingRules, FinishedReason,
-    FogRules, Food, GaleRules, GunEvent, GunKind, GunOrder, GunRules, HiringEvent, HiringOrder,
-    HiringRules, HiveEvent, HiveOrder, HiveRules, Land, LearningRules, LengthRules, LossEvent,
-    LossOrder, LossRules, MAP_SIZE, MachineEvent, MachineOrder, MachineRules, MapRules, NestRules,
-    Order, Outcome, PeopleRules, Phase, PowerEvent, PowerRules, Price, ProvingReason, Question,
-    QuestionEvent, QuestionOrder, QuestionRules, RefusedReason, RegionWeather, RoadEvent,
+    FlareRules, FogRules, Food, GaleRules, GunEvent, GunKind, GunOrder, GunRules, HiringEvent,
+    HiringOrder, HiringRules, HiveEvent, HiveOrder, HiveRules, Land, LearningRules, LengthRules,
+    LossEvent, LossOrder, LossRules, MAP_SIZE, MachineEvent, MachineOrder, MachineRules, MapRules,
+    NestRules, Order, Outcome, PeopleRules, Phase, PowerEvent, PowerRules, Price, ProvingReason,
+    Question, QuestionEvent, QuestionOrder, QuestionRules, RefusedReason, RegionWeather, RoadEvent,
     RoadOrder, RoadRules, Rules, ScoutingEvent, ScoutingRules, ShapeEvent, ShapeRules, Sim,
     SiteRules, SiteView, Snapshot, SporeRules, StageEvent, StageOrder, StageRules, TaskKind,
     TruckEvent, TruckOrder, TruckRules, UpgradeEvent, UpgradeOrder, UpgradeRules, WallEvent,
@@ -491,6 +491,7 @@ struct Reached {
     dusted_and_cooled: u32,
     landed_in_a_gale: u32,
     piles_eaten: u32,
+    short_in_a_flare: u32,
     belts_laid: u32,
     belts_cut: u32,
     belts_mended: u32,
@@ -676,6 +677,10 @@ fn easier(mut rules: Rules) -> Rules {
         spore_bloom: SporeRules {
             seconds_per_bite: 2,
             metal_per_bite: 1,
+        },
+        solar_flare: FlareRules {
+            outpost_power_percent: 50,
+            zone_radius_percent: 50,
         },
     });
     rules
@@ -1716,6 +1721,11 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
     {
         weather.regions.canyon = vec![WeatherKind::SporeBloom, WeatherKind::Gale];
     }
+    if rules.power.is_some()
+        && let Some(weather) = &mut rules.weather
+    {
+        weather.regions.flat = vec![WeatherKind::SolarFlare, WeatherKind::AcidFog];
+    }
     // In a third of the runs few can pay for treatment, so that crews also come back for free.
     if seed % 3 == 1 {
         rules.crews.treatment_cost = 200;
@@ -1816,6 +1826,9 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
                 EventKind::Weather(WeatherEvent::SporesAteMetal { left: 0, .. })
             )
         };
+        let power = after.power.as_ref();
+        reached.short_in_a_flare +=
+            u32::from(power.is_some_and(|power| power.is_short && power.weakened_by_flare));
         reached.piles_eaten += events.iter().filter(ate).count() as u32;
         let dusted = after.piles.iter().filter(|pile| pile.dusted);
         reached.dusted_and_cooled += dusted
@@ -1890,6 +1903,7 @@ fn random_orders_never_break_a_run() {
             && reached.dusted_and_cooled > 0
             && reached.landed_in_a_gale > 0
             && reached.piles_eaten > 0
+            && reached.short_in_a_flare > 0
             && reached.belts_laid > 0
             && reached.belts_cut > 0
             && reached.belts_mended > 0

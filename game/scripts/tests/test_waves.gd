@@ -48,11 +48,7 @@ func test_enemies_are_drawn() -> void:
 	var shapes := _feature()._shapes
 	_check(shapes._bodies.multimesh.visible_instance_count == 3, "one shape for each")
 	_check(is_equal_approx(shapes._enemies[2].health, 0.5), "with the health it has left")
-	_check("Wave: 4 of 6" in _text("WavesWords"), "those still to come count as left: " + _text("WavesWords"))
-	sim.state.waves.here["left"] = 5
-	_show(sim)
-	_check("Wave: 5 of 6" in _text("WavesWords"), "so does one that is out of view: " + _text("WavesWords"))
-	sim.state.waves.here.erase("left")
+	_check("Wave: 5 of 6" in _text("WavesWords"), "those to come or out of view count as left: " + _text("WavesWords"))
 	sim.state.waves.enemies[0].x += 100
 	sim.steps += 1
 	_show(sim)
@@ -323,7 +319,9 @@ func _wave_run() -> FakeSim:
 
 func _enemies_run() -> FakeSim:
 	var sim := _wave_run()
+	# Three are in view, one is out of view, one is still to come and one is wrecked.
 	sim.state.waves.here = _wave(1, "in_calm", 6, 1)
+	sim.state.waves.here.left = 5
 	sim.state.waves.enemies = [_enemy(1, 3000), _enemy(2, 2400), _enemy(3, 1800)]
 	sim.state.waves.enemies[1].health = 50
 	_show(sim)
@@ -333,7 +331,7 @@ func _enemies_run() -> FakeSim:
 
 func _wave(fall: int, timing: String, count: int, to_come: int, last_stand := false) -> Dictionary:
 	return {"fall": fall, "last_stand": last_stand, "timing": timing, "kind": "marcher", "count": count,
-			"to_come": to_come, "route": ROUTE}
+			"to_come": to_come, "left": count, "route": ROUTE}
 
 
 func _enemy(id: int, x: int, at_pad := false) -> Dictionary:
