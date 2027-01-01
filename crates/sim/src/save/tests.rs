@@ -508,6 +508,25 @@ fn with_a_belt(change: impl Fn(&mut Rules)) -> Value {
     save.expect("the recording lays a belt")
 }
 
+/// The checks of slag and of chains ask for the numbers of a part before that of upgrades looks
+/// whether it exists.
+#[test]
+fn a_part_that_does_not_exist_is_refused() {
+    let save = with_a_belt(|rules| {
+        rules.upgrades = recordings().find_map(|r| r.rules.upgrades);
+        rules.beacon = recordings().find_map(|r| r.rules.beacon);
+    });
+    assert!(load(&with_header(&save.to_string(), BUILD)).is_ok());
+    for (on, id) in [("beacon", 0), ("building", 1), ("building", 2)] {
+        let mut save = save.clone();
+        let fitted = serde_json::json!({"on": on, "id": id, "part": 99});
+        save["upgrades"]["state"]["fitted"] = Value::Array(vec![fitted]);
+        let why = "the save makes no sense: an upgrade";
+        let refused = load(&with_header(&save.to_string(), BUILD)).map(|_| ());
+        assert_eq!(refused, Err(LoadError::Damaged(why.into())), "{on} {id}");
+    }
+}
+
 #[test]
 fn chains_on_land_that_is_not_all_there_are_refused() {
     let scouting = recordings().find_map(|r| r.rules.scouting);

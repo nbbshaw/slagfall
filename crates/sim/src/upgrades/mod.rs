@@ -236,6 +236,13 @@ impl Sim {
         found.map(|fitted| fitted.part)
     }
 
+    /// What the part on this thing does. `None` also for a part that the rules lack, because other
+    /// checks of a save ask for these numbers before [`Sim::check_saved_upgrades`] refuses it.
+    fn changes_on(&self, on: UpgradeTarget, id: u32) -> Option<&Changes> {
+        let part = self.part_on(on, id)?;
+        Some(&self.parts().get(part)?.changes)
+    }
+
     /// Whether the part is on, and this run has what it is for.
     fn is_offered(&self, part: &Upgrade) -> bool {
         let kind = part.changes.kind();
@@ -246,8 +253,7 @@ impl Sim {
 
     /// What the part on this thing does to its numbers, and nothing if there is none.
     fn percents(&self, on: UpgradeTarget, id: u32) -> (i32, u32) {
-        self.part_on(on, id).map_or((100, 100), |part| {
-            let changes = &self.parts()[part].changes;
+        self.changes_on(on, id).map_or((100, 100), |changes| {
             (changes.first_percent(), changes.damage_percent())
         })
     }
@@ -267,8 +273,7 @@ impl Sim {
 
     /// How much it uses for a batch that usually takes this many goods.
     pub(crate) fn upgraded_takes(&self, building: u32, usual: u32) -> u32 {
-        let part = self.part_on(UpgradeTarget::Building, building);
-        match part.map(|part| &self.parts()[part].changes) {
+        match self.changes_on(UpgradeTarget::Building, building) {
             Some(Changes::Building { takes_percent, .. }) => {
                 (u64::from(usual) * u64::from(*takes_percent)).div_ceil(100) as u32
             }
@@ -288,8 +293,7 @@ impl Sim {
 
     /// `usual` is what a beacon holds in the rules.
     pub(crate) fn upgraded_beacon_hold(&self, usual: u32) -> u32 {
-        let part = self.part_on(UpgradeTarget::Beacon, 0);
-        match part.map(|part| &self.parts()[part].changes) {
+        match self.changes_on(UpgradeTarget::Beacon, 0) {
             Some(Changes::Beacon { extra_hold, .. }) => usual + extra_hold,
             _ => usual,
         }
@@ -308,8 +312,8 @@ impl Sim {
     /// What a crew gathers in this second of its work. A share such as one and a half is spread
     /// over the seconds, because metal is counted whole.
     pub(crate) fn crew_gathers(&self, id: u32, hot: bool, second: u32) -> u32 {
-        let part = self.part_on(UpgradeTarget::Crew, id).filter(|_| hot);
-        let percent = part.map_or(100, |part| self.parts()[part].changes.hot_gather_percent());
+        let changes = self.changes_on(UpgradeTarget::Crew, id).filter(|_| hot);
+        let percent = changes.map_or(100, Changes::hot_gather_percent);
         let rate = u64::from(self.rules.crews.gather_per_second * percent);
         let by = |second: u32| u64::from(second) * rate / 100;
         (by(second) - by(second - 1)) as u32

@@ -226,6 +226,51 @@ fn a_crew_waits_at_a_workshop_for_its_charge() {
     assert_eq!(give(&mut sim, fetch(2, 2)), has_one);
 }
 
+/// The crew waits there all the while, and the powder stays inside.
+#[test]
+fn a_workshop_hands_out_no_charge_while_it_is_upgraded() {
+    let mut rules = charge_rules();
+    let upgrades = content("upgrades").replacen("\"on\": false,", "", 1);
+    let mut upgrades: UpgradeRules = serde_json::from_str(&upgrades).unwrap();
+    for part in &mut upgrades.parts {
+        (part.metal, part.rare_metal) = (0, 0);
+    }
+    rules.upgrades = Some(upgrades);
+    let each = rules.charges.as_ref().unwrap().goods_each;
+    let mut sim = whole_line(rules);
+    give(&mut sim, Order::Chains(ChainOrder::RemoveBelt { belt: 2 }));
+    give(
+        &mut sim,
+        move_crew(2, super::chains::SHOP.0, super::chains::SHOP.1),
+    );
+    let powder = |sim: &Sim| {
+        let mut works = chains(sim).works.into_iter();
+        let shop = works.find(|work| work.building == 2).unwrap();
+        let mut stocks = shop.stocks.into_iter();
+        stocks.find(|stock| stock.goods == "powder").unwrap().count
+    };
+    while powder(&sim) < each {
+        run(&mut sim, 1);
+    }
+    let held = powder(&sim);
+    let order = UpgradeOrder::FitUpgrade {
+        upgrade: "tuned_mill".into(),
+        id: 2,
+    };
+    let fitted = give(&mut sim, Order::Upgrades(order));
+    let EventKind::Upgrades(UpgradeEvent::UpgradeFitted { ready_at_step, .. }) = fitted[0] else {
+        panic!("{fitted:?}");
+    };
+    give(&mut sim, fetch(2, 2));
+    while sim.step() + 1 < ready_at_step {
+        assert!(charge_events(&run(&mut sim, 1)).is_empty());
+        assert_eq!(powder(&sim), held);
+    }
+    assert!(carriers(&sim).is_empty());
+    run(&mut sim, 2);
+    assert_eq!(carriers(&sim), [2]);
+}
+
 #[test]
 fn a_crew_stops_waiting_when_the_workshop_goes() {
     let mut sim = line_with_charges();

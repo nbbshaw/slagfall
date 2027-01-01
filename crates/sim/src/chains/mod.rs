@@ -734,8 +734,11 @@ impl Sim {
     }
 
     /// Takes goods out of a building, or out of the landing pad for `None`. Takes nothing and
-    /// returns false if there are not enough.
+    /// returns false if there are not enough, or while the building is not in use.
     pub(crate) fn take_goods(&mut self, from: Option<u32>, goods: &str, count: u32) -> bool {
+        if from.is_some_and(|building| !self.is_in_use(building)) {
+            return false;
+        }
         let (Some(rules), Some(chains)) = (&self.rules.chains, &mut self.chains) else {
             return false;
         };

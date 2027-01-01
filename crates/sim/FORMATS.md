@@ -149,7 +149,7 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 | `take_truck` | `crew`, `truck` | Sends a crew to a truck that nobody drives. It is the driver when it gets there, and then stands idle. If it drove another truck, it leaves that one there. |
 | `leave_truck` | `crew` | The driver gets out where it is, and goes on with its task on foot. |
 | `repair_truck` | `crew`, `truck` | Sends a crew to repair a truck, at the same speed and price as other repairs. If somebody drives the truck, only the driver can. |
-| `fetch_charge` | `crew`, `building` | Sends a crew for a charge to a workshop, or to the pad for `null`. It waits there, not sheltered, until there is enough for one, and gets it before crews that only shelter. While it waits it does not hit enemies. A belt takes goods away from a workshop as fast as they are made, so while one runs from there to the pad, the pad is the better place to send a crew. |
+| `fetch_charge` | `crew`, `building` | Sends a crew for a charge to a workshop, or to the pad for `null`. It waits there, not sheltered, until there is enough for one, and gets it before crews that only shelter. A workshop hands out none while it is broken, or out of use for an upgrade. While it waits it does not hit enemies. A belt takes goods away from a workshop as fast as they are made, so while one runs from there to the pad, the pad is the better place to send a crew. |
 
 A new order to a crew replaces the old one.
 
@@ -340,7 +340,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | `crew_recovered` | A sheltering crew is fully healed, or a crew that was down is back at the pad. `rare_metal_paid` is 0 when a crew healed in the shelter or came back free. |
 | `metal_gathered` | Once a second while a crew gathers, with what it gained. |
 | `building_placed` | The player placed a building. `x` and `y` are its middle, here and in the events below. |
-| `building_ready` | A building is finished. As with shields, a broken one sends none. |
+| `building_ready` | A building is finished, or an upgrade of it. As with shields, one that is broken at that moment sends none, not even once it is repaired. |
 | `building_damaged` | Slag hurt a building. It is broken if `health` is 0. `cover` and `shield` say why nothing stopped it, as for the pad. |
 | `building_saved` | Slag landed near enough to do harm, but `shield` covered the building. |
 | `building_repaired` | Once a second while a crew repairs a building. |
