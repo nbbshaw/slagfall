@@ -119,15 +119,35 @@ func test_pods_grow() -> void:
 	_check(_feature()._pods == null, "hatched or broken ones are gone")
 
 
+func test_new_pods_are_told() -> void:
+	var sim := _hive_run()
+	var growing := {"type": "hive_growing", "tactic": "guns", "answer": "partly", "hatches_after_fall": 3}
+	_event(growing)
+	_show(sim)
+	_check("hatch after this fall" in _text("Notice"), "pods in sight say when they hatch: " + _text("Notice"))
+	sim.state.hive.pods = null
+	_event(growing)
+	_show(sim)
+	_check(_text("Notice") == "Pods grow against guns, out of sight near the First Nest.", "others can't: " + _text("Notice"))
+
+
 func test_the_panel_says_what_it_remembers() -> void:
 	var sim := _hive_run()
 	var words := _text("HiveText")
 	_check("Crews: memory 60 of 100, 67% harm" in words, "how well, and what that does: " + words)
 	_check("Pods grow against crews" in words, "and what comes next: " + words)
+	_check("When these hatch: crews 50%" in words, "with the harm it does then: " + words)
+	sim.state.hive.tactics[0].percent_once_hatched = null
 	sim.state.hive.tactics[0].growing = null
 	sim.state.hive.tactics[0].harm_percent = 133
 	_show(sim)
 	_check("133% harm" in _text("HiveText"), "harm can be more than usual")
+	sim.state.hive.tactics[0].memory = 0
+	sim.state.hive.tactics[1] = {"tactic": "guns", "last_share": 100, "memory": 60, "answer": "partly", "growing": null, "harm_percent": 67, "percent_once_hatched": null}
+	_show(sim)
+	words = _text("HiveText")
+	_check("Crews: 133% harm" in words and "Guns: memory 60 of 100, 67% harm" in words, "both halves of what burrowers do: " + words)
+	_check("Burrowers hollow out" in words, "and why: " + words)
 	tree.root.size = Vector2i(360, 640)
 	await _frames()
 	_check("\n" not in _text("HiveText") and "133%" in _text("HiveText"), "small screens get one line: " + _text("HiveText"))
@@ -147,8 +167,10 @@ func test_events_are_told() -> void:
 		"stopped the watcher": {"type": "hive_watcher_stopped", "crew": 1},
 		"called slag 30%": {"type": "hive_learned", "shares": [{"tactic": "breaking", "percent": 70}, {"tactic": "lures", "percent": 30}]},
 		"forget crews": {"type": "hive_forgot", "tactic": "breaking", "answer": "none"},
-		"before they hatch": {"type": "hive_growing", "tactic": "breaking", "answer": "partly", "hatches_after_fall": 3},
 		"Less harm from crews": {"type": "hive_hatched", "tactic": "breaking", "answer": "partly"},
+		"A gun broke": {"type": "nest_broken", "nest": 1, "crew": null, "zone": null, "building": 4, "metal": 0, "rare_metal": 0},
+		"Slag broke": {"type": "nest_broken", "nest": 1, "crew": null, "zone": 2, "building": null, "metal": 0, "rare_metal": 0},
+		"and crews do more": {"type": "hive_hatched", "tactic": "guns", "answer": "partly"},
 		"ate a pile": {"type": "nest_ate", "nest": null, "pile": 3},
 	}
 	for words: String in told:
@@ -183,14 +205,15 @@ func test_messages_fit_on_phones() -> void:
 				{"type": "hive_watcher_stopped", "crew": 1},
 				{"type": "hive_learned", "shares": [{"tactic": "breaking", "percent": 70}, {"tactic": "lures", "percent": 30}]},
 				{"type": "hive_growing", "tactic": "lures", "answer": "partly", "hatches_after_fall": 3},
-				{"type": "hive_hatched", "tactic": "breaking", "answer": "partly"},
-				{"type": "nest_broken", "nest": 1, "crew": 1, "zone": null, "metal": 80, "rare_metal": 10},
+				{"type": "hive_hatched", "tactic": "guns", "answer": "partly"},
+				{"type": "nest_broken", "nest": 1, "crew": 1, "zone": null, "building": null, "metal": 80, "rare_metal": 10},
 				{"type": "nest_ate", "nest": null, "pile": 3},
 				{"type": "hive_hurt_crew", "crew": 1, "health": 0},
 				{"type": "hive_pods_broken", "crew": 1},
 				{"type": "crew_finished", "crew": 1, "reason": "too_hurt", "x": 5000, "y": 8000},
 			]:
 				_event(event)
+				_show(_sim._sim)
 				await _frames()
 				_check(clear.encloses(_control("Notice").get_global_rect()), "%s fits at %s with text at %s: %s" % [event.type, size, factor, _control("Notice").get_global_rect()])
 			for thing in _feature().things(_feature()._snapshot):
@@ -213,8 +236,8 @@ func _hive_run() -> FakeSim:
 		"pods": {"x": 11000, "y": 6500, "health": 45, "max_health": 45},
 		"watcher": _watcher("watching", {"nest": null, "x": 6256, "y": 6000}),
 		"tactics": [
-			{"tactic": "breaking", "last_share": 100, "memory": 60, "answer": "partly", "growing": "fully", "harm_percent": 67},
-			{"tactic": "lures", "last_share": 0, "memory": 10, "answer": "none", "growing": null, "harm_percent": 100},
+			{"tactic": "breaking", "last_share": 100, "memory": 60, "answer": "partly", "growing": "fully", "harm_percent": 67, "percent_once_hatched": 50},
+			{"tactic": "lures", "last_share": 0, "memory": 10, "answer": "none", "growing": null, "harm_percent": 100, "percent_once_hatched": null},
 		],
 		"hit_radius": 512, "crew_damage_per_second": 2, "crew_stops_at": 20,
 	}

@@ -30,25 +30,48 @@ static func tactic(name: String, at_start := true) -> String:
 static func memory(hive: Dictionary) -> String:
 	var lines: Array[String] = []
 	for one: Dictionary in hive.tactics:
-		lines.append(_tr("hive.memory.line").format({"tactic": tactic(one.tactic), "memory": one.memory, "percent": one.harm_percent}))
+		# Crews can do more harm because of guns, before the hive has seen any crew break a nest.
+		lines.append(_tr("hive.memory.line" if one.memory > 0 else "hive.memory.line.none").format({"tactic": tactic(one.tactic), "memory": one.memory, "percent": one.harm_percent}))
+	if hive.tactics.any(func(one: Dictionary) -> bool: return one.harm_percent > 100):
+		lines.append(_tr("hive.memory.burrowers"))
 	for one: Dictionary in hive.tactics:
 		if one.growing != null:
 			lines.append(growing(one.tactic))
+	var later := _once_hatched(hive)
+	if not later.is_empty():
+		lines.append(_tr("hive.memory.once_hatched").format({"shares": later}))
 	return "\n".join(lines)
 
 
 ## The one thing that matters most, for a screen with room for one line.
 static func short_memory(hive: Dictionary) -> String:
+	var later := _once_hatched(hive)
+	if not later.is_empty():
+		return _tr("hive.short.once_hatched").format({"shares": later})
 	var most := {}
+	var changed: Array[String] = []
 	for one: Dictionary in hive.tactics:
 		if one.growing != null:
 			return growing(one.tactic)
-		if most.is_empty() or _weight(one) > _weight(most):
+		if one.harm_percent != 100:
+			changed.append(_tr("hive.share").format({"tactic": tactic(one.tactic, false), "percent": one.harm_percent}))
+		if most.is_empty() or one.memory > most.memory:
 			most = one
+	if not changed.is_empty():
+		return _tr("hive.short.harm").format({"shares": ", ".join(changed)})
 	if most.is_empty():
 		return ""
-	return _tr("hive.short.harm" if most.harm_percent != 100 else "hive.short.memory").format(
-			{"tactic": tactic(most.tactic, most.harm_percent != 100), "memory": most.memory, "percent": most.harm_percent})
+	return _tr("hive.short.memory").format({"tactic": tactic(most.tactic, false), "memory": most.memory})
+
+
+## How much harm the tactics do once the pods have hatched, such as "guns 50%, crews 250%".
+static func _once_hatched(hive: Dictionary) -> String:
+	var parts: Array[String] = []
+	for one: Dictionary in hive.tactics:
+		# The rules send this number only since a later change.
+		if one.get("percent_once_hatched") != null:
+			parts.append(_tr("hive.share").format({"tactic": tactic(one.tactic, false), "percent": one.percent_once_hatched}))
+	return ", ".join(parts)
 
 
 static func growing(name: String) -> String:
@@ -61,11 +84,6 @@ static func shares(all: Array) -> String:
 	for one: Dictionary in all:
 		parts.append(_tr("hive.share").format({"tactic": tactic(one.tactic, false), "percent": one.percent}))
 	return ", ".join(parts)
-
-
-## A tactic that the hive has answered matters more than one that it only remembers.
-static func _weight(one: Dictionary) -> int:
-	return absi(100 - one.harm_percent) * 1000 + one.memory
 
 
 static func _tr(key: String) -> String:
