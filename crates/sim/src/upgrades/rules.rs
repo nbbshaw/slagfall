@@ -12,13 +12,16 @@ pub struct UpgradeRules {
     pub parts: Vec<Upgrade>,
 }
 
-/// What a crew, a shield, a building or the beacon can be given. The first step is one plain improvement, and the second
-/// a choice between parts that need it.
+/// What a crew, a shield, a building or the beacon can be given. The first step is one plain
+/// improvement, and the second a choice between parts that need it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Upgrade {
     /// What orders and the snapshot call it, such as `wide_dome`. Players never see it.
     pub name: String,
+    /// Whether anybody is offered it. Left out for a part that is on.
+    #[serde(default = "yes", skip_serializing_if = "Clone::clone")]
+    pub on: bool,
     /// The first step that this one is built on. Left out for a first step.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub needs: Option<String>,
@@ -63,6 +66,10 @@ pub enum Changes {
         #[serde(default)]
         extra_hold: u32,
     },
+}
+
+fn yes() -> bool {
+    true
 }
 
 fn usual() -> u32 {

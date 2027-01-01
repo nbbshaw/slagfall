@@ -90,6 +90,7 @@
     },
     {
       "name": "magnet_beacon",
+      "on": false,
       "metal": 60,
       "rare_metal": 15,
       "changes": { "beacon": { "bought_at": "powder_workshop", "reach_percent": 150, "extra_hold": 1 } }

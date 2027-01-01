@@ -604,6 +604,7 @@ fn easier(mut rules: Rules) -> Rules {
     let text = content("upgrades").replacen("\"on\": false,", "", 1);
     let mut upgrades: UpgradeRules = serde_json::from_str(&text).unwrap();
     for part in &mut upgrades.parts {
+        part.on = true;
         part.metal /= 5;
         part.rare_metal /= 5;
     }

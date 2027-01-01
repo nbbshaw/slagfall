@@ -495,7 +495,7 @@ fn rich_with_works(change: impl FnOnce(&mut Rules)) -> Sim {
     let text = content("upgrades").replacen("\"on\": false,", "", 1);
     let mut upgrades: UpgradeRules = serde_json::from_str(&text).unwrap();
     for part in &mut upgrades.parts {
-        (part.metal, part.rare_metal) = (0, 0);
+        (part.on, part.metal, part.rare_metal) = (true, 0, 0);
     }
     rules.upgrades = Some(upgrades);
     change(&mut rules);
@@ -703,6 +703,11 @@ fn parts_for_buildings_are_offered_only_with_the_building() {
     };
     assert_eq!(offered(|_| {}), (6, 1));
     assert_eq!(offered(|rules| rules.beacon = None), (6, 0));
+    let switch_off = |rules: &mut Rules| {
+        let parts = &mut rules.upgrades.as_mut().unwrap().parts;
+        parts.iter_mut().for_each(|part| part.on = false);
+    };
+    assert_eq!(offered(switch_off), (0, 0));
     assert_eq!(offered(|rules| rules.chains = None), (0, 0));
 
     let mut rules = chain_rules();

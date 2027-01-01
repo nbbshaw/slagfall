@@ -236,10 +236,11 @@ impl Sim {
         found.map(|fitted| fitted.part)
     }
 
-    /// Whether this run has what the part is for.
+    /// Whether the part is on, and this run has what it is for.
     fn is_offered(&self, part: &Upgrade) -> bool {
         let kind = part.changes.kind();
-        kind.is_none_or(|kind| self.has_building_kind(kind))
+        part.on
+            && kind.is_none_or(|kind| self.has_building_kind(kind))
             && (part.changes.on() != UpgradeTarget::Beacon || self.rules.beacon.is_some())
     }
 
