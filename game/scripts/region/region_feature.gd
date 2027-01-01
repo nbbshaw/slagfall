@@ -72,6 +72,11 @@ func words_at(_kind: String, _at: Vector2i) -> String:
 	return ""
 
 
+## What the list of the map says about a crew, besides the rest, in whole sentences.
+func words_for_crew(_crew: int) -> String:
+	return ""
+
+
 ## A panel for the row at the top, beside what the phase and the stores are, made once.
 ## Hides itself until it is of use, and is a PanelContainer like the others there.
 func top_panel() -> Control:

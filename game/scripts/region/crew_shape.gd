@@ -21,6 +21,8 @@ var body := Node3D.new()
 
 var number: CrewBadge
 var sheltered := false
+## Set before `update`. The people sit in their truck while they are on their way.
+var drives := false
 ## Whether it is where it was sent, or has no order.
 var standing := false
 
@@ -100,7 +102,7 @@ func update(crew: Dictionary, moved: bool) -> void:
 	if not standing:
 		number.offset = ABOVE
 	number.home = Vector2((crew.id - 2) * (CrewBadge.SIZE.x + 4.0), 48.0) if sheltered else ABOVE
-	var shown := down or not is_sheltered(crew)
+	var shown := down or not (sheltered or (drives and not standing))
 	if _model != null:
 		_model.visible = shown
 		_model.show_down(down)

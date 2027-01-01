@@ -79,6 +79,7 @@ func _ready() -> void:
 	_orders.crew_at_badge = _region.crew_at_badge
 	_hud.targets.feature_things = _features.things
 	_hud.targets.feature_words = _features.words_at
+	_hud.targets.crew_words = _features.words_for_crew
 	_region.feature_labels = _features.labels
 	_region.feature_things = _features.standing
 	_region.feature_crowds = _features.crowds

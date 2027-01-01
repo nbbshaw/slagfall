@@ -208,6 +208,21 @@ move_gun={
 "events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":72,"key_label":0,"unicode":0,"location":0,"echo":false,"script":null)
 ]
 }
+truck={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":80,"key_label":0,"unicode":0,"location":0,"echo":false,"script":null)
+]
+}
+ride={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":79,"key_label":0,"unicode":0,"location":0,"echo":false,"script":null)
+]
+}
+repair_truck={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":44,"key_label":0,"unicode":0,"location":0,"echo":false,"script":null)
+]
+}
 more={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":77,"key_label":0,"unicode":0,"location":0,"echo":false,"script":null)
@@ -246,7 +261,7 @@ report_down={
 
 [internationalization]
 
-locale/translations=PackedStringArray("res://text/globe.en.translation", "res://text/menu.en.translation", "res://text/screen.en.translation", "res://text/accessibility.en.translation", "res://text/keys.en.translation", "res://text/hints.en.translation", "res://text/buildings.en.translation", "res://text/weather.en.translation", "res://text/scouting.en.translation", "res://text/planets.en.translation", "res://text/questions.en.translation", "res://text/beacon.en.translation", "res://text/people.en.translation", "res://text/waves.en.translation", "res://text/stages.en.translation", "res://text/chains.en.translation", "res://text/walls.en.translation", "res://text/upgrades.en.translation", "res://text/power.en.translation", "res://text/guns.en.translation")
+locale/translations=PackedStringArray("res://text/globe.en.translation", "res://text/menu.en.translation", "res://text/screen.en.translation", "res://text/accessibility.en.translation", "res://text/keys.en.translation", "res://text/hints.en.translation", "res://text/buildings.en.translation", "res://text/weather.en.translation", "res://text/scouting.en.translation", "res://text/planets.en.translation", "res://text/questions.en.translation", "res://text/beacon.en.translation", "res://text/people.en.translation", "res://text/waves.en.translation", "res://text/stages.en.translation", "res://text/chains.en.translation", "res://text/walls.en.translation", "res://text/upgrades.en.translation", "res://text/power.en.translation", "res://text/guns.en.translation", "res://text/trucks.en.translation")
 
 [rendering]
 
