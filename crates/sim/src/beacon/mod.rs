@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 pub use messages::{BeaconCall, BeaconEvent, BeaconOrder, BeaconSpot, BeaconView, StandingBeacon};
 pub use rules::BeaconRules;
 
-use crate::falls::Zone;
+use crate::falls::{Area, Zone};
 use crate::point::Point;
 use crate::save::{ensure, is_on_map};
 use crate::sim::{Sim, on_map};
@@ -143,11 +143,99 @@ impl Sim {
         near
     }
 
+    /// The zones that a beacon here is sure to take, nearest first, and those that it may take, from
+    /// what the player knows of where they are.
+    fn zones_foreseen(&self, at: Point) -> (Vec<&Zone>, Vec<&Zone>) {
+        let Some(rules) = &self.rules.beacon else {
+            return Default::default();
+        };
+        let reach = self.beacon_reach(at, rules);
+        let hold = self.upgraded_beacon_hold(rules.hold);
+        let most_offset = self.most_offset();
+        // Each with its area, and how far from the middle of that its own middle can be.
+        let mut near: Vec<(&Zone, Area, i32)> = self
+            .zones
+            .iter()
+            .filter(|zone| self.is_shown(zone))
+            .map(|zone| {
+                let area = self.known_area(zone);
+                (zone, area, if area.is_rough { most_offset } else { 0 })
+            })
+            .filter(|(_, area, offset)| at.within(reach + offset, area.centre))
+            .collect();
+        if near.iter().all(|(_, area, _)| !area.is_rough) {
+            return (self.zones_called_to(at), Vec::new());
+        }
+        near.sort_by_key(|(zone, area, _)| (at.squared_distance(area.centre), zone.id));
+        let nearest =
+            |(_, area, offset): &(&Zone, Area, i32)| at.distance(area.centre) - i64::from(*offset);
+        // Distances are rounded down.
+        let furthest = |(_, area, offset): &(&Zone, Area, i32)| {
+            at.distance(area.centre) + 1 + i64::from(*offset)
+        };
+        let is_sure = |one: &(&Zone, Area, i32)| {
+            let (zone, area, offset) = one;
+            // All that could be nearer may go first and take the room.
+            let before = near
+                .iter()
+                .filter(|other| other.0.id != zone.id && nearest(other) <= furthest(one));
+            let before: u32 = before.map(|other| other.0.likely_size).sum();
+            reach >= *offset
+                && at.within(reach - offset, area.centre)
+                && before + zone.likely_size <= hold
+        };
+        let (mut sure, mut maybe) = (Vec::new(), Vec::new());
+        for one in &near {
+            if is_sure(one) {
+                sure.push(one.0);
+            } else if one.0.likely_size <= hold {
+                maybe.push(one.0);
+            }
+        }
+        (sure, maybe)
+    }
+
+    /// The same as [`Sim::expected`] when nobody can tell yet whether `maybe` are in reach.
+    fn expected_at_most(&self, at: Point, sure: &[&Zone], maybe: &[&Zone]) -> BeaconCall {
+        let hold = self.rules.beacon.as_ref().map_or(0, |rules| rules.hold);
+        let pieces = self.rules.pieces(self.seed, &self.region, self.clock.fall);
+        let likely = |zones: &[&Zone]| zones.iter().map(|zone| zone.likely_size).sum::<u32>();
+        let fits = (likely(sure) + likely(maybe)).min(self.upgraded_beacon_hold(hold));
+        let has_surprises = self.rules.falls.surprise_percent > 0;
+        let (size, least, most) = if self.hides_sizes(self.clock.fall) {
+            // The forecast is the worst case already, and all that is sure is that each has a size.
+            let count = sure.len() as u32;
+            (count, count, fits)
+        } else if let Some(hidden_size) = pieces.hidden_size() {
+            (likely(sure), likely(sure), fits + hidden_size - 1)
+        } else if has_surprises {
+            let all = || sure.iter().chain(maybe);
+            let can_grow = all().filter(|zone| zone.likely_size < pieces.largest);
+            let can_shrink = sure.iter().filter(|zone| zone.likely_size > 1);
+            // None weighs less than 1, so it can hold no more pieces than this.
+            let more = (can_grow.count() as u32).min(fits);
+            let less = can_shrink.count() as u32;
+            (likely(sure), likely(sure) - less, fits + more)
+        } else {
+            (likely(sure), likely(sure), fits)
+        };
+        let ids = |zones: &[&Zone]| zones.iter().map(|zone| zone.id).collect();
+        BeaconCall {
+            may_take: ids(maybe),
+            ..self.call(at, ids(sure), size, least.max(1)..=most)
+        }
+    }
+
     /// What a beacon here would call as the fall begins. Once slag is falling, it calls nothing
     /// more, even if a crew then uncovers a zone.
     fn would_call(&self, at: Point) -> BeaconCall {
         if self.clock.phase == Phase::Warning {
-            self.expected(at, &self.zones_called_to(at))
+            let (sure, maybe) = self.zones_foreseen(at);
+            if maybe.is_empty() {
+                self.expected(at, &sure)
+            } else {
+                self.expected_at_most(at, &sure, &maybe)
+            }
         } else {
             BeaconCall::default()
         }
@@ -216,10 +304,11 @@ impl Sim {
         let largest_size = sizes.iter().copied().max().unwrap_or(0);
         // The largest is the most likely to do harm, and one that does ends the search.
         let mut sizes = sizes.into_iter().rev();
-        let furthest = self.furthest_downwind(at, 0);
+        let furthest = self.furthest_downwind(&Area::spot(at));
         BeaconCall {
+            may_take: Vec::new(),
             drifts_to: furthest
-                .filter(|_| !takes.is_empty())
+                .filter(|_| largest_size > 0)
                 .map(|Point { x, y }| Corner { x, y }),
             takes,
             size,

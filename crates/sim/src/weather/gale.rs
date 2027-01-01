@@ -2,6 +2,7 @@
 
 use super::{Compass, WeatherKind};
 use crate::MAP_SIZE;
+use crate::falls::Area;
 use crate::point::Point;
 use crate::random::Random;
 use crate::sim::Sim;
@@ -49,16 +50,31 @@ impl Wind {
             -1 => at - radius,
             _ => i32::MAX,
         };
-        let along = if x != 0 && y != 0 {
-            // On a slant, this much on each axis: 1 / sqrt(2).
-            distance * 181 / 256
-        } else {
-            distance
-        };
+        let along = self.on_each_axis(distance);
         let along = along.min(room(x, centre.x)).min(room(y, centre.y));
         Point {
             x: centre.x + x * along,
             y: centre.y + y * along,
+        }
+    }
+
+    /// The same without an edge of the map.
+    fn carry_freely(&self, centre: Point, distance: i32) -> Point {
+        let (x, y) = self.blows_to.signs();
+        let along = self.on_each_axis(distance);
+        Point {
+            x: centre.x + x * along,
+            y: centre.y + y * along,
+        }
+    }
+
+    fn on_each_axis(&self, distance: i32) -> i32 {
+        let (x, y) = self.blows_to.signs();
+        if x != 0 && y != 0 {
+            // On a slant, this much on each axis: 1 / sqrt(2).
+            distance * 181 / 256
+        } else {
+            distance
         }
     }
 }
@@ -102,14 +118,20 @@ impl Sim {
     }
 
     /// Where slag from here would come down if the gale carried it as far as it can, or `None` if
-    /// this fall has no gale. `radius` is the doubt about the place, 0 for a beacon.
-    pub(crate) fn furthest_downwind(&self, from: Point, radius: i32) -> Option<Point> {
+    /// this fall has no gale.
+    pub(crate) fn furthest_downwind(&self, from: &Area) -> Option<Point> {
         let fall = self.clock.fall;
         if self.weather_in(fall) != Some(WeatherKind::Gale) {
             return None;
         }
         let most = self.rules.weather.as_ref()?.gale.most_drift;
-        Some(self.wind(fall).carry(from, radius, most))
+        let wind = self.wind(fall);
+        Some(if from.is_rough {
+            // The zone in it may be further from the edge, and so be carried further.
+            wind.carry_freely(from.centre, most)
+        } else {
+            wind.carry(from.centre, from.radius, most)
+        })
     }
 
     /// Every single place where the piece of a beacon here may land, nearest first. Without a gale
@@ -132,8 +154,9 @@ impl Sim {
 
     /// Circles that together hold every place where slag from here may land: their middles, and
     /// one radius for all of them.
-    pub(crate) fn landing_circles(&self, from: Point, radius: i32) -> (Vec<Point>, i32) {
-        let Some(end) = self.furthest_downwind(from, radius) else {
+    pub(crate) fn landing_circles(&self, area: &Area) -> (Vec<Point>, i32) {
+        let (from, radius) = (area.centre, area.radius);
+        let Some(end) = self.furthest_downwind(area) else {
             return (vec![from], radius);
         };
         let apart = (radius / 8).max(64);

@@ -245,6 +245,7 @@ fn the_shipped_rules_have_the_features_of_this_build() {
     assert_eq!(on, build);
     // Switches inside a file.
     assert_eq!(file("guns")["powder"]["on"], true);
+    assert_eq!(file("falls")["rough"]["on"], false);
     let parts = file("upgrades")["parts"].clone();
     let off = parts.as_array().unwrap().iter();
     let off: Vec<_> = off.filter(|part| part["on"] == false).collect();
