@@ -1,6 +1,8 @@
 extends "screen_test.gd"
 ## Hints for new players: when each comes, when it stops for good, and that they can be off.
 
+const GUN := "Kind_ground_gun"
+
 var _fake: FakeSim
 var _hints: Hints
 
@@ -283,6 +285,115 @@ func test_beacon() -> void:
 	Lessons.forget_all()
 
 
+func test_build_a_gun() -> void:
+	_begin_wave_run()
+	_fake.state.merge({"fall": 2, "metal": 60}, true)
+	_fake.state.waves.coming = _wave(3, "through_the_fall")
+	_look()
+	await tree.process_frame
+	_check(not _glows(GUN), "not for a wave that comes with a fall")
+	_fake.state.waves.coming = _wave(3, "in_calm")
+	_look()
+	await tree.process_frame
+	_check(_glows(GUN) and _words() == "", "the button glows first, before a damaged shield is pointed out")
+	_advance(5.1)
+	await tree.process_frame
+	_check(_words() == "Machines come in the next calm. Build a gun near their path.", "then words: " + _words())
+	orders.toggle_crew(1)
+	_fake.state.metal = 50
+	_look()
+	await tree.process_frame
+	_check(not _glows(GUN) and _words() != "", "without the metal only the words, also with a crew chosen")
+	await _wait(20.0)
+	_check(not Lessons.knows("build_gun"), "a pause does not count as reading")
+	_sim.paused = false
+	_hints._count_reading(14.0)
+	_check(not Lessons.knows("build_gun"), "there is time to read")
+	_hints._count_reading(1.1)
+	_sim.paused = true
+	_look()
+	await tree.process_frame
+	_check(Lessons.knows("build_gun") and _words() == "", "once is enough, and the repair hint waits its turn")
+	_advance(20.1)
+	await tree.process_frame
+	_check("Repair shield" in _words(), "then it comes: " + _words())
+	Lessons.forget_all()
+	_say_event("building_placed", {"building": 1, "kind": "shed", "x": 1, "y": 1, "ready_at_step": 0})
+	_check(not Lessons.knows("build_gun"), "another building is no gun")
+	_say_event("building_placed", {"building": 2, "kind": "ground_gun", "x": 1, "y": 1, "ready_at_step": 0})
+	_check(Lessons.knows("build_gun"), "building one teaches it")
+	Lessons.forget_all()
+
+
+func test_meet_the_machines() -> void:
+	_begin_wave_run()
+	_fake.state.merge({"fall": 3, "metal": 0}, true)
+	_fake.state.waves.here = _wave(3, "in_calm")
+	var crew: Dictionary = _fake.state.crews[0]
+	for other: Dictionary in _fake.state.crews:
+		other.merge({"task": "shelter", "x": 8192, "y": 8192, "target_x": 8192, "target_y": 8192}, true)
+	_look()
+	await tree.process_frame
+	_advance(2.1)
+	await tree.process_frame
+	_check(_words() == "Send crews to meet the machines, or the outpost takes the damage.", "nobody will stop them: " + _words())
+	var gun := {"id": 1, "kind": "ground_gun", "x": 4000, "y": 9000, "width": 2, "depth": 2, "health": 40, "max_health": 40,
+			"ready_at_step": 0, "setup_steps_left": 0, "carried_by": null, "target": null}
+	# What a crew does, where it is going, what is different about the gun, and whether the path is defended.
+	for case: Array in [
+			["idle", Vector2i(8192, 8192), null, false], ["move", Vector2i(4000, 8400), null, true],
+			["idle", Vector2i(4000, 8700), null, false], ["gather", Vector2i(4000, 8400), null, false],
+			["set_up_building", Vector2i(4000, 9000), {"setup_steps_left": 9}, true],
+			["shelter", Vector2i(8192, 8192), {}, true], ["shelter", Vector2i(8192, 8192), {"setup_steps_left": 9}, false],
+			["shelter", Vector2i(8192, 8192), {"health": 0}, false], ["shelter", Vector2i(8192, 8192), {"y": 11000}, false]]:
+		crew.merge({"task": case[0], "target_x": case[1].x, "target_y": case[1].y}, true)
+		_fake.state.buildings.placed = [] if case[2] == null else [gun.merged(case[2], true)]
+		_check((HintRules._meet_machines(_fake.snapshot()).is_empty()) == case[3], "defended or not: %s" % [case])
+	_fake.state.buildings.placed = []
+	crew.task = "shelter"
+	for at_pad: bool in [false, true]:
+		_fake.state.waves.enemies = [{"id": 1, "kind": "marcher", "x": 4000, "y": 8192, "at_pad": at_pad,
+				"at_wall": null, "health": 100, "max_health": 100}]
+		_check(HintRules._meet_machines(_fake.snapshot()).is_empty() == at_pad, "until one is at the outpost: %s" % at_pad)
+	_fake.state.waves.enemies = []
+	for phase: String in ["warning", "fall"]:
+		_fake.state.phase = phase
+		_look()
+		await tree.process_frame
+		_check(_hints._hint.get("lesson") != "meet_machines", "nobody is called out in a " + phase)
+	_say_event("enemy_hurt", {"enemy": 1, "crew": null, "zone": 1, "building": null, "health": 1, "x": 1, "y": 1, "damage": 1})
+	_check(not Lessons.knows("meet_machines"), "slag teaches nothing")
+	_say_event("enemy_hurt", {"enemy": 1, "crew": 1, "zone": null, "building": null, "health": 1, "x": 1, "y": 1, "damage": 1})
+	_check(Lessons.knows("meet_machines"), "a fight does")
+	Lessons.forget_all()
+
+
+func test_machines_march() -> void:
+	_begin_wave_run()
+	_fake.state.merge({"fall": 5, "phase": "warning"}, true)
+	_fake.state.waves.here = _wave(5, "in_calm")
+	_look()
+	await tree.process_frame
+	_advance(2.1)
+	await tree.process_frame
+	_check(_words() == "", "a wave that came in calm is no news")
+	_fake.state.waves.here = _wave(5, "through_the_fall")
+	_look()
+	await tree.process_frame
+	_advance(2.1)
+	await tree.process_frame
+	_check(_words() == "Machines march during this fall. Crews in the shelter don't fight.", "a fact, and no advice: " + _words())
+	_check(tr("waves.sheltered_dont_fight") in _words(), "in the words of the message about waves")
+	_check(not _hints._mark.visible, "nothing is pointed out")
+	_sim.paused = false
+	_hints._count_reading(Hints.READ_TIME)
+	_sim.paused = true
+	_look()
+	await tree.process_frame
+	_check(_words() == "" and Lessons.knows("march"), "once")
+	Lessons.forget_all()
+
+
 func test_buttons_glow() -> void:
 	_begin_run(true)
 	_look()
@@ -499,6 +610,23 @@ func _begin_run(begun: bool) -> void:
 		_sim.set_paused(true)
 		orders.clear()
 	hud.notice.hide()
+
+
+## A run with guns and waves, for a player who knows how to gather.
+func _begin_wave_run() -> void:
+	Lessons.forget_all()
+	Lessons.learn("gather")
+	_begin_run(true)
+	_fake.state["buildings"] = {"placed": [], "kinds": [{"kind": "ground_gun", "width": 2, "depth": 2,
+			"price": {"metal": 60, "rare_metal": 0}, "build_seconds": 1, "max_health": 40, "damage_per_size": 20,
+			"setup_seconds": 10, "reach": 2048, "damage_per_second": 10}]}
+	_fake.state["waves"] = {"coming": null, "here": null, "phase_waits_until_step": null, "enemies": [], "reach": 384,
+			"pad_damage_per_second": 1, "crew_damage_per_second": 5, "damage_per_size": 50, "crew_hits_for_per_second": 3}
+
+
+func _wave(fall: int, timing: String) -> Dictionary:
+	return {"fall": fall, "last_stand": false, "timing": timing, "kind": "marcher", "count": 3, "to_come": 3, "left": 3,
+			"route": [{"x": 0, "y": 8192}, {"x": 8192, "y": 8192}]}
 
 
 ## Shows a changed state, without any time passing.
