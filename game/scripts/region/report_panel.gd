@@ -3,6 +3,8 @@ extends PanelContainer
 ## Tells the player what a fall did, or how the run ended.
 
 signal play_again_pressed
+## All of the report shows now, or only its title.
+signal opened
 
 ## On screens lower than this, a report starts as one line, to leave the map in view.
 const LOW_SCREEN := 400.0
@@ -68,22 +70,33 @@ func open(whole: bool) -> void:
 	_scroll.visible = whole
 	button.text = tr("screen.report.play_again" if _run_over
 			else "screen.report.close" if whole else "screen.report.details")
+	opened.emit()
 
 
 func _fit_height() -> void:
 	var wide := get_window().get_visible_rect().size.x >= WIDE_SCREEN and TextSize.factor <= 1.0
-	_lines.custom_minimum_size.x = WIDE if wide else WIDTH
+	var widest := SafeArea.room(self).x - get_theme_stylebox(&"panel").get_minimum_size().x
+	_lines.custom_minimum_size.x = WIDE if wide else minf(WIDTH * TextSize.factor, widest)
 	var most := 72.0 if _screen_height() < LOW_SCREEN else floorf(_screen_height() * MOST_HEIGHT)
 	# Only a line or two of the words shows on a low screen, and those must be facts.
 	var place := story_below.get_index() - 1 if _screen_height() < LOW_SCREEN else 0
 	if story_above.get_index() != place:
 		_words.move_child(story_above, place)
 	var height := minf(_words.get_combined_minimum_size().y, most)
-	# Everything but the words: the title, its button and the edges.
-	var rest := get_combined_minimum_size().y - _scroll.get_combined_minimum_size().y
+	var rest := _height_without_words()
 	if height > room - rest:
 		height = minf(height, maxf(room - rest, LEAST_HEIGHT))
 	_scroll.custom_minimum_size.y = height
+
+
+## Everything but the words: the title, its button and the edges.
+func _height_without_words() -> float:
+	return get_combined_minimum_size().y - _scroll.get_combined_minimum_size().y
+
+
+## Less room than this is of no use to it.
+func least_room() -> float:
+	return _height_without_words() + LEAST_HEIGHT
 
 
 func _screen_height() -> float:

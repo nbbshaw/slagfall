@@ -429,7 +429,7 @@ fn routes_by_road_keep_to_the_ways_and_are_never_slower() {
         let fast = with_random_roads(&ways, &mut random, 200);
         for _ in 0..8 {
             let (from, to) = (random_point(&mut random), random_point(&mut random));
-            let by_road = ways.route_by_road(from, to, &fast);
+            let by_road = ways.route_by_road(None, from, to, &fast);
             let on_foot = ways.route(from, to);
             assert_eq!(by_road.is_some(), on_foot.is_some());
             let (Some(by_road), Some(on_foot)) = (by_road, on_foot) else {
@@ -463,6 +463,46 @@ fn routes_by_road_keep_to_the_ways_and_are_never_slower() {
     assert!(quicker > 30, "only {quicker} routes used a road");
 }
 
+#[test]
+fn kept_distances_change_no_way_home() {
+    let mut random = Random::for_fall(11, 0);
+    let mut roads_used = 0;
+    let land = regions().iter().map(Ways::new).collect::<Vec<_>>();
+    for ways in land.into_iter().chain((0..10).map(scattered)) {
+        let pad = random_point(&mut random);
+        let mut home = HomeWays::new(&ways, pad);
+        // The second time with other roads, so that old distances would show.
+        for _ in 0..2 {
+            let on_foot = with_random_roads(&ways, &mut random, 200);
+            let driving = Fast {
+                tiles: on_foot.tiles.clone(),
+                percent: 300,
+            };
+            let speeds = [on_foot, driving];
+            home.use_roads(&ways, &speeds);
+            for _ in 0..10 {
+                let from = random_point(&mut random);
+                let kept = home.to(pad);
+                assert!(kept.is_some());
+                let shortest = ways.route(from, pad);
+                assert_eq!(ways.route_with(kept, from, pad), shortest);
+                for fast in &speeds {
+                    let quickest = ways.route_by_road(None, from, pad, fast);
+                    assert_eq!(ways.route_by_road(kept, from, pad, fast), quickest);
+                    let lines = quickest.unwrap_or_default();
+                    roads_used += u32::from(lines.iter().any(|line| line.percent > 100));
+                }
+            }
+        }
+        let elsewhere = Point {
+            x: pad.x ^ 1,
+            ..pad
+        };
+        assert_eq!(home.to(elsewhere), None);
+    }
+    assert!(roads_used > 30, "only {roads_used} ways used a road");
+}
+
 /// Changes only when the way itself is meant to change, because recordings then change too.
 #[test]
 fn roads_match_every_platform() {
@@ -473,7 +513,9 @@ fn roads_match_every_platform() {
         hash.add(&fast.tiles);
         for _ in 0..20 {
             let (from, to) = (random_point(&mut random), random_point(&mut random));
-            let lines = ways.route_by_road(from, to, &fast).unwrap_or_default();
+            let lines = ways
+                .route_by_road(None, from, to, &fast)
+                .unwrap_or_default();
             let ends: Vec<Point> = lines.iter().map(|line| line.end).collect();
             hash.add(&ends);
             let places = [from, random_point(&mut random), to];

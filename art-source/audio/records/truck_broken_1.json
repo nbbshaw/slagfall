@@ -1,0 +1,74 @@
+{
+  "file": "truck_broken_1.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "model_licence": "Stability AI Community License",
+  "lead_in_removed_seconds": 0.008,
+  "layers": [
+    {
+      "take": "enemy_wrecked_s9_1",
+      "seconds": [
+        0.13,
+        4
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": 0,
+      "speed": 0.8,
+      "filters": "highpass=f=120,lowpass=f=6500",
+      "description": "TrackType: SFX, A huge industrial machine breaks apart and collapses, massive heavy metal crash, big steel beams and plates falling, realistic movie sound effect, clean, high quality",
+      "seed": 46161,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 5
+      }
+    },
+    {
+      "take": "truck_broken_s11_4",
+      "seconds": [
+        2.2,
+        4.9
+      ],
+      "starts_at": 0.25,
+      "gain_db_from_equal_peaks": -6,
+      "speed": 0.8,
+      "filters": "lowpass=f=6000",
+      "description": "TrackType: SFX, A truck is crushed, thick metal crumples and crunches and the windscreen glass breaks, realistic movie sound effect, clean, high quality",
+      "seed": 48164,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 5
+      }
+    },
+    {
+      "take": "truck_damaged_s11_4",
+      "seconds": [
+        0.04,
+        1.6
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": -3,
+      "speed": 0.7,
+      "filters": "highpass=f=120",
+      "description": "TrackType: SFX, A big rock hits the side of a truck, thick sheet metal dents with a heavy bang, realistic movie sound effect, clean, high quality",
+      "seed": 48124,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 3
+      }
+    }
+  ]
+}

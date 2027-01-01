@@ -44,6 +44,9 @@ var covered := func() -> Array[Rect2]: return []
 var safe_part := func() -> Rect2: return Rect2()
 ## Gives the words on the map that belong to features.
 var feature_labels := func() -> Array: return []
+## Gives what features have standing on the ground, for its shadow: `standing` and `crowds`.
+var feature_things := func() -> Dictionary[String, Node3D]: return {}
+var feature_crowds := func() -> Dictionary[Mesh, Dictionary]: return {}
 ## Gives the landing zones whose size a feature says itself.
 var named_zones := func() -> Array: return []
 ## Words that rise from the map now.
@@ -70,6 +73,7 @@ func draw(part_step: float) -> void:
 		crew.draw(part_step)
 	if _light != null and not FrameSaver.saving:
 		_light.show_things(_standing_things())
+		_light.show_crowds(feature_crowds.call())
 	_spread_labels()
 
 
@@ -154,8 +158,9 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 		_crews[crew.id].draw(_part_step)
 		_crews[crew.id].stand_beside(_width_at(crew, snapshot), crew.id)
 	_match(_shields, snapshot.shields, "id", func(shield: Dictionary) -> Node3D: return ShieldShape.new(shield))
+	var lacks_power: bool = snapshot.get("power", {}).get("is_short", false)
 	for shield: Dictionary in snapshot.shields:
-		_shields[shield.id].update(shield, _step, steps_per_second)
+		_shields[shield.id].update(shield, _step, steps_per_second, lacks_power)
 		_shields[shield.id].fit(UpgradeParts.on(snapshot, "shield", shield.id))
 	_match(_piles, snapshot.piles, "id", _new_pile)
 	for pile: Dictionary in snapshot.piles:
@@ -230,7 +235,7 @@ func choose(crew: int, shield: int) -> void:
 	for id in _crews:
 		_crews[id].choose(id == crew)
 	for id in _shields:
-		_shields[id].ring.visible = id == shield
+		_shields[id].choose(id == shield)
 
 
 ## Answers an event with something to see.
@@ -345,6 +350,7 @@ func _standing_things() -> Dictionary[String, Node3D]:
 		things[("shield %d %s" % [id, _shields[id].look()]).strip_edges()] = _shields[id].stand
 	for id in _crews:
 		things[("crew %d %s" % [id, _crews[id].look()]).strip_edges()] = _crews[id].figure()
+	things.merge(feature_things.call())
 	return things
 
 
@@ -434,6 +440,9 @@ func _new_zone(zone: Dictionary) -> Node3D:
 
 func _land_slag(at: Vector3, size: int) -> void:
 	if _slag != null:
+		_slag.draws_craters = _light == null
+		if _light != null:
+			_light.add_crater(at, size)
 		_slag.land(at, size, _blast_per_size * size)
 		return
 	if Ground.land != null:

@@ -44,6 +44,7 @@ func open_game() -> void:
 	await tree.process_frame
 
 
+
 ## Finds the parts of the region screen that is open now.
 func _find_parts() -> void:
 	screen = _main.screen
@@ -65,6 +66,8 @@ func _find_menu() -> void:
 	var menu: MainMenu = _main.screen
 	menu.saves.save_path = SAVE_PATH
 	menu.saves.make_sim = func() -> Object: return FakeSim.new()
+	# The menu opened with the real rules, where maps differ in length.
+	menu.pick_map()
 	menu.look_for_save()
 
 

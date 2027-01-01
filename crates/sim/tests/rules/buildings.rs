@@ -1,5 +1,5 @@
 use super::*;
-use crate::shipped::content;
+use crate::fall_loop::content;
 
 /// The middle of the pad, which stands on tile 32, 32 of flat land.
 const PAD: i32 = 32 * 256 + 128;

@@ -22,8 +22,10 @@ var _chosen := 0
 ## Whether Remove was pressed once, and when.
 var _asks := false
 var _asked_at := 0
-## The building that the next chosen crew repairs, or 0.
-var _to_repair := 0
+## The order that the next chosen crew gets, without the crew, or nothing.
+var _waiting := {}
+## The gun that waits for its new place, or 0.
+var _moving := 0
 
 ## What the last fall did to buildings: their names, by id.
 var _broken := {}
@@ -34,7 +36,9 @@ var _saved := {}
 func _ready() -> void:
 	super()
 	_panel.build_pressed.connect(_confirm)
-	_panel.repair_pressed.connect(_ask_for_crew)
+	_panel.repair_pressed.connect(_ask_for_crew.bind("repair_building"))
+	_panel.set_up_pressed.connect(_ask_for_crew.bind("set_up_building"))
+	_panel.move_pressed.connect(_press_move)
 	_panel.remove_pressed.connect(_press_remove)
 
 
@@ -57,13 +61,22 @@ func labels() -> Array[MapLabel]:
 	return found
 
 
+func standing() -> Dictionary[String, Node3D]:
+	var found: Dictionary[String, Node3D] = {}
+	for id in _shapes:
+		var solids := _shapes[id].solids()
+		for part in solids:
+			found["building %d %s" % [id, part]] = solids[part]
+	return found
+
+
 func clear() -> void:
 	for shape in _shapes.values():
 		shape.queue_free()
 	_shapes.clear()
 	_snapshot = {}
 	_chosen = 0
-	_to_repair = 0
+	_waiting = {}
 	stop_placing()
 	_forget_fall()
 	for button in _offers:
@@ -79,9 +92,13 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	for building: Dictionary in snapshot.buildings.placed:
 		standing[building.id] = true
 		if building.id not in _shapes:
-			_shapes[building.id] = BuildingShape.new(building)
+			_shapes[building.id] = _new_shape(building, building.kind)
 			add_child(_shapes[building.id])
+		elif GunWords.is_gun(building):
+			_shapes[building.id].move_to(building)
 		_shapes[building.id].update(building, snapshot.step, steps_per_second)
+		if building.get("target") != null:
+			_aim(_shapes[building.id], building.target)
 	for id: int in _shapes.keys():
 		if id not in standing:
 			_shapes[id].queue_free()
@@ -97,13 +114,13 @@ func show_choice(crew: int, thing: int, placing: bool) -> void:
 	if thing != _chosen:
 		_asks = false
 	_chosen = thing
-	if _to_repair != 0 and thing != _to_repair:
+	if not _waiting.is_empty() and thing != _waiting.building:
 		if crew != 0:
 			# Later, because the crew is still being chosen.
-			_send_to_repair.call_deferred(crew, _to_repair)
-		_to_repair = 0
+			order_given.emit.call_deferred(_waiting.merged({"crew": crew}))
+		_waiting = {}
 	for id in _shapes:
-		_shapes[id].ring.visible = id == thing
+		_shapes[id].show_ring(id == thing)
 	_show_panel()
 
 
@@ -115,7 +132,7 @@ func things(snapshot: Dictionary) -> Array[Dictionary]:
 			words += "\n" + tr("buildings.danger")
 		found.append({"kind": "building", "id": building.id, "x": building.x, "y": building.y,
 				"width": mini(building.width, building.depth) * Ground.TILE_METRES / 2.0,
-				"height": BuildingShape.HEIGHT, "text": words})
+				"height": _height_of(building.id), "text": words})
 	return found
 
 
@@ -123,9 +140,14 @@ func pick(target: Dictionary, crew: int) -> bool:
 	if crew != 0:
 		# On a building that is whole, a crew is sent to the ground beside it, as anywhere else.
 		var building := _find(target.id)
-		if building.is_empty() or building.health >= building.max_health:
+		if building.is_empty():
 			return false
-		order_given.emit({"type": "repair_building", "crew": crew, "building": target.id})
+		if GunWords.wants_set_up(building):
+			order_given.emit({"type": "set_up_building", "crew": crew, "building": target.id})
+		elif building.health < building.max_health:
+			order_given.emit({"type": "repair_building", "crew": crew, "building": target.id})
+		else:
+			return false
 	elif target.id == orders.chosen_thing(self):
 		orders.clear()
 	else:
@@ -151,6 +173,12 @@ func show_event(event: Dictionary) -> void:
 		"phase_started":
 			if event.phase == "warning":
 				_forget_fall()
+		"building_placed":
+			# The snapshot does not have it yet.
+			_offer_to_set_up.call_deferred(event.building)
+		"enemy_hit_building":
+			if event.health == 0:
+				notice_wanted.emit(tr("guns.broken_by_enemy").format({"name": _name_of(event.building)}))
 		"building_damaged":
 			(_broken if event.health == 0 else _damaged)[event.building] = _name_of(event.building)
 		"building_saved":
@@ -158,6 +186,10 @@ func show_event(event: Dictionary) -> void:
 		"building_removed":
 			notice_wanted.emit(tr("buildings.removed").format(
 					{"name": _name_of(event.building), "metal": event.metal + ChainWords.refund(event.building, _snapshot)}))
+
+
+func losses() -> int:
+	return _broken.size() + _damaged.keys().filter(func(id: int) -> bool: return id not in _broken).size()
 
 
 func report(whole_run: bool) -> String:
@@ -197,6 +229,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			notice_wanted.emit(tr("buildings.choose_first"))
 		elif _chosen != 0:
 			_press_remove()
+	elif event.is_action_pressed(&"move_gun"):
+		if GunWords.is_gun(_find(_chosen)):
+			_press_move()
+		else:
+			notice_wanted.emit(tr("guns.choose_first"))
 
 
 func _show_offers() -> void:
@@ -231,20 +268,42 @@ func _confirm() -> void:
 	if spot.refused != null:
 		notice_wanted.emit(refusal(spot.refused))
 		return
+	if _moving != 0:
+		var order_to_move := {"type": "move_building", "building": _moving, "x": spot.x, "y": spot.y}
+		orders.choose_thing(self, _moving, "")
+		_wait_for_crew(order_to_move)
+		return
 	var order := {"type": "place_building", "kind": _kind.kind, "x": spot.x, "y": spot.y}
 	orders.clear()
 	order_given.emit(order)
 
 
-func _ask_for_crew() -> void:
-	_to_repair = _chosen
+func _ask_for_crew(order: String) -> void:
+	_wait_for_crew({"type": order, "building": _chosen})
+
+
+func _wait_for_crew(order: Dictionary) -> void:
+	_waiting = order
 	# On a phone, this brings back the crews.
 	_show_panel()
-	notice_wanted.emit(tr("buildings.choose_crew"))
+	notice_wanted.emit(tr({"repair_building": "buildings.choose_crew", "set_up_building": "guns.choose_crew",
+			"move_building": "guns.choose_crew_to_move"}[order.type]))
 
 
-func _send_to_repair(crew: int, building: int) -> void:
-	order_given.emit({"type": "repair_building", "crew": crew, "building": building})
+## A new gun does nothing without a crew, so this asks for one at once.
+func _offer_to_set_up(id: int) -> void:
+	if GunWords.is_gun(_find(id)) and orders.choice == Orders.Choice.NOTHING:
+		orders.choose_thing(self, id, "")
+		_ask_for_crew("set_up_building")
+
+
+func _press_move() -> void:
+	var gun := _find(_chosen)
+	start_placing()
+	_moving = gun.id
+	_kind = _kind_of(gun.kind)
+	_show_panel()
+	_say_if_covered(tr("guns.choose_place"))
 
 
 func _press_remove() -> void:
@@ -258,8 +317,13 @@ func _press_remove() -> void:
 		order_given.emit({"type": "remove_building", "building": building})
 
 
+func _height_of(id: int) -> float:
+	return maxf(_shapes[id].height, BuildingShape.HEIGHT) if id in _shapes else BuildingShape.HEIGHT
+
+
 func _ask(at: Vector2i) -> Dictionary:
-	var answer: Variant = sim.ask(&"building_spot", [_kind.kind, at.x, at.y])
+	var answer: Variant = sim.ask(&"building_spot", [_kind.kind, at.x, at.y]) if _moving == 0 \
+			else sim.ask(&"move_spot", [_moving, at.x, at.y])
 	return answer if answer != null else {}
 
 
@@ -269,7 +333,7 @@ func _is_same(one: Dictionary, other: Dictionary) -> bool:
 
 func _draw_spot() -> void:
 	if _preview == null:
-		_preview = BuildingShape.new(spot, true)
+		_preview = _new_shape(spot, _kind.kind, true)
 		add_child(_preview)
 	_preview.move_to(spot)
 	_preview.show_allowed(spot.refused == null)
@@ -277,6 +341,7 @@ func _draw_spot() -> void:
 
 func _remove_preview() -> void:
 	_kind = {}
+	_moving = 0
 	if _preview != null:
 		_preview.queue_free()
 		_preview = null
@@ -291,14 +356,15 @@ func _say_if_covered(words: String) -> void:
 
 func _show_panel() -> void:
 	for button in _offers:
-		button.set_pressed_no_signal(button.get_meta(&"kind", "") == _kind.get("kind"))
+		button.set_pressed_no_signal(_moving == 0 and button.get_meta(&"kind", "") == _kind.get("kind"))
 	var building := _find(_chosen)
 	if _snapshot.is_empty() or _snapshot.outcome != null:
 		_panel.hide()
 	elif not _kind.is_empty():
-		_panel.show_place(tr("buildings.choose_place") if spot.is_empty() else BuildingWords.about(_kind, spot),
-				not spot.is_empty() and spot.refused == null)
-	elif not building.is_empty() and _to_repair == 0:
+		var moves := _moving != 0
+		_panel.show_place(tr("guns.choose_place" if moves else "buildings.choose_place") if spot.is_empty()
+				else BuildingWords.about(_kind, spot, moves), not spot.is_empty() and spot.refused == null, moves)
+	elif not building.is_empty() and _waiting.is_empty():
 		_panel.show_building(building, _state(building, _snapshot), _asks, ChainWords.refund(_chosen, _snapshot))
 	else:
 		_panel.hide()
@@ -324,7 +390,26 @@ func _is_in_danger(building: Dictionary) -> bool:
 func _state(building: Dictionary, snapshot: Dictionary) -> String:
 	var words := BuildingWords.state(building, snapshot.step, _steps_per_second)
 	var work := ChainWords.work(building.id, snapshot.chains) if snapshot.has("chains") else ""
+	words += GunWords.state(building, snapshot.crews, _steps_per_second)
 	return words if work.is_empty() else words + " " + work
+
+
+func _kind_of(called: String) -> Dictionary:
+	for kind: Dictionary in _kinds():
+		if kind.kind == called:
+			return kind
+	return {}
+
+
+func _new_shape(place: Dictionary, kind: String, planned := false) -> BuildingShape:
+	var far: int = _kind_of(kind).get("reach", 0)
+	return BuildingShape.new(place, planned) if far == 0 else GunShape.new(place, far, planned)
+
+
+func _aim(gun: GunShape, enemy: int) -> void:
+	for one: Dictionary in _snapshot.waves.enemies:
+		if one.id == enemy:
+			gun.aim_at(one.x, one.y)
 
 
 func _kinds() -> Array:

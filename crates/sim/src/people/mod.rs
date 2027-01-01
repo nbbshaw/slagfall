@@ -10,6 +10,7 @@ pub use rules::PeopleRules;
 
 use crate::crews::Crew;
 use crate::fetching::FetchingEvent;
+use crate::loss::Death;
 use crate::random::Random;
 use crate::save::ensure;
 use crate::sim::Sim;
@@ -316,29 +317,42 @@ impl Sim {
     /// there are others left.
     pub(crate) fn add_person(&mut self, crew: u32) -> u32 {
         let joined = self.deaths().iter().filter(|death| death.replaced).count();
-        let dead: Vec<(u32, u32)> = self
-            .deaths()
-            .iter()
-            .map(|death| (death.given_name, death.family_name))
-            .collect();
+        let size = self
+            .rules
+            .people
+            .as_ref()
+            .map_or(0, |rules| rules.crew_size);
+        let id = self.crews.len() as u32 * size + joined as u32 + 1;
         let fall = self.clock.fall;
-        let (Some(rules), Some(people)) = (&self.rules.people, &mut self.people) else {
-            return 0;
-        };
-        let id = self.crews.len() as u32 * rules.crew_size + joined as u32 + 1;
-        let mut random = Random::for_people(self.seed, u64::from(id));
-        let gone = |index: usize| {
-            let names = dead
-                .iter()
-                .map(move |&(given, family)| [given, family][index]);
-            names.collect::<Vec<u32>>()
-        };
-        let mut person = new_person(&mut random, rules, people, &gone(0), &gone(1));
-        person.id = id;
-        person.crew = crew;
-        person.moments.push(Moment::Joined { fall, crew });
-        people.push(person);
+        self.bring_in(id, crew, vec![Moment::Joined { fall, crew }]);
         id
+    }
+
+    /// The people of the last crew in the list, which was just hired.
+    pub(crate) fn add_people(&mut self, crew: u32) {
+        let joined = self.deaths().iter().filter(|death| death.replaced).count();
+        let size = self
+            .rules
+            .people
+            .as_ref()
+            .map_or(0, |rules| rules.crew_size);
+        let first = (self.crews.len() as u32 - 1) * size + joined as u32 + 1;
+        for id in first..first + size {
+            self.bring_in(id, crew, Vec::new());
+        }
+    }
+
+    fn bring_in(&mut self, id: u32, crew: u32, moments: Vec<Moment>) {
+        let names = |of: fn(&Death) -> u32| self.deaths().iter().map(of).collect::<Vec<u32>>();
+        let given = names(|death| death.given_name);
+        let family = names(|death| death.family_name);
+        let (Some(rules), Some(people)) = (&self.rules.people, &mut self.people) else {
+            return;
+        };
+        let mut random = Random::for_people(self.seed, u64::from(id));
+        let mut person = new_person(&mut random, rules, people, &given, &family);
+        (person.id, person.crew, person.moments) = (id, crew, moments);
+        people.push(person);
     }
 
     /// Only a crew that was down has someone who gets up.

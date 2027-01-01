@@ -16,6 +16,7 @@ const MODEL := "res://art/surface/model.tres"
 const FLAT_GROUND := "res://scenes/region/ground.gdshader"
 const HEALTH_BAR := "res://scenes/waves/health_bar.gdshader"
 const ZONE := "res://scenes/region/zone.gdshader"
+const UNSEEN_GROUND := "res://scenes/scouting/unseen_ground.gdshader"
 const ZONE_BEHIND_HILLS := "res://scenes/region/land/zone_behind.gdshader"
 
 ## What each point of a mesh holds.
@@ -28,6 +29,8 @@ const UV2 := 1 << Mesh.ARRAY_TEX_UV2
 const INDEX := 1 << Mesh.ARRAY_INDEX
 ## What Godot's own shapes hold, such as BoxMesh.
 const SHAPE := PLACE | NORMAL | TANGENT | UV | INDEX
+## Godot packs some of the models more tightly as it imports them, and those count as another kind.
+const PACKED := Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES
 
 var _frames := 0
 var _frames_to_wait := FRAMES_BEFORE
@@ -51,12 +54,18 @@ func _ready() -> void:
 		_rehearse(SHAPE, _with_shader.bind(FLAT_GROUND))
 	if Looks.models:
 		_rehearse(SHAPE | COLOUR | UV2, func() -> Material: return load(MODEL))
+		_rehearse(SHAPE | COLOUR | UV2 | PACKED, func() -> Material: return load(MODEL))
 	# Not StandardMaterial3D.new by itself: an exported game refuses the whole script for it.
 	_rehearse(SHAPE, func() -> Material: return StandardMaterial3D.new())
 
 	_rehearse(SHAPE, _unlit)
 	_rehearse(SHAPE, _unlit.bind({transparency = BaseMaterial3D.TRANSPARENCY_ALPHA}))
 	_rehearse(SHAPE, _with_shader.bind(HEALTH_BAR))
+	# The arrows on the way of a wave.
+	_rehearse(PLACE | COLOUR, _unlit.bind({vertex_color_use_as_albedo = true, vertex_color_is_srgb = true,
+			cull_mode = BaseMaterial3D.CULL_DISABLED}))
+	# It covers the ground, so its mesh holds what the ground's does.
+	_rehearse(PLACE | NORMAL | TANGENT | INDEX if Looks.land else SHAPE, _with_shader.bind(UNSEEN_GROUND))
 	if Looks.land:
 		for path: String in [ZONE, ZONE_BEHIND_HILLS, LandMarking.SHADER.resource_path]:
 			_rehearse(PLACE | UV | INDEX, _with_shader.bind(path))
@@ -145,7 +154,7 @@ func _make_part(holds: int, make_material: Callable, kind: Mesh.PrimitiveType) -
 	if holds & INDEX:
 		arrays[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2])
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(kind, arrays)
+	mesh.add_surface_from_arrays(kind, arrays, [], {}, holds & PACKED)
 	var part := MeshInstance3D.new()
 	part.mesh = mesh
 	part.material_override = make_material.call()

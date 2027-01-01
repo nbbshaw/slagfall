@@ -31,6 +31,8 @@ var feature_things := func() -> Array[Dictionary]: return []
 var crew_at_badge := func(_at: Vector2) -> int: return 0
 ## The feature that the next chosen place is for.
 var placing: RegionFeature
+## Said first when the player starts to place a new shield, for example that it will lack power.
+var new_shield_warning := ""
 
 ## The feature that the chosen thing belongs to.
 var _thing_of: RegionFeature
@@ -119,7 +121,7 @@ func toggle_new_shield() -> void:
 		clear()
 		return
 	_choose(Choice.NEW_SHIELD, 0)
-	_give_hint(tr("screen.shield.tap_to_build"))
+	_give_hint((new_shield_warning + " " + tr("screen.shield.tap_to_build")).strip_edges())
 
 
 ## The next places that are chosen are for this feature, until `clear`. Again, it stops.

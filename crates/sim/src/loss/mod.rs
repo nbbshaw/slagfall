@@ -3,6 +3,8 @@
 
 mod messages;
 mod rules;
+#[cfg(test)]
+mod tests;
 
 use serde::{Deserialize, Serialize};
 
@@ -102,7 +104,7 @@ impl Sim {
         let safe = if rest.is_nothing() {
             Ok((SavedReason::Wall, None))
         } else {
-            self.stop_blast(zone, at, rest, toll)
+            self.stop_blast(zone, at, toll)
                 .map(|shield| (SavedReason::Shield, Some(shield)))
         };
         match safe {
@@ -180,9 +182,14 @@ impl Sim {
         })
     }
 
+    pub(crate) fn grieves(&self, crew: u32) -> bool {
+        self.goodbye(crew).is_some()
+    }
+
     /// As the warning starts, a crew that says goodbye heads for shelter by itself. One that
     /// fetches another crew or carries it home goes on, and so does the last one outside that the
-    /// audit needs, because only the player's own order may lose them that.
+    /// audit needs, because only the player's own order may lose them that. A site that is
+    /// half turned is a shelter already.
     pub(crate) fn grieving_crews_shelter(&mut self) {
         for index in 0..self.crews.len() {
             let crew = &self.crews[index];
@@ -192,6 +199,7 @@ impl Sim {
                     crew.task,
                     Task::Shelter | Task::Fetch { .. } | Task::Carry { .. }
                 )
+                || self.site_around(crew).is_some()
                 || self.audit_needs_outside(index);
             let Some(death) = self.goodbye(id).filter(|_| !stays) else {
                 continue;

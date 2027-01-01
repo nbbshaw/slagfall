@@ -13,10 +13,11 @@ use crate::point::Point;
 use crate::save::{ensure, is_on_map};
 use crate::shields::Toll;
 use crate::sim::Sim;
+use crate::trucks::TruckRules;
 use crate::walls::Rest;
 use crate::{
-    Corner, CrewView, EventKind, FinishedReason, Phase, RefusedReason, Rules, STEPS_PER_SECOND,
-    SavedReason, TaskKind,
+    Corner, CrewView, EventKind, FinishedReason, Food, Phase, RefusedReason, Rules,
+    STEPS_PER_SECOND, SavedReason, TaskKind,
 };
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
@@ -229,6 +230,9 @@ impl Sim {
         if crew.health == 0 {
             return Err(RefusedReason::CrewDown);
         }
+        if self.food(id) == Food::Resting {
+            return Err(RefusedReason::CrewResting);
+        }
         let before = crew.task;
         // The same order again must not restart the walk or the work.
         let is_new = crew.task != task || crew.target != target;
@@ -275,20 +279,34 @@ impl Sim {
         let Some(ways) = &self.ways else {
             return Some(vec![Line::open(to)]);
         };
-        let roads = self.roads.as_ref().zip(self.rules.roads.as_ref());
-        let fast = roads.and_then(|(roads, rules)| {
-            Some(Fast {
-                tiles: roads.fast_tiles()?,
-                percent: self
-                    .driver_rules(crew)
-                    .map_or(rules.speed_percent, |truck| {
-                        truck.road_speed_percent * 100 / truck.open_speed_percent
-                    }),
-            })
-        });
-        match fast {
-            Some(fast) => ways.route_by_road(from, to, &fast),
-            None => Some(ways.route(from, to)?.into_iter().map(Line::open).collect()),
+        let home = self.home_ways.as_ref().and_then(|home| home.to(to));
+        match self.fast_for(self.driver_rules(crew)) {
+            Some(fast) => ways.route_by_road(home, from, to, &fast),
+            None => {
+                let corners = ways.route_with(home, from, to)?;
+                Some(corners.into_iter().map(Line::open).collect())
+            }
+        }
+    }
+
+    /// Where a crew is fast now, on foot or with a truck. `None` if it is nowhere.
+    fn fast_for(&self, truck: Option<&TruckRules>) -> Option<Fast> {
+        let rules = self.rules.roads.as_ref()?;
+        Some(Fast {
+            tiles: self.roads.as_ref()?.fast_tiles()?,
+            percent: truck.map_or(rules.speed_percent, |truck| {
+                truck.road_speed_percent * 100 / truck.open_speed_percent
+            }),
+        })
+    }
+
+    /// Works out the distances from the pad again, now that roads have changed.
+    pub(crate) fn find_ways_home(&mut self) {
+        let truck = self.rules.trucks.as_ref();
+        let driving = truck.and_then(|truck| self.fast_for(Some(truck)));
+        let speeds: Vec<Fast> = self.fast_for(None).into_iter().chain(driving).collect();
+        if let (Some(ways), Some(home)) = (&self.ways, &mut self.home_ways) {
+            home.use_roads(ways, &speeds);
         }
     }
 
@@ -302,6 +320,7 @@ impl Sim {
     /// If it is off the middle of a tile, that can cost it up to about half a second. Doing this
     /// every time keeps its route one that can be worked out again when the run is loaded.
     pub(crate) fn set_off_again(&mut self) {
+        self.find_ways_home();
         for index in 0..self.crews.len() {
             self.find_new_way(index);
         }
@@ -379,7 +398,8 @@ impl Sim {
         }
     }
 
-    /// Crews work once a second, counted from when each one arrived.
+    /// Crews work once a second, counted from when each one arrived. A hungry one needs longer for
+    /// the same work.
     pub(crate) fn work(&mut self) {
         for index in 0..self.crews.len() {
             let crew = &self.crews[index];
@@ -396,7 +416,6 @@ impl Sim {
                 self.next_road_repair(index);
                 continue;
             }
-            let arrived = crew.arrived_on_step;
             if let Task::BreakSite { .. } | Task::TurnSite { .. } = task
                 && !self.still_works_on_site(index)
             {
@@ -407,15 +426,9 @@ impl Sim {
             {
                 continue;
             }
-            let second_passed = arrived.is_some_and(|arrived| {
-                self.clock.step > arrived
-                    && (self.clock.step - arrived).is_multiple_of(STEPS_PER_SECOND)
-            });
-            if !second_passed {
+            let Some(second) = self.second_of_work(index) else {
                 continue;
-            }
-            let arrived = arrived.expect("a crew works where it has arrived");
-            let second = (self.clock.step - arrived) / STEPS_PER_SECOND;
+            };
             match task {
                 Task::Idle
                 | Task::Move
@@ -433,7 +446,7 @@ impl Sim {
                     self.repair(index, task);
                 }
                 Task::BreakSite { site } | Task::TurnSite { site } => {
-                    self.work_on_site(index, site);
+                    self.work_on_site(index, site, second);
                 }
                 Task::RepairBelt { belt } => {
                     self.mend_belt(index, belt, second);
@@ -564,7 +577,9 @@ impl Sim {
     /// that or it cannot get to the pad.
     fn seek_shelter(&mut self, index: usize) {
         let alone = self.shelter_alone;
-        let wanted = alone.unwrap_or(self.rules.crews.shelter_after_work);
+        // Grief does not ask whether the player wants that.
+        let wanted = alone.unwrap_or(self.rules.crews.shelter_after_work)
+            || self.grieves(self.crews[index].id);
         let in_site = self.site_around(&self.crews[index]).is_some();
         // Only the player's own order may lose them the audit.
         if !wanted || in_site || self.audit_needs_outside(index) {
@@ -694,7 +709,7 @@ impl Sim {
             } else if rest.is_nothing() {
                 Ok((SavedReason::Wall, None))
             } else {
-                self.stop_blast(zone, at, rest, toll)
+                self.stop_blast(zone, at, toll)
                     .map(|shield| (SavedReason::Shield, Some(shield)))
             };
             let (cover, shield) = match safe {
@@ -754,9 +769,10 @@ impl Sim {
                 .map(|Point { x, y }| Corner { x, y })
                 .collect()
         };
-        let view = |(index, (crew, start)): (usize, (&Crew, &CrewStart))| CrewView {
+        let hired = |crew: &Crew| crew.id as usize > self.rules.crews.start.len();
+        let view = |(index, crew): (usize, &Crew)| CrewView {
             id: crew.id,
-            name: start.name.clone(),
+            name: self.crew_name(crew.id),
             x: crew.at.x,
             y: crew.at.y,
             target_x: crew.target.x,
@@ -773,18 +789,15 @@ impl Sim {
                 .map(|_| self.treatment_price(crew.id)),
             in_danger: self.loss.as_ref().map(|_| self.is_in_danger(crew.id)),
             load: self.load_view(index),
+            food: hired(crew).then(|| self.food(crew.id)),
+            food_runs_out: hired(crew).then(|| self.runs_out_for(crew.id)),
         };
-        self.crews
-            .iter()
-            .zip(&self.rules.crews.start)
-            .enumerate()
-            .map(view)
-            .collect()
+        self.crews.iter().enumerate().map(view).collect()
     }
 
     pub(crate) fn check_saved_crews(&self) -> Result<(), String> {
         let rules = &self.rules.crews;
-        ensure(self.crews.len() == rules.start.len(), "the number of crews")?;
+        ensure(self.crews.len() == self.crew_count(), "the number of crews")?;
         for (index, crew) in self.crews.iter().enumerate() {
             let id = index as u32 + 1;
             let task_fits = match crew.task {

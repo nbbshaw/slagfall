@@ -187,7 +187,7 @@ impl Sim {
     }
 
     /// `called` says whether a beacon brought it here.
-    fn land(&mut self, zone: &Zone, called: bool) {
+    pub(crate) fn land(&mut self, zone: &Zone, called: bool) {
         let Point { x, y } = zone.lands_at;
         let (id, size) = (zone.id, zone.size);
 

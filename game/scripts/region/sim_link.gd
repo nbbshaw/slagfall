@@ -72,6 +72,13 @@ func start(run_seed: int) -> String:
 	return ""
 
 
+## What kind of map a seed gives and how many falls it has, without a run. Empty while every
+## map has the same number of falls.
+func run_length(run_seed: int) -> Dictionary:
+	var sim: Object = make_sim.call()
+	return sim.run_length(run_seed) if sim != null and sim.has_method(&"run_length") else {}
+
+
 ## Says why the saved run cannot go on: `no_save`, `other_version` or `damaged`. Returns
 ## nothing when it can. Leaves the current run and the file alone.
 func check_save() -> String:

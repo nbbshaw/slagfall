@@ -318,12 +318,34 @@ impl Sim {
         self.placed().iter().map(|building| building.id)
     }
 
+    /// Whether it still stands and the blast of slag that lands here would reach it.
+    pub(crate) fn blast_reaches_building(&self, id: u32, lands_at: Point, blast: i32) -> bool {
+        let mut placed = self.placed().iter();
+        placed.any(|other| {
+            other.id == id
+                && other.health > 0
+                && other.tiles.nearest(lands_at).within(blast, lands_at)
+        })
+    }
+
     /// Whether it is finished and not broken.
     pub(crate) fn is_in_use(&self, id: u32) -> bool {
         let mut placed = self.placed().iter();
         placed.any(|other| {
             other.id == id && other.health > 0 && other.ready_on_step <= self.clock.step
         })
+    }
+
+    /// Makes a building ready now if it would be by this step. Only for buildings that make
+    /// nothing, because `chains/` is not told.
+    pub(crate) fn finish_building(&mut self, id: u32, by: u32) {
+        let step = self.clock.step;
+        let mut placed = self.placed_mut().iter_mut();
+        if let Some(building) = placed.find(|other| other.id == id)
+            && (step..=by).contains(&building.ready_on_step)
+        {
+            building.ready_on_step = step;
+        }
     }
 
     pub(crate) fn buildings_ready_now(&self) -> Vec<u32> {
@@ -485,7 +507,7 @@ impl Sim {
             if rest.is_nothing() {
                 continue;
             }
-            let (cover, shield) = match self.stop_blast(zone, at, rest, toll) {
+            let (cover, shield) = match self.stop_blast(zone, at, toll) {
                 Ok(shield) => {
                     self.tell(BuildingEvent::BuildingSaved {
                         building: id,

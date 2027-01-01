@@ -59,9 +59,12 @@ func _ready() -> void:
 	report.visibility_changed.connect(_place_notice)
 	for change: Signal in [question.resized, question.visibility_changed]:
 		change.connect(_place_notice)
-	report.visibility_changed.connect(func() -> void: _top.reveal(report))
+	for change: Signal in [report.visibility_changed, report.opened]:
+		change.connect(func() -> void: _top.reveal(report))
 	report.item_rect_changed.connect(_share_height)
 	question.changed.connect(func() -> void: _top.reveal(question))
+	_top.headings.assign([status.phase])
+	_top.short_heading = status.short_phase
 	_share_height()
 
 
@@ -69,6 +72,9 @@ func _ready() -> void:
 func add_top_panel(panel: Control) -> void:
 	_top_row.add_child(panel)
 	_top_row.move_child(panel, report.get_index())
+	if panel is WavesPanel:
+		# Danger stays in view, before what can wait.
+		_top.headings.append((panel as WavesPanel).words)
 	for change: Signal in [panel.resized, panel.visibility_changed]:
 		change.connect(_place_notice)
 
@@ -86,6 +92,8 @@ func show_new_run() -> void:
 
 func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	status.show_snapshot(snapshot, steps_per_second)
+	_top.heading_first = snapshot.phase in ["warning", "fall"]
+	_top.show_heading()
 	orders.show_snapshot(snapshot)
 	question.show_snapshot(snapshot)
 	targets.show_snapshot(snapshot, steps_per_second)
@@ -104,6 +112,8 @@ func covers() -> Array[Rect2]:
 		# These only hold the buttons, with map between them.
 		if part.is_visible_in_tree() and part.name not in [&"Crews", &"Actions", &"BuildMenu"]:
 			found.append(part.get_global_rect())
+	if _top.pinned_part().has_area():
+		found.append(_top.pinned_part())
 	return found
 
 
@@ -131,9 +141,15 @@ func _share_height() -> void:
 	if notice.visible and not notice.top_level:
 		left -= notice.get_combined_minimum_size().y
 	left -= gaps * _rows.get_theme_constant(&"separation")
+	# A long message in large text can be too high even for the clock alone. Then it reaches over
+	# the orders, and not under the clock.
+	notice.lower(maxf(LEAST_TOP - left, 0.0))
 	left -= _place_hint(left - maxf(LEAST_TOP, notice.size.y if notice.visible and notice.top_level else 0.0))
 	_top.limit = maxf(left, LEAST_TOP)
-	report.room = _top.limit - report.position.y
+	# Under the other panels if it fits there. Otherwise the row scrolls to it, and it gets
+	# all that shows then.
+	var under := _top.limit - report.position.y
+	report.room = under if under >= report.least_room() else _top.limit - _top.heading_height()
 
 
 ## A hint stands above the buttons, and above a message that is there too. A message that has
@@ -157,6 +173,8 @@ func covered_parts() -> Array[Rect2]:
 	for panel: Control in _top_row.get_children():
 		if panel.is_visible_in_tree():
 			parts.append(panel.get_global_rect().intersection(_top.get_global_rect()))
+	if _top.pinned_part().has_area():
+		parts.append(_top.pinned_part())
 	for panel: Control in [_order_scroll, _controls, targets]:
 		if panel.is_visible_in_tree():
 			parts.append(panel.get_global_rect())
@@ -181,6 +199,7 @@ func _place_notice() -> void:
 ## Setting up a run takes the place of giving orders, so that both fit on a phone.
 func _show_setup(on: bool) -> void:
 	setup.visible = on
+	status.for_testers = on
 	orders.visible = _running and not on
 	if on:
 		setup_opened.emit()

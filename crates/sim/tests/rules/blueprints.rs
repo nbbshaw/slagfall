@@ -7,7 +7,7 @@ use super::buildings::{FAR, all_down_in_calm, with_buildings};
 use super::chains::{chain_rules, place, rich, whole_line_on};
 use super::crews::free_returns;
 use super::*;
-use crate::shipped::content;
+use crate::fall_loop::content;
 
 /// The middle between the drill and the workshop of `whole_line_on`.
 const HERE: (i32, i32) = (39 * 256, 31 * 256);

@@ -30,7 +30,7 @@ func test_the_first_step_by_touch() -> void:
 	_check(_shown("Upgrade") and not _shown("UpgradePanel"), "a chosen shield brings the button")
 	await _tap(_centre("Upgrade"))
 	await _frames()
-	_check("Tuned dome" in _words() and "20% less" in _words(), "it says what the first step does: " + _words())
+	_check("Tuned dome" in _words() and "Hits and near misses cost 20% less" in _words(), "it says what the first step does: " + _words())
 	_check("sets up again" in _words(), "and that the shield is off meanwhile")
 	_check(not _shown("Part_wide_dome"), "the choice comes later")
 	_check("40 metal" in _text("FitUpgrade"), "the button has the price")
@@ -80,10 +80,10 @@ func test_a_crew() -> void:
 	await _press_key(KEY_U)
 	await _frames()
 	_check("Padded suit" in _words() and "hurts them 20% less" in _words(), "a crew has its own: " + _words())
-	_check("at the pad" not in _words(), "one at the pad needs nothing else")
+	_check("at the outpost" not in _words(), "one at the pad needs nothing else")
 	sim.state.crews[0].x = 12000
 	_sim.advanced.emit(sim.steps)
-	_check("must be at the pad" in _words(), "one further away has to come first")
+	_check("must be at the outpost" in _words(), "one further away has to come first")
 	sim.state.upgrades["crew_speed_per_second"] = 384
 	_sim.advanced.emit(sim.steps)
 	_check("10% faster" in _words(), "its speed is compared too, once the simulation tells the usual one")

@@ -42,6 +42,7 @@ func _ready() -> void:
 	_camera.look_at_ground(_ground.position)
 	_camera.ground_tapped.connect(_on_ground_tapped)
 	_camera.let_go.connect(_orders.clear)
+	_hud.setup.length_of = _sim.run_length
 	_hud.setup.start_pressed.connect(_on_start_pressed)
 	_hud.setup.continue_pressed.connect(continue_saved_run)
 	_hud.setup.check_pressed.connect(_on_check_pressed)
@@ -79,6 +80,8 @@ func _ready() -> void:
 	_hud.targets.feature_things = _features.things
 	_hud.targets.feature_words = _features.words_at
 	_region.feature_labels = _features.labels
+	_region.feature_things = _features.standing
+	_region.feature_crowds = _features.crowds
 	_region.named_zones = _features.named_zones
 	_play_log.watch(_sim, _camera)
 	_story.opening = _hud.status.story_opening
@@ -301,7 +304,7 @@ func _show_step(step: int) -> void:
 		return
 	_step_shown = step
 	_hud.status.show_status(tr("screen.step.paused" if _sim.paused else "screen.step.running").format(
-			{"step": step, "checksum": _sim.checksum()}))
+			{"step": step, "checksum": _sim.checksum()}), true)
 
 
 func _show_snapshot() -> void:
@@ -377,8 +380,10 @@ func _on_phase_started(event: Dictionary) -> void:
 			else:
 				_hud.notice.show_notice(tr("screen.warning"))
 		"salvage":
-			_hud.report.show_report(_report.title(), _features.add_to_report(_report.text(), false), false)
-			_hud.targets.show_message(_report.title())
+			var others := _features.losses()
+			var title := _report.title(others)
+			_hud.report.show_report(title, _features.add_to_report(_report.text(others), false), false)
+			_hud.targets.show_message(title)
 			_report.end_fall()
 			if AccessOptions.pause_at_report:
 				_sim.set_paused(true)
@@ -473,4 +478,7 @@ func open_with(details: Dictionary) -> void:
 	if details.get("continue", false):
 		continue_saved_run()
 	elif details.get("new", false):
-		_hud.setup.start_new()
+		if details.has("seed"):
+			_hud.setup.start_new(details.seed)
+		else:
+			_hud.setup.start_new()

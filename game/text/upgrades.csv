@@ -15,8 +15,8 @@ upgrades.faster,,Walks {percent}% faster.,What an upgrade changes about a crew. 
 upgrades.slower,,Walks {percent}% slower.,What an upgrade changes about a crew. Keep it short.
 upgrades.cuts_faster,,Cuts hot slag {percent}% faster.,What an upgrade changes about a crew. Keep it short.
 upgrades.cuts_slower,,Cuts hot slag {percent}% slower.,What an upgrade changes about a crew. Keep it short.
-upgrades.tougher.shield,,Direct hits cost {percent}% less health.,What an upgrade changes about a shield. A direct hit is slag that comes down on it.
-upgrades.weaker.shield,,Direct hits cost {percent}% more health.,What an upgrade changes about a shield. A direct hit is slag that comes down on it.
+upgrades.tougher.shield,,Hits and near misses cost {percent}% less health.,"What an upgrade changes about a shield. A near miss is slag that lands beside it, whose blast it stops."
+upgrades.weaker.shield,,Hits and near misses cost {percent}% more health.,"What an upgrade changes about a shield. A near miss is slag that lands beside it, whose blast it stops."
 upgrades.tougher.crew,,Slag hurts them {percent}% less.,What an upgrade changes about a crew.
 upgrades.weaker.crew,,Slag hurts them {percent}% more.,What an upgrade changes about a crew.
 upgrades.sets_up_again,,Off while it sets up again.,"Shown before paying for an upgrade. The shield protects nothing meanwhile. Keep it short."
@@ -29,4 +29,4 @@ upgrades.has,,Upgrade: {part}.,In the list of the map. Said of a crew or a shiel
 screen.refused.no_such_upgrade,,There is no such upgrade.,Why an order was refused.
 screen.refused.already_fitted,,That is fitted already.,Why an order was refused.
 screen.refused.needs_first_step,,Another upgrade has to come first.,Why an order was refused.
-screen.refused.not_at_pad,,The crew must be at the pad for this.,"Why an upgrade cannot be fitted, also shown before paying."
+screen.refused.not_at_pad,,The crew must be at the outpost for this.,"Why an upgrade cannot be fitted, also shown before paying."

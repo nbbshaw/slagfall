@@ -81,7 +81,10 @@ func test_placing_by_touch() -> void:
 	await _frames()
 	_check(sim.command.is_empty(), "one tap only shows the building")
 	_check("fits here" in _text("PlacingWords") and not _feature()._preview._cross.visible, "a good place says so")
-	_check(_feature()._preview.position.is_equal_approx(Ground.to_world(FREE.x, FREE.y)), "the preview is under the finger")
+	# On generated land, it stands on the highest ground under it.
+	var preview := _feature()._preview.position
+	var place := Ground.to_world(FREE.x, FREE.y)
+	_check(is_equal_approx(preview.x, place.x) and is_equal_approx(preview.z, place.z) and preview.y >= place.y, "the preview is under the finger")
 	await _tap(_at(FREE))
 	_check(sim.command.is_empty(), "a hasty second tap does not build")
 	await _tap(_centre("BuildHere"))
@@ -253,6 +256,9 @@ func test_the_list_and_the_report() -> void:
 		_sim.event_received.emit({"type": "building_damaged", "step": 1, "building": hit[0], "zone": 3, "x": FREE.x, "y": FREE.y,
 				"size": 1, "damage": 20, "health": hit[1], "cover": "none", "shield": null})
 	var said := _feature().report(false)
+	_sim.event_received.emit({"type": "phase_started", "step": 2, "phase": "salvage", "fall": 1, "ends_at_step": 9})
+	_check("2 losses" in _text("ReportTitle") and not _text("ReportText").begins_with(tr("screen.report.nothing_hurt")),
+			"the title counts them: " + _text("ReportTitle"))
 	_check("Slag broke: Shed" in said and "Slag damaged: Shed" in said, "the report names them: " + said)
 	_sim.event_received.emit({"type": "phase_started", "step": 1, "phase": "warning", "fall": 2, "ends_at_step": 9})
 	_check(_feature().report(false).is_empty(), "the next fall starts afresh")

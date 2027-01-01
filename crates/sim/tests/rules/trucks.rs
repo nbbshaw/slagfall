@@ -2,8 +2,8 @@
 
 use super::upgrades::{fit, free_upgrades};
 use super::*;
+use crate::fall_loop::content;
 use crate::roads::{PAD, lay, refused, rich, steps_to_arrive, with_roads};
-use crate::shipped::content;
 
 const TRUCKS: TruckRules = TruckRules {
     metal_cost: 50,

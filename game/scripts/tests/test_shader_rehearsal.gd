@@ -12,6 +12,8 @@ func test_menu_prepares_them() -> void:
 
 
 func test_plain_look() -> void:
+	Looks.land = false
+	Looks.models = false
 	await _check_look("plain look")
 
 
@@ -19,8 +21,6 @@ func test_new_look() -> void:
 	Looks.land = true
 	Looks.models = true
 	await _check_look("new look")
-	Looks.land = false
-	Looks.models = false
 
 
 ## Everything that a run shows at its start, and in a warning, must have been prepared.
@@ -38,9 +38,17 @@ func _check_look(look: String) -> void:
 		_check(not part.visible, "%s: nothing prepared is drawn, or the game would wait for it" % look)
 		for kind in _kinds(part):
 			prepared[kind] = true
+	if Looks.models:
+		_check_models("res://art", prepared)
 
 	await open_game()
 	var sim := _new_paused_run()
+	# What is still switched off must be prepared too, or it would freeze phones once it is on.
+	sim.state["scouting"] = {"seen_tiles": 2048, "seen_percent": 34, "goal_percent": 60, "fall_slag": 14, "hidden_zones": 0, "view_number": 7}
+	var wave := {"fall": 1, "last_stand": false, "timing": "in_calm", "kind": "marcher", "count": 2, "to_come": 1, "left": 2,
+			"route": [{"x": 128, "y": 8192}, {"x": 8192, "y": 8192}]}
+	sim.state["waves"] = {"coming": null, "here": wave, "if_called": null, "phase_waits_until_step": null, "reach": 384,
+			"enemies": [{"id": 1, "kind": "marcher", "x": 3000, "y": 8192, "at_pad": false, "health": 60, "max_health": 100}]}
 	sim.state.phase = "warning"
 	sim.state.zones.append({"zone": 1, "x": 6400, "y": 12800, "radius": 640, "likely_size": 2, "blast_radius": 1280})
 	sim.steps += 1
@@ -58,6 +66,21 @@ func _check_look(look: String) -> void:
 	for frame in ShaderRehearsal.FRAMES_IN_USE + 2:
 		await tree.process_frame
 	_check(not is_instance_valid(rehearsal), "%s: the rehearsal goes once the map is drawn" % look)
+
+
+## Most models come into view later in a run, or belong to something that is still switched off.
+func _check_models(folder: String, prepared: Dictionary) -> void:
+	for inner in DirAccess.get_directories_at(folder):
+		_check_models(folder.path_join(inner), prepared)
+	for file in DirAccess.get_files_at(folder):
+		if file.get_extension() != "glb":
+			continue
+		var model: Node = load(folder.path_join(file)).instantiate()
+		for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+			if part.get_active_material(0).resource_path == ShaderRehearsal.MODEL:
+				for kind in _kinds(part):
+					_check(prepared.has(kind), "%s has a shader that is not prepared: %s" % [file, kind])
+		model.free()
 
 
 ## What a driver tells apart: the shader, and what each point of the mesh holds.

@@ -3,7 +3,7 @@ extends "screen_test.gd"
 
 ## A small phone held upright, the same phone sideways, and a larger one sideways.
 const PHONES: Array[Vector2i] = [Vector2i(360, 640), Vector2i(640, 360), Vector2i(937, 421)]
-const REPORT := "The pad lost 30 health to medium slag: no shield reached that far.\n"
+const REPORT := "The outpost lost 30 health to medium slag: no shield reached that far.\n"
 
 
 func test_everything_can_be_reached() -> void:
@@ -37,6 +37,118 @@ func test_everything_can_be_reached() -> void:
 			await _check_buttons("the map list, " + when)
 			hud.targets.close()
 	TextSize.apply(tree, 1.0)
+
+
+## A report below the other panels is scrolled to, and the time left must not go away with them.
+func test_clock_stays_in_view() -> void:
+	var sim := _new_paused_run()
+	TextSize.apply(tree, 2.0)
+	for size: Vector2i in [Vector2i(360, 640), Vector2i(640, 360)]:
+		tree.root.size = size
+		hud.report.hide()
+		hud.notice.hide()
+		orders.clear()
+		sim.state.phase = "warning"
+		_sim.advanced.emit(sim.steps)
+		await _settle()
+		_check(not hud._top.pinned_part().has_area(), "the clock is in its panel at first at %s" % size)
+		hud.report.show_report("Fall 1: 2 losses", REPORT.repeat(4), false)
+		hud.report.open(true)
+		await _settle()
+		var row := hud._top.get_global_rect()
+		var clock := hud._top.pinned_part()
+		_check(clock.has_area() and row.encloses(clock), "it stays as the row scrolls to a report at %s: %s in %s" % [size, clock, row])
+		_check(hud._top._pinned_words.text == hud.status.phase_text(), "with the same words at %s" % size)
+		var title := _control("ReportTitle").get_global_rect()
+		_check(title.position.y >= clock.end.y and row.end.y - title.position.y >= 40.0, "the report shows below it at %s" % size)
+		hud.report.open(false)
+		await _settle()
+		hud.report.press_button()
+		await _settle()
+		var words := _control("ReportScroll").get_global_rect().intersection(row)
+		_check(words.size.y >= 20.0, "its button brings its first words into view at %s, not %s" % [size, words])
+		sim.state.phase_ends_at_step = sim.steps + 900
+		_sim.advanced.emit(sim.steps)
+		_check(hud._top._pinned_words.text == hud.status.phase_text(), "it goes on counting at %s" % size)
+		await _drag_from_clock(size)
+		hud.report.hide()
+		await _settle()
+		_check(not hud._top.pinned_part().has_area(), "it goes with the report at %s" % size)
+	TextSize.apply(tree, 1.0)
+
+
+## A message takes most of the room above the buttons, and may be about what the clock counts to.
+func test_clock_above_a_message() -> void:
+	var sim := _new_paused_run()
+	TextSize.apply(tree, 2.0)
+	for size: Vector2i in [Vector2i(360, 640), Vector2i(640, 360)]:
+		tree.root.size = size
+		hud.report.hide()
+		for phase: String in ["calm", "warning", "fall", "salvage"]:
+			sim.state.phase = phase
+			hud.notice.show_notice("Ember: tap ground, metal, a shield or the outpost.")
+			_sim.advanced.emit(sim.steps)
+			await _settle()
+			var clock := hud._top.pinned_part()
+			_check(hud._top._pinned_words.text == hud.status.short_phase() and clock.has_area(),
+					"it is short in a %s at %s: %s" % [phase, size, clock])
+			_check(clock.end.y <= hud.notice.get_global_rect().position.y + 8.0, "the message leaves it in view in a %s at %s: %s, %s" % [phase, size, clock, hud.notice.get_global_rect()])
+		sim.state.phase = "warning"
+		_sim.advanced.emit(sim.steps)
+		hud.report.show_report("Fall 1: 2 losses", REPORT.repeat(4), false)
+		await _settle()
+		_check(hud._top._pinned_words.text == hud.status.short_phase() and hud._top.pinned_part().has_area(),
+				"in a warning, a report does not hide it either at %s" % size)
+		hud.report.hide()
+		hud.notice.hide()
+		await _settle()
+		_check(not hud._top.pinned_part().has_area(), "the whole one is back after it at %s" % size)
+		hud.notice.show_notice(tr("screen.warning"))
+		await _settle()
+		var message := hud.notice.get_global_rect()
+		_check(hud._top.pinned_part().end.y <= message.position.y + 1.0, "the clock hides no line of a long message at %s: %s" % [size, message])
+		_check(message.end.y <= hud._controls.get_global_rect().position.y, "which stays above Pause at %s" % size)
+		hud.notice.hide()
+		await _settle()
+		_check(is_zero_approx(hud.notice.offset_bottom), "and goes back to its place at %s" % size)
+	TextSize.apply(tree, 1.0)
+
+
+## The clock lies over the row and the map, and is large enough that a thumb lands on it.
+func _drag_from_clock(size: Vector2i) -> void:
+	var looked_at := _camera.looking_at()
+	var from := hud._top.pinned_part().get_center()
+	var before := hud._top.scroll_vertical
+	await _touch(0, from, true)
+	await _slide(0, from + Vector2(0, 30), Vector2(0, 30))
+	_check(hud._top.scroll_vertical == before - 30, "the row follows a finger from the clock at %s" % size)
+	await _slide(0, from + Vector2(0, 900), Vector2(0, 870))
+	_check(hud._top.scroll_vertical == 0, "also past where the clock is in its panel again at %s" % size)
+	await _slide(0, from, Vector2(0, -900))
+	_check(hud._top.scroll_vertical == before, "and back at %s" % size)
+	await _touch(0, from, false)
+	await _slide(0, from + Vector2(0, 30), Vector2(0, 30))
+	_check(hud._top.scroll_vertical == before, "until it is lifted at %s" % size)
+	await _mouse_button(from, MOUSE_BUTTON_WHEEL_UP, true)
+	await _mouse_button(from, MOUSE_BUTTON_WHEEL_UP, false)
+	_check(hud._top.scroll_vertical < before, "a mouse wheel scrolls it too at %s" % size)
+	hud._top.scroll_vertical = before
+	_check(_camera.looking_at().is_equal_approx(looked_at), "the map stays where it is at %s" % size)
+
+
+## What only testers need does not take room from the rest.
+func test_line_for_testers() -> void:
+	_new_paused_run()
+	var line := _control("Status")
+	_sim.set_paused(false)
+	hud.status.show_status("Step 1", true)
+	_check(not line.visible, "it is hidden while playing")
+	(_control("More") as Button).button_pressed = true
+	_check(line.visible, "More shows it")
+	(_control("More") as Button).button_pressed = false
+	_check(not line.visible, "and hides it again")
+	hud.status.show_status("Give an order")
+	_check(line.visible, "words for the player always show")
 
 
 ## Each automatic pause says why, and all of that can be read.

@@ -13,7 +13,7 @@ class WallSim:
 		for side in 8:
 			var way := Vector2.from_angle(side * TAU / 8) * DISTANCE
 			sides.append({"side": side, "x": state.pad.x + roundi(way.x), "y": state.pad.y + roundi(way.y),
-					"health": 0, "traps_with": null, "would_trap_with": null, "slag": null})
+					"health": 0, "to_crumble": 0, "traps_with": null, "would_trap_with": null, "slag": null})
 		state["walls"] = {"max_health": 60, "most_without_trap": 20, "trapped_sizes": 2, "damage_per_size": 10,
 				"crumbles": 40, "metal_per_second": 2, "health_per_metal": 1, "health_per_slag_metal": 2,
 				"leans_to": null, "sides": sides}
@@ -192,6 +192,37 @@ func test_a_full_wall() -> void:
 	_check((_control("RaiseWall") as Button).disabled and "60 of 60" in _said(), "nothing to raise: " + _said())
 
 
+## In a calm with a wave, what the last fall left still stands but is about to crumble.
+func test_a_full_wall_that_will_crumble() -> void:
+	var sim := _new_wall_run()
+	sim.change(5, {"health": 60, "to_crumble": 40})
+	_show(sim)
+	await _tap(_centre("Walls"))
+	orders.pick(_target(sim, 5))
+	await _frames()
+	_check("40 of that crumbles" in _said() and "40 metal" in _text("RaiseWall"), "it says what goes, and what that costs: %s, %s" % [_said(), _text("RaiseWall")])
+	_check(not (_control("RaiseWall") as Button).disabled, "work on it is allowed")
+	orders.clear()
+	orders.toggle_crew(1)
+	orders.pick(_target(sim, 5))
+	await _frames()
+	_check(_is_raise(sim, 1, 5), "a crew and a tap do it too")
+
+
+func test_what_crumbles_does_not_trap() -> void:
+	var sim := _new_wall_run()
+	sim.change(4, {"health": 40, "to_crumble": 40, "would_trap_with": 0})
+	_show(sim)
+	_check(not WallWords.next_order_traps(sim.state.walls.sides[4], sim.state.walls), "the first order stops at the limit")
+	_check(WallWords.price(sim.state.walls.sides[4], sim.state.walls).begins_with("20 "), "and costs only that much")
+	orders.toggle_crew(1)
+	orders.pick(_target(sim, 4))
+	await _frames()
+	_check(_is_raise(sim, 1, 4), "so nobody is asked to agree to a trap")
+	sim.change(4, {"to_crumble": 20})
+	_check(WallWords.next_order_traps(sim.state.walls.sides[4], sim.state.walls), "past the limit it does")
+
+
 func test_keys_and_list() -> void:
 	var sim := _new_wall_run()
 	await _press_key(KEY_K)
@@ -236,6 +267,7 @@ func test_the_report() -> void:
 	_sim.event_received.emit({"type": "blast_trapped", "step": 1, "hits_as_size": 5})
 	var words := _feature().report(false)
 	_check("1 piece" in words and "1 slag wall fell" in words and "size 5" in words, "the report has all three: " + words)
+	_check(_feature().losses() == 1, "only the wall that fell is a loss")
 	_check(_feature().report(true).is_empty(), "the report of the run leaves them out")
 	_sim.event_received.emit({"type": "phase_started", "step": 1, "phase": "warning", "fall": 2, "ends_at_step": 9})
 	_check(_feature().report(false).is_empty(), "the next fall starts afresh")

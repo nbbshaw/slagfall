@@ -1,0 +1,53 @@
+{
+  "file": "load_dropped_1.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "model_licence": "Stability AI Community License",
+  "lead_in_removed_seconds": 0.004,
+  "layers": [
+    {
+      "take": "load_dropped_s12_7",
+      "seconds": [
+        1.08,
+        2.7
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": 0,
+      "speed": 0.85,
+      "filters": "highpass=f=120,lowpass=f=6000",
+      "description": "TrackType: SFX, A dump truck tips a big load of steel scrap onto rocky ground, heavy beams and metal plates crash and tumble, realistic movie sound effect, clean, high quality",
+      "seed": 48487,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "load_dropped_s12_3",
+      "seconds": [
+        1.55,
+        2.9
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": -4,
+      "speed": 0.8,
+      "filters": "highpass=f=150",
+      "description": "TrackType: SFX, A dump truck tips a big load of steel scrap onto rocky ground, heavy beams and metal plates crash and tumble, realistic movie sound effect, clean, high quality",
+      "seed": 48483,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    }
+  ]
+}

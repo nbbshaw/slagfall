@@ -94,6 +94,21 @@ func offers() -> Array[Button]:
 	return []
 
 
+## What stands on the ground and throws a shadow there, by a name for each. Comes with every frame.
+## A thing that gets another model needs another name.
+func standing() -> Dictionary[String, Node3D]:
+	return {}
+
+
+## The same for many things that share `crowd_mesh`: where each one stands.
+func crowd() -> Dictionary[String, Transform3D]:
+	return {}
+
+
+func crowd_mesh() -> Mesh:
+	return null
+
+
 ## Words on the map that must not cover others, the most important first.
 func labels() -> Array[MapLabel]:
 	return []
@@ -113,6 +128,11 @@ func crew_notes() -> Dictionary[int, String]:
 ## What the report after a fall, or at the end of a run, says about this. Nothing if empty.
 func report(_whole_run: bool) -> String:
 	return ""
+
+
+## How many losses of the last fall that report tells. They count in its title.
+func losses() -> int:
+	return 0
 
 
 ## A button that fits the row of orders. `text` is a key.

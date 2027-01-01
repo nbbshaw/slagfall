@@ -23,6 +23,8 @@ var was_pressed := false
 
 func _ready() -> void:
 	_timer.timeout.connect(hide)
+	# Above the orders, which come later in the scene.
+	z_index = 1
 	resized.connect(_stay_in_corner)
 	add_to_group(TextSize.GROUP)
 	get_viewport().size_changed.connect(fit_text)
@@ -58,6 +60,14 @@ func go_to_bottom() -> void:
 		grow_vertical = Control.GROW_DIRECTION_BEGIN
 		set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 		fit_text()
+
+
+## Puts it this much lower than right above the buttons. They still get the touches there.
+func lower(by: float) -> void:
+	if top_level or is_equal_approx(offset_bottom, by):
+		return
+	offset_top += by - offset_bottom
+	offset_bottom = by
 
 
 func _stay_in_corner() -> void:

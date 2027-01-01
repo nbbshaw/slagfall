@@ -1,0 +1,28 @@
+keys,?plural,en,_notes
+guns.about,,Shoots machines up to {metres} metres away once a crew has set it up.,Follows the sentence that a new gun fits at a place. Keep it short.
+guns.about_move,,Shoots machines up to {metres} metres away.,Follows the sentence that a gun can move to a place. Keep it short.
+guns.fits,,{name} fits here.,Shown while choosing a place for a new gun. Keep it short.
+guns.can_move,,{name} can move here.,Shown while choosing a new place for a gun. Keep it short.
+guns.choose_place,,Choose its new place on the map.,Shown after pressing Move. It is about a gun.
+guns.choose_crew,,Choose the crew that should set it up.,It is about a gun.
+guns.choose_crew_to_move,,Choose the crew that should move it.,It is about a gun.
+guns.choose_first,,Choose a gun first.,Shown when the key to move a gun is pressed and none is chosen.
+guns.set_up,,Set up,Button. A crew makes the chosen gun ready to shoot.
+guns.move,,Move,Button. Starts to choose a new place for the chosen gun.
+guns.move_here,,Move here,Button. Moves a gun to the place that was chosen.
+guns.broken_by_enemy,,Machines broke: {name}.,Shown when machines break a building. {name} is what it is called.
+guns.state.not_set_up,,A crew has to set it up: about {seconds} seconds.,Follows the sentence with the gun's name and health.
+guns.state.carried,,{crew} is taking it to this place.,Follows the sentence with the gun's name and health. {crew} is the name of a crew.
+guns.state.ready,,Ready to shoot.,Follows the sentence with the gun's name and health.
+guns.state.shooting,,It is shooting.,Follows the sentence with the gun's name and health.
+guns.map.not_set_up,,Not set up,On the map above a gun. Keep it short.
+screen.refused.already_set_up,,That is already set up.,Why an order was refused.
+screen.refused.cannot_move,,That cannot be moved.,Why an order was refused.
+screen.crew.task.set_up_building,,Setting up,On a small button.
+screen.crew.task.move_building,,Moving gun,On a small button.
+screen.crew.finished.set_up,,{crew} has set the gun up. It is ready to shoot.,
+screen.crew.finished.building_moved,,{crew} stopped: another crew took the gun away.,
+screen.crew.finished.place_taken,,"{crew} stopped: something else stands at the new place, so the gun stays packed where it was.",
+screen.crew.finished.other_order,,{crew} stopped: another crew has a later order for that gun.,
+accessibility.crew.set_up_building,,"Crew {number}, {crew}, is setting up a gun. Health {health} of {max_health}.",{number} is the crew's number and {crew} its name.
+accessibility.crew.move_building,,"Crew {number}, {crew}, is moving a gun. Health {health} of {max_health}.",{number} is the crew's number and {crew} its name.

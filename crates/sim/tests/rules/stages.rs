@@ -46,8 +46,8 @@ fn without_stages_there_is_nothing_to_call() {
 
 #[test]
 fn seeing_enough_ground_ends_the_scouting() {
-    let mut rules = shipped_rules();
-    rules.scouting = serde_json::from_str(&crate::shipped::content("scouting").replacen(
+    let mut rules = fall_loop_rules();
+    rules.scouting = serde_json::from_str(&crate::fall_loop::content("scouting").replacen(
         "\"on\": false,",
         "",
         1,
@@ -308,6 +308,22 @@ fn finding_the_factory_ends_the_scouting() {
     };
     assert!(events.iter().any(found));
     assert_eq!(started(&events), [Stage::Clear]);
+}
+
+/// Otherwise the region could never be taken.
+#[test]
+fn finding_the_wreck_of_the_factory_clears_the_region_at_once() {
+    let mut rules = held_by_a_factory();
+    rules.scouting = Some(short_sight());
+    let machines = rules.machines.as_mut().unwrap();
+    (machines.hit_radius, machines.factory.damage_per_size) = (16_384, 100);
+    let mut sim = sim_with(SEED, rules);
+    let events = kinds(run(&mut sim, CYCLE));
+    assert_eq!(started(&events), [], "nobody has found it");
+    let (_, x, y) = FACTORY;
+    give(&mut sim, move_crew(1, x, y));
+    let events = kinds(run(&mut sim, 500));
+    assert_eq!(started(&events), [Stage::Clear, Stage::Secure]);
 }
 
 #[test]

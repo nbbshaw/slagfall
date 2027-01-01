@@ -25,13 +25,15 @@ RECORDINGS = {
     "fog_2": ("fog_on_crew_2.wav", 0, 10, 1.2, 0.88),
     "enemy_march_1": ("enemy_march_1.wav", 0, 9, 0.5, 1),
     "enemy_march_2": ("enemy_march_2.wav", 0, 9.5, 0.5, 1),
+    "truck_drive_1": ("truck_drive_1.wav", 0, 8.28, 0.5, 1),
+    "truck_drive_2": ("truck_drive_2.wav", 0, 8.45, 0.5, 1),
 }
 # Loops that may be more like static than make_places.py allows, and why.
 ALLOWED = {
     "wind_open_7": "Nik picked it by ear. Its right side measures about -21 dB.",
 }
 # Loops whose hiss is removed: everything above this many Hz goes.
-HIGHEST = {"fog": 4000, "enemy_march": 2000}
+HIGHEST = {"fog": 4000, "enemy_march": 2000, "truck_drive": 2000}
 RUMBLE = 60  # Hz. Phones can't play what is below it, and on big speakers it would drown the rest.
 MOST_LOW = 6  # dB. How far deep tones, which only big speakers play, may lift a loop above its level.
 HOP = 441  # Samples between two measurements of how the sound rises.

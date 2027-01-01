@@ -12,7 +12,9 @@ The game shows one screen at a time. `game/scenes/main.tscn` only switches betwe
 | Placing, repairing and removing buildings. A new kind needs its name in `game/text/buildings.csv`, as `buildings.kind.<kind>` | `game/scenes/buildings/`, `game/scripts/buildings/` |
 | Placing and moving the slag beacon | `game/scenes/beacon/`, `game/scripts/beacon/` |
 | Laying, mending and taking up belts, deposits, and how drills and workshops get on. New goods need their name in `game/text/chains.csv`, as `chains.goods.<goods>` | `game/scenes/chains/`, `game/scripts/chains/` |
+| Laying and mending roads | `game/scenes/roads/`, `game/scripts/roads/`, `game/text/roads.csv` |
 | Raising slag walls around the pad | `game/scenes/walls/`, `game/scripts/walls/` |
+| Setting up and moving the ground gun, on the screens for buildings | `game/scripts/guns/`, `game/text/guns.csv` |
 | Fitting upgrades to a crew or a shield. A new part needs its name in `game/text/upgrades.csv`, as `upgrades.part.<upgrade>` | `game/scenes/upgrades/`, `game/scripts/upgrades/` |
 | What everything that is put on the map shares: the preview, the second tap, the row of words | `game/scripts/placing/` |
 | Hints for new players | `game/scenes/hints/`, `game/scripts/hints/` |
@@ -52,9 +54,10 @@ A feature is one kind of thing that a region can hold, such as buildings or scou
 6. Ask the simulation for what is not in the snapshot with `sim.ask(&"method", [arguments])`. It must change nothing.
 7. Give a button that starts to put something on the map from `offers`, with its price, instead of `buttons`. All of them stand behind one Build button, or in the row of orders while there is only one. Read its key with `is_order_key`, which also works while they are out of sight. Grey the button out while it cannot be paid.
 8. Send orders with `order_given`, never past the region screen. An order also ends the wait at the start of a run.
-9. Draw with `Ground.to_world`, `MapLabel` and `Palette`. Ask `FlashLimit.allow()` before anything that brightens and fades, and heed `Motion.reduced`. Do nothing in every frame while the run is paused.
+9. Draw with `Ground.to_world`, `MapLabel` and `Palette`. Ask `FlashLimit.allow()` before anything that brightens and fades, and heed `Motion.reduced`. Do nothing in every frame while the run is paused. With `Looks.models`, show the finished model with a `FinishedModel`, and name what stands on the ground in `standing`, so that it throws a shadow. Many things that share one mesh go in `crowd`. A new kind of building needs a line in `BuildingShape.MODELS`; without one it stays a plain block. The ground gun is drawn by `GunShape`.
 10. Put words in a CSV file of your own. It can also hold keys that the screen looks up by name: `screen.refused.<reason>`, `screen.crew.task.<task>`, `screen.crew.finished.<reason>`, `accessibility.crew.<task>`, and `screen.report.<outcome>` for the title when a run ends.
-11. Every new event needs a sound in `game/audio/game_sound.gd`.
+11. What the last fall cost goes in `report`, and its number in `losses`, or the title could say that nothing was lost.
+12. Every new event needs a sound in `game/audio/game_sound.gd`.
 
 Whoever writes a feature writes its screens too, unless it says otherwise here. A feature may change how a crew or a shield looks, in `crew_shape.gd` and `shield_shape.gd`, in few lines. The interface lead writes the screens for the length of calms and for fetching hurt crews.
 
@@ -100,7 +103,7 @@ A phone takes most of a second to prepare a shader that the sun lights, and the 
 
 ## Generated land
 
-`Looks.land` makes runs play on land made from their seed. It is off, so the map is flat and `Ground.land` is null.
+`Looks.land` makes runs play on land made from their seed. While it is off, the map is flat and `Ground.land` is null.
 
 - Place everything with `Ground.to_world`, which gives the ground's height. The landing pad is at height 0.
 - A flat shape disappears into a slope. Use `LandMarking.ring` for rings, and `Ground.land.patch` for anything that has its own shader.

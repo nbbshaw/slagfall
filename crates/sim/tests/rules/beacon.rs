@@ -296,7 +296,8 @@ fn it_warns_when_the_slag_would_get_through_to_the_pad() {
     assert_eq!(answers.len(), 3, "each part must matter somewhere");
 }
 
-/// Both shields have the same health, but only the one with the brace holds.
+/// Both shields have the same health, but only the one with the brace holds, against slag that
+/// lands on them and against a blast from beside them.
 #[test]
 fn it_counts_on_the_shield_that_has_the_most_left() {
     let mut rules = free_upgrades(rules_with_beacon());
@@ -311,22 +312,24 @@ fn it_counts_on_the_shield_that_has_the_most_left() {
     rules.shields.health = rules.shields.damage_per_size;
     rules.shields.blast_damage_per_size = Some(rules.shields.damage_per_size);
     let pad = sim_with(1, rules.clone()).snapshot().pad;
-    let hurts_pad = |braced: bool| {
+    let hurts_pad = |braced: bool, beside: i32| {
         let mut sim = sim_with(1, rules.clone());
         for part in ["tuned_dome", "braced_dome"].iter().filter(|_| braced) {
             fit(&mut sim, part, 2);
         }
         give(&mut sim, Order::Gather { crew: 1, pile: 1 });
         run(&mut sim, WARNING_AT);
-        let spot = sim.beacon_spot(pad.x, pad.y).unwrap();
-        give(&mut sim, place((pad.x, pad.y)));
+        let spot = sim.beacon_spot(pad.x + beside, pad.y).unwrap();
+        give(&mut sim, place((pad.x + beside, pad.y)));
         let events = kinds(run(&mut sim, SALVAGE_AT - WARNING_AT));
         let hurt = |event: &EventKind| matches!(event, EventKind::PadDamaged { .. });
         assert_eq!(spot.call.would_hurt_pad, events.iter().any(hurt));
         spot.call.would_hurt_pad
     };
-    assert!(hurts_pad(false));
-    assert!(!hurts_pad(true));
+    for beside in [0, 1100] {
+        assert!(hurts_pad(false, beside), "{beside}");
+        assert!(!hurts_pad(true, beside), "{beside}");
+    }
 }
 
 #[test]

@@ -48,7 +48,7 @@ Builds [257](https://github.com/nbbshaw/slagfall/pull/257) and [301](https://git
 | From New run to the map | Slowest frame | Frames over 33 ms in the first 5 seconds |
 | --- | --- | --- |
 | New look, nothing prepared in the menu | **2,194 ms** | 2 |
-| Plain look, before [pull request 300](https://github.com/nbbshaw/slagfall/pull/300) | 1,785 ms | |
+| Plain look, before [pull request 300](https://github.com/nbbshaw/slagfall/pull/300) | 1,785 ms | 45 |
 | Plain look, prepared, 10 seconds after the menu | 336 ms | 51 |
 | New look, prepared, 10 seconds after the menu | 448 ms | 50 |
 | The same without clearing the data | 330 ms | 51 |
@@ -60,7 +60,7 @@ Preparing took most of the first two seconds of the menu, in frames of 60 to 135
 | Opening the globe before any region | Slowest frame | Frames over 33 ms in the next 5 seconds, standing |
 | --- | --- | --- |
 | Android's automatic frame rate, Godot's default | 483 ms | 29 of 260 |
-| Without it | 503 ms | 0 of 300 |
+| Without it, in a second start that kept the data | 503 ms | 0 of 300 |
 
 ### A fall and a crowd of enemies
 

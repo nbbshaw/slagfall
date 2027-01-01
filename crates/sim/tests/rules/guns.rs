@@ -2,7 +2,7 @@
 //! rules.
 
 use super::buildings::place;
-use super::waves::{rules_with_waves, until, waves};
+use super::waves::{on_show, rules_with_waves, until, waves, with_fog_of_war};
 use super::*;
 use slagfall_sim::{BuildingView, GunEvent, GunOrder, GunView, Land, WaveEvent};
 
@@ -12,9 +12,9 @@ const GUN: &str = "ground_gun";
 fn rules_with_guns() -> Rules {
     let on = |name: &str| match name {
         "waves" | "guns" | "buildings" => {
-            shipped::content(name).replacen("\"on\": false", "\"on\": true", 1)
+            fall_loop::content(name).replacen("\"on\": false", "\"on\": true", 1)
         }
-        _ => shipped::content(name),
+        _ => fall_loop::content(name),
     };
     let shipped = Rules::from_files(on).unwrap();
     let mut rules = rules_with_waves();
@@ -28,6 +28,11 @@ fn rules_with_guns() -> Rules {
 /// The calm of the first wave begins. Nobody is near where the enemies walk.
 fn calm_with_metal(rules: Rules) -> Sim {
     let mut sim = sim_with(1, rules);
+    if sim.snapshot().scouting.is_some() {
+        // The pile is on ground nobody has seen.
+        let pile = sim_with(1, rules_with_guns()).snapshot().piles[0].clone();
+        look_at(&mut sim, (pile.x, pile.y));
+    }
     give(&mut sim, Order::Gather { crew: 1, pile: 1 });
     until(&mut sim, |now| now.fall == 3);
     for crew in 1..=3 {
@@ -109,8 +114,7 @@ fn gun_at(sim: &mut Sim, (x, y): (i32, i32)) -> u32 {
 }
 
 #[test]
-fn guns_ship_switched_off() {
-    assert_eq!(shipped_rules().guns, None);
+fn guns_that_are_off_refuse_orders() {
     let mut sim = sim(1);
     let off = refused(RefusedReason::SwitchedOff);
     assert_eq!(give(&mut sim, set_up(1, 1)), off);
@@ -414,6 +418,43 @@ fn a_place_for_a_gun_is_refused_like_one_for_a_building() {
     assert_eq!(building(&sim, 2).gun, None);
 }
 
+/// The preview must not promise a place that the order then refuses.
+#[test]
+fn a_gun_is_not_moved_where_no_crew_can_walk() {
+    let seed = 2;
+    let region = Region::generate(seed, RegionPos { x: 0, y: 0 });
+    let mut rules = rules_with_guns();
+    rules.crews.walk_around = true;
+    let mut sim = Sim::new(seed, rules, region).unwrap();
+    give(&mut sim, Order::Gather { crew: 1, pile: 1 });
+    until(&mut sim, |now| now.metal > 0);
+    let places: Vec<(i32, i32)> = (0..32)
+        .flat_map(|y| (0..32).map(move |x| (x * 512 + 256, y * 512 + 256)))
+        .collect();
+    let good = places.iter().find(|(x, y)| {
+        let spot = sim.building_spot(GUN, *x, *y).unwrap();
+        spot.refused.is_none()
+    });
+    let &(x, y) = good.unwrap();
+    give(&mut sim, place(GUN, x, y));
+    let mut cut_off = 0;
+    for (x, y) in places {
+        let spot = sim.move_spot(1, x, y).unwrap();
+        // Each order is tried on a copy, so that the gun stays where it is.
+        let answer = give(&mut sim.clone(), move_gun(1, 1, (x, y)));
+        let expected = spot.refused.map(refused);
+        assert_eq!(
+            expected.is_some(),
+            matches!(answer[0], EventKind::OrderRefused { .. })
+        );
+        if let Some(expected) = expected {
+            assert_eq!(answer, expected, "{x}, {y}");
+        }
+        cut_off += u32::from(spot.refused == Some(RefusedReason::NoWayThere));
+    }
+    assert!(cut_off > 0);
+}
+
 #[test]
 fn a_place_that_is_taken_while_a_gun_is_packed_stops_the_crew() {
     let mut sim = calm_with_metal(rules_with_guns());
@@ -483,4 +524,98 @@ fn removing_or_moving_a_gun_ends_the_work_on_it() {
     });
     assert_eq!(gone.count(), 2);
     run(&mut sim, 50);
+}
+
+/// Crews see far enough to place a gun, but the gun sees hardly further than its own walls.
+fn rules_with_guns_in_fog() -> Rules {
+    let mut rules = with_fog_of_war(rules_with_guns(), 3);
+    rules.scouting.as_mut().unwrap().building_sight = 1;
+    rules
+}
+
+/// Sends a crew there and home again, because nothing can be placed on ground nobody has seen.
+fn look_at(sim: &mut Sim, (x, y): (i32, i32)) {
+    give(sim, Order::MoveCrew { crew: 1, x, y });
+    run(sim, STEPS_PER_SECOND);
+    give(sim, Order::ShelterCrew { crew: 1 });
+    run(sim, STEPS_PER_SECOND);
+}
+
+fn is_in_view(sim: &Sim, x: i32, y: i32) -> bool {
+    sim.in_view()[(y / 256 * 64 + x / 256) as usize] == 1
+}
+
+#[test]
+fn a_gun_shoots_as_far_in_the_fog_and_only_at_enemies_on_show() {
+    let play = |rules: Rules| {
+        let mut sim = calm_with_metal(rules);
+        let at = beside_the_way(&sim, 50, 900.0);
+        look_at(&mut sim, at);
+        gun_at(&mut sim, at);
+        sim
+    };
+    let mut open = play(rules_with_guns());
+    let mut fog = play(rules_with_guns_in_fog());
+    let (mut shots, mut out_of_view, mut hidden) = (0, 0, 0);
+    while waves(&open).here.is_some() {
+        let before = on_show(&fog);
+        let (said, fog_said) = (told(&open.advance()), told(&fog.advance()));
+        assert_eq!(said, fog_said);
+        for (_, said) in fog_said {
+            if let GunEvent::GunFired {
+                enemy,
+                enemy_x,
+                enemy_y,
+                ..
+            } = said
+            {
+                assert!(before.contains(&enemy) || on_show(&fog).contains(&enemy));
+                shots += 1;
+                out_of_view += u32::from(!is_in_view(&fog, enemy_x, enemy_y));
+            }
+        }
+        let placed = fog.snapshot().buildings.unwrap().placed;
+        let target = placed[0].gun.as_ref().unwrap().target;
+        assert!(target.is_none_or(|enemy| on_show(&fog).contains(&enemy)));
+        hidden += waves(&open).enemies.len() - on_show(&fog).len();
+    }
+    assert!(shots > 0 && out_of_view > 0 && hidden > 0);
+}
+
+#[test]
+fn an_enemy_that_can_hit_a_building_is_shown_until_it_is_broken() {
+    let mut rules = rules_with_guns_in_fog();
+    // So slow that it is still in reach once the building is broken.
+    rules.waves.as_mut().unwrap().marcher.speed_per_second = 100;
+    rules.waves.as_mut().unwrap().longest_wait_seconds = 600;
+    let mut sim = calm_with_metal(rules);
+    // It is not set up, so it shoots at nobody.
+    let (x, y) = beside_the_way(&sim, 50, 600.0);
+    look_at(&mut sim, (x, y));
+    give(&mut sim, place(GUN, x, y));
+    assert_eq!(sim.snapshot().buildings.unwrap().placed.len(), 1);
+    let mut out_of_view = 0;
+    loop {
+        let events = sim.advance();
+        assert_eq!(sim.outcome(), None);
+        let hits = events.iter().filter_map(|event| match event.kind {
+            EventKind::Waves(WaveEvent::EnemyHitBuilding { enemy, health, .. }) => {
+                Some((enemy, health))
+            }
+            _ => None,
+        });
+        let hits: Vec<(u32, u32)> = hits.collect();
+        let enemies = waves(&sim).enemies;
+        for (id, health) in &hits {
+            let enemy = enemies.iter().find(|enemy| enemy.id == *id);
+            let enemy = enemy.expect("it is on show");
+            out_of_view += u32::from(*health > 0 && !is_in_view(&sim, enemy.x, enemy.y));
+        }
+        if hits.iter().any(|(_, health)| *health == 0) {
+            break;
+        }
+    }
+    assert!(out_of_view > 0);
+    sim.advance();
+    assert!(on_show(&sim).is_empty());
 }

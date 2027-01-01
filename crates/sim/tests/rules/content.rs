@@ -23,8 +23,8 @@ fn bad_content_is_named_in_the_error() {
             "calm_percent for canyon",
         ),
         ("falls", "_radius\": 768", "_radius\": 4097", "zone_radius"),
-        ("falls", "_slag\": 8", "_slag\": 3", "slag in fall 1"),
-        ("falls", "_slag\": 2", "_slag\": 9", "slag in fall 2"),
+        ("falls", "_slag\": 6", "_slag\": 3", "slag in fall 1"),
+        ("falls", "_slag\": 2", "_slag\": 10", "slag in fall 2"),
         (
             "falls",
             "_percent\": 60",
@@ -38,11 +38,11 @@ fn bad_content_is_named_in_the_error() {
             "speed_per_second",
         ),
         ("crews", "_cost\": 30", "_cost\": 10001", "treatment_cost"),
-        ("shields", "_cost\": 60", "_cost\": 0", "metal_cost"),
+        ("shields", "_cost\": 90", "_cost\": 0", "metal_cost"),
         (
             "shields",
-            "{",
-            "{\"blast_damage_per_size\": 0,",
+            "blast_damage_per_size\": 15",
+            "blast_damage_per_size\": 0",
             "blast_damage_per_size",
         ),
         ("beacon", "_cost\": 40", "_cost\": 0", "metal_cost"),
@@ -157,6 +157,7 @@ fn the_slag_must_fit_every_fall_that_stages_allow() {
         Rules::from_files(|name| match name {
             // From fall 6 on, this is more than the zones can hold.
             "falls" => content(name)
+                .replace("\"first_slag\": 6", "\"first_slag\": 8")
                 .replace("\"extra_slag\": 2", "\"extra_slag\": 4")
                 .replace("\"count\": 6", "\"count\": 5"),
             "stages" => content(name)
@@ -207,7 +208,7 @@ fn a_content_file_can_switch_its_feature_off() {
             _ => content(name),
         })
     };
-    assert_eq!(with("true").unwrap(), shipped_rules());
+    assert_eq!(with("true").unwrap(), fall_loop_rules());
     // The game cannot do without a pad, so leaving it out is an error.
     let error = with("false").unwrap_err();
     assert!(
@@ -226,4 +227,20 @@ fn every_content_file_is_read_once() {
     })
     .unwrap();
     assert_eq!(read.into_inner(), Rules::FILES);
+}
+
+/// What the game ships with. Switching a feature on or off changes this list too.
+#[test]
+fn the_shipped_rules_have_the_features_of_this_build() {
+    let file = |name: &str| -> serde_json::Value {
+        serde_json::from_str(&shipped::shipped_content(name)).unwrap()
+    };
+    let on: Vec<&str> = Rules::FILES
+        .into_iter()
+        .filter(|name| file(name)["on"] == true)
+        .collect();
+    let build = "buildings upgrades beacon walls power waves guns lengths";
+    let mut build: Vec<&str> = build.split(' ').collect();
+    build.sort_by_key(|name| Rules::FILES.iter().position(|file| file == name));
+    assert_eq!(on, build);
 }

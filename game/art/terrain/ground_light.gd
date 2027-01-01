@@ -1,7 +1,7 @@
 class_name GroundLight
 extends SubViewport
-## Shadows of what stands on the ground, and the warm glow around hot metal. They are drawn from
-## above into one small picture of the region, which LandMaterial lays over the ground.
+## Shadows of what stands on the ground, the warm glow around hot metal, and craters. They are
+## drawn from above into one small picture of the region, which LandMaterial lays over the ground.
 ##
 ## This follows slopes, never darkens a place twice and draws no model a second time. It draws
 ## again only when something has changed, and all shadows in one call.
@@ -16,7 +16,13 @@ const PIXELS := 1024
 ## The shortest time between two drawings, in seconds. Nobody sees that a shadow is this late.
 const REDRAW_SECONDS := 1.0 / 15.0
 
+## With more craters than this, the oldest goes.
+const MOST_CRATERS := 128
+## How far a crater's rim reaches, counted from its middle to the crest of the rim.
+const CRATER_FOOT := 1.4
+
 static var _glow_picture: GradientTexture2D
+static var _crater_picture: ImageTexture
 ## The corners of the simplest shape around each mesh.
 static var _corners: Dictionary[Mesh, PackedVector3Array] = {}
 
@@ -26,6 +32,9 @@ var _outlines: Dictionary[Variant, PackedVector2Array] = {}
 var _places: Dictionary[Variant, Transform3D] = {}
 var _meshes: Dictionary[Variant, Mesh] = {}
 var _shadows := Node2D.new()
+var _craters := Node2D.new()
+## The middle of each crater and how far the crest of its rim is from there.
+var _pits: Array[Vector3] = []
 var _glows: Dictionary[Variant, Sprite2D] = {}
 var _adding := CanvasItemMaterial.new()
 var _changed := true
@@ -43,6 +52,9 @@ func _init(metres: float) -> void:
 	_shadows.material = _adding
 	_shadows.draw.connect(_draw_shadows)
 	add_child(_shadows)
+	_craters.material = _adding
+	_craters.draw.connect(_draw_craters)
+	add_child(_craters)
 
 
 func _ready() -> void:
@@ -63,6 +75,9 @@ func shine_on(material: ShaderMaterial) -> void:
 	material.set_shader_parameter("light_map", get_texture())
 	material.set_shader_parameter("light_map_metres", _metres)
 	material.set_shader_parameter("glow_colour", Palette.shown(Palette.SLAG))
+	material.set_shader_parameter("crater_floor", Palette.ASH_DARK)
+	material.set_shader_parameter("crater_rim", Palette.ASH_LIGHT)
+	material.set_shader_parameter("sun_way", Vector2(SUN.x, SUN.z).normalized())
 
 
 static func warm(sun: DirectionalLight3D) -> void:
@@ -99,6 +114,15 @@ func show_glow(id: Variant, at: Vector3, radius: float, heat: int) -> void:
 		_changed = true
 
 
+## Adds a crater that stays. `radius` is from its middle to the crest of its rim.
+func add_crater(at: Vector3, radius: float) -> void:
+	_pits.append(Vector3(at.x, at.z, radius))
+	if _pits.size() > MOST_CRATERS:
+		_pits.pop_front()
+	_craters.queue_redraw()
+	_changed = true
+
+
 ## Forgets the shadow and the glow of one thing.
 func forget(id: Variant) -> void:
 	_changed = _changed or id in _places or id in _glows
@@ -114,6 +138,9 @@ func forget(id: Variant) -> void:
 func clear() -> void:
 	for id in _places.keys() + _glows.keys():
 		forget(id)
+	_pits.clear()
+	_craters.queue_redraw()
+	_changed = true
 
 
 ## Every shadow as one set of triangles.
@@ -130,6 +157,13 @@ func _draw_shadows() -> void:
 			corners.append_array([first, first + next, first + next + 1])
 	if not corners.is_empty():
 		RenderingServer.canvas_item_add_triangle_array(_shadows.get_canvas_item(), corners, points, [Color.RED])
+
+
+func _draw_craters() -> void:
+	for pit in _pits:
+		# Each is turned another way, so that no two look the same.
+		_craters.draw_set_transform(Vector2(pit.x, pit.y), pit.x * 7.0 + pit.y, Vector2.ONE * pit.z * CRATER_FOOT)
+		_craters.draw_texture_rect(_crater(), Rect2(-1.0, -1.0, 2.0, 2.0), false)
 
 
 static func _outline(mesh: Mesh, turned: Basis) -> PackedVector2Array:
@@ -160,3 +194,22 @@ static func _glow() -> GradientTexture2D:
 		_glow_picture.gradient.offsets = [0.0, 0.25, 0.55, 1.0]
 		_glow_picture.gradient.colors = [Color.WHITE, Color(1, 1, 1, 0.75), Color(1, 1, 1, 0.25), Color(1, 1, 1, 0)]
 	return _glow_picture
+
+
+## Blue, and deepest in the middle: 1 on the floor, 0.45 at the crest of the rim (CREST in
+## land.gdshader) and 0 at the foot, with an uneven edge.
+static func _crater() -> ImageTexture:
+	if _crater_picture == null:
+		var noise := FastNoiseLite.new()
+		noise.frequency = 0.45
+		const SIDE := 64
+		var picture := Image.create_empty(SIDE, SIDE, false, Image.FORMAT_RGB8)
+		for y in SIDE:
+			for x in SIDE:
+				var at := (Vector2(x, y) + Vector2(0.5, 0.5)) * 2.0 / SIDE - Vector2.ONE
+				var way := at.normalized() * 2.0
+				var out := at.length() * CRATER_FOOT * (1.0 + 0.22 * noise.get_noise_2d(way.x, way.y))
+				var deep := remap(out, 1.0, 1.3, 0.45, 0.0) if out > 1.0 else remap(out, 0.7, 1.0, 1.0, 0.45)
+				picture.set_pixel(x, y, Color(0.0, 0.0, clampf(deep, 0.0, 1.0) if at.length() < 0.97 else 0.0))
+		_crater_picture = ImageTexture.create_from_image(picture)
+	return _crater_picture

@@ -1,0 +1,32 @@
+{
+  "file": "truck_left_2.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "model_licence": "Stability AI Community License",
+  "lead_in_removed_seconds": 0.0,
+  "layers": [
+    {
+      "take": "truck_left_s11_7",
+      "seconds": [
+        0.38,
+        1.6
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": 0,
+      "speed": 1,
+      "filters": "",
+      "description": "TrackType: SFX, A heavy big truck cab door is unlatched and opens with a clunk, realistic movie sound effect, clean, high quality",
+      "seed": 48087,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 3
+      }
+    }
+  ]
+}

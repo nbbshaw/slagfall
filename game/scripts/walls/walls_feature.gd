@@ -59,6 +59,13 @@ func labels() -> Array[MapLabel]:
 	return found
 
 
+func standing() -> Dictionary[String, Node3D]:
+	var found: Dictionary[String, Node3D] = {}
+	for side in _shapes.size():
+		found["wall %d %s" % [side, _shapes[side].look()]] = _shapes[side].solid()
+	return found
+
+
 func clear() -> void:
 	for shape in _shapes:
 		shape.queue_free()
@@ -131,7 +138,7 @@ func pick(target: Dictionary, crew: int) -> bool:
 			notice_wanted.emit(target.text)
 		return true
 	# At a wall that needs nothing, a crew is sent to the ground beside it, as anywhere else.
-	if side.is_empty() or side.health >= _snapshot.walls.max_health or not _may_raise():
+	if side.is_empty() or WallWords.lasting(side) >= _snapshot.walls.max_health or not _may_raise():
 		return false
 	var traps := WallWords.next_order_traps(side, _snapshot.walls)
 	if traps and _warned != side.side:
@@ -181,6 +188,10 @@ func show_event(event: Dictionary) -> void:
 		"blast_trapped":
 			_trapped = maxi(_trapped, event.hits_as_size)
 			notice_wanted.emit(tr("walls.trapped").format({"size": event.hits_as_size}))
+
+
+func losses() -> int:
+	return _fell.size()
 
 
 func report(whole_run: bool) -> String:
@@ -255,7 +266,7 @@ func _ask(at: Vector2i) -> Dictionary:
 	var way := Vector2(at.x - _snapshot.pad.x, at.y - _snapshot.pad.y)
 	var count: int = _snapshot.walls.sides.size()
 	var side := _side(posmod(roundi(way.angle() / (TAU / count)), count))
-	return side.merged({"refused": "nothing_to_repair" if side.health >= _snapshot.walls.max_health else null})
+	return side.merged({"refused": "nothing_to_repair" if WallWords.lasting(side) >= _snapshot.walls.max_health else null})
 
 
 func _is_same(one: Dictionary, other: Dictionary) -> bool:

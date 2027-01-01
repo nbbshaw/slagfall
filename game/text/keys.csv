@@ -40,17 +40,19 @@ keys.action.crew_8,,Choose crew 8,
 keys.action.crew_9,,Choose crew 9,
 keys.action.shelter,,Send crew to shelter,
 keys.action.treat,,Treat crew,
-keys.action.repair_pad,,Repair the pad,
+keys.action.repair_pad,,Repair the outpost,
 keys.action.repair_shield,,Repair the closest shield,
 keys.action.build_shield,,Place a new shield,
 keys.action.map_list,,Open or close the list of everything on the map,The list has the title On the map.
 keys.action.build,,Choose what to build,Each press goes on to the next kind of building.
 keys.action.beacon,,Place or move the slag beacon,
 keys.action.belt,,Lay a belt between two buildings,
+keys.action.road,,Lay a road between two places,
 keys.action.walls,,Choose a side for a slag wall,
 keys.action.upgrade,,Look at the next upgrade,
 keys.action.fit_upgrade,,Fit the upgrade,
 keys.action.remove_building,,Remove the chosen building,
+keys.action.move_gun,,Move the chosen gun,
 keys.action.more,,Open or close More,More is the button with the choices for starting a run.
 keys.action.start_run,,Start a run,
 keys.action.report,,Open or close the report,
@@ -72,3 +74,4 @@ keys.key.pageup,,Page Up,Printed on a key.
 keys.key.pagedown,,Page Down,Printed on a key.
 keys.key.equal,,=,Printed on a key.
 keys.key.minus,,-,Printed on a key.
+keys.key.period,,.,Printed on a key.

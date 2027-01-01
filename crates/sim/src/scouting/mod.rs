@@ -80,6 +80,11 @@ impl Tile {
         }
     }
 
+    fn is_in_sight(self, from: Self, sight: u32) -> bool {
+        let (dx, dy) = (self.x - from.x, self.y - from.y);
+        dx * dx + dy * dy <= (sight * sight) as i32
+    }
+
     /// Whether any part of this tile is within `radius` of `middle`.
     fn touches(self, middle: Point, radius: i32) -> bool {
         let (left, top) = (self.x * UNITS_PER_TILE, self.y * UNITS_PER_TILE);
@@ -99,11 +104,7 @@ fn tiles_around(middle: Tile, reach: i32) -> impl Iterator<Item = Tile> {
 
 /// The tiles within a circle of `sight` tiles.
 fn tiles_in_sight(from: Tile, sight: u32) -> impl Iterator<Item = Tile> {
-    let sight = sight as i32;
-    tiles_around(from, sight).filter(move |tile| {
-        let (dx, dy) = (tile.x - from.x, tile.y - from.y);
-        dx * dx + dy * dy <= sight * sight
-    })
+    tiles_around(from, sight as i32).filter(move |tile| tile.is_in_sight(from, sight))
 }
 
 fn short_checksum(bytes: &[u8]) -> u32 {
@@ -324,24 +325,41 @@ impl Sim {
     /// One byte for each tile, 1 if the player sees what happens there right now, in the same
     /// order. Such a tile has always been seen. Worked out anew each time, so no save holds it.
     pub fn in_view(&self) -> Vec<u8> {
-        let (Some(scouting), Some(rules)) = (&self.scouting, &self.rules.scouting) else {
+        let Some(scouting) = &self.scouting else {
             return self.seen();
         };
-        let crew_sight = rules.crew_sight.on(self.region.kind());
-        let crews = self.crews.iter().filter(|crew| crew.health > 0);
-        let watchers = std::iter::once((self.pad.at, rules.pad_sight))
-            .chain(crews.map(|crew| (crew.at, crew_sight)))
-            .chain(
-                self.standing_buildings()
-                    .map(|at| (at, rules.building_sight)),
-            );
         let mut in_view = vec![0; REGION_SIZE * REGION_SIZE];
-        for (at, sight) in watchers {
+        for (at, sight) in self.watchers() {
             for tile in tiles_in_sight(Tile::under(at), sight) {
                 in_view[(tile.y * SIZE + tile.x) as usize] = u8::from(scouting.has_seen(tile));
             }
         }
         in_view
+    }
+
+    /// The same for one place, without working out the rest.
+    pub(crate) fn is_watched(&self, at: Point) -> bool {
+        let tile = Tile::under(at);
+        self.scouting.is_none()
+            || self.is_seen(at)
+                && self
+                    .watchers()
+                    .any(|(from, sight)| tile.is_in_sight(Tile::under(from), sight))
+    }
+
+    /// Where the player sees from, and how many tiles far. Nothing while scouting is off.
+    fn watchers(&self) -> impl Iterator<Item = (Point, u32)> {
+        let rules = self.rules.scouting.iter();
+        rules.flat_map(|rules| {
+            let crew_sight = rules.crew_sight.on(self.region.kind());
+            let crews = self.crews.iter().filter(|crew| crew.health > 0);
+            std::iter::once((self.pad.at, rules.pad_sight))
+                .chain(crews.map(move |crew| (crew.at, crew_sight)))
+                .chain(
+                    self.standing_buildings()
+                        .map(move |at| (at, rules.building_sight)),
+                )
+        })
     }
 
     pub(crate) fn scouting_view(&self) -> Option<ScoutingView> {

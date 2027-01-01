@@ -69,7 +69,8 @@ pub struct BeaconCall {
     /// The most it can weigh, as far as the forecast tells.
     pub largest_size: u32,
     pub largest_blast_radius: i32,
-    /// Whether a piece that large would get through to the pad, with the shields as they are.
+    /// Whether a piece of any size it can have would get through to the pad, with everything as
+    /// it is.
     pub would_hurt_pad: bool,
     /// Where it lands if a gale carries it as far as it can. It then lands anywhere on the straight
     /// line between the beacon and here. Left out when there is no gale.

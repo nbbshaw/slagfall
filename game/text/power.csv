@@ -1,0 +1,10 @@
+keys,?plural,en,_notes
+power.short,,Not enough power.,A title. Shields need power.
+power.short_line,,Low power: {supply} of {needed} shields,"The same on a small screen, in one line. There is power for {supply} shields, and {needed} need it."
+power.effect,,"Enough for {supply} of {needed} shields. All of them take {times}× damage. Generators give more power.","After ""Not enough power."" {times} is a number such as 2 or 1.5."
+power.none_for_another,,No power for another shield.,A title while the player chooses a place for a new shield.
+power.effect_of_another,,"With one more, all shields take {times}× damage. Generators give more power.","After ""No power for another shield."" {times} is a number such as 2 or 1.5."
+power.now_short,,Not enough power. Shields take {times}× damage.,A message. {times} is a number such as 2 or 1.5.
+power.back,,Every shield has enough power again.,A message.
+power.map.short,,Low power,"On the map, under the health of the shield that the player chose. Keep it short."
+power.shield,,"Low power, so it takes {times}× damage.",In the list of the map. Start with the words of power.map.short. {times} is a number such as 2 or 1.5.

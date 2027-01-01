@@ -8,7 +8,7 @@ use slagfall_sim::{
 /// The shipped numbers, switched on, at the pace of the other tests.
 fn rules_with_questions() -> Rules {
     let on = Rules::from_files(|name| {
-        let text = crate::shipped::content(name);
+        let text = crate::fall_loop::content(name);
         if name == "questions" {
             text.replacen("\"on\": false", "\"on\": true", 1)
         } else {
@@ -149,7 +149,9 @@ fn an_answer_that_does_not_fit_leaves_the_question_open() {
 
 #[test]
 fn a_passed_audit_pays_the_rare_metal_of_one_shield() {
-    let mut sim = sim_at_audit(harmless(rules_with_questions()));
+    let mut rules = harmless(rules_with_questions());
+    rules.shields.metal_cost = 60;
+    let mut sim = sim_at_audit(rules);
     let build = Order::BuildShield { x: 9, y: 9 };
     stake(&mut sim);
     let running = Some(AuditView::Running {
@@ -495,7 +497,7 @@ fn the_audit_is_offered_only_if_a_fall_comes_after_it() {
 fn the_audit_is_not_offered_if_securing_the_region_could_cut_it_short() {
     for (falls_to_call, offered) in [(2, false), (3, true)] {
         let mut rules = with_stages(falls_to_call);
-        let scouting = crate::shipped::content("scouting").replacen("\"on\": false,", "", 1);
+        let scouting = crate::fall_loop::content("scouting").replacen("\"on\": false,", "", 1);
         rules.scouting = serde_json::from_str(&scouting).unwrap();
         let mut sim = sim_with(1, rules);
         run_to_calm(&mut sim, 3);

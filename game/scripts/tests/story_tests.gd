@@ -214,10 +214,10 @@ func _test_claims() -> void:
 	_sim.hear("pad_damaged", {"zone": 1, "size": 1, "cover": "setting_up", "shield": 1})
 	_check(not _below.visible, "a claim waits for the report")
 	_sim.phase("salvage", 2)
-	_check(_below.text == "Claim: landing pad. Cause: the shield was 4 s from ready. The slag was on time.",
+	_check(_below.text == "Claim: outpost. Cause: the shield was 4 s from ready. The slag was on time.",
 			"the pad comes before a crew, with the real cause: " + _below.text)
 	_sim.phase("calm", 3)
-	_check("landing pad" in _below.text, "one fall gets one claim")
+	_check("outpost" in _below.text, "one fall gets one claim")
 	_sim.phase("warning", 3)
 	_check(not _below.visible, "a warning clears it away")
 
@@ -227,6 +227,14 @@ func _test_claims() -> void:
 	_sim.phase("salvage", 2)
 	_check(_below.text.begins_with("Claim: injuries, Flint.") and "forecast was mine" in _below.text,
 			"Tally owns up to a wrong forecast: " + _below.text)
+	for told: Array in [[{"kind": "shower", "hidden_size": 4}, false], [{"kind": "hammer"}, true]]:
+		_sim.started.emit(1)
+		_sim.hear("fall_announced", told[0])
+		_sim.phase("warning", 2)
+		_sim.hear("zone_forecast", {"zone": 1, "likely_size": 1})
+		_hurt_crew(1, 50, 4)
+		_sim.phase("salvage", 2)
+		_check(("forecast was mine" in _below.text) == told[1], "only what was announced was forecast: " + _below.text)
 
 	_start_fall()
 	_sim.hear("shield_failed", {"shield": 1})
@@ -289,6 +297,13 @@ func _test_continued_run() -> void:
 	_hurt_crew(1, 50, 2)
 	_sim.phase("salvage", 2)
 	_check("forecast was mine" in _below.text, "so is the forecast: " + _below.text)
+	_sim.state.phase = "warning"
+	_sim.state.zones = [{"zone": 1, "likely_size": 1}]
+	_sim.state.next_fall = {"kind": "shower", "hidden_size": 4}
+	_sim.started.emit(1)
+	_hurt_crew(1, 50, 4)
+	_sim.phase("salvage", 2)
+	_check(_below.visible and "forecast was mine" not in _below.text, "and a huge piece that was announced")
 	_continue_run("calm", 2)
 	var recovered := _sim.hear.bind("crew_recovered", {"crew": 1, "rare_metal_paid": 30})
 	_check(_reply_to(recovered) == "Flint's up. Where were we?", "so is a crew that was down")

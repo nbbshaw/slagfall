@@ -34,6 +34,7 @@ func test_menu_plays_its_music() -> void:
 	await tree.create_timer(GameSound.FADE_SECONDS + 0.2).timeout
 	_check(not is_instance_valid(music), "then it is gone")
 	_main.show_screen(&"menu")
+	_find_menu()
 	await _frames()
 
 
@@ -147,6 +148,52 @@ func test_new_run() -> void:
 	var first: String = _control("Seed").text
 	_check(int(first) in range(1, SetupPanel.MAPS + 1), "on a map with a short number: " + first)
 	_main.show_screen(&"menu")
+	_find_menu()
+	await _frames()
+
+
+## While maps differ in length, the player knows how long one is before it starts.
+func test_length_of_the_next_run() -> void:
+	_check(not _menu_part("OtherMap").visible, "while all maps are alike, there is nothing to choose")
+	FakeSim.has_lengths = true
+	remove_save()
+	_find_menu()
+	var menu: MainMenu = _main.screen
+	menu.pick_map()
+	var words := ["Short map: 5 falls", "Normal map: 8 falls", "Hard map: 12 falls"]
+	var seen := {}
+	for press in 60:
+		(_menu_part("OtherMap") as Button).pressed.emit()
+		var text: String = _menu_part("NewRun").text
+		_check(text == "New run\n" + words[menu._map % 3], "New run says how long this map is: " + text)
+		seen[menu._map % 3] = true
+	_check(seen.size() == 3, "another map can be of another kind")
+	for text: float in [1.0, 2.0]:
+		TextSize.apply(tree, text)
+		for size: Vector2i in [Vector2i(360, 640), Vector2i(640, 360)]:
+			tree.root.size = size
+			await _check_fits(menu, "the menu with lengths at %s, text %s" % [size, text])
+	TextSize.apply(tree, 1.0)
+	var asked := []
+	menu.screen_wanted.disconnect(_main.show_screen)
+	menu.screen_wanted.connect(func(id: StringName, details: Dictionary) -> void: asked.append([id, details]))
+	(_menu_part("NewRun") as Button).pressed.emit()
+	_check(asked == [[&"region", {"new": true, "seed": menu._map}]], "and starts that map: %s" % [asked])
+	await _open_run()
+	_sim.make_sim = func() -> Object: return FakeSim.new()
+	screen.open_with(asked[0][1])
+	_check(_control("Seed").text == str(asked[0][1].seed) and _sim._sim.run_seed == asked[0][1].seed, "the run is on it")
+	var seed_field: LineEdit = _control("Seed")
+	for value: String in ["3", "4", "5"]:
+		seed_field.text = value
+		seed_field.text_changed.emit(value)
+		_check(_text("Length") == words[int(value) % 3], "a seed that is typed says it too: " + _text("Length"))
+	FakeSim.has_lengths = false
+	seed_field.text_changed.emit("5")
+	_check(_text("Length").is_empty(), "or nothing while all maps are alike")
+	remove_save()
+	_main.show_screen(&"menu")
+	_find_menu()
 	await _frames()
 
 
@@ -175,6 +222,7 @@ func test_new_run_with_a_saved_one() -> void:
 	_check(asked == [[&"region", {"new": true}]], "agreeing starts the run")
 	remove_save()
 	_main.show_screen(&"menu")
+	_find_menu()
 	await _frames()
 
 

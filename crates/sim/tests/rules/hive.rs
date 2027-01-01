@@ -148,8 +148,8 @@ fn the_shipped_game_has_no_hive() {
 /// The shipped numbers and pace, with the hive switched on.
 fn shipped_with_hive() -> Rules {
     let rules = Rules::from_files(|name| match name {
-        "hive" => shipped::content(name).replace("\"on\": false", "\"on\": true"),
-        _ => shipped::content(name),
+        "hive" => shipped::shipped_content(name).replace("\"on\": false", "\"on\": true"),
+        _ => shipped::shipped_content(name),
     });
     let rules = rules.unwrap();
     assert!(rules.hive.is_some());

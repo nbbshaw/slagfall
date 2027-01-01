@@ -44,6 +44,8 @@ pub struct Guide {
     pub waves: String,
     /// What a crew of the snapshot carries, which it has only while carrying is on.
     pub load: String,
+    /// The part of the snapshot that is there only while hiring is on.
+    pub hiring: String,
 }
 
 pub fn to_text(message: &impl Serialize) -> String {
@@ -114,6 +116,12 @@ pub fn guide() -> Guide {
                     && let Some(site) = sites.find(|site| site.half_turned)
                 {
                     guide.site = to_text(&site);
+                }
+                if let Some(hiring) = sim.snapshot().hiring
+                    && hiring.eaten_each_calm > 0
+                    && guide.hiring.is_empty()
+                {
+                    guide.hiring = to_text(&hiring);
                 }
                 let mut memorials = sim.snapshot().memorials.into_iter().flatten();
                 if guide.memorial.is_empty()

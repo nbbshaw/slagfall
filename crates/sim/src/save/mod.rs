@@ -17,14 +17,14 @@ use serde_json::{Map, Value};
 use slagfall_planet::{Region, RegionPos};
 
 use crate::checksum::Fnv;
-use crate::paths::{Ways, tile_of};
+use crate::paths::{HomeWays, Ways};
 use crate::point::Point;
 use crate::sim::on_map;
 use crate::weather::Weather;
 use crate::{
     Rules, Sim, beacon, blueprints, buildings, carry, chains, charges, clock, crews, falls,
-    fetching, guns, loss, machines, opponents, pad, people, power, questions, roads, salvage,
-    scouting, settled, shields, stages, trucks, upgrades, walls, waves, weather,
+    fetching, guns, hiring, lengths, loss, machines, opponents, pad, people, power, questions,
+    roads, salvage, scouting, settled, shields, stages, trucks, upgrades, walls, waves, weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -134,6 +134,7 @@ impl Sim {
             region: _,
             ways: _,
             to_scout: _,
+            home_ways: _,
             region_checksum,
             seed,
             clock,
@@ -163,6 +164,7 @@ impl Sim {
             loss,
             waves,
             loads,
+            hiring,
             guns,
             events: _,
         } = self;
@@ -303,6 +305,12 @@ impl Sim {
         if let Some(state) = loss {
             write(&mut out, "loss", loss::VERSION, &rules.loss, state);
         }
+        if let Some(state) = hiring {
+            write(&mut out, "hiring", hiring::VERSION, &rules.hiring, state);
+        }
+        if let Some(lengths) = &rules.lengths {
+            write(&mut out, "lengths", lengths::VERSION, lengths, &());
+        }
         with_header(FORMAT, &Value::Object(out).to_string(), build)
     }
 
@@ -363,15 +371,19 @@ impl Sim {
             read_if_there::<_, ()>(&mut saved, "shapes", falls::VERSION)?.map(|(rules, ())| rules);
         let (charge_rules, charges) =
             read_if_there(&mut saved, "charges", charges::VERSION)?.unzip();
+        let lengths = read_if_there::<_, ()>(&mut saved, "lengths", lengths::VERSION)?
+            .map(|(rules, ())| rules);
         let (wave_rules, waves) = read_if_there(&mut saved, "waves", waves::VERSION)?.unzip();
         let (gun_rules, guns) = read_if_there(&mut saved, "guns", guns::VERSION)?.unzip();
         let (blueprint_rules, _) =
             read_if_there::<_, ()>(&mut saved, "blueprints", blueprints::VERSION)?.unzip();
+        let (hiring_rules, hiring) = read_if_there(&mut saved, "hiring", hiring::VERSION)?.unzip();
         nothing_left(&saved)?;
         let region = core.region()?;
         let mut sim = Self {
             ways: None,
             to_scout: Vec::new(),
+            home_ways: None,
             rules: Rules {
                 phases,
                 falls: fall_rules,
@@ -403,6 +415,8 @@ impl Sim {
                 guns: gun_rules,
                 shapes,
                 blueprints: blueprint_rules,
+                hiring: hiring_rules,
+                lengths,
             },
             region,
             region_checksum: core.region_checksum,
@@ -434,14 +448,17 @@ impl Sim {
             loss,
             waves,
             loads,
+            hiring,
             guns,
             events: Vec::new(),
         };
         sim.check_saved().map_err(LoadError::Damaged)?;
         sim.ways = Ways::for_rules(&sim.rules, &sim.region);
-        let home = sim.ways.as_ref();
-        let home = home.map(|ways| ways.map_to(tile_of(sim.pad.at)));
-        sim.to_scout = scouting::ground_to_scout(home.as_ref());
+        let ways = sim.ways.as_ref();
+        sim.home_ways = ways.map(|ways| HomeWays::new(ways, sim.pad.at));
+        let home = sim.home_ways.as_ref().map(HomeWays::on_foot);
+        sim.to_scout = scouting::ground_to_scout(home);
+        sim.find_ways_home();
         sim.find_saved_routes().map_err(LoadError::Damaged)?;
         sim.find_wave_routes();
         sim.check_saved_waves().map_err(LoadError::Damaged)?;
@@ -453,6 +470,7 @@ impl Sim {
     fn check_saved(&self) -> Result<(), String> {
         // The rules come first, because the other checks count on them.
         self.rules.check()?;
+        self.check_saved_length()?;
         self.check_saved_held_steps()?;
         self.check_saved_clock()?;
         self.check_saved_pad()?;
@@ -480,7 +498,8 @@ impl Sim {
         self.check_saved_stages()?;
         self.check_saved_walls()?;
         self.check_saved_weather()?;
-        self.check_saved_loss()
+        self.check_saved_loss()?;
+        self.check_saved_hiring()
     }
 }
 
@@ -582,11 +601,13 @@ pub(crate) fn version_of(file: &str) -> u32 {
         "upgrades" => upgrades::VERSION,
         "walls" => walls::VERSION,
         "loss" => loss::VERSION,
+        "hiring" => hiring::VERSION,
         "waves" => waves::VERSION,
         "guns" => guns::VERSION,
         "shapes" => falls::VERSION,
         "charges" => charges::VERSION,
         "blueprints" => blueprints::VERSION,
+        "lengths" => lengths::VERSION,
         _ => panic!("{file} needs a version here"),
     }
 }

@@ -1,8 +1,8 @@
 use super::chains::{chain_rules, chains, refused, run_to, whole_line};
 use super::weather::{DUST, rules_with_cold};
 use super::*;
-use crate::shipped::content;
-use slagfall_sim::Land;
+use crate::fall_loop::content;
+use slagfall_sim::{Food, HiringOrder, HiringRules, Land};
 
 /// The shipped charges, and slag that does no harm. Crews go to the shelter only when told to,
 /// because each that shelters takes a charge.
@@ -493,5 +493,57 @@ fn bad_charge_numbers_are_named() {
     ] {
         assert!(error.starts_with("charges.json: "), "{error}");
         assert!(error.contains(named), "{error}");
+    }
+}
+
+/// Crew 4 is hired, eats when it can and waits in the shelter.
+fn with_a_hired_crew(change: impl Fn(&mut HiringRules)) -> Sim {
+    let mut rules = charge_rules();
+    let hiring = content("hiring").replace("\"on\": false,", "");
+    let mut hiring: HiringRules = serde_json::from_str(&hiring).unwrap();
+    hiring.metal_cost = 1;
+    hiring.rare_metal_cost = 0;
+    hiring.rare_metal_cost_before_carrying = 0;
+    change(&mut hiring);
+    rules.hiring = Some(hiring);
+    let mut sim = whole_line(rules);
+    let events = give(&mut sim, Order::Hiring(HiringOrder::HireCrew));
+    assert!(matches!(events[0], EventKind::Hiring(_)), "{events:?}");
+    give(&mut sim, Order::ShelterCrew { crew: 4 });
+    sim
+}
+
+#[test]
+fn a_hired_crew_carries_a_charge_like_any_other() {
+    let mut sim = with_a_hired_crew(|_| {});
+    run_to(&mut sim, SALVAGE_AT);
+    assert_eq!(carriers(&sim), [4]);
+    let save = sim.save("test", Land::Flat);
+    assert_eq!(Sim::load(&save).unwrap().0, sim);
+}
+
+#[test]
+fn a_crew_that_rests_until_it_eats_leaves_charges_to_the_others() {
+    for (rations, takes) in [(1, vec![4]), (0, Vec::new())] {
+        // The first calm without food is already too much.
+        let mut sim = with_a_hired_crew(|rules| {
+            rules.rations_at_start = rations;
+            rules.hungry_calms = 0;
+        });
+        let not_fed = HiringOrder::KeepCrewsFed { on: false };
+        give(&mut sim, Order::Hiring(not_fed));
+        // It stays outside for the first fall, so it has no charge yet.
+        let pad = sim.snapshot().pad;
+        give(&mut sim, move_crew(4, pad.x + 2_000, pad.y));
+        run_to(&mut sim, CYCLE);
+        assert!(carriers(&sim).is_empty());
+        let resting = sim.snapshot().crews[3].food == Some(Food::Resting);
+        assert_eq!(resting, takes.is_empty());
+        if !resting {
+            give(&mut sim, Order::ShelterCrew { crew: 4 });
+        }
+        run_to(&mut sim, CYCLE + SALVAGE_AT);
+        assert_eq!(sim.snapshot().crews[3].task, TaskKind::Shelter);
+        assert_eq!(carriers(&sim), takes);
     }
 }

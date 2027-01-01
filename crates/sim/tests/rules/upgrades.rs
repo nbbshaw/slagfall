@@ -1,6 +1,6 @@
 use super::carry::with_carrying;
 use super::*;
-use crate::shipped::content;
+use crate::fall_loop::content;
 
 /// The parts of the recording, so that tuning the shipped ones changes no test here.
 fn recorded_parts() -> serde_json::Value {
@@ -379,7 +379,7 @@ fn a_broken_shield_is_blamed_as_far_as_its_own_part_reached() {
     let covers = |part: bool| {
         let mut rules = free_upgrades(rules_with_small_slag(2));
         rules.shields.radius = 1000;
-        rules.shields.health = 15;
+        rules.shields.health = 12;
         rules.shields.blast_damage_per_size = Some(15);
         rules.shields.start[0].x = 1100;
         let mut sim = sim_with(1, rules);
@@ -402,7 +402,9 @@ fn a_broken_shield_is_blamed_as_far_as_its_own_part_reached() {
 
 #[test]
 fn the_snapshot_says_what_each_part_does() {
-    let sim = sim_with(1, free_upgrades(rules()));
+    let mut rules = free_upgrades(rules());
+    rules.shields.blast_damage_per_size = Some(15);
+    let sim = sim_with(1, rules);
     let UpgradesView {
         parts,
         crew_speed_per_second,
@@ -424,11 +426,15 @@ fn the_snapshot_says_what_each_part_does() {
         (dome.hot_gather_percent, suit.hot_gather_percent),
         (None, Some(100))
     );
+    assert_eq!(
+        (dome.blast_damage_per_size, suit.blast_damage_per_size),
+        (Some(12), None)
+    );
 }
 
 #[test]
 fn the_shipped_parts_offer_a_first_step_and_then_a_choice() {
-    let mut rules = shipped_rules();
+    let mut rules = fall_loop_rules();
     let text = content("upgrades").replacen("\"on\": false,", "", 1);
     rules.upgrades = Some(serde_json::from_str(&text).unwrap());
     let parts = sim_with(1, rules).snapshot().upgrades.unwrap().parts;

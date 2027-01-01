@@ -12,7 +12,9 @@ const ALL: Array[Script] = [
 	preload("res://scripts/beacon/beacon_feature.gd"),
 	preload("res://scripts/waves/waves_feature.gd"),
 	preload("res://scripts/chains/chains_feature.gd"),
+	preload("res://scripts/roads/roads_feature.gd"),
 	preload("res://scripts/walls/walls_feature.gd"),
+	preload("res://scripts/power/power_feature.gd"),
 	preload("res://scripts/upgrades/upgrades_feature.gd"),
 ]
 
@@ -84,6 +86,23 @@ func offers() -> Array[Button]:
 	return found
 
 
+## What stands on the ground and throws a shadow, by name.
+func standing() -> Dictionary[String, Node3D]:
+	var found: Dictionary[String, Node3D] = {}
+	for feature in used():
+		found.merge(feature.standing())
+	return found
+
+
+## The same for many things that share a mesh: where each stands, by that mesh and its name.
+func crowds() -> Dictionary[Mesh, Dictionary]:
+	var found: Dictionary[Mesh, Dictionary] = {}
+	for feature in used():
+		if not feature.crowd().is_empty():
+			found[feature.crowd_mesh()] = feature.crowd()
+	return found
+
+
 ## The landing zones whose size a feature says itself.
 func named_zones() -> Array:
 	var found := []
@@ -103,6 +122,11 @@ func crew_notes() -> Dictionary[int, String]:
 ## The words of a report, followed by what each feature adds to them.
 func add_to_report(text: String, whole_run: bool) -> String:
 	return _join([text] + used().map(func(feature: RegionFeature) -> String: return feature.report(whole_run)))
+
+
+## The losses that the features add to those the report knows itself.
+func losses() -> int:
+	return used().reduce(func(sum: int, feature: RegionFeature) -> int: return sum + feature.losses(), 0)
 
 
 func _join(parts: Array) -> String:

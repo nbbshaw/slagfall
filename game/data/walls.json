@@ -1,5 +1,5 @@
 {
-  "on": false,
+  "on": true,
   "health": 60,
   "distance": 768,
   "damage_per_size": 15,

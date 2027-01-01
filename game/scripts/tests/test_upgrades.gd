@@ -2,6 +2,13 @@ extends "screen_test.gd"
 ## How upgrades show on the map.
 
 
+## Measures the plain look, whatever the game uses.
+func open_game() -> void:
+	Looks.models = false
+	Looks.land = false
+	await super()
+
+
 func test_upgrades_change_the_shapes() -> void:
 	var sim := _new_paused_run()
 	var crew: CrewShape = view._crews[1]
