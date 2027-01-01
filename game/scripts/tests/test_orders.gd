@@ -85,7 +85,7 @@ func test_words_for_every_kind_of_left_work() -> void:
 	_check(LeftWork.words([was], [was.merged({"task": "idle", "health": 0}, true)]).is_empty(), "one that is down left nothing")
 	var other := was.merged({"id": 2, "name": "Flint", "task": "raise_wall"}, true)
 	var gone := [was.merged({"task": "move"}, true), other.merged({"task": "move"}, true)]
-	_check(LeftWork.words([was, other], gone) == "Ember and Flint stop their work for this.", LeftWork.words([was, other], gone))
+	_check(LeftWork.words([was, other], gone) == "Ember and Flint stop their work for this order.", LeftWork.words([was, other], gone))
 
 
 ## A badge stands well away from its crew, often over metal that another crew could be sent to.

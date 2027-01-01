@@ -336,7 +336,7 @@ func test_an_arrow_leads_to_where_they_come_from() -> void:
 	var arrows := hud.pointers._arrows.filter(func(arrow: Control) -> bool: return arrow.is_visible_in_tree())
 	_check(arrows.size() == 1, "one arrow: %d" % arrows.size())
 	if arrows.size() == 1:
-		_check(arrows[0]._enemies and "Machines come" in arrows[0].tooltip_text, "it is for the wave")
+		_check(arrows[0]._enemies and "Machines are coming" in arrows[0].tooltip_text, "it is for the wave")
 		arrows[0].pressed.emit()
 		await _frames()
 		_check(hud.pointers.covers().is_empty(), "pressing it shows the place, and then it goes")

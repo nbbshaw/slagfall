@@ -83,6 +83,9 @@ func test_a_wave_warns_like_slag() -> void:
 	await tree.process_frame
 	_check(_sim.speed == 1 and not _sim.paused, "a wave goes back to 1x, and the game goes on")
 	_check(_text("Notice").begins_with("3 machines are on their way"), "its message stays: " + _text("Notice"))
+	_sim.event_received.emit(wave.merged({"count": 1}, true))
+	await tree.process_frame
+	_check(_text("Notice").begins_with("1 machine is on its way"), "one is not many: " + _text("Notice"))
 	_sim.set_speed(4)
 	AccessOptions.slow_at_warning = false
 	AccessOptions.pause_at_warning = true

@@ -183,8 +183,8 @@ func show_event(event: Dictionary) -> void:
 			if event.timing == "in_calm":
 				_started_at = event.step
 				# Later, because calm begins in the same step, and what is told of it matters less.
-				notice_wanted.emit.call_deferred(tr("waves.started.paused" if AccessOptions.pause_at_warning
-						else "waves.started").format({"count": event.count}))
+				var key := "waves.started.paused" if AccessOptions.pause_at_warning else "waves.started"
+				notice_wanted.emit.call_deferred(tr_n(key, key + ".many", event.count).format({"count": event.count}))
 		"enemy_reached_pad":
 			if not _told_of_pad:
 				_told_of_pad = true

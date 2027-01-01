@@ -92,7 +92,7 @@ screen.crew.only_one,,Only {crew} does this.,Several crews are chosen but the or
 screen.left_work,,{crew} stops {work} to {next}.,An order took a crew away from work that is not done. {work} and {next} are lines below. Such as: Ember stops repairing the shield to raise the wall.
 screen.left_work.another,,{crew} stops {work} to do the same elsewhere.,"The same, when the new order is for another shield, wall and so on."
 screen.left_work.only,,{crew} stops {work}.,"The same, without what comes next."
-screen.left_work.several,,{crews} stop their work for this.,"The same for several crews. {crews} are their names, or such as: 5 crews."
+screen.left_work.several,,{crews} stop their work for this order.,"The same for several crews. {crews} are their names, or such as: 5 crews."
 screen.left_work.stops.repair_pad,,repairing the outpost,{work} in the lines above.
 screen.left_work.stops.repair_shield,,repairing the shield,{work} in the lines above.
 screen.left_work.stops.repair_building,,repairing the building,{work} in the lines above.
@@ -253,7 +253,7 @@ screen.map.size.3,,"Large or\nmedium",Shown on the map. Keep it short.
 screen.map.size.4,,"Huge or\nlarge",Shown on the map. Keep it short.
 screen.map.size.unsure,,Small?,"Shown on the map where slag looks small, while one piece of a shower is huge and nobody knows which. Keep it short."
 screen.map.size.certain,,Size {size},"Shown on the map where slag of a known size comes down. Small is 1, medium 2, large 3 and huge 4, and this can be larger. Keep it short."
-screen.wave_outside,,"Machines come from this way, outside the view.","Shown when the mouse rests on an arrow at the side of the map."
+screen.wave_outside,,"Machines are coming from this way, out of view.","Shown when the mouse rests on an arrow at the side of the map."
 screen.zones_outside,screen.zones_outside.many,"Slag lands this way, outside the view.","Shown when the mouse rests on an arrow at the side of the map."
 ,,"{count} pieces of slag land this way, outside the view.",
 screen.map.pad,,Outpost {health},Shown on the map. Keep it short.
