@@ -17,6 +17,7 @@ The game shows one screen at a time. `game/scenes/main.tscn` only switches betwe
 | Setting up and moving the ground gun, on the screens for buildings | `game/scripts/guns/`, `game/text/guns.csv` |
 | Fitting upgrades to a crew or a shield. A new part needs its name in `game/text/upgrades.csv`, as `upgrades.part.<upgrade>` | `game/scenes/upgrades/`, `game/scripts/upgrades/` |
 | Buying, driving, leaving and repairing trucks, and what crews carry home. Off in `game/data/trucks.json` and `game/data/carry.json` | `game/scenes/trucks/`, `game/scripts/trucks/` |
+| Hiring crews and feeding them. Off in `game/data/hiring.json` | `game/scenes/hiring/`, `game/scripts/hiring/`, `game/text/hiring.csv` |
 | What everything that is put on the map shares: the preview, the second tap, the row of words | `game/scripts/placing/` |
 | Hints for new players | `game/scenes/hints/`, `game/scripts/hints/` |
 | The card for the audit, a bet offered during calm. Off with `game/data/questions.json`, and never in a player's first run | `game/scenes/questions/`, `game/scripts/questions/` |
@@ -83,6 +84,10 @@ Here, controls use the normal focus mode "All", so that arrow keys and Tab reach
 A page that lies on top of a screen inherits `overlay_screen.tscn`, which has the title, the Back button, scrolling and Android's back button. Put its controls in `%Content`.
 
 The credits read `game/CREDITS.csv` and ask Godot for its own parts, so a new asset needs nothing more. A new Rust library needs a line in `credits_screen.gd`, and a test fails without it.
+
+## Several crews at once
+
+While hiring is on, a player can choose several crews, with "More crews" or by holding Shift. `Orders.chosen_crew()` stays the one that was chosen first, and `chosen_crews()` gives all. A feature still sends one order for `chosen_crew()`. The region screen repeats it for the others if its type is in `Orders.FOR_SEVERAL`. Add a new order there only if it makes sense for every crew at once, and never one that is paid for each time.
 
 ## Add something to choose on the map
 
