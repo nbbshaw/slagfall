@@ -69,8 +69,8 @@ static func answers(hive: Dictionary) -> String:
 	for one: Dictionary in hive.tactics:
 		if one.growing:
 			lines.append(growing(one.tactic) + ".")
-		if one.kept:
-			lines.append(kept(one.tactic))
+		if one.grows_nothing:
+			lines.append(nothing_grows(one.tactic, one.answered))
 	var later := _once_hatched(hive)
 	if not later.is_empty():
 		lines.append(_tr("hive.panel.once_hatched").format({"shares": later}))
@@ -101,8 +101,8 @@ static func growing(name: String) -> String:
 
 
 ## Why no pods grow, though a tactic did the most harm.
-static func kept(name: String) -> String:
-	return _tr("hive.panel.kept").format({"tactic": tactic(name)})
+static func nothing_grows(name: String, answered: bool) -> String:
+	return _tr("hive.panel.nothing.answered" if answered else "hive.panel.nothing").format({"tactic": tactic(name)})
 
 
 ## How much of the harm each tactic did, such as "crews 70%, called slag 30%".

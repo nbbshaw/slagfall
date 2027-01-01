@@ -212,8 +212,8 @@ static func sound_for(event: Dictionary) -> String:
 			return "" if event.health > 0 else "crew_down"
 		"person_joined":
 			return "crew_hired"
-		"hive_kept_answer":
-			return "hive_learned"  # It learned the same once more.
+		"hive_grows_nothing":
+			return "hive_learned"  # Only its learning is heard, as in the fall.
 		"hive_saw_nothing":
 			return "slag_cooled"
 		"enemy_hit_crew":

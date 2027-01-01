@@ -35,8 +35,8 @@ pub(crate) struct Hive {
     /// There is one answer at a time.
     answered: Option<Tactic>,
     pods: Option<Pods>,
-    /// Whether the lesson of this calm was what it has the answer to already, so that none grow.
-    kept: bool,
+    /// What did the most harm in the last fall, if no pods grow because of it.
+    left_be: Option<Tactic>,
 }
 
 impl Tactic {
@@ -61,12 +61,12 @@ impl Hive {
     /// Whether this can come from play, for a run that was just loaded.
     pub(crate) fn is_possible(&self, fall: u32) -> bool {
         let growing = self.pods.map(|pods| pods.against);
-        let known = [self.lesson, self.answered, growing];
+        let known = [self.answered, growing];
         known.iter().flatten().all(|one| one.opens().is_some())
             && self.pods.is_none_or(|pods| {
                 pods.hatch_after_fall == fall && Some(pods.against) != self.answered
             })
-            && (!self.kept || self.answered.is_some() && self.pods.is_none())
+            && (self.left_be.is_none() || self.pods.is_none())
     }
 
     pub(crate) fn answered(&self) -> Option<Tactic> {
@@ -77,22 +77,23 @@ impl Hive {
         self.pods
     }
 
-    /// What hurt it most in the last fall, if it has the answer to that already.
-    pub(crate) fn kept(&self) -> Option<Tactic> {
-        self.answered.filter(|_| self.kept)
+    /// What hurt it most in the last fall, if nothing grows in this one because of it. Either it
+    /// has the answer to that already, or there is none.
+    pub(crate) fn left_be(&self) -> Option<Tactic> {
+        self.left_be
     }
 
     /// The watcher got home in the warning, with the harm done since the last one. If nothing
-    /// hurt a nest, or what hurt it most has no answer, there is no lesson.
+    /// hurt a nest, there is no lesson.
     pub(crate) fn learn(&mut self, harm: &Harm) {
-        self.lesson = harm.most().filter(|most| most.opens().is_some());
+        self.lesson = harm.most();
     }
 
     /// The calm before this fall begins. Returns what new pods grow against, if any do.
     pub(crate) fn grow(&mut self, fall: u32) -> Option<Tactic> {
         let lesson = self.lesson.take();
-        self.kept = lesson.is_some() && lesson == self.answered;
-        let against = lesson.filter(|_| !self.kept);
+        let against = lesson.filter(|one| one.opens().is_some() && self.answered != Some(*one));
+        self.left_be = lesson.filter(|_| against.is_none());
         self.pods = against.map(|against| Pods {
             against,
             hatch_after_fall: fall,
@@ -192,19 +193,22 @@ mod tests {
     }
 
     #[test]
-    fn says_when_it_has_the_answer_already() {
+    fn says_why_nothing_grows() {
         let mut hive = Hive::default();
         play(&mut hive, &[&[(Guns, 9)], &[(Guns, 9)]]);
-        assert_eq!(hive.kept(), None);
+        assert_eq!(hive.left_be(), None);
         assert_eq!(hive.grow(3), None);
-        assert_eq!(hive.kept(), Some(Guns));
+        assert_eq!(hive.left_be(), Some(Guns));
         assert!(hive.is_possible(3));
         // A fall without harm says nothing about guns.
         assert_eq!(hive.grow(4), None);
-        assert_eq!(hive.kept(), None);
+        assert_eq!(hive.left_be(), None);
+        hive.lesson = Some(Lures);
+        assert_eq!(hive.grow(4), None);
+        assert_eq!(hive.left_be(), Some(Lures));
         hive.lesson = Some(Breaking);
         assert_eq!(hive.grow(5), Some(Breaking));
-        assert_eq!(hive.kept(), None);
+        assert_eq!(hive.left_be(), None);
     }
 
     #[test]

@@ -30,7 +30,8 @@ hive.tactic.lures,,called slag,The same. Slag that a beacon brought down on a ne
 hive.panel.title,,How the hive answers you,The title of a panel.
 hive.panel.growing,,{tactic} did the most harm last fall. Pods grow against them,"In the panel, with a full stop after it, and before the next two texts. {tactic} is always a plural, such as: Guns."
 hive.panel.once_hatched,,When these hatch: {shares},"Follows the line about the pods. {shares} is how much harm each tactic does then, such as: crews 200%, guns 50%. Only facts, no advice."
-hive.panel.kept,,{tactic} did the most harm last fall. The hive already has its answer.,"In the panel and as a message, when no pods grow. {tactic} is always a plural, such as: Guns."
+hive.panel.nothing,,{tactic} did the most harm last fall. No pods grow this time.,"In the panel and as a message, when the hive has no answer to that and no pods grow. Don't say why: the player can find it out."
+hive.panel.nothing.answered,,{tactic} did the most harm last fall. The hive already has its answer.,"In the panel and as a message, when no pods grow. {tactic} is always a plural, such as: Guns."
 hive.short.once_hatched,,When pods hatch: {shares},One line for small phones. {shares} is the same list.
 hive.panel.harm,,Harm to nests now: {shares},"One line, also alone on small phones. {shares} is a list, such as: crews 200%, guns 50%. 100% is the usual harm, and it can be more."
 hive.growing.in_sight,,They hatch after this fall.,As the calm begins. Only facts: whether to break them is for the player to work out.
