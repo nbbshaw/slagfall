@@ -27,6 +27,19 @@ static func about(kind: Dictionary, moves: bool, nests := false) -> String:
 			"metres": roundi(kind.reach / Ground.UNITS_PER_METRE), "seconds": kind.setup_seconds})
 
 
+## Added while choosing a place for a gun where the hive lives, if it would have nothing to shoot at
+## there that the player knows of. Where machines attack, a gun has work to do anywhere.
+static func without_nest(kind: Dictionary, spot: Dictionary, snapshot: Dictionary) -> String:
+	if not kind.has("reach") or not snapshot.has("hive") or snapshot.has("waves"):
+		return ""
+	var nests: Array = snapshot.hive.nests
+	var left := nests.filter(func(nest: Dictionary) -> bool: return nest.health > 0)
+	if left.is_empty() and not nests.is_empty():
+		return ""
+	var is_near := func(nest: Dictionary) -> bool: return Vector2(nest.x - spot.x, nest.y - spot.y).length() <= kind.reach
+	return "" if left.any(is_near) else " " + _tr("guns.no_nest")
+
+
 ## How far a gun is from shooting, or nothing for any other building. `crews` knows who carries it,
 ## and `kind` how hard it hits with powder.
 static func state(gun: Dictionary, crews: Array, steps_per_second: int, kind := {}) -> String:

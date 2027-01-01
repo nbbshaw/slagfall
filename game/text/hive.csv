@@ -61,7 +61,7 @@ hive.hatched.breaking,,Thick shells hatched. Harm to nests now: {shares}.,"A mes
 hive.hatched.guns,,Burrowers hatched. Harm to nests now: {shares}.,The same when the hive answered guns. Burrowers hollow out the nests.
 screen.crew.task.break_nest,,Breaking,On a small button. The crew is breaking a nest of the hive.
 screen.crew.task.break_pods,,Breaking,On a small button. The crew is breaking pods of the hive.
-screen.crew.finished.too_hurt,,{crew} stopped: too hurt to go on. You can send it in again.,The hive hurts the crews that work at a nest.
+screen.crew.finished.too_hurt,,"{crew} stopped: too hurt to go on. Sent in again, it works until it goes down.",The hive hurts the crews that work at a nest. A crew stops by itself only once.
 screen.refused.no_such_site,,There is nothing to break there.,Why an order was refused.
 screen.refused.site_ended,,It is broken already.,Why an order was refused.
 accessibility.crew.break_nest,,"Crew {number}, {crew}, is breaking a nest. Health {health} of {max_health}.",{number} is the crew's number.

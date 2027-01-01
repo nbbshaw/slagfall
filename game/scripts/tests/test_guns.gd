@@ -233,6 +233,37 @@ func test_too_little_powder() -> void:
 	_check(not hud.notice.visible and "to load a gun" in feature.report(false), "as the warning begins, only the report says it: " + feature.report(false))
 
 
+func test_no_known_nest_in_reach() -> void:
+	var sim := _new_gun_run()
+	var kind: Dictionary = sim.state.buildings.kinds[0]
+	var nest := {"id": 1, "x": FREE.x + kind.reach - 300, "y": FREE.y, "first": true, "health": 600, "max_health": 600,
+			"eats_pile": null, "eats_at_step": null, "metal": 40, "rare_metal": 0}
+	sim.state["hive"] = {"nests": [nest], "pods": null, "watcher": null, "tactics": [], "hit_radius": 512}
+	sim.state.erase("waves")
+	_show(sim)
+	await _frames()
+	await _tap(_centre("Kind_ground_gun"))
+	await _frames()
+	_check("nest in reach" not in _text("PlacingWords"), "nothing is said before a place is chosen")
+	await _tap(_at(FREE))
+	await _frames()
+	_check("No known nest" not in _text("PlacingWords"), "a nest in reach counts: " + _text("PlacingWords"))
+	nest.x += 600
+	_show(sim)
+	await _frames()
+	_check("No known nest in reach" in _text("PlacingWords"), "one further off does not: " + _text("PlacingWords"))
+	_check(not (_control("BuildHere") as Button).disabled, "and the gun can still stand there")
+	var spot := {"x": FREE.x, "y": FREE.y}
+	var words := func(nests: Array, more := {}) -> String:
+		return GunWords.without_nest(kind, spot, {"hive": {"nests": nests}}.merged(more))
+	_check(words.call([nest.merged({"x": FREE.x + kind.reach}, true)]) == "", "one at the very edge counts")
+	_check(words.call([nest.merged({"x": FREE.x + kind.reach + 1}, true)]) != "", "and one just outside does not")
+	_check(words.call([]) != "", "the same while no nest is found")
+	_check(words.call([nest.merged({"health": 0}, true)]) == "", "nothing once every known nest is broken")
+	_check(words.call([nest], {"waves": {}}) == "", "nor where machines attack")
+	_check(GunWords.without_nest(kind, spot, {}) == "", "nor without the hive")
+
+
 func test_every_word_is_there() -> void:
 	for key: String in ["screen.refused.already_set_up", "screen.refused.cannot_move", "screen.crew.task.set_up_building",
 			"screen.crew.task.move_building", "screen.crew.finished.set_up", "screen.crew.finished.building_moved",
