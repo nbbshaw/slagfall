@@ -131,10 +131,17 @@ impl Sim {
         let (heat, _) = self.heat(&self.salvage.piles[place]);
         let blown_open = self.charge_times(index, pile, self.salvage.piles[place].rare_metal);
         let gathers = self.crew_gathers(self.crews[index].id, heat > 0, second);
-        let rate = (gathers * faster * blown_open).min(self.room(index));
+        let room = self.room(index);
+        let rate = (gathers * faster * blown_open).min(room);
+        let beside_percent = self.rules.salvage.metal_beside_rare_percent;
         let found = &mut self.salvage.piles[place];
         let rare_metal = rate.min(found.rare_metal);
-        let metal = (rate - rare_metal).min(found.metal);
+        // From what the pile holds before and after, so that parts of a metal add up over seconds.
+        let share = |rare_metal: u32| rare_metal * beside_percent / 100;
+        let beside = share(found.rare_metal) - share(found.rare_metal - rare_metal);
+        let metal = (rate - rare_metal + beside)
+            .min(found.metal)
+            .min(room - rare_metal);
         found.rare_metal -= rare_metal;
         found.metal -= metal;
         let empty = found.rare_metal == 0 && found.metal == 0;

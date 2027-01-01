@@ -3,5 +3,6 @@
   "old_pile_metal": 40,
   "metal_per_size": 10,
   "rare_metal_per_size": [9, 6, 3],
-  "cooling_step_seconds": 20
+  "cooling_step_seconds": 20,
+  "metal_beside_rare_percent": 0
 }
