@@ -1,5 +1,5 @@
 keys,?plural,en,_notes
-shields.build_here,,Build here\n{metal} + {rare} rare,"Button, with the price in metal and rare metal, as in screen.order.new_shield."
+shields.build_here,,Build here\n{metal} + ◆{rare},"Button, with the price in metal and rare metal, as in screen.order.new_shield."
 shields.covers_outpost,,It would cover the outpost here.,Shown while choosing a place for a new shield. Keep it short.
 shields.misses_outpost,,The outpost is not under this shield.,Shown while choosing a place for a new shield. Keep it short.
 shields.covers_buildings,shields.covers_buildings.many,It covers {count} building.,Follows either of the two lines above.

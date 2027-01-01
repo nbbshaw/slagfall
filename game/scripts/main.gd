@@ -10,6 +10,10 @@ const SCREENS: Dictionary[StringName, String] = {
 }
 const SETTINGS := "res://scenes/menu/settings_screen.tscn"
 
+## Has the symbols that stand in the game's words, such as ◆ for rare metal. The engine's font does
+## not have them, and the fonts of each phone would show others.
+const SYMBOLS := "res://art/fonts/symbols.ttf"
+
 ## Whether the game starts on the menu, and a run has buttons for the menu and the settings.
 static var with_menu := true
 
@@ -19,6 +23,11 @@ var frame_saver := FrameSaver.new()
 var map_sharpness := MapSharpness.new()
 
 var _menu_music: ThemeMusic
+
+
+## Before any screen measures its words.
+func _init() -> void:
+	ThemeDB.fallback_font.fallbacks = [load(SYMBOLS)]
 
 
 func _ready() -> void:

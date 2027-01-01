@@ -60,7 +60,7 @@ func test_hire_and_buy_food() -> void:
 	_check(_control("HirePanel").is_visible_in_tree(), "the offer says first what a crew costs and eats")
 	var words := _panel_words()
 	_check("eats 1 ration each calm" in words and "Rations: 4." in words and "last 4 calms" in words, "in words: " + words)
-	_check("60 + 30" in _text("HireCrew"), "the price is on the button: " + _text("HireCrew"))
+	_check("60 + ◆30" in _text("HireCrew"), "the price is on the button: " + _text("HireCrew"))
 	(_control("HireCrew") as Button).pressed.emit()
 	_check(sim.sent.is_empty(), "a hasty second press hires nobody")
 	await _wait_out()

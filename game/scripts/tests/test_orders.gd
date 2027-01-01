@@ -282,7 +282,7 @@ func test_treatment() -> void:
 	_sim.event_received.emit({"type": "crew_awaits_treatment", "step": 1, "crew": 2, "x": 0, "y": 0, "rare_metal_cost": 5})
 	_check("Ember is down" in _text("Notice"), "the next calm starts a new list")
 	_check(_control("Treat").visible, "a crew that can be treated has a button for it")
-	_check("5 rare" in _text("Treat"), "the button shows the price")
+	_check("◆5" in _text("Treat"), "the button shows the price")
 	await tree.process_frame
 	await _tap(_centre("Treat"))
 	_check(sim.command.type == "treat_crew" and sim.command.crew == 1, "the button orders treatment, not %s" % sim.command)

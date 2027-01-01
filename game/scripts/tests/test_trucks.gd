@@ -197,7 +197,7 @@ func test_events_are_told() -> void:
 		_event(event.merged({"x": 7000, "y": 9500}))
 	var said := view._rising.filter(func(words: Variant) -> bool: return is_instance_valid(words)).map(
 			func(words: MapLabel) -> String: return words.text)
-	for words: String in ["Truck -60", "+14 metal, +6 rare", "Left here: 3", "Going home"]:
+	for words: String in ["Truck -60", "+14 metal, +◆6 rare", "Left here: 3", "Going home"]:
 		_check(words in said, "the map says %s: %s" % [words, said])
 	_event({"type": "phase_started", "phase": "salvage", "fall": 1, "ends_at_step": 999})
 	_check("1 loss" in _text("ReportTitle"), "the title counts it: " + _text("ReportTitle"))

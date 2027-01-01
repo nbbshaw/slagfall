@@ -76,7 +76,7 @@ func test_the_choice() -> void:
 	await _tap(_centre("Part_braced_dome"))
 	await _frames()
 	_check("wider" not in _words() and "12% less" in _words(), "the other part has its own words: " + _words())
-	_check("40 + 15 rare" in _text("FitUpgrade") and _pressed("Part_braced_dome"), "and its own price")
+	_check("40 + ◆15" in _text("FitUpgrade") and _pressed("Part_braced_dome"), "and its own price")
 	sim.state.upgrades = _upgrades([{"on": "shield", "id": 1, "upgrade": "braced_dome"}])
 	_sim.advanced.emit(sim.steps)
 	await _frames()

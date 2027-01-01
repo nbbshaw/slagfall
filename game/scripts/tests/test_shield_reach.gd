@@ -46,7 +46,7 @@ func test_a_place_is_looked_at_before_it_is_paid_for() -> void:
 	_sim.advanced.emit(sim.steps)
 	var placer: NewShieldFeature = orders.shield_placer
 	orders.toggle_new_shield()
-	_check(_text("BuildShieldHere") == "Build here\n%d + %d rare" % [sim.state.shield_metal_cost, sim.state.shield_rare_metal_cost], "the button has the price: " + _text("BuildShieldHere"))
+	_check(_text("BuildShieldHere") == "Build here\n%d + ◆%d" % [sim.state.shield_metal_cost, sim.state.shield_rare_metal_cost], "the button has the price: " + _text("BuildShieldHere"))
 	_check("Inside the ring" in _words() and (_control("BuildShieldHere") as Button).disabled, "it says what to do first: " + _words())
 	await _tap(_on_screen(12000, 12000))
 	_check("outpost is not under this shield" in _words() and "covers 1 building" in _words(), "a place says what it covers: " + _words())

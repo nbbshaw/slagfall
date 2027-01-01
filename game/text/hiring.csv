@@ -1,6 +1,6 @@
 keys,?plural,en,_notes
 hiring.offer,,Crews\nand food,Button that shows what one more crew costs and how much food there is.
-hiring.hire,,Hire crew\n{metal} + {rare} rare,"Button, with the price in metal and rare metal."
+hiring.hire,,Hire crew\n{metal} + ◆{rare},"Button, with the price in metal and rare metal."
 hiring.hire.metal_only,,Hire crew\n{metal} metal,"Button, with the price when no rare metal is needed."
 hiring.ration,,Ration\n{metal} metal,"Button. Buys food for one crew and one calm."
 hiring.keep_fed,,Buy food\nitself: {state},Button in two lines. Whether the outpost buys the food that is missing by itself. {state} is the next line or the one after it.

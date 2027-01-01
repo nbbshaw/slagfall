@@ -23,8 +23,8 @@ screen.forecast.hidden,,One piece is huge but looks small.,After the line for a 
 screen.forecast.hidden_breaks,,One piece is huge but looks small. It breaks even a full shield.,After the line for a shower.
 screen.forecast.hidden_is_down,,The huge piece is down.,"After the line for a shower, and also on its own."
 screen.forecast.huge_breaks,,Huge slag breaks even a full shield.,After the line for a fall with huge slag.
-screen.rare_metal,,The rare metal you keep is your score. Shields and treatment cost some of it.,"In the first report of a run, and when the player touches the line below."
-screen.stores,,Metal {metal}   Rare {rare}   Outpost {health}/{max_health},Rare is short for rare metal.
+screen.rare_metal,,The ◆ rare metal you keep is your score. Shields and treatment cost some.,"In the first report of a run, and when the player touches the line below."
+screen.stores,,Metal {metal}   Score ◆{rare}   Outpost {health}/{max_health},"The rare metal that a player has is the score. ◆ stands for rare metal everywhere, and each price in it has ◆ too."
 screen.step.running,,Step {step}   {checksum},For testers.
 screen.step.paused,,"Step {step}, paused   {checksum}",For testers.
 screen.check.result,,Every device must show this:\n{checksum},For testers.
@@ -64,12 +64,12 @@ screen.play_log.none,,There is no play log yet. Play a run first.,
 screen.play_log.copied,,Copied the play log. Paste it wherever you want to share it.,
 screen.play_log.folder,,The play log is in {folder},
 screen.order.shelter,,Shelter,Button. Orders the chosen crew to safety.
-screen.order.treat,,Treat\n{rare} rare,Button. Pays rare metal to bring back a crew that is down.
+screen.order.treat,,Treat\n◆{rare},Button. Pays rare metal to bring back a crew that is down.
 screen.order.add_crews,,More\ncrews,Button in two lines that stays pressed. The crews pressed after it join those that are chosen.
 screen.order.all_crews,,All\ncrews,Button in two lines. Chooses every crew.
 screen.order.repair_pad,,Repair\noutpost,Button.
 screen.order.repair_shield,,Repair\nshield,Button.
-screen.order.new_shield,,New shield\n{metal} + {rare} rare,"Button, with the price in metal and rare metal."
+screen.order.new_shield,,New shield\n{metal} + ◆{rare},"Button, with the price in metal and rare metal."
 screen.order.cancel,,Cancel,Button.
 screen.crew.button,,{number} {crew} {health}\n{task},Small button. Keep it short.
 screen.crew.task.note,,"{note}, {task}","On a small button. {note} is very short, such as 27 s, and {task} is one of the lines below."
@@ -260,8 +260,8 @@ screen.zones_outside,screen.zones_outside.many,"Slag lands this way, outside the
 screen.map.pad,,Outpost {health},Shown on the map. Keep it short.
 screen.map.pad_hurt,,Outpost -{damage},Shown on the map. Keep it short.
 screen.map.metal,,{count} metal,Shown on the map. Keep it short.
-screen.map.rare,,{count} rare,Shown on the map. Keep it short.
-screen.map.rare_gained,,+{count} rare,Shown on the map. Keep it short.
+screen.map.rare,,◆{count} rare,Shown on the map. Keep it short.
+screen.map.rare_gained,,+◆{count} rare,Shown on the map. Keep it short.
 screen.map.broken,,Broken,Shown on the map. Keep it short.
 screen.map.ready_in,,Ready in {seconds},Shown on the map. Keep it short.
 screen.map.on_the_way,,On the way,Shown on the map when there is too much to flash. Keep it short.
@@ -274,8 +274,8 @@ screen.map.recovered,,Recovered,Shown on the map. Keep it short.
 screen.map.needs_treatment,,Needs treatment,Shown on the map. Keep it short.
 screen.map.cooler,,Cooler,Shown on the map. Keep it short.
 screen.map.cold,,Cold,Shown on the map. Keep it short.
-screen.map.cooler_with_loss,,Cooler: -{count} rare,Shown on the map. Keep it short.
-screen.map.cold_with_loss,,Cold: -{count} rare,Shown on the map. Keep it short.
+screen.map.cooler_with_loss,,Cooler: -◆{count} rare,Shown on the map. Keep it short.
+screen.map.cold_with_loss,,Cold: -◆{count} rare,Shown on the map. Keep it short.
 screen.map.saved,,Saved,Shown on the map. Keep it short.
 screen.map.stopped,,Stopped,Shown on the map. Keep it short.
 screen.map.shield_paid,,Shield -{damage},Shown on the map when slag lands beside a shield. Keep it short.
