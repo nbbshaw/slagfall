@@ -50,6 +50,9 @@ var _flat := false
 var pace: PaceBar
 ## Whether the crews stand there now.
 var _beside := false
+## The most of the screen's height for the orders then. Nothing of them may be cut off.
+const SHARE_BESIDE := 0.55
+var _usual_share := 0.0
 ## Whether a crew is chosen that can take orders.
 var _takes_orders := false
 ## What the order buttons say, as keys or as words with their price.
@@ -146,6 +149,19 @@ func _make_room() -> void:
 	_actions.visible = not menu.alone
 	crews.visible = roomy and (visible or not _beside)
 	_build_shield.visible = roomy
+	_share_screen()
+
+
+func _share_screen() -> void:
+	var scroll := get_parent() as FitScroll
+	if scroll == null:
+		return
+	if _usual_share == 0.0:
+		_usual_share = scroll.share
+	var share := SHARE_BESIDE if _beside and not makes_room and not menu.visible else _usual_share
+	if scroll.share != share:
+		scroll.share = share
+		scroll.fit()
 
 
 func fit_text() -> void:
@@ -176,6 +192,11 @@ func _place_crews() -> void:
 	else:
 		add_child(crews)
 		move_child(crews, 0)
+	# A second row of orders comes above the first, so that those under a finger stay put.
+	(_actions as HFlowContainer).reverse_fill = beside
+	if not beside:
+		_actions.move_child(_repair_pad, _treat.get_index() + 1)
+		_actions.move_child(_repair_shield, _repair_pad.get_index() + 1)
 	_make_room()
 
 
@@ -188,7 +209,7 @@ func _room_beside(count: int) -> float:
 func _crew_width(count: int) -> float:
 	var width := (SHORT_CREW_WIDTH if _short or _beside else CREW_WIDTH) * TextSize.factor
 	if _beside:
-		return minf(width, floorf(_room_beside(count)))
+		return minf(CREW_WIDTH * TextSize.factor if _has_names_beside(count) else width, floorf(_room_beside(count)))
 	if _flat and not _short:
 		# A little narrower, rather than a row for the last crew alone.
 		var gap := crews.get_theme_constant(&"h_separation")
@@ -196,15 +217,22 @@ func _crew_width(count: int) -> float:
 	return width
 
 
+func _has_names_beside(count: int) -> bool:
+	return not _short and _room_beside(count) >= CREW_WIDTH * TextSize.factor
+
+
 ## The number, as on the map, and what matters most: what is wrong, then the health of one that is
 ## hurt, then what it does.
 func _words_beside(button: Button, crew: Dictionary) -> String:
 	if crew.id in crew_notes:
 		return "%d %s" % [crew.id, crew_notes[crew.id]]
-	if crew.health == 0 or crew.health == crew.max_health:
-		var words := "%d %s" % [crew.id, _short_task(crew)]
-		if TextSize.button_width(button, words) <= button.custom_minimum_size.x:
-			return words
+	var is_hurt: bool = crew.health > 0 and crew.health < crew.max_health
+	# With what it is out of, the health does not look like a second number of the crew.
+	var words := "%d %s" % [crew.id, "%d/%d" % [crew.health, crew.max_health] if is_hurt else _short_task(crew)]
+	var mark: Control = button.get_node("Charge")
+	var taken := -mark.offset_left if mark.visible else 0.0
+	if TextSize.button_width(button, words) + taken <= button.custom_minimum_size.x:
+		return words
 	return "%d %d" % [crew.id, crew.health]
 
 
@@ -240,6 +268,9 @@ func show_choice(crew: int, crew_down: bool, can_be_treated: bool, shield: int, 
 	_can_cancel = shield != 0 or building or other
 	if _choice != [crew, shield, building, other]:
 		_choice = [crew, shield, building, other]
+		if _beside:
+			for order: Button in [_repair_pad, _repair_shield]:
+				order.visible = order.visible and not order.disabled
 		menu.close()
 	_cancel.visible = _can_cancel or menu.visible
 	# A feature may mark its own button only after this.
@@ -254,10 +285,17 @@ func show_choice(crew: int, crew_down: bool, can_be_treated: bool, shield: int, 
 	fit_text()
 
 
-## What is greyed out makes room for the rest where rows are few.
+## Beside the speed buttons, a repair that nothing needs leaves its room to the map. One that is
+## needed comes after all the others, and stays until something else is chosen, because no button
+## may move while a finger is on its way to it.
 func _show_orders() -> void:
-	for order: Button in [_shelter, _repair_pad, _repair_shield]:
-		order.visible = _takes_orders and not (_flat and order.disabled)
+	_shelter.visible = _takes_orders
+	for order: Button in [_repair_pad, _repair_shield]:
+		if not _beside or not _takes_orders:
+			order.visible = _takes_orders
+		elif not order.disabled and not order.visible:
+			_actions.move_child(order, -1)
+			order.show()
 
 
 ## Marks every chosen crew. With `allowed`, offers to choose more of them for the same order.
@@ -305,7 +343,7 @@ func _show_crews(all: Array) -> void:
 			# What is wrong matters more than the health.
 			var state: Variant = crew_notes.get(crew.id, task if crew.health == 0 else crew.health)
 			button.text = tr("screen.crew.button").format({"number": crew.id, "crew": crew.name, "health": state}).get_slice("\n", 0)
-			if _beside:
+			if _beside and not _has_names_beside(all.size()):
 				button.text = _words_beside(button, crew)
 
 

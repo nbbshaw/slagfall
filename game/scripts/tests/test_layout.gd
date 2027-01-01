@@ -279,7 +279,7 @@ func test_large_text_on_a_low_screen() -> void:
 	hud._show_setup(false)
 	orders.toggle_crew(1)
 	_sim.advanced.emit(_sim._sim.steps)
-	_check(_text("Crew1") == "1 60" and _control("RepairPad").visible, "one that is hurt shows its health: " + _text("Crew1"))
+	_check(_text("Crew1").begins_with("1 60") and _control("RepairPad").visible, "one that is hurt shows its health: " + _text("Crew1"))
 	for width: int in [730, 916]:
 		tree.root.size = Vector2i(width, 411 if width == 916 else 360)
 		for frame in 12:

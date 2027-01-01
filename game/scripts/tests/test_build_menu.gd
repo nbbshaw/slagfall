@@ -123,6 +123,54 @@ func test_map_between_the_buttons_can_be_tapped() -> void:
 			"only the buttons cover the map")
 
 
+## Slag lands while a finger is on its way to Shelter.
+func test_damage_moves_no_button() -> void:
+	_run_with(MenuSim.new())
+	var state: Dictionary = _sim._sim.state
+	for spec: Array in [[Vector2i(801, 360), 2.0], [Vector2i(916, 411), 2.0], [Vector2i(916, 411), 1.5], [Vector2i(640, 360), 1.5], [Vector2i(640, 360), 2.0], [Vector2i(801, 360), 1.0]]:
+		var when := "%s, %d%% text" % [spec[0], spec[1] * 100]
+		tree.root.size = spec[0]
+		TextSize.apply(tree, spec[1])
+		_damage(state, 100, 100)
+		orders.clear()
+		orders.toggle_crew(1)
+		await _frames(14)
+		# The repair comes first for the shield, which stands after the outpost in the usual row.
+		for health: Array in [[100, 50], [50, 50], [100, 50], [100, 100], [50, 100]]:
+			var before := _button_places()
+			_damage(state, health[0], health[1])
+			await _frames(14)
+			var after := _button_places()
+			for button: Button in before:
+				_check(after.get(button) == before[button], "%s stays put at %s: %s, %s" % [button.name, when, before[button], after.get(button)])
+		if hud.orders._beside:
+			var seen := _control("OrderScroll").get_global_rect().grow(1.0)
+			for button: Button in _button_places():
+				_check(not hud.orders._actions.is_ancestor_of(button) or seen.encloses(button.get_global_rect()), "%s is whole at %s" % [button.name, when])
+		orders.toggle_crew(2)
+		_damage(state, 100, 100)
+		orders.toggle_crew(3)
+		await _frames(14)
+		_check(_control("RepairPad").visible != hud.orders._beside, "another choice clears away what nothing needs at %s" % when)
+	TextSize.apply(tree, 1.0)
+	orders.clear()
+
+
+func _damage(state: Dictionary, pad: int, shield: int) -> void:
+	state.pad.health = pad
+	state.shields[0].health = shield
+	_sim.advanced.emit(_sim._sim.steps)
+
+
+func _button_places() -> Dictionary[Button, Vector2]:
+	var places: Dictionary[Button, Vector2] = {}
+	for holder: Node in [hud.orders._actions, hud.orders.crews, hud.pace]:
+		for button: Button in holder.get_children():
+			if button.is_visible_in_tree():
+				places[button] = button.global_position
+	return places
+
+
 func test_fits_every_phone() -> void:
 	_run_with(MenuSim.new())
 	# On a low screen, large text leaves out a repair that nothing needs.

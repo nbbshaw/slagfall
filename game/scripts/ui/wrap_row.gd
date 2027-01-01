@@ -18,6 +18,8 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_SORT_CHILDREN and get_line_count() == 1:
 		for child in get_children():
 			if child is Control and child.visible and child.size_flags_vertical != Control.SIZE_SHRINK_BEGIN:
+				# A row that fills from below puts them at its bottom.
+				child.position.y = 0.0
 				child.size.y = size.y
 
 
