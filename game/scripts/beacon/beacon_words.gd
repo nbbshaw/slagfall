@@ -37,16 +37,19 @@ static func why_nothing(beacon: Dictionary, snapshot: Dictionary) -> String:
 	if nearest.is_empty():
 		return _tr("beacon.takes_nothing")
 	if least > beacon.reach:
-		return _tr("beacon.too_far").format({"metres": ceili((least - beacon.reach) / Ground.UNITS_PER_METRE)})
+		var metres := ceili((least - beacon.reach) / Ground.UNITS_PER_METRE)
+		return TranslationServer.translate_plural("beacon.too_far", "beacon.too_far.many", metres).format({"metres": metres})
 	return _tr("beacon.unknown_size" if FallForecast.is_unknown(nearest) else "beacon.too_large").format(
 			{"size": nearest.likely_size, "hold": snapshot.beacon.hold})
 
 
-## Asks to move a beacon that stands where it will call nothing.
+## Asks to move a beacon that stands where it will call nothing. It takes the place of the words
+## that say why the game stands still, so it says that too.
 static func reminder(beacon: Dictionary, snapshot: Dictionary) -> String:
 	var is_near: bool = snapshot.zones.any(func(zone: Dictionary) -> bool: return (
 			Vector2(zone.x - beacon.x, zone.y - beacon.y).length() <= beacon.reach))
-	return _tr("beacon.move_it.large" if is_near else "beacon.move_it")
+	var key := "beacon.move_it.large" if is_near else "beacon.move_it"
+	return _tr(key + ".paused" if AccessOptions.pause_at_warning else key)
 
 
 ## Whether a nest of the hive is near, but not near enough to pull slag in together with the beacon.
