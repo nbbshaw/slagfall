@@ -55,6 +55,7 @@ func _ready() -> void:
 		part.minimum_size_changed.connect(_share_height)
 		part.visibility_changed.connect(_share_height)
 	hint.changed.connect(_share_height)
+	status.minimum_size_changed.connect(_share_height)
 	get_viewport().size_changed.connect(_share_height)
 	for part: Control in [status, _rows]:
 		part.resized.connect(_place_notice)
@@ -65,6 +66,8 @@ func _ready() -> void:
 		change.connect(func() -> void: _top.reveal(report))
 	report.item_rect_changed.connect(_share_height)
 	question.changed.connect(func() -> void: _top.reveal(question))
+	orders.pace = pace
+	orders.fit_text()
 	_top.headings.assign([status.phase])
 	_top.short_heading = status.short_phase
 	_share_height()
@@ -107,7 +110,7 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 ## which takes whole rows.
 func covers() -> Array[Rect2]:
 	var parts: Array[Control] = [notice, hint, story_reply, targets]
-	for row: Node in [_top_row, orders, orders.get_node(^"Crews"), orders.get_node(^"Actions"), orders.menu, pace, setup]:
+	for row: Node in [_top_row, orders, orders.crews, orders.get_node(^"Actions"), orders.menu, pace, setup]:
 		parts.append_array(row.get_children().filter(func(part: Node) -> bool: return part is Control))
 	var found: Array[Rect2] = []
 	for part in parts:
@@ -153,6 +156,12 @@ func _share_height() -> void:
 	# the orders, and not under the clock.
 	notice.lower(maxf(LEAST_TOP - left, 0.0))
 	left -= _place_hint(left - maxf(LEAST_TOP, notice.size.y if notice.visible and notice.top_level else 0.0))
+	# The outpost is in the middle of a low screen, so large words stop above it. A panel that came
+	# beside the clock has something new to say, and may take more.
+	status.put_stores_first(orders.is_flat())
+	if orders.is_flat() and not status.for_testers and _top_row.get_children().all(
+			func(panel: Control) -> bool: return panel == status or not panel.visible):
+		left = minf(left, status.least_height())
 	_top.limit = maxf(left, LEAST_TOP)
 	# Under the other panels if it fits there. Otherwise the row scrolls to it, and it gets
 	# all that shows then.
