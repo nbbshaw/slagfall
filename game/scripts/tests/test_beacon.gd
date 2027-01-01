@@ -308,6 +308,12 @@ func test_why_it_calls_nothing() -> void:
 	_sim.event_received.emit({"type": "phase_started", "step": 1, "phase": "warning", "fall": 2, "ends_at_step": 9})
 	await _frames()
 	_check(_text("Notice") == "Move the beacon: the slag near it is too large.", "or that it is too large: " + _text("Notice"))
+	AccessOptions.pause_at_warning = true
+	_check(BeaconWords.reminder(sim.state.beacon.standing, sim.state).begins_with("Paused. Move the beacon"),
+			"it says why the game stands still, if it does")
+	AccessOptions.pause_at_warning = false
+	var close := {"x": EMPTY.x + 900 - 1500 - 60, "y": EMPTY.y, "reach": 1500}
+	_check(BeaconWords.why_nothing(close, sim.state) == "The nearest slag is 1 metre too far away.", "one metre is one metre")
 	await _press_key(KEY_V)
 	orders.pick({"kind": "place", "id": 0, "x": EMPTY.x, "y": EMPTY.y})
 	await _frames()
