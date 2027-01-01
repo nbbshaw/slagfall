@@ -215,10 +215,11 @@ func show_event(event: Dictionary) -> void:
 		"enemy_hit_building":
 			show_hit("enemy %d" % event.enemy, _shapes.place_of(event.enemy), Ground.to_world(event.x, event.y), true)
 		"gun_fired":
-			show_hit("gun %d" % event.building, Ground.to_world(event.x, event.y), _shapes.place_of(event.enemy), false)
+			show_hit("gun %d" % event.building, Ground.to_world(event.x, event.y), _shapes.place_of(event.enemy), false,
+					event.get("loaded", false))
 		"nest_shot":
 			show_hit("gun %d" % event.building, Ground.to_world(event.x, event.y),
-					Ground.to_world(event.nest_x, event.nest_y) + Vector3.UP * HiveFeature.SHOT_AT, false)
+					Ground.to_world(event.nest_x, event.nest_y) + Vector3.UP * HiveFeature.SHOT_AT, false, _is_loaded(event.building))
 		"enemy_hit_crew":
 			show_hit("enemy %d" % event.enemy, _shapes.place_of(event.enemy), Ground.to_world(event.x, event.y), true)
 			if event.health == 0:
@@ -244,9 +245,9 @@ func report(whole_run: bool) -> String:
 
 ## What an enemy or a crew does to another. A finished effect would start here. `from` or `to`
 ## is null when it is not drawn.
-func show_hit(who: String, from: Variant, to: Variant, by_enemy: bool) -> void:
+func show_hit(who: String, from: Variant, to: Variant, by_enemy: bool, strong := false) -> void:
 	if from != null and to != null:
-		_shapes.show_hit(who, from, to, by_enemy)
+		_shapes.show_hit(who, from, to, by_enemy, strong)
 
 
 ## What is left of an enemy for a moment. A finished effect would start here.
@@ -259,6 +260,10 @@ func show_wreck(event: Dictionary) -> void:
 func _edge_of_pad(id: int) -> Variant:
 	var from: Variant = _shapes.place_of(id)
 	return null if from == null else from.move_toward(Ground.to_world(_snapshot.pad.x, _snapshot.pad.y), 5.0)
+
+
+func _is_loaded(gun: int) -> bool:
+	return GunWords.is_loaded(_find(_snapshot.get("buildings", {}).get("placed", []), gun))
 
 
 func _find(things_there: Array, id: int) -> Dictionary:

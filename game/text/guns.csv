@@ -16,6 +16,7 @@ guns.state.carried,,{crew} is taking it to this place.,Follows the sentence with
 guns.state.ready,,Ready to shoot.,Follows the sentence with the gun's name and health.
 guns.state.shooting,,It is shooting.,Follows the sentence with the gun's name and health.
 guns.state.at_nest,,"It is shooting at a nest, but does little harm.",Follows the sentence with the gun's name and health. Guns hurt nests of the hive only a little.
+guns.state.loaded,,Powder loaded: {times}× damage.,"Follows what the gun does now, until the wave is over. {times} is a number such as 2 or 1.5. Keep it short: a phone held sideways has room for two lines."
 guns.map.not_set_up,,Not set up,On the map above a gun. Keep it short.
 screen.refused.already_set_up,,That is already set up.,Why an order was refused.
 screen.refused.cannot_move,,That cannot be moved.,Why an order was refused.
