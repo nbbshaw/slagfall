@@ -18,27 +18,41 @@ func test_crew_orders() -> void:
 	_check(not view._crews[1]._goal.visible, "only the chosen crew is sent")
 	_check(not (screen.get_node("Ground") as Ground)._marker.visible, "an order takes away the tile marker")
 
+	orders.toggle_crew(2)
 	await _tap(_on_screen(6000, 6000))
 	_check(sim.command.type == "gather" and sim.command.pile == 4, "a tap on metal gathers it")
+	orders.toggle_crew(2)
 	await _tap(_on_screen(8192, 6000))
 	_check(sim.command.type == "repair_shield" and sim.command.shield == 1, "a tap on a shield repairs it")
+	orders.toggle_crew(2)
 	await _tap(_on_screen(8192, 8192))
 	_check(sim.command.type == "shelter_crew" and sim.command.crew == 2, "a tap on the pad shelters")
+	orders.toggle_crew(2)
 	await _tap(_on_screen(8192 + 580, 8192))
 	_check(sim.command.type == "shelter_crew", "a tap near the edge of the pad shelters too")
 	sim.state.crews[0].merge({"x": 6000, "y": 6000, "target_x": 6000, "target_y": 6000}, true)
+	orders.toggle_crew(2)
 	await _tap(_on_screen(6000, 6000))
 	_check(sim.command.type == "gather" and sim.command.crew == 2, "a second crew can gather where one works")
+	orders.toggle_crew(2)
+	for frame in 2:
+		await tree.process_frame
 	_check((_control("RepairPad") as Button).disabled, "a whole pad cannot be repaired")
 	sim.state.pad.health = 60
 	_sim.advanced.emit(sim.steps)
 	await _tap(_centre("RepairPad"))
 	_check(sim.command.type == "repair_pad" and sim.command.crew == 2, "a button repairs the pad")
+	orders.toggle_crew(2)
+	for frame in 2:
+		await tree.process_frame
 	await _tap(_centre("Shelter"))
 	_check(sim.command.type == "shelter_crew", "a button shelters")
-
+	orders.toggle_crew(2)
+	for frame in 2:
+		await tree.process_frame
 	await _tap(_centre("RepairShield"))
 	_check(sim.command.type == "repair_shield", "a button repairs the closest damaged shield")
+	orders.toggle_crew(2)
 	sim.state.shields[0].y = 8192
 	await _tap(_on_screen(8192, 8192))
 	_check(sim.command.type == "shelter_crew", "a tap on the pad shelters, even with a shield on it")
@@ -47,11 +61,36 @@ func test_crew_orders() -> void:
 	_check(orders.chosen_crew() == 3, "touching another crew chooses it instead")
 	await _tap(_on_screen(10000, 9500) + Vector2(24, 0))
 	_check(sim.command.type == "move_crew" and sim.command.crew == 3, "a chosen crew can be sent a short way")
+	_check(not _pressed("Crew3") and orders.chosen_crew() == 0, "an order lets go of its crew")
+	sim.command = {}
+	await _tap(_on_screen(12000, 12000))
+	_check(sim.command.is_empty(), "so the next tap sends nobody away")
 	await _tap(_centre("Crew3"))
-	_check(_pressed("Crew3"), "after an order, a crew's button keeps it chosen for the next one")
+	_check(_pressed("Crew3"), "its button chooses it again")
 	await _tap(_centre("Crew3"))
 	_check(not _pressed("Crew3"), "a chosen crew's button lets it go")
 	_check("no longer chosen" in _text("Notice"), "and says so")
+
+
+func test_one_press_lets_go() -> void:
+	var sim := _new_paused_run()
+	sim.state.piles[0].merge({"x": 9500, "y": 11500}, true)
+	_sim.advanced.emit(sim.steps)
+	await tree.process_frame
+	var crew: Dictionary = sim.state.crews[2]
+	var at := _on_screen(crew.x, crew.y)
+	await _tap(at)
+	_check(orders.chosen_crew() == 3, "a touch chooses a crew")
+	await _tap(at)
+	_check(orders.chosen_crew() == 0 and sim.command.is_empty(), "a second touch lets it go, and sends it nowhere")
+	for refused: bool in [false, true]:
+		await _tap(at)
+		sim.refusal = "no_way_there" if refused else ""
+		await _tap(_on_screen(12000, 12000))
+		_check(orders.chosen_crew() == (3 if refused else 0), "only a refused order keeps the crew")
+	_check("no longer chosen" not in _text("Notice"), "and the reason for it stays in sight")
+	await _tap(at)
+	_check(orders.chosen_crew() == 0, "one touch lets go after a refused order too")
 
 
 func test_it_says_what_work_a_crew_leaves() -> void:
@@ -110,8 +149,7 @@ func test_badges_of_crews() -> void:
 	await _tap(middle)
 	_check(orders.chosen_crew() == 3 and sim.command.is_empty(), "a tap on another crew's badge chooses it, and orders nothing")
 	await _tap(middle)
-	_check(sim.command.get("type", "") == "gather" and sim.command.crew == 3, "the chosen crew's own badge is not in the way")
-	orders.clear()
+	_check(orders.chosen_crew() == 0 and sim.command.is_empty(), "a tap on the chosen crew's own badge lets it go")
 	await _tap(middle)
 	_check(orders.chosen_crew() == 3, "a badge also chooses with nothing chosen")
 	await _tap(_centre("Crew2"))
@@ -145,12 +183,14 @@ func test_domes() -> void:
 	_check(sim.command.type == "repair_shield" and sim.command.shield == 1, "a crew repairs a damaged shield, not %s" % sim.command)
 	sim.state.phase = "warning"
 	_sim.advanced.emit(sim.steps)
+	orders.toggle_crew(2)
 	await _tap(_on_screen(8192 + 900, 6000))
 	_check(sim.command.type == "move_crew", "but under a warning, it goes where it is safe")
 	sim.state.phase = "calm"
 	sim.state.shields[0].health = 100
 	_sim.advanced.emit(sim.steps)
 	sim.command = {}
+	orders.toggle_crew(2)
 	await _tap(_on_screen(8192 + 900, 6000))
 	_check(sim.command.type == "move_crew", "a crew can still be sent under a whole shield")
 
@@ -163,15 +203,19 @@ func test_near_misses() -> void:
 	await _tap(_centre("Crew2"))
 	await _tap(_on_screen(6000, 6000) + Vector2(24, 0))
 	_check(sim.command.type == "gather", "a tap just beside metal gathers it")
+	orders.toggle_crew(2)
 	await _tap(_on_screen(6000, 6000) + Vector2(80, 0))
 	_check(sim.command.type == "move_crew", "a tap well away from metal is a trip")
 	_camera.look_at_ground(Ground.to_world(6000, 6000))
 	_camera.zoom_at(_on_screen(6000, 6000), 0.01)
 	await tree.process_frame
+	orders.toggle_crew(2)
 	await _tap(_on_screen(6000 + 180, 6000))
 	_check(sim.command.type == "gather", "a tap on the edge of metal gathers it, from close by")
+	orders.toggle_crew(2)
 	await _tap(_on_screen(6000 + 180, 6000) + Vector2(20, 0))
 	_check(sim.command.type == "gather", "and so does one just outside the edge")
+	orders.toggle_crew(2)
 	await _tap(_on_screen(6000 + 640, 6000))
 	_check(sim.command.type == "move_crew", "a short trip still works, from close by")
 	_camera.go_to(Vector3.ZERO)
@@ -228,8 +272,8 @@ func test_shield_orders() -> void:
 	_check(sim.command.get("type") == "move_shield", "a shield can be moved 10 metres")
 	sim.command = {}
 	sim.state.piles.append(sim.state.piles[0].merged({"id": 5, "x": 8192, "y": 8192}, true))
-	orders.toggle_crew(1)
 	for danger: Array in [["calm", "gather"], ["warning", "shelter_crew"], ["fall", "shelter_crew"]]:
+		orders.toggle_crew(1)
 		sim.state.phase = danger[0]
 		_sim.advanced.emit(sim.steps)
 		await _tap(_on_screen(8192, 8192))
@@ -286,9 +330,12 @@ func test_treatment() -> void:
 	await tree.process_frame
 	await _tap(_centre("Treat"))
 	_check(sim.command.type == "treat_crew" and sim.command.crew == 1, "the button orders treatment, not %s" % sim.command)
+	_check(orders.chosen_crew() == 0, "treatment lets go of the crew too")
+	orders.toggle_crew(1)
 	sim.refusal = "crew_down"
 	await _tap(_on_screen(12000, 12000))
 	_check("Press Treat" in _text("Notice"), "an order to a crew that is down says how to bring it back")
+	_check(orders.chosen_crew() == 1, "a refused order keeps its crew, so the player can correct it")
 	sim.refusal = "not_enough_rare_metal"
 	await _tap(_centre("Treat"))
 	_check("Not enough rare metal" in _text("Notice"), "a refused treatment says why")

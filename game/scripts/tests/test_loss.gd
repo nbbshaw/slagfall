@@ -93,6 +93,7 @@ func test_place_and_build() -> void:
 	(_control("BuildMemorial") as Button).pressed.emit()
 	_check(_was_sent(sim, {"type": "build_memorial", "crew": 1, "memorial": 1}), "by the button: %s" % sim.command)
 	sim.command = {}
+	orders.toggle_crew(1)
 	_tap_ground(sim.state.memorials[0].place.x, sim.state.memorials[0].place.y)
 	_check(_was_sent(sim, {"type": "build_memorial", "crew": 1, "memorial": 1}), "or a tap: %s" % sim.command)
 	sim.lose(sim.state.memorials[0].place, 100)

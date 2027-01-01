@@ -93,6 +93,8 @@ The credits read `game/CREDITS.csv` and ask Godot for its own parts, so a new as
 
 While hiring is on, a player can choose several crews, with "More crews" or by holding Shift. `Orders.chosen_crew()` stays the one that was chosen first, and `chosen_crews()` gives all. A feature still sends one order for `chosen_crew()`. The region screen repeats it for the others if its type is in `Orders.FOR_SEVERAL`. Add a new order there only if it makes sense for every crew at once, and never one that is paid for each time.
 
+An order lets go of its crew, so that the next tap does not send it off again by mistake. A refused order keeps it, so the player can correct it. So a feature that needs the crew after `order_given` must remember it from before, and `show_choice` comes with crew 0 in between. What concerns the whole run, like "Call last stand", stays in view while a crew is chosen.
+
 ## Add something to choose on the map
 
 1. Add its kind to `Orders.pick`, which does what choosing it means. A tap works out what was touched and then calls `pick`, so there is one path for every order.

@@ -20,6 +20,8 @@ const LEAVE := "res://scenes/menu/leave_screen.tscn"
 @onready var _places: PlaceSound = $PlaceSound
 @onready var _story: StoryReader = $StoryReader
 
+## Whether the simulation refused the last order. It answers at once.
+var _was_refused := false
 var _report := FallReport.new()
 ## What Restart asked, while it waits for the second press.
 var _question := ""
@@ -359,6 +361,7 @@ func _on_event(event: Dictionary) -> void:
 	_report.add(event, _crew_names)
 	match event.type:
 		"order_refused":
+			_was_refused = true
 			_hud.notice.show_notice(_refusal(event.reason))
 		"crew_awaits_treatment":
 			_awaiting[_crew_name(event.crew)] = event.rare_metal_cost
@@ -472,12 +475,16 @@ func _on_command_given(command: Dictionary) -> void:
 	# A copy of each crew, because the snapshot may be the simulation's own.
 	var crews: Array = _sim.snapshot().crews.duplicate(true) if command.has("crew") else []
 	var was_covered: bool = command.type == "move_shield" and ShieldReach.covers_pad(_sim.snapshot())
+	var refused: Array[int] = []
 	for one in _orders.for_each_crew(command):
+		_was_refused = false
 		_sim.send(one)
+		if _was_refused and one.has("crew"):
+			refused.append(one.crew)
 	if was_covered and not ShieldReach.covers_pad(_sim.snapshot()):
 		_hud.notice.show_notice(tr("screen.shield.leaves_outpost"))
 	if command.has("crew"):
-		_orders.end_adding()
+		_orders.end_order(command, refused)
 		var left := LeftWork.words(crews, _sim.snapshot().crews)
 		if not left.is_empty():
 			told.append(left)

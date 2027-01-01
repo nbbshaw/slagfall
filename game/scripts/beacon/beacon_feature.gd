@@ -10,6 +10,8 @@ const ID := 1
 const SAME_PLACE := 24.0
 ## And no further apart than this on the map, so that a step in its list is another place.
 const SAME_GROUND := 2 * Ground.UNITS_PER_TILE
+## How clearly the rings round nests show. They are for finding a place, not a warning.
+const NEST_RING_ALPHA := 0.45
 
 var _panel: BeaconPanel = PANEL.instantiate()
 var _button := new_button("Beacon", "")
@@ -17,6 +19,8 @@ var _button := new_button("Beacon", "")
 var _snapshot := {}
 var _shape: BeaconShape
 var _preview: BeaconShape
+## Round every nest, while a place is chosen: inside, the beacon calls slag from further away.
+var _nest_rings: Dictionary[Vector2i, MeshInstance3D] = {}
 ## Where each landing zone was in the forecast. A zone that was called is no longer there.
 var _forecast: Dictionary[int, Vector2i] = {}
 ## What the report says about the last fall.
@@ -78,6 +82,7 @@ func clear() -> void:
 	_called = 0
 	stop_placing()
 	_remove_shape()
+	_show_nest_rings()
 	_button.hide()
 	_panel.hide()
 
@@ -271,8 +276,28 @@ func _remove_shape() -> void:
 		_shape = null
 
 
+func _show_nest_rings() -> void:
+	var wanted: Array[Vector2i] = []
+	if not _snapshot.is_empty() and is_placing() and _snapshot.has("hive"):
+		for nest: Dictionary in _snapshot.hive.nests:
+			if nest.health > 0:
+				wanted.append(Vector2i(nest.x, nest.y))
+	for at: Vector2i in _nest_rings.keys():
+		if at not in wanted:
+			_nest_rings[at].queue_free()
+			_nest_rings.erase(at)
+	for at in wanted:
+		if at not in _nest_rings:
+			var far: float = _snapshot.hive.beacon_within / Ground.UNITS_PER_METRE
+			var ring := LandMarking.ring(far - 0.5, far, Color(Palette.LAMP, NEST_RING_ALPHA))
+			ring.position = Ground.to_world(at.x, at.y) + Vector3.UP * BeaconShape.BASE
+			add_child(ring)
+			_nest_rings[at] = ring
+
+
 func _show_panel() -> void:
 	_button.set_pressed_no_signal(is_placing())
+	_show_nest_rings()
 	if _snapshot.is_empty() or not is_placing():
 		_panel.hide()
 	else:

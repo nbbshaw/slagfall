@@ -29,15 +29,21 @@ func test_orders_by_keyboard() -> void:
 	await _press_key(KEY_ENTER)
 	_check(sim.command.type == "gather" and sim.command.crew == 2 and sim.command.pile == 4, "Enter on metal gathers it")
 	_check("Crew 2, Ember" in _text("ListMessage"), "an order that worked gets an answer")
+	_check(orders.chosen_crew() == 0 and not _row("crew 2").button_pressed, "and lets go of the crew")
+	sim.command = {}
+	await _press_key(KEY_ENTER)
+	_check(sim.command.is_empty(), "so the next press sends nobody")
+	_row("crew 2").grab_focus()
+	await _press_key(KEY_ENTER)
+	_row("pile 4").grab_focus()
 	_check(not _row("pile 4").button_pressed, "only what is chosen looks chosen")
 	_check(_sim.paused, "all of it works while paused")
 	sim.refusal = "crew_down"
 	await _press_key(KEY_ENTER)
 	_check("That crew is down" in _text("ListMessage"), "a refused order says why")
+	_check(orders.chosen_crew() == 2 and _row("crew 2").button_pressed, "and keeps the crew for another try")
 	sim.refusal = ""
 	_row("crew 2").grab_focus()
-	await _press_key(KEY_ENTER)
-	_check(orders.chosen_crew() == 2 and _row("crew 2").button_pressed, "after an order, the first press keeps the crew")
 	await _press_key(KEY_ENTER)
 	_check(orders.chosen_crew() == 0 and "no longer chosen" in _text("ListMessage"), "letting a crew go says so")
 	await _press_key(KEY_ENTER)

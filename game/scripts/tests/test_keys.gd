@@ -96,11 +96,14 @@ func test_orders_by_key() -> void:
 	_check(orders.chosen_crew() == 2 and hud.orders.visible, "a number chooses its crew and shows the orders")
 	var expected := {KEY_Q: "shelter_crew", KEY_T: "treat_crew", KEY_E: "repair_pad", KEY_R: "repair_shield"}
 	for key: Key in expected:
+		orders.clear()
+		await _press_key(KEY_2)
 		await _press_key(key)
 		_check(sim.command.type == expected[key] and sim.command.crew == 2,
 				"%s orders %s while paused" % [OS.get_keycode_string(key), expected[key]])
+	_check(orders.chosen_crew() == 0, "an order lets go of the crew")
 	await _press_key(KEY_2)
-	_check(orders.chosen_crew() == 2, "after an order, its number keeps the crew for the next one")
+	_check(orders.chosen_crew() == 2, "after an order, its number chooses the crew again")
 	await _press_key(KEY_2)
 	_check(orders.chosen_crew() == 0, "the same number lets the crew go")
 	await _press_key(KEY_B)
@@ -133,6 +136,7 @@ func test_places_by_key() -> void:
 	var aim := _camera.ground_at(cross.spot) * Ground.UNITS_PER_METRE
 	_check(sim.command.type == "move_crew" and absf(sim.command.x - aim.x) < 30 and absf(sim.command.y - aim.z) < 30,
 			"the next press sends the crew to the cross")
+	await _press_key(KEY_1)
 	_camera.look_at_ground(Ground.to_world(6000, 6000))
 	await _press_key(KEY_ENTER)
 	_check(sim.command.type == "gather", "metal under the cross is gathered")
