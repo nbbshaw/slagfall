@@ -100,6 +100,7 @@ func _ready() -> void:
 	_region.feature_crowds = _features.crowds
 	_region.named_zones = _features.named_zones
 	_region.ways_in = _features.ways_in
+	_region.is_paused = func() -> bool: return _sim.paused
 	_play_log.watch(_sim, _camera)
 	_story.opening = _hud.status.story_opening
 	_story.above_report = _hud.report.story_above
@@ -144,7 +145,10 @@ func add_feature(feature: RegionFeature) -> void:
 	feature.notice_wanted.connect(_hud.notice.show_notice)
 	_features.add_child(feature)
 	for button in feature.buttons():
-		_hud.orders.add_button(button)
+		if feature is StagesFeature:
+			_hud.add_run_order(button)
+		else:
+			_hud.orders.add_button(button)
 	var top := feature.top_panel()
 	if top != null:
 		_hud.add_top_panel(top)

@@ -183,7 +183,7 @@ func _count_reading(delta: float) -> void:
 ## Both may glow at once: choosing between them is the lesson.
 func _light_buttons() -> void:
 	var buy := not _snapshot.is_empty() and not Lessons.knows(Lessons.NEW_SHIELD) and HintRules.can_buy_shield(_snapshot)
-	_light(Lessons.NEW_SHIELD, _hud.orders.get_node("%BuildShield") if buy else null)
+	_light(Lessons.NEW_SHIELD, _offer("BuildShield") if buy else null)
 
 	var crew := 0
 	if not _snapshot.is_empty() and not Lessons.knows(Lessons.TREAT):
@@ -192,8 +192,8 @@ func _light_buttons() -> void:
 	if crew != 0:
 		# Treat is out of sight until a crew that needs it is chosen.
 		treat = _hud.orders.get_node("%Treat")
-		if not treat.visible:
-			treat = _hud.orders.crews.get_node("Crew%d" % crew)
+		if treat.disabled or not treat.is_visible_in_tree():
+			treat = _hud.orders.unfold if _orders.chosen_crew() == crew else _hud.orders.crews.get_node("Crew%d" % crew)
 	_light(Lessons.TREAT, treat)
 	var repair: bool = _hint.get("words", "") == HintRules.REPAIR_WORDS
 	_light(Lessons.REPAIR, _hud.orders.get_node("%RepairShield") if repair else null)
@@ -214,7 +214,7 @@ func _light_buttons() -> void:
 
 ## The button for something to put on the map, or the Build button while it is behind that one.
 func _offer(button_name: String) -> Button:
-	var button: Button = _hud.orders.find_child(button_name, true, false)
+	var button: Button = _hud.orders.menu.find_child(button_name, true, false)
 	if button != null and button.get_parent() == _hud.orders.menu and not _hud.orders.menu.visible:
 		return _hud.orders.menu.opener
 	return button

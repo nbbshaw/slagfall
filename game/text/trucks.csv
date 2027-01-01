@@ -6,8 +6,10 @@ trucks.about,,"{road}× as fast on roads, {open}× elsewhere.",{road} and {open}
 trucks.carries_more,,Carries more metal.,After the sentence about how fast a truck is.
 trucks.one_each,,Helps most when every crew has one. Trucks: {trucks}. Crews: {crews}.,{trucks} is how many the player has now.
 trucks.take,,Take\ntruck,Button in two lines. Sends the chosen crew to the closest truck that nobody drives.
+trucks.none_free,,There is no truck that this crew can take.,Why a button is greyed out.
 trucks.leave,,Leave\ntruck,Button in two lines. The chosen crew gets out.
 trucks.repair_truck,,Repair\ntruck,Button in two lines. The chosen crew repairs its own or the closest truck.
+trucks.nothing_to_repair,,There is no truck for this crew to repair.,Why a button is greyed out.
 trucks.drive,,Drive,Button. Asks for a crew to drive the chosen truck.
 trucks.choose_driver,,Now choose the crew that will drive it.,
 trucks.choose_crew,,Now choose the crew that will repair it.,

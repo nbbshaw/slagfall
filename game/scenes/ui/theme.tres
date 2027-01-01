@@ -167,9 +167,18 @@ content_margin_top = 6.0
 content_margin_right = 6.0
 content_margin_bottom = 6.0
 
+[sub_resource type="StyleBoxFlat" id="beam"]
+bg_color = Color(0.157, 0.169, 0.176, 1)
+border_width_top = 2
+border_color = Color(0.561, 0.573, 0.553, 1)
+
 [resource]
 default_font = SubResource("semibold")
 default_font_size = 16
+BarButton/base_type = &"ChoiceButton"
+BarButton/font_sizes/font_size = 16
+Beam/base_type = &"Panel"
+Beam/styles/panel = SubResource("beam")
 Button/colors/font_color = Color(0.937, 0.91, 0.831, 1)
 Button/colors/font_disabled_color = Color(0.651, 0.655, 0.635, 1)
 Button/colors/icon_disabled_color = Color(0.651, 0.655, 0.635, 1)
@@ -190,7 +199,8 @@ ChoiceButton/colors/font_pressed_color = Color(1, 1, 1, 1)
 ChoiceButton/styles/hover_pressed = SubResource("chosen")
 ChoiceButton/styles/pressed = SubResource("chosen")
 CrewButton/base_type = &"ChoiceButton"
-CrewButton/font_sizes/font_size = 13
+CrewLabel/base_type = &"Label"
+CrewLabel/font_sizes/font_size = 16
 GameTitleLabel/base_type = &"Label"
 GameTitleLabel/fonts/font = SubResource("bold")
 GameTitleLabel/font_sizes/font_size = 36

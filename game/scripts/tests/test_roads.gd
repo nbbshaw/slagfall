@@ -46,7 +46,7 @@ func test_hidden_while_the_feature_is_off() -> void:
 
 func test_dragging_by_touch() -> void:
 	var sim := _new_road_run()
-	await _tap(_centre("Road"))
+	await _tap_in_build("Road")
 	await _frames()
 	_check(_said() == tr("roads.choose_start" if DisplayServer.is_touchscreen_available() else "roads.choose_start_mouse") and _disabled("LayRoad"), "it says what to do: " + _said())
 	var looking := _camera.looking_at()
@@ -75,7 +75,7 @@ func test_dragging_by_touch() -> void:
 
 func test_two_fingers_move_the_map() -> void:
 	_new_road_run()
-	await _tap(_centre("Road"))
+	await _tap_in_build("Road")
 	var looking := _camera.looking_at()
 	await _touch(0, _at(START), true)
 	await _touch(1, _at(END), true)
@@ -89,7 +89,7 @@ func test_two_fingers_move_the_map() -> void:
 
 func test_two_taps_do_the_same() -> void:
 	var sim := _new_road_run()
-	await _tap(_centre("Road"))
+	await _tap_in_build("Road")
 	await _tap(_at(START))
 	await _frames()
 	_check(_feature()._from != null and _said() == tr("roads.choose_end"), "one tap starts: " + _said())
@@ -123,7 +123,7 @@ func test_what_is_not_possible() -> void:
 	var sim := _new_road_run()
 	sim.state.metal = 4
 	_show(sim)
-	await _tap(_centre("Road"))
+	await _tap_in_build("Road")
 	await _drag([_at(START), _at(END)])
 	await _frames()
 	_check(_said() == tr("screen.refused.not_enough_metal") and _disabled("LayRoad"), "it says why not: " + _said())
@@ -148,7 +148,7 @@ func test_what_is_not_possible() -> void:
 
 func test_the_run_ends_during_a_drag() -> void:
 	var sim := _new_road_run()
-	await _tap(_centre("Road"))
+	await _tap_in_build("Road")
 	await _touch(0, _at(START), true)
 	await _move_finger(_at(START), _at(GROUND))
 	_check(_feature()._dragging == RoadsFeature.Drag.END, "the drag began")
@@ -261,16 +261,16 @@ func _check_fit(parts: Array[String], when: String, whole: bool) -> void:
 	var safe := (hud.get_node("SafeArea/Rows") as Control).get_global_rect().grow(1)
 	_check(panel.is_visible_in_tree(), "there is a panel: " + when)
 	if whole:
-		var over := _control("OrderBar").get_combined_minimum_size().y - scroll.size.y
+		var over := _too_high()
 		_check(over <= 0, "nothing scrolls: %s, %s" % [when, over])
 	for part: Control in [panel.get_node("WordsPanel")] + parts.map(_control):
-		scroll.ensure_control_visible(part)
+		_scroll_to(part)
 		await tree.process_frame
 		var rect := part.get_global_rect()
 		_check(rect.size.x >= 48 and rect.size.y >= 48 or part is not Button, "%s is finger sized: %s" % [part.name, when])
 		_check(rect.position.x >= safe.position.x and rect.end.x <= safe.end.x, "%s is not cut off: %s" % [part.name, when])
 		if rect.size.y <= scroll.size.y:
-			_check(safe.encloses(rect) and scroll.get_global_rect().grow(1).encloses(rect), "%s can be reached: %s" % [part.name, when])
+			_check(safe.encloses(rect) and _row_of(part).get_global_rect().grow(1).encloses(rect), "%s can be reached: %s" % [part.name, when])
 
 
 func _new_road_run() -> RoadSim:

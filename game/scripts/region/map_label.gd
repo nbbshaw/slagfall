@@ -24,6 +24,9 @@ var home := Vector2.ZERO:
 ## Whether it goes out of sight where there is no room, because others matter more.
 var gives_way := false
 
+## The same for one that looks as far for a place as others do, and only then goes.
+var may_go := false
+
 ## Whether nothing can be read through it, so it goes further to find a free place.
 var hides_others := false
 
@@ -37,7 +40,7 @@ var _size := Vector2.ZERO
 
 ## Moves labels that would cover each other, or lie under one of the `covered` parts of the
 ## screen, to the closest free place. Earlier ones go first and keep their places if they can.
-## Where a crowd leaves no room, a label stays at home or, if it gives way, is not drawn.
+## Where a crowd leaves no room, a label stays at home or, if others matter more, is not drawn.
 ## Words of something in view stay inside `room`, or inside the whole screen without one.
 ## Safe to call every frame: it only looks for places again when something has changed.
 static func spread(labels: Array, camera: Camera3D, covered: Array[Rect2] = [], room := Rect2()) -> void:
@@ -53,7 +56,7 @@ static func _state(labels: Array, camera: Camera3D, covered: Array[Rect2], room:
 	for label: MapLabel in labels:
 		if label.is_visible_in_tree():
 			state.append_array([label.get_instance_id(), label.text, label.global_position, label.home, label.pixel_size,
-					label.gives_way, label.offset, label.layers])
+					label.gives_way, label.may_go, label.offset, label.layers])
 	return state
 
 
@@ -102,7 +105,7 @@ static func _find_places(labels: Array, camera: Camera3D, covered: Array[Rect2],
 		# Set once, because each change draws the words anew.
 		var from_place := (at + move - place) / zoom
 		label.offset = Vector2(from_place.x, -from_place.y)
-		label.layers = 1 if found or not label.gives_way else 0
+		label.layers = 1 if found or not (label.gives_way or label.may_go) else 0
 
 
 ## Every way a label may move, in lines, the shortest first. Far ones go only up or down.

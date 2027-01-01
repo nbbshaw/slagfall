@@ -224,6 +224,8 @@ func _buy() -> void:
 
 
 func _press_ride() -> void:
+	if is_refused(_ride):
+		return
 	if not _driven_by(_crew).is_empty():
 		order_given.emit({"type": "leave_truck", "crew": _crew})
 	else:
@@ -231,6 +233,8 @@ func _press_ride() -> void:
 
 
 func _press_repair() -> void:
+	if is_refused(_repair):
+		return
 	order_given.emit({"type": "repair_truck", "crew": _crew, "truck": _truck_to_repair()})
 
 
@@ -252,13 +256,12 @@ func _show_buttons() -> void:
 	var crew := _find_crew(_crew)
 	var can_work: bool = not crew.is_empty() and crew.health > 0 and _snapshot.outcome == null
 	var drives := not _driven_by(_crew).is_empty()
-	_ride.visible = can_work and (drives or _closest(_can_be_driven) != 0)
+	allow(_ride, "" if can_work and (drives or _closest(_can_be_driven) != 0) else tr("trucks.none_free"))
 	_ride.text = "trucks.leave" if drives else "trucks.take"
 	var damaged := _find(_truck_to_repair())
-	# One that is on it already needs no button, and a phone has no room for it.
 	var is_on_it: bool = can_work and crew.task == "repair_truck" and not damaged.is_empty() \
 			and crew.target_x == damaged.x and crew.target_y == damaged.y
-	_repair.visible = can_work and not damaged.is_empty() and not is_on_it
+	allow(_repair, "" if can_work and not damaged.is_empty() and not is_on_it else tr("trucks.nothing_to_repair"))
 
 
 func _show_panel() -> void:

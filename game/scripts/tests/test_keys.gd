@@ -341,6 +341,10 @@ func test_buttons_and_keys() -> void:
 
 func test_cross_on_a_small_screen() -> void:
 	var sim := _new_paused_run()
+	# Away from the cross, or it would choose one of them.
+	for crew: Dictionary in sim.state.crews:
+		crew.merge({"x": 1000, "y": 1000, "target_x": 1000, "target_y": 1000}, true)
+	_sim.advanced.emit(sim.steps)
 	tree.root.size = Vector2i(640, 360)
 	TextSize.apply(tree, 2.0)
 	orders.toggle_crew(1)

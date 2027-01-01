@@ -94,19 +94,19 @@ func test_crew_takes_leaves_and_repairs() -> void:
 	orders.toggle_crew(1)
 	sim.state.crews[0].merge({"task": "repair_truck", "target_x": 7100, "target_y": 9500}, true)
 	_show(sim)
-	_check(not _control("RepairTruck").visible, "one that is on it already needs no button")
+	_check((_control("RepairTruck") as Button).disabled, "one that is on it already needs no order")
 	sim.state.trucks = sim.state.trucks.merged({"placed": [
 			{"id": 1, "x": 7000, "y": 9500, "health": 60, "max_health": 60, "driver": 1},
 			{"id": 3, "x": 7100, "y": 9500, "health": 0, "max_health": 60, "driver": null}]}, true)
 	_show(sim)
 	_check(_text("RideTruck") == "trucks.leave", "a driver can get out")
-	_check(not _control("RepairTruck").visible, "and repairs no other truck")
+	_check((_control("RepairTruck") as Button).disabled, "and repairs no other truck")
 	await _press_key(KEY_O)
 	_check(_was_sent(sim, {"type": "leave_truck", "crew": 1}), "also with a key")
 	orders.toggle_crew(1)
 	sim.state.crews[0].health = 0
 	_show(sim)
-	_check(not _control("RideTruck").visible, "a crew that is down can do neither")
+	_check((_control("RideTruck") as Button).disabled and _control("RideTruck").get_meta(&"why") == tr("trucks.none_free"), "a crew that is down can do neither")
 
 
 func test_taps() -> void:
@@ -282,7 +282,10 @@ func _was_sent(sim: FakeSim, order: Dictionary) -> bool:
 
 
 func _wait_out() -> void:
-	await tree.create_timer(TrucksFeature.TOO_SOON / 1000.0 + 0.1).timeout
+	# The same clock as the button's, because a timer can run ahead of it after a slow frame.
+	var until := Time.get_ticks_msec() + TrucksFeature.TOO_SOON + 100
+	while Time.get_ticks_msec() < until:
+		await tree.process_frame
 
 
 func _notice() -> String:

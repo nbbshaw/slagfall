@@ -10,9 +10,11 @@ func test_icons_show_only_where_there_is_room() -> void:
 		TextSize.apply(tree, spec[1])
 		for frame in 4:
 			await tree.process_frame
-		for called: String in ["Shelter", "RepairPad", "RepairShield", "Build", "CloseBuild"]:
+		for called: String in ["Shelter", "Build", "Cancel"]:
 			var button: Button = hud.find_child(called, true, false)
 			_check((button.icon != null) == spec[2], "%s at %s with text %s" % [called, spec[0], spec[1]])
+		for called: String in ["RepairPad", "RepairShield"]:
+			_check((_control(called) as Button).icon == null, "%s has two lines, and no room above them" % called)
 	TextSize.apply(tree, 1.0)
 
 

@@ -118,7 +118,8 @@ func test_one_order_for_several() -> void:
 	sim.hire("Slate")
 	_show(sim)
 	_press("Crew1")
-	_check(_control("AddCrews").visible and not _control("AllCrews").visible, "a chosen crew can be joined by more")
+	await _show_crew_orders()
+	_check(_control("AddCrews").is_visible_in_tree() and _control("AllCrews").is_visible_in_tree(), "a chosen crew can be joined by more")
 	(_control("AddCrews") as Button).button_pressed = true
 	_press("Crew2")
 	_press("Crew4")
@@ -270,9 +271,11 @@ func test_many_crews_fit() -> void:
 				var rect := _control("Crew%d" % id).get_global_rect()
 				_check(rect.size.x >= 48 and rect.size.y >= 48, "crew %d at %s, %s: finger sized" % [id, size, factor])
 				_check(rect.position.x >= 0 and rect.end.x <= room.x, "crew %d at %s, %s: on screen" % [id, size, factor])
-			var row: Control = hud.orders.crews
 			if factor == 1.0:
-				_check(row.size.y <= room.y * 0.3, "the crews at %s leave room for the map: %s" % [size, row.size.y])
+				var height := 0.0
+				for id in range(1, 13):
+					height = maxf(height, absf(_control("Crew%d" % id).global_position.y - _control("Crew1").global_position.y) + _control("Crew1").size.y)
+				_check(height <= room.y * 0.3, "the crews at %s leave room for the map: %s" % [size, height])
 			orders.clear()
 			orders.place_with(_feature(), "")
 			for frame in 4:
@@ -331,7 +334,10 @@ func _panel_words() -> String:
 
 
 func _wait_out() -> void:
-	await tree.create_timer(HiringFeature.TOO_SOON / 1000.0 + 0.1).timeout
+	# The same clock as the button's, because a timer can run ahead of it after a slow frame.
+	var until := Time.get_ticks_msec() + HiringFeature.TOO_SOON + 100
+	while Time.get_ticks_msec() < until:
+		await tree.process_frame
 
 
 func _notice() -> String:

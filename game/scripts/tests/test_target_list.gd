@@ -9,6 +9,9 @@ func test_off_until_wanted() -> void:
 	_sim.advanced.emit(sim.steps)
 	_check(_control("OpenList").visible, "the button is there once the list is on")
 	await tree.process_frame
+	hud.pace.open_more(true)
+	for frame in 4:
+		await tree.process_frame
 	await _tap(_centre("OpenList"))
 	_check(hud.targets.visible, "the button opens the list")
 	_check(_row("pad 0").has_focus(), "the list starts at the top")

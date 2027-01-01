@@ -39,7 +39,14 @@ const ICONS := {
 }
 
 
-## Gives a button its icon, or takes it away where there is no room.
-static func fit(button: Button) -> void:
+## Gives a button its icon, or takes it away where there is no room. `above` puts it over the word
+## instead of beside it.
+static func fit(button: Button, above := false) -> void:
 	var has_room := TextSize.factor < LARGE_TEXT and SafeArea.room(button).x >= NARROW
+	# Above two lines there is no room, even where there is room beside them.
+	if above and "\n" in button.tr(button.text):
+		has_room = false
 	button.icon = ICONS.get(button.name) if has_room else null
+	if above:
+		# A button keeps room above its words for an icon even when it has none.
+		button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP if button.icon != null else VERTICAL_ALIGNMENT_CENTER

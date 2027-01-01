@@ -16,7 +16,6 @@ func _ready() -> void:
 	super()
 	add_to_group(TextSize.GROUP)
 	get_viewport().size_changed.connect(fit_text)
-	visibility_changed.connect(_make_room)
 	fit_text()
 
 
@@ -46,9 +45,3 @@ func _appear() -> void:
 			return
 		parent = parent.get_parent()
 
-
-## One panel can open as another closes, in any order.
-func _make_room() -> void:
-	var orders := get_parent() as OrderBar
-	if orders != null:
-		orders.makes_room = orders.get_children().any(func(part: Node) -> bool: return part is PlacingPanel and part.visible)
