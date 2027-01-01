@@ -3,7 +3,6 @@
 use serde::{Deserialize, Serialize};
 
 use crate::opponents::harm::Tactic;
-use crate::opponents::hive::Answer;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -109,18 +108,16 @@ pub enum HiveEvent {
     HiveLearned {
         shares: Vec<Share>,
     },
-    /// The player has not hurt it since the last lesson, so it learns nothing and forgets nothing.
+    /// The player has not hurt it since the last lesson, so it learns nothing.
     HiveSawNothing,
-    /// The hive answers this tactic less than before, or not at all.
-    HiveForgot {
-        tactic: Tactic,
-        answer: Answer,
-    },
-    /// Pods with a stronger answer to this tactic have begun to grow.
+    /// Pods with the answer to this tactic have begun to grow.
     HiveGrowing {
         tactic: Tactic,
-        answer: Answer,
         hatches_after_fall: u32,
+    },
+    /// This tactic did the most harm, and the hive has the answer to it already, so no pods grow.
+    HiveKeptAnswer {
+        tactic: Tactic,
     },
     /// Once a second while a crew breaks pods.
     HivePodsWorked {
@@ -129,15 +126,15 @@ pub enum HiveEvent {
         y: i32,
         health: u32,
     },
-    /// Nothing hatches from them. The hive still remembers, so new ones may grow.
+    /// Nothing hatches from them. The next lesson may grow new ones.
     HivePodsBroken {
         crew: u32,
         x: i32,
         y: i32,
     },
+    /// The answer to this tactic counts from now on, in place of the one before.
     HiveHatched {
         tactic: Tactic,
-        answer: Answer,
     },
 }
 
@@ -219,11 +216,12 @@ pub struct TacticView {
     pub tactic: Tactic,
     /// Its part of the last lesson, in percent.
     pub last_share: u32,
-    /// How well the hive remembers it, from 0 to 100.
-    pub memory: u32,
-    pub answer: Answer,
-    /// The answer that grows in pods, or `None`.
-    pub growing: Option<Answer>,
+    /// Whether the hive has the answer to it now.
+    pub answered: bool,
+    /// Whether that answer grows in pods.
+    pub growing: bool,
+    /// Whether this did the most harm in the last fall, but the hive had the answer already.
+    pub kept: bool,
     /// How much of its usual harm this tactic does. More than 100 for breaking while burrowers
     /// hollow out the nests, and for guns while the shells are thick and brittle.
     pub harm_percent: u32,

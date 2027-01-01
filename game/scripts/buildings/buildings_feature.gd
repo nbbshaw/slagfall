@@ -397,7 +397,7 @@ func _show_panel() -> void:
 	elif not _kind.is_empty():
 		var moves := _moving != 0
 		_panel.show_place(tr("guns.choose_place" if moves else "buildings.choose_place") if spot.is_empty()
-				else BuildingWords.about(_kind, spot, moves), not spot.is_empty() and spot.refused == null, moves)
+				else BuildingWords.about(_kind, spot, moves, _snapshot.has("hive")), not spot.is_empty() and spot.refused == null, moves)
 	elif not building.is_empty() and _waiting.is_empty() and not orders.looks_closer:
 		var words := _state(building, _snapshot) + UpgradeWords.fitted(_snapshot, "building", _chosen).replace("\n", " ")
 		words += GunWords.loading(building, _kind_of(building.kind))

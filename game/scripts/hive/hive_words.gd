@@ -23,10 +23,18 @@ static func left(nest_or_event: Dictionary, key: String) -> String:
 static func watcher(found: Dictionary) -> String:
 	var words := _tr("hive.watcher." + found.state)
 	if found.flight != null:
+		if found.stopped_within == 0:
+			words += " " + _tr("hive.watcher.nobody")
 		var way := Vector2(found.flight.x - found.x, found.flight.y - found.y)
 		if way != Vector2.ZERO:
 			words += " " + _tr("hive.watcher.way").format({"way": _tr("weather.gale.way." + MapTargets.direction(way))})
 	return words
+
+
+## The pods in the snapshot, and what comes of breaking them.
+static func pods(hive: Dictionary) -> String:
+	var has_answer: bool = hive.tactics.any(func(one: Dictionary) -> bool: return one.answered)
+	return _tr("hive.pods").format(hive.pods) + " " + _tr("hive.pods.broken_keep" if has_answer else "hive.pods.broken")
 
 
 ## The name of a way to hurt the hive, as at the start of a sentence or inside one.
@@ -51,49 +59,31 @@ static func changed_harm(hive: Dictionary) -> String:
 	return ", ".join(parts)
 
 
-## Everything that it remembers: first what hurts it more than usual, then one line for each other
-## tactic, and what grows against it.
-static func memory(hive: Dictionary) -> String:
+## What the hive does about the player: first how much harm the tactics do now, and then
+## what grows and why, or why nothing does, and what that will change.
+static func answers(hive: Dictionary) -> String:
 	var lines: Array[String] = []
-	var more := _by_harm(hive.tactics).filter(func(one: Dictionary) -> bool: return one.harm_percent > 100)
-	for one: Dictionary in more:
-		lines.append(_tr("hive.memory.more").format({"tactic": tactic(one.tactic), "percent": one.harm_percent}))
+	var now := changed_harm(hive)
+	if not now.is_empty():
+		lines.append(_tr("hive.panel.harm").format({"shares": now}))
 	for one: Dictionary in hive.tactics:
-		if one in more:
-			if one.memory > 0:
-				lines.append(_tr("hive.memory.only").format({"tactic": tactic(one.tactic), "memory": one.memory}))
-			continue
-		# Crews can do more harm because of guns, before the hive has seen any crew break a nest.
-		lines.append(_tr("hive.memory.line" if one.memory > 0 else "hive.memory.line.none").format({"tactic": tactic(one.tactic), "memory": one.memory, "percent": one.harm_percent}))
-	for one: Dictionary in more:
-		if one.tactic in ["breaking", "guns"]:
-			lines.append(_tr("hive.memory.why." + one.tactic))
-	for one: Dictionary in hive.tactics:
-		if one.growing != null:
-			lines.append(growing(one.tactic))
+		if one.growing:
+			lines.append(growing(one.tactic) + ".")
+		if one.kept:
+			lines.append(kept(one.tactic))
 	var later := _once_hatched(hive)
 	if not later.is_empty():
-		lines.append(_tr("hive.memory.once_hatched").format({"shares": later}))
+		lines.append(_tr("hive.panel.once_hatched").format({"shares": later}))
 	return "\n".join(lines)
 
 
 ## The one thing that matters most, for a screen with room for one line.
-static func short_memory(hive: Dictionary) -> String:
+static func short_answer(hive: Dictionary) -> String:
 	var later := _once_hatched(hive)
 	if not later.is_empty():
 		return _tr("hive.short.once_hatched").format({"shares": later})
-	var most := {}
-	for one: Dictionary in hive.tactics:
-		if one.growing != null:
-			return growing(one.tactic)
-		if most.is_empty() or one.memory > most.memory:
-			most = one
-	var changed := changed_harm(hive)
-	if not changed.is_empty():
-		return _tr("hive.short.harm").format({"shares": changed})
-	if most.is_empty():
-		return ""
-	return _tr("hive.short.memory").format({"tactic": tactic(most.tactic, false), "memory": most.memory})
+	var now := changed_harm(hive)
+	return "" if now.is_empty() else _tr("hive.panel.harm").format({"shares": now})
 
 
 ## How much harm the tactics do once the pods have hatched, such as "guns 50%, crews 250%".
@@ -105,8 +95,14 @@ static func _once_hatched(hive: Dictionary) -> String:
 	return ", ".join(parts)
 
 
+## What pods grow against and why, without the full stop.
 static func growing(name: String) -> String:
-	return _tr("hive.pods.against").format({"tactic": tactic(name, false)})
+	return _tr("hive.panel.growing").format({"tactic": tactic(name)})
+
+
+## Why no pods grow, though a tactic did the most harm.
+static func kept(name: String) -> String:
+	return _tr("hive.panel.kept").format({"tactic": tactic(name)})
 
 
 ## How much of the harm each tactic did, such as "crews 70%, called slag 30%".
