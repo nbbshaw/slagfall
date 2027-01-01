@@ -123,7 +123,7 @@ func test_a_repair_without_metal_says_what_it_needs() -> void:
 	orders.toggle_crew(1)
 	orders.pick({"kind": "shield", "id": 1, "x": shield.x, "y": shield.y})
 	_check(sim.command.type == "repair_shield", "the order goes through: %s" % sim.command)
-	_check(_text("Notice") == "Too little metal for repairs. This one needs 30.", "and says at once what it lacks: " + _text("Notice"))
+	_check(_text("Notice") == "Order given, but you lack metal: this needs 30.", "and says at once what it lacks: " + _text("Notice"))
 	_sim.event_received.emit({"type": "crew_finished", "step": 1, "crew": 1, "x": 0, "y": 0, "reason": "no_metal"})
 	_check("needs 30" in _text("Notice"), "a crew that stops at once does not wipe that away")
 	hud.notice.hide()
