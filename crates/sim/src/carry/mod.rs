@@ -162,7 +162,7 @@ impl Sim {
 
     /// How many steps this crew takes from one place to another with what it carries now.
     /// `None` if there is no way.
-    fn steps_to_walk(&self, index: usize, from: Point, to: Point) -> Option<u32> {
+    pub(crate) fn steps_to_walk(&self, index: usize, from: Point, to: Point) -> Option<u32> {
         let route = self.route(self.crews[index].id, from, to)?;
         let starts = std::iter::once(from).chain(route.iter().map(|line| line.end));
         let length: i64 = starts.zip(&route).map(|(at, line)| line.cost(at)).sum();

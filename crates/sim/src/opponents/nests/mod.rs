@@ -3,6 +3,7 @@
 
 mod messages;
 mod rules;
+mod waiting;
 
 use serde::{Deserialize, Serialize};
 use slagfall_planet::{REGION_SIZE, Region, SiteKind, TilePos};
@@ -48,6 +49,8 @@ pub(crate) struct Hold {
     watcher: Option<Watcher>,
     /// There while any answer grows.
     pods: Option<PodCluster>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    posts: Vec<waiting::Post>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -125,6 +128,7 @@ impl Hold {
             last_shares: None,
             watcher: None,
             pods: None,
+            posts: Vec::new(),
         })
     }
 
@@ -286,6 +290,10 @@ impl Sim {
             self.drop_load(index);
             self.get_out(id);
             self.rescue_if_stuck();
+            if self.clock.phase == Phase::Calm {
+                // As calm begins, the others are told of.
+                self.ask_for_treatment(index);
+            }
         } else if done {
             self.finish(index, FinishedReason::WorkDone);
         } else if before > stops_at && health <= stops_at {
@@ -663,6 +671,11 @@ impl Sim {
 
     /// Once it is home, nobody can stop it. A crew in the shelter does not go out for it.
     pub(crate) fn stop_watcher(&mut self) {
+        self.catch_watcher();
+        self.end_waiting();
+    }
+
+    fn catch_watcher(&mut self) {
         let step = self.clock.step;
         let Some((hold, rules)) = self.hive.as_mut().zip(self.rules.hive.as_ref()) else {
             return;
@@ -791,8 +804,9 @@ impl Sim {
             let flight = to.map(|to| {
                 let mut found = hold.nests.iter().filter(|nest| nest.found);
                 let nest = found.find(|nest| nest.at == to).map(|nest| nest.id);
-                // The way it leaves in must not give away where a nest is that nobody has found.
-                let shown = nest.map_or_else(|| at.towards(to, i64::from(UNITS_PER_TILE)), |_| to);
+                // Its direction is exact, because anyone can see that when it flies. How far the
+                // nest is would be news.
+                let shown = nest.map_or_else(|| a_tile_on(at, to), |_| to);
                 FlightView {
                     nest,
                     x: shown.x,
@@ -879,6 +893,7 @@ impl Sim {
             }
         };
         ensure(watcher_fits, "the watcher")?;
+        self.check_saved_posts(&hold.posts)?;
         let growing = Tactic::ALL.map(|tactic| hold.mind.lesson(tactic).pods.is_some());
         let grows = growing.contains(&true);
         let pods_fit = match &hold.pods {
@@ -900,5 +915,18 @@ impl Sim {
                 && hold.last_shares.is_none_or(shares_fit),
             "what the hive knows",
         )
+    }
+}
+
+/// The place one tile from here in the direction of another, even if that is nearer.
+fn a_tile_on(from: Point, to: Point) -> Point {
+    let distance = from.distance(to).max(1);
+    let along = |from: i32, to: i32| {
+        let way = i64::from(to - from) * i64::from(UNITS_PER_TILE) / distance;
+        from + way as i32
+    };
+    Point {
+        x: along(from.x, to.x),
+        y: along(from.y, to.y),
     }
 }

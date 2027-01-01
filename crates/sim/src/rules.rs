@@ -287,6 +287,11 @@ impl Rules {
             // Their sites are the same places.
             return Err("hive.json: a region holds machines or the hive, not both".to_owned());
         }
+        if let Some(hive) = &self.hive
+            && hive.watcher.home_before_fall_seconds >= self.phases.warning_seconds
+        {
+            return Err("hive.json: the watcher has no time to fly in the warning".to_owned());
+        }
         // Last, because it adds up numbers that the check of the falls keeps small.
         if let Some(shapes) = &self.shapes {
             let result = shapes.check(&self.falls, self.last_fall());
