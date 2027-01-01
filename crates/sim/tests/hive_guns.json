@@ -2,7 +2,7 @@
   "seed": 1,
   "steps": 1450,
   "land": "flat",
-  "checksum": "bf28835d5675de0c",
+  "checksum": "fc7468669c2c5fc6",
   "rules": {
     "phases": {
       "calm_seconds": [
@@ -127,17 +127,8 @@
         "home_before_fall_seconds": 2
       },
       "learning": {
-        "old_parts": 0,
-        "partly_from": 45,
-        "fully_from": 70,
-        "partly_until": 30,
-        "fully_until": 55,
-        "partly_percent": 67,
-        "fully_percent": 50,
-        "hollow_partly_percent": 133,
-        "hollow_fully_percent": 150,
-        "brittle_partly_percent": 133,
-        "brittle_fully_percent": 150
+        "answered_percent": 50,
+        "opened_percent": 150
       }
     },
     "guns": {

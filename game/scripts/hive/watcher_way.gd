@@ -2,7 +2,7 @@ class_name WatcherWay
 extends Node3D
 ## The way that the watcher flies home: two lines along the ground, as far apart as the strip in
 ## which a crew stops it, with open arrowheads between them. They are neither dashed like a
-## landing zone nor filled like the way of a wave.
+## landing zone nor filled like the way of a wave. Where no crew can stop it, there is one line.
 
 const APART := 6.0
 const LINE := 0.5
@@ -43,6 +43,7 @@ func lay(from: Vector2, to: Vector2, near: float) -> void:
 	for side in 2:
 		var aside := ahead.orthogonal() * near * (1.0 if side == 0 else -1.0)
 		lay_line(_lines[side], from + aside, to + aside)
+	_lines[1].visible = near > 0.0
 	# Counted from the end, so that they stay in their places while the watcher flies.
 	places.clear()
 	var way := length - APART * Ground.UNITS_PER_METRE / 2.0

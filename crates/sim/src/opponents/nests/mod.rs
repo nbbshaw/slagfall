@@ -16,7 +16,7 @@ pub use messages::{
 pub use rules::{HiveRules, NestRules, WatcherRules};
 
 use super::harm::{Harm, Tactic};
-use super::hive::{Answer, Hive};
+use super::hive::Hive;
 use crate::crews::Task;
 use crate::falls::Zone;
 use crate::paths::{centre, centre_of, tile_of};
@@ -30,7 +30,7 @@ use crate::{
 };
 
 /// Raise this when what a save holds of this feature changes shape.
-pub(crate) const VERSION: u32 = 4;
+pub(crate) const VERSION: u32 = 5;
 
 /// The health of a nest and the harm done to it are kept in hundredths, so that an answer
 /// weakens each second of work by exactly its percentage.
@@ -487,9 +487,7 @@ impl Sim {
     fn clear_pods(&mut self) {
         if let Some(hold) = &mut self.hive {
             hold.pods = None;
-            for tactic in Tactic::ALL {
-                hold.mind.break_pods(tactic);
-            }
+            hold.mind.break_pods();
         }
     }
 
@@ -605,28 +603,21 @@ impl Sim {
         let Some(home) = hold.home() else {
             return;
         };
-        let growing = hold.mind.grow(fall, &rules.learning);
-        if growing.is_empty() {
+        let Some(tactic) = hold.mind.grow(fall) else {
+            if let Some(tactic) = hold.mind.kept() {
+                self.tell_of_hive(HiveEvent::HiveKeptAnswer { tactic });
+            }
             return;
-        }
+        };
         let health = rules.pod_health;
         let at = self.beside(home);
-        let mut events = Vec::new();
         if let Some(hold) = &mut self.hive {
             hold.pods = Some(PodCluster { at, health });
-            for tactic in growing {
-                if let Some(pods) = hold.mind.lesson(tactic).pods {
-                    events.push(HiveEvent::HiveGrowing {
-                        tactic,
-                        answer: pods.answer,
-                        hatches_after_fall: pods.hatch_after_fall,
-                    });
-                }
-            }
         }
-        for event in events {
-            self.tell_of_hive(event);
-        }
+        self.tell_of_hive(HiveEvent::HiveGrowing {
+            tactic,
+            hatches_after_fall: fall,
+        });
     }
 
     /// Where pods grow: straight out from a nest, where a crew can walk to them from there. Nests are
@@ -748,7 +739,7 @@ impl Sim {
 
     /// As the fall begins, what the watcher brought home becomes a lesson.
     pub(crate) fn hive_learns(&mut self) {
-        let Some((hold, rules)) = self.hive.as_mut().zip(self.rules.hive.as_ref()) else {
+        let Some(hold) = &mut self.hive else {
             return;
         };
         let Some(Watcher::Flying { .. }) = hold.watcher.take() else {
@@ -759,31 +750,13 @@ impl Sim {
             self.tell_of_hive(HiveEvent::HiveSawNothing);
             return;
         };
-        let known = |mind: &Hive| {
-            Tactic::ALL.map(|tactic| {
-                let lesson = mind.lesson(tactic);
-                let growing = lesson.pods.map_or(Answer::None, |pods| pods.answer);
-                (lesson.answer, growing)
-            })
-        };
-        let before = known(&hold.mind);
-        hold.mind.learn(&harm, &rules.learning);
+        hold.mind.learn(&harm);
         hold.last_shares = Some(shares);
-        let after = known(&hold.mind);
-        if after.iter().all(|&(_, growing)| growing == Answer::None) {
-            hold.pods = None;
-        }
         let share = |(tactic, percent)| Share { tactic, percent };
         let seen = Tactic::ALL.into_iter().zip(shares).map(share);
         self.tell_of_hive(HiveEvent::HiveLearned {
             shares: seen.filter(|share| share.percent > 0).collect(),
         });
-        for (tactic, (was, is)) in Tactic::ALL.into_iter().zip(before.into_iter().zip(after)) {
-            if is != was {
-                let answer = is.0;
-                self.tell_of_hive(HiveEvent::HiveForgot { tactic, answer });
-            }
-        }
     }
 
     /// The fall is over, and what has grown counts from now on.
@@ -793,15 +766,8 @@ impl Sim {
             return;
         };
         hold.pods = None;
-        let hatched = hold.mind.hatch(fall).into_iter();
-        let events: Vec<HiveEvent> = hatched
-            .map(|tactic| HiveEvent::HiveHatched {
-                tactic,
-                answer: hold.mind.lesson(tactic).answer,
-            })
-            .collect();
-        for event in events {
-            self.tell_of_hive(event);
+        if let Some(tactic) = hold.mind.hatch(fall) {
+            self.tell_of_hive(HiveEvent::HiveHatched { tactic });
         }
     }
 }
@@ -867,19 +833,16 @@ impl Sim {
         let last_shares = hold.last_shares.unwrap_or_default();
         let once_hatched = hold.mind.once_hatched();
         let tactics = Tactic::ALL.into_iter().zip(last_shares);
-        let tactics = tactics.map(|(tactic, last_share)| {
-            let lesson = hold.mind.lesson(tactic);
-            TacticView {
-                tactic,
-                last_share,
-                memory: lesson.memory(),
-                answer: lesson.answer,
-                growing: lesson.pods.map(|pods| pods.answer),
-                harm_percent: hold.mind.percent_done(tactic, &rules.learning),
-                percent_once_hatched: once_hatched
-                    .as_ref()
-                    .map(|later| later.percent_done(tactic, &rules.learning)),
-            }
+        let tactics = tactics.map(|(tactic, last_share)| TacticView {
+            tactic,
+            last_share,
+            answered: hold.mind.answered() == Some(tactic),
+            growing: hold.mind.pods().is_some_and(|pods| pods.against == tactic),
+            kept: hold.mind.kept() == Some(tactic),
+            harm_percent: hold.mind.percent_done(tactic, &rules.learning),
+            percent_once_hatched: once_hatched
+                .as_ref()
+                .map(|later| later.percent_done(tactic, &rules.learning)),
         });
         Some(HiveView {
             nests: nests.collect(),
@@ -903,7 +866,7 @@ impl Sim {
                     let unusual = |percent| percent != 100;
                     let changed = unusual(view.harm_percent)
                         || view.percent_once_hatched.is_some_and(unusual);
-                    view.last_share > 0 || view.memory > 0 || changed
+                    view.last_share > 0 || changed
                 })
                 .collect(),
             hit_radius: rules.hit_radius,
@@ -970,8 +933,7 @@ impl Sim {
         };
         ensure(watcher_fits, "the watcher")?;
         self.check_saved_posts(&hold.posts)?;
-        let growing = Tactic::ALL.map(|tactic| hold.mind.lesson(tactic).pods.is_some());
-        let grows = growing.contains(&true);
+        let grows = hold.mind.pods().is_some();
         let pods_fit = match &hold.pods {
             None => !grows,
             Some(pods) => {
