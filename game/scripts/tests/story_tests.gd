@@ -56,6 +56,8 @@ func _initialize() -> void:
 	_test_first_fall()
 	_test_claims()
 	_test_late_claims()
+	_test_machine_claims()
+	_test_machines_in_a_continued_run()
 	_test_run_end()
 	_test_continued_run()
 	_test_carrying()
@@ -262,16 +264,70 @@ func _test_late_claims() -> void:
 	_check("Nothing to claim" in _below.text, "metal gathered before it cools counts as saved")
 	for event in StoryMoments.OTHER_LOSSES + StoryMoments.OTHER_HARM:
 		_start_fall()
-		_sim.hear(event, {"crew": 1, "health": 90} if event in StoryMoments.OTHER_HARM else {})
+		_sim.hear(event, {"health": 90}.merged({"crew": 1} if event in StoryMoments.OTHER_HARM else {}))
 		_sim.phase("salvage", 2)
 		_sim.phase("calm", 3)
-		_check(not _below.visible, "Tally does not say that nothing was lost after " + event)
+		_check("Nothing to claim" not in _below.text, "Tally does not say that nothing was lost after " + event)
 	_start_fall()
 	_sim.hear("shield_failed", {"shield": 1})
 	_sim.hear("enemy_hit_crew", {"enemy": 1, "crew": 1, "health": 90})
 	_sim.phase("salvage", 2)
 	_sim.phase("calm", 3)
 	_check(not _below.visible, "nor that nobody else was hurt")
+
+
+func _test_machine_claims() -> void:
+	for claim: Array in [["pad", 9, "outpost"], ["crew", 0, "injuries, Flint"], ["building", 0, "building damage"]]:
+		var hit := _sim.hear.bind("enemy_hit_" + claim[0], {"enemy": 1, "crew": 1, "building": 1, "health": claim[1]})
+		_start_fall()
+		hit.call()
+		_sim.phase("salvage", 2)
+		_check("Claim: %s. Cause: machines" % claim[2] in _below.text, "machines are a cause: " + _below.text)
+		_start_fall()
+		_sim.phase("salvage", 2)
+		_sim.phase("calm", 3)
+		hit.call()
+		_sim.phase("warning", 3)
+		_sim.phase("salvage", 3)
+		_check("Claim: " + claim[2] in _below.text, "also for a wave in the calm before: " + _below.text)
+		_sim.phase("warning", 4)
+		_sim.phase("salvage", 4)
+		_check(not _below.visible, "but only once: " + _below.text)
+	_start_fall()
+	_sim.hear("enemy_hit_crew", {"enemy": 1, "crew": 1, "health": 90})
+	_sim.phase("salvage", 2)
+	_check(not _below.visible, "a scratch is no claim")
+
+
+func _test_machines_in_a_continued_run() -> void:
+	for phase: String in ["salvage", "calm"]:
+		_continue_run(phase, 3)
+		if phase == "salvage":
+			_sim.hear("enemy_hit_crew", {"enemy": 1, "crew": 1, "health": 0})
+			_sim.phase("calm", 4)
+		else:
+			_sim.hear("enemy_hit_crew", {"enemy": 1, "crew": 1, "health": 0})
+		_sim.phase("warning", 4)
+		_sim.phase("salvage", 4)
+		_check("Cause: machines" in _below.text, "a hit after continuing in the %s counts: %s" % [phase, _below.text])
+	for waves: bool in [true, false]:
+		for phase: String in ["salvage", "calm", "warning"]:
+			_continue_run(phase, 3)
+			if waves:
+				_sim.state.waves = {}
+				_sim.started.emit(1)
+			if phase != "warning":
+				_sim.phase("warning", 4)
+			_sim.phase("salvage", 4)
+			_sim.phase("calm", 5)
+			_check(("Nothing to claim" in _below.text) == not waves,
+					"what machines did before a save in the %s is unknown: %s" % [phase, _below.text])
+			_sim.phase("warning", 5)
+			_sim.phase("salvage", 5)
+			_sim.phase("calm", 6)
+			_check(("Nothing to claim" in _below.text) == waves, "and only for one fall: " + _below.text)
+	_sim.was_continued = false
+	_sim.state = {}
 
 
 func _test_run_end() -> void:

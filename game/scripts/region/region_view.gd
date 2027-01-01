@@ -55,9 +55,11 @@ var feature_things := func() -> Dictionary[String, Node3D]: return {}
 var feature_crowds := func() -> Dictionary[Mesh, Dictionary]: return {}
 ## Gives the landing zones whose size a feature says itself.
 var named_zones := func() -> Array: return []
+## Gives the places that enemies come from now.
+var ways_in := func() -> Array[Vector3]: return []
 ## Where a shield covers the outpost from, while the player places one.
 var _reach: ShieldReach
-## Points to the landing zones outside the view. Set by whoever owns the map.
+## Points to landing zones and enemies outside the view. Set by whoever owns the map.
 var pointers: ZonePointers
 ## Words that rise from the map now.
 var _rising: Array = []
@@ -111,7 +113,7 @@ func _spread_labels() -> void:
 	var parts: Array[Rect2] = covered.call()
 	if pointers != null:
 		var places := _zones.values().map(func(zone: Node3D) -> Vector3: return zone.global_position)
-		pointers.follow(places, camera, parts, safe_part.call(), _pad_on_screen(camera))
+		pointers.follow(places, camera, parts, safe_part.call(), _pad_on_screen(camera), ways_in.call())
 		parts.append_array(pointers.covers())
 	MapLabel.spread(labels, camera, parts, safe_part.call())
 	for crew: CrewShape in _crews.values():

@@ -1,6 +1,6 @@
 class_name UpgradesFeature
 extends RegionFeature
-## Fitting upgrades to a chosen crew or shield. The simulation says what there is, what it does
+## Fitting upgrades to a chosen crew, shield or building. The simulation says what there is, what it does
 ## and what it costs, and whether an order is allowed. UpgradeParts draws what is fitted.
 
 const PANEL := preload("res://scenes/upgrades/upgrade_panel.tscn")
@@ -9,7 +9,7 @@ var _panel: UpgradePanel = PANEL.instantiate()
 var _button := new_button("Upgrade", "upgrades.upgrade")
 
 var _snapshot := {}
-## What an upgrade would be for: `crew`, `shield` or nothing, and which one.
+## What an upgrade would be for: `crew`, `shield`, `building` or nothing, and which one.
 var _on := ""
 var _id := 0
 var _open := false
@@ -54,11 +54,14 @@ func show_snapshot(snapshot: Dictionary, _steps_per_second: int) -> void:
 ## Comes with every change of choice, and after every snapshot.
 func show_choice(crew: int, _thing: int, _placing: bool) -> void:
 	var shield := orders.chosen_shield()
-	var on := "crew" if crew != 0 else "shield" if shield != 0 else ""
-	if on != _on or crew + shield != _id:
+	var building := orders.chosen_building()
+	var on := "crew" if crew != 0 else "shield" if shield != 0 else "building" if building != 0 else ""
+	if on != _on or crew + shield + building != _id:
 		_on = on
-		_id = crew + shield
+		_id = crew + shield + building
 		_open = false
+	elif on == "building":
+		_open = orders.looks_closer
 	_show_panel()
 
 
@@ -81,8 +84,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _press_upgrade() -> void:
-	_open = not _open
-	_show_panel()
+	_set_open(not _open)
 
 
 ## With keys, each press goes on to the next part.
@@ -90,8 +92,7 @@ func _look_at_next_part() -> void:
 	var names := _parts().map(func(part: Dictionary) -> String: return part.upgrade)
 	if _open and not names.is_empty():
 		_part = names[(names.find(_part) + 1) % names.size()]
-	_open = true
-	_show_panel()
+	_set_open(true)
 
 
 func _look_at_part(part: String) -> void:
@@ -101,12 +102,19 @@ func _look_at_part(part: String) -> void:
 
 func _fit() -> void:
 	var order := {"type": "fit_upgrade", "upgrade": _part, "id": _id}
-	_open = false
 	if _on == "shield":
 		# Or the next tap on the map would move it.
 		orders.clear()
-	_show_panel()
+	_set_open(false)
 	order_given.emit(order)
+
+
+## The panel of a building makes way for this one.
+func _set_open(on: bool) -> void:
+	_open = on
+	if _on == "building":
+		orders.look_closer(on)
+	_show_panel()
 
 
 func _show_panel() -> void:
@@ -120,7 +128,7 @@ func _show_panel() -> void:
 	var seen := parts.filter(func(part: Dictionary) -> bool: return part.upgrade == _part)
 	var part: Dictionary = parts[0] if seen.is_empty() else seen[0]
 	_part = part.upgrade
-	_panel.show_parts(parts, part, _words(part), _snapshot.phase == "calm")
+	_panel.show_parts(parts, part, _words(part), _snapshot.phase == "calm" and not _is_out_of_use())
 
 
 ## Everything that can be fitted next to what is chosen. The one in place is left out.
@@ -133,7 +141,8 @@ func _parts() -> Array:
 	if fitted.get("needs") != null:
 		after.append(fitted.needs)
 	return _snapshot.upgrades.parts.filter(func(part: Dictionary) -> bool:
-		return part.on == _on and part.needs in after and part.upgrade != fitted.get("upgrade"))
+		return part.on == _on and part.needs in after and part.upgrade != fitted.get("upgrade") \
+				and (_on != "building" or part.kind == chosen.kind))
 
 
 ## What a part changes, and what stands in the way or follows from it.
@@ -141,6 +150,10 @@ func _words(part: Dictionary) -> String:
 	var lines: Array[String] = [UpgradeWords.changes(part, _now())]
 	if _snapshot.phase != "calm":
 		lines.append(tr("upgrades.only_in_calm"))
+	elif _is_out_of_use():
+		lines.append(tr("screen.refused.out_of_use" if _chosen().health == 0 else "upgrades.not_ready"))
+	elif _on == "building":
+		lines.append(tr("upgrades.stops_work").format({"seconds": _kind().build_seconds}))
 	elif _on == "shield":
 		lines.append(tr("upgrades.stays_broken" if _chosen().health == 0 else "upgrades.sets_up_again"))
 	elif Vector2(_chosen().x - _snapshot.pad.x, _chosen().y - _snapshot.pad.y).length() > _snapshot.pad.radius:
@@ -153,6 +166,8 @@ func _now() -> Dictionary:
 	var fitted := _fitted()
 	if not fitted.is_empty():
 		return fitted
+	if _on == "building":
+		return {"work_percent": 100, "takes_percent": 100, "damage_per_size": _kind().damage_per_size}
 	var now := {"damage_per_size": _snapshot.damage_per_size[_on]}
 	if _on == "shield":
 		now["radius"] = _chosen().radius
@@ -175,7 +190,19 @@ func _fitted() -> Dictionary:
 func _chosen() -> Dictionary:
 	if _on.is_empty() or _snapshot.is_empty():
 		return {}
-	for one: Dictionary in _snapshot.crews if _on == "crew" else _snapshot.shields:
+	var all: Array = _snapshot.crews if _on == "crew" else _snapshot.shields if _on == "shield" else _snapshot.buildings.placed
+	for one: Dictionary in all:
 		if one.id == _id:
 			return one
 	return {}
+
+
+## Whether it is a building that is broken or not finished, which gets no upgrade.
+func _is_out_of_use() -> bool:
+	return _on == "building" and (_chosen().health == 0 or _chosen().ready_at_step > _snapshot.step)
+
+
+## What the simulation says about buildings like the chosen one.
+func _kind() -> Dictionary:
+	var kind: String = _chosen().kind
+	return _snapshot.buildings.kinds.filter(func(one: Dictionary) -> bool: return one.kind == kind)[0]

@@ -10,7 +10,10 @@ waves.here.last_stand,,Last stand: {left} of {count} machines left,The same for 
 waves.wait.fall,,Waiting for the wave: {time},"In place of the clock, while the calm goes on until the wave is beaten, but no longer than {time}, which is minutes and seconds, such as 0:45. Keep it short, for small phones."
 waves.wait.end,,Run ends after the wave: {time},The same at the end of the last fall.
 waves.weakened,,Something out there has stopped working. Fewer machines will come.,"A message and a line in the report. Slag wrecked the factory that sends the machines, before the player found it. Never say what or where it was."
-waves.started,,{count} machines are on their way to the outpost.,A message as a wave sets off.
+waves.started,waves.started.many,{count} machine is on its way to the outpost.,A message as a wave sets off.
+,,{count} machines are on their way to the outpost.,
+waves.started.paused,waves.started.paused.many,Paused. {count} machine is on its way to the outpost.,The same with the setting that pauses the game when a warning starts.
+,,Paused. {count} machines are on their way to the outpost.,
 waves.at_pad,,The machines are at the outpost and take it apart.,"A message as the first of a wave gets there. They hit the outpost once a second."
 waves.send_a_crew,,Send a crew to them.,"After the message above in calm and salvage, while no crew fights. One that stands still in the middle of the outpost is too far away."
 waves.sheltered_dont_fight,,Crews in the shelter don't fight.,"After the same message in a warning or a fall, while a crew is in the shelter and none fights. The player decides what matters more."

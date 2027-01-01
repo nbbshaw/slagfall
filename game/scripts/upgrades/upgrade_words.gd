@@ -27,12 +27,14 @@ static func changes(part: Dictionary, now: Dictionary) -> String:
 	_add(lines, part, now, "radius", "upgrades.wider", "upgrades.narrower")
 	_add(lines, part, now, "speed_per_second", "upgrades.faster", "upgrades.slower")
 	_add(lines, part, now, "hot_gather_percent", "upgrades.cuts_faster", "upgrades.cuts_slower")
+	_add(lines, part, now, "work_percent", "upgrades.works_faster", "upgrades.works_slower")
+	_add(lines, part, now, "takes_percent", "upgrades.takes_more", "upgrades.takes_less")
 	_add(lines, part, now, "damage_per_size", "upgrades.weaker." + part.on, "upgrades.tougher." + part.on)
 	return " ".join(lines)
 
 
 static func _add(lines: Array[String], part: Dictionary, now: Dictionary, what: String, more: String, less: String) -> void:
-	# Crews have no radius, and shields no speed.
+	# Crews have no radius, and only they walk.
 	if not part.has(what) or not now.has(what) or now[what] == 0:
 		return
 	var percent := roundi(100.0 * part[what] / now[what]) - 100

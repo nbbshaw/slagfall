@@ -16,6 +16,8 @@ const IDLE_TIME := 15.0
 ## And it glows for this long, once.
 const SPEED_GLOW_TIME := 10.0
 const FASTEST := 4
+## Words that only warn stop for good once they were in sight this long, while the game went on.
+const READ_TIME := 15.0
 ## How far something must be from a button to be tapped, in layout units.
 const CLEAR := 24.0
 ## The player may move the map while the run stands still, so look again this often, in seconds.
@@ -29,6 +31,9 @@ var _snapshot := {}
 var _hint := {}
 ## Seconds that the player has had to find this out alone.
 var _waited := 0.0
+## Seconds that the words of a warning were in sight, and which one it was.
+var _read := 0.0
+var _reading := ""
 var _idle := 0.0
 var _last_step := 0
 var _changed := false
@@ -103,6 +108,7 @@ func _process(delta: float) -> void:
 		_since_look = 0.0
 		_look()
 	_show_words()
+	_count_reading(delta)
 
 
 ## Works out what to point out from what has changed. While the player chooses a place, a panel
@@ -144,6 +150,21 @@ func _show_words() -> void:
 		_hud.hint.show_hint(tr(words).format(_hint.blanks))
 
 
+## Nothing that the player does shows that a warning was understood, so reading it is enough.
+## Without room for the words they are not in sight.
+func _count_reading(delta: float) -> void:
+	var lesson: String = _hint.get("lesson", "")
+	if lesson not in Lessons.TO_READ or not _hud.hint.is_visible_in_tree() or _sim.paused:
+		return
+	if lesson != _reading:
+		_reading = lesson
+		_read = 0.0
+	_read += delta
+	if _read >= READ_TIME:
+		Lessons.learn(lesson)
+		_changed = true
+
+
 ## Buttons that a player can now pay for glow without words, because they show their price.
 ## Both may glow at once: choosing between them is the lesson.
 func _light_buttons() -> void:
@@ -164,13 +185,23 @@ func _light_buttons() -> void:
 	_light(Lessons.REPAIR, _hud.orders.get_node("%RepairShield") if repair else null)
 	var beacon: Button = null
 	if _hint.get("lesson") == Lessons.BEACON:
-		beacon = _hud.orders.find_child("Beacon", true, false)
-		if beacon != null and beacon.get_parent() == _hud.orders.menu and not _hud.orders.menu.visible:
-			beacon = _hud.orders.menu.opener
+		beacon = _offer("Beacon")
 	_light(Lessons.BEACON, beacon)
+	var gun: Button = null
+	if _hint.get("lesson") == Lessons.BUILD_GUN and HintRules.affordable_gun(_snapshot) != "":
+		gun = _offer("Kind_" + HintRules.affordable_gun(_snapshot))
+	_light(Lessons.BUILD_GUN, gun)
 	var let_go: bool = _hint.get("words", "") == HintRules.LET_GO_WORDS
 	_light(Lessons.MOVE_SHIELD, _hud.orders.get_node("%Crews").get_node("Crew%d" % _orders.chosen_crew()) if let_go else null)
 	_light(Lessons.SPEED, _hud.pace.get_node("%Speed4") if _speed_would_help() else null)
+
+
+## The button for something to put on the map, or the Build button while it is behind that one.
+func _offer(button_name: String) -> Button:
+	var button: Button = _hud.orders.find_child(button_name, true, false)
+	if button != null and button.get_parent() == _hud.orders.menu and not _hud.orders.menu.visible:
+		return _hud.orders.menu.opener
+	return button
 
 
 ## Glows once, in a calm with nothing left to do. An open hint, or something to pay for,
@@ -199,7 +230,7 @@ func _light(lesson: String, button: Button) -> void:
 	_glows.erase(lesson)
 	if button != null:
 		_glows[lesson] = HintGlow.new()
-		_glows[lesson].tells_price = lesson in [Lessons.NEW_SHIELD, Lessons.TREAT, Lessons.BEACON]
+		_glows[lesson].tells_price = lesson in [Lessons.NEW_SHIELD, Lessons.TREAT, Lessons.BEACON, Lessons.BUILD_GUN]
 		button.add_child(_glows[lesson])
 
 
@@ -225,6 +256,12 @@ func _on_event(event: Dictionary) -> void:
 					Lessons.learn(Lessons.REPAIR)
 		"beacon_placed":
 			Lessons.learn(Lessons.BEACON)
+		"building_placed":
+			if HintRules.is_gun_kind(_snapshot, event.kind):
+				Lessons.learn(Lessons.BUILD_GUN)
+		"enemy_hurt":
+			if event.crew != null:
+				Lessons.learn(Lessons.MEET_MACHINES)
 		"shield_placed":
 			_learn_from_shield(event)
 		"crew_recovered":

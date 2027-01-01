@@ -1055,6 +1055,50 @@ fn a_waiting_crew_takes_orders_and_one_sent_in_the_warning_waits_too() {
     assert_eq!(news(run(&mut sim, WARNING_AT)), []);
 }
 
+/// A crew gets to its post in one step, and only there sees the slag that will come down on it.
+#[test]
+fn a_crew_that_slag_stops_just_before_its_post_does_not_wait_there() {
+    for stops in [true, false] {
+        let hiding = |seed, hidden: bool| {
+            let mut rules = rules_with_hive();
+            rules.hive.as_mut().unwrap().watcher.stopped_within = MAP_SIZE;
+            rules.crews.shelter_after_work = true;
+            rules.crews.speed_per_second = MAP_SIZE;
+            rules.falls.blast_radius_per_size = 100;
+            (rules.falls.first_zones, rules.falls.first_slag) = (1, 2);
+            rules.falls.near_pad_percent = 0;
+            rules.scouting = hidden.then(|| ScoutingRules {
+                stops_for_slag: stops,
+                ..short_sight()
+            });
+            sim_with(seed, rules)
+        };
+        let found = (0..).find_map(|seed| {
+            let (mut sim, mut open) = (hiding(seed, true), hiding(seed, false));
+            run(&mut open, WARNING_AT);
+            let zone = open.snapshot().zones.swap_remove(0);
+            // Less than a step away, and too far to see it.
+            let x = zone.x + if zone.x < MAP_SIZE / 2 { 1600 } else { -1600 };
+            give(&mut sim, move_crew(1, x, zone.y));
+            run(&mut sim, WARNING_AT);
+            sim.snapshot().zones.is_empty().then_some((sim, zone))
+        });
+        let (mut sim, zone) = found.unwrap();
+        give(&mut sim, move_crew(1, zone.x, zone.y));
+        let events = sim.advance();
+        let stopped = events.iter().any(|event| {
+            let reason = FinishedReason::SlagAhead;
+            matches!(event.kind, EventKind::CrewFinished { reason: why, .. } if why == reason)
+        });
+        assert_eq!(stopped, stops);
+        let waits = |event: &HiveEvent| matches!(event, HiveEvent::HiveCrewWaits { .. });
+        assert_eq!(news(events).iter().any(waits), !stops);
+        // It stays at the edge, or at its post.
+        let crew = sim.snapshot().crews.swap_remove(0);
+        assert_eq!((crew.x, crew.y) == (zone.x, zone.y), !stops);
+    }
+}
+
 #[test]
 fn a_crew_that_the_hive_puts_down_in_calm_can_be_treated_at_once() {
     let mut rules = rules_with_hive();
