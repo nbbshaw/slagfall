@@ -124,7 +124,7 @@ func things(snapshot: Dictionary) -> Array[Dictionary]:
 		return []
 	var words := tr("beacon.called" if snapshot.phase == "fall" else "beacon.stands")
 	if snapshot.phase != "fall":
-		words += "\n" + BeaconWords.about(standing, snapshot.phase == "warning", snapshot.pad)
+		words += "\n" + BeaconWords.about(standing, snapshot)
 	return [{"kind": "beacon", "id": ID, "x": standing.x, "y": standing.y,
 			"width": 1.1, "height": BeaconShape.HEIGHT, "text": words}]
 
@@ -141,7 +141,7 @@ func words_at(kind: String, at: Vector2i) -> String:
 	var here := _ask(at) if kind == "place" and is_placing() else {}
 	if here.is_empty():
 		return ""
-	var words := BeaconWords.about(here, _is_known(), _snapshot.pad)
+	var words := BeaconWords.about(here, _snapshot)
 	return words if here.refused != null else words + "\n" + tr("beacon.press_twice")
 
 
@@ -151,6 +151,8 @@ func show_event(event: Dictionary) -> void:
 			if event.phase == "warning":
 				_forecast.clear()
 				_report = ""
+				# Later, when the forecast is here and the screen has said its own words.
+				_remind.call_deferred()
 		"beacon_placed":
 			notice_wanted.emit(tr("beacon.placed" if event.metal_paid > 0 else "beacon.moved"))
 		"beacon_answered":
@@ -158,8 +160,21 @@ func show_event(event: Dictionary) -> void:
 			_report = _answer(event.zones.size(), event.size)
 			notice_wanted.emit(_report)
 		"beacon_unanswered":
-			_report = tr("beacon.unanswered")
+			_report = tr("beacon.unanswered").format({"reason": _why_nothing()})
 			notice_wanted.emit(_report)
+
+
+## Placed in calm, a beacon stands in the right place only by luck.
+func _remind() -> void:
+	if not _snapshot.is_empty() and _is_known() and _standing() != null and _standing().takes.is_empty():
+		notice_wanted.emit(BeaconWords.reminder(_standing(), _snapshot))
+
+
+## As the fall begins. The last snapshot is still the one from before it, with the forecast.
+func _why_nothing() -> String:
+	if _snapshot.is_empty() or not _is_known() or _standing() == null:
+		return tr("beacon.takes_nothing")
+	return BeaconWords.why_nothing(_standing(), _snapshot)
 
 
 func report(whole_run: bool) -> String:
@@ -261,7 +276,7 @@ func _show_panel() -> void:
 	if _snapshot.is_empty() or not is_placing():
 		_panel.hide()
 	else:
-		_panel.show_place(_how_to_choose() if spot.is_empty() else BeaconWords.about(spot, _is_known(), _snapshot.pad),
+		_panel.show_place(_how_to_choose() if spot.is_empty() else BeaconWords.about(spot, _snapshot),
 				not spot.is_empty() and spot.refused == null, _standing() != null)
 
 
