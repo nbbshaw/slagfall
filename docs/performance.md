@@ -66,6 +66,24 @@ The rows of falls, waves, craters and play at 200% text leave out the first mome
 
 Memory was 702 MB in the first fall and 704 MB after the third, so it does not grow during a run. The screen stayed at 60 Hz. Android gave no heat warning, and the battery reached 32.9 °C. Graphics times, later falls and a cold start were not measured.
 
+### Later falls and large text
+
+Build c5b1d87, the same check on the next version, played to the end of the seventh fall on 1 January.
+
+| What | Slowest frame | Frames over 33 ms | Processor use, of one core |
+| --- | --- | --- | --- |
+| New run | 375 ms | 2 | |
+| Continue | 308 ms | 2 | |
+| Falls 4 to 7, some with machines, at 1x to 4x speed | 108 ms | 1 or 2 each time, all but one at Resume | 59 to 76% |
+| Closest zoom over the craters after falls 5, 6 and 7 | 133 ms | 1, at Resume | 64 to 73% |
+| Playing at 200% text | 108 ms | 3 | 60% |
+
+| Memory | In all | Graphics part |
+| --- | --- | --- |
+| A continued run, text at 100% | 669 MB | 369 MB |
+| Text set to 200% | **846 MB** | 526 MB |
+| Text set back to 100% | 845 MB | 526 MB |
+
 ### The first run after installing
 
 Builds [257](https://github.com/nbbshaw/slagfall/pull/257) and [301](https://github.com/nbbshaw/slagfall/pull/301), made only for timing, 31 December. The app's data was cleared before each test unless the row says otherwise, so the phone had no saved shaders. One run each.
@@ -284,6 +302,7 @@ Before and after on a computer, for changes merged on 30 December 2026. None of 
 - **Land is the dearest thing on the screen,** at 2.7 ms of graphics time in the second timing build. The models cost nothing that could be measured there.
 - **A cheaper phone may need a lower map resolution.** Three quarters saves 30% of the graphics time. It does not save memory.
 - **Memory is inside its new target, with little to spare.** The new look adds 200 to 262 MB to an empty screen, and the limit is 300. A run with it used 704 MB after three falls, about 250 above an empty screen. The target was loosened, the game did not get smaller. Whether a phone with 4 GB copes is unknown until one is tried.
+- **Changing the text size filled a store that never shrinks.** Godot copies each new letter to the graphics chip through a store that may grow to 128 MB and stays that large. At 200% text it filled up, and the game went over its memory target. `project.godot` now stops it at 32 MB. On a computer, in a window with as many pixels as the phone, the change of size then adds 8 MB instead of 102. When the store is full the game waits a moment for the graphics chip, which New run may also do once. Measure both on a phone.
 - **Look for memory in the region screen first.** It adds about 90 MB before any land or model. On a computer the same step adds about 21 MB to Godot's own count, against 43 on the phone, and nothing large could be found to remove.
 - **Lighting is a smaller part than a computer suggested.** Our own sun saves at most 22 MB on the phone, not the 100 MB measured on a computer, so it is not worth changing the shaders for. Still reuse a lit material where one fits, because each new kind keeps roughly 10 MB.
 - **A phone that can't keep up draws the map at three quarters of the resolution,** once, by itself. No phone slow enough to need it has been tried.
