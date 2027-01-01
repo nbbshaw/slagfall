@@ -148,17 +148,24 @@ func test_the_clock_waits() -> void:
 	_check("Run ends after the wave" in hud.status.phase_text(), "the end of the run waits too")
 
 
-func test_idle_crews_are_sent_to_the_edge_of_the_pad() -> void:
+func test_what_crews_can_do_about_machines_at_the_pad() -> void:
 	var sim := _enemies_run()
 	var crew: Dictionary = sim.state.crews[0]
 	sim.state.waves.enemies = [_enemy(1, 7552, true)]
-	# Each is a crew's place, task and health, and whether it fights there.
-	for case: Array in [[8192, "idle", 100, false], [7800, "idle", 100, true], [7800, "shelter", 100, false], [7800, "idle", 0, false]]:
-		crew.merge({"x": case[0], "y": 8192, "task": case[1], "health": case[2]}, true)
+	const SEND := "Send a crew to them."
+	const HIDING := "Crews in the shelter don't fight."
+	# Each is the phase, a crew's place, task and health, and what the message ends with.
+	for case: Array in [
+		["calm", 8192, "idle", 100, SEND], ["calm", 7800, "idle", 100, ""], ["calm", 7800, "idle", 0, SEND],
+		["salvage", 8192, "shelter", 100, SEND], ["warning", 7800, "idle", 100, ""], ["warning", 8192, "idle", 100, ""],
+		["warning", 8192, "shelter", 100, HIDING], ["fall", 8192, "shelter", 100, HIDING],
+	]:
+		sim.state.phase = case[0]
+		crew.merge({"x": case[1], "y": 8192, "task": case[2], "health": case[3], "target_x": case[1], "target_y": 8192}, true)
 		_show(sim)
 		_event({"type": "wave_started", "fall": 3, "count": 6, "timing": "through_fall"})
 		_event({"type": "enemy_reached_pad", "enemy": 1, "x": 7552, "y": 8192})
-		_check(("Send a crew" in _text("Notice")) != case[3], "%s: %s" % [case, _text("Notice")])
+		_check(_text("Notice") == ("The machines are at the outpost and take it apart. " + case[4]).strip_edges(), "%s: %s" % [case, _text("Notice")])
 	for size: Vector2i in [Vector2i(360, 640), Vector2i(640, 360)]:
 		tree.root.size = size
 		TextSize.apply(tree, 2.0)
