@@ -1,5 +1,5 @@
 {
-  "on": false,
+  "on": true,
   "first_fall": 3,
   "falls_between": 1,
   "through_a_fall_every": 2,
