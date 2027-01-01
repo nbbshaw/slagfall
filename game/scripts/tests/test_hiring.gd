@@ -270,7 +270,7 @@ func test_many_crews_fit() -> void:
 				var rect := _control("Crew%d" % id).get_global_rect()
 				_check(rect.size.x >= 48 and rect.size.y >= 48, "crew %d at %s, %s: finger sized" % [id, size, factor])
 				_check(rect.position.x >= 0 and rect.end.x <= room.x, "crew %d at %s, %s: on screen" % [id, size, factor])
-			var row: Control = hud.orders.get_node("%Crews")
+			var row: Control = hud.orders.crews
 			if factor == 1.0:
 				_check(row.size.y <= room.y * 0.3, "the crews at %s leave room for the map: %s" % [size, row.size.y])
 			orders.clear()

@@ -22,6 +22,8 @@ const SMALL_SCREEN := 480.0
 ## On a low screen with text this large, each button gets a single line. Otherwise a second row
 ## would be cut off in the middle of its words.
 const LARGE_TEXT := 1.5
+## The least width for a crew without its name that stands beside the speed buttons.
+const BESIDE_WIDTH := 43.0
 
 ## While true, the crews and New shield make room for a feature's panel on a small screen, so
 ## that the map does not have to. Cancel brings them back.
@@ -43,6 +45,13 @@ var _treatment_cost := 0
 var _short := false
 ## Whether each button has a single line.
 var _flat := false
+## The row of the speed buttons. With large text on a low screen, the crews stand there too if they
+## fit, because three rows of buttons would cover the outpost.
+var pace: PaceBar
+## Whether the crews stand there now.
+var _beside := false
+## Whether a crew is chosen that can take orders.
+var _takes_orders := false
 ## What the order buttons say, as keys or as words with their price.
 var _words: Dictionary[Button, String] = {}
 var _crews_shown: Array = []
@@ -56,7 +65,8 @@ var menu := BuildMenu.new()
 var _can_cancel := false
 var _choice := []
 
-@onready var _crews: Container = %Crews
+## Ask for it here, because it is not always inside this bar.
+@onready var crews: Container = %Crews
 @onready var _actions: Container = %Actions
 @onready var _shelter: Button = %Shelter
 @onready var _treat: Button = %Treat
@@ -87,6 +97,7 @@ func _ready() -> void:
 	menu.opened.connect(_on_menu_opened)
 	menu.visibility_changed.connect(_on_menu_changed)
 	add_to_group(TextSize.GROUP)
+	visibility_changed.connect(_make_room)
 	get_viewport().size_changed.connect(_make_room)
 	get_viewport().size_changed.connect(fit_text)
 
@@ -133,22 +144,74 @@ func _make_room() -> void:
 	var roomy := not (small and (makes_room or menu.visible))
 	menu.alone = small and menu.visible
 	_actions.visible = not menu.alone
-	_crews.visible = roomy
+	crews.visible = roomy and (visible or not _beside)
 	_build_shield.visible = roomy
 
 
 func fit_text() -> void:
 	_flat = TextSize.factor >= LARGE_TEXT and SafeArea.room(self).y < SMALL_SCREEN
+	_place_crews()
+	_show_orders()
 	_show_crews(_crews_shown)
-	(_crews as WrapRow).fit()
+	(crews as WrapRow).fit()
 	for button in _words:
 		button.text = tr(_words[button]).replace("\n", " ") if _flat else _words[button]
+
+
+## Whether large text on a low screen leaves so little room that the map needs all it can get.
+func is_flat() -> bool:
+	return _flat
+
+
+func _place_crews() -> void:
+	var beside := _flat and pace != null and _room_beside(_crews_shown.size()) >= BESIDE_WIDTH * TextSize.factor
+	if beside == _beside:
+		return
+	_beside = beside
+	crews.get_parent().remove_child(crews)
+	if beside:
+		pace.add_sibling(crews)
+		for button: Button in crews.get_children():
+			button.mouse_filter = MOUSE_FILTER_STOP
+	else:
+		add_child(crews)
+		move_child(crews, 0)
+	_make_room()
+
+
+## The width that each of some crews could have beside the speed buttons.
+func _room_beside(count: int) -> float:
+	var gap := crews.get_theme_constant(&"h_separation")
+	return (SafeArea.room(self).x - pace.most_width() - gap) / maxi(count, 1) - gap
+
+
+func _crew_width(count: int) -> float:
+	var width := (SHORT_CREW_WIDTH if _short or _beside else CREW_WIDTH) * TextSize.factor
+	if _beside:
+		return minf(width, floorf(_room_beside(count)))
+	if _flat and not _short:
+		# A little narrower, rather than a row for the last crew alone.
+		var gap := crews.get_theme_constant(&"h_separation")
+		return minf(width, floorf((SafeArea.room(self).x + gap) / maxi(count, 1)) - gap)
+	return width
+
+
+## The number, as on the map, and what matters most: what is wrong, then the health of one that is
+## hurt, then what it does.
+func _words_beside(button: Button, crew: Dictionary) -> String:
+	if crew.id in crew_notes:
+		return "%d %s" % [crew.id, crew_notes[crew.id]]
+	if crew.health == 0 or crew.health == crew.max_health:
+		var words := "%d %s" % [crew.id, _short_task(crew)]
+		if TextSize.button_width(button, words) <= button.custom_minimum_size.x:
+			return words
+	return "%d %d" % [crew.id, crew.health]
 
 
 ## Crews with their names may take one line on a small screen, and two on a large one.
 func _is_short_of_room(count: int) -> bool:
 	var screen := get_viewport_rect().size
-	var gap := _crews.get_theme_constant(&"h_separation")
+	var gap := crews.get_theme_constant(&"h_separation")
 	var in_line := maxi(floori((SafeArea.room(self).x + gap) / (CREW_WIDTH * TextSize.factor + gap)), 1)
 	# Three names take a line of their own each in large text, and that is fine.
 	return count > maxi(in_line * (1 if minf(screen.x, screen.y) < SMALL_SCREEN else 2), 3)
@@ -162,6 +225,7 @@ func show_snapshot(snapshot: Dictionary) -> void:
 	_repair_pad.disabled = snapshot.pad.health >= snapshot.pad.max_health
 	_repair_shield.disabled = not snapshot.shields.any(
 			func(shield: Dictionary) -> bool: return shield.health < shield.max_health)
+	_show_orders()
 	_crews_shown = snapshot.crews
 	fit_text()
 
@@ -170,7 +234,7 @@ func show_snapshot(snapshot: Dictionary) -> void:
 ## that it stays in place whatever is chosen.
 func show_choice(crew: int, crew_down: bool, can_be_treated: bool, shield: int, building: bool,
 		other: bool) -> void:
-	for button: Button in _crews.get_children():
+	for button: Button in crews.get_children():
 		button.set_pressed_no_signal(button.get_meta("crew") == crew)
 	_build_shield.set_pressed_no_signal(building)
 	_can_cancel = shield != 0 or building or other
@@ -186,33 +250,38 @@ func show_choice(crew: int, crew_down: bool, can_be_treated: bool, shield: int, 
 		if one.id == crew:
 			price = one.get("treatment_cost", price)
 	_words[_treat] = tr("screen.order.treat").format({"rare": price})
+	_takes_orders = crew != 0 and not crew_down
 	fit_text()
+
+
+## What is greyed out makes room for the rest where rows are few.
+func _show_orders() -> void:
 	for order: Button in [_shelter, _repair_pad, _repair_shield]:
-		order.visible = crew != 0 and not crew_down
+		order.visible = _takes_orders and not (_flat and order.disabled)
 
 
 ## Marks every chosen crew. With `allowed`, offers to choose more of them for the same order.
 func show_several(chosen: Array[int], allowed: bool, adding: bool) -> void:
-	for button: Button in _crews.get_children():
+	for button: Button in crews.get_children():
 		button.set_pressed_no_signal(button.get_meta("crew") in chosen)
-	_add_crews.visible = allowed and not chosen.is_empty() and _crews.get_child_count() > 1
+	_add_crews.visible = allowed and not chosen.is_empty() and crews.get_child_count() > 1
 	_add_crews.set_pressed_no_signal(adding)
 	_all_crews.visible = _add_crews.visible and adding
 
 
 ## One button for each crew, with its health and what it is doing.
-func _show_crews(crews: Array) -> void:
-	_crews_shown = crews
-	_short = _is_short_of_room(crews.size())
-	while _crews.get_child_count() > crews.size():
-		var extra := _crews.get_child(-1)
-		_crews.remove_child(extra)
+func _show_crews(all: Array) -> void:
+	_crews_shown = all
+	_short = _is_short_of_room(all.size())
+	while crews.get_child_count() > all.size():
+		var extra := crews.get_child(-1)
+		crews.remove_child(extra)
 		extra.queue_free()
-	for index in crews.size():
-		var crew: Dictionary = crews[index]
-		if index == _crews.get_child_count():
-			_crews.add_child(_new_crew_button())
-		var button: Button = _crews.get_child(index)
+	for index in all.size():
+		var crew: Dictionary = all[index]
+		if index == crews.get_child_count():
+			crews.add_child(_new_crew_button())
+		var button: Button = crews.get_child(index)
 		button.name = "Crew%d" % crew.id
 		button.set_meta("crew", crew.id)
 		var mark: TextureRect = button.get_node("Charge")
@@ -228,7 +297,7 @@ func _show_crews(crews: Array) -> void:
 			button.accessibility_name = tr("screen.crew.button").format(
 					{"number": crew.id, "crew": crew.name, "health": crew.health, "task": task})
 			task = crew_notes.get(crew.id, _short_task(crew))
-		button.custom_minimum_size.x = (SHORT_CREW_WIDTH if _short else CREW_WIDTH) * TextSize.factor
+		button.custom_minimum_size.x = _crew_width(all.size())
 		button.text = tr("screen.crew.button.short" if _short else "screen.crew.button").format(
 				{"number": crew.id, "crew": crew.name, "health": crew.health, "task": task})
 		if _flat:
@@ -236,6 +305,8 @@ func _show_crews(crews: Array) -> void:
 			# What is wrong matters more than the health.
 			var state: Variant = crew_notes.get(crew.id, task if crew.health == 0 else crew.health)
 			button.text = tr("screen.crew.button").format({"number": crew.id, "crew": crew.name, "health": state}).get_slice("\n", 0)
+			if _beside:
+				button.text = _words_beside(button, crew)
 
 
 func _new_crew_button() -> Button:

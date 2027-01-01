@@ -261,12 +261,12 @@ func test_large_text_on_a_low_screen() -> void:
 	for button: String in ["RepairPad", "RepairShield", "Shelter", "BuildShield", "Crew1"]:
 		_check(not "\n" in tr(_control(button).text), "%s has one line: %s" % [button, _control(button).text])
 	_check(_control("RepairPad").text != _control("RepairShield").text, "the two repairs read apart")
-	_check("1 Flint 100" in _text("Crew1") and "Waiting" in _control("Crew1").accessibility_name, "a crew keeps its name and health")
-	var seen: Rect2 = _control("OrderScroll").get_global_rect()
-	_check(seen.encloses(_control("BuildShield").get_global_rect()), "the second row is whole: %s in %s" % [_control("BuildShield").get_global_rect(), seen])
+	_check("Flint 100" in _control("Crew1").accessibility_name and "Waiting" in _control("Crew1").accessibility_name, "a screen reader still gets all of a crew")
+	_check(not _control("RepairPad").visible and _control("RepairShield").visible, "only what needs repair has a button")
+	_check_low_rows("801 wide")
 	_sim._sim.state.crews[0].health = 0
 	_sim.advanced.emit(_sim._sim.steps)
-	_check("Flint Down" in _text("Crew1"), "a crew that is down says so: " + _text("Crew1"))
+	_check(_text("Crew1") == "1 Down", "a crew that is down says so: " + _text("Crew1"))
 	hud._show_setup(true)
 	for frame in 12:
 		await tree.process_frame
@@ -274,12 +274,49 @@ func test_large_text_on_a_low_screen() -> void:
 	for frame in 4:
 		await tree.process_frame
 	_check((_control("SetupScroll") as Control).get_global_rect().encloses(_control("Settings").get_global_rect()), "Settings is whole under More")
+	_sim._sim.state.crews[0].health = 60
+	_sim._sim.state.pad.health = 60
 	hud._show_setup(false)
+	orders.toggle_crew(1)
+	_sim.advanced.emit(_sim._sim.steps)
+	_check(_text("Crew1") == "1 60" and _control("RepairPad").visible, "one that is hurt shows its health: " + _text("Crew1"))
+	for width: int in [730, 916]:
+		tree.root.size = Vector2i(width, 411 if width == 916 else 360)
+		for frame in 12:
+			await tree.process_frame
+		_check_low_rows("%d wide" % width)
+		# With everything damaged, a chosen crew needs a second row.
+		orders.clear()
+		hud.notice.hide()
+		for frame in 12:
+			await tree.process_frame
+		var outpost := _on_screen(8192, 8192)
+		_check(not hud.covers().any(func(part: Rect2) -> bool: return part.grow(8.0).has_point(outpost)), "nothing covers the outpost, %d wide" % width)
+		_check(_control("TopScroll").get_global_rect().encloses(_control("Stores").get_global_rect()), "the stores show under the clock, %d wide" % width)
+		orders.toggle_crew(1)
+	tree.root.size = Vector2i(640, 360)
+	for frame in 12:
+		await tree.process_frame
+	_check(_control("Crew1").get_parent().get_parent() == hud.orders and "1 Flint 60" in _text("Crew1"), "on a narrow one the crews keep their row and names")
+	_check(_control("Crew1").global_position.y == _control("Crew3").global_position.y, "one row for all three")
 	TextSize.apply(tree, 1.0)
 	tree.root.size = Vector2i(1280, 720)
 	for frame in 4:
 		await tree.process_frame
 	_check("\n" in _text("Crew1") and "\n" in tr(_control("RepairPad").text), "small text has two lines again")
+	_check(_control("Stores").get_index() == _control("Forecast").get_index() + 1, "and the stores are back in their place")
+
+
+## The crews stand beside Pause, and no order is cut off.
+func _check_low_rows(when: String) -> void:
+	for crew: String in ["Crew1", "Crew2", "Crew3"]:
+		var button := _control(crew) as Button
+		_check(button.get_global_rect().get_center().y > _control("Pause").global_position.y, "%s is beside Pause, %s" % [crew, when])
+		_check(hud.safe_part().encloses(button.get_global_rect()), "%s is inside the screen, %s" % [crew, when])
+		_check(TextSize.button_width(button, button.text) <= button.size.x + 1.0, "%s shows all its text, %s: %s" % [crew, when, button.text])
+	var seen: Rect2 = _control("OrderScroll").get_global_rect().grow(1.0)
+	for order: Button in hud.orders.get_node(^"Actions").get_children():
+		_check(not order.visible or seen.encloses(order.get_global_rect()), "%s is whole, %s" % [order.name, when])
 
 
 func _show_long_report(lines: int) -> void:

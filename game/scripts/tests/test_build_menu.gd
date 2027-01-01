@@ -125,6 +125,9 @@ func test_map_between_the_buttons_can_be_tapped() -> void:
 
 func test_fits_every_phone() -> void:
 	_run_with(MenuSim.new())
+	# On a low screen, large text leaves out a repair that nothing needs.
+	_sim._sim.state.pad.health = 60
+	_sim.advanced.emit(_sim._sim.steps)
 	var area: SafeArea = hud.get_node("SafeArea")
 	var was_clear := area.clear_part
 	var scroll := _control("OrderScroll")

@@ -176,7 +176,7 @@ func _light_buttons() -> void:
 		# Treat is out of sight until a crew that needs it is chosen.
 		treat = _hud.orders.get_node("%Treat")
 		if not treat.visible:
-			treat = _hud.orders.get_node("%Crews").get_node("Crew%d" % crew)
+			treat = _hud.orders.crews.get_node("Crew%d" % crew)
 	_light(Lessons.TREAT, treat)
 	var repair: bool = _hint.get("words", "") == HintRules.REPAIR_WORDS
 	_light(Lessons.REPAIR, _hud.orders.get_node("%RepairShield") if repair else null)
@@ -191,7 +191,7 @@ func _light_buttons() -> void:
 	_light(Lessons.DRILL, _offer("Kind_" + HintRules.drill_kind(_snapshot)) if _hint.get("lesson") == Lessons.DRILL else null)
 	_light(Lessons.BELTS, _offer("Belt") if _hint.get("lesson") == Lessons.BELTS else null)
 	var let_go: bool = _hint.get("words", "") == HintRules.LET_GO_WORDS
-	_light(Lessons.MOVE_SHIELD, _hud.orders.get_node("%Crews").get_node("Crew%d" % _orders.chosen_crew()) if let_go else null)
+	_light(Lessons.MOVE_SHIELD, _hud.orders.crews.get_node("Crew%d" % _orders.chosen_crew()) if let_go else null)
 	_light(Lessons.SPEED, _hud.pace.get_node("%Speed4") if _speed_would_help() else null)
 
 
