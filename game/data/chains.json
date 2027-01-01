@@ -1,10 +1,8 @@
 {
   "on": false,
   "goods": ["sulphur", "powder"],
-  "deposits": [
-    { "goods": "sulphur", "holds": 120, "x": 2048, "y": -512 },
-    { "goods": "sulphur", "holds": 300, "x": -4096, "y": 2560 }
-  ],
+  "deposits": [],
+  "in_land": [{ "goods": "sulphur", "holds": 120 }],
   "pad": { "goods": ["powder"], "holds": 20 },
   "belts": {
     "tiles_per_metal": 2,

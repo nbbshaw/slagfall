@@ -92,7 +92,9 @@ fn region(seed: u64, lines: usize, mut rules: Rules) -> Option<Settled> {
     });
     let deposits: Vec<_> = deposits.collect();
     let places: Vec<_> = deposits.iter().map(|all| (all.x, all.y)).collect();
-    rules.chains.as_mut()?.deposits = deposits;
+    let chains = rules.chains.as_mut()?;
+    chains.in_land.clear();
+    chains.deposits = deposits;
     let mut sim = Sim::new(seed, rules, slagfall_planet::Region::flat()).ok()?;
     let now = sim.snapshot();
     let pile = now.piles.first()?.id;

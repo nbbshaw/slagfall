@@ -2,6 +2,7 @@
 //! own, which the player can be told before they start.
 
 use serde::{Deserialize, Serialize};
+use slagfall_planet::Region;
 
 use crate::Rules;
 use crate::random::Random;
@@ -93,10 +94,13 @@ impl Rules {
         lengths.map_or(self.last_fall(), |lengths| lengths.hard.falls)
     }
 
-    /// These rules as a run on this seed plays them, with what its map says in the places that
-    /// the other features look at. So none of them has to know about lengths. Doing it again
-    /// changes nothing.
-    pub(crate) fn for_run(mut self, seed: u64) -> Self {
+    /// These rules as a run on this seed and land plays them, with what its map says in the places
+    /// that the other features look at. So none of them has to know about lengths, or where the
+    /// land has its deposits. Doing it again changes nothing.
+    pub(crate) fn for_run(mut self, seed: u64, region: &Region) -> Self {
+        if let Some(chains) = &mut self.chains {
+            chains.dig_into(region, seed);
+        }
         if let (Some(length), Some(lengths)) = (self.run_length(seed), &self.lengths) {
             let map = lengths.map(length.kind).clone();
             self.play_on(&map);
@@ -120,9 +124,9 @@ impl Rules {
 }
 
 impl Sim {
-    /// Whether a new run on the same seed would have the same rules, if the game has `shipped`.
+    /// Whether a new run on the same seed and land would have the same rules, if the game has `shipped`.
     pub fn plays_by(&self, shipped: &Rules) -> bool {
-        shipped.clone().for_run(self.seed) == self.rules
+        shipped.clone().for_run(self.seed, &self.region) == self.rules
     }
 
     pub(crate) fn check_saved_length(&self) -> Result<(), String> {
