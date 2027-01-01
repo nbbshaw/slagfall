@@ -17,6 +17,10 @@ const MODELS: Dictionary[String, String] = {
 	"powder_workshop": "res://art/buildings/workshop_powder",
 }
 
+## How much of the width of its tiles a footing under a finished model takes. Narrower than the
+## foundation of any model, so that it stays hidden where the model reaches the ground.
+const FOOTING := 0.82
+
 ## How far it reaches from its middle, in metres.
 var reach := 0.0
 var ring: MeshInstance3D
@@ -26,6 +30,8 @@ var height := HEIGHT
 
 var _model := FinishedModel.new()
 var _size := Vector2.ZERO
+## How far the land falls away under it, in metres.
+var _drop := 0.0
 var _block: MeshInstance3D
 var _base: MeshInstance3D
 ## Only a planned one has it.
@@ -60,7 +66,8 @@ func move_to(building: Dictionary) -> void:
 				high = maxf(high, height)
 				low = minf(low, height)
 	position = Vector3(middle.x, high, middle.z)
-	var deep := high - low + BASE
+	_drop = high - low
+	var deep := _drop + BASE
 	_base.scale.y = deep / BASE
 	_base.position.y = BASE - deep / 2.0
 	_stand(HEIGHT)
@@ -119,15 +126,32 @@ func _stand(tall: float) -> void:
 	_block.position.y = BASE + tall / 2.0
 
 
-## A finished model has a foundation of its own.
+## A finished model has a foundation of its own. On very steep ground a footing carries it on down.
 func _show_model(path: String) -> void:
-	_model.show_model(path)
+	if path != _model.path:
+		_model.show_model(path)
+		if not path.is_empty() and _drop > _model.depth():
+			_model.add_child(_footing(_model.depth()))
 	var has_model := not _model.path.is_empty()
 	_base.visible = not has_model
 	_block.visible = not has_model
 	if has_model:
 		height = _model.height()
 	label.position.y = height + 2.0
+
+
+## Goes from just inside the foundation to just below the lowest ground.
+func _footing(from: float) -> MeshInstance3D:
+	var column := CylinderMesh.new()
+	column.top_radius = FOOTING / 2.0
+	column.bottom_radius = FOOTING / 2.0
+	column.height = _drop - from + 2.0 * BASE
+	column.radial_segments = 8
+	column.rings = 1
+	var drawn := Shapes.shape(column, Palette.ASH, true)
+	drawn.scale = Vector3(_size.x, 1.0, _size.y)
+	drawn.position.y = column.height / 2.0 - _drop - BASE
+	return drawn
 
 
 func _box(height: float, gap: float) -> BoxMesh:
