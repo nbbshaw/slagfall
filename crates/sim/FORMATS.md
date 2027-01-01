@@ -533,7 +533,7 @@ While loss is on, each crew has `in_danger`, which is true when it could lose so
 
 `people` holds everyone who died in that fall, the first to die first. `metal_cost` is its price, and `tiles` is how long each side is. `place` is `null` until the player gives it one, and then holds the middle in `x` and `y` and the first tile in `tile_x` and `tile_y`. Draw the memorial once `built` is true, and a building site before that.
 
-For a preview under the player's finger, `memorial_spot(x, y)` in the simulation answers like `building_spot`. It has no call in `SlagfallSim` yet.
+For a preview under the player's finger, `memorial_spot(x, y)` on `SlagfallSim` answers like `building_spot`. It is empty while loss is off.
 
 ### Upgrades
 
