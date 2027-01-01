@@ -49,17 +49,25 @@ impl Sim {
         })
     }
 
-    /// Whether this crew stays outside because the player sent it to where the watcher will come
-    /// by. The first time, the player is told. A crew that would stay anyway does not wait.
-    pub(crate) fn wait_for_watcher(&mut self, index: usize) -> bool {
+    pub(crate) fn waits_for_watcher(&self, index: usize) -> bool {
+        let crew = self.crews[index].id;
+        let mut posts = self.hive.iter().flat_map(|hold| &hold.posts);
+        posts.any(|post| post.crew == crew && post.waits && self.is_at_post(post))
+    }
+
+    /// Keeps this crew outside if the player sent it to where the watcher will come by, and tells
+    /// the player. A crew that would stay anyway does not wait.
+    pub(crate) fn wait_for_watcher(&mut self, index: usize) {
         let (crew, at) = (self.crews[index].id, self.crews[index].at);
         let mut posts = self.hive.iter().flat_map(|hold| &hold.posts);
         let found = posts.position(|post| post.crew == crew && self.is_at_post(post));
-        let (Some(post), true) = (found, self.shelters_alone()) else {
-            return false;
+        // One that the audit needs outside could not go in once the watcher is gone.
+        let goes_in = self.shelters_alone() && !self.audit_needs_outside(index);
+        let (Some(post), true) = (found, goes_in) else {
+            return;
         };
         let Some(meets) = self.watcher_comes_by(at) else {
-            return false;
+            return;
         };
         let home = self.steps_to_walk(index, at, self.pad.at);
         let back_in_time =
@@ -74,17 +82,17 @@ impl Sim {
             y,
             back_in_time,
         });
-        true
     }
 
-    /// The first step on which a crew here could stop the watcher in this warning.
+    /// The first step on which a crew here could stop the watcher in this warning. Not the one
+    /// now, because an order comes after everything else in it.
     fn watcher_comes_by(&self, place: Point) -> Option<u32> {
         let near = self.rules.hive.as_ref()?.watcher.stopped_within;
         let watcher = self.hive.as_ref()?.watcher?;
         let Watcher::Flying { until, .. } = watcher else {
             return None;
         };
-        (self.clock.step..=until).find(|&step| {
+        (self.clock.step + 1..=until).find(|&step| {
             let at = watcher.at(step);
             watcher.is_on_its_way(at, step) && place.within(near, at)
         })

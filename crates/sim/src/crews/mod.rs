@@ -567,9 +567,13 @@ impl Sim {
     /// As a warning begins, crews that wait outside for an order go to the shelter. The player
     /// can still send them out again.
     pub(crate) fn shelter_idle_crews(&mut self) {
+        // First, so that the audit knows who stays out only for a while.
+        for index in 0..self.crews.len() {
+            self.wait_for_watcher(index);
+        }
         for index in 0..self.crews.len() {
             let crew = &self.crews[index];
-            if crew.health > 0 && crew.task == Task::Idle && !self.wait_for_watcher(index) {
+            if crew.health > 0 && crew.task == Task::Idle && !self.waits_for_watcher(index) {
                 self.seek_shelter(index);
             }
         }
