@@ -63,6 +63,8 @@ func test_open_ground() -> void:
 	for press in 30:
 		_press("West")
 	_check(hud.targets._place.x == 0, "the place stays on the map")
+	sim.state.merge({"metal": 60, "rare_metal": 30}, true)
+	_sim.advanced.emit(sim.steps)
 	orders.toggle_new_shield()
 	_press("Place")
 	_check(sim.command.type != "build_shield", "the first press marks the place for a new shield")

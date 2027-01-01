@@ -273,6 +273,7 @@ func show_choice(crew: int, crew_down: bool, can_be_treated: bool, shield: int, 
 				order.visible = order.visible and not order.disabled
 		menu.close()
 	_cancel.visible = _can_cancel or menu.visible
+	menu.places_other = building
 	# A feature may mark its own button only after this.
 	menu.show_pressed.call_deferred()
 	_treat.visible = can_be_treated

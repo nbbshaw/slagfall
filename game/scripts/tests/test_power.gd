@@ -196,6 +196,7 @@ func test_it_fits_on_a_phone() -> void:
 
 func test_warned_before_paying_for_a_shield_too_many() -> void:
 	var sim := _new_paused_run()
+	sim.state.merge({"metal": 60, "rare_metal": 30}, true)
 	_show(sim, 1)
 	orders.toggle_new_shield()
 	_check(not _control("PowerPanel").visible and _words_of_place().begins_with("Tap"), "a shield that will have power needs no warning")
