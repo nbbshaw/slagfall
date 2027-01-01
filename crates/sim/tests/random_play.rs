@@ -18,9 +18,9 @@ use slagfall_sim::{
     LengthRules, LossEvent, LossOrder, LossRules, MAP_SIZE, MachineEvent, MachineOrder,
     MachineRules, MapRules, NestRules, Order, Outcome, PeopleRules, Phase, PowderRules, PowerEvent,
     PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder, QuestionRules,
-    RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, Rules, ScoutingEvent,
-    ScoutingRules, ShapeEvent, ShapeRules, Sim, SiteRules, SiteView, Snapshot, StageEvent,
-    StageOrder, StageRules, TaskKind, TruckEvent, TruckOrder, TruckRules, UpgradeEvent,
+    RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, RoughEvent, RoughRules, Rules,
+    ScoutingEvent, ScoutingRules, ShapeEvent, ShapeRules, Sim, SiteRules, SiteView, Snapshot,
+    StageEvent, StageOrder, StageRules, TaskKind, TruckEvent, TruckOrder, TruckRules, UpgradeEvent,
     UpgradeOrder, UpgradeRules, UpgradeTarget, WallEvent, WallOrder, WallRules, WallView,
     WatcherRules, WaveEvent, WaveRules, WeatherEvent, WeatherKind, WeatherRules, WorkView,
     ZoneView,
@@ -511,6 +511,8 @@ struct Reached {
     cracked_and_gathered: u32,
     dusted_and_cooled: u32,
     landed_in_a_gale: u32,
+    zones_exact: u32,
+    crews_in_zones: u32,
     short_in_a_flare: u32,
     stopped_by_a_flare: u32,
     went_to_defend: u32,
@@ -1474,6 +1476,13 @@ fn check_fall(falling: &mut Falling, events: &[Event], seed: u64) {
                 waiting.insert(zone.zone, (zone.likely_size, 1));
                 *left = left.map(|left| left + i64::from(zone.likely_size));
             }
+            EventKind::Rough(RoughEvent::ZoneExact(zone)) => {
+                let area = places.insert(zone.zone, zone.clone()).unwrap();
+                assert!(area.rough && !zone.rough, "seed {seed}: {area:?} {event:?}");
+                let off = distance_from_strip(&area, zone.x, zone.y);
+                let room = f64::from(area.radius - zone.radius) + 2.0;
+                assert!(off <= room, "seed {seed}: {area:?} {event:?}");
+            }
             // They come down as one, and each may still be one size away from the forecast.
             EventKind::Beacon(BeaconEvent::BeaconAnswered {
                 zone, zones, size, ..
@@ -1560,6 +1569,8 @@ fn check_fall(falling: &mut Falling, events: &[Event], seed: u64) {
 fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
     for event in events {
         match event.kind {
+            EventKind::Rough(RoughEvent::ZoneExact(_)) => reached.zones_exact += 1,
+            EventKind::Rough(RoughEvent::CrewInZone { .. }) => reached.crews_in_zones += 1,
             // Healed in the shelter, or back for free as the last crew standing.
             EventKind::CrewRecovered {
                 rare_metal_paid: 0, ..
@@ -1799,6 +1810,14 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
             weather.regions.canyon = vec![WeatherKind::SolarFlare];
         }
     }
+    // For two of every five, zones start out rough, from the first or the second fall.
+    if seed % 5 < 2 {
+        rules.falls.rough = Some(RoughRules {
+            first_fall: 1 + (seed % 5) as u32,
+            radius: 1_536,
+            exact_seconds: 10,
+        });
+    }
     // In a third of the runs few can pay for treatment, so that crews also come back for free.
     if seed % 3 == 1 {
         rules.crews.treatment_cost = 200;
@@ -1986,6 +2005,8 @@ fn random_orders_never_break_a_run() {
             && reached.cracked_and_gathered > 0
             && reached.dusted_and_cooled > 0
             && reached.landed_in_a_gale > 0
+            && reached.zones_exact > 0
+            && reached.crews_in_zones > 0
             && reached.short_in_a_flare > 0
             && reached.stopped_by_a_flare > 0
             && reached.went_to_defend > 0

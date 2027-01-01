@@ -1,13 +1,11 @@
 //! The numbers in `game/data/guns.json`.
 
-use serde::{Deserialize, Deserializer, Serialize, de::Error};
-
-use serde_json::Value;
+use serde::{Deserialize, Serialize};
 
 use crate::MAP_SIZE;
 use crate::buildings::BuildingKind;
 use crate::chains::ChainRules;
-use crate::rules::{MOST, in_range};
+use crate::rules::{MOST, if_on, in_range};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -32,18 +30,6 @@ pub struct PowderRules {
     pub goods_each: u32,
     /// What a loaded gun takes off with a shot, in percent of what it does without.
     pub damage_percent: u32,
-}
-
-/// Powder has a switch of its own, like a whole file.
-fn if_on<'de, D: Deserializer<'de>>(from: D) -> Result<Option<PowderRules>, D::Error> {
-    let mut content = Value::deserialize(from)?;
-    let on = content.as_object_mut().and_then(|all| all.remove("on"));
-    let rules = match on {
-        None | Some(Value::Bool(true)) => serde_json::from_value(content),
-        Some(Value::Bool(false)) => Ok(None),
-        Some(_) => return Err(D::Error::custom("on must be true or false")),
-    };
-    rules.map_err(D::Error::custom)
 }
 
 impl PowderRules {
