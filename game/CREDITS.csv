@@ -15,6 +15,7 @@ art/terrain/rock*,"Space Base Bits rocks, repainted",Kay Lousberg,https://kaylou
 art/icons/*,Interface icons,Slagfall contributors,"Drawn as code by Claude (Anthropic), art-source/icons.py",CC0-1.0,yes
 art/plates/*,Steel plates for the interface,Slagfall contributors,"Drawn by a script that Claude Code wrote, https://github.com/nbbshaw/slagfall",MPL-2.0,yes
 art/line_icons/*,Line icons for buttons,Slagfall contributors,"Drawn by a script that Claude Code wrote, https://github.com/nbbshaw/slagfall",MPL-2.0,yes
+art/app_icon/*,App icon (broken moon),Slagfall contributors,"Drawn in Blender and as code by scripts that Claude Code wrote, art-source/app_icon: https://github.com/nbbshaw/slagfall",CC0-1.0,yes
 art/buildings/*,Drills and workshops,Slagfall contributors,"Built with Blender by a script that Claude Code wrote, art-source/models: https://github.com/nbbshaw/slagfall",CC0-1.0,yes
 art/colony/*,Homes and colony buildings,Slagfall contributors,"Built with Blender by a script that Claude Code wrote, art-source/models: https://github.com/nbbshaw/slagfall",CC0-1.0,yes
 art/defences/*,"Beacon, shield posts, slag walls and ground gun",Slagfall contributors,"Built with Blender by a script that Claude Code wrote, art-source/models: https://github.com/nbbshaw/slagfall",CC0-1.0,yes

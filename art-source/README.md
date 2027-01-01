@@ -211,6 +211,15 @@ The interface is made of bolted steel plates.
 - [`line_icons.py`](line_icons.py) draws `game/art/line_icons/`, white icons for buttons. Show them at 16 units or larger, in the colour of the words beside them, and only on a dark plate.
 - The font is Saira Semi Condensed, in `saira_semibold.ttf` and `saira_bold.ttf`, cut by [`make_saira.py`](fonts/make_saira.py). Add no more weights, because each costs memory. Its digits differ in width, so switch on the feature `tnum` for clocks and counters. It has no Cyrillic, Greek or ◆, so it needs fallback fonts.
 
+## App icon
+
+The icon is the broken moon, chosen by the project owner. `app_icon/render.py` draws it in Blender as `moon.png`, and `app_icon/make.py` makes every size from that. Change the scripts, never the finished files in `game/art/app_icon/`.
+
+- `icon.png` is for Linux, Windows and the game's window. `export/` holds the files that go into the Mac and Android builds only, so Godot does not import them.
+- Android cuts the icon to its own shape. Only the middle 66 of its 108 units is always visible, and the moon and its pieces stay inside it.
+- `app_icon/one_colour.py` draws the one-colour version that Android tints to match the phone's theme. It is traced from the full icon: same cracks, same pieces. Keep the two alike. It also holds one-colour versions of five other icons, for a later choice of icon in the settings.
+- `make.py <folder>` also makes the pictures for Google Play (512 pixels) and Apple (1024 pixels).
+
 ## Sound
 
 - Every event the simulation sends needs something the player can see or hear. An event with neither is a bug.
