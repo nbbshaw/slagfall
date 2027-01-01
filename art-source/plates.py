@@ -86,7 +86,7 @@ def gradient(name: str, steps: Gradient) -> str:
 
 
 def plate(
-    edge: Gradient, fill: Gradient | None, cut: float = CUT, wide: float = 2, rivets: bool = False, stripes: str = ""
+    edge: Gradient, fill: Gradient | None, cut: float = CUT, wide: float = 2, rivets: bool = False, stripes: str = "", strip: float = 0
 ) -> str:
     lines = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{SIZE}" height="{SIZE}" viewBox="0 0 {SIZE} {SIZE}">']
     lines.append(f"<defs>{gradient('edge', edge)}{gradient('fill', fill) if fill else ''}</defs>")
@@ -97,6 +97,10 @@ def plate(
     lines.append(f'<path d="{ring}" fill="url(#edge)" fill-rule="evenodd"/>')
     if stripes:
         lines += [f'<path d="{shape}" fill="{stripes}"/>' for shape in stripe_shapes(wide, cut)]
+    if strip:
+        # As high as `strip`, between the cut corners. It tells a chosen button apart without colour.
+        ends = [(cut, 0), (SIZE - cut, 0), (SIZE - cut + strip, strip), (cut - strip, strip)]
+        lines.append(f'<path d="M{"L".join(f"{x} {y}" for x, y in ends)}z" fill="{WORDS}"/>')
     if rivets:
         for x in (MARGIN - 2.5, SIZE - MARGIN + 2.5):
             lines.append(f'<circle cx="{x}" cy="{MARGIN - 2.5}" r="1.7" fill="{mix("HULL", "HULL_LIGHT", 0.2)}"/>')
@@ -119,6 +123,8 @@ def plates(colours: dict[str, str]) -> dict[str, tuple[str, Gradient | None, lis
     """The drawing of each plate, its fill, and the colours of the words that lie on it."""
     danger = colours["DANGER"]
     danger_edge = [(0, danger), (1, danger)]
+    machine = colours["MACHINE"]
+    machine_edge = [(0, machine), (1, machine)]
     lamp_edge = [(0, colours["LAMP"]), (1, mix(colours["LAMP"], "HULL_DARK", 0.5))]
     meant = [WORDS, danger, colours["LAMP"]]
     return {
@@ -126,16 +132,18 @@ def plates(colours: dict[str, str]) -> dict[str, tuple[str, Gradient | None, lis
         "panel_low": (plate(STEEL_EDGE, PANEL, cut=LOW_CUT), PANEL, meant),
         "notice": (plate(lamp_edge, PANEL, cut=LOW_CUT), PANEL, meant),
         "warning": (plate(danger_edge, warm(danger), stripes=danger), warm(danger), meant),
+        "machines": (plate(machine_edge, warm(machine), cut=LOW_CUT), warm(machine), [WORDS, machine]),
         "button": (plate(STEEL_EDGE, RAISED), RAISED, [WORDS]),
         "button_hover": (plate(BRIGHT_EDGE, HOVERED), HOVERED, [WORDS]),
         "button_pressed": (plate(FLAT_EDGE, SUNK), SUNK, [WORDS]),
-        "button_chosen": (plate(CHOSEN_EDGE, CHOSEN, wide=3), CHOSEN, [WORDS]),
+        "button_chosen": (plate(CHOSEN_EDGE, CHOSEN, strip=4), CHOSEN, [WORDS]),
+        "button_main": (plate(CHOSEN_EDGE, CHOSEN), CHOSEN, [WORDS]),
         "button_off": (plate(FLAT_EDGE, FLAT), FLAT, [WORDS_OFF]),
         "button_focus": (plate([(0, colours["LAMP"]), (1, colours["LAMP"])], None, wide=3), None, []),
         "text_box": (plate(FLAT_EDGE, SUNK, cut=LOW_CUT), SUNK, [WORDS, WORDS_OFF]),
         "scroll_handle": (plate(BRIGHT_EDGE, [(0, "HULL"), (1, "HULL")], cut=4), None, []),
         "tag": (plate(STEEL_EDGE, FLAT, cut=LOW_CUT), FLAT, meant),
-        "tag_chosen": (plate(CHOSEN_EDGE, CHOSEN, cut=LOW_CUT), CHOSEN, [WORDS]),
+        "tag_chosen": (plate(CHOSEN_EDGE, CHOSEN, cut=LOW_CUT, strip=3), CHOSEN, [WORDS]),
     }
 
 

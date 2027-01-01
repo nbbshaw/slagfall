@@ -18,6 +18,9 @@ from fontTools.varLib import instancer
 
 FONTS = Path(__file__).resolve().parents[2] / "game" / "art" / "fonts"
 SEMI_CONDENSED = 87.5
+# As tall as Open Sans, the engine's font. Saira's own lines are a sixth taller, which leaves less
+# room on a phone. Only doubled Vietnamese accents reach out, by a twentieth of the text size.
+ASCENT, DESCENT = 1069, 293
 WEIGHTS = {"semibold": ("SemiBold", 600), "bold": ("Bold", 700)}
 
 
@@ -33,6 +36,10 @@ def main() -> None:
             font["name"].setName(text, number, 3, 1, 0x409)
         font["OS/2"].usWeightClass = weight
         font["OS/2"].usWidthClass = 4
+        font["hhea"].ascent = font["OS/2"].sTypoAscender = font["OS/2"].usWinAscent = ASCENT
+        font["hhea"].descent = font["OS/2"].sTypoDescender = -DESCENT
+        font["OS/2"].usWinDescent = DESCENT
+        font["hhea"].lineGap = font["OS/2"].sTypoLineGap = 0
         font.save(FONTS / f"saira_{name}.ttf")
 
 

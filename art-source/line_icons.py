@@ -64,6 +64,26 @@ ICONS: dict[str, tuple[str, str]] = {
     "drill": ("", "M5 3h22v5H5zM9 10.5h14l-1.6 5H10.6zM11.4 18h9.2L19 23h-6zM13.8 25.5h4.4L16 30z"),
     "more": ("", "M4 13.5h5v5H4zM13.5 13.5h5v5h-5zM23 13.5h5v5h-5z"),
     "warning": ("M16 5.5 28 27H4zM16 13v6", "M14.2 21.5h3.6v3.4h-3.6z"),
+    # Three people.
+    "crews": (
+        "",
+        "M16 4a4.4 4.4 0 1 0 .1 0zM9.5 28v-9l3-4h7l3 4v9zM5 9a3.2 3.2 0 1 0 .1 0zM1.5 26v-7l2-2.5h4V26z"
+        "M27 9a3.2 3.2 0 1 0 .1 0zM24.5 26v-9.5h4l2 2.5v7z",
+    ),
+    # A person and an arrow back.
+    "fetch": ("M30 16H19M23.5 10.5 18 16l5.5 5.5", "M9.5 5a4.6 4.6 0 1 0 .1 0zM2.5 28v-7l3.5-4.5h6l3 3.5v8z"),
+    # A bowl with steam.
+    "food": ("M12 11c-3-3 3-4 0-7.5M20 11c-3-3 3-4 0-7.5", "M3 15h26a13 13 0 0 1-26 0z"),
+    # A standing stone with two lines of writing.
+    "memorial": ("M9 26V11l7-6 7 6v15M4 27.5h24M12.5 14h7M12.5 20.5h7", ""),
+    "list": ("M11 7h17M11 16h17M11 25h17", "M4 5h4v4H4zM4 14h4v4H4zM4 23h4v4H4z"),
+    # A window with a bar on top.
+    "menu": ("M5 7h22v19H5z", "M5 7h22v6H5z"),
+    # A hand that points.
+    "hint": ("", "M11 4.5a2 2 0 0 1 4 0V13l10 2.5 2 2.5-2 10H13L5 19l2-2.5 4 2.5z"),
+    # A double chevron.
+    "machines": ("M6 8l10 8 10-8M6 17l10 8 10-8", ""),
+    "info": ("", "M13.5 4h5v5h-5zM11 12h7.5v11.5H22V28H10v-4.5h3.5v-7H11z"),
     "arrow": ("M4 16h22M18 7l9 9-9 9", ""),
 }
 
