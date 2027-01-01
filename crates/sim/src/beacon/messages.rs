@@ -51,6 +51,8 @@ pub struct BeaconView {
 pub struct StandingBeacon {
     pub x: i32,
     pub y: i32,
+    /// How far it calls from here. Further than usual beside a nest of the hive.
+    pub reach: i32,
     #[serde(flatten)]
     pub call: BeaconCall,
 }
@@ -81,6 +83,8 @@ pub struct BeaconCall {
 pub struct BeaconSpot {
     pub x: i32,
     pub y: i32,
+    /// How far it calls from here. Further than usual beside a nest of the hive.
+    pub reach: i32,
     #[serde(flatten)]
     pub call: BeaconCall,
     /// What an order to place it here now would cost.

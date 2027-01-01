@@ -36,7 +36,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `waves/` | Waves of enemies that march on the pad: when they come, their way, and fighting them. |
 | `guns/` | Guns against enemies: setting them up, moving them and shooting. New ones are just entries in `guns.json` |
 | `weather/` | Which falls have weather, and what it does. Off for now |
-| `opponents/` | How the hive and rival companies respond to the way the player plays. Nothing uses it yet |
+| `opponents/` | How the hive and rival companies respond to the way the player plays. `nests/` is the hive's hold on a region, off for now, with its numbers in `hive.json`. Nothing uses the companies yet |
 | `roads/` | Laying, cutting and mending roads. `paths/roads.rs` finds the ways that use them |
 | `loss/` | Death in a crew that is left lying, the goodbye, memorials, and new people. It needs people and buildings |
 | `carry/` | Bringing gathered metal home, on foot or by truck |

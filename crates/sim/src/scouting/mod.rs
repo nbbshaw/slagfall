@@ -206,8 +206,9 @@ impl Sim {
             new.extend(scouting.look(Tile::under(crew.at), sight));
         }
         self.find_piles(&new);
-        // Before the zones, because one that could hit a site the player knows is shown.
+        // Before the zones, because one that could hit a site or nest the player knows is shown.
         self.find_sites();
+        self.find_nests();
         self.show_zones();
     }
 
@@ -220,6 +221,7 @@ impl Sim {
             scouting.see(tile);
             self.find_piles(&[tile]);
             self.find_sites();
+            self.find_nests();
             self.show_zones();
         }
     }
@@ -303,6 +305,7 @@ impl Sim {
                 || shields.any(|shield| middle.within(hit(shield), shield.at))
                 || self.could_hurt_building(middle, blast)
                 || self.could_hit_found_site(middle, radius)
+                || self.could_hit_found_nest(middle, radius)
                 || self.could_cut_belt(middle, radius, size)
                 || self.could_hurt_truck(middle, blast)
                 || self.could_cut_road(middle, radius, size)

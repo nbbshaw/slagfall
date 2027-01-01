@@ -173,6 +173,7 @@ impl Sim {
                 self.prove_if_due();
                 self.announce_fall();
                 self.care_for_crews();
+                self.hive_rests();
                 self.welcome_new_people();
                 self.start_carrying();
                 self.ask_again_before_a_trap();
@@ -185,12 +186,14 @@ impl Sim {
                 self.drop_question();
                 self.crumble_walls();
                 self.forecast_fall();
+                self.watcher_leaves();
                 self.warn_of_short_power();
                 self.grieving_crews_shelter();
                 self.shelter_idle_crews();
             }
             Phase::Fall => {
                 self.clock.hard_fall = false;
+                self.hive_learns();
                 self.beacon_calls();
                 self.watch_audit();
             }
@@ -199,6 +202,7 @@ impl Sim {
                 self.ask_again_before_a_trap();
                 self.settle_if_proven();
                 self.finish_audit();
+                self.pods_hatch();
             }
         }
     }

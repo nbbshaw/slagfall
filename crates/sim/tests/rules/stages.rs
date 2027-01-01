@@ -228,8 +228,15 @@ fn a_slag_sea_has_nothing_to_clear() {
         falls_to_call: 3,
         last_fall: 12,
     });
-    let mut sim = Sim::new(1, rules, land).unwrap();
-    assert_eq!(started(&kinds(sim.advance())), [Stage::Secure]);
+    // Nor does the hive live there.
+    for hive in [None, Some(super::hive::hive_rules())] {
+        let rules = Rules {
+            hive,
+            ..rules.clone()
+        };
+        let mut sim = Sim::new(1, rules, land.clone()).unwrap();
+        assert_eq!(started(&kinds(sim.advance())), [Stage::Secure]);
+    }
 }
 
 /// The other islands are out of reach on foot.

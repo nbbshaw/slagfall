@@ -1,0 +1,202 @@
+//! What goes in and out about the hive. `FORMATS.md` explains it.
+
+use serde::{Deserialize, Serialize};
+
+use crate::opponents::harm::Tactic;
+use crate::opponents::hive::Answer;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum HiveOrder {
+    BreakNest { crew: u32, nest: u32 },
+    BreakPods { crew: u32 },
+}
+
+/// How much of the harm since the last lesson one tactic did, in percent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct Share {
+    pub tactic: Tactic,
+    pub percent: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum HiveEvent {
+    NestFound {
+        nest: u32,
+        first: bool,
+        x: i32,
+        y: i32,
+    },
+    /// Once a second while a crew breaks a nest.
+    NestWorked {
+        nest: u32,
+        crew: u32,
+        x: i32,
+        y: i32,
+        health: u32,
+    },
+    NestHitBySlag {
+        nest: u32,
+        zone: u32,
+        x: i32,
+        y: i32,
+        size: u32,
+        /// Whether a beacon called it. The hive learns only from that.
+        called: bool,
+        health: u32,
+    },
+    /// By a crew or by slag, so one of `crew` and `zone` is `None`.
+    NestBroken {
+        nest: u32,
+        crew: Option<u32>,
+        zone: Option<u32>,
+        x: i32,
+        y: i32,
+        metal: u32,
+        rare_metal: u32,
+    },
+    NestHealed {
+        nest: u32,
+        x: i32,
+        y: i32,
+        health: u32,
+    },
+    /// The pile is gone, with all its metal.
+    NestAte {
+        /// `None` if nobody has found the nest.
+        nest: Option<u32>,
+        pile: u32,
+        x: i32,
+        y: i32,
+        size: u32,
+    },
+    HiveHurtCrew {
+        crew: u32,
+        x: i32,
+        y: i32,
+        damage: u32,
+        health: u32,
+    },
+    /// A crew caught it on its way home, so what it saw is lost.
+    HiveWatcherStopped {
+        crew: u32,
+        x: i32,
+        y: i32,
+    },
+    HiveLearned {
+        shares: Vec<Share>,
+    },
+    /// The player has not hurt it since the last lesson, so it learns nothing and forgets nothing.
+    HiveSawNothing,
+    /// The hive answers this tactic less than before, or not at all.
+    HiveForgot {
+        tactic: Tactic,
+        answer: Answer,
+    },
+    /// Pods with a stronger answer to this tactic have begun to grow.
+    HiveGrowing {
+        tactic: Tactic,
+        answer: Answer,
+        hatches_after_fall: u32,
+    },
+    /// Once a second while a crew breaks pods.
+    HivePodsWorked {
+        crew: u32,
+        x: i32,
+        y: i32,
+        health: u32,
+    },
+    /// Nothing hatches from them. The hive still remembers, so new ones may grow.
+    HivePodsBroken {
+        crew: u32,
+        x: i32,
+        y: i32,
+    },
+    HiveHatched {
+        tactic: Tactic,
+        answer: Answer,
+    },
+}
+
+/// What the player knows of the hive.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct HiveView {
+    /// Those that have been found, broken ones included.
+    pub nests: Vec<NestView>,
+    /// `None` if none grow, or nobody has seen the place.
+    pub pods: Option<PodsView>,
+    /// `None` between the fall and the next calm, or if it is out of sight.
+    pub watcher: Option<WatcherView>,
+    /// Each tactic the hive knows something about.
+    pub tactics: Vec<TacticView>,
+    /// Slag that comes down this near to a nest hits it.
+    pub hit_radius: i32,
+    pub crew_damage_per_second: u32,
+    pub crew_stops_at: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct NestView {
+    pub id: u32,
+    pub x: i32,
+    pub y: i32,
+    pub first: bool,
+    pub health: u32,
+    pub max_health: u32,
+    /// The pile it will eat next, unless a crew cuts it first.
+    pub eats_pile: Option<u32>,
+    /// When it eats, or `None` if it is not about to.
+    pub eats_at_step: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct PodsView {
+    pub x: i32,
+    pub y: i32,
+    pub health: u32,
+    pub max_health: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WatcherState {
+    Watching,
+    FlyingHome,
+    Home,
+    Stopped,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct WatcherView {
+    pub state: WatcherState,
+    pub x: i32,
+    pub y: i32,
+    /// A crew this near stops it while it flies.
+    pub stopped_within: i32,
+    /// Where it will fly, or flies now. `None` once it is home or stopped.
+    pub flight: Option<FlightView>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct FlightView {
+    /// The nest it flies to, or `None` if the player has not found it.
+    pub nest: Option<u32>,
+    /// That nest, or else only a place one tile further on its way.
+    pub x: i32,
+    pub y: i32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct TacticView {
+    pub tactic: Tactic,
+    /// Its part of the last lesson, in percent.
+    pub last_share: u32,
+    /// How well the hive remembers it, from 0 to 100.
+    pub memory: u32,
+    pub answer: Answer,
+    /// The answer that grows in pods, or `None`.
+    pub growing: Option<Answer>,
+    /// What is left of the harm this tactic does.
+    pub harm_percent: u32,
+}

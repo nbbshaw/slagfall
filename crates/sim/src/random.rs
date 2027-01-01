@@ -25,6 +25,11 @@ impl Random {
         Self::for_fall(seed ^ 0x7765_6174_6865_7221, fall)
     }
 
+    /// Where the hive's watcher sits before each fall.
+    pub(crate) fn for_hive(seed: u64, fall: u32) -> Self {
+        Self::for_fall(seed ^ 0x6869_7665_2077_6174, fall)
+    }
+
     /// Where waves come from. The constant does the same here.
     pub(crate) fn for_waves(seed: u64, fall: u32) -> Self {
         Self::for_fall(seed ^ 0x656e_656d_7920_7721, fall)

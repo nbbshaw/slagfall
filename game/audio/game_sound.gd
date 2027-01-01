@@ -23,6 +23,9 @@ const SILENT: Array[String] = [
 	"fog_hurt_crew",  # Comes every second. A loop will cover it before weather is switched on.
 	"spores_ate_metal",  # Comes every few seconds. A loop will cover it before weather is switched on.
 	"site_worked",  # Comes every second. The crew's work is a loop in place_sound.gd.
+	"nest_worked",  # The same.
+	"hive_pods_worked",  # The same.
+	"hive_hurt_crew",  # Comes with those, and is heard only when it puts the crew down.
 	"enemy_appeared",  # The sound for the wave plays once for all enemies, and their march is a loop.
 	"enemy_hurt",  # Comes every second. The enemy strikes back as often, and that is heard.
 	"wave_left",  # The next wave starts, or the run ends, at that moment.
@@ -193,6 +196,23 @@ static func sound_for(event: Dictionary) -> String:
 			return "building_damaged" if event.health > 0 else ""
 		"site_broken":
 			return "building_broken" if event.crew == null else "building_removed"
+		# Stand-ins, until the hive has sounds of its own. It is off until then.
+		"nest_found":
+			return "pile_found"
+		"nest_hit_by_slag":
+			return "building_damaged"
+		"nest_broken":
+			return "building_broken" if event.crew == null else "building_removed"
+		"nest_ate", "nest_healed", "hive_forgot":
+			return "slag_cold"
+		"hive_watcher_stopped", "hive_pods_broken":
+			return "shield_ready"
+		"hive_learned", "hive_growing", "hive_hatched":
+			return "crew_awaits_treatment"
+		"hive_hurt_crew":
+			return "" if event.health > 0 else "crew_down"
+		"hive_saw_nothing":
+			return "slag_cooled"
 		"enemy_hit_crew":
 			return "enemy_hit_crew" if event.health > 0 else "crew_down"
 		"wall_struck":

@@ -1,0 +1,25 @@
+{
+  "on": false,
+  "small_nest": { "health": 450, "metal": 40, "rare_metal": 0 },
+  "first_nest": { "health": 675, "metal": 80, "rare_metal": 10 },
+  "heal_each_calm": 20,
+  "breaking_per_second": 3,
+  "crew_damage_per_second": 2,
+  "crew_stops_at": 20,
+  "pod_health": 45,
+  "hit_radius": 512,
+  "slag_damage_per_size": 100,
+  "beacon_reach": 3584,
+  "eats_after_seconds": 20,
+  "eats_percent": 25,
+  "watcher": { "nearest": 1536, "furthest": 2560, "speed_per_second": 256, "home_before_fall_seconds": 10, "stopped_within": 256 },
+  "learning": {
+    "old_parts": 3,
+    "partly_from": 45,
+    "fully_from": 70,
+    "partly_until": 30,
+    "fully_until": 55,
+    "partly_percent": 67,
+    "fully_percent": 50
+  }
+}

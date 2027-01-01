@@ -3,32 +3,37 @@
 //! It learns the tactic that hurts it most and forgets it when the player changes. Each answer
 //! opens a new weakness, so teaching it the wrong lesson is a plan the player can make.
 
+use serde::{Deserialize, Serialize};
+
 use super::harm::{Harm, Tactic};
+use crate::rules::in_range;
 
 /// Memory is kept in hundredths. In whole numbers it would stop moving short of its goal, and an
 /// answer could stay for good or never come.
 const HUNDREDTHS: u32 = 100;
 
 /// The limits are in whole points of memory, which runs from 0 to 100.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct HiveRules {
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LearningRules {
     /// How many parts of the old memory go with one part of the newest fall.
-    pub(crate) old_parts: u32,
+    pub old_parts: u32,
     /// Memory from which the hive answers a tactic, partly and fully.
-    pub(crate) partly_from: u32,
-    pub(crate) fully_from: u32,
+    pub partly_from: u32,
+    pub fully_from: u32,
     /// An answer lasts until memory is below these. They are lower than the numbers above, so
     /// that an answer does not come and go.
-    pub(crate) partly_until: u32,
-    pub(crate) fully_until: u32,
+    pub partly_until: u32,
+    pub fully_until: u32,
     /// What is left of the harm that an answered tactic does.
-    pub(crate) partly_percent: u32,
-    pub(crate) fully_percent: u32,
+    pub partly_percent: u32,
+    pub fully_percent: u32,
 }
 
 /// How well the hive stands up to one tactic.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Answer {
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Answer {
     #[default]
     None,
     Partly,
@@ -36,14 +41,16 @@ pub(crate) enum Answer {
 }
 
 /// An answer that is growing, for the player to see and to break.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Pods {
     pub(crate) answer: Answer,
     pub(crate) hatch_after_fall: u32,
 }
 
 /// What the hive knows of one tactic.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Lesson {
     memory_hundredths: u32,
     pub(crate) answer: Answer,
@@ -51,7 +58,8 @@ pub(crate) struct Lesson {
 }
 
 /// One mind across the planet, so there is one of these however many regions it holds.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Hive {
     /// In the order of [`Tactic::ALL`].
     lessons: [Lesson; Tactic::ALL.len()],
@@ -65,13 +73,33 @@ impl Lesson {
 }
 
 impl Tactic {
-    /// Lures and quiet work take attention from the others, but the hive never answers them.
+    /// Lures take attention from the others, but the hive never answers them.
     fn can_be_answered(self) -> bool {
-        !matches!(self, Self::Lures | Self::Quiet)
+        self != Self::Lures
     }
 }
 
-impl HiveRules {
+impl LearningRules {
+    pub(crate) fn check(&self) -> Result<(), String> {
+        in_range("old_parts", self.old_parts, 0, 100)?;
+        in_range("partly_from", self.partly_from, 1, 100)?;
+        in_range("fully_from", self.fully_from, self.partly_from, 100)?;
+        in_range("fully_until", self.fully_until, 1, self.fully_from)?;
+        let most = self.partly_from.min(self.fully_until);
+        in_range("partly_until", self.partly_until, 1, most)?;
+        in_range("partly_percent", self.partly_percent, 1, 100)?;
+        in_range("fully_percent", self.fully_percent, 1, self.partly_percent)
+    }
+
+    /// What is left of the harm that a tactic with this answer does.
+    pub(crate) fn percent_left(&self, answer: Answer) -> u32 {
+        match answer {
+            Answer::None => 100,
+            Answer::Partly => self.partly_percent,
+            Answer::Fully => self.fully_percent,
+        }
+    }
+
     /// The answer that fits this memory, for a hive that has or is growing `now`.
     fn answer(&self, memory: u32, now: Answer) -> Answer {
         let stays = |answer, until| now >= answer && memory >= until;
@@ -86,6 +114,23 @@ impl HiveRules {
 }
 
 impl Hive {
+    /// Whether these lessons can come from play, for a run that was just loaded.
+    pub(crate) fn is_possible(&self, fall: u32) -> bool {
+        let sum: u64 = self
+            .lessons
+            .iter()
+            .map(|lesson| u64::from(lesson.memory_hundredths))
+            .sum();
+        let fits = |(lesson, tactic): (&Lesson, Tactic)| {
+            let answers = lesson.answer > Answer::None || lesson.pods.is_some();
+            (tactic.can_be_answered() || !answers)
+                && lesson
+                    .pods
+                    .is_none_or(|pods| pods.answer > lesson.answer && pods.hatch_after_fall == fall)
+        };
+        sum <= u64::from(100 * HUNDREDTHS) && self.lessons.iter().zip(Tactic::ALL).all(fits)
+    }
+
     pub(crate) fn lesson(&self, tactic: Tactic) -> &Lesson {
         &self.lessons[tactic as usize]
     }
@@ -96,7 +141,7 @@ impl Hive {
     ///
     /// Weaker answers count at once, and stronger ones have to [`grow`](Self::grow). A fall with
     /// no harm teaches nothing, so the player cannot make the hive forget by doing nothing.
-    pub(crate) fn learn(&mut self, harm: &Harm, rules: &HiveRules) {
+    pub(crate) fn learn(&mut self, harm: &Harm, rules: &LearningRules) {
         let Some(shares) = harm.shares() else {
             return;
         };
@@ -124,7 +169,7 @@ impl Hive {
 
     /// The calm before this fall begins. Returns the tactics that new pods are growing against.
     /// Pods that the player broke come back here while the hive remembers enough.
-    pub(crate) fn grow(&mut self, fall: u32, rules: &HiveRules) -> Vec<Tactic> {
+    pub(crate) fn grow(&mut self, fall: u32, rules: &LearningRules) -> Vec<Tactic> {
         let mut growing = Vec::new();
         for (lesson, tactic) in self.lessons.iter_mut().zip(Tactic::ALL) {
             let answer = rules.answer(lesson.memory(), lesson.answer);
@@ -158,12 +203,8 @@ impl Hive {
 
     /// What is left of this harm, which should be the sum of a whole visit or volley. No tactic is
     /// ever switched off, so this is never nothing, and harm of 1 is not weakened.
-    pub(crate) fn harm_done(&self, tactic: Tactic, harm: u32, rules: &HiveRules) -> u32 {
-        let percent = match self.lesson(tactic).answer {
-            Answer::None => return harm,
-            Answer::Partly => rules.partly_percent,
-            Answer::Fully => rules.fully_percent,
-        };
+    pub(crate) fn harm_done(&self, tactic: Tactic, harm: u32, rules: &LearningRules) -> u32 {
+        let percent = rules.percent_left(self.lesson(tactic).answer);
         let left = u64::from(harm) * u64::from(percent) / 100;
         (left as u32).max(harm.min(1))
     }
@@ -172,9 +213,9 @@ impl Hive {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use Tactic::{Breaking, Drones, Guns, Lures, Quiet};
+    use Tactic::{Breaking, Drones, Guns, Lures};
 
-    const RULES: HiveRules = HiveRules {
+    const RULES: LearningRules = LearningRules {
         old_parts: 3,
         partly_from: 45,
         fully_from: 70,
@@ -269,7 +310,7 @@ mod tests {
         hive.hatch(6);
         let mut answers = vec![hive.lesson(Guns).answer];
         for _ in 0..4 {
-            hive.learn(&harm(&[(Quiet, 1)]), &RULES);
+            hive.learn(&harm(&[(Lures, 1)]), &RULES);
             answers.push(hive.lesson(Guns).answer);
         }
         use Answer::{Fully, None, Partly};
@@ -353,13 +394,11 @@ mod tests {
     }
 
     #[test]
-    fn lures_and_quiet_work_are_remembered_but_never_answered() {
-        for tactic in [Lures, Quiet] {
-            let hive = play(20, |_| harm(&[(tactic, 100)]));
-            assert!(hive.lesson(tactic).memory() > 90);
-            assert_eq!(hive.lesson(tactic).answer, Answer::None);
-            assert_eq!(hive.lesson(tactic).pods, None);
-        }
+    fn lures_are_remembered_but_never_answered() {
+        let hive = play(20, |_| harm(&[(Lures, 100)]));
+        assert!(hive.lesson(Lures).memory() > 90);
+        assert_eq!(hive.lesson(Lures).answer, Answer::None);
+        assert_eq!(hive.lesson(Lures).pods, None);
     }
 
     #[test]

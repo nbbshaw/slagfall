@@ -18,6 +18,7 @@ mod falls;
 mod fetching;
 mod guns;
 mod hiring;
+mod hive;
 mod lengths;
 mod loss;
 mod machines;
@@ -137,4 +138,9 @@ fn rules_with_small_slag(zones: u32) -> Rules {
     rules.shields.radius = MAP_SIZE;
     rules.shields.damage_per_size = 35;
     rules
+}
+
+fn health_of_crews(sim: &Sim) -> Vec<u32> {
+    let crews = sim.snapshot().crews;
+    crews.iter().map(|crew| crew.health).collect()
 }

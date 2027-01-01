@@ -251,11 +251,6 @@ fn fall_on_sites(change: impl Fn(&mut Rules)) -> (Sim, Vec<EventKind>) {
     (sim, events)
 }
 
-fn health_of_crews(sim: &Sim) -> Vec<u32> {
-    let crews = sim.snapshot().crews;
-    crews.iter().map(|crew| crew.health).collect()
-}
-
 #[test]
 fn a_half_turned_site_shelters_the_crew_inside_from_a_blast() {
     let (sim, _) = fall_on_sites(|_| {});

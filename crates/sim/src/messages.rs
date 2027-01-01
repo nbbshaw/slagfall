@@ -16,6 +16,7 @@ use crate::hiring::{Food, HiringEvent, HiringOrder, HiringView};
 use crate::lengths::RunLength;
 use crate::loss::{LossEvent, LossOrder, MemorialView};
 use crate::machines::{MachineEvent, MachineOrder, SiteView};
+use crate::opponents::{HiveEvent, HiveOrder, HiveView};
 use crate::people::{PeopleEvent, PersonView};
 use crate::power::{PowerEvent, PowerView};
 use crate::questions::{QuestionEvent, QuestionOrder, QuestionsView};
@@ -95,6 +96,8 @@ pub enum Order {
     Questions(QuestionOrder),
     #[serde(untagged)]
     Roads(RoadOrder),
+    #[serde(untagged)]
+    Hive(HiveOrder),
     #[serde(untagged)]
     Trucks(TruckOrder),
     #[serde(untagged)]
@@ -306,6 +309,8 @@ pub enum EventKind {
     #[serde(untagged)]
     Beacon(BeaconEvent),
     #[serde(untagged)]
+    Hive(HiveEvent),
+    #[serde(untagged)]
     Walls(WallEvent),
     #[serde(untagged)]
     Weather(WeatherEvent),
@@ -384,6 +389,8 @@ pub enum FinishedReason {
     TurnedThisFall,
     /// The machines came out before the crew was done.
     SiteGuarded,
+    /// The crew is weak from working at the hive. It can be sent back.
+    TooHurt,
     /// Another crew drives it now.
     TruckTaken,
     TruckBroken,
@@ -507,6 +514,8 @@ pub enum TaskKind {
     RepairBelt,
     RaiseWall,
     RepairRoad,
+    BreakNest,
+    BreakPods,
     TakeTruck,
     RepairTruck,
     SetUpBuilding,
@@ -585,6 +594,9 @@ pub struct Snapshot {
     /// `None` while beacons are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub beacon: Option<BeaconView>,
+    /// `None` while the hive is off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hive: Option<HiveView>,
     /// `None` while walls are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub walls: Option<WallsView>,
