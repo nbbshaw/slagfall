@@ -27,17 +27,27 @@ static func about(kind: Dictionary, moves: bool, nests := false) -> String:
 			"metres": roundi(kind.reach / Ground.UNITS_PER_METRE), "seconds": kind.setup_seconds})
 
 
-## Added while choosing a place for a gun where the hive lives, if it would have nothing to shoot at
-## there that the player knows of. Where machines attack, a gun has work to do anywhere.
-static func without_nest(kind: Dictionary, spot: Dictionary, snapshot: Dictionary) -> String:
-	if not kind.has("reach") or not snapshot.has("hive") or snapshot.has("waves"):
+## That a gun could hit nothing from a place, as far as anybody knows, or nothing if it could. Where
+## only the hive attacks, that is when no known nest is in reach. It is said first, because large
+## text can push the end out of view.
+static func out_of_reach(kind: Dictionary, spot: Dictionary, snapshot: Dictionary) -> String:
+	if not kind.has("reach") or spot.is_empty() or spot.refused != null or not (snapshot.has("waves") or snapshot.has("hive")):
 		return ""
-	var nests: Array = snapshot.hive.nests
+	var place := Vector2(spot.x, spot.y)
+	var nests: Array = snapshot.get("hive", {}).get("nests", [])
 	var left := nests.filter(func(nest: Dictionary) -> bool: return nest.health > 0)
-	if left.is_empty() and not nests.is_empty():
+	if left.any(func(nest: Dictionary) -> bool: return place.distance_to(Vector2(nest.x, nest.y)) <= kind.reach):
 		return ""
-	var is_near := func(nest: Dictionary) -> bool: return Vector2(nest.x - spot.x, nest.y - spot.y).length() <= kind.reach
-	return "" if left.any(is_near) else " " + _tr("guns.no_nest")
+	var key := "guns.no_nest"
+	if snapshot.has("waves"):
+		var waves := [snapshot.waves.here, snapshot.waves.coming].filter(func(wave: Variant) -> bool: return wave != null)
+		if waves.is_empty() or waves.any(func(wave: Dictionary) -> bool:
+				return WaveRoute.distance_to(wave.route, place, snapshot.pad.radius) <= kind.reach):
+			return ""
+		key = "guns.path_out_of_reach"
+	elif left.is_empty() and not nests.is_empty():
+		return ""
+	return _tr(key).format({"metres": roundi(kind.reach / Ground.UNITS_PER_METRE)}) + " "
 
 
 ## How far a gun is from shooting, or nothing for any other building. `crews` knows who carries it,

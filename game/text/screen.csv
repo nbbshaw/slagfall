@@ -140,6 +140,7 @@ screen.crew.awaits_treatment,screen.crew.await_treatment,{crews} is down. Choose
 screen.crew.await_at_prices,,{crews} are down. Choose one to treat it.,{crews} is a list from screen.list.names of entries from screen.crew.with_price.
 screen.crew.with_price,,{crew} ({rare} rare metal),A crew and what treating it costs.
 screen.crew.finished.no_metal,,{crew} stopped: there is no metal left for repairs.,
+screen.repair.no_metal,,"Order given, but you lack metal: this needs {metal}.","Shown at once after an order to repair or mend something, while there is not enough metal to begin. The crew still goes, because metal may come in. {metal} is a number. Keep it short."
 screen.crew.finished.pile_empty,,{crew} has gathered everything there.,
 screen.crew.finished.repaired,,{crew} has finished the repair.,
 screen.crew.finished.no_way_there,,{crew} stopped: nobody can walk there any more.,

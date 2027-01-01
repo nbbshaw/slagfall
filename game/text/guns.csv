@@ -3,7 +3,8 @@ guns.about,,Shoots machines up to {metres} metres away once a crew has set it up
 guns.about_move,,Shoots machines up to {metres} metres away.,Follows the sentence that a gun can move to a place. Keep it short.
 guns.about.nests,,Shoots machines and nests of the hive up to {metres} metres away once a crew has set it up.,The same where the hive lives.
 guns.about_move.nests,,Shoots machines and nests of the hive up to {metres} metres away.,The same for moving a gun where the hive lives.
-guns.no_nest,,No known nest in reach.,Follows one of the sentences above where the hive lives and no machines attack. The player may not have found every nest. Keep it short.
+guns.no_nest,,No known nest within {metres} metres.,"A warning before the sentence that a gun fits at a place, where the hive lives and no machines attack. The player may not have found every nest. {metres} is how far the gun shoots. Keep it short."
+guns.path_out_of_reach,,The machines' path is out of reach: over {metres} metres away.,"A warning before the sentence that a gun fits at a place. The next wave would pass too far away, so the gun could not shoot. {metres} is how far it shoots. Keep it short."
 guns.fits,,{name} fits here.,Shown while choosing a place for a new gun. Keep it short.
 guns.can_move,,{name} can move here.,Shown while choosing a new place for a gun. Keep it short.
 guns.choose_place,,Choose its new place on the map.,Shown after pressing Move. It is about a gun.

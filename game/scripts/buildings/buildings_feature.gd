@@ -174,7 +174,7 @@ func words_at(kind: String, at: Vector2i) -> String:
 		return ""
 	if here.refused != null:
 		return refusal(here.refused)
-	return tr("buildings.room_here").format({"name": BuildingWords.title(_kind.kind)})
+	return GunWords.out_of_reach(_kind, here, _snapshot) + tr("buildings.room_here").format({"name": BuildingWords.title(_kind.kind)})
 
 
 func show_event(event: Dictionary) -> void:
@@ -365,6 +365,10 @@ func _is_same(one: Dictionary, other: Dictionary) -> bool:
 	return one.tile_x == other.tile_x and one.tile_y == other.tile_y
 
 
+func _has_warning() -> bool:
+	return not GunWords.out_of_reach(_kind, spot, _snapshot).is_empty()
+
+
 func _draw_spot() -> void:
 	if _preview == null:
 		_preview = _new_shape(spot, _kind.kind, true)
@@ -396,10 +400,8 @@ func _show_panel() -> void:
 		_panel.hide()
 	elif not _kind.is_empty():
 		var moves := _moving != 0
-		var fits: bool = not spot.is_empty() and spot.refused == null
-		var words := tr("guns.choose_place" if moves else "buildings.choose_place") if spot.is_empty() \
-				else BuildingWords.about(_kind, spot, moves, _snapshot.has("hive"))
-		_panel.show_place(words + (GunWords.without_nest(_kind, spot, _snapshot) if fits else ""), fits, moves)
+		_panel.show_place(tr("guns.choose_place" if moves else "buildings.choose_place") if spot.is_empty()
+				else BuildingWords.about(_kind, spot, moves, _snapshot.has("hive"), GunWords.out_of_reach(_kind, spot, _snapshot)), not spot.is_empty() and spot.refused == null, moves)
 	elif not building.is_empty() and _waiting.is_empty() and not orders.looks_closer:
 		var words := _state(building, _snapshot) + UpgradeWords.fitted(_snapshot, "building", _chosen).replace("\n", " ")
 		words += GunWords.loading(building, _kind_of(building.kind))
