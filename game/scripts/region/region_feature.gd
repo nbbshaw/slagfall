@@ -151,6 +151,11 @@ func reason() -> String:
 	return ""
 
 
+## The key of a title for the report at the end of a run, if this knows a better one. Nothing if empty.
+func end_title(_outcome: String) -> String:
+	return ""
+
+
 ## How many losses of the last fall that report tells. They count in its title.
 func losses() -> int:
 	return 0

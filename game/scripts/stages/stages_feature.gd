@@ -83,8 +83,9 @@ func words_at(kind: String, _at: Vector2i) -> String:
 	return "\n".join(StagesPanel.lines(_snapshot)) if kind == "pad" else ""
 
 
-func report(whole_run: bool) -> String:
-	return tr("stages.report.taken") if whole_run and _outcome == "survived" else ""
+## Taking the region is the goal here, so it says that and not only that the outpost stands.
+func end_title(outcome: String) -> String:
+	return "stages.report.taken" if outcome == "survived" else ""
 
 
 func reason() -> String:

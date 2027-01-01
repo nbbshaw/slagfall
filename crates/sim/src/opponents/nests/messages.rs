@@ -115,9 +115,11 @@ pub enum HiveEvent {
         tactic: Tactic,
         hatches_after_fall: u32,
     },
-    /// This tactic did the most harm, and the hive has the answer to it already, so no pods grow.
-    HiveKeptAnswer {
+    /// This tactic did the most harm, but no pods grow. Either the hive has the answer to it
+    /// already, or there is none.
+    HiveGrowsNothing {
         tactic: Tactic,
+        answered: bool,
     },
     /// Once a second while a crew breaks pods.
     HivePodsWorked {
@@ -220,8 +222,8 @@ pub struct TacticView {
     pub answered: bool,
     /// Whether that answer grows in pods.
     pub growing: bool,
-    /// Whether this did the most harm in the last fall, but the hive had the answer already.
-    pub kept: bool,
+    /// Whether this did the most harm in the last fall, and no pods grow because of it.
+    pub grows_nothing: bool,
     /// How much of its usual harm this tactic does. More than 100 for breaking while burrowers
     /// hollow out the nests, and for guns while the shells are thick and brittle.
     pub harm_percent: u32,

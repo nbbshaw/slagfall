@@ -212,8 +212,8 @@ func show_event(event: Dictionary) -> void:
 			_report.append(tr("hive.saw_nothing"))
 		"hive_growing":
 			_pods_to_tell = event.tactic
-		"hive_kept_answer":
-			notice_wanted.emit(HiveWords.kept(event.tactic))
+		"hive_grows_nothing":
+			notice_wanted.emit(HiveWords.nothing_grows(event.tactic, event.answered))
 		"hive_pods_broken":
 			_tell("hive.pods_broken", {"crew": _crew(event.crew)})
 		"hive_hatched":

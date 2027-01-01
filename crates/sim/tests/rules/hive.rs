@@ -360,8 +360,14 @@ fn the_hive_answers_what_hurt_it_most_and_lures_change_nothing() {
         shares: vec![lures],
     };
     assert_eq!(events, [learned]);
-    go_on(&mut sim, 6, 0);
+    let nothing = HiveEvent::HiveGrowsNothing {
+        tactic: Tactic::Lures,
+        answered: false,
+    };
+    let events = news(go_on(&mut sim, 6, 0));
+    assert_eq!(events.last(), Some(&nothing), "{events:?}");
     assert_eq!(hive(&sim).pods, None);
+    assert!(knows(&sim, Tactic::Lures).unwrap().grows_nothing);
     assert_eq!(knows(&sim, Tactic::Lures).unwrap().harm_percent, 100);
     assert_eq!(knows(&sim, Tactic::Breaking).unwrap().harm_percent, 50);
 }

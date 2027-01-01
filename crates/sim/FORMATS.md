@@ -258,7 +258,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 {"step":250,"type":"hive_learned","shares":[{"tactic":"breaking","percent":100}]}
 {"step":340,"type":"nest_ate","nest":null,"pile":12,"x":4275,"y":9174,"size":2}
 {"step":400,"type":"hive_growing","tactic":"breaking","hatches_after_fall":2}
-{"step":1200,"type":"hive_kept_answer","tactic":"guns"}
+{"step":1600,"type":"hive_grows_nothing","tactic":"lures","answered":false}
 {"step":428,"type":"hive_pods_worked","crew":2,"x":9088,"y":4736,"health":15}
 {"step":438,"type":"hive_pods_broken","crew":2,"x":9088,"y":4736}
 {"step":800,"type":"nest_healed","nest":5,"x":8064,"y":7808,"health":140}
@@ -376,7 +376,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | `hive_learned` | The fall begins, and the watcher is home. `shares` tells how much of the harm since the last lesson each tactic did, in percent. |
 | `hive_saw_nothing` | The watcher is home, but the player had not hurt the hive. It learns nothing, and its answer stays. |
 | `hive_growing` | As calm begins, pods grow with the answer to `tactic`, which did the most harm. |
-| `hive_kept_answer` | As calm begins, no pods grow, because `tactic` did the most harm and the hive has the answer to it already. |
+| `hive_grows_nothing` | As calm begins, no pods grow, though `tactic` did the most harm. With `answered` the hive has the answer to it already. Without it there is no answer to it, as with slag that a beacon called. |
 | `hive_pods_worked` | Once a second while a crew breaks pods. |
 | `hive_pods_broken` | Nothing hatches from them. The next lesson may grow new ones. |
 | `hive_hatched` | The fall is over, and the answer to `tactic` counts from now on, in place of the one before. |
@@ -680,13 +680,13 @@ For a preview while the player drags, `road_plan(x, y, to_x, to_y, bend)` on `Sl
 `hive` is in the snapshot only while the hive is on. This is what it holds:
 
 ```json
-{"nests":[{"id":5,"x":8064,"y":7808,"first":false,"health":120,"max_health":300,"eats_pile":null,"eats_at_step":null,"metal":40,"rare_metal":0},{"id":6,"x":9088,"y":3968,"first":true,"health":450,"max_health":450,"eats_pile":null,"eats_at_step":null,"metal":80,"rare_metal":10}],"pods":{"x":9088,"y":4736,"health":45,"max_health":45},"watcher":{"state":"watching","x":4224,"y":8576,"stopped_within":256,"flight":{"nest":6,"x":9088,"y":3968}},"tactics":[{"tactic":"breaking","last_share":100,"answered":false,"growing":true,"kept":false,"harm_percent":100,"percent_once_hatched":50},{"tactic":"guns","last_share":0,"answered":false,"growing":false,"kept":false,"harm_percent":100,"percent_once_hatched":150}],"hit_radius":512,"beacon_within":512,"crew_damage_per_second":2,"crew_stops_at":20}
+{"nests":[{"id":5,"x":8064,"y":7808,"first":false,"health":120,"max_health":300,"eats_pile":null,"eats_at_step":null,"metal":40,"rare_metal":0},{"id":6,"x":9088,"y":3968,"first":true,"health":450,"max_health":450,"eats_pile":null,"eats_at_step":null,"metal":80,"rare_metal":10}],"pods":{"x":9088,"y":4736,"health":45,"max_health":45},"watcher":{"state":"watching","x":4224,"y":8576,"stopped_within":256,"flight":{"nest":6,"x":9088,"y":3968}},"tactics":[{"tactic":"breaking","last_share":100,"answered":false,"growing":true,"grows_nothing":false,"harm_percent":100,"percent_once_hatched":50},{"tactic":"guns","last_share":0,"answered":false,"growing":false,"grows_nothing":false,"harm_percent":100,"percent_once_hatched":150}],"hit_radius":512,"beacon_within":512,"crew_damage_per_second":2,"crew_stops_at":20}
 ```
 
 - `nests` holds those the player has found, also broken ones, with `health` 0. In the salvage, `eats_pile` is the pile a nest will eat at `eats_at_step`. It takes another as soon as a crew begins to cut that one. Both are `null` when it is not about to eat a pile the player can see. `metal` and `rare_metal` are what it leaves on the ground once it is broken.
 - `pods` is `null` when none grow or nobody has seen the place. They stand 3 tiles from the First Nest, or nearer where the land is too steep. They live on if the nest beside them is broken while another still stands.
 - `watcher` is `null` from the fall to the next calm, and while it is over ground nobody has seen. `state` is `watching`, `flying_home`, `home` or `stopped`. Only one that is flying home can be stopped, by any crew within its `stopped_within`, and with 0 by nobody. `flight` tells where it will fly, or flies now, in a straight line from `x` and `y`, so that the player can choose a place to wait for it. If the player has found the nest it flies to, `nest` is its id, and `x` and `y` are its place. If not, `nest` is `null`, and `x` and `y` are only one tile further on its way. `flight` is `null` once it is home or stopped. It may fly faster than a crew runs.
-- `tactics` holds each tactic the hive has seen. `last_share` is its part of the last lesson in percent. `answered` says whether the hive has the answer to it now, and `growing` whether that grows in the pods. `kept` is true from the calm until the next one if the tactic did the most harm in the fall before, but the hive had the answer already, so that no pods grow. `harm_percent` is how much of its usual harm the tactic does. For `breaking` it can be more than 100 while the hive answers `guns`, and the other way round. `percent_once_hatched` is what `harm_percent` will be when the pods that grow now have hatched, and `null` while none grow. Both are in the list as soon as either number is not 100, even if the player has never used that tactic, so that the player can be told both halves before and after the pods hatch.
+- `tactics` holds each tactic the hive has seen. `last_share` is its part of the last lesson in percent. `answered` says whether the hive has the answer to it now, and `growing` whether that grows in the pods. `grows_nothing` is true from the calm until the next one if the tactic did the most harm in the fall before, but no pods grow because of it. `harm_percent` is how much of its usual harm the tactic does. For `breaking` it can be more than 100 while the hive answers `guns`, and the other way round. `percent_once_hatched` is what `harm_percent` will be when the pods that grow now have hatched, and `null` while none grow. Both are in the list as soon as either number is not 100, even if the player has never used that tactic, so that the player can be told both halves before and after the pods hatch.
 - Slag that comes down within `hit_radius` of a nest hits it. A beacon within `beacon_within` of a nest calls from further, and what it called hits the nest too.
 - A crew at work on the hive loses `crew_damage_per_second`, and stops by itself when it has `crew_stops_at` left.
 

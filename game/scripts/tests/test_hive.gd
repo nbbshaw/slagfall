@@ -165,13 +165,15 @@ func test_the_panel_says_how_it_answers() -> void:
 	_show(sim)
 	panel = "Harm to nests now: crews 200%, guns 50%"
 	_check(_text("HiveText") == panel, "the same once they hatched: " + _text("HiveText"))
-	tactics[1].kept = true
+	tactics[1].grows_nothing = true
 	_show(sim)
 	panel += "\nGuns did the most harm last fall. The hive already has its answer."
 	_check(_text("HiveText") == panel, "and why nothing grows when it learned the same again: " + _text("HiveText"))
-	_event({"type": "hive_kept_answer", "tactic": "guns"})
+	_event({"type": "hive_grows_nothing", "tactic": "guns", "answered": true})
 	_check(_text("Notice").begins_with("Guns did the most harm last fall. The hive already"), "a message says so as the calm begins: " + _text("Notice"))
-	tactics[1].kept = false
+	tactics[1].grows_nothing = false
+	_event({"type": "hive_grows_nothing", "tactic": "lures", "answered": false})
+	_check(_text("Notice") == "Called slag did the most harm last fall. No pods grow this time.", "without an answer it says only what happens: " + _text("Notice"))
 	tactics[0].harm_percent = 100
 	tactics[1].merge({"answered": false, "harm_percent": 100}, true)
 	_show(sim)
@@ -307,7 +309,7 @@ func test_messages_fit_on_phones() -> void:
 				{"type": "hive_learned", "shares": [{"tactic": "breaking", "percent": 70}, {"tactic": "lures", "percent": 30}]},
 				{"type": "hive_growing", "tactic": "lures", "hatches_after_fall": 3},
 				{"type": "hive_hatched", "tactic": "guns"},
-				{"type": "hive_kept_answer", "tactic": "lures"},
+				{"type": "hive_grows_nothing", "tactic": "lures", "answered": false},
 				{"type": "nest_broken", "nest": 1, "crew": 1, "zone": null, "building": null, "pile": 9, "metal": 80, "rare_metal": 10},
 				{"type": "nest_ate", "nest": null, "pile": 3},
 				{"type": "crew_ordered", "crew": 1, "task": "move", "x": 6100, "y": 6100},
@@ -342,8 +344,8 @@ func _hive_run() -> FakeSim:
 		"pods": {"x": 11000, "y": 6500, "health": 45, "max_health": 45},
 		"watcher": _watcher("watching", {"nest": null, "x": 6256, "y": 6000}),
 		"tactics": [
-			{"tactic": "breaking", "last_share": 30, "answered": true, "growing": false, "kept": false, "harm_percent": 50, "percent_once_hatched": 200},
-			{"tactic": "guns", "last_share": 70, "answered": false, "growing": true, "kept": false, "harm_percent": 200, "percent_once_hatched": 50},
+			{"tactic": "breaking", "last_share": 30, "answered": true, "growing": false, "grows_nothing": false, "harm_percent": 50, "percent_once_hatched": 200},
+			{"tactic": "guns", "last_share": 70, "answered": false, "growing": true, "grows_nothing": false, "harm_percent": 200, "percent_once_hatched": 50},
 		],
 		"hit_radius": 512, "beacon_within": 768, "crew_damage_per_second": 2, "crew_stops_at": 20,
 	}
