@@ -17,6 +17,8 @@ pub struct HiveRules {
     pub heal_each_calm: u32,
     /// What a crew does to a nest or to pods each second, before any answer weakens it.
     pub breaking_per_second: u32,
+    /// What a gun does to a nest in its reach, in percent of what it does to an enemy.
+    pub gun_percent: u32,
     /// What working there costs the crew each second.
     pub crew_damage_per_second: u32,
     /// The crew stops by itself when it has this much left. The player can send it back.
@@ -69,6 +71,7 @@ impl HiveRules {
         }
         in_range("heal_each_calm", self.heal_each_calm, 0, MOST)?;
         in_range("breaking_per_second", self.breaking_per_second, 1, MOST)?;
+        in_range("gun_percent", self.gun_percent, 0, 100)?;
         in_range(
             "crew_damage_per_second",
             self.crew_damage_per_second,

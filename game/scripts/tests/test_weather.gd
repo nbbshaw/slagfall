@@ -194,6 +194,16 @@ func test_a_flare_says_how_long_it_weakens_the_outpost() -> void:
 	sim.state.power.merge({"supply": 1, "is_short": true, "weakened_by_flare": true}, true)
 	_show(sim, FLARE.merged({"is_here": true}, true))
 	_check("50% of its power" in _text("WeatherText"), "and what it does once it is here: " + _text("WeatherText"))
+	_check("achines" not in _text("WeatherText"), "without waves there are no machines to stop")
+	sim.state["waves"] = {"here": null, "coming": null, "enemies": []}
+	for is_here: bool in [false, true]:
+		_show(sim, FLARE.merged({"is_here": is_here}, true))
+		_check("Machines" in _text("WeatherText") and "Machines" in _feature().words_at("pad", Vector2i(8192, 8192)),
+				"with waves it says that machines stop: " + _text("WeatherText"))
+	_show(sim, COLD)
+	_check("achines" not in _text("WeatherText"), "no other weather stops them")
+	_show(sim, FLARE.merged({"is_here": true}, true))
+	sim.state.erase("waves")
 	var shortage := PowerPanel.new()
 	_check("solar flare" in shortage.effect_of_another(sim.state.power) and "{" not in shortage.effect_of_another(sim.state.power),
 			"also while the player places another shield: " + shortage.effect_of_another(sim.state.power))

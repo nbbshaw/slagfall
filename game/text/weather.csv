@@ -46,5 +46,6 @@ weather.solar_flare.forecast,,A solar flare comes with fall {fall}.,Shown from t
 weather.solar_flare.here,,A solar flare is here.,
 weather.solar_flare.effect,,"The outpost keeps {outpost_power_percent}% of its power until the next warning, and shields without enough lose more. Landing zones shrink to {zone_radius_percent}% of their width.",After either of the two lines above.
 weather.solar_flare.harm,,The outpost keeps {outpost_power_percent}% of its power until the next warning.,Takes the place of the line above on screen once the flare is here.
+weather.solar_flare.machines,,Machines on their way stop while slag falls.,Added to either of the two lines above in a run with waves of machines.
 weather.solar_flare.passed,,The solar flare is over.,Shown in the calm after it.
 weather.solar_flare.lasts,,The outpost stays weak until the next warning.,Shown in the calm after it.

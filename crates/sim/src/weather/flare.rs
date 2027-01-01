@@ -20,6 +20,12 @@ impl Sim {
         }
     }
 
+    /// Whether the slag of this fall comes down in a flare. Machines that are not at the pad then
+    /// stand still and hit nothing.
+    pub(crate) fn flare_stops_machines(&self, fall: u32) -> bool {
+        self.flare_in(fall).is_some()
+    }
+
     /// How far from the middle of its zone the slag of this fall can land, before any gale.
     /// Rounded up, so that slag never lands outside what the forecast shows.
     pub(crate) fn zone_radius(&self) -> i32 {

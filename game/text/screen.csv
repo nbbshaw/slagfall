@@ -102,12 +102,15 @@ screen.crew.chosen_treatable,,{crew} is down and takes no orders. Press Treat to
 screen.crew.chosen_down,,{crew} is down and takes no orders. It can be treated once it is calm.,
 screen.crew.awaits_treatment,screen.crew.await_treatment,{crews} is down. Choose it to treat it for {rare} rare metal.,{crews} is one name or a list from screen.list.names.
 ,,{crews} are down. Choose one to treat it for {rare} rare metal.,
+screen.crew.await_at_prices,,{crews} are down. Choose one to treat it.,{crews} is a list from screen.list.names of entries from screen.crew.with_price.
+screen.crew.with_price,,{crew} ({rare} rare metal),A crew and what treating it costs.
 screen.crew.finished.no_metal,,{crew} stopped: there is no metal left for repairs.,
 screen.crew.finished.pile_empty,,{crew} has gathered everything there.,
 screen.crew.finished.repaired,,{crew} has finished the repair.,
 screen.crew.finished.no_way_there,,{crew} stopped: nobody can walk there any more.,
-screen.shield.tap_to_build,,Tap where to build the shield.,
-screen.shield.tap_to_move,,Tap where to move it. It must set up again before it works.,
+screen.shield.tap_to_build,,"Tap where to build the shield. Inside the ring, it covers the outpost.",The map shows a ring around the outpost meanwhile.
+screen.shield.tap_to_move,,"Tap where to move it. Inside the ring, it covers the outpost. It must set up again first.",The map shows a ring around the outpost meanwhile.
+screen.shield.leaves_outpost,,No shield covers the outpost now.,After the player moved the last shield away from it.
 screen.shield.none_damaged,,No shield is damaged.,
 screen.shield.stays,,The shield stays where it is.,
 screen.pile.steady,,{metal} metal and {rare} rare metal. Choose a crew to gather it.,
@@ -216,6 +219,8 @@ screen.map.size.3,,"Large or\nmedium",Shown on the map. Keep it short.
 screen.map.size.4,,"Huge or\nlarge",Shown on the map. Keep it short.
 screen.map.size.unsure,,Small?,"Shown on the map where slag looks small, while one piece of a shower is huge and nobody knows which. Keep it short."
 screen.map.size.certain,,Size {size},"Shown on the map where slag of a known size comes down. Small is 1, medium 2, large 3 and huge 4, and this can be larger. Keep it short."
+screen.zones_outside,screen.zones_outside.many,"Slag lands this way, outside the view.","Shown when the mouse rests on an arrow at the side of the map."
+,,"{count} pieces of slag land this way, outside the view.",
 screen.map.pad,,Outpost {health},Shown on the map. Keep it short.
 screen.map.pad_hurt,,Outpost -{damage},Shown on the map. Keep it short.
 screen.map.metal,,{count} metal,Shown on the map. Keep it short.

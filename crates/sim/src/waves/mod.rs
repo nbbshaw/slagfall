@@ -419,7 +419,13 @@ impl Sim {
                 let reaches_pad =
                     self.clock.phase_ends + fall * rules.reaches_pad_at_fall_percent / 100;
                 let sets_off = i64::from(reaches_pad) - walk;
-                sets_off.max(i64::from(step) + 1) as u32
+                let sets_off = sets_off.max(i64::from(step) + 1) as u32;
+                // None sets off while a flare keeps them from walking.
+                if self.flare_stops_machines(plan.fall) && sets_off > self.clock.phase_ends {
+                    self.clock.phase_ends + fall
+                } else {
+                    sets_off
+                }
             }
         }
     }
@@ -493,11 +499,21 @@ impl Sim {
         self.wall_ahead(enemy.at(route), next.at(route))
     }
 
+    /// Every kind of enemy there is so far is a machine. In the step that ends the fall they go on.
+    fn are_stopped(&self) -> bool {
+        self.clock.phase == Phase::Fall
+            && self.clock.step < self.clock.phase_ends
+            && self.flare_stops_machines(self.clock.fall)
+    }
+
     fn at_pad(&self, at: Point) -> bool {
         at.within(self.rules.pad.radius, self.pad.at)
     }
 
     fn move_enemies(&mut self) {
+        if self.are_stopped() {
+            return;
+        }
         let Some(rules) = &self.rules.waves else {
             return;
         };
@@ -525,7 +541,7 @@ impl Sim {
     }
 
     fn send_next_enemy(&mut self) {
-        let step = self.clock.step;
+        let (step, are_stopped) = (self.clock.step, self.are_stopped());
         let (Some(rules), Some(waves)) = (&self.rules.waves, &mut self.waves) else {
             return;
         };
@@ -533,6 +549,10 @@ impl Sim {
             return;
         };
         if wave.to_come == 0 || wave.next_on_step != step {
+            return;
+        }
+        if are_stopped {
+            wave.next_on_step += 1;
             return;
         }
         wave.to_come -= 1;
@@ -636,7 +656,7 @@ impl Sim {
         let Some(rules) = &self.rules.waves else {
             return;
         };
-        let rules = rules.marcher.clone();
+        let (rules, are_stopped) = (rules.marcher.clone(), self.are_stopped());
         for (enemy, at) in self.enemies_at() {
             let Point { x, y } = at;
             if self.at_pad(at) {
@@ -654,6 +674,9 @@ impl Sim {
                     self.end(Outcome::PadLost);
                     return;
                 }
+                continue;
+            }
+            if are_stopped {
                 continue;
             }
             // Asked again for each, because the one before may have brought the wall down.
@@ -911,6 +934,7 @@ impl Sim {
                 y: at.y,
                 at_pad: self.at_pad(at),
                 at_wall: self.held_by_wall(enemy, route),
+                stopped: self.are_stopped() && !self.at_pad(at),
                 health: enemy.health,
                 max_health: rules.marcher.health,
             })

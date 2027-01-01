@@ -62,7 +62,7 @@ func fit_text() -> void:
 
 
 ## `weather` and `power` are the snapshot's parts about them, or empty.
-func show_weather(weather: Dictionary, power: Dictionary = {}) -> void:
+func show_weather(weather: Dictionary, power: Dictionary = {}, has_waves := false) -> void:
 	var lasting := after_flare(power) if weather.is_empty() else ""
 	visible = not weather.is_empty() or not lasting.is_empty()
 	if not visible:
@@ -76,12 +76,16 @@ func show_weather(weather: Dictionary, power: Dictionary = {}) -> void:
 		return
 	_title.text = _say(weather, "here" if weather.is_here else "forecast")
 	# Shorter once it is here, because then the map itself shows which places are safe.
-	_text.text = _say(weather, "harm" if weather.is_here else "effect")
+	_text.text = _say(weather, "harm" if weather.is_here else "effect") + _to_machines(weather, has_waves)
 
 
 ## What the weather is and when, and then all that it does.
-func words(weather: Dictionary) -> String:
-	return _say(weather, "here" if weather.is_here else "forecast") + "\n" + _say(weather, "effect")
+func words(weather: Dictionary, has_waves := false) -> String:
+	return _say(weather, "here" if weather.is_here else "forecast") + "\n" + _say(weather, "effect") + _to_machines(weather, has_waves)
+
+
+func _to_machines(weather: Dictionary, has_waves: bool) -> String:
+	return " " + tr("weather.solar_flare.machines") if has_waves and weather.kind == "solar_flare" else ""
 
 
 ## The harm of a flare lasts through the calm after its fall. Empty at any other time.

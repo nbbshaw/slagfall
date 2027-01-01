@@ -26,6 +26,7 @@ The game shows one screen at a time. `game/scenes/main.tscn` only switches betwe
 | Scouting: ground nobody has seen, ground nobody is near, and what is hidden there. Off in `game/data/scouting.json` | `game/scenes/scouting/`, `game/scripts/scouting/` |
 | The four stages of taking a region, and the button that calls the last stand. Off in `game/data/stages.json` | `game/scenes/stages/`, `game/scripts/stages/` |
 | Waves of enemies: the way they walk, the enemies and their hits. Off in `game/data/waves.json` | `game/scenes/waves/`, `game/scripts/waves/` |
+| The hive: its nests, pods and watcher, and what it has learned. Off in `game/data/hive.json` | `game/scripts/hive/`, `game/text/hive.csv` |
 | Playing by keyboard, changing keys | `game/scenes/keys/`, `game/scripts/keys/` |
 | Words | `game/text/` |
 | Tests | `game/scripts/tests/` |
@@ -116,6 +117,8 @@ A phone takes most of a second to prepare a shader that the sun lights, and the 
 
 - Place everything with `Ground.to_world`, which gives the ground's height. The landing pad is at height 0.
 - A flat shape disappears into a slope. Use `LandMarking.ring` for rings, and `Ground.land.patch` for anything that has its own shader.
+- `ZonePointers` shows where landing zones outside the view are. It gives their rectangles to `RegionView`, so that words on the map keep clear of them.
+- While the player places a shield, `ShieldReach` rings the ground from where it covers the outpost.
 - Danger must also show behind hills, as landing zones do with `zone_behind.gdshader`.
 
 ## Words

@@ -23,6 +23,7 @@ const SILENT: Array[String] = [
 	"fog_hurt_crew",  # Comes every second. A loop will cover it before weather is switched on.
 	"site_worked",  # Comes every second. The crew's work is a loop in place_sound.gd.
 	"nest_worked",  # The same.
+	"nest_shot",  # The same, for each gun.
 	"hive_pods_worked",  # The same.
 	"hive_crew_waits",  # The screen says it by name.
 	"hive_hurt_crew",  # Comes with those, and is heard only when it puts the crew down.

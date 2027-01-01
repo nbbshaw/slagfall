@@ -144,6 +144,13 @@ func test_the_clock_waits() -> void:
 	_check("Run ends after the wave" in hud.status.phase_text(), "the end of the run waits too")
 
 
+func test_the_list_says_that_a_flare_stopped_a_machine() -> void:
+	var walking := _enemy(1, 3000)
+	_check("stopped" not in WaveWords.enemy(walking), "it walks")
+	var words := WaveWords.enemy(walking.merged({"stopped": true}))
+	_check("solar flare" in words and "100 of 100" in words, "it stands: " + words)
+
+
 func test_what_crews_can_do_about_machines_at_the_pad() -> void:
 	var sim := _enemies_run()
 	var crew: Dictionary = sim.state.crews[0]
