@@ -43,6 +43,33 @@ func test_a_nest_heals() -> void:
 	_check(_feature()._nests[1].label.text == "290/450", "for a while")
 
 
+## Guns shoot at enemies where there are waves and at nests where there is a hive, and a region can
+## have either or both. Whoever draws a shot must be on whenever it can be fired.
+func test_every_shot_is_drawn() -> void:
+	for waves: bool in [true, false]:
+		for hive: bool in [true, false]:
+			var sim := _hive_run()
+			if not hive:
+				sim.state.erase("hive")
+			sim.state.erase("waves")
+			if waves:
+				sim.state["waves"] = {"enemies": [{"id": 1, "kind": "marcher", "x": 12000, "y": 7000, "at_pad": false, "health": 100, "max_health": 100}],
+						"coming": null, "here": null}
+			_show(sim)
+			var when := "with waves %s, hive %s" % [waves, hive]
+			if waves:
+				_event({"type": "gun_fired", "building": 3, "enemy": 1, "x": 11000, "y": 7000})
+				_check(_shots_of("gun 3") == 1, "a shot at an enemy is drawn " + when)
+			if hive:
+				_event({"type": "nest_shot", "nest": 2, "building": 4, "x": 11000, "y": 7000, "nest_x": 12000, "nest_y": 6000, "health": 674})
+				_check(_shots_of("gun 4") == 1, "a shot at a nest is drawn " + when)
+
+
+## How many lines this one has on the map now.
+func _shots_of(who: String) -> int:
+	return view.get_parent().find_children("*", "EnemyShapes", true, false).filter(func(shapes: EnemyShapes) -> bool: return who in shapes._hits).size()
+
+
 func test_crews_stand_in_front() -> void:
 	var sim := _hive_run()
 	for place: Array in [[5000, 8000, HiveFeature.NEST_WIDTH], [12000, 6000, HiveFeature.FIRST_NEST_WIDTH], [11000, 6500, HiveFeature.PODS_WIDTH], [1, 1, 0.0]]:
