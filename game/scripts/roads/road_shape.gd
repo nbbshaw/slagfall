@@ -60,6 +60,23 @@ static func beside(tile: int, among: Dictionary) -> Array[int]:
 	return found
 
 
+## All the tiles of `cut` that hang together with this one, which is one gap.
+static func gap_at(tile: int, cut: Array) -> Array[int]:
+	var left := {}
+	for other: int in cut:
+		left[other] = true
+	var gap: Array[int] = []
+	if left.erase(tile):
+		gap.append(tile)
+	var index := 0
+	while index < gap.size():
+		for next in beside(gap[index], left):
+			gap.append(next)
+			left.erase(next)
+		index += 1
+	return gap
+
+
 func show_tiles(open: Array, cut: Array) -> void:
 	var now := [open, cut, Ground.land, Palette.colour_blind_friendly]
 	if now == _shown:
