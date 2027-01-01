@@ -34,6 +34,9 @@ var _waited := 0.0
 ## Seconds that the words of a warning were in sight, and which one it was.
 var _read := 0.0
 var _reading := ""
+## How many sentences of the hint fit on the screen, and what that was worked out for.
+var _fitting := 1
+var _screen: Array = []
 var _idle := 0.0
 var _last_step := 0
 var _changed := false
@@ -144,7 +147,21 @@ func _show_words() -> void:
 	if _hint.is_empty() or not wanted() or _waited < HintRules.PATIENCE[_hint.lesson] or _hud.setup.visible:
 		_hud.hint.clear()
 	else:
-		_hud.hint.show_hint(tr(_hint.words).format(_hint.blanks))
+		_say([_hint.words] + _hint.get("why", []))
+
+
+## What to do always comes first. The reasons after it are left out from the end on a screen
+## that has no room for them, until something there changes.
+func _say(keys: Array) -> void:
+	var sentences := keys.map(func(key: String) -> String: return tr(key).format(_hint.blanks))
+	var now := [sentences, get_viewport().get_visible_rect().size, TextSize.factor, _hud.notice.visible, _hud.report.visible]
+	if now != _screen:
+		_screen = now
+		_fitting = sentences.size()
+	_hud.hint.show_hint(" ".join(sentences.slice(0, _fitting)))
+	while _fitting > 1 and not _hud.hint.visible:
+		_fitting -= 1
+		_hud.hint.show_hint(" ".join(sentences.slice(0, _fitting)))
 
 
 ## Nothing that the player does shows that a warning was understood, so reading it is enough.

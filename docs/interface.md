@@ -108,7 +108,7 @@ An order lets go of its crew, so that the next tap does not send it off again by
 - `hints.gd` waits, and shows it: a mark on the map or a frame on a button first, words only for a player who is stuck.
 - `lessons.gd` remembers what a player has done once, on this device. That hint never comes back, unless the player asks for it in the settings.
 
-A new hint needs a lesson, a rule, its patience in seconds, and at most eight words in `hints.csv`. The ones in `Lessons.TO_READ` may be longer. They say what is coming or what something is for and teach no gesture, so they stop once they have been in sight for `READ_TIME` seconds. Keep the words in `HintPanel`, not in `Hud.notice`, so that a message never wipes them.
+A new hint needs a lesson, a rule, its patience in seconds, and at most eight words in `hints.csv`. The ones in `Lessons.TO_READ` may be longer. They say what is coming or what something is for and teach no gesture, so they stop once they have been in sight for `READ_TIME` seconds. A hint may add sentences as `why`, which are left out from the end on a screen without room for them. Keep the words in `HintPanel`, not in `Hud.notice`, so that a message never wipes them.
 
 ## Shaders
 

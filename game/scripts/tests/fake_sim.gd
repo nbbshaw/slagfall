@@ -123,6 +123,10 @@ func send(sent: Dictionary) -> Array:
 		crew.target_y = sent.y
 		crew.task = "move"
 		return [{"type": "crew_ordered", "step": steps, "crew": sent.crew, "task": "move", "x": sent.x, "y": sent.y}]
+	if sent.type == "shelter_crew":
+		var crew: Dictionary = state.crews[sent.crew - 1]
+		crew.merge({"target_x": state.pad.x, "target_y": state.pad.y, "task": "shelter"}, true)
+		return [{"type": "crew_ordered", "step": steps, "crew": sent.crew, "task": "shelter", "x": state.pad.x, "y": state.pad.y}]
 	if sent.type == "set_shelter_alone":
 		return [{"type": "shelter_alone_set", "step": steps, "on": sent.on}]
 	return []

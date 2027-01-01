@@ -39,6 +39,8 @@ func test_words() -> void:
 	crew.task = "shelter"
 	crew.target_x = crew.x
 	_check("is safe" in _words(sim, "crew", 1), "a sheltered crew")
+	crew.health = 40
+	_check("is safe in the shelter and heals" in _words(sim, "crew", 1), "a hurt one: " + _words(sim, "crew", 1))
 	crew.health = 0
 	_check("is down." in _words(sim, "crew", 1), "a crew that is down")
 	crew.can_be_treated = true
@@ -95,6 +97,8 @@ func test_danger() -> void:
 func test_a_pick_does_what_a_tap_does() -> void:
 	var sim := _new_paused_run()
 	await tree.process_frame
+	# What the shelter does is said once in a run, so a tap would hear it and the pick would not.
+	screen._told_of_shelter = true
 	var kinds := ["pad", "crew", "shield", "pile"]
 	var starts: Array[Callable] = [orders.clear, orders.toggle_crew.bind(2), orders.toggle_new_shield,
 			func() -> void: orders.pick(_find(sim, "shield", 1))]
