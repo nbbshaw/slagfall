@@ -126,6 +126,10 @@ func test_stores() -> void:
 	sim.state.chains.pad[0].count = 4
 	_show(sim)
 	_check(_text("Goods") == "Powder 4/20, 0 charges", "none: " + _text("Goods"))
+	sim.state.chains.pad[0].count = 12
+	sim.state.charges["kept_for_guns"] = 5
+	_show(sim)
+	_check(_text("Goods") == "Powder 12/20, 2 charges, 5 kept for guns", "what waits for the guns: " + _text("Goods"))
 
 
 func test_events_are_told() -> void:
@@ -150,7 +154,7 @@ func test_fits_on_phones() -> void:
 	var sim := _charge_run(3)
 	_add_workshop(sim, 0)
 	sim.state.pad.health = 50
-	sim.state.charges.crews = [2]
+	sim.state.charges.merge({"crews": [2], "kept_for_guns": 15}, true)
 	for factor: float in [1.0, 2.0]:
 		TextSize.apply(tree, factor)
 		for size in SIZES:
@@ -166,6 +170,7 @@ func test_fits_on_phones() -> void:
 				_check(_control("OrderBar").get_combined_minimum_size().y <= scroll.size.y, "nothing scrolls " + when)
 				_check((_control("TopScroll") as ScrollContainer).get_global_rect().grow(1).encloses(
 						_control("Goods").get_global_rect()), "the powder is in view " + when)
+			_check(_control("StatusPanel").get_global_rect().end.x <= size.x, "the stores are not cut off " + when)
 			scroll.ensure_control_visible(_button())
 			await tree.process_frame
 			var rect := _button().get_global_rect()

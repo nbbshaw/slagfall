@@ -10,6 +10,7 @@ charges.in_store,charges.in_store.many,That is enough for {count} charge.,In the
 ,,That is enough for {count} charges.,
 charges.stores,charges.stores.many,"{goods} {count}/{holds}, {charges} charge","Under the metal in store. {goods} is powder, with a capital letter. {charges} is how many charges it gives."
 ,,"{goods} {count}/{holds}, {charges} charges",
+charges.stores.kept,,"{stores}, {kept} kept for guns","{stores} is the line above, such as Powder 12/20, 2 charges. {kept} is how much of it waits for the guns."
 charges.map.taken,,Charge,On the map over a crew that takes a charge. Keep it short.
 charges.map.used,,Blown open: {times}× as fast,On the map over a crew that uses its charge. Keep it short.
 screen.refused.has_charge,,That crew has a charge already.,Why an order was refused.

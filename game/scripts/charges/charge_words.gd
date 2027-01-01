@@ -11,8 +11,11 @@ static func stores(snapshot: Dictionary) -> String:
 		var words := {"goods": _capital(ChainWords.goods(stock.goods)), "count": stock.count, "holds": stock.holds}
 		if stock.goods == snapshot.get("charges", {}).get("goods"):
 			var charges := _in_stock(stock.count, snapshot)
-			lines.append(TranslationServer.translate_plural("charges.stores", "charges.stores.many", charges).format(
-					words.merged({"charges": charges})))
+			var line := TranslationServer.translate_plural("charges.stores", "charges.stores.many", charges).format(
+					words.merged({"charges": charges}))
+			# Crews that help themselves leave this. One that the player sends may take it.
+			var kept: int = snapshot.charges.get("kept_for_guns", 0)
+			lines.append(line if kept == 0 else _tr("charges.stores.kept").format({"stores": line, "kept": kept}))
 		else:
 			lines.append(_tr("chains.stores").format(words))
 	return "\n".join(lines)
