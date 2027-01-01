@@ -196,20 +196,23 @@ fn guns_and_walls_save_the_pad_from_enemies() {
 /// Players who need a feature stay out of the report while it is off.
 #[test]
 fn a_balance_report_has_the_routine_once_its_defences_are_on() {
-    let name = "One wall, a beacon beside it, every fall";
-    let words = [
-        "seeds=2",
-        "waves.on=true",
-        "buildings.on=true",
-        "walls.on=true",
-    ];
-    let without_guns = report(&setup(&words).unwrap());
-    let row = format!("| {name} | – → ");
-    assert!(without_guns.contains(&row), "{without_guns}");
-    assert!(!without_guns.contains("The same with a gun"));
-    let with_guns = report(&setup(&[&words[..], &["guns.on=true"]].concat()).unwrap());
-    assert!(with_guns.contains("| The same with a gun | – → "));
-    assert!(!report(&setup(&["seeds=2"]).unwrap()).contains(name));
+    let plain = "| One wall, a beacon beside it, every fall | ";
+    let with_gun = "| The same with a gun | ";
+    // Each player's first row in the report: does it play, and does it play with changed rules?
+    let plays = |words: &[&str], player: &str| {
+        let text = report(&setup(&[&["seeds=2"], words].concat()).unwrap());
+        let row = text.lines().find_map(|line| line.strip_prefix(player));
+        row.map(|row| {
+            let cell = row.split('|').next().unwrap();
+            let (before, after) = cell.split_once('→').unwrap_or((cell, cell));
+            (before.trim() != "–", after.trim() != "–")
+        })
+    };
+    assert_eq!(plays(&[], plain), Some((true, true)));
+    assert_eq!(plays(&[], with_gun), Some((true, true)));
+    assert_eq!(plays(&["guns.on=false"], plain), Some((true, true)));
+    assert_eq!(plays(&["guns.on=false"], with_gun), Some((true, false)));
+    assert_eq!(plays(&["walls.on=false"], plain), Some((true, false)));
 }
 
 fn setup(words: &[&str]) -> Result<Setup, String> {
