@@ -77,7 +77,8 @@ func _check_models(folder: String, prepared: Dictionary) -> void:
 			continue
 		var model: Node = load(folder.path_join(file)).instantiate()
 		for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-			if part.get_active_material(0).resource_path == ShaderRehearsal.MODEL:
+			if range(part.mesh.get_surface_count()).any(func(surface: int) -> bool:
+					return part.get_active_material(surface).resource_path == ShaderRehearsal.MODEL):
 				for kind in _kinds(part):
 					_check(prepared.has(kind), "%s has a shader that is not prepared: %s" % [file, kind])
 		model.free()
