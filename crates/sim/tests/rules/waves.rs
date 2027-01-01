@@ -604,6 +604,8 @@ fn staged(falls_to_call: u32) -> Sim {
     rules.stages = Some(StageRules {
         falls_to_call,
         last_fall: 12,
+        waves_to_call: 0,
+        player_calls: true,
     });
     rules.pad.damage_per_size = 0;
     let mut sim = sim_with(1, rules);
@@ -1242,7 +1244,8 @@ fn scouting(pad_sight: u32, goal_percent: u32) -> Option<ScoutingRules> {
             "canyon": 5, "megastructure": 5, "caves": 5
         },
         "building_sight": 3,
-        "goal_percent": goal_percent
+        "goal_percent": goal_percent,
+        "stops_for_slag": true
     });
     Some(serde_json::from_value(rules).unwrap())
 }
@@ -1413,6 +1416,8 @@ fn the_last_stand_can_be_called_once_the_factory_is_gone_and_is_smaller() {
     rules.stages = Some(StageRules {
         falls_to_call: 8,
         last_fall: 12,
+        waves_to_call: 0,
+        player_calls: true,
     });
     // The same land with nothing that holds it, so the call is there from the start.
     let mut free = sim_with(
@@ -1495,6 +1500,8 @@ fn a_last_stand_that_is_sure_only_now_is_announced_anew() {
     rules.stages = Some(StageRules {
         falls_to_call: 1,
         last_fall: 12,
+        waves_to_call: 0,
+        player_calls: true,
     });
     rules.crews.damage_per_size = 0;
     rules.pad.damage_per_size = 0;
@@ -1523,6 +1530,7 @@ pub(super) fn with_fog_of_war(mut rules: Rules, sight: u32) -> Rules {
             "canyon": sight, "megastructure": sight, "caves": sight
         },
         "goal_percent": 100,
+        "stops_for_slag": true,
         "building_sight": sight
     }))
     .unwrap();
@@ -1843,5 +1851,64 @@ fn a_crew_that_comes_back_as_calm_begins_sees_enemies_at_once() {
     assert_eq!(
         waves(&sim).enemies.len() as u32,
         waves(&sim).here.unwrap().left
+    );
+}
+
+/// Nobody fights here, so every wave is over only because its time runs out.
+#[test]
+fn the_last_stand_can_be_called_once_enough_waves_are_over() {
+    let mut firsts = Vec::new();
+    for last_fall in [2, 5, 8] {
+        let mut rules = rules_with_waves();
+        rules.pad.damage_per_size = 0;
+        rules.stages = Some(StageRules {
+            falls_to_call: last_fall,
+            last_fall,
+            waves_to_call: 2,
+            player_calls: true,
+        });
+        let mut sim = sim_with(1, rules);
+        sim.advance();
+        loop {
+            let now = sim.snapshot();
+            let stages = now.stages.unwrap();
+            if stages.can_call_proving_fall {
+                firsts.push((last_fall, now.fall));
+                let said = call_last_stand(&mut sim);
+                assert!(!matches!(said[0].kind, EventKind::OrderRefused { .. }));
+                break;
+            }
+            if now.phase == Phase::Calm {
+                assert!(stages.waves_before_call > 0 && waves(&sim).if_called.is_none());
+                let said = call_last_stand(&mut sim);
+                let reason = RefusedReason::WavesToCome;
+                assert_eq!(said[0].kind, EventKind::OrderRefused { reason });
+            }
+            assert_eq!(sim.outcome(), None);
+            sim.advance();
+        }
+    }
+    // Waves come with falls 3, 5 and 7. Two falls have none to wait for, and five only one.
+    assert_eq!(firsts, [(2, 1), (5, 4), (8, 6)]);
+}
+
+#[test]
+fn a_wave_that_is_beaten_counts_at_once_and_one_that_is_here_does_not() {
+    let mut rules = staged(12).rules().clone();
+    rules.stages.as_mut().unwrap().waves_to_call = 1;
+    rules.waves.as_mut().unwrap().crew_hits_for_per_second = 1000;
+    let mut sim = sim_at(rules, 3, Phase::Calm);
+    for crew in 1..=3 {
+        send_to_fight(&mut sim, crew);
+    }
+    until(&mut sim, |now| {
+        let waves = now.waves.as_ref().unwrap();
+        let can_call = now.stages.as_ref().unwrap().can_call_proving_fall;
+        assert_eq!(can_call, waves.here.is_none());
+        can_call
+    });
+    assert_eq!(
+        (sim.snapshot().fall, sim.snapshot().phase),
+        (3, Phase::Calm)
     );
 }

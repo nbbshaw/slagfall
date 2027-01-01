@@ -2,7 +2,7 @@
   "seed": 5,
   "land": "generated",
   "steps": 250,
-  "checksum": "f2eab803f3ab8a94",
+  "checksum": "483cb2037b9d7f3a",
   "rules": {
     "phases": {
       "calm_seconds": [
@@ -132,7 +132,8 @@
         "caves": 3
       },
       "building_sight": 2,
-      "goal_percent": 60
+      "goal_percent": 60,
+      "stops_for_slag": true
     },
     "machines": {
       "break_seconds": 6,

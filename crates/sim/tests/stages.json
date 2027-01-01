@@ -1,7 +1,7 @@
 {
   "seed": 1,
   "steps": 700,
-  "checksum": "b692c71f09f10695",
+  "checksum": "91007f9de64fd811",
   "rules": {
     "phases": {
       "calm_seconds": [10],
@@ -104,11 +104,14 @@
         "caves": 3
       },
       "building_sight": 2,
-      "goal_percent": 2
+      "goal_percent": 2,
+      "stops_for_slag": true
     },
     "stages": {
       "falls_to_call": 3,
-      "last_fall": 5
+      "last_fall": 5,
+      "waves_to_call": 1,
+      "player_calls": true
     }
   },
   "commands": [

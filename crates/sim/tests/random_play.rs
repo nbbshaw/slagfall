@@ -481,6 +481,7 @@ struct Reached {
     walls_crumbled: u32,
     blasts_trapped: u32,
     traps_avoided: u32,
+    stops_before_slag: u32,
     fogs: u32,
     downed_by_fog: u32,
     sites_broken_by_crews: u32,
@@ -770,10 +771,13 @@ fn with_scouting(mut rules: Rules) -> Rules {
         },
         building_sight: 2,
         goal_percent: 10,
+        stops_for_slag: true,
     });
     rules.stages = Some(StageRules {
         falls_to_call: 2,
         last_fall: 7,
+        waves_to_call: 1,
+        player_calls: true,
     });
     let map = |falls, extra_zones, extra_slag| MapRules {
         falls,
@@ -1619,6 +1623,10 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 reason: FinishedReason::WouldTrap,
                 ..
             } => reached.traps_avoided += 1,
+            EventKind::CrewFinished {
+                reason: FinishedReason::SlagAhead,
+                ..
+            } => reached.stops_before_slag += 1,
             EventKind::Weather(WeatherEvent::WeatherStarted { .. }) => reached.fogs += 1,
             EventKind::Weather(WeatherEvent::FogHurtCrew { health: 0, .. }) => {
                 reached.downed_by_fog += 1;
@@ -1893,6 +1901,7 @@ fn random_orders_never_break_a_run() {
             && reached.walls_crumbled > 0
             && reached.blasts_trapped > 0
             && reached.traps_avoided > 0
+            && reached.stops_before_slag > 0
             && reached.fogs > 0
             && reached.downed_by_fog > 0
             && reached.sites_broken_by_crews > 0

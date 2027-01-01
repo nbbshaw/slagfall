@@ -25,6 +25,7 @@ pub fn hiding_rules() -> Rules {
         },
         building_sight: 2,
         goal_percent: 60,
+        stops_for_slag: true,
     });
     rules
 }
@@ -986,4 +987,152 @@ fn a_loaded_run_has_the_same_ground_to_scout() {
     assert!(scouting.seen_percent > scouting.seen_tiles * 100 / 4096);
     let (loaded, _) = Sim::load(&sim.save("test", land)).unwrap();
     assert_eq!(loaded.snapshot().scouting, Some(scouting));
+}
+
+/// Who stopped because of slag that came to light, and when.
+fn stopped(events: &[Event]) -> Vec<(u32, u32)> {
+    let only = events.iter().filter_map(|event| match event.kind {
+        EventKind::CrewFinished {
+            crew,
+            reason: FinishedReason::SlagAhead,
+            ..
+        } => Some((event.step, crew)),
+        _ => None,
+    });
+    only.collect()
+}
+
+/// How far the worst slag of this zone could hurt a crew.
+fn danger(zone: &ZoneView) -> f64 {
+    let falls = rules().falls;
+    let worst = falls.largest_size.min(zone.likely_size + 1) as i32;
+    f64::from(falls.zone_radius + worst * falls.blast_radius_per_size)
+}
+
+fn away(sim: &Sim, zone: &ZoneView) -> f64 {
+    let crew = &sim.snapshot().crews[0];
+    f64::from(crew.x - zone.x).hypot(f64::from(crew.y - zone.y))
+}
+
+/// The warning begins with one zone hidden, and crew 1 sets off for the middle of it.
+fn walk_into_the_unknown(mut rules: Rules, sight: u32) -> (Sim, ZoneView) {
+    (rules.falls.first_zones, rules.falls.first_slag) = (1, 2);
+    rules.falls.near_pad_percent = 0;
+    rules.crews.speed_per_second = 2000;
+    let crew_sight = &mut rules.scouting.as_mut().unwrap().crew_sight;
+    crew_sight.glass_desert = sight;
+    let mut open = rules.clone();
+    open.scouting = None;
+    let found = (0..).find_map(|seed| {
+        let (mut sim, mut open) = (sim_with(seed, rules.clone()), sim_with(seed, open.clone()));
+        run(&mut sim, WARNING_AT);
+        run(&mut open, WARNING_AT);
+        let zone = hidden_zones(&open, &sim).pop()?;
+        Some((sim, zone))
+    });
+    let (mut sim, zone) = found.unwrap();
+    give(&mut sim, move_crew(1, zone.x, zone.y));
+    (sim, zone)
+}
+
+#[test]
+fn a_crew_stops_at_the_edge_of_slag_it_uncovers() {
+    for sight in [1, 4, 30] {
+        let (mut sim, zone) = walk_into_the_unknown(hiding_rules(), sight);
+        let mut events = Vec::new();
+        while stopped(&events).is_empty() {
+            assert!(sim.step() < FALL_AT, "it never stopped");
+            events.extend(sim.advance());
+            // Also while it has yet to come to the edge of what it has seen from afar.
+            let (loaded, _) = Sim::load(&sim.save("test", Land::Flat)).unwrap();
+            assert_eq!(loaded.checksum(), sim.checksum());
+        }
+        let told = EventKind::ZoneForecast(zone.clone());
+        assert!(events.iter().any(|event| event.kind == told));
+        let (far, step) = (away(&sim, &zone), 200.0);
+        let edge = danger(&zone);
+        assert!(far > edge && far <= edge + step, "{far} {edge}");
+        let crew = &sim.snapshot().crews[0];
+        assert_eq!(crew.task, TaskKind::Idle);
+        run(&mut sim, 20);
+        assert_eq!(away(&sim, &zone), far, "it waits there for an order");
+
+        // The player has read the forecast, so the same order is meant.
+        give(&mut sim, move_crew(1, zone.x, zone.y));
+        let events = run(&mut sim, 60);
+        assert_eq!(stopped(&events), []);
+        assert_eq!(away(&sim, &zone), 0.0);
+    }
+}
+
+#[test]
+fn a_crew_goes_on_if_the_rule_is_off_or_the_player_knew() {
+    let mut rules = hiding_rules();
+    rules.scouting.as_mut().unwrap().stops_for_slag = false;
+    let (mut sim, zone) = walk_into_the_unknown(rules, 4);
+    assert_eq!(stopped(&run(&mut sim, 100)), []);
+    assert_eq!(away(&sim, &zone), 0.0);
+
+    // It sees the zone from afar. The player sends it on before it is there.
+    let (mut sim, zone) = walk_into_the_unknown(hiding_rules(), 30);
+    sim.advance();
+    assert_eq!(sim.snapshot().zones, std::slice::from_ref(&zone));
+    give(&mut sim, move_crew(1, zone.x, zone.y));
+    assert_eq!(stopped(&run(&mut sim, 100)), []);
+    assert_eq!(away(&sim, &zone), 0.0);
+}
+
+/// What the warning begins with is announced in time, also to a crew that is on its way.
+#[test]
+fn a_crew_goes_on_through_slag_that_was_announced_as_usual() {
+    let mut rules = hiding_rules();
+    rules.scouting.as_mut().unwrap().pad_sight = 64;
+    let mut sim = sim_with(1, rules);
+    run(&mut sim, WARNING_AT - 1);
+    let mut later = sim_with(1, sim.rules().clone());
+    run(&mut later, WARNING_AT);
+    let zone = later.snapshot().zones[0].clone();
+    give(&mut sim, move_crew(1, zone.x, zone.y));
+    let events = run(&mut sim, FALL_AT - WARNING_AT);
+    assert_eq!(stopped(&events), []);
+    assert_eq!(away(&sim, &zone), 0.0);
+}
+
+#[test]
+fn a_crew_on_its_way_home_never_stops_for_slag() {
+    let mut rules = hiding_rules();
+    rules.falls.first_zones = 12;
+    rules.falls.first_slag = 24;
+    rules.falls.near_pad_percent = 0;
+    let (mut surprised, mut stopped_moving) = (0, 0);
+    for seed in 0..10 {
+        for home in [true, false] {
+            let mut sim = sim_with(seed, rules.clone());
+            let pad = sim.snapshot().pad;
+            // Out along two sides of a triangle, so that the third is new ground.
+            give(&mut sim, move_crew(1, 300, pad.y));
+            run(&mut sim, WARNING_AT / 2);
+            give(&mut sim, move_crew(1, 300, 300));
+            run(&mut sim, WARNING_AT / 2);
+            let order = Order::ShelterCrew { crew: 1 };
+            give(
+                &mut sim,
+                if home {
+                    order
+                } else {
+                    move_crew(1, pad.x, pad.y)
+                },
+            );
+            let events = run(&mut sim, FALL_AT - WARNING_AT);
+            let stops = stopped(&events).len();
+            if home {
+                let is_forecast = |event: &&Event| matches!(event.kind, EventKind::ZoneForecast(_));
+                surprised += events.iter().filter(is_forecast).count();
+                assert_eq!(stops, 0);
+            } else {
+                stopped_moving += stops;
+            }
+        }
+    }
+    assert!(surprised > 0 && stopped_moving > 0);
 }
