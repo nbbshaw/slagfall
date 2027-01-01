@@ -96,7 +96,8 @@ impl Sim {
     pub fn beacon_spot(&self, x: i32, y: i32) -> Option<BeaconSpot> {
         let metal = self.beacon_price()?;
         let rules = self.rules.beacon.as_ref()?;
-        let reach = on_map(x, y).map_or(rules.reach, |at| self.beacon_reach(at, rules));
+        let usual = self.upgraded_beacon_reach(rules.reach);
+        let reach = on_map(x, y).map_or(usual, |at| self.beacon_reach(at, rules));
         let refused = if self.clock.outcome.is_some() {
             Some(RefusedReason::RunOver)
         } else {
@@ -113,9 +114,11 @@ impl Sim {
         })
     }
 
-    /// A nest helps to pull slag in, so a beacon beside one calls from further.
+    /// A nest helps to pull slag in, so a beacon beside one calls from further. Of a nest and an
+    /// upgrade, the one that reaches further counts.
     fn beacon_reach(&self, at: Point, rules: &BeaconRules) -> i32 {
-        rules.reach.max(self.reach_beside_nest(at).unwrap_or(0))
+        let usual = self.upgraded_beacon_reach(rules.reach);
+        usual.max(self.reach_beside_nest(at).unwrap_or(0))
     }
 
     /// The zones a beacon here takes, nearest first. One that no longer fits is left out, and a
@@ -129,7 +132,7 @@ impl Sim {
         let reach = self.beacon_reach(at, rules);
         near.retain(|zone| at.within(reach, zone.centre) && self.is_shown(zone));
         near.sort_by_key(|zone| (at.squared_distance(zone.centre), zone.id));
-        let mut room = rules.hold;
+        let mut room = self.upgraded_beacon_hold(rules.hold);
         near.retain(|zone| {
             let fits = zone.likely_size <= room;
             if fits {
@@ -311,8 +314,8 @@ impl Sim {
         });
         Some(BeaconView {
             metal_cost: rules.metal_cost,
-            reach: rules.reach,
-            hold: rules.hold,
+            reach: self.upgraded_beacon_reach(rules.reach),
+            hold: self.upgraded_beacon_hold(rules.hold),
             standing,
         })
     }
@@ -346,7 +349,8 @@ impl Sim {
     /// The largest slag that can lie on the ground, for checking a save. A beacon calls at most
     /// `hold` pieces, because none weighs less than 1.
     pub(crate) fn largest_slag(&self) -> u32 {
-        let pieces = self.rules.beacon.as_ref().map_or(1, |rules| rules.hold);
+        let hold = |rules: &BeaconRules| self.upgraded_beacon_hold(rules.hold);
+        let pieces = self.rules.beacon.as_ref().map_or(1, hold);
         self.rules.largest_piece() * pieces
     }
 }

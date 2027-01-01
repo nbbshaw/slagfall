@@ -238,6 +238,37 @@ fn a_drill_can_go_on_slowly_once_its_deposit_is_empty() {
 }
 
 #[test]
+fn a_building_can_work_faster_or_use_less() {
+    let mut production = Production::new(0);
+    let mine = production.add_site(drill(None)).unwrap();
+    let shop = production.add_site(workshop(10)).unwrap();
+    let store = production.add_site(pad(500)).unwrap();
+    production.add_belt(mine, shop, SULPHUR, 60).unwrap();
+    let last = production.add_belt(shop, store, POWDER, 60).unwrap();
+    assert_eq!(production.goods_an_hour(last), Ok(360));
+
+    // The drill is what limits it, so half the sulphur for a batch makes twice as much.
+    production.set_work(shop, &[1], 10, 200).unwrap();
+    assert_eq!(production.goods_an_hour(last), Ok(720));
+    assert_eq!(production.works_like(shop, &[1], 10, 200), Ok(true));
+    assert_eq!(production.works_like(shop, &[2], 10, 200), Ok(false));
+    assert_eq!(production.works_like(shop, &[1], 10, 100), Ok(false));
+    production.set_work(shop, &[2], 10, 100).unwrap();
+    assert_eq!(production.goods_an_hour(last), Ok(360));
+
+    let bad = Err(Refused::BadPlan);
+    for (takes, percent) in [(&[][..], 100), (&[0], 100), (&[1_000], 100), (&[2], 0)] {
+        assert_eq!(production.set_work(shop, takes, 10, percent), bad);
+    }
+    assert_eq!(
+        production.set_work(store, &[], 10, 100),
+        bad,
+        "it only stores"
+    );
+    assert_eq!(production.goods_an_hour(last), Ok(360), "nothing changed");
+}
+
+#[test]
 fn a_full_store_stops_the_whole_line_and_spending_starts_it_again() {
     let mut production = Production::new(0);
     let mine = production.add_site(drill(None)).unwrap();

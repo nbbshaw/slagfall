@@ -220,7 +220,9 @@ impl Rules {
             ),
             (
                 "upgrades",
-                self.upgrades.as_ref().map_or(Ok(()), UpgradeRules::check),
+                self.upgrades
+                    .as_ref()
+                    .map_or(Ok(()), |all| all.check(self.chains.as_ref())),
             ),
             (
                 "fetching",
