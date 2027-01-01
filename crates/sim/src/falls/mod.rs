@@ -230,8 +230,8 @@ impl Sim {
             size: hits_as_size,
             ..zone.clone()
         };
-        // An enemy or a fighter that is hit shows the player where the slag came down.
-        let shown = self.is_shown(zone) || self.hits_an_enemy(blast) || self.hits_a_fighter(blast);
+        // An enemy that is hit shows the player where the slag came down.
+        let shown = self.is_shown(zone) || self.hits_an_enemy(blast);
         if shown {
             self.watch_landing(zone.lands_at);
         }

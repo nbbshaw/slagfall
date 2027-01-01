@@ -1,5 +1,6 @@
 //! Fighters, which players know as guard rigs. Slag does no harm here unless a test says so.
 
+use super::scouting::hiding_rules;
 use super::waves::{rules_with_waves, until, waves};
 use super::ways::{BEHIND_CLIFF, LEDGE, SEED};
 use super::*;
@@ -646,6 +647,54 @@ fn slag_hurts_one_outside_and_none_in_the_shelter() {
         assert_eq!(saved, !stays_out);
         assert_eq!(fighter(&sim, 1).health, if stays_out { 60 } else { 100 });
     }
+}
+
+/// It waits in the middle of a zone that lies on ground nobody has seen.
+#[test]
+fn slag_that_hurts_one_was_always_forecast() {
+    let mut told = 0;
+    for seed in 0..20 {
+        let mut rules = rules_with_fighters();
+        let fighters = rules.fighters.as_mut().unwrap();
+        (fighters.speed_per_second, fighters.health) = (10_000, 10_000);
+        fighters.goes_home_under = 0;
+        rules.falls = super::rules().falls;
+        let mut open = sim_with(seed, rules.clone());
+        rules.scouting = hiding_rules().scouting;
+        let mut sim = sim_with(seed, rules);
+        run(&mut sim, WARNING_AT);
+        run(&mut open, WARNING_AT);
+        let known = sim.snapshot().zones;
+        let hidden = open.snapshot().zones;
+        let Some(zone) = hidden.iter().find(|zone| !known.contains(zone)) else {
+            continue;
+        };
+        let mut events = send(&mut sim, &[1], zone.x, zone.y);
+        assert!(
+            !forecast(&events, zone.zone),
+            "seed {seed}: it is not there yet"
+        );
+        while sim.snapshot().phase != Phase::Salvage {
+            events.extend(sim.advance().into_iter().map(|event| event.kind));
+        }
+        for event in &events {
+            let EventKind::Fighters(FighterEvent::FighterHurt { zone: id, .. }) = event else {
+                continue;
+            };
+            let was_known = known.iter().any(|zone| zone.zone == *id);
+            assert!(
+                was_known || forecast(&events, *id),
+                "seed {seed}: {event:?}"
+            );
+            told += u32::from(*id == zone.zone);
+        }
+    }
+    assert!(told > 0);
+}
+
+fn forecast(events: &[EventKind], id: u32) -> bool {
+    let of = |event: &EventKind| matches!(event, EventKind::ZoneForecast(zone) if zone.zone == id);
+    events.iter().any(of)
 }
 
 #[test]

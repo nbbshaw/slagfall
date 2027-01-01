@@ -1616,13 +1616,11 @@ fn check_fall(falling: &mut Falling, events: &[Event], seed: u64) {
                 }
                 let likely = waiting.remove(zone);
                 // The one way in which slag that was never shown is seen as it lands.
-                let hits_a_machine = events.iter().any(|event| {
+                let hits_an_enemy = events.iter().any(|event| {
                     matches!(&event.kind, EventKind::Waves(WaveEvent::EnemyHurt { zone: Some(id), .. }
-                        | WaveEvent::EnemyWrecked { zone: Some(id), .. })
-                        | EventKind::Fighters(FighterEvent::FighterHurt { zone: id, .. }
-                        | FighterEvent::FighterSaved { zone: id, .. }) if id == zone)
+                        | WaveEvent::EnemyWrecked { zone: Some(id), .. }) if id == zone)
                 });
-                if likely.is_none() && hits_a_machine {
+                if likely.is_none() && hits_an_enemy {
                     *left = None;
                     continue;
                 }

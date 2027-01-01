@@ -561,9 +561,10 @@ impl Sim {
         under.map(|fighter| fighter.id).collect()
     }
 
-    /// Whether this slag comes down on a fighter, so that the player sees it.
-    pub(crate) fn hits_a_fighter(&self, zone: &Zone) -> bool {
-        !self.fighters_under(zone).is_empty()
+    /// Whether a fighter is within this distance, where slag could hurt it.
+    pub(crate) fn could_hurt_fighter(&self, at: Point, blast: i32) -> bool {
+        let mut fighters = self.all_fighters().iter();
+        fighters.any(|fighter| fighter.at.within(blast, at))
     }
 
     /// The same shelter, walls and shields keep slag from fighters as from crews.
