@@ -35,6 +35,9 @@ func test_report() -> void:
 	orders.clear()
 	await tree.process_frame
 	await tree.process_frame
+	# The order above may have shrunk it to its title, to show the outpost.
+	hud.report.open(true)
+	await tree.process_frame
 	await _tap(_centre("ReportButton"))
 	_check(not _control("ReportPanel").visible, "the report can be closed")
 
@@ -154,3 +157,31 @@ func test_the_bar_leaves_the_words_their_width() -> void:
 		widths.append(words.size.x)
 	_check(widths[0] == widths[1], "the words are as wide with a bar as without: %s" % [widths])
 	hud.report.hide()
+
+
+func test_it_says_early_that_rare_metal_is_the_score() -> void:
+	var sim := _new_paused_run()
+	_sim.event_received.emit({"type": "phase_started", "step": 0, "phase": "warning", "fall": 1, "ends_at_step": 9, "calm": null})
+	_sim.event_received.emit({"type": "phase_started", "step": 0, "phase": "salvage", "fall": 1, "ends_at_step": 9, "calm": null})
+	_check(_text("ReportText").begins_with("The rare metal you keep is your score."), "the first report: " + _text("ReportText"))
+	_sim.event_received.emit({"type": "phase_started", "step": 0, "phase": "warning", "fall": 2, "ends_at_step": 9, "calm": null})
+	_sim.event_received.emit({"type": "phase_started", "step": 0, "phase": "salvage", "fall": 2, "ends_at_step": 9, "calm": null})
+	_check("your score" not in _text("ReportText"), "later ones don't repeat it")
+	hud.report.hide()
+	for size: Vector2i in [Vector2i(360, 640), Vector2i(640, 360)]:
+		tree.root.size = size
+		_sim.advanced.emit(sim.steps)
+		for i in 5:
+			await tree.process_frame
+		hud.notice.hide()
+		var line := hud.status._stores.get_global_rect()
+		await _tap(line.get_center())
+		_check(hud.notice.visible and "your score" in _text("Notice"), "a touch on the count says it at %s" % size)
+		_check(sim.command.is_empty(), "the map under it gets no order")
+		hud.notice.hide()
+		await _tap(hud.status.phase.get_global_rect().position + Vector2(5, 2))
+		_check(not hud.notice.visible, "the clock above it says nothing at %s" % size)
+		await _touch(0, line.get_center(), true)
+		await _slide(0, line.get_center() + Vector2(0, 40), Vector2(0, 40))
+		await _touch(0, line.get_center() + Vector2(0, 40), false)
+		_check(not hud.notice.visible, "a finger that scrolls there says nothing at %s" % size)

@@ -55,6 +55,7 @@ func _ready() -> void:
 	_hud.pause_pressed.connect(_on_pause_pressed)
 	_hud.speed_pressed.connect(_sim.set_speed)
 	_hud.cancel_pressed.connect(_orders.clear)
+	_hud.status.stores_pressed.connect(func() -> void: _hud.notice.show_notice(tr("screen.rare_metal")))
 	_hud.setup_opened.connect(_orders.clear)
 	_hud.orders.crew_pressed.connect(_orders.toggle_crew)
 	_hud.orders.add_crews_toggled.connect(func(on: bool) -> void: _orders.adding = on)

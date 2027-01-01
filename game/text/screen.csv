@@ -23,6 +23,7 @@ screen.forecast.hidden,,One piece is huge but looks small.,After the line for a 
 screen.forecast.hidden_breaks,,One piece is huge but looks small. It breaks even a full shield.,After the line for a shower.
 screen.forecast.hidden_is_down,,The huge piece is down.,"After the line for a shower, and also on its own."
 screen.forecast.huge_breaks,,Huge slag breaks even a full shield.,After the line for a fall with huge slag.
+screen.rare_metal,,The rare metal you keep is your score. Shields and treatment cost some of it.,"In the first report of a run, and when the player touches the line below."
 screen.stores,,Metal {metal}   Rare {rare}   Outpost {health}/{max_health},Rare is short for rare metal.
 screen.step.running,,Step {step}   {checksum},For testers.
 screen.step.paused,,"Step {step}, paused   {checksum}",For testers.
