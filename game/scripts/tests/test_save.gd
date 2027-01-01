@@ -80,6 +80,39 @@ func test_continue() -> void:
 	_check("after you continued" in _text("ReportText"), "the last report says what it leaves out")
 
 
+func test_craters_after_continue() -> void:
+	var old := _new_paused_run()
+	old.run_seed = 77
+	old.steps = 345
+	for landing: Array in [[300, 4000, 2], [340, 9000, 4]]:
+		_sim._report([{"type": "slag_landed", "step": landing[0], "zone": 1, "pile": 9, "x": landing[1], "y": 5000, "size": landing[2]}])
+	_sim.save()
+	# After the last save, as before a crash.
+	old.problem = "disk full"
+	_sim._report([{"type": "slag_landed", "step": 360, "zone": 1, "pile": 9, "x": 100, "y": 100, "size": 1}])
+	await _reopen()
+	await _tap(_centre("Continue"))
+	_check(_sim.craters.craters == [{"x": 4000, "y": 5000, "size": 2, "step": 300}, {"x": 9000, "y": 5000, "size": 4, "step": 340}],
+			"it knows where slag landed: %s" % [_sim.craters.craters])
+	_check(_craters_drawn() == 2, "and draws those craters: %d" % _craters_drawn())
+	_sim.start(77)
+	_check(_sim.craters.craters.is_empty(), "a new run on the same map has none")
+	_sim.craters.restore(SAVE_PATH, "77", 999)
+	_check(_sim.craters.craters.is_empty(), "nor does its file")
+	for text: String in ["", "{", "[]", '{"seed":"77","craters":[3,{"x":"a"},{"x":1,"y":1,"size":900,"step":1}]}']:
+		var file := FileAccess.open(SAVE_PATH + CraterLog.ENDING, FileAccess.WRITE)
+		file.store_string(text)
+		file.close()
+		_sim.craters.restore(SAVE_PATH, "77", 999)
+		_check(_sim.craters.craters.is_empty(), "a damaged file brings none: " + text)
+
+
+func _craters_drawn() -> int:
+	if view._light != null:
+		return view._light._light._pits.size()
+	return view._slag._crater_count if view._slag != null else view._craters.get_child_count()
+
+
 func test_opened_to_continue() -> void:
 	var old := _new_paused_run()
 	old.steps = 345
@@ -186,9 +219,12 @@ func _reopen(saving := true, file := "") -> void:
 	await tree.process_frame
 	# What is there once the game has closed. Opening a test's game starts from nothing.
 	var saved := FakeSim.saved.duplicate()
+	var craters := FileAccess.get_file_as_string(SAVE_PATH + CraterLog.ENDING)
 	await open_game()
 	SimLink.saves_runs = saving
 	FakeSim.saved = saved
+	if not craters.is_empty():
+		FileAccess.open(SAVE_PATH + CraterLog.ENDING, FileAccess.WRITE).store_string(craters)
 	if not file.is_empty():
 		FakeSim.saved[SAVE_PATH] = file
 	_sim.make_sim = func() -> Object: return FakeSim.new()

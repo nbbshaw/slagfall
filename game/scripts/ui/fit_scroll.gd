@@ -231,6 +231,14 @@ func fit() -> void:
 			part.mouse_filter = MOUSE_FILTER_PASS if scrolls else MOUSE_FILTER_STOP
 
 
+## Lets a finger that starts on a button in `holder`, or on that button itself, scroll the page
+## around it. A press that turns into scrolling does not count as one.
+static func let_buttons_scroll(holder: Node) -> void:
+	for button: Node in holder.find_children("*", "Button", true, false) + [holder]:
+		if button is Button:
+			button.mouse_filter = MOUSE_FILTER_PASS
+
+
 func _place_bar() -> void:
 	_bar.size = Vector2(_bar.get_combined_minimum_size().x, size.y)
 	_bar.global_position = get_global_rect().position + Vector2(size.x + (SafeArea.GAP - _bar.size.x) / 2, 0)

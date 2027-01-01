@@ -81,7 +81,7 @@ func close_game() -> void:
 
 func remove_save() -> void:
 	FakeSim.saved.clear()
-	for ending: String in ["", ".old", ".new"]:
+	for ending: String in ["", ".old", ".new", CraterLog.ENDING]:
 		if FileAccess.file_exists(SAVE_PATH + ending):
 			DirAccess.remove_absolute(SAVE_PATH + ending)
 

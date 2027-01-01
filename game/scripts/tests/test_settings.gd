@@ -53,6 +53,41 @@ func test_run_waits_beneath() -> void:
 	_check(_main.settings == null and tree.quit_on_go_back, "Android's back button closes the settings")
 
 
+## On a phone, switches fill most of the page.
+func test_dragging_from_a_switch_scrolls() -> void:
+	tree.root.size = Vector2i(640, 360)
+	_main.open_settings()
+	for i in 3:
+		await tree.process_frame
+	var scroll: ScrollContainer = _part("Scroll")
+	var switch: CheckButton = null
+	for button: CheckButton in _main.settings.find_children("*", "CheckButton", true, false):
+		if switch == null and button.is_visible_in_tree():
+			switch = button
+	scroll.ensure_control_visible(switch)
+	for i in 3:
+		await tree.process_frame
+	var before := scroll.scroll_vertical
+	var was := switch.button_pressed
+	var from := switch.get_global_rect().get_center()
+	var way := Vector2.UP if before < 100 else Vector2.DOWN
+	_touch(1, from, true)
+	for step in range(1, 9):
+		_slide(1, from + way * 10.0 * step, way * 10.0)
+		await tree.process_frame
+	_touch(1, from + way * 80.0, false)
+	await tree.process_frame
+	_check(absi(scroll.scroll_vertical - before) > 30, "the page scrolls: %d to %d" % [before, scroll.scroll_vertical])
+	_check(switch.button_pressed == was, "the switch stays as it was")
+	scroll.ensure_control_visible(switch)
+	for i in 30:
+		await tree.process_frame
+	await _tap(switch.get_global_rect().get_center())
+	_check(switch.button_pressed != was, "a tap still turns it")
+	switch.button_pressed = was
+	_main._close_settings()
+
+
 func test_volumes() -> void:
 	_main.open_settings()
 	var slider: HSlider = _part("Music")

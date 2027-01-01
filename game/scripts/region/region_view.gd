@@ -73,6 +73,7 @@ func _ready() -> void:
 	# Made with the map, because loading its models at the first landing would be felt.
 	if Looks.models:
 		_slag = SlagEffects.new()
+		_slag.draws_craters = false
 		add_child(_slag)
 
 
@@ -542,27 +543,36 @@ func _new_zone(zone: Dictionary) -> Node3D:
 
 
 func _land_slag(at: Vector3, size: int) -> void:
+	_add_crater(at, size)
 	if _slag != null:
-		_slag.draws_craters = _light == null
-		if _light != null:
-			_light.add_crater(at, size)
 		_slag.land(at, size, _blast_per_size * size)
-		return
-	if Ground.land != null:
+	else:
+		_burst(at, size, Palette.SLAG_CORE, tr("screen.map.impact"))
+
+
+## Draws the craters of a run that goes on, without the landings.
+func show_craters(craters: Array[Dictionary]) -> void:
+	for crater in craters:
+		_add_crater(Ground.to_world(crater.x, crater.y), crater.size)
+
+
+func _add_crater(at: Vector3, size: int) -> void:
+	if _light != null:
+		_light.add_crater(at, size)
+	elif _slag != null:
+		_slag.add_crater(at, size)
+	elif Ground.land != null:
 		var mark := LandMarking.new(0.0, 2.0 * size, Palette.ASH_DARK, LandMarking.DISC_LIFT)
 		mark.position = at
 		_craters.add_child(mark)
-		_burst(at, size, Palette.SLAG_CORE, tr("screen.map.impact"))
-		return
-	var crater := CylinderMesh.new()
-	crater.top_radius = 2.0 * size
-	crater.bottom_radius = crater.top_radius
-	crater.height = 0.02
-	var scorch := Shapes.shape(crater, Palette.ASH_DARK)
-	scorch.position = at + Vector3.UP * CRATER_HEIGHT
-	_craters.add_child(scorch)
-
-	_burst(at, size, Palette.SLAG_CORE, tr("screen.map.impact"))
+	else:
+		var crater := CylinderMesh.new()
+		crater.top_radius = 2.0 * size
+		crater.bottom_radius = crater.top_radius
+		crater.height = 0.02
+		var scorch := Shapes.shape(crater, Palette.ASH_DARK)
+		scorch.position = at + Vector3.UP * CRATER_HEIGHT
+		_craters.add_child(scorch)
 
 
 ## A bright ball. Shows `instead`, if there is any, when there have been too many flashes.

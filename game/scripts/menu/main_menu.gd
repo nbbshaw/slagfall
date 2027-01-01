@@ -40,6 +40,7 @@ func _ready() -> void:
 	_quit.pressed.connect(func() -> void: get_tree().quit())
 	# Phones have a way of their own to leave a game.
 	_quit.visible = not OS.has_feature("mobile")
+	FitScroll.let_buttons_scroll(self)
 	look_for_save()
 	pick_map()
 
