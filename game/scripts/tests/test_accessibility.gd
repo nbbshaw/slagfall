@@ -119,6 +119,58 @@ func test_a_warning_slows_the_game() -> void:
 	AccessibilitySection.apply_saved(tree)
 
 
+func test_a_crew_that_has_to_leave_slows_the_game_once() -> void:
+	_new_paused_run()
+	_sim.set_paused(false)
+	_start_phase("warning")
+	_sim.set_speed(4)
+	_must_leave(1, 50)
+	_must_leave(2, 50)
+	_check(_sim.speed == 1 and not _sim.paused, "a crew in danger goes back to 1x, and the game goes on")
+	_sim.set_speed(4)
+	_must_leave(1, 70)
+	_must_leave(2, 90)
+	_check(_sim.speed == 4, "the player knows about those two now")
+	_must_leave(3, 90)
+	_check(_sim.speed == 1, "but not about another crew")
+	_start_phase("warning")
+	_sim.set_speed(4)
+	_must_leave(1, 200)
+	_check(_sim.speed == 1, "each fall starts anew")
+	_sim.set_speed(4)
+	AccessOptions.slow_at_warning = false
+	_must_leave(2, 210)
+	_check(_sim.speed == 4, "the setting for warnings counts here too")
+	AccessOptions.slow_at_warning = true
+
+
+func test_pause_when_a_crew_has_to_leave() -> void:
+	_new_paused_run()
+	_sim.set_paused(false)
+	_start_phase("warning")
+	AccessOptions.pause_to_leave = true
+	_must_leave(1, 50)
+	await tree.process_frame
+	_check(_sim.paused and _text("Notice") == "Paused. Flint has to leave: slag lands there soon.", "it pauses and says who: " + _text("Notice"))
+	_sim.set_paused(false)
+	for crew: int in [1, 2, 1]:
+		_must_leave(crew, 70)
+	await tree.process_frame
+	_check(_sim.paused and _text("Notice") == "Paused. Flint and Ember have to leave: slag lands there soon.",
+			"one message names all, each once, also those of before: " + _text("Notice"))
+	AccessOptions.pause_to_leave = false
+	_sim.set_paused(false)
+	_must_leave(3, 90)
+	_check(not _sim.paused, "nothing pauses while it is off")
+
+
+func test_the_setting_shows_with_its_rule() -> void:
+	var rules: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(AccessibilitySection.FALL_RULES))
+	_main.open_settings()
+	_check((_part("PauseToLeave") != null) == rules.get("rough", {}).get("on", false), "a switch without effect does not show")
+	_main._close_settings()
+
+
 ## With the real simulation, because it alone starts phases by itself.
 func test_automatic_pause_then_continue() -> void:
 	_check(SimLink.saves_runs, "runs are saved")
@@ -205,6 +257,10 @@ func _colours(shape: Node) -> Array[Color]:
 
 func _start_phase(phase: String) -> void:
 	_sim.event_received.emit({"type": "phase_started", "step": 1, "phase": phase, "fall": 1, "ends_at_step": 9})
+
+
+func _must_leave(crew: int, step: int) -> void:
+	_sim.event_received.emit({"step": step, "type": "crew_in_zone", "crew": crew, "zone": 1, "x": 8100, "y": 9800, "lands_at_step": step + 200})
 
 
 func _part(name: String) -> Control:

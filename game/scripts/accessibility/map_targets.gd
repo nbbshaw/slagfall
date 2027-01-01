@@ -24,7 +24,7 @@ func list(snapshot: Dictionary, steps_per_second: int, from_features: Array[Dict
 	for thing in from_features:
 		found.append(thing.merged({"text": thing.text + "\n" + where(thing.x, thing.y, snapshot.pad)}, true))
 	for zone: Dictionary in snapshot.zones:
-		found.append(_entry(snapshot, "zone", zone.zone, zone, _zone(zone, snapshot), 0))
+		found.append(_entry(snapshot, "zone", zone.zone, zone, _timed_zone(zone, snapshot, steps_per_second), 0))
 	for pile: Dictionary in snapshot.piles:
 		found.append(_entry(snapshot, "pile", pile.id, pile, _pile(pile, snapshot, steps_per_second), 0))
 	return found
@@ -103,6 +103,17 @@ func _shield(shield: Dictionary, snapshot: Dictionary, steps_per_second: int) ->
 	if shield.health > 0 and snapshot.get("power", {}).get("is_short", false):
 		words += " " + tr("power.shield").format({"times": PowerPanel.times(snapshot.power)})
 	return words + UpgradeWords.fitted(snapshot, "shield", shield.id)
+
+
+## With whether only its rough area shows yet, or when its slag lands if the simulation says so.
+func _timed_zone(zone: Dictionary, snapshot: Dictionary, steps_per_second: int) -> String:
+	var words := _zone(zone, snapshot)
+	if zone.get("rough", false):
+		return words + " " + tr("accessibility.zone.rough")
+	if zone.has("lands_at_step"):
+		return words + " " + tr("accessibility.zone.lands").format(
+				{"seconds": seconds(zone.lands_at_step - snapshot.step, steps_per_second)})
+	return words
 
 
 func _zone(zone: Dictionary, snapshot: Dictionary) -> String:

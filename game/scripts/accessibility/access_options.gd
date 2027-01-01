@@ -8,6 +8,8 @@ static var map_list := false
 static var slow_at_warning := true
 ## Pauses when a warning starts, so that there is time to read and plan.
 static var pause_at_warning := false
+## Pauses when a landing zone that was only rough becomes exact and a crew has to leave it.
+static var pause_to_leave := false
 ## Pauses when the report of a fall opens, so that nothing cools while the player reads.
 static var pause_at_report := false
 
