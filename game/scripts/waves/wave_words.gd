@@ -42,7 +42,8 @@ static func coming(wave: Dictionary, soon: bool) -> String:
 
 ## An enemy, in whole sentences for the list of the map.
 static func enemy(found: Dictionary) -> String:
-	return _tr("waves.enemy.at_pad" if found.at_pad else "waves.enemy").format(
+	var place := ".at_pad" if found.at_pad else ".stopped" if found.get("stopped", false) else ""
+	return _tr("waves.enemy" + place).format(
 			{"health": found.health, "max_health": found.max_health})
 
 

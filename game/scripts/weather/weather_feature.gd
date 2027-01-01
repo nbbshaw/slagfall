@@ -80,7 +80,7 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	for crew: Dictionary in snapshot.crews:
 		_names[crew.id] = crew.name
 	var weather: Dictionary = snapshot.get("weather", {})
-	_panel.show_weather(weather, snapshot.get("power", {}))
+	_panel.show_weather(weather, snapshot.get("power", {}), snapshot.has("waves"))
 	_show_ground(snapshot, weather)
 	_show_crews(snapshot, weather)
 	_show_cracked(snapshot.piles)
@@ -113,7 +113,7 @@ func words_at(kind: String, at: Vector2i) -> String:
 	if weather.is_empty():
 		return _panel.after_flare(power) if kind == "pad" else ""
 	if kind == "pad":
-		return "\n".join([_panel.words(weather)] + _outside.keys().map(func(crew: int) -> String:
+		return "\n".join([_panel.words(weather, sim.snapshot().has("waves"))] + _outside.keys().map(func(crew: int) -> String:
 			return tr("weather.acid_fog.crew").format({"crew": _names[crew], "seconds": _rounded(_outside[crew])})))
 	if not weather.is_here or weather.kind != "acid_fog":
 		return ""

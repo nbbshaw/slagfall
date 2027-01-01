@@ -78,7 +78,7 @@ pub struct GaleRules {
 }
 
 /// The outpost has less power until the next warning. The charged sky also makes the forecast of
-/// where slag lands sharper.
+/// where slag lands sharper, and machines outside stop while that slag comes down.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FlareRules {
