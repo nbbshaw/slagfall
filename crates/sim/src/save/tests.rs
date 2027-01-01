@@ -1422,7 +1422,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
         let pick = if sim.rules.blueprints.is_some() && random.below(3) == 0 {
             30
         } else {
-            random.below(41)
+            random.below(42)
         };
         let order = match pick {
             0 => Order::MoveCrew { crew, x, y },
@@ -1523,6 +1523,10 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
                 building,
                 x,
                 y,
+            }),
+            41 => Order::Guns(GunOrder::SetGunPowder {
+                building,
+                on: random.below(3) > 0,
             }),
             37 => Order::Hive(HiveOrder::BreakNest { crew, nest: site }),
             38 => Order::Hive(HiveOrder::BreakPods { crew }),
@@ -1721,6 +1725,52 @@ fn a_save_with_an_impossible_wave_is_refused() {
     ] {
         assert!(matches!(load(&save), Err(LoadError::Damaged(_))), "{what}");
     }
+}
+
+/// The same for the powder in them.
+#[test]
+fn a_save_with_impossible_powder_is_refused() {
+    let (_, text) = RECORDINGS
+        .iter()
+        .find(|(name, _)| *name == "powder.json")
+        .unwrap();
+    let (mut before, mut loaded) = (None, None);
+    Replay::from_json(text)
+        .unwrap()
+        .watch(|sim, _| {
+            let guns = sim.building_ids().count() == 5;
+            if guns && !sim.wave_is_on_its_way() && before.is_none() {
+                before = Some(body(sim));
+            } else if sim.wave_is_on_its_way() && loaded.is_none() {
+                loaded = Some(body(sim));
+            }
+        })
+        .unwrap();
+    let (before, loaded) = (before.unwrap(), loaded.unwrap());
+    let loads = |save: &Value| load(&with_header(&save.to_string(), BUILD)).is_ok();
+    assert!(loads(&before) && loads(&loaded));
+    let states = loaded["guns"]["state"]["guns"].as_array().unwrap();
+    let states: Vec<&str> = states
+        .iter()
+        .map(|gun| gun["powder"]["load"].as_str().unwrap())
+        .collect();
+    assert_eq!(states, ["without", "loaded", "unasked"]);
+    let with = |save: &Value, change: fn(&mut Value)| {
+        let mut save = save.clone();
+        change(&mut save["guns"]["state"]["guns"][0]);
+        loads(&save)
+    };
+    assert!(with(&loaded, |gun| gun["powder"]["load"] = "loaded".into()));
+    for load in ["loaded", "without"] {
+        let mut save = before.clone();
+        save["guns"]["state"]["guns"][0]["powder"]["load"] = load.into();
+        assert!(!loads(&save), "{load} and no wave is on its way");
+    }
+    assert!(!with(&before, |gun| gun["powder"] = Value::Null));
+    // Powder that is off leaves none in the guns.
+    let mut off = before.clone();
+    off["guns"]["rules"]["powder"] = Value::Null;
+    assert!(!loads(&off));
 }
 
 /// Each change makes a good save say something about guns that no run can.

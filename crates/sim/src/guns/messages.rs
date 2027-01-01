@@ -16,6 +16,11 @@ pub enum GunOrder {
         x: i32,
         y: i32,
     },
+    /// Whether this gun takes powder when a wave sets off.
+    SetGunPowder {
+        building: u32,
+        on: bool,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -45,7 +50,21 @@ pub enum GunEvent {
         enemy_x: i32,
         enemy_y: i32,
         damage: u32,
+        /// Left out for a shot without powder.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        loaded: bool,
     },
+    /// The answer to the order, also when it changes nothing.
+    GunPowderSet { building: u32, on: bool },
+    /// It took its goods from the landing pad, and hits harder until this wave is over.
+    GunLoaded {
+        building: u32,
+        x: i32,
+        y: i32,
+        count: u32,
+    },
+    /// There was too little for it, so it shoots as always in this wave.
+    GunNotLoaded { building: u32, x: i32, y: i32 },
 }
 
 /// What the kind of a gun shows on top of every other building.
@@ -53,6 +72,17 @@ pub enum GunEvent {
 pub struct GunKindView {
     pub setup_seconds: u32,
     pub reach: i32,
+    pub damage_per_second: u32,
+    /// Left out while powder is off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub powder: Option<PowderKindView>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct PowderKindView {
+    pub goods: String,
+    pub goods_each: u32,
+    /// Of a loaded gun.
     pub damage_per_second: u32,
 }
 
@@ -68,4 +98,15 @@ pub struct GunView {
     /// The nest it shoots at now, because no enemy is in its reach. Left out if there is none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub nest: Option<u32>,
+    /// Left out while powder is off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub powder: Option<PowderView>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct PowderView {
+    /// The player's setting for this gun.
+    pub on: bool,
+    /// For the wave that is here.
+    pub loaded: bool,
 }
