@@ -65,6 +65,11 @@ func is_run_over() -> bool:
 	return _run_over
 
 
+## Whether its words show, and not only its title.
+func is_open() -> bool:
+	return _scroll.visible
+
+
 ## Shows the whole report, or only its title.
 func open(whole: bool) -> void:
 	_scroll.visible = whole

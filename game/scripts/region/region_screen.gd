@@ -55,6 +55,7 @@ func _ready() -> void:
 	_hud.pause_pressed.connect(_on_pause_pressed)
 	_hud.speed_pressed.connect(_sim.set_speed)
 	_hud.cancel_pressed.connect(_orders.clear)
+	_hud.status.stores_pressed.connect(func() -> void: _hud.notice.show_notice(tr("screen.rare_metal")))
 	_hud.setup_opened.connect(_orders.clear)
 	_hud.orders.crew_pressed.connect(_orders.toggle_crew)
 	_hud.orders.add_crews_toggled.connect(func(on: bool) -> void: _orders.adding = on)
@@ -423,7 +424,10 @@ func _on_phase_started(event: Dictionary) -> void:
 				_sim.set_paused(true)
 				_hud.notice.show_notice(tr("accessibility.paused.report"))
 			else:
-				_open_beside_pad()
+				await _open_beside_pad()
+				# On a phone the report often starts as its title, which leaves this out.
+				if event.fall == 1 and _hud.report.visible and not _hud.report.is_open():
+					_hud.notice.show_notice(tr("screen.rare_metal"))
 
 
 func _on_run_ended(event: Dictionary) -> void:

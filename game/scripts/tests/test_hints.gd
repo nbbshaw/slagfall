@@ -144,7 +144,7 @@ func test_hot_slag() -> void:
 	_check(_hints._mark.position.is_equal_approx(Ground.to_world(6000, 6000)), "white slag is pointed out")
 	_advance(5.1)
 	await tree.process_frame
-	_check(_words() == "White slag pays most. Send a crew.", "with words: " + _words())
+	_check(_words() == "White slag scores most. Send a crew.", "with words: " + _words())
 	_fake.state.piles[0].heat = 2
 	_look()
 	await tree.process_frame
