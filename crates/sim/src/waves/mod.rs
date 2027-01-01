@@ -548,11 +548,14 @@ impl Sim {
         let Some(wave) = &mut waves.here else {
             return;
         };
-        if wave.to_come == 0 || wave.next_on_step != step {
+        // Once the first has set off, a stop puts off the next by as long as it lasts, so that
+        // they keep their distance. The step that was told for the first stays true.
+        let is_due = wave.next_on_step == step;
+        if are_stopped && wave.to_come > 0 && (is_due || wave.to_come < wave.count) {
+            wave.next_on_step += 1;
             return;
         }
-        if are_stopped {
-            wave.next_on_step += 1;
+        if wave.to_come == 0 || !is_due {
             return;
         }
         wave.to_come -= 1;
