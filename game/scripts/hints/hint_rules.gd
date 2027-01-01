@@ -39,9 +39,12 @@ const LET_GO_WORDS := "hints.move_shield.let_go"
 const DUG := "sulphur"
 const MADE := "powder"
 const SHIELD_RULES := "res://data/shields.json"
+const WAVE_RULES := "res://data/waves.json"
 
 ## Seconds that a moved shield needs before it works again. Read once from the game's rules.
 static var _setup_seconds := -1.0
+## The fall of the first wave, also read once.
+static var _first_wave := -1
 
 
 ## The one lesson that fits now, or an empty Dictionary. It has the `lesson`, the key of its
@@ -203,6 +206,9 @@ static func _drill(snapshot: Dictionary, in_sight: Callable) -> Dictionary:
 	var waves: Dictionary = snapshot.get("waves", {"here": null, "coming": null})
 	if waves.here != null or _comes_next_calm(snapshot):
 		return {}
+	# A supply line before any gun costs runs. But nobody has to build a gun to hear of it.
+	if snapshot.has("waves") and not _has_gun_ready(snapshot) and not _is_first_wave_over(snapshot):
+		return {}
 	var drill := _maker(snapshot, DUG)
 	var workshop := _maker(snapshot, MADE)
 	if (drill.is_empty() or workshop.is_empty() or snapshot.metal < drill.price.metal + workshop.price.metal
@@ -279,11 +285,29 @@ static func _is_path_defended(snapshot: Dictionary, route: Array) -> bool:
 			return true
 	var buildings: Dictionary = snapshot.get("buildings", {"kinds": [], "placed": []})
 	for gun: Dictionary in buildings.placed:
-		if GunWords.is_gun(gun) and gun.health > 0 and gun.setup_steps_left == 0 and gun.carried_by == null:
+		if _is_gun_ready(gun):
 			for kind: Dictionary in buildings.kinds:
 				if kind.kind == gun.kind and _reaches(snapshot, route, Vector2(gun.x, gun.y), kind.reach):
 					return true
 	return false
+
+
+static func _is_gun_ready(building: Dictionary) -> bool:
+	return (GunWords.is_gun(building) and building.health > 0 and building.setup_steps_left == 0
+			and building.carried_by == null)
+
+
+static func _has_gun_ready(snapshot: Dictionary) -> bool:
+	return snapshot.get("buildings", {}).get("placed", []).any(_is_gun_ready)
+
+
+## While no wave is here. One that was not beaten would still be.
+static func _is_first_wave_over(snapshot: Dictionary) -> bool:
+	if _first_wave < 0:
+		var rules: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(WAVE_RULES))
+		_first_wave = rules.first_fall
+	var coming: Variant = snapshot.waves.coming
+	return snapshot.fall >= _first_wave and (coming == null or coming.fall > _first_wave)
 
 
 ## Whether something at `from` reaches the route before the edge of the outpost, where it ends.
