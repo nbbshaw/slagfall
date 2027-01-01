@@ -205,6 +205,7 @@ fn slag_breaks_a_building_and_a_crew_repairs_it() {
     rules.pad.health = 10_000;
     rules.crews.damage_per_size = 0;
     rules.crews.repair_per_second = 50;
+    rules.crews.repair_metal_per_second = 1;
     let mut sim = rich(rules);
     give(&mut sim, place("shed", FAR, FAR));
     let whole = refused(RefusedReason::NothingToRepair);

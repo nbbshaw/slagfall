@@ -353,6 +353,7 @@ fn rules_with_one_blast() -> Rules {
 fn slag_breaks_a_truck_and_a_crew_repairs_it() {
     let mut rules = rules_with_one_blast();
     rules.crews.repair_per_second = 7;
+    rules.crews.repair_metal_per_second = 1;
     let mut rules = with_trucks(rules);
     rules.trucks.as_mut().unwrap().damage_per_size = 100;
     let mut sim = rich(rules);

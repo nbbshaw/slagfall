@@ -265,6 +265,7 @@ fn repairs_use_metal_and_stop_without_it() {
     rules.shields.health = 1000;
     rules.shields.radius = MAP_SIZE;
     rules.salvage.old_pile_metal = 5;
+    rules.crews.repair_per_second = 2;
     rules.crews.repair_metal_per_second = 3;
     let mut sim = sim_with(1, rules);
     give(&mut sim, Order::Gather { crew: 1, pile: 1 });
