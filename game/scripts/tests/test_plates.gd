@@ -5,7 +5,7 @@ extends "screen_test.gd"
 func test_icons_show_only_where_there_is_room() -> void:
 	_new_paused_run()
 	orders.toggle_crew(1)
-	for spec: Array in [[Vector2i(916, 411), 1.0, true], [Vector2i(916, 411), 2.0, false], [Vector2i(360, 640), 1.0, false]]:
+	for spec: Array in [[Vector2i(1280, 720), 1.0, true], [Vector2i(916, 411), 2.0, false], [Vector2i(916, 411), 1.0, false]]:
 		tree.root.size = spec[0]
 		TextSize.apply(tree, spec[1])
 		for frame in 4:

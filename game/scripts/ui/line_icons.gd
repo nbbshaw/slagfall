@@ -5,7 +5,7 @@ class_name LineIcons
 ## In larger text or on a narrower screen the words need the room. Another row of buttons would
 ## cover more of the map.
 const LARGE_TEXT := 1.2
-const NARROW := 600.0
+const NARROW := 960.0
 
 const ICONS := {
 	&"AddCrews": preload("res://art/line_icons/crews.svg"),
