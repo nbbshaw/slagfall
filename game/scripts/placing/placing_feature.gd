@@ -22,8 +22,10 @@ var _seen_from := Transform3D()
 var _shown_at := 0
 ## The place that a tap or click marked. It stays when the mouse moves on, for example to the button.
 var _marked := {}
-## When the mouse brought the preview to where it is.
+## When the mouse brought the preview to where it is, and where that was. A slow mouse moves on in
+## steps too small to be another place each, so they are all compared with the first one.
 var _came_at := 0
+var _came_to := {}
 
 
 ## Asks the simulation about a place.
@@ -89,6 +91,7 @@ func start_placing() -> void:
 func stop_placing() -> void:
 	spot = {}
 	_marked = {}
+	_came_to = {}
 	_mouse = Vector2.INF
 	set_process(false)
 	_remove_preview()
@@ -136,10 +139,10 @@ func _process(_delta: float) -> void:
 
 func _follow_mouse() -> void:
 	_seen_from = camera.global_transform
-	var before := spot
 	_move_to(Ground.to_units(camera.ground_at(_mouse)))
-	if before.is_empty() or not _is_same(before, spot):
+	if _came_to.is_empty() or not spot.is_empty() and not _is_same(_came_to, spot):
 		_came_at = Time.get_ticks_msec()
+		_came_to = spot
 	_show_panel()
 
 

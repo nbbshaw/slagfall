@@ -10,6 +10,8 @@ const NARROW := 176.0
 ## the width for the button.
 const WIDE := 300.0
 const LARGE_TEXT := 1.5
+## Less than this is too narrow to read. Then the button goes below the words.
+const LEAST := 110.0
 
 @onready var _build: Button = %BuildShieldHere
 
@@ -17,6 +19,15 @@ const LARGE_TEXT := 1.5
 func _ready() -> void:
 	super()
 	_build.pressed.connect(build_pressed.emit)
+
+
+## A camera can take so much of the width that the words have to make room for the button.
+func fit_text() -> void:
+	super()
+	var beside := (SafeArea.room(self).x - _build.get_combined_minimum_size().x - get_theme_constant(&"h_separation")
+			- _words_panel.get_theme_stylebox(&"panel").get_minimum_size().x)
+	if beside >= LEAST * TextSize.factor:
+		_words.custom_minimum_size.x = minf(_words.custom_minimum_size.x, floorf(beside))
 
 
 ## The button is greyed out until a place is chosen. It has the price, because New shield makes way
@@ -29,4 +40,5 @@ func show_place(words: String, chosen: bool, metal: int, rare_metal: int) -> voi
 	_say(words, WIDE if is_wide else NARROW)
 	_build.text = tr("shields.build_here").format({"metal": metal, "rare": rare_metal})
 	_build.disabled = not chosen
+	fit_text()
 	_appear()
