@@ -63,7 +63,11 @@ impl Sim {
                 return;
             };
             if self.send_crew(index, Task::Defend, to) {
-                if was_sheltered && let Some(waves) = &mut self.waves {
+                // It may have gone back without an order already, such as to rest.
+                if was_sheltered
+                    && let Some(waves) = &mut self.waves
+                    && !waves.from_shelter.contains(&id)
+                {
                     waves.from_shelter.push(id);
                     waves.from_shelter.sort_unstable();
                 }

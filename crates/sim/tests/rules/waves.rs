@@ -879,7 +879,7 @@ fn forecasts(events: &[Event]) -> Vec<(u32, bool, u32)> {
         .collect()
 }
 
-fn loads(sim: &Sim) {
+pub(super) fn loads(sim: &Sim) {
     let (loaded, _) = Sim::load(&sim.save("test", Land::Flat)).unwrap();
     assert_eq!(loaded.checksum(), sim.checksum());
     assert_eq!(loaded.snapshot(), sim.snapshot());
