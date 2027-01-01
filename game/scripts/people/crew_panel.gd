@@ -2,13 +2,15 @@ class_name CrewPanel
 extends PanelContainer
 ## Shows the three people in the crew that is chosen. Hidden while people are off.
 
-## On screens smaller than this either way, it starts as one line, to leave the map in view.
+## On screens smaller than this either way, it starts as one line, to leave the map in view, and
+## is hidden while enemies are here.
 const SMALL_SCREEN := 500.0
 const WIDTH := 280.0
 
 var _crew_name := ""
 ## The people in the chosen crew, as the snapshot gives them.
 var _people: Array = []
+var _wave_is_here := false
 
 @onready var _title: Label = %CrewTitle
 @onready var _details: Button = %CrewDetails
@@ -23,11 +25,12 @@ func _ready() -> void:
 
 
 ## `people` is empty while no crew is chosen.
-func show_crew(crew_name: String, people: Array) -> void:
+func show_crew(crew_name: String, people: Array, wave_is_here: bool) -> void:
 	# This is called on every step, and people seldom change.
-	if people == _people:
+	if people == _people and wave_is_here == _wave_is_here:
 		return
 	_people = people
+	_wave_is_here = wave_is_here
 	_crew_name = crew_name
 	_show()
 
@@ -41,7 +44,7 @@ func _show() -> void:
 		return
 	var room := get_viewport().get_visible_rect().size
 	var small := minf(room.x, room.y) < SMALL_SCREEN
-	visible = not _people.is_empty()
+	visible = not _people.is_empty() and not (small and _wave_is_here)
 	if not visible:
 		return
 	custom_minimum_size.x = minf(WIDTH * TextSize.factor, SafeArea.room(self).x)
