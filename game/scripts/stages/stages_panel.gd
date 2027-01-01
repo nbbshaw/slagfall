@@ -26,7 +26,9 @@ static func lines(snapshot: Dictionary, short := false) -> Array[String]:
 		_tr("stages.title." + stage).format({"number": STAGES.find(stage) + 1, "count": STAGES.size()}),
 		goal(snapshot),
 	]
-	if stage in ["scout", "clear"] and snapshot.outcome == null and snapshot.fall >= snapshot.last_fall - LATE:
+	# Against the hive, the goal says so from the start.
+	var is_said := stage == "clear" and snapshot.has("hive")
+	if stage in ["scout", "clear"] and not is_said and snapshot.outcome == null and snapshot.fall >= snapshot.last_fall - LATE:
 		found.append(_tr("stages.late").format({"last_fall": snapshot.last_fall}))
 	return found + coming
 
@@ -75,5 +77,5 @@ static func in_stage(snapshot: Dictionary, key: String) -> String:
 
 static func _facts(snapshot: Dictionary) -> Dictionary:
 	var scouting: Dictionary = snapshot.get("scouting", {})
-	return {"fall": snapshot.stages.prove_by, "percent": scouting.get("seen_percent", 0),
+	return {"fall": snapshot.stages.prove_by, "last_fall": snapshot.last_fall, "percent": scouting.get("seen_percent", 0),
 			"goal": scouting.get("goal_percent", 0)}
