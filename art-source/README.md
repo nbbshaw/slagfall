@@ -199,6 +199,17 @@ The icons in `game/art/icons/` are for buttons and panels. [`icons.py`](icons.py
 - Give each icon its own outline, and look at it in grey at 24 units before adding it.
 - Import them as `DPITexture`, which Godot redraws sharply at every screen scale. It does not work on 3D labels.
 
+### Plates, line icons and the font
+
+The interface is made of bolted steel plates.
+
+- [`plates.py`](plates.py) draws `game/art/plates/`. Each plate is 48 by 48 units. Use it in a `StyleBoxTexture` with texture margins of 12 on every side. Tile `warning` from side to side with `AXIS_STRETCH_MODE_TILE_FIT`, and stretch all the others. No plate may be smaller than 24 units.
+- `panel` has rivets and wants at least 48 units of height. `panel_low`, `notice`, `text_box`, `tag` and `tag_chosen` have smaller cuts for small things.
+- `warning_friendly` takes the place of `warning` while `Palette.colour_blind_friendly` is on.
+- Words on a plate are `#efe8d4`, and `#a6a7a2` on `button_off`. The script prints both, and stops when words have a contrast below 4.5 to 1 on any plate.
+- [`line_icons.py`](line_icons.py) draws `game/art/line_icons/`, white icons for buttons. Show them at 16 units or larger, in the colour of the words beside them, and only on a dark plate.
+- The font is Saira Semi Condensed, in `saira_semibold.ttf` and `saira_bold.ttf`, cut by [`make_saira.py`](fonts/make_saira.py). Add no more weights, because each costs memory. Its digits differ in width, so switch on the feature `tnum` for clocks and counters. It has no Cyrillic, Greek or ◆, so it needs fallback fonts.
+
 ## Sound
 
 - Every event the simulation sends needs something the player can see or hear. An event with neither is a bug.
