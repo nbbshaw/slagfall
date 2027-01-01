@@ -395,6 +395,8 @@ impl Sim {
             self.unload(index, task);
             if let Task::TakeTruck { truck } = task {
                 self.get_in(index, truck);
+            } else if task == Task::Move {
+                self.crew_takes_post(index);
             }
         }
     }
@@ -571,21 +573,28 @@ impl Sim {
     /// As a warning begins, crews that wait outside for an order go to the shelter. The player
     /// can still send them out again.
     pub(crate) fn shelter_idle_crews(&mut self) {
+        // First, so that the audit knows who stays out only for a while.
+        for index in 0..self.crews.len() {
+            self.wait_for_watcher(index);
+        }
         for index in 0..self.crews.len() {
             let crew = &self.crews[index];
-            if crew.health > 0 && crew.task == Task::Idle {
+            if crew.health > 0 && crew.task == Task::Idle && !self.waits_for_watcher(index) {
                 self.seek_shelter(index);
             }
         }
     }
 
+    pub(crate) fn shelters_alone(&self) -> bool {
+        let rule = self.rules.crews.shelter_after_work;
+        self.shelter_alone.unwrap_or(rule)
+    }
+
     /// A crew with nothing left to do does not wait in the open for slag, unless the player wants
     /// that or it cannot get to the pad.
-    fn seek_shelter(&mut self, index: usize) {
-        let alone = self.shelter_alone;
+    pub(crate) fn seek_shelter(&mut self, index: usize) {
         // Grief does not ask whether the player wants that.
-        let wanted = alone.unwrap_or(self.rules.crews.shelter_after_work)
-            || self.grieves(self.crews[index].id);
+        let wanted = self.shelters_alone() || self.grieves(self.crews[index].id);
         let in_site = self.site_around(&self.crews[index]).is_some();
         // Only the player's own order may lose them the audit.
         if !wanted || in_site || self.audit_needs_outside(index) {

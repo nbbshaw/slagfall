@@ -2,7 +2,7 @@
   "seed": 5,
   "steps": 1900,
   "land": "generated",
-  "checksum": "49524d14afd5ce7c",
+  "checksum": "813699b4440c8ae2",
   "rules": {
     "phases": {
       "calm_seconds": [
@@ -219,6 +219,18 @@
       "type": "break_nest",
       "crew": 2,
       "nest": 6
+    },
+    {
+      "step": 1660,
+      "type": "move_crew",
+      "crew": 3,
+      "x": 8943,
+      "y": 4113
+    },
+    {
+      "step": 1740,
+      "type": "set_shelter_alone",
+      "on": true
     }
   ]
 }

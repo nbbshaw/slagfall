@@ -199,10 +199,13 @@ impl Sim {
     }
 
     /// Whether the audit would fail for want of a crew outside if this one took shelter too.
+    /// One that waits for the watcher of the hive goes in soon, so it does not count.
     pub(crate) fn audit_needs_outside(&self, index: usize) -> bool {
         let mut others = (0..self.crews.len()).filter(|&other| other != index);
         self.audit() == Audit::Running
-            && others.all(|other| self.crews[other].task == Task::Shelter)
+            && others.all(|other| {
+                self.crews[other].task == Task::Shelter || self.waits_for_watcher(other)
+            })
     }
 
     /// As a fall ends.

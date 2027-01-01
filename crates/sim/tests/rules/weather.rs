@@ -1107,7 +1107,7 @@ fn a_dust_storm_outside_its_limits_is_refused() {
 }
 
 /// A gale in falls 3 and 6. No shields, so that all slag lands.
-fn rules_with_gale() -> Rules {
+pub(super) fn rules_with_gale() -> Rules {
     let mut rules = rules_with_dust();
     rules.weather.as_mut().unwrap().regions.flat = vec![GALE];
     rules

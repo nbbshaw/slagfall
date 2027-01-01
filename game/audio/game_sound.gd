@@ -24,6 +24,7 @@ const SILENT: Array[String] = [
 	"site_worked",  # Comes every second. The crew's work is a loop in place_sound.gd.
 	"nest_worked",  # The same.
 	"hive_pods_worked",  # The same.
+	"hive_crew_waits",  # The screen says it by name.
 	"hive_hurt_crew",  # Comes with those, and is heard only when it puts the crew down.
 	"enemy_appeared",  # The sound for the wave plays once for all enemies, and their march is a loop.
 	"enemy_hurt",  # Comes every second. The enemy strikes back as often, and that is heard.

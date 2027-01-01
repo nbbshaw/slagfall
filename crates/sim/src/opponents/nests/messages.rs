@@ -78,6 +78,15 @@ pub enum HiveEvent {
         damage: u32,
         health: u32,
     },
+    /// A crew does not go to the shelter by itself yet, because the player sent it to where the
+    /// watcher will come by.
+    HiveCrewWaits {
+        crew: u32,
+        x: i32,
+        y: i32,
+        /// Whether it can still reach the pad before the fall after that.
+        back_in_time: bool,
+    },
     /// A crew caught it on its way home, so what it saw is lost.
     HiveWatcherStopped {
         crew: u32,

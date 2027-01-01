@@ -1,9 +1,10 @@
 //! The hive's hold on a region, which is off in the shipped rules.
 
 use slagfall_sim::{
-    Answer, BeaconOrder, BeaconRules, CarryEvent, FlightView, HiveEvent, HiveOrder, HiveRules,
-    HiveView, Land, LearningRules, NestRules, NestView, Share, Stage, StageRules, Tactic,
-    TacticView, WatcherRules, WatcherState,
+    Answer, AuditRules, BeaconOrder, BeaconRules, CarryEvent, FlightView, Food, HiringOrder,
+    HiringRules, HiveEvent, HiveOrder, HiveRules, HiveView, Land, LearningRules, NestRules,
+    NestView, Question, QuestionOrder, QuestionRules, Share, Stage, StageRules, Tactic, TacticView,
+    WatcherRules, WatcherState,
 };
 
 use super::*;
@@ -909,4 +910,339 @@ fn a_crew_that_the_hive_puts_down_drops_its_load_beside_the_nest() {
         matches!(dropped[..], [(_, &CarryEvent::LoadDropped { crew: 1, metal, .. })] if metal == had)
     );
     assert!(Sim::load(&sim.save("test", Land::Flat)).is_ok());
+}
+
+/// A run in which crews go to the shelter by themselves, as in the shipped game.
+fn sheltering(rules: impl FnOnce(&mut Rules)) -> Sim {
+    let mut all = quick_rules();
+    all.crews.shelter_after_work = true;
+    rules(&mut all);
+    sim_with(SEED, all)
+}
+
+fn waits(sim: &Sim, crew: u32, back_in_time: bool) -> HiveEvent {
+    let crew = sim.snapshot().crews.swap_remove(crew as usize - 1);
+    HiveEvent::HiveCrewWaits {
+        crew: crew.id,
+        x: crew.x,
+        y: crew.y,
+        back_in_time,
+    }
+}
+
+fn task_of(sim: &Sim, crew: u32) -> TaskKind {
+    sim.snapshot().crews[crew as usize - 1].task
+}
+
+/// Halfway between where the watcher sits and where it will fly.
+fn halfway(sim: &Sim) -> (i32, i32) {
+    let watcher = hive(sim).watcher.unwrap();
+    let flight = watcher.flight.unwrap();
+    ((watcher.x + flight.x) / 2, (watcher.y + flight.y) / 2)
+}
+
+#[test]
+fn a_crew_sent_to_wait_for_the_watcher_stays_until_it_is_stopped() {
+    let mut sim = sheltering(|_| {});
+    let (x, y) = halfway(&sim);
+    give(&mut sim, move_crew(1, x, y));
+    // Far from the way of the watcher.
+    let pad = sim.snapshot().pad;
+    give(&mut sim, move_crew(2, 2 * pad.x - x, 2 * pad.y - y));
+    let events = run(&mut sim, WARNING_AT);
+    let said = |events: &[Event], crew| {
+        events.iter().any(
+            |event| matches!(event.kind, EventKind::CrewSeeksShelter { crew: id, .. } if id == crew),
+        )
+    };
+    assert!(said(&events, 2) && !said(&events, 1));
+    assert_eq!(news(events), [waits(&sim, 1, true)]);
+
+    // A save made meanwhile goes on the same.
+    let mut twin = Sim::load(&sim.save("test", Land::Flat)).unwrap().0;
+    let events = run(&mut sim, FALL_AT - WARNING_AT);
+    assert_eq!(events, run(&mut twin, FALL_AT - WARNING_AT));
+    let step = |wanted: fn(&EventKind) -> bool| {
+        let mut events = events.iter();
+        events.find(|event| wanted(&event.kind)).unwrap().step
+    };
+    let stopped = step(|kind| {
+        matches!(
+            kind,
+            EventKind::Hive(HiveEvent::HiveWatcherStopped { crew: 1, .. })
+        )
+    });
+    let left = step(|kind| matches!(kind, EventKind::CrewSeeksShelter { crew: 1, .. }));
+    assert_eq!(stopped, left);
+    // It said that it would be back in time, and is.
+    let crew = sim.snapshot().crews.swap_remove(0);
+    assert_eq!(
+        (crew.task, crew.x, crew.y),
+        (TaskKind::Shelter, pad.x, pad.y)
+    );
+}
+
+#[test]
+fn a_crew_that_finished_work_where_the_watcher_flies_does_not_wait() {
+    // On the first landing place of old metal, wherever the watcher flies.
+    let mut sim = sheltering(|rules| {
+        rules.hive.as_mut().unwrap().watcher.stopped_within = MAP_SIZE;
+        rules.salvage.old_pile_metal = 1;
+    });
+    let pile = sim.snapshot().piles[0].clone();
+    give(
+        &mut sim,
+        Order::Gather {
+            crew: 1,
+            pile: pile.id,
+        },
+    );
+    // The same place, but only sent there.
+    give(&mut sim, move_crew(2, pile.x, pile.y));
+    let events = run(&mut sim, WARNING_AT);
+    assert_eq!(task_of(&sim, 1), TaskKind::Shelter);
+    assert_eq!(task_of(&sim, 2), TaskKind::Idle);
+    let events = news(events);
+    let [HiveEvent::HiveCrewWaits { crew: 2, .. }] = events[..] else {
+        panic!("{events:?}");
+    };
+}
+
+#[test]
+fn a_crew_at_the_first_nest_waits_and_says_if_it_will_be_late() {
+    let mut sim = sheltering(|_| {});
+    give(&mut sim, go_to(1, FIRST));
+    // The watcher comes 10 s before the fall, and the pad is further than that.
+    let events = news(run(&mut sim, WARNING_AT));
+    assert_eq!(events, [waits(&sim, 1, false)]);
+    let events = news(run(&mut sim, FALL_AT - WARNING_AT));
+    assert!(matches!(
+        events[..],
+        [HiveEvent::HiveWatcherStopped { crew: 1, .. }]
+    ));
+    let pad = sim.snapshot().pad;
+    let crew = sim.snapshot().crews.swap_remove(0);
+    assert_eq!(crew.task, TaskKind::Shelter);
+    assert_ne!((crew.x, crew.y), (pad.x, pad.y));
+}
+
+#[test]
+fn a_waiting_crew_takes_orders_and_one_sent_in_the_warning_waits_too() {
+    let mut sim = sheltering(|_| {});
+    let (x, y) = halfway(&sim);
+    give(&mut sim, move_crew(1, x, y));
+    run(&mut sim, WARNING_AT);
+    give(&mut sim, Order::ShelterCrew { crew: 1 });
+    assert_eq!(news(run(&mut sim, 10)), []);
+    assert_eq!(task_of(&sim, 1), TaskKind::Shelter);
+    give(&mut sim, move_crew(1, x, y));
+    let events = news(run(&mut sim, 100));
+    assert!(
+        matches!(events[0], HiveEvent::HiveCrewWaits { crew: 1, .. }),
+        "{events:?}"
+    );
+
+    // One that the player told to stay out anyway has nothing to say.
+    let mut sim = sheltering(|rules| rules.crews.shelter_after_work = false);
+    give(&mut sim, move_crew(1, x, y));
+    assert_eq!(news(run(&mut sim, WARNING_AT)), []);
+}
+
+#[test]
+fn a_crew_that_the_hive_puts_down_in_calm_can_be_treated_at_once() {
+    let mut rules = rules_with_hive();
+    rules.hive.as_mut().unwrap().crew_damage_per_second = 100;
+    let mut sim = sim_with(SEED, rules);
+    give(&mut sim, break_nest(1, FIRST));
+    let events = kinds(run(&mut sim, 400));
+    let asks = |event: &EventKind| matches!(event, EventKind::CrewAwaitsTreatment { crew: 1, .. });
+    assert_eq!(events.iter().filter(|event| asks(event)).count(), 1);
+}
+
+#[test]
+fn a_watcher_with_no_time_to_fly_is_refused() {
+    let mut rules = rules_with_hive();
+    rules.phases.warning_seconds = 10;
+    assert!(Sim::new(SEED, rules.clone(), Region::flat()).is_err());
+    rules.phases.warning_seconds = 11;
+    assert!(Sim::new(SEED, rules, Region::flat()).is_ok());
+}
+
+/// The same run with and without the hive, so that any other zone on show is there for a nest.
+#[test]
+fn a_zone_shows_if_the_gale_could_carry_its_slag_onto_a_nest_that_is_known() {
+    let (mut shown, mut only_by_wind) = (0, 0);
+    for seed in 1..=40 {
+        let mut rules = quick_rules();
+        rules.weather = weather::rules_with_gale().weather;
+        let all = hive(&sim_with(seed, rules.clone())).nests;
+        let first = all.iter().find(|nest| nest.first).unwrap();
+        let first = (first.id, first.x, first.y);
+        rules.scouting = Some(short_sight());
+        let mut without = rules.clone();
+        without.hive = None;
+        let to_hit = rules.falls.zone_radius + rules.hive.as_ref().unwrap().hit_radius;
+
+        for finds_it in [false, true] {
+            let mut sims = [&rules, &without].map(|rules| sim_with(seed, rules.clone()));
+            let [with, without] = sims.each_mut().map(|sim| {
+                if finds_it {
+                    give(sim, go_to(1, first));
+                    run(sim, 900);
+                    give(sim, Order::ShelterCrew { crew: 1 });
+                }
+                // The warning of fall 3, which has the gale.
+                run(sim, 2 * CYCLE + WARNING_AT - sim.step());
+                sim.snapshot().zones
+            });
+            let found = hive(&sims[0]).nests;
+            if !finds_it {
+                // One near enough to be seen from the pad would prove nothing.
+                let known: Vec<u32> = found.iter().map(|nest| nest.id).collect();
+                if known.is_empty() {
+                    assert_eq!(with, without, "seed {seed}");
+                }
+                continue;
+            }
+            assert!(found.iter().any(|nest| nest.id == first.0), "seed {seed}");
+            assert!(without.iter().all(|zone| with.contains(zone)));
+            for zone in with.iter().filter(|zone| !without.contains(zone)) {
+                shown += 1;
+                let far = |nest: &NestView| {
+                    let (x, y) = (i64::from(nest.x - zone.x), i64::from(nest.y - zone.y));
+                    x * x + y * y > i64::from(to_hit).pow(2)
+                };
+                only_by_wind += u32::from(found.iter().all(far));
+            }
+        }
+    }
+    assert!(
+        only_by_wind > 0,
+        "{shown} zones, and the wind was needed for none"
+    );
+}
+
+/// What a hired crew does at a nest in its second calm: the steps it takes, and what it tells.
+fn work_of_a_hired_crew(rations: u32) -> (u32, Vec<HiveEvent>) {
+    let mut rules = quick_rules();
+    let hive_rules = rules.hive.as_mut().unwrap();
+    hive_rules.first_nest.health = 60;
+    hive_rules.crew_damage_per_second = 2;
+    rules.falls.count = 6;
+    rules.hiring = Some(HiringRules {
+        metal_cost: 1,
+        metal_cost_rise: 0,
+        rare_metal_cost: 0,
+        rare_metal_cost_rise: 0,
+        rare_metal_cost_before_carrying: 0,
+        rare_metal_cost_rise_before_carrying: 0,
+        rations_at_start: rations,
+        rations_each_calm: 0,
+        rations_per_crew: 1,
+        ration_metal_cost: 1,
+        hungry_work_percent: 50,
+        hungry_calms: 5,
+        names: Vec::new(),
+    });
+    let mut sim = sim_with(SEED, rules);
+    give(
+        &mut sim,
+        Order::Hiring(HiringOrder::KeepCrewsFed { on: false }),
+    );
+    let pile = sim.snapshot().piles[0].id;
+    give(&mut sim, Order::Gather { crew: 1, pile });
+    while sim.snapshot().metal == 0 {
+        sim.advance();
+    }
+    give(&mut sim, Order::Hiring(HiringOrder::HireCrew));
+    let left = CYCLE - sim.step();
+    run(&mut sim, left);
+    let hired = sim.snapshot().crews.pop().unwrap();
+    let food = if rations > 0 { Food::Fed } else { Food::Hungry };
+    assert_eq!((hired.id, hired.food), (4, Some(food)));
+    give(&mut sim, break_nest(4, FIRST));
+    let mut told = Vec::new();
+    while nest(&sim, FIRST).health > 0 {
+        assert!(sim.step() < CYCLE + WARNING_AT, "it takes too long");
+        for event in sim.advance() {
+            if let EventKind::Hive(said) = event.kind {
+                told.push((event.step, said));
+            }
+        }
+    }
+    let steps = told.last().unwrap().0 - told[0].0;
+    (steps, told.into_iter().map(|(_, said)| said).collect())
+}
+
+#[test]
+fn a_hungry_crew_does_the_same_work_for_the_same_harm_but_more_slowly() {
+    let (fed_steps, fed) = work_of_a_hired_crew(10);
+    let (hungry_steps, hungry) = work_of_a_hired_crew(0);
+    assert!(
+        fed.iter()
+            .any(|said| matches!(said, HiveEvent::HiveHurtCrew { .. }))
+    );
+    assert_eq!(fed, hungry);
+    assert_eq!(hungry_steps, 2 * fed_steps);
+}
+
+#[test]
+fn a_crew_that_waits_for_the_watcher_is_not_the_one_the_audit_keeps_outside() {
+    for waiter in [1, 3] {
+        for alone in [false, true] {
+            let mut sim = sheltering(|rules| {
+                rules.falls.count = 6;
+                rules.questions = Some(QuestionRules {
+                    audit: AuditRules {
+                        fall: 2,
+                        falls: 1,
+                        stake_metal: 1,
+                    },
+                });
+            });
+            let pile = sim.snapshot().piles[0].id;
+            give(&mut sim, Order::Gather { crew: 1, pile });
+            let left = CYCLE - sim.step();
+            run(&mut sim, left);
+            let stake = QuestionOrder::AnswerQuestion {
+                question: Question::Audit,
+                answer: "stake".into(),
+            };
+            let events = give(&mut sim, Order::Questions(stake));
+            assert!(
+                matches!(events[..], [EventKind::Questions(_)]),
+                "{events:?}"
+            );
+
+            let (x, y) = halfway(&sim);
+            let pad = sim.snapshot().pad;
+            for crew in 1..=3 {
+                if crew == waiter {
+                    give(&mut sim, move_crew(crew, x, y));
+                } else if alone {
+                    give(&mut sim, Order::ShelterCrew { crew });
+                } else {
+                    give(&mut sim, move_crew(crew, pad.x + 300, pad.y));
+                }
+            }
+            let left = CYCLE + WARNING_AT - sim.step();
+            let told = news(run(&mut sim, left));
+            // Alone it has to stay out for the audit, so it must not say that it will be back.
+            let tells = told.contains(&waits(&sim, waiter, true));
+            assert_eq!(tells, !alone, "{told:?}");
+
+            let events = run(&mut sim, FALL_AT - WARNING_AT);
+            let stopped = |event: &HiveEvent| matches!(event, HiveEvent::HiveWatcherStopped { crew, .. } if *crew == waiter);
+            assert!(news(events).iter().any(stopped));
+            let outside: Vec<u32> = (1..=3)
+                .filter(|&crew| task_of(&sim, crew) != TaskKind::Shelter)
+                .collect();
+            let stays = match (alone, waiter) {
+                (true, _) => waiter,
+                (false, 1) => 3,
+                (false, _) => 2,
+            };
+            assert_eq!(outside, [stays]);
+        }
+    }
 }
