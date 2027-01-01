@@ -76,6 +76,8 @@ pub enum Order {
     SetShelterAlone {
         on: bool,
     },
+    /// Ends the run early, once nothing more can happen to the pad.
+    FinishRun,
     #[serde(untagged)]
     Stages(StageOrder),
     #[serde(untagged)]
@@ -564,6 +566,9 @@ pub struct Snapshot {
     /// Only during calm.
     pub calm: Option<CalmView>,
     pub outcome: Option<Outcome>,
+    /// Whether `finish_run` is allowed. Left out while it is not.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub can_finish: bool,
     pub metal: u32,
     pub rare_metal: u32,
     /// Since the start, spent or not.

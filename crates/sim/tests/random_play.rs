@@ -161,6 +161,7 @@ impl Random {
                 crew,
                 belt: cut_belt.unwrap_or_default(),
             }),
+            _ if self.one_in(if now.can_finish { 40 } else { 400 }) => Order::FinishRun,
             _ if self.one_in(50) => Order::SetShelterAlone { on: self.one_in(2) },
             _ if now.sites.is_some() && self.one_in(3) => {
                 let site = self.id(now.sites.iter().flatten().map(|site| site.id));
