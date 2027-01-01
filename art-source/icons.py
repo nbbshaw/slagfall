@@ -28,17 +28,6 @@ Shapes = list[tuple[str, str]]
 PUFFS = {0: [], 1: [(16, 7)], 2: [(10.5, 7), (21.5, 6)], 3: [(6, 8), (16, 5.5), (26, 8)]}
 
 
-def bubble(x: float, y: float, radius: float) -> str:
-    """A ring with eight corners."""
-    def way(size: float, turn: int) -> str:
-        corners = [(x + size * math.cos(turn * math.tau * i / 8 + math.pi / 8),
-                    y + size * math.sin(turn * math.tau * i / 8 + math.pi / 8)) for i in range(8)]
-        return "M" + "L".join(f"{a:.1f} {b:.1f}" for a, b in corners) + "z"
-
-    # The hole runs the other way round, so that it stays empty.
-    return way(radius, 1) + way(radius - 2.6, -1)
-
-
 def slag(glow: str, puffs: int) -> Shapes:
     """A lump with a dark crust around its sides, a hot top, and one puff for each step of heat."""
     smoke = [("HULL", f"M{x} {y}m-4 0l2-3.5h4l2 3.5-2 3.5h-4z") for x, y in PUFFS[puffs]]
@@ -111,10 +100,6 @@ ICONS: dict[str, Shapes] = {
     # An arrow to the east. The game turns it to where the wind blows.
     "gale": [
         ("WIND", "M4 12.5H17V6L29 16L17 26V19.5H4z"),
-    ],
-    # Hollow bubbles, as on the ground.
-    "spore_bloom": [
-        ("SPORES", bubble(x, y, radius)) for x, y, radius in [(11.5, 19, 8.5), (23, 11, 6), (24.5, 24.5, 4.5)]
     ],
     # A disc with loose rays, as on the ground.
     "solar_flare": [

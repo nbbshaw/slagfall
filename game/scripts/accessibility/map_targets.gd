@@ -141,8 +141,6 @@ func _pile(pile: Dictionary, snapshot: Dictionary, steps_per_second: int) -> Str
 		weathered = " " + tr("weather.cold_snap.cracked")
 	elif pile.get("dusted", false):
 		weathered = " " + tr("weather.dust_storm.dusted")
-	if pile.heat == 0 and pile.metal > 0 and snapshot.has("weather") and snapshot.weather.is_here and snapshot.weather.kind == "spore_bloom":
-		weathered += " " + tr("weather.spore_bloom.pile")
 	if pile.rare_metal == 0:
 		return tr("accessibility.pile.plain").format({"metal": pile.metal}) + weathered
 	var cools: bool = pile.cools_at_step != null and pile.rare_metal_after_cooling < pile.rare_metal

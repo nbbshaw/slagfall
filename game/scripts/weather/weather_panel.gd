@@ -9,7 +9,6 @@ const ICONS: Dictionary[String, Texture2D] = {
 	"dust_storm": preload("res://art/icons/dust_storm.svg"),
 	# Points east, and turns with the wind.
 	"gale": preload("res://art/icons/gale.svg"),
-	"spore_bloom": preload("res://art/icons/spore_bloom.svg"),
 	"solar_flare": preload("res://art/icons/solar_flare.svg"),
 }
 const ICON_SIZE := 28.0

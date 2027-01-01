@@ -7,7 +7,7 @@
     "flat": ["acid_fog"],
     "glass_desert": ["dust_storm", "gale"],
     "slag_sea": ["acid_fog", "gale"],
-    "fungus_forest": ["acid_fog", "spore_bloom"],
+    "fungus_forest": ["acid_fog"],
     "polar_ice": ["cold_snap", "solar_flare"],
     "canyon": ["acid_fog", "dust_storm"],
     "megastructure": ["acid_fog", "solar_flare"]
@@ -25,10 +25,6 @@
   },
   "gale": {
     "most_drift": 1536
-  },
-  "spore_bloom": {
-    "seconds_per_bite": 4,
-    "metal_per_bite": 1
   },
   "solar_flare": {
     "outpost_power_percent": 50,

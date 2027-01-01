@@ -47,7 +47,7 @@ The scheme is called Verdigris: a dark red desert, sooty steel, and the green of
 | `DANGER` | Where slag will land, and anything about to be lost |
 | `SHIELD` | Shields and the area they protect |
 | `MACHINE` | Hostile machines |
-| `FOG`, `FROST`, `GRIT`, `WIND`, `SPORES`, `FLARE` | Weather: acid fog, cold snap, dust storm, gale, spore bloom, solar flare |
+| `FOG`, `FROST`, `GRIT`, `WIND`, `FLARE` | Weather: acid fog, cold snap, dust storm, gale, solar flare |
 
 The colours in the last five rows carry meaning, so never use them as decoration.
 
@@ -136,7 +136,7 @@ The full list of accessibility rules is in [docs/accessibility.md](../docs/acces
 - **Close to the camera:** the bright parts of an impact are drawn smaller when the camera is nearer than 60 metres, so they never fill the screen. The closest zoom may be 24 metres. Measure the flashes again before it goes closer.
 - **Huge slag:** size 4 is larger, but its ring and thin streak are no wider and its crater no taller than at size 3.
 - **Nothing lingers:** smoke from an impact is gone within 2 seconds. A crater or the glow of the metal shows what lasts.
-- **Weather:** flat marks that lie on the ground ([`GroundWeather`](../game/art/weather/ground_weather.gd)), in a shape of its own for each kind: wavy bars for acid fog, frost stars for a cold snap, swarms of pointed grains for a dust storm, arrows for a gale, hollow bubbles for a spore bloom and small suns for a solar flare. While it is only forecast, the marks wait outside the map. Once it is here, they cover the ground. Acid fog leaves the shelter and working shields clear, so a place without bars is safe. The marks lie under landing zones and keep off the outlines of blasts. Weather never tints, brightens or covers the whole view, because that would hide slag, could flash and cost a phone too much.
+- **Weather:** flat marks that lie on the ground ([`GroundWeather`](../game/art/weather/ground_weather.gd)), in a shape of its own for each kind: wavy bars for acid fog, frost stars for a cold snap, swarms of pointed grains for a dust storm, arrows for a gale and small suns for a solar flare. While it is only forecast, the marks wait outside the map. Once it is here, they cover the ground. Acid fog leaves the shelter and working shields clear, so a place without bars is safe. The marks lie under landing zones and keep off the outlines of blasts. Weather never tints, brightens or covers the whole view, because that would hide slag, could flash and cost a phone too much.
 - Prefer a few small, solid, low-poly chunks and sparks to large, soft smoke. Use unlit materials. Do not use particle lights, shadows or effects that read the screen behind them.
 
 These limits keep phones fast. They are guesses until a real phone is measured. The triangles and textures that models may use are in [docs/performance.md](../docs/performance.md).

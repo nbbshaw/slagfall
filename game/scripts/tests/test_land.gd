@@ -60,6 +60,34 @@ func test_heights() -> void:
 	_check(absf(Ground.to_world(8192, 8192).y) < 0.001, "the pad is at height 0")
 
 
+## A drill may stand on ground that is too steep for other buildings.
+func test_steep_building() -> void:
+	Looks.models = true
+	var steep: BuildingShape
+	var level: BuildingShape
+	for y in range(4, 60, 2):
+		for x in range(4, 60, 2):
+			var drill := {"kind": "sulphur_drill", "x": x * 256, "y": y * 256, "width": 2, "depth": 2, "health": 60,
+					"max_health": 60, "ready_at_step": 0}
+			var shape := BuildingShape.new(drill)
+			if steep == null and shape._drop > 5.0:
+				steep = shape
+			elif level == null and shape._drop < 2.0:
+				level = shape
+			else:
+				shape.free()
+				continue
+			screen.add_child(shape)
+			shape.update(drill, 10, 10)
+	Looks.models = false
+	_check(steep != null and level != null, "there is steep and level ground to try")
+	_check(steep._model.depth() > steep._drop, "on a cliff it reaches the lowest ground under it")
+	_check(steep._model.get_child_count() == 2 and level._model.get_child_count() == 1, "only there does it need a footing")
+	_check(is_equal_approx(steep.height, level.height), "which makes it no taller")
+	steep.free()
+	level.free()
+
+
 func test_taps() -> void:
 	var missed := 0
 	for place: Vector2 in [Vector2(128, 128), Vector2(60, 90), Vector2(200, 160), Vector2(158, 120), Vector2(30, 200)]:

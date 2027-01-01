@@ -380,6 +380,54 @@ fn a_gun_whose_crew_is_called_away_waits_at_its_new_place() {
     ));
 }
 
+/// Two crews must not set it up while it is still on its way.
+#[test]
+fn a_crew_that_is_early_waits_for_the_gun() {
+    let mut rules = rules_with_guns();
+    rules.crews.speed_per_second = 1_000;
+    let mut sim = calm_with_metal(rules);
+    let from = beside_the_way(&sim, 50, 1500.0);
+    let to = beside_the_way(&sim, 90, 1500.0);
+    give(&mut sim, place(GUN, from.0, from.1));
+    give(
+        &mut sim,
+        Order::MoveCrew {
+            crew: 2,
+            x: to.0,
+            y: to.1,
+        },
+    );
+    give(&mut sim, move_gun(1, 1, to));
+    until(&mut sim, |now| {
+        let gun = now.buildings.as_ref().unwrap().placed[0].gun.clone();
+        gun.unwrap().carried_by == Some(1)
+    });
+    give(&mut sim, set_up(2, 1));
+    // The same order to the crew that carries it changes nothing.
+    let answer = give(&mut sim, set_up(1, 1));
+    assert!(!answer.iter().any(|kind| matches!(
+        kind,
+        EventKind::CrewFinished { .. } | EventKind::OrderRefused { .. }
+    )));
+    assert_eq!(gun(&sim, 1).carried_by, Some(1));
+    let mut waited = 0;
+    while gun(&sim, 1).carried_by == Some(1) {
+        assert_eq!(gun(&sim, 1).setup_steps_left, 100);
+        let crew = &sim.snapshot().crews[1];
+        waited += u32::from((crew.x, crew.y) == (building(&sim, 1).x, building(&sim, 1).y));
+        run(&mut sim, 1);
+    }
+    assert!(waited > 10, "crew 2 was there {waited} steps before");
+    assert_eq!(sim.snapshot().crews[0].task, TaskKind::MoveBuilding);
+    let events = run(&mut sim, 60);
+    assert!(
+        told(&events)
+            .iter()
+            .any(|(_, event)| matches!(event, GunEvent::BuildingSetUp { .. })),
+        "both crews work on it"
+    );
+}
+
 #[test]
 fn a_place_for_a_gun_is_refused_like_one_for_a_building() {
     let mut rules = rules_with_guns();

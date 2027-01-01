@@ -42,13 +42,6 @@ weather.gale.way.south,,south,The way that a gale carries slag.
 weather.gale.way.south_west,,south-west,The way that a gale carries slag.
 weather.gale.way.west,,west,The way that a gale carries slag.
 weather.gale.way.north_west,,north-west,The way that a gale carries slag.
-weather.spore_bloom.forecast,,A spore bloom comes with fall {fall}.,Shown from the calm before the fall before it.
-weather.spore_bloom.here,,A spore bloom is here.,
-weather.spore_bloom.effect,,"Spores eat cold metal on the ground: {metal_per_bite} from each pile every {seconds_per_bite} seconds. Hot slag burns them.",After either of the two lines above.
-weather.spore_bloom.harm,,Each cold pile loses {metal_per_bite} metal every {seconds_per_bite} seconds.,Takes the place of the line above on screen once the spores are here.
-weather.spore_bloom.pile,,Spores are eating it.,"In the list of the map, after what a pile holds."
-weather.spore_bloom.report_so_far,,"Spores have eaten {metal} metal so far, and go on until the salvage ends.",In the report after a fall. It opens as the salvage begins.
-weather.spore_bloom.report,,Spores ate {metal} metal.,In the report at the end of the run. It is about the last fall.
 weather.solar_flare.forecast,,A solar flare comes with fall {fall}.,Shown from the calm before the fall before it.
 weather.solar_flare.here,,A solar flare is here.,
 weather.solar_flare.effect,,"The outpost keeps {outpost_power_percent}% of its power until the next warning, and shields without enough lose more. Landing zones shrink to {zone_radius_percent}% of their width.",After either of the two lines above.

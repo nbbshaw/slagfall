@@ -206,12 +206,6 @@ impl Sim {
         steps * percent / 100 / faster
     }
 
-    /// Whether nothing is left of its heat. Slag has then lost its rare metal, but a load that a
-    /// crew dropped has not.
-    pub(crate) fn is_cold(&self, pile: &Pile) -> bool {
-        self.heat(pile).0 == 0
-    }
-
     /// How many cooling steps a pile has left, and whether it dropped on this very step.
     fn heat(&self, pile: &Pile) -> (u32, bool) {
         if pile.size == 0 {

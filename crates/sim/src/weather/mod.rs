@@ -6,11 +6,10 @@ mod flare;
 mod gale;
 mod messages;
 mod rules;
-mod spores;
 
 pub use messages::{Compass, WeatherEffect, WeatherEvent, WeatherKind, WeatherView};
 pub use rules::{
-    ColdRules, DustRules, FlareRules, FogRules, GaleRules, RegionWeather, SporeRules, WeatherRules,
+    ColdRules, DustRules, FlareRules, FogRules, GaleRules, RegionWeather, WeatherRules,
 };
 
 use serde::{Deserialize, Serialize};
@@ -22,7 +21,7 @@ use crate::sim::Sim;
 use crate::{EventKind, Phase, STEPS_PER_SECOND};
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
-pub(crate) const VERSION: u32 = 6;
+pub(crate) const VERSION: u32 = 7;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -132,7 +131,6 @@ impl Sim {
     pub(crate) fn weather_acts(&mut self) {
         if self.clock.step.is_multiple_of(STEPS_PER_SECOND) {
             self.fog_hurts_crews();
-            self.spores_eat();
         }
     }
 
@@ -197,13 +195,7 @@ impl Sim {
         match self.weather_now() {
             Some(WeatherKind::ColdSnap) => self.weather.cracked.push(pile),
             Some(WeatherKind::DustStorm) => self.weather.dusted.push(pile),
-            Some(
-                WeatherKind::AcidFog
-                | WeatherKind::Gale
-                | WeatherKind::SporeBloom
-                | WeatherKind::SolarFlare,
-            )
-            | None => {}
+            Some(WeatherKind::AcidFog | WeatherKind::Gale | WeatherKind::SolarFlare) | None => {}
         }
     }
 
@@ -287,10 +279,6 @@ impl Sim {
                 WeatherKind::Gale => WeatherEffect::Gale {
                     blows_to: self.wind(fall).blows_to,
                     most_drift: rules.gale.most_drift,
-                },
-                WeatherKind::SporeBloom => WeatherEffect::SporeBloom {
-                    seconds_per_bite: rules.spore_bloom.seconds_per_bite,
-                    metal_per_bite: rules.spore_bloom.metal_per_bite,
                 },
                 WeatherKind::SolarFlare => WeatherEffect::SolarFlare {
                     outpost_power_percent: rules.solar_flare.outpost_power_percent,
