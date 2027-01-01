@@ -19,6 +19,8 @@ var feature_things := func() -> Array[Dictionary]: return []
 
 ## Gives what features say about the pad (`pad`) or a place on open ground (`place`).
 var feature_words := func(_kind: String, _at: Vector2i) -> String: return ""
+## Gives what features say about a crew, by its id.
+var crew_words := func(_crew: int) -> String: return ""
 
 var _targets := MapTargets.new()
 var _rows: Dictionary[String, Button] = {}
@@ -121,8 +123,9 @@ func _refresh() -> void:
 	var entries := _targets.list(_snapshot, _steps_per_second, feature_things.call())
 	var had_focus := -1
 	var seen := {}
-	entries[0].text = _with_features(entries[0])
 	for entry in entries:
+		if entry.kind in ["pad", "crew"]:
+			entry.text = _with_features(entry)
 		seen[_key(entry)] = true
 	for key: String in _rows.keys():
 		if key in seen:
@@ -203,7 +206,8 @@ func _open_ground() -> Dictionary:
 
 
 func _with_features(entry: Dictionary) -> String:
-	var words: String = feature_words.call(entry.kind, Vector2i(entry.x, entry.y))
+	var words: String = crew_words.call(entry.id) if entry.kind == "crew" \
+			else feature_words.call(entry.kind, Vector2i(entry.x, entry.y))
 	return entry.text if words.is_empty() else entry.text + "\n" + words
 
 

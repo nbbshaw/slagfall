@@ -1,0 +1,86 @@
+class_name LoadsFeature
+extends RegionFeature
+## Metal that crews carry home: how full each crew is, and the last moment to set off. Metal
+## counts only once it is at the outpost.
+
+var _snapshot := {}
+var _steps_per_second := 1
+## What was lost because the run ended first.
+var _late := {"metal": 0, "rare": 0}
+
+
+func is_on(snapshot: Dictionary) -> bool:
+	return snapshot.get("crews", []).any(func(crew: Dictionary) -> bool: return crew.has("load"))
+
+
+func clear() -> void:
+	_snapshot = {}
+	_late = {"metal": 0, "rare": 0}
+
+
+func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
+	_snapshot = snapshot
+	_steps_per_second = steps_per_second
+
+
+## The last moment matters more than how full the crew is.
+func crew_notes() -> Dictionary[int, String]:
+	var notes: Dictionary[int, String] = {}
+	for crew: Dictionary in _snapshot.crews:
+		if crew.health == 0:
+			continue
+		var left := _seconds_to_leave(crew)
+		if left < 0:
+			notes[crew.id] = tr("loads.note.late")
+		elif left < INF:
+			notes[crew.id] = tr("loads.note.leave").format({"seconds": int(left)})
+		elif _total(crew) > 0:
+			notes[crew.id] = tr("loads.note.load").format({"held": _total(crew), "most": crew.load.most})
+	return notes
+
+
+func words_for_crew(id: int) -> String:
+	for crew: Dictionary in _snapshot.get("crews", []):
+		if crew.id != id or not crew.has("load") or crew.health == 0:
+			continue
+		var lines: Array[String] = []
+		if _total(crew) > 0:
+			lines.append(tr("loads.carries").format({"metal": crew.load.metal, "rare": crew.load.rare_metal, "most": crew.load.most}))
+		var left := _seconds_to_leave(crew)
+		if left < 0:
+			lines.append(tr("loads.is_late"))
+		elif left < INF:
+			lines.append(tr("loads.must_leave").format({"seconds": int(left)}))
+		return "\n".join(lines)
+	return ""
+
+
+func show_event(event: Dictionary) -> void:
+	match event.type:
+		"carrying_started":
+			notice_wanted.emit(tr("loads.started"))
+		"load_too_late":
+			_late.metal += event.metal
+			_late.rare += event.rare_metal
+
+
+func report(whole_run: bool) -> String:
+	if not whole_run or _late.metal + _late.rare == 0:
+		return ""
+	return tr("loads.report.late").format(_late)
+
+
+## How long a crew can stay out, INF if being late costs nothing or it is on its way in time,
+## and below 0 if it cannot be home in time any more.
+func _seconds_to_leave(crew: Dictionary) -> float:
+	var last: Variant = crew.load.leave_by_step
+	if last == null or (_snapshot.phase == "salvage" and _total(crew) == 0):
+		return INF
+	var left: int = last - _snapshot.step
+	if left < 0:
+		return -1.0
+	return INF if crew.task in ["shelter", "deliver"] else floorf(float(left) / _steps_per_second)
+
+
+static func _total(crew: Dictionary) -> int:
+	return crew.load.metal + crew.load.rare_metal
