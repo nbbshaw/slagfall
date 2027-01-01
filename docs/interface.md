@@ -17,6 +17,8 @@ The game shows one screen at a time. `game/scenes/main.tscn` only switches betwe
 | Setting up and moving the ground gun, on the screens for buildings | `game/scripts/guns/`, `game/text/guns.csv` |
 | Fitting upgrades to a crew or a shield. A new part needs its name in `game/text/upgrades.csv`, as `upgrades.part.<upgrade>` | `game/scenes/upgrades/`, `game/scripts/upgrades/` |
 | Buying, driving, leaving and repairing trucks, and what crews carry home. Off in `game/data/trucks.json` and `game/data/carry.json` | `game/scenes/trucks/`, `game/scripts/trucks/` |
+| Bringing home crews that are down. Off in `game/data/fetching.json` | `game/scripts/fetching/`, `game/text/fetching.csv` |
+| People who die, goodbyes, and placing and building memorials. Off in `game/data/loss.json` | `game/scenes/loss/`, `game/scripts/loss/`, `game/text/loss.csv` |
 | Hiring crews and feeding them. Off in `game/data/hiring.json` | `game/scenes/hiring/`, `game/scripts/hiring/`, `game/text/hiring.csv` |
 | What everything that is put on the map shares: the preview, the second tap, the row of words | `game/scripts/placing/` |
 | Hints for new players | `game/scenes/hints/`, `game/scripts/hints/` |

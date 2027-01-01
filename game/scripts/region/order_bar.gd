@@ -30,6 +30,9 @@ var makes_room := false:
 ## A few signs for some crews by id, which stand before what the crew is doing.
 var crew_notes: Dictionary[int, String] = {}
 
+## For crews without a price of their own.
+var _treatment_cost := 0
+
 ## Whether crews are short of room, and go without their names.
 var _short := false
 var _crews_shown: Array = []
@@ -136,7 +139,7 @@ func _is_short_of_room(count: int) -> bool:
 func show_snapshot(snapshot: Dictionary) -> void:
 	_build_shield.text = tr("screen.order.new_shield").format(
 			{"metal": snapshot.shield_metal_cost, "rare": snapshot.shield_rare_metal_cost})
-	_treat.text = tr("screen.order.treat").format({"rare": snapshot.treatment_cost})
+	_treatment_cost = snapshot.treatment_cost
 	# Greyed out while there is nothing to repair.
 	_repair_pad.disabled = snapshot.pad.health >= snapshot.pad.max_health
 	_repair_shield.disabled = not snapshot.shields.any(
@@ -159,6 +162,11 @@ func show_choice(crew: int, crew_down: bool, can_be_treated: bool, shield: int, 
 	# A feature may mark its own button only after this.
 	menu.show_pressed.call_deferred()
 	_treat.visible = can_be_treated
+	var price := _treatment_cost
+	for one: Dictionary in _crews_shown:
+		if one.id == crew:
+			price = one.get("treatment_cost", price)
+	_treat.text = tr("screen.order.treat").format({"rare": price})
 	for order: Button in [_shelter, _repair_pad, _repair_shield]:
 		order.visible = crew != 0 and not crew_down
 

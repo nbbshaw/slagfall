@@ -35,6 +35,7 @@ func show_snapshot(snapshot: Dictionary, _steps_per_second: int) -> void:
 	_wave_is_here = snapshot.get("waves", {}).get("here") != null
 	for crew: Dictionary in snapshot.crews:
 		_crew_names[crew.id] = crew.name
+	_panel.crew_names = _crew_names
 
 
 func show_choice(crew: int, _thing: int, _placing: bool) -> void:

@@ -7,6 +7,9 @@ extends PanelContainer
 const SMALL_SCREEN := 500.0
 const WIDTH := 280.0
 
+## The names of all crews by their id, for what people remember.
+var crew_names := {}
+
 var _crew_name := ""
 ## The people in the chosen crew, as the snapshot gives them.
 var _people: Array = []
@@ -63,7 +66,7 @@ func _show() -> void:
 		story.visible = line.visible and whole
 		if line.visible:
 			line.text = PeopleText.name_and_job(_people[index])
-			story.text = PeopleText.story(_people[index])
+			story.text = PeopleText.story(_people[index], crew_names)
 
 
 func _new_label(type: StringName) -> Label:

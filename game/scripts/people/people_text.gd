@@ -2,7 +2,7 @@ class_name PeopleText
 ## Puts words to the people in the crews. The simulation gives numbers in the lists of people.csv.
 
 ## What a person can remember. Others may come, with blanks this does not know, and are left out.
-const MOMENTS: Array[String] = ["hit", "down"]
+const MOMENTS: Array[String] = ["hit", "down", "carried", "carried_other", "lost_someone", "joined"]
 
 
 static func full_name(person: Dictionary) -> String:
@@ -18,11 +18,14 @@ static func name_and_job(person: Dictionary) -> String:
 
 
 ## Why someone came, what they always do and what has happened to them, one on each line.
-static func story(person: Dictionary) -> String:
+## `crew_names` holds the names of crews by their id.
+static func story(person: Dictionary, crew_names := {}) -> String:
 	var lines: Array[String] = [_say("reason.%d" % person.reason), _say("habit.%d" % person.habit)]
 	for moment: Dictionary in person.moments:
 		if moment.type in MOMENTS:
-			lines.append(_say("moment." + moment.type).format({"fall": moment.fall}))
+			lines.append(_say("moment." + moment.type).format({"fall": moment.fall,
+					"crew": crew_names.get(moment.get("crew", person.crew), ""),
+					"name": full_name(moment) if moment.has("given_name") else ""}))
 	if person.hurt_worst:
 		lines.append(hurt(full_name(person), true))
 	return "\n".join(lines)

@@ -9,6 +9,8 @@ const SIZE := Vector2(76.0, 44.0)
 ## How much wider it is while it holds a note of up to four signs, and for each one more.
 const NOTE_WIDTH := 80.0
 const SIGN_WIDTH := 17.0
+## Room beside the words.
+const ROUND_END := 24.0
 ## How many pixels of the picture make one of the label's own, to stay sharp on phones.
 const SHARPNESS := 2.0
 const DRAWING := """<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="44">
@@ -71,7 +73,10 @@ func is_chosen() -> bool:
 func font_size_on_map() -> Vector2:
 	# A number from 10 on is one sign longer.
 	var wide := SIZE + Vector2(SIGN_WIDTH * (str(_id).length() - 1), 0.0)
-	return wide if note.is_empty() else wide + Vector2(NOTE_WIDTH + SIGN_WIDTH * maxi(note.length() - 4, 0), 0.0)
+	if note.is_empty():
+		return wide
+	# Some signs are wider than others.
+	return Vector2(maxf(super().x + ROUND_END, wide.x + NOTE_WIDTH + SIGN_WIDTH * maxi(note.length() - 4, 0)), wide.y)
 
 
 func fit_text() -> void:

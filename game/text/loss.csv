@@ -1,0 +1,26 @@
+keys,?plural,en,_notes
+loss.died,,{name} has died. {crew} was hit again where it lay.,{name} is a person's whole name and {crew} their crew. NOT A JOKE.
+loss.joined,,{name} has joined {crew}.,{name} is a person's whole name and {crew} their crew.
+loss.grieves,,{crew} says goodbye to {name} and heads for shelter. It still takes orders.,NOT A JOKE.
+loss.grieves.unnamed,,{crew} says goodbye to a friend and heads for shelter. It still takes orders.,The same when the name is not known. NOT A JOKE.
+loss.report.died,,{name} of {crew} died.,In the fall report. NOT A JOKE.
+loss.report.run,,In memory of {names}.,In the report at the end of a run. {names} is a list from screen.list.names. NOT A JOKE.
+loss.memorial,,Memorial\n{metal} metal,Button to choose where a memorial goes. {metal} is its price.
+loss.build,,Build\nmemorial,Button in two lines. Sends the chosen crew to build a memorial.
+loss.place_here,,Place it here,Button.
+loss.choose_place,,"A memorial for {names}. Choose its place. It stays there for good, and a crew must build it.",{names} is a list from screen.list.names.
+loss.fits,,The memorial fits here. It stays for good.,
+loss.placed,,Now send a crew to build the memorial.,
+loss.built,,The memorial for {names} stands.,{names} is a list from screen.list.names. NOT A JOKE.
+loss.state.built,,Memorial for {names}. Fall {fall}.,{names} is a list from screen.list.names. {fall} is a number.
+loss.state.planned,,"Memorial for {names}, {percent}% built. A crew can go on with it.",{names} is a list from screen.list.names.
+loss.map.percent,,{percent}%,On the map above a memorial that is not finished.
+loss.people.more,,{names} and {count} more,Takes the place of a list with more than four names. {names} is two names.
+screen.crew.task.build_memorial,,Building,On a small button.
+screen.crew.short.build_memorial,,Builds,On a very small button. At most seven letters.
+screen.crew.finished.built,,{crew} has finished the memorial.,
+accessibility.crew.build_memorial,,"Crew {number}, {crew}, is building a memorial. Health {health} of {max_health}.",In the list of everything on the map.
+screen.refused.no_such_memorial,,There is no such memorial.,Why an order was refused.
+screen.refused.already_placed,,This memorial has its place already.,Why an order was refused.
+screen.refused.not_placed,,Choose a place for the memorial first.,Why an order was refused.
+screen.refused.already_built,,The memorial stands already.,Why an order was refused.
