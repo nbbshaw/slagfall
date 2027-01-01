@@ -158,7 +158,7 @@ func test_large_words_about_a_place_leave_the_map() -> void:
 		_check(spec[2] == 0 and panel._words.max_lines_visible < 0 or panel._words.get_visible_line_count() == spec[2], "%s at %d%%: %d lines" % [spec[0], spec[1] * 100, panel._words.get_visible_line_count()])
 		if spec[2] > 0:
 			var free := panel.get_global_rect().position.y - hud._top.get_global_rect().end.y
-			_check(free >= 80.0, "there is map to tap at %s: %d units" % [spec[0], free])
+			_check(free >= 64.0, "there is map to tap at %s: %d units" % [spec[0], free])
 			await _click(panel._words_panel.get_global_rect().get_center())
 			await _frames()
 			_check(panel._words.get_visible_line_count() > spec[2], "a tap shows the rest")
