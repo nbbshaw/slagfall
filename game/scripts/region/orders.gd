@@ -101,7 +101,8 @@ func chosen_crews() -> Array[int]:
 func choose_all_crews() -> void:
 	for crew: Dictionary in _snapshot.crews:
 		if _can_join(crew) and crew.id not in chosen_crews():
-			if choice != Choice.CREW:
+			# One that is down takes no orders, so it cannot stay the first of them.
+			if choice != Choice.CREW or chosen_crew_is_down():
 				_choose(Choice.CREW, crew.id)
 			else:
 				_others.append(crew.id)
@@ -152,7 +153,7 @@ func holds_crew() -> bool:
 ## Chooses a crew, or lets it go if it was already chosen. After an order, the first press
 ## keeps it, because the player most likely means to give it another.
 func toggle_crew(id: int) -> void:
-	if allows_several and choice == Choice.CREW and (adding or Input.is_key_pressed(KEY_SHIFT)):
+	if choice == Choice.CREW and _adds():
 		_add_or_drop(id)
 		return
 	if chosen_crew() == id and _others.is_empty() and not _ordered:
@@ -167,6 +168,11 @@ func toggle_crew(id: int) -> void:
 		notice_wanted.emit(how_to_treat(crew))
 	else:
 		_give_hint(tr("screen.crew.chosen").format({"crew": crew.name}))
+
+
+## Whether the next crew that is chosen joins the others, or leaves them.
+func _adds() -> bool:
+	return allows_several and (adding or Input.is_key_pressed(KEY_SHIFT))
 
 
 func _add_or_drop(id: int) -> void:
@@ -409,7 +415,7 @@ func _tapped_badge(at: Vector2i, tapped: Vector2) -> Dictionary:
 	if on_pad and (choice == Choice.SHIELD or choice == Choice.CREW and _snapshot.phase in ["warning", "fall"]):
 		return {}
 	var id: int = crew_at_badge.call(tapped)
-	return {} if id in chosen_crews() and not adding else _target("crew", _find(_snapshot.crews, id))
+	return {} if id in chosen_crews() and not _adds() else _target("crew", _find(_snapshot.crews, id))
 
 
 func _tapped_with_shield(tapped: Vector2, to_screen: Callable) -> Dictionary:
@@ -425,7 +431,7 @@ func _tapped_with_shield(tapped: Vector2, to_screen: Callable) -> Dictionary:
 func _tapped_with_crew(at: Vector2i, tapped: Vector2, to_screen: Callable) -> Dictionary:
 	var pile := _nearest(_snapshot.piles, tapped, to_screen, ORDER_REACH)
 	var shield := _nearest(_snapshot.shields, tapped, to_screen, ORDER_REACH)
-	var others := _crews_in_sight().filter(func(crew: Dictionary) -> bool: return crew.id not in chosen_crews())
+	var others := _crews_in_sight().filter(func(crew: Dictionary) -> bool: return _adds() or crew.id not in chosen_crews())
 	var other := _nearest(others, tapped, to_screen, ORDER_REACH)
 	var thing := _nearest(feature_things.call(), tapped, to_screen, ORDER_REACH)
 	if _is_at(other, pile) or _is_at(other, shield) or _is_at(other, thing):

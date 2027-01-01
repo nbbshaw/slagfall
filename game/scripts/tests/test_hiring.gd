@@ -159,6 +159,27 @@ func test_all_crews() -> void:
 	_check(orders.chosen_crews() == [3], "the last one stays, to be treated")
 
 
+func test_all_crews_from_one_that_is_down() -> void:
+	var sim := _hiring_run()
+	sim.state.crews[0].health = 0
+	_show(sim)
+	_press("Crew1")
+	(_control("AddCrews") as Button).button_pressed = true
+	_press("AllCrews")
+	_check(orders.chosen_crews() == [2, 3] and not orders.chosen_crew_is_down(), "it is left out: %s" % [orders.chosen_crews()])
+	_check(_control("Shelter").visible, "and the orders show at once")
+
+
+func test_tap_on_a_chosen_crew() -> void:
+	var sim := _hiring_run()
+	_press("Crew1")
+	(_control("AddCrews") as Button).button_pressed = true
+	_press("Crew3")
+	orders.crew_at_badge = func(_at: Vector2) -> int: return 0
+	orders.tap(Ground.to_world(sim.state.crews[2].x, sim.state.crews[2].y), _camera.unproject_position)
+	_check(orders.chosen_crews() == [1] and sim.sent.is_empty(), "a tap on its people takes it out too: %s" % [orders.chosen_crews()])
+
+
 func test_names_as_a_list() -> void:
 	_check(Orders.names_of(["A"]) == "A" and Orders.names_of(["A", "B"]) == "A and B", "one or two names")
 	_check(Orders.names_of(["A", "B", "C", "D"]) == "A, B, C and D", "up to four: " + Orders.names_of(["A", "B", "C", "D"]))
@@ -186,6 +207,13 @@ func test_shift_adds() -> void:
 	await _press_key(KEY_2)
 	_check(orders.chosen_crews() == [2], "without Shift it takes their place")
 	_check(sim.sent.is_empty(), "nothing is ordered by that")
+	await _hold_shift(true)
+	await _click_badge(3)
+	_check(orders.chosen_crews() == [2, 3], "Shift and a click on a badge adds a crew: %s" % [orders.chosen_crews()])
+	await _click_badge(3)
+	await _hold_shift(false)
+	_check(orders.chosen_crews() == [2], "and takes it out again: %s" % [orders.chosen_crews()])
+	_check(sim.sent.is_empty(), "without an order: %s" % [sim.sent])
 
 
 func test_crews_stand_apart() -> void:
@@ -267,6 +295,15 @@ func _hold_shift(on: bool) -> void:
 	event.keycode = KEY_SHIFT
 	event.pressed = on
 	await _send(event)
+
+
+## The middle of a crew's badge, as crew_at_badge finds it.
+func _click_badge(id: int) -> void:
+	await tree.process_frame
+	var badge := view._crews[id].number
+	var at := badge._rect_on_screen(_camera).get_center()
+	_check(view.crew_at_badge(at) == id, "the badge of %d is there" % id)
+	await _click(at)
 
 
 func _feature() -> HiringFeature:
