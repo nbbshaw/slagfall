@@ -86,7 +86,7 @@ func _crew(crew: Dictionary, snapshot: Dictionary) -> String:
 	elif CrewShape.is_sheltered(crew):
 		state = "safe"
 	return tr("accessibility.crew." + state).format({"crew": crew.name, "number": crew.id,
-			"health": crew.health, "max_health": crew.max_health, "rare": snapshot.treatment_cost}) \
+			"health": crew.health, "max_health": crew.max_health, "rare": Orders.price_to_treat(crew, snapshot)}) \
 			+ _upgrade(snapshot, "crew", crew.id)
 
 

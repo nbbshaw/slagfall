@@ -49,7 +49,7 @@ func show_snapshot(snapshot: Dictionary, _steps_per_second: int) -> void:
 	_show_button()
 	# Several stages can begin in one step. Only the one that lasts is worth a message.
 	if not _new_stage.is_empty():
-		notice_wanted.emit(tr("stages.begins." + _new_stage).format({"fall": snapshot.stages.prove_by}))
+		notice_wanted.emit(StagesPanel.in_stage(snapshot, "stages.begins." + _new_stage))
 		_new_stage = ""
 
 

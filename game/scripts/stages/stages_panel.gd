@@ -33,17 +33,34 @@ static func lines(snapshot: Dictionary, short := false) -> Array[String]:
 
 ## What ends this stage, in one sentence.
 static func goal(snapshot: Dictionary) -> String:
-	var stages: Dictionary = snapshot.stages
-	var key: String = "stages.goal." + stages.stage
-	if stages.stage == "secure" and stages.proving_fall != null:
-		key = "stages.goal.proving"
-	return _tr(key).format(_facts(snapshot))
+	return _about(snapshot, "stages.goal.")
 
 
 static func _short(snapshot: Dictionary) -> String:
+	return _about(snapshot, "stages.short.")
+
+
+static func _about(snapshot: Dictionary, start: String) -> String:
 	var stages: Dictionary = snapshot.stages
-	var proving: bool = stages.stage == "secure" and stages.proving_fall != null
-	return _tr("stages.short." + ("proving" if proving else stages.stage)).format(_facts(snapshot))
+	if stages.stage == "secure" and stages.proving_fall != null:
+		return _tr(start + "proving").format(_facts(snapshot))
+	return in_stage(snapshot, start + stages.stage)
+
+
+## The words with this key. Those about the last stand change while the player cannot call it yet,
+## or not at all.
+static func in_stage(snapshot: Dictionary, key: String) -> String:
+	var stages: Dictionary = snapshot.stages
+	var facts := _facts(snapshot)
+	if stages.stage != "secure":
+		return _tr(key).format(facts)
+	if not stages.player_calls:
+		return _tr(key + ".alone").format(facts)
+	var count: int = stages.waves_before_call
+	if count > 0:
+		facts["count"] = count
+		return str(TranslationServer.translate_plural(key + ".waits", key + ".waits.many", count)).format(facts)
+	return _tr(key).format(facts)
 
 
 static func _facts(snapshot: Dictionary) -> Dictionary:

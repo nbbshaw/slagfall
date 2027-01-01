@@ -170,6 +170,16 @@ func toggle_crew(id: int) -> void:
 		_give_hint(tr("screen.crew.chosen").format({"crew": crew.name}))
 
 
+## Whether a crew can carry this one home. Without fetching, a crew has no `home`.
+static func can_be_fetched(crew: Dictionary) -> bool:
+	return crew.get("health", 1) == 0 and not crew.get("home", true)
+
+
+## What it costs to treat this crew. With fetching, one that was brought home costs less.
+static func price_to_treat(crew: Dictionary, snapshot: Dictionary) -> int:
+	return crew.get("treatment_cost", snapshot.treatment_cost)
+
+
 ## Whether the next crew that is chosen joins the others, or leaves them.
 func _adds() -> bool:
 	return allows_several and (adding or Input.is_key_pressed(KEY_SHIFT))
@@ -232,7 +242,9 @@ static func names_of(names: Array) -> String:
 ## What a player can do for a crew that is down.
 func how_to_treat(crew: Dictionary) -> String:
 	if crew.can_be_treated:
-		return tr("screen.crew.chosen_treatable").format({"crew": crew.name, "rare": _snapshot.treatment_cost})
+		return tr("screen.crew.chosen_treatable").format({"crew": crew.name, "rare": price_to_treat(crew, _snapshot)})
+	if can_be_fetched(crew):
+		return tr("fetching.chosen_down").format({"crew": crew.name})
 	return tr("screen.crew.chosen_down").format({"crew": crew.name})
 
 
@@ -377,7 +389,10 @@ func _pick_with_crew(target: Dictionary) -> void:
 		"shield":
 			_order_crew({"type": "repair_shield", "shield": target.id})
 		"crew":
-			toggle_crew(target.id)
+			if can_be_fetched(_find(_snapshot.crews, target.id)) and not _adds() and not chosen_crew_is_down():
+				_order_crew({"type": "fetch_crew", "other": target.id})
+			else:
+				toggle_crew(target.id)
 		_:
 			if _pick_from_feature(target):
 				# Its order may have come from the crew, which can now be let go.

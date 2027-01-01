@@ -57,6 +57,8 @@ keys.action.truck,,Look at the price of a truck and buy it,
 keys.action.ride,,Take the closest truck or leave it,
 keys.action.repair_truck,,Repair a truck,
 keys.action.hire,,Look at the price of a crew and hire it,
+keys.action.fetch,,Bring home the closest crew that is down,
+keys.action.memorial,,Place a memorial or build it,
 keys.action.more,,Open or close More,More is the button with the choices for starting a run.
 keys.action.start_run,,Start a run,
 keys.action.report,,Open or close the report,

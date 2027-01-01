@@ -1,0 +1,22 @@
+keys,?plural,en,_notes
+fetching.fetch,,Fetch\ncrew,Button in two lines. Sends the chosen crew to the closest one that is down and then home with it.
+fetching.chosen_down,,{crew} is down. Choose another crew and tap {crew} to bring it home.,
+fetching.home,,{crew} is at the outpost. Treating it costs {rare} rare metal.,A crew that was down was carried home.
+fetching.list.home,,It was brought home. Treating it costs {rare} rare metal.,About a crew that is down in the list of the map.
+fetching.list.outside,,A crew can bring it home.,About a crew that is down in the list of the map.
+fetching.list.danger,,It could lose somebody if slag hits it again.,About a crew that is down in the list of the map.
+fetching.danger,fetching.danger.many,{crews} is down in the open and could lose somebody. Fetch or cover it.,{crews} is one name or a list from screen.list.names.
+,,{crews} are down in the open and could lose somebody. Fetch or cover them.,
+fetching.note.danger,,Danger,Beside the number of a crew that is down. At most seven letters.
+fetching.map.lifted,,Carried home,On the map. Keep it short.
+fetching.map.put_down,,Set down here,On the map. Keep it short.
+screen.crew.task.fetch,,Fetching,On a small button.
+screen.crew.task.carry,,Carrying,On a small button.
+screen.crew.short.fetch,,Fetch,On a very small button. At most seven letters.
+screen.crew.short.carry,,Carries,On a very small button. At most seven letters.
+screen.crew.finished.brought_home,,{crew} is back with the crew it fetched.,
+screen.crew.finished.nobody_to_fetch,,{crew} stopped: nobody has to be fetched there any more.,
+screen.refused.already_fetched,,Another crew fetches it already.,Why an order was refused.
+screen.refused.already_home,,That crew is home already. Treat it once it is calm.,Why an order was refused.
+accessibility.crew.fetch,,"Crew {number}, {crew}, is on its way to fetch a crew that is down. Health {health} of {max_health}.",In the list of everything on the map.
+accessibility.crew.carry,,"Crew {number}, {crew}, carries a crew home. Health {health} of {max_health}.",In the list of everything on the map.
