@@ -56,6 +56,23 @@ func test_words() -> void:
 	_check("20 metal, and no rare metal" in _words(sim, "pile", 4), "metal with nothing rare in it")
 
 
+func test_rough_zones() -> void:
+	var sim := _new_paused_run()
+	var zone := _zone(1, 8192, 12000, 2)
+	sim.state.zones = [zone]
+	var plain := _words(sim, "zone", 1)
+	zone.merge({"radius": 1536, "rough": true}, true)
+	var rough := _words(sim, "zone", 1)
+	_check("only a rough area" in rough and "Medium slag" in rough, "a rough area says so: " + rough)
+	_check_whole(rough)
+	zone.erase("rough")
+	zone.merge({"radius": 768, "lands_at_step": sim.steps + 10 * sim.steps_per_second()}, true)
+	var exact := _words(sim, "zone", 1)
+	_check("rough" not in exact and "lands in about 10 seconds" in exact, "an exact one says when: " + exact)
+	_check(exact.replace(" It lands in about 10 seconds.", "") == plain, "and is like any other besides")
+	_check_whole(exact)
+
+
 func test_directions() -> void:
 	var sim := _new_paused_run()
 	var pad: Dictionary = sim.state.pad

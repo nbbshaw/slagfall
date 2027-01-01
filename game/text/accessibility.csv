@@ -19,6 +19,8 @@ accessibility.zone.3,,Large slag is likely here. It may turn out medium. It usua
 accessibility.zone.4,,Huge slag is likely here. It may turn out large. It usually hurts crews up to {metres} metres from its middle.,"In the list of everything on the map, which a screen reader reads out."
 accessibility.zone.unsure,,"Slag looks small here, but it may be the huge piece of the shower. That one usually hurts crews up to {metres} metres from its middle.","In the list of everything on the map, which a screen reader reads out."
 accessibility.zone.certain,,Slag of size {size} comes down exactly here. It hurts crews up to {metres} metres away.,"In the list of everything on the map, for slag that the slag beacon called. Small slag is size 1, medium 2, large 3 and huge 4, and this can be larger."
+accessibility.zone.rough,,This is only a rough area. The exact place shows shortly before the slag lands.,After one of the lines above.
+accessibility.zone.lands,,It lands in about {seconds} seconds.,After one of the lines above.
 accessibility.pile.plain,,"Pile with {metal} metal, and no rare metal.","In the list of everything on the map, which a screen reader reads out."
 accessibility.pile.steady.0,,Cold pile with {metal} metal and {rare} rare metal.,"In the list of everything on the map, which a screen reader reads out."
 accessibility.pile.steady.1,,Warm pile with {metal} metal and {rare} rare metal.,"In the list of everything on the map, which a screen reader reads out."
@@ -82,6 +84,9 @@ accessibility.setting.slow_at_warning.off,,Slow to 1x when a warning starts: off
 accessibility.setting.pause_at_warning,,Pause when a warning starts,Switch. A screen reader reads this and says itself whether it is on.
 accessibility.setting.pause_at_warning.on,,Pause when a warning starts: on,Switch.
 accessibility.setting.pause_at_warning.off,,Pause when a warning starts: off,Switch.
+accessibility.setting.pause_to_leave,,Pause when a crew has to leave,Switch. A screen reader reads this and says itself whether it is on.
+accessibility.setting.pause_to_leave.on,,Pause when a crew has to leave: on,Switch.
+accessibility.setting.pause_to_leave.off,,Pause when a crew has to leave: off,Switch.
 accessibility.setting.pause_at_report,,Pause when a report opens,Switch. A screen reader reads this and says itself whether it is on.
 accessibility.setting.pause_at_report.on,,Pause when a report opens: on,Switch.
 accessibility.setting.pause_at_report.off,,Pause when a report opens: off,Switch.
@@ -89,4 +94,6 @@ accessibility.setting.map_list,,Show a list of everything on the map,Switch. A s
 accessibility.setting.map_list.on,,Show a list of everything on the map: on,Switch.
 accessibility.setting.map_list.off,,Show a list of everything on the map: off,Switch.
 accessibility.paused.warning,,"Paused. Slag will land in the striped rings, and usually hurts up to the dashed ones.",Keep it as short as screen.warning. Otherwise large text does not fit on a phone.
+accessibility.paused.leave,accessibility.paused.leave.many,Paused. {crews} has to leave: slag lands there soon.,{crews} is one name or a list from screen.list.names.
+,,Paused. {crews} have to leave: slag lands there soon.,
 accessibility.paused.report,,"Paused, so that you can read the report. Press Resume to go on.",

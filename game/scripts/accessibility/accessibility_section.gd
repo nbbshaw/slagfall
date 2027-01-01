@@ -3,6 +3,7 @@ extends VBoxContainer
 ## The part of the settings about text size, colours, movement, automatic pauses and the map list.
 
 const SECTION := "accessibility"
+const FALL_RULES := "res://data/falls.json"
 const TEXT_SIZES: Array[int] = [100, 115, 130, 150, 175, 200]
 ## Each switch, by the name it is saved under, with its text.
 const SWITCHES: Dictionary[String, String] = {
@@ -10,6 +11,7 @@ const SWITCHES: Dictionary[String, String] = {
 	"less_motion": "accessibility.setting.less_motion",
 	"slow_at_warning": "accessibility.setting.slow_at_warning",
 	"pause_at_warning": "accessibility.setting.pause_at_warning",
+	"pause_to_leave": "accessibility.setting.pause_to_leave",
 	"pause_at_report": "accessibility.setting.pause_at_report",
 	"map_list": "accessibility.setting.map_list",
 }
@@ -18,7 +20,8 @@ const SWITCHES: Dictionary[String, String] = {
 func _ready() -> void:
 	_add_text_sizes()
 	for key in SWITCHES:
-		_add_switch(key)
+		if key != "pause_to_leave" or _has_rough_zones():
+			_add_switch(key)
 
 
 ## Puts what the player last chose into effect.
@@ -28,8 +31,15 @@ static func apply_saved(tree: SceneTree) -> void:
 	Motion.reduced = _is_on("less_motion")
 	AccessOptions.slow_at_warning = _is_on("slow_at_warning")
 	AccessOptions.pause_at_warning = _is_on("pause_at_warning")
+	AccessOptions.pause_to_leave = _is_on("pause_to_leave")
 	AccessOptions.pause_at_report = _is_on("pause_at_report")
 	AccessOptions.map_list = _is_on("map_list")
+
+
+## Whether landing zones start out rough in new runs. Otherwise no crew ever has to leave one late.
+static func _has_rough_zones() -> bool:
+	var rules: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(FALL_RULES))
+	return rules.get("rough", {}).get("on", false)
 
 
 func _add_text_sizes() -> void:
