@@ -1816,3 +1816,32 @@ fn slag_that_brings_down_the_crew_too_still_says_what_it_wrecks() {
         }
     }
 }
+
+#[test]
+fn a_crew_that_comes_back_as_calm_begins_sees_enemies_at_once() {
+    let mut rules = rules_with_fog_of_war(1);
+    rules.falls.blast_radius_per_size = 16_384;
+    rules.pad.damage_per_size = 0;
+    rules.crews.damage_per_size = 1000;
+    rules.shields.start.clear();
+    let crew_sight = &mut rules.scouting.as_mut().unwrap().crew_sight;
+    crew_sight.glass_desert = 64;
+    let wave = rules.waves.as_mut().unwrap();
+    (wave.first_fall, wave.through_a_fall_every) = (2, 1);
+    wave.marcher.damage_per_size = 0;
+    // So slow that they are still on their way.
+    wave.marcher.speed_per_second = 10;
+    let mut sim = sim_at(rules, 2, Phase::Salvage);
+    assert!(sim.snapshot().crews.iter().all(|crew| crew.health == 0));
+    while sim.snapshot().phase_ends_at_step > sim.step() + 1 {
+        sim.advance();
+        assert!(on_show(&sim).is_empty());
+    }
+    sim.advance();
+    assert_eq!(sim.snapshot().phase, Phase::Calm);
+    assert!(!on_show(&sim).is_empty());
+    assert_eq!(
+        waves(&sim).enemies.len() as u32,
+        waves(&sim).here.unwrap().left
+    );
+}
