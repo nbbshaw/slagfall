@@ -1,6 +1,6 @@
 class_name HivePanel
 extends PanelContainer
-## Says what the hive remembers about the player, and how much harm each way to hurt it still does.
+## Says how the hive answers the player, and how much harm each way to hurt it does now and then.
 
 const WIDTH := 300.0
 
@@ -17,7 +17,7 @@ func _init() -> void:
 	var lines := VBoxContainer.new()
 	lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_title.name = "HiveTitle"
-	_title.text = "hive.memory.title"
+	_title.text = "hive.panel.title"
 	_text.name = "HiveText"
 	_text.theme_type_variation = &"SmallLabel"
 	for label: Label in [_title, _text]:

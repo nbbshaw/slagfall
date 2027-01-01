@@ -5,7 +5,7 @@ use super::guns::{gun, gun_at, rules_with_guns};
 use super::hive::{EAST, FIRST, Place, SEED, break_nest, go_to, hive_rules, knows, nest, news};
 use super::hive::{hive, short_sight};
 use super::*;
-use slagfall_sim::{Answer, HiveEvent, HiveOrder, Land, Tactic};
+use slagfall_sim::{HiveEvent, HiveOrder, Land, Tactic};
 
 /// Every shot takes one point off a nest. Enemies come only in the last fall, and slag hurts
 /// nothing.
@@ -14,7 +14,6 @@ fn rules_with_both() -> Rules {
     rules.hive = Some(hive_rules());
     let hive = rules.hive.as_mut().unwrap();
     (hive.crew_damage_per_second, hive.slag_damage_per_size) = (0, 0);
-    hive.learning.old_parts = 0;
     let waves = rules.waves.as_mut().unwrap();
     (waves.first_fall, waves.last_stand_extra) = (8, 0);
     rules.falls.count = 8;
@@ -155,18 +154,16 @@ fn a_nest_that_a_gun_breaks_leaves_its_metal_on_the_ground() {
 }
 
 #[test]
-fn half_learned_guns_announce_the_smaller_change_and_broken_pods_none() {
+fn broken_pods_announce_nothing() {
     let mut rules = rules_with_both();
     let hive = rules.hive.as_mut().unwrap();
     hive.small_nest.health = 10_000;
-    hive.learning.fully_from = 100;
-    hive.learning.old_parts = 1;
     let mut sim = with_metal(rules);
     gun_at(&mut sim, beside(EAST));
     to_next_calm(&mut sim);
     let coming = |sim: &Sim, tactic| knows(sim, tactic).map(|view| view.percent_once_hatched);
-    assert_eq!(coming(&sim, Tactic::Guns), Some(Some(67)));
-    assert_eq!(coming(&sim, Tactic::Breaking), Some(Some(133)));
+    assert_eq!(coming(&sim, Tactic::Guns), Some(Some(50)));
+    assert_eq!(coming(&sim, Tactic::Breaking), Some(Some(150)));
 
     give(&mut sim, Order::Hive(HiveOrder::BreakPods { crew: 2 }));
     while hive_pods(&sim) {
@@ -192,7 +189,6 @@ fn burrowers_hide_from_guns_and_leave_nests_weaker_against_crews() {
     let learned = news(to_next_calm(&mut sim));
     let growing = HiveEvent::HiveGrowing {
         tactic: Tactic::Guns,
-        answer: Answer::Fully,
         hatches_after_fall: 2,
     };
     assert!(learned.contains(&growing), "{learned:?}");
@@ -203,13 +199,20 @@ fn burrowers_hide_from_guns_and_leave_nests_weaker_against_crews() {
     };
     assert_eq!(percent(&sim, Tactic::Guns), (100, Some(50)));
     assert_eq!(percent(&sim, Tactic::Breaking), (100, Some(150)));
-    to_next_calm(&mut sim);
+    // The gun did the most again, so the answer is there already and nothing grows.
+    let learned = news(to_next_calm(&mut sim));
+    let tactic = Tactic::Guns;
+    assert!(
+        learned.contains(&HiveEvent::HiveKeptAnswer { tactic }),
+        "{learned:?}"
+    );
+    assert!(hive(&sim).pods.is_none() && knows(&sim, tactic).unwrap().kept);
     assert_eq!(percent(&sim, Tactic::Guns), (50, None));
 
     // The player hears both halves, though no crew has broken anything yet.
     assert_eq!(knows(&sim, Tactic::Guns).unwrap().harm_percent, 50);
     let breaking = knows(&sim, Tactic::Breaking).unwrap();
-    assert_eq!((breaking.memory, breaking.harm_percent), (0, 150));
+    assert_eq!((breaking.last_share, breaking.harm_percent), (0, 150));
 
     let before = nest(&sim, EAST).health;
     run(&mut sim, 4 * STEPS_PER_SECOND);
@@ -244,7 +247,11 @@ fn thick_shells_stop_crews_and_leave_nests_weaker_against_guns() {
     to_next_calm(&mut sim);
     let percent = |sim: &Sim, tactic| {
         let view = knows(sim, tactic).unwrap();
-        (view.memory, view.harm_percent, view.percent_once_hatched)
+        (
+            view.last_share,
+            view.harm_percent,
+            view.percent_once_hatched,
+        )
     };
     // The player hears of it before the pods hatch, though no gun has ever fired.
     assert_eq!(percent(&sim, Tactic::Breaking), (100, 100, Some(50)));

@@ -6,7 +6,10 @@ hive.nest.leaves,,"Whoever breaks it, {metal} metal stays on the ground.",Comes 
 hive.nest.leaves.rare,,"Whoever breaks it, {metal} metal and {rare} rare metal stay on the ground.",The same with rare metal.
 hive.nest.eats,,In {seconds} s it eats a pile of slag.,Comes after what a nest is.
 hive.pods,,Pods of the hive. Health {health} of {max_health}.,Pods are eggs that make the hive harder to hurt once they hatch.
-hive.watcher.watching,,The hive's watcher. It watches what you do.,In the list of the map and as a message when the player touches it.
+hive.pods.broken_keep,,"Broken pods don't hatch, and the present answer stays.",Comes after what the pods are. The answer is what the hive has already grown against the player.
+hive.pods.broken,,Broken pods don't hatch.,The same while the hive has no answer yet.
+hive.watcher.watching,,The hive's watcher. It watches what hurts the nests and carries it home.,In the list of the map and as a message when the player touches it.
+hive.watcher.nobody,,Nobody can stop it.,Follows one of the texts about the watcher where the rules let no crew stop it.
 hive.watcher.flying_home,,The hive's watcher. It flies home with what it saw.,
 hive.watcher.home,,The hive's watcher is home.,
 hive.watcher.stopped,,The hive's watcher was stopped.,
@@ -24,20 +27,14 @@ hive.tactic.guns,,guns,The same.
 hive.tactic.drones,,drones,The same.
 hive.tactic.strikes,,strikes,The same.
 hive.tactic.lures,,called slag,The same. Slag that a beacon brought down on a nest.
-hive.memory.title,,What the hive remembers,The title of a panel.
-hive.memory.line,,"{tactic}: memory {memory} of 100, {percent}% harm","How well the hive remembers a tactic, and how much harm that still does. 100% is the usual harm."
-hive.memory.line.none,,"{tactic}: {percent}% harm",The same for a tactic that the hive does not remember.
-hive.memory.more,,{tactic} hurt nests more now: {percent}% harm,First in the panel. This tactic does more than the usual 100%.
-hive.memory.only,,{tactic}: memory {memory} of 100,How well the hive remembers a tactic whose harm was told already.
-hive.memory.why.guns,,"Thick shells are brittle, so guns do more harm.",Why guns do more than the usual harm. Thick shells are what the hive grows against crews.
-hive.memory.why.breaking,,"Burrowers hollow out the nests, so crews do more harm.",Why crews do more than the usual harm. Burrowers are what the hive grows against guns.
-hive.memory.once_hatched,,When these hatch: {shares},"Follows the line about the pods. {shares} is how much harm each tactic does then, such as: guns 50%, crews 250%. Only facts, no advice."
-hive.short.memory,,The hive remembers {tactic}: {memory} of 100,One line for small phones.
+hive.panel.title,,How the hive answers you,The title of a panel.
+hive.panel.growing,,{tactic} did the most harm last fall. Pods grow against them,"In the panel, with a full stop after it, and before the next two texts. {tactic} is always a plural, such as: Guns."
+hive.panel.once_hatched,,When these hatch: {shares},"Follows the line about the pods. {shares} is how much harm each tactic does then, such as: crews 200%, guns 50%. Only facts, no advice."
+hive.panel.kept,,{tactic} did the most harm last fall. The hive already has its answer.,"In the panel and as a message, when no pods grow. {tactic} is always a plural, such as: Guns."
 hive.short.once_hatched,,When pods hatch: {shares},One line for small phones. {shares} is the same list.
-hive.short.harm,,Harm to the hive now: {shares},"One line for small phones. {shares} is a list, such as: guns 67%, crews 200%. 100% is the usual harm, and it can be more."
-hive.pods.against,,Pods grow against {tactic},In the panel and before the next text.
+hive.panel.harm,,Harm to nests now: {shares},"One line, also alone on small phones. {shares} is a list, such as: crews 200%, guns 50%. 100% is the usual harm, and it can be more."
 hive.growing.in_sight,,They hatch after this fall.,As the calm begins. Only facts: whether to break them is for the player to work out.
-hive.growing.out_of_sight,,", out of sight near the First Nest.",Follows a text such as: Pods grow against guns. Nobody has seen the ground where they grow.
+hive.growing.out_of_sight,,", out of sight near the First Nest.",Follows a text such as: Pods grow against them. Nobody has seen the ground where they grow.
 hive.share,,{tactic} {percent}%,One part of a list. How much of the harm a tactic did.
 hive.found,,You found a nest of the hive.,A message.
 hive.found.first,,You found the First Nest.,A message.
@@ -50,13 +47,13 @@ hive.left.rare,,Its {metal} metal and {rare} rare metal lie there for a crew to 
 hive.ate,,"A nest ate a pile of slag, metal and all.",A message.
 hive.crew_down,,{crew} is down. The hive hurt it too badly.,A message and a line in the report.
 hive.watcher_leaves,,The watcher flies home with what it saw. A crew in its way stops it.,A message in the first warning with a watcher. Only what happens: whether to do it is for the player to decide.
+hive.watcher_leaves.only,,The watcher flies home with what it saw.,The same where the rules let no crew stop it.
 hive.crew_will_wait,,{crew} will wait in the watcher's way. It flies home once the warning begins.,A message when the player sends a crew there in the calm. Nothing happens until the warning.
 hive.crew_waits,,{crew} is waiting for the watcher.,A message in the warning. The crew does not go to the shelter yet.
 hive.crew_waits.late,,{crew} is waiting for the watcher and can't be back before the fall.,The same when the crew will be outside as slag lands.
 hive.watcher_stopped,,{crew} stopped the watcher. The hive learns nothing from this fall.,A message and a line in the report.
 hive.learned,,The hive learned how you hurt it: {shares}.,A message and a line in the report. {shares} is a list.
 hive.saw_nothing,,The hive saw nothing to learn from.,A line in the report.
-hive.forgot,,The hive begins to forget {tactic}.,A message and a line in the report. The tactic does more harm again.
 hive.pods_broken,,{crew} broke the pods. Nothing hatches this time.,A message and a line in the report.
 hive.hatched,,The pods hatched. Harm to nests now: {shares}.,A message and a line in the report when nothing more is known.
 hive.hatched.breaking,,Thick shells hatched. Harm to nests now: {shares}.,"A message and a line in the report, when the hive answered crews. {shares} is a list with the largest first, such as: guns 200%, crews 67%. 100% is the usual harm."

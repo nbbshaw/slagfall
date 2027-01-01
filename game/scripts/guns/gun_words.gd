@@ -19,10 +19,11 @@ static func wants_set_up(building: Dictionary) -> bool:
 
 
 ## Added to what is said about a place for a gun, or nothing for any other kind.
-static func about(kind: Dictionary, moves: bool) -> String:
+## `nests` says whether there are nests of the hive, which guns shoot at too.
+static func about(kind: Dictionary, moves: bool, nests := false) -> String:
 	if not kind.has("reach"):
 		return ""
-	return " " + _tr("guns.about_move" if moves else "guns.about").format({
+	return " " + _tr(("guns.about_move" if moves else "guns.about") + (".nests" if nests else "")).format({
 			"metres": roundi(kind.reach / Ground.UNITS_PER_METRE), "seconds": kind.setup_seconds})
 
 

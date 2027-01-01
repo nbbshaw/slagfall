@@ -35,6 +35,14 @@ impl Harm {
         *sum = sum.saturating_add(health);
     }
 
+    /// What did the most harm, or the earliest of several that did. `None` if there was no harm.
+    pub(crate) fn most(&self) -> Option<Tactic> {
+        let most = *self.0.iter().max()?;
+        let mut all = Tactic::ALL.into_iter().zip(self.0);
+        all.find(|&(_, health)| health == most && most > 0)
+            .map(|(tactic, _)| tactic)
+    }
+
     /// The share of each tactic, in the order of [`Tactic::ALL`]. They are whole percents that
     /// add up to 100. `None` if there was no harm.
     pub(crate) fn shares(&self) -> Option<[u32; Tactic::ALL.len()]> {
@@ -71,6 +79,14 @@ mod tests {
         harm.add(Tactic::Guns, 30);
         harm.add(Tactic::Lures, 30);
         assert_eq!(harm.shares(), Some([0, 60, 10, 0, 30]));
+    }
+
+    #[test]
+    fn the_earliest_of_equals_did_the_most() {
+        let most = |harm| Harm(harm).most();
+        assert_eq!(most([0; 5]), None);
+        assert_eq!(most([3, 3, 0, 0, 3]), Some(Tactic::Breaking));
+        assert_eq!(most([3, 4, 0, 0, 4]), Some(Tactic::Guns));
     }
 
     #[test]

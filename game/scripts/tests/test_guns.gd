@@ -51,6 +51,7 @@ func test_a_new_gun_asks_for_a_crew() -> void:
 	await _tap(_at(FREE))
 	await _frames()
 	_check("32 metres" in _text("PlacingWords") and "crew" in _text("PlacingWords"), "the place says how far it shoots: " + _text("PlacingWords"))
+	_check("nests" not in _text("PlacingWords") and "nests of the hive" in GunWords.about(_feature()._kind, false, true), "and names nests only where the hive lives")
 	_check((_feature()._preview as GunShape)._reach_ring.visible, "and a ring shows it")
 	await _tap(_centre("BuildHere"))
 	await _frames()
