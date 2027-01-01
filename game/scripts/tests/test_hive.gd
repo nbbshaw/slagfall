@@ -154,13 +154,21 @@ func test_the_panel_says_what_it_remembers() -> void:
 	sim.state.hive.tactics[0].growing = null
 	sim.state.hive.tactics[0].harm_percent = 133
 	_show(sim)
-	_check("133% harm" in _text("HiveText"), "harm can be more than usual")
+	_check("Crews hurt nests more now: 133% harm" in _text("HiveText"), "harm can be more than usual")
 	sim.state.hive.tactics[0].memory = 0
 	sim.state.hive.tactics[1] = {"tactic": "guns", "last_share": 100, "memory": 60, "answer": "partly", "growing": null, "harm_percent": 67, "percent_once_hatched": null}
 	_show(sim)
 	words = _text("HiveText")
-	_check("Crews: 133% harm" in words and "Guns: memory 60 of 100, 67% harm" in words, "both halves of what burrowers do: " + words)
+	_check(words.begins_with("Crews hurt nests more now: 133% harm") and "Guns: memory 60 of 100, 67% harm" in words, "both halves of what burrowers do: " + words)
 	_check("Burrowers hollow out" in words, "and why: " + words)
+	sim.state.hive.tactics[0].merge({"harm_percent": 67, "memory": 60}, true)
+	sim.state.hive.tactics[1].merge({"harm_percent": 200, "memory": 0}, true)
+	_show(sim)
+	words = _text("HiveText")
+	_check(words.begins_with("Guns hurt nests more now: 200% harm\nCrews: memory 60 of 100, 67% harm"), "a weakness comes before a loss: " + words)
+	_check("brittle" in words, "and why: " + words)
+	sim.state.hive.tactics[0].harm_percent = 133
+	_show(sim)
 	tree.root.size = Vector2i(360, 640)
 	await _frames()
 	_check("\n" not in _text("HiveText") and "133%" in _text("HiveText"), "small screens get one line: " + _text("HiveText"))
@@ -168,6 +176,37 @@ func test_the_panel_says_what_it_remembers() -> void:
 	_check(not _control("HivePanel").visible, "and none while a wave is here")
 	tree.root.size = Vector2i(1280, 720)
 	await _frames()
+
+
+func test_the_watcher_is_explained() -> void:
+	var sim := _hive_run()
+	_event({"type": "crew_ordered", "crew": 1, "task": "move", "x": 6100, "y": 6100})
+	_check("in the watcher's way" in _text("Notice"), "the calm says when it leaves: " + _text("Notice"))
+	hud.notice.hide()
+	_event({"type": "crew_ordered", "crew": 1, "task": "move", "x": 6000, "y": 9000})
+	_check(not hud.notice.visible, "but not for a place out of its way")
+	sim.state.phase = "warning"
+	_event({"type": "phase_started", "phase": "warning", "fall": 1})
+	_show(sim)
+	_check("flies home" not in _text("Notice"), "the message about slag comes first")
+	sim.steps += HiveFeature.WARNING_FIRST_SECONDS * sim.steps_per_second()
+	sim.state.step = sim.steps
+	_show(sim)
+	_check("A crew in its way stops it" in _text("Notice"), "then what stops the watcher: " + _text("Notice"))
+	hud.notice.hide()
+	_show(sim)
+	_check(not hud.notice.visible, "once")
+
+
+func test_harm_shows_beside_a_nest() -> void:
+	var sim := _hive_run()
+	sim.state.crews[0].merge({"task": "break_nest", "x": 5000, "y": 8000}, true)
+	_show(sim)
+	_check(_feature()._nests[1].label.text == "Crews: 67% harm", "where a crew works: " + _feature()._nests[1].label.text)
+	sim.state.hive.nests[0].health = 20
+	_show(sim)
+	_check(_feature()._nests[1].label.text == "20/450, 67% harm", "in one line with its health: " + _feature()._nests[1].label.text)
+	_check("harm" not in _feature()._nests[2].label.text, "and nowhere else")
 
 
 func test_a_broken_hive_has_no_panel() -> void:
@@ -192,14 +231,16 @@ func test_events_are_told() -> void:
 		"stopped the watcher": {"type": "hive_watcher_stopped", "crew": 1},
 		"called slag 30%": {"type": "hive_learned", "shares": [{"tactic": "breaking", "percent": 70}, {"tactic": "lures", "percent": 30}]},
 		"forget crews": {"type": "hive_forgot", "tactic": "breaking", "answer": "none"},
-		"Less harm from crews": {"type": "hive_hatched", "tactic": "breaking", "answer": "partly"},
+		"Thick shells hatched. Harm to nests now: crews 67%": {"type": "hive_hatched", "tactic": "breaking", "answer": "partly"},
 		"A gun broke": {"type": "nest_broken", "nest": 1, "crew": null, "zone": null, "building": 4, "metal": 0, "rare_metal": 0},
 		"Slag broke": {"type": "nest_broken", "nest": 1, "crew": null, "zone": 2, "building": null, "metal": 0, "rare_metal": 0},
-		"and crews do more": {"type": "hive_hatched", "tactic": "guns", "answer": "partly"},
+		"Burrowers hatched. Harm to nests now": {"type": "hive_hatched", "tactic": "guns", "answer": "partly"},
 		"ate a pile": {"type": "nest_ate", "nest": null, "pile": 3},
 	}
 	for words: String in told:
 		_event(told[words])
+		# What hatched is told once the snapshot has the new harm.
+		_show(_sim._sim)
 		_check(words in _text("Notice"), "'%s' is in: %s" % [words, _text("Notice")])
 	_event({"type": "hive_hurt_crew", "crew": 1, "health": 40})
 	_check(_feature().losses() == 0, "a hurt crew is no loss")
@@ -233,6 +274,7 @@ func test_messages_fit_on_phones() -> void:
 				{"type": "hive_hatched", "tactic": "guns", "answer": "partly"},
 				{"type": "nest_broken", "nest": 1, "crew": 1, "zone": null, "building": null, "metal": 80, "rare_metal": 10},
 				{"type": "nest_ate", "nest": null, "pile": 3},
+				{"type": "crew_ordered", "crew": 1, "task": "move", "x": 6100, "y": 6100},
 				{"type": "hive_hurt_crew", "crew": 1, "health": 0},
 				{"type": "hive_pods_broken", "crew": 1},
 				{"type": "crew_finished", "crew": 1, "reason": "too_hurt", "x": 5000, "y": 8000},
@@ -241,6 +283,9 @@ func test_messages_fit_on_phones() -> void:
 				_show(_sim._sim)
 				await _frames()
 				_check(clear.encloses(_control("Notice").get_global_rect()), "%s fits at %s with text at %s: %s" % [event.type, size, factor, _control("Notice").get_global_rect()])
+			hud.notice.show_notice(tr("hive.watcher_leaves"))
+			await _frames()
+			_check(clear.encloses(_control("Notice").get_global_rect()), "what stops the watcher fits at %s with text at %s" % [size, factor])
 			for thing in _feature().things(_feature()._snapshot):
 				_feature().pick(thing, 0)
 				await _frames()

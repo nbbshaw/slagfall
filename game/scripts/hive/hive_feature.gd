@@ -11,6 +11,8 @@ const NEST_WIDTH := 4.7
 const FIRST_NEST_WIDTH := 7.0
 ## How long the number of a nest says that it got some health back.
 const HEALED_SECONDS := 8
+## The message that a warning has begun comes first, for this long.
+const WARNING_FIRST_SECONDS := 4
 const PODS_WIDTH := 2.6
 ## How high the watcher flies, in metres.
 const FLIES_AT := 8.0
@@ -36,10 +38,15 @@ var _made_with := []
 ## What each nest got back as the calm began, by its id, and until when its number says so.
 var _healed: Dictionary[int, int] = {}
 var _healed_until := 0
+## The step at which this warning began, and whether the player knows how to stop the watcher.
+var _warned_at := -1
+var _knows_watcher := false
 ## What the report says since the last one, and how many of these lines were in one already.
 var _report: Array[String] = []
 ## The tactic that new pods grow against, until the snapshot says whether anybody can see them.
 var _pods_to_tell := ""
+## The tactic that pods have hatched against, until the snapshot has the harm that each does now.
+var _hatched := ""
 var _told_lines := 0
 var _losses := 0
 var _told_losses := 0
@@ -55,7 +62,10 @@ func clear() -> void:
 	_forget_shapes()
 	_report.clear()
 	_pods_to_tell = ""
+	_hatched = ""
 	_healed.clear()
+	_warned_at = -1
+	_knows_watcher = false
 	_told_lines = 0
 	_losses = 0
 	_told_losses = 0
@@ -76,7 +86,11 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	_show_nests()
 	_show_pods()
 	_show_watcher(snapshot.step != _step)
+	_tell_of_watcher()
 	_step = snapshot.step
+	if not _hatched.is_empty():
+		_tell("hive.hatched" + ("." + _hatched if _hatched in ["breaking", "guns"] else ""), {"shares": HiveWords.changed_harm(snapshot.hive)})
+		_hatched = ""
 	if not _pods_to_tell.is_empty():
 		notice_wanted.emit(HiveWords.growing(_pods_to_tell) + (". " + tr("hive.growing.in_sight")
 				if snapshot.hive.pods != null else tr("hive.growing.out_of_sight")))
@@ -148,6 +162,7 @@ func show_event(event: Dictionary) -> void:
 				_told_lines = _report.size()
 				_told_losses = _losses
 			elif event.phase == "warning":
+				_warned_at = event.step
 				_report = _report.slice(_told_lines)
 				_losses -= _told_losses
 				_told_lines = 0
@@ -178,9 +193,14 @@ func show_event(event: Dictionary) -> void:
 			if event.health == 0:
 				_losses += 1
 				_tell("hive.crew_down", {"crew": _crew(event.crew)})
+		"crew_ordered":
+			if _is_in_its_way(event):
+				notice_wanted.emit(tr("hive.crew_will_wait").format({"crew": _crew(event.crew)}))
 		"hive_crew_waits":
+			_knows_watcher = true
 			notice_wanted.emit(tr("hive.crew_waits" if event.back_in_time else "hive.crew_waits.late").format({"crew": _crew(event.crew)}))
 		"hive_watcher_stopped":
+			_knows_watcher = true
 			_tell("hive.watcher_stopped", {"crew": _crew(event.crew)})
 		"hive_learned":
 			_tell("hive.learned", {"shares": HiveWords.shares(event.shares)})
@@ -193,7 +213,7 @@ func show_event(event: Dictionary) -> void:
 		"hive_pods_broken":
 			_tell("hive.pods_broken", {"crew": _crew(event.crew)})
 		"hive_hatched":
-			_tell("hive.hatched.guns" if event.tactic == "guns" else "hive.hatched", {"tactic": HiveWords.tactic(event.tactic, false)})
+			_hatched = event.tactic
 
 
 func width_at(place: Vector2i, snapshot: Dictionary) -> float:
@@ -280,9 +300,31 @@ func _nest_label(nest: Dictionary) -> String:
 	if nest.health < nest.max_health:
 		var gain := " +%d" % _healed[nest.id] if nest.id in _healed and _snapshot.step < _healed_until else ""
 		lines.append("%d/%d%s" % [nest.health, nest.max_health, gain])
+	# In the same line if it can be, because crews stand around a nest and their badges need room too.
+	var harm := _harm_at(nest)
+	if harm.size() == 1 and nest.health < nest.max_health:
+		lines[-1] += ", " + tr("hive.map.harm").format(harm[0])
+	else:
+		for one in harm:
+			lines.append(one.tactic + ": " + tr("hive.map.harm").format(one))
 	if nest.eats_pile != null:
 		lines.append(tr("hive.map.eats").format({"seconds": MapTargets.seconds(nest.eats_at_step - _snapshot.step, _steps_per_second)}))
 	return "\n".join(lines)
+
+
+## How much harm the crews and guns that work at a nest do there, in percent.
+func _harm_at(nest: Dictionary) -> Array[Dictionary]:
+	var at_work := {
+		"breaking": _snapshot.crews.any(func(crew: Dictionary) -> bool:
+				return crew.task == "break_nest" and crew.x == nest.x and crew.y == nest.y),
+		"guns": _snapshot.get("buildings", {}).get("placed", []).any(func(gun: Dictionary) -> bool:
+				return gun.get("nest") == nest.id),
+	}
+	var found: Array[Dictionary] = []
+	for one: Dictionary in _snapshot.hive.tactics:
+		if at_work.get(one.tactic, false):
+			found.append({"tactic": HiveWords.tactic(one.tactic), "percent": one.harm_percent})
+	return found
 
 
 func _show_meal(nest: Dictionary) -> void:
@@ -360,6 +402,26 @@ func _show_watcher(moved: bool) -> void:
 		var to := _end_of_flight(watcher)
 		_way.lay(from, to, near)
 		_watcher.body().rotation.y = atan2(to.x - from.x, to.y - from.y)
+
+
+## Says once, in the first warning with a watcher, what it does and what stops it.
+func _tell_of_watcher() -> void:
+	var watcher: Variant = _snapshot.hive.watcher
+	if _knows_watcher or _snapshot.phase != "warning" or _warned_at < 0 or watcher == null or watcher.flight == null:
+		return
+	if _snapshot.step >= _warned_at + WARNING_FIRST_SECONDS * _steps_per_second:
+		_knows_watcher = true
+		notice_wanted.emit(tr("hive.watcher_leaves"))
+
+
+## Whether an order sends a crew where the watcher will come by, while it still sits there.
+func _is_in_its_way(order: Dictionary) -> bool:
+	var watcher: Variant = _snapshot.get("hive", {}).get("watcher")
+	if order.task != "move" or _snapshot.phase != "calm" or watcher == null or watcher.flight == null:
+		return false
+	var to := Vector2(order.x, order.y)
+	var near := Geometry2D.get_closest_point_to_segment(to, Vector2(watcher.x, watcher.y), _end_of_flight(watcher))
+	return near.distance_to(to) <= watcher.stopped_within
 
 
 ## Where it flies, or only some way in that direction while nobody has found the nest.

@@ -243,6 +243,7 @@ func test_the_hive_has_words_of_its_own() -> void:
 	sim.state.stages.stage = "clear"
 	_send_event({"type": "stage_started", "step": 9, "stage": "clear", "fall": 1})
 	_show(sim)
+	_check("by fall 12, or lose the region" in _words(), "the goal says what missing it costs: " + _words())
 	_check("The hive holds this region" in _text("Notice"), "but not if nothing had to be: " + _text("Notice"))
 	_send_event({"type": "run_ended", "step": 9, "fall": 12, "outcome": "not_secured", "rare_metal": 0, "rare_metal_gathered": 0})
 	_check(_feature().report(true) == "The hive still had nests.", "the report says why: " + _feature().report(true))

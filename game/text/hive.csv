@@ -14,6 +14,7 @@ hive.how.pods,,"Choose a crew, then tap them to break them.",The same for pods.
 hive.how.watcher,,A crew in its way stops it as it flies home.,The same for the watcher.
 hive.map.first,,First Nest,On the map. Keep it short.
 hive.map.eats,,Eats in {seconds} s,On the map. Keep it short.
+hive.map.harm,,{percent}% harm,"On the map, above a nest that crews or guns work at. 100% is the usual harm. Keep it short."
 hive.map.pods,,Pods,On the map. Keep it short.
 hive.map.watcher,,Watcher,On the map. Keep it short.
 hive.tactic.breaking,,crews,"A way to hurt the hive. Also used at the start of a sentence, with a large first letter."
@@ -24,7 +25,10 @@ hive.tactic.lures,,called slag,The same. Slag that a beacon brought down on a ne
 hive.memory.title,,What the hive remembers,The title of a panel.
 hive.memory.line,,"{tactic}: memory {memory} of 100, {percent}% harm","How well the hive remembers a tactic, and how much harm that still does. 100% is the usual harm."
 hive.memory.line.none,,"{tactic}: {percent}% harm",The same for a tactic that the hive does not remember.
-hive.memory.burrowers,,"Burrowers hollow out the nests, so crews do more harm.",Why crews do more than the usual harm. Burrowers are what the hive grows against guns.
+hive.memory.more,,{tactic} hurt nests more now: {percent}% harm,First in the panel. This tactic does more than the usual 100%.
+hive.memory.only,,{tactic}: memory {memory} of 100,How well the hive remembers a tactic whose harm was told already.
+hive.memory.why.guns,,"Thick shells are brittle, so guns do more harm.",Why guns do more than the usual harm. Thick shells are what the hive grows against crews.
+hive.memory.why.breaking,,"Burrowers hollow out the nests, so crews do more harm.",Why crews do more than the usual harm. Burrowers are what the hive grows against guns.
 hive.memory.once_hatched,,When these hatch: {shares},"Follows the line about the pods. {shares} is how much harm each tactic does then, such as: guns 50%, crews 250%. Only facts, no advice."
 hive.short.memory,,The hive remembers {tactic}: {memory} of 100,One line for small phones.
 hive.short.once_hatched,,When pods hatch: {shares},One line for small phones. {shares} is the same list.
@@ -42,6 +46,8 @@ hive.broken_by_crew,,{crew} broke a nest and brought back {metal} metal.,A messa
 hive.broken_by_crew.rare,,{crew} broke a nest and brought back {metal} metal and {rare} rare metal.,The same when it gave rare metal.
 hive.ate,,"A nest ate a pile of slag, metal and all.",A message.
 hive.crew_down,,{crew} is down. The hive hurt it too badly.,A message and a line in the report.
+hive.watcher_leaves,,The watcher flies home with what it saw. A crew in its way stops it.,A message in the first warning with a watcher. Only what happens: whether to do it is for the player to decide.
+hive.crew_will_wait,,{crew} will wait in the watcher's way. It flies home once the warning begins.,A message when the player sends a crew there in the calm. Nothing happens until the warning.
 hive.crew_waits,,{crew} is waiting for the watcher.,A message in the warning. The crew does not go to the shelter yet.
 hive.crew_waits.late,,{crew} is waiting for the watcher and can't be back before the fall.,The same when the crew will be outside as slag lands.
 hive.watcher_stopped,,{crew} stopped the watcher. The hive learns nothing from this fall.,A message and a line in the report.
@@ -49,8 +55,9 @@ hive.learned,,The hive learned how you hurt it: {shares}.,A message and a line i
 hive.saw_nothing,,The hive saw nothing to learn from.,A line in the report.
 hive.forgot,,The hive begins to forget {tactic}.,A message and a line in the report. The tactic does more harm again.
 hive.pods_broken,,{crew} broke the pods. Nothing hatches this time.,A message and a line in the report.
-hive.hatched,,The pods hatched. Less harm from {tactic} now.,A message and a line in the report.
-hive.hatched.guns,,"Burrowers hatched. Guns do less harm now, and crews do more.",A message and a line in the report. Burrowers hollow out the nests.
+hive.hatched,,The pods hatched. Harm to nests now: {shares}.,A message and a line in the report when nothing more is known.
+hive.hatched.breaking,,Thick shells hatched. Harm to nests now: {shares}.,"A message and a line in the report, when the hive answered crews. {shares} is a list with the largest first, such as: guns 200%, crews 67%. 100% is the usual harm."
+hive.hatched.guns,,Burrowers hatched. Harm to nests now: {shares}.,The same when the hive answered guns. Burrowers hollow out the nests.
 screen.crew.task.break_nest,,Breaking,On a small button. The crew is breaking a nest of the hive.
 screen.crew.task.break_pods,,Breaking,On a small button. The crew is breaking pods of the hive.
 screen.crew.finished.too_hurt,,{crew} stopped: too hurt to go on. You can send it in again.,The hive hurts the crews that work at a nest.

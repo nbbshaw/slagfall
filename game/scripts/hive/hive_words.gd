@@ -26,14 +26,39 @@ static func tactic(name: String, at_start := true) -> String:
 	return words[0].to_upper() + words.substr(1) if at_start else words
 
 
-## Everything that it remembers, one line for each tactic, and what grows against it.
+## The tactics, with the one that does most harm first, so that a weakness comes before a loss.
+static func _by_harm(tactics: Array, key := "harm_percent") -> Array:
+	var sorted := tactics.duplicate()
+	sorted.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a[key] > b[key])
+	return sorted
+
+
+## What does more or less than its usual harm now, such as "guns 200%, crews 67%".
+static func changed_harm(hive: Dictionary) -> String:
+	var parts: Array[String] = []
+	for one: Dictionary in _by_harm(hive.tactics):
+		if one.harm_percent != 100:
+			parts.append(_tr("hive.share").format({"tactic": tactic(one.tactic, false), "percent": one.harm_percent}))
+	return ", ".join(parts)
+
+
+## Everything that it remembers: first what hurts it more than usual, then one line for each other
+## tactic, and what grows against it.
 static func memory(hive: Dictionary) -> String:
 	var lines: Array[String] = []
+	var more := _by_harm(hive.tactics).filter(func(one: Dictionary) -> bool: return one.harm_percent > 100)
+	for one: Dictionary in more:
+		lines.append(_tr("hive.memory.more").format({"tactic": tactic(one.tactic), "percent": one.harm_percent}))
 	for one: Dictionary in hive.tactics:
+		if one in more:
+			if one.memory > 0:
+				lines.append(_tr("hive.memory.only").format({"tactic": tactic(one.tactic), "memory": one.memory}))
+			continue
 		# Crews can do more harm because of guns, before the hive has seen any crew break a nest.
 		lines.append(_tr("hive.memory.line" if one.memory > 0 else "hive.memory.line.none").format({"tactic": tactic(one.tactic), "memory": one.memory, "percent": one.harm_percent}))
-	if hive.tactics.any(func(one: Dictionary) -> bool: return one.harm_percent > 100):
-		lines.append(_tr("hive.memory.burrowers"))
+	for one: Dictionary in more:
+		if one.tactic in ["breaking", "guns"]:
+			lines.append(_tr("hive.memory.why." + one.tactic))
 	for one: Dictionary in hive.tactics:
 		if one.growing != null:
 			lines.append(growing(one.tactic))
@@ -49,16 +74,14 @@ static func short_memory(hive: Dictionary) -> String:
 	if not later.is_empty():
 		return _tr("hive.short.once_hatched").format({"shares": later})
 	var most := {}
-	var changed: Array[String] = []
 	for one: Dictionary in hive.tactics:
 		if one.growing != null:
 			return growing(one.tactic)
-		if one.harm_percent != 100:
-			changed.append(_tr("hive.share").format({"tactic": tactic(one.tactic, false), "percent": one.harm_percent}))
 		if most.is_empty() or one.memory > most.memory:
 			most = one
+	var changed := changed_harm(hive)
 	if not changed.is_empty():
-		return _tr("hive.short.harm").format({"shares": ", ".join(changed)})
+		return _tr("hive.short.harm").format({"shares": changed})
 	if most.is_empty():
 		return ""
 	return _tr("hive.short.memory").format({"tactic": tactic(most.tactic, false), "memory": most.memory})
@@ -67,10 +90,9 @@ static func short_memory(hive: Dictionary) -> String:
 ## How much harm the tactics do once the pods have hatched, such as "guns 50%, crews 250%".
 static func _once_hatched(hive: Dictionary) -> String:
 	var parts: Array[String] = []
-	for one: Dictionary in hive.tactics:
-		# The rules send this number only since a later change.
-		if one.get("percent_once_hatched") != null:
-			parts.append(_tr("hive.share").format({"tactic": tactic(one.tactic, false), "percent": one.percent_once_hatched}))
+	var changing: Array = hive.tactics.filter(func(one: Dictionary) -> bool: return one.percent_once_hatched != null)
+	for one: Dictionary in _by_harm(changing, "percent_once_hatched"):
+		parts.append(_tr("hive.share").format({"tactic": tactic(one.tactic, false), "percent": one.percent_once_hatched}))
 	return ", ".join(parts)
 
 
