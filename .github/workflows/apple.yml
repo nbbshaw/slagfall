@@ -73,10 +73,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-26, expected: macos aarch64 }
-          - { os: macos-26-intel, expected: macos x86_64 }
+          - { os: macos-26, expected: macos aarch64, minutes: 20 }
+          # The hosted Intel Macs vary a lot: the same tests have taken from 7 to more than 24 minutes.
+          - { os: macos-26-intel, expected: macos x86_64, minutes: 45 }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: ${{ matrix.minutes }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
