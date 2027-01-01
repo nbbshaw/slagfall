@@ -202,11 +202,12 @@ fn burrowers_hide_from_guns_and_leave_nests_weaker_against_crews() {
     // The gun did the most again, so the answer is there already and nothing grows.
     let learned = news(to_next_calm(&mut sim));
     let tactic = Tactic::Guns;
-    assert!(
-        learned.contains(&HiveEvent::HiveKeptAnswer { tactic }),
-        "{learned:?}"
-    );
-    assert!(hive(&sim).pods.is_none() && knows(&sim, tactic).unwrap().kept);
+    let nothing = HiveEvent::HiveGrowsNothing {
+        tactic,
+        answered: true,
+    };
+    assert!(learned.contains(&nothing), "{learned:?}");
+    assert!(hive(&sim).pods.is_none() && knows(&sim, tactic).unwrap().grows_nothing);
     assert_eq!(percent(&sim, Tactic::Guns), (50, None));
 
     // The player hears both halves, though no crew has broken anything yet.
@@ -234,6 +235,35 @@ fn burrowers_hide_from_guns_and_leave_nests_weaker_against_crews() {
     let harm = before - nest(&sim, FIRST).health;
     assert!(seconds > 5);
     assert_eq!(harm, seconds * 9 / 2);
+}
+
+/// Guns, then crews, then guns again. Each answer takes the place of the one before.
+#[test]
+fn the_answer_follows_the_player_there_and_back() {
+    let mut rules = rules_with_both();
+    let hive_rules = rules.hive.as_mut().unwrap();
+    hive_rules.small_nest.health = 10_000;
+    hive_rules.watcher.stopped_within = 0;
+    let mut sim = with_metal(rules);
+    gun_at(&mut sim, beside(EAST));
+    let mut hatched = Vec::new();
+    for fall in 1..=6 {
+        // One crew does far more than one gun, until it is called away.
+        if fall == 3 {
+            give(&mut sim, break_nest(2, EAST));
+        } else if fall == 5 {
+            give(&mut sim, go_to(2, FIRST));
+        }
+        for event in news(to_next_calm(&mut sim)) {
+            if let HiveEvent::HiveHatched { tactic } = event {
+                hatched.push((fall, tactic));
+            }
+        }
+        let tactics = hive(&sim).tactics;
+        assert!(tactics.iter().filter(|view| view.answered).count() <= 1);
+    }
+    let (guns, crews) = (Tactic::Guns, Tactic::Breaking);
+    assert_eq!(hatched, [(2, guns), (4, crews), (6, guns)]);
 }
 
 /// The other way round: the hive learns crews in one fall, and the thick shells that it answers

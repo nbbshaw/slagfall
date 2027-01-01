@@ -30,7 +30,7 @@ use crate::{
 };
 
 /// Raise this when what a save holds of this feature changes shape.
-pub(crate) const VERSION: u32 = 5;
+pub(crate) const VERSION: u32 = 6;
 
 /// The health of a nest and the harm done to it are kept in hundredths, so that an answer
 /// weakens each second of work by exactly its percentage.
@@ -604,8 +604,9 @@ impl Sim {
             return;
         };
         let Some(tactic) = hold.mind.grow(fall) else {
-            if let Some(tactic) = hold.mind.kept() {
-                self.tell_of_hive(HiveEvent::HiveKeptAnswer { tactic });
+            if let Some(tactic) = hold.mind.left_be() {
+                let answered = hold.mind.answered() == Some(tactic);
+                self.tell_of_hive(HiveEvent::HiveGrowsNothing { tactic, answered });
             }
             return;
         };
@@ -838,7 +839,7 @@ impl Sim {
             last_share,
             answered: hold.mind.answered() == Some(tactic),
             growing: hold.mind.pods().is_some_and(|pods| pods.against == tactic),
-            kept: hold.mind.kept() == Some(tactic),
+            grows_nothing: hold.mind.left_be() == Some(tactic),
             harm_percent: hold.mind.percent_done(tactic, &rules.learning),
             percent_once_hatched: once_hatched
                 .as_ref()

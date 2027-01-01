@@ -155,6 +155,15 @@ func add_to_report(text: String, whole_run: bool) -> String:
 	return _join(reasons + [text] + used().map(func(feature: RegionFeature) -> String: return feature.report(whole_run)))
 
 
+## The key of the title for the report at the end of a run. The first feature that has one decides.
+func end_title(outcome: String) -> String:
+	for feature in used():
+		var title := feature.end_title(outcome)
+		if not title.is_empty():
+			return title
+	return "screen.report." + outcome
+
+
 ## The losses that the features add to those the report knows itself.
 func losses() -> int:
 	return used().reduce(func(sum: int, feature: RegionFeature) -> int: return sum + feature.losses(), 0)

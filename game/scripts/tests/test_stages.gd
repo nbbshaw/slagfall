@@ -159,10 +159,10 @@ func test_how_it_ends() -> void:
 	sim.state.stages.stage = "settle"
 	_show(sim)
 	_send_event(ending.merged({"outcome": "survived"}))
-	_check("The region is yours" in _text("ReportText"), "a region that was taken")
+	_check(_text("ReportTitle") == "The region is yours", "a region that was taken")
 	_staged_run()
 	_send_event(ending.merged({"outcome": "pad_lost"}))
-	_check("The region is yours" not in _text("ReportText"), "a lost pad takes no region")
+	_check("The region is yours" not in _text("ReportTitle"), "a lost pad takes no region")
 
 
 func test_the_list_of_the_map() -> void:

@@ -42,7 +42,7 @@ stages.question.wave,,Last stand in fall {fall}? {count} machines come. Press ag
 stages.question.audit.wave,,"Last stand now? {count} machines come and the audit's stake is lost. Press again.",The same with an audit and with waves on.
 stages.called.order,,You called it: fall {fall} is the last stand.,A message.
 stages.called.waited,,Fall {fall} is the last stand. Keep the outpost standing.,A message when the player had no falls left to choose from.
-stages.report.taken,,The region is yours.,A line in the report at the end of a run.
+stages.report.taken,,The region is yours,The title of the report at the end of a run in which the player took the region.
 stages.report.not_taken.scout,,Too much of the region was still unseen.,Why the region was not taken. A line in the report at the end of a run.
 stages.report.not_taken.scout.hive,,Nobody found the First Nest of the hive.,The same where the hive holds the region.
 stages.report.not_taken.clear,,The machines' main site still stood.,Why the region was not taken. A line in the report at the end of a run.
