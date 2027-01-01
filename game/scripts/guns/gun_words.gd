@@ -52,8 +52,7 @@ static func times(kind: Dictionary) -> String:
 static func loading(gun: Dictionary, kind: Dictionary) -> String:
 	if not gun.has("powder") or gun.powder.loaded or not gun.powder.on or gun.health < gun.max_health or gun.setup_steps_left > 0:
 		return ""
-	var times := str(snappedf(float(kind.powder.damage_per_second) / kind.damage_per_second, 0.1)).trim_suffix(".0")
-	return " " + _tr("guns.loads").format({"count": kind.powder.goods_each, "goods": ChainWords.goods(kind.powder.goods), "times": times})
+	return " " + _tr("guns.loads").format({"count": kind.powder.goods_each, "goods": ChainWords.goods(kind.powder.goods), "times": times(kind)})
 
 
 ## On the switch for powder, in two lines.
