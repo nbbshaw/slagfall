@@ -1,7 +1,7 @@
 {
   "health": 100,
   "speed_per_second": 384,
-  "damage_per_size": 50,
+  "damage_per_size": 75,
   "heal_per_second": 2,
   "treatment_cost": 30,
   "gather_per_second": 1,

@@ -83,6 +83,7 @@ fn rules() -> Rules {
         fall_seconds: 30,
         salvage_seconds: 60,
     };
+    rules.crews.damage_per_size = 50;
     rules.falls.first_slag = 8;
     rules.falls.extra_slag = 2;
     // The tests about blasts beside a shield switch this on.

@@ -12,6 +12,7 @@ waves.wait.end,,Run ends after the wave: {time},The same at the end of the last 
 waves.weakened,,Something out there has stopped working. Fewer machines will come.,"A message and a line in the report. Slag wrecked the factory that sends the machines, before the player found it. Never say what or where it was."
 waves.started,,{count} machines are on their way to the outpost.,A message as a wave sets off.
 waves.at_pad,,The machines are at the outpost and take it apart.,"A message as the first of a wave gets there. They hit the outpost once a second."
+waves.send_a_crew,,Send a crew to them.,"After the message above, while no crew fights. One that stands still in the middle of the outpost is too far away."
 waves.crew_down,,Machines knocked out {crew}.,A message.
 waves.beaten,,The wave is beaten. All {count} machines are wrecked.,A message and a line in the report.
 waves.beaten.by_slag,,"The wave is beaten. All {count} machines are wrecked, {slag} of them by slag.",The same when slag wrecked at least one.
@@ -19,7 +20,7 @@ waves.map.comes,waves.map.comes.many,{count} machine,"On the map, where a wave c
 ,,{count} machines,The same for more than one.
 waves.enemy,,Machine on its way to the outpost: {health} of {max_health} health.,An enemy in the list of the map.
 waves.enemy.at_pad,,Machine at the outpost: {health} of {max_health} health.,An enemy that hits the outpost.
-waves.how_to_fight,,A crew that stands still near it fights it.,After what a machine is and how it is. Said when the player touches one with no crew chosen.
+waves.how_to_fight,,A crew that stands still near it fights it. Crews in the shelter don't.,After what a machine is and how it is. Said when the player touches one with no crew chosen.
 waves.sets_off,,This is where the next wave comes from:,"In the list of the map. The next line says where, as in accessibility.where.west."
 waves.passes_here,,A wave comes past here.,"About open ground, in the list of the map."
 waves.report.pad,,Machines took {damage} health from the outpost.,A line in the report after a fall.

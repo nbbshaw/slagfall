@@ -123,5 +123,10 @@ func add_to_report(text: String, whole_run: bool) -> String:
 	return _join([text] + used().map(func(feature: RegionFeature) -> String: return feature.report(whole_run)))
 
 
+## The losses that the features add to those the report knows itself.
+func losses() -> int:
+	return used().reduce(func(sum: int, feature: RegionFeature) -> int: return sum + feature.losses(), 0)
+
+
 func _join(parts: Array) -> String:
 	return "\n".join(parts.filter(func(part: String) -> bool: return not part.is_empty()))

@@ -380,8 +380,10 @@ func _on_phase_started(event: Dictionary) -> void:
 			else:
 				_hud.notice.show_notice(tr("screen.warning"))
 		"salvage":
-			_hud.report.show_report(_report.title(), _features.add_to_report(_report.text(), false), false)
-			_hud.targets.show_message(_report.title())
+			var others := _features.losses()
+			var title := _report.title(others)
+			_hud.report.show_report(title, _features.add_to_report(_report.text(others), false), false)
+			_hud.targets.show_message(title)
 			_report.end_fall()
 			if AccessOptions.pause_at_report:
 				_sim.set_paused(true)
