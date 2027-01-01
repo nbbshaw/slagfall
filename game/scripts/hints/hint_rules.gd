@@ -14,6 +14,10 @@ const PATIENCE: Dictionary[String, float] = {
 	# Soon, because the hint ends while a move can still finish.
 	Lessons.MOVE_SHIELD: 3.0,
 	Lessons.BEACON: 5.0,
+	Lessons.BUILD_GUN: 5.0,
+	# Soon, because the machines are on their way already.
+	Lessons.MEET_MACHINES: 2.0,
+	Lessons.MARCH: 2.0,
 }
 ## The step of heat of slag that has just landed, which is drawn white.
 const WHITE_HOT := 3
@@ -43,21 +47,42 @@ static func lesson(snapshot: Dictionary, chosen_crew: int, in_sight: Callable, s
 	if snapshot.is_empty() or snapshot.outcome != null:
 		return {}
 	# These need no crew, so they also help when every crew is down.
+	if snapshot.phase == "warning":
+		var march := _march(snapshot)
+		if not march.is_empty():
+			return march
 	if snapshot.phase == "warning" and snapshot.fall == BEACON_FALL:
 		return _beacon(snapshot)
 	if snapshot.phase == "warning" and snapshot.fall == MOVE_SHIELD_FALL:
 		return _move_shield(snapshot, chosen_crew, steps_per_second)
 	if not snapshot.crews.any(_is_up):
 		return {}
+	var fitting: Array[Dictionary] = []
 	match snapshot.phase:
 		"calm":
-			var gather := _gather(snapshot, chosen_crew, in_sight)
-			return gather if not gather.is_empty() else _repair(snapshot, chosen_crew)
+			fitting = [_meet_machines(snapshot), _gather(snapshot, chosen_crew, in_sight), _build_gun(snapshot),
+					_repair(snapshot, chosen_crew)]
 		"warning":
-			return _shelter(snapshot, chosen_crew)
+			fitting = [_shelter(snapshot, chosen_crew)]
 		"salvage":
-			return _hot_slag(snapshot, in_sight)
+			fitting = [_meet_machines(snapshot), _hot_slag(snapshot, in_sight), _build_gun(snapshot)]
+	for hint in fitting:
+		if not hint.is_empty():
+			return hint
 	return {}
+
+
+static func is_gun_kind(snapshot: Dictionary, called: String) -> bool:
+	return snapshot.get("buildings", {}).get("kinds", []).any(func(kind: Dictionary) -> bool:
+		return kind.kind == called and kind.has("reach"))
+
+
+## The first kind of gun that can be paid for, or nothing.
+static func affordable_gun(snapshot: Dictionary) -> String:
+	for kind: Dictionary in snapshot.get("buildings", {}).get("kinds", []):
+		if kind.has("reach") and kind.price.metal <= snapshot.metal and kind.price.rare_metal <= snapshot.rare_metal:
+			return kind.kind
+	return ""
 
 
 ## Whether a new shield can be paid for, at a time when there is peace to think about it.
@@ -133,6 +158,65 @@ static func _beacon(snapshot: Dictionary) -> Dictionary:
 			or snapshot.metal < snapshot.beacon.metal_cost):
 		return {}
 	return _hint(Lessons.BEACON, "hints.beacon", {}, {})
+
+
+## Once a wave is known for the next calm, for a player without a gun. Also without the metal for
+## one, because there is still time to gather it.
+static func _build_gun(snapshot: Dictionary) -> Dictionary:
+	var coming: Variant = snapshot.get("waves", {}).get("coming")
+	if Lessons.knows(Lessons.BUILD_GUN) or coming == null or coming.timing != "in_calm" or coming.fall != snapshot.fall + 1:
+		return {}
+	var buildings: Dictionary = snapshot.get("buildings", {"kinds": [], "placed": []})
+	if (not buildings.kinds.any(func(kind: Dictionary) -> bool: return kind.has("reach"))
+			or buildings.placed.any(GunWords.is_gun)):
+		return {}
+	return _hint(Lessons.BUILD_GUN, "hints.build_gun", {}, {})
+
+
+## While machines walk and nothing will stop them. Only without slag in the air, because nobody
+## is called out of the shelter. Once one is at the outpost, the message about waves says what to do.
+static func _meet_machines(snapshot: Dictionary) -> Dictionary:
+	var here: Variant = snapshot.get("waves", {}).get("here")
+	if Lessons.knows(Lessons.MEET_MACHINES) or here == null or here.left == 0 or _is_path_defended(snapshot, here.route):
+		return {}
+	if snapshot.waves.enemies.any(func(enemy: Dictionary) -> bool: return enemy.at_pad):
+		return {}
+	return _hint(Lessons.MEET_MACHINES, "hints.meet_machines", {}, {})
+
+
+## Before the slag of the first fall that a wave marches through.
+static func _march(snapshot: Dictionary) -> Dictionary:
+	var here: Variant = snapshot.get("waves", {}).get("here")
+	if Lessons.knows(Lessons.MARCH) or here == null or here.timing != "through_the_fall":
+		return {}
+	return _hint(Lessons.MARCH, "hints.march", {}, {})
+
+
+## Whether a gun that shoots, or a crew that fights, reaches the way a wave walks. What is about
+## to do so counts as well: a crew on its way there, or at work on a gun.
+static func _is_path_defended(snapshot: Dictionary, route: Array) -> bool:
+	for crew: Dictionary in snapshot.crews:
+		if not _is_up(crew):
+			continue
+		if crew.task in ["set_up_building", "move_building"]:
+			return true
+		if (crew.task in ["idle", "move"]
+				and _reaches(snapshot, route, Vector2(crew.target_x, crew.target_y), snapshot.waves.reach)):
+			return true
+	var buildings: Dictionary = snapshot.get("buildings", {"kinds": [], "placed": []})
+	for gun: Dictionary in buildings.placed:
+		if GunWords.is_gun(gun) and gun.health > 0 and gun.setup_steps_left == 0 and gun.carried_by == null:
+			for kind: Dictionary in buildings.kinds:
+				if kind.kind == gun.kind and _reaches(snapshot, route, Vector2(gun.x, gun.y), kind.reach):
+					return true
+	return false
+
+
+## Whether something at `from` reaches the route before the edge of the outpost, where it ends.
+static func _reaches(snapshot: Dictionary, route: Array, from: Vector2, reach: int) -> bool:
+	var end := maxf(WaveRoute.length_of(route) - snapshot.pad.radius, 0.0)
+	var way := minf(WaveRoute.way_to(route, from), end)
+	return WaveRoute.at(route, way).distance_to(from) <= reach
 
 
 static func setup_seconds() -> float:
