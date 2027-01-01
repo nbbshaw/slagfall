@@ -32,6 +32,10 @@ pub struct LearningRules {
     /// burrowers that hide from guns hollow out the nests.
     pub hollow_partly_percent: u32,
     pub hollow_fully_percent: u32,
+    /// What guns do while the hive answers breaking, in the same way. The thick shells that stop
+    /// crews are brittle.
+    pub brittle_partly_percent: u32,
+    pub brittle_fully_percent: u32,
 }
 
 /// How well the hive stands up to one tactic.
@@ -95,7 +99,10 @@ impl LearningRules {
         in_range("fully_percent", self.fully_percent, 1, self.partly_percent)?;
         let (partly, fully) = (self.hollow_partly_percent, self.hollow_fully_percent);
         in_range("hollow_partly_percent", partly, 100, 1000)?;
-        in_range("hollow_fully_percent", fully, partly, 1000)
+        in_range("hollow_fully_percent", fully, partly, 1000)?;
+        let (partly, fully) = (self.brittle_partly_percent, self.brittle_fully_percent);
+        in_range("brittle_partly_percent", partly, 100, 1000)?;
+        in_range("brittle_fully_percent", fully, partly, 1000)
     }
 
     /// What is left of the harm that a tactic with this answer does.
@@ -104,6 +111,15 @@ impl LearningRules {
             Answer::None => 100,
             Answer::Partly => self.partly_percent,
             Answer::Fully => self.fully_percent,
+        }
+    }
+
+    /// What guns do while this is the answer to breaking.
+    fn percent_brittle(&self, answer: Answer) -> u32 {
+        match answer {
+            Answer::None => 100,
+            Answer::Partly => self.brittle_partly_percent,
+            Answer::Fully => self.brittle_fully_percent,
         }
     }
 
@@ -224,13 +240,15 @@ impl Hive {
     }
 
     /// How much of its usual harm a tactic does, rounded down. Shells and burrowers both count
-    /// for breaking.
+    /// for breaking and for guns: each weakens one of them and strengthens the other.
     pub(crate) fn percent_done(&self, tactic: Tactic, rules: &LearningRules) -> u32 {
         let left = rules.percent_left(self.lesson(tactic).answer);
-        if tactic != Tactic::Breaking {
-            return left;
-        }
-        left * rules.percent_hollow(self.lesson(Tactic::Guns).answer) / 100
+        let gained = match tactic {
+            Tactic::Breaking => rules.percent_hollow(self.lesson(Tactic::Guns).answer),
+            Tactic::Guns => rules.percent_brittle(self.lesson(Tactic::Breaking).answer),
+            _ => 100,
+        };
+        left * gained / 100
     }
 
     /// What this harm comes to, which should be the sum of a whole visit or volley. No tactic is
@@ -257,6 +275,8 @@ mod tests {
         fully_percent: 50,
         hollow_partly_percent: 133,
         hollow_fully_percent: 150,
+        brittle_partly_percent: 140,
+        brittle_fully_percent: 160,
     };
 
     fn harm(parts: &[(Tactic, u32)]) -> Harm {
@@ -428,21 +448,25 @@ mod tests {
     }
 
     #[test]
-    fn the_answer_to_guns_helps_breaking_and_shells_still_count() {
+    fn each_answer_helps_the_other_tactic_and_both_count_together() {
         use Answer::{Fully, None, Partly};
         let percent = |breaking, guns| {
             let mut hive = Hive::default();
             hive.lessons[Breaking as usize].answer = breaking;
             hive.lessons[Guns as usize].answer = guns;
-            assert_eq!(hive.percent_done(Guns, &RULES), RULES.percent_left(guns));
             assert_eq!(hive.percent_done(Drones, &RULES), 100);
-            hive.percent_done(Breaking, &RULES)
+            (
+                hive.percent_done(Breaking, &RULES),
+                hive.percent_done(Guns, &RULES),
+            )
         };
-        assert_eq!(percent(None, None), 100);
-        assert_eq!(percent(None, Partly), 133);
-        assert_eq!(percent(None, Fully), 150);
-        assert_eq!(percent(Partly, Partly), 89);
-        assert_eq!(percent(Fully, Fully), 75);
+        assert_eq!(percent(None, None), (100, 100));
+        assert_eq!(percent(None, Partly), (133, 67));
+        assert_eq!(percent(None, Fully), (150, 50));
+        assert_eq!(percent(Partly, None), (67, 140));
+        assert_eq!(percent(Fully, None), (50, 160));
+        assert_eq!(percent(Partly, Partly), (89, 93));
+        assert_eq!(percent(Fully, Fully), (75, 80));
     }
 
     #[test]

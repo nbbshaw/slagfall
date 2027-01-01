@@ -23,6 +23,8 @@
     "partly_percent": 67,
     "fully_percent": 50,
     "hollow_partly_percent": 200,
-    "hollow_fully_percent": 250
+    "hollow_fully_percent": 250,
+    "brittle_partly_percent": 200,
+    "brittle_fully_percent": 250
   }
 }

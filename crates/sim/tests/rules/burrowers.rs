@@ -1,4 +1,5 @@
-//! Guns against the hive, and the burrowers that answer them.
+//! Guns against the hive, the burrowers that answer them, and the brittle shells that guns are
+//! good against.
 
 use super::guns::{gun, gun_at, rules_with_guns};
 use super::hive::{EAST, FIRST, Place, SEED, break_nest, go_to, hive_rules, knows, nest, news};
@@ -226,6 +227,33 @@ fn burrowers_hide_from_guns_and_leave_nests_weaker_against_crews() {
     let harm = before - nest(&sim, FIRST).health;
     assert!(seconds > 5);
     assert_eq!(harm, seconds * 9 / 2);
+}
+
+/// The other way round: the hive learns crews in one fall, and the thick shells that it answers
+/// with are brittle.
+#[test]
+fn thick_shells_stop_crews_and_leave_nests_weaker_against_guns() {
+    let mut rules = rules_with_both();
+    rules.hive.as_mut().unwrap().small_nest.health = 10_000;
+    let mut sim = with_metal(rules);
+    give(&mut sim, break_nest(2, EAST));
+    to_next_calm(&mut sim);
+    let percent = |sim: &Sim, tactic| {
+        let view = knows(sim, tactic).unwrap();
+        (view.memory, view.harm_percent, view.percent_once_hatched)
+    };
+    // The player hears of it before the pods hatch, though no gun has ever fired.
+    assert_eq!(percent(&sim, Tactic::Breaking), (100, 100, Some(50)));
+    assert_eq!(percent(&sim, Tactic::Guns), (0, 100, Some(150)));
+    to_next_calm(&mut sim);
+    assert_eq!(percent(&sim, Tactic::Breaking), (100, 50, None));
+    assert_eq!(percent(&sim, Tactic::Guns), (0, 150, None));
+
+    give(&mut sim, Order::ShelterCrew { crew: 2 });
+    gun_at(&mut sim, beside(EAST));
+    let before = nest(&sim, EAST).health;
+    run(&mut sim, 4 * STEPS_PER_SECOND);
+    assert_eq!(before - nest(&sim, EAST).health, 6);
 }
 
 #[test]

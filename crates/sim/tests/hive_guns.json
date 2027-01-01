@@ -2,7 +2,7 @@
   "seed": 1,
   "steps": 1450,
   "land": "flat",
-  "checksum": "1eb73d86a1531aae",
+  "checksum": "6f4151fcfca9378c",
   "rules": {
     "phases": {
       "calm_seconds": [
@@ -134,7 +134,9 @@
         "partly_percent": 67,
         "fully_percent": 50,
         "hollow_partly_percent": 133,
-        "hollow_fully_percent": 150
+        "hollow_fully_percent": 150,
+        "brittle_partly_percent": 133,
+        "brittle_fully_percent": 150
       }
     },
     "guns": {
