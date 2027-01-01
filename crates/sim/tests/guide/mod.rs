@@ -46,6 +46,8 @@ pub struct Guide {
     pub load: String,
     /// The part of the snapshot that is there only while hiring is on.
     pub hiring: String,
+    /// The same for levels, once one was bought.
+    pub levels: String,
 }
 
 pub fn to_text(message: &impl Serialize) -> String {
@@ -122,6 +124,12 @@ pub fn guide() -> Guide {
                     && guide.hiring.is_empty()
                 {
                     guide.hiring = to_text(&hiring);
+                }
+                if let Some(levels) = sim.snapshot().levels
+                    && levels.level > 1
+                    && guide.levels.is_empty()
+                {
+                    guide.levels = to_text(&levels);
                 }
                 let mut memorials = sim.snapshot().memorials.into_iter().flatten();
                 if guide.memorial.is_empty()

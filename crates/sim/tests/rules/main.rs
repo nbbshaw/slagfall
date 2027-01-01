@@ -21,6 +21,7 @@ mod guns;
 mod hiring;
 mod hive;
 mod lengths;
+mod levels;
 mod loss;
 mod machines;
 mod pad;

@@ -53,6 +53,7 @@ fn main() {
                 &guide.hiring
             }
             None if line.starts_with("{\"metal_cost\":") => &guide.beacon,
+            None if line.starts_with("{\"level\":") => &guide.levels,
             None if line.starts_with("{\"deposits\":") => &guide.chains,
             None if line.starts_with("{\"max_health\":") => &guide.walls,
             None if line.starts_with("{\"open\":") => &guide.questions,

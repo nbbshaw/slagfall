@@ -1325,6 +1325,8 @@ fn impossible_hiring_is_refused() {
     for crew in [0, 3, 5, 6] {
         assert!(edit(&|hiring| hiring["crews"][0]["crew"] = crew.into()));
     }
+    // The last can only break the limit, not the order.
+    assert!(edit(&|hiring| hiring["crews"][1]["crew"] = 6.into()));
     // It has not seen that many calms.
     let fall = good["clock"]["state"]["fall"].clone();
     assert!(edit(
@@ -1346,6 +1348,30 @@ fn impossible_hiring_is_refused() {
     assert!(done(step, 1, step + 1_000));
     // Time in which no second ended.
     assert!(done(step - 5, 0, step + 1));
+}
+
+#[test]
+fn impossible_levels_are_refused() {
+    let good = save_when(|sim| sim.snapshot().levels.is_some() && sim.snapshot().crews.len() == 6);
+    let edit = |change: &dyn Fn(&mut Value)| {
+        is_refused(&good, |save| change(&mut save["levels"]["state"]))
+    };
+    assert!(!edit(
+        &|levels| levels["crews"][0]["specialist"] = "gatherer".into()
+    ));
+    assert!(edit(&|levels| levels["crews"] = Value::Array(Vec::new())));
+    // One of the start, a hired one, one that came with the other level, and one that is not there.
+    for crew in [3, 5, 6, 7] {
+        assert!(edit(&|levels| levels["crews"][0]["crew"] = crew.into()));
+    }
+    assert!(edit(&|levels| levels["crews"][1]["crew"] = 7.into()));
+    // More levels than there are.
+    assert!(is_refused(&good, |save| {
+        save["levels"]["rules"]["prices"]
+            .as_array_mut()
+            .unwrap()
+            .pop();
+    }));
 }
 
 fn body(sim: &Sim) -> Value {

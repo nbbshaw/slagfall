@@ -14,6 +14,7 @@ use crate::fetching::{FetchingEvent, FetchingOrder};
 use crate::guns::{GunEvent, GunOrder};
 use crate::hiring::{Food, HiringEvent, HiringOrder, HiringView};
 use crate::lengths::RunLength;
+use crate::levels::{LevelEvent, LevelOrder, LevelsView, Specialist};
 use crate::loss::{LossEvent, LossOrder, MemorialView};
 use crate::machines::{MachineEvent, MachineOrder, SiteView};
 use crate::opponents::{HiveEvent, HiveOrder, HiveView};
@@ -110,6 +111,8 @@ pub enum Order {
     Loss(LossOrder),
     #[serde(untagged)]
     Hiring(HiringOrder),
+    #[serde(untagged)]
+    Levels(LevelOrder),
 }
 
 /// One thing that happened, for the game to show or play a sound for.
@@ -338,6 +341,8 @@ pub enum EventKind {
     Carry(CarryEvent),
     #[serde(untagged)]
     Hiring(HiringEvent),
+    #[serde(untagged)]
+    Levels(LevelEvent),
 }
 
 /// Why a shield did not save something.
@@ -431,6 +436,8 @@ pub enum RefusedReason {
     CrewDown,
     CrewNotDown,
     NotCalm,
+    /// There is no level after this one.
+    TopLevel,
     NothingToRepair,
     NotEnoughMetal,
     NotEnoughRareMetal,
@@ -637,6 +644,9 @@ pub struct Snapshot {
     /// `None` while hiring is off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hiring: Option<HiringView>,
+    /// `None` while levels are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub levels: Option<LevelsView>,
 }
 
 /// Harm done by slag of size 1. Size 2 does twice as much, and so on.
@@ -704,6 +714,9 @@ pub struct CrewView {
     /// The next calm has nothing for it, as things are now. Only for a crew that was hired.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub food_runs_out: Option<bool>,
+    /// Only for a crew that came with a level.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub specialist: Option<Specialist>,
 }
 
 /// Where a crew turns, or stops.

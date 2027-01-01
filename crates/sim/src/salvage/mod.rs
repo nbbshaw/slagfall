@@ -131,6 +131,10 @@ impl Sim {
         let (heat, _) = self.heat(&self.salvage.piles[place]);
         let blown_open = self.charge_times(index, pile, self.salvage.piles[place].rare_metal);
         let gathers = self.crew_gathers(self.crews[index].id, heat > 0, second);
+        if gathers == 0 {
+            // A slow crew needs more than this second for a whole piece.
+            return;
+        }
         let rate = (gathers * faster * blown_open).min(self.room(index));
         let found = &mut self.salvage.piles[place];
         let rare_metal = rate.min(found.rare_metal);

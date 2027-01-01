@@ -15,6 +15,7 @@ use crate::falls::Zone;
 use crate::fetching::Fetching;
 use crate::guns::Guns;
 use crate::hiring::Hiring;
+use crate::levels::Levels;
 use crate::loss::Loss;
 use crate::machines::Machines;
 use crate::opponents::Hold;
@@ -112,6 +113,8 @@ pub struct Sim {
     pub(crate) loads: Option<Vec<Load>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) hiring: Option<Hiring>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) levels: Option<Levels>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) guns: Option<Guns>,
     /// What has happened since the last call. Always empty between calls.
@@ -139,6 +142,7 @@ impl Sim {
             shelter_alone: None,
             loss: Loss::new(&rules),
             hiring: Hiring::new(&rules),
+            levels: Levels::new(&rules),
             zones: Vec::new(),
             salvage: Salvage::new(seed, &rules, &region, home),
             scouting: None,
@@ -267,6 +271,7 @@ impl Sim {
             Order::Charges(ref order) => self.order_charge(order),
             Order::Loss(ref order) => self.order_loss(order),
             Order::Hiring(ref order) => self.order_hiring(order),
+            Order::Levels(ref order) => self.order_level(order),
         }
     }
 
@@ -398,6 +403,7 @@ impl Sim {
             memorials: self.memorial_views(),
             waves: self.waves_view(),
             hiring: self.hiring_view(),
+            levels: self.levels_view(),
         }
     }
 
