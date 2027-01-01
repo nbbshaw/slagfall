@@ -19,6 +19,7 @@ const SILENT: Array[String] = [
 	"fall_leans",  # The calm it comes with is heard.
 	"blast_trapped",  # The slag lands in the same moment, and is heard.
 	"shelter_alone_set",  # The switch in the settings shows it.
+	"gun_powder_set",  # The switch on the gun's panel shows it.
 	"person_hurt",  # It comes with "crew_hurt", which is heard, or with "fog_hurt_crew".
 	"fog_hurt_crew",  # Comes every second. The fog is a loop in place_sound.gd.
 	"site_worked",  # Comes every second. The crew's work is a loop in place_sound.gd.
@@ -211,6 +212,10 @@ static func sound_for(event: Dictionary) -> String:
 			return "building_damaged"
 		"nest_broken":
 			return "building_broken" if event.crew == null else "building_removed"
+		"gun_loaded":
+			return "charge_taken"  # Until loaded guns have sounds of their own.
+		"gun_not_loaded":
+			return "power_short"
 		"nest_ate", "nest_healed", "hive_forgot":
 			return "slag_cold"
 		"hive_watcher_stopped", "hive_pods_broken":

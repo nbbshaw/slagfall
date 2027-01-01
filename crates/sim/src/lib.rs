@@ -70,7 +70,10 @@ pub use clock::{CalmPercent, PhaseRules};
 pub use crews::{CrewRules, CrewStart};
 pub use falls::{FallKind, FallNews, FallRules, ShapeEvent, ShapeRules};
 pub use fetching::{FetchingEvent, FetchingOrder, FetchingRules};
-pub use guns::{GunEvent, GunKind, GunKindView, GunOrder, GunRules, GunView};
+pub use guns::{
+    GunEvent, GunKind, GunKindView, GunOrder, GunRules, GunView, PowderKindView, PowderRules,
+    PowderView,
+};
 pub use hiring::{Food, HiringEvent, HiringOrder, HiringRules, HiringView};
 pub use lengths::{LengthKind, LengthRules, MapRules, RunLength};
 pub use loss::{GriefReason, LossEvent, LossOrder, LossRules, MemorialView, NameView, PlaceView};

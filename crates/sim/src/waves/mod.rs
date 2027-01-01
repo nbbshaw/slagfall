@@ -438,6 +438,7 @@ impl Sim {
         if let Some(wave) = waves.here.take() {
             let left = wave.to_come + waves.enemies.len() as u32;
             waves.enemies.clear();
+            self.unload_guns();
             let fall = wave.fall;
             self.tell_of_wave(WaveEvent::WaveLeft { fall, left });
         }
@@ -487,6 +488,22 @@ impl Sim {
         self.waves
             .as_ref()
             .is_some_and(|waves| waves.here.is_some())
+    }
+
+    /// Whether the first enemy of the wave that is here has set off, or does so in this step.
+    pub(crate) fn wave_is_on_its_way(&self) -> bool {
+        let here = self.waves.as_ref().and_then(|waves| waves.here.as_ref());
+        here.is_some_and(|wave| {
+            let sets_off = wave.next_on_step == self.clock.step && !self.are_stopped();
+            wave.to_come < wave.count || sets_off
+        })
+    }
+
+    /// How far this place is from the way of the wave that is here, squared.
+    pub(crate) fn distance_to_wave_route(&self, at: Point) -> i64 {
+        let lines = self.wave_route().windows(2);
+        let distances = lines.map(|line| at.squared_distance_to_line(line[0], line[1]));
+        distances.min().unwrap_or(i64::MAX)
     }
 
     /// The side of the wall that this enemy stands before, if one holds it up.
@@ -830,6 +847,7 @@ impl Sim {
         let Some(wave) = waves.here.take_if(last) else {
             return;
         };
+        self.unload_guns();
         self.tell_of_wave(WaveEvent::WaveBeaten {
             fall: wave.fall,
             count: wave.count,

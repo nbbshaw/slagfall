@@ -288,6 +288,8 @@ impl Sim {
         self.shields_ready();
         self.buildings_ready();
         self.move_goods();
+        // Guns come before charges as a wave sets off.
+        self.load_guns();
         self.pick_up_charges();
         // Before anything lands, because losing the pad ends the step there.
         self.cool_slag();
