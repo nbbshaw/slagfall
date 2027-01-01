@@ -215,7 +215,7 @@ static func sound_for(event: Dictionary) -> String:
 		"gun_loaded":
 			return "charge_taken"  # Until loaded guns have sounds of their own.
 		"gun_not_loaded":
-			return "power_short"
+			return "order_refused"
 		"nest_ate", "nest_healed", "hive_forgot":
 			return "slag_cold"
 		"hive_watcher_stopped", "hive_pods_broken":
