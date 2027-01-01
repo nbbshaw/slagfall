@@ -1784,7 +1784,7 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
         shipped_rules()
     } else {
         let mut rules = easier(fall_loop);
-        if !!(seed / 4).is_multiple_of(2) {
+        if !(seed / 4).is_multiple_of(2) {
             rules = with_power(with_chains(rules));
         }
         if (seed / 4).is_multiple_of(3) {
@@ -1812,7 +1812,7 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
     }
     // Half of the runs with belts see all the land, or too few belts would be laid.
     let sees_all = rules.chains.is_some() && !(seed / 8).is_multiple_of(2);
-    let rules = if !(seed / 4).is_multiple_of(2) || sees_all {
+    let rules = if (seed / 4).is_multiple_of(2) || sees_all {
         rules
     } else {
         with_scouting(rules)
