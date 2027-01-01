@@ -423,6 +423,19 @@ func test_supply_line() -> void:
 	_check(HintRules._drill(_fake.snapshot(), seen).is_empty(), "nor right before they come")
 	_fake.state.waves.coming = _wave(5, "through_the_fall")
 	_check(not HintRules._drill(_fake.snapshot(), seen).is_empty(), "but before a fall that they march through")
+	var gun := {"id": 9, "kind": "ground_gun", "x": 4000, "y": 9000, "width": 2, "depth": 2, "health": 40, "max_health": 40,
+			"ready_at_step": 0, "setup_steps_left": 0, "carried_by": null, "target": null}
+	# The fall, the next wave, what is different about the gun, and whether a drill is suggested.
+	for case: Array in [[1, null, null, false], [1, null, {}, true], [1, null, {"setup_steps_left": 9}, false],
+			[1, null, {"health": 0}, false], [1, null, {"carried_by": 1}, false], [2, _wave(3, "in_calm"), {}, false],
+			[3, _wave(3, "through_the_fall"), null, false], [3, null, null, true],
+			[3, _wave(5, "through_the_fall"), null, true]]:
+		_fake.state.fall = case[0]
+		_fake.state.waves.coming = case[1]
+		_fake.state.buildings.placed = [] if case[2] == null else [gun.merged(case[2], true)]
+		_check(HintRules._drill(_fake.snapshot(), seen).is_empty() != case[3], "after a gun or the first wave: %s" % [case])
+	_fake.state.buildings.placed = []
+	_fake.state.fall = 4
 	_say_event("building_placed", {"building": 1, "kind": "powder_workshop", "x": 1, "y": 1, "ready_at_step": 0})
 	_check(not Lessons.knows("drill"), "a workshop is no drill")
 	_say_event("building_placed", {"building": 2, "kind": "sulphur_drill", "x": 1, "y": 1, "ready_at_step": 0})
