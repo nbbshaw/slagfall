@@ -13,7 +13,10 @@ const LEAST_SIZE := 48.0
 const GAP := 4.0
 ## How far apart the places are that it tries, from the side of the screen inwards.
 const STEP := 8.0
-## The same where that line is covered all the way, so that it has to look everywhere.
+## How far inwards it goes before it looks beside that line too. Further in, an arrow would seem
+## to belong to something in the middle of the map.
+const FAR_IN := 64.0
+## How far apart the places are then.
 const WIDE_STEP := 16.0
 ## Zones share an arrow if their directions are closer than this, as a cosine.
 const SAME_WAY := 0.85
@@ -90,14 +93,15 @@ func _way_to(place: Vector3, camera: Camera3D) -> Vector2:
 	return way.normalized() if not way.is_zero_approx() else Vector2.DOWN
 
 
-## Where a line that way leaves the `room`, or the first place further in that is free. If all of
-## that line is taken, the closest free place to its end. Without any, an empty one.
+## Where a line that way leaves the `room`, or the first place a little further in that is
+## free. Otherwise it is the closest free place to where the line ends, or an empty one.
 func _free_place(way: Vector2, covered: Array[Rect2], arrows: Array[Rect2], room: Rect2) -> Rect2:
 	var side := Vector2.ONE * LEAST_SIZE * maxf(1.0, TextSize.factor * 0.75)
 	var half := (room.size - side) / 2.0
 	var far := minf(half.x / maxf(absf(way.x), 0.001), half.y / maxf(absf(way.y), 0.001))
 	var end := room.get_center() + way * far - side / 2.0
-	while far >= 0.0:
+	var least := maxf(far - FAR_IN, 0.0)
+	while far >= least:
 		var rect := Rect2(room.get_center() + way * far - side / 2.0, side)
 		if _is_free(rect, arrows) and _is_free(rect, covered):
 			return rect
