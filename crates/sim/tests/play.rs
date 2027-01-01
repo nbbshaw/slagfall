@@ -310,7 +310,7 @@ fn a_balance_report_refuses_what_it_cannot_use() {
         ("phases.calm_seconds=\"soon\"", "sequence"),
         ("pad.health=0", "pad health"),
         ("pad.health.most=5", "health"),
-        ("guns.powder.on=true", "chains"),
+        ("chains.on=false", "chains"),
         ("faster", "faster"),
     ] {
         let error = setup(&[word]).err().expect(word);
