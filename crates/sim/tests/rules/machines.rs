@@ -315,6 +315,7 @@ pub(super) fn short_sight() -> ScoutingRules {
         },
         building_sight: 2,
         goal_percent: 60,
+        stops_for_slag: true,
     }
 }
 

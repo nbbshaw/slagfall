@@ -245,6 +245,7 @@ impl Sim {
             return;
         };
         self.zones.retain(|other| !zones.contains(&other.id));
+        self.walk_on_past(&zones);
         self.zones.push(Zone {
             id: zone,
             centre: at,

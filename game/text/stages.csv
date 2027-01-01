@@ -32,3 +32,4 @@ stages.report.not_taken.clear,,The machines' main site still stood.,Why the regi
 stages.report.not_taken.secure,,The region was ready too late for a last stand.,Why the region was not taken. A line in the report at the end of a run.
 screen.report.not_secured,,The region was not taken,The title of the report when the outpost stands but the region was never secured.
 screen.refused.not_secured_yet,,The region is not ready for its last stand yet.,Why an order was refused.
+screen.refused.waves_to_come,,Beat more waves before you call your last stand.,Why an order was refused.

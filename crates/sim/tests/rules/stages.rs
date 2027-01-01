@@ -15,6 +15,8 @@ fn staged(last_fall: u32) -> Sim {
     rules.stages = Some(StageRules {
         falls_to_call: 3,
         last_fall,
+        waves_to_call: 0,
+        player_calls: true,
     });
     rules.pad.damage_per_size = 0;
     sim_with(3, rules)
@@ -56,6 +58,8 @@ fn seeing_enough_ground_ends_the_scouting() {
     rules.stages = Some(StageRules {
         falls_to_call: 3,
         last_fall: 12,
+        waves_to_call: 0,
+        player_calls: true,
     });
     let mut sim = sim_with(1, rules);
     let mut reached = None;
@@ -149,6 +153,8 @@ fn losing_the_pad_in_the_proving_fall_does_not_settle_the_region() {
     rules.stages = Some(StageRules {
         falls_to_call: 1,
         last_fall: 1,
+        waves_to_call: 0,
+        player_calls: true,
     });
     rules.shields.start.clear();
     rules.pad.health = 1;
@@ -169,12 +175,15 @@ fn slow_scouting(last_fall: u32) -> Sim {
             "canyon": 5, "megastructure": 5, "caves": 5
         },
         "building_sight": 1,
-        "goal_percent": 8
+        "goal_percent": 8,
+        "stops_for_slag": true
     }))
     .unwrap();
     rules.stages = Some(StageRules {
         falls_to_call: 3,
         last_fall,
+        waves_to_call: 0,
+        player_calls: true,
     });
     rules.pad.damage_per_size = 0;
     rules.crews.damage_per_size = 0;
@@ -227,6 +236,8 @@ fn a_slag_sea_has_nothing_to_clear() {
     rules.stages = Some(StageRules {
         falls_to_call: 3,
         last_fall: 12,
+        waves_to_call: 0,
+        player_calls: true,
     });
     // Nor does the hive live there.
     for hive in [None, Some(super::hive::hive_rules())] {
@@ -279,6 +290,8 @@ fn held_by_a_factory() -> Rules {
     rules.stages = Some(StageRules {
         falls_to_call: 3,
         last_fall: 12,
+        waves_to_call: 0,
+        player_calls: true,
     });
     rules
 }
@@ -292,6 +305,7 @@ fn finding_the_factory_ends_the_scouting() {
     let mut rules = held_by_a_factory();
     rules.scouting = Some(ScoutingRules {
         goal_percent: 1,
+        stops_for_slag: true,
         ..short_sight()
     });
     let mut sim = sim_with(SEED, rules);
@@ -317,6 +331,8 @@ fn finding_the_wreck_of_the_factory_clears_the_region_at_once() {
     rules.scouting = Some(short_sight());
     let machines = rules.machines.as_mut().unwrap();
     (machines.hit_radius, machines.factory.damage_per_size) = (16_384, 100);
+    rules.waves = super::waves::rules_with_waves().waves;
+    rules.stages.as_mut().unwrap().waves_to_call = 2;
     let mut sim = sim_with(SEED, rules);
     let events = kinds(run(&mut sim, CYCLE));
     assert_eq!(started(&events), [], "nobody has found it");
@@ -324,6 +340,8 @@ fn finding_the_wreck_of_the_factory_clears_the_region_at_once() {
     give(&mut sim, move_crew(1, x, y));
     let events = kinds(run(&mut sim, 500));
     assert_eq!(started(&events), [Stage::Clear, Stage::Secure]);
+    // No wave is over yet, but the factory was enough of a fight.
+    assert_eq!(sim.snapshot().stages.unwrap().waves_before_call, 0);
 }
 
 #[test]
@@ -367,6 +385,8 @@ fn weather_comes_only_in_falls_the_region_still_has() {
     rules.stages = Some(StageRules {
         falls_to_call: 3,
         last_fall: 12,
+        waves_to_call: 0,
+        player_calls: true,
     });
     rules.weather = rules_with_fog().weather;
     let weather = rules.weather.as_mut().unwrap();
@@ -376,4 +396,20 @@ fn weather_comes_only_in_falls_the_region_still_has() {
     assert_eq!(sim.snapshot().weather.unwrap().fall, 2);
     give(&mut sim, CALL);
     assert_eq!(sim.snapshot().weather, None, "the region ends before it");
+}
+
+#[test]
+fn a_player_who_may_not_call_gets_the_proving_fall_by_itself() {
+    let mut rules = staged(5).rules().clone();
+    let stages = rules.stages.as_mut().unwrap();
+    (stages.player_calls, stages.falls_to_call) = (false, 5);
+    let mut sim = sim_with(1, rules);
+    let events = kinds(run(&mut sim, CYCLE + 1));
+    assert_eq!(started(&events), [Stage::Secure]);
+    let now = sim.snapshot().stages.unwrap();
+    assert!(!now.can_call_proving_fall && !now.player_calls);
+    assert_eq!(now.prove_by, Some(5));
+    assert_eq!(give(&mut sim, CALL), refused(RefusedReason::SwitchedOff));
+    let events = kinds(run(&mut sim, 3 * CYCLE));
+    assert!(events.contains(&called(5, ProvingReason::Waited)));
 }

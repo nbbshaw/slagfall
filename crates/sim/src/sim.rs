@@ -282,6 +282,7 @@ impl Sim {
         }
         self.clock.step += 1;
         // The order of these is part of the rules: changing it changes results.
+        let before: Vec<Point> = self.crews.iter().map(|crew| crew.at).collect();
         self.move_crews();
         self.carry_crews();
         self.shields_ready();
@@ -291,7 +292,7 @@ impl Sim {
         // Before anything lands, because losing the pad ends the step there.
         self.cool_slag();
         // After cooling, so that a pile found now holds what the player is told.
-        self.look_around();
+        self.look_around(&before);
         self.stop_watcher();
         self.follow_stages();
         self.enemies_act();

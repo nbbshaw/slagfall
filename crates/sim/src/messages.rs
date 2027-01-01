@@ -404,6 +404,8 @@ pub enum FinishedReason {
     OtherOrder,
     /// The memorial stands.
     Built,
+    /// A landing zone ahead came to light after the crew set off. The same order again goes on.
+    SlagAhead,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -436,6 +438,8 @@ pub enum RefusedReason {
     NotSeen,
     /// The region has not reached the secure stage.
     NotSecuredYet,
+    /// More waves have to be over before the proving fall can be called.
+    WavesToCome,
     NoSuchKind,
     NoSuchBuilding,
     TileTaken,

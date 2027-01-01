@@ -15,6 +15,8 @@ pub struct ScoutingRules {
     pub building_sight: u32,
     /// The region is scouted once this share of it has been seen.
     pub goal_percent: u32,
+    /// A crew stops before slag that nobody knew of when it set off.
+    pub stops_for_slag: bool,
 }
 
 /// How many tiles far a crew sees as it walks, for each type of region. Every bend of a canyon

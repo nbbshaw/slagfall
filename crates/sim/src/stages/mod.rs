@@ -12,7 +12,7 @@ use crate::sim::Sim;
 use crate::{EventKind, Outcome, Phase, RefusedReason, Rules};
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
-pub(crate) const VERSION: u32 = 1;
+pub(crate) const VERSION: u32 = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -65,6 +65,10 @@ pub struct StagesView {
     pub proving_fall: Option<u32>,
     /// An order to call it would be allowed and would change something.
     pub can_call_proving_fall: bool,
+    /// How many more waves have to be over before the player can call it.
+    pub waves_before_call: u32,
+    /// Off where it only ever comes by itself.
+    pub player_calls: bool,
 }
 
 impl Stages {
@@ -166,6 +170,9 @@ impl Sim {
     }
 
     pub(crate) fn call_proving_fall(&mut self) -> Result<(), RefusedReason> {
+        if self.stages.is_some() && !self.player_calls() {
+            return Err(RefusedReason::SwitchedOff);
+        }
         let stage = self.stages.as_ref().map(|stages| stages.stage);
         if stage != Some(Stage::Secure) {
             return Err(RefusedReason::NotSecuredYet);
@@ -173,11 +180,32 @@ impl Sim {
         if self.clock.phase != Phase::Calm {
             return Err(RefusedReason::NotCalm);
         }
+        // Once it is called, the same order again is no news.
+        if !self.is_proving_fall() && self.waves_before_call() > 0 {
+            return Err(RefusedReason::WavesToCome);
+        }
         let before = self.last_stand();
         self.set_proving_fall(ProvingReason::Order);
         self.tell_new_last_stand(before);
         self.end_audit_without_prize();
         Ok(())
+    }
+
+    fn player_calls(&self) -> bool {
+        let rules = self.rules.stages.as_ref();
+        rules.is_some_and(|rules| rules.player_calls)
+    }
+
+    /// A factory or nests that are gone were enough of a fight. Elsewhere, some waves have to be over first.
+    fn waves_before_call(&self) -> u32 {
+        let Some(rules) = self.rules.stages.as_ref() else {
+            return 0;
+        };
+        if self.main_site().is_some() || self.first_nest_is_known().is_some() {
+            return 0;
+        }
+        let (over, all) = self.waves_over_by(rules.last_fall - 1);
+        rules.waves_to_call.min(all).saturating_sub(over)
     }
 
     /// Makes the coming fall the proving fall. The same again changes nothing.
@@ -218,6 +246,8 @@ impl Sim {
             prove_by: stages.prove_by,
             proving_fall: stages.proving_fall,
             can_call_proving_fall: self.can_call_proving_fall(),
+            waves_before_call: self.waves_before_call(),
+            player_calls: self.player_calls(),
         })
     }
 
@@ -227,6 +257,8 @@ impl Sim {
         self.stages.as_ref().is_some_and(ready)
             && self.clock.phase == Phase::Calm
             && self.clock.outcome.is_none()
+            && self.player_calls()
+            && self.waves_before_call() == 0
     }
 
     pub(crate) fn check_saved_stages(&self) -> Result<(), String> {
