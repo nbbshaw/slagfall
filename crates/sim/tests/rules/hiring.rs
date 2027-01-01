@@ -1,4 +1,6 @@
-use slagfall_sim::{CarryRules, Food, HiringEvent, HiringOrder, HiringRules, Land, TaskKind};
+use slagfall_sim::{
+    CarryRules, Food, HiringEvent, HiringOrder, HiringRules, Land, Snapshot, TaskKind,
+};
 
 use super::*;
 
@@ -508,4 +510,36 @@ fn a_crew_hired_without_food_for_it_says_so_at_once() {
             |event: &HiringEvent| matches!(event, HiringEvent::FoodRunsOut { crew: 4, .. });
         assert_eq!(events.iter().any(runs_out), warned, "{rations} rations");
     }
+}
+
+#[test]
+fn a_crew_that_rested_in_an_attack_can_leave_the_shelter_twice() {
+    // Machines that nobody can beat come through fall 3, and stay for the calm after it.
+    let mut waves = super::waves::rules_with_waves().waves.unwrap();
+    waves.idle_crews_defend = true;
+    waves.through_a_fall_every = 1;
+    waves.longest_wait_seconds = 0;
+    waves.crew_hits_for_per_second = 1;
+    (waves.marcher.health, waves.marcher.speed_per_second) = (10_000, 5_000);
+    waves.marcher.crew_damage_per_second = 0;
+    let mut sim = hiring_with(
+        |rules| rules.hungry_calms = 2,
+        |rules| rules.waves = Some(waves.clone()),
+    );
+    hire(&mut sim);
+    keep_fed(&mut sim, false);
+    give(&mut sim, Order::ShelterCrew { crew: 4 });
+    let goes = |now: &Snapshot| now.crews[3].task == TaskKind::Defend;
+    super::waves::until(&mut sim, goes);
+    assert_eq!(
+        (sim.snapshot().fall, sim.snapshot().phase),
+        (3, Phase::Salvage)
+    );
+    super::waves::until(&mut sim, |now| now.crews[3].food == Some(Food::Resting));
+    super::waves::until(&mut sim, |now| now.crews[3].task == TaskKind::Shelter);
+    run(&mut sim, 5);
+    buy(&mut sim, 1);
+    super::waves::until(&mut sim, goes);
+    assert_eq!(sim.snapshot().fall, 4, "the same wave is still here");
+    super::waves::loads(&sim);
 }

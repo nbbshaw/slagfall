@@ -13,6 +13,8 @@
   "rest_seconds": 20,
   "longest_wait_seconds": 60,
   "crew_hits_for_per_second": 20,
+  "idle_crews_defend": true,
+  "defends_from_health": 50,
   "marcher": {
     "health": 100,
     "speed_per_second": 288,
