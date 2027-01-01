@@ -16,13 +16,13 @@ use slagfall_sim::{
     FlareRules, FogRules, Food, GaleRules, GunEvent, GunKind, GunOrder, GunRules, HiringEvent,
     HiringOrder, HiringRules, HiveEvent, HiveOrder, HiveRules, Land, LearningRules, LengthRules,
     LossEvent, LossOrder, LossRules, MAP_SIZE, MachineEvent, MachineOrder, MachineRules, MapRules,
-    NestRules, Order, Outcome, PeopleRules, Phase, PowerEvent, PowerRules, Price, ProvingReason,
-    Question, QuestionEvent, QuestionOrder, QuestionRules, RefusedReason, RegionWeather, RoadEvent,
-    RoadOrder, RoadRules, Rules, ScoutingEvent, ScoutingRules, ShapeEvent, ShapeRules, Sim,
-    SiteRules, SiteView, Snapshot, StageEvent, StageOrder, StageRules, TaskKind, TruckEvent,
-    TruckOrder, TruckRules, UpgradeEvent, UpgradeOrder, UpgradeRules, UpgradeTarget, WallEvent,
-    WallOrder, WallRules, WallView, WatcherRules, WaveEvent, WaveRules, WeatherEvent, WeatherKind,
-    WeatherRules, WorkView, ZoneView,
+    NestRules, Order, Outcome, PeopleRules, Phase, PowderRules, PowerEvent, PowerRules, Price,
+    ProvingReason, Question, QuestionEvent, QuestionOrder, QuestionRules, RefusedReason,
+    RegionWeather, RoadEvent, RoadOrder, RoadRules, Rules, ScoutingEvent, ScoutingRules,
+    ShapeEvent, ShapeRules, Sim, SiteRules, SiteView, Snapshot, StageEvent, StageOrder, StageRules,
+    TaskKind, TruckEvent, TruckOrder, TruckRules, UpgradeEvent, UpgradeOrder, UpgradeRules,
+    UpgradeTarget, WallEvent, WallOrder, WallRules, WallView, WatcherRules, WaveEvent, WaveRules,
+    WeatherEvent, WeatherKind, WeatherRules, WorkView, ZoneView,
 };
 
 const RUNS: u64 = 48;
@@ -32,6 +32,8 @@ const RUNS_WITH_SITES: u64 = 16;
 const RUNS_WITH_WAVES: u64 = 12;
 /// The same for charges, which take powder away from where the other runs want to see it.
 const RUNS_WITH_CHARGES: u64 = 12;
+/// The same for waves and goods together, so that guns load with powder.
+const RUNS_WITH_LOADS: u64 = 8;
 const HIVE_RUNS: u64 = 8;
 
 /// SplitMix64. The simulation keeps its own to itself.
@@ -241,7 +243,16 @@ impl Random {
                     Some(gun) if !self.one_in(4) => (gun.x + 700, gun.y + self.between(-700, 700)),
                     _ => (x, y),
                 };
-                Order::Guns(if self.one_in(3) {
+                let has_powder = now.buildings.iter().flat_map(|all| &all.placed);
+                let has_powder = has_powder
+                    .flat_map(|one| &one.gun)
+                    .any(|gun| gun.powder.is_some());
+                Order::Guns(if has_powder && self.one_in(6) {
+                    GunOrder::SetGunPowder {
+                        building,
+                        on: !self.one_in(4),
+                    }
+                } else if self.one_in(3) {
                     GunOrder::MoveBuilding {
                         crew,
                         building,
@@ -505,6 +516,7 @@ struct Reached {
     landed_in_a_gale: u32,
     short_in_a_flare: u32,
     stopped_by_a_flare: u32,
+    went_to_defend: u32,
     belts_laid: u32,
     belts_cut: u32,
     belts_mended: u32,
@@ -533,6 +545,8 @@ struct Reached {
     walls_struck: u32,
     guns_set_up: u32,
     guns_moved: u32,
+    guns_loaded: u32,
+    guns_not_loaded: u32,
     shots: u32,
     buildings_hit: u32,
     charges_from_pad: u32,
@@ -733,6 +747,8 @@ fn with_waves(mut rules: Rules) -> Rules {
         rest_seconds: 20,
         longest_wait_seconds: 20,
         crew_hits_for_per_second: 30,
+        idle_crews_defend: true,
+        defends_from_health: 50,
         marcher: EnemyRules {
             health: 60,
             speed_per_second: 1_000,
@@ -762,6 +778,7 @@ fn with_waves(mut rules: Rules) -> Rules {
             reach: 3_000,
             damage_per_second: 20,
         }],
+        powder: None,
     });
     rules
 }
@@ -1633,6 +1650,9 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 GunEvent::BuildingSetUp { .. } => reached.guns_set_up += 1,
                 GunEvent::BuildingPacked { .. } => reached.guns_moved += 1,
                 GunEvent::GunFired { .. } => reached.shots += 1,
+                GunEvent::GunPowderSet { .. } => {}
+                GunEvent::GunLoaded { .. } => reached.guns_loaded += 1,
+                GunEvent::GunNotLoaded { .. } => reached.guns_not_loaded += 1,
             },
             EventKind::Walls(ref event) => match event {
                 WallEvent::FallLeans { .. } => {}
@@ -1727,7 +1747,19 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
 fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
     let fall_loop = fall_loop_rules();
     // Pairs of seeds, so that both kinds of rules meet both kinds of land.
-    let mut rules = if seed >= RUNS + RUNS_WITH_SITES + RUNS_WITH_WAVES && !against_hive {
+    let charges_end = RUNS + RUNS_WITH_SITES + RUNS_WITH_WAVES + RUNS_WITH_CHARGES;
+    let mut rules = if seed >= charges_end && !against_hive {
+        let mut rules = with_waves(with_chains(easier(fall_loop)));
+        // Straight from a drill, because a workshop and two belts are seldom ready in time.
+        let pad = &mut rules.chains.as_mut().unwrap().pad;
+        pad.goods.push("sulphur".into());
+        rules.guns.as_mut().unwrap().powder = Some(PowderRules {
+            goods: "sulphur".into(),
+            goods_each: 1,
+            damage_percent: 200,
+        });
+        rules
+    } else if seed >= RUNS + RUNS_WITH_SITES + RUNS_WITH_WAVES && !against_hive {
         with_charges(with_power(with_chains(easier(fall_loop))))
     } else if seed >= RUNS + RUNS_WITH_SITES && !against_hive {
         let rules = with_waves(easier(fall_loop));
@@ -1869,6 +1901,10 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
         reached.short_in_a_flare +=
             u32::from(power.is_some_and(|power| power.is_short && power.weakened_by_flare));
         let waves = after.waves.as_ref();
+        reached.went_to_defend += events
+            .iter()
+            .filter(|event| matches!(event.kind, EventKind::Waves(WaveEvent::CrewDefends { .. })))
+            .count() as u32;
         reached.stopped_by_a_flare +=
             u32::from(waves.is_some_and(|waves| waves.enemies.iter().any(|one| one.stopped)));
         let dusted = after.piles.iter().filter(|pile| pile.dusted);
@@ -1900,7 +1936,7 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
 #[test]
 fn random_orders_never_break_a_run() {
     let mut reached = Reached::default();
-    for seed in 0..RUNS + RUNS_WITH_SITES + RUNS_WITH_WAVES + RUNS_WITH_CHARGES {
+    for seed in 0..RUNS + RUNS_WITH_SITES + RUNS_WITH_WAVES + RUNS_WITH_CHARGES + RUNS_WITH_LOADS {
         play(seed, false, &mut reached);
     }
     println!("{reached:?}");
@@ -1948,6 +1984,7 @@ fn random_orders_never_break_a_run() {
             && reached.landed_in_a_gale > 0
             && reached.short_in_a_flare > 0
             && reached.stopped_by_a_flare > 0
+            && reached.went_to_defend > 0
             && reached.belts_laid > 0
             && reached.belts_cut > 0
             && reached.belts_mended > 0
@@ -1967,6 +2004,8 @@ fn random_orders_never_break_a_run() {
             && reached.walls_struck > 0
             && reached.guns_set_up > 0
             && reached.guns_moved > 0
+            && reached.guns_loaded > 0
+            && reached.guns_not_loaded > 0
             && reached.shots > 0
             && reached.buildings_hit > 0
             && reached.charges_from_pad > 0

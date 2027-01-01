@@ -39,6 +39,10 @@ pub struct WaveRules {
     pub longest_wait_seconds: u32,
     /// What an enemy loses to a crew that fights it.
     pub crew_hits_for_per_second: u32,
+    /// Whether crews at the pad with nothing to do go to fight enemies there, in calm and salvage.
+    pub idle_crews_defend: bool,
+    /// Those with less health than this wait for the player instead.
+    pub defends_from_health: u32,
     pub marcher: EnemyRules,
 }
 
@@ -77,6 +81,7 @@ impl WaveRules {
         in_range("longest_wait_seconds", self.longest_wait_seconds, 0, 3600)?;
         let hits_for = self.crew_hits_for_per_second;
         in_range("crew_hits_for_per_second", hits_for, 0, MOST)?;
+        in_range("defends_from_health", self.defends_from_health, 1, MOST)?;
         self.marcher
             .check()
             .map_err(|why| format!("marcher: {why}"))

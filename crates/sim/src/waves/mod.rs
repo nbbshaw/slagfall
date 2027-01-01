@@ -4,6 +4,7 @@
 //! land and the rules, so that is not state to keep. All enemies of a wave walk the same way, so
 //! each one only remembers how far it has come.
 
+mod defending;
 mod messages;
 mod rules;
 
@@ -25,7 +26,7 @@ use crate::sim::Sim;
 use crate::{Corner, EventKind, Outcome, Phase, STEPS_PER_SECOND, UNITS_PER_TILE};
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
-pub(crate) const VERSION: u32 = 5;
+pub(crate) const VERSION: u32 = 6;
 
 /// The shortest and the longest way that a wave takes. If the land has none that short, it may
 /// be longer, but never shorter. No factory is nearer than the shortest either: the planet sees to that.
@@ -41,6 +42,8 @@ pub(crate) struct Waves {
     /// By id.
     enemies: Vec<Enemy>,
     last_id: u32,
+    /// Crews that left the shelter by themselves to fight, and go back after it. By id.
+    from_shelter: Vec<u32>,
     /// How much later than the rules for phases say this phase ends, because of waves so far.
     held_steps: u32,
     /// How long this phase has waited for the wave that is here.
@@ -70,6 +73,9 @@ struct Wave {
     to_come: u32,
     next_on_step: u32,
     wrecked_by_slag: u32,
+    /// Crews that the player sent somewhere, or to the shelter, since an enemy of this wave was first
+    /// at the pad in this calm or salvage. By id. `None` until then.
+    told_to_stay: Option<Vec<u32>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -351,6 +357,7 @@ impl Sim {
             let (count, Point { x, y }) = (plan.count, plan.route[0]);
             let last_stand = plan.last_stand;
             let sets_off_at_step = self.sets_off_at_step(&plan);
+            self.end_defence();
             self.wave_leaves();
             if let Some(waves) = &mut self.waves {
                 waves.here = Some(Wave {
@@ -360,6 +367,7 @@ impl Sim {
                     to_come: count,
                     next_on_step: sets_off_at_step,
                     wrecked_by_slag: 0,
+                    told_to_stay: None,
                 });
             }
             self.tell_of_wave(WaveEvent::WaveStarted {
@@ -438,6 +446,7 @@ impl Sim {
         if let Some(wave) = waves.here.take() {
             let left = wave.to_come + waves.enemies.len() as u32;
             waves.enemies.clear();
+            self.unload_guns();
             let fall = wave.fall;
             self.tell_of_wave(WaveEvent::WaveLeft { fall, left });
         }
@@ -446,6 +455,7 @@ impl Sim {
     /// Everything a wave does in a step: enemies walk, appear and hit, and crews hit back.
     pub(crate) fn enemies_act(&mut self) {
         if self.waves.as_ref().is_none_or(|waves| waves.here.is_none()) {
+            self.end_defence();
             return;
         }
         self.move_enemies();
@@ -453,6 +463,7 @@ impl Sim {
         // After all have moved, and before anything does harm.
         self.lose_sight_of_enemies();
         self.notice_enemies();
+        self.idle_crews_defend();
         if self.clock.step.is_multiple_of(STEPS_PER_SECOND) {
             let stood = |sim: &Self| sim.crews.iter().map(|crew| crew.health > 0).collect();
             let before: Vec<bool> = stood(self);
@@ -487,6 +498,22 @@ impl Sim {
         self.waves
             .as_ref()
             .is_some_and(|waves| waves.here.is_some())
+    }
+
+    /// Whether the first enemy of the wave that is here has set off, or does so in this step.
+    pub(crate) fn wave_is_on_its_way(&self) -> bool {
+        let here = self.waves.as_ref().and_then(|waves| waves.here.as_ref());
+        here.is_some_and(|wave| {
+            let sets_off = wave.next_on_step == self.clock.step && !self.are_stopped();
+            wave.to_come < wave.count || sets_off
+        })
+    }
+
+    /// How far this place is from the way of the wave that is here, squared.
+    pub(crate) fn distance_to_wave_route(&self, at: Point) -> i64 {
+        let lines = self.wave_route().windows(2);
+        let distances = lines.map(|line| at.squared_distance_to_line(line[0], line[1]));
+        distances.min().unwrap_or(i64::MAX)
     }
 
     /// The side of the wall that this enemy stands before, if one holds it up.
@@ -830,6 +857,7 @@ impl Sim {
         let Some(wave) = waves.here.take_if(last) else {
             return;
         };
+        self.unload_guns();
         self.tell_of_wave(WaveEvent::WaveBeaten {
             fall: wave.fall,
             count: wave.count,
@@ -1014,6 +1042,7 @@ impl Sim {
                 && (falls.iter().flatten()).all(|fall| (1..=self.clock.fall).contains(fall)),
             "when the factory was found or ended",
         )?;
+        self.check_saved_defence(waves)?;
         let to_come = waves.here.as_ref().map_or(0, |wave| wave.to_come);
         ensure(
             u64::from(waves.last_id) + u64::from(to_come) <= self.most_enemies_sent(),

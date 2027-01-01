@@ -28,6 +28,8 @@ pub(crate) const VERSION: u32 = 1;
 pub(crate) enum Task {
     Idle,
     Move,
+    /// On the way to fight an enemy at the pad, without an order.
+    Defend,
     Shelter,
     Gather {
         pile: u32,
@@ -191,6 +193,7 @@ impl Task {
         match self {
             Self::Idle => TaskKind::Idle,
             Self::Move => TaskKind::Move,
+            Self::Defend => TaskKind::Defend,
             Self::Shelter => TaskKind::Shelter,
             Self::Gather { .. } => TaskKind::Gather,
             Self::RepairPad => TaskKind::RepairPad,
@@ -249,6 +252,7 @@ impl Sim {
             y,
         });
         self.sent_out(id, at, task);
+        self.note_order_in_attack(id, task);
         if before != task {
             self.put_down(id, before);
         }
@@ -390,7 +394,7 @@ impl Sim {
                 y: crew.at.y,
             };
             let task = crew.task;
-            if matches!(task, Task::Move | Task::TakeTruck { .. }) {
+            if matches!(task, Task::Move | Task::Defend | Task::TakeTruck { .. }) {
                 crew.task = Task::Idle;
             }
             self.say(event);
@@ -437,6 +441,7 @@ impl Sim {
             match task {
                 Task::Idle
                 | Task::Move
+                | Task::Defend
                 | Task::Fetch { .. }
                 | Task::Carry { .. }
                 | Task::TakeTruck { .. }
@@ -576,6 +581,7 @@ impl Sim {
     /// As a warning begins, crews that wait outside for an order go to the shelter. The player
     /// can still send them out again.
     pub(crate) fn shelter_idle_crews(&mut self) {
+        self.end_defence();
         // First, so that the audit knows who stays out only for a while.
         for index in 0..self.crews.len() {
             self.wait_for_watcher(index);
@@ -603,6 +609,11 @@ impl Sim {
         if !wanted || in_site || self.audit_needs_outside(index) {
             return;
         }
+        self.go_to_shelter(index);
+    }
+
+    /// Without an order. It stays where it is if there is no way.
+    pub(crate) fn go_to_shelter(&mut self, index: usize) {
         let Point { x, y } = self.pad.at;
         if self.send_on(index, self.pad.at) {
             let crew = &mut self.crews[index];
@@ -820,7 +831,7 @@ impl Sim {
             let id = index as u32 + 1;
             let task_fits = match crew.task {
                 Task::Idle => crew.arrived_on_step.is_some(),
-                Task::Move => crew.arrived_on_step.is_none(),
+                Task::Move | Task::Defend => crew.arrived_on_step.is_none(),
                 Task::Shelter | Task::RepairPad => crew.target == self.pad.at,
                 // Another crew may have just emptied the pile. This one notices a step later.
                 Task::Gather { pile } => self.had_pile(pile),

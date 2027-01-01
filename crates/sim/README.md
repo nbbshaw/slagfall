@@ -72,7 +72,7 @@ To try a change without editing `game/data/`, name the file and the number. The 
 cargo run --release -p slagfall-sim --example balance -- phases.warning_seconds=60 pad.health=80
 ```
 
-This also switches on what is off for now, with `shapes.on=true`, or takes something out, with `guns.on=false`. A comparison plays both sets of numbers, so it takes twice as long.
+This also switches on what is off for now, with `shapes.on=true`, or takes something out, with `guns.on=false`. A feature inside another file works the same: `guns.powder.on=true`. A comparison plays both sets of numbers, so it takes twice as long.
 
 To change many numbers, copy `game/data/` to another folder, edit the copy and add `rules=path/to/folder`. The report ends with the rules it used.
 

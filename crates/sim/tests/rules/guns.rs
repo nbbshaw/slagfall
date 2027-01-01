@@ -2,9 +2,13 @@
 //! rules.
 
 use super::buildings::place;
+use super::chains::{chain_rules, chains, whole_line};
 use super::waves::{on_show, rules_with_waves, until, waves, with_fog_of_war};
 use super::*;
-use slagfall_sim::{BuildingView, GunEvent, GunOrder, GunView, Land, WaveEvent};
+use slagfall_sim::{
+    BuildingView, GunEvent, GunOrder, GunView, Land, PowderKindView, PowderRules, PowderView,
+    WaveEvent,
+};
 
 const GUN: &str = "ground_gun";
 
@@ -200,7 +204,9 @@ fn a_gun_shoots_the_nearest_enemy_once_a_second() {
                     enemy_x,
                     enemy_y,
                     damage,
+                    loaded,
                 }) => {
+                    assert!(!loaded, "powder is off");
                     assert_eq!((building, x, y), (id, at.x, at.y));
                     let away = |x: i32, y: i32| f64::from(x - at.x).hypot(f64::from(y - at.y));
                     let far = away(enemy_x, enemy_y);
@@ -666,4 +672,312 @@ fn an_enemy_that_can_hit_a_building_is_shown_until_it_is_broken() {
     assert!(out_of_view > 0);
     sim.advance();
     assert!(on_show(&sim).is_empty());
+}
+
+/// The shipped powder, a line that makes it, and room for 20 on the pad.
+fn rules_with_powder() -> Rules {
+    let mut rules = rules_with_guns();
+    rules.chains = chain_rules().chains;
+    // Long enough to set up two guns before.
+    rules.waves.as_mut().unwrap().sets_off_after_seconds = 30;
+    let shipped: serde_json::Value = serde_json::from_str(&fall_loop::content("guns")).unwrap();
+    let mut powder = shipped["powder"].clone();
+    assert_eq!(powder["on"], false, "it ships switched off");
+    powder.as_object_mut().unwrap().remove("on");
+    rules.guns.as_mut().unwrap().powder = Some(serde_json::from_value(powder).unwrap());
+    rules.shields.start.clear();
+    rules
+}
+
+fn powder_rules(rules: &mut Rules) -> &mut PowderRules {
+    rules.guns.as_mut().unwrap().powder.as_mut().unwrap()
+}
+
+/// The calm of the first wave begins, and the pad is full of powder. Buildings 1 and 2 make it.
+fn calm_with_powder(rules: Rules) -> Sim {
+    let mut sim = whole_line(rules);
+    until(&mut sim, |now| now.fall == 3);
+    assert_eq!(in_store(&sim), 20);
+    // No more comes, so that the tests can count.
+    for building in [1, 2] {
+        give(
+            &mut sim,
+            Order::Buildings(BuildingOrder::RemoveBuilding { building }),
+        );
+    }
+    for crew in 1..=3 {
+        give(&mut sim, Order::ShelterCrew { crew });
+    }
+    run(&mut sim, 2);
+    sim
+}
+
+fn in_store(sim: &Sim) -> u32 {
+    chains(sim).pad[0].count
+}
+
+fn set_powder(building: u32, on: bool) -> Order {
+    Order::Guns(GunOrder::SetGunPowder { building, on })
+}
+
+fn powder(sim: &Sim, id: u32) -> PowderView {
+    gun(sim, id).powder.expect("powder is on")
+}
+
+/// Which guns got powder and which did not, and when.
+fn loads(events: &[Event]) -> Vec<(u32, u32, bool)> {
+    let only = told(events)
+        .into_iter()
+        .filter_map(|(step, event)| match event {
+            GunEvent::GunLoaded { building, .. } => Some((step, building, true)),
+            GunEvent::GunNotLoaded { building, .. } => Some((step, building, false)),
+            _ => None,
+        });
+    only.collect()
+}
+
+fn sets_off(sim: &Sim) -> u32 {
+    let wave = waves(sim).here.unwrap();
+    assert_eq!(wave.to_come, wave.count, "nobody has set off");
+    let after = sim.snapshot().waves.unwrap();
+    assert!(after.enemies.is_empty());
+    let mut later = Sim::load(&sim.save("test", Land::Flat)).unwrap().0;
+    until(&mut later, |now| {
+        let wave = now.waves.as_ref().unwrap().here.as_ref().unwrap();
+        wave.to_come < wave.count
+    });
+    later.step()
+}
+
+fn has_wave(now: &slagfall_sim::Snapshot) -> bool {
+    now.waves.as_ref().unwrap().here.is_some()
+}
+
+#[test]
+fn guns_without_powder_say_nothing_of_it() {
+    let mut rules = rules_with_powder();
+    rules.guns.as_mut().unwrap().powder = None;
+    let mut sim = calm_with_powder(rules);
+    let at = beside_the_way(&sim, 80, 700.0);
+    let id = gun_at(&mut sim, at);
+    assert_eq!(gun(&sim, id).powder, None);
+    let answer = give(&mut sim, set_powder(id, false));
+    assert_eq!(answer, refused(RefusedReason::SwitchedOff));
+    let events = until(&mut sim, |now| !has_wave(now));
+    assert!(loads(&events).is_empty());
+    assert_eq!(in_store(&sim), 20);
+}
+
+#[test]
+fn powder_needs_goods_that_the_pad_keeps() {
+    let good = rules_with_powder();
+    let error = |rules| Sim::new(1, rules, slagfall_planet::Region::flat()).err();
+    assert_eq!(error(good.clone()), None);
+    for (edit, why) in [
+        (
+            (|rules: &mut Rules| rules.chains = None) as fn(&mut Rules),
+            "chains.json must be on too",
+        ),
+        (
+            |rules| powder_rules(rules).goods = "sulphur".into(),
+            "the pad does not keep sulphur",
+        ),
+        (|rules| powder_rules(rules).goods_each = 21, "goods_each"),
+        (|rules| powder_rules(rules).goods_each = 0, "goods_each"),
+        (
+            |rules| powder_rules(rules).damage_percent = 100,
+            "damage_percent",
+        ),
+    ] {
+        let mut rules = good.clone();
+        edit(&mut rules);
+        let error = error(rules).unwrap();
+        assert!(error.contains(why), "{error}");
+        assert!(error.starts_with("guns.json: powder: "), "{error}");
+    }
+}
+
+#[test]
+fn a_loaded_gun_hits_twice_as_hard_until_the_wave_is_over() {
+    let mut sim = calm_with_powder(rules_with_powder());
+    let at = beside_the_way(&sim, 80, 700.0);
+    let id = gun_at(&mut sim, at);
+    let kinds = sim.snapshot().buildings.unwrap().kinds;
+    let kind = kinds.into_iter().find(|kind| kind.kind == GUN).unwrap();
+    assert_eq!(
+        kind.gun.unwrap().powder,
+        Some(PowderKindView {
+            goods: "powder".into(),
+            goods_each: 5,
+            damage_per_second: 40
+        })
+    );
+    let ready = PowderView {
+        on: true,
+        loaded: false,
+    };
+    assert_eq!((powder(&sim, id), in_store(&sim)), (ready, 20));
+
+    let first = sets_off(&sim);
+    let events = until(&mut sim, |now| now.step == first);
+    assert_eq!(loads(&events), [(first, id, true)], "as the wave sets off");
+    assert!(powder(&sim, id).loaded);
+    assert_eq!(in_store(&sim), 15);
+
+    let events = until(&mut sim, |now| !has_wave(now));
+    assert!(loads(&events).is_empty(), "once for each wave");
+    let shots = told(&events)
+        .into_iter()
+        .filter_map(|(_, event)| match event {
+            GunEvent::GunFired { damage, loaded, .. } => Some((damage, loaded)),
+            _ => None,
+        });
+    // Four enemies with 100 health each: 40, 40, and the 20 that are left.
+    let each = [(40, true), (40, true), (20, true)];
+    assert_eq!(shots.collect::<Vec<_>>(), each.repeat(4));
+    assert_eq!((powder(&sim, id), in_store(&sim)), (ready, 15));
+}
+
+/// The gun that was built first stands further away.
+#[test]
+fn guns_nearest_to_the_way_of_the_wave_load_first() {
+    let mut rules = rules_with_powder();
+    powder_rules(&mut rules).goods_each = 20;
+    let mut sim = calm_with_powder(rules);
+    let far = beside_the_way(&sim, 80, 1500.0);
+    let near = beside_the_way(&sim, 60, 700.0);
+    let far = gun_at(&mut sim, far);
+    let near = gun_at(&mut sim, near);
+    let first = sets_off(&sim);
+    let events = until(&mut sim, |now| now.step == first);
+    assert_eq!(loads(&events), [(first, near, true), (first, far, false)]);
+    assert!(powder(&sim, near).loaded && !powder(&sim, far).loaded);
+    let events = until(&mut sim, |now| !has_wave(now));
+    for (_, event) in told(&events) {
+        if let GunEvent::GunFired {
+            building, loaded, ..
+        } = event
+        {
+            assert_eq!(loaded, building == near);
+        }
+    }
+}
+
+#[test]
+fn a_gun_that_is_not_to_take_powder_leaves_it() {
+    let mut sim = calm_with_powder(rules_with_powder());
+    let at = beside_the_way(&sim, 80, 700.0);
+    let id = gun_at(&mut sim, at);
+    let answer = give(&mut sim, set_powder(9, false));
+    assert_eq!(answer, refused(RefusedReason::NoSuchBuilding));
+    let set = |on| [EventKind::Guns(GunEvent::GunPowderSet { building: id, on })];
+    assert_eq!(give(&mut sim, set_powder(id, false)), set(false));
+    assert_eq!(give(&mut sim, set_powder(id, false)), set(false));
+    assert!(!powder(&sim, id).on);
+    let first = sets_off(&sim);
+    let events = until(&mut sim, |now| now.step == first + 5);
+    assert!(loads(&events).is_empty());
+    assert_eq!(in_store(&sim), 20);
+    // Once it may, it still loads for this wave, and then it keeps what it has.
+    assert_eq!(give(&mut sim, set_powder(id, true)), set(true));
+    assert_eq!(loads(&run(&mut sim, 1)), [(first + 6, id, true)]);
+    give(&mut sim, set_powder(id, false));
+    assert!(powder(&sim, id).loaded);
+}
+
+#[test]
+fn only_guns_take_powder() {
+    let mut sim = whole_line(rules_with_powder());
+    let answer = give(&mut sim, set_powder(1, false));
+    assert_eq!(answer, refused(RefusedReason::WrongGoods));
+}
+
+#[test]
+fn a_gun_that_is_set_up_or_moved_during_the_wave_loads_once() {
+    let mut rules = rules_with_powder();
+    // Slow enough for all of this.
+    rules.waves.as_mut().unwrap().marcher.speed_per_second = 200;
+    let mut sim = calm_with_powder(rules);
+    let at = beside_the_way(&sim, 50, 900.0);
+    let to = beside_the_way(&sim, 80, 900.0);
+    let first = sets_off(&sim);
+    until(&mut sim, |now| now.step == first);
+    give(&mut sim, place(GUN, at.0, at.1));
+    let id = sim.snapshot().buildings.unwrap().placed.last().unwrap().id;
+    give(&mut sim, set_up(1, id));
+    let events = until(&mut sim, |now| {
+        now.buildings.as_ref().unwrap().placed[0]
+            .gun
+            .as_ref()
+            .unwrap()
+            .powder
+            .unwrap()
+            .loaded
+    });
+    let set_up_at = told(&events)
+        .iter()
+        .find_map(|(step, event)| matches!(event, GunEvent::BuildingSetUp { .. }).then_some(*step));
+    assert_eq!(loads(&events), [(set_up_at.unwrap() + 1, id, true)]);
+    give(&mut sim, move_gun(1, id, to));
+    let events = until(&mut sim, |now| {
+        let gun = &now.buildings.as_ref().unwrap().placed[0];
+        gun.x != at.0 && gun.gun.as_ref().unwrap().setup_steps_left == 0 && gun.y != at.1
+    });
+    assert!(loads(&events).is_empty());
+    assert!(powder(&sim, id).loaded, "moving it keeps the powder");
+    assert_eq!(in_store(&sim), 15);
+}
+
+#[test]
+fn a_broken_gun_takes_no_powder_until_it_is_repaired() {
+    let mut sim = calm_with_powder(rules_with_powder());
+    let (x, y) = beside_the_way(&sim, 80, 0.0);
+    give(&mut sim, place(GUN, x, y));
+    let id = sim.snapshot().buildings.unwrap().placed[0].id;
+    // The enemies come past, and strike it down.
+    until(&mut sim, |now| {
+        now.buildings.as_ref().unwrap().placed[0].health == 0
+    });
+    give(&mut sim, set_up(1, id));
+    let events = until(&mut sim, |now| {
+        let gun = &now.buildings.as_ref().unwrap().placed[0].gun;
+        gun.as_ref().unwrap().setup_steps_left == 0
+    });
+    assert!(loads(&events).is_empty());
+    run(&mut sim, 5);
+    assert_eq!(in_store(&sim), 20);
+    give(
+        &mut sim,
+        Order::Buildings(BuildingOrder::RepairBuilding {
+            crew: 1,
+            building: id,
+        }),
+    );
+    let events = run(&mut sim, 30);
+    assert!(matches!(loads(&events)[..], [(_, gun, true)] if gun == id));
+}
+
+/// Both want the same powder in the same step.
+#[test]
+fn guns_come_before_charges_as_a_wave_sets_off() {
+    let mut rules = rules_with_powder();
+    powder_rules(&mut rules).goods_each = 20;
+    let charges = fall_loop::content("charges").replace("\"on\": false,", "");
+    rules.charges = Some(serde_json::from_str(&charges).unwrap());
+    rules.crews.shelter_after_work = false;
+    let mut sim = calm_with_powder(rules);
+    let at = beside_the_way(&sim, 80, 700.0);
+    let id = gun_at(&mut sim, at);
+    let first = sets_off(&sim);
+    until(&mut sim, |now| now.step == first - 1);
+    give(
+        &mut sim,
+        Order::Charges(ChargeOrder::FetchCharge {
+            crew: 1,
+            building: None,
+        }),
+    );
+    let events = run(&mut sim, 50);
+    assert_eq!(loads(&events), [(first, id, true)]);
+    assert!(sim.snapshot().charges.unwrap().crews.is_empty());
 }

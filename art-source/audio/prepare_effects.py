@@ -98,6 +98,9 @@ EFFECTS: dict[str, tuple[float, list[int | str]]] = {
     "enemy_hit_crew": (-25, [1, 2, 3, 4]),
     "enemy_wrecked": (-18, [1, 2, 3]),
     "gun_fired": (-20, [1, 2, 3, 4]),
+    "gun_fired_loaded": (-16, [1, 2, 3]),
+    "gun_loaded": (-20, [1]),
+    "gun_not_loaded": (-21, [1]),
     "building_set_up": (-22, [1]),
     "building_packed": (-22, [1]),
     "charge_taken": (-23, [1]),
@@ -141,10 +144,10 @@ LONGEST = {"shield_repaired": 0.9, "pad_repaired": 0.9, "belt_ready": 2.0, "powe
 LATE = {"building_broken": 0.6, "building_removed": 1.1, "weather_forecast": 0.3, "upgrade_fitted_1": 0.4}
 ## Recordings with nearly everything below what a phone speaker plays. The lows are turned down by
 ## this many dB, or the rest would have to be so loud that it distorts.
-LOWS = {"wall_held": 12, "wall_fell": 10, "wall_crumbled": 8, "question_answered": 8, "truck_built": 6, "load_too_late": 6}
+LOWS = {"wall_held": 12, "wall_fell": 10, "wall_crumbled": 8, "question_answered": 8, "truck_built": 6, "load_too_late": 6, "gun_fired_loaded": 5, "nest_shot": 6}
 ## Recordings that grow louder, though players must notice them at once. The start is turned up by
 ## this many dB, and less and less until the end.
-EARLY = {"wave_started": 9}
+EARLY = {"wave_started": 9, "hive_learned": 9}
 ## A recording starts where it first comes this close to its peak, less a few milliseconds.
 START = 0.03
 LEAD = 0.004

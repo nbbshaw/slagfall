@@ -2,14 +2,16 @@
 //!
 //! A gun is a building, so its place, price, health and repairs are those of any building. On top
 //! of that, a crew has to set it up, and can pack it up and take it to another place.
+//!
+//! As a wave sets off, each gun takes powder from the landing pad, if there is any.
 
 mod messages;
 mod rules;
 
 use serde::{Deserialize, Serialize};
 
-pub use messages::{GunEvent, GunKindView, GunOrder, GunView};
-pub use rules::{GunKind, GunRules};
+pub use messages::{GunEvent, GunKindView, GunOrder, GunView, PowderKindView, PowderView};
+pub use rules::{GunKind, GunRules, PowderRules};
 
 use crate::buildings::BuildingSpot;
 use crate::crews::Task;
@@ -36,11 +38,46 @@ struct Gun {
     building: u32,
     /// How many seconds of setting up are done. Packing it up takes them off again.
     set_up: u32,
+    /// `None` while powder is off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    powder: Option<Powder>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Powder {
+    /// The player's setting for this gun.
+    on: bool,
+    load: Load,
+}
+
+/// What a gun got for the wave that is here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Load {
+    /// It has not asked yet: no wave is here, or it can't shoot, or it is not to take any.
+    Unasked,
+    Loaded,
+    /// There was too little for it.
+    Without,
 }
 
 impl Guns {
     pub(crate) fn new(rules: &Rules) -> Option<Self> {
         rules.guns.as_ref().map(|_| Self::default())
+    }
+}
+
+impl Gun {
+    fn is_loaded(&self) -> bool {
+        self.powder
+            .is_some_and(|powder| powder.load == Load::Loaded)
+    }
+}
+
+impl PowderRules {
+    fn damage(&self, kind: &GunKind) -> u32 {
+        kind.damage_per_second * self.damage_percent / 100
     }
 }
 
@@ -79,12 +116,17 @@ impl Sim {
     pub(crate) fn gun_placed(&mut self, building: u32) {
         let kind = self.kind_of_building(building);
         let is_gun = kind.is_ok_and(|kind| self.gun_kind(&kind.name).is_some());
+        let has_powder = self.powder_rules().is_some();
         if let Some(all) = &mut self.guns
             && is_gun
         {
             all.guns.push(Gun {
                 building,
                 set_up: 0,
+                powder: has_powder.then_some(Powder {
+                    on: true,
+                    load: Load::Unasked,
+                }),
             });
         }
     }
@@ -142,6 +184,20 @@ impl Sim {
                 });
                 Ok(())
             }
+            GunOrder::SetGunPowder { building, on } => {
+                if self.powder_rules().is_none() {
+                    return Err(RefusedReason::SwitchedOff);
+                }
+                self.building_middle(building)?;
+                if self.gun(building).is_none() {
+                    return Err(RefusedReason::WrongGoods);
+                }
+                if let Some(powder) = &mut self.gun_mut(building).powder {
+                    powder.on = on;
+                }
+                self.say(EventKind::Guns(GunEvent::GunPowderSet { building, on }));
+                Ok(())
+            }
         }
     }
 
@@ -195,7 +251,14 @@ impl Sim {
         let (set_up, full) = (gun.set_up, kind.setup_seconds);
         if let Task::PackGun { to, .. } = task {
             let left = set_up.saturating_sub(1);
-            self.gun_mut(building).set_up = left;
+            let gun = self.gun_mut(building);
+            gun.set_up = left;
+            // Once it is set up again, it asks again.
+            if let Some(powder) = &mut gun.powder
+                && powder.load == Load::Without
+            {
+                powder.load = Load::Unasked;
+            }
             if left == 0 {
                 self.carry_gun(index, building, to);
             }
@@ -279,17 +342,77 @@ impl Sim {
 
     /// What one shot of this gun takes off an enemy.
     pub(crate) fn gun_damage(&self, building: u32) -> Option<u32> {
-        self.gun(building).map(|(_, kind)| kind.damage_per_second)
+        let (gun, kind) = self.gun(building)?;
+        Some(match self.powder_rules() {
+            Some(powder) if gun.is_loaded() => powder.damage(kind),
+            _ => kind.damage_per_second,
+        })
+    }
+
+    fn powder_rules(&self) -> Option<&PowderRules> {
+        self.rules.guns.as_ref()?.powder.as_ref()
+    }
+
+    /// Each gun that can shoot asks for powder once in a wave: as it sets off, or later as soon as
+    /// the gun is set up, repaired or allowed to. The guns nearest to the wave's way come first.
+    pub(crate) fn load_guns(&mut self) {
+        let Some(rules) = self.powder_rules() else {
+            return;
+        };
+        if !self.wave_is_on_its_way() {
+            return;
+        }
+        let (goods, count) = (rules.goods.clone(), rules.goods_each);
+        let asks = |gun: &&Gun| {
+            let asks = (gun.powder).is_some_and(|powder| powder.on && powder.load == Load::Unasked);
+            asks && self.covers(gun.building).is_some()
+        };
+        let guns = self.guns.iter().flat_map(|all| &all.guns).filter(asks);
+        let mut in_turn: Vec<(i64, u32, Point)> = guns
+            .map(|gun| {
+                let (at, _) = self.covers(gun.building).expect("it can shoot");
+                (self.distance_to_wave_route(at), gun.building, at)
+            })
+            .collect();
+        in_turn.sort_by_key(|&(distance, building, _)| (distance, building));
+        for (_, building, Point { x, y }) in in_turn {
+            let is_loaded = self.take_goods(None, &goods, count);
+            if let Some(powder) = &mut self.gun_mut(building).powder {
+                powder.load = if is_loaded {
+                    Load::Loaded
+                } else {
+                    Load::Without
+                };
+            }
+            self.say(EventKind::Guns(if is_loaded {
+                GunEvent::GunLoaded {
+                    building,
+                    x,
+                    y,
+                    count,
+                }
+            } else {
+                GunEvent::GunNotLoaded { building, x, y }
+            }));
+        }
+    }
+
+    /// Call this once the wave that is here is over.
+    pub(crate) fn unload_guns(&mut self) {
+        let guns = self.guns.iter_mut().flat_map(|all| &mut all.guns);
+        for powder in guns.filter_map(|gun| gun.powder.as_mut()) {
+            powder.load = Load::Unasked;
+        }
     }
 
     /// Every gun shoots once.
     pub(crate) fn guns_fire(&mut self) {
         for building in self.gun_ids() {
-            let (Some(enemy), Some((_, kind))) = (self.target_of(building), self.gun(building))
+            let (Some(enemy), Some(most)) = (self.target_of(building), self.gun_damage(building))
             else {
                 continue;
             };
-            let most = kind.damage_per_second;
+            let loaded = self.gun(building).is_some_and(|(gun, _)| gun.is_loaded());
             let Point { x, y } = self.building_middle(building).expect("it just shot");
             let (at, health) = self.enemy_there(enemy);
             self.say(EventKind::Guns(GunEvent::GunFired {
@@ -300,6 +423,7 @@ impl Sim {
                 enemy_x: at.x,
                 enemy_y: at.y,
                 damage: most.min(health),
+                loaded,
             }));
             self.hurt_enemy(enemy, most, By::Gun(building));
         }
@@ -311,6 +435,11 @@ impl Sim {
             setup_seconds: kind.setup_seconds,
             reach: kind.reach,
             damage_per_second: kind.damage_per_second,
+            powder: self.powder_rules().map(|powder| PowderKindView {
+                goods: powder.goods.clone(),
+                goods_each: powder.goods_each,
+                damage_per_second: powder.damage(kind),
+            }),
         })
     }
 
@@ -321,6 +450,10 @@ impl Sim {
             carried_by: self.carrier_of(building),
             target: self.target_of(building),
             nest: self.nest_shot_by(building),
+            powder: gun.powder.map(|powder| PowderView {
+                on: powder.on,
+                loaded: gun.is_loaded(),
+            }),
         })
     }
 
@@ -353,6 +486,14 @@ impl Sim {
                 .map(|gun| gun.building)
                 .eq(self.building_ids().filter(is_gun)),
             "which buildings are guns",
+        )?;
+        let (has_powder, waits) = (self.powder_rules().is_some(), !self.wave_is_on_its_way());
+        ensure(
+            guns.clone().all(|gun| match gun.powder {
+                None => !has_powder,
+                Some(powder) => has_powder && (powder.load == Load::Unasked || !waits),
+            }),
+            "the powder in the guns",
         )?;
         let mut kinds = guns.map(|gun| (gun, self.gun(gun.building)));
         ensure(
