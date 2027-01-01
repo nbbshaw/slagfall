@@ -125,6 +125,12 @@ func zones_it_names() -> Array:
 	return []
 
 
+## How far something that crews work on reaches from its middle, in metres, so that they are drawn
+## in front of it. 0 if this feature has nothing at that place.
+func width_at(_place: Vector2i, _snapshot: Dictionary) -> float:
+	return 0.0
+
+
 ## A few signs for the badge and the button of a crew, by its id, such as "27 s".
 func crew_notes() -> Dictionary[int, String]:
 	return {}

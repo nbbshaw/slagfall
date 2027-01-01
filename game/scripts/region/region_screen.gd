@@ -83,6 +83,7 @@ func _ready() -> void:
 	_hud.targets.feature_words = _features.words_at
 	_hud.targets.crew_words = _features.words_for_crew
 	_region.feature_labels = _features.labels
+	_region.feature_width = _features.width_at
 	_region.feature_things = _features.standing
 	_region.feature_crowds = _features.crowds
 	_region.named_zones = _features.named_zones
@@ -355,7 +356,9 @@ func _on_event(event: Dictionary) -> void:
 			_hud.notice.show_notice(tr_n("screen.crew.awaits_treatment", "screen.crew.await_treatment", _awaiting.size())
 					.format({"crews": tr("screen.list.names").join(_awaiting), "rare": event.rare_metal_cost}))
 		"crew_finished":
-			_hud.notice.show_notice(tr("screen.crew.finished." + event.reason).format({"crew": _crew_name(event.crew)}))
+			# What became of a nest is the news then, and its own message says it.
+			if event.reason not in ["work_done", "site_ended"]:
+				_hud.notice.show_notice(tr("screen.crew.finished." + event.reason).format({"crew": _crew_name(event.crew)}))
 		"fall_announced":
 			if event.kind != "ordinary":
 				_hud.notice.show_notice(FallForecast.words(_sim.snapshot()))

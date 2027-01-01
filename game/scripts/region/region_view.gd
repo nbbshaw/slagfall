@@ -46,6 +46,8 @@ var covered := func() -> Array[Rect2]: return []
 var safe_part := func() -> Rect2: return Rect2()
 ## Gives the words on the map that belong to features.
 var feature_labels := func() -> Array: return []
+## How far what a feature has at a place reaches, in metres. Takes the place and the snapshot.
+var feature_width := Callable()
 ## Gives what features have standing on the ground, for its shadow: `standing` and `crowds`.
 var feature_things := func() -> Dictionary[String, Node3D]: return {}
 var feature_crowds := func() -> Dictionary[Mesh, Dictionary]: return {}
@@ -221,7 +223,7 @@ func _shares_place(crew: Dictionary, snapshot: Dictionary) -> bool:
 					and other.target_x == other.x and other.target_y == other.y)
 
 
-## How far the pile or shield that a crew works on reaches from its middle, in metres.
+## How far the pile, shield or nest that a crew works on reaches from its middle, in metres.
 func _width_at(crew: Dictionary, snapshot: Dictionary) -> float:
 	if crew.x != crew.target_x or crew.y != crew.target_y:
 		return 0.0
@@ -231,7 +233,7 @@ func _width_at(crew: Dictionary, snapshot: Dictionary) -> float:
 	for shield: Dictionary in snapshot.shields:
 		if shield.x == crew.x and shield.y == crew.y:
 			return ShieldShape.POST
-	return 0.0
+	return feature_width.call(Vector2i(crew.x, crew.y), snapshot) if feature_width.is_valid() else 0.0
 
 
 func _pile_radius(pile: Dictionary) -> float:

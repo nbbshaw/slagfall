@@ -26,6 +26,7 @@ The game shows one screen at a time. `game/scenes/main.tscn` only switches betwe
 | Scouting: ground nobody has seen, ground nobody is near, and what is hidden there. Off in `game/data/scouting.json` | `game/scenes/scouting/`, `game/scripts/scouting/` |
 | The four stages of taking a region, and the button that calls the last stand. Off in `game/data/stages.json` | `game/scenes/stages/`, `game/scripts/stages/` |
 | Waves of enemies: the way they walk, the enemies and their hits. Off in `game/data/waves.json` | `game/scenes/waves/`, `game/scripts/waves/` |
+| The hive: its nests, pods and watcher, and what it has learned. Off in `game/data/hive.json` | `game/scripts/hive/`, `game/text/hive.csv` |
 | Playing by keyboard, changing keys | `game/scenes/keys/`, `game/scripts/keys/` |
 | Words | `game/text/` |
 | Tests | `game/scripts/tests/` |

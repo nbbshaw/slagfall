@@ -39,7 +39,7 @@ func lay(route: Array, pad_radius: int, words: String) -> void:
 	var step := APART * Ground.UNITS_PER_METRE
 	var way := step / 2.0
 	while way < length:
-		places.append(_place(at(route, way), at(route, way + 1.0)))
+		places.append(place_on_way(at(route, way), at(route, way + 1.0)))
 		way += step
 	multimesh.instance_count = places.size()
 	for index in places.size():
@@ -102,7 +102,7 @@ static func _point(corner: Dictionary) -> Vector2:
 
 
 ## Lies on the ground there, and points the way the wave walks.
-static func _place(here: Vector2, next: Vector2) -> Transform3D:
+static func place_on_way(here: Vector2, next: Vector2) -> Transform3D:
 	var middle := Ground.to_world(here.x, here.y)
 	var forward := Vector3(next.x - here.x, 0.0, next.y - here.y).normalized()
 	var up := Vector3.UP
