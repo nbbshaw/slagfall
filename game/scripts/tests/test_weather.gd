@@ -4,7 +4,6 @@ extends "screen_test.gd"
 const FORECAST := {"kind": "acid_fog", "fall": 3, "is_here": false, "crew_damage_per_second": 3}
 const COLD := {"kind": "cold_snap", "fall": 3, "is_here": false, "cools_times_faster": 2, "gathered_times_faster": 2}
 const GALE := {"kind": "gale", "fall": 3, "is_here": false, "blows_to": "south_east", "most_drift": 1536}
-const SPORES := {"kind": "spore_bloom", "fall": 3, "is_here": false, "seconds_per_bite": 4, "metal_per_bite": 1}
 const FLARE := {"kind": "solar_flare", "fall": 3, "is_here": false, "outpost_power_percent": 50, "zone_radius_percent": 50}
 const DUST := {"kind": "dust_storm", "fall": 3, "is_here": false, "cooling_percent": 115}
 
@@ -186,28 +185,6 @@ func test_a_gale_draws_out_landing_zones() -> void:
 	_check(view._zones[1] is not ZoneRing and view._zones[1].get_child(1) is ZoneRing, "only the outline of its blast is left")
 
 
-func test_spores_say_what_they_eat() -> void:
-	var sim := _new_paused_run()
-	var pile: Dictionary = sim.state.piles[0]
-	pile.merge({"heat": 0, "rare_metal": 0, "cools_at_step": null}, true)
-	_show(sim, SPORES)
-	_check(_feature()._ground is SporeBloom and "fall 3" in _text("WeatherTitle"), "they have a look and words of their own")
-	_check("every 4 seconds" in _text("WeatherText") and "{" not in _text("WeatherText"), "with the numbers: " + _text("WeatherText"))
-	var targets := MapTargets.new()
-	_check("Spores" not in targets._pile(pile, _sim.snapshot(), 10), "metal is safe until they come")
-	_show(sim, SPORES.merged({"is_here": true}, true))
-	_check("Spores" in targets._pile(pile, _sim.snapshot(), 10), "then the list says it")
-	_check("Spores" not in targets._pile(pile.merged({"heat": 2}, true), _sim.snapshot(), 10), "but not of hot slag")
-	for bite in 3:
-		_hear("spores_ate_metal", 0, {"pile": 1, "metal": 1, "left": 5})
-	_check("eaten 3 metal so far" in _feature().report(false), "the report comes before they are done: " + _feature().report(false))
-	_hear("spores_ate_metal", 0, {"pile": 1, "metal": 1, "left": 4})
-	_check(_feature().losses() == 1, "and it is a loss, so the report does not say that there were none")
-	_check("Spores ate 4 metal" in _feature().report(true), "the end of the run tells it all: " + _feature().report(true))
-	_sim.event_received.emit({"type": "phase_started", "phase": "warning", "fall": 4, "step": 1, "ends_at_step": 900})
-	_check(_feature().report(false).is_empty(), "the next fall starts anew")
-
-
 func test_a_flare_says_how_long_it_weakens_the_outpost() -> void:
 	var sim := _new_paused_run()
 	sim.state["power"] = {"supply": 2, "needed": 2, "is_short": false, "short_damage_percent": 200}
@@ -309,13 +286,13 @@ func test_it_fits_on_a_phone() -> void:
 			TextSize.apply(tree, factor)
 			tree.root.size = size
 			var orders_at: Array[Rect2] = []
-			for weather: Dictionary in [{}, _here(), GALE, SPORES, FLARE]:
+			for weather: Dictionary in [{}, _here(), GALE, FLARE]:
 				_show(sim, weather)
 				for frame in 6:
 					await tree.process_frame
 				orders_at.append(_control("OrderScroll").get_global_rect())
 			var width := _control("WeatherPanel").get_global_rect().size.x
 			_check(width <= hud.safe_part().size.x, "the panel is no wider than %s at %sx" % [size, factor])
-			_check(orders_at[0] == orders_at[1] and orders_at[0] == orders_at[2] and orders_at[0] == orders_at[3] and orders_at[0] == orders_at[4], "the orders stay where they are on %s at %sx" % [size, factor])
+			_check(orders_at[0] == orders_at[1] and orders_at[0] == orders_at[2] and orders_at[0] == orders_at[3], "the orders stay where they are on %s at %sx" % [size, factor])
 	TextSize.apply(tree, 1.0)
 	tree.root.size = Vector2i(1280, 720)

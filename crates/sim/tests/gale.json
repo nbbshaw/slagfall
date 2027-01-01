@@ -1,7 +1,7 @@
 {
   "seed": 71,
   "steps": 800,
-  "checksum": "84448670f04ec470",
+  "checksum": "d767065a0af02ce2",
   "rules": {
     "phases": {
       "calm_seconds": [4],
@@ -118,10 +118,6 @@
       },
       "gale": {
         "most_drift": 1536
-      },
-      "spore_bloom": {
-        "seconds_per_bite": 2,
-        "metal_per_bite": 1
       },
       "solar_flare": {
         "outpost_power_percent": 50,

@@ -21,7 +21,6 @@ const SILENT: Array[String] = [
 	"shelter_alone_set",  # The switch in the settings shows it.
 	"person_hurt",  # It comes with "crew_hurt", which is heard, or with "fog_hurt_crew".
 	"fog_hurt_crew",  # Comes every second. A loop will cover it before weather is switched on.
-	"spores_ate_metal",  # Comes every few seconds. A loop will cover it before weather is switched on.
 	"site_worked",  # Comes every second. The crew's work is a loop in place_sound.gd.
 	"nest_worked",  # The same.
 	"hive_pods_worked",  # The same.

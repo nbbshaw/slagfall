@@ -21,10 +21,11 @@ impl Sim {
     }
 
     /// How far from the middle of its zone the slag of this fall can land, before any gale.
+    /// Rounded up, so that slag never lands outside what the forecast shows.
     pub(crate) fn zone_radius(&self) -> i32 {
         let radius = self.rules.falls.zone_radius;
         self.flare_in(self.clock.fall).map_or(radius, |flare| {
-            (radius * flare.zone_radius_percent as i32 / 100).max(1)
+            (radius * flare.zone_radius_percent as i32 + 99) / 100
         })
     }
 
