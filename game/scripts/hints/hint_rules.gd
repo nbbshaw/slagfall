@@ -35,8 +35,6 @@ const TIME_TO_MOVE := 5.0
 const REPAIR_WORDS := "hints.repair"
 ## The words for a player who has to let go of a crew first.
 const LET_GO_WORDS := "hints.move_shield.let_go"
-## The same after an order, when the first press only chooses the crew anew.
-const LET_GO_TWICE_WORDS := "hints.move_shield.let_go_twice"
 ## The goods that the words about the supply line name.
 const DUG := "sulphur"
 const MADE := "powder"

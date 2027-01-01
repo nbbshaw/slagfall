@@ -289,7 +289,10 @@ func crew_at_badge(at: Vector2) -> int:
 		var badge := _crews[id].number
 		if camera == null or not badge.is_visible_in_tree():
 			continue
-		var place := badge._rect_on_screen(camera).grow(BADGE_REACH)
+		var place := badge._rect_on_screen(camera)
+		# One that is chosen can also be sent a short way, so its badge takes no more room than it shows.
+		if not _crews[id].ring.visible:
+			place = place.grow(BADGE_REACH)
 		var distance := place.get_center().distance_to(at)
 		if place.has_point(at) and distance < closest:
 			closest = distance

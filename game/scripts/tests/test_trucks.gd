@@ -88,8 +88,10 @@ func test_crew_takes_leaves_and_repairs() -> void:
 	_check(_control("RideTruck").visible and _text("RideTruck") == "trucks.take", "a crew on foot can take a truck")
 	(_control("RideTruck") as Button).pressed.emit()
 	_check(_was_sent(sim, {"type": "take_truck", "crew": 1, "truck": 2}), "the closest one that works: %s" % sim.command)
+	orders.toggle_crew(1)
 	(_control("RepairTruck") as Button).pressed.emit()
 	_check(_was_sent(sim, {"type": "repair_truck", "crew": 1, "truck": 3}), "or repair one: %s" % sim.command)
+	orders.toggle_crew(1)
 	sim.state.crews[0].merge({"task": "repair_truck", "target_x": 7100, "target_y": 9500}, true)
 	_show(sim)
 	_check(not _control("RepairTruck").visible, "one that is on it already needs no button")
@@ -101,6 +103,7 @@ func test_crew_takes_leaves_and_repairs() -> void:
 	_check(not _control("RepairTruck").visible, "and repairs no other truck")
 	await _press_key(KEY_O)
 	_check(_was_sent(sim, {"type": "leave_truck", "crew": 1}), "also with a key")
+	orders.toggle_crew(1)
 	sim.state.crews[0].health = 0
 	_show(sim)
 	_check(not _control("RideTruck").visible, "a crew that is down can do neither")
@@ -119,8 +122,10 @@ func test_taps() -> void:
 	orders.toggle_crew(3)
 	await tree.process_frame
 	_check(_was_sent(sim, {"type": "take_truck", "crew": 3, "truck": 1}), "Drive asks for the crew: %s" % sim.command)
+	orders.toggle_crew(3)
 	_tap_ground(11000, 11500)
 	_check(_was_sent(sim, {"type": "repair_truck", "crew": 3, "truck": 2}), "a crew repairs a broken one: %s" % sim.command)
+	orders.toggle_crew(3)
 	_tap_ground(5000, 11000)
 	_check(_was_sent(sim, {"type": "take_truck", "crew": 3, "truck": 1}), "and drives one that works: %s" % sim.command)
 

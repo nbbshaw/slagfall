@@ -207,14 +207,8 @@ func test_moving_a_shield() -> void:
 	_advance(3.1)
 	await tree.process_frame
 	_check(_words() == "Press Flint again, then tap a shield.", "so the player lets go first: " + _words())
-	# After an order, the first press only chooses the crew anew.
-	orders._order_crew({"type": "shelter_crew"})
+	(_control("Crew1") as Button).pressed.emit()
 	await tree.process_frame
-	for words: String in ["Press Flint twice, then tap a shield.", "Press Flint again, then tap a shield."]:
-		_check(orders.chosen_crew() == 1 and _glows("Crew1"), "the button glows until the crew is let go")
-		_check(_words() == words, "and the words say how many presses are left: " + _words())
-		(_control("Crew1") as Button).pressed.emit()
-		await tree.process_frame
 	_check(orders.chosen_crew() == 0 and not _glows("Crew1"), "then it stops")
 	_check(_words() == "Tap a shield, then tap where it goes." and _hints._mark.visible, "and the shield is next: " + _words())
 	var crews: Array = _fake.state.crews

@@ -110,6 +110,7 @@ func test_a_feature_has_its_place() -> void:
 	_check(posts.choice == [2, 0, false], "choosing a crew lets it go")
 	await _tap(_on_screen(11000, 7000))
 	_check(posts.picked[-1] == [7, 2] and sim.command.type == "mend_post", "a chosen crew can work on it")
+	orders.toggle_crew(2)
 	await _tap(_on_screen(12500, 9000))
 	_check(sim.command.type == "move_crew", "the ground beside it is still ground")
 	orders.clear()
