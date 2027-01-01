@@ -323,6 +323,30 @@ func _palette_has(mesh: Mesh, colour: Color) -> bool:
 	return false
 
 
+func test_an_arrow_leads_to_where_they_come_from() -> void:
+	tree.root.size = Vector2i(640, 360)
+	var sim := _wave_run()
+	sim.state.waves.here = _wave(1, "in_calm", 6, 6)
+	sim.state.zones = []
+	_show(sim)
+	_camera.go_to(Ground.to_world(8192, 8192))
+	_camera.zoom_at(Vector2(tree.root.size) / 2.0, 0.4)
+	_camera.look_at_ground(Ground.to_world(8192, 8192))
+	await _frames()
+	var arrows := hud.pointers._arrows.filter(func(arrow: Control) -> bool: return arrow.is_visible_in_tree())
+	_check(arrows.size() == 1, "one arrow: %d" % arrows.size())
+	if arrows.size() == 1:
+		_check(arrows[0]._enemies and "Machines come" in arrows[0].tooltip_text, "it is for the wave")
+		arrows[0].pressed.emit()
+		await _frames()
+		_check(hud.pointers.covers().is_empty(), "pressing it shows the place, and then it goes")
+		_camera.look_at_ground(Ground.to_world(8192, 8192))
+		sim.state.waves.enemies = [_enemy(1, 7500, true)]
+		_show(sim)
+		await _frames()
+		_check(hud.pointers.covers().is_empty(), "with one at the outpost, that is where to look")
+
+
 func _wave_run() -> FakeSim:
 	var sim := _new_paused_run()
 	sim.state["waves"] = {"coming": null, "here": null, "phase_waits_until_step": null, "enemies": [], "reach": 384,

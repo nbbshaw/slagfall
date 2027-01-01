@@ -122,6 +122,14 @@ func named_zones() -> Array:
 	return found
 
 
+## Where enemies come from now.
+func ways_in() -> Array[Vector3]:
+	var found: Array[Vector3] = []
+	for feature in used():
+		found.append_array(feature.ways_in())
+	return found
+
+
 func width_at(place: Vector2i, snapshot: Dictionary) -> float:
 	var width := 0.0
 	# The land is drawn before the features know this snapshot.

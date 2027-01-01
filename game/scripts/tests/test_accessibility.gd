@@ -67,6 +67,33 @@ func test_automatic_pauses() -> void:
 	AccessOptions.pause_at_report = false
 
 
+func test_a_wave_warns_like_slag() -> void:
+	var wave := {"type": "wave_started", "step": 0, "fall": 2, "timing": "in_calm", "kind": "marcher", "count": 3, "x": 0, "y": 8192}
+	var sim := _new_paused_run()
+	sim.state["waves"] = {"coming": null, "here": null, "phase_waits_until_step": null, "enemies": [], "reach": 384,
+			"pad_damage_per_second": 1, "crew_damage_per_second": 5, "damage_per_size": 50, "crew_hits_for_per_second": 3}
+	_sim.advanced.emit(sim.steps)
+	_sim.set_paused(false)
+	_sim.set_speed(4)
+	_sim.event_received.emit(wave.merged({"timing": "through_the_fall"}, true))
+	_check(_sim.speed == 4, "one that comes with a slag warning leaves it to that")
+	_sim.event_received.emit(wave)
+	# Calm begins in the same step, and tells of its fall after the wave.
+	hud.notice.show_notice("Something else.")
+	await tree.process_frame
+	_check(_sim.speed == 1 and not _sim.paused, "a wave goes back to 1x, and the game goes on")
+	_check(_text("Notice").begins_with("3 machines are on their way"), "its message stays: " + _text("Notice"))
+	_sim.set_speed(4)
+	AccessOptions.slow_at_warning = false
+	AccessOptions.pause_at_warning = true
+	_sim.event_received.emit(wave)
+	await tree.process_frame
+	_check(_sim.paused and _sim.speed == 4, "the settings count for waves too")
+	_check(_text("Notice").begins_with("Paused. 3 machines"), "it says why: " + _text("Notice"))
+	AccessOptions.slow_at_warning = true
+	AccessOptions.pause_at_warning = false
+
+
 func test_a_warning_slows_the_game() -> void:
 	_check(AccessOptions.slow_at_warning, "it is on for a new player")
 	_new_paused_run()

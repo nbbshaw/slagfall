@@ -87,6 +87,7 @@ func _ready() -> void:
 	_region.feature_things = _features.standing
 	_region.feature_crowds = _features.crowds
 	_region.named_zones = _features.named_zones
+	_region.ways_in = _features.ways_in
 	_play_log.watch(_sim, _camera)
 	_story.opening = _hud.status.story_opening
 	_story.above_report = _hud.report.story_above
@@ -368,6 +369,12 @@ func _on_event(event: Dictionary) -> void:
 		"slag_landed":
 			if event.size >= FallForecast.HUGE and FallForecast.huge_one_is_down(_sim.snapshot()):
 				_hud.notice.show_notice(tr("screen.forecast.hidden_is_down"))
+		"wave_started":
+			# One that walks through a fall comes with its warning, which does the same.
+			if event.timing == "in_calm":
+				_slow_down()
+				if AccessOptions.pause_at_warning:
+					_sim.set_paused(true)
 		"phase_started":
 			_on_phase_started(event)
 		"run_ended":
@@ -385,6 +392,13 @@ func _who_awaits_treatment() -> String:
 	return tr("screen.crew.await_at_prices").format({"crews": tr("screen.list.names").join(crews)})
 
 
+## Gives the player time to see a danger that begins now.
+func _slow_down() -> void:
+	if AccessOptions.slow_at_warning and _sim.speed > 1:
+		_play_log.note_slowed()
+		_sim.set_speed(1)
+
+
 func _on_phase_started(event: Dictionary) -> void:
 	match event.phase:
 		"calm":
@@ -392,9 +406,7 @@ func _on_phase_started(event: Dictionary) -> void:
 		"warning":
 			_report.start_fall(event.fall)
 			_hud.report.hide()
-			if AccessOptions.slow_at_warning and _sim.speed > 1:
-				_play_log.note_slowed()
-				_sim.set_speed(1)
+			_slow_down()
 			_hud.question.forget_result()
 			if AccessOptions.pause_at_warning:
 				_sim.set_paused(true)
@@ -446,8 +458,12 @@ func _on_target_picked(target: Dictionary) -> void:
 func _on_command_given(command: Dictionary) -> void:
 	_hud.notice.hide()
 	_ground.unmark()
+	var told := PackedStringArray()
 	if _orders.is_for_one(command):
-		_hud.notice.show_notice(tr("screen.crew.only_one").format({"crew": _crew_name(command.crew)}))
+		told.append(tr("screen.crew.only_one").format({"crew": _crew_name(command.crew)}))
+		_hud.notice.show_notice(told[0])
+	# A copy of each crew, because the snapshot may be the simulation's own.
+	var crews: Array = _sim.snapshot().crews.duplicate(true) if command.has("crew") else []
 	var was_covered: bool = command.type == "move_shield" and ShieldReach.covers_pad(_sim.snapshot())
 	for one in _orders.for_each_crew(command):
 		_sim.send(one)
@@ -455,6 +471,10 @@ func _on_command_given(command: Dictionary) -> void:
 		_hud.notice.show_notice(tr("screen.shield.leaves_outpost"))
 	if command.has("crew"):
 		_orders.end_adding()
+		var left := LeftWork.words(crews, _sim.snapshot().crews)
+		if not left.is_empty():
+			told.append(left)
+			_hud.notice.show_notice(" ".join(told))
 	# Shows the result even while paused.
 	_show_snapshot()
 	_uncover_pad()

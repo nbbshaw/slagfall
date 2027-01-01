@@ -2,6 +2,7 @@ class_name ZonePointers
 extends Control
 ## Points to landing zones whose middle is outside the view: an arrow near the side of the screen
 ## for each direction, and how many zones lie that way. Pressing one shows the nearest of them.
+## Arrows in another colour, with chevrons, lead to where enemies come from.
 ## They lie over the map and under the panels, and never where a panel would hide them.
 
 ## Sent with the place on the ground to look at.
@@ -37,14 +38,18 @@ func _ready() -> void:
 ## Safe to call every frame: it only works when something has changed. `covered` are the parts of
 ## the screen under panels, and `room` is the part without cameras and rounded corners. They keep
 ## off `outpost`, its part of the screen, or at least off its middle, because a tap there sends
-## crews to safety. Without another place, there is no arrow.
-func follow(places: Array, camera: Camera3D, covered: Array[Rect2], room: Rect2, outpost := Rect2()) -> void:
+## crews to safety. Without another place, there is no arrow. Enemies come from `ways_in`.
+func follow(places: Array, camera: Camera3D, covered: Array[Rect2], room: Rect2, outpost := Rect2(),
+		ways_in: Array[Vector3] = []) -> void:
 	# A copy, because the map adds the arrows to its own list afterwards.
-	var state := [places, camera.global_transform, camera.fov, covered.duplicate(), room, outpost, TextSize.factor, Palette.shown(Palette.DANGER)]
+	var state := [places, camera.global_transform, camera.fov, covered.duplicate(), room, outpost, ways_in, TextSize.factor, Palette.shown(Palette.DANGER)]
 	if state == _last:
 		return
 	_last = state
-	var groups := _groups(places, camera, covered, room, outpost)
+	var groups: Array[Dictionary] = []
+	# Slag comes first, because it hits sooner.
+	_add_groups(groups, places, false, camera, covered, room, outpost)
+	_add_groups(groups, ways_in, true, camera, covered, room, outpost)
 	while _arrows.size() < groups.size():
 		var arrow := Arrow.new()
 		arrow.pressed.connect(func() -> void: pressed.emit(arrow.place))
@@ -65,20 +70,22 @@ func covers() -> Array[Rect2]:
 	return found
 
 
-## One entry for each arrow: its `rect`, the `way` it points, how `many` zones it stands for, and
-## the `place` of the nearest.
-func _groups(places: Array, camera: Camera3D, covered: Array[Rect2], room: Rect2, outpost: Rect2) -> Array[Dictionary]:
+## Adds one entry for each arrow: its `rect`, the `way` it points, how `many` places it stands for,
+## the `place` of the nearest, and whether those are where `enemies` come from.
+func _add_groups(groups: Array[Dictionary], places: Array, enemies: bool, camera: Camera3D,
+		covered: Array[Rect2], room: Rect2, outpost: Rect2) -> void:
 	var screen := camera.get_viewport().get_visible_rect()
 	var outside := places.filter(func(place: Vector3) -> bool:
 		return camera.is_position_behind(place) or not screen.has_point(camera.unproject_position(place)))
 	var looking_at := (camera as MapCamera).looking_at()
 	outside.sort_custom(func(a: Vector3, b: Vector3) -> bool:
 		return a.distance_squared_to(looking_at) < b.distance_squared_to(looking_at))
-	var groups: Array[Dictionary] = []
 	var arrows: Array[Rect2] = []
+	arrows.assign(groups.map(func(group: Dictionary) -> Rect2: return group.rect))
 	for place: Vector3 in outside:
 		var way := _way_to(place, camera)
-		var same := groups.filter(func(group: Dictionary) -> bool: return group.way.dot(way) > SAME_WAY)
+		var same := groups.filter(func(group: Dictionary) -> bool: 
+			return group.enemies == enemies and group.way.dot(way) > SAME_WAY)
 		if not same.is_empty():
 			same[0].many += 1
 			continue
@@ -88,9 +95,8 @@ func _groups(places: Array, camera: Camera3D, covered: Array[Rect2], room: Rect2
 			if not rect.has_area():
 				rect = _free_place(way, covered, arrows + ([kept_free] as Array[Rect2]) if kept_free.has_area() else arrows, room)
 		if rect.has_area():
-			groups.append({"rect": rect, "way": way, "many": 1, "place": place})
+			groups.append({"rect": rect, "way": way, "many": 1, "place": place, "enemies": enemies})
 			arrows.append(rect)
-	return groups
 
 
 ## The direction on the screen from its middle, also for a place behind the camera.
@@ -144,7 +150,7 @@ func _is_free(rect: Rect2, taken: Array[Rect2]) -> bool:
 
 
 ## A round button with a point on the side where the zones are. It shows a small ring like the one
-## on the map, or how many there are.
+## on the map, or how many there are. For enemies, it shows the chevrons of their way.
 class Arrow:
 	extends Button
 
@@ -152,6 +158,7 @@ class Arrow:
 
 	var _way := Vector2.RIGHT
 	var _many := 1
+	var _enemies := false
 
 
 	func _init() -> void:
@@ -166,7 +173,8 @@ class Arrow:
 		place = group.place
 		_way = group.way
 		_many = group.many
-		tooltip_text = tr_n("screen.zones_outside", "screen.zones_outside.many", _many).format({"count": _many})
+		_enemies = group.enemies
+		tooltip_text = tr("screen.wave_outside") if _enemies else tr_n("screen.zones_outside", "screen.zones_outside.many", _many).format({"count": _many})
 		size = group.rect.size
 		global_position = group.rect.position
 		queue_redraw()
@@ -175,7 +183,7 @@ class Arrow:
 	func _draw() -> void:
 		var middle := size / 2.0
 		var reach := size.x / 2.0
-		var colour := Palette.shown(Palette.DANGER)
+		var colour := Palette.shown(Palette.MACHINE if _enemies else Palette.DANGER)
 		var disc := reach * 0.68
 		for layer: Array in [[Palette.ASH_DARK, 0.0], [colour, 2.5]]:
 			var inset: float = layer[1]
@@ -184,6 +192,14 @@ class Arrow:
 			draw_colored_polygon(PackedVector2Array([middle + _way * (reach - inset * 1.5),
 					middle + _way * disc * 0.6 + across, middle + _way * disc * 0.6 - across]), layer[0])
 		draw_circle(middle, disc - 5.0, Palette.ASH_DARK)
+		if _enemies:
+			# They point the way the enemies walk, which is from there to here.
+			for along: float in [-0.3, 0.1]:
+				var tip := middle - _way * disc * (along + 0.25)
+				var back := _way * disc * 0.3
+				var wide := _way.orthogonal() * disc * 0.4
+				draw_polyline(PackedVector2Array([tip + back + wide, tip, tip + back - wide]), colour, 3.0, true)
+			return
 		if _many == 1:
 			draw_arc(middle, disc * 0.35, 0.0, TAU, 24, colour, 3.0, true)
 			return
