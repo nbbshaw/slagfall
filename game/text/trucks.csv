@@ -42,7 +42,7 @@ loads.must_leave,,Must leave within {seconds} seconds to be home in time.,About 
 loads.is_late,,Cannot be home in time any more.,About a crew in the list of the map.
 loads.map.home,,Going home,On the map above a crew that starts to carry its metal home. Keep it short.
 loads.map.metal,,+{metal} metal,On the map when a crew has brought metal to the outpost. Keep it short.
-loads.map.both,,"+{metal} metal, +{rare} rare",On the map when a crew has brought metal and rare metal to the outpost. Keep it short.
-loads.map.rare,,+{rare} rare,On the map when a crew has brought only rare metal to the outpost. Keep it short.
+loads.map.both,,"+{metal} metal, +◆{rare} rare",On the map when a crew has brought metal and rare metal to the outpost. Keep it short.
+loads.map.rare,,+◆{rare} rare,On the map when a crew has brought only rare metal to the outpost. Keep it short.
 loads.map.dropped,,Left here: {count},On the map where a crew left metal on the ground. Keep it short.
 loads.report.late,,"Not home in time, and lost: {metal} metal and {rare} rare metal.",In the report at the end of a run.

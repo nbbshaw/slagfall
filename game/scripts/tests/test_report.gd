@@ -159,11 +159,23 @@ func test_the_bar_leaves_the_words_their_width() -> void:
 	hud.report.hide()
 
 
+func test_rare_metal_has_its_symbol_wherever_it_counts() -> void:
+	var sim := _new_paused_run()
+	sim.state.rare_metal = 48
+	_sim.advanced.emit(sim.steps)
+	_check("Score ◆48" in hud.status._stores.text, "the count says that it is the score: " + hud.status._stores.text)
+	_check("◆" in hud.orders._words.values().reduce(func(all: String, more: String) -> String: return all + more, ""), "prices have it too")
+	# A phone's own fonts may draw it in another way, or not at all.
+	var fonts: Array[Font] = [ThemeDB.fallback_font]
+	fonts.append_array(ThemeDB.fallback_font.fallbacks)
+	_check(fonts.any(func(font: Font) -> bool: return font.has_char("◆".unicode_at(0))), "the game brings the symbol itself")
+
+
 func test_it_says_early_that_rare_metal_is_the_score() -> void:
 	var sim := _new_paused_run()
 	_sim.event_received.emit({"type": "phase_started", "step": 0, "phase": "warning", "fall": 1, "ends_at_step": 9, "calm": null})
 	_sim.event_received.emit({"type": "phase_started", "step": 0, "phase": "salvage", "fall": 1, "ends_at_step": 9, "calm": null})
-	_check(_text("ReportText").begins_with("The rare metal you keep is your score."), "the first report: " + _text("ReportText"))
+	_check(_text("ReportText").begins_with("The ◆ rare metal you keep is your score."), "the first report: " + _text("ReportText"))
 	_sim.event_received.emit({"type": "phase_started", "step": 0, "phase": "warning", "fall": 2, "ends_at_step": 9, "calm": null})
 	_sim.event_received.emit({"type": "phase_started", "step": 0, "phase": "salvage", "fall": 2, "ends_at_step": 9, "calm": null})
 	_check("your score" not in _text("ReportText"), "later ones don't repeat it")

@@ -15,7 +15,7 @@ upgrades.part.twin_mill,,Twin mill,The name of an upgrade for a powder workshop.
 upgrades.part.sparing_mill,,Sparing mill,The name of an upgrade for a powder workshop. It uses less sulphur.
 upgrades.part.magnet_beacon,,Magnet beacon,The name of an upgrade for every beacon. It is bought once at a powder workshop.
 upgrades.fit,,"Fit it\n{metal} metal",Button. Pays for the upgrade.
-upgrades.fit_with_rare,,"Fit it\n{metal} + {rare} rare",Button. Pays for the upgrade. The price is in metal and rare metal.
+upgrades.fit_with_rare,,"Fit it\n{metal} + ◆{rare}",Button. Pays for the upgrade. The price is in metal and rare metal.
 upgrades.wider,,{percent}% wider.,What an upgrade changes about a shield. Keep it short.
 upgrades.narrower,,{percent}% narrower.,What an upgrade changes about a shield. Keep it short.
 upgrades.faster,,Walks {percent}% faster.,What an upgrade changes about a crew. Keep it short.
