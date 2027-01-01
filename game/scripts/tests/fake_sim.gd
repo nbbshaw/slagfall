@@ -117,6 +117,8 @@ func send(sent: Dictionary) -> Array:
 	command = sent
 	if not refusal.is_empty():
 		return [{"type": "order_refused", "step": steps, "reason": refusal}]
+	if sent.type == "build_shield":
+		return [{"type": "shield_placed", "step": steps, "shield": 2, "x": sent.x, "y": sent.y, "ready_at_step": steps + 150}]
 	if sent.type == "move_crew":
 		var crew: Dictionary = state.crews[sent.crew - 1]
 		crew.target_x = sent.x

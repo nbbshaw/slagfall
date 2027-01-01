@@ -277,6 +277,8 @@ func test_shield_orders() -> void:
 		await tree.process_frame
 	await _tap(place)
 	_check(orders.choice == Orders.Choice.NOTHING, "a second tap in the same place puts the shield away")
+	sim.state.merge({"metal": 60, "rare_metal": 30}, true)
+	_sim.advanced.emit(sim.steps)
 	await _tap(place)
 	await _tap(_on_screen(8192, 8192))
 	_check(sim.command.get("type") != "build_shield" and _pressed("BuildShield"), "the next tap marks the place, even on the pad")

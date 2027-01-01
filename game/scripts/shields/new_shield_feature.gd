@@ -63,7 +63,8 @@ func show_choice(_crew: int, _thing: int, _placing: bool) -> void:
 func words_at(kind: String, at: Vector2i) -> String:
 	if kind != "place" or not is_placing():
 		return ""
-	return ShieldWords.about(_ask(at)) + "\n" + tr("shields.press_twice")
+	var lack := ShieldWords.lack(_snapshot)
+	return ShieldWords.about(_ask(at)) + "\n" + (tr("shields.press_twice") if lack.is_empty() else lack)
 
 
 func _ask(at: Vector2i) -> Dictionary:
@@ -76,6 +77,7 @@ func _ask(at: Vector2i) -> Dictionary:
 	var radius: int = radii.min()
 	var covers := func(thing: Dictionary) -> bool: return Vector2(at).distance_to(Vector2(thing.x, thing.y)) <= radius
 	return {"id": 0, "x": at.x, "y": at.y, "radius": radius, "covers_pad": covers.call(_snapshot.pad),
+			"refused": ShieldWords.unpaid(_snapshot),
 			"buildings": _snapshot.get("buildings", {}).get("placed", []).filter(covers).size()}
 
 
@@ -106,18 +108,27 @@ func _remove_preview() -> void:
 func _confirm() -> void:
 	if spot.is_empty():
 		return
-	var order := {"type": "build_shield", "x": spot.x, "y": spot.y}
-	orders.clear()
-	order_given.emit(order)
+	if spot.refused != null:
+		notice_wanted.emit(refusal(spot.refused))
+		return
+	# `show_event` ends the choice. If the simulation refuses, the place stays for another try.
+	order_given.emit({"type": "build_shield", "x": spot.x, "y": spot.y})
+
+
+func show_event(event: Dictionary) -> void:
+	if event.type == "shield_placed" and not spot.is_empty() and event.x == spot.x and event.y == spot.y:
+		orders.clear()
 
 
 func _show_panel() -> void:
 	if _snapshot.is_empty() or not is_placing():
 		_panel.hide()
 	else:
-		_panel.show_place(_about(), not spot.is_empty(), _snapshot.shield_metal_cost, _snapshot.shield_rare_metal_cost)
+		_panel.show_place(_about(), not spot.is_empty() and spot.refused == null, _snapshot.shield_metal_cost, _snapshot.shield_rare_metal_cost)
 
 
-## The lack of power comes first, because large text can push the end out of view.
+## What speaks against it comes first, because large text can push the end out of view. Power only
+## matters once the shield can be paid.
 func _about() -> String:
-	return (orders.new_shield_warning + " " + (tr("screen.shield.tap_to_build") if spot.is_empty() else ShieldWords.about(spot))).strip_edges()
+	var lack := ShieldWords.lack(_snapshot)
+	return ((orders.new_shield_warning if lack.is_empty() else lack) + " " + (tr("screen.shield.tap_to_build") if spot.is_empty() else ShieldWords.about(spot))).strip_edges()

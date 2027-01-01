@@ -104,6 +104,25 @@ func test_the_same_place_again_builds() -> void:
 	_check(sim.command.get("type") == "place_building", "a second tap builds")
 
 
+## From far away a tile is smaller than a fingertip.
+func test_a_second_tap_beside_the_first_builds() -> void:
+	var sim := _new_build_run()
+	_camera._distance = MapCamera.MAX_DISTANCE
+	_camera.look_at_ground(Ground.to_world(8192, 8192))
+	await _choose("shed")
+	for case: Array in [[Vector2(40, 0), false], [Vector2(-10, 13), true]]:
+		orders.clear()
+		await _choose("shed")
+		await _tap(_at(FREE))
+		var marked := _feature().spot
+		_feature()._shown_at -= PlacingFeature.TOO_SOON
+		_check(_feature()._ask(Ground.to_units(_camera.ground_at(_at(FREE) + case[0]))).tile_y != marked.tile_y or not case[1], "the finger is on another tile")
+		await _tap(_at(FREE) + case[0])
+		_check((sim.command.get("type") == "place_building") == case[1], "%s: %s" % [case, sim.command])
+		_check(not case[1] or sim.command.x == marked.x and sim.command.y == marked.y, "it stands where it was shown")
+	_camera.go_to(Ground.to_world(8192, 8192))
+
+
 func test_placing_by_mouse() -> void:
 	var sim := _new_build_run()
 	await _choose("shed")
