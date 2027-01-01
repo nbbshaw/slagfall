@@ -20,7 +20,7 @@ const SILENT: Array[String] = [
 	"blast_trapped",  # The slag lands in the same moment, and is heard.
 	"shelter_alone_set",  # The switch in the settings shows it.
 	"person_hurt",  # It comes with "crew_hurt", which is heard, or with "fog_hurt_crew".
-	"fog_hurt_crew",  # Comes every second. A loop will cover it before weather is switched on.
+	"fog_hurt_crew",  # Comes every second. The fog is a loop in place_sound.gd.
 	"site_worked",  # Comes every second. The crew's work is a loop in place_sound.gd.
 	"nest_worked",  # The same.
 	"nest_shot",  # The same, for each gun.
@@ -50,7 +50,7 @@ const IMPORTANT: Array[String] = [
 	"wave_forecast", "wave_started", "waves_weakened", "enemy_reached_pad", "charge_used",
 ]
 ## The music dips under these. Slag landings are left out, or it would stay down for a whole fall.
-const DIPS_MUSIC: Array[String] = ["warning_started", "shield_failed", "pad_damaged", "crew_down"]
+const DIPS_MUSIC: Array[String] = ["warning_started", "wave_started", "shield_failed", "pad_damaged", "crew_down"]
 ## Spoken over the radio, at a pitch of its own for each crew.
 const RADIO: Array[String] = ["crew_ordered", "crew_arrived", "crew_finished", "crew_recovered", "crew_hurt", "crew_down"]
 const RADIO_PITCHES: Array[float] = [1.0, 0.86, 1.14]
@@ -58,8 +58,9 @@ const SIZES: Array[String] = ["small", "medium", "large"]
 const PHASES: Array[String] = ["calm", "warning", "fall", "salvage"]
 ## The same sound does not start twice within this many milliseconds, which would only be louder.
 const SHORTEST_GAP := 50
-## Longer gaps for what each enemy of a wave does by itself. Forty of them would rattle.
-const LONGER_GAPS: Dictionary[String, int] = {"enemy_hit_pad": 250, "enemy_hit_crew": 250, "wall_struck": 250, "gun_fired": 150, "enemy_reached_pad": 2000}
+## Longer gaps for what each enemy of a wave does by itself, because forty of them would rattle, and
+## for what a crew finds as it walks over new ground.
+const LONGER_GAPS: Dictionary[String, int] = {"enemy_hit_pad": 250, "enemy_hit_crew": 250, "wall_struck": 250, "gun_fired": 150, "enemy_reached_pad": 2000, "pile_found": 1500}
 const VOICES := 20
 ## Players for sounds with no place on the map.
 const FLAT_VOICES := 4
@@ -72,6 +73,7 @@ const FADE_SECONDS := 1.5
 var mood := "calm"
 
 var _is_carrying := false
+var _wave_started_at := -1
 var _sounds: Dictionary[String, AudioStreamRandomizer] = {}
 var _voices: Array[AudioStreamPlayer3D] = []
 var _flat_voices: Array[AudioStreamPlayer] = []
@@ -112,6 +114,7 @@ func clear() -> void:
 	_last_played.clear()
 	_last_saved.clear()
 	_is_carrying = false
+	_wave_started_at = -1
 	mood = "calm"
 	for voice in _voices:
 		voice.stop()
@@ -143,6 +146,10 @@ func play_event(event: Dictionary) -> String:
 	var sound := sound_for(event)
 	if sound.is_empty() or _already_saved(event, sound):
 		return ""
+	if event.type == "wave_started":
+		_wave_started_at = event.step
+	elif event.type == "wave_forecast" and event.step == _wave_started_at:
+		return ""  # A wave that sets off now matters more than one of the next fall.
 	if sound == "waves_weakened":
 		_stop("wave_forecast")  # The new forecast comes just before it, and both are long.
 	if sound in DIPS_MUSIC:
