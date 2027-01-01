@@ -22,7 +22,8 @@ pub(super) struct Post {
 }
 
 impl Sim {
-    /// A crew is where the player sent it, and has no work there.
+    /// A crew is where the player sent it, and has no work there. Whether it waits for the watcher
+    /// is for later, because slag that comes to light in this very step can still stop it.
     pub(crate) fn crew_takes_post(&mut self, index: usize) {
         let since = self.clock.step;
         let crew = self.crews[index].id;
@@ -35,7 +36,20 @@ impl Sim {
             since,
             waits: false,
         });
-        if self.clock.phase == Phase::Warning {
+    }
+
+    /// It never got there after all.
+    pub(crate) fn crew_leaves_post(&mut self, crew: u32) {
+        if let Some(hold) = &mut self.hive {
+            hold.posts.retain(|post| post.crew != crew);
+        }
+    }
+
+    /// A crew that came to its post in this step of the warning may wait there.
+    pub(crate) fn wait_if_just_sent(&mut self, index: usize) {
+        if self.clock.phase == Phase::Warning
+            && self.crews[index].arrived_on_step == Some(self.clock.step)
+        {
             self.wait_for_watcher(index);
         }
     }
