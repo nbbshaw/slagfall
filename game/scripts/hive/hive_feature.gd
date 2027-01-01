@@ -9,6 +9,8 @@ const FIRST_NEST_HEIGHT := 12.0
 const SHOT_AT := 3.0
 const NEST_WIDTH := 4.7
 const FIRST_NEST_WIDTH := 7.0
+## How long the number of a nest says that it got some health back.
+const HEALED_SECONDS := 8
 const PODS_WIDTH := 2.6
 ## How high the watcher flies, in metres.
 const FLIES_AT := 8.0
@@ -31,6 +33,9 @@ var _to := Vector3.ZERO
 ## From a nest to the pile that it is about to eat, by the id of the nest.
 var _meals: Dictionary[int, Node3D] = {}
 var _made_with := []
+## What each nest got back as the calm began, by its id, and until when its number says so.
+var _healed: Dictionary[int, int] = {}
+var _healed_until := 0
 ## What the report says since the last one, and how many of these lines were in one already.
 var _report: Array[String] = []
 ## The tactic that new pods grow against, until the snapshot says whether anybody can see them.
@@ -50,6 +55,7 @@ func clear() -> void:
 	_forget_shapes()
 	_report.clear()
 	_pods_to_tell = ""
+	_healed.clear()
 	_told_lines = 0
 	_losses = 0
 	_told_losses = 0
@@ -77,7 +83,18 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 		_pods_to_tell = ""
 	# A wave that is here matters more than what the hive remembers.
 	var wave: Variant = snapshot.get("waves", {}).get("here")
-	_panel.show_words(HiveWords.memory(snapshot.hive), HiveWords.short_memory(snapshot.hive) if wave == null else "")
+	if _is_gone(snapshot):
+		_panel.show_words("", "")
+	else:
+		_panel.show_words(HiveWords.memory(snapshot.hive), HiveWords.short_memory(snapshot.hive) if wave == null else "")
+
+
+## Whether every nest is broken, so that nothing can hurt the hive any more. While the region has
+## to be scouted, there may be nests that nobody has found, unless the stage says otherwise.
+static func _is_gone(snapshot: Dictionary) -> bool:
+	if snapshot.has("scouting") and snapshot.get("stages", {}).get("stage") not in ["secure", "settle"]:
+		return false
+	return snapshot.hive.nests.all(func(nest: Dictionary) -> bool: return nest.health == 0)
 
 
 func draw(part_step: float) -> void:
@@ -148,6 +165,13 @@ func show_event(event: Dictionary) -> void:
 			else:
 				_tell("hive.broken_by_crew" if event.rare_metal == 0 else "hive.broken_by_crew.rare",
 						{"crew": _crew(event.crew), "metal": event.metal, "rare": event.rare_metal})
+		"nest_healed":
+			if event.step >= _healed_until:
+				_healed.clear()
+			var before := _find(_snapshot.get("hive", {}).get("nests", []), event.nest)
+			if not before.is_empty() and event.health > before.health:
+				_healed[event.nest] = event.health - before.health
+				_healed_until = event.step + HEALED_SECONDS * _steps_per_second
 		"nest_ate":
 			notice_wanted.emit(tr("hive.ate"))
 		"hive_hurt_crew":
@@ -254,7 +278,8 @@ func _nest_label(nest: Dictionary) -> String:
 	if nest.first:
 		lines.append(tr("hive.map.first"))
 	if nest.health < nest.max_health:
-		lines.append("%d/%d" % [nest.health, nest.max_health])
+		var gain := " +%d" % _healed[nest.id] if nest.id in _healed and _snapshot.step < _healed_until else ""
+		lines.append("%d/%d%s" % [nest.health, nest.max_health, gain])
 	if nest.eats_pile != null:
 		lines.append(tr("hive.map.eats").format({"seconds": MapTargets.seconds(nest.eats_at_step - _snapshot.step, _steps_per_second)}))
 	return "\n".join(lines)

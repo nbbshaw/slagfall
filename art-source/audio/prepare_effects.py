@@ -110,6 +110,22 @@ EFFECTS: dict[str, tuple[float, list[int | str]]] = {
     "carrying_started": (-20, [1]),
     "load_dropped": (-19, [1, 2]),
     "load_too_late": (-20, [1]),
+    "nest_found": (-20, [1]),
+    "nest_shot": (-26, [1, 2, 3, 4]),
+    "nest_hit_by_slag": (-16, [1, 2]),
+    "nest_broken": (-16, [1]),
+    "nest_ate": (-22, [1]),
+    "nest_healed": (-25, [1]),
+    "hive_growing": (-21, [1]),
+    "hive_learned": (-18, [1]),
+    "hive_hatched": (-19, [1]),
+    "hive_pods_broken": (-20, [1]),
+    "hive_watcher_stopped": (-20, [1]),
+    "crew_hired": (-21, [1]),
+    "rations_delivered": (-22, [1]),
+    "food_runs_out": (-18, [1]),
+    "person_died": (-20, [1]),
+    "memorial_built": (-22, [1]),
 }
 ## Sounds that repeat often but have few takes. Each take is also played a little slower or
 ## faster, so that the same sound does not come twice in a row.

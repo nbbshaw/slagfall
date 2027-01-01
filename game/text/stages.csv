@@ -4,7 +4,9 @@ stages.title.clear,,Stage {number} of {count}: clear,The machines' main site has
 stages.title.secure,,Stage {number} of {count}: secure,The colony has to prove that it can stand.
 stages.title.settle,,Stage {number} of {count}: settle,The colony has come through its last stand.
 stages.goal.scout,,Seen {percent}% of the {goal}% you need,What ends the scout stage. Crews see ground as they walk.
+stages.goal.scout.hive,,Find the First Nest of the hive,The same where the hive holds the region.
 stages.goal.clear,,Break the machines' main site,What ends the clear stage.
+stages.goal.clear.hive,,Break every nest of the hive,The same where the hive holds the region. Crews and slag break nests. So do guns.
 stages.goal.secure,,Last stand: fall {fall} or sooner,"The last stand is the last fall, which the outpost must survive. The player can call it, or it comes by itself in fall {fall}."
 stages.goal.secure.waits,stages.goal.secure.waits.many,"Last stand: call it after {count} more wave, or it comes in fall {fall}",The same goal while waves still have to be over before the player may call the last stand.
 ,,"Last stand: call it after {count} more waves, or it comes in fall {fall}",The same for more than one.
@@ -13,7 +15,9 @@ stages.goal.proving,,Last stand: keep the outpost standing,Shown once the next f
 stages.goal.settle,,The outpost held. Gather what you can,Shown during the last salvage.
 stages.late,,"Be ready in time for fall {last_fall}, or the region is lost",Shown in the last falls while the region is not ready to be secured.
 stages.short.scout,,Scout: seen {percent}% of {goal}%,One short line for small phones. The same as the goal of the stage.
+stages.short.scout.hive,,Scout: find the First Nest,The same where the hive holds the region.
 stages.short.clear,,Clear: break the main site,One short line for small phones. The same as the goal of the stage.
+stages.short.clear.hive,,Clear: break every nest,The same where the hive holds the region.
 stages.short.secure,,Last stand: fall {fall} or sooner,One short line for small phones. The same as the goal of the stage.
 stages.short.secure.waits,stages.short.secure.waits.many,Last stand: {count} more wave first,One short line for small phones. The same as the goal of the stage.
 ,,Last stand: {count} more waves first,The same for more than one.
@@ -21,7 +25,10 @@ stages.short.secure.alone,,Last stand: fall {fall},One short line for small phon
 stages.short.proving,,Last stand: keep the outpost standing,One short line for small phones. The same as the goal of the stage.
 stages.short.settle,,Settle: gather what you can,One short line for small phones. The same as the goal of the stage.
 stages.begins.scout,,Scout the region.,Not used while every region starts with this stage.
+stages.begins.scout.hive,,Find the First Nest of the hive.,The same where the hive holds the region.
 stages.begins.clear,,You have found enough. Now break the machines' main site.,A message as the clear stage begins.
+stages.begins.clear.hive,,"The hive holds this region. Break every nest, then call your last stand.","The same where the hive holds the region, at the start of a run."
+stages.begins.clear.hive.found,,You found the First Nest. Now break every nest of the hive.,The same where the player had to find it first.
 stages.begins.secure,,"The region is ready. Call your last stand in a calm, or it comes in fall {fall}.",A message as the secure stage begins.
 stages.begins.secure.waits,stages.begins.secure.waits.many,"Ready. Call your last stand after {count} more wave, or it comes in fall {fall}.",The same while waves still have to be over first. Keep it short.
 ,,"Ready. Call your last stand after {count} more waves, or it comes in fall {fall}.",The same for more than one.
@@ -37,7 +44,9 @@ stages.called.order,,You called it: fall {fall} is the last stand.,A message.
 stages.called.waited,,Fall {fall} is the last stand. Keep the outpost standing.,A message when the player had no falls left to choose from.
 stages.report.taken,,The region is yours.,A line in the report at the end of a run.
 stages.report.not_taken.scout,,Too much of the region was still unseen.,Why the region was not taken. A line in the report at the end of a run.
+stages.report.not_taken.scout.hive,,Nobody found the First Nest of the hive.,The same where the hive holds the region.
 stages.report.not_taken.clear,,The machines' main site still stood.,Why the region was not taken. A line in the report at the end of a run.
+stages.report.not_taken.clear.hive,,The hive still had nests.,The same where the hive holds the region.
 stages.report.not_taken.secure,,The region was ready too late for a last stand.,Why the region was not taken. A line in the report at the end of a run.
 screen.report.not_secured,,The region was not taken,The title of the report when the outpost stands but the region was never secured.
 screen.refused.not_secured_yet,,The region is not ready for its last stand yet.,Why an order was refused.

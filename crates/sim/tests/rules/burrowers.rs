@@ -236,3 +236,18 @@ fn a_save_made_while_a_gun_shoots_at_a_nest_goes_on_the_same() {
     let mut twin = Sim::load(&sim.save("test", Land::Flat)).unwrap().0;
     assert_eq!(run(&mut sim, 2 * CYCLE), run(&mut twin, 2 * CYCLE));
 }
+
+/// A region that the hive holds may have no waves, and the guns are still of use there.
+#[test]
+fn guns_shoot_at_nests_without_any_waves() {
+    let mut rules = rules_with_both();
+    rules.waves = None;
+    let mut sim = with_metal(rules);
+    gun_at(&mut sim, beside(EAST));
+    let before = nest(&sim, EAST).health;
+    run(&mut sim, 5 * STEPS_PER_SECOND);
+    assert_eq!(before - nest(&sim, EAST).health, 5);
+
+    let mut twin = Sim::load(&sim.save("test", Land::Flat)).unwrap().0;
+    assert_eq!(run(&mut sim, 2 * CYCLE), run(&mut twin, 2 * CYCLE));
+}

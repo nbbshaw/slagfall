@@ -134,7 +134,7 @@ fn guns_need_buildings_and_waves_and_a_name_of_their_own() {
         Sim::new(1, rules, Region::flat()).unwrap_err()
     };
     assert!(without(|rules| rules.buildings = None).contains("buildings.json must be on too"));
-    assert!(without(|rules| rules.waves = None).contains("waves.json must be on too"));
+    assert!(without(|rules| rules.waves = None).contains("waves.json or hive.json must be on too"));
     let twice = without(|rules| {
         let gun = rules.guns.as_ref().unwrap().guns[0].building.clone();
         rules.buildings.as_mut().unwrap().kinds.push(gun);
