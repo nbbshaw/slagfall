@@ -40,6 +40,14 @@ impl Random {
         Self::for_fall(seed ^ 0x6761_6c65_2077_696e, fall)
     }
 
+    /// Where a zone lies in the rough area that shows first. Each has its own, so that one never
+    /// tells of another.
+    pub(crate) fn for_rough_area(seed: u64, fall: u32, zone: u32) -> Self {
+        let mut mixer = Self::for_fall(seed ^ 0x726f_7567_6861_7265, fall);
+        let mixed = mixer.next();
+        Self(mixed ^ u64::from(zone))
+    }
+
     /// How long the run is. The constant keeps this from repeating what another feature rolls.
     pub(crate) fn for_length(seed: u64) -> Self {
         Self::for_fall(seed ^ 0x6c65_6e67_7468_2121, 0)

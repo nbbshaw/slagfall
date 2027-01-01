@@ -2,8 +2,9 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::RoughRules;
 use crate::MAP_SIZE;
-use crate::rules::{MOST, in_range};
+use crate::rules::{MOST, if_on, in_range};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -25,6 +26,13 @@ pub struct FallRules {
     /// one smaller.
     pub surprise_percent: u32,
     pub blast_radius_per_size: i32,
+    /// `None` while every zone shows exactly where it is from the start of the warning.
+    #[serde(
+        default,
+        deserialize_with = "if_on",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub rough: Option<RoughRules>,
 }
 
 impl FallRules {
@@ -64,6 +72,7 @@ impl FallRules {
             0,
             MAP_SIZE,
         )?;
-        Ok(())
+        let rough = self.rough.as_ref();
+        rough.map_or(Ok(()), |rough| rough.check(self.zone_radius))
     }
 }

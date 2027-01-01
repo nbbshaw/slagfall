@@ -63,10 +63,14 @@ pub struct StandingBeacon {
 pub struct BeaconCall {
     /// The zones, nearest first.
     pub takes: Vec<u32>,
-    /// Their forecast sizes added up. Once slag is falling, what the piece really weighs.
+    /// More zones that it may take. They show only as a rough area, so nobody can tell yet whether
+    /// they are in reach. Left out when there are none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub may_take: Vec<u32>,
+    /// The forecast sizes of `takes` added up. Once slag is falling, what the piece really weighs.
     pub size: u32,
     pub blast_radius: i32,
-    /// The most it can weigh, as far as the forecast tells.
+    /// The most it can weigh, as far as the forecast tells, with all of `may_take` that it can hold.
     pub largest_size: u32,
     pub largest_blast_radius: i32,
     /// Whether a piece of any size it can have would get through to the pad, with everything as
