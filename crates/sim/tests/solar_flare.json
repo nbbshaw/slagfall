@@ -1,10 +1,12 @@
 {
-  "seed": 72,
+  "seed": 80,
   "steps": 800,
-  "checksum": "038a4de2f70145ed",
+  "checksum": "56d8f966dc78ab47",
   "rules": {
     "phases": {
-      "calm_seconds": [4],
+      "calm_seconds": [
+        10
+      ],
       "calm_percent": {
         "flat": 100,
         "glass_desert": 85,
@@ -21,7 +23,7 @@
       "salvage_seconds": 6
     },
     "falls": {
-      "count": 4,
+      "count": 3,
       "first_zones": 4,
       "extra_zones": 1,
       "first_slag": 8,
@@ -34,19 +36,19 @@
       "blast_radius_per_size": 512
     },
     "pad": {
-      "health": 1000,
+      "health": 150,
       "radius": 640,
       "damage_per_size": 15
     },
     "shields": {
-      "health": 90,
+      "health": 300,
       "radius": 1024,
       "damage_per_size": 30,
       "setup_seconds": 15,
       "metal_cost": 20,
       "metal_cost_rise": 15,
-      "rare_metal_cost": 10,
-      "rare_metal_cost_rise": 5,
+      "rare_metal_cost": 0,
+      "rare_metal_cost_rise": 0,
       "start": [
         {
           "x": 0,
@@ -60,8 +62,8 @@
       "damage_per_size": 50,
       "heal_per_second": 2,
       "treatment_cost": 5,
-      "gather_per_second": 1,
-      "repair_per_second": 2,
+      "gather_per_second": 20,
+      "repair_per_second": 6,
       "repair_metal_per_second": 1,
       "start": [
         {
@@ -92,12 +94,65 @@
       ],
       "cooling_step_seconds": 20
     },
+    "buildings": {
+      "refund_percent": 50,
+      "steepest": 192,
+      "kinds": [
+        {
+          "name": "shed",
+          "width": 1,
+          "depth": 1,
+          "price": {
+            "metal": 10,
+            "rare_metal": 0
+          },
+          "build_seconds": 5,
+          "health": 60,
+          "damage_per_size": 20
+        },
+        {
+          "name": "long_hall",
+          "width": 3,
+          "depth": 2,
+          "price": {
+            "metal": 20,
+            "rare_metal": 5
+          },
+          "build_seconds": 10,
+          "health": 100,
+          "damage_per_size": 30
+        }
+      ]
+    },
+    "power": {
+      "outpost_powers": 2,
+      "short_damage_percent": 200,
+      "generators": [
+        {
+          "building": {
+            "name": "power_generator",
+            "width": 1,
+            "depth": 1,
+            "price": {
+              "metal": 10,
+              "rare_metal": 0
+            },
+            "build_seconds": 5,
+            "health": 60,
+            "damage_per_size": 20
+          },
+          "powers": 1
+        }
+      ]
+    },
     "weather": {
-      "first_fall": 3,
+      "first_fall": 2,
       "falls_between": 2,
       "chance_percent": 100,
       "regions": {
-        "flat": ["spore_bloom"],
+        "flat": [
+          "solar_flare"
+        ],
         "glass_desert": [],
         "slag_sea": [],
         "fungus_forest": [],
@@ -119,14 +174,24 @@
       "gale": {
         "most_drift": 1536
       },
-      "spore_bloom": {
-        "seconds_per_bite": 2,
-        "metal_per_bite": 1
+      "solar_flare": {
+        "outpost_power_percent": 50,
+        "zone_radius_percent": 40
       }
     }
   },
   "commands": [
-    {"step":5,"type":"shelter_crew","crew":1},
-    {"step":541,"type":"gather","crew":1,"pile":20}
+    {
+      "step": 0,
+      "type": "gather",
+      "crew": 3,
+      "pile": 8
+    },
+    {
+      "step": 350,
+      "type": "build_shield",
+      "x": 8320,
+      "y": 9600
+    }
   ]
 }

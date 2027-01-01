@@ -17,13 +17,14 @@ pub struct WeatherRules {
     pub falls_between: u32,
     /// How often a fall that may have weather does.
     pub chance_percent: u32,
-    /// Which kinds each type of region has. A fall that has weather has one of them.
+    /// Which kinds each type of region has. A fall that has weather has one of them. Solar flares
+    /// are left out while power is off, because they would only help.
     pub regions: RegionWeather,
     pub acid_fog: FogRules,
     pub cold_snap: ColdRules,
     pub dust_storm: DustRules,
     pub gale: GaleRules,
-    pub spore_bloom: SporeRules,
+    pub solar_flare: FlareRules,
 }
 
 /// A region without any never has weather.
@@ -76,13 +77,14 @@ pub struct GaleRules {
     pub most_drift: i32,
 }
 
-/// Spores eat metal that lies on the ground. Slag that is still hot burns them.
+/// The outpost has less power until the next warning. The charged sky also makes the forecast of
+/// where slag lands sharper.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct SporeRules {
-    pub seconds_per_bite: u32,
-    /// What each cold pile loses to a bite.
-    pub metal_per_bite: u32,
+pub struct FlareRules {
+    /// What is left of the outpost's own power, rounded down. Generators are not hurt.
+    pub outpost_power_percent: u32,
+    pub zone_radius_percent: u32,
 }
 
 impl RegionWeather {
@@ -147,8 +149,18 @@ impl WeatherRules {
         let cooling = self.dust_storm.cooling_percent;
         in_range("dust cooling_percent", cooling, 100, 1_000)?;
         in_range("gale most_drift", self.gale.most_drift, 1, MAP_SIZE / 8)?;
-        let spores = &self.spore_bloom;
-        in_range("spore seconds_per_bite", spores.seconds_per_bite, 1, 100)?;
-        in_range("spore metal_per_bite", spores.metal_per_bite, 1, MOST)
+        let flare = &self.solar_flare;
+        in_range(
+            "flare outpost_power_percent",
+            flare.outpost_power_percent,
+            0,
+            100,
+        )?;
+        in_range(
+            "flare zone_radius_percent",
+            flare.zone_radius_percent,
+            1,
+            100,
+        )
     }
 }

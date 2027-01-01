@@ -232,6 +232,19 @@ func test_labels_do_not_cover_each_other() -> void:
 	_check(labels.size() == 5, "all five labels are there")
 
 
+func test_words_keep_off_a_ring_that_they_would_hide() -> void:
+	var sim := _new_paused_run()
+	sim.state.zones.append({"zone": 1, "x": 8192, "y": 5000, "radius": 200, "likely_size": 2, "blast_radius": 900})
+	sim.state.zones.append({"zone": 2, "x": 8192, "y": 11500, "radius": 1800, "likely_size": 2, "blast_radius": 900})
+	_camera.go_to(Ground.to_world(8192, 8192))
+	_sim.advanced.emit(sim.steps)
+	view.draw(0.0)
+	var ring: Node3D = view._zones[1]
+	var top := _camera.unproject_position(ring.global_position - Vector3(0, 0, 200.0 / Ground.UNITS_PER_METRE)).y
+	_check((ring.get_child(0) as MapLabel)._rect_on_screen(_camera).end.y <= top + 1.0, "they stand above a small ring")
+	_check((view._zones[2].get_child(0) as MapLabel).home == Vector2.ZERO, "and stay in the middle of a wide one")
+
+
 func test_badges_do_not_hide_landing_zones() -> void:
 	var sim := _new_paused_run()
 	var badge: CrewBadge = view._crews[1].number

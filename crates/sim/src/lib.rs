@@ -62,7 +62,8 @@ pub use buildings::{
 pub use carry::{CarryEvent, CarryRules, LoadView};
 pub use chains::{
     Batch, BeltRoute, BeltRules, BeltView, ChainEvent, ChainOrder, ChainRules, ChainsView,
-    DepositRules, DepositView, PadStore, Spot, StockView, Work, WorkKind, WorkState, WorkView,
+    DepositRules, DepositView, LandGoods, PadStore, Spot, StockView, Work, WorkKind, WorkState,
+    WorkView,
 };
 pub use charges::{ChargeEvent, ChargeOrder, ChargeRules, ChargesView};
 pub use clock::{CalmPercent, PhaseRules};
@@ -110,7 +111,7 @@ pub use waves::{
     EnemyKind, EnemyRules, EnemyView, WaveEvent, WaveRules, WaveTiming, WaveView, WavesView,
 };
 pub use weather::{
-    ColdRules, Compass, DustRules, FogRules, GaleRules, RegionWeather, SporeRules, WeatherEffect,
+    ColdRules, Compass, DustRules, FlareRules, FogRules, GaleRules, RegionWeather, WeatherEffect,
     WeatherEvent, WeatherKind, WeatherRules, WeatherView,
 };
 

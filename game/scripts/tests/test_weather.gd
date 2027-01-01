@@ -4,7 +4,7 @@ extends "screen_test.gd"
 const FORECAST := {"kind": "acid_fog", "fall": 3, "is_here": false, "crew_damage_per_second": 3}
 const COLD := {"kind": "cold_snap", "fall": 3, "is_here": false, "cools_times_faster": 2, "gathered_times_faster": 2}
 const GALE := {"kind": "gale", "fall": 3, "is_here": false, "blows_to": "south_east", "most_drift": 1536}
-const SPORES := {"kind": "spore_bloom", "fall": 3, "is_here": false, "seconds_per_bite": 4, "metal_per_bite": 1}
+const FLARE := {"kind": "solar_flare", "fall": 3, "is_here": false, "outpost_power_percent": 50, "zone_radius_percent": 50}
 const DUST := {"kind": "dust_storm", "fall": 3, "is_here": false, "cooling_percent": 115}
 
 
@@ -185,25 +185,33 @@ func test_a_gale_draws_out_landing_zones() -> void:
 	_check(view._zones[1] is not ZoneRing and view._zones[1].get_child(1) is ZoneRing, "only the outline of its blast is left")
 
 
-func test_spores_say_what_they_eat() -> void:
+func test_a_flare_says_how_long_it_weakens_the_outpost() -> void:
 	var sim := _new_paused_run()
-	var pile: Dictionary = sim.state.piles[0]
-	pile.merge({"heat": 0, "rare_metal": 0, "cools_at_step": null}, true)
-	_show(sim, SPORES)
-	_check(_feature()._ground is SporeBloom and "fall 3" in _text("WeatherTitle"), "they have a look and words of their own")
-	_check("every 4 seconds" in _text("WeatherText") and "{" not in _text("WeatherText"), "with the numbers: " + _text("WeatherText"))
-	var targets := MapTargets.new()
-	_check("Spores" not in targets._pile(pile, _sim.snapshot(), 10), "metal is safe until they come")
-	_show(sim, SPORES.merged({"is_here": true}, true))
-	_check("Spores" in targets._pile(pile, _sim.snapshot(), 10), "then the list says it")
-	_check("Spores" not in targets._pile(pile.merged({"heat": 2}, true), _sim.snapshot(), 10), "but not of hot slag")
-	for bite in 3:
-		_hear("spores_ate_metal", 0, {"pile": 1, "metal": 1, "left": 5})
-	_check("eaten 3 metal so far" in _feature().report(false), "the report comes before they are done: " + _feature().report(false))
-	_hear("spores_ate_metal", 0, {"pile": 1, "metal": 1, "left": 4})
-	_check("Spores ate 4 metal" in _feature().report(true), "the end of the run tells it all: " + _feature().report(true))
-	_sim.event_received.emit({"type": "phase_started", "phase": "warning", "fall": 4, "step": 1, "ends_at_step": 900})
-	_check(_feature().report(false).is_empty(), "the next fall starts anew")
+	sim.state["power"] = {"supply": 2, "needed": 2, "is_short": false, "short_damage_percent": 200}
+	_show(sim, FLARE)
+	_check(_feature()._ground is SolarFlare and "fall 3" in _text("WeatherTitle"), "it has a look and words of its own")
+	_check("50% of its power" in _text("WeatherText") and "{" not in _text("WeatherText"), "it says what comes: " + _text("WeatherText"))
+	sim.state.power.merge({"supply": 1, "is_short": true, "weakened_by_flare": true}, true)
+	_show(sim, FLARE.merged({"is_here": true}, true))
+	_check("50% of its power" in _text("WeatherText"), "and what it does once it is here: " + _text("WeatherText"))
+	var shortage := PowerPanel.new()
+	_check("solar flare" in shortage.effect_of_another(sim.state.power) and "{" not in shortage.effect_of_another(sim.state.power),
+			"also while the player places another shield: " + shortage.effect_of_another(sim.state.power))
+	_check("1 of 2 shields" in shortage.effect(sim.state.power) and "solar flare" in shortage.effect(sim.state.power),
+			"the panel for power gives the cause: " + shortage.effect(sim.state.power))
+	_show(sim, {})
+	_check(_control("WeatherPanel").visible and "over" in _text("WeatherTitle") and "next warning" in _text("WeatherText"),
+			"the harm still shows in the calm after it: " + _text("WeatherText"))
+	_check("next warning" in _feature().words_at("pad", Vector2i(8192, 8192)), "also in the list")
+	var opened := WeatherFeature.new()
+	_check(opened.is_on(_sim.snapshot()), "even in a run that is opened from a save only then")
+	opened._panel.free()
+	opened.free()
+	sim.state.power.erase("weakened_by_flare")
+	_check("Generators" in shortage.effect(sim.state.power), "without a flare, generators are the way out")
+	shortage.free()
+	_show(sim, {})
+	_check(not _control("WeatherPanel").visible and _feature().words_at("pad", Vector2i(8192, 8192)).is_empty(), "then it is all over")
 
 
 func test_nobody_calls_a_forecast_wrong_that_dust_hid() -> void:
@@ -278,7 +286,7 @@ func test_it_fits_on_a_phone() -> void:
 			TextSize.apply(tree, factor)
 			tree.root.size = size
 			var orders_at: Array[Rect2] = []
-			for weather: Dictionary in [{}, _here(), GALE, SPORES]:
+			for weather: Dictionary in [{}, _here(), GALE, FLARE]:
 				_show(sim, weather)
 				for frame in 6:
 					await tree.process_frame

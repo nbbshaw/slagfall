@@ -66,6 +66,26 @@ func test_small_screens_start_with_one_line() -> void:
 	_check(sim.state.people.size() == 9, "looking changes nothing")
 
 
+func test_enemies_hide_the_panel_on_small_screens_only() -> void:
+	var sim := _run_with_people()
+	orders.toggle_crew(1)
+	var wave := {"fall": 1, "last_stand": false, "timing": "in_calm", "kind": "marcher", "count": 3, "to_come": 3, "left": 3,
+			"route": [{"x": 0, "y": 8192}, {"x": 7808, "y": 8192}]}
+	for size: Vector2i in [Vector2i(360, 640), Vector2i(640, 360), Vector2i(1280, 720)]:
+		tree.root.size = size
+		await _settle()
+		var small := size.x < 1280
+		for here: bool in [false, true, false]:
+			sim.state["waves"] = {"coming": null, "here": wave if here else null, "phase_waits_until_step": null,
+					"enemies": [], "reach": 384, "pad_damage_per_second": 1, "crew_damage_per_second": 5,
+					"damage_per_size": 50, "crew_hits_for_per_second": 3}
+			_sim.advanced.emit(sim.steps)
+			_check(_panel().visible == not (small and here), "%s, enemies here: %s" % [size, here])
+	sim.state.erase("waves")
+	_sim.advanced.emit(sim.steps)
+	_check(_panel().visible, "it shows while waves are off")
+
+
 func test_the_report_names_who_was_hurt() -> void:
 	_run_with_people()
 	_sim.event_received.emit({"type": "phase_started", "step": 1, "phase": "warning", "fall": 1, "ends_at_step": 9})

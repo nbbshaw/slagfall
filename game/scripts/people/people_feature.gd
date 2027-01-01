@@ -10,6 +10,7 @@ var _people: Array = []
 var _crew_names := {}
 ## For each crew that slag hurt in this fall, who took it worst and whether the crew went down.
 var _hurt := {}
+var _wave_is_here := false
 
 
 func is_on(snapshot: Dictionary) -> bool:
@@ -19,7 +20,8 @@ func is_on(snapshot: Dictionary) -> bool:
 func clear() -> void:
 	_people = []
 	_hurt = {}
-	_panel.show_crew("", [])
+	_wave_is_here = false
+	_panel.show_crew("", [], false)
 
 
 func top_panel() -> Control:
@@ -30,12 +32,13 @@ func top_panel() -> Control:
 
 func show_snapshot(snapshot: Dictionary, _steps_per_second: int) -> void:
 	_people = snapshot.people
+	_wave_is_here = snapshot.get("waves", {}).get("here") != null
 	for crew: Dictionary in snapshot.crews:
 		_crew_names[crew.id] = crew.name
 
 
 func show_choice(crew: int, _thing: int, _placing: bool) -> void:
-	_panel.show_crew(_crew_names.get(crew, ""), _people.filter(func(person: Dictionary) -> bool: return person.crew == crew))
+	_panel.show_crew(_crew_names.get(crew, ""), _people.filter(func(person: Dictionary) -> bool: return person.crew == crew), _wave_is_here)
 
 
 func show_event(event: Dictionary) -> void:

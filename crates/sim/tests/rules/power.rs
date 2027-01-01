@@ -10,7 +10,7 @@ use super::*;
 const SPOT: i32 = 32 * 256 + 128 + 2560;
 
 /// The outpost powers one shield, and this many stand from the start.
-fn power_rules(mut rules: Rules, shields: usize) -> Rules {
+pub fn power_rules(mut rules: Rules, shields: usize) -> Rules {
     rules = with_buildings(rules);
     let mut building = rules.buildings.as_ref().unwrap().kinds[0].clone();
     building.name = "power_generator".into();
@@ -42,7 +42,7 @@ fn rich(rules: Rules) -> Sim {
     sim
 }
 
-fn power(sim: &Sim) -> PowerView {
+pub fn power(sim: &Sim) -> PowerView {
     sim.snapshot().power.unwrap()
 }
 
@@ -52,10 +52,11 @@ fn view(supply: u32, needed: u32) -> PowerView {
         needed,
         is_short: needed > supply,
         short_damage_percent: 200,
+        weakened_by_flare: false,
     }
 }
 
-fn told(events: &[Event]) -> Vec<(u32, PowerEvent)> {
+pub fn told(events: &[Event]) -> Vec<(u32, PowerEvent)> {
     let only = events.iter().filter_map(|event| match &event.kind {
         EventKind::Power(kind) => Some((event.step, kind.clone())),
         _ => None,

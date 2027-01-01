@@ -317,7 +317,10 @@ impl Sim {
 
     pub(crate) fn gun_work_fits(&self, task: Task, target: Point) -> bool {
         let new_place_fits = match task {
-            Task::PackGun { to, .. } => is_on_map(to),
+            Task::PackGun { building, to } => {
+                let spot = self.spot_for_move(building, to.x, to.y);
+                is_on_map(to) && spot.is_some_and(|spot| spot.middle() == to)
+            }
             _ => true,
         };
         task.gun().is_some_and(|building| {

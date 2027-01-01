@@ -9,7 +9,7 @@ pub enum WeatherKind {
     ColdSnap,
     DustStorm,
     Gale,
-    SporeBloom,
+    SolarFlare,
 }
 
 /// North is towards smaller `y`.
@@ -57,14 +57,6 @@ pub enum WeatherEvent {
         y: i32,
         seconds_left: u32,
     },
-    /// Spores took a bite of a pile that the player can see. With no metal `left` it is gone.
-    SporesAteMetal {
-        pile: u32,
-        x: i32,
-        y: i32,
-        metal: u32,
-        left: u32,
-    },
 }
 
 /// The weather that is here or has been announced.
@@ -98,9 +90,10 @@ pub enum WeatherEffect {
         blows_to: Compass,
         most_drift: i32,
     },
-    /// Every cold pile on the ground loses metal. Slag that is still hot does not.
-    SporeBloom {
-        seconds_per_bite: u32,
-        metal_per_bite: u32,
+    /// The outpost gives less power until the next warning, and slag lands closer to the middle of
+    /// its zone, which `radius` of each zone already counts.
+    SolarFlare {
+        outpost_power_percent: u32,
+        zone_radius_percent: u32,
     },
 }

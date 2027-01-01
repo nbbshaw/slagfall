@@ -506,6 +506,27 @@ fn chains_on_land_that_is_not_all_there_are_refused() {
     assert_eq!(refused, Err(LoadError::Damaged(why.into())));
 }
 
+/// Drills may stand on any slope, but not off the map.
+#[test]
+fn a_drill_off_the_map_is_refused() {
+    let save = with_a_belt(|_| {});
+    for place in [i32::MAX, i32::MIN, 1 << 24, -1, 63, 64] {
+        for side in ["x", "y"] {
+            let mut save = save.clone();
+            let drill = &mut save["buildings"]["state"]["placed"][0];
+            assert_eq!(drill["tiles"]["width"], 2);
+            drill["tiles"][side] = Value::from(place);
+            let why = "the save makes no sense: where a building stands";
+            let refused = load(&with_header(&save.to_string(), BUILD)).map(|_| ());
+            assert_eq!(
+                refused,
+                Err(LoadError::Damaged(why.into())),
+                "{side} {place}"
+            );
+        }
+    }
+}
+
 /// Something in the flows that is nowhere on the map could close a loop with a belt laid later.
 #[test]
 fn flows_with_more_in_them_than_the_map_are_refused() {
@@ -1689,6 +1710,8 @@ fn a_save_with_impossible_guns_is_refused() {
         loads(&save)
     };
     let setup = replay.rules.guns.as_ref().unwrap().guns[0].setup_seconds;
+    let new_x = packing.pointer("/crews/state/2/task/PackGun/to/x");
+    let new_x = new_x.unwrap().as_i64().unwrap();
     assert!(with(&packing, "/guns/state/guns/0/set_up", 0.into()));
     assert!(with(&packing, "/guns/state/guns/0/set_up", setup.into()));
     for (what, save, path, value) in [
@@ -1715,6 +1738,12 @@ fn a_save_with_impossible_guns_is_refused() {
             &packing,
             "/crews/state/2/task/PackGun/to/x",
             (-1).into(),
+        ),
+        (
+            "not the middle of its new place",
+            &packing,
+            "/crews/state/2/task/PackGun/to/x",
+            (new_x + 1).into(),
         ),
         (
             "another gun",

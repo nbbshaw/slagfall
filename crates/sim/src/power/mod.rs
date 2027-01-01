@@ -46,13 +46,18 @@ impl Sim {
             let kind = self.kind_of_building(id);
             kind.map_or(0, |kind| self.powered_by_kind(&kind.name))
         });
-        let supply = rules.outpost_powers + given.sum::<u32>();
+        let flare = self.flare_on_power();
+        // In 64 bits, because the rules allow a very strong outpost.
+        let percent = flare.map_or(100, |flare| u64::from(flare.outpost_power_percent));
+        let outpost = (u64::from(rules.outpost_powers) * percent / 100) as u32;
+        let supply = outpost + given.sum::<u32>();
         let needed = self.shields.iter().filter(|s| s.health > 0).count() as u32;
         Some(PowerView {
             supply,
             needed,
             is_short: needed > supply,
             short_damage_percent: rules.short_damage_percent,
+            weakened_by_flare: flare.is_some(),
         })
     }
 

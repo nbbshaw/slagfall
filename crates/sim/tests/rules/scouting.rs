@@ -165,7 +165,7 @@ fn hidden_zones(open: &Sim, sim: &Sim) -> Vec<ZoneView> {
 }
 
 /// How far the zone is from the closest ground that has been seen, squared.
-fn gap_to_seen(sim: &Sim, zone: &ZoneView) -> i32 {
+pub fn gap_to_seen(sim: &Sim, zone: &ZoneView) -> i32 {
     let seen = sim.seen();
     let gap = |at: i32, start: i32| at - at.clamp(start, start + 255);
     let gaps = (0..64 * 64).filter(|&tile| seen[tile as usize] == 1);

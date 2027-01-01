@@ -4,16 +4,16 @@ use super::trucks::{build, take, with_trucks};
 use super::*;
 use slagfall_planet::{Planet, PlanetSize, RegionKind};
 use slagfall_sim::{
-    BeaconEvent, BeaconOrder, CarryEvent, ColdRules, Compass, DustRules, FogRules, GaleRules, Land,
-    PileView, RegionWeather, ScoutingEvent, SporeRules, WeatherEffect, WeatherEvent, WeatherKind,
-    WeatherRules, WeatherView, ZoneView,
+    BeaconEvent, BeaconOrder, CarryEvent, ColdRules, Compass, DustRules, FlareRules, FogRules,
+    GaleRules, Land, PileView, PowerEvent, RegionWeather, ScoutingEvent, WeatherEffect,
+    WeatherEvent, WeatherKind, WeatherRules, WeatherView, ZoneView,
 };
 
 const FOG: WeatherKind = WeatherKind::AcidFog;
 const COLD: WeatherKind = WeatherKind::ColdSnap;
 pub(super) const DUST: WeatherKind = WeatherKind::DustStorm;
 const GALE: WeatherKind = WeatherKind::Gale;
-const SPORES: WeatherKind = WeatherKind::SporeBloom;
+const FLARE: WeatherKind = WeatherKind::SolarFlare;
 
 /// Fog in falls 3 and 6. Slag does no harm, so whatever a crew loses, it loses to the fog.
 pub fn rules_with_fog() -> Rules {
@@ -40,9 +40,9 @@ pub fn rules_with_fog() -> Rules {
             cooling_percent: 115,
         },
         gale: GaleRules { most_drift: 1_536 },
-        spore_bloom: SporeRules {
-            seconds_per_bite: 2,
-            metal_per_bite: 1,
+        solar_flare: FlareRules {
+            outpost_power_percent: 50,
+            zone_radius_percent: 40,
         },
     });
     rules
@@ -666,7 +666,7 @@ fn kinds_on(region: &Region, regions: &RegionWeather) -> Vec<WeatherKind> {
             WeatherEffect::ColdSnap { .. } => COLD,
             WeatherEffect::DustStorm { .. } => DUST,
             WeatherEffect::Gale { .. } => GALE,
-            WeatherEffect::SporeBloom { .. } => SPORES,
+            WeatherEffect::SolarFlare { .. } => FLARE,
         });
         if kind.is_some_and(|kind| !found.contains(&kind)) {
             found.extend(kind);
@@ -739,10 +739,10 @@ fn the_shipped_weather_is_what_the_design_says() {
         flat: vec![FOG],
         glass_desert: vec![DUST, GALE],
         slag_sea: vec![FOG, GALE],
-        fungus_forest: vec![FOG, SPORES],
-        polar_ice: vec![COLD],
+        fungus_forest: vec![FOG],
+        polar_ice: vec![COLD, FLARE],
         canyon: vec![FOG, DUST],
-        megastructure: vec![FOG],
+        megastructure: vec![FOG, FLARE],
     };
     assert_eq!(weather.regions, designed);
     let mut rules = rules();
@@ -805,7 +805,7 @@ fn the_guide_shows_the_weather_of_each_kind() {
         cold,
         rules_with_dust(),
         rules_with_gale(),
-        rules_with_spores(),
+        rules_with_flare(1),
     ] {
         let mut sim = sim_with(1, rules);
         run(&mut sim, CYCLE);
@@ -1372,207 +1372,199 @@ fn a_gale_outside_its_limits_is_refused() {
     }
 }
 
-/// Spores in falls 3 and 6, which take a bite every other second. No shields, so that all slag
-/// lands.
-fn rules_with_spores() -> Rules {
-    let mut rules = rules_with_dust();
-    rules.weather.as_mut().unwrap().regions.flat = vec![SPORES];
+/// A flare in falls 3 and 6, on an outpost that powers two shields.
+pub(super) fn rules_with_flare(shields: usize) -> Rules {
+    let mut rules = super::power::power_rules(rules_with_fog(), shields);
+    rules.weather.as_mut().unwrap().regions.flat = vec![FLARE];
+    rules.power.as_mut().unwrap().outpost_powers = 2;
     rules
 }
 
-/// What spores ate in these events: the step, the pile, how much and what is left.
-fn bites(events: &[Event]) -> Vec<(u32, u32, u32, u32)> {
-    let bites = events.iter().filter_map(|event| match event.kind {
-        EventKind::Weather(WeatherEvent::SporesAteMetal {
-            pile, metal, left, ..
-        }) => Some((event.step, pile, metal, left)),
-        _ => None,
-    });
-    bites.collect()
+/// From the warning of the flare to the next warning, also once the slag has been gathered.
+#[test]
+fn a_flare_weakens_the_outpost_until_the_next_warning() {
+    let mut sim = sim_with(1, rules_with_flare(2));
+    let (begins, ends) = (2 * CYCLE + WARNING_AT, 3 * CYCLE + WARNING_AT);
+    let mut events = Vec::new();
+    while sim.step() < ends + 10 {
+        events.extend(sim.advance());
+        let now = super::power::power(&sim);
+        let weak = (begins..ends).contains(&sim.step());
+        assert_eq!(now.weakened_by_flare, weak, "step {}", sim.step());
+        assert_eq!(now.supply, if weak { 1 } else { 2 });
+        // Broken shields need none.
+        let standing = sim
+            .snapshot()
+            .shields
+            .iter()
+            .filter(|one| one.health > 0)
+            .count();
+        assert_eq!(now.is_short, weak && standing == 2);
+        let usual = rules().shields.damage_per_size;
+        let damage = if now.is_short { 2 * usual } else { usual };
+        assert_eq!(sim.snapshot().damage_per_size.shield, damage);
+    }
+    let told = super::power::told(&events);
+    let short = PowerEvent::PowerShort {
+        supply: 1,
+        needed: 2,
+    };
+    assert_eq!(told[0], (begins, short), "{told:?}");
 }
 
 #[test]
-fn spores_eat_cold_metal_and_leave_hot_slag_alone() {
-    let mut rules = rules_with_spores();
-    // Enough that no old pile runs out.
-    rules.salvage.old_pile_metal = 1_000;
-    rules.salvage.metal_per_size = 1_000;
+fn a_flare_does_not_hurt_generators() {
+    let rules = rules_with_flare(1);
     let mut sim = sim_with(1, rules);
-    assert_eq!(bites(&run(&mut sim, 2 * CYCLE + WARNING_AT)), []);
-    let mut before = sim.snapshot();
-    let (mut hot, mut cold) = (0, 0);
-    for _ in WARNING_AT..CYCLE - 1 {
-        let bitten = bites(&sim.advance());
-        let now = sim.snapshot();
-        let feeding = now.step.is_multiple_of(20);
-        for pile in &before.piles {
-            let is = now.piles.iter().find(|other| other.id == pile.id).unwrap();
-            let eaten = bitten.iter().filter(|bite| bite.1 == pile.id).count() as u32;
-            // Slag that cools down on this very step is cold when the spores come.
-            assert_eq!(eaten, u32::from(feeding && is.heat == 0), "{pile:?}");
-            assert_eq!(is.metal, pile.metal - eaten);
-            hot += u32::from(feeding && is.heat > 0);
-            cold += eaten;
-        }
-        before = now;
-    }
-    assert!(hot > 0 && cold > 0, "{hot}, {cold}");
-    sim.advance();
+    give(&mut sim, Order::Gather { crew: 1, pile: 1 });
+    run(&mut sim, CYCLE);
+    let spot = 32 * 256 + 128 + 2_560;
+    let placed = give(
+        &mut sim,
+        super::buildings::place("power_generator", spot, spot),
+    );
+    assert!(matches!(placed[0], EventKind::Buildings(_)), "{placed:?}");
+    run(&mut sim, CYCLE);
+    assert_eq!(super::power::power(&sim).supply, 2 + 1);
+    run(&mut sim, WARNING_AT);
     assert_eq!(
-        bites(&run(&mut sim, CYCLE)),
-        [],
-        "they are gone in the calm"
+        super::power::power(&sim).supply,
+        1 + 1,
+        "half of the outpost's is gone"
     );
 }
 
-/// A crew that is hit with a load drops it as a pile that is cold and still holds rare metal.
+/// The same falls with and without a flare: only the forecast is sharper.
 #[test]
-fn spores_leave_the_rare_metal_in_a_dropped_load() {
-    let mut rules = super::carry::with_carrying(rules_with_spores());
-    rules.weather.as_mut().unwrap().spore_bloom.metal_per_bite = 5;
-    rules.falls.blast_radius_per_size = MAP_SIZE;
-    rules.crews.damage_per_size = 100;
-    rules.crews.gather_per_second = 10;
-    let mut sim = sim_with(1, rules);
-    give(&mut sim, Order::ShelterCrew { crew: 2 });
-    let mut dropped = None;
-    while dropped.is_none() {
-        let now = sim.snapshot();
-        assert!(
-            now.fall < 3 && now.outcome.is_none(),
-            "nothing was dropped in time"
-        );
-        let load = now.crews[1].load.as_ref().unwrap();
-        let hot = now.piles.iter().find(|pile| pile.rare_metal > 0);
-        if load.rare_metal > 0 && load.metal > 0 {
-            // Stands about in the open, until the next fall.
-            give(&mut sim, move_crew(2, now.pad.x + 700, now.pad.y));
-        } else if let Some(pile) = hot.filter(|_| now.phase == Phase::Salvage) {
-            give(
-                &mut sim,
-                Order::Gather {
-                    crew: 2,
-                    pile: pile.id,
-                },
-            );
+fn slag_lands_closer_to_the_middle_of_its_zone_in_a_flare() {
+    let mut flare = rules_with_flare(1);
+    flare.shields.start.clear();
+    let mut plain = flare.clone();
+    plain.weather = None;
+    let radius = (flare.falls.zone_radius * 2 + 4) / 5;
+    let mut far = 0;
+    for seed in 0..20 {
+        let (_, zones) = told_of_fall(plain.clone(), seed, 3);
+        let (_, sharp) = told_of_fall(flare.clone(), seed, 3);
+        let usual = landings(plain.clone(), seed, 3);
+        let closer = landings(flare.clone(), seed, 3);
+        for (((zone, narrow), before), after) in zones.iter().zip(&sharp).zip(&usual).zip(&closer) {
+            let drawn_in = ZoneView {
+                radius,
+                ..zone.clone()
+            };
+            assert_eq!(*narrow, drawn_in, "seed {seed}");
+            assert_eq!((zone.zone, before.3), (after.0, after.3));
+            let off = |x: i32, y: i32| ((x - zone.x), (y - zone.y));
+            let (from, to) = (off(before.1, before.2), off(after.1, after.2));
+            assert_eq!(to, (from.0 * 2 / 5, from.1 * 2 / 5), "seed {seed}");
+            assert!(to.0.pow(2) + to.1.pow(2) <= radius.pow(2));
+            far += u32::from(from.0.pow(2) + from.1.pow(2) > radius.pow(2));
         }
-        dropped = sim
-            .advance()
-            .into_iter()
-            .find_map(|event| match event.kind {
-                EventKind::Carry(CarryEvent::LoadDropped {
-                    pile,
-                    metal,
-                    rare_metal,
-                    ..
-                }) => Some((pile, metal, rare_metal)),
-                _ => None,
-            });
     }
-    let (pile, metal, rare_metal) = dropped.unwrap();
-    assert!(metal > 0 && rare_metal > 0);
-    let left = 3 * CYCLE - sim.step();
-    let events = run(&mut sim, left);
-    let eaten: Vec<_> = bites(&events)
-        .into_iter()
-        .filter(|bite| bite.1 == pile)
-        .collect();
-    assert_eq!(eaten.iter().map(|bite| bite.2).sum::<u32>(), metal);
-    assert!(
-        eaten.iter().all(|bite| bite.2 > 0),
-        "a bite of nothing is not told"
-    );
-    let now = sim.snapshot();
-    let left = now.piles.iter().find(|other| other.id == pile).unwrap();
-    assert_eq!((left.metal, left.rare_metal), (0, rare_metal));
+    assert!(far > 0, "all of it landed close anyway");
 }
 
+/// Rounded down, slag could land a little outside the zone that is shown.
 #[test]
-fn a_crew_stops_at_a_pile_that_spores_finished() {
-    let mut rules = rules_with_spores();
-    rules.salvage.old_pile_metal = 3;
-    let mut sim = sim_with(1, rules);
-    run(&mut sim, 2 * CYCLE + WARNING_AT);
-    let now = sim.snapshot();
-    let far = |pile: &&PileView| {
-        let (x, y) = (i64::from(pile.x - now.pad.x), i64::from(pile.y - now.pad.y));
-        x * x + y * y
-    };
-    // So far away that the spores finish it first.
-    let old = now.piles.iter().filter(|pile| pile.size == 0);
-    let pile = old.max_by_key(far).unwrap().id;
-    give(&mut sim, Order::Gather { crew: 1, pile });
-    let events = run(&mut sim, CYCLE - WARNING_AT);
-    let last = bites(&events).into_iter().rfind(|bite| bite.1 == pile);
-    let (step, _, _, left) = last.unwrap();
-    assert_eq!(left, 0);
-    let stopped = |event: &Event| {
-        let reason = FinishedReason::PileEmpty;
-        event.step == step
-            && matches!(&event.kind, EventKind::CrewFinished { crew: 1, reason: is, .. } if *is == reason)
-    };
-    assert!(events.iter().any(stopped));
-    assert!(sim.snapshot().piles.iter().all(|other| other.id != pile));
-    let refused = give(&mut sim, Order::Gather { crew: 1, pile });
-    let reason = RefusedReason::NoSuchPile;
-    assert_eq!(refused, [EventKind::OrderRefused { reason }]);
+fn the_narrow_zones_of_a_flare_are_rounded_up() {
+    for (usual, percent, narrow) in [(768, 50, 384), (768, 60, 461), (768, 1, 8), (1, 1, 1)] {
+        let mut rules = rules_with_flare(0);
+        rules.falls.zone_radius = usual;
+        let flare = &mut rules.weather.as_mut().unwrap().solar_flare;
+        flare.zone_radius_percent = percent;
+        let (told, _) = told_of_fall(rules, 1, 3);
+        assert!(!told.is_empty());
+        let fits = |zone: &ZoneView| zone.radius == narrow;
+        assert!(told.iter().all(fits), "{percent}% of {usual}: {told:?}");
+    }
 }
 
+/// A zone is shown if it reaches seen ground or could do harm, and both go by its narrow size.
 #[test]
-fn spores_do_not_give_away_metal_that_nobody_has_found() {
-    let mut rules = rules_with_spores();
-    rules.scouting = super::scouting::hiding_rules().scouting;
-    let mut told = 0;
-    for seed in 0..10 {
-        let mut sim = sim_with(seed, rules.clone());
-        run(&mut sim, 2 * CYCLE);
-        let mut found: Vec<u32> = sim.snapshot().piles.iter().map(|pile| pile.id).collect();
-        for event in run(&mut sim, CYCLE) {
-            match event.kind {
-                EventKind::SlagLanded { pile, .. } => found.push(pile),
-                EventKind::Scouting(ScoutingEvent::PileFound { pile, .. }) => {
-                    found.push(pile);
-                }
-                EventKind::Weather(WeatherEvent::SporesAteMetal { pile, .. }) => {
-                    assert!(found.contains(&pile), "nobody has found {pile}");
-                    told += 1;
-                }
-                _ => {}
+fn a_flare_does_not_show_zones_for_their_usual_size() {
+    // With hardly any blast only seen ground counts, and with a wide one mostly the harm.
+    for blast in [1, 2_048] {
+        let mut open_rules = rules_with_flare(0);
+        open_rules.falls.largest_size = 1;
+        open_rules.falls.first_zones = 20;
+        open_rules.falls.first_slag = 20;
+        open_rules.falls.extra_slag = open_rules.falls.extra_zones;
+        open_rules.falls.blast_radius_per_size = blast;
+        let wide = open_rules.falls.zone_radius;
+        let mut rules = open_rules.clone();
+        rules.scouting = super::scouting::hiding_rules().scouting;
+        let (mut shown, mut too_wide) = (0, 0);
+        for seed in 0..20 {
+            let mut sim = sim_with(seed, rules.clone());
+            let mut open = sim_with(seed, open_rules.clone());
+            run(&mut sim, 2 * CYCLE + WARNING_AT);
+            run(&mut open, 2 * CYCLE + WARNING_AT);
+            let (now, pad) = (sim.snapshot(), sim.snapshot().pad);
+            for zone in open.snapshot().zones {
+                let gap = super::scouting::gap_to_seen(&sim, &zone);
+                let away = (zone.x - pad.x).pow(2) + (zone.y - pad.y).pow(2);
+                let counts = |radius: i32| {
+                    gap <= radius.pow(2) || away <= (radius + blast + pad.radius).pow(2)
+                };
+                let is_shown = now.zones.contains(&zone);
+                assert_eq!(is_shown, counts(zone.radius), "seed {seed}: {zone:?}");
+                shown += u32::from(is_shown);
+                too_wide += u32::from(!is_shown && counts(wide));
             }
         }
+        assert!(shown > 0 && too_wide > 0, "{shown}, {too_wide}");
     }
-    assert!(told > 0, "nothing was eaten");
+}
+
+/// Without power rules a flare would only help the player.
+#[test]
+fn there_are_no_flares_while_power_is_off() {
+    let mut rules = rules_with_flare(1);
+    rules.weather.as_mut().unwrap().regions.flat = vec![FLARE, FOG];
+    rules.power = None;
+    let mut kinds = Vec::new();
+    for seed in 0..20 {
+        let mut sim = sim_with(seed, rules.clone());
+        run(&mut sim, CYCLE);
+        kinds.push(sim.snapshot().weather.unwrap().effect);
+    }
+    let fog = |kind: &WeatherEffect| matches!(kind, WeatherEffect::AcidFog { .. });
+    assert!(kinds.iter().all(fog), "{kinds:?}");
+    rules.weather.as_mut().unwrap().regions.flat = vec![FLARE];
+    let mut sim = sim_with(1, rules);
+    run(&mut sim, CYCLE);
+    assert_eq!(sim.snapshot().weather, None);
 }
 
 #[test]
-fn a_run_can_be_saved_in_and_after_a_spore_bloom() {
-    let mut rules = rules_with_spores();
-    rules.salvage.old_pile_metal = 3;
-    let mut sim = sim_with(1, rules);
-    run(&mut sim, 2 * CYCLE + WARNING_AT);
-    for _ in 0..CYCLE {
+fn a_run_can_be_saved_in_and_after_a_flare() {
+    let mut sim = sim_with(1, rules_with_flare(2));
+    run(&mut sim, 2 * CYCLE + WARNING_AT - 5);
+    for _ in 0..(CYCLE + 10) {
         sim.advance();
         let (loaded, _) = Sim::load(&sim.save("test", Land::Flat))
             .unwrap_or_else(|why| panic!("step {}: {why}", sim.step()));
         assert_eq!(loaded.checksum(), sim.checksum());
+        assert_eq!(loaded.snapshot(), sim.snapshot());
     }
 }
 
 #[test]
-fn spores_outside_their_limits_are_refused() {
-    for (seconds_per_bite, metal_per_bite, fine) in [
-        (1, 1, true),
-        (100, 5, true),
-        (0, 1, false),
-        (101, 1, false),
-        (1, 0, false),
+fn a_flare_outside_its_limits_is_refused() {
+    for (power, radius, fine) in [
+        (0, 1, true),
+        (100, 100, true),
+        (101, 50, false),
+        (50, 0, false),
+        (50, 101, false),
     ] {
-        let mut rules = rules_with_spores();
-        rules.weather.as_mut().unwrap().spore_bloom = SporeRules {
-            seconds_per_bite,
-            metal_per_bite,
+        let mut rules = rules_with_flare(1);
+        rules.weather.as_mut().unwrap().solar_flare = FlareRules {
+            outpost_power_percent: power,
+            zone_radius_percent: radius,
         };
         let sim = Sim::new(1, rules, Region::flat());
-        assert_eq!(sim.is_ok(), fine, "{seconds_per_bite}, {metal_per_bite}");
+        assert_eq!(sim.is_ok(), fine, "{power}, {radius}");
     }
 }

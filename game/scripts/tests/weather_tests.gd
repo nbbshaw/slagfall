@@ -42,7 +42,7 @@ func _initialize() -> void:
 
 func _check_kinds() -> void:
 	var gale := Gale.new(SIZE, Vector2(0.6, 0.8))
-	var kinds: Array[GroundWeather] = [ColdSnap.new(SIZE), DustStorm.new(SIZE), gale, SporeBloom.new(SIZE), SolarFlare.new(SIZE)]
+	var kinds: Array[GroundWeather] = [ColdSnap.new(SIZE), DustStorm.new(SIZE), gale, SolarFlare.new(SIZE)]
 	for weather in kinds:
 		var kind: String = weather.get_script().get_global_name()
 		root.add_child(weather)

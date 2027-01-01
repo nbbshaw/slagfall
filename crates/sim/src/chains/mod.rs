@@ -475,10 +475,21 @@ impl Sim {
             None => (tiles, Ok(())),
             Some(None) if self.is_unseen(tiles) => (tiles, Err(RefusedReason::NotSeen)),
             Some(None) => (tiles, Err(RefusedReason::NoDeposit)),
-            Some(Some(index)) => (
-                Tiles::around(self.deposit_at(index), kind.width, kind.depth),
-                Ok(()),
-            ),
+            Some(Some(index)) => {
+                let at = self.deposit_at(index);
+                let tiles = Tiles::around(at, kind.width, kind.depth);
+                // With an even width, one tile to the left is just as near.
+                let starts = |first: i32, length: i32| (first - (1 - length % 2)..=first).rev();
+                let ways = starts(tiles.y, tiles.depth).flat_map(|y| {
+                    starts(tiles.x, tiles.width).map(move |x| Tiles { x, y, ..tiles })
+                });
+                // The most level one that is free, and the first of those that are equal.
+                let best = ways.min_by_key(|&way| {
+                    let rise = self.rise_under(way).unwrap_or(i32::MAX);
+                    (self.is_taken(way, None), rise)
+                });
+                (best.unwrap_or(tiles), Ok(()))
+            }
         }
     }
 

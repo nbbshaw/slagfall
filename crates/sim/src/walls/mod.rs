@@ -662,3 +662,39 @@ impl Sim {
         ensure(fits, "the walls")
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use slagfall_planet::Region;
+
+    use super::*;
+    use crate::{RECORDINGS, Replay};
+
+    /// A step can end behind another wall than the one that it comes to.
+    #[test]
+    fn an_enemy_is_stopped_by_the_wall_it_stands_before() {
+        let with_walls = |rules: &Rules| rules.walls.is_some();
+        let replays = RECORDINGS
+            .iter()
+            .map(|(_, text)| Replay::from_json(text).unwrap());
+        let rules = replays.map(|replay| replay.rules).find(with_walls).unwrap();
+        let ring = rules.walls.as_ref().unwrap().distance;
+        let mut sim = Sim::new(1, rules, Region::flat()).unwrap();
+        let pad = sim.pad.at;
+        let at = |x: i32, y: i32| Point {
+            x: pad.x + x,
+            y: pad.y + y,
+        };
+        // Either side of the border between the first two sides.
+        let (from, to) = (at(ring, ring * 2 / 5), at(ring / 2, ring / 3));
+        assert_eq!((side_of(pad, from), side_of(pad, to)), (0, 1));
+        for (raised, stopped_by) in [(0, Some(0)), (1, None)] {
+            let health = &mut sim.walls.as_mut().unwrap().health;
+            health.fill(0);
+            health[raised] = 1;
+            assert_eq!(sim.wall_ahead(from, to), stopped_by);
+        }
+        sim.walls.as_mut().unwrap().health.fill(1);
+        assert_eq!(sim.wall_ahead(to, pad), None, "it is inside already");
+    }
+}

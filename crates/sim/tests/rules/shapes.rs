@@ -296,3 +296,24 @@ fn a_beacon_never_brings_more_than_it_said() {
         assert_eq!(with_hidden > 0, kind == FallKind::Shower);
     }
 }
+
+/// Without power there is no flare, so a region that lists one has falls of every kind.
+#[test]
+fn a_flare_makes_its_fall_ordinary_only_where_there_is_power() {
+    let mut special = 0;
+    for seed in 0..20 {
+        let mut with_power = super::weather::rules_with_flare(1);
+        with_power.shapes = rules_with_shapes().shapes;
+        let mut no_power = with_power.clone();
+        no_power.power = None;
+        let mut no_weather = no_power.clone();
+        no_weather.weather = None;
+        let kinds = |rules| falls(seed, rules).into_iter().map(|(news, ..)| news.kind);
+        let without: Vec<FallKind> = kinds(no_power).collect();
+        assert_eq!(without, kinds(no_weather).collect::<Vec<_>>());
+        special += u32::from(without[2] != FallKind::Ordinary);
+        let with: Vec<FallKind> = kinds(with_power).collect();
+        assert_eq!((with[2], with[5]), (FallKind::Ordinary, FallKind::Ordinary));
+    }
+    assert!(special > 0, "fall 3 was ordinary anyway");
+}

@@ -22,10 +22,9 @@ static func news(snapshot: Dictionary, with_far := true) -> String:
 	if snapshot.outcome != null:
 		return ""
 	if waves.here != null:
-		# With scouting on, those out of view are not in the list.
-		var left: int = waves.here.get("left", waves.here.to_come + waves.enemies.size())
+		# `enemies` leaves out those that scouting hides, and `left` counts them too.
 		lines.append(_tr("waves.here.last_stand" if waves.here.last_stand else "waves.here").format(
-				{"left": left, "count": waves.here.count}))
+				{"left": waves.here.left, "count": waves.here.count}))
 	if waves.coming != null and (with_far or not _is_far(snapshot)):
 		lines.append(coming(waves.coming, waves.coming.fall == snapshot.fall))
 	return "\n".join(lines)

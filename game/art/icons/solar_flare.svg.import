@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ctgo8pqewt3n0"
-path="res://.godot/imported/spore_bloom.svg-a97024b8ed36423a2016ac85ec84d217.ctex"
+uid="uid://dbidhtn81sy8t"
+path="res://.godot/imported/solar_flare.svg-72cb1a82855f0be8475d221af4060c53.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/icons/spore_bloom.svg"
-dest_files=["res://.godot/imported/spore_bloom.svg-a97024b8ed36423a2016ac85ec84d217.ctex"]
+source_file="res://art/icons/solar_flare.svg"
+dest_files=["res://.godot/imported/solar_flare.svg-72cb1a82855f0be8475d221af4060c53.ctex"]
 
 [params]
 

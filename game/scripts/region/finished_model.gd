@@ -22,5 +22,13 @@ func show_model(wanted: String) -> void:
 func height() -> float:
 	var top := 0.0
 	for part: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
-		top = maxf(top, part.get_aabb().end.y)
+		top = maxf(top, (part.transform * part.get_aabb()).end.y)
 	return top
+
+
+## How far its foundation reaches below its own foot, in metres.
+func depth() -> float:
+	var low := 0.0
+	for part: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		low = minf(low, (part.transform * part.get_aabb()).position.y)
+	return -low
