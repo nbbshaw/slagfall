@@ -37,6 +37,8 @@ var _awaiting: Dictionary[String, int] = {}
 
 ## Whether crews take shelter by themselves in this run. Null while that is not known.
 var _shelter_alone: Variant = null
+## Whether this run has said what the shelter does.
+var _told_of_shelter := false
 
 
 func _ready() -> void:
@@ -260,6 +262,7 @@ func _on_started(run_seed: int) -> void:
 	# A run starts with this on. A saved one may have either.
 	_shelter_alone = null if _sim.was_continued else true
 	_tell_settings()
+	_told_of_shelter = false
 	_hud.notice.show_notice(tr("screen.start.give_order" if _sim.waits_for_order else "screen.save.continued"))
 
 
@@ -489,9 +492,19 @@ func _on_command_given(command: Dictionary) -> void:
 		if not left.is_empty():
 			told.append(left)
 			_hud.notice.show_notice(" ".join(told))
+		elif told.is_empty():
+			_tell_of_shelter(ShelterWords.sent_in(crews, _sim.snapshot().crews))
 	# Shows the result even while paused.
 	_show_snapshot()
 	_uncover_pad()
+
+
+## Once in each run, and again for crews that are hurt, because those have most to gain from it.
+func _tell_of_shelter(crews: Array) -> void:
+	var hurt := crews.filter(func(crew: Dictionary) -> bool: return crew.health < crew.max_health)
+	if not hurt.is_empty() or not (_told_of_shelter or crews.is_empty()):
+		_told_of_shelter = true
+		_hud.notice.show_notice(ShelterWords.for_crews(crews if hurt.is_empty() else hurt))
 
 
 ## A new report that would cover the pad starts as its title. Its place is known only once it

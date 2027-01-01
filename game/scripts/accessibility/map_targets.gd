@@ -84,9 +84,10 @@ func _crew(crew: Dictionary, snapshot: Dictionary) -> String:
 	elif crew.health == 0:
 		state = "down"
 	elif CrewShape.is_sheltered(crew):
-		state = "safe"
+		state = "healing" if ShelterWords.is_healing(crew) else "safe"
 	return tr("accessibility.crew." + state).format({"crew": crew.name, "number": crew.id,
-			"health": crew.health, "max_health": crew.max_health, "rare": Orders.price_to_treat(crew, snapshot)}) \
+			"health": crew.health, "max_health": crew.max_health, "rate": ShelterWords.heal_per_second(),
+			"rare": Orders.price_to_treat(crew, snapshot)}) \
 			+ UpgradeWords.fitted(snapshot, "crew", crew.id)
 
 

@@ -81,6 +81,7 @@ screen.crew.task.repair_pad,,Repairing,On a small button.
 screen.crew.task.repair_shield,,Repairing,On a small button.
 screen.crew.task.down,,Down,On a small button.
 screen.crew.task.safe,,Safe,On a small button.
+screen.crew.task.healing,,Healing,On a small button. The crew is in the shelter and gets health back.
 screen.crew.button.short,,{number}  {health}\n{task},On a very small button when there are many crews. Keep it short.
 screen.crew.short.idle,,Free,On a very small button. At most seven letters. The crew waits for an order.
 screen.crew.short.move,,Walks,On a very small button. At most seven letters.
@@ -89,6 +90,7 @@ screen.crew.short.gather,,Metal,On a very small button. At most seven letters. T
 screen.crew.short.repair_pad,,Repairs,On a very small button. At most seven letters.
 screen.crew.short.repair_shield,,Repairs,On a very small button. At most seven letters.
 screen.crew.short.repair_building,,Repairs,On a very small button. At most seven letters.
+screen.crew.short.healing,,Heals,On a very small button. At most seven letters. The crew is in the shelter and gets health back.
 screen.crew.only_one,,Only {crew} does this.,Several crews are chosen but the order is for one.
 screen.left_work,,{crew} stops {work} to {next}.,An order took a crew away from work that is not done. {work} and {next} are lines below. Such as: Ember stops repairing the shield to raise the wall.
 screen.left_work.another,,{crew} stops {work} to do the same elsewhere.,"The same, when the new order is for another shield, wall and so on."
@@ -124,6 +126,8 @@ screen.left_work.to.turn_site,,turn the machine site,{next} in the lines above.
 screen.left_work.to.break_nest,,break the nest,{next} in the lines above.
 screen.left_work.to.break_pods,,break the pods,{next} in the lines above.
 screen.left_work.to.fetch_charge,,fetch a charge,{next} in the lines above.
+screen.shelter.does,screen.shelter.does.many,"Once inside the shelter, {crews} is safe from slag and heals {rate} health a second.","After an order to shelter. The crew is still on its way, and not safe yet. {crews} is one name or a list from screen.list.names, and {rate} a whole number."
+,,"Once inside the shelter, {crews} are safe from slag and heal {rate} health a second each.",
 screen.crew.unknown,,A crew,Stands in for a crew's name.
 screen.calm.hard_fall,,{seconds} more seconds to recover from a hard fall.,Under how long the calm lasts. A hard fall hit the outpost or broke a shield or put a crew down.
 screen.calm.land_shorter,,Calms are shorter on this land.,Under how long the calm lasts.
