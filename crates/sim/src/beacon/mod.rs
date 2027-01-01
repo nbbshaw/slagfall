@@ -96,7 +96,8 @@ impl Sim {
     pub fn beacon_spot(&self, x: i32, y: i32) -> Option<BeaconSpot> {
         let metal = self.beacon_price()?;
         let rules = self.rules.beacon.as_ref()?;
-        let reach = on_map(x, y).map_or(rules.reach, |at| self.beacon_reach(at, rules));
+        let usual = self.upgraded_beacon_reach(rules.reach);
+        let reach = on_map(x, y).map_or(usual, |at| self.beacon_reach(at, rules));
         let refused = if self.clock.outcome.is_some() {
             Some(RefusedReason::RunOver)
         } else {
@@ -113,9 +114,11 @@ impl Sim {
         })
     }
 
-    /// A nest helps to pull slag in, so a beacon beside one calls from further.
+    /// A nest helps to pull slag in, so a beacon beside one calls from further. Of a nest and an
+    /// upgrade, the one that reaches further counts.
     fn beacon_reach(&self, at: Point, rules: &BeaconRules) -> i32 {
-        rules.reach.max(self.reach_beside_nest(at).unwrap_or(0))
+        let usual = self.upgraded_beacon_reach(rules.reach);
+        usual.max(self.reach_beside_nest(at).unwrap_or(0))
     }
 
     /// The zones a beacon here takes, nearest first. One that no longer fits is left out, and a
@@ -311,7 +314,7 @@ impl Sim {
         });
         Some(BeaconView {
             metal_cost: rules.metal_cost,
-            reach: rules.reach,
+            reach: self.upgraded_beacon_reach(rules.reach),
             hold: rules.hold,
             standing,
         })

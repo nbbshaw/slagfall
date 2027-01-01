@@ -7,6 +7,13 @@ upgrades.part.padded_suit,,Padded suit,The name of an upgrade for a crew.
 upgrades.part.runner_frame,,Runner frame,The name of an upgrade for a crew. A frame worn on the legs.
 upgrades.part.plated_suit,,Plated suit,The name of an upgrade for a crew.
 upgrades.part.hot_cutter,,Hot cutter,The name of an upgrade for a crew. A tool for cutting slag that is still hot.
+upgrades.part.tuned_drill,,Tuned drill,The name of an upgrade for a sulphur drill.
+upgrades.part.rapid_drill,,Rapid drill,The name of an upgrade for a sulphur drill.
+upgrades.part.armored_drill,,Armored drill,The name of an upgrade for a sulphur drill.
+upgrades.part.tuned_mill,,Tuned mill,The name of an upgrade for a powder workshop.
+upgrades.part.twin_mill,,Twin mill,The name of an upgrade for a powder workshop.
+upgrades.part.sparing_mill,,Sparing mill,The name of an upgrade for a powder workshop. It uses less sulphur.
+upgrades.part.magnet_beacon,,Magnet beacon,The name of an upgrade for every beacon. It is bought once at a powder workshop.
 upgrades.fit,,"Fit it\n{metal} metal",Button. Pays for the upgrade.
 upgrades.fit_with_rare,,"Fit it\n{metal} + {rare} rare",Button. Pays for the upgrade. The price is in metal and rare metal.
 upgrades.wider,,{percent}% wider.,What an upgrade changes about a shield. Keep it short.
@@ -25,8 +32,11 @@ upgrades.only_in_calm,,Upgrades can only be fitted in a calm.,Shown before payin
 upgrades.fitted.crew,,{part} is fitted.,A message. {part} is the name of the upgrade.
 upgrades.fitted.shield,,{part} is fitted. The shield is setting up again.,A message. {part} is the name of the upgrade.
 upgrades.fitted.broken_shield,,{part} is fitted. The shield stays broken until a crew repairs it.,A message. {part} is the name of the upgrade.
+upgrades.fitted.building,,{part} is paid for. The building starts again when the work is done.,A message. {part} is the name of the upgrade.
+upgrades.fitted.beacon,,{part} is fitted. Every beacon now reaches further.,A message. {part} is the name of the upgrade.
 upgrades.has,,Upgrade: {part}.,In the list of the map. Said of a crew or a shield.
 screen.refused.no_such_upgrade,,There is no such upgrade.,Why an order was refused.
 screen.refused.already_fitted,,That is fitted already.,Why an order was refused.
 screen.refused.needs_first_step,,Another upgrade has to come first.,Why an order was refused.
+screen.refused.out_of_use,,The building is broken or not finished.,Why an upgrade cannot be fitted to a building.
 screen.refused.not_at_pad,,The crew must be at the outpost for this.,"Why an upgrade cannot be fitted, also shown before paying."

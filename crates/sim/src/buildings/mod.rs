@@ -248,6 +248,27 @@ impl Sim {
         self.building_kinds().position(|kind| kind.name == name)
     }
 
+    pub(crate) fn has_building_kind(&self, name: &str) -> bool {
+        self.find_kind(name).is_some()
+    }
+
+    /// What slag of size 1 takes off a building of this kind that has no upgrade.
+    pub(crate) fn usual_damage_to(&self, name: &str) -> u32 {
+        let kind = self.building_kinds().find(|kind| kind.name == name);
+        kind.map_or(0, |kind| kind.damage_per_size)
+    }
+
+    /// Takes a building out of use for as long as it took to build, and returns when that ends.
+    /// Its health and what is in it stay as they are.
+    pub(crate) fn rebuild(&mut self, id: u32) -> u32 {
+        let index = self.find_building(id).expect("only what stands is rebuilt");
+        let seconds = self.kind_of(&self.placed()[index]).build_seconds;
+        let ready = self.clock.step + seconds * STEPS_PER_SECOND;
+        self.placed_mut()[index].ready_on_step = ready;
+        self.work_changed(id);
+        ready
+    }
+
     fn find_building(&self, id: u32) -> Result<usize, RefusedReason> {
         let found = self.placed().iter().position(|other| other.id == id);
         found.ok_or(RefusedReason::NoSuchBuilding)
@@ -483,6 +504,7 @@ impl Sim {
             self.end_tasks(task, FinishedReason::BuildingRemoved);
         }
         self.gun_removed(id);
+        self.upgrade_removed(id);
         Ok(())
     }
 
@@ -511,7 +533,8 @@ impl Sim {
                 continue;
             }
             let (id, at) = (building.id, building.tiles.middle());
-            let damage = zone.size * self.kind_of(building).damage_per_size;
+            let usual = self.kind_of(building).damage_per_size;
+            let damage = zone.size * self.building_damage_per_size(id, usual);
             let Point { x, y } = at;
             let rest = self.past_wall(zone, at, toll);
             if rest.is_nothing() {

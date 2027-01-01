@@ -1,6 +1,8 @@
 use super::carry::with_carrying;
+use super::chains::{DRILL, SHOP, chain_rules, chains, lay, place, rich};
 use super::*;
 use crate::fall_loop::content;
+use slagfall_sim::Land;
 
 /// The parts of the recording, so that tuning the shipped ones changes no test here.
 fn recorded_parts() -> serde_json::Value {
@@ -452,12 +454,12 @@ fn the_snapshot_says_what_each_part_does() {
     let dome = first(UpgradeTarget::Shield);
     assert_eq!(
         (dome.radius, dome.speed_per_second, dome.damage_per_size),
-        (Some(1177), None, 24)
+        (Some(1177), None, Some(24))
     );
     let suit = first(UpgradeTarget::Crew);
     assert_eq!(
         (suit.radius, suit.speed_per_second, suit.damage_per_size),
-        (None, Some(422), 40)
+        (None, Some(422), Some(40))
     );
     assert_eq!(
         (dome.hot_gather_percent, suit.hot_gather_percent),
@@ -485,6 +487,213 @@ fn the_shipped_parts_offer_a_first_step_and_then_a_choice() {
             .filter(|part| part.on == on && part.needs.as_ref() == Some(&first.upgrade));
         assert_eq!(choice.count(), choices);
     }
+}
+
+/// Drills, workshops and beacons, with the shipped parts for nothing. Crew 1 is rich.
+fn rich_with_works(change: impl FnOnce(&mut Rules)) -> Sim {
+    let mut rules = chain_rules();
+    let text = content("upgrades").replacen("\"on\": false,", "", 1);
+    let mut upgrades: UpgradeRules = serde_json::from_str(&text).unwrap();
+    for part in &mut upgrades.parts {
+        (part.metal, part.rare_metal) = (0, 0);
+    }
+    rules.upgrades = Some(upgrades);
+    change(&mut rules);
+    rich(rules)
+}
+
+/// Long enough to build or upgrade either of them.
+const BUILT: u32 = 5 * STEPS_PER_SECOND;
+
+fn is_fitted(events: &[EventKind]) -> bool {
+    matches!(
+        events[0],
+        EventKind::Upgrades(UpgradeEvent::UpgradeFitted { .. })
+    )
+}
+
+#[test]
+fn drills_and_workshops_work_faster_with_an_upgrade() {
+    let dug_in_half_a_minute = |parts: &[&str]| {
+        let mut sim = rich_with_works(|rules| {
+            rules.chains.as_mut().unwrap().kinds[0].work.holds = 100;
+        });
+        give(&mut sim, place("sulphur_drill", DRILL));
+        run(&mut sim, BUILT);
+        for part in parts {
+            assert!(is_fitted(&fit(&mut sim, part, 1)), "{part}");
+            run(&mut sim, BUILT);
+        }
+        let before = chains(&sim).deposits[0].left;
+        run(&mut sim, 30 * STEPS_PER_SECOND);
+        before - chains(&sim).deposits[0].left
+    };
+    let usual = dug_in_half_a_minute(&[]);
+    assert_eq!(usual, 6);
+    assert!((7..=8).contains(&dug_in_half_a_minute(&["tuned_drill"])));
+    let twice = dug_in_half_a_minute(&["tuned_drill", "rapid_drill"]);
+    assert!((11..=12).contains(&twice), "{twice}");
+}
+
+/// Half the sulphur makes as much powder, and what lies in the ground lasts twice as long.
+#[test]
+fn a_sparing_mill_uses_half_the_sulphur() {
+    let made_from_forty = |parts: &[&str]| {
+        let mut sim = rich_with_works(|rules| {
+            let chains = rules.chains.as_mut().unwrap();
+            chains.deposits[0].holds = 40;
+            chains.pad.holds = 100;
+        });
+        give(&mut sim, place("powder_workshop", SHOP));
+        run(&mut sim, BUILT);
+        for part in parts {
+            assert!(is_fitted(&fit(&mut sim, part, 1)), "{part}");
+            run(&mut sim, BUILT);
+        }
+        for order in [place("sulphur_drill", DRILL), lay(2, Some(1)), lay(1, None)] {
+            let events = give(&mut sim, order);
+            assert!(
+                !matches!(events[0], EventKind::OrderRefused { .. }),
+                "{events:?}"
+            );
+        }
+        run(&mut sim, 400 * STEPS_PER_SECOND);
+        chains(&sim).pad[0].count
+    };
+    assert_eq!(made_from_forty(&[]), 20);
+    assert_eq!(made_from_forty(&["tuned_mill", "twin_mill"]), 20);
+    assert_eq!(made_from_forty(&["tuned_mill", "sparing_mill"]), 40);
+}
+
+#[test]
+fn a_building_is_out_of_use_while_it_is_upgraded_and_keeps_what_it_holds() {
+    let mut sim = rich_with_works(|_| {});
+    give(&mut sim, place("sulphur_drill", DRILL));
+    assert_eq!(
+        fit(&mut sim, "tuned_drill", 1),
+        refused(RefusedReason::OutOfUse),
+        "it is not finished"
+    );
+    run(&mut sim, BUILT + 20 * STEPS_PER_SECOND);
+    let held = chains(&sim).works[0].stocks.clone();
+    assert!(held[0].count > 0);
+    for (upgrade, id, why) in [
+        ("tuned_mill", 1, RefusedReason::NoSuchUpgrade),
+        ("tuned_drill", 9, RefusedReason::NoSuchBuilding),
+        ("rapid_drill", 1, RefusedReason::NeedsFirstStep),
+    ] {
+        assert_eq!(fit(&mut sim, upgrade, id), refused(why), "{upgrade}");
+    }
+
+    let step = sim.step();
+    assert!(is_fitted(&fit(&mut sim, "tuned_drill", 1)));
+    assert_eq!(
+        sim.snapshot().buildings.unwrap().placed[0].ready_at_step,
+        step + BUILT
+    );
+    let events = kinds(run(&mut sim, BUILT - 1));
+    assert_eq!(chains(&sim).works[0].state, WorkState::OutOfUse);
+    assert_eq!(chains(&sim).works[0].stocks, held);
+    assert!(!events.iter().any(is_ready));
+    let events = kinds(run(&mut sim, 1));
+    assert!(events.iter().any(is_ready));
+    assert_eq!(chains(&sim).works[0].state, WorkState::Working);
+
+    let saved = Sim::load(&sim.save("test", Land::Flat)).unwrap().0;
+    assert_eq!(saved.checksum(), sim.checksum());
+    let remove = BuildingOrder::RemoveBuilding { building: 1 };
+    give(&mut sim, Order::Buildings(remove));
+    assert_eq!(fitted(&sim), []);
+}
+
+fn is_ready(event: &EventKind) -> bool {
+    matches!(
+        event,
+        EventKind::Buildings(BuildingEvent::BuildingReady { .. })
+    )
+}
+
+#[test]
+fn an_armored_drill_loses_half_as_much_to_slag() {
+    let lost = |parts: &[&str]| {
+        let mut sim = rich_with_works(|rules| {
+            rules.falls = rules_with_small_slag(1).falls;
+            rules.falls.blast_radius_per_size = MAP_SIZE;
+            rules.shields.start.clear();
+        });
+        give(&mut sim, place("sulphur_drill", DRILL));
+        run(&mut sim, BUILT);
+        for part in parts {
+            assert!(is_fitted(&fit(&mut sim, part, 1)), "{part}");
+            run(&mut sim, BUILT);
+        }
+        while sim.snapshot().phase != Phase::Salvage {
+            sim.advance();
+        }
+        let building = sim.snapshot().buildings.unwrap().placed[0].clone();
+        building.max_health - building.health
+    };
+    let usual = lost(&["tuned_drill"]);
+    assert!(usual > 0);
+    assert_eq!(usual, lost(&[]));
+    assert_eq!(2 * lost(&["tuned_drill", "armored_drill"]), usual);
+}
+
+#[test]
+fn a_magnet_bought_once_gives_every_beacon_a_longer_reach() {
+    let mut sim = rich_with_works(|_| {});
+    give(&mut sim, place("powder_workshop", SHOP));
+    run(&mut sim, BUILT);
+    let reach = |sim: &Sim| {
+        let preview = sim.beacon_spot(8320, 8320).unwrap().reach;
+        assert_eq!(sim.snapshot().beacon.unwrap().reach, preview);
+        preview
+    };
+    assert_eq!(reach(&sim), 1500);
+    assert!(is_fitted(&fit(&mut sim, "magnet_beacon", 1)));
+    assert_eq!(reach(&sim), 2250);
+    assert_eq!(
+        fitted(&sim),
+        [(UpgradeTarget::Beacon, 0, "magnet_beacon".to_owned())]
+    );
+    assert_eq!(chains(&sim).works[0].state, WorkState::Stopped);
+    give(&mut sim, place("powder_workshop", (SHOP.0, SHOP.1 + 1024)));
+    run(&mut sim, BUILT);
+    assert_eq!(
+        fit(&mut sim, "magnet_beacon", 2),
+        refused(RefusedReason::AlreadyFitted)
+    );
+    for building in [1, 2] {
+        let remove = BuildingOrder::RemoveBuilding { building };
+        give(&mut sim, Order::Buildings(remove));
+    }
+    assert_eq!(reach(&sim), 2250);
+    let saved = Sim::load(&sim.save("test", Land::Flat)).unwrap().0;
+    assert_eq!(saved.checksum(), sim.checksum());
+}
+
+#[test]
+fn parts_for_buildings_are_offered_only_with_the_building() {
+    let offered = |change: fn(&mut Rules)| {
+        let sim = rich_with_works(change);
+        let parts = sim.snapshot().upgrades.unwrap().parts;
+        let on = |on| parts.iter().filter(|part| part.on == on).count();
+        (on(UpgradeTarget::Building), on(UpgradeTarget::Beacon))
+    };
+    assert_eq!(offered(|_| {}), (6, 1));
+    assert_eq!(offered(|rules| rules.beacon = None), (6, 0));
+    assert_eq!(offered(|rules| rules.chains = None), (0, 0));
+
+    let mut rules = chain_rules();
+    rules.upgrades = Some(
+        serde_json::from_value(serde_json::json!({"parts": [{
+            "name": "horn", "metal": 1, "rare_metal": 0,
+            "changes": {"building": {"kind": "shed", "work_percent": 1, "damage_percent": 1}}
+        }]}))
+        .unwrap(),
+    );
+    let error = Sim::new(1, rules, Region::flat()).unwrap_err();
+    assert!(error.contains("horn is for shed"), "{error}");
 }
 
 #[test]

@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum UpgradeOrder {
-    /// `id` is the crew or the shield. The part decides which of the two it is.
+    /// `id` is the crew, the shield or the building. The part decides which of them it is.
     FitUpgrade { upgrade: String, id: u32 },
 }
 
@@ -31,6 +31,9 @@ pub enum UpgradeEvent {
 pub enum UpgradeTarget {
     Crew,
     Shield,
+    Building,
+    /// Every beacon, standing or not. Bought once, at a building.
+    Beacon,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -41,13 +44,16 @@ pub struct UpgradesView {
     pub fitted: Vec<FittedView>,
 }
 
-/// A part the player can buy, and the numbers a crew or a shield has with it.
+/// A part the player can buy, and the numbers of what it is for once it is fitted.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct PartView {
     pub upgrade: String,
     pub on: UpgradeTarget,
     /// What must be fitted first, or `None` for a first step.
     pub needs: Option<String>,
+    /// The kind of building it is for. For a beacon, the kind that it is bought at.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
     pub metal: u32,
     pub rare_metal: u32,
     /// Only for a crew.
@@ -59,7 +65,18 @@ pub struct PartView {
     /// Only for a shield.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub radius: Option<i32>,
-    pub damage_per_size: u32,
+    /// Only for a building: how fast it makes goods. 100 is as usual.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub work_percent: Option<u32>,
+    /// Only for a building: how much it uses for the same goods. 100 is as usual.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub takes_percent: Option<u32>,
+    /// Only for a beacon.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reach: Option<i32>,
+    /// Not for a beacon.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub damage_per_size: Option<u32>,
     /// Only for a shield: what it loses when it keeps a blast from what it covers. 0 while it
     /// does so for free.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -69,6 +86,7 @@ pub struct PartView {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct FittedView {
     pub on: UpgradeTarget,
+    /// 0 for the beacon.
     pub id: u32,
     pub upgrade: String,
 }

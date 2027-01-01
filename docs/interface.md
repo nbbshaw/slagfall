@@ -15,7 +15,7 @@ The game shows one screen at a time. `game/scenes/main.tscn` only switches betwe
 | Laying and mending roads | `game/scenes/roads/`, `game/scripts/roads/`, `game/text/roads.csv` |
 | Raising slag walls around the pad | `game/scenes/walls/`, `game/scripts/walls/` |
 | Setting up and moving the ground gun, on the screens for buildings | `game/scripts/guns/`, `game/text/guns.csv` |
-| Fitting upgrades to a crew or a shield. A new part needs its name in `game/text/upgrades.csv`, as `upgrades.part.<upgrade>` | `game/scenes/upgrades/`, `game/scripts/upgrades/` |
+| Fitting upgrades to a crew or a shield. A new part needs its name in `game/text/upgrades.csv`, as `upgrades.part.<upgrade>`, and one for a building its model in `building_shape.gd` | `game/scenes/upgrades/`, `game/scripts/upgrades/` |
 | Buying, driving, leaving and repairing trucks, and what crews carry home. Off in `game/data/trucks.json` and `game/data/carry.json` | `game/scenes/trucks/`, `game/scripts/trucks/` |
 | Bringing home crews that are down. Off in `game/data/fetching.json` | `game/scripts/fetching/`, `game/text/fetching.csv` |
 | People who die, goodbyes, and placing and building memorials. Off in `game/data/loss.json` | `game/scenes/loss/`, `game/scripts/loss/`, `game/text/loss.csv` |
