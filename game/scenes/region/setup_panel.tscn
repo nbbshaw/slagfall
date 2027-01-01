@@ -15,6 +15,21 @@ custom_minimum_size = Vector2(72, 48)
 focus_mode = 2
 text = "screen.setup.continue"
 
+[node name="Menu" type="Button" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+custom_minimum_size = Vector2(56, 48)
+focus_mode = 2
+text = "menu.open"
+
+[node name="Settings" type="Button" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(56, 48)
+focus_mode = 2
+text = "menu.settings.title"
+
 [node name="SeedLabel" type="Label" parent="."]
 layout_mode = 2
 text = "screen.setup.seed"
@@ -39,13 +54,6 @@ unique_name_in_owner = true
 visible = false
 layout_mode = 2
 
-[node name="Settings" type="Button" parent="."]
-unique_name_in_owner = true
-layout_mode = 2
-custom_minimum_size = Vector2(56, 48)
-focus_mode = 2
-text = "menu.settings.title"
-
 [node name="Check" type="Button" parent="."]
 unique_name_in_owner = true
 layout_mode = 2
@@ -59,14 +67,6 @@ layout_mode = 2
 custom_minimum_size = Vector2(56, 48)
 focus_mode = 2
 text = "screen.setup.copy_log"
-
-[node name="Menu" type="Button" parent="."]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-custom_minimum_size = Vector2(56, 48)
-focus_mode = 2
-text = "menu.open"
 
 [node name="FrameMeter" type="Label" parent="."]
 unique_name_in_owner = true

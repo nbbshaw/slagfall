@@ -4,12 +4,12 @@ extends HFlowContainer
 
 
 func _ready() -> void:
-	get_viewport().size_changed.connect(_fit)
+	get_viewport().size_changed.connect(fit)
 	child_entered_tree.connect(_watch)
-	child_exiting_tree.connect(func(_child: Node) -> void: _fit.call_deferred())
+	child_exiting_tree.connect(func(_child: Node) -> void: fit.call_deferred())
 	for child in get_children():
 		_watch(child)
-	_fit()
+	fit()
 
 
 ## Buttons in a single line are as high as the row, as in any other row.
@@ -21,13 +21,14 @@ func _notification(what: int) -> void:
 
 
 func _watch(child: Node) -> void:
-	if child is Control and not child.minimum_size_changed.is_connected(_fit):
-		child.minimum_size_changed.connect(_fit)
-		child.visibility_changed.connect(_fit)
-		_fit.call_deferred()
+	if child is Control and not child.minimum_size_changed.is_connected(fit):
+		child.minimum_size_changed.connect(fit)
+		child.visibility_changed.connect(fit)
+		fit.call_deferred()
 
 
-func _fit() -> void:
+## Call it when its parts change while it may be hidden, because they do not tell then.
+func fit() -> void:
 	if not is_inside_tree():
 		return
 	var width := 0.0
