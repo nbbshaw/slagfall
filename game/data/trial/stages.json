@@ -1,0 +1,7 @@
+{
+  "on": true,
+  "falls_to_call": 12,
+  "last_fall": 12,
+  "waves_to_call": 2,
+  "player_calls": true
+}

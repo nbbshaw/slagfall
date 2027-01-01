@@ -18,10 +18,17 @@ const BUILD: &str = match option_env!("SLAGFALL_BUILD") {
     None => "local",
 };
 
-/// Reads the rules that ship with the game.
+/// The map that every new run of this trial build is played on.
+const TRIAL_MAP: i64 = 143;
+/// The files that this trial build reads from `data/trial/` instead. A missing one is an error,
+/// so that an export without them never starts.
+const TRIAL: [&str; 4] = ["hive", "lengths", "stages", "waves"];
+
+/// Reads the rules of this trial build: those that ship with the game, except for `TRIAL`.
 pub(crate) fn read_rules() -> Result<Rules, String> {
     Rules::from_files(|name| {
-        FileAccess::get_file_as_string(&format!("res://data/{name}.json")).to_string()
+        let folder = if TRIAL.contains(&name) { "trial/" } else { "" };
+        FileAccess::get_file_as_string(&format!("res://data/{folder}{name}.json")).to_string()
     })
 }
 
@@ -77,6 +84,12 @@ impl SlagfallSim {
             }
         };
         length.map_or_else(VarDictionary::new, |length| to_dictionary(&length))
+    }
+
+    /// The one map of this trial build, for the menu.
+    #[func]
+    fn trial_map(&self) -> i64 {
+        TRIAL_MAP
     }
 
     /// The land of this run, which never changes. `crates/sim/FORMATS.md` lists its fields.

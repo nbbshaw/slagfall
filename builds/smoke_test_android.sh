@@ -10,7 +10,7 @@ apk="$1"
 image="system-images;android-35;google_apis;x86_64"
 checksum="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["checksum"])' \
   "$(dirname "$0")/../crates/sim/tests/platform_check.json")"
-package=io.github.nbbshaw.slagfall
+package=io.github.nbbshaw.slagfall.hive
 tools="$ANDROID_HOME/cmdline-tools/latest/bin"
 adb="$ANDROID_HOME/platform-tools/adb"
 

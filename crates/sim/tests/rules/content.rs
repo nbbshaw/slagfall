@@ -244,3 +244,43 @@ fn the_shipped_rules_have_the_features_of_this_build() {
     build.sort_by_key(|name| Rules::FILES.iter().position(|file| file == name));
     assert_eq!(on, build);
 }
+
+/// What this trial build plays by: the shipped rules with the changed copies in `data/trial/`.
+#[test]
+fn the_trial_rules_load_and_have_the_features_of_the_trial() {
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../game/data/trial");
+    let mut changed: Vec<String> = std::fs::read_dir(folder)
+        .unwrap()
+        .map(|file| file.unwrap().file_name().into_string().unwrap())
+        .collect();
+    changed.sort();
+    assert_eq!(
+        changed,
+        ["hive.json", "lengths.json", "stages.json", "waves.json"]
+    );
+    let text = |name: &str| {
+        std::fs::read_to_string(format!("{folder}/{name}.json"))
+            .unwrap_or_else(|_| shipped::shipped_content(name))
+    };
+    let json = |text: String| serde_json::from_str::<serde_json::Value>(&text).unwrap();
+
+    let rules = Rules::from_files(text).unwrap();
+    for seed in [1, 143, 144, 145] {
+        assert_eq!(rules.run_length(seed).unwrap().falls, 12);
+    }
+    let on: Vec<&str> = Rules::FILES
+        .into_iter()
+        .filter(|name| json(text(name))["on"] == true)
+        .collect();
+    let trial = "buildings upgrades beacon walls power guns lengths stages hive";
+    let mut trial: Vec<&str> = trial.split(' ').collect();
+    trial.sort_by_key(|name| Rules::FILES.iter().position(|file| file == name));
+    assert_eq!(on, trial);
+
+    // Apart from the switch and the lengths, the copies say what the shipped files say.
+    for name in ["hive", "stages", "waves"] {
+        let (mut shipped, trial) = (json(shipped::shipped_content(name)), json(text(name)));
+        shipped["on"] = trial["on"].clone();
+        assert_eq!(shipped, trial, "{name}");
+    }
+}

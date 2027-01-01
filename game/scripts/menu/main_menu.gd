@@ -62,10 +62,11 @@ func look_for_save() -> void:
 
 ## Picks the map of the next run, and says how long it is.
 func pick_map() -> void:
-	var map := SetupPanel.random_map()
+	var trial := saves.trial_map()
+	var map := trial if trial != 0 else SetupPanel.random_map()
 	var length := RunLength.words(saves.run_length(map))
 	_map = 0 if length.is_empty() else map
-	_other_map.visible = _map != 0
+	_other_map.visible = _map != 0 and trial == 0
 	_new_run.text = "menu.new_run" if length.is_empty() else tr("menu.new_run") + "\n" + length
 
 
