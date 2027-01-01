@@ -130,6 +130,11 @@ func report(_whole_run: bool) -> String:
 	return ""
 
 
+## How many losses of the last fall that report tells. They count in its title.
+func losses() -> int:
+	return 0
+
+
 ## A button that fits the row of orders. `text` is a key.
 func new_button(called: String, text: String) -> Button:
 	var button := Button.new()

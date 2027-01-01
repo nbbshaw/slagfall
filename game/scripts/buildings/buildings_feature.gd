@@ -188,6 +188,10 @@ func show_event(event: Dictionary) -> void:
 					{"name": _name_of(event.building), "metal": event.metal + ChainWords.refund(event.building, _snapshot)}))
 
 
+func losses() -> int:
+	return _broken.size() + _damaged.keys().filter(func(id: int) -> bool: return id not in _broken).size()
+
+
 func report(whole_run: bool) -> String:
 	# The report of a run is about the pad. Buildings are gone with it.
 	if whole_run:

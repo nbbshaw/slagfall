@@ -190,6 +190,10 @@ func show_event(event: Dictionary) -> void:
 			notice_wanted.emit(tr("walls.trapped").format({"size": event.hits_as_size}))
 
 
+func losses() -> int:
+	return _fell.size()
+
+
 func report(whole_run: bool) -> String:
 	if whole_run:
 		return ""
