@@ -1,6 +1,6 @@
 use slagfall_sim::{
-    BeaconCall, BeaconOrder, BeaconRules, Changes, CrewSight, Land, ScoutingEvent, ScoutingRules,
-    WallRules, ZoneView,
+    BeaconCall, BeaconEvent, BeaconOrder, BeaconRules, Changes, CrewSight, Land, PileView,
+    ScoutingEvent, ScoutingRules, WallRules, ZoneView,
 };
 
 use super::buildings::{place, with_buildings};
@@ -1135,4 +1135,137 @@ fn a_crew_on_its_way_home_never_stops_for_slag() {
         }
     }
     assert!(surprised > 0 && stopped_moving > 0);
+}
+
+/// The player placed the beacon, so where the slag comes down is no surprise.
+#[test]
+fn a_crew_never_stops_inside_slag_that_a_beacon_called() {
+    let mut called = 0;
+    for seed in 0..48 {
+        let mut rules = hiding_rules();
+        rules.scouting.as_mut().unwrap().crew_sight.glass_desert = 12;
+        rules.falls.near_pad_percent = 0;
+        rules.beacon = Some(BeaconRules {
+            metal_cost: 1,
+            reach: 4000,
+            hold: 5,
+        });
+        let mut sim = sim_with(seed, rules);
+        // It takes some metal in sight to pay with.
+        let Some(pile) = sim.snapshot().piles.first().map(|pile| pile.id) else {
+            continue;
+        };
+        give(&mut sim, Order::Gather { crew: 2, pile });
+        run(&mut sim, FALL_AT - 60);
+        give(&mut sim, move_crew(1, 300, 300));
+        let before = run(&mut sim, 59);
+        if !stopped(&before).is_empty() {
+            continue;
+        }
+        let crew = sim.snapshot().crews[0].clone();
+        let (x, y) = (crew.x + 70, crew.y + 70);
+        give(&mut sim, Order::Beacon(BeaconOrder::PlaceBeacon { x, y }));
+        let events = run(&mut sim, 20);
+        let answered = events.iter().any(|event| {
+            matches!(
+                event.kind,
+                EventKind::Beacon(BeaconEvent::BeaconAnswered { .. })
+            )
+        });
+        called += u32::from(answered);
+        let stops = stopped(&events);
+        assert!(
+            !answered || stops.iter().all(|&(_, crew)| crew != 1),
+            "{seed}"
+        );
+    }
+    assert!(called > 0);
+}
+
+/// A crew that was at work as a zone came to light does not know of it on the next trip that the
+/// same order takes.
+#[test]
+fn a_crew_that_brings_in_metal_stops_for_what_came_to_light_while_it_gathered() {
+    let mut stops = 0;
+    for seed in 0..60 {
+        let mut rules = super::carry::with_carrying(hiding_rules());
+        (rules.falls.first_zones, rules.falls.first_slag) = (12, 24);
+        rules.falls.near_pad_percent = 0;
+        rules.crews.gather_per_second = 1;
+        let mut open = rules.clone();
+        open.scouting = None;
+        let piles = sim_with(seed, open).snapshot().piles;
+        let mut sim = sim_with(seed, rules);
+        let pad = sim.snapshot().pad;
+        let far = |pile: &PileView| (pile.x - pad.x).pow(2) + (pile.y - pad.y).pow(2);
+        let pile = piles.iter().max_by_key(|pile| far(pile)).unwrap();
+        let (x, y) = (pile.x, pile.y);
+        give(&mut sim, move_crew(1, x, y));
+        run(&mut sim, WARNING_AT - 100);
+        let pile = pile.id;
+        give(&mut sim, Order::Gather { crew: 1, pile });
+        run(&mut sim, 101);
+        // The others find new ground beside its way home.
+        let beside = |x: i32, by: i32| (x + by).clamp(0, MAP_SIZE - 1);
+        give(&mut sim, move_crew(2, beside(x, 2000), beside(y, -2000)));
+        give(&mut sim, move_crew(3, beside(x, -2000), beside(y, 2000)));
+        let known: Vec<u32> = sim.snapshot().zones.iter().map(|zone| zone.zone).collect();
+        let mut new: Vec<ZoneView> = Vec::new();
+        let mut was = sim.snapshot().crews[0].clone();
+        while sim.step() < SALVAGE_AT {
+            let events = sim.advance();
+            let now = sim.snapshot();
+            let crew = now.crews[0].clone();
+            if stopped(&events).iter().any(|&(_, id)| id == 1) {
+                stops += u32::from(was.task == TaskKind::Deliver);
+                break;
+            }
+            if crew.health == 0 || crew.task == TaskKind::Shelter {
+                break;
+            }
+            for zone in &new {
+                let far = |x: i32, y: i32| f64::from(x - zone.x).hypot(f64::from(y - zone.y));
+                let edge = danger(zone);
+                let enters = far(crew.x, crew.y) < edge - 1.0 && far(was.x, was.y) > edge + 1.0;
+                assert!(!enters || !now.zones.contains(zone), "seed {seed}");
+            }
+            let is_new = |zone: &&ZoneView| !known.contains(&zone.zone) && !new.contains(zone);
+            let found: Vec<ZoneView> = now.zones.iter().filter(is_new).cloned().collect();
+            new.extend(found);
+            was = crew;
+        }
+    }
+    assert!(stops > 0);
+}
+
+#[test]
+fn a_crew_that_would_stop_in_the_danger_of_another_zone_goes_to_the_shelter() {
+    let (mut waited, mut left) = (0, 0);
+    for seed in 0..40 {
+        let mut rules = hiding_rules();
+        (rules.falls.first_zones, rules.falls.first_slag) = (12, 24);
+        rules.falls.near_pad_percent = 0;
+        let mut sim = sim_with(seed, rules);
+        give(&mut sim, Order::SetShelterAlone { on: true });
+        run(&mut sim, WARNING_AT);
+        give(&mut sim, move_crew(1, 300, 300));
+        while sim.step() < FALL_AT {
+            let events = sim.advance();
+            if stopped(&events).is_empty() {
+                continue;
+            }
+            let now = sim.snapshot();
+            let ahead = |zone: &ZoneView| away(&sim, zone) - danger(zone);
+            let nearest = now.zones.iter().map(ahead).fold(f64::MAX, f64::min);
+            if nearest < -1.0 {
+                assert_eq!(now.crews[0].task, TaskKind::Shelter);
+                left += 1;
+            } else if nearest > 1.0 {
+                assert_eq!(now.crews[0].task, TaskKind::Idle);
+                waited += 1;
+            }
+            break;
+        }
+    }
+    assert!(waited > 0 && left > 0, "{waited} {left}");
 }

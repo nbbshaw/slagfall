@@ -117,6 +117,11 @@ fn tiles_in_sight(from: Tile, sight: u32) -> impl Iterator<Item = Tile> {
     tiles_around(from, sight as i32).filter(move |tile| tile.is_in_sight(from, sight))
 }
 
+/// Whether this order can still take a crew into slag that the player did not know of.
+fn has_stops(task: Task) -> bool {
+    !matches!(task, Task::Idle | Task::Shelter)
+}
+
 fn short_checksum(bytes: &[u8]) -> u32 {
     let mut hash = Fnv::new();
     hash.add_bytes(bytes);
@@ -231,42 +236,53 @@ impl Sim {
     }
 
     /// A crew on its way stops at the edge of each zone that has come to light since the player
-    /// sent it, because nobody could answer so short a warning. Going home is never stopped: standing still could be worse.
+    /// sent it, because nobody could answer so short a warning. One that heads for the shelter or
+    /// carries a crew home goes on: standing still could be worse.
     fn stop_before_slag(&mut self, before: &[Point]) {
-        if !self.stops_for_slag() {
-            return;
-        }
-        let walks = |sim: &Self, index: usize| {
-            let crew = &sim.crews[index];
-            let goes_home = matches!(crew.task, Task::Shelter | Task::Carry { .. });
-            crew.health > 0 && crew.at != before[index] && !goes_home
-        };
-        let mut stops = Vec::new();
-        for index in 0..before.len() {
-            if !walks(self, index) {
+        for (index, &before) in before.iter().enumerate() {
+            let crew = &self.crews[index];
+            let (id, at) = (crew.id, crew.at);
+            let goes_on = matches!(crew.task, Task::Shelter | Task::Carry { .. });
+            if crew.health == 0 || at == before || goes_on {
                 continue;
             }
-            let crew = self.crews[index].id;
-            let all = self.scouting.iter().flat_map(|scouting| &scouting.stops);
-            let to_come = |stop: &&Stop| self.zones.iter().any(|zone| zone.id == stop.zone);
-            let own = all.filter(|stop| stop.crew == crew).filter(to_come);
-            let own: Vec<Stop> = own.copied().collect();
-            let at = self.crews[index].at;
-            let is_in = |stop: &Stop| {
-                let mut zones = self.zones.iter();
-                zones.any(|zone| zone.id == stop.zone && self.could_hurt_at(zone, at))
+            // Only on its way in. One that was there already is better off walking.
+            let enters = |zone: &Zone| {
+                self.stops_at(id, zone.id)
+                    && self.could_hurt_at(zone, at)
+                    && !self.could_hurt_at(zone, before)
             };
-            if own.iter().any(is_in) {
-                // A step ago it was still out of reach, or the zone would have been shown then.
-                self.crews[index].at = before[index];
-                self.halt(index, FinishedReason::SlagAhead);
-                self.move_trucks();
-            } else if self.crews[index].arrived_on_step.is_none() {
-                stops.extend(own);
+            if !self.zones.iter().any(enters) {
+                continue;
             }
+            let known = |zone: &Zone| self.is_shown(zone) && self.could_hurt_at(zone, before);
+            let is_safe = !self.zones.iter().any(known);
+            self.crews[index].at = before;
+            if is_safe {
+                self.halt(index, FinishedReason::SlagAhead);
+            } else {
+                self.finish(index, FinishedReason::SlagAhead);
+            }
+            self.move_trucks();
         }
+        let busy = self.crews.iter().filter(|crew| has_stops(crew.task));
+        let busy: Vec<u32> = busy.map(|crew| crew.id).collect();
         if let Some(scouting) = &mut self.scouting {
-            scouting.stops = stops;
+            let to_come = |id: u32| self.zones.iter().any(|zone| zone.id == id);
+            let stops = &mut scouting.stops;
+            stops.retain(|stop| busy.contains(&stop.crew) && to_come(stop.zone));
+        }
+    }
+
+    fn stops_at(&self, crew: u32, zone: u32) -> bool {
+        let scouting = self.scouting.as_ref();
+        scouting.is_some_and(|scouting| scouting.stops.contains(&Stop { crew, zone }))
+    }
+
+    /// The player called these down themselves, and where they land is no surprise.
+    pub(crate) fn walk_on_past(&mut self, zones: &[u32]) {
+        if let Some(scouting) = &mut self.scouting {
+            scouting.stops.retain(|stop| !zones.contains(&stop.zone));
         }
     }
 
@@ -345,14 +361,12 @@ impl Sim {
             let stops = self.stops_for_slag();
             if let Some(scouting) = &mut self.scouting {
                 scouting.shown_zones.push(id);
-                // Also those that got there in this very step.
-                let walk = self.crews.iter().filter(|crew| {
-                    stops
-                        && crew
-                            .arrived_on_step
-                            .is_none_or(|step| step == self.clock.step)
+                // Also those at work, which may walk on by themselves, and those that arrived in this
+                // very step.
+                let busy = self.crews.iter().filter(|crew| {
+                    stops && (has_stops(crew.task) || crew.arrived_on_step == Some(self.clock.step))
                 });
-                let stop = walk.map(|crew| Stop {
+                let stop = busy.map(|crew| Stop {
                     crew: crew.id,
                     zone: id,
                 });
