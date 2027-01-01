@@ -325,6 +325,9 @@ fn the_hive_answers_what_hurts_it_and_forgets_when_that_stops() {
     assert!(hive(&sim).pods.is_some());
 
     // Until the pods hatch, breaking works as before.
+    let breaking = knows(&sim, Tactic::Breaking).unwrap();
+    assert_eq!(breaking.harm_percent, 100);
+    assert_eq!(breaking.percent_once_hatched, Some(50));
     let before = nest(&sim, MIDDLE).health;
     run(&mut sim, 100);
     assert_eq!(nest(&sim, MIDDLE).health, before - 30);

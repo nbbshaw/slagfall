@@ -844,6 +844,7 @@ impl Sim {
             (state, at, flight)
         });
         let last_shares = hold.last_shares.unwrap_or_default();
+        let once_hatched = hold.mind.once_hatched();
         let tactics = Tactic::ALL.into_iter().zip(last_shares);
         let tactics = tactics.map(|(tactic, last_share)| {
             let lesson = hold.mind.lesson(tactic);
@@ -854,6 +855,9 @@ impl Sim {
                 answer: lesson.answer,
                 growing: lesson.pods.map(|pods| pods.answer),
                 harm_percent: hold.mind.percent_done(tactic, &rules.learning),
+                percent_once_hatched: once_hatched
+                    .as_ref()
+                    .map(|later| later.percent_done(tactic, &rules.learning)),
             }
         });
         Some(HiveView {
@@ -874,7 +878,12 @@ impl Sim {
                 },
             ),
             tactics: tactics
-                .filter(|view| view.last_share > 0 || view.memory > 0 || view.harm_percent != 100)
+                .filter(|view| {
+                    let unusual = |percent| percent != 100;
+                    let changed = unusual(view.harm_percent)
+                        || view.percent_once_hatched.is_some_and(unusual);
+                    view.last_share > 0 || view.memory > 0 || changed
+                })
                 .collect(),
             hit_radius: rules.hit_radius,
             crew_damage_per_second: rules.crew_damage_per_second,
