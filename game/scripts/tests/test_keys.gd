@@ -125,7 +125,9 @@ func test_places_by_key() -> void:
 	await _press_key(KEY_ENTER)
 	_check(cross.visible and sim.command.is_empty(), "the first press shows the cross and orders nothing")
 	await _press_key(KEY_ENTER)
-	_check(sim.command.type == "move_crew" and absi(sim.command.x - 12000) < 30 and absi(sim.command.y - 12000) < 30,
+	# On generated land, a hill can lie in front of the place that the camera looks at.
+	var aim := _camera.ground_at(cross.spot) * Ground.UNITS_PER_METRE
+	_check(sim.command.type == "move_crew" and absf(sim.command.x - aim.x) < 30 and absf(sim.command.y - aim.z) < 30,
 			"the next press sends the crew to the cross")
 	_camera.look_at_ground(Ground.to_world(6000, 6000))
 	await _press_key(KEY_ENTER)

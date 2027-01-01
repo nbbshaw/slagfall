@@ -27,7 +27,7 @@ Surface:
 
 Light:
 
-- The sun is low and comes from the left, and is warm once the ground has its textures (`GroundLight.warm`), so that shadows fall to the right and can be seen from the camera. Never draw a cast shadow into a model. [`GroundLight`](../game/art/terrain/ground_light.gd) draws the shadows of everything, and the warm glow around hot metal, into the ground.
+- The sun is low and comes from the left, and is warm once the ground has its textures (`GroundLight.warm`), so that shadows fall to the right and can be seen from the camera. Never draw a cast shadow into a model. [`GroundLight`](../game/art/terrain/ground_light.gd) draws the shadows of everything, the warm glow around hot metal and the craters into the ground, so that they bend with it. Never lay a wide flat shape on generated land, because a slope swallows half of it.
 
 ## Colour
 

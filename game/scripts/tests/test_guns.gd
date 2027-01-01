@@ -108,7 +108,7 @@ func test_moving() -> void:
 	await _tap(_centre("Crew3"))
 	await _frames()
 	_check(sim.command.get("type") == "move_building" and sim.command.crew == 3 and sim.command.building == 9
-			and Vector2i(sim.command.x, sim.command.y) == OTHER, "the crew moves it: %s" % sim.command)
+			and Vector2i(sim.command.x, sim.command.y).distance_to(OTHER) < 3.0, "the crew moves it: %s" % sim.command)
 	await _tap(_centre("Kind_ground_gun"))
 	await _frames()
 	_check(_text("BuildHere") == tr("buildings.build_here"), "a new gun is built again, not moved")

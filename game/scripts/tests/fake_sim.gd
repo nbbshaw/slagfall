@@ -28,6 +28,16 @@ var state := {
 }
 
 
+## Whether maps have lengths of their own.
+static var has_lengths := false
+
+
+func run_length(value: int) -> Dictionary:
+	if not has_lengths:
+		return {}
+	return [{"kind": "short", "falls": 5}, {"kind": "normal", "falls": 8}, {"kind": "hard", "falls": 12}][posmod(value, 3)]
+
+
 func start(value: int) -> String:
 	run_seed = value
 	for id: int in [1, 2, 3]:

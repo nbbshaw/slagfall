@@ -13,6 +13,8 @@ const LONGEST_FRAME := 0.1
 
 var _panel := PowerPanel.new()
 var _is_short := false
+## The snapshot's part about it.
+var _power := {}
 ## How far into the period they are, in seconds.
 var _time := 0.0
 
@@ -24,6 +26,8 @@ func is_on(snapshot: Dictionary) -> bool:
 func clear() -> void:
 	_panel.hide()
 	_is_short = false
+	_power = {}
+	orders.new_shield_warning = ""
 	_time = 0.0
 	ShieldShape.brightness = 1.0
 
@@ -34,7 +38,15 @@ func top_panel() -> Control:
 
 func show_snapshot(snapshot: Dictionary, _steps_per_second: int) -> void:
 	_is_short = snapshot.power.is_short
-	_panel.show_power(snapshot.power)
+	_power = snapshot.power
+	# At large text on a phone, the panel can lie below what shows of the top of the screen.
+	orders.new_shield_warning = tr("power.none_for_another") if PowerPanel.lacks_for_another(_power) else ""
+
+
+## Comes with every change of choice, and after every snapshot.
+func show_choice(_crew: int, _thing: int, _placing: bool) -> void:
+	if not _power.is_empty():
+		_panel.show_power(_power, orders.choice == Orders.Choice.NEW_SHIELD)
 
 
 func show_event(event: Dictionary) -> void:
@@ -46,6 +58,8 @@ func show_event(event: Dictionary) -> void:
 
 
 func words_at(kind: String, _at: Vector2i) -> String:
+	if kind == "place" and orders.choice == Orders.Choice.NEW_SHIELD and PowerPanel.lacks_for_another(_power):
+		return tr("power.none_for_another") + " " + _panel.effect_of_another(_power)
 	return tr("power.short") + " " + _panel.effect(sim.snapshot().power) if kind == "pad" and _is_short else ""
 
 

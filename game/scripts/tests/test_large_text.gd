@@ -3,7 +3,7 @@ extends "screen_test.gd"
 
 ## A small phone held upright, the same phone sideways, and a larger one sideways.
 const PHONES: Array[Vector2i] = [Vector2i(360, 640), Vector2i(640, 360), Vector2i(937, 421)]
-const REPORT := "The pad lost 30 health to medium slag: no shield reached that far.\n"
+const REPORT := "The outpost lost 30 health to medium slag: no shield reached that far.\n"
 
 
 func test_everything_can_be_reached() -> void:
@@ -74,6 +74,35 @@ func test_clock_stays_in_view() -> void:
 		hud.report.hide()
 		await _settle()
 		_check(not hud._top.pinned_part().has_area(), "it goes with the report at %s" % size)
+	TextSize.apply(tree, 1.0)
+
+
+## A message takes most of the room above the buttons, and may be about what the clock counts to.
+func test_clock_above_a_message() -> void:
+	var sim := _new_paused_run()
+	TextSize.apply(tree, 2.0)
+	for size: Vector2i in [Vector2i(360, 640), Vector2i(640, 360)]:
+		tree.root.size = size
+		hud.report.hide()
+		for phase: String in ["calm", "warning", "fall", "salvage"]:
+			sim.state.phase = phase
+			hud.notice.show_notice("Ember: tap ground, metal, a shield or the outpost.")
+			_sim.advanced.emit(sim.steps)
+			await _settle()
+			var clock := hud._top.pinned_part()
+			_check(hud._top._pinned_words.text == hud.status.short_phase() and clock.has_area(),
+					"it is short in a %s at %s: %s" % [phase, size, clock])
+			_check(clock.end.y <= hud.notice.get_global_rect().position.y + 8.0, "the message leaves it in view in a %s at %s: %s, %s" % [phase, size, clock, hud.notice.get_global_rect()])
+		sim.state.phase = "warning"
+		_sim.advanced.emit(sim.steps)
+		hud.report.show_report("Fall 1: 2 losses", REPORT.repeat(4), false)
+		await _settle()
+		_check(hud._top._pinned_words.text == hud.status.short_phase() and hud._top.pinned_part().has_area(),
+				"in a warning, a report does not hide it either at %s" % size)
+		hud.report.hide()
+		hud.notice.hide()
+		await _settle()
+		_check(not hud._top.pinned_part().has_area(), "the whole one is back after it at %s" % size)
 	TextSize.apply(tree, 1.0)
 
 

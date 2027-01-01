@@ -20,6 +20,8 @@ const PREPARE_SECONDS := 1.5
 ## How many frames the shaders are drawn for after that. After 1 or 3, the first zoom still had
 ## one slow frame on a computer without a graphics card. After 10 it had none.
 const REHEARSAL_FRAMES := 10
+## From one shader to the next. All in one frame froze a Pixel 11 Pro XL for half a second.
+const FRAMES_BETWEEN := 3
 
 var sky := Color.BLACK
 
@@ -43,7 +45,12 @@ static var _seconds_to_prepare := PREPARE_SECONDS if RenderingServer.get_renderi
 func _ready() -> void:
 	_land.hide()
 	add_child(_land)
+	_landing_mark.hide()
+	add_child(_landing_mark)
 	_prepare_shaders()
+
+
+func _make_landing_mark() -> void:
 	var pin := CylinderMesh.new()
 	pin.bottom_radius = 0.0
 	pin.top_radius = 0.03
@@ -55,8 +62,6 @@ func _ready() -> void:
 	material.albedo_color = Palette.LAMP
 	pin.material = material
 	_landing_mark.mesh = pin
-	_landing_mark.hide()
-	add_child(_landing_mark)
 
 
 func clear() -> void:
@@ -116,8 +121,14 @@ func focus(frame: Transform3D) -> void:
 func wait_until_prepared() -> void:
 	if _seconds_to_prepare > 0.0:
 		await get_tree().create_timer(_seconds_to_prepare).timeout
+		while _landing_mark.mesh == null:
+			await get_tree().process_frame
 		_seconds_to_prepare = 0.0
-	# Some drivers only finish when something is drawn. That must not wait for the first zoom.
+		# Some drivers only finish when something is drawn. That takes time too.
+		for rehearsal in _rehearsals:
+			rehearsal.visible = not has_land()
+			await _wait_between()
+	# The first zoom must not wait for them.
 	_show_rehearsals(not has_land())
 	_hide_rehearsals_soon()
 
@@ -138,14 +149,29 @@ func _show_rehearsals(shown: bool) -> void:
 ## Preparing a shader takes a phone about a second. The game freezes for that long if something
 ## with a new shader comes into view, but not if it is hidden: then Godot prepares it in the
 ## background. These triangles have no size, and must be made of the same things as the real ones.
+## Part of the work still holds up a frame, so the first time only one shader is prepared at once.
 func _prepare_shaders() -> void:
+	var is_first := _seconds_to_prepare > 0.0
 	var nowhere := PackedVector3Array([Vector3.ZERO, Vector3.ZERO, Vector3.ZERO])
 	var up := PackedVector3Array([Vector3.UP, Vector3.UP, Vector3.UP])
 	var corners := PackedInt32Array([0, 1, 2])
 	var face := {"points": nowhere, "normals": up, "places": PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])}
 	var land := {"flat": nowhere, "normals": up, "round": PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0, 0]), "indices": corners}
+	if is_first:
+		await _wait_between()
 	_rehearse(_face_mesh(face, corners), GLOBE_SHADER)
+	if is_first:
+		await _wait_between()
 	_rehearse(_land_mesh(land), LAND_SHADER)
+	if is_first:
+		await _wait_between()
+	_make_landing_mark()
+
+
+func _wait_between() -> void:
+	var tree := get_tree()
+	for frame in FRAMES_BETWEEN:
+		await tree.process_frame
 
 
 func _rehearse(mesh: ArrayMesh, shader: Shader) -> void:

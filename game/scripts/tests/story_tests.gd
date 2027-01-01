@@ -214,10 +214,10 @@ func _test_claims() -> void:
 	_sim.hear("pad_damaged", {"zone": 1, "size": 1, "cover": "setting_up", "shield": 1})
 	_check(not _below.visible, "a claim waits for the report")
 	_sim.phase("salvage", 2)
-	_check(_below.text == "Claim: landing pad. Cause: the shield was 4 s from ready. The slag was on time.",
+	_check(_below.text == "Claim: outpost. Cause: the shield was 4 s from ready. The slag was on time.",
 			"the pad comes before a crew, with the real cause: " + _below.text)
 	_sim.phase("calm", 3)
-	_check("landing pad" in _below.text, "one fall gets one claim")
+	_check("outpost" in _below.text, "one fall gets one claim")
 	_sim.phase("warning", 3)
 	_check(not _below.visible, "a warning clears it away")
 

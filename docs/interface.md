@@ -53,7 +53,7 @@ A feature is one kind of thing that a region can hold, such as buildings or scou
 6. Ask the simulation for what is not in the snapshot with `sim.ask(&"method", [arguments])`. It must change nothing.
 7. Give a button that starts to put something on the map from `offers`, with its price, instead of `buttons`. All of them stand behind one Build button, or in the row of orders while there is only one. Read its key with `is_order_key`, which also works while they are out of sight. Grey the button out while it cannot be paid.
 8. Send orders with `order_given`, never past the region screen. An order also ends the wait at the start of a run.
-9. Draw with `Ground.to_world`, `MapLabel` and `Palette`. Ask `FlashLimit.allow()` before anything that brightens and fades, and heed `Motion.reduced`. Do nothing in every frame while the run is paused.
+9. Draw with `Ground.to_world`, `MapLabel` and `Palette`. Ask `FlashLimit.allow()` before anything that brightens and fades, and heed `Motion.reduced`. Do nothing in every frame while the run is paused. With `Looks.models`, show the finished model with a `FinishedModel`, and name what stands on the ground in `standing`, so that it throws a shadow. Many things that share one mesh go in `crowd`. A new kind of building needs a line in `BuildingShape.MODELS`; without one it stays a plain block. The ground gun is drawn by `GunShape`.
 10. Put words in a CSV file of your own. It can also hold keys that the screen looks up by name: `screen.refused.<reason>`, `screen.crew.task.<task>`, `screen.crew.finished.<reason>`, `accessibility.crew.<task>`, and `screen.report.<outcome>` for the title when a run ends.
 11. Every new event needs a sound in `game/audio/game_sound.gd`.
 

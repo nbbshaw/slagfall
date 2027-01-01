@@ -42,6 +42,7 @@ func _ready() -> void:
 	_camera.look_at_ground(_ground.position)
 	_camera.ground_tapped.connect(_on_ground_tapped)
 	_camera.let_go.connect(_orders.clear)
+	_hud.setup.length_of = _sim.run_length
 	_hud.setup.start_pressed.connect(_on_start_pressed)
 	_hud.setup.continue_pressed.connect(continue_saved_run)
 	_hud.setup.check_pressed.connect(_on_check_pressed)
@@ -79,6 +80,8 @@ func _ready() -> void:
 	_hud.targets.feature_things = _features.things
 	_hud.targets.feature_words = _features.words_at
 	_region.feature_labels = _features.labels
+	_region.feature_things = _features.standing
+	_region.feature_crowds = _features.crowds
 	_region.named_zones = _features.named_zones
 	_play_log.watch(_sim, _camera)
 	_story.opening = _hud.status.story_opening
@@ -473,4 +476,7 @@ func open_with(details: Dictionary) -> void:
 	if details.get("continue", false):
 		continue_saved_run()
 	elif details.get("new", false):
-		_hud.setup.start_new()
+		if details.has("seed"):
+			_hud.setup.start_new(details.seed)
+		else:
+			_hud.setup.start_new()

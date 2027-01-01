@@ -11,6 +11,10 @@ const REPLACE := "res://scenes/menu/replace_screen.tscn"
 ## Only looks at the saved run. The region screen has its own, which opens it.
 var saves := SimLink.new()
 
+## The map that New run starts, or 0 while every map is as long as the others. Then nothing
+## about it needs saying, and the region screen picks one.
+var _map := 0
+
 ## What lies on top of the menu: the credits or a question.
 var _page: OverlayScreen
 ## The button that opened a page, which takes the focus back.
@@ -19,6 +23,7 @@ var _last: Button
 @onready var _continue: Button = %Continue
 @onready var _save_problem: Label = %SaveProblem
 @onready var _new_run: Button = %NewRun
+@onready var _other_map: Button = %OtherMap
 @onready var _settings: Button = %Settings
 @onready var _credits_button: Button = %Credits
 @onready var _quit: Button = %Quit
@@ -26,6 +31,7 @@ var _last: Button
 
 func _ready() -> void:
 	_new_run.pressed.connect(_on_new_run_pressed)
+	_other_map.pressed.connect(pick_map)
 	_continue.pressed.connect(func() -> void: screen_wanted.emit(&"region", {"continue": true}))
 	_settings.pressed.connect(func() -> void:
 		_last = _settings
@@ -35,6 +41,7 @@ func _ready() -> void:
 	# Phones have a way of their own to leave a game.
 	_quit.visible = not OS.has_feature("mobile")
 	look_for_save()
+	pick_map()
 
 
 func _notification(what: int) -> void:
@@ -50,6 +57,15 @@ func look_for_save() -> void:
 	if _save_problem.visible:
 		_save_problem.text = "menu.save." + problem
 	(_continue if _continue.visible else _new_run).grab_focus()
+
+
+## Picks the map of the next run, and says how long it is.
+func pick_map() -> void:
+	var map := SetupPanel.random_map()
+	var length := RunLength.words(saves.run_length(map))
+	_map = 0 if length.is_empty() else map
+	_other_map.visible = _map != 0
+	_new_run.text = "menu.new_run" if length.is_empty() else tr("menu.new_run") + "\n" + length
 
 
 ## Hides the menu while something lies on top, so that keys cannot reach it.
@@ -73,7 +89,7 @@ func _on_new_run_pressed() -> void:
 
 
 func _start_new_run() -> void:
-	screen_wanted.emit(&"region", {"new": true})
+	screen_wanted.emit(&"region", {"new": true} if _map == 0 else {"new": true, "seed": _map})
 
 
 func _open_page(path: String, button: Button) -> void:

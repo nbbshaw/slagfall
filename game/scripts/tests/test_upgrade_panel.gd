@@ -80,10 +80,10 @@ func test_a_crew() -> void:
 	await _press_key(KEY_U)
 	await _frames()
 	_check("Padded suit" in _words() and "hurts them 20% less" in _words(), "a crew has its own: " + _words())
-	_check("at the pad" not in _words(), "one at the pad needs nothing else")
+	_check("at the outpost" not in _words(), "one at the pad needs nothing else")
 	sim.state.crews[0].x = 12000
 	_sim.advanced.emit(sim.steps)
-	_check("must be at the pad" in _words(), "one further away has to come first")
+	_check("must be at the outpost" in _words(), "one further away has to come first")
 	sim.state.upgrades["crew_speed_per_second"] = 384
 	_sim.advanced.emit(sim.steps)
 	_check("10% faster" in _words(), "its speed is compared too, once the simulation tells the usual one")

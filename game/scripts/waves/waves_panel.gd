@@ -9,7 +9,8 @@ const SMALL_SCREEN := 500.0
 var _all := ""
 var _near := ""
 
-@onready var _words: Label = %WavesWords
+## They stay in view while the row at the top scrolls.
+@onready var words: Label = %WavesWords
 
 
 func _ready() -> void:
@@ -18,7 +19,7 @@ func _ready() -> void:
 
 
 func fit_text() -> void:
-	TextSize.wrap(_words, SafeArea.room(self).x - get_theme_stylebox(&"panel").get_minimum_size().x)
+	TextSize.wrap(words, SafeArea.room(self).x - get_theme_stylebox(&"panel").get_minimum_size().x)
 
 
 ## `near` is the part of `all` that small screens have room for.
@@ -33,5 +34,5 @@ func _show() -> void:
 	var room := get_viewport_rect().size
 	var text := _near if minf(room.x, room.y) < SMALL_SCREEN else _all
 	visible = not text.is_empty()
-	_words.text = text
+	words.text = text
 	fit_text()

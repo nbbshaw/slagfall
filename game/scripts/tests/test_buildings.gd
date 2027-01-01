@@ -81,7 +81,10 @@ func test_placing_by_touch() -> void:
 	await _frames()
 	_check(sim.command.is_empty(), "one tap only shows the building")
 	_check("fits here" in _text("PlacingWords") and not _feature()._preview._cross.visible, "a good place says so")
-	_check(_feature()._preview.position.is_equal_approx(Ground.to_world(FREE.x, FREE.y)), "the preview is under the finger")
+	# On generated land, it stands on the highest ground under it.
+	var preview := _feature()._preview.position
+	var place := Ground.to_world(FREE.x, FREE.y)
+	_check(is_equal_approx(preview.x, place.x) and is_equal_approx(preview.z, place.z) and preview.y >= place.y, "the preview is under the finger")
 	await _tap(_at(FREE))
 	_check(sim.command.is_empty(), "a hasty second tap does not build")
 	await _tap(_centre("BuildHere"))
