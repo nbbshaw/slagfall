@@ -118,6 +118,9 @@ func title(more := 0) -> String:
 ## `more` is as for `title`.
 func text(more := 0) -> String:
 	var all := _lines.duplicate()
+	# Hot slag lies there for the first time as this opens. Later, a player knows.
+	if _fall == 1:
+		all.push_front(tr("screen.rare_metal"))
 	if _fall_is_partial:
 		all.push_front(tr("screen.report.since_continue"))
 	if _enemies_took > 0:

@@ -2,6 +2,13 @@ class_name StatusPanel
 extends PanelContainer
 ## Says what the fall is doing and what is in store.
 
+## The line with what is in store was pressed.
+signal stores_pressed
+
+## A finger needs this much height, at any text size.
+const LEAST_TOUCH := 48.0
+## A press that moves further than this scrolls.
+const MOST_SLIP := 12.0
 ## A screen lower than this is a phone on its side, in layout units.
 const LOW_SCREEN := 480.0
 
@@ -15,6 +22,8 @@ var for_testers := false:
 		_show_status_line()
 
 var _status_is_for_testers := false
+## Where a press on the stores began, on the screen. INF while there is none.
+var _pressed_at := Vector2.INF
 var _short_phase := ""
 
 ## What the labels were last fitted to. Snapshots come ten times a second, and measuring text
@@ -33,6 +42,21 @@ var _fitted := []
 func _ready() -> void:
 	add_to_group(TextSize.GROUP)
 	get_viewport().size_changed.connect(fit_text)
+
+
+func _gui_input(event: InputEvent) -> void:
+	# A touch comes as a mouse button too.
+	if not (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT):
+		return
+	var at: Vector2 = global_position + event.position
+	if event.pressed:
+		var line := _stores.get_global_rect()
+		var touch := line.grow_individual(0.0, maxf(LEAST_TOUCH - line.size.y, 0.0) / 2.0, 0.0, maxf(LEAST_TOUCH - line.size.y, 0.0) / 2.0)
+		_pressed_at = at if _stores.visible and touch.has_point(at) else Vector2.INF
+	elif _pressed_at.is_finite():
+		if at.distance_to(_pressed_at) <= MOST_SLIP:
+			stores_pressed.emit()
+		_pressed_at = Vector2.INF
 
 
 ## Lets a line wrap when it is wider than the screen.

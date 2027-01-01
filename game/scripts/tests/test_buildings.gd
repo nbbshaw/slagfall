@@ -257,7 +257,7 @@ func test_the_list_and_the_report() -> void:
 				"size": 1, "damage": 20, "health": hit[1], "cover": "none", "shield": null})
 	var said := _feature().report(false)
 	_sim.event_received.emit({"type": "phase_started", "step": 2, "phase": "salvage", "fall": 1, "ends_at_step": 9})
-	_check("2 losses" in _text("ReportTitle") and not _text("ReportText").begins_with(tr("screen.report.nothing_hurt")),
+	_check("2 losses" in _text("ReportTitle") and tr("screen.report.nothing_hurt") not in _text("ReportText"),
 			"the title counts them: " + _text("ReportTitle"))
 	_check("Slag broke: Shed" in said and "Slag damaged: Shed" in said, "the report names them: " + said)
 	_sim.event_received.emit({"type": "phase_started", "step": 1, "phase": "warning", "fall": 2, "ends_at_step": 9})
