@@ -220,4 +220,6 @@ pub struct TacticView {
     /// How much of its usual harm this tactic does. More than 100 for breaking while burrowers
     /// hollow out the nests.
     pub harm_percent: u32,
+    /// What `harm_percent` will be once the pods that grow have hatched, or `None` while none do.
+    pub percent_once_hatched: Option<u32>,
 }
