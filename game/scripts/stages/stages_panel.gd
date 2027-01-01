@@ -21,7 +21,7 @@ static func lines(snapshot: Dictionary, short := false) -> Array[String]:
 		if coming.is_empty():
 			coming.append(_short(snapshot))
 		return coming
-	var stage: String = snapshot.stages.stage
+	var stage := _stage(snapshot)
 	var found: Array[String] = [
 		_tr("stages.title." + stage).format({"number": STAGES.find(stage) + 1, "count": STAGES.size()}),
 		goal(snapshot),
@@ -42,16 +42,26 @@ static func _short(snapshot: Dictionary) -> String:
 
 static func _about(snapshot: Dictionary, start: String) -> String:
 	var stages: Dictionary = snapshot.stages
-	if stages.stage == "secure" and stages.proving_fall != null:
+	var stage := _stage(snapshot)
+	if stage == "secure" and stages.proving_fall != null:
 		return _tr(start + "proving").format(_facts(snapshot))
-	return in_stage(snapshot, start + stages.stage)
+	return in_stage(snapshot, start + stage)
 
 
-## The words with this key. Those about the last stand change while the player cannot call it yet,
-## or not at all.
+## Where the hive holds the region and nothing has to be scouted, the nests come first. The
+## simulation says so only after its first step, and the game waits for an order before that.
+static func _stage(snapshot: Dictionary) -> String:
+	var stage: String = snapshot.stages.stage
+	return "clear" if stage == "scout" and snapshot.has("hive") and not snapshot.has("scouting") else stage
+
+
+## The words with this key. Where the hive holds the region, the first stages are about its nests.
+## Those about the last stand change while the player cannot call it yet, or not at all.
 static func in_stage(snapshot: Dictionary, key: String) -> String:
 	var stages: Dictionary = snapshot.stages
 	var facts := _facts(snapshot)
+	if stages.stage in ["scout", "clear"] and snapshot.has("hive"):
+		key += ".hive"
 	if stages.stage != "secure":
 		return _tr(key).format(facts)
 	if not stages.player_calls:

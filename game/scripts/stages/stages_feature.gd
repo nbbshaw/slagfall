@@ -49,7 +49,11 @@ func show_snapshot(snapshot: Dictionary, _steps_per_second: int) -> void:
 	_show_button()
 	# Several stages can begin in one step. Only the one that lasts is worth a message.
 	if not _new_stage.is_empty():
-		notice_wanted.emit(StagesPanel.in_stage(snapshot, "stages.begins." + _new_stage))
+		var words := StagesPanel.in_stage(snapshot, "stages.begins." + _new_stage)
+		# Without scouting, a run starts with the nests, and nobody had to find the first one.
+		if _new_stage == "clear" and snapshot.has("hive") and snapshot.has("scouting"):
+			words = tr("stages.begins.clear.hive.found")
+		notice_wanted.emit(words)
 		_new_stage = ""
 
 
@@ -78,7 +82,7 @@ func report(whole_run: bool) -> String:
 		"survived":
 			return tr("stages.report.taken") if whole_run else ""
 		"not_secured":
-			return tr("stages.report.not_taken." + _snapshot.stages.stage) if whole_run else ""
+			return StagesPanel.in_stage(_snapshot, "stages.report.not_taken." + _snapshot.stages.stage) if whole_run else ""
 	return ""
 
 
