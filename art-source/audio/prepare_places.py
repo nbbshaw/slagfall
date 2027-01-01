@@ -21,8 +21,9 @@ from synth import band
 # For each loop: its recording, the seconds to use, how long the end and the start overlap, and the speed.
 RECORDINGS = {
     "wind_open_7": ("wind_open_8.wav", 1, 57, 4, 1),
-    "fog_1": ("fog_on_crew_2.wav", 0, 9, 1, 1),
-    "fog_2": ("fog_on_crew_2.wav", 0, 10, 1.2, 0.88),
+    # Slowed down, because its notes were as high as the slag horn and could be taken for it.
+    "fog_1": ("fog_c.wav", 0, 47.5, 0.5, 0.6),
+    "fog_2": ("fog_c.wav", 0, 50.8, 0.5, 0.56),
     "enemy_march_1": ("enemy_march_1.wav", 0, 9, 0.5, 1),
     "enemy_march_2": ("enemy_march_2.wav", 0, 9.5, 0.5, 1),
     "truck_drive_1": ("truck_drive_1.wav", 0, 8.28, 0.5, 1),
