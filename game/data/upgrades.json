@@ -25,7 +25,7 @@
       "name": "padded_suit",
       "metal": 30,
       "rare_metal": 0,
-      "changes": { "crew": { "speed_percent": 110, "damage_percent": 80 } }
+      "changes": { "crew": { "speed_percent": 110, "damage_percent": 65 } }
     },
     {
       "name": "runner_frame",
@@ -39,7 +39,7 @@
       "needs": "padded_suit",
       "metal": 20,
       "rare_metal": 10,
-      "changes": { "crew": { "speed_percent": 90, "damage_percent": 60 } }
+      "changes": { "crew": { "speed_percent": 90, "damage_percent": 44 } }
     },
     {
       "name": "hot_cutter",
