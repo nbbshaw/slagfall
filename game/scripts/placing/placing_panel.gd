@@ -47,7 +47,8 @@ func _appear() -> void:
 		parent = parent.get_parent()
 
 
+## One panel can open as another closes, in any order.
 func _make_room() -> void:
 	var orders := get_parent() as OrderBar
 	if orders != null:
-		orders.makes_room = visible
+		orders.makes_room = orders.get_children().any(func(part: Node) -> bool: return part is PlacingPanel and part.visible)

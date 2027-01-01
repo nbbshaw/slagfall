@@ -1,5 +1,5 @@
 keys,?plural,en,_notes
-upgrades.upgrade,,Upgrade,Button. Shows what can be fitted to the chosen crew or shield.
+upgrades.upgrade,,Upgrade,Button. Shows what can be fitted to the chosen crew, shield or building.
 upgrades.part.tuned_dome,,Tuned dome,The name of an upgrade for a shield.
 upgrades.part.wide_dome,,Wide dome,The name of an upgrade for a shield.
 upgrades.part.braced_dome,,Braced dome,The name of an upgrade for a shield.
@@ -22,19 +22,27 @@ upgrades.faster,,Walks {percent}% faster.,What an upgrade changes about a crew. 
 upgrades.slower,,Walks {percent}% slower.,What an upgrade changes about a crew. Keep it short.
 upgrades.cuts_faster,,Cuts hot slag {percent}% faster.,What an upgrade changes about a crew. Keep it short.
 upgrades.cuts_slower,,Cuts hot slag {percent}% slower.,What an upgrade changes about a crew. Keep it short.
+upgrades.works_faster,,Works {percent}% faster.,What an upgrade changes about a drill or workshop. Keep it short.
+upgrades.works_slower,,Works {percent}% slower.,What an upgrade changes about a drill or workshop. Keep it short.
+upgrades.takes_less,,Uses {percent}% less material.,What an upgrade changes about a workshop. Keep it short.
+upgrades.takes_more,,Uses {percent}% more material.,What an upgrade changes about a workshop. Keep it short.
+upgrades.tougher.building,,Slag hurts it {percent}% less.,What an upgrade changes about a building.
+upgrades.weaker.building,,Slag hurts it {percent}% more.,What an upgrade changes about a building.
 upgrades.tougher.shield,,Hits and near misses cost {percent}% less health.,"What an upgrade changes about a shield. A near miss is slag that lands beside it, whose blast it stops."
 upgrades.weaker.shield,,Hits and near misses cost {percent}% more health.,"What an upgrade changes about a shield. A near miss is slag that lands beside it, whose blast it stops."
 upgrades.tougher.crew,,Slag hurts them {percent}% less.,What an upgrade changes about a crew.
 upgrades.weaker.crew,,Slag hurts them {percent}% more.,What an upgrade changes about a crew.
 upgrades.sets_up_again,,Off while it sets up again.,"Shown before paying for an upgrade. The shield protects nothing meanwhile. Keep it short."
 upgrades.stays_broken,,It stays broken until a crew repairs it.,Shown before paying for an upgrade for a broken shield. Keep it short.
+upgrades.not_ready,,Wait until the work on it is done.,Shown in place of paying for an upgrade for a building that is not ready yet. Keep it short.
+upgrades.stops_work,,Off for {seconds} seconds. No refund if removed.,Shown before paying for an upgrade for a building. Removing a building gives metal back but not for its upgrades. Keep it short.
 upgrades.only_in_calm,,Upgrades can only be fitted in a calm.,Shown before paying for an upgrade.
 upgrades.fitted.crew,,{part} is fitted.,A message. {part} is the name of the upgrade.
 upgrades.fitted.shield,,{part} is fitted. The shield is setting up again.,A message. {part} is the name of the upgrade.
 upgrades.fitted.broken_shield,,{part} is fitted. The shield stays broken until a crew repairs it.,A message. {part} is the name of the upgrade.
 upgrades.fitted.building,,{part} is paid for. The building starts again when the work is done.,A message. {part} is the name of the upgrade.
 upgrades.fitted.beacon,,{part} is fitted. Every beacon now pulls slag from farther away, and holds more of it at once.,A message. {part} is the name of the upgrade.
-upgrades.has,,Upgrade: {part}.,In the list of the map. Said of a crew or a shield.
+upgrades.has,,Upgrade: {part}.,In the list of the map. Said of a crew, a shield or a building.
 screen.refused.no_such_upgrade,,There is no such upgrade.,Why an order was refused.
 screen.refused.already_fitted,,That is fitted already.,Why an order was refused.
 screen.refused.needs_first_step,,Another upgrade has to come first.,Why an order was refused.

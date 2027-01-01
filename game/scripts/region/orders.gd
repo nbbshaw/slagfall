@@ -56,6 +56,8 @@ var _others: Array[int] = []
 
 ## The feature that the chosen thing belongs to.
 var _thing_of: RegionFeature
+## Whether another feature's panel takes the place of the one for the chosen thing.
+var looks_closer := false
 
 var _snapshot := {}
 ## The chosen crew has been given an order since it was chosen.
@@ -284,6 +286,18 @@ func choose_thing(feature: RegionFeature, id: int, hint: String) -> void:
 ## The chosen thing of this feature, or 0.
 func chosen_thing(feature: RegionFeature) -> int:
 	return chosen if choice == Choice.THING and _thing_of == feature else 0
+
+
+## The chosen building, or 0, for other features that do something with one.
+func chosen_building() -> int:
+	return chosen if choice == Choice.THING and _thing_of is BuildingsFeature else 0
+
+
+## Shows or hides what another feature says about the chosen thing, in place of its usual panel.
+func look_closer(on: bool) -> void:
+	if looks_closer != on:
+		looks_closer = on
+		choice_changed.emit()
 
 
 func shelter() -> void:
@@ -597,6 +611,7 @@ func _choose(what: Choice, id: int, feature: RegionFeature = null) -> void:
 	_others.clear()
 	placing = feature if what == Choice.PLACE else null
 	_thing_of = feature if what == Choice.THING else null
+	looks_closer = false
 	_ordered = false
 	if adding:
 		adding = false

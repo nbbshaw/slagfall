@@ -308,6 +308,8 @@ func _press_move() -> void:
 
 
 func _press_remove() -> void:
+	# The question is asked on the panel.
+	orders.look_closer(false)
 	if not _asks:
 		_asks = true
 		_asked_at = Time.get_ticks_msec()
@@ -365,8 +367,9 @@ func _show_panel() -> void:
 		var moves := _moving != 0
 		_panel.show_place(tr("guns.choose_place" if moves else "buildings.choose_place") if spot.is_empty()
 				else BuildingWords.about(_kind, spot, moves), not spot.is_empty() and spot.refused == null, moves)
-	elif not building.is_empty() and _waiting.is_empty():
-		_panel.show_building(building, _state(building, _snapshot), _asks, ChainWords.refund(_chosen, _snapshot))
+	elif not building.is_empty() and _waiting.is_empty() and not orders.looks_closer:
+		var words := _state(building, _snapshot) + UpgradeWords.fitted(_snapshot, "building", _chosen).replace("\n", " ")
+		_panel.show_building(building, words, _asks, ChainWords.refund(_chosen, _snapshot))
 	else:
 		_panel.hide()
 

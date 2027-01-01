@@ -47,10 +47,15 @@ func show_parts(parts: Array, seen: Dictionary, words: String, allowed: bool) ->
 	# A choice says on its buttons what the words are about.
 	var wide := BESIDE_THREE if parts.size() > 2 else WIDE
 	_say(words if parts.size() > 1 else UpgradeWords.title(seen.upgrade) + ". " + words,
-			wide if get_viewport_rect().size.y < StatusPanel.LOW_SCREEN else WIDTH)
+			wide if _has_width_to_spare() else WIDTH)
 	_fit_button.text = UpgradeWords.price(seen)
 	_fit_button.disabled = not allowed
 	_appear()
+
+
+## In large text, wide words would push the button that pays out of sight.
+func _has_width_to_spare() -> bool:
+	return get_viewport_rect().size.y < StatusPanel.LOW_SCREEN and TextSize.factor < 1.5
 
 
 func _new_part_button() -> Button:

@@ -1,5 +1,5 @@
 extends "screen_test.gd"
-## Looking at upgrades and fitting them to a chosen crew or shield, by every way to play.
+## Looking at upgrades and fitting them to a chosen crew, shield or building, by every way to play.
 
 const PARTS: Array[Dictionary] = [
 	{"upgrade": "tuned_dome", "on": "shield", "needs": null, "metal": 40, "rare_metal": 0, "radius": 1000, "damage_per_size": 24},
@@ -9,7 +9,18 @@ const PARTS: Array[Dictionary] = [
 	{"upgrade": "runner_frame", "on": "crew", "needs": "padded_suit", "metal": 20, "rare_metal": 10, "speed_per_second": 576, "damage_per_size": 50},
 	{"upgrade": "plated_suit", "on": "crew", "needs": "padded_suit", "metal": 20, "rare_metal": 10, "speed_per_second": 346, "damage_per_size": 30},
 	{"upgrade": "hot_cutter", "on": "crew", "needs": "padded_suit", "metal": 20, "rare_metal": 10, "speed_per_second": 422, "damage_per_size": 40,
-			"hot_gather_percent": 150}]
+			"hot_gather_percent": 150},
+	{"upgrade": "tuned_drill", "on": "building", "kind": "sulphur_drill", "needs": null, "metal": 20, "rare_metal": 0,
+			"work_percent": 125, "takes_percent": 100, "damage_per_size": 20},
+	{"upgrade": "armored_drill", "on": "building", "kind": "sulphur_drill", "needs": "tuned_drill", "metal": 30, "rare_metal": 0,
+			"work_percent": 125, "takes_percent": 100, "damage_per_size": 10},
+	{"upgrade": "tuned_mill", "on": "building", "kind": "powder_workshop", "needs": null, "metal": 20, "rare_metal": 0,
+			"work_percent": 125, "takes_percent": 100, "damage_per_size": 20},
+	{"upgrade": "twin_mill", "on": "building", "kind": "powder_workshop", "needs": "tuned_mill", "metal": 30, "rare_metal": 10,
+			"work_percent": 200, "takes_percent": 100, "damage_per_size": 20},
+	{"upgrade": "sparing_mill", "on": "building", "kind": "powder_workshop", "needs": "tuned_mill", "metal": 30, "rare_metal": 10,
+			"work_percent": 125, "takes_percent": 50, "damage_per_size": 20},
+	{"upgrade": "magnet_beacon", "on": "beacon", "kind": "powder_workshop", "needs": null, "metal": 60, "rare_metal": 15}]
 
 
 func test_hidden_without_it() -> void:
@@ -199,3 +210,95 @@ func test_a_third_part() -> void:
 			_check(Rect2(Vector2.ZERO, size).encloses(rect), "%s holds %s: %s" % [size, part, rect])
 	_check(is_equal_approx(_control("FitUpgrade").global_position.y, _control("Part_hot_cutter").global_position.y),
 			"a phone held sideways has three parts in one row too: %s" % _control("UpgradePanel").size)
+
+
+func test_a_building() -> void:
+	var sim := _building_run()
+	_pick_building(1)
+	await _frames()
+	_check(_shown("BuildPanel") and _shown("Upgrade"), "a chosen building has its panel and the button")
+	await _press_key(KEY_U)
+	await _frames()
+	_check(_shown("UpgradePanel") and not _shown("BuildPanel"), "its own panel makes way")
+	_check("Tuned mill" in _words() and "Works 25% faster" in _words() and "drill" not in _words(), "only what fits it: " + _words())
+	_check("Off for 7 seconds" in _words() and "No refund" in _words(), "and what it costs besides: " + _words())
+	_check(not _shown("Part_magnet_beacon"), "nothing for the beacon")
+	_sim.advanced.emit(sim.steps)
+	await _frames()
+	_check(_shown("UpgradePanel") and not _shown("BuildPanel"), "it stays open as the run goes on")
+	await _press_key(KEY_I)
+	_check(_ordered(sim) == ["fit_upgrade", "tuned_mill", 1], "the order names the building: %s" % sim.command)
+	await _frames()
+	_check(_shown("BuildPanel") and not _shown("UpgradePanel"), "the building stays chosen, with its own panel back")
+	await _press_key(KEY_U)
+	await _tap(_centre("Upgrade"))
+	await _frames()
+	_check(_shown("BuildPanel") and not _shown("UpgradePanel"), "a second press on the button goes back too")
+	await _press_key(KEY_U)
+	await _press_key(KEY_DELETE)
+	_check(_shown("BuildPanel") and sim.command.get("type") == "fit_upgrade", "Delete asks where the question can be read")
+	await _press_key(KEY_U)
+	_pick_building(2)
+	await _frames()
+	_check(_shown("BuildPanel") and not _shown("UpgradePanel"), "another building starts with its own panel")
+	_check(hud.orders.makes_room, "and the crews still make way for it")
+	_pick_building(3)
+	await _frames()
+	_check(_shown("BuildPanel") and not _shown("Upgrade"), "one without upgrades has no button")
+
+
+func test_the_choice_for_a_building() -> void:
+	var sim := _building_run({"on": "building", "id": 1, "upgrade": "tuned_mill"})
+	_pick_building(1)
+	await _frames()
+	_check("Upgrade: Tuned mill" in (_control("BuildPanel").find_child("PlacingWords", true, false) as Label).text,
+			"its panel says what is fitted")
+	await _press_key(KEY_U)
+	_check("Works 60% faster" in _words() and "Uses" not in _words(), "compared with what is fitted: " + _words())
+	await _press_key(KEY_U)
+	_check("Uses 50% less" in _words() and "Slag" not in _words() and "Works" not in _words(),
+			"each part has its own words: " + _words())
+	for size: Vector2i in [Vector2i(360, 640), Vector2i(640, 360)]:
+		tree.root.size = size
+		_sim.advanced.emit(sim.steps)
+		await _frames(10)
+		for part: String in ["Part_twin_mill", "Part_sparing_mill", "FitUpgrade", "Upgrade", "Cancel"]:
+			var control := _control("UpgradePanel").find_child(part, true, false) as Control
+			var rect := (control if control != null else _control(part)).get_global_rect()
+			_check(Rect2(Vector2.ZERO, size).encloses(rect), "%s holds %s: %s" % [size, part, rect])
+		var over := _control("OrderBar").get_combined_minimum_size().y - _control("OrderScroll").size.y
+		_check(over <= 0.0, "nothing scrolls at %s, %s" % [size, over])
+	sim.state.upgrades = _upgrades([{"on": "building", "id": 2, "upgrade": "tuned_drill"}])
+	_sim.advanced.emit(sim.steps)
+	_pick_building(2)
+	await _press_key(KEY_U)
+	_check("Armored drill. Slag hurts it 50% less" in _words(), "a drill has its own: " + _words())
+	_pick_building(1)
+	await _press_key(KEY_U)
+	for broken: Dictionary in [{"health": 0}, {"ready_at_step": sim.steps + 50}]:
+		sim.state.buildings.placed[0] = _building(1, "powder_workshop", 6000).merged(broken, true)
+		_sim.advanced.emit(sim.steps)
+		_check((_control("FitUpgrade") as Button).disabled and tr("screen.refused.out_of_use" if broken.has("health") else "upgrades.not_ready") in _words(),
+				"none while it is out of use: " + _words())
+
+
+func _building_run(fitted := {}) -> FakeSim:
+	var sim := _upgrade_run(fitted)
+	var kinds := ["powder_workshop", "sulphur_drill", "shed"].map(func(kind: String) -> Dictionary: return {"kind": kind,
+			"width": 2, "depth": 2, "price": {"metal": 40, "rare_metal": 0}, "build_seconds": 7, "max_health": 60, "damage_per_size": 20})
+	sim.state["buildings"] = {"kinds": kinds, "placed": [_building(1, "powder_workshop", 6000),
+			_building(2, "sulphur_drill", 9000), _building(3, "shed", 12000)]}
+	_sim.advanced.emit(sim.steps)
+	return sim
+
+
+func _building(id: int, kind: String, x: int) -> Dictionary:
+	return {"id": id, "kind": kind, "x": x, "y": 9000, "width": 2, "depth": 2, "tile_x": 0, "tile_y": 0, "health": 60,
+			"max_health": 60, "ready_at_step": 0, "refund": 20}
+
+
+func _pick_building(id: int) -> void:
+	orders.clear()
+	for feature: RegionFeature in screen.get_node("Features").get_children():
+		if feature is BuildingsFeature:
+			orders.choose_thing(feature, id, "")
