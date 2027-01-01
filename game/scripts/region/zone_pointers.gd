@@ -2,7 +2,7 @@ class_name ZonePointers
 extends Control
 ## Points to landing zones whose middle is outside the view: an arrow near the side of the screen
 ## for each direction, and how many zones lie that way. Pressing one shows the nearest of them.
-## Arrows in another colour, with chevrons, lead to where enemies come from.
+## Arrows in another colour, with chevrons, lead to where enemies come from, also under a panel.
 ## They lie over the map and under the panels, and never where a panel would hide them.
 
 ## Sent with the place on the ground to look at.
@@ -76,7 +76,11 @@ func _add_groups(groups: Array[Dictionary], places: Array, enemies: bool, camera
 		covered: Array[Rect2], room: Rect2, outpost: Rect2) -> void:
 	var screen := camera.get_viewport().get_visible_rect()
 	var outside := places.filter(func(place: Vector3) -> bool:
-		return camera.is_position_behind(place) or not screen.has_point(camera.unproject_position(place)))
+		if camera.is_position_behind(place):
+			return true
+		var at := camera.unproject_position(place)
+		# A landing zone has a wide ring, but the way in is one spot, which a panel can hide.
+		return not screen.has_point(at) or enemies and covered.any(func(part: Rect2) -> bool: return part.has_point(at)))
 	var looking_at := (camera as MapCamera).looking_at()
 	outside.sort_custom(func(a: Vector3, b: Vector3) -> bool:
 		return a.distance_squared_to(looking_at) < b.distance_squared_to(looking_at))

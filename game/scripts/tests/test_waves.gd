@@ -340,6 +340,10 @@ func test_an_arrow_leads_to_where_they_come_from() -> void:
 		arrows[0].pressed.emit()
 		await _frames()
 		_check(hud.pointers.covers().is_empty(), "pressing it shows the place, and then it goes")
+		var under := hud.orders.get_global_rect().get_center()
+		_camera.look_at_ground(Ground.to_world(8192, 8192) + _feature().ways_in()[0] - _camera.ground_at(under))
+		await _frames()
+		_check(hud.pointers.covers().size() == 1, "it comes back when a panel hides the place")
 		_camera.look_at_ground(Ground.to_world(8192, 8192))
 		sim.state.waves.enemies = [_enemy(1, 7500, true)]
 		_show(sim)
