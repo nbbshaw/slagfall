@@ -99,7 +99,9 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 		_shapes[building.id].update(building, snapshot.step, steps_per_second,
 				UpgradeParts.on(snapshot, "building", building.id))
 		if building.get("target") != null:
-			_aim(_shapes[building.id], building.target)
+			_aim(_shapes[building.id], building.target, _snapshot.waves.enemies)
+		elif building.has("nest"):
+			_aim(_shapes[building.id], building.nest, _snapshot.hive.nests)
 	for id: int in _shapes.keys():
 		if id not in standing:
 			_shapes[id].queue_free()
@@ -407,9 +409,9 @@ func _new_shape(place: Dictionary, kind: String, planned := false) -> BuildingSh
 	return BuildingShape.new(place, planned) if far == 0 else GunShape.new(place, far, planned)
 
 
-func _aim(gun: GunShape, enemy: int) -> void:
-	for one: Dictionary in _snapshot.waves.enemies:
-		if one.id == enemy:
+func _aim(gun: GunShape, target: int, among: Array) -> void:
+	for one: Dictionary in among:
+		if one.id == target:
 			gun.aim_at(one.x, one.y)
 
 

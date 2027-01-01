@@ -212,6 +212,12 @@ impl Hive {
         hatched
     }
 
+    /// What the hive will be like if nobody breaks its pods, or `None` while none grow.
+    pub(crate) fn once_hatched(&self) -> Option<Self> {
+        let mut later = self.clone();
+        (!later.hatch(u32::MAX).is_empty()).then_some(later)
+    }
+
     /// The player broke the pods, so nothing hatches from them. The hive still remembers.
     pub(crate) fn break_pods(&mut self, tactic: Tactic) {
         self.lessons[tactic as usize].pods = None;

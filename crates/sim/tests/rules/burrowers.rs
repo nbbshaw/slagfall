@@ -4,7 +4,7 @@ use super::guns::{gun, gun_at, rules_with_guns};
 use super::hive::{EAST, FIRST, Place, SEED, break_nest, go_to, hive_rules, knows, nest, news};
 use super::hive::{hive, short_sight};
 use super::*;
-use slagfall_sim::{Answer, HiveEvent, Land, Tactic};
+use slagfall_sim::{Answer, HiveEvent, HiveOrder, Land, Tactic};
 
 /// Every shot takes one point off a nest. Enemies come only in the last fall, and slag hurts
 /// nothing.
@@ -149,6 +149,33 @@ fn a_nest_that_a_gun_breaks_gives_nothing() {
     assert_eq!(gun(&sim, id).nest, None);
 }
 
+#[test]
+fn half_learned_guns_announce_the_smaller_change_and_broken_pods_none() {
+    let mut rules = rules_with_both();
+    let hive = rules.hive.as_mut().unwrap();
+    hive.small_nest.health = 10_000;
+    hive.learning.fully_from = 100;
+    hive.learning.old_parts = 1;
+    let mut sim = with_metal(rules);
+    gun_at(&mut sim, beside(EAST));
+    to_next_calm(&mut sim);
+    let coming = |sim: &Sim, tactic| knows(sim, tactic).map(|view| view.percent_once_hatched);
+    assert_eq!(coming(&sim, Tactic::Guns), Some(Some(67)));
+    assert_eq!(coming(&sim, Tactic::Breaking), Some(Some(133)));
+
+    give(&mut sim, Order::Hive(HiveOrder::BreakPods { crew: 2 }));
+    while hive_pods(&sim) {
+        run(&mut sim, 1);
+    }
+    assert_eq!(coming(&sim, Tactic::Guns), Some(None));
+    // Nobody broke a nest, and nothing is coming any more.
+    assert_eq!(coming(&sim, Tactic::Breaking), None);
+}
+
+fn hive_pods(sim: &Sim) -> bool {
+    sim.snapshot().hive.unwrap().pods.is_some()
+}
+
 /// The hive learns guns in one fall and answers them in the next, and then crews break its nests
 /// faster than ever.
 #[test]
@@ -164,10 +191,15 @@ fn burrowers_hide_from_guns_and_leave_nests_weaker_against_crews() {
         hatches_after_fall: 2,
     };
     assert!(learned.contains(&growing), "{learned:?}");
-    // Nothing counts before the pods hatch.
-    assert_eq!(knows(&sim, Tactic::Guns).unwrap().harm_percent, 100);
-    assert_eq!(knows(&sim, Tactic::Breaking), None);
+    // Nothing counts before the pods hatch, but the player hears what will.
+    let percent = |sim: &Sim, tactic| {
+        let view = knows(sim, tactic).unwrap();
+        (view.harm_percent, view.percent_once_hatched)
+    };
+    assert_eq!(percent(&sim, Tactic::Guns), (100, Some(50)));
+    assert_eq!(percent(&sim, Tactic::Breaking), (100, Some(150)));
     to_next_calm(&mut sim);
+    assert_eq!(percent(&sim, Tactic::Guns), (50, None));
 
     // The player hears both halves, though no crew has broken anything yet.
     assert_eq!(knows(&sim, Tactic::Guns).unwrap().harm_percent, 50);

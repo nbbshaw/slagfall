@@ -87,6 +87,14 @@ func _check_weakened_waves(sound: GameSound) -> void:
 	_check(sound._voices.any(forecast), "a forecast is heard")
 	sound.play_event({"step": 97, "type": "waves_weakened"})
 	_check(not sound._voices.any(forecast), "waves that weaken are heard instead of their new forecast")
+	var next := {"step": 200, "type": "wave_forecast", "fall": 3, "last_stand": true, "x": 1, "y": 1}
+	var dips := [0]
+	var count := func() -> void: dips[0] += 1
+	sound.important_heard.connect(count)
+	_check(sound.play_event({"step": 200, "type": "wave_started", "fall": 2, "x": 1, "y": 1}) == "wave_started", "a wave that sets off is heard")
+	_check(dips[0] == 1, "and the music dips under it, as under the horn")
+	sound.important_heard.disconnect(count)
+	_check(sound.play_event(next).is_empty(), "the forecast of the next wave does not play over it")
 
 
 ## Metal that must be carried is heard once, when it counts.

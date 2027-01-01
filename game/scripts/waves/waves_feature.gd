@@ -181,6 +181,9 @@ func show_event(event: Dictionary) -> void:
 			show_hit("enemy %d" % event.enemy, _shapes.place_of(event.enemy), Ground.to_world(event.x, event.y), true)
 		"gun_fired":
 			show_hit("gun %d" % event.building, Ground.to_world(event.x, event.y), _shapes.place_of(event.enemy), false)
+		"nest_shot":
+			show_hit("gun %d" % event.building, Ground.to_world(event.x, event.y),
+					Ground.to_world(event.nest_x, event.nest_y) + Vector3.UP * HiveFeature.SHOT_AT, false)
 		"enemy_hit_crew":
 			show_hit("enemy %d" % event.enemy, _shapes.place_of(event.enemy), Ground.to_world(event.x, event.y), true)
 			if event.health == 0:

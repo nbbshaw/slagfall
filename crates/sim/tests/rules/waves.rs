@@ -2024,3 +2024,66 @@ fn a_run_can_be_saved_while_a_flare_stops_machines() {
         loads(&sim);
     }
 }
+
+/// Every place of the gap meets the fall in some run, so one is also due as the warning ends.
+#[test]
+fn machines_keep_their_distance_when_a_flare_stops_them() {
+    let (mut due_as_it_ends, mut cut_by_the_fall) = (0, 0);
+    for percent in 60..=100 {
+        let mut rules = rules_with_waves_in_a_flare(5);
+        let waves_rules = rules.waves.as_mut().unwrap();
+        waves_rules.reaches_pad_at_fall_percent = percent;
+        waves_rules.gap_seconds = 2;
+        let gap = 2 * STEPS_PER_SECOND;
+        let mut sim = sim_at(rules, 5, Phase::Warning);
+        let falls = sim.snapshot().phase_ends_at_step;
+        let mut appeared = Vec::new();
+        while waves(&sim).here.is_some_and(|here| here.to_come > 0) {
+            let sent = waves(&sim).here.unwrap().to_come;
+            sim.advance();
+            if waves(&sim).here.is_some_and(|here| here.to_come < sent) {
+                appeared.push(sim.step());
+            }
+        }
+        let fall = 30 * STEPS_PER_SECOND;
+        assert!(
+            appeared
+                .iter()
+                .all(|step| !(falls + 1..falls + fall).contains(step))
+        );
+        due_as_it_ends += u32::from(appeared.contains(&falls));
+        for two in appeared.windows(2) {
+            // The fall itself does not count: nobody walks in it.
+            let over_it = two[0] <= falls && two[1] > falls;
+            cut_by_the_fall += u32::from(over_it);
+            let stood = if over_it { fall - 1 } else { 0 };
+            assert_eq!(
+                two[1] - two[0],
+                gap + stood,
+                "{percent}: {appeared:?}, {falls}"
+            );
+        }
+    }
+    assert!(due_as_it_ends > 0 && cut_by_the_fall > 0);
+}
+
+#[test]
+fn the_first_machine_may_set_off_as_the_warning_ends_before_a_flare() {
+    let sets_off_as_it_ends = (280..300).any(|speed| {
+        let mut rules = rules_with_waves_in_a_flare(5);
+        let waves_rules = rules.waves.as_mut().unwrap();
+        waves_rules.reaches_pad_at_fall_percent = 97;
+        waves_rules.marcher.speed_per_second = speed;
+        let mut sim = sim_at(rules, 5, Phase::Warning);
+        let falls = sim.snapshot().phase_ends_at_step;
+        while sim.step() < falls {
+            sim.advance();
+        }
+        let here = waves(&sim).here.unwrap();
+        waves(&sim).enemies.len() == 1 && here.to_come + 1 == here.count && {
+            let one = &waves(&sim).enemies[0];
+            (one.x, one.y) == (here.route[0].x, here.route[0].y)
+        }
+    });
+    assert!(sets_off_as_it_ends);
+}

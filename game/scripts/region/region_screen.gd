@@ -249,6 +249,7 @@ func _on_started(run_seed: int) -> void:
 	_orders.clear()
 	_hud.show_new_run()
 	if _sim.was_continued:
+		_region.show_craters(_sim.craters.craters)
 		var now := _sim.snapshot()
 		_report.continue_run(now.fall, now.phase, now.has("waves"))
 		_hud.setup.show_seed(run_seed)

@@ -94,6 +94,19 @@ func test_keeps_off_the_outpost() -> void:
 				_check(not arrow.get_global_rect().has_point(middle), "%s from %d: the outpost can be tapped" % [way, y])
 
 
+func test_rests_while_nothing_moves() -> void:
+	await _show_zones([SIDES[Vector2.RIGHT]])
+	var drawn := [0]
+	_arrows()[0].draw.connect(func() -> void: drawn[0] += 1)
+	for i in 10:
+		await tree.process_frame
+	_check(drawn[0] == 0, "an arrow is not drawn again while the map stands still: %d" % drawn[0])
+	_camera.look_at_ground(Ground.to_world(8192, 7000))
+	for i in 3:
+		await tree.process_frame
+	_check(drawn[0] > 0, "it is once the map moves")
+
+
 func test_words_on_the_map_keep_clear() -> void:
 	tree.root.size = Vector2i(360, 640)
 	await _show_zones([SIDES[Vector2.RIGHT]])

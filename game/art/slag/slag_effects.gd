@@ -31,8 +31,8 @@ const MODEL_RADIUS := 1.05
 ## Every shape made so far, by name, for the usual colours and the colour-blind friendly ones.
 static var _shapes: Dictionary[bool, Dictionary] = {false: {}, true: {}}
 
-## Whether it draws the craters itself. The generated land has GroundLight paint them on, because
-## a flat shape sinks into a slope.
+## Whether each landing leaves a crater by itself. The region screen adds them, because the
+## generated land has GroundLight paint them on: a flat shape sinks into a slope.
 var draws_craters := true
 
 var _craters := _many(_shape(&"crater"), MOST_CRATERS)
@@ -73,7 +73,7 @@ func clear() -> void:
 ## because players read the ring as the edge of the blast. 0 draws no ring.
 func land(at: Vector3, size: int, reach: float) -> void:
 	if draws_craters:
-		_add_crater(at, size)
+		add_crater(at, size)
 	var bright := _may_flash()
 	var impact := _new_impact(at, size, bright)
 	if reach > 0.0:
@@ -156,7 +156,8 @@ static func crater_radius(size: int) -> float:
 	return 1.8 + 2.2 * size
 
 
-func _add_crater(at: Vector3, size: int) -> void:
+## A crater without a landing, as in a run that goes on.
+func add_crater(at: Vector3, size: int) -> void:
 	# Only a small turn, because the painted light must keep coming from the sun.
 	var turn := Basis(Vector3.UP, 0.4 * sin(_crater_count * 2.4)).scaled(
 			Vector3(crater_radius(size), crater_radius(mini(size, LARGE)), crater_radius(size)))
