@@ -9,7 +9,7 @@ use slagfall_sim::Rules;
 use super::{Calm, Causes, Fight, Move, Plan, Run, Shelter, play};
 use crate::shipped::{shipped_content, shipped_rules};
 
-const PLAYERS: [(Plan, &str); 13] = [
+const PLAYERS: [(Plan, &str); 16] = [
     (Plan::ABSENT, "Does nothing"),
     (Plan::CAREFUL, "Always shelters"),
     (Plan::WATCHFUL, "Shelters when in reach"),
@@ -22,13 +22,27 @@ const PLAYERS: [(Plan, &str); 13] = [
     (Plan::CATCHING_ALONE, "Best shield spot, builds none"),
     (Plan::CATCHING_ALL, "Size only, best spot for all shields"),
     (Plan::EVERYTHING, "Makes every choice"),
-    // Last, because it plays only if falls have kinds. Otherwise it would do the same as another
-    // player, and neither could ever be best alone.
     (
         Plan::KIND_READER,
         "Best spot for all shields, hides from all of a shower",
     ),
+    (Plan::ROUTINE, "One wall, a beacon beside it, every fall"),
+    (Plan::ROUTINE_WITH_GUN, "The same with a gun"),
+    (
+        Plan::ROUTINE_WITH_SHIELDS,
+        "The same with a gun and more shields",
+    ),
 ];
+
+/// Whether these rules have what makes this player different. Otherwise it would do the same as
+/// another player, and neither could ever be best alone.
+fn plays(rules: &Rules, plan: Plan) -> bool {
+    if plan.defends.routine {
+        let has_all = rules.waves.is_some() && rules.walls.is_some() && rules.beacon.is_some();
+        return has_all && (plan.defends.guns == 0 || rules.guns.is_some());
+    }
+    plan != Plan::KIND_READER || rules.shapes.is_some()
+}
 
 /// Players who look at where slag will land before they shelter.
 const READERS: [Plan; 2] = [Plan::WATCHFUL, Plan::SELECTIVE];
@@ -51,7 +65,7 @@ const HIRING: &str = "Hiring a crew";
 /// Each choice, how often a run made it if that is counted, and how to give it up.
 type Choice = (&'static str, Option<fn(&Run) -> u32>, fn(&mut Plan));
 const UPGRADING: &str = "Upgrading crews and shields";
-const CHOICES: [Choice; 12] = [
+const CHOICES: [Choice; 14] = [
     ("Paying to treat a crew", Some(|run| run.treated), |plan| {
         plan.treats = false
     }),
@@ -76,6 +90,10 @@ const CHOICES: [Choice; 12] = [
     (IN_WEATHER, None, |plan| plan.minds_weather = false),
     (AGAINST_WAVES, None, |plan| plan.fights = Fight::Never),
     (TO_THE_LAST, None, |plan| plan.fights = Fight::LeaveOne),
+    (GUNS, Some(|run| run.guns), |plan| plan.defends.guns = 0),
+    (WALLS, Some(|run| run.walls), |plan| {
+        plan.defends.walls = false
+    }),
 ];
 
 const POWERING: &str = "Building generators";
@@ -87,6 +105,9 @@ const IN_WEATHER: &str = "Coming in from bad weather";
 const AGAINST_WAVES: &str = "Fighting enemies";
 /// Without it, calm waits for the enemy that is left, and crews gather in that time.
 const TO_THE_LAST: &str = "Wrecking the last enemy of a wave";
+const GUNS: &str = "Putting up guns";
+/// The players raise walls only where enemies come.
+const WALLS: &str = "Raising walls against enemies";
 
 /// A choice that the rules switch off says nothing about the players.
 fn offers(rules: &Rules, choice: &str) -> bool {
@@ -97,6 +118,8 @@ fn offers(rules: &Rules, choice: &str) -> bool {
         HIRING => rules.hiring.is_some(),
         IN_WEATHER => rules.weather.is_some(),
         AGAINST_WAVES | TO_THE_LAST => rules.waves.is_some(),
+        GUNS => rules.guns.is_some(),
+        WALLS => rules.waves.is_some() && rules.walls.is_some(),
         _ => true,
     }
 }
@@ -245,30 +268,26 @@ fn change(files: &mut Map<String, Value>, name: &str, value: &str) -> Result<(),
 
 /// Runs of the same seeds in the same order, for each player.
 struct Played {
-    /// In the order of `PLAYERS`, without the last one if falls have no kinds.
+    /// In the order of `PLAYERS`. Empty for one that does not play with these rules.
     players: Vec<Vec<Run>>,
     /// The plans that only judging the choices needs.
     others: Vec<(Plan, Vec<Run>)>,
     /// In the order of `NAMED_SEEDS`, and then of `PLAYERS`.
-    named: Vec<Vec<Run>>,
+    named: Vec<Vec<Option<Run>>>,
     /// Whether the rules offered each of `CHOICES`.
     offered: [bool; CHOICES.len()],
 }
 
 impl Played {
     fn new(setup: &Setup, rules: &Rules) -> Self {
-        let playing = match rules.shapes {
-            Some(_) => &PLAYERS[..],
-            None => &PLAYERS[..PLAYERS.len() - 1],
-        };
-        let mut players = vec![Vec::new(); playing.len()];
+        let playing = PLAYERS.map(|(plan, _)| plays(rules, plan).then_some(plan));
+        let mut players = vec![Vec::new(); PLAYERS.len()];
         let mut others: Vec<(Plan, Vec<Run>)> = Vec::new();
         let offered = CHOICES.map(|(choice, ..)| offers(rules, choice));
         for (_, plan) in CHOICES.iter().flat_map(|(.., give_up)| judges(*give_up)) {
             let plan = as_offered(&offered, plan);
-            let known = PLAYERS
-                .iter()
-                .any(|(one, _)| as_offered(&offered, *one) == plan)
+            let mut known = playing.iter().flatten();
+            let known = known.any(|one| as_offered(&offered, *one) == plan)
                 || others.iter().any(|(one, _)| *one == plan);
             if !known {
                 others.push((plan, Vec::new()));
@@ -276,16 +295,16 @@ impl Played {
         }
         for seed in setup.from..setup.from + setup.seeds {
             let land = setup.land(seed);
-            for ((plan, _), runs) in playing.iter().zip(&mut players) {
-                runs.push(play(*plan, seed, rules, land.clone()));
+            for (plan, runs) in playing.iter().zip(&mut players) {
+                runs.extend(plan.map(|plan| play(plan, seed, rules, land.clone())));
             }
             for (plan, runs) in &mut others {
                 runs.push(play(*plan, seed, rules, land.clone()));
             }
         }
         let named = NAMED_SEEDS.map(|(seed, _)| {
-            let one = |(plan, _): &(Plan, _)| play(*plan, seed, rules, setup.land(seed));
-            playing.iter().map(one).collect()
+            let one = |plan| play(plan, seed, rules, setup.land(seed));
+            playing.iter().map(|plan| plan.map(one)).collect()
         });
         Self {
             players,
@@ -305,9 +324,10 @@ impl Played {
         if let Some((_, runs)) = self.others.iter().find(|(one, _)| *one == plan) {
             return runs;
         }
-        let same = |(one, _): &(Plan, _)| as_offered(&self.offered, *one) == plan;
-        let index = PLAYERS.iter().position(same);
-        &self.players[index.expect("the plan was played")]
+        let mut played = PLAYERS.iter().zip(&self.players);
+        let found = played
+            .find(|((one, _), runs)| !runs.is_empty() && as_offered(&self.offered, *one) == plan);
+        found.expect("the plan was played").1
     }
 }
 
@@ -546,6 +566,9 @@ fn questions(text: &mut String, sets: &[Played]) {
         .iter()
         .zip(before.players.iter().zip(&after.players))
     {
+        if before.is_empty() || after.is_empty() {
+            continue;
+        }
         let gain = Difference::between(before, after, haul);
         let _ = writeln!(text, "- {name}: {}", gain.text());
     }
@@ -578,7 +601,17 @@ fn ask(set: &Played) -> Vec<(&'static str, bool, String)> {
 
     let best = often_best(set);
     let often = highest(best.iter().map(|best| best.alone));
-    let hauls: Vec<f64> = set.players.iter().map(|runs| mean(runs, haul)).collect();
+    let hauls: Vec<f64> = set
+        .players
+        .iter()
+        .map(|runs| {
+            if runs.is_empty() {
+                0.0
+            } else {
+                mean(runs, haul)
+            }
+        })
+        .collect();
     let richest = highest(hauls.iter().copied());
     let others = hauls.iter().enumerate().filter(|(one, _)| *one != richest);
     let next = others.map(|(_, haul)| *haul).fold(0.0, f64::max);
@@ -711,7 +744,8 @@ fn named_seeds(text: &mut String, sets: &[Played]) {
         let _ = write!(text, "## {title}\n\n");
         let columns = ["Result", "Haul", "Score", "Crews down", "First loss"];
         table(text, &columns, sets, |set, player, _| {
-            let run = &sets[set].named[index][player];
+            let run = sets[set].named[index][player].as_ref();
+            let run = run.expect("only who plays has a row");
             let result = if run.survived {
                 "survived".to_owned()
             } else {
@@ -741,7 +775,10 @@ fn often_best(set: &Played) -> Vec<Best> {
     let mut wins = vec![Best::default(); set.players.len()];
     for seed in 0..seeds {
         // Haul does not tell two lost runs apart.
-        let result = |runs: &Vec<Run>| runs[seed].survived.then_some(runs[seed].haul);
+        let result = |runs: &Vec<Run>| {
+            let run = runs.get(seed).filter(|run| run.survived);
+            run.map(|run| run.haul)
+        };
         let results: Vec<Option<u32>> = set.players.iter().map(result).collect();
         let best = results.iter().max().expect("there are players");
         let first = results.iter().filter(|result| *result == best).count();
@@ -856,14 +893,16 @@ fn table(
     let _ = writeln!(text, "| Player | {} |", columns.join(" | "));
     let _ = writeln!(text, "| --- |{}", " ---: |".repeat(columns.len()));
     for (player, (_, name)) in PLAYERS.iter().enumerate() {
-        if sets.iter().all(|set| player >= set.players.len()) {
+        if sets.iter().all(|set| set.players[player].is_empty()) {
             continue;
         }
         let mut row = vec![Vec::new(); columns.len()];
         for (set, played) in sets.iter().enumerate() {
-            let values = match played.players.get(player) {
-                Some(runs) => cells(set, player, runs),
-                None => vec!["–".to_owned(); columns.len()],
+            let runs = &played.players[player];
+            let values = if runs.is_empty() {
+                vec!["–".to_owned(); columns.len()]
+            } else {
+                cells(set, player, runs)
             };
             for (cell, value) in row.iter_mut().zip(values) {
                 cell.push(value);
