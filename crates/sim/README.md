@@ -10,7 +10,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | --- | --- |
 | `sim.rs` | The whole state, the player's orders, and the order in which features act in a step |
 | `clock.rs` | Steps, phases, falls and the end of the run. Its numbers are in `phases.json` |
-| `falls/` | The forecast, the kinds of fall, and slag coming down. The numbers of the kinds are in `shapes.json`, and are off for now |
+| `falls/` | The forecast, the kinds of fall, and slag coming down. The numbers of the kinds are in `shapes.json`, and are off for now. Zones that show only roughly at first are in `rough.rs`, with a switch of their own in `falls.json`. Code that tells the player where a zone is asks `known_area` |
 | `pad/` | The landing pad |
 | `shields/` | Building, moving and breaking shields, and what they cover |
 | `crews/` | Walking, sheltering, work, injury and treatment |

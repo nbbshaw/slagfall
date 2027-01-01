@@ -38,6 +38,7 @@ const SILENT: Array[String] = [
 	"rations_eaten", "crew_food_changed",  # "food_runs_out" warned of hunger a calm before.
 	"road_cut",  # The slag that made the cut is heard landing.
 	"wreck_left",  # Comes with "enemy_wrecked" or "fighter_lost", which are heard.
+	"zone_exact", "crew_in_zone",  # Switched off for now. Both need a sound before that changes.
 	"fall_announced",  # Comes with the start of calm, which has its own sound.
 ]
 ## Heard across the whole map, because the player must not miss them. Others fade with distance.

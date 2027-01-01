@@ -9,7 +9,7 @@ use crate::buildings::{BuildingEvent, BuildingOrder, BuildingsView};
 use crate::carry::{CarryEvent, LoadView};
 use crate::chains::{ChainEvent, ChainOrder, ChainsView};
 use crate::charges::{ChargeEvent, ChargeOrder, ChargesView};
-use crate::falls::{FallNews, ShapeEvent};
+use crate::falls::{FallNews, RoughEvent, ShapeEvent};
 use crate::fetching::{FetchingEvent, FetchingOrder};
 use crate::fighters::{FighterEvent, FighterOrder, FightersView};
 use crate::guns::{GunEvent, GunOrder};
@@ -343,6 +343,8 @@ pub enum EventKind {
     Hiring(HiringEvent),
     #[serde(untagged)]
     Fighters(FighterEvent),
+    #[serde(untagged)]
+    Rough(RoughEvent),
 }
 
 /// Why a shield did not save something.
@@ -741,6 +743,12 @@ pub struct ZoneView {
     /// lands within `radius` of some place between here and there. Left out when there is no gale.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub drifts_to: Option<Corner>,
+    /// Whether the zone is only known to lie somewhere within `radius`. Left out for all others.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub rough: bool,
+    /// Only for an exact zone in a fall whose zones start out rough.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lands_at_step: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

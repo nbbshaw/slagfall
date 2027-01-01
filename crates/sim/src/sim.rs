@@ -302,6 +302,7 @@ impl Sim {
         self.pick_up_charges();
         // Before anything lands, because losing the pad ends the step there.
         self.cool_slag();
+        self.zones_become_exact();
         // After cooling, so that a pile found now holds what the player is told.
         self.look_around(&before);
         self.stop_watcher();

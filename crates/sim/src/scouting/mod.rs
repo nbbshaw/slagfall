@@ -346,6 +346,7 @@ impl Sim {
         }
         for index in 0..self.zones.len() {
             self.say(EventKind::ZoneForecast(self.zone_view(&self.zones[index])));
+            self.warn_crews_in_zone(index);
         }
     }
 
@@ -373,12 +374,13 @@ impl Sim {
                 scouting.stops.extend(stop);
             }
             self.say(EventKind::ZoneForecast(view));
+            self.warn_crews_in_zone(index);
         }
     }
 
     /// Any part of the zone will do, so slag never lands on seen ground without a forecast.
     fn is_in_view(&self, zone: &Zone) -> bool {
-        let (middles, radius) = self.landing_circles(zone.centre, self.zone_radius());
+        let (middles, radius) = self.landing_circles(&self.known_area(zone));
         let reach = radius / UNITS_PER_TILE + 1;
         self.scouting.as_ref().is_none_or(|scouting| {
             middles.into_iter().any(|middle| {
@@ -399,7 +401,7 @@ impl Sim {
     /// Whether slag from this zone could hurt a crew that stands here.
     fn could_hurt_at(&self, zone: &Zone, at: Point) -> bool {
         let falls = &self.rules.falls;
-        let (middles, radius) = self.landing_circles(zone.centre, self.zone_radius());
+        let (middles, radius) = self.landing_circles(&self.known_area(zone));
         let blast = radius + self.worst_size(zone) as i32 * falls.blast_radius_per_size;
         middles.into_iter().any(|middle| middle.within(blast, at))
     }
@@ -407,7 +409,7 @@ impl Sim {
     fn could_do_harm(&self, zone: &Zone) -> bool {
         let falls = &self.rules.falls;
         let size = self.worst_size(zone);
-        let (middles, radius) = self.landing_circles(zone.centre, self.zone_radius());
+        let (middles, radius) = self.landing_circles(&self.known_area(zone));
         let blast = radius + size as i32 * falls.blast_radius_per_size;
         let hit = |shield: &Shield| radius + self.shield_radius(shield.id);
         middles.into_iter().any(|middle| {

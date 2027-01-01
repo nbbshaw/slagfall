@@ -1,11 +1,14 @@
 //! Forecasting a fall, and slag coming down.
 
+mod rough;
 mod rules;
 mod shapes;
 
 use serde::{Deserialize, Serialize};
 use slagfall_planet::{REGION_SIZE, Region};
 
+pub(crate) use rough::Area;
+pub use rough::{RoughEvent, RoughRules};
 pub use rules::FallRules;
 pub use shapes::{FallKind, FallNews, ShapeEvent, ShapeRules};
 
@@ -289,22 +292,19 @@ impl Sim {
     }
 
     pub(crate) fn zone_view(&self, zone: &Zone) -> ZoneView {
-        // Slag that a beacon called starts from exactly there.
-        let radius = if self.is_called(zone.id) {
-            0
-        } else {
-            self.zone_radius()
-        };
-        let furthest = self.furthest_downwind(zone.centre, radius);
+        let area = self.known_area(zone);
+        let furthest = self.furthest_downwind(&area);
         ZoneView {
             zone: zone.id,
-            x: zone.centre.x,
-            y: zone.centre.y,
-            radius,
+            x: area.centre.x,
+            y: area.centre.y,
+            radius: area.radius,
             likely_size: zone.likely_size,
             blast_radius: self.blast_radius(zone.likely_size),
             size_unknown: self.hides_sizes(self.clock.fall) && !self.is_called(zone.id),
             drifts_to: furthest.map(|Point { x, y }| Corner { x, y }),
+            rough: area.is_rough,
+            lands_at_step: self.known_landing(zone),
         }
     }
 

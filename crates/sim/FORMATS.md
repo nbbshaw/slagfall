@@ -174,6 +174,8 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 {"step":100,"type":"crew_seeks_shelter","crew":1,"x":8320,"y":8320}
 {"step":900,"type":"shelter_alone_set","on":false}
 {"step":1500,"type":"phase_started","phase":"warning","fall":1,"ends_at_step":1950}
+{"step":261,"type":"zone_exact","zone":3,"x":8292,"y":10122,"radius":768,"likely_size":2,"blast_radius":1024,"lands_at_step":361}
+{"step":261,"type":"crew_in_zone","crew":2,"zone":3,"x":8100,"y":9800,"lands_at_step":361}
 {"step":1750,"type":"fall_announced","fall":2,"kind":"hammer","total_size":10,"pieces":3}
 {"step":1500,"type":"zone_forecast","zone":1,"x":8815,"y":9526,"radius":768,"likely_size":3,"blast_radius":1536}
 {"step":1600,"type":"shield_placed","shield":1,"x":8620,"y":8120,"ready_at_step":1750}
@@ -327,6 +329,8 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | `phase_started` | `phase` is `calm`, `warning`, `fall` or `salvage`. `fall` counts from 1 and goes up when calm begins. The first calm has no event, because the game starts in it. When `phase` is `calm`, the event also has `calm`, which says how long it is and why. |
 | `fall_announced` | Only when falls come in kinds. As calm begins, what is known about the coming fall. The first calm has no event, because the game starts in it, but the snapshot says the same. See "Kinds of fall". |
 | `zone_forecast` | One for each landing zone, as the warning starts. With scouting, a hidden zone has none until it comes into view or could harm something of the player's or a site they have found, which can be later in the warning or during the fall. `x` and `y` are the centre. The slag lands within `radius` of it, and hurts crews within `blast_radius` of where it lands if it is the likely size. So a crew is out of reach beyond the two added together, unless the slag turns out larger. In a gale it also has `drifts_to`, and slag lands within `radius` of some place on the straight line from the centre to there. Then measure both from the nearest place on that line. |
+| `zone_exact` | Only when zones start out rough. A zone that the player knows as a rough area now shows exactly where it is. It has the fields of `zone_forecast`, and takes the place of the area. See "Rough landing zones". |
+| `crew_in_zone` | Only when zones start out rough. Right after an exact zone shows, one for each crew that slag of the likely size could hurt where it is now. Crews in the shelter, in a machine site or under a working shield have none. `x` and `y` are the crew's place. |
 | `slag_landed` | Slag reached the ground and became `pile`. It lands somewhere inside its zone, or downwind of it in a gale, and may be one size away from the forecast. The sizes always add up to the forecast total. In a dust storm neither holds: the forecast is then only the most it can be. |
 | `slag_landed_unseen` | Only with scouting. Slag from a hidden zone came down on ground nobody has seen. There is no `slag_landed` for it, and nothing says where it lies or how large it is. Slag that hits an enemy the player sees counts as seen when it lands, so it sends `slag_landed` instead, though its zone stayed hidden until then. |
 | `pile_found` | Only with scouting. Metal that was hidden came into view. |
@@ -615,7 +619,8 @@ The snapshot has `upgrades` only while they are on. This example is from a recor
 
 - `standing` is `null` when there is no beacon. Its `reach` is how far it calls from there, which is further beside a nest of the hive.
 - `takes` holds the zones it calls from where it stands, nearest first. In calm there is no forecast yet, so it takes nothing. If it called nothing, it takes nothing for the rest of the fall either, even if a crew then uncovers a zone.
-- `size` is their forecast sizes added up, and `blast_radius` is that of the one piece they become. `largest_size` and `largest_blast_radius` are the most it can be, worked out from the forecast alone. When the two sizes differ, show both. In a dust storm, `size` is the least it can be, and the beacon counts every zone as the largest size when it works out what it can hold. In a shower, any of the zones it takes may hold the huge piece, so `largest_size` counts it.
+- While zones are rough areas, `may_take` holds more zones, nearest first: those that it may call, because nobody can tell yet whether they are in reach. Then `takes` and `size` hold only what it is sure to call, which may be nothing and 0, and `largest_size` counts as much of `may_take` as it can hold. Left out when there are none.
+- `size` is the sizes of `takes` added up, and `blast_radius` is that of the one piece they become. `largest_size` and `largest_blast_radius` are the most it can be, worked out from the forecast alone. When the two sizes differ, show both. In a dust storm, `size` is the least it can be, and the beacon counts every zone as the largest size when it works out what it can hold. In a shower, any of the zones it takes may hold the huge piece, so `largest_size` counts it.
 - `would_hurt_pad` says whether a piece of any size it can have, from the forecast alone, would get through to the pad, with everything as it is now, counting the shields and generators that will be ready when the fall begins. It also counts what the piece does on its way, such as breaking a generator. Walls count too, with what they would stop and what they would trap. Other slag may weaken the shields first, and crews may move. In a gale it is true if any place that the piece could be carried to is bad for the pad, and `drifts_to` is the furthest of them. Without a gale, or if it takes nothing, that field is left out.
 - Once slag is falling, `takes` still holds every zone it called, although only the first is left in `zones`. Both sizes are then what the piece really weighs.
 
@@ -781,6 +786,16 @@ From the start of calm until the last piece is down, the snapshot holds `next_fa
 - `total_size` is the sizes of all the pieces added up, and `pieces` is how many there are.
 - `hidden_size` is there only for a shower, and only while its huge piece is still to come. Every zone of a shower has `likely_size` 1, but one of them brings a piece of `hidden_size`. Nothing says which, so the player must be told that one will. The field goes away when that piece lands, seen or not, or a shield stops it. With a beacon, it goes away as the fall begins if the beacon called that piece, because `beacon_answered` then gives the real size.
 - A piece of size 4 breaks any single shield and lands. Compare its damage with the shield's health, as for any other size, and show it before the fall. In a hammer the zones show it, but surprises still move one size from one piece to another.
+
+### Rough landing zones
+
+This is off for now. `rough` in `falls.json` switches it on, and has its numbers.
+
+From the fall `first_fall` on, a landing zone first shows as a rough area: in `zone_forecast` and in `zones` it has `"rough":true`, and `x`, `y` and `radius` are those of the area. The whole zone lies somewhere in it, and not always in the middle. Its slag then does harm up to `blast_radius` beyond that, as for any zone, and in a gale `drifts_to` counts from the middle of the area. An area may reach past the edge of the map.
+
+`exact_seconds` before its own slag lands, each zone becomes exact. `zone_exact` tells so, `rough` is gone, and `lands_at_step` says when the slag comes down. Falls before `first_fall` have neither field. Slag that a beacon called has neither too: it shows exactly as the fall begins.
+
+Until then nothing tells more than the area. Scouting shows a zone when the area comes into view, and a crew that stops before new slag stops at the edge of the area. A beacon calls by where the zones really are, so `may_take` lists those it cannot be sure of.
 
 ### Loads
 
