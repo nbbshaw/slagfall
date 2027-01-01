@@ -12,6 +12,7 @@ use crate::charges::{ChargeEvent, ChargeOrder, ChargesView};
 use crate::falls::{FallNews, ShapeEvent};
 use crate::fetching::{FetchingEvent, FetchingOrder};
 use crate::guns::{GunEvent, GunOrder};
+use crate::hiring::{Food, HiringEvent, HiringOrder, HiringView};
 use crate::lengths::RunLength;
 use crate::loss::{LossEvent, LossOrder, MemorialView};
 use crate::machines::{MachineEvent, MachineOrder, SiteView};
@@ -104,6 +105,8 @@ pub enum Order {
     Blueprints(BlueprintOrder),
     #[serde(untagged)]
     Loss(LossOrder),
+    #[serde(untagged)]
+    Hiring(HiringOrder),
 }
 
 /// One thing that happened, for the game to show or play a sound for.
@@ -328,6 +331,8 @@ pub enum EventKind {
     Shape(ShapeEvent),
     #[serde(untagged)]
     Carry(CarryEvent),
+    #[serde(untagged)]
+    Hiring(HiringEvent),
 }
 
 /// Why a shield did not save something.
@@ -465,6 +470,8 @@ pub enum RefusedReason {
     /// This kind of building stays where it is.
     CannotMove,
     HasCharge,
+    /// The crew has had nothing to eat for too long.
+    CrewResting,
     NoSuchMemorial,
     /// The memorial has a place.
     AlreadyPlaced,
@@ -608,6 +615,9 @@ pub struct Snapshot {
     /// `None` while waves are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub waves: Option<WavesView>,
+    /// `None` while hiring is off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hiring: Option<HiringView>,
 }
 
 /// Harm done by slag of size 1. Size 2 does twice as much, and so on.
@@ -669,6 +679,12 @@ pub struct CrewView {
     /// `None` while carrying is off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub load: Option<LoadView>,
+    /// Only for a crew that was hired.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub food: Option<Food>,
+    /// The next calm has nothing for it, as things are now. Only for a crew that was hired.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub food_runs_out: Option<bool>,
 }
 
 /// Where a crew turns, or stops.

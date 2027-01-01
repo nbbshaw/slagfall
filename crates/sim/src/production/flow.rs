@@ -41,7 +41,11 @@ impl Stock {
 impl Work {
     /// Batches a step as long as nothing holds it up.
     pub(super) fn wanted(&self) -> u64 {
-        self.left.map_or(self.most, |left| left.min(self.most))
+        match self.left {
+            None => self.most,
+            Some(0) => self.trickle,
+            Some(left) => left.min(self.most),
+        }
     }
 }
 
@@ -72,6 +76,7 @@ impl Production {
                 }
                 if let Some(work) = &mut site.work
                     && let Some(left) = &mut work.left
+                    && *left > 0
                 {
                     *left -= work.now * steps;
                 }
@@ -290,7 +295,8 @@ impl Production {
         let stocks = sites.clone().flat_map(|site| &site.stocks);
         let deposits = sites.filter_map(|site| {
             let work = site.work.as_ref()?;
-            work.left?.checked_div(work.now)
+            // An empty one never changes again.
+            work.left.filter(|&left| left > 0)?.checked_div(work.now)
         });
         stocks.filter_map(Stock::lasts).chain(deposits).min()
     }

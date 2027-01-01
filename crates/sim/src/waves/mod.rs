@@ -14,7 +14,7 @@ pub use messages::{EnemyKind, EnemyView, WaveEvent, WaveTiming, WaveView, WavesV
 pub use rules::{EnemyRules, WaveRules};
 
 use crate::clock::Clock;
-use crate::crews::Task;
+use crate::crews::{Crew, Task};
 use crate::falls::Zone;
 use crate::machines::MainSite;
 use crate::paths::{Ways, centre, tile_of};
@@ -25,7 +25,7 @@ use crate::sim::Sim;
 use crate::{Corner, EventKind, Outcome, Phase, STEPS_PER_SECOND, UNITS_PER_TILE};
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
-pub(crate) const VERSION: u32 = 4;
+pub(crate) const VERSION: u32 = 5;
 
 /// The shortest and the longest way that a wave takes. If the land has none that short, it may
 /// be longer, but never shorter. No factory is nearer than the shortest either: the planet sees to that.
@@ -81,6 +81,19 @@ struct Enemy {
     walked: u32,
     /// Never 0. A wreck is gone.
     health: u32,
+    sight: Sight,
+}
+
+/// Whether the player sees an enemy. Kept, so that one stays on show for the whole step in which
+/// it brings down the crew that saw it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Sight {
+    /// Not yet, so nothing was said of it.
+    Never,
+    Shown,
+    /// It was shown before.
+    Lost,
 }
 
 /// Who or what hurt an enemy.
@@ -151,7 +164,7 @@ impl Plan<'_> {
                 && (self.timing == WaveTiming::InCalm || clock.phase != Phase::Calm)
     }
 
-    fn view(&self, count: u32, to_come: u32) -> WaveView {
+    fn view(&self, count: u32, to_come: u32, left: u32) -> WaveView {
         let corner = |&Point { x, y }: &Point| Corner { x, y };
         WaveView {
             fall: self.fall,
@@ -160,6 +173,7 @@ impl Plan<'_> {
             kind: EnemyKind::Marcher,
             count,
             to_come,
+            left,
             route: self.route.iter().map(corner).collect(),
         }
     }
@@ -413,6 +427,9 @@ impl Sim {
         }
         self.move_enemies();
         self.send_next_enemy();
+        // After all have moved, and before anything does harm.
+        self.lose_sight_of_enemies();
+        self.notice_enemies();
         if self.clock.step.is_multiple_of(STEPS_PER_SECOND) {
             let stood = |sim: &Self| sim.crews.iter().map(|crew| crew.health > 0).collect();
             let before: Vec<bool> = stood(self);
@@ -483,6 +500,7 @@ impl Sim {
             .collect();
         for (id, Point { x, y }) in moved {
             self.enemy_mut(id).walked += speed;
+            self.notice_enemy(id);
             if self.at_pad(Point { x, y }) {
                 self.tell_of_wave(WaveEvent::EnemyReachedPad { enemy: id, x, y });
             }
@@ -508,15 +526,11 @@ impl Sim {
             id,
             walked: 0,
             health: rules.marcher.health,
+            sight: Sight::Never,
         });
         let at = self.wave_route()[0];
         let Point { x, y } = at;
-        self.tell_of_wave(WaveEvent::EnemyAppeared {
-            enemy: id,
-            kind: EnemyKind::Marcher,
-            x,
-            y,
-        });
+        self.notice_enemy(id);
         if self.at_pad(at) {
             self.tell_of_wave(WaveEvent::EnemyReachedPad { enemy: id, x, y });
         }
@@ -531,6 +545,60 @@ impl Sim {
         let mut enemies = self.waves.iter().flat_map(|waves| &waves.enemies);
         let enemy = enemies.find(|enemy| enemy.id == id);
         enemy.expect("the enemy was just there")
+    }
+
+    /// Whether something lets the player see this enemy now. One that can do harm is never hidden,
+    /// and neither is one that a gun can shoot.
+    fn can_see_enemy(&self, enemy: &Enemy) -> bool {
+        let route = self.wave_route();
+        let at = enemy.at(route);
+        let reach = (self.rules.waves.as_ref()).map_or(0, |rules| rules.marcher.reach);
+        let near = |crew: &Crew| crew.health > 0 && crew.at.within(reach, at);
+        self.at_pad(at)
+            || self.is_watched(at)
+            || self.crews.iter().any(near)
+            || self.building_within(reach, at).is_some()
+            || self.is_in_reach_of_a_gun(at)
+            || self.held_by_wall(enemy, route).is_some()
+    }
+
+    /// Shows an enemy that has come into view, and tells of it the first time.
+    fn notice_enemy(&mut self, id: u32) {
+        let enemy = self.enemy(id);
+        let before = enemy.sight;
+        if before == Sight::Shown || !self.can_see_enemy(enemy) {
+            return;
+        }
+        let Point { x, y } = enemy.at(self.wave_route());
+        self.enemy_mut(id).sight = Sight::Shown;
+        if before == Sight::Never {
+            self.tell_of_wave(WaveEvent::EnemyAppeared {
+                enemy: id,
+                kind: EnemyKind::Marcher,
+                x,
+                y,
+            });
+        }
+    }
+
+    /// Also at the end of every step and order, because both can bring something to see from.
+    pub(crate) fn notice_enemies(&mut self) {
+        for id in self.enemies_with(|enemy| enemy.sight != Sight::Shown) {
+            self.notice_enemy(id);
+        }
+    }
+
+    fn lose_sight_of_enemies(&mut self) {
+        let gone = |enemy: &Enemy| enemy.sight == Sight::Shown && !self.can_see_enemy(enemy);
+        for id in self.enemies_with(gone) {
+            self.enemy_mut(id).sight = Sight::Lost;
+        }
+    }
+
+    fn enemies_with(&self, is_one: impl Fn(&Enemy) -> bool) -> Vec<u32> {
+        let enemies = self.waves.iter().flat_map(|waves| &waves.enemies);
+        let found = enemies.filter(|enemy| is_one(enemy));
+        found.map(|enemy| enemy.id).collect()
     }
 
     fn enemy_mut(&mut self, id: u32) -> &mut Enemy {
@@ -667,6 +735,7 @@ impl Sim {
             return;
         };
         let Point { x, y } = enemy.at(route);
+        let shown = enemy.sight == Sight::Shown;
         let damage = most.min(enemy.health);
         let health = enemy.health - damage;
         self.enemy_mut(id).health = health;
@@ -675,16 +744,18 @@ impl Sim {
             By::Slag(zone) => (None, Some(zone), None),
             By::Gun(building) => (None, None, Some(building)),
         };
-        self.tell_of_wave(WaveEvent::EnemyHurt {
-            enemy: id,
-            crew,
-            zone,
-            building,
-            x,
-            y,
-            damage,
-            health,
-        });
+        if shown {
+            self.tell_of_wave(WaveEvent::EnemyHurt {
+                enemy: id,
+                crew,
+                zone,
+                building,
+                x,
+                y,
+                damage,
+                health,
+            });
+        }
         if health > 0 {
             return;
         }
@@ -694,15 +765,17 @@ impl Sim {
                 wave.wrecked_by_slag += u32::from(zone.is_some());
             }
         }
-        self.tell_of_wave(WaveEvent::EnemyWrecked {
-            enemy: id,
-            kind: EnemyKind::Marcher,
-            crew,
-            zone,
-            building,
-            x,
-            y,
-        });
+        if shown {
+            self.tell_of_wave(WaveEvent::EnemyWrecked {
+                enemy: id,
+                kind: EnemyKind::Marcher,
+                crew,
+                zone,
+                building,
+                x,
+                y,
+            });
+        }
         self.end_wave_if_beaten();
     }
 
@@ -735,8 +808,10 @@ impl Sim {
         }
     }
 
+    /// Whether the player sees an enemy being hit by this slag.
     pub(crate) fn hits_an_enemy(&self, zone: &Zone) -> bool {
-        !self.enemies_under(zone).is_empty()
+        let mut hit = self.enemies_under(zone).into_iter();
+        hit.any(|id| self.enemy(id).sight == Sight::Shown)
     }
 
     fn slag_damage(&self, zone: &Zone) -> u32 {
@@ -812,7 +887,7 @@ impl Sim {
         let route = self.wave_route();
         let enemy_view = |enemy: &Enemy| {
             let at = enemy.at(route);
-            EnemyView {
+            (enemy.sight == Sight::Shown).then(|| EnemyView {
                 id: enemy.id,
                 kind: EnemyKind::Marcher,
                 x: at.x,
@@ -821,19 +896,20 @@ impl Sim {
                 at_wall: self.held_by_wall(enemy, route),
                 health: enemy.health,
                 max_health: rules.marcher.health,
-            }
+            })
         };
         Some(WavesView {
-            coming: coming.map(|plan| plan.view(plan.count, plan.count)),
+            coming: coming.map(|plan| plan.view(plan.count, plan.count, plan.count)),
             if_called: (self.can_call_proving_fall().then(|| self.plan(fall, true)))
                 .flatten()
-                .map(|plan| plan.view(plan.count, plan.count)),
+                .map(|plan| plan.view(plan.count, plan.count, plan.count)),
             here: here.and_then(|wave| {
                 let plan = self.plan(wave.fall, wave.last_stand)?;
-                Some(plan.view(wave.count, wave.to_come))
+                let left = wave.to_come + waves.enemies.len() as u32;
+                Some(plan.view(wave.count, wave.to_come, left))
             }),
             phase_waits_until_step: self.phase_waits_until(),
-            enemies: waves.enemies.iter().map(enemy_view).collect(),
+            enemies: waves.enemies.iter().filter_map(enemy_view).collect(),
             reach: rules.marcher.reach,
             pad_damage_per_second: rules.marcher.pad_damage_per_second,
             crew_damage_per_second: rules.marcher.crew_damage_per_second,
@@ -946,6 +1022,7 @@ impl Sim {
                     (1..=waves.last_id).contains(&enemy.id)
                         && (1..=rules.marcher.health).contains(&enemy.health)
                         && i64::from(enemy.walked) <= furthest
+                        && (enemy.sight == Sight::Shown || !self.can_see_enemy(enemy))
                 }),
             "an enemy",
         )

@@ -178,6 +178,7 @@ impl Sim {
                 self.ask_again_before_a_trap();
                 self.walls_begin_calm();
                 self.tell_side();
+                self.feed_crews();
                 self.ask_question();
             }
             Phase::Warning => {

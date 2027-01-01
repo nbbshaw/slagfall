@@ -16,7 +16,7 @@ use crate::crews::Task;
 use crate::point::Point;
 use crate::save::ensure;
 use crate::sim::Sim;
-use crate::{EventKind, FinishedReason, Phase, RefusedReason, Rules};
+use crate::{EventKind, FinishedReason, Food, Phase, RefusedReason, Rules};
 
 /// Raise this when what a save holds of this feature changes shape.
 pub(crate) const VERSION: u32 = 1;
@@ -47,6 +47,13 @@ impl Charges {
 }
 
 impl Sim {
+    /// A new crew comes with none.
+    pub(crate) fn add_pack(&mut self) {
+        if let Some(charges) = &mut self.charges {
+            charges.crews.push(Pack::default());
+        }
+    }
+
     pub(crate) fn order_charge(&mut self, order: &ChargeOrder) -> Result<(), RefusedReason> {
         let ChargeOrder::FetchCharge { crew, building } = *order;
         let at = self.place_of_charges(building)?;
@@ -93,7 +100,8 @@ impl Sim {
         for index in in_turn {
             let crew = &self.crews[index];
             let building = match crew.task {
-                Task::Shelter if by_itself => None,
+                // A crew that rests until it eats would only keep it from the others.
+                Task::Shelter if by_itself && self.food(crew.id) != Food::Resting => None,
                 Task::FetchCharge { building } => building,
                 _ => continue,
             };
@@ -168,7 +176,7 @@ impl Sim {
             _ => return Err("charges are both on and off".into()),
         };
         ensure(
-            packs.len() == self.rules.crews.start.len()
+            packs.len() == self.crew_count()
                 && packs
                     .iter()
                     .all(|pack| pack.opened.is_none_or(|pile| self.had_pile(pile))),

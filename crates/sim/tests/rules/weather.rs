@@ -3,17 +3,17 @@ use super::people::with_people;
 use super::trucks::{build, take, with_trucks};
 use super::*;
 use slagfall_planet::{Planet, PlanetSize, RegionKind};
-use slagfall_sim::CarryEvent;
 use slagfall_sim::{
-    BeaconEvent, BeaconOrder, ColdRules, Compass, DustRules, FogRules, GaleRules, Land, PileView,
-    RegionWeather, ScoutingEvent, WeatherEffect, WeatherEvent, WeatherKind, WeatherRules,
-    WeatherView, ZoneView,
+    BeaconEvent, BeaconOrder, CarryEvent, ColdRules, Compass, DustRules, FogRules, GaleRules, Land,
+    PileView, RegionWeather, ScoutingEvent, SporeRules, WeatherEffect, WeatherEvent, WeatherKind,
+    WeatherRules, WeatherView, ZoneView,
 };
 
 const FOG: WeatherKind = WeatherKind::AcidFog;
 const COLD: WeatherKind = WeatherKind::ColdSnap;
 pub(super) const DUST: WeatherKind = WeatherKind::DustStorm;
 const GALE: WeatherKind = WeatherKind::Gale;
+const SPORES: WeatherKind = WeatherKind::SporeBloom;
 
 /// Fog in falls 3 and 6. Slag does no harm, so whatever a crew loses, it loses to the fog.
 pub fn rules_with_fog() -> Rules {
@@ -37,9 +37,13 @@ pub fn rules_with_fog() -> Rules {
             gathered_times_faster: 3,
         },
         dust_storm: DustRules {
-            cooling_percent: 150,
+            cooling_percent: 115,
         },
         gale: GaleRules { most_drift: 1_536 },
+        spore_bloom: SporeRules {
+            seconds_per_bite: 2,
+            metal_per_bite: 1,
+        },
     });
     rules
 }
@@ -662,6 +666,7 @@ fn kinds_on(region: &Region, regions: &RegionWeather) -> Vec<WeatherKind> {
             WeatherEffect::ColdSnap { .. } => COLD,
             WeatherEffect::DustStorm { .. } => DUST,
             WeatherEffect::Gale { .. } => GALE,
+            WeatherEffect::SporeBloom { .. } => SPORES,
         });
         if kind.is_some_and(|kind| !found.contains(&kind)) {
             found.extend(kind);
@@ -734,7 +739,7 @@ fn the_shipped_weather_is_what_the_design_says() {
         flat: vec![FOG],
         glass_desert: vec![DUST, GALE],
         slag_sea: vec![FOG, GALE],
-        fungus_forest: vec![FOG],
+        fungus_forest: vec![FOG, SPORES],
         polar_ice: vec![COLD],
         canyon: vec![FOG, DUST],
         megastructure: vec![FOG],
@@ -795,7 +800,13 @@ fn the_guide_shows_the_weather_of_each_kind() {
         .unwrap()
         .cold_snap
         .gathered_times_faster = 2;
-    for rules in [rules_with_fog(), cold, rules_with_dust(), rules_with_gale()] {
+    for rules in [
+        rules_with_fog(),
+        cold,
+        rules_with_dust(),
+        rules_with_gale(),
+        rules_with_spores(),
+    ] {
         let mut sim = sim_with(1, rules);
         run(&mut sim, CYCLE);
         let text = serde_json::to_string(&sim.snapshot().weather).unwrap();
@@ -857,7 +868,7 @@ fn rules_with_dust() -> Rules {
 #[test]
 fn slag_that_lands_in_a_dust_storm_stays_hot_for_longer() {
     let mut sim = sim_with(1, rules_with_dust());
-    for (fall, dusted, length) in [(2, false, 200), (3, true, 300), (4, false, 200)] {
+    for (fall, dusted, length) in [(2, false, 200), (3, true, 230), (4, false, 200)] {
         let slag = slag_of(&mut sim, fall);
         assert!(!slag.is_empty());
         for (landed, pile) in slag {
@@ -1358,5 +1369,210 @@ fn a_gale_outside_its_limits_is_refused() {
         rules.weather.as_mut().unwrap().gale = GaleRules { most_drift };
         let sim = Sim::new(1, rules, Region::flat());
         assert_eq!(sim.is_ok(), fine, "{most_drift}");
+    }
+}
+
+/// Spores in falls 3 and 6, which take a bite every other second. No shields, so that all slag
+/// lands.
+fn rules_with_spores() -> Rules {
+    let mut rules = rules_with_dust();
+    rules.weather.as_mut().unwrap().regions.flat = vec![SPORES];
+    rules
+}
+
+/// What spores ate in these events: the step, the pile, how much and what is left.
+fn bites(events: &[Event]) -> Vec<(u32, u32, u32, u32)> {
+    let bites = events.iter().filter_map(|event| match event.kind {
+        EventKind::Weather(WeatherEvent::SporesAteMetal {
+            pile, metal, left, ..
+        }) => Some((event.step, pile, metal, left)),
+        _ => None,
+    });
+    bites.collect()
+}
+
+#[test]
+fn spores_eat_cold_metal_and_leave_hot_slag_alone() {
+    let mut rules = rules_with_spores();
+    // Enough that no old pile runs out.
+    rules.salvage.old_pile_metal = 1_000;
+    rules.salvage.metal_per_size = 1_000;
+    let mut sim = sim_with(1, rules);
+    assert_eq!(bites(&run(&mut sim, 2 * CYCLE + WARNING_AT)), []);
+    let mut before = sim.snapshot();
+    let (mut hot, mut cold) = (0, 0);
+    for _ in WARNING_AT..CYCLE - 1 {
+        let bitten = bites(&sim.advance());
+        let now = sim.snapshot();
+        let feeding = now.step.is_multiple_of(20);
+        for pile in &before.piles {
+            let is = now.piles.iter().find(|other| other.id == pile.id).unwrap();
+            let eaten = bitten.iter().filter(|bite| bite.1 == pile.id).count() as u32;
+            // Slag that cools down on this very step is cold when the spores come.
+            assert_eq!(eaten, u32::from(feeding && is.heat == 0), "{pile:?}");
+            assert_eq!(is.metal, pile.metal - eaten);
+            hot += u32::from(feeding && is.heat > 0);
+            cold += eaten;
+        }
+        before = now;
+    }
+    assert!(hot > 0 && cold > 0, "{hot}, {cold}");
+    sim.advance();
+    assert_eq!(
+        bites(&run(&mut sim, CYCLE)),
+        [],
+        "they are gone in the calm"
+    );
+}
+
+/// A crew that is hit with a load drops it as a pile that is cold and still holds rare metal.
+#[test]
+fn spores_leave_the_rare_metal_in_a_dropped_load() {
+    let mut rules = super::carry::with_carrying(rules_with_spores());
+    rules.weather.as_mut().unwrap().spore_bloom.metal_per_bite = 5;
+    rules.falls.blast_radius_per_size = MAP_SIZE;
+    rules.crews.damage_per_size = 100;
+    rules.crews.gather_per_second = 10;
+    let mut sim = sim_with(1, rules);
+    give(&mut sim, Order::ShelterCrew { crew: 2 });
+    let mut dropped = None;
+    while dropped.is_none() {
+        let now = sim.snapshot();
+        assert!(
+            now.fall < 3 && now.outcome.is_none(),
+            "nothing was dropped in time"
+        );
+        let load = now.crews[1].load.as_ref().unwrap();
+        let hot = now.piles.iter().find(|pile| pile.rare_metal > 0);
+        if load.rare_metal > 0 && load.metal > 0 {
+            // Stands about in the open, until the next fall.
+            give(&mut sim, move_crew(2, now.pad.x + 700, now.pad.y));
+        } else if let Some(pile) = hot.filter(|_| now.phase == Phase::Salvage) {
+            give(
+                &mut sim,
+                Order::Gather {
+                    crew: 2,
+                    pile: pile.id,
+                },
+            );
+        }
+        dropped = sim
+            .advance()
+            .into_iter()
+            .find_map(|event| match event.kind {
+                EventKind::Carry(CarryEvent::LoadDropped {
+                    pile,
+                    metal,
+                    rare_metal,
+                    ..
+                }) => Some((pile, metal, rare_metal)),
+                _ => None,
+            });
+    }
+    let (pile, metal, rare_metal) = dropped.unwrap();
+    assert!(metal > 0 && rare_metal > 0);
+    let left = 3 * CYCLE - sim.step();
+    let events = run(&mut sim, left);
+    let eaten: Vec<_> = bites(&events)
+        .into_iter()
+        .filter(|bite| bite.1 == pile)
+        .collect();
+    assert_eq!(eaten.iter().map(|bite| bite.2).sum::<u32>(), metal);
+    assert!(
+        eaten.iter().all(|bite| bite.2 > 0),
+        "a bite of nothing is not told"
+    );
+    let now = sim.snapshot();
+    let left = now.piles.iter().find(|other| other.id == pile).unwrap();
+    assert_eq!((left.metal, left.rare_metal), (0, rare_metal));
+}
+
+#[test]
+fn a_crew_stops_at_a_pile_that_spores_finished() {
+    let mut rules = rules_with_spores();
+    rules.salvage.old_pile_metal = 3;
+    let mut sim = sim_with(1, rules);
+    run(&mut sim, 2 * CYCLE + WARNING_AT);
+    let now = sim.snapshot();
+    let far = |pile: &&PileView| {
+        let (x, y) = (i64::from(pile.x - now.pad.x), i64::from(pile.y - now.pad.y));
+        x * x + y * y
+    };
+    // So far away that the spores finish it first.
+    let old = now.piles.iter().filter(|pile| pile.size == 0);
+    let pile = old.max_by_key(far).unwrap().id;
+    give(&mut sim, Order::Gather { crew: 1, pile });
+    let events = run(&mut sim, CYCLE - WARNING_AT);
+    let last = bites(&events).into_iter().rfind(|bite| bite.1 == pile);
+    let (step, _, _, left) = last.unwrap();
+    assert_eq!(left, 0);
+    let stopped = |event: &Event| {
+        let reason = FinishedReason::PileEmpty;
+        event.step == step
+            && matches!(&event.kind, EventKind::CrewFinished { crew: 1, reason: is, .. } if *is == reason)
+    };
+    assert!(events.iter().any(stopped));
+    assert!(sim.snapshot().piles.iter().all(|other| other.id != pile));
+    let refused = give(&mut sim, Order::Gather { crew: 1, pile });
+    let reason = RefusedReason::NoSuchPile;
+    assert_eq!(refused, [EventKind::OrderRefused { reason }]);
+}
+
+#[test]
+fn spores_do_not_give_away_metal_that_nobody_has_found() {
+    let mut rules = rules_with_spores();
+    rules.scouting = super::scouting::hiding_rules().scouting;
+    let mut told = 0;
+    for seed in 0..10 {
+        let mut sim = sim_with(seed, rules.clone());
+        run(&mut sim, 2 * CYCLE);
+        let mut found: Vec<u32> = sim.snapshot().piles.iter().map(|pile| pile.id).collect();
+        for event in run(&mut sim, CYCLE) {
+            match event.kind {
+                EventKind::SlagLanded { pile, .. } => found.push(pile),
+                EventKind::Scouting(ScoutingEvent::PileFound { pile, .. }) => {
+                    found.push(pile);
+                }
+                EventKind::Weather(WeatherEvent::SporesAteMetal { pile, .. }) => {
+                    assert!(found.contains(&pile), "nobody has found {pile}");
+                    told += 1;
+                }
+                _ => {}
+            }
+        }
+    }
+    assert!(told > 0, "nothing was eaten");
+}
+
+#[test]
+fn a_run_can_be_saved_in_and_after_a_spore_bloom() {
+    let mut rules = rules_with_spores();
+    rules.salvage.old_pile_metal = 3;
+    let mut sim = sim_with(1, rules);
+    run(&mut sim, 2 * CYCLE + WARNING_AT);
+    for _ in 0..CYCLE {
+        sim.advance();
+        let (loaded, _) = Sim::load(&sim.save("test", Land::Flat))
+            .unwrap_or_else(|why| panic!("step {}: {why}", sim.step()));
+        assert_eq!(loaded.checksum(), sim.checksum());
+    }
+}
+
+#[test]
+fn spores_outside_their_limits_are_refused() {
+    for (seconds_per_bite, metal_per_bite, fine) in [
+        (1, 1, true),
+        (100, 5, true),
+        (0, 1, false),
+        (101, 1, false),
+        (1, 0, false),
+    ] {
+        let mut rules = rules_with_spores();
+        rules.weather.as_mut().unwrap().spore_bloom = SporeRules {
+            seconds_per_bite,
+            metal_per_bite,
+        };
+        let sim = Sim::new(1, rules, Region::flat());
+        assert_eq!(sim.is_ok(), fine, "{seconds_per_bite}, {metal_per_bite}");
     }
 }
