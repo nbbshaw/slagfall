@@ -57,11 +57,12 @@ Build bcfd610, a normal build with the new look, upgrades and waves switched on,
 | A wave, two guns firing and one breaking | 33 ms | 0 | 61% |
 | Closest zoom over about five craters, after the second fall | 33 ms | 0 | 60% |
 | Closest zoom over craters and hot slag, after the third fall | 33 ms | 0 | 65% |
+| Playing at 200% text, 9 seconds | 58 ms | 2 | 65% |
 | Settings scrolling at 200% text | 117 ms | 4 | 60% |
 | Credits scrolling at 200% text | 167 ms | 2 | 45% |
 | Paused, 30 seconds, at 15 frames a second | 217 ms, once | | 18% |
 
-The rows of falls, waves and craters leave out the first moment after Resume, which takes one or two frames of 83 to 158 ms. The slow frames while scrolling come at the same kind of moment, when the game goes back from 15 to 60 frames a second.
+The rows of falls, waves, craters and play at 200% text leave out the first moment after Resume, which takes one or two frames of 83 to 158 ms. Only play at 200% text had slow frames after that. The slow frames while scrolling come at the same kind of moment, when the game goes back from 15 to 60 frames a second.
 
 Memory was 702 MB in the first fall and 704 MB after the third, so it does not grow during a run. The screen stayed at 60 Hz. Android gave no heat warning, and the battery reached 32.9 °C. Graphics times, later falls and a cold start were not measured.
 
