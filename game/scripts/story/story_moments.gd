@@ -34,6 +34,7 @@ var _steps_per_second := 1
 var _claims: Array[Dictionary] = []
 var _pad_or_shield_hit := false
 var _crew_hurt := false
+## There was such a loss, or there may have been one before the run was continued.
 var _other_loss := false
 ## The report has been given. What machines do from then on counts for the next one, as it does
 ## in the list above Tally's line.
@@ -72,6 +73,12 @@ func continue_run(steps_per_second: int, snapshot: Dictionary) -> void:
 	start_run(steps_per_second)
 	fall = snapshot.fall
 	_fall_is_partial = snapshot.phase in ["fall", "salvage"]
+	_is_told = snapshot.phase in ["salvage", "calm"]
+	# Machines may have done harm before the save, in the calm too. Nobody can say that they did
+	# not, so Tally doesn't. The first wave comes after the first fall.
+	if snapshot.has("waves") and (fall > 1 or snapshot.phase == "salvage"):
+		_other_loss = not _is_told
+		_other_loss_since = _is_told
 	for zone: Dictionary in snapshot.zones:
 		_note_forecast(zone)
 	_announced_size = snapshot.get("next_fall", {}).get("hidden_size", 0)
@@ -91,7 +98,7 @@ func _note_forecast(zone: Dictionary) -> void:
 func for_tally(event: Dictionary, crew_name: String) -> Array[Dictionary]:
 	if event.type in OTHER_LOSSES or event.type in OTHER_HARM:
 		_other_loss = true
-		_other_loss_since = _is_told
+		_other_loss_since = _other_loss_since or _is_told
 		_crew_hurt = _crew_hurt or event.type in OTHER_HARM
 	match event.type:
 		"zone_forecast":
