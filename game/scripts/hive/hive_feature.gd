@@ -119,6 +119,10 @@ func draw(part_step: float) -> void:
 func things(snapshot: Dictionary) -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	for nest: Dictionary in snapshot.hive.nests:
+		# A tap on a broken nest is for the metal that still lies in it.
+		if nest.health == 0 and snapshot.piles.any(
+				func(pile: Dictionary) -> bool: return pile.x == nest.x and pile.y == nest.y):
+			continue
 		found.append({"kind": "nest", "id": nest.id, "x": nest.x, "y": nest.y, "width": _nest_width(nest),
 				"height": 2.0 if nest.health == 0 else NEST_HEIGHT, "text": HiveWords.nest(nest, snapshot.step, _steps_per_second)})
 	var pods: Variant = snapshot.hive.pods
@@ -173,13 +177,13 @@ func show_event(event: Dictionary) -> void:
 			if event.health > 0:
 				_tell("hive.hit_by_slag")
 		"nest_broken":
+			var left := HiveWords.left(event, "hive.left")
 			if event.building != null:
-				_tell("hive.broken_by_gun")
+				_tell("hive.broken_by_gun", {}, left)
 			elif event.crew == null:
-				_tell("hive.broken_by_slag")
+				_tell("hive.broken_by_slag", {}, left)
 			else:
-				_tell("hive.broken_by_crew" if event.rare_metal == 0 else "hive.broken_by_crew.rare",
-						{"crew": _crew(event.crew), "metal": event.metal, "rare": event.rare_metal})
+				_tell("hive.broken_by_crew", {"crew": _crew(event.crew)}, left)
 		"nest_healed":
 			if event.step >= _healed_until:
 				_healed.clear()
@@ -455,8 +459,8 @@ func _is_over(target: Dictionary) -> bool:
 
 
 ## As a message now, and as a line in the next report.
-func _tell(key: String, with := {}) -> void:
-	var words := tr(key).format(with)
+func _tell(key: String, with := {}, and_then := "") -> void:
+	var words := tr(key).format(with) + and_then
 	_report.append(words)
 	notice_wanted.emit(words)
 

@@ -64,6 +64,8 @@ pub enum HiveEvent {
         building: Option<u32>,
         x: i32,
         y: i32,
+        /// The pile it leaves, with this much metal. `None` if it leaves nothing.
+        pile: Option<u32>,
         metal: u32,
         rare_metal: u32,
     },
@@ -170,6 +172,9 @@ pub struct NestView {
     pub eats_pile: Option<u32>,
     /// When it eats, or `None` if it is not about to.
     pub eats_at_step: Option<u32>,
+    /// What it leaves on the ground once it is broken.
+    pub metal: u32,
+    pub rare_metal: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

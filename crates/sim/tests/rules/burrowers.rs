@@ -127,12 +127,13 @@ fn a_gun_gives_no_nest_away_that_nobody_has_found() {
 }
 
 #[test]
-fn a_nest_that_a_gun_breaks_gives_nothing() {
+fn a_nest_that_a_gun_breaks_leaves_its_metal_on_the_ground() {
     let mut rules = rules_with_both();
     rules.hive.as_mut().unwrap().small_nest.health = 3;
     let mut sim = with_metal(rules);
     let id = gun_at(&mut sim, beside(EAST));
     let metal = sim.snapshot().metal;
+    let pile = sim.snapshot().piles.last().unwrap().id + 1;
     let events = news(run(&mut sim, 50));
     let (nest, x, y) = EAST;
     let broken = HiveEvent::NestBroken {
@@ -142,11 +143,14 @@ fn a_nest_that_a_gun_breaks_gives_nothing() {
         building: Some(id),
         x,
         y,
-        metal: 0,
+        pile: Some(pile),
+        metal: 40,
         rare_metal: 0,
     };
     assert!(events.contains(&broken), "{events:?}");
     assert_eq!(sim.snapshot().metal, metal);
+    let left = sim.snapshot().piles.pop().unwrap();
+    assert_eq!((left.id, left.x, left.y, left.metal), (pile, x, y, 40));
     assert_eq!(gun(&sim, id).nest, None);
 }
 

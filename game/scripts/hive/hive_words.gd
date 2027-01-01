@@ -6,9 +6,18 @@ static func nest(found: Dictionary, step: int, steps_per_second: int) -> String:
 	if found.health == 0:
 		return _tr("hive.nest.broken")
 	var words := _tr("hive.nest.first" if found.first else "hive.nest").format(found)
+	words += left(found, "hive.nest.leaves")
 	if found.eats_pile != null:
 		words += " " + _tr("hive.nest.eats").format({"seconds": MapTargets.seconds(found.eats_at_step - step, steps_per_second)})
 	return words
+
+
+## What a nest leaves on the ground, or will leave, after the sentence before. Empty if that is nothing.
+static func left(nest_or_event: Dictionary, key: String) -> String:
+	if nest_or_event.metal + nest_or_event.rare_metal == 0:
+		return ""
+	return " " + _tr(key if nest_or_event.rare_metal == 0 else key + ".rare").format(
+			{"metal": nest_or_event.metal, "rare": nest_or_event.rare_metal})
 
 
 static func watcher(found: Dictionary) -> String:
