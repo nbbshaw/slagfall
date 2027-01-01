@@ -17,6 +17,14 @@ const ORDERS: Dictionary[String, String] = {
 	"repair_shield": "ordered_repair",
 }
 
+## Losses that Tally has no lines for. It must not say that nothing was lost after one.
+const OTHER_LOSSES: Array[String] = [
+	"building_damaged", "enemy_hit_building", "enemy_hit_pad", "truck_damaged",
+	"belt_cut", "road_cut", "wall_fell",
+]
+## Ways for a crew to lose health, other than slag. Each comes once a second.
+const OTHER_HARM: Array[String] = ["enemy_hit_crew", "fog_hurt_crew", "hive_hurt_crew"]
+
 ## The fall that is coming, landing or being cleaned up.
 var fall := 1
 
@@ -25,6 +33,7 @@ var _steps_per_second := 1
 var _claims: Array[Dictionary] = []
 var _pad_or_shield_hit := false
 var _crew_hurt := false
+var _other_loss := false
 var _forecast: Dictionary[int, int] = {}
 var _ready_at: Dictionary[int, int] = {}
 ## The huge piece that was announced for this fall without saying where, or 0.
@@ -72,6 +81,11 @@ func _note_forecast(zone: Dictionary) -> void:
 
 ## What Tally may say now. Nothing at all for most events.
 func for_tally(event: Dictionary, crew_name: String) -> Array[Dictionary]:
+	if event.type in OTHER_LOSSES:
+		_other_loss = true
+	elif event.type in OTHER_HARM:
+		_other_loss = true
+		_crew_hurt = true
 	match event.type:
 		"zone_forecast":
 			_note_forecast(event)
@@ -118,6 +132,9 @@ func for_tally(event: Dictionary, crew_name: String) -> Array[Dictionary]:
 func for_crew(event: Dictionary, crew_name: String) -> Array[Dictionary]:
 	var speaker := VOICES[(int(event.crew) - 1) % VOICES.size()]
 	var blanks := {"crew": crew_name}
+	if event.type in OTHER_HARM and event.health == 0 and not _down.get(event.crew, false):
+		_down[event.crew] = true
+		return [_moment(speaker, "crew_hurt", {"down": "yes"}, blanks)]
 	match event.type:
 		"crew_ordered":
 			if event.task in ORDERS:
@@ -172,9 +189,9 @@ func _on_phase_started(event: Dictionary) -> Array[Dictionary]:
 			if _fall_is_partial:
 				return []
 			if fall == 1:
-				var harm := "crew_hurt" if _crew_hurt else "damage" if _pad_or_shield_hit else "none"
+				var harm := "crew_hurt" if _crew_hurt else "damage" if _pad_or_shield_hit or _other_loss else "none"
 				return [_moment(TALLY, "first_report", {"harm": harm})]
-			if _claims.is_empty() and _pad_or_shield_hit:
+			if _claims.is_empty() and _pad_or_shield_hit and not _other_loss:
 				_claims.append(_moment(TALLY, "shield_failed", {"harm": "none"}))
 			return _claims
 		"calm":
@@ -187,10 +204,12 @@ func _on_phase_started(event: Dictionary) -> Array[Dictionary]:
 func _after_salvage() -> Array[Dictionary]:
 	var lost := _sum(_lost)
 	var most := lost * 2 > lost + _sum(_gathered) + _sum(_left)
-	return [
+	var moments: Array[Dictionary] = [
 		_moment(TALLY, "slag_cooled", {"left": "most" if most else "some"}, {"amount": lost}),
-		_moment(TALLY, "nothing_lost"),
 	]
+	if not _pad_or_shield_hit and not _other_loss:
+		moments.append(_moment(TALLY, "nothing_lost"))
+	return moments
 
 
 func _harm(event: Dictionary, blanks: Dictionary) -> Dictionary:
@@ -207,6 +226,7 @@ func _start_fall() -> void:
 	_claims = []
 	_pad_or_shield_hit = false
 	_crew_hurt = false
+	_other_loss = false
 	_fall_is_partial = false
 	for facts: Dictionary in [_forecast, _spoke_of_fall, _gathered, _lost, _left]:
 		facts.clear()
