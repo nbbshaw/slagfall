@@ -94,11 +94,11 @@ def main():
     save(mac, GAME / "export/mac_1024.png")
     # Android: the phone cuts its own shape, and only the middle 66 of 108 is always visible.
     layer = Image.new("RGBA", (432, 432))
-    part = small(front, 250)
-    layer.paste(part, (91, 91))
+    part = small(front, 240)
+    layer.paste(part, (96, 96))
     save(layer, GAME / "export/android_front_432.png")
     save(sky(432).convert("RGB"), GAME / "export/android_back_432.png")
-    save(one_colour(432, 250 / 432), GAME / "export/android_one_colour_432.png")
+    save(one_colour(432, 240 / 432), GAME / "export/android_one_colour_432.png")
     save(small(tile, 192), GAME / "export/android_old_192.png")
     if len(sys.argv) > 1:
         folder = Path(sys.argv[1])
