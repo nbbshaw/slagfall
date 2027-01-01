@@ -33,7 +33,7 @@ upgrades.fitted.crew,,{part} is fitted.,A message. {part} is the name of the upg
 upgrades.fitted.shield,,{part} is fitted. The shield is setting up again.,A message. {part} is the name of the upgrade.
 upgrades.fitted.broken_shield,,{part} is fitted. The shield stays broken until a crew repairs it.,A message. {part} is the name of the upgrade.
 upgrades.fitted.building,,{part} is paid for. The building starts again when the work is done.,A message. {part} is the name of the upgrade.
-upgrades.fitted.beacon,,{part} is fitted. Every beacon now reaches further.,A message. {part} is the name of the upgrade.
+upgrades.fitted.beacon,,{part} is fitted. Every beacon now pulls slag from farther away, and holds more of it at once.,A message. {part} is the name of the upgrade.
 upgrades.has,,Upgrade: {part}.,In the list of the map. Said of a crew or a shield.
 screen.refused.no_such_upgrade,,There is no such upgrade.,Why an order was refused.
 screen.refused.already_fitted,,That is fitted already.,Why an order was refused.

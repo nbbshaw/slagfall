@@ -285,6 +285,15 @@ impl Sim {
         usual * self.percents(UpgradeTarget::Beacon, 0).0 / 100
     }
 
+    /// `usual` is what a beacon holds in the rules.
+    pub(crate) fn upgraded_beacon_hold(&self, usual: u32) -> u32 {
+        let part = self.part_on(UpgradeTarget::Beacon, 0);
+        match part.map(|part| &self.parts()[part].changes) {
+            Some(Changes::Beacon { extra_hold, .. }) => usual + extra_hold,
+            _ => usual,
+        }
+    }
+
     pub(crate) fn crew_speed(&self, id: u32) -> i32 {
         let (speed, _) = self.percents(UpgradeTarget::Crew, id);
         speed_with(self.rules.crews.speed_per_second, speed)
@@ -343,6 +352,7 @@ impl Sim {
                 work_percent: None,
                 takes_percent: None,
                 reach: None,
+                hold: None,
                 damage_per_size: None,
                 blast_damage_per_size: None,
             };
@@ -369,9 +379,10 @@ impl Sim {
                     view.work_percent = Some(*work_percent);
                     view.damage_per_size = Some(share(self.usual_damage_to(kind), damage));
                 }
-                Changes::Beacon { .. } => {
-                    let usual = self.rules.beacon.as_ref().map_or(0, |rules| rules.reach);
-                    view.reach = Some(usual * percent / 100);
+                Changes::Beacon { extra_hold, .. } => {
+                    let usual = self.rules.beacon.as_ref();
+                    view.reach = usual.map(|rules| rules.reach * percent / 100);
+                    view.hold = usual.map(|rules| rules.hold + extra_hold);
                 }
             }
             view

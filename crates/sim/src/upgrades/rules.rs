@@ -59,6 +59,9 @@ pub enum Changes {
     Beacon {
         bought_at: String,
         reach_percent: i32,
+        /// How much more forecast size a beacon holds.
+        #[serde(default)]
+        extra_hold: u32,
     },
 }
 
@@ -129,7 +132,12 @@ impl Upgrade {
                 in_range("work_percent", work_percent, 1, 1000)?;
                 return in_range("damage_percent", damage_percent, 0, 1000);
             }
-            Changes::Beacon { reach_percent, .. } => {
+            Changes::Beacon {
+                reach_percent,
+                extra_hold,
+                ..
+            } => {
+                in_range("extra_hold", extra_hold, 0, 20)?;
                 return in_range("reach_percent", reach_percent, 1, 1000);
             }
             Changes::Crew {

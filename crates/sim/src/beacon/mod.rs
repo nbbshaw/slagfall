@@ -132,7 +132,7 @@ impl Sim {
         let reach = self.beacon_reach(at, rules);
         near.retain(|zone| at.within(reach, zone.centre) && self.is_shown(zone));
         near.sort_by_key(|zone| (at.squared_distance(zone.centre), zone.id));
-        let mut room = rules.hold;
+        let mut room = self.upgraded_beacon_hold(rules.hold);
         near.retain(|zone| {
             let fits = zone.likely_size <= room;
             if fits {
@@ -315,7 +315,7 @@ impl Sim {
         Some(BeaconView {
             metal_cost: rules.metal_cost,
             reach: self.upgraded_beacon_reach(rules.reach),
-            hold: rules.hold,
+            hold: self.upgraded_beacon_hold(rules.hold),
             standing,
         })
     }
@@ -349,7 +349,8 @@ impl Sim {
     /// The largest slag that can lie on the ground, for checking a save. A beacon calls at most
     /// `hold` pieces, because none weighs less than 1.
     pub(crate) fn largest_slag(&self) -> u32 {
-        let pieces = self.rules.beacon.as_ref().map_or(1, |rules| rules.hold);
+        let hold = |rules: &BeaconRules| self.upgraded_beacon_hold(rules.hold);
+        let pieces = self.rules.beacon.as_ref().map_or(1, hold);
         self.rules.largest_piece() * pieces
     }
 }

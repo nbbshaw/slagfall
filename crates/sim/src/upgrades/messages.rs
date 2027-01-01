@@ -74,6 +74,9 @@ pub struct PartView {
     /// Only for a beacon.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reach: Option<i32>,
+    /// Only for a beacon: the total forecast size it then holds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hold: Option<u32>,
     /// Not for a beacon.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub damage_per_size: Option<u32>,

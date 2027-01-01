@@ -640,18 +640,19 @@ fn an_armored_drill_loses_half_as_much_to_slag() {
 }
 
 #[test]
-fn a_magnet_bought_once_gives_every_beacon_a_longer_reach() {
+fn a_magnet_bought_once_helps_every_beacon() {
     let mut sim = rich_with_works(|_| {});
     give(&mut sim, place("powder_workshop", SHOP));
     run(&mut sim, BUILT);
-    let reach = |sim: &Sim| {
+    let beacon = |sim: &Sim| {
         let preview = sim.beacon_spot(8320, 8320).unwrap().reach;
-        assert_eq!(sim.snapshot().beacon.unwrap().reach, preview);
-        preview
+        let now = sim.snapshot().beacon.unwrap();
+        assert_eq!(now.reach, preview);
+        (preview, now.hold)
     };
-    assert_eq!(reach(&sim), 1500);
+    assert_eq!(beacon(&sim), (1500, 3));
     assert!(is_fitted(&fit(&mut sim, "magnet_beacon", 1)));
-    assert_eq!(reach(&sim), 2250);
+    assert_eq!(beacon(&sim), (2250, 4));
     assert_eq!(
         fitted(&sim),
         [(UpgradeTarget::Beacon, 0, "magnet_beacon".to_owned())]
@@ -667,9 +668,29 @@ fn a_magnet_bought_once_gives_every_beacon_a_longer_reach() {
         let remove = BuildingOrder::RemoveBuilding { building };
         give(&mut sim, Order::Buildings(remove));
     }
-    assert_eq!(reach(&sim), 2250);
+    assert_eq!(beacon(&sim), (2250, 4));
     let saved = Sim::load(&sim.save("test", Land::Flat)).unwrap().0;
     assert_eq!(saved.checksum(), sim.checksum());
+}
+
+/// Four small pieces near the beacon: one more is called with the magnet.
+#[test]
+fn a_beacon_with_a_magnet_calls_more_slag() {
+    let called = |magnet: bool| {
+        let mut sim = rich_with_works(|rules| {
+            (rules.falls.first_zones, rules.falls.first_slag) = (20, 20);
+        });
+        give(&mut sim, place("powder_workshop", SHOP));
+        run(&mut sim, BUILT);
+        if magnet {
+            assert!(is_fitted(&fit(&mut sim, "magnet_beacon", 1)));
+        }
+        while sim.snapshot().phase != Phase::Warning {
+            sim.advance();
+        }
+        sim.beacon_spot(8320, 8320).unwrap().call.size
+    };
+    assert_eq!((called(false), called(true)), (3, 4));
 }
 
 #[test]
