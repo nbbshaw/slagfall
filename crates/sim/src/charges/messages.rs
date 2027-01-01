@@ -38,6 +38,8 @@ pub struct ChargesView {
     pub goods_each: u32,
     pub gather_times: u32,
     pub least_rare_metal: u32,
+    /// What the landing pad holds that crews leave there for the next wave.
+    pub kept_for_guns: u32,
     /// The crews that have a charge with them.
     pub crews: Vec<u32>,
 }

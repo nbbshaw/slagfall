@@ -751,6 +751,15 @@ impl Sim {
 
 /// The snapshot and saves.
 impl Sim {
+    pub(crate) fn goods_at_pad(&self, goods: &str) -> u32 {
+        let (Some(rules), Some(chains)) = (&self.rules.chains, &self.chains) else {
+            return 0;
+        };
+        let flow = chains.flow_of(None);
+        flow.and_then(|flow| chains.flows.goods(flow, rules.good(goods)).ok())
+            .unwrap_or(0)
+    }
+
     pub(crate) fn chains_view(&self) -> Option<ChainsView> {
         let (rules, chains) = (self.rules.chains.as_ref()?, self.chains.as_ref()?);
         let stock = |flow: SiteId, name: &String, holds: u32| StockView {
