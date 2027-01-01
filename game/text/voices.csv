@@ -40,7 +40,7 @@ tally.slag_cooled.most.3,"Claim: {amount} rare metal. Cause: it cooled where it 
 tally.slag_cooled.most.4,"Claim: {amount} rare metal. Cause: too much slag, too few hands. I have applied for more hands.","Fall report, last line. Most of the rare metal cooled uncollected. {amount} is a whole number."
 tally.slag_cooled.most.plain,Claim: {amount} rare metal. Cause: it cooled before we collected it.,"NOT A JOKE. The same moment as the lines above it, for players who turned the jokes down in the settings. Only the facts."
 tally.nothing_lost.1,"Nothing to claim. I have filed the blank form anyway, to see how it feels.","Fall report, last line. The first fall with no losses, from the second fall on."
-tally.nothing_lost.plain,Nothing to claim. Nothing was lost in this fall.,"NOT A JOKE. The same moment as the lines above it, for players who turned the jokes down in the settings. Only the facts."
+tally.nothing_lost.plain,Nothing to claim for this fall.,"NOT A JOKE. The same moment as the lines above it, for players who turned the jokes down in the settings. Only the facts."
 tally.death.1,Claim: {name}. Cause:,"NOT A JOKE. The line stops after 'Cause:' on purpose, because Tally cannot fill it in. Nothing else is said in this report. Milestone 4."
 tally.run_ended.pad_lost.1,Claim: one outpost. Everyone I could count is aboard. I have counted twice.,The run is lost and the crews are lifted to the ship.
 tally.run_ended.survived.1,The last fall is over. I had a final claim ready. I am deleting it.,The run is won.
@@ -102,7 +102,7 @@ rook.crew_saved.2,The shield held. It held.,"Radio, the voice of Rook and every 
 rook.crew_recovered.1,"{crew}, fit for work. Checked twice.","Radio, the voice of Rook and every third crew after it. The worrier, and usually correct. Keep it under 40 letters. {crew} is the crew's name."
 story.reply,{crew}: {words},"What a screen reader says when a crew talks and its words do not name it. {crew} is a name and {words} is a whole reply."
 tally.question_asked.audit.1,The form bets that we cannot stay out of trouble. I have filled in its side badly.,"The insurer's form offers a bet. Tally hopes the player wins. The card gives the conditions, so no numbers here."
-tally.question_asked.audit.plain,The insurer offers a bet on the next fall.,"NOT A JOKE. The same moment as the lines above it, for players who turned the jokes down in the settings. Only the facts."
+tally.question_asked.audit.plain,The insurer offers a bet.,"NOT A JOKE. The same moment as the lines above it, for players who turned the jokes down in the settings. Only the facts."
 tally.audit_rule.1,"Someone must stay outside, and no shield may fail. The auditor likes to watch. I asked. Twice.","Two of the audit's conditions: a crew stays outside and every shield holds. The rule is the insurer's, not Tally's."
 tally.audit_rule.plain,"Someone must stay outside, and no shield may fail.","NOT A JOKE. The same moment as the lines above it, for players who turned the jokes down in the settings. Only the facts."
 tally.question_answered.audit.stake.1,"Signed. The auditor is watching. So am I, but kindly.",The player took the bet.
