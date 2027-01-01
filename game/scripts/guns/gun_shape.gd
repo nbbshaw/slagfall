@@ -49,8 +49,8 @@ func _add_barrel(planned: bool) -> void:
 	_top.position.y = BASE + HEIGHT
 
 
-func update(building: Dictionary, step: int, steps_per_second: int) -> void:
-	super(building, step, steps_per_second)
+func update(building: Dictionary, step: int, steps_per_second: int, upgrade := "") -> void:
+	super(building, step, steps_per_second, upgrade)
 	_reach_ring.visible = ring.visible
 	_top.visible = building.health > 0 and building.ready_at_step <= step
 	var is_set_up: bool = building.setup_steps_left == 0
@@ -68,7 +68,7 @@ func solids() -> Dictionary[String, Node3D]:
 	return found
 
 
-func _model_for(building: Dictionary) -> String:
+func _model_for(building: Dictionary, _upgrade: String) -> String:
 	if building.health == 0:
 		return MODEL + "broken.glb"
 	return MODEL + ("base.glb" if building.setup_steps_left == 0 else "packed.glb")

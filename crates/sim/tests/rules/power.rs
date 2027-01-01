@@ -148,7 +148,7 @@ fn a_part_helps_while_power_is_short_too() {
         fit(&mut sim, "braced_dome", 1);
         let parts = sim.snapshot().upgrades.unwrap().parts;
         let part = parts.iter().find(|part| part.upgrade == "braced_dome");
-        assert_eq!(part.unwrap().damage_per_size, usual);
+        assert_eq!(part.unwrap().damage_per_size, Some(usual));
         run(&mut sim, SALVAGE_AT);
         assert_eq!(sim.snapshot().shields[0].health, 1000 - usual);
     }

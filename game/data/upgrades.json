@@ -47,6 +47,53 @@
       "metal": 20,
       "rare_metal": 10,
       "changes": { "crew": { "speed_percent": 100, "damage_percent": 100, "hot_gather_percent": 150 } }
+    },
+    {
+      "name": "tuned_drill",
+      "metal": 20,
+      "rare_metal": 0,
+      "changes": { "building": { "kind": "sulphur_drill", "work_percent": 125, "damage_percent": 100 } }
+    },
+    {
+      "name": "rapid_drill",
+      "needs": "tuned_drill",
+      "metal": 30,
+      "rare_metal": 10,
+      "changes": { "building": { "kind": "sulphur_drill", "work_percent": 200, "damage_percent": 100 } }
+    },
+    {
+      "name": "armored_drill",
+      "needs": "tuned_drill",
+      "metal": 30,
+      "rare_metal": 0,
+      "changes": { "building": { "kind": "sulphur_drill", "work_percent": 125, "damage_percent": 50 } }
+    },
+    {
+      "name": "tuned_mill",
+      "metal": 20,
+      "rare_metal": 0,
+      "changes": { "building": { "kind": "powder_workshop", "work_percent": 125, "damage_percent": 100 } }
+    },
+    {
+      "name": "twin_mill",
+      "needs": "tuned_mill",
+      "metal": 30,
+      "rare_metal": 10,
+      "changes": { "building": { "kind": "powder_workshop", "work_percent": 200, "damage_percent": 100 } }
+    },
+    {
+      "name": "sparing_mill",
+      "needs": "tuned_mill",
+      "metal": 30,
+      "rare_metal": 10,
+      "changes": { "building": { "kind": "powder_workshop", "work_percent": 125, "takes_percent": 50, "damage_percent": 100 } }
+    },
+    {
+      "name": "magnet_beacon",
+      "on": false,
+      "metal": 60,
+      "rare_metal": 15,
+      "changes": { "beacon": { "bought_at": "powder_workshop", "reach_percent": 150, "extra_hold": 1 } }
     }
   ]
 }

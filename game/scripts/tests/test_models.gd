@@ -134,6 +134,36 @@ func test_upgraded_models() -> void:
 	Looks.models = false
 
 
+func test_upgraded_buildings() -> void:
+	Looks.models = true
+	var fitted := {"drill_faster": ["sulphur_drill", "tuned_drill"], "drill_fastest": ["sulphur_drill", "rapid_drill"],
+			"drill_armoured": ["sulphur_drill", "armored_drill"], "workshop_powder_faster": ["powder_workshop", "tuned_mill"],
+			"workshop_powder_double": ["powder_workshop", "twin_mill"], "workshop_powder_sparing": ["powder_workshop", "sparing_mill"]}
+	for model: String in fitted:
+		var building := {"kind": fitted[model][0], "x": 8192, "y": 8192, "width": 3, "depth": 3, "health": 50, "max_health": 50, "ready_at_step": 10}
+		var shape := BuildingShape.new(building)
+		var upgrade: String = fitted[model][1]
+		shape.update(building, 0, 10, upgrade)
+		_check(shape._model.path.is_empty(), "a building is a low block while it is upgraded")
+		shape.update(building, 10, 10, upgrade)
+		_check(shape._model.path == "res://art/buildings/%s.glb" % model, "then it shows its " + upgrade)
+		shape.update(building, 10, 10, "not_drawn_yet")
+		_check(shape._model.path == BuildingShape.MODELS[building.kind] + ".glb", "an upgrade without a model keeps the usual one")
+		building.health = 0
+		shape.update(building, 10, 10, upgrade)
+		_check(shape._model.path == BuildingShape.MODELS[building.kind] + "_broken.glb", "a broken one looks broken")
+		shape.free()
+	Looks.models = false
+
+
+## Every part for a building that the game offers has its own look.
+func test_every_building_upgrade_has_a_model() -> void:
+	var rules: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/upgrades.json"))
+	for part: Dictionary in rules.parts:
+		if "building" in part.changes:
+			_check(ResourceLoader.exists(BuildingShape.UPGRADED.get(part.name, "")), part.name + " has a model")
+
+
 func _fit(sim: FakeSim, on: String, upgrade: String) -> void:
 	sim.state.upgrades = {"parts": [], "fitted": [{"on": on, "id": 1, "upgrade": upgrade}]}
 	_sim.advanced.emit(sim.steps)

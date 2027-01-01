@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::chains::ChainRules;
 use crate::rules::{MOST, in_range};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -11,13 +12,16 @@ pub struct UpgradeRules {
     pub parts: Vec<Upgrade>,
 }
 
-/// What a crew or a shield can be given. The first step is one plain improvement, and the second
-/// a choice between parts that need it.
+/// What a crew, a shield, a building or the beacon can be given. The first step is one plain
+/// improvement, and the second a choice between parts that need it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Upgrade {
     /// What orders and the snapshot call it, such as `wide_dome`. Players never see it.
     pub name: String,
+    /// Whether anybody is offered it. Left out for a part that is on.
+    #[serde(default = "yes", skip_serializing_if = "Clone::clone")]
+    pub on: bool,
     /// The first step that this one is built on. Left out for a first step.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub needs: Option<String>,
@@ -42,6 +46,30 @@ pub enum Changes {
         radius_percent: i32,
         damage_percent: u32,
     },
+    /// Only for buildings of this kind, which must be one in `chains.json`. While chains are off,
+    /// nobody is offered the part.
+    Building {
+        kind: String,
+        /// How fast it makes goods.
+        work_percent: u32,
+        /// How much it uses for the same goods, rounded up. Left out where nothing changes.
+        #[serde(default = "usual", skip_serializing_if = "is_usual")]
+        takes_percent: u32,
+        damage_percent: u32,
+    },
+    /// Counts for every beacon from then on. Bought at a building of this kind, and kept if that
+    /// building is lost.
+    Beacon {
+        bought_at: String,
+        reach_percent: i32,
+        /// How much more forecast size a beacon holds.
+        #[serde(default)]
+        extra_hold: u32,
+    },
+}
+
+fn yes() -> bool {
+    true
 }
 
 fn usual() -> u32 {
@@ -53,11 +81,19 @@ fn is_usual(percent: &u32) -> bool {
 }
 
 impl UpgradeRules {
-    pub(crate) fn check(&self) -> Result<(), String> {
+    pub(crate) fn check(&self, chains: Option<&ChainRules>) -> Result<(), String> {
         in_range("the number of parts", self.parts.len(), 0, 100)?;
         for (index, part) in self.parts.iter().enumerate() {
             part.check()
                 .map_err(|why| format!("{}: {why}", part.name))?;
+            if let (Some(chains), Some(kind)) = (chains, part.changes.kind())
+                && !chains.kinds.iter().any(|one| one.building.name == *kind)
+            {
+                let name = &part.name;
+                return Err(format!(
+                    "{name} is for {kind}, which chains.json does not have"
+                ));
+            }
             if self.parts[..index]
                 .iter()
                 .any(|other| other.name == part.name)
@@ -69,6 +105,7 @@ impl UpgradeRules {
                     other.name == *needs
                         && other.needs.is_none()
                         && other.changes.on() == part.changes.on()
+                        && other.changes.kind() == part.changes.kind()
                 });
                 if first.is_none() {
                     let name = &part.name;
@@ -91,6 +128,25 @@ impl Upgrade {
         in_range("metal", self.metal, 0, MOST)?;
         in_range("rare_metal", self.rare_metal, 0, MOST)?;
         let (reach, damage) = match self.changes {
+            Changes::Building {
+                work_percent,
+                takes_percent,
+                damage_percent,
+                ..
+            } => {
+                // Never more, or a batch might not fit inside.
+                in_range("takes_percent", takes_percent, 1, usual())?;
+                in_range("work_percent", work_percent, 1, 1000)?;
+                return in_range("damage_percent", damage_percent, 0, 1000);
+            }
+            Changes::Beacon {
+                reach_percent,
+                extra_hold,
+                ..
+            } => {
+                in_range("extra_hold", extra_hold, 0, 20)?;
+                return in_range("reach_percent", reach_percent, 1, 1000);
+            }
             Changes::Crew {
                 speed_percent,
                 damage_percent,

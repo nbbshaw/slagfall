@@ -551,14 +551,37 @@ impl Sim {
         }
     }
 
-    /// Call this whenever a building may have broken, been repaired or become ready.
+    /// Call this whenever a building may have broken, been repaired, been upgraded or become ready.
     pub(crate) fn work_changed(&mut self, building: u32) {
+        self.fit_work(building);
         let in_use = self.is_in_use(building);
         if let Some(chains) = &mut self.chains
             && let Some(flow) = chains.work_of(building).map(|work| work.flow)
             && (chains.flows.working(flow) == Ok(Working::Stopped)) == in_use
         {
             chains.flows.set_stopped(flow, !in_use).expect(KNOWN);
+        }
+    }
+
+    /// What it uses for a batch with its upgrade, in the order of the rules.
+    fn takes_of(&self, building: u32, work: &Work) -> Vec<u32> {
+        let counts = work.takes.iter().map(|batch| batch.count);
+        counts
+            .map(|count| self.upgraded_takes(building, count))
+            .collect()
+    }
+
+    fn fit_work(&mut self, building: u32) {
+        let Ok(Some(work)) = self.work_done_by(building) else {
+            return;
+        };
+        let (seconds, percent) = (work.batch_seconds, self.work_percent(building));
+        let takes = self.takes_of(building, work);
+        if let Some(chains) = &mut self.chains
+            && let Some(flow) = chains.work_of(building).map(|work| work.flow)
+        {
+            let done = chains.flows.set_work(flow, &takes, seconds, percent);
+            done.expect(KNOWN);
         }
     }
 
@@ -711,8 +734,11 @@ impl Sim {
     }
 
     /// Takes goods out of a building, or out of the landing pad for `None`. Takes nothing and
-    /// returns false if there are not enough.
+    /// returns false if there are not enough, or while the building is not in use.
     pub(crate) fn take_goods(&mut self, from: Option<u32>, goods: &str, count: u32) -> bool {
+        if from.is_some_and(|building| !self.is_in_use(building)) {
+            return false;
+        }
         let (Some(rules), Some(chains)) = (&self.rules.chains, &mut self.chains) else {
             return false;
         };
@@ -845,10 +871,14 @@ impl Sim {
                 self.deposit_for(kind, tiles).flatten()
             });
             let left = flows.deposit(place.flow).ok().flatten();
+            let percent = self.work_percent(place.building);
+            let takes = self.takes_of(place.building, work);
+            let as_fitted = flows.works_like(place.flow, &takes, work.batch_seconds, percent);
             let stopped = flows.working(place.flow) == Ok(Working::Stopped);
             let mut others = chains.works[..index].iter();
             ensure(
                 flows.is_maker(place.flow, &goods)
+                    && as_fitted == Ok(true)
                     && !others.any(|other| other.flow == place.flow)
                     && place.deposit == deposit
                     && work.is_drill() == deposit.is_some()

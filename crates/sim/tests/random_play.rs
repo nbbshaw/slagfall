@@ -20,8 +20,8 @@ use slagfall_sim::{
     Question, QuestionEvent, QuestionOrder, QuestionRules, RefusedReason, RegionWeather, RoadEvent,
     RoadOrder, RoadRules, Rules, ScoutingEvent, ScoutingRules, ShapeEvent, ShapeRules, Sim,
     SiteRules, SiteView, Snapshot, StageEvent, StageOrder, StageRules, TaskKind, TruckEvent,
-    TruckOrder, TruckRules, UpgradeEvent, UpgradeOrder, UpgradeRules, WallEvent, WallOrder,
-    WallRules, WallView, WatcherRules, WaveEvent, WaveRules, WeatherEvent, WeatherKind,
+    TruckOrder, TruckRules, UpgradeEvent, UpgradeOrder, UpgradeRules, UpgradeTarget, WallEvent,
+    WallOrder, WallRules, WallView, WatcherRules, WaveEvent, WaveRules, WeatherEvent, WeatherKind,
     WeatherRules, WorkView, ZoneView,
 };
 
@@ -255,10 +255,20 @@ impl Random {
             _ if now.upgrades.is_some() && self.one_in(4) => {
                 let parts = &now.upgrades.as_ref().unwrap().parts;
                 let part = self.between(0, parts.len() as i32) as usize;
-                let upgrade = parts.get(part).map_or("horn", |part| &part.upgrade);
+                let part = parts.get(part);
+                let upgrade = part.map_or("horn", |part| &part.upgrade);
+                // Few buildings are of the right kind.
+                let kind = part.and_then(|part| part.kind.as_ref());
+                let placed = now.buildings.iter().flat_map(|all| &all.placed);
+                let mut placed = placed.filter(|building| Some(&building.kind) == kind);
+                let building_to_fit = placed.next_back().map(|building| building.id);
                 Order::Upgrades(UpgradeOrder::FitUpgrade {
                     upgrade: upgrade.to_owned(),
-                    id: if self.one_in(2) { crew } else { shield },
+                    id: match self.between(0, 4) {
+                        0 => crew,
+                        1 => shield,
+                        _ => building_to_fit.unwrap_or(crew),
+                    },
                 })
             }
             _ if now.beacon.is_some() && self.one_in(6) => {
@@ -468,6 +478,8 @@ struct Reached {
     buildings_removed: u32,
     first_steps: u32,
     second_steps: u32,
+    works_upgraded: u32,
+    magnets: u32,
     brought_home: u32,
     put_down: u32,
     cheaper_treatments: u32,
@@ -594,6 +606,7 @@ fn easier(mut rules: Rules) -> Rules {
     let text = content("upgrades").replacen("\"on\": false,", "", 1);
     let mut upgrades: UpgradeRules = serde_json::from_str(&text).unwrap();
     for part in &mut upgrades.parts {
+        part.on = true;
         part.metal /= 5;
         part.rare_metal /= 5;
     }
@@ -1159,6 +1172,9 @@ fn check_upgrades(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u
     };
     let mut expected = before.fitted.clone();
     for event in events {
+        if let EventKind::Buildings(BuildingEvent::BuildingRemoved { building, .. }) = event.kind {
+            expected.retain(|one| (one.on, one.id) != (UpgradeTarget::Building, building));
+        }
         if let EventKind::Upgrades(UpgradeEvent::UpgradeFitted {
             upgrade, on, id, ..
         }) = &event.kind
@@ -1593,6 +1609,14 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 BuildingEvent::BuildingRemoved { .. } => reached.buildings_removed += 1,
                 _ => {}
             },
+            EventKind::Upgrades(UpgradeEvent::UpgradeFitted {
+                on: UpgradeTarget::Building,
+                ..
+            }) => reached.works_upgraded += 1,
+            EventKind::Upgrades(UpgradeEvent::UpgradeFitted {
+                on: UpgradeTarget::Beacon,
+                ..
+            }) => reached.magnets += 1,
             EventKind::Upgrades(UpgradeEvent::UpgradeFitted { rare_metal: 0, .. }) => {
                 reached.first_steps += 1;
             }
@@ -1897,6 +1921,8 @@ fn random_orders_never_break_a_run() {
             && reached.buildings_removed > 0
             && reached.first_steps > 0
             && reached.second_steps > 0
+            && reached.works_upgraded > 0
+            && reached.magnets > 0
             && reached.brought_home > 0
             && reached.put_down > 0
             && reached.cheaper_treatments > 0
