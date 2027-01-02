@@ -1,5 +1,6 @@
 use super::carry::with_carrying;
 use super::chains::{DRILL, SHOP, chain_rules, chains, lay, place, rich};
+use super::charges::charge_rules;
 use super::*;
 use crate::fall_loop::content;
 use slagfall_sim::{Changes, Land, Upgrade};
@@ -573,6 +574,27 @@ fn a_sparing_mill_uses_half_the_sulphur() {
     assert_eq!(made_from_forty(&[]), 20);
     assert_eq!(made_from_forty(&["tuned_mill", "twin_mill"]), 20);
     assert_eq!(made_from_forty(&["tuned_mill", "sparing_mill"]), 40);
+}
+
+/// The player reads how much powder is left in the ground.
+#[test]
+fn the_ground_gives_twice_as_much_to_a_sparing_mill() {
+    let mut sim = rich_with_works(|rules| rules.charges = charge_rules().charges);
+    for order in [
+        place("powder_workshop", SHOP),
+        place("sulphur_drill", DRILL),
+    ] {
+        give(&mut sim, order);
+    }
+    run(&mut sim, BUILT);
+    let in_ground = |sim: &Sim| sim.snapshot().charges.unwrap().in_ground;
+    let left = |sim: &Sim| chains(sim).deposits[0].left;
+    assert_eq!(in_ground(&sim), Some(left(&sim) / 2));
+    for part in ["tuned_mill", "sparing_mill"] {
+        assert!(is_fitted(&fit(&mut sim, part, 1)), "{part}");
+        run(&mut sim, BUILT);
+    }
+    assert_eq!(in_ground(&sim), Some(left(&sim)));
 }
 
 #[test]

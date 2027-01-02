@@ -446,9 +446,9 @@ impl Sim {
         }
     }
 
-    /// How much of these goods the landing pad keeps back for the next wave: enough for each gun
-    /// that is set up and is to load. Crews leave it there unless the player sends one.
-    pub(crate) fn kept_for_guns(&self, goods: &str) -> u32 {
+    /// How much of these goods guns will take from the landing pad for the next wave: enough for
+    /// each that is set up and is to load. Crews leave it there unless the player sends one.
+    pub(crate) fn needed_by_guns(&self, goods: &str) -> u32 {
         let powder = self.powder_rules().filter(|powder| powder.goods == goods);
         let Some(powder) = powder.filter(|_| self.wave_will_set_off()) else {
             return 0;
