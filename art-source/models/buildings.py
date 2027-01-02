@@ -502,7 +502,142 @@ def generator_broken() -> Model:
     return m
 
 
+def workshop_plate(lit: bool = True) -> Model:
+    """Presses repair plates for shields. Its shape is a great press: a square block on four pillars, with one thick piston on top."""
+    m = Model("workshop_plate", "buildings", 2500)
+    m.base(WIDE, WIDE)
+    m.box((5.2, 4.6, 1.5), (0, 0.9, 0.3), "HULL_DARK", narrow=(0.92, 0.92), bevel=0.14)
+    gate(m, -1.3, lit, height=1.9)
+    # The plate that is being pressed lies between the table and the block, and its edge glows.
+    m.box((3.3, 3.0, 0.3), (0, 0.9, 1.8), "HULL", bevel=0.05)
+    m.box((2.5, 2.3, 0.14), (0, 0.9, 2.1), "LAMP" if lit else "ASH_DARK")
+    for x in (-2.35, 2.35):
+        for y in (-1.15, 2.95):
+            m.box((1.0, 1.0, 4.6), (x, y, 0.3), "HULL", narrow=(0.85, 0.85), bevel=0.1)
+            m.drum(0.42, 0.35, (x, y, 5.2), "HULL_DARK", sides=6)
+    m.box((5.9, 5.3, 1.1), (0, 0.9, 4.1), "HULL", narrow=(0.94, 0.94), bevel=0.16)
+    m.box((3.0, 2.7, 1.3), (0, 0.9, 2.85), "HULL_DARK", bevel=0.1)
+    for x in (-1.9, 1.9):
+        m.box((0.7, 4.7, 0.16), (x, 0.9, 5.17), "PAINT", bevel=0.04)
+    m.drum(1.25, 1.0, (0, 0.9, 5.15), "HULL_DARK", sides=10, bevel=0.1)
+    m.drum(0.85, 0.9, (0, 0.9, 6.1), "HULL", sides=10, bevel=0.1)
+    # Finished plates lean in a rack beside the gate.
+    for step in range(4):
+        m.slab([(-3.3 + step * 0.42, 0.3), (-3.12 + step * 0.42, 0.3), (-2.82 + step * 0.42, 1.75), (-3.0 + step * 0.42, 1.75)], 1.1, (2.95, 0, 0), "PAINT" if step == 0 else "HULL",
+               bevel=0.03)
+    return m
+
+
+def workshop_plate_broken() -> Model:
+    """The block has fallen off two of its pillars and lies aslant over the table."""
+    m = workshop_plate(lit=False)
+    m.name = "workshop_plate_broken"
+    m.break_off((0, 0.9, 2.2), (0.45, -0.1, 1))
+    m.slab([(-2.9, 0.55), (-2.55, -0.3), (2.6, 2.3), (2.25, 3.2)], 4.4, (0.7, 0.9, 0.3), "HULL", along="y", bevel=0.14)
+    m.drum(0.85, 1.9, (-2.5, -2.3, 1.1), "HULL_DARK", sides=8, axis="x", turn=30)
+    m.rubble([(2.8, -2.6, 1.3), (-3.0, 2.9, 1.2)], "HULL", z=0.3)
+    return m
+
+
+def storehouse(lit: bool = True) -> Model:
+    """Keeps powder near the guns. Its shape is four fat, round tubs in a square, sunk in one low block with thick, sloping walls."""
+    m = Model("storehouse", "buildings", 2500)
+    m.base(WIDE, WIDE)
+    m.box((7.0, 5.5, 1.9), (0, 0.75, 0.3), "HULL", narrow=(0.86, 0.84), bevel=0.2)
+    for side in (-1, 1):
+        for y in (-0.9, 0.75, 2.4):
+            m.buttress((side * 3.4, y, 0.3), side * 90, 1.9, deep=0.25, lean=0.42, wide=0.45)
+    gate(m, -1.6, lit, height=1.7)
+    for x in (-1.45, 1.45):
+        for y in (-0.55, 2.05):
+            # Each tub has a painted band and a flat lid that a blast can lift, with a dark handle.
+            m.lathe([(1.2, 1.9), (1.2, 2.55), (1.28, 2.6), (1.28, 3.0), (1.1, 3.15), (0, 3.25)], (x, y, 0),
+                    ["HULL_DARK", "HULL_DARK", "PAINT", "HULL", "HULL"], sides=10)
+            m.box((1.2, 0.24, 0.2), (x, y, 3.2), "HULL_DARK", turn=45 if x * (y - 0.75) > 0 else -45)
+    m.box((0.5, 5.0, 0.35), (0, 0.75, 2.15), "HULL_DARK", bevel=0.05)
+    return m
+
+
+def storehouse_broken() -> Model:
+    """It burned out or blew up: a black hole where the tubs stood, and one lid far off in a corner."""
+    m = storehouse(lit=False)
+    m.name = "storehouse_broken"
+    m.break_off((0, 0.75, 1.5), (0.3, -0.15, 1))
+    m.drum(2.2, 0.08, (0.1, 0.6, 1.75), "ASH_DARK", sides=9)
+    m.slab([(-1.25, 0), (1.25, 0), (1.25, 0.3), (-1.25, 0.3)], 2.3, (-2.3, -2.5, 0.35), "PAINT", turn=25, bevel=0.08)
+    hoop(m, 1.2, 0.95, 0.9, (1.6, 1.9, 1.5), "HULL_DARK", along="z", parts=10, keep=range(0, 6))
+    m.rubble([(2.9, -2.4, 1.3), (0.6, -0.3, 1.1)], "HULL", z=0.6)
+    return m
+
+
+def battery(lit: bool = True) -> Model:
+    """Keeps power for a fight. Fills one tile. Its shape is three long, upright cells side by side, like the teeth of a comb."""
+    m = Model("battery", "buildings", 1500)
+    m.base(3.7, 3.7, cut=0.5)
+    m.box((3.2, 2.9, 0.35), (0, 0.1, 0.3), "HULL_DARK", bevel=0.06)
+    for x in (-1.08, 0, 1.08):
+        m.box((0.78, 2.7, 1.7), (x, 0.1, 0.5), "HULL", narrow=(0.88, 0.95), bevel=0.09)
+        m.box((0.44, 2.2, 0.14), (x, 0.1, 2.19), "PAINT", bevel=0.03)
+        for y in (-0.85, 1.05):
+            m.drum(0.17, 0.24, (x, y, 2.3), "HULL_DARK", sides=6)
+        # A lit window in the front of each cell, as tall as the cell.
+        m.slab([(-1.32, 0.75), (-1.2, 0.75), (-1.14, 1.95), (-1.27, 1.95)], 0.3, (x, 0, 0), "LAMP" if lit else "ASH_DARK", bevel=0)
+    m.tube([(-1.08, 1.05, 2.5), (0, 1.05, 2.5), (1.08, 1.05, 2.5)], 0.09, "HULL_DARK", sides=5)
+    return m
+
+
+def battery_broken() -> Model:
+    """One cell has burst, one leans against the last."""
+    m = battery(lit=False)
+    m.name = "battery_broken"
+    m.break_off((0.1, 0, 1.0), (0.8, -0.2, 1))
+    m.box((0.78, 2.5, 1.5), (1.2, 0.2, 0.75), "HULL", shift=(0.65, 0.1), bevel=0.09)
+    m.rubble([(0.2, -1.4, 0.8), (-1.2, -1.45, 0.5)], "HULL_DARK", z=0.3)
+    m.rubble([(0.6, 1.4, 0.6)], "PAINT", z=0.5)
+    return m
+
+
+def mess_hall(lit: bool = True) -> Model:
+    """Where crews eat. The warmest building: eight sides, a ring of lit windows, and one fat chimney in the middle of the roof.
+
+    The game can let steam out of the chimney, 5.9 m above the ground.
+    """
+    m = Model("mess_hall", "buildings", 2500)
+    light = "LAMP" if lit else "ASH_DARK"
+    m.base(WIDE, WIDE)
+    m.lathe([(3.6, 0.3), (3.45, 1.1), (3.25, 1.1), (3.15, 2.1), (3.55, 2.1), (3.55, 2.4), (2.0, 3.5), (1.9, 4.0), (1.5, 4.2), (0, 4.2)], (0, 0, 0),
+            ["HULL", "HULL", "HULL_DARK", "HULL_DARK", "HULL", "HULL", light, "HULL_DARK", "HULL_DARK"], sides=8)
+    for way in range(8):
+        # A window in each side, and a rib on each corner that runs on over the roof.
+        a = math.radians(way * 45)
+        if way:
+            m.box((1.9, 0.16, 0.72), (2.98 * math.sin(a), -2.98 * math.cos(a), 1.24), light, turn=way * 45, bevel=0)
+        b = math.radians(way * 45 + 22.5)
+        x, y = math.sin(b), -math.cos(b)
+        m.tube([(3.6 * x, 3.6 * y, 0.3), (3.6 * x, 3.6 * y, 2.45), (2.0 * x, 2.0 * y, 3.6)], 0.2, "PAINT" if way % 2 else "HULL_DARK", sides=4, caps=True)
+    # The door, with a canopy and a wide, warm opening.
+    for side in (-1, 1):
+        m.box((0.4, 0.9, 1.9), (side * 1.15, -3.25, 0.3), "HULL", bevel=0.06)
+    m.box((3.0, 1.2, 0.3), (0, -3.15, 2.2), "PAINT", bevel=0.07)
+    m.box((1.9, 0.3, 1.75), (0, -3.15, 0.35), light, bevel=0)
+    m.lathe([(0.95, 4.1), (0.8, 5.2), (1.0, 5.3), (1.0, 5.8), (0.72, 5.8), (0.72, 5.1), (0, 5.1)], (0, 0, 0),
+            ["HULL_DARK", "HULL_DARK", "PAINT", "HULL", "ASH_DARK", "ASH_DARK"], sides=8)
+    return m
+
+
+def mess_hall_broken() -> Model:
+    """One side and the chimney have fallen in."""
+    m = mess_hall(lit=False)
+    m.name = "mess_hall_broken"
+    m.break_off((0.4, 0, 2.0), (0.75, -0.3, 1))
+    m.lathe([(0.95, 0), (0.8, 1.1), (1.0, 1.2), (1.0, 1.7), (0.72, 1.7), (0.72, 0.9), (0, 0.9)], (2.3, -1.3, 0.3),
+            ["HULL_DARK", "HULL_DARK", "PAINT", "HULL", "ASH_DARK", "ASH_DARK"], sides=8)
+    m.box((3.0, 1.9, 0.25), (1.2, 1.6, 0.9), "HULL", shift=(0.3, 0.2), turn=25, bevel=0.05)
+    m.rubble([(0.3, -1.2, 1.0), (2.6, 0.9, 0.8), (-0.4, 1.0, 0.7)], "HULL_DARK", z=0.3)
+    return m
+
+
 MODELS = [assembly_shop, assembly_shop_broken, drill, drill_broken, drill_faster, drill_fastest, drill_armoured,
           deep_drill, deep_drill_broken, workshop_powder, workshop_powder_broken, workshop_powder_faster, workshop_powder_double,
           workshop_powder_sparing, workshop_cable, workshop_cable_broken, workshop_glass, workshop_glass_broken, pump, pump_broken,
-          generator, generator_broken]
+          generator, generator_broken, workshop_plate, workshop_plate_broken, storehouse, storehouse_broken, battery, battery_broken, mess_hall, mess_hall_broken]
