@@ -36,7 +36,7 @@ const RUNS_WITH_WAVES: u64 = 12;
 const RUNS_WITH_CHARGES: u64 = 12;
 /// The same for waves and goods together, so that guns load with powder.
 const RUNS_WITH_LOADS: u64 = 8;
-/// The same with storehouses, half of them also with charges.
+/// The same with storehouses, always with charges. A quarter of them also have fighters.
 const RUNS_WITH_STORES: u64 = 12;
 /// The same for fighters, always with waves.
 const RUNS_WITH_FIGHTERS: u64 = 8;
@@ -587,7 +587,6 @@ struct Reached {
     guns_not_loaded: u32,
     charges_from_stores: u32,
     stores_lost: u32,
-    downed_by_explosions: u32,
     belts_cut_by_explosions: u32,
     hurt_by_explosions: u32,
     shots: u32,
@@ -912,10 +911,19 @@ fn with_stores(mut rules: Rules) -> Rules {
     (kind.building.price.metal, kind.building.health) = (5, 10);
     (kind.holds, kind.reach) = (10, MAP_SIZE);
     stores.explosion.goods = "sulphur".into();
-    (stores.explosion.radius, stores.explosion.damage_each) = (3_000, 12);
+    (stores.explosion.radius, stores.explosion.damage_each) = (MAP_SIZE, 30);
     // It must outlast every explosion.
     for gun in rules.guns.iter_mut().flat_map(|all| &mut all.guns) {
-        gun.building.health = 200;
+        gun.building.health = 400;
+    }
+    // Long belts are cheap and everything is quick, so that there is something in those that break.
+    let chains = rules.chains.as_mut().unwrap();
+    (
+        chains.belts.tiles_per_metal,
+        chains.belts.tiles_laid_per_second,
+    ) = (100, 100);
+    for kind in &mut chains.kinds {
+        kind.work.batch_seconds = 1;
     }
     rules.stores = Some(stores);
     rules
@@ -1966,9 +1974,6 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 StoreEvent::StoreLost { .. } => reached.stores_lost += 1,
                 StoreEvent::StoreExploded { .. } => {}
                 StoreEvent::ExplosionCutBelt { .. } => reached.belts_cut_by_explosions += 1,
-                StoreEvent::ExplosionHurtCrew { health: 0, .. } => {
-                    reached.downed_by_explosions += 1;
-                }
                 _ => reached.hurt_by_explosions += 1,
             },
             EventKind::SlagLanded { size: 4, .. } => reached.huge_pieces += 1,
@@ -2006,12 +2011,13 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
         });
         if has_stores {
             rules = with_stores(rules);
-            if seed.is_multiple_of(4) {
+            if seed % 4 == 1 {
                 rules = with_fighters(rules);
             }
         }
-        // In half of them crews want the same goods for charges, and leave guns their share.
-        if seed.is_multiple_of(2) {
+        // In half of them, and wherever there are storehouses, crews want the same goods for
+        // charges, and leave guns their share.
+        if has_stores || seed.is_multiple_of(2) {
             rules = with_charges(rules);
             let charges = rules.charges.as_mut().unwrap();
             charges.goods = "sulphur".into();
@@ -2282,7 +2288,6 @@ fn random_orders_never_break_a_run() {
             && reached.guns_not_loaded > 0
             && reached.charges_from_stores > 0
             && reached.stores_lost > 0
-            && reached.downed_by_explosions > 0
             && reached.belts_cut_by_explosions > 0
             && reached.hurt_by_explosions > 0
             && reached.shots > 0

@@ -382,6 +382,58 @@ fn enemies_break_a_storehouse_and_are_hurt() {
     assert!(events.iter().any(hurt));
 }
 
+/// Enemies break it in the calm, when crews are treated. Everyone is near and weak.
+#[test]
+fn a_crew_that_an_explosion_downs_is_cared_for() {
+    let mut rules = with_stores(rules_with_powder());
+    let stores = store_rules(&mut rules);
+    (
+        stores.kinds[0].building.health,
+        stores.kinds[0].building.damage_per_size,
+    ) = (1, 0);
+    (stores.explosion.radius, stores.explosion.damage_each) = (MAP_SIZE, 20);
+    rules.guns.as_mut().unwrap().guns[0].building.health = 1_000;
+    rules.falls.blast_radius_per_size = 1;
+    let mut first = sim_with(1, rules.clone());
+    until(&mut first, |now| now.fall == 3);
+    let route = waves(&first).here.unwrap().route;
+    let (from, to) = (&route[route.len() - 2], &route[route.len() - 1]);
+    let at = ((from.x + 3 * to.x) / 4, (from.y + 3 * to.y) / 4);
+    let mut sim = full_store(rules, at);
+    until(&mut sim, |now| now.fall == 3);
+    // Two in the shelter, and one outside at the far end of the map.
+    for crew in 2..=3 {
+        give(&mut sim, Order::ShelterCrew { crew });
+    }
+    accept(&mut sim, move_crew(1, 500, 500));
+    let downed = |event: &Event| {
+        matches!(
+            event.kind,
+            EventKind::Stores(StoreEvent::ExplosionHurtCrew {
+                crew: 1,
+                health: 0,
+                ..
+            })
+        )
+    };
+    let mut events = Vec::new();
+    while !events.iter().any(downed) {
+        events = sim.advance();
+        assert_eq!(sim.snapshot().phase, Phase::Calm);
+    }
+    let hurt = told(&events);
+    let crews = |said: &&StoreEvent| matches!(said, StoreEvent::ExplosionHurtCrew { .. });
+    assert_eq!(hurt.iter().filter(crews).count(), 1, "the others shelter");
+    let asked = |event: &Event| {
+        matches!(
+            event.kind,
+            EventKind::CrewAwaitsTreatment { crew: 1, .. }
+                | EventKind::CrewRecovered { crew: 1, .. }
+        )
+    };
+    assert!(events.iter().any(asked), "{events:?}");
+}
+
 #[test]
 fn bad_storehouse_numbers_are_named() {
     let good = with_stores(with_charges(rules_with_powder()));
