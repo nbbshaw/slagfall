@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use fall_loop::{content, fall_loop_rules};
 use shipped::shipped_rules;
 use slagfall_sim::{
-    BeaconEvent, BeaconOrder, BeaconRules, BuildingEvent, BuildingKind, BuildingOrder,
+    BeaconEvent, BeaconOrder, BeaconRules, BeltView, BuildingEvent, BuildingKind, BuildingOrder,
     BuildingRules, Carried, CarryEvent, CarryRules, ChainEvent, ChainOrder, ChainRules,
     ChargeEvent, ChargeOrder, ChargeRules, ColdRules, Command, CrewSight, CrewView, DustRules,
     EnemyKind, EnemyKindsRules, EnemyRules, Event, EventKind, FallKind, FetchingEvent,
@@ -626,6 +626,7 @@ struct Reached {
     belts_cut: u32,
     belts_mended: u32,
     belts_split: u32,
+    splits_to_stores: u32,
     belts_first: u32,
     belts_passed: u32,
     powder_at_pad: u32,
@@ -2389,7 +2390,11 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
         reached.short_in_a_flare +=
             u32::from(power.is_some_and(|power| power.is_short && power.weakened_by_flare));
         let belts = after.chains.iter().flat_map(|all| &all.belts);
-        reached.belts_split += belts.filter(|belt| belt.split.is_some()).count() as u32;
+        let split: Vec<_> = belts.filter(|belt| belt.split.is_some()).collect();
+        reached.belts_split += split.len() as u32;
+        let kept = stores(&after).unwrap_or_default();
+        let to_store = |belt: &&&BeltView| kept.iter().any(|one| Some(one.building) == belt.to);
+        reached.splits_to_stores += split.iter().filter(to_store).count() as u32;
         let waves = after.waves.as_ref();
         reached.went_to_defend += events
             .iter()
@@ -2487,6 +2492,7 @@ fn random_orders_never_break_a_run() {
             && reached.belts_cut > 0
             && reached.belts_mended > 0
             && reached.belts_split > 0
+            && reached.splits_to_stores > 0
             && reached.belts_first > 0
             && reached.belts_passed > 0
             && reached.powder_at_pad > 0
