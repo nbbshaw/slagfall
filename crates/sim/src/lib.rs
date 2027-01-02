@@ -79,7 +79,9 @@ pub use chains::{
 pub use charges::{ChargeEvent, ChargeOrder, ChargeRules, ChargesView};
 pub use clock::{CalmPercent, PhaseRules};
 pub use crews::{CrewRules, CrewStart};
-pub use falls::{FallKind, FallNews, FallRules, RoughEvent, RoughRules, ShapeEvent, ShapeRules};
+pub use falls::{
+    FallKind, FallNews, FallRules, HeavySlag, RoughEvent, RoughRules, ShapeEvent, ShapeRules,
+};
 pub use fetching::{FetchingEvent, FetchingOrder, FetchingRules};
 pub use fighters::{
     FighterEvent, FighterOrder, FighterRules, FighterView, FightersView, HomeReason,
@@ -94,7 +96,7 @@ pub use lasting::{
     LastingRules, LastingUpgrade, LastingView, LongerFormRules, Offer, PickRefused, PropertyRules,
     PropertyView, Record, RecordView,
 };
-pub use lengths::{LengthKind, LengthRules, MapRules, RunLength};
+pub use lengths::{HeavyFallRules, LengthKind, LengthRules, MapRules, RunLength};
 pub use levels::{
     LevelEvent, LevelOrder, LevelPrice, LevelPriceView, LevelRules, LevelsView, Specialist,
     SpecialistRules, SpecialistView,

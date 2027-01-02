@@ -19,6 +19,9 @@ pub struct FallRules {
     /// On top in every fall, from the danger that the player chose. A run sets it, never a file.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub danger_slag: u32,
+    /// On top in the last falls of a long map. A run sets it from `lengths.json`, never this file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heavy: Option<HeavySlag>,
     /// Slag comes in sizes from 1 to this.
     pub largest_size: u32,
     pub zone_radius: i32,
@@ -38,6 +41,15 @@ pub struct FallRules {
     pub rough: Option<RoughRules>,
 }
 
+/// More slag from some fall on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HeavySlag {
+    pub from_fall: u32,
+    /// In sizes, like `first_slag`.
+    pub extra_slag: u32,
+}
+
 impl FallRules {
     pub(crate) fn zones_in(&self, fall: u32) -> u32 {
         self.first_zones + self.extra_zones * (fall - 1)
@@ -45,11 +57,13 @@ impl FallRules {
 
     pub(crate) fn slag_in(&self, fall: u32) -> u32 {
         let slag = self.first_slag + self.extra_slag * (fall - 1);
-        if self.danger_slag == 0 {
+        let heavy = self.heavy.filter(|heavy| fall >= heavy.from_fall);
+        let more = heavy.map_or(0, |heavy| heavy.extra_slag) + self.danger_slag;
+        if more == 0 {
             return slag;
         }
-        // Danger brings no new zones, so it stops where they can hold no more.
-        slag.max((slag + self.danger_slag).min(self.zones_in(fall) * self.largest_size))
+        // Neither brings new zones, so both stop where the zones can hold no more.
+        slag.max((slag + more).min(self.zones_in(fall) * self.largest_size))
     }
 }
 
@@ -61,6 +75,10 @@ impl FallRules {
         in_range("first_slag", self.first_slag, 1, MOST)?;
         in_range("extra_slag", self.extra_slag, 0, MOST)?;
         in_range("danger_slag", self.danger_slag, 0, MOST)?;
+        if let Some(heavy) = &self.heavy {
+            in_range("from_fall of heavy falls", heavy.from_fall, 1, 100)?;
+            in_range("extra_slag of heavy falls", heavy.extra_slag, 1, MOST)?;
+        }
         in_range("largest_size", self.largest_size, 1, 10)?;
         for fall in 1..=last_fall.min(100) {
             let zones = self.zones_in(fall);

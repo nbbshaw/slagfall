@@ -248,6 +248,7 @@ fn the_shipped_rules_have_the_features_of_this_build() {
     assert_eq!(file("guns")["powder"]["on"], true);
     assert_eq!(file("falls")["rough"]["on"], true);
     assert_eq!(file("salvage")["uncovered"]["on"], true);
+    assert_eq!(file("lengths")["heavy_falls"]["on"], false);
     // Numbers that are 0 while the rule is off.
     assert_eq!(file("salvage")["metal_beside_rare_percent"], 100);
     assert_eq!(file("salvage")["scrap_percent"], 60);

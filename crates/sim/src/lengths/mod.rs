@@ -5,8 +5,9 @@ use serde::{Deserialize, Serialize};
 use slagfall_planet::Region;
 
 use crate::Rules;
+use crate::falls::HeavySlag;
 use crate::random::Random;
-use crate::rules::in_range;
+use crate::rules::{MOST, if_on, in_range};
 use crate::save::ensure;
 use crate::sim::Sim;
 
@@ -27,6 +28,9 @@ pub struct RunLength {
     pub kind: LengthKind,
     /// The most falls the run can have. With region stages, the last stand is one of them.
     pub falls: u32,
+    /// The first of the heavy falls at the end. `None` if the map has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub heavy_from: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -35,6 +39,25 @@ pub struct LengthRules {
     pub short: MapRules,
     pub normal: MapRules,
     pub hard: MapRules,
+    /// `None` while the last falls only grow like the others.
+    #[serde(
+        default,
+        deserialize_with = "if_on",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub heavy_falls: Option<HeavyFallRules>,
+}
+
+/// More slag in the last falls of maps that are long enough.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HeavyFallRules {
+    /// A map with fewer falls than this has no heavy ones.
+    pub shortest_run: u32,
+    /// How many falls are heavy, counted back from the map's last one.
+    pub last_falls: u32,
+    /// How much more each of them brings, in sizes, like `first_slag` in `falls.json`.
+    pub extra_slag: u32,
 }
 
 /// What a map of one kind is like. Each number takes the place of one in `falls.json`.
@@ -53,6 +76,11 @@ impl LengthRules {
         in_range("short falls", self.short.falls, 1, 100)?;
         in_range("normal falls", self.normal.falls, self.short.falls, 100)?;
         in_range("hard falls", self.hard.falls, self.normal.falls, 100)?;
+        if let Some(heavy) = &self.heavy_falls {
+            in_range("shortest_run", heavy.shortest_run, 1, 100)?;
+            in_range("last_falls", heavy.last_falls, 1, heavy.shortest_run)?;
+            in_range("extra_slag of heavy falls", heavy.extra_slag, 1, MOST)?;
+        }
         for (name, map) in [
             ("short", &self.short),
             ("normal", &self.normal),
@@ -60,7 +88,7 @@ impl LengthRules {
         ] {
             let mut rules = all.clone();
             rules.lengths = None;
-            rules.play_on(map);
+            rules.play_on(map, self.heavy_on(map));
             rules.check().map_err(|why| format!("{name}: {why}"))?;
         }
         Ok(())
@@ -73,6 +101,14 @@ impl LengthRules {
             LengthKind::Hard => &self.hard,
         }
     }
+
+    fn heavy_on(&self, map: &MapRules) -> Option<HeavySlag> {
+        let heavy = self.heavy_falls.as_ref()?;
+        (map.falls >= heavy.shortest_run).then(|| HeavySlag {
+            from_fall: map.falls - heavy.last_falls + 1,
+            extra_slag: heavy.extra_slag,
+        })
+    }
 }
 
 impl Rules {
@@ -84,8 +120,12 @@ impl Rules {
             1 => LengthKind::Normal,
             _ => LengthKind::Hard,
         };
-        let falls = lengths.map(kind).falls;
-        Some(RunLength { kind, falls })
+        let map = lengths.map(kind);
+        Some(RunLength {
+            kind,
+            falls: map.falls,
+            heavy_from: lengths.heavy_on(map).map(|heavy| heavy.from_fall),
+        })
     }
 
     /// The most falls that any run can have.
@@ -103,16 +143,18 @@ impl Rules {
         }
         if let (Some(length), Some(lengths)) = (self.run_length(seed), &self.lengths) {
             let map = lengths.map(length.kind).clone();
-            self.play_on(&map);
+            let heavy = lengths.heavy_on(&map);
+            self.play_on(&map, heavy);
         }
         self.face_danger(danger);
         self
     }
 
-    fn play_on(&mut self, map: &MapRules) {
+    fn play_on(&mut self, map: &MapRules, heavy: Option<HeavySlag>) {
         self.falls.count = map.falls;
         self.falls.extra_zones = map.extra_zones;
         self.falls.extra_slag = map.extra_slag;
+        self.falls.heavy = heavy;
         if let Some(stages) = &mut self.stages {
             stages.last_fall = map.falls;
             // Nobody has to make the last stand before the map's last fall.

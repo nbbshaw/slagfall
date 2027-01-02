@@ -1084,6 +1084,8 @@ Each map is `short`, `normal` or `hard`, which decides how many falls its run ha
 
 To show it before the start, `run_length(seed)` on `SlagfallSim` gives a `Dictionary` such as `{"kind":"short","falls":5}`. It needs no run, and is empty when `lengths.json` is switched off, and then every run has the `count` in `falls.json`. The snapshot holds the same as `length`, which never changes during a run.
 
+Heavy falls are off for now, in `heavy_falls` in `lengths.json`. Each of the `last_falls` at the end of a map then brings `extra_slag` more, in sizes, but never more than its zones can hold. Maps with fewer falls than `shortest_run` have none. `heavy_from` stands beside `falls`, in the snapshot and before the start, and is the first of them: `{"kind":"normal","falls":8,"heavy_from":6}`. It is left out where no fall is heavy. Tell the player in the calm before that fall, when the snapshot's `fall` is `heavy_from`, because no event does. If the player calls the proving fall earlier, the run ends before some or all of them. The sizes in the forecast and in `next_fall` have the extra slag in them.
+
 With region stages, `falls` includes the proving fall. The player may call that earlier, so `last_fall` can get smaller than `falls`. If they never do, it is the map's last fall, and `falls_to_call` and `last_fall` in `stages.json` do not count. On a map that would end too soon for the audit and one more fall, the audit is offered earlier. With 5 falls it covers falls 3 and 4.
 
 ## Saved runs
