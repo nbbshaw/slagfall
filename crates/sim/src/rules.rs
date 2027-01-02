@@ -30,6 +30,7 @@ use crate::pad::PadRules;
 use crate::people::PeopleRules;
 use crate::power::PowerRules;
 use crate::questions::QuestionRules;
+use crate::rams::RamRules;
 use crate::roads::RoadRules;
 use crate::salvage::SalvageRules;
 use crate::scouting::ScoutingRules;
@@ -109,6 +110,9 @@ pub struct Rules {
     /// Needs waves.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fighters: Option<FighterRules>,
+    /// Needs fighters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rams: Option<RamRules>,
 }
 
 /// Large enough for any sensible rule. With the tighter limits below, no sum can overflow:
@@ -117,7 +121,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 33] = [
+    pub const FILES: [&str; 34] = [
         "phases",
         "falls",
         "pad",
@@ -151,6 +155,7 @@ impl Rules {
         "hiring",
         "lengths",
         "fighters",
+        "rams",
     ];
 
     /// Puts the rules together from the content files. `read` gives the text of the file with
@@ -191,6 +196,7 @@ impl Rules {
             hiring: from_file("hiring", &read)?,
             lengths: from_file("lengths", &read)?,
             fighters: from_file("fighters", &read)?,
+            rams: from_file("rams", &read)?,
         };
         rules.check()?;
         Ok(rules)
@@ -284,6 +290,7 @@ impl Rules {
                 self.hiring.as_ref().map_or(Ok(()), HiringRules::check),
             ),
             ("fighters", self.check_fighters()),
+            ("rams", self.check_rams()),
         ] {
             result.map_err(|why| format!("{name}.json: {why}"))?;
         }
@@ -372,6 +379,16 @@ impl Rules {
             return Err("waves.json must be on too, or there is nobody to fight".to_owned());
         }
         fighters.check()
+    }
+
+    fn check_rams(&self) -> Result<(), String> {
+        let Some(rams) = &self.rams else {
+            return Ok(());
+        };
+        let Some(fighters) = &self.fighters else {
+            return Err("fighters.json must be on too, because a ram is one".to_owned());
+        };
+        rams.check(fighters.goes_home_under)
     }
 
     fn check_loss(&self) -> Result<(), String> {

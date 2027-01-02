@@ -21,7 +21,7 @@ use crate::machines::MainSite;
 use crate::paths::{Ways, centre, tile_of};
 use crate::point::Point;
 use crate::random::Random;
-use crate::save::ensure;
+use crate::save::{ensure, is_on_map};
 use crate::sim::Sim;
 use crate::{Corner, EventKind, Outcome, Phase, STEPS_PER_SECOND, UNITS_PER_TILE};
 
@@ -88,6 +88,17 @@ struct Enemy {
     /// Never 0. A wreck is gone.
     health: u32,
     sight: Sight,
+    /// While it walks back to its way after a ram shoved it off. `walked` stays as it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    aside: Option<Aside>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Aside {
+    from: Point,
+    /// How far it has come back, counted like that of [`Enemy`].
+    walked: u32,
 }
 
 /// Whether the player sees an enemy. Kept, so that one stays on show for the whole step in which
@@ -146,6 +157,29 @@ impl Waves {
 
 impl Enemy {
     fn at(&self, route: &[Point]) -> Point {
+        let on_way = self.on_way(route);
+        self.aside.as_ref().map_or(on_way, |aside| {
+            let back = i64::from(aside.walked / STEPS_PER_SECOND);
+            aside.from.towards(on_way, back)
+        })
+    }
+
+    /// The same enemy after a step.
+    fn further(&self, speed: u32, route: &[Point]) -> Self {
+        let mut further = self.clone();
+        if let Some(aside) = &mut further.aside {
+            aside.walked += speed;
+            if further.at(route) == self.on_way(route) {
+                further.aside = None;
+            }
+        } else {
+            further.walked += speed;
+        }
+        further
+    }
+
+    /// Where it is on its way, or comes back to it.
+    fn on_way(&self, route: &[Point]) -> Point {
         let mut left = i64::from(self.walked / STEPS_PER_SECOND);
         for line in route.windows(2) {
             let length = line[0].distance(line[1]);
@@ -460,6 +494,7 @@ impl Sim {
             return;
         }
         self.move_enemies();
+        self.forget_shoves();
         self.send_next_enemy();
         // After all have moved, and before anything does harm.
         self.lose_sight_of_enemies();
@@ -475,6 +510,7 @@ impl Sim {
             if self.clock.outcome.is_none() {
                 self.crews_hit_enemies();
                 self.fighters_fire();
+                self.rams_shove();
                 self.guns_fire();
             }
         }
@@ -534,10 +570,7 @@ impl Sim {
     /// The side of the wall that this enemy stands before, if one holds it up.
     fn held_by_wall(&self, enemy: &Enemy, route: &[Point]) -> Option<u32> {
         let speed = self.rules.waves.as_ref()?.marcher.speed_per_second;
-        let next = Enemy {
-            walked: enemy.walked + speed,
-            ..enemy.clone()
-        };
+        let next = enemy.further(speed, route);
         self.wall_ahead(enemy.at(route), next.at(route))
     }
 
@@ -581,20 +614,19 @@ impl Sim {
         let speed = rules.marcher.speed_per_second;
         let route = self.wave_route();
         let walking = self.waves.iter().flat_map(|waves| &waves.enemies);
-        let moved: Vec<(u32, Point)> = walking
+        let moved: Vec<(Enemy, Point)> = walking
             .filter(|enemy| !self.at_pad(enemy.at(route)))
             .filter(|enemy| self.held_by_wall(enemy, route).is_none())
             .filter(|enemy| self.held_by_fighter(enemy.at(route)).is_none())
             .map(|enemy| {
-                let further = Enemy {
-                    walked: enemy.walked + speed,
-                    ..enemy.clone()
-                };
-                (enemy.id, further.at(route))
+                let further = enemy.further(speed, route);
+                let at = further.at(route);
+                (further, at)
             })
             .collect();
-        for (id, Point { x, y }) in moved {
-            self.enemy_mut(id).walked += speed;
+        for (further, Point { x, y }) in moved {
+            let id = further.id;
+            *self.enemy_mut(id) = further;
             self.notice_enemy(id);
             if self.at_pad(Point { x, y }) {
                 self.tell_of_wave(WaveEvent::EnemyReachedPad { enemy: id, x, y });
@@ -629,6 +661,7 @@ impl Sim {
             walked: 0,
             health: rules.marcher.health,
             sight: Sight::Never,
+            aside: None,
         });
         let at = self.wave_route()[0];
         let Point { x, y } = at;
@@ -641,6 +674,46 @@ impl Sim {
     pub(crate) fn enemy_there(&self, id: u32) -> (Point, u32) {
         let enemy = self.enemy(id);
         (enemy.at(self.wave_route()), enemy.health)
+    }
+
+    /// Whether this enemy is off its way, because a ram shoved it. `None` if it is gone.
+    pub(crate) fn is_aside(&self, id: u32) -> Option<bool> {
+        let mut enemies = self.waves.iter().flat_map(|waves| &waves.enemies);
+        let enemy = enemies.find(|enemy| enemy.id == id);
+        enemy.map(|enemy| enemy.aside.is_some())
+    }
+
+    /// How far an enemy has come on its way, in position units.
+    pub(crate) fn walked_by(&self, id: u32) -> u32 {
+        self.enemy(id).walked / STEPS_PER_SECOND
+    }
+
+    /// The place on its way that an enemy came past this long before. `None` if that is before
+    /// its start.
+    pub(crate) fn on_way(&self, id: u32, back: u32) -> Option<Point> {
+        let enemy = self.enemy(id);
+        let walked = enemy.walked.checked_sub(back * STEPS_PER_SECOND)?;
+        let there = Enemy {
+            walked,
+            ..enemy.clone()
+        };
+        Some(there.on_way(self.wave_route()))
+    }
+
+    /// For one that is shoved. It has to walk this much of its way again.
+    pub(crate) fn put_enemy(&mut self, id: u32, to: Point, back: u32) {
+        let was_at_pad = self.at_pad(self.enemy_there(id).0);
+        let on_way = self.on_way(id, back);
+        let enemy = self.enemy_mut(id);
+        enemy.walked = enemy.walked.saturating_sub(back * STEPS_PER_SECOND);
+        enemy.aside = (on_way != Some(to)).then_some(Aside {
+            from: to,
+            walked: 0,
+        });
+        if self.at_pad(to) && !was_at_pad {
+            let Point { x, y } = to;
+            self.tell_of_wave(WaveEvent::EnemyReachedPad { enemy: id, x, y });
+        }
     }
 
     fn enemy(&self, id: u32) -> &Enemy {
@@ -711,7 +784,7 @@ impl Sim {
         enemy.expect("the enemy was just there")
     }
 
-    fn enemies_at(&self) -> Vec<(u32, Point)> {
+    pub(crate) fn enemies_at(&self) -> Vec<(u32, Point)> {
         let route = self.wave_route();
         let enemies = self.waves.iter().flat_map(|waves| &waves.enemies);
         enemies.map(|enemy| (enemy.id, enemy.at(route))).collect()
@@ -893,6 +966,9 @@ impl Sim {
                 x,
                 y,
             });
+            if let Some(zone) = zone {
+                self.credit_ram(id, zone, Point { x, y });
+            }
         }
         self.leave_enemy_wreck(Point { x, y });
         self.end_wave_if_beaten();
@@ -1141,6 +1217,11 @@ impl Sim {
                     (1..=waves.last_id).contains(&enemy.id)
                         && (1..=rules.marcher.health).contains(&enemy.health)
                         && i64::from(enemy.walked) <= furthest
+                        && enemy.aside.as_ref().is_none_or(|aside| {
+                            self.rams.is_some()
+                                && is_on_map(aside.from)
+                                && enemy.at(plan.route) != enemy.on_way(plan.route)
+                        })
                         && (enemy.sight == Sight::Shown || !self.can_see_enemy(enemy))
                 }),
             "an enemy",

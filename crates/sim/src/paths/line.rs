@@ -46,7 +46,7 @@ impl Ways {
     /// checked are the ones that these positions are on. Where a line changes column and row
     /// within one unit of walking, it counts as going through the corner, because a walker may
     /// never stand on the tile between.
-    pub(super) fn is_clear(&self, from: Point, to: Point) -> bool {
+    pub(crate) fn is_clear(&self, from: Point, to: Point) -> bool {
         let mut x = Crossings::new(from.x, to.x);
         let mut y = Crossings::new(from.y, to.y);
         let mut at = index(tile_of(from));

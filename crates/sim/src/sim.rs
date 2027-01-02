@@ -25,6 +25,7 @@ use crate::people::{Person, starting_people};
 use crate::point::Point;
 use crate::power::Power;
 use crate::questions::Questions;
+use crate::rams::Rams;
 use crate::roads::Roads;
 use crate::salvage::Salvage;
 use crate::scouting::{Scouting, ground_to_scout};
@@ -117,6 +118,8 @@ pub struct Sim {
     pub(crate) guns: Option<Guns>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) fighters: Option<Fighters>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) rams: Option<Rams>,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
     pub(crate) events: Vec<Event>,
@@ -161,6 +164,7 @@ impl Sim {
             loads: empty_loads(&rules),
             guns: Guns::new(&rules),
             fighters: None,
+            rams: None,
             pad,
             ways,
             to_scout: ground_to_scout(home),
@@ -177,6 +181,7 @@ impl Sim {
         sim.start_hive();
         sim.start_waves();
         sim.start_fighters();
+        sim.start_rams();
         Ok(sim)
     }
 
@@ -273,6 +278,7 @@ impl Sim {
             Order::Loss(ref order) => self.order_loss(order),
             Order::Hiring(ref order) => self.order_hiring(order),
             Order::Fighters(ref order) => self.order_fighters(order),
+            Order::Rams(ref order) => self.order_ram(order),
         }
     }
 
@@ -407,6 +413,7 @@ impl Sim {
             waves: self.waves_view(),
             hiring: self.hiring_view(),
             fighters: self.fighters_view(),
+            rams: self.rams_view(),
         }
     }
 

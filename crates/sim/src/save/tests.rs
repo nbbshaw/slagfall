@@ -13,8 +13,8 @@ use crate::stages::{StageOrder, StageRules};
 use crate::{
     BeaconOrder, BuildingOrder, ChainOrder, ChargeOrder, Command, FetchingOrder, FighterOrder,
     GunOrder, HiringOrder, HiveOrder, LossOrder, MAP_SIZE, MachineOrder, Order, Phase, Question,
-    QuestionOrder, RECORDINGS, Replay, RoadOrder, Rules, Sim, TaskKind, TruckOrder, UpgradeOrder,
-    WallOrder,
+    QuestionOrder, RECORDINGS, RamOrder, Replay, RoadOrder, Rules, Sim, TaskKind, TruckOrder,
+    UpgradeOrder, WallOrder,
 };
 
 const BUILD: &str = "test";
@@ -1425,7 +1425,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
         let pick = if sim.rules.blueprints.is_some() && random.below(3) == 0 {
             30
         } else {
-            random.below(44)
+            random.below(45)
         };
         let order = match pick {
             0 => Order::MoveCrew { crew, x, y },
@@ -1537,6 +1537,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
                 x,
                 y,
             }),
+            44 => Order::Rams(RamOrder::BuyRam),
             37 => Order::Hive(HiveOrder::BreakNest { crew, nest: site }),
             38 => Order::Hive(HiveOrder::BreakPods { crew }),
             _ => Order::Gather { crew, pile },
@@ -1927,6 +1928,93 @@ fn a_save_with_impossible_fighters_is_refused() {
         ),
         ("too many given out", &ordered, "/last_id", 9999.into()),
         ("fighters are off", &driving, "", Value::Null),
+    ] {
+        assert!(!with(save, path, value), "{what}");
+    }
+}
+
+/// Each change makes a good save say something about rams that no run can.
+#[test]
+fn a_save_with_impossible_rams_is_refused() {
+    let replay = recordings().find(|r| r.rules.rams.is_some()).unwrap();
+    // One save while a ram is on order, and one while an enemy walks back to its way.
+    let (mut ordered, mut aside) = (None, None);
+    replay
+        .watch(|sim, _| {
+            if !sim.rams_on_order().is_empty() {
+                ordered = Some(body(sim));
+            }
+            let mut enemies = 1..=sim.enemies_sent();
+            if enemies.any(|enemy| sim.is_aside(enemy) == Some(true)) {
+                aside = Some(body(sim));
+            }
+        })
+        .unwrap();
+    let (ordered, aside) = (ordered.unwrap(), aside.unwrap());
+    let loads = |save: &Value| load(&with_header(&save.to_string(), BUILD)).is_ok();
+    assert!(loads(&ordered) && loads(&aside));
+    let with = |save: &Value, path: &str, value: Value| {
+        let mut save = save.clone();
+        *save.pointer_mut(path).expect(path) = value;
+        loads(&save)
+    };
+    let ram = (aside["fighters"]["state"]["all"].as_array().unwrap())
+        .iter()
+        .position(|one| one["id"] == aside["rams"]["state"]["all"][0]["fighter"])
+        .unwrap();
+    let health = format!("/fighters/state/all/{ram}/health");
+    let most = replay.rules.rams.as_ref().unwrap().health;
+    assert!(with(&aside, &health, most.into()));
+    let enemies = aside["waves"]["state"]["enemies"].as_array().unwrap();
+    let enemy = enemies.iter().position(|one| one.get("aside").is_some());
+    let enemy = format!("/waves/state/enemies/{}/aside", enemy.unwrap());
+    let step = ordered["clock"]["state"]["step"].as_u64().unwrap();
+    for (what, save, path, value) in [
+        ("too healthy", &aside, &health[..], (most + 1).into()),
+        ("no fighter", &aside, "/rams/state/all/0/fighter", 99.into()),
+        (
+            "rests too long",
+            &aside,
+            "/rams/state/all/0/shoves_from_step",
+            9999.into(),
+        ),
+        (
+            "an enemy not sent yet",
+            &aside,
+            "/rams/state/shoved/0/enemy",
+            99.into(),
+        ),
+        (
+            "shoved by nobody",
+            &aside,
+            "/rams/state/shoved/0/fighter",
+            0.into(),
+        ),
+        (
+            "safe too long",
+            &aside,
+            "/rams/state/shoved/0/again_from_step",
+            9999.into(),
+        ),
+        (
+            "off the map",
+            &aside,
+            &format!("{enemy}/from/x"),
+            (-1).into(),
+        ),
+        (
+            "back already",
+            &aside,
+            &format!("{enemy}/walked"),
+            1_000_000.into(),
+        ),
+        (
+            "came already",
+            &ordered,
+            "/rams/state/on_order/0",
+            step.into(),
+        ),
+        ("rams are off", &aside, "/rams/state", Value::Null),
     ] {
         assert!(!with(save, path, value), "{what}");
     }

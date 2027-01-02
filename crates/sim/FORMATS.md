@@ -18,7 +18,7 @@ The examples are JSON. In Godot, the bridge (`crates/bridge/`) turns each messag
 
 ## How the loop works
 
-The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`, `pad`, `shields`, `crews`, `salvage`, `scouting`, `stages`, `buildings`, `machines`, `people`, `fetching`, `upgrades`, `beacon`, `hive`, `walls`, `weather`, `chains`, `questions`, `power`, `roads`, `trucks`, `carry`, `settled`, `loss`, `shapes`, `charges`, `blueprints`, `waves`, `guns`, `lengths`, `hiring` and `fighters`.
+The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`, `pad`, `shields`, `crews`, `salvage`, `scouting`, `stages`, `buildings`, `machines`, `people`, `fetching`, `upgrades`, `beacon`, `hive`, `walls`, `weather`, `chains`, `questions`, `power`, `roads`, `trucks`, `carry`, `settled`, `loss`, `shapes`, `charges`, `blueprints`, `waves`, `guns`, `lengths`, `hiring`, `fighters` and `rams`.
 
 - **Shields** protect whatever is inside their radius. Slag that comes down on a working shield damages it and burns up, leaving no metal. If the hit is as much as the shield has left, it breaks and the slag lands at full size. Where several cover the place, the one that would have the most health left after the hit takes it, or the oldest of those that are equal. A broken shield protects nothing until a crew repairs it. A shield that was built or moved protects nothing until it is set up.
 - **Slag that lands** hurts every exposed crew within its blast, and the pad if the blast reaches it, unless a working shield covers them. A shield that keeps a blast from something loses `blast_damage_per_size` from `shields.json` for each size, once for each piece of slag. The loss is always that of the whole piece, also when a wall took part of the blast, so it never depends on what stands where. Leave that number out and it loses nothing. It then saves everything else it covers from that piece before another shield has to pay. If that is all it has left, it breaks and lets the blast through, unless another shield covers the same place.
@@ -56,6 +56,7 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 - **Guns** shoot at enemies on the ground, and never at slag. They need buildings and waves. A gun is a building, so its place, price, health, repairs and removal are those of any building. It does not shoot until a crew has worked on it for `setup_seconds`. A crew that stops keeps what is done, and any crew can go on. Then the gun shoots the nearest enemy in reach once a second, unless it is broken. A crew can also move it, which is free: it packs the gun up in as much time as was spent on setting it up, but at least a second, carries it to the new place and sets it up there. The new place is taken once the gun is packed, and not before. From then on the gun counts as standing there, so if the crew is stopped on its way, the gun waits there for any crew to set it up. Of two orders that say different things about one gun, the later counts. But a gun that is set up in full needs no setting up, so until a crew begins to pack it, `set_up_building` is refused and the move goes on. All of this can be done in any phase.
 - **Powder for guns** needs goods and belts to be on. As a wave sets off, each gun that is set up and works takes `goods_each` of `goods` from the pad. It then hits with `damage_percent` of its usual damage until that wave is over, also against nests. If there is not enough for all, the guns nearest to the wave's path come first, and the others shoot as usual. In the step in which they ask they come before every charge. Before that, crews that shelter leave it for them, but a crew that is sent for a charge may take it. A gun that is set up, repaired or told to load while the wave is on its way asks then. Each gun asks once in a wave, and one that got nothing asks again only after it was moved. A gun that is moved keeps its powder. `set_gun_powder` says whether a gun may take any, and all may at first. It does not take back what a gun has loaded.
 - **Fighters** are off for now, and need waves. Players know them as guard rigs. They are machines that fight for the player, so that crews can gather, build and repair. Some stand at the pad as a run starts. More are bought with metal, in any phase, up to a limit that counts those on order, and come `ready_seconds` later. An order sends one or several to a place, where they stand a tile apart. They go round cliffs as crews do with `walk_around`, and get nothing from roads. Once a second each shoots the nearest enemy in reach, also on its way. The pad is wider than that, so one that stands at the pad guards all of it: it can hit whatever is at the pad too. An enemy stops for the nearest fighter it can reach and hits it, before it thinks of the pad, a crew or a building. Only a wall comes first. Once the fighter is gone, the enemy walks on. As a warning begins, every fighter goes to the shelter by itself, and once the fall is over it goes back to where the player sent it last. An order in a warning or a fall keeps it out there, or brings it into the shelter if the place is at the pad. Slag hurts a fighter outside, and shields and walls cover it as they do a crew. Anywhere at the pad it mends by itself, for free. With less health than `goes_home_under` it goes home once by itself, and goes back when it has all its health. If the player sends it out again before that, it stays out. With no health left it is gone for good. Its wreck is a pile of metal, and so is that of every enemy. While fighters are on, crews hit enemies for `crew_hits_for_per_second` from `fighters.json` instead of the number in `waves.json`.
+- **Rams** are off for now, and need fighters. Players know them as ram rigs. A ram is a fighter with a plow instead of a gun: it has an id among them, takes the same orders, counts towards the same limit, and shelters, mends and leaves a wreck as they do, with a `health` of its own. Every `shove_every_seconds` it shoves the nearest enemy in reach by up to `shove`, which also hurts it a little. At the pad it reaches every enemy that is there. If the middle of a landing zone that the player can see is within `zone_within` of the enemy, that is where it shoves it, but never beyond the middle. It goes by what the player knows: in a gale by the middle of the strip, and by the middle of a rough area only if no exact zone is near enough. It leaves out a zone whose middle is under a working shield, because that holds the slag, and leaves an enemy alone that is there already. Otherwise it shoves the enemy back along its way. A shove stops before a cliff, molten slag or a wall, and the enemy can always walk straight back to where it left its way. It then goes on from there. No ram can shove the same enemy again for `again_after_seconds`. Rams never shove anything else.
 - **The run ends** when the pad has no health left, or after the salvage of the last fall, which is the proving fall if there are region stages. That salvage waits for a wave as calm does. Nothing changes after that, not even `step`.
 
 ## Commands in
@@ -104,6 +105,7 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 {"step":200,"type":"fetch_charge","crew":3,"building":2}
 {"step":250,"type":"buy_fighter"}
 {"step":150,"type":"send_fighters","fighters":[1],"x":12036,"y":4224}
+{"step":570,"type":"buy_ram"}
 ```
 
 - `step` is the step the simulation is on now, from the snapshot.
@@ -157,6 +159,7 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 | `repair_truck` | `crew`, `truck` | Sends a crew to repair a truck, at the same speed and price as other repairs. If somebody drives the truck, only the driver can. |
 | `fetch_charge` | `crew`, `building` | Sends a crew for a charge to a workshop, or to the pad for `null`. It waits there, not sheltered, until there is enough for one, and gets it before crews that only shelter. A workshop hands out none while it is broken, or out of use for an upgrade. While it waits it does not hit enemies. A belt takes goods away from a workshop as fast as they are made, so while one runs from there to the pad, the pad is the better place to send a crew. |
 | `buy_fighter` | none | Pays for a fighter. Allowed at any time. |
+| `buy_ram` | none | Pays for a ram. Allowed at any time. It comes after `ready_seconds` from `fighters.json`, and `send_fighters` sends it too. |
 | `send_fighters` | `fighters`, `x`, `y` | Sends all of these there, listed by id. The first stands right there, and each of the others a tile further on. One that cannot get to its own place goes to the first one's. During a warning or a fall, a place at the pad means the shelter. If one of them cannot go, the order is refused for all. |
 
 A new order to a crew replaces the old one.
@@ -321,6 +324,10 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 {"step":993,"type":"fighter_saved","fighter":3,"reason":"shield","shield":1,"zone":3,"x":11209,"y":3641,"size":3}
 {"step":1040,"type":"fighter_mended","fighter":3,"x":11136,"y":4224}
 {"step":626,"type":"fighter_lost","fighter":1,"x":12929,"y":4245}
+{"step":570,"type":"ram_bought","metal":30,"x":5504,"y":5504,"ready_at_step":590}
+{"step":590,"type":"ram_ready","fighter":2,"x":5760,"y":5504}
+{"step":600,"type":"enemy_shoved","fighter":2,"x":5760,"y":5504,"enemy":1,"from_x":5919,"from_y":5919,"to_x":6462,"to_y":6462,"zone":null}
+{"step":688,"type":"shoved_enemy_wrecked","fighter":2,"enemy":1,"zone":1,"x":6248,"y":6103}
 {"step":490,"type":"wreck_left","pile":13,"x":13999,"y":11305,"metal":5}
 ```
 
@@ -470,6 +477,9 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | `fighter_hurt`, `fighter_saved` | The same as `crew_hurt` and `crew_saved`, for a fighter. |
 | `fighter_mended` | It has all its health again. |
 | `fighter_lost` | It is gone for good, after the event that left it with no `health`. |
+| `ram_bought`, `ram_ready` | The same as `fighter_bought` and `fighter_ready`, for a ram. All else that happens to a ram is told as for any fighter. |
+| `enemy_shoved` | A ram, `fighter`, shoved `enemy`. `x` and `y` are the ram. The enemy is moved at once from `from_x` and `from_y` to `to_x` and `to_y`, so show it sliding there. `zone` is the landing zone it was shoved towards, or `null` if it was shoved back along its way. The `enemy_hurt` that follows says what it lost. |
+| `shoved_enemy_wrecked` | Slag of `zone` wrecked an enemy that this ram had shoved not long before. Comes after its `enemy_wrecked`, and `x` and `y` are the enemy. |
 | `wreck_left` | A fighter or an enemy left `pile`, with its `metal`. It also comes, without an `enemy_wrecked`, for an enemy that the player did not see, if they know the ground there. Not sent for ground that nobody has seen: then `pile_found` comes when somebody does. |
 | `enemy_hurt` | A crew, slag, a gun or a fighter hurt an enemy. One of `crew`, `zone` and `building` says which, and the others are `null`. For a fighter all three are `null`, and there is also `fighter`, which is left out otherwise. Nothing is said of an enemy that the player does not see. |
 | `enemy_wrecked` | Follows the `enemy_hurt` that left an enemy with no `health`. It is gone. If the player did not see it, neither event comes, and only `left` goes down. |
@@ -776,6 +786,20 @@ For a preview while the player drags, `road_plan(x, y, to_x, to_y, bend)` on `Sl
 - `sheltered` is true in the shelter, where nothing harms it and it shoots at nothing.
 - `enemy` is the enemy it shoots at now, or `null`.
 - `reach` is how far it shoots. At the pad it also shoots at every enemy that is there. The other numbers are those of `fighters.json`.
+
+### Rams
+
+`rams` is in the snapshot only while they are on. The numbers here are only for tests:
+
+```json
+{"metal_cost":30,"ready_at_steps":[],"max_health":90,"reach":700,"shove":768,"shove_every_seconds":1,"again_after_seconds":2,"damage":5,"zone_within":2000,"all":[{"fighter":2,"shoves_from_step":610}]}
+```
+
+- `all` says which of the `fighters` are rams, by their id. Where each is and its health stand there, and `enemy` is always `null` for them. `max_health` is the most health a ram has, instead of the one in `fighters`.
+- `shoves_from_step` is the first step on which it can shove again.
+- `ready_at_steps` says when each ram on order is there. These count towards `most` in `fighters` too, but are not in its `ready_at_steps`.
+- The other numbers are those of `rams.json`.
+- An enemy that was shoved off its way is not on the `route` of its wave until it has walked back.
 
 ## Kinds of fall
 

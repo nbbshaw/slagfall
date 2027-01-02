@@ -18,12 +18,13 @@ use slagfall_sim::{
     HiveOrder, HiveRules, HiveView, HomeReason, Land, LearningRules, LengthRules, LossEvent,
     LossOrder, LossRules, MAP_SIZE, MachineEvent, MachineOrder, MachineRules, MapRules, NestRules,
     Order, Outcome, PeopleRules, Phase, PowderRules, PowerEvent, PowerRules, Price, ProvingReason,
-    Question, QuestionEvent, QuestionOrder, QuestionRules, RefusedReason, RegionWeather, RoadEvent,
-    RoadOrder, RoadRules, RoughEvent, RoughRules, Rules, ScoutingEvent, ScoutingRules, ShapeEvent,
-    ShapeRules, Sim, SiteRules, SiteView, Snapshot, StageEvent, StageOrder, StageRules, TaskKind,
-    TruckEvent, TruckOrder, TruckRules, UpgradeEvent, UpgradeOrder, UpgradeRules, UpgradeTarget,
-    WallEvent, WallOrder, WallRules, WallView, WatcherRules, WaveEvent, WaveRules, WeatherEvent,
-    WeatherKind, WeatherRules, WorkView, ZoneView,
+    Question, QuestionEvent, QuestionOrder, QuestionRules, RamEvent, RamOrder, RamRules, RamView,
+    RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, RoughEvent, RoughRules, Rules,
+    ScoutingEvent, ScoutingRules, ShapeEvent, ShapeRules, Sim, SiteRules, SiteView, Snapshot,
+    StageEvent, StageOrder, StageRules, TaskKind, TruckEvent, TruckOrder, TruckRules, UpgradeEvent,
+    UpgradeOrder, UpgradeRules, UpgradeTarget, WallEvent, WallOrder, WallRules, WallView,
+    WatcherRules, WaveEvent, WaveRules, WeatherEvent, WeatherKind, WeatherRules, WorkView,
+    ZoneView,
 };
 
 const RUNS: u64 = 48;
@@ -271,6 +272,7 @@ impl Random {
                     GunOrder::SetUpBuilding { crew, building }
                 })
             }
+            _ if now.rams.is_some() && self.one_in(12) => Order::Rams(RamOrder::BuyRam),
             _ if now.fighters.is_some() && self.one_in(4) => {
                 let all = now.fighters.iter().flat_map(|all| &all.all);
                 let one = self.id(all.clone().map(|one| one.id));
@@ -404,7 +406,8 @@ fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32
                 | RoadEvent::RoadRepaired { metal: paid, .. },
             )
             | EventKind::Trucks(TruckEvent::TruckBuilt { metal: paid, .. })
-            | EventKind::Fighters(FighterEvent::FighterBought { metal: paid, .. }) => metal -= paid,
+            | EventKind::Fighters(FighterEvent::FighterBought { metal: paid, .. })
+            | EventKind::Rams(RamEvent::RamBought { metal: paid, .. }) => metal -= paid,
             EventKind::Trucks(TruckEvent::TruckRepaired { .. }) => {
                 metal -= rules.crews.repair_metal_per_second;
             }
@@ -598,6 +601,10 @@ struct Reached {
     fighters_saved: u32,
     fighters_mended: u32,
     fighters_sent_home: u32,
+    rams_bought: u32,
+    shoved_back: u32,
+    shoved_to_zones: u32,
+    shoved_into_slag: u32,
 }
 
 /// The shipped ones, switched on, with a stake that random orders can pay. They hardly ever
@@ -821,6 +828,12 @@ fn with_fighters(mut rules: Rules) -> Rules {
     fighters.reach = 1_500;
     fighters.goes_home_under = 40;
     rules.fighters = Some(fighters);
+    let text = content("rams").replacen("\"on\": false,", "", 1);
+    let mut rams: RamRules = serde_json::from_str(&text).unwrap();
+    (rams.metal_cost, rams.health, rams.reach) = (10, 80, 1_500);
+    (rams.shove_every_seconds, rams.again_after_seconds) = (1, 2);
+    rams.zone_within = 3_000;
+    rules.rams = Some(rams);
     rules
 }
 
@@ -998,6 +1011,7 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
     check_charges(before, after, events, seed);
     check_loads(before, after, events, seed);
     check_fighters(before, after, events, seed);
+    check_shoves(before, after, events, seed);
     let all_down = after.crews.iter().all(|crew| crew.health == 0);
     assert!(
         after.phase != Phase::Calm || !all_down || after.rare_metal >= cheapest,
@@ -1128,9 +1142,21 @@ fn check_fighters(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u
     let sheltered = was.all.iter().filter(|one| one.sheltered);
     let mut hidden: BTreeSet<u32> = sheltered.map(|one| one.id).collect();
     let mut on_order = was.ready_at_steps.clone();
+    let rams = after.rams.as_ref().unwrap();
+    let mut rams_on_order = before.rams.as_ref().unwrap().ready_at_steps.clone();
     for event in events {
-        let EventKind::Fighters(said) = &event.kind else {
-            continue;
+        let said = match &event.kind {
+            EventKind::Fighters(said) => said,
+            EventKind::Rams(RamEvent::RamBought { ready_at_step, .. }) => {
+                rams_on_order.push(*ready_at_step);
+                continue;
+            }
+            EventKind::Rams(RamEvent::RamReady { fighter, .. }) => {
+                assert_eq!(rams_on_order.remove(0), event.step, "seed {seed}");
+                assert_eq!(all.insert(*fighter, rams.max_health), None, "seed {seed}");
+                continue;
+            }
+            _ => continue,
         };
         match *said {
             FighterEvent::FighterBought { ready_at_step, .. } => on_order.push(ready_at_step),
@@ -1168,7 +1194,10 @@ fn check_fighters(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u
         }
     }
     assert_eq!(on_order, is.ready_at_steps, "seed {seed}");
-    assert!(is.all.len() + on_order.len() <= is.most as usize);
+    assert_eq!(rams_on_order, rams.ready_at_steps, "seed {seed}");
+    assert!(is.all.len() + on_order.len() + rams_on_order.len() <= is.most as usize);
+    let is_there = |ram: &RamView| is.all.iter().any(|one| one.id == ram.fighter);
+    assert!(rams.all.iter().all(is_there), "seed {seed}");
     assert!(
         is.all.iter().map(|one| &one.id).eq(all.keys()),
         "seed {seed}"
@@ -1181,6 +1210,34 @@ fn check_fighters(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u
         );
         let at_home = |one: &FighterView| (one.x, one.y) == (after.pad.x, after.pad.y);
         assert!(!one.sheltered || at_home(one), "seed {seed}: {one:?}");
+    }
+}
+
+/// An enemy moves further in a step than it can walk only if a ram shoved it, and then it is where
+/// the event says.
+fn check_shoves(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64) {
+    let (Some(was), Some(is)) = (&before.waves, &after.waves) else {
+        return;
+    };
+    for enemy in &is.enemies {
+        let shoved = events.iter().find_map(|event| match event.kind {
+            EventKind::Rams(RamEvent::EnemyShoved {
+                enemy: id,
+                to_x,
+                to_y,
+                ..
+            }) if id == enemy.id => Some((to_x, to_y)),
+            _ => None,
+        });
+        if let Some(to) = shoved {
+            assert_eq!((enemy.x, enemy.y), to, "seed {seed}");
+        } else if let Some(from) = was.enemies.iter().find(|one| one.id == enemy.id) {
+            let (dx, dy) = (enemy.x - from.x, enemy.y - from.y);
+            assert!(
+                dx.abs().max(dy.abs()) < 200,
+                "seed {seed}: {from:?} {enemy:?}"
+            );
+        }
     }
 }
 
@@ -1861,6 +1918,13 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 } => reached.fighters_sent_home += 1,
                 _ => {}
             },
+            EventKind::Rams(ref event) => match event {
+                RamEvent::RamBought { .. } => reached.rams_bought += 1,
+                RamEvent::EnemyShoved { zone: None, .. } => reached.shoved_back += 1,
+                RamEvent::EnemyShoved { .. } => reached.shoved_to_zones += 1,
+                RamEvent::ShovedEnemyWrecked { .. } => reached.shoved_into_slag += 1,
+                RamEvent::RamReady { .. } => {}
+            },
             EventKind::SlagLanded { size: 4, .. } => reached.huge_pieces += 1,
             EventKind::RunEnded { outcome, .. } => match outcome {
                 Outcome::Survived => reached.survived += 1,
@@ -2190,7 +2254,11 @@ fn random_orders_never_break_a_run() {
             && reached.fighters_lost_to_slag > 0
             && reached.fighters_saved > 0
             && reached.fighters_mended > 0
-            && reached.fighters_sent_home > 0,
+            && reached.fighters_sent_home > 0
+            && reached.rams_bought > 0
+            && reached.shoved_back > 0
+            && reached.shoved_to_zones > 0
+            && reached.shoved_into_slag > 0,
         "the runs no longer reach everything: {reached:?}"
     );
 }

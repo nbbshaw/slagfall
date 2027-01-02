@@ -48,6 +48,8 @@ pub struct Guide {
     pub hiring: String,
     /// The same for fighters, once one shoots.
     pub fighters: String,
+    /// The same for rams, once one has shoved.
+    pub rams: String,
 }
 
 pub fn to_text(message: &impl Serialize) -> String {
@@ -125,6 +127,12 @@ pub fn guide() -> Guide {
                     && guide.fighters.is_empty()
                 {
                     guide.fighters = to_text(&fighters);
+                }
+                if let Some(rams) = sim.snapshot().rams
+                    && rams.all.iter().any(|one| one.shoves_from_step > sim.step())
+                    && guide.rams.is_empty()
+                {
+                    guide.rams = to_text(&rams);
                 }
                 if let Some(hiring) = sim.snapshot().hiring
                     && hiring.eaten_each_calm > 0

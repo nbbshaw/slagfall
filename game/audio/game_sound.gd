@@ -38,6 +38,7 @@ const SILENT: Array[String] = [
 	"rations_eaten", "crew_food_changed",  # "food_runs_out" warned of hunger a calm before.
 	"road_cut",  # The slag that made the cut is heard landing.
 	"wreck_left",  # Comes with "enemy_wrecked" or "fighter_lost", which are heard.
+	"shoved_enemy_wrecked",  # Comes with "enemy_wrecked", which is heard.
 	"zone_exact",  # Up to fifteen in a fall. "crew_in_zone" is heard when one matters to a crew.
 	"fall_announced",  # Comes with the start of calm, which has its own sound.
 ]
@@ -206,14 +207,16 @@ static func sound_for(event: Dictionary) -> String:
 		"site_damaged":
 			# `site_broken` comes with it when the site is gone, and has the sound.
 			return "building_damaged" if event.health > 0 else ""
-		"fighter_bought":
+		"fighter_bought", "ram_bought":
 			return "building_placed"
-		"fighter_ready":
+		"fighter_ready", "ram_ready":
 			return "truck_built"
 		"fighter_ordered", "fighter_goes_home", "fighter_returns":
 			return "truck_taken"
 		"fighter_arrived":
 			return "truck_left"
+		"enemy_shoved":
+			return "wall_struck"
 		"fighter_fired":
 			return "gun_fired"
 		"enemy_hit_fighter":

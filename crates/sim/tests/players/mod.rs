@@ -5,13 +5,15 @@ pub mod defend;
 pub mod fighters;
 pub mod report;
 
+use std::collections::BTreeMap;
+
 use defend::Defend;
 use slagfall_planet::Region;
 use slagfall_sim::{
     BuildingOrder, Command, Cover, CrewView, Event, EventKind, FallKind, FetchingOrder,
-    FighterEvent, FighterOrder, HiringOrder, LossEvent, Order, Outcome, Phase, PileView, Rules,
-    ShieldView, Sim, Snapshot, TaskKind, UpgradeOrder, UpgradeTarget, WaveEvent, WeatherEffect,
-    ZoneView,
+    FighterEvent, FighterOrder, HiringOrder, LossEvent, Order, Outcome, Phase, PileView, RamEvent,
+    RamOrder, Rules, ShieldView, Sim, Snapshot, TaskKind, UpgradeOrder, UpgradeTarget, WaveEvent,
+    WeatherEffect, ZoneView,
 };
 
 /// When a player sends crews to the shelter. Sizes are the smallest forecast size that counts.
@@ -77,6 +79,8 @@ pub struct Plan {
     pub defends: Defend,
     /// The most fighters it has, the free one included. With 0 it never gives one an order.
     pub fighters: usize,
+    /// How many of those it buys are rams, before any other.
+    pub rams: usize,
 }
 
 impl Plan {
@@ -97,6 +101,7 @@ impl Plan {
         fights: Fight::Never,
         defends: Defend::NOTHING,
         fighters: 0,
+        rams: 0,
     };
     /// Shelters for every fall, then repairs and gathers.
     pub const CAREFUL: Self = Self {
@@ -115,6 +120,7 @@ impl Plan {
         fights: Fight::All,
         defends: Defend::BOTH,
         fighters: 2,
+        rams: 1,
     };
     /// The same as careful, but shelters only a crew that a forecast piece could hurt.
     pub const WATCHFUL: Self = Self {
@@ -261,6 +267,11 @@ pub struct Run {
     /// How many it bought, how many it lost, and how often it sent some of them somewhere.
     pub fighters: u32,
     pub fighters_lost: u32,
+    pub rams: u32,
+    /// How many enemies slag wrecked after a ram had shoved them.
+    pub shoved_into_slag: u32,
+    /// How often rams shoved each enemy.
+    pub shoves: BTreeMap<u32, u32>,
     pub fighter_orders: u32,
     pub waves: u32,
     /// Metal gathered, spent or not.
@@ -327,6 +338,9 @@ pub fn play(plan: Plan, seed: u64, rules: &Rules, region: Region) -> Run {
         wrecked_by_fighters: 0,
         fighters: 0,
         fighters_lost: 0,
+        rams: 0,
+        shoved_into_slag: 0,
+        shoves: BTreeMap::new(),
         fighter_orders: 0,
         waves: 0,
         metal: 0,
@@ -372,6 +386,7 @@ pub fn play(plan: Plan, seed: u64, rules: &Rules, region: Region) -> Run {
                 Order::Walls(_) => Some(&mut run.walls),
                 Order::Hiring(HiringOrder::HireCrew) => Some(&mut run.hired),
                 Order::Fighters(FighterOrder::BuyFighter) => Some(&mut run.fighters),
+                Order::Rams(RamOrder::BuyRam) => Some(&mut run.rams),
                 Order::Fighters(_) => Some(&mut run.fighter_orders),
                 _ => None,
             };
@@ -479,6 +494,10 @@ fn count(event: &Event, run: &mut Run) {
         EventKind::Loss(LossEvent::PersonDied { .. }) => run.deaths += 1,
         EventKind::MetalGathered { metal, .. } => run.metal += metal,
         EventKind::Fighters(FighterEvent::FighterLost { .. }) => run.fighters_lost += 1,
+        EventKind::Rams(RamEvent::EnemyShoved { enemy, .. }) => {
+            *run.shoves.entry(enemy).or_default() += 1;
+        }
+        EventKind::Rams(RamEvent::ShovedEnemyWrecked { .. }) => run.shoved_into_slag += 1,
         EventKind::Waves(WaveEvent::WaveStarted { .. }) => run.waves += 1,
         EventKind::Waves(WaveEvent::EnemyHitPad { damage, .. }) => {
             harm.pad_damage += damage;
@@ -870,7 +889,7 @@ fn orders(plan: Plan, sim: &Sim, now: &Snapshot, rules: &Rules) -> Vec<Order> {
     // The gun comes first, because fighters alone are weaker. One purchase each second, because it
     // changes what is left for the next.
     let defence = match gun {
-        Ok(None) => fighters::buy(plan.fighters, now),
+        Ok(None) => fighters::buy(plan.fighters, plan.rams, now),
         gun => gun,
     };
     let guns_first = !matches!(defence, Ok(None));

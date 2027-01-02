@@ -65,7 +65,7 @@ const HIRING: &str = "Hiring a crew";
 /// Each choice, how often a run made it if that is counted, and how to give it up.
 type Choice = (&'static str, Option<fn(&Run) -> u32>, fn(&mut Plan));
 const UPGRADING: &str = "Upgrading crews and shields";
-const CHOICES: [Choice; 15] = [
+const CHOICES: [Choice; 16] = [
     ("Paying to treat a crew", Some(|run| run.treated), |plan| {
         plan.treats = false
     }),
@@ -94,7 +94,10 @@ const CHOICES: [Choice; 15] = [
     (WALLS, Some(|run| run.walls), |plan| {
         plan.defends.walls = false
     }),
-    (FIGHTERS, Some(|run| run.fighters), |plan| plan.fighters = 0),
+    (FIGHTERS, Some(|run| run.fighters + run.rams), |plan| {
+        plan.fighters = 0
+    }),
+    (RAMS, Some(|run| run.rams), |plan| plan.rams = 0),
 ];
 
 const POWERING: &str = "Building generators";
@@ -112,6 +115,9 @@ const WALLS: &str = "Raising walls against enemies";
 /// Also using the free one. Without it, that one stands at the pad.
 const FIGHTERS: &str = "Buying and sending fighters";
 
+/// Without it, the player buys a fighter with a gun for the same place.
+const RAMS: &str = "Buying a ram instead of a gun";
+
 /// A choice that the rules switch off says nothing about the players.
 fn offers(rules: &Rules, choice: &str) -> bool {
     match choice {
@@ -124,6 +130,7 @@ fn offers(rules: &Rules, choice: &str) -> bool {
         GUNS => rules.guns.is_some(),
         WALLS => rules.waves.is_some() && rules.walls.is_some(),
         FIGHTERS => rules.fighters.is_some(),
+        RAMS => rules.rams.is_some(),
         _ => true,
     }
 }

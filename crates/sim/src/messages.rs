@@ -21,6 +21,7 @@ use crate::opponents::{HiveEvent, HiveOrder, HiveView};
 use crate::people::{PeopleEvent, PersonView};
 use crate::power::{PowerEvent, PowerView};
 use crate::questions::{QuestionEvent, QuestionOrder, QuestionsView};
+use crate::rams::{RamEvent, RamOrder, RamsView};
 use crate::roads::{RoadEvent, RoadOrder, RoadsView};
 use crate::scouting::{ScoutingEvent, ScoutingView};
 use crate::stages::{StageEvent, StageOrder, StagesView};
@@ -113,6 +114,8 @@ pub enum Order {
     Hiring(HiringOrder),
     #[serde(untagged)]
     Fighters(FighterOrder),
+    #[serde(untagged)]
+    Rams(RamOrder),
 }
 
 /// One thing that happened, for the game to show or play a sound for.
@@ -343,6 +346,8 @@ pub enum EventKind {
     Hiring(HiringEvent),
     #[serde(untagged)]
     Fighters(FighterEvent),
+    #[serde(untagged)]
+    Rams(RamEvent),
     #[serde(untagged)]
     Rough(RoughEvent),
 }
@@ -650,6 +655,9 @@ pub struct Snapshot {
     /// `None` while fighters are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fighters: Option<FightersView>,
+    /// `None` while rams are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rams: Option<RamsView>,
 }
 
 /// Harm done by slag of size 1. Size 2 does twice as much, and so on.
