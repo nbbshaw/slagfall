@@ -165,7 +165,7 @@ type Edit = fn(&mut Value);
 #[test]
 fn chains_that_make_no_sense_are_refused() {
     let good = body(&settled());
-    let edits: [(&str, Edit); 11] = [
+    let edits: [(&str, Edit); 12] = [
         ("what is left in the ground", |chains| {
             chains["left"].as_array_mut().unwrap().clear();
         }),
