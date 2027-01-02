@@ -25,7 +25,7 @@ use crate::{
 };
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
-pub(crate) const VERSION: u32 = 1;
+pub(crate) const VERSION: u32 = 2;
 
 /// Where the members of a group stand, from the place they were sent to. Later ones share
 /// the places again.
@@ -72,6 +72,13 @@ struct Fighter {
     /// from the land, so it is not part of the state.
     #[serde(skip)]
     route: Vec<Point>,
+}
+
+impl Fighters {
+    /// Those on order count too.
+    fn count(&self) -> usize {
+        self.all.len() + self.on_order.len()
+    }
 }
 
 impl Fighter {
@@ -231,10 +238,10 @@ impl Sim {
         let (Some(rules), Some(all)) = (&self.rules.fighters, &mut self.fighters) else {
             return Err(RefusedReason::SwitchedOff);
         };
-        if all.all.len() + all.on_order.len() >= rules.most(level) as usize {
+        if all.count() >= rules.most(level) as usize {
             return Err(RefusedReason::TooManyFighters);
         }
-        let metal = rules.metal_cost;
+        let metal = rules.price_with(all.count());
         if self.salvage.metal < metal {
             return Err(RefusedReason::NotEnoughMetal);
         }
@@ -678,7 +685,7 @@ impl Sim {
             enemy: self.target_of_fighter(fighter),
         };
         Some(FightersView {
-            metal_cost: rules.metal_cost,
+            metal_cost: rules.price_with(fighters.count()),
             ready_seconds: rules.ready_seconds,
             most: rules.most(self.command_level()),
             ready_at_steps: fighters.on_order.clone(),
@@ -732,7 +739,7 @@ impl Sim {
         let soonest = rules.ready_seconds * STEPS_PER_SECOND;
         let most = rules.most(self.command_level());
         ensure(
-            all.all.len() + all.on_order.len() <= most as usize
+            all.count() <= most as usize
                 // Each one took at least that long to come.
                 && all.last_id <= rules.at_start + most * (step / soonest + 1)
                 && all.on_order.is_sorted()
