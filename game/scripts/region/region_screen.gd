@@ -40,6 +40,8 @@ var _slowed_for: Dictionary[int, bool] = {}
 var _slowed_at := -1
 ## The names of those that have to leave, until the message about them shows.
 var _leaving: Array[String] = []
+## How many piles of metal slag has uncovered in this moment.
+var _uncovered := 0
 
 
 ## Whether crews take shelter by themselves in this run. Null while that is not known.
@@ -74,6 +76,7 @@ func _ready() -> void:
 	_hud.orders.add_crews_toggled.connect(func(on: bool) -> void: _orders.adding = on)
 	_hud.orders.all_crews_pressed.connect(_orders.choose_all_crews)
 	_hud.orders.shelter_pressed.connect(_orders.shelter)
+	_hud.orders.gather_pressed.connect(_orders.gather)
 	_hud.orders.treat_pressed.connect(_orders.treat)
 	_hud.orders.repair_pad_pressed.connect(_orders.repair_pad)
 	_hud.orders.repair_shield_pressed.connect(_orders.repair_shield)
@@ -409,6 +412,11 @@ func _on_event(event: Dictionary) -> void:
 				_slow_down()
 				if AccessOptions.pause_at_warning:
 					_sim.set_paused(true)
+		"metal_uncovered":
+			# Others come in the same moment, and one message counts them all.
+			if _uncovered == 0:
+				_say_what_is_new.call_deferred()
+			_uncovered += 1
 		"crew_in_zone":
 			_on_crew_in_zone(event)
 		"phase_started":
@@ -459,6 +467,11 @@ func _say_who_leaves() -> void:
 	_hud.notice.show_notice(tr_n("accessibility.paused.leave", "accessibility.paused.leave.many", _leaving.size()).format(
 			{"crews": Orders.names_of(_leaving)}))
 	_leaving.clear()
+
+
+func _say_what_is_new() -> void:
+	_hud.notice.show_notice(tr_n("screen.pile.uncovered", "screen.pile.uncovered.many", _uncovered).format({"count": _uncovered}))
+	_uncovered = 0
 
 
 func _on_phase_started(event: Dictionary) -> void:
