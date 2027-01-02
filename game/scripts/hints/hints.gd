@@ -115,16 +115,21 @@ func _process(delta: float) -> void:
 
 
 ## Works out what to point out from what has changed. While the player chooses a place, a panel
-## says how, so words about something else would only be in the way.
+## says how, so words about something else would only be in the way. Guard rigs have no panel.
 func _look() -> void:
 	_snapshot = _sim.snapshot() if wanted() else {}
 	var hint := {}
-	if _orders.choice != Orders.Choice.PLACE:
+	var leads_rigs := _orders.placing is RigsFeature
+	if _orders.choice != Orders.Choice.PLACE or leads_rigs:
 		hint = HintRules.lesson(_snapshot, _orders.chosen_crew(), _is_in_sight, _sim.steps_per_second())
+	if leads_rigs and hint.get("lesson") != Lessons.SEND_RIGS:
+		hint = {}
 	if hint.get("lesson") != _hint.get("lesson"):
 		_waited = 0.0
 	if hint.get("words") == HintRules.CHARGE_WORDS and not _get_charge().is_visible_in_tree():
 		hint.words += ".open"
+	if hint.get("lesson") == Lessons.SEND_RIGS and (leads_rigs or _hud.orders.rigs.is_open):
+		hint.words += ".tap" if leads_rigs else ".choose"
 	_hint = hint
 	_mark.point_at(hint.get("mark", {}))
 	_light_buttons()
@@ -210,6 +215,7 @@ func _light_buttons() -> void:
 	_light(Lessons.DRILL, _offer("Kind_" + HintRules.drill_kind(_snapshot)) if _hint.get("lesson") == Lessons.DRILL else null)
 	_light(Lessons.BELTS, _offer("Belt") if _hint.get("lesson") == Lessons.BELTS else null)
 	_light(Lessons.CHARGE, _way_to_charge() if _hint.get("lesson") == Lessons.CHARGE else null)
+	_light(Lessons.SEND_RIGS, _way_to_rigs() if _hint.get("lesson") == Lessons.SEND_RIGS else null)
 	var let_go: bool = _hint.get("words", "") == HintRules.LET_GO_WORDS
 	_light(Lessons.MOVE_SHIELD, _hud.orders.crews.get_node("Crew%d" % _orders.chosen_crew()) if let_go else null)
 	_light(Lessons.SPEED, _hud.pace.get_node("%Speed4") if _speed_would_help() else null)
@@ -231,6 +237,13 @@ func _way_to_charge() -> Button:
 	if not _hint.words.begins_with(HintRules.CHARGE_WORDS) or _hint.words.ends_with(".choose"):
 		return null
 	return _get_charge() if _get_charge().is_visible_in_tree() else _hud.orders.unfold
+
+
+## None once a rig is chosen, because then only a place is missing.
+func _way_to_rigs() -> Button:
+	if _orders.placing is RigsFeature:
+		return null
+	return _hud.orders.rigs.all if _hud.orders.rigs.is_open else _hud.orders.rigs.opener
 
 
 ## Glows once, in a calm with nothing left to do. An open hint, or something to pay for,
@@ -300,6 +313,8 @@ func _on_event(event: Dictionary) -> void:
 			# Someone who fetches charges at the workshop needs no belt from there.
 			if event.building != null:
 				Lessons.learn(Lessons.BELTS)
+		"fighter_ordered":
+			Lessons.learn(Lessons.SEND_RIGS)
 		"enemy_hurt":
 			if event.crew != null:
 				Lessons.learn(Lessons.MEET_MACHINES)
