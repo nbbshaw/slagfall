@@ -24,6 +24,7 @@ const FEATURES: Dictionary[StringName, String] = {
 	&"walls": "walls",
 	&"upgrade": "upgrades",
 	&"fit_upgrade": "upgrades",
+	&"level_up": "levels",
 	&"truck": "trucks",
 	&"ride": "trucks",
 	&"repair_truck": "trucks",

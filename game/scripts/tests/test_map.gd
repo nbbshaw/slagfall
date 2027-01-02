@@ -352,9 +352,11 @@ func test_metal_that_slag_uncovered() -> void:
 	_check("uncovered 2 piles of metal" in _text("Notice"), "one message counts them: " + _text("Notice"))
 	var label := func(id: int) -> MapLabel: return view._piles[id].get_child(0)
 	_check(label.call(8).text == "New: 40 metal" and label.call(8).visible and not label.call(10).visible, "they are marked with no crew chosen")
+	var ringed := func() -> Array: return view._piles.keys().filter(func(id: int) -> bool: return view._piles[id].has_node(^"NewRing"))
+	_check(ringed.call() == [8, 9], "with a ring, which needs no room: %s" % [ringed.call()])
 	sim.state.crews[0].merge({"task": "gather", "x": 11000, "y": 9000}, true)
 	_sim.advanced.emit(sim.steps)
-	_check(not label.call(8).visible and label.call(9).visible, "until a crew is there")
+	_check(not label.call(8).visible and label.call(9).visible and ringed.call() == [9], "until a crew is there")
 	sim.state.phase = "warning"
 	_sim.advanced.emit(sim.steps)
 	_check(not label.call(9).visible, "or the calm is over")
