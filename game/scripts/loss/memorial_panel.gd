@@ -13,6 +13,6 @@ func _ready() -> void:
 
 
 func show_place(words: String, allowed: bool) -> void:
-	_say(words)
 	_place.disabled = not allowed
+	_say_place(words)
 	_appear()

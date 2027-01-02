@@ -30,7 +30,7 @@ const BUTTONS: Dictionary[StringName, StringName] = {
 func _ready() -> void:
 	_cross.covered = hud.covered_parts
 	for action in BUTTONS:
-		KeyBindings.add_hint(hud.find_child(BUTTONS[action]), action)
+		KeyBindings.add_hint(hud.find_child(BUTTONS[action], true, false), action)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:

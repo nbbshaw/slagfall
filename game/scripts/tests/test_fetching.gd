@@ -38,7 +38,7 @@ func test_fetch_by_tap_and_button() -> void:
 	for crew: int in [1, 2]:
 		sim.state.crews[crew].home = true
 	_show(sim)
-	_check(not _control("FetchCrew").visible, "nobody is fetched from the outpost")
+	_check((_control("FetchCrew") as Button).disabled, "nobody is fetched from the outpost")
 	orders.pick({"kind": "crew", "id": 3, "x": 10000, "y": 9500})
 	_check(orders.chosen_crew() == 3, "there a tap chooses it, to treat it")
 

@@ -7,6 +7,7 @@ loss.report.died,,{name} of {crew} died.,In the fall report. NOT A JOKE.
 loss.report.run,,In memory of {names}.,In the report at the end of a run. {names} is a list from screen.list.names. NOT A JOKE.
 loss.memorial,,Memorial\n{metal} metal,Button to choose where a memorial goes. {metal} is its price.
 loss.build,,Build\nmemorial,Button in two lines. Sends the chosen crew to build a memorial.
+loss.nothing_to_build,,No memorial waits for this crew.,Why a button is greyed out.
 loss.place_here,,Place it here,Button.
 loss.choose_place,,"A memorial for {names}. Choose its place. It stays there for good, and a crew must build it.",{names} is a list from screen.list.names.
 loss.fits,,The memorial fits here. It stays for good.,

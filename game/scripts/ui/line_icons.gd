@@ -2,8 +2,8 @@ class_name LineIcons
 ## The small white pictures beside the words of the order buttons. A button's name decides which
 ## one it gets, so that a feature need not know of them.
 
-## In larger text or on a narrower screen the words need the room. Another row of buttons would
-## cover more of the map.
+## In larger text the words need the room, and beside the words also on a narrower screen. Another
+## row of buttons would cover more of the map.
 const LARGE_TEXT := 1.2
 const NARROW := 960.0
 
@@ -39,7 +39,18 @@ const ICONS := {
 }
 
 
-## Gives a button its icon, or takes it away where there is no room.
-static func fit(button: Button) -> void:
-	var has_room := TextSize.factor < LARGE_TEXT and SafeArea.room(button).x >= NARROW
+## Gives a button its icon, or takes it away where there is no room. `above` puts it over the word
+## instead of beside it.
+static func fit(button: Button, above := false) -> void:
+	var has_room := TextSize.factor < LARGE_TEXT and (above or SafeArea.room(button).x >= NARROW)
+	# Above two lines there is no room, even where there is room beside them.
+	if above and "\n" in button.tr(button.text):
+		has_room = false
 	button.icon = ICONS.get(button.name) if has_room else null
+	# For an icon above the words, Godot keeps room for the words twice and adds the icon to that.
+	# An icon that expands into the free room is not added, so the button is no higher than one
+	# with two lines of words.
+	button.expand_icon = above
+	if above:
+		# A button keeps room above its words for an icon even when it has none.
+		button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP if button.icon != null else VERTICAL_ALIGNMENT_CENTER

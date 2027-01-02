@@ -100,7 +100,7 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	_snapshot = snapshot
 	_steps_per_second = steps_per_second
 	_button.visible = snapshot.outcome == null
-	_button.disabled = not _may_lay() or snapshot.metal == 0
+	grey_out(_button, why_not_paid(snapshot, 1) if _may_lay() else tr("screen.refused.not_now"))
 	_show_belts()
 	_show_deposits()
 	_show_troubles()

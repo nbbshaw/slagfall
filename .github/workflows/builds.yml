@@ -106,7 +106,7 @@ jobs:
           - { name: linux-arm64, os: ubuntu-22.04-arm, expected: linux aarch64, start: Slagfall }
           - { name: android-x86_64, os: ubuntu-24.04 }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 40 # Windows x86-64 has taken 15, mostly for the simulation tests.
     defaults:
       run:
         shell: bash
@@ -155,10 +155,10 @@ jobs:
             emulator.log
           retention-days: 7
 
-  # Offered only after the game has started on every platform.
+  # Offered while `smoke` still runs, so that test builds do not wait for it. "CI passed" does.
   downloads:
     name: Offer the downloads
-    needs: smoke
+    needs: package
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     # Only main may read the lasting Android test key. An empty name means no environment.

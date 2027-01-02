@@ -17,7 +17,7 @@ func _ready() -> void:
 
 ## The button is greyed out where the beacon cannot go. `moves` is for one that stands already.
 func show_place(words: String, allowed: bool, moves: bool) -> void:
-	_say(words, NARROW)
 	_place.text = tr("beacon.move_here" if moves else "beacon.place_here")
 	_place.disabled = not allowed
+	_say_place(words, NARROW)
 	_appear()

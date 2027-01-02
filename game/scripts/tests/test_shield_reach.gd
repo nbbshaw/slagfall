@@ -28,7 +28,7 @@ func test_ring_while_placing() -> void:
 	_check(view._reach == null, "no ring before a shield is chosen")
 	await tree.process_frame
 	await tree.process_frame
-	await _tap(_centre("BuildShield"))
+	await _tap_in_build("BuildShield")
 	_check(view._reach != null and view._reach.position.distance_to(Ground.to_world(8192, 8192)) < 0.1, "a new shield shows it, around the outpost")
 	orders.clear()
 	_check(view._reach == null, "it goes when nothing is placed")
@@ -44,6 +44,9 @@ func test_a_place_is_looked_at_before_it_is_paid_for() -> void:
 	sim.state["buildings"] = {"kinds": [], "placed": [{"id": 1, "kind": "shed", "x": 12000, "y": 12000, "width": 2, "depth": 2,
 			"tile_x": 46, "tile_y": 46, "health": 60, "max_health": 60, "ready_at_step": 0, "refund": 20}]}
 	_sim.advanced.emit(sim.steps)
+	# So that no panel lies over the places.
+	_camera.look_at_ground(Ground.to_world(10000, 11000))
+	await tree.process_frame
 	var placer: NewShieldFeature = orders.shield_placer
 	orders.toggle_new_shield()
 	_check(_text("BuildShieldHere") == "Build here\n%d + ◆%d" % [sim.state.shield_metal_cost, sim.state.shield_rare_metal_cost], "the button has the price: " + _text("BuildShieldHere"))
@@ -131,15 +134,15 @@ func test_the_place_for_a_shield_fits_every_phone() -> void:
 			for frame in 14:
 				await tree.process_frame
 			var scroll := _control("OrderScroll") as ScrollContainer
-			var needed := _control("OrderBar").get_combined_minimum_size().y
+			var needed := _control("OrderPanels").get_combined_minimum_size().y
 			_check(factor > 1.0 or scroll.size.y >= needed, "nothing scrolls at %s: %d of %d" % [case + [size], scroll.size.y, needed])
 			var words := _control("NewShieldPanel").find_child("WordsPanel", true, false) as Control
 			_check(size.x < size.y and factor > 1.0 or is_equal_approx(words.global_position.y, _control("BuildShieldHere").global_position.y),
 					"the button is beside the words at %s, %s" % [size, case])
 			for part: String in ["BuildShieldHere", "Cancel"]:
-				scroll.ensure_control_visible(_control(part))
+				_scroll_to(_control(part))
 				await tree.process_frame
-				_check(scroll.get_global_rect().grow(1).encloses(_control(part).get_global_rect()), "%s can be reached at %s, %s" % [part, size, case])
+				_check(_row_of(_control(part)).get_global_rect().grow(1).encloses(_control(part).get_global_rect()), "%s can be reached at %s, %s" % [part, size, case])
 	TextSize.apply(tree, 1.0)
 	area.on_phone = false
 	area.clear_part = was_clear

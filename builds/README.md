@@ -26,7 +26,7 @@ The download appears in `dist/downloads/`. Both scripts list the other platforms
 1. Build the Rust library for each system.
 2. Export the game for Windows and Linux on ARM and x86, and for Android.
 3. Start each exported game on its own system. Check that the Rust library runs and the simulation gives the checksum in `crates/sim/tests/platform_check.json`. Android uses an emulator, which also runs the planet tests.
-4. Offer one download for each system at the bottom of the run's page. Phones need `Slagfall-android-arm64.apk`.
+4. At the same time as step 3, offer one download for each system at the bottom of the run's page. Phones need `Slagfall-android-arm64.apk`. Unless you test for the project, take one from a run with a green check mark, because in other runs a check has failed or is still going.
 
 [apple.yml](../.github/workflows/apple.yml) does the same for Mac, and compiles the iPhone code. Hosted Macs are often busy, so merges and test builds do not run it. The playtest release below runs it on its commit and stops if it fails. To run it at any other time, open "Apple builds" under Actions and choose "Run workflow", for example after a change that could behave differently on a Mac.
 

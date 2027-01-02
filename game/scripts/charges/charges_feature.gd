@@ -3,20 +3,15 @@ extends RegionFeature
 ## Charges: what a crew takes along to blow open a hot pile. Sends the chosen crew for one, and
 ## says who has one and what it does. A crew uses it by itself.
 
-## How far a finger may slide in a tap, in layout units.
-const TAP := 16.0
-
 var _get := new_button("GetCharge", "")
 var _snapshot := {}
 var _crew := 0
 ## Why the chosen crew cannot go for one now, in a whole sentence, or nothing.
 var _why_not := ""
-var _tapped_at := Vector2.INF
 
 
 func _ready() -> void:
 	_get.pressed.connect(_press_get)
-	_get.gui_input.connect(_on_button_input)
 	KeyBindings.add_hint(_get, &"charge")
 
 
@@ -41,10 +36,9 @@ func show_snapshot(snapshot: Dictionary, _steps_per_second: int) -> void:
 func show_choice(crew: int, _thing: int, _placing: bool) -> void:
 	_crew = crew
 	var one := _find(crew)
-	# One that is on its way for a charge needs no button, and a phone has no room for it.
-	_get.visible = (_snapshot.outcome == null and not one.is_empty() and one.health > 0
-			and one.task != "fetch_charge")
-	if not _get.visible:
+	if one.is_empty() or _snapshot.outcome != null:
+		# Nobody to ask about, and the bar does not show it then.
+		allow(_get, tr("screen.refused.run_over"))
 		return
 	_why_not = ""
 	var goods := ChainWords.goods(_snapshot.charges.goods)
@@ -61,8 +55,12 @@ func show_choice(crew: int, _thing: int, _placing: bool) -> void:
 		if not place.found:
 			_why_not = tr("charges.nothing_makes_it").format(words)
 	_get.text = tr("charges.get").format({"price": line.format(words)})
+	if one.health == 0:
+		_why_not = tr("screen.refused.crew_down")
+	elif one.task == "fetch_charge":
+		_why_not = tr("charges.on_its_way").format(words)
 	# Others that are chosen may still go.
-	_get.disabled = not _why_not.is_empty() and orders.chosen_crews().size() == 1
+	allow(_get, _why_not if orders.chosen_crews().size() == 1 else "")
 
 
 func words_for_crew(crew: int) -> String:
@@ -83,20 +81,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_press_get()
 
 
-## A grey button takes no presses, but a tap on it should still say why. The tap ends where it began,
-## or it was meant to scroll.
-func _on_button_input(event: InputEvent) -> void:
-	if event is not InputEventMouseButton or event.button_index != MOUSE_BUTTON_LEFT or not _get.disabled:
-		return
-	if event.pressed:
-		_tapped_at = event.global_position
-	elif event.global_position.distance_to(_tapped_at) <= TAP:
-		_press_get()
-
-
 func _press_get() -> void:
-	if _get.disabled:
-		notice_wanted.emit(_why_not)
+	if is_refused(_get):
 		return
 	# With several crews chosen, all go where the first one best goes.
 	var crew := _find(_crew)

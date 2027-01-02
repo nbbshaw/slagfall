@@ -37,8 +37,8 @@ const SILENT: Array[String] = [
 	"rations_bought", "crews_kept_fed",  # The player's own choice, and the panel shows it.
 	"rations_eaten", "crew_food_changed",  # "food_runs_out" warned of hunger a calm before.
 	"road_cut",  # The slag that made the cut is heard landing.
-	"zone_exact", "crew_in_zone",  # Switched off for now. Both need a sound before that changes.
 	"scrap_left",  # The shield that stopped the slag is heard.
+	"zone_exact",  # Up to fifteen in a fall. "crew_in_zone" is heard when one matters to a crew.
 	"fall_announced",  # Comes with the start of calm, which has its own sound.
 ]
 ## Heard across the whole map, because the player must not miss them. Others fade with distance.
@@ -52,7 +52,7 @@ const IMPORTANT: Array[String] = [
 	"nest_hit_by_slag", "nest_broken", "person_died", "food_runs_out",
 ]
 ## The music dips under these. Slag landings are left out, or it would stay down for a whole fall.
-const DIPS_MUSIC: Array[String] = ["warning_started", "wave_started", "shield_failed", "pad_damaged", "crew_down"]
+const DIPS_MUSIC: Array[String] = ["warning_started", "wave_started", "shield_failed", "pad_damaged", "crew_down", "fog_endangers_crew"]
 ## Spoken over the radio, at a pitch of its own for each crew.
 const RADIO: Array[String] = ["crew_ordered", "crew_arrived", "crew_finished", "crew_recovered", "crew_hurt", "crew_down"]
 const RADIO_PITCHES: Array[float] = [1.0, 0.86, 1.14]
@@ -62,7 +62,7 @@ const PHASES: Array[String] = ["calm", "warning", "fall", "salvage"]
 const SHORTEST_GAP := 50
 ## Longer gaps for what each enemy of a wave does by itself, because forty of them would rattle, and
 ## for what a crew finds as it walks over new ground.
-const LONGER_GAPS: Dictionary[String, int] = {"enemy_hit_pad": 250, "enemy_hit_crew": 250, "wall_struck": 250, "gun_fired": 150, "gun_fired_loaded": 150, "nest_shot": 150, "enemy_reached_pad": 2000, "pile_found": 1500}
+const LONGER_GAPS: Dictionary[String, int] = {"enemy_hit_pad": 250, "enemy_hit_crew": 250, "wall_struck": 250, "gun_fired": 150, "gun_fired_loaded": 150, "nest_shot": 150, "enemy_reached_pad": 2000, "pile_found": 1500, "fog_endangers_crew": 500}
 const VOICES := 20
 ## Players for sounds with no place on the map.
 const FLAT_VOICES := 4
@@ -199,6 +199,8 @@ static func sound_for(event: Dictionary) -> String:
 			return "truck_damaged" if event.health > 0 else "truck_broken"
 		"building_damaged":
 			return "building_damaged" if event.health > 0 else "building_broken"
+		"crew_in_zone":
+			return "fog_endangers_crew"  # The same bell, because both mean that a crew must leave now.
 		"site_found":
 			return "pile_found"
 		"site_damaged":

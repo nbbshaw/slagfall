@@ -16,6 +16,7 @@ func _initialize() -> void:
 	_check_saves(sound)
 	_check_gaps(sound)
 	_check_weakened_waves(sound)
+	_check_crews_in_zones(sound)
 	_check_loads(sound)
 	_check_every_file_is_used(sound)
 	await _check_music(sound)
@@ -95,6 +96,20 @@ func _check_weakened_waves(sound: GameSound) -> void:
 	_check(dips[0] == 1, "and the music dips under it, as under the horn")
 	sound.important_heard.disconnect(count)
 	_check(sound.play_event(next).is_empty(), "the forecast of the next wave does not play over it")
+
+
+## The bell that sends a crew away is the same in fog and under slag, and rings once for several crews.
+func _check_crews_in_zones(sound: GameSound) -> void:
+	var bells := func() -> int:
+		return sound._voices.filter(func(voice: AudioStreamPlayer3D) -> bool:
+			return voice.playing and voice.stream == sound._sounds["fog_endangers_crew"]).size()
+	sound.clear()
+	for crew in [1, 2]:
+		sound.play_event({"step": 261, "type": "crew_in_zone", "crew": crew, "zone": 3, "x": 1, "y": 1, "lands_at_step": 361})
+	_check(bells.call() == 1, "two crews in a landing zone are one bell")
+	_check("fog_endangers_crew" in GameSound.IMPORTANT, "which is heard across the whole map")
+	_check(sound.play_event({"step": 261, "type": "zone_exact", "zone": 3, "x": 1, "y": 1, "likely_size": 2, "lands_at_step": 361}).is_empty(), "a zone without a crew is silent")
+	sound.clear()
 
 
 ## Metal that must be carried is heard once, when it counts.
