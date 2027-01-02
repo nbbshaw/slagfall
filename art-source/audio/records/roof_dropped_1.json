@@ -1,0 +1,74 @@
+{
+  "file": "roof_dropped_1.wav",
+  "description": "Layered from takes made by the model",
+  "model": "stable-audio-3-medium",
+  "weights": "stabilityai/stable-audio-3-optimized (tflite, int8)",
+  "code_commit": "4007b6f2987bcb760626c2b4ae3e3541753984e9",
+  "model_licence": "Stability AI Community License",
+  "lead_in_removed_seconds": 0.005,
+  "layers": [
+    {
+      "take": "roof_s20_6",
+      "seconds": [
+        0.03,
+        1.7
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": 0,
+      "speed": 0.85,
+      "filters": "highpass=f=90",
+      "description": "TrackType: SFX, A huge steel roof plate slams flat onto the ground, heavy crash, dust settles, realistic movie sound effect, clean, high quality",
+      "seed": 52906,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "rig_lost_s20_7",
+      "seconds": [
+        0,
+        1
+      ],
+      "starts_at": 0,
+      "gain_db_from_equal_peaks": -2,
+      "speed": 0.8,
+      "filters": "highpass=f=80,lowpass=f=2500",
+      "description": "TrackType: SFX, A heavy armoured vehicle collapses, steel plates crash down, one dull blast, realistic movie sound effect, clean, high quality",
+      "seed": 52267,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    },
+    {
+      "take": "crew_hired_s16_3",
+      "seconds": [
+        1.63,
+        2.3
+      ],
+      "starts_at": 0.6,
+      "gain_db_from_equal_peaks": -14,
+      "speed": 0.8,
+      "filters": "highpass=f=120,lowpass=f=5000",
+      "description": "TrackType: SFX, Heavy work boots step off a metal ramp onto gravel, slow footsteps, realistic movie sound effect, clean, high quality",
+      "seed": 51003,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "dit_precision": "w8a8",
+        "decoder": "same-l",
+        "decoder_precision": "w8a8",
+        "seconds": 4
+      }
+    }
+  ]
+}

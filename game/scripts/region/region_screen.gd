@@ -499,7 +499,7 @@ func _on_phase_started(event: Dictionary) -> void:
 				_sim.set_paused(true)
 				_hud.notice.show_notice(tr("accessibility.paused.areas" if RoughFeature.hides_places(_sim.snapshot()) else "accessibility.paused.warning"))
 			else:
-				_hud.notice.show_notice(tr("rough.warning" if RoughFeature.hides_places(_sim.snapshot()) else "screen.warning"))
+				_hud.notice.show_notice(tr(RoughFeature.warning_words() if RoughFeature.hides_places(_sim.snapshot()) else "screen.warning"))
 		"salvage":
 			var others := _features.losses()
 			var title := _report.title(others)

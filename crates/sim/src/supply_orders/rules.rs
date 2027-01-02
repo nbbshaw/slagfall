@@ -22,12 +22,21 @@ pub struct SupplyOrderRules {
 }
 
 impl SupplyOrderRules {
-    pub(crate) fn check(&self, chains: Option<&ChainRules>) -> Result<(), String> {
+    /// `others` are the names of all crews that stay.
+    pub(crate) fn check<'a>(
+        &self,
+        chains: Option<&ChainRules>,
+        mut others: impl Iterator<Item = &'a String>,
+    ) -> Result<(), String> {
         let chains = chains.ok_or("chains.json must be on too")?;
         chains.check_price_at_pad("an order", &self.goods, self.count)?;
         in_range("metal", self.metal, 1, MOST)?;
         in_range("first_fall", self.first_fall, 1, 100)?;
         in_range("warn_seconds", self.warn_seconds, 1, 3600)?;
-        in_range("the number of names", self.names.len(), 1, 1000)
+        in_range("the number of names", self.names.len(), 1, 1000)?;
+        match others.find(|name| self.names.contains(name)) {
+            Some(name) => Err(format!("another crew is called {name} too")),
+            None => Ok(()),
+        }
     }
 }

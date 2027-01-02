@@ -9,7 +9,7 @@ charges.nothing_makes_it,,"A charge takes {count} {goods}. The outpost has {held
 charges.waits,,{crew} waits there until there is enough {goods} for a charge: {held} of {count}.,A message after sending a crew for a charge.
 charges.goes,,{crew} goes for a charge.,"A message after sending a crew. Some of the next lines follow it."
 charges.goes.guns,,"The guns need {need} {goods} for the next wave, and this leaves {left}.","When the guns go short because of it. {left} is what the outpost has once every crew on its way there has its charge. It can be 0."
-charges.goes.mortar,charges.goes.mortars,The Mortar still lacks {need} {goods}. This slows its supply.,"When the charge comes from a place that shares a workshop with Mortars that are not full. {need} is what they all lack together."
+charges.goes.mortar,charges.goes.mortars,The Mortar still lacks {need} {goods}. This slows its supply.,"When the charge comes from a place that shares a workshop with Mortars that are not full. {need} is what they all lack together. {mortars} is how many they are. Use it here too if this form also stands for other numbers, such as 21."
 ,,{mortars} Mortars still lack {need} {goods}. This slows their supply.,
 charges.goes.ground,,The deposit still gives {left} {goods}.,What the deposits with a drill are still enough for.
 charges.goes.empty,,The deposit is empty.,Instead of the line above.

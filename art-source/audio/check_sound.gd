@@ -110,6 +110,11 @@ func _check_crews_in_zones(sound: GameSound) -> void:
 	_check("fog_endangers_crew" in GameSound.IMPORTANT, "which is heard across the whole map")
 	_check(sound.play_event({"step": 261, "type": "zone_exact", "zone": 3, "x": 1, "y": 1, "likely_size": 2, "lands_at_step": 361}).is_empty(), "a zone without a crew is silent")
 	sound.clear()
+	for warned: Array in [["truck_taken", false], ["relief_leaves_soon", true]]:
+		sound.play_event({"step": 400, "type": warned[0], "crew": 4, "truck": 1, "x": 1, "y": 1, "leaves_at_step": 600})
+		var playing := sound._voices.filter(func(voice: AudioStreamPlayer3D) -> bool: return voice.playing)
+		_check(playing.size() == 1 and playing[0].get_meta("important") == warned[1], "only the warning carries across the whole map: %s" % warned[0])
+		sound.clear()
 
 
 ## Metal that must be carried is heard once, when it counts.
@@ -131,7 +136,7 @@ func _check_every_file_is_used(sound: GameSound) -> void:
 	for event in _example_events():
 		for change: Dictionary in [{}, {"size": 1}, {"size": 2}, {"size": 3}, {"heat": 0}, {"heat": 1}, {"health": 0},
 				{"health": 1}, {"task": "shelter"}, {"reason": "shield"}, {"reason": "shelter"}, {"rare_metal": 1}, {"rare_metal": 0},
-				{"phase": "calm"}, {"phase": "fall"}, {"phase": "salvage"}, {"outcome": "pad_lost"}, {"loaded": true}, {"loaded": false}]:
+				{"phase": "calm"}, {"phase": "fall"}, {"phase": "salvage"}, {"outcome": "pad_lost"}, {"loaded": true}, {"loaded": false}, {"enemy": 1}, {"enemy": null}]:
 			used.append(GameSound.sound_for(event.merged(change, true)))
 	for name: String in sound._sounds:
 		_check(name in used, "%s is used" % name)

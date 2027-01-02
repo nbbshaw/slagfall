@@ -642,6 +642,8 @@ func test_one_belt_comes_first() -> void:
 	_show(sim)
 	await _frames()
 	_check(_text("FirstBelt") == "Fill first" and not _shown("MendBelt"), "a whole belt can come first: " + _text("FirstBelt"))
+	_check("F5" in _control("FirstBelt").tooltip_text, "its hint has the key: " + _control("FirstBelt").tooltip_text)
+	var beside := _control("FirstBelt").size.x
 	await _tap(_centre("FirstBelt"))
 	_check(sim.command.get("type") == "set_belt_first" and sim.command.belt == 1 and sim.command.on, "it gives the order: %s" % sim.command)
 	_sim.event_received.emit({"type": "belt_first_set", "step": 1, "belt": 1, "on": true})
@@ -652,6 +654,7 @@ func test_one_belt_comes_first() -> void:
 	orders.pick(_thing(sim, "belt"))
 	await _frames()
 	_check(_text("FirstBelt") == "Share evenly" and "Comes first." in _said(), "the panel shows it: %s, %s" % [_text("FirstBelt"), _said()])
+	_check(_control("FirstBelt").size.x == beside, "as wide as before: %s, %s" % [_control("FirstBelt").size.x, beside])
 	await _tap(_centre("FirstBelt"))
 	_check(sim.command.type == "set_belt_first" and not sim.command.on, "and the button takes it back: %s" % sim.command)
 	sim.state.chains.belts[0].cuts = [{"x": 10240, "y": 8448}]
@@ -669,6 +672,7 @@ func test_one_belt_comes_first() -> void:
 	await _frames()
 	sim.command = {}
 	await _tap(place)
+	_check(_control("MendBelt").size.x == beside, "and Mend is as wide as what it replaces")
 	_check(sim.command.is_empty(), "a tap as the cut comes sends nobody: %s" % sim.command)
 	_feature()._panel._mend_came_at -= ChainsFeature.TOO_SOON
 	await _tap(_centre("MendBelt"))
@@ -715,6 +719,13 @@ func test_the_first_belt_by_key() -> void:
 	_show(sim)
 	await _press_key(KEY_F5)
 	_check(sim.command.get("type") == "set_belt_first" and sim.command.belt == 1 and sim.command.on, "it gives the order: %s" % sim.command)
+	sim.command = {}
+	sim.state.chains.belts[0].cuts = [{"x": 10240, "y": 8448}]
+	_show(sim)
+	await _press_key(KEY_F5)
+	_check(sim.command.is_empty() and "is cut" in _text("Notice"), "not for a belt with a cut: " + _text("Notice"))
+	_check(KeyBindings.is_used(&"belt_first") == JSON.parse_string(FileAccess.get_file_as_string("res://data/splits.json")).get("on", true),
+			"the settings list it only with the rule")
 	orders.clear()
 	sim.command = {}
 	await _press_key(KEY_F5)

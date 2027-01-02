@@ -654,7 +654,9 @@ func _press_first_by_key() -> void:
 	var belt := _belt(_chosen)
 	if belt.is_empty() or not _snapshot.chains.has("split_metal"):
 		return
-	if not _can_be_first(belt):
+	if not belt.cuts.is_empty():
+		notice_wanted.emit(tr("chains.mend_first"))
+	elif not _can_be_first(belt):
 		notice_wanted.emit(tr("chains.only_belt"))
 	else:
 		_press_first()

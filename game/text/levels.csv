@@ -11,6 +11,8 @@ levels.speed.half,,half as fast,In the sentences above.
 levels.speed,,at {percent}% of the usual speed,In the sentences above.
 levels.buy,,Level up\n{metal} + ◆{rare},Button with the price in metal and rare metal.
 levels.buy.metal_only,,Level up\n{metal} metal,Button with the price when no rare metal is needed.
+levels.buy.goods,,Pay with powder\n{metal} + {goods},"Button beside the one above, for the same level. It pays partly with powder. {goods} is such as 15 powder, or 9/15 powder while the outpost has too little."
+levels.buy.goods.rare,,Pay with powder\n{metal} + ◆{rare} + {goods},"The same, with a price in rare metal too."
 levels.pick_first,,Pick gatherers or builders first.,A message after pressing the button that is greyed out.
 levels.bought.gatherer,,Outpost level {level}. {crew} is here to gather.,{crew} is the name of a crew.
 levels.bought.builder,,Outpost level {level}. {crew} is here to build and repair.,{crew} is the name of a crew.

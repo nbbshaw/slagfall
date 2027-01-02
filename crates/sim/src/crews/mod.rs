@@ -721,10 +721,12 @@ impl Sim {
     }
 
     /// If every crew is down and there is not enough to treat even one, the first comes back
-    /// free, so there is always a way out. Only during calm, like treatment.
+    /// free, so there is always a way out. Only during calm, like treatment. One that is leaving
+    /// takes no orders, so it is no help.
     pub(crate) fn rescue_if_stuck(&mut self) {
+        let mut crews = self.crews.iter().filter(|crew| !self.is_leaving(crew.id));
         if self.clock.phase == Phase::Calm
-            && self.crews.iter().all(|crew| {
+            && crews.all(|crew| {
                 crew.health == 0 && self.salvage.rare_metal < self.treatment_price(crew.id)
             })
         {

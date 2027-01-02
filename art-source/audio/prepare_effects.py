@@ -129,6 +129,29 @@ EFFECTS: dict[str, tuple[float, list[int | str]]] = {
     "food_runs_out": (-18, [1]),
     "person_died": (-20, [1]),
     "memorial_built": (-22, [1]),
+    "fighter_ordered": (-24, [1, 2]),
+    "fighter_arrived": (-24, [1]),
+    "fighter_fired": (-22, [1, 2, 3, 4]),
+    "enemy_hit_fighter": (-23, [1, 2, 3]),
+    "fighter_lost": (-15, [1]),
+    "rallied": (-17, [1]),
+    "rally_over": (-20, [1]),
+    "lost_property_found": (-22, [1]),
+    "supply_order_filled": (-21, [1]),
+    "relief_leaves_soon": (-21, [1]),
+    "mortar_fired": (-17, [1, 2, 3]),
+    "shell_landed": (-17, [1, 2, 3]),
+    "lobber_stopped": (-21, [1]),
+    "lobber_threw": (-18, [3]),
+    "lobber_shell_landed": (-20, [2]),
+    "mine_laid": (-23, [1]),
+    "mine_set_off_enemy": (-15, [1, 2]),
+    "mine_set_off_slag": (-16, [1]),
+    "enemy_climbs": (-21, [1, 2]),
+    "shot_bounced": (-27, [1, 2, 3]),
+    "roof_dropped": (-16, [1]),
+    "enemy_shoved": (-20, [2]),
+    "store_exploded": (-13, [1]),
 }
 ## Sounds that repeat often but have few takes. Each take is also played a little slower or
 ## faster, so that the same sound does not come twice in a row.
@@ -138,6 +161,9 @@ SPEEDS = {
     "metal_gathered": [1, 1.05],
     "rare_metal_gathered": [1, 0.96, 1.04],
     "enemy_hit_crew": [1, 0.94, 1.05, 0.9],
+    "lobber_threw": [1, 0.94, 1.06],
+    "lobber_shell_landed": [1, 0.93],
+    "enemy_shoved": [1, 0.94],
 }
 ## Sounds that come once a second end within it, or they would pile up.
 LONGEST = {"shield_repaired": 0.9, "pad_repaired": 0.9, "belt_ready": 2.0, "power_short": 2.0, "power_back": 2.0}
@@ -149,6 +175,8 @@ LOWS = {"wall_held": 12, "wall_fell": 10, "wall_crumbled": 8, "question_answered
 ## Recordings that grow louder, though players must notice them at once. The start is turned up by
 ## this many dB, and less and less until the end.
 EARLY = {"wave_started": 9, "hive_learned": 9}
+## Seconds of silence before a sound, because slag lands in the same moment and must be heard first.
+AFTER = {"mine_set_off_slag": 0.2}
 ## A recording starts where it first comes this close to its peak, less a few milliseconds.
 START = 0.03
 LEAD = 0.004
@@ -200,6 +228,7 @@ def main(folder: Path, names: list[str]) -> None:
         for version, (take, speed) in enumerate(versions, 1):
             recording = read(folder / f"{name}_{take}.wav", speed, LATE.get(f"{name}_{take}", LATE.get(name, 0)), LOWS.get(name, 0))
             samples = np.round(prepare(recording, level, LONGEST.get(name, 99), EARLY.get(name, 0)) * 32767).astype("<i2")
+            samples = np.concatenate([np.zeros(int(AFTER.get(name, 0) * RATE), "<i2"), samples])
             with wave.open(str(OUT / f"{name}_{version}.wav"), "wb") as file:
                 file.setnchannels(1)
                 file.setsampwidth(2)

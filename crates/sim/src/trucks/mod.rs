@@ -83,6 +83,10 @@ impl Sim {
                 if self.driven_by(crew).is_none() {
                     return Err(RefusedReason::NotDriving);
                 }
+                // It brings the truck home.
+                if self.is_leaving(crew) {
+                    return Err(RefusedReason::CrewLeaving);
+                }
                 self.get_out(crew);
                 Ok(())
             }
@@ -151,6 +155,7 @@ impl Sim {
             metal,
             rare_metal,
         });
+        self.rescue_if_stuck();
         Ok(())
     }
 
