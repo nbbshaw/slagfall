@@ -704,22 +704,17 @@ impl Sim {
         let index = self
             .find_belt(id)
             .expect("removing a belt ends its repairs");
-        let rules = &self.rules.chains.as_ref().expect(KNOWN).belts;
-        let (price, long_enough) = (rules.mend_metal, seconds >= rules.mend_seconds);
         let at = self.crews[crew].at;
         if self.belts()[index].line.cuts().any(|cut| cut == at) {
-            if self.salvage.metal < price {
+            if self.salvage.metal < self.belt_rules().mend_metal {
                 self.finish(crew, FinishedReason::NoMetal);
                 return;
             }
-            if !long_enough {
+            if seconds < self.seconds_to_mend_belt() {
                 return;
             }
-            self.salvage.metal -= price;
-            let line = &mut self.chains.as_mut().expect(KNOWN).belts[index].line;
-            line.mend(at);
-            let cuts = line.cuts().len() as u32;
-            self.belt_changed(id);
+            self.mend_cut(id, at, 0);
+            let cuts = self.belts()[index].line.cuts().len() as u32;
             self.tell_chain(ChainEvent::BeltMended {
                 belt: id,
                 crew: self.crews[crew].id,
@@ -737,6 +732,34 @@ impl Sim {
             }
             None => self.finish(crew, FinishedReason::Repaired),
         }
+    }
+
+    fn belt_rules(&self) -> &BeltRules {
+        &self.rules.chains.as_ref().expect(KNOWN).belts
+    }
+
+    /// How long a crew works on one cut.
+    pub(crate) fn seconds_to_mend_belt(&self) -> u32 {
+        self.belt_rules().mend_seconds
+    }
+
+    /// Pays for mending the cut at this place, and returns the price. `None` if that
+    /// would leave less metal than `floor`. The belt must exist.
+    pub(crate) fn mend_cut(&mut self, id: u32, at: Point, floor: u32) -> Option<u32> {
+        let price = self.belt_rules().mend_metal;
+        self.pay_above(floor, price)?;
+        let index = self.find_belt(id).expect(KNOWN);
+        self.chains.as_mut().expect(KNOWN).belts[index]
+            .line
+            .mend(at);
+        self.belt_changed(id);
+        Some(price)
+    }
+
+    /// Every cut, by belt.
+    pub(crate) fn belt_cuts(&self) -> impl Iterator<Item = (u32, Point)> {
+        let belts = self.belts().iter();
+        belts.flat_map(|belt| belt.line.cuts().map(|cut| (belt.id, cut)))
     }
 
     /// Whether a crew that mends this belt could be on its way to this place. Another crew may

@@ -425,13 +425,13 @@ def watch_mast() -> Model:
 
 
 def watch_mast_broken() -> Model:
-    """Snapped off low down. The upper part lies beside the stump, with one arm left."""
+    """Snapped off low down. The head leans down from the stump with one arm left, in the air, and stays close, because neighbors may stand there."""
     m = Model("watch_mast_broken", "defences", 1500)
-    mast(m, 2.6, 8.0)
+    mast(m, 4.4, 8.0)
     m.drum(0.75, 0.5, (0, 0, 7.9), "HULL_DARK", sides=6, bevel=0.06)
-    m.tube([(0, 0.5, 8.1), (0, 2.1, 8.35)], 0.17, "HULL", sides=4, caps=True)
-    m.lathe([(0.25, 8.15), (0.75, 8.6), (0.75, 8.78), (0.6, 8.78), (0, 8.45)], (0, 2.3, 0), ["PAINT", "PAINT", "HULL", "ASH_DARK"], sides=8)
-    tilt(m, set(), (-1.9, -0.6, 1.5), -35, -7)
+    m.tube([(-0.5, 0, 8.1), (-2.1, 0, 8.35)], 0.17, "HULL", sides=4, caps=True)
+    m.lathe([(0.25, 8.15), (0.75, 8.6), (0.75, 8.78), (0.6, 8.78), (0, 8.45)], (-2.3, 0, 0), ["PAINT", "PAINT", "HULL", "ASH_DARK"], sides=8)
+    tilt(m, set(), (-3.7, -2.5, 2.75), 35, -14)
     m.base(3.7, 3.7, cut=0.6)
     m.box((1.1, 1.0, 1.0), (0, -1.15, 0.3), "HULL", bevel=0.08)
     for way in range(3):
@@ -453,7 +453,7 @@ def arc_column(m: Model, lit: bool, rings: tuple[float, ...]) -> None:
     for z in rings:
         r = 1.3 - 0.12 * z
         m.lathe([(0.45, z), (r, z), (r, z + 0.22), (0.45, z + 0.22)], (0, 0, 0), ["PAINT", "PAINT", "PAINT"], sides=10)
-    m.box((0.7, 0.1, 0.3), (0, -1.62, 0.5), "LAMP" if lit else "ASH_DARK")
+    m.box((0.7, 0.1, 0.3), (0, -1.47, 0.5), "LAMP" if lit else "ASH_DARK")
 
 
 def arc_post() -> Model:

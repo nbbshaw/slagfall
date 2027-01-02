@@ -5,7 +5,7 @@ extends RefCounted
 
 ## Gathering and walking are left out. Nothing is lost by stopping those.
 const WORK: Array[String] = ["repair_pad", "repair_shield", "repair_building", "repair_belt", "repair_road",
-		"repair_truck", "raise_wall", "build_memorial", "set_up_building", "move_building"]
+		"repair_truck", "repair_mender", "raise_wall", "build_memorial", "set_up_building", "move_building"]
 ## What an order can send a crew to do besides that work.
 const OTHERS: Array[String] = ["move", "shelter", "gather", "take_truck", "fetch", "break_site", "turn_site",
 		"break_nest", "break_pods", "fetch_charge"]
