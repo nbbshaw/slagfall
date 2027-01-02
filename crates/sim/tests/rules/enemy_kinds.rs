@@ -17,7 +17,7 @@ const PRICES: [(EnemyKind, u32); 4] = [
 ];
 
 /// The shipped file with everything in it switched on.
-fn all_on(name: &str) -> String {
+pub(super) fn all_on(name: &str) -> String {
     match name {
         "enemies" | "waves" => content(name).replace("\"on\": false", "\"on\": true"),
         _ => content(name),

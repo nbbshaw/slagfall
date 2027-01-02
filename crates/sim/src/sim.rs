@@ -18,6 +18,7 @@ use crate::guns::Guns;
 use crate::hiring::Hiring;
 use crate::lasting::{Carried, Lasting};
 use crate::levels::Levels;
+use crate::lobbers::Lobbers;
 use crate::loss::Loss;
 use crate::machines::Machines;
 use crate::masts::Masts;
@@ -131,6 +132,8 @@ pub struct Sim {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) trainings: Option<Trainings>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) lobbers: Option<Lobbers>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) lasting: Option<Lasting>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) masts: Option<Masts>,
@@ -197,6 +200,7 @@ impl Sim {
             fighters: None,
             mortars: Mortars::new(&rules),
             trainings: Trainings::new(&rules),
+            lobbers: Lobbers::new(&rules),
             lasting,
             masts: Masts::new(&rules),
             menders: Menders::new(&rules),
@@ -467,6 +471,7 @@ impl Sim {
             fighters: self.fighters_view(),
             mortars: self.mortars_view(),
             trainings: self.trainings_view(),
+            lobbers: self.lobbers_view(),
             lasting: self.lasting_view(),
             menders: self.menders_view(),
             mines: self.mines_view(),

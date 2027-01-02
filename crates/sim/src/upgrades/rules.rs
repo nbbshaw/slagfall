@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::chains::ChainRules;
+use crate::guns::GunRules;
 use crate::rules::{MOST, in_range};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -12,8 +13,8 @@ pub struct UpgradeRules {
     pub parts: Vec<Upgrade>,
 }
 
-/// What a crew, a shield, a building or the beacon can be given. The first step is one plain
-/// improvement, and the second a choice between parts that need it.
+/// What a crew, a shield, a building, a fighter or the beacon can be given. The first step is one
+/// plain improvement, and the second a choice between parts that need it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Upgrade {
@@ -57,6 +58,18 @@ pub enum Changes {
         takes_percent: u32,
         damage_percent: u32,
     },
+    /// Only for guns of this kind in `guns.json`.
+    Gun {
+        kind: String,
+        /// What a shot takes off an enemy, also when it is loaded.
+        shot_percent: u32,
+        reach_percent: i32,
+        health_percent: u32,
+    },
+    Fighter {
+        health_percent: u32,
+        reach_percent: i32,
+    },
     /// Counts for every beacon from then on. Bought at a building of this kind, and kept if that
     /// building is lost. Without a kind it is bought at the outpost.
     Beacon {
@@ -82,17 +95,39 @@ fn is_usual(percent: &u32) -> bool {
 }
 
 impl UpgradeRules {
-    pub(crate) fn check(&self, chains: Option<&ChainRules>) -> Result<(), String> {
+    /// Leaves out the parts that no run can have.
+    pub(crate) fn drop_parts_that_are_off(&mut self) {
+        self.parts.retain(|part| part.on);
+    }
+
+    pub(crate) fn check(
+        &self,
+        chains: Option<&ChainRules>,
+        guns: Option<&GunRules>,
+    ) -> Result<(), String> {
         in_range("the number of parts", self.parts.len(), 0, 100)?;
         for (index, part) in self.parts.iter().enumerate() {
             part.check()
                 .map_err(|why| format!("{}: {why}", part.name))?;
-            if let (Some(chains), Some(kind)) = (chains, part.changes.kind())
-                && !chains.kinds.iter().any(|one| one.building.name == *kind)
-            {
-                let name = &part.name;
+            // While a feature is off, its file says nothing of what it has.
+            let (file, is_there) = match &part.changes {
+                Changes::Gun { kind, .. } => {
+                    let has =
+                        |all: &GunRules| all.guns.iter().any(|one| one.building.name == *kind);
+                    ("guns", guns.is_none_or(has))
+                }
+                changes => {
+                    let has = |kind: &String, all: &ChainRules| {
+                        all.kinds.iter().any(|one| one.building.name == *kind)
+                    };
+                    let kind = changes.kind().zip(chains);
+                    ("chains", kind.is_none_or(|(kind, all)| has(kind, all)))
+                }
+            };
+            if !is_there {
+                let (name, kind) = (&part.name, part.changes.kind().map_or("", String::as_str));
                 return Err(format!(
-                    "{name} is for {kind}, which chains.json does not have"
+                    "{name} is for {kind}, which {file}.json does not have"
                 ));
             }
             if self.parts[..index]
@@ -146,6 +181,24 @@ impl Upgrade {
                 ..
             } => {
                 in_range("extra_hold", extra_hold, 0, 20)?;
+                return in_range("reach_percent", reach_percent, 1, 1000);
+            }
+            Changes::Gun {
+                shot_percent,
+                reach_percent,
+                health_percent,
+                ..
+            } => {
+                in_range("shot_percent", shot_percent, 1, 1000)?;
+                in_range("health_percent", health_percent, usual(), 1000)?;
+                return in_range("reach_percent", reach_percent, 1, 1000);
+            }
+            Changes::Fighter {
+                health_percent,
+                reach_percent,
+            } => {
+                // Never less, or it might always be too weak to leave the outpost.
+                in_range("health_percent", health_percent, usual(), 1000)?;
                 return in_range("reach_percent", reach_percent, 1, 1000);
             }
             Changes::Crew {
