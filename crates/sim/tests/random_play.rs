@@ -923,10 +923,11 @@ fn with_fighters(mut rules: Rules) -> Rules {
 fn with_rams(mut rules: Rules) -> Rules {
     let text = content("rams").replacen("\"on\": false,", "", 1);
     let mut rams: RamRules = serde_json::from_str(&text).unwrap();
-    (rams.metal_cost, rams.health, rams.reach) = (10, 80, 3_000);
-    (rams.shove_every_seconds, rams.again_after_seconds) = (1, 6);
-    // So that slag gets to wreck some of them.
-    (rams.zone_within, rams.damage) = (6_000, 1);
+    // They shove often and from afar, and enemies walk slowly, so that slag gets to wreck some.
+    (rams.metal_cost, rams.health, rams.damage) = (10, 80, 1);
+    (rams.reach, rams.shove, rams.zone_within) = (10_000, 2_000, 6_000);
+    (rams.shove_every_seconds, rams.again_after_seconds) = (1, 4);
+    rules.waves.as_mut().unwrap().marcher.speed_per_second = 300;
     rules.rams = Some(rams);
     rules
 }
