@@ -28,6 +28,7 @@ use crate::opponents::{HiveEvent, HiveOrder, HiveView};
 use crate::people::{PeopleEvent, PersonView};
 use crate::power::{PowerEvent, PowerView};
 use crate::questions::{QuestionEvent, QuestionOrder, QuestionsView};
+use crate::rams::{RamEvent, RamOrder, RamsView};
 use crate::roads::{RoadEvent, RoadOrder, RoadsView};
 use crate::salvage::{ScrapEvent, UncoveredEvent};
 use crate::scouting::{ScoutingEvent, ScoutingView};
@@ -127,6 +128,8 @@ pub enum Order {
     Levels(LevelOrder),
     #[serde(untagged)]
     Fighters(FighterOrder),
+    #[serde(untagged)]
+    Rams(RamOrder),
     #[serde(untagged)]
     Trainings(TrainingOrder),
     #[serde(untagged)]
@@ -368,6 +371,8 @@ pub enum EventKind {
     Levels(LevelEvent),
     #[serde(untagged)]
     Fighters(FighterEvent),
+    #[serde(untagged)]
+    Rams(RamEvent),
     #[serde(untagged)]
     Trainings(TrainingEvent),
     #[serde(untagged)]
@@ -743,6 +748,9 @@ pub struct Snapshot {
     /// `None` while fighters are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fighters: Option<FightersView>,
+    /// `None` while rams are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rams: Option<RamsView>,
     /// `None` while mortars are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mortars: Option<MortarsView>,

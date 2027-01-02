@@ -27,14 +27,15 @@ use slagfall_sim::{
     MenderHomeReason, MenderJob, MenderOrder, MenderRules, MenderView, Mends, MineEvent, MineOrder,
     MineRules, MortarEvent, MortarRules, NestRules, Order, Outcome, Pay, PeopleRules, Phase,
     PileView, PowderRules, PowerEvent, PowerRules, Price, ProvingReason, Question, QuestionEvent,
-    QuestionOrder, QuestionRules, RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules,
-    RoughEvent, RoughRules, Rules, ScoutingEvent, ScoutingRules, ScrapEvent, ShapeEvent,
-    ShapeRules, Sim, SiteRules, SiteView, Snapshot, Specialist, SpecialistRules, SplitRules,
-    StageEvent, StageOrder, StageRules, StoreEvent, StoreRules, StoreView, TaskKind, Training,
-    TrainingEvent, TrainingOrder, TrainingRules, TruckEvent, TruckOrder, TruckRules,
-    UncoveredEvent, UncoveredRules, UpgradeEvent, UpgradeOrder, UpgradeRules, UpgradeTarget,
-    UpgradesView, WallEvent, WallOrder, WallRules, WallView, WatcherRules, WaveEvent, WaveRules,
-    WeatherEvent, WeatherKind, WeatherRules, WorkView, ZoneView,
+    QuestionOrder, QuestionRules, RamEvent, RamOrder, RamRules, RamView, RefusedReason,
+    RegionWeather, RoadEvent, RoadOrder, RoadRules, RoughEvent, RoughRules, Rules, ScoutingEvent,
+    ScoutingRules, ScrapEvent, ShapeEvent, ShapeRules, Sim, SiteRules, SiteView, Snapshot,
+    Specialist, SpecialistRules, SplitRules, StageEvent, StageOrder, StageRules, StoreEvent,
+    StoreRules, StoreView, TaskKind, Training, TrainingEvent, TrainingOrder, TrainingRules,
+    TruckEvent, TruckOrder, TruckRules, UncoveredEvent, UncoveredRules, UpgradeEvent, UpgradeOrder,
+    UpgradeRules, UpgradeTarget, UpgradesView, WallEvent, WallOrder, WallRules, WallView,
+    WatcherRules, WaveEvent, WaveRules, WeatherEvent, WeatherKind, WeatherRules, WorkView,
+    ZoneView,
 };
 
 const RUNS: u64 = 48;
@@ -355,6 +356,7 @@ impl Random {
                     GunOrder::SetUpBuilding { crew, building }
                 })
             }
+            _ if now.rams.is_some() && self.one_in(8) => Order::Rams(RamOrder::BuyRam),
             _ if now.fighters.is_some() && self.one_in(4) => {
                 let all = now.fighters.iter().flat_map(|all| &all.all);
                 let one = self.id(all.clone().map(|one| one.id));
@@ -602,6 +604,7 @@ fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32
             )
             | EventKind::Trucks(TruckEvent::TruckBuilt { metal: paid, .. })
             | EventKind::Fighters(FighterEvent::FighterBought { metal: paid, .. })
+            | EventKind::Rams(RamEvent::RamBought { metal: paid, .. })
             | EventKind::Mines(MineEvent::MineLaid { metal: paid, .. }) => metal -= paid,
             EventKind::Mines(MineEvent::MineDugUp { metal: back, .. }) => metal += back,
             EventKind::Menders(MenderEvent::MenderBought { metal: paid, .. }) => metal -= paid,
@@ -859,6 +862,10 @@ struct Reached {
     fighters_in_zones: u32,
     fighters_mended: u32,
     fighters_sent_home: u32,
+    rams_bought: u32,
+    shoved_back: u32,
+    shoved_to_zones: u32,
+    shoved_into_slag: u32,
     trained: u32,
     rallies_over: u32,
     crews_evacuated: u32,
@@ -1127,6 +1134,18 @@ fn with_fighters(mut rules: Rules) -> Rules {
     rules
 }
 
+fn with_rams(mut rules: Rules) -> Rules {
+    let text = content("rams").replacen("\"on\": false,", "", 1);
+    let mut rams: RamRules = serde_json::from_str(&text).unwrap();
+    // They shove often and from afar, and enemies walk slowly, so that slag gets to wreck some.
+    (rams.metal_cost, rams.health, rams.damage) = (10, 80, 1);
+    (rams.reach, rams.shove, rams.zone_within) = (10_000, 2_000, 6_000);
+    (rams.shove_every_seconds, rams.again_after_seconds) = (1, 4);
+    rules.waves.as_mut().unwrap().marcher.speed_per_second = 300;
+    rules.rams = Some(rams);
+    rules
+}
+
 /// Cheap ones from the second fall on.
 fn with_trainings(mut rules: Rules) -> Rules {
     let text = content("trainings").replacen("\"on\": false,", "", 1);
@@ -1284,7 +1303,7 @@ fn with_mines(mut rules: Rules) -> Rules {
     let shipped = fall_loop::content("mines").replace("\"on\": false,", "");
     let mut mines: MineRules = serde_json::from_str(&shipped).unwrap();
     mines.goods = "sulphur".into();
-    (mines.goods_each, mines.slag_reach) = (1, 1024);
+    (mines.metal, mines.goods_each, mines.slag_reach) = (0, 1, 1024);
     rules.mines = Some(mines);
     rules
 }
@@ -1410,6 +1429,7 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
     check_charges(before, after, events, seed);
     check_loads(before, after, events, seed);
     check_fighters(before, after, events, seed);
+    check_shoves(before, after, events, seed);
     // Only its events ever change what the pad has left, apart from repairs.
     let told = events.iter().rev().find_map(|event| match event.kind {
         EventKind::PadDamaged { health, .. }
@@ -1555,6 +1575,8 @@ fn check_fighters(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u
     let sheltered = was.all.iter().filter(|one| one.sheltered);
     let mut hidden: BTreeSet<u32> = sheltered.map(|one| one.id).collect();
     let mut on_order = was.ready_at_steps.clone();
+    let on_order_of = |now: &Snapshot| now.rams.as_ref().map(|rams| rams.ready_at_steps.clone());
+    let mut rams_on_order = on_order_of(before).unwrap_or_default();
     let mut full: BTreeMap<u32, u32> = was.all.iter().map(|one| (one.id, one.max_health)).collect();
     for event in events {
         if let EventKind::Upgrades(UpgradeEvent::UpgradeFitted {
@@ -1599,8 +1621,20 @@ fn check_fighters(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u
             *left = health;
             assert!(!hidden.contains(&fighter), "seed {seed}: {event:?}");
         }
-        let EventKind::Fighters(said) = &event.kind else {
-            continue;
+        let said = match &event.kind {
+            EventKind::Fighters(said) => said,
+            EventKind::Rams(RamEvent::RamBought { ready_at_step, .. }) => {
+                rams_on_order.push(*ready_at_step);
+                continue;
+            }
+            EventKind::Rams(RamEvent::RamReady { fighter, .. }) => {
+                assert_eq!(rams_on_order.remove(0), event.step, "seed {seed}");
+                let health = after.rams.as_ref().unwrap().max_health;
+                assert_eq!(all.insert(*fighter, health), None, "seed {seed}");
+                full.insert(*fighter, health);
+                continue;
+            }
+            _ => continue,
         };
         match *said {
             FighterEvent::FighterBought { ready_at_step, .. } => on_order.push(ready_at_step),
@@ -1620,7 +1654,12 @@ fn check_fighters(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u
         }
     }
     assert_eq!(on_order, is.ready_at_steps, "seed {seed}");
-    assert!(is.all.len() + on_order.len() <= is.most as usize);
+    let ready_at_steps = on_order_of(after).unwrap_or_default();
+    assert_eq!(rams_on_order, ready_at_steps, "seed {seed}");
+    assert!(is.all.len() + on_order.len() + rams_on_order.len() <= is.most as usize);
+    let is_there = |ram: &RamView| is.all.iter().any(|one| one.id == ram.fighter);
+    let mut rams = after.rams.iter().flat_map(|rams| &rams.all);
+    assert!(rams.all(is_there), "seed {seed}");
     assert!(
         is.all.iter().map(|one| &one.id).eq(all.keys()),
         "seed {seed}"
@@ -1638,6 +1677,34 @@ fn check_fighters(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u
         );
         let at_home = |one: &FighterView| (one.x, one.y) == (after.pad.x, after.pad.y);
         assert!(!one.sheltered || at_home(one), "seed {seed}: {one:?}");
+    }
+}
+
+/// An enemy moves further in a step than it can walk only if a ram shoved it, and then it is where
+/// the event says.
+fn check_shoves(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64) {
+    let (Some(was), Some(is)) = (&before.waves, &after.waves) else {
+        return;
+    };
+    for enemy in &is.enemies {
+        let shoved = events.iter().find_map(|event| match event.kind {
+            EventKind::Rams(RamEvent::EnemyShoved {
+                enemy: id,
+                to_x,
+                to_y,
+                ..
+            }) if id == enemy.id => Some((to_x, to_y)),
+            _ => None,
+        });
+        if let Some(to) = shoved {
+            assert_eq!((enemy.x, enemy.y), to, "seed {seed}");
+        } else if let Some(from) = was.enemies.iter().find(|one| one.id == enemy.id) {
+            let (dx, dy) = (enemy.x - from.x, enemy.y - from.y);
+            assert!(
+                dx.abs().max(dy.abs()) < 200,
+                "seed {seed}: {from:?} {enemy:?}"
+            );
+        }
     }
 }
 
@@ -2583,6 +2650,13 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 } => reached.fighters_sent_home += 1,
                 _ => {}
             },
+            EventKind::Rams(ref event) => match event {
+                RamEvent::RamBought { .. } => reached.rams_bought += 1,
+                RamEvent::EnemyShoved { zone: None, .. } => reached.shoved_back += 1,
+                RamEvent::EnemyShoved { .. } => reached.shoved_to_zones += 1,
+                RamEvent::ShovedEnemyWrecked { .. } => reached.shoved_into_slag += 1,
+                RamEvent::RamReady { .. } => {}
+            },
             EventKind::Trainings(ref event) => match event {
                 TrainingEvent::Trained { .. } => reached.trained += 1,
                 TrainingEvent::CrewsRested => reached.rallies_over += 1,
@@ -2652,7 +2726,13 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
     } else if seed >= lasting_end && !against_hive {
         with_trainings(with_roads(with_chains(easier(fall_loop))))
     } else if seed >= loads_end && !has_stores && !against_hive {
-        with_kinds(with_fighters(with_waves(easier(fall_loop))))
+        let rules = with_kinds(with_fighters(with_waves(easier(fall_loop))));
+        // Half of them have fighters alone.
+        if (seed / 2).is_multiple_of(2) {
+            with_rams(rules)
+        } else {
+            rules
+        }
     } else if seed >= charges_end && !against_hive {
         let mut rules = with_waves(with_chains(easier(fall_loop)));
         // Straight from a drill, because a workshop and two belts are seldom ready in time.
@@ -3090,6 +3170,10 @@ fn random_orders_never_break_a_run() {
             && reached.fighters_in_zones > 0
             && reached.fighters_mended > 0
             && reached.fighters_sent_home > 0
+            && reached.rams_bought > 0
+            && reached.shoved_back > 0
+            && reached.shoved_to_zones > 0
+            && reached.shoved_into_slag > 0
             && reached.trained > 0
             && reached.rallies_over > 0
             && reached.crews_evacuated > 0

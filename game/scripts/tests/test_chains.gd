@@ -42,6 +42,9 @@ class ChainSim:
 		var moves: Variant = null
 		for belt: Dictionary in state.chains.belts:
 			if state.chains.get("wait_and_move", false) and belt.from == from and belt.to == to:
+				if belt.has("split"):
+					refused = "same_belt"
+					continue
 				moves = belt.id
 				metal -= 6
 				refused = "same_belt" if bend == null else "not_now" if state.phase == "salvage" and not belt.waits else null
@@ -363,6 +366,17 @@ func test_a_belt_that_is_there_moves() -> void:
 	await _frames()
 	_check("Drag its middle" in _said() and _disabled("LayBelt"), "the same way again is no belt: " + _said())
 	await _press_key(KEY_ESCAPE)
+	# One that leaves another belt can't move, so nothing is said of dragging it.
+	sim.lay({"split": {"belt": 9, "x": 0, "y": 0}})
+	_show(sim)
+	await _tap_in_build("Belt")
+	await _tap(_at(DRILL))
+	await _tap(_at(SHOP))
+	await _frames()
+	_check(_said() == tr("chains.joined_already") and _disabled("LayBelt"), "no second belt beside a split: " + _said())
+	await _press_key(KEY_ESCAPE)
+	sim.lay()
+	_show(sim)
 	await _tap_in_build("Belt")
 	var looking := _camera.looking_at()
 	await _drag([_camera.unproject_position(_feature()._belts[1].middle), _at(GROUND)])

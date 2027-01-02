@@ -44,6 +44,8 @@ const SILENT: Array[String] = [
 	"scrap_left",  # The shield that stopped the slag is heard.
 	"metal_uncovered",  # It comes as salvage begins, which is heard.
 	"wreck_left",  # Comes with "enemy_wrecked" or "fighter_lost", which are heard.
+	"enemy_shoved",  # Needs a sound of its own before rams are switched on.
+	"shoved_enemy_wrecked",  # Comes with "enemy_wrecked", which is heard.
 	"store_lost",  # The building that breaks and the powder that blows up are heard.
 	"zone_exact",  # Up to fifteen in a fall. "crew_in_zone" is heard when one matters to a crew.
 	"fighter_in_zone",  # A mark on the rig shows it. The bell is for crews.
@@ -236,9 +238,9 @@ static func sound_for(event: Dictionary) -> String:
 			return "building_damaged" if event.health > 0 else ""
 		"belt_moved":
 			return "belt_laid"
-		"fighter_bought":
+		"fighter_bought", "ram_bought":
 			return "building_placed"
-		"fighter_ready":
+		"fighter_ready", "ram_ready":
 			return "truck_built"
 		"fighter_ordered", "fighter_goes_home", "fighter_returns":
 			return "truck_taken"
