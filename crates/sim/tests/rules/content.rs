@@ -239,13 +239,15 @@ fn the_shipped_rules_have_the_features_of_this_build() {
         .into_iter()
         .filter(|name| file(name)["on"] == true)
         .collect();
-    let build =
-        "buildings upgrades beacon walls power waves guns lengths weather chains charges shapes";
-    let mut build: Vec<&str> = build.split(' ').collect();
+    let mut build: Vec<&str> = "buildings upgrades beacon walls power waves guns lengths weather \
+                                chains charges shapes fighters levels"
+        .split(' ')
+        .collect();
     build.sort_by_key(|name| Rules::FILES.iter().position(|file| file == name));
     assert_eq!(on, build);
     // Switches inside a file.
     assert_eq!(file("guns")["powder"]["on"], true);
+    assert_eq!(file("charges")["only_ordered"], true);
     assert_eq!(file("falls")["rough"]["on"], true);
     assert_eq!(file("salvage")["uncovered"]["on"], true);
     // Numbers that are 0 while the rule is off.

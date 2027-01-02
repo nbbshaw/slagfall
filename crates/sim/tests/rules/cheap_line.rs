@@ -288,6 +288,7 @@ fn all_three_ship_switched_off() {
     let shipped = shipped_rules();
     assert_eq!(shipped.chains.unwrap().first_price, None);
     assert_eq!(shipped.supply_orders, None);
+    assert_eq!(shipped.levels.unwrap().goods_discount, None);
     let on = |file: &str| {
         Rules::from_files(|name| match name {
             _ if name == file => shipped_content(name).replace("\"on\": false", "\"on\": true"),
@@ -301,7 +302,9 @@ fn all_three_ship_switched_off() {
     assert_eq!((discount.count, discount.metal), (15, 45));
     let orders = on("supply_orders").supply_orders.unwrap();
     assert_eq!((orders.count, orders.metal, orders.first_fall), (15, 60, 2));
-    assert!(on("supply_orders").levels.is_none());
+    let only_orders = on("supply_orders");
+    assert_eq!(only_orders.chains.unwrap().first_price, None);
+    assert_eq!(only_orders.levels.unwrap().goods_discount, None);
 }
 
 #[test]

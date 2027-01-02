@@ -29,9 +29,9 @@ The game shows one screen at a time. `game/scenes/main.tscn` only switches betwe
 | The list of everything that is stored | `game/scripts/stores/`, `game/text/stores.csv` |
 | The panel of the outpost, where the player buys its next level and picks a crew. Switched on and off by the simulation | `game/scenes/levels/`, `game/scripts/levels/`, `game/text/levels.csv` |
 | The button that ends a run once it is safe | `game/scripts/finish/`, `game/text/finish.csv` |
-| Waves of enemies: the way they walk, the enemies and their hits. Off in `game/data/waves.json` | `game/scenes/waves/`, `game/scripts/waves/` |
+| Waves of enemies: the way they walk, the enemies and their hits | `game/scenes/waves/`, `game/scripts/waves/` |
 | The hive: its nests, pods and watcher, and what it has learned. Off in `game/data/hive.json` | `game/scripts/hive/`, `game/text/hive.csv` |
-| Guard rigs, which fight for the player: their badges, the row of buttons for them, orders, buying and losing one. The code calls them fighters. Off in `game/data/fighters.json` | `game/scripts/rigs/`, `game/text/rigs.csv` |
+| Guard rigs, which fight for the player: their badges, the row of buttons for them, orders, buying and losing one. The code calls them fighters | `game/scripts/rigs/`, `game/text/rigs.csv` |
 | Playing by keyboard, changing keys | `game/scenes/keys/`, `game/scripts/keys/` |
 | Words | `game/text/` |
 | Tests | `game/scripts/tests/` |

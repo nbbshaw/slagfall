@@ -37,7 +37,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `masts/` | Watch masts, near which landing zones show exactly sooner. They need buildings and `rough` in `falls.json`. Off for now |
 | `waves/` | Waves of enemies that march on the pad: when they come, their way, and fighting them. `kinds.rs` says what else comes than marchers, and `climbing.rs` how climbers get over walls, both off for now |
 | `guns/` | Guns against enemies: setting them up, moving them and shooting. New ones are just entries in `guns.json` |
-| `fighters/` | Machines the player buys to fight enemies, called guard rigs in the game: sending them, sheltering, mending and wrecks. Off for now |
+| `fighters/` | Machines the player buys to fight enemies, called guard rigs in the game: sending them, sheltering, mending and wrecks |
 | `rams/` | Fighters with a plow instead of a gun, called ram rigs in the game: buying them, and hitting enemies hard from close by, which shoves them back or towards slag. Off for now |
 | `mortars/` | Mortars that throw shells at groups of enemies and take goods for each from a store that a belt fills. A crew sets them up by the code in `guns/`. Off for now |
 | `trainings/` | What the governor learns during a run: the cards in calm, and what each training does. Off for now |
