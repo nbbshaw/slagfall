@@ -74,12 +74,6 @@ impl FighterRules {
         in_range("crew_hits_for_per_second", hits_for, 0, MOST)
     }
 
-    /// The metal for one more, with this many there or on order. Free ones count, wrecks don't.
-    pub(crate) fn price_with(&self, count: usize) -> u32 {
-        let more = u32::try_from(count.saturating_sub(1)).unwrap_or(u32::MAX);
-        (self.metal_cost_rise.saturating_mul(more)).saturating_add(self.metal_cost)
-    }
-
     /// `level` is that of the command center, or `None` while levels are off.
     pub(super) fn most(&self, level: Option<u32>) -> u32 {
         let of_level = level.and_then(|level| self.most_by_level.get(level as usize - 1));

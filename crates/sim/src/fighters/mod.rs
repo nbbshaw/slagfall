@@ -74,13 +74,6 @@ struct Fighter {
     route: Vec<Point>,
 }
 
-impl Fighters {
-    /// Those on order count too.
-    fn count(&self) -> usize {
-        self.all.len() + self.on_order.len()
-    }
-}
-
 impl Fighter {
     fn new(id: u32, at: Point, health: u32, step: u32) -> Self {
         Self {
@@ -159,6 +152,19 @@ impl Sim {
         fighter.expect("the fighter was just there")
     }
 
+    /// Those on order and the free ones included. A lost one is gone.
+    fn fighter_count(&self) -> usize {
+        let count = |all: &Fighters| all.all.len() + all.on_order.len();
+        self.fighters.as_ref().map_or(0, count)
+    }
+
+    /// What the next one costs, if the first and the second one cost `metal`.
+    pub(crate) fn price_of_next_fighter(&self, metal: u32) -> u32 {
+        let rise = (self.rules.fighters.as_ref()).map_or(0, |rules| rules.metal_cost_rise);
+        let more = u32::try_from(self.fighter_count().saturating_sub(1)).unwrap_or(u32::MAX);
+        rise.saturating_mul(more).saturating_add(metal)
+    }
+
     fn tell_of_fighter(&mut self, event: FighterEvent) {
         self.say(EventKind::Fighters(event));
     }
@@ -234,14 +240,15 @@ impl Sim {
     }
 
     fn buy_fighter(&mut self) -> Result<(), RefusedReason> {
-        let level = self.command_level();
+        let (level, count) = (self.command_level(), self.fighter_count());
+        let rules = self.rules.fighters.as_ref();
+        let metal = rules.map_or(0, |rules| self.price_of_next_fighter(rules.metal_cost));
         let (Some(rules), Some(all)) = (&self.rules.fighters, &mut self.fighters) else {
             return Err(RefusedReason::SwitchedOff);
         };
-        if all.count() >= rules.most(level) as usize {
+        if count >= rules.most(level) as usize {
             return Err(RefusedReason::TooManyFighters);
         }
-        let metal = rules.price_with(all.count());
         if self.salvage.metal < metal {
             return Err(RefusedReason::NotEnoughMetal);
         }
@@ -685,7 +692,7 @@ impl Sim {
             enemy: self.target_of_fighter(fighter),
         };
         Some(FightersView {
-            metal_cost: rules.price_with(fighters.count()),
+            metal_cost: self.price_of_next_fighter(rules.metal_cost),
             ready_seconds: rules.ready_seconds,
             most: rules.most(self.command_level()),
             ready_at_steps: fighters.on_order.clone(),
@@ -739,7 +746,7 @@ impl Sim {
         let soonest = rules.ready_seconds * STEPS_PER_SECOND;
         let most = rules.most(self.command_level());
         ensure(
-            all.count() <= most as usize
+            self.fighter_count() <= most as usize
                 // Each one took at least that long to come.
                 && all.last_id <= rules.at_start + most * (step / soonest + 1)
                 && all.on_order.is_sorted()
