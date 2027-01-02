@@ -2,8 +2,9 @@
 //!
 //! In the flows, each of them carries goods from the building where the first one starts to its
 //! own end. So a building shares what it makes evenly between all the ends it reaches, and what
-//! one of them cannot take goes to the others. An end counts once, however many belts go there. On the map they share the way up to the place where
-//! they part, and slag that cuts it there stops them all.
+//! one of them cannot take goes to the others. An end counts once, however many belts go there.
+//! On the map they share the way up to the place where they part, and slag that cuts it there
+//! stops them all.
 //!
 //! The player can also let one belt come first. It takes all it can, and the others share the rest.
 
