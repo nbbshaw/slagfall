@@ -604,8 +604,8 @@ impl Sim {
 
     /// Takes away every belt that starts or ends at this building.
     pub(crate) fn remove_belts_of(&mut self, building: u32) {
-        let joined = |belt: &&Belt| belt.from == building || belt.to == Some(building);
-        let belts = self.belts().iter().filter(joined).map(|belt| belt.id);
+        let joined = self.belts().iter().filter(|belt| belt.joins(building));
+        let belts = joined.map(|belt| belt.id);
         for belt in belts.collect::<Vec<_>>() {
             self.remove_belt(belt);
         }
@@ -949,6 +949,7 @@ impl Sim {
                 .map(|name| stock(chains.pad, name, rules.pad.holds))
                 .collect(),
             belts: belts.collect(),
+            belt_refunds: self.refunds_with_buildings(),
             split_metal: self.rules.splits.as_ref().map(|splits| splits.metal),
             stores: self.store_views(),
         })

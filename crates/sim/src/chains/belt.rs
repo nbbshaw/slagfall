@@ -27,6 +27,12 @@ pub(super) struct Belt {
     pub(super) is_passed: bool,
 }
 
+impl Belt {
+    pub(super) fn joins(&self, building: u32) -> bool {
+        self.from == building || self.to == Some(building)
+    }
+}
+
 fn is_false(flag: &bool) -> bool {
     !flag
 }

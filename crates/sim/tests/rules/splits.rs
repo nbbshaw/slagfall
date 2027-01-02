@@ -1,13 +1,14 @@
 use std::collections::BTreeSet;
 
 use slagfall_sim::{
-    BeltView, Land, Settled, SettledEventKind, SplitRules, SplitStop, Spot, StoreEvent,
+    BeltView, Land, MenderJob, Settled, SettledEventKind, SplitRules, SplitStop, Spot, StoreEvent,
 };
 
 use super::chains::{
     DRILL, SHOP, chain_events, chain_events_of, chain_rules, chains, lay, place, refused, remove,
     repair, rich, rich_on, rules_that_cut, run_to,
 };
+use super::menders::{buy, with_menders};
 use super::settled::settling_rules;
 use super::stores::{FAR, STORE, accept, fetch, slag_breaks, told, with_charges, with_stores};
 use super::*;
@@ -405,7 +406,7 @@ fn a_cut_stops_what_lies_behind_it() {
 /// The split itself belongs to the way that both share.
 #[test]
 fn a_cut_exactly_on_the_split_stops_both() {
-    let mut tried = 0;
+    let mut most = 0;
     for seed in 1..=100 {
         let mut rules = with_splits(rules_that_cut());
         rules.chains.as_mut().unwrap().belts.cut_radius_per_size = 150;
@@ -418,13 +419,15 @@ fn a_cut_exactly_on_the_split_stops_both() {
         };
         let mut sim = before;
         give(&mut sim, split(1, (x, y), Some(3)));
+        let whole = belt(&sim, 1).refund;
         let events = chain_events(run_to(&mut sim, SALVAGE_AT + 1));
         if belt(&sim, 1).cuts != cuts || !belt(&sim, 2).cuts.is_empty() {
             continue;
         }
-        tried += 1;
         assert_eq!(hourly(&sim), [0, 0], "seed {seed}");
         assert_eq!(passed(&events), [], "seed {seed}");
+        assert_eq!(belt(&sim, 1).refund, whole, "the rest of it is whole");
+        most = most.max(whole);
         // It goes along with the way.
         give(&mut sim, remove(1));
         assert_eq!(belt(&sim, 2).cuts, cuts, "seed {seed}");
@@ -432,7 +435,7 @@ fn a_cut_exactly_on_the_split_stops_both() {
         run(&mut sim, 200);
         assert!(hourly(&sim)[0] > 0, "seed {seed}");
     }
-    assert!(tried > 0);
+    assert!(most > 0);
 }
 
 fn passed(events: &[(u32, ChainEvent)]) -> Vec<(u32, SplitStop)> {
@@ -494,6 +497,37 @@ fn a_split_can_end_at_a_storehouse() {
     assert!(belt(&sim, 3).goods_an_hour > 0);
     assert_eq!(belt(&sim, 2).goods_an_hour, 0);
     assert_eq!(passed(&chain_events(events)), [(2, SplitStop::Full)]);
+}
+
+#[test]
+fn a_way_that_fills_up_again_is_told_again() {
+    let mut rules = with_splits(with_stores(with_charges(chain_rules())));
+    rules.chains.as_mut().unwrap().pad.holds = 1000;
+    let mut sim = rich(rules);
+    for order in [
+        place("sulphur_drill", DRILL),
+        place("powder_workshop", SHOP),
+        place(STORE, FAR),
+        lay(1, Some(2)),
+        lay_to_pad(2, BEND),
+        split(2, BEND, Some(3)),
+    ] {
+        accept(&mut sim, order);
+    }
+    let in_store = |sim: &Sim| chains(sim).stores.unwrap()[0].stocks[0].count;
+    for crew in [2, 3] {
+        let mut events = Vec::new();
+        while in_store(&sim) < 10 || belt(&sim, 3).goods_an_hour > 0 {
+            events.extend(run(&mut sim, 1));
+            assert!(sim.outcome().is_none());
+        }
+        events.extend(run(&mut sim, 20));
+        assert_eq!(passed(&chain_events(events)), [(3, SplitStop::Full)]);
+        accept(&mut sim, fetch(crew, 3));
+        while in_store(&sim) == 10 {
+            sim.advance();
+        }
+    }
 }
 
 /// The explosion cuts the belt to the pad exactly at the split, next to the storehouse. That stops
@@ -610,6 +644,145 @@ fn an_arm_waits_for_the_rest_of_a_belt_that_was_not_finished() {
     assert_eq!(hourly(&sim), [0]);
     run(&mut sim, 1);
     assert!(hourly(&sim)[0] > 0);
+}
+
+/// Nobody waits for the far end of a belt that is gone.
+#[test]
+fn an_arm_never_waits_longer_than_laying_all_of_it_takes() {
+    let mut sim = before_the_split(rich(with_splits(chain_rules())));
+    let near = tiles(&belt(&sim, 1))[0];
+    give(&mut sim, split(1, near, Some(3)));
+    let trunk = belt(&sim, 1);
+    assert!(belt(&sim, 2).ready_at_step < trunk.ready_at_step);
+    give(&mut sim, remove(1));
+    let now = belt(&sim, 2);
+    assert!(now.ready_at_step < trunk.ready_at_step);
+    let wait = now.ready_at_step - sim.step();
+    run(&mut sim, wait + 100);
+    assert!(hourly(&sim)[0] > 0);
+}
+
+/// Shortly after the fall, with a cut before the split and no other.
+fn cut_before_the_split(rules: Rules) -> Sim {
+    let mut rules = with_splits(rules);
+    rules.chains.as_mut().unwrap().belts.cut_radius_per_size = 150;
+    let found = (1..=400).find_map(|seed| {
+        let mut sim = before_the_split(rich_on(seed, rules.clone()));
+        let line = tiles(&belt(&sim, 1));
+        let at = line[line.len() - 3];
+        give(&mut sim, split(1, at, Some(3)));
+        run_to(&mut sim, SALVAGE_AT + 1);
+        let place = |at| line.iter().position(|&tile| tile == at).unwrap();
+        let cuts = belt(&sim, 1).cuts;
+        let is_right = belt(&sim, 2).cuts.is_empty()
+            && !cuts.is_empty()
+            && cuts.iter().all(|cut| place((cut.x, cut.y)) < place(at));
+        is_right.then_some(sim)
+    });
+    let sim = found.unwrap();
+    assert_eq!(hourly(&sim), [0, 0]);
+    sim
+}
+
+#[test]
+fn a_mender_opens_both_ways_of_a_split() {
+    let rules = with_menders(rules_that_cut());
+    let mend = rules.chains.as_ref().unwrap().belts.mend_metal;
+    let mut sim = cut_before_the_split(rules);
+    let (cuts, metal) = (belt(&sim, 1).cuts.len() as u32, sim.snapshot().metal);
+    for crew in 1..=3 {
+        give(&mut sim, Order::ShelterCrew { crew });
+    }
+    accept(&mut sim, buy(MenderJob::Belts));
+    // The belt that it flies to is taken up, and the cut goes on to the other one.
+    let mut without = sim.clone();
+    while without.snapshot().menders.unwrap().all.is_empty() {
+        without.advance();
+    }
+    run(&mut without, 3);
+    accept(&mut without, remove(1));
+    for (sim, ways) in [(&mut sim, 2), (&mut without, 1)] {
+        while hourly(sim).contains(&0) {
+            sim.advance();
+            assert!(sim.outcome().is_none());
+        }
+        assert_eq!(hourly(sim).len(), ways);
+        assert!(chains(sim).belts.iter().all(|belt| belt.cuts.is_empty()));
+    }
+    assert_eq!(sim.snapshot().metal, metal - 1 - cuts * mend);
+}
+
+/// Only the way behind the split leads on to the pad.
+#[test]
+fn a_settled_region_mends_the_way_that_a_split_shares() {
+    let mut rules = with_splits(settling_rules());
+    rules.shields.start.clear();
+    rules.chains.as_mut().unwrap().belts.cut_radius_per_size = 300;
+    let found = (1..=400).find_map(|seed| {
+        let mut sim = split_line(rich_on(seed, rules.clone()));
+        give(&mut sim, lay(3, None));
+        while sim.outcome().is_none() {
+            sim.advance();
+        }
+        let line = tiles(&belt(&sim, 1));
+        let place = |at| line.iter().position(|&tile| tile == at);
+        let shared = |cut: &Spot| place((cut.x, cut.y)) <= place(BEND);
+        let [Spot { x, y }] = belt(&sim, 1).cuts[..] else {
+            return None;
+        };
+        let is_right = shared(&Spot { x, y })
+            && belt(&sim, 2).cuts.is_empty()
+            && belt(&sim, 3).cuts.is_empty();
+        if !is_right {
+            return None;
+        }
+        let mut region = sim.settle().unwrap();
+        assert_eq!(region.cut_belts(), [1]);
+        let begins = region.step() + 100;
+        region.expect_fall(2, begins).unwrap();
+        region.advance_to(begins + 2000);
+        // The fall may have cut more than can be mended after it.
+        region.cut_belts().is_empty().then_some(region)
+    });
+    let mut region = found.unwrap();
+    let before = region.goods_on_pad("powder");
+    region.advance_to(region.step() + 6000);
+    // More than the drill and the workshop had left.
+    let more = region.goods_on_pad("powder") - before;
+    assert!(more > 25, "{more}");
+}
+
+/// The two arms share a stretch that is paid back with the second of them.
+#[test]
+fn a_building_says_what_all_its_belts_give_back() {
+    let mut rules = with_splits(chain_rules());
+    rules.chains.as_mut().unwrap().belts.tiles_per_metal = 2;
+    let mut sim = before_the_split(rich(rules));
+    let on_first = tiles(&belt(&sim, 1))[3];
+    give(&mut sim, split(1, BEND, Some(3)));
+    give(&mut sim, split(1, on_first, Some(3)));
+    run(&mut sim, 400);
+    let all = chains(&sim);
+    let refunds = all.belt_refunds.unwrap();
+    assert_eq!(
+        refunds.iter().map(|one| one.building).collect::<Vec<_>>(),
+        [1, 2, 3]
+    );
+    for one in &refunds {
+        let mut sim = sim.clone();
+        let snapshot = sim.snapshot();
+        let placed = snapshot.buildings.unwrap().placed;
+        let own = placed.iter().find(|all| all.id == one.building).unwrap();
+        let building = one.building;
+        give(
+            &mut sim,
+            Order::Buildings(BuildingOrder::RemoveBuilding { building }),
+        );
+        let paid = sim.snapshot().metal - snapshot.metal;
+        assert_eq!(paid, own.refund + one.metal, "building {building}");
+    }
+    let apart: u32 = all.belts.iter().map(|belt| belt.refund).sum();
+    assert!(refunds[0].metal > apart, "{} and {apart}", refunds[0].metal);
 }
 
 #[test]

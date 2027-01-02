@@ -496,6 +496,11 @@ impl Production {
         Ok((self.belt(belt)?.now * steps / GRAINS) as u32)
     }
 
+    /// Whether any goods move on a belt now, also if that is less than one in an hour.
+    pub fn carries(&self, belt: BeltId) -> Result<bool, Refused> {
+        Ok(self.belt(belt)?.now > 0)
+    }
+
     /// How many goods a building makes in an hour now. 0 for one that only keeps goods.
     pub fn made_an_hour(&self, site: SiteId) -> Result<u32, Refused> {
         let steps = u64::from(3600 * STEPS_PER_SECOND);

@@ -290,6 +290,15 @@ func test_the_report() -> void:
 	_check(_feature().report(false).is_empty(), "the next fall starts afresh")
 
 
+## Two belts that split share a stretch, which only the simulation can count.
+func test_what_the_belts_of_a_building_give_back() -> void:
+	var sim := ChainSim.new()
+	sim.lay()
+	_check(ChainWords.refund(1, sim.state) == 3, "what its belt gives back")
+	sim.change({"belt_refunds": [{"building": 1, "metal": 5}]})
+	_check(ChainWords.refund(1, sim.state) == 5 and ChainWords.refund(9, sim.state) == 0, "or what the simulation says")
+
+
 func test_everything_has_words() -> void:
 	for key: String in ["no_deposit", "no_such_belt", "wrong_goods", "no_route", "not_now", "no_way_there", "not_seen"]:
 		_check(tr("screen.refused." + key) != "screen.refused." + key, key + " has words")
