@@ -318,6 +318,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 {"step":480,"type":"fighter_fired","fighter":1,"x":14214,"y":11086,"enemy":1,"enemy_x":13999,"enemy_y":11305,"damage":15}
 {"step":480,"type":"enemy_hit_fighter","enemy":1,"fighter":1,"x":14214,"y":11086,"damage":10,"health":50}
 {"step":626,"type":"fighter_hurt","fighter":1,"zone":1,"x":12929,"y":4245,"size":3,"damage":40,"health":0,"cover":"none","shield":null}
+{"step":586,"type":"fighter_in_zone","fighter":1,"zone":1,"x":12990,"y":5962,"lands_at_step":626}
 {"step":993,"type":"fighter_saved","fighter":3,"reason":"shield","shield":1,"zone":3,"x":11209,"y":3641,"size":3}
 {"step":1040,"type":"fighter_mended","fighter":3,"x":11136,"y":4224}
 {"step":626,"type":"fighter_lost","fighter":1,"x":12929,"y":4245}
@@ -467,6 +468,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 | `fighter_returns` | It goes back without an order to `x` and `y`, where the player sent it last: after the fall, or once it is mended. |
 | `fighter_fired` | One shot, at most one a second for each fighter. `x` and `y` are the fighter. The `enemy_hurt` that follows has the health the enemy has left. |
 | `enemy_hit_fighter` | Once a second for each enemy that a fighter holds up. `x` and `y` are the fighter, and `health` is what it has left. |
+| `fighter_in_zone` | Only when zones start out rough. The same as `crew_in_zone`, for a fighter. It follows those for crews. |
 | `fighter_hurt`, `fighter_saved` | The same as `crew_hurt` and `crew_saved`, for a fighter. |
 | `fighter_mended` | It has all its health again. |
 | `fighter_lost` | It is gone for good, after the event that left it with no `health`. |
