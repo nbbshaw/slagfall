@@ -90,8 +90,12 @@ func test_a_feature_has_its_place() -> void:
 	sim.state["posts"] = [{"id": 7, "x": 11000, "y": 7000}]
 	_sim.advanced.emit(sim.steps)
 	await tree.process_frame
-	_check(posts.button.is_visible_in_tree(), "its button shows once the run has it")
-	_check(posts.button.get_index() < _control("Cancel").get_index(), "before Cancel")
+	orders.toggle_crew(1)
+	await _show_crew_orders()
+	_check(posts.button.is_visible_in_tree(), "its button shows among the orders for a crew once the run has it")
+	_check(posts.button.global_position.x > _control("Treat").global_position.x, "after those that are always there")
+	orders.toggle_crew(1)
+	sim.command = {}
 	_check(posts.label in view.feature_labels.call(), "its words make room for others")
 
 	await _tap(_on_screen(11000, 7000))
@@ -119,19 +123,22 @@ func test_a_feature_has_its_place() -> void:
 func test_a_feature_gets_places() -> void:
 	var posts: Posts = screen.get_node("Features").get_child(-1)
 	var sim: FakeSim = _sim._sim
-	await _tap(posts.button.get_global_rect().get_center())
+	orders.toggle_crew(1)
+	await _tap_crew_order("AddPost")
 	_check(orders.placing == posts and "post goes" in _text("Notice"), "it can ask for a place")
 	_check(_control("Cancel").is_visible_in_tree(), "which can be cancelled")
 	await _tap(_on_screen(11000, 7000))
 	_check(posts.placed[-1][1] == 7, "it hears what is at the place")
 	_check(orders.placing == posts, "it goes on until it says so")
-	await _tap(_on_screen(12000, 12000))
+	await _tap(_on_screen(12000, 11000))
 	_check(sim.command.type == "place_post" and absi(sim.command.x - 12000) < 30, "it gives the order")
-	_check(orders.placing == null and not _control("Cancel").is_visible_in_tree(), "and ends the choice")
-	await _tap(posts.button.get_global_rect().get_center())
+	_check(orders.placing == null and (_control("Cancel") as Button).disabled, "and ends the choice")
+	orders.toggle_crew(1)
+	await _tap_crew_order("AddPost")
 	await _tap(_centre("Cancel"))
 	_check(orders.placing == null and not _control("NoticePanel").visible, "Cancel ends it, and takes its hint away")
-	await _tap(posts.button.get_global_rect().get_center())
+	orders.toggle_crew(1)
+	await _tap_crew_order("AddPost")
 	await _press_key(KEY_ESCAPE)
 	_check(orders.placing == null, "Escape ends it too")
 

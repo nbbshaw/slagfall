@@ -20,7 +20,7 @@ const LEAST_NOTICE := 200.0
 @onready var report: ReportPanel = %ReportPanel
 @onready var question: QuestionCard = %QuestionCard
 @onready var orders: OrderBar = %OrderBar
-@onready var pace: PaceBar = %PaceBar
+@onready var pace: PaceBar = orders.pace
 @onready var setup: SetupPanel = %SetupPanel
 @onready var targets: TargetList = %TargetList
 ## Where the story reader puts what a crew says. It lies over the map, beneath the panels.
@@ -35,7 +35,14 @@ var _running := false
 @onready var _top: FitScroll = %TopScroll
 @onready var _top_row: Container = $SafeArea/Rows/TopScroll/Top
 @onready var _order_scroll: FitScroll = %OrderScroll
-@onready var _controls: Control = %Controls
+@onready var _gap: Control = $SafeArea/Rows/Gap
+@onready var _setup_scroll: FitScroll = %SetupScroll
+@onready var _over_rows: Control = %OverRows
+
+## A button about the whole run, away from the orders. It stays in view whatever is chosen.
+var _run_order: Button
+## Hides it without changing whether it is offered.
+var _run_order_place := Control.new()
 
 
 func _ready() -> void:
@@ -43,6 +50,14 @@ func _ready() -> void:
 	pace.speed_pressed.connect(speed_pressed.emit)
 	pace.more_toggled.connect(_show_setup)
 	orders.cancel_pressed.connect(cancel_pressed.emit)
+	orders.refused.connect(notice.show_notice)
+	orders.crew_pressed.connect(func(_crew: int) -> void: pace.open_more(false))
+	orders.menu.opened.connect(pace.open_more.bind(false))
+	orders.hold_panels(%OrderPanels)
+	# The message would lie over the orders that the player opened.
+	orders.crew_menu.visibility_changed.connect(func() -> void:
+		if orders.crew_menu.visible:
+			notice.hide())
 	_open_list.pressed.connect(targets.open)
 	# The settings hide this while they are open, and may have changed what it offers.
 	visibility_changed.connect(_offer_list)
@@ -51,7 +66,7 @@ func _ready() -> void:
 	targets.resized.connect(_share_screen)
 	targets.closed.connect(_leave_list)
 	pace.open_more(true)
-	for part: Control in [_order_scroll, _controls, notice]:
+	for part: Control in [_order_scroll, _setup_scroll, orders, notice]:
 		part.minimum_size_changed.connect(_share_height)
 		part.visibility_changed.connect(_share_height)
 	hint.changed.connect(_share_height)
@@ -66,8 +81,6 @@ func _ready() -> void:
 		change.connect(func() -> void: _top.reveal(report))
 	report.item_rect_changed.connect(_share_height)
 	question.changed.connect(func() -> void: _top.reveal(question))
-	orders.pace = pace
-	orders.fit_text()
 	_top.headings.assign([status.phase])
 	_top.short_heading = status.short_phase
 	_share_height()
@@ -82,6 +95,41 @@ func add_top_panel(panel: Control) -> void:
 		_top.headings.append((panel as WavesPanel).words)
 	for change: Signal in [panel.resized, panel.visibility_changed]:
 		change.connect(_place_notice)
+
+
+## Takes the button about the whole run.
+func add_run_order(button: Button) -> void:
+	_run_order = button
+	button.custom_minimum_size.y = OrderBar.FINGER
+	_run_order_place.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_over_rows.add_child(_run_order_place)
+	_run_order_place.add_child(button)
+	LineIcons.fit(button)
+	for change: Signal in [button.visibility_changed, button.minimum_size_changed]:
+		change.connect(_place_notice, CONNECT_DEFERRED)
+	for change: Signal in [_gap.item_rect_changed, orders.menu.visibility_changed, orders.crew_menu.visibility_changed]:
+		change.connect(_place_run_order)
+
+
+## In the corner at the top right if the panels leave it free, or right below them. There it makes
+## way for a list that the player opened, which needs the same room.
+func _place_run_order() -> void:
+	if _run_order == null:
+		return
+	LineIcons.fit(_run_order)
+	_run_order.reset_size()
+	var area := _over_rows.get_global_rect()
+	var top := _gap.global_position.y - area.position.y if _is_run_order_under() else 0.0
+	_run_order.position = Vector2(area.size.x - _run_order.size.x, top)
+	_run_order_place.visible = not _is_run_order_under() or not orders.menu.visible and not orders.crew_menu.visible
+
+
+func _is_run_order_under() -> bool:
+	var used := status.get_global_rect().end.x
+	for panel: Control in _top_row.get_children():
+		if panel.visible:
+			used = maxf(used, panel.get_global_rect().end.x)
+	return used + OrderBar.GAP > _over_rows.get_global_rect().end.x - _run_order.size.x
 
 
 ## Clears away the last run and the choices for starting one.
@@ -110,12 +158,15 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 ## which takes whole rows.
 func covers() -> Array[Rect2]:
 	var parts: Array[Control] = [notice, hint, story_reply, targets]
-	for row: Node in [_top_row, orders, orders.crews, orders.get_node(^"Actions"), orders.menu, pace, setup]:
+	parts.append_array(orders.parts())
+	if _run_order != null:
+		parts.append(_run_order)
+	for row: Node in [_top_row, %OrderPanels, orders.menu, orders.crew_menu, setup]:
 		parts.append_array(row.get_children().filter(func(part: Node) -> bool: return part is Control))
 	var found: Array[Rect2] = []
 	for part in parts:
 		# These only hold the buttons, with map between them.
-		if part.is_visible_in_tree() and part.name not in [&"Crews", &"Actions", &"BuildMenu"]:
+		if part.is_visible_in_tree() and part.name not in [&"BuildMenu", &"CrewMenu"]:
 			var rect := part.get_global_rect()
 			for scroll: Control in [_top, _order_scroll]:
 				if scroll.is_ancestor_of(part):
@@ -143,14 +194,21 @@ func show_pace(running: bool, paused: bool, speed: int, waiting := false) -> voi
 func _share_height() -> void:
 	if not is_inside_tree():
 		return
-	var left := SafeArea.room(_rows).y - _controls.get_combined_minimum_size().y
+	var left := SafeArea.room(_rows).y - orders.get_combined_minimum_size().y
 	var gaps := 2
-	if _order_scroll.visible:
-		left -= _order_scroll.get_combined_minimum_size().y
-		gaps += 1
+	# The bar stays whole, and so does the clock.
+	var least_gaps := 3 * _rows.get_theme_constant(&"separation")
+	for scroll: FitScroll in [_order_scroll, _setup_scroll]:
+		scroll.limit = floorf(clampf(left - LEAST_TOP - least_gaps, LEAST_TOP, SafeArea.room(_rows).y * scroll.share))
+	for part: Control in [_order_scroll, _setup_scroll]:
+		if part.visible:
+			left -= part.get_combined_minimum_size().y
+			gaps += 1
 	# A message lies over the map. Panels that would reach under it end above it instead.
 	if notice.visible and not notice.top_level:
 		left -= notice.get_combined_minimum_size().y
+	elif _run_order != null and _run_order.is_visible_in_tree() and _is_run_order_under():
+		left -= _run_order.size.y
 	left -= gaps * _rows.get_theme_constant(&"separation")
 	# A long message in large text can be too high even for the clock alone. Then it reaches over
 	# the orders, and not under the clock.
@@ -161,7 +219,8 @@ func _share_height() -> void:
 	status.put_stores_first(orders.is_flat())
 	if orders.is_flat() and not status.for_testers and _top_row.get_children().all(
 			func(panel: Control) -> bool: return panel == status or not panel.visible):
-		left = minf(left, status.least_height())
+		# While a place is being chosen, the map needs even the room of the stores.
+		left = minf(left, _top.heading_height() if orders.makes_room else status.least_height())
 	_top.limit = maxf(left, LEAST_TOP)
 	# Under the other panels if it fits there. Otherwise the row scrolls to it, and it gets
 	# all that shows then.
@@ -192,7 +251,7 @@ func covered_parts() -> Array[Rect2]:
 			parts.append(panel.get_global_rect().intersection(_top.get_global_rect()))
 	if _top.pinned_part().has_area():
 		parts.append(_top.pinned_part())
-	for panel: Control in [_order_scroll, _controls, targets]:
+	for panel: Control in [_order_scroll, _setup_scroll, orders, targets]:
 		if panel.is_visible_in_tree():
 			parts.append(panel.get_global_rect())
 	return parts
@@ -207,8 +266,13 @@ func _place_notice() -> void:
 			used = maxf(used, panel.get_global_rect().end.x)
 	var room := rows.end.x - used - _rows.get_theme_constant(&"separation")
 	if rows.size.y < StatusPanel.LOW_SCREEN and not report.visible and room >= LEAST_NOTICE * TextSize.factor:
-		notice.go_to_top(Vector2(rows.end.x, rows.position.y), room)
+		_place_run_order()
+		var below := 0.0
+		if _run_order != null and _run_order.visible and _run_order.position.y == 0.0:
+			below = _run_order.size.y + OrderBar.GAP
+		notice.go_to_top(Vector2(rows.end.x, rows.position.y + below), room)
 	else:
+		_place_run_order()
 		notice.go_to_bottom()
 	_share_height()
 
@@ -217,7 +281,14 @@ func _place_notice() -> void:
 func _show_setup(on: bool) -> void:
 	setup.visible = on
 	status.for_testers = on
-	orders.visible = _running and not on
+	_setup_scroll.visible = on
+	# Not the row around it, which follows. Hiding both at once leaves Godot with a wrong idea of
+	# what shows.
+	%OrderPanels.visible = not on
+	# Upright, a phone has no room for both.
+	var screen := get_viewport().get_visible_rect().size
+	orders.shows_orders = _running and not (on and screen.x < OrderBar.WIDE)
+	_place_run_order()
 	if on:
 		setup_opened.emit()
 

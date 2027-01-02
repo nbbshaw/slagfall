@@ -19,6 +19,7 @@ use crate::clock::PhaseRules;
 use crate::crews::CrewRules;
 use crate::falls::{FallRules, ShapeRules};
 use crate::fetching::FetchingRules;
+use crate::fighters::FighterRules;
 use crate::guns::GunRules;
 use crate::hiring::HiringRules;
 use crate::lengths::LengthRules;
@@ -108,6 +109,9 @@ pub struct Rules {
     pub levels: Option<LevelRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lengths: Option<LengthRules>,
+    /// Needs waves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fighters: Option<FighterRules>,
 }
 
 /// Large enough for any sensible rule. With the tighter limits below, no sum can overflow:
@@ -116,7 +120,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 33] = [
+    pub const FILES: [&str; 34] = [
         "phases",
         "falls",
         "pad",
@@ -150,6 +154,7 @@ impl Rules {
         "hiring",
         "levels",
         "lengths",
+        "fighters",
     ];
 
     /// Puts the rules together from the content files. `read` gives the text of the file with
@@ -190,6 +195,7 @@ impl Rules {
             hiring: from_file("hiring", &read)?,
             levels: from_file("levels", &read)?,
             lengths: from_file("lengths", &read)?,
+            fighters: from_file("fighters", &read)?,
         };
         rules.check()?;
         Ok(rules)
@@ -286,6 +292,7 @@ impl Rules {
                 "levels",
                 self.levels.as_ref().map_or(Ok(()), LevelRules::check),
             ),
+            ("fighters", self.check_fighters()),
         ] {
             result.map_err(|why| format!("{name}.json: {why}"))?;
         }
@@ -364,6 +371,16 @@ impl Rules {
         let works = self.chains.iter().flat_map(|all| &all.kinds);
         let kinds = plain.chain(works.map(|kind| &kind.building));
         Some(kinds.map(|kind| kind.name.as_str()).collect())
+    }
+
+    fn check_fighters(&self) -> Result<(), String> {
+        let Some(fighters) = &self.fighters else {
+            return Ok(());
+        };
+        if self.waves.is_none() {
+            return Err("waves.json must be on too, or there is nobody to fight".to_owned());
+        }
+        fighters.check(self.levels.as_ref().map(|_| 1))
     }
 
     fn check_loss(&self) -> Result<(), String> {

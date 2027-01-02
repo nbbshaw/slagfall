@@ -55,6 +55,8 @@ var feature_things := func() -> Dictionary[String, Node3D]: return {}
 var feature_crowds := func() -> Dictionary[Mesh, Dictionary]: return {}
 ## Gives the landing zones whose size a feature says itself.
 var named_zones := func() -> Array: return []
+## Whether the run stands still, so that nobody walks.
+var is_paused := func() -> bool: return false
 ## Gives the places that enemies come from now.
 var ways_in := func() -> Array[Vector3]: return []
 ## Where a shield covers the outpost from, while the player places one.
@@ -102,6 +104,13 @@ func _spread_labels() -> void:
 	for zone in _zones:
 		(_zones[zone].get_child(0) as MapLabel).visible = zone not in named
 		_clear_ring(_zones[zone], camera)
+	# While slag is on its way, sizes and crews matter more than numbers that the panel tells too.
+	var in_warning := not _zones.is_empty()
+	_pad_label.may_go = in_warning
+	for shield: ShieldShape in _shields.values():
+		shield.label.may_go = in_warning and shield.is_whole()
+	for label: MapLabel in _amounts():
+		label.visible = _shows_amounts()
 	# Zones come first and keep their places, so that nobody has to guess which one is meant.
 	var labels: Array = _zones.values().map(func(zone: Node) -> Node: return zone.get_child(0))
 	labels += _standing_numbers()
@@ -153,9 +162,10 @@ func _clear_ring(zone: Node3D, camera: Camera3D) -> void:
 	words.home = Vector2(0.0, above)
 
 
-## The numbers of crews that stand still. The others would push the words about as they walk.
+## The numbers of crews that stand still. The others would push the words about as they walk, so
+## they count only in a pause.
 func _standing_numbers() -> Array:
-	return _crews.values().filter(func(crew: CrewShape) -> bool: return crew.standing).map(
+	return _crews.values().filter(func(crew: CrewShape) -> bool: return crew.standing or is_paused.call()).map(
 			func(crew: CrewShape) -> MapLabel: return crew.number)
 
 
@@ -304,7 +314,7 @@ func crew_at_badge(at: Vector2) -> int:
 func choose(crews: Array[int], shield: int) -> void:
 	_crew_chosen = not crews.is_empty()
 	for label: MapLabel in _amounts():
-		label.visible = _crew_chosen
+		label.visible = _shows_amounts()
 	for id in _crews:
 		_crews[id].choose(id in crews)
 	for id in _shields:
@@ -522,10 +532,15 @@ func _show_pile(pile: Dictionary) -> void:
 	label.gives_way = true
 	# Ordinary metal is always there, so its amount shows only while a crew waits for an order.
 	label.set_meta("metal_only", pile.rare_metal == 0)
-	label.visible = pile.rare_metal > 0 or _crew_chosen
+	label.visible = pile.rare_metal > 0 or _shows_amounts()
 	label.text = (
 			tr("screen.map.rare").format({"count": pile.rare_metal}) if pile.rare_metal > 0
 			else tr("screen.map.metal").format({"count": pile.metal}))
+
+
+## Not while slag is on its way, when the map has more urgent things to say.
+func _shows_amounts() -> bool:
+	return _crew_chosen and _zones.is_empty()
 
 
 ## The labels of piles that hold only ordinary metal.

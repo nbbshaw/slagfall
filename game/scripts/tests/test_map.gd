@@ -322,3 +322,50 @@ func test_places_are_found_again_after_a_change() -> void:
 		view.draw(0.0)
 		_check(not is_same(MapLabel._last_spread, found), "%s changed, so places are found again" % change[0])
 	view.covered = hud.covers
+
+
+func test_a_warning_shows_sizes_and_crews_before_numbers() -> void:
+	var sim := _new_paused_run()
+	orders.toggle_crew(1)
+	sim.state.piles[0].rare_metal = 0
+	sim.state.shields[0].health = sim.state.shields[0].max_health
+	_sim.advanced.emit(sim.steps)
+	var pile: MapLabel = view._piles.values()[0].get_child(0)
+	view.draw(0.0)
+	_check(pile.visible, "amounts show while a crew is chosen")
+	sim.state.zones.append({"zone": 1, "x": 8192, "y": 8192, "radius": 500, "likely_size": 2, "blast_radius": 900})
+	for crew: Dictionary in sim.state.crews:
+		crew.merge({"x": 8192 + 40 * crew.id, "y": 8192, "task": "move"}, true)
+	_sim.advanced.emit(sim.steps)
+	view.draw(0.0)
+	_check(not pile.visible, "but not while slag is on its way")
+	_check(view._pad_label.may_go and view._shields[1].label.may_go, "numbers that the panel tells too make way for the sizes")
+	var size: MapLabel = view._zones[1].get_child(0)
+	_check(not size.may_go and size.layers == 1, "the sizes stay")
+	for crew: CrewShape in view._crews.values():
+		_check(crew.number.layers == 1 and not crew.number._rect_on_screen(_camera).grow(-0.5).intersects(size._rect_on_screen(_camera)),
+				"and the crews keep off them in a pause")
+	sim.state.shields[0].health = 40
+	_sim.advanced.emit(sim.steps)
+	view.draw(0.0)
+	_check(not view._shields[1].label.may_go, "a damaged shield keeps its number")
+	sim.state.zones.clear()
+	_sim.advanced.emit(sim.steps)
+	view.draw(0.0)
+	_check(pile.visible and not view._pad_label.may_go, "afterwards everything is back")
+	orders.clear()
+
+
+func test_a_label_goes_only_where_nothing_is_free() -> void:
+	_new_paused_run()
+	var label: MapLabel = view._pad_label
+	var crowd := MapLabel.new("\n".join(range(20).map(func(_line: int) -> String: return "Large or medium ".repeat(6))), 0.0)
+	label.add_sibling(crowd)
+	_camera.look_at_ground(label.global_position)
+	label.may_go = true
+	MapLabel.spread([crowd, label], _camera)
+	_check(label.layers == 0, "it goes where others fill everything near it")
+	crowd.text = "Large"
+	MapLabel.spread([crowd, label], _camera)
+	_check(label.layers == 1, "and is back as soon as there is room")
+	crowd.free()

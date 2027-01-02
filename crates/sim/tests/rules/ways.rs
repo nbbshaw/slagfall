@@ -5,9 +5,9 @@ use super::*;
 use slagfall_sim::Land;
 
 /// Land with a cliff between the pad and `BEHIND_CLIFF`, and a ledge nobody can climb.
-const SEED: u64 = 2;
-const BEHIND_CLIFF: (i32, i32) = (7296, 7808);
-const LEDGE: (i32, i32) = (10112, 9600);
+pub(super) const SEED: u64 = 2;
+pub(super) const BEHIND_CLIFF: (i32, i32) = (7296, 7808);
+pub(super) const LEDGE: (i32, i32) = (10112, 9600);
 
 fn sim_on_land(seed: u64, mut rules: Rules, walk_around: bool) -> Sim {
     rules.crews.walk_around = walk_around;

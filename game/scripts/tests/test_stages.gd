@@ -200,7 +200,7 @@ func test_fits_on_phones() -> void:
 						"%s fits at %s with text at %s: %s" % [key, size, factor, _control("Notice").get_global_rect()])
 			for name: String in ["StagesPanel", "CallProvingFall"]:
 				var part := _control(name)
-				var row: Control = hud.get_node("SafeArea/Rows/TopScroll") if name == "StagesPanel" else _control("OrderScroll")
+				var row: Control = hud.get_node("SafeArea/Rows/TopScroll") if name == "StagesPanel" else hud.get_node("SafeArea/Rows")
 				var rect := part.get_global_rect()
 				var shown := rect.intersection(row.get_global_rect())
 				var when := "%s at %s with text at %s" % [name, size, factor]
@@ -286,3 +286,34 @@ func _feature() -> StagesFeature:
 func _frames(count := 3) -> void:
 	for frame in count:
 		await tree.process_frame
+
+
+func test_the_last_stand_stays_in_view_but_covers_no_list() -> void:
+	_ready_run()
+	for spec: Array in [[Vector2i(1280, 720), 1.0], [Vector2i(916, 411), 1.0], [Vector2i(640, 360), 1.0], [Vector2i(801, 360), 2.0], [Vector2i(360, 640), 2.0], [Vector2i(360, 640), 1.0]]:
+		tree.root.size = spec[0]
+		TextSize.apply(tree, spec[1])
+		hud.orders.menu.close()
+		hud.notice.hide()
+		await _frames(14)
+		var when := "at %s, %d%% text" % [spec[0], spec[1] * 100]
+		var button := _control("CallProvingFall")
+		for crew: int in [1, 2]:
+			orders.clear()
+			orders.toggle_crew(crew)
+			hud.notice.hide()
+			await _frames(14)
+			_check(button.is_visible_in_tree() and hud.safe_part().grow(1.0).encloses(button.get_global_rect()), "it is whole " + when)
+			for part in hud.orders.parts():
+				_check(part is not Button or not part.is_visible_in_tree() or not part.get_global_rect().intersects(button.get_global_rect()),
+						"%s is free %s: %s, %s" % [part.name, when, part.get_global_rect(), button.get_global_rect()])
+		hud.orders.menu._press()
+		await _frames(14)
+		for offer: Control in hud.orders.menu.get_children():
+			_check(not button.is_visible_in_tree() or not offer.is_visible_in_tree() or not offer.get_global_rect().intersects(button.get_global_rect()), "%s is free %s" % [offer.name, when])
+		hud.orders.menu.close()
+		await _frames(14)
+		_check(button.is_visible_in_tree(), "closing the list brings it back " + when)
+	orders.clear()
+	TextSize.apply(tree, 1.0)
+	tree.root.size = Vector2i(1280, 720)

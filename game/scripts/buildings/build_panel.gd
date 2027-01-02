@@ -41,8 +41,8 @@ func _ready() -> void:
 func show_place(words: String, allowed: bool, moves := false) -> void:
 	_show_only([_words_panel, _build])
 	_build.text = tr("guns.move_here" if moves else "buildings.build_here")
-	_say(words)
 	_build.disabled = not allowed
+	_say_place(words)
 	_appear()
 
 
@@ -64,6 +64,7 @@ func show_building(building: Dictionary, words: String, asks: bool, belts := 0, 
 			_powder.set_pressed_no_signal(building.powder.on)
 			_powder.text = GunWords.switch(loads, building.powder.on)
 	_show_only(parts)
+	_wants_map = false
 	var is_low := get_viewport_rect().size.y < StatusPanel.LOW_SCREEN
 	if GunWords.is_gun(building):
 		# Three buttons take a line of their own on a phone.

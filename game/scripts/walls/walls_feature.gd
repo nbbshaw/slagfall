@@ -86,8 +86,8 @@ func show_snapshot(snapshot: Dictionary, _steps_per_second: int) -> void:
 	_button.visible = snapshot.outcome == null
 	_button.text = tr("walls.wall").format({"metal": WallWords.most(snapshot.walls)})
 	# Slag beside the pad costs nothing.
-	_button.disabled = not _may_raise() or snapshot.metal == 0 and snapshot.walls.sides.all(
-			func(side: Dictionary) -> bool: return side.slag == null)
+	var is_free: bool = snapshot.walls.sides.any(func(side: Dictionary) -> bool: return side.slag != null)
+	grey_out(_button, tr("walls.not_now") if not _may_raise() else "" if is_free else why_not_paid(snapshot, 1))
 	if _shapes.is_empty():
 		for side: Dictionary in snapshot.walls.sides:
 			var shape := WallShape.new(side, snapshot.pad)

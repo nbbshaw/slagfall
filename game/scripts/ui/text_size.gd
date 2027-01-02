@@ -4,6 +4,10 @@ class_name TextSize
 ## Things that size their own text join this group and have a `fit_text` method.
 const GROUP := &"fits_text"
 
+## The bar has many buttons in few rows. At the normal size its words are as large as all others,
+## and from there they grow as if they were this small, so that large text still fits.
+const GROW_LESS: Dictionary[StringName, float] = {&"BarButton": 13.0, &"CrewLabel": 13.0}
+
 ## 1 is the normal size. Change it with `apply`. The accessibility settings do.
 static var factor := 1.0
 
@@ -20,6 +24,8 @@ static func apply(tree: SceneTree, new_factor: float) -> void:
 			_base[type] = theme.get_font_size(&"font_size", type)
 	for type: StringName in _base:
 		var size := roundi(_base[type] * factor)
+		if factor > 1.0 and type in GROW_LESS:
+			size = maxi(_base[type], roundi(GROW_LESS[type] * factor))
 		if type == &"":
 			theme.default_font_size = size
 		else:

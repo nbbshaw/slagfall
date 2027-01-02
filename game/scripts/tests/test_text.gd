@@ -59,8 +59,8 @@ func test_no_keys_or_blanks_on_screen() -> void:
 func test_text_size() -> void:
 	_new_paused_run()
 	TextSize.apply(tree, 1.5)
-	for part: Array in [["Shelter", 24], ["ReportTitle", 30], ["Status", 20], ["Crew1", 20]]:
-		var size := _control(part[0]).get_theme_font_size("font_size")
+	for part: Array in [["Shelter", 20], ["ReportTitle", 30], ["Status", 20], ["Crew1/First", 20]]:
+		var size: int = (_control("Crew1").get_node("First") if part[0] == "Crew1/First" else _control(part[0])).get_theme_font_size("font_size")
 		_check(size == part[1], "%s follows the text size: %d" % [part[0], size])
 	TextSize.apply(tree, 1.0)
 	_check(_control("Shelter").get_theme_font_size("font_size") == 16, "the text goes back to its normal size")
@@ -142,3 +142,15 @@ func _files(folder: String) -> Array[String]:
 		if name.get_extension() in ["gd", "tscn"]:
 			found.append(folder.path_join(name))
 	return found
+
+
+## What is pressed or read in a fall is as large as all other text. Only a second line may be smaller.
+func test_nothing_to_press_is_small() -> void:
+	_new_paused_run()
+	orders.toggle_crew(1)
+	await tree.process_frame
+	for part in hud.orders.parts():
+		if part is CrewButton:
+			_check((part.get_node("First") as Label).get_theme_font_size("font_size") >= 16, "%s is large enough" % part.name)
+		elif part is Button:
+			_check(part.get_theme_font_size("font_size") >= 16, "%s is large enough" % part.name)

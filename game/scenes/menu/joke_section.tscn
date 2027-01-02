@@ -1,0 +1,23 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/menu/joke_section.gd" id="joke_section"]
+
+[node name="JokeSection" type="VBoxContainer"]
+script = ExtResource("joke_section")
+
+[node name="Share" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+
+[node name="Jokes" type="HSlider" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+scrollable = false
+
+[node name="Answer" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"SmallLabel"
+autowrap_mode = 3

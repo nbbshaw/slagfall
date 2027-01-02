@@ -78,3 +78,22 @@ func _play_a_fall(fall: int) -> void:
 	_sim.event_received.emit({"type": "pad_damaged", "step": 2, "zone": 3, "x": 0, "y": 0, "size": 2,
 			"damage": 30, "health": 70, "cover": "none", "shield": null})
 	_sim.event_received.emit({"type": "phase_started", "step": 3, "phase": "salvage", "fall": fall, "ends_at_step": 9})
+
+
+func test_tapping_the_outpost_asks_for_the_door() -> void:
+	# No crew and no shield stands where the taps land.
+	_new_paused_run()
+	var state: Dictionary = (_sim._sim as FakeSim).state
+	state.crews = []
+	state.shields = []
+	_sim.event_received.emit({"type": "phase_started", "step": 1, "phase": "warning", "fall": 2, "ends_at_step": 9})
+	orders.clear()
+	hud.notice.hide()
+	var outpost := Ground.to_world(state.pad.x, state.pad.y)
+	_camera.go_to(outpost)
+	for frame in 3:
+		await tree.process_frame
+	for tap in StoryReader.KNOCKS:
+		_check(tr("tally.door.1") != _text("Notice"), "%d taps are not enough" % tap)
+		await _tap(_camera.unproject_position(outpost))
+	_check(hud.notice.visible and _text("Notice") == tr("tally.door.1"), "Tally opens the door: " + _text("Notice"))

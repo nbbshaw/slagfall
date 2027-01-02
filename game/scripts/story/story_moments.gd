@@ -200,6 +200,10 @@ func opening() -> Array[Dictionary]:
 	return [_moment(TALLY, "run_opened")]
 
 
+func door() -> Array[Dictionary]:
+	return [_moment(TALLY, "door")]
+
+
 func _on_phase_started(event: Dictionary) -> Array[Dictionary]:
 	match event.phase:
 		"warning":

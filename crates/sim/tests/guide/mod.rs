@@ -48,6 +48,8 @@ pub struct Guide {
     pub hiring: String,
     /// The same for levels, once one was bought.
     pub levels: String,
+    /// The same for fighters, once one shoots.
+    pub fighters: String,
 }
 
 pub fn to_text(message: &impl Serialize) -> String {
@@ -118,6 +120,13 @@ pub fn guide() -> Guide {
                     && let Some(site) = sites.find(|site| site.half_turned)
                 {
                     guide.site = to_text(&site);
+                }
+                if let Some(fighters) = sim.snapshot().fighters
+                    && fighters.all.iter().any(|one| one.enemy.is_some())
+                    && fighters.all.len() > 1
+                    && guide.fighters.is_empty()
+                {
+                    guide.fighters = to_text(&fighters);
                 }
                 if let Some(hiring) = sim.snapshot().hiring
                     && hiring.eaten_each_calm > 0

@@ -91,7 +91,7 @@ func show_snapshot(snapshot: Dictionary, _steps_per_second: int) -> void:
 	_offer.visible = snapshot.outcome == null and not next.is_empty()
 	if _offer.visible:
 		_offer.text = tr("loss.memorial").format({"metal": next.metal_cost})
-		_offer.disabled = next.metal_cost > snapshot.metal
+		grey_out(_offer, why_not_paid(snapshot, next.metal_cost))
 	elif is_placing():
 		orders.clear()
 	# What else was built may stand in the way now.
@@ -103,7 +103,8 @@ func show_choice(crew: int, _thing: int, placing: bool) -> void:
 	_crew = crew
 	if not placing and is_placing():
 		stop_placing()
-	_build.visible = _snapshot.outcome == null and _to_build() != 0
+	if _snapshot.memorials.any(func(memorial: Dictionary) -> bool: return memorial.place != null):
+		allow(_build, "" if _snapshot.outcome == null and _to_build() != 0 else tr("loss.nothing_to_build"))
 	_show_panel()
 
 
@@ -196,6 +197,8 @@ func _press_offer() -> void:
 
 
 func _press_build() -> void:
+	if is_refused(_build):
+		return
 	order_given.emit({"type": "build_memorial", "crew": _crew, "memorial": _to_build()})
 
 

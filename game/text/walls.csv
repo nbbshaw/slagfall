@@ -1,6 +1,7 @@
 keys,?plural,en,_notes
 walls.wall,,"Walls
 up to {metal} metal","Button. Starts to choose a side of the outpost for a wall made of slag. {metal} is the price of a whole wall."
+walls.not_now,,Walls can only be raised in a calm or while slag is salvaged.,"A message after pressing Walls while it is greyed out, during a warning or a fall."
 walls.choose_side,,Choose a side of the outpost.,Shown after pressing Walls.
 walls.crumble,,Each calm takes {health} health off every wall.,Shown after pressing Walls.
 walls.choose_crew,,Choose the crew that should raise it.,Shown after choosing a side while no crew is chosen.

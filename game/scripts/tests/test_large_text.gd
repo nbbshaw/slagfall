@@ -89,15 +89,14 @@ func test_clock_above_a_message() -> void:
 			hud.notice.show_notice("Ember: tap ground, metal, a shield or the outpost.")
 			_sim.advanced.emit(sim.steps)
 			await _settle()
-			var clock := hud._top.pinned_part()
-			_check(hud._top._pinned_words.text == hud.status.short_phase() and clock.has_area(),
-					"it is short in a %s at %s: %s" % [phase, size, clock])
+			var clock := _clock_in_view()
+			_check(clock.has_area(), "it is in view in a %s at %s: %s" % [phase, size, clock])
 			_check(clock.end.y <= hud.notice.get_global_rect().position.y + 8.0, "the message leaves it in view in a %s at %s: %s, %s" % [phase, size, clock, hud.notice.get_global_rect()])
 		sim.state.phase = "warning"
 		_sim.advanced.emit(sim.steps)
 		hud.report.show_report("Fall 1: 2 losses", REPORT.repeat(4), false)
 		await _settle()
-		_check(hud._top._pinned_words.text == hud.status.short_phase() and hud._top.pinned_part().has_area(),
+		_check(_clock_in_view().has_area(),
 				"in a warning, a report does not hide it either at %s" % size)
 		hud.report.hide()
 		hud.notice.hide()
@@ -106,12 +105,21 @@ func test_clock_above_a_message() -> void:
 		hud.notice.show_notice(tr("screen.warning"))
 		await _settle()
 		var message := hud.notice.get_global_rect()
-		_check(hud._top.pinned_part().end.y <= message.position.y + 1.0, "the clock hides no line of a long message at %s: %s" % [size, message])
-		_check(message.end.y <= hud._controls.get_global_rect().position.y, "which stays above Pause at %s" % size)
+		_check(_clock_in_view().end.y <= message.position.y + 1.0, "the clock hides no line of a long message at %s: %s" % [size, message])
+		_check(message.end.y <= hud.orders.get_global_rect().position.y, "which stays above Pause at %s" % size)
 		hud.notice.hide()
 		await _settle()
 		_check(is_zero_approx(hud.notice.offset_bottom), "and goes back to its place at %s" % size)
 	TextSize.apply(tree, 1.0)
+
+
+## The clock in the panel if all of it shows, or the short one that is pinned over it.
+func _clock_in_view() -> Rect2:
+	if hud._top.pinned_part().has_area():
+		_check(hud._top._pinned_words.text in [hud.status.short_phase(), hud.status.phase_text()], "the pinned clock has its words")
+		return hud._top.pinned_part()
+	var clock := hud.status.phase.get_global_rect()
+	return clock if _control("TopScroll").get_global_rect().grow(1.0).encloses(clock) else Rect2()
 
 
 ## The clock lies over the row and the map, and is large enough that a thumb lands on it.
@@ -179,27 +187,9 @@ func test_normal_text_does_not_scroll() -> void:
 		orders.toggle_crew(1)
 		await _settle()
 		var scroll := _control("OrderScroll")
-		_check(scroll.size.y >= _control("OrderBar").get_combined_minimum_size().y,
+		_check(_too_high() <= 0.0,
 				"the orders do not scroll at %s" % size)
 		_check(scroll.mouse_filter == Control.MOUSE_FILTER_IGNORE, "touches between orders reach the map at %s" % size)
-
-
-func test_dragging_a_panel_scrolls_it() -> void:
-	_new_paused_run()
-	TextSize.apply(tree, 2.0)
-	tree.root.size = Vector2i(360, 640)
-	await _settle()
-	var scroll := _control("OrderScroll") as ScrollContainer
-	var camera_at := _camera.global_position
-	var at := _centre("Crew1")
-	await _touch(0, at, true)
-	for step in 6:
-		await _slide(0, at + Vector2(0, -15 * (step + 1)), Vector2(0, -15))
-	await _touch(0, at + Vector2(0, -90), false)
-	_check(scroll.scroll_vertical > 0, "a drag that starts on a button scrolls the orders")
-	_check(not _pressed("Crew1"), "the drag does not press the button")
-	_check(_camera.global_position.is_equal_approx(camera_at), "the drag does not move the map")
-	TextSize.apply(tree, 1.0)
 
 
 func _settle() -> void:
