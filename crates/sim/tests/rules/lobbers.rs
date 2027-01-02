@@ -517,6 +517,7 @@ fn grace_period_also_holds_against_shells() {
         upgrades: [(LastingUpgrade::GracePeriod, 1)].into(),
         danger: 0,
         trainings: vec![],
+        face: None,
     };
     let mut sim = Sim::start_with(1, rules, Region::flat(), carried).unwrap();
     let events = until_it_ends(&mut sim);

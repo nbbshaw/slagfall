@@ -53,7 +53,7 @@ fn line_to_store(rules: Rules, at: (i32, i32)) -> Sim {
 }
 
 /// The storehouse is full, and no more powder comes, so that the tests can count.
-fn full_store(rules: Rules, at: (i32, i32)) -> Sim {
+pub(super) fn full_store(rules: Rules, at: (i32, i32)) -> Sim {
     let mut sim = line_to_store(rules, at);
     until(&mut sim, |now| {
         let stock = &now.chains.as_ref().unwrap().stores.as_ref().unwrap()[0].stocks[0];

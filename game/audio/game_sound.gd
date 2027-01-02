@@ -275,6 +275,8 @@ static func sound_for(event: Dictionary) -> String:
 			return "power_back"
 		"rally_over":
 			return "power_short"
+		"crew_got_up":
+			return "crew_recovered"
 		"crew_schooled":
 			return "upgrade_fitted"
 		"crew_evacuated":

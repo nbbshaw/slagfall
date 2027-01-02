@@ -122,8 +122,9 @@ impl Sim {
     }
 
     /// The oldest mast that makes this zone exact by now, if it is rough, or only Checked twice has
-    /// shown it: a mast can tell more. It must be finished and not broken. What counts is the middle of the rough area, which the player sees. Going by
-    /// the real place would tell something of each zone that stays rough.
+    /// shown it: a mast can tell more. It must be finished and not broken. What counts is the
+    /// middle of the area, which the player sees. Going by the real place would tell something of
+    /// each zone that stays rough.
     fn mast_that_sees(&self, zone: &Zone) -> Option<Shown> {
         if !self.starts_rough(zone) {
             return None;

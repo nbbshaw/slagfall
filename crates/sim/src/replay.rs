@@ -116,6 +116,7 @@ pub const RECORDINGS: [(&str, &str); 62] = [
     ("masts.json", include_str!("../tests/masts.json")),
     ("menders.json", include_str!("../tests/menders.json")),
     ("mines.json", include_str!("../tests/mines.json")),
+    ("first_aid.json", include_str!("../tests/first_aid.json")),
     (
         "foreman_school.json",
         include_str!("../tests/foreman_school.json"),

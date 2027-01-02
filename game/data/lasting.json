@@ -11,6 +11,7 @@
     "big_hit_size": 3
   },
   "checked_twice": [{ "shows_size": true }],
+  "familiar_face": [{ "part": "padded_suit", "work_percent": 150 }],
   "grace_period": [{ "health_percent": 1, "spared_seconds": 1 }],
   "handover_notes": [{ "trainings": 1 }],
   "longer_form": [{ "more_choices": 1 }],

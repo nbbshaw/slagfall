@@ -33,6 +33,8 @@ pub struct TrainingRules {
     /// Needs levels, whose rules say what a specialist can do.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub foreman_school: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_aid_course: Option<AidRules>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -57,6 +59,13 @@ pub struct RallyRules {
 pub struct DrillRules {
     /// A crew leaves as late as it can and still be out this long before the piece lands.
     pub spare_seconds: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AidRules {
+    /// What a crew has of its full health when it gets up.
+    pub health_percent: u32,
 }
 
 impl TrainingRules {
@@ -91,6 +100,9 @@ impl TrainingRules {
             let most = rough.map_or(1000, |rough| rough.exact_seconds);
             in_range("drill spare_seconds", drill.spare_seconds, 0, most)?;
         }
+        if let Some(aid) = &self.first_aid_course {
+            in_range("first aid health_percent", aid.health_percent, 1, 100)?;
+        }
         Ok(())
     }
 
@@ -106,6 +118,7 @@ impl TrainingRules {
             Training::EvacuationDrill => {
                 self.evacuation_drill.is_some() && rules.falls.rough.is_some()
             }
+            Training::FirstAidCourse => self.first_aid_course.is_some(),
             Training::ForemanSchool => self.foreman_school && rules.levels.is_some(),
         }
     }

@@ -17,7 +17,7 @@ use slagfall_sim::{
     BeaconEvent, BeaconOrder, BeaconRules, BeltView, BuildingEvent, BuildingKind, BuildingOrder,
     BuildingRules, Carried, CarryEvent, CarryRules, ChainEvent, ChainOrder, ChainRules, Changes,
     ChargeEvent, ChargeOrder, ChargeRules, ColdRules, Command, CrewSight, CrewView, DustRules,
-    EnemyKind, EnemyKindsRules, EnemyRules, Event, EventKind, FallKind, FetchingEvent,
+    EnemyKind, EnemyKindsRules, EnemyRules, Event, EventKind, Face, FallKind, FetchingEvent,
     FetchingOrder, FetchingRules, FighterEvent, FighterOrder, FighterRules, FighterView,
     FinishedReason, FirstPrice, FittedView, FlareRules, FogRules, Food, GaleRules, GoodsDiscount,
     GoodsPrice, GunEvent, GunKind, GunOrder, GunRules, HeavyFallRules, HeavySizes, HiringEvent,
@@ -928,6 +928,7 @@ struct Reached {
     menders_saved: u32,
     menders_repaired: u32,
     crews_schooled: u32,
+    got_up: u32,
     orders_for_metal: u32,
     relief_arrived: u32,
     relief_left: u32,
@@ -1492,6 +1493,7 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
             matches!(event.kind, EventKind::CrewHurt { crew, .. }
                 | EventKind::CrewRecovered { crew, .. }
                 | EventKind::Hive(HiveEvent::HiveHurtCrew { crew, .. })
+                | EventKind::Trainings(TrainingEvent::CrewGotUp { crew, .. })
                 | EventKind::Waves(WaveEvent::EnemyHitCrew { crew, .. })
                 | EventKind::Stores(StoreEvent::ExplosionHurtCrew { crew, .. })
                 | EventKind::Weather(WeatherEvent::FogHurtCrew { crew, .. }) if crew == is.id)
@@ -2817,6 +2819,7 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 TrainingEvent::CrewsRested => reached.rallies_over += 1,
                 TrainingEvent::CrewEvacuated { .. } => reached.crews_evacuated += 1,
                 TrainingEvent::CrewSchooled { .. } => reached.crews_schooled += 1,
+                TrainingEvent::CrewGotUp { .. } => reached.got_up += 1,
                 _ => {}
             },
             EventKind::Stores(ref event) => match event {
@@ -3116,6 +3119,14 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
         }
         carried.upgrades = LastingUpgrade::ALL.map(|upgrade| (upgrade, 1)).into();
         carried.danger = 3;
+        // Among the first words of each list, so that they are in any of them.
+        carried.face = rules.people.is_some().then_some(Face {
+            given_name: 3,
+            family_name: 4,
+            job: 2,
+            reason: 1,
+            habit: 2,
+        });
     }
     let mut random = Random(seed);
     // Seeds from both ends of the range, on flat and on generated land.
@@ -3431,6 +3442,7 @@ fn random_orders_never_break_a_run() {
             && reached.menders_saved > 0
             && reached.menders_repaired > 0
             && reached.crews_schooled > 0
+            && reached.got_up > 0
             && reached.orders_for_metal > 0
             && reached.relief_arrived > 0
             && reached.relief_left > 0
