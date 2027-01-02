@@ -4,15 +4,12 @@ extends MeshInstance3D
 ## to hold every place that the slag may be carried to.
 
 const SHADER := preload("res://scenes/region/zone.gdshader")
-## Between the dots of a rough area, in metres.
-const DOTS_APART := 3.0
 const HIDDEN_SHADER := preload("res://scenes/region/land/zone_behind.gdshader")
 
 
 ## `from` and `to` are the middles of its two ends, the same place without a gale. `radius` is in
-## metres, and `thickness` a share of it. `rough` draws an area in which slag lands somewhere. Put it
-## at `middle` of the two.
-func _init(from: Vector3, to: Vector3, radius: float, thickness: float, dashed: bool, rough := false) -> void:
+## metres, and `thickness` a share of it. Put it at `middle` of the two.
+func _init(from: Vector3, to: Vector3, radius: float, thickness: float, dashed: bool) -> void:
 	var stretch := Vector2(to.x - from.x, to.z - from.z) / 2.0
 	var half_width := radius + maxf(absf(stretch.x), absf(stretch.y))
 	var plane := PlaneMesh.new()
@@ -23,7 +20,6 @@ func _init(from: Vector3, to: Vector3, radius: float, thickness: float, dashed: 
 	material.set_shader_parameter("edge_colour", Palette.ASH_DARK)
 	material.set_shader_parameter("thickness", thickness)
 	material.set_shader_parameter("dashed", dashed)
-	material.set_shader_parameter("dots", radius / DOTS_APART if rough else 0.0)
 	material.set_shader_parameter("speed", 0.0 if Motion.reduced else 0.5)
 	material.set_shader_parameter("stretch", stretch / radius)
 	material.set_shader_parameter("drawn_to", half_width / radius)
@@ -34,7 +30,7 @@ func _init(from: Vector3, to: Vector3, radius: float, thickness: float, dashed: 
 		material_override = material
 		var behind := ShaderMaterial.new()
 		behind.shader = HIDDEN_SHADER
-		for part: String in ["stripe_colour", "thickness", "dashed", "dots", "stretch", "drawn_to"]:
+		for part: String in ["stripe_colour", "thickness", "dashed", "stretch", "drawn_to"]:
 			behind.set_shader_parameter(part, material.get_shader_parameter(part))
 		material.next_pass = behind
 
