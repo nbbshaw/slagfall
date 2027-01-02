@@ -319,6 +319,9 @@ impl Sim {
             let rules = &rules.fighters;
             write(&mut out, "fighters", fighters::VERSION, rules, state);
         }
+        if let Some(kinds) = &rules.enemies {
+            write(&mut out, "enemies", waves::KINDS_VERSION, kinds, &());
+        }
         if let Some(state) = menders_state {
             let rules = &rules.menders;
             write(&mut out, "menders", menders::VERSION, rules, state);
@@ -393,6 +396,8 @@ impl Sim {
         let (blueprint_rules, _) =
             read_if_there::<_, ()>(&mut saved, "blueprints", blueprints::VERSION)?.unzip();
         let (hiring_rules, hiring) = read_if_there(&mut saved, "hiring", hiring::VERSION)?.unzip();
+        let (kinds, _) =
+            read_if_there::<_, ()>(&mut saved, "enemies", waves::KINDS_VERSION)?.unzip();
         let (level_rules, levels) = read_if_there(&mut saved, "levels", levels::VERSION)?.unzip();
         let (fighter_rules, fighters) =
             read_if_there(&mut saved, "fighters", fighters::VERSION)?.unzip();
@@ -439,6 +444,7 @@ impl Sim {
                 levels: level_rules,
                 lengths,
                 fighters: fighter_rules,
+                enemies: kinds,
                 menders: mender_rules,
             },
             region,
@@ -640,6 +646,7 @@ pub(crate) fn version_of(file: &str) -> u32 {
         "blueprints" => blueprints::VERSION,
         "lengths" => lengths::VERSION,
         "fighters" => fighters::VERSION,
+        "enemies" => waves::KINDS_VERSION,
         "menders" => menders::VERSION,
         _ => panic!("{file} needs a version here"),
     }
