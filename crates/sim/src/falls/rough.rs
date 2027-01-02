@@ -1,8 +1,8 @@
 //! Landing zones that start out as a rough area. Each shows exactly where it is only a few
-//! seconds before its own slag lands.
+//! seconds before its own slag lands, or sooner near a mast (`masts/`).
 //!
 //! Everything the player could learn from goes by [`Sim::known_area`]. What is rough follows from
-//! the seed and the step, so there is no state to keep.
+//! the seed, the step and what masts have shown, so there is no state to keep here.
 
 use serde::{Deserialize, Serialize};
 
@@ -78,7 +78,9 @@ impl Sim {
     pub(crate) fn is_rough(&self, zone: &Zone) -> bool {
         self.rough().is_some_and(|rules| {
             let exact_steps = rules.exact_seconds * STEPS_PER_SECOND;
-            self.clock.step + exact_steps < zone.lands_on_step && !self.is_called(zone.id)
+            self.clock.step + exact_steps < zone.lands_on_step
+                && !self.is_called(zone.id)
+                && !self.is_shown_by_mast(zone.id)
         })
     }
 
@@ -134,10 +136,21 @@ impl Sim {
             let zone = &self.zones[index];
             if zone.lands_on_step != self.clock.step + exact_steps
                 || self.is_called(zone.id)
-                || !self.is_shown(zone)
+                || self.is_shown_by_mast(zone.id)
             {
                 continue;
             }
+            self.tell_exact(index);
+        }
+        for index in self.masts_look() {
+            self.tell_exact(index);
+        }
+    }
+
+    /// Says nothing of a zone that the player does not know of.
+    fn tell_exact(&mut self, index: usize) {
+        let zone = &self.zones[index];
+        if self.is_shown(zone) {
             let view = self.zone_view(zone);
             self.say(EventKind::Rough(RoughEvent::ZoneExact(view)));
             self.warn_those_in_zone(index);

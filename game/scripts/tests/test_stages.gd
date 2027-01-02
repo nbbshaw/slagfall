@@ -309,7 +309,7 @@ func test_the_last_stand_stays_in_view_but_covers_no_list() -> void:
 						"%s is free %s: %s, %s" % [part.name, when, part.get_global_rect(), button.get_global_rect()])
 		hud.orders.menu._press()
 		await _frames(14)
-		for offer: Control in hud.orders.menu.get_children():
+		for offer: Control in hud.orders.menu.offers():
 			_check(not button.is_visible_in_tree() or not offer.is_visible_in_tree() or not offer.get_global_rect().intersects(button.get_global_rect()), "%s is free %s" % [offer.name, when])
 		hud.orders.menu.close()
 		await _frames(14)

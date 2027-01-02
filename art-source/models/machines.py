@@ -9,6 +9,7 @@ import math
 
 from mathutils import Matrix
 
+from buildings import hoop
 from kit import FOOTING, Model, Point
 
 LIGHTS = {"working": "MACHINE", "turned": "LAMP", "dark": "ASH_DARK"}
@@ -341,9 +342,133 @@ def marcher_dark() -> Model:
     return m
 
 
+# Machines of the waves that come after the marcher. Up to 40 stand on the map, so they are as light as it is.
+
+
+def climber(state: str = "working") -> Model:
+    """Climbs over walls. Signature: a small body in the middle of four long, hooked legs, a wide X from above.
+
+    The hooks reach 0.3 m below its feet, so that they hold on to the edges of a wall and sink into the ground.
+    """
+    m, light = begin("climber", "machines", 1000, state)
+    for side in (-1, 1):
+        for ahead, far in ((-1, 1.9), (1, 1.6)):
+            # The upper half of each leg is painted, so that the X shows on dark ground.
+            m.tube([(side * 0.35, ahead * 0.45, 1.15), (side * 1.35, ahead * 1.3, 2.1)], 0.25, own_paint(state), sides=4, caps=True)
+            m.tube([(side * 1.3, ahead * 1.25, 2.1), (side * 2.25, ahead * far, 0.9), (side * 2.0, ahead * (far - 0.15), -0.3)], 0.2, "HULL_DARK", sides=4, caps=True)
+    m.slab(both([(0.25, -1.15), (0.62, -0.35), (0.45, 0.6), (0.15, 1.1)]), 0.6, (0, 0, 0.85), "HULL_DARK", along="z")
+    m.slab([(-0.95, 1.45), (0.7, 1.45), (0.1, 1.85), (-0.5, 1.85)], 0.45, (0, 0, 0), "ASH_DARK")
+    # One long, thin light from side to side, so that it can be told from the other small machines from far away.
+    m.box((2.8, 0.42, 0.2), (0, -0.2, 1.8), light)
+    return m
+
+
+def climber_dark() -> Model:
+    """On its back, with its legs pulled in like a dead spider's. Two of them are broken off."""
+    m = Model("climber_dark", "machines", 1000, sharp=True)
+    m.slab(both([(0.25, -1.15), (0.62, -0.35), (0.45, 0.6), (0.15, 1.1)]), 0.6, (0, 0, 0.0), "HULL_DARK", along="z", turn=25)
+    for x, y, tall in ((-1, -1, 1), (1, 1, 1), (-1, 1, 0.75)):
+        m.tube([(x * 0.3, y * 0.4, 0.5), (x * 1.15, y * 1.0, 1.35 * tall), (x * 0.5, y * 0.7, 1.9 * tall)], 0.15, "HULL_DARK", sides=4, caps=True)
+    m.tube([(1.0, -0.8, 0.15), (2.1, -1.5, 0.25), (2.3, -2.1, 0.1)], 0.15, "HULL_DARK", sides=4, caps=True)
+    m.rubble([(-1.6, 0.2, 0.5), (1.5, -0.3, 0.45)], "OLD_RUST")
+    return m
+
+
+ROOF = [(0, -4.0), (2.3, -3.2), (3.6, -1.0), (3.6, 1.6), (2.0, 3.3), (0, 2.6)]
+
+
+def roof(m: Model, paint: str) -> None:
+    """A flat shield over its back: two halves that slope a little from a ridge, with torn plates round the edge."""
+    for side in (-1, 1):
+        part = [(side * x, y) for x, y in ROOF]
+        m.slab(part, 0.35, (0, 0, 3.0), "HULL_DARK", along="z")
+        m.slab([(side * x * 0.72, y * 0.72 - 0.1) for x, y in ROOF], 0.18, (0, 0, 3.35), "ASH_DARK", along="z")
+        for (ax, ay), (bx, by) in (((2.3, -3.2), (3.6, -1.0)), ((3.6, -1.0), (3.6, 1.6)), ((3.6, 1.6), (2.0, 3.3))):
+            m.slab([(side * ax, ay), (side * bx, by), (side * (bx * 0.84), by * 0.84), (side * (ax * 0.84), ay * 0.84)], 0.22, (0, 0, 3.3), paint, along="z")
+
+
+def roofback(state: str = "working") -> Model:
+    """Carries a roof that other machines walk beside. Signature: one wide, flat shield on six short legs, twice as wide as a marcher."""
+    m, light = begin("roofback", "machines", 1000, state)
+    roof(m, own_paint(state))
+    m.slab([(-2.4, 1.1), (-2.0, 2.2), (-1.2, 3.0), (1.8, 3.0), (2.2, 1.3), (1.0, 0.9)], 1.7, (0, 0, 0), "HULL_DARK")
+    for side in (-1, 1):
+        for y, step in ((-1.7, -0.35), (0.1, 0.3), (1.7, -0.2)):
+            m.tube([(side * 0.7, y, 1.8), (side * 2.2, y + step, 2.0), (side * 2.5, y + step * 1.5, 0.15)], 0.27, "ASH_DARK", sides=4, caps=True)
+            m.box((0.8, 1.0, 0.25), (side * 2.5, y + step * 1.5, 0), "HULL_DARK", narrow=(0.7, 0.6))
+        # Two lit seams that meet at the front: a wide V on a dark roof.
+        m.slab([(0, -2.65), (0, -2.15), (side * 1.9, 0.75), (side * 2.2, 0.55)], 0.1, (0, 0, 3.5), light, along="z")
+    m.box((1.0, 0.2, 0.3), (0, -2.45, 1.5), light)
+    return m
+
+
+def roofback_dark() -> Model:
+    """Down on the ground: the roof has split along its ridge, and one half stands on its edge."""
+    m = Model("roofback_dark", "machines", 1000, sharp=True)
+    roof(m, "OLD_RUST")
+    m.break_off((0.15, 0, 3), (1, 0.1, 0))
+    topple(m, "roofback_dark", -16, "Y", (0.3, 0, -2.4))
+    m.slab([(-2.4, 0), (-2.0, 1.0), (1.8, 1.2), (2.2, 0.0)], 1.7, (0.9, 0, 0), "HULL_DARK")
+    m.slab([(1.2, 0), (1.5, 0), (3.2, 2.1), (2.9, 2.25)], 4.6, (0, 0.3, 0), "HULL_DARK", along="y", turn=-8)
+    m.tube([(1.4, -2.0, 0.4), (2.8, -3.2, 0.2)], 0.27, "ASH_DARK", sides=4, caps=True)
+    m.rubble([(3.3, -1.8, 0.9), (-0.5, 3.4, 0.8)], "OLD_RUST")
+    return m
+
+
+def lobber_base(state: str = "working") -> Model:
+    """What a lobber walks and stands on. Signature with its tube: a three-pointed star with a wide, open tube in the middle and a lit ring round its mouth."""
+    m, light = begin("lobber_base", "machines", 1000, state)
+    for way in range(3):
+        # One leg points ahead, and two brace it from behind.
+        turn = way * 120
+        a = math.radians(turn - 90)
+        c, d = math.cos(a), math.sin(a)
+        m.tube([(0.7 * c, 0.7 * d, 1.0), (1.75 * c, 1.75 * d, 1.35), (2.3 * c, 2.3 * d, 0.2)], 0.28, "HULL_DARK", sides=4, caps=True)
+        m.slab([(-0.75, 0), (0.45, 0), (0.1, 0.4), (-0.5, 0.25)], 1.1, (2.38 * c, 2.38 * d, 0), own_paint(state), turn=turn)
+    m.slab([(1.25 * math.cos(a), 1.25 * math.sin(a)) for a in (math.radians(30 + step * 60) for step in range(6))], 0.75, (0, 0, 0.75), "HULL_DARK", along="z")
+    for side in (-1, 1):
+        m.box((0.24, 0.5, 0.16), (side * 0.95, -0.25, 1.45), light)
+    m.whole.transform(Matrix.Scale(1.2, 4))
+    return m
+
+
+def tube(m: Model, paint: str, light: str, ring: range | None = None) -> None:
+    """A thick, square tube, drawn upright on the origin, with a black mouth. `ring` is what is left of the lit ring round it."""
+    m.lathe([(1.5, 0), (1.25, 0.6), (1.25, 2.3), (1.7, 2.6), (1.7, 3.0), (1.25, 3.0), (1.1, 2.0), (0, 2.0)], (0, 0, 0),
+            ["HULL_DARK", "HULL_DARK", "HULL_DARK", paint, paint, "ASH_DARK", "ASH_DARK"], sides=4)
+    hoop(m, 2.0, 1.6, 0.25, (0, 0, 3.0), light, along="z", parts=8, keep=ring)
+
+
+def lobber_top(state: str = "working") -> Model:
+    """The tube, which turns. It stands on the origin, and the game lifts it 1.8 m to the top of `lobber_base`. It leans to the front."""
+    m, light = begin("lobber_top", "machines", 1000, state)
+    tube(m, own_paint(state), light)
+    m.whole.transform(Matrix.Translation((0, 0.35, 0.1)) @ Matrix.Rotation(math.radians(24), 4, "X"))
+    m.whole.normal_update()
+    m.slab([(0.2, 0), (1.2, 0), (1.0, 0.9), (0.6, 1.0)], 1.2, (0, 0, 0), "ASH_DARK")
+    return m
+
+
+def lobber_dark() -> Model:
+    """Two of its legs have folded, and the tube lies in front of it."""
+    m = lobber_base("dark")
+    m.break_off((0, 0.5, 0.9), (-0.6, 0.7, 0.35))
+    topple(m, "lobber_dark", 14, "X", (0, 0, -0.35))
+    before = set(m.whole.verts)
+    tube(m, "OLD_RUST", "ASH_DARK", range(0, 4))
+    place = Matrix.Translation((1.7, 0.9, 1.0)) @ Matrix.Rotation(math.radians(35), 4, "Z") @ Matrix.Rotation(math.radians(86), 4, "X")
+    for corner in m.whole.verts:
+        if corner not in before:
+            corner.co = place @ corner.co
+    m.whole.normal_update()
+    m.tube([(-0.8, 1.2, 0.2), (-2.4, 2.0, 0.2)], 0.28, "HULL_DARK", sides=4, caps=True)
+    m.rubble([(-1.6, 0.3, 0.7), (0.3, 2.0, 0.6)], "HULL_DARK")
+    return m
+
+
 MODELS = [
     depot, depot_turned, depot_broken, guard_post, guard_post_turned, guard_post_broken,
     repair_bay, repair_bay_turned, repair_bay_broken, factory, factory_turned, factory_broken,
     sentry, sentry_turned, sentry_dark, hauler, hauler_turned, hauler_dark, mender, mender_turned, mender_dark,
-    marcher, marcher_dark,
+    marcher, marcher_dark, climber, climber_dark, roofback, roofback_dark, lobber_base, lobber_top, lobber_dark,
 ]

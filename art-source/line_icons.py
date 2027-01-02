@@ -59,6 +59,8 @@ ICONS: dict[str, tuple[str, str]] = {
     "charge": ("M19 11l4-5h5", "M13 11a9 9 0 1 0 .1 0z"),
     # A barrel on a stand.
     "ground_gun": ("M14 14 27 5", "M8 11h12v8h4l3 9H5l3-9z"),
+    # A guard rig: a box with two barrels, on legs.
+    "rig": ("M10 17 5 29M22 17l5 12", "M7 8h18v10H7zM10 2h4v7h-4zM18 2h4v7h-4z"),
     # A bolt in a box.
     "generator": ("M4 7h24v20H4z", "M17.5 10 10 18.5h5L14 25l8-9h-5z"),
     # A bit that points down.

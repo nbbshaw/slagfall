@@ -49,7 +49,8 @@ func show_choice(_crew: int, _thing: int, _placing: bool) -> void:
 
 ## Everything that can be touched, and chosen from the list of the map. Each has `kind`, `id`,
 ## `x` and `y`, its size as drawn as `width` (from its middle) and `height` in metres, and
-## `text`, which says what it is and how it is in whole sentences.
+## `text`, which says what it is and how it is in whole sentences. With `hidden`, only the list
+## has it.
 func things(_snapshot: Dictionary) -> Array[Dictionary]:
 	return []
 
@@ -64,6 +65,18 @@ func pick(_target: Dictionary, _crew: int) -> bool:
 ## Goes on until `orders.clear()`.
 func place(_at: Vector2i, _thing: Dictionary) -> void:
 	pass
+
+
+## Whether the places that come to `place` are where its chosen units go. Then a press on the
+## badge of a crew or of a unit still means that one.
+func leads_units() -> bool:
+	return false
+
+
+## The unit whose badge is at a place on the screen, as a thing with its `feature` and with
+## `badge`, or nothing. A press may miss the badge by `reach`.
+func unit_at_badge(_at: Vector2, _reach: float) -> Dictionary:
+	return {}
 
 
 ## What the list says about the pad or about open ground at this place, besides the rest.
@@ -93,8 +106,8 @@ func buttons() -> Array[Button]:
 	return []
 
 
-## Buttons that start to put something on the map, each with its price. The row of orders shows
-## them behind one Build button, or as they are while there is only one. Asked after every snapshot.
+## Buttons that start to put something on the map, each with its price. They stand
+## behind one Build button, each in its group in `BuildMenu.GROUPS`. Asked after every snapshot.
 func offers() -> Array[Button]:
 	return []
 

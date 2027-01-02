@@ -23,9 +23,9 @@ use crate::sim::on_map;
 use crate::weather::Weather;
 use crate::{
     Rules, Sim, beacon, blueprints, buildings, carry, chains, charges, clock, crews, falls,
-    fetching, fighters, guns, hiring, lengths, levels, loss, machines, mines, opponents, pad,
-    people, power, questions, roads, salvage, scouting, settled, shields, stages, trucks, upgrades,
-    walls, waves, weather,
+    fetching, fighters, guns, hiring, lasting, lengths, levels, loss, machines, masts, mines,
+    opponents, pad, people, power, questions, roads, salvage, scouting, settled, shields, stages,
+    stores, trucks, upgrades, walls, waves, weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -169,6 +169,8 @@ impl Sim {
             levels,
             guns,
             fighters: fighters_state,
+            lasting: lasting_state,
+            masts,
             mines,
             events: _,
         } = self;
@@ -275,6 +277,9 @@ impl Sim {
         if let Some(state) = guns {
             write(&mut out, "guns", guns::VERSION, &rules.guns, state);
         }
+        if let Some(state) = masts {
+            write(&mut out, "masts", masts::VERSION, &rules.masts, state);
+        }
         if let Some(state) = mines {
             write(&mut out, "mines", mines::VERSION, &rules.mines, state);
         }
@@ -325,16 +330,24 @@ impl Sim {
         if let Some(kinds) = &rules.enemies {
             write(&mut out, "enemies", waves::KINDS_VERSION, kinds, &());
         }
+        if let Some(state) = lasting_state {
+            let rules = &rules.lasting;
+            write(&mut out, "lasting", lasting::VERSION, rules, state);
+        }
         if let Some(lengths) = &rules.lengths {
             write(&mut out, "lengths", lengths::VERSION, lengths, &());
         }
-        with_header(FORMAT, &Value::Object(out).to_string(), build)
+        // Only the rules: the goods are in the chains.
+        if let Some(rules) = &rules.stores {
+            write(&mut out, "stores", stores::VERSION, rules, &());
+        }
+        with_header(FORMAT, VERSION, &Value::Object(out).to_string(), build)
     }
 
     /// Reads a run back, and makes the land it was played on again. The run keeps the rules it
     /// started with, which may not be the ones that ship with this build.
     pub fn load(text: &str) -> Result<(Self, Land), LoadError> {
-        let (build, saved) = sections(FORMAT, text)?;
+        let (build, saved) = sections(FORMAT, VERSION, text)?;
         Self::from_sections(saved).map_err(|why| why.naming_build(&build))
     }
 
@@ -392,15 +405,20 @@ impl Sim {
             .map(|(rules, ())| rules);
         let (wave_rules, waves) = read_if_there(&mut saved, "waves", waves::VERSION)?.unzip();
         let (gun_rules, guns) = read_if_there(&mut saved, "guns", guns::VERSION)?.unzip();
+        let (mast_rules, masts) = read_if_there(&mut saved, "masts", masts::VERSION)?.unzip();
         let (mine_rules, mines) = read_if_there(&mut saved, "mines", mines::VERSION)?.unzip();
         let (blueprint_rules, _) =
             read_if_there::<_, ()>(&mut saved, "blueprints", blueprints::VERSION)?.unzip();
         let (hiring_rules, hiring) = read_if_there(&mut saved, "hiring", hiring::VERSION)?.unzip();
         let (kinds, _) =
             read_if_there::<_, ()>(&mut saved, "enemies", waves::KINDS_VERSION)?.unzip();
+        let (store_rules, _) =
+            read_if_there::<_, ()>(&mut saved, "stores", stores::VERSION)?.unzip();
         let (level_rules, levels) = read_if_there(&mut saved, "levels", levels::VERSION)?.unzip();
         let (fighter_rules, fighters) =
             read_if_there(&mut saved, "fighters", fighters::VERSION)?.unzip();
+        let (lasting_rules, lasting) =
+            read_if_there(&mut saved, "lasting", lasting::VERSION)?.unzip();
         nothing_left(&saved)?;
         let region = core.region()?;
         let mut sim = Self {
@@ -441,8 +459,11 @@ impl Sim {
                 hiring: hiring_rules,
                 levels: level_rules,
                 lengths,
+                stores: store_rules,
                 fighters: fighter_rules,
                 enemies: kinds,
+                lasting: lasting_rules,
+                masts: mast_rules,
                 mines: mine_rules,
             },
             region,
@@ -479,6 +500,8 @@ impl Sim {
             levels,
             guns,
             fighters,
+            lasting,
+            masts,
             mines,
             events: Vec::new(),
         };
@@ -518,6 +541,7 @@ impl Sim {
         self.check_saved_roads()?;
         self.check_saved_trucks()?;
         self.check_saved_guns()?;
+        self.check_saved_masts()?;
         self.check_saved_charges()?;
         self.check_saved_loads()?;
         self.check_saved_crews()?;
@@ -533,7 +557,8 @@ impl Sim {
         self.check_saved_loss()?;
         self.check_saved_hiring()?;
         self.check_saved_levels()?;
-        self.check_saved_fighters()
+        self.check_saved_fighters()?;
+        self.check_saved_lasting()
     }
 }
 
@@ -639,12 +664,15 @@ pub(crate) fn version_of(file: &str) -> u32 {
         "levels" => levels::VERSION,
         "waves" => waves::VERSION,
         "guns" => guns::VERSION,
+        "masts" => masts::VERSION,
         "shapes" => falls::VERSION,
         "charges" => charges::VERSION,
         "blueprints" => blueprints::VERSION,
         "lengths" => lengths::VERSION,
+        "stores" => stores::VERSION,
         "fighters" => fighters::VERSION,
         "enemies" => waves::KINDS_VERSION,
+        "lasting" => lasting::VERSION,
         "mines" => mines::VERSION,
         _ => panic!("{file} needs a version here"),
     }
@@ -653,6 +681,7 @@ pub(crate) fn version_of(file: &str) -> u32 {
 /// Checks everything outside the sections, and gives them with the build that made the save.
 pub(crate) fn sections(
     format: &str,
+    version: u32,
     text: &str,
 ) -> Result<(String, Map<String, Value>), LoadError> {
     let damaged = |why: &str| LoadError::Damaged(why.to_owned());
@@ -666,18 +695,18 @@ pub(crate) fn sections(
     if header.checksum != checksum(body) {
         return Err(damaged("the save does not match its checksum"));
     }
-    if header.version != VERSION {
-        let why = format!("the save as a whole has another version than {VERSION}");
+    if header.version != version {
+        let why = format!("the save as a whole has another version than {version}");
         return Err(LoadError::OtherVersion(why));
     }
     let saved = serde_json::from_str(body).map_err(|why| damaged(&why.to_string()))?;
     Ok((header.build, saved))
 }
 
-pub(crate) fn with_header(format: &str, body: &str, build: &str) -> String {
+pub(crate) fn with_header(format: &str, version: u32, body: &str, build: &str) -> String {
     let header = Header {
         format: format.into(),
-        version: VERSION,
+        version,
         build: build.into(),
         checksum: checksum(body),
     };
