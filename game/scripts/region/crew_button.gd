@@ -98,7 +98,7 @@ func _show_job(crew: Dictionary, below: float) -> void:
 	_job.visible = room > 0.0
 	_first.offset_left = room
 	if room > 0.0:
-		_job.texture = JobMark.picture(crew.specialist)
+		_job.texture = JobMark.picture(JobMark.of(crew))
 		var wide := room - 3.0
 		# The first line is in the middle of what this leaves.
 		var from := -(room + _line_width(_first, _first.text)) / 2.0

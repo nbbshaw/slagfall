@@ -30,14 +30,14 @@ func fit_text() -> void:
 		_words.custom_minimum_size.x = minf(_words.custom_minimum_size.x, floorf(beside))
 
 
-## The button is greyed out until a place is chosen and the price can be paid. It has the price, because New shield makes way
-## for this panel on a small screen.
-func show_place(words: String, allowed: bool, metal: int, rare_metal: int) -> void:
+## The button is greyed out until a place is chosen and the price can be paid. `build_text` has the price,
+## because New shield makes way for this panel on a small screen.
+func show_place(words: String, allowed: bool, build_text: String) -> void:
 	var is_large := TextSize.factor >= LARGE_TEXT
 	var is_wide := get_viewport_rect().size.y < StatusPanel.LOW_SCREEN and not is_large
 	# As tall as many lines of large text, it would not fit into view.
 	_build.size_flags_vertical = Control.SIZE_SHRINK_BEGIN if is_large else Control.SIZE_FILL
-	_build.text = tr("shields.build_here").format({"metal": metal, "rare": rare_metal})
+	_build.text = build_text
 	_build.disabled = not allowed
 	fit_text()
 	_say_place(words, WIDE if is_wide else NARROW)

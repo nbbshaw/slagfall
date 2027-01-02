@@ -572,6 +572,8 @@ pub enum RefusedReason {
     TooEarly,
     /// This calm's order is filled.
     OneOrderAFall,
+    /// The next shield costs no rare metal anyway.
+    NoRareMetalToSave,
     NoSuchMemorial,
     /// The memorial has a place.
     AlreadyPlaced,

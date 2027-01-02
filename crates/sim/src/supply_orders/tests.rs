@@ -1,14 +1,15 @@
 //! In here, because these tests put goods, harm and places where they need them.
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use slagfall_planet::Region;
 
-use super::{ReliefStage, SupplyCommand, SupplyEvent, SupplyReward};
+use super::{ReliefStage, ShieldOrderView, SupplyCommand, SupplyEvent, SupplyReward};
 use crate::carry::CarryEvent;
 use crate::crews::Task;
 use crate::fetching::FetchingOrder;
 use crate::hiring::{HiringEvent, HiringOrder};
-use crate::levels::{LevelOrder, Specialist};
+use crate::lasting::Blow;
+use crate::levels::{GoodsDiscount, LevelOrder, Specialist};
 use crate::point::Point;
 use crate::salvage::Pile;
 use crate::waves::WaveEvent;
@@ -509,13 +510,13 @@ fn the_last_one_up_does_not_leave_the_player_without_crews() {
     stand(&mut sim, 4, 12);
     run(&mut sim, 1);
     assert_eq!(ids(&sim), [1, 2, 3, 4]);
-    assert!(sim.crews[..3].iter().all(|crew| crew.health == 0));
+    assert!(sim.crews[1..3].iter().all(|crew| crew.health == 0));
+    assert!(
+        sim.crews[0].health > 0,
+        "one is back at once, because the relief crew takes no orders"
+    );
+    assert!(sim.is_leaving(4));
     saves_well(&sim);
-    while ids(&sim).len() == 4 {
-        run(&mut sim, 1);
-    }
-    assert!(sim.crews[0].health > 0, "one is back free");
-    assert_eq!(sim.clock.phase, Phase::Calm);
 
     // At the pad it is gone before anyone asks.
     let mut sim = with_relief(rules(&[]));
@@ -527,6 +528,28 @@ fn the_last_one_up_does_not_leave_the_player_without_crews() {
     run(&mut sim, 1);
     assert_eq!(ids(&sim), [1, 2, 3]);
     assert!(sim.crews[0].health > 0);
+}
+
+#[test]
+fn a_truck_bought_while_it_walks_home_does_not_leave_the_player_without_crews() {
+    let mut sim = with_relief(rules(&["roads", "trucks"]));
+    to_the_end_of_salvage(&mut sim);
+    for crew in 1..=3 {
+        knock_down(&mut sim, crew);
+    }
+    let price = sim.treatment_price(1);
+    let truck = sim.rules.trucks.as_ref().unwrap().rare_metal_cost;
+    sim.salvage.metal = 100;
+    sim.salvage.rare_metal = truck.max(price);
+    stand(&mut sim, 4, 12);
+    run(&mut sim, 1);
+    assert!(sim.is_leaving(4));
+    assert!(sim.crews[..3].iter().all(|crew| crew.health == 0));
+
+    give(&mut sim, Order::Trucks(TruckOrder::BuildTruck {}));
+    assert!(sim.salvage.rare_metal < price, "too little to treat one");
+    assert!(sim.is_leaving(4));
+    assert!(sim.crews[0].health > 0, "one is back at once");
 }
 
 #[test]
@@ -572,6 +595,12 @@ fn one_that_is_out_brings_its_metal_in_and_takes_no_more_orders() {
             give(&mut sim, Order::MoveCrew { crew: 4, x, y }),
             refused(RefusedReason::CrewLeaving)
         );
+        if drives {
+            assert_eq!(
+                give(&mut sim, Order::Trucks(TruckOrder::LeaveTruck { crew: 4 })),
+                refused(RefusedReason::CrewLeaving)
+            );
+        }
         // Another order can be filled before the last crew has gone.
         fill(&mut sim, SupplyReward::ReliefCrew);
         assert_eq!(ids(&sim), [1, 2, 3, 4, 5]);
@@ -771,4 +800,322 @@ fn a_run_lost_while_it_goes_home_down_still_loads() {
     sim.pad.health = 0;
     sim.clock.outcome = Some(crate::Outcome::PadLost);
     saves_well(&sim);
+}
+
+fn order_shield(sim: &mut Sim, x: i32, y: i32) -> Vec<EventKind> {
+    give(sim, Order::Supplies(SupplyCommand::OrderShield { x, y }))
+}
+
+/// The goods, the metal and the rare metal that the outpost has.
+fn stores(sim: &Sim) -> (u32, u32, u32) {
+    let salvage = &sim.salvage;
+    (
+        sim.goods_at_pad("powder"),
+        salvage.metal,
+        salvage.rare_metal,
+    )
+}
+
+#[test]
+fn goods_pay_the_rare_metal_of_a_new_shield() {
+    let mut rules = rules(&[]);
+    (rules.shields.metal_cost, rules.shields.metal_cost_rise) = (90, 60);
+    (
+        rules.shields.rare_metal_cost,
+        rules.shields.rare_metal_cost_rise,
+    ) = (30, 30);
+    let mut sim = second_calm(rules);
+    let view = |sim: &Sim| sim.supply_orders_view().unwrap().shield;
+    let shown = ShieldOrderView {
+        metal_cost: 90,
+        rare_metal_saved: 30,
+        refused: None,
+    };
+    assert_eq!(view(&sim), shown);
+    let events = order_shield(&mut sim, 7_000, 8_000);
+    assert!(matches!(
+        events[0],
+        EventKind::ShieldPlaced { shield: 1, .. }
+    ));
+    let ordered = EventKind::Supplies(SupplyEvent::ShieldOrdered {
+        shield: 1,
+        x: 7_000,
+        y: 8_000,
+        goods: "powder".into(),
+        count: 15,
+        metal: 90,
+        rare_metal_saved: 30,
+    });
+    assert_eq!(events.last(), Some(&ordered));
+    assert_eq!(stores(&sim), (5, 410, 500));
+    saves_well(&sim);
+
+    // It was this fall's order, and the next shield costs more.
+    sim.bring_goods("powder", 15);
+    let used = RefusedReason::OneOrderAFall;
+    assert_eq!(fill(&mut sim, SupplyReward::ReliefCrew), refused(used));
+    assert_eq!(order_shield(&mut sim, 7_000, 8_000), refused(used));
+    let (cost, saved) = (view(&sim).metal_cost, view(&sim).rare_metal_saved);
+    assert_eq!((cost, saved, view(&sim).refused), (150, 60, Some(used)));
+    // The usual way still works, at the usual price.
+    give(&mut sim, Order::BuildShield { x: 9_000, y: 8_000 });
+    assert_eq!(stores(&sim), (20, 260, 440));
+}
+
+#[test]
+fn a_shield_that_cannot_be_ordered_takes_nothing() {
+    let ready = second_calm(rules(&[]));
+    let metal = ready.shield_cost().0;
+    let nothing = |mut sim: Sim, x: i32, why: RefusedReason| {
+        let before = sim.clone();
+        assert_eq!(order_shield(&mut sim, x, 8_000), refused(why));
+        assert_eq!(stores(&sim), stores(&before));
+        assert_eq!(
+            (sim.shields, sim.supply_orders),
+            (before.shields, before.supply_orders)
+        );
+    };
+    let changed = |change: &dyn Fn(&mut Sim)| {
+        let mut sim = ready.clone();
+        change(&mut sim);
+        sim
+    };
+    nothing(ready.clone(), -1, RefusedReason::OutsideMap);
+    let poor = changed(&|sim| sim.salvage.metal = metal - 1);
+    let shown = poor.supply_orders_view().unwrap().shield.refused;
+    assert_eq!(shown, Some(RefusedReason::NotEnoughMetal));
+    nothing(poor, 8_000, RefusedReason::NotEnoughMetal);
+    let empty = changed(&|sim| assert!(sim.take_goods(None, "powder", 6)));
+    nothing(empty, 8_000, RefusedReason::NotEnoughGoods);
+    let late = changed(&|sim| {
+        run(sim, CALM);
+    });
+    nothing(late, 8_000, RefusedReason::NotCalm);
+    // No rare metal is needed for it.
+    let mut sim = changed(&|sim| sim.salvage.rare_metal = 0);
+    order_shield(&mut sim, 8_000, 8_000);
+    assert_eq!(sim.shields.len(), 1);
+}
+
+#[test]
+fn no_goods_are_taken_for_a_shield_that_is_free_of_rare_metal() {
+    let mut rules = rules(&[]);
+    (
+        rules.shields.rare_metal_cost,
+        rules.shields.rare_metal_cost_rise,
+    ) = (0, 0);
+    let mut sim = second_calm(rules);
+    let why = RefusedReason::NoRareMetalToSave;
+    let view = sim.supply_orders_view().unwrap();
+    assert_eq!((view.refused, view.shield.refused), (None, Some(why)));
+    assert_eq!(order_shield(&mut sim, 8_000, 8_000), refused(why));
+    assert_eq!(stores(&sim), (20, 500, 500));
+}
+
+#[test]
+fn a_waiting_audit_prize_is_not_spent_on_an_ordered_shield() {
+    let mut rules = rules(&["questions"]);
+    rules.shields.rare_metal_cost = 30;
+    let audit = &mut rules.questions.as_mut().unwrap().audit;
+    (audit.fall, audit.falls) = (2, 1);
+    let mut sim = second_calm(rules);
+    sim.drop_question();
+    sim.start_audit();
+    run(&mut sim, CYCLE);
+    assert_eq!((sim.clock.phase, sim.clock.fall), (Phase::Calm, 3));
+    assert!(sim.has_audit_prize());
+    let before = stores(&sim);
+    let why = RefusedReason::NoRareMetalToSave;
+    assert_eq!(order_shield(&mut sim, 8_000, 8_000), refused(why));
+    assert_eq!(stores(&sim), before);
+    assert!(sim.has_audit_prize());
+}
+
+/// Changes a part of the state that other features keep to themselves.
+fn edit<T: serde::Serialize + serde::de::DeserializeOwned>(
+    part: &mut T,
+    change: impl Fn(&mut Value),
+) {
+    let mut value = serde_json::to_value(&*part).unwrap();
+    change(&mut value);
+    *part = serde_json::from_value(value).unwrap();
+}
+
+#[test]
+fn nothing_remembers_it_once_it_has_left() {
+    let on = ["waves", "scouting", "trainings", "hive"];
+    let mut sim = with_relief(rules(&on));
+    let here = json!({"fall": 3, "last_stand": false, "count": 1, "to_come": 1, "next_on_step": 0,
+        "wrecked_by_slag": 0, "told_to_stay": [3, 4]});
+    edit(&mut sim.waves, |waves| {
+        waves["here"] = here.clone();
+        waves["from_shelter"] = json!([3, 4]);
+    });
+    edit(&mut sim.scouting, |all| {
+        all["stops"] = json!([{"crew": 3, "zone": 1}, {"crew": 4, "zone": 1}]);
+    });
+    edit(&mut sim.trainings, |all| {
+        let to = json!({"x": 0, "y": 0});
+        all["drilled"] = json!([{"crew": 3, "to": to}, {"crew": 4, "to": to}]);
+    });
+    edit(&mut sim.hive, |hive| {
+        let post = |crew: u32| json!({"crew": crew, "since": 1, "waits": false});
+        hive["posts"] = json!([post(3), post(4)]);
+    });
+    edit(&mut sim.weather, |all| all["warned_of"] = json!([3, 4]));
+    sim.relief_leaves(3);
+    let waves = serde_json::to_value(&sim.waves).unwrap();
+    assert_eq!(waves["here"]["told_to_stay"], json!([3]));
+    assert_eq!(waves["from_shelter"], json!([3]));
+    let weather = serde_json::to_value(&sim.weather).unwrap();
+    assert_eq!(weather["warned_of"], json!([3]));
+    let crews = |part: Value, list: &str| -> Vec<Value> {
+        let list = part[list].as_array().unwrap().iter();
+        list.map(|one| one["crew"].clone()).collect()
+    };
+    assert_eq!(
+        crews(serde_json::to_value(&sim.scouting).unwrap(), "stops"),
+        [3]
+    );
+    assert_eq!(
+        crews(serde_json::to_value(&sim.trainings).unwrap(), "drilled"),
+        [3]
+    );
+    assert_eq!(
+        crews(serde_json::to_value(&sim.hive).unwrap(), "posts"),
+        [3]
+    );
+}
+
+#[test]
+fn nobody_is_warned_of_one_that_is_down() {
+    let mut sim = with_relief(rules(&[]));
+    while sim.clock.phase != Phase::Salvage {
+        sim.advance();
+    }
+    knock_down(&mut sim, 4);
+    let mut events = to_the_end_of_salvage(&mut sim);
+    events.extend(run(&mut sim, 1));
+    assert!(matches!(
+        supplies(&events)[..],
+        [SupplyEvent::ReliefLeft { down: true, .. }]
+    ));
+}
+
+#[test]
+fn the_audit_still_needs_one_of_the_players_own_crews_outside() {
+    let mut rules = rules(&["questions"]);
+    let audit = &mut rules.questions.as_mut().unwrap().audit;
+    (audit.fall, audit.falls) = (2, 1);
+    let mut sim = with_relief(rules);
+    sim.drop_question();
+    sim.start_audit();
+    for crew in [1, 2] {
+        give(&mut sim, Order::ShelterCrew { crew });
+    }
+    // Crew 4 is outside too, and does not count.
+    assert!(sim.audit_needs_outside(2));
+    assert!(!sim.audit_needs_outside(3));
+}
+
+#[test]
+fn one_that_is_down_is_not_why_a_run_was_lost() {
+    for (own, cause) in [(1, "no_cover"), (2, "crews_down")] {
+        let mut sim = with_relief(rules(&["lasting"]));
+        let causes = &mut sim.rules.lasting.as_mut().unwrap().causes;
+        (causes.crews_down, causes.big_hit_size) = (2, 9);
+        for crew in (1..=own).chain([4]) {
+            knock_down(&mut sim, crew);
+        }
+        sim.pad.health = 0;
+        sim.pad_was_hit(1, Blow::Slag { size: 1 });
+        let lasting = serde_json::to_value(&sim.lasting).unwrap();
+        assert_eq!(lasting["lost_to"], cause);
+    }
+}
+
+/// An enemy of a wave that is here, at the pad.
+fn enemy_at_pad(sim: &mut Sim) {
+    sim.find_wave_routes();
+    let here = json!({"fall": 3, "last_stand": false, "count": 1, "to_come": 0, "next_on_step": 0,
+        "wrecked_by_slag": 0, "told_to_stay": null});
+    edit(&mut sim.waves, |waves| {
+        waves["here"] = here.clone();
+        waves["enemies"] = json!([{"id": 1, "walked": 2_000_000, "health": 100, "sight": "shown"}]);
+        waves["last_id"] = json!(1);
+    });
+    sim.find_wave_routes();
+    let at = sim.enemies_at()[0].1;
+    assert!(sim.at_pad(at));
+}
+
+#[test]
+fn one_that_is_leaving_does_not_turn_back_to_fight() {
+    let mut sim = with_relief(rules(&["waves"]));
+    to_the_end_of_salvage(&mut sim);
+    stand(&mut sim, 2, 0);
+    give(&mut sim, Order::ShelterCrew { crew: 2 });
+    stand(&mut sim, 4, 4);
+    run(&mut sim, 1);
+    assert!(sim.is_leaving(4));
+    // A crew that walks is never free to fight, so this one stops first.
+    stand(&mut sim, 4, 3);
+    enemy_at_pad(&mut sim);
+    let mut events = Vec::new();
+    while sim.is_leaving(4) {
+        events.extend(run(&mut sim, 1));
+        assert!(sim.clock.phase == Phase::Calm);
+    }
+    let defends = |id: u32| {
+        let fits = |event: &EventKind| matches!(event, EventKind::Waves(WaveEvent::CrewDefends { crew, .. }) if *crew == id);
+        events.iter().any(fits)
+    };
+    assert!(defends(2) && !defends(4), "{events:?}");
+}
+
+#[test]
+fn a_crew_goes_back_to_the_shelter_although_one_before_it_has_left() {
+    let mut sim = with_relief(rules(&["waves", "hiring"]));
+    give(&mut sim, Order::Hiring(HiringOrder::HireCrew));
+    to_the_end_of_salvage(&mut sim);
+    run(&mut sim, 1);
+    assert_eq!(ids(&sim), [1, 2, 3, 5]);
+    stand(&mut sim, 5, 6);
+    edit(&mut sim.waves, |waves| waves["from_shelter"] = json!([5]));
+    sim.end_defence();
+    assert_eq!(sim.crews[3].task, Task::Shelter);
+}
+
+#[test]
+fn goods_for_a_level_take_nothing_off_its_rare_metal() {
+    let mut rules = rules(&["levels"]);
+    let levels = rules.levels.as_mut().unwrap();
+    levels.goods_discount = Some(GoodsDiscount {
+        goods: "powder".into(),
+        count: 15,
+        metal: 45,
+    });
+    (levels.prices[0].metal, levels.prices[0].rare_metal) = (90, 30);
+    let mut sim = second_calm(rules);
+    let level = LevelOrder::BuyLevel {
+        specialist: Specialist::Builder,
+        pay: Pay::Goods,
+    };
+    give(&mut sim, Order::Levels(level));
+    assert_eq!(stores(&sim), (5, 455, 470));
+}
+
+#[test]
+fn no_two_crews_have_the_same_name() {
+    for other in ["crews", "hiring", "levels"] {
+        let mut rules = rules(&["hiring", "levels"]);
+        assert_eq!(rules.check(), Ok(()));
+        let name = rules.supply_orders.as_ref().unwrap().names[0].clone();
+        match other {
+            "crews" => rules.crews.start[0].name = name,
+            "hiring" => rules.hiring.as_mut().unwrap().names[0] = name,
+            _ => rules.levels.as_mut().unwrap().names[0] = name,
+        }
+        assert!(rules.check().is_err(), "{other}");
+    }
 }

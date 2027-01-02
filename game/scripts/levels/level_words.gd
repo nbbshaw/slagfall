@@ -22,6 +22,13 @@ static func price(next: Dictionary) -> String:
 			{"metal": next.metal_cost, "rare": next.rare_metal_cost})
 
 
+## The price that is partly in goods, and how much of those the outpost has if that is too little.
+static func price_with_goods(next: Dictionary, snapshot: Dictionary) -> String:
+	var price: Dictionary = next.with_goods
+	return _tr("levels.buy.goods.rare" if next.rare_metal_cost > 0 else "levels.buy.goods").format(
+			{"metal": price.metal_cost, "rare": next.rare_metal_cost, "goods": SupplyWords.price(price.goods, price.goods_cost, snapshot)})
+
+
 ## What the list of the map says about a crew. Nothing for one that does everything.
 static func of_crew(crew: Dictionary) -> String:
 	return _tr("levels.list." + crew.specialist) if crew.has("specialist") else ""

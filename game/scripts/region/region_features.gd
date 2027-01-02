@@ -30,6 +30,7 @@ const ALL: Array[Script] = [
 	preload("res://scripts/stores/stores_feature.gd"),
 	preload("res://scripts/finish/finish_feature.gd"),
 	preload("res://scripts/levels/levels_feature.gd"),
+	preload("res://scripts/supply/supply_feature.gd"),
 	preload("res://scripts/rigs/rigs_feature.gd"),
 ]
 
