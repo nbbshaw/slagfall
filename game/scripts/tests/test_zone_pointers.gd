@@ -103,8 +103,7 @@ func test_rests_while_nothing_moves() -> void:
 		await tree.process_frame
 	_check(drawn[0] == 0, "an arrow is not drawn again while the map stands still: %d" % drawn[0])
 	_camera.look_at_ground(Ground.to_world(8192, 7000))
-	for i in 3:
-		await tree.process_frame
+	await _draw()
 	_check(drawn[0] > 0, "it is once the map moves")
 
 
@@ -131,7 +130,14 @@ func _show_zones(places: Array) -> void:
 	# Close enough for the sides of the map to be out of view on every screen.
 	_camera.zoom_at(Vector2(tree.root.size) / 2.0, 0.4)
 	_camera.look_at_ground(Ground.to_world(8192, 8192))
+	await _draw()
+
+
+## Lets the map draw a move that no finger made. Without input, a pause on a busy machine could
+## already be long enough for the map to rest.
+func _draw() -> void:
 	for i in 3:
+		(_main.frame_saver as FrameSaver).wake()
 		await tree.process_frame
 
 

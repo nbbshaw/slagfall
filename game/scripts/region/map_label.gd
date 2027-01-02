@@ -107,10 +107,17 @@ static func _find_places(labels: Array, camera: Camera3D, covered: Array[Rect2],
 				move = step * line
 				taken.append(rect)
 				break
+		if not found and in_view and label.may_go and not label.gives_way:
+			# It may just fit between two others, where whole steps go past the gap.
+			var gap := _gap_beside(home_rect, near, room, reach * line)
+			if gap.has_area():
+				found = true
+				move = gap.position - home_rect.position
+				taken.append(gap)
 		if not found and in_view and not (label.gives_way or label.may_go) and covered.any(
 				func(part: Rect2) -> bool: return part.intersects(home_rect)):
 			# Words that must be read go further rather than stay under a panel.
-			var place_left := _nearest_free(home_rect, taken, room, line / 2.0)
+			var place_left := _nearest_free(home_rect, taken, room.intersection(home_rect.grow(REACH_FROM_UNDER * line)), line / 2.0)
 			if place_left.has_area():
 				found = true
 				move = place_left.position - home_rect.position
@@ -122,6 +129,20 @@ static func _find_places(labels: Array, camera: Camera3D, covered: Array[Rect2],
 		var from_place := (at + move - place) / zoom
 		label.offset = Vector2(from_place.x, -from_place.y)
 		label.layers = 1 if found or not (label.gives_way or label.may_go) else 0
+
+
+## The nearest free place straight above or below `home` that touches one of the `near` ones, or nothing.
+static func _gap_beside(home: Rect2, near: Array[Rect2], room: Rect2, reach: float) -> Rect2:
+	var best := Rect2()
+	var least := reach
+	for other in near:
+		for y: float in [other.end.y, other.position.y - home.size.y]:
+			var rect := Rect2(Vector2(home.position.x, y), home.size)
+			if absf(y - home.position.y) <= least and room.encloses(rect) and not near.any(
+					func(part: Rect2) -> bool: return part.intersects(rect)):
+				least = absf(y - home.position.y)
+				best = rect
+	return best
 
 
 ## The free place in `room` that is nearest to `home`, or nothing.

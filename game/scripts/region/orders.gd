@@ -382,14 +382,50 @@ func repair_shield() -> void:
 		_send_free_crew(command, to)
 
 
+## Sends the chosen crew to slag, or a crew that is free, and says who goes where. While rare metal
+## cools, a crew that repairs something goes too, because that can wait.
+func gather() -> void:
+	var piles: Array = _snapshot.get("piles", [])
+	if piles.is_empty():
+		notice_wanted.emit(tr("screen.order.nothing_to_gather"))
+		return
+	var best := {}
+	if choice == Choice.CREW:
+		var crew := _find(_snapshot.crews, chosen)
+		if crew.health == 0:
+			_order_crew({"type": "gather", "pile": piles[0].id})
+			return
+		best = GatherChoice.best([crew], _snapshot, steps_per_second, chosen_crews())
+	else:
+		best = GatherChoice.best(_free_crews(), _snapshot, steps_per_second)
+		if best.is_empty():
+			best = GatherChoice.best(_snapshot.crews.filter(func(crew: Dictionary) -> bool: return (
+					_can_join(crew) and crew.task.begins_with("repair_"))), _snapshot, steps_per_second)
+			if best.is_empty() or not best.is_hot:
+				notice_wanted.emit(tr("screen.crew.none_free"))
+				return
+	var command := {"type": "gather", "pile": best.pile.id, "crew": best.crew.id}
+	var names := [best.crew.name]
+	if choice == Choice.CREW:
+		names = chosen_crews().map(func(id: int) -> String: return _find(_snapshot.crews, id).name)
+	else:
+		clear()
+	_give(command, GatherChoice.words(names, best, _snapshot))
+
+
+## Those that wait for an order. In peace, also those in the shelter.
+func _free_crews() -> Array:
+	var is_quiet: bool = _snapshot.phase in ["calm", "salvage"]
+	return _snapshot.crews.filter(func(crew: Dictionary) -> bool: return (
+			_can_join(crew) and (crew.task == "idle" or is_quiet and crew.task == "shelter")))
+
+
 ## Gives an order to the free crew closest to where it is needed, and says which one goes. Then
 ## nothing stays chosen, so that the next tap does not move the shield.
 func _send_free_crew(command: Dictionary, to: Dictionary) -> void:
 	if to.is_empty():
 		return
-	var is_quiet: bool = _snapshot.phase in ["calm", "salvage"]
-	var free: Array = _snapshot.crews.filter(func(crew: Dictionary) -> bool: return (
-			_can_join(crew) and (crew.task == "idle" or is_quiet and crew.task == "shelter")))
+	var free := _free_crews()
 	if free.is_empty():
 		notice_wanted.emit(tr("screen.crew.none_free"))
 		return

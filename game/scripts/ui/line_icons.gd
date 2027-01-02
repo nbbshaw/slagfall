@@ -20,6 +20,7 @@ const ICONS := {
 	&"CloseBuild": preload("res://art/line_icons/cancel.svg"),
 	&"CloseRigs": preload("res://art/line_icons/cancel.svg"),
 	&"FetchCrew": preload("res://art/line_icons/fetch.svg"),
+	&"Gather": preload("res://art/line_icons/metal.svg"),
 	&"GetCharge": preload("res://art/line_icons/charge.svg"),
 	&"GuardRig": preload("res://art/line_icons/rig.svg"),
 	&"Hiring": preload("res://art/line_icons/hire.svg"),

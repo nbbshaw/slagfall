@@ -80,8 +80,10 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	for crew: Dictionary in snapshot.crews:
 		_names[crew.id] = crew.name
 	var weather: Dictionary = snapshot.get("weather", {})
-	var is_later: bool = snapshot.phase in ["warning", "fall"] and not weather.get("is_here", true)
-	_panel.show_weather({} if is_later and _panel.is_small_screen() else weather, snapshot.get("power", {}), snapshot.has("waves"))
+	# While slag is on its way, the map has to show where. Large text leaves no room for both.
+	var gives_way: bool = snapshot.phase in ["warning", "fall"] and _panel.is_small_screen() and (
+			not weather.get("is_here", true) or TextSize.factor >= OrderBar.LARGE_TEXT)
+	_panel.show_weather({} if gives_way else weather, snapshot.get("power", {}), snapshot.has("waves"))
 	_show_ground(snapshot, weather)
 	_show_crews(snapshot, weather)
 	_show_cracked(snapshot.piles)
