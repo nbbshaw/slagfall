@@ -106,7 +106,9 @@ func test_a_message_asks_for_rigs_only_if_none_is_there() -> void:
 	var sim := await _rig_run(1)
 	sim.state["waves"] = {"coming": null, "here": null, "phase_waits_until_step": null, "reach": 384, "enemies": []}
 	var rig: Dictionary = sim.state.fighters.all[0]
-	rig.x = 2000
+	# One that shoots at something far away is no help there.
+	sim.state.waves.enemies = [{"id": 2, "kind": "marcher", "x": 2300, "y": 8192, "at_pad": false, "health": 100, "max_health": 100}]
+	rig.merge({"x": 2000, "enemy": 2}, true)
 	_show(sim)
 	_event({"type": "enemy_reached_pad", "enemy": 1, "x": 7600, "y": 8192})
 	_check("Send your guard rig to" in _text("Notice"), "it asks for them: " + _text("Notice"))
