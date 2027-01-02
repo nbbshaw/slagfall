@@ -1524,13 +1524,20 @@ fn check_chains(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64
         })
     };
     let works = |id: u32| is.works.iter().any(|work| work.building == id);
+    let is_mortar = |id: u32| {
+        let mut placed = after.buildings.iter().flat_map(|all| &all.placed);
+        placed.any(|one| one.id == id && one.mortar.is_some())
+    };
     for belt in &is.belts {
         let same = was.belts.iter().find(|other| other.id == belt.id);
         assert!(
             told(belt.id) || same.is_some_and(|same| same.cuts == belt.cuts),
             "seed {seed}: {belt:?}"
         );
-        assert!(works(belt.from) && belt.to.is_none_or(works), "{belt:?}");
+        assert!(
+            works(belt.from) && belt.to.is_none_or(|to| works(to) || is_mortar(to)),
+            "{belt:?}"
+        );
         let stands_still = !belt.cuts.is_empty() || belt.ready_at_step > after.step;
         assert!(!stands_still || belt.goods_an_hour == 0, "{belt:?}");
     }
