@@ -131,7 +131,7 @@ func _check_every_file_is_used(sound: GameSound) -> void:
 	for event in _example_events():
 		for change: Dictionary in [{}, {"size": 1}, {"size": 2}, {"size": 3}, {"heat": 0}, {"heat": 1}, {"health": 0},
 				{"health": 1}, {"task": "shelter"}, {"reason": "shield"}, {"reason": "shelter"}, {"rare_metal": 1}, {"rare_metal": 0},
-				{"phase": "calm"}, {"phase": "fall"}, {"phase": "salvage"}, {"outcome": "pad_lost"}, {"loaded": true}, {"loaded": false}]:
+				{"phase": "calm"}, {"phase": "fall"}, {"phase": "salvage"}, {"outcome": "pad_lost"}, {"loaded": true}, {"loaded": false}, {"enemy": 1}, {"enemy": null}]:
 			used.append(GameSound.sound_for(event.merged(change, true)))
 	for name: String in sound._sounds:
 		_check(name in used, "%s is used" % name)
