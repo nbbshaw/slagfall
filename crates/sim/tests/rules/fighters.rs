@@ -10,7 +10,7 @@ use slagfall_sim::{
 };
 
 /// Numbers of their own, so that tuning the game never changes what tests expect.
-fn rules_with_fighters() -> Rules {
+pub(super) fn rules_with_fighters() -> Rules {
     let mut rules = rules_with_waves();
     let on = |name: &str| match name {
         "fighters" | "waves" => content(name).replacen("\"on\": false", "\"on\": true", 1),

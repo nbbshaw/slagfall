@@ -21,7 +21,8 @@ pub struct WaveRules {
     /// before it. With 1 they all march through a fall, and with 0 none does.
     pub through_a_fall_every: u32,
     pub first_count: u32,
-    /// Each wave has this many more than the one before.
+    /// Each wave has this many more than the one before. With other kinds in
+    /// `enemies.json`, this is what a wave is worth in marchers, and so is `first_count`.
     pub extra_count: u32,
     /// The last stand always comes with a wave, which has this many more on top.
     pub last_stand_extra: u32,
@@ -30,8 +31,8 @@ pub struct WaveRules {
     pub sets_off_after_seconds: u32,
     /// Between one enemy and the next.
     pub gap_seconds: u32,
-    /// When the first enemy of a wave that marches through a fall gets to the pad, if the way is
-    /// not too long for that. 0 is the start of the fall and 100 its end.
+    /// When the enemy that leads a wave through a fall gets to the pad, if the way is not too long
+    /// for that. 0 is the start of the fall and 100 its end. A faster kind can get there before it.
     pub reaches_pad_at_fall_percent: u32,
     /// The least that is left of a calm once its wave is beaten.
     pub rest_seconds: u32,
@@ -94,11 +95,15 @@ impl WaveRules {
         since.is_multiple_of(every).then_some(since / every)
     }
 
+    /// How many ordinary waves come with falls before this one.
+    pub(super) fn waves_before(&self, fall: u32) -> u32 {
+        let since = fall.saturating_sub(self.first_fall);
+        since.div_ceil(self.falls_between + 1)
+    }
+
     /// The size of the wave of a last stand with this fall. It always marches through the fall.
     pub(super) fn last_stand(&self, fall: u32) -> u32 {
-        let since = fall.saturating_sub(self.first_fall);
-        let earlier = since.div_ceil(self.falls_between + 1);
-        (self.count(earlier) + self.last_stand_extra).min(self.most_enemies)
+        (self.count(self.waves_before(fall)) + self.last_stand_extra).min(self.most_enemies)
     }
 
     /// When the wave of an ordinary fall comes and how large it is, from the rules alone.
@@ -120,13 +125,13 @@ impl WaveRules {
         fall == last_fall || self.wave(fall).is_some_and(through)
     }
 
-    fn count(&self, number: u32) -> u32 {
+    pub(super) fn count(&self, number: u32) -> u32 {
         (self.first_count + self.extra_count * number).min(self.most_enemies)
     }
 }
 
 impl EnemyRules {
-    fn check(&self) -> Result<(), String> {
+    pub(super) fn check(&self) -> Result<(), String> {
         in_range("health", self.health, 1, MOST)?;
         in_range("speed_per_second", self.speed_per_second, 10, MOST)?;
         in_range("reach", self.reach, 0, MAP_SIZE)?;
