@@ -22,6 +22,8 @@ const LEAVE := "res://scenes/menu/leave_screen.tscn"
 
 ## Whether the simulation refused the last order. It answers at once.
 var _was_refused := false
+## Whether the last tap on the map gave an order.
+var _tap_ordered := false
 var _report := FallReport.new()
 ## What Restart asked, while it waits for the second press.
 var _question := ""
@@ -503,15 +505,20 @@ func _on_run_ended(event: Dictionary) -> void:
 func _on_ground_tapped(point: Vector3) -> void:
 	if not _ground.has_point(point):
 		_hud.notice.show_notice(_refusal("outside_map"))
-	elif not _orders.tap(point, _camera.unproject_position):
+		return
+	_tap_ordered = false
+	var did_something := _orders.tap(point, _camera.unproject_position)
+	# A shield often stands on the outpost, so choosing one and letting it go counts too.
+	var is_idle := not _tap_ordered and _orders.choice in [Orders.Choice.NOTHING, Orders.Choice.SHIELD]
+	var answer := _story.answer_tap(Ground.to_units(point)) if is_idle and _sim.is_running() else ""
+	if not did_something:
 		_ground.mark(Ground.tile_at(point))
-		var answer := _story.answer_tap(Ground.to_units(point)) if _sim.is_running() else ""
-		if not answer.is_empty():
-			_hud.notice.show_notice(answer)
-			return
-		# A press that puts a message away does not bring the next one.
-		if _sim.is_running() and not _hud.notice.was_pressed:
-			_hud.notice.show_notice(tr("screen.crew.choose_then_tap"))
+	if not answer.is_empty():
+		_orders.clear()
+		_hud.notice.show_notice(answer)
+	# A press that puts a message away does not bring the next one.
+	elif not did_something and _sim.is_running() and not _hud.notice.was_pressed:
+		_hud.notice.show_notice(tr("screen.crew.choose_then_tap"))
 
 
 func _on_target_picked(target: Dictionary) -> void:
@@ -520,6 +527,7 @@ func _on_target_picked(target: Dictionary) -> void:
 
 
 func _on_command_given(command: Dictionary) -> void:
+	_tap_ordered = true
 	_hud.notice.hide()
 	_ground.unmark()
 	var told := PackedStringArray()

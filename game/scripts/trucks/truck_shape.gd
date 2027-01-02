@@ -107,10 +107,11 @@ func _place_beside(truck: Dictionary, driver: Dictionary, snapshot: Dictionary, 
 		var turn := deg_to_rad(FIRST_PLACE + NEXT_PLACE * place)
 		var out: float = pad.radius / Ground.UNITS_PER_METRE + BESIDE_PAD
 		return Ground.to_world(pad.x, pad.y) + Vector3(cos(turn), 0.0, sin(turn)) * out - _to
-	if driver.is_empty() or driver.x != driver.target_x or driver.y != driver.target_y:
+	if not driver.is_empty() and (driver.x != driver.target_x or driver.y != driver.target_y):
 		return Vector3.ZERO
 	# The driver works here. Its people stand in front of what they work on, so it stands to one side.
-	return Vector3((SIZE.z + 1.0) * (1.0 if driver.id % 2 == 0 else -1.0), 0.0, 0.0)
+	# It stays there without a driver, or the pile here, such as its own load, would take every tap.
+	return Vector3((SIZE.z + 1.0) * (1.0 if truck.id % 2 == 0 else -1.0), 0.0, 0.0)
 
 
 func _show_state(truck: Dictionary, driver: Dictionary) -> void:

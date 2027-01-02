@@ -20,6 +20,7 @@ trucks.driven,,Drives {truck}. The truck has {health} of {max_health} health.,Ab
 trucks.map.health,,Truck {health}/{max_health},On the map above a damaged truck. Keep it short.
 trucks.map.hurt,,Truck -{damage},On the map when slag hurts a truck. Keep it short.
 trucks.map.new,,New truck,On the map. Keep it short.
+trucks.taken,,{crew} now drives {truck} and waits for an order.,Shown when a crew has reached a truck. {crew} is its name and {truck} the name of the truck.
 trucks.broke,,{truck} is broken. A crew can repair it.,{truck} is its name.
 trucks.report.broken,,Slag broke: {trucks}.,In the report after a fall. {trucks} is one name or a list from screen.list.names.
 trucks.report.damaged,,Slag damaged: {trucks}.,In the report after a fall. {trucks} is one name or a list from screen.list.names.
@@ -36,6 +37,7 @@ accessibility.crew.take_truck,,"Crew {number}, {crew}, is on its way to a truck.
 accessibility.crew.repair_truck,,"Crew {number}, {crew}, is repairing a truck. Health {health} of {max_health}.",{number} is the crew's number and {crew} its name.
 accessibility.crew.deliver,,"Crew {number}, {crew}, is bringing metal home. Health {health} of {max_health}.",{number} is the crew's number and {crew} its name.
 loads.started,,Metal now counts only once a crew has brought it to the outpost.,A message.
+loads.half_empty,,"{crew} heads home with {held} of {most}. To fill the truck first, send it to more metal.","Shown when a truck turns back with little metal, while more lies close by. {crew} is the crew's name, {held} what it carries and {most} the most it can."
 loads.note.load,,{held}/{most},How much metal a crew carries and the most it can. On a small badge.
 loads.note.leave,,leave {seconds} s,The seconds until a crew must leave to be home in time. On a small badge. Keep it very short.
 loads.note.late,,late,The crew cannot be home in time any more. On a small badge. Keep it very short.
