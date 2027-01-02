@@ -72,6 +72,8 @@ screen.refused.not_trained,,You do not have that training.,Why an order was refu
 screen.refused.already_rallied,,Crews can rally only once a fall.,Why an order was refused. A rally makes crews walk faster for a moment.
 screen.refused.all_crews_down,,Every crew is down.,Why an order was refused. Nobody is left who could rally.
 screen.refused.no_rally_in_calm,,Save the rally for the warning or later.,Why an order was refused. A rally makes crews walk faster for a moment.
+screen.refused.no_such_enemy,,Your crews don't see that machine.,Why an order was refused. The player wanted guns to shoot at one enemy machine first.
+screen.refused.nothing_marked,,No machine is marked.,Why an order was refused. The player wanted to take away the mark that makes guns shoot at one enemy machine first.
 screen.refused.already_schooled,,Only one crew a run can go to foreman school.,Why an order was refused. Foreman school makes a crew better at gathering or at building.
 screen.refused.not_from_start,,Only the crews you started with can go to foreman school.,Why an order was refused.
 screen.refused.not_enough_goods,,Not enough of that at the outpost.,Why an order was refused. The player wanted to pay with goods such as powder.

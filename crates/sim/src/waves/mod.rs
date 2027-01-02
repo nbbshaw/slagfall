@@ -615,6 +615,9 @@ impl Sim {
             self.unload_guns();
             let fall = wave.fall;
             self.tell_of_wave(WaveEvent::WaveLeft { fall, left });
+            if let Some(enemy) = self.marked_enemy() {
+                self.end_mark(enemy);
+            }
         }
     }
 
@@ -993,6 +996,7 @@ impl Sim {
         let gone = |enemy: &Enemy| enemy.sight == Sight::Shown && !self.can_see_enemy(enemy);
         for id in self.enemies_with(gone) {
             self.enemy_mut(id).sight = Sight::Lost;
+            self.end_mark(id);
         }
     }
 
@@ -1300,6 +1304,7 @@ impl Sim {
             waves.enemies.retain(|enemy| enemy.id != id);
         }
         self.lobber_gone(id);
+        self.end_mark(id);
     }
 
     /// Moves it a step back to where it came from, unless it has to stand still. Gives that place
@@ -1315,6 +1320,12 @@ impl Sim {
         is_gone
             .then(|| self.wave_route().first().copied())
             .flatten()
+    }
+
+    /// Whether there is such an enemy and the player sees it.
+    pub(crate) fn is_enemy_shown(&self, id: u32) -> bool {
+        let mut enemies = self.waves.iter().flat_map(|waves| &waves.enemies);
+        enemies.any(|enemy| enemy.id == id && enemy.sight == Sight::Shown)
     }
 
     pub(crate) fn sees_enemy(&self, id: u32) -> bool {

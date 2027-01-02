@@ -593,6 +593,10 @@ pub enum RefusedReason {
     AllCrewsDown,
     /// A rally is for the warning, the fall and the salvage.
     NoRallyInCalm,
+    /// The player sees no such enemy.
+    NoSuchEnemy,
+    /// There is no mark to take away.
+    NothingMarked,
     /// Only one crew a run goes to foreman school.
     AlreadySchooled,
     /// That is for the crews that a run starts with.

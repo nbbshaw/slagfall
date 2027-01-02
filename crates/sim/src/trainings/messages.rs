@@ -14,14 +14,16 @@ pub enum Training {
     EvacuationDrill,
     ForemanSchool,
     FirstAidCourse,
+    FocusFire,
 }
 
 impl Training {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::Rally,
         Self::EvacuationDrill,
         Self::ForemanSchool,
         Self::FirstAidCourse,
+        Self::FocusFire,
     ];
 }
 
@@ -52,6 +54,10 @@ pub enum TrainingOrder {
     SchoolCrew {
         crew: u32,
         specialist: Specialist,
+    },
+    /// Guns shoot at this enemy first. `None` takes the mark away.
+    MarkEnemy {
+        enemy: Option<u32>,
     },
 }
 
@@ -103,6 +109,15 @@ pub enum TrainingEvent {
         x: i32,
         y: i32,
     },
+    /// `x` and `y` are where it is now, and `guns` those that can hit it from where it is.
+    EnemyMarked {
+        enemy: u32,
+        x: i32,
+        y: i32,
+        guns: Vec<u32>,
+    },
+    /// The player took the mark away or put it on another, or this enemy is gone or out of sight.
+    MarkEnded { enemy: u32 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -127,6 +142,18 @@ pub struct TrainingsView {
     pub foreman_school: Option<SchoolView>,
     /// `None` without that training.
     pub first_aid_course: Option<AidView>,
+    /// `None` without that training.
+    pub focus_fire: Option<FocusView>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct FocusView {
+    /// The enemy that is marked.
+    pub marked: Option<u32>,
+    /// The guns that can hit it now.
+    pub guns: Vec<u32>,
+    /// From how far guns hit it, against their usual reach.
+    pub reach_percent: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

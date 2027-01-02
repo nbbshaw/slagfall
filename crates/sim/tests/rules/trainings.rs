@@ -20,7 +20,7 @@ pub(super) fn training_rules() -> TrainingRules {
     let text = content("trainings").replacen("\"on\": false,", "", 1);
     let mut rules: TrainingRules = serde_json::from_str(&text).unwrap();
     rules.first_card_fall = 2;
-    rules.first_aid_course = None;
+    (rules.first_aid_course, rules.focus_fire) = (None, None);
     rules.choices = 2;
     rules.metal = 0;
     rules.rare_metal = vec![0, 0, 0];
@@ -141,6 +141,11 @@ fn numbers_out_of_range_are_refused() {
             "spare_seconds\": 1",
             "spare_seconds\": 11",
             "drill spare_seconds",
+        ),
+        (
+            "reach_percent\": 125",
+            "reach_percent\": 99",
+            "focus reach_percent",
         ),
     ] {
         assert!(content("trainings").contains(from), "no {from}");

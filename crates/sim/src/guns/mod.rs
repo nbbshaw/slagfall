@@ -362,8 +362,9 @@ impl Sim {
         Some((self.building_middle(building).ok()?, reach))
     }
 
-    /// The enemy that this gun can shoot now: the nearest one in reach, unless roofs cover it. The player sees every
-    /// enemy in reach of a gun, so this gives no hidden one away.
+    /// The enemy that this gun can shoot now: the marked one, or else the nearest one in reach,
+    /// unless roofs cover it. The player sees every enemy in reach of a gun, and the marked one,
+    /// so this gives no hidden one away.
     pub(crate) fn target_of(&self, building: u32) -> Option<u32> {
         let (from, reach) = self.covers(building)?;
         self.enemy_for_gun(from, reach)

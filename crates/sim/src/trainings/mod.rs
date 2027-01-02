@@ -2,6 +2,7 @@
 //! them one at a time, each from a card that a calm brings.
 
 mod aid;
+mod focus;
 mod messages;
 mod rules;
 mod school;
@@ -9,9 +10,10 @@ mod school;
 use serde::{Deserialize, Serialize};
 
 pub use messages::{
-    AidView, Pay, RallyView, SchoolView, Training, TrainingEvent, TrainingOrder, TrainingsView,
+    AidView, FocusView, Pay, RallyView, SchoolView, Training, TrainingEvent, TrainingOrder,
+    TrainingsView,
 };
-pub use rules::{AidRules, DrillRules, GoodsPrice, RallyRules, TrainingRules};
+pub use rules::{AidRules, DrillRules, FocusRules, GoodsPrice, RallyRules, TrainingRules};
 
 use school::Schooled;
 
@@ -24,7 +26,7 @@ use crate::sim::Sim;
 use crate::{EventKind, Phase, RefusedReason, Rules, STEPS_PER_SECOND};
 
 /// Raise this when what a save holds of this feature changes shape.
-pub(crate) const VERSION: u32 = 3;
+pub(crate) const VERSION: u32 = 4;
 
 /// Sixteen directions, each 256 long.
 const DIRECTIONS: [(i32, i32); 16] = [
@@ -69,6 +71,8 @@ pub(crate) struct Trainings {
     schooled: Option<Schooled>,
     /// The first crew that has gone down since the last calm began.
     first_down: Option<u32>,
+    /// The enemy that guns shoot at first.
+    marked: Option<u32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -152,6 +156,7 @@ impl Sim {
             TrainingOrder::Train { training, pay } => self.train(training, pay),
             TrainingOrder::Rally => self.rally(),
             TrainingOrder::SchoolCrew { crew, specialist } => self.school_crew(crew, specialist),
+            TrainingOrder::MarkEnemy { enemy } => self.mark_enemy(enemy),
         }
     }
 
@@ -545,6 +550,7 @@ impl Sim {
                 .then(|| all.drilled.iter().map(|one| one.crew).collect()),
             foreman_school: self.school_view(),
             first_aid_course: self.aid_view(),
+            focus_fire: self.focus_view(),
         })
     }
 
@@ -585,6 +591,7 @@ impl Sim {
         )?;
         self.check_saved_school(all.schooled)?;
         self.check_saved_aid(all.first_down)?;
+        self.check_saved_mark(all.marked)?;
         let (Some(rally), Some(rules)) = (all.rally, &rules.rally) else {
             return Ok(());
         };

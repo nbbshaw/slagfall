@@ -179,10 +179,19 @@ impl Sim {
         pace.copied().unwrap_or_else(|| self.speed(enemy.kind))
     }
 
-    /// What a ground gun at this place shoots at: the nearest enemy in reach that no roof covers,
-    /// or else the nearest with a roof.
+    /// What a ground gun at this place shoots at: the enemy that the player marked, also with a
+    /// roof of its own, or else the nearest in reach that no roof covers, or else the nearest with
+    /// a roof.
     pub(crate) fn enemy_for_gun(&self, from: Point, reach: i32) -> Option<u32> {
         let roofs = self.roofs(self.waves.iter().flat_map(|waves| &waves.enemies));
+        let marked = self.marked_enemy().filter(|&id| {
+            let (at, _) = self.enemy_there(id);
+            from.within(self.reach_to_marked(reach), at)
+                && !self.is_covered(self.enemy(id), at, &roofs)
+        });
+        if marked.is_some() {
+            return marked;
+        }
         if roofs.is_empty() {
             return self.nearest_enemy(from, reach);
         }
