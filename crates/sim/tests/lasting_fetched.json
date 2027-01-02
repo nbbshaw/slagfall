@@ -1,0 +1,341 @@
+{
+  "seed": 1,
+  "steps": 1000,
+  "checksum": "ea5f01a1c1806ded",
+  "rules": {
+    "phases": {
+      "calm_seconds": [
+        25
+      ],
+      "calm_percent": {
+        "flat": 100,
+        "glass_desert": 85,
+        "slag_sea": 90,
+        "fungus_forest": 100,
+        "polar_ice": 110,
+        "canyon": 110,
+        "megastructure": 100
+      },
+      "hard_fall_seconds": 0,
+      "shortest_calm_seconds": 1,
+      "warning_seconds": 10,
+      "fall_seconds": 20,
+      "salvage_seconds": 15
+    },
+    "falls": {
+      "count": 4,
+      "first_zones": 4,
+      "extra_zones": 1,
+      "first_slag": 8,
+      "extra_slag": 2,
+      "largest_size": 3,
+      "zone_radius": 768,
+      "near_pad_percent": 60,
+      "near_pad_distance": 1792,
+      "surprise_percent": 50,
+      "blast_radius_per_size": 1,
+      "rough": {
+        "first_fall": 1,
+        "radius": 1536,
+        "exact_seconds": 4
+      }
+    },
+    "pad": {
+      "health": 100,
+      "radius": 640,
+      "damage_per_size": 15
+    },
+    "shields": {
+      "health": 90,
+      "radius": 1024,
+      "damage_per_size": 30,
+      "setup_seconds": 15,
+      "metal_cost": 20,
+      "metal_cost_rise": 15,
+      "rare_metal_cost": 10,
+      "rare_metal_cost_rise": 5,
+      "start": []
+    },
+    "crews": {
+      "health": 100,
+      "speed_per_second": 1500,
+      "damage_per_size": 30,
+      "heal_per_second": 2,
+      "treatment_cost": 0,
+      "gather_per_second": 1,
+      "repair_per_second": 2,
+      "repair_metal_per_second": 1,
+      "start": [
+        {
+          "name": "Anvil",
+          "x": -768,
+          "y": 0
+        },
+        {
+          "name": "Bellows",
+          "x": 0,
+          "y": -768
+        },
+        {
+          "name": "Crucible",
+          "x": 768,
+          "y": 0
+        }
+      ]
+    },
+    "salvage": {
+      "old_piles": 10,
+      "old_pile_metal": 40,
+      "metal_per_size": 10,
+      "rare_metal_per_size": [
+        9,
+        6,
+        3
+      ],
+      "cooling_step_seconds": 20
+    },
+    "trainings": {
+      "first_card_fall": 2,
+      "choices": 2,
+      "metal": 10,
+      "rare_metal": [
+        0,
+        0
+      ],
+      "rally": {
+        "speed_percent": 200,
+        "seconds": 4,
+        "rest_seconds": 2
+      },
+      "evacuation_drill": {
+        "spare_seconds": 1
+      }
+    },
+    "lasting": {
+      "losses_count_from_fall": 2,
+      "giving_up_counts_from_fall": 3,
+      "most_choices": 3,
+      "grace_from_loss": 2,
+      "wins_before_harder": 2,
+      "danger": {
+        "waves_percent": 10,
+        "rare_metal_percent": 10,
+        "steps_for_slag": 3
+      },
+      "causes": {
+        "crews_down": 2,
+        "no_metal_seconds": 20,
+        "big_hit_size": 3
+      },
+      "grace_period": [
+        {
+          "health_percent": 10,
+          "spared_seconds": 3
+        }
+      ],
+      "handover_notes": [
+        {
+          "trainings": 1
+        }
+      ],
+      "longer_form": [
+        {
+          "more_choices": 1,
+          "first_free": true
+        }
+      ],
+      "lost_property": [
+        {
+          "gun": "ground_gun",
+          "least_tiles_away": 12,
+          "gone_after_fall": 2
+        }
+      ],
+      "checked_twice": [
+        {
+          "shows_size": true
+        }
+      ],
+      "familiar_face": [
+        {
+          "part": "padded_suit",
+          "work_percent": 150
+        }
+      ]
+    },
+    "people": {
+      "crew_size": 3,
+      "most_moments": 1,
+      "given_names": 40,
+      "family_names": 40,
+      "jobs": 20,
+      "reasons": 12,
+      "habits": 5
+    },
+    "upgrades": {
+      "parts": [
+        {
+          "name": "tuned_dome",
+          "metal": 0,
+          "rare_metal": 0,
+          "changes": {
+            "shield": {
+              "radius_percent": 115,
+              "damage_percent": 80
+            }
+          }
+        },
+        {
+          "name": "wide_dome",
+          "needs": "tuned_dome",
+          "metal": 2,
+          "rare_metal": 1,
+          "changes": {
+            "shield": {
+              "radius_percent": 150,
+              "damage_percent": 100
+            }
+          }
+        },
+        {
+          "name": "braced_dome",
+          "needs": "tuned_dome",
+          "metal": 2,
+          "rare_metal": 1,
+          "changes": {
+            "shield": {
+              "radius_percent": 100,
+              "damage_percent": 50
+            }
+          }
+        },
+        {
+          "name": "padded_suit",
+          "metal": 0,
+          "rare_metal": 0,
+          "changes": {
+            "crew": {
+              "speed_percent": 110,
+              "damage_percent": 80
+            }
+          }
+        },
+        {
+          "name": "runner_frame",
+          "needs": "padded_suit",
+          "metal": 1,
+          "rare_metal": 1,
+          "changes": {
+            "crew": {
+              "speed_percent": 150,
+              "damage_percent": 100
+            }
+          }
+        },
+        {
+          "name": "plated_suit",
+          "needs": "padded_suit",
+          "metal": 1,
+          "rare_metal": 1,
+          "changes": {
+            "crew": {
+              "speed_percent": 90,
+              "damage_percent": 60
+            }
+          }
+        }
+      ]
+    },
+    "buildings": {
+      "refund_percent": 50,
+      "steepest": 192,
+      "kinds": []
+    },
+    "guns": {
+      "guns": [
+        {
+          "building": {
+            "name": "ground_gun",
+            "width": 2,
+            "depth": 2,
+            "price": {
+              "metal": 60,
+              "rare_metal": 0
+            },
+            "build_seconds": 1,
+            "health": 40,
+            "damage_per_size": 20
+          },
+          "setup_seconds": 10,
+          "reach": 2048,
+          "damage_per_second": 10
+        }
+      ]
+    },
+    "waves": {
+      "first_fall": 2,
+      "falls_between": 1,
+      "through_a_fall_every": 2,
+      "first_count": 3,
+      "extra_count": 1,
+      "last_stand_extra": 2,
+      "most_enemies": 40,
+      "sets_off_after_seconds": 1,
+      "gap_seconds": 1,
+      "reaches_pad_at_fall_percent": 50,
+      "rest_seconds": 3,
+      "longest_wait_seconds": 12,
+      "crew_hits_for_per_second": 10,
+      "idle_crews_defend": true,
+      "defends_from_health": 50,
+      "marcher": {
+        "health": 60,
+        "speed_per_second": 1200,
+        "reach": 384,
+        "pad_damage_per_second": 1,
+        "crew_damage_per_second": 10,
+        "wall_damage_per_second": 5,
+        "building_damage_per_second": 10,
+        "damage_per_size": 50
+      }
+    }
+  },
+  "carried": {
+    "run": 3,
+    "upgrades": {
+      "handover_notes": 1,
+      "grace_period": 1,
+      "longer_form": 1,
+      "lost_property": 1,
+      "checked_twice": 1,
+      "familiar_face": 1
+    },
+    "danger": 2,
+    "trainings": [
+      "rally"
+    ],
+    "face": {
+      "given_name": 7,
+      "family_name": 21,
+      "job": 4,
+      "reason": 9,
+      "habit": 2
+    }
+  },
+  "commands": [
+    {
+      "step": 0,
+      "type": "move_building",
+      "crew": 1,
+      "building": 1,
+      "x": 9800,
+      "y": 8300
+    },
+    {
+      "step": 300,
+      "type": "gather",
+      "crew": 1,
+      "pile": 2
+    }
+  ]
+}

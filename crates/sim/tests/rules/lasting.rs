@@ -1,11 +1,12 @@
 use std::collections::BTreeMap;
 
+use super::property::with_guns;
 use super::trainings::{run_to, trainings, with_trainings};
 use super::*;
 use slagfall_sim::{
-    Carried, Cause, CauseRules, GraceRules, Land, LastingEvent, LastingRules, LastingUpgrade,
-    LastingView, LoadError, PickRefused, PropertyRules, Record, ScoutingEvent, UNITS_PER_TILE,
-    WaveEvent, WaveRules,
+    AidRules, Carried, Cause, CauseRules, GraceRules, GunEvent, Land, LastingEvent, LastingRules,
+    LastingUpgrade, LastingView, LoadError, Pay, PickRefused, PropertyRules, RECORDINGS, Record,
+    Replay, Training, TrainingEvent, TrainingOrder, WaveEvent, WaveRules,
 };
 
 use LastingUpgrade::{CheckedTwice, GracePeriod, LongerForm, LostProperty};
@@ -17,13 +18,15 @@ fn shipped_lasting() -> LastingRules {
     serde_json::from_str(&text).unwrap()
 }
 
-/// As shipped, but Grace period lasts long enough to see that nothing harms the pad in it.
+/// As shipped, but Grace period lasts long enough to see that nothing harms the pad in it, and can
+/// be picked after every run.
 pub(super) fn lasting() -> LastingRules {
     LastingRules {
         grace_period: vec![GraceRules {
             health_percent: 10,
             spared_seconds: SPARED_STEPS / STEPS_PER_SECOND,
         }],
+        grace_from_loss: 0,
         ..shipped_lasting()
     }
 }
@@ -260,147 +263,57 @@ fn longer_form_adds_a_choice_to_training_cards() {
 }
 
 #[test]
-fn lost_property_lies_far_out_where_a_crew_can_fetch_it() {
-    for seed in 0..60 {
-        let mut rules = with_lasting(rules());
-        rules.crews.walk_around = true;
-        let land = Land::Generated.region(seed);
-        let plain = Sim::new(seed, rules.clone(), land.clone()).unwrap();
-        let mut sim = Sim::start_with(seed, rules, land, having(&[LostProperty])).unwrap();
-        let property = view(&sim).lost_property.unwrap();
-        let now = sim.snapshot();
-        let (dx, dy) = (property.x - now.pad.x, property.y - now.pad.y);
-        let least = 12 * UNITS_PER_TILE;
-        assert!(dx * dx + dy * dy >= least * least, "seed {seed}");
-        let pile = now.piles.last().unwrap();
-        assert_eq!(
-            (pile.id, pile.metal, pile.rare_metal),
-            (property.pile, 60, 0)
-        );
-        // The metal that is always there lies where it did.
-        assert_eq!(now.piles[..now.piles.len() - 1], plain.snapshot().piles);
-
-        let order = Order::Gather {
-            crew: 1,
-            pile: property.pile,
-        };
-        let answer = give(&mut sim, order);
-        assert!(
-            matches!(answer[0], EventKind::CrewOrdered { .. }),
-            "seed {seed}: {answer:?}"
-        );
-    }
-}
-
-/// Close enough to be gathered before the first fall.
-fn property_rules() -> Rules {
-    let mut rules = with_lasting(rules());
-    rules.salvage.old_piles = 0;
-    rules.crews.speed_per_second = 2_000;
-    rules
-}
-
-#[test]
-fn a_crew_that_gathers_lost_property_finds_it_once() {
-    let mut sim = start(4, property_rules(), having(&[LostProperty]));
-    let property = view(&sim).lost_property.unwrap();
-    let gather = Order::Gather {
-        crew: 2,
-        pile: property.pile,
+fn with_longer_form_the_first_training_that_is_bought_is_free() {
+    let mut rules = with_trainings(harmless());
+    rules.chains = super::chains::chain_rules().chains;
+    rules.buildings = super::chains::chain_rules().buildings;
+    let prices = rules.trainings.as_mut().unwrap();
+    (prices.metal, prices.rare_metal) = (1, vec![0, 20, 30]);
+    prices.first_aid_course = Some(AidRules { health_percent: 50 });
+    let price = |sim: &Sim| {
+        let now = trainings(sim);
+        let goods = now.instead_of_metal.is_some();
+        (now.metal_cost, now.rare_metal_cost, goods)
     };
-    give(&mut sim, gather.clone());
-    let mut events = run(&mut sim, 300);
-    give(&mut sim, move_crew(2, property.x, property.y));
-    give(&mut sim, gather);
-    events.extend(run(&mut sim, 700));
-    let found = EventKind::Lasting(LastingEvent::LostPropertyFound {
-        crew: 2,
-        pile: property.pile,
-        x: property.x,
-        y: property.y,
-    });
-    assert_eq!(events.iter().filter(|event| event.kind == found).count(), 1);
-    assert_eq!(sim.snapshot().metal, 60);
-    assert_eq!(view(&sim).lost_property, None);
-}
-
-fn destroyed(events: &[Event]) -> Option<u32> {
-    events.iter().find_map(|event| match event.kind {
-        EventKind::Lasting(LastingEvent::LostPropertyDestroyed { metal, .. }) => Some(metal),
-        _ => None,
-    })
-}
-
-#[test]
-fn slag_destroys_lost_property_unless_a_shield_covers_it() {
-    let mut rules = property_rules();
-    rules.falls.blast_radius_per_size = MAP_SIZE;
-    rules.pad.damage_per_size = 0;
-    let mut sim = start(4, rules.clone(), having(&[LostProperty]));
-    let pile = view(&sim).lost_property.unwrap().pile;
-    let events = run(&mut sim, CYCLE);
-    assert_eq!(destroyed(&events), Some(60));
-    assert_eq!(view(&sim).lost_property, None);
-    assert!(sim.snapshot().piles.iter().all(|other| other.id != pile));
-    let gather = give(&mut sim, Order::Gather { crew: 1, pile });
-    let refused = EventKind::OrderRefused {
-        reason: RefusedReason::NoSuchPile,
-    };
-    assert_eq!(gather, [refused]);
-
-    rules.shields.radius = MAP_SIZE;
-    rules.shields.health = 10_000;
-    rules.shields.start = serde_json::from_str(r#"[{"x": 1000, "y": 0}]"#).unwrap();
-    let mut sim = start(4, rules, having(&[LostProperty]));
-    assert_eq!(destroyed(&run(&mut sim, CYCLE)), None);
-    assert!(view(&sim).lost_property.is_some());
-}
-
-#[test]
-fn lost_property_goes_away_after_the_second_fall_unless_it_is_fetched() {
-    let mut rules = property_rules();
-    rules.pad.damage_per_size = 0;
-    rules.falls.blast_radius_per_size = 1;
-    let mut sim = start(4, rules.clone(), having(&[LostProperty]));
-    let property = view(&sim).lost_property.unwrap();
-    assert_eq!(property.gone_after_fall, 2);
-    run(&mut sim, 2 * CYCLE - 1);
-    assert_eq!(view(&sim).lost_property, Some(property.clone()));
-    // A crew on its way there stops, as with any pile that is gone.
-    let gather = Order::Gather {
-        crew: 1,
-        pile: property.pile,
-    };
-    give(&mut sim, gather.clone());
-    let events = sim.advance();
-    let expired = EventKind::Lasting(LastingEvent::LostPropertyExpired {
-        pile: property.pile,
-        x: property.x,
-        y: property.y,
-        metal: 60,
-    });
-    assert!(matches!(events[0].kind, EventKind::PhaseStarted { .. }));
-    assert_eq!(events[1].kind, expired);
-    let after = to_the_end(&mut sim);
-    assert!(after.iter().all(|event| event.kind != expired));
-    assert!(after.iter().any(|event| matches!(
-        event.kind,
-        EventKind::CrewFinished {
-            crew: 1,
-            reason: FinishedReason::PileEmpty,
-            ..
+    for (passed_on, notes) in [(vec![], 0), (vec![Training::Rally], 1)] {
+        let mut carried = having(&[LongerForm]);
+        if notes > 0 {
+            carried.upgrades.insert(LastingUpgrade::HandoverNotes, 1);
         }
-    )));
-    assert_eq!(view(&sim).lost_property, None);
+        carried.trainings = passed_on;
+        let mut sim = start(1, rules.clone(), carried.clone());
+        assert_eq!(price(&sim), (0, Some(0), false));
+        run_to(&mut sim, CYCLE);
+        let before = sim.snapshot();
+        let one = trainings(&sim).card[0];
+        // Goods are not taken either.
+        let pay = if notes > 0 { Pay::Goods } else { Pay::Metal };
+        let answer = give(
+            &mut sim,
+            Order::Trainings(TrainingOrder::Train { training: one, pay }),
+        );
+        let paid = answer.iter().find_map(|event| match event {
+            EventKind::Trainings(TrainingEvent::Trained {
+                metal,
+                rare_metal,
+                goods,
+                ..
+            }) => Some((*metal, *rare_metal, goods.is_some())),
+            _ => None,
+        });
+        assert_eq!(paid, Some((0, 0, false)));
+        assert_eq!(sim.snapshot().metal, before.metal);
+        assert_eq!(view(&sim).did[&LongerForm], 1);
+        let brought = view(&sim).did.get(&LastingUpgrade::HandoverNotes).copied();
+        assert_eq!(brought, (notes > 0).then_some(1));
+        // The next one costs what it always does, by how many the run has.
+        let next = Some([20, 30][notes]);
+        assert_eq!(price(&sim), (1, next, true));
 
-    // Nothing is told if there is nothing left.
-    let mut sim = start(4, rules, having(&[LostProperty]));
-    give(&mut sim, gather);
-    let events = to_the_end(&mut sim);
-    assert!(!events.iter().any(|event| matches!(
-        event.kind,
-        EventKind::Lasting(LastingEvent::LostPropertyExpired { .. })
-    )));
+        carried.upgrades.remove(&LongerForm);
+        let plain = start(1, rules.clone(), carried);
+        assert_eq!(price(&plain), (1, Some([0, 20][notes]), true));
+    }
 }
 
 #[test]
@@ -437,34 +350,6 @@ fn what_cost_the_run_is_the_first_that_is_true() {
         }),
         Some(Cause::CrewsDown)
     );
-}
-
-#[test]
-fn a_hidden_zone_that_could_reach_lost_property_is_shown() {
-    let (mut destroyed, mut unseen) = (0, 0);
-    for seed in 0..60 {
-        let mut rules = with_lasting(super::scouting::hiding_rules());
-        rules.pad.damage_per_size = 0;
-        rules.falls.near_pad_percent = 0;
-        let mut sim = start(seed, rules, having(&[LostProperty]));
-        let mut shown = Vec::new();
-        for event in run(&mut sim, 2 * CYCLE) {
-            match event.kind {
-                EventKind::PhaseStarted {
-                    phase: Phase::Warning,
-                    ..
-                } => shown.clear(),
-                EventKind::ZoneForecast(zone) => shown.push(zone.zone),
-                EventKind::Scouting(ScoutingEvent::SlagLandedUnseen { .. }) => unseen += 1,
-                EventKind::Lasting(LastingEvent::LostPropertyDestroyed { zone, .. }) => {
-                    assert!(shown.contains(&zone), "seed {seed}");
-                    destroyed += 1;
-                }
-                _ => {}
-            }
-        }
-    }
-    assert!(destroyed > 2 && unseen > 100, "{destroyed} and {unseen}");
 }
 
 #[test]
@@ -657,16 +542,113 @@ fn no_more_picks_wait_than_there_are_upgrades_left() {
 }
 
 #[test]
-fn a_second_version_is_offered_once_the_first_is_owned() {
+fn grace_period_is_offered_from_the_second_lost_run_on() {
     let mut rules = harmless();
+    let all = rules.lasting.as_mut().unwrap();
+    all.grace_from_loss = 2;
+    all.longer_form.clear();
+    all.lost_property.clear();
+    // Given up in the third calm, so it counts and is lost.
+    let lose = |record: &mut Record, seed| {
+        let mut sim = start(seed, rules.clone(), record.carry(&rules, 0).unwrap());
+        run_to(&mut sim, 2 * CYCLE);
+        assert!(record.count(&rules, &sim));
+    };
+    let choices = |record: &Record| -> Vec<LastingUpgrade> {
+        let offer = record.view(&rules).unwrap().offer;
+        let choices = offer.into_iter().flat_map(|offer| offer.choices);
+        choices.map(|choice| choice.upgrade).collect()
+    };
+    let mut record = Record::default();
+    lose(&mut record, 1);
+    assert_eq!(choices(&record), [CheckedTwice]);
+    record.count(&rules, &won(&record));
+    // Nothing would be left for the win once the first pick is made.
+    assert_eq!(record.view(&rules).unwrap().picks_waiting, 1);
+    lose(&mut record, 2);
+    // The pick that waits stays the same.
+    assert_eq!(record.view(&rules).unwrap().picks_waiting, 2);
+    assert_eq!(choices(&record), [CheckedTwice]);
+    let (mut saved, text) = (record.clone(), record.save("test"));
+    assert_eq!(Record::load(&text).unwrap(), record);
+    saved.pick(&rules, CheckedTwice).unwrap();
+    assert_eq!(choices(&saved), [GracePeriod]);
+    saved.pick(&rules, GracePeriod).unwrap();
+    assert_eq!(saved.view(&rules).unwrap().offer, None);
+}
+
+#[test]
+fn the_end_of_a_run_can_say_what_each_upgrade_did() {
+    let mut most = BTreeMap::new();
+    for (name, text) in RECORDINGS {
+        if !name.starts_with("lasting") {
+            continue;
+        }
+        let (mut spared, mut told, mut shots, mut gathered, mut fetched) = (0, 0, 0, 0, false);
+        let mut last = None;
+        let replay: Replay = serde_json::from_str(text).unwrap();
+        replay
+            .watch(|sim, events| {
+                for event in events {
+                    match event.kind {
+                        EventKind::Lasting(LastingEvent::OutpostSpared { .. }) => spared += 1,
+                        EventKind::Lasting(LastingEvent::LargestZoneChecked(_)) => told += 1,
+                        EventKind::Lasting(LastingEvent::LostPropertyFetched { .. }) => {
+                            fetched = true;
+                        }
+                        EventKind::Guns(GunEvent::GunFired { building: 1, .. }) if fetched => {
+                            shots += 1;
+                        }
+                        EventKind::MetalGathered {
+                            crew: 1,
+                            metal,
+                            rare_metal,
+                            ..
+                        } => gathered += metal + rare_metal,
+                        _ => {}
+                    }
+                }
+                last = Some(view(sim));
+            })
+            .unwrap();
+        let now = last.unwrap();
+        assert!(now.did.keys().eq(now.upgrades.keys()), "{name}");
+        let back = if now.familiar_face.is_some() {
+            gathered
+        } else {
+            0
+        };
+        for (upgrade, expected) in [
+            (GracePeriod, spared),
+            (CheckedTwice, told),
+            (LostProperty, shots),
+            (LastingUpgrade::FamiliarFace, back),
+        ] {
+            let Some(&did) = now.did.get(&upgrade) else {
+                continue;
+            };
+            assert_eq!(did, expected, "{name}: {upgrade:?}");
+            let most = most.entry(upgrade).or_insert(0);
+            *most = did.max(*most);
+        }
+    }
+    assert!(
+        most.len() == 4 && most.values().all(|&did| did > 0),
+        "{most:?}"
+    );
+}
+
+#[test]
+fn a_second_version_is_offered_once_the_first_is_owned() {
+    let mut rules = with_guns(harmless());
     let all = rules.lasting.as_mut().unwrap();
     all.checked_twice.clear();
     all.grace_period.clear();
     all.longer_form.clear();
     all.lost_property.push(PropertyRules {
-        metal: 90,
+        gun: "ground_gun".into(),
         least_tiles_away: 12,
-        gone_after_fall: 2,
+        gone_after_fall: 3,
     });
     let mut record = record_of(&[won, won]);
     for version in [1, 2] {
@@ -684,7 +666,8 @@ fn a_second_version_is_offered_once_the_first_is_owned() {
     }
     let sim = start(1, rules.clone(), record.carry(&rules, 2).unwrap());
     let now = view(&sim);
-    assert_eq!((now.lost_property.unwrap().metal, now.danger), (90, 2));
+    assert_eq!(now.danger, 2);
+    assert_eq!(now.lost_property.unwrap().gone_after_fall, 3);
 
     // A build with fewer versions counts only those it has, and takes nothing away.
     let fewer = record.carry(&harmless(), 0).unwrap();
@@ -895,11 +878,11 @@ fn numbers_out_of_range_are_refused() {
         |all| all.grace_period[0].health_percent = 101,
         |all| all.handover_notes[0].trainings = 0,
         |all| all.longer_form[0].more_choices = 0,
-        |all| all.lost_property[0].metal = 0,
+        |all| all.lost_property[0].gun = "no_gun".into(),
         |all| all.lost_property[0].gone_after_fall = 0,
         |all| all.lost_property = vec![all.lost_property[0].clone(); 11],
     ] {
-        let mut rules = with_lasting(rules());
+        let mut rules = with_guns(with_lasting(rules()));
         change(rules.lasting.as_mut().unwrap());
         let error = Sim::new(1, rules, Region::flat()).unwrap_err();
         assert!(error.starts_with("lasting.json: "), "{error}");

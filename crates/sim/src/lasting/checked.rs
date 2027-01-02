@@ -78,6 +78,7 @@ impl Sim {
             state.checked = chosen.as_ref().map(|zone| zone.id);
         }
         if let Some(zone) = chosen {
+            self.count_for(LastingUpgrade::CheckedTwice, 1);
             let view = self.zone_view(&zone);
             self.say(EventKind::Lasting(LastingEvent::LargestZoneChecked(view)));
         }

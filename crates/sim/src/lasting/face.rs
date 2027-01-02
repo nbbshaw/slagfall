@@ -106,6 +106,13 @@ impl Sim {
         )
     }
 
+    /// Counts the metal and rare metal that their crew gathers.
+    pub(crate) fn count_for_face(&mut self, crew: u32, gathered: u32) {
+        if crew == CREW && self.face_rules().is_some() {
+            self.count_for(LastingUpgrade::FamiliarFace, gathered);
+        }
+    }
+
     /// How fast this crew gathers, builds and repairs, before what a specialist does better.
     pub(crate) fn familiar_percent(&self, crew: u32) -> u32 {
         let rules = self.face_rules().filter(|_| crew == CREW);

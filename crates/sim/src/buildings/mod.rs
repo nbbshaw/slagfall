@@ -487,19 +487,12 @@ impl Sim {
         let at_first_price = self.first_metal_now(kind).is_some();
         let ready_on_step = self.clock.step + kind.build_seconds * STEPS_PER_SECOND;
 
-        let buildings = self.buildings.as_mut();
-        let buildings = buildings.expect("there are kinds only while buildings are on");
-        buildings.last += 1;
-        let id = buildings.last;
-        buildings.placed.push(Building {
-            id,
-            kind: index,
-            tiles,
-            health,
-            ready_on_step,
-            at_first_price,
-        });
+        let id = self.add_building(index, tiles, health, ready_on_step);
         if at_first_price {
+            let buildings = self.buildings.as_mut();
+            let buildings = buildings.expect("one was just added");
+            let building = buildings.placed.last_mut();
+            building.expect("it was just added").at_first_price = true;
             let place = buildings.first_bought.partition_point(|&kind| kind < index);
             buildings.first_bought.insert(place, index);
         }
@@ -513,18 +506,58 @@ impl Sim {
             y,
             ready_at_step: ready_on_step,
         });
-        self.work_placed(id);
-        self.gun_placed(id);
-        self.mortar_placed(id);
-        self.store_placed(id);
+        self.all_learn_of(id);
         self.show_zones();
         // The player may have just spent what a treatment would have cost.
         self.rescue_if_stuck();
         Ok(())
     }
 
+    fn add_building(&mut self, kind: usize, tiles: Tiles, health: u32, ready_on_step: u32) -> u32 {
+        let buildings = self.buildings.as_mut();
+        let buildings = buildings.expect("there are kinds only while buildings are on");
+        buildings.last += 1;
+        let id = buildings.last;
+        buildings.placed.push(Building {
+            id,
+            kind,
+            tiles,
+            health,
+            ready_on_step,
+            at_first_price: false,
+        });
+        id
+    }
+
+    /// The features that keep something for each building of theirs.
+    fn all_learn_of(&mut self, id: u32) {
+        self.work_placed(id);
+        self.gun_placed(id);
+        self.mortar_placed(id);
+        self.store_placed(id);
+    }
+
+    /// Puts up something that is there as the run starts, at no cost. Returns its id. The kind must
+    /// be in the rules.
+    pub(crate) fn leave_building(&mut self, name: &str, tiles: Tiles) -> u32 {
+        let index = self.find_kind(name).expect("the rules have this kind");
+        let health = self.building_kind(index).health;
+        let id = self.add_building(index, tiles, health, 0);
+        self.all_learn_of(id);
+        id
+    }
+
+    /// Whether there has ever been a building with this id.
+    pub(crate) fn had_building(&self, id: u32) -> bool {
+        let last = self.buildings.as_ref().map_or(0, |all| all.last);
+        (1..=last).contains(&id)
+    }
+
     /// The metal that taking it down would give back now, without that of its belts.
     fn refund_for(&self, building: &Building) -> u32 {
+        if self.is_lost_property(building.id) {
+            return 0;
+        }
         let kind = self.kind_of(building);
         let percent = u64::from(self.refund_percent());
         // Half of what was paid, not of what the next one costs.
@@ -534,7 +567,7 @@ impl Sim {
         (worth / (100 * u64::from(self.full_building_health(building.id)))) as u32
     }
 
-    fn remove_building(&mut self, id: u32) -> Result<(), RefusedReason> {
+    pub(crate) fn remove_building(&mut self, id: u32) -> Result<(), RefusedReason> {
         let index = self.find_building(id)?;
         self.work_removed(id);
         let building = &self.placed()[index];

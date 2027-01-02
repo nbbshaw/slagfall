@@ -1,7 +1,7 @@
 {
   "seed": 1,
   "steps": 1500,
-  "checksum": "87f1998aaa9cb2a5",
+  "checksum": "885ec4c3c9b60d41",
   "rules": {
     "phases": {
       "calm_seconds": [
@@ -115,6 +115,7 @@
       "losses_count_from_fall": 2,
       "giving_up_counts_from_fall": 3,
       "most_choices": 3,
+      "grace_from_loss": 2,
       "wins_before_harder": 2,
       "danger": {
         "waves_percent": 10,
@@ -139,12 +140,13 @@
       ],
       "longer_form": [
         {
-          "more_choices": 1
+          "more_choices": 1,
+          "first_free": true
         }
       ],
       "lost_property": [
         {
-          "metal": 60,
+          "gun": "ground_gun",
           "least_tiles_away": 12,
           "gone_after_fall": 2
         }
@@ -243,6 +245,59 @@
           }
         }
       ]
+    },
+    "buildings": {
+      "refund_percent": 50,
+      "steepest": 192,
+      "kinds": []
+    },
+    "guns": {
+      "guns": [
+        {
+          "building": {
+            "name": "ground_gun",
+            "width": 2,
+            "depth": 2,
+            "price": {
+              "metal": 60,
+              "rare_metal": 0
+            },
+            "build_seconds": 1,
+            "health": 40,
+            "damage_per_size": 20
+          },
+          "setup_seconds": 10,
+          "reach": 2048,
+          "damage_per_second": 10
+        }
+      ]
+    },
+    "waves": {
+      "first_fall": 100,
+      "falls_between": 1,
+      "through_a_fall_every": 2,
+      "first_count": 3,
+      "extra_count": 1,
+      "last_stand_extra": 2,
+      "most_enemies": 40,
+      "sets_off_after_seconds": 1,
+      "gap_seconds": 1,
+      "reaches_pad_at_fall_percent": 50,
+      "rest_seconds": 3,
+      "longest_wait_seconds": 12,
+      "crew_hits_for_per_second": 10,
+      "idle_crews_defend": true,
+      "defends_from_health": 50,
+      "marcher": {
+        "health": 60,
+        "speed_per_second": 1200,
+        "reach": 384,
+        "pad_damage_per_second": 1,
+        "crew_damage_per_second": 10,
+        "wall_damage_per_second": 5,
+        "building_damage_per_second": 10,
+        "damage_per_size": 50
+      }
     }
   },
   "carried": {

@@ -2827,8 +2827,9 @@ fn impossible_lasting_upgrades_are_refused() {
     spared["lasting"]["state"]["carried"]["danger"] = 0.into();
     spared["falls"]["rules"]["danger_slag"] = 0.into();
     spared["salvage"]["rules"]["danger_rare_metal_percent"] = 0.into();
+    spared["waves"]["rules"]["danger_percent"] = 0.into();
     spared["salvage"]["state"]["piles"] = Value::Array(Vec::new());
-    assert!(!edit(&spared, &|all| all["property"]["found"] = false.into()));
+    assert!(!edit(&spared, &|all| all["property"]["fetched"] = true.into()));
     assert!(!edit(&spared, &|all| all["spared_until"] = step.into()));
     for change in [
         (|all| all["carried"]["danger"] = 4.into()) as fn(&mut Value),
@@ -2837,7 +2838,8 @@ fn impossible_lasting_upgrades_are_refused() {
         |all| all["carried"]["upgrades"]["lost_property"] = 0.into(),
         |all| all["spared_until"] = 9_000.into(),
         |all| all["spared_until"] = 1.into(),
-        |all| all["property"]["pile"] = 10.into(),
+        |all| all["property"]["building"] = 2.into(),
+        |all| all["did"]["familiar_face"] = 1.into(),
         |all| all["lost_to"] = "no_metal".into(),
         |all| all["troubles"][0]["fall"] = 2.into(),
         |all| all["troubles"][0]["fall"] = 0.into(),

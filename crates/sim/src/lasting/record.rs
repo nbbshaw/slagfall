@@ -43,6 +43,9 @@ pub struct Record {
     runs: u32,
     /// How many of the last runs that counted were won, back to the last that was not.
     wins_in_a_row: u32,
+    /// How many of the runs that counted were not won.
+    #[serde(default)]
+    losses: u32,
     /// The danger of the last run that counted.
     danger: u32,
     /// The names of the trainings of that run, in the order in which Handover notes pass them on.
@@ -69,19 +72,25 @@ struct Owed {
     /// Whether anybody with a name was alive at its end. Otherwise Familiar face is not offered.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     named: bool,
+    /// Whether the player had lost often enough by then. Otherwise Grace period is not offered.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    lost_often: bool,
 }
 
-/// What a run had that the next one can get from it.
+/// What decides what can be offered after a run.
 #[derive(Clone, Copy, Debug)]
 struct Had {
     trained: bool,
     named: bool,
+    lost_often: bool,
 }
 
 impl Had {
     /// Whether `other` had all of this too.
     fn within(self, other: Self) -> bool {
-        self.trained <= other.trained && self.named <= other.named
+        self.trained <= other.trained
+            && self.named <= other.named
+            && self.lost_often <= other.lost_often
     }
 }
 
@@ -90,6 +99,7 @@ impl Owed {
         Had {
             trained: self.trained,
             named: self.named,
+            lost_often: self.lost_often,
         }
     }
 }
@@ -120,7 +130,10 @@ impl Record {
             "the upgrades",
         )?;
         ensure(
-            self.wins_in_a_row <= self.runs && self.danger <= MOST && self.trainings.len() <= 1000,
+            self.wins_in_a_row <= self.runs
+                && self.losses <= self.runs - self.wins_in_a_row
+                && self.danger <= MOST
+                && self.trainings.len() <= 1000,
             "the last runs",
         )?;
         ensure(
@@ -206,13 +219,17 @@ impl Record {
         Random::for_handover(sim.seed).shuffle(&mut trainings);
         self.trainings = trainings.into_iter().map(name).collect();
         self.face = sim.survivor();
+        if cause == Cause::Won {
+            self.wins_in_a_row += 1;
+        } else {
+            self.wins_in_a_row = 0;
+            self.losses += 1;
+        }
+        let enough = rules.lasting.as_ref().map(|own| own.grace_from_loss);
         let had = Had {
             trained: !self.trainings.is_empty(),
             named: self.face.is_some(),
-        };
-        self.wins_in_a_row = match cause {
-            Cause::Won => self.wins_in_a_row + 1,
-            _ => 0,
+            lost_often: enough.is_some_and(|enough| self.losses >= enough),
         };
         // A pick that could never offer anything would wait for good.
         if self.has_room(rules, had) {
@@ -222,6 +239,7 @@ impl Record {
                 cause: name(cause),
                 trained: had.trained,
                 named: had.named,
+                lost_often: had.lost_often,
             });
         }
         true
@@ -230,17 +248,17 @@ impl Record {
     /// Whether enough is left to pick for one more run, after all that wait already. Some of those
     /// may only take what every run offers, so there must be enough for each kind of run alone.
     fn has_room(&self, rules: &Rules, had: Had) -> bool {
-        let kinds = [(false, false), (false, true), (true, false), (true, true)];
-        let kinds = kinds.map(|(trained, named)| Had { trained, named });
-        kinds
-            .into_iter()
-            .filter(|&kind| had.within(kind))
-            .all(|kind| {
-                let open = self.open(rules, kind).into_iter();
-                let left = open.map(|upgrade| versions(rules, upgrade) - self.version(upgrade));
-                let waiting = self.waiting(rules).filter(|owed| owed.had().within(kind));
-                waiting.count() < left.sum::<u32>() as usize
-            })
+        let kinds = (0..8).map(|kind| Had {
+            trained: kind & 1 > 0,
+            named: kind & 2 > 0,
+            lost_often: kind & 4 > 0,
+        });
+        kinds.filter(|&kind| had.within(kind)).all(|kind| {
+            let open = self.open(rules, kind).into_iter();
+            let left = open.map(|upgrade| versions(rules, upgrade) - self.version(upgrade));
+            let waiting = self.waiting(rules).filter(|owed| owed.had().within(kind));
+            waiting.count() < left.sum::<u32>() as usize
+        })
     }
 
     /// The upgrades that have a version the player does not have yet, and that can be offered after
@@ -248,6 +266,7 @@ impl Record {
     fn open(&self, rules: &Rules, had: Had) -> Vec<LastingUpgrade> {
         let all = LastingUpgrade::ALL.into_iter();
         let helps = |upgrade: &LastingUpgrade| match upgrade {
+            LastingUpgrade::GracePeriod => had.lost_often,
             LastingUpgrade::HandoverNotes => had.trained,
             LastingUpgrade::FamiliarFace => had.named && rules.people.is_some(),
             _ => true,

@@ -174,7 +174,7 @@ impl Sim {
         found.metal -= metal;
         let empty = found.rare_metal == 0 && found.metal == 0;
         self.pick_up(index, metal, rare_metal);
-        self.find_lost_property(self.crews[index].id, pile);
+        self.count_for_face(self.crews[index].id, metal + rare_metal);
 
         let crew = &self.crews[index];
         self.say(EventKind::MetalGathered {
@@ -273,11 +273,9 @@ impl Sim {
             .map(|fall| self.rules.pieces(self.seed, &self.region, fall).count)
             .sum();
         let (wrecks, wreck_metal) = self.wreck_piles();
-        let (property, property_metal) = self.property_pile();
         let others = rules.first_piles()
             + self.most_uncovered()
             + self.most_from_vents()
-            + property
             + fallen
             + self.broken_nests();
         ensure(
@@ -310,8 +308,7 @@ impl Sim {
                     (
                         (rules.old_pile_metal.max(dropped))
                             .max(metal)
-                            .max(wreck_metal)
-                            .max(property_metal),
+                            .max(wreck_metal),
                         dropped.max(rare_metal),
                     )
                 }
