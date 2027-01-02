@@ -8,6 +8,8 @@ extends RegionFeature
 const TOGETHER := 2
 ## How far a frost star reaches beside its pile. The star itself is 3 metres to the tip.
 const STAR_REACH := 0.7
+## How far marks stay from the middle of slag, in metres, for the slag and its words.
+const ROOM_FOR_SLAG := 5.0
 ## Times in the list are rounded to this, so that they do not change all the time.
 const ROUND_TO := 5
 
@@ -165,7 +167,9 @@ func _show_ground(snapshot: Dictionary, weather: Dictionary) -> void:
 		_ground = _new_ground(weather, snapshot)
 		add_child(_ground)
 	if _ground is AcidFog:
-		(_ground as AcidFog).set_clear(_clear_circles(snapshot))
+		_ground.set_clear(_clear_circles(snapshot))
+	else:
+		_ground.set_clear(_piles_to_see(snapshot))
 	_ground.keep_off(_blasts(snapshot), _drifts(snapshot))
 	if weather.is_here and (is_new or not _was_here):
 		_ground.arrive()
@@ -223,6 +227,20 @@ func _clear_circles(snapshot: Dictionary) -> Array[Vector3]:
 	for shield: Dictionary in snapshot.shields:
 		if _works(shield, snapshot):
 			circles.append(_circle(shield))
+	return circles
+
+
+## Slag and deposits, which marks must not hide. What is hot comes first, because only the first
+## few circles are drawn.
+func _piles_to_see(snapshot: Dictionary) -> Array[Vector3]:
+	var piles: Array = snapshot.piles.duplicate()
+	piles.sort_custom(func(one: Dictionary, other: Dictionary) -> bool:
+		if (one.cools_at_step == null) != (other.cools_at_step == null):
+			return other.cools_at_step == null
+		return one.id < other.id)
+	var circles: Array[Vector3] = []
+	for pile: Dictionary in piles + snapshot.get("chains", {}).get("deposits", []):
+		circles.append(Vector3(pile.x / Ground.UNITS_PER_METRE, pile.y / Ground.UNITS_PER_METRE, ROOM_FOR_SLAG))
 	return circles
 
 

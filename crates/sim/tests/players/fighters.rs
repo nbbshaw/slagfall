@@ -1,6 +1,6 @@
 //! How automatic players use fighters.
 
-use slagfall_sim::{FighterOrder, FightersView, HomeReason, Order, Phase, Snapshot};
+use slagfall_sim::{FighterOrder, FightersView, HomeReason, Order, Phase, RamOrder, Snapshot};
 
 use super::defend::{far, wave, way};
 
@@ -12,18 +12,24 @@ const FROM_PAD: i64 = 500;
 const FIT: u32 = 50;
 
 /// One to pay for now. `Err` if it is saving up for one.
-pub fn buy(most: usize, now: &Snapshot) -> Result<Option<Order>, ()> {
+pub fn buy(most: usize, rams: usize, now: &Snapshot) -> Result<Option<Order>, ()> {
     let Some(fighters) = &now.fighters else {
         return Ok(None);
     };
-    let have = fighters.all.len() + fighters.ready_at_steps.len();
+    let have_rams = now.rams.as_ref();
+    let on_order = have_rams.map_or(0, |rams| rams.ready_at_steps.len());
+    let have = fighters.all.len() + fighters.ready_at_steps.len() + on_order;
+    let ram = have_rams.filter(|have| have.all.len() + on_order < rams);
     if wave(now).is_none() || have >= most.min(fighters.most as usize) {
         return Ok(None);
     }
-    if now.metal < fighters.metal_cost {
+    if now.metal < ram.map_or(fighters.metal_cost, |ram| ram.metal_cost) {
         return Err(());
     }
-    Ok(Some(Order::Fighters(FighterOrder::BuyFighter)))
+    Ok(Some(match ram {
+        Some(_) => Order::Rams(RamOrder::BuyRam),
+        None => Order::Fighters(FighterOrder::BuyFighter),
+    }))
 }
 
 /// All that are fit go to where the next wave comes past, with one order. They stay there until a

@@ -86,7 +86,7 @@ const HIRING: &str = "Hiring a crew";
 type Choice = (&'static str, Option<fn(&Run) -> u32>, fn(&mut Plan));
 const MAGNET: &str = "Buying the magnet beacon";
 const UPGRADING: &str = "Upgrading crews and shields";
-const CHOICES: [Choice; 17] = [
+const CHOICES: [Choice; 18] = [
     ("Paying to treat a crew", Some(|run| run.treated), |plan| {
         plan.treats = false
     }),
@@ -116,7 +116,10 @@ const CHOICES: [Choice; 17] = [
     (WALLS, Some(|run| run.walls), |plan| {
         plan.defends.walls = false
     }),
-    (FIGHTERS, Some(|run| run.fighters), |plan| plan.fighters = 0),
+    (FIGHTERS, Some(|run| run.fighters + run.rams), |plan| {
+        plan.fighters = 0
+    }),
+    (RAMS, Some(|run| run.rams), |plan| plan.rams = 0),
     (TRAINING, Some(|run| run.trainings), |plan| {
         plan.trains = false
     }),
@@ -138,6 +141,9 @@ const WALLS: &str = "Raising walls against enemies";
 const FIGHTERS: &str = "Buying and sending fighters";
 const TRAINING: &str = "Training the governor";
 
+/// Without it, the player buys a fighter with a gun for the same place.
+const RAMS: &str = "Buying a ram instead of a gun";
+
 /// A choice that the rules switch off says nothing about the players.
 fn offers(rules: &Rules, choice: &str) -> bool {
     match choice {
@@ -151,6 +157,7 @@ fn offers(rules: &Rules, choice: &str) -> bool {
         GUNS => rules.guns.is_some(),
         WALLS => rules.waves.is_some() && rules.walls.is_some(),
         FIGHTERS => rules.fighters.is_some(),
+        RAMS => rules.rams.is_some(),
         TRAINING => rules.trainings.is_some(),
         _ => true,
     }

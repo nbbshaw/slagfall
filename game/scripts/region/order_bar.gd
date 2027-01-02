@@ -96,7 +96,8 @@ var _has_piles := true
 var _folded := false
 ## Whether pause and More have words, or only signs.
 var _with_words := true
-## Whether the last button stands in the row of the crews, for want of room beside the orders.
+## Whether the last button stands in the row of the crews in one line, for want of room beside
+## the orders.
 var _last_is_above := false
 ## What opens above the bar.
 var _over_bar: Array[FlowContainer] = []
@@ -505,6 +506,8 @@ func _wide_rows(width: float) -> Array[Array]:
 		# The smallest screens have room for the last button only beside the crews.
 		lower.pop_back()
 		_last_is_above = true
+		# In two lines it is less wide, which costs less height than one more row of crews.
+		_last_is_above = _room_beside_last(speeds, width) >= _crews_shown.size() * (_least_crew_width() + GAP) - GAP
 	_fold(for_crew.is_empty())
 	# While the rigs take the places of the orders, a second press on one does the same as Cancel.
 	var last: Array = [] if fits else [[null if _rigs_open() else _last_button(), _last_width(), false]]
@@ -708,6 +711,14 @@ func _crew_words(width: float, choices: Array) -> CrewWords:
 	# With more rows than one, each is at least this wide.
 	_crew_room = maxf(_crew_room, _crew_width())
 	return _words_of_crews
+
+
+func _room_beside_last(speeds: Array, width: float) -> float:
+	return width - _rigs_room() - _needed(speeds) - 2 * GAP - _last_width()
+
+
+func _least_crew_width() -> float:
+	return maxf(CREW_WIDTHS[CrewWords.NUMBER] * TextSize.factor, FINGER)
 
 
 func _crews_per_row(width: float) -> int:

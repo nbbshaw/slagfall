@@ -606,7 +606,16 @@ func test_a_repair_finds_a_free_crew() -> void:
 	sim.state.phase = "warning"
 	_sim.advanced.emit(sim.steps)
 	orders.repair_shield()
-	_check(sim.command.is_empty(), "nor out of the shelter while slag comes")
+	_check(sim.command.get("crew") == 2, "in a warning a repair calls a crew out of the shelter: %s" % sim.command)
+	sim.command = {}
+	sim.state.crews[1].task = "shelter"
+	_sim.advanced.emit(sim.steps)
+	orders.gather()
+	_check(sim.command.is_empty() and _text("Notice") == tr("screen.crew.stay_in.warning"), "but gathering does not: " + _text("Notice"))
+	sim.state.phase = "fall"
+	_sim.advanced.emit(sim.steps)
+	orders.repair_shield()
+	_check(sim.command.is_empty() and _text("Notice") == tr("screen.crew.stay_in"), "nor does a repair while slag lands: " + _text("Notice"))
 	sim.state.phase = "salvage"
 	_sim.advanced.emit(sim.steps)
 	orders.repair_shield()

@@ -24,8 +24,8 @@ use crate::weather::Weather;
 use crate::{
     Rules, Sim, beacon, blueprints, buildings, carry, chains, charges, clock, crews, falls,
     fetching, fighters, guns, hiring, lasting, lengths, levels, lobbers, loss, machines, masts,
-    menders, mines, mortars, opponents, pad, people, power, questions, roads, salvage, scouting,
-    settled, shields, stages, stores, trainings, trucks, upgrades, walls, waves, weather,
+    menders, mines, mortars, opponents, pad, people, power, questions, rams, roads, salvage,
+    scouting, settled, shields, stages, stores, trainings, trucks, upgrades, walls, waves, weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -134,6 +134,7 @@ impl Sim {
             rules,
             region: _,
             ways: _,
+            ram_ways: _,
             to_scout: _,
             home_ways: _,
             region_checksum,
@@ -169,6 +170,7 @@ impl Sim {
             levels,
             guns,
             fighters: fighters_state,
+            rams: rams_state,
             mortars: mortars_state,
             trainings: trainings_state,
             lobbers: lobbers_state,
@@ -334,6 +336,9 @@ impl Sim {
             let rules = &rules.fighters;
             write(&mut out, "fighters", fighters::VERSION, rules, state);
         }
+        if let Some(state) = rams_state {
+            write(&mut out, "rams", rams::VERSION, &rules.rams, state);
+        }
         if let Some(state) = mortars_state {
             write(&mut out, "mortars", mortars::VERSION, &rules.mortars, state);
         }
@@ -440,6 +445,7 @@ impl Sim {
         let (level_rules, levels) = read_if_there(&mut saved, "levels", levels::VERSION)?.unzip();
         let (fighter_rules, fighters) =
             read_if_there(&mut saved, "fighters", fighters::VERSION)?.unzip();
+        let (ram_rules, rams) = read_if_there(&mut saved, "rams", rams::VERSION)?.unzip();
         let (mortar_rules, mortars) =
             read_if_there(&mut saved, "mortars", mortars::VERSION)?.unzip();
         let (training_rules, trainings) =
@@ -454,6 +460,7 @@ impl Sim {
         let region = core.region()?;
         let mut sim = Self {
             ways: None,
+            ram_ways: None,
             to_scout: Vec::new(),
             home_ways: None,
             rules: Rules {
@@ -492,6 +499,7 @@ impl Sim {
                 lengths,
                 stores: store_rules,
                 fighters: fighter_rules,
+                rams: ram_rules,
                 mortars: mortar_rules,
                 splits: split_rules,
                 trainings: training_rules,
@@ -536,6 +544,7 @@ impl Sim {
             levels,
             guns,
             fighters,
+            rams,
             mortars,
             trainings,
             lobbers,
@@ -547,6 +556,7 @@ impl Sim {
         };
         sim.check_saved().map_err(LoadError::Damaged)?;
         sim.ways = Ways::for_rules(&sim.rules, &sim.region);
+        sim.find_ram_ways();
         let ways = sim.ways.as_ref();
         sim.home_ways = ways.map(|ways| HomeWays::new(ways, sim.pad.at));
         let home = sim.home_ways.as_ref().map(HomeWays::on_foot);
@@ -600,6 +610,7 @@ impl Sim {
         self.check_saved_loss()?;
         self.check_saved_hiring()?;
         self.check_saved_levels()?;
+        self.check_saved_rams()?;
         self.check_saved_fighters()?;
         self.check_saved_trainings()?;
         self.check_saved_lasting()?;
@@ -716,6 +727,7 @@ pub(crate) fn version_of(file: &str) -> u32 {
         "lengths" => lengths::VERSION,
         "stores" => stores::VERSION,
         "fighters" => fighters::VERSION,
+        "rams" => rams::VERSION,
         "mortars" => mortars::VERSION,
         "splits" => chains::SPLITS_VERSION,
         "trainings" => trainings::VERSION,
