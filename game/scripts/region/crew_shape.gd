@@ -94,6 +94,7 @@ func update(crew: Dictionary, moved: bool) -> void:
 		_from = _to
 	_to = place
 	_target = Ground.to_world(crew.target_x, crew.target_y)
+	number.job = crew.get("specialist", "")
 	_corners.assign(crew.get("route", []).map(
 			func(corner: Dictionary) -> Vector3: return Ground.to_world(corner.x, corner.y)))
 	if _corners.is_empty():

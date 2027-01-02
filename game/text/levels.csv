@@ -1,0 +1,20 @@
+keys,?plural,en,_notes
+levels.offer,,Level up,Button that shows what the next level of the outpost brings.
+levels.about,,Level {next} brings one more crew. Pick which.,
+levels.about.rigs,,Level {next} brings one more crew and room for {count} rigs.,A guard rig is a machine that fights for the player. {count} is how many there can be.
+levels.job.gatherer,,Gatherers,Button and name for a crew that is good at gathering metal.
+levels.job.builder,,Builders,Button and name for a crew that is good at building and repairing.
+levels.about.gatherer,,"They gather {gather}, but build and repair {build}.",{gather} and {build} are one of the three lines below.
+levels.about.builder,,"They build and repair {build}, but gather {gather}.",The same.
+levels.speed.twice,,twice as fast,In the sentences above.
+levels.speed.half,,half as fast,In the sentences above.
+levels.speed,,at {percent}% of the usual speed,In the sentences above.
+levels.buy,,Level up\n{metal} + ◆{rare},Button with the price in metal and rare metal.
+levels.buy.metal_only,,Level up\n{metal} metal,Button with the price when no rare metal is needed.
+levels.pick_first,,Pick gatherers or builders first.,A message after pressing the button that is greyed out.
+levels.bought.gatherer,,Outpost level {level}. {crew} is here to gather.,{crew} is the name of a crew.
+levels.bought.builder,,Outpost level {level}. {crew} is here to build and repair.,{crew} is the name of a crew.
+levels.list,,The outpost has level {level}.,In the list of everything on the map.
+levels.list.gatherer,,This crew gathers fast and builds slowly.,In the list of everything on the map.
+levels.list.builder,,This crew builds and repairs fast and gathers slowly.,In the list of everything on the map.
+screen.refused.top_level,,The outpost has the highest level already.,Why an order was refused.
