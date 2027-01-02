@@ -154,6 +154,9 @@ func _parts() -> Array:
 	var chosen := _chosen()
 	if chosen.is_empty() or chosen.health == 0 and _on == "crew" or _snapshot.outcome != null:
 		return []
+	# The parts are for guard rigs, and a ram is a fighter too.
+	if _on == "fighter" and _snapshot.has("rams") and _snapshot.rams.all.any(func(ram: Dictionary) -> bool: return ram.fighter == _id):
+		return []
 	var fitted := _fitted()
 	var after := [fitted.get("upgrade")]
 	if fitted.get("needs") != null:

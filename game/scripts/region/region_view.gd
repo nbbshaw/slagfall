@@ -599,6 +599,9 @@ func _mark_new(drawn: Node3D, is_new: bool) -> void:
 	if is_new and ring == null:
 		ring = LandMarking.ring(NEW_RING - 0.8, NEW_RING, Palette.LAMP)
 		ring.name = "NewRing"
+		if ring is LandMarking:
+			# Under the badges of crews.
+			(ring as LandMarking).material_override.render_priority = 0
 		drawn.add_child(ring)
 	elif not is_new and ring != null:
 		drawn.remove_child(ring)

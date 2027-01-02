@@ -124,14 +124,14 @@ impl Sim {
         let Some(rules) = &self.rules.fighters else {
             return;
         };
-        let count = rules.at_start;
+        let (count, health) = (rules.at_start, rules.health);
         self.fighters = Some(Fighters {
             all: Vec::new(),
             last_id: 0,
             on_order: Vec::new(),
         });
         for _ in 0..count {
-            self.add_fighter();
+            self.add_fighter(health);
         }
     }
 
@@ -147,16 +147,33 @@ impl Sim {
         self.all_fighters().iter().find(|one| one.id == id)
     }
 
+    pub(crate) fn fighter_at(&self, id: u32) -> Option<Point> {
+        self.fighter(id).map(|fighter| fighter.at)
+    }
+
+    /// Whether this is the id of a fighter, lost or not.
+    pub(crate) fn was_fighter(&self, id: u32) -> bool {
+        let last = self.fighters.as_ref().map_or(0, |all| all.last_id);
+        (1..=last).contains(&id)
+    }
+
+    /// What it has without a part when nothing has hurt it.
+    pub(crate) fn usual_fighter_health(&self, id: u32) -> u32 {
+        let ram = self.ram_rules(id).map(|rules| rules.health);
+        let fighters = self.rules.fighters.as_ref();
+        ram.unwrap_or_else(|| fighters.map_or(0, |rules| rules.health))
+    }
+
     fn fighter_mut(&mut self, id: u32) -> &mut Fighter {
         let mut all = self.fighters.iter_mut().flat_map(|all| &mut all.all);
         let fighter = all.find(|one| one.id == id);
         fighter.expect("the fighter was just there")
     }
 
-    /// Those on order and the free ones included. A lost one is gone.
+    /// Guard rigs and rams, those on order and the free ones included. A lost one is gone.
     fn fighter_count(&self) -> usize {
         let count = |all: &Fighters| all.all.len() + all.on_order.len();
-        self.fighters.as_ref().map_or(0, count)
+        self.fighters.as_ref().map_or(0, count) + self.rams_on_order().len()
     }
 
     /// What the next one costs, if the first and the second one cost `metal`.
@@ -171,24 +188,25 @@ impl Sim {
     }
 
     /// Puts a new one at the outpost, and in the shelter if slag is near.
-    fn add_fighter(&mut self) -> Option<u32> {
+    pub(crate) fn add_fighter(&mut self, health: u32) -> Option<(u32, Point)> {
         let (step, pad) = (self.clock.step, self.pad.at);
         let slag_is_near = self.slag_is_near();
         // Side by side, unless the land does not allow that.
         let count = self.all_fighters().len();
         let beside = Some(place(count, pad)).filter(|&to| self.drives_between(pad, to));
         let at = beside.unwrap_or(pad);
-        let (rules, all) = (self.rules.fighters.as_ref()?, self.fighters.as_mut()?);
+        let all = self.fighters.as_mut()?;
         all.last_id += 1;
-        let mut fighter = Fighter::new(all.last_id, at, rules.health, step);
+        let mut fighter = Fighter::new(all.last_id, at, health, step);
         if slag_is_near {
             fighter.home = Some(HomeReason::Slag);
             fighter.at = pad;
             fighter.target = pad;
             fighter.set_off_from = pad;
         }
+        let at = fighter.at;
         all.all.push(fighter);
-        Some(all.last_id)
+        Some((all.last_id, at))
     }
 
     fn slag_is_near(&self) -> bool {
@@ -241,21 +259,12 @@ impl Sim {
     }
 
     fn buy_fighter(&mut self) -> Result<(), RefusedReason> {
-        let (level, count) = (self.command_level(), self.fighter_count());
         let rules = self.rules.fighters.as_ref();
-        let metal = rules.map_or(0, |rules| self.price_of_next_fighter(rules.metal_cost));
-        let (Some(rules), Some(all)) = (&self.rules.fighters, &mut self.fighters) else {
-            return Err(RefusedReason::SwitchedOff);
-        };
-        if count >= rules.most(level) as usize {
-            return Err(RefusedReason::TooManyFighters);
+        let first_price = rules.ok_or(RefusedReason::SwitchedOff)?.metal_cost;
+        let (metal, ready_at_step) = self.pay_for_fighter(first_price)?;
+        if let Some(all) = &mut self.fighters {
+            all.on_order.push(ready_at_step);
         }
-        if self.salvage.metal < metal {
-            return Err(RefusedReason::NotEnoughMetal);
-        }
-        self.salvage.metal -= metal;
-        let ready_at_step = self.clock.step + rules.ready_seconds * STEPS_PER_SECOND;
-        all.on_order.push(ready_at_step);
         let Point { x, y } = self.pad.at;
         self.tell_of_fighter(FighterEvent::FighterBought {
             metal,
@@ -264,6 +273,29 @@ impl Sim {
             ready_at_step,
         });
         Ok(())
+    }
+
+    /// For one of any kind, of which the first costs this much. Returns the price, and the step on
+    /// which it is ready.
+    pub(crate) fn pay_for_fighter(
+        &mut self,
+        first_price: u32,
+    ) -> Result<(u32, u32), RefusedReason> {
+        let Some(rules) = &self.rules.fighters else {
+            return Err(RefusedReason::SwitchedOff);
+        };
+        if self.fighter_count() >= rules.most(self.command_level()) as usize {
+            return Err(RefusedReason::TooManyFighters);
+        }
+        let metal = self.price_of_next_fighter(first_price);
+        if self.salvage.metal < metal {
+            return Err(RefusedReason::NotEnoughMetal);
+        }
+        self.salvage.metal -= metal;
+        Ok((
+            metal,
+            self.clock.step + rules.ready_seconds * STEPS_PER_SECOND,
+        ))
     }
 
     /// Each one stands a tile from the next, or right there if it cannot get to its own place.
@@ -309,6 +341,7 @@ impl Sim {
         }
         self.move_fighters();
         self.fighters_ready();
+        self.rams_ready();
         if self.clock.step.is_multiple_of(STEPS_PER_SECOND) {
             self.mend_fighters();
         }
@@ -351,8 +384,8 @@ impl Sim {
             && all.on_order.first().is_some_and(|&ready| ready <= step)
         {
             all.on_order.remove(0);
-            if let Some(id) = self.add_fighter() {
-                let Point { x, y } = self.fighter_mut(id).at;
+            let health = self.rules.fighters.as_ref().map_or(1, |rules| rules.health);
+            if let Some((id, Point { x, y })) = self.add_fighter(health) {
                 self.tell_of_fighter(FighterEvent::FighterReady { fighter: id, x, y });
             }
         }
@@ -450,9 +483,24 @@ impl Sim {
     }
 
     fn fighters_near(&self, at: Point, reach: i32) -> impl Iterator<Item = &Fighter> {
-        (self.all_fighters().iter())
-            .filter(|fighter| !fighter.is_sheltered())
-            .filter(move |fighter| fighter.at.within(reach, at) || self.both_at_pad(fighter.at, at))
+        (self.all_fighters().iter()).filter(move |fighter| self.is_near(fighter, at, reach))
+    }
+
+    fn is_near(&self, fighter: &Fighter, at: Point, reach: i32) -> bool {
+        !fighter.is_sheltered()
+            && (fighter.at.within(reach, at) || self.both_at_pad(fighter.at, at))
+    }
+
+    /// Those that this fighter can reach, the nearest first. Of two equally near, the one that
+    /// appeared first.
+    pub(crate) fn enemies_in_reach_of(&self, id: u32) -> Vec<u32> {
+        let Some(fighter) = self.fighter(id) else {
+            return Vec::new();
+        };
+        let mut near = self.enemies_at();
+        near.retain(|&(_, at)| self.is_near(fighter, at, self.reach_of_fighter(id)));
+        near.sort_by_key(|&(enemy, at)| (fighter.at.distance(at), enemy));
+        near.into_iter().map(|(enemy, _)| enemy).collect()
     }
 
     /// The outpost is wider than a fighter can shoot, but one that stands there guards all of it.
@@ -461,18 +509,23 @@ impl Sim {
         one.within(radius, self.pad.at) && other.within(radius, self.pad.at)
     }
 
-    /// Whether a fighter can shoot at this place, which it can over a wall, like a gun.
+    /// Whether a fighter can shoot or shove at this place, which it can over a wall, like a gun.
     pub(crate) fn is_in_reach_of_a_fighter(&self, at: Point) -> bool {
-        let mut out = self.all_fighters().iter().filter(|one| !one.is_sheltered());
-        out.any(|fighter| {
-            fighter.at.within(self.reach_of_fighter(fighter.id), at)
-                || self.both_at_pad(fighter.at, at)
-        })
+        self.fighters_reaching(at).next().is_some()
     }
 
     fn reach_of_fighter(&self, id: u32) -> i32 {
-        let usual = self.rules.fighters.as_ref().map_or(0, |rules| rules.reach);
+        let ram = self.ram_rules(id).map(|rules| rules.reach);
+        let fighters = self.rules.fighters.as_ref();
+        let usual = ram.unwrap_or_else(|| fighters.map_or(0, |rules| rules.reach));
         self.upgraded_fighter_reach(id, usual)
+    }
+
+    /// Those that can shoot or shove at this place.
+    fn fighters_reaching(&self, at: Point) -> impl Iterator<Item = &Fighter> {
+        let reaches =
+            move |fighter: &&Fighter| self.is_near(fighter, at, self.reach_of_fighter(fighter.id));
+        self.all_fighters().iter().filter(reaches)
     }
 
     /// `None` if there is no such fighter.
@@ -489,10 +542,9 @@ impl Sim {
         fighter.at
     }
 
-    /// The nearest fighter that can shoot at this place.
-    pub(crate) fn fighter_shooting_at(&self, at: Point) -> Option<u32> {
-        let reach = self.rules.fighters.as_ref()?.reach;
-        let near = self.fighters_near(at, reach);
+    /// The nearest fighter that can shoot or shove at this place.
+    pub(crate) fn nearest_fighter_reaching(&self, at: Point) -> Option<u32> {
+        let near = self.fighters_reaching(at);
         near.min_by_key(|fighter| (fighter.at.distance(at), fighter.id))
             .map(|fighter| fighter.id)
     }
@@ -505,7 +557,8 @@ impl Sim {
 
     fn target_of_fighter(&self, fighter: &Fighter) -> Option<u32> {
         let rules = self.rules.fighters.as_ref()?;
-        let fights = !fighter.is_sheltered() && rules.damage_per_second > 0;
+        let shoots = rules.damage_per_second > 0 && self.ram_rules(fighter.id).is_none();
+        let fights = !fighter.is_sheltered() && shoots;
         fights
             .then(|| {
                 let near = self.nearest_enemy(fighter.at, self.reach_of_fighter(fighter.id));
@@ -518,7 +571,7 @@ impl Sim {
             .flatten()
     }
 
-    /// Every fighter shoots once, also on its way.
+    /// Every fighter with a gun shoots once, also on its way.
     pub(crate) fn fighters_fire(&mut self) {
         let most = (self.rules.fighters.as_ref()).map_or(0, |rules| rules.damage_per_second);
         for id in self.fighter_ids() {
@@ -575,6 +628,7 @@ impl Sim {
             if let Some(all) = &mut self.fighters {
                 all.all.retain(|one| one.id != id);
             }
+            self.ram_lost(id);
             self.upgrade_removed(UpgradeTarget::Fighter, id);
             let Point { x, y } = at;
             self.tell_of_fighter(FighterEvent::FighterLost { fighter: id, x, y });
@@ -820,8 +874,10 @@ impl Sim {
             self.fighter_count() <= most as usize
                 // Each one took at least that long to come.
                 && all.last_id <= rules.at_start + most * (step / soonest + 1)
-                && all.on_order.is_sorted()
-                && (all.on_order.iter()).all(|ready| (step + 1..=step + soonest).contains(ready)),
+                && [&all.on_order[..], self.rams_on_order()].into_iter().all(|list| {
+                    let mut ready = list.iter();
+                    list.is_sorted() && ready.all(|at| (step + 1..=step + soonest).contains(at))
+                }),
             "the number of fighters",
         )?;
         ensure(

@@ -129,6 +129,11 @@ func test_a_cold_snap_shows_what_it_does() -> void:
 	_check("{" not in _feature().words_at("pad", Vector2i(8192, 8192)), "the list says it too")
 	_show(sim, COLD.merged({"is_here": true}, true))
 	_check(_times().is_empty(), "cold does not hurt crews")
+	var material: ShaderMaterial = _feature()._ground._material
+	_check(material.get_shader_parameter("clear_count") == sim.state.piles.size(), "no star lies on slag")
+	sim.state["chains"] = {"pad": [], "works": [], "belts": [], "deposits": [{"id": 1, "goods": "sulphur", "left": 120, "radius": 300, "building": null, "x": 9000, "y": 9000}]}
+	_show(sim, COLD.merged({"is_here": true}, true))
+	_check(material.get_shader_parameter("clear_count") == sim.state.piles.size() + 1, "nor on a deposit")
 	_check(_feature().words_at("place", Vector2i(1000, 1000)).is_empty(), "so no place is dangerous")
 	_show(sim, _here())
 	_check(_feature()._ground is AcidFog, "a later fall can bring another kind")

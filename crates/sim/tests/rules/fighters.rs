@@ -39,7 +39,7 @@ pub(super) fn rules_with_fighters() -> Rules {
 }
 
 /// A run in which crew 1 has brought in metal for a few of them, before the first warning.
-fn with_metal(mut rules: Rules) -> Sim {
+pub(super) fn with_metal(mut rules: Rules) -> Sim {
     rules.crews.speed_per_second = MAP_SIZE;
     rules.crews.gather_per_second = 100;
     rules.salvage.old_pile_metal = 100;
@@ -49,16 +49,16 @@ fn with_metal(mut rules: Rules) -> Sim {
     sim
 }
 
-fn fighters(sim: &Sim) -> FightersView {
+pub(super) fn fighters(sim: &Sim) -> FightersView {
     sim.snapshot().fighters.expect("fighters are on")
 }
 
-fn fighter(sim: &Sim, id: u32) -> FighterView {
+pub(super) fn fighter(sim: &Sim, id: u32) -> FighterView {
     let mut all = fighters(sim).all.into_iter();
     all.find(|one| one.id == id).unwrap()
 }
 
-fn send(sim: &mut Sim, fighters: &[u32], x: i32, y: i32) -> Vec<EventKind> {
+pub(super) fn send(sim: &mut Sim, fighters: &[u32], x: i32, y: i32) -> Vec<EventKind> {
     let fighters = fighters.to_vec();
     give(
         sim,
@@ -83,7 +83,7 @@ fn told(events: &[Event]) -> Vec<FighterEvent> {
 }
 
 /// The point of the announced way that is this far from the middle of the outpost.
-fn on_the_way(sim: &Sim, wave: &WaveView, away: i32) -> (i32, i32) {
+pub(super) fn on_the_way(sim: &Sim, wave: &WaveView, away: i32) -> (i32, i32) {
     let pad = sim.snapshot().pad;
     let from = &wave.route[wave.route.len() - 2];
     let (dx, dy) = (f64::from(from.x - pad.x), f64::from(from.y - pad.y));

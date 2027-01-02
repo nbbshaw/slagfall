@@ -405,6 +405,15 @@ func test_upgrading_one() -> void:
 	_rigs()._toggle(2)
 	await _frames()
 	_check(not _control("UpgradePanel").visible, "two at once get none")
+	_rigs()._toggle(1)
+	await _frames()
+	_check(_control("UpgradeRig").is_visible_in_tree(), "the second one alone can be upgraded")
+	sim.state["rams"] = {"all": [{"fighter": 2}]}
+	_show(sim)
+	await _frames()
+	_check(not _control("UpgradeRig").is_visible_in_tree(), "but not if it is a ram")
+	_rigs()._toggle(1)
+	await _frames()
 	_check(_control("AllRigs").is_visible_in_tree() and not _control("UpgradeRig").is_visible_in_tree(), "and the button for all is back")
 
 
@@ -479,6 +488,29 @@ func test_an_upgrade_changes_its_look() -> void:
 		sizes[[(plain._base.get_child(0) as Node3D).scale, (plain._top.get_child(1) as Node3D).scale]] = true
 	_check(sizes.size() == looks.size(), "the plain shape differs for each too")
 	plain.free()
+
+
+func test_five_crews_share_a_row_in_large_text() -> void:
+	var sim := await _rig_run(4)
+	for id: int in [4, 5]:
+		sim.state.crews = sim.state.crews + [sim._crew(3, 5500 + id * 1500).merged({"id": id, "name": "Slate", "specialist": "gatherer"}, true)]
+	# These bring their button, as in the game.
+	sim.state["upgrades"] = {"parts": [], "fitted": []}
+	_show(sim)
+	TextSize.apply(tree, 2.0)
+	tree.root.size = Vector2i(640, 360)
+	hud.get_node("SafeArea")._fit_screen()
+	await _frames()
+	var first := _control("Crew1").get_global_rect()
+	_check(range(1, 6).all(func(id: int) -> bool: return _control("Crew%d" % id).get_global_rect().position.y == first.position.y), "all five stand in one row")
+	_check(_control("Crew5").size.x >= OrderBar.FINGER, "each large enough for a finger")
+	var high := hud.orders.size.y
+	await _tap(_centre("Crew1"))
+	await _frames()
+	_check(_control("Crew1").get_global_rect() == first and hud.orders.size.y == high, "nothing moves as one is chosen")
+	TextSize.apply(tree, 1.0)
+	tree.root.size = Vector2i(1280, 720)
+	hud.get_node("SafeArea")._fit_screen()
 
 
 func _rig_run(count: int) -> FakeSim:

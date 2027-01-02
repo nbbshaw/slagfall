@@ -1,0 +1,186 @@
+{
+  "seed": 70,
+  "land": "generated",
+  "steps": 708,
+  "checksum": "043891afeab6908b",
+  "rules": {
+    "phases": {
+      "calm_seconds": [12],
+      "calm_percent": {
+        "flat": 100,
+        "glass_desert": 85,
+        "slag_sea": 90,
+        "fungus_forest": 100,
+        "polar_ice": 110,
+        "canyon": 110,
+        "megastructure": 100
+      },
+      "hard_fall_seconds": 0,
+      "shortest_calm_seconds": 1,
+      "warning_seconds": 5,
+      "fall_seconds": 5,
+      "salvage_seconds": 15
+    },
+    "falls": {
+      "count": 3,
+      "first_zones": 4,
+      "extra_zones": 1,
+      "first_slag": 8,
+      "extra_slag": 2,
+      "largest_size": 3,
+      "zone_radius": 768,
+      "near_pad_percent": 60,
+      "near_pad_distance": 1792,
+      "surprise_percent": 50,
+      "blast_radius_per_size": 512,
+      "rough": {
+        "first_fall": 3,
+        "radius": 1200,
+        "exact_seconds": 3
+      }
+    },
+    "pad": {
+      "health": 1000,
+      "radius": 640,
+      "damage_per_size": 15
+    },
+    "shields": {
+      "health": 400,
+      "radius": 1400,
+      "damage_per_size": 30,
+      "setup_seconds": 15,
+      "metal_cost": 20,
+      "metal_cost_rise": 15,
+      "rare_metal_cost": 10,
+      "rare_metal_cost_rise": 5,
+      "start": [
+        {
+          "x": 0,
+          "y": 0
+        }
+      ]
+    },
+    "crews": {
+      "health": 100,
+      "speed_per_second": 384,
+      "damage_per_size": 50,
+      "heal_per_second": 2,
+      "treatment_cost": 5,
+      "gather_per_second": 20,
+      "repair_per_second": 2,
+      "repair_metal_per_second": 1,
+      "walk_around": true,
+      "start": [
+        {
+          "name": "Anvil",
+          "x": -768,
+          "y": 0
+        },
+        {
+          "name": "Bellows",
+          "x": 0,
+          "y": -768
+        },
+        {
+          "name": "Crucible",
+          "x": 768,
+          "y": 0
+        }
+      ]
+    },
+    "salvage": {
+      "old_piles": 10,
+      "old_pile_metal": 60,
+      "metal_per_size": 10,
+      "rare_metal_per_size": [9, 6, 3],
+      "cooling_step_seconds": 20
+    },
+    "waves": {
+      "first_fall": 2,
+      "falls_between": 1,
+      "through_a_fall_every": 2,
+      "first_count": 2,
+      "extra_count": 1,
+      "last_stand_extra": 2,
+      "most_enemies": 40,
+      "sets_off_after_seconds": 1,
+      "gap_seconds": 1,
+      "reaches_pad_at_fall_percent": 50,
+      "rest_seconds": 3,
+      "longest_wait_seconds": 12,
+      "crew_hits_for_per_second": 10,
+      "idle_crews_defend": true,
+      "defends_from_health": 50,
+      "marcher": {
+        "health": 60,
+        "speed_per_second": 600,
+        "reach": 384,
+        "pad_damage_per_second": 1,
+        "crew_damage_per_second": 10,
+        "wall_damage_per_second": 10,
+        "building_damage_per_second": 10,
+        "damage_per_size": 50
+      }
+    },
+    "fighters": {
+      "at_start": 1,
+      "metal_cost": 20,
+      "metal_cost_rise": 7,
+      "ready_seconds": 2,
+      "most_by_level": [2],
+      "health": 60,
+      "speed_per_second": 1200,
+      "reach": 512,
+      "damage_per_second": 15,
+      "damage_per_size": 20,
+      "mends_per_second": 10,
+      "goes_home_under": 30,
+      "wreck_metal": 10,
+      "enemy_wreck_metal": 5,
+      "crew_hits_for_per_second": 5
+    },
+    "rams": {
+      "metal_cost": 30,
+      "health": 90,
+      "reach": 700,
+      "shove": 768,
+      "shove_every_seconds": 1,
+      "again_after_seconds": 2,
+      "damage": 5,
+      "zone_within": 2000
+    }
+  },
+  "commands": [
+    {
+      "step": 0,
+      "type": "gather",
+      "crew": 1,
+      "pile": 1
+    },
+    {
+      "step": 570,
+      "type": "buy_ram"
+    },
+    {
+      "step": 600,
+      "type": "send_fighters",
+      "fighters": [2],
+      "x": 6462,
+      "y": 6462
+    },
+    {
+      "step": 630,
+      "type": "send_fighters",
+      "fighters": [2],
+      "x": 6708,
+      "y": 6708
+    },
+    {
+      "step": 660,
+      "type": "send_fighters",
+      "fighters": [2],
+      "x": 6411,
+      "y": 6411
+    }
+  ]
+}
