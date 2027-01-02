@@ -43,7 +43,8 @@ impl LastingUpgrade {
     pub const ALL: [Self; 3] = [Self::GracePeriod, Self::LongerForm, Self::LostProperty];
 }
 
-/// How a run ended, as far as it matters for the pick that follows.
+/// How a run ended, as far as it matters for the pick that follows. The names are also those in
+/// the player's record, so they must never change.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Cause {
@@ -258,12 +259,7 @@ impl Sim {
 
     /// Slag destroys it wherever it would hurt a crew outside.
     pub(crate) fn destroy_lost_property(&mut self, blast: &Zone, toll: &mut Toll) {
-        let property = self.lasting.as_ref().and_then(|all| all.property.as_ref());
-        let Some(id) = property.map(|property| property.pile) else {
-            return;
-        };
-        let mut piles = self.salvage.piles.iter();
-        let Some(place) = piles.position(|pile| pile.id == id) else {
+        let Some(place) = self.lost_property() else {
             return;
         };
         let at = self.salvage.piles[place].at;
@@ -273,11 +269,36 @@ impl Sim {
         }
         let pile = self.salvage.piles.remove(place);
         self.say(EventKind::Lasting(LastingEvent::LostPropertyDestroyed {
-            pile: id,
+            pile: pile.id,
             x: at.x,
             y: at.y,
             metal: pile.metal,
         }));
+    }
+
+    /// As calm begins: what still lies there goes away once its last fall is over.
+    pub(crate) fn lost_property_expires(&mut self) {
+        let last = self.property_rules().map(|rules| rules.gone_after_fall);
+        if last.is_none_or(|last| self.clock.fall <= last) {
+            return;
+        }
+        let Some(place) = self.lost_property() else {
+            return;
+        };
+        let pile = self.salvage.piles.remove(place);
+        self.say(EventKind::Lasting(LastingEvent::LostPropertyExpired {
+            pile: pile.id,
+            x: pile.at.x,
+            y: pile.at.y,
+            metal: pile.metal,
+        }));
+    }
+
+    /// Where it is among the piles, while there is anything left of it.
+    fn lost_property(&self) -> Option<usize> {
+        let id = self.lasting.as_ref()?.property.as_ref()?.pile;
+        let mut piles = self.salvage.piles.iter();
+        piles.position(|pile| pile.id == id)
     }
 
     /// Whether nothing harms the pad for the moment.
@@ -397,20 +418,20 @@ impl Sim {
 
     pub(crate) fn lasting_view(&self) -> Option<LastingView> {
         let state = self.lasting.as_ref()?;
-        let id = state.property.as_ref().map(|property| property.pile);
-        let mut piles = self.salvage.piles.iter();
-        let pile = piles.find(|pile| Some(pile.id) == id);
+        let pile = self.lost_property().map(|place| &self.salvage.piles[place]);
+        let property = pile.zip(self.property_rules());
         Some(LastingView {
             upgrades: state.carried.upgrades.clone(),
             danger: state.carried.danger,
             can_spare_outpost: self.grace().is_some() && state.spared_until.is_none(),
             spared_until_step: state.spared_until.filter(|_| self.is_pad_spared()),
             more_training_choices: self.more_training_choices(),
-            lost_property: pile.map(|pile| PropertyView {
+            lost_property: property.map(|(pile, rules)| PropertyView {
                 pile: pile.id,
                 x: pile.at.x,
                 y: pile.at.y,
                 metal: pile.metal,
+                gone_after_fall: rules.gone_after_fall,
             }),
         })
     }
@@ -440,6 +461,12 @@ impl Sim {
                     && self.had_pile(property.pile)
             }),
             "the lost property",
+        )?;
+        ensure(
+            self.property_rules()
+                .is_none_or(|rules| self.clock.fall <= rules.gone_after_fall)
+                || self.lost_property().is_none(),
+            "lost property after its time",
         )?;
         let falls = 1..=self.clock.fall;
         // More than any rules can do, and few enough to add up.

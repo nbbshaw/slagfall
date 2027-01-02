@@ -59,6 +59,8 @@ pub struct PropertyRules {
     pub metal: u32,
     /// How far from the pad it lies. Closer only on land where no crew can get that far.
     pub least_tiles_away: u32,
+    /// What is left of it goes away as the salvage of this fall ends.
+    pub gone_after_fall: u32,
 }
 
 impl LastingRules {
@@ -93,6 +95,7 @@ impl LastingRules {
         for property in &self.lost_property {
             in_range("lost property metal", property.metal, 1, MOST)?;
             in_range("least_tiles_away", property.least_tiles_away, 0, 64)?;
+            in_range("gone_after_fall", property.gone_after_fall, 1, 100)?;
         }
         Ok(())
     }

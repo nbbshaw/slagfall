@@ -308,6 +308,53 @@ fn slag_destroys_lost_property_unless_a_shield_covers_it() {
 }
 
 #[test]
+fn lost_property_goes_away_after_the_second_fall_unless_it_is_fetched() {
+    let mut rules = property_rules();
+    rules.pad.damage_per_size = 0;
+    rules.falls.blast_radius_per_size = 1;
+    let mut sim = start(4, rules.clone(), having(&[LostProperty]));
+    let property = view(&sim).lost_property.unwrap();
+    assert_eq!(property.gone_after_fall, 2);
+    run(&mut sim, 2 * CYCLE - 1);
+    assert_eq!(view(&sim).lost_property, Some(property.clone()));
+    // A crew on its way there stops, as with any pile that is gone.
+    let gather = Order::Gather {
+        crew: 1,
+        pile: property.pile,
+    };
+    give(&mut sim, gather.clone());
+    let events = sim.advance();
+    let expired = EventKind::Lasting(LastingEvent::LostPropertyExpired {
+        pile: property.pile,
+        x: property.x,
+        y: property.y,
+        metal: 60,
+    });
+    assert!(matches!(events[0].kind, EventKind::PhaseStarted { .. }));
+    assert_eq!(events[1].kind, expired);
+    let after = to_the_end(&mut sim);
+    assert!(after.iter().all(|event| event.kind != expired));
+    assert!(after.iter().any(|event| matches!(
+        event.kind,
+        EventKind::CrewFinished {
+            crew: 1,
+            reason: FinishedReason::PileEmpty,
+            ..
+        }
+    )));
+    assert_eq!(view(&sim).lost_property, None);
+
+    // Nothing is told if there is nothing left.
+    let mut sim = start(4, rules, having(&[LostProperty]));
+    give(&mut sim, gather);
+    let events = to_the_end(&mut sim);
+    assert!(!events.iter().any(|event| matches!(
+        event.kind,
+        EventKind::Lasting(LastingEvent::LostPropertyExpired { .. })
+    )));
+}
+
+#[test]
 fn what_cost_the_run_is_the_first_that_is_true() {
     let cause = |change: fn(&mut Rules, &mut CauseRules)| {
         let mut rules = deadly();
@@ -399,7 +446,7 @@ fn only_runs_that_got_somewhere_count() {
     let mut record = Record::default();
     assert!(record.count(&sim));
     let offer = record.view(&harmless()).unwrap().offer.unwrap();
-    assert_eq!(offer.cause, Cause::GivenUp);
+    assert_eq!(offer.cause, Some(Cause::GivenUp));
 
     // A loss counts from the second fall on.
     let mut rules = deadly();
@@ -425,7 +472,7 @@ fn a_pick_stays_for_every_later_run_until_nothing_is_left() {
     for picked in 1..=3 {
         record.count(&won(&record));
         let offer = record.view(&rules).unwrap().offer.unwrap();
-        assert_eq!(offer.cause, Cause::Won);
+        assert_eq!(offer.cause, Some(Cause::Won));
         assert_eq!(offer.choices.len(), 4 - picked);
         assert!(offer.choices.iter().all(|choice| !choice.fits));
         let upgrade = offer.choices[0].upgrade;
@@ -459,7 +506,7 @@ fn one_choice_fits_what_cost_the_run_and_comes_first() {
             continue;
         }
         let offer = record.view(&rules).unwrap().offer.unwrap();
-        assert_eq!(offer.cause, Cause::BigHit);
+        assert_eq!(offer.cause, Some(Cause::BigHit));
         let fits: Vec<_> = offer.choices.iter().map(|choice| choice.fits).collect();
         assert_eq!(fits, [true, false, false]);
         assert_eq!(offer.choices[0].upgrade, GracePeriod);
@@ -476,6 +523,7 @@ fn a_second_version_is_offered_once_the_first_is_owned() {
     all.lost_property.push(PropertyRules {
         metal: 90,
         least_tiles_away: 12,
+        gone_after_fall: 2,
     });
     let mut record = record_of(&[won, won]);
     for version in [1, 2] {
@@ -588,6 +636,21 @@ fn rewritten(text: &str, change: impl Fn(&mut serde_json::Value)) -> String {
 }
 
 #[test]
+fn a_cause_from_another_build_still_gives_its_pick() {
+    let rules = harmless();
+    let text = rewritten(&record_of(&[won]).save("test"), |body| {
+        body["progress"]["state"]["owed"][0]["cause"] = "from_later".into();
+    });
+    let mut record = Record::load(&text).unwrap();
+    assert!(record.save("test").contains("from_later"));
+    let offer = record.view(&rules).unwrap().offer.unwrap();
+    assert_eq!(offer.cause, None);
+    assert_eq!(offer.choices.len(), 3);
+    assert!(offer.choices.iter().all(|choice| !choice.fits));
+    assert_eq!(record.pick(&rules, GracePeriod), Ok(()));
+}
+
+#[test]
 fn a_record_that_is_damaged_or_from_a_later_version_is_told_apart() {
     let text = record_of(&[won, won]).save("test");
     for end in 0..text.len() {
@@ -644,10 +707,28 @@ fn a_record_of_the_first_version_still_opens() {
         now.upgrades,
         BTreeMap::from([(GracePeriod, 1), (LostProperty, 1)])
     );
-    assert_eq!((now.most_danger, now.picks_waiting), (2, 1));
-    let offer = now.offer.unwrap();
-    assert_eq!(offer.cause, Cause::NoMetal);
-    assert_eq!(offer.choices[0].upgrade, LongerForm);
+    assert_eq!((now.most_danger, now.picks_waiting), (2, 8));
+    // One of each way that a run could end.
+    let causes = [
+        Cause::NoMetal,
+        Cause::Won,
+        Cause::GivenUp,
+        Cause::NotSecured,
+        Cause::Machines,
+        Cause::CrewsDown,
+        Cause::BigHit,
+        Cause::NoCover,
+    ];
+    for (made, cause) in causes.into_iter().enumerate() {
+        let later = rewritten(text, |body| {
+            let owed = body["progress"]["state"]["owed"].as_array_mut();
+            owed.unwrap().drain(..made);
+        });
+        let now = Record::load(&later).unwrap().view(&harmless()).unwrap();
+        let offer = now.offer.unwrap();
+        assert_eq!(offer.cause, Some(cause));
+        assert_eq!(offer.choices[0].upgrade, LongerForm);
+    }
 }
 
 #[test]
@@ -660,6 +741,7 @@ fn numbers_out_of_range_are_refused() {
         |all| all.grace_period[0].health_percent = 101,
         |all| all.longer_form[0].more_choices = 0,
         |all| all.lost_property[0].metal = 0,
+        |all| all.lost_property[0].gone_after_fall = 0,
         |all| all.lost_property = vec![all.lost_property[0].clone(); 11],
     ] {
         let mut rules = with_lasting(rules());

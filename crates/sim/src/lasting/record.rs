@@ -44,7 +44,8 @@ pub struct Record {
 struct Owed {
     run: u32,
     seed: u64,
-    cause: Cause,
+    /// The name of a `Cause`. One that this build does not know stays here, and fits nothing.
+    cause: String,
 }
 
 impl Record {
@@ -78,7 +79,8 @@ impl Record {
         )?;
         ensure(
             self.owed.is_sorted_by(|one, next| one.run < next.run)
-                && (self.owed.iter()).all(|owed| (1..=self.runs).contains(&owed.run)),
+                && (self.owed.iter()).all(|owed| (1..=self.runs).contains(&owed.run))
+                && self.owed.len() <= 1000,
             "the picks that wait",
         )
     }
@@ -139,7 +141,7 @@ impl Record {
             self.owed.push(Owed {
                 run,
                 seed: sim.seed,
-                cause,
+                cause: name(cause),
             });
         }
         true
@@ -158,7 +160,8 @@ impl Record {
         let mut open = self.open(rules);
         let picked = self.upgrades.values().sum();
         Random::for_pick(owed.seed, picked).shuffle(&mut open);
-        let fits = |upgrade: LastingUpgrade| owed.cause.fits() == Some(upgrade);
+        let cause: Option<Cause> = serde_json::from_value(owed.cause.as_str().into()).ok();
+        let fits = |upgrade: LastingUpgrade| cause.and_then(Cause::fits) == Some(upgrade);
         // Keeps the order of the others.
         open.sort_by_key(|&upgrade| !fits(upgrade));
         open.truncate(rules.most_choices as usize);
@@ -168,7 +171,7 @@ impl Record {
             fits: fits(upgrade),
         };
         (!open.is_empty()).then(|| Offer {
-            cause: owed.cause,
+            cause,
             choices: open.into_iter().map(choice).collect(),
         })
     }
@@ -204,8 +207,8 @@ impl Record {
     }
 }
 
-/// As it stands in the file.
-fn name(upgrade: LastingUpgrade) -> String {
-    let name = serde_json::to_value(upgrade).expect("an upgrade always serialises");
-    name.as_str().expect("an upgrade is a word").to_owned()
+/// An upgrade or a cause, as it stands in the file.
+fn name(of: impl Serialize) -> String {
+    let name = serde_json::to_value(of).expect("a name always serialises");
+    name.as_str().expect("a name is a word").to_owned()
 }

@@ -624,6 +624,7 @@ struct Reached {
     outposts_spared: u32,
     property_found: u32,
     property_destroyed: u32,
+    property_expired: u32,
 }
 
 /// The shipped ones, switched on, with a stake that random orders can pay. They hardly ever
@@ -1929,6 +1930,7 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 LastingEvent::OutpostSpared { .. } => reached.outposts_spared += 1,
                 LastingEvent::LostPropertyFound { .. } => reached.property_found += 1,
                 LastingEvent::LostPropertyDestroyed { .. } => reached.property_destroyed += 1,
+                LastingEvent::LostPropertyExpired { .. } => reached.property_expired += 1,
             },
             EventKind::Stages(StageEvent::ProvingFallCalled { reason, .. }) => match reason {
                 ProvingReason::Order => reached.proving_called += 1,
@@ -2269,7 +2271,8 @@ fn random_orders_never_break_a_run() {
             && reached.fighters_sent_home > 0
             && reached.outposts_spared > 0
             && reached.property_found > 0
-            && reached.property_destroyed > 0,
+            && reached.property_destroyed > 0
+            && reached.property_expired > 0,
         "the runs no longer reach everything: {reached:?}"
     );
 }

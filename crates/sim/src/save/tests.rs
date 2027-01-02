@@ -2006,6 +2006,13 @@ fn impossible_lasting_upgrades_are_refused() {
         assert!(edit(&spared, &change));
     }
     assert!(edit(&lost, &|all| all["lost_to"] = Value::Null));
+    // Property that should be gone by now.
+    let late = save_when(|sim| {
+        sim.snapshot().fall == 2 && lasting(sim).is_some_and(|all| all.lost_property.is_some())
+    });
+    assert!(is_refused(&late, |save| {
+        save["lasting"]["rules"]["lost_property"][0]["gone_after_fall"] = 1.into();
+    }));
     assert!(is_refused(&spared, |save| {
         save["lasting"]["rules"] = Value::Null
     }));

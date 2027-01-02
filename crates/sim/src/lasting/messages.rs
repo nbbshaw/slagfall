@@ -33,6 +33,14 @@ pub enum LastingEvent {
         /// What was still in it.
         metal: u32,
     },
+    /// Nobody fetched all of it in time.
+    LostPropertyExpired {
+        pile: u32,
+        x: i32,
+        y: i32,
+        /// What was still in it.
+        metal: u32,
+    },
 }
 
 /// What the run was started with, and what is left of it.
@@ -58,6 +66,8 @@ pub struct PropertyView {
     pub x: i32,
     pub y: i32,
     pub metal: u32,
+    /// It goes away as the salvage of this fall ends.
+    pub gone_after_fall: u32,
 }
 
 /// What the player sees of what is kept between runs.
@@ -77,8 +87,8 @@ pub struct RecordView {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Offer {
-    /// How the run ended.
-    pub cause: Cause,
+    /// How the run ended, or `None` if only another build knows.
+    pub cause: Option<Cause>,
     pub choices: Vec<Choice>,
 }
 

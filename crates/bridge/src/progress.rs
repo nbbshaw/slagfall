@@ -27,11 +27,12 @@ struct Kept {
 impl Kept {
     /// Gives the record in the file, or a new one, and the word for what was wrong if anything was.
     fn open(path: PathBuf) -> (Option<Self>, &'static str) {
-        let (record, word) = match save_file::read_unless_newer(&path, Record::load) {
-            None => (Record::default(), ""),
-            Some(Ok(record)) => (record, ""),
-            Some(Err(LoadError::OtherVersion(_))) => return (None, "other_version"),
-            Some(Err(LoadError::Damaged(_))) => match start_again(&path) {
+        let (record, word) = match save_file::read_carefully(&path, Record::load) {
+            Err(_) => return (None, "unreadable"),
+            Ok(None) => (Record::default(), ""),
+            Ok(Some(Ok(record))) => (record, ""),
+            Ok(Some(Err(LoadError::OtherVersion(_)))) => return (None, "other_version"),
+            Ok(Some(Err(LoadError::Damaged(_)))) => match start_again(&path) {
                 Ok(record) => (record, "damaged"),
                 Err(_) => return (None, "unreadable"),
             },
@@ -174,6 +175,17 @@ mod tests {
         assert!(kept.is_none());
         assert_eq!(word, "other_version");
         assert_eq!(fs::read_to_string(&path).unwrap(), newer);
+    }
+
+    #[test]
+    fn a_record_that_the_disk_does_not_give_is_left_alone() {
+        let path = place("progress-held");
+        // A folder cannot be read as a file.
+        fs::create_dir(&path).unwrap();
+        let (kept, word) = Kept::open(path.clone());
+        assert!(kept.is_none());
+        assert_eq!(word, "unreadable");
+        assert!(path.is_dir() && !path.with_extension("save.damaged").exists());
     }
 
     #[test]

@@ -170,6 +170,7 @@ impl Sim {
         // What each feature does as a phase begins. The order is part of the rules.
         match phase {
             Phase::Calm => {
+                self.lost_property_expires();
                 self.prove_if_due();
                 self.announce_fall();
                 self.care_for_crews();
