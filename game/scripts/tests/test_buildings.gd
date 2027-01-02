@@ -338,6 +338,26 @@ func test_a_generator_says_what_it_gives() -> void:
 	_check("powers 2 shields" in BuildingWords.offer(kind), "two shields")
 
 
+func test_a_generator_too_early() -> void:
+	var sim := _new_build_run()
+	sim.state.buildings.kinds.append({"kind": "power_generator", "width": 1, "depth": 1, "price": {"metal": 40, "rare_metal": 0},
+			"build_seconds": 5, "powers": 1})
+	sim.state.metal = 100
+	for needed in [1, 2, 3]:
+		sim.state["power"] = {"needed": needed, "supply": 2, "is_short": needed > 2, "short_damage_percent": 200}
+		_sim.advanced.emit(sim.steps)
+		await _tap_in_build("Kind_power_generator")
+		await _frames()
+		var words: String = _text("PlacingWords")
+		_check(words.begins_with("Not needed yet: you use power for 1 of 2 shields.") if needed == 1 else "Not needed" not in words,
+				"with %d of 2 shields powered: %s" % [needed, words])
+		orders.pick({"kind": "place", "id": 0, "x": FREE.x, "y": FREE.y})
+		await _frames()
+		_check(_text("PlacingWords").begins_with("Not needed yet") == (needed == 1), "the same once a place is chosen: " + _text("PlacingWords"))
+		orders.clear()
+		await _frames()
+
+
 func _data(file: String) -> Dictionary:
 	return JSON.parse_string(FileAccess.get_file_as_string("res://data/" + file))
 
