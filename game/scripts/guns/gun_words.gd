@@ -80,10 +80,13 @@ static func loading(gun: Dictionary, kind: Dictionary) -> String:
 
 
 ## The same in a word or two for the map: whether the gun is loaded, or will be when a wave sets off.
+## While its shots bounce off a roof, it says that instead, because it explains more.
 ## Nothing for one that a crew has to see to first.
 static func load_mark(gun: Dictionary, snapshot: Dictionary) -> String:
 	if not _could_load(gun):
 		return ""
+	if _hits_roof(gun, snapshot):
+		return _tr("guns.map.hits_roof")
 	if gun.powder.loaded:
 		return _tr("guns.map.loaded")
 	var powder := _powder_for(gun, snapshot)
@@ -103,6 +106,12 @@ static func load_mark(gun: Dictionary, snapshot: Dictionary) -> String:
 		return _tr("guns.map.next_wave")
 	# The simulation gives it to the guns nearest to the path first.
 	return _tr("guns.map.loads" if count >= wanted else "guns.map.may_load")
+
+
+## Guns shoot at a roofback only when nothing else is left.
+static func _hits_roof(gun: Dictionary, snapshot: Dictionary) -> bool:
+	return gun.get("target") != null and snapshot.get("waves", {}).get("enemies", []).any(func(enemy: Dictionary) -> bool:
+		return enemy.id == gun.target and enemy.kind == "roofback" and not enemy.get("roof_dropped", false))
 
 
 static func _could_load(gun: Dictionary) -> bool:

@@ -6,10 +6,8 @@ extends Node3D
 const MODEL := "res://art/vehicles/fighter_"
 const WRECK := MODEL + "broken.glb"
 ## The legs and the top that go with each upgrade. What is not here stays as it is.
-const BASES: Dictionary[String, String] = {"extra_plates": "base_plated", "double_armor": "base_armored"}
+const BASES: Dictionary[String, String] = {"extra_plates": "base_plated"}
 const TOPS: Dictionary[String, String] = {"long_gun": "top_long"}
-## The wide armor would hide the ring of a warning, so it is this much larger then.
-const ARMORED_RING := 1.4
 ## How high the finished top stands on the finished legs, in metres.
 const TOP_HEIGHT := 1.3
 ## How fast the top and the whole rig turn, in radians a second.
@@ -81,10 +79,9 @@ func _init(rig: Dictionary) -> void:
 ## Call this before `update`.
 func show_upgrade(upgrade: String) -> void:
 	_upgrade = upgrade
-	_warning.scale = Vector3.ONE * (ARMORED_RING if upgrade == "double_armor" else 1.0)
 	if not Looks.models:
 		# Plain boxes change their outline too.
-		(_base.get_child(0) as Node3D).scale = Vector3(1.5, 1.2, 1.5) if upgrade == "double_armor" else Vector3(1.25, 1.0, 1.25) if upgrade == "extra_plates" else Vector3.ONE
+		(_base.get_child(0) as Node3D).scale = Vector3(1.25, 1.0, 1.25) if upgrade == "extra_plates" else Vector3.ONE
 		(_top.get_child(1) as Node3D).scale.z = 1.8 if upgrade == "long_gun" else 1.0
 
 

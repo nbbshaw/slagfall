@@ -258,9 +258,6 @@ func show_event(event: Dictionary) -> void:
 				if not crew.is_empty():
 					show_hit("crew %d" % event.crew, Ground.to_world(crew.x, crew.y), _shapes.place_of(event.enemy), false)
 		"shot_bounced":
-			for building: Dictionary in _snapshot.get("buildings", {}).get("placed", []):
-				if building.id == event.building:
-					_shapes.show_bounce(Ground.to_world(building.x, building.y))
 			if not _told_of_roof:
 				_told_of_roof = true
 				news_wanted.emit(tr("waves.roof"))
