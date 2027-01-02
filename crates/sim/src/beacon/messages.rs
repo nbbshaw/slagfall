@@ -67,6 +67,10 @@ pub struct BeaconCall {
     /// they are in reach. Left out when there are none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub may_take: Vec<u32>,
+    /// How many of `may_take` it calls on average, in hundredths, worked out from the rough areas
+    /// alone. Left out with them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub may_take_percent: Option<u32>,
     /// The forecast sizes of `takes` added up. Once slag is falling, what the piece really weighs.
     pub size: u32,
     pub blast_radius: i32,

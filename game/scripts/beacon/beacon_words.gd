@@ -7,13 +7,15 @@ class_name BeaconWords
 static func about(beacon: Dictionary, snapshot: Dictionary) -> String:
 	if beacon.get("refused") != null:
 		return PlacingFeature.refusal(beacon.refused)
-	if beacon.takes.is_empty():
+	if not calls_any(beacon):
 		# Only the warning brings the forecast.
 		var nothing := why_nothing(beacon, snapshot) if snapshot.phase == "warning" else _tr("beacon.not_known_yet")
 		return nothing + " " + _tr("beacon.nest_helps") if _is_just_off_a_nest(beacon, snapshot) else nothing
 	var key := "beacon.takes" if beacon.size == beacon.largest_size else "beacon.takes_unsure"
 	var words := TranslationServer.translate_plural(key, key + ".many", beacon.takes.size()).format(
 			{"count": beacon.takes.size(), "size": beacon.size, "largest": beacon.largest_size})
+	if beacon.has("may_take"):
+		words = _gamble(beacon)
 	if beacon.would_hurt_pad:
 		return _tr("beacon.would_hurt_pad") + "\n" + words
 	# The simulation counts the shields as they are now, but other slag may break them first.
@@ -24,9 +26,33 @@ static func about(beacon: Dictionary, snapshot: Dictionary) -> String:
 	return _tr("beacon.only_shield") + "\n" + words if reaches else words
 
 
+## What it is sure to call while landing zones are only rough areas, and how good the chance of more is.
+static func _gamble(beacon: Dictionary) -> String:
+	var more := _likely_more(beacon)
+	var words := {"count": beacon.takes.size(), "more": more, "size": beacon.size, "largest": beacon.largest_size}
+	if beacon.takes.is_empty():
+		return _tr("beacon.small_chance").format(words) if more == 0 \
+				else TranslationServer.translate_plural("beacon.likely", "beacon.likely.many", more).format(words)
+	var sure := TranslationServer.translate_plural("beacon.sure", "beacon.sure.many", beacon.takes.size()).format(words)
+	return sure if beacon.may_take_percent == 0 else sure + " " + _tr("beacon.maybe_more" if more == 0 else "beacon.likely_more").format(words)
+
+
+## How many more pieces than `takes` it calls on average, to the nearest whole one.
+static func _likely_more(beacon: Dictionary) -> int:
+	return roundi(beacon.may_take_percent / 100.0)
+
+
+## Whether it calls slag, or may do so. While landing zones are only rough areas, nobody can tell yet
+## whether some of them are in reach.
+static func calls_any(beacon: Dictionary) -> bool:
+	return not beacon.takes.is_empty() or beacon.has("may_take")
+
+
 ## Why a beacon calls none of the slag that is forecast: all of it is too far away, or what is near is
 ## too large for it.
 static func why_nothing(beacon: Dictionary, snapshot: Dictionary) -> String:
+	if beacon.has("may_take"):
+		return _tr("beacon.just_missed")
 	var nearest := {}
 	var least := INF
 	for zone: Dictionary in snapshot.zones:
@@ -38,7 +64,8 @@ static func why_nothing(beacon: Dictionary, snapshot: Dictionary) -> String:
 		return _tr("beacon.takes_nothing")
 	if least > beacon.reach:
 		var metres := ceili((least - beacon.reach) / Ground.UNITS_PER_METRE)
-		return TranslationServer.translate_plural("beacon.too_far", "beacon.too_far.many", metres).format({"metres": metres})
+		var key := "beacon.too_far.rough" if nearest.get("rough", false) else "beacon.too_far"
+		return TranslationServer.translate_plural(key, key + ".many", metres).format({"metres": metres})
 	return _tr("beacon.unknown_size" if FallForecast.is_unknown(nearest) else "beacon.too_large").format(
 			{"size": nearest.likely_size, "hold": snapshot.beacon.hold})
 
@@ -68,10 +95,12 @@ static func _is_just_off_a_nest(beacon: Dictionary, snapshot: Dictionary) -> boo
 
 ## The same in a few words, for the map.
 static func on_map(beacon: Dictionary) -> String:
-	if beacon.get("refused") != null or beacon.takes.is_empty():
+	if beacon.get("refused") != null or not calls_any(beacon):
 		return ""
 	var words := _tr("screen.map.size.certain" if beacon.size == beacon.largest_size else "beacon.map.unsure").format(
 			{"size": beacon.size, "largest": beacon.largest_size})
+	if beacon.takes.is_empty():
+		words = _tr("beacon.map.small_chance" if _likely_more(beacon) == 0 else "beacon.map.may_take").format({"largest": beacon.largest_size})
 	return words + "\n" + _tr("beacon.map.hurts_pad") if beacon.would_hurt_pad else words
 
 

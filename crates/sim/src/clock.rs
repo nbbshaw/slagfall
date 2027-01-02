@@ -239,6 +239,15 @@ impl Sim {
         (self.clock.phase == Phase::Calm).then(|| self.calm())
     }
 
+    /// From one calm to the next, if nothing makes the calm before this fall longer than usual.
+    pub(crate) fn seconds_a_fall(&self) -> u32 {
+        let rules = &self.rules.phases;
+        rules.calm(&self.region, self.clock.fall, false).seconds
+            + rules.warning_seconds
+            + rules.fall_seconds
+            + rules.salvage_seconds
+    }
+
     /// Remembers what makes the next calm longer. Fog does not, because going home avoids it, and nor do
     /// enemies, because calm already waits for them.
     pub(crate) fn note_harm(&mut self, kind: &EventKind) {

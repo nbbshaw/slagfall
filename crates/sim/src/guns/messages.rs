@@ -109,4 +109,8 @@ pub struct PowderView {
     pub on: bool,
     /// For the wave that is here.
     pub loaded: bool,
+    /// It found too little in the wave that is here, and doesn't ask again before the next. Left
+    /// out otherwise.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub missed: bool,
 }

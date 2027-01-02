@@ -48,6 +48,7 @@ func _ready() -> void:
 	_panel.move_pressed.connect(_press_move)
 	_panel.remove_pressed.connect(_press_remove)
 	_panel.powder_toggled.connect(_let_load)
+	_panel.refused.connect(notice_wanted.emit)
 	_panel.belt_pressed.connect(func() -> void: orders.belt_layer.start_from(_chosen))
 
 
@@ -142,6 +143,11 @@ func things(snapshot: Dictionary) -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	for building: Dictionary in snapshot.buildings.placed:
 		var words := _state(building, snapshot) + UpgradeWords.fitted(snapshot, "building", building.id)
+		if snapshot.has("chains"):
+			for more: String in [ChainWords.stocks(building.id, snapshot.chains), GunWords.load_mark(building, snapshot)]:
+				words += "" if more.is_empty() else "\n" + more
+			if snapshot.chains.works.any(func(one: Dictionary) -> bool: return one.building == building.id and one.get("slowest", false)):
+				words += "\n" + tr("chains.map.slowest")
 		if _is_in_danger(building):
 			words += "\n" + tr("buildings.danger")
 		found.append({"kind": "building", "id": building.id, "x": building.x, "y": building.y,

@@ -206,11 +206,26 @@ fn a_rough_area_never_lies_in_a_gale_or_to_scouts() {
     assert!(carried > 100 && shown > 80, "{carried} {shown}");
 }
 
+/// How much of the area where a zone may be is in reach of a beacon at `at`.
+fn share(at: (i32, i32), zone: &ZoneView, reach: i32) -> f64 {
+    let offset = if zone.rough { ROUGH - 768 } else { 0 };
+    let steps = (-8..=8).flat_map(|across| (-8..=8).map(move |along| (across, along)));
+    let places: Vec<_> = steps.filter(|(a, b)| a * a + b * b <= 64).collect();
+    let inside = places.iter().filter(|(a, b)| {
+        let place = (zone.x + offset * a / 8, zone.y + offset * b / 8);
+        within(at, place, reach)
+    });
+    inside.count() as f64 / places.len() as f64
+}
+
 /// Every answer about a beacon follows from what the snapshot shows, so that trying one place after
 /// another finds nothing out. And what comes is always among what it said.
 #[test]
 fn a_beacon_preview_gives_no_zone_away_and_is_never_wrong() {
     let (mut sure, mut unsure, mut called, mut missed) = (0, 0, 0, 0);
+    // In hundredths, and only where the forecast leaves it open.
+    let (mut expected, mut came) = (0, 0);
+    let mut compared = 0;
     for seed in 0..80 {
         let mut rules = with_rough(rules(), 1);
         rules.pad.health = 10_000;
@@ -246,6 +261,19 @@ fn a_beacon_preview_gives_no_zone_away_and_is_never_wrong() {
             }
             sure += call.takes.len();
             unsure += call.may_take.len();
+            let likely = call.may_take_percent.unwrap_or(0) as usize;
+            if size(&all) <= beacon.hold {
+                // The same from what the player sees, or the number would give a place away.
+                let maybe = call.may_take.iter().map(|id| zone(&now, *id).unwrap());
+                let told: f64 = maybe.map(|zone| share((x, y), zone, beacon.reach)).sum();
+                assert!(
+                    (likely as f64 - 100.0 * told).abs() < 1.0,
+                    "{likely} {told}"
+                );
+                compared += usize::from(likely > 0);
+            }
+            assert_eq!(call.may_take.is_empty(), call.may_take_percent.is_none());
+            assert!(likely <= 100 * call.may_take.len());
         }
         // In the middle of a rough area.
         let (x, y) = (now.zones[0].x, now.zones[0].y);
@@ -256,6 +284,8 @@ fn a_beacon_preview_gives_no_zone_away_and_is_never_wrong() {
                 match event.kind {
                     EventKind::Beacon(BeaconEvent::BeaconAnswered { zones, size, .. }) => {
                         assert!(call.takes.iter().all(|zone| zones.contains(zone)));
+                        came += 100 * (zones.len() - call.takes.len());
+                        expected += call.may_take_percent.unwrap_or(0) as usize;
                         let told = |zone| call.takes.contains(zone) || call.may_take.contains(zone);
                         assert!(zones.iter().all(told), "seed {seed}");
                         assert!(size <= call.largest_size, "seed {seed}");
@@ -263,6 +293,7 @@ fn a_beacon_preview_gives_no_zone_away_and_is_never_wrong() {
                     }
                     EventKind::Beacon(BeaconEvent::BeaconUnanswered { .. }) => {
                         assert!(call.takes.is_empty());
+                        expected += call.may_take_percent.unwrap_or(0) as usize;
                         missed += 1;
                     }
                     _ => {}
@@ -283,7 +314,14 @@ fn a_beacon_preview_gives_no_zone_away_and_is_never_wrong() {
         }
     }
     assert!(sure > 50 && unsure > 500, "{sure} {unsure}");
+    assert!(compared > 100, "{compared}");
     assert!(called > 50, "{called} {missed}");
+    // Over many falls, as much comes as it said.
+    let off_by = expected.abs_diff(came);
+    assert!(
+        expected > 3_000 && off_by * 8 < expected,
+        "{expected} {came}"
+    );
 }
 
 #[test]
