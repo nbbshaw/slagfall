@@ -298,6 +298,25 @@ fn only_one_belt_from_a_building_comes_first() {
     assert_eq!(hourly(&sim), [720]);
 }
 
+/// It needs no split: here each belt goes its own way from the drill.
+#[test]
+fn any_belt_from_a_building_can_come_first() {
+    let mut sim = before_the_split(rich(with_splits(chain_rules())));
+    accept(&mut sim, lay(1, Some(3)));
+    run(&mut sim, 400);
+    assert!(chains(&sim).belts.iter().all(|belt| belt.split.is_none()));
+    assert_eq!(hourly(&sim), [360, 360]);
+    let set = chain_events_of(give(&mut sim, first(2, true)));
+    assert_eq!(set, [ChainEvent::BeltFirstSet { belt: 2, on: true }]);
+    assert_eq!(hourly(&sim), [0, 720]);
+    let (mut loaded, _) = Sim::load(&sim.save("test", Land::Flat)).unwrap();
+    assert_eq!(loaded, sim);
+    give(&mut loaded, first(2, false));
+    assert_eq!(hourly(&loaded), [360, 360]);
+    give(&mut sim, remove(2));
+    assert_eq!(hourly(&sim), [720]);
+}
+
 #[test]
 fn a_way_to_a_building_that_is_not_finished_waits() {
     let mut rules = with_splits(chain_rules());
