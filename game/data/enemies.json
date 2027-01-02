@@ -7,6 +7,7 @@
     "points": 1,
     "gap_seconds": 1,
     "ignores": ["wall"],
+    "climb_seconds": 1,
     "numbers": {
       "health": 60,
       "speed_per_second": 512,

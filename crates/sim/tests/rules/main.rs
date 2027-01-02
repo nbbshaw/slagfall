@@ -12,6 +12,7 @@ mod burrowers;
 mod carry;
 mod chains;
 mod charges;
+mod climber;
 mod clock;
 mod content;
 mod crews;

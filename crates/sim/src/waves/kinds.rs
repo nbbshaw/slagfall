@@ -53,6 +53,10 @@ pub struct EnemyKindRules {
     pub gap_seconds: u32,
     /// What it neither stops for nor hits.
     pub ignores: Vec<EnemyTarget>,
+    /// How long it stands on top of a wall that it climbs over. Needs `wall` in `ignores`. Without
+    /// it, a kind that ignores walls passes them as if they were not there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub climb_seconds: Option<u32>,
     pub numbers: EnemyRules,
 }
 
@@ -90,10 +94,16 @@ impl EnemyKindsRules {
         // The second wave is the first with another kind. None may be too small for that.
         let least = halved(waves.count(1)) * MARCHER;
         for (kind, rules) in self.all() {
-            let named = |why| format!("{kind:?}: {why}");
+            let named = |why: String| format!("{kind:?}: {why}");
             in_range("points", rules.points, 1, least).map_err(named)?;
             in_range("points of a pair", rules.price_of_group(), 1, least).map_err(named)?;
             in_range("gap_seconds", rules.gap_seconds, 1, 60).map_err(named)?;
+            if let Some(seconds) = rules.climb_seconds {
+                in_range("climb_seconds", seconds, 1, 60).map_err(named)?;
+                if !rules.ignores.contains(&EnemyTarget::Wall) {
+                    return Err(named("it must ignore the wall that it climbs".into()));
+                }
+            }
             rules.numbers.check().map_err(named)?;
         }
         Ok(())
@@ -154,6 +164,7 @@ impl EnemyKindsRules {
         let view = |(kind, rules): (EnemyKind, &EnemyKindRules)| EnemyKindView {
             kind,
             ignores: rules.ignores.clone(),
+            climb_seconds: rules.climb_seconds,
             max_health: rules.numbers.health,
             speed_per_second: rules.numbers.speed_per_second,
             reach: rules.numbers.reach,

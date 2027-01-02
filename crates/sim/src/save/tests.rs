@@ -1825,6 +1825,38 @@ fn a_save_with_impossible_kinds_of_enemies_is_refused() {
     assert!(matches!(load(&save), Err(LoadError::Damaged(_))));
 }
 
+/// The same for one that climbs a wall.
+#[test]
+fn a_save_with_an_impossible_climb_is_refused() {
+    let climbs = |r: &Replay| r.rules.enemies.as_ref()?.climber.as_ref()?.climb_seconds;
+    let replay = recordings().find(|r| climbs(r).is_some()).unwrap();
+    let mut on_a_wall = None;
+    replay
+        .watch(|sim, _| {
+            let save = body(sim);
+            let enemies = save["waves"]["state"]["enemies"].as_array().unwrap();
+            if let Some(place) =
+                (enemies.iter()).position(|one| one["on_wall_steps"] != Value::Null)
+            {
+                on_a_wall.get_or_insert((save, place));
+            }
+        })
+        .unwrap();
+    let (good, place) = on_a_wall.expect("one climbs in the recording");
+    let load = |save: &Value| load(&with_header(&save.to_string(), BUILD));
+    assert!(load(&good).is_ok());
+    let marcher = good["waves"]["state"]["enemies"].as_array().unwrap();
+    let marcher = (marcher.iter()).position(|one| one["kind"] == Value::Null);
+    for (what, enemy, steps) in [
+        ("longer than it takes", place, 11),
+        ("a marcher climbs", marcher.unwrap(), 1),
+    ] {
+        let mut save = good.clone();
+        save["waves"]["state"]["enemies"][enemy]["on_wall_steps"] = steps.into();
+        assert!(matches!(load(&save), Err(LoadError::Damaged(_))), "{what}");
+    }
+}
+
 /// The same for the powder in them.
 #[test]
 fn a_save_with_impossible_powder_is_refused() {

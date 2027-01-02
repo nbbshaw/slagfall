@@ -618,6 +618,7 @@ struct Reached {
     rested: u32,
     wrecked_by_fighters: u32,
     other_kinds_wrecked: u32,
+    walls_climbed: u32,
     fighters_bought: u32,
     fighters_lost: u32,
     fighters_lost_to_slag: u32,
@@ -1917,6 +1918,7 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 WaveEvent::EnemyHitBuilding { .. } => reached.buildings_hit += 1,
                 WaveEvent::WaveBeaten { .. } => reached.waves_beaten += 1,
                 WaveEvent::WaveLeft { .. } => reached.waves_left += 1,
+                WaveEvent::EnemyClimbs { .. } => reached.walls_climbed += 1,
                 WaveEvent::EnemyHitCrew { health: 0, .. } => reached.downed_by_enemies += 1,
                 WaveEvent::EnemyWrecked { crew: Some(_), .. } => reached.wrecked_by_crews += 1,
                 WaveEvent::EnemyWrecked {
@@ -2276,6 +2278,7 @@ fn random_orders_never_break_a_run() {
             && reached.rested > 0
             && reached.wrecked_by_fighters > 0
             && reached.other_kinds_wrecked > 0
+            && reached.walls_climbed > 0
             && reached.fighters_bought > 0
             && reached.fighters_lost > 0
             && reached.fighters_lost_to_slag > 0
