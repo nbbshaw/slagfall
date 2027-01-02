@@ -10,8 +10,6 @@ uniform vec3 stripe_colour : source_color;
 uniform float thickness = 0.2;
 uniform bool dashed = false;
 
-uniform float dots = 0.0;
-
 void fragment() {
 	float times_longer;
 	vec2 place = round_strip(UV, times_longer);
@@ -19,9 +17,6 @@ void fragment() {
 	float ring = step(1.0 - thickness, radius) * step(radius, 1.0);
 	if (dashed) {
 		ring *= step(0.5, fract(place.y * round(24.0 * times_longer)));
-	}
-	if (dots > 0.0) {
-		ring = step(0.982, radius) * step(radius, 1.0);
 	}
 	ALBEDO = stripe_colour;
 	ALPHA = max(0.5 * ring, dashed ? 0.0 : 0.12 * step(radius, 1.0));

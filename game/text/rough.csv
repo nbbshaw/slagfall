@@ -14,5 +14,6 @@ rough.size.3,,large,The same.
 rough.size.4,,huge,The same.
 rough.zone_lands,,"{seconds} s: {size}",Shown on the map once the place is known. Keep it short.
 rough.warning,,Slag will land somewhere in each dotted area. You see exactly where a few seconds before.,Keep it as short as screen.warning. Otherwise large text does not fit on a phone.
+rough.warning.narrows,,The dotted areas narrow down to where slag will land.,The same when the areas get smaller bit by bit. Keep it as short.
 rough.leave,,Slag is about to hit {crews}. Move them.,A message. {crews} is one name or more. Keep it to one line, because the map under it shows where to go.
 rough.crew,,Run {seconds},On a very small button and on a mark on the map: this crew has to leave before slag lands. At most seven letters.

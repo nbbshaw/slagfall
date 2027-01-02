@@ -21,6 +21,8 @@ var _crews: Dictionary[int, CrewShape] = {}
 var _shields: Dictionary[int, ShieldShape] = {}
 var _piles: Dictionary[int, MeshInstance3D] = {}
 var _zones: Dictionary[int, Node3D] = {}
+## What is drawn of each zone that is a rough area. It lasts when areas join or part.
+var _areas_shown: Dictionary[int, Dictionary] = {}
 var _craters := Node3D.new()
 var _pad: Node3D
 var _pad_top: Node3D
@@ -123,7 +125,7 @@ func _spread_labels() -> void:
 	var is_rough := func(zone: Node) -> bool: return zone.get_meta(&"place")[-1]
 	var zones: Array = _zones.values().filter(func(zone: Node) -> bool: return not is_rough.call(zone)) + _zones.values().filter(is_rough)
 	# Words for many at once must not push away the numbers of rare metal.
-	var is_last := func(zone: Node) -> bool: return zone is RoughArea and not _is_tight()
+	var is_last := func(zone: Node) -> bool: return zone is RoughArea and zone.pieces > 1 and not _is_tight()
 	var labels: Array = zones.filter(func(zone: Node) -> bool: return not is_last.call(zone)).map(func(zone: Node) -> Node: return zone.get_child(0))
 	labels += _standing_numbers()
 	var piles: Array = _piles.values().map(func(pile: Node) -> Node: return pile.get_child(0))
@@ -139,10 +141,10 @@ func _spread_labels() -> void:
 	if pointers != null:
 		var places: Array[Vector3] = []
 		for zone: Node3D in _zones.values():
-			places.append(zone.global_position)
+			places.append(_middle_of(zone))
 			# Areas drawn as one still bring a piece of slag each, and arrows count those.
 			for more in range(1, zone.pieces if zone is RoughArea else 1):
-				places.append(zone.global_position)
+				places.append(_middle_of(zone))
 		pointers.follow(places, camera, parts, safe_part.call(), _pad_on_screen(camera), ways_in.call())
 		parts.append_array(pointers.covers())
 	MapLabel.spread(labels, camera, parts, safe_part.call())
@@ -170,17 +172,18 @@ func _pad_on_screen(camera: Camera3D) -> Rect2:
 func _clear_ring(zone: Node3D, camera: Camera3D) -> void:
 	var words: MapLabel = zone.get_child(0)
 	var radius: float = zone.get_meta(&"radius")
-	if radius == 0.0 or camera.is_position_behind(zone.global_position):
+	var at := _middle_of(zone)
+	if radius == 0.0 or camera.is_position_behind(at):
 		return
 	var middle := camera.unproject_position(words.global_position)
-	var side := camera.unproject_position(zone.global_position + camera.global_basis.x * radius)
+	var side := camera.unproject_position(at + camera.global_basis.x * radius)
 	var size := words.font_size_on_map()
 	var zoom := words._screen_units(camera)
 	var above := 0.0
 	if absf(side.x - middle.x) * 2.0 < size.x * zoom:
 		var away := camera.global_basis.x.cross(Vector3.DOWN).normalized()
-		var top := minf(camera.unproject_position(zone.global_position + away * radius).y,
-				camera.unproject_position(zone.global_position - away * radius).y)
+		var top := minf(camera.unproject_position(at + away * radius).y,
+				camera.unproject_position(at - away * radius).y)
 		above = roundf((middle.y - top) / zoom + size.y / 2.0)
 	words.home = Vector2(0.0, above)
 
@@ -224,6 +227,7 @@ func clear() -> void:
 	_shields.clear()
 	_piles.clear()
 	_zones.clear()
+	_areas_shown.clear()
 	_glows.clear()
 	_gatherers.clear()
 	_uncovered.clear()
@@ -273,14 +277,17 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 		_slag.show_piles(snapshot.piles)
 	if _light != null:
 		_light.show_piles(snapshot.piles, _slag.lump_meshes())
-	var zones := RoughArea.joined(snapshot.zones)
+	var zones := RoughArea.joined(snapshot.zones, _areas_shown)
 	for zone: Dictionary in zones:
 		# The slag beacon can move one, and then it is drawn anew.
-		if zone.zone in _zones and _zones[zone.zone].get_meta(&"place") != _place_of(zone):
+		if zone.zone in _zones and not _still_shows(_zones[zone.zone], zone):
 			_zones[zone.zone].queue_free()
 			_zones.erase(zone.zone)
 	_match(_zones, zones, "zone", _new_zone)
+	_areas_shown.clear()
 	for zone: Dictionary in zones:
+		if zone.get("rough", false):
+			_follow_area(zone, steps_per_second)
 		if zone.has("parts"):
 			var label: MapLabel = _zones[zone.zone].get_child(0)
 			label.text = RoughArea.words(zone.parts.size(), _largest(zone.parts, snapshot), _is_tight())
@@ -645,22 +652,27 @@ func _largest(zones: Array, snapshot: Dictionary) -> int:
 	return zones.reduce(func(most: int, zone: Dictionary) -> int: return maxi(most, zone.likely_size), 0)
 
 
+## Rough areas narrow down, which one that is there follows.
+func _still_shows(drawn: Node3D, zone: Dictionary) -> bool:
+	if zone.get("rough", false):
+		return drawn is RoughArea and (drawn as RoughArea).fits(zone.get("parts", [zone]))
+	return drawn.get_meta(&"place") == _place_of(zone)
+
+
 func _place_of(zone: Dictionary) -> Array:
-	if zone.has("parts"):
-		return zone.parts.map(_place_of) + [true]
 	return [zone.x, zone.y, zone.radius, zone.blast_radius, zone.get("drifts_to"), zone.get("rough", false)]
 
 
 func _new_zone(zone: Dictionary) -> Node3D:
-	if zone.has("parts"):
-		return _new_joined_area(zone)
+	if zone.get("rough", false):
+		return _new_area(zone)
 	var from := Ground.to_world(zone.x, zone.y)
 	var to := from
 	if zone.has("drifts_to"):
 		to = Ground.to_world(zone.drifts_to.x, zone.drifts_to.y)
 	# Without doubt about the place, only the ring of the blast is left.
 	var drawn := Node3D.new() if zone.radius == 0 \
-			else ZoneRing.new(from, to, zone.radius / Ground.UNITS_PER_METRE, 0.12 * zone.likely_size, false, zone.get("rough", false))
+			else ZoneRing.new(from, to, zone.radius / Ground.UNITS_PER_METRE, 0.12 * zone.likely_size, false)
 	drawn.set_meta(&"place", _place_of(zone))
 	# A strip is longer than its words, which stay in its middle.
 	drawn.set_meta(&"radius", 0.0 if zone.has("drifts_to") else zone.radius / Ground.UNITS_PER_METRE)
@@ -668,12 +680,7 @@ func _new_zone(zone: Dictionary) -> Node3D:
 	var words := MapLabel.new("", 1.0)
 	# A crew that walks past must not hide the size.
 	words.put_on_top()
-	# The dots tell of an area too, so its words may go where there is no room.
-	words.may_go = zone.get("rough", false)
 	drawn.add_child(words)
-	# Nobody can keep away from where it may hurt yet, so a rough area has no line for that.
-	if zone.get("rough", false):
-		return drawn
 	# How far from the ring's centre a crew is usually hurt.
 	var reach: float = (zone.radius + zone.blast_radius) / Ground.UNITS_PER_METRE
 	drawn.add_child(ZoneRing.new(from, to, reach, 1.2 / reach, true))
@@ -684,18 +691,31 @@ func _new_zone(zone: Dictionary) -> Node3D:
 	return drawn
 
 
-func _new_joined_area(zone: Dictionary) -> Node3D:
-	var drawn := RoughArea.new(zone.parts)
-	drawn.set_meta(&"place", _place_of(zone))
-	drawn.set_meta(&"radius", 0.0)
+## Nobody can keep away from where it may hurt yet, so it has no line for that.
+func _new_area(zone: Dictionary) -> Node3D:
+	var drawn := RoughArea.new(zone.get("parts", [zone]), _areas_shown)
+	drawn.set_meta(&"place", [true])
 	drawn.position += Vector3.UP * ZONE_HEIGHT
 	var words := MapLabel.new("", 1.0)
 	words.put_on_top()
+	# The dots tell of it too, so its words may go where there is no room.
 	words.may_go = true
-	var heart := RoughArea.heart(zone.parts)
-	words.position += Ground.to_world(roundi(heart.x), roundi(heart.y)) - drawn.position + Vector3.UP * ZONE_HEIGHT
 	drawn.add_child(words)
 	return drawn
+
+
+func _follow_area(zone: Dictionary, steps_per_second: int) -> void:
+	var drawn: RoughArea = _zones[zone.zone]
+	var heart := drawn.follow(zone.get("parts", [zone]), _step, steps_per_second)
+	# Words stay in the middle of a strip or of several areas.
+	drawn.set_meta(&"radius", 0.0 if zone.has("parts") or zone.has("drifts_to") else zone.radius / Ground.UNITS_PER_METRE)
+	(drawn.get_child(0) as Node3D).position = Ground.to_world(roundi(heart.x), roundi(heart.y)) - drawn.position + Vector3.UP * ZONE_HEIGHT
+	_areas_shown.merge(drawn.shown(), true)
+
+
+## Where its words are, which for a rough area need not be the middle of what it is drawn on.
+func _middle_of(zone: Node3D) -> Vector3:
+	return (zone.get_child(0) as Node3D).global_position if zone is RoughArea else zone.global_position
 
 
 func _land_slag(at: Vector3, size: int) -> void:

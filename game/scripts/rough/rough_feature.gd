@@ -94,5 +94,14 @@ static func hides_places(snapshot: Dictionary) -> bool:
 	return snapshot.zones.any(func(zone: Dictionary) -> bool: return zone.get("rough", false))
 
 
+## What the warning says of the dotted areas. They narrow down if `narrows` in falls.json is on.
+static func warning_words(rules := _rules()) -> String:
+	return "rough.warning.narrows" if rules.get("narrows", {}).get("on", false) else "rough.warning"
+
+
+static func _rules() -> Dictionary:
+	return JSON.parse_string(FileAccess.get_file_as_string(AccessibilitySection.FALL_RULES)).get("rough", {})
+
+
 static func seconds_to(at_step: int, step: int, steps_per_second: int) -> int:
 	return maxi(ceili(float(at_step - step) / steps_per_second), 0)
