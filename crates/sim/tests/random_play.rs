@@ -605,6 +605,7 @@ struct Reached {
     loads_delivered: u32,
     loads_dropped: u32,
     loads_too_late: u32,
+    loads_went_on: u32,
     hired: u32,
     levels: u32,
     fed: u32,
@@ -962,6 +963,7 @@ fn with_carrying(mut rules: Rules) -> Rules {
         load: 30,
         loaded_speed_percent: 25,
         truck_load: 90,
+        trucks_fill_up: false,
     });
     rules
 }
@@ -1753,6 +1755,7 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 CarryEvent::LoadDelivered { .. } => reached.loads_delivered += 1,
                 CarryEvent::LoadDropped { .. } => reached.loads_dropped += 1,
                 CarryEvent::LoadTooLate { .. } => reached.loads_too_late += 1,
+                CarryEvent::LoadGoesOn { .. } => reached.loads_went_on += 1,
                 CarryEvent::CarryingStarted | CarryEvent::LoadSetOff { .. } => {}
             },
             EventKind::Trucks(ref event) => match event {
@@ -2005,6 +2008,10 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
     } else {
         rules
     };
+    // In half of the runs with both loads and trucks.
+    if let Some(carry) = &mut rules.carry {
+        carry.trucks_fill_up = (seed / 24).is_multiple_of(2);
+    }
     // Three of every eight, so that it meets every other choice above.
     rules.crews.walk_around = rules.roads.is_some() || seed % 8 % 3 == 1;
     if against_hive {
@@ -2221,6 +2228,7 @@ fn random_orders_never_break_a_run() {
             && reached.loads_delivered > 0
             && reached.loads_dropped > 0
             && reached.loads_too_late > 0
+            && reached.loads_went_on > 0
             && reached.hired > 0
             && reached.levels > 0
             && reached.fed > 0

@@ -14,6 +14,7 @@ pub fn with_carrying(mut rules: Rules) -> Rules {
         load: 30,
         loaded_speed_percent: 50,
         truck_load: 90,
+        trucks_fill_up: false,
     });
     rules
 }
@@ -349,7 +350,10 @@ fn carrying_ships_switched_off() {
         "carry" => content(name).replace("\"on\": false", "\"on\": true"),
         _ => content(name),
     });
-    assert_eq!(on.unwrap().carry, carrying().carry);
+    // The tests here use a larger truck, so that full ones are easy to tell apart.
+    let mut expected = carrying().carry.unwrap();
+    expected.truck_load = 45;
+    assert_eq!(on.unwrap().carry, Some(expected));
 }
 
 /// Crew 1 drives a truck that cost nothing, from the pad.

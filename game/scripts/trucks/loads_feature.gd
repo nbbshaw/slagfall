@@ -9,6 +9,8 @@ var _steps_per_second := 1
 var _late := {"metal": 0, "rare": 0}
 ## Whether the player knows that metal must be carried home.
 var _is_told := false
+## Whether a truck has gone on to another pile by itself in this run, which needs telling once.
+var _has_gone_on := false
 
 
 func is_on(snapshot: Dictionary) -> bool:
@@ -19,6 +21,7 @@ func clear() -> void:
 	_snapshot = {}
 	_late = {"metal": 0, "rare": 0}
 	_is_told = false
+	_has_gone_on = false
 
 
 func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
@@ -42,6 +45,8 @@ func crew_notes() -> Dictionary[int, String]:
 		var left := _seconds_to_leave(crew)
 		if left < 0:
 			notes[crew.id] = tr("loads.note.late")
+		elif _goes_on(crew):
+			notes[crew.id] = tr("loads.note.goes_on").format({"count": _next_pile(crew)})
 		elif left < INF:
 			notes[crew.id] = tr("loads.note.leave").format({"seconds": int(left)})
 		elif _total(crew) > 0:
@@ -59,6 +64,8 @@ func words_for_crew(id: int) -> String:
 		var left := _seconds_to_leave(crew)
 		if left < 0:
 			lines.append(tr("loads.is_late"))
+		elif crew.load.has("fills_up_at"):
+			lines.append(tr("loads.fills_up").format({"count": _next_pile(crew)}))
 		elif left < INF:
 			lines.append(tr("loads.must_leave").format({"seconds": int(left)}))
 		return "\n".join(lines)
@@ -69,6 +76,8 @@ func show_event(event: Dictionary) -> void:
 	match event.type:
 		"load_set_off":
 			_say_if_half_empty(event)
+		"load_goes_on":
+			_say_why_it_goes_on(event)
 		"load_too_late":
 			_late.metal += event.metal
 			_late.rare += event.rare_metal
@@ -80,13 +89,26 @@ func report(whole_run: bool) -> String:
 	return tr("loads.report.late").format(_late)
 
 
+## The button and the map show it from then on.
+func _say_why_it_goes_on(event: Dictionary) -> void:
+	if not _has_gone_on:
+		_has_gone_on = true
+		var crew := _find_crew(event.crew)
+		if not crew.is_empty():
+			notice_wanted.emit(tr("loads.goes_on").format(
+					{"crew": crew.name, "room": crew.load.most - event.metal - event.rare_metal}))
+
+
 ## A truck that turns back with little in it wastes a long way, and there may be more metal close by.
+## Nobody should go further in a warning or a fall, and where trucks fill up by themselves, what
+## they leave is the player's to choose.
 func _say_if_half_empty(event: Dictionary) -> void:
 	var held: int = event.metal + event.rare_metal
-	var found: Array = _snapshot.get("crews", []).filter(func(one: Dictionary) -> bool: return one.id == event.crew)
-	if event.back_to_pile != null or found.is_empty() or not _snapshot.has("trucks"):
+	var crew := _find_crew(event.crew)
+	if event.back_to_pile != null or crew.is_empty() or not _snapshot.has("trucks"):
 		return
-	var crew: Dictionary = found[0]
+	if _snapshot.trucks.get("fill_up", false) or _snapshot.phase in ["warning", "fall"]:
+		return
 	var drives: bool = _snapshot.trucks.placed.any(func(truck: Dictionary) -> bool: return truck.driver == crew.id)
 	# With a last moment to leave, going home is right.
 	if not drives or crew.load.leave_by_step != null or held * 2 > crew.load.most:
@@ -108,7 +130,27 @@ func _seconds_to_leave(crew: Dictionary) -> float:
 	var left: int = last - _snapshot.step
 	if left < 0:
 		return -1.0
-	return INF if crew.task in ["shelter", "deliver"] else floorf(float(left) / _steps_per_second)
+	return INF if crew.task in ["shelter", "deliver"] or crew.load.has("fills_up_at") else floorf(float(left) / _steps_per_second)
+
+
+## Whether its truck is on its way to a pile that the crew chose by itself.
+func _goes_on(crew: Dictionary) -> bool:
+	return crew.load.has("fills_up_at") and (crew.x != crew.target_x or crew.y != crew.target_y)
+
+
+## How much lies in that pile.
+func _next_pile(crew: Dictionary) -> int:
+	for pile: Dictionary in _snapshot.piles:
+		if pile.id == crew.load.fills_up_at:
+			return pile.metal + pile.rare_metal
+	return 0
+
+
+func _find_crew(id: int) -> Dictionary:
+	for crew: Dictionary in _snapshot.get("crews", []):
+		if crew.id == id:
+			return crew
+	return {}
 
 
 static func _total(crew: Dictionary) -> int:

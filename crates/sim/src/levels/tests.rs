@@ -71,7 +71,10 @@ fn each_task_is_building_or_not() {
         Task::TurnSite { site: 1 },
         Task::BreakNest { nest: 1 },
         Task::BreakPods,
-        Task::TakeTruck { truck: 1 },
+        Task::TakeTruck {
+            truck: 1,
+            job: None,
+        },
         Task::FetchCharge { building: None },
         Task::Deliver { then: None },
     ];

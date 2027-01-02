@@ -33,6 +33,7 @@ const SILENT: Array[String] = [
 	"question_lapsed",  # The same horn sounds at that moment.
 	"crew_grieves",  # Comes with "crew_ordered", or with the horn for the warning.
 	"memorial_placed",  # The player just placed it. It is heard once it stands.
+	"load_goes_on",  # The truck is seen driving on, and the button of its crew says where.
 	"load_set_off",  # The crew is seen turning back, and "load_delivered" is heard.
 	"rations_bought", "crews_kept_fed",  # The player's own choice, and the panel shows it.
 	"rations_eaten", "crew_food_changed",  # "food_runs_out" warned of hunger a calm before.

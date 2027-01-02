@@ -385,6 +385,8 @@ func show_event(event: Dictionary) -> void:
 			_glow(Vector2i(event.x, event.y))
 		"load_set_off":
 			_say(at, tr("loads.map.home"), Palette.LAMP)
+		"load_goes_on":
+			_say(at, tr("loads.map.goes_on"), Palette.LAMP)
 		"load_delivered":
 			var gain := "loads.map.metal" if event.rare_metal == 0 else "loads.map.rare" if event.metal == 0 else "loads.map.both"
 			_say(at, tr(gain).format({"metal": event.metal, "rare": event.rare_metal}),

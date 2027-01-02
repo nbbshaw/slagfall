@@ -25,6 +25,8 @@ var label := MapLabel.new("", SIZE.y + 2.0)
 var _model: FinishedModel
 var _plain: Node3D
 var _ring := LandMarking.ring(3.0, 3.8, Palette.LAMP)
+## Around one that slag could hit. Wider than the other, so that both can be seen.
+var _danger := LandMarking.ring(4.2, 4.8, Palette.DANGER)
 var _from := Vector3.ZERO
 var _to := Vector3.ZERO
 var _step := -1
@@ -44,7 +46,8 @@ func _init(truck: Dictionary) -> void:
 		_plain = _plain_truck()
 		body.add_child(_plain)
 	add_child(body)
-	for part: Node3D in [_ring, label]:
+	_danger.hide()
+	for part: Node3D in [_ring, _danger, label]:
 		body.add_child(part)
 
 
@@ -54,7 +57,7 @@ func look() -> String:
 
 
 ## `driver` is its crew, or nothing. `place` counts the trucks, so that several stand side by side.
-func update(truck: Dictionary, driver: Dictionary, snapshot: Dictionary, place: int) -> void:
+func update(truck: Dictionary, driver: Dictionary, snapshot: Dictionary, place: int, in_danger := false) -> void:
 	var is_new := _step < 0
 	var moved: bool = snapshot.step != _step
 	_step = snapshot.step
@@ -70,7 +73,7 @@ func update(truck: Dictionary, driver: Dictionary, snapshot: Dictionary, place: 
 		_heading = deg_to_rad(FIRST_PLACE + 90.0)
 		body.rotation.y = _heading
 		_settle(1.0)
-	_show_state(truck, driver)
+	_show_state(truck, driver, in_danger)
 
 
 func show_ring(on: bool) -> void:
@@ -114,14 +117,18 @@ func _place_beside(truck: Dictionary, driver: Dictionary, snapshot: Dictionary, 
 	return Vector3((SIZE.z + 1.0) * (1.0 if truck.id % 2 == 0 else -1.0), 0.0, 0.0)
 
 
-func _show_state(truck: Dictionary, driver: Dictionary) -> void:
+func _show_state(truck: Dictionary, driver: Dictionary, in_danger: bool) -> void:
 	var broken: bool = truck.health == 0
+	_danger.visible = in_danger
 	if broken:
 		label.text = tr("screen.map.broken")
 	else:
 		# One that is whole needs no words.
 		label.text = "" if truck.health >= truck.max_health else tr("trucks.map.health").format(
 				{"health": truck.health, "max_health": truck.max_health})
+		if in_danger:
+			label.text = (label.text + "\n" + tr("trucks.map.in_danger")).strip_edges()
+	label.modulate = Palette.shown(Palette.DANGER if in_danger else Palette.HULL_LIGHT)
 	if _plain != null:
 		# Leans, so that nobody needs the colour or the word to tell.
 		_plain.rotation.z = 0.25 if broken else 0.0

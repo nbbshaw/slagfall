@@ -280,6 +280,10 @@ impl Sim {
         Ok(())
     }
 
+    pub(crate) fn is_pile(&self, id: u32) -> bool {
+        self.salvage.piles.iter().any(|pile| pile.id == id)
+    }
+
     /// Whether there has ever been a pile with this id. It may be gone by now.
     pub(crate) fn had_pile(&self, id: u32) -> bool {
         (1..=self.salvage.last_pile).contains(&id)
