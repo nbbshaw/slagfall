@@ -56,6 +56,19 @@ func test_the_forecast_stands_beside_messages() -> void:
 	_check(_feature()._ground.visible and _times().is_empty(), "the fog waits outside, and no crew has a time")
 
 
+func test_a_small_screen_hides_later_weather_while_slag_comes() -> void:
+	var sim := _new_paused_run()
+	for size: Vector2i in [Vector2i(916, 411), Vector2i(411, 916), Vector2i(1280, 720)]:
+		tree.root.size = size
+		for phase: String in ["calm", "warning", "fall", "salvage"]:
+			sim.state.phase = phase
+			_show(sim, FORECAST)
+			_check(_control("WeatherPanel").visible == (size.y == 720 or phase in ["calm", "salvage"]), "the forecast in the %s at %s" % [phase, size])
+		sim.state.phase = "warning"
+		_show(sim, _here())
+		_check(_control("WeatherPanel").visible, "weather that is here shows at %s" % size)
+
+
 func test_fog_shows_how_long_each_crew_can_stay() -> void:
 	var sim := _new_paused_run()
 	sim.state.crews[0].health = 40
