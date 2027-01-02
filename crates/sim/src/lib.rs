@@ -24,6 +24,7 @@ mod lengths;
 mod loss;
 mod machines;
 mod messages;
+mod mortars;
 mod opponents;
 mod pad;
 mod paths;
@@ -81,6 +82,7 @@ pub use machines::{
     MachineEvent, MachineOrder, MachineRules, MachineSiteKind, SiteRules, SiteState, SiteView,
 };
 pub use messages::*;
+pub use mortars::{MortarEvent, MortarKindView, MortarRules, MortarView, MortarsView, ShellView};
 pub use opponents::{
     FlightView, HiveEvent, HiveOrder, HiveRules, HiveView, LearningRules, NestRules, NestView,
     PodsView, Share, Tactic, TacticView, WatcherRules, WatcherState, WatcherView,

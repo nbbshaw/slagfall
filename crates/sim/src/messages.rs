@@ -16,6 +16,7 @@ use crate::hiring::{Food, HiringEvent, HiringOrder, HiringView};
 use crate::lengths::RunLength;
 use crate::loss::{LossEvent, LossOrder, MemorialView};
 use crate::machines::{MachineEvent, MachineOrder, SiteView};
+use crate::mortars::{MortarEvent, MortarsView};
 use crate::opponents::{HiveEvent, HiveOrder, HiveView};
 use crate::people::{PeopleEvent, PersonView};
 use crate::power::{PowerEvent, PowerView};
@@ -339,6 +340,8 @@ pub enum EventKind {
     #[serde(untagged)]
     Hiring(HiringEvent),
     #[serde(untagged)]
+    Mortars(MortarEvent),
+    #[serde(untagged)]
     Rough(RoughEvent),
 }
 
@@ -639,6 +642,9 @@ pub struct Snapshot {
     /// `None` while hiring is off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hiring: Option<HiringView>,
+    /// `None` while mortars are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mortars: Option<MortarsView>,
 }
 
 /// Harm done by slag of size 1. Size 2 does twice as much, and so on.

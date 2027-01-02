@@ -46,6 +46,10 @@ pub struct Guide {
     pub load: String,
     /// The part of the snapshot that is there only while hiring is on.
     pub hiring: String,
+    /// A mortar of the snapshot, as a building, while it has powder.
+    pub mortar: String,
+    /// The part of the snapshot about shells, while one is in the air.
+    pub mortars: String,
 }
 
 pub fn to_text(message: &impl Serialize) -> String {
@@ -110,6 +114,22 @@ pub fn guide() -> Guide {
                     && guide.buildings.is_empty()
                 {
                     guide.buildings = to_text(&buildings);
+                }
+                let buildings = sim.snapshot().buildings;
+                let mut placed = buildings.into_iter().flat_map(|all| all.placed);
+                if guide.mortar.is_empty()
+                    && let Some(mortar) = placed.find(|one| {
+                        let mortar = one.mortar.as_ref();
+                        mortar.is_some_and(|mortar| mortar.has_powder && mortar.loaded_at_step > 0)
+                    })
+                {
+                    guide.mortar = to_text(&mortar);
+                }
+                if let Some(mortars) = sim.snapshot().mortars
+                    && !mortars.shells.is_empty()
+                    && guide.mortars.is_empty()
+                {
+                    guide.mortars = to_text(&mortars);
                 }
                 let mut sites = sim.snapshot().sites.into_iter().flatten();
                 if guide.site.is_empty()

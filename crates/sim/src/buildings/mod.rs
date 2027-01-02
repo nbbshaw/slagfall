@@ -223,6 +223,7 @@ impl Sim {
             .chain(works.map(|kind| &kind.building))
             .chain(generators.map(|kind| &kind.building))
             .chain(guns.map(|kind| &kind.building))
+            .chain(self.rules.mortars.iter().map(|rules| &rules.building))
     }
 
     fn building_kind(&self, index: usize) -> &BuildingKind {
@@ -466,6 +467,7 @@ impl Sim {
         });
         self.work_placed(id);
         self.gun_placed(id);
+        self.mortar_placed(id);
         self.show_zones();
         // The player may have just spent what a treatment would have cost.
         self.rescue_if_stuck();
@@ -673,6 +675,7 @@ impl Sim {
                 max_health: kind.health,
                 damage_per_size: kind.damage_per_size,
                 gun: self.gun_kind_view(&kind.name),
+                mortar: self.mortar_kind_view(&kind.name),
             }
         };
         let view = |building: &Building| {
@@ -693,6 +696,7 @@ impl Sim {
                 ready_at_step: building.ready_on_step,
                 refund: self.refund_for(building),
                 gun: self.gun_view(building.id),
+                mortar: self.mortar_view(building.id),
             }
         };
         Some(BuildingsView {

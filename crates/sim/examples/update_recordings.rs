@@ -47,6 +47,8 @@ fn main() {
             None if line.starts_with("{\"kinds\":") => &guide.buildings,
             None if line.starts_with("{\"id\":") && line.contains("half_turned") => &guide.site,
             None if line.starts_with("{\"id\":") && line.contains("\"built\":") => &guide.memorial,
+            None if line.starts_with("{\"id\":") && line.contains("\"mortar\":{") => &guide.mortar,
+            None if line.starts_with("{\"shells\":") => &guide.mortars,
             None if line.starts_with("{\"id\":") => &guide.person,
             None if line.starts_with("{\"crew_speed_per_second\":") => &guide.upgrades,
             None if line.starts_with("{\"metal_cost\":") && line.contains("\"rations\":") => {

@@ -561,8 +561,7 @@ impl Sim {
         let route = self.wave_route();
         let walking = self.waves.iter().flat_map(|waves| &waves.enemies);
         let moved: Vec<(u32, Point)> = walking
-            .filter(|enemy| !self.at_pad(enemy.at(route)))
-            .filter(|enemy| self.held_by_wall(enemy, route).is_none())
+            .filter(|enemy| !self.stands(enemy, route))
             .map(|enemy| {
                 let further = Enemy {
                     walked: enemy.walked + speed,
@@ -691,6 +690,36 @@ impl Sim {
         let route = self.wave_route();
         let enemies = self.waves.iter().flat_map(|waves| &waves.enemies);
         enemies.map(|enemy| (enemy.id, enemy.at(route))).collect()
+    }
+
+    /// Where each enemy that the player sees will be after so many steps, if nothing changes.
+    pub(crate) fn seen_enemies_after(&self, steps: u32) -> Vec<Point> {
+        let speed = (self.rules.waves.as_ref()).map_or(0, |rules| rules.marcher.speed_per_second);
+        let (route, are_stopped) = (self.wave_route(), self.are_stopped());
+        let enemies = self.waves.iter().flat_map(|waves| &waves.enemies);
+        let seen = enemies.filter(|enemy| enemy.sight == Sight::Shown);
+        seen.map(|enemy| {
+            let mut enemy = enemy.clone();
+            for _ in 0..steps {
+                if are_stopped || self.stands(&enemy, route) {
+                    break;
+                }
+                enemy.walked += speed;
+            }
+            enemy.at(route)
+        })
+        .collect()
+    }
+
+    /// Whether it is where it stays for now: at the pad, or at a wall that holds it up.
+    fn stands(&self, enemy: &Enemy, route: &[Point]) -> bool {
+        self.at_pad(enemy.at(route)) || self.held_by_wall(enemy, route).is_some()
+    }
+
+    pub(crate) fn enemies_within(&self, reach: i32, at: Point) -> Vec<u32> {
+        let enemies = self.enemies_at().into_iter();
+        let near = enemies.filter(|(_, enemy)| at.within(reach, *enemy));
+        near.map(|(id, _)| id).collect()
     }
 
     /// Each hits one thing: the pad if it is there, or the wall that holds it up, or else the
@@ -909,9 +938,7 @@ impl Sim {
             return Vec::new();
         }
         let blast = zone.size as i32 * self.rules.falls.blast_radius_per_size;
-        let enemies = self.enemies_at().into_iter();
-        let near = enemies.filter(|(_, at)| at.within(blast, zone.lands_at));
-        near.map(|(id, _)| id).collect()
+        self.enemies_within(blast, zone.lands_at)
     }
 
     /// Until when this phase goes on if a wave is not beaten earlier. Calm waits for that, and so

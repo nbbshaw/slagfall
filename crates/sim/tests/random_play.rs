@@ -16,14 +16,14 @@ use slagfall_sim::{
     FlareRules, FogRules, Food, GaleRules, GunEvent, GunKind, GunOrder, GunRules, HiringEvent,
     HiringOrder, HiringRules, HiveEvent, HiveOrder, HiveRules, HiveView, Land, LearningRules,
     LengthRules, LossEvent, LossOrder, LossRules, MAP_SIZE, MachineEvent, MachineOrder,
-    MachineRules, MapRules, NestRules, Order, Outcome, PeopleRules, Phase, PowderRules, PowerEvent,
-    PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder, QuestionRules,
-    RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, RoughEvent, RoughRules, Rules,
-    ScoutingEvent, ScoutingRules, ShapeEvent, ShapeRules, Sim, SiteRules, SiteView, Snapshot,
-    StageEvent, StageOrder, StageRules, TaskKind, TruckEvent, TruckOrder, TruckRules, UpgradeEvent,
-    UpgradeOrder, UpgradeRules, UpgradeTarget, WallEvent, WallOrder, WallRules, WallView,
-    WatcherRules, WaveEvent, WaveRules, WeatherEvent, WeatherKind, WeatherRules, WorkView,
-    ZoneView,
+    MachineRules, MapRules, MortarEvent, MortarRules, NestRules, Order, Outcome, PeopleRules,
+    Phase, PowderRules, PowerEvent, PowerRules, Price, ProvingReason, Question, QuestionEvent,
+    QuestionOrder, QuestionRules, RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules,
+    RoughEvent, RoughRules, Rules, ScoutingEvent, ScoutingRules, ShapeEvent, ShapeRules, Sim,
+    SiteRules, SiteView, Snapshot, StageEvent, StageOrder, StageRules, TaskKind, TruckEvent,
+    TruckOrder, TruckRules, UpgradeEvent, UpgradeOrder, UpgradeRules, UpgradeTarget, WallEvent,
+    WallOrder, WallRules, WallView, WatcherRules, WaveEvent, WaveRules, WeatherEvent, WeatherKind,
+    WeatherRules, WorkView, ZoneView,
 };
 
 const RUNS: u64 = 48;
@@ -127,6 +127,7 @@ impl Random {
             let mut kinds = now.buildings.iter().flat_map(|all| &all.kinds);
             kinds.any(|one| one.kind == "ground_gun")
         };
+        let has_mortars = now.mortars.is_some();
         let kind = [
             "shed",
             "hall",
@@ -145,6 +146,7 @@ impl Random {
         let kind = match now.charges {
             Some(_) if !has("sulphur") && self.one_in(2) => "sulphur_drill",
             Some(_) if !has("powder") && self.one_in(2) => "powder_workshop",
+            _ if has_mortars && self.one_in(3) => "mortar",
             _ if has_guns && self.one_in(2) => "ground_gun",
             _ => kind,
         }
@@ -546,6 +548,9 @@ struct Reached {
     guns_moved: u32,
     guns_loaded: u32,
     guns_not_loaded: u32,
+    shells: u32,
+    shells_landed: u32,
+    mortars_empty: u32,
     shots: u32,
     buildings_hit: u32,
     charges_from_pad: u32,
@@ -1650,6 +1655,11 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 BeaconEvent::BeaconUnanswered { .. } => reached.beacons_unanswered += 1,
                 BeaconEvent::BeaconDestroyed { .. } => reached.beacons_destroyed += 1,
             },
+            EventKind::Mortars(ref event) => match event {
+                MortarEvent::MortarFired { .. } => reached.shells += 1,
+                MortarEvent::ShellLanded { .. } => reached.shells_landed += 1,
+                MortarEvent::MortarEmpty { .. } => reached.mortars_empty += 1,
+            },
             EventKind::Guns(ref event) => match event {
                 GunEvent::BuildingSetUp { .. } => reached.guns_set_up += 1,
                 GunEvent::BuildingPacked { .. } => reached.guns_moved += 1,
@@ -1762,6 +1772,14 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
             goods_each: 1,
             damage_percent: 200,
         });
+        // The shipped one, but easy to pay, and it shoots more often.
+        let text = content("mortars").replacen("\"on\": false,", "", 1);
+        let mut mortars: MortarRules = serde_json::from_str(&text).unwrap();
+        (mortars.building.price.metal, mortars.setup_seconds) = (5, 3);
+        (mortars.nearest, mortars.reach) = (500, MAP_SIZE);
+        (mortars.shot_every_seconds, mortars.goods_each) = (2, 1);
+        mortars.goods = "sulphur".into();
+        rules.mortars = Some(mortars);
         // In half of them crews want the same goods for charges, and leave guns their share.
         if seed.is_multiple_of(2) {
             rules = with_charges(rules);
@@ -2031,6 +2049,9 @@ fn random_orders_never_break_a_run() {
             && reached.guns_moved > 0
             && reached.guns_loaded > 0
             && reached.guns_not_loaded > 0
+            && reached.shells > 0
+            && reached.shells_landed > 0
+            && reached.mortars_empty > 0
             && reached.shots > 0
             && reached.buildings_hit > 0
             && reached.charges_from_pad > 0
