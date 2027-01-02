@@ -100,6 +100,7 @@ func _ready() -> void:
 	_region.feature_crowds = _features.crowds
 	_region.named_zones = _features.named_zones
 	_region.ways_in = _features.ways_in
+	_region.is_paused = func() -> bool: return _sim.paused
 	_play_log.watch(_sim, _camera)
 	_story.opening = _hud.status.story_opening
 	_story.above_report = _hud.report.story_above
@@ -144,7 +145,10 @@ func add_feature(feature: RegionFeature) -> void:
 	feature.notice_wanted.connect(_hud.notice.show_notice)
 	_features.add_child(feature)
 	for button in feature.buttons():
-		_hud.orders.add_button(button)
+		if feature is StagesFeature:
+			_hud.add_run_order(button)
+		else:
+			_hud.orders.add_button(button)
 	var top := feature.top_panel()
 	if top != null:
 		_hud.add_top_panel(top)
@@ -498,6 +502,10 @@ func _on_ground_tapped(point: Vector3) -> void:
 		_hud.notice.show_notice(_refusal("outside_map"))
 	elif not _orders.tap(point, _camera.unproject_position):
 		_ground.mark(Ground.tile_at(point))
+		var answer := _story.answer_tap(Ground.to_units(point)) if _sim.is_running() else ""
+		if not answer.is_empty():
+			_hud.notice.show_notice(answer)
+			return
 		# A press that puts a message away does not bring the next one.
 		if _sim.is_running() and not _hud.notice.was_pressed:
 			_hud.notice.show_notice(tr("screen.crew.choose_then_tap"))

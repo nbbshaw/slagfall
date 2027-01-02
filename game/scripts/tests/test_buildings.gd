@@ -55,7 +55,7 @@ class BuildSim:
 func test_hidden_while_the_feature_is_off() -> void:
 	_new_paused_run()
 	await tree.process_frame
-	_check(not _control("Build").is_visible_in_tree(), "no button without buildings")
+	_check(not hud.orders.menu.get_children().any(func(offer: Button) -> bool: return offer.visible and offer.name.begins_with("Kind_")), "nothing to choose without buildings")
 	await _press_key(KEY_G)
 	_check(orders.choice == Orders.Choice.NOTHING, "and its key does nothing")
 
@@ -68,7 +68,7 @@ func test_placing_by_touch() -> void:
 	_check(_shown("Kind_shed") and _shown("Kind_powder_workshop"), "Build offers every kind")
 	_check("10 metal" in _text("Kind_shed") and "20 + ◆5" in _text("Kind_powder_workshop"), "with its price")
 	_check("3×2" in _text("Kind_powder_workshop"), "and its size")
-	await _tap(_centre("Kind_shed"))
+	await _tap_in_build("Kind_shed")
 	await _frames()
 	_check(orders.placing != null and not _shown("Kind_shed"), "a kind waits for a place")
 	_check(not _control("NoticePanel").visible, "no message hides the map, because the panel says it")
@@ -293,7 +293,7 @@ func test_after_the_run() -> void:
 	_sim.advanced.emit(sim.steps)
 	orders.pick({"kind": "building", "id": 7, "x": FREE.x, "y": FREE.y, "feature": _feature()})
 	_check(_text("Notice") == tr("screen.refused.run_over"), "nobody is sent to buttons that are gone: " + _text("Notice"))
-	_check(not _control("BuildPanel").visible and not _control("Build").visible, "and there are none")
+	_check(not _control("BuildPanel").visible and (_control("Build") as Button).disabled, "and there are none")
 
 
 func test_a_building_that_goes_closes_its_panel() -> void:
@@ -307,7 +307,7 @@ func test_a_building_that_goes_closes_its_panel() -> void:
 	await _choose("shed")
 	await _tap(_at(FREE))
 	_new_paused_run()
-	_check(_feature()._preview == null and not _control("Build").visible and not _control("BuildPanel").visible,
+	_check(_feature()._preview == null and not _control("Kind_shed").visible and not _control("BuildPanel").visible,
 			"a new run without buildings starts clean")
 
 
@@ -397,14 +397,14 @@ func _check_fit(when: String, whole: bool) -> void:
 	var safe := (hud.get_node("SafeArea/Rows") as Control).get_global_rect().grow(1)
 	_check(panel.is_visible_in_tree(), "there is a panel: " + when)
 	if whole:
-		_check(scroll.size.y >= _control("OrderBar").get_combined_minimum_size().y, "nothing scrolls: %s, %d high" % [when, _control("OrderBar").get_combined_minimum_size().y])
+		_check(_too_high() <= 0.0, "nothing scrolls: %s, %d high" % [when, _control("OrderBar").get_combined_minimum_size().y])
 	else:
 		var top := Rect2(panel.global_position, Vector2(48, 40))
 		_check(scroll.get_global_rect().grow(1).encloses(top), "the panel is in view: " + when)
 	for part: Control in panel.find_children("*", "Control", true, false):
 		if not part.is_visible_in_tree() or not (part is Button or part is PanelContainer):
 			continue
-		scroll.ensure_control_visible(part)
+		_scroll_to(part)
 		await tree.process_frame
 		var rect := part.get_global_rect()
 		_check(rect.size.x >= 48 and (part is not Button or rect.size.y >= 48), "%s is finger sized: %s" % [part.name, when])
@@ -414,7 +414,7 @@ func _check_fit(when: String, whole: bool) -> void:
 		if whole and "a building" in when:
 			_check(is_equal_approx(rect.position.y, panel.global_position.y), "its parts share a line: " + when)
 		if rect.size.y <= scroll.size.y:
-			_check(safe.encloses(rect) and scroll.get_global_rect().grow(1).encloses(rect),
+			_check(safe.encloses(rect) and _row_of(part).get_global_rect().grow(1).encloses(rect),
 					"%s can be reached: %s, %s in %s" % [part.name, when, rect, scroll.get_global_rect()])
 
 

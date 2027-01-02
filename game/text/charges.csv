@@ -3,6 +3,7 @@ charges.get,,Get charge\n{price},"Button in two lines. Sends the chosen crew for
 charges.price,,{count} {goods},"The second line of the button: what a charge takes, such as 5 powder."
 charges.too_few,,{held}/{count} {goods},"The second line of the button while the outpost has too little. {held} is what it has, {count} what a charge takes."
 charges.has_one,,Has one,The second line of the button while the crew has a charge already.
+charges.on_its_way,,{crew} is on its way for a charge.,Why a button is greyed out.
 charges.nothing_makes_it,,"A charge takes {count} {goods}. The outpost has {held}. Build or repair a workshop that makes it.",Shown when a crew cannot go for a charge.
 charges.waits,,{crew} waits there until there is enough {goods} for a charge: {held} of {count}.,A message after sending a crew for a charge.
 charges.carries,,"Carries a charge. It blows open the next pile with {rare} rare metal or more, and gathers it {times}× as fast.",About a crew in the list of the map.

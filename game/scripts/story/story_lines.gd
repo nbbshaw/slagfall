@@ -7,6 +7,8 @@ extends RefCounted
 const FILE := "res://text/voices.json"
 
 var enabled := false
+## Gives how many of a hundred reports may joke. Tests replace it.
+var joke_percent: Callable = JokeSection.percent
 
 var _pools: Array = []
 ## The lines already said from each pool, newest last. Starts again once all have been said.
@@ -46,6 +48,8 @@ func start_run() -> void:
 ##
 ## A pool with `rest_falls` stays silent for that many falls after it speaks. Nothing less
 ## important takes its place, so that a player is not told something in every fall.
+##
+## A pool whose lines joke has a `plain` line with the same facts, for when jokes are turned down.
 func pick(moments: Array[Dictionary], fall: int) -> Dictionary:
 	var best := -1
 	var best_moment := {}
@@ -71,7 +75,15 @@ func pick(moments: Array[Dictionary], fall: int) -> Dictionary:
 	if rest > 0 and best in _spoke_in and fall - _spoke_in[best] <= rest:
 		return {}
 	_spoke_in[best] = fall
+	if _pools[best].has("plain") and not may_joke(fall, joke_percent.call()):
+		return {"key": _pools[best].plain, "blanks": best_moment.blanks}
 	return {"key": _next_line(best, best_lines), "blanks": best_moment.blanks}
+
+
+## Whether Tally may joke about this fall. Goes by its number, so a saved run that is opened
+## again tells the same fall in the same tone. 37 spreads the plain ones out.
+static func may_joke(fall: int, percent: int) -> bool:
+	return fall * 37 % 100 < percent
 
 
 static func words(line: Dictionary) -> String:

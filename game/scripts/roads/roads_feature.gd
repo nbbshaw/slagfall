@@ -85,7 +85,7 @@ func clear() -> void:
 func show_snapshot(snapshot: Dictionary, _steps_per_second: int) -> void:
 	_snapshot = snapshot
 	_button.visible = snapshot.outcome == null
-	_button.disabled = snapshot.metal < snapshot.roads.metal_per_tile
+	grey_out(_button, why_not_paid(snapshot, snapshot.roads.metal_per_tile))
 	_roads.show_tiles(snapshot.roads.open, snapshot.roads.cut)
 	_find_gaps(snapshot.roads.cut)
 	if is_placing() and snapshot.outcome != null:

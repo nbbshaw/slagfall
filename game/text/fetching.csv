@@ -1,5 +1,6 @@
 keys,?plural,en,_notes
 fetching.fetch,,Fetch\ncrew,Button in two lines. Sends the chosen crew to the closest one that is down and then home with it.
+fetching.nobody,,Nobody is down outside the outpost.,Why a button is greyed out.
 fetching.chosen_down,,{crew} is down. Choose another crew and tap {crew} to bring it home.,
 fetching.home,,{crew} is at the outpost. Treating it costs {rare} rare metal.,A crew that was down was carried home.
 fetching.list.home,,It was brought home. Treating it costs {rare} rare metal.,About a crew that is down in the list of the map.

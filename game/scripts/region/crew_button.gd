@@ -1,0 +1,98 @@
+class_name CrewButton
+extends Button
+## A crew in the bar: who it is and what it does, over a bar for its health.
+
+## Of the bar for health, in layout units. It grows with the text.
+const THICK := 4.0
+const EDGE := 7.0
+
+## Everything it says. The first line is as large as all that must be read in a hurry. The second
+## only repeats what the map and the list of its targets tell, and is smaller.
+var words := ""
+
+var _mark := TextureRect.new()
+var _second := Label.new()
+var _first := Label.new()
+var _health := Control.new()
+var _share := 1.0
+
+
+func _init() -> void:
+	theme_type_variation = &"CrewButton"
+	toggle_mode = true
+	focus_mode = Control.FOCUS_ACCESSIBILITY
+	_mark.name = "Charge"
+	_mark.texture = ChargeMark.picture()
+	_mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
+	_health.name = "Health"
+	_first.name = "First"
+	_first.theme_type_variation = &"CrewLabel"
+	_second.name = "Second"
+	_second.theme_type_variation = &"SmallLabel"
+	for part: Control in [_first, _second, _mark, _health]:
+		part.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(part)
+	for label: Label in [_first, _second]:
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		label.clip_text = true
+	_mark.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_health.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_health.offset_left = EDGE
+	_health.offset_right = -EDGE
+	_health.offset_bottom = -4.0
+	_health.draw.connect(_draw_health)
+
+
+func show_crew(crew: Dictionary, says: String, all_words: String, carries_charge: bool) -> void:
+	words = says
+	accessibility_name = all_words
+	var lines := says.split("\n")
+	_first.text = lines[0]
+	_second.text = lines[1] if lines.size() > 1 else ""
+	var heights: Array[float] = [_line_height(_first), _line_height(_second) if lines.size() > 1 else 0.0]
+	custom_minimum_size.y = maxf(heights[0] + heights[1] + 12.0 + _thick(), 48.0)
+	_first.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_second.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# Both together are in the middle of what the bar for health leaves.
+	_first.offset_bottom = -heights[1] - _thick() - 2.0
+	_second.offset_top = heights[0]
+	_second.offset_bottom = -_thick() - 2.0
+	_health.offset_top = -_thick() - 4.0
+	_mark.visible = carries_charge
+	var mark_size := ChargeMark.SIZE * minf(TextSize.factor, 1.4)
+	_mark.offset_right = -4.0
+	_mark.offset_left = -4.0 - mark_size.x
+	_mark.offset_top = 5.0
+	_mark.offset_bottom = 5.0 + mark_size.y
+	var share: float = float(crew.health) / crew.max_health
+	if share != _share:
+		_share = share
+		_health.queue_redraw()
+
+
+## How wide it must be for these words.
+func width_for(says: String) -> float:
+	var lines := says.split("\n")
+	var width := _line_width(_first, lines[0])
+	if lines.size() > 1:
+		width = maxf(width, _line_width(_second, lines[1]))
+	return width + get_theme_stylebox(&"normal").get_minimum_size().x
+
+
+func _line_width(label: Label, line: String) -> float:
+	return label.get_theme_font(&"font").get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size(&"font_size")).x
+
+
+func _line_height(label: Label) -> float:
+	return ceilf(label.get_theme_font(&"font").get_height(label.get_theme_font_size(&"font_size")))
+
+
+func _thick() -> float:
+	return ceilf(THICK * TextSize.factor)
+
+
+func _draw_health() -> void:
+	_health.draw_rect(Rect2(Vector2.ZERO, _health.size), Palette.HULL_DARK)
+	_health.draw_rect(Rect2(Vector2.ZERO, _health.size * Vector2(_share, 1.0)), Palette.HULL_LIGHT)

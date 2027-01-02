@@ -13,7 +13,8 @@
    "lines": [
     "tally.pad_damaged.none.1",
     "tally.pad_damaged.none.2"
-   ]
+   ],
+   "plain": "tally.pad_damaged.none.plain"
   },
   {
    "speaker": "tally",
@@ -26,7 +27,8 @@
    "lines": [
     "tally.pad_damaged.broken.1",
     "tally.pad_damaged.broken.2"
-   ]
+   ],
+   "plain": "tally.pad_damaged.broken.plain"
   },
   {
    "speaker": "tally",
@@ -38,7 +40,8 @@
    "once_per_run": false,
    "lines": [
     "tally.pad_damaged.setting_up.1"
-   ]
+   ],
+   "plain": "tally.pad_damaged.setting_up.plain"
   },
   {
    "speaker": "tally",
@@ -51,7 +54,8 @@
    "lines": [
     "tally.pad_damaged.failed.1",
     "tally.pad_damaged.failed.2"
-   ]
+   ],
+   "plain": "tally.pad_damaged.failed.plain"
   },
   {
    "speaker": "tally",
@@ -64,7 +68,8 @@
    "lines": [
     "tally.crew_hurt.none.1",
     "tally.crew_hurt.none.2"
-   ]
+   ],
+   "plain": "tally.crew_hurt.none.plain"
   },
   {
    "speaker": "tally",
@@ -76,7 +81,8 @@
    "once_per_run": false,
    "lines": [
     "tally.crew_hurt.broken.1"
-   ]
+   ],
+   "plain": "tally.crew_hurt.broken.plain"
   },
   {
    "speaker": "tally",
@@ -88,7 +94,8 @@
    "once_per_run": false,
    "lines": [
     "tally.crew_hurt.setting_up.1"
-   ]
+   ],
+   "plain": "tally.crew_hurt.setting_up.plain"
   },
   {
    "speaker": "tally",
@@ -100,7 +107,8 @@
    "once_per_run": false,
    "lines": [
     "tally.crew_hurt.failed.1"
-   ]
+   ],
+   "plain": "tally.crew_hurt.failed.plain"
   },
   {
    "speaker": "tally",
@@ -112,7 +120,8 @@
    "once_per_run": false,
    "lines": [
     "tally.crew_hurt.too_small.1"
-   ]
+   ],
+   "plain": "tally.crew_hurt.too_small.plain"
   },
   {
    "speaker": "tally",
@@ -125,7 +134,8 @@
    "lines": [
     "tally.shield_failed.none.1",
     "tally.shield_failed.none.2"
-   ]
+   ],
+   "plain": "tally.shield_failed.none.plain"
   },
   {
    "speaker": "tally",
@@ -136,7 +146,8 @@
    "lines": [
     "tally.enemy_hit_crew.1",
     "tally.enemy_hit_crew.2"
-   ]
+   ],
+   "plain": "tally.enemy_hit_crew.plain"
   },
   {
    "speaker": "tally",
@@ -148,7 +159,8 @@
    "lines": [
     "tally.enemy_hit_building.1",
     "tally.enemy_hit_building.2"
-   ]
+   ],
+   "plain": "tally.enemy_hit_building.plain"
   },
   {
    "speaker": "tally",
@@ -161,7 +173,8 @@
     "tally.enemy_hit_pad.1",
     "tally.enemy_hit_pad.2",
     "tally.enemy_hit_pad.3"
-   ]
+   ],
+   "plain": "tally.enemy_hit_pad.plain"
   },
   {
    "speaker": "tally",
@@ -177,7 +190,8 @@
     "tally.slag_cooled.most.2",
     "tally.slag_cooled.most.3",
     "tally.slag_cooled.most.4"
-   ]
+   ],
+   "plain": "tally.slag_cooled.most.plain"
   },
   {
    "speaker": "tally",
@@ -188,6 +202,7 @@
    "lines": [
     "tally.nothing_lost.1"
    ],
+   "plain": "tally.nothing_lost.plain",
    "from_fall": 2
   },
   {
@@ -222,7 +237,8 @@
    "once_per_run": false,
    "lines": [
     "tally.run_ended.survived.1"
-   ]
+   ],
+   "plain": "tally.run_ended.survived.plain"
   },
   {
    "speaker": "tally",
@@ -234,7 +250,8 @@
    "once_per_run": false,
    "lines": [
     "tally.run_ended.not_secured.1"
-   ]
+   ],
+   "plain": "tally.run_ended.not_secured.plain"
   },
   {
    "speaker": "tally",
@@ -248,13 +265,25 @@
   },
   {
    "speaker": "tally",
+   "event": "door",
+   "when": {},
+   "rank": 0,
+   "once_per_run": true,
+   "from_fall": 2,
+   "lines": [
+    "tally.door.1"
+   ]
+  },
+  {
+   "speaker": "tally",
    "event": "run_opened",
    "when": {},
    "rank": 0,
    "once_per_run": true,
    "lines": [
     "tally.run_opened.1"
-   ]
+   ],
+   "plain": "tally.run_opened.plain"
   },
   {
    "speaker": "tally",
@@ -278,7 +307,8 @@
    "once_per_run": true,
    "lines": [
     "tally.first_report.damage.1"
-   ]
+   ],
+   "plain": "tally.first_report.damage.plain"
   },
   {
    "speaker": "tally",
@@ -575,7 +605,8 @@
    "once_per_run": false,
    "lines": [
     "tally.question_asked.audit.1"
-   ]
+   ],
+   "plain": "tally.question_asked.audit.plain"
   },
   {
    "speaker": "tally",
@@ -585,7 +616,8 @@
    "once_per_run": false,
    "lines": [
     "tally.audit_rule.1"
-   ]
+   ],
+   "plain": "tally.audit_rule.plain"
   },
   {
    "speaker": "tally",
@@ -598,7 +630,8 @@
    "once_per_run": false,
    "lines": [
     "tally.question_answered.audit.stake.1"
-   ]
+   ],
+   "plain": "tally.question_answered.audit.stake.plain"
   },
   {
    "speaker": "tally",
@@ -611,7 +644,8 @@
    "once_per_run": false,
    "lines": [
     "tally.question_answered.audit.neither.1"
-   ]
+   ],
+   "plain": "tally.question_answered.audit.neither.plain"
   },
   {
    "speaker": "tally",
@@ -621,7 +655,8 @@
    "once_per_run": false,
    "lines": [
     "tally.audit_passed.1"
-   ]
+   ],
+   "plain": "tally.audit_passed.plain"
   },
   {
    "speaker": "tally",
@@ -645,7 +680,8 @@
    "once_per_run": false,
    "lines": [
     "tally.audit_failed.pad_hurt.1"
-   ]
+   ],
+   "plain": "tally.audit_failed.pad_hurt.plain"
   },
   {
    "speaker": "tally",
@@ -657,7 +693,8 @@
    "once_per_run": false,
    "lines": [
     "tally.audit_failed.shield_failed.1"
-   ]
+   ],
+   "plain": "tally.audit_failed.shield_failed.plain"
   },
   {
    "speaker": "tally",
@@ -669,7 +706,8 @@
    "once_per_run": false,
    "lines": [
     "tally.audit_failed.nobody_outside.1"
-   ]
+   ],
+   "plain": "tally.audit_failed.nobody_outside.plain"
   },
   {
    "speaker": "tally",
@@ -681,7 +719,8 @@
    "once_per_run": false,
    "lines": [
     "tally.audit_failed.run_ends_first.1"
-   ]
+   ],
+   "plain": "tally.audit_failed.run_ends_first.plain"
   },
   {
    "speaker": "flint",

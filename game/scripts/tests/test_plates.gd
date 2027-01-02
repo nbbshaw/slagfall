@@ -5,14 +5,17 @@ extends "screen_test.gd"
 func test_icons_show_only_where_there_is_room() -> void:
 	_new_paused_run()
 	orders.toggle_crew(1)
-	for spec: Array in [[Vector2i(1280, 720), 1.0, true], [Vector2i(916, 411), 2.0, false], [Vector2i(916, 411), 1.0, false]]:
+	for spec: Array in [[Vector2i(1280, 720), 1.0, true], [Vector2i(916, 411), 2.0, false], [Vector2i(916, 411), 1.0, true], [Vector2i(360, 640), 1.0, true]]:
 		tree.root.size = spec[0]
 		TextSize.apply(tree, spec[1])
 		for frame in 4:
 			await tree.process_frame
-		for called: String in ["Shelter", "RepairPad", "RepairShield", "Build", "CloseBuild"]:
+		for called: String in ["Shelter", "Build", "Cancel"]:
 			var button: Button = hud.find_child(called, true, false)
 			_check((button.icon != null) == spec[2], "%s at %s with text %s" % [called, spec[0], spec[1]])
+			_check(button.size.y <= _control("RepairPad").get_minimum_size().y + 1.0, "and makes no row higher: %s" % button.size)
+		for called: String in ["RepairPad", "RepairShield"]:
+			_check((_control(called) as Button).icon == null, "%s has two lines, and no room above them" % called)
 	TextSize.apply(tree, 1.0)
 
 

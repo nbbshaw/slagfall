@@ -18,7 +18,7 @@ func _ready() -> void:
 ## `price` is empty where nothing can be raised. `traps` asks on the button itself, because the crew will then not stop at the limit.
 func show_side(words: String, price := "", traps := false) -> void:
 	var low := get_viewport_rect().size.y < StatusPanel.LOW_SCREEN
-	_say(words, WIDE if low else WIDTH)
 	_raise.text = tr("walls.raise_anyway" if traps else "walls.raise") + ("" if price.is_empty() else (": " if low else "\n") + price)
 	_raise.disabled = price.is_empty()
+	_say_place(words, WIDE if low else WIDTH)
 	_appear()

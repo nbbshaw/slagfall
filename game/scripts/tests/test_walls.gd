@@ -39,7 +39,7 @@ func test_a_side_and_then_a_crew_by_touch() -> void:
 	var sim := _new_wall_run()
 	sim.lean(1)
 	_show(sim)
-	await _tap(_centre("Walls"))
+	await _tap_in_build("Walls")
 	await _frames()
 	_check(tr("walls.choose_side") in _said() and tr("walls.lean.south_east") in _said(), "it says what to do: " + _said())
 	_check("40" in _said(), "and that walls crumble")
@@ -63,7 +63,7 @@ func test_a_crew_and_then_a_side_by_mouse() -> void:
 	var sim := _new_wall_run()
 	orders.toggle_crew(1)
 	await _frames()
-	await _tap(_centre("Walls"))
+	await _tap_in_build("Walls")
 	await _move_mouse(_at_side(sim, 0))
 	await _frames()
 	_check(tr("walls.side.east") in _said(), "the words follow the mouse: " + _said())
@@ -88,7 +88,7 @@ func test_traps() -> void:
 	sim.change(0, {"health": 60})
 	sim.change(4, {"health": 10, "would_trap_with": 0})
 	_show(sim)
-	await _tap(_centre("Walls"))
+	await _tap_in_build("Walls")
 	orders.pick(_target(sim, 4))
 	await _frames()
 	_check("Above 20" in _said() and "2 sizes" in _said(), "it warns before a trap: " + _said())
@@ -160,7 +160,7 @@ func test_raise_does_not_agree_to_a_later_trap() -> void:
 	_show(sim)
 	var agreed: Array[int] = []
 	_feature().order_given.connect(func(_order: Dictionary) -> void: agreed.append(_feature()._agreeing))
-	await _tap(_centre("Walls"))
+	await _tap_in_build("Walls")
 	orders.pick(_target(sim, 4))
 	await _frames()
 	_check(tr("walls.raise_anyway") not in _text("RaiseWall"), "the button warns of nothing yet")
@@ -177,7 +177,7 @@ func test_slag_to_build_from() -> void:
 	var sim := _new_wall_run()
 	sim.change(3, {"slag": 1})
 	_show(sim)
-	await _tap(_centre("Walls"))
+	await _tap_in_build("Walls")
 	orders.pick(_target(sim, 3))
 	await _frames()
 	_check(tr("walls.from_slag") in _text("RaiseWall") and tr("walls.map.slag") in _shape(3).label.text, "it says so: " + _text("RaiseWall"))
@@ -187,7 +187,7 @@ func test_a_full_wall() -> void:
 	var sim := _new_wall_run()
 	sim.change(5, {"health": 60})
 	_show(sim)
-	await _tap(_centre("Walls"))
+	await _tap_in_build("Walls")
 	orders.pick(_target(sim, 5))
 	await _frames()
 	_check((_control("RaiseWall") as Button).disabled and "60 of 60" in _said(), "nothing to raise: " + _said())
@@ -198,7 +198,7 @@ func test_a_full_wall_that_will_crumble() -> void:
 	var sim := _new_wall_run()
 	sim.change(5, {"health": 60, "to_crumble": 40})
 	_show(sim)
-	await _tap(_centre("Walls"))
+	await _tap_in_build("Walls")
 	orders.pick(_target(sim, 5))
 	await _frames()
 	_check("40 of that crumbles" in _said() and "40 metal" in _text("RaiseWall"), "it says what goes, and what that costs: %s, %s" % [_said(), _text("RaiseWall")])
@@ -247,7 +247,7 @@ func test_keys_and_list() -> void:
 
 func test_only_in_calm_and_salvage() -> void:
 	var sim := _new_wall_run()
-	await _tap(_centre("Walls"))
+	await _tap_in_build("Walls")
 	sim.state.phase = "warning"
 	_show(sim)
 	await _frames()
@@ -329,15 +329,15 @@ func _check_fit(when: String, whole: bool) -> void:
 	var safe := (hud.get_node("SafeArea/Rows") as Control).get_global_rect().grow(1)
 	_check(panel.is_visible_in_tree(), "there is a panel: " + when)
 	if whole:
-		_check(scroll.size.y >= _control("OrderBar").get_combined_minimum_size().y, "nothing scrolls: %s, %s" % [when, _control("OrderBar").get_combined_minimum_size().y - scroll.size.y])
+		_check(_too_high() <= 0.0, "nothing scrolls: %s, %s" % [when, _too_high()])
 	for part: Control in [panel.get_node("WordsPanel"), _control("RaiseWall"), _control("Build"), _control("Cancel")]:
-		scroll.ensure_control_visible(part)
+		_scroll_to(part)
 		await tree.process_frame
 		var rect := part.get_global_rect()
 		_check(rect.size.x >= 48 and rect.size.y >= 48 or part is not Button, "%s is finger sized: %s" % [part.name, when])
 		_check(rect.position.x >= safe.position.x and rect.end.x <= safe.end.x, "%s is not cut off: %s" % [part.name, when])
 		if rect.size.y <= scroll.size.y:
-			_check(safe.encloses(rect) and scroll.get_global_rect().grow(1).encloses(rect), "%s can be reached: %s" % [part.name, when])
+			_check(safe.encloses(rect) and _row_of(part).get_global_rect().grow(1).encloses(rect), "%s can be reached: %s" % [part.name, when])
 
 
 func _new_wall_run() -> WallSim:

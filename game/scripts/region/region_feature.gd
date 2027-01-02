@@ -166,10 +166,35 @@ func new_button(called: String, text: String) -> Button:
 	var button := Button.new()
 	button.name = called
 	button.text = text
-	button.custom_minimum_size = Vector2(72, 48)
 	button.focus_mode = Control.FOCUS_ACCESSIBILITY
 	button.hide()
 	return button
+
+
+## Greys a button out and remembers why, for when it is pressed, or makes it possible if that is empty.
+func allow(button: Button, why_not := "") -> void:
+	grey_out(button, why_not)
+	button.show()
+
+
+## The same for a button that may be hidden.
+static func grey_out(button: Button, why_not := "") -> void:
+	button.disabled = not why_not.is_empty()
+	button.set_meta(&"why", why_not)
+
+
+## Why the stores cannot pay a price, or nothing if they can.
+static func why_not_paid(snapshot: Dictionary, metal: int, rare_metal := 0) -> String:
+	if metal > snapshot.metal:
+		return TranslationServer.translate("screen.refused.not_enough_metal")
+	return TranslationServer.translate("screen.refused.not_enough_rare_metal") if rare_metal > snapshot.rare_metal else ""
+
+
+## Whether a button is greyed out. Then this says why, for a key that stands in for it.
+func is_refused(button: Button) -> bool:
+	if button.disabled:
+		notice_wanted.emit(button.get_meta(&"why"))
+	return button.disabled
 
 
 ## Whether a key press is for the map: not a repeat, not a shortcut, and with this in reach.

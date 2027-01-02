@@ -26,16 +26,17 @@ func _ready() -> void:
 ## `metal` is the price, or 0 before there is a route.
 func show_plan(words: String, metal: int, allowed: bool) -> void:
 	_show_only([_lay])
-	_say(words, WIDE if _is_low() else WIDTH)
 	var lay := tr("chains.lay")
 	_lay.text = lay if metal == 0 else lay + (": " if _is_low() else "\n") + tr("chains.price").format({"metal": metal})
 	_lay.disabled = not allowed
+	_say_place(words, WIDE if _is_low() else WIDTH)
 	_appear()
 
 
 ## `asks` changes Take up into its question.
 func show_belt(belt: Dictionary, words: String, asks: bool) -> void:
 	_show_only([_mend, _take_up])
+	_wants_map = false
 	_say(words, WIDE if _is_low() else NARROW)
 	_mend.disabled = belt.cuts.is_empty()
 	var question := tr("chains.take_up_for").format({"metal": belt.refund})

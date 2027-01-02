@@ -35,10 +35,10 @@ func test_hidden_without_it() -> void:
 func test_the_first_step_by_touch() -> void:
 	var sim := _upgrade_run()
 	await _frames()
-	_check(not _shown("Upgrade"), "there is nothing to upgrade before something is chosen")
+	_check((_control("Upgrade") as Button).disabled and _control("Upgrade").get_meta(&"why") == tr("upgrades.choose_first"), "there is nothing to upgrade before something is chosen")
 	orders.pick(_shield(sim))
 	await _frames()
-	_check(_shown("Upgrade") and not _shown("UpgradePanel"), "a chosen shield brings the button")
+	_check(not (_control("Upgrade") as Button).disabled and not _shown("UpgradePanel"), "a chosen shield makes it possible")
 	await _tap(_centre("Upgrade"))
 	await _frames()
 	_check("Tuned dome" in _words() and "Hits and near misses cost 20% less" in _words(), "it says what the first step does: " + _words())
@@ -100,7 +100,7 @@ func test_a_crew() -> void:
 	_check("10% faster" in _words(), "its speed is compared too, once the simulation tells the usual one")
 	sim.state.crews[0].health = 0
 	_sim.advanced.emit(sim.steps)
-	_check(not _shown("Upgrade") and not _shown("UpgradePanel"), "one that is down gets none")
+	_check((_control("Upgrade") as Button).disabled and not _shown("UpgradePanel"), "one that is down gets none")
 	sim.state.crews[0].health = 100
 
 
@@ -244,7 +244,7 @@ func test_a_building() -> void:
 	_check(hud.orders.makes_room, "and the crews still make way for it")
 	_pick_building(3)
 	await _frames()
-	_check(_shown("BuildPanel") and not _shown("Upgrade"), "one without upgrades has no button")
+	_check(_shown("BuildPanel") and (_control("Upgrade") as Button).disabled, "one without upgrades has none to choose")
 
 
 func test_the_choice_for_a_building() -> void:
@@ -266,7 +266,7 @@ func test_the_choice_for_a_building() -> void:
 			var control := _control("UpgradePanel").find_child(part, true, false) as Control
 			var rect := (control if control != null else _control(part)).get_global_rect()
 			_check(Rect2(Vector2.ZERO, size).encloses(rect), "%s holds %s: %s" % [size, part, rect])
-		var over := _control("OrderBar").get_combined_minimum_size().y - _control("OrderScroll").size.y
+		var over := _too_high()
 		_check(over <= 0.0, "nothing scrolls at %s, %s" % [size, over])
 	sim.state.upgrades = _upgrades([{"on": "building", "id": 2, "upgrade": "tuned_drill"}])
 	_sim.advanced.emit(sim.steps)

@@ -62,7 +62,7 @@ func test_hidden_while_the_feature_is_off() -> void:
 
 func test_dragging_by_touch() -> void:
 	var sim := _new_chain_run()
-	await _tap(_centre("Belt"))
+	await _tap_in_build("Belt")
 	await _frames()
 	_check(_said() == tr("chains.choose_start") and _disabled("LayBelt"), "it says what to do: " + _said())
 	_check(_feature()._rings.size() == 2, "rings show where a belt can start")
@@ -88,7 +88,7 @@ func test_dragging_by_touch() -> void:
 
 func test_a_drag_that_ends_nowhere() -> void:
 	var sim := _new_chain_run()
-	await _tap(_centre("Belt"))
+	await _tap_in_build("Belt")
 	await _drag([_at(DRILL), _at(GROUND)])
 	await _frames()
 	_check(_feature().spot.is_empty() and _feature()._plan == null and _feature()._from == 1, "the start is kept")
@@ -101,7 +101,7 @@ func test_a_drag_that_ends_nowhere() -> void:
 
 func test_the_choice_ends_during_a_drag() -> void:
 	var sim := _new_chain_run()
-	await _tap(_centre("Belt"))
+	await _tap_in_build("Belt")
 	await _touch(0, _at(DRILL), true)
 	await _move_finger(_at(DRILL), _at(GROUND))
 	_check(_feature()._dragging == ChainsFeature.Drag.END, "the drag began")
@@ -115,7 +115,7 @@ func test_the_choice_ends_during_a_drag() -> void:
 
 func test_two_taps_do_the_same() -> void:
 	var sim := _new_chain_run()
-	await _tap(_centre("Belt"))
+	await _tap_in_build("Belt")
 	await _tap(_at(SHOP))
 	await _frames()
 	_check(_feature()._from == 2 and "powder" in _said(), "one tap starts: " + _said())
@@ -148,7 +148,7 @@ func test_too_little_metal() -> void:
 	var sim := _new_chain_run()
 	sim.state.metal = 2
 	_show(sim)
-	await _tap(_centre("Belt"))
+	await _tap_in_build("Belt")
 	await _drag([_at(DRILL), _at(SHOP)])
 	await _frames()
 	_check(_said() == tr("screen.refused.not_enough_metal") and _disabled("LayBelt"), "it says why not: " + _said())
@@ -296,16 +296,16 @@ func _check_fit(called: String, parts: Array[String], when: String, whole: bool)
 	var safe := (hud.get_node("SafeArea/Rows") as Control).get_global_rect().grow(1)
 	_check(panel.is_visible_in_tree(), "there is a panel: " + when)
 	if whole:
-		var over := _control("OrderBar").get_combined_minimum_size().y - scroll.size.y
+		var over := _too_high()
 		_check(over <= 0, "nothing scrolls: %s, %s" % [when, over])
 	for part: Control in [panel.get_node("WordsPanel")] + parts.map(_control):
-		scroll.ensure_control_visible(part)
+		_scroll_to(part)
 		await tree.process_frame
 		var rect := part.get_global_rect()
 		_check(rect.size.x >= 48 and rect.size.y >= 48 or part is not Button, "%s is finger sized: %s" % [part.name, when])
 		_check(rect.position.x >= safe.position.x and rect.end.x <= safe.end.x, "%s is not cut off: %s" % [part.name, when])
 		if rect.size.y <= scroll.size.y:
-			_check(safe.encloses(rect) and scroll.get_global_rect().grow(1).encloses(rect), "%s can be reached: %s" % [part.name, when])
+			_check(safe.encloses(rect) and _row_of(part).get_global_rect().grow(1).encloses(rect), "%s can be reached: %s" % [part.name, when])
 
 
 func _new_chain_run() -> ChainSim:
