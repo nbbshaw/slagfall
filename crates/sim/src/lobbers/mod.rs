@@ -402,7 +402,11 @@ impl Sim {
         // A lost run ends before the shells of its last step land.
         let next = step + u32::from(self.clock.outcome.is_none());
         let can_be = |target| match target {
-            Target::Crew(id) => self.crews.iter().any(|crew| crew.id == id),
+            // A relief crew may have left since.
+            Target::Crew(id) => {
+                let mut gone = self.relief_gone();
+                self.crews.iter().any(|crew| crew.id == id) || gone.any(|gone| gone == id)
+            }
             Target::Wall(side) => (side as usize) < SIDES,
             Target::Fighter(_) | Target::Gun(_) | Target::Pad => true,
         };

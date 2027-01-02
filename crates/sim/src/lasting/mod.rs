@@ -397,7 +397,8 @@ impl Sim {
             return Cause::NoCover;
         };
         let sum = |of: fn(&Trouble) -> u32| -> u32 { state.troubles.iter().map(of).sum() };
-        let down = self.crews.iter().filter(|crew| crew.health == 0).count() as u32;
+        let down = self.crews.iter().filter(|crew| crew.health == 0);
+        let down = down.filter(|crew| !self.is_relief(crew.id)).count() as u32;
         let without_metal = sum(|trouble| trouble.steps_without_metal);
         if sum(|trouble| trouble.by_machines) >= sum(|trouble| trouble.by_slag) {
             Cause::Machines

@@ -39,6 +39,10 @@ pub(crate) struct Buildings {
     placed: Vec<Building>,
     /// The highest id given so far. Removed buildings keep theirs, so ids are never used again.
     last: u32,
+    /// The places in the list of kinds of those that were bought for their lower first price, in
+    /// order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    first_bought: Vec<usize>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -50,6 +54,9 @@ struct Building {
     tiles: Tiles,
     health: u32,
     ready_on_step: u32,
+    /// Whether it was the first of its kind, at a lower price.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    at_first_price: bool,
 }
 
 /// The rectangle of tiles under a building or a memorial.
@@ -250,6 +257,27 @@ impl Sim {
         self.building_kind(building.kind)
     }
 
+    /// The metal that the first one of this kind in a run costs, if that is less than usual.
+    fn first_metal(&self, kind: &BuildingKind) -> Option<u32> {
+        let first = self.rules.chains.as_ref()?.first_price.as_ref()?;
+        first.kinds.contains(&kind.name).then_some(first.metal)
+    }
+
+    /// The same, but only until the first one is bought.
+    fn first_metal_now(&self, kind: &BuildingKind) -> Option<u32> {
+        let index = self.find_kind(&kind.name)?;
+        let bought = self.buildings.as_ref()?.first_bought.contains(&index);
+        self.first_metal(kind).filter(|_| !bought)
+    }
+
+    /// What one more of this kind costs now.
+    fn price_now(&self, kind: &BuildingKind) -> Price {
+        Price {
+            metal: self.first_metal_now(kind).unwrap_or(kind.price.metal),
+            ..kind.price.clone()
+        }
+    }
+
     fn find_kind(&self, name: &str) -> Option<usize> {
         self.building_kinds().position(|kind| kind.name == name)
     }
@@ -301,10 +329,11 @@ impl Sim {
             Err(RefusedReason::TooSteep) if self.made_by_kind(&kind.name).1 => {}
             other => other?,
         }
-        if self.salvage.metal < kind.price.metal {
+        let price = self.price_now(kind);
+        if self.salvage.metal < price.metal {
             return Err(RefusedReason::NotEnoughMetal);
         }
-        if self.salvage.rare_metal < kind.price.rare_metal {
+        if self.salvage.rare_metal < price.rare_metal {
             return Err(RefusedReason::NotEnoughRareMetal);
         }
         Ok(())
@@ -454,7 +483,8 @@ impl Sim {
         let (tiles, ground) = self.move_onto_deposit(kind, around);
         ground?;
         self.may_build(kind, tiles)?;
-        let (price, health) = (kind.price.clone(), kind.health);
+        let (price, health) = (self.price_now(kind), kind.health);
+        let at_first_price = self.first_metal_now(kind).is_some();
         let ready_on_step = self.clock.step + kind.build_seconds * STEPS_PER_SECOND;
 
         let buildings = self.buildings.as_mut();
@@ -467,7 +497,12 @@ impl Sim {
             tiles,
             health,
             ready_on_step,
+            at_first_price,
         });
+        if at_first_price {
+            let place = buildings.first_bought.partition_point(|&kind| kind < index);
+            buildings.first_bought.insert(place, index);
+        }
         self.salvage.metal -= price.metal;
         self.salvage.rare_metal -= price.rare_metal;
         let Point { x, y } = tiles.middle();
@@ -492,7 +527,10 @@ impl Sim {
     fn refund_for(&self, building: &Building) -> u32 {
         let kind = self.kind_of(building);
         let percent = u64::from(self.refund_percent());
-        let worth = u64::from(kind.price.metal) * percent * u64::from(building.health);
+        // Half of what was paid, not of what the next one costs.
+        let first = self.first_metal(kind).filter(|_| building.at_first_price);
+        let paid = first.unwrap_or(kind.price.metal);
+        let worth = u64::from(paid) * percent * u64::from(building.health);
         (worth / (100 * u64::from(self.full_building_health(building.id)))) as u32
     }
 
@@ -697,7 +735,8 @@ impl Sim {
                 kind: kind.name.clone(),
                 width: kind.width,
                 depth: kind.depth,
-                price: kind.price.clone(),
+                price: self.price_now(kind),
+                usual_metal: self.first_metal_now(kind).map(|_| kind.price.metal),
                 build_seconds: kind.build_seconds,
                 max_health: kind.health,
                 damage_per_size: kind.damage_per_size,
@@ -743,6 +782,15 @@ impl Sim {
             return Ok(());
         };
         ensure(buildings.last <= MOST_IDS, "the number of buildings")?;
+        let may_be_first = |&index: &usize| {
+            let kind = self.building_kinds().nth(index);
+            kind.is_some_and(|kind| self.first_metal(kind).is_some())
+        };
+        let first = &buildings.first_bought;
+        ensure(
+            first.is_sorted_by(|a, b| a < b) && first.iter().all(may_be_first),
+            "which first buildings were bought",
+        )?;
         let mut last = 0;
         for (index, building) in buildings.placed.iter().enumerate() {
             let tiles = building.tiles;
@@ -770,6 +818,13 @@ impl Sim {
             )?;
             last = building.id;
             let mut older = buildings.placed[..index].iter();
+            // The first one came before all others of its kind.
+            ensure(
+                !building.at_first_price
+                    || first.contains(&building.kind)
+                        && older.clone().all(|other| other.kind != building.kind),
+                "the price of a building",
+            )?;
             ensure(
                 !older.any(|other| other.tiles.overlaps(tiles)),
                 "two buildings on one tile",

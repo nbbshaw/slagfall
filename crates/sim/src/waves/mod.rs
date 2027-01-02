@@ -998,7 +998,10 @@ impl Sim {
     }
 
     pub(crate) fn enemy_hits_crew(&mut self, enemy: u32, id: u32, most: u32) {
-        let crew = &mut self.crews[id as usize - 1];
+        let Some(index) = self.crews.iter().position(|crew| crew.id == id) else {
+            return;
+        };
+        let crew = &mut self.crews[index];
         let task = crew.task;
         let damage = most.min(crew.health);
         crew.health -= damage;
@@ -1016,7 +1019,7 @@ impl Sim {
         let down = crew.health == 0;
         self.tell_of_wave(event);
         if down {
-            self.drop_load(id as usize - 1);
+            self.drop_load(index);
             self.put_down(id, task);
             self.get_out(id);
         }

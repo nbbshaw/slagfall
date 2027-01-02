@@ -15,7 +15,8 @@ use crate::{
     BeaconOrder, BuildingOrder, ChainOrder, ChargeOrder, Command, FetchingOrder, FighterOrder,
     GunOrder, HiringOrder, HiveOrder, LossOrder, MAP_SIZE, MachineOrder, MenderJob, MenderOrder,
     MineOrder, Order, Pay, Phase, Question, QuestionOrder, RECORDINGS, Replay, RoadOrder, Rules,
-    Sim, TaskKind, Training, TrainingOrder, TruckOrder, UpgradeOrder, WallOrder,
+    Sim, SupplyCommand, SupplyReward, TaskKind, Training, TrainingOrder, TruckOrder, UpgradeOrder,
+    WallOrder,
 };
 
 const BUILD: &str = "test";
@@ -1673,6 +1674,8 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             30
         } else if sim.rules.splits.is_some() && random.below(3) == 0 {
             52 + random.below(2)
+        } else if sim.rules.supply_orders.is_some() && random.below(3) == 0 {
+            54 + random.below(3)
         } else {
             random.below(52)
         };
@@ -1782,6 +1785,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             }),
             42 => Order::Levels(LevelOrder::BuyLevel {
                 specialist: Specialist::ALL[random.below(2) as usize],
+                pay: Pay::Metal,
             }),
             43 => Order::Fighters(FighterOrder::BuyFighter),
             44 => Order::Fighters(FighterOrder::SendFighters {
@@ -1823,6 +1827,16 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
                 to: (random.below(4) > 0).then_some(to),
                 bend_x: None,
                 bend_y: None,
+            }),
+            54 => Order::Supplies(SupplyCommand::FillSupplyOrder {
+                reward: SupplyReward::Metal,
+            }),
+            55 => Order::Supplies(SupplyCommand::FillSupplyOrder {
+                reward: SupplyReward::ReliefCrew,
+            }),
+            56 => Order::Levels(LevelOrder::BuyLevel {
+                specialist: Specialist::Builder,
+                pay: Pay::Goods,
             }),
             37 => Order::Hive(HiveOrder::BreakNest { crew, nest: site }),
             38 => Order::Hive(HiveOrder::BreakPods { crew }),

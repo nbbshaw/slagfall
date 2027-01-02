@@ -144,6 +144,10 @@ impl Sim {
                 if self.crews[index].health == 0 {
                     return Err(RefusedReason::CrewDown);
                 }
+                // It would take the upgrade along.
+                if self.is_relief(id) {
+                    return Err(RefusedReason::ReliefCrew);
+                }
                 index
             }
             UpgradeTarget::Shield => {
@@ -528,7 +532,9 @@ impl Sim {
         for (index, one) in fitted.iter().enumerate() {
             let part = self.parts().get(one.part);
             let exists = match one.on {
-                UpgradeTarget::Crew => self.crews.iter().any(|crew| crew.id == one.id),
+                UpgradeTarget::Crew => {
+                    self.crews.iter().any(|crew| crew.id == one.id) && !self.is_relief(one.id)
+                }
                 UpgradeTarget::Shield => self.shields.iter().any(|shield| shield.id == one.id),
                 UpgradeTarget::Building => self.kind_of_building(one.id).is_ok_and(|kind| {
                     part.is_some_and(|part| part.changes.kind() == Some(&kind.name))

@@ -34,6 +34,7 @@ pub(super) fn chain_rules() -> Rules {
         y,
     });
     let all = chains.chains.as_mut().unwrap();
+    all.first_price = None;
     all.in_land.clear();
     all.deposits = fixed.into();
     // Cheap enough for the metal of one pile.
@@ -750,6 +751,7 @@ fn land_rules() -> Rules {
     let mut rules = shipped_with_goods();
     let all = rules.chains.as_mut().unwrap();
     assert!(all.deposits.is_empty());
+    all.first_price = None;
     for kind in &mut all.kinds {
         kind.building.price.metal = 1;
     }

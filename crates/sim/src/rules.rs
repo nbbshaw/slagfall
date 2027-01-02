@@ -44,6 +44,7 @@ use crate::settled::SettledRules;
 use crate::shields::ShieldRules;
 use crate::stages::StageRules;
 use crate::stores::StoreRules;
+use crate::supply_orders::SupplyOrderRules;
 use crate::trainings::TrainingRules;
 use crate::trucks::TruckRules;
 use crate::upgrades::UpgradeRules;
@@ -115,6 +116,9 @@ pub struct Rules {
     pub hiring: Option<HiringRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub levels: Option<LevelRules>,
+    /// Needs goods.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supply_orders: Option<SupplyOrderRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lengths: Option<LengthRules>,
     /// Needs buildings and goods.
@@ -165,7 +169,7 @@ pub(crate) fn is_zero(number: &u32) -> bool {
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 44] = [
+    pub const FILES: [&str; 45] = [
         "phases",
         "falls",
         "pad",
@@ -198,6 +202,7 @@ impl Rules {
         "blueprints",
         "hiring",
         "levels",
+        "supply_orders",
         "lengths",
         "stores",
         "fighters",
@@ -249,6 +254,7 @@ impl Rules {
             blueprints: from_file("blueprints", &read)?,
             hiring: from_file("hiring", &read)?,
             levels: from_file("levels", &read)?,
+            supply_orders: from_file("supply_orders", &read)?,
             lengths: from_file("lengths", &read)?,
             stores: from_file("stores", &read)?,
             fighters: from_file("fighters", &read)?,
@@ -364,7 +370,11 @@ impl Rules {
             ),
             (
                 "levels",
-                self.levels.as_ref().map_or(Ok(()), LevelRules::check),
+                (self.levels.as_ref()).map_or(Ok(()), |all| all.check(self.chains.as_ref())),
+            ),
+            (
+                "supply_orders",
+                (self.supply_orders.as_ref()).map_or(Ok(()), |all| all.check(self.chains.as_ref())),
             ),
             ("fighters", self.check_fighters()),
             (

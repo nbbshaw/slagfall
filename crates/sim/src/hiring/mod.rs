@@ -70,12 +70,18 @@ impl Hiring {
 }
 
 impl Sim {
-    /// How many crews there should be: those of the start, those that were hired, and those that
-    /// came with a level.
+    /// How many crews there should be: those of the start, those that were hired, those that came
+    /// with a level, and relief crews until they leave.
     pub(crate) fn crew_count(&self) -> usize {
         let hired = self.hiring.as_ref().map_or(0, |all| all.crews.len());
         let levels = self.levels.as_ref().map_or(0, Levels::crews);
-        self.rules.crews.start.len() + hired + levels
+        self.rules.crews.start.len() + hired + levels + self.relief_here()
+    }
+
+    /// Where this crew is in the list. Its number doesn't say, because relief crews leave.
+    fn index_of(&self, crew: u32) -> usize {
+        let index = self.crews.iter().position(|one| one.id == crew);
+        index.expect("only relief crews ever leave")
     }
 
     /// Once every name is taken they start again from the first, with a number: "Flint 2".
@@ -84,7 +90,10 @@ impl Sim {
         let levels = self.rules.levels.iter().flat_map(|rules| &rules.names);
         let start = self.rules.crews.start.iter().map(|start| &start.name);
         let names: Vec<&String> = start.chain(levels).chain(hired).collect();
-        let index = id as usize - 1;
+        let (names, index) = match self.relief_names(id) {
+            Some((relief, index)) => (relief.iter().collect(), index),
+            None => (names, self.number_without_relief(id) as usize - 1),
+        };
         let name = names[index % names.len()];
         match index / names.len() {
             0 => name.clone(),
@@ -227,11 +236,18 @@ impl Sim {
     /// One more crew, at the pad and ready to go. Whoever calls this keeps what makes it special,
     /// and counts it in `crew_count`.
     pub(crate) fn add_crew(&mut self) -> u32 {
-        let id = self.crews.len() as u32 + 1;
+        let id = self.add_borrowed_crew();
+        self.add_people(id);
+        id
+    }
+
+    /// The same for one that does not stay, so that nobody gets to know who is in it.
+    pub(crate) fn add_borrowed_crew(&mut self) -> u32 {
+        // Crews that have left keep their numbers.
+        let id = (self.crews.len() + self.relief_gone().count()) as u32 + 1;
         let mut crew = Crew::new(id, self.pad.at, self.rules.crews.health);
         crew.stop(self.clock.step);
         self.crews.push(crew);
-        self.add_people(id);
         self.add_pack();
         self.add_load();
         id
@@ -291,7 +307,7 @@ impl Sim {
         let mut eaten = 0;
         let mut changed = Vec::new();
         for (place, id) in self.hired_crews().into_iter().enumerate() {
-            let index = id as usize - 1;
+            let index = self.index_of(id);
             let before = self.food(id);
             if !calm_begins && before == Food::Fed {
                 continue;
@@ -367,7 +383,7 @@ impl Sim {
         if self.food(crew) != Food::Fed || !self.runs_out_for(crew) {
             return;
         }
-        let Point { x, y } = self.crews[crew as usize - 1].at;
+        let Point { x, y } = self.crews[self.index_of(crew)].at;
         self.tell_hiring(HiringEvent::FoodRunsOut { crew, x, y });
     }
 
@@ -375,7 +391,7 @@ impl Sim {
     /// does that first.
     pub(crate) fn rest_crews(&mut self) {
         for id in self.hired_crews() {
-            let index = id as usize - 1;
+            let index = self.index_of(id);
             let crew = &self.crews[index];
             let busy = matches!(crew.task, Task::Shelter | Task::Carry { .. });
             if crew.health > 0 && !busy && self.food(crew.id) == Food::Resting {
@@ -437,7 +453,9 @@ impl Sim {
             "how long a crew went without food",
         )?;
         let start = self.rules.crews.start.len() as u32;
-        let known = |hired: &Hired| hired.crew > start && hired.crew as usize <= self.crews.len();
+        let known = |hired: &Hired| {
+            hired.crew > start && self.crews.iter().any(|crew| crew.id == hired.crew)
+        };
         ensure(
             hiring.crews.iter().all(known) && hiring.crews.is_sorted_by(|a, b| a.crew < b.crew),
             "which crews were hired",

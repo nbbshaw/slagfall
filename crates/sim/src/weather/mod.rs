@@ -204,6 +204,11 @@ impl Sim {
         self.weather_in(fall) == Some(WeatherKind::DustStorm)
     }
 
+    /// This crew leaves for good.
+    pub(crate) fn weather_forgets_crew(&mut self, crew: u32) {
+        self.weather.warned_of.retain(|&other| other != crew);
+    }
+
     /// Nothing is left of this pile.
     pub(crate) fn weather_forgets(&mut self, pile: u32) {
         self.weather.cracked.retain(|&other| other != pile);

@@ -1,6 +1,6 @@
 use slagfall_sim::{
-    HiringOrder, HiringRules, Land, LevelEvent, LevelOrder, LevelPrice, LevelRules, Specialist,
-    SpecialistRules,
+    HiringOrder, HiringRules, Land, LevelEvent, LevelOrder, LevelPrice, LevelRules, Pay,
+    Specialist, SpecialistRules,
 };
 
 use super::*;
@@ -21,6 +21,7 @@ fn levels(edit: impl Fn(&mut Rules)) -> Sim {
         build_percent,
     };
     rules.levels = Some(LevelRules {
+        goods_discount: None,
         prices: vec![price(10, 0), price(20, 0)],
         gatherer: percents(200, 50),
         builder: percents(50, 200),
@@ -41,7 +42,13 @@ fn levels(edit: impl Fn(&mut Rules)) -> Sim {
 }
 
 fn buy(sim: &mut Sim, specialist: Specialist) -> Vec<EventKind> {
-    give(sim, Order::Levels(LevelOrder::BuyLevel { specialist }))
+    give(
+        sim,
+        Order::Levels(LevelOrder::BuyLevel {
+            specialist,
+            pay: Pay::Metal,
+        }),
+    )
 }
 
 fn refused(reason: RefusedReason) -> [EventKind; 1] {
@@ -94,6 +101,7 @@ fn each_level_brings_the_crew_that_was_picked() {
             y: before.pad.y,
             metal: 10,
             rare_metal: 0,
+            goods: None,
         })]
     );
     buy(&mut sim, Specialist::Gatherer);
@@ -291,7 +299,11 @@ fn impossible_levels_are_refused() {
     let wrong = |change: fn(&mut LevelRules)| {
         let mut rules = rules();
         let content = content("levels").replace("\"on\": false,", "");
-        rules.levels = Some(serde_json::from_str(&content).unwrap());
+        let levels: LevelRules = serde_json::from_str(&content).unwrap();
+        rules.levels = Some(LevelRules {
+            goods_discount: None,
+            ..levels
+        });
         assert!(Sim::new(1, rules.clone(), Region::flat()).is_ok());
         change(rules.levels.as_mut().unwrap());
         Sim::new(1, rules, Region::flat()).err().unwrap()

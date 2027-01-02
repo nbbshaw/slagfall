@@ -90,7 +90,11 @@ pub struct KindView {
     pub kind: String,
     pub width: i32,
     pub depth: i32,
+    /// What one more costs now.
     pub price: Price,
+    /// The metal that every later one costs, while `price` is that of the first one in this run.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub usual_metal: Option<u32>,
     pub build_seconds: u32,
     pub max_health: u32,
     pub damage_per_size: u32,

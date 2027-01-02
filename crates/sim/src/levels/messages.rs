@@ -2,6 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::{GoodsPrice, Pay};
+
 /// What the crew of a level is good at. The crews of the start are good at everything.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -17,7 +19,12 @@ impl Specialist {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum LevelOrder {
-    BuyLevel { specialist: Specialist },
+    BuyLevel {
+        specialist: Specialist,
+        /// Goods take the place of some of the metal, if the rules allow it.
+        #[serde(default, skip_serializing_if = "Pay::is_metal")]
+        pay: Pay,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -34,6 +41,9 @@ pub enum LevelEvent {
         y: i32,
         metal: u32,
         rare_metal: u32,
+        /// What took the place of some of the metal.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        goods: Option<GoodsPrice>,
     },
 }
 
@@ -47,10 +57,20 @@ pub struct LevelsView {
     pub specialists: Vec<SpecialistView>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct LevelPriceView {
     pub metal_cost: u32,
     pub rare_metal_cost: u32,
+    /// The other way to pay, for as much rare metal. Left out while there is none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub with_goods: Option<LevelGoodsView>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct LevelGoodsView {
+    pub metal_cost: u32,
+    pub goods: String,
+    pub goods_cost: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]

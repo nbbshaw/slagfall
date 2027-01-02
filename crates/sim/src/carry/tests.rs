@@ -298,6 +298,7 @@ fn a_slow_crew_is_never_late_either() {
         build_percent: 100,
     };
     rules.levels = Some(LevelRules {
+        goods_discount: None,
         prices: vec![LevelPrice {
             metal: 0,
             rare_metal: 0,
@@ -309,7 +310,10 @@ fn a_slow_crew_is_never_late_either() {
     let mut parked = with_piles(rules, &[(20, 0, 2, 0), (26, 3, 300, 0)]);
     let specialist = Specialist::Builder;
     parked
-        .order_level(&LevelOrder::BuyLevel { specialist })
+        .order_level(&LevelOrder::BuyLevel {
+            specialist,
+            pay: crate::Pay::Metal,
+        })
         .unwrap();
     give(&mut parked, Order::Trucks(TruckOrder::BuildTruck {}));
     give(&mut parked, take(4, 1));

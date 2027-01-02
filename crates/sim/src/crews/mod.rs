@@ -304,6 +304,9 @@ impl Sim {
         if self.food(id) == Food::Resting {
             return Err(RefusedReason::CrewResting);
         }
+        if self.is_leaving(id) {
+            return Err(RefusedReason::CrewLeaving);
+        }
         let before = crew.task;
         // The same order again must not restart the walk or the work.
         let is_new = crew.task != task || crew.target != target;
@@ -914,6 +917,7 @@ impl Sim {
             food: hired(crew).then(|| self.food(crew.id)),
             food_runs_out: hired(crew).then(|| self.runs_out_for(crew.id)),
             specialist: self.specialist(crew.id),
+            relief: self.relief_stage(crew.id),
         };
         self.crews.iter().enumerate().map(view).collect()
     }
@@ -921,8 +925,15 @@ impl Sim {
     pub(crate) fn check_saved_crews(&self) -> Result<(), String> {
         let rules = &self.rules.crews;
         ensure(self.crews.len() == self.crew_count(), "the number of crews")?;
+        // Relief crews that have left leave gaps, and nobody else does.
+        let gone = self.relief_gone();
+        let ever = self.crews.len() + gone.clone().count();
+        let ids = (1..=ever as u32).filter(|&id| !gone.clone().any(|other| other == id));
+        ensure(
+            ids.eq(self.crews.iter().map(|crew| crew.id)),
+            "the numbers of the crews",
+        )?;
         for (index, crew) in self.crews.iter().enumerate() {
-            let id = index as u32 + 1;
             let task_fits = match crew.task {
                 Task::Idle => crew.arrived_on_step.is_some(),
                 Task::Move | Task::Defend => crew.arrived_on_step.is_none(),
@@ -975,8 +986,7 @@ impl Sim {
                 .arrived_on_step
                 .is_none_or(|step| step <= self.clock.step && crew.at == crew.target);
             ensure(
-                crew.id == id
-                    && is_on_map(crew.at)
+                is_on_map(crew.at)
                     && is_on_map(crew.target)
                     && is_on_map(crew.set_off_from)
                     && crew.health <= rules.health

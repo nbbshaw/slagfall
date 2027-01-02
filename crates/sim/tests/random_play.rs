@@ -19,22 +19,23 @@ use slagfall_sim::{
     ChargeEvent, ChargeOrder, ChargeRules, ColdRules, Command, CrewSight, CrewView, DustRules,
     EnemyKind, EnemyKindsRules, EnemyRules, Event, EventKind, FallKind, FetchingEvent,
     FetchingOrder, FetchingRules, FighterEvent, FighterOrder, FighterRules, FighterView,
-    FinishedReason, FittedView, FlareRules, FogRules, Food, GaleRules, GunEvent, GunKind, GunOrder,
-    GunRules, HiringEvent, HiringOrder, HiringRules, HiveEvent, HiveOrder, HiveRules, HiveView,
-    HomeReason, Land, LastingEvent, LastingUpgrade, LearningRules, LengthRules, LevelEvent,
-    LevelOrder, LevelPrice, LevelRules, LobberEvent, LobberRules, LossEvent, LossOrder, LossRules,
-    MAP_SIZE, MachineEvent, MachineOrder, MachineRules, MapRules, MastRules, MenderEvent,
-    MenderHomeReason, MenderJob, MenderOrder, MenderRules, MenderView, Mends, MineEvent, MineOrder,
-    MineRules, MortarEvent, MortarRules, NestRules, Order, Outcome, Pay, PeopleRules, Phase,
-    PileView, PowderRules, PowerEvent, PowerRules, Price, ProvingReason, Question, QuestionEvent,
-    QuestionOrder, QuestionRules, RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules,
-    RoughEvent, RoughRules, Rules, ScoutingEvent, ScoutingRules, ScrapEvent, ShapeEvent,
-    ShapeRules, Sim, SiteRules, SiteView, Snapshot, Specialist, SpecialistRules, SplitRules,
-    StageEvent, StageOrder, StageRules, StoreEvent, StoreRules, StoreView, TaskKind, Training,
-    TrainingEvent, TrainingOrder, TrainingRules, TruckEvent, TruckOrder, TruckRules,
-    UncoveredEvent, UncoveredRules, UpgradeEvent, UpgradeOrder, UpgradeRules, UpgradeTarget,
-    UpgradesView, WallEvent, WallOrder, WallRules, WallView, WatcherRules, WaveEvent, WaveRules,
-    WeatherEvent, WeatherKind, WeatherRules, WorkView, ZoneView,
+    FinishedReason, FirstPrice, FittedView, FlareRules, FogRules, Food, GaleRules, GoodsDiscount,
+    GoodsPrice, GunEvent, GunKind, GunOrder, GunRules, HiringEvent, HiringOrder, HiringRules,
+    HiveEvent, HiveOrder, HiveRules, HiveView, HomeReason, Land, LastingEvent, LastingUpgrade,
+    LearningRules, LengthRules, LevelEvent, LevelOrder, LevelPrice, LevelRules, LobberEvent,
+    LobberRules, LossEvent, LossOrder, LossRules, MAP_SIZE, MachineEvent, MachineOrder,
+    MachineRules, MapRules, MastRules, MenderEvent, MenderHomeReason, MenderJob, MenderOrder,
+    MenderRules, MenderView, Mends, MineEvent, MineOrder, MineRules, MortarEvent, MortarRules,
+    NestRules, Order, Outcome, Pay, PeopleRules, Phase, PileView, PowderRules, PowerEvent,
+    PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder, QuestionRules,
+    RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, RoughEvent, RoughRules, Rules,
+    ScoutingEvent, ScoutingRules, ScrapEvent, ShapeEvent, ShapeRules, Sim, SiteRules, SiteView,
+    Snapshot, Specialist, SpecialistRules, SplitRules, StageEvent, StageOrder, StageRules,
+    StoreEvent, StoreRules, StoreView, SupplyCommand, SupplyEvent, SupplyOrderRules, SupplyReward,
+    TaskKind, Training, TrainingEvent, TrainingOrder, TrainingRules, TruckEvent, TruckOrder,
+    TruckRules, UncoveredEvent, UncoveredRules, UpgradeEvent, UpgradeOrder, UpgradeRules,
+    UpgradeTarget, UpgradesView, WallEvent, WallOrder, WallRules, WallView, WatcherRules,
+    WaveEvent, WaveRules, WeatherEvent, WeatherKind, WeatherRules, WorkView, ZoneView,
 };
 
 const RUNS: u64 = 48;
@@ -59,6 +60,8 @@ const RUNS_WITH_MENDERS: u64 = 8;
 /// The same for mines that cost metal, which is seldom short as goods are. Half of them also have
 /// fighters.
 const RUNS_WITH_MINES: u64 = 8;
+/// The same for orders, and for levels that goods make cheaper. Half of them also have waves.
+const RUNS_WITH_ORDERS: u64 = 8;
 const HIVE_RUNS: u64 = 12;
 
 /// SplitMix64. The simulation keeps its own to itself.
@@ -115,11 +118,13 @@ impl Random {
         let mortars = placed.filter(|building| building.mortar.is_some());
         let ends = shops.map(|work| work.building);
         let to = self.id(ends.chain(mortars.map(|mortar| mortar.id)));
-        let to_pad = self.one_in(if is_drill && now.menders.is_none() {
-            8
-        } else {
-            2
-        });
+        let to_pad = self.one_in(
+            if is_drill && now.menders.is_none() && now.supply_orders.is_none() {
+                8
+            } else {
+                2
+            },
+        );
         let stores = stores(now).unwrap_or_default();
         let to = if !stores.is_empty() && !self.one_in(4) {
             self.id(stores.iter().map(|store| store.building))
@@ -193,6 +198,9 @@ impl Random {
             Some(_) if !has("sulphur") && self.one_in(2) => "sulphur_drill",
             Some(_) if !has("powder") && self.one_in(2) => "powder_workshop",
             _ if now.menders.is_some() && !has("sulphur") && self.one_in(2) => "sulphur_drill",
+            _ if now.supply_orders.is_some() && !has("sulphur") && self.one_in(2) => {
+                "sulphur_drill"
+            }
             _ if has_mortars && self.one_in(3) => "mortar",
             _ if stores(now).is_some() && self.one_in(3) => "storehouse",
             _ if has_guns && self.one_in(2) => "ground_gun",
@@ -246,7 +254,22 @@ impl Random {
                 } else {
                     Specialist::Builder
                 };
-                Order::Levels(LevelOrder::BuyLevel { specialist })
+                let levels = now.levels.as_ref();
+                let cheaper = levels.and_then(|levels| levels.next.as_ref()?.with_goods.as_ref());
+                let pay = if cheaper.is_some() && self.one_in(2) {
+                    Pay::Goods
+                } else {
+                    Pay::Metal
+                };
+                Order::Levels(LevelOrder::BuyLevel { specialist, pay })
+            }
+            _ if now.supply_orders.is_some() && self.one_in(6) => {
+                let reward = if self.one_in(3) {
+                    SupplyReward::Metal
+                } else {
+                    SupplyReward::ReliefCrew
+                };
+                Order::Supplies(SupplyCommand::FillSupplyOrder { reward })
             }
             _ if now.questions.is_some() && self.one_in(if asked { 2 } else { 16 }) => {
                 let question = Question::Audit;
@@ -603,7 +626,10 @@ fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32
             | EventKind::Trucks(TruckEvent::TruckBuilt { metal: paid, .. })
             | EventKind::Fighters(FighterEvent::FighterBought { metal: paid, .. })
             | EventKind::Mines(MineEvent::MineLaid { metal: paid, .. }) => metal -= paid,
-            EventKind::Mines(MineEvent::MineDugUp { metal: back, .. }) => metal += back,
+            EventKind::Mines(MineEvent::MineDugUp { metal: back, .. })
+            | EventKind::Supplies(SupplyEvent::SupplyOrderFilled { metal: back, .. }) => {
+                metal += back;
+            }
             EventKind::Menders(MenderEvent::MenderBought { metal: paid, .. }) => metal -= paid,
             EventKind::Menders(MenderEvent::MenderMended {
                 metal: used,
@@ -868,6 +894,12 @@ struct Reached {
     menders_down: u32,
     menders_saved: u32,
     menders_repaired: u32,
+    orders_for_metal: u32,
+    relief_arrived: u32,
+    relief_left: u32,
+    relief_left_down: u32,
+    relief_walked_home: u32,
+    levels_with_goods: u32,
 }
 
 /// The shipped ones, switched on, with a stake that random orders can pay. They hardly ever
@@ -972,6 +1004,7 @@ fn easier(mut rules: Rules) -> Rules {
         build_percent,
     };
     rules.levels = Some(LevelRules {
+        goods_discount: None,
         prices: vec![
             LevelPrice {
                 metal: 10,
@@ -1208,7 +1241,30 @@ fn with_chains(mut rules: Rules) -> Rules {
         kind.building.price.metal = 5;
     }
     chains.belts.cut_radius_per_size = 512;
+    chains.first_price = None;
     rules.chains = Some(chains);
+    rules
+}
+
+/// Orders, and levels that the same goods make cheaper, for what comes straight from a drill. Only
+/// the first drill is as cheap as the runs need.
+fn with_supply_orders(rules: Rules) -> Rules {
+    let mut rules = with_chains(rules);
+    let chains = rules.chains.as_mut().unwrap();
+    chains.pad.goods.push("sulphur".into());
+    chains.first_price = Some(FirstPrice {
+        metal: 1,
+        kinds: vec!["sulphur_drill".into()],
+    });
+    let text = content("supply_orders").replacen("\"on\": false,", "", 1);
+    let mut orders: SupplyOrderRules = serde_json::from_str(&text).unwrap();
+    (orders.goods, orders.count) = ("sulphur".into(), 1);
+    rules.supply_orders = Some(orders);
+    rules.levels.as_mut().unwrap().goods_discount = Some(GoodsDiscount {
+        goods: "sulphur".into(),
+        count: 1,
+        metal: 5,
+    });
     rules
 }
 
@@ -1328,6 +1384,49 @@ fn with_carrying(mut rules: Rules) -> Rules {
 }
 
 /// What must hold after every command and every step.
+/// Every crew that is there before and after. Only a relief crew ever leaves.
+fn same_crews<'a>(
+    before: &'a Snapshot,
+    after: &'a Snapshot,
+) -> impl Iterator<Item = (&'a CrewView, &'a CrewView)> {
+    let same = |was: &CrewView| after.crews.iter().find(|is| is.id == was.id);
+    (before.crews.iter()).filter_map(move |was| Some((was, same(was)?)))
+}
+
+/// Crews come and go only with an event, and goods that the outpost pays with were there.
+fn check_supply_orders(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64) {
+    let has = |now: &Snapshot, id: u32| now.crews.iter().any(|crew| crew.id == id);
+    for event in events {
+        match &event.kind {
+            EventKind::Supplies(SupplyEvent::ReliefArrived { crew, .. }) => {
+                assert!(!has(before, *crew) && has(after, *crew), "seed {seed}");
+            }
+            EventKind::Supplies(SupplyEvent::ReliefLeft { crew, .. }) => {
+                let was = before.crews.iter().find(|one| one.id == *crew);
+                assert!(was.unwrap().relief.is_some(), "seed {seed}");
+                assert!(!has(after, *crew), "seed {seed}");
+            }
+            EventKind::Supplies(SupplyEvent::SupplyOrderFilled { goods, count, .. })
+            | EventKind::Levels(LevelEvent::LevelBought {
+                goods: Some(GoodsPrice { goods, count, .. }),
+                ..
+            }) => {
+                let pad = &before.chains.as_ref().unwrap().pad;
+                let had = pad.iter().find(|stock| stock.goods == *goods).unwrap();
+                assert!(had.count >= *count, "seed {seed}: {event:?}");
+            }
+            _ => {}
+        }
+    }
+    for crew in &before.crews {
+        let left = events.iter().any(|event| {
+            matches!(event.kind, EventKind::Supplies(SupplyEvent::ReliefLeft { crew: id, .. })
+                if id == crew.id)
+        });
+        assert_eq!(has(after, crew.id), !left, "seed {seed}: {crew:?}");
+    }
+}
+
 fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, seed: u64) {
     let step = after.step;
     assert!(
@@ -1339,7 +1438,7 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
         (after.metal, after.rare_metal, after.rare_metal_gathered),
         "seed {seed}, step {step}: metal came or went without an event: {events:?}"
     );
-    for (was, is) in before.crews.iter().zip(&after.crews) {
+    for (was, is) in same_crews(before, after) {
         let told = events.iter().any(|event| {
             matches!(event.kind, EventKind::CrewHurt { crew, .. }
                 | EventKind::CrewRecovered { crew, .. }
@@ -1413,6 +1512,7 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
         after.pad.health >= told.unwrap_or(before.pad.health),
         "seed {seed}, step {step}: the pad lost health without an event"
     );
+    check_supply_orders(before, after, events, seed);
     check_menders(before, after, events, seed);
     check_mines(before, after, events, seed);
     let all_down = after.crews.iter().all(|crew| crew.health == 0);
@@ -1693,7 +1793,7 @@ fn check_menders(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u6
 
 /// The events alone say what each crew carries.
 fn check_loads(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64) {
-    for (was, is) in before.crews.iter().zip(&after.crews) {
+    for (was, is) in same_crews(before, after) {
         let (Some(was_load), Some(load)) = (&was.load, &is.load) else {
             let started = events
                 .iter()
@@ -2475,7 +2575,10 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 _ => {}
             },
             EventKind::Hiring(HiringEvent::CrewHired { .. }) => reached.hired += 1,
-            EventKind::Levels(_) => reached.levels += 1,
+            EventKind::Levels(LevelEvent::LevelBought { ref goods, .. }) => {
+                reached.levels += 1;
+                reached.levels_with_goods += u32::from(goods.is_some());
+            }
             EventKind::Hiring(HiringEvent::CrewFoodChanged { food, .. }) => match food {
                 Food::Fed => reached.fed += 1,
                 Food::Resting => reached.rested += 1,
@@ -2578,6 +2681,16 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 StoreEvent::ExplosionCutBelt { .. } => reached.belts_cut_by_explosions += 1,
                 _ => reached.hurt_by_explosions += 1,
             },
+            EventKind::Supplies(ref event) => match event {
+                SupplyEvent::SupplyOrderFilled { metal: 1.., .. } => reached.orders_for_metal += 1,
+                SupplyEvent::ReliefArrived { .. } => reached.relief_arrived += 1,
+                SupplyEvent::ReliefGoesHome { .. } => reached.relief_walked_home += 1,
+                SupplyEvent::ReliefLeft { down, .. } => {
+                    reached.relief_left += 1;
+                    reached.relief_left_down += u32::from(*down);
+                }
+                _ => {}
+            },
             EventKind::SlagLanded { size: 4, .. } => reached.huge_pieces += 1,
             EventKind::RunEnded { outcome, .. } => match outcome {
                 Outcome::Survived if event.step < before.phase_ends_at_step => {
@@ -2613,7 +2726,15 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
     let lasting_end = stores_end + RUNS_WITH_LASTING;
     let trainings_end = lasting_end + RUNS_WITH_TRAININGS;
     let menders_end = trainings_end + RUNS_WITH_MENDERS;
-    let mut rules = if seed >= menders_end && !against_hive {
+    let mines_end = menders_end + RUNS_WITH_MINES;
+    let mut rules = if seed >= mines_end && !against_hive {
+        let rules = with_supply_orders(easier(fall_loop));
+        if (seed / 2).is_multiple_of(2) {
+            with_kinds(with_waves(rules))
+        } else {
+            rules
+        }
+    } else if seed >= menders_end && !against_hive {
         let mut rules = with_mines(with_waves(easier(fall_loop)));
         let mines = rules.mines.as_mut().unwrap();
         (mines.metal, mines.goods_each) = (1, 0);
@@ -2837,10 +2958,7 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
         check_fall(&mut falling, &events, seed);
         count(&events, &before, reached);
         // Nobody can treat a crew between steps, so one that was down came back for free.
-        reached.free_returns += before
-            .crews
-            .iter()
-            .zip(&after.crews)
+        reached.free_returns += same_crews(&before, &after)
             .filter(|(was, is)| was.health == 0 && is.health > 0)
             .count() as u32;
         let cracked = before.piles.iter().filter(|pile| pile.cracked);
@@ -2939,7 +3057,10 @@ fn random_orders_never_break_a_run() {
     let others = RUNS_WITH_SITES + RUNS_WITH_WAVES + RUNS_WITH_CHARGES + RUNS_WITH_LOADS;
     let fighting = RUNS_WITH_FIGHTERS + RUNS_WITH_STORES;
     let all = RUNS + others + fighting + RUNS_WITH_LASTING + RUNS_WITH_TRAININGS;
-    let reached = play_all(0..all + RUNS_WITH_MENDERS + RUNS_WITH_MINES, false);
+    let reached = play_all(
+        0..all + RUNS_WITH_MENDERS + RUNS_WITH_MINES + RUNS_WITH_ORDERS,
+        false,
+    );
     println!("{reached:?}");
     assert!(
         reached.survived > 0
@@ -3086,7 +3207,13 @@ fn random_orders_never_break_a_run() {
             && reached.menders_sheltered > 0
             && reached.menders_down > 0
             && reached.menders_saved > 0
-            && reached.menders_repaired > 0,
+            && reached.menders_repaired > 0
+            && reached.orders_for_metal > 0
+            && reached.relief_arrived > 0
+            && reached.relief_left > 0
+            && reached.relief_left_down > 0
+            && reached.relief_walked_home > 0
+            && reached.levels_with_goods > 0,
         "the runs no longer reach everything: {reached:?}"
     );
 }
