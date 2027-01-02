@@ -1,4 +1,5 @@
-//! Guns that stand near a nest. They shoot at it by themselves while no enemy is in their reach.
+//! Guns that stand near a nest. They shoot at it by themselves while no enemy is in
+//! reach that they can hit.
 
 use super::{Breaker, HUNDREDTHS, HiveEvent, Nest};
 use crate::opponents::harm::Tactic;

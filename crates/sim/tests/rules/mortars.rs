@@ -244,6 +244,62 @@ fn it_aims_at_a_faster_kind_by_that_ones_own_speed() {
 }
 
 #[test]
+fn it_knows_that_machines_under_a_roof_walk_slower() {
+    let mut rules = rules_with_mortars();
+    let on = content("enemies").replace("\"on\": false,", "");
+    let mut kinds: EnemyKindsRules = serde_json::from_str(&on).unwrap();
+    (kinds.climber, kinds.lobber) = (None, None);
+    // No slag hits the mortar while they come, and nobody else breaks it.
+    let wave = rules.waves.as_mut().unwrap();
+    (wave.through_a_fall_every, wave.gap_seconds) = (0, 3);
+    let marcher = &mut wave.marcher;
+    marcher.building_damage_per_second = 0;
+    let roofback = kinds.roofback.as_mut().unwrap();
+    roofback.numbers.building_damage_per_second = 0;
+    // So far behind it that only a shell between the two hits both.
+    roofback.roof.as_mut().unwrap().keeps_apart = 500;
+    // The first wave is all marchers, and the mortar has to be done with it.
+    marcher.health = 1;
+    rules.enemies = Some(kinds);
+    let mut sim = calm_with_line(rules);
+    let at = beside_the_way(&sim, 100, -1500.0);
+    let id = mortar_on_a_belt(&mut sim, at);
+    until(&mut sim, |now| {
+        let enemies = &now.waves.as_ref().unwrap().enemies;
+        enemies.iter().any(|one| one.covered)
+    });
+    let mut covered = 0;
+    while !wave_is_over(&sim.snapshot()) {
+        let before = waves(&sim).enemies;
+        let events = sim.advance();
+        for (_, said) in told(&events) {
+            let MortarEvent::ShellLanded { x, y, .. } = said else {
+                continue;
+            };
+            let hits = events.iter().filter_map(|event| match event.kind {
+                EventKind::Waves(WaveEvent::EnemyHurt {
+                    building,
+                    enemy,
+                    x: enemy_x,
+                    y: enemy_y,
+                    ..
+                }) if building == Some(id) => Some((enemy, away((x, y), (enemy_x, enemy_y)))),
+                _ => None,
+            });
+            let hits: Vec<(u32, f64)> = hits.collect();
+            // Right on one of them, or halfway between two.
+            let is_pair = |a: f64| hits.iter().filter(|(_, b)| (a - b).abs() < 2.0).count() > 1;
+            let is_aimed = |far: f64| far == 0.0 || is_pair(far);
+            for (enemy, far) in &hits {
+                let enemy = before.iter().find(|one| one.id == *enemy).unwrap();
+                covered += u32::from(enemy.covered && !enemy.at_pad && is_aimed(*far));
+            }
+        }
+    }
+    assert!(covered > 0);
+}
+
+#[test]
 fn it_aims_where_it_hits_the_most() {
     let mut rules = rules_with_mortars();
     // All come at once and stop at a wall, where they bunch up.
