@@ -38,6 +38,9 @@ const RUNS_WITH_CHARGES: u64 = 12;
 const RUNS_WITH_LOADS: u64 = 8;
 /// The same for fighters, always with waves.
 const RUNS_WITH_FIGHTERS: u64 = 8;
+/// The same for mines that cost metal, which is seldom short as goods are. Half of them also have
+/// fighters.
+const RUNS_WITH_MINES: u64 = 8;
 const HIVE_RUNS: u64 = 12;
 
 /// SplitMix64. The simulation keeps its own to itself.
@@ -425,7 +428,9 @@ fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32
                 | RoadEvent::RoadRepaired { metal: paid, .. },
             )
             | EventKind::Trucks(TruckEvent::TruckBuilt { metal: paid, .. })
-            | EventKind::Fighters(FighterEvent::FighterBought { metal: paid, .. }) => metal -= paid,
+            | EventKind::Fighters(FighterEvent::FighterBought { metal: paid, .. })
+            | EventKind::Mines(MineEvent::MineLaid { metal: paid, .. }) => metal -= paid,
+            EventKind::Mines(MineEvent::MineDugUp { metal: back, .. }) => metal += back,
             EventKind::Trucks(TruckEvent::TruckRepaired { .. }) => {
                 metal -= rules.crews.repair_metal_per_second;
             }
@@ -1955,7 +1960,16 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
     let fall_loop = fall_loop_rules();
     // Pairs of seeds, so that both kinds of rules meet both kinds of land.
     let charges_end = RUNS + RUNS_WITH_SITES + RUNS_WITH_WAVES + RUNS_WITH_CHARGES;
-    let mut rules = if seed >= charges_end + RUNS_WITH_LOADS && !against_hive {
+    let fighters_end = charges_end + RUNS_WITH_LOADS + RUNS_WITH_FIGHTERS;
+    let mut rules = if seed >= fighters_end && !against_hive {
+        let mut rules = with_mines(with_waves(easier(fall_loop)));
+        let mines = rules.mines.as_mut().unwrap();
+        (mines.metal, mines.goods_each) = (1, 0);
+        if seed.is_multiple_of(2) {
+            rules = with_fighters(rules);
+        }
+        rules
+    } else if seed >= charges_end + RUNS_WITH_LOADS && !against_hive {
         with_fighters(with_waves(easier(fall_loop)))
     } else if seed >= charges_end && !against_hive {
         let mut rules = with_waves(with_chains(easier(fall_loop)));
@@ -2167,7 +2181,7 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
 fn random_orders_never_break_a_run() {
     let mut reached = Reached::default();
     let others = RUNS_WITH_SITES + RUNS_WITH_WAVES + RUNS_WITH_CHARGES + RUNS_WITH_LOADS;
-    for seed in 0..RUNS + others + RUNS_WITH_FIGHTERS {
+    for seed in 0..RUNS + others + RUNS_WITH_FIGHTERS + RUNS_WITH_MINES {
         play(seed, false, &mut reached);
     }
     println!("{reached:?}");
