@@ -2,6 +2,7 @@
 
 use super::chains::whole_line_with;
 use super::lasting::{harmless, start, to_the_end, with_lasting, with_waves};
+use super::masts::{mast_rules, put_up};
 use super::settled::settling_rules;
 use super::*;
 use slagfall_sim::{
@@ -110,6 +111,37 @@ fn slag_holds_more_rare_metal_in_every_step_of_cooling() {
         // To the nearest whole one.
         assert_eq!(rare_metal, (before.3 * 120 + 50) / 100);
     }
+}
+
+#[test]
+fn a_mast_counts_the_rare_metal_that_danger_adds() {
+    let mut compared = 0;
+    for seed in 0..10 {
+        let mut rules = with_lasting(mast_rules());
+        rules.shields.start.clear();
+        rules.masts.as_mut().unwrap().masts[0].building.health = 10_000;
+        let mut sim = start(seed, rules, facing(1));
+        put_up(&mut sim);
+        let mut told = [None; 100];
+        while sim.snapshot().phase != Phase::Salvage {
+            for event in sim.advance() {
+                let EventKind::SlagLanded { zone, pile, .. } = event.kind else {
+                    continue;
+                };
+                let piles = sim.snapshot().piles;
+                let pile = piles.iter().find(|other| other.id == pile).unwrap();
+                if let Some(rare_metal) = told[zone as usize] {
+                    assert_eq!(pile.rare_metal, rare_metal, "seed {seed}");
+                    compared += 1;
+                }
+            }
+            for zone in sim.snapshot().zones {
+                let slag = zone.by_mast.and_then(|sight| sight.slag);
+                told[zone.zone as usize] = slag.map(|slag| slag.rare_metal);
+            }
+        }
+    }
+    assert!(compared > 10, "only {compared}");
 }
 
 #[test]
