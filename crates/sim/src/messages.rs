@@ -19,6 +19,7 @@ use crate::lengths::RunLength;
 use crate::levels::{LevelEvent, LevelOrder, LevelsView, Specialist};
 use crate::loss::{LossEvent, LossOrder, MemorialView};
 use crate::machines::{MachineEvent, MachineOrder, SiteView};
+use crate::masts::MastSight;
 use crate::opponents::{HiveEvent, HiveOrder, HiveView};
 use crate::people::{PeopleEvent, PersonView};
 use crate::power::{PowerEvent, PowerView};
@@ -782,6 +783,9 @@ pub struct ZoneView {
     /// Only for an exact zone in a fall whose zones start out rough.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lands_at_step: Option<u32>,
+    /// Only for a zone that a watch mast made exact.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub by_mast: Option<MastSight>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

@@ -26,6 +26,7 @@ mod lengths;
 mod levels;
 mod loss;
 mod machines;
+mod masts;
 mod messages;
 mod opponents;
 mod pad;
@@ -96,6 +97,7 @@ pub use loss::{GriefReason, LossEvent, LossOrder, LossRules, MemorialView, NameV
 pub use machines::{
     MachineEvent, MachineOrder, MachineRules, MachineSiteKind, SiteRules, SiteState, SiteView,
 };
+pub use masts::{MastKind, MastKindView, MastRules, MastSight, RealSlag};
 pub use messages::*;
 pub use opponents::{
     FlightView, HiveEvent, HiveOrder, HiveRules, HiveView, LearningRules, NestRules, NestView,

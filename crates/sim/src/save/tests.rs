@@ -40,6 +40,10 @@ fn every_file_of_rules_has_the_version_of_its_section() {
                 // Roads need it.
                 file["walk_around"] = true.into();
             }
+            if name == "falls" {
+                // Masts need it.
+                file["rough"]["on"] = true.into();
+            }
             file.to_string()
         });
         let sim = Sim::new(1, rules.unwrap(), Region::flat()).unwrap();
@@ -733,6 +737,70 @@ fn a_save_with_an_impossible_road_is_refused() {
     let last = last.unwrap()["tile"].as_u64().unwrap() as usize;
     mending(&mut save, last, false);
     refused_for(save, "a crew");
+}
+
+#[test]
+fn a_save_that_is_wrong_about_masts_is_refused() {
+    let replay = recordings().find(|r| r.rules.masts.is_some()).unwrap();
+    let mut save = None;
+    replay
+        .watch(|sim, _| {
+            let now = body(sim);
+            if save.is_none() && now["masts"]["state"]["shown"][0].is_object() {
+                save = Some(now);
+            }
+        })
+        .unwrap();
+    let save = save.expect("the mast shows a zone");
+    let refused = |save: &Value| load(&with_header(&save.to_string(), BUILD)).map(|_| ());
+    assert_eq!(refused(&save), Ok(()));
+    let shown = save["masts"]["state"]["shown"][0].clone();
+    // Of no fall, beyond the last zone, and twice the same.
+    let of = |zone: u32| {
+        let mut other = shown.clone();
+        other["zone"] = zone.into();
+        other
+    };
+    let mut by_nobody = shown.clone();
+    by_nobody["mast"] = 0.into();
+    for wrong in [
+        vec![of(0)],
+        vec![of(99)],
+        vec![shown.clone(), shown.clone()],
+        vec![by_nobody],
+    ] {
+        let mut save = save.clone();
+        save["masts"]["state"]["shown"] = wrong.into();
+        let why = "the save makes no sense: the zones that a mast has shown";
+        assert_eq!(refused(&save), Err(LoadError::Damaged(why.into())));
+    }
+
+    let damaged = |save: &Value| match refused(save) {
+        Err(LoadError::Damaged(why)) => why,
+        other => panic!("{other:?}"),
+    };
+    // On by the rules and off in the run, or the other way around.
+    for half in ["rules", "state"] {
+        let mut save = save.clone();
+        save["masts"][half] = Value::Null;
+        assert!(damaged(&save).contains("masts: invalid type: null"));
+    }
+    // The largest number there is must not crash the check of the masts.
+    let mut endless = save.clone();
+    endless["falls"]["rules"]["rough"]["exact_seconds"] = u32::MAX.into();
+    assert!(damaged(&endless).contains("rough exact_seconds"));
+    let mut calm = None;
+    replay
+        .watch(|sim, _| {
+            if calm.is_none() && sim.snapshot().phase == Phase::Calm {
+                calm = Some(body(sim));
+            }
+        })
+        .unwrap();
+    let mut calm = calm.unwrap();
+    assert_eq!(refused(&calm), Ok(()));
+    calm["masts"]["state"]["shown"] = vec![shown].into();
+    assert!(damaged(&calm).contains("a mast sees slag in a quiet phase"));
 }
 
 /// The player would miss the next change if the save were wrong about what they last heard.
@@ -1480,8 +1548,9 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             "powder_workshop",
             "power_generator",
             "ground_gun",
+            "watch_mast",
         ];
-        let kind = kinds[random.below(6) as usize].to_owned();
+        let kind = kinds[random.below(7) as usize].to_owned();
         let belt = 1 + random.below(3);
         let to = 1 + random.below(5);
         let lay = ChainOrder::LayBelt {

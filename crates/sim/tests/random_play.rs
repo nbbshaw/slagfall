@@ -18,15 +18,15 @@ use slagfall_sim::{
     HiringEvent, HiringOrder, HiringRules, HiveEvent, HiveOrder, HiveRules, HiveView, HomeReason,
     Land, LastingEvent, LastingUpgrade, LearningRules, LengthRules, LevelEvent, LevelOrder,
     LevelPrice, LevelRules, LossEvent, LossOrder, LossRules, MAP_SIZE, MachineEvent, MachineOrder,
-    MachineRules, MapRules, NestRules, Order, Outcome, PeopleRules, Phase, PileView, PowderRules,
-    PowerEvent, PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder,
-    QuestionRules, RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, RoughEvent,
-    RoughRules, Rules, ScoutingEvent, ScoutingRules, ScrapEvent, ShapeEvent, ShapeRules, Sim,
-    SiteRules, SiteView, Snapshot, Specialist, SpecialistRules, StageEvent, StageOrder, StageRules,
-    StoreEvent, StoreRules, StoreView, TaskKind, TruckEvent, TruckOrder, TruckRules, UpgradeEvent,
-    UpgradeOrder, UpgradeRules, UpgradeTarget, WallEvent, WallOrder, WallRules, WallView,
-    WatcherRules, WaveEvent, WaveRules, WeatherEvent, WeatherKind, WeatherRules, WorkView,
-    ZoneView,
+    MachineRules, MapRules, MastRules, NestRules, Order, Outcome, PeopleRules, Phase, PileView,
+    PowderRules, PowerEvent, PowerRules, Price, ProvingReason, Question, QuestionEvent,
+    QuestionOrder, QuestionRules, RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules,
+    RoughEvent, RoughRules, Rules, ScoutingEvent, ScoutingRules, ScrapEvent, ShapeEvent,
+    ShapeRules, Sim, SiteRules, SiteView, Snapshot, Specialist, SpecialistRules, StageEvent,
+    StageOrder, StageRules, StoreEvent, StoreRules, StoreView, TaskKind, TruckEvent, TruckOrder,
+    TruckRules, UpgradeEvent, UpgradeOrder, UpgradeRules, UpgradeTarget, WallEvent, WallOrder,
+    WallRules, WallView, WatcherRules, WaveEvent, WaveRules, WeatherEvent, WeatherKind,
+    WeatherRules, WorkView, ZoneView,
 };
 
 const RUNS: u64 = 48;
@@ -147,6 +147,10 @@ impl Random {
             let mut kinds = now.buildings.iter().flat_map(|all| &all.kinds);
             kinds.any(|one| one.kind == "ground_gun")
         };
+        let has_masts = {
+            let mut kinds = now.buildings.iter().flat_map(|all| &all.kinds);
+            kinds.any(|one| one.mast.is_some())
+        };
         let kind = [
             "shed",
             "hall",
@@ -167,6 +171,7 @@ impl Random {
             Some(_) if !has("powder") && self.one_in(2) => "powder_workshop",
             _ if stores(now).is_some() && self.one_in(3) => "storehouse",
             _ if has_guns && self.one_in(2) => "ground_gun",
+            _ if has_masts && self.one_in(3) => "watch_mast",
             _ => kind,
         }
         .to_owned();
@@ -585,6 +590,7 @@ struct Reached {
     dusted_and_cooled: u32,
     landed_in_a_gale: u32,
     zones_exact: u32,
+    zones_exact_by_mast: u32,
     scrap_left: u32,
     scrap_gathered: u32,
     gathered_both: u32,
@@ -966,6 +972,14 @@ fn with_chains(mut rules: Rules) -> Rules {
     chains.belts.cut_radius_per_size = 512;
     rules.chains = Some(chains);
     rules
+}
+
+/// The shipped mast, for so little that many get built.
+fn cheap_masts() -> MastRules {
+    let shipped = fall_loop::content("masts").replace("\"on\": false,", "");
+    let mut masts: MastRules = serde_json::from_str(&shipped).unwrap();
+    masts.masts[0].building.price.metal = 1;
+    masts
 }
 
 /// The shipped ones, for less powder and on every pile that has any rare metal.
@@ -1872,7 +1886,10 @@ fn check_fall(falling: &mut Falling, events: &[Event], seed: u64) {
 fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
     for event in events {
         match event.kind {
-            EventKind::Rough(RoughEvent::ZoneExact(_)) => reached.zones_exact += 1,
+            EventKind::Rough(RoughEvent::ZoneExact(ref zone)) => {
+                reached.zones_exact += 1;
+                reached.zones_exact_by_mast += u32::from(zone.by_mast.is_some());
+            }
             EventKind::Scrap(_) => reached.scrap_left += 1,
             EventKind::MetalGathered {
                 pile,
@@ -2189,6 +2206,9 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
             radius: 1_536,
             exact_seconds: 10,
         });
+        if rules.buildings.is_some() {
+            rules.masts = Some(cheap_masts());
+        }
     }
     // In half of the runs shields leave scrap, and crews take metal beside rare metal.
     if seed % 2 == 1 {
@@ -2395,6 +2415,7 @@ fn random_orders_never_break_a_run() {
             && reached.dusted_and_cooled > 0
             && reached.landed_in_a_gale > 0
             && reached.zones_exact > 0
+            && reached.zones_exact_by_mast > 0
             && reached.scrap_left > 0
             && reached.scrap_gathered > 0
             && reached.gathered_both > 0

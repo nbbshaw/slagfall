@@ -17,7 +17,7 @@ const LEAST_WIDTH := 72.0
 const GROUPS: Dictionary[StringName, Array] = {
 	&"supply": [&"sulphur_drill", &"powder_workshop", &"storehouse", &"Belt", &"Road", &"NewTruck", &"Hiring", &"Memorial"],
 	&"fight": [&"ground_gun", &"mortar", &"GuardRig"],
-	&"defend": [&"BuildShield", &"Beacon", &"Walls"],
+	&"defend": [&"BuildShield", &"Beacon", &"Walls", &"watch_mast"],
 	&"power": [&"power_generator"],
 }
 ## Holds a new shield, which a player may need in a hurry, so it is the first one to show.

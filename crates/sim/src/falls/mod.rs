@@ -304,6 +304,7 @@ impl Sim {
         }
         self.flare_sharpens_forecast();
         self.gale_carries_slag();
+        self.masts_see_forecast();
         self.tell_forecast();
     }
 
@@ -321,6 +322,7 @@ impl Sim {
             drifts_to: furthest.map(|Point { x, y }| Corner { x, y }),
             rough: area.is_rough,
             lands_at_step: self.known_landing(zone),
+            by_mast: self.mast_sight(zone),
         }
     }
 
