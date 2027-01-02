@@ -541,16 +541,16 @@ func _rigs_room() -> float:
 	return rigs.opener_width() + GAP if _rigs_used() else 0.0
 
 
-## The rigs and "Select all rigs" in the places after More, which stays where it is. All are as
+## The rigs and "Select all rigs", or "Upgrade" for one of them, in the places after More, which stays where it is. All are as
 ## wide, and a place without a rig stays empty.
 func _rigs_face(lower: Array, width: float) -> Array:
 	if not _rigs_used():
 		return []
 	var widths := _widths(lower, width)
-	var places := rigs.places() + [rigs.all]
+	var places := rigs.places() + [rigs.last()]
 	var room := width - widths[0] - widths[1] - 2 * GAP
 	var each := minf(floorf((room + GAP) / places.size() - GAP), MOST * TextSize.factor)
-	rigs.fit_words(each)
+	rigs.fit_words(each, each)
 	var row: Array = [[lower[0][0], widths[0], false], [lower[1][0], widths[1], false]]
 	for button: Button in places:
 		row.append([button, each, false])
@@ -612,7 +612,8 @@ func _narrow_rows(width: float) -> Array[Array]:
 	_fold(is_tight)
 	var rows: Array[Array] = []
 	if not is_tight and _rigs_open():
-		rows.assign(_rigs_rows(width))
+		# The orders stay in sight here, with an "Upgrade" of their own.
+		rows.assign(_rigs_rows(width, rigs.all))
 	elif not is_tight:
 		var for_crew: Array = [_cancel] if _can_cancel or menu.visible else []
 		# A panel needs the room more.
@@ -637,7 +638,7 @@ func _narrow_rows(width: float) -> Array[Array]:
 		var pair: Array[Array] = [orders.slice(0, 3), orders.slice(3)]
 		if _rigs_used():
 			# Here the rigs take the place of the orders.
-			var of_rigs := _rigs_rows(width)
+			var of_rigs := _rigs_rows(width, rigs.last())
 			for index in 2:
 				_stand_ins[rows.size() + index] = pair[index] if rigs.is_open else of_rigs[index]
 			if rigs.is_open:
@@ -663,12 +664,12 @@ func _crew_order_rows(buttons: Array, count: int, width: float) -> Array[Array]:
 	return rows
 
 
-## All the rigs, and below them what is for all of them.
-func _rigs_rows(width: float) -> Array[Array]:
+## All the rigs, and below them `last` and the button that closes them.
+func _rigs_rows(width: float, last: Button) -> Array[Array]:
 	var places := rigs.places()
 	var each := minf(floorf((width + GAP) / places.size() - GAP), MOST * TextSize.factor)
-	rigs.fit_words(each)
-	return [places.map(func(button: Button) -> Array: return [button, each, false]), [_spec(rigs.all), _spec(rigs.close)]]
+	rigs.fit_words(each, (width - GAP) / 2.0)
+	return [places.map(func(button: Button) -> Array: return [button, each, false]), [_spec(last), _spec(rigs.close)]]
 
 
 func _pace_row() -> Array:

@@ -367,6 +367,120 @@ func test_fits_every_phone() -> void:
 	area._fit_screen()
 
 
+func test_upgrading_one() -> void:
+	var sim := await _rig_run(2)
+	var part := {"on": "fighter", "rare_metal": 0, "metal": 40, "reach": 512}
+	sim.state.metal = 100
+	sim.state["upgrades"] = {"fitted": [], "parts": [part.merged({"upgrade": "extra_plates", "needs": null, "max_health": 190}),
+			part.merged({"upgrade": "double_armor", "needs": "extra_plates", "rare_metal": 10, "max_health": 300}),
+			part.merged({"upgrade": "long_gun", "needs": "extra_plates", "rare_metal": 10, "max_health": 150, "reach": 1024}, true)]}
+	_show(sim)
+	await _frames()
+	await _tap(_badge(1))
+	await _frames()
+	_check(_control("UpgradeRig").is_visible_in_tree() and not _control("AllRigs").is_visible_in_tree(), "one that is chosen can be upgraded")
+	await _tap(_centre("UpgradeRig"))
+	var words := _control("UpgradePanel").find_child("PlacingWords", true, false) as Label
+	_check(_control("UpgradePanel").is_visible_in_tree() and "Extra plates. 27% more health." in words.text, "the first step: " + words.text)
+	_check("The guard rig must be at the outpost" in words.text, "it has to be at the outpost: " + words.text)
+	sim.state.fighters.all[0].merge({"x": sim.state.pad.x, "y": sim.state.pad.y}, true)
+	_show(sim)
+	_check("must be at the outpost" not in words.text, "there it can be fitted: " + words.text)
+	sim.command = {}
+	await _tap(_centre("FitUpgrade"))
+	_check(sim.command.get("type") == "fit_upgrade" and sim.command.upgrade == "extra_plates" and sim.command.id == 1, "the button pays: %s" % sim.command)
+	_event({"type": "upgrade_fitted", "upgrade": "extra_plates", "on": "fighter", "id": 1, "x": 0, "y": 0, "metal": 40, "rare_metal": 0, "ready_at_step": 1})
+	_check("Extra plates is fitted to the guard rig" in _text("Notice"), "a message says so: " + _text("Notice"))
+	sim.state.upgrades.fitted = [{"on": "fighter", "id": 1, "upgrade": "extra_plates"}]
+	sim.state.fighters.all[0].merge({"health": 190, "max_health": 190, "reach": 512}, true)
+	_show(sim)
+	_check("190 of 190" in _rigs().things(sim.state)[0].text and "Extra plates" in _rigs().things(sim.state)[0].text, "the list has both: " + _rigs().things(sim.state)[0].text)
+	_check("150 of 150" in _rigs().things(sim.state)[1].text, "the other one is as before")
+	orders.clear()
+	_rigs()._toggle(1)
+	await _frames()
+	await _press_key(KEY_U)
+	await _press_key(KEY_U)
+	_check("100% farther. 21% less health." in words.text, "then the choice: " + words.text)
+	_rigs()._toggle(2)
+	await _frames()
+	_check(not _control("UpgradePanel").visible, "two at once get none")
+	_check(_control("AllRigs").is_visible_in_tree() and not _control("UpgradeRig").is_visible_in_tree(), "and the button for all is back")
+
+
+func test_upgrading_fits_every_phone() -> void:
+	var sim := await _rig_run(6)
+	var part := {"on": "fighter", "needs": "extra_plates", "rare_metal": 10, "metal": 40, "reach": 512, "max_health": 300}
+	sim.state.metal = 100
+	sim.state["upgrades"] = {"fitted": [{"on": "fighter", "id": 1, "upgrade": "extra_plates"}],
+			"parts": [part.merged({"upgrade": "extra_plates", "needs": null, "max_health": 190}, true), part.merged({"upgrade": "double_armor"}), part.merged({"upgrade": "long_gun", "max_health": 150, "reach": 1024}, true)]}
+	_show(sim)
+	var area: SafeArea = hud.get_node("SafeArea")
+	var was_clear := area.clear_part
+	area.on_phone = true
+	for factor: float in [1.0, 1.3, 2.0]:
+		TextSize.apply(tree, factor)
+		for size in SIZES:
+			var strip := Vector2i(0, 40) if size.y > size.x else Vector2i(40, 0)
+			area.clear_part = func() -> Rect2i: return Rect2i(strip, size - strip)
+			tree.root.size = size
+			area._fit_screen()
+			orders.clear()
+			_rigs()._toggle(1)
+			await _frames()
+			var said := " at %d by %d, %d%%" % [size.x, size.y, roundi(factor * 100)]
+			# An upright phone with room for all orders shows the usual button, and the rigs' row stays as it is.
+			var is_own := _control("UpgradeRig").is_visible_in_tree()
+			_check(is_own != _control("Upgrade").is_visible_in_tree() and is_own != _control("AllRigs").is_visible_in_tree(), "one button for upgrades" + said)
+			var own := "UpgradeRig" if is_own else "Upgrade"
+			var button := _control(own) as Button
+			if is_own and size.y > size.x:
+				_check(button.text == "upgrades.upgrade", "half a row has room for the whole word" + said)
+			_check(button.is_visible_in_tree() and minf(button.size.x, button.size.y) >= OrderBar.FINGER, "it can be pressed" + said)
+			_check(button.get_minimum_size().x <= button.size.x + 0.5, "it has room for its word" + said + ": %s in %s" % [button.get_minimum_size().x, button.size.x])
+			var high := hud.orders.size.y
+			button.pressed.emit()
+			await _frames()
+			if factor == 2.0 and size == Vector2i(600, 360):
+				# The smallest screen with the largest text has to scroll to the button that pays.
+				hud._order_scroll.scroll_by(5.0)
+				await _frames()
+				_check(Rect2(strip, size - strip).encloses(_control("FitUpgrade").get_global_rect()), "scrolling shows the button that pays" + said)
+				continue
+			for name: String in ["Pause", "Rig1", "Rig6", own, "Part_double_armor", "Part_long_gun", "FitUpgrade"]:
+				_check(_control(name).is_visible_in_tree() and Rect2(strip, size - strip).encloses(_control(name).get_global_rect()),
+						name + " is in sight with the choice open" + said + ": %s" % _control(name).get_global_rect())
+			_check(size.y > size.x or hud.orders.size.y == high, "nothing moves for it" + said)
+	TextSize.apply(tree, 1.0)
+	area.clear_part = was_clear
+	area.on_phone = false
+	tree.root.size = Vector2i(1280, 720)
+	area._fit_screen()
+
+
+func test_an_upgrade_changes_its_look() -> void:
+	var rig := {"id": 1, "x": 8192, "y": 8192, "health": 150, "home": null, "sheltered": false, "enemy": null}
+	var looks := {"": ["base", "top"], "extra_plates": ["base_plated", "top"], "double_armor": ["base_armored", "top"], "long_gun": ["base", "top_long"]}
+	Looks.models = true
+	var shape := RigShape.new(rig)
+	for upgrade: String in looks:
+		for hurt: String in ["", "_damaged"]:
+			shape.show_upgrade(upgrade)
+			shape.update(rig.merged({"health": 150 if hurt.is_empty() else 50}, true), 150, true, null, 0)
+			var files := [(shape._base.get_child(0) as FinishedModel).path, (shape._top.get_child(0) as FinishedModel).path]
+			_check(files == looks[upgrade].map(func(part: String) -> String: return RigShape.MODEL + part + hurt + ".glb")
+					and files.all(func(file: String) -> bool: return ResourceLoader.exists(file)), "'%s'%s shows %s" % [upgrade, hurt, files])
+	shape.free()
+	Looks.models = false
+	var plain := RigShape.new(rig)
+	var sizes := {}
+	for upgrade: String in looks:
+		plain.show_upgrade(upgrade)
+		sizes[[(plain._base.get_child(0) as Node3D).scale, (plain._top.get_child(1) as Node3D).scale]] = true
+	_check(sizes.size() == looks.size(), "the plain shape differs for each too")
+	plain.free()
+
+
 func _rig_run(count: int) -> FakeSim:
 	var sim := _new_paused_run()
 	var all := []

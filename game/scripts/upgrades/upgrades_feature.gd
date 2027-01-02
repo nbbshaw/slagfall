@@ -1,6 +1,6 @@
 class_name UpgradesFeature
 extends RegionFeature
-## Fitting upgrades to a chosen crew, shield or building. The simulation says what there is, what it does
+## Fitting upgrades to a chosen crew, shield, building or guard rig. The simulation says what there is, what it does
 ## and what it costs, and whether an order is allowed. UpgradeParts draws what is fitted.
 
 const PANEL := preload("res://scenes/upgrades/upgrade_panel.tscn")
@@ -9,10 +9,12 @@ var _panel: UpgradePanel = PANEL.instantiate()
 var _button := new_button("Upgrade", "upgrades.upgrade")
 
 var _snapshot := {}
-## What an upgrade would be for: `crew`, `shield`, `building` or nothing, and which one.
+## What an upgrade would be for: `crew`, `shield`, `building`, `fighter` or nothing, and which one.
 var _on := ""
 var _id := 0
 var _open := false
+## The rigs have a button of their own for this, because they take the place of the usual one.
+var _rig_row: RigRow
 ## The part that is being looked at, by name.
 var _part := ""
 
@@ -55,10 +57,15 @@ func show_snapshot(snapshot: Dictionary, _steps_per_second: int) -> void:
 func show_choice(crew: int, _thing: int, _placing: bool) -> void:
 	var shield := orders.chosen_shield()
 	var building := orders.chosen_building()
-	var on := "crew" if crew != 0 else "shield" if shield != 0 else "building" if building != 0 else ""
-	if on != _on or crew + shield + building != _id:
+	var rigs := orders.placing as RigsFeature
+	if rigs != null and _rig_row == null:
+		_rig_row = rigs.row
+		_rig_row.upgrade.pressed.connect(_press_upgrade)
+	var rig := rigs.chosen_rig() if rigs != null else 0
+	var on := "crew" if crew != 0 else "shield" if shield != 0 else "building" if building != 0 else "fighter" if rig != 0 else ""
+	if on != _on or crew + shield + building + rig != _id:
 		_on = on
-		_id = crew + shield + building
+		_id = crew + shield + building + rig
 		_open = false
 	elif on == "building":
 		_open = orders.looks_closer
@@ -71,12 +78,16 @@ func show_event(event: Dictionary) -> void:
 		if on == "shield" and _snapshot.shields.any(
 				func(shield: Dictionary) -> bool: return shield.id == event.id and shield.health == 0):
 			on = "broken_shield"
+		elif on == "building" and _snapshot.buildings.placed.any(
+				func(building: Dictionary) -> bool: return building.id == event.id and GunWords.is_gun(building)):
+			on = "gun"
 		notice_wanted.emit(tr("upgrades.fitted." + on).format({"part": UpgradeWords.title(event.upgrade)}))
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	# The beacon sells its own while a place for it is chosen.
-	if not is_order_key(event, _button) or orders.placing != null:
+	var button := _rig_row.upgrade if _on == "fighter" and _rig_row.upgrade.is_visible_in_tree() else _button
+	if not is_order_key(event, button) or orders.placing != null and _on != "fighter":
 		return
 	if event.is_action_pressed(&"upgrade"):
 		_look_at_next_part()
@@ -126,6 +137,8 @@ func _show_panel() -> void:
 	var parts := _parts()
 	allow(_button, tr("upgrades.nothing" if _on != "" else "upgrades.choose_first") if parts.is_empty() else "")
 	_open = _open and not parts.is_empty()
+	if _on == "fighter":
+		_rig_row.offer_upgrade(not parts.is_empty(), _open)
 	_button.set_pressed_no_signal(_open)
 	if not _open:
 		_panel.hide()
@@ -157,12 +170,14 @@ func _words(part: Dictionary) -> String:
 		lines.append(tr("upgrades.only_in_calm"))
 	elif _is_out_of_use():
 		lines.append(tr("screen.refused.out_of_use" if _chosen().health == 0 else "upgrades.not_ready"))
+	elif _on == "building" and GunWords.is_gun(_chosen()):
+		lines.append(tr("upgrades.gun_sets_up_again"))
 	elif _on == "building":
 		lines.append(tr("upgrades.stops_work").format({"seconds": _kind().build_seconds}))
 	elif _on == "shield":
 		lines.append(tr("upgrades.stays_broken" if _chosen().health == 0 else "upgrades.sets_up_again"))
 	elif Vector2(_chosen().x - _snapshot.pad.x, _chosen().y - _snapshot.pad.y).length() > _snapshot.pad.radius:
-		lines.append(tr("screen.refused.not_at_pad"))
+		lines.append(tr("upgrades.rig_not_at_pad" if _on == "fighter" else "screen.refused.not_at_pad"))
 	return " ".join(lines)
 
 
@@ -171,8 +186,12 @@ func _now() -> Dictionary:
 	var fitted := _fitted()
 	if not fitted.is_empty():
 		return fitted
+	if _on == "building" and GunWords.is_gun(_chosen()):
+		return _kind()
 	if _on == "building":
 		return {"work_percent": 100, "takes_percent": 100, "damage_per_size": _kind().damage_per_size}
+	if _on == "fighter":
+		return _snapshot.fighters
 	var now := {"damage_per_size": _snapshot.damage_per_size[_on]}
 	if _on == "shield":
 		now["radius"] = _chosen().radius
@@ -195,7 +214,8 @@ func _fitted() -> Dictionary:
 func _chosen() -> Dictionary:
 	if _on.is_empty() or _snapshot.is_empty():
 		return {}
-	var all: Array = _snapshot.crews if _on == "crew" else _snapshot.shields if _on == "shield" else _snapshot.buildings.placed
+	var all: Array = _snapshot.crews if _on == "crew" else _snapshot.shields if _on == "shield" \
+			else _snapshot.fighters.all if _on == "fighter" else _snapshot.buildings.placed
 	for one: Dictionary in all:
 		if one.id == _id:
 			return one

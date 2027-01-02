@@ -340,7 +340,8 @@ func _press_move() -> void:
 	var gun := _find(_chosen)
 	start_placing()
 	_moving = gun.id
-	_kind = _kind_of(gun.kind)
+	# An upgrade may let it shoot further than others.
+	_kind = _kind_of(gun.kind).merged({"reach": gun.get("reach", _kind_of(gun.kind).reach)}, true)
 	_show_panel()
 	_say_if_covered(tr("guns.choose_place"))
 
@@ -470,7 +471,7 @@ func _powder_of(building: Dictionary) -> String:
 
 
 func _new_shape(place: Dictionary, kind: String, planned := false) -> BuildingShape:
-	var far: int = _kind_of(kind).get("reach", 0)
+	var far: int = (_kind if planned else _kind_of(kind)).get("reach", 0)
 	return BuildingShape.new(place, planned) if far == 0 else GunShape.new(place, far, planned)
 
 

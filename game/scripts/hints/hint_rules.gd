@@ -330,7 +330,7 @@ static func _is_path_defended(snapshot: Dictionary, route: Array) -> bool:
 	for gun: Dictionary in buildings.placed:
 		if _is_gun_ready(gun):
 			for kind: Dictionary in buildings.kinds:
-				if kind.kind == gun.kind and _reaches(snapshot, route, Vector2(gun.x, gun.y), kind.reach):
+				if kind.kind == gun.kind and _reaches(snapshot, route, Vector2(gun.x, gun.y), gun.get("reach", kind.reach)):
 					return true
 	return false
 
