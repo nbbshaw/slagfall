@@ -12,13 +12,20 @@ pub(super) struct Saved {
     step: u32,
     sites: Vec<Option<Site>>,
     belts: Vec<Option<Belt>>,
+    #[serde(default)]
+    ends_once: bool,
 }
 
 impl TryFrom<Saved> for Production {
     type Error = String;
 
     fn try_from(saved: Saved) -> Result<Self, String> {
-        let Saved { step, sites, belts } = saved;
+        let Saved {
+            step,
+            sites,
+            belts,
+            ends_once,
+        } = saved;
         for site in sites.iter().flatten() {
             ensure(site.makes_sense(), "a building's goods or work")?;
         }
@@ -35,6 +42,7 @@ impl TryFrom<Saved> for Production {
             step,
             sites,
             belts,
+            ends_once,
             order: Vec::new(),
             next_change: None,
         };

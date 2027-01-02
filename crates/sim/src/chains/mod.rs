@@ -16,6 +16,7 @@ pub use messages::*;
 pub use rules::*;
 use splits::Split;
 pub use splits::SplitRules;
+pub(crate) use splits::VERSION as SPLITS_VERSION;
 
 use crate::buildings::{BuildingKind, Tiles};
 use crate::crews::Task;
@@ -115,8 +116,12 @@ impl BeltRules {
 
 impl Chains {
     pub(crate) fn new(rules: &Rules) -> Option<Self> {
+        let splits_are_on = rules.splits.is_some();
         let rules = rules.chains.as_ref()?;
         let mut flows = Production::new(0);
+        if splits_are_on {
+            flows.count_ends_once();
+        }
         let pad = flows.add_site(Plan::Store {
             goods: rules.pad_goods(),
             holds: rules.pad.holds,
@@ -938,11 +943,7 @@ impl Sim {
         }
 
         ensure(chains.last_belt <= MOST_IDS, "the number of belts")?;
-        let split = |belt: &Belt| belt.split.is_some() || belt.is_passed;
-        ensure(
-            self.rules.splits.is_some() || !chains.belts.iter().any(split),
-            "belts that split",
-        )?;
+        chains.check_splits_are(self.rules.splits.is_some())?;
         let mut last = 0;
         for (index, belt) in chains.belts.iter().enumerate() {
             let ends = [chains.flow_of(Some(belt.from)), chains.flow_of(belt.to)];
@@ -963,11 +964,6 @@ impl Sim {
             last = belt.id;
         }
         chains.check_splits()?;
-        ensure(
-            self.rules.splits.is_some()
-                || (chains.belts.iter()).all(|belt| flows.is_first(belt.flow) == Ok(false)),
-            "which belt comes first",
-        )?;
         ensure(
             (chains.belts.iter())
                 .all(|belt| flows.is_cut(belt.flow) == Ok(!chains.is_open(belt, step))),

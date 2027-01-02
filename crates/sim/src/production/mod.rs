@@ -110,6 +110,9 @@ pub struct Production {
     step: u32,
     sites: Vec<Option<Site>>,
     belts: Vec<Option<Belt>>,
+    /// See [`Production::count_ends_once`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    ends_once: bool,
     /// All buildings, each after every building that sends goods to it.
     #[serde(skip)]
     order: Vec<usize>,
@@ -267,6 +270,7 @@ impl Production {
             step,
             sites: Vec::new(),
             belts: Vec::new(),
+            ends_once: false,
             order: Vec::new(),
             next_change: None,
         }
@@ -350,6 +354,18 @@ impl Production {
         }
         self.settle();
         Ok(())
+    }
+
+    /// From now on a building shares its goods evenly between the buildings that its belts reach,
+    /// and not between the belts. Those that reach the same one divide its share.
+    pub fn count_ends_once(&mut self) {
+        self.ends_once = true;
+        self.settle();
+    }
+
+    /// See [`Production::count_ends_once`].
+    pub fn counts_ends_once(&self) -> bool {
+        self.ends_once
     }
 
     /// Lets this belt take all it can from its building before the other belts there get any, or

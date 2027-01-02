@@ -56,6 +56,9 @@ fn a_region_ends_up_the_same_however_its_time_is_divided() {
                 watched.production.set_first(belt, true).unwrap();
             }
         }
+        if seed % 4 == 0 {
+            watched.production.count_ends_once();
+        }
         let mut away = watched.clone();
         let mut visited = watched.clone();
         let pad = layout.pad();

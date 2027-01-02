@@ -325,10 +325,11 @@ fn a_way_to_a_building_that_is_not_finished_waits() {
 #[test]
 fn a_cut_stops_what_lies_behind_it() {
     let mut seen = BTreeSet::new();
-    for seed in 1..=150 {
+    let mut shared_only = 0;
+    for seed in 1..=400 {
         let mut rules = with_splits(rules_that_cut());
         // Not too wide, or every hit would cut both.
-        let reach = if seed % 4 < 2 { 300 } else { 600 };
+        let reach = [150, 300, 600][seed as usize % 3];
         rules.chains.as_mut().unwrap().belts.cut_radius_per_size = reach;
         let mut sim = before_the_split(rich_on(seed, rules));
         let line = tiles(&belt(&sim, 1));
@@ -361,6 +362,24 @@ fn a_cut_stops_what_lies_behind_it() {
         };
         assert_eq!(passed.collect::<Vec<_>>(), expected, "seed {seed}");
         seen.insert((stops, before));
+        let behind = first
+            .cuts
+            .iter()
+            .any(|cut| place((cut.x, cut.y)) > place(at));
+        assert!(!behind || first.refund == 0, "seed {seed}");
+        assert!(behind || at != BEND || first.refund > 0, "seed {seed}");
+        if before {
+            // The way up to the split keeps its cuts, whoever it belongs to.
+            let mut left = sim.clone();
+            give(&mut left, remove(1));
+            let shared = |cut: &&Spot| place((cut.x, cut.y)) <= place(at);
+            let cuts = first.cuts.iter().filter(shared).chain(&second.cuts);
+            let cuts: Vec<Spot> = cuts.copied().collect();
+            assert_eq!(belt(&left, 2).cuts, cuts, "seed {seed}");
+            if second.cuts.is_empty() && !behind {
+                shared_only += 1;
+            }
+        }
         if before && second.cuts.is_empty() {
             let nothing = refused(RefusedReason::NothingToRepair);
             assert_eq!(give(&mut sim, repair(2, 2)), nothing);
@@ -369,6 +388,7 @@ fn a_cut_stops_what_lies_behind_it() {
             assert!(belt(&sim, 1).goods_an_hour > 0 && belt(&sim, 2).goods_an_hour > 0);
         }
     }
+    assert!(shared_only > 0);
     for (stops, before) in [
         ([true, true], true),
         ([true, false], false),
@@ -379,12 +399,169 @@ fn a_cut_stops_what_lies_behind_it() {
     }
 }
 
+/// The split itself belongs to the way that both share.
+#[test]
+fn a_cut_exactly_on_the_split_stops_both() {
+    let mut tried = 0;
+    for seed in 1..=100 {
+        let mut rules = with_splits(rules_that_cut());
+        rules.chains.as_mut().unwrap().belts.cut_radius_per_size = 150;
+        let before = before_the_split(rich_on(seed, rules));
+        let mut without = before.clone();
+        run_to(&mut without, SALVAGE_AT + 1);
+        let cuts = belt(&without, 1).cuts;
+        let [Spot { x, y }] = cuts[..] else {
+            continue;
+        };
+        let mut sim = before;
+        give(&mut sim, split(1, (x, y), Some(3)));
+        let events = chain_events(run_to(&mut sim, SALVAGE_AT + 1));
+        if belt(&sim, 1).cuts != cuts || !belt(&sim, 2).cuts.is_empty() {
+            continue;
+        }
+        tried += 1;
+        assert_eq!(hourly(&sim), [0, 0], "seed {seed}");
+        assert_eq!(passed(&events), [], "seed {seed}");
+        // It goes along with the way.
+        give(&mut sim, remove(1));
+        assert_eq!(belt(&sim, 2).cuts, cuts, "seed {seed}");
+        give(&mut sim, repair(2, 2));
+        run(&mut sim, 200);
+        assert!(hourly(&sim)[0] > 0, "seed {seed}");
+    }
+    assert!(tried > 0);
+}
+
+fn passed(events: &[(u32, ChainEvent)]) -> Vec<(u32, SplitStop)> {
+    let only = |event: &(u32, ChainEvent)| match event.1 {
+        ChainEvent::BeltPassedBy { belt, why, .. } => Some((belt, why)),
+        _ => None,
+    };
+    events.iter().filter_map(only).collect()
+}
+
+/// Two belts to one workshop divide its share, and the other workshop gets as much as it.
+#[test]
+fn a_building_counts_once_however_many_belts_reach_it() {
+    let mut sim = split_line(rich(with_splits(chain_rules())));
+    let on_first = tiles(&belt(&sim, 1))[3];
+    give(&mut sim, split(1, on_first, Some(3)));
+    run(&mut sim, 400);
+    assert_eq!(hourly(&sim), [360, 180, 180]);
+    // What the first of them cannot bring, the other does.
+    give(&mut sim, remove(2));
+    assert_eq!(hourly(&sim), [360, 360]);
+}
+
+#[test]
+fn a_split_goes_through_its_bend() {
+    let mut sim = before_the_split(rich(with_splits(chain_rules())));
+    let on_first = tiles(&belt(&sim, 1))[3];
+    let bend = (35 * 256 + 128, 40 * 256 + 128);
+    let route = sim.split_route(1, on_first, Some(3), Some(bend)).unwrap();
+    assert_eq!(route.refused, None);
+    give(
+        &mut sim,
+        Order::Chains(ChainOrder::SplitBelt {
+            belt: 1,
+            x: on_first.0,
+            y: on_first.1,
+            to: Some(3),
+            bend_x: Some(bend.0),
+            bend_y: Some(bend.1),
+        }),
+    );
+    let laid = belt(&sim, 2);
+    assert_eq!(laid.route, route.route);
+    assert!(tiles(&laid).contains(&bend));
+}
+
+/// The arm that leaves last is not finished, so it must not take over from the one that runs.
+#[test]
+fn taking_up_a_belt_never_stops_another_that_runs() {
+    let mut sim = before_the_split(rich(with_splits(chain_rules())));
+    let line = tiles(&belt(&sim, 1));
+    let (early, late) = (line[line.len() / 4], line[line.len() * 3 / 4]);
+    give(&mut sim, split(1, early, Some(3)));
+    run(&mut sim, 400);
+    give(&mut sim, split(1, late, Some(3)));
+    let (trunk, last) = (tiles(&belt(&sim, 1)), tiles(&belt(&sim, 3)));
+    assert!(belt(&sim, 3).ready_at_step > sim.step() + 1);
+    give(&mut sim, remove(1));
+    assert_eq!(hourly(&sim), [720, 0]);
+    let (second, third) = (belt(&sim, 2), belt(&sim, 3));
+    assert_eq!(second.split, None);
+    let leaves = third.split.unwrap();
+    assert_eq!((leaves.belt, (leaves.x, leaves.y)), (2, early));
+    let place = |at| trunk.iter().position(|&tile| tile == at).unwrap();
+    let way = [&trunk[place(early) + 1..=place(late)], &last].concat();
+    assert_eq!(tiles(&third), way);
+    let (loaded, _) = Sim::load(&sim.save("test", Land::Flat)).unwrap();
+    assert_eq!(loaded, sim);
+    let wait = third.ready_at_step - sim.step();
+    assert!(chain_events(run(&mut sim, wait)).len() == 1);
+    assert_eq!(hourly(&sim), [360, 360]);
+}
+
+/// The way that an arm takes over is as far as it was, and no further.
+#[test]
+fn an_arm_waits_for_the_rest_of_a_belt_that_was_not_finished() {
+    let mut sim = before_the_split(rich(with_splits(chain_rules())));
+    let line = tiles(&belt(&sim, 1));
+    give(&mut sim, split(1, line[line.len() - 2], Some(2)));
+    let (trunk, arm) = (belt(&sim, 1), belt(&sim, 2));
+    assert!(arm.ready_at_step < trunk.ready_at_step);
+    give(&mut sim, remove(1));
+    let now = belt(&sim, 2);
+    assert!(arm.ready_at_step < now.ready_at_step && now.ready_at_step <= trunk.ready_at_step);
+    let wait = now.ready_at_step - sim.step();
+    run(&mut sim, wait - 1);
+    assert_eq!(hourly(&sim), [0]);
+    run(&mut sim, 1);
+    assert!(hourly(&sim)[0] > 0);
+}
+
+#[test]
+fn an_arm_of_an_unfinished_belt_is_no_news() {
+    let mut sim = before_the_split(rich(with_splits(chain_rules())));
+    run(&mut sim, 400);
+    let line = tiles(&belt(&sim, 1));
+    give(&mut sim, split(1, line[line.len() / 4], Some(3)));
+    let second = tiles(&belt(&sim, 2));
+    give(&mut sim, split(2, second[second.len() - 2], Some(3)));
+    assert!(belt(&sim, 3).ready_at_step < belt(&sim, 2).ready_at_step);
+    let events = chain_events(run(&mut sim, 100));
+    assert_eq!(passed(&events), []);
+    assert!(hourly(&sim).iter().all(|&count| count > 0));
+}
+
+/// It is still full when the goods on the other way move again.
+#[test]
+fn a_full_way_is_told_once_although_the_other_stops_too() {
+    let mut rules = with_splits(chain_rules());
+    for kind in &mut rules.chains.as_mut().unwrap().kinds {
+        kind.work.holds = 4;
+    }
+    let mut sim = split_line(rich(rules));
+    give(&mut sim, lay(2, None));
+    let events = chain_events(run(&mut sim, 1600));
+    assert_eq!(passed(&events), [(2, SplitStop::Full)]);
+    give(&mut sim, remove(3));
+    let mut events = chain_events(run(&mut sim, 1600));
+    assert_eq!(hourly(&sim), [0, 0]);
+    give(&mut sim, lay(2, None));
+    events.extend(chain_events(run(&mut sim, 200)));
+    assert!(hourly(&sim)[0] > 0);
+    assert_eq!(passed(&events), []);
+}
+
 /// Whichever goes first, the other still has its whole way and the player never gains.
 #[test]
 fn taking_up_one_belt_leaves_the_other_its_way() {
     for (first, second) in [(1, 2), (2, 1)] {
         let mut rules = with_splits(chain_rules());
         rules.splits = Some(SplitRules { metal: 1 });
+        let percent = rules.buildings.as_ref().unwrap().refund_percent;
         let mut sim = split_line(rich(rules));
         run(&mut sim, 400);
         let (gone, stays) = (belt(&sim, first), belt(&sim, second));
@@ -406,6 +583,11 @@ fn taking_up_one_belt_leaves_the_other_its_way() {
             panic!("{events:?}");
         };
         assert_eq!(back, gone.refund);
+        // What both are worth together, without what is still there.
+        let worth = |tiles: u32| tiles.div_ceil(4).max(1);
+        let stays_worth = worth(belt(&sim, second).tiles);
+        let all = worth(gone.tiles) + worth(stays.tiles) + 1;
+        assert_eq!(back, (all - stays_worth) * percent / 100);
         let now = belt(&sim, second);
         assert_eq!(now.split, None);
         assert_eq!(tiles(&now), whole);
@@ -430,15 +612,15 @@ fn a_belt_that_goes_hands_its_other_splits_on() {
     give(&mut sim, split(3, on_last, Some(2)));
     let ways = |sim: &Sim| [2, 3, 4].map(|id| belt(sim, id).split.map(|split| (split.x, split.y)));
     assert_eq!(ways(&sim), [Some(early), Some(late), Some(on_last)]);
+    run(&mut sim, 200);
     give(&mut sim, remove(1));
     assert_eq!(ways(&sim), [Some(early), None, Some(on_last)]);
     assert_eq!(belt(&sim, 2).split.unwrap().belt, 3);
     let (loaded, _) = Sim::load(&sim.save("test", Land::Flat)).unwrap();
     assert_eq!(loaded, sim);
     run(&mut sim, 400);
-    for id in 2..=4 {
-        assert_eq!(belt(&sim, id).goods_an_hour, 240);
-    }
+    // Two of them reach the same workshop.
+    assert_eq!(hourly(&sim), [180, 180, 360]);
     // All of them start at the drill.
     give(
         &mut sim,
@@ -490,6 +672,7 @@ fn a_settled_region_keeps_its_splits() {
             let is_cut = |kind: &SettledEventKind| matches!(kind, SettledEventKind::BeltCut { .. });
             cuts += events.iter().filter(|event| is_cut(&event.kind)).count();
             let saved = at_once.save("test", Land::Flat);
+            assert!(saved.contains("\"split\":{"), "seed {seed}");
             assert_eq!(Settled::load(&saved).unwrap().0, at_once);
         }
     }

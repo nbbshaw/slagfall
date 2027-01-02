@@ -201,6 +201,9 @@ fn chains_that_make_no_sense_are_refused() {
                 site["work"]["now"] = json!(0);
             }
         }),
+        ("belts that split", |chains| {
+            chains["flows"]["ends_once"] = json!(true);
+        }),
         ("the number of belts", |chains| {
             chains["last_belt"] = json!(u32::MAX);
         }),

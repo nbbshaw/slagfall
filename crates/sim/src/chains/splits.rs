@@ -2,10 +2,12 @@
 //!
 //! In the flows, each of them carries goods from the building where the first one starts to its
 //! own end. So a building shares what it makes evenly between all the ends it reaches, and what
-//! one of them cannot take goes to the others. On the map they share the way up to the place where
+//! one of them cannot take goes to the others. An end counts once, however many belts go there. On the map they share the way up to the place where
 //! they part, and slag that cuts it there stops them all.
 //!
 //! The player can also let one belt come first. It takes all it can, and the others share the rest.
+
+use std::cmp::Reverse;
 
 use serde::{Deserialize, Serialize};
 
@@ -17,6 +19,9 @@ use crate::point::Point;
 use crate::rules::{MOST, in_range};
 use crate::save::ensure;
 use crate::sim::{Sim, on_map};
+
+/// Its own, because the flows of a run with splits changed, and those without did not.
+pub(crate) const VERSION: u32 = 2;
 
 /// The numbers in `game/data/splits.json`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -45,6 +50,20 @@ pub(super) struct Split {
     pub(super) place: usize,
 }
 
+/// A belt that gets a part of one that is taken up.
+struct Heir {
+    belt: u32,
+    /// The part lies behind this place in the line, and goes up to the other.
+    after: usize,
+    up_to: usize,
+}
+
+impl Heir {
+    fn length(&self) -> usize {
+        self.up_to - self.after
+    }
+}
+
 impl Chains {
     fn belt(&self, id: u32) -> Option<&Belt> {
         self.belts.iter().find(|belt| belt.id == id)
@@ -62,6 +81,18 @@ impl Chains {
         goes_on
     }
 
+    /// Whether this belt and the stretches it shares are finished.
+    fn is_laid(&self, belt: &Belt, step: u32) -> bool {
+        let mut belt = belt;
+        while belt.ready_on_step <= step {
+            let Some(split) = belt.split else {
+                return true;
+            };
+            belt = self.belt(split.belt).expect(KNOWN);
+        }
+        false
+    }
+
     /// Call this whenever a belt may have been cut, been mended or become ready. It counts for
     /// the belts that leave it too.
     pub(super) fn belt_changed(&mut self, id: u32, step: u32) {
@@ -75,17 +106,33 @@ impl Chains {
         }
     }
 
-    /// The belt that takes over the first stretch of this one when it is taken up, and the place
-    /// up to which it does. It is the one that leaves last, so that the others still have theirs.
-    fn heir(&self, id: u32) -> Option<(u32, usize)> {
-        let leaving = self.belts.iter().filter_map(|belt| {
-            let split = belt.split.filter(|split| split.belt == id)?;
-            Some((belt.id, split.place))
-        });
-        leaving.max_by_key(|&(_, place)| place)
+    /// The belts that take over the first stretch of this one when it is taken up, each with its
+    /// part, from the start on. The one that is ready first takes all up to where it leaves, so
+    /// that no belt ever waits for another that is still being laid. Those that leave further on
+    /// then leave that one, and the same goes for them.
+    fn heirs(&self, id: u32) -> Vec<Heir> {
+        let step = self.flows.step();
+        let leaving = |after: usize| {
+            self.belts.iter().filter_map(move |belt| {
+                let split = belt.split.filter(|split| split.belt == id)?;
+                (split.place > after).then_some((belt, split.place))
+            })
+        };
+        let mut heirs = Vec::new();
+        let mut after = 0;
+        // Of those that are ready the last one, which leaves the others where they are.
+        while let Some((belt, up_to)) = leaving(after)
+            .min_by_key(|&(belt, place)| (belt.ready_on_step.max(step), Reverse(place)))
+        {
+            let belt = belt.id;
+            heirs.push(Heir { belt, after, up_to });
+            after = up_to;
+        }
+        heirs
     }
 
-    /// The metal that taking up this belt would give back now.
+    /// The metal that taking up this belt would give back now: what the belts there are worth less
+    /// without it.
     pub(super) fn refund(
         &self,
         belt: &Belt,
@@ -93,37 +140,59 @@ impl Chains {
         splits: Option<&SplitRules>,
         percent: u32,
     ) -> u32 {
-        let stays = self.heir(belt.id).map(|(_, place)| place);
-        if belt.line.is_cut_after(stays.unwrap_or(0)) {
+        let heirs = self.heirs(belt.id);
+        if belt
+            .line
+            .is_cut_after(heirs.last().map_or(0, |heir| heir.up_to))
+        {
             return 0;
         }
-        let splitting = splits.filter(|_| belt.split.is_some());
-        let paid = rules.price(&belt.line) + splitting.map_or(0, |splits| splits.metal);
-        let stays = stays.map_or(0, |place| rules.price_of(place as u32));
-        (paid - stays) * percent / 100
+        // The first heir starts where this one does, so if that is at a building, a split is gone.
+        let split = belt.split.is_some() || !heirs.is_empty();
+        let splitting = splits.filter(|_| split).map_or(0, |splits| splits.metal);
+        let stays = heirs.iter().map(|heir| {
+            let own = self.belt(heir.belt).expect(KNOWN).line.length();
+            rules.price_of(own + heir.length() as u32) - rules.price_of(own)
+        });
+        let worth = rules.price(&belt.line) + splitting;
+        worth.saturating_sub(stays.sum()) * percent / 100
     }
 
-    /// Gives the first stretch of a belt that has just been taken up to the one that needs it.
+    /// Gives the first stretch of a belt that has just been taken up to those that need it.
     pub(super) fn hand_over(&mut self, gone: &Belt, rules: &BeltRules, step: u32) {
-        let Some((heir, place)) = self.heir(gone.id) else {
-            return;
-        };
+        let heirs = self.heirs(gone.id);
         for belt in &mut self.belts {
-            if belt.id == heir {
-                belt.line.go_on_from(&gone.line, place);
-                belt.split = gone.split;
+            let Some(split) = &mut belt.split else {
+                continue;
+            };
+            if split.belt != gone.id {
+                // It leaves one of them, whose line gets longer at its start.
+                if let Some(heir) = heirs.iter().find(|heir| heir.belt == split.belt) {
+                    split.place += heir.length();
+                }
+                continue;
+            }
+            let own = heirs.iter().position(|heir| heir.belt == belt.id);
+            if let Some(index) = own {
+                belt.line
+                    .go_on_from(&gone.line, heirs[index].after, split.place);
                 // What is taken up need not be finished first.
                 let whole = step + rules.steps_to_lay(&belt.line);
                 belt.ready_on_step = belt.ready_on_step.max(gone.ready_on_step).min(whole);
-            } else if let Some(split) = &mut belt.split {
-                if split.belt == gone.id {
-                    split.belt = heir;
-                } else if split.belt == heir {
-                    split.place += place;
-                }
+                belt.split = match index.checked_sub(1) {
+                    None => gone.split,
+                    Some(before) => Some(Split {
+                        belt: heirs[before].belt,
+                        place: heirs[before].length(),
+                    }),
+                };
+            } else if let Some(heir) = heirs.iter().find(|heir| split.place <= heir.up_to) {
+                (split.belt, split.place) = (heir.belt, split.place - heir.after);
             }
         }
-        self.belt_changed(heir, step);
+        for heir in &heirs {
+            self.belt_changed(heir.belt, step);
+        }
     }
 
     /// The belts that share a stretch with others, each with the first belt of its group.
@@ -140,6 +209,17 @@ impl Chains {
         let shared = |id: u32| all.iter().filter(|&&(_, first)| first == id).count() > 1;
         let groups = all.iter().filter(|&&(_, first)| shared(first));
         groups.copied().collect()
+    }
+
+    /// While belts cannot split, nothing may be left that only splits do.
+    pub(super) fn check_splits_are(&self, on: bool) -> Result<(), String> {
+        let split = |belt: &Belt| {
+            belt.split.is_some() || belt.is_passed || self.flows.is_first(belt.flow) != Ok(false)
+        };
+        ensure(
+            self.flows.counts_ends_once() == on && (on || !self.belts.iter().any(split)),
+            "belts that split",
+        )
     }
 
     /// Whether each belt leaves one that is there, in the middle of it and with the same goods, and
@@ -250,7 +330,7 @@ impl Sim {
         for &(index, group) in &groups {
             let belt = &chains.belts[index];
             let others = groups.iter().filter(|&&(_, other)| other == group);
-            let is_passed = belt.ready_on_step <= self.clock.step
+            let is_passed = chains.is_laid(belt, self.clock.step)
                 && !moves(index)
                 && others.copied().any(|(other, _)| moves(other));
             if is_passed {
@@ -271,13 +351,15 @@ impl Sim {
                 };
             }
         }
+        let moving: Vec<bool> = (0..chains.belts.len()).map(moves).collect();
         let mut news = Vec::new();
         let chains = self.chains.as_mut().expect(KNOWN);
-        for (belt, why) in chains.belts.iter_mut().zip(passed) {
+        for ((belt, why), moves) in chains.belts.iter_mut().zip(passed).zip(moving) {
             if let Some(why) = why.filter(|_| !belt.is_passed) {
                 news.push((belt.id, belt.line.middle(), why));
             }
-            belt.is_passed = why.is_some();
+            // Also while nothing moves anywhere, or it would be told again right after that.
+            belt.is_passed = !moves && (belt.is_passed || why.is_some());
         }
         for (belt, Point { x, y }, why) in news {
             self.tell_chain(ChainEvent::BeltPassedBy { belt, x, y, why });
@@ -286,12 +368,17 @@ impl Sim {
 }
 
 impl Line {
-    /// Puts the start of another line, up to this place, before this one, which begins there.
-    fn go_on_from(&mut self, other: &Line, place: usize) {
-        let cuts = other.cuts.iter().copied().filter(|&cut| cut <= place);
-        let cuts = cuts.chain(self.cuts.iter().map(|cut| cut + place));
+    /// Puts a part of another line before this one, which begins at the second place. A cut at the
+    /// first place is not in that part.
+    fn go_on_from(&mut self, other: &Line, after: usize, up_to: usize) {
+        let cuts = other
+            .cuts
+            .iter()
+            .filter(|&&cut| after < cut && cut <= up_to);
+        let cuts = cuts.map(|cut| cut - after);
+        let cuts = cuts.chain(self.cuts.iter().map(|cut| cut + up_to - after));
         self.cuts = cuts.collect();
-        let start = other.tiles[..place].iter();
+        let start = other.tiles[after..up_to].iter();
         self.tiles = start.chain(&self.tiles).copied().collect();
     }
 }

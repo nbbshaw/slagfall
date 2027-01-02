@@ -1,6 +1,7 @@
 //! What settled regions need of chains, where no crews and no player are around.
 
 use super::{BeltRules, ChainRules, Chains, KNOWN, MOST_IDS, WorkPlace};
+use crate::Rules;
 use crate::falls::Zone;
 use crate::point::Point;
 use crate::production::{Deposit, Working};
@@ -118,7 +119,12 @@ impl Chains {
     }
 
     /// Refuses saved chains that the rest of this file could not go on from.
-    pub(crate) fn check_settled(&self, rules: &ChainRules, step: u32) -> Result<(), String> {
+    pub(crate) fn check_settled(&self, rules: &Rules, step: u32) -> Result<(), String> {
+        self.check_splits_are(rules.splits.is_some())?;
+        let rules = rules
+            .chains
+            .as_ref()
+            .ok_or("a settled region needs rules for belts")?;
         let flows = &self.flows;
         ensure(flows.step() == step, "the time of the flows")?;
         ensure(
