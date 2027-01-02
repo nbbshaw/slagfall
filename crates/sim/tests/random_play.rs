@@ -225,7 +225,7 @@ impl Random {
                 })
             }
             _ if now.hiring.is_some() && self.one_in(16) => {
-                Order::Hiring(match self.between(0, 4) {
+                Order::Hiring(match self.between(0, 5) {
                     0 => HiringOrder::BuyRations {
                         amount: self.between(0, 3) as u32,
                     },

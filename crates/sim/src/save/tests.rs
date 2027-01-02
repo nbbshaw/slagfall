@@ -2473,6 +2473,42 @@ fn a_save_with_impossible_trainings_is_refused() {
     }
 }
 
+#[test]
+fn a_save_with_an_impossible_schooling_is_refused() {
+    let went = |command: &Command| {
+        let order = &command.order;
+        matches!(order, Order::Trainings(TrainingOrder::SchoolCrew { .. }))
+    };
+    let replay = recordings().find(|one| one.commands.iter().any(went));
+    let mut save = None;
+    replay
+        .unwrap()
+        .watch(|sim, _| save = Some(body(sim)))
+        .unwrap();
+    let save = save.unwrap();
+    let with = |path: &str, value: Value| {
+        let mut save = save.clone();
+        *save.pointer_mut(path).expect(path) = value;
+        load(&with_header(&save.to_string(), BUILD)).map(|_| ())
+    };
+    let crew = "/trainings/state/schooled/crew";
+    // Another crew of the start could have gone as well.
+    assert_eq!(with(crew, 2.into()), Ok(()));
+    let hired = save["crews"]["rules"]["start"].as_array().unwrap().len() + 1;
+    for (what, path, value) in [
+        ("not from the start", crew, hired.into()),
+        ("nobody", crew, 0.into()),
+        (
+            "never trained",
+            "/trainings/state/taken",
+            serde_json::json!([]),
+        ),
+    ] {
+        let refused = with(path, value).expect_err(what).to_string();
+        assert!(refused.contains("went to school"), "{what}: {refused}");
+    }
+}
+
 /// Parts of guns and fighters raise the most health there can be, and belong to what is there.
 #[test]
 fn a_save_with_impossible_parts_of_guns_and_fighters_is_refused() {
