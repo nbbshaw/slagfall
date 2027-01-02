@@ -16,6 +16,9 @@ pub struct CarryRules {
     pub loaded_speed_percent: u32,
     /// The most a crew that drives a truck can carry. It is as fast as without a load.
     pub truck_load: u32,
+    /// Whether a truck that has emptied its pile goes on to others close by until it is full.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub trucks_fill_up: bool,
 }
 
 impl CarryRules {

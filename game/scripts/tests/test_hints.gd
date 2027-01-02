@@ -364,6 +364,52 @@ func test_meet_the_machines() -> void:
 	Lessons.forget_all()
 
 
+func test_send_the_rigs() -> void:
+	_begin_wave_run()
+	_fake.state.merge({"fall": 3, "metal": 0}, true)
+	_fake.state.waves.here = _wave(3, "in_calm")
+	for crew: Dictionary in _fake.state.crews:
+		crew.merge({"task": "shelter", "x": 8192, "y": 8192, "target_x": 8192, "target_y": 8192}, true)
+	_look()
+	await tree.process_frame
+	_check(_hints._hint.get("lesson") == "meet_machines", "crews are all there is without rigs")
+	var rig := {"id": 1, "x": 8192, "y": 8900, "health": 150, "home": null, "sheltered": false, "enemy": null,
+			"post_x": 8192, "post_y": 8900, "target_x": 8192, "target_y": 8900}
+	_fake.state["fighters"] = {"metal_cost": 90, "ready_seconds": 10, "most": 6, "ready_at_steps": [], "max_health": 150, "reach": 512,
+			"damage_per_second": 15, "wreck_metal": 30, "all": [rig]}
+	_look()
+	await tree.process_frame
+	_check(_glows("Rigs") and _words() == "", "the button glows first")
+	_advance(2.1)
+	await tree.process_frame
+	_check(_words() == "Press Rigs, then tap the machines' path.", "then words: " + _words())
+	(_control("Rigs") as Button).pressed.emit()
+	await tree.process_frame
+	await tree.process_frame
+	_check(orders.placing is RigsFeature and _words() == "Tap the machines' path." and not _glows("Rigs"), "the only rig is chosen at once: " + _words())
+	_fake.state.fighters.all.append(rig.merged({"id": 2, "x": 8600, "target_x": 8600, "post_x": 8600}, true))
+	orders.clear()
+	hud.orders.rigs.open(true)
+	_look()
+	await tree.process_frame
+	await tree.process_frame
+	_check(_words() == "Choose a rig, then tap the machines' path." and _glows("AllRigs"), "one of several has to be chosen: " + _words())
+	_fake.state.waves.enemies = [{"id": 1, "kind": "marcher", "x": 8000, "y": 8192, "at_pad": true, "health": 100, "max_health": 100}]
+	_look()
+	await tree.process_frame
+	_check(_hints._hint.is_empty(), "at the outpost they shoot without an order")
+	_fake.state.waves.enemies = []
+	_say_event("fighter_ordered", {"fighter": 1, "x": 5000, "y": 8192})
+	_look()
+	await tree.process_frame
+	_check(Lessons.knows("send_rigs") and _hints._hint.get("lesson") == "meet_machines", "a rig was sent, but only to the outpost")
+	rig.merge({"target_x": 5000, "target_y": 8192}, true)
+	_look()
+	await tree.process_frame
+	_check(_hints._hint.is_empty(), "a rig on their path defends it")
+	Lessons.forget_all()
+
+
 func test_machines_march() -> void:
 	_begin_wave_run()
 	_fake.state.merge({"fall": 5, "phase": "warning"}, true)

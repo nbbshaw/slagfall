@@ -60,6 +60,8 @@ var shows_orders := false:
 var crew_notes: Dictionary[int, String] = {}
 ## Those whose note tells them to leave at once.
 var crews_to_move: Array[int] = []
+## For where those are too wide.
+var short_notes: Dictionary[int, String] = {}
 var _refits_soon := false
 ## The crews that wait for an order while there is time to work.
 var idle: Array = []
@@ -853,6 +855,9 @@ func _show_crews() -> void:
 ## what a feature has to say, that the crew is down, or the health of a hurt one.
 func _words_on(crew: Dictionary) -> String:
 	var note: String = crew_notes.get(crew.id, "")
+	if crew.id in short_notes:
+		var is_one_line: bool = crew.id in crews_to_move or _words_of_crews not in [CrewWords.NAMES, CrewWords.SHORT]
+		note = _first_with_room([note, short_notes[crew.id]], "%d " % crew.id if is_one_line else "\n")
 	var health := _health_of(crew)
 	if crew.id in crews_to_move and _words_of_crews in [CrewWords.NAMES, CrewWords.SHORT]:
 		return "%d %s\n%s" % [crew.id, note, crew.name if _words_of_crews == CrewWords.NAMES else _short_task(crew)]
@@ -900,9 +905,9 @@ func _has_room(words: String) -> bool:
 
 
 ## The last one if none has room.
-func _first_with_room(choices: Array[String]) -> String:
+func _first_with_room(choices: Array[String], before := "") -> String:
 	for words in choices:
-		if _has_room(words):
+		if _has_room(before + words):
 			return words
 	return choices[-1]
 
