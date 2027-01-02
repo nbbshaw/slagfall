@@ -3,7 +3,10 @@
 use super::chains::{chain_rules, chains, refused, whole_line};
 use super::waves::{on_show, rules_with_waves, until, waves, with_fog_of_war};
 use super::*;
-use slagfall_sim::{MineEvent, MineOrder, MineRules, MinesView, ShieldStart, WaveEvent};
+use slagfall_sim::{
+    LevelOrder, LevelRules, MineEvent, MineOrder, MineRules, MinesView, ShieldStart, Specialist,
+    WaveEvent,
+};
 
 fn shipped_mines() -> MineRules {
     let text = content("mines");
@@ -374,6 +377,32 @@ fn digging_one_up_gives_the_powder_back() {
     );
     assert_eq!(powder(&sim), 20);
     assert!(mines(&sim).laid.is_empty());
+}
+
+/// Burying counts as building, so a builder takes half the 3 seconds and a gatherer twice as long.
+#[test]
+fn a_builder_buries_one_faster_and_a_gatherer_more_slowly() {
+    let mut rules = free_mines();
+    let levels = content("levels").replace("\"on\": false,", "");
+    let mut levels: LevelRules = serde_json::from_str(&levels).unwrap();
+    for price in &mut levels.prices {
+        (price.metal, price.rare_metal) = (0, 0);
+    }
+    rules.levels = Some(levels);
+    let mut sim = sim_in_fall(rules, 2);
+    let specialists = [Specialist::Builder, Specialist::Gatherer];
+    for (specialist, steps, from_pad) in [(specialists[0], 15, 2000), (specialists[1], 60, 3000)] {
+        give(&mut sim, Order::Levels(LevelOrder::BuyLevel { specialist }));
+        let crew = sim.snapshot().crews.last().unwrap().id;
+        let at = on_the_way(&sim, from_pad);
+        give(&mut sim, lay(crew, at));
+        until(&mut sim, |now| {
+            let crew = now.crews.last().unwrap();
+            (crew.x, crew.y) == (crew.target_x, crew.target_y)
+        });
+        assert!(told(&run(&mut sim, steps - 1)).is_empty());
+        assert_eq!(told(&run(&mut sim, 1)).len(), 1);
+    }
 }
 
 /// Two in one blast: what the first wrecks can't set off the second, which waits for the next.

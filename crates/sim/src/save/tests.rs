@@ -6,6 +6,7 @@ use crate::blueprints::{Blueprint, BlueprintBelt, BlueprintBuilding, BlueprintOr
 use crate::buildings::Tiles;
 use crate::crews::Task;
 use crate::falls::Area;
+use crate::levels::{LevelOrder, Specialist};
 use crate::paths::centre_of;
 use crate::point::Point;
 use crate::random::Random;
@@ -1361,6 +1362,8 @@ fn impossible_hiring_is_refused() {
     for crew in [0, 3, 5, 6] {
         assert!(edit(&|hiring| hiring["crews"][0]["crew"] = crew.into()));
     }
+    // The last can only break the limit, not the order.
+    assert!(edit(&|hiring| hiring["crews"][1]["crew"] = 6.into()));
     // It has not seen that many calms.
     let fall = good["clock"]["state"]["fall"].clone();
     assert!(edit(
@@ -1382,6 +1385,30 @@ fn impossible_hiring_is_refused() {
     assert!(done(step, 1, step + 1_000));
     // Time in which no second ended.
     assert!(done(step - 5, 0, step + 1));
+}
+
+#[test]
+fn impossible_levels_are_refused() {
+    let good = save_when(|sim| sim.snapshot().levels.is_some() && sim.snapshot().crews.len() == 6);
+    let edit = |change: &dyn Fn(&mut Value)| {
+        is_refused(&good, |save| change(&mut save["levels"]["state"]))
+    };
+    assert!(!edit(
+        &|levels| levels["crews"][0]["specialist"] = "gatherer".into()
+    ));
+    assert!(edit(&|levels| levels["crews"] = Value::Array(Vec::new())));
+    // One of the start, a hired one, one that came with the other level, and one that is not there.
+    for crew in [3, 5, 6, 7] {
+        assert!(edit(&|levels| levels["crews"][0]["crew"] = crew.into()));
+    }
+    assert!(edit(&|levels| levels["crews"][1]["crew"] = 7.into()));
+    // More levels than there are.
+    assert!(is_refused(&good, |save| {
+        save["levels"]["rules"]["prices"]
+            .as_array_mut()
+            .unwrap()
+            .pop();
+    }));
 }
 
 fn body(sim: &Sim) -> Value {
@@ -1461,7 +1488,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
         let pick = if sim.rules.blueprints.is_some() && random.below(3) == 0 {
             30
         } else {
-            random.below(46)
+            random.below(47)
         };
         let order = match pick {
             0 => Order::MoveCrew { crew, x, y },
@@ -1567,14 +1594,17 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
                 building,
                 on: random.below(3) > 0,
             }),
-            42 => Order::Fighters(FighterOrder::BuyFighter),
-            43 => Order::Fighters(FighterOrder::SendFighters {
+            42 => Order::Levels(LevelOrder::BuyLevel {
+                specialist: Specialist::ALL[random.below(2) as usize],
+            }),
+            43 => Order::Fighters(FighterOrder::BuyFighter),
+            44 => Order::Fighters(FighterOrder::SendFighters {
                 fighters: sim.fighter_ids(),
                 x,
                 y,
             }),
-            44 => Order::Mines(MineOrder::LayMine { crew, x, y }),
-            45 => Order::Mines(MineOrder::DigUpMine { crew, mine: truck }),
+            45 => Order::Mines(MineOrder::LayMine { crew, x, y }),
+            46 => Order::Mines(MineOrder::DigUpMine { crew, mine: truck }),
             37 => Order::Hive(HiveOrder::BreakNest { crew, nest: site }),
             38 => Order::Hive(HiveOrder::BreakPods { crew }),
             _ => Order::Gather { crew, pile },

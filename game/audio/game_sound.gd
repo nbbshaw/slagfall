@@ -239,7 +239,7 @@ static func sound_for(event: Dictionary) -> String:
 			return "building_packed"
 		"mine_set_off":
 			return "charge_used"
-		"person_joined":
+		"person_joined", "level_bought":
 			return "crew_hired"
 		"hive_grows_nothing":
 			return "hive_learned"  # Only its learning is heard, as in the fall.
