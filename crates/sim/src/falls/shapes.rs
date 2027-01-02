@@ -31,6 +31,10 @@ pub struct FallNews {
     /// The size of a piece that is still to come and whose zone looks small.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hidden_size: Option<u32>,
+    /// The kind of the fall after this one, so that there is time to get ready for it. Left out
+    /// when this is the last one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub then: Option<FallKind>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -209,6 +213,8 @@ impl Sim {
             total_size: self.rules.falls.slag_in(fall),
             pieces: pieces.count,
             hidden_size: pieces.hidden_size().filter(|_| hidden),
+            then: (fall < self.last_fall())
+                .then(|| self.rules.kind_of_fall(self.seed, &self.region, fall + 1)),
         })
     }
 }

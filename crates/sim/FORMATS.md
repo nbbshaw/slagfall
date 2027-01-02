@@ -173,7 +173,7 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 {"step":1500,"type":"phase_started","phase":"warning","fall":1,"ends_at_step":1950}
 {"step":261,"type":"zone_exact","zone":3,"x":8292,"y":10122,"radius":768,"likely_size":2,"blast_radius":1024,"lands_at_step":361}
 {"step":261,"type":"crew_in_zone","crew":2,"zone":3,"x":8100,"y":9800,"lands_at_step":361}
-{"step":1750,"type":"fall_announced","fall":2,"kind":"hammer","total_size":10,"pieces":3}
+{"step":1750,"type":"fall_announced","fall":2,"kind":"hammer","total_size":10,"pieces":3,"then":"shower"}
 {"step":1500,"type":"zone_forecast","zone":1,"x":8815,"y":9526,"radius":768,"likely_size":3,"blast_radius":1536}
 {"step":1600,"type":"shield_placed","shield":1,"x":8620,"y":8120,"ready_at_step":1750}
 {"step":1750,"type":"shield_ready","shield":1,"x":8620,"y":8120}
@@ -741,6 +741,7 @@ This is a trial, and `game/data/shapes.json` has it switched off. When it is on,
 
 From the start of calm until the last piece is down, the snapshot holds `next_fall`, with the same fields as `fall_announced`. It is left out after that, and always when the trial is off.
 
+- `then` is the kind of the fall after that one, so the player hears of every shower and hammer a whole fall ahead. It is left out when no fall comes after it.
 - `total_size` is the sizes of all the pieces added up, and `pieces` is how many there are.
 - `hidden_size` is there only for a shower, and only while its huge piece is still to come. Every zone of a shower has `likely_size` 1, but one of them brings a piece of `hidden_size`. Nothing says which, so the player must be told that one will. The field goes away when that piece lands, seen or not, or a shield stops it. With a beacon, it goes away as the fall begins if the beacon called that piece, because `beacon_answered` then gives the real size.
 - A piece of size 4 breaks any single shield and lands. Compare its damage with the shield's health, as for any other size, and show it before the fall. In a hammer the zones show it, but surprises still move one size from one piece to another.
@@ -753,7 +754,7 @@ From the fall `first_fall` on, a landing zone first shows as a rough area: in `z
 
 `exact_seconds` before its own slag lands, each zone becomes exact. `zone_exact` tells so, `rough` is gone, and `lands_at_step` says when the slag comes down. Falls before `first_fall` have neither field. Slag that a beacon called has neither too: it shows exactly as the fall begins.
 
-Until then nothing tells more than the area. Scouting shows a zone when the area comes into view, and a crew that stops before new slag stops at the edge of the area. A beacon calls by where the zones really are, so `may_take` lists those it cannot be sure of.
+Until then nothing tells more than the area, with one exception: `fall_leans` still tells the side that most slag comes from by where the zones really are. Scouting shows a zone when the area comes into view, and a crew that stops before new slag stops at the edge of the area. A beacon calls by where the zones really are, so `may_take` lists those it cannot be sure of.
 
 ### Loads
 

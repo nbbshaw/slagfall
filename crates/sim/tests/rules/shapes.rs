@@ -32,10 +32,13 @@ fn rules_with_shapes() -> Rules {
 fn falls(seed: u64, mut rules: Rules) -> Vec<(FallNews, Vec<u32>, Vec<u32>)> {
     rules.pad.damage_per_size = 0;
     let mut sim = sim_with(seed, rules);
-    let mut all = Vec::new();
+    let mut all: Vec<(FallNews, _, _)> = Vec::new();
     for fall in 1..=6 {
         let news = sim.snapshot().next_fall.unwrap();
         assert_eq!(news.fall, fall);
+        if let Some((before, ..)) = all.last() {
+            assert_eq!(before.then, Some(news.kind), "told a fall ahead");
+        }
         run(&mut sim, CALM - 1);
         assert_eq!(sim.snapshot().next_fall, Some(news));
         assert!(sim.snapshot().zones.is_empty(), "calm shows no zones");
@@ -56,6 +59,7 @@ fn falls(seed: u64, mut rules: Rules) -> Vec<(FallNews, Vec<u32>, Vec<u32>)> {
         landed.sort_unstable();
         all.push((news, likely, landed));
     }
+    assert_eq!(all[5].0.then, None, "nothing comes after the last fall");
     all
 }
 
