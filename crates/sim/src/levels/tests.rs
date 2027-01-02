@@ -20,6 +20,7 @@ fn with_both(edit: impl Fn(&mut Rules)) -> Sim {
         build_percent,
     };
     rules.levels = Some(LevelRules {
+        goods_discount: None,
         prices: vec![price(3, 0), price(5, 7)],
         gatherer: specialist(200, 50),
         builder: specialist(50, 200),
@@ -35,7 +36,10 @@ fn with_both(edit: impl Fn(&mut Rules)) -> Sim {
 }
 
 fn buy(sim: &mut Sim, specialist: Specialist) -> Result<(), RefusedReason> {
-    sim.order_level(&LevelOrder::BuyLevel { specialist })
+    sim.order_level(&LevelOrder::BuyLevel {
+        specialist,
+        pay: crate::Pay::Metal,
+    })
 }
 
 #[test]

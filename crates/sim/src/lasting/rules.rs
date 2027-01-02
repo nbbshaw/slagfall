@@ -21,6 +21,7 @@ pub struct LastingRules {
     pub wins_before_harder: u32,
     pub danger: DangerRules,
     pub causes: CauseRules,
+    pub checked_twice: Vec<CheckedRules>,
     pub grace_period: Vec<GraceRules>,
     pub handover_notes: Vec<HandoverRules>,
     pub longer_form: Vec<LongerFormRules>,
@@ -49,6 +50,14 @@ pub struct CauseRules {
     pub no_metal_seconds: u32,
     /// The last hit was slag at least this large.
     pub big_hit_size: u32,
+}
+
+/// The player always learns the very spot.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CheckedRules {
+    /// Whether they learn the real size too, except in a shower.
+    pub shows_size: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -146,6 +155,7 @@ impl LastingRules {
     /// How many versions of this upgrade there are.
     pub(super) fn versions(&self, upgrade: LastingUpgrade) -> u32 {
         let versions = match upgrade {
+            LastingUpgrade::CheckedTwice => self.checked_twice.len(),
             LastingUpgrade::GracePeriod => self.grace_period.len(),
             LastingUpgrade::HandoverNotes => self.handover_notes.len(),
             LastingUpgrade::LongerForm => self.longer_form.len(),

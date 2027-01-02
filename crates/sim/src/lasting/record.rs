@@ -23,7 +23,9 @@ const FORMAT: &str = "slagfall-progress";
 const FILE_VERSION: u32 = 1;
 
 /// Raise this when the record changes shape or meaning, and then add a step that reads the one
-/// before. A new upgrade does not need it.
+/// before. A new upgrade does not need it, but a new field does, or a build without it would take
+/// the file for a damaged one. Only until the first build that has lasting upgrades on may fields
+/// still be added to version 1, because no player has such a file before that.
 const VERSION: u32 = 1;
 
 /// More than anyone can earn, and few enough to add up.
@@ -138,10 +140,14 @@ impl Record {
         let places = rules.trainings.as_ref().map_or(0, TrainingRules::most);
         let most = notes.map_or(0, |notes| places.min(notes.trainings as usize));
         let known = self.trainings.iter().filter_map(|name| known(name));
-        known
-            .filter(|one: &Training| one.can_be_had(rules))
-            .take(most)
-            .collect()
+        let mut all: Vec<Training> = Vec::new();
+        for one in known.filter(|one: &Training| one.can_be_had(rules)) {
+            if !all.contains(&one) {
+                all.push(one);
+            }
+        }
+        all.truncate(most);
+        all
     }
 
     /// Counts a run that is over, or one that the player gives up now, and returns whether that
@@ -166,11 +172,7 @@ impl Record {
             _ => 0,
         };
         // A pick that could never offer anything would wait for good.
-        if rules
-            .lasting
-            .as_ref()
-            .is_some_and(|rules| self.has_room(rules, trained))
-        {
+        if self.has_room(rules, trained) {
             self.owed.push(Owed {
                 run,
                 seed: sim.seed,
@@ -182,10 +184,10 @@ impl Record {
     }
 
     /// Whether enough is left to pick for one more run, after all that wait already.
-    fn has_room(&self, rules: &LastingRules, trained: bool) -> bool {
+    fn has_room(&self, rules: &Rules, trained: bool) -> bool {
         let left = |trained| {
             let open = self.open(rules, trained).into_iter();
-            open.map(|upgrade| rules.versions(upgrade) - self.version(upgrade))
+            open.map(|upgrade| versions(rules, upgrade) - self.version(upgrade))
                 .sum::<u32>() as usize
         };
         let untrained = self.waiting(rules).filter(|owed| !owed.trained);
@@ -194,22 +196,26 @@ impl Record {
 
     /// The upgrades that have a version the player does not have yet, and that can be offered after
     /// a run with or without a training.
-    fn open(&self, rules: &LastingRules, trained: bool) -> Vec<LastingUpgrade> {
+    fn open(&self, rules: &Rules, trained: bool) -> Vec<LastingUpgrade> {
         let all = LastingUpgrade::ALL.into_iter();
-        all.filter(|&upgrade| upgrade != LastingUpgrade::HandoverNotes || trained)
-            .filter(|&upgrade| self.version(upgrade) < rules.versions(upgrade))
+        let helps = |upgrade: &LastingUpgrade| match upgrade {
+            LastingUpgrade::HandoverNotes => trained,
+            _ => true,
+        };
+        all.filter(helps)
+            .filter(|&upgrade| self.version(upgrade) < versions(rules, upgrade))
             .collect()
     }
 
     /// The picks that have something to offer. One without is passed over, so that it does not keep
     /// those after it from the player.
-    fn waiting(&self, rules: &LastingRules) -> impl Iterator<Item = &Owed> {
+    fn waiting(&self, rules: &Rules) -> impl Iterator<Item = &Owed> {
         let all = self.owed.iter();
         all.filter(|owed| !self.open(rules, owed.trained).is_empty())
     }
 
     /// The pick that waits for the player. It stays the same until they make it.
-    fn offer(&self, rules: &LastingRules) -> Option<Offer> {
+    fn offer(&self, rules: &Rules) -> Option<Offer> {
         let owed = self.waiting(rules).next()?;
         let mut open = self.open(rules, owed.trained);
         let picked = self.upgrades.values().sum();
@@ -218,7 +224,7 @@ impl Record {
         let fits = |upgrade: LastingUpgrade| cause.and_then(Cause::fits) == Some(upgrade);
         // Keeps the order of the others.
         open.sort_by_key(|&upgrade| !fits(upgrade));
-        open.truncate(rules.most_choices as usize);
+        open.truncate(rules.lasting.as_ref()?.most_choices as usize);
         let choice = |upgrade| Choice {
             upgrade,
             version: self.version(upgrade) + 1,
@@ -232,7 +238,6 @@ impl Record {
 
     /// Takes one of the upgrades on offer, for every later run.
     pub fn pick(&mut self, rules: &Rules, upgrade: LastingUpgrade) -> Result<(), PickRefused> {
-        let rules = rules.lasting.as_ref().ok_or(PickRefused::NoPickWaiting)?;
         let offer = self.offer(rules).ok_or(PickRefused::NoPickWaiting)?;
         let mut choices = offer.choices.iter();
         let choice = choices.find(|choice| choice.upgrade == upgrade);
@@ -247,9 +252,10 @@ impl Record {
     /// `None` while lasting upgrades are off.
     pub fn view(&self, rules: &Rules) -> Option<RecordView> {
         let to_pass_on = self.to_pass_on(rules);
+        let offer = self.offer(rules);
+        let picks_waiting = self.waiting(rules).count() as u32;
         let rules = rules.lasting.as_ref()?;
         let upgrades = self.upgrades(rules);
-        let offer = self.offer(rules);
         let most_danger = upgrades.values().sum();
         let harder = self.danger + 1;
         let suggested = self.wins_in_a_row >= rules.wins_before_harder && harder <= most_danger;
@@ -261,10 +267,16 @@ impl Record {
             suggested_danger: suggested.then_some(harder),
             upgrades,
             to_pass_on,
-            picks_waiting: self.waiting(rules).count() as u32,
+            picks_waiting,
             offer,
         })
     }
+}
+
+/// How many versions of an upgrade there are. None while lasting upgrades are off.
+fn versions(rules: &Rules, upgrade: LastingUpgrade) -> u32 {
+    let rules = rules.lasting.as_ref();
+    rules.map_or(0, |rules| rules.versions(upgrade))
 }
 
 /// An upgrade, a cause or a training, as it stands in the file.

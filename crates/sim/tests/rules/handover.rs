@@ -1,11 +1,11 @@
 //! Handover notes: a run begins with a training of the last one.
 
-use super::lasting::{start, to_the_end, with_lasting};
+use super::lasting::{rewritten, start, to_the_end, with_lasting, with_waves};
 use super::trainings::{train, trainings, with_trainings};
 use super::*;
-use slagfall_sim::{Carried, Land, LastingUpgrade, PickRefused, Record, Training};
+use slagfall_sim::{Carried, Cause, Land, LastingUpgrade, PickRefused, Record, Training};
 
-use LastingUpgrade::{GracePeriod, HandoverNotes, LongerForm, LostProperty};
+use LastingUpgrade::{CheckedTwice, GracePeriod, HandoverNotes, LongerForm, LostProperty};
 use Training::{EvacuationDrill, Rally};
 
 /// Trainings are free, and nothing ever harms the pad.
@@ -35,6 +35,9 @@ fn only(upgrades: &[LastingUpgrade]) -> Rules {
     let mut rules = handing_over();
     let all = rules.lasting.as_mut().unwrap();
     let gone = |upgrade| !upgrades.contains(&upgrade);
+    if gone(CheckedTwice) {
+        all.checked_twice.clear();
+    }
     if gone(GracePeriod) {
         all.grace_period.clear();
     }
@@ -197,4 +200,45 @@ fn a_pick_that_notes_cannot_fill_keeps_none_from_the_player() {
     // So the next one that had a training gives a pick again.
     record.count(&rules, &taking(&record, 1, &[Rally]));
     assert_eq!(choices(&record, &rules), [HandoverNotes]);
+}
+
+#[test]
+fn a_run_with_a_training_that_was_lost_to_machines_offers_notes_first() {
+    let rules = with_waves(handing_over());
+    let carried = Carried {
+        run: Some(1),
+        upgrades: [(HandoverNotes, 1)].into(),
+        trainings: vec![Rally],
+        ..Carried::default()
+    };
+    let mut sim = start(4, rules.clone(), carried);
+    to_the_end(&mut sim);
+    let mut record = Record::default();
+    assert!(record.count(&rules, &sim));
+    let offer = record.view(&rules).unwrap().offer.unwrap();
+    assert_eq!(offer.cause, Some(Cause::Machines));
+    assert_eq!(offer.choices[0].upgrade, HandoverNotes);
+    assert!(offer.choices[0].fits);
+    assert!(offer.choices[1..].iter().all(|choice| !choice.fits));
+}
+
+#[test]
+fn a_training_from_another_build_waits_and_none_is_passed_on_twice() {
+    let mut rules = handing_over();
+    rules.lasting.as_mut().unwrap().handover_notes[0].trainings = 2;
+    let begins_with = |names: &[&str]| {
+        let text = rewritten(&with_notes().save("test"), |body| {
+            body["progress"]["state"]["trainings"] = names.into();
+        });
+        let record = Record::load(&text).unwrap();
+        for name in names {
+            assert!(record.save("test").contains(name));
+        }
+        record.carry(&rules, 0).unwrap().trainings
+    };
+    assert_eq!(begins_with(&["from_later", "rally"]), [Rally]);
+    assert_eq!(
+        begins_with(&["rally", "rally", "evacuation_drill"]),
+        [Rally, EvacuationDrill]
+    );
 }

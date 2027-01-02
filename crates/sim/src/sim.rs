@@ -38,6 +38,7 @@ use crate::salvage::Salvage;
 use crate::scouting::{Scouting, ground_to_scout};
 use crate::shields::{Shield, starting_shields};
 use crate::stages::{StageOrder, Stages};
+use crate::supply_orders::SupplyOrders;
 use crate::trainings::Trainings;
 use crate::trucks::Trucks;
 use crate::upgrades::Upgrades;
@@ -128,6 +129,8 @@ pub struct Sim {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) levels: Option<Levels>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) supply_orders: Option<SupplyOrders>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) guns: Option<Guns>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) fighters: Option<Fighters>,
@@ -185,6 +188,7 @@ impl Sim {
             loss: Loss::new(&rules),
             hiring: Hiring::new(&rules),
             levels: Levels::new(&rules),
+            supply_orders: SupplyOrders::new(&rules),
             zones: Vec::new(),
             salvage: Salvage::new(seed, &rules, &region, home),
             scouting: None,
@@ -329,6 +333,7 @@ impl Sim {
             Order::Loss(ref order) => self.order_loss(order),
             Order::Hiring(ref order) => self.order_hiring(order),
             Order::Levels(ref order) => self.order_level(order),
+            Order::Supplies(ref order) => self.order_supplies(order),
             Order::Fighters(ref order) => self.order_fighters(order),
             Order::Rams(ref order) => self.order_ram(order),
             Order::Trainings(ref order) => self.order_training(order),
@@ -396,6 +401,7 @@ impl Sim {
                 self.next_phase();
             }
             self.rest_crews();
+            self.follow_relief();
         }
         self.watch_pad();
         // Again, because slag can end the factory and the run at once.
@@ -479,6 +485,7 @@ impl Sim {
             waves: self.waves_view(),
             hiring: self.hiring_view(),
             levels: self.levels_view(),
+            supply_orders: self.supply_orders_view(),
             fighters: self.fighters_view(),
             rams: self.rams_view(),
             mortars: self.mortars_view(),

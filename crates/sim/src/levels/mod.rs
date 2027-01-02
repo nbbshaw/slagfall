@@ -9,15 +9,15 @@ mod tests;
 use serde::{Deserialize, Serialize};
 
 pub use messages::{
-    LevelEvent, LevelOrder, LevelPriceView, LevelsView, Specialist, SpecialistView,
+    LevelEvent, LevelGoodsView, LevelOrder, LevelPriceView, LevelsView, Specialist, SpecialistView,
 };
-pub use rules::{LevelPrice, LevelRules, SpecialistRules};
+pub use rules::{GoodsDiscount, LevelPrice, LevelRules, SpecialistRules};
 
 use crate::crews::Task;
 use crate::point::Point;
 use crate::save::ensure;
 use crate::sim::Sim;
-use crate::{EventKind, Phase, RefusedReason, Rules};
+use crate::{EventKind, GoodsPrice, Pay, Phase, RefusedReason, Rules};
 
 /// Raise this when what a save holds of this feature changes shape.
 pub(crate) const VERSION: u32 = 1;
@@ -88,14 +88,29 @@ impl Sim {
         rules.prices.get(levels.crews.len()).copied()
     }
 
+    fn goods_discount(&self) -> Option<&GoodsDiscount> {
+        self.rules.levels.as_ref()?.goods_discount.as_ref()
+    }
+
     pub(crate) fn order_level(&mut self, order: &LevelOrder) -> Result<(), RefusedReason> {
-        let LevelOrder::BuyLevel { specialist } = *order;
+        let LevelOrder::BuyLevel { specialist, pay } = *order;
         if self.levels.is_none() {
             return Err(RefusedReason::SwitchedOff);
         }
         // Before the phase, because waiting for the next calm would not help.
-        let LevelPrice { metal, rare_metal } =
-            self.price_of_level().ok_or(RefusedReason::TopLevel)?;
+        let LevelPrice {
+            mut metal,
+            rare_metal,
+        } = self.price_of_level().ok_or(RefusedReason::TopLevel)?;
+        let mut paid_goods = None;
+        if pay == Pay::Goods {
+            let discount = self.goods_discount().ok_or(RefusedReason::WrongGoods)?;
+            metal -= discount.metal;
+            paid_goods = Some(GoodsPrice {
+                goods: discount.goods.clone(),
+                count: discount.count,
+            });
+        }
         if self.clock.phase != Phase::Calm {
             return Err(RefusedReason::NotCalm);
         }
@@ -104,6 +119,12 @@ impl Sim {
         }
         if self.salvage.rare_metal < rare_metal {
             return Err(RefusedReason::NotEnoughRareMetal);
+        }
+        // Last, because it takes the goods if there are enough.
+        if let Some(GoodsPrice { goods, count }) = &paid_goods
+            && !self.take_goods(None, goods, *count)
+        {
+            return Err(RefusedReason::NotEnoughGoods);
         }
         self.salvage.metal -= metal;
         self.salvage.rare_metal -= rare_metal;
@@ -121,6 +142,7 @@ impl Sim {
                 y,
                 metal,
                 rare_metal,
+                goods: paid_goods,
             }));
         }
         Ok(())
@@ -134,6 +156,11 @@ impl Sim {
             next: self.price_of_level().map(|price| LevelPriceView {
                 metal_cost: price.metal,
                 rare_metal_cost: price.rare_metal,
+                with_goods: self.goods_discount().map(|discount| LevelGoodsView {
+                    metal_cost: price.metal - discount.metal,
+                    goods: discount.goods.clone(),
+                    goods_cost: discount.count,
+                }),
             }),
             specialists: Specialist::ALL
                 .map(|specialist| {
@@ -162,7 +189,9 @@ impl Sim {
         // With the number of crews, this leaves every later crew with one way it came.
         let start = self.rules.crews.start.len() as u32;
         let known = |one: &LevelCrew| {
-            one.crew > start && one.crew as usize <= self.crews.len() && !self.is_hired(one.crew)
+            one.crew > start
+                && self.crews.iter().any(|crew| crew.id == one.crew)
+                && !self.is_hired(one.crew)
         };
         ensure(
             crews.iter().all(known) && crews.is_sorted_by(|a, b| a.crew < b.crew),

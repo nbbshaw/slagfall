@@ -10,7 +10,6 @@ use serde::{Deserialize, Serialize};
 pub use rules::{MastKind, MastRules};
 
 use crate::falls::Zone;
-use crate::point::Point;
 use crate::save::ensure;
 use crate::sim::Sim;
 use crate::{Corner, Phase, Rules};
@@ -92,19 +91,20 @@ impl Sim {
         if self.is_called(zone.id) {
             return None;
         }
-        // A gale has carried the slag already when the forecast was made.
-        let Point { x, y } = zone.lands_at;
-        let size = zone.size;
         Some(MastSight {
             mast: shown.mast,
-            spot: shown.tells_spot.then_some(Corner { x, y }),
-            slag: shown.tells_size.then(|| RealSlag {
-                size,
-                blast_radius: self.blast_radius(size),
-                rare_metal: self.rules.salvage.rare_metal_in(size, 0),
-            }),
+            spot: shown.tells_spot.then(|| zone.real_spot()),
+            slag: shown.tells_size.then(|| self.real_slag(zone)),
             may_move: self.beacon_may_take(zone.id),
         })
+    }
+
+    pub(crate) fn real_slag(&self, zone: &Zone) -> RealSlag {
+        RealSlag {
+            size: zone.size,
+            blast_radius: self.blast_radius(zone.size),
+            rare_metal: self.rules.salvage.rare_metal_in(zone.size, 0),
+        }
     }
 
     fn mast_kind(&self, name: &str) -> Option<&MastKind> {
@@ -121,11 +121,11 @@ impl Sim {
         })
     }
 
-    /// The oldest mast that makes this zone exact by now, if it is rough. It must be finished and
-    /// not broken. What counts is the middle of the rough area, which the player sees. Going by
+    /// The oldest mast that makes this zone exact by now, if it is rough, or only Checked twice has
+    /// shown it: a mast can tell more. It must be finished and not broken. What counts is the middle of the rough area, which the player sees. Going by
     /// the real place would tell something of each zone that stays rough.
     fn mast_that_sees(&self, zone: &Zone) -> Option<Shown> {
-        if !self.is_rough(zone) {
+        if !self.starts_rough(zone) {
             return None;
         }
         let middle = self.known_area(zone).centre;

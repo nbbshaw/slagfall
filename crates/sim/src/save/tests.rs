@@ -15,7 +15,8 @@ use crate::{
     BeaconOrder, BuildingOrder, ChainOrder, ChargeOrder, Command, FetchingOrder, FighterOrder,
     GunOrder, HiringOrder, HiveOrder, LossOrder, MAP_SIZE, MachineOrder, MenderJob, MenderOrder,
     MineOrder, Order, Pay, Phase, Question, QuestionOrder, RECORDINGS, RamOrder, Replay, RoadOrder,
-    Rules, Sim, TaskKind, Training, TrainingOrder, TruckOrder, UpgradeOrder, WallOrder,
+    Rules, Sim, SupplyCommand, SupplyReward, TaskKind, Training, TrainingOrder, TruckOrder,
+    UpgradeOrder, WallOrder,
 };
 
 const BUILD: &str = "test";
@@ -1673,8 +1674,10 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             30
         } else if sim.rules.splits.is_some() && random.below(3) == 0 {
             53 + random.below(2)
+        } else if sim.rules.supply_orders.is_some() && random.below(3) == 0 {
+            55 + random.below(3)
         } else if sim.rules.rams.is_some() && random.below(16) == 0 {
-            55
+            58
         } else {
             random.below(53)
         };
@@ -1784,6 +1787,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             }),
             42 => Order::Levels(LevelOrder::BuyLevel {
                 specialist: Specialist::ALL[random.below(2) as usize],
+                pay: Pay::Metal,
             }),
             43 => Order::Fighters(FighterOrder::BuyFighter),
             44 => Order::Fighters(FighterOrder::SendFighters {
@@ -1791,7 +1795,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
                 x,
                 y,
             }),
-            55 => Order::Rams(RamOrder::BuyRam),
+            58 => Order::Rams(RamOrder::BuyRam),
             45 => Order::Trainings(TrainingOrder::Train {
                 training: Training::ALL[random.below(3) as usize],
                 pay: Pay::Metal,
@@ -1830,6 +1834,16 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             52 => Order::Trainings(TrainingOrder::SchoolCrew {
                 crew,
                 specialist: Specialist::ALL[random.below(2) as usize],
+            }),
+            55 => Order::Supplies(SupplyCommand::FillSupplyOrder {
+                reward: SupplyReward::Metal,
+            }),
+            56 => Order::Supplies(SupplyCommand::FillSupplyOrder {
+                reward: SupplyReward::ReliefCrew,
+            }),
+            57 => Order::Levels(LevelOrder::BuyLevel {
+                specialist: Specialist::Builder,
+                pay: Pay::Goods,
             }),
             37 => Order::Hive(HiveOrder::BreakNest { crew, nest: site }),
             38 => Order::Hive(HiveOrder::BreakPods { crew }),
@@ -2836,6 +2850,24 @@ fn impossible_lasting_upgrades_are_refused() {
     ] {
         assert!(is_refused(&passed, change));
     }
+    // A zone that Tally checks.
+    let checks = save_when(|sim| {
+        sim.snapshot()
+            .zones
+            .iter()
+            .any(|zone| zone.by_check.is_some())
+    });
+    for change in [
+        (|save| save["lasting"]["state"]["checked"] = 0.into()) as fn(&mut Value),
+        |save| save["lasting"]["state"]["checked"] = 99.into(),
+        |save| save["lasting"]["rules"]["checked_twice"] = serde_json::json!([]),
+    ] {
+        assert!(is_refused(&checks, change));
+    }
+    let calm = save_when(|sim| lasting(sim).is_some());
+    assert!(is_refused(&calm, |save| {
+        save["lasting"]["state"]["checked"] = checks["lasting"]["state"]["checked"].clone();
+    }));
 }
 
 #[test]

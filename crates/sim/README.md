@@ -53,6 +53,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `trucks/` | Building trucks, driving them, and what slag does to them. A driver's speed on roads is chosen in `Sim::route` |
 | `hiring/` | Hiring more crews than a run starts with, and feeding them |
 | `levels/` | Levels of the command center. Each brings a crew that is good at gathering or at building, and eats nothing |
+| `supply_orders/` | Orders that the outpost fills with goods, for metal or for a relief crew that helps for one fall. Its rules are in `supply_orders.json`. Off for now |
 | `save/` | Writing a run out and reading it back |
 | `messages.rs` | Commands, events and the snapshot |
 

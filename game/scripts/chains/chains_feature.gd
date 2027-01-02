@@ -2,7 +2,9 @@ class_name ChainsFeature
 extends PlacingFeature
 ## Deposits, belts and what drills and workshops are doing. A belt is laid by dragging from the
 ## building that makes something to where it should go, and bent by dragging its middle. Two
-## taps do the same as a drag. One that lies there already moves in the same way. The simulation finds the route and says what it costs.
+## taps do the same as a drag. One that lies there already moves in the same way, and where belts can
+## split, a drag from it to another end lays a new one from there. The simulation finds the route and
+## says what it costs.
 
 const PANEL := preload("res://scenes/chains/belt_panel.tscn")
 ## How close a finger must be to a belt or the edge of a building to take hold, in layout units.
@@ -10,7 +12,7 @@ const GRIP := 32.0
 ## Deposits and belts share one list of things, so deposits count down from here.
 const DEPOSITS := -1
 
-enum Drag { NOTHING, END, MIDDLE }
+enum Drag { NOTHING, END, MIDDLE, BELT }
 
 var _panel: BeltPanel = PANEL.instantiate()
 var _button := new_button("Belt", "chains.belt_button")
@@ -29,6 +31,11 @@ var _ringed := []
 
 ## The building that a new belt starts at, or 0.
 var _from := 0
+## The belt the player took hold of, or 0, and where. A drag can still move it or split it.
+var _held := 0
+## The same belt while the plan is to leave it there, or 0.
+var _split := 0
+var _split_at := Vector2i.ZERO
 ## `spot` is the planned route once it has an end, with its `to` and `bend`.
 var _plan: BeltShape
 var _dragging := Drag.NOTHING
@@ -113,7 +120,7 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	_show_deposits()
 	_show_troubles()
 	_show_marks()
-	if is_placing() and (not _may_lay() or _from != 0 and _work(_from).is_empty()):
+	if is_placing() and (not _may_lay() or _from != 0 and _work(_from).is_empty() or _held != 0 and _belt(_held).is_empty()):
 		orders.clear()
 	ask_again()
 
@@ -236,6 +243,8 @@ func start_placing() -> void:
 
 func stop_placing() -> void:
 	_from = 0
+	_held = 0
+	_split = 0
 	if _dragging != Drag.NOTHING:
 		_dragging = Drag.NOTHING
 		camera.drop_drag()
@@ -256,7 +265,10 @@ func place(at: Vector2i, thing: Dictionary) -> void:
 	var building: int = thing.id if thing.get("kind") == "building" else 0
 	var on_pad: bool = Vector2(at.x - _snapshot.pad.x, at.y - _snapshot.pad.y).length() <= _snapshot.pad.radius
 	var end: Variant = null if building == 0 else building
-	if _from != 0 and (building != 0 or on_pad) and end in _ends(_from):
+	var leaves := _belt_near(at, thing) if _from == 0 and building == 0 and _can_split() else 0
+	if leaves != 0:
+		_split_from(leaves, at)
+	elif _from != 0 and (building != 0 or on_pad) and end in _targets():
 		if not spot.is_empty() and spot.to == end:
 			_confirm_if_meant()
 		else:
@@ -319,49 +331,86 @@ func _takes_drag(from: Vector2) -> bool:
 	return true
 
 
-## A belt that lies there can be bent without choosing its ends again. Beside a building the finger means
-## whichever is nearer, or nobody could take hold of a short one.
+## A belt that lies there can be bent without choosing its ends again, or split. Beside a building the
+## finger means whichever is nearer, or nobody could take hold of a short one.
 func _takes_hold_of_belt(from: Vector2) -> bool:
-	if not _can_wait_and_move():
+	if not _can_wait_and_move() and not _can_split():
 		return false
-	var nearest := 0
-	var least := minf(GRIP, _nearest_building(from)[1])
-	for id in _belts:
-		var distance := _belts[id].distance_on_screen(from, camera)
-		if distance < least:
-			least = distance
-			nearest = id
-	var belt := _belt(nearest)
-	# One that left another belt has no start of its own to move.
-	if belt.is_empty() or belt.has("split") or not _start_at(belt.from):
+	var id := _nearest_belt(from, minf(GRIP, _nearest_building(from)[1]))
+	var belt := _belt(id)
+	if belt.is_empty() or not _can_split() and not _can_move(belt):
 		return false
-	_plan_to(belt.to, Ground.to_units(camera.ground_at(from)))
-	_dragging = Drag.MIDDLE
+	var at := Ground.to_units(camera.ground_at(from))
+	if not _split_from(id, at):
+		return false
+	_dragging = Drag.BELT
+	_drag_belt(at, false, null)
 	return true
 
 
+## Or 0.
+func _nearest_belt(place: Vector2, least: float) -> int:
+	var nearest := 0
+	for id in _belts:
+		var distance := _belts[id].distance_on_screen(place, camera)
+		if distance < least:
+			least = distance
+			nearest = id
+	return nearest
+
+
+## The belt that a tap or an entry of the list means, or 0.
+func _belt_near(at: Vector2i, thing: Dictionary) -> int:
+	if thing.get("kind") == "belt":
+		return thing.id
+	return _nearest_belt(camera.unproject_position(Ground.to_world(at.x, at.y)), GRIP)
+
+
+## Comes for the drags of roads too.
 func _on_drag_moved(to: Vector2) -> void:
+	if _dragging == Drag.NOTHING:
+		return
 	var at := Ground.to_units(camera.ground_at(to))
+	var building := _building_under(to)
+	var end: Variant = null if building == 0 else building
+	var on_pad: bool = Vector2(at.x - _snapshot.pad.x, at.y - _snapshot.pad.y).length() <= _snapshot.pad.radius
+	var is_end: bool = (building != 0 or on_pad) and end in _targets()
 	match _dragging:
 		Drag.MIDDLE:
 			_plan_to(spot.to, at)
+		Drag.BELT:
+			_drag_belt(at, is_end, end)
 		Drag.END:
-			var building := _building_under(to)
-			var end: Variant = null if building == 0 else building
-			var on_pad: bool = Vector2(at.x - _snapshot.pad.x, at.y - _snapshot.pad.y).length() <= _snapshot.pad.radius
-			if (building != 0 or on_pad) and end in _ends(_from):
-				if spot.is_empty() or spot.to != end:
-					_plan_to(end, null)
-			else:
-				# Not a route yet, only a line to the finger.
-				spot = {}
+			if not is_end:
 				var start := _building(_from)
-				_draw_line([{"x": start.x, "y": start.y}, {"x": at.x, "y": at.y}], "")
+				_follow_finger(Vector2i(start.x, start.y), at)
+			elif spot.is_empty() or spot.to != end:
+				_plan_to(end, null)
 	_show_panel()
 
 
+## Over another end, the belt splits. Anywhere else it moves, if it can.
+func _drag_belt(at: Vector2i, is_end: bool, end: Variant) -> void:
+	var belt := _belt(_held)
+	if is_end and _can_split():
+		_split = _held
+		if spot.is_empty() or spot.get("leaves", 0) == 0 or spot.to != end:
+			_plan_to(end, null)
+	elif _can_move(belt):
+		_split = 0
+		_plan_to(belt.to, at)
+	else:
+		_follow_finger(_split_at, at)
+
+
+## Not a route yet, only a line to the finger.
+func _follow_finger(start: Vector2i, at: Vector2i) -> void:
+	spot = {}
+	_draw_line([{"x": start.x, "y": start.y}, {"x": at.x, "y": at.y}], "")
+
+
 func _on_drag_ended(_to: Vector2, _canceled: bool) -> void:
-	if _dragging == Drag.END and spot.is_empty():
+	if _dragging in [Drag.END, Drag.BELT] and spot.is_empty():
 		_remove_preview()
 		_say_if_covered(_how_to_go_on())
 	_dragging = Drag.NOTHING
@@ -374,10 +423,22 @@ func _start_at(building: int) -> bool:
 		notice_wanted.emit(tr("chains.makes_nothing").format({"name": _name_of(building)}))
 		return false
 	_from = building
+	_split = 0
+	_held = 0
 	spot = {}
 	_remove_preview()
 	if _ends(building).is_empty():
 		notice_wanted.emit(tr("chains.nobody_takes").format({"goods": ChainWords.goods(_work(building).makes)}))
+	return true
+
+
+## Begins on a belt, which can go to another end from there.
+func _split_from(belt: int, at: Vector2i) -> bool:
+	if not _start_at(_belt(belt).from):
+		return false
+	_held = belt
+	_split = belt if _can_split() else 0
+	_split_at = at
 	return true
 
 
@@ -392,12 +453,13 @@ func _plan_to(to: Variant, bend: Variant) -> void:
 
 
 func _route(to: Variant, bend: Variant) -> Dictionary:
-	var answer: Variant = sim.ask(&"belt_route", [_from, to, bend])
-	return {} if answer == null or answer.is_empty() else answer.merged({"to": to, "bend": bend})
+	var answer: Variant = sim.ask(&"belt_route", [_from, to, bend]) if _split == 0 \
+			else sim.ask(&"split_route", [_split, _split_at, to, bend])
+	return {} if answer == null or answer.is_empty() else answer.merged({"to": to, "bend": bend, "leaves": _split})
 
 
 func _is_same(one: Dictionary, other: Dictionary) -> bool:
-	return one.to == other.to and one.bend == other.bend
+	return one.to == other.to and one.bend == other.bend and one.leaves == other.leaves
 
 
 func _draw_spot() -> void:
@@ -417,6 +479,9 @@ func _why_not(route: Dictionary) -> String:
 		return tr("chains.moves_in_calm")
 	if route.refused == "same_belt" and route.moves == null:
 		return tr("chains.joined_already")
+	# It was told to drag the middle, and that is what it does.
+	if route.refused == "same_belt" and route.bend != null:
+		return tr("chains.same_way")
 	return refusal(route.refused)
 
 
@@ -442,7 +507,8 @@ func _mark_old_way() -> void:
 	var old_way: int = 0 if moves == null else moves
 	if old_way != _old_way:
 		_old_way = old_way
-		_show_belts()
+		if not _snapshot.is_empty():
+			_show_belts()
 
 
 func _confirm_if_meant() -> void:
@@ -456,7 +522,8 @@ func _confirm() -> void:
 	if spot.refused != null:
 		notice_wanted.emit(_why_not(spot))
 		return
-	var order := {"type": "lay_belt", "from": _from, "to": spot.to}
+	var order := {"type": "lay_belt", "from": _from, "to": spot.to} if _split == 0 \
+			else {"type": "split_belt", "belt": _split, "x": _split_at.x, "y": _split_at.y, "to": spot.to}
 	if spot.bend != null:
 		order["bend_x"] = spot.bend.x
 		order["bend_y"] = spot.bend.y
@@ -592,9 +659,10 @@ func _show_panel() -> void:
 	elif is_placing():
 		var words := _how_to_go_on()
 		if not spot.is_empty():
-			words = tr("chains.planned").format({"goods": ChainWords.goods(_work(_from).makes),
+			words = tr("chains.planned" if _split == 0 else "chains.split_planned").format({"goods": ChainWords.goods(_work(_from).makes),
 					"to": ChainWords.end(spot.to, _name_of)}) if spot.refused == null else _why_not(spot)
-		_panel.show_plan(words, spot.get("metal", 0), not spot.is_empty() and spot.refused == null, spot.get("moves") != null)
+		_panel.show_plan(words, spot.get("metal", 0), not spot.is_empty() and spot.refused == null,
+				"chains.split" if _split != 0 else "chains.move" if spot.get("moves") != null else "chains.lay")
 	elif not belt.is_empty() and _to_mend == 0:
 		_panel.show_belt(belt, tr("chains.belt.short").format({"goods": ChainWords.goods(belt.goods)}) + " "
 				+ ChainWords.belt_state(belt, _snapshot.step, _steps_per_second), _asks, _can_be_first(belt))
@@ -614,8 +682,8 @@ func _call_for_mending() -> void:
 
 func _how_to_go_on() -> String:
 	if _from == 0:
-		return tr("chains.choose_start")
-	return tr("chains.choose_end").format({"goods": ChainWords.goods(_work(_from).makes)})
+		return tr("chains.choose_start_or_belt" if _can_split() and not _snapshot.chains.belts.is_empty() else "chains.choose_start")
+	return tr("chains.choose_end" if _split == 0 else "chains.choose_split_end").format({"goods": ChainWords.goods(_work(_from).makes)})
 
 
 ## While the open list covers the panel, messages take its place.
@@ -709,7 +777,7 @@ func _show_rings() -> void:
 	if is_placing() and _from == 0:
 		wanted = _snapshot.chains.works.map(func(one: Dictionary) -> int: return one.building)
 	elif is_placing():
-		wanted = _ends(_from)
+		wanted = _targets()
 	if wanted == _ringed:
 		return
 	_ringed = wanted
@@ -754,6 +822,14 @@ func _ends(building: int) -> Array:
 	return ends if ends != null else []
 
 
+## Where the new belt may go. One that leaves another belt goes somewhere else than that one.
+func _targets() -> Array:
+	var ends := _ends(_from)
+	if _split != 0 or _dragging == Drag.BELT:
+		ends.erase(_belt(_held).get("to"))
+	return ends
+
+
 func _may_lay() -> bool:
 	return _snapshot.outcome == null and (_snapshot.phase in ["calm", "warning"]
 			or _can_wait_and_move() and _snapshot.phase == "salvage" and _snapshot.fall < _snapshot.last_fall)
@@ -761,6 +837,16 @@ func _may_lay() -> bool:
 
 func _can_wait_and_move() -> bool:
 	return _snapshot.chains.get("wait_and_move", false)
+
+
+## One that left another belt has no start of its own to move.
+func _can_move(belt: Dictionary) -> bool:
+	return _can_wait_and_move() and not belt.has("split")
+
+
+## Nothing splits in the salvage, because a belt that waits may still move.
+func _can_split() -> bool:
+	return _snapshot.chains.has("split_metal") and _snapshot.phase != "salvage"
 
 
 func _about(belt: Dictionary) -> String:

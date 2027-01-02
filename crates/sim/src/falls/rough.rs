@@ -1,8 +1,9 @@
 //! Landing zones that start out as a rough area. Each shows exactly where it is only a few
-//! seconds before its own slag lands, or sooner near a mast (`masts/`).
+//! seconds before its own slag lands, or sooner near a mast (`masts/`)
+//! or with Checked twice (`lasting/checked.rs`).
 //!
 //! Everything the player could learn from goes by [`Sim::known_area`]. What is rough follows from
-//! the seed, the step and what masts have shown, so there is no state to keep here.
+//! the seed, the step and what those two have shown, so there is no state to keep here.
 
 use serde::{Deserialize, Serialize};
 
@@ -76,6 +77,11 @@ impl Sim {
     }
 
     pub(crate) fn is_rough(&self, zone: &Zone) -> bool {
+        self.starts_rough(zone) && !self.is_shown_by_check(zone.id)
+    }
+
+    /// Whether it is rough for a player without Checked twice.
+    pub(crate) fn starts_rough(&self, zone: &Zone) -> bool {
         self.rough().is_some_and(|rules| {
             let exact_steps = rules.exact_seconds * STEPS_PER_SECOND;
             self.clock.step + exact_steps < zone.lands_on_step
@@ -155,7 +161,13 @@ impl Sim {
             {
                 continue;
             }
-            self.tell_exact(index);
+            if self.is_shown_by_check(zone.id) {
+                // The player has known where it is since the forecast, when it was too soon to
+                // warn anybody.
+                self.warn_those_in_zone(index);
+            } else {
+                self.tell_exact(index);
+            }
         }
         for index in self.masts_look() {
             self.tell_exact(index);

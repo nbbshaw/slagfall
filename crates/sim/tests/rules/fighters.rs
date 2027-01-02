@@ -6,7 +6,7 @@ use super::ways::{BEHIND_CLIFF, LEDGE, SEED};
 use super::*;
 use slagfall_sim::{
     EnemyView, FighterEvent, FighterOrder, FighterView, FightersView, HomeReason, Land, LevelOrder,
-    LevelRules, RoughEvent, RoughRules, Specialist, WaveEvent, WaveView,
+    LevelRules, Pay, RoughEvent, RoughRules, Specialist, WaveEvent, WaveView,
 };
 
 /// Numbers of their own, so that tuning the game never changes what tests expect.
@@ -251,6 +251,7 @@ fn each_level_of_the_command_center_allows_more() {
     let mut rules = rules_with_fighters();
     let on = content("levels").replace("\"on\": false,", "");
     let mut levels: LevelRules = serde_json::from_str(&on).unwrap();
+    levels.goods_discount = None;
     for price in &mut levels.prices {
         (price.metal, price.rare_metal) = (1, 0);
     }
@@ -270,7 +271,13 @@ fn each_level_of_the_command_center_allows_more() {
         let save = sim.save("test", Land::Flat);
         assert_eq!(Sim::load(&save).unwrap().0, sim);
         let specialist = Specialist::Builder;
-        give(&mut sim, Order::Levels(LevelOrder::BuyLevel { specialist }));
+        give(
+            &mut sim,
+            Order::Levels(LevelOrder::BuyLevel {
+                specialist,
+                pay: Pay::Metal,
+            }),
+        );
     }
 
     // The free ones must fit the first level.

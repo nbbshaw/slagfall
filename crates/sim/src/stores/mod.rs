@@ -1,4 +1,4 @@
-//! Storehouses: a belt can end at one, and crews nearby take from its shelves.
+//! Storehouses: a belt can end at one, and crews and mortars nearby take from its shelves.
 //!
 //! What lies on the shelves is part of the flows in [`crate::chains`]. This folder says who takes
 //! from them, and what happens when one is broken: everything in it is lost, and powder blows up.

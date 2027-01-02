@@ -2,7 +2,7 @@ use super::chains::{DRILL, chain_rules, chains, place, refused, rich, run_to, wh
 use super::weather::{DUST, rules_with_cold};
 use super::*;
 use crate::fall_loop::content;
-use slagfall_sim::{Food, HiringOrder, HiringRules, Land, LevelOrder, LevelRules, Specialist};
+use slagfall_sim::{Food, HiringOrder, HiringRules, Land, LevelOrder, LevelRules, Pay, Specialist};
 
 /// The shipped charges, and slag that does no harm. Crews go to the shelter only when told to,
 /// because each that shelters takes a charge.
@@ -648,12 +648,19 @@ fn a_slow_crew_uses_its_charge_only_when_it_gathers() {
     rules.salvage.rare_metal_per_size = vec![1000, 900, 800];
     let levels = content("levels").replace("\"on\": false,", "");
     let mut levels: LevelRules = serde_json::from_str(&levels).unwrap();
+    levels.goods_discount = None;
     levels.prices[0].metal = 1;
     levels.builder.gather_percent = 1;
     rules.levels = Some(levels);
     let mut sim = whole_line(rules);
     let specialist = Specialist::Builder;
-    let events = give(&mut sim, Order::Levels(LevelOrder::BuyLevel { specialist }));
+    let events = give(
+        &mut sim,
+        Order::Levels(LevelOrder::BuyLevel {
+            specialist,
+            pay: Pay::Metal,
+        }),
+    );
     assert!(matches!(events[0], EventKind::Levels(_)), "{events:?}");
     give(&mut sim, fetch(4, None));
     run_to(&mut sim, WARNING_AT);

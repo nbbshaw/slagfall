@@ -9,7 +9,7 @@ use super::*;
 use slagfall_planet::RegionPos;
 use slagfall_sim::{
     EnemyKind, FighterOrder, FighterRules, LevelOrder, LevelRules, MineEvent, MineOrder, MineRules,
-    MinesView, ShieldStart, Specialist, WaveEvent,
+    MinesView, Pay, ShieldStart, Specialist, WaveEvent,
 };
 
 fn shipped_mines() -> MineRules {
@@ -413,6 +413,7 @@ fn a_builder_buries_one_faster_and_a_gatherer_more_slowly() {
     let mut rules = free_mines();
     let levels = content("levels").replace("\"on\": false,", "");
     let mut levels: LevelRules = serde_json::from_str(&levels).unwrap();
+    levels.goods_discount = None;
     for price in &mut levels.prices {
         (price.metal, price.rare_metal) = (0, 0);
     }
@@ -420,7 +421,13 @@ fn a_builder_buries_one_faster_and_a_gatherer_more_slowly() {
     let mut sim = sim_in_fall(rules, 2);
     let specialists = [Specialist::Builder, Specialist::Gatherer];
     for (specialist, steps, from_pad) in [(specialists[0], 15, 2000), (specialists[1], 60, 3000)] {
-        give(&mut sim, Order::Levels(LevelOrder::BuyLevel { specialist }));
+        give(
+            &mut sim,
+            Order::Levels(LevelOrder::BuyLevel {
+                specialist,
+                pay: Pay::Metal,
+            }),
+        );
         let crew = sim.snapshot().crews.last().unwrap().id;
         let at = on_the_way(&sim, from_pad);
         give(&mut sim, lay(crew, at));

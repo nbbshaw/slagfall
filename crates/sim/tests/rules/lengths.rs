@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 
 use super::*;
 use slagfall_sim::{
-    Land, LengthKind, LengthRules, MapRules, Question, QuestionEvent, QuestionRules, StageOrder,
-    StageRules,
+    HeavyFallRules, HeavySizes, Land, LengthKind, LengthRules, MapRules, Question, QuestionEvent,
+    QuestionRules, StageOrder, StageRules,
 };
 
 const SHORT: u32 = 2;
@@ -30,6 +30,7 @@ fn set_lengths(rules: &mut Rules, short: u32, normal: u32, hard: u32) {
         short: map(short, 1),
         normal: map(normal, 1),
         hard: map(hard, 2),
+        heavy_falls: None,
     });
 }
 
@@ -173,6 +174,119 @@ fn a_hard_map_adds_more_zones_and_more_slag_with_every_fall() {
             assert_eq!(slag, 8 + 2 * more * (fall - 1));
             run(&mut sim, CYCLE - WARNING_AT - 10);
         }
+    }
+}
+
+/// `slag` is how much more on a short, a normal and a hard map.
+fn with_heavy_falls(last_falls: u32, slag: [u32; 3]) -> Rules {
+    let [short, normal, hard] = slag;
+    let mut rules = rules_with_lengths();
+    rules.lengths.as_mut().unwrap().heavy_falls = Some(HeavyFallRules {
+        last_falls,
+        extra_slag: HeavySizes {
+            short,
+            normal,
+            hard,
+        },
+    });
+    rules
+}
+
+/// The sizes of each fall of the run, added up.
+fn slag_of_run(sim: &mut Sim) -> Vec<u32> {
+    let mut falls = Vec::new();
+    while sim.outcome().is_none() {
+        run(sim, WARNING_AT + 10);
+        falls.push(sim.snapshot().zones.iter().map(|one| one.likely_size).sum());
+        run(sim, CYCLE - WARNING_AT - 10);
+    }
+    falls
+}
+
+#[test]
+fn the_last_falls_are_as_heavy_as_the_file_says_for_each_length() {
+    let rules = with_heavy_falls(2, [0, 3, 4]);
+    for ((seed, _), (slag, heavy_from)) in one_of_each(&rules).into_iter().zip([
+        (vec![8, 10], None),
+        (vec![8, 13, 15], Some(2)),
+        (vec![8, 12, 16, 24, 28], Some(4)),
+    ]) {
+        let told = rules.run_length(seed).unwrap();
+        assert_eq!(told.heavy_from, heavy_from);
+        let mut sim = sim_with(seed, rules.clone());
+        assert_eq!(sim.snapshot().length, Some(told));
+        assert_eq!(slag_of_run(&mut sim), slag);
+    }
+}
+
+#[test]
+fn heavy_falls_bring_no_more_than_their_zones_can_hold() {
+    let rules = with_heavy_falls(2, [0, 0, 10_000]);
+    let (seed, _) = one_of_each(&rules)[2];
+    let slag = slag_of_run(&mut sim_with(seed, rules));
+    assert_eq!(slag, [8, 12, 16, 3 * 10, 3 * 12]);
+}
+
+#[test]
+fn a_run_with_heavy_falls_goes_on_from_its_save() {
+    let rules = with_heavy_falls(2, [0, 3, 4]);
+    let mut other = rules.clone();
+    other.lengths.as_mut().unwrap().heavy_falls = None;
+    for (seed, falls) in one_of_each(&rules) {
+        let mut sim = sim_with(seed, rules.clone());
+        run(&mut sim, CYCLE + 10);
+        let (mut loaded, _) = Sim::load(&sim.save("test", Land::Flat)).unwrap();
+        assert_eq!(loaded, sim);
+        assert!(loaded.plays_by(&rules) && !loaded.plays_by(&other));
+        assert_eq!(end_of(&mut loaded), (falls, Outcome::Survived));
+    }
+}
+
+#[test]
+fn heavy_falls_ship_switched_off_and_nothing_tells_of_them() {
+    let rules = crate::shipped::shipped_rules();
+    assert_eq!(rules.lengths.as_ref().unwrap().heavy_falls, None);
+    for seed in 0..20 {
+        let told = serde_json::to_value(rules.run_length(seed)).unwrap();
+        assert!(told.get("heavy_from").is_none());
+    }
+}
+
+/// As the design has them: falls 6 to 8 of 8 and 10 to 12 of 12, and none of 5.
+#[test]
+fn the_heavy_falls_in_the_file_are_the_last_three_of_maps_with_eight_or_twelve() {
+    let rules = Rules::from_files(|name| {
+        let text = crate::shipped::shipped_content(name);
+        match name {
+            "lengths" => text.replace("\"on\": false", "\"on\": true"),
+            _ => text,
+        }
+    })
+    .unwrap();
+    for seed in 0..20 {
+        let told = rules.run_length(seed).unwrap();
+        let from = [(5, None), (8, Some(6)), (12, Some(10))];
+        assert!(from.contains(&(told.falls, told.heavy_from)), "{told:?}");
+    }
+}
+
+#[test]
+fn heavy_falls_out_of_range_are_refused() {
+    for (last_falls, slag, named) in [
+        (0, [0, 1, 1], "last_falls for short"),
+        (101, [0, 0, 0], "last_falls for short"),
+        (3, [1, 1, 1], "last_falls for short"),
+        (4, [0, 1, 1], "last_falls for normal"),
+        (6, [0, 0, 1], "last_falls for hard"),
+        (2, [10_001, 1, 1], "extra_slag for short"),
+        (2, [0, 1, 10_001], "extra_slag for hard"),
+    ] {
+        let rules = with_heavy_falls(last_falls, slag);
+        let error = Sim::new(1, rules, Region::flat()).unwrap_err();
+        assert!(
+            error.starts_with("lengths.json: ") && error.contains(named),
+            "{error}"
+        );
     }
 }
 

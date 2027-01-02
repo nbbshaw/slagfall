@@ -1,5 +1,5 @@
 use slagfall_sim::{
-    FallRefused, Land, Priority, PriorityRules, Settled, SettledEvent, SettledEventKind,
+    FallRefused, HeavySlag, Land, Priority, PriorityRules, Settled, SettledEvent, SettledEventKind,
     SettledRules,
 };
 
@@ -590,6 +590,30 @@ fn a_region_settled_after_a_heavier_fall_keeps_getting_heavier_ones() {
     };
     let (growing, steady) = (cuts(growing), cuts(steady));
     assert!(growing * 2 > steady * 3, "{growing} against {steady}");
+}
+
+/// The slag that heavy falls add is part of the last fall, and is not added again.
+#[test]
+fn a_region_settled_after_heavy_falls_keeps_getting_falls_like_the_last() {
+    let mut growing = settling_rules();
+    growing.falls.count = 2;
+    growing.falls.extra_zones = 10;
+    growing.falls.extra_slag = 20;
+    let mut heavy = growing.clone();
+    heavy.falls.extra_slag = 12;
+    heavy.falls.heavy = Some(HeavySlag {
+        from_fall: 2,
+        extra_slag: 8,
+    });
+    let after = |rules: Rules| {
+        let mut region = settled(1, rules);
+        let begins = region.step() + 10;
+        region.expect_fall(3, begins).unwrap();
+        region.advance_to(begins + 2900)
+    };
+    let events = after(heavy);
+    assert!(events.iter().any(is_cut));
+    assert_eq!(events, after(growing));
 }
 
 /// Mending may be free. Then it goes on as long as there are cut belts, even at the end of all

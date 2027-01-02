@@ -4,13 +4,14 @@
   "giving_up_counts_from_fall": 3,
   "most_choices": 3,
   "wins_before_harder": 2,
-  "danger": { "waves_percent": 10, "rare_metal_percent": 10, "steps_for_slag": 3 },
+  "danger": { "waves_percent": 10, "rare_metal_percent": 10, "steps_for_slag": 2 },
   "causes": {
     "crews_down": 2,
     "no_metal_seconds": 20,
     "big_hit_size": 3
   },
-  "grace_period": [{ "health_percent": 10, "spared_seconds": 10 }],
+  "checked_twice": [{ "shows_size": true }],
+  "grace_period": [{ "health_percent": 1, "spared_seconds": 1 }],
   "handover_notes": [{ "trainings": 1 }],
   "longer_form": [{ "more_choices": 1 }],
   "lost_property": [{ "metal": 60, "least_tiles_away": 12, "gone_after_fall": 2 }]

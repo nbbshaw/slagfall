@@ -509,8 +509,7 @@ fn a_run_goes_on_the_same_after_loading() {
 #[test]
 fn grace_period_also_holds_against_shells() {
     let mut rules = rules_with_lobbers();
-    let text = content("lasting").replacen("\"on\": false,", "", 1);
-    rules.lasting = Some(serde_json::from_str(&text).unwrap());
+    rules.lasting = Some(super::lasting::lasting());
     rules.pad.damage_per_size = 0;
     let health = rules.pad.health;
     rules.lobbers.as_mut().unwrap().pad_damage = health / 2;
