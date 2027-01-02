@@ -23,6 +23,8 @@ var _started_at := -1
 var _told_of_pad := false
 ## The same since the last snapshot, and the crews that have gone to fight by themselves since then.
 var _pad_just_told := false
+## Whether the player was told in this run why a gun does so little to a roofback.
+var _told_of_roof := false
 var _defenders: Array[String] = []
 ## What the report says about the waves since the last one, and how many of these lines were
 ## in a report already. A wave can also be beaten between two falls.
@@ -45,6 +47,7 @@ func clear() -> void:
 	_step = -1
 	_started_at = -1
 	_told_of_pad = false
+	_told_of_roof = false
 	_report.clear()
 	_told_lines = 0
 	_shapes.clear()
@@ -57,12 +60,8 @@ func top_panel() -> Control:
 	return _panel
 
 
-func crowd() -> Dictionary[String, Transform3D]:
+func crowds() -> Dictionary[Mesh, Dictionary]:
 	return _shapes.places
-
-
-func crowd_mesh() -> Mesh:
-	return _shapes.mesh()
 
 
 func labels() -> Array[MapLabel]:
@@ -73,15 +72,30 @@ func show_snapshot(snapshot: Dictionary, _steps_per_second: int) -> void:
 	_snapshot = snapshot
 	_tell_who_defends()
 	_pad_just_told = false
-	_shapes.show_enemies(snapshot.waves.enemies, snapshot.pad, snapshot.step != _step)
+	for rules: Dictionary in snapshot.waves.get("kinds", []):
+		_shapes.prepare(rules.kind)
+	_shapes.show_enemies(_as_drawn(snapshot), snapshot.pad, snapshot.step != _step)
 	_step = snapshot.step
-	_panel.show_words(WaveWords.news(snapshot), WaveWords.news(snapshot, false))
+	_panel.show_words(WaveWords.news(snapshot, true, true), WaveWords.news(snapshot, false, true))
 	for part: Array in [[_route_here, snapshot.waves.here], [_route_coming, snapshot.waves.coming]]:
 		var route: WaveRoute = part[0]
 		route.visible = part[1] != null and snapshot.outcome == null
 		if route.visible:
 			var left: int = part[1].to_come
 			route.lay(part[1].route, snapshot.pad.radius, tr_n("waves.map.comes", "waves.map.comes.many", left).format({"count": left}) if left > 0 else "")
+
+
+## The enemies, with how high one stands on a wall, and a mark for each lobber.
+func _as_drawn(snapshot: Dictionary) -> Array:
+	return snapshot.waves.enemies.map(func(enemy: Dictionary) -> Dictionary:
+		var lobber := WaveWords.lobber(snapshot, enemy.id)
+		if not lobber.is_empty():
+			return enemy.merged({"mark": "stands" if lobber.stands else "spent" if lobber.shells == 0 else ""})
+		if enemy.get("on_wall") != null and snapshot.has("walls"):
+			for side: Dictionary in snapshot.walls.sides:
+				if side.side == enemy.on_wall:
+					return enemy.merged({"lift": WallShape.top(side.health, snapshot.walls)})
+		return enemy)
 
 
 ## Until the first of them is at the outpost, because then that is where to look. This does not go
@@ -104,8 +118,9 @@ func things(snapshot: Dictionary) -> Array[Dictionary]:
 		# At the pad they are drawn beside each other, and are touched where they are drawn.
 		var drawn: Variant = _shapes.place_of(enemy.id) if enemy.at_pad else null
 		var at := Ground.to_units(drawn) if drawn != null else Vector2i(enemy.x, enemy.y)
-		found.append({"kind": "enemy", "id": enemy.id, "x": at.x, "y": at.y, "width": 1.8, "height": 3.0,
-				"text": WaveWords.enemy(enemy)})
+		var kind := EnemyKinds.of(enemy.kind)
+		found.append({"kind": "enemy", "id": enemy.id, "x": at.x, "y": at.y, "width": kind.width, "height": kind.height,
+				"text": WaveWords.enemy(enemy, WaveWords.lobber(snapshot, enemy.id))})
 	return found
 
 
@@ -116,7 +131,7 @@ func pick(target: Dictionary, crew: int) -> bool:
 	if enemy.is_empty():
 		return false
 	if crew == 0:
-		notice_wanted.emit(WaveWords.enemy(enemy) + " " + tr("waves.how_to_fight"))
+		notice_wanted.emit(WaveWords.enemy(enemy, WaveWords.lobber(_snapshot, enemy.id)) + " " + WaveWords.how_to_fight(enemy.kind))
 		return true
 	var to := Vector2(enemy.x, enemy.y)
 	if not enemy.at_pad and _snapshot.waves.here != null:
@@ -205,7 +220,11 @@ func show_event(event: Dictionary) -> void:
 				_started_at = event.step
 				# Later, because calm begins in the same step, and what is told of it matters less.
 				var key := "waves.started.paused" if AccessOptions.pause_at_warning else "waves.started"
-				notice_wanted.emit.call_deferred(tr_n(key, key + ".many", event.count).format({"count": event.count}))
+				var words := tr_n(key, key + ".many", event.count).format({"count": event.count})
+				var kinds := WaveWords.kinds(event)
+				if not kinds.is_empty():
+					words += " " + tr("waves.among_them").format({"kinds": kinds})
+				notice_wanted.emit.call_deferred(words)
 		"enemy_reached_pad":
 			if not _told_of_pad:
 				_told_of_pad = true
@@ -238,6 +257,15 @@ func show_event(event: Dictionary) -> void:
 				var crew := _find(_snapshot.get("crews", []), event.crew)
 				if not crew.is_empty():
 					show_hit("crew %d" % event.crew, Ground.to_world(crew.x, crew.y), _shapes.place_of(event.enemy), false)
+		"shot_bounced":
+			for building: Dictionary in _snapshot.get("buildings", {}).get("placed", []):
+				if building.id == event.building:
+					_shapes.show_bounce(Ground.to_world(building.x, building.y))
+			if not _told_of_roof:
+				_told_of_roof = true
+				news_wanted.emit(tr("waves.roof"))
+		"lobber_threw":
+			_shapes.aim(event.enemy, Ground.to_world(event.target_x, event.target_y))
 		"enemy_wrecked":
 			show_wreck(event)
 		"wave_beaten":
@@ -245,6 +273,12 @@ func show_event(event: Dictionary) -> void:
 					{"count": event.count, "slag": event.wrecked_by_slag})
 			_report.append(words)
 			notice_wanted.emit(words)
+		"wave_left":
+			# Without lobbers, a wave only leaves as the next one sets off or the run ends.
+			if _snapshot.has("lobbers"):
+				var words := tr_n("waves.left", "waves.left.many", event.left).format({"count": event.left})
+				_report.append(words)
+				notice_wanted.emit(words)
 
 
 func report(whole_run: bool) -> String:
@@ -254,6 +288,9 @@ func report(whole_run: bool) -> String:
 ## What an enemy or a crew does to another. A finished effect would start here. `from` or `to`
 ## is null when it is not drawn.
 func show_hit(who: String, from: Variant, to: Variant, by_enemy: bool, strong := false) -> void:
+	# What a lobber hits, its shell has hit.
+	if by_enemy and _snapshot.has("lobbers") and _shapes.kind_of(who.to_int()) == "lobber":
+		return
 	if from != null and to != null:
 		_shapes.show_hit(who, from, to, by_enemy, strong)
 
@@ -261,7 +298,7 @@ func show_hit(who: String, from: Variant, to: Variant, by_enemy: bool, strong :=
 ## What is left of an enemy for a moment. A finished effect would start here.
 func show_wreck(event: Dictionary) -> void:
 	var drawn: Variant = _shapes.place_of(event.enemy)
-	_shapes.show_wreck(drawn if drawn != null else Ground.to_world(event.x, event.y), event.enemy)
+	_shapes.show_wreck(drawn if drawn != null else Ground.to_world(event.x, event.y), event.enemy, event.kind)
 
 
 ## The part of the pad in front of an enemy, a few metres in.

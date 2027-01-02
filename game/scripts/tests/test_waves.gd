@@ -48,7 +48,7 @@ func test_it_says_why_fewer_come() -> void:
 func test_enemies_are_drawn() -> void:
 	var sim := _enemies_run()
 	var shapes := _feature()._shapes
-	_check(shapes._bodies.multimesh.visible_instance_count == 3, "one shape for each")
+	_check(shapes._bodies["marcher"].multimesh.visible_instance_count == 3, "one shape for each")
 	_check(is_equal_approx(shapes._enemies[2].health, 0.5), "with the health it has left")
 	_check("Wave: 5 of 6" in _text("WavesWords"), "those to come or out of view count as left: " + _text("WavesWords"))
 	sim.state.waves.enemies[0].x += 100
@@ -59,7 +59,7 @@ func test_enemies_are_drawn() -> void:
 	sim.state.waves.enemies.remove_at(0)
 	_show(sim)
 	shapes.draw(1.0, 0.0)
-	_check(shapes._bodies.multimesh.visible_instance_count == 2, "one that is gone is not drawn")
+	_check(shapes._bodies["marcher"].multimesh.visible_instance_count == 2, "one that is gone is not drawn")
 
 
 func test_they_stand_side_by_side_at_the_pad() -> void:
@@ -125,11 +125,11 @@ func test_hits_and_wrecks() -> void:
 	shapes._process(0.7)
 	shapes._process(0.1)
 	_event({"type": "enemy_wrecked", "enemy": 2, "kind": "marcher", "crew": null, "zone": 4, "x": 2400, "y": 8192})
-	_check(shapes._wrecks.multimesh.visible_instance_count == 1, "a wreck stays for a moment")
+	_check(shapes._wrecks["marcher"].multimesh.visible_instance_count == 1, "a wreck stays for a moment")
 	shapes._process(1.1)
 	_check(shapes._hits.is_empty(), "the lines go")
 	shapes._process(4.0)
-	_check(shapes._wrecks.multimesh.visible_instance_count == 0 and not shapes.is_processing(), "then the wreck, and nothing runs on")
+	_check(shapes._wrecks["marcher"].multimesh.visible_instance_count == 0 and not shapes.is_processing(), "then the wreck, and nothing runs on")
 	_event({"type": "enemy_hit_crew", "enemy": 99, "crew": 1, "x": 3100, "y": 8192, "damage": 5, "health": 0})
 	_check("knocked out Flint" in _text("Notice"), "a crew that goes down is told, also by an enemy that is not drawn")
 	_show(sim)
@@ -336,15 +336,15 @@ func test_colours_for_the_colour_blind() -> void:
 func test_finished_models() -> void:
 	Looks.models = true
 	var sim := _enemies_run()
-	var mesh := _feature()._shapes._bodies.multimesh.mesh
+	var mesh := _feature()._shapes._bodies["marcher"].multimesh.mesh
 	_check(mesh.get_surface_count() == 1 and mesh.get_aabb().size.y > 1.5, "one mesh with one material")
 	Palette.colour_blind_friendly = true
 	_show(sim)
-	var friendly := _feature()._shapes._bodies.multimesh.mesh
+	var friendly := _feature()._shapes._bodies["marcher"].multimesh.mesh
 	_check(_palette_has(friendly, Palette.FRIENDLY[Palette.MACHINE]) and not _palette_has(friendly, Palette.MACHINE), "its lights change with the setting")
 	Palette.colour_blind_friendly = false
 	_show(sim)
-	_check(_feature()._shapes._bodies.multimesh.mesh == mesh, "and back")
+	_check(_feature()._shapes._bodies["marcher"].multimesh.mesh == mesh, "and back")
 	Looks.models = false
 	_show(sim)
 
@@ -384,6 +384,133 @@ func test_an_arrow_leads_to_where_they_come_from() -> void:
 		_show(sim)
 		await _frames()
 		_check(hud.pointers.covers().is_empty(), "with one at the outpost, that is where to look")
+
+
+func test_kinds_of_machines_have_names() -> void:
+	tree.root.size = Vector2i(1280, 720)
+	var sim := _wave_run()
+	var kinds := [{"kind": "marcher", "count": 4}, {"kind": "climber", "count": 2}, {"kind": "lobber", "count": 1}]
+	sim.state.waves.coming = _wave(2, "in_calm", 7, 7).merged({"kinds": kinds})
+	_show(sim)
+	_check(_text("WavesWords") == "7 machines come in the calm before fall 2, with 1 Lobber", "the panel names the most dangerous: " + _text("WavesWords"))
+	_check("with 1 Lobber and 2 Climbers" in _feature().words_at("pad", Vector2i.ZERO), "the list names them all")
+	var forecast := {"type": "wave_forecast", "fall": 3, "timing": "through_the_fall", "kind": "marcher", "count": 7, "kinds": kinds, "x": 128, "y": 8192}
+	_event(forecast)
+	_check(_text("Notice") == "7 machines come in fall 3, with 1 Lobber and 2 Climbers", "so does the message: " + _text("Notice"))
+	_event({"type": "wave_started", "fall": 2, "count": 7, "kinds": kinds, "timing": "in_calm"})
+	await _frames()
+	_check(_text("Notice").ends_with("on their way to the outpost. Among them: 1 Lobber and 2 Climbers."), "and the one as they set off: " + _text("Notice"))
+	sim.state.waves.coming.kinds = [{"kind": "marcher", "count": 5}, {"kind": "roofback", "count": 2}]
+	for size: Vector2i in [Vector2i(360, 640), Vector2i(640, 360)]:
+		tree.root.size = size
+		TextSize.apply(tree, 2.0)
+		sim.state.phase = "fall"
+		_show(sim)
+		for kind in WaveWords.KINDS:
+			var enemy := _enemy(1, 3000).merged({"kind": kind, "covered": true}, true)
+			hud.notice.show_notice(WaveWords.enemy(enemy) + " " + WaveWords.how_to_fight(kind))
+			await _frames()
+			_check(hud.safe_part().encloses(hud.notice.get_global_rect()), "with large text, what a %s is fits at %s: %s" % [kind, size, hud.notice.get_global_rect()])
+	TextSize.apply(tree, 1.0)
+	tree.root.size = Vector2i(1280, 720)
+	await _frames()
+
+
+func test_the_list_says_what_each_kind_does() -> void:
+	# Each is what the snapshot adds, what it says of a lobber, and some of the words.
+	for case: Array in [
+		[{}, {}, "Machine on its way to the outpost: 100 of 100 health."],
+		[{"covered": true}, {}, "Machine on its way to the outpost: 100 of 100 health. It is under a Roofback's roof, so ground guns can't hit it."],
+		[{"kind": "climber"}, {}, "Climber on its way to the outpost: 100 of 100 health."],
+		[{"kind": "climber", "on_wall": 2}, {}, "Climber on top of a wall: 100 of 100 health."],
+		[{"kind": "roofback", "at_pad": true}, {}, "Roofback at the outpost: 100 of 100 health."],
+		[{"kind": "lobber"}, {}, "Lobber on its way to the outpost: 100 of 100 health."],
+		[{"kind": "lobber"}, {"stands": false, "shells": 5}, "Lobber on its way to the outpost: 100 of 100 health."],
+		[{"kind": "lobber"}, {"stands": true, "shells": 12}, "Lobber standing still to throw, 12 shells left: 100 of 100 health."],
+		[{"kind": "lobber"}, {"stands": true, "shells": 1}, "Lobber standing still to throw, 1 shell left: 100 of 100 health."],
+		[{"kind": "lobber"}, {"stands": false, "shells": 0}, "Lobber without shells, walking away: 100 of 100 health."],
+	]:
+		var words := WaveWords.enemy(_enemy(1, 3000).merged(case[0], true), case[1])
+		_check(words == case[2], "%s: %s" % [case[0], words])
+
+
+func test_each_kind_has_its_own_shape() -> void:
+	for models: bool in [false, true]:
+		Looks.models = models
+		var sim := _wave_run()
+		# As in a run with these kinds on, from its beginning.
+		sim.state.waves["kinds"] = WaveWords.KINDS.map(func(kind: String) -> Dictionary: return {"kind": kind, "max_health": 60})
+		sim.state.walls = {"max_health": 60, "most_without_trap": 20, "sides": [{"side": 2, "x": 7424, "y": 8192, "health": 60, "traps_with": null, "would_trap_with": null, "slag": null}],
+				"trapped_sizes": 2, "damage_per_size": 10, "crumbles": 40, "metal_per_second": 2, "health_per_metal": 1, "health_per_slag_metal": 2, "leans_to": null}
+		_show(sim)
+		var shapes := _feature()._shapes
+		_check(shapes._bodies.size() == 4, "every kind is ready before its first wave")
+		sim.state.waves.enemies = [_enemy(1, 3000), _enemy(2, 2000).merged({"kind": "climber"}, true),
+				_enemy(3, 1000).merged({"kind": "roofback"}, true), _enemy(4, 500).merged({"kind": "lobber"}, true)]
+		_show(sim)
+		shapes.draw(1.0, 0.0)
+		var meshes := {}
+		for kind in shapes._bodies:
+			_check(shapes._bodies[kind].multimesh.visible_instance_count == 1, "one %s is drawn" % kind)
+			meshes[shapes._bodies[kind].multimesh.mesh] = true
+		_check(meshes.size() == 4, "no two kinds look the same")
+		_check(shapes._tops["lobber"].multimesh.visible_instance_count == 1, "a lobber has a part that turns")
+		var shadows := []
+		for mesh: Mesh in shapes.places:
+			shadows.append_array(shapes.places[mesh].keys())
+		_check(shadows.size() == 5 and "enemy 4 top" in shadows, "all throw a shadow: %s" % [shadows])
+		var place := func(kind: String, id: int) -> Transform3D: return shapes.places[shapes._bodies[kind].multimesh.mesh]["enemy %d" % id]
+		var low: float = place.call("climber", 2).origin.y
+		sim.state.waves.enemies[1]["on_wall"] = 2
+		_show(sim)
+		shapes.draw(1.0, 10.0)
+		var high: float = place.call("climber", 2).origin.y
+		_check(high - low > 2.9, "one on a wall stands on top of it: %s" % (high - low))
+		sim.state.waves.enemies[1].erase("on_wall")
+		_show(sim)
+		shapes.draw(1.0, 10.0)
+		_check(is_equal_approx(place.call("climber", 2).origin.y, low) and not shapes._settling, "and is down again behind it")
+		_event({"type": "enemy_wrecked", "enemy": 3, "kind": "roofback", "crew": null, "zone": null, "x": 1000, "y": 8192})
+		_check(shapes._wrecks["roofback"].multimesh.visible_instance_count == 1, "each leaves a wreck of its own")
+	Looks.models = false
+
+
+func test_wide_ones_have_room_at_the_pad() -> void:
+	var sim := _wave_run()
+	for id in range(1, 13):
+		sim.state.waves.enemies.append(_enemy(id, 7552, true).merged({"kind": "roofback" if id % 3 == 0 else "marcher"}, true))
+	_show(sim)
+	var shapes := _feature()._shapes
+	shapes.draw(1.0, 100.0)
+	for one in range(1, 13):
+		for other in range(one + 1, 13):
+			var room: float = EnemyKinds.of(shapes.kind_of(one)).room + EnemyKinds.of(shapes.kind_of(other)).room
+			var apart: float = shapes.place_of(one).distance_to(shapes.place_of(other))
+			_check(apart >= room, "%s and %s do not stand in each other: %s" % [one, other, apart])
+
+
+func test_a_roof_is_shown() -> void:
+	var sim := _enemies_run()
+	var shapes := _feature()._shapes
+	sim.state.waves.enemies[0].merge({"id": 11, "kind": "roofback"}, true)
+	sim.state.waves.enemies[1]["covered"] = true
+	sim.state.buildings = {"kinds": [], "placed": [{"id": 8, "kind": "ground_gun", "x": 5000, "y": 8192, "width": 2, "depth": 2, "health": 40, "max_health": 40, "ready_at_step": 0}]}
+	_show(sim)
+	shapes.draw(1.0, 0.0)
+	_check(shapes._signs.multimesh.visible_instance_count == 1, "one that guns can't hit has a sign")
+	_event({"type": "shot_bounced", "enemy": 11, "building": 8, "x": 3000, "y": 8192})
+	await _frames(1)
+	_check(shapes._signs.multimesh.visible_instance_count == 2, "so has a gun that hits a roof")
+	_check("Roofback's roof stops most" in _text("Notice"), "the first time, a message says why: " + _text("Notice"))
+	shapes._process(2.0)
+	_check(shapes._signs.multimesh.visible_instance_count == 1 and not shapes.is_processing(), "its sign goes once it stops")
+	sim.state.waves.enemies[1].erase("covered")
+	sim.state.waves.enemies[0]["roof_dropped"] = true
+	_show(sim)
+	shapes.draw(1.0, 0.0)
+	_check(shapes._signs.multimesh.visible_instance_count == 0, "nobody is under a roof that is down")
+	var place: Transform3D = shapes.places[shapes._bodies["roofback"].multimesh.mesh]["enemy 11"]
+	_check(place.basis.y.angle_to(Vector3.UP) > 0.1, "and it stands bent")
 
 
 func _wave_run() -> FakeSim:

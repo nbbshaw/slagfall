@@ -130,13 +130,10 @@ func standing() -> Dictionary[String, Node3D]:
 	return {}
 
 
-## The same for many things that share `crowd_mesh`: where each one stands.
-func crowd() -> Dictionary[String, Transform3D]:
+## The same for many things that share a mesh: where each one stands, by that mesh and its name.
+## No two have the same name.
+func crowds() -> Dictionary[Mesh, Dictionary]:
 	return {}
-
-
-func crowd_mesh() -> Mesh:
-	return null
 
 
 ## Words on the map that must not cover others, the most important first.
