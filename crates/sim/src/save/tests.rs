@@ -761,16 +761,46 @@ fn a_save_that_is_wrong_about_masts_is_refused() {
         other["zone"] = zone.into();
         other
     };
+    let mut by_nobody = shown.clone();
+    by_nobody["mast"] = 0.into();
     for wrong in [
         vec![of(0)],
         vec![of(99)],
         vec![shown.clone(), shown.clone()],
+        vec![by_nobody],
     ] {
         let mut save = save.clone();
         save["masts"]["state"]["shown"] = wrong.into();
         let why = "the save makes no sense: the zones that a mast has shown";
         assert_eq!(refused(&save), Err(LoadError::Damaged(why.into())));
     }
+
+    let damaged = |save: &Value| match refused(save) {
+        Err(LoadError::Damaged(why)) => why,
+        other => panic!("{other:?}"),
+    };
+    // On by the rules and off in the run, or the other way around.
+    for half in ["rules", "state"] {
+        let mut save = save.clone();
+        save["masts"][half] = Value::Null;
+        assert!(damaged(&save).contains("masts: invalid type: null"));
+    }
+    // The largest number there is must not crash the check of the masts.
+    let mut endless = save.clone();
+    endless["falls"]["rules"]["rough"]["exact_seconds"] = u32::MAX.into();
+    assert!(damaged(&endless).contains("rough exact_seconds"));
+    let mut calm = None;
+    replay
+        .watch(|sim, _| {
+            if calm.is_none() && sim.snapshot().phase == Phase::Calm {
+                calm = Some(body(sim));
+            }
+        })
+        .unwrap();
+    let mut calm = calm.unwrap();
+    assert_eq!(refused(&calm), Ok(()));
+    calm["masts"]["state"]["shown"] = vec![shown].into();
+    assert!(damaged(&calm).contains("a mast sees slag in a quiet phase"));
 }
 
 /// The player would miss the next change if the save were wrong about what they last heard.

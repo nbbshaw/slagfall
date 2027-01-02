@@ -50,7 +50,8 @@ impl MastRules {
             let named = |why: String| format!("{name}: {why}");
             kind.building.check().map_err(named)?;
             in_range("reach", kind.reach, 1, MAP_SIZE).map_err(named)?;
-            let sooner = rough.exact_seconds + 1;
+            // The falls may be out of range themselves, as in an edited save.
+            let sooner = rough.exact_seconds.saturating_add(1);
             in_range("exact_seconds", kind.exact_seconds, sooner, 1001).map_err(named)?;
             if names.contains(&name) {
                 return Err(format!("the kind {name} is given twice"));

@@ -912,7 +912,6 @@ fn with_chains(mut rules: Rules) -> Rules {
     rules
 }
 
-/// The shipped ones, for less powder and on every pile that has any rare metal.
 /// The shipped mast, for so little that many get built.
 fn cheap_masts() -> MastRules {
     let shipped = fall_loop::content("masts").replace("\"on\": false,", "");
@@ -921,6 +920,7 @@ fn cheap_masts() -> MastRules {
     masts
 }
 
+/// The shipped ones, for less powder and on every pile that has any rare metal.
 fn with_charges(mut rules: Rules) -> Rules {
     let shipped = fall_loop::content("charges").replace("\"on\": false,", "");
     let mut charges: ChargeRules = serde_json::from_str(&shipped).unwrap();

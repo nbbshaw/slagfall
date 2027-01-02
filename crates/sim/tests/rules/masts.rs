@@ -1,6 +1,6 @@
 use slagfall_sim::{
-    BeaconEvent, BeaconOrder, MastKind, MastRules, RealSlag, RoughEvent, RoughRules, WeatherKind,
-    ZoneView,
+    BeaconEvent, BeaconOrder, MastKind, MastRules, RealSlag, RoughEvent, RoughRules, ScoutingEvent,
+    WeatherKind, ZoneView,
 };
 
 use super::buildings::{place, with_buildings};
@@ -399,6 +399,25 @@ fn a_broken_mast_shows_nothing_until_it_is_repaired() {
     );
 }
 
+/// Crews see little, so that many zones stay hidden.
+fn scouting_rules() -> ScoutingRules {
+    ScoutingRules {
+        pad_sight: 5,
+        crew_sight: CrewSight {
+            glass_desert: 3,
+            slag_sea: 3,
+            fungus_forest: 3,
+            polar_ice: 3,
+            canyon: 3,
+            megastructure: 3,
+            caves: 3,
+        },
+        building_sight: 2,
+        goal_percent: 60,
+        stops_for_slag: true,
+    }
+}
+
 /// Masts tell where zones are, and not that there is one.
 #[test]
 fn a_mast_says_nothing_of_a_zone_that_scouting_hides() {
@@ -407,21 +426,7 @@ fn a_mast_says_nothing_of_a_zone_that_scouting_hides() {
         let mut rules = mast_rules();
         let mast = &mut rules.masts.as_mut().unwrap().masts[0];
         (mast.reach, mast.exact_seconds) = (MAP_SIZE, 1000);
-        rules.scouting = Some(ScoutingRules {
-            pad_sight: 5,
-            crew_sight: CrewSight {
-                glass_desert: 3,
-                slag_sea: 3,
-                fungus_forest: 3,
-                polar_ice: 3,
-                canyon: 3,
-                megastructure: 3,
-                caves: 3,
-            },
-            building_sight: 2,
-            goal_percent: 60,
-            stops_for_slag: true,
-        });
+        rules.scouting = Some(scouting_rules());
         let mut sim = sim_with(seed, rules);
         earn(&mut sim);
         give(&mut sim, place(NAME, 9_216, 8_300));
@@ -499,6 +504,34 @@ fn the_shipped_mast_needs_rough_zones_and_buildings() {
 }
 
 #[test]
+fn a_mast_shares_its_name_with_no_other_building() {
+    for (name, kept) in [
+        ("watch_mast", true),
+        ("power_generator", false),
+        ("ground_gun", false),
+        ("powder_workshop", false),
+    ] {
+        let rules = Rules::from_files(|file| {
+            let mut text: serde_json::Value = serde_json::from_str(&content(file)).unwrap();
+            match file {
+                "falls" => text["rough"]["on"] = true.into(),
+                "buildings" | "chains" | "power" | "waves" | "guns" => text["on"] = true.into(),
+                "masts" => {
+                    text["on"] = true.into();
+                    text["masts"][0]["building"]["name"] = name.into();
+                }
+                _ => {}
+            }
+            text.to_string()
+        });
+        match rules {
+            Ok(_) => assert!(kept, "{name}"),
+            Err(why) => assert!(!kept && why.contains("given twice"), "{name}: {why}"),
+        }
+    }
+}
+
+#[test]
 fn masts_out_of_range_are_refused() {
     let refusal = |change: fn(&mut MastKind)| {
         let mut rules = mast_rules();
@@ -512,7 +545,197 @@ fn masts_out_of_range_are_refused() {
     assert!(refusal(|mast| mast.reach = 0).unwrap().contains("reach"));
     let twice = refusal(|mast| mast.building.name = "shed".into());
     assert!(twice.unwrap().contains("given twice"));
+    assert_eq!(refusal(|mast| mast.reach = MAP_SIZE), None);
+    let error = refusal(|mast| mast.reach = MAP_SIZE + 1);
+    assert!(error.unwrap().contains("reach"));
+    assert_eq!(refusal(|mast| mast.exact_seconds = 1001), None);
+    let error = refusal(|mast| mast.exact_seconds = 1002);
+    assert!(error.unwrap().contains("exact_seconds"));
+    let mut same = mast_rules();
+    let masts = &mut same.masts.as_mut().unwrap().masts;
+    masts.push(masts[0].clone());
+    let error = Sim::new(1, same, Region::flat()).err();
+    assert!(error.unwrap().contains("given twice"));
     let mut none = mast_rules();
     none.masts.as_mut().unwrap().masts.clear();
     assert!(Sim::new(1, none, Region::flat()).is_err());
+}
+
+/// The same as when a zone becomes exact by itself, only sooner.
+#[test]
+fn a_crew_in_a_zone_that_a_mast_makes_exact_is_warned() {
+    let mut warned = 0;
+    for seed in 0..20 {
+        let mut rules = mast_rules();
+        rules.masts.as_mut().unwrap().masts[0].reach = MAP_SIZE;
+        rules.crews.health = 10_000;
+        rules.shields.start.clear();
+        let mut sim = sim_with(seed, rules);
+        put_up(&mut sim);
+        run_to(&mut sim, WARNING_AT + 10);
+        let area = sim.snapshot().zones[0].clone();
+        give(&mut sim, move_crew(2, area.x, area.y));
+        let events = run_to(&mut sim, SALVAGE_AT);
+        for (index, event) in events.iter().enumerate() {
+            let EventKind::Rough(RoughEvent::ZoneExact(zone)) = &event.kind else {
+                continue;
+            };
+            assert!(zone.by_mast.is_some());
+            let reach = i64::from(zone.radius + zone.blast_radius);
+            let (dx, dy) = (i64::from(zone.x - area.x), i64::from(zone.y - area.y));
+            let after = events[index + 1..]
+                .iter()
+                .map_while(|event| match event.kind {
+                    EventKind::Rough(RoughEvent::CrewInZone {
+                        crew,
+                        zone,
+                        lands_at_step,
+                        ..
+                    }) => Some((crew, zone, lands_at_step)),
+                    _ => None,
+                });
+            let told = after.filter(|(crew, ..)| *crew == 2).collect::<Vec<_>>();
+            if dx * dx + dy * dy <= reach * reach {
+                assert_eq!(told, [(2, zone.zone, event.step + SOONER)], "seed {seed}");
+                warned += 1;
+            } else {
+                assert!(told.is_empty(), "seed {seed}");
+            }
+        }
+    }
+    assert!(warned > 10, "{warned}");
+}
+
+#[test]
+fn a_hidden_zone_that_a_mast_makes_exact_stays_untold() {
+    let mut hidden = 0;
+    for seed in 0..40 {
+        let mut rules = mast_rules();
+        rules.masts.as_mut().unwrap().masts[0].reach = MAP_SIZE;
+        rules.scouting = Some(scouting_rules());
+        let mut sim = sim_with(seed, rules);
+        earn(&mut sim);
+        give(&mut sim, place(NAME, 9_216, 8_300));
+        run_to(&mut sim, WARNING_AT);
+        while sim.step() < SALVAGE_AT {
+            let events = sim.advance();
+            let shown = sim.snapshot().zones;
+            for (_, zone) in exact(&events) {
+                assert!(shown.contains(&zone), "seed {seed}");
+            }
+            for event in &events {
+                if let EventKind::Rough(RoughEvent::CrewInZone { zone, .. }) = event.kind {
+                    assert!(shown.iter().any(|shown| shown.zone == zone), "seed {seed}");
+                }
+                if let EventKind::Scouting(ScoutingEvent::SlagLandedUnseen { .. }) = event.kind {
+                    hidden += 1;
+                }
+            }
+        }
+    }
+    assert!(hidden > 10, "{hidden}");
+}
+
+/// What a beacon may take depends on every zone the player knows, also those found in this step.
+#[test]
+fn a_zone_that_scouting_uncovers_says_at_once_whether_it_may_move() {
+    let (mut may_move, mut together) = (0, 0);
+    for seed in 0..200 {
+        let mut rules = mast_rules();
+        let mast = &mut rules.masts.as_mut().unwrap().masts[0];
+        (mast.reach, mast.exact_seconds) = (MAP_SIZE, 1000);
+        let mut scouting = scouting_rules();
+        // Far enough to find several zones at once now and then.
+        scouting.crew_sight.glass_desert = 8;
+        rules.scouting = Some(scouting);
+        rules.falls.first_zones = 12;
+        rules.falls.first_slag = 12;
+        let beacon = rules.beacon.as_mut().unwrap();
+        (beacon.metal_cost, beacon.reach, beacon.hold) = (1, MAP_SIZE, 6 + seed as u32 % 6);
+        let mut sim = sim_with(seed, rules);
+        earn(&mut sim);
+        give(&mut sim, place(NAME, 9_216, 8_300));
+        run_to(&mut sim, WARNING_AT);
+        // What comes to light is often just about the last that it can hold.
+        let (x, y) = (10_200, 8_900);
+        give(&mut sim, Order::Beacon(BeaconOrder::PlaceBeacon { x, y }));
+        assert!(sim.snapshot().beacon.unwrap().standing.is_some());
+        for (crew, x, y) in [(1, 15_000, 9_000), (2, 14_000, 4_000), (3, 14_000, 14_000)] {
+            give(&mut sim, move_crew(crew, x, y));
+        }
+        while sim.step() < FALL_AT - 1 {
+            let events = sim.advance();
+            let now = sim.snapshot().zones;
+            let found = now
+                .iter()
+                .filter_map(|zone| Some((forecast(&events, zone.zone)?, zone)));
+            let mut new = 0;
+            for (told, zone) in found {
+                assert_eq!(&told, zone, "seed {seed}");
+                may_move += u32::from(told.by_mast.unwrap().may_move);
+                new += 1;
+            }
+            together += u32::from(new > 1);
+        }
+    }
+    assert!(may_move > 10 && together > 3, "{may_move} {together}");
+}
+
+#[test]
+fn nothing_may_move_once_the_fall_has_begun() {
+    let (mut before, mut after) = (0, 0);
+    for seed in 0..20 {
+        let mut rules = mast_rules();
+        let mast = &mut rules.masts.as_mut().unwrap().masts[0];
+        (mast.reach, mast.exact_seconds) = (MAP_SIZE, 1000);
+        // It is always in reach of more than it can hold.
+        let beacon = rules.beacon.as_mut().unwrap();
+        (beacon.metal_cost, beacon.reach, beacon.hold) = (1, MAP_SIZE, 2);
+        let mut sim = sim_with(seed, rules);
+        put_up(&mut sim);
+        run_to(&mut sim, WARNING_AT);
+        let (x, y) = (8_900, 8_900);
+        give(&mut sim, Order::Beacon(BeaconOrder::PlaceBeacon { x, y }));
+        let sights = |sim: &Sim| {
+            let zones = sim.snapshot().zones.into_iter();
+            zones.filter_map(|zone| zone.by_mast).collect::<Vec<_>>()
+        };
+        run_to(&mut sim, FALL_AT - 1);
+        before += sights(&sim).iter().filter(|sight| sight.may_move).count();
+        sim.advance();
+        let left = sights(&sim);
+        assert!(left.iter().all(|sight| !sight.may_move), "seed {seed}");
+        after += left.len();
+    }
+    assert!(before > 10 && after > 10, "{before} {after}");
+}
+
+#[test]
+fn a_mast_sees_as_far_as_its_reach_and_no_further() {
+    for seed in 0..10 {
+        let seen = |reach: i32| {
+            let mut rules = mast_rules();
+            let mast = &mut rules.masts.as_mut().unwrap().masts[0];
+            (mast.reach, mast.exact_seconds) = (reach, 1000);
+            let mut sim = sim_with(seed, rules);
+            let at = put_up(&mut sim);
+            run_to(&mut sim, WARNING_AT);
+            (at, sim.snapshot().zones)
+        };
+        let (at, areas) = seen(1);
+        let area = areas.iter().find(|zone| zone.rough).unwrap();
+        let (dx, dy) = (i64::from(at.0 - area.x), i64::from(at.1 - area.y));
+        let squared = dx * dx + dy * dy;
+        let enough = (1..=MAP_SIZE).find(|&reach| i64::from(reach).pow(2) >= squared);
+        let is_rough = |reach: i32| {
+            let zones = seen(reach).1;
+            zones
+                .iter()
+                .find(|zone| zone.zone == area.zone)
+                .unwrap()
+                .rough
+        };
+        let enough = enough.unwrap();
+        assert!(!is_rough(enough) && is_rough(enough - 1), "seed {seed}");
+    }
 }
