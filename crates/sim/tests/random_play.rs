@@ -315,7 +315,15 @@ impl Random {
                 // The outpost itself sells what is for the beacon.
                 let at_outpost = part
                     .is_some_and(|part| part.on == UpgradeTarget::Beacon && part.kind.is_none());
-                let building_to_fit = if at_outpost { Some(0) } else { building_to_fit };
+                let for_fighter = part.is_some_and(|part| part.on == UpgradeTarget::Fighter);
+                let building_to_fit = if at_outpost {
+                    Some(0)
+                } else if for_fighter {
+                    let all = now.fighters.iter().flat_map(|all| &all.all);
+                    all.map(|one| one.id).next_back()
+                } else {
+                    building_to_fit
+                };
                 Order::Upgrades(UpgradeOrder::FitUpgrade {
                     upgrade: upgrade.to_owned(),
                     id: match self.between(0, 4) {
@@ -530,6 +538,7 @@ struct Reached {
     first_steps: u32,
     second_steps: u32,
     works_upgraded: u32,
+    fighters_upgraded: u32,
     magnets: u32,
     brought_home: u32,
     put_down: u32,
@@ -1818,6 +1827,10 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 ..
             }) => reached.works_upgraded += 1,
             EventKind::Upgrades(UpgradeEvent::UpgradeFitted {
+                on: UpgradeTarget::Fighter,
+                ..
+            }) => reached.fighters_upgraded += 1,
+            EventKind::Upgrades(UpgradeEvent::UpgradeFitted {
                 on: UpgradeTarget::Beacon,
                 ..
             }) => reached.magnets += 1,
@@ -2277,6 +2290,7 @@ fn random_orders_never_break_a_run() {
             && reached.wrecked_by_fighters > 0
             && reached.other_kinds_wrecked > 0
             && reached.fighters_bought > 0
+            && reached.fighters_upgraded > 0
             && reached.fighters_lost > 0
             && reached.fighters_lost_to_slag > 0
             && reached.fighters_saved > 0

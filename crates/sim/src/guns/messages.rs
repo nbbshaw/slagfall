@@ -98,6 +98,8 @@ pub struct GunView {
     /// The nest it shoots at now, because no enemy is in its reach. Left out if there is none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub nest: Option<u32>,
+    /// With its part, if it has one.
+    pub reach: i32,
     /// Left out while powder is off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub powder: Option<PowderView>,

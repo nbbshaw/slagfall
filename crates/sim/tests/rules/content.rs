@@ -250,6 +250,13 @@ fn the_shipped_rules_have_the_features_of_this_build() {
     assert_eq!(file("salvage")["metal_beside_rare_percent"], 0);
     assert_eq!(file("salvage")["scrap_percent"], 0);
     let parts = file("upgrades")["parts"].clone();
-    let mut parts = parts.as_array().unwrap().iter();
-    assert!(parts.all(|part| part["on"] != false));
+    let parts = parts.as_array().unwrap().iter();
+    let off: Vec<&str> = parts
+        .filter(|part| part["on"] == false)
+        .map(|part| part["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        off.join(" "),
+        "heavy_barrel long_barrel armored_mount extra_plates double_armor long_gun"
+    );
 }

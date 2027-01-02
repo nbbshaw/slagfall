@@ -22,6 +22,7 @@ use crate::walls::Rest;
 use crate::waves::By;
 use crate::{
     Corner, EventKind, Phase, RefusedReason, STEPS_PER_SECOND, SavedReason, UNITS_PER_TILE,
+    UpgradeTarget,
 };
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
@@ -345,13 +346,14 @@ impl Sim {
 
     /// Those that stand at the outpost, in the shelter or not.
     fn mend_fighters(&mut self) {
-        let Some(rules) = &self.rules.fighters else {
+        let Some(mends) = self.rules.fighters.as_ref().map(|all| all.mends_per_second) else {
             return;
         };
-        let (full, mends) = (rules.health, rules.mends_per_second);
         let (pad, radius) = (self.pad.at, self.rules.pad.radius);
         let mut mended = Vec::new();
-        for fighter in self.fighters.iter_mut().flat_map(|all| &mut all.all) {
+        for id in self.fighter_ids() {
+            let full = self.full_fighter_health(id);
+            let fighter = self.fighter_mut(id);
             if fighter.arrived && fighter.health < full && fighter.at.within(radius, pad) {
                 fighter.health = (fighter.health + mends).min(full);
                 if fighter.health == full {
@@ -377,8 +379,9 @@ impl Sim {
         if self.slag_is_near() {
             return;
         }
-        let (full, low) = (rules.health, rules.goes_home_under);
+        let low = rules.goes_home_under;
         for id in self.fighter_ids() {
+            let full = self.full_fighter_health(id);
             let fighter = self.fighter_mut(id);
             let goes = match fighter.home {
                 None => continue,
@@ -446,8 +449,30 @@ impl Sim {
 
     /// Whether a fighter can shoot at this place, which it can over a wall, like a gun.
     pub(crate) fn is_in_reach_of_a_fighter(&self, at: Point) -> bool {
-        let reach = self.rules.fighters.as_ref().map_or(0, |rules| rules.reach);
-        self.fighters_near(at, reach).next().is_some()
+        let mut out = self.all_fighters().iter().filter(|one| !one.is_sheltered());
+        out.any(|fighter| {
+            fighter.at.within(self.reach_of_fighter(fighter.id), at)
+                || self.both_at_pad(fighter.at, at)
+        })
+    }
+
+    fn reach_of_fighter(&self, id: u32) -> i32 {
+        let usual = self.rules.fighters.as_ref().map_or(0, |rules| rules.reach);
+        self.upgraded_fighter_reach(id, usual)
+    }
+
+    /// `None` if there is no such fighter.
+    pub(crate) fn is_fighter_at_pad(&self, id: u32) -> Option<bool> {
+        let at = self.fighter(id)?.at;
+        Some(at.within(self.rules.pad.radius, self.pad.at))
+    }
+
+    /// What a new part adds to its full health is whole, and nothing has more than its full
+    /// health. Returns where it is.
+    pub(crate) fn change_fighter_health(&mut self, id: u32, before: u32, full: u32) -> Point {
+        let fighter = self.fighter_mut(id);
+        fighter.health = (fighter.health + full.saturating_sub(before)).min(full);
+        fighter.at
     }
 
     fn target_of_fighter(&self, fighter: &Fighter) -> Option<u32> {
@@ -455,7 +480,7 @@ impl Sim {
         let fights = !fighter.is_sheltered() && rules.damage_per_second > 0;
         fights
             .then(|| {
-                let near = self.nearest_enemy(fighter.at, rules.reach);
+                let near = self.nearest_enemy(fighter.at, self.reach_of_fighter(fighter.id));
                 near.or_else(|| {
                     let at_pad = self.nearest_enemy(fighter.at, 2 * self.rules.pad.radius)?;
                     self.both_at_pad(fighter.at, self.enemy_there(at_pad).0)
@@ -522,6 +547,7 @@ impl Sim {
             if let Some(all) = &mut self.fighters {
                 all.all.retain(|one| one.id != id);
             }
+            self.upgrade_removed(UpgradeTarget::Fighter, id);
             let Point { x, y } = at;
             self.tell_of_fighter(FighterEvent::FighterLost { fighter: id, x, y });
             self.leave_wreck(at, metal);
@@ -673,6 +699,8 @@ impl Sim {
             post_x: fighter.post.x,
             post_y: fighter.post.y,
             health: fighter.health,
+            max_health: self.full_fighter_health(fighter.id),
+            reach: self.reach_of_fighter(fighter.id),
             home: fighter.home,
             sheltered: fighter.is_sheltered(),
             enemy: self.target_of_fighter(fighter),
@@ -753,7 +781,7 @@ impl Sim {
                         None => fighter.post,
                     };
                     (1..=all.last_id).contains(&fighter.id)
-                        && (1..=rules.health).contains(&fighter.health)
+                        && (1..=self.full_fighter_health(fighter.id)).contains(&fighter.health)
                         && places.into_iter().all(is_on_map)
                         && fighter.target == goes_to
                         && fighter.set_off_on_step <= step

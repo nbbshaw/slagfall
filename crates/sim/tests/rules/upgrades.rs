@@ -25,6 +25,16 @@ pub(super) fn free_upgrades(mut rules: Rules) -> Rules {
     rules
 }
 
+/// The shipped ones, switched on and for nothing.
+pub(super) fn shipped_parts() -> Option<UpgradeRules> {
+    let text = content("upgrades").replacen("\"on\": false,", "", 1);
+    let mut upgrades: UpgradeRules = serde_json::from_str(&text).unwrap();
+    for part in &mut upgrades.parts {
+        (part.on, part.metal, part.rare_metal) = (true, 0, 0);
+    }
+    Some(upgrades)
+}
+
 pub(super) fn fit(sim: &mut Sim, upgrade: &str, id: u32) -> Vec<EventKind> {
     let upgrade = upgrade.to_owned();
     give(
@@ -774,6 +784,34 @@ fn parts_for_buildings_are_offered_only_with_the_building() {
     );
     let error = Sim::new(1, rules, Region::flat()).unwrap_err();
     assert!(error.contains("horn is for shed"), "{error}");
+}
+
+#[test]
+fn parts_for_guns_and_fighters_need_them() {
+    let offered = |rules: Rules| {
+        let parts = sim_with(1, rules).snapshot().upgrades.unwrap().parts;
+        let fighters = parts
+            .iter()
+            .filter(|part| part.on == UpgradeTarget::Fighter);
+        let guns = (parts.iter()).filter(|part| part.kind.as_deref() == Some("ground_gun"));
+        (guns.count(), fighters.count())
+    };
+    let with = |mut rules: Rules| {
+        rules.upgrades = shipped_parts();
+        rules
+    };
+    assert_eq!(offered(with(rules())), (0, 0));
+    assert_eq!(offered(with(guns::rules_with_guns())), (3, 0));
+    assert_eq!(offered(with(fighters::rules_with_fighters())), (0, 3));
+
+    let mut other = with(guns::rules_with_guns());
+    let gun = &mut other.guns.as_mut().unwrap().guns[0];
+    gun.building.name = "slingshot".into();
+    let error = Sim::new(1, other, Region::flat()).unwrap_err();
+    assert!(
+        error.contains("heavy_barrel is for ground_gun, which guns.json"),
+        "{error}"
+    );
 }
 
 #[test]

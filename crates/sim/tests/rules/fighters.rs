@@ -810,6 +810,77 @@ fn a_shield_keeps_slag_off_it() {
 }
 
 #[test]
+fn a_part_makes_one_last_longer_or_reach_further() {
+    let mut rules = rules_with_fighters();
+    rules.upgrades = upgrades::shipped_parts();
+    let mut sim = with_metal(rules);
+    buy(&mut sim);
+    run(&mut sim, 50);
+    let numbers = |sim: &Sim, id| {
+        let now = fighter(sim, id);
+        (now.health, now.max_health, now.reach)
+    };
+    let fit = upgrades::fit;
+    assert_eq!(
+        fit(&mut sim, "extra_plates", 9),
+        refused(RefusedReason::NoSuchFighter)
+    );
+    for (part, full, reach) in [
+        ("extra_plates", 127, 512),
+        ("double_armor", 200, 512),
+        ("long_gun", 100, 1024),
+    ] {
+        fit(&mut sim, part, 1);
+        assert_eq!(numbers(&sim, 1), (full, full, reach), "{part}");
+    }
+    assert_eq!(numbers(&sim, 2), (100, 100, 512));
+    // Away from the outpost there is nobody to fit it.
+    let pad = sim.snapshot().pad;
+    send(&mut sim, &[2], pad.x + 2000, pad.y);
+    run(&mut sim, 100);
+    assert_eq!(
+        fit(&mut sim, "extra_plates", 2),
+        refused(RefusedReason::NotAtPad)
+    );
+}
+
+#[test]
+fn a_long_gun_shoots_further_and_the_part_goes_with_it() {
+    let mut rules = rules_with_fighters();
+    rules.upgrades = upgrades::shipped_parts();
+    rules.fighters.as_mut().unwrap().goes_home_under = 0;
+    let mut sim = sim_with(1, rules);
+    upgrades::fit(&mut sim, "extra_plates", 1);
+    upgrades::fit(&mut sim, "long_gun", 1);
+    until(&mut sim, |now| now.fall == 3);
+    let wave = waves(&sim).coming.or(waves(&sim).here).unwrap();
+    let (x, y) = on_the_way(&sim, &wave, 1500);
+    send(&mut sim, &[1], x, y);
+    let mut first = None;
+    while !fighters(&sim).all.is_empty() {
+        for said in told(&sim.advance()) {
+            if let FighterEvent::FighterFired {
+                x,
+                y,
+                enemy_x,
+                enemy_y,
+                ..
+            } = said
+            {
+                first.get_or_insert(f64::from(enemy_x - x).hypot(f64::from(enemy_y - y)));
+            }
+        }
+        if sim.step().is_multiple_of(50) {
+            let (loaded, _) = Sim::load(&sim.save("run", Land::Flat)).unwrap();
+            assert_eq!(loaded.snapshot(), sim.snapshot());
+        }
+    }
+    let first = first.unwrap();
+    assert!((900.0..=1024.0).contains(&first), "{first}");
+    assert_eq!(sim.snapshot().upgrades.unwrap().fitted, []);
+}
+
+#[test]
 fn a_run_goes_on_the_same_after_loading() {
     let mut rules = rules_with_fighters();
     rules.falls.blast_radius_per_size = 512;

@@ -581,6 +581,104 @@ fn removing_or_moving_a_gun_ends_the_work_on_it() {
 }
 
 /// Crews see far enough to place a gun, but the gun sees hardly further than its own walls.
+#[test]
+fn a_part_makes_a_gun_stronger_and_a_crew_sets_it_up_again() {
+    let mut rules = rules_with_guns();
+    rules.upgrades = upgrades::shipped_parts();
+    let mut sim = calm_with_metal(rules);
+    let at = beside_the_way(&sim, 80, 700.0);
+    // Crew 1 sets it up only once it has its part, before the wave is near.
+    give(&mut sim, place(GUN, at.0, at.1));
+    give(&mut sim, place(GUN, at.0 + 1000, at.1));
+    run(&mut sim, STEPS_PER_SECOND);
+    let built = sim.snapshot().buildings.unwrap().placed;
+    let (id, plain) = (built[0].id, built[1].id);
+    let refund = building(&sim, id).refund;
+    let numbers = |sim: &Sim| {
+        let now = building(sim, id);
+        (now.health, now.max_health, gun(sim, id).reach)
+    };
+    assert_eq!(numbers(&sim), (40, 40, 2048));
+
+    for (part, full, reach) in [
+        ("heavy_barrel", 40, 2048),
+        ("armored_mount", 120, 2048),
+        ("long_barrel", 40, 2826),
+    ] {
+        let said = upgrades::fit(&mut sim, part, id);
+        let now = sim.step();
+        assert!(
+            matches!(
+                said[..],
+                [EventKind::Upgrades(UpgradeEvent::UpgradeFitted { ready_at_step, .. })]
+                    if ready_at_step == now
+            ),
+            "{said:?}"
+        );
+        // What the part adds is whole, and a weaker one leaves no more than it can have.
+        assert_eq!(numbers(&sim), (full, full, reach), "{part}");
+        assert_eq!(building(&sim, id).refund, refund, "nothing back for a part");
+        assert_eq!(gun(&sim, id).setup_steps_left, 10 * STEPS_PER_SECOND);
+        assert_eq!(gun(&sim, id).target, None);
+    }
+    assert_eq!(gun(&sim, plain).reach, 2048);
+    give(&mut sim, set_up(1, id));
+    let (mut shots, mut farthest) = (Vec::new(), 0.0_f64);
+    let from = building(&sim, id);
+    while waves(&sim).here.is_some() || shots.is_empty() {
+        for event in sim.advance() {
+            if let EventKind::Guns(GunEvent::GunFired {
+                building,
+                damage,
+                enemy_x,
+                enemy_y,
+                ..
+            }) = event.kind
+            {
+                shots.push((building, damage));
+                if building == id {
+                    let away = f64::from(enemy_x - from.x).hypot(f64::from(enemy_y - from.y));
+                    farthest = farthest.max(away);
+                }
+            }
+        }
+    }
+    assert!((2048.0..=2826.0).contains(&farthest), "{farthest}");
+    assert!(shots.contains(&(id, 30)), "{shots:?}");
+    assert!(shots.iter().all(|&(gun, _)| gun == id));
+
+    let (mut loaded, _) = Sim::load(&sim.save("run", slagfall_sim::Land::Flat)).unwrap();
+    assert_eq!(loaded.snapshot(), sim.snapshot());
+    assert_eq!(loaded.advance(), sim.advance());
+    // Its part goes with it.
+    give(
+        &mut sim,
+        Order::Buildings(BuildingOrder::RemoveBuilding { building: id }),
+    );
+    assert_eq!(sim.snapshot().upgrades.unwrap().fitted, []);
+}
+
+#[test]
+fn a_loaded_gun_doubles_its_stronger_shot() {
+    let mut rules = rules_with_powder();
+    rules.upgrades = upgrades::shipped_parts();
+    let mut sim = calm_with_powder(rules);
+    let at = beside_the_way(&sim, 80, 700.0);
+    let id = gun_at(&mut sim, at);
+    upgrades::fit(&mut sim, "heavy_barrel", id);
+    give(&mut sim, set_up(1, id));
+    let mut most = 0;
+    while most == 0 {
+        for event in sim.advance() {
+            if let EventKind::Guns(GunEvent::GunFired { damage, loaded, .. }) = event.kind {
+                assert!(loaded);
+                most = most.max(damage);
+            }
+        }
+    }
+    assert_eq!(most, 60);
+}
+
 fn rules_with_guns_in_fog() -> Rules {
     let mut rules = with_fog_of_war(rules_with_guns(), 3);
     rules.scouting.as_mut().unwrap().building_sight = 1;
