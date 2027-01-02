@@ -306,3 +306,41 @@ fn a_refused_order_says_why_and_changes_nothing() {
         assert_eq!(sim.checksum(), before);
     }
 }
+
+#[test]
+fn the_player_can_end_the_run_once_the_last_slag_is_down() {
+    let mut rules = rules();
+    rules.falls.count = 2;
+    rules.pad.damage_per_size = 0;
+    let mut sim = sim_with(3, rules);
+    let not_now = [EventKind::OrderRefused {
+        reason: RefusedReason::NotNow,
+    }];
+    for step in 0..CYCLE + SALVAGE_AT {
+        assert!(!sim.snapshot().can_finish, "step {step}");
+        if step % 100 == 0 {
+            assert_eq!(give(&mut sim, Order::FinishRun), not_now);
+        }
+        sim.advance();
+    }
+    assert!(sim.snapshot().can_finish);
+    run(&mut sim, 7);
+    let now = sim.snapshot();
+    let events = give(&mut sim, Order::FinishRun);
+    let ended = EventKind::RunEnded {
+        outcome: Outcome::Survived,
+        fall: 2,
+        rare_metal: now.rare_metal,
+        rare_metal_gathered: now.rare_metal_gathered,
+        lost_to: None,
+    };
+    assert_eq!(events, [ended]);
+    let end = sim.snapshot();
+    assert_eq!(
+        (end.outcome, end.can_finish),
+        (Some(Outcome::Survived), false)
+    );
+    assert!(run(&mut sim, 1000).is_empty());
+    let (loaded, _) = Sim::load(&sim.save("test", slagfall_sim::Land::Flat)).unwrap();
+    assert_eq!(loaded.checksum(), sim.checksum());
+}

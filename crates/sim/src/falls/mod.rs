@@ -225,6 +225,7 @@ impl Sim {
                     damage,
                     health,
                 });
+                self.leave_scrap(index, size);
                 return;
             }
             let damage = shield.health;
@@ -257,6 +258,7 @@ impl Sim {
             metal: size * self.rules.salvage.metal_per_size,
             rare_metal: size * self.rules.salvage.rare_metal_per_size[0],
             landed_on_step: self.clock.step,
+            is_scrap: false,
         });
         self.weather_meets_slag(pile);
         self.say(if shown {

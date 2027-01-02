@@ -494,6 +494,8 @@ func test_supply_line() -> void:
 	await tree.process_frame
 	var why := " That crew gathers the next rich slag 4× as fast. Rich slag holds 10 rare metal or more."
 	_check(_words() == "Choose a crew to carry a powder charge." + why, "enough for a charge: " + _words())
+	# Too small for every order at once.
+	tree.root.size = Vector2i(801, 360)
 	orders.toggle_crew(1)
 	_look()
 	await tree.process_frame
@@ -513,11 +515,14 @@ func test_supply_line() -> void:
 	_check(_hints._hint.is_empty(), "nobody is left who needs one")
 	_say_event("crew_ordered", {"crew": 1, "task": "fetch_charge", "x": 8192, "y": 8192})
 	_check(Lessons.knows("charge"), "one order is enough")
+	tree.root.size = Vector2i(1280, 720)
 	orders.clear()
 	Lessons.forget_all()
 
 
 func test_buttons_glow() -> void:
+	# Too small for every order at once.
+	tree.root.size = Vector2i(801, 360)
 	_begin_run(true)
 	_look()
 	await tree.process_frame
@@ -539,6 +544,7 @@ func test_buttons_glow() -> void:
 	await tree.process_frame
 	await tree.process_frame
 	_check(_glows("Treat") and not _glows("CrewOrdersOpen"), "Treat glows once it is in sight")
+	tree.root.size = Vector2i(1280, 720)
 	_fake.state.phase = "warning"
 	_look()
 	await tree.process_frame

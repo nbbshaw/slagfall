@@ -134,7 +134,7 @@ mod tests {
     use std::fs;
     use std::path::PathBuf;
 
-    use slagfall_sim::{Record, Region, Rules, Sim};
+    use slagfall_sim::{Land, Record, Rules, Sim};
 
     use super::Kept;
     use crate::save_file;
@@ -166,7 +166,7 @@ mod tests {
     /// A run that is far enough to count when it is given up.
     fn long_run(kept: &Kept) -> Sim {
         let carried = kept.record.carry(&rules(), 0).unwrap();
-        let mut sim = Sim::start_with(1, rules(), Region::flat(), carried).unwrap();
+        let mut sim = Sim::start_with(1, rules(), Land::Flat.region(1), carried).unwrap();
         while sim.snapshot().fall < 3 {
             sim.advance();
         }

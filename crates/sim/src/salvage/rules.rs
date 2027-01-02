@@ -15,6 +15,18 @@ pub struct SalvageRules {
     /// the last step it holds none.
     pub rare_metal_per_size: Vec<u32>,
     pub cooling_step_seconds: u32,
+    /// How much ordinary metal a crew takes beside each rare metal, on top and not instead. With 0
+    /// it takes none until the rare metal is gone.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub metal_beside_rare_percent: u32,
+    /// How much of the ordinary metal of slag is left as scrap when a shield stops it. With 0
+    /// nothing is left of it.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub scrap_percent: u32,
+}
+
+fn is_zero(number: &u32) -> bool {
+    *number == 0
 }
 
 impl SalvageRules {
@@ -30,6 +42,9 @@ impl SalvageRules {
         if !rare_metal.is_sorted_by(|earlier, later| earlier > later) {
             return Err("rare_metal_per_size must fall with every cooling step".into());
         }
-        in_range("cooling_step_seconds", self.cooling_step_seconds, 1, 3600)
+        in_range("cooling_step_seconds", self.cooling_step_seconds, 1, 3600)?;
+        let beside = self.metal_beside_rare_percent;
+        in_range("metal_beside_rare_percent", beside, 0, 1000)?;
+        in_range("scrap_percent", self.scrap_percent, 0, 100)
     }
 }

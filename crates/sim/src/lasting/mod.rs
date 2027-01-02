@@ -224,6 +224,7 @@ impl Sim {
             metal,
             rare_metal: 0,
             landed_on_step: 0,
+            is_scrap: false,
         });
         if let Some(state) = &mut self.lasting {
             state.property = Some(Property { pile, found: false });
