@@ -1,6 +1,6 @@
 {
   "on": true,
   "metal_cost": 40,
-  "reach": 1500,
+  "reach": 1000,
   "hold": 3
 }
