@@ -600,7 +600,7 @@ impl Sim {
             && self.flare_stops_machines(self.clock.fall)
     }
 
-    fn at_pad(&self, at: Point) -> bool {
+    pub(crate) fn at_pad(&self, at: Point) -> bool {
         at.within(self.rules.pad.radius, self.pad.at)
     }
 

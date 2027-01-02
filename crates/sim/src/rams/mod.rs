@@ -19,7 +19,7 @@ use crate::point::Point;
 use crate::save::ensure;
 use crate::sim::Sim;
 use crate::waves::By;
-use crate::{EventKind, RefusedReason, STEPS_PER_SECOND};
+use crate::{EventKind, MAP_SIZE, RefusedReason, STEPS_PER_SECOND};
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
 pub(crate) const VERSION: u32 = 1;
@@ -46,7 +46,7 @@ struct Ram {
     shoves_from_step: u32,
 }
 
-/// Kept until the enemy can be shoved again and is back on its way, so that the ram gets the
+/// Kept until the enemy can be shoved again and is back on its way or at the pad, so that the ram gets the
 /// credit for slag that hits it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -65,7 +65,7 @@ struct Shove {
 }
 
 /// The distances at which a shove of this length looks for what is in its way.
-fn places(length: u32) -> impl Iterator<Item = u32> {
+fn distances(length: u32) -> impl Iterator<Item = u32> {
     (STRIDE..length).step_by(STRIDE as usize).chain([length])
 }
 
@@ -143,8 +143,12 @@ impl Sim {
         }
         let step = self.clock.step;
         let counts = |one: &&Shoved| {
-            self.is_aside(one.enemy)
-                .is_some_and(|aside| aside || step < one.again_from_step)
+            let is_aside = self.is_aside(one.enemy);
+            is_aside.is_some_and(|is_aside| {
+                // At the pad it stays where it is, so it would count for ever.
+                let comes_back = is_aside && !self.at_pad(self.enemy_there(one.enemy).0);
+                comes_back || step < one.again_from_step
+            })
         };
         let shoved = rams.shoved.iter().filter(counts).cloned().collect();
         if let Some(rams) = &mut self.rams {
@@ -216,7 +220,8 @@ impl Sim {
         if near.is_empty() {
             return None;
         }
-        // Enemies go round obstacles, also while crews walk straight over them.
+        // Enemies go round obstacles, also while crews walk straight over them. Working this out
+        // is slow, but only rules without `walk_around` need it, and the game's rules have it.
         let own;
         let ways = match &self.ways {
             Some(ways) => ways,
@@ -233,14 +238,17 @@ impl Sim {
     /// move at all.
     fn shove(&self, rules: &RamRules, ways: &Ways, enemy: u32) -> Option<Shove> {
         let (at, _) = self.enemy_there(enemy);
+        let length = rules.shove as u32;
         if let Some((zone, aim)) = self.zone_to_shove_to(at, rules.zone_within) {
-            let length = at.distance(aim).min(rules.shove.into()) as u32;
-            if length < STRIDE {
+            let away = at.distance(aim) as u32;
+            if away < STRIDE {
                 // It is there already, and back would be out of danger.
                 return None;
             }
-            let to = self.furthest(ways, at, aim, length, self.on_way(enemy, 0)?);
-            if let Some(to) = to {
+            let back_to = self.on_way(enemy, 0)?;
+            let mut places = self.places_towards(ways, at, aim, length.min(away));
+            places.retain(|&to| self.can_walk_back(ways, to, back_to));
+            if let Some(&to) = places.last() {
                 return Some(Shove {
                     to,
                     back: 0,
@@ -248,25 +256,13 @@ impl Sim {
                 });
             }
         }
-        let length = rules.shove as u32;
         if self.is_aside(enemy)? {
-            // Towards the place where it would be now if it had been shoved back from its way.
-            let back = length.min(self.walked_by(enemy));
-            if back == 0 {
-                return None;
-            }
-            let back_to = self.on_way(enemy, back)?;
-            let to = self.furthest(ways, at, back_to, length, back_to)?;
-            return Some(Shove {
-                to,
-                back,
-                zone: None,
-            });
+            return self.shove_further_back(ways, enemy, at, length);
         }
         // The way itself is always open, so only walls can stop it.
         let mut from = at;
         let mut shove = None;
-        for back in places(length) {
+        for back in distances(length) {
             let Some(to) = self.on_way(enemy, back) else {
                 break;
             };
@@ -285,29 +281,55 @@ impl Sim {
         shove
     }
 
-    /// How far an enemy gets on a straight line to `aim`, before land it cannot cross or a wall.
-    /// Only places from which it can walk straight to `back_to` count.
-    fn furthest(
-        &self,
-        ways: &Ways,
-        at: Point,
-        aim: Point,
-        length: u32,
-        back_to: Point,
-    ) -> Option<Point> {
+    /// Shoves an enemy back that is beside its way. That always leaves it with more to walk than
+    /// before, but never with more than the length of the shove on top.
+    fn shove_further_back(&self, ways: &Ways, enemy: u32, at: Point, length: u32) -> Option<Shove> {
+        let aside = at.distance(self.on_way(enemy, 0)?) as u32;
+        let walked = self.walked_by(enemy);
+        let aim = self.on_way(enemy, walked.min(aside + length))?;
+        let places = self.places_towards(ways, at, aim, length);
+        places.into_iter().rev().find_map(|to| {
+            let most = aside + at.distance(to) as u32;
+            // It comes back to its way as far back as it can.
+            let backs = (0..=walked.min(most)).rev().step_by(STRIDE as usize);
+            let mut shoves = backs.filter_map(|back| {
+                let back_to = self.on_way(enemy, back)?;
+                let to_walk = to.distance(back_to) as u32 + back;
+                let counts =
+                    (aside + 1..=most).contains(&to_walk) && self.can_walk_back(ways, to, back_to);
+                counts.then_some(Shove {
+                    to,
+                    back,
+                    zone: None,
+                })
+            });
+            shoves.next()
+        })
+    }
+
+    /// The places that a shove on a straight line to `aim` can bring an enemy to, the nearest
+    /// first. It stops before land that the enemy cannot cross, a wall and the pad.
+    fn places_towards(&self, ways: &Ways, at: Point, aim: Point, length: u32) -> Vec<Point> {
         let mut from = at;
-        let mut best = None;
-        for far in places(length) {
+        let mut places = Vec::new();
+        for far in distances(length) {
             let to = at.towards(aim, far.into());
-            if !ways.is_clear(from, to) || self.wall_between_places(from, to) {
+            if !ways.is_clear(from, to)
+                || self.wall_between_places(from, to)
+                || (self.at_pad(to) && !self.at_pad(at))
+            {
                 break;
             }
-            if to != at && ways.is_clear(to, back_to) {
-                best = Some(to);
+            if to != at {
+                places.push(to);
             }
             from = to;
         }
-        best
+        places
+    }
+
+    fn can_walk_back(&self, ways: &Ways, from: Point, back_to: Point) -> bool {
+        ways.is_clear(from, back_to) && !self.wall_between_places(from, back_to)
     }
 
     /// In either direction, because an enemy that is past a wall is not shoved out through it.
@@ -330,10 +352,11 @@ impl Sim {
             .map(|(_, _, id, aim)| (id, aim))
     }
 
-    /// The middle of what the player knows. In a gale that is a strip.
+    /// The middle of what the player knows. In a gale that is a strip, which can go past the edge
+    /// of the map.
     fn likely_landing(&self, zone: &Zone) -> Point {
         let (middles, _) = self.landing_circles(&self.known_area(zone));
-        middles[middles.len() / 2]
+        middles[middles.len() / 2].kept_inside(MAP_SIZE, 0)
     }
 
     /// Slag has just wrecked an enemy that the player sees.

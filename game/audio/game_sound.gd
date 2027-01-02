@@ -38,6 +38,7 @@ const SILENT: Array[String] = [
 	"rations_eaten", "crew_food_changed",  # "food_runs_out" warned of hunger a calm before.
 	"road_cut",  # The slag that made the cut is heard landing.
 	"wreck_left",  # Comes with "enemy_wrecked" or "fighter_lost", which are heard.
+	"enemy_shoved",  # Needs a sound of its own before rams are switched on.
 	"shoved_enemy_wrecked",  # Comes with "enemy_wrecked", which is heard.
 	"zone_exact",  # Up to fifteen in a fall. "crew_in_zone" is heard when one matters to a crew.
 	"fighter_in_zone",  # A mark on the rig shows it. The bell is for crews.
@@ -216,8 +217,6 @@ static func sound_for(event: Dictionary) -> String:
 			return "truck_taken"
 		"fighter_arrived":
 			return "truck_left"
-		"enemy_shoved":
-			return "wall_struck"
 		"fighter_fired":
 			return "gun_fired"
 		"enemy_hit_fighter":

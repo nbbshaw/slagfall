@@ -867,6 +867,10 @@ fn with_fighters(mut rules: Rules) -> Rules {
     fighters.reach = 1_500;
     fighters.goes_home_under = 40;
     rules.fighters = Some(fighters);
+    rules
+}
+
+fn with_rams(mut rules: Rules) -> Rules {
     let text = content("rams").replacen("\"on\": false,", "", 1);
     let mut rams: RamRules = serde_json::from_str(&text).unwrap();
     (rams.metal_cost, rams.health, rams.reach) = (10, 80, 1_500);
@@ -1181,8 +1185,8 @@ fn check_fighters(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u
     let sheltered = was.all.iter().filter(|one| one.sheltered);
     let mut hidden: BTreeSet<u32> = sheltered.map(|one| one.id).collect();
     let mut on_order = was.ready_at_steps.clone();
-    let rams = after.rams.as_ref().unwrap();
-    let mut rams_on_order = before.rams.as_ref().unwrap().ready_at_steps.clone();
+    let on_order_of = |now: &Snapshot| now.rams.as_ref().map(|rams| rams.ready_at_steps.clone());
+    let mut rams_on_order = on_order_of(before).unwrap_or_default();
     for event in events {
         let said = match &event.kind {
             EventKind::Fighters(said) => said,
@@ -1192,7 +1196,8 @@ fn check_fighters(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u
             }
             EventKind::Rams(RamEvent::RamReady { fighter, .. }) => {
                 assert_eq!(rams_on_order.remove(0), event.step, "seed {seed}");
-                assert_eq!(all.insert(*fighter, rams.max_health), None, "seed {seed}");
+                let health = after.rams.as_ref().unwrap().max_health;
+                assert_eq!(all.insert(*fighter, health), None, "seed {seed}");
                 continue;
             }
             _ => continue,
@@ -1233,10 +1238,12 @@ fn check_fighters(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u
         }
     }
     assert_eq!(on_order, is.ready_at_steps, "seed {seed}");
-    assert_eq!(rams_on_order, rams.ready_at_steps, "seed {seed}");
+    let ready_at_steps = on_order_of(after).unwrap_or_default();
+    assert_eq!(rams_on_order, ready_at_steps, "seed {seed}");
     assert!(is.all.len() + on_order.len() + rams_on_order.len() <= is.most as usize);
     let is_there = |ram: &RamView| is.all.iter().any(|one| one.id == ram.fighter);
-    assert!(rams.all.iter().all(is_there), "seed {seed}");
+    let mut rams = after.rams.iter().flat_map(|rams| &rams.all);
+    assert!(rams.all(is_there), "seed {seed}");
     assert!(
         is.all.iter().map(|one| &one.id).eq(all.keys()),
         "seed {seed}"
@@ -1986,7 +1993,13 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
     // Pairs of seeds, so that both kinds of rules meet both kinds of land.
     let charges_end = RUNS + RUNS_WITH_SITES + RUNS_WITH_WAVES + RUNS_WITH_CHARGES;
     let mut rules = if seed >= charges_end + RUNS_WITH_LOADS && !against_hive {
-        with_fighters(with_waves(easier(fall_loop)))
+        let rules = with_fighters(with_waves(easier(fall_loop)));
+        // Half of them have fighters alone.
+        if (seed / 2).is_multiple_of(2) {
+            with_rams(rules)
+        } else {
+            rules
+        }
     } else if seed >= charges_end && !against_hive {
         let mut rules = with_waves(with_chains(easier(fall_loop)));
         // Straight from a drill, because a workshop and two belts are seldom ready in time.
