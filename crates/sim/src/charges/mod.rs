@@ -187,6 +187,8 @@ impl Sim {
             gather_times: rules.gather_times,
             least_rare_metal: rules.least_rare_metal,
             guns_need: self.needed_by_guns(&rules.goods),
+            mortars_need: (self.rules.mortars.as_ref())
+                .map(|_| self.missed_in_magazines(&rules.goods)),
             in_ground: self.still_in_ground(&rules.goods),
             crews: crews.map(|(_, crew)| crew.id).collect(),
         })

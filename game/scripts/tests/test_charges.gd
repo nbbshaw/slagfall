@@ -62,6 +62,30 @@ func test_what_it_costs() -> void:
 	_check(not "ground:" in "\n".join(StoreWords.lines(sim.snapshot())), "but not without a drill")
 
 
+## Powder at the outpost never reaches a Mortar, but a workshop may fill both.
+func test_what_mortars_lack() -> void:
+	var sim := _charge_run(12)
+	var need := [{"building": null, "mortars": 1, "count": 12}]
+	await _press_for(sim, {"in_ground": 45, "mortars_need": need})
+	_check("The Mortar still lacks 12 powder. This slows its supply. The deposit still gives 45 powder." in _notice(),
+			"the message says it: " + _notice())
+	sim.state.crews[0].task = "idle"
+	_show(sim)
+	orders.toggle_crew(1)
+	_check(_text("GetCharge") == "Get charge\nGuns need it" and not _button().disabled, "so does the button: " + _text("GetCharge"))
+	need[0].merge({"mortars": 2, "count": 30}, true)
+	await _press_for(sim, {"guns_need": 10})
+	_check("The guns need 10 powder" in _notice() and "2 Mortars still lack 30 powder. This slows their supply." in _notice(),
+			"beside what the guns need: " + _notice())
+	need[0].building = 2
+	await _press_for(sim, {"guns_need": 0})
+	_check(not "lack" in _notice(), "another place does not matter: " + _notice())
+	_add_workshop(sim, 7)
+	sim.state.chains.pad[0].count = 3
+	await _press_for(sim, {})
+	_check("2 Mortars still lack 30 powder" in _notice(), "but it does for a charge from there: " + _notice())
+
+
 ## Each crew takes a charge, so what one leaves for the guns can be too little after several.
 func test_several_crews_and_the_guns() -> void:
 	var sim := _charge_run(20)

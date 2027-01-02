@@ -72,8 +72,8 @@ pub use buildings::{
 pub use carry::{CarryEvent, CarryRules, LoadView};
 pub use chains::{
     Batch, BeltRefundView, BeltRoute, BeltRules, BeltView, ChainEvent, ChainOrder, ChainRules,
-    ChainsView, DepositRules, DepositView, LandGoods, PadStore, SplitRules, SplitStop, SplitView,
-    Spot, StockView, Work, WorkKind, WorkState, WorkView,
+    ChainsView, DepositRules, DepositView, LandGoods, MissedView, PadStore, SplitRules, SplitStop,
+    SplitView, Spot, StockView, Work, WorkKind, WorkState, WorkView,
 };
 pub use charges::{ChargeEvent, ChargeOrder, ChargeRules, ChargesView};
 pub use clock::{CalmPercent, PhaseRules};

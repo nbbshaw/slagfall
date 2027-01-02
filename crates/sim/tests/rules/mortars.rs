@@ -4,12 +4,12 @@
 use super::buildings::place;
 use super::chains::{chains, lay, whole_line};
 use super::guns::{beside_the_way, finished, move_gun, rules_with_powder, set_powder, set_up};
-use super::stores::{store_rules, with_stores};
+use super::stores::{FAR, STORE, accept, store_rules, with_charges, with_stores};
 use super::waves::{on_show, until, waves, with_fog_of_war};
 use super::*;
 use slagfall_sim::{
-    ChainEvent, EnemyKind, EnemyKindsRules, GunEvent, Land, MortarEvent, MortarRules, MortarView,
-    WallOrder, WaveEvent,
+    ChainEvent, ChainOrder, EnemyKind, EnemyKindsRules, GunEvent, Land, MortarEvent, MortarRules,
+    MortarView, SplitRules, WallOrder, WaveEvent,
 };
 
 fn shipped() -> MortarRules {
@@ -481,6 +481,75 @@ fn a_belt_fills_it_while_it_may_take_powder() {
     );
     let (sim, _) = Sim::load(&sim.save("test", Land::Flat)).unwrap();
     assert_eq!(chains(&sim).belts[2].to, Some(id));
+}
+
+/// The places, and what is missed there.
+fn missed(sim: &Sim) -> Vec<(Option<u32>, u32, u32)> {
+    let places = sim.snapshot().charges.unwrap().mortars_need.unwrap();
+    let all = places.iter();
+    all.map(|one| (one.building, one.mortars, one.count))
+        .collect()
+}
+
+#[test]
+fn it_says_where_taking_powder_slows_its_supply() {
+    let mut rules = with_charges(rules_with_mortars());
+    rules.splits = Some(SplitRules { metal: 1 });
+    mortars(&mut rules).holds = 200;
+    let mut sim = calm_with_line(rules);
+    assert_eq!(missed(&sim), [], "there is none yet");
+    let at = beside_the_way(&sim, 100, -1500.0);
+    let id = mortar_on_a_belt(&mut sim, at);
+    let lacks = 200 - mortar(&sim, id).powder;
+    assert!(lacks > 0);
+    let both = [(None, 1, lacks), (Some(2), 1, lacks)];
+    assert_eq!(missed(&sim), both);
+
+    give(&mut sim, set_powder(id, false));
+    assert_eq!(missed(&sim), [], "it takes none now");
+    give(&mut sim, set_powder(id, true));
+    assert_eq!(missed(&sim), both);
+
+    let first = |on| Order::Chains(ChainOrder::SetBeltFirst { belt: 3, on });
+    give(&mut sim, first(true));
+    assert_eq!(missed(&sim), both[1..], "the pad gets only what it leaves");
+    give(&mut sim, first(false));
+
+    // Without the belt home, the pad has nothing to do with it.
+    let take_up = |belt| Order::Chains(ChainOrder::RemoveBelt { belt });
+    give(&mut sim, take_up(2));
+    assert_eq!(missed(&sim), both[1..]);
+    give(&mut sim, take_up(3));
+    assert_eq!(missed(&sim), [], "nothing comes anyway");
+}
+
+#[test]
+fn a_full_mortar_misses_nothing() {
+    let mut sim = calm_with_line(with_charges(rules_with_mortars()));
+    let at = beside_the_way(&sim, 100, -1500.0);
+    let id = mortar_on_a_belt(&mut sim, at);
+    until(&mut sim, |now| {
+        let placed = &now.buildings.as_ref().unwrap().placed;
+        let one = placed.iter().find(|one| one.id == id).unwrap();
+        one.mortar.as_ref().unwrap().powder == 10
+    });
+    assert_eq!(missed(&sim), []);
+}
+
+#[test]
+fn a_storehouse_on_the_same_workshop_counts_and_mortars_add_up() {
+    let mut rules = with_charges(with_stores(rules_with_mortars()));
+    mortars(&mut rules).holds = 200;
+    let mut sim = calm_with_line(rules);
+    accept(&mut sim, place(STORE, FAR.0, FAR.1));
+    accept(&mut sim, lay(2, Some(3)));
+    let near = beside_the_way(&sim, 100, -1500.0);
+    let one = mortar_on_a_belt(&mut sim, near);
+    let far = beside_the_way(&sim, 100, -2600.0);
+    let other = mortar_on_a_belt(&mut sim, far);
+    let lacks = 400 - mortar(&sim, one).powder - mortar(&sim, other).powder;
+    let places = [None, Some(2), Some(3)];
+    assert_eq!(missed(&sim), places.map(|place| (place, 2, lacks)));
 }
 
 #[test]
