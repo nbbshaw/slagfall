@@ -28,6 +28,7 @@ The game shows one screen at a time. `game/scenes/main.tscn` only switches betwe
 | The four stages of taking a region, and the button that calls the last stand. Off in `game/data/stages.json` | `game/scenes/stages/`, `game/scripts/stages/` |
 | The list of everything that is stored | `game/scripts/stores/`, `game/text/stores.csv` |
 | The panel of the outpost, where the player buys its next level and picks a crew. Switched on and off by the simulation | `game/scenes/levels/`, `game/scripts/levels/`, `game/text/levels.csv` |
+| Orders for supplies and what relief crews say. Their buttons stand in the panel of the outpost, which shows one half at a time where a screen has no room for both. The one for a shield goes on to `NewShieldFeature`, where the player picks its place. Switched on and off by the simulation | `game/scripts/supply/`, `game/text/supply.csv`, and the panel in `game/scripts/levels/` |
 | The button that ends a run once it is safe | `game/scripts/finish/`, `game/text/finish.csv` |
 | Waves of enemies: the way they walk, the enemies and their hits | `game/scenes/waves/`, `game/scripts/waves/` |
 | The hive: its nests, pods and watcher, and what it has learned. Off in `game/data/hive.json` | `game/scripts/hive/`, `game/text/hive.csv` |

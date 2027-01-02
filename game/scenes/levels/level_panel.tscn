@@ -43,3 +43,38 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(88, 48)
 layout_mode = 2
 focus_mode = 3
+
+[node name="BuyLevelWithGoods" type="Button" parent="."]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(88, 48)
+layout_mode = 2
+focus_mode = 3
+
+[node name="OrderMetal" type="Button" parent="."]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(88, 48)
+layout_mode = 2
+focus_mode = 3
+
+[node name="OrderRelief" type="Button" parent="."]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(88, 48)
+layout_mode = 2
+focus_mode = 3
+
+[node name="OrderShield" type="Button" parent="."]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(88, 48)
+layout_mode = 2
+focus_mode = 3
+
+[node name="TurnPanel" type="Button" parent="."]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(88, 48)
+layout_mode = 2
+focus_mode = 3

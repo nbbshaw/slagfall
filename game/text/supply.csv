@@ -1,0 +1,32 @@
+keys,?plural,en,_notes
+supply.offer,,Send powder,Button that shows what the outpost can send powder away for.
+supply.back,,Next level,"Button that goes back from there to the next level of the outpost, where the screen has no room for both."
+supply.about,,"For {count} {goods} you get {metal} metal, a relief crew until the next calm, or the next shield with no rare metal.",{goods} is powder. A relief crew is one more crew for a short time.
+supply.or,,"{count} {goods} can bring {metal} metal, a relief crew or the rare metal of a shield instead.",Follows what the next level of the outpost brings. {goods} is powder.
+supply.too_early,,Orders for supplies begin in the calm before fall {fall}.,Also shown after pressing a button that is greyed out.
+supply.filled_already,,The order of this calm is filled. The next one waits after the fall.,The player can send one order between two falls.
+supply.too_little,,That takes {count} {goods}. The outpost has {held}.,Why a button is greyed out. {goods} is powder.
+supply.mortars,,Mortars have room for {need} more {goods}.,A warning before the outpost gives powder away. A mortar is a gun that gets powder from a belt.
+supply.metal,,Get {metal} metal\n{price},"Button in two lines: what comes, and what it takes, such as 15 powder."
+supply.relief,,Get a crew\n{price},"Button in two lines: what comes, and what it takes, such as 15 powder."
+supply.shield,,"Shield, saves ◆{rare}\n{metal} + {price}","Button in two lines: what comes, and what it takes. ◆ stands for rare metal. Such as: Shield, saves ◆30, then 90 + 15 powder."
+supply.build_here,,Build here\n{metal} + {price},"Button, with the price in metal and powder, as in shields.build_here. {price} is such as 15 powder."
+supply.shield_came,,"Sent {count} {goods} for the new shield, which saved {rare} rare metal.",A message after an order. {goods} is powder.
+supply.metal_came,,Sent {count} {goods}. {metal} metal is here.,A message after an order. {goods} is powder.
+supply.relief_came,,"{crew} is here, a relief crew. They help until the next calm.",{crew} is the name of a crew.
+supply.leaves_soon,supply.leaves_soon.many,"{crew}, the relief crew, leaves in {seconds} second.",{crew} is the name of a crew.
+,,"{crew}, the relief crew, leaves in {seconds} seconds.",
+supply.goes_home,,"{crew}, the relief crew, walks home and then leaves.",{crew} is the name of a crew. It takes no more orders.
+supply.left,,"{crew}, the relief crew, has left.",{crew} is the name of a crew.
+supply.left_down,,"{crew}, the relief crew, was brought away hurt. That costs you nothing.",{crew} is the name of a crew.
+supply.note.here,,Relief,"Beside the number of a relief crew, on the map and on its button. At most ten letters."
+supply.note.leaves_soon,,Leaves soon,"The same, seconds before it leaves."
+supply.note.goes_home,,Leaving,"The same, once it walks home and takes no more orders."
+supply.list.here,,This is a relief crew. It leaves when the next calm begins.,In the list of everything on the map.
+supply.list.leaves_soon,,This is a relief crew. It leaves in a few seconds.,In the list of everything on the map.
+supply.list.goes_home,,This relief crew is on its way out and takes no more orders.,In the list of everything on the map.
+screen.refused.crew_leaving,,That crew is about to leave and takes no more orders.,Why an order was refused.
+screen.refused.relief_crew,,That is only for your own crews. A relief crew leaves again.,Why an order was refused.
+screen.refused.too_early,,It is too early for that. Wait for a later calm.,Why an order was refused.
+screen.refused.one_order_a_fall,,The order of this calm is filled already.,Why an order was refused.
+screen.refused.no_rare_metal_to_save,,The next shield needs no rare metal anyway. Build it the usual way.,Why an order was refused.
