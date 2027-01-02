@@ -40,7 +40,7 @@ func test_fall() -> void:
 		{"zone": 2, "x": 8192, "y": 4096, "radius": 768, "likely_size": 3, "blast_radius": 1536},
 	]
 	_sim.advanced.emit(sim.steps)
-	_check("slag lands in" in _text("Phase"), "the warning says when slag lands")
+	_check("starts in" in _text("Phase"), "the warning says when the fall starts")
 	_check(view._zones.size() == 2, "each landing zone is drawn")
 	_check(view._zones[1].position.distance_to(Vector3(64, 0, 64)) < 1.0, "a zone is drawn where it is")
 	sim.state.zones.remove_at(0)
