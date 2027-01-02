@@ -2,7 +2,7 @@ use super::chains::{chain_rules, chains, refused, run_to, whole_line};
 use super::weather::{DUST, rules_with_cold};
 use super::*;
 use crate::fall_loop::content;
-use slagfall_sim::{Food, HiringOrder, HiringRules, Land};
+use slagfall_sim::{Food, HiringOrder, HiringRules, Land, LevelOrder, LevelRules, Specialist};
 
 /// The shipped charges, and slag that does no harm. Crews go to the shelter only when told to,
 /// because each that shelters takes a charge.
@@ -591,4 +591,38 @@ fn a_crew_that_rests_until_it_eats_leaves_charges_to_the_others() {
         assert_eq!(sim.snapshot().crews[3].task, TaskKind::Shelter);
         assert_eq!(carriers(&sim), takes);
     }
+}
+
+/// At one percent of 40 metal a second, the first whole piece comes in the third second.
+#[test]
+fn a_slow_crew_uses_its_charge_only_when_it_gathers() {
+    let mut rules = charge_rules();
+    rules.salvage.rare_metal_per_size = vec![1000, 900, 800];
+    let levels = content("levels").replace("\"on\": false,", "");
+    let mut levels: LevelRules = serde_json::from_str(&levels).unwrap();
+    levels.prices[0].metal = 1;
+    levels.builder.gather_percent = 1;
+    rules.levels = Some(levels);
+    let mut sim = whole_line(rules);
+    let specialist = Specialist::Builder;
+    let events = give(&mut sim, Order::Levels(LevelOrder::BuyLevel { specialist }));
+    assert!(matches!(events[0], EventKind::Levels(_)), "{events:?}");
+    give(&mut sim, fetch(4, None));
+    run_to(&mut sim, WARNING_AT);
+    assert_eq!(carriers(&sim), [4]);
+    run_to(&mut sim, SALVAGE_AT);
+    let pile = sim.snapshot().piles.last().unwrap().id;
+    give(&mut sim, Order::Gather { crew: 4, pile });
+    let events = run(&mut sim, 200);
+    let step = |wanted: fn(&EventKind) -> bool| {
+        events
+            .iter()
+            .find(|event| wanted(&event.kind))
+            .unwrap()
+            .step
+    };
+    let arrived = step(|kind| matches!(kind, EventKind::CrewArrived { crew: 4, .. }));
+    let used = step(|kind| matches!(kind, EventKind::Charges(ChargeEvent::ChargeUsed { .. })));
+    let gathered = step(|kind| matches!(kind, EventKind::MetalGathered { crew: 4, .. }));
+    assert_eq!((used - arrived, gathered - arrived), (30, 30));
 }
