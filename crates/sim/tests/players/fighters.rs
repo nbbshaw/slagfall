@@ -58,7 +58,7 @@ fn wanted(fighters: &FightersView, at: (i32, i32), is_here: bool) -> Vec<u32> {
     let fit = fighters.all.iter().filter(|one| {
         let is_there = far((one.post_x, one.post_y), at) < 400;
         let hides = one.home.is_some() && is_here;
-        one.health * 100 >= fighters.max_health * FIT
+        one.health * 100 >= one.max_health * FIT
             && one.home != Some(HomeReason::Damage)
             && (!is_there || hides)
     });

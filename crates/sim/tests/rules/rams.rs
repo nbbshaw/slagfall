@@ -243,15 +243,15 @@ fn parts_for_guard_rigs_do_not_fit_it() {
     run(&mut sim, 50);
     let (ram, metal) = (2, sim.snapshot().metal);
     assert_eq!(sim.snapshot().rams.unwrap().all[0].fighter, ram);
-    let reason = RefusedReason::NoSuchUpgrade;
+    let reason = RefusedReason::NoSuchFighter;
     assert_eq!(
         upgrades::fit(&mut sim, "extra_plates", ram),
         [EventKind::OrderRefused { reason }]
     );
     assert_eq!(sim.snapshot().metal, metal);
-    upgrades::fit(&mut sim, "extra_plates", 1);
+    upgrades::fit(&mut sim, "extra_plates", 0);
     let health = |id| (fighter(&sim, id).health, fighter(&sim, id).max_health);
-    assert_eq!((health(1), health(ram)), ((127, 127), (200, 200)));
+    assert_eq!((health(1), health(ram)), ((300, 300), (200, 200)));
 }
 
 /// The ram shoves each enemy once here, and nothing hurts the lobber.

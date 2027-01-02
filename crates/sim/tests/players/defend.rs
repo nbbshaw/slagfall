@@ -1,11 +1,11 @@
 //! How automatic players use guns and walls against enemies.
 
 use slagfall_sim::{
-    BeaconOrder, BuildingOrder, BuildingView, CrewView, GunOrder, MAP_SIZE, Order, Phase, Sim,
-    Snapshot, TaskKind, WallOrder, WallView, WaveView,
+    BeaconOrder, BuildingOrder, BuildingView, CrewView, GunOrder, GunView, MAP_SIZE, Order, Phase,
+    Sim, Snapshot, TaskKind, UpgradeTarget, WallOrder, WallView, WaveView,
 };
 
-use super::within;
+use super::{next_part, within};
 
 /// What a player puts up against enemies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -132,6 +132,19 @@ pub fn buy(plan: Defend, sim: &Sim, now: &Snapshot) -> Result<Option<Order>, ()>
     })))
 }
 
+/// A part for a gun that is whole and set up, while no enemy is here. A crew sets it up again.
+pub fn part(names: &[&str], now: &Snapshot) -> Option<Order> {
+    if now.waves.as_ref()?.here.is_some() {
+        return None;
+    }
+    let placed = now.buildings.as_ref()?.placed.iter();
+    let mut ready = placed.filter(|one| {
+        let is_set_up = |gun: &GunView| gun.setup_steps_left == 0 && gun.carried_by.is_none();
+        one.gun.as_ref().is_some_and(is_set_up) && one.health == one.max_health
+    });
+    ready.find_map(|gun| next_part(names, now, UpgradeTarget::Building, gun.id))
+}
+
 /// The beacon just outside the strongest wall, if it calls more than one size of slag there and
 /// the pad stays safe. That is all this player looks at.
 pub fn beside_wall(plan: Defend, sim: &Sim, now: &Snapshot) -> Option<Order> {
@@ -194,7 +207,9 @@ pub fn work(
             if busy || gun.carried_by.is_some() {
                 continue;
             }
-            let order = if one.health < one.max_health && now.metal > 0 {
+            // What an armored one has beyond that is not worth keeping a crew from other work.
+            let kind = buildings.kinds.iter().find(|kind| kind.kind == one.kind)?;
+            let order = if one.health < kind.max_health && now.metal > 0 {
                 if crew.task == TaskKind::RepairBuilding {
                     return Some(None);
                 }
@@ -215,7 +230,6 @@ pub fn work(
                     continue;
                 }
                 let way = way(now, wave);
-                let kind = buildings.kinds.iter().find(|kind| kind.kind == one.kind)?;
                 let reach = kind.gun.as_ref()?.reach;
                 let here = worth(now, &way, reach, (one.x, one.y)).unwrap_or(0);
                 let free = |(x, y): At| {

@@ -151,11 +151,8 @@ impl Sim {
                 index.ok_or(RefusedReason::NoSuchShield)?
             }
             UpgradeTarget::Fighter => {
-                self.is_fighter_at_pad(id)
-                    .ok_or(RefusedReason::NoSuchFighter)?;
-                // The parts are for guard rigs.
-                if self.ram_rules(id).is_some() {
-                    return Err(RefusedReason::NoSuchUpgrade);
+                if id != 0 {
+                    return Err(RefusedReason::NoSuchFighter);
                 }
                 0
             }
@@ -197,7 +194,6 @@ impl Sim {
                 let (pad, radius) = (self.pad.at, self.rules.pad.radius);
                 pad.within(radius, self.crews[index].at)
             }
-            UpgradeTarget::Fighter => self.is_fighter_at_pad(id) == Some(true),
             _ => true,
         };
         if !is_at_pad {
@@ -221,6 +217,11 @@ impl Sim {
         self.salvage.metal -= metal;
         self.salvage.rare_metal -= rare_metal;
         let full_before = self.full_health(on, owner);
+        let fighters: Vec<(u32, u32)> = self
+            .fighter_ids()
+            .into_iter()
+            .map(|one| (one, self.full_fighter_health(one)))
+            .collect();
         let upgrades = self.upgrades.as_mut();
         let upgrades = upgrades.expect("there are parts only while upgrades are on");
         match upgrades
@@ -251,11 +252,10 @@ impl Sim {
                 (at, ready)
             }
             UpgradeTarget::Fighter => {
-                let full = self.full_health(on, id);
-                (
-                    self.change_fighter_health(id, full_before, full),
-                    self.clock.step,
-                )
+                for (one, before) in fighters {
+                    self.change_fighter_health(one, before, self.full_fighter_health(one));
+                }
+                (self.pad.at, self.clock.step)
             }
             UpgradeTarget::Beacon if id == 0 => (self.pad.at, self.clock.step),
             UpgradeTarget::Beacon => (self.building_middle(id)?, self.clock.step),
@@ -288,7 +288,13 @@ impl Sim {
     /// What the part on this thing does. `None` also for a part that the rules lack, because other
     /// checks of a save ask for these numbers before [`Sim::check_saved_upgrades`] refuses it.
     fn changes_on(&self, on: UpgradeTarget, id: u32) -> Option<&Changes> {
-        let part = self.part_on(on, id)?;
+        let owner = match on {
+            // One part is for every guard rig, and for no ram.
+            UpgradeTarget::Fighter if self.ram_rules(id).is_some() => return None,
+            UpgradeTarget::Fighter => 0,
+            _ => id,
+        };
+        let part = self.part_on(on, owner)?;
         Some(&self.parts().get(part)?.changes)
     }
 
@@ -312,10 +318,11 @@ impl Sim {
         })
     }
 
-    /// Call this once the building or the fighter is gone.
-    pub(crate) fn upgrade_removed(&mut self, on: UpgradeTarget, id: u32) {
+    /// Call this once the building is gone.
+    pub(crate) fn upgrade_removed(&mut self, building: u32) {
         if let Some(all) = &mut self.upgrades {
-            all.fitted.retain(|one| one.on != on || one.id != id);
+            let on = UpgradeTarget::Building;
+            all.fitted.retain(|one| one.on != on || one.id != building);
         }
     }
 
@@ -537,10 +544,7 @@ impl Sim {
                 UpgradeTarget::Building => self.kind_of_building(one.id).is_ok_and(|kind| {
                     part.is_some_and(|part| part.changes.kind() == Some(&kind.name))
                 }),
-                UpgradeTarget::Fighter => {
-                    self.is_fighter_at_pad(one.id).is_some() && self.ram_rules(one.id).is_none()
-                }
-                UpgradeTarget::Beacon => {
+                UpgradeTarget::Fighter | UpgradeTarget::Beacon => {
                     one.id == 0 && part.is_some_and(|part| self.is_offered(part))
                 }
             };
