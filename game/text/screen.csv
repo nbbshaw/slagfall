@@ -75,6 +75,8 @@ screen.order.treat_later,,A crew that is down can be treated once it is calm.,Wh
 screen.order.nobody_down,,No crew is down.,Why Treat is greyed out.
 screen.order.add_crews,,More\ncrews,Button in two lines that stays pressed. The crews pressed after it join those that are chosen.
 screen.order.all_crews,,All\ncrews,Button in two lines. Chooses every crew.
+screen.order.gather,,Gather,Button. Sends a crew to slag. Keep it short.
+screen.order.nothing_to_gather,,There is no slag to gather now.,"Why Gather is greyed out."
 screen.order.repair_pad,,Repair\noutpost,Button.
 screen.order.repair_shield,,Repair\nshield,Button.
 screen.order.new_shield,,New shield\n{metal} + ◆{rare},"Button, with the price in metal and rare metal."
@@ -150,6 +152,9 @@ screen.calm.land_longer,,Calms are longer on this land.,Under how long the calm 
 screen.calm.later_fall,,Each calm is shorter than the last.,Under how long the calm lasts.
 screen.crew.choose,,Choose a crew first.,
 screen.crew.none_free,,No crew is free. Choose the one to send.,After pressing an order with no crew chosen while every crew is busy.
+screen.crew.sent.gather,,{crew} goes to gather metal.,After pressing Gather. {crew} may be several names.
+screen.crew.sent.gather_rare,,{crew} goes for ◆{rare}.,After pressing Gather for slag with rare metal. ◆ stands for rare metal.
+screen.crew.sent.gather_charged,,{crew} goes for ◆{rare}. The charge blows it open: {times}× as fast.,The same with a charge. Keep it short.
 screen.crew.sent.repair_pad,,{crew} goes to repair the outpost.,After pressing Repair outpost with no crew chosen.
 screen.crew.sent.repair_shield,,{crew} goes to repair the shield.,After pressing Repair shield with no crew chosen.
 screen.crew.choose_then_tap,,"Choose a crew first, then tap where to send it.",
@@ -177,6 +182,8 @@ screen.shield.leaves_outpost,,No shield covers the outpost now.,After the player
 screen.shield.none_damaged,,No shield is damaged.,
 screen.shield.stays,,The shield stays where it is.,
 screen.pile.steady,,{metal} metal and {rare} rare metal. Choose a crew to gather it.,
+screen.pile.uncovered,screen.pile.uncovered.many,The slag uncovered {count} pile of metal.,"A message after a fall, when slag has laid metal bare that was not there before."
+,,The slag uncovered {count} piles of metal.,
 screen.pile.scrap,,Scrap of slag that a shield stopped: {metal} metal. Choose a crew to gather it.,
 screen.pile.cooling,,"{metal} metal and {rare} rare metal. Only {rare_later} rare in {seconds} seconds, as it cools. Choose a crew to gather it.",
 screen.refused.crew_down,,That crew is down. Choose it and press Treat once it is calm.,Why an order was refused.
@@ -293,6 +300,7 @@ screen.zones_outside,screen.zones_outside.many,"Slag lands this way, outside the
 screen.map.pad,,Outpost {health},Shown on the map. Keep it short.
 screen.map.pad_hurt,,Outpost -{damage},Shown on the map. Keep it short.
 screen.map.metal,,{count} metal,Shown on the map. Keep it short.
+screen.map.metal.new,,New: {count} metal,Shown on the map at metal that slag has just uncovered. Keep it short.
 screen.map.scrap,,+{count} scrap,Shown on the map where a shield stopped slag and left some of its metal. Keep it short.
 screen.map.rare,,◆{count} rare,Shown on the map. Keep it short.
 screen.map.rare_gained,,+◆{count} rare,Shown on the map. Keep it short.

@@ -236,9 +236,18 @@ func test_fits_on_phones() -> void:
 			var rect := _button().get_global_rect()
 			_check(rect.size.x >= 48 and rect.size.y >= 48 and tree.root.get_visible_rect().encloses(rect)
 					and _row_of(_button()).get_global_rect().grow(1).encloses(rect), "the button can be reached %s: %s" % [when, rect])
+			_check(rect.position.x >= hud.safe_part().position.x - 1.0 and rect.end.x <= hud.safe_part().end.x + 1.0,
+					"and no edge of the screen cuts it %s: %s" % [when, rect])
 			var mark := _control("Crew2").get_node("Charge") as Control
 			_check(_control("Crew2").get_global_rect().encloses(mark.get_global_rect()), "the mark is on its button " + when)
 	TextSize.apply(tree, 1.0)
+	# Here Gather stands in the same row, which is then too narrow for buttons as wide as each other.
+	tree.root.size = Vector2i(320, 640)
+	for frame in 14:
+		await tree.process_frame
+	var last := _button().get_global_rect()
+	_check(_row_of(_control("Gather")) == _row_of(_button()), "Gather is among the orders for the crew")
+	_check(last.end.x <= hud.safe_part().end.x + 1.0, "and the last of them is not cut off: %s in %s" % [last, hud.safe_part()])
 
 
 func _charge_run(powder: int) -> FakeSim:

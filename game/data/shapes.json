@@ -1,5 +1,5 @@
 {
-  "on": false,
+  "on": true,
   "kinds": ["ordinary", "shower", "shower", "hammer", "hammer"],
   "shower_large_size": 4,
   "hammer_size": 3

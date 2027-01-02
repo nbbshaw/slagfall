@@ -27,6 +27,8 @@ var _pad_radius := 0.0
 var _pad_label: MapLabel
 ## Crews that have gathered metal since their last order.
 var _gatherers: Dictionary[int, bool] = {}
+## Metal that slag uncovered and no crew has reached yet.
+var _uncovered: Array[int] = []
 var _step := -1
 ## Whether metal has to be carried home before it counts.
 var _carrying := false
@@ -131,7 +133,12 @@ func _spread_labels() -> void:
 	labels += _amounts()
 	var parts: Array[Rect2] = covered.call()
 	if pointers != null:
-		var places := _zones.values().map(func(zone: Node3D) -> Vector3: return zone.global_position)
+		var places: Array[Vector3] = []
+		for zone: Node3D in _zones.values():
+			places.append(zone.global_position)
+			# Areas drawn as one still bring a piece of slag each, and arrows count those.
+			for more in range(1, zone.pieces if zone is RoughArea else 1):
+				places.append(zone.global_position)
 		pointers.follow(places, camera, parts, safe_part.call(), _pad_on_screen(camera), ways_in.call())
 		parts.append_array(pointers.covers())
 	MapLabel.spread(labels, camera, parts, safe_part.call())
@@ -215,6 +222,7 @@ func clear() -> void:
 	_zones.clear()
 	_glows.clear()
 	_gatherers.clear()
+	_uncovered.clear()
 	if _slag != null:
 		_slag.clear()
 	if _light != null:
@@ -225,6 +233,11 @@ func clear() -> void:
 func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	# The same step comes twice when an order is given while paused.
 	var moved: bool = snapshot.step != _step
+	if _step == -1:
+		# A run that was saved has no events for these.
+		for pile: Dictionary in snapshot.piles:
+			if pile.get("uncovered", false):
+				_uncovered.append(pile.id)
 	_step = snapshot.step
 	_charge_times = snapshot.get("charges", {}).get("gather_times", 1)
 	_carrying = snapshot.crews.any(func(crew: Dictionary) -> bool: return crew.has("load"))
@@ -248,6 +261,7 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 		_shields[shield.id].update(shield, _step, steps_per_second, lacks_power)
 		_shields[shield.id].fit(UpgradeParts.on(snapshot, "shield", shield.id))
 	_match(_piles, snapshot.piles, "id", _new_pile)
+	_forget_uncovered(snapshot)
 	for pile: Dictionary in snapshot.piles:
 		_show_pile(pile)
 	if _slag != null:
@@ -442,6 +456,8 @@ func show_event(event: Dictionary) -> void:
 			else:
 				_burst(at, event.size, Palette.SHIELD)
 			_say_once(at, tr("screen.map.stopped"), Palette.SHIELD)
+		"metal_uncovered":
+			_uncovered.append(event.pile)
 		"scrap_left":
 			_say(at, tr("screen.map.scrap").format({"count": event.metal}), Palette.HULL_LIGHT)
 		"shield_failed":
@@ -560,11 +576,25 @@ func _show_pile(pile: Dictionary) -> void:
 	label.gives_way = true
 	label.short_reach = MapLabel.RARE_REACH if pile.rare_metal > 0 else MapLabel.SHORT_REACH
 	# Ordinary metal is always there, so its amount shows only while a crew waits for an order.
-	label.set_meta("metal_only", pile.rare_metal == 0)
-	label.visible = pile.rare_metal > 0 or _shows_amounts()
+	var is_new: bool = pile.id in _uncovered
+	label.set_meta("metal_only", pile.rare_metal == 0 and not is_new)
+	label.visible = pile.rare_metal > 0 or is_new or _shows_amounts()
+	label.modulate = Palette.LAMP if is_new else Palette.HULL_LIGHT
 	label.text = (
 			tr("screen.map.rare").format({"count": pile.rare_metal}) if pile.rare_metal > 0
-			else tr("screen.map.metal").format({"count": pile.metal}))
+			else tr("screen.map.metal.new" if is_new else "screen.map.metal").format({"count": pile.metal}))
+
+
+## New metal is no news once a crew works there, or when the calm is over.
+func _forget_uncovered(snapshot: Dictionary) -> void:
+	if _uncovered.is_empty():
+		return
+	if snapshot.phase not in ["salvage", "calm"]:
+		_uncovered.clear()
+	for pile: Dictionary in snapshot.piles:
+		if snapshot.crews.any(func(crew: Dictionary) -> bool: return (
+				crew.task == "gather" and Vector2(crew.x - pile.x, crew.y - pile.y).length() <= Orders.SAME_PLACE)):
+			_uncovered.erase(pile.id)
 
 
 ## Not while slag is on its way, when the map has more urgent things to say.

@@ -8,6 +8,9 @@ const HIDDEN_SHADER := preload("res://scenes/region/land/rough_area_behind.gdsha
 ## As many as the shader takes.
 const MOST_PARTS := 32
 
+## How many pieces of slag land in it.
+var pieces := 0
+
 
 ## The zones of a snapshot to draw. Rough ones that overlap are one, with the zones in `parts` and
 ## an id below 0, which no zone has.
@@ -59,6 +62,7 @@ static func words(count: int, largest: int, in_one_line := false) -> String:
 
 
 func _init(parts: Array) -> void:
+	pieces = parts.size()
 	var around := Rect2(_from(parts[0]), Vector2.ZERO)
 	for part: Dictionary in parts:
 		for end: Vector2 in [_from(part), _to(part)]:

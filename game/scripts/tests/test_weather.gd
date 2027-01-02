@@ -67,6 +67,15 @@ func test_a_small_screen_hides_later_weather_while_slag_comes() -> void:
 		sim.state.phase = "warning"
 		_show(sim, _here())
 		_check(_control("WeatherPanel").visible, "weather that is here shows at %s" % size)
+	tree.root.size = Vector2i(411, 916)
+	TextSize.apply(tree, 2.0)
+	_show(sim, _here())
+	_check(not _control("WeatherPanel").visible, "but large text needs the room for the map")
+	sim.state.phase = "calm"
+	_show(sim, _here())
+	_check(_control("WeatherPanel").visible, "until the slag is down")
+	TextSize.apply(tree, 1.0)
+	tree.root.size = Vector2i(1280, 720)
 
 
 func test_fog_shows_how_long_each_crew_can_stay() -> void:

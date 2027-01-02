@@ -550,6 +550,7 @@ impl Sim {
             rare_metal: 0,
             landed_on_step: self.clock.step,
             is_scrap: false,
+            is_uncovered: false,
         });
         if self.is_seen(at) {
             let Point { x, y } = at;

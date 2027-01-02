@@ -25,9 +25,9 @@ use slagfall_sim::{
     RoughEvent, RoughRules, Rules, ScoutingEvent, ScoutingRules, ScrapEvent, ShapeEvent,
     ShapeRules, Sim, SiteRules, SiteView, Snapshot, Specialist, SpecialistRules, StageEvent,
     StageOrder, StageRules, StoreEvent, StoreRules, StoreView, TaskKind, TruckEvent, TruckOrder,
-    TruckRules, UpgradeEvent, UpgradeOrder, UpgradeRules, UpgradeTarget, WallEvent, WallOrder,
-    WallRules, WallView, WatcherRules, WaveEvent, WaveRules, WeatherEvent, WeatherKind,
-    WeatherRules, WorkView, ZoneView,
+    TruckRules, UncoveredEvent, UncoveredRules, UpgradeEvent, UpgradeOrder, UpgradeRules,
+    UpgradeTarget, WallEvent, WallOrder, WallRules, WallView, WatcherRules, WaveEvent, WaveRules,
+    WeatherEvent, WeatherKind, WeatherRules, WorkView, ZoneView,
 };
 
 const RUNS: u64 = 48;
@@ -634,6 +634,7 @@ struct Reached {
     zones_exact: u32,
     zones_exact_by_mast: u32,
     scrap_left: u32,
+    metal_uncovered: u32,
     scrap_gathered: u32,
     gathered_both: u32,
     finished_early: u32,
@@ -1230,6 +1231,7 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
         let told = events.iter().any(|event| {
             matches!(event.kind, EventKind::SlagLanded { pile: id, .. }
                 | EventKind::Scrap(ScrapEvent::ScrapLeft { pile: id, .. })
+                | EventKind::Uncovered(UncoveredEvent::MetalUncovered { pile: id, .. })
                 | EventKind::Carry(CarryEvent::LoadDropped { pile: id, .. })
                 | EventKind::Hive(HiveEvent::NestBroken { pile: Some(id), .. })
                 | EventKind::Fighters(FighterEvent::WreckLeft { pile: id, .. })
@@ -2039,6 +2041,7 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 _ => {}
             },
             EventKind::Scrap(_) => reached.scrap_left += 1,
+            EventKind::Uncovered(_) => reached.metal_uncovered += 1,
             EventKind::MetalGathered {
                 pile,
                 metal,
@@ -2376,6 +2379,14 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
         rules.salvage.scrap_percent = 60;
         rules.salvage.metal_beside_rare_percent = 100;
     }
+    // In a quarter, and not always with those two, each of the first falls uncovers metal.
+    if seed % 8 < 2 {
+        rules.salvage.uncovered = Some(UncoveredRules {
+            first_piles: 8,
+            piles_after_fall: vec![2, 1, 2, 2],
+            distance: 1_024,
+        });
+    }
     // In a third of the runs few can pay for treatment, so that crews also come back for free.
     if seed % 3 == 1 {
         rules.crews.treatment_cost = 200;
@@ -2583,6 +2594,7 @@ fn random_orders_never_break_a_run() {
             && reached.zones_exact > 0
             && reached.zones_exact_by_mast > 0
             && reached.scrap_left > 0
+            && reached.metal_uncovered > 0
             && reached.scrap_gathered > 0
             && reached.gathered_both > 0
             && reached.finished_early > 0

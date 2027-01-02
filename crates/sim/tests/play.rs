@@ -159,8 +159,9 @@ fn leaving_an_enemy_alive_gains_next_to_nothing() {
         };
         let (all, one_left) = (total(plan), total(lingers));
         // The design allows this much more metal, because it is not worth a player's while, and never
-        // more runs that survive. Above it, waiting needs a price: do not raise the number. On 800
-        // maps a careful player gains about 1%.
+        // more runs that survive. Above it, waiting needs a price: do not raise the number. On
+        // 3,200 maps a careful player gains about 2% here, and nobody gains more than 1% with all the
+        // rules of the Falls build.
         assert!(
             one_left.0 <= all.0 && one_left.1 * 100 <= all.1 * 103,
             "{plan:?}: {one_left:?} against {all:?}"
