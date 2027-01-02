@@ -75,6 +75,13 @@ func show_cuts(cuts: Array) -> void:
 			_crosses.add_child(drawn)
 
 
+## One that is ordered but not there yet looks like a plan. The old way of one that is being moved is
+## dark and empty.
+func show_waiting(waits: bool, is_old_way := false) -> void:
+	_strip.multimesh.mesh.material.albedo_color = Palette.ASH_DARK if is_old_way else Palette.LAMP if waits else Palette.HULL
+	_goods.visible = not waits and not is_old_way
+
+
 func choose(chosen: bool) -> void:
 	_edge.visible = chosen
 

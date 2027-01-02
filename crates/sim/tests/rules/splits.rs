@@ -961,3 +961,44 @@ fn a_settled_region_keeps_its_splits() {
     }
     assert!(cuts > 10, "{cuts}");
 }
+
+/// Moving the first belt would take the shared way from the other one.
+#[test]
+fn a_belt_that_others_leave_stays_where_it_is() {
+    let mut rules = with_splits(chain_rules());
+    rules.chains.as_mut().unwrap().belts.wait_and_move = true;
+    let mut sim = split_line(rich(rules));
+    let preview = sim.belt_route(1, Some(2), None).unwrap();
+    assert_eq!(
+        (preview.moves, preview.refused),
+        (Some(1), Some(RefusedReason::BeltSplits))
+    );
+    let before = sim.checksum();
+    assert_eq!(
+        give(&mut sim, lay(1, Some(2))),
+        refused(RefusedReason::BeltSplits)
+    );
+    assert_eq!(before, sim.checksum());
+    // The other one has no start of its own to move, and a second belt beside either of them could
+    // never move.
+    let route = sim.belt_route(1, Some(3), None).unwrap();
+    let same_belt = Some(RefusedReason::SameBelt);
+    assert_eq!((route.moves, route.refused), (None, same_belt));
+    let route = sim.split_route(1, BEND, Some(2), None).unwrap();
+    assert_eq!((route.moves, route.refused), (None, same_belt));
+    // No belt leaves in the salvage, because one that waits may still move.
+    let mut later = Sim::load(&sim.save("test", Land::Flat)).unwrap().0;
+    while later.snapshot().phase != Phase::Salvage {
+        later.advance();
+    }
+    let not_now = Some(RefusedReason::NotNow);
+    let route = later.split_route(1, BEND, Some(3), None).unwrap();
+    assert_eq!(route.refused, not_now);
+    give(&mut sim, remove(1));
+    // The second is a whole belt now.
+    let moved = chain_events_of(give(&mut sim, lay(1, Some(3))));
+    assert!(
+        matches!(moved[0], ChainEvent::BeltMoved { belt: 2, .. }),
+        "{moved:?}"
+    );
+}

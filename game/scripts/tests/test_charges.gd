@@ -331,7 +331,7 @@ func _add_workshop(sim: FakeSim, powder: int) -> void:
 
 func _belt_home() -> Dictionary:
 	return {"id": 1, "from": 2, "to": null, "goods": "powder", "route": [{"x": SHOP.x, "y": SHOP.y}, {"x": 8192, "y": 8192}],
-			"tiles": 10, "goods_an_hour": 720, "goods_a_fall": 36, "cuts": [], "ready_at_step": 0, "refund": 3}
+			"tiles": 10, "goods_an_hour": 720, "goods_a_fall": 36, "cuts": [], "waits": false, "ready_at_step": 0, "refund": 3}
 
 
 func _send_for_one(sim: FakeSim, crew: int) -> void:

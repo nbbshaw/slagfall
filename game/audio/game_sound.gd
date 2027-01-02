@@ -236,6 +236,8 @@ static func sound_for(event: Dictionary) -> String:
 		"site_damaged":
 			# `site_broken` comes with it when the site is gone, and has the sound.
 			return "building_damaged" if event.health > 0 else ""
+		"belt_moved":
+			return "belt_laid"
 		"fighter_bought", "ram_bought":
 			return "building_placed"
 		"fighter_ready", "ram_ready":

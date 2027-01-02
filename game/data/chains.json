@@ -10,7 +10,8 @@
     "goods_a_minute": 60,
     "mend_metal": 2,
     "mend_seconds": 3,
-    "cut_radius_per_size": 128
+    "cut_radius_per_size": 128,
+    "wait_and_move": false
   },
   "kinds": [
     {

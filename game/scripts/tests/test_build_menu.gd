@@ -324,7 +324,7 @@ func test_grey_offers_give_their_real_reason() -> void:
 			["calm", "Kind_drill", "screen.refused.not_enough_rare_metal"],
 			["warning", "Walls", "walls.not_now"], ["fall", "Walls", "walls.not_now"],
 			["fall", "Beacon", "beacon.not_now"], ["salvage", "Beacon", "beacon.not_now"],
-			["fall", "Belt", "screen.refused.not_now"], ["salvage", "Belt", "screen.refused.not_now"]]:
+			["fall", "Belt", "screen.refused.not_now"]]:
 		sim.state.phase = spec[0]
 		_sim.advanced.emit(sim.steps)
 		hud.orders.menu.close()

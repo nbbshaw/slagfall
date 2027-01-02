@@ -30,7 +30,7 @@ class ChainSim:
 
 	func lay(more := {}) -> void:
 		change({"belts": [{"id": 1, "from": 1, "to": 2, "goods": "sulphur", "route": _line(1, 2, null), "tiles": 10,
-				"goods_an_hour": 720, "goods_a_fall": 36, "cuts": [], "ready_at_step": 0, "refund": 3}.merged(more, true)]})
+				"goods_an_hour": 720, "goods_a_fall": 36, "cuts": [], "waits": false, "ready_at_step": 0, "refund": 3}.merged(more, true)]})
 
 	func add_second_belt() -> void:
 		var second: Dictionary = state.chains.belts[0].merged({"id": 2, "route": _line(1, 2, GROUND)}, true)
@@ -43,16 +43,28 @@ class ChainSim:
 		var route := _line(from, to, bend)
 		var metal := 6 if bend == null else 9
 		var refused: Variant = "not_enough_metal" if state.metal < metal else null
-		return {"route": route, "tiles": 12, "metal": metal, "refused": refused}
+		var moves: Variant = null
+		for belt: Dictionary in state.chains.belts:
+			if state.chains.get("wait_and_move", false) and belt.from == from and belt.to == to:
+				if belt.has("split"):
+					refused = "same_belt"
+					continue
+				moves = belt.id
+				metal -= 6
+				refused = "same_belt" if bend == null else "not_now" if state.phase == "salvage" and not belt.waits else null
+		return {"route": route, "tiles": 12, "metal": metal, "refund": 0, "moves": moves, "refused": refused}
 
 	## Answers as the simulation does, unless it refuses.
 	func send(sent: Dictionary) -> Array:
 		if sent.type != "lay_belt" or not refusal.is_empty():
 			return super(sent)
 		command = sent
+		for belt: Dictionary in state.chains.belts:
+			if state.chains.get("wait_and_move", false) and belt.from == sent.from and belt.to == sent.to:
+				return [{"type": "belt_moved", "step": steps, "belt": belt.id, "x": 0, "y": 0, "metal": 3, "ready_at_step": steps}]
 		var id: int = state.chains.belts.size() + 1
 		change({"belts": state.chains.belts + [{"id": id, "from": sent.from, "to": sent.to, "goods": "sulphur" if sent.from == 1 else "powder",
-				"route": _line(sent.from, sent.to, null), "tiles": 10, "goods_an_hour": 0, "goods_a_fall": 0, "cuts": [], "ready_at_step": 0, "refund": 3}]})
+				"route": _line(sent.from, sent.to, null), "tiles": 10, "goods_an_hour": 0, "goods_a_fall": 0, "cuts": [], "waits": false, "ready_at_step": 0, "refund": 3}]})
 		return [{"type": "belt_laid", "step": steps, "belt": id, "from": sent.from, "to": sent.to, "goods": "sulphur",
 				"x": 0, "y": 0, "metal": 6, "ready_at_step": steps}]
 
@@ -347,6 +359,114 @@ func test_too_little_metal() -> void:
 	_check(not _disabled("LayBelt"), "until there is enough")
 
 
+func test_a_belt_that_is_there_moves() -> void:
+	var sim := _new_chain_run()
+	sim.change({"wait_and_move": true})
+	sim.lay()
+	_show(sim)
+	await _tap_in_build("Belt")
+	await _tap(_at(DRILL))
+	await _tap(_at(SHOP))
+	await _frames()
+	_check("Drag its middle" in _said() and _disabled("LayBelt"), "the same way again is no belt: " + _said())
+	await _press_key(KEY_ESCAPE)
+	# One that leaves another belt can't move, so nothing is said of dragging it.
+	sim.lay({"split": {"belt": 9, "x": 0, "y": 0}})
+	_show(sim)
+	await _tap_in_build("Belt")
+	await _tap(_at(DRILL))
+	await _tap(_at(SHOP))
+	await _frames()
+	_check(_said() == tr("chains.joined_already") and _disabled("LayBelt"), "no second belt beside a split: " + _said())
+	await _press_key(KEY_ESCAPE)
+	sim.lay()
+	_show(sim)
+	await _tap_in_build("Belt")
+	var looking := _camera.looking_at()
+	await _drag([_camera.unproject_position(_feature()._belts[1].middle), _at(GROUND)])
+	await _frames()
+	_check(_camera.looking_at() == looking and _feature().spot.get("moves") == 1, "a finger takes hold of it: %s" % _feature().spot)
+	_check(_text("LayBelt").begins_with("Move belt") and "3 metal" in _text("LayBelt"), "only the rest is paid: " + _text("LayBelt"))
+	await _tap(_centre("LayBelt"))
+	await _frames()
+	_check(sim.command.get("type") == "lay_belt" and sim.command.from == 1 and sim.command.to == 2 and sim.command.has("bend_x"),
+			"the button moves it: %s" % sim.command)
+	_check(orders.placing == null and "moving" in _text("Notice"), "and that is all: " + _text("Notice"))
+
+
+func test_a_short_belt_can_be_taken_hold_of() -> void:
+	var sim := _new_chain_run()
+	sim.change({"wait_and_move": true})
+	for one: Dictionary in sim.state.buildings.placed:
+		if one.id == 2:
+			one.y = DRILL.y + 5 * 256
+	sim.lay({"route": [{"x": DRILL.x, "y": DRILL.y + 384}, {"x": DRILL.x, "y": DRILL.y + 896}], "tiles": 3})
+	_show(sim)
+	await _tap_in_build("Belt")
+	var middle := _camera.unproject_position(_feature()._belts[1].middle)
+	_check(_feature()._building_under(middle) != 0, "a building is in reach too")
+	await _drag([middle, _at(GROUND)])
+	await _frames()
+	_check(_feature().spot.get("moves") == 1, "but the belt is nearer: %s" % _feature().spot)
+	await _press_key(KEY_ESCAPE)
+	await _tap_in_build("Belt")
+	await _drag([_at(DRILL), _at(GROUND)])
+	await _frames()
+	_check(_feature()._from == 1 and _feature()._dragging == ChainsFeature.Drag.NOTHING and _feature().spot.get("moves") == null,
+			"on the building, a new one starts: %s" % _feature().spot)
+
+
+func test_the_old_way_looks_unlike_the_plan() -> void:
+	var sim := _new_chain_run()
+	sim.state.phase = "salvage"
+	sim.change({"wait_and_move": true})
+	sim.lay({"waits": true, "ready_at_step": 900})
+	_show(sim)
+	await _tap_in_build("Belt")
+	var belt: BeltShape = _feature()._belts[1]
+	var color := func() -> Color: return belt._strip.multimesh.mesh.material.albedo_color
+	_check(color.call() == Palette.LAMP, "one that waits looks like a plan")
+	await _drag([_camera.unproject_position(belt.middle), _at(GROUND)])
+	await _frames()
+	_check(color.call() == Palette.ASH_DARK and belt.label.text.is_empty(), "but not beside the plan")
+	_show(sim)
+	_check(belt.label.text.is_empty(), "also later")
+	await _press_key(KEY_ESCAPE)
+	await _frames()
+	_check(color.call() == Palette.LAMP and belt.label.text == tr("chains.map.waits"), "and it does again after that")
+
+
+func test_belts_in_the_salvage() -> void:
+	var sim := _new_chain_run()
+	sim.state.phase = "salvage"
+	sim.lay()
+	_show(sim)
+	_check(_disabled("Belt"), "belts don't wait while that is off")
+	sim.change({"wait_and_move": true})
+	_show(sim)
+	await _tap_in_build("Belt")
+	await _drag([_camera.unproject_position(_feature()._belts[1].middle), _at(GROUND)])
+	await _frames()
+	_check(_said() == tr("chains.moves_in_calm") and _disabled("LayBelt"), "one that runs stays until the calm: " + _said())
+	await _press_key(KEY_ESCAPE)
+	await _tap_in_build("Belt")
+	await _tap(_at(SHOP))
+	await _tap(_at(PAD))
+	await _tap(_centre("LayBelt"))
+	await _frames()
+	_check(sim.command.get("from") == 2 and "when the calm begins" in _text("Notice"), "a new one waits, and it says so: " + _text("Notice"))
+	sim.lay({"waits": true, "ready_at_step": 900, "goods_an_hour": 0, "goods_a_fall": 0})
+	_show(sim)
+	orders.pick(_thing(sim, "belt"))
+	await _frames()
+	_check("when the calm begins" in _said() and _feature()._belts[1].label.text == tr("chains.map.waits"), "so does the chosen one: " + _said())
+	_check(not _feature()._belts[1]._goods.visible, "nothing runs on it")
+	orders.clear()
+	sim.state.fall = sim.state.last_fall
+	_show(sim)
+	_check(_disabled("Belt"), "after the last fall there is no calm to wait for")
+
+
 func test_mending_and_taking_up() -> void:
 	var sim := _new_chain_run()
 	sim.lay()
@@ -478,7 +598,7 @@ func test_what_the_belts_of_a_building_give_back() -> void:
 
 
 func test_everything_has_words() -> void:
-	for key: String in ["no_deposit", "no_such_belt", "wrong_goods", "no_route", "not_now", "no_way_there", "not_seen"]:
+	for key: String in ["no_deposit", "no_such_belt", "wrong_goods", "no_route", "not_now", "belt_is_cut", "belt_splits", "same_belt", "no_way_there", "not_seen"]:
 		_check(tr("screen.refused." + key) != "screen.refused." + key, key + " has words")
 	for key: String in ["screen.crew.task.repair_belt", "screen.crew.finished.belt_removed", "accessibility.crew.repair_belt"]:
 		_check(tr(key) != key, key + " has words")
