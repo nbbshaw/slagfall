@@ -200,7 +200,7 @@ func add_panel(panel: Control) -> void:
 	row.add_child(panel)
 	if panel is PlacingPanel:
 		panel.visibility_changed.connect(func() -> void:
-			makes_room = row.get_children().any(func(part: Node) -> bool: return part is PlacingPanel and part.visible))
+			makes_room = row.get_children().any(func(part: Node) -> bool: return part is PlacingPanel and part.visible and not part.leaves_crews))
 
 
 ## Puts a feature's button among the orders for a crew, or beside Build if it is for more than that.

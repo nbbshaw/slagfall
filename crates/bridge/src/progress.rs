@@ -85,7 +85,7 @@ impl SlagfallProgress {
         }
         let (kept, word) = Kept::open(on_disk(&path));
         if !word.is_empty() {
-            godot_warn!("{path} was not opened: {word}");
+            godot_warn!("Opening {path} gave: {word}");
         }
         self.kept = kept;
         GString::from(word)

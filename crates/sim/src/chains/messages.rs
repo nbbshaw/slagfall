@@ -170,6 +170,9 @@ pub struct WorkView {
     /// makes has nowhere to go.
     pub lacks: Option<String>,
     pub stocks: Vec<StockView>,
+    /// Whether it holds up the rest of a line to the pad. Left out if not.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub slowest: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -197,6 +200,11 @@ pub struct BeltView {
     pub tiles: u32,
     /// What it carries now.
     pub goods_an_hour: u32,
+    /// What it carries from one calm to the next in the long run, whatever lies in the stores now.
+    pub goods_a_fall: u32,
+    /// Whether it holds up the rest of a line to the pad. Left out if not.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub slowest: bool,
     pub cuts: Vec<Spot>,
     pub ready_at_step: u32,
     /// The metal that taking it up would give back now.

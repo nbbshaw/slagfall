@@ -29,6 +29,7 @@ func _ready() -> void:
 
 ## `metal` is the price, or 0 before there is a route.
 func show_plan(words: String, metal: int, allowed: bool) -> void:
+	leaves_crews = false
 	_show_only([_lay])
 	var lay := tr("chains.lay")
 	_lay.text = lay if metal == 0 else lay + (": " if _is_low() else "\n") + tr("chains.price").format({"metal": metal})
@@ -40,6 +41,7 @@ func show_plan(words: String, metal: int, allowed: bool) -> void:
 ## `asks` changes Take up into its question. `can_be_first` if the building has other belts too. A
 ## belt with a cut has to be mended first, so the two never need room at once.
 func show_belt(belt: Dictionary, words: String, asks: bool, can_be_first: bool) -> void:
+	leaves_crews = false
 	_show_only([_first if can_be_first and belt.cuts.is_empty() else _mend, _take_up])
 	_first.text = tr("chains.share" if belt.get("first", false) else "chains.put_first")
 	_wants_map = false
@@ -49,6 +51,16 @@ func show_belt(belt: Dictionary, words: String, asks: bool, can_be_first: bool) 
 	# With room for the question from the start, the second press is where the first was.
 	_take_up.custom_minimum_size.x = ceilf(TextSize.button_width(_take_up, question))
 	_take_up.text = question if asks else tr("chains.take_up")
+	_appear()
+
+
+## Calls for a crew while nothing is chosen.
+func show_cut(words: String) -> void:
+	leaves_crews = true
+	_show_only([_mend])
+	_wants_map = false
+	_say(words, WIDTH)
+	_mend.disabled = false
 	_appear()
 
 

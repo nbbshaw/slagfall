@@ -32,16 +32,24 @@ static func trouble(one: Dictionary) -> String:
 	return _tr("chains.map.lacks").format({"goods": goods(one.lacks)})
 
 
+## What a belt to the outpost brings, for the map, such as "18 powder a fall", or nothing for any other.
+static func brings(one: Dictionary) -> String:
+	if one.to != null or one.goods_a_fall == 0:
+		return ""
+	return _tr("chains.map.brings").format({"count": one.goods_a_fall, "goods": goods(one.goods)})
+
+
 ## What a belt carries, from where to where, and what is wrong with it. `names` gives the name
 ## of a building by its id.
 static func belt(one: Dictionary, names: Callable, step: int, steps_per_second: int) -> String:
 	return _tr("chains.belt").format({"goods": goods(one.goods), "from": names.call(one.from),
-			"to": end(one.to, names)}) + " " + belt_state(one, step, steps_per_second)
+			"to": end(one.to, names)}) + " " + belt_state(one, step, steps_per_second) + ("\n" + _tr("chains.map.slowest") if one.get("slowest", false) else "")
 
 
 ## The part of it that the map does not show, for the panel.
 static func belt_state(one: Dictionary, step: int, steps_per_second: int) -> String:
-	var state := _tr("chains.belt.carries").format({"count": roundi(one.goods_an_hour / 60.0)})
+	var state := _tr("chains.belt.carries").format({"count": roundi(one.goods_an_hour / 60.0)}) if one.to != null \
+			else _tr("chains.belt.brings").format({"count": one.goods_a_fall})
 	if not one.cuts.is_empty():
 		state = TranslationServer.translate_plural("chains.belt.cut", "chains.belt.cut.many", one.cuts.size()).format(
 				{"count": one.cuts.size()})
@@ -63,6 +71,33 @@ static func deposit(one: Dictionary) -> String:
 		return _tr("chains.deposit.empty").format({"goods": goods(one.goods)})
 	var key := "chains.deposit.free" if one.building == null else "chains.deposit.drilled"
 	return _tr(key).format({"goods": goods(one.goods), "left": one.left, "held": one.held})
+
+
+## What lies somewhere and how much fits there, such as "Powder 4/10".
+static func stock(one: Dictionary) -> String:
+	return _tr("chains.stores").format({"goods": capital(goods(one.goods)), "count": one.count, "holds": one.holds})
+
+
+## Everything a drill or workshop holds, or nothing for any other building.
+static func stocks(building: int, chains: Dictionary) -> String:
+	for one: Dictionary in chains.works:
+		if one.building == building:
+			return ", ".join(one.stocks.map(stock))
+	return ""
+
+
+## For the map: what a finished drill or workshop has made and still holds.
+static func made(one: Dictionary) -> String:
+	if one.state == "out_of_use":
+		return ""
+	for held: Dictionary in one.stocks:
+		if held.goods == one.makes:
+			return stock(held)
+	return ""
+
+
+static func capital(words: String) -> String:
+	return words.left(1).to_upper() + words.substr(1)
 
 
 static func pad(chains: Dictionary) -> String:

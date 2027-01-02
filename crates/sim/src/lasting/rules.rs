@@ -2,8 +2,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::LastingUpgrade;
-use crate::rules::{MOST, in_range};
+use super::{DangerView, LastingUpgrade};
+use crate::Rules;
+use crate::rules::{MOST, MOST_FROM_DANGER, in_range};
 
 /// Each upgrade has a list with one entry for each version of it, so the length of the list says
 /// how often it can be picked. An upgrade with an empty list is never offered.
@@ -18,10 +19,23 @@ pub struct LastingRules {
     pub most_choices: u32,
     /// After this many wins in a row the game suggests one step of danger more.
     pub wins_before_harder: u32,
+    pub danger: DangerRules,
     pub causes: CauseRules,
     pub grace_period: Vec<GraceRules>,
     pub longer_form: Vec<LongerFormRules>,
     pub lost_property: Vec<PropertyRules>,
+}
+
+/// What each step of danger adds.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DangerRules {
+    /// To how many enemies come in a wave, or with other kinds, to what it is worth.
+    pub waves_percent: u32,
+    /// To the rare metal in slag.
+    pub rare_metal_percent: u32,
+    /// Only every so many steps, each fall has one slag more.
+    pub steps_for_slag: u32,
 }
 
 /// When something counts as what cost the run.
@@ -79,6 +93,9 @@ impl LastingRules {
         )?;
         in_range("most_choices", self.most_choices, 1, 10)?;
         in_range("wins_before_harder", self.wins_before_harder, 1, 100)?;
+        in_range("waves_percent", self.danger.waves_percent, 0, 100)?;
+        in_range("rare_metal_percent", self.danger.rare_metal_percent, 0, 100)?;
+        in_range("steps_for_slag", self.danger.steps_for_slag, 1, 100)?;
         in_range("crews_down", self.causes.crews_down, 1, 100)?;
         in_range("no_metal_seconds", self.causes.no_metal_seconds, 1, 3600)?;
         in_range("big_hit_size", self.causes.big_hit_size, 1, 100)?;
@@ -100,6 +117,20 @@ impl LastingRules {
         Ok(())
     }
 
+    /// `all` holds the other files, because a run with the most danger has to fit them too.
+    pub(crate) fn check_danger(&self, all: &Rules) -> Result<(), String> {
+        let most = LastingUpgrade::ALL.map(|upgrade| self.versions(upgrade));
+        let adds = self.danger.adds(most.iter().sum());
+        let more = adds.waves_percent.max(adds.rare_metal_percent);
+        in_range("percent at the most danger", more, 0, MOST_FROM_DANGER)?;
+        let mut rules = all.clone();
+        rules.lasting = None;
+        rules.face(adds);
+        rules
+            .check()
+            .map_err(|why| format!("at the most danger: {why}"))
+    }
+
     /// How many versions of this upgrade there are.
     pub(super) fn versions(&self, upgrade: LastingUpgrade) -> u32 {
         let versions = match upgrade {
@@ -108,5 +139,33 @@ impl LastingRules {
             LastingUpgrade::LostProperty => self.lost_property.len(),
         };
         versions as u32
+    }
+}
+
+impl DangerRules {
+    /// What this many steps add together.
+    pub(super) fn adds(&self, steps: u32) -> DangerView {
+        DangerView {
+            waves_percent: self.waves_percent.saturating_mul(steps),
+            rare_metal_percent: self.rare_metal_percent.saturating_mul(steps),
+            slag: steps / self.steps_for_slag.max(1),
+        }
+    }
+}
+
+impl Rules {
+    /// Puts what this danger adds in the places that the other features look at, so none of them
+    /// has to know about it. Doing it again changes nothing.
+    pub(crate) fn face_danger(&mut self, danger: u32) {
+        let adds = self.lasting.as_ref().map(|rules| rules.danger.adds(danger));
+        self.face(adds.unwrap_or_default());
+    }
+
+    fn face(&mut self, adds: DangerView) {
+        self.falls.danger_slag = adds.slag;
+        self.salvage.danger_rare_metal_percent = adds.rare_metal_percent;
+        if let Some(waves) = &mut self.waves {
+            waves.danger_percent = adds.waves_percent;
+        }
     }
 }

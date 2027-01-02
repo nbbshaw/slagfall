@@ -43,7 +43,7 @@ fn mend(crew: u32, truck: u32) -> Order {
 }
 
 /// All three crews and a truck are at the pad, and a road leads to `FAR`.
-fn with_truck(rules: Rules) -> Sim {
+pub fn with_truck(rules: Rules) -> Sim {
     let mut sim = rich(with_trucks(rules));
     give(&mut sim, lay(PAD, PAD, FAR, PAD));
     let built = EventKind::Trucks(TruckEvent::TruckBuilt {
