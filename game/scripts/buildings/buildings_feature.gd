@@ -5,8 +5,9 @@ extends PlacingFeature
 
 const PANEL := preload("res://scenes/buildings/build_panel.tscn")
 
-## Up to this size of text, the panel of a workshop also says what its goods are for.
-const MOST_FOR_WHY := 1.5
+## Up to this size of text, the panel of a workshop also says what its goods are for. In larger text
+## the words would push its buttons out of sight on a phone.
+const MOST_FOR_WHY := 1.0
 
 var _panel: BuildPanel = PANEL.instantiate()
 ## A button for each kind, in the order of the snapshot.

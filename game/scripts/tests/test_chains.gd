@@ -301,14 +301,18 @@ func test_everything_has_words() -> void:
 func test_fits_phones() -> void:
 	var sim := _new_chain_run()
 	sim.state["beacon"] = {"metal_cost": 40, "reach": 1500, "hold": 5, "standing": null}
-	sim.state.buildings.kinds = [{"kind": "powder_workshop", "width": 2, "depth": 2,
-			"price": {"metal": 40, "rare_metal": 0}, "build_seconds": 5, "max_health": 60, "damage_per_size": 20}]
+	var kind := {"width": 2, "depth": 2, "price": {"metal": 40, "rare_metal": 0}, "build_seconds": 5,
+			"max_health": 60, "damage_per_size": 20}
+	sim.state.buildings.kinds = [kind.merged({"kind": "powder_workshop", "makes": "powder"}),
+			kind.merged({"kind": "ground_gun", "reach": 2048, "damage_per_second": 10,
+			"powder": {"goods": "powder", "goods_each": 5, "damage_per_second": 20}})]
+	sim.state["charges"] = {"goods": "powder", "goods_each": 5, "gather_times": 4, "least_rare_metal": 10, "crews": []}
 	sim.lay({"cuts": [{"x": 10240, "y": 8448}, {"x": 10240, "y": 8704}]})
 	_show(sim)
 	var area: SafeArea = hud.get_node("SafeArea")
 	var was_clear := area.clear_part
 	area.on_phone = true
-	for factor: float in [1.0, 2.0]:
+	for factor: float in [1.0, 1.25, 1.5, 2.0]:
 		TextSize.apply(tree, factor)
 		for size in SIZES:
 			var strip := Vector2i(0, 40) if size.y > size.x else Vector2i(40, 0)
@@ -334,6 +338,10 @@ func test_fits_phones() -> void:
 				await _frames(14)
 				await _check_fit("BuildPanel" if state == "workshop" else "BeltPanel", parts,
 						"%s at %s, %d%% text" % [state, size, factor * 100], factor == 1.0)
+				if state == "workshop":
+					var words := (_control("BuildPanel").get_node("WordsPanel").get_child(0) as Label).text
+					_check(("Powder makes guns" in words) == (factor == 1.0),
+							"what powder is for shows only where it pushes no button away: %s at %d%%" % [words, factor * 100])
 	TextSize.apply(tree, 1.0)
 	area.on_phone = false
 	area.clear_part = was_clear
