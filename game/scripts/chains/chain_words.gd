@@ -48,6 +48,8 @@ static func belt_state(one: Dictionary, step: int, steps_per_second: int) -> Str
 	elif one.ready_at_step > step:
 		state = _tr("chains.belt.not_ready").format(
 				{"seconds": MapTargets.seconds(one.ready_at_step - step, steps_per_second)})
+	if one.get("first", false):
+		state += " " + _tr("chains.belt.first")
 	return state
 
 

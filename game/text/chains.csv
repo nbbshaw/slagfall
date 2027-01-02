@@ -11,6 +11,10 @@ chains.bend_here,,"Press once to lead the belt through here, for {metal} metal. 
 chains.lay,,Lay belt,"Button. Lays the planned belt, or starts to plan one from the chosen building."
 chains.price,,{metal} metal,The price of a belt. On a button and on the map.
 chains.mend,,Mend,Button. Sends a crew to mend the chosen belt.
+chains.put_first,,Fill first,"Button, on a belt whose building has other belts too. Its end then gets goods before the others. Keep it short."
+chains.share,,Share,"Button. Takes the place of Fill first. All belts of the building share its goods evenly again. Keep it short."
+chains.now_first,,"Now the {goods} goes to {to} first, and the rest to the others.",A message after Fill first. {to} is a building or the outpost.
+chains.now_shared,,All belts from there share the {goods} evenly again.,A message after Share.
 chains.take_up,,Take up,Button. Removes the chosen belt.
 chains.take_up_for,,"Take it up?\n+{metal} metal",Button. Takes the place of Take up until it is pressed again. {metal} is what comes back.
 chains.choose_crew,,Choose the crew that should mend it.,Shown after pressing Mend.
@@ -22,6 +26,7 @@ chains.belt,,Belt with {goods} from {from} to {to}.,"{from} and {to} are names o
 chains.belt.short,,Belt with {goods}.,For the chosen belt.
 chains.belt.carries,,Carries {count} a minute.,Follows the sentence about a belt.
 chains.belt.not_ready,,Ready in about {seconds} seconds.,Follows the sentence about a belt.
+chains.belt.first,,Comes first.,Follows the sentence about a belt that gets goods before the others of its building.
 chains.belt.cut,chains.belt.cut.many,Cut in {count} place.,Follows the sentence about a belt. Nothing moves until a crew mends it.
 ,,Cut in {count} places.,
 chains.work.working,,Working.,How a drill or workshop gets on.

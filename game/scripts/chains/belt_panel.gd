@@ -1,9 +1,11 @@
 class_name BeltPanel
 extends PlacingPanel
-## Says where a new belt goes or how a belt is, with the buttons to lay, mend or take it up.
+## Says where a new belt goes or how a belt is, with the buttons to lay, mend or take
+## it up, or to let it come before the other belts of its building.
 
 signal lay_pressed
 signal mend_pressed
+signal first_pressed
 signal take_up_pressed
 
 ## The width of the words beside two buttons, so that all three share a line on a phone.
@@ -13,6 +15,7 @@ const WIDE := 300.0
 
 @onready var _lay: Button = %LayBelt
 @onready var _mend: Button = %MendBelt
+@onready var _first: Button = %FirstBelt
 @onready var _take_up: Button = %TakeUpBelt
 
 
@@ -20,6 +23,7 @@ func _ready() -> void:
 	super()
 	_lay.pressed.connect(lay_pressed.emit)
 	_mend.pressed.connect(mend_pressed.emit)
+	_first.pressed.connect(first_pressed.emit)
 	_take_up.pressed.connect(take_up_pressed.emit)
 
 
@@ -33,9 +37,11 @@ func show_plan(words: String, metal: int, allowed: bool) -> void:
 	_appear()
 
 
-## `asks` changes Take up into its question.
-func show_belt(belt: Dictionary, words: String, asks: bool) -> void:
-	_show_only([_mend, _take_up])
+## `asks` changes Take up into its question. `can_be_first` if the building has other belts too. A
+## belt with a cut has to be mended first, so the two never need room at once.
+func show_belt(belt: Dictionary, words: String, asks: bool, can_be_first: bool) -> void:
+	_show_only([_first if can_be_first and belt.cuts.is_empty() else _mend, _take_up])
+	_first.text = tr("chains.share" if belt.get("first", false) else "chains.put_first")
 	_wants_map = false
 	_say(words, WIDE if _is_low() else NARROW)
 	_mend.disabled = belt.cuts.is_empty()
@@ -47,7 +53,7 @@ func show_belt(belt: Dictionary, words: String, asks: bool) -> void:
 
 
 func _show_only(parts: Array[Button]) -> void:
-	for button: Button in [_lay, _mend, _take_up]:
+	for button: Button in [_lay, _mend, _first, _take_up]:
 		button.visible = button in parts
 
 

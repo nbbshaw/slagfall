@@ -53,6 +53,7 @@ func _ready() -> void:
 	KeyBindings.add_hint(_button, &"belt")
 	_panel.lay_pressed.connect(_confirm)
 	_panel.mend_pressed.connect(_ask_for_crew)
+	_panel.first_pressed.connect(_press_first)
 	_panel.take_up_pressed.connect(_press_take_up)
 	camera.drag_moved.connect(_on_drag_moved)
 	camera.drag_ended.connect(_on_drag_ended)
@@ -193,6 +194,11 @@ func show_event(event: Dictionary) -> void:
 				# Later, because the snapshot does not have it yet.
 				_go_on_from.call_deferred(event.to)
 			notice_wanted.emit(tr("chains.laid").format({"metal": event.metal}))
+		"belt_first_set":
+			var belt := _belt(event.belt)
+			if not belt.is_empty():
+				notice_wanted.emit(tr("chains.now_first" if event.on else "chains.now_shared").format(
+						{"goods": ChainWords.goods(belt.goods), "to": ChainWords.end(belt.to, _name_of)}))
 		"belt_removed":
 			if event.belt == _taken_up:
 				notice_wanted.emit(tr("chains.taken_up").format({"metal": event.metal}))
@@ -451,6 +457,16 @@ func _press_take_up() -> void:
 		order_given.emit({"type": "remove_belt", "belt": _taken_up})
 
 
+## One belt can come before the others from the same building, while the run has that rule.
+func _can_be_first(belt: Dictionary) -> bool:
+	return _snapshot.chains.has("split_metal") and _snapshot.chains.belts.any(
+			func(other: Dictionary) -> bool: return other.from == belt.from and other.id != belt.id)
+
+
+func _press_first() -> void:
+	order_given.emit({"type": "set_belt_first", "belt": _chosen, "on": not _belt(_chosen).get("first", false)})
+
+
 func _show_panel() -> void:
 	_button.set_pressed_no_signal(is_placing())
 	_show_rings()
@@ -465,7 +481,7 @@ func _show_panel() -> void:
 		_panel.show_plan(words, spot.get("metal", 0), not spot.is_empty() and spot.refused == null)
 	elif not belt.is_empty() and _to_mend == 0:
 		_panel.show_belt(belt, tr("chains.belt.short").format({"goods": ChainWords.goods(belt.goods)}) + " "
-				+ ChainWords.belt_state(belt, _snapshot.step, _steps_per_second), _asks)
+				+ ChainWords.belt_state(belt, _snapshot.step, _steps_per_second), _asks, _can_be_first(belt))
 	else:
 		_panel.hide()
 
