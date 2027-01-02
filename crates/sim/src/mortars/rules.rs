@@ -27,6 +27,8 @@ pub struct MortarRules {
     pub goods: String,
     /// How much of it one shell takes.
     pub goods_each: u32,
+    /// How much of it fits into the mortar. Only a belt that ends there fills it.
+    pub holds: u32,
 }
 
 impl MortarRules {
@@ -43,8 +45,12 @@ impl MortarRules {
         }
         let chains = chains.ok_or("chains.json must be on too")?;
         let goods = &self.goods;
-        if !chains.pad.goods.contains(goods) {
-            return Err(format!("the pad does not keep {goods}"));
+        if chains
+            .kinds
+            .iter()
+            .all(|kind| kind.work.makes.goods != *goods)
+        {
+            return Err(format!("no building makes {goods}"));
         }
         self.building.check()?;
         let name = self.building.name.as_str();
@@ -58,6 +64,7 @@ impl MortarRules {
         in_range("flight_seconds", self.flight_seconds, 1, 60)?;
         in_range("damage", self.damage, 1, MOST)?;
         in_range("blast_radius", self.blast_radius, 1, MAP_SIZE)?;
-        in_range("goods_each", self.goods_each, 1, chains.pad.holds)
+        in_range("holds", self.holds, 1, MOST)?;
+        in_range("goods_each", self.goods_each, 1, self.holds)
     }
 }

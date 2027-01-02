@@ -11,8 +11,8 @@ use crate::point::Point;
 use crate::random::Random;
 use crate::stages::{StageOrder, StageRules};
 use crate::{
-    BeaconOrder, BuildingOrder, ChainOrder, ChargeOrder, Command, FetchingOrder, GunOrder,
-    HiringOrder, HiveOrder, LossOrder, MAP_SIZE, MachineOrder, Order, Phase, Question,
+    BeaconOrder, BuildingOrder, ChainOrder, ChargeOrder, Command, FetchingOrder, FighterOrder,
+    GunOrder, HiringOrder, HiveOrder, LossOrder, MAP_SIZE, MachineOrder, Order, Phase, Question,
     QuestionOrder, RECORDINGS, Replay, RoadOrder, Rules, Sim, TaskKind, TruckOrder, UpgradeOrder,
     WallOrder,
 };
@@ -1426,7 +1426,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
         let pick = if sim.rules.blueprints.is_some() && random.below(3) == 0 {
             30
         } else {
-            random.below(42)
+            random.below(44)
         };
         let order = match pick {
             0 => Order::MoveCrew { crew, x, y },
@@ -1531,6 +1531,12 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             41 => Order::Guns(GunOrder::SetGunPowder {
                 building,
                 on: random.below(3) > 0,
+            }),
+            42 => Order::Fighters(FighterOrder::BuyFighter),
+            43 => Order::Fighters(FighterOrder::SendFighters {
+                fighters: sim.fighter_ids(),
+                x,
+                y,
             }),
             37 => Order::Hive(HiveOrder::BreakNest { crew, nest: site }),
             38 => Order::Hive(HiveOrder::BreakPods { crew }),
@@ -1854,6 +1860,79 @@ fn a_save_with_impossible_guns_is_refused() {
     }
 }
 
+/// Each change makes a good save say something about fighters that no run can.
+#[test]
+fn a_save_with_impossible_fighters_is_refused() {
+    let replay = recordings().find(|r| r.rules.fighters.is_some()).unwrap();
+    // One save while the first drives somewhere, and one while another is on order.
+    let (mut driving, mut ordered) = (None, None);
+    replay
+        .watch(|sim, _| {
+            let view = sim.snapshot().fighters.unwrap();
+            let drives = |one: &crate::FighterView| !one.route.is_empty() && one.home.is_none();
+            if driving.is_none() && view.all.first().is_some_and(drives) {
+                driving = Some(body(sim));
+            }
+            if ordered.is_none() && !view.all.is_empty() && !view.ready_at_steps.is_empty() {
+                ordered = Some(body(sim));
+            }
+        })
+        .unwrap();
+    let (driving, ordered) = (driving.unwrap(), ordered.unwrap());
+    let loads = |save: &Value| load(&with_header(&save.to_string(), BUILD)).is_ok();
+    assert!(loads(&driving) && loads(&ordered));
+    let with = |save: &Value, path: &str, value: Value| {
+        let mut save = save.clone();
+        let path = format!("/fighters/state{path}");
+        *save.pointer_mut(&path).expect(&path) = value;
+        loads(&save)
+    };
+    let most = replay.rules.fighters.as_ref().unwrap().health;
+    assert!(with(&driving, "/all/0/health", most.into()));
+    let step = ordered["clock"]["state"]["step"].as_u64().unwrap();
+    for (what, save, path, value) in [
+        ("no health", &driving, "/all/0/health", 0.into()),
+        ("too healthy", &driving, "/all/0/health", (most + 1).into()),
+        ("an id not given yet", &driving, "/all/0/id", 99.into()),
+        ("off the map", &driving, "/all/0/post/x", (-1).into()),
+        (
+            "not on its way to its post",
+            &driving,
+            "/all/0/post/x",
+            1.into(),
+        ),
+        (
+            "home, but going elsewhere",
+            &driving,
+            "/all/0/home",
+            "slag".into(),
+        ),
+        (
+            "there before it is there",
+            &driving,
+            "/all/0/arrived",
+            true.into(),
+        ),
+        (
+            "sets off later",
+            &driving,
+            "/all/0/set_off_on_step",
+            9999.into(),
+        ),
+        ("came already", &ordered, "/on_order/0", step.into()),
+        (
+            "comes too late",
+            &ordered,
+            "/on_order/0",
+            (step + 9999).into(),
+        ),
+        ("too many given out", &ordered, "/last_id", 9999.into()),
+        ("fighters are off", &driving, "", Value::Null),
+    ] {
+        assert!(!with(save, path, value), "{what}");
+    }
+}
+
 /// Each change makes a good save say something about mortars that no run can.
 #[test]
 fn a_save_with_impossible_mortars_is_refused() {
@@ -1891,6 +1970,26 @@ fn a_save_with_impossible_mortars_is_refused() {
     ] {
         let mut save = flying.clone();
         let path = format!("/mortars/state{path}");
+        *save.pointer_mut(&path).expect(&path) = value;
+        assert!(!loads(&save), "{what}");
+    }
+    let flow = flying["chains"]["state"]["magazines"][0]["flow"].clone();
+    for (what, path, value) in [
+        ("no magazine", "/magazines", Value::Array(vec![])),
+        ("of no mortar", "/magazines/0/building", 2.into()),
+        (
+            "the store of the pad",
+            "/magazines/0/flow",
+            flying["chains"]["state"]["pad"].clone(),
+        ),
+        (
+            "it takes nothing",
+            &format!("/flows/sites/{flow}/stopped"),
+            true.into(),
+        ),
+    ] {
+        let mut save = flying.clone();
+        let path = format!("/chains/state{path}");
         *save.pointer_mut(&path).expect(&path) = value;
         assert!(!loads(&save), "{what}");
     }

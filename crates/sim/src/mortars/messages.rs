@@ -35,6 +35,7 @@ pub struct MortarKindView {
     pub blast_radius: i32,
     pub goods: String,
     pub goods_each: u32,
+    pub holds: u32,
 }
 
 /// What a mortar that was placed shows on top of every other building.
@@ -46,6 +47,8 @@ pub struct MortarView {
     pub carried_by: Option<u32>,
     /// The player's setting: whether it may take powder, and so whether it shoots at all.
     pub powder_on: bool,
+    /// How much is in its store.
+    pub powder: u32,
     /// Whether there is enough powder for its next shell.
     pub has_powder: bool,
     /// Before this step it does not shoot again.

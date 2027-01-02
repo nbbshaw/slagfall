@@ -1,7 +1,9 @@
 //! Mortars throw shells over walls and hills at enemies that stand close together.
 //!
 //! A mortar is a building that a crew sets up, packs and moves like a gun, so that part is in
-//! `guns/`. It takes goods for every shell, is silent without them, and can't aim at what is near.
+//! `guns/`. It takes goods for every shell from a small store of its own, which a belt fills. Its
+//! place in the flows is in `chains/magazines.rs`. Without them it is silent, and it can't aim at what
+//! is near.
 //! Shells hurt enemies only.
 
 mod messages;
@@ -109,6 +111,18 @@ impl Sim {
         }
     }
 
+    /// The goods it keeps, and how much of them fits inside. `None` if it is no mortar.
+    pub(crate) fn mortar_magazine(&self, building: u32) -> Option<(&str, u32)> {
+        let rules = self.rules.mortars.as_ref()?;
+        self.is_mortar(building)
+            .then_some((rules.goods.as_str(), rules.holds))
+    }
+
+    /// Whether the player lets it take goods. True for every other building.
+    pub(crate) fn mortar_takes_goods(&self, building: u32) -> bool {
+        self.mortar(building).is_none_or(|mortar| mortar.powder_on)
+    }
+
     /// How many seconds of setting up this mortar are done, and how many it takes.
     pub(crate) fn mortar_set_up(&self, building: u32) -> Option<(u32, u32)> {
         let rules = self.rules.mortars.as_ref()?;
@@ -123,8 +137,12 @@ impl Sim {
 
     /// Whether this is a mortar, whose setting is then changed.
     pub(crate) fn set_mortar_powder(&mut self, building: u32, on: bool) -> bool {
-        let mortar = self.mortar_mut(building);
-        mortar.map(|mortar| mortar.powder_on = on).is_some()
+        let Some(mortar) = self.mortar_mut(building) else {
+            return false;
+        };
+        mortar.powder_on = on;
+        self.work_changed(building);
+        true
     }
 
     /// Everything mortars do in a step. After the enemies have moved, so that one that walks on
@@ -204,7 +222,7 @@ impl Sim {
         let lands_on_step = step + rules.flight_steps();
         let loaded_on_step = step + rules.reload_steps();
         let Point { x, y } = from;
-        if !self.take_goods(None, &goods, count) {
+        if !self.take_goods(Some(building), &goods, count) {
             if let Some(mortar) = self.mortar_mut(building) {
                 mortar.told_empty = true;
             }
@@ -272,16 +290,19 @@ impl Sim {
             blast_radius: rules.blast_radius,
             goods: rules.goods.clone(),
             goods_each: rules.goods_each,
+            holds: rules.holds,
         })
     }
 
     pub(crate) fn mortar_view(&self, building: u32) -> Option<MortarView> {
         let (rules, mortar) = (self.rules.mortars.as_ref()?, self.mortar(building)?);
+        let powder = self.goods_in_magazine(building, &rules.goods);
         Some(MortarView {
             setup_steps_left: (rules.setup_seconds - mortar.set_up) * STEPS_PER_SECOND,
             carried_by: self.carrier_of(building),
             powder_on: mortar.powder_on,
-            has_powder: self.goods_at_pad(&rules.goods) >= rules.goods_each,
+            powder,
+            has_powder: powder >= rules.goods_each,
             loaded_at_step: mortar.loaded_on_step,
         })
     }

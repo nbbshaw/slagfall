@@ -190,6 +190,7 @@ impl Sim {
                 self.warn_of_short_power();
                 self.grieving_crews_shelter();
                 self.shelter_idle_crews();
+                self.shelter_fighters();
             }
             Phase::Fall => {
                 self.clock.hard_fall = false;

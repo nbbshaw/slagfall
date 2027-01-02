@@ -2,13 +2,13 @@
 //! are off in the shipped rules.
 
 use super::buildings::place;
-use super::guns::{
-    beside_the_way, calm_with_powder, finished, in_store, move_gun, rules_with_powder, set_powder,
-    set_up,
-};
+use super::chains::{chains, lay, whole_line};
+use super::guns::{beside_the_way, finished, move_gun, rules_with_powder, set_powder, set_up};
 use super::waves::{on_show, until, waves, with_fog_of_war};
 use super::*;
-use slagfall_sim::{GunEvent, Land, MortarEvent, MortarRules, MortarView, WallOrder, WaveEvent};
+use slagfall_sim::{
+    ChainEvent, GunEvent, Land, MortarEvent, MortarRules, MortarView, WallOrder, WaveEvent,
+};
 
 fn shipped() -> MortarRules {
     let on = |name: &str| match name {
@@ -34,12 +34,54 @@ fn mortars(rules: &mut Rules) -> &mut MortarRules {
     rules.mortars.as_mut().unwrap()
 }
 
-/// Places a mortar and has crew 1 set it up. The line that made the powder had ids 1 and 2.
-fn mortar_at(sim: &mut Sim, (x, y): (i32, i32)) -> u32 {
+/// The calm of the first wave begins, and the pad and the workshop are full of powder.
+fn calm_with_line(rules: Rules) -> Sim {
+    let mut sim = whole_line(rules);
+    until(&mut sim, |now| now.fall == 3);
+    for crew in 1..=3 {
+        give(&mut sim, Order::ShelterCrew { crew });
+    }
+    run(&mut sim, 2);
+    assert_eq!(at_pad(&sim), 20);
+    sim
+}
+
+fn at_pad(sim: &Sim) -> u32 {
+    chains(sim).pad[0].count
+}
+
+/// Places a mortar, fills it over a belt from the workshop and has crew 1 set it up. Then the drill
+/// and the workshop go, so that no more powder comes and the tests can count.
+fn mortar_at(sim: &mut Sim, at: (i32, i32)) -> u32 {
+    let building = mortar_on_a_belt(sim, at);
+    until(sim, |now| {
+        let placed = &now.buildings.as_ref().unwrap().placed;
+        let mortar = placed.iter().find(|one| one.id == building).unwrap();
+        let goods = &now.chains.as_ref().unwrap().works[1].stocks;
+        mortar.mortar.as_ref().unwrap().powder == 10 || goods[1].count == 0
+    });
+    for building in [1, 2] {
+        remove(sim, building);
+    }
+    building
+}
+
+fn remove(sim: &mut Sim, building: u32) {
+    let order = Order::Buildings(BuildingOrder::RemoveBuilding { building });
+    give(sim, order);
+}
+
+/// The same with the line still at work.
+fn mortar_on_a_belt(sim: &mut Sim, (x, y): (i32, i32)) -> u32 {
     let answer = give(sim, place("mortar", x, y));
     let EventKind::Buildings(BuildingEvent::BuildingPlaced { building, .. }) = answer[0] else {
         panic!("{answer:?}");
     };
+    let laid = give(sim, lay(2, Some(building)));
+    assert!(
+        matches!(laid[0], EventKind::Chains(ChainEvent::BeltLaid { to, .. }) if to == Some(building)),
+        "{laid:?}"
+    );
     give(sim, set_up(1, building));
     let events = run(sim, 120);
     assert!(finished(&events).contains(&(1, FinishedReason::SetUp)));
@@ -77,13 +119,13 @@ fn wave_is_over(now: &slagfall_sim::Snapshot) -> bool {
 
 #[test]
 fn a_shell_lands_where_a_walking_machine_is_by_then() {
-    let mut sim = calm_with_powder(rules_with_mortars());
-    let at = beside_the_way(&sim, 100, 1500.0);
+    let mut sim = calm_with_line(rules_with_mortars());
+    let at = beside_the_way(&sim, 100, -1500.0);
     let id = mortar_at(&mut sim, at);
     let mine = sim.snapshot().buildings.unwrap().placed[0].clone();
     let (mut fired, mut landed, mut hurt) = (Vec::new(), 0, 0);
     while !wave_is_over(&sim.snapshot()) {
-        let store = in_store(&sim);
+        let store = mortar(&sim, id).powder;
         let events = sim.advance();
         for (step, said) in told(&events) {
             match said {
@@ -98,7 +140,8 @@ fn a_shell_lands_where_a_walking_machine_is_by_then() {
                 } => {
                     assert_eq!((building, x, y), (id, mine.x, mine.y));
                     assert_eq!((lands_at_step, count), (step + 20, 2));
-                    assert_eq!(in_store(&sim), store - 2);
+                    assert_eq!(mortar(&sim, id).powder, store - 2);
+                    assert_eq!(at_pad(&sim), 20, "the pad gives it nothing");
                     let far = away((x, y), (target_x, target_y));
                     assert!((1024.0..=3584.0).contains(&far), "{far}");
                     let shell = sim.snapshot().mortars.unwrap().shells[0].clone();
@@ -146,7 +189,7 @@ fn it_aims_where_it_hits_the_most() {
     let walls = rules.walls.as_mut().unwrap();
     (walls.health, walls.metal_per_second, walls.health_per_metal) = (1000, 1, 1000);
     walls.slag_reach = 0;
-    let mut sim = calm_with_powder(rules);
+    let mut sim = calm_with_line(rules);
     for side in 0..8 {
         give(
             &mut sim,
@@ -181,8 +224,8 @@ fn it_cannot_hit_what_is_close() {
     let mut rules = rules_with_mortars();
     mortars(&mut rules).nearest = 3584;
     mortars(&mut rules).reach = 3585;
-    let mut sim = calm_with_powder(rules);
-    let at = beside_the_way(&sim, 100, 800.0);
+    let mut sim = calm_with_line(rules);
+    let at = beside_the_way(&sim, 100, -800.0);
     mortar_at(&mut sim, at);
     until(&mut sim, |now| {
         now.waves
@@ -205,10 +248,10 @@ fn it_cannot_hit_what_is_close() {
 #[test]
 fn without_powder_it_is_silent_and_says_so_once() {
     let mut rules = rules_with_mortars();
-    mortars(&mut rules).goods_each = 20;
+    mortars(&mut rules).goods_each = 10;
     mortars(&mut rules).damage = 1;
-    let mut sim = calm_with_powder(rules);
-    let at = beside_the_way(&sim, 100, 1500.0);
+    let mut sim = calm_with_line(rules);
+    let at = beside_the_way(&sim, 100, -1500.0);
     let id = mortar_at(&mut sim, at);
     assert!(mortar(&sim, id).has_powder);
     let events = until(&mut sim, wave_is_over);
@@ -217,20 +260,22 @@ fn without_powder_it_is_silent_and_says_so_once() {
         matches!(
             said[..],
             [
-                MortarEvent::MortarFired { count: 20, .. },
+                MortarEvent::MortarFired { count: 10, .. },
                 MortarEvent::ShellLanded { .. },
                 MortarEvent::MortarEmpty { building, .. },
             ] if building == id
         ),
         "{said:?}"
     );
-    assert!(!mortar(&sim, id).has_powder);
+    let now = mortar(&sim, id);
+    assert!(!now.has_powder && now.powder == 0);
+    assert_eq!(at_pad(&sim), 20, "it never takes what the pad has");
 }
 
 #[test]
 fn the_player_can_keep_it_from_taking_powder() {
-    let mut sim = calm_with_powder(rules_with_mortars());
-    let at = beside_the_way(&sim, 100, 1500.0);
+    let mut sim = calm_with_line(rules_with_mortars());
+    let at = beside_the_way(&sim, 100, -1500.0);
     let id = mortar_at(&mut sim, at);
     let set = |on| vec![EventKind::Guns(GunEvent::GunPowderSet { building: id, on })];
     assert_eq!(give(&mut sim, set_powder(id, false)), set(false));
@@ -240,10 +285,10 @@ fn the_player_can_keep_it_from_taking_powder() {
     });
     let events = run(&mut sim, 60);
     assert_eq!(told(&events), []);
-    assert_eq!(in_store(&sim), 20);
+    assert_eq!(mortar(&sim, id).powder, 10);
     assert_eq!(give(&mut sim, set_powder(id, true)), set(true));
     let events = until(&mut sim, wave_is_over);
-    assert!(!shots(&events).is_empty() && in_store(&sim) < 20);
+    assert!(!shots(&events).is_empty() && mortar(&sim, id).powder < 10);
 }
 
 #[test]
@@ -256,8 +301,8 @@ fn a_shell_spares_crews_and_buildings() {
         marcher.crew_damage_per_second,
         marcher.building_damage_per_second,
     ) = (0, 0);
-    let mut sim = calm_with_powder(rules);
-    let at = beside_the_way(&sim, 100, 1500.0);
+    let mut sim = calm_with_line(rules);
+    let at = beside_the_way(&sim, 100, -1500.0);
     let id = mortar_at(&mut sim, at);
     let (x, y) = beside_the_way(&sim, 50, 300.0);
     give(&mut sim, move_crew(2, x, y));
@@ -275,14 +320,15 @@ fn a_shell_spares_crews_and_buildings() {
 
 #[test]
 fn it_is_silent_until_it_is_set_up_again_after_a_move() {
-    let mut sim = calm_with_powder(rules_with_mortars());
-    let at = beside_the_way(&sim, 100, 1500.0);
+    let mut sim = calm_with_line(rules_with_mortars());
+    let at = beside_the_way(&sim, 100, -1500.0);
     let id = mortar_at(&mut sim, at);
     until(&mut sim, |now| {
         !now.mortars.as_ref().unwrap().shells.is_empty()
     });
-    let to = beside_the_way(&sim, 100, -1500.0);
+    let to = beside_the_way(&sim, 100, -2600.0);
     assert_eq!(sim.move_spot(id, to.0, to.1).unwrap().refused, None);
+    let powder = mortar(&sim, id).powder;
     give(&mut sim, move_gun(1, id, to));
     let steps_left = |now: &slagfall_sim::Snapshot| {
         let mortar = now.buildings.as_ref().unwrap().placed[0].mortar.clone();
@@ -299,18 +345,56 @@ fn it_is_silent_until_it_is_set_up_again_after_a_move() {
         event.kind,
         EventKind::Guns(GunEvent::BuildingPacked { building, .. }) if building == id
     )));
+    assert_eq!(mortar(&sim, id).powder, powder, "what is inside stays");
+}
+
+#[test]
+fn a_belt_fills_it_while_it_may_take_powder() {
+    let mut sim = calm_with_line(rules_with_mortars());
+    assert_eq!(sim.belt_ends(1), [Some(2)]);
+    let at = beside_the_way(&sim, 100, -1500.0);
+    let id = mortar_on_a_belt(&mut sim, at);
+    assert_eq!(sim.belt_ends(1), [Some(2)], "it takes no sulphur");
+    assert_eq!(sim.belt_ends(2), [Some(id), None]);
+    let before = mortar(&sim, id).powder;
+    assert!(before < 10);
+    give(&mut sim, set_powder(id, false));
+    run(&mut sim, 20);
+    assert_eq!(mortar(&sim, id).powder, before);
+    give(&mut sim, set_powder(id, true));
+    run(&mut sim, 20);
+    assert!(mortar(&sim, id).powder > before);
+
+    // Carrying it away takes its belt, and no other.
+    let to = beside_the_way(&sim, 100, -2600.0);
+    give(&mut sim, move_gun(1, id, to));
+    let events = until(&mut sim, |now| now.chains.as_ref().unwrap().belts.len() < 3);
+    let gone = events.iter().filter_map(|event| match event.kind {
+        EventKind::Chains(ChainEvent::BeltRemoved { belt, .. }) => Some(belt),
+        _ => None,
+    });
+    assert_eq!(gone.collect::<Vec<_>>(), [3]);
+    let packed =
+        |event: &Event| matches!(event.kind, EventKind::Guns(GunEvent::BuildingPacked { .. }));
+    assert!(events.iter().any(packed));
+    let laid = give(&mut sim, lay(2, Some(id)));
+    assert!(
+        matches!(laid[0], EventKind::Chains(ChainEvent::BeltLaid { .. })),
+        "{laid:?}"
+    );
+    let (sim, _) = Sim::load(&sim.save("test", Land::Flat)).unwrap();
+    assert_eq!(chains(&sim).belts[2].to, Some(id));
 }
 
 #[test]
 fn a_shell_lands_although_the_mortar_is_gone() {
-    let mut sim = calm_with_powder(rules_with_mortars());
-    let at = beside_the_way(&sim, 100, 1500.0);
+    let mut sim = calm_with_line(rules_with_mortars());
+    let at = beside_the_way(&sim, 100, -1500.0);
     let id = mortar_at(&mut sim, at);
     until(&mut sim, |now| {
         !now.mortars.as_ref().unwrap().shells.is_empty()
     });
-    let order = Order::Buildings(BuildingOrder::RemoveBuilding { building: id });
-    give(&mut sim, order);
+    remove(&mut sim, id);
     let (mut sim, _) = Sim::load(&sim.save("test", Land::Flat)).unwrap();
     let events = until(&mut sim, wave_is_over);
     assert!(matches!(
@@ -322,8 +406,8 @@ fn a_shell_lands_although_the_mortar_is_gone() {
 #[test]
 fn it_never_aims_at_what_the_player_cannot_see() {
     let play = |rules: Rules| {
-        let mut sim = calm_with_powder(rules);
-        let at = beside_the_way(&sim, 100, 1200.0);
+        let mut sim = calm_with_line(rules);
+        let at = beside_the_way(&sim, 100, -1200.0);
         mortar_at(&mut sim, at);
         sim
     };
@@ -375,11 +459,12 @@ fn what_it_needs_is_named_in_the_error() {
     for (off, place, value, named) in [
         ("waves", "", 0.into(), "waves.json"),
         ("chains", "", 0.into(), "chains.json"),
-        ("", "/goods", "sulphur".into(), "sulphur"),
+        ("", "/goods", "plates".into(), "plates"),
         ("", "/building/name", "ground_gun".into(), "given twice"),
         ("", "/nearest", 3585.into(), "nearest"),
         ("", "/flight_seconds", 0.into(), "flight_seconds"),
-        ("", "/goods_each", 21.into(), "goods_each"),
+        ("", "/goods_each", 11.into(), "goods_each"),
+        ("", "/holds", 0.into(), "holds"),
     ] {
         let error = refusal(off, place, value).unwrap();
         assert!(

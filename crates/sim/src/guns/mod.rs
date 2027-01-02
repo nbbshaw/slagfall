@@ -313,6 +313,8 @@ impl Sim {
             self.finish(index, FinishedReason::NoWayThere);
             return;
         }
+        // Goods inside stay there.
+        self.remove_belts_of(building);
         let from = self.stand_building_at(building, to);
         let crew = self.crews[index].id;
         self.say(EventKind::Guns(GunEvent::BuildingPacked {

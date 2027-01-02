@@ -2,7 +2,7 @@
   "seed": 79,
   "land": "flat",
   "steps": 1100,
-  "checksum": "91009462ebf1d481",
+  "checksum": "e802fff565109624",
   "rules": {
     "phases": {
       "calm_seconds": [
@@ -128,7 +128,7 @@
       "deposits": [
         {
           "goods": "sulphur",
-          "holds": 40,
+          "holds": 100,
           "x": 2048,
           "y": -512
         },
@@ -173,7 +173,7 @@
               "goods": "sulphur",
               "count": 1
             },
-            "batch_seconds": 5,
+            "batch_seconds": 1,
             "holds": 10
           }
         },
@@ -201,7 +201,7 @@
               "goods": "powder",
               "count": 1
             },
-            "batch_seconds": 5,
+            "batch_seconds": 1,
             "holds": 10
           }
         }
@@ -255,7 +255,8 @@
       "damage": 25,
       "blast_radius": 900,
       "goods": "powder",
-      "goods_each": 2
+      "goods_each": 3,
+      "holds": 3
     }
   },
   "commands": [
@@ -299,6 +300,12 @@
       "kind": "mortar",
       "x": 7424,
       "y": 5632
+    },
+    {
+      "step": 611,
+      "type": "lay_belt",
+      "from": 2,
+      "to": 3
     },
     {
       "step": 611,

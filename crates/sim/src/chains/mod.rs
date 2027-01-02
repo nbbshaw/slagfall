@@ -4,6 +4,7 @@
 //! on the map, and holds the belts that slag cuts and crews mend.
 
 mod belt;
+mod magazines;
 mod messages;
 mod rules;
 mod settled;
@@ -11,6 +12,7 @@ mod settled;
 use serde::{Deserialize, Serialize};
 
 use belt::{Belt, Line, spot};
+use magazines::Magazine;
 pub use messages::*;
 pub use rules::*;
 
@@ -42,6 +44,9 @@ pub(crate) struct Chains {
     pad: SiteId,
     /// Oldest first.
     works: Vec<WorkPlace>,
+    /// Oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    magazines: Vec<Magazine>,
     belts: Vec<Belt>,
     /// The highest id given to a belt so far.
     last_belt: u32,
@@ -119,6 +124,7 @@ impl Chains {
             pad: pad.expect("the rules are checked"),
             flows,
             works: Vec::new(),
+            magazines: Vec::new(),
             belts: Vec::new(),
             last_belt: 0,
             left: left.collect(),
@@ -133,7 +139,13 @@ impl Chains {
     fn flow_of(&self, end: Option<u32>) -> Option<SiteId> {
         match end {
             None => Some(self.pad),
-            Some(building) => Some(self.work_of(building)?.flow),
+            Some(building) => {
+                let work = self.work_of(building).map(|work| work.flow);
+                work.or_else(|| {
+                    let mut magazines = self.magazines.iter();
+                    Some(magazines.find(|one| one.building == building)?.flow)
+                })
+            }
         }
     }
 
@@ -207,7 +219,10 @@ impl Sim {
     /// Everything that could use what this building makes. `None` stands for the landing pad.
     pub fn belt_ends(&self, from: u32) -> Vec<Option<u32>> {
         let works = self.chains.iter().flat_map(|chains| &chains.works);
-        let ends = works.map(|work| Some(work.building)).chain([None]);
+        let magazines = self.chains.iter().flat_map(|chains| &chains.magazines);
+        let ends = works.map(|work| work.building);
+        let ends = ends.chain(magazines.map(|one| one.building));
+        let ends = ends.map(Some).chain([None]);
         ends.filter(|&to| self.goods_between(from, to).is_ok())
             .collect()
     }
@@ -220,9 +235,11 @@ impl Sim {
         let made = &made.makes.goods;
         let fits = match to {
             None => rules.pad.goods.contains(made),
-            Some(to) => self
-                .work_done_by(to)?
-                .is_some_and(|work| work.takes.iter().any(|taken| taken.goods == *made)),
+            Some(to) => {
+                let work = self.work_done_by(to)?;
+                work.is_some_and(|work| work.takes.iter().any(|taken| taken.goods == *made))
+                    || self.magazine_of(to).is_some_and(|(kept, _)| kept == made)
+            }
         };
         if fits {
             Ok(rules.good(made))
@@ -501,6 +518,7 @@ impl Sim {
     }
 
     pub(crate) fn work_placed(&mut self, building: u32) {
+        self.magazine_placed(building);
         let Ok(Some(work)) = self.work_done_by(building) else {
             return;
         };
@@ -530,16 +548,26 @@ impl Sim {
         self.work_changed(building);
     }
 
-    /// Takes the belts away before the building, while their ends still exist.
-    pub(crate) fn work_removed(&mut self, building: u32) {
+    /// Takes away every belt that starts or ends at this building.
+    pub(crate) fn remove_belts_of(&mut self, building: u32) {
         let joined = |belt: &&Belt| belt.from == building || belt.to == Some(building);
         let belts = self.belts().iter().filter(joined).map(|belt| belt.id);
         for belt in belts.collect::<Vec<_>>() {
             self.remove_belt(belt);
         }
+    }
+
+    /// Takes the belts away before the building, while their ends still exist.
+    pub(crate) fn work_removed(&mut self, building: u32) {
+        self.remove_belts_of(building);
         let Some(chains) = &mut self.chains else {
             return;
         };
+        let place = chains.magazines.iter().position(|m| m.building == building);
+        if let Some(place) = place {
+            let magazine = chains.magazines.remove(place);
+            chains.flows.remove_site(magazine.flow).expect(KNOWN);
+        }
         let place = chains.works.iter().position(|w| w.building == building);
         if let Some(place) = place {
             let work = chains.works.remove(place);
@@ -551,12 +579,13 @@ impl Sim {
         }
     }
 
-    /// Call this whenever a building may have broken, been repaired, been upgraded or become ready.
+    /// Call this whenever a building may have broken, been repaired, been upgraded or become ready,
+    /// or a mortar's setting for powder has changed.
     pub(crate) fn work_changed(&mut self, building: u32) {
         self.fit_work(building);
-        let in_use = self.is_in_use(building);
+        let in_use = self.takes_goods(building);
         if let Some(chains) = &mut self.chains
-            && let Some(flow) = chains.work_of(building).map(|work| work.flow)
+            && let Some(flow) = chains.flow_of(Some(building))
             && (chains.flows.working(flow) == Ok(Working::Stopped)) == in_use
         {
             chains.flows.set_stopped(flow, !in_use).expect(KNOWN);
@@ -901,6 +930,7 @@ impl Sim {
             )?;
         }
 
+        self.check_saved_magazines(rules, chains)?;
         ensure(chains.last_belt <= MOST_IDS, "the number of belts")?;
         let mut last = 0;
         for (index, belt) in chains.belts.iter().enumerate() {
@@ -926,7 +956,11 @@ impl Sim {
         // Each one above is in the flows, and no two are the same. One more there could close a
         // loop with a belt laid later.
         ensure(
-            flows.counts() == (1 + chains.works.len(), chains.belts.len()),
+            flows.counts()
+                == (
+                    1 + chains.works.len() + chains.magazines.len(),
+                    chains.belts.len(),
+                ),
             "what the flows join",
         )?;
         Ok(())

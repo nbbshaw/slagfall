@@ -46,6 +46,8 @@ pub struct Guide {
     pub load: String,
     /// The part of the snapshot that is there only while hiring is on.
     pub hiring: String,
+    /// The same for fighters, once one shoots.
+    pub fighters: String,
     /// A mortar of the snapshot, as a building, while it has powder.
     pub mortar: String,
     /// The part of the snapshot about shells, while one is in the air.
@@ -120,7 +122,7 @@ pub fn guide() -> Guide {
                 if guide.mortar.is_empty()
                     && let Some(mortar) = placed.find(|one| {
                         let mortar = one.mortar.as_ref();
-                        mortar.is_some_and(|mortar| mortar.has_powder && mortar.loaded_at_step > 0)
+                        mortar.is_some_and(|mortar| mortar.has_powder)
                     })
                 {
                     guide.mortar = to_text(&mortar);
@@ -136,6 +138,13 @@ pub fn guide() -> Guide {
                     && let Some(site) = sites.find(|site| site.half_turned)
                 {
                     guide.site = to_text(&site);
+                }
+                if let Some(fighters) = sim.snapshot().fighters
+                    && fighters.all.iter().any(|one| one.enemy.is_some())
+                    && fighters.all.len() > 1
+                    && guide.fighters.is_empty()
+                {
+                    guide.fighters = to_text(&fighters);
                 }
                 if let Some(hiring) = sim.snapshot().hiring
                     && hiring.eaten_each_calm > 0

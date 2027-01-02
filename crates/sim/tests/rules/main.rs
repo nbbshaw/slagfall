@@ -17,6 +17,7 @@ mod content;
 mod crews;
 mod falls;
 mod fetching;
+mod fighters;
 mod guns;
 mod hiring;
 mod hive;

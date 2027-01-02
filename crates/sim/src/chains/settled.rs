@@ -16,6 +16,10 @@ impl Chains {
             let trickle = self.flows.set_trickle(work.flow, trickle_percent);
             trickle.expect("the rules are checked");
         }
+        for magazine in &self.magazines {
+            let done = self.flows.set_stopped(magazine.flow, false);
+            done.expect(KNOWN);
+        }
         for belt in &mut self.belts {
             belt.ready_on_step = belt.ready_on_step.min(step);
             let cut = belt.line.is_cut();
@@ -150,6 +154,20 @@ impl Chains {
                 "a drill or workshop",
             )?;
         }
+        for (index, place) in self.magazines.iter().enumerate() {
+            let mut others = self.magazines[..index].iter();
+            let mut works = self.works.iter();
+            let mut goods = rules.goods.iter().map(|name| rules.good(name));
+            ensure(
+                place.flow != self.pad
+                    && !others
+                        .any(|other| other.building >= place.building || other.flow == place.flow)
+                    && !works.any(|work| work.building == place.building)
+                    && goods.any(|good| flows.is_store(place.flow, &[good]))
+                    && flows.working(place.flow) != Ok(Working::Stopped),
+                "a magazine",
+            )?;
+        }
         ensure(self.last_belt <= MOST_IDS, "the number of belts")?;
         let mut last = 0;
         for (index, belt) in self.belts.iter().enumerate() {
@@ -170,7 +188,11 @@ impl Chains {
             last = belt.id;
         }
         ensure(
-            flows.counts() == (1 + self.works.len(), self.belts.len()),
+            flows.counts()
+                == (
+                    1 + self.works.len() + self.magazines.len(),
+                    self.belts.len(),
+                ),
             "what the flows join",
         )
     }

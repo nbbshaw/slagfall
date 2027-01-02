@@ -17,5 +17,6 @@
   "damage": 40,
   "blast_radius": 384,
   "goods": "powder",
-  "goods_each": 2
+  "goods_each": 2,
+  "holds": 10
 }
