@@ -37,6 +37,7 @@ const SILENT: Array[String] = [
 	"rations_bought", "crews_kept_fed",  # The player's own choice, and the panel shows it.
 	"rations_eaten", "crew_food_changed",  # "food_runs_out" warned of hunger a calm before.
 	"road_cut",  # The slag that made the cut is heard landing.
+	"wreck_left",  # Comes with "enemy_wrecked" or "fighter_lost", which are heard.
 	"zone_exact",  # Up to fifteen in a fall. "crew_in_zone" is heard when one matters to a crew.
 	"fall_announced",  # Comes with the start of calm, which has its own sound.
 ]
@@ -185,8 +186,8 @@ static func sound_for(event: Dictionary) -> String:
 			return "crew_sheltered" if event.task == "shelter" else "crew_arrived"
 		"crew_hurt":
 			return "crew_hurt" if event.health > 0 else "crew_down"
-		"crew_saved":
-			# A wall that saved a crew is heard itself.
+		"crew_saved", "fighter_saved":
+			# A wall that saved one is heard itself.
 			if event.reason == "wall":
 				return ""
 			return "shield_saved" if event.reason == "shield" else "crew_saved_shelter"
@@ -205,6 +206,24 @@ static func sound_for(event: Dictionary) -> String:
 		"site_damaged":
 			# `site_broken` comes with it when the site is gone, and has the sound.
 			return "building_damaged" if event.health > 0 else ""
+		"fighter_bought":
+			return "building_placed"
+		"fighter_ready":
+			return "truck_built"
+		"fighter_ordered", "fighter_goes_home", "fighter_returns":
+			return "truck_taken"
+		"fighter_arrived":
+			return "truck_left"
+		"fighter_fired":
+			return "gun_fired"
+		"enemy_hit_fighter":
+			return "enemy_hit_pad"
+		"fighter_hurt":
+			return "truck_damaged"
+		"fighter_lost":
+			return "truck_broken"
+		"fighter_mended":
+			return "shield_repaired"
 		"crew_defends":
 			return "crew_ordered"  # It answers as if it had been sent.
 		"site_broken":
@@ -264,7 +283,7 @@ static func sound_for(event: Dictionary) -> String:
 
 ## One piece of slag can spare the pad and several crews. That is one sound, not four.
 func _already_saved(event: Dictionary, sound: String) -> bool:
-	if event.type not in ["crew_saved", "pad_saved", "shield_took_blast", "building_saved", "truck_saved"]:
+	if event.type not in ["crew_saved", "fighter_saved", "pad_saved", "shield_took_blast", "building_saved", "truck_saved"]:
 		return false
 	var piece := "%d %d" % [event.step, event.zone]
 	if _last_saved.get(sound, "") == piece:

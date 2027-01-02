@@ -24,6 +24,8 @@ Prove the risky technology first, then the fun, then the scale. Each milestone m
 - more kinds of material, and chains that turn one into another: belts, pipes, workshops, and parts that lead to new buildings
 - roads, and vehicles that crews drive
 - new ways to defend against falls, besides shields
+- machines the player builds to fight, called guard rigs, so that crews can gather, build and repair
+- levels for the command outpost, each of which adds a crew of specialists and room for more rigs
 - weather that changes how a fall is played
 - upgrades for buildings and units, which show in their models
 - the people: homes, jobs, health and morale
