@@ -96,6 +96,9 @@ func test_a_crew_has_to_leave() -> void:
 		_check("Run" in button.words and button.width_for(button.words) <= button.size.x + 1.0, "it is whole at %s, %d%% text: %s, %s" % [spec[0], spec[1] * 100, button.words, button.size])
 	TextSize.apply(tree, 1.0)
 	tree.root.size = Vector2i(1280, 720)
+	_feature().clear()
+	await _show(sim)
+	_check("Run" in _text("Crew1"), "a run that was saved then still says so once it goes on")
 	sim.state.zones = []
 	await _show(sim)
 	_check("Run" not in _text("Crew1") and _feature()._told.is_empty(), "and nothing is left once the slag is down")
@@ -126,6 +129,22 @@ func test_areas_that_overlap_are_one() -> void:
 	sim.state.zones = []
 	await _show(sim)
 	_check(view._zones.is_empty(), "and it goes when they do")
+
+
+func test_an_arrow_counts_every_piece() -> void:
+	tree.root.size = Vector2i(640, 360)
+	var sim := _new_paused_run()
+	sim.state.zones = [1, 2, 3].map(func(zone: int) -> Dictionary: return AREA.merged({"zone": zone, "x": 14000 + 300 * zone, "y": 8192}, true))
+	_camera.go_to(Ground.to_world(8192, 8192))
+	_camera.zoom_at(Vector2(tree.root.size) / 2.0, 0.4)
+	_camera.look_at_ground(Ground.to_world(8192, 8192))
+	await _show(sim)
+	(_main.frame_saver as FrameSaver).wake()
+	await tree.process_frame
+	await tree.process_frame
+	var arrows := hud.pointers._arrows.filter(func(arrow: Control) -> bool: return arrow.visible)
+	_check(arrows.size() == 1 and "3 pieces" in arrows[0].tooltip_text, "areas out of view that are drawn as one: %s" % [arrows.map(func(arrow: Control) -> String: return arrow.tooltip_text)])
+	tree.root.size = Vector2i(1280, 720)
 
 
 func test_sizes_can_be_read_in_large_text() -> void:

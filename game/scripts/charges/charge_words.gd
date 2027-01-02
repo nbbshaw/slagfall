@@ -8,7 +8,7 @@ extends RefCounted
 static func stores(snapshot: Dictionary) -> String:
 	var lines: Array[String] = []
 	for stock: Dictionary in snapshot.get("chains", {}).get("pad", []):
-		var words := {"goods": _capital(ChainWords.goods(stock.goods)), "count": stock.count, "holds": stock.holds}
+		var words := {"goods": ChainWords.capital(ChainWords.goods(stock.goods)), "count": stock.count, "holds": stock.holds}
 		if stock.goods == snapshot.get("charges", {}).get("goods"):
 			var charges := _in_stock(stock.count, snapshot)
 			var line := TranslationServer.translate_plural("charges.stores", "charges.stores.many", charges).format(
@@ -17,7 +17,7 @@ static func stores(snapshot: Dictionary) -> String:
 			var kept: int = snapshot.charges.get("kept_for_guns", 0)
 			lines.append(line if kept == 0 else _tr("charges.stores.kept").format({"stores": line, "kept": kept}))
 		else:
-			lines.append(_tr("chains.stores").format(words))
+			lines.append(ChainWords.stock(stock))
 	return "\n".join(lines)
 
 
@@ -27,7 +27,7 @@ static func what_for(snapshot: Dictionary) -> String:
 	var lines: Array[String] = []
 	if not gun.is_empty():
 		lines.append(_tr("charges.for_guns").format(
-				{"goods": _capital(ChainWords.goods(gun.powder.goods)), "times": GunWords.times(gun)}))
+				{"goods": ChainWords.capital(ChainWords.goods(gun.powder.goods)), "times": GunWords.times(gun)}))
 	if snapshot.has("charges"):
 		lines.append(_tr("charges.for_crews").format(
 				{"goods": ChainWords.goods(snapshot.charges.goods), "times": snapshot.charges.gather_times}))
@@ -110,10 +110,6 @@ static func _building(id: int, snapshot: Dictionary) -> Dictionary:
 		if one.id == id:
 			return one
 	return {}
-
-
-static func _capital(words: String) -> String:
-	return words.left(1).to_upper() + words.substr(1)
 
 
 static func _tr(key: String) -> String:

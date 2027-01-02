@@ -104,6 +104,11 @@ pub(crate) enum Task {
     CarryGun {
         building: u32,
     },
+    /// Where it goes is the crew's target.
+    LayMine,
+    DigUpMine {
+        mine: u32,
+    },
 }
 
 /// Work that fetching a truck is a step of.
@@ -242,6 +247,8 @@ impl Task {
             Self::FetchCharge { .. } => TaskKind::FetchCharge,
             Self::BuildMemorial { .. } => TaskKind::BuildMemorial,
             Self::Deliver { .. } => TaskKind::Deliver,
+            Self::LayMine => TaskKind::LayMine,
+            Self::DigUpMine { .. } => TaskKind::DigUpMine,
         }
     }
 
@@ -259,7 +266,9 @@ impl Task {
             | Self::RaiseWall { .. }
             | Self::SetUpGun { .. }
             | Self::PackGun { .. }
-            | Self::CarryGun { .. } => true,
+            | Self::CarryGun { .. }
+            | Self::LayMine
+            | Self::DigUpMine { .. } => true,
             Self::Idle
             | Self::Move
             | Self::Defend
@@ -428,7 +437,7 @@ impl Sim {
 
     pub(crate) fn move_crews(&mut self) {
         for index in 0..self.crews.len() {
-            let speed = self.loaded_speed(index);
+            let speed = self.speed_now(index);
             let crew = &mut self.crews[index];
             if crew.arrived_on_step.is_none() {
                 let travelled = crew.travelled(speed, self.clock.step);
@@ -437,6 +446,17 @@ impl Sim {
         }
         self.move_trucks();
         self.arrivals();
+    }
+
+    /// Where this crew will be after so many steps if nobody tells it anything else.
+    pub(crate) fn place_after(&self, index: usize, steps: u32) -> Point {
+        let crew = &self.crews[index];
+        if crew.arrived_on_step.is_some() {
+            return crew.at;
+        }
+        let travelled = crew.travelled(self.speed_now(index), self.clock.step);
+        let more = self.length_in(index, steps);
+        crew.along_route(travelled + more).0
     }
 
     pub(crate) fn arrivals(&mut self) {
@@ -533,6 +553,8 @@ impl Sim {
                     self.work_on_gun(index, task);
                 }
                 Task::BuildMemorial { memorial } => self.build_memorial(index, memorial),
+                Task::LayMine => self.lay_mine(index, second),
+                Task::DigUpMine { mine } => self.dig_up_mine(index, mine, second),
             }
         }
     }
@@ -861,7 +883,7 @@ impl Sim {
             if self.ways.is_none() || crew.arrived_on_step.is_some() {
                 return Vec::new();
             }
-            let speed = self.loaded_speed(index);
+            let speed = self.speed_now(index);
             let (_, line) = crew.along_route(crew.travelled(speed, self.clock.step));
             let ahead = crew.route[line..].iter();
             ahead
@@ -940,6 +962,8 @@ impl Sim {
                 Task::FetchCharge { building } => {
                     self.place_of_charges(building) == Ok(crew.target)
                 }
+                Task::LayMine => self.rules.mines.is_some(),
+                Task::DigUpMine { mine } => self.has_mine_at(mine, crew.target),
                 Task::Deliver { then } => {
                     crew.arrived_on_step.is_none()
                         && crew.target == self.pad.at

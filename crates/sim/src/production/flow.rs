@@ -1,6 +1,7 @@
 //! Working out the flows, and moving time on.
 
 use super::{Belt, Production, Refused, Site, SiteId, Stock, Work, Working};
+use crate::STEPS_PER_SECOND;
 
 /// How often to look for belts that could carry more.
 const MOST_TRIES: u32 = 4;
@@ -86,6 +87,37 @@ impl Production {
                 self.settle();
             }
         }
+    }
+
+    /// The same buildings and belts once every store in between has filled or run low, when goods
+    /// that only are kept have endless room and no deposit runs dry. What lies in them now makes no
+    /// difference, so its flows say what the lines are good for.
+    pub fn in_the_long_run(&self) -> Self {
+        /// Each store changes only a few times until then.
+        const MOST_CHANGES: u32 = 64;
+        /// What takes longer comes only from rounding.
+        const LONG: u32 = 100 * 3600 * STEPS_PER_SECOND;
+        let mut later = self.clone();
+        later.step = 0;
+        for site in later.sites.iter_mut().flatten() {
+            for stock in &mut site.stocks {
+                stock.grains = 0;
+                if site.work.is_none() {
+                    stock.room = u64::MAX / 2;
+                }
+            }
+            if let Some(work) = &mut site.work {
+                work.left = work.left.filter(|&left| left == 0);
+            }
+        }
+        later.settle();
+        for _ in 0..MOST_CHANGES {
+            match later.next_change {
+                Some(step) if step < LONG => later.advance_to(step),
+                _ => break,
+            }
+        }
+        later
     }
 
     /// Works out all flows again from what is in the stocks. It must be called whenever
@@ -252,13 +284,63 @@ impl Production {
                     Side::Into => stock.from.clone(),
                     Side::Out => stock.to.clone(),
                 };
-                self.share(&mut belts, most);
+                match side {
+                    Side::Into => self.share(&mut belts, most),
+                    Side::Out => {
+                        let most = self.serve_first(&mut belts, most);
+                        self.share_out(belts, most);
+                    }
+                }
             } else if let Some(work) = &site.work {
                 let count = work.takes.get(number).copied().unwrap_or(work.makes);
                 site.work_at(most / u64::from(count));
             }
         }
         slowed
+    }
+
+    /// Gives the belt that comes first all it can carry of this, and takes it off the list.
+    /// Returns what is left for the others.
+    fn serve_first(&mut self, belts: &mut Vec<usize>, most: u64) -> u64 {
+        let belt = |index: usize| self.belts[index].as_ref();
+        let first = |&index: &usize| belt(index).is_some_and(|belt| belt.first);
+        let Some(place) = belts.iter().position(first) else {
+            return most;
+        };
+        let index = belts.remove(place);
+        let speed = belt(index).map_or(0, |belt| belt.now).min(most);
+        self.carry_at(index, speed);
+        most - speed
+    }
+
+    /// Splits this much evenly between the belts that take goods away, or between the buildings
+    /// at their ends if each of those counts once.
+    fn share_out(&mut self, mut belts: Vec<usize>, mut most: u64) {
+        if !self.ends_once {
+            self.share(&mut belts, most);
+            return;
+        }
+        // For each building at an end, what its belts could carry now.
+        let mut ends: Vec<(usize, u64, Vec<usize>)> = Vec::new();
+        for index in belts {
+            let Some(Belt { to, now, .. }) = &self.belts[index] else {
+                continue;
+            };
+            match ends.iter_mut().find(|(end, ..)| *end == to.0) {
+                Some((_, carries, belts)) => {
+                    *carries += now;
+                    belts.push(index);
+                }
+                None => ends.push((to.0, *now, vec![index])),
+            }
+        }
+        ends.sort_by_key(|&(_, carries, _)| carries);
+        let count = ends.len();
+        for (done, (_, carries, mut belts)) in ends.into_iter().enumerate() {
+            let part = carries.min(most.div_ceil((count - done) as u64));
+            self.share(&mut belts, part);
+            most -= part;
+        }
     }
 
     /// Splits this much evenly between some belts. What one cannot carry goes to the others.

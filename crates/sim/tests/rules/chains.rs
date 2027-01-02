@@ -2,7 +2,7 @@ use super::scouting::hiding_rules;
 use super::*;
 use crate::fall_loop::content;
 use slagfall_planet::{SiteKind, TilePos};
-use slagfall_sim::{DepositRules, Land, LandGoods, WallRules};
+use slagfall_sim::{Carried, DepositRules, Land, LandGoods, WallRules};
 
 /// The middle of the pad, which stands on tile 32, 32 of flat land.
 const PAD: i32 = 32 * 256 + 128;
@@ -48,10 +48,14 @@ pub(super) fn rich(rules: Rules) -> Sim {
     rich_on(1, rules)
 }
 
-pub(super) fn rich_on(seed: u64, mut rules: Rules) -> Sim {
+pub(super) fn rich_on(seed: u64, rules: Rules) -> Sim {
+    rich_with(seed, rules, Carried::default())
+}
+
+fn rich_with(seed: u64, mut rules: Rules, carried: Carried) -> Sim {
     rules.crews.speed_per_second = MAP_SIZE;
     rules.crews.gather_per_second = 40;
-    let mut sim = sim_with(seed, rules);
+    let mut sim = Sim::start_with(seed, rules, Region::flat(), carried).unwrap();
     let pile = sim.snapshot().piles[0].id;
     give(&mut sim, Order::Gather { crew: 1, pile });
     while sim.snapshot().metal < 40 {
@@ -78,7 +82,7 @@ pub(super) fn repair(crew: u32, belt: u32) -> Order {
     Order::Chains(ChainOrder::RepairBelt { crew, belt })
 }
 
-fn remove(belt: u32) -> Order {
+pub(super) fn remove(belt: u32) -> Order {
     Order::Chains(ChainOrder::RemoveBelt { belt })
 }
 
@@ -104,7 +108,11 @@ pub(super) fn whole_line(rules: Rules) -> Sim {
 }
 
 pub(super) fn whole_line_on(seed: u64, rules: Rules) -> Sim {
-    let mut sim = rich_on(seed, rules);
+    whole_line_with(seed, rules, Carried::default())
+}
+
+pub(super) fn whole_line_with(seed: u64, rules: Rules, carried: Carried) -> Sim {
+    let mut sim = rich_with(seed, rules, carried);
     for order in [
         place("sulphur_drill", DRILL),
         place("powder_workshop", SHOP),
@@ -218,6 +226,69 @@ fn a_whole_line_brings_powder_to_the_pad() {
     assert_eq!(view.works[1].state, WorkState::Slow);
     assert_eq!(view.works[1].lacks.as_deref(), Some("sulphur"));
     assert_eq!(view.belts[1].goods_an_hour, 360);
+    assert_eq!(
+        view.belts[1].goods_a_fall, 29,
+        "290 seconds from calm to calm"
+    );
+}
+
+/// The number for a line doesn't jump with what happens to lie in the stores.
+#[test]
+fn a_line_tells_what_it_brings_in_the_long_run() {
+    let slowest = |view: &ChainsView| {
+        let works = view.works.iter().filter(|work| work.slowest);
+        let belts = view.belts.iter().filter(|belt| belt.slowest);
+        (
+            works.map(|work| work.building).collect::<Vec<_>>(),
+            belts.map(|belt| belt.id).collect::<Vec<_>>(),
+        )
+    };
+    let mut rules = chain_rules();
+    rules.chains.as_mut().unwrap().pad.holds = 12;
+    let mut sim = rich(rules.clone());
+    give(&mut sim, place("sulphur_drill", DRILL));
+    give(&mut sim, place("powder_workshop", SHOP));
+    give(&mut sim, lay(1, Some(2)));
+    run(&mut sim, 1200);
+    let view = chains(&sim);
+    assert_eq!(view.works[1].stocks[1].count, 10, "the workshop is full");
+    assert_eq!(slowest(&view), (vec![], vec![]), "no line reaches the pad");
+    give(&mut sim, lay(2, None));
+    assert_eq!(chains(&sim).belts[1].goods_a_fall, 0, "not laid yet");
+    run(&mut sim, 10);
+    let view = chains(&sim);
+    assert_eq!(view.belts[1].goods_an_hour, 3600, "its store drains");
+    assert_eq!(
+        (view.belts[0].goods_a_fall, view.belts[1].goods_a_fall),
+        (57, 29)
+    );
+    assert_eq!(slowest(&view), (vec![1], vec![]));
+    run(&mut sim, 500);
+    let view = chains(&sim);
+    assert_eq!((view.pad[0].count, view.belts[1].goods_an_hour), (12, 0));
+    assert_eq!(view.belts[1].goods_a_fall, 29, "a full pad hides nothing");
+    assert_eq!(slowest(&view), (vec![1], vec![]));
+
+    rules.chains.as_mut().unwrap().belts.goods_a_minute = 4;
+    let mut sim = whole_line(rules.clone());
+    run(&mut sim, 60);
+    let view = chains(&sim);
+    assert_eq!(view.belts[1].goods_a_fall, 10, "four sulphur a minute");
+    assert_eq!(slowest(&view), (vec![], vec![1]));
+
+    let work = |rules: &mut Rules, name: &str, seconds: u32| {
+        let kinds = &mut rules.chains.as_mut().unwrap().kinds;
+        let kind = kinds.iter_mut().find(|kind| kind.building.name == name);
+        kind.unwrap().work.batch_seconds = seconds;
+    };
+    rules.chains.as_mut().unwrap().belts.goods_a_minute = 60;
+    work(&mut rules, "powder_workshop", 20);
+    let mut sim = whole_line(rules);
+    run(&mut sim, 60);
+    let view = chains(&sim);
+    assert_eq!(view.belts[1].goods_a_fall, 14, "a batch every 20 seconds");
+    assert_eq!(view.belts[0].goods_a_fall, 29, "the drill waits for it");
+    assert_eq!(slowest(&view), (vec![2], vec![]));
 }
 
 /// The preview must say the same as the order, and neither may change anything.
@@ -384,7 +455,7 @@ fn a_direct_hit_cuts_a_belt_until_a_crew_mends_it() {
     ));
 }
 
-fn chain_events_of(events: Vec<EventKind>) -> Vec<ChainEvent> {
+pub(super) fn chain_events_of(events: Vec<EventKind>) -> Vec<ChainEvent> {
     let only = |event| match event {
         EventKind::Chains(event) => Some(event),
         _ => None,

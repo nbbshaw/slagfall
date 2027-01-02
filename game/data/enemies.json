@@ -8,6 +8,7 @@
     "gap_seconds": 1,
     "comes_through_a_fall": false,
     "ignores": ["wall"],
+    "climb_seconds": 1,
     "numbers": {
       "health": 60,
       "speed_per_second": 512,

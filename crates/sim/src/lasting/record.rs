@@ -131,7 +131,7 @@ impl Record {
             return false;
         }
         self.runs = run;
-        self.danger = sim.lasting.as_ref().map_or(0, |state| state.carried.danger);
+        self.danger = sim.danger();
         self.wins_in_a_row = match cause {
             Cause::Won => self.wins_in_a_row + 1,
             _ => 0,
@@ -204,6 +204,9 @@ impl Record {
         let suggested = self.wins_in_a_row >= rules.wins_before_harder && harder <= most_danger;
         Some(RecordView {
             most_danger,
+            danger_steps: (1..=most_danger)
+                .map(|danger| rules.danger.adds(danger))
+                .collect(),
             suggested_danger: suggested.then_some(harder),
             upgrades,
             picks_waiting: offer.as_ref().map_or(0, |_| self.owed.len() as u32),

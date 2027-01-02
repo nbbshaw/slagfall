@@ -87,8 +87,7 @@ impl Sim {
     pub(crate) fn order_ram(&mut self, order: &RamOrder) -> Result<(), RefusedReason> {
         let RamOrder::BuyRam = order;
         let rules = self.rules.rams.as_ref().ok_or(RefusedReason::SwitchedOff)?;
-        let metal = rules.metal_cost;
-        let ready_at_step = self.pay_for_fighter(metal)?;
+        let (metal, ready_at_step) = self.pay_for_fighter(rules.metal_cost)?;
         if let Some(rams) = &mut self.rams {
             rams.on_order.push(ready_at_step);
         }
@@ -381,7 +380,7 @@ impl Sim {
             shoves_from_step: ram.shoves_from_step,
         };
         Some(RamsView {
-            metal_cost: rules.metal_cost,
+            metal_cost: self.price_of_next_fighter(rules.metal_cost),
             ready_at_steps: rams.on_order.clone(),
             max_health: rules.health,
             reach: rules.reach,

@@ -55,13 +55,16 @@ impl Rules {
         names.extend(guns.map(|kind| kind.building.name.as_str()));
         let chains = self.chains.as_ref().ok_or("chains.json must be on too")?;
         stores.check(names, chains, self.charges.as_ref())?;
-        // A gun that is whole must outlast an explosion beside it.
+        // A gun or a mortar that is whole must outlast an explosion beside it.
         let guns = self.guns.iter().flat_map(|all| &all.guns);
-        let weakest = guns.map(|gun| gun.building.health).min();
+        let guns = guns.map(|gun| (gun.building.health, "gun"));
+        let mortar = self.mortars.iter();
+        let mortar = mortar.map(|rules| (rules.building.health, "mortar"));
+        let weakest = guns.chain(mortar).min();
         let worst = stores.worst_explosion();
         match weakest {
-            Some(health) if worst >= health => Err(format!(
-                "an explosion takes {worst}, which breaks a gun with {health} health"
+            Some((health, what)) if worst >= health => Err(format!(
+                "an explosion takes {worst}, which breaks a {what} with {health} health"
             )),
             _ => Ok(()),
         }

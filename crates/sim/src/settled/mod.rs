@@ -158,6 +158,8 @@ impl Settled {
         rules.falls.first_slag = self.rules.falls.slag_in(self.last_fall);
         rules.falls.extra_zones = 0;
         rules.falls.extra_slag = 0;
+        // It is in the sum already.
+        rules.falls.danger_slag = 0;
         let coming = forecast(
             self.seed,
             fall,

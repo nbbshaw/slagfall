@@ -4,16 +4,22 @@
 //! on the map, and holds the belts that slag cuts and crews mend.
 
 mod belt;
+mod magazines;
 mod messages;
 mod rules;
 mod settled;
+mod splits;
 mod stores;
 
 use serde::{Deserialize, Serialize};
 
 use belt::{Belt, Line, spot};
+use magazines::Magazine;
 pub use messages::*;
 pub use rules::*;
+use splits::Split;
+pub use splits::SplitRules;
+pub(crate) use splits::VERSION as SPLITS_VERSION;
 
 use crate::buildings::{BuildingKind, Tiles};
 use crate::crews::Task;
@@ -43,6 +49,9 @@ pub(crate) struct Chains {
     pad: SiteId,
     /// Oldest first.
     works: Vec<WorkPlace>,
+    /// Oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    magazines: Vec<Magazine>,
     /// Storehouses, oldest first. Left out while there are none, as in every save from before them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     stores: Vec<StorePlace>,
@@ -108,9 +117,13 @@ impl ChainRules {
 }
 
 impl BeltRules {
-    /// Even a belt between neighbours costs something.
     fn price(&self, line: &Line) -> u32 {
-        line.length().div_ceil(self.tiles_per_metal).max(1)
+        self.price_of(line.length())
+    }
+
+    /// Even a belt between neighbours costs something.
+    fn price_of(&self, tiles: u32) -> u32 {
+        tiles.div_ceil(self.tiles_per_metal).max(1)
     }
 
     fn steps_to_lay(&self, line: &Line) -> u32 {
@@ -120,8 +133,12 @@ impl BeltRules {
 
 impl Chains {
     pub(crate) fn new(rules: &Rules) -> Option<Self> {
+        let splits_are_on = rules.splits.is_some();
         let rules = rules.chains.as_ref()?;
         let mut flows = Production::new(0);
+        if splits_are_on {
+            flows.count_ends_once();
+        }
         let pad = flows.add_site(Plan::Store {
             goods: rules.pad_goods(),
             holds: rules.pad.holds,
@@ -131,6 +148,7 @@ impl Chains {
             pad: pad.expect("the rules are checked"),
             flows,
             works: Vec::new(),
+            magazines: Vec::new(),
             stores: Vec::new(),
             belts: Vec::new(),
             last_belt: 0,
@@ -148,7 +166,10 @@ impl Chains {
             None => Some(self.pad),
             Some(building) => {
                 let work = self.work_of(building).map(|work| work.flow);
-                work.or_else(|| self.store_of(building))
+                work.or_else(|| self.store_of(building)).or_else(|| {
+                    let mut magazines = self.magazines.iter();
+                    Some(magazines.find(|one| one.building == building)?.flow)
+                })
             }
         }
     }
@@ -164,6 +185,48 @@ impl Chains {
         let left = drill.and_then(|work| self.flows.deposit(work.flow).ok().flatten());
         left.unwrap_or(self.left[deposit])
     }
+
+    /// The buildings and belts that hold up the rest of their line to the pad, as the flows are in
+    /// `later`. Up a line, that is the first building that works as fast as it can, or the belt that
+    /// is full.
+    fn slowest(&self, later: &Production) -> (Vec<u32>, Vec<u32>) {
+        let carried = |belt: &Belt| later.goods_an_hour(belt.flow).unwrap_or(0);
+        let (mut works, mut belts) = (Vec::new(), Vec::new());
+        let to_pad = self.belts.iter().filter(|belt| belt.to.is_none());
+        for last in to_pad.filter(|belt| carried(belt) > 0) {
+            let mut belt = last;
+            // Goods never go round in a loop, so this ends.
+            while let Some(work) = self.work_of(belt.from) {
+                match later.working(work.flow) {
+                    Ok(Working::Fully | Working::Dry) => works.push(belt.from),
+                    Ok(Working::Blocked) => belts.push(belt.id),
+                    Ok(Working::Short(good)) => {
+                        let brings = |one: &&Belt| {
+                            let joins = later.joins(one.flow);
+                            one.to == Some(belt.from) && joins.is_ok_and(|joins| joins.2 == good)
+                        };
+                        // The one that brings least gains most from help.
+                        let feeders = self.belts.iter().filter(brings);
+                        if let Some(least) = feeders.min_by_key(|one| carried(one)) {
+                            belt = least;
+                            continue;
+                        }
+                    }
+                    Ok(Working::Stopped | Working::Stores) | Err(_) => {}
+                }
+                break;
+            }
+        }
+        (works, belts)
+    }
+}
+
+fn both_or_neither(x: Option<i32>, y: Option<i32>) -> Result<Option<(i32, i32)>, RefusedReason> {
+    match (x, y) {
+        (Some(x), Some(y)) => Ok(Some((x, y))),
+        (None, None) => Ok(None),
+        _ => Err(RefusedReason::NotUnderstood),
+    }
 }
 
 /// Orders and previews.
@@ -175,14 +238,19 @@ impl Sim {
                 to,
                 bend_x,
                 bend_y,
+            } => self.lay_belt(from, to, both_or_neither(bend_x, bend_y)?),
+            ChainOrder::SplitBelt {
+                belt,
+                x,
+                y,
+                to,
+                bend_x,
+                bend_y,
             } => {
-                let bend = match (bend_x, bend_y) {
-                    (Some(x), Some(y)) => Some((x, y)),
-                    (None, None) => None,
-                    _ => return Err(RefusedReason::NotUnderstood),
-                };
-                self.lay_belt(from, to, bend)
+                let bend = both_or_neither(bend_x, bend_y)?;
+                self.split_belt(belt, (x, y), to, bend)
             }
+            ChainOrder::SetBeltFirst { belt, on } => self.set_belt_first(belt, on),
             ChainOrder::RemoveBelt { belt } => {
                 self.find_belt(belt)?;
                 self.remove_belt(belt);
@@ -210,21 +278,26 @@ impl Sim {
         bend: Option<(i32, i32)>,
     ) -> Option<BeltRoute> {
         self.chains.as_ref()?;
-        let plans = self.plan_belt(from, to, bend);
+        Some(self.show_plans(self.plan_belt(from, to, bend, None)))
+    }
+
+    fn show_plans(&self, plans: Result<Plans, RefusedReason>) -> BeltRoute {
         let refused = match &plans {
             _ if self.clock.outcome.is_some() => Some(RefusedReason::RunOver),
             Ok(plans) => self.may_lay(plans).err(),
             Err(why) => Some(*why),
         };
         let route = plans.map_or_else(BeltRoute::nowhere, |plans| plans.route());
-        Some(BeltRoute { refused, ..route })
+        BeltRoute { refused, ..route }
     }
 
     /// Everything that could use what this building makes. `None` stands for the landing pad.
     pub fn belt_ends(&self, from: u32) -> Vec<Option<u32>> {
         let works = self.chains.iter().flat_map(|chains| &chains.works);
-        let works = works.map(|work| work.building);
-        let ends = works.chain(self.store_ids()).map(Some).chain([None]);
+        let magazines = self.chains.iter().flat_map(|chains| &chains.magazines);
+        let ends = works.map(|work| work.building).chain(self.store_ids());
+        let ends = ends.chain(magazines.map(|one| one.building));
+        let ends = ends.map(Some).chain([None]);
         ends.filter(|&to| self.goods_between(from, to).is_ok())
             .collect()
     }
@@ -241,6 +314,7 @@ impl Sim {
                 let (work, store) = (self.work_done_by(to)?, self.storehouse(to)?);
                 work.is_some_and(|work| work.takes.iter().any(|taken| taken.goods == *made))
                     || store.is_some_and(|store| store.goods.contains(made))
+                    || self.magazine_of(to).is_some_and(|(kept, _)| kept == made)
             }
         };
         if fits {
@@ -262,19 +336,25 @@ impl Sim {
     }
 
     /// Reasons that depend on the place come first, so that a player with too little metal
-    /// still sees the route.
+    /// still sees the route. `leaves_at` is the middle of a tile where it leaves another belt from
+    /// the same building.
     fn plan_belt(
         &self,
         from: u32,
         to: Option<u32>,
         bend: Option<(i32, i32)>,
+        leaves_at: Option<Point>,
     ) -> Result<Plans, RefusedReason> {
         let good = self.goods_between(from, to)?;
         let bend = bend.map(|(x, y)| on_map(x, y)).transpose()?;
         if bend.is_some_and(|bend| !self.is_seen(bend)) {
             return Err(RefusedReason::NotSeen);
         }
-        let line = self.find_line(from, to, bend);
+        let start = match leaves_at {
+            Some(at) => Some(Tiles::one(at)),
+            None => self.tiles_of(from),
+        };
+        let line = start.and_then(|start| self.find_line(start, to, bend));
         let line = line.ok_or(RefusedReason::NoRoute)?;
         let rules = self.rules.chains.as_ref().expect("there are goods");
         let metal = rules.belts.price(&line);
@@ -295,8 +375,7 @@ impl Sim {
     /// A short way over ground that has been seen, round everything that stands on it. Belts may
     /// cross. It is the shortest between the middles of the ends, so another could leave from a
     /// better side and save a tile or two.
-    fn find_line(&self, from: u32, to: Option<u32>, bend: Option<Point>) -> Option<Line> {
-        let start = self.tiles_of(from)?;
+    fn find_line(&self, start: Tiles, to: Option<u32>, bend: Option<Point>) -> Option<Line> {
         let end = match to {
             Some(to) => Some(self.tiles_of(to)?),
             None => None,
@@ -344,28 +423,28 @@ impl Sim {
         to: Option<u32>,
         bend: Option<(i32, i32)>,
     ) -> Result<(), RefusedReason> {
-        let plans = self.plan_belt(from, to, bend)?;
+        let plans = self.plan_belt(from, to, bend, None)?;
         self.may_lay(&plans)?;
-        self.put_belt(from, to, plans);
+        self.put_belt(from, to, plans, None);
         Ok(())
     }
 
     /// Lays a belt if it can, and says where it goes or would have gone. Finding a way is slow,
     /// so this looks for it only once.
     pub(crate) fn try_belt(&mut self, from: u32, to: Option<u32>) -> BeltRoute {
-        let plans = match self.plan_belt(from, to, None) {
+        let plans = match self.plan_belt(from, to, None, None) {
             Ok(plans) => plans,
             Err(why) => return BeltRoute::nowhere(why),
         };
         let route = plans.route();
         let refused = self.may_lay(&plans).err();
         if refused.is_none() {
-            self.put_belt(from, to, plans);
+            self.put_belt(from, to, plans, None);
         }
         BeltRoute { refused, ..route }
     }
 
-    fn put_belt(&mut self, from: u32, to: Option<u32>, plans: Plans) {
+    fn put_belt(&mut self, from: u32, to: Option<u32>, plans: Plans, split: Option<Split>) {
         let Plans { line, good, metal } = plans;
         let rules = self.rules.chains.as_ref().expect(KNOWN);
         let goods = rules.name(good);
@@ -386,6 +465,8 @@ impl Sim {
             flow: flow.expect(KNOWN),
             ready_on_step,
             line,
+            split,
+            is_passed: false,
         });
         self.salvage.metal -= metal;
         self.tell_chain(ChainEvent::BeltLaid {
@@ -420,22 +501,27 @@ impl Sim {
     }
 
     /// The metal that taking it up would give back now.
-    fn belt_refund(&self, line: &Line) -> u32 {
-        let rules = self.rules.chains.as_ref().expect(KNOWN);
-        if line.is_cut() {
-            0
-        } else {
-            rules.belts.price(line) * self.refund_percent() / 100
-        }
+    fn belt_refund(&self, belt: &Belt) -> u32 {
+        let rules = &self.rules.chains.as_ref().expect(KNOWN).belts;
+        let chains = self.chains.as_ref().expect(KNOWN);
+        chains.refund(
+            belt,
+            rules,
+            self.rules.splits.as_ref(),
+            self.refund_percent(),
+        )
     }
 
-    /// The belt must exist.
+    /// The belt must exist. A belt that leaves it keeps the way up to there.
     fn remove_belt(&mut self, id: u32) {
         let index = self.find_belt(id).expect(KNOWN);
+        let metal = self.belt_refund(&self.belts()[index]);
+        let step = self.clock.step;
+        let rules = &self.rules.chains.as_ref().expect(KNOWN).belts;
         let chains = self.chains.as_mut().expect(KNOWN);
         let belt = chains.belts.remove(index);
         chains.flows.remove_belt(belt.flow).expect(KNOWN);
-        let metal = self.belt_refund(&belt.line);
+        chains.hand_over(&belt, rules, step);
         self.salvage.metal += metal;
         let Point { x, y } = belt.line.middle();
         self.tell_chain(ChainEvent::BeltRemoved {
@@ -520,6 +606,7 @@ impl Sim {
     }
 
     pub(crate) fn work_placed(&mut self, building: u32) {
+        self.magazine_placed(building);
         let Ok(Some(work)) = self.work_done_by(building) else {
             return;
         };
@@ -549,16 +636,26 @@ impl Sim {
         self.work_changed(building);
     }
 
-    /// Takes the belts away before the building, while their ends still exist.
-    pub(crate) fn work_removed(&mut self, building: u32) {
+    /// Takes away every belt that starts or ends at this building.
+    pub(crate) fn remove_belts_of(&mut self, building: u32) {
         let joined = |belt: &&Belt| belt.from == building || belt.to == Some(building);
         let belts = self.belts().iter().filter(joined).map(|belt| belt.id);
         for belt in belts.collect::<Vec<_>>() {
             self.remove_belt(belt);
         }
+    }
+
+    /// Takes the belts away before the building, while their ends still exist.
+    pub(crate) fn work_removed(&mut self, building: u32) {
+        self.remove_belts_of(building);
         let Some(chains) = &mut self.chains else {
             return;
         };
+        let place = chains.magazines.iter().position(|m| m.building == building);
+        if let Some(place) = place {
+            let magazine = chains.magazines.remove(place);
+            chains.flows.remove_site(magazine.flow).expect(KNOWN);
+        }
         let place = chains.works.iter().position(|w| w.building == building);
         if let Some(place) = place {
             let work = chains.works.remove(place);
@@ -574,10 +671,11 @@ impl Sim {
         }
     }
 
-    /// Call this whenever a building may have broken, been repaired, been upgraded or become ready.
+    /// Call this whenever a building may have broken, been repaired, been upgraded or become ready,
+    /// or a mortar's setting for powder has changed.
     pub(crate) fn work_changed(&mut self, building: u32) {
         self.fit_work(building);
-        let in_use = self.is_in_use(building);
+        let in_use = self.takes_goods(building);
         if let Some(chains) = &mut self.chains
             && let Some(flow) = chains.flow_of(Some(building))
             && (chains.flows.working(flow) == Ok(Working::Stopped)) == in_use
@@ -611,11 +709,8 @@ impl Sim {
     /// Call this whenever a belt may have been cut, been mended or become ready.
     fn belt_changed(&mut self, id: u32) {
         let step = self.clock.step;
-        let index = self.find_belt(id).expect(KNOWN);
         let chains = self.chains.as_mut().expect(KNOWN);
-        let belt = &chains.belts[index];
-        let carries = !belt.line.is_cut() && belt.ready_on_step <= step;
-        chains.flows.set_cut(belt.flow, !carries).expect(KNOWN);
+        chains.belt_changed(id, step);
     }
 }
 
@@ -654,6 +749,7 @@ impl Sim {
         for building in self.buildings_ready_now() {
             self.work_changed(building);
         }
+        self.watch_splits();
     }
 
     /// Only a direct hit cuts a belt, and only in one place. A shield over that place
@@ -793,6 +889,17 @@ impl Sim {
             .flow_of(from)
             .is_some_and(|flow| chains.flows.take(flow, good, count).is_ok())
     }
+
+    /// Puts goods in the pad's store, and returns how many it had room for.
+    pub(crate) fn bring_goods(&mut self, goods: &str, count: u32) -> u32 {
+        let (Some(rules), Some(chains)) = (&self.rules.chains, &mut self.chains) else {
+            return 0;
+        };
+        let (pad, good) = (chains.pad, rules.good(goods));
+        let mut counts = (1..=count).rev();
+        let fits = counts.find(|&count| chains.flows.put(pad, good, count).is_ok());
+        fits.unwrap_or(0)
+    }
 }
 
 /// The snapshot and saves.
@@ -826,6 +933,8 @@ impl Sim {
                 building: chains.drill_on(index).map(|work| work.building),
             })
         });
+        let later = chains.flows.in_the_long_run();
+        let (slowest_works, slowest_belts) = chains.slowest(&later);
         let works = chains.works.iter().filter_map(|place| {
             let work = self.work_done_by(place.building).ok()??;
             let is_moving = chains.flows.made_an_hour(place.flow) != Ok(0);
@@ -850,21 +959,30 @@ impl Sim {
                 stocks: goods
                     .map(|batch| stock(place.flow, &batch.goods, work.holds))
                     .collect(),
+                slowest: slowest_works.contains(&place.building),
             })
         });
-        let belts = chains.belts.iter().map(|belt| BeltView {
-            id: belt.id,
-            from: belt.from,
-            to: belt.to,
-            goods: self
-                .goods_between(belt.from, belt.to)
-                .map_or_else(|_| String::new(), |good| rules.name(good)),
-            route: belt.line.corners(),
-            tiles: belt.line.length(),
-            goods_an_hour: chains.flows.goods_an_hour(belt.flow).unwrap_or(0),
-            cuts: belt.line.cuts().map(spot).collect(),
-            ready_at_step: belt.ready_on_step,
-            refund: self.belt_refund(&belt.line),
+        let seconds = u64::from(self.seconds_a_fall());
+        let belts = chains.belts.iter().map(|belt| {
+            let in_the_long_run = u64::from(later.goods_an_hour(belt.flow).unwrap_or(0));
+            BeltView {
+                id: belt.id,
+                from: belt.from,
+                to: belt.to,
+                goods: self
+                    .goods_between(belt.from, belt.to)
+                    .map_or_else(|_| String::new(), |good| rules.name(good)),
+                route: belt.line.corners(),
+                tiles: belt.line.length(),
+                goods_an_hour: chains.flows.goods_an_hour(belt.flow).unwrap_or(0),
+                goods_a_fall: ((in_the_long_run * seconds + 1800) / 3600) as u32,
+                slowest: slowest_belts.contains(&belt.id),
+                cuts: belt.line.cuts().map(spot).collect(),
+                ready_at_step: belt.ready_on_step,
+                refund: self.belt_refund(belt),
+                split: self.split_view(belt),
+                first: chains.flows.is_first(belt.flow) == Ok(true),
+            }
         });
         let pad = rules.pad.goods.iter();
         Some(ChainsView {
@@ -874,6 +992,7 @@ impl Sim {
                 .map(|name| stock(chains.pad, name, rules.pad.holds))
                 .collect(),
             belts: belts.collect(),
+            split_metal: self.rules.splits.as_ref().map(|splits| splits.metal),
             stores: self.store_views(),
         })
     }
@@ -948,7 +1067,9 @@ impl Sim {
             )?;
         }
 
+        self.check_saved_magazines(rules, chains)?;
         ensure(chains.last_belt <= MOST_IDS, "the number of belts")?;
+        chains.check_splits_are(self.rules.splits.is_some())?;
         let mut last = 0;
         for (index, belt) in chains.belts.iter().enumerate() {
             let ends = [chains.flow_of(Some(belt.from)), chains.flow_of(belt.to)];
@@ -963,13 +1084,17 @@ impl Sim {
                     && belt.line.is_sound()
                     && belt.ready_on_step <= step + rules.belts.steps_to_lay(&belt.line)
                     && !others.any(|other| other.flow == belt.flow)
-                    && good.is_ok_and(|good| flows.joins(belt.flow) == Ok((giver, taker, good)))
-                    && flows.is_cut(belt.flow)
-                        == Ok(belt.line.is_cut() || belt.ready_on_step > step),
+                    && good.is_ok_and(|good| flows.joins(belt.flow) == Ok((giver, taker, good))),
                 "a belt",
             )?;
             last = belt.id;
         }
+        chains.check_splits()?;
+        ensure(
+            (chains.belts.iter())
+                .all(|belt| flows.is_cut(belt.flow) == Ok(!chains.is_open(belt, step))),
+            "which belts are open",
+        )?;
         self.check_saved_stores(chains)?;
         // Each one above is in the flows, and no two are the same. One more there could close a
         // loop with a belt laid later.

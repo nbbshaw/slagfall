@@ -52,10 +52,18 @@ pub struct Guide {
     pub fighters: String,
     /// The same for rams, once one has shoved.
     pub rams: String,
+    /// A mortar of the snapshot, as a building, while it has powder.
+    pub mortar: String,
+    /// The part of the snapshot about shells, while one is in the air.
+    pub mortars: String,
+    /// The same for trainings, during a rally.
+    pub trainings: String,
     /// The same for the upgrades that last from run to run.
     pub lasting: String,
     /// The same for menders, once one has something to mend.
     pub menders: String,
+    /// The same for mines, once one lies ready.
+    pub mines: String,
 }
 
 pub fn to_text(message: &impl Serialize) -> String {
@@ -121,6 +129,22 @@ pub fn guide() -> Guide {
                 {
                     guide.buildings = to_text(&buildings);
                 }
+                let buildings = sim.snapshot().buildings;
+                let mut placed = buildings.into_iter().flat_map(|all| all.placed);
+                if guide.mortar.is_empty()
+                    && let Some(mortar) = placed.find(|one| {
+                        let mortar = one.mortar.as_ref();
+                        mortar.is_some_and(|mortar| mortar.has_powder)
+                    })
+                {
+                    guide.mortar = to_text(&mortar);
+                }
+                if let Some(mortars) = sim.snapshot().mortars
+                    && !mortars.shells.is_empty()
+                    && guide.mortars.is_empty()
+                {
+                    guide.mortars = to_text(&mortars);
+                }
                 let mut sites = sim.snapshot().sites.into_iter().flatten();
                 if guide.site.is_empty()
                     && let Some(site) = sites.find(|site| site.half_turned)
@@ -139,6 +163,12 @@ pub fn guide() -> Guide {
                     && guide.rams.is_empty()
                 {
                     guide.rams = to_text(&rams);
+                }
+                if let Some(trainings) = sim.snapshot().trainings
+                    && (trainings.rally.as_ref()).is_some_and(|rally| rally.ends_at_step.is_some())
+                    && guide.trainings.is_empty()
+                {
+                    guide.trainings = to_text(&trainings);
                 }
                 if let Some(lasting) = sim.snapshot().lasting
                     && guide.lasting.is_empty()
@@ -226,6 +256,12 @@ pub fn guide() -> Guide {
                     && guide.charges.is_empty()
                 {
                     guide.charges = to_text(&charges);
+                }
+                if let Some(mines) = sim.snapshot().mines
+                    && !mines.laid.is_empty()
+                    && guide.mines.is_empty()
+                {
+                    guide.mines = to_text(&mines);
                 }
                 let crews = sim.snapshot().crews;
                 let mut loads = crews.iter().filter_map(|crew| crew.load.as_ref());

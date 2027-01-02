@@ -61,7 +61,7 @@ func fit_text() -> void:
 		label.custom_minimum_size.x = minf(WIDTH * TextSize.factor, SafeArea.room(self).x - taken)
 
 
-## Too small to show the weather of a later fall while slag is on its way.
+## Too small to show all weather while slag is on its way.
 func is_small_screen() -> bool:
 	var screen := get_viewport_rect().size
 	return minf(screen.x, screen.y) < OrderBar.SMALL_SCREEN

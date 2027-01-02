@@ -4,6 +4,7 @@
   "metal_per_size": 10,
   "rare_metal_per_size": [9, 6, 3],
   "cooling_step_seconds": 20,
-  "metal_beside_rare_percent": 0,
-  "scrap_percent": 0
+  "metal_beside_rare_percent": 100,
+  "scrap_percent": 60,
+  "uncovered": { "on": true, "first_piles": 8, "piles_after_fall": [0, 0, 2, 2], "distance": 1024 }
 }

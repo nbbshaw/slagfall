@@ -5,6 +5,8 @@
 
 mod messages;
 mod rules;
+#[cfg(test)]
+mod tests;
 
 pub use messages::{LostGoods, StoreEvent, StoreKindView, StoreView};
 pub use rules::{ExplosionRules, StoreKind, StoreRules};

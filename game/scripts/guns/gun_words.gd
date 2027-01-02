@@ -79,9 +79,56 @@ static func loading(gun: Dictionary, kind: Dictionary) -> String:
 	return " " + _tr("guns.loads").format({"count": kind.powder.goods_each, "goods": ChainWords.goods(kind.powder.goods), "times": times(kind)})
 
 
+## The same in a word or two for the map: whether the gun is loaded, or will be when a wave sets off.
+## Nothing for one that a crew has to see to first.
+static func load_mark(gun: Dictionary, snapshot: Dictionary) -> String:
+	if not _could_load(gun):
+		return ""
+	if gun.powder.loaded:
+		return _tr("guns.map.loaded")
+	var powder := _powder_for(gun, snapshot)
+	if not gun.powder.on:
+		return _tr("guns.map.off").format({"goods": ChainWords.capital(ChainWords.goods(powder.goods))})
+	var wanted := 0
+	for other: Dictionary in snapshot.buildings.placed:
+		if _could_load(other) and other.powder.on and not other.powder.loaded and not other.powder.get("missed", false):
+			wanted += _powder_for(other, snapshot).goods_each
+	var count := 0
+	for stock: Dictionary in snapshot.chains.pad:
+		if stock.goods == powder.goods:
+			count = stock.count
+	if count < powder.goods_each:
+		return _tr("chains.map.lacks").format({"goods": ChainWords.goods(powder.goods)})
+	if gun.powder.get("missed", false):
+		return _tr("guns.map.next_wave")
+	# The simulation gives it to the guns nearest to the path first.
+	return _tr("guns.map.loads" if count >= wanted else "guns.map.may_load")
+
+
+static func _could_load(gun: Dictionary) -> bool:
+	return gun.has("powder") and gun.health > 0 and gun.setup_steps_left == 0
+
+
+static func _powder_for(gun: Dictionary, snapshot: Dictionary) -> Dictionary:
+	for kind: Dictionary in snapshot.buildings.kinds:
+		if kind.kind == gun.kind:
+			return kind.powder
+	return {}
+
+
+## Over a gun in the moment it loads. `building` is its id, and `buildings` is that part of the snapshot.
+static func just_loaded(building: int, count: int, buildings: Dictionary) -> String:
+	for gun: Dictionary in buildings.placed:
+		for kind: Dictionary in buildings.kinds:
+			if gun.id == building and kind.kind == gun.kind:
+				return _tr("guns.map.just_loaded").format(
+						{"count": count, "goods": ChainWords.goods(kind.powder.goods), "times": times(kind)})
+	return ""
+
+
 ## On the switch for powder, in two lines.
 static func switch(goods: String, on: bool) -> String:
-	return _tr("guns.load").format({"goods": goods.left(1).to_upper() + goods.substr(1), "state": _tr("guns.load.on" if on else "guns.load.off")})
+	return _tr("guns.load").format({"goods": ChainWords.capital(goods), "state": _tr("guns.load.on" if on else "guns.load.off")})
 
 
 static func _tr(key: String) -> String:

@@ -18,17 +18,21 @@ impl Point {
 
     /// To the nearest place on the straight line between these two.
     pub(crate) fn squared_distance_to_line(self, from: Self, to: Self) -> i64 {
+        self.squared_distance(self.nearest_on_line(from, to))
+    }
+
+    pub(crate) fn nearest_on_line(self, from: Self, to: Self) -> Self {
         let length = from.squared_distance(to);
         if length == 0 {
-            return self.squared_distance(from);
+            return from;
         }
         let (dx, dy) = (i64::from(to.x - from.x), i64::from(to.y - from.y));
         let along = i64::from(self.x - from.x) * dx + i64::from(self.y - from.y) * dy;
         let along = along.clamp(0, length);
-        self.squared_distance(Self {
+        Self {
             x: from.x + (dx * along / length) as i32,
             y: from.y + (dy * along / length) as i32,
-        })
+        }
     }
 
     pub(crate) fn within(self, distance: i32, other: Self) -> bool {

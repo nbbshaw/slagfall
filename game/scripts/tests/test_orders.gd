@@ -613,6 +613,52 @@ func test_a_repair_finds_a_free_crew() -> void:
 	_check(sim.command.get("crew") == 2, "but after the fall: %s" % sim.command)
 
 
+func test_gather_finds_slag_and_a_crew() -> void:
+	var sim := _new_paused_run()
+	var gather := _control("Gather") as Button
+	var steady := {"size": 1, "metal": 20, "rare_metal": 0, "heat": 0, "heat_percent": 0, "cools_at_step": null, "rare_metal_after_cooling": 0}
+	var hot := {"rare_metal": 9, "heat": 3, "heat_percent": 81, "cools_at_step": sim.steps + 300, "rare_metal_after_cooling": 3}
+	sim.state.phase = "salvage"
+	sim.state.piles = [steady.merged({"id": 1, "x": 8100, "y": 8000}), steady.merged({"id": 2, "x": 9000, "y": 8000}).merged(hot, true),
+			steady.merged({"id": 3, "x": 11000, "y": 8000}).merged(hot, true).merged({"rare_metal": 18}, true),
+			steady.merged({"id": 4, "x": 16000, "y": 16000}).merged(hot, true).merged({"rare_metal": 27}, true)]
+	for crew: Dictionary in sim.state.crews:
+		crew.merge({"x": 8000, "y": 8000, "target_x": 8000, "target_y": 8000, "task": "shelter"}, true)
+	sim.state["charges"] = {"goods": "powder", "goods_each": 5, "gather_times": 4, "least_rare_metal": 10, "kept_for_guns": 0, "crews": [1]}
+	sim.state["chains"] = {"pad": [], "works": [], "belts": [], "deposits": []}
+	sim.state.crews[0].task = "repair_pad"
+	sim.state.crews[2].x = 7000
+	_sim.advanced.emit(sim.steps)
+	await _tap(_centre("Gather"))
+	_check(sim.command.get("type") == "gather" and sim.command.pile == 3 and sim.command.crew == 2,
+			"the closest free crew goes for the most that it reaches in time: %s" % sim.command)
+	_check(hud.notice.is_visible_in_tree() and "Ember" in _text("Notice") and "◆18" in _text("Notice"), "which it says: " + _text("Notice"))
+	sim.state.crews[1].merge({"task": "gather", "target_x": 11000}, true)
+	_sim.advanced.emit(sim.steps)
+	orders.toggle_crew(1)
+	orders.gather()
+	_check(sim.command.pile == 2 and sim.command.crew == 1, "the chosen crew goes where nobody is yet: %s" % sim.command)
+	_check("×" not in _text("Notice"), "too little for its charge: " + _text("Notice"))
+	sim.state.crews[2].task = "gather"
+	sim.state.crews[1].target_x = 9000
+	_sim.advanced.emit(sim.steps)
+	orders.clear()
+	orders.gather()
+	_check(sim.command.crew == 1 and sim.command.pile == 3 and "4×" in _text("Notice"), "a repair can wait, and the charge is told of: " + _text("Notice"))
+	sim.command = {}
+	sim.state.piles = [sim.state.piles[0]]
+	_sim.advanced.emit(sim.steps)
+	orders.gather()
+	_check(sim.command.is_empty() and _text("Notice") == tr("screen.crew.none_free"), "but not for metal that keeps")
+	sim.state.crews[0].task = "idle"
+	_sim.advanced.emit(sim.steps)
+	orders.gather()
+	_check(sim.command.get("pile") == 1 and not gather.disabled, "which a free crew gets: %s" % sim.command)
+	sim.state.piles = []
+	_sim.advanced.emit(sim.steps)
+	_check(gather.disabled and gather.get_meta(&"why") == tr("screen.order.nothing_to_gather"), "without slag, it says so")
+
+
 func test_idle_crews_are_marked_and_found() -> void:
 	var sim := _new_paused_run()
 	sim.state.phase = "calm"

@@ -13,6 +13,8 @@ class BeaconSim:
 	extends FakeSim
 
 	var reach := 1500
+	## Whether slag near `EMPTY` may be in reach.
+	var maybe := false
 
 	func _init() -> void:
 		state["beacon"] = {"metal_cost": 40, "reach": 1500, "hold": 5, "standing": null}
@@ -29,9 +31,13 @@ class BeaconSim:
 		if state.phase != "calm" and Vector2i(x, y).distance_to(EMPTY) > 1000:
 			takes = [1, 2]
 		var some := not takes.is_empty()
+		if maybe and not some:
+			return {"x": x, "y": y, "reach": reach, "takes": [], "may_take": [1], "may_take_percent": 60, "size": 0, "blast_radius": 0,
+					"largest_size": 3, "largest_blast_radius": 1536, "would_hurt_pad": false}
+		var more := {"may_take": [3], "may_take_percent": 90} if maybe else {}
 		return {"x": x, "y": y, "reach": reach, "takes": takes, "size": 4 if some else 0, "blast_radius": 2048 if some else 0,
 				"largest_size": 6 if some else 0, "largest_blast_radius": 3072 if some else 0,
-				"would_hurt_pad": some and Vector2i(x, y).distance_to(BAD) < 600}
+				"would_hurt_pad": some and Vector2i(x, y).distance_to(BAD) < 600}.merged(more)
 
 	func beacon_spot(x: int, y: int) -> Dictionary:
 		var refused: Variant = null
@@ -135,6 +141,40 @@ func test_only_a_shield_protects_the_pad() -> void:
 	orders.pick({"kind": "place", "id": 0, "x": 14000, "y": 13000})
 	await _frames()
 	_check(tr("beacon.only_shield") not in _said() and "2 pieces" in _said(), "further away it does not: " + _said())
+
+
+func test_rough_areas() -> void:
+	var now := {"phase": "warning", "pad": {"x": 2000, "y": 2000, "radius": 640}, "beacon": {"reach": 1500, "hold": 5},
+			"zones": [{"x": 14000, "y": 9900, "radius": 900, "rough": true, "likely_size": 2}]}
+	var maybe := {"x": 14000, "y": 8192, "reach": 1500, "takes": [], "may_take": [1], "may_take_percent": 51, "size": 0, "largest_size": 3,
+			"largest_blast_radius": 1500, "would_hurt_pad": false}
+	_check("Likely calls 1 piece of slag here, up to size 3" in BeaconWords.about(maybe, now), "a good chance: " + BeaconWords.about(maybe, now))
+	_check("Likely calls about 2 pieces" in BeaconWords.about(maybe.merged({"may_take_percent": 160}, true), now), "a better one")
+	var poor := maybe.merged({"may_take_percent": 49}, true)
+	_check("Unlikely" in BeaconWords.about(poor, now) and BeaconWords.on_map(poor) == "Unlikely", "a poor one: " + BeaconWords.about(poor, now))
+	_check(BeaconWords.on_map(maybe) == "Up to size 3", "on the map too: " + BeaconWords.on_map(maybe))
+	_check(BeaconWords.about(maybe.merged({"would_hurt_pad": true}, true), now).begins_with(tr("beacon.would_hurt_pad")), "a danger comes first")
+	var some := BeaconWords.about(maybe.merged({"takes": [2], "size": 2}, true), now)
+	_check(some == "Calls 1 piece of slag for sure. Likely 1 more. Together up to size 3.", "what is sure comes first: " + some)
+	_check(BeaconWords.why_nothing(maybe, now) == tr("beacon.just_missed"), "and when none came, it says why")
+	maybe.erase("may_take")
+	_check("about 4 metres" in BeaconWords.about(maybe, now), "one far off is about so far: " + BeaconWords.about(maybe, now))
+
+
+func test_a_beacon_that_may_call_some() -> void:
+	var sim := _new_beacon_run()
+	sim.warn()
+	sim.maybe = true
+	sim.stand(EMPTY.x, EMPTY.y)
+	_sim.advanced.emit(sim.steps)
+	hud.notice.hide()
+	_sim.event_received.emit({"type": "phase_started", "step": 1, "phase": "warning", "fall": 2, "ends_at_step": 9})
+	await _frames()
+	_check("Move the beacon" not in _text("Notice"), "no call to move it: " + _text("Notice"))
+	_check(_feature()._shape.label.text == "Up to size 3" and _feature()._shape._blast_ring != null, "the map shows how much it can be")
+	_check(_zone_words() == [true, true], "the areas keep their own words: %s" % [_zone_words()])
+	_sim.event_received.emit({"type": "beacon_unanswered", "step": 1, "x": EMPTY.x, "y": EMPTY.y})
+	_check("landed out of reach" in _text("Notice"), "if it called none, it says why: " + _text("Notice"))
 
 
 func test_a_gale_can_carry_its_slag_to_the_pad() -> void:
@@ -477,6 +517,8 @@ func test_fits_phones() -> void:
 				orders.clear()
 				await _frames()
 				(_control("Beacon") as Button).pressed.emit()
+				# The longest words: some that it calls and more that it may call.
+				sim.maybe = at == BAD
 				if at != Vector2i.ZERO:
 					orders.pick({"kind": "place", "id": 0, "x": at.x, "y": at.y})
 				await _frames(14)

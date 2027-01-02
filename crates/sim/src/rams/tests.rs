@@ -4,14 +4,13 @@ use crate::paths::Ways;
 use crate::point::Point;
 use crate::{Land, RECORDINGS, Replay, Sim};
 
-/// Zones can lie far behind an enemy as well as beside its way or ahead of it.
-#[test]
-fn a_shove_back_adds_to_what_is_left_to_walk_and_never_more_than_its_length() {
+/// A run on flat land without any ram yet, its first enemy, which has come more than 3,000, and how
+/// far it has come. Nothing else is near it.
+fn with_an_enemy() -> (Sim, u32, u32) {
     let mut recordings = RECORDINGS.iter();
     let (_, text) = recordings.find(|(name, _)| *name == "rams.json").unwrap();
     let mut rules = Replay::from_json(text).unwrap().rules;
     rules.rams.as_mut().unwrap().shove = 768;
-    let rams = rules.rams.clone().unwrap();
     let mut sim = Sim::new(1, rules, Region::flat()).unwrap();
     let walked = |sim: &Sim| {
         let (id, _) = *sim.enemies_at().first()?;
@@ -25,6 +24,14 @@ fn a_shove_back_adds_to_what_is_left_to_walk_and_never_more_than_its_length() {
         }
     };
     sim.zones.clear();
+    (sim, enemy, come)
+}
+
+/// Zones can lie far behind an enemy as well as beside its way or ahead of it.
+#[test]
+fn a_shove_back_adds_to_what_is_left_to_walk_and_never_more_than_its_length() {
+    let (mut sim, enemy, come) = with_an_enemy();
+    let rams = sim.rules.rams.clone().unwrap();
     let ways = Ways::new(&sim.region);
     let on_way = sim.on_way(enemy, 0).unwrap();
     let mut shoves = 0;
@@ -75,4 +82,40 @@ fn a_loaded_run_still_knows_where_enemies_can_walk() {
         }
         assert_eq!(sim.ram_ways, loaded.ram_ways);
     }
+}
+
+/// Mortars aim at where it will be, and mines ask where it walked.
+#[test]
+fn what_looks_ahead_or_back_follows_an_enemy_beside_its_way() {
+    let (mut sim, enemy, _) = with_an_enemy();
+    let on_way = sim.on_way(enemy, 0).unwrap();
+    let at = Point {
+        x: on_way.x + 300,
+        y: on_way.y - 200,
+    };
+    sim.put_enemy(enemy, at, 0);
+    let (mut steps_aside, mut steps_back_on_its_way) = (0, 0);
+    while steps_back_on_its_way < 5 {
+        let aimed_at = sim.seen_enemies_after(3)[0];
+        let (from, _) = sim.enemy_there(enemy);
+        let mut later = sim.clone();
+        for _ in 0..3 {
+            later.advance();
+        }
+        assert_eq!(later.enemy_there(enemy).0, aimed_at);
+        let was_aside = sim.is_aside(enemy) == Some(true);
+        sim.advance();
+        let (to, _) = sim.enemy_there(enemy);
+        // As it comes back to its way, only the place where it is then counts.
+        if sim.is_aside(enemy) == Some(was_aside) {
+            let halfway = from.towards(to, from.distance(to) / 2);
+            assert_eq!(sim.nearest_to_come_by(halfway, 2), Some(enemy));
+        }
+        if was_aside {
+            steps_aside += 1;
+        } else {
+            steps_back_on_its_way += 1;
+        }
+    }
+    assert!(steps_aside > 5, "{steps_aside}");
 }

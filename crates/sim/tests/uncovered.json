@@ -1,0 +1,109 @@
+{
+  "seed": 213,
+  "steps": 2900,
+  "checksum": "dd3d4ea7a6ce9b04",
+  "rules": {
+    "phases": {
+      "calm_seconds": [
+        10
+      ],
+      "calm_percent": {
+        "flat": 100,
+        "glass_desert": 85,
+        "slag_sea": 90,
+        "fungus_forest": 100,
+        "polar_ice": 110,
+        "canyon": 110,
+        "megastructure": 100
+      },
+      "hard_fall_seconds": 0,
+      "shortest_calm_seconds": 1,
+      "warning_seconds": 20,
+      "fall_seconds": 30,
+      "salvage_seconds": 40
+    },
+    "falls": {
+      "count": 3,
+      "first_zones": 4,
+      "extra_zones": 1,
+      "first_slag": 8,
+      "extra_slag": 2,
+      "largest_size": 3,
+      "zone_radius": 768,
+      "near_pad_percent": 60,
+      "near_pad_distance": 1792,
+      "surprise_percent": 50,
+      "blast_radius_per_size": 512
+    },
+    "pad": {
+      "health": 1500,
+      "radius": 640,
+      "damage_per_size": 15
+    },
+    "shields": {
+      "health": 90,
+      "radius": 1024,
+      "damage_per_size": 30,
+      "setup_seconds": 15,
+      "metal_cost": 20,
+      "metal_cost_rise": 15,
+      "rare_metal_cost": 10,
+      "rare_metal_cost_rise": 5,
+      "start": [
+        {
+          "x": 0,
+          "y": 0
+        }
+      ]
+    },
+    "crews": {
+      "health": 100,
+      "speed_per_second": 384,
+      "damage_per_size": 50,
+      "heal_per_second": 2,
+      "treatment_cost": 5,
+      "gather_per_second": 1,
+      "repair_per_second": 2,
+      "repair_metal_per_second": 1,
+      "start": [
+        {
+          "name": "Flint",
+          "x": -768,
+          "y": 0
+        },
+        {
+          "name": "Ember",
+          "x": 0,
+          "y": -768
+        },
+        {
+          "name": "Rook",
+          "x": 768,
+          "y": 0
+        }
+      ]
+    },
+    "salvage": {
+      "old_piles": 10,
+      "old_pile_metal": 40,
+      "metal_per_size": 10,
+      "rare_metal_per_size": [
+        9,
+        6,
+        3
+      ],
+      "cooling_step_seconds": 20,
+      "uncovered": {
+        "first_piles": 8,
+        "piles_after_fall": [
+          1,
+          2
+        ],
+        "distance": 1024
+      }
+    }
+  },
+  "commands": [
+    {"step":610,"type":"gather","crew":1,"pile":9}
+  ]
+}

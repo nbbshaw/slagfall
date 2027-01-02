@@ -1,12 +1,16 @@
 //! Rams, which players know as ram rigs. Slag does no harm here unless a test says so.
 
+use super::climber::{
+    calm_behind_a_wall, climbers, climbs, rules_with_climbers, until_on_the_wall,
+};
+use super::enemy_kinds::kinds_of;
 use super::fighters::{fighter, fighters, on_the_way, rules_with_fighters, send, with_metal};
 use super::waves::{loads, until, waves};
 use super::ways::SEED;
 use super::weather::rules_with_gale;
 use super::*;
 use slagfall_sim::{
-    Corner, FighterEvent, Land, RamEvent, RamOrder, RoughRules, WaveEvent, ZoneView,
+    Corner, FighterEvent, FighterOrder, Land, RamEvent, RamOrder, RoughRules, WaveEvent, ZoneView,
 };
 
 /// Numbers of their own, so that tuning the game never changes what tests expect.
@@ -113,10 +117,7 @@ fn one_is_bought_like_a_fighter_and_takes_a_place_among_them() {
     let view = |sim: &Sim| sim.snapshot().rams.unwrap();
     assert_eq!(view(&sim).ready_at_steps, [ready_at_step]);
     // The free fighter, the ram on order and one more are all there can be.
-    give(
-        &mut sim,
-        Order::Fighters(slagfall_sim::FighterOrder::BuyFighter),
-    );
+    give(&mut sim, Order::Fighters(FighterOrder::BuyFighter));
     let reason = RefusedReason::TooManyFighters;
     assert_eq!(buy(&mut sim), [EventKind::OrderRefused { reason }]);
     let events = run(&mut sim, 50);
@@ -130,6 +131,102 @@ fn one_is_bought_like_a_fighter_and_takes_a_place_among_them() {
     assert_eq!(view(&sim).all[0].fighter, 3);
     let health = fighters(&sim).all.into_iter().map(|one| one.health);
     assert_eq!(health.collect::<Vec<_>>(), [100, 100, 200]);
+}
+
+/// The free fighters count too, as `each_one_after_the_second_costs_more_until_one_is_lost` checks.
+#[test]
+fn it_shares_the_rising_price_with_guard_rigs() {
+    let mut rules = rules_with_rams();
+    let fighter_rules = rules.fighters.as_mut().unwrap();
+    (fighter_rules.metal_cost_rise, fighter_rules.at_start) = (7, 0);
+    fighter_rules.most_by_level = vec![5];
+    let mut sim = with_metal(rules);
+    let prices = |sim: &Sim| {
+        (
+            fighters(sim).metal_cost,
+            sim.snapshot().rams.unwrap().metal_cost,
+        )
+    };
+    // All of them count from the moment they are paid for.
+    for (is_ram, before, left) in [
+        (true, (20, 30), 70),
+        (false, (20, 30), 50),
+        (true, (27, 37), 13),
+    ] {
+        assert_eq!(prices(&sim), before);
+        let told = if is_ram {
+            buy(&mut sim)
+        } else {
+            give(&mut sim, Order::Fighters(FighterOrder::BuyFighter))
+        };
+        let paid = match told[..] {
+            [EventKind::Rams(RamEvent::RamBought { metal, .. })] if is_ram => metal,
+            [EventKind::Fighters(FighterEvent::FighterBought { metal, .. })] if !is_ram => metal,
+            _ => panic!("{told:?}"),
+        };
+        assert_eq!(paid, if is_ram { before.1 } else { before.0 });
+        assert_eq!(sim.snapshot().metal, left);
+    }
+    assert_eq!(prices(&sim), (34, 44));
+    let reason = RefusedReason::NotEnoughMetal;
+    assert_eq!(buy(&mut sim), [EventKind::OrderRefused { reason }]);
+    until(&mut sim, |now| {
+        now.fighters.as_ref().is_some_and(|all| all.all.len() == 3)
+    });
+    assert_eq!(prices(&sim), (34, 44));
+}
+
+/// It falls off, and has to climb for the whole time again.
+#[test]
+fn it_shoves_a_climber_off_the_wall() {
+    let mut rules = rules_with_climbers();
+    let climber = kinds_of(&mut rules).climber.as_mut().unwrap();
+    climber.climb_seconds = Some(8);
+    let with_rams = rules_with_rams();
+    (rules.fighters, rules.rams) = (with_rams.fighters, with_rams.rams);
+    let rams = rules.rams.as_mut().unwrap();
+    // Each enemy is shoved once.
+    (rams.metal_cost, rams.again_after_seconds, rams.damage) = (1, 3600, 0);
+    let (mut sim, side) = calm_behind_a_wall(rules);
+    buy(&mut sim);
+    until_on_the_wall(&mut sim);
+    run(&mut sim, 20);
+    let on_wall = climbers(&sim)[0].clone();
+    assert_eq!(on_wall.on_wall, Some(side));
+    let ram = sim.snapshot().rams.unwrap().all[0].fighter;
+    send(&mut sim, &[ram], on_wall.x, on_wall.y);
+    let was_shoved = |events: &[Event]| {
+        let mut all = told(events).into_iter();
+        all.any(
+            |(_, said)| matches!(said, RamEvent::EnemyShoved { enemy, .. } if enemy == on_wall.id),
+        )
+    };
+    while !was_shoved(&sim.advance()) {
+        let now = climbers(&sim)[0].clone();
+        assert_eq!(now.on_wall, Some(side), "it got over first");
+    }
+    let find = |sim: &Sim| climbers(sim).into_iter().find(|one| one.id == on_wall.id);
+    let shoved = find(&sim).unwrap();
+    assert_eq!(shoved.on_wall, None);
+    assert!(far((shoved.x, shoved.y), (on_wall.x, on_wall.y)) > 700.0);
+    // Out of its way, so that the climber comes back.
+    let pad = sim.snapshot().pad;
+    send(&mut sim, &[ram], pad.x, pad.y);
+    let (mut climbs_again, mut steps) = (0, 0);
+    loop {
+        let events = sim.advance();
+        climbs_again += climbs(&events)
+            .iter()
+            .filter(|one| one.1 == on_wall.id)
+            .count();
+        let now = find(&sim).unwrap();
+        if now.on_wall.is_some() {
+            steps += 1;
+        } else if climbs_again > 0 {
+            break;
+        }
+    }
+    assert_eq!((climbs_again, steps), (1, 8 * STEPS_PER_SECOND));
 }
 
 #[test]

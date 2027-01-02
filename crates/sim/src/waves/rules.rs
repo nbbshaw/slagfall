@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use super::WaveTiming;
 use crate::MAP_SIZE;
-use crate::rules::{MOST, in_range};
+use crate::rules::{MOST, MOST_FROM_DANGER, in_range, is_zero, more_by};
 
 /// More at once than this has never been timed on a phone.
 const MOST_ENEMIES: u32 = 40;
@@ -45,6 +45,10 @@ pub struct WaveRules {
     /// Those with less health than this wait for the player instead.
     pub defends_from_health: u32,
     pub marcher: EnemyRules,
+    /// How much more every wave is worth, from the danger that the player chose. A run sets it,
+    /// never a file.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub danger_percent: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -83,6 +87,7 @@ impl WaveRules {
         let hits_for = self.crew_hits_for_per_second;
         in_range("crew_hits_for_per_second", hits_for, 0, MOST)?;
         in_range("defends_from_health", self.defends_from_health, 1, MOST)?;
+        in_range("danger_percent", self.danger_percent, 0, MOST_FROM_DANGER)?;
         self.marcher
             .check()
             .map_err(|why| format!("marcher: {why}"))
@@ -103,7 +108,7 @@ impl WaveRules {
 
     /// The size of the wave of a last stand with this fall. It always marches through the fall.
     pub(super) fn last_stand(&self, fall: u32) -> u32 {
-        (self.count(self.waves_before(fall)) + self.last_stand_extra).min(self.most_enemies)
+        self.stronger(self.plain_count(self.waves_before(fall)) + self.last_stand_extra)
     }
 
     /// When the wave of an ordinary fall comes and how large it is, from the rules alone.
@@ -129,7 +134,16 @@ impl WaveRules {
     }
 
     pub(super) fn count(&self, number: u32) -> u32 {
+        self.stronger(self.plain_count(number))
+    }
+
+    fn plain_count(&self, number: u32) -> u32 {
         (self.first_count + self.extra_count * number).min(self.most_enemies)
+    }
+
+    /// With what the danger of the run adds.
+    fn stronger(&self, count: u32) -> u32 {
+        more_by(self.danger_percent, count).min(self.most_enemies)
     }
 }
 

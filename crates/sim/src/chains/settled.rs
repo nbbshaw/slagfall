@@ -1,11 +1,11 @@
 //! What settled regions need of chains, where no crews and no player are around.
 
 use super::{BeltRules, ChainRules, Chains, KNOWN, MOST_IDS, WorkPlace};
+use crate::Rules;
 use crate::falls::Zone;
 use crate::point::Point;
 use crate::production::{Deposit, Working};
 use crate::save::ensure;
-use crate::stores::StoreRules;
 
 impl Chains {
     /// Every building works and every belt lies, but cut belts stay cut. From now on, a drill on
@@ -17,13 +17,18 @@ impl Chains {
             let trickle = self.flows.set_trickle(work.flow, trickle_percent);
             trickle.expect("the rules are checked");
         }
+        for magazine in &self.magazines {
+            let done = self.flows.set_stopped(magazine.flow, false);
+            done.expect(KNOWN);
+        }
         for store in &self.stores {
             self.flows.set_stopped(store.flow, false).expect(KNOWN);
         }
         for belt in &mut self.belts {
             belt.ready_on_step = belt.ready_on_step.min(step);
-            let cut = belt.line.is_cut();
-            self.flows.set_cut(belt.flow, cut).expect(KNOWN);
+        }
+        for index in 0..self.belts.len() {
+            self.belt_changed(self.belts[index].id, step);
         }
     }
 
@@ -77,12 +82,15 @@ impl Chains {
     ) -> Vec<(u32, Point)> {
         let reach = zone.size as i32 * rules.cut_radius_per_size;
         let mut cuts = Vec::new();
-        for belt in &mut self.belts {
+        let step = self.flows.step();
+        for index in 0..self.belts.len() {
+            let belt = &mut self.belts[index];
             let hit = belt.line.hit_by(zone.lands_at, reach);
             if let Some(hit) = hit.filter(|hit| !covered(hit.at)) {
                 belt.line.cut(&hit);
-                self.flows.set_cut(belt.flow, true).expect(KNOWN);
-                cuts.push((belt.id, hit.at));
+                let id = belt.id;
+                self.belt_changed(id, step);
+                cuts.push((id, hit.at));
             }
         }
         cuts
@@ -112,18 +120,19 @@ impl Chains {
         if mended == 0 {
             return None;
         }
-        let left = belt.line.cuts().len() as u32;
-        self.flows.set_cut(belt.flow, left > 0).expect(KNOWN);
-        Some((belt.id, mended, left))
+        let (id, left) = (belt.id, belt.line.cuts().len() as u32);
+        self.belt_changed(id, self.flows.step());
+        Some((id, mended, left))
     }
 
     /// Refuses saved chains that the rest of this file could not go on from.
-    pub(crate) fn check_settled(
-        &self,
-        rules: &ChainRules,
-        stores: Option<&StoreRules>,
-        step: u32,
-    ) -> Result<(), String> {
+    pub(crate) fn check_settled(&self, rules: &Rules, step: u32) -> Result<(), String> {
+        self.check_splits_are(rules.splits.is_some())?;
+        let stores = rules.stores.as_ref();
+        let rules = rules
+            .chains
+            .as_ref()
+            .ok_or("a settled region needs rules for belts")?;
         let flows = &self.flows;
         ensure(flows.step() == step, "the time of the flows")?;
         ensure(
@@ -159,6 +168,23 @@ impl Chains {
                 "a drill or workshop",
             )?;
         }
+        for (index, place) in self.magazines.iter().enumerate() {
+            let mut others = self.magazines[..index].iter();
+            let mut works = self.works.iter();
+            let mut stores = self.stores.iter();
+            let mut goods = rules.goods.iter().map(|name| rules.good(name));
+            ensure(
+                place.flow != self.pad
+                    && !others
+                        .any(|other| other.building >= place.building || other.flow == place.flow)
+                    && !works.any(|work| work.building == place.building)
+                    && !stores
+                        .any(|store| store.building == place.building || store.flow == place.flow)
+                    && goods.any(|good| flows.is_store(place.flow, &[good]))
+                    && flows.working(place.flow) != Ok(Working::Stopped),
+                "a magazine",
+            )?;
+        }
         ensure(self.stores_are_apart(), "two storehouses")?;
         for place in &self.stores {
             let mut kinds = stores.iter().flat_map(|all| &all.kinds);
@@ -183,12 +209,17 @@ impl Chains {
                     && !others.any(|other| other.flow == belt.flow)
                     && flows
                         .joins(belt.flow)
-                        .is_ok_and(|(giver, taker, _)| ends == [Some(giver), Some(taker)])
-                    && flows.is_cut(belt.flow) == Ok(belt.line.is_cut()),
+                        .is_ok_and(|(giver, taker, _)| ends == [Some(giver), Some(taker)]),
                 "a belt",
             )?;
             last = belt.id;
         }
+        self.check_splits()?;
+        ensure(
+            (self.belts.iter())
+                .all(|belt| flows.is_cut(belt.flow) == Ok(!self.is_open(belt, step))),
+            "which belts are open",
+        )?;
         ensure(
             flows.counts() == (self.count_sites(), self.belts.len()),
             "what the flows join",

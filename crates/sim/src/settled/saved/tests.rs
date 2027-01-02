@@ -166,7 +166,7 @@ type Edit = fn(&mut Value);
 #[test]
 fn chains_that_make_no_sense_are_refused() {
     let good = body(&settled());
-    let edits: [(&str, Edit); 11] = [
+    let edits: [(&str, Edit); 12] = [
         ("what is left in the ground", |chains| {
             chains["left"].as_array_mut().unwrap().clear();
         }),
@@ -183,7 +183,7 @@ fn chains_that_make_no_sense_are_refused() {
             chains["belts"][0]["ready_on_step"] = json!(u32::MAX);
         }),
         // Its flow says otherwise.
-        ("a belt", |chains| {
+        ("which belts are open", |chains| {
             chains["belts"][0]["line"]["cuts"] = json!([1]);
         }),
         ("a belt", |chains| {
@@ -201,6 +201,9 @@ fn chains_that_make_no_sense_are_refused() {
             for site in &mut chains["flows"]["sites"].as_array_mut().unwrap()[1..] {
                 site["work"]["now"] = json!(0);
             }
+        }),
+        ("belts that split", |chains| {
+            chains["flows"]["ends_once"] = json!(true);
         }),
         ("the number of belts", |chains| {
             chains["last_belt"] = json!(u32::MAX);
@@ -268,17 +271,16 @@ fn storehouses_that_cannot_be_are_refused() {
         .position(|belt| belt["to"] == store["building"]);
     let to_store = to_store.expect("a belt ends there");
 
-    let mut backwards = good.clone();
-    let chains = &mut backwards["settled"]["state"]["chains"];
+    // The flows allow a belt from the storehouse to the pad.
+    let mut onwards = good.clone();
+    let chains = &mut onwards["settled"]["state"]["chains"];
     let flow = chains["belts"][to_store]["flow"].as_u64().unwrap() as usize;
-    let turn = |belt: &mut Value| {
-        let from = belt["from"].take();
-        belt["from"] = belt["to"].take();
-        belt["to"] = from;
-    };
-    turn(&mut chains["belts"][to_store]);
-    turn(&mut chains["flows"]["belts"][flow]);
-    assert_eq!(load(&backwards), refused("a belt"));
+    chains["belts"][to_store]["from"] = store["building"].clone();
+    chains["belts"][to_store]["to"] = Value::Null;
+    let pad = chains["pad"].clone();
+    let belt = &mut chains["flows"]["belts"][flow];
+    (belt["from"], belt["to"]) = (json!([store["flow"], 0]), json!([pad, 0]));
+    assert_eq!(load(&onwards), refused("a belt"));
 
     let mut roomy = good.clone();
     let site = store["flow"].as_u64().unwrap() as usize;

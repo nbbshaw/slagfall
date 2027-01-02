@@ -13,10 +13,12 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 pub use messages::{
-    Choice, LastingEvent, LastingView, Offer, PickRefused, PropertyView, RecordView,
+    Choice, DangerView, LastingEvent, LastingView, Offer, PickRefused, PropertyView, RecordView,
 };
 pub use record::Record;
-pub use rules::{CauseRules, GraceRules, LastingRules, LongerFormRules, PropertyRules};
+pub use rules::{
+    CauseRules, DangerRules, GraceRules, LastingRules, LongerFormRules, PropertyRules,
+};
 
 use crate::falls::{Zone, place_by_risk_if_any};
 use crate::paths::{HomeWays, tile_of};
@@ -29,7 +31,7 @@ use crate::sim::Sim;
 use crate::{EventKind, Outcome, Rules, STEPS_PER_SECOND, UNITS_PER_TILE};
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
-pub(crate) const VERSION: u32 = 1;
+pub(crate) const VERSION: u32 = 2;
 
 /// The names are also those in the player's record, so they must never change.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -143,6 +145,10 @@ pub(crate) enum Blow {
 }
 
 impl Lasting {
+    pub(crate) fn danger(&self) -> u32 {
+        self.carried.danger
+    }
+
     /// `None` while the feature is off. Then nothing is carried into a run.
     pub(crate) fn new(rules: &Rules, carried: Carried) -> Result<Option<Self>, String> {
         let Some(rules) = &rules.lasting else {
@@ -225,6 +231,7 @@ impl Sim {
             rare_metal: 0,
             landed_on_step: 0,
             is_scrap: false,
+            is_uncovered: false,
         });
         if let Some(state) = &mut self.lasting {
             state.property = Some(Property { pile, found: false });
@@ -405,6 +412,11 @@ impl Sim {
         }
     }
 
+    /// The danger that the player chose for this run.
+    pub(crate) fn danger(&self) -> u32 {
+        self.lasting.as_ref().map_or(0, Lasting::danger)
+    }
+
     pub(crate) fn lost_to(&self) -> Option<Cause> {
         self.lasting.as_ref().and_then(|state| state.lost_to)
     }
@@ -426,12 +438,13 @@ impl Sim {
     }
 
     pub(crate) fn lasting_view(&self) -> Option<LastingView> {
-        let state = self.lasting.as_ref()?;
+        let (rules, state) = (self.rules.lasting.as_ref()?, self.lasting.as_ref()?);
         let pile = self.lost_property().map(|place| &self.salvage.piles[place]);
         let property = pile.zip(self.property_rules());
         Some(LastingView {
             upgrades: state.carried.upgrades.clone(),
             danger: state.carried.danger,
+            danger_adds: rules.danger.adds(state.carried.danger),
             can_spare_outpost: self.grace().is_some() && state.spared_until.is_none(),
             spared_until_step: state.spared_until.filter(|_| self.is_pad_spared()),
             more_training_choices: self.more_training_choices(),
@@ -466,7 +479,7 @@ impl Sim {
             state.property.as_ref().is_none_or(|property| {
                 // It comes right after the metal that is there from the start.
                 self.property_rules().is_some()
-                    && property.pile == self.rules.salvage.old_piles + 1
+                    && property.pile == self.rules.salvage.first_piles() + 1
                     && self.had_pile(property.pile)
             }),
             "the lost property",

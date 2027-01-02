@@ -50,6 +50,7 @@ pub struct LastingView {
     /// Which version of each upgrade this run has. Those it does not have are left out.
     pub upgrades: BTreeMap<LastingUpgrade, u32>,
     pub danger: u32,
+    pub danger_adds: DangerView,
     /// Whether Grace period can still save the pad.
     pub can_spare_outpost: bool,
     /// Until when nothing harms the pad.
@@ -58,6 +59,17 @@ pub struct LastingView {
     pub more_training_choices: u32,
     /// Gone once it is gathered or destroyed.
     pub lost_property: Option<PropertyView>,
+}
+
+/// What a danger adds to a run, all its steps together.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct DangerView {
+    /// How much more each wave is worth.
+    pub waves_percent: u32,
+    /// How much more rare metal slag holds.
+    pub rare_metal_percent: u32,
+    /// Slag on top in every fall.
+    pub slag: u32,
 }
 
 /// Its place is known from the start, also on ground that nobody has seen.
@@ -78,6 +90,8 @@ pub struct RecordView {
     pub upgrades: BTreeMap<LastingUpgrade, u32>,
     /// The highest danger the player may choose for the next run.
     pub most_danger: u32,
+    /// What each danger from 1 to that one adds to a run.
+    pub danger_steps: Vec<DangerView>,
     /// One step more than last time, for a player who keeps winning. Only a suggestion.
     pub suggested_danger: Option<u32>,
     /// The pick that waits for the player, for the oldest run that has not had one.

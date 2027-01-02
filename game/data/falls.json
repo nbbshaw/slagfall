@@ -10,5 +10,5 @@
   "near_pad_distance": 1792,
   "surprise_percent": 50,
   "blast_radius_per_size": 512,
-  "rough": { "on": false, "first_fall": 2, "radius": 1536, "exact_seconds": 10 }
+  "rough": { "on": true, "first_fall": 2, "radius": 1536, "exact_seconds": 10 }
 }

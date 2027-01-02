@@ -90,6 +90,13 @@ pub enum WaveEvent {
     },
     /// It is close enough to hit the pad, and goes no further.
     EnemyReachedPad { enemy: u32, x: i32, y: i32 },
+    /// It gets onto the wall on this side, which it does no harm, and climbs over it.
+    EnemyClimbs {
+        enemy: u32,
+        side: u32,
+        x: i32,
+        y: i32,
+    },
     /// A crew with nothing to do goes to fight this enemy at the pad without an order. `x` and `y`
     /// are where it goes.
     CrewDefends {
@@ -129,7 +136,7 @@ pub enum WaveEvent {
         damage: u32,
         health: u32,
     },
-    /// By a crew, by slag, by a gun or by a fighter. Not said of an enemy out of view.
+    /// By a crew, by slag, by a gun, by a fighter or by a mine. Not said of an enemy out of view.
     EnemyHurt {
         enemy: u32,
         crew: Option<u32>,
@@ -138,6 +145,9 @@ pub enum WaveEvent {
         /// Left out if it was no fighter.
         #[serde(skip_serializing_if = "Option::is_none")]
         fighter: Option<u32>,
+        /// Left out unless a mine did it.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        mine: Option<u32>,
         x: i32,
         y: i32,
         damage: u32,
@@ -153,6 +163,9 @@ pub enum WaveEvent {
         /// Left out if it was no fighter.
         #[serde(skip_serializing_if = "Option::is_none")]
         fighter: Option<u32>,
+        /// Left out unless a mine did it.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        mine: Option<u32>,
         x: i32,
         y: i32,
     },
@@ -200,6 +213,9 @@ pub struct EnemyKindView {
     pub kind: EnemyKind,
     /// What it neither stops for nor hits.
     pub ignores: Vec<EnemyTarget>,
+    /// How long it stands on a wall that it climbs. Left out if it doesn't climb.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub climb_seconds: Option<u32>,
     pub max_health: u32,
     pub speed_per_second: u32,
     pub reach: i32,
@@ -238,6 +254,9 @@ pub struct EnemyView {
     pub at_pad: bool,
     /// The side of the wall that holds it up.
     pub at_wall: Option<u32>,
+    /// The side of the wall that it stands on while it climbs over it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub on_wall: Option<u32>,
     /// Whether a solar flare keeps it from walking and hitting now.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub stopped: bool,

@@ -20,6 +20,8 @@ func clear() -> void:
 
 
 func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
+	if _snapshot.is_empty():
+		_find_told(snapshot)
 	_snapshot = snapshot
 	_steps_per_second = steps_per_second
 	var here: Array = snapshot.zones.map(func(zone: Dictionary) -> int: return zone.zone)
@@ -27,6 +29,22 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 		_told[crew] = _told[crew].filter(func(zone: int) -> bool: return zone in here)
 		if _told[crew].is_empty():
 			_told.erase(crew)
+
+
+## The events came before a saved run went on, so the crews that they told of have to be found.
+func _find_told(snapshot: Dictionary) -> void:
+	for zone: Dictionary in snapshot.zones:
+		if not zone.has("lands_at_step"):
+			continue
+		for crew: Dictionary in snapshot.crews:
+			if _is_in_reach(crew, zone):
+				var told: Array = _told.get_or_add(crew.id, [])
+				told.append(zone.zone)
+
+
+static func _is_in_reach(crew: Dictionary, zone: Dictionary) -> bool:
+	var at := Vector2(crew.x, crew.y)
+	return at.distance_to(FallForecast.nearest(zone, at)) < zone.radius + zone.blast_radius
 
 
 func show_event(event: Dictionary) -> void:
@@ -66,10 +84,8 @@ func _lands_on(crew: Dictionary) -> int:
 		return 0
 	var first := 0
 	for zone: Dictionary in _snapshot.zones:
-		if zone.zone in _told[crew.id] and zone.has("lands_at_step"):
-			var at := Vector2(crew.x, crew.y)
-			if at.distance_to(FallForecast.nearest(zone, at)) < zone.radius + zone.blast_radius:
-				first = zone.lands_at_step if first == 0 else mini(first, zone.lands_at_step)
+		if zone.zone in _told[crew.id] and zone.has("lands_at_step") and _is_in_reach(crew, zone):
+			first = zone.lands_at_step if first == 0 else mini(first, zone.lands_at_step)
 	return first
 
 

@@ -101,7 +101,7 @@ impl Sim {
             slag: shown.tells_size.then(|| RealSlag {
                 size,
                 blast_radius: self.blast_radius(size),
-                rare_metal: size * self.rules.salvage.rare_metal_per_size[0],
+                rare_metal: self.rules.salvage.rare_metal_in(size, 0),
             }),
             may_move: self.beacon_may_take(zone.id),
         })

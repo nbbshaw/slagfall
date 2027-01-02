@@ -141,16 +141,32 @@ impl Sim {
         }
     }
 
+    /// How many seconds of setting up are done and how many it takes, for a gun or a mortar.
+    fn set_up(&self, building: u32) -> Option<(u32, u32)> {
+        let gun = self.gun(building);
+        gun.map(|(gun, kind)| (gun.set_up, kind.setup_seconds))
+            .or_else(|| self.mortar_set_up(building))
+    }
+
+    fn change_set_up(&mut self, building: u32, to: u32) {
+        if self.gun(building).is_some() {
+            self.gun_mut(building).set_up = to;
+        } else {
+            self.change_mortar_set_up(building, to);
+        }
+    }
+
     /// Call this once the building is gone.
     pub(crate) fn gun_removed(&mut self, building: u32) {
         if let Some(all) = &mut self.guns {
             all.guns.retain(|gun| gun.building != building);
         }
+        self.mortar_removed(building);
         self.end_gun_work(building, None, FinishedReason::BuildingRemoved);
     }
 
     pub(crate) fn order_gun(&mut self, order: GunOrder) -> Result<(), RefusedReason> {
-        if self.guns.is_none() {
+        if self.guns.is_none() && self.mortars.is_none() {
             return Err(RefusedReason::SwitchedOff);
         }
         match order {
@@ -158,8 +174,8 @@ impl Sim {
                 let at = self.building_middle(building)?;
                 // Any other building works without a crew.
                 let is_done = self
-                    .gun(building)
-                    .is_none_or(|(gun, kind)| gun.set_up == kind.setup_seconds);
+                    .set_up(building)
+                    .is_none_or(|(done, full)| done == full);
                 if is_done {
                     return Err(RefusedReason::AlreadySetUp);
                 }
@@ -195,6 +211,10 @@ impl Sim {
                 Ok(())
             }
             GunOrder::SetGunPowder { building, on } => {
+                if self.set_mortar_powder(building, on) {
+                    self.say(EventKind::Guns(GunEvent::GunPowderSet { building, on }));
+                    return Ok(());
+                }
                 if self.powder_rules().is_none() {
                     return Err(RefusedReason::SwitchedOff);
                 }
@@ -214,7 +234,7 @@ impl Sim {
     /// Where this gun would stand if it were moved there, and why an order for it would be
     /// refused. `None` if it cannot be moved at all.
     pub fn move_spot(&self, building: u32, x: i32, y: i32) -> Option<BuildingSpot> {
-        self.gun(building)?;
+        self.set_up(building)?;
         let mut spot = self.spot_for_move(building, x, y)?;
         let (from, to) = (self.building_middle(building).ok()?, spot.middle());
         if spot.refused.is_none() && !self.is_way(from, to) {
@@ -244,7 +264,7 @@ impl Sim {
 
     /// The crew that is on its way with this gun. If it is stopped, the gun is at its new place all
     /// the same, so that it is never lost.
-    fn carrier_of(&self, building: u32) -> Option<u32> {
+    pub(crate) fn carrier_of(&self, building: u32) -> Option<u32> {
         let mut crews = self.crews.iter();
         let carrier = crews.find(|crew| {
             crew.task == Task::CarryGun { building } && crew.arrived_on_step.is_none()
@@ -257,14 +277,14 @@ impl Sim {
         let Some(building) = task.gun() else {
             return;
         };
-        let (gun, kind) = self.gun(building).expect("removing it ends the work on it");
-        let (set_up, full) = (gun.set_up, kind.setup_seconds);
+        let found = self.set_up(building);
+        let (set_up, full) = found.expect("removing it ends the work on it");
         if let Task::PackGun { to, .. } = task {
             let left = set_up.saturating_sub(1);
-            let gun = self.gun_mut(building);
-            gun.set_up = left;
+            self.change_set_up(building, left);
             // Once it is set up again, it asks again.
-            if let Some(powder) = &mut gun.powder
+            if self.gun(building).is_some()
+                && let Some(powder) = &mut self.gun_mut(building).powder
                 && powder.load == Load::Without
             {
                 powder.load = Load::Unasked;
@@ -278,7 +298,7 @@ impl Sim {
         if self.carrier_of(building).is_some() {
             return;
         }
-        self.gun_mut(building).set_up = (set_up + 1).min(full);
+        self.change_set_up(building, (set_up + 1).min(full));
         if set_up + 1 >= full {
             let crew = &self.crews[index];
             let event = GunEvent::BuildingSetUp {
@@ -303,6 +323,8 @@ impl Sim {
             self.finish(index, FinishedReason::NoWayThere);
             return;
         }
+        // Goods inside stay there.
+        self.remove_belts_of(building);
         let from = self.stand_building_at(building, to);
         let crew = self.crews[index].id;
         self.say(EventKind::Guns(GunEvent::BuildingPacked {
@@ -478,6 +500,7 @@ impl Sim {
             powder: gun.powder.map(|powder| PowderView {
                 on: powder.on,
                 loaded: gun.is_loaded(),
+                missed: powder.load == Load::Without,
             }),
         })
     }
@@ -491,7 +514,7 @@ impl Sim {
             _ => true,
         };
         task.gun().is_some_and(|building| {
-            self.gun(building).is_some() && self.building_stands_at(building, target)
+            self.set_up(building).is_some() && self.building_stands_at(building, target)
         }) && new_place_fits
     }
 

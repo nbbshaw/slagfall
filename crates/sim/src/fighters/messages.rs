@@ -139,6 +139,7 @@ pub enum HomeReason {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct FightersView {
+    /// What the next one costs now.
     pub metal_cost: u32,
     pub ready_seconds: u32,
     /// How many there can be, those on order included.

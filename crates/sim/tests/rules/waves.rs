@@ -1116,7 +1116,7 @@ fn slag_that_hits_an_enemy_is_seen_only_as_it_lands() {
 }
 
 /// Crews 1 to 3 raise walls in no time, and have the metal for it.
-fn rules_with_walls() -> Rules {
+pub(super) fn rules_with_walls() -> Rules {
     let on = |name: &str| content(name).replacen("\"on\": false", "\"on\": true", 1);
     let mut rules = rules_with_waves();
     let walls = Rules::from_files(|name| match name {
@@ -1132,7 +1132,7 @@ fn rules_with_walls() -> Rules {
     rules
 }
 
-fn wall(sim: &Sim, side: u32) -> WallView {
+pub(super) fn wall(sim: &Sim, side: u32) -> WallView {
     let walls = sim.snapshot().walls.unwrap();
     walls.sides[side as usize].clone()
 }
@@ -1149,7 +1149,7 @@ fn raise(sim: &mut Sim, crew: u32, side: u32) {
 
 /// The calm of the first wave begins, with a wall that the salvage before it left on the side
 /// where the enemies come, or on the one across the pad.
-fn calm_behind_a_wall(rules: Rules, turned: u32) -> (Sim, u32, Vec<Event>) {
+pub(super) fn calm_behind_a_wall(rules: Rules, turned: u32) -> (Sim, u32, Vec<Event>) {
     let mut sim = sim_with(1, rules);
     // On foot first, so that it is seen also with scouting on.
     let pile = super::sim(1).snapshot().piles[0].clone();
@@ -1170,7 +1170,7 @@ fn calm_behind_a_wall(rules: Rules, turned: u32) -> (Sim, u32, Vec<Event>) {
     (sim, side, events)
 }
 
-fn wall_events(events: &[Event]) -> Vec<WallEvent> {
+pub(super) fn wall_events(events: &[Event]) -> Vec<WallEvent> {
     let only = events.iter().filter_map(|event| match &event.kind {
         EventKind::Walls(said) if !matches!(said, WallEvent::FallLeans { .. }) => Some(said),
         _ => None,

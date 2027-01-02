@@ -2,7 +2,7 @@
   "seed": 70,
   "land": "generated",
   "steps": 708,
-  "checksum": "073113d83864ae6f",
+  "checksum": "043891afeab6908b",
   "rules": {
     "phases": {
       "calm_seconds": [12],
@@ -125,6 +125,7 @@
     "fighters": {
       "at_start": 1,
       "metal_cost": 20,
+      "metal_cost_rise": 7,
       "ready_seconds": 2,
       "most_by_level": [2],
       "health": 60,

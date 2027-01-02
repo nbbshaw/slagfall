@@ -104,7 +104,7 @@ impl Sim {
     }
 
     /// A load changes only while a crew stands still, and getting out of a truck starts a new
-    /// walk, so this holds for a whole walk.
+    /// walk, so this holds for a whole walk. A rally comes on top: see [`Sim::speed_now`].
     pub(crate) fn loaded_speed(&self, index: usize) -> i64 {
         let speed = self.open_speed(index);
         let Some(carry) = self.carry_rules() else {
@@ -182,15 +182,19 @@ impl Sim {
         });
     }
 
-    /// How many steps this crew takes from one place to another with what it carries now.
-    /// `None` if there is no way.
-    pub(crate) fn steps_to_walk(&self, index: usize, from: Point, to: Point) -> Option<u32> {
+    /// How long the way is for this crew, as if it were all open ground. `None` if
+    /// there is no way.
+    pub(crate) fn length_to_walk(&self, index: usize, from: Point, to: Point) -> Option<i64> {
         let route = self.route(self.crews[index].id, from, to)?;
         let starts = std::iter::once(from).chain(route.iter().map(|line| line.end));
-        let length: i64 = starts.zip(&route).map(|(at, line)| line.cost(at)).sum();
-        let speed = self.loaded_speed(index);
-        let steps = (length * i64::from(STEPS_PER_SECOND) + speed - 1) / speed;
-        Some(u32::try_from(steps).unwrap_or(u32::MAX))
+        Some(starts.zip(&route).map(|(at, line)| line.cost(at)).sum())
+    }
+
+    /// How many steps this crew takes from one place to another with what it carries now, if it
+    /// sets off on step `start`, which is now or later. `None` if there is no way.
+    fn steps_to_walk(&self, index: usize, from: Point, to: Point, start: u32) -> Option<u32> {
+        let length = self.length_to_walk(index, from, to)?;
+        Some(self.steps_for(index, length, start))
     }
 
     /// Whether a crew at the pad can walk to a pile, work there for a second and be back before
@@ -202,9 +206,12 @@ impl Sim {
         if !self.must_be_home() {
             return true;
         }
-        let left = self.clock.phase_ends - self.clock.step;
-        let there = self.steps_to_walk(index, self.pad.at, pile);
-        there.is_some_and(|there| 2 * (there + STEPS_PER_SECOND) <= left)
+        let Some(length) = self.length_to_walk(index, self.pad.at, pile) else {
+            return false;
+        };
+        // Each walk on its own, because a rally can end between them.
+        let walk = |start: u32| start + self.steps_for(index, length, start) + STEPS_PER_SECOND;
+        walk(walk(self.clock.step)) <= self.clock.phase_ends
     }
 
     /// The same for a crew that is somewhere else. In calm it has all the time it wants, because
@@ -219,9 +226,13 @@ impl Sim {
 
     /// How many steps a crew needs to go to a pile, work there for a second and go home.
     fn trip(&self, index: usize, pile: Point) -> Option<u32> {
-        let there = self.steps_to_walk(index, self.crews[index].at, pile)?;
-        let home = self.steps_to_walk(index, pile, self.pad.at)?;
-        Some(there.saturating_add(STEPS_PER_SECOND).saturating_add(home))
+        let now = self.clock.step;
+        let there = self.steps_to_walk(index, self.crews[index].at, pile, now)?;
+        let until_done = there.saturating_add(STEPS_PER_SECOND);
+        // A rally can end before the way home.
+        let leaves = now.saturating_add(until_done);
+        let home = self.steps_to_walk(index, pile, self.pad.at, leaves)?;
+        Some(until_done.saturating_add(home))
     }
 
     /// The pile a crew goes back to after an errand, if it is still there and there is time.
@@ -315,6 +326,7 @@ impl Sim {
             rare_metal: load.rare_metal,
             landed_on_step: self.clock.step,
             is_scrap: false,
+            is_uncovered: false,
         });
         self.tell_load(CarryEvent::LoadDropped {
             crew,
@@ -373,8 +385,8 @@ impl Sim {
         {
             return None;
         }
-        let walk = self.steps_to_walk(index, crew.at, self.pad.at)?;
-        Some(self.clock.phase_ends.saturating_sub(walk))
+        let length = self.length_to_walk(index, crew.at, self.pad.at)?;
+        Some(self.last_start(index, length, self.clock.phase_ends))
     }
 
     /// Whether this crew has something to bring home.

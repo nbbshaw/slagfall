@@ -29,6 +29,8 @@ mod machines;
 mod masts;
 mod menders;
 mod messages;
+mod mines;
+mod mortars;
 mod opponents;
 mod pad;
 mod paths;
@@ -50,6 +52,7 @@ mod shields;
 mod sim;
 mod stages;
 mod stores;
+mod trainings;
 mod trucks;
 mod upgrades;
 mod walls;
@@ -69,8 +72,8 @@ pub use buildings::{
 pub use carry::{CarryEvent, CarryRules, LoadView};
 pub use chains::{
     Batch, BeltRoute, BeltRules, BeltView, ChainEvent, ChainOrder, ChainRules, ChainsView,
-    DepositRules, DepositView, LandGoods, PadStore, Spot, StockView, Work, WorkKind, WorkState,
-    WorkView,
+    DepositRules, DepositView, LandGoods, PadStore, SplitRules, SplitStop, SplitView, Spot,
+    StockView, Work, WorkKind, WorkState, WorkView,
 };
 pub use charges::{ChargeEvent, ChargeOrder, ChargeRules, ChargesView};
 pub use clock::{CalmPercent, PhaseRules};
@@ -86,9 +89,9 @@ pub use guns::{
 };
 pub use hiring::{Food, HiringEvent, HiringOrder, HiringRules, HiringView};
 pub use lasting::{
-    Carried, Cause, CauseRules, Choice, GraceRules, LastingEvent, LastingRules, LastingUpgrade,
-    LastingView, LongerFormRules, Offer, PickRefused, PropertyRules, PropertyView, Record,
-    RecordView,
+    Carried, Cause, CauseRules, Choice, DangerRules, DangerView, GraceRules, LastingEvent,
+    LastingRules, LastingUpgrade, LastingView, LongerFormRules, Offer, PickRefused, PropertyRules,
+    PropertyView, Record, RecordView,
 };
 pub use lengths::{LengthKind, LengthRules, MapRules, RunLength};
 pub use levels::{
@@ -105,6 +108,8 @@ pub use menders::{
     Mends, OrderedMender,
 };
 pub use messages::*;
+pub use mines::{MineEvent, MineOrder, MineRules, MineView, MinesView};
+pub use mortars::{MortarEvent, MortarKindView, MortarRules, MortarView, MortarsView, ShellView};
 pub use opponents::{
     FlightView, HiveEvent, HiveOrder, HiveRules, HiveView, LearningRules, NestRules, NestView,
     PodsView, Share, Tactic, TacticView, WatcherRules, WatcherState, WatcherView,
@@ -120,7 +125,7 @@ pub use rams::{RamEvent, RamOrder, RamRules, RamView, RamsView};
 pub use replay::{RECORDINGS, Replay, platform_check};
 pub use roads::{RoadEvent, RoadOrder, RoadPlan, RoadRules, RoadsView};
 pub use rules::Rules;
-pub use salvage::{SalvageRules, ScrapEvent};
+pub use salvage::{SalvageRules, ScrapEvent, UncoveredEvent, UncoveredRules};
 pub use save::{Land, LoadError};
 pub use scouting::{CrewSight, ScoutingEvent, ScoutingRules, ScoutingView};
 pub use settled::{
@@ -131,6 +136,10 @@ pub use sim::Sim;
 pub use stages::{ProvingReason, Stage, StageEvent, StageOrder, StageRules, StagesView};
 pub use stores::{
     ExplosionRules, LostGoods, StoreEvent, StoreKind, StoreKindView, StoreRules, StoreView,
+};
+pub use trainings::{
+    DrillRules, GoodsPrice, Pay, RallyRules, RallyView, Training, TrainingEvent, TrainingOrder,
+    TrainingRules, TrainingsView,
 };
 pub use trucks::{TruckEvent, TruckOrder, TruckRules, TruckView, TrucksView};
 pub use upgrades::{

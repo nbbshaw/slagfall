@@ -27,10 +27,14 @@ impl Sim {
     pub(crate) fn crew_takes_post(&mut self, index: usize) {
         let since = self.clock.step;
         let crew = self.crews[index].id;
+        let is_post = !self.drill_sent(crew, self.crews[index].target);
         let Some(hold) = &mut self.hive else {
             return;
         };
         hold.posts.retain(|post| post.crew != crew);
+        if !is_post {
+            return;
+        }
         hold.posts.push(Post {
             crew,
             since,
@@ -83,9 +87,11 @@ impl Sim {
         let Some(meets) = self.watcher_comes_by(at) else {
             return;
         };
-        let home = self.steps_to_walk(index, at, self.pad.at);
-        let back_in_time =
-            home.is_some_and(|steps| meets.saturating_add(steps) <= self.clock.phase_ends);
+        let home = self.length_to_walk(index, at, self.pad.at);
+        let back_in_time = home.is_some_and(|length| {
+            let steps = self.steps_for(index, length, meets);
+            meets.saturating_add(steps) <= self.clock.phase_ends
+        });
         if let Some(hold) = &mut self.hive {
             hold.posts[post].waits = true;
         }

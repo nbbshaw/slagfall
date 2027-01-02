@@ -22,6 +22,8 @@ use crate::loss::Loss;
 use crate::machines::Machines;
 use crate::masts::Masts;
 use crate::menders::Menders;
+use crate::mines::Mines;
+use crate::mortars::Mortars;
 use crate::opponents::Hold;
 use crate::pad::Pad;
 use crate::paths::{HomeWays, Ways};
@@ -35,6 +37,7 @@ use crate::salvage::Salvage;
 use crate::scouting::{Scouting, ground_to_scout};
 use crate::shields::{Shield, starting_shields};
 use crate::stages::{StageOrder, Stages};
+use crate::trainings::Trainings;
 use crate::trucks::Trucks;
 use crate::upgrades::Upgrades;
 use crate::walls::Walls;
@@ -130,11 +133,17 @@ pub struct Sim {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) rams: Option<Rams>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) mortars: Option<Mortars>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) trainings: Option<Trainings>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) lasting: Option<Lasting>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) masts: Option<Masts>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) menders: Option<Menders>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) mines: Option<Mines>,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
     pub(crate) events: Vec<Event>,
@@ -155,7 +164,7 @@ impl Sim {
     ) -> Result<Self, String> {
         rules.check()?;
         let lasting = Lasting::new(&rules, carried)?;
-        let rules = rules.for_run(seed, &region);
+        let rules = rules.for_run(seed, &region, lasting.as_ref().map_or(0, Lasting::danger));
         let pad = Pad::new(&rules, &region);
         let ways = Ways::for_rules(&rules, &region);
         let home_ways = ways.as_ref().map(|ways| HomeWays::new(ways, pad.at));
@@ -193,9 +202,12 @@ impl Sim {
             guns: Guns::new(&rules),
             fighters: None,
             rams: None,
+            mortars: Mortars::new(&rules),
+            trainings: Trainings::new(&rules),
             lasting,
             masts: Masts::new(&rules),
             menders: Menders::new(&rules),
+            mines: Mines::new(&rules),
             pad,
             ways,
             ram_ways: None,
@@ -314,7 +326,9 @@ impl Sim {
             Order::Levels(ref order) => self.order_level(order),
             Order::Fighters(ref order) => self.order_fighters(order),
             Order::Rams(ref order) => self.order_ram(order),
+            Order::Trainings(ref order) => self.order_training(order),
             Order::Menders(ref order) => self.order_mender(order),
+            Order::Mines(order) => self.order_mine(order),
         }
     }
 
@@ -332,6 +346,7 @@ impl Sim {
         // The order of these is part of the rules: changing it changes results.
         let before: Vec<Point> = self.crews.iter().map(|crew| crew.at).collect();
         self.move_crews();
+        self.follow_rally();
         self.carry_crews();
         self.fighters_act();
         self.move_menders();
@@ -348,12 +363,15 @@ impl Sim {
         self.zones_become_exact();
         // After cooling, so that a pile found now holds what the player is told.
         self.look_around(&before);
+        self.evacuate();
         self.stop_watcher();
         self.follow_stages();
         self.enemies_act();
         if self.clock.outcome.is_none() {
-            // Not while they act, because an explosion can wreck some of them.
+            // Not while they act, because an explosion can wreck some of them. Before the mortars,
+            // so that none shoots with powder that is lost.
             self.broken_stores_explode();
+            self.mortars_act();
             self.guns_hurt_nests();
             self.land_slag();
         }
@@ -458,8 +476,11 @@ impl Sim {
             levels: self.levels_view(),
             fighters: self.fighters_view(),
             rams: self.rams_view(),
+            mortars: self.mortars_view(),
+            trainings: self.trainings_view(),
             lasting: self.lasting_view(),
             menders: self.menders_view(),
+            mines: self.mines_view(),
         }
     }
 

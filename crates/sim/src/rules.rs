@@ -13,7 +13,7 @@ use crate::beacon::BeaconRules;
 use crate::blueprints::BlueprintRules;
 use crate::buildings::BuildingRules;
 use crate::carry::CarryRules;
-use crate::chains::ChainRules;
+use crate::chains::{ChainRules, SplitRules};
 use crate::charges::ChargeRules;
 use crate::clock::PhaseRules;
 use crate::crews::CrewRules;
@@ -29,6 +29,8 @@ use crate::loss::LossRules;
 use crate::machines::MachineRules;
 use crate::masts::MastRules;
 use crate::menders::MenderRules;
+use crate::mines::MineRules;
+use crate::mortars::MortarRules;
 use crate::opponents::HiveRules;
 use crate::pad::PadRules;
 use crate::people::PeopleRules;
@@ -42,6 +44,7 @@ use crate::settled::SettledRules;
 use crate::shields::ShieldRules;
 use crate::stages::StageRules;
 use crate::stores::StoreRules;
+use crate::trainings::TrainingRules;
 use crate::trucks::TruckRules;
 use crate::upgrades::UpgradeRules;
 use crate::walls::WallRules;
@@ -123,6 +126,13 @@ pub struct Rules {
     /// Needs fighters.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rams: Option<RamRules>,
+    /// Needs buildings, waves and chains.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mortars: Option<MortarRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub splits: Option<SplitRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trainings: Option<TrainingRules>,
     /// Kinds of enemies besides the marcher. Needs waves.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enemies: Option<EnemyKindsRules>,
@@ -133,15 +143,29 @@ pub struct Rules {
     pub masts: Option<MastRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub menders: Option<MenderRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mines: Option<MineRules>,
 }
 
 /// Large enough for any sensible rule. With the tighter limits below, no sum can overflow:
 /// even gathering everything from the heaviest falls gives about 1.1 billion metal.
 pub(crate) const MOST: u32 = 10_000;
 
+/// How much danger may add to a number, in percent of it. The sums above have room for that.
+pub(crate) const MOST_FROM_DANGER: u32 = 200;
+
+/// This many percent more, to the nearest whole number. Half a one counts as one.
+pub(crate) fn more_by(percent: u32, number: u32) -> u32 {
+    number + (number * percent + 50) / 100
+}
+
+pub(crate) fn is_zero(number: &u32) -> bool {
+    *number == 0
+}
+
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 40] = [
+    pub const FILES: [&str; 44] = [
         "phases",
         "falls",
         "pad",
@@ -178,10 +202,14 @@ impl Rules {
         "stores",
         "fighters",
         "rams",
+        "mortars",
+        "splits",
+        "trainings",
         "enemies",
         "lasting",
         "masts",
         "menders",
+        "mines",
     ];
 
     /// Puts the rules together from the content files. `read` gives the text of the file with
@@ -225,10 +253,14 @@ impl Rules {
             stores: from_file("stores", &read)?,
             fighters: from_file("fighters", &read)?,
             rams: from_file("rams", &read)?,
+            mortars: from_file("mortars", &read)?,
+            splits: from_file("splits", &read)?,
+            trainings: from_file("trainings", &read)?,
             enemies: from_file("enemies", &read)?,
             lasting: from_file("lasting", &read)?,
             masts: from_file("masts", &read)?,
             menders: from_file("menders", &read)?,
+            mines: from_file("mines", &read)?,
         };
         rules.check()?;
         Ok(rules)
@@ -313,8 +345,15 @@ impl Rules {
                 self.waves.as_ref().map_or(Ok(()), WaveRules::check),
             ),
             ("guns", self.check_guns()),
+            ("mortars", self.check_mortars()),
             ("stores", self.check_stores()),
             ("masts", self.check_masts()),
+            (
+                "mines",
+                (self.mines.as_ref()).map_or(Ok(()), |all| {
+                    all.check(self.waves.as_ref(), self.chains.as_ref())
+                }),
+            ),
             (
                 "blueprints",
                 (self.blueprints.as_ref()).map_or(Ok(()), BlueprintRules::check),
@@ -329,6 +368,16 @@ impl Rules {
             ),
             ("fighters", self.check_fighters()),
             ("rams", self.check_rams()),
+            (
+                "splits",
+                (self.splits.as_ref()).map_or(Ok(()), |all| all.check(self.chains.is_some())),
+            ),
+            (
+                "trainings",
+                (self.trainings.as_ref()).map_or(Ok(()), |all| {
+                    all.check(self.chains.as_ref(), self.falls.rough.as_ref())
+                }),
+            ),
             (
                 "lasting",
                 self.lasting.as_ref().map_or(Ok(()), LastingRules::check),
@@ -364,6 +413,10 @@ impl Rules {
         if let Some(lengths) = &self.lengths {
             let result = lengths.check(self);
             result.map_err(|why| format!("lengths.json: {why}"))?;
+        }
+        if let Some(lasting) = &self.lasting {
+            let result = lasting.check_danger(self);
+            result.map_err(|why| format!("lasting.json: {why}"))?;
         }
         Ok(())
     }
@@ -406,21 +459,36 @@ impl Rules {
         )
     }
 
+    fn check_mortars(&self) -> Result<(), String> {
+        let Some(mortars) = &self.mortars else {
+            return Ok(());
+        };
+        let mut others = self.names_with_guns_and_stores();
+        if let (Some(others), Some(masts)) = (&mut others, &self.masts) {
+            others.extend(masts.masts.iter().map(|kind| kind.building.name.as_str()));
+        }
+        mortars.check(others, self.waves.is_some(), self.chains.as_ref())
+    }
+
     fn check_masts(&self) -> Result<(), String> {
         let Some(masts) = &self.masts else {
             return Ok(());
         };
-        let mut others = self.names_with_generators();
-        if let (Some(others), Some(guns)) = (&mut others, &self.guns) {
-            others.extend(guns.guns.iter().map(|kind| kind.building.name.as_str()));
-        }
-        if let (Some(others), Some(stores)) = (&mut others, &self.stores) {
-            others.extend(stores.kinds.iter().map(|kind| kind.building.name.as_str()));
-        }
-        masts.check(others, self.falls.rough.as_ref())
+        masts.check(self.names_with_guns_and_stores(), self.falls.rough.as_ref())
     }
 
-    /// Every kind of building but the guns, storehouses and masts. `None` while buildings are off.
+    /// Every kind of building but the masts and the mortar. `None` while buildings are off.
+    fn names_with_guns_and_stores(&self) -> Option<Vec<&str>> {
+        let mut names = self.names_with_generators()?;
+        let guns = self.guns.iter().flat_map(|all| &all.guns);
+        names.extend(guns.map(|kind| kind.building.name.as_str()));
+        let stores = self.stores.iter().flat_map(|all| &all.kinds);
+        names.extend(stores.map(|kind| kind.building.name.as_str()));
+        Some(names)
+    }
+
+    /// Every kind of building but the guns, storehouses, masts and the mortar. `None` while
+    /// buildings are off.
     fn names_with_generators(&self) -> Option<Vec<&str>> {
         let mut names = self.building_names()?;
         let generators = self.power.iter().flat_map(|all| &all.generators);
@@ -428,7 +496,7 @@ impl Rules {
         Some(names)
     }
 
-    /// Every kind of building but the generators, guns, storehouses and masts. `None`
+    /// Every kind of building but the generators, guns, storehouses, masts and the mortar. `None`
     /// while buildings are off.
     pub(crate) fn building_names(&self) -> Option<Vec<&str>> {
         let plain = self.buildings.as_ref()?.kinds.iter();

@@ -12,23 +12,37 @@ pub(super) struct Saved {
     step: u32,
     sites: Vec<Option<Site>>,
     belts: Vec<Option<Belt>>,
+    #[serde(default)]
+    ends_once: bool,
 }
 
 impl TryFrom<Saved> for Production {
     type Error = String;
 
     fn try_from(saved: Saved) -> Result<Self, String> {
-        let Saved { step, sites, belts } = saved;
+        let Saved {
+            step,
+            sites,
+            belts,
+            ends_once,
+        } = saved;
         for site in sites.iter().flatten() {
             ensure(site.makes_sense(), "a building's goods or work")?;
         }
         for belt in belts.iter().flatten() {
             ensure(belt.fits(&sites), "a belt")?;
         }
+        let first = belts.iter().flatten().filter(|belt| belt.first);
+        let mut first: Vec<_> = first.map(|belt| belt.from).collect();
+        let count = first.len();
+        first.sort_unstable();
+        first.dedup();
+        ensure(first.len() == count, "which belt comes first")?;
         let mut production = Self {
             step,
             sites,
             belts,
+            ends_once,
             order: Vec::new(),
             next_change: None,
         };

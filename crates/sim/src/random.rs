@@ -59,9 +59,19 @@ impl Random {
         Self::for_fall(seed ^ 0x6c65_6e67_7468_2121, 0)
     }
 
+    /// Which trainings are on the card of a calm. The constant does the same here.
+    pub(crate) fn for_trainings(seed: u64, fall: u32) -> Self {
+        Self::for_fall(seed ^ 0x7472_6169_6e69_6e67, fall)
+    }
+
     /// Where the property of the last outpost lies.
     pub(crate) fn for_lost_property(seed: u64) -> Self {
         Self::for_fall(seed ^ 0x6c6f_7374_2070_726f, 0)
+    }
+
+    /// Where a fall uncovers old metal.
+    pub(crate) fn for_uncovered_metal(seed: u64, fall: u32) -> Self {
+        Self::for_fall(seed ^ 0x6f6c_645f_6d65_7461, fall)
     }
 
     /// Which upgrades the player can pick from after the run on this seed. `picked` is how many

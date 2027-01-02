@@ -2,6 +2,7 @@
   "on": false,
   "at_start": 1,
   "metal_cost": 90,
+  "metal_cost_rise": 0,
   "ready_seconds": 10,
   "most_by_level": [2, 4, 6],
   "health": 150,
@@ -13,5 +14,5 @@
   "goes_home_under": 30,
   "wreck_metal": 30,
   "enemy_wreck_metal": 10,
-  "crew_hits_for_per_second": 12
+  "crew_hits_for_per_second": 13
 }

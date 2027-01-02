@@ -26,7 +26,7 @@ use crate::{
 };
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
-pub(crate) const VERSION: u32 = 1;
+pub(crate) const VERSION: u32 = 2;
 
 /// Where the members of a group stand, from the place they were sent to. Later ones share
 /// the places again.
@@ -176,6 +176,19 @@ impl Sim {
         fighter.expect("the fighter was just there")
     }
 
+    /// Guard rigs and rams, those on order and the free ones included. A lost one is gone.
+    fn fighter_count(&self) -> usize {
+        let count = |all: &Fighters| all.all.len() + all.on_order.len();
+        self.fighters.as_ref().map_or(0, count) + self.rams_on_order().len()
+    }
+
+    /// What the next one costs, if the first and the second one cost `metal`.
+    pub(crate) fn price_of_next_fighter(&self, metal: u32) -> u32 {
+        let rise = (self.rules.fighters.as_ref()).map_or(0, |rules| rules.metal_cost_rise);
+        let more = u32::try_from(self.fighter_count().saturating_sub(1)).unwrap_or(u32::MAX);
+        rise.saturating_mul(more).saturating_add(metal)
+    }
+
     fn tell_of_fighter(&mut self, event: FighterEvent) {
         self.say(EventKind::Fighters(event));
     }
@@ -253,8 +266,8 @@ impl Sim {
 
     fn buy_fighter(&mut self) -> Result<(), RefusedReason> {
         let rules = self.rules.fighters.as_ref();
-        let metal = rules.ok_or(RefusedReason::SwitchedOff)?.metal_cost;
-        let ready_at_step = self.pay_for_fighter(metal)?;
+        let first_price = rules.ok_or(RefusedReason::SwitchedOff)?.metal_cost;
+        let (metal, ready_at_step) = self.pay_for_fighter(first_price)?;
         if let Some(all) = &mut self.fighters {
             all.on_order.push(ready_at_step);
         }
@@ -268,20 +281,27 @@ impl Sim {
         Ok(())
     }
 
-    /// Of any kind. Returns the step on which it is ready.
-    pub(crate) fn pay_for_fighter(&mut self, metal: u32) -> Result<u32, RefusedReason> {
-        let (Some(rules), Some(all)) = (&self.rules.fighters, &self.fighters) else {
+    /// For one of any kind, of which the first costs this much. Returns the price, and the step on
+    /// which it is ready.
+    pub(crate) fn pay_for_fighter(
+        &mut self,
+        first_price: u32,
+    ) -> Result<(u32, u32), RefusedReason> {
+        let Some(rules) = &self.rules.fighters else {
             return Err(RefusedReason::SwitchedOff);
         };
-        let most = rules.most(self.command_level());
-        if all.all.len() + all.on_order.len() + self.rams_on_order().len() >= most as usize {
+        if self.fighter_count() >= rules.most(self.command_level()) as usize {
             return Err(RefusedReason::TooManyFighters);
         }
+        let metal = self.price_of_next_fighter(first_price);
         if self.salvage.metal < metal {
             return Err(RefusedReason::NotEnoughMetal);
         }
         self.salvage.metal -= metal;
-        Ok(self.clock.step + rules.ready_seconds * STEPS_PER_SECOND)
+        Ok((
+            metal,
+            self.clock.step + rules.ready_seconds * STEPS_PER_SECOND,
+        ))
     }
 
     /// Each one stands a tile from the next, or right there if it cannot get to its own place.
@@ -603,6 +623,7 @@ impl Sim {
             rare_metal: 0,
             landed_on_step: self.clock.step,
             is_scrap: false,
+            is_uncovered: false,
         });
         if self.is_seen(at) {
             let Point { x, y } = at;
@@ -760,7 +781,7 @@ impl Sim {
             enemy: self.target_of_fighter(fighter),
         };
         Some(FightersView {
-            metal_cost: rules.metal_cost,
+            metal_cost: self.price_of_next_fighter(rules.metal_cost),
             ready_seconds: rules.ready_seconds,
             most: rules.most(self.command_level()),
             ready_at_steps: fighters.on_order.clone(),
@@ -814,8 +835,7 @@ impl Sim {
         let soonest = rules.ready_seconds * STEPS_PER_SECOND;
         let most = rules.most(self.command_level());
         ensure(
-            all.all.len() + all.on_order.len() + self.rams_on_order().len()
-                <= most as usize
+            self.fighter_count() <= most as usize
                 // Each one took at least that long to come.
                 && all.last_id <= rules.at_start + most * (step / soonest + 1)
                 && [&all.on_order[..], self.rams_on_order()].into_iter().all(|list| {

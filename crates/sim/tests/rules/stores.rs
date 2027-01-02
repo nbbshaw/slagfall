@@ -10,12 +10,12 @@ use slagfall_sim::{
     QuestionOrder, QuestionRules, ShieldStart, StoreEvent, StoreRules, WaveEvent,
 };
 
-const STORE: &str = "storehouse";
+pub(super) const STORE: &str = "storehouse";
 /// Out by the slag, 12 tiles from the pad.
-const FAR: (i32, i32) = (44 * 256, 37 * 256);
+pub(super) const FAR: (i32, i32) = (44 * 256, 37 * 256);
 
 /// The shipped storehouse, but cheap, and full at 10 powder.
-fn with_stores(mut rules: Rules) -> Rules {
+pub(super) fn with_stores(mut rules: Rules) -> Rules {
     let shipped = content("stores").replace("\"on\": false,", "");
     let mut stores: StoreRules = serde_json::from_str(&shipped).unwrap();
     let kind = &mut stores.kinds[0];
@@ -24,18 +24,18 @@ fn with_stores(mut rules: Rules) -> Rules {
     rules
 }
 
-fn store_rules(rules: &mut Rules) -> &mut StoreRules {
+pub(super) fn store_rules(rules: &mut Rules) -> &mut StoreRules {
     rules.stores.as_mut().unwrap()
 }
 
-fn with_charges(mut rules: Rules) -> Rules {
+pub(super) fn with_charges(mut rules: Rules) -> Rules {
     let charges = content("charges").replace("\"on\": false,", "");
     rules.charges = Some(serde_json::from_str(&charges).unwrap());
     rules.crews.shelter_after_work = false;
     rules
 }
 
-fn accept(sim: &mut Sim, order: Order) {
+pub(super) fn accept(sim: &mut Sim, order: Order) {
     let events = give(sim, order);
     let is_refused = matches!(events[0], EventKind::OrderRefused { .. });
     assert!(!is_refused, "{events:?}");
@@ -69,7 +69,7 @@ fn remove(building: u32) -> Order {
     Order::Buildings(BuildingOrder::RemoveBuilding { building })
 }
 
-fn fetch(crew: u32, building: u32) -> Order {
+pub(super) fn fetch(crew: u32, building: u32) -> Order {
     let building = Some(building);
     Order::Charges(ChargeOrder::FetchCharge { crew, building })
 }
@@ -85,7 +85,7 @@ fn at_pad(sim: &Sim) -> u32 {
     chains(sim).pad[0].count
 }
 
-fn told(events: &[Event]) -> Vec<StoreEvent> {
+pub(super) fn told(events: &[Event]) -> Vec<StoreEvent> {
     let only = events.iter().filter_map(|event| match &event.kind {
         EventKind::Stores(said) => Some(said.clone()),
         _ => None,
@@ -104,7 +104,7 @@ fn loads(events: &[Event]) -> Vec<u32> {
 
 /// Until slag breaks the storehouse, which is the weakest there is. Blasts reach everything, and
 /// no shield is in the way.
-fn slag_breaks(mut rules: Rules, before: impl Fn(&mut Sim)) -> (Sim, Vec<Event>) {
+pub(super) fn slag_breaks(mut rules: Rules, before: impl Fn(&mut Sim)) -> (Sim, Vec<Event>) {
     rules.falls = rules_with_small_slag(1).falls;
     rules.falls.near_pad_percent = 0;
     store_rules(&mut rules).kinds[0].building.health = 1;
@@ -230,6 +230,34 @@ fn sheltering_crews_look_in_a_storehouse_in_reach_of_the_pad() {
     };
     assert_eq!(play(906), (vec![1, 2], 0, 5));
     assert_eq!(play(905), (vec![], 10, 5));
+}
+
+/// No gun needs any, so the pad can spare its powder, and the storehouse is for later.
+#[test]
+fn sheltering_crews_take_from_the_pad_first() {
+    let mut rules = with_stores(with_charges(chain_rules()));
+    rules.falls.blast_radius_per_size = 1;
+    rules.chains.as_mut().unwrap().pad.holds = 5;
+    let mut sim = full_store(rules, (36 * 256, 33 * 256));
+    accept(&mut sim, place("sulphur_drill", DRILL));
+    accept(&mut sim, place("powder_workshop", SHOP));
+    accept(&mut sim, lay(4, Some(5)));
+    accept(&mut sim, lay(5, None));
+    until(&mut sim, |now| {
+        now.chains.as_ref().unwrap().pad[0].count == 5
+    });
+    accept(&mut sim, remove(4));
+    accept(&mut sim, remove(5));
+    accept(&mut sim, Order::ShelterCrew { crew: 1 });
+    let events = until(&mut sim, |now| now.phase == Phase::Salvage);
+    let taken = events.iter().filter_map(|event| match event.kind {
+        EventKind::Charges(ChargeEvent::ChargeTaken { crew, building, .. }) => {
+            Some((crew, building))
+        }
+        _ => None,
+    });
+    assert_eq!(taken.collect::<Vec<_>>(), [(1, None)]);
+    assert_eq!((in_store(&sim), at_pad(&sim)), (10, 0));
 }
 
 /// Beside it stand a whole gun, another storehouse, a shield and a crew. The crew further away, the
