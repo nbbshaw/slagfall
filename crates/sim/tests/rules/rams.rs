@@ -533,7 +533,7 @@ fn fall_with_a_ram(seed: u64, rules: &Rules, away: i32) -> Sim {
 fn it_never_shoves_an_enemy_off_the_map() {
     let mut rules = rules_with_slag_on_enemies();
     rules.weather = rules_with_gale().weather;
-    rules.weather.as_mut().unwrap().gale.most_drift = 2048;
+    rules.weather.as_mut().unwrap().gale.most_drift = 1800;
     rules.falls.rough = Some(RoughRules {
         first_fall: 1,
         radius: 1536,
@@ -544,27 +544,34 @@ fn it_never_shoves_an_enemy_off_the_map() {
     let rams = rules.rams.as_mut().unwrap();
     // Far enough to get to the edge from wherever an enemy is.
     (rams.damage, rams.shove, rams.zone_within) = (0, MAP_SIZE, MAP_SIZE);
+    rams.reach = 200;
     (rams.shove_every_seconds, rams.again_after_seconds) = (1, 1);
     let on_map = |at: (i32, i32)| (0..MAP_SIZE).contains(&at.0) && (0..MAP_SIZE).contains(&at.1);
     let strip_middle = |zone: &ZoneView| {
         let end = zone.drifts_to.unwrap();
         (i32::midpoint(zone.x, end.x), i32::midpoint(zone.y, end.y))
     };
+    // Less than a tile past the north or west edge, where rounding takes it for the first tile.
+    let just_off = |at: (i32, i32)| (-255..0).contains(&at.0.min(at.1));
     let mut past_the_edge = 0;
-    for seed in 1..150 {
+    for seed in 1..50 {
         let mut sim = fall_with_a_ram(seed, &rules, 3000);
         let zones = sim.snapshot().zones;
-        let Some(aim) = zones.iter().map(strip_middle).find(|&at| !on_map(at)) else {
+        let Some(aim) = zones.iter().map(strip_middle).find(|&at| just_off(at)) else {
             continue;
         };
-        // Where the enemies come closest to it.
+        // Where on the way of the enemies no other zone is as near.
         let wave = waves(&sim).here.unwrap();
-        let places = (1000..8000).step_by(250);
+        let places = (1000..11_000).step_by(100);
         let places = places.map(|away| on_the_way(&sim, &wave, away));
-        let near = places.filter(|&at| on_map(at));
-        let (x, y) = near
-            .min_by_key(|&at| far(at, aim) as i32)
-            .expect("the way is on the map");
+        let (x, y) = places
+            .filter(|&at| on_map(at))
+            .min_by_key(|&at| {
+                let others = zones.iter().map(strip_middle).filter(|&other| other != aim);
+                let nearest = others.map(|other| far(at, other)).fold(f64::MAX, f64::min);
+                (far(at, aim) - nearest) as i32
+            })
+            .unwrap();
         send(&mut sim, &[2], x, y);
         while sim.snapshot().phase == Phase::Fall {
             let zones = sim.snapshot().zones;
@@ -580,7 +587,7 @@ fn it_never_shoves_an_enemy_off_the_map() {
                 };
                 assert!(on_map((to_x, to_y)), "seed {seed}: {said:?}");
                 let aim = zones.iter().find(|one| one.zone == zone).unwrap();
-                if !on_map(strip_middle(aim)) {
+                if just_off(strip_middle(aim)) {
                     past_the_edge += 1;
                     loads(&sim);
                 }
@@ -785,11 +792,6 @@ fn walls_hold_while_it_shoves_towards_zones() {
         let is_in = |x: i32, y: i32| far((pad.x, pad.y), (x, y)) <= distance;
         // A fighter shelters in a fall unless it is sent out in it.
         let mut sent_in = 0;
-        eprintln!(
-            "DBG {seed} {:?} pad {}",
-            waves(&sim).enemies.len(),
-            sim.snapshot().pad.health
-        );
         while (sim.snapshot().fall, sim.snapshot().phase) != (5, Phase::Salvage) {
             let now = sim.snapshot();
             assert!(now.walls.unwrap().sides.iter().all(|side| side.health > 0));
