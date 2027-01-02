@@ -55,7 +55,7 @@ class BuildSim:
 func test_hidden_while_the_feature_is_off() -> void:
 	_new_paused_run()
 	await tree.process_frame
-	_check(not hud.orders.menu.get_children().any(func(offer: Button) -> bool: return offer.visible and offer.name.begins_with("Kind_")), "nothing to choose without buildings")
+	_check(not hud.orders.menu.offers().any(func(offer: Button) -> bool: return offer.visible and offer.name.begins_with("Kind_")), "nothing to choose without buildings")
 	await _press_key(KEY_G)
 	_check(orders.choice == Orders.Choice.NOTHING, "and its key does nothing")
 
