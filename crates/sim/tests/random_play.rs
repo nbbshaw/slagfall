@@ -2953,9 +2953,13 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
         rules.guns.as_mut().unwrap().guns[0].building.price.metal = 5;
         with_menders(rules, seed.is_multiple_of(4))
     } else if seed >= lasting_end && !against_hive {
-        let rules = with_trainings(with_roads(with_chains(easier(fall_loop))));
-        // Focus fire is only for those with guns and lobbers.
+        let mut rules = with_trainings(with_roads(with_chains(easier(fall_loop))));
+        // Focus fire is only for those with guns and lobbers. It is the one training there, so that
+        // it is often bought in time.
         if (seed / 2).is_multiple_of(2) {
+            let trainings = rules.trainings.as_mut().unwrap();
+            (trainings.rally, trainings.evacuation_drill) = (None, None);
+            (trainings.first_aid_course, trainings.foreman_school) = (None, false);
             with_kinds(with_waves(rules))
         } else {
             rules
