@@ -211,6 +211,8 @@ fn a_rough_area_never_lies_in_a_gale_or_to_scouts() {
 #[test]
 fn a_beacon_preview_gives_no_zone_away_and_is_never_wrong() {
     let (mut sure, mut unsure, mut called, mut missed) = (0, 0, 0, 0);
+    // In hundredths, and only where the forecast leaves it open.
+    let (mut expected, mut came) = (0, 0);
     for seed in 0..80 {
         let mut rules = with_rough(rules(), 1);
         rules.pad.health = 10_000;
@@ -246,6 +248,9 @@ fn a_beacon_preview_gives_no_zone_away_and_is_never_wrong() {
             }
             sure += call.takes.len();
             unsure += call.may_take.len();
+            let likely = call.may_take_percent.unwrap_or(0) as usize;
+            assert_eq!(call.may_take.is_empty(), call.may_take_percent.is_none());
+            assert!(likely <= 100 * call.may_take.len());
         }
         // In the middle of a rough area.
         let (x, y) = (now.zones[0].x, now.zones[0].y);
@@ -256,6 +261,8 @@ fn a_beacon_preview_gives_no_zone_away_and_is_never_wrong() {
                 match event.kind {
                     EventKind::Beacon(BeaconEvent::BeaconAnswered { zones, size, .. }) => {
                         assert!(call.takes.iter().all(|zone| zones.contains(zone)));
+                        came += 100 * (zones.len() - call.takes.len());
+                        expected += call.may_take_percent.unwrap_or(0) as usize;
                         let told = |zone| call.takes.contains(zone) || call.may_take.contains(zone);
                         assert!(zones.iter().all(told), "seed {seed}");
                         assert!(size <= call.largest_size, "seed {seed}");
@@ -263,6 +270,7 @@ fn a_beacon_preview_gives_no_zone_away_and_is_never_wrong() {
                     }
                     EventKind::Beacon(BeaconEvent::BeaconUnanswered { .. }) => {
                         assert!(call.takes.is_empty());
+                        expected += call.may_take_percent.unwrap_or(0) as usize;
                         missed += 1;
                     }
                     _ => {}
@@ -284,6 +292,12 @@ fn a_beacon_preview_gives_no_zone_away_and_is_never_wrong() {
     }
     assert!(sure > 50 && unsure > 500, "{sure} {unsure}");
     assert!(called > 50, "{called} {missed}");
+    // Over many falls, as much comes as it said.
+    let off_by = expected.abs_diff(came);
+    assert!(
+        expected > 3_000 && off_by * 8 < expected,
+        "{expected} {came}"
+    );
 }
 
 #[test]
