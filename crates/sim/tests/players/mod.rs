@@ -70,6 +70,8 @@ pub struct Plan {
     pub moves: Move,
     /// The parts it buys when it can, for every crew and shield, while upgrades are on.
     pub upgrades: &'static [&'static str],
+    /// Buys the part that lets every beacon reach further.
+    pub magnet: bool,
     /// Fetches crews that are down, while the rules have that.
     pub fetches: bool,
     /// The most crews it hires, while the rules have that.
@@ -99,6 +101,7 @@ impl Plan {
         powers: false,
         moves: Move::Never,
         upgrades: &[],
+        magnet: false,
         fetches: false,
         hires: 0,
         feeds: true,
@@ -119,6 +122,7 @@ impl Plan {
         powers: true,
         moves: Move::Never,
         upgrades: &["tuned_dome", "braced_dome", "padded_suit", "plated_suit"],
+        magnet: false,
         fetches: false,
         hires: 0,
         feeds: true,
@@ -213,6 +217,11 @@ impl Plan {
         shelter: Shelter::OutOfExact(true),
         ..Self::BOLD
     };
+    /// Also lets its beacons reach further.
+    pub const ROUTINE_WITH_MAGNET: Self = Self {
+        magnet: true,
+        ..Self::ROUTINE_WITH_SHIELDS
+    };
     /// The same as watchful, and moves shields, fetches crews and hires one too, so it makes every choice there is.
     pub const EVERYTHING: Self = Self {
         moves: Move::OverCrews,
@@ -269,6 +278,7 @@ pub struct Run {
     pub built: u32,
     pub moved: u32,
     pub upgraded: u32,
+    pub magnets: u32,
     pub fetched: u32,
     pub hired: u32,
     pub deaths: u32,
@@ -350,6 +360,7 @@ pub fn play(plan: Plan, seed: u64, rules: &Rules, region: Region) -> Run {
         built: 0,
         moved: 0,
         upgraded: 0,
+        magnets: 0,
         fetched: 0,
         hired: 0,
         deaths: 0,
@@ -383,7 +394,7 @@ pub fn play(plan: Plan, seed: u64, rules: &Rules, region: Region) -> Run {
     let mut paid = 0;
     let mut wait = 0;
     loop {
-        let now = sim.snapshot();
+        let mut now = sim.snapshot();
         run.harm.resize(now.fall as usize, Harm::default());
         if let Some(outcome) = now.outcome {
             run.survived = outcome == Outcome::Survived;
@@ -394,12 +405,15 @@ pub fn play(plan: Plan, seed: u64, rules: &Rules, region: Region) -> Run {
             run.shields = now.shields.len();
             return run;
         }
-        for order in orders(plan, &sim, &now, rules) {
+        let orders = orders(plan, &sim, &now, rules);
+        let has_orders = !orders.is_empty();
+        for order in orders {
             let step = now.step;
             let count = match &order {
                 Order::TreatCrew { .. } => Some(&mut run.treated),
                 Order::BuildShield { .. } => Some(&mut run.built),
                 Order::MoveShield { .. } => Some(&mut run.moved),
+                Order::Upgrades(UpgradeOrder::FitUpgrade { id: 0, .. }) => Some(&mut run.magnets),
                 Order::Upgrades(_) => Some(&mut run.upgraded),
                 Order::Fetching(_) => Some(&mut run.fetched),
                 Order::Buildings(BuildingOrder::PlaceBuilding { kind, .. }) => {
@@ -431,7 +445,10 @@ pub fn play(plan: Plan, seed: u64, rules: &Rules, region: Region) -> Run {
             }
             paid += events.iter().map(rare_metal_paid).sum::<u32>();
         }
-        let now = sim.snapshot();
+        // Making one is slow, and without orders nothing has changed.
+        if has_orders {
+            now = sim.snapshot();
+        }
         if now.phase == Phase::Calm {
             watch_calm(&now, &mut run);
         }
@@ -795,6 +812,26 @@ fn move_to_save_pad(now: &Snapshot, rules: &Rules, count: usize) -> Vec<Order> {
         .collect()
 }
 
+/// The part for every beacon that the outpost sells, once it can still pay for a beacon after it.
+/// For the last two falls it is not worth its price.
+fn magnet(now: &Snapshot) -> Option<Order> {
+    let upgrades = now.upgrades.as_ref()?;
+    let beacon = now.beacon.as_ref()?;
+    let part = upgrades
+        .parts
+        .iter()
+        .find(|part| part.on == UpgradeTarget::Beacon && part.kind.is_none())?;
+    let has_it = upgrades.fitted.iter().any(|one| one.on == part.on);
+    let can_pay = now.metal >= part.metal + beacon.metal_cost && now.rare_metal >= part.rare_metal;
+    let buys = now.phase == Phase::Calm && !has_it && can_pay && now.fall + 2 <= now.last_fall;
+    buys.then(|| {
+        Order::Upgrades(UpgradeOrder::FitUpgrade {
+            upgrade: part.upgrade.clone(),
+            id: 0,
+        })
+    })
+}
+
 /// The first part in the plan that a crew or shield still lacks, if it can be paid for now.
 fn next_part(plan: Plan, now: &Snapshot, on: UpgradeTarget, id: u32) -> Option<Order> {
     let upgrades = now.upgrades.as_ref()?;
@@ -974,6 +1011,9 @@ fn orders(plan: Plan, sim: &Sim, now: &Snapshot, rules: &Rules) -> Vec<Order> {
         orders.extend(fighters::send(now));
     }
     orders.extend(defend::beside_wall(plan.defends, sim, now));
+    if plan.magnet && !guns_first {
+        orders.extend(magnet(now));
+    }
     if plan.builds && can_build && !guns_first {
         let (x, y) = (now.pad.x, now.pad.y);
         orders.push(Order::BuildShield { x, y });

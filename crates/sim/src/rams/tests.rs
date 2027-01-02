@@ -2,7 +2,7 @@ use slagfall_planet::Region;
 
 use crate::paths::Ways;
 use crate::point::Point;
-use crate::{Land, RECORDINGS, Replay, Sim};
+use crate::{EventKind, Land, LobberEvent, RECORDINGS, Replay, Sim};
 
 /// A run on flat land without any ram yet, its first enemy, which has come more than 3,000, and how
 /// far it has come. Nothing else is near it.
@@ -118,4 +118,53 @@ fn what_looks_ahead_or_back_follows_an_enemy_beside_its_way() {
         }
     }
     assert!(steps_aside > 5, "{steps_aside}");
+}
+
+/// It would slide along beside its way, and then be gone all at once.
+#[test]
+fn a_lobber_without_shells_first_comes_back_to_its_way_and_then_leaves() {
+    let rules = |name: &str| {
+        let mut recordings = RECORDINGS.iter();
+        let (_, text) = recordings.find(|(one, _)| *one == name).unwrap();
+        Replay::from_json(text).unwrap().rules
+    };
+    let mut all = rules("lobbers.json");
+    all.rams = rules("rams.json").rams;
+    all.waves.as_mut().unwrap().longest_wait_seconds = 100;
+    let speed = all.enemies.as_ref().unwrap().lobber.as_ref().unwrap();
+    let most = i64::from(speed.numbers.speed_per_second / crate::STEPS_PER_SECOND) + 2;
+    let mut sim = Sim::new(1, all, Region::flat()).unwrap();
+    let turned = |event: &crate::Event| match event.kind {
+        EventKind::Lobbers(LobberEvent::LobberTurned { enemy, .. }) => Some(enemy),
+        _ => None,
+    };
+    let enemy = loop {
+        if let Some(enemy) = sim.advance().iter().find_map(turned) {
+            break enemy;
+        }
+        assert!(sim.outcome().is_none());
+    };
+    let (on_way, come) = (sim.on_way(enemy, 0).unwrap(), sim.walked_by(enemy));
+    let start = sim.on_way(enemy, come).unwrap();
+    let at = Point {
+        x: on_way.x + 600,
+        y: on_way.y - 400,
+    };
+    sim.put_enemy(enemy, at, 0);
+    let (mut from, mut steps_aside) = (at, 0);
+    loop {
+        sim.advance();
+        let Some(is_aside) = sim.is_aside(enemy) else {
+            break;
+        };
+        let (to, _) = sim.enemy_there(enemy);
+        assert!(from.distance(to) <= most, "{from:?} {to:?}");
+        if is_aside {
+            steps_aside += 1;
+            assert_eq!(sim.walked_by(enemy), come);
+        }
+        from = to;
+    }
+    assert!(steps_aside > 2, "{steps_aside}");
+    assert!(from.distance(start) <= most, "{from:?} {start:?}");
 }

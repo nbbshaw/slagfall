@@ -23,9 +23,9 @@ use crate::sim::on_map;
 use crate::weather::Weather;
 use crate::{
     Rules, Sim, beacon, blueprints, buildings, carry, chains, charges, clock, crews, falls,
-    fetching, fighters, guns, hiring, lasting, lengths, levels, loss, machines, masts, menders,
-    mines, mortars, opponents, pad, people, power, questions, rams, roads, salvage, scouting,
-    settled, shields, stages, stores, trainings, trucks, upgrades, walls, waves, weather,
+    fetching, fighters, guns, hiring, lasting, lengths, levels, lobbers, loss, machines, masts,
+    menders, mines, mortars, opponents, pad, people, power, questions, rams, roads, salvage,
+    scouting, settled, shields, stages, stores, trainings, trucks, upgrades, walls, waves, weather,
 };
 
 const FORMAT: &str = "slagfall-save";
@@ -173,6 +173,7 @@ impl Sim {
             rams: rams_state,
             mortars: mortars_state,
             trainings: trainings_state,
+            lobbers: lobbers_state,
             lasting: lasting_state,
             masts,
             menders: menders_state,
@@ -345,6 +346,9 @@ impl Sim {
             let rules = &rules.trainings;
             write(&mut out, "trainings", trainings::VERSION, rules, state);
         }
+        if let Some(state) = lobbers_state {
+            write(&mut out, "lobbers", lobbers::VERSION, &rules.lobbers, state);
+        }
         if let Some(kinds) = &rules.enemies {
             write(&mut out, "enemies", waves::KINDS_VERSION, kinds, &());
         }
@@ -446,6 +450,8 @@ impl Sim {
             read_if_there(&mut saved, "mortars", mortars::VERSION)?.unzip();
         let (training_rules, trainings) =
             read_if_there(&mut saved, "trainings", trainings::VERSION)?.unzip();
+        let (lobber_rules, lobbers) =
+            read_if_there(&mut saved, "lobbers", lobbers::VERSION)?.unzip();
         let (lasting_rules, lasting) =
             read_if_there(&mut saved, "lasting", lasting::VERSION)?.unzip();
         let (mender_rules, menders) =
@@ -498,6 +504,7 @@ impl Sim {
                 splits: split_rules,
                 trainings: training_rules,
                 enemies: kinds,
+                lobbers: lobber_rules,
                 lasting: lasting_rules,
                 masts: mast_rules,
                 menders: mender_rules,
@@ -540,6 +547,7 @@ impl Sim {
             rams,
             mortars,
             trainings,
+            lobbers,
             lasting,
             masts,
             menders,
@@ -558,6 +566,7 @@ impl Sim {
         sim.find_saved_drives().map_err(LoadError::Damaged)?;
         sim.find_wave_routes();
         sim.check_saved_waves().map_err(LoadError::Damaged)?;
+        sim.check_saved_lobbers().map_err(LoadError::Damaged)?;
         Ok((sim, core.land))
     }
 
@@ -722,6 +731,7 @@ pub(crate) fn version_of(file: &str) -> u32 {
         "splits" => chains::SPLITS_VERSION,
         "trainings" => trainings::VERSION,
         "enemies" => waves::KINDS_VERSION,
+        "lobbers" => lobbers::VERSION,
         "lasting" => lasting::VERSION,
         "menders" => menders::VERSION,
         "mines" => mines::VERSION,

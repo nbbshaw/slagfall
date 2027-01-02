@@ -25,6 +25,7 @@ use crate::hiring::HiringRules;
 use crate::lasting::LastingRules;
 use crate::lengths::LengthRules;
 use crate::levels::LevelRules;
+use crate::lobbers::LobberRules;
 use crate::loss::LossRules;
 use crate::machines::MachineRules;
 use crate::masts::MastRules;
@@ -136,6 +137,9 @@ pub struct Rules {
     /// Kinds of enemies besides the marcher. Needs waves.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enemies: Option<EnemyKindsRules>,
+    /// Needs the lobber among the kinds of enemies.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lobbers: Option<LobberRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lasting: Option<LastingRules>,
     /// Needs buildings, and zones that start out rough.
@@ -165,7 +169,7 @@ pub(crate) fn is_zero(number: &u32) -> bool {
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 44] = [
+    pub const FILES: [&str; 45] = [
         "phases",
         "falls",
         "pad",
@@ -206,6 +210,7 @@ impl Rules {
         "splits",
         "trainings",
         "enemies",
+        "lobbers",
         "lasting",
         "masts",
         "menders",
@@ -257,6 +262,7 @@ impl Rules {
             splits: from_file("splits", &read)?,
             trainings: from_file("trainings", &read)?,
             enemies: from_file("enemies", &read)?,
+            lobbers: from_file("lobbers", &read)?,
             lasting: from_file("lasting", &read)?,
             masts: from_file("masts", &read)?,
             menders: from_file("menders", &read)?,
@@ -296,9 +302,9 @@ impl Rules {
             ),
             (
                 "upgrades",
-                self.upgrades
-                    .as_ref()
-                    .map_or(Ok(()), |all| all.check(self.chains.as_ref())),
+                self.upgrades.as_ref().map_or(Ok(()), |all| {
+                    all.check(self.chains.as_ref(), self.guns.as_ref())
+                }),
             ),
             (
                 "fetching",
@@ -392,6 +398,8 @@ impl Rules {
         // Only once the others are fine, because its sums count on their limits.
         let enemies = self.check_enemies();
         enemies.map_err(|why| format!("enemies.json: {why}"))?;
+        let lobbers = self.check_lobbers();
+        lobbers.map_err(|why| format!("lobbers.json: {why}"))?;
         if let Some(questions) = &self.questions {
             let result = questions.check(self);
             result.map_err(|why| format!("questions.json: {why}"))?;
@@ -533,6 +541,18 @@ impl Rules {
             return Err("waves.json must be on too, because they come in waves".to_owned());
         };
         enemies.check(waves)
+    }
+
+    fn check_lobbers(&self) -> Result<(), String> {
+        let Some(lobbers) = &self.lobbers else {
+            return Ok(());
+        };
+        let Some(lobber) = self.enemies.as_ref().and_then(|all| all.lobber.as_ref()) else {
+            return Err("the lobber in enemies.json must be on too, or none comes".to_owned());
+        };
+        // Walls hold it up too, and it must be able to throw from there.
+        let ring = self.walls.as_ref().map_or(0, |walls| walls.distance);
+        lobbers.check(&lobber.numbers, self.pad.radius.max(ring))
     }
 
     fn check_loss(&self) -> Result<(), String> {

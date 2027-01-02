@@ -64,6 +64,7 @@ fn main() {
                 &guide.rams
             }
             None if line.starts_with("{\"metal_cost\":") => &guide.beacon,
+            None if line.starts_with("{\"stops_within\":") => &guide.lobbers,
             None if line.starts_with("{\"upgrades\":") => &guide.lasting,
             None if line.starts_with("{\"level\":") => &guide.levels,
             None if line.starts_with("{\"deposits\":") => &guide.chains,

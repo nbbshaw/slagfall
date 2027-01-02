@@ -7,6 +7,7 @@ use crate::rules::in_range;
 use crate::save::ensure;
 use crate::sim::Sim;
 use crate::stores::StoreEvent;
+use crate::weather::is_flat;
 use crate::{CalmView, EventKind, Outcome, Phase, RefusedReason, Rules, STEPS_PER_SECOND};
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
@@ -44,7 +45,7 @@ pub struct CalmPercent {
 impl CalmPercent {
     fn on(&self, region: &Region) -> u32 {
         // Flat land has no kind of its own. It says that it is a glass desert.
-        if region.heights().iter().all(|&height| height == 0) {
+        if is_flat(region) {
             return self.flat;
         }
         match region.kind() {
@@ -294,11 +295,13 @@ impl Sim {
         self.clock.outcome.is_none() && self.pad_is_safe()
     }
 
-    /// Nothing can hurt the pad any more: the last slag is down, and the last wave is gone.
+    /// Nothing can hurt the pad any more: the last slag is down, and the last wave is gone, with
+    /// all that it threw.
     fn pad_is_safe(&self) -> bool {
         self.clock.phase == Phase::Salvage
             && self.clock.fall == self.last_fall()
             && !self.has_wave_here()
+            && !self.has_lobber_shells()
     }
 
     pub(crate) fn finish_run(&mut self) -> Result<(), RefusedReason> {

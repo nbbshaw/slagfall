@@ -40,6 +40,10 @@ fn every_file_of_rules_has_the_version_of_its_section() {
                 // Roads need it.
                 file["walk_around"] = true.into();
             }
+            if name == "enemies" {
+                // Lobbers need it.
+                file["lobber"]["on"] = true.into();
+            }
             if name == "falls" {
                 // Masts need it.
                 file["rough"]["on"] = true.into();
@@ -2552,6 +2556,154 @@ fn a_save_with_impossible_trainings_is_refused() {
         ("trainings are off", &rallying, "", Value::Null),
     ] {
         assert!(!with(save, path, value), "{what}");
+    }
+}
+
+/// Parts of guns and fighters raise the most health there can be, and belong to what is there.
+#[test]
+fn a_save_with_impossible_parts_of_guns_and_fighters_is_refused() {
+    let of = |name: &str| {
+        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../game/data");
+        let text = std::fs::read_to_string(format!("{folder}/{name}.json")).unwrap();
+        serde_json::from_str::<Value>(&text).unwrap()
+    };
+    let mut file = of("upgrades");
+    for part in file["parts"].as_array_mut().unwrap() {
+        part["on"] = true.into();
+        (part["metal"], part["rare_metal"]) = (0.into(), 0.into());
+    }
+    file.as_object_mut().unwrap().remove("on");
+    let mut rules = recordings().find_map(|r| r.rules.fighters.is_some().then_some(r.rules));
+    let rules = rules.as_mut().unwrap();
+    let with_guns = recordings().find(|r| r.rules.guns.is_some() && r.rules.hive.is_none());
+    let with_guns = with_guns.unwrap().rules;
+    (rules.guns, rules.buildings) = (with_guns.guns, with_guns.buildings);
+    rules.waves = with_guns.waves;
+    rules.upgrades = Some(serde_json::from_value(file).unwrap());
+    let guns = &mut rules.guns.as_mut().unwrap().guns;
+    let gun_health = guns[0].building.health;
+    let price = guns[0].building.price.clone();
+    let kind = guns[0].building.name.clone();
+    let most = rules.fighters.as_ref().unwrap().health;
+    let mut sim = Sim::new(1, rules.clone(), Region::flat()).unwrap();
+    // Just enough for the gun, because a save may not hold more metal than there was.
+    sim.salvage.metal = price.metal;
+    sim.salvage.rare_metal = price.rare_metal;
+    let give = |sim: &mut Sim, order| {
+        let step = sim.step();
+        let said = sim.command(&Command { step, order });
+        assert!(!format!("{said:?}").contains("OrderRefused"), "{said:?}");
+    };
+    let (x, y) = (MAP_SIZE / 2 + 2000, MAP_SIZE / 2);
+    give(
+        &mut sim,
+        Order::Buildings(BuildingOrder::PlaceBuilding { kind, x, y }),
+    );
+    while sim.snapshot().buildings.unwrap().placed[0].ready_at_step > sim.step() {
+        sim.advance();
+    }
+    for upgrade in [
+        "heavy_barrel",
+        "armored_mount",
+        "extra_plates",
+        "double_armor",
+    ] {
+        let upgrade = upgrade.to_owned();
+        give(
+            &mut sim,
+            Order::Upgrades(UpgradeOrder::FitUpgrade { upgrade, id: 1 }),
+        );
+    }
+    let good = body(&sim);
+    assert_eq!(load(&with_header(&good.to_string(), BUILD)).err(), None);
+    assert_eq!(
+        good["buildings"]["state"]["placed"][0]["health"],
+        3 * gun_health
+    );
+    assert_eq!(good["fighters"]["state"]["all"][0]["health"], 2 * most);
+    let edits: [fn(&mut Value); 7] = [
+        |save| add_one(&mut save["buildings"]["state"]["placed"][0]["health"]),
+        |save| add_one(&mut save["fighters"]["state"]["all"][0]["health"]),
+        // Without the part it has too much.
+        |save| drop(fitted_in(save).remove(0)),
+        |save| drop(fitted_in(save).remove(1)),
+        // For a gun and a fighter that are not there, and for the wrong one of the two.
+        |save| fitted_in(save)[0]["id"] = 9.into(),
+        |save| fitted_in(save)[1]["id"] = 9.into(),
+        |save| {
+            let part = fitted_in(save)[0]["part"].clone();
+            fitted_in(save)[1]["part"] = part;
+        },
+    ];
+    for (index, edit) in edits.into_iter().enumerate() {
+        assert!(is_refused(&good, edit), "edit {index}");
+    }
+}
+
+fn add_one(number: &mut Value) {
+    *number = (number.as_u64().unwrap() + 1).into();
+}
+
+fn fitted_in(save: &mut Value) -> &mut Vec<Value> {
+    let fitted = &mut save["upgrades"]["state"]["fitted"];
+    fitted.as_array_mut().unwrap()
+}
+
+/// Each change makes a good save say something about lobbers that no run can.
+#[test]
+fn a_save_with_impossible_lobbers_is_refused() {
+    let replay = recordings().find(|r| r.rules.lobbers.is_some()).unwrap();
+    let mut throwing = None;
+    replay
+        .watch(|sim, _| {
+            let view = sim.snapshot().lobbers.unwrap();
+            if throwing.is_none() && view.all.len() > 1 && view.shells.len() > 1 {
+                throwing = Some(body(sim));
+            }
+        })
+        .unwrap();
+    let save = throwing.unwrap();
+    let loads = |save: &Value| load(&with_header(&save.to_string(), BUILD)).is_ok();
+    assert!(loads(&save));
+    let with = |path: &str, value: Value| {
+        let mut save = save.clone();
+        let path = format!("/lobbers/state{path}");
+        *save.pointer_mut(&path).expect(&path) = value;
+        loads(&save)
+    };
+    assert!(with("/all/0/shells", 1.into()));
+    let step = save["clock"]["state"]["step"].as_u64().unwrap();
+    let aimed = |kind: &str, id: u32| serde_json::json!({ kind: id });
+    assert!(with("/shells/0/aimed_at", aimed("crew", 1)));
+    for (what, path, value) in [
+        ("more shells than it gets", "/all/0/shells", 99.into()),
+        ("stands without shells", "/all/0/shells", 0.into()),
+        ("another enemy", "/all/0/enemy", 99.into()),
+        ("none for an enemy", "/all", Value::Array(Vec::new())),
+        (
+            "throws too late",
+            "/all/0/throws_on_step",
+            (step + 9999).into(),
+        ),
+        ("got away from a wave so small", "/got_away", 99.into()),
+        ("landed already", "/shells/0/lands_on_step", step.into()),
+        (
+            "lands too late",
+            "/shells/1/lands_on_step",
+            (step + 9990).into(),
+        ),
+        (
+            "lands between two seconds",
+            "/shells/0/lands_on_step",
+            (step + 5).into(),
+        ),
+        ("off the map", "/shells/0/at/x", (-1).into()),
+        ("thrown by nobody", "/shells/0/enemy", 0.into()),
+        ("no such crew", "/shells/0/aimed_at", aimed("crew", 99)),
+        ("no such wall", "/shells/0/aimed_at", aimed("wall", 8)),
+        ("lobbers are off", "", Value::Null),
+    ] {
+        assert!(!with(path, value), "{what}");
     }
 }
 

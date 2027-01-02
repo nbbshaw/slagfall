@@ -270,12 +270,12 @@ static func _powder(snapshot: Dictionary) -> Dictionary:
 	return hint
 
 
-## How to get a charge, once there is enough powder besides what waits for the guns.
+## How to get a charge, once there is enough powder besides what the guns need.
 static func _charge(snapshot: Dictionary, chosen_crew: int) -> Dictionary:
 	if Lessons.knows(Lessons.CHARGE) or not snapshot.has("charges"):
 		return {}
 	var charges: Dictionary = snapshot.charges
-	if ChargeWords.held(null, snapshot) < charges.get("kept_for_guns", 0) + charges.goods_each:
+	if ChargeWords.held(null, snapshot) < ChargeWords.guns_need(snapshot) + charges.goods_each:
 		return {}
 	var can_go: Array = snapshot.crews.filter(func(crew: Dictionary) -> bool:
 		return _is_up(crew) and crew.id not in charges.crews and crew.get("food", "") != "resting")

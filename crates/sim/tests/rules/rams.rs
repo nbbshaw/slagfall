@@ -5,12 +5,16 @@ use super::climber::{
 };
 use super::enemy_kinds::kinds_of;
 use super::fighters::{fighter, fighters, on_the_way, rules_with_fighters, send, with_metal};
+use super::lobbers::{
+    lobber, lobbers, rich_calm, rules_with_lobbers, told as told_of_lobbers, until_it_stands,
+};
 use super::waves::{loads, until, waves};
 use super::ways::SEED;
 use super::weather::rules_with_gale;
 use super::*;
 use slagfall_sim::{
-    Corner, FighterEvent, FighterOrder, Land, RamEvent, RamOrder, RoughRules, WaveEvent, ZoneView,
+    Corner, FighterEvent, FighterOrder, Land, LobberEvent, RamEvent, RamOrder, RoughRules,
+    WaveEvent, ZoneView,
 };
 
 /// Numbers of their own, so that tuning the game never changes what tests expect.
@@ -227,6 +231,74 @@ fn it_shoves_a_climber_off_the_wall() {
         }
     }
     assert_eq!((climbs_again, steps), (1, 8 * STEPS_PER_SECOND));
+}
+
+/// What a part says it does is true of a guard rig only.
+#[test]
+fn parts_for_guard_rigs_do_not_fit_it() {
+    let mut rules = rules_with_rams();
+    rules.upgrades = upgrades::shipped_parts();
+    let mut sim = with_metal(rules);
+    buy(&mut sim);
+    run(&mut sim, 50);
+    let (ram, metal) = (2, sim.snapshot().metal);
+    assert_eq!(sim.snapshot().rams.unwrap().all[0].fighter, ram);
+    let reason = RefusedReason::NoSuchUpgrade;
+    assert_eq!(
+        upgrades::fit(&mut sim, "extra_plates", ram),
+        [EventKind::OrderRefused { reason }]
+    );
+    assert_eq!(sim.snapshot().metal, metal);
+    upgrades::fit(&mut sim, "extra_plates", 1);
+    let health = |id| (fighter(&sim, id).health, fighter(&sim, id).max_health);
+    assert_eq!((health(1), health(ram)), ((127, 127), (200, 200)));
+}
+
+/// The ram shoves each enemy once here, and nothing hurts the lobber.
+#[test]
+fn a_lobber_that_it_shoves_out_of_reach_comes_back_and_waits_before_it_throws() {
+    let mut rules = rules_with_lobbers();
+    let with_rams = rules_with_rams();
+    (rules.fighters, rules.rams) = (with_rams.fighters, with_rams.rams);
+    let rams = rules.rams.as_mut().unwrap();
+    (rams.metal_cost, rams.again_after_seconds, rams.damage) = (1, 3600, 0);
+    let mut sim = rich_calm(rules);
+    buy(&mut sim);
+    until_it_stands(&mut sim);
+    until(&mut sim, |now| !now.rams.as_ref().unwrap().all.is_empty());
+    let stood = lobber(&sim).unwrap();
+    let ram = sim.snapshot().rams.unwrap().all[0].fighter;
+    send(&mut sim, &[ram], stood.x, stood.y);
+    let is_shove = |said: &(u32, RamEvent)| matches!(said.1, RamEvent::EnemyShoved { enemy, .. } if enemy == stood.id);
+    while !told(&sim.advance()).iter().any(is_shove) {}
+    let shoved = lobber(&sim).unwrap();
+    assert!(far((shoved.x, shoved.y), (stood.x, stood.y)) > 700.0);
+    sim.advance();
+    let view = lobbers(&sim).all;
+    assert!(view.iter().all(|one| !one.stands), "{view:?}");
+
+    let events = until_it_stands(&mut sim);
+    let threw = |said: &LobberEvent| matches!(said, LobberEvent::LobberThrew { .. });
+    let said = told_of_lobbers(&events);
+    assert!(!said.iter().any(|(_, said)| threw(said)), "{said:?}");
+    let Some((step, LobberEvent::LobberStopped { throws_at_step, .. })) = said.last() else {
+        panic!("{said:?}");
+    };
+    assert!(throws_at_step - step > 3 * STEPS_PER_SECOND);
+    // The ram stands close enough to shove it, so it throws at the ram.
+    let (rig, now) = (fighter(&sim, ram), lobber(&sim).unwrap());
+    assert!(far((rig.x, rig.y), (now.x, now.y)) <= 512.0);
+    let first = loop {
+        let said = told_of_lobbers(&sim.advance());
+        if let Some(found) = said.into_iter().find(|(_, said)| threw(said)) {
+            break found;
+        }
+    };
+    assert!(
+        matches!(first, (step, LobberEvent::LobberThrew { target_x, target_y, .. })
+            if step == *throws_at_step && (target_x, target_y) == (rig.x, rig.y)),
+        "{first:?}"
+    );
 }
 
 #[test]
