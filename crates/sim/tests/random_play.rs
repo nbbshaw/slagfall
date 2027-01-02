@@ -12,18 +12,19 @@ use slagfall_sim::{
     BeaconEvent, BeaconOrder, BeaconRules, BuildingEvent, BuildingKind, BuildingOrder,
     BuildingRules, CarryEvent, CarryRules, ChainEvent, ChainOrder, ChainRules, ChargeEvent,
     ChargeOrder, ChargeRules, ColdRules, Command, CrewSight, CrewView, DustRules, EnemyRules,
-    Event, EventKind, FallKind, FetchingEvent, FetchingOrder, FetchingRules, FinishedReason,
-    FlareRules, FogRules, Food, GaleRules, GunEvent, GunKind, GunOrder, GunRules, HiringEvent,
-    HiringOrder, HiringRules, HiveEvent, HiveOrder, HiveRules, HiveView, Land, LearningRules,
-    LengthRules, LossEvent, LossOrder, LossRules, MAP_SIZE, MachineEvent, MachineOrder,
-    MachineRules, MapRules, MineEvent, MineOrder, MineRules, NestRules, Order, Outcome,
-    PeopleRules, Phase, PowderRules, PowerEvent, PowerRules, Price, ProvingReason, Question,
-    QuestionEvent, QuestionOrder, QuestionRules, RefusedReason, RegionWeather, RoadEvent,
-    RoadOrder, RoadRules, RoughEvent, RoughRules, Rules, ScoutingEvent, ScoutingRules, ShapeEvent,
-    ShapeRules, Sim, SiteRules, SiteView, Snapshot, StageEvent, StageOrder, StageRules, TaskKind,
-    TruckEvent, TruckOrder, TruckRules, UpgradeEvent, UpgradeOrder, UpgradeRules, UpgradeTarget,
-    WallEvent, WallOrder, WallRules, WallView, WatcherRules, WaveEvent, WaveRules, WeatherEvent,
-    WeatherKind, WeatherRules, WorkView, ZoneView,
+    Event, EventKind, FallKind, FetchingEvent, FetchingOrder, FetchingRules, FighterEvent,
+    FighterOrder, FighterRules, FighterView, FinishedReason, FlareRules, FogRules, Food, GaleRules,
+    GunEvent, GunKind, GunOrder, GunRules, HiringEvent, HiringOrder, HiringRules, HiveEvent,
+    HiveOrder, HiveRules, HiveView, HomeReason, Land, LearningRules, LengthRules, LossEvent,
+    LossOrder, LossRules, MAP_SIZE, MachineEvent, MachineOrder, MachineRules, MapRules, MineEvent,
+    MineOrder, MineRules, NestRules, Order, Outcome, PeopleRules, Phase, PowderRules, PowerEvent,
+    PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder, QuestionRules,
+    RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, RoughEvent, RoughRules, Rules,
+    ScoutingEvent, ScoutingRules, ShapeEvent, ShapeRules, Sim, SiteRules, SiteView, Snapshot,
+    StageEvent, StageOrder, StageRules, TaskKind, TruckEvent, TruckOrder, TruckRules, UpgradeEvent,
+    UpgradeOrder, UpgradeRules, UpgradeTarget, WallEvent, WallOrder, WallRules, WallView,
+    WatcherRules, WaveEvent, WaveRules, WeatherEvent, WeatherKind, WeatherRules, WorkView,
+    ZoneView,
 };
 
 const RUNS: u64 = 48;
@@ -35,6 +36,8 @@ const RUNS_WITH_WAVES: u64 = 12;
 const RUNS_WITH_CHARGES: u64 = 12;
 /// The same for waves and goods together, so that guns load with powder.
 const RUNS_WITH_LOADS: u64 = 8;
+/// The same for fighters, always with waves.
+const RUNS_WITH_FIGHTERS: u64 = 8;
 const HIVE_RUNS: u64 = 12;
 
 /// SplitMix64. The simulation keeps its own to itself.
@@ -269,6 +272,26 @@ impl Random {
                     GunOrder::SetUpBuilding { crew, building }
                 })
             }
+            _ if now.fighters.is_some() && self.one_in(4) => {
+                let all = now.fighters.iter().flat_map(|all| &all.all);
+                let one = self.id(all.clone().map(|one| one.id));
+                // Half of the time to where an enemy is, or few would meet.
+                let enemy = now.waves.iter().flat_map(|waves| &waves.enemies).next();
+                let (x, y) = match enemy {
+                    Some(enemy) if self.one_in(2) => (enemy.x, enemy.y),
+                    _ => (x, y),
+                };
+                Order::Fighters(if self.one_in(3) {
+                    FighterOrder::BuyFighter
+                } else {
+                    let fighters = match self.between(0, 3) {
+                        0 => vec![one],
+                        1 => vec![one, one + 1],
+                        _ => all.map(|one| one.id).collect(),
+                    };
+                    FighterOrder::SendFighters { fighters, x, y }
+                })
+            }
             _ if now.upgrades.is_some() && self.one_in(4) => {
                 let parts = &now.upgrades.as_ref().unwrap().parts;
                 let part = self.between(0, parts.len() as i32) as usize;
@@ -401,7 +424,8 @@ fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32
                 RoadEvent::RoadLaid { metal: paid, .. }
                 | RoadEvent::RoadRepaired { metal: paid, .. },
             )
-            | EventKind::Trucks(TruckEvent::TruckBuilt { metal: paid, .. }) => metal -= paid,
+            | EventKind::Trucks(TruckEvent::TruckBuilt { metal: paid, .. })
+            | EventKind::Fighters(FighterEvent::FighterBought { metal: paid, .. }) => metal -= paid,
             EventKind::Trucks(TruckEvent::TruckRepaired { .. }) => {
                 metal -= rules.crews.repair_metal_per_second;
             }
@@ -593,6 +617,13 @@ struct Reached {
     fed: u32,
     hungry: u32,
     rested: u32,
+    wrecked_by_fighters: u32,
+    fighters_bought: u32,
+    fighters_lost: u32,
+    fighters_lost_to_slag: u32,
+    fighters_saved: u32,
+    fighters_mended: u32,
+    fighters_sent_home: u32,
 }
 
 /// The shipped ones, switched on, with a stake that random orders can pay. They hardly ever
@@ -807,6 +838,18 @@ fn with_waves(mut rules: Rules) -> Rules {
     rules
 }
 
+fn with_fighters(mut rules: Rules) -> Rules {
+    let text = content("fighters").replacen("\"on\": false,", "", 1);
+    let mut fighters: FighterRules = serde_json::from_str(&text).unwrap();
+    fighters.metal_cost = 10;
+    fighters.health = 60;
+    fighters.speed_per_second = 1_000;
+    fighters.reach = 1_500;
+    fighters.goes_home_under = 40;
+    rules.fighters = Some(fighters);
+    rules
+}
+
 /// Short sight, so that much stays hidden.
 fn with_scouting(mut rules: Rules) -> Rules {
     rules.scouting = Some(ScoutingRules {
@@ -992,6 +1035,7 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
     check_trucks(before, after, events, seed);
     check_charges(before, after, events, seed);
     check_loads(before, after, events, seed);
+    check_fighters(before, after, events, seed);
     check_mines(before, after, events, seed);
     let all_down = after.crews.iter().all(|crew| crew.health == 0);
     assert!(
@@ -1004,6 +1048,7 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
             matches!(event.kind, EventKind::SlagLanded { pile: id, .. }
                 | EventKind::Carry(CarryEvent::LoadDropped { pile: id, .. })
                 | EventKind::Hive(HiveEvent::NestBroken { pile: Some(id), .. })
+                | EventKind::Fighters(FighterEvent::WreckLeft { pile: id, .. })
                 | EventKind::Scouting(ScoutingEvent::PileFound { pile: id, .. }) if id == pile.id)
         });
         assert!(
@@ -1108,6 +1153,73 @@ fn check_trucks(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64
                 );
             }
         }
+    }
+}
+
+/// The events alone say how many fighters there are, and how much health each has lost. Those in
+/// the shelter are never harmed.
+fn check_fighters(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64) {
+    let (Some(was), Some(is)) = (&before.fighters, &after.fighters) else {
+        assert_eq!(before.fighters, after.fighters, "seed {seed}");
+        return;
+    };
+    let mut all: BTreeMap<u32, u32> = was.all.iter().map(|one| (one.id, one.health)).collect();
+    let sheltered = was.all.iter().filter(|one| one.sheltered);
+    let mut hidden: BTreeSet<u32> = sheltered.map(|one| one.id).collect();
+    let mut on_order = was.ready_at_steps.clone();
+    for event in events {
+        let EventKind::Fighters(said) = &event.kind else {
+            continue;
+        };
+        match *said {
+            FighterEvent::FighterBought { ready_at_step, .. } => on_order.push(ready_at_step),
+            FighterEvent::FighterReady { fighter, .. } => {
+                assert_eq!(on_order.remove(0), event.step, "seed {seed}");
+                assert_eq!(all.insert(fighter, is.max_health), None, "seed {seed}");
+            }
+            FighterEvent::EnemyHitFighter {
+                fighter,
+                damage,
+                health,
+                ..
+            }
+            | FighterEvent::FighterHurt {
+                fighter,
+                damage,
+                health,
+                ..
+            } => {
+                let left = all.get_mut(&fighter).unwrap();
+                // It may have mended a little in the same step.
+                assert!((*left..=*left + is.mends_per_second).contains(&(health + damage)));
+                *left = health;
+                assert!(!hidden.contains(&fighter), "seed {seed}: {said:?}");
+            }
+            FighterEvent::FighterLost { fighter, .. } => {
+                assert_eq!(all.remove(&fighter), Some(0), "seed {seed}");
+            }
+            // It comes out, perhaps to meet an enemy in the same step.
+            FighterEvent::FighterReturns { fighter, .. }
+            | FighterEvent::FighterOrdered { fighter, .. } => {
+                hidden.remove(&fighter);
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(on_order, is.ready_at_steps, "seed {seed}");
+    assert!(is.all.len() + on_order.len() <= is.most as usize);
+    assert!(
+        is.all.iter().map(|one| &one.id).eq(all.keys()),
+        "seed {seed}"
+    );
+    for one in &is.all {
+        let mended = all[&one.id] + is.mends_per_second;
+        assert!(
+            one.health > 0 && (all[&one.id]..=mended).contains(&one.health),
+            "seed {seed}: health changed without an event: {one:?}"
+        );
+        let at_home = |one: &FighterView| (one.x, one.y) == (after.pad.x, after.pad.y);
+        assert!(!one.sheltered || at_home(one), "seed {seed}: {one:?}");
     }
 }
 
@@ -1601,6 +1713,8 @@ fn check_fall(falling: &mut Falling, events: &[Event], seed: u64) {
                         | EventKind::PadSaved { zone: id, .. }
                         | EventKind::CrewHurt { zone: id, .. }
                         | EventKind::CrewSaved { zone: id, .. }
+                        | EventKind::Fighters(FighterEvent::FighterHurt { zone: id, .. }
+                            | FighterEvent::FighterSaved { zone: id, .. })
                         | EventKind::ShieldFailed { zone: id, .. }
                         | EventKind::ShieldTookBlast { zone: id, .. }
                         | EventKind::Roads(RoadEvent::RoadCut { zone: id, .. })
@@ -1804,7 +1918,22 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 WaveEvent::EnemyHitCrew { health: 0, .. } => reached.downed_by_enemies += 1,
                 WaveEvent::EnemyWrecked { crew: Some(_), .. } => reached.wrecked_by_crews += 1,
                 WaveEvent::EnemyWrecked { mine: Some(_), .. } => reached.wrecked_by_mines += 1,
-                WaveEvent::EnemyWrecked { .. } => reached.wrecked_by_slag += 1,
+                WaveEvent::EnemyWrecked {
+                    fighter: Some(_), ..
+                } => reached.wrecked_by_fighters += 1,
+                WaveEvent::EnemyWrecked { zone: Some(_), .. } => reached.wrecked_by_slag += 1,
+                _ => {}
+            },
+            EventKind::Fighters(ref event) => match event {
+                FighterEvent::FighterBought { .. } => reached.fighters_bought += 1,
+                FighterEvent::FighterLost { .. } => reached.fighters_lost += 1,
+                FighterEvent::FighterHurt { health: 0, .. } => reached.fighters_lost_to_slag += 1,
+                FighterEvent::FighterSaved { .. } => reached.fighters_saved += 1,
+                FighterEvent::FighterMended { .. } => reached.fighters_mended += 1,
+                FighterEvent::FighterGoesHome {
+                    reason: HomeReason::Damage,
+                    ..
+                } => reached.fighters_sent_home += 1,
                 _ => {}
             },
             EventKind::SlagLanded { size: 4, .. } => reached.huge_pieces += 1,
@@ -1826,7 +1955,9 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
     let fall_loop = fall_loop_rules();
     // Pairs of seeds, so that both kinds of rules meet both kinds of land.
     let charges_end = RUNS + RUNS_WITH_SITES + RUNS_WITH_WAVES + RUNS_WITH_CHARGES;
-    let mut rules = if seed >= charges_end && !against_hive {
+    let mut rules = if seed >= charges_end + RUNS_WITH_LOADS && !against_hive {
+        with_fighters(with_waves(easier(fall_loop)))
+    } else if seed >= charges_end && !against_hive {
         let mut rules = with_waves(with_chains(easier(fall_loop)));
         // Straight from a drill, because a workshop and two belts are seldom ready in time.
         let pad = &mut rules.chains.as_mut().unwrap().pad;
@@ -2035,7 +2166,8 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
 #[test]
 fn random_orders_never_break_a_run() {
     let mut reached = Reached::default();
-    for seed in 0..RUNS + RUNS_WITH_SITES + RUNS_WITH_WAVES + RUNS_WITH_CHARGES + RUNS_WITH_LOADS {
+    let others = RUNS_WITH_SITES + RUNS_WITH_WAVES + RUNS_WITH_CHARGES + RUNS_WITH_LOADS;
+    for seed in 0..RUNS + others + RUNS_WITH_FIGHTERS {
         play(seed, false, &mut reached);
     }
     println!("{reached:?}");
@@ -2133,7 +2265,14 @@ fn random_orders_never_break_a_run() {
             && reached.hired > 0
             && reached.fed > 0
             && reached.hungry > 0
-            && reached.rested > 0,
+            && reached.rested > 0
+            && reached.wrecked_by_fighters > 0
+            && reached.fighters_bought > 0
+            && reached.fighters_lost > 0
+            && reached.fighters_lost_to_slag > 0
+            && reached.fighters_saved > 0
+            && reached.fighters_mended > 0
+            && reached.fighters_sent_home > 0,
         "the runs no longer reach everything: {reached:?}"
     );
 }

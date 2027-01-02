@@ -18,6 +18,7 @@ mod clock;
 mod crews;
 mod falls;
 mod fetching;
+mod fighters;
 mod guns;
 mod hiring;
 mod lengths;
@@ -71,6 +72,9 @@ pub use clock::{CalmPercent, PhaseRules};
 pub use crews::{CrewRules, CrewStart};
 pub use falls::{FallKind, FallNews, FallRules, RoughEvent, RoughRules, ShapeEvent, ShapeRules};
 pub use fetching::{FetchingEvent, FetchingOrder, FetchingRules};
+pub use fighters::{
+    FighterEvent, FighterOrder, FighterRules, FighterView, FightersView, HomeReason,
+};
 pub use guns::{
     GunEvent, GunKind, GunKindView, GunOrder, GunRules, GunView, PowderKindView, PowderRules,
     PowderView,
