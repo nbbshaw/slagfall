@@ -266,6 +266,47 @@ def deep_drill_broken() -> Model:
     return m
 
 
+def metal_drill(lit: bool = True) -> Model:
+    """Digs metal, the first drill a player builds. Its shape is a wide, low bridge with two bits side by side, where `drill` is a tripod with one."""
+    m = Model("metal_drill", "buildings", 2500)
+    pit(m, 3.0, 2.1)
+    for side in (-1, 1):
+        # Each end of the bridge stands on a leg that is wide at the foot, seen from the side.
+        m.box((1.2, 4.6, 0.6 + FOOTING), (side * 3.1, 0, -FOOTING), "HULL_DARK", bevel=0.08)
+        m.slab([(-2.1, 0.6), (2.1, 0.6), (1.1, 3.9), (-1.1, 3.9)], 0.8, (side * 3.1, 0, 0), "HULL", bevel=0.1)
+        m.box((0.12, 1.3, 1.5), (side * 3.53, 0, 1.3), "HULL_DARK", bevel=0.03)
+    # The bridge, with a painted stripe at each end.
+    m.box((7.3, 1.9, 0.9), (0, 0, 3.7), "HULL", narrow=(0.96, 0.8), bevel=0.12)
+    for side in (-1, 1):
+        m.box((0.7, 1.96, 0.94), (side * 3.05, 0, 3.72), "PAINT", narrow=(0.96, 0.82), bevel=0.05)
+    m.box((1.5, 0.14, 0.4), (0, -0.96, 3.9), "LAMP" if lit else "ASH_DARK")
+    for side in (-1, 1):
+        # A round motor on the bridge over each bit, one a little higher, as if they take turns.
+        x, z = side * 1.25, 4.55 + 0.25 * side
+        m.drum(1.1, 0.4, (x, 0, 4.5), "HULL_DARK", sides=8)
+        m.drum(0.95, 1.1, (x, 0, z), "HULL", upper=0.85, sides=8, bevel=0.08)
+        m.drum(0.6, 0.3, (x, 0, z + 1.1), "PAINT", sides=8)
+        m.drum(0.5, 1.5, (x, 0, 2.3), "HULL_DARK", sides=8)
+        before = set(m.whole.verts)
+        bit(m, 0.9, 0.55)
+        for corner in m.whole.verts:
+            if corner not in before:
+                corner.co.x += x
+    return m
+
+
+def metal_drill_broken() -> Model:
+    """The bridge has dropped at one end and lies across the hole, with one motor beside it."""
+    m = metal_drill(lit=False)
+    m.name = "metal_drill_broken"
+    m.break_off((0, 0, 1.9), (0.35, 0.15, 1))
+    m.slab([(-3.0, 2.2), (-3.0, 3.1), (2.9, 1.35), (2.9, 0.45)], 1.6, (0, 0.2, 0), "HULL", along="y", bevel=0.1)
+    m.slab([(1.9, 0.68), (1.9, 1.72), (2.6, 1.5), (2.6, 0.46)], 1.68, (0, 0.2, 0), "PAINT", along="y", bevel=0.03)
+    m.drum(0.95, 1.1, (0.9, -2.2, 1.1), "HULL", upper=0.85, sides=8, axis="x", turn=-25)
+    m.rubble([(2.6, 2.4, 1.2), (-2.3, -1.9, 1.3), (-0.7, 2.1, 0.9)], "HULL_DARK", z=0.45)
+    return m
+
+
 def powder_yard(m: Model) -> None:
     """The floor and the thick, sloping walls that throw a blast upwards. They leave the front open."""
     m.base(WIDE, WIDE, cut=0.7)
@@ -638,6 +679,6 @@ def mess_hall_broken() -> Model:
 
 
 MODELS = [assembly_shop, assembly_shop_broken, drill, drill_broken, drill_faster, drill_fastest, drill_armoured,
-          deep_drill, deep_drill_broken, workshop_powder, workshop_powder_broken, workshop_powder_faster, workshop_powder_double,
+          deep_drill, deep_drill_broken, metal_drill, metal_drill_broken, workshop_powder, workshop_powder_broken, workshop_powder_faster, workshop_powder_double,
           workshop_powder_sparing, workshop_cable, workshop_cable_broken, workshop_glass, workshop_glass_broken, pump, pump_broken,
           generator, generator_broken, workshop_plate, workshop_plate_broken, storehouse, storehouse_broken, battery, battery_broken, mess_hall, mess_hall_broken]
