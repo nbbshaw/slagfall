@@ -1150,11 +1150,11 @@ Until a zone is exact, nothing tells where in its area it is, with one exception
 Once carrying has started, each crew in the snapshot has a `load`:
 
 ```json
-{"metal":20,"rare_metal":0,"most":20,"leave_by_step":896}
+{"metal":20,"rare_metal":0,"most":20,"leave_by_step":1053}
 ```
 
 - `most` is what the crew can carry of both kinds together, with the truck it drives.
-- `leave_by_step` is the last step to set off and be on the pad in time with this load: before the fall in a warning, and before the run ends in the last salvage. It comes closer as the load grows, and may have passed. It is `null` in other phases, where being late costs nothing.
+- `leave_by_step` is the last step to set off and be on the pad in time with this load: before the fall in a warning, and before the run ends in the last salvage. In calm it is there only for a crew so far out that the warning alone is too short for its way home, and is then before the next fall. It comes closer as the load grows, and may have passed. Otherwise it is `null`.
 - `fills_up_at` is there only while a truck fills up by itself: the pile it is at or on its way to. Say so where the player looks for what the crew does.
 - `metal_gathered` says what went into the load, and `load_delivered` what went into the stores.
 

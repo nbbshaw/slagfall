@@ -586,7 +586,8 @@ func _show_pile(pile: Dictionary) -> void:
 	_mark_new(drawn, is_new)
 	# Ordinary metal is always there, so its amount shows only while a crew waits for an order.
 	label.set_meta("metal_only", pile.rare_metal == 0 and not is_new)
-	label.visible = pile.rare_metal > 0 or is_new or _shows_amounts()
+	# What is in a vent stands in the words of the vent.
+	label.visible = not pile.get("vent", false) and (pile.rare_metal > 0 or is_new or _shows_amounts())
 	label.modulate = Palette.LAMP if is_new else Palette.HULL_LIGHT
 	label.text = (
 			tr("screen.map.rare").format({"count": pile.rare_metal}) if pile.rare_metal > 0

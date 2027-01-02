@@ -103,8 +103,8 @@ func show_snapshot(snapshot: Dictionary, _steps_per_second: int) -> void:
 			_shapes[id].queue_free()
 			_shapes.erase(id)
 	_offer.visible = snapshot.outcome == null
-	_offer.text = tr("trucks.offer").format({"metal": snapshot.trucks.truck_metal_cost})
-	grey_out(_offer, why_not_paid(snapshot, snapshot.trucks.truck_metal_cost))
+	_offer.text = TruckWords.price("trucks.offer", snapshot)
+	grey_out(_offer, why_not_paid(snapshot, snapshot.trucks.truck_metal_cost, snapshot.trucks.get("truck_rare_metal_cost", 0)))
 	_warn_of_danger()
 
 
@@ -276,7 +276,7 @@ func _show_panel() -> void:
 	if _snapshot.is_empty() or _snapshot.outcome != null:
 		_panel.hide()
 	elif _buying:
-		_panel.show_offer(TruckWords.about(_snapshot), _snapshot.trucks.truck_metal_cost, not _offer.disabled)
+		_panel.show_offer(TruckWords.about(_snapshot), TruckWords.price("trucks.buy", _snapshot), not _offer.disabled)
 	elif not truck.is_empty() and _waiting.is_empty():
 		_panel.show_truck(truck, TruckWords.state(truck))
 	else:

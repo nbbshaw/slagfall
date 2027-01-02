@@ -21,6 +21,7 @@ const ALL: Array[Script] = [
 	preload("res://scripts/upgrades/upgrades_feature.gd"),
 	preload("res://scripts/trucks/trucks_feature.gd"),
 	preload("res://scripts/trucks/loads_feature.gd"),
+	preload("res://scripts/vents/vents_feature.gd"),
 	preload("res://scripts/hiring/hiring_feature.gd"),
 	preload("res://scripts/fetching/fetching_feature.gd"),
 	preload("res://scripts/charges/charges_feature.gd"),
