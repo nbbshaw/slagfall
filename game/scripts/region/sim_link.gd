@@ -66,13 +66,37 @@ func start(run_seed: int) -> String:
 	var sim: Object = make_sim.call()
 	if sim == null:
 		return tr(NO_SIM)
-	var problem: String = sim.start_on_land(run_seed) if Looks.land else sim.start(run_seed)
+	var problem := _start_sim(sim, run_seed)
 	if not problem.is_empty():
 		return problem
 	_begin(sim, run_seed, false)
 	# At once, so that a crash cannot bring back the run that this one replaces.
 	save()
 	return ""
+
+
+## With Tally's lasting upgrades and the danger that the player chose, while those are on.
+func _start_sim(sim: Object, run_seed: int) -> String:
+	if TallyProgress.is_on():
+		var carried := [run_seed, TallyProgress.kept(), TallyProgress.danger()]
+		return sim.callv(&"start_on_land_with" if Looks.land else &"start_with", carried)
+	return sim.start_on_land(run_seed) if Looks.land else sim.start(run_seed)
+
+
+## Ends the run that a new one replaces, also one that is only saved, and counts it for Tally's
+## lasting upgrades. Nothing brings it back.
+func give_up() -> void:
+	if is_running():
+		set_paused(true)
+		_over = true
+		save()
+		return
+	var sim: Object = make_sim.call()
+	if sim == null or not saves_runs or not sim.load_run(save_path).is_empty():
+		return
+	TallyProgress.count(sim)
+	CraterLog.remove(save_path)
+	sim.remove_run(save_path)
 
 
 ## What kind of map a seed gives and how many falls it has, without a run. Empty while every
@@ -112,7 +136,12 @@ func save() -> bool:
 	if not saves_runs or not is_running():
 		return false
 	if _over:
-		_remove_save()
+		# Counted first, so that a crash between the two loses nothing.
+		var not_counted := TallyProgress.count(_sim)
+		if not_counted.is_empty():
+			_remove_save()
+		else:
+			push_warning("The run was not counted for Tally's upgrades: " + not_counted)
 		return false
 	var problem: String = _sim.save_run(save_path)
 	if problem.is_empty():

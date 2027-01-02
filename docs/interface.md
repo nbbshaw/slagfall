@@ -34,6 +34,7 @@ The game shows one screen at a time. `game/scenes/main.tscn` only switches betwe
 | Lobbers, enemies that throw shells from far away: the shells in the air and the marks where they land | `game/scripts/lobbers/`, `game/text/lobbers.csv` |
 | The hive: its nests, pods and watcher, and what it has learned. Off in `game/data/hive.json` | `game/scripts/hive/`, `game/text/hive.csv` |
 | Guard rigs, which fight for the player: their badges, the row of buttons for them, orders, buying and losing one. The code calls them fighters | `game/scripts/rigs/`, `game/text/rigs.csv` |
+| Tally's lasting upgrades: the pick after a run, the danger of the next one, the list of what the player has, and what each did. Off in `game/data/lasting.json` | `game/scenes/lasting/`, `game/scripts/lasting/`, `game/text/lasting.csv` |
 | Playing by keyboard, changing keys | `game/scenes/keys/`, `game/scripts/keys/` |
 | Words | `game/text/` |
 | Tests | `game/scripts/tests/` |
@@ -52,7 +53,9 @@ The game shows one screen at a time. `game/scenes/main.tscn` only switches betwe
 2. Place it in `hud.tscn`, and give `hud.gd` a variable for it. `hud.gd` decides which panels share the screen.
 3. Connect its signals in `region_screen.gd`.
 
-Only `sim_link.gd` talks to the Rust simulation. Game rules stay in Rust.
+Only `sim_link.gd` talks to the Rust simulation, and only `tally_progress.gd` to what is kept between runs. Game rules stay in Rust.
+
+Starting a run goes through `_on_start_pressed` in `region_screen.gd`, also from the menu. While lasting upgrades are on, it first counts the run that the new one replaces, and opens `LastingPage` if a pick waits. `SimLink` counts a finished run just before it removes the save.
 
 ## Add a feature to the region screen
 
