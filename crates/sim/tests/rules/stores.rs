@@ -232,6 +232,34 @@ fn sheltering_crews_look_in_a_storehouse_in_reach_of_the_pad() {
     assert_eq!(play(905), (vec![], 10, 5));
 }
 
+/// No gun needs any, so the pad can spare its powder, and the storehouse is for later.
+#[test]
+fn sheltering_crews_take_from_the_pad_first() {
+    let mut rules = with_stores(with_charges(chain_rules()));
+    rules.falls.blast_radius_per_size = 1;
+    rules.chains.as_mut().unwrap().pad.holds = 5;
+    let mut sim = full_store(rules, (36 * 256, 33 * 256));
+    accept(&mut sim, place("sulphur_drill", DRILL));
+    accept(&mut sim, place("powder_workshop", SHOP));
+    accept(&mut sim, lay(4, Some(5)));
+    accept(&mut sim, lay(5, None));
+    until(&mut sim, |now| {
+        now.chains.as_ref().unwrap().pad[0].count == 5
+    });
+    accept(&mut sim, remove(4));
+    accept(&mut sim, remove(5));
+    accept(&mut sim, Order::ShelterCrew { crew: 1 });
+    let events = until(&mut sim, |now| now.phase == Phase::Salvage);
+    let taken = events.iter().filter_map(|event| match event.kind {
+        EventKind::Charges(ChargeEvent::ChargeTaken { crew, building, .. }) => {
+            Some((crew, building))
+        }
+        _ => None,
+    });
+    assert_eq!(taken.collect::<Vec<_>>(), [(1, None)]);
+    assert_eq!((in_store(&sim), at_pad(&sim)), (10, 0));
+}
+
 /// Beside it stand a whole gun, another storehouse, a shield and a crew. The crew further away, the
 /// pad and a shed out of reach are not hurt by it.
 #[test]

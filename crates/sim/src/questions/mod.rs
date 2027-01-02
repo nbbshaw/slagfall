@@ -144,6 +144,11 @@ impl Sim {
         state.map_or(Audit::Nothing, |state| state.audit)
     }
 
+    #[cfg(test)]
+    pub(crate) fn start_audit(&mut self) {
+        self.set_audit(Audit::Running);
+    }
+
     fn set_audit(&mut self, audit: Audit) {
         if let Some(state) = &mut self.questions {
             state.audit = audit;
@@ -172,10 +177,11 @@ impl Sim {
             EventKind::ShieldFailed { shield, .. }
             | EventKind::ShieldTookBlast {
                 shield, health: 0, ..
-            }
-            | EventKind::Stores(StoreEvent::ExplosionHurtShield {
+            } => Some(shield),
+            // One in the last step of the warning came too early, and makes no calm longer either.
+            EventKind::Stores(StoreEvent::ExplosionHurtShield {
                 shield, health: 0, ..
-            }) => Some(shield),
+            }) if self.clock.is_hard_fall() => Some(shield),
             _ => None,
         });
         // A shield that breaks is why the pad or a crew under it is hurt, so it comes first.

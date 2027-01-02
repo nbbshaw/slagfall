@@ -139,6 +139,10 @@ impl Clock {
             outcome: None,
         }
     }
+
+    pub(crate) fn is_hard_fall(&self) -> bool {
+        self.hard_fall
+    }
 }
 
 impl Sim {
