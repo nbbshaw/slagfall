@@ -123,6 +123,8 @@ func _look() -> void:
 		hint = HintRules.lesson(_snapshot, _orders.chosen_crew(), _is_in_sight, _sim.steps_per_second())
 	if hint.get("lesson") != _hint.get("lesson"):
 		_waited = 0.0
+	if hint.get("words") == HintRules.CHARGE_WORDS and not _get_charge().is_visible_in_tree():
+		hint.words += ".open"
 	_hint = hint
 	_mark.point_at(hint.get("mark", {}))
 	_light_buttons()
@@ -207,6 +209,7 @@ func _light_buttons() -> void:
 	_light(Lessons.BUILD_GUN, gun)
 	_light(Lessons.DRILL, _offer("Kind_" + HintRules.drill_kind(_snapshot)) if _hint.get("lesson") == Lessons.DRILL else null)
 	_light(Lessons.BELTS, _offer("Belt") if _hint.get("lesson") == Lessons.BELTS else null)
+	_light(Lessons.CHARGE, _way_to_charge() if _hint.get("lesson") == Lessons.CHARGE else null)
 	var let_go: bool = _hint.get("words", "") == HintRules.LET_GO_WORDS
 	_light(Lessons.MOVE_SHIELD, _hud.orders.crews.get_node("Crew%d" % _orders.chosen_crew()) if let_go else null)
 	_light(Lessons.SPEED, _hud.pace.get_node("%Speed4") if _speed_would_help() else null)
@@ -218,6 +221,18 @@ func _offer(button_name: String) -> Button:
 	if button != null and button.get_parent() == _hud.orders.menu and not _hud.orders.menu.visible:
 		return _hud.orders.menu.opener
 	return button
+
+
+func _get_charge() -> Button:
+	# Not below the orders: the bar moves it to a list of its own where there is no room.
+	return _hud.find_child("GetCharge", true, false)
+
+
+## With a crew chosen that can go, the button that sends it for a charge, or the one that this is behind.
+func _way_to_charge() -> Button:
+	if not _hint.words.begins_with(HintRules.CHARGE_WORDS) or _hint.words.ends_with(".choose"):
+		return null
+	return _get_charge() if _get_charge().is_visible_in_tree() else _hud.orders.unfold
 
 
 ## Glows once, in a calm with nothing left to do. An open hint, or something to pay for,
@@ -271,6 +286,8 @@ func _on_event(event: Dictionary) -> void:
 					Lessons.learn(Lessons.SHELTER)
 				"repair_shield":
 					Lessons.learn(Lessons.REPAIR)
+				"fetch_charge":
+					Lessons.learn(Lessons.CHARGE)
 		"beacon_placed":
 			Lessons.learn(Lessons.BEACON)
 		"building_placed":

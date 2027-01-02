@@ -7,6 +7,8 @@ var _snapshot := {}
 var _steps_per_second := 1
 ## What was lost because the run ended first.
 var _late := {"metal": 0, "rare": 0}
+## Whether the player knows that metal must be carried home.
+var _is_told := false
 
 
 func is_on(snapshot: Dictionary) -> bool:
@@ -16,9 +18,17 @@ func is_on(snapshot: Dictionary) -> bool:
 func clear() -> void:
 	_snapshot = {}
 	_late = {"metal": 0, "rare": 0}
+	_is_told = false
 
 
 func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
+	# The event `carrying_started` cannot tell it: a run without loads does not have this feature
+	# yet when it comes, and a run that has them from its first step never sends it. In those, and
+	# in one that goes on, the first load is the moment when the stores do not grow as expected.
+	var began_now: bool = _snapshot.is_empty() and snapshot.step > 0 and not sim.was_continued
+	if not _is_told and (began_now or snapshot.crews.any(func(crew: Dictionary) -> bool: return _total(crew) > 0)):
+		_is_told = true
+		notice_wanted.emit(tr("loads.started"))
 	_snapshot = snapshot
 	_steps_per_second = steps_per_second
 
@@ -57,8 +67,8 @@ func words_for_crew(id: int) -> String:
 
 func show_event(event: Dictionary) -> void:
 	match event.type:
-		"carrying_started":
-			notice_wanted.emit(tr("loads.started"))
+		"load_set_off":
+			_say_if_half_empty(event)
 		"load_too_late":
 			_late.metal += event.metal
 			_late.rare += event.rare_metal
@@ -68,6 +78,25 @@ func report(whole_run: bool) -> String:
 	if not whole_run or _late.metal + _late.rare == 0:
 		return ""
 	return tr("loads.report.late").format(_late)
+
+
+## A truck that turns back with little in it wastes a long way, and there may be more metal close by.
+func _say_if_half_empty(event: Dictionary) -> void:
+	var held: int = event.metal + event.rare_metal
+	var found: Array = _snapshot.get("crews", []).filter(func(one: Dictionary) -> bool: return one.id == event.crew)
+	if event.back_to_pile != null or found.is_empty() or not _snapshot.has("trucks"):
+		return
+	var crew: Dictionary = found[0]
+	var drives: bool = _snapshot.trucks.placed.any(func(truck: Dictionary) -> bool: return truck.driver == crew.id)
+	# With a last moment to leave, going home is right.
+	if not drives or crew.load.leave_by_step != null or held * 2 > crew.load.most:
+		return
+	var at := Vector2(event.x, event.y)
+	var home := at.distance_to(Vector2(_snapshot.pad.x, _snapshot.pad.y))
+	if _snapshot.piles.any(func(pile: Dictionary) -> bool:
+			var away := at.distance_to(Vector2(pile.x, pile.y))
+			return away > 0.0 and away < home):
+		notice_wanted.emit(tr("loads.half_empty").format({"crew": crew.name, "held": held, "most": crew.load.most}))
 
 
 ## How long a crew can stay out, INF if being late costs nothing or it is on its way in time,

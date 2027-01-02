@@ -17,5 +17,8 @@ charges.map.used,,Blown open: {times}× as fast,On the map over a crew that uses
 screen.refused.has_charge,,That crew has a charge already.,Why an order was refused.
 screen.crew.task.fetch_charge,,For charge,On a small button. The crew goes for a charge or waits for it.
 screen.crew.short.fetch_charge,,Charge,On a very small button. At most seven letters.
-screen.crew.finished.charge_taken,,{crew} has a charge. It blows open the next rich pile.,
+screen.crew.finished.charge_taken,,"{crew} has a charge, to gather the next rich slag faster.",
 accessibility.crew.fetch_charge,,"Crew {number}, {crew}, is getting a charge. Health {health} of {max_health}.",{number} is the crew's number and {crew} its name.
+charges.for_guns,,{goods} makes guns hit machines {times}× as hard.,"What powder is for. On the panel of its workshop, so keep it short. {goods} is powder, with a capital letter."
+charges.for_crews,,Crews use {goods} to gather rich slag {times}× as fast.,The same for crews. Keep it short. {goods} is powder.
+charges.taken_alone,,"{crew} took {count} {goods} as a charge, to gather the next rich slag {times}× as fast.","A message, once in a run, when a crew in the shelter takes a charge by itself. {goods} is powder."
