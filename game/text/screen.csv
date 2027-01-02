@@ -150,6 +150,8 @@ screen.calm.hard_fall,,{seconds} more seconds to recover from a hard fall.,Under
 screen.calm.land_shorter,,Calms are shorter on this land.,Under how long the calm lasts.
 screen.calm.land_longer,,Calms are longer on this land.,Under how long the calm lasts.
 screen.calm.later_fall,,Each calm is shorter than the last.,Under how long the calm lasts.
+screen.calm.heavy_falls,screen.calm.heavy_falls.many,The last fall brings more slag.,"Under how long the calm lasts, and as a message, before the first of the heavy falls at the end of a run."
+,,The last {count} falls bring more slag.,
 screen.crew.choose,,Choose a crew first.,
 screen.crew.none_free,,No crew is free. Choose the one to send.,After pressing an order with no crew chosen while every crew is busy.
 screen.crew.stay_in,,Crews stay in the shelter while slag lands. Choose the one to send anyway.,The same while crews wait in the shelter during a fall.
