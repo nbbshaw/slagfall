@@ -83,6 +83,8 @@ func show_offers(snapshot: Dictionary, picked: String) -> void:
 func turn() -> void:
 	_shows_orders = not _shows_orders
 	turned.emit()
+	# The button for this can be far down, and the other half starts at the top.
+	_scroll_into_view()
 
 
 func buy_button(with_goods := false) -> Button:

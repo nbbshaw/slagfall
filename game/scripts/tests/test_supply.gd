@@ -270,11 +270,11 @@ func test_by_key() -> void:
 	await _press_key(KEY_F2)
 	await _frames()
 	_wait()
-	await _press_key(KEY_F5)
+	await _press_key(KEY_F9)
 	_check(sim.command.is_empty() and _text("Notice") == tr("levels.pick_first"), "a level needs a pick first: " + _text("Notice"))
 	await _press_key(KEY_F2)
 	_wait()
-	await _press_key(KEY_F5)
+	await _press_key(KEY_F9)
 	_check(sim.command.get("pay") == "goods", "a key pays with powder: %s" % sim.command)
 	await _press_key(KEY_F7)
 	_check(sim.command.get("reward") == "relief_crew", "a key calls a relief crew: %s" % sim.command)
@@ -396,6 +396,26 @@ func _check_parts(parts: Array, spec: Array) -> void:
 	_check(_control("OrderScroll").get_global_rect().encloses(_control(parts[0]).get_global_rect()), "a button is in view at %s" % [spec])
 	if spec[1] == 1.0:
 		_check(_too_high() <= 0.0, "nothing scrolls at %s with %s: %s too much" % [spec[0], parts[0], _too_high()])
+
+
+func test_the_other_half_opens_in_view() -> void:
+	_supply_run()
+	TextSize.apply(tree, 2.0)
+	for size: Vector2i in [Vector2i(360, 640), Vector2i(640, 360)]:
+		tree.root.size = size
+		await _frames(12)
+		_levels().open_at_outpost()
+		await _frames(30)
+		var scroll := _control("OrderScroll") as FitScroll
+		for button: String in ["OrderMetal", "PickGatherer"]:
+			scroll.scroll_by(5.0)
+			await _frames(12)
+			(_control("TurnPanel") as Button).pressed.emit()
+			await _frames(30)
+			_check(scroll.get_global_rect().encloses(_control(button).get_global_rect()), "%s is in view at %s: %s in %s" % [button, size, _control(button).get_global_rect(), scroll.get_global_rect()])
+		orders.clear()
+	TextSize.apply(tree, 1.0)
+	tree.root.size = Vector2i(1280, 720)
 
 
 func test_a_key_on_a_small_screen_shows_before_it_pays() -> void:
