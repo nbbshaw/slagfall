@@ -713,7 +713,6 @@ impl Sim {
         let walking = self.waves.iter().flat_map(|waves| &waves.enemies);
         let moved: Vec<(u32, u32, Point)> = walking
             .filter(|enemy| !self.stands(enemy, route))
-            .filter(|enemy| !self.comes_no_nearer(enemy.id, enemy.at(route)))
             .map(|enemy| {
                 let further = Enemy {
                     walked: enemy.walked + self.speed(enemy.kind),
@@ -897,25 +896,32 @@ impl Sim {
         let (route, are_stopped) = (self.wave_route(), self.are_stopped());
         let enemies = self.waves.iter().flat_map(|waves| &waves.enemies);
         let seen = enemies.filter(|enemy| enemy.sight == Sight::Shown);
-        seen.map(|enemy| {
+        seen.filter_map(|enemy| {
             let mut enemy = enemy.clone();
             let speed = self.speed(enemy.kind);
+            if self.walks_away(enemy.id) {
+                let back = if are_stopped { 0 } else { steps * speed };
+                enemy.walked = enemy.walked.saturating_sub(back);
+                // At the start of its way it leaves the map.
+                return (enemy.walked > 0).then(|| enemy.at(route));
+            }
             for _ in 0..steps {
                 if are_stopped || self.stands(&enemy, route) {
                     break;
                 }
                 enemy.walked += speed;
             }
-            enemy.at(route)
+            Some(enemy.at(route))
         })
         .collect()
     }
 
-    /// Whether it is where it stays for now: at the pad, or at a wall or a fighter that holds
-    /// it up.
+    /// Whether it goes no further for now: it is at the pad, or a wall or a fighter holds it up,
+    /// or it is a lobber that throws from here or walks away.
     fn stands(&self, enemy: &Enemy, route: &[Point]) -> bool {
         let at = enemy.at(route);
         self.at_pad(at)
+            || self.comes_no_nearer(enemy.id, at)
             || self.held_by_wall(enemy, route).is_some()
             || self.held_by_fighter(enemy.kind, at).is_some()
     }
