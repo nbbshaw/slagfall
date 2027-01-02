@@ -1026,7 +1026,7 @@ fn with_waves(mut rules: Rules) -> Rules {
 fn with_fighters(mut rules: Rules) -> Rules {
     let text = content("fighters").replacen("\"on\": false,", "", 1);
     let mut fighters: FighterRules = serde_json::from_str(&text).unwrap();
-    fighters.metal_cost = 10;
+    (fighters.metal_cost, fighters.metal_cost_rise) = (10, 5);
     fighters.health = 60;
     fighters.speed_per_second = 1_000;
     fighters.reach = 1_500;
