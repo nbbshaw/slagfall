@@ -8,6 +8,7 @@ import math
 
 from mathutils import Matrix
 
+from buildings import hoop
 from defences import tilt
 from kit import Model
 
@@ -92,8 +93,8 @@ def fighter_top() -> Model:
     return m
 
 
-def sag(m: Model, nose: float) -> None:
-    """Tips a damaged top to one side, with its barrel `nose` degrees down, and adds a bent pipe."""
+def sag(m: Model, nose: float = 0) -> None:
+    """Tips a damaged top to one side and adds a bent pipe. Its barrel points `nose` degrees down. The thick one may not hang at all, or it cuts into the base."""
     m.whole.transform(Matrix.Translation((0.1, 0, 0)) @ Matrix.Rotation(math.radians(-13), 4, "Y") @ Matrix.Rotation(math.radians(nose), 4, "X"))
     m.whole.normal_update()
     m.tube([(0.5, 0.9, 0.7), (0.75, 1.2, 1.25), (0.6, 1.5, 1.5)], 0.08, "HULL_DARK", sides=4, caps=True)
@@ -103,7 +104,7 @@ def fighter_top_damaged() -> Model:
     """Goes on `fighter_base_damaged`. It sags to one side, without the plate there, and its slot is dark."""
     m = Model("fighter_top_damaged", FOLDER, 1000)
     turret(m, False, plates=(1,))
-    sag(m, 7)
+    sag(m)
     return m
 
 
@@ -216,15 +217,110 @@ def fighter_top_long() -> Model:
 
 
 def fighter_top_long_damaged() -> Model:
-    """Sags like the plain one. The barrel hangs less, because a long one would reach the ground."""
+    """Sags like the plain one."""
     m = Model("fighter_top_long_damaged", FOLDER, 1000)
     turret(m, False, 3.9, (1,), 0.2)
     long_gun(m)
-    sag(m, 4)
+    sag(m, 3)
+    return m
+
+
+# The ram rig has no gun and no turning top. It pushes.
+
+
+def ram_body(m: Model, lamps: tuple[int, ...] = (-1, 1)) -> None:
+    """The same body, with an engine where the guard rig has its gun."""
+    hull(m, lamps)
+    m.box((1.9, 2.3, 0.85), (0, 0.75, 1.1), "HULL", narrow=(0.85, 0.85), bevel=0.1)
+    for y in (0.15, 0.75, 1.35):
+        m.box((1.3, 0.28, 0.14), (0, y, 1.93), "HULL_DARK")
+    for side in (-1, 1):
+        m.tube([(side * 0.72, 1.85, 1.2), (side * 0.72, 1.85, 2.5)], 0.16, "HULL_DARK", sides=6, caps=True)
+
+
+def ram(m: Model, sides: tuple[int, ...] = (-1, 1)) -> None:
+    """The blade: wider than the rig and as high as a person, hollow like a shovel, on two thick pistons. `sides` are the halves left."""
+    for side in sides:
+        m.tube([(side * 0.95, 0.1, 1.5), (side * 0.95, -2.9, 1.05)], 0.24, "HULL", sides=6, caps=True)
+        m.tube([(side * 0.95, -0.2, 1.45), (side * 0.95, -1.5, 1.27)], 0.34, "HULL_DARK", sides=6, caps=True)
+        blade = [(-3.75, 0.12), (-3.45, 0.12), (-3.05, 0.6), (-3.0, 1.4), (-3.35, 2.15), (-3.55, 2.15), (-3.3, 1.35), (-3.35, 0.7)]
+        m.slab(blade, 2.95, (side * 1.475, 0, 0), "HULL", bevel=0.05)
+        m.slab([(-3.0, 0.5), (-2.75, 0.7), (-2.75, 1.3), (-2.95, 1.5)], 0.3, (side * 2.2, 0, 0), "HULL_DARK")
+        # The upper edge is painted, and the ends are bent forward.
+        m.box((2.8, 0.4, 0.16), (side * 1.45, -3.45, 2.1), "PAINT", bevel=0.03)
+        m.slab([(side * 2.9, -3.15), (side * 3.15, -3.25), (side * 3.5, -4.2), (side * 3.25, -4.2)], 1.5, (0, 0, 0.2), "HULL", along="z", bevel=0.05)
+
+
+def ram_rig() -> Model:
+    """Shoves machines away. Its signature from above is a T: a blade much wider than the body, far out in front."""
+    m = Model("ram_rig", FOLDER, 1800)
+    ram_body(m)
+    for side in (-1, 1):
+        track(m, side)
+    ram(m)
+    return m
+
+
+def ram_rig_damaged() -> Model:
+    """Half of the blade is gone, and one plate hangs out over the side."""
+    m = Model("ram_rig_damaged", FOLDER, 1800)
+    ram_body(m, (1,))
+    track(m, 1)
+    track(m, -1, False)
+    torn_plate(m)
+    ram(m, (1,))
+    m.tube([(-0.95, 0.1, 1.5), (-1.05, -2.2, 0.8)], 0.24, "HULL", sides=6, caps=True)
+    return m
+
+
+def ram_rig_broken() -> Model:
+    """A wreck for a crew to gather: the blade has come off and lies flat in front of the body."""
+    m = Model("ram_rig_broken", FOLDER, 2500)
+    ram_body(m, ())
+    track(m, -1)
+    m.break_off((0, 1.0, 1.0), (0.4, 0.8, 0.7))
+    for corner in m.whole.verts:
+        corner.co.z += -0.15 + corner.co.x * 0.1
+    m.slab([(-1.1, 0.05), (0.9, 0.05), (1.1, 0.35), (0.7, 0.3), (-0.9, 0.3), (-1.2, 0.55)], 5.6, (0.7, -3.4, 0), "HULL", turn=-14, bevel=0.05)
+    m.slab([(-2.6, 0), (2.2, 0), (2.3, 0.16), (-2.6, 0.16)], 0.95, (2.6, 1.0, 0), "ASH_DARK", turn=24)
+    m.rubble([(-0.9, 2.3, 0.9), (0.9, 1.9, 0.7)], "HULL")
+    m.rubble([(2.6, -2.0, 0.7)], "PAINT")
+    return m
+
+
+def drone_body(m: Model, lit: bool, rotors: tuple[tuple[int, int], ...]) -> None:
+    """A small, flat body on four arms, with an open ring at the end of each. `rotors` are the corners that still have one."""
+    m.slab([(-0.4, -0.85), (0.4, -0.85), (0.55, -0.3), (0.45, 0.8), (-0.45, 0.8), (-0.55, -0.3)], 0.45, (0, 0, -0.2), "HULL", along="z", bevel=0.07)
+    m.box((0.5, 0.9, 0.16), (0, 0.1, 0.24), "PAINT", bevel=0.03)
+    m.box((0.5, 0.12, 0.16), (0, -0.84, -0.05), "LAMP" if lit else "ASH_DARK")
+    for x, y in rotors:
+        m.tube([(x * 0.35, y * 0.45, 0.05), (x * 1.2, y * 1.15, 0.1)], 0.09, "HULL_DARK", sides=4)
+        hoop(m, 0.78, 0.62, 0.2, (x * 1.2, y * 1.15, 0.05), "HULL", along="z", parts=8)
+        m.box((1.3, 0.16, 0.05), (x * 1.2, y * 1.15, 0.12), "HULL_DARK", turn=35 * x * y)
+        m.drum(0.14, 0.16, (x * 1.2, y * 1.15, 0.08), "PAINT", sides=6)
+
+
+def mender_drone() -> Model:
+    """Flies out and mends. Its middle is on the origin. Its signature is four open rings round a small body, and a claw under its nose."""
+    m = Model("mender_drone", FOLDER, 1000, grain=2, sharp=True)
+    drone_body(m, True, ((-1, -1), (1, -1), (-1, 1), (1, 1)))
+    for side in (-1, 1):
+        m.tube([(side * 0.2, -0.6, -0.2), (side * 0.35, -1.0, -0.55), (side * 0.1, -1.35, -0.6)], 0.06, "HULL_DARK", sides=4, caps=True)
+    return m
+
+
+def mender_drone_down() -> Model:
+    """Lies tipped on the ground until a crew repairs it. One ring has come off."""
+    m = Model("mender_drone_down", FOLDER, 1000, grain=2, sharp=True)
+    drone_body(m, False, ((-1, -1), (1, -1), (-1, 1)))
+    m.whole.transform(Matrix.Translation((0, 0, 0.55)) @ Matrix.Rotation(math.radians(20), 4, "Y") @ Matrix.Rotation(math.radians(-9), 4, "X"))
+    m.whole.normal_update()
+    hoop(m, 0.78, 0.62, 0.2, (1.9, 1.5, 0.0), "HULL", along="z", parts=8, keep=range(0, 6))
     return m
 
 
 MODELS = [
     fighter_base, fighter_base_damaged, fighter_top, fighter_top_damaged, fighter_broken,
     fighter_base_plated, fighter_base_plated_damaged, fighter_base_armored, fighter_base_armored_damaged, fighter_top_long, fighter_top_long_damaged,
+    ram_rig, ram_rig_damaged, ram_rig_broken, mender_drone, mender_drone_down,
 ]
