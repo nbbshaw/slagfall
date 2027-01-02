@@ -185,6 +185,30 @@ func test_an_upgraded_one_has_its_own_numbers() -> void:
 	_check("150 of 200" in _rigs().things(sim.snapshot())[0].text, "so does the list of the map")
 
 
+func test_it_says_that_they_wait_in_the_shelter() -> void:
+	var sim := await _rig_run(2)
+	sim.state["waves"] = {"coming": null, "here": null, "phase_waits_until_step": null, "reach": 384, "enemies": []}
+	sim.state.phase = "warning"
+	for rig: Dictionary in sim.state.fighters.all:
+		rig.home = "slag"
+		_event({"type": "fighter_goes_home", "fighter": rig.id, "reason": "slag", "x": 8192, "y": 8192})
+	hud.notice.show_notice("About slag")
+	_show(sim)
+	_check(_text("Notice") == "About slag", "the message about slag comes first")
+	sim.steps += 200
+	_show(sim)
+	_check(_text("Notice") == "Your rigs wait in the shelter until the slag is down.", "then one for all rigs: " + _text("Notice"))
+	sim.state.waves.here = {"fall": 1, "last_stand": false, "timing": "through_the_fall", "count": 3, "left": 3, "to_come": 3, "route": [{"x": 128, "y": 8192}, {"x": 8192, "y": 8192}]}
+	sim.state.fighters.all[1].home = null
+	for again in 2:
+		_event({"type": "fighter_goes_home", "fighter": 1, "reason": "slag", "x": 8192, "y": 8192})
+		sim.steps += 200
+		_show(sim)
+		_check(("Send it out again to meet the machines." in _text("Notice")) == (again == 0), "with machines on their way, what the player can do: " + _text("Notice"))
+		sim.state.fighters.all[0].home = null
+		hud.notice.show_notice("Sent out")
+
+
 func test_keys_do_the_same() -> void:
 	var sim := await _rig_run(2)
 	await _press_key(KEY_0)

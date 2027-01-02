@@ -21,6 +21,8 @@ var _just_lost := 0
 ## Who goes to the next place that is chosen.
 var _chosen: Array[int] = []
 var _was_refused := false
+## The step in which rigs went home because of slag, until a message has told of it, or -1.
+var _went_home_at := -1
 ## The landing zone that each one was told to be in.
 var _zones: Dictionary[int, int] = {}
 ## Every rig that was lost since the last report, and how many of them were in a report already.
@@ -46,6 +48,7 @@ func clear() -> void:
 	_step = -1
 	_chosen.clear()
 	_zones.clear()
+	_went_home_at = -1
 	_just_lost = 0
 	_lost.clear()
 	_told = 0
@@ -61,7 +64,7 @@ func offers() -> Array[Button]:
 	return [_offer]
 
 
-func show_snapshot(snapshot: Dictionary, _steps_per_second: int) -> void:
+func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	var moved: bool = snapshot.step != _step
 	_step = snapshot.step
 	# No pile comes for ground that nobody has seen.
@@ -82,6 +85,10 @@ func show_snapshot(snapshot: Dictionary, _steps_per_second: int) -> void:
 		_rigs[rig.id].update(rig, RigWords.full_health(rig, rigs), moved, _place_of_enemy(rig.enemy), place)
 		_rigs[rig.id].reach = rig.get("reach", rigs.reach)
 	_show_warnings()
+	# The message about slag comes first, and has its time.
+	if _went_home_at >= 0 and _step >= _went_home_at + NoticePanel.SHOW_TIME * steps_per_second:
+		_went_home_at = -1
+		_say_who_waits()
 	var piles: Array = snapshot.piles.map(func(pile: Dictionary) -> int: return pile.id)
 	for pile: int in _wrecks.keys():
 		if pile not in piles:
@@ -192,9 +199,10 @@ func show_event(event: Dictionary) -> void:
 		"fighter_ready":
 			notice_wanted.emit(tr("rigs.ready").format({"number": event.fighter}))
 		"fighter_goes_home":
-			# As a warning begins, the message about slag matters more.
 			if event.reason == "damage":
 				notice_wanted.emit(tr("rigs.goes_home").format({"number": event.fighter}))
+			else:
+				_went_home_at = event.step
 		"fighter_in_zone":
 			_zones[event.fighter] = event.zone
 			_show_warnings()
@@ -240,6 +248,15 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _buy() -> void:
 	order_given.emit({"type": "buy_fighter"})
+
+
+## Those that were sent out again by now know better.
+func _say_who_waits() -> void:
+	var count: int = _snapshot.fighters.all.filter(func(rig: Dictionary) -> bool: return rig.home == "slag").size()
+	if count == 0 or _snapshot.phase not in ["warning", "fall"] or _snapshot.outcome != null:
+		return
+	var key := "rigs.waits.machines" if _snapshot.get("waves", {}).get("here") != null else "rigs.waits"
+	notice_wanted.emit(tr_n(key, key + ".many", count))
 
 
 func _say_bought(event: Dictionary) -> void:
