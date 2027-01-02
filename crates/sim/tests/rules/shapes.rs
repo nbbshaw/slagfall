@@ -255,7 +255,7 @@ fn ordinary_falls_are_the_same_as_without_kinds() {
 fn numbers_that_cannot_make_a_fall_are_refused() {
     for (from, to, named) in [
         ("\"hammer_size\": 3", "\"hammer_size\": 1", "hammer_size"),
-        ("_large_size\": 3", "_large_size\": 9", "slag in fall 1"),
+        ("_large_size\": 4", "_large_size\": 9", "slag in fall 1"),
         (
             "[\"ordinary\", \"shower\", \"shower\", \"hammer\", \"hammer\"]",
             "[]",
