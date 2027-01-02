@@ -52,6 +52,12 @@ static func reminder(beacon: Dictionary, snapshot: Dictionary) -> String:
 	return _tr(key + ".paused" if AccessOptions.pause_at_warning else key)
 
 
+## What the upgrade for every beacon does.
+static func magnet(part: Dictionary, snapshot: Dictionary) -> String:
+	var metres := func(reach: int) -> int: return roundi(reach / Ground.UNITS_PER_METRE)
+	return _tr("beacon.magnet").format({"metres": metres.call(part.reach), "now": metres.call(snapshot.beacon.reach)})
+
+
 ## Whether a nest of the hive is near, but not near enough to pull slag in together with the beacon.
 static func _is_just_off_a_nest(beacon: Dictionary, snapshot: Dictionary) -> bool:
 	if beacon.reach > snapshot.beacon.reach:

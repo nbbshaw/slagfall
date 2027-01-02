@@ -5,7 +5,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum UpgradeOrder {
-    /// `id` is the crew, the shield or the building. The part decides which of them it is.
+    /// `id` is the crew, the shield or the building, or 0 for what the outpost sells for the
+    /// beacon. The part decides which of them it is.
     FitUpgrade { upgrade: String, id: u32 },
 }
 
@@ -32,7 +33,7 @@ pub enum UpgradeTarget {
     Crew,
     Shield,
     Building,
-    /// Every beacon, standing or not. Bought once, at a building.
+    /// Every beacon, standing or not. Bought once, at the outpost or a building.
     Beacon,
 }
 
@@ -51,7 +52,8 @@ pub struct PartView {
     pub on: UpgradeTarget,
     /// What must be fitted first, or `None` for a first step.
     pub needs: Option<String>,
-    /// The kind of building it is for. For a beacon, the kind that it is bought at.
+    /// The kind of building it is for. For a beacon, the kind that it is bought at, or
+    /// `None` if the outpost sells it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
     pub metal: u32,

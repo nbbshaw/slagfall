@@ -27,6 +27,8 @@ var _forecast: Dictionary[int, Vector2i] = {}
 var _report := ""
 ## How many pieces of slag beacons called in this run.
 var _called := 0
+## Whether the panel shows the upgrade for every beacon instead of a place.
+var _looks_at_magnet := false
 
 
 func _ready() -> void:
@@ -38,6 +40,8 @@ func _ready() -> void:
 	_button.tree_entered.connect(_grey_out)
 	KeyBindings.add_hint(_button, &"beacon")
 	_panel.place_pressed.connect(_confirm)
+	_panel.magnet_pressed.connect(_press_magnet)
+	_panel.fit_pressed.connect(_fit_magnet)
 
 
 func is_on(snapshot: Dictionary) -> bool:
@@ -196,6 +200,60 @@ func _answer(count: int, size: int) -> String:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if is_order_key(event, _button) and event.is_action_pressed(&"beacon"):
 		_press_beacon()
+	elif is_placing() and is_order_key(event, _button):
+		if event.is_action_pressed(&"upgrade"):
+			_press_magnet()
+		elif event.is_action_pressed(&"fit_upgrade") and _looks_at_magnet:
+			_fit_magnet()
+
+
+func start_placing() -> void:
+	super()
+	_looks_at_magnet = false
+
+
+## A place on the map leads back from the upgrade.
+func place(at: Vector2i, thing: Dictionary) -> void:
+	_looks_at_magnet = false
+	super(at, thing)
+
+
+func _press_magnet() -> void:
+	_looks_at_magnet = not _looks_at_magnet and not _magnet().is_empty()
+	# So that it opens in view again, with other words.
+	_panel.hide()
+	_show_panel()
+
+
+func _fit_magnet() -> void:
+	var part := _magnet()
+	if part.is_empty():
+		return
+	var refused := _why_no_magnet(part)
+	if not refused.is_empty():
+		notice_wanted.emit(refused)
+		return
+	_looks_at_magnet = false
+	_show_panel()
+	order_given.emit({"type": "fit_upgrade", "upgrade": part.upgrade, "id": 0})
+
+
+## The upgrade for every beacon that can be bought at the outpost, or nothing once it is fitted.
+func _magnet() -> Dictionary:
+	if not _snapshot.has("upgrades") or not UpgradeParts.on(_snapshot, "beacon", 0).is_empty():
+		return {}
+	for part: Dictionary in _snapshot.upgrades.parts:
+		if part.on == "beacon" and part.get("kind") == null:
+			return part
+	return {}
+
+
+func _why_no_magnet(part: Dictionary) -> String:
+	if _snapshot.phase != "calm":
+		return tr("upgrades.only_in_calm")
+	if _snapshot.metal < part.metal:
+		return refusal("not_enough_metal")
+	return refusal("not_enough_rare_metal") if _snapshot.rare_metal < part.rare_metal else ""
 
 
 ## Starts to choose a place for it, or stops.
@@ -237,8 +295,10 @@ func _has_warning() -> bool:
 
 
 func _draw_spot() -> void:
+	if _preview != null and _preview.reach != spot.reach:
+		_remove_preview()
 	if _preview == null:
-		_preview = BeaconShape.new(_snapshot.beacon.reach)
+		_preview = BeaconShape.new(spot.reach)
 		add_child(_preview)
 	var allowed: bool = spot.refused == null
 	_preview.show_call(spot, _places_of(spot.takes) if allowed else ([] as Array[Vector2i]),
@@ -301,6 +361,15 @@ func _show_panel() -> void:
 	_show_nest_rings()
 	if _snapshot.is_empty() or not is_placing():
 		_panel.hide()
+		return
+	var magnet := _magnet()
+	_looks_at_magnet = _looks_at_magnet and not magnet.is_empty()
+	# Words about a place need the room on a phone.
+	_panel.offer_magnet(magnet if not _looks_at_magnet and _marked.is_empty() else {})
+	if _looks_at_magnet:
+		var refused := _why_no_magnet(magnet)
+		var words := BeaconWords.magnet(magnet, _snapshot)
+		_panel.show_magnet(magnet, words if refused.is_empty() else refused + "\n" + words, refused.is_empty())
 	else:
 		_panel.show_place(_how_to_choose() if spot.is_empty() else BeaconWords.about(spot, _snapshot),
 				not spot.is_empty() and spot.refused == null, _standing() != null)
