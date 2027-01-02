@@ -334,7 +334,10 @@ impl Random {
                 })
             }
             _ if now.chains.iter().any(|all| all.split_metal.is_some()) && self.one_in(8) => {
-                let on = now.chains.iter().flat_map(|all| &all.belts);
+                let on = || now.chains.iter().flat_map(|all| &all.belts);
+                // One that goods move on, or hardly any split would ever share them.
+                let any = on().all(|belt| belt.goods_an_hour == 0);
+                let on = on().filter(|belt| any || belt.goods_an_hour > 0);
                 let belt = self.id(on.map(|belt| belt.id));
                 let ChainOrder::LayBelt { to, .. } = self.belt(now, (x, y)) else {
                     unreachable!("it lays a belt");
@@ -1978,6 +1981,8 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
         // Straight from a drill, because a workshop and two belts are seldom ready in time.
         let pad = &mut rules.chains.as_mut().unwrap().pad;
         pad.goods.push("sulphur".into());
+        // A line that is that short is also the one most likely to split while goods move on it.
+        rules.splits = Some(SplitRules { metal: 1 });
         rules.guns.as_mut().unwrap().powder = Some(PowderRules {
             goods: "sulphur".into(),
             goods_each: 1,
