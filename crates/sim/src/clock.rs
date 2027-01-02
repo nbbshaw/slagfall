@@ -268,6 +268,7 @@ impl Sim {
             fall: self.clock.fall,
             rare_metal: self.salvage.rare_metal,
             rare_metal_gathered: self.salvage.rare_metal_gathered,
+            lost_to: self.lost_to(),
         });
     }
 

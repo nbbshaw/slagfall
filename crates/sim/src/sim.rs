@@ -16,6 +16,7 @@ use crate::fetching::Fetching;
 use crate::fighters::Fighters;
 use crate::guns::Guns;
 use crate::hiring::Hiring;
+use crate::lasting::{Carried, Lasting};
 use crate::loss::Loss;
 use crate::machines::Machines;
 use crate::opponents::Hold;
@@ -117,6 +118,8 @@ pub struct Sim {
     pub(crate) guns: Option<Guns>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) fighters: Option<Fighters>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) lasting: Option<Lasting>,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
     pub(crate) events: Vec<Event>,
@@ -124,7 +127,19 @@ pub struct Sim {
 
 impl Sim {
     pub fn new(seed: u64, rules: Rules, region: Region) -> Result<Self, String> {
+        Self::start_with(seed, rules, region, Carried::default())
+    }
+
+    /// The same, with what the player keeps from earlier runs. While lasting upgrades are off,
+    /// that changes nothing.
+    pub fn start_with(
+        seed: u64,
+        rules: Rules,
+        region: Region,
+        carried: Carried,
+    ) -> Result<Self, String> {
         rules.check()?;
+        let lasting = Lasting::new(&rules, carried)?;
         let rules = rules.for_run(seed, &region);
         let pad = Pad::new(&rules, &region);
         let ways = Ways::for_rules(&rules, &region);
@@ -161,6 +176,7 @@ impl Sim {
             loads: empty_loads(&rules),
             guns: Guns::new(&rules),
             fighters: None,
+            lasting,
             pad,
             ways,
             to_scout: ground_to_scout(home),
@@ -171,6 +187,7 @@ impl Sim {
             walls: Walls::new(&rules),
             rules,
         };
+        sim.leave_lost_property();
         sim.start_scouting();
         sim.tell_side();
         sim.start_machines();
@@ -327,6 +344,7 @@ impl Sim {
             }
             self.rest_crews();
         }
+        self.watch_pad();
         // Again, because slag can end the factory and the run at once.
         self.watch_factory();
         self.watch_power();
@@ -407,6 +425,7 @@ impl Sim {
             waves: self.waves_view(),
             hiring: self.hiring_view(),
             fighters: self.fighters_view(),
+            lasting: self.lasting_view(),
         }
     }
 

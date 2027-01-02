@@ -48,6 +48,8 @@ pub struct Guide {
     pub hiring: String,
     /// The same for fighters, once one shoots.
     pub fighters: String,
+    /// The same for the upgrades that last from run to run.
+    pub lasting: String,
 }
 
 pub fn to_text(message: &impl Serialize) -> String {
@@ -125,6 +127,11 @@ pub fn guide() -> Guide {
                     && guide.fighters.is_empty()
                 {
                     guide.fighters = to_text(&fighters);
+                }
+                if let Some(lasting) = sim.snapshot().lasting
+                    && guide.lasting.is_empty()
+                {
+                    guide.lasting = to_text(&lasting);
                 }
                 if let Some(hiring) = sim.snapshot().hiring
                     && hiring.eaten_each_calm > 0

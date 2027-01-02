@@ -56,6 +56,7 @@ fn main() {
                 &guide.fighters
             }
             None if line.starts_with("{\"metal_cost\":") => &guide.beacon,
+            None if line.starts_with("{\"upgrades\":") => &guide.lasting,
             None if line.starts_with("{\"deposits\":") => &guide.chains,
             None if line.starts_with("{\"max_health\":") => &guide.walls,
             None if line.starts_with("{\"open\":") => &guide.questions,

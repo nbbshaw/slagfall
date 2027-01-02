@@ -110,6 +110,18 @@ func _initialize() -> void:
 	_expect(sim.load_run(path), "", "and loaded again")
 	sim.remove_run(path)
 
+	# Lasting upgrades are off, so nothing is kept, and a run starts as it always does.
+	var kept := "user://check_bridge_progress.save"
+	var progress: Object = ClassDB.instantiate(&"SlagfallProgress")
+	_expect(progress.open(kept), "", "what is kept between runs can be opened")
+	_expect(progress.view(), {}, "there is nothing to show while lasting upgrades are off")
+	_expect(sim.start_with(-7, progress, 0), "", "a run can start with what is kept")
+	_expect(progress.count_run(sim), "", "a run can be counted")
+	_expect(progress.pick("grace_period"), "no_pick_waiting", "there is nothing to pick")
+	_expect(FileAccess.file_exists(kept), false, "no file is left behind")
+	_expect(copy.start(-7), "", "the same run can start without it")
+	_expect(sim.checksum(), copy.checksum(), "what is kept changes nothing while it is off")
+
 	# Stops this script if a message holds something that the bridge does not know, so the failing
 	# end is set first. The `quit` below then sets the real one.
 	if sim.has_method(&"write_recordings"):

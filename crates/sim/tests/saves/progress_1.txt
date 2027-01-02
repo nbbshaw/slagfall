@@ -1,0 +1,2 @@
+{"format":"slagfall-progress","version":1,"build":"sample","checksum":"f352d5e32985d649"}
+{"progress":{"rules":null,"state":{"danger":1,"owed":[{"cause":"no_metal","run":4,"seed":18446744073709551615}],"runs":4,"upgrades":{"grace_period":1,"lost_property":1,"not_in_this_build":1},"wins_in_a_row":0},"version":1}}

@@ -22,6 +22,7 @@ use crate::fetching::FetchingRules;
 use crate::fighters::FighterRules;
 use crate::guns::GunRules;
 use crate::hiring::HiringRules;
+use crate::lasting::LastingRules;
 use crate::lengths::LengthRules;
 use crate::loss::LossRules;
 use crate::machines::MachineRules;
@@ -109,6 +110,8 @@ pub struct Rules {
     /// Needs waves.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fighters: Option<FighterRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lasting: Option<LastingRules>,
 }
 
 /// Large enough for any sensible rule. With the tighter limits below, no sum can overflow:
@@ -117,7 +120,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 33] = [
+    pub const FILES: [&str; 34] = [
         "phases",
         "falls",
         "pad",
@@ -151,6 +154,7 @@ impl Rules {
         "hiring",
         "lengths",
         "fighters",
+        "lasting",
     ];
 
     /// Puts the rules together from the content files. `read` gives the text of the file with
@@ -191,6 +195,7 @@ impl Rules {
             hiring: from_file("hiring", &read)?,
             lengths: from_file("lengths", &read)?,
             fighters: from_file("fighters", &read)?,
+            lasting: from_file("lasting", &read)?,
         };
         rules.check()?;
         Ok(rules)
@@ -284,6 +289,10 @@ impl Rules {
                 self.hiring.as_ref().map_or(Ok(()), HiringRules::check),
             ),
             ("fighters", self.check_fighters()),
+            (
+                "lasting",
+                self.lasting.as_ref().map_or(Ok(()), LastingRules::check),
+            ),
         ] {
             result.map_err(|why| format!("{name}.json: {why}"))?;
         }

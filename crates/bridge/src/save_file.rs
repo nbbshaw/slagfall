@@ -29,6 +29,23 @@ pub(crate) fn read<T>(
     path: &Path,
     read: impl Fn(&str) -> Result<T, LoadError>,
 ) -> Option<Result<T, LoadError>> {
+    look_through(path, read, false)
+}
+
+/// The same, but stops at a file from another version. Going back to an older one behind it would
+/// lose what the other version wrote.
+pub(crate) fn read_unless_newer<T>(
+    path: &Path,
+    read: impl Fn(&str) -> Result<T, LoadError>,
+) -> Option<Result<T, LoadError>> {
+    look_through(path, read, true)
+}
+
+fn look_through<T>(
+    path: &Path,
+    read: impl Fn(&str) -> Result<T, LoadError>,
+    stop_at_other_version: bool,
+) -> Option<Result<T, LoadError>> {
     let mut refused = None;
     // A complete new file is left over when a write was stopped just before the swap. It counts
     // only if nothing else can be read.
@@ -42,12 +59,23 @@ pub(crate) fn read<T>(
         };
         match result {
             Ok(found) => return Some(Ok(found)),
+            Err(why @ LoadError::OtherVersion(_)) if stop_at_other_version => {
+                return Some(Err(why));
+            }
             // The first write of all was stopped halfway, so there never was a save.
             Err(_) if refused.is_none() && path.extension().is_some_and(|end| end == "new") => {}
             Err(why) => refused = refused.or(Some(Err(why))),
         }
     }
     refused
+}
+
+/// Moves a file that cannot be read out of the way, in case somebody can still mend it.
+pub(crate) fn put_aside(path: &Path) -> io::Result<()> {
+    match fs::rename(path, beside(path, ".damaged")) {
+        Err(why) if why.kind() != ErrorKind::NotFound => Err(why),
+        _ => Ok(()),
+    }
 }
 
 /// Removes the save, once its run is over. Tries every file, even if one cannot be removed.
@@ -76,7 +104,7 @@ mod tests {
 
     use slagfall_sim::LoadError;
 
-    use super::{beside, read, remove, write};
+    use super::{beside, put_aside, read, read_unless_newer, remove, write};
 
     fn place(name: &str) -> PathBuf {
         let folder = std::env::temp_dir().join(format!("slagfall-{name}-{}", std::process::id()));
@@ -149,6 +177,34 @@ mod tests {
         let path = place("first");
         fs::write(beside(&path, ".new"), "ru").unwrap();
         assert_eq!(read(&path, good), None);
+    }
+
+    #[test]
+    fn a_newer_file_is_not_passed_over_for_an_older_one() {
+        let path = place("newer");
+        let newer = |text: &str| match text {
+            "newer" => Err(LoadError::OtherVersion(text.to_owned())),
+            _ => good(text),
+        };
+        write(&path, "run 1").unwrap();
+        write(&path, "newer").unwrap();
+        let refused = Some(Err(LoadError::OtherVersion("newer".into())));
+        assert_eq!(read_unless_newer(&path, newer), refused);
+        assert_eq!(read(&path, newer), Some(Ok("run 1".into())));
+        // Damage still falls back.
+        fs::write(&path, "x").unwrap();
+        assert_eq!(read_unless_newer(&path, newer), Some(Ok("run 1".into())));
+    }
+
+    #[test]
+    fn a_damaged_file_can_be_put_aside_for_a_new_one() {
+        let path = place("aside");
+        put_aside(&path).unwrap();
+        fs::write(&path, "x").unwrap();
+        put_aside(&path).unwrap();
+        write(&path, "run 1").unwrap();
+        assert_eq!(read(&path, good), Some(Ok("run 1".into())));
+        assert_eq!(fs::read(beside(&path, ".damaged")).unwrap(), b"x");
     }
 
     #[test]

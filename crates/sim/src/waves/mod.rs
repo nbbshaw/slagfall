@@ -17,13 +17,14 @@ pub use rules::{EnemyRules, WaveRules};
 use crate::clock::Clock;
 use crate::crews::{Crew, Task};
 use crate::falls::Zone;
+use crate::lasting::Blow;
 use crate::machines::MainSite;
 use crate::paths::{Ways, centre, tile_of};
 use crate::point::Point;
 use crate::random::Random;
 use crate::save::ensure;
 use crate::sim::Sim;
-use crate::{Corner, EventKind, Outcome, Phase, STEPS_PER_SECOND, UNITS_PER_TILE};
+use crate::{Corner, EventKind, Phase, STEPS_PER_SECOND, UNITS_PER_TILE};
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
 pub(crate) const VERSION: u32 = 6;
@@ -743,7 +744,11 @@ impl Sim {
                 continue;
             }
             if at_pad {
-                let damage = rules.pad_damage_per_second.min(self.pad.health);
+                let damage = if self.is_pad_spared() {
+                    0
+                } else {
+                    rules.pad_damage_per_second.min(self.pad.health)
+                };
                 self.pad.health -= damage;
                 let health = self.pad.health;
                 self.tell_of_wave(WaveEvent::EnemyHitPad {
@@ -753,8 +758,8 @@ impl Sim {
                     damage,
                     health,
                 });
-                if health == 0 {
-                    self.end(Outcome::PadLost);
+                self.pad_was_hit(damage, Blow::Machine);
+                if self.clock.outcome.is_some() {
                     return;
                 }
                 continue;

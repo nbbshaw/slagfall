@@ -1,0 +1,15 @@
+{
+  "on": false,
+  "losses_count_from_fall": 2,
+  "giving_up_counts_from_fall": 3,
+  "most_choices": 3,
+  "wins_before_harder": 2,
+  "causes": {
+    "crews_down": 2,
+    "no_metal_seconds": 20,
+    "big_hit_size": 3
+  },
+  "grace_period": [{ "health_percent": 10, "spared_seconds": 10 }],
+  "longer_form": [{ "more_choices": 1 }],
+  "lost_property": [{ "metal": 60, "least_tiles_away": 12 }]
+}

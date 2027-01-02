@@ -1931,3 +1931,52 @@ fn a_save_with_impossible_fighters_is_refused() {
         assert!(!with(save, path, value), "{what}");
     }
 }
+
+/// The recording has every lasting upgrade, and its pad is spared once before it is lost.
+#[test]
+fn impossible_lasting_upgrades_are_refused() {
+    let lasting = |sim: &Sim| sim.snapshot().lasting;
+    let spared = save_when(|sim| lasting(sim).is_some_and(|all| !all.can_spare_outpost));
+    let lost = save_when(|sim| lasting(sim).is_some() && sim.outcome().is_some());
+    let edit = |good: &Value, change: &dyn Fn(&mut Value)| {
+        is_refused(good, |save| change(&mut save["lasting"]["state"]))
+    };
+    let step = spared["clock"]["state"]["step"].as_u64().unwrap();
+    assert!(!edit(&spared, &|all| all["carried"]["danger"] = 3.into()));
+    assert!(!edit(&spared, &|all| all["spared_until"] = step.into()));
+    for change in [
+        (|all| all["carried"]["danger"] = 4.into()) as fn(&mut Value),
+        |all| all["carried"]["upgrades"]["grace_period"] = 2.into(),
+        |all| all["spared_until"] = 9_000.into(),
+        |all| all["spared_until"] = 1.into(),
+        |all| all["property"]["pile"] = 10.into(),
+        |all| all["lost_to"] = "no_metal".into(),
+        |all| all["troubles"][0]["fall"] = 2.into(),
+        |all| all["troubles"][0]["fall"] = 0.into(),
+        |all| all["troubles"][0]["by_slag"] = u32::MAX.into(),
+        |all| all["troubles"][0]["steps_without_metal"] = 9_000.into(),
+        |all| {
+            let first = all["troubles"][0].clone();
+            all["troubles"].as_array_mut().unwrap().push(first);
+        },
+        // Spared or with property, but without the upgrade for it.
+        |all| {
+            all["carried"]["upgrades"]
+                .as_object_mut()
+                .unwrap()
+                .remove("grace_period");
+        },
+        |all| {
+            all["carried"]["upgrades"]
+                .as_object_mut()
+                .unwrap()
+                .remove("lost_property");
+        },
+    ] {
+        assert!(edit(&spared, &change));
+    }
+    assert!(edit(&lost, &|all| all["lost_to"] = Value::Null));
+    assert!(is_refused(&spared, |save| {
+        save["lasting"]["rules"] = Value::Null
+    }));
+}

@@ -53,6 +53,17 @@ impl Random {
         Self::for_fall(seed ^ 0x6c65_6e67_7468_2121, 0)
     }
 
+    /// Where the property of the last outpost lies.
+    pub(crate) fn for_lost_property(seed: u64) -> Self {
+        Self::for_fall(seed ^ 0x6c6f_7374_2070_726f, 0)
+    }
+
+    /// Which upgrades the player can pick from after the run on this seed. `picked` is how many
+    /// they have already, so that the same seed can offer others the next time.
+    pub(crate) fn for_pick(seed: u64, picked: u32) -> Self {
+        Self::for_fall(seed ^ 0x7069_636b_2061_6761, picked)
+    }
+
     fn next(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
         let mut z = self.0;
