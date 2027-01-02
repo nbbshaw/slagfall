@@ -84,8 +84,8 @@ pub const RECORDINGS: [(&str, &str); 40] = [
     ("lengths.json", include_str!("../tests/lengths.json")),
     ("powder.json", include_str!("../tests/powder.json")),
     ("rough.json", include_str!("../tests/rough.json")),
-    ("stores.json", include_str!("../tests/stores.json")),
     ("fighters.json", include_str!("../tests/fighters.json")),
+    ("stores.json", include_str!("../tests/stores.json")),
 ];
 
 /// Plays every recording. Returns the checksum this device reaches for the fall loop, so every
