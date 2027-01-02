@@ -526,7 +526,8 @@ func _on_run_ended(event: Dictionary) -> void:
 	var title := tr(_features.end_title(event.outcome)).format({"fall": event.fall})
 	var score := tr("screen.report.score").format(
 			{"kept": event.rare_metal, "gathered": event.rare_metal_gathered})
-	_hud.report.show_report(title, _features.add_to_report(score + "\n" + _report.run_text(), true), true)
+	_hud.report.show_report(title, _features.add_to_report(score + "\n" + _report.run_text(), true), true,
+			AuditReceipt.for_run(_sim, event))
 	_hud.targets.close()
 
 

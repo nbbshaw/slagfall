@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/region/report_panel.gd" id="report_panel"]
+[ext_resource type="PackedScene" path="res://scenes/receipt/receipt_view.tscn" id="receipt"]
 
 [node name="ReportPanel" type="PanelContainer"]
 script = ExtResource("report_panel")
@@ -61,3 +62,7 @@ unique_name_in_owner = true
 layout_mode = 2
 visible = false
 autowrap_mode = 3
+
+[node name="Receipt" parent="Lines/ReportScroll/Words" instance=ExtResource("receipt")]
+unique_name_in_owner = true
+layout_mode = 2

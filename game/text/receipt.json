@@ -1,0 +1,30 @@
+{
+	"_about": "Tally's site audit receipt, in the report at the end of a run. `facts` are lines about what happened. One with `count` shows while that count of the run is above 0, and its number. One with `none_of` shows while that count is 0, with a text from receipt.csv as its value. `won` limits a line to runs that were won or lost, and `always` puts it on every receipt it fits. One that is `about_people` jokes about the crews, so it stays away once somebody died. `lands` has one line for each kind of land. The words are in receipt.csv.",
+	"most_lines": 4,
+	"facts": [
+		{"key": "receipt.casualties", "count": "casualties", "always": true},
+		{"key": "receipt.no_casualties", "none_of": "casualties", "won": true},
+		{"key": "receipt.guns_clicked_empty", "count": "guns_clicked_empty"},
+		{"key": "receipt.orders_refused", "count": "orders_refused", "about_people": true},
+		{"key": "receipt.nests_hit_by_slag", "count": "nests_hit_by_slag"},
+		{"key": "receipt.belts_cut", "count": "belts_cut"},
+		{"key": "receipt.trucks_broken", "count": "trucks_broken"},
+		{"key": "receipt.slag_cooled", "count": "slag_cooled"},
+		{"key": "receipt.shields_held_large", "count": "shields_held_large"},
+		{"key": "receipt.audits_passed", "count": "audits_passed"},
+		{"key": "receipt.food_ran_out_count", "count": "food_ran_out_count", "about_people": true}
+	],
+	"lands": {
+		"canyon": "receipt.canyon",
+		"fungus_forest": "receipt.fungus_forest",
+		"glass_desert": "receipt.glass_desert",
+		"megastructure": "receipt.megastructure",
+		"polar_ice": "receipt.polar_ice",
+		"slag_sea": "receipt.slag_sea"
+	},
+	"verdicts": {
+		"won": "receipt.verdict.won",
+		"won_with_casualties": "receipt.verdict.won_with_casualties",
+		"lost": "receipt.verdict.lost"
+	}
+}

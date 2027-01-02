@@ -1,0 +1,29 @@
+keys,en,_notes
+receipt.title,TALLY'S SITE AUDIT RECEIPT,"Heading, at the end of the report on a run. The whole receipt is a joke: a cold expense report about surviving. Below it are 1 to 4 lines, each with a value at the right."
+receipt.casualties,Memorials archived permanently,The value is how many people died. The one line without a joke.
+receipt.no_casualties,Unscheduled employee vacancies,Only after a win in which nobody died. The value is the next line.
+receipt.no_casualties.value,0 (Actuaries baffled),
+receipt.guns_clicked_empty,Turrets operated as decorative clickers,The value is how often a gun had no powder.
+receipt.orders_refused,Executive orders politely ignored,The value is how many of the player's orders were refused.
+receipt.nests_hit_by_slag,Pest control outsourced to gravity,The value is how often slag fell on a nest.
+receipt.belts_cut,Conveyor belts turned into confetti,The value is how often slag cut a belt.
+receipt.trucks_broken,Vehicles converted to yard art,The value is how many trucks broke.
+receipt.slag_cooled,Sky boulders swept up,The value is how many pieces of slag cooled down.
+receipt.shields_held_large,Catastrophes bounced off umbrellas,The value is how many large pieces of slag the shields stopped.
+receipt.audits_passed,Inspections survived with creative framing,The value is how many audits were passed.
+receipt.food_ran_out_count,Meals replaced with motivational speeches,The value is how often food ran out.
+receipt.canyon,Echoes briefly mistaken for incoming waves,"Only in a canyon. Made up, like all lines about the land."
+receipt.canyon.value,3,
+receipt.fungus_forest,Crew lungs remaining >98% non-fungal,Only in a fungus forest.
+receipt.fungus_forest.value,Within tolerance,
+receipt.glass_desert,Boot soles shredded by scenic vitrified silica,Only in a glass desert.
+receipt.glass_desert.value,100%,
+receipt.megastructure,Ancient alien warranty clauses probably violated,Only on a megastructure.
+receipt.megastructure.value,7,
+receipt.polar_ice,Crew tempted to hug glowing slag for warmth,Only on polar ice.
+receipt.polar_ice.value,All,
+receipt.slag_sea,Sky successfully swept off of older sky,Only on a slag sea.
+receipt.slag_sea.value,Too much,
+receipt.verdict.won,VERDICT: Suspiciously competent. Bonus: one (1) firm nod.,"Last line, after a win in which nobody died."
+receipt.verdict.won_with_casualties,VERDICT: Site profitable. Filing the hard parts under 'remembered.',"Last line, after a win in which somebody died. No joke about them."
+receipt.verdict.lost,VERDICT: Total write-off. Better luck on the next crater.,"Last line, after a loss."

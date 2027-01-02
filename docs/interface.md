@@ -30,6 +30,7 @@ The game shows one screen at a time. `game/scenes/main.tscn` only switches betwe
 | The list of everything that is stored | `game/scripts/stores/`, `game/text/stores.csv` |
 | The panel of the outpost, where the player buys its next level and picks a crew. Switched on and off by the simulation | `game/scenes/levels/`, `game/scripts/levels/`, `game/text/levels.csv` |
 | The button that ends a run once it is safe | `game/scripts/finish/`, `game/text/finish.csv` |
+| Tally's site audit receipt, the last thing in the report at the end of a run. Its lines and when each one fits are in `game/text/receipt.json`, and the words in `game/text/receipt.csv`. Away while jokes are at 0. Facts never stand only there | `game/scenes/receipt/`, `game/scripts/receipt/` |
 | Waves of enemies: the way they walk, the enemies and their hits | `game/scenes/waves/`, `game/scripts/waves/` |
 | Lobbers, enemies that throw shells from far away: the shells in the air and the marks where they land | `game/scripts/lobbers/`, `game/text/lobbers.csv` |
 | The hive: its nests, pods and watcher, and what it has learned. Off in `game/data/hive.json` | `game/scripts/hive/`, `game/text/hive.csv` |
