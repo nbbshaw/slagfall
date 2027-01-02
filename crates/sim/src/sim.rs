@@ -181,7 +181,12 @@ impl Sim {
             seed,
             clock: Clock::new(&rules, &region),
             shields: starting_shields(&rules, &pad),
-            people: starting_people(seed, &rules, &crews),
+            people: starting_people(
+                seed,
+                &rules,
+                &crews,
+                lasting.as_ref().and_then(Lasting::face),
+            ),
             crews,
             fetching: Fetching::new(&rules),
             shelter_alone: None,
@@ -227,6 +232,7 @@ impl Sim {
             walls: Walls::new(&rules),
             rules,
         };
+        sim.fit_familiar_part();
         sim.leave_lost_property();
         sim.start_scouting();
         sim.tell_side();
@@ -413,6 +419,7 @@ impl Sim {
 
     pub(crate) fn say(&mut self, kind: EventKind) {
         self.note_harm(&kind);
+        self.note_first_down(&kind);
         let step = self.clock.step;
         let person = self.tell_people(&kind);
         self.events.push(Event { step, kind });

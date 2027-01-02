@@ -72,15 +72,17 @@ impl Sim {
 
     /// How much this crew gathers in a second, against a crew of the start.
     pub(crate) fn gather_percent(&self, crew: u32) -> u32 {
-        self.specialist_rules(crew)
-            .map_or(100, |rules| rules.gather_percent)
+        let rules = self.specialist_rules(crew);
+        rules.map_or(100, |rules| rules.gather_percent) * self.familiar_percent(crew) / 100
     }
 
     /// How fast this crew does a task that counts as building, and 100 for any other.
     pub(crate) fn build_percent(&self, crew: u32, task: Task) -> u32 {
+        if !task.is_building() {
+            return 100;
+        }
         let rules = self.specialist_rules(crew);
-        let rules = rules.filter(|_| task.is_building());
-        rules.map_or(100, |rules| rules.build_percent)
+        rules.map_or(100, |rules| rules.build_percent) * self.familiar_percent(crew) / 100
     }
 
     fn price_of_level(&self) -> Option<LevelPrice> {

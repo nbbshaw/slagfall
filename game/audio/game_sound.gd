@@ -253,6 +253,8 @@ static func sound_for(event: Dictionary) -> String:
 			return "question_asked"
 		"trained":
 			return "upgrade_fitted"
+		"crew_got_up":
+			return "crew_recovered"
 		"crew_schooled":
 			return "upgrade_fitted"
 		"crew_evacuated":

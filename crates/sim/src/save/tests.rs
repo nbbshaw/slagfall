@@ -1797,7 +1797,7 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             }),
             58 => Order::Rams(RamOrder::BuyRam),
             45 => Order::Trainings(TrainingOrder::Train {
-                training: Training::ALL[random.below(3) as usize],
+                training: Training::ALL[random.below(4) as usize],
                 pay: Pay::Metal,
             }),
             46 => Order::Trainings(TrainingOrder::Rally),
@@ -2578,6 +2578,44 @@ fn a_save_with_impossible_trainings_is_refused() {
 }
 
 #[test]
+fn a_save_with_impossible_first_aid_is_refused() {
+    let went = |command: &Command| {
+        let training = Training::FirstAidCourse;
+        matches!(&command.order, Order::Trainings(TrainingOrder::Train { training: one, .. }) if *one == training)
+    };
+    let replay = recordings().find(|one| one.commands.iter().any(went));
+    let mut save = None;
+    replay
+        .unwrap()
+        .watch(|sim, _| {
+            let view = sim.snapshot().trainings.unwrap();
+            if view.first_aid_course.is_some_and(|aid| aid.used) {
+                save.get_or_insert_with(|| body(sim));
+            }
+        })
+        .unwrap();
+    let save = save.unwrap();
+    let with = |path: &str, value: Value| {
+        let mut save = save.clone();
+        *save.pointer_mut(path).expect(path) = value;
+        load(&with_header(&save.to_string(), BUILD)).map(|_| ())
+    };
+    let crew = "/trainings/state/first_down";
+    assert_eq!(with(crew, 2.into()), Ok(()));
+    for (what, path, value) in [
+        ("nobody we know", crew, 99.into()),
+        (
+            "never trained",
+            "/trainings/state/taken",
+            serde_json::json!([]),
+        ),
+    ] {
+        let refused = with(path, value).expect_err(what).to_string();
+        assert!(refused.contains("gets first aid"), "{what}: {refused}");
+    }
+}
+
+#[test]
 fn a_save_with_an_impossible_schooling_is_refused() {
     let went = |command: &Command| {
         let order = &command.order;
@@ -2846,6 +2884,18 @@ fn impossible_lasting_upgrades_are_refused() {
                 serde_json::json!(["rally", "rally"]);
         },
         |save| save["lasting"]["rules"]["handover_notes"] = serde_json::json!([]),
+    ] {
+        assert!(is_refused(&passed, change));
+    }
+    // Somebody other than the one who came back, or somebody who cannot.
+    for change in [
+        (|save| save["people"]["state"][0]["job"] = 1.into()) as fn(&mut Value),
+        |save| save["lasting"]["state"]["carried"]["face"]["job"] = 1.into(),
+        |save| save["lasting"]["rules"]["familiar_face"] = serde_json::json!([]),
+        |save| {
+            save["people"]["state"][0]["job"] = 99.into();
+            save["lasting"]["state"]["carried"]["face"]["job"] = 99.into();
+        },
     ] {
         assert!(is_refused(&passed, change));
     }

@@ -735,7 +735,9 @@ impl Sim {
     /// As calm begins, crews that are down wait for treatment.
     pub(crate) fn care_for_crews(&mut self) {
         self.calm_finds_home();
+        // Free help comes first, so the first aid course never costs the player any.
         self.rescue_if_stuck();
+        self.first_aid();
         for index in 0..self.crews.len() {
             self.ask_for_treatment(index);
         }

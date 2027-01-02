@@ -1,10 +1,11 @@
 //! Trainings of the governor. Slag does no harm here unless a test says so.
 
 use super::chains::{chain_rules, chains, rich_on, whole_line};
+use super::shapes::shipped_with;
 use super::*;
 use slagfall_sim::{
-    GoodsPrice, Pay, QuestionEvent, RoughEvent, RoughRules, Snapshot, Training, TrainingEvent,
-    TrainingOrder, TrainingRules, TrainingsView, ZoneView,
+    FallKind, GoodsPrice, Pay, QuestionEvent, RoughEvent, RoughRules, Snapshot, Training,
+    TrainingEvent, TrainingOrder, TrainingRules, TrainingsView, ZoneView,
 };
 
 /// How long before a landing its zone shows exactly.
@@ -19,6 +20,7 @@ pub(super) fn training_rules() -> TrainingRules {
     let text = content("trainings").replacen("\"on\": false,", "", 1);
     let mut rules: TrainingRules = serde_json::from_str(&text).unwrap();
     rules.first_card_fall = 2;
+    rules.first_aid_course = None;
     rules.choices = 2;
     rules.metal = 0;
     rules.rare_metal = vec![0, 0, 0];
@@ -124,7 +126,17 @@ fn numbers_out_of_range_are_refused() {
             "count of instead_of_metal",
         ),
         ("_percent\": 200", "_percent\": 99", "rally speed_percent"),
-        ("\"seconds\": 20", "\"seconds\": 0", "rally seconds"),
+        ("\"seconds\": 15", "\"seconds\": 0", "rally seconds"),
+        (
+            "health_percent\": 50",
+            "health_percent\": 0",
+            "health_percent",
+        ),
+        (
+            "health_percent\": 50",
+            "health_percent\": 101",
+            "health_percent",
+        ),
         (
             "spare_seconds\": 1",
             "spare_seconds\": 11",
@@ -573,6 +585,89 @@ fn the_drill_takes_each_crew_out_as_late_as_it_can() {
     assert!(
         left > 30 && just_in_time > 20 && covered > 0,
         "{left} {just_in_time} {covered}"
+    );
+}
+
+/// Any zone of a shower may bring the huge piece, so crews leave all of them as if it did.
+#[test]
+fn the_drill_takes_every_zone_of_a_shower_for_the_huge_one() {
+    const HUGE: u32 = 4;
+    let (mut left, mut only_for_the_huge_one, mut saved, mut stayed) = (0, 0, 0, 0);
+    for seed in 0..120 {
+        let mut rules = with_trainings(rules());
+        let mut shapes = shipped_with("shapes").shapes.unwrap();
+        shapes.kinds = vec![FallKind::Shower];
+        shapes.shower_large_size = HUGE;
+        rules.shapes = Some(shapes);
+        rules.crews.speed_per_second = 384;
+        rules.pad.health = 10_000;
+        rules.crews.health = 10_000;
+        rules.shields.start.clear();
+        let blast = rules.falls.blast_radius_per_size;
+        let mut sim = trained(seed, rules, Training::EvacuationDrill);
+        give(&mut sim, move_crew(1, 9_700, 8_192));
+        give(&mut sim, move_crew(2, 8_192, 6_700));
+        give(&mut sim, move_crew(3, 6_900, 9_000));
+        let mut drilled = Vec::new();
+        while sim.snapshot().phase != Phase::Salvage {
+            let before = sim.snapshot();
+            let hidden = before.next_fall.as_ref().and_then(|news| news.hidden_size);
+            let reach = |zone: &ZoneView| {
+                let more = hidden.map_or(0, |size| size - zone.likely_size) as i32;
+                zone.radius + zone.blast_radius + more * blast
+            };
+            let events = sim.advance();
+            let now = sim.snapshot();
+            for event in told(&events) {
+                let TrainingEvent::CrewEvacuated { crew, zone, x, y } = event else {
+                    continue;
+                };
+                drilled.push(crew);
+                left += 1;
+                let exact = || now.zones.iter().filter(|zone| !zone.rough);
+                for other in exact() {
+                    let is_out = !within((other.x, other.y), (x, y), reach(other));
+                    assert!(is_out, "seed {seed}: into {other:?}");
+                }
+                let at = before.crews.iter().find(|one| one.id == crew).unwrap();
+                let from = exact().find(|one| one.zone == zone).unwrap();
+                let only_for_huge = !reaches(from, (at.x, at.y));
+                assert!(
+                    !only_for_huge || hidden.is_some(),
+                    "seed {seed}: it is down"
+                );
+                only_for_the_huge_one += u32::from(only_for_huge);
+            }
+            for zone in &before.zones {
+                if now.zones.iter().any(|one| one.zone == zone.zone) {
+                    continue;
+                }
+                let landed_huge = events.iter().any(
+                    |event| matches!(event.kind, EventKind::SlagLanded { size, .. } if size == HUGE),
+                );
+                for crew in &now.crews {
+                    let at = (crew.x, crew.y);
+                    let is_in = within((zone.x, zone.y), at, reach(zone));
+                    assert!(
+                        !is_in || drilled.contains(&crew.id),
+                        "seed {seed}: crew {} is left behind",
+                        crew.id
+                    );
+                }
+                saved += u32::from(landed_huge && !drilled.is_empty());
+                // Once the huge piece is down, nobody leaves for the sake of it.
+                let for_huge = reach(zone) + (HUGE - zone.likely_size) as i32 * blast;
+                let stays = now.crews.iter().any(|crew| {
+                    let in_reach = |reach| within((zone.x, zone.y), (crew.x, crew.y), reach);
+                    !drilled.contains(&crew.id) && in_reach(for_huge) && !in_reach(reach(zone))
+                });
+                stayed += u32::from(hidden.is_none() && stays);
+            }
+        }
+    }
+    assert!(
+        left > 30 && only_for_the_huge_one > 10 && saved > 10 && stayed > 2,
+        "{left} {only_for_the_huge_one} {saved} {stayed}"
     );
 }
 

@@ -11,9 +11,10 @@ use crate::hiring::{HiringEvent, HiringOrder};
 use crate::levels::{LevelOrder, Specialist};
 use crate::point::Point;
 use crate::salvage::Pile;
+use crate::waves::WaveEvent;
 use crate::{
     ChargeOrder, Command, EventKind, FinishedReason, Food, Land, Order, Pay, Phase, RefusedReason,
-    Rules, STEPS_PER_SECOND, Sim, TaskKind, TruckOrder, UpgradeOrder,
+    Rules, STEPS_PER_SECOND, Sim, TaskKind, Training, TrainingOrder, TruckOrder, UpgradeOrder,
 };
 
 const CALM: u32 = 60 * STEPS_PER_SECOND;
@@ -389,6 +390,86 @@ fn one_that_is_down_is_gone_and_costs_nothing() {
     assert!(events.iter().any(stopped), "{events:?}");
     assert_eq!(sim.snapshot().people, people);
     assert_eq!(sim.salvage.rare_metal, 500);
+    saves_well(&sim);
+}
+
+/// With the first aid course, and a relief crew that is crew 4.
+fn with_first_aid() -> Sim {
+    let mut rules = rules(&["trainings"]);
+    rules.falls.blast_radius_per_size = crate::MAP_SIZE;
+    let trainings = rules.trainings.as_mut().unwrap();
+    (trainings.rally, trainings.evacuation_drill) = (None, None);
+    trainings.foreman_school = false;
+    let mut sim = with_relief(rules);
+    let learn = TrainingOrder::Train {
+        training: Training::FirstAidCourse,
+        pay: Pay::Metal,
+    };
+    give(&mut sim, Order::Trainings(learn));
+    sim
+}
+
+/// Whether first aid is used up, and who gets it.
+fn aid(sim: &Sim) -> (bool, Option<u32>) {
+    let aid = sim.snapshot().trainings.unwrap().first_aid_course.unwrap();
+    (aid.used, aid.gets_up)
+}
+
+fn enemy_downs(sim: &mut Sim, id: u32) {
+    knock_down(sim, id);
+    let at = sim.crews.iter().find(|crew| crew.id == id).unwrap().at;
+    sim.say(EventKind::Waves(WaveEvent::EnemyHitCrew {
+        enemy: 1,
+        crew: id,
+        x: at.x,
+        y: at.y,
+        damage: 100,
+        health: 0,
+    }));
+}
+
+#[test]
+fn one_that_slag_puts_down_leaves_first_aid_to_the_others() {
+    let mut sim = with_first_aid();
+    // Only now, so that nobody is down from the first fall.
+    sim.rules.crews.damage_per_size = 100;
+    for crew in 1..=3 {
+        give(&mut sim, Order::ShelterCrew { crew });
+    }
+    to_the_end_of_salvage(&mut sim);
+    let down = sim.crews.iter().filter(|crew| crew.health == 0);
+    assert_eq!(down.map(|crew| crew.id).collect::<Vec<_>>(), [4]);
+    assert_eq!(aid(&sim), (false, None));
+    saves_well(&sim);
+    run(&mut sim, 1);
+    assert_eq!(ids(&sim), [1, 2, 3]);
+    saves_well(&sim);
+}
+
+#[test]
+fn one_put_down_on_its_way_home_leaves_first_aid_to_the_next() {
+    let mut sim = with_first_aid();
+    to_the_end_of_salvage(&mut sim);
+    stand(&mut sim, 4, 20);
+    while sim.relief_stage(4) != Some(ReliefStage::GoesHome) {
+        sim.advance();
+    }
+    enemy_downs(&mut sim, 4);
+    sim.advance();
+    assert_eq!(ids(&sim), [1, 2, 3]);
+    assert_eq!(aid(&sim), (false, None));
+    saves_well(&sim);
+
+    enemy_downs(&mut sim, 2);
+    sim.advance();
+    assert_eq!(aid(&sim), (true, Some(2)));
+    saves_well(&sim);
+    let fall = sim.clock.fall;
+    while sim.clock.fall == fall {
+        sim.advance();
+    }
+    assert_eq!(sim.crews[1].health, 50);
+    assert_eq!(aid(&sim), (false, None));
     saves_well(&sim);
 }
 
