@@ -141,6 +141,17 @@ impl Clock {
         }
     }
 
+    /// The step on which the warning of this fall began. Only for the warning and the fall itself.
+    pub(crate) fn warning_began(&self, rules: &Rules) -> u32 {
+        let phases = &rules.phases;
+        let fall = match self.phase {
+            Phase::Fall => phases.fall_seconds,
+            _ => 0,
+        };
+        let seconds = phases.warning_seconds + fall;
+        self.phase_ends.saturating_sub(seconds * STEPS_PER_SECOND)
+    }
+
     pub(crate) fn is_hard_fall(&self) -> bool {
         self.hard_fall
     }

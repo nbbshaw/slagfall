@@ -81,7 +81,8 @@ pub use charges::{ChargeEvent, ChargeOrder, ChargeRules, ChargesView};
 pub use clock::{CalmPercent, PhaseRules};
 pub use crews::{CrewRules, CrewStart};
 pub use falls::{
-    FallKind, FallNews, FallRules, HeavySlag, RoughEvent, RoughRules, ShapeEvent, ShapeRules,
+    FallKind, FallNews, FallRules, HeavySlag, NarrowRules, RoughEvent, RoughRules, ShapeEvent,
+    ShapeRules,
 };
 pub use fetching::{FetchingEvent, FetchingOrder, FetchingRules};
 pub use fighters::{

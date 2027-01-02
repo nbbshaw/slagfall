@@ -249,6 +249,7 @@ fn the_shipped_rules_have_the_features_of_this_build() {
     assert_eq!(file("guns")["powder"]["on"], true);
     assert_eq!(file("charges")["only_ordered"], true);
     assert_eq!(file("falls")["rough"]["on"], true);
+    assert_eq!(file("falls")["rough"]["narrows"]["on"], false);
     assert_eq!(file("salvage")["uncovered"]["on"], true);
     assert_eq!(file("lengths")["heavy_falls"]["on"], false);
     // Numbers that are 0 while the rule is off.

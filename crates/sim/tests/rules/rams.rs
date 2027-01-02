@@ -556,6 +556,7 @@ fn it_goes_by_what_the_player_knows_of_a_rough_area() {
         first_fall: 1,
         radius: 1536,
         exact_seconds: 10,
+        narrows: None,
     });
     let (shoves, _) = shoves_to_zones(&rules);
     let (mut rough, mut exact) = (0, 0);
@@ -757,6 +758,7 @@ fn it_never_shoves_an_enemy_off_the_map() {
         first_fall: 1,
         radius: 1536,
         exact_seconds: 1,
+        narrows: None,
     });
     let marcher = &mut rules.waves.as_mut().unwrap().marcher;
     (marcher.damage_per_size, marcher.speed_per_second) = (0, 1500);

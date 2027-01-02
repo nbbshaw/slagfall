@@ -783,6 +783,7 @@ fn one_out_in_the_open_is_told_when_it_stands_in_an_exact_zone() {
             first_fall: 1,
             radius: 1_536,
             exact_seconds: 10,
+            narrows: None,
         });
         let fighters = rules.fighters.as_mut().unwrap();
         (fighters.at_start, fighters.health) = (2, 10_000);

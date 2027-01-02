@@ -151,7 +151,6 @@ impl Sim {
         };
         let reach = self.beacon_reach(at, rules);
         let hold = self.upgraded_beacon_hold(rules.hold);
-        let most_offset = self.most_offset();
         // Each with its area, and how far from the middle of that its own middle can be.
         let mut near: Vec<(&Zone, Area, i32)> = self
             .zones
@@ -159,7 +158,7 @@ impl Sim {
             .filter(|zone| self.is_shown(zone))
             .map(|zone| {
                 let area = self.known_area(zone);
-                (zone, area, if area.is_rough { most_offset } else { 0 })
+                (zone, area, self.most_offset(&area))
             })
             .filter(|(_, area, offset)| at.within(reach + offset, area.centre))
             .collect();
@@ -254,7 +253,7 @@ impl Sim {
         for zone in maybe {
             let size = zone.likely_size as usize;
             let area = self.known_area(zone);
-            let offset = if area.is_rough { self.most_offset() } else { 0 };
+            let offset = self.most_offset(&area);
             let (inside, all) = share_within(at, reach, area.centre, offset);
             // From the fullest down, so that no piece counts twice.
             for before in (0..(room + 1).saturating_sub(size)).rev() {

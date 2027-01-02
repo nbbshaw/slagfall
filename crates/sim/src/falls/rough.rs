@@ -2,6 +2,9 @@
 //! seconds before its own slag lands, or sooner near a mast (`masts/`)
 //! or with Checked twice (`lasting/checked.rs`).
 //!
+//! With `narrows`, the area starts larger, and moves and narrows down to the zone in steps. Each
+//! area lies wholly inside the one before, so what the map has called safe stays safe.
+//!
 //! Everything the player could learn from goes by [`Sim::known_area`]. What is rough follows from
 //! the seed, the step and what those two have shown, so there is no state to keep here.
 
@@ -10,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use super::{Zone, somewhere_within};
 use crate::point::Point;
 use crate::random::Random;
-use crate::rules::in_range;
+use crate::rules::{if_on, in_range};
 use crate::sim::Sim;
 use crate::{EventKind, MAP_SIZE, STEPS_PER_SECOND, ZoneView};
 
@@ -24,13 +27,62 @@ pub struct RoughRules {
     pub radius: i32,
     /// How long before its own slag lands a zone shows exactly.
     pub exact_seconds: u32,
+    /// Lets the area start larger, and move and narrow down.
+    #[serde(
+        default,
+        deserialize_with = "if_on",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub narrows: Option<NarrowRules>,
+}
+
+/// In `falls.json`, as `narrows` in `rough`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NarrowRules {
+    /// How large the area is at first, in place of the `radius` that it has without this.
+    pub radius: i32,
+    /// How often the area changes before it gives way to the exact zone. These changes and that one
+    /// are evenly spread over the time from the start of the warning.
+    pub changes: u32,
+}
+
+/// Every step leaves this much room, so that rounding never puts an area outside the one before.
+const SPARE: i32 = 3;
+
+impl NarrowRules {
+    fn check(&self, zone_radius: i32) -> Result<(), String> {
+        in_range("narrows radius", self.radius, zone_radius + 1, MAP_SIZE / 2)?;
+        in_range("narrows changes", self.changes, 1, 20)
+    }
 }
 
 impl RoughRules {
     pub(crate) fn check(&self, zone_radius: i32) -> Result<(), String> {
         in_range("rough first_fall", self.first_fall, 1, 1000)?;
         in_range("rough radius", self.radius, zone_radius + 1, MAP_SIZE / 2)?;
-        in_range("rough exact_seconds", self.exact_seconds, 1, 1000)
+        in_range("rough exact_seconds", self.exact_seconds, 1, 1000)?;
+        self.narrows
+            .as_ref()
+            .map_or(Ok(()), |rules| rules.check(zone_radius))
+    }
+}
+
+/// How often to look for a next middle at random. Near the edge of what is possible few places
+/// fit, and then it goes straight towards its zone.
+const TRIES: u32 = 16;
+
+/// On the straight way from `centre` to `from`, at most `room` away from `centre`.
+fn towards(centre: Point, room: i32, from: Point) -> Point {
+    // Distances are rounded down.
+    let far = from.distance(centre) + 1;
+    if far <= i64::from(room) {
+        return from;
+    }
+    let part = |to: i32, from: i32| (i64::from(from - to) * i64::from(room) / far) as i32;
+    Point {
+        x: centre.x + part(centre.x, from.x),
+        y: centre.y + part(centre.y, from.y),
     }
 }
 
@@ -39,6 +91,8 @@ impl RoughRules {
 pub enum RoughEvent {
     /// A zone that was a rough area shows exactly where it is.
     ZoneExact(ZoneView),
+    /// A rough area has moved and narrowed down. The new one lies inside the one before.
+    ZoneNarrowed(ZoneView),
     /// This crew is out in the open where slag of the likely size could hurt it, as the exact
     /// zone shows.
     CrewInZone {
@@ -91,11 +145,60 @@ impl Sim {
     }
 
     /// How far the middle of a rough area can be from the middle of its zone.
-    pub(crate) fn most_offset(&self) -> i32 {
+    pub(crate) fn most_offset(&self, area: &Area) -> i32 {
+        if area.is_rough {
+            area.radius - self.zone_radius()
+        } else {
+            0
+        }
+    }
+
+    /// The same for an area as large as it gets in this fall.
+    fn first_offset(&self, rules: &RoughRules) -> i32 {
         let usual = self.rules.falls.zone_radius;
+        let radius = (rules.narrows.as_ref()).map_or(rules.radius, |narrows| narrows.radius);
         // A flare that sharpens zones does the same for these.
-        let rough = self.rough().map_or(usual, |rules| rules.radius);
-        rough * self.zone_radius() / usual - self.zone_radius()
+        radius * self.zone_radius() / usual - self.zone_radius()
+    }
+
+    /// How many changes the area around this zone has in all, and how many of them were over by
+    /// this step. The last one shows the zone exactly, and without `narrows` it is the only one.
+    fn changes_by(&self, step: u32, rules: &RoughRules, zone: &Zone) -> (i32, i32) {
+        let all = 1 + rules.narrows.as_ref().map_or(0, |narrows| narrows.changes);
+        let exact = zone.lands_on_step - rules.exact_seconds * STEPS_PER_SECOND;
+        let began = self.clock.warning_began(&self.rules).min(exact);
+        let (gone, whole) = (step.saturating_sub(began), (exact - began).max(1));
+        // It is still rough, so the last change is still to come.
+        let over = u64::from(gone) * u64::from(all) / u64::from(whole);
+        (all as i32, over.min(u64::from(all) - 1) as i32)
+    }
+
+    /// The middle of the area around this zone when `left` of its changes are still to come. Every
+    /// place where it can start is as likely as any other, and from there it finds its way in.
+    fn middle_of_area(&self, rules: &RoughRules, zone: &Zone, all: i32, left: i32) -> Point {
+        let first = self.first_offset(rules);
+        // Zones keep this far from the edge too, so moving it in never moves it away from its zone.
+        let margin = self.rules.falls.zone_radius;
+        let mut random = Random::for_rough_area(self.seed, self.clock.fall, zone.id);
+        if rules.narrows.is_none() {
+            let at = somewhere_within(zone.centre, first, &mut random);
+            return at.kept_inside(MAP_SIZE, margin);
+        }
+        // How far from the zone it may be, a little less than what the player is told.
+        let room = |left: i32| (first * left / all - SPARE * left).max(0);
+        let mut at =
+            somewhere_within(zone.centre, room(all), &mut random).kept_inside(MAP_SIZE, margin);
+        for left in (left..all).rev() {
+            // By how much the radius shrinks. So if the middle moves no further than this, the new
+            // area is inside the old one.
+            let most = first * (left + 1) / all - first * left / all;
+            let (centre, room) = (zone.centre, room(left));
+            at = (0..TRIES)
+                .map(|_| somewhere_within(at, most, &mut random).kept_inside(MAP_SIZE, margin))
+                .find(|&next| centre.within(room, next) && at.within(most, next))
+                .unwrap_or_else(|| towards(centre, room, at));
+        }
+        at
     }
 
     /// What the player may know of where this zone is.
@@ -112,14 +215,15 @@ impl Sim {
                 is_rough: false,
             };
         }
-        let offset = self.most_offset();
-        let mut random = Random::for_rough_area(self.seed, self.clock.fall, zone.id);
-        // Zones keep this far from the edge too, so moving it in never moves it away from its zone.
-        let centre = somewhere_within(zone.centre, offset, &mut random)
-            .kept_inside(MAP_SIZE, self.rules.falls.zone_radius);
+        // There are rules, or it would not be rough.
+        let Some(rules) = self.rough() else {
+            return Area::spot(zone.centre);
+        };
+        let (all, over) = self.changes_by(self.clock.step, rules, zone);
+        let left = all - over;
         Area {
-            centre,
-            radius: radius + offset,
+            centre: self.middle_of_area(rules, zone, all, left),
+            radius: radius + self.first_offset(rules) * left / all,
             is_rough: true,
         }
     }
@@ -172,6 +276,28 @@ impl Sim {
         for index in self.masts_look() {
             self.tell_exact(index);
         }
+        self.tell_narrowed();
+    }
+
+    /// Goes after all that shows zones exactly, because those are no longer areas.
+    fn tell_narrowed(&mut self) {
+        let narrowed = self
+            .zones
+            .iter()
+            .filter(|zone| self.is_rough(zone) && self.is_shown(zone) && self.narrows_now(zone));
+        let views: Vec<_> = narrowed.map(|zone| self.zone_view(zone)).collect();
+        for view in views {
+            self.say(EventKind::Rough(RoughEvent::ZoneNarrowed(view)));
+        }
+    }
+
+    /// Whether the area around this zone, which is still rough, is another one since this step.
+    fn narrows_now(&self, zone: &Zone) -> bool {
+        let step = self.clock.step;
+        self.rough().is_some_and(|rules| {
+            let over = |step| self.changes_by(step, rules, zone).1;
+            over(step) > over(step.saturating_sub(1))
+        })
     }
 
     /// Says nothing of a zone that the player does not know of.
