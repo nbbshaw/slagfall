@@ -432,12 +432,13 @@ pub fn play(plan: Plan, seed: u64, rules: &Rules, region: Region) -> Run {
                 Order::TreatCrew { .. } => Some(&mut run.treated),
                 Order::BuildShield { .. } => Some(&mut run.built),
                 Order::MoveShield { .. } => Some(&mut run.moved),
-                Order::Upgrades(UpgradeOrder::FitUpgrade { id: 0, .. }) => Some(&mut run.magnets),
-                Order::Upgrades(UpgradeOrder::FitUpgrade { upgrade, .. }) => {
+                Order::Upgrades(UpgradeOrder::FitUpgrade { upgrade, id }) => {
                     Some(if plan.gun_parts.contains(&upgrade.as_str()) {
                         &mut run.gun_parts
                     } else if plan.fighter_parts.contains(&upgrade.as_str()) {
                         &mut run.fighter_parts
+                    } else if *id == 0 {
+                        &mut run.magnets
                     } else {
                         &mut run.upgraded
                     })
@@ -1042,17 +1043,18 @@ fn orders(plan: Plan, sim: &Sim, now: &Snapshot, rules: &Rules) -> Vec<Order> {
     };
     let guns_first = !matches!(defence, Ok(None));
     orders.extend(defence.unwrap_or(None));
-    // All the guns and fighters come before parts for them.
-    let part = if guns_first {
-        None
-    } else {
+    // All the guns and fighters come before parts for them, so it waits until it knows of a wave,
+    // as it does to buy those. After the last fall no part is worth its price.
+    let wants_part = !guns_first && defend::wave(now).is_some() && now.fall < now.last_fall;
+    let part = wants_part.then(|| {
         let for_rigs = || next_part(plan.fighter_parts, now, UpgradeTarget::Fighter, 0);
+        let for_rigs = || (plan.fighters > 0).then(for_rigs).flatten();
         defend::part(plan.gun_parts, now).or_else(for_rigs)
-    };
+    });
     if plan.fighters > 0 {
         orders.extend(fighters::send(now));
     }
-    orders.extend(part);
+    orders.extend(part.flatten());
     orders.extend(defend::beside_wall(plan.defends, sim, now));
     if plan.magnet && !guns_first {
         orders.extend(magnet(now));

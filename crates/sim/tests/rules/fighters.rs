@@ -893,6 +893,28 @@ fn one_part_is_for_all_of_them_and_for_those_that_come_later() {
 }
 
 #[test]
+fn a_part_adds_health_but_heals_nothing() {
+    let mut rules = rules_with_fighters();
+    rules.upgrades = upgrades::shipped_parts();
+    rules.fighters.as_mut().unwrap().damage_per_second = 0;
+    rules.fighters.as_mut().unwrap().goes_home_under = 0;
+    let mut sim = sim_with(1, rules);
+    until(&mut sim, |now| (now.fall, now.phase) == (3, Phase::Calm));
+    let from = waves(&sim).here.or(waves(&sim).coming).unwrap().route[0];
+    send(&mut sim, &[1], from.x, from.y);
+    until(&mut sim, |now| {
+        let one = &now.fighters.as_ref().unwrap().all[0];
+        one.health < one.max_health && now.phase == Phase::Calm
+    });
+    let before = fighter(&sim, 1);
+    assert!(before.health > 0, "{before:?}");
+    upgrades::fit(&mut sim, "extra_plates", 0);
+    let after = fighter(&sim, 1);
+    assert_eq!((before.max_health, after.max_health), (100, 300));
+    assert_eq!(300 - after.health, 100 - before.health);
+}
+
+#[test]
 fn a_part_is_fitted_only_in_the_calm() {
     let mut rules = rules_with_fighters();
     rules.upgrades = upgrades::shipped_parts();

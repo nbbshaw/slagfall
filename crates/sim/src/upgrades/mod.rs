@@ -1,5 +1,5 @@
 //! Upgrades for crews, shields, drills, workshops, guns and fighters: one plain improvement, and
-//! then a choice of parts. One more is bought once for every beacon.
+//! then a choice of parts. A part for the beacon or the fighters is bought once, for all of them.
 //! Each holds one step at a time. The second replaces the first, and the player may pay again to
 //! change to another part, but never goes back to the first step.
 //!
