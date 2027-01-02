@@ -2,14 +2,16 @@
 //! whether the game is fun.
 
 pub mod defend;
+pub mod fighters;
 pub mod report;
 
 use defend::Defend;
 use slagfall_planet::Region;
 use slagfall_sim::{
     BuildingOrder, Command, Cover, CrewView, Event, EventKind, FallKind, FetchingOrder,
-    HiringOrder, LossEvent, Order, Outcome, Phase, PileView, Rules, ShieldView, Sim, Snapshot,
-    TaskKind, UpgradeOrder, UpgradeTarget, WaveEvent, WeatherEffect, ZoneView,
+    FighterEvent, FighterOrder, HiringOrder, LossEvent, Order, Outcome, Phase, PileView, Rules,
+    ShieldView, Sim, Snapshot, TaskKind, UpgradeOrder, UpgradeTarget, WaveEvent, WeatherEffect,
+    ZoneView,
 };
 
 /// When a player sends crews to the shelter. Sizes are the smallest forecast size that counts.
@@ -73,6 +75,8 @@ pub struct Plan {
     pub minds_weather: bool,
     pub fights: Fight,
     pub defends: Defend,
+    /// The most fighters it has, the free one included. With 0 it never gives one an order.
+    pub fighters: usize,
 }
 
 impl Plan {
@@ -92,6 +96,7 @@ impl Plan {
         minds_weather: false,
         fights: Fight::Never,
         defends: Defend::NOTHING,
+        fighters: 0,
     };
     /// Shelters for every fall, then repairs and gathers.
     pub const CAREFUL: Self = Self {
@@ -109,6 +114,7 @@ impl Plan {
         minds_weather: true,
         fights: Fight::All,
         defends: Defend::BOTH,
+        fighters: 2,
     };
     /// The same as careful, but shelters only a crew that a forecast piece could hurt.
     pub const WATCHFUL: Self = Self {
@@ -251,6 +257,17 @@ pub struct Run {
     pub wrecked_by_crews: u32,
     pub wrecked_by_slag: u32,
     pub wrecked_by_guns: u32,
+    pub wrecked_by_fighters: u32,
+    /// How many it bought, how many it lost, and how often it sent some of them somewhere.
+    pub fighters: u32,
+    pub fighters_lost: u32,
+    pub fighter_orders: u32,
+    pub waves: u32,
+    /// Metal gathered, spent or not.
+    pub metal: u32,
+    /// Seconds that standing crews spent on the way to an enemy or hitting one, and all of theirs.
+    pub crew_fights: u32,
+    pub crew_time: u32,
     /// Enemies that nothing wrecked before the next wave or the end.
     pub enemies_left: u32,
     pub generators: u32,
@@ -307,6 +324,14 @@ pub fn play(plan: Plan, seed: u64, rules: &Rules, region: Region) -> Run {
         wrecked_by_crews: 0,
         wrecked_by_slag: 0,
         wrecked_by_guns: 0,
+        wrecked_by_fighters: 0,
+        fighters: 0,
+        fighters_lost: 0,
+        fighter_orders: 0,
+        waves: 0,
+        metal: 0,
+        crew_fights: 0,
+        crew_time: 0,
         enemies_left: 0,
         generators: 0,
         longest_wait: 0,
@@ -346,6 +371,8 @@ pub fn play(plan: Plan, seed: u64, rules: &Rules, region: Region) -> Run {
                 }
                 Order::Walls(_) => Some(&mut run.walls),
                 Order::Hiring(HiringOrder::HireCrew) => Some(&mut run.hired),
+                Order::Fighters(FighterOrder::BuyFighter) => Some(&mut run.fighters),
+                Order::Fighters(_) => Some(&mut run.fighter_orders),
                 _ => None,
             };
             let events = sim.command(&Command { step, order });
@@ -362,6 +389,7 @@ pub fn play(plan: Plan, seed: u64, rules: &Rules, region: Region) -> Run {
         if now.phase == Phase::Calm {
             watch_calm(&now, &mut run);
         }
+        watch_crews(plan, &now, &mut run);
         wait = if is_helpless(&now) { wait + 1 } else { 0 };
         run.longest_wait = run.longest_wait.max(wait);
         run.stuck |= wait > 0 && now.phase == Phase::Calm;
@@ -396,6 +424,27 @@ fn is_helpless(now: &Snapshot) -> bool {
         && !can_build
 }
 
+/// A crew that stands beside an enemy with nothing else to do fights it.
+fn watch_crews(plan: Plan, now: &Snapshot, run: &mut Run) {
+    let place = fighting_place(plan, now);
+    for crew in now.crews.iter().filter(|crew| crew.health > 0) {
+        run.crew_time += 1;
+        let goes = crew.task == TaskKind::Defend
+            || crew.task == TaskKind::Move
+                && place
+                    .is_some_and(|at| within(FIGHTS_WITHIN, (crew.target_x, crew.target_y), at));
+        let waves = now.waves.iter();
+        let mut near = waves.flat_map(|waves| {
+            let at = move |enemy: &&slagfall_sim::EnemyView| {
+                within(waves.reach, (crew.x, crew.y), (enemy.x, enemy.y))
+            };
+            waves.enemies.iter().filter(at)
+        });
+        let hits = crew.task == TaskKind::Idle && (near.next().is_some() || place.is_some());
+        run.crew_fights += u32::from(goes || hits);
+    }
+}
+
 fn watch_calm(now: &Snapshot, run: &mut Run) {
     let standing = now.crews.iter().filter(|crew| crew.health > 0);
     // A hurt crew in the shelter is healing, which is something to do.
@@ -428,6 +477,9 @@ fn count(event: &Event, run: &mut Run) {
         }
         EventKind::ShieldFailed { .. } => harm.any = true,
         EventKind::Loss(LossEvent::PersonDied { .. }) => run.deaths += 1,
+        EventKind::MetalGathered { metal, .. } => run.metal += metal,
+        EventKind::Fighters(FighterEvent::FighterLost { .. }) => run.fighters_lost += 1,
+        EventKind::Waves(WaveEvent::WaveStarted { .. }) => run.waves += 1,
         EventKind::Waves(WaveEvent::EnemyHitPad { damage, .. }) => {
             harm.pad_damage += damage;
             harm.any = true;
@@ -438,8 +490,10 @@ fn count(event: &Event, run: &mut Run) {
             crew,
             zone,
             building,
+            fighter,
             ..
         }) => {
+            run.wrecked_by_fighters += u32::from(fighter.is_some());
             run.wrecked_by_guns += u32::from(building.is_some());
             run.wrecked_by_crews += u32::from(crew.is_some());
             run.wrecked_by_slag += u32::from(zone.is_some());
@@ -813,8 +867,17 @@ fn orders(plan: Plan, sim: &Sim, now: &Snapshot, rules: &Rules) -> Vec<Order> {
     let can_build =
         now.metal >= now.shield_metal_cost && now.rare_metal >= now.shield_rare_metal_cost;
     let gun = defend::buy(plan.defends, sim, now);
-    let guns_first = !matches!(gun, Ok(None));
-    orders.extend(gun.unwrap_or(None));
+    // The gun comes first, because fighters alone are weaker. One purchase each second, because it
+    // changes what is left for the next.
+    let defence = match gun {
+        Ok(None) => fighters::buy(plan.fighters, now),
+        gun => gun,
+    };
+    let guns_first = !matches!(defence, Ok(None));
+    orders.extend(defence.unwrap_or(None));
+    if plan.fighters > 0 {
+        orders.extend(fighters::send(now));
+    }
     orders.extend(defend::beside_wall(plan.defends, sim, now));
     if plan.builds && can_build && !guns_first {
         let (x, y) = (now.pad.x, now.pad.y);

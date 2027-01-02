@@ -65,7 +65,7 @@ const HIRING: &str = "Hiring a crew";
 /// Each choice, how often a run made it if that is counted, and how to give it up.
 type Choice = (&'static str, Option<fn(&Run) -> u32>, fn(&mut Plan));
 const UPGRADING: &str = "Upgrading crews and shields";
-const CHOICES: [Choice; 14] = [
+const CHOICES: [Choice; 15] = [
     ("Paying to treat a crew", Some(|run| run.treated), |plan| {
         plan.treats = false
     }),
@@ -94,6 +94,7 @@ const CHOICES: [Choice; 14] = [
     (WALLS, Some(|run| run.walls), |plan| {
         plan.defends.walls = false
     }),
+    (FIGHTERS, Some(|run| run.fighters), |plan| plan.fighters = 0),
 ];
 
 const POWERING: &str = "Building generators";
@@ -108,6 +109,8 @@ const TO_THE_LAST: &str = "Wrecking the last enemy of a wave";
 const GUNS: &str = "Putting up guns";
 /// The players raise walls only where enemies come.
 const WALLS: &str = "Raising walls against enemies";
+/// Also using the free one. Without it, that one stands at the pad.
+const FIGHTERS: &str = "Buying and sending fighters";
 
 /// A choice that the rules switch off says nothing about the players.
 fn offers(rules: &Rules, choice: &str) -> bool {
@@ -120,6 +123,7 @@ fn offers(rules: &Rules, choice: &str) -> bool {
         AGAINST_WAVES | TO_THE_LAST => rules.waves.is_some(),
         GUNS => rules.guns.is_some(),
         WALLS => rules.waves.is_some() && rules.walls.is_some(),
+        FIGHTERS => rules.fighters.is_some(),
         _ => true,
     }
 }
@@ -237,7 +241,7 @@ impl Setup {
         Ok(setup)
     }
 
-    fn land(&self, seed: u64) -> Region {
+    pub fn land(&self, seed: u64) -> Region {
         if self.generated_land {
             Region::generate(seed, RegionPos { x: 0, y: 0 })
         } else {

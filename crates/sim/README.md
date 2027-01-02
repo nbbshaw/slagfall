@@ -35,6 +35,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `walls/` | Walls of cold slag around the pad: raising them, what they stop and what they trap |
 | `waves/` | Waves of enemies that march on the pad: when they come, their way, and fighting them. |
 | `guns/` | Guns against enemies: setting them up, moving them and shooting. New ones are just entries in `guns.json` |
+| `fighters/` | Machines the player buys to fight enemies, called guard rigs in the game: sending them, sheltering, mending and wrecks. Off for now |
 | `weather/` | Which falls have weather, and what it does. Only the cold snap comes today, because every run is on canyon land |
 | `opponents/` | How the hive and rival companies respond to the way the player plays. `nests/` is the hive's hold on a region, off for now, with its numbers in `hive.json`. Nothing uses the companies yet |
 | `roads/` | Laying, cutting and mending roads. `paths/roads.rs` finds the ways that use them |
@@ -78,7 +79,7 @@ To change many numbers, copy `game/data/` to another folder, edit the copy and a
 
 `seeds=1000` plays more seeds, `from=300` starts at another seed, and `land=generated` uses generated land. Once you have chosen a change, check it on seeds that you did not use to choose it.
 
-The players are in `tests/players/mod.rs`. A feature that gives the player a new choice needs a player who makes it in `JUDGES`, and a row in `CHOICES`, both in `report.rs`. How they use guns and walls is in `tests/players/defend.rs`. A player who needs a feature stays out of the report while it is off: see `plays` in `report.rs`. The players are simple, so a surprising answer may come from how they play. They cannot say whether the game is fun.
+The players are in `tests/players/mod.rs`. A feature that gives the player a new choice needs a player who makes it in `JUDGES`, and a row in `CHOICES`, both in `report.rs`. How they use guns and walls is in `tests/players/defend.rs`, and fighters in `tests/players/fighters.rs`. A player who needs a feature stays out of the report while it is off: see `plays` in `report.rs`. The players are simple, so a surprising answer may come from how they play. They cannot say whether the game is fun.
 
 ## Production without simulating belts
 

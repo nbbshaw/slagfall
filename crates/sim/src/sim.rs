@@ -13,6 +13,7 @@ use crate::clock::Clock;
 use crate::crews::{Crew, Task, starting_crews};
 use crate::falls::Zone;
 use crate::fetching::Fetching;
+use crate::fighters::Fighters;
 use crate::guns::Guns;
 use crate::hiring::Hiring;
 use crate::loss::Loss;
@@ -114,6 +115,8 @@ pub struct Sim {
     pub(crate) hiring: Option<Hiring>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) guns: Option<Guns>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) fighters: Option<Fighters>,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
     pub(crate) events: Vec<Event>,
@@ -157,6 +160,7 @@ impl Sim {
             waves: None,
             loads: empty_loads(&rules),
             guns: Guns::new(&rules),
+            fighters: None,
             pad,
             ways,
             to_scout: ground_to_scout(home),
@@ -172,6 +176,7 @@ impl Sim {
         sim.start_machines();
         sim.start_hive();
         sim.start_waves();
+        sim.start_fighters();
         Ok(sim)
     }
 
@@ -267,6 +272,7 @@ impl Sim {
             Order::Charges(ref order) => self.order_charge(order),
             Order::Loss(ref order) => self.order_loss(order),
             Order::Hiring(ref order) => self.order_hiring(order),
+            Order::Fighters(ref order) => self.order_fighters(order),
         }
     }
 
@@ -285,6 +291,7 @@ impl Sim {
         let before: Vec<Point> = self.crews.iter().map(|crew| crew.at).collect();
         self.move_crews();
         self.carry_crews();
+        self.fighters_act();
         self.shields_ready();
         self.buildings_ready();
         self.move_goods();
@@ -399,6 +406,7 @@ impl Sim {
             memorials: self.memorial_views(),
             waves: self.waves_view(),
             hiring: self.hiring_view(),
+            fighters: self.fighters_view(),
         }
     }
 
