@@ -11,7 +11,7 @@ use slagfall_sim::{EnemyKind, EnemyView, FighterEvent, FighterOrder, Land, WallO
 const CLIMB: u32 = STEPS_PER_SECOND;
 
 /// Walls, and a wave of fall 5 with a pair of climbers behind two marchers and two more after them.
-fn rules_with_climbers() -> Rules {
+pub(super) fn rules_with_climbers() -> Rules {
     let mut rules = only(EnemyKind::Climber, |_| {});
     let with_walls = rules_with_walls();
     (rules.walls, rules.crews) = (with_walls.walls, with_walls.crews);
@@ -22,7 +22,7 @@ fn rules_with_climbers() -> Rules {
 }
 
 /// The calm of the first wave with climbers, with a wall on the side where it comes.
-fn calm_behind_a_wall(rules: Rules) -> (Sim, u32) {
+pub(super) fn calm_behind_a_wall(rules: Rules) -> (Sim, u32) {
     let mut sim = sim_with(1, rules);
     give(&mut sim, Order::Gather { crew: 1, pile: 1 });
     until(&mut sim, |now| (now.fall, now.phase) == (5, Phase::Calm));
@@ -39,14 +39,14 @@ fn calm_behind_a_wall(rules: Rules) -> (Sim, u32) {
     (sim, side)
 }
 
-fn climbers(sim: &Sim) -> Vec<EnemyView> {
+pub(super) fn climbers(sim: &Sim) -> Vec<EnemyView> {
     let enemies = waves(sim).enemies.into_iter();
     enemies
         .filter(|one| one.kind == EnemyKind::Climber)
         .collect()
 }
 
-fn climbs(events: &[Event]) -> Vec<(u32, u32, u32)> {
+pub(super) fn climbs(events: &[Event]) -> Vec<(u32, u32, u32)> {
     let only = events.iter().filter_map(|event| match event.kind {
         EventKind::Waves(WaveEvent::EnemyClimbs { enemy, side, .. }) => {
             Some((event.step, enemy, side))
@@ -57,7 +57,7 @@ fn climbs(events: &[Event]) -> Vec<(u32, u32, u32)> {
 }
 
 /// Until the first climber is on the wall.
-fn until_on_the_wall(sim: &mut Sim) -> Vec<Event> {
+pub(super) fn until_on_the_wall(sim: &mut Sim) -> Vec<Event> {
     until(sim, |now| {
         let enemies = &now.waves.as_ref().unwrap().enemies;
         enemies.iter().any(|one| one.on_wall.is_some())
