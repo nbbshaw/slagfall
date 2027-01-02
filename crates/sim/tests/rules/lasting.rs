@@ -54,6 +54,7 @@ fn having(upgrades: &[LastingUpgrade]) -> Carried {
         upgrades: upgrades.iter().map(|&upgrade| (upgrade, 1)).collect(),
         danger: 0,
         trainings: Vec::new(),
+        face: None,
     }
 }
 
@@ -886,9 +887,10 @@ fn numbers_out_of_range_are_refused() {
         |all| all.danger.waves_percent = 101,
         |all| all.danger.rare_metal_percent = 101,
         |all| all.danger.steps_for_slag = 0,
-        // Five versions make five steps, which may add 200 together.
-        |all| all.danger.waves_percent = 41,
+        // Six versions make six steps, which may add 200 together.
+        |all| all.danger.waves_percent = 34,
         |all| all.causes.crews_down = 0,
+        |all| all.familiar_face[0].work_percent = 99,
         |all| all.grace_period[0].health_percent = 0,
         |all| all.grace_period[0].health_percent = 101,
         |all| all.handover_notes[0].trainings = 0,

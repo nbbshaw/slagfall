@@ -5,7 +5,9 @@ use super::trainings::{train, trainings, with_trainings};
 use super::*;
 use slagfall_sim::{Carried, Cause, Land, LastingUpgrade, PickRefused, Record, Training};
 
-use LastingUpgrade::{CheckedTwice, GracePeriod, HandoverNotes, LongerForm, LostProperty};
+use LastingUpgrade::{
+    CheckedTwice, FamiliarFace, GracePeriod, HandoverNotes, LongerForm, LostProperty,
+};
 use Training::{EvacuationDrill, Rally};
 
 /// Trainings are free, and nothing ever harms the pad.
@@ -31,12 +33,15 @@ fn taking(record: &Record, seed: u64, wanted: &[Training]) -> Sim {
 }
 
 /// The same with nothing to pick but these and Handover notes.
-fn only(upgrades: &[LastingUpgrade]) -> Rules {
+pub(super) fn only(upgrades: &[LastingUpgrade]) -> Rules {
     let mut rules = handing_over();
     let all = rules.lasting.as_mut().unwrap();
     let gone = |upgrade| !upgrades.contains(&upgrade);
     if gone(CheckedTwice) {
         all.checked_twice.clear();
+    }
+    if gone(FamiliarFace) {
+        all.familiar_face.clear();
     }
     if gone(GracePeriod) {
         all.grace_period.clear();
@@ -50,7 +55,7 @@ fn only(upgrades: &[LastingUpgrade]) -> Rules {
     rules
 }
 
-fn choices(record: &Record, rules: &Rules) -> Vec<LastingUpgrade> {
+pub(super) fn choices(record: &Record, rules: &Rules) -> Vec<LastingUpgrade> {
     let offer = record.view(rules).unwrap().offer;
     let choices = offer.into_iter().flat_map(|offer| offer.choices);
     choices.map(|choice| choice.upgrade).collect()
@@ -144,6 +149,7 @@ fn only_what_the_next_run_can_have_is_passed_on() {
             upgrades: upgrades.iter().map(|&upgrade| (upgrade, 1)).collect(),
             danger: 0,
             trainings: trainings.to_vec(),
+            face: None,
         };
         Sim::start_with(1, handing_over(), Region::flat(), carried).is_err()
     };

@@ -22,6 +22,7 @@ pub struct LastingRules {
     pub danger: DangerRules,
     pub causes: CauseRules,
     pub checked_twice: Vec<CheckedRules>,
+    pub familiar_face: Vec<FaceRules>,
     pub grace_period: Vec<GraceRules>,
     pub handover_notes: Vec<HandoverRules>,
     pub longer_form: Vec<LongerFormRules>,
@@ -58,6 +59,16 @@ pub struct CauseRules {
 pub struct CheckedRules {
     /// Whether they learn the real size too, except in a shower.
     pub shows_size: bool,
+}
+
+/// Needs named people.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FaceRules {
+    /// The name of a first step for crews, which the crew of whoever comes back has for free.
+    pub part: String,
+    /// How fast that crew gathers, builds and repairs, against a crew of the start.
+    pub work_percent: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -140,6 +151,9 @@ impl LastingRules {
 
     /// `all` holds the other files, because a run with the most danger has to fit them too.
     pub(crate) fn check_danger(&self, all: &Rules) -> Result<(), String> {
+        for face in &self.familiar_face {
+            face.check(all)?;
+        }
         let most = LastingUpgrade::ALL.map(|upgrade| self.versions(upgrade));
         let adds = self.danger.adds(most.iter().sum());
         let more = adds.waves_percent.max(adds.rare_metal_percent);
@@ -156,6 +170,7 @@ impl LastingRules {
     pub(super) fn versions(&self, upgrade: LastingUpgrade) -> u32 {
         let versions = match upgrade {
             LastingUpgrade::CheckedTwice => self.checked_twice.len(),
+            LastingUpgrade::FamiliarFace => self.familiar_face.len(),
             LastingUpgrade::GracePeriod => self.grace_period.len(),
             LastingUpgrade::HandoverNotes => self.handover_notes.len(),
             LastingUpgrade::LongerForm => self.longer_form.len(),

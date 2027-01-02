@@ -10,11 +10,13 @@ pub use rules::PeopleRules;
 
 use crate::crews::Crew;
 use crate::fetching::FetchingEvent;
+use crate::lasting::Face;
 use crate::loss::Death;
 use crate::random::Random;
 use crate::save::ensure;
 use crate::sim::Sim;
 use crate::stores::StoreEvent;
+use crate::trainings::TrainingEvent;
 use crate::waves::WaveEvent;
 use crate::weather::WeatherEvent;
 use crate::{EventKind, HiveEvent, Rules};
@@ -26,13 +28,13 @@ pub(crate) const VERSION: u32 = 1;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Person {
-    id: u32,
+    pub(crate) id: u32,
     crew: u32,
-    given_name: u32,
-    family_name: u32,
-    job: u32,
-    reason: u32,
-    habit: u32,
+    pub(crate) given_name: u32,
+    pub(crate) family_name: u32,
+    pub(crate) job: u32,
+    pub(crate) reason: u32,
+    pub(crate) habit: u32,
     /// The fall that put the crew down, for the one who was hurt worst, until the crew is up again.
     down_in_fall: Option<u32>,
     /// The oldest first.
@@ -82,6 +84,23 @@ impl Moment {
     }
 }
 
+impl From<Face> for Person {
+    /// Whoever calls this sets the id and the crew.
+    fn from(face: Face) -> Self {
+        Self {
+            id: 0,
+            crew: 0,
+            given_name: face.given_name,
+            family_name: face.family_name,
+            job: face.job,
+            reason: face.reason,
+            habit: face.habit,
+            down_in_fall: None,
+            moments: Vec::new(),
+        }
+    }
+}
+
 impl Person {
     /// Keeps the news. The oldest of the smallest news makes room, even for a hit, so that a
     /// person knows of the last fall. But a death or a new start never does for anything smaller.
@@ -102,14 +121,23 @@ impl Person {
     }
 }
 
-/// `None` while the feature is off.
-pub(crate) fn starting_people(seed: u64, rules: &Rules, crews: &[Crew]) -> Option<Vec<Person>> {
+/// `None` while the feature is off. The first of them is `back` from the last run, if anybody is.
+pub(crate) fn starting_people(
+    seed: u64,
+    rules: &Rules,
+    crews: &[Crew],
+    back: Option<Face>,
+) -> Option<Vec<Person>> {
     let rules = rules.people.as_ref()?;
     let mut random = Random::for_people(seed, 0);
     let mut people: Vec<Person> = Vec::new();
     for crew in crews {
         for _ in 0..rules.crew_size {
-            let mut person = new_person(&mut random, rules, &people, &[], &[]);
+            let back = back.filter(|_| people.is_empty());
+            let mut person = back.map_or_else(
+                || new_person(&mut random, rules, &people, &[], &[]),
+                Person::from,
+            );
             person.id = people.len() as u32 + 1;
             person.crew = crew.id;
             people.push(person);
@@ -199,7 +227,8 @@ impl Sim {
             EventKind::Stores(StoreEvent::ExplosionHurtCrew {
                 crew, x, y, health, ..
             }) => (crew, None, x, y, health == 0),
-            EventKind::CrewRecovered { crew, .. } => {
+            EventKind::CrewRecovered { crew, .. }
+            | EventKind::Trainings(TrainingEvent::CrewGotUp { crew, .. }) => {
                 self.get_up(crew);
                 return None;
             }

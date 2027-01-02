@@ -1,6 +1,7 @@
 //! Trainings: what the governor learns during a run, and keeps until it ends. The player buys
 //! them one at a time, each from a card that a calm brings.
 
+mod aid;
 mod messages;
 mod rules;
 mod school;
@@ -8,13 +9,14 @@ mod school;
 use serde::{Deserialize, Serialize};
 
 pub use messages::{
-    Pay, RallyView, SchoolView, Training, TrainingEvent, TrainingOrder, TrainingsView,
+    AidView, Pay, RallyView, SchoolView, Training, TrainingEvent, TrainingOrder, TrainingsView,
 };
-pub use rules::{DrillRules, GoodsPrice, RallyRules, TrainingRules};
+pub use rules::{AidRules, DrillRules, GoodsPrice, RallyRules, TrainingRules};
 
 use school::Schooled;
 
 use crate::crews::Task;
+use crate::falls::Zone;
 use crate::point::Point;
 use crate::random::Random;
 use crate::save::{ensure, is_on_map};
@@ -22,7 +24,7 @@ use crate::sim::Sim;
 use crate::{EventKind, Phase, RefusedReason, Rules, STEPS_PER_SECOND};
 
 /// Raise this when what a save holds of this feature changes shape.
-pub(crate) const VERSION: u32 = 2;
+pub(crate) const VERSION: u32 = 3;
 
 /// Sixteen directions, each 256 long.
 const DIRECTIONS: [(i32, i32); 16] = [
@@ -65,6 +67,8 @@ pub(crate) struct Trainings {
     /// The crews that the drill has made leave since then, in that order.
     drilled: Vec<Drilled>,
     schooled: Option<Schooled>,
+    /// The first crew that has gone down since the last calm began.
+    first_down: Option<u32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -378,7 +382,8 @@ impl Sim {
 }
 
 /// The evacuation drill. It knows no more than the player: where the exact zone is, when its
-/// slag lands, and the likely size.
+/// slag lands, and the likely size. In a shower it also knows the size of the huge piece, and that
+/// any zone may bring it.
 impl Sim {
     /// This crew leaves for good.
     pub(crate) fn drill_forgets(&mut self, crew: u32) {
@@ -397,6 +402,7 @@ impl Sim {
             return;
         };
         let spare = drill.spare_seconds * STEPS_PER_SECOND;
+        let huge = self.fall_news().and_then(|news| news.hidden_size);
         for crew in 0..self.crews.len() {
             let id = self.crews[crew].id;
             if self
@@ -407,10 +413,10 @@ impl Sim {
                 continue;
             }
             // The first to land. Of two that land together, the one that was announced first.
-            let Some((left, zone)) = self.zone_to_leave(crew) else {
+            let Some((left, zone)) = self.zone_to_leave(crew, huge) else {
                 continue;
             };
-            let Some((length, to)) = self.way_out(crew) else {
+            let Some((length, to)) = self.way_out(crew, huge) else {
                 continue;
             };
             let next = self.clock.step + 1;
@@ -421,19 +427,19 @@ impl Sim {
     }
 
     /// The next exact zone that this crew must leave, after how long its slag lands.
-    fn zone_to_leave(&self, crew: usize) -> Option<(u32, u32)> {
+    fn zone_to_leave(&self, crew: usize, huge: Option<u32>) -> Option<(u32, u32)> {
         let shown = self.zones.iter().enumerate();
         let shown = shown.filter(|(_, zone)| self.is_shown(zone));
         let landing = shown.filter_map(|(index, zone)| {
             let left = self.known_landing(zone)?.checked_sub(self.clock.step)?;
-            self.must_leave(crew, index, left)
+            self.must_leave(crew, index, left, huge)
                 .then_some((left, zone.id))
         });
         landing.min_by_key(|&(left, _)| left)
     }
 
     /// Whether this crew is where slag of the zone could hurt it, and still will be as it lands.
-    fn must_leave(&self, index: usize, zone: usize, left: u32) -> bool {
+    fn must_leave(&self, index: usize, zone: usize, left: u32, huge: Option<u32>) -> bool {
         let crew = &self.crews[index];
         // As with slag that comes to light ahead of a crew, these go on: standing in the open
         // could be worse.
@@ -441,21 +447,29 @@ impl Sim {
         if crew.health == 0 || goes_on || self.site_around(crew).is_some() {
             return false;
         }
+        let zone = &self.zones[zone];
         let in_danger =
-            |at: Point| self.reaches(&self.zones[zone], at, 0) && self.shield_over(at).is_none();
+            |at: Point| self.could_reach(zone, huge, at, 0) && self.shield_over(at).is_none();
         in_danger(crew.at) && in_danger(self.place_after(index, left))
+    }
+
+    /// Whether slag of the zone could reach this place, as far as the player can tell. `huge` is the
+    /// size of a shower's huge piece while that is still to come.
+    fn could_reach(&self, zone: &Zone, huge: Option<u32>, at: Point, margin: i32) -> bool {
+        let size = huge.map_or(zone.likely_size, |huge| huge.max(zone.likely_size));
+        self.reaches(zone, size, at, margin)
     }
 
     /// The place outside every zone that the player knows exactly, to which this crew gets
     /// first, and how long the way is.
-    fn way_out(&self, index: usize) -> Option<(i64, Point)> {
+    fn way_out(&self, index: usize, huge: Option<u32>) -> Option<(i64, Point)> {
         let from = self.crews[index].at;
         let exact = self.zones.iter();
         let exact: Vec<_> = exact
             .filter(|zone| self.is_shown(zone) && !self.is_rough(zone))
             .collect();
         // A little further than needed, because places are rounded.
-        let is_safe = |at: Point| exact.iter().all(|zone| !self.reaches(zone, at, 16));
+        let is_safe = |at: Point| (exact.iter()).all(|zone| !self.could_reach(zone, huge, at, 16));
         let mut best: Option<(i64, Point)> = None;
         let mut last_ring = crate::MAP_SIZE / RING;
         let mut ring = 1;
@@ -530,6 +544,7 @@ impl Sim {
                 .has_taken(Training::EvacuationDrill)
                 .then(|| all.drilled.iter().map(|one| one.crew).collect()),
             foreman_school: self.school_view(),
+            first_aid_course: self.aid_view(),
         })
     }
 
@@ -569,6 +584,7 @@ impl Sim {
             "a training that was used",
         )?;
         self.check_saved_school(all.schooled)?;
+        self.check_saved_aid(all.first_down)?;
         let (Some(rally), Some(rules)) = (all.rally, &rules.rally) else {
             return Ok(());
         };

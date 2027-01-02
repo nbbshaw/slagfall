@@ -28,7 +28,7 @@ fn people() -> Option<PeopleRules> {
     })
 }
 
-fn no_buildings() -> Option<BuildingRules> {
+pub(super) fn no_buildings() -> Option<BuildingRules> {
     Some(BuildingRules {
         refund_percent: 50,
         steepest: 192,
@@ -38,7 +38,7 @@ fn no_buildings() -> Option<BuildingRules> {
 
 /// Every piece of slag reaches everybody and puts a crew down. Crews 2 and 3 shelter, and crew 1
 /// stands outside, with nothing to pay for treatment.
-fn lying(change: impl Fn(&mut Rules)) -> Sim {
+pub(super) fn lying(change: impl Fn(&mut Rules)) -> Sim {
     let mut rules = rules_with_small_slag(1);
     rules.falls.count = 6;
     rules.crews.damage_per_size = 100;
@@ -79,7 +79,7 @@ fn crew_of(sim: &Sim, crew: u32) -> Vec<PersonView> {
     people.into_iter().filter(|one| one.crew == crew).collect()
 }
 
-fn in_danger(sim: &Sim) -> Vec<Option<bool>> {
+pub(super) fn in_danger(sim: &Sim) -> Vec<Option<bool>> {
     sim.snapshot()
         .crews
         .iter()

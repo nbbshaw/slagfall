@@ -5,6 +5,7 @@
 //! [`Carried`], as it is with a seed, and knows nothing of the record.
 
 mod checked;
+mod face;
 mod messages;
 mod record;
 mod rules;
@@ -13,12 +14,14 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+pub use face::Face;
 pub use messages::{
-    Choice, DangerView, LastingEvent, LastingView, Offer, PickRefused, PropertyView, RecordView,
+    Choice, DangerView, FaceView, LastingEvent, LastingView, Offer, PickRefused, PropertyView,
+    RecordView,
 };
 pub use record::Record;
 pub use rules::{
-    CauseRules, CheckedRules, DangerRules, GraceRules, HandoverRules, LastingRules,
+    CauseRules, CheckedRules, DangerRules, FaceRules, GraceRules, HandoverRules, LastingRules,
     LongerFormRules, PropertyRules,
 };
 
@@ -36,13 +39,14 @@ use crate::trainings::{Training, TrainingRules};
 use crate::{EventKind, Outcome, Rules, STEPS_PER_SECOND, UNITS_PER_TILE};
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
-pub(crate) const VERSION: u32 = 4;
+pub(crate) const VERSION: u32 = 5;
 
 /// The names are also those in the player's record, so they must never change.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LastingUpgrade {
     CheckedTwice,
+    FamiliarFace,
     GracePeriod,
     HandoverNotes,
     LongerForm,
@@ -50,8 +54,9 @@ pub enum LastingUpgrade {
 }
 
 impl LastingUpgrade {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::CheckedTwice,
+        Self::FamiliarFace,
         Self::GracePeriod,
         Self::HandoverNotes,
         Self::LongerForm,
@@ -78,10 +83,11 @@ pub enum Cause {
 }
 
 impl Cause {
-    /// The upgrade that helps against it, once that is built. Longer form helps against none.
+    /// The upgrade that helps against it. Longer form helps against none.
     fn fits(self) -> Option<LastingUpgrade> {
         match self {
             Self::Machines => Some(LastingUpgrade::HandoverNotes),
+            Self::CrewsDown => Some(LastingUpgrade::FamiliarFace),
             Self::NoMetal => Some(LastingUpgrade::LostProperty),
             Self::BigHit => Some(LastingUpgrade::GracePeriod),
             Self::NoCover => Some(LastingUpgrade::CheckedTwice),
@@ -103,6 +109,9 @@ pub struct Carried {
     /// What Handover notes pass on from the last run. It is there from the start.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub trainings: Vec<Training>,
+    /// Who comes back from the last run with Familiar face.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face: Option<Face>,
 }
 
 impl Carried {
@@ -129,6 +138,10 @@ impl Carried {
         };
         if passed_on.len() > most || !passed_on.iter().enumerate().all(fits) {
             return Err("these trainings cannot be passed on".to_owned());
+        }
+        let can_come = version_of(&rules.familiar_face, LastingUpgrade::FamiliarFace, self);
+        if (self.face).is_some_and(|face| can_come.is_none() || !face.can_come(all)) {
+            return Err("this person cannot come back".to_owned());
         }
         Ok(())
     }
@@ -182,6 +195,11 @@ impl Lasting {
     /// The trainings that the run begins with.
     pub(crate) fn trainings(&self) -> &[Training] {
         &self.carried.trainings
+    }
+
+    /// Who takes the first place in the first crew.
+    pub(crate) fn face(&self) -> Option<Face> {
+        self.carried.face
     }
 
     /// `None` while the feature is off. Then nothing is carried into a run.
@@ -486,6 +504,7 @@ impl Sim {
             can_spare_outpost: self.grace().is_some() && state.spared_until.is_none(),
             spared_until_step: state.spared_until.filter(|_| self.is_pad_spared()),
             more_training_choices: self.more_training_choices(),
+            familiar_face: self.face_view(),
             lost_property: property.map(|(pile, rules)| PropertyView {
                 pile: pile.id,
                 x: pile.at.x,
@@ -533,6 +552,7 @@ impl Sim {
             "lost property after its time",
         )?;
         self.check_saved_check()?;
+        self.check_saved_face()?;
         let falls = 1..=self.clock.fall;
         // More than any rules can do, and few enough to add up.
         let most = 1_000_000_000;

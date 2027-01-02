@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
-use super::{Cause, LastingUpgrade};
+use super::{Cause, Face, LastingUpgrade};
 use crate::ZoneView;
 use crate::trainings::Training;
 
@@ -57,6 +57,8 @@ pub struct LastingView {
     pub danger_adds: DangerView,
     /// The trainings that Handover notes brought. They are among those taken, too.
     pub passed_on: Vec<Training>,
+    /// Who came back from the last run.
+    pub familiar_face: Option<FaceView>,
     /// Whether Grace period can still save the pad.
     pub can_spare_outpost: bool,
     /// Until when nothing harms the pad.
@@ -65,6 +67,17 @@ pub struct LastingView {
     pub more_training_choices: u32,
     /// Gone once it is gathered or destroyed.
     pub lost_property: Option<PropertyView>,
+}
+
+/// Who they are is in `people`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct FaceView {
+    pub person: u32,
+    pub crew: u32,
+    /// The part that the crew had from the start, or `None` if this run has no such part.
+    pub upgrade: Option<String>,
+    /// How fast the crew gathers, builds and repairs, against a crew of the start.
+    pub work_percent: u32,
 }
 
 /// What a danger adds to a run, all its steps together.
@@ -102,6 +115,8 @@ pub struct RecordView {
     pub suggested_danger: Option<u32>,
     /// The trainings that Handover notes would bring into the next run.
     pub to_pass_on: Vec<Training>,
+    /// Who would come back in the next run with Familiar face.
+    pub familiar_face: Option<Face>,
     /// The pick that waits for the player, for the oldest run that has not had one.
     pub offer: Option<Offer>,
     /// How many picks wait, with this one.

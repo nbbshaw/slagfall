@@ -17,6 +17,7 @@ fn facing(danger: u32) -> Carried {
         upgrades: LastingUpgrade::ALL.map(|upgrade| (upgrade, 1)).into(),
         danger,
         trainings: Vec::new(),
+        face: None,
     }
 }
 

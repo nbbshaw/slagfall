@@ -45,7 +45,7 @@ impl Upgrades {
 }
 
 impl Changes {
-    fn on(&self) -> UpgradeTarget {
+    pub(crate) fn on(&self) -> UpgradeTarget {
         match self {
             Self::Crew { .. } => UpgradeTarget::Crew,
             Self::Shield { .. } => UpgradeTarget::Shield,
@@ -277,6 +277,15 @@ impl Sim {
         // The player may have just spent what a treatment would have cost.
         self.rescue_if_stuck();
         Ok(())
+    }
+
+    /// For what has a first step from the start of the run, before anything moves.
+    pub(crate) fn begin_with_part(&mut self, on: UpgradeTarget, id: u32, name: &str) {
+        let first = |rules: &UpgradeRules| rules.first_step_for(on, name);
+        let part = self.rules.upgrades.as_ref().and_then(first);
+        if let (Some(all), Some(part)) = (&mut self.upgrades, part) {
+            all.fitted.push(Fitted { on, id, part });
+        }
     }
 
     fn parts(&self) -> &[Upgrade] {

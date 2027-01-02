@@ -119,7 +119,8 @@ impl Sim {
             _ => 100,
         };
         let percent = fed * self.build_percent(crew, task) / 100;
-        STEPS_PER_SECOND * 100 / percent.max(1)
+        // Rounded down to whole steps, and a step does a second of work at most.
+        (STEPS_PER_SECOND * 100 / percent.max(1)).max(1)
     }
 
     /// When this crew began its work, or the last step that counts in `Done`, and the seconds of
