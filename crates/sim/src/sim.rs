@@ -413,6 +413,7 @@ impl Sim {
 
     pub(crate) fn say(&mut self, kind: EventKind) {
         self.note_harm(&kind);
+        self.note_first_down(&kind);
         let step = self.clock.step;
         let person = self.tell_people(&kind);
         self.events.push(Event { step, kind });

@@ -23,6 +23,7 @@ mod enemy_kinds;
 mod falls;
 mod fetching;
 mod fighters;
+mod first_aid;
 mod foreman_school;
 mod guns;
 mod handover;

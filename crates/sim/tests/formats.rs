@@ -11,7 +11,7 @@ use slagfall_sim::Sim;
 const FORMATS: &str = include_str!("../FORMATS.md");
 
 /// How many types of event there are.
-const EVENT_TYPES: usize = 218;
+const EVENT_TYPES: usize = 219;
 const COMMAND_TYPES: usize = 57;
 
 #[test]

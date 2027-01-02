@@ -149,8 +149,8 @@ pub use supply_orders::{
     ReliefStage, SupplyCommand, SupplyEvent, SupplyOrderRules, SupplyOrdersView, SupplyReward,
 };
 pub use trainings::{
-    DrillRules, GoodsPrice, Pay, RallyRules, RallyView, SchoolView, Training, TrainingEvent,
-    TrainingOrder, TrainingRules, TrainingsView,
+    AidRules, AidView, DrillRules, GoodsPrice, Pay, RallyRules, RallyView, SchoolView, Training,
+    TrainingEvent, TrainingOrder, TrainingRules, TrainingsView,
 };
 pub use trucks::{TruckEvent, TruckOrder, TruckRules, TruckView, TrucksView};
 pub use upgrades::{

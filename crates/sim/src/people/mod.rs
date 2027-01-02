@@ -15,6 +15,7 @@ use crate::random::Random;
 use crate::save::ensure;
 use crate::sim::Sim;
 use crate::stores::StoreEvent;
+use crate::trainings::TrainingEvent;
 use crate::waves::WaveEvent;
 use crate::weather::WeatherEvent;
 use crate::{EventKind, HiveEvent, Rules};
@@ -199,7 +200,8 @@ impl Sim {
             EventKind::Stores(StoreEvent::ExplosionHurtCrew {
                 crew, x, y, health, ..
             }) => (crew, None, x, y, health == 0),
-            EventKind::CrewRecovered { crew, .. } => {
+            EventKind::CrewRecovered { crew, .. }
+            | EventKind::Trainings(TrainingEvent::CrewGotUp { crew, .. }) => {
                 self.get_up(crew);
                 return None;
             }
