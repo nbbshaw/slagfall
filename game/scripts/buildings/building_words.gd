@@ -19,6 +19,13 @@ static func offer(kind: Dictionary) -> String:
 			"buildings.powers", "buildings.powers.many", powers)).format({"offer": words, "count": powers})
 
 
+## For a generator while the shields have all the power they need. Nothing for another building.
+static func not_needed(kind: Dictionary, snapshot: Dictionary) -> String:
+	if kind.get("powers", 0) == 0 or not snapshot.has("power") or snapshot.power.needed >= snapshot.power.supply:
+		return ""
+	return _tr("power.not_needed").format(snapshot.power) + " "
+
+
 ## Why nothing can be built at a place, or that it can. `spot` is what the simulation says. A
 ## `warning` takes the place of what the thing does, because a phone has no room for both.
 static func about(kind: Dictionary, spot: Dictionary, moves := false, nests := false, warning := "") -> String:
