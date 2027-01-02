@@ -16,7 +16,7 @@ The game shows one screen at a time. `game/scenes/main.tscn` only switches betwe
 | Choosing a place for a new shield | `game/scenes/shields/`, `game/scripts/shields/`, `game/text/shields.csv` |
 | Raising slag walls around the pad | `game/scenes/walls/`, `game/scripts/walls/` |
 | Setting up, moving and loading the ground gun, on the screens for buildings | `game/scripts/guns/`, `game/text/guns.csv` |
-| Fitting upgrades to a crew, a shield or a building. A new part needs its name in `game/text/upgrades.csv`, as `upgrades.part.<upgrade>`, and one for a building its model in `building_shape.gd` | `game/scenes/upgrades/`, `game/scripts/upgrades/` |
+| Fitting upgrades to a crew, a shield, a building or all guard rigs. A new part needs its name in `game/text/upgrades.csv`, as `upgrades.part.<upgrade>`, and one for a building its model in `building_shape.gd` | `game/scenes/upgrades/`, `game/scripts/upgrades/` |
 | Buying, driving, leaving and repairing trucks, and what crews carry home. Off in `game/data/trucks.json` and `game/data/carry.json` | `game/scenes/trucks/`, `game/scripts/trucks/` |
 | Vents far from the outpost, of which one opens after each fall. Off as `vents` in `game/data/salvage.json` | `game/scripts/vents/`, `game/text/vents.csv` |
 | Bringing home crews that are down. Off in `game/data/fetching.json` | `game/scripts/fetching/`, `game/text/fetching.csv` |
