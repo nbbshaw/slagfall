@@ -24,6 +24,7 @@ use crate::hiring::HiringRules;
 use crate::lengths::LengthRules;
 use crate::loss::LossRules;
 use crate::machines::MachineRules;
+use crate::masts::MastRules;
 use crate::opponents::HiveRules;
 use crate::pad::PadRules;
 use crate::people::PeopleRules;
@@ -105,6 +106,9 @@ pub struct Rules {
     pub hiring: Option<HiringRules>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lengths: Option<LengthRules>,
+    /// Needs buildings, and zones that start out rough.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub masts: Option<MastRules>,
 }
 
 /// Large enough for any sensible rule. With the tighter limits below, no sum can overflow:
@@ -113,7 +117,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 32] = [
+    pub const FILES: [&str; 33] = [
         "phases",
         "falls",
         "pad",
@@ -146,6 +150,7 @@ impl Rules {
         "blueprints",
         "hiring",
         "lengths",
+        "masts",
     ];
 
     /// Puts the rules together from the content files. `read` gives the text of the file with
@@ -185,6 +190,7 @@ impl Rules {
             blueprints: from_file("blueprints", &read)?,
             hiring: from_file("hiring", &read)?,
             lengths: from_file("lengths", &read)?,
+            masts: from_file("masts", &read)?,
         };
         rules.check()?;
         Ok(rules)
@@ -269,6 +275,7 @@ impl Rules {
                 self.waves.as_ref().map_or(Ok(()), WaveRules::check),
             ),
             ("guns", self.check_guns()),
+            ("masts", self.check_masts()),
             (
                 "blueprints",
                 (self.blueprints.as_ref()).map_or(Ok(()), BlueprintRules::check),
@@ -337,19 +344,33 @@ impl Rules {
         let Some(guns) = &self.guns else {
             return Ok(());
         };
-        let mut others = self.building_names();
-        if let (Some(others), Some(power)) = (&mut others, &self.power) {
-            let generators = power.generators.iter();
-            others.extend(generators.map(|kind| kind.building.name.as_str()));
-        }
         guns.check(
-            others,
+            self.names_with_generators(),
             self.waves.is_some() || self.hive.is_some(),
             self.chains.as_ref(),
         )
     }
 
-    /// Every kind of building but the generators and guns. `None` while buildings are off.
+    fn check_masts(&self) -> Result<(), String> {
+        let Some(masts) = &self.masts else {
+            return Ok(());
+        };
+        let mut others = self.names_with_generators();
+        if let (Some(others), Some(guns)) = (&mut others, &self.guns) {
+            others.extend(guns.guns.iter().map(|kind| kind.building.name.as_str()));
+        }
+        masts.check(others, self.falls.rough.as_ref())
+    }
+
+    /// Every kind of building but the guns and masts. `None` while buildings are off.
+    fn names_with_generators(&self) -> Option<Vec<&str>> {
+        let mut names = self.building_names()?;
+        let generators = self.power.iter().flat_map(|all| &all.generators);
+        names.extend(generators.map(|kind| kind.building.name.as_str()));
+        Some(names)
+    }
+
+    /// Every kind of building but the generators, guns and masts. `None` while buildings are off.
     fn building_names(&self) -> Option<Vec<&str>> {
         let plain = self.buildings.as_ref()?.kinds.iter();
         let works = self.chains.iter().flat_map(|all| &all.kinds);

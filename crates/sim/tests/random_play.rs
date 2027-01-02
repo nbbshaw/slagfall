@@ -16,14 +16,14 @@ use slagfall_sim::{
     FlareRules, FogRules, Food, GaleRules, GunEvent, GunKind, GunOrder, GunRules, HiringEvent,
     HiringOrder, HiringRules, HiveEvent, HiveOrder, HiveRules, HiveView, Land, LearningRules,
     LengthRules, LossEvent, LossOrder, LossRules, MAP_SIZE, MachineEvent, MachineOrder,
-    MachineRules, MapRules, NestRules, Order, Outcome, PeopleRules, Phase, PowderRules, PowerEvent,
-    PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder, QuestionRules,
-    RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, RoughEvent, RoughRules, Rules,
-    ScoutingEvent, ScoutingRules, ShapeEvent, ShapeRules, Sim, SiteRules, SiteView, Snapshot,
-    StageEvent, StageOrder, StageRules, TaskKind, TruckEvent, TruckOrder, TruckRules, UpgradeEvent,
-    UpgradeOrder, UpgradeRules, UpgradeTarget, WallEvent, WallOrder, WallRules, WallView,
-    WatcherRules, WaveEvent, WaveRules, WeatherEvent, WeatherKind, WeatherRules, WorkView,
-    ZoneView,
+    MachineRules, MapRules, MastRules, NestRules, Order, Outcome, PeopleRules, Phase, PowderRules,
+    PowerEvent, PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder,
+    QuestionRules, RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, RoughEvent,
+    RoughRules, Rules, ScoutingEvent, ScoutingRules, ShapeEvent, ShapeRules, Sim, SiteRules,
+    SiteView, Snapshot, StageEvent, StageOrder, StageRules, TaskKind, TruckEvent, TruckOrder,
+    TruckRules, UpgradeEvent, UpgradeOrder, UpgradeRules, UpgradeTarget, WallEvent, WallOrder,
+    WallRules, WallView, WatcherRules, WaveEvent, WaveRules, WeatherEvent, WeatherKind,
+    WeatherRules, WorkView, ZoneView,
 };
 
 const RUNS: u64 = 48;
@@ -127,6 +127,10 @@ impl Random {
             let mut kinds = now.buildings.iter().flat_map(|all| &all.kinds);
             kinds.any(|one| one.kind == "ground_gun")
         };
+        let has_masts = {
+            let mut kinds = now.buildings.iter().flat_map(|all| &all.kinds);
+            kinds.any(|one| one.mast.is_some())
+        };
         let kind = [
             "shed",
             "hall",
@@ -146,6 +150,7 @@ impl Random {
             Some(_) if !has("sulphur") && self.one_in(2) => "sulphur_drill",
             Some(_) if !has("powder") && self.one_in(2) => "powder_workshop",
             _ if has_guns && self.one_in(2) => "ground_gun",
+            _ if has_masts && self.one_in(3) => "watch_mast",
             _ => kind,
         }
         .to_owned();
@@ -512,6 +517,7 @@ struct Reached {
     dusted_and_cooled: u32,
     landed_in_a_gale: u32,
     zones_exact: u32,
+    zones_exact_by_mast: u32,
     crews_in_zones: u32,
     short_in_a_flare: u32,
     stopped_by_a_flare: u32,
@@ -831,6 +837,14 @@ fn with_chains(mut rules: Rules) -> Rules {
 }
 
 /// The shipped ones, for less powder and on every pile that has any rare metal.
+/// The shipped mast, for so little that many get built.
+fn cheap_masts() -> MastRules {
+    let shipped = fall_loop::content("masts").replace("\"on\": false,", "");
+    let mut masts: MastRules = serde_json::from_str(&shipped).unwrap();
+    masts.masts[0].building.price.metal = 1;
+    masts
+}
+
 fn with_charges(mut rules: Rules) -> Rules {
     let shipped = fall_loop::content("charges").replace("\"on\": false,", "");
     let mut charges: ChargeRules = serde_json::from_str(&shipped).unwrap();
@@ -1569,7 +1583,10 @@ fn check_fall(falling: &mut Falling, events: &[Event], seed: u64) {
 fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
     for event in events {
         match event.kind {
-            EventKind::Rough(RoughEvent::ZoneExact(_)) => reached.zones_exact += 1,
+            EventKind::Rough(RoughEvent::ZoneExact(ref zone)) => {
+                reached.zones_exact += 1;
+                reached.zones_exact_by_mast += u32::from(zone.by_mast.is_some());
+            }
             EventKind::Rough(RoughEvent::CrewInZone { .. }) => reached.crews_in_zones += 1,
             // Healed in the shelter, or back for free as the last crew standing.
             EventKind::CrewRecovered {
@@ -1817,6 +1834,9 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
             radius: 1_536,
             exact_seconds: 10,
         });
+        if rules.buildings.is_some() {
+            rules.masts = Some(cheap_masts());
+        }
     }
     // In a third of the runs few can pay for treatment, so that crews also come back for free.
     if seed % 3 == 1 {
@@ -2006,6 +2026,7 @@ fn random_orders_never_break_a_run() {
             && reached.dusted_and_cooled > 0
             && reached.landed_in_a_gale > 0
             && reached.zones_exact > 0
+            && reached.zones_exact_by_mast > 0
             && reached.crews_in_zones > 0
             && reached.short_in_a_flare > 0
             && reached.stopped_by_a_flare > 0

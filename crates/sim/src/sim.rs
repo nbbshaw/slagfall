@@ -17,6 +17,7 @@ use crate::guns::Guns;
 use crate::hiring::Hiring;
 use crate::loss::Loss;
 use crate::machines::Machines;
+use crate::masts::Masts;
 use crate::opponents::Hold;
 use crate::pad::Pad;
 use crate::paths::{HomeWays, Ways};
@@ -114,6 +115,8 @@ pub struct Sim {
     pub(crate) hiring: Option<Hiring>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) guns: Option<Guns>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) masts: Option<Masts>,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
     pub(crate) events: Vec<Event>,
@@ -157,6 +160,7 @@ impl Sim {
             waves: None,
             loads: empty_loads(&rules),
             guns: Guns::new(&rules),
+            masts: Masts::new(&rules),
             pad,
             ways,
             to_scout: ground_to_scout(home),

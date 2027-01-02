@@ -199,6 +199,7 @@ impl Sim {
             }
             Phase::Salvage => {
                 self.forget_side();
+                self.forget_mast_sights();
                 self.ask_again_before_a_trap();
                 self.settle_if_proven();
                 self.finish_audit();
