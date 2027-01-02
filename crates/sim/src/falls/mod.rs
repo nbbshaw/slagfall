@@ -262,6 +262,7 @@ impl Sim {
         });
         self.cut_roads(zone);
         self.hurt_crews(blast, &mut toll);
+        self.hurt_fighters(blast, &mut toll);
         self.hurt_enemies(blast);
         // Before the pad, because losing it ends the run.
         self.damage_sites(zone);

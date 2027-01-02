@@ -247,9 +247,11 @@ impl Sim {
         let fallen: u32 = (1..=self.clock.fall)
             .map(|fall| self.rules.pieces(self.seed, &self.region, fall).count)
             .sum();
+        let (wrecks, wreck_metal) = self.wreck_piles();
+        let others = rules.old_piles + fallen + self.broken_nests();
         ensure(
             // Crews can drop a load as often as they like.
-            salvage.last_pile <= rules.old_piles + fallen + self.broken_nests()
+            salvage.last_pile <= others.saturating_add(wrecks)
                 || (self.rules.carry.is_some() && salvage.last_pile <= most),
             "the number of piles",
         )?;
@@ -270,7 +272,9 @@ impl Sim {
                     let dropped = self.largest_dropped_load();
                     let (metal, rare_metal) = self.most_in_a_nest();
                     (
-                        rules.old_pile_metal.max(dropped).max(metal),
+                        (rules.old_pile_metal.max(dropped))
+                            .max(metal)
+                            .max(wreck_metal),
                         dropped.max(rare_metal),
                     )
                 }

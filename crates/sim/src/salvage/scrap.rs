@@ -88,8 +88,11 @@ impl Sim {
 
     /// The most scrap that can lie in one heap, if every piece so far went into it.
     pub(super) fn most_scrap(&self) -> u32 {
-        let slag = (1..=self.clock.fall).map(|fall| self.rules.falls.slag_in(fall));
         let salvage = &self.rules.salvage;
-        slag.sum::<u32>() * salvage.metal_per_size * salvage.scrap_percent / 100
+        let in_fall = |fall| {
+            self.rules.falls.slag_in(fall) * salvage.metal_per_size * salvage.scrap_percent / 100
+        };
+        // Each fall by itself, because all of them times a hundred would be too much.
+        (1..=self.clock.fall).map(in_fall).sum()
     }
 }

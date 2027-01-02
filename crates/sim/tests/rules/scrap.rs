@@ -3,6 +3,7 @@
 use slagfall_sim::{PileView, ScrapEvent};
 
 use super::*;
+use crate::waves::until;
 
 /// Shields that stop everything, and harm nobody has to mind.
 fn with_scrap(percent: u32) -> Rules {
@@ -165,4 +166,30 @@ fn a_heap_lies_where_a_crew_can_get_to_it() {
         }
     }
     assert!(heaps_seen > 10 && elsewhere > 0, "{heaps_seen} {elsewhere}");
+}
+
+/// The most slag and metal the rules allow. All of it times a hundred would not fit into 32 bits.
+#[test]
+fn a_save_with_as_much_scrap_as_the_rules_allow_loads() {
+    let mut rules = with_scrap(100);
+    rules.falls.count = 100;
+    (rules.falls.first_zones, rules.falls.extra_zones) = (100, 10);
+    (rules.falls.first_slag, rules.falls.extra_slag) = (1000, 100);
+    rules.falls.largest_size = 10;
+    rules.salvage.metal_per_size = 1000;
+    (rules.shields.damage_per_size, rules.pad.damage_per_size) = (0, 0);
+    rules.phases.calm_seconds = vec![1];
+    let falls = rules.falls.clone();
+    let mut sim = sim_with(1, rules);
+    let (mut slag, mut compared) = (0_u64, 0);
+    for fall in 1..=25 {
+        until(&mut sim, |now| {
+            now.fall == fall && now.phase == Phase::Salvage
+        });
+        slag += u64::from(falls.first_slag + falls.extra_slag * (fall - 1));
+        let (loaded, _) = Sim::load(&sim.save("test", slagfall_sim::Land::Flat)).unwrap();
+        assert_eq!(loaded.checksum(), sim.checksum(), "fall {fall}");
+        compared += heaps(&sim).len();
+    }
+    assert!(compared > 0 && slag * 1000 * 100 > u64::from(u32::MAX));
 }

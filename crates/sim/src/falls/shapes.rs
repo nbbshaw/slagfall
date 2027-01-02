@@ -90,7 +90,8 @@ impl ShapeRules {
 
 impl Rules {
     /// What kind a fall is. The first is always ordinary, and so is a fall with weather or with a
-    /// wave that marches through it, because one surprise in a fall is enough. The other falls share the kinds out between them.
+    /// wave that marches through it, because one surprise in a fall is enough. The other falls share
+    /// the kinds out between them.
     fn kind_of_fall(&self, seed: u64, region: &Region, fall: u32) -> FallKind {
         let is_plain = |fall: u32| {
             // Weather ends with the run, but a region can go on having falls after it.

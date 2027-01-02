@@ -9,9 +9,9 @@ use super::trucks::{build, take, with_trucks};
 use super::*;
 use slagfall_planet::{Planet, PlanetSize, RegionId, RegionKind};
 use slagfall_sim::{
-    AuditFailure, CarryEvent, EnemyView, Land, MachineOrder, Question, QuestionEvent,
-    QuestionOrder, ScoutingEvent, ScoutingRules, SiteState, Snapshot, StageOrder, StageRules,
-    WallView, WaveEvent, WaveTiming, WaveView, WavesView,
+    AuditFailure, CarryEvent, EnemyView, FighterEvent, FighterOrder, Land, MachineOrder, Question,
+    QuestionEvent, QuestionOrder, ScoutingEvent, ScoutingRules, SiteState, Snapshot, StageOrder,
+    StageRules, WallView, WaveEvent, WaveTiming, WaveView, WavesView,
 };
 
 /// Mostly the shipped numbers, on a pad that can take a lot.
@@ -2352,4 +2352,88 @@ fn a_run_with_enemies_still_there_cannot_be_ended() {
     let mut sim = sim_at(rules, 3, Phase::Salvage);
     until(&mut sim, |now| now.can_finish);
     assert!(waves(&sim).here.is_none());
+}
+
+/// Waves as shipped too, because fighters need them.
+fn rules_with_shipped_fighters() -> Rules {
+    let on = |name: &str| match name {
+        "fighters" | "waves" => content(name).replacen("\"on\": false", "\"on\": true", 1),
+        _ => content(name),
+    };
+    Rules::from_files(on).unwrap()
+}
+
+/// A while after the first hit, the health of a fighter that stands this far from the outpost, and
+/// that of the wall before it.
+fn hit_behind_a_wall(away: f64) -> (u32, u32) {
+    let mut rules = rules_with_walls();
+    rules.fighters = rules_with_shipped_fighters().fighters;
+    let fighters = rules.fighters.as_mut().unwrap();
+    (
+        fighters.damage_per_second,
+        fighters.crew_hits_for_per_second,
+    ) = (0, 0);
+    let (mut sim, side, _) = calm_behind_a_wall(rules, 0);
+    let pad = sim.snapshot().pad;
+    let route = waves(&sim).here.unwrap().route;
+    let from = &route[route.len() - 2];
+    let (dx, dy) = (f64::from(from.x - pad.x), f64::from(from.y - pad.y));
+    let part = away / dx.hypot(dy);
+    let (x, y) = (pad.x + (dx * part) as i32, pad.y + (dy * part) as i32);
+    let order = FighterOrder::SendFighters {
+        fighters: vec![1],
+        x,
+        y,
+    };
+    give(&mut sim, Order::Fighters(order));
+    until(&mut sim, |now| {
+        now.fighters.as_ref().unwrap().all[0].health < 150
+            || now.walls.as_ref().unwrap().sides[side as usize].health < 60
+    });
+    run(&mut sim, 100);
+    (
+        sim.snapshot().fighters.unwrap().all[0].health,
+        wall(&sim, side).health,
+    )
+}
+
+#[test]
+fn a_wall_also_keeps_enemies_from_a_fighter_behind_it() {
+    for away in [0.0, 300.0, 500.0, 640.0, 740.0] {
+        let (fighter, wall) = hit_behind_a_wall(away);
+        assert_eq!(fighter, 150, "{away} from the outpost");
+        assert!(wall < 60, "{away} from the outpost: {wall}");
+    }
+}
+
+#[test]
+fn a_flare_stops_machines_from_hitting_a_fighter() {
+    let mut rules = rules_with_waves_in_a_flare(5);
+    rules.fighters = rules_with_shipped_fighters().fighters;
+    let mut sim = sim_at(rules, 5, Phase::Warning);
+    until(&mut sim, |now| now.phase == Phase::Fall);
+    let one = waves(&sim).enemies.remove(0);
+    assert!(one.stopped && !one.at_pad);
+    let order = FighterOrder::SendFighters {
+        fighters: vec![1],
+        x: one.x,
+        y: one.y,
+    };
+    give(&mut sim, Order::Fighters(order));
+    let events = until(&mut sim, |now| now.phase == Phase::Salvage);
+    let ends = events.last().unwrap().step;
+    let of_fighters = events.iter().filter_map(|event| match &event.kind {
+        EventKind::Fighters(said) => Some((event.step, said)),
+        _ => None,
+    });
+    let said: Vec<_> = of_fighters.filter(|(step, _)| *step < ends).collect();
+    let any = |is: fn(&FighterEvent) -> bool| said.iter().any(|(_, said)| is(said));
+    assert!(any(|said| matches!(
+        said,
+        FighterEvent::FighterFired { .. }
+    )));
+    assert!(!any(|said| matches!(
+        said,
+        FighterEvent::EnemyHitFighter { .. }
+    )));
 }

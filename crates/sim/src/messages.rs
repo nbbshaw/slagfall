@@ -11,6 +11,7 @@ use crate::chains::{ChainEvent, ChainOrder, ChainsView};
 use crate::charges::{ChargeEvent, ChargeOrder, ChargesView};
 use crate::falls::{FallNews, RoughEvent, ShapeEvent};
 use crate::fetching::{FetchingEvent, FetchingOrder};
+use crate::fighters::{FighterEvent, FighterOrder, FightersView};
 use crate::guns::{GunEvent, GunOrder};
 use crate::hiring::{Food, HiringEvent, HiringOrder, HiringView};
 use crate::lengths::RunLength;
@@ -113,6 +114,8 @@ pub enum Order {
     Loss(LossOrder),
     #[serde(untagged)]
     Hiring(HiringOrder),
+    #[serde(untagged)]
+    Fighters(FighterOrder),
 }
 
 /// One thing that happened, for the game to show or play a sound for.
@@ -342,6 +345,8 @@ pub enum EventKind {
     #[serde(untagged)]
     Hiring(HiringEvent),
     #[serde(untagged)]
+    Fighters(FighterEvent),
+    #[serde(untagged)]
     Rough(RoughEvent),
     #[serde(untagged)]
     Scrap(ScrapEvent),
@@ -498,6 +503,9 @@ pub enum RefusedReason {
     /// The memorial has no place yet.
     NotPlaced,
     AlreadyBuilt,
+    NoSuchFighter,
+    /// The command center has as many as it can lead, with those on order.
+    TooManyFighters,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -647,6 +655,9 @@ pub struct Snapshot {
     /// `None` while hiring is off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hiring: Option<HiringView>,
+    /// `None` while fighters are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fighters: Option<FightersView>,
 }
 
 /// Harm done by slag of size 1. Size 2 does twice as much, and so on.
