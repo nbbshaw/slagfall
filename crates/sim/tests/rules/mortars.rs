@@ -364,19 +364,29 @@ fn shots_beside_a_store(reach: i32) -> Vec<(u32, Option<u32>)> {
     let in_store = |now: &slagfall_sim::Snapshot| {
         now.chains.as_ref().unwrap().stores.as_ref().unwrap()[0].stocks[0].count
     };
+    let powder = |now: &slagfall_sim::Snapshot| {
+        let placed = &now.buildings.as_ref().unwrap().placed;
+        let mortar = placed.iter().find(|one| one.id == id).unwrap();
+        let mortar = mortar.mortar.as_ref().unwrap();
+        (mortar.powder, mortar.has_powder)
+    };
     until(&mut sim, |now| {
         let wave = now.waves.as_ref().unwrap();
         assert!(wave.enemies.is_empty(), "it has to be full in time");
-        let placed = &now.buildings.as_ref().unwrap().placed;
-        let mortar = placed.iter().find(|one| one.id == id).unwrap();
-        mortar.mortar.as_ref().unwrap().powder == 4 && in_store(now) == 10
+        powder(now).0 == 4 && in_store(now) == 10
     });
     for building in [1, 2] {
         remove(&mut sim, building);
     }
     assert!(mortar(&sim, id).has_powder);
     let (mut shots, mut is_empty) = (Vec::new(), false);
-    for (_, said) in told(&until(&mut sim, wave_is_over)) {
+    let events = until(&mut sim, |now| {
+        if (1..10).contains(&in_store(now)) {
+            assert_eq!(powder(now), (0, true));
+        }
+        wave_is_over(now)
+    });
+    for (_, said) in told(&events) {
         match said {
             MortarEvent::MortarFired {
                 count, storehouse, ..
