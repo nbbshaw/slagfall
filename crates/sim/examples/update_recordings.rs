@@ -55,6 +55,9 @@ fn main() {
             None if line.starts_with("{\"metal_cost\":") && line.contains("\"metal_floor\":") => {
                 &guide.menders
             }
+            None if line.starts_with("{\"metal_cost\":") && line.contains("ready_seconds") => {
+                &guide.fighters
+            }
             None if line.starts_with("{\"metal_cost\":") => &guide.beacon,
             None if line.starts_with("{\"deposits\":") => &guide.chains,
             None if line.starts_with("{\"max_health\":") => &guide.walls,

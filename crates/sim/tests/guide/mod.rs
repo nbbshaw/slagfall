@@ -46,6 +46,8 @@ pub struct Guide {
     pub load: String,
     /// The part of the snapshot that is there only while hiring is on.
     pub hiring: String,
+    /// The same for fighters, once one shoots.
+    pub fighters: String,
     /// The same for menders, once one has something to mend.
     pub menders: String,
 }
@@ -118,6 +120,13 @@ pub fn guide() -> Guide {
                     && let Some(site) = sites.find(|site| site.half_turned)
                 {
                     guide.site = to_text(&site);
+                }
+                if let Some(fighters) = sim.snapshot().fighters
+                    && fighters.all.iter().any(|one| one.enemy.is_some())
+                    && fighters.all.len() > 1
+                    && guide.fighters.is_empty()
+                {
+                    guide.fighters = to_text(&fighters);
                 }
                 if let Some(menders) = sim.snapshot().menders
                     && menders.all.iter().any(|one| one.mends.is_some())
