@@ -21,10 +21,12 @@ mod fetching;
 mod fighters;
 mod guns;
 mod hiring;
+mod lasting;
 mod lengths;
 mod levels;
 mod loss;
 mod machines;
+mod masts;
 mod messages;
 mod opponents;
 mod pad;
@@ -46,6 +48,7 @@ mod settled;
 mod shields;
 mod sim;
 mod stages;
+mod stores;
 mod trucks;
 mod upgrades;
 mod walls;
@@ -81,6 +84,11 @@ pub use guns::{
     PowderView,
 };
 pub use hiring::{Food, HiringEvent, HiringOrder, HiringRules, HiringView};
+pub use lasting::{
+    Carried, Cause, CauseRules, Choice, GraceRules, LastingEvent, LastingRules, LastingUpgrade,
+    LastingView, LongerFormRules, Offer, PickRefused, PropertyRules, PropertyView, Record,
+    RecordView,
+};
 pub use lengths::{LengthKind, LengthRules, MapRules, RunLength};
 pub use levels::{
     LevelEvent, LevelOrder, LevelPrice, LevelPriceView, LevelRules, LevelsView, Specialist,
@@ -90,6 +98,7 @@ pub use loss::{GriefReason, LossEvent, LossOrder, LossRules, MemorialView, NameV
 pub use machines::{
     MachineEvent, MachineOrder, MachineRules, MachineSiteKind, SiteRules, SiteState, SiteView,
 };
+pub use masts::{MastKind, MastKindView, MastRules, MastSight, RealSlag};
 pub use messages::*;
 pub use opponents::{
     FlightView, HiveEvent, HiveOrder, HiveRules, HiveView, LearningRules, NestRules, NestView,
@@ -115,6 +124,9 @@ pub use settled::{
 pub use shields::{ShieldRules, ShieldStart};
 pub use sim::Sim;
 pub use stages::{ProvingReason, Stage, StageEvent, StageOrder, StageRules, StagesView};
+pub use stores::{
+    ExplosionRules, LostGoods, StoreEvent, StoreKind, StoreKindView, StoreRules, StoreView,
+};
 pub use trucks::{TruckEvent, TruckOrder, TruckRules, TruckView, TrucksView};
 pub use upgrades::{
     Changes, FittedView, PartView, Upgrade, UpgradeEvent, UpgradeOrder, UpgradeRules,

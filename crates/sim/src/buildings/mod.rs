@@ -219,10 +219,14 @@ impl Sim {
         let works = self.rules.chains.iter().flat_map(|all| &all.kinds);
         let generators = self.rules.power.iter().flat_map(|all| &all.generators);
         let guns = self.rules.guns.iter().flat_map(|all| &all.guns);
+        let stores = self.rules.stores.iter().flat_map(|all| &all.kinds);
+        let masts = self.rules.masts.iter().flat_map(|all| &all.masts);
         plain
             .chain(works.map(|kind| &kind.building))
             .chain(generators.map(|kind| &kind.building))
             .chain(guns.map(|kind| &kind.building))
+            .chain(stores.map(|kind| &kind.building))
+            .chain(masts.map(|kind| &kind.building))
     }
 
     fn building_kind(&self, index: usize) -> &BuildingKind {
@@ -466,6 +470,7 @@ impl Sim {
         });
         self.work_placed(id);
         self.gun_placed(id);
+        self.store_placed(id);
         self.show_zones();
         // The player may have just spent what a treatment would have cost.
         self.rescue_if_stuck();
@@ -673,6 +678,8 @@ impl Sim {
                 max_health: kind.health,
                 damage_per_size: kind.damage_per_size,
                 gun: self.gun_kind_view(&kind.name),
+                store: self.store_kind_view(&kind.name),
+                mast: self.mast_kind_view(&kind.name),
             }
         };
         let view = |building: &Building| {

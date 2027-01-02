@@ -36,7 +36,8 @@ impl Compass {
 
 pub(crate) struct Wind {
     pub(crate) blows_to: Compass,
-    /// How far it carries every piece, which the player is never told.
+    /// How far it carries every piece, which the player is never told. The spots that
+    /// a watch mast tells narrow it down.
     drift: i32,
 }
 
