@@ -473,11 +473,47 @@ func test_supply_line() -> void:
 	await tree.process_frame
 	_advance(2.1)
 	await tree.process_frame
-	_check(_words() == "Powder loads guns. Charges of it empty hot slag faster.", "the first powder: " + _words())
+	_check(_words() == "Guns load powder as machines come. Loaded guns hit 2× as hard.", "the first powder: " + _words())
 	_sim.paused = false
 	_hints._count_reading(Hints.READ_TIME)
 	_sim.paused = true
 	_check(Lessons.knows("powder"), "once")
+
+	_look()
+	await tree.process_frame
+	_check(_hints._hint.is_empty(), "no charge without enough powder")
+	chains.pad[0].count = 9
+	_fake.state.charges["kept_for_guns"] = 5
+	_look()
+	await tree.process_frame
+	_check(_hints._hint.is_empty(), "nor with what waits for the guns")
+	_fake.state.charges.kept_for_guns = 0
+	_look()
+	await tree.process_frame
+	_advance(5.1)
+	await tree.process_frame
+	var why := " That crew gathers the next rich slag 4× as fast. Rich slag holds 10 rare metal or more."
+	_check(_words() == "Choose a crew to carry a powder charge." + why, "enough for a charge: " + _words())
+	orders.toggle_crew(1)
+	_look()
+	await tree.process_frame
+	await tree.process_frame
+	_check(_words() == "Press Crew orders, then Get charge." + why and _glows("CrewOrdersOpen"), "the way to the button: " + _words())
+	(_control("CrewOrdersOpen") as Button).button_pressed = true
+	for frame in 3:
+		await tree.process_frame
+	_look()
+	await tree.process_frame
+	_check(_words() == "Press Get charge." + why and _glows("GetCharge"), "then the button: " + _words())
+	(_control("GetCharge") as Button).pressed.emit()
+	_check(_fake.command.get("type") == "fetch_charge", "which sends the crew")
+	_fake.state.charges.crews = [1, 2, 3]
+	_look()
+	await tree.process_frame
+	_check(_hints._hint.is_empty(), "nobody is left who needs one")
+	_say_event("crew_ordered", {"crew": 1, "task": "fetch_charge", "x": 8192, "y": 8192})
+	_check(Lessons.knows("charge"), "one order is enough")
+	orders.clear()
 	Lessons.forget_all()
 
 

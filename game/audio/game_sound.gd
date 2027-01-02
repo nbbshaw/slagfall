@@ -40,6 +40,7 @@ const SILENT: Array[String] = [
 	"wreck_left",  # Comes with "enemy_wrecked" or "fighter_lost", which are heard.
 	"store_lost",  # The building that breaks and the powder that blows up are heard.
 	"zone_exact",  # Up to fifteen in a fall. "crew_in_zone" is heard when one matters to a crew.
+	"fighter_in_zone",  # A mark on the rig shows it. The bell is for crews.
 	"fall_announced",  # Comes with the start of calm, which has its own sound.
 ]
 ## Heard across the whole map, because the player must not miss them. Others fade with distance.
