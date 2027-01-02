@@ -1,0 +1,24 @@
+{
+  "on": false,
+  "kinds": [
+    {
+      "building": {
+        "name": "storehouse",
+        "width": 2,
+        "depth": 2,
+        "price": { "metal": 40, "rare_metal": 0 },
+        "build_seconds": 5,
+        "health": 60,
+        "damage_per_size": 20
+      },
+      "goods": ["powder"],
+      "holds": 30,
+      "reach": 1024
+    }
+  ],
+  "explosion": {
+    "goods": "powder",
+    "radius": 512,
+    "damage_each": 1
+  }
+}

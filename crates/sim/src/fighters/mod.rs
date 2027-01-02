@@ -21,8 +21,8 @@ use crate::sim::{Sim, on_map};
 use crate::walls::Rest;
 use crate::waves::By;
 use crate::{
-    Corner, EventKind, Phase, RefusedReason, STEPS_PER_SECOND, SavedReason, UNITS_PER_TILE,
-    UpgradeTarget,
+    Corner, EventKind, Phase, RefusedReason, STEPS_PER_SECOND, SavedReason, StoreEvent,
+    UNITS_PER_TILE, UpgradeTarget,
 };
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
@@ -677,6 +677,34 @@ impl Sim {
                 cover,
                 shield,
             });
+            self.fighter_weakened(id, damage);
+        }
+    }
+
+    /// Nothing but the shelter keeps the explosion of a storehouse from them.
+    pub(crate) fn explosion_hurts_fighters(
+        &mut self,
+        building: u32,
+        from: Point,
+        radius: i32,
+        most: u32,
+    ) {
+        for id in self.fighter_ids() {
+            let fighter = self.fighter_mut(id);
+            if fighter.is_sheltered() || !fighter.at.within(radius, from) {
+                continue;
+            }
+            let damage = most.min(fighter.health);
+            fighter.health -= damage;
+            let (health, Point { x, y }) = (fighter.health, fighter.at);
+            self.say(EventKind::Stores(StoreEvent::ExplosionHurtFighter {
+                building,
+                fighter: id,
+                x,
+                y,
+                damage,
+                health,
+            }));
             self.fighter_weakened(id, damage);
         }
     }
