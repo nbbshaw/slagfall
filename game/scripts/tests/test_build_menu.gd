@@ -136,6 +136,30 @@ func test_groups_stay_when_an_offer_ends() -> void:
 	_check(_shown("BuildShield"), "and the open group stays")
 
 
+## On a large window the list stands in the middle, and its groups must not stay at the left.
+func test_groups_line_up_with_the_list() -> void:
+	_run_with_many()
+	for size: Vector2i in [Vector2i(360, 640), Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(2560, 1494)]:
+		tree.root.size = size
+		hud.orders.menu.close()
+		await _frames(14)
+		# Large windows are scaled, so a tap at a layout position would miss.
+		hud.orders.menu.opener.pressed.emit()
+		for group: StringName in BuildMenu.GROUPS:
+			(_control("Group_" + group) as Button).pressed.emit()
+			await _frames(14)
+			var list := _around(hud.orders.menu.offers())
+			var groups := _around(hud.orders.menu.tabs.values())
+			_check(absf(list.get_center().x - groups.get_center().x) <= 2.0 or absf(list.position.x - groups.position.x) <= 2.0,
+					"%s lines up at %s: %s, %s" % [group, size, list, groups])
+	tree.root.size = Vector2i(1280, 720)
+
+
+func _around(buttons: Array) -> Rect2:
+	var shown := buttons.filter(func(button: Button) -> bool: return button.is_visible_in_tree())
+	return shown.reduce(func(all: Rect2, button: Button) -> Rect2: return all.merge(button.get_global_rect()), shown[0].get_global_rect())
+
+
 func test_more_closes_the_list_and_its_groups() -> void:
 	_run_with_many()
 	for spec: Array in [[Vector2i(360, 640), 1.0], [Vector2i(640, 360), 2.0], [Vector2i(1280, 720), 1.0]]:

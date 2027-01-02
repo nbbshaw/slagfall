@@ -5,7 +5,7 @@ use slagfall_sim::{BeaconOrder, BeaconRules, Changes, Land, PowerRules, WallsVie
 use super::trucks::{build, with_trucks};
 use super::*;
 
-fn walled() -> Rules {
+pub(super) fn walled() -> Rules {
     let mut rules = Rules::from_files(|name| match name {
         "walls" => fall_loop::content(name).replace("\"on\": false", "\"on\": true"),
         _ => fall_loop::content(name),
@@ -16,7 +16,7 @@ fn walled() -> Rules {
     rules
 }
 
-fn raise(crew: u32, side: u32) -> Order {
+pub(super) fn raise(crew: u32, side: u32) -> Order {
     Order::Walls(WallOrder::RaiseWall { crew, side })
 }
 
@@ -35,7 +35,7 @@ fn walls(sim: &Sim) -> WallsView {
 }
 
 /// A run with plenty of metal, by gathering the pile nearest to each crew first.
-fn with_metal(rules: Rules) -> Sim {
+pub(super) fn with_metal(rules: Rules) -> Sim {
     let mut sim = sim_with(1, rules);
     for (crew, pile) in [(1, 1), (2, 2), (3, 3)] {
         give(&mut sim, Order::Gather { crew, pile });

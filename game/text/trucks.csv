@@ -28,13 +28,18 @@ screen.refused.no_such_truck,,That truck is gone.,Why an order was refused.
 screen.refused.truck_taken,,Another crew drives that truck.,Why an order was refused.
 screen.refused.truck_broken,,That truck is broken. Repair it first.,Why an order was refused.
 screen.refused.not_driving,,That crew does not drive a truck.,Why an order was refused.
+screen.refused.no_such_mender,,That drone is gone.,Why an order was refused. A mender drone is a small machine that mends one kind of thing by itself.
+screen.refused.too_many_menders,,The outpost has no room for more mender drones.,Why an order was refused. Those on order count too.
 screen.crew.task.take_truck,,To truck,On a small button.
 screen.crew.task.repair_truck,,Repairing,On a small button.
+screen.crew.task.repair_mender,,Repairing,On a small button. The crew repairs a mender drone.
+screen.crew.short.repair_mender,,Repairs,On a very small button. At most seven letters.
 screen.crew.task.deliver,,Going home,On a small button. The crew brings metal to the outpost.
 screen.crew.finished.truck_taken,,{crew} stopped: another crew drives that truck now.,
 screen.crew.finished.truck_broken,,{crew} stopped: the truck is broken.,
 accessibility.crew.take_truck,,"Crew {number}, {crew}, is on its way to a truck. Health {health} of {max_health}.",{number} is the crew's number and {crew} its name.
 accessibility.crew.repair_truck,,"Crew {number}, {crew}, is repairing a truck. Health {health} of {max_health}.",{number} is the crew's number and {crew} its name.
+accessibility.crew.repair_mender,,"Crew {number}, {crew}, is repairing a drone. Health {health} of {max_health}.",{number} is the crew's number and {crew} its name.
 accessibility.crew.deliver,,"Crew {number}, {crew}, is bringing metal home. Health {health} of {max_health}.",{number} is the crew's number and {crew} its name.
 loads.started,,Metal now counts only once a crew has brought it to the outpost.,A message.
 loads.half_empty,,"{crew} heads home with {held} of {most}. To fill the truck first, send it to more metal.","Shown when a truck turns back with little metal, while more lies close by. {crew} is the crew's name, {held} what it carries and {most} the most it can."

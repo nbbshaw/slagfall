@@ -84,6 +84,12 @@ func toggle() -> bool:
 
 
 func _show_list() -> void:
-	var words := "\n".join(StoreWords.lines(_snapshot) + PackedStringArray([tr("screen.rare_metal")]))
+	var lines := StoreWords.lines(_snapshot)
+	# Large text leaves this out of the workshop's panel, so here is where it can always be read.
+	var powder := ChargeWords.what_for(_snapshot)
+	if not powder.is_empty():
+		lines.append(powder)
+	lines.append(tr("screen.rare_metal"))
+	var words := "\n".join(lines)
 	if _list.text != words:
 		_list.text = words
