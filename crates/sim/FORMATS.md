@@ -106,7 +106,7 @@ The numbers are in `game/data/`, in one file for each feature: `phases`, `falls`
 {"step":400,"type":"repair_truck","crew":1,"truck":1}
 {"step":200,"type":"fetch_charge","crew":3,"building":2}
 {"step":250,"type":"buy_fighter"}
-{"step":960,"type":"send_fighters","fighters":[1],"x":9400,"y":6700}
+{"step":150,"type":"send_fighters","fighters":[1],"x":12036,"y":4224}
 ```
 
 - `step` is the step the simulation is on now, from the snapshot.
@@ -323,17 +323,17 @@ Events come oldest first. Each has the `step` it happened on and a `type`. Every
 {"step":922,"type":"gun_not_loaded","building":3,"x":3328,"y":6912}
 {"step":250,"type":"fighter_bought","metal":20,"x":11136,"y":4224,"ready_at_step":270}
 {"step":270,"type":"fighter_ready","fighter":2,"x":11392,"y":4224}
-{"step":960,"type":"fighter_ordered","fighter":1,"x":9400,"y":6700}
-{"step":977,"type":"fighter_arrived","fighter":1,"x":9400,"y":6700,"sheltered":false}
-{"step":300,"type":"fighter_goes_home","fighter":1,"reason":"slag","x":8320,"y":8320}
-{"step":501,"type":"fighter_returns","fighter":1,"x":8320,"y":8320}
+{"step":150,"type":"fighter_ordered","fighter":1,"x":12036,"y":4224}
+{"step":158,"type":"fighter_arrived","fighter":1,"x":12036,"y":4224,"sheltered":false}
+{"step":130,"type":"fighter_goes_home","fighter":1,"reason":"slag","x":11136,"y":4224}
+{"step":1040,"type":"fighter_returns","fighter":3,"x":11403,"y":2093}
 {"step":480,"type":"fighter_fired","fighter":1,"x":14214,"y":11086,"enemy":1,"enemy_x":13999,"enemy_y":11305,"damage":15}
 {"step":480,"type":"enemy_hit_fighter","enemy":1,"fighter":1,"x":14214,"y":11086,"damage":10,"health":50}
 {"step":626,"type":"fighter_hurt","fighter":1,"zone":1,"x":12929,"y":4245,"size":3,"damage":40,"health":0,"cover":"none","shield":null}
-{"step":449,"type":"fighter_saved","fighter":1,"reason":"shelter","shield":null,"zone":2,"x":8320,"y":8320,"size":2}
+{"step":993,"type":"fighter_saved","fighter":3,"reason":"shield","shield":1,"zone":3,"x":11209,"y":3641,"size":3}
 {"step":1040,"type":"fighter_mended","fighter":3,"x":11136,"y":4224}
 {"step":626,"type":"fighter_lost","fighter":1,"x":12929,"y":4245}
-{"step":1010,"type":"wreck_left","pile":16,"x":6400,"y":5760,"metal":5}
+{"step":490,"type":"wreck_left","pile":13,"x":13999,"y":11305,"metal":5}
 ```
 
 | Type | When |

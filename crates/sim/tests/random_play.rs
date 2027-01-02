@@ -134,6 +134,11 @@ impl Random {
             let placed = now.buildings.iter().flat_map(|all| &all.placed);
             self.id(placed.map(|building| building.id))
         };
+        let full_stores = stores(now).unwrap_or_default().iter();
+        let full_stores: Vec<u32> = full_stores
+            .filter(|store| store.stocks.iter().any(|stock| stock.count > 0))
+            .map(|store| store.building)
+            .collect();
         // They are of use against waves and against the hive.
         let has_guns = {
             let mut kinds = now.buildings.iter().flat_map(|all| &all.kinds);
@@ -190,6 +195,13 @@ impl Random {
                     },
                     1 | 2 => HiringOrder::KeepCrewsFed { on: self.one_in(3) },
                     _ => HiringOrder::HireCrew,
+                })
+            }
+            // Few storehouses have anything in them, and not for long.
+            _ if !full_stores.is_empty() && self.one_in(8) => {
+                Order::Charges(ChargeOrder::FetchCharge {
+                    crew,
+                    building: Some(self.id(full_stores.into_iter())),
                 })
             }
             _ if now.levels.is_some() && self.one_in(32) => {
