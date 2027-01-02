@@ -13,6 +13,8 @@ const WIDTH := 320.0
 
 var _corner := Vector2.ZERO
 var _room_at_top := 0.0
+## The frame in which the last message came.
+var _came_in := -1
 
 ## Whether the last press put a message away.
 var was_pressed := false
@@ -93,10 +95,19 @@ func show_notice(text: String) -> void:
 	if visible and _text.text == text and not Motion.reduced:
 		create_tween().tween_property(self, "modulate:a", 1.0, 0.3).from(0.3)
 	_text.text = text
+	_came_in = Engine.get_process_frames()
 	show()
 	fit_text()
 	_timer.start(SHOW_TIME)
 	message_shown.emit(text)
+
+
+## Shows news without taking the place of a message that came at the same moment.
+func add_news(text: String) -> void:
+	var came_now := visible and _came_in == Engine.get_process_frames() and not _text.text.is_empty()
+	if came_now and text in _text.text:
+		return
+	show_notice(_text.text + "\n" + text if came_now else text)
 
 
 ## Takes a message away, unless another one has already taken its place.

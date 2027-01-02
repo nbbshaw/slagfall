@@ -17,6 +17,7 @@ const PATIENCE: Dictionary[String, float] = {
 	Lessons.BUILD_GUN: 5.0,
 	# Soon, because the machines are on their way already.
 	Lessons.MEET_MACHINES: 2.0,
+	Lessons.SEND_RIGS: 2.0,
 	Lessons.MARCH: 2.0,
 	Lessons.DRILL: 5.0,
 	Lessons.BELTS: 5.0,
@@ -71,13 +72,13 @@ static func lesson(snapshot: Dictionary, chosen_crew: int, in_sight: Callable, s
 	var fitting: Array[Dictionary] = []
 	match snapshot.phase:
 		"calm":
-			fitting = [_meet_machines(snapshot), _gather(snapshot, chosen_crew, in_sight), _build_gun(snapshot),
+			fitting = [_send_rigs(snapshot), _meet_machines(snapshot), _gather(snapshot, chosen_crew, in_sight), _build_gun(snapshot),
 					_repair(snapshot, chosen_crew), _belts(snapshot), _powder(snapshot),
 					_charge(snapshot, chosen_crew), _drill(snapshot, in_sight)]
 		"warning":
 			fitting = [_shelter(snapshot, chosen_crew)]
 		"salvage":
-			fitting = [_meet_machines(snapshot), _hot_slag(snapshot, in_sight), _build_gun(snapshot),
+			fitting = [_send_rigs(snapshot), _meet_machines(snapshot), _hot_slag(snapshot, in_sight), _build_gun(snapshot),
 					_powder(snapshot), _charge(snapshot, chosen_crew)]
 	for hint in fitting:
 		if not hint.is_empty():
@@ -186,6 +187,17 @@ static func _build_gun(snapshot: Dictionary) -> Dictionary:
 			or buildings.placed.any(GunWords.is_gun)):
 		return {}
 	return _hint(Lessons.BUILD_GUN, "hints.build_gun", {}, {})
+
+
+## While machines walk, for a player who never sent a guard rig. At the outpost, rigs shoot at them
+## without an order.
+static func _send_rigs(snapshot: Dictionary) -> Dictionary:
+	var here: Variant = snapshot.get("waves", {}).get("here")
+	if (Lessons.knows(Lessons.SEND_RIGS) or here == null or here.left == 0
+			or snapshot.get("fighters", {}).get("all", []).is_empty()
+			or snapshot.waves.enemies.any(func(enemy: Dictionary) -> bool: return enemy.at_pad)):
+		return {}
+	return _hint(Lessons.SEND_RIGS, "hints.send_rigs", {}, {})
 
 
 ## While machines walk and nothing will stop them. Only without slag in the air, because nobody
@@ -299,7 +311,7 @@ static func _comes_next_calm(snapshot: Dictionary) -> bool:
 	return coming != null and coming.timing == "in_calm" and coming.fall == snapshot.fall + 1
 
 
-## Whether a gun that shoots, or a crew that fights, reaches the way a wave walks. What is about
+## Whether a gun that shoots, a guard rig, or a crew that fights reaches the way a wave walks. What is about
 ## to do so counts as well: a crew on its way there, or at work on a gun.
 static func _is_path_defended(snapshot: Dictionary, route: Array) -> bool:
 	for crew: Dictionary in snapshot.crews:
@@ -309,6 +321,10 @@ static func _is_path_defended(snapshot: Dictionary, route: Array) -> bool:
 			return true
 		if (crew.task in ["idle", "move"]
 				and _reaches(snapshot, route, Vector2(crew.target_x, crew.target_y), snapshot.waves.reach)):
+			return true
+	var rigs: Dictionary = snapshot.get("fighters", {"all": []})
+	for rig: Dictionary in rigs.all:
+		if _reaches(snapshot, route, Vector2(rig.target_x, rig.target_y), rigs.reach):
 			return true
 	var buildings: Dictionary = snapshot.get("buildings", {"kinds": [], "placed": []})
 	for gun: Dictionary in buildings.placed:

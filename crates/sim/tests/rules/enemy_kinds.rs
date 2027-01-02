@@ -28,8 +28,17 @@ fn kinds_of(rules: &mut Rules) -> &mut EnemyKindsRules {
     rules.enemies.as_mut().unwrap()
 }
 
-/// With as many marchers as the shipped waves, and 12 falls.
+/// With as many marchers as the shipped waves, and 12 falls. Every kind comes in every wave.
 fn rules_with_kinds() -> Rules {
+    let mut rules = rules_with_shipped_kinds();
+    let kinds = kinds_of(&mut rules);
+    for kind in [&mut kinds.climber, &mut kinds.roofback, &mut kinds.lobber] {
+        kind.as_mut().unwrap().comes_through_a_fall = true;
+    }
+    rules
+}
+
+fn rules_with_shipped_kinds() -> Rules {
     let mut rules = rules_with_waves();
     let shipped = Rules::from_files(all_on).unwrap();
     rules.enemies = shipped.enemies;
@@ -179,6 +188,46 @@ fn a_last_stand_brings_nothing_new_and_a_run_only_so_many_kinds() {
             .iter()
             .all(|fall| others(&all[fall].1) == others(&all[&5].1))
     );
+}
+
+#[test]
+fn climbers_never_march_through_a_fall() {
+    use EnemyKind::{Climber, Lobber, Roofback};
+    let mut firsts = Vec::new();
+    let mut climbers_came = Vec::new();
+    for seed in 1..=12 {
+        let all = forecasts(seed, rules_with_shipped_kinds());
+        let met = |fall: u32| others(&all[&fall].1);
+        // Falls 5, 9 and 12 have theirs during the fall, and 7 and 11 in the calm.
+        for fall in [5, 9, 12] {
+            let kinds = met(fall);
+            assert!(
+                !kinds.is_empty() && !kinds.contains(&Climber),
+                "seed {seed}"
+            );
+        }
+        firsts.extend(met(5));
+        climbers_came.extend([7, 11].into_iter().find(|&fall| met(fall) == [Climber]));
+        let mut known = [met(5), met(7), met(9), met(11)].concat();
+        known.sort();
+        known.dedup();
+        assert_eq!(known, [Climber, Roofback, Lobber], "seed {seed}");
+    }
+    assert!(firsts.contains(&Roofback) && firsts.contains(&Lobber));
+    assert_eq!(
+        climbers_came.len(),
+        12,
+        "each comes first with marchers alone"
+    );
+    assert!(climbers_came.contains(&7) && climbers_came.contains(&11));
+    // Without a kind for the fall, all are marchers, and the wave is worth as much.
+    let mut rules = rules_with_shipped_kinds();
+    (kinds_of(&mut rules).roofback, kinds_of(&mut rules).lobber) = (None, None);
+    let all = forecasts(1, rules);
+    for (fall, count) in [(5, 4), (9, 6), (12, 9)] {
+        assert_eq!(all[&fall], (count, vec![]), "fall {fall}");
+    }
+    assert_eq!(others(&all[&7].1), [Climber]);
 }
 
 #[test]
