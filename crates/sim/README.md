@@ -30,7 +30,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `settled/` | A region that was won, once an administrator runs it. Off for now, and nothing uses it until there is a second region |
 | `questions/` | Questions the player answers during calm. The audit, a bet, is the only one so far |
 | `fetching/` | Bringing home a crew that is down, and what that saves |
-| `upgrades/` | One improvement and then a choice of parts, for a crew or a shield. Rules that depend on a number a part can change ask here for it, such as `shield_radius(id)` |
+| `upgrades/` | One improvement and then a choice of parts, for a crew, a shield, a building or a fighter. Rules that depend on a number a part can change ask here for it, such as `shield_radius(id)` |
 | `beacon/` | The slag beacon: calling slag to another place |
 | `charges/` | What crews take along to empty hot slag faster |
 | `walls/` | Walls of cold slag around the pad: raising them, what they stop and what they trap |

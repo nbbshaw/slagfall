@@ -151,10 +151,8 @@ impl Sim {
                 index.ok_or(RefusedReason::NoSuchShield)?
             }
             UpgradeTarget::Fighter => {
-                let is_home = self.is_fighter_at_pad(id);
-                if !is_home.ok_or(RefusedReason::NoSuchFighter)? {
-                    return Err(RefusedReason::NotAtPad);
-                }
+                self.is_fighter_at_pad(id)
+                    .ok_or(RefusedReason::NoSuchFighter)?;
                 0
             }
             UpgradeTarget::Beacon if changes.kind().is_none() => {
@@ -189,12 +187,16 @@ impl Sim {
         if self.clock.phase != Phase::Calm {
             return Err(RefusedReason::NotCalm);
         }
-        if on == UpgradeTarget::Crew
-            && !self
-                .pad
-                .at
-                .within(self.rules.pad.radius, self.crews[index].at)
-        {
+        // After the phase, or a player would bring it home in a warning for nothing.
+        let is_at_pad = match on {
+            UpgradeTarget::Crew => {
+                let (pad, radius) = (self.pad.at, self.rules.pad.radius);
+                pad.within(radius, self.crews[index].at)
+            }
+            UpgradeTarget::Fighter => self.is_fighter_at_pad(id) == Some(true),
+            _ => true,
+        };
+        if !is_at_pad {
             return Err(RefusedReason::NotAtPad);
         }
         if self.salvage.metal < metal {
@@ -291,9 +293,10 @@ impl Sim {
         let kind = part.changes.kind();
         part.on
             && kind.is_none_or(|kind| self.has_building_kind(kind))
-            && match part.changes.on() {
-                UpgradeTarget::Beacon => self.rules.beacon.is_some(),
-                UpgradeTarget::Fighter => self.rules.fighters.is_some(),
+            && match &part.changes {
+                Changes::Beacon { .. } => self.rules.beacon.is_some(),
+                Changes::Fighter { .. } => self.rules.fighters.is_some(),
+                Changes::Gun { kind, .. } => self.gun_kind(kind).is_some(),
                 _ => true,
             }
     }

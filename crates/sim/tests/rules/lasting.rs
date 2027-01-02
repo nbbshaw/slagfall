@@ -722,7 +722,7 @@ fn a_record_outlives_rules_and_names_that_change() {
 }
 
 /// Changes a record that is fine, and works out its checksum again.
-fn rewritten(text: &str, change: impl Fn(&mut serde_json::Value)) -> String {
+pub(super) fn rewritten(text: &str, change: impl Fn(&mut serde_json::Value)) -> String {
     let (header, body) = text.split_once('\n').unwrap();
     let mut body: serde_json::Value = serde_json::from_str(body).unwrap();
     change(&mut body);

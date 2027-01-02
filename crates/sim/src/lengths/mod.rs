@@ -124,9 +124,16 @@ impl Rules {
 }
 
 impl Sim {
-    /// Whether a new run on the same seed and land would have the same rules, if the game has `shipped`.
+    /// Whether a new run on the same seed and land would have the same rules, if the game has
+    /// `shipped`. Parts that are off change no run, so they may differ.
     pub fn plays_by(&self, shipped: &Rules) -> bool {
-        shipped.clone().for_run(self.seed, &self.region) == self.rules
+        let played = |mut rules: Rules| {
+            if let Some(upgrades) = &mut rules.upgrades {
+                upgrades.drop_parts_that_are_off();
+            }
+            rules
+        };
+        played(shipped.clone().for_run(self.seed, &self.region)) == played(self.rules.clone())
     }
 
     pub(crate) fn check_saved_length(&self) -> Result<(), String> {

@@ -95,6 +95,11 @@ fn is_usual(percent: &u32) -> bool {
 }
 
 impl UpgradeRules {
+    /// Leaves out the parts that no run can have.
+    pub(crate) fn drop_parts_that_are_off(&mut self) {
+        self.parts.retain(|part| part.on);
+    }
+
     pub(crate) fn check(
         &self,
         chains: Option<&ChainRules>,

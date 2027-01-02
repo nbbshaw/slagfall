@@ -580,7 +580,6 @@ fn removing_or_moving_a_gun_ends_the_work_on_it() {
     run(&mut sim, 50);
 }
 
-/// Crews see far enough to place a gun, but the gun sees hardly further than its own walls.
 #[test]
 fn a_part_makes_a_gun_stronger_and_a_crew_sets_it_up_again() {
     let mut rules = rules_with_guns();
@@ -679,6 +678,66 @@ fn a_loaded_gun_doubles_its_stronger_shot() {
     assert_eq!(most, 60);
 }
 
+#[test]
+fn a_gun_that_was_ready_needs_a_crew_again_after_a_part() {
+    let mut rules = rules_with_guns();
+    rules.upgrades = upgrades::shipped_parts();
+    let mut sim = calm_with_metal(rules);
+    let at = beside_the_way(&sim, 80, 700.0);
+    let id = gun_at(&mut sim, at);
+    let whole = 10 * STEPS_PER_SECOND;
+    for part in ["heavy_barrel", "armored_mount"] {
+        give(&mut sim, set_up(1, id));
+        run(&mut sim, whole + 2);
+        assert_eq!(gun(&sim, id).setup_steps_left, 0);
+        give(&mut sim, Order::ShelterCrew { crew: 1 });
+        upgrades::fit(&mut sim, part, id);
+        assert_eq!(gun(&sim, id).setup_steps_left, whole, "{part}");
+        run(&mut sim, 20);
+        assert_eq!(gun(&sim, id).setup_steps_left, whole, "nobody works on it");
+    }
+}
+
+#[test]
+fn a_gun_with_a_stronger_mount_is_repaired_to_its_own_full_health() {
+    let mut rules = rules_with_guns();
+    rules.crews.repair_per_second = 7;
+    rules.upgrades = upgrades::shipped_parts();
+    let mut sim = calm_with_metal(rules);
+    let at = beside_the_way(&sim, 80, 700.0);
+    let id = gun_at(&mut sim, at);
+    upgrades::fit(&mut sim, "heavy_barrel", id);
+    upgrades::fit(&mut sim, "armored_mount", id);
+    let repair = Order::Buildings(BuildingOrder::RepairBuilding {
+        crew: 1,
+        building: id,
+    });
+    assert_eq!(building(&sim, id).health, 120);
+    assert_eq!(
+        give(&mut sim, repair.clone()),
+        refused(RefusedReason::NothingToRepair)
+    );
+    // As much as a plain one has when it is whole.
+    let hurt = lasting::rewritten(&sim.save("test", Land::Flat), |save| {
+        save["buildings"]["state"]["placed"][0]["health"] = 40.into();
+    });
+    let (mut sim, _) = Sim::load(&hurt).unwrap();
+    assert_eq!(building(&sim, id).health, 40);
+    assert!(!give(&mut sim, repair).contains(&refused(RefusedReason::NothingToRepair)[0]));
+    let mut before = 40;
+    for _ in 0..60 * STEPS_PER_SECOND {
+        sim.advance();
+        let now = building(&sim, id).health;
+        assert!((before..=120).contains(&now), "{now} after {before}");
+        before = now;
+        if now == 120 {
+            break;
+        }
+    }
+    assert_eq!(before, 120);
+}
+
+/// Crews see far enough to place a gun, but the gun sees hardly further than its own walls.
 fn rules_with_guns_in_fog() -> Rules {
     let mut rules = with_fog_of_war(rules_with_guns(), 3);
     rules.scouting.as_mut().unwrap().building_sight = 1;

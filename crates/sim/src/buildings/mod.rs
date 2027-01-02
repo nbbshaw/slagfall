@@ -148,7 +148,7 @@ impl Sim {
             BuildingOrder::RemoveBuilding { building } => self.remove_building(building),
             BuildingOrder::RepairBuilding { crew, building } => {
                 let found = &self.placed()[self.find_building(building)?];
-                if found.health == self.kind_of(found).health {
+                if found.health == self.full_building_health(building) {
                     return Err(RefusedReason::NothingToRepair);
                 }
                 let at = found.tiles.middle();

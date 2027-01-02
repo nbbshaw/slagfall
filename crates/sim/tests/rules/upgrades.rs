@@ -2,7 +2,7 @@ use super::carry::with_carrying;
 use super::chains::{DRILL, SHOP, chain_rules, chains, lay, place, rich};
 use super::*;
 use crate::fall_loop::content;
-use slagfall_sim::{Changes, Land};
+use slagfall_sim::{Changes, Land, Upgrade};
 
 /// The parts of the recording, so that tuning the shipped ones changes no test here.
 fn recorded_parts() -> serde_json::Value {
@@ -804,6 +804,17 @@ fn parts_for_guns_and_fighters_need_them() {
     assert_eq!(offered(with(guns::rules_with_guns())), (3, 0));
     assert_eq!(offered(with(fighters::rules_with_fighters())), (0, 3));
 
+    // Without guns nothing says that a building is none.
+    let mut shed = with(buildings::with_buildings(rules()));
+    let kind = shed.buildings.as_ref().unwrap().kinds[0].name.clone();
+    for part in &mut shed.upgrades.as_mut().unwrap().parts {
+        if let Changes::Gun { kind: of, .. } = &mut part.changes {
+            of.clone_from(&kind);
+        }
+    }
+    let parts = sim_with(1, shed).snapshot().upgrades.unwrap().parts;
+    assert!(parts.iter().all(|part| part.kind.as_ref() != Some(&kind)));
+
     let mut other = with(guns::rules_with_guns());
     let gun = &mut other.guns.as_mut().unwrap().guns[0];
     gun.building.name = "slingshot".into();
@@ -812,6 +823,60 @@ fn parts_for_guns_and_fighters_need_them() {
         error.contains("heavy_barrel is for ground_gun, which guns.json"),
         "{error}"
     );
+}
+
+#[test]
+fn parts_that_are_off_change_no_run() {
+    let mut rules = rules();
+    rules.upgrades = shipped_parts();
+    rules.upgrades.as_mut().unwrap().parts[1].on = false;
+    let sim = sim_with(1, rules.clone());
+    let plays_by = |change: fn(&mut Vec<Upgrade>)| {
+        let mut other = rules.clone();
+        change(&mut other.upgrades.as_mut().unwrap().parts);
+        sim.plays_by(&other)
+    };
+    assert!(plays_by(|_| {}));
+    assert!(plays_by(|parts| parts[1].metal += 1));
+    assert!(plays_by(|parts| drop(parts.remove(1))));
+    assert!(!plays_by(|parts| parts[1].on = true));
+    assert!(!plays_by(|parts| parts[0].on = false));
+    assert!(!plays_by(|parts| parts[0].metal += 1));
+}
+
+#[test]
+fn shares_of_guns_and_fighters_are_in_range() {
+    for (part, share, lowest) in [
+        ("gun", "shot_percent", 1),
+        ("gun", "reach_percent", 1),
+        ("gun", "health_percent", 100),
+        ("fighter", "reach_percent", 1),
+        ("fighter", "health_percent", 100),
+    ] {
+        let read = |number: i32| {
+            Rules::from_files(|name| match name {
+                "upgrades" => {
+                    let mut file: serde_json::Value = serde_json::from_str(&content(name)).unwrap();
+                    let parts = file["parts"].as_array_mut().unwrap();
+                    let mut changes = parts
+                        .iter_mut()
+                        .filter_map(|one| one["changes"].get_mut(part));
+                    let found = changes.next().unwrap();
+                    found[share] = number.into();
+                    file["on"] = true.into();
+                    file.to_string()
+                }
+                _ => content(name),
+            })
+        };
+        for right in [lowest, 1000] {
+            assert_eq!(read(right).err(), None, "{part} {share}");
+        }
+        for wrong in [lowest - 1, 1001] {
+            let error = read(wrong).unwrap_err();
+            assert!(error.contains(share), "{error}");
+        }
+    }
 }
 
 #[test]

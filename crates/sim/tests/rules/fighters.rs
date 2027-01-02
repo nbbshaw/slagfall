@@ -845,11 +845,68 @@ fn a_part_makes_one_last_longer_or_reach_further() {
 }
 
 #[test]
+fn one_away_in_a_warning_is_told_of_the_warning_and_not_to_come_home() {
+    let mut rules = rules_with_fighters();
+    rules.upgrades = upgrades::shipped_parts();
+    let mut sim = sim_with(1, rules);
+    let pad = sim.snapshot().pad;
+    send(&mut sim, &[1], pad.x + 4000, pad.y);
+    until(&mut sim, |now| now.phase == Phase::Warning);
+    let at = fighter(&sim, 1);
+    assert!((at.x - pad.x).abs() > pad.radius, "{at:?}");
+    assert_eq!(
+        upgrades::fit(&mut sim, "extra_plates", 1),
+        refused(RefusedReason::NotCalm)
+    );
+}
+
+#[test]
+fn one_with_a_part_mends_to_its_own_full_health_before_it_goes_out() {
+    let mut rules = rules_with_fighters();
+    rules.upgrades = upgrades::shipped_parts();
+    rules.fighters.as_mut().unwrap().damage_per_second = 0;
+    rules.fighters.as_mut().unwrap().speed_per_second = 2000;
+    rules.waves.as_mut().unwrap().first_count = 1;
+    rules.waves.as_mut().unwrap().marcher.speed_per_second = 20;
+    let mut sim = sim_with(1, rules);
+    until(&mut sim, |now| (now.fall, now.phase) == (3, Phase::Calm));
+    upgrades::fit(&mut sim, "extra_plates", 1);
+    // Where the enemy comes from, so that it has left that place once the fighter is back.
+    let from = waves(&sim).here.unwrap().route[0];
+    until(&mut sim, |now| {
+        !now.waves.as_ref().unwrap().enemies.is_empty()
+    });
+    send(&mut sim, &[1], from.x, from.y);
+    let is_home = |now: &slagfall_sim::Snapshot| now.fighters.as_ref().unwrap().all[0].home;
+    until(&mut sim, |now| is_home(now).is_some());
+    let mut before = fighter(&sim, 1).health;
+    assert!(before < 30, "{before}");
+    let events = until(&mut sim, |now| is_home(now).is_none());
+    let said = told(&events);
+    let mended = said
+        .iter()
+        .filter(|one| matches!(one, FighterEvent::FighterMended { .. }));
+    assert_eq!(mended.count(), 1);
+    before = fighter(&sim, 1).health;
+    assert_eq!((before, fighter(&sim, 1).max_health), (127, 127));
+}
+
+#[test]
 fn a_long_gun_shoots_further_and_the_part_goes_with_it() {
     let mut rules = rules_with_fighters();
     rules.upgrades = upgrades::shipped_parts();
     rules.fighters.as_mut().unwrap().goes_home_under = 0;
+    // A gun far from the fight, with the same id.
+    let with = guns::rules_with_guns();
+    (rules.guns, rules.buildings) = (with.guns, with.buildings);
+    rules.crews.speed_per_second = MAP_SIZE;
     let mut sim = sim_with(1, rules);
+    give(&mut sim, Order::Gather { crew: 1, pile: 1 });
+    until(&mut sim, |now| now.metal > 0);
+    give(&mut sim, Order::ShelterCrew { crew: 1 });
+    let pad = sim.snapshot().pad;
+    assert_eq!(guns::gun_at(&mut sim, (pad.x, pad.y + 1500)), 1);
+    upgrades::fit(&mut sim, "heavy_barrel", 1);
     upgrades::fit(&mut sim, "extra_plates", 1);
     upgrades::fit(&mut sim, "long_gun", 1);
     until(&mut sim, |now| now.fall == 3);
@@ -877,7 +934,10 @@ fn a_long_gun_shoots_further_and_the_part_goes_with_it() {
     }
     let first = first.unwrap();
     assert!((900.0..=1024.0).contains(&first), "{first}");
-    assert_eq!(sim.snapshot().upgrades.unwrap().fitted, []);
+    // Only its own part is gone.
+    let left = sim.snapshot().upgrades.unwrap().fitted;
+    let left: Vec<_> = left.iter().map(|one| (one.on, one.id)).collect();
+    assert_eq!(left, [(UpgradeTarget::Building, 1)]);
 }
 
 #[test]
