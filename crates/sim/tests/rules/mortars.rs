@@ -26,6 +26,8 @@ fn rules_with_mortars() -> Rules {
     rules.guns = None;
     rules.mortars = Some(shipped());
     mortars(&mut rules).building.price.metal = 1;
+    // Of their own, so that tuning the game never changes what tests expect.
+    (mortars(&mut rules).goods_each, mortars(&mut rules).holds) = (2, 10);
     rules.waves.as_mut().unwrap().crew_hits_for_per_second = 0;
     rules
 }
@@ -123,7 +125,7 @@ fn a_shell_lands_where_a_walking_machine_is_by_then() {
     let at = beside_the_way(&sim, 100, -1500.0);
     let id = mortar_at(&mut sim, at);
     let mine = sim.snapshot().buildings.unwrap().placed[0].clone();
-    let (mut fired, mut landed, mut hurt) = (Vec::new(), 0, 0);
+    let (mut fired, mut landed, mut pairs) = (Vec::new(), 0, 0);
     while !wave_is_over(&sim.snapshot()) {
         let store = mortar(&sim, id).powder;
         let events = sim.advance();
@@ -153,7 +155,8 @@ fn a_shell_lands_where_a_walking_machine_is_by_then() {
                 MortarEvent::ShellLanded { x, y, .. } => {
                     assert_eq!(fired.last(), Some(&(step - 20, x, y)));
                     landed += 1;
-                    // Exactly those in the blast, and the one it was meant for right in its middle.
+                    // Exactly those in the blast. What it was meant for is right in its middle, or
+                    // two of them are equally far from it.
                     let hits = events.iter().filter_map(|event| match event.kind {
                         EventKind::Waves(WaveEvent::EnemyHurt {
                             building,
@@ -168,14 +171,18 @@ fn a_shell_lands_where_a_walking_machine_is_by_then() {
                         _ => None,
                     });
                     let hits: Vec<f64> = hits.collect();
-                    assert!(hits.iter().all(|far| *far <= 384.0) && hits.contains(&0.0));
-                    hurt += hits.len();
+                    assert!(hits.iter().all(|far| *far <= 384.0));
+                    let is_pair = |a: f64| hits.iter().filter(|b| (a - *b).abs() < 2.0).count() > 1;
+                    let is_aimed = |far: &f64| *far == 0.0 || is_pair(*far);
+                    assert!(hits.iter().any(is_aimed), "{hits:?}");
+                    pairs += u32::from(hits.len() == 2 && !hits.contains(&0.0));
                 }
                 MortarEvent::MortarEmpty { .. } => {}
             }
         }
     }
-    assert!(landed > 2 && hurt >= landed);
+    // They walk 576 apart, so only a shell between two hits both.
+    assert!(landed > 2 && pairs > 0);
     assert!(fired.windows(2).all(|two| two[1].0 - two[0].0 >= 60));
 }
 
@@ -254,7 +261,10 @@ fn without_powder_it_is_silent_and_says_so_once() {
     let at = beside_the_way(&sim, 100, -1500.0);
     let id = mortar_at(&mut sim, at);
     assert!(mortar(&sim, id).has_powder);
-    let events = until(&mut sim, wave_is_over);
+    // The next wave comes before this one is beaten.
+    let events = until(&mut sim, |now| {
+        now.waves.as_ref().unwrap().here.as_ref().unwrap().fall > 3
+    });
     let said: Vec<MortarEvent> = told(&events).into_iter().map(|(_, said)| said).collect();
     assert!(
         matches!(
@@ -270,6 +280,30 @@ fn without_powder_it_is_silent_and_says_so_once() {
     let now = mortar(&sim, id);
     assert!(!now.has_powder && now.powder == 0);
     assert_eq!(at_pad(&sim), 20, "it never takes what the pad has");
+}
+
+#[test]
+fn it_says_so_again_when_a_wave_follows_one_that_was_not_beaten() {
+    let mut rules = rules_with_mortars();
+    mortars(&mut rules).goods_each = 10;
+    mortars(&mut rules).damage = 1;
+    let mut sim = calm_with_line(rules);
+    let at = beside_the_way(&sim, 100, -1500.0);
+    let id = mortar_at(&mut sim, at);
+    let empty_in = |sim: &mut Sim, fall: u32| {
+        let of_fall = |now: &slagfall_sim::Snapshot| {
+            let here = now.waves.as_ref().unwrap().here.as_ref();
+            here.expect("one wave follows another").fall == fall
+        };
+        let events = until(sim, |now| !of_fall(now));
+        let said = told(&events).into_iter();
+        said.filter(|(_, said)| matches!(said, MortarEvent::MortarEmpty { .. }))
+            .count()
+    };
+    assert_eq!(empty_in(&mut sim, 3), 1);
+    let next = waves(&sim).here.unwrap().fall;
+    assert_eq!(empty_in(&mut sim, next), 1);
+    assert!(mortar(&sim, id).powder == 0 && sim.outcome().is_none());
 }
 
 #[test]
@@ -463,7 +497,7 @@ fn what_it_needs_is_named_in_the_error() {
         ("", "/building/name", "ground_gun".into(), "given twice"),
         ("", "/nearest", 3585.into(), "nearest"),
         ("", "/flight_seconds", 0.into(), "flight_seconds"),
-        ("", "/goods_each", 11.into(), "goods_each"),
+        ("", "/goods_each", 21.into(), "goods_each"),
         ("", "/holds", 0.into(), "holds"),
     ] {
         let error = refusal(off, place, value).unwrap();

@@ -371,6 +371,7 @@ impl Sim {
                     told_to_stay: None,
                 });
             }
+            self.mortars_meet_wave();
             self.tell_of_wave(WaveEvent::WaveStarted {
                 fall,
                 timing: starts,

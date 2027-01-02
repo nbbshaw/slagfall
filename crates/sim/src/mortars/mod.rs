@@ -145,17 +145,18 @@ impl Sim {
         true
     }
 
+    /// Call this as a wave starts. One without powder says so again.
+    pub(crate) fn mortars_meet_wave(&mut self) {
+        for mortar in self.mortars.iter_mut().flat_map(|all| &mut all.mortars) {
+            mortar.told_empty = false;
+        }
+    }
+
     /// Everything mortars do in a step. After the enemies have moved, so that one that walks on
     /// is where the shell was aimed.
     pub(crate) fn mortars_act(&mut self) {
         self.land_shells();
-        if !self.has_wave_here() {
-            for mortar in self.mortars.iter_mut().flat_map(|all| &mut all.mortars) {
-                mortar.told_empty = false;
-            }
-            return;
-        }
-        if !self.clock.step.is_multiple_of(STEPS_PER_SECOND) {
+        if !self.has_wave_here() || !self.clock.step.is_multiple_of(STEPS_PER_SECOND) {
             return;
         }
         let mortars = self.mortars.iter().flat_map(|all| &all.mortars);
@@ -257,25 +258,37 @@ impl Sim {
         }));
     }
 
-    /// Where a shell shot now would hit the most enemies. Of equally good places, the one nearest
-    /// to the pad. It counts only enemies that the player sees, so it gives no hidden one away.
+    /// Where a shell shot now would hit the most enemies: where one of them will be, or halfway
+    /// between two, if that hits more. Of equally good places, the one nearest to the pad. It counts only enemies that the player sees, so it gives no hidden one away.
     fn aim_mortar(&self, rules: &MortarRules, from: Point) -> Option<Point> {
         let enemies = self.seen_enemies_after(rules.flight_steps());
         let can_hit = |at: &Point| {
             from.within(rules.reach, *at)
                 && from.squared_distance(*at) >= i64::from(rules.nearest).pow(2)
         };
-        let places = enemies.iter().copied().filter(can_hit);
-        places.min_by_key(|place| {
+        let at_one = enemies.iter().map(|&at| (false, at));
+        let pairs = enemies.iter().enumerate();
+        let pairs = pairs.flat_map(|(index, a)| enemies[..index].iter().map(move |b| (a, b)));
+        let between = pairs
+            .filter(|(a, b)| a.within(2 * rules.blast_radius, **b))
+            .map(|(a, b)| Point {
+                x: (a.x + b.x) / 2,
+                y: (a.y + b.y) / 2,
+            })
+            .map(|at| (true, at));
+        let places = at_one.chain(between).filter(|(_, at)| can_hit(at));
+        let best = places.min_by_key(|(is_between, place)| {
             let hit = enemies
                 .iter()
                 .filter(|at| place.within(rules.blast_radius, **at));
             let hits = hit.count();
             (
                 std::cmp::Reverse(hits),
+                *is_between,
                 self.pad.at.squared_distance(*place),
             )
-        })
+        });
+        best.map(|(_, at)| at)
     }
 
     pub(crate) fn mortar_kind_view(&self, name: &str) -> Option<MortarKindView> {
@@ -341,10 +354,12 @@ impl Sim {
             }),
             "a mortar",
         )?;
+        // A lost run ends before the shells of its last step land.
+        let next = step + u32::from(self.clock.outcome.is_none());
         ensure(
             all.shells.is_sorted_by_key(|shell| shell.lands_on_step)
                 && all.shells.iter().all(|shell| {
-                    (step + 1..=step + rules.flight_steps()).contains(&shell.lands_on_step)
+                    (next..=step + rules.flight_steps()).contains(&shell.lands_on_step)
                         && is_on_map(shell.at)
                 }),
             "a shell in the air",
