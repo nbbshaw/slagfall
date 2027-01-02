@@ -56,6 +56,8 @@ var shows_orders := false:
 ## A few signs for some crews by id, which stand before what the crew is doing.
 var crew_notes: Dictionary[int, String] = {}
 var _refits_soon := false
+## The crews that wait for an order while there is time to work.
+var idle: Array = []
 ## The crews that carry a charge, which a small mark says.
 var charged: Array = []
 ## Holds what can be put on the map.
@@ -209,6 +211,8 @@ func show_snapshot(snapshot: Dictionary) -> void:
 		menu.close()
 	menu.show_pressed()
 	_crews_shown = snapshot.crews
+	idle = snapshot.crews.filter(func(crew: Dictionary) -> bool: return IdleCrews.is_idle(crew, snapshot)).map(
+			func(crew: Dictionary) -> int: return crew.id)
 
 
 ## A crew that is down can only be treated, and only at times.
@@ -649,7 +653,7 @@ func _show_crews() -> void:
 	for index in _crews_shown.size():
 		var crew: Dictionary = _crews_shown[index]
 		var button: CrewButton = crews.get_child(index)
-		button.show_crew(crew, _words_on(crew), _all_words_on(crew), crew.id in charged)
+		button.show_crew(crew, _words_on(crew), _all_words_on(crew), crew.id in charged, crew.id in idle)
 
 
 ## In one line, something that the player should act on takes the place of the name or the task:

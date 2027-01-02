@@ -7,11 +7,15 @@ screen.phase.calm,,Fall {fall} of {last_fall}: warning in {time},"{time} is minu
 screen.phase.warning,,Fall {fall} of {last_fall}: slag lands in {time},
 screen.phase.fall,,Slag is landing: {time} left,
 screen.phase.salvage,,Salvage before it cools: {time},
+screen.phase.salvage.last,,The last slag is down. You made it. Gather what you can: {time},"During the last salvage of a run, once nothing can hurt the outpost any more."
+screen.phase.salvage.wave,,The last slag is down. Stop the wave: {time},The same while enemies are still there or on their way.
 screen.phase.over,,The run is over,
 screen.phase.short.calm,,Warning in {time},"The five above in one line for large text on a small phone. At most 18 letters, with {time} as 1:13."
 screen.phase.short.warning,,Slag lands in {time},
 screen.phase.short.fall,,Slag: {time} left,
 screen.phase.short.salvage,,Salvage: {time},
+screen.phase.short.salvage.last,,You made it: {time},The three salvage lines in one line for large text on a small phone. At most 18 letters.
+screen.phase.short.salvage.wave,,Stop them: {time},
 screen.phase.short.over,,The run is over,
 screen.forecast.ordinary,screen.forecast.ordinary.many,Ordinary fall: {total} slag in {pieces} piece.,"What the next fall brings. {total} counts small slag as 1, medium as 2, large as 3 and huge as 4."
 ,,Ordinary fall: {total} slag in {pieces} pieces.,
@@ -151,6 +155,9 @@ screen.crew.with_price,,{crew} ({rare} rare metal),A crew and what treating it c
 screen.crew.finished.no_metal,,{crew} stopped: there is no metal left for repairs.,
 screen.repair.no_metal,,"Order given, but you lack metal: this needs {metal}.","Shown at once after an order to repair or mend something, while there is not enough metal to begin. The crew still goes, because metal may come in. {metal} is a number. Keep it short."
 screen.crew.finished.pile_empty,,{crew} has gathered everything there.,
+screen.crew.idle,screen.crew.idle.many,{crews} is idle. {metal} metal lies outside.,Follows "Not enough metal." {crews} is one name or a list from screen.list.names. Keep it short.
+,,{crews} are idle. {metal} metal lies outside.,
+screen.repair.too_little,,"More crews won't finish this: it needs {needs} metal, and you have {metal}.","A message after another crew was sent to a repair for which there is too little metal. Keep it short."
 screen.crew.finished.repaired,,{crew} has finished the repair.,
 screen.crew.finished.no_way_there,,{crew} stopped: nobody can walk there any more.,
 screen.shield.tap_to_build,,"Tap where to build the shield. Inside the ring, it covers the outpost.",The map shows a ring around the outpost meanwhile.

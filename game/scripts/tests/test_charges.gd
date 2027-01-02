@@ -14,7 +14,7 @@ func test_hidden_while_the_feature_is_off() -> void:
 	_check(sim.command.is_empty(), "and the key does nothing")
 	sim.state["chains"] = {"deposits": [], "works": [], "belts": [], "pad": [{"goods": "powder", "count": 6, "holds": 20}]}
 	_show(sim)
-	_check(_text("Goods") == "Powder 6/20", "with goods alone, the stores have them: " + _text("Goods"))
+	_check(_text("Goods").trim_suffix(" ›") == "Powder 6/20", "with goods alone, the stores have them: " + _text("Goods"))
 
 
 func test_send_a_crew() -> void:
@@ -124,17 +124,17 @@ func test_who_has_one() -> void:
 
 func test_stores() -> void:
 	var sim := _charge_run(12)
-	_check(_text("Goods") == "Powder 12/20, 2 charges", "the stores have both numbers: " + _text("Goods"))
+	_check(_text("Goods").trim_suffix(" ›") == "Powder 12/20, 2 charges", "the stores have both numbers: " + _text("Goods"))
 	sim.state.chains.pad[0].count = 5
 	_show(sim)
-	_check(_text("Goods") == "Powder 5/20, 1 charge", "one: " + _text("Goods"))
+	_check(_text("Goods").trim_suffix(" ›") == "Powder 5/20, 1 charge", "one: " + _text("Goods"))
 	sim.state.chains.pad[0].count = 4
 	_show(sim)
-	_check(_text("Goods") == "Powder 4/20, 0 charges", "none: " + _text("Goods"))
+	_check(_text("Goods").trim_suffix(" ›") == "Powder 4/20, 0 charges", "none: " + _text("Goods"))
 	sim.state.chains.pad[0].count = 12
 	sim.state.charges["kept_for_guns"] = 5
 	_show(sim)
-	_check(_text("Goods") == "Powder 12/20, 2 charges, 5 kept for guns", "what waits for the guns: " + _text("Goods"))
+	_check(_text("Goods").trim_suffix(" ›") == "Powder 12/20, 2 charges, 5 kept for guns", "what waits for the guns: " + _text("Goods"))
 
 
 func test_events_are_told() -> void:

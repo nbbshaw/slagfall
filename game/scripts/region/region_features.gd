@@ -24,6 +24,7 @@ const ALL: Array[Script] = [
 	preload("res://scripts/fetching/fetching_feature.gd"),
 	preload("res://scripts/charges/charges_feature.gd"),
 	preload("res://scripts/loss/loss_feature.gd"),
+	preload("res://scripts/stores/stores_feature.gd"),
 ]
 
 var _snapshot := {}

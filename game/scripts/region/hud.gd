@@ -50,7 +50,6 @@ func _ready() -> void:
 	pace.speed_pressed.connect(speed_pressed.emit)
 	pace.more_toggled.connect(_show_setup)
 	orders.cancel_pressed.connect(cancel_pressed.emit)
-	orders.refused.connect(notice.show_notice)
 	orders.crew_pressed.connect(func(_crew: int) -> void: pace.open_more(false))
 	orders.menu.opened.connect(pace.open_more.bind(false))
 	orders.hold_panels(%OrderPanels)
@@ -95,6 +94,12 @@ func add_top_panel(panel: Control) -> void:
 		_top.headings.append((panel as WavesPanel).words)
 	for change: Signal in [panel.resized, panel.visibility_changed]:
 		change.connect(_place_notice)
+
+
+## Scrolls to a panel at the top that the player opened.
+func reveal_at_top(panel: Control) -> void:
+	if panel.visible:
+		_top.reveal(panel)
 
 
 ## Takes the button about the whole run.
@@ -255,6 +260,14 @@ func covered_parts() -> Array[Rect2]:
 		if panel.is_visible_in_tree():
 			parts.append(panel.get_global_rect())
 	return parts
+
+
+## The part of the screen between the clock and the buttons, with nothing lasting over it.
+func map_part() -> Rect2:
+	var part := safe_part()
+	var bottom := orders.get_global_rect().position.y
+	var top := minf(_top.get_global_rect().end.y, bottom - 1.0)
+	return Rect2(part.position.x, top, part.size.x, bottom - top)
 
 
 ## On a phone on its side, messages go beside the panel at the top, unless a report is there.
