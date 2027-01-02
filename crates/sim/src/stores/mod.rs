@@ -75,6 +75,17 @@ impl Sim {
         }
     }
 
+    /// Whether a storehouse with something in it that explodes is in reach of slag that lands here.
+    pub(crate) fn may_set_off_store(&self, lands_at: Point, blast: i32) -> bool {
+        let Some(stores) = &self.rules.stores else {
+            return false;
+        };
+        self.store_ids().into_iter().any(|id| {
+            self.goods_in_store(id, &stores.explosion.goods) > 0
+                && self.blast_reaches_building(id, lands_at, blast)
+        })
+    }
+
     fn lose_store(&mut self, building: u32) {
         let Ok(Some(kind)) = self.storehouse(building) else {
             return;
@@ -218,11 +229,14 @@ impl Sim {
 
     pub(crate) fn store_kind_view(&self, name: &str) -> Option<StoreKindView> {
         let kind = self.store_kind(name)?;
+        let explosion = &self.rules.stores.as_ref()?.explosion;
         Some(StoreKindView {
             goods: kind.goods.clone(),
             holds: kind.holds,
             reach: kind.reach,
-            explosion_radius: self.rules.stores.as_ref()?.explosion.radius,
+            explodes: explosion.goods.clone(),
+            explosion_radius: explosion.radius,
+            damage_each: explosion.damage_each,
         })
     }
 

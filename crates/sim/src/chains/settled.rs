@@ -163,7 +163,7 @@ impl Chains {
         for place in &self.stores {
             let mut kinds = stores.iter().flat_map(|all| &all.kinds);
             ensure(
-                kinds.any(|kind| flows.is_store(place.flow, &rules.goods_of(kind)))
+                kinds.any(|kind| self.keeps_as(rules, place.flow, kind))
                     && self.work_of(place.building).is_none()
                     && flows.working(place.flow) != Ok(Working::Stopped),
                 "a storehouse",
@@ -176,6 +176,7 @@ impl Chains {
             let mut others = self.belts[..index].iter();
             ensure(
                 belt.id > last
+                    && self.work_of(belt.from).is_some()
                     && belt.id <= self.last_belt
                     && belt.line.is_sound()
                     && belt.ready_on_step <= step

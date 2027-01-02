@@ -951,6 +951,17 @@ fn impossible_storehouses_are_refused() {
             all[0]["flow"] = flow.into();
         })));
     }
+    // More or less room than the rules give it.
+    let flow = good["chains"]["state"]["stores"][0]["flow"]
+        .as_u64()
+        .unwrap() as usize;
+    for factor in [1, 3] {
+        assert!(is_refused(&good, |save| {
+            let site = &mut save["chains"]["state"]["flows"]["sites"][flow];
+            let room = &mut site["stocks"][0]["room"];
+            *room = (room.as_u64().unwrap() / 2 * factor).into();
+        }));
+    }
 }
 
 /// What a save says of the audit must fit the moment it was made.

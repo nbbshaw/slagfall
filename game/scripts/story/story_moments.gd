@@ -23,8 +23,10 @@ const OTHER_LOSSES: Array[String] = [
 	"building_damaged", "enemy_hit_building", "enemy_hit_pad", "truck_damaged",
 	"belt_cut", "road_cut", "wall_fell",
 ]
-## Ways for a crew to lose health, other than slag. Each comes once a second.
-const OTHER_HARM: Array[String] = ["enemy_hit_crew", "fog_hurt_crew", "hive_hurt_crew"]
+## Ways for a crew to lose health, other than slag. Most come once a second.
+const OTHER_HARM: Array[String] = [
+	"enemy_hit_crew", "fog_hurt_crew", "hive_hurt_crew", "explosion_hurt_crew",
+]
 
 ## The fall that is coming, landing or being cleaned up.
 var fall := 1

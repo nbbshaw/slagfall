@@ -5,7 +5,10 @@ use super::chains::{DRILL, SHOP, chain_rules, chains, lay, place, refused, rich}
 use super::guns::{gun_at, rules_with_powder};
 use super::waves::{until, waves};
 use super::*;
-use slagfall_sim::{GunEvent, ShieldStart, StoreEvent, StoreRules, WaveEvent};
+use slagfall_sim::{
+    AuditFailure, AuditRules, BeaconOrder, BeaconRules, GunEvent, Question, QuestionEvent,
+    QuestionOrder, QuestionRules, ShieldStart, StoreEvent, StoreRules, WaveEvent,
+};
 
 const STORE: &str = "storehouse";
 /// Out by the slag, 12 tiles from the pad.
@@ -481,4 +484,127 @@ fn bad_storehouse_numbers_are_named() {
         assert!(error.contains(why), "{error}");
         assert!(error.starts_with("stores.json: "), "{error}");
     }
+}
+
+/// A crew that stands beside it goes down, and nothing else is harmed.
+#[test]
+fn the_calm_is_longer_after_an_explosion_puts_a_crew_down() {
+    let seconds = |x: i32| {
+        let mut rules = with_stores(chain_rules());
+        rules.crews.damage_per_size = 0;
+        rules.pad.damage_per_size = 0;
+        rules.shields.damage_per_size = 0;
+        rules.phases.hard_fall_seconds = 7;
+        rules.crews.speed_per_second = MAP_SIZE;
+        rules.crews.shelter_after_work = false;
+        store_rules(&mut rules).explosion.damage_each = 100;
+        let (mut sim, events) = slag_breaks(rules, |sim| {
+            accept(sim, move_crew(1, x, FAR.1 + 300));
+        });
+        let hurt = told(&events);
+        let down =
+            |said: &StoreEvent| matches!(said, StoreEvent::ExplosionHurtCrew { health: 0, .. });
+        let is_down = hurt.iter().any(down);
+        until(&mut sim, |now| now.phase == Phase::Calm);
+        let added = sim.snapshot().calm.unwrap().hard_fall_seconds;
+        assert_eq!(added > 0, is_down);
+        added
+    };
+    assert_eq!((seconds(FAR.0), seconds(FAR.0 + 2_000)), (7, 0));
+}
+
+#[test]
+fn a_shield_that_an_explosion_breaks_fails_the_audit() {
+    let mut rules = with_stores(chain_rules());
+    rules.falls = rules_with_small_slag(1).falls;
+    (rules.falls.near_pad_percent, rules.falls.count) = (0, 6);
+    rules.crews.damage_per_size = 0;
+    rules.pad.damage_per_size = 0;
+    rules.shields.damage_per_size = 0;
+    rules.shields.radius = 1;
+    rules.shields.start = vec![ShieldStart {
+        x: FAR.0 - 32 * 256 - 128,
+        y: FAR.1 + 300 - 32 * 256 - 128,
+    }];
+    let stores = store_rules(&mut rules);
+    stores.kinds[0].building.health = 1;
+    stores.explosion.damage_each = 10_000;
+    rules.questions = Some(QuestionRules {
+        audit: AuditRules {
+            fall: 2,
+            falls: 1,
+            stake_metal: 1,
+        },
+    });
+    let mut sim = rich(rules);
+    until(&mut sim, |now| now.fall == 2);
+    let (question, answer) = (Question::Audit, "stake".into());
+    accept(
+        &mut sim,
+        Order::Questions(QuestionOrder::AnswerQuestion { question, answer }),
+    );
+    accept(&mut sim, place("sulphur_drill", DRILL));
+    accept(&mut sim, place("powder_workshop", SHOP));
+    accept(&mut sim, place(STORE, FAR));
+    accept(&mut sim, lay(1, Some(2)));
+    accept(&mut sim, lay(2, Some(3)));
+    accept(&mut sim, move_crew(1, 500, 500));
+    let events = until(&mut sim, |now| now.fall == 3);
+    let failed = events.iter().find_map(|event| match &event.kind {
+        EventKind::Questions(QuestionEvent::AuditFailed { reason, shield, .. }) => {
+            Some((event.step, *reason, *shield))
+        }
+        _ => None,
+    });
+    let broke = events.iter().find(|event| {
+        let EventKind::Stores(said) = &event.kind else {
+            return false;
+        };
+        matches!(said, StoreEvent::ExplosionHurtShield { health: 0, .. })
+    });
+    let broke = broke.expect("it stands beside the storehouse").step;
+    assert_eq!(failed, Some((broke, AuditFailure::ShieldFailed, Some(1))));
+}
+
+/// The shield over the pad holds against the slag, but not against the powder.
+#[test]
+fn the_beacon_knows_that_powder_breaks_shields() {
+    let hurts_pad = |is_full: bool| {
+        let mut rules = with_stores(chain_rules());
+        rules.falls = rules_with_small_slag(1).falls;
+        rules.beacon = Some(BeaconRules {
+            metal_cost: 1,
+            reach: MAP_SIZE,
+            hold: 5,
+        });
+        rules.pad.health = 10_000;
+        rules.crews.damage_per_size = 0;
+        rules.shields.radius = rules.pad.radius;
+        rules.shields.health = 1_000;
+        rules.shields.blast_damage_per_size = Some(1);
+        rules.shields.start = vec![ShieldStart { x: 0, y: 0 }];
+        for kind in &mut rules.chains.as_mut().unwrap().kinds {
+            kind.building.damage_per_size = 0;
+        }
+        let stores = store_rules(&mut rules);
+        stores.kinds[0].building.health = 1;
+        (stores.explosion.radius, stores.explosion.damage_each) = (MAP_SIZE, 1_000);
+        let mut sim = if is_full {
+            full_store(rules, FAR)
+        } else {
+            let mut sim = rich(rules);
+            accept(&mut sim, place(STORE, FAR));
+            sim
+        };
+        until(&mut sim, |now| now.phase == Phase::Warning);
+        let (x, y) = (FAR.0 + 600, FAR.1);
+        let warned = sim.beacon_spot(x, y).unwrap().call.would_hurt_pad;
+        accept(&mut sim, Order::Beacon(BeaconOrder::PlaceBeacon { x, y }));
+        let events = until(&mut sim, |now| now.phase == Phase::Salvage);
+        let hurt = |event: &Event| matches!(event.kind, EventKind::PadDamaged { .. });
+        assert_eq!(warned, events.iter().any(hurt), "{is_full}");
+        warned
+    };
+    assert!(hurts_pad(true));
+    assert!(!hurts_pad(false));
 }

@@ -20,6 +20,12 @@ impl Chains {
         Some(store.flow)
     }
 
+    /// Whether these are the goods of a storehouse of this kind.
+    pub(super) fn keeps_as(&self, rules: &ChainRules, flow: SiteId, kind: &StoreKind) -> bool {
+        self.flows.is_store(flow, &rules.goods_of(kind))
+            && self.flows.has_room_for(flow, kind.holds)
+    }
+
     /// The pad and every building that has to do with goods.
     pub(super) fn count_sites(&self) -> usize {
         1 + self.works.len() + self.stores.len()
@@ -118,7 +124,7 @@ impl Sim {
             let kind = self.storehouse(place.building).ok().flatten();
             let stopped = chains.flows.working(place.flow) == Ok(Working::Stopped);
             ensure(
-                kind.is_some_and(|kind| chains.flows.is_store(place.flow, &rules.goods_of(kind)))
+                kind.is_some_and(|kind| chains.keeps_as(rules, place.flow, kind))
                     && stopped != self.is_in_use(place.building),
                 "a storehouse",
             )?;

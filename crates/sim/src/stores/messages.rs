@@ -42,7 +42,6 @@ pub enum StoreEvent {
         damage: u32,
         health: u32,
     },
-    /// It breaks if `health` is 0.
     /// A fighter outside the shelter.
     ExplosionHurtFighter {
         building: u32,
@@ -52,6 +51,7 @@ pub enum StoreEvent {
         damage: u32,
         health: u32,
     },
+    /// It breaks if `health` is 0.
     ExplosionHurtShield {
         building: u32,
         shield: u32,
@@ -81,7 +81,11 @@ pub struct StoreKindView {
     pub goods: Vec<String>,
     pub holds: u32,
     pub reach: i32,
+    /// The goods that blow up if it breaks.
+    pub explodes: String,
     pub explosion_radius: i32,
+    /// For each piece that was in it.
+    pub damage_each: u32,
 }
 
 /// What lies in one storehouse.
