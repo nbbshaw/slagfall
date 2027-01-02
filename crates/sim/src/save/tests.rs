@@ -2783,6 +2783,19 @@ fn impossible_lasting_upgrades_are_refused() {
     assert!(is_refused(&spared, |save| {
         save["lasting"]["rules"] = Value::Null
     }));
+    // Trainings that were passed on, but not taken, and the other way round.
+    let passed = save_when(|sim| lasting(sim).is_some_and(|all| !all.passed_on.is_empty()));
+    for change in [
+        (|save| save["trainings"]["state"]["taken"] = serde_json::json!([])) as fn(&mut Value),
+        |save| save["trainings"]["state"]["taken"] = serde_json::json!(["evacuation_drill"]),
+        |save| {
+            save["lasting"]["state"]["carried"]["trainings"] =
+                serde_json::json!(["rally", "rally"]);
+        },
+        |save| save["lasting"]["rules"]["handover_notes"] = serde_json::json!([]),
+    ] {
+        assert!(is_refused(&passed, change));
+    }
 }
 
 #[test]

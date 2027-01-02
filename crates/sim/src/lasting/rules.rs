@@ -22,6 +22,7 @@ pub struct LastingRules {
     pub danger: DangerRules,
     pub causes: CauseRules,
     pub grace_period: Vec<GraceRules>,
+    pub handover_notes: Vec<HandoverRules>,
     pub longer_form: Vec<LongerFormRules>,
     pub lost_property: Vec<PropertyRules>,
 }
@@ -57,6 +58,14 @@ pub struct GraceRules {
     pub health_percent: u32,
     /// For how long nothing harms it afterwards.
     pub spared_seconds: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HandoverRules {
+    /// How many trainings of the last run the next one begins with. They count towards the most
+    /// that a run can have.
+    pub trainings: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -106,6 +115,9 @@ impl LastingRules {
             in_range("health_percent", grace.health_percent, 1, 100)?;
             in_range("spared_seconds", grace.spared_seconds, 1, 3600)?;
         }
+        for notes in &self.handover_notes {
+            in_range("handover trainings", notes.trainings, 1, 10)?;
+        }
         for form in &self.longer_form {
             in_range("more_choices", form.more_choices, 1, 10)?;
         }
@@ -135,6 +147,7 @@ impl LastingRules {
     pub(super) fn versions(&self, upgrade: LastingUpgrade) -> u32 {
         let versions = match upgrade {
             LastingUpgrade::GracePeriod => self.grace_period.len(),
+            LastingUpgrade::HandoverNotes => self.handover_notes.len(),
             LastingUpgrade::LongerForm => self.longer_form.len(),
             LastingUpgrade::LostProperty => self.lost_property.len(),
         };

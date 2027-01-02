@@ -1,7 +1,7 @@
 {
   "seed": 1,
   "steps": 2000,
-  "checksum": "5c52bf569d9c31fc",
+  "checksum": "46c1c7940f8a349d",
   "rules": {
     "phases": {
       "calm_seconds": [
@@ -108,6 +108,11 @@
         {
           "health_percent": 10,
           "spared_seconds": 3
+        }
+      ],
+      "handover_notes": [
+        {
+          "trainings": 1
         }
       ],
       "longer_form": [

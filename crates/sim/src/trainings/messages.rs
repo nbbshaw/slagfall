@@ -4,7 +4,8 @@ use serde::{Deserialize, Serialize};
 
 use super::GoodsPrice;
 
-/// Cards list them in this order.
+/// Cards list them in this order. The names are also those in the player's record, so they must
+/// never change.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Training {

@@ -11,6 +11,7 @@
     "big_hit_size": 3
   },
   "grace_period": [{ "health_percent": 10, "spared_seconds": 10 }],
+  "handover_notes": [{ "trainings": 1 }],
   "longer_form": [{ "more_choices": 1 }],
   "lost_property": [{ "metal": 60, "least_tiles_away": 12, "gone_after_fall": 2 }]
 }

@@ -91,7 +91,7 @@ impl TrainingRules {
     }
 
     /// The most trainings in one run.
-    pub(super) fn most(&self) -> usize {
+    pub(crate) fn most(&self) -> usize {
         self.rare_metal.len()
     }
 
