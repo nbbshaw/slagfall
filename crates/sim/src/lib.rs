@@ -146,7 +146,8 @@ pub use stores::{
     ExplosionRules, LostGoods, StoreEvent, StoreKind, StoreKindView, StoreRules, StoreView,
 };
 pub use supply_orders::{
-    ReliefStage, SupplyCommand, SupplyEvent, SupplyOrderRules, SupplyOrdersView, SupplyReward,
+    ReliefStage, ShieldOrderView, SupplyCommand, SupplyEvent, SupplyOrderRules, SupplyOrdersView,
+    SupplyReward,
 };
 pub use trainings::{
     DrillRules, GoodsPrice, Pay, RallyRules, RallyView, SchoolView, Training, TrainingEvent,

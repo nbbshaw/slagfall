@@ -16,7 +16,14 @@ pub enum SupplyReward {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum SupplyCommand {
-    FillSupplyOrder { reward: SupplyReward },
+    FillSupplyOrder {
+        reward: SupplyReward,
+    },
+    /// The same kind of order, but the goods take the place of the rare metal of a new shield there.
+    OrderShield {
+        x: i32,
+        y: i32,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -31,6 +38,18 @@ pub enum SupplyEvent {
         count: u32,
         /// 0 for a relief crew.
         metal: u32,
+    },
+    /// After the `ShieldPlaced` of that shield.
+    ShieldOrdered {
+        shield: u32,
+        x: i32,
+        y: i32,
+        goods: String,
+        count: u32,
+        /// What was still paid.
+        metal: u32,
+        /// What it would have cost without the order.
+        rare_metal_saved: u32,
     },
     /// It stands at the pad and is ready to go.
     ReliefArrived {
@@ -69,6 +88,15 @@ pub enum ReliefStage {
     GoesHome,
 }
 
+/// An order that takes the place of the rare metal of the next shield.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ShieldOrderView {
+    pub metal_cost: u32,
+    pub rare_metal_saved: u32,
+    /// Why no shield can be ordered now, wherever it would stand, or `None` if one can.
+    pub refused: Option<RefusedReason>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct SupplyOrdersView {
     pub goods: String,
@@ -79,6 +107,7 @@ pub struct SupplyOrdersView {
     pub first_fall: u32,
     /// Why no order can be filled now, or `None` if one can.
     pub refused: Option<RefusedReason>,
+    pub shield: ShieldOrderView,
     /// How much of the same goods guns will take from the outpost for the next wave.
     pub guns_need: u32,
     /// How much of them would still fit in mortars that may take any. Left out while mortars are off.

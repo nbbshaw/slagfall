@@ -11,7 +11,9 @@ mod tests;
 
 use serde::{Deserialize, Serialize};
 
-pub use messages::{ReliefStage, SupplyCommand, SupplyEvent, SupplyOrdersView, SupplyReward};
+pub use messages::{
+    ReliefStage, ShieldOrderView, SupplyCommand, SupplyEvent, SupplyOrdersView, SupplyReward,
+};
 pub use rules::SupplyOrderRules;
 
 use crate::crews::Task;
@@ -121,7 +123,53 @@ impl Sim {
     }
 
     pub(crate) fn order_supplies(&mut self, order: &SupplyCommand) -> Result<(), RefusedReason> {
-        let SupplyCommand::FillSupplyOrder { reward } = *order;
+        match *order {
+            SupplyCommand::FillSupplyOrder { reward } => self.fill_order(reward),
+            SupplyCommand::OrderShield { x, y } => self.order_shield(x, y),
+        }
+    }
+
+    /// Whether goods can pay the rare metal of the next shield now, wherever it would stand.
+    fn can_order_shield(&self) -> Result<&SupplyOrderRules, RefusedReason> {
+        let rules = self.can_fill_order()?;
+        let (metal, rare_metal) = self.shield_cost();
+        if rare_metal == 0 {
+            return Err(RefusedReason::NoRareMetalToSave);
+        }
+        if self.salvage.metal < metal {
+            return Err(RefusedReason::NotEnoughMetal);
+        }
+        Ok(rules)
+    }
+
+    fn order_shield(&mut self, x: i32, y: i32) -> Result<(), RefusedReason> {
+        let rules = self.can_order_shield()?;
+        let (goods, count) = (rules.goods.clone(), rules.count);
+        let (metal, rare_metal_saved) = self.shield_cost();
+        // Refuses a place that is not possible before anything is taken.
+        let shield = self.build_shield_for(x, y, (metal, 0))?;
+        let taken = self.take_goods(None, &goods, count);
+        debug_assert!(taken, "can_fill_order looked");
+        self.order_is_filled();
+        self.tell_supplies(SupplyEvent::ShieldOrdered {
+            shield,
+            x,
+            y,
+            goods,
+            count,
+            metal,
+            rare_metal_saved,
+        });
+        Ok(())
+    }
+
+    fn order_is_filled(&mut self) {
+        if let Some(orders) = &mut self.supply_orders {
+            orders.filled_before_fall = Some(self.clock.fall);
+        }
+    }
+
+    fn fill_order(&mut self, reward: SupplyReward) -> Result<(), RefusedReason> {
         let rules = self.can_fill_order()?;
         let (goods, count) = (rules.goods.clone(), rules.count);
         let metal = match reward {
@@ -132,9 +180,7 @@ impl Sim {
             return Err(RefusedReason::NotEnoughGoods);
         }
         self.salvage.metal += metal;
-        if let Some(orders) = &mut self.supply_orders {
-            orders.filled_before_fall = Some(self.clock.fall);
-        }
+        self.order_is_filled();
         let Point { x, y } = self.pad.at;
         self.tell_supplies(SupplyEvent::SupplyOrderFilled {
             reward,
@@ -303,12 +349,18 @@ impl Sim {
 
     pub(crate) fn supply_orders_view(&self) -> Option<SupplyOrdersView> {
         let rules = self.rules.supply_orders.as_ref()?;
+        let (metal_cost, rare_metal_saved) = self.shield_cost();
         Some(SupplyOrdersView {
             goods: rules.goods.clone(),
             count: rules.count,
             metal: rules.metal,
             first_fall: rules.first_fall,
             refused: self.can_fill_order().err(),
+            shield: ShieldOrderView {
+                metal_cost,
+                rare_metal_saved,
+                refused: self.can_order_shield().err(),
+            },
             guns_need: self.needed_by_guns(&rules.goods),
             mortars_need: self.room_in_mortars(&rules.goods),
         })

@@ -3,7 +3,7 @@
 use serde_json::Value;
 use slagfall_planet::Region;
 
-use super::{ReliefStage, SupplyCommand, SupplyEvent, SupplyReward};
+use super::{ReliefStage, ShieldOrderView, SupplyCommand, SupplyEvent, SupplyReward};
 use crate::carry::CarryEvent;
 use crate::crews::Task;
 use crate::fetching::FetchingOrder;
@@ -690,4 +690,131 @@ fn a_run_lost_while_it_goes_home_down_still_loads() {
     sim.pad.health = 0;
     sim.clock.outcome = Some(crate::Outcome::PadLost);
     saves_well(&sim);
+}
+
+fn order_shield(sim: &mut Sim, x: i32, y: i32) -> Vec<EventKind> {
+    give(sim, Order::Supplies(SupplyCommand::OrderShield { x, y }))
+}
+
+/// The goods, the metal and the rare metal that the outpost has.
+fn stores(sim: &Sim) -> (u32, u32, u32) {
+    let salvage = &sim.salvage;
+    (
+        sim.goods_at_pad("powder"),
+        salvage.metal,
+        salvage.rare_metal,
+    )
+}
+
+#[test]
+fn goods_pay_the_rare_metal_of_a_new_shield() {
+    let mut rules = rules(&[]);
+    (rules.shields.metal_cost, rules.shields.metal_cost_rise) = (90, 60);
+    (
+        rules.shields.rare_metal_cost,
+        rules.shields.rare_metal_cost_rise,
+    ) = (30, 30);
+    let mut sim = second_calm(rules);
+    let view = |sim: &Sim| sim.supply_orders_view().unwrap().shield;
+    let shown = ShieldOrderView {
+        metal_cost: 90,
+        rare_metal_saved: 30,
+        refused: None,
+    };
+    assert_eq!(view(&sim), shown);
+    let events = order_shield(&mut sim, 7_000, 8_000);
+    assert!(matches!(
+        events[0],
+        EventKind::ShieldPlaced { shield: 1, .. }
+    ));
+    let ordered = EventKind::Supplies(SupplyEvent::ShieldOrdered {
+        shield: 1,
+        x: 7_000,
+        y: 8_000,
+        goods: "powder".into(),
+        count: 15,
+        metal: 90,
+        rare_metal_saved: 30,
+    });
+    assert_eq!(events.last(), Some(&ordered));
+    assert_eq!(stores(&sim), (5, 410, 500));
+    saves_well(&sim);
+
+    // It was this fall's order, and the next shield costs more.
+    sim.bring_goods("powder", 15);
+    let used = RefusedReason::OneOrderAFall;
+    assert_eq!(fill(&mut sim, SupplyReward::ReliefCrew), refused(used));
+    assert_eq!(order_shield(&mut sim, 7_000, 8_000), refused(used));
+    let (cost, saved) = (view(&sim).metal_cost, view(&sim).rare_metal_saved);
+    assert_eq!((cost, saved, view(&sim).refused), (150, 60, Some(used)));
+    // The usual way still works, at the usual price.
+    give(&mut sim, Order::BuildShield { x: 9_000, y: 8_000 });
+    assert_eq!(stores(&sim), (20, 260, 440));
+}
+
+#[test]
+fn a_shield_that_cannot_be_ordered_takes_nothing() {
+    let ready = second_calm(rules(&[]));
+    let metal = ready.shield_cost().0;
+    let nothing = |mut sim: Sim, x: i32, why: RefusedReason| {
+        let before = sim.clone();
+        assert_eq!(order_shield(&mut sim, x, 8_000), refused(why));
+        assert_eq!(stores(&sim), stores(&before));
+        assert_eq!(
+            (sim.shields, sim.supply_orders),
+            (before.shields, before.supply_orders)
+        );
+    };
+    let changed = |change: &dyn Fn(&mut Sim)| {
+        let mut sim = ready.clone();
+        change(&mut sim);
+        sim
+    };
+    nothing(ready.clone(), -1, RefusedReason::OutsideMap);
+    let poor = changed(&|sim| sim.salvage.metal = metal - 1);
+    nothing(poor, 8_000, RefusedReason::NotEnoughMetal);
+    let empty = changed(&|sim| assert!(sim.take_goods(None, "powder", 6)));
+    nothing(empty, 8_000, RefusedReason::NotEnoughGoods);
+    let late = changed(&|sim| {
+        run(sim, CALM);
+    });
+    nothing(late, 8_000, RefusedReason::NotCalm);
+    // No rare metal is needed for it.
+    let mut sim = changed(&|sim| sim.salvage.rare_metal = 0);
+    order_shield(&mut sim, 8_000, 8_000);
+    assert_eq!(sim.shields.len(), 1);
+}
+
+#[test]
+fn no_goods_are_taken_for_a_shield_that_is_free_of_rare_metal() {
+    let mut rules = rules(&[]);
+    (
+        rules.shields.rare_metal_cost,
+        rules.shields.rare_metal_cost_rise,
+    ) = (0, 0);
+    let mut sim = second_calm(rules);
+    let why = RefusedReason::NoRareMetalToSave;
+    let view = sim.supply_orders_view().unwrap();
+    assert_eq!((view.refused, view.shield.refused), (None, Some(why)));
+    assert_eq!(order_shield(&mut sim, 8_000, 8_000), refused(why));
+    assert_eq!(stores(&sim), (20, 500, 500));
+}
+
+#[test]
+fn a_waiting_audit_prize_is_not_spent_on_an_ordered_shield() {
+    let mut rules = rules(&["questions"]);
+    rules.shields.rare_metal_cost = 30;
+    let audit = &mut rules.questions.as_mut().unwrap().audit;
+    (audit.fall, audit.falls) = (2, 1);
+    let mut sim = second_calm(rules);
+    sim.drop_question();
+    sim.start_audit();
+    run(&mut sim, CYCLE);
+    assert_eq!((sim.clock.phase, sim.clock.fall), (Phase::Calm, 3));
+    assert!(sim.has_audit_prize());
+    let before = stores(&sim);
+    let why = RefusedReason::NoRareMetalToSave;
+    assert_eq!(order_shield(&mut sim, 8_000, 8_000), refused(why));
+    assert_eq!(stores(&sim), before);
+    assert!(sim.has_audit_prize());
 }

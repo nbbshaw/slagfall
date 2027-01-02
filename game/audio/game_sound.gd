@@ -21,6 +21,7 @@ const SILENT: Array[String] = [
 	"shelter_alone_set",  # The switch in the settings shows it.
 	"gun_powder_set",  # The switch on the gun's panel shows it.
 	"belt_first_set",  # The same for a belt.
+	"shield_ordered",  # The new shield is heard.
 	"person_hurt",  # It comes with "crew_hurt", which is heard, or with "fog_hurt_crew".
 	"fog_hurt_crew",  # Comes every second. The fog is a loop in place_sound.gd.
 	"site_worked",  # Comes every second. The crew's work is a loop in place_sound.gd.
