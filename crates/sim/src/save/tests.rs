@@ -2564,6 +2564,44 @@ fn a_save_with_impossible_trainings_is_refused() {
 }
 
 #[test]
+fn a_save_with_impossible_first_aid_is_refused() {
+    let went = |command: &Command| {
+        let training = Training::FirstAidCourse;
+        matches!(&command.order, Order::Trainings(TrainingOrder::Train { training: one, .. }) if *one == training)
+    };
+    let replay = recordings().find(|one| one.commands.iter().any(went));
+    let mut save = None;
+    replay
+        .unwrap()
+        .watch(|sim, _| {
+            let view = sim.snapshot().trainings.unwrap();
+            if view.first_aid_course.is_some_and(|aid| aid.used) {
+                save.get_or_insert_with(|| body(sim));
+            }
+        })
+        .unwrap();
+    let save = save.unwrap();
+    let with = |path: &str, value: Value| {
+        let mut save = save.clone();
+        *save.pointer_mut(path).expect(path) = value;
+        load(&with_header(&save.to_string(), BUILD)).map(|_| ())
+    };
+    let crew = "/trainings/state/first_down";
+    assert_eq!(with(crew, 2.into()), Ok(()));
+    for (what, path, value) in [
+        ("nobody we know", crew, 99.into()),
+        (
+            "never trained",
+            "/trainings/state/taken",
+            serde_json::json!([]),
+        ),
+    ] {
+        let refused = with(path, value).expect_err(what).to_string();
+        assert!(refused.contains("gets first aid"), "{what}: {refused}");
+    }
+}
+
+#[test]
 fn a_save_with_an_impossible_schooling_is_refused() {
     let went = |command: &Command| {
         let order = &command.order;
