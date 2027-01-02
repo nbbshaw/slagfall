@@ -59,6 +59,12 @@ fn a_region_ends_up_the_same_however_its_time_is_divided() {
         if seed % 4 == 0 {
             watched.production.count_ends_once();
         }
+        // In some, every second building gets only what the others leave.
+        if seed % 5 < 2 {
+            for &site in watched.sites.iter().step_by(2) {
+                watched.production.set_last(site, true).unwrap();
+            }
+        }
         let mut away = watched.clone();
         let mut visited = watched.clone();
         let pad = layout.pad();
@@ -535,6 +541,44 @@ fn a_belt_that_comes_first_takes_all_it_can_and_the_others_share_the_rest() {
     let twice = twice.replace("\"first\":true,\"first\":true,", "\"first\":true,");
     let why = serde_json::from_str::<Production>(&twice).unwrap_err();
     assert!(why.to_string().contains("comes first"), "{why}");
+}
+
+#[test]
+fn a_building_that_comes_last_gets_only_what_the_others_leave() {
+    for ends_once in [false, true] {
+        let mut production = Production::new(0);
+        if ends_once {
+            production.count_ends_once();
+        }
+        let mine = production.add_site(drill(None)).unwrap();
+        let ends = [1_000, 10, 1_000].map(|holds| production.add_site(pad(holds)).unwrap());
+        // The second one is too slow for its half of what the drill digs, which is 12 in a minute.
+        let belts = ends.map(|end| {
+            let goods_a_minute = if end == ends[1] { 3 } else { 8 };
+            production
+                .add_belt(mine, end, SULPHUR, goods_a_minute)
+                .unwrap()
+        });
+        let hourly =
+            |production: &Production| belts.map(|belt| production.goods_an_hour(belt).unwrap());
+        assert_eq!(hourly(&production), [270, 180, 270]);
+        production.set_last(ends[0], true).unwrap();
+        assert!(production.last().eq([ends[0]]));
+        // The others cannot carry it all.
+        assert_eq!(hourly(&production), [60, 180, 480]);
+        let saved = serde_json::to_string(&production).unwrap();
+        let loaded: Production = serde_json::from_str(&saved).unwrap();
+        assert_eq!(loaded, production);
+        // Once the second one is full, there is more to spare.
+        production.advance_to(3_000);
+        assert_eq!(hourly(&production), [240, 0, 480]);
+        // A belt that comes first does so wherever it ends.
+        production.set_first(belts[0], true).unwrap();
+        assert_eq!(hourly(&production), [480, 0, 240]);
+        production.set_first(belts[0], false).unwrap();
+        production.set_last(ends[0], false).unwrap();
+        assert_eq!(hourly(&production), [360, 0, 360]);
+    }
 }
 
 /// The workshop is full of sulphur but has no cable, so it is only found to be blocked after the

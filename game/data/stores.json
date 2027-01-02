@@ -13,7 +13,8 @@
       },
       "goods": ["powder"],
       "holds": 30,
-      "reach": 1024
+      "reach": 1024,
+      "only_leftovers": false
     }
   ],
   "explosion": {

@@ -285,10 +285,16 @@ impl Production {
                     Side::Out => stock.to.clone(),
                 };
                 match side {
-                    Side::Into => self.share(&mut belts, most),
+                    Side::Into => {
+                        self.share(&mut belts, most);
+                    }
                     Side::Out => {
                         let most = self.serve_first(&mut belts, most);
-                        self.share_out(belts, most);
+                        let (last, others): (Vec<_>, _) = belts
+                            .into_iter()
+                            .partition(|&index| self.ends_at_last(index));
+                        let most = self.share_out(others, most);
+                        self.share_out(last, most);
                     }
                 }
             } else if let Some(work) = &site.work {
@@ -313,12 +319,18 @@ impl Production {
         most - speed
     }
 
+    /// See [`Production::set_last`].
+    fn ends_at_last(&self, belt: usize) -> bool {
+        let end = self.belts[belt].as_ref().map(|belt| belt.to.0);
+        end.and_then(|end| self.sites[end].as_ref())
+            .is_some_and(|site| site.last)
+    }
+
     /// Splits this much evenly between the belts that take goods away, or between the buildings
-    /// at their ends if each of those counts once.
-    fn share_out(&mut self, mut belts: Vec<usize>, mut most: u64) {
+    /// at their ends if each of those counts once. Returns what is left.
+    fn share_out(&mut self, mut belts: Vec<usize>, mut most: u64) -> u64 {
         if !self.ends_once {
-            self.share(&mut belts, most);
-            return;
+            return self.share(&mut belts, most);
         }
         // For each building at an end, what its belts could carry now.
         let mut ends: Vec<(usize, u64, Vec<usize>)> = Vec::new();
@@ -341,10 +353,12 @@ impl Production {
             self.share(&mut belts, part);
             most -= part;
         }
+        most
     }
 
-    /// Splits this much evenly between some belts. What one cannot carry goes to the others.
-    fn share(&mut self, belts: &mut [usize], mut most: u64) {
+    /// Splits this much evenly between some belts. What one cannot carry goes to the others, and
+    /// what none can is returned.
+    fn share(&mut self, belts: &mut [usize], mut most: u64) -> u64 {
         // The slowest first, so that what it leaves over is known. Equal ones stay in order.
         belts.sort_by_key(|&index| self.belts[index].as_ref().map(|belt| belt.now));
         for (done, &index) in belts.iter().enumerate() {
@@ -353,6 +367,7 @@ impl Production {
             self.carry_at(index, now.min(even));
             most -= now.min(even);
         }
+        most
     }
 
     /// Sets the flow of a belt, and with it that of the stocks at its ends.

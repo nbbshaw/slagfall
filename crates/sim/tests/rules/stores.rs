@@ -6,7 +6,7 @@ use super::guns::{gun_at, rules_with_powder};
 use super::waves::{until, waves};
 use super::*;
 use slagfall_sim::{
-    AuditFailure, AuditRules, BeaconOrder, BeaconRules, GunEvent, Question, QuestionEvent,
+    AuditFailure, AuditRules, BeaconOrder, BeaconRules, GunEvent, Land, Question, QuestionEvent,
     QuestionOrder, QuestionRules, ShieldStart, StoreEvent, StoreRules, WaveEvent,
 };
 
@@ -93,10 +93,14 @@ pub(super) fn told(events: &[Event]) -> Vec<StoreEvent> {
     only.collect()
 }
 
-/// Which guns got powder.
-fn loads(events: &[Event]) -> Vec<u32> {
+/// Which guns got powder, and from which storehouse if it was not the pad.
+fn loads(events: &[Event]) -> Vec<(u32, Option<u32>)> {
     let only = events.iter().filter_map(|event| match event.kind {
-        EventKind::Guns(GunEvent::GunLoaded { building, .. }) => Some(building),
+        EventKind::Guns(GunEvent::GunLoaded {
+            building,
+            storehouse,
+            ..
+        }) => Some((building, storehouse)),
         _ => None,
     });
     only.collect()
@@ -166,15 +170,74 @@ fn a_belt_fills_a_storehouse_and_stops() {
     assert_eq!(chains(&sim).belts[1].goods_an_hour, 0);
 }
 
-/// A gun beside a full storehouse, while the pad has nothing.
-#[test]
-fn guns_take_nothing_from_a_storehouse() {
-    let mut sim = full_store(with_stores(rules_with_powder()), FAR);
+/// A gun that is this far from a full storehouse, while the pad has nothing. Gives where it got
+/// powder from, and what the storehouse has left.
+fn gun_beside_a_store(distance: i32) -> (Vec<Option<u32>>, u32) {
+    let mut rules = with_stores(rules_with_powder());
+    store_rules(&mut rules).kinds[0].reach = 1_024;
+    let mut sim = full_store(rules, FAR);
     until(&mut sim, |now| now.fall == 3);
-    gun_at(&mut sim, (FAR.0 + 1_000, FAR.1));
+    gun_at(&mut sim, (FAR.0 + distance, FAR.1));
+    assert_eq!(at_pad(&sim), 0);
     let events = until(&mut sim, |now| now.fall == 4);
-    assert!(loads(&events).is_empty());
-    assert_eq!(in_store(&sim), 10);
+    let from = loads(&events).into_iter().map(|(_, store)| store);
+    (from.collect(), in_store(&sim))
+}
+
+#[test]
+fn a_gun_in_reach_loads_from_a_storehouse() {
+    assert_eq!(gun_beside_a_store(1_024), (vec![Some(3)], 5));
+    assert_eq!(gun_beside_a_store(1_280), (vec![], 10));
+}
+
+/// Three guns in reach of a storehouse and the pad, which have enough for one each.
+#[test]
+fn guns_load_from_the_pad_first_and_never_take_half_a_load() {
+    let mut rules = with_stores(rules_with_powder());
+    // Time to set up all three.
+    rules.waves.as_mut().unwrap().sets_off_after_seconds = 90;
+    rules.chains.as_mut().unwrap().pad.holds = 9;
+    let kind = &mut store_rules(&mut rules).kinds[0];
+    (kind.reach, kind.holds) = (MAP_SIZE, 9);
+    let mut sim = line_to_store(rules, FAR);
+    accept(&mut sim, lay(2, None));
+    until(&mut sim, |now| now.fall == 3);
+    assert_eq!((in_store(&sim), at_pad(&sim)), (9, 9));
+    for building in [1, 2] {
+        accept(&mut sim, remove(building));
+    }
+    for x in [1_000, 2_000, 3_000] {
+        gun_at(&mut sim, (FAR.0 + x, FAR.1));
+    }
+    let events = until(&mut sim, |now| now.fall == 4);
+    let from: Vec<_> = loads(&events).into_iter().map(|(_, store)| store).collect();
+    assert_eq!(from, [None, Some(3)]);
+    assert_eq!((in_store(&sim), at_pad(&sim)), (4, 4));
+}
+
+#[test]
+fn a_storehouse_can_be_set_to_get_only_what_is_left_over() {
+    let play = |only_leftovers| {
+        let mut rules = with_stores(chain_rules());
+        store_rules(&mut rules).kinds[0].only_leftovers = only_leftovers;
+        let mut sim = line_to_store(rules, FAR);
+        accept(&mut sim, lay(2, None));
+        until(&mut sim, |now| {
+            now.chains.as_ref().unwrap().pad[0].count == 6
+        });
+        let before = in_store(&sim);
+        let (loaded, _) = Sim::load(&sim.save("test", Land::Flat)).unwrap();
+        assert_eq!(loaded, sim);
+        until(&mut sim, |now| {
+            let stores = now.chains.as_ref().unwrap().stores.as_ref().unwrap();
+            stores[0].stocks[0].count == 10
+        });
+        (before, at_pad(&sim))
+    };
+    let pad_is_full = chain_rules().chains.unwrap().pad.holds;
+    assert_eq!(play(true), (0, pad_is_full));
+    let (shared, at_pad) = play(false);
+    assert!(shared > 3 && at_pad < pad_is_full, "{shared}, {at_pad}");
 }
 
 #[test]

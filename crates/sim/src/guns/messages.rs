@@ -56,12 +56,16 @@ pub enum GunEvent {
     },
     /// The answer to the order, also when it changes nothing.
     GunPowderSet { building: u32, on: bool },
-    /// It took its goods from the landing pad, and hits harder until this wave is over.
+    /// It took its goods from the landing pad or a storehouse, and hits harder until this wave is
+    /// over.
     GunLoaded {
         building: u32,
         x: i32,
         y: i32,
         count: u32,
+        /// Left out for the pad.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        storehouse: Option<u32>,
     },
     /// There was too little for it, so it shoots as always in this wave.
     GunNotLoaded { building: u32, x: i32, y: i32 },

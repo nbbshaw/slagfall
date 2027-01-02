@@ -25,8 +25,10 @@ pub struct StoreKind {
     pub goods: Vec<String>,
     /// Of each.
     pub holds: u32,
-    /// How far from its middle crews that shelter take from it by themselves.
+    /// How far from its middle guns, and crews that shelter, take from it by themselves.
     pub reach: i32,
+    /// Whether it gets only what the pad and the other buildings on the same workshop leave over.
+    pub only_leftovers: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

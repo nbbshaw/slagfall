@@ -24,6 +24,7 @@ impl Chains {
     pub(super) fn keeps_as(&self, rules: &ChainRules, flow: SiteId, kind: &StoreKind) -> bool {
         self.flows.is_store(flow, &rules.goods_of(kind))
             && self.flows.has_room_for(flow, kind.holds)
+            && self.flows.last().any(|last| last == flow) == kind.only_leftovers
     }
 
     /// The pad and every building that has to do with goods.
@@ -31,13 +32,17 @@ impl Chains {
         1 + self.works.len() + self.stores.len() + self.magazines.len()
     }
 
-    /// Whether no two storehouses share a building or their goods, and none shares the pad's.
+    /// Whether no two storehouses share a building or their goods, none shares the pad's, and
+    /// nothing else takes only what others leave.
     pub(super) fn stores_are_apart(&self) -> bool {
-        self.stores.iter().enumerate().all(|(index, store)| {
-            let mut others = self.stores[..index].iter();
-            store.flow != self.pad
-                && !others.any(|other| other.building >= store.building || other.flow == store.flow)
-        })
+        let is_store = |flow| self.stores.iter().any(|store| store.flow == flow);
+        self.flows.last().all(is_store)
+            && self.stores.iter().enumerate().all(|(index, store)| {
+                let mut others = self.stores[..index].iter();
+                store.flow != self.pad
+                    && !others
+                        .any(|other| other.building >= store.building || other.flow == store.flow)
+            })
     }
 }
 
@@ -58,8 +63,12 @@ impl Sim {
             goods: rules.goods_of(kind),
             holds: kind.holds,
         };
+        let only_leftovers = kind.only_leftovers;
         let chains = self.chains.as_mut().expect(KNOWN);
         let flow = chains.flows.add_site(plan).expect("the rules are checked");
+        if only_leftovers {
+            chains.flows.set_last(flow, true).expect(KNOWN);
+        }
         chains.stores.push(StorePlace { building, flow });
         self.work_changed(building);
     }

@@ -1,4 +1,4 @@
-//! Storehouses: a belt can end at one, and crews nearby take from its shelves.
+//! Storehouses: a belt can end at one, and guns and crews nearby take from its shelves.
 //!
 //! What lies on the shelves is part of the flows in [`crate::chains`]. This folder says who takes
 //! from them, and what happens when one is broken: everything in it is lost, and powder blows up.
@@ -17,7 +17,7 @@ use crate::waves::By;
 use crate::{EventKind, Phase, RefusedReason};
 
 /// Raise this when `StoreRules` changes shape or meaning. The goods are saved with the chains.
-pub(crate) const VERSION: u32 = 1;
+pub(crate) const VERSION: u32 = 2;
 
 const KNOWN: &str = "a storehouse stands while its goods are known";
 
@@ -239,6 +239,7 @@ impl Sim {
             explodes: explosion.goods.clone(),
             explosion_radius: explosion.radius,
             damage_each: explosion.damage_each,
+            only_leftovers: kind.only_leftovers,
         })
     }
 

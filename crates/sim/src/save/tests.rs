@@ -1098,6 +1098,13 @@ fn impossible_storehouses_are_refused() {
             *room = (room.as_u64().unwrap() / 2 * factor).into();
         }));
     }
+    // It comes last, unlike the rules say, or another building does.
+    for site in [flow, 0, 1] {
+        assert!(is_refused(&good, |save| {
+            let last = &mut save["chains"]["state"]["flows"]["sites"][site]["last"];
+            *last = (*last != true).into();
+        }));
+    }
 }
 
 #[test]

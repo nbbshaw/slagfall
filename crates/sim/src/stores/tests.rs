@@ -125,6 +125,17 @@ fn a_guard_rig_in_the_open_is_hurt_and_one_at_home_is_not() {
         let fighters = sim.fighters_view().unwrap().all;
         fighters.iter().map(|one| one.health).collect::<Vec<_>>()
     };
+    // The explosion reaches it, or ends just short of it.
+    let at = &sim.fighters_view().unwrap().all[0];
+    let at = Point { x: at.x, y: at.y };
+    let middle = sim.building_middle(store).unwrap();
+    let far = (1..MAP_SIZE).find(|&far| middle.within(far, at)).unwrap();
+    let mut short = sim.clone();
+    short.rules.stores.as_mut().unwrap().explosion.radius = far - 1;
+    sim.rules.stores.as_mut().unwrap().explosion.radius = far;
+    let whole = health(&short);
+    blow_up(&mut short, store);
+    assert_eq!(health(&short), whole);
     let (before, powder) = (health(&sim), sim.goods_in_store(store, "powder"));
     let told = blow_up(&mut sim, store);
     assert_eq!(health(&sim), [before[0] - powder, before[1]]);
@@ -133,8 +144,23 @@ fn a_guard_rig_in_the_open_is_hurt_and_one_at_home_is_not() {
     assert_eq!(told.iter().filter(hurt).count(), 1);
 }
 
+#[test]
+fn an_explosion_in_the_salvage_does_not_make_the_next_calm_longer() {
+    for phase in [Phase::Fall, Phase::Salvage] {
+        let (mut sim, store) = with_powder(|_| {});
+        sim.clock.phase = phase;
+        for shield in &mut sim.shields {
+            shield.health = 1;
+        }
+        blow_up(&mut sim, store);
+        assert_eq!(sim.shields[0].health, 0);
+        assert_eq!(sim.clock.is_hard_fall(), phase == Phase::Fall);
+    }
+}
+
 /// An enemy can break a storehouse in the last step of the warning. Then neither the audit nor the
-/// next calm counts it. In the fall both do.
+/// next calm counts the shields it breaks. In the fall both do. The fall before was a hard one,
+/// which makes no difference.
 #[test]
 fn an_explosion_counts_only_while_slag_falls() {
     let questions = include_str!("../../../../game/data/questions.json");
@@ -148,6 +174,14 @@ fn an_explosion_counts_only_while_slag_falls() {
         });
         let fall = questions.audit.fall;
         (sim.clock.fall, sim.clock.phase) = (fall, Phase::Warning);
+        sim.note_harm(&EventKind::ShieldFailed {
+            zone: 1,
+            size: 1,
+            damage: 1,
+            shield: 1,
+            x: 0,
+            y: 0,
+        });
         for shield in &mut sim.shields {
             shield.health = 1;
         }

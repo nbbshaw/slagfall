@@ -24,7 +24,7 @@ Each feature has a folder in `src/` with its state and rules in `mod.rs`, and th
 | `paths/` | Which steps the land allows, and the shortest way over it. Belts use it, and crews when `walk_around` is true in `crews.json` |
 | `production/` | What buildings make and belts carry, worked out from change to change. `chains/` uses it |
 | `chains/` | Goods, drills, workshops, and the belts between them. New goods, drills and workshops are just entries in `chains.json` |
-| `stores/` | Storehouses: who takes goods from them, and what happens when one is broken. Off for now. The goods themselves are in `chains/stores.rs` |
+| `stores/` | Storehouses: who takes goods from them, guns included, and what happens when one is broken. Off for now. The goods themselves are in `chains/stores.rs` |
 | `power/` | Generators, and what shields lose while there is too little power |
 | `blueprints/` | Placing a group of buildings and belts with one order. Off for now |
 | `settled/` | A region that was won, once an administrator runs it. Off for now, and nothing uses it until there is a second region |

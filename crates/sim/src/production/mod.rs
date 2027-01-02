@@ -127,6 +127,9 @@ struct Site {
     stocks: Vec<Stock>,
     work: Option<Work>,
     stopped: bool,
+    /// See [`Production::set_last`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    last: bool,
 }
 
 /// One kind of goods in one building.
@@ -248,6 +251,7 @@ impl Site {
             stocks: goods.into_iter().map(stock).collect(),
             work,
             stopped: false,
+            last: false,
         })
     }
 
@@ -388,6 +392,23 @@ impl Production {
     /// See [`Production::set_first`].
     pub fn is_first(&self, belt: BeltId) -> Result<bool, Refused> {
         Ok(self.belt(belt)?.first)
+    }
+
+    /// Lets this building take only what the others that the same belts' source feeds leave over,
+    /// unless its belt is first. See [`Production::set_first`].
+    pub fn set_last(&mut self, site: SiteId, last: bool) -> Result<(), Refused> {
+        self.site(site)?;
+        if let Some(site) = &mut self.sites[site.0] {
+            site.last = last;
+        }
+        self.settle();
+        Ok(())
+    }
+
+    /// Which buildings take only what others leave. See [`Production::set_last`].
+    pub fn last(&self) -> impl Iterator<Item = SiteId> + '_ {
+        let sites = self.sites.iter().enumerate();
+        sites.filter_map(|(index, site)| site.as_ref()?.last.then_some(SiteId(index)))
     }
 
     /// Stops a building that is broken or not finished, or starts it again. While it stands

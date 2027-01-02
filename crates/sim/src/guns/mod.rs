@@ -407,8 +407,17 @@ impl Sim {
             })
             .collect();
         in_turn.sort_by_key(|&(distance, building, _)| (distance, building));
-        for (_, building, Point { x, y }) in in_turn {
-            let is_loaded = self.take_goods(None, &goods, count);
+        for (_, building, at) in in_turn {
+            let Point { x, y } = at;
+            // The pad comes first, because mortars get nothing from there.
+            let from_pad = self.take_goods(None, &goods, count);
+            let storehouse = if from_pad {
+                None
+            } else {
+                let store = self.shelves(&goods).take_near(at, count);
+                store.filter(|&store| self.take_goods(Some(store), &goods, count))
+            };
+            let is_loaded = from_pad || storehouse.is_some();
             if let Some(powder) = &mut self.gun_mut(building).powder {
                 powder.load = if is_loaded {
                     Load::Loaded
@@ -422,6 +431,7 @@ impl Sim {
                     x,
                     y,
                     count,
+                    storehouse,
                 }
             } else {
                 GunEvent::GunNotLoaded { building, x, y }

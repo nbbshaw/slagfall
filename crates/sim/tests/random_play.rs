@@ -758,6 +758,7 @@ struct Reached {
     shells: u32,
     shells_landed: u32,
     mortars_empty: u32,
+    guns_loaded_from_stores: u32,
     charges_from_stores: u32,
     stores_lost: u32,
     belts_cut_by_explosions: u32,
@@ -2328,7 +2329,10 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 GunEvent::BuildingPacked { .. } => reached.guns_moved += 1,
                 GunEvent::GunFired { .. } => reached.shots += 1,
                 GunEvent::GunPowderSet { .. } => {}
-                GunEvent::GunLoaded { .. } => reached.guns_loaded += 1,
+                GunEvent::GunLoaded { storehouse, .. } => {
+                    reached.guns_loaded += 1;
+                    reached.guns_loaded_from_stores += u32::from(storehouse.is_some());
+                }
                 GunEvent::GunNotLoaded { .. } => reached.guns_not_loaded += 1,
             },
             EventKind::Walls(ref event) => match event {
@@ -2540,6 +2544,7 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
         rules.mortars = Some(mortars);
         if has_stores {
             rules = with_stores(rules);
+            rules.stores.as_mut().unwrap().kinds[0].only_leftovers = seed.is_multiple_of(3);
             if seed % 4 == 1 {
                 rules = with_fighters(rules);
             }
@@ -2871,6 +2876,7 @@ fn random_orders_never_break_a_run() {
             && reached.shells > 0
             && reached.shells_landed > 0
             && reached.mortars_empty > 0
+            && reached.guns_loaded_from_stores > 0
             && reached.charges_from_stores > 0
             && reached.stores_lost > 0
             && reached.belts_cut_by_explosions > 0

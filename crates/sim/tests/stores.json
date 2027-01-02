@@ -2,7 +2,7 @@
   "seed": 79,
   "land": "flat",
   "steps": 1100,
-  "checksum": "962113f93a71fdbd",
+  "checksum": "e5cca3599d3a87d9",
   "rules": {
     "phases": {
       "calm_seconds": [
@@ -290,7 +290,8 @@
             "powder"
           ],
           "holds": 30,
-          "reach": 2560
+          "reach": 2560,
+          "only_leftovers": true
         }
       ],
       "explosion": {

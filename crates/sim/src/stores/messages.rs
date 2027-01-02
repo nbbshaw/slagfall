@@ -86,6 +86,7 @@ pub struct StoreKindView {
     pub explosion_radius: i32,
     /// For each piece that was in it.
     pub damage_each: u32,
+    pub only_leftovers: bool,
 }
 
 /// What lies in one storehouse.
