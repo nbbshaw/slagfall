@@ -803,9 +803,9 @@ For a preview while the player drags, `road_plan(x, y, to_x, to_y, bend)` on `Sl
 
 ## Kinds of fall
 
-This is a trial, and `game/data/shapes.json` has it switched off. When it is on, the first fall is still `ordinary`. Each one after it is `ordinary`, a `shower` of many small pieces with one huge one among them, or a `hammer`, with as few pieces as can hold the slag. The kind changes how the slag is split, never how much there is. A fall with weather or with a wave that marches through it is always `ordinary`, and the other falls of the run still have at least one shower and one hammer, if there are two of them.
+`shapes.json` can switch this off. The first fall is always `ordinary`. Each one after it is `ordinary`, a `shower` of many small pieces with one huge one among them, or a `hammer`, with as few pieces as can hold the slag. The kind changes how the slag is split, never how much there is. A fall with weather or with a wave that marches through it is always `ordinary`, and the other falls of the run still have at least one shower and one hammer, if there are two of them.
 
-From the start of calm until the last piece is down, the snapshot holds `next_fall`, with the same fields as `fall_announced`. It is left out after that, and always when the trial is off.
+From the start of calm until the last piece is down, the snapshot holds `next_fall`, with the same fields as `fall_announced`. It is left out after that, and always when this is switched off.
 
 - `then` is the kind of the fall after that one, so the player hears of every shower and hammer a whole fall ahead. It is left out when no fall comes after it.
 - `total_size` is the sizes of all the pieces added up, and `pieces` is how many there are.
@@ -814,7 +814,7 @@ From the start of calm until the last piece is down, the snapshot holds `next_fa
 
 ### Rough landing zones
 
-This is off for now. `rough` in `falls.json` switches it on, and has its numbers.
+`rough` in `falls.json` has the numbers, and can switch this off.
 
 From the fall `first_fall` on, a landing zone first shows as a rough area: in `zone_forecast` and in `zones` it has `"rough":true`, and `x`, `y` and `radius` are those of the area. The whole zone lies somewhere in it, and not always in the middle. Its slag then does harm up to `blast_radius` beyond that, as for any zone, and in a gale `drifts_to` counts from the middle of the area. An area may reach past the edge of the map.
 
