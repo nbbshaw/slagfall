@@ -25,10 +25,10 @@ pub struct LobberRules {
 }
 
 impl LobberRules {
-    pub(crate) fn check(&self, numbers: &EnemyRules, pad_radius: i32) -> Result<(), String> {
-        // Further than it walks in a step, so that it can never get to the pad.
+    pub(crate) fn check(&self, numbers: &EnemyRules, ring: i32) -> Result<(), String> {
+        // More than a step outside the walls and the pad, so that it always stops before them.
         let step = numbers.speed_per_second.div_ceil(STEPS_PER_SECOND) as i32;
-        let least = pad_radius + step + 1;
+        let least = ring + step + 1;
         in_range("stops_within", self.stops_within, least, MAP_SIZE)?;
         in_range("shells", self.shells, 1, 100)?;
         in_range("throws_every_seconds", self.throws_every_seconds, 1, 60)?;
@@ -40,6 +40,11 @@ impl LobberRules {
 
     pub(super) fn throw_steps(&self) -> u32 {
         self.throws_every_seconds * STEPS_PER_SECOND
+    }
+
+    /// When one that stops at this step throws first. Enemies do harm only on whole seconds.
+    pub(super) fn first_throw_after(&self, step: u32) -> u32 {
+        (step + self.throw_steps()).next_multiple_of(STEPS_PER_SECOND)
     }
 
     pub(super) fn flight_steps(&self) -> u32 {

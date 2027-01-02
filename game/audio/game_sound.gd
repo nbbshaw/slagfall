@@ -29,7 +29,7 @@ const SILENT: Array[String] = [
 	"hive_hurt_crew",  # Comes with those, and is heard only when it puts the crew down.
 	"enemy_appeared",  # The sound for the wave plays once for all enemies, and their march is a loop.
 	"enemy_hurt",  # Comes every second. The enemy strikes back as often, and that is heard.
-	"wave_left",  # The next wave starts, or the run ends, at that moment.
+	"wave_left",  # The next wave starts or the run ends, or the last lobber has just gone far away.
 	"lobber_left",  # Far away, at the edge of the map. "lobber_turned" was heard.
 	"question_lapsed",  # The same horn sounds at that moment.
 	"crew_grieves",  # Comes with "crew_ordered", or with the horn for the warning.

@@ -277,11 +277,13 @@ impl Sim {
         self.clock.outcome.is_none() && self.pad_is_safe()
     }
 
-    /// Nothing can hurt the pad any more: the last slag is down, and the last wave is gone.
+    /// Nothing can hurt the pad any more: the last slag is down, and the last wave is gone, with
+    /// all that it threw.
     fn pad_is_safe(&self) -> bool {
         self.clock.phase == Phase::Salvage
             && self.clock.fall == self.last_fall()
             && !self.has_wave_here()
+            && !self.has_lobber_shells()
     }
 
     pub(crate) fn finish_run(&mut self) -> Result<(), RefusedReason> {

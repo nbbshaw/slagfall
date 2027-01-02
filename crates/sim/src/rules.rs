@@ -465,7 +465,9 @@ impl Rules {
         let Some(lobber) = self.enemies.as_ref().and_then(|all| all.lobber.as_ref()) else {
             return Err("the lobber in enemies.json must be on too, or none comes".to_owned());
         };
-        lobbers.check(&lobber.numbers, self.pad.radius)
+        // Walls hold it up too, and it must be able to throw from there.
+        let ring = self.walls.as_ref().map_or(0, |walls| walls.distance);
+        lobbers.check(&lobber.numbers, self.pad.radius.max(ring))
     }
 
     fn check_loss(&self) -> Result<(), String> {

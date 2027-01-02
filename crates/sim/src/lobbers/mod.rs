@@ -127,7 +127,8 @@ impl Sim {
         let reach = self.rules.lobbers.as_ref().map(|rules| rules.stops_within);
         reach.is_some_and(|reach| {
             at.within(reach, self.pad.at)
-                || self.working_guns().any(|(_, gun)| gun.within(reach, at))
+                || (!self.ignores(EnemyKind::Lobber, EnemyTarget::Building)
+                    && self.working_guns().any(|(_, gun)| gun.within(reach, at)))
         })
     }
 
@@ -169,12 +170,10 @@ impl Sim {
 
     /// Once all have moved, tells of each one that has just stopped to throw.
     pub(crate) fn lobbers_stop(&mut self) {
-        let wait = self
-            .rules
-            .lobbers
-            .as_ref()
-            .map_or(0, LobberRules::throw_steps);
-        let throws_at_step = self.clock.step + wait;
+        let Some(rules) = &self.rules.lobbers else {
+            return;
+        };
+        let throws_at_step = rules.first_throw_after(self.clock.step);
         for enemy in self.lobber_ids() {
             let at = self.enemy_there(enemy).0;
             let stops = self.is_in_throwing_reach(at)
@@ -214,6 +213,10 @@ impl Sim {
             return;
         };
         let step = self.clock.step;
+        // The other enemies may have just ended the run.
+        if self.clock.outcome.is_some() {
+            return;
+        }
         for enemy in self.lobber_ids() {
             let is_ready = |lobber: &Lobber| lobber.stands && lobber.throws_on_step <= step;
             if !self.lobber(enemy).is_some_and(is_ready) {
@@ -392,7 +395,7 @@ impl Sim {
             lobbers.all.iter().all(|lobber| {
                 lobber.shells <= rules.shells
                     && (lobber.shells > 0 || !lobber.stands)
-                    && lobber.throws_on_step <= step + rules.throw_steps()
+                    && lobber.throws_on_step <= rules.first_throw_after(step)
             }),
             "a lobber",
         )?;

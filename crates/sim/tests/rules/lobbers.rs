@@ -1,14 +1,15 @@
 //! Lobbers, which stop out of reach and throw. Marchers hardly move here, so that what happens is
 //! the lobber's doing.
 
+use super::buildings::place;
 use super::enemy_kinds::{calm_with, only};
 use super::fighters::rules_with_fighters;
-use super::guns::{gun_at, rules_with_guns};
+use super::guns::{GUN, gun_at, rules_with_guns};
 use super::waves::{until, waves};
 use super::*;
 use slagfall_sim::{
-    Carried, EnemyKind, EnemyView, FighterEvent, FighterOrder, Land, LastingUpgrade, LobberEvent,
-    LobberRules, LobbersView, WallEvent, WaveEvent,
+    Carried, EnemyKind, EnemyTarget, EnemyView, FighterEvent, FighterOrder, GunOrder, Land,
+    LastingUpgrade, LobberEvent, LobberRules, LobbersView, WallEvent, WaveEvent,
 };
 
 fn lobber_rules() -> LobberRules {
@@ -66,6 +67,14 @@ fn until_it_is_gone(sim: &mut Sim) -> Vec<Event> {
     events
 }
 
+fn until_it_ends(sim: &mut Sim) -> Vec<Event> {
+    let mut events = Vec::new();
+    while sim.outcome().is_none() {
+        events.extend(sim.advance());
+    }
+    events
+}
+
 fn distance((x, y): (i32, i32), (to_x, to_y): (i32, i32)) -> f64 {
     f64::from(x - to_x).hypot(f64::from(y - to_y))
 }
@@ -110,7 +119,7 @@ fn it_is_off_in_the_shipped_game_and_needs_its_kind() {
 fn numbers_out_of_range_are_refused() {
     for (text, change) in [
         ("stops_within", &|all: &mut LobberRules| {
-            all.stops_within = 690
+            all.stops_within = 800
         }),
         ("shells", &|all| all.shells = 0),
         ("throws_every_seconds", &|all| all.throws_every_seconds = 0),
@@ -120,7 +129,8 @@ fn numbers_out_of_range_are_refused() {
         ("hits_within", &|all| all.hits_within = -1),
     ] as [(&str, &dyn Fn(&mut LobberRules)); 7]
     {
-        let mut rules = rules_with_lobbers();
+        // Its walls stand 768 from the pad, and it walks 60 in a step.
+        let mut rules = with_gun_and_walls();
         change(rules.lobbers.as_mut().unwrap());
         let why = Sim::new(1, rules, Region::flat()).expect_err("refused");
         assert!(why.starts_with(&format!("lobbers.json: {text}")), "{why}");
@@ -132,6 +142,7 @@ fn one_left_alone_throws_all_its_shells_and_leaves() {
     let (mut sim, _) = calm_with(rules_with_lobbers());
     let pad = sim.snapshot().pad;
     let mut events = until_it_stands(&mut sim);
+    let first = lobbers(&sim).all[0].throws_at_step;
     let stopped = lobber(&sim).unwrap();
     let away = distance((stopped.x, stopped.y), (pad.x, pad.y));
     // A plain gun at the pad reaches 2,048.
@@ -141,7 +152,8 @@ fn one_left_alone_throws_all_its_shells_and_leaves() {
     let (stopped_on, LobberEvent::LobberStopped { throws_at_step, .. }) = said[0].clone() else {
         panic!("{:?}", said[0]);
     };
-    assert_eq!(throws_at_step, stopped_on + 40);
+    assert_eq!(throws_at_step, (stopped_on + 40).next_multiple_of(10));
+    assert_eq!(first, Some(throws_at_step));
     let mut thrown = Vec::new();
     for (step, said) in &said {
         if let LobberEvent::LobberThrew {
@@ -157,6 +169,7 @@ fn one_left_alone_throws_all_its_shells_and_leaves() {
             assert_eq!((x, y), (stopped.x, stopped.y), "it never comes nearer");
             assert_eq!((target_x, target_y), (pad.x, pad.y));
             assert_eq!(lands_at_step, step + 20);
+            assert!(!thrown.is_empty() || *step == throws_at_step);
             thrown.push((*step, shells));
         }
     }
@@ -294,18 +307,32 @@ fn a_shell_misses_what_has_moved_away() {
 #[test]
 fn a_crew_that_fights_it_is_hit_but_one_at_work_is_not() {
     let harm_to = |works: bool| {
-        let mut rules = rules_with_lobbers();
-        rules.crews.speed_per_second = MAP_SIZE;
-        rules.waves.as_mut().unwrap().crew_hits_for_per_second = 0;
-        let mut sim = standing(rules);
+        let mut rules = with_gun_and_walls();
+        // Setting it up takes as long as the test.
+        rules.guns.as_mut().unwrap().guns[0].setup_seconds = 60;
+        let mut sim = rich_calm(rules);
+        until_it_stands(&mut sim);
         let (x, y) = towards_pad(&sim, 300.0);
-        give(&mut sim, move_crew(1, x, y));
-        if works {
-            // Passing by on a long walk is no fight either.
-            sim.advance();
-            give(&mut sim, Order::ShelterCrew { crew: 1 });
+        let task = if works {
+            let placed = give(&mut sim, place(GUN, x, y));
+            let EventKind::Buildings(BuildingEvent::BuildingPlaced { building, .. }) = placed[0]
+            else {
+                panic!("{placed:?}");
+            };
+            let crew = 1;
+            let set_up = GunOrder::SetUpBuilding { crew, building };
+            give(&mut sim, Order::Guns(set_up));
+            TaskKind::SetUpBuilding
+        } else {
+            give(&mut sim, move_crew(1, x, y));
+            TaskKind::Idle
+        };
+        let mut events = run(&mut sim, 20);
+        for _ in 0..80 {
+            assert_eq!(sim.snapshot().crews[0].task, task);
+            events.extend(sim.advance());
         }
-        let events = run(&mut sim, 80);
+        assert!(landed(&events).contains(&true));
         let hit = |event: &&Event| {
             matches!(
                 event.kind,
@@ -467,10 +494,7 @@ fn grace_period_also_holds_against_shells() {
         danger: 0,
     };
     let mut sim = Sim::start_with(1, rules, Region::flat(), carried).unwrap();
-    let mut events = Vec::new();
-    while sim.outcome().is_none() {
-        events.extend(sim.advance());
-    }
+    let events = until_it_ends(&mut sim);
     let shells: Vec<u32> = (events.windows(2))
         .filter(|two| {
             let said = &two[0].kind;
@@ -485,4 +509,110 @@ fn grace_period_also_holds_against_shells() {
     assert!(shells.starts_with(&[health / 2]), "{shells:?}");
     assert_eq!(shells[2..4], [0, 0], "{shells:?}");
     assert_eq!(sim.outcome(), Some(Outcome::PadLost));
+}
+
+#[test]
+fn a_run_cannot_be_ended_while_a_shell_is_in_the_air() {
+    let mut rules = rules_with_lobbers();
+    rules.falls.count = 7;
+    let lobbing = rules.lobbers.as_mut().unwrap();
+    (lobbing.shells, lobbing.flight_seconds) = (1, 30);
+    let strong = rules.waves.as_mut().unwrap();
+    strong.longest_wait_seconds = 0;
+    (strong.marcher.health, strong.marcher.speed_per_second) = (1, 600);
+    strong.idle_crews_defend = true;
+    let mut sim = sim_with(1, rules);
+    until(&mut sim, |now| {
+        let is_over = now.waves.as_ref().unwrap().here.is_none();
+        (now.fall, now.phase) == (7, Phase::Salvage) && is_over
+    });
+    assert_eq!(lobbers(&sim).shells.len(), 1);
+    assert!(!sim.snapshot().can_finish);
+    while !lobbers(&sim).shells.is_empty() {
+        sim.advance();
+    }
+    assert!(sim.snapshot().can_finish);
+}
+
+#[test]
+fn it_throws_nothing_once_the_run_is_over() {
+    let mut rules = rules_with_lobbers();
+    let lobbing = rules.lobbers.as_mut().unwrap();
+    (lobbing.shells, lobbing.throws_every_seconds) = (100, 1);
+    rules.waves.as_mut().unwrap().marcher.speed_per_second = 600;
+    let (mut sim, _) = calm_with(rules.clone());
+    // Both harm the pad in the same second, and from then on in every one.
+    while {
+        let events = sim.advance();
+        let threw =
+            |(_, said): &(u32, LobberEvent)| matches!(said, LobberEvent::LobberThrew { .. });
+        !(told(&events).iter().any(threw) && hits_on_pad(&events).contains(&1))
+    } {}
+    // The same run again, with so little health that the next blow takes the last of it.
+    let pad = sim.snapshot().pad;
+    rules.pad.health = pad.max_health - pad.health + 1;
+    let (mut sim, _) = calm_with(rules);
+    let events = until_it_ends(&mut sim);
+    assert!(told(&events).len() > 1);
+    assert_eq!(hits_on_pad(&events).last(), Some(&1));
+    let last = events.last().unwrap();
+    assert!(matches!(last.kind, EventKind::RunEnded { .. }), "{last:?}");
+}
+
+#[test]
+fn it_does_not_stop_for_a_gun_that_it_ignores() {
+    let stops_at = |ignores: bool| {
+        let mut rules = with_gun_and_walls();
+        if ignores {
+            let lobber = rules.enemies.as_mut().unwrap().lobber.as_mut().unwrap();
+            lobber.ignores.push(EnemyTarget::Building);
+        }
+        rules.guns.as_mut().unwrap().guns[0].damage_per_second = 1;
+        let mut sim = rich_calm(rules);
+        let (route, pad) = (waves(&sim).here.unwrap().route, sim.snapshot().pad);
+        let from = route[route.len() - 2];
+        let part = 1500.0 / distance((from.x, from.y), (pad.x, pad.y));
+        let at = |from: i32, to: i32| to + (f64::from(from - to) * part) as i32;
+        gun_at(&mut sim, (at(from.x, pad.x), at(from.y, pad.y)));
+        until_it_stands(&mut sim);
+        let one = lobber(&sim).unwrap();
+        distance((one.x, one.y), (pad.x, pad.y))
+    };
+    assert!(stops_at(false) > 2600.0);
+    assert!(stops_at(true) <= 2560.0);
+}
+
+#[test]
+fn the_player_sees_one_that_can_throw_even_in_the_dark() {
+    let mut rules = rules_with_lobbers();
+    rules.scouting = super::waves::rules_with_fog_of_war(1).scouting;
+    let (mut sim, _) = calm_with(rules);
+    let threw = |(_, said): &(u32, LobberEvent)| matches!(said, LobberEvent::LobberThrew { .. });
+    while !told(&sim.advance()).iter().any(threw) {}
+    assert!(stands(&sim) && lobber(&sim).is_some());
+}
+
+#[test]
+fn a_solar_flare_stops_one_that_walks_away_too() {
+    let mut rules = rules_with_lobbers();
+    let flare = super::weather::rules_with_flare(1);
+    (rules.weather, rules.power) = (flare.weather, flare.power);
+    (rules.buildings, rules.shields) = (flare.buildings, flare.shields);
+    rules.weather.as_mut().unwrap().first_fall = 7;
+    rules.waves.as_mut().unwrap().longest_wait_seconds = 0;
+    rules.lobbers.as_mut().unwrap().shells = 1;
+    // So slow that it is on its way back as the fall begins.
+    let lobber_kind = rules.enemies.as_mut().unwrap().lobber.as_mut().unwrap();
+    lobber_kind.numbers.speed_per_second = 70;
+    let (mut sim, _) = calm_with(rules);
+    let events = until(&mut sim, |now| now.phase == Phase::Fall);
+    let turned = |(_, said): &(u32, LobberEvent)| matches!(said, LobberEvent::LobberTurned { .. });
+    assert!(told(&events).iter().any(turned));
+    let place = |sim: &Sim| lobber(sim).map(|one| (one.x, one.y)).unwrap();
+    let before = place(&sim);
+    run(&mut sim, 200);
+    assert_eq!(place(&sim), before);
+    until(&mut sim, |now| now.phase == Phase::Salvage);
+    run(&mut sim, 20);
+    assert_ne!(place(&sim), before);
 }
