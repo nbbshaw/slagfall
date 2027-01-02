@@ -2,7 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::rules::{MOST, in_range};
+use super::UncoveredRules;
+use crate::rules::{MOST, if_on, in_range};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -23,6 +24,13 @@ pub struct SalvageRules {
     /// nothing is left of it.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub scrap_percent: u32,
+    /// `None` while slag uncovers no old metal.
+    #[serde(
+        default,
+        deserialize_with = "if_on",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub uncovered: Option<UncoveredRules>,
 }
 
 fn is_zero(number: &u32) -> bool {
@@ -30,6 +38,12 @@ fn is_zero(number: &u32) -> bool {
 }
 
 impl SalvageRules {
+    /// How many piles a map starts with.
+    pub(crate) fn first_piles(&self) -> u32 {
+        let uncovered = self.uncovered.as_ref();
+        uncovered.map_or(self.old_piles, |rules| rules.first_piles)
+    }
+
     pub(crate) fn check(&self) -> Result<(), String> {
         in_range("old_piles", self.old_piles, 0, 1000)?;
         in_range("old_pile_metal", self.old_pile_metal, 1, MOST)?;
@@ -45,6 +59,8 @@ impl SalvageRules {
         in_range("cooling_step_seconds", self.cooling_step_seconds, 1, 3600)?;
         let beside = self.metal_beside_rare_percent;
         in_range("metal_beside_rare_percent", beside, 0, 1000)?;
-        in_range("scrap_percent", self.scrap_percent, 0, 100)
+        in_range("scrap_percent", self.scrap_percent, 0, 100)?;
+        let uncovered = self.uncovered.as_ref();
+        uncovered.map_or(Ok(()), UncoveredRules::check)
     }
 }

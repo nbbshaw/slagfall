@@ -43,6 +43,7 @@ mod shields;
 mod stages;
 mod stores;
 mod trucks;
+mod uncovered;
 mod upgrades;
 mod walls;
 mod waves;

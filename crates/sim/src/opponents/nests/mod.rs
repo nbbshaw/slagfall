@@ -461,6 +461,7 @@ impl Sim {
                 rare_metal,
                 landed_on_step: self.clock.step,
                 is_scrap: false,
+                is_uncovered: false,
             })
         });
         if found {

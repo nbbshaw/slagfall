@@ -53,6 +53,7 @@ impl Sim {
                 rare_metal: 0,
                 landed_on_step: self.clock.step,
                 is_scrap: true,
+                is_uncovered: false,
             })
         };
         self.say(EventKind::Scrap(ScrapEvent::ScrapLeft {

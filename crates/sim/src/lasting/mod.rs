@@ -225,6 +225,7 @@ impl Sim {
             rare_metal: 0,
             landed_on_step: 0,
             is_scrap: false,
+            is_uncovered: false,
         });
         if let Some(state) = &mut self.lasting {
             state.property = Some(Property { pile, found: false });
@@ -466,7 +467,7 @@ impl Sim {
             state.property.as_ref().is_none_or(|property| {
                 // It comes right after the metal that is there from the start.
                 self.property_rules().is_some()
-                    && property.pile == self.rules.salvage.old_piles + 1
+                    && property.pile == self.rules.salvage.first_piles() + 1
                     && self.had_pile(property.pile)
             }),
             "the lost property",

@@ -271,6 +271,7 @@ impl Sim {
             rare_metal: load.rare_metal,
             landed_on_step: self.clock.step,
             is_scrap: false,
+            is_uncovered: false,
         });
         self.tell_load(CarryEvent::LoadDropped {
             crew,

@@ -11,9 +11,9 @@ pub fn content(name: &str) -> String {
     match name {
         // Part of the fall loop since the Defend build.
         "beacon" => text,
-        // These have no switch. They are off at 0.
+        // Two of its rules have no switch. They are off at 0.
         "salvage" => {
-            let mut text = text;
+            let mut text = text.replace("\"on\": true", "\"on\": false");
             for name in ["metal_beside_rare_percent", "scrap_percent"] {
                 let name = format!("\"{name}\": ");
                 let start = text.find(&name).expect("the rule is in salvage.json") + name.len();

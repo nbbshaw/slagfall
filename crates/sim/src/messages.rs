@@ -25,7 +25,7 @@ use crate::people::{PeopleEvent, PersonView};
 use crate::power::{PowerEvent, PowerView};
 use crate::questions::{QuestionEvent, QuestionOrder, QuestionsView};
 use crate::roads::{RoadEvent, RoadOrder, RoadsView};
-use crate::salvage::ScrapEvent;
+use crate::salvage::{ScrapEvent, UncoveredEvent};
 use crate::scouting::{ScoutingEvent, ScoutingView};
 use crate::stages::{StageEvent, StageOrder, StagesView};
 use crate::stores::StoreEvent;
@@ -363,6 +363,8 @@ pub enum EventKind {
     Stores(StoreEvent),
     #[serde(untagged)]
     Scrap(ScrapEvent),
+    #[serde(untagged)]
+    Uncovered(UncoveredEvent),
     #[serde(untagged)]
     Lasting(LastingEvent),
 }
@@ -814,4 +816,7 @@ pub struct PileView {
     /// Whether it is what a shield left of slag. Left out for all other piles.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub scrap: bool,
+    /// Whether slag uncovered it. Left out for all other piles.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub uncovered: bool,
 }
