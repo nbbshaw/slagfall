@@ -32,6 +32,48 @@ static func trouble(one: Dictionary) -> String:
 	return _tr("chains.map.lacks").format({"goods": goods(one.lacks)})
 
 
+## The part of each line to the outpost that holds up the rest, as `buildings` and `belts` by their ids.
+## Going up a line, it is the first one that works as fast as it can, or the belt that is full.
+static func slowest(chains: Dictionary) -> Dictionary:
+	var found := {"buildings": {}, "belts": {}}
+	for last: Dictionary in chains.belts:
+		if last.to != null or last.goods_an_hour == 0:
+			continue
+		var belt := last
+		# No line is longer than all belts together.
+		for link: int in chains.belts.size():
+			var work := _work_at(belt.from, chains)
+			if work.is_empty():
+				break
+			if work.state in ["working", "empty"]:
+				found.buildings[belt.from] = true
+				break
+			if work.lacks == null:
+				found.belts[belt.id] = true
+				break
+			var feeders: Array = chains.belts.filter(func(one: Dictionary) -> bool: return one.to == belt.from and one.goods == work.lacks)
+			if feeders.is_empty():
+				break
+			# The one that brings least gains most from help.
+			belt = feeders.reduce(func(least: Dictionary, one: Dictionary) -> Dictionary:
+				return one if one.goods_an_hour < least.goods_an_hour else least)
+	return found
+
+
+static func _work_at(building: int, chains: Dictionary) -> Dictionary:
+	for one: Dictionary in chains.works:
+		if one.building == building:
+			return one
+	return {}
+
+
+## What a belt to the outpost brings, for the map, such as "18 powder a fall", or nothing for any other.
+static func brings(one: Dictionary) -> String:
+	if one.to != null or one.goods_a_fall == 0:
+		return ""
+	return _tr("chains.map.brings").format({"count": one.goods_a_fall, "goods": goods(one.goods)})
+
+
 ## What a belt carries, from where to where, and what is wrong with it. `names` gives the name
 ## of a building by its id.
 static func belt(one: Dictionary, names: Callable, step: int, steps_per_second: int) -> String:
@@ -41,7 +83,8 @@ static func belt(one: Dictionary, names: Callable, step: int, steps_per_second: 
 
 ## The part of it that the map does not show, for the panel.
 static func belt_state(one: Dictionary, step: int, steps_per_second: int) -> String:
-	var state := _tr("chains.belt.carries").format({"count": roundi(one.goods_an_hour / 60.0)})
+	var state := _tr("chains.belt.carries").format({"count": roundi(one.goods_an_hour / 60.0)}) if one.to != null \
+			else _tr("chains.belt.brings").format({"count": one.goods_a_fall})
 	if not one.cuts.is_empty():
 		state = TranslationServer.translate_plural("chains.belt.cut", "chains.belt.cut.many", one.cuts.size()).format(
 				{"count": one.cuts.size()})

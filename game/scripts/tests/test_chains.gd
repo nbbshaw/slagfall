@@ -30,7 +30,7 @@ class ChainSim:
 
 	func lay(more := {}) -> void:
 		change({"belts": [{"id": 1, "from": 1, "to": 2, "goods": "sulphur", "route": _line(1, 2, null), "tiles": 10,
-				"goods_an_hour": 720, "cuts": [], "ready_at_step": 0, "refund": 3}.merged(more, true)]})
+				"goods_an_hour": 720, "goods_a_fall": 36, "cuts": [], "ready_at_step": 0, "refund": 3}.merged(more, true)]})
 
 	func belt_ends(from: int) -> Array:
 		return [2] if from == 1 else [null]
@@ -48,7 +48,7 @@ class ChainSim:
 		command = sent
 		var id: int = state.chains.belts.size() + 1
 		change({"belts": state.chains.belts + [{"id": id, "from": sent.from, "to": sent.to, "goods": "sulphur" if sent.from == 1 else "powder",
-				"route": _line(sent.from, sent.to, null), "tiles": 10, "goods_an_hour": 0, "cuts": [], "ready_at_step": 0, "refund": 3}]})
+				"route": _line(sent.from, sent.to, null), "tiles": 10, "goods_an_hour": 0, "goods_a_fall": 0, "cuts": [], "ready_at_step": 0, "refund": 3}]})
 		return [{"type": "belt_laid", "step": steps, "belt": id, "from": sent.from, "to": sent.to, "goods": "sulphur",
 				"x": 0, "y": 0, "metal": 6, "ready_at_step": steps}]
 
@@ -196,6 +196,28 @@ func test_what_buildings_hold() -> void:
 	sim.state.buildings.placed.pop_back()
 	_show(sim)
 	_check(6 not in marks, "a mark goes with its building")
+
+
+func test_what_a_line_brings_and_its_slowest_part() -> void:
+	var sim := _new_chain_run()
+	var work := func(building: int, makes: String, state: String, lacks: Variant) -> Dictionary:
+		return {"building": building, "makes": makes, "state": state, "lacks": lacks, "stocks": [{"goods": makes, "count": 1, "holds": 10}]}
+	sim.lay({"goods_an_hour": 720})
+	var inner: Dictionary = sim.state.chains.belts[0]
+	sim.change({"belts": [inner, inner.merged({"id": 2, "from": 2, "to": null, "goods": "powder", "goods_an_hour": 360, "goods_a_fall": 18}, true)]})
+	for case: Array in [["working", null, "slow", "sulphur", [1], []], ["working", null, "working", null, [2], []],
+			["slow", null, "slow", "sulphur", [], [1]], ["slow", null, "slow", null, [], [2]]]:
+		sim.change({"works": [work.call(1, "sulphur", case[0], case[1]), work.call(2, "powder", case[2], case[3])]})
+		_show(sim)
+		var found := ChainWords.slowest(sim.state.chains)
+		_check(found.buildings.keys() == case[4] and found.belts.keys() == case[5], "%s: %s" % [case, found])
+		for id: int in [1, 2]:
+			_check(("Slowest" in _feature()._marks[id].text) == (id in case[4]), "the mark on the building: " + _feature()._marks[id].text)
+			_check(("Slowest" in _feature()._belts[id].label.text) == (id in case[5]), "and on the belt: " + _feature()._belts[id].label.text)
+	_check(_feature()._belts[2].label.text.begins_with("18 powder a fall") and "a fall" not in _feature()._belts[1].label.text, "one number for the whole line")
+	sim.change({"belts": [inner.merged({"goods_an_hour": 0}, true), sim.state.chains.belts[1].merged({"cuts": [{"x": 9000, "y": 9000}], "goods_an_hour": 0, "goods_a_fall": 0}, true)]})
+	_show(sim)
+	_check(_feature()._belts[2].label.text == "Cut" and not _feature()._belts[2].label.gives_way, "a cut comes first")
 
 
 func test_two_taps_do_the_same() -> void:

@@ -218,6 +218,7 @@ fn a_whole_line_brings_powder_to_the_pad() {
     assert_eq!(view.works[1].state, WorkState::Slow);
     assert_eq!(view.works[1].lacks.as_deref(), Some("sulphur"));
     assert_eq!(view.belts[1].goods_an_hour, 360);
+    assert_eq!(view.belts[1].goods_a_fall, 29, "290 seconds from calm to calm");
 }
 
 /// The preview must say the same as the order, and neither may change anything.

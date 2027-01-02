@@ -149,6 +149,8 @@ pub struct BeltView {
     pub tiles: u32,
     /// What it carries now.
     pub goods_an_hour: u32,
+    /// The same from one calm to the next, if it goes on like that.
+    pub goods_a_fall: u32,
     pub cuts: Vec<Spot>,
     pub ready_at_step: u32,
     /// The metal that taking it up would give back now.

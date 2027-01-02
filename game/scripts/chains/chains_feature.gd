@@ -23,6 +23,8 @@ var _deposits: Dictionary[int, DepositShape] = {}
 var _troubles: Dictionary[int, MapLabel] = {}
 ## What lies at each drill or workshop, and whether a gun has powder, by the building's id.
 var _marks: Dictionary[int, MapLabel] = {}
+## What `ChainWords.slowest` found.
+var _slowest := {}
 ## Rings on what can be chosen next, while a belt is planned.
 var _rings: Array[MeshInstance3D] = []
 var _ringed := []
@@ -106,6 +108,7 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	_steps_per_second = steps_per_second
 	_button.visible = snapshot.outcome == null
 	grey_out(_button, why_not_paid(snapshot, 1) if _may_lay() else tr("screen.refused.not_now"))
+	_slowest = ChainWords.slowest(snapshot.chains)
 	_show_belts()
 	_show_deposits()
 	_show_troubles()
@@ -498,7 +501,11 @@ func _show_belts() -> void:
 		shape.show_route(one.route)
 		shape.show_cuts(one.cuts)
 		var steps_left: int = one.ready_at_step - _snapshot.step
-		shape.label.text = ""
+		shape.label.text = ChainWords.brings(one)
+		if one.id in _slowest.belts:
+			shape.label.text += ("" if shape.label.text.is_empty() else "\n") + tr("chains.map.slowest")
+		# What only says how it gets on makes way for what is wrong.
+		shape.label.gives_way = one.cuts.is_empty() and steps_left <= 0
 		if not one.cuts.is_empty():
 			shape.label.text = tr("chains.map.cut")
 		elif steps_left > 0:
@@ -530,7 +537,8 @@ func _show_marks() -> void:
 	var words: Dictionary[int, String] = {}
 	if _snapshot.outcome == null:
 		for one: Dictionary in _snapshot.chains.works:
-			words[one.building] = ChainWords.made(one)
+			# The slowest one hands on all it makes, so what it holds says little. One line finds room more often than two.
+			words[one.building] = tr("chains.map.slowest") if one.building in _slowest.buildings else ChainWords.made(one)
 		for one: Dictionary in _snapshot.get("buildings", {}).get("placed", []):
 			if one.has("powder"):
 				words[one.id] = GunWords.load_mark(one, _snapshot)

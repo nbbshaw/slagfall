@@ -21,6 +21,7 @@ chains.nobody_takes,,Nothing here uses {goods} yet.,Shown when a belt has nowher
 chains.belt,,Belt with {goods} from {from} to {to}.,"{from} and {to} are names of buildings, or the outpost."
 chains.belt.short,,Belt with {goods}.,For the chosen belt.
 chains.belt.carries,,Carries {count} a minute.,Follows the sentence about a belt.
+chains.belt.brings,,Brings {count} a fall.,"Follows the sentence about a belt that ends at the outpost. It is what comes from one calm to the next, if it goes on like that."
 chains.belt.not_ready,,Ready in about {seconds} seconds.,Follows the sentence about a belt.
 chains.belt.cut,chains.belt.cut.many,Cut in {count} place.,Follows the sentence about a belt. Nothing moves until a crew mends it.
 ,,Cut in {count} places.,
@@ -39,6 +40,8 @@ chains.map.cut,,Cut,On the map above a belt. At most two short words.
 chains.map.empty,,Empty,On the map above a drill or deposit. At most two short words.
 chains.map.full,,Full,On the map above a drill or workshop whose goods have nowhere to go. At most two short words.
 chains.map.lacks,,Needs {goods},On the map above a workshop. At most two short words.
+chains.map.brings,,{count} {goods} a fall,"On the map above a belt that ends at the outpost, such as 18 powder a fall. It is what comes from one calm to the next, if it goes on like that. At most four short words."
+chains.map.slowest,,Slowest part,"On the map above the drill, workshop or belt that holds up the rest of its line. At most two short words."
 chains.map.not_possible,,Not possible,On the map above a belt that cannot be laid there. At most two short words.
 chains.report.cut,chains.report.cut.many,Slag cut {count} belt.,A line in the report after a fall.
 ,,Slag cut {count} belts.,

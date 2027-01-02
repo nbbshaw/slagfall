@@ -806,19 +806,24 @@ impl Sim {
                     .collect(),
             })
         });
-        let belts = chains.belts.iter().map(|belt| BeltView {
-            id: belt.id,
-            from: belt.from,
-            to: belt.to,
-            goods: self
-                .goods_between(belt.from, belt.to)
-                .map_or_else(|_| String::new(), |good| rules.name(good)),
-            route: belt.line.corners(),
-            tiles: belt.line.length(),
-            goods_an_hour: chains.flows.goods_an_hour(belt.flow).unwrap_or(0),
-            cuts: belt.line.cuts().map(spot).collect(),
-            ready_at_step: belt.ready_on_step,
-            refund: self.belt_refund(&belt.line),
+        let seconds = u64::from(self.seconds_a_fall());
+        let belts = chains.belts.iter().map(|belt| {
+            let goods_an_hour = chains.flows.goods_an_hour(belt.flow).unwrap_or(0);
+            BeltView {
+                id: belt.id,
+                from: belt.from,
+                to: belt.to,
+                goods: self
+                    .goods_between(belt.from, belt.to)
+                    .map_or_else(|_| String::new(), |good| rules.name(good)),
+                route: belt.line.corners(),
+                tiles: belt.line.length(),
+                goods_an_hour,
+                goods_a_fall: ((u64::from(goods_an_hour) * seconds + 1800) / 3600) as u32,
+                cuts: belt.line.cuts().map(spot).collect(),
+                ready_at_step: belt.ready_on_step,
+                refund: self.belt_refund(&belt.line),
+            }
         });
         let pad = rules.pad.goods.iter();
         Some(ChainsView {
