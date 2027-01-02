@@ -38,6 +38,8 @@ var chosen := 0
 var steps_per_second := 1
 ## Gives the things of every feature that can be chosen.
 var feature_things := func() -> Array[Dictionary]: return []
+## Gives the feature that a tap on the outpost opens now, or null.
+var at_outpost := func() -> RegionFeature: return null
 ## Gives the id of the crew whose badge is at a place on the screen, or 0.
 var crew_at_badge := func(_at: Vector2) -> int: return 0
 ## The same for a unit of a feature, which comes as a thing with `badge`. A press may miss the
@@ -538,6 +540,8 @@ func _pick_with_nothing(target: Dictionary) -> bool:
 		"pile":
 			var pile := _find(_snapshot.piles, target.id)
 			notice_wanted.emit(tr("screen.refused.no_such_pile") if pile.is_empty() else _describe(pile))
+		"pad" when at_outpost.call() != null:
+			at_outpost.call().open_at_outpost()
 		_:
 			return _pick_from_feature(target)
 	return true
@@ -598,8 +602,12 @@ func _tapped_with_crew(at: Vector2i, tapped: Vector2, to_screen: Callable) -> Di
 	return _target("shield", dome) if not dome.is_empty() and dome.health < dome.max_health else {}
 
 
-## A shield comes before a crew standing at it, because a crew also has its button.
+## A shield comes before a crew standing at it, because a crew also has its button. The outpost
+## comes before its shield while it can be levelled up. The rest of the dome still means the shield.
 func _tapped_with_nothing(at: Vector2i, tapped: Vector2, to_screen: Callable) -> Dictionary:
+	var pad: Dictionary = _snapshot.pad
+	if Vector2(at.x - pad.x, at.y - pad.y).length() <= pad.radius and at_outpost.call() != null:
+		return _target("pad", pad)
 	var crew := _nearest(_crews_in_sight(), tapped, to_screen, REACH)
 	var shield := _nearest(_snapshot.shields, tapped, to_screen, REACH)
 	var thing := _nearest(_things_in_sight(), tapped, to_screen, REACH)

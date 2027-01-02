@@ -81,6 +81,8 @@ var _treatment_cost := 0
 var _words_of_crews := CrewWords.NAMES
 ## The width that each of them gets.
 var _crew_room := 0.0
+## What the mark of a job takes of that, for the crew whose words are being chosen.
+var _job_room := 0.0
 ## Whether something is chosen that Cancel lets go, and all that is chosen.
 var _can_cancel := false
 var _choice := []
@@ -891,6 +893,7 @@ func _show_crews() -> void:
 ## In one line, something that the player should act on takes the place of the name or the task:
 ## what a feature has to say, that the crew is down, or the health of a hurt one.
 func _words_on(crew: Dictionary) -> String:
+	_job_room = JobMark.room(crew)
 	var note: String = crew_notes.get(crew.id, "")
 	if crew.id in short_notes:
 		var is_one_line: bool = crew.id in crews_to_move or _words_of_crews not in [CrewWords.NAMES, CrewWords.SHORT]
@@ -938,7 +941,7 @@ func _health_of(crew: Dictionary) -> String:
 
 
 func _has_room(words: String) -> bool:
-	return (crews.get_child(0) as CrewButton).width_for(words) <= _crew_room
+	return (crews.get_child(0) as CrewButton).width_for(words) <= _crew_room - _job_room
 
 
 ## The last one if none has room.
@@ -954,7 +957,8 @@ func _all_words_on(crew: Dictionary) -> String:
 	var task := tr(_task(crew))
 	if crew.id in crew_notes:
 		task = tr("screen.crew.task.note").format({"note": crew_notes[crew.id], "task": task})
-	return tr("screen.crew.button").format({"number": crew.id, "crew": crew.name, "health": crew.health, "task": task})
+	return tr("screen.crew.button").format({"number": crew.id, "crew": crew.name, "health": crew.health, "task": task}) + (
+			" " + LevelWords.of_crew(crew) if crew.has("specialist") else "")
 
 
 func _new_crew_button() -> CrewButton:
