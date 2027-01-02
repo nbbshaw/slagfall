@@ -998,6 +998,36 @@ impl Sim {
         })
     }
 
+    /// How much of these goods the deposits that have a drill still give, as the first workshop
+    /// makes it with its upgrades. `None` if none has a drill, or if the workshop needs more than
+    /// one kind of goods.
+    pub(crate) fn still_in_ground(&self, goods: &str) -> Option<u32> {
+        let (rules, chains) = (self.rules.chains.as_ref()?, self.chains.as_ref()?);
+        let placed = chains.works.iter().filter_map(|place| {
+            let work = self.work_done_by(place.building).ok()??;
+            Some((work, self.takes_of(place.building, work)))
+        });
+        // Before the first workshop stands, as one without upgrades would.
+        let usual = rules.kinds.iter().map(|kind| {
+            let takes = kind.work.takes.iter().map(|batch| batch.count);
+            (&kind.work, takes.collect())
+        });
+        let (maker, takes) = (placed.chain(usual)).find(|(work, _)| work.makes.goods == goods)?;
+        let drilled = rules.deposits.iter().enumerate();
+        let drilled = drilled.filter(|&(index, _)| chains.drill_on(index).is_some());
+        let made = drilled.filter_map(|(index, deposit)| {
+            let left = chains.left_in(index).goods();
+            match (&maker.takes[..], &takes[..]) {
+                ([], _) if deposit.goods == goods => Some(left),
+                ([taken], [count]) if taken.goods == deposit.goods => {
+                    Some(left / count * maker.makes.count)
+                }
+                _ => None,
+            }
+        });
+        made.reduce(u32::saturating_add)
+    }
+
     /// Whether this kind makes goods, and must stand on a deposit.
     pub(crate) fn made_by_kind(&self, name: &str) -> (Option<String>, bool) {
         self.work_of_kind(name).map_or((None, false), |work| {
