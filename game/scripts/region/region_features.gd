@@ -12,6 +12,7 @@ const ALL: Array[Script] = [
 	preload("res://scripts/stages/stages_feature.gd"),
 	preload("res://scripts/beacon/beacon_feature.gd"),
 	preload("res://scripts/waves/waves_feature.gd"),
+	preload("res://scripts/lobbers/lobbers_feature.gd"),
 	preload("res://scripts/hive/hive_feature.gd"),
 	preload("res://scripts/chains/chains_feature.gd"),
 	preload("res://scripts/roads/roads_feature.gd"),
@@ -21,6 +22,7 @@ const ALL: Array[Script] = [
 	preload("res://scripts/upgrades/upgrades_feature.gd"),
 	preload("res://scripts/trucks/trucks_feature.gd"),
 	preload("res://scripts/trucks/loads_feature.gd"),
+	preload("res://scripts/vents/vents_feature.gd"),
 	preload("res://scripts/hiring/hiring_feature.gd"),
 	preload("res://scripts/fetching/fetching_feature.gd"),
 	preload("res://scripts/charges/charges_feature.gd"),
@@ -132,8 +134,7 @@ func standing() -> Dictionary[String, Node3D]:
 func crowds() -> Dictionary[Mesh, Dictionary]:
 	var found: Dictionary[Mesh, Dictionary] = {}
 	for feature in used():
-		if not feature.crowd().is_empty():
-			found[feature.crowd_mesh()] = feature.crowd()
+		found.merge(feature.crowds())
 	return found
 
 

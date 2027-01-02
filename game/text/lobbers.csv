@@ -1,0 +1,5 @@
+keys,?plural,en,_notes
+lobbers.throws,,A Lobber throws shells from far away.,"A message, once in a run, as the first one throws. A Lobber is a machine that stands still beyond the reach of most guns."
+lobbers.send_rig,,Send a guard rig out to it.,Follows the message above. A guard rig is a machine that fights for the player.
+lobbers.send_crew,,Send a crew out to it.,Follows the message above while the player has no guard rig.
+lobbers.spent,,A Lobber is out of shells and walks away.,"A message, once in a run. It does no more harm."

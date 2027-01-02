@@ -22,6 +22,22 @@ static func ring(inner: float, outer: float, colour: Color) -> MeshInstance3D:
 	return LandMarking.new(inner, outer, colour, RING_LIFT)
 
 
+## A ring with a cross in it, like a sight: where something that was aimed will land. Landing zones
+## of slag and the badges of crews are drawn over it.
+static func target(radius: float, width: float, colour: Color) -> MeshInstance3D:
+	var made := ring(radius - width, radius, colour)
+	if made is LandMarking:
+		var material := made.material_override as ShaderMaterial
+		material.set_shader_parameter("cross_width", width / radius)
+		material.render_priority = 0
+		return made
+	for size: Vector3 in [Vector3(radius * 2.0, 0.1, width), Vector3(width, 0.1, radius * 2.0)]:
+		var line := BoxMesh.new()
+		line.size = size - Vector3(width, 0.0, width) * 0.5
+		made.add_child(Shapes.shape(line, colour))
+	return made
+
+
 func _init(inner: float, outer: float, colour: Color, lift: float) -> void:
 	_radius = outer
 	_lift = lift

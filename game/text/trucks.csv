@@ -2,9 +2,12 @@ keys,?plural,en,_notes
 trucks.title,,Truck {number},The name of a truck. {number} tells several apart.
 trucks.offer,,Truck\n{metal} metal,Button that shows what a truck is good for. {metal} is its price.
 trucks.buy,,Buy\n{metal} metal,Button. {metal} is the price.
+trucks.offer.rare,,Truck\n{metal} + ◆{rare},The same with the price in metal and rare metal.
+trucks.buy.rare,,Buy\n{metal} + ◆{rare},The same.
 trucks.about,,"{road}× as fast on roads, {open}× elsewhere.",{road} and {open} are numbers such as 3 and 1.5.
 trucks.carries_more,,Carries more metal.,After the sentence about how fast a truck is.
 trucks.one_each,,Helps most when every crew has one. Trucks: {trucks}. Crews: {crews}.,{trucks} is how many the player has now.
+trucks.for_vents,,Fast enough to empty a far vent in time. Trucks: {trucks}.,The same where vents far from the outpost open. {trucks} is how many the player has now.
 trucks.take,,Take\ntruck,Button in two lines. Sends the chosen crew to the closest truck that nobody drives.
 trucks.none_free,,There is no truck that this crew can take.,Why a button is greyed out.
 trucks.leave,,Leave\ntruck,Button in two lines. The chosen crew gets out.
@@ -65,4 +68,5 @@ loads.map.metal,,+{metal} metal,On the map when a crew has brought metal to the 
 loads.map.both,,"+{metal} metal, +◆{rare} rare",On the map when a crew has brought metal and rare metal to the outpost. Keep it short.
 loads.map.rare,,+◆{rare} rare,On the map when a crew has brought only rare metal to the outpost. Keep it short.
 loads.map.dropped,,Left here: {count},On the map where a crew left metal on the ground. Keep it short.
+loads.must_set_off,,{crews} must set off within {seconds} seconds to be home before the slag lands.,"A message before the warning, for crews so far out that the warning alone is too short. {crews} is one name or more."
 loads.report.late,,"Not home in time, and lost: {metal} metal and {rare} rare metal.",In the report at the end of a run.

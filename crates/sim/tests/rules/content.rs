@@ -262,6 +262,6 @@ fn the_shipped_rules_have_the_features_of_this_build() {
         .collect();
     assert_eq!(
         off.join(" "),
-        "heavy_barrel long_barrel armored_mount extra_plates double_armor long_gun"
+        "heavy_barrel long_barrel armored_mount extra_plates long_gun"
     );
 }

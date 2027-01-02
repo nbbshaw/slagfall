@@ -53,6 +53,15 @@ static func guns_go_short(building: Variant, crews: Array, snapshot: Dictionary)
 	return building == null and guns_need(snapshot) > 0 and _left_after(crews, snapshot) < guns_need(snapshot)
 
 
+## What Mortars go short of for longer if powder is taken from this place, with how many they are, or
+## nothing. It serves every payment in powder.
+static func mortars_miss(building: Variant, snapshot: Dictionary) -> Dictionary:
+	for place: Dictionary in snapshot.get("charges", {}).get("mortars_need", []):
+		if place.building == building:
+			return place
+	return {}
+
+
 ## What the outpost has left once every crew that is sent there, and these too, have a charge.
 static func _left_after(crews: Array, snapshot: Dictionary) -> int:
 	var takers: int = snapshot.crews.filter(func(crew: Dictionary) -> bool: return (
@@ -65,14 +74,18 @@ static func _can_take_one(crew: Dictionary, snapshot: Dictionary) -> bool:
 
 
 ## What the player gives up with the charges that crews now go for at this place: what the guns
-## need, if they then go short, and what the deposits still give. Nothing without guns to load and
-## a drill.
+## need, if they then go short, what Mortars still lack, and what the deposits still give. Nothing
+## without any of these.
 static func what_it_costs(building: Variant, snapshot: Dictionary) -> String:
 	var goods := ChainWords.goods(snapshot.charges.goods)
 	var lines: Array[String] = []
 	if guns_go_short(building, [], snapshot):
 		lines.append(_tr("charges.goes.guns").format(
 				{"need": guns_need(snapshot), "goods": goods, "left": _left_after([], snapshot)}))
+	var missed := mortars_miss(building, snapshot)
+	if not missed.is_empty():
+		lines.append(TranslationServer.translate_plural("charges.goes.mortar", "charges.goes.mortars", missed.mortars).format(
+				{"mortars": missed.mortars, "need": missed.count, "goods": goods}))
 	var left: Variant = snapshot.charges.get("in_ground")
 	if left != null:
 		lines.append(_tr("charges.goes.empty" if left == 0 else "charges.goes.ground").format({"left": left, "goods": goods}))
