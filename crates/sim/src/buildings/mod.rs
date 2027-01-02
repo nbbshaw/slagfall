@@ -20,6 +20,7 @@ use crate::point::Point;
 use crate::save::ensure;
 use crate::shields::Toll;
 use crate::sim::{Sim, on_map};
+use crate::upgrades::UpgradeTarget;
 use crate::{
     EventKind, FinishedReason, MAP_SIZE, RefusedReason, Rules, STEPS_PER_SECOND, UNITS_PER_TILE,
 };
@@ -147,7 +148,7 @@ impl Sim {
             BuildingOrder::RemoveBuilding { building } => self.remove_building(building),
             BuildingOrder::RepairBuilding { crew, building } => {
                 let found = &self.placed()[self.find_building(building)?];
-                if found.health == self.kind_of(found).health {
+                if found.health == self.full_building_health(building) {
                     return Err(RefusedReason::NothingToRepair);
                 }
                 let at = found.tiles.middle();
@@ -272,6 +273,14 @@ impl Sim {
         self.placed_mut()[index].ready_on_step = ready;
         self.work_changed(id);
         ready
+    }
+
+    /// What a new part adds to its full health is whole, and nothing has more than its full health.
+    pub(crate) fn change_building_health(&mut self, id: u32, before: u32, full: u32) {
+        let found = self.placed_mut().iter_mut().find(|other| other.id == id);
+        if let Some(building) = found {
+            building.health = (building.health + full.saturating_sub(before)).min(full);
+        }
     }
 
     fn find_building(&self, id: u32) -> Result<usize, RefusedReason> {
@@ -484,7 +493,7 @@ impl Sim {
         let kind = self.kind_of(building);
         let percent = u64::from(self.refund_percent());
         let worth = u64::from(kind.price.metal) * percent * u64::from(building.health);
-        (worth / (100 * u64::from(kind.health))) as u32
+        (worth / (100 * u64::from(self.full_building_health(building.id)))) as u32
     }
 
     fn remove_building(&mut self, id: u32) -> Result<(), RefusedReason> {
@@ -511,7 +520,7 @@ impl Sim {
             self.end_tasks(task, FinishedReason::BuildingRemoved);
         }
         self.gun_removed(id);
-        self.upgrade_removed(id);
+        self.upgrade_removed(UpgradeTarget::Building, id);
         Ok(())
     }
 
@@ -599,7 +608,7 @@ impl Sim {
     pub(crate) fn building_health(&self, id: u32) -> (u32, u32) {
         let index = self.find_building(id);
         let building = &self.placed()[index.expect("removing a building ends its repairs")];
-        (building.health, self.kind_of(building).health)
+        (building.health, self.full_building_health(id))
     }
 
     pub(crate) fn building_repaired(&mut self, id: u32, crew: u32, health: u32) {
@@ -705,7 +714,7 @@ impl Sim {
                 width: tiles.width,
                 depth: tiles.depth,
                 health: building.health,
-                max_health: kind.health,
+                max_health: self.full_building_health(building.id),
                 ready_at_step: building.ready_on_step,
                 refund: self.refund_for(building),
                 gun: self.gun_view(building.id),
@@ -736,7 +745,7 @@ impl Sim {
                 kind.is_some_and(|kind| {
                     tiles.width == kind.width
                         && tiles.depth == kind.depth
-                        && building.health <= kind.health
+                        && building.health <= self.full_building_health(building.id)
                         && building.ready_on_step
                             <= self.clock.step + kind.build_seconds * STEPS_PER_SECOND
                 }),

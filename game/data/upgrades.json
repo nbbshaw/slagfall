@@ -93,6 +93,52 @@
       "metal": 60,
       "rare_metal": 5,
       "changes": { "beacon": { "reach_percent": 150 } }
+    },
+    {
+      "name": "heavy_barrel",
+      "on": false,
+      "metal": 30,
+      "rare_metal": 0,
+      "changes": { "gun": { "kind": "ground_gun", "shot_percent": 150, "reach_percent": 100, "health_percent": 100 } }
+    },
+    {
+      "name": "long_barrel",
+      "on": false,
+      "needs": "heavy_barrel",
+      "metal": 30,
+      "rare_metal": 10,
+      "changes": { "gun": { "kind": "ground_gun", "shot_percent": 150, "reach_percent": 138, "health_percent": 100 } }
+    },
+    {
+      "name": "armored_mount",
+      "on": false,
+      "needs": "heavy_barrel",
+      "metal": 30,
+      "rare_metal": 10,
+      "changes": { "gun": { "kind": "ground_gun", "shot_percent": 150, "reach_percent": 100, "health_percent": 300 } }
+    },
+    {
+      "name": "extra_plates",
+      "on": false,
+      "metal": 40,
+      "rare_metal": 0,
+      "changes": { "fighter": { "health_percent": 127, "reach_percent": 100 } }
+    },
+    {
+      "name": "double_armor",
+      "on": false,
+      "needs": "extra_plates",
+      "metal": 40,
+      "rare_metal": 10,
+      "changes": { "fighter": { "health_percent": 200, "reach_percent": 100 } }
+    },
+    {
+      "name": "long_gun",
+      "on": false,
+      "needs": "extra_plates",
+      "metal": 40,
+      "rare_metal": 10,
+      "changes": { "fighter": { "health_percent": 100, "reach_percent": 200 } }
     }
   ]
 }

@@ -10,26 +10,26 @@ use fall_loop::{content, fall_loop_rules};
 use shipped::shipped_rules;
 use slagfall_sim::{
     BeaconEvent, BeaconOrder, BeaconRules, BeltView, BuildingEvent, BuildingKind, BuildingOrder,
-    BuildingRules, Carried, CarryEvent, CarryRules, ChainEvent, ChainOrder, ChainRules,
+    BuildingRules, Carried, CarryEvent, CarryRules, ChainEvent, ChainOrder, ChainRules, Changes,
     ChargeEvent, ChargeOrder, ChargeRules, ColdRules, Command, CrewSight, CrewView, DustRules,
     EnemyKind, EnemyKindsRules, EnemyRules, Event, EventKind, FallKind, FetchingEvent,
     FetchingOrder, FetchingRules, FighterEvent, FighterOrder, FighterRules, FighterView,
-    FinishedReason, FlareRules, FogRules, Food, GaleRules, GunEvent, GunKind, GunOrder, GunRules,
-    HiringEvent, HiringOrder, HiringRules, HiveEvent, HiveOrder, HiveRules, HiveView, HomeReason,
-    Land, LastingEvent, LastingUpgrade, LearningRules, LengthRules, LevelEvent, LevelOrder,
-    LevelPrice, LevelRules, LossEvent, LossOrder, LossRules, MAP_SIZE, MachineEvent, MachineOrder,
-    MachineRules, MapRules, MastRules, MenderEvent, MenderHomeReason, MenderJob, MenderOrder,
-    MenderRules, MenderView, Mends, MineEvent, MineOrder, MineRules, MortarEvent, MortarRules,
-    NestRules, Order, Outcome, Pay, PeopleRules, Phase, PileView, PowderRules, PowerEvent,
-    PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder, QuestionRules,
-    RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, RoughEvent, RoughRules, Rules,
-    ScoutingEvent, ScoutingRules, ScrapEvent, ShapeEvent, ShapeRules, Sim, SiteRules, SiteView,
-    Snapshot, Specialist, SpecialistRules, SplitRules, StageEvent, StageOrder, StageRules,
-    StoreEvent, StoreRules, StoreView, TaskKind, Training, TrainingEvent, TrainingOrder,
-    TrainingRules, TruckEvent, TruckOrder, TruckRules, UncoveredEvent, UncoveredRules,
-    UpgradeEvent, UpgradeOrder, UpgradeRules, UpgradeTarget, WallEvent, WallOrder, WallRules,
-    WallView, WatcherRules, WaveEvent, WaveRules, WeatherEvent, WeatherKind, WeatherRules,
-    WorkView, ZoneView,
+    FinishedReason, FittedView, FlareRules, FogRules, Food, GaleRules, GunEvent, GunKind, GunOrder,
+    GunRules, HiringEvent, HiringOrder, HiringRules, HiveEvent, HiveOrder, HiveRules, HiveView,
+    HomeReason, Land, LastingEvent, LastingUpgrade, LearningRules, LengthRules, LevelEvent,
+    LevelOrder, LevelPrice, LevelRules, LossEvent, LossOrder, LossRules, MAP_SIZE, MachineEvent,
+    MachineOrder, MachineRules, MapRules, MastRules, MenderEvent, MenderHomeReason, MenderJob,
+    MenderOrder, MenderRules, MenderView, Mends, MineEvent, MineOrder, MineRules, MortarEvent,
+    MortarRules, NestRules, Order, Outcome, Pay, PeopleRules, Phase, PileView, PowderRules,
+    PowerEvent, PowerRules, Price, ProvingReason, Question, QuestionEvent, QuestionOrder,
+    QuestionRules, RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules, RoughEvent,
+    RoughRules, Rules, ScoutingEvent, ScoutingRules, ScrapEvent, ShapeEvent, ShapeRules, Sim,
+    SiteRules, SiteView, Snapshot, Specialist, SpecialistRules, SplitRules, StageEvent, StageOrder,
+    StageRules, StoreEvent, StoreRules, StoreView, TaskKind, Training, TrainingEvent,
+    TrainingOrder, TrainingRules, TruckEvent, TruckOrder, TruckRules, UncoveredEvent,
+    UncoveredRules, UpgradeEvent, UpgradeOrder, UpgradeRules, UpgradeTarget, UpgradesView,
+    WallEvent, WallOrder, WallRules, WallView, WatcherRules, WaveEvent, WaveRules, WeatherEvent,
+    WeatherKind, WeatherRules, WorkView, ZoneView,
 };
 
 const RUNS: u64 = 48;
@@ -393,7 +393,37 @@ impl Random {
                 })
             }
             _ if now.upgrades.is_some() && self.one_in(4) => {
-                let parts = &now.upgrades.as_ref().unwrap().parts;
+                let UpgradesView { parts, fitted, .. } = now.upgrades.as_ref().unwrap();
+                // Chance alone hardly ever finds the one thing that can have a second step, or a
+                // fighter that is home.
+                let mut target = None;
+                if let Some(fighters) = &now.fighters
+                    && self.one_in(2)
+                {
+                    let at_pad = |one: &&FighterView| (one.x, one.y) == (now.pad.x, now.pad.y);
+                    let home = fighters.all.iter().find(at_pad);
+                    target = home.map(|one| (UpgradeTarget::Fighter, one.id));
+                } else if !fitted.is_empty() && self.one_in(2) {
+                    let one = &fitted[self.between(0, fitted.len() as i32 - 1) as usize];
+                    target = Some((one.on, one.id));
+                }
+                if let Some((on, id)) = target {
+                    let has = fitted.iter().find(|one| (one.on, one.id) == (on, id));
+                    let has = has.and_then(|has| parts.iter().find(|p| p.upgrade == has.upgrade));
+                    let first = has.map(|has| has.needs.as_ref().unwrap_or(&has.upgrade));
+                    let next: Vec<_> = parts
+                        .iter()
+                        .filter(|part| part.on == on && part.needs.as_ref() == first)
+                        .collect();
+                    if !next.is_empty() {
+                        let part = next[self.between(0, next.len() as i32 - 1) as usize];
+                        let upgrade = part.upgrade.clone();
+                        return Command {
+                            step: now.step,
+                            order: Order::Upgrades(UpgradeOrder::FitUpgrade { upgrade, id }),
+                        };
+                    }
+                }
                 let part = self.between(0, parts.len() as i32) as usize;
                 let part = parts.get(part);
                 let upgrade = part.map_or("horn", |part| &part.upgrade);
@@ -405,7 +435,15 @@ impl Random {
                 // The outpost itself sells what is for the beacon.
                 let at_outpost = part
                     .is_some_and(|part| part.on == UpgradeTarget::Beacon && part.kind.is_none());
-                let building_to_fit = if at_outpost { Some(0) } else { building_to_fit };
+                let for_fighter = part.is_some_and(|part| part.on == UpgradeTarget::Fighter);
+                let building_to_fit = if at_outpost {
+                    Some(0)
+                } else if for_fighter {
+                    let all = now.fighters.iter().flat_map(|all| &all.all);
+                    all.map(|one| one.id).next_back()
+                } else {
+                    building_to_fit
+                };
                 Order::Upgrades(UpgradeOrder::FitUpgrade {
                     upgrade: upgrade.to_owned(),
                     id: match self.between(0, 4) {
@@ -686,6 +724,9 @@ struct Reached {
     first_steps: u32,
     second_steps: u32,
     works_upgraded: u32,
+    fighters_upgraded: u32,
+    /// By the name of a second step for a gun or a fighter.
+    choices_fitted: BTreeSet<String>,
     magnets: u32,
     brought_home: u32,
     put_down: u32,
@@ -1060,6 +1101,12 @@ fn with_fighters(mut rules: Rules) -> Rules {
     fighters.reach = 1_500;
     fighters.goes_home_under = 40;
     rules.fighters = Some(fighters);
+    // One is seldom home in calm for long, so nothing else may stand in the way of a part.
+    for part in rules.upgrades.iter_mut().flat_map(|all| &mut all.parts) {
+        if matches!(part.changes, Changes::Fighter { .. }) {
+            (part.metal, part.rare_metal) = (0, 0);
+        }
+    }
     rules
 }
 
@@ -1195,6 +1242,12 @@ fn with_stores(mut rules: Rules) -> Rules {
         kind.work.batch_seconds = 1;
     }
     rules.stores = Some(stores);
+    // Metal spent on them means fewer storehouses and belts, and the other runs have them.
+    for part in rules.upgrades.iter_mut().flat_map(|all| &mut all.parts) {
+        if matches!(part.changes, Changes::Gun { .. } | Changes::Fighter { .. }) {
+            part.on = false;
+        }
+    }
     rules
 }
 
@@ -1479,7 +1532,23 @@ fn check_fighters(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u
     let sheltered = was.all.iter().filter(|one| one.sheltered);
     let mut hidden: BTreeSet<u32> = sheltered.map(|one| one.id).collect();
     let mut on_order = was.ready_at_steps.clone();
+    let mut full: BTreeMap<u32, u32> = was.all.iter().map(|one| (one.id, one.max_health)).collect();
     for event in events {
+        if let EventKind::Upgrades(UpgradeEvent::UpgradeFitted {
+            upgrade,
+            on: UpgradeTarget::Fighter,
+            id,
+            ..
+        }) = &event.kind
+        {
+            // What a part adds is whole, and a weaker one leaves no more than it can hold.
+            let parts = &after.upgrades.as_ref().unwrap().parts;
+            let part = parts.iter().find(|part| part.upgrade == *upgrade).unwrap();
+            let now = part.max_health.unwrap();
+            let old = full.insert(*id, now).unwrap_or(is.max_health);
+            let left = all.get_mut(id).unwrap();
+            *left = (*left + now.saturating_sub(old)).min(now);
+        }
         if let EventKind::Fighters(
             FighterEvent::EnemyHitFighter {
                 fighter,
@@ -1538,6 +1607,11 @@ fn check_fighters(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u
         assert!(
             one.health > 0 && (all[&one.id]..=mended).contains(&one.health),
             "seed {seed}: health changed without an event: {one:?}"
+        );
+        let most = full.get(&one.id).unwrap_or(&is.max_health);
+        assert!(
+            one.max_health == *most && one.health <= *most,
+            "seed {seed}: {one:?}"
         );
         let at_home = |one: &FighterView| (one.x, one.y) == (after.pad.x, after.pad.y);
         assert!(!one.sheltered || at_home(one), "seed {seed}: {one:?}");
@@ -1670,6 +1744,10 @@ fn check_buildings(before: &Snapshot, after: &Snapshot, events: &[Event], seed: 
                 | EventKind::Waves(WaveEvent::EnemyHitBuilding { building, .. })
                 | EventKind::Stores(StoreEvent::ExplosionHurtBuilding { other: building, .. })
                 if building == id)
+                // A weaker part than the one before it holds less.
+                || matches!(event.kind, EventKind::Upgrades(
+                    UpgradeEvent::UpgradeFitted { on: UpgradeTarget::Building, id: on, .. })
+                    if on == id)
         })
     };
     let packed = |id: u32| {
@@ -1722,6 +1800,9 @@ fn check_upgrades(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u
         if let EventKind::Buildings(BuildingEvent::BuildingRemoved { building, .. }) = event.kind {
             expected.retain(|one| (one.on, one.id) != (UpgradeTarget::Building, building));
         }
+        if let EventKind::Fighters(FighterEvent::FighterLost { fighter, .. }) = event.kind {
+            expected.retain(|one| (one.on, one.id) != (UpgradeTarget::Fighter, fighter));
+        }
         if let EventKind::Upgrades(UpgradeEvent::UpgradeFitted {
             upgrade, on, id, ..
         }) = &event.kind
@@ -1742,7 +1823,11 @@ fn check_upgrades(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u
                 }
                 None => {
                     assert_eq!(*needs, None, "seed {seed}: skipped a step: {event:?}");
-                    expected.push(after.fitted.last().unwrap().clone());
+                    expected.push(FittedView {
+                        on: *on,
+                        id: *id,
+                        upgrade: upgrade.clone(),
+                    });
                 }
             }
         }
@@ -2300,8 +2385,20 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
             },
             EventKind::Upgrades(UpgradeEvent::UpgradeFitted {
                 on: UpgradeTarget::Building,
+                ref upgrade,
                 ..
-            }) => reached.works_upgraded += 1,
+            }) => {
+                reached.works_upgraded += 1;
+                reached.choices_fitted.insert(upgrade.clone());
+            }
+            EventKind::Upgrades(UpgradeEvent::UpgradeFitted {
+                on: UpgradeTarget::Fighter,
+                ref upgrade,
+                ..
+            }) => {
+                reached.fighters_upgraded += 1;
+                reached.choices_fitted.insert(upgrade.clone());
+            }
             EventKind::Upgrades(UpgradeEvent::UpgradeFitted {
                 on: UpgradeTarget::Beacon,
                 ..
@@ -2908,6 +3005,9 @@ fn random_orders_never_break_a_run() {
             && reached.other_kinds_wrecked > 0
             && reached.walls_climbed > 0
             && reached.fighters_bought > 0
+            && reached.fighters_upgraded > 0
+            && (["double_armor", "long_gun", "long_barrel", "armored_mount"].iter())
+                .all(|part| reached.choices_fitted.contains(*part))
             && reached.fighters_lost > 0
             && reached.fighters_lost_to_slag > 0
             && reached.fighters_saved > 0

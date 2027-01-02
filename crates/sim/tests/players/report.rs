@@ -4,12 +4,12 @@ use std::fmt::Write;
 
 use serde_json::{Map, Value};
 use slagfall_planet::{Region, RegionPos};
-use slagfall_sim::Rules;
+use slagfall_sim::{Changes, Rules, Upgrade};
 
 use super::{Calm, Causes, Fight, Move, Plan, Run, Shelter, play};
 use crate::shipped::{shipped_content, shipped_rules};
 
-const PLAYERS: [(Plan, &str); 18] = [
+const PLAYERS: [(Plan, &str); 19] = [
     (Plan::ABSENT, "Does nothing"),
     (Plan::CAREFUL, "Always shelters"),
     (Plan::WATCHFUL, "Shelters when in reach"),
@@ -34,11 +34,21 @@ const PLAYERS: [(Plan, &str); 18] = [
     ),
     (Plan::LEAVING, "Leaves zones that show exactly"),
     (Plan::RELYING, "Works on there until the drill"),
+    (
+        Plan::ROUTINE_WITH_MAGNET,
+        "The same with those and the magnet beacon",
+    ),
 ];
 
 /// Whether these rules have what makes this player different. Otherwise it would do the same as
 /// another player, and neither could ever be best alone.
 fn plays(rules: &Rules, plan: Plan) -> bool {
+    let sells = |part: &Upgrade| {
+        part.on && matches!(&part.changes, Changes::Beacon { bought_at, .. } if bought_at.is_none())
+    };
+    if plan.magnet && !rules.upgrades.iter().flat_map(|all| &all.parts).any(sells) {
+        return false;
+    }
     if plan.defends.routine {
         let has_all = rules.waves.is_some() && rules.walls.is_some() && rules.beacon.is_some();
         return has_all && (plan.defends.guns == 0 || rules.guns.is_some());
@@ -74,8 +84,9 @@ const HIRING: &str = "Hiring a crew";
 
 /// Each choice, how often a run made it if that is counted, and how to give it up.
 type Choice = (&'static str, Option<fn(&Run) -> u32>, fn(&mut Plan));
+const MAGNET: &str = "Buying the magnet beacon";
 const UPGRADING: &str = "Upgrading crews and shields";
-const CHOICES: [Choice; 16] = [
+const CHOICES: [Choice; 17] = [
     ("Paying to treat a crew", Some(|run| run.treated), |plan| {
         plan.treats = false
     }),
@@ -91,6 +102,7 @@ const CHOICES: [Choice; 16] = [
     (UPGRADING, Some(|run| run.upgraded), |plan| {
         plan.upgrades = &[]
     }),
+    (MAGNET, Some(|run| run.magnets), |plan| plan.magnet = false),
     (FETCHING, Some(|run| run.fetched), |plan| {
         plan.fetches = false
     }),
@@ -131,6 +143,7 @@ fn offers(rules: &Rules, choice: &str) -> bool {
     match choice {
         POWERING => rules.power.is_some(),
         UPGRADING => rules.upgrades.is_some(),
+        MAGNET => plays(rules, Plan::ROUTINE_WITH_MAGNET),
         FETCHING => rules.fetching.is_some(),
         HIRING => rules.hiring.is_some(),
         IN_WEATHER => rules.weather.is_some(),
@@ -154,14 +167,16 @@ fn as_offered(offered: &[bool; CHOICES.len()], mut plan: Plan) -> Plan {
     plan
 }
 
-/// The judges who make a choice, each with the same player who never does.
+/// The judges who make a choice, each with the same player who never does. None of them uses a
+/// beacon, so one of the others judges the magnet, and only that.
 fn judges(give_up: fn(&mut Plan)) -> impl Iterator<Item = (Plan, Plan)> {
-    let pairs = JUDGES.into_iter().map(move |plan| {
+    let all = JUDGES.into_iter().chain([Plan::ROUTINE_WITH_MAGNET]);
+    let pairs = all.map(move |plan| {
         let mut without = plan;
         give_up(&mut without);
         (plan, without)
     });
-    pairs.filter(|(plan, without)| plan != without)
+    pairs.filter(|(plan, without)| plan != without && (!plan.magnet || !without.magnet))
 }
 
 /// Seeds that matter by themselves, played whatever the others are.

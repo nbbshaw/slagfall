@@ -94,7 +94,7 @@ impl Task {
 }
 
 impl Sim {
-    fn gun_kind(&self, name: &str) -> Option<&GunKind> {
+    pub(crate) fn gun_kind(&self, name: &str) -> Option<&GunKind> {
         let mut kinds = self.rules.guns.iter().flat_map(|all| &all.guns);
         kinds.find(|kind| kind.building.name == name)
     }
@@ -163,6 +163,15 @@ impl Sim {
         }
         self.mortar_removed(building);
         self.end_gun_work(building, None, FinishedReason::BuildingRemoved);
+    }
+
+    /// For a new part. A crew has to set it up again from the start. Returns whether it is a gun.
+    pub(crate) fn take_gun_apart(&mut self, building: u32) -> bool {
+        let is_gun = self.gun(building).is_some();
+        if is_gun {
+            self.gun_mut(building).set_up = 0;
+        }
+        is_gun
     }
 
     pub(crate) fn order_gun(&mut self, order: GunOrder) -> Result<(), RefusedReason> {
@@ -349,7 +358,8 @@ impl Sim {
         if gun.set_up < kind.setup_seconds || !self.is_in_use(building) {
             return None;
         }
-        Some((self.building_middle(building).ok()?, kind.reach))
+        let reach = self.upgraded_gun_reach(building, kind.reach);
+        Some((self.building_middle(building).ok()?, reach))
     }
 
     /// The enemy that this gun can shoot now: the nearest one in reach. The player sees every
@@ -375,10 +385,11 @@ impl Sim {
     /// What one shot of this gun takes off an enemy.
     pub(crate) fn gun_damage(&self, building: u32) -> Option<u32> {
         let (gun, kind) = self.gun(building)?;
-        Some(match self.powder_rules() {
+        let usual = match self.powder_rules() {
             Some(powder) if gun.is_loaded() => powder.damage(kind),
             _ => kind.damage_per_second,
-        })
+        };
+        Some(self.upgraded_shot(building, usual))
     }
 
     fn powder_rules(&self) -> Option<&PowderRules> {
@@ -497,6 +508,7 @@ impl Sim {
             carried_by: self.carrier_of(building),
             target: self.target_of(building),
             nest: self.nest_shot_by(building),
+            reach: self.upgraded_gun_reach(building, kind.reach),
             powder: gun.powder.map(|powder| PowderView {
                 on: powder.on,
                 loaded: gun.is_loaded(),
