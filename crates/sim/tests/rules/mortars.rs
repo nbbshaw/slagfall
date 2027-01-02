@@ -4,6 +4,7 @@
 use super::buildings::place;
 use super::chains::{chains, lay, whole_line};
 use super::guns::{beside_the_way, finished, move_gun, rules_with_powder, set_powder, set_up};
+use super::stores::{store_rules, with_stores};
 use super::waves::{on_show, until, waves, with_fog_of_war};
 use super::*;
 use slagfall_sim::{
@@ -332,6 +333,14 @@ fn without_powder_it_is_silent_and_says_so_once() {
     let now = mortar(&sim, id);
     assert!(!now.has_powder && now.powder == 0);
     assert_eq!(at_pad(&sim), 20, "it never takes what the pad has");
+}
+
+#[test]
+fn an_explosion_may_not_break_a_whole_mortar() {
+    let mut rules = with_stores(rules_with_mortars());
+    store_rules(&mut rules).explosion.damage_each = 4;
+    let error = Sim::new(1, rules, Region::flat()).err().unwrap();
+    assert!(error.contains("breaks a mortar with 40 health"), "{error}");
 }
 
 #[test]

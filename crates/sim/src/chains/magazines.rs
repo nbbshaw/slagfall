@@ -67,11 +67,13 @@ impl Sim {
                 .magazine_of(*building)
                 .map(|(goods, _)| rules.good(goods));
             let mut others = magazines[..index].iter();
+            let mut stores = chains.stores.iter();
             let stopped = chains.flows.working(*flow) == Ok(Working::Stopped);
             ensure(
                 *flow != chains.pad
                     && chains.flows.is_store(*flow, goods.as_slice())
                     && !others.any(|other| other.flow == *flow)
+                    && !stores.any(|store| store.flow == *flow)
                     && stopped != self.takes_goods(*building),
                 "a magazine",
             )?;

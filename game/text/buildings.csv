@@ -1,5 +1,10 @@
 keys,?plural,en,_notes
 buildings.build,,Build,Button. Opens the list of what can be built.
+buildings.group.supply,,Supply,Button. Shows what gets and carries goods. One short word.
+buildings.group.fight,,Fight,Button. Shows what shoots at enemies. One short word.
+buildings.group.defend,,Defend,Button. Shows what protects from falling slag. One short word.
+buildings.group.power,,Power,Button. Shows what gives electric power. One short word.
+buildings.group.nothing_now,,Nothing here can be built now.,Why the button of a group is greyed out.
 buildings.kind.sulphur_drill,,Sulphur drill,The name of a building. It takes sulphur out of the ground.
 buildings.kind.powder_workshop,,Powder workshop,The name of a building. It makes powder for the gun.
 buildings.kind.ground_gun,,Ground gun,The name of a building. It shoots at machines on the ground.

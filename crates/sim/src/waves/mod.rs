@@ -24,13 +24,14 @@ use kinds::counts;
 use crate::clock::Clock;
 use crate::crews::{Crew, Task};
 use crate::falls::Zone;
+use crate::lasting::Blow;
 use crate::machines::MainSite;
 use crate::paths::{Ways, centre, tile_of};
 use crate::point::Point;
 use crate::random::Random;
 use crate::save::ensure;
 use crate::sim::Sim;
-use crate::{Corner, EventKind, Outcome, Phase, STEPS_PER_SECOND, UNITS_PER_TILE};
+use crate::{Corner, EventKind, Phase, STEPS_PER_SECOND, UNITS_PER_TILE};
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
 pub(crate) const VERSION: u32 = 6;
@@ -121,7 +122,8 @@ enum Sight {
 pub(crate) enum By {
     Crew(u32),
     Slag(u32),
-    Gun(u32),
+    /// A gun, or a storehouse that blew up.
+    Building(u32),
     Fighter(u32),
 }
 
@@ -546,7 +548,7 @@ impl Sim {
 
     /// Calm began without these crews being down, so what it does for those that are comes now.
     /// After every enemy has hit, or a crew that comes back could be hit again at once.
-    fn care_for_downed(&mut self, stood: &[bool]) {
+    pub(crate) fn care_for_downed(&mut self, stood: &[bool]) {
         self.rescue_if_stuck();
         for (index, _) in stood.iter().enumerate().filter(|(_, stood)| **stood) {
             self.ask_for_treatment(index);
@@ -785,7 +787,7 @@ impl Sim {
         enemy.expect("the enemy was just there")
     }
 
-    fn enemies_at(&self) -> Vec<(u32, Point)> {
+    pub(crate) fn enemies_at(&self) -> Vec<(u32, Point)> {
         let route = self.wave_route();
         let enemies = self.waves.iter().flat_map(|waves| &waves.enemies);
         enemies.map(|enemy| (enemy.id, enemy.at(route))).collect()
@@ -852,7 +854,11 @@ impl Sim {
                 continue;
             }
             if at_pad {
-                let damage = rules.pad_damage_per_second.min(self.pad.health);
+                let damage = if self.is_pad_spared() {
+                    0
+                } else {
+                    rules.pad_damage_per_second.min(self.pad.health)
+                };
                 self.pad.health -= damage;
                 let health = self.pad.health;
                 self.tell_of_wave(WaveEvent::EnemyHitPad {
@@ -862,8 +868,8 @@ impl Sim {
                     damage,
                     health,
                 });
-                if health == 0 {
-                    self.end(Outcome::PadLost);
+                self.pad_was_hit(damage, Blow::Machine);
+                if self.clock.outcome.is_some() {
                     return;
                 }
                 continue;
@@ -966,7 +972,7 @@ impl Sim {
         match by {
             By::Crew(id) => crew = Some(id),
             By::Slag(id) => zone = Some(id),
-            By::Gun(id) => building = Some(id),
+            By::Building(id) => building = Some(id),
             By::Fighter(id) => fighter = Some(id),
         }
         if shown {

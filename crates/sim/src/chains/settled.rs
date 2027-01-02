@@ -5,6 +5,7 @@ use crate::falls::Zone;
 use crate::point::Point;
 use crate::production::{Deposit, Working};
 use crate::save::ensure;
+use crate::stores::StoreRules;
 
 impl Chains {
     /// Every building works and every belt lies, but cut belts stay cut. From now on, a drill on
@@ -19,6 +20,9 @@ impl Chains {
         for magazine in &self.magazines {
             let done = self.flows.set_stopped(magazine.flow, false);
             done.expect(KNOWN);
+        }
+        for store in &self.stores {
+            self.flows.set_stopped(store.flow, false).expect(KNOWN);
         }
         for belt in &mut self.belts {
             belt.ready_on_step = belt.ready_on_step.min(step);
@@ -118,7 +122,12 @@ impl Chains {
     }
 
     /// Refuses saved chains that the rest of this file could not go on from.
-    pub(crate) fn check_settled(&self, rules: &ChainRules, step: u32) -> Result<(), String> {
+    pub(crate) fn check_settled(
+        &self,
+        rules: &ChainRules,
+        stores: Option<&StoreRules>,
+        step: u32,
+    ) -> Result<(), String> {
         let flows = &self.flows;
         ensure(flows.step() == step, "the time of the flows")?;
         ensure(
@@ -157,15 +166,28 @@ impl Chains {
         for (index, place) in self.magazines.iter().enumerate() {
             let mut others = self.magazines[..index].iter();
             let mut works = self.works.iter();
+            let mut stores = self.stores.iter();
             let mut goods = rules.goods.iter().map(|name| rules.good(name));
             ensure(
                 place.flow != self.pad
                     && !others
                         .any(|other| other.building >= place.building || other.flow == place.flow)
                     && !works.any(|work| work.building == place.building)
+                    && !stores
+                        .any(|store| store.building == place.building || store.flow == place.flow)
                     && goods.any(|good| flows.is_store(place.flow, &[good]))
                     && flows.working(place.flow) != Ok(Working::Stopped),
                 "a magazine",
+            )?;
+        }
+        ensure(self.stores_are_apart(), "two storehouses")?;
+        for place in &self.stores {
+            let mut kinds = stores.iter().flat_map(|all| &all.kinds);
+            ensure(
+                kinds.any(|kind| self.keeps_as(rules, place.flow, kind))
+                    && self.work_of(place.building).is_none()
+                    && flows.working(place.flow) != Ok(Working::Stopped),
+                "a storehouse",
             )?;
         }
         ensure(self.last_belt <= MOST_IDS, "the number of belts")?;
@@ -175,6 +197,7 @@ impl Chains {
             let mut others = self.belts[..index].iter();
             ensure(
                 belt.id > last
+                    && self.work_of(belt.from).is_some()
                     && belt.id <= self.last_belt
                     && belt.line.is_sound()
                     && belt.ready_on_step <= step
@@ -188,11 +211,7 @@ impl Chains {
             last = belt.id;
         }
         ensure(
-            flows.counts()
-                == (
-                    1 + self.works.len() + self.magazines.len(),
-                    self.belts.len(),
-                ),
+            flows.counts() == (self.count_sites(), self.belts.len()),
             "what the flows join",
         )
     }

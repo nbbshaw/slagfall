@@ -8,6 +8,7 @@ mod magazines;
 mod messages;
 mod rules;
 mod settled;
+mod stores;
 
 use serde::{Deserialize, Serialize};
 
@@ -47,6 +48,9 @@ pub(crate) struct Chains {
     /// Oldest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     magazines: Vec<Magazine>,
+    /// Storehouses, oldest first. Left out while there are none, as in every save from before them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    stores: Vec<StorePlace>,
     belts: Vec<Belt>,
     /// The highest id given to a belt so far.
     last_belt: u32,
@@ -65,6 +69,14 @@ struct WorkPlace {
     deposit: Option<usize>,
     /// Whether the player has been told that the deposit is empty.
     told_empty: bool,
+}
+
+/// A building that only keeps goods.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StorePlace {
+    building: u32,
+    flow: SiteId,
 }
 
 /// A belt that could be laid.
@@ -125,6 +137,7 @@ impl Chains {
             flows,
             works: Vec::new(),
             magazines: Vec::new(),
+            stores: Vec::new(),
             belts: Vec::new(),
             last_belt: 0,
             left: left.collect(),
@@ -141,7 +154,7 @@ impl Chains {
             None => Some(self.pad),
             Some(building) => {
                 let work = self.work_of(building).map(|work| work.flow);
-                work.or_else(|| {
+                work.or_else(|| self.store_of(building)).or_else(|| {
                     let mut magazines = self.magazines.iter();
                     Some(magazines.find(|one| one.building == building)?.flow)
                 })
@@ -220,7 +233,7 @@ impl Sim {
     pub fn belt_ends(&self, from: u32) -> Vec<Option<u32>> {
         let works = self.chains.iter().flat_map(|chains| &chains.works);
         let magazines = self.chains.iter().flat_map(|chains| &chains.magazines);
-        let ends = works.map(|work| work.building);
+        let ends = works.map(|work| work.building).chain(self.store_ids());
         let ends = ends.chain(magazines.map(|one| one.building));
         let ends = ends.map(Some).chain([None]);
         ends.filter(|&to| self.goods_between(from, to).is_ok())
@@ -236,8 +249,9 @@ impl Sim {
         let fits = match to {
             None => rules.pad.goods.contains(made),
             Some(to) => {
-                let work = self.work_done_by(to)?;
+                let (work, store) = (self.work_done_by(to)?, self.storehouse(to)?);
                 work.is_some_and(|work| work.takes.iter().any(|taken| taken.goods == *made))
+                    || store.is_some_and(|store| store.goods.contains(made))
                     || self.magazine_of(to).is_some_and(|(kept, _)| kept == made)
             }
         };
@@ -577,6 +591,10 @@ impl Sim {
             }
             chains.flows.remove_site(work.flow).expect(KNOWN);
         }
+        if let Some(flow) = chains.store_of(building) {
+            chains.stores.retain(|store| store.building != building);
+            chains.flows.remove_site(flow).expect(KNOWN);
+        }
     }
 
     /// Call this whenever a building may have broken, been repaired, been upgraded or become ready,
@@ -857,6 +875,7 @@ impl Sim {
                 .map(|name| stock(chains.pad, name, rules.pad.holds))
                 .collect(),
             belts: belts.collect(),
+            stores: self.store_views(),
         })
     }
 
@@ -953,14 +972,11 @@ impl Sim {
             )?;
             last = belt.id;
         }
+        self.check_saved_stores(chains)?;
         // Each one above is in the flows, and no two are the same. One more there could close a
         // loop with a belt laid later.
         ensure(
-            flows.counts()
-                == (
-                    1 + chains.works.len() + chains.magazines.len(),
-                    chains.belts.len(),
-                ),
+            flows.counts() == (chains.count_sites(), chains.belts.len()),
             "what the flows join",
         )?;
         Ok(())

@@ -353,13 +353,15 @@ impl Sim {
     /// Tells the player about each landing zone that has come into view, or that could now harm
     /// something of theirs.
     pub(crate) fn show_zones(&mut self) {
+        let stops = self.stops_for_slag();
+        let mut new = Vec::new();
         for index in 0..self.zones.len() {
             let zone = &self.zones[index];
             if self.is_shown(zone) || !(self.is_in_view(zone) || self.could_do_harm(zone)) {
                 continue;
             }
-            let (id, view) = (zone.id, self.zone_view(zone));
-            let stops = self.stops_for_slag();
+            new.push(index);
+            let id = zone.id;
             if let Some(scouting) = &mut self.scouting {
                 scouting.shown_zones.push(id);
                 // Also those at work, which may walk on by themselves, and those that arrived in this
@@ -373,6 +375,10 @@ impl Sim {
                 });
                 scouting.stops.extend(stop);
             }
+        }
+        // Only now, because what a beacon may take of one depends on all that the player knows.
+        for index in new {
+            let view = self.zone_view(&self.zones[index]);
             self.say(EventKind::ZoneForecast(view));
             self.warn_those_in_zone(index);
         }
@@ -425,6 +431,7 @@ impl Sim {
                 || self.could_hurt_truck(middle, blast)
                 || self.could_hurt_fighter(middle, blast)
                 || self.could_cut_road(middle, radius, size)
+                || self.could_destroy_property(middle, blast)
         })
     }
 

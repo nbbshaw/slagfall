@@ -195,7 +195,7 @@ impl Sim {
                 y,
             }));
             for enemy in self.enemies_within(blast_radius, at) {
-                self.hurt_enemy(enemy, damage, By::Gun(building));
+                self.hurt_enemy(enemy, damage, By::Building(building));
             }
         }
     }

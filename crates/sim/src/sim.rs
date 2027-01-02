@@ -16,9 +16,11 @@ use crate::fetching::Fetching;
 use crate::fighters::Fighters;
 use crate::guns::Guns;
 use crate::hiring::Hiring;
+use crate::lasting::{Carried, Lasting};
 use crate::levels::Levels;
 use crate::loss::Loss;
 use crate::machines::Machines;
+use crate::masts::Masts;
 use crate::mortars::Mortars;
 use crate::opponents::Hold;
 use crate::pad::Pad;
@@ -123,6 +125,10 @@ pub struct Sim {
     pub(crate) fighters: Option<Fighters>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) mortars: Option<Mortars>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) lasting: Option<Lasting>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) masts: Option<Masts>,
     /// What has happened since the last call. Always empty between calls.
     #[serde(skip)]
     pub(crate) events: Vec<Event>,
@@ -130,7 +136,19 @@ pub struct Sim {
 
 impl Sim {
     pub fn new(seed: u64, rules: Rules, region: Region) -> Result<Self, String> {
+        Self::start_with(seed, rules, region, Carried::default())
+    }
+
+    /// The same, with what the player keeps from earlier runs. While lasting upgrades are off,
+    /// that changes nothing.
+    pub fn start_with(
+        seed: u64,
+        rules: Rules,
+        region: Region,
+        carried: Carried,
+    ) -> Result<Self, String> {
         rules.check()?;
+        let lasting = Lasting::new(&rules, carried)?;
         let rules = rules.for_run(seed, &region);
         let pad = Pad::new(&rules, &region);
         let ways = Ways::for_rules(&rules, &region);
@@ -169,6 +187,8 @@ impl Sim {
             guns: Guns::new(&rules),
             fighters: None,
             mortars: Mortars::new(&rules),
+            lasting,
+            masts: Masts::new(&rules),
             pad,
             ways,
             to_scout: ground_to_scout(home),
@@ -179,6 +199,7 @@ impl Sim {
             walls: Walls::new(&rules),
             rules,
         };
+        sim.leave_lost_property();
         sim.start_scouting();
         sim.tell_side();
         sim.start_machines();
@@ -319,6 +340,9 @@ impl Sim {
         self.follow_stages();
         self.enemies_act();
         if self.clock.outcome.is_none() {
+            // Not while they act, because an explosion can wreck some of them. Before the mortars,
+            // so that none shoots with powder that is lost.
+            self.broken_stores_explode();
             self.mortars_act();
             self.guns_hurt_nests();
             self.land_slag();
@@ -338,6 +362,7 @@ impl Sim {
             }
             self.rest_crews();
         }
+        self.watch_pad();
         // Again, because slag can end the factory and the run at once.
         self.watch_factory();
         self.watch_power();
@@ -421,6 +446,7 @@ impl Sim {
             levels: self.levels_view(),
             fighters: self.fighters_view(),
             mortars: self.mortars_view(),
+            lasting: self.lasting_view(),
         }
     }
 
