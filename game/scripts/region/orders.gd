@@ -315,23 +315,28 @@ func repair_pad() -> void:
 	_order_crew({"type": "repair_pad"})
 
 
-## Repairs the damaged shield closest to the chosen crew. A tap picks another one.
+## Repairs the damaged shield closest to the chosen crew, first of those that no other crew is
+## repairing. A tap picks another one.
 func repair_shield() -> void:
 	var crew := _find(_snapshot.get("crews", []), chosen_crew())
 	if crew.is_empty():
 		notice_wanted.emit(tr("screen.crew.choose"))
 		return
-	var closest := 0
-	var least := INF
-	for shield: Dictionary in _snapshot.shields:
-		var distance := Vector2(shield.x - crew.x, shield.y - crew.y).length()
-		if shield.health < shield.max_health and distance < least:
-			least = distance
-			closest = shield.id
-	if closest == 0:
+	var damaged: Array = _snapshot.shields.filter(func(shield: Dictionary) -> bool: return shield.health < shield.max_health)
+	if damaged.is_empty():
 		notice_wanted.emit(tr("screen.shield.none_damaged"))
-	else:
-		_order_crew({"type": "repair_shield", "shield": closest})
+		return
+	var busy: Array = _snapshot.crews.filter(func(other: Dictionary) -> bool: return (
+			other.health > 0 and other.task == "repair_shield" and other.id not in chosen_crews())).map(
+			func(other: Dictionary) -> int: return _closest(_snapshot.shields, other.target_x, other.target_y).id)
+	var free := damaged.filter(func(shield: Dictionary) -> bool: return shield.id not in busy)
+	_order_crew({"type": "repair_shield", "shield": _closest(damaged if free.is_empty() else free, crew.x, crew.y).id})
+
+
+func _closest(things: Array, x: int, y: int) -> Dictionary:
+	var away := func(thing: Dictionary) -> float: return Vector2(thing.x - x, thing.y - y).length()
+	return things.reduce(func(best: Dictionary, thing: Dictionary) -> Dictionary:
+		return thing if away.call(thing) < away.call(best) else best)
 
 
 ## Works out what a tap on the map means. `to_screen` turns a place in the world into a

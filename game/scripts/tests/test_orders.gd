@@ -181,6 +181,14 @@ func test_a_repair_without_metal_says_what_it_needs() -> void:
 	hud.notice.hide()
 	orders.command_given.emit({"type": "repair_shield", "crew": 1, "shield": 1})
 	_check(not hud.notice.visible, "with some metal it can begin")
+	for crew in [0, 1]:
+		sim.state.crews[crew].merge({"task": "repair_shield", "target_x": shield.x, "target_y": shield.y}, true)
+	orders.command_given.emit({"type": "repair_shield", "crew": 2, "shield": 1})
+	_check(_text("Notice") == "More crews won't finish this: it needs 30 metal, and you have 1.", "a second crew does not help: " + _text("Notice"))
+	sim.state.metal = 30
+	hud.notice.hide()
+	orders.command_given.emit({"type": "repair_shield", "crew": 2, "shield": 1})
+	_check("More crews" not in _text("Notice") or not hud.notice.visible, "with enough for all of it, it does")
 
 
 func test_what_every_kind_of_repair_needs() -> void:
@@ -506,3 +514,48 @@ func test_orders_for_one_crew_take_turns_with_the_others() -> void:
 		_check(not (_control("CrewOrdersOpen") as Button).button_pressed, "and closes them " + when)
 	TextSize.apply(tree, 1.0)
 	tree.root.size = Vector2i(1280, 720)
+
+
+func test_idle_crews_are_marked_and_found() -> void:
+	var sim := _new_paused_run()
+	sim.state.phase = "calm"
+	sim.state.metal = 0
+	sim.state.crews[0].merge({"task": "idle", "x": 15000, "y": 15000, "target_x": 15000, "target_y": 15000}, true)
+	sim.state.crews[1].task = "gather"
+	sim.state.crews[2].task = "gather"
+	sim.state.piles = [{"id": 1, "x": 9000, "y": 9000, "size": 1, "metal": 21, "rare_metal": 0, "heat": 0, "heat_percent": 0,
+			"cools_at_step": null, "rare_metal_after_cooling": 0}]
+	_sim.advanced.emit(sim.steps)
+	await tree.process_frame
+	var mark := func(crew: int) -> bool: return (_control("Crew%d" % crew).get_node("Idle") as Control).visible
+	_check(mark.call(1) and not mark.call(2), "only the one that waits is marked")
+	_sim.event_received.emit({"type": "order_refused", "step": 1, "reason": "not_enough_metal"})
+	_check(_text("Notice") == "Not enough metal. Flint is idle. 21 metal lies outside.", "and who could fetch some: " + _text("Notice"))
+	await _press_key(KEY_1)
+	_check(orders.chosen_crew() == 1 and _camera.looking_at().distance_to(Ground.to_world(15000, 15000)) < 60.0, "its key finds it, as its button does: %s" % _camera.looking_at())
+	var seen := _camera.looking_at()
+	(_control("Crew2") as Button).pressed.emit()
+	_check(_camera.looking_at() == seen, "a crew at work moves nothing")
+	sim.state.phase = "warning"
+	_sim.advanced.emit(sim.steps)
+	_check(not mark.call(1), "in a warning there is no time to work")
+
+
+func test_the_second_crew_repairs_another_shield() -> void:
+	var sim := _new_paused_run()
+	var first: Dictionary = sim.state.shields[0]
+	first.merge({"health": 40}, true)
+	sim.state.shields = [first, first.merged({"id": 2, "x": first.x + 3000, "health": 70}, true)]
+	sim.state.crews[0].merge({"task": "repair_shield", "target_x": first.x, "target_y": first.y}, true)
+	sim.state.crews[1].merge({"x": first.x, "y": first.y}, true)
+	_sim.advanced.emit(sim.steps)
+	orders.toggle_crew(2)
+	orders.repair_shield()
+	_check(sim.command.type == "repair_shield" and sim.command.shield == 2, "it takes the one that nobody repairs: %s" % sim.command)
+	sim.state.shields[1].health = sim.state.shields[1].max_health
+	_sim.advanced.emit(sim.steps)
+	if orders.chosen_crew() != 2:
+		orders.toggle_crew(2)
+	orders.repair_shield()
+	_check(sim.command.shield == 1, "or helps, if there is no other: %s" % sim.command)
+	sim.state.shields.resize(1)

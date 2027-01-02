@@ -39,8 +39,16 @@ var _running := false
 @onready var _setup_scroll: FitScroll = %SetupScroll
 @onready var _over_rows: Control = %OverRows
 
-## A button about the whole run, away from the orders. It stays in view whatever is chosen.
-var _run_order: Button
+## Buttons about the whole run, away from the orders. They stay in view whatever is chosen, and
+## never show at the same time.
+var _run_orders: Array[Button] = []
+## The one that shows, or any of them.
+var _run_order: Button:
+	get:
+		for button in _run_orders:
+			if button.visible:
+				return button
+		return null if _run_orders.is_empty() else _run_orders[0]
 ## Hides it without changing whether it is offered.
 var _run_order_place := Control.new()
 
@@ -50,7 +58,6 @@ func _ready() -> void:
 	pace.speed_pressed.connect(speed_pressed.emit)
 	pace.more_toggled.connect(_show_setup)
 	orders.cancel_pressed.connect(cancel_pressed.emit)
-	orders.refused.connect(notice.show_notice)
 	orders.crew_pressed.connect(func(_crew: int) -> void: pace.open_more(false))
 	orders.menu.opened.connect(pace.open_more.bind(false))
 	orders.hold_panels(%OrderPanels)
@@ -97,18 +104,33 @@ func add_top_panel(panel: Control) -> void:
 		change.connect(_place_notice)
 
 
-## Takes the button about the whole run.
+## Scrolls to a panel at the top that the player opened.
+func reveal_at_top(panel: Control) -> void:
+	if panel.visible:
+		_top.reveal(panel)
+
+
+## Takes a button about the whole run.
 func add_run_order(button: Button) -> void:
-	_run_order = button
+	_run_orders.append(button)
 	button.custom_minimum_size.y = OrderBar.FINGER
 	_run_order_place.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_over_rows.add_child(_run_order_place)
+	if _run_order_place.get_parent() == null:
+		_over_rows.add_child(_run_order_place)
+		for change: Signal in [_gap.item_rect_changed, orders.menu.visibility_changed, orders.crew_menu.visibility_changed]:
+			change.connect(_place_run_order)
 	_run_order_place.add_child(button)
 	LineIcons.fit(button)
 	for change: Signal in [button.visibility_changed, button.minimum_size_changed]:
 		change.connect(_place_notice, CONNECT_DEFERRED)
-	for change: Signal in [_gap.item_rect_changed, orders.menu.visibility_changed, orders.crew_menu.visibility_changed]:
-		change.connect(_place_run_order)
+
+
+## Does what a press on that button does.
+func press_run_order() -> void:
+	if _run_order != null and _run_order.is_visible_in_tree():
+		_run_order.pressed.emit()
+	else:
+		notice.show_notice(tr("keys.no_run_order"))
 
 
 ## In the corner at the top right if the panels leave it free, or right below them. There it makes
@@ -207,9 +229,12 @@ func _share_height() -> void:
 	# A message lies over the map. Panels that would reach under it end above it instead.
 	if notice.visible and not notice.top_level:
 		left -= notice.get_combined_minimum_size().y
-	elif _run_order != null and _run_order.is_visible_in_tree() and _is_run_order_under():
-		left -= _run_order.size.y
 	left -= gaps * _rows.get_theme_constant(&"separation")
+	if _run_order != null and _run_order.is_visible_in_tree() and _is_run_order_under():
+		# The message often asks for a second press on it, so both show if the clock still fits.
+		var without := left - _run_order.size.y - _rows.get_theme_constant(&"separation")
+		if without >= LEAST_TOP or not notice.visible or notice.top_level:
+			left = without
 	# A long message in large text can be too high even for the clock alone. Then it reaches over
 	# the orders, and not under the clock.
 	notice.lower(maxf(LEAST_TOP - left, 0.0))
@@ -255,6 +280,14 @@ func covered_parts() -> Array[Rect2]:
 		if panel.is_visible_in_tree():
 			parts.append(panel.get_global_rect())
 	return parts
+
+
+## The part of the screen between the clock and the buttons, with nothing lasting over it.
+func map_part() -> Rect2:
+	var part := safe_part()
+	var bottom := orders.get_global_rect().position.y
+	var top := minf(_top.get_global_rect().end.y, bottom - 1.0)
+	return Rect2(part.position.x, top, part.size.x, bottom - top)
 
 
 ## On a phone on its side, messages go beside the panel at the top, unless a report is there.

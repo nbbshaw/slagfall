@@ -66,9 +66,9 @@ func _ready() -> void:
 	_hud.pause_pressed.connect(_on_pause_pressed)
 	_hud.speed_pressed.connect(_sim.set_speed)
 	_hud.cancel_pressed.connect(_orders.clear)
-	_hud.status.stores_pressed.connect(func() -> void: _hud.notice.show_notice(tr("screen.rare_metal")))
+	_hud.status.stores_pressed.connect(_on_stores_pressed)
 	_hud.setup_opened.connect(_orders.clear)
-	_hud.orders.crew_pressed.connect(_orders.toggle_crew)
+	_hud.orders.crew_pressed.connect(_on_crew_pressed)
 	_hud.orders.add_crews_toggled.connect(func(on: bool) -> void: _orders.adding = on)
 	_hud.orders.all_crews_pressed.connect(_orders.choose_all_crews)
 	_hud.orders.shelter_pressed.connect(_orders.shelter)
@@ -84,7 +84,8 @@ func _ready() -> void:
 	_hud.hint.hint_shown.connect(_hud.targets.show_message)
 	_orders.command_given.connect(_on_command_given)
 	_orders.choice_changed.connect(_on_choice_changed)
-	_orders.notice_wanted.connect(_hud.notice.show_notice)
+	_orders.notice_wanted.connect(_say)
+	_hud.orders.refused.connect(_say)
 	_orders.notice_outdated.connect(_hud.notice.take_back)
 	for feature in RegionFeatures.ALL:
 		add_feature(feature.new())
@@ -142,10 +143,10 @@ func add_feature(feature: RegionFeature) -> void:
 	feature.sim = _sim
 	feature.camera = _camera
 	feature.order_given.connect(_on_command_given)
-	feature.notice_wanted.connect(_hud.notice.show_notice)
+	feature.notice_wanted.connect(_say)
 	_features.add_child(feature)
 	for button in feature.buttons():
-		if feature is StagesFeature:
+		if feature is StagesFeature or feature is FinishFeature:
 			_hud.add_run_order(button)
 		else:
 			_hud.orders.add_button(button)
@@ -378,7 +379,7 @@ func _on_event(event: Dictionary) -> void:
 	match event.type:
 		"order_refused":
 			_was_refused = true
-			_hud.notice.show_notice(_refusal(event.reason))
+			_say(_refusal(event.reason))
 		"crew_awaits_treatment":
 			_awaiting[_crew_name(event.crew)] = event.rare_metal_cost
 			_hud.notice.show_notice(_who_awaits_treatment())
@@ -589,6 +590,33 @@ func _on_question_answered(question: String, answer: String) -> void:
 
 func _crew_name(id: int) -> String:
 	return _crew_names.get(id, tr("screen.crew.unknown"))
+
+
+## Shows a message. A player who lacks metal also reads which crews could fetch some.
+func _say(words: String) -> void:
+	if words == tr("screen.refused.not_enough_metal") and _sim.is_running():
+		words = " ".join([words, IdleCrews.advice(_sim.snapshot())]).strip_edges()
+	_hud.notice.show_notice(words)
+
+
+## Shows everything that is stored, or without goods only what the rare metal is for.
+func _on_stores_pressed() -> void:
+	for feature: Node in _features.get_children():
+		if feature is StoresFeature and (feature as StoresFeature).toggle():
+			_hud.reveal_at_top((feature as StoresFeature).top_panel())
+			return
+	_hud.notice.show_notice(tr("screen.rare_metal"))
+
+
+## Chooses a crew or lets it go. One that waits for work out of sight comes into view.
+func _on_crew_pressed(id: int) -> void:
+	_orders.toggle_crew(id)
+	var snapshot := _sim.snapshot()
+	for crew: Dictionary in snapshot.crews:
+		if crew.id == id and _orders.chosen_crew() == id and IdleCrews.is_idle(crew, snapshot):
+			var at := Ground.to_world(crew.x, crew.y)
+			if not _hud.map_part().has_point(_camera.unproject_position(at)):
+				_camera.look_at_ground(at)
 
 
 ## Says why the simulation refused an order. It may give reasons this does not know.

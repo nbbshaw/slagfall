@@ -51,6 +51,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		hud.pace.toggle_more()
 	elif event.is_action_pressed(&"map_list"):
 		_press_list()
+	elif event.is_action_pressed(&"run_order"):
+		if _can_order():
+			hud.press_run_order()
+	elif event.is_action_pressed(&"stores"):
+		if _can_order():
+			hud.status.stores_pressed.emit()
 	elif event.is_action_pressed(&"ui_focus_next") and hud.setup.visible:
 		# Godot only moves on from a control that already has the keys.
 		hud.setup.focus_first()
@@ -88,7 +94,7 @@ func _can_order() -> bool:
 func _choose_crew(number: int) -> void:
 	for crew: Dictionary in sim.snapshot().crews:
 		if crew.id == number:
-			orders.toggle_crew(number)
+			hud.orders.crew_pressed.emit(number)
 			return
 	hud.notice.show_notice(tr("keys.no_crew").format({"number": number}))
 
