@@ -89,6 +89,7 @@ func _ready() -> void:
 	_orders.notice_wanted.connect(_say)
 	_hud.orders.refused.connect(_say)
 	_orders.notice_outdated.connect(_hud.notice.take_back)
+	_orders.map_needed.connect(_hud.notice.hide)
 	for feature in RegionFeatures.ALL:
 		add_feature(feature.new())
 	_hud.orders.menu.gather(_features.offers())
@@ -359,6 +360,8 @@ func _show_snapshot() -> void:
 	_region.show_charges(charged)
 	_hud.orders.charged = charged
 	_hud.orders.crew_notes = notes
+	_hud.orders.crews_to_move = _features.crews_to_move()
+	_orders.crews_to_move = _hud.orders.crews_to_move
 	_hud.show_snapshot(snapshot, _sim.steps_per_second())
 	_on_choice_changed()
 
@@ -454,7 +457,7 @@ func _on_crew_in_zone(event: Dictionary) -> void:
 
 func _say_who_leaves() -> void:
 	_hud.notice.show_notice(tr_n("accessibility.paused.leave", "accessibility.paused.leave.many", _leaving.size()).format(
-			{"crews": tr("screen.list.names").join(_leaving)}))
+			{"crews": Orders.names_of(_leaving)}))
 	_leaving.clear()
 
 
@@ -470,9 +473,9 @@ func _on_phase_started(event: Dictionary) -> void:
 			_hud.question.forget_result()
 			if AccessOptions.pause_at_warning:
 				_sim.set_paused(true)
-				_hud.notice.show_notice(tr("accessibility.paused.warning"))
+				_hud.notice.show_notice(tr("accessibility.paused.areas" if RoughFeature.hides_places(_sim.snapshot()) else "accessibility.paused.warning"))
 			else:
-				_hud.notice.show_notice(tr("screen.warning"))
+				_hud.notice.show_notice(tr("rough.warning" if RoughFeature.hides_places(_sim.snapshot()) else "screen.warning"))
 		"salvage":
 			var others := _features.losses()
 			var title := _report.title(others)

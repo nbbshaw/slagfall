@@ -74,7 +74,7 @@ pub(super) fn lay(from: u32, to: Option<u32>) -> Order {
     })
 }
 
-fn repair(crew: u32, belt: u32) -> Order {
+pub(super) fn repair(crew: u32, belt: u32) -> Order {
     Order::Chains(ChainOrder::RepairBelt { crew, belt })
 }
 
@@ -121,7 +121,7 @@ pub(super) fn whole_line_on(seed: u64, rules: Rules) -> Sim {
 }
 
 /// One piece of slag, which lands near enough to cut every belt.
-fn rules_that_cut() -> Rules {
+pub(super) fn rules_that_cut() -> Rules {
     let mut rules = chain_rules();
     rules.falls = rules_with_small_slag(1).falls;
     rules.falls.blast_radius_per_size = 1;

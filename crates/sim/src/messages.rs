@@ -20,6 +20,7 @@ use crate::levels::{LevelEvent, LevelOrder, LevelsView, Specialist};
 use crate::loss::{LossEvent, LossOrder, MemorialView};
 use crate::machines::{MachineEvent, MachineOrder, SiteView};
 use crate::masts::MastSight;
+use crate::menders::{MenderEvent, MenderOrder, MendersView};
 use crate::opponents::{HiveEvent, HiveOrder, HiveView};
 use crate::people::{PeopleEvent, PersonView};
 use crate::power::{PowerEvent, PowerView};
@@ -122,6 +123,8 @@ pub enum Order {
     Levels(LevelOrder),
     #[serde(untagged)]
     Fighters(FighterOrder),
+    #[serde(untagged)]
+    Menders(MenderOrder),
 }
 
 /// One thing that happened, for the game to show or play a sound for.
@@ -358,6 +361,8 @@ pub enum EventKind {
     #[serde(untagged)]
     Fighters(FighterEvent),
     #[serde(untagged)]
+    Menders(MenderEvent),
+    #[serde(untagged)]
     Rough(RoughEvent),
     #[serde(untagged)]
     Stores(StoreEvent),
@@ -523,6 +528,9 @@ pub enum RefusedReason {
     NoSuchFighter,
     /// The command center has as many as it can lead, with those on order.
     TooManyFighters,
+    NoSuchMender,
+    /// Those on order and those that are down count too.
+    TooManyMenders,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -557,6 +565,7 @@ pub enum TaskKind {
     BreakPods,
     TakeTruck,
     RepairTruck,
+    RepairMender,
     SetUpBuilding,
     /// Packing it up, and then on the way with it and setting it up again.
     MoveBuilding,
@@ -681,6 +690,9 @@ pub struct Snapshot {
     /// `None` while lasting upgrades are off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lasting: Option<LastingView>,
+    /// `None` while menders are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub menders: Option<MendersView>,
 }
 
 /// Harm done by slag of size 1. Size 2 does twice as much, and so on.
