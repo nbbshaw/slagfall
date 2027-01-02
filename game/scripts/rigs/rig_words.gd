@@ -35,5 +35,10 @@ static func names(ids: Array) -> String:
 	return _tr("rigs.several").format({"numbers": Orders.names_of(ids.map(func(id: int) -> String: return str(id)))})
 
 
+## A ram is a fighter as the guard rigs are, with a plow in place of a gun.
+static func is_ram(snapshot: Dictionary, id: int) -> bool:
+	return snapshot.get("rams", {}).get("all", []).any(func(ram: Dictionary) -> bool: return ram.fighter == id)
+
+
 static func _tr(key: String) -> String:
 	return TranslationServer.translate(key)

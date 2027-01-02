@@ -390,62 +390,61 @@ func test_five_crews_share_a_row_in_large_text() -> void:
 	hud.get_node("SafeArea")._fit_screen()
 
 
-func test_upgrading_one() -> void:
+func test_upgrading_all_of_them() -> void:
 	var sim := await _rig_run(2)
-	var part := {"on": "fighter", "rare_metal": 0, "metal": 40, "reach": 512}
+	var part := {"on": "fighter", "needs": null, "rare_metal": 5, "metal": 60}
 	sim.state.metal = 100
-	sim.state["upgrades"] = {"fitted": [], "parts": [part.merged({"upgrade": "extra_plates", "needs": null, "max_health": 190}),
-			part.merged({"upgrade": "double_armor", "needs": "extra_plates", "rare_metal": 10, "max_health": 300}),
-			part.merged({"upgrade": "long_gun", "needs": "extra_plates", "rare_metal": 10, "max_health": 150, "reach": 1024}, true)]}
+	sim.state.rare_metal = 10
+	sim.state["upgrades"] = {"fitted": [], "parts": [part.merged({"upgrade": "extra_plates", "max_health": 450, "reach": 512}),
+			part.merged({"upgrade": "long_gun", "max_health": 150, "reach": 768})]}
+	sim.state.fighters.merge({"max_health": 150, "reach": 512}, true)
 	_show(sim)
 	await _frames()
 	await _tap(_badge(1))
 	await _frames()
-	_check(_control("UpgradeRig").is_visible_in_tree() and not _control("AllRigs").is_visible_in_tree(), "one that is chosen can be upgraded")
+	_check(_control("AllRigs").is_visible_in_tree() and not _control("UpgradeRig").is_visible_in_tree(), "with one chosen, the next step is to choose all")
+	await _tap(_centre("AllRigs"))
+	await _frames()
+	_check(_control("UpgradeRig").is_visible_in_tree() and not _control("AllRigs").is_visible_in_tree(), "with all chosen they can be upgraded")
 	await _tap(_centre("UpgradeRig"))
 	var words := _control("UpgradePanel").find_child("PlacingWords", true, false) as Label
-	_check(_control("UpgradePanel").is_visible_in_tree() and "Extra plates. 27% more health." in words.text, "the first step: " + words.text)
-	_check("The guard rig must be at the outpost" in words.text, "it has to be at the outpost: " + words.text)
-	sim.state.fighters.all[0].merge({"x": sim.state.pad.x, "y": sim.state.pad.y}, true)
-	_show(sim)
-	_check("must be at the outpost" not in words.text, "there it can be fitted: " + words.text)
+	_check(_control("UpgradePanel").is_visible_in_tree() and "200% more health." in words.text, "the first choice: " + words.text)
+	_check("For every guard rig" in words.text and "only one" in words.text and "outpost" not in words.text, "it is for all, wherever they are: " + words.text)
+	await _press_key(KEY_U)
+	_check("50% farther." in words.text, "the other choice: " + words.text)
 	sim.command = {}
 	await _tap(_centre("FitUpgrade"))
-	_check(sim.command.get("type") == "fit_upgrade" and sim.command.upgrade == "extra_plates" and sim.command.id == 1, "the button pays: %s" % sim.command)
-	_event({"type": "upgrade_fitted", "upgrade": "extra_plates", "on": "fighter", "id": 1, "x": 0, "y": 0, "metal": 40, "rare_metal": 0, "ready_at_step": 1})
-	_check("Extra plates is fitted to the guard rig" in _text("Notice"), "a message says so: " + _text("Notice"))
-	sim.state.upgrades.fitted = [{"on": "fighter", "id": 1, "upgrade": "extra_plates"}]
-	sim.state.fighters.all[0].merge({"health": 190, "max_health": 190, "reach": 512}, true)
+	_check(sim.command.get("type") == "fit_upgrade" and sim.command.upgrade == "long_gun" and sim.command.id == 0, "the button pays: %s" % sim.command)
+	_event({"type": "upgrade_fitted", "upgrade": "long_gun", "on": "fighter", "id": 0, "x": 0, "y": 0, "metal": 60, "rare_metal": 5, "ready_at_step": 1})
+	_check("Long gun is fitted to every guard rig" in _text("Notice"), "a message says so: " + _text("Notice"))
+	sim.state.upgrades.fitted = [{"on": "fighter", "id": 0, "upgrade": "long_gun"}]
 	_show(sim)
-	_check("190 of 190" in _rigs().things(sim.state)[0].text and "Extra plates" in _rigs().things(sim.state)[0].text, "the list has both: " + _rigs().things(sim.state)[0].text)
-	_check("150 of 150" in _rigs().things(sim.state)[1].text, "the other one is as before")
-	orders.clear()
-	_rigs()._toggle(1)
 	await _frames()
-	await _press_key(KEY_U)
-	await _press_key(KEY_U)
-	_check("100% farther. 21% less health." in words.text, "then the choice: " + words.text)
-	_rigs()._toggle(2)
-	await _frames()
-	_check(not _control("UpgradePanel").visible, "two at once get none")
-	_rigs()._toggle(1)
-	await _frames()
-	_check(_control("UpgradeRig").is_visible_in_tree(), "the second one alone can be upgraded")
+	for index in 2:
+		_check("Long gun" in _rigs().things(sim.state)[index].text, "the list says it of each: " + _rigs().things(sim.state)[index].text)
+	_check(_control("AllRigs").is_visible_in_tree() and not _control("UpgradeRig").is_visible_in_tree(), "and there is no second one to buy")
+	# A ram is a fighter too, but gets none of this.
 	sim.state["rams"] = {"all": [{"fighter": 2}]}
 	_show(sim)
+	_check("Long gun" in _rigs().things(sim.state)[0].text and "Long gun" not in _rigs().things(sim.state)[1].text, "a ram has no part")
+	sim.state.upgrades.fitted = []
+	_show(sim)
+	orders.clear()
+	_rigs()._choose_all()
 	await _frames()
-	_check(not _control("UpgradeRig").is_visible_in_tree(), "but not if it is a ram")
-	_rigs()._toggle(1)
+	_check(_control("UpgradeRig").is_visible_in_tree(), "a ram among them changes nothing")
+	sim.state.rams.all = [{"fighter": 1}, {"fighter": 2}]
+	_show(sim)
 	await _frames()
-	_check(_control("AllRigs").is_visible_in_tree() and not _control("UpgradeRig").is_visible_in_tree(), "and the button for all is back")
+	_check(not _control("UpgradeRig").is_visible_in_tree(), "but rams alone get no offer")
 
 
 func test_upgrading_fits_every_phone() -> void:
 	var sim := await _rig_run(6)
-	var part := {"on": "fighter", "needs": "extra_plates", "rare_metal": 10, "metal": 40, "reach": 512, "max_health": 300}
+	var part := {"on": "fighter", "needs": null, "rare_metal": 5, "metal": 60}
 	sim.state.metal = 100
-	sim.state["upgrades"] = {"fitted": [{"on": "fighter", "id": 1, "upgrade": "extra_plates"}],
-			"parts": [part.merged({"upgrade": "extra_plates", "needs": null, "max_health": 190}, true), part.merged({"upgrade": "double_armor"}), part.merged({"upgrade": "long_gun", "max_health": 150, "reach": 1024}, true)]}
+	sim.state["upgrades"] = {"fitted": [], "parts": [part.merged({"upgrade": "extra_plates", "max_health": 450, "reach": 512}),
+			part.merged({"upgrade": "long_gun", "max_health": 150, "reach": 768})]}
 	_show(sim)
 	var area: SafeArea = hud.get_node("SafeArea")
 	var was_clear := area.clear_part
@@ -458,7 +457,7 @@ func test_upgrading_fits_every_phone() -> void:
 			tree.root.size = size
 			area._fit_screen()
 			orders.clear()
-			_rigs()._toggle(1)
+			_rigs()._choose_all()
 			await _frames()
 			var said := " at %d by %d, %d%%" % [size.x, size.y, roundi(factor * 100)]
 			# An upright phone with room for all orders shows the usual button, and the rigs' row stays as it is.
@@ -479,7 +478,7 @@ func test_upgrading_fits_every_phone() -> void:
 				await _frames()
 				_check(Rect2(strip, size - strip).encloses(_control("FitUpgrade").get_global_rect()), "scrolling shows the button that pays" + said)
 				continue
-			for name: String in ["Pause", "Rig1", "Rig6", own, "Part_double_armor", "Part_long_gun", "FitUpgrade"]:
+			for name: String in ["Pause", "Rig1", "Rig6", own, "Part_extra_plates", "Part_long_gun", "FitUpgrade"]:
 				_check(_control(name).is_visible_in_tree() and Rect2(strip, size - strip).encloses(_control(name).get_global_rect()),
 						name + " is in sight with the choice open" + said + ": %s" % _control(name).get_global_rect())
 			_check(size.y > size.x or hud.orders.size.y == high, "nothing moves for it" + said)
@@ -492,7 +491,7 @@ func test_upgrading_fits_every_phone() -> void:
 
 func test_an_upgrade_changes_its_look() -> void:
 	var rig := {"id": 1, "x": 8192, "y": 8192, "health": 150, "home": null, "sheltered": false, "enemy": null}
-	var looks := {"": ["base", "top"], "extra_plates": ["base_plated", "top"], "double_armor": ["base_armored", "top"], "long_gun": ["base", "top_long"]}
+	var looks := {"": ["base", "top"], "extra_plates": ["base_plated", "top"], "long_gun": ["base", "top_long"]}
 	Looks.models = true
 	var shape := RigShape.new(rig)
 	for upgrade: String in looks:
