@@ -151,6 +151,30 @@
   },
   {
    "speaker": "tally",
+   "event": "enemy_hit_fighter",
+   "when": {},
+   "rank": 3,
+   "once_per_run": false,
+   "lines": [
+    "tally.enemy_hit_fighter.1",
+    "tally.enemy_hit_fighter.2"
+   ],
+   "plain": "tally.enemy_hit_fighter.plain"
+  },
+  {
+   "speaker": "tally",
+   "event": "fighter_hurt",
+   "when": {},
+   "rank": 3,
+   "once_per_run": false,
+   "lines": [
+    "tally.fighter_hurt.1",
+    "tally.fighter_hurt.2"
+   ],
+   "plain": "tally.fighter_hurt.plain"
+  },
+  {
+   "speaker": "tally",
    "event": "enemy_hit_building",
    "when": {},
    "rank": 4,
