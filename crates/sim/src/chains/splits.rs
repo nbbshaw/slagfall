@@ -9,6 +9,7 @@
 //! The player can also let one belt come first. It takes all it can, and the others share the rest.
 
 use std::cmp::Reverse;
+use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
@@ -224,8 +225,9 @@ impl Chains {
         percent: u32,
     ) -> u32 {
         // Only belts from the same building can share a stretch, so the others don't matter.
-        let joined = || self.belts.iter().filter(|belt| belt.joins(building));
-        let matters = |belt: &&Belt| joined().any(|one| one.from == belt.from);
+        let joined = self.belts.iter().filter(|belt| belt.joins(building));
+        let from: BTreeSet<u32> = joined.map(|belt| belt.from).collect();
+        let matters = |belt: &&Belt| from.contains(&belt.from);
         let mut left: Vec<Belt> = self.belts.iter().filter(matters).cloned().collect();
         let step = self.flows.step();
         let mut metal = 0;
