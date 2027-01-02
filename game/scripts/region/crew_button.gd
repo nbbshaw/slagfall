@@ -16,6 +16,7 @@ var words := ""
 
 var _mark := TextureRect.new()
 var _second := Label.new()
+var _job := TextureRect.new()
 var _first := Label.new()
 var _health := Control.new()
 var _share := 1.0
@@ -31,6 +32,9 @@ func _init() -> void:
 	_mark.texture = ChargeMark.picture()
 	_mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
+	_job.name = "Job"
+	_job.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_job.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
 	_health.name = "Health"
 	_first.name = "First"
 	_first.theme_type_variation = &"CrewLabel"
@@ -40,7 +44,7 @@ func _init() -> void:
 	_idle.hide()
 	_idle.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_idle.draw.connect(_draw_idle)
-	for part: Control in [_first, _second, _mark, _health, _idle]:
+	for part: Control in [_first, _second, _mark, _job, _health, _idle]:
 		part.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(part)
 	for label: Label in [_first, _second]:
@@ -71,6 +75,7 @@ func show_crew(crew: Dictionary, says: String, all_words: String, carries_charge
 	_second.offset_top = heights[0]
 	_second.offset_bottom = -_thick() - 2.0
 	_health.offset_top = -_thick() - 4.0
+	_show_job(crew, -heights[1] - _thick() - 2.0)
 	_mark.visible = carries_charge
 	var mark_size := ChargeMark.SIZE * minf(TextSize.factor, 1.4)
 	# Clear of the corners that mark an idle crew.
@@ -85,6 +90,23 @@ func show_crew(crew: Dictionary, says: String, all_words: String, carries_charge
 	if share != _share:
 		_share = share
 		_health.queue_redraw()
+
+
+## Stands before the number, and the words make way for it. `below` is where the first line ends.
+func _show_job(crew: Dictionary, below: float) -> void:
+	var room := JobMark.room(crew)
+	_job.visible = room > 0.0
+	_first.offset_left = room
+	if room > 0.0:
+		_job.texture = JobMark.picture(crew.specialist)
+		var wide := room - 3.0
+		# The first line is in the middle of what this leaves.
+		var from := -(room + _line_width(_first, _first.text)) / 2.0
+		_job.set_anchors_preset(Control.PRESET_CENTER)
+		_job.offset_left = from
+		_job.offset_right = from + wide
+		_job.offset_top = (below - wide) / 2.0
+		_job.offset_bottom = (below + wide) / 2.0
 
 
 ## How wide it must be for these words.
