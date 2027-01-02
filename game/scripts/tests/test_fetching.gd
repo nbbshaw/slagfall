@@ -67,7 +67,7 @@ func test_price_of_each_crew() -> void:
 	sim.state.crews[1].can_be_treated = true
 	_show(sim)
 	orders.toggle_crew(1)
-	_check("20" in _text("Treat") and "20 rare" in _notice(), "one that was brought home costs less: " + _text("Treat"))
+	_check("20" in _text("Treat") and "◆20" in _notice(), "one that was brought home costs less: " + _text("Treat"))
 	orders.toggle_crew(2)
 	_check("30" in _text("Treat"), "than one that was not: " + _text("Treat"))
 	hud.targets.open()

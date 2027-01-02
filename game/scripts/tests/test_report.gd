@@ -206,3 +206,21 @@ func test_it_says_early_that_rare_metal_is_the_score() -> void:
 		await _slide(0, line.get_center() + Vector2(0, 40), Vector2(0, 40))
 		await _touch(0, line.get_center() + Vector2(0, 40), false)
 		_check(not hud.notice.visible, "a finger that scrolls there says nothing at %s" % size)
+
+
+func test_the_last_salvage_says_that_it_is_over() -> void:
+	var sim := _new_paused_run()
+	sim.state.merge({"phase": "salvage", "fall": sim.state.last_fall}, true)
+	_sim.advanced.emit(sim.steps)
+	_check(_text("Phase").begins_with("The last slag is down. You made it."), "nothing is left to fear: " + _text("Phase"))
+	_check(hud.status.short_phase().begins_with("You made it"), "also in short: " + hud.status.short_phase())
+	_check("Stop the wave" in _last_phase({"waves": {"here": {}, "coming": null, "phase_waits_until_step": null}}), "but not with a wave there")
+	for stage: String in ["clear", "secure"]:
+		_check("You made it" not in _last_phase({"stages": {"stage": stage}}), "nor in a region that is still at " + stage)
+	_check("You made it" in _last_phase({"stages": {"stage": "settle"}}), "but in one that has passed its last stand")
+	_check("You made it" not in _last_phase({"fall": 1}), "nor before the last fall")
+
+
+func _last_phase(changes: Dictionary) -> String:
+	hud.status.show_snapshot(_sim.snapshot().merged(changes, true), 10)
+	return _text("Phase")

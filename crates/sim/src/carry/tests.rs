@@ -69,6 +69,7 @@ fn with_piles(rules: Rules, piles: &[(i32, i32, u32, u32)]) -> Sim {
             metal,
             rare_metal,
             landed_on_step: 0,
+            is_scrap: false,
         });
     }
     sim

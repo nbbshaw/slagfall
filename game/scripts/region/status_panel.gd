@@ -52,6 +52,8 @@ func _gui_input(event: InputEvent) -> void:
 	var at: Vector2 = global_position + event.position
 	if event.pressed:
 		var line := _stores.get_global_rect()
+		if _goods.visible:
+			line = line.merge(_goods.get_global_rect())
 		var touch := line.grow_individual(0.0, maxf(LEAST_TOUCH - line.size.y, 0.0) / 2.0, 0.0, maxf(LEAST_TOUCH - line.size.y, 0.0) / 2.0)
 		_pressed_at = at if _stores.visible and touch.has_point(at) else Vector2.INF
 	elif _pressed_at.is_finite():
@@ -121,14 +123,25 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	_stores.show()
 	_goods.text = ChargeWords.stores(snapshot)
 	_goods.visible = not _goods.text.is_empty()
+	if _goods.visible:
+		_goods.text = tr("stores.more").format({"words": _goods.text})
 	# Changes of the screen or the text size call fit_text() themselves.
 	if _fitted != [phase.text, _stores.text, _goods.text]:
 		fit_text()
 
 
+## What the last salvage of a run adds to its name: the slag is over, and perhaps the danger. A
+## region with stages is won once it is in the last one, so before that it adds nothing.
+static func _how_it_ends(snapshot: Dictionary) -> String:
+	if snapshot.fall < snapshot.last_fall or snapshot.get("stages", {}).get("stage", "settle") != "settle":
+		return ""
+	var waves: Dictionary = snapshot.get("waves", {})
+	return ".last" if waves.get("here") == null and waves.get("coming") == null else ".wave"
+
+
 ## `waiting` takes the place of the clock while something holds it up.
 func _show_phase(snapshot: Dictionary, seconds_left: int, waiting: String) -> void:
-	var key: String = snapshot.phase if snapshot.outcome == null else "over"
+	var key: String = "over" if snapshot.outcome != null else "salvage" + _how_it_ends(snapshot) if snapshot.phase == "salvage" else snapshot.phase
 	var details := {"fall": snapshot.fall, "last_fall": snapshot.last_fall,
 			"time": "%d:%02d" % [seconds_left / 60, seconds_left % 60]}
 	phase.text = waiting if not waiting.is_empty() else tr("screen.phase." + key).format(details)
