@@ -1168,7 +1168,7 @@ fn with_mines(mut rules: Rules) -> Rules {
     let shipped = fall_loop::content("mines").replace("\"on\": false,", "");
     let mut mines: MineRules = serde_json::from_str(&shipped).unwrap();
     mines.goods = "sulphur".into();
-    (mines.goods_each, mines.slag_reach) = (1, 1024);
+    (mines.metal, mines.goods_each, mines.slag_reach) = (0, 1, 1024);
     rules.mines = Some(mines);
     rules
 }
