@@ -8,5 +8,6 @@
   "rally": { "speed_percent": 200, "seconds": 15, "rest_seconds": 3 },
   "evacuation_drill": { "spare_seconds": 1 },
   "foreman_school": true,
-  "first_aid_course": { "health_percent": 50 }
+  "first_aid_course": { "health_percent": 50 },
+  "focus_fire": { "reach_percent": 125 }
 }

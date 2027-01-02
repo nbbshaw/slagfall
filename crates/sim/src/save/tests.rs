@@ -1678,6 +1678,8 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
             55 + random.below(3)
         } else if sim.rules.rams.is_some() && random.below(16) == 0 {
             58
+        } else if sim.rules.trainings.is_some() && random.below(16) == 0 {
+            59
         } else {
             random.below(53)
         };
@@ -1796,8 +1798,11 @@ fn play_at_random(sim: &mut Sim, random: &mut Random) {
                 y,
             }),
             58 => Order::Rams(RamOrder::BuyRam),
+            59 => Order::Trainings(TrainingOrder::MarkEnemy {
+                enemy: (random.below(4) > 0).then_some(building),
+            }),
             45 => Order::Trainings(TrainingOrder::Train {
-                training: Training::ALL[random.below(4) as usize],
+                training: Training::ALL[random.below(5) as usize],
                 pay: Pay::Metal,
             }),
             46 => Order::Trainings(TrainingOrder::Rally),
@@ -2612,6 +2617,43 @@ fn a_save_with_impossible_first_aid_is_refused() {
     ] {
         let refused = with(path, value).expect_err(what).to_string();
         assert!(refused.contains("gets first aid"), "{what}: {refused}");
+    }
+}
+
+#[test]
+fn a_save_with_an_impossible_mark_is_refused() {
+    let went = |command: &Command| {
+        let order = &command.order;
+        matches!(order, Order::Trainings(TrainingOrder::MarkEnemy { .. }))
+    };
+    let replay = recordings().find(|one| one.commands.iter().any(went));
+    let mut save = None;
+    replay
+        .unwrap()
+        .watch(|sim, _| {
+            if sim.marked_enemy().is_some() {
+                save.get_or_insert_with(|| body(sim));
+            }
+        })
+        .unwrap();
+    let save = save.unwrap();
+    let with = |path: &str, value: Value| {
+        let mut save = save.clone();
+        *save.pointer_mut(path).expect(path) = value;
+        load(&with_header(&save.to_string(), BUILD)).map(|_| ())
+    };
+    let marked = "/trainings/state/marked";
+    assert_eq!(with(marked, Value::Null), Ok(()));
+    for (what, path, value) in [
+        ("nobody", marked, 99.into()),
+        (
+            "never trained",
+            "/trainings/state/taken",
+            serde_json::json!([]),
+        ),
+    ] {
+        let refused = with(path, value).expect_err(what).to_string();
+        assert!(refused.contains("the marked enemy"), "{what}: {refused}");
     }
 }
 

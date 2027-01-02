@@ -322,7 +322,13 @@ impl Random {
                 } else {
                     Pay::Metal
                 };
+                let enemies = now.waves.iter().flat_map(|waves| &waves.enemies);
+                let enemy = self.id(enemies.map(|one| one.id));
+                let can_mark = (now.trainings.iter()).any(|all| all.focus_fire.is_some());
                 Order::Trainings(match self.between(0, 4) {
+                    _ if can_mark && self.one_in(2) => TrainingOrder::MarkEnemy {
+                        enemy: (!self.one_in(5)).then_some(enemy),
+                    },
                     0..=2 => TrainingOrder::Train { training, pay },
                     3 => TrainingOrder::Rally,
                     _ => TrainingOrder::SchoolCrew {
@@ -928,6 +934,9 @@ struct Reached {
     menders_repaired: u32,
     crews_schooled: u32,
     got_up: u32,
+    marked: u32,
+    marks_ended: u32,
+    hit_from_afar: u32,
     orders_for_metal: u32,
     relief_arrived: u32,
     relief_left: u32,
@@ -1566,6 +1575,7 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
     check_supply_orders(before, after, events, seed);
     check_menders(before, after, events, seed);
     check_mines(before, after, events, seed);
+    check_marks(before, after, events, seed);
     let all_down = after.crews.iter().all(|crew| crew.health == 0);
     assert!(
         after.phase != Phase::Calm || !all_down || after.rare_metal >= cheapest,
@@ -2201,6 +2211,42 @@ fn check_power(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64)
     );
 }
 
+/// A mark comes and goes only with an event, and is on an enemy that the player sees. The guns that
+/// can hit it do so.
+fn check_marks(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64) {
+    let focus = |now: &Snapshot| now.trainings.as_ref()?.focus_fire.clone();
+    let mut marked = focus(before).and_then(|focus| focus.marked);
+    for event in events {
+        match event.kind {
+            EventKind::Trainings(TrainingEvent::EnemyMarked { enemy, .. }) => {
+                assert!(marked.is_none_or(|before| before == enemy), "seed {seed}");
+                marked = Some(enemy);
+            }
+            EventKind::Trainings(TrainingEvent::MarkEnded { enemy }) => {
+                assert_eq!(marked.take(), Some(enemy), "seed {seed}");
+            }
+            _ => {}
+        }
+    }
+    let Some(focus) = focus(after) else {
+        assert_eq!(marked, None, "seed {seed}");
+        return;
+    };
+    assert_eq!(marked, focus.marked, "seed {seed}: another mark");
+    let mut enemies = after.waves.iter().flat_map(|waves| &waves.enemies);
+    assert!(
+        marked.is_none_or(|marked| enemies.any(|one| one.id == marked)),
+        "seed {seed}: a mark on nobody"
+    );
+    let placed = after.buildings.iter().flat_map(|all| &all.placed);
+    let on_it = placed.filter(|one| {
+        let target = one.gun.as_ref().and_then(|gun| gun.target);
+        marked.is_some() && target == marked
+    });
+    let on_it: Vec<u32> = on_it.map(|one| one.id).collect();
+    assert_eq!(on_it, focus.guns, "seed {seed}: other guns");
+}
+
 /// Mines come and go only with an event, and there are never too many.
 fn check_mines(before: &Snapshot, after: &Snapshot, events: &[Event], seed: u64) {
     let laid = |now: &Snapshot| -> Option<Vec<u32>> {
@@ -2659,7 +2705,22 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
             EventKind::Guns(ref event) => match event {
                 GunEvent::BuildingSetUp { .. } => reached.guns_set_up += 1,
                 GunEvent::BuildingPacked { .. } => reached.guns_moved += 1,
-                GunEvent::GunFired { .. } => reached.shots += 1,
+                GunEvent::GunFired {
+                    building,
+                    x,
+                    y,
+                    enemy_x,
+                    enemy_y,
+                    ..
+                } => {
+                    reached.shots += 1;
+                    let placed = before.buildings.iter().flat_map(|all| &all.placed);
+                    let mut gun = placed.filter(|one| one.id == *building);
+                    let gun = gun.next().and_then(|one| one.gun.as_ref());
+                    let away = i64::from(x - enemy_x).pow(2) + i64::from(y - enemy_y).pow(2);
+                    let is_far = gun.is_some_and(|gun| away > i64::from(gun.reach).pow(2));
+                    reached.hit_from_afar += u32::from(is_far);
+                }
                 GunEvent::GunPowderSet { .. } => {}
                 GunEvent::GunLoaded { .. } => reached.guns_loaded += 1,
                 GunEvent::GunNotLoaded { .. } => reached.guns_not_loaded += 1,
@@ -2808,6 +2869,8 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 TrainingEvent::CrewEvacuated { .. } => reached.crews_evacuated += 1,
                 TrainingEvent::CrewSchooled { .. } => reached.crews_schooled += 1,
                 TrainingEvent::CrewGotUp { .. } => reached.got_up += 1,
+                TrainingEvent::EnemyMarked { .. } => reached.marked += 1,
+                TrainingEvent::MarkEnded { .. } => reached.marks_ended += 1,
                 _ => {}
             },
             EventKind::Stores(ref event) => match event {
@@ -2890,7 +2953,17 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
         rules.guns.as_mut().unwrap().guns[0].building.price.metal = 5;
         with_menders(rules, seed.is_multiple_of(4))
     } else if seed >= lasting_end && !against_hive {
-        with_trainings(with_roads(with_chains(easier(fall_loop))))
+        let mut rules = with_trainings(with_roads(with_chains(easier(fall_loop))));
+        // Focus fire is only for those with guns and lobbers. It is the one training there, so that
+        // it is often bought in time.
+        if (seed / 2).is_multiple_of(2) {
+            let trainings = rules.trainings.as_mut().unwrap();
+            (trainings.rally, trainings.evacuation_drill) = (None, None);
+            (trainings.first_aid_course, trainings.foreman_school) = (None, false);
+            with_kinds(with_waves(rules))
+        } else {
+            rules
+        }
     } else if seed >= loads_end && !has_stores && !against_hive {
         let rules = with_kinds(with_fighters(with_waves(easier(fall_loop))));
         // Half of them have fighters alone.
@@ -3425,6 +3498,9 @@ fn random_orders_never_break_a_run() {
             && reached.menders_repaired > 0
             && reached.crews_schooled > 0
             && reached.got_up > 0
+            && reached.marked > 0
+            && reached.marks_ended > 0
+            && reached.hit_from_afar > 0
             && reached.orders_for_metal > 0
             && reached.relief_arrived > 0
             && reached.relief_left > 0

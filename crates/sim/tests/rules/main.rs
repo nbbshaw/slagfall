@@ -25,6 +25,7 @@ mod familiar;
 mod fetching;
 mod fighters;
 mod first_aid;
+mod focus_fire;
 mod foreman_school;
 mod guns;
 mod handover;

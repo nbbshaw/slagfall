@@ -6,7 +6,7 @@ use super::*;
 use slagfall_sim::{Land, LevelOrder, Pay, Specialist, Training, TrainingEvent, TrainingOrder};
 
 /// Every calm from the second on offers this one only.
-fn with_only(mut rules: Rules, training: Training) -> Rules {
+pub(super) fn with_only(mut rules: Rules, training: Training) -> Rules {
     let mut trainings = training_rules();
     (trainings.rally, trainings.evacuation_drill) = (None, None);
     trainings.foreman_school = training == Training::ForemanSchool;

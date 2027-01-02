@@ -35,6 +35,10 @@ pub struct TrainingRules {
     pub foreman_school: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_aid_course: Option<AidRules>,
+    /// Needs guns, and lobbers, which are what guns usually can't reach. Without them it would not
+    /// be worth its price.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus_fire: Option<FocusRules>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -66,6 +70,13 @@ pub struct DrillRules {
 pub struct AidRules {
     /// What a crew has of its full health when it gets up.
     pub health_percent: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FocusRules {
+    /// From how far ground guns hit the marked enemy, against their usual reach.
+    pub reach_percent: u32,
 }
 
 impl TrainingRules {
@@ -103,6 +114,9 @@ impl TrainingRules {
         if let Some(aid) = &self.first_aid_course {
             in_range("first aid health_percent", aid.health_percent, 1, 100)?;
         }
+        if let Some(focus) = &self.focus_fire {
+            in_range("focus reach_percent", focus.reach_percent, 100, 1000)?;
+        }
         Ok(())
     }
 
@@ -120,6 +134,9 @@ impl TrainingRules {
             }
             Training::FirstAidCourse => self.first_aid_course.is_some(),
             Training::ForemanSchool => self.foreman_school && rules.levels.is_some(),
+            Training::FocusFire => {
+                self.focus_fire.is_some() && rules.guns.is_some() && rules.lobbers.is_some()
+            }
         }
     }
 }
