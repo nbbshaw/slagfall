@@ -2,6 +2,7 @@
 
 mod background;
 mod planet;
+mod progress;
 mod save_file;
 mod sim;
 mod to_godot;

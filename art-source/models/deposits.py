@@ -223,6 +223,15 @@ def load_metal() -> Model:
     return m
 
 
+def load_plate() -> Model:
+    """One repair plate for a shield, flat on the belt: a wide square with cut corners and a raised middle, like no other load."""
+    m = Model("load_plate", "goods", GOODS, sharp=True)
+    outline = [(0.45, -0.75), (0.75, -0.45), (0.75, 0.45), (0.45, 0.75), (-0.45, 0.75), (-0.75, 0.45), (-0.75, -0.45), (-0.45, -0.75)]
+    m.slab(outline, 0.18, (0, 0, 0), "HULL", along="z")
+    m.box((0.8, 0.8, 0.12), (0, 0, 0.18), "PAINT", narrow=(0.8, 0.8))
+    return m
+
+
 def load_sulphur() -> Model:
     """An open, square crate of angular lumps."""
     m = Model("load_sulphur", "goods", GOODS, sharp=True)
@@ -309,4 +318,4 @@ def load_ice() -> Model:
 
 
 MODELS = [deposit_metal, deposit_ice, deposit_sulphur, deposit_copper, deposit_sand, deposit_spent,
-          load_metal, load_sulphur, load_powder, load_copper, load_cable, load_sand, load_glass, load_motor, load_optic, load_ice]
+          load_metal, load_sulphur, load_powder, load_copper, load_cable, load_sand, load_glass, load_motor, load_optic, load_ice, load_plate]

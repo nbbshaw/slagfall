@@ -6,6 +6,7 @@ use slagfall_planet::{Region, RegionKind};
 use crate::rules::in_range;
 use crate::save::ensure;
 use crate::sim::Sim;
+use crate::stores::StoreEvent;
 use crate::{CalmView, EventKind, Outcome, Phase, RefusedReason, Rules, STEPS_PER_SECOND};
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
@@ -170,6 +171,7 @@ impl Sim {
         // What each feature does as a phase begins. The order is part of the rules.
         match phase {
             Phase::Calm => {
+                self.lost_property_expires();
                 self.prove_if_due();
                 self.announce_fall();
                 self.care_for_crews();
@@ -200,6 +202,7 @@ impl Sim {
             }
             Phase::Salvage => {
                 self.forget_side();
+                self.forget_mast_sights();
                 self.ask_again_before_a_trap();
                 self.settle_if_proven();
                 self.finish_audit();
@@ -241,6 +244,15 @@ impl Sim {
                 | EventKind::ShieldTookBlast { health: 0, .. }
                 | EventKind::CrewHurt { health: 0, .. }
         );
+        // Enemies can also break a storehouse before or after the slag.
+        self.clock.hard_fall |= self.clock.phase == Phase::Fall
+            && matches!(
+                kind,
+                EventKind::Stores(
+                    StoreEvent::ExplosionHurtCrew { health: 0, .. }
+                        | StoreEvent::ExplosionHurtShield { health: 0, .. }
+                )
+            );
     }
 
     /// The first and the last step on which the salvage after this fall can end. It depends on how
@@ -288,6 +300,7 @@ impl Sim {
             fall: self.clock.fall,
             rare_metal: self.salvage.rare_metal,
             rare_metal_gathered: self.salvage.rare_metal_gathered,
+            lost_to: self.lost_to(),
         });
     }
 

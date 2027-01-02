@@ -91,12 +91,17 @@ impl Settled {
             };
             save::write(&mut out, name, save::version_of(name), rules, state);
         }
-        save::with_header(FORMAT, &Value::Object(out).to_string(), build)
+        save::with_header(
+            FORMAT,
+            save::VERSION,
+            &Value::Object(out).to_string(),
+            build,
+        )
     }
 
     /// Reads a region back. It goes on exactly as the saved one would.
     pub fn load(text: &str) -> Result<(Self, Land), LoadError> {
-        let (build, saved) = save::sections(FORMAT, text)?;
+        let (build, saved) = save::sections(FORMAT, save::VERSION, text)?;
         Self::from_sections(saved).map_err(|why| why.naming_build(&build))
     }
 
@@ -173,7 +178,9 @@ impl Settled {
             "the fall it was settled after",
         )?;
         ensure(self.shields.iter().all(|&at| is_on_map(at)), "a shield")?;
-        self.chains.check_settled(chain_rules, self.step)?;
+        let store_rules = self.rules.stores.as_ref();
+        self.chains
+            .check_settled(chain_rules, store_rules, self.step)?;
 
         let fall_steps = self.rules.phases.fall_seconds * STEPS_PER_SECOND;
         let fall_fits = match self.fall_starts {

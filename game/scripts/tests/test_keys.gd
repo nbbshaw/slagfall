@@ -255,6 +255,15 @@ func test_key_panel() -> void:
 	_check(_main.settings == null, "Escape closes the settings when no key is awaited")
 
 
+func test_no_key_does_two_things() -> void:
+	InputMap.load_from_project_settings()
+	var used := {}
+	for action in KeyBindings.actions():
+		for key in KeyBindings.keys_of(action):
+			_check(key not in used, "%s and %s have the same key" % [action, used.get(key)])
+			used[key] = action
+
+
 func test_damaged_settings() -> void:
 	_save_keys({"shelter": ["x", -4, KEY_SHIFT, KEY_SPACE], "treat": 7, "repair_pad": ["x"], "gone_action": [KEY_K]})
 	KeyBindings.apply_saved(tree)

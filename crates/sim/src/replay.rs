@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::checksum::Fnv;
-use crate::{Command, Event, Land, Rules, Sim};
+use crate::{Carried, Command, Event, Land, Rules, Sim};
 
 /// Holds its own rules, so tuning the content files does not change an old recording.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -16,6 +16,9 @@ pub struct Replay {
     #[serde(default, skip_serializing_if = "is_flat")]
     pub land: Land,
     pub rules: Rules,
+    /// What the run is started with from earlier runs. Nothing unless it says so.
+    #[serde(default, skip_serializing_if = "has_nothing")]
+    pub carried: Carried,
     /// In the order they were given.
     pub commands: Vec<Command>,
     /// Covers a generated region, every event and the state after every step, as 16 hexadecimal digits.
@@ -24,7 +27,7 @@ pub struct Replay {
 
 /// Every recording, by its path in `tests/`. The first is the fall loop itself, and the others
 /// each cover one feature that the fall loop does without.
-pub const RECORDINGS: [(&str, &str); 43] = [
+pub const RECORDINGS: [(&str, &str); 47] = [
     (
         "platform_check.json",
         include_str!("../tests/platform_check.json"),
@@ -89,6 +92,13 @@ pub const RECORDINGS: [(&str, &str); 43] = [
     ("fighters.json", include_str!("../tests/fighters.json")),
     ("enemies.json", include_str!("../tests/enemies.json")),
     ("lobbers.json", include_str!("../tests/lobbers.json")),
+    ("stores.json", include_str!("../tests/stores.json")),
+    ("lasting.json", include_str!("../tests/lasting.json")),
+    (
+        "lasting_expired.json",
+        include_str!("../tests/lasting_expired.json"),
+    ),
+    ("masts.json", include_str!("../tests/masts.json")),
 ];
 
 /// Plays every recording. Returns the checksum this device reaches for the fall loop, so every
@@ -105,6 +115,10 @@ pub fn platform_check() -> String {
         Some((name, checksum, _)) => format!("{name} gave {checksum}"),
         None => fall_loop,
     }
+}
+
+fn has_nothing(carried: &Carried) -> bool {
+    *carried == Carried::default()
 }
 
 fn is_flat(land: &Land) -> bool {
@@ -132,7 +146,8 @@ impl Replay {
     /// The run before anything has happened.
     pub fn start(&self) -> Result<Sim, String> {
         let seed = self.seed.cast_unsigned();
-        Sim::new(seed, self.rules.clone(), self.land.region(seed))
+        let (rules, region) = (self.rules.clone(), self.land.region(seed));
+        Sim::start_with(seed, rules, region, self.carried.clone())
     }
 
     /// Plays the recording, showing `see` the start, and then every command and every step

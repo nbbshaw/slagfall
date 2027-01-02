@@ -7,8 +7,8 @@ use super::guns::{gun_at, rules_with_guns};
 use super::waves::{until, waves};
 use super::*;
 use slagfall_sim::{
-    EnemyKind, EnemyView, FighterEvent, FighterOrder, Land, LobberEvent, LobberRules, LobbersView,
-    WallEvent, WaveEvent,
+    Carried, EnemyKind, EnemyView, FighterEvent, FighterOrder, Land, LastingUpgrade, LobberEvent,
+    LobberRules, LobbersView, WallEvent, WaveEvent,
 };
 
 fn lobber_rules() -> LobberRules {
@@ -451,4 +451,38 @@ fn a_run_goes_on_the_same_after_loading() {
         assert_eq!(loaded.checksum(), sim.checksum());
     }
     assert!(in_air > 0);
+}
+
+#[test]
+fn grace_period_also_holds_against_shells() {
+    let mut rules = rules_with_lobbers();
+    let text = content("lasting").replacen("\"on\": false,", "", 1);
+    rules.lasting = Some(serde_json::from_str(&text).unwrap());
+    rules.pad.damage_per_size = 0;
+    let health = rules.pad.health;
+    rules.lobbers.as_mut().unwrap().pad_damage = health / 2;
+    let carried = Carried {
+        run: Some(1),
+        upgrades: [(LastingUpgrade::GracePeriod, 1)].into(),
+        danger: 0,
+    };
+    let mut sim = Sim::start_with(1, rules, Region::flat(), carried).unwrap();
+    let mut events = Vec::new();
+    while sim.outcome().is_none() {
+        events.extend(sim.advance());
+    }
+    let shells: Vec<u32> = (events.windows(2))
+        .filter(|two| {
+            let said = &two[0].kind;
+            matches!(
+                said,
+                EventKind::Lobbers(LobberEvent::LobberShellLanded { .. })
+            )
+        })
+        .flat_map(|two| hits_on_pad(&two[1..]))
+        .collect();
+    // Marchers hit it a little as well. It is spared for 10 seconds, with a shell every 4.
+    assert!(shells.starts_with(&[health / 2]), "{shells:?}");
+    assert_eq!(shells[2..4], [0, 0], "{shells:?}");
+    assert_eq!(sim.outcome(), Some(Outcome::PadLost));
 }
