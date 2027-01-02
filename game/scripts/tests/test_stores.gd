@@ -41,7 +41,7 @@ func test_a_press_on_the_stores_lists_all() -> void:
 	var words := _text("StoresList")
 	for line: String in ["Outpost: Powder 12/20", "Powder there loads 1 gun.", "Powder workshop: Sulphur 3/10, Powder 2/10",
 			"Ground gun 1: loaded, 2× damage for this wave", "Ground gun 2: next wave takes 5 powder for 2× damage", "Ground gun 3: Powder switched off",
-			"Ground gun 4: not ready to shoot", "is your score"]:
+			"Ground gun 4: not ready to shoot", "Powder makes guns hit machines 2× as hard.", "is your score"]:
 		_check(line in words, "%s is in: %s" % [line, words])
 	sim.state.chains.pad[0].count = 4
 	_sim.advanced.emit(sim.steps)

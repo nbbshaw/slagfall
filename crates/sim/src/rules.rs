@@ -28,6 +28,7 @@ use crate::levels::LevelRules;
 use crate::loss::LossRules;
 use crate::machines::MachineRules;
 use crate::masts::MastRules;
+use crate::menders::MenderRules;
 use crate::opponents::HiveRules;
 use crate::pad::PadRules;
 use crate::people::PeopleRules;
@@ -126,6 +127,8 @@ pub struct Rules {
     /// Needs buildings, and zones that start out rough.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub masts: Option<MastRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub menders: Option<MenderRules>,
 }
 
 /// Large enough for any sensible rule. With the tighter limits below, no sum can overflow:
@@ -134,7 +137,7 @@ pub(crate) const MOST: u32 = 10_000;
 
 impl Rules {
     /// The content files, without `.json`.
-    pub const FILES: [&str; 38] = [
+    pub const FILES: [&str; 39] = [
         "phases",
         "falls",
         "pad",
@@ -173,6 +176,7 @@ impl Rules {
         "enemies",
         "lasting",
         "masts",
+        "menders",
     ];
 
     /// Puts the rules together from the content files. `read` gives the text of the file with
@@ -218,6 +222,7 @@ impl Rules {
             enemies: from_file("enemies", &read)?,
             lasting: from_file("lasting", &read)?,
             masts: from_file("masts", &read)?,
+            menders: from_file("menders", &read)?,
         };
         rules.check()?;
         Ok(rules)
@@ -320,6 +325,10 @@ impl Rules {
             (
                 "lasting",
                 self.lasting.as_ref().map_or(Ok(()), LastingRules::check),
+            ),
+            (
+                "menders",
+                self.menders.as_ref().map_or(Ok(()), MenderRules::check),
             ),
         ] {
             result.map_err(|why| format!("{name}.json: {why}"))?;
