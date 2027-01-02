@@ -124,16 +124,16 @@ impl Sim {
         is_told.then_some(zone.lands_on_step)
     }
 
-    /// What the map shows as dangerous, so no more than the forecast says: these places, and all
-    /// that is this near to one of them.
-    fn danger_circles(&self, zone: &Zone) -> (Vec<Point>, i32) {
+    /// What is dangerous if slag of this size lands in the zone, going by what the map shows: these
+    /// places, and all that is this near to one of them.
+    fn danger_circles(&self, zone: &Zone, size: u32) -> (Vec<Point>, i32) {
         let (middles, radius) = self.landing_circles(&self.known_area(zone));
-        (middles, radius + self.blast_radius(zone.likely_size))
+        (middles, radius + self.blast_radius(size))
     }
 
-    /// Whether that reaches this place, or comes nearer to it than `margin`.
-    pub(crate) fn reaches(&self, zone: &Zone, at: Point, margin: i32) -> bool {
-        let (middles, reach) = self.danger_circles(zone);
+    /// Whether slag of this size could reach this place, or come nearer to it than `margin`.
+    pub(crate) fn reaches(&self, zone: &Zone, size: u32, at: Point, margin: i32) -> bool {
+        let (middles, reach) = self.danger_circles(zone, size);
         middles
             .iter()
             .any(|middle| middle.within(reach + margin, at))
@@ -179,7 +179,7 @@ impl Sim {
             return;
         };
         let id = zone.id;
-        let (middles, reach) = self.danger_circles(zone);
+        let (middles, reach) = self.danger_circles(zone, zone.likely_size);
         let crews = self.crews.iter().filter(|crew| {
             crew.health > 0
                 && !crew.is_sheltered()

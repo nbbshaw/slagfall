@@ -5,7 +5,7 @@
   "metal": 60,
   "rare_metal": [10, 20, 30],
   "instead_of_metal": { "goods": "powder", "count": 15 },
-  "rally": { "speed_percent": 200, "seconds": 20, "rest_seconds": 3 },
+  "rally": { "speed_percent": 200, "seconds": 15, "rest_seconds": 3 },
   "evacuation_drill": { "spare_seconds": 1 },
   "foreman_school": true,
   "first_aid_course": { "health_percent": 50 }
