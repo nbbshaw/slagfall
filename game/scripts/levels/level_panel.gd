@@ -65,10 +65,13 @@ func show_offers(snapshot: Dictionary, picked: String) -> void:
 	var words: Array[String] = []
 	if with_level:
 		words.append(level_words)
-	if has_orders and (picked.is_empty() or not with_level):
+	var when_to_shield := SupplyWords.when_to_shield(snapshot) if with_orders else ""
+	var warning := _warning(snapshot, next) if with_orders or not picked.is_empty() else ""
+	# A low screen has no height for all three, and the buttons say what an order brings too.
+	var is_full := is_low and not when_to_shield.is_empty() and not warning.is_empty()
+	if has_orders and (picked.is_empty() or not with_level) and not is_full:
 		words.append(SupplyWords.about(snapshot, with_level))
-	if with_orders or not picked.is_empty():
-		words.append(_warning(snapshot, next))
+	words.append_array([when_to_shield, warning])
 	# Large words would leave no button in view, and nobody would know that there are any.
 	move_child(_words_panel, -1 if is_split and TextSize.factor >= OrderBar.LARGE_TEXT else 0)
 	# In one half, the buttons fill a row of their own.

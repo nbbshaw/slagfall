@@ -10,6 +10,7 @@ supply.mortars,,Mortars have room for {need} more {goods}.,A warning before the 
 supply.metal,,Get {metal} metal\n{price},"Button in two lines: what comes, and what it takes, such as 15 powder."
 supply.relief,,Get a crew\n{price},"Button in two lines: what comes, and what it takes, such as 15 powder."
 supply.shield,,"Shield, saves ◆{rare}\n{metal} + {price}","Button in two lines: what comes, and what it takes. ◆ stands for rare metal. Such as: Shield, saves ◆30, then 90 + 15 powder."
+supply.shield_when,,"From fall {fall} on, more slag comes. A shield helps most then.","Beside the button for a shield, so that the player knows why to wait with it."
 supply.build_here,,Build here\n{metal} + {price},"Button, with the price in metal and powder, as in shields.build_here. {price} is such as 15 powder."
 supply.shield_came,,"Sent {count} {goods} for the new shield, which saved {rare} rare metal.",A message after an order. {goods} is powder.
 supply.metal_came,,Sent {count} {goods}. {metal} metal is here.,A message after an order. {goods} is powder.

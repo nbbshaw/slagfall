@@ -16,6 +16,15 @@ static func about(snapshot: Dictionary, beside_level: bool) -> String:
 			{"count": order.count, "goods": ChainWords.goods(order.goods), "metal": order.metal})
 
 
+## When another shield helps most, while there is still time to keep an order for it. Nothing on a map
+## whose last falls are no heavier.
+static func when_to_shield(snapshot: Dictionary) -> String:
+	var from: Variant = snapshot.get("heavy_from")
+	if from == null or snapshot.fall > from or snapshot.supply_orders.shield.refused == "no_rare_metal_to_save":
+		return ""
+	return _tr("supply.shield_when").format({"fall": from})
+
+
 ## What goes short if the outpost gives away so much. Nothing if it cannot, or if enough is left.
 static func warning(goods: String, count: int, snapshot: Dictionary) -> String:
 	var left := held(goods, snapshot) - count

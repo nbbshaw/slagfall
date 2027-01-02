@@ -186,6 +186,23 @@ func test_an_order_for_a_shield() -> void:
 	_check("powder" not in _text("BuildShieldHere") and "◆" in _text("BuildShieldHere"), "the usual way costs rare metal: " + _text("BuildShieldHere"))
 
 
+func test_when_a_shield_helps_most() -> void:
+	var sim := _supply_run()
+	sim.state.fall = 4
+	await _show(sim)
+	await _open()
+	_check("more slag" not in _words(), "nothing on a map without heavy falls: " + _words())
+	sim.state["heavy_from"] = 10
+	await _show(sim)
+	_check("From fall 10 on, more slag comes." in _words(), "it says when to spend powder on a shield: " + _words())
+	sim.state.fall = 10
+	await _show(sim)
+	_check("From fall 10 on" in _words(), "also in the calm just before")
+	sim.state.fall = 11
+	await _show(sim)
+	_check("From fall 10 on" not in _words(), "but not once they have begun: " + _words())
+
+
 func test_why_no_shield_can_be_ordered() -> void:
 	var sim := _supply_run()
 	sim.state.metal = 20
@@ -326,6 +343,7 @@ func test_it_fits() -> void:
 	var sim := _supply_run()
 	_six_crews(sim)
 	sim.state.supply_orders.guns_need = 12
+	sim.state["heavy_from"] = 10
 	for spec: Array in [[Vector2i(360, 640), 1.0], [Vector2i(640, 360), 1.0], [Vector2i(360, 640), 2.0], [Vector2i(640, 360), 2.0], [Vector2i(1280, 720), 1.0]]:
 		tree.root.size = spec[0]
 		TextSize.apply(tree, spec[1])
