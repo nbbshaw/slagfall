@@ -131,9 +131,9 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 
 
 ## What the last salvage of a run adds to its name: the slag is over, and perhaps the danger. A
-## region that is not secured yet is not won, so there it adds nothing.
+## region with stages is won once it is in the last one, so before that it adds nothing.
 static func _how_it_ends(snapshot: Dictionary) -> String:
-	if snapshot.fall < snapshot.last_fall or snapshot.get("stages", {}).get("stage", "secure") != "secure":
+	if snapshot.fall < snapshot.last_fall or snapshot.get("stages", {}).get("stage", "settle") != "settle":
 		return ""
 	var waves: Dictionary = snapshot.get("waves", {})
 	return ".last" if waves.get("here") == null and waves.get("coming") == null else ".wave"

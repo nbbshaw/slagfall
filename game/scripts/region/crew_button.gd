@@ -73,10 +73,14 @@ func show_crew(crew: Dictionary, says: String, all_words: String, carries_charge
 	_health.offset_top = -_thick() - 4.0
 	_mark.visible = carries_charge
 	var mark_size := ChargeMark.SIZE * minf(TextSize.factor, 1.4)
-	_mark.offset_right = -4.0
-	_mark.offset_left = -4.0 - mark_size.x
-	_mark.offset_top = 5.0
-	_mark.offset_bottom = 5.0 + mark_size.y
+	# Clear of the corners that mark an idle crew.
+	var edge := IDLE_EDGE + IDLE_THICK + 1.0
+	_mark.offset_right = -edge
+	_mark.offset_left = -edge - mark_size.x
+	_mark.offset_top = edge
+	_mark.offset_bottom = edge + mark_size.y
+	# One line in large text is as wide as the button, so it makes way for the mark.
+	_first.offset_right = -mark_size.x if carries_charge and lines.size() == 1 else 0.0
 	var share: float = float(crew.health) / crew.max_health
 	if share != _share:
 		_share = share

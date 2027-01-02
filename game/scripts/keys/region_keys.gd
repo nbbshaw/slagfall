@@ -67,9 +67,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"question"):
 		_go_to_question()
 	elif event.is_action_pressed(&"report_up"):
-		hud.report.scroll(-REPORT_PAGE)
+		hud.scroll_words(-REPORT_PAGE)
 	elif event.is_action_pressed(&"report_down"):
-		hud.report.scroll(REPORT_PAGE)
+		hud.scroll_words(REPORT_PAGE)
 	else:
 		for action in SPEEDS:
 			if event.is_action_pressed(action):

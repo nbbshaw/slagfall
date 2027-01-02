@@ -55,6 +55,9 @@ func _press() -> void:
 ## Says what would be lost. Only rare metal counts for the score.
 func _question() -> String:
 	var rare: int = _snapshot.piles.reduce(func(sum: int, pile: Dictionary) -> int: return sum + pile.rare_metal, 0)
+	# What a crew carries does not count before it is at the outpost.
+	for crew: Dictionary in _snapshot.crews:
+		rare += crew.get("load", {}).get("rare_metal", 0)
 	return tr("finish.question" if rare > 0 else "finish.question.nothing").format({"rare": rare})
 
 

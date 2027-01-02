@@ -88,3 +88,24 @@ func test_keys_open_and_close_it() -> void:
 	_check(not _shown("StoresPanel") and orders.chosen_crew() == 1, "the cancel key closes only the list")
 	await _press_key(KEY_ESCAPE)
 	_check(orders.chosen_crew() == 0, "and then lets go of the crew")
+
+
+func test_keys_scroll_it() -> void:
+	_stocked_run()
+	for spec: Array in [[Vector2i(360, 640), 2.0], [Vector2i(640, 360), 1.0], [Vector2i(640, 360), 2.0]]:
+		tree.root.size = spec[0]
+		TextSize.apply(tree, spec[1])
+		_control("StoresPanel").hide()
+		await _press_key(KEY_BACKSLASH)
+		for frame in 10:
+			await tree.process_frame
+		var from := hud._top.scroll_vertical
+		var end := func() -> float: return _control("StoresPanel").get_global_rect().end.y - hud._top.get_global_rect().end.y
+		for press in 30:
+			await _press_key(KEY_PAGEDOWN)
+		await tree.process_frame
+		_check(end.call() <= 1.0, "its last line comes into view at %s: %s below" % [spec, end.call()])
+		for press in 30:
+			await _press_key(KEY_PAGEUP)
+		_check(hud._top.scroll_vertical <= from, "and it goes back up")
+	TextSize.apply(tree, 1.0)

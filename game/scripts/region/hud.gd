@@ -30,6 +30,8 @@ const LEAST_NOTICE := 200.0
 @onready var _open_list: Button = %OpenList
 
 var _running := false
+## The last panel at the top that the player opened.
+var _opened_at_top: Control
 
 @onready var _rows: Container = $SafeArea/Rows
 @onready var _top: FitScroll = %TopScroll
@@ -106,8 +108,17 @@ func add_top_panel(panel: Control) -> void:
 
 ## Scrolls to a panel at the top that the player opened.
 func reveal_at_top(panel: Control) -> void:
+	_opened_at_top = panel
 	if panel.visible:
 		_top.reveal(panel)
+
+
+## For the keys: moves that panel by a share of what shows while it is open, or else the report.
+func scroll_words(pages: float) -> void:
+	if _opened_at_top != null and _opened_at_top.is_visible_in_tree():
+		_top.scroll_by(pages)
+	else:
+		report.scroll(pages)
 
 
 ## Takes a button about the whole run.

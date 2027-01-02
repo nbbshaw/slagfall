@@ -215,7 +215,9 @@ func test_the_last_salvage_says_that_it_is_over() -> void:
 	_check(_text("Phase").begins_with("The last slag is down. You made it."), "nothing is left to fear: " + _text("Phase"))
 	_check(hud.status.short_phase().begins_with("You made it"), "also in short: " + hud.status.short_phase())
 	_check("Stop the wave" in _last_phase({"waves": {"here": {}, "coming": null, "phase_waits_until_step": null}}), "but not with a wave there")
-	_check("You made it" not in _last_phase({"stages": {"stage": "clear"}}), "nor in a region that is not secured")
+	for stage: String in ["clear", "secure"]:
+		_check("You made it" not in _last_phase({"stages": {"stage": stage}}), "nor in a region that is still at " + stage)
+	_check("You made it" in _last_phase({"stages": {"stage": "settle"}}), "but in one that has passed its last stand")
 	_check("You made it" not in _last_phase({"fall": 1}), "nor before the last fall")
 
 
