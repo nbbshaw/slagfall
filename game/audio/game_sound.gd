@@ -290,6 +290,9 @@ static func sound_for(event: Dictionary) -> String:
 			return "slag_cooled"
 		"enemy_hit_crew":
 			return "enemy_hit_crew" if event.health > 0 else "crew_down"
+		# Climbers have no sound of their own yet.
+		"enemy_climbs":
+			return "building_packed"
 		"wall_struck":
 			return "wall_struck" if event.health > 0 else "wall_fell"
 		"enemy_hit_building":

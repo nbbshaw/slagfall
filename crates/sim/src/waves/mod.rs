@@ -4,6 +4,7 @@
 //! land and the rules, so that is not state to keep. All enemies of a wave walk the same way, so
 //! each one only remembers how far it has come.
 
+mod climbing;
 mod defending;
 mod kinds;
 mod messages;
@@ -103,6 +104,13 @@ struct Enemy {
     /// Left out for a marcher.
     #[serde(default, skip_serializing_if = "EnemyKind::is_marcher")]
     kind: EnemyKind,
+    /// How long it still stands on the wall that it climbs. Left out while it climbs none.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    on_wall_steps: u32,
+}
+
+fn is_zero(number: &u32) -> bool {
+    *number == 0
 }
 
 /// Whether the player sees an enemy. Kept, so that one stays on show for the whole step in which
@@ -636,6 +644,11 @@ impl Sim {
         if self.ignores(enemy.kind, EnemyTarget::Wall) {
             return None;
         }
+        self.wall_before(enemy, route)
+    }
+
+    /// The side of the wall that is in the way of its next step, also if walls don't hold it up.
+    fn wall_before(&self, enemy: &Enemy, route: &[Point]) -> Option<u32> {
         let speed = self.numbers(enemy.kind)?.speed_per_second;
         let next = Enemy {
             walked: enemy.walked + speed,
@@ -694,6 +707,9 @@ impl Sim {
             })
             .collect();
         for (id, walked, Point { x, y }) in moved {
+            if self.climbs(id) {
+                continue;
+            }
             self.enemy_mut(id).walked = walked;
             self.notice_enemy(id);
             if self.at_pad(Point { x, y }) {
@@ -736,6 +752,7 @@ impl Sim {
             health: numbers.health,
             sight: Sight::Never,
             kind,
+            on_wall_steps: 0,
         });
         let at = self.wave_route()[0];
         let Point { x, y } = at;
@@ -774,6 +791,7 @@ impl Sim {
             || self.is_in_reach_of_a_fighter(at)
             || self.held_by_fighter(enemy.kind, at).is_some()
             || self.held_by_wall(enemy, route).is_some()
+            || enemy.on_wall_steps > 0
     }
 
     /// Shows an enemy that has come into view, and tells of it the first time.
@@ -1206,6 +1224,7 @@ impl Sim {
                 y: at.y,
                 at_pad: self.at_pad(at),
                 at_wall: self.held_by_wall(enemy, route),
+                on_wall: self.wall_climbed(enemy, route),
                 stopped: self.are_stopped() && !self.at_pad(at),
                 health: enemy.health,
                 max_health: (self.numbers(enemy.kind)).map_or(0, |numbers| numbers.health),
@@ -1354,6 +1373,7 @@ impl Sim {
                 enemy.kind == kind
                     && (1..=numbers.health).contains(&enemy.health)
                     && i64::from(enemy.walked) <= furthest
+                    && enemy.on_wall_steps <= self.climb_steps(kind)
             })
         };
         let ids = waves.enemies.iter().map(|enemy| enemy.id);

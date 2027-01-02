@@ -24,7 +24,7 @@ fn all_on(name: &str) -> String {
     }
 }
 
-fn kinds_of(rules: &mut Rules) -> &mut EnemyKindsRules {
+pub(super) fn kinds_of(rules: &mut Rules) -> &mut EnemyKindsRules {
     rules.enemies.as_mut().unwrap()
 }
 
@@ -365,7 +365,8 @@ fn each_kind_has_numbers_of_its_own() {
 /// How often climbers that ignore these hit a fighter and a crew that stand in the way.
 fn after_passing(ignores: &[EnemyTarget]) -> (u32, u32) {
     let mut rules = only(EnemyKind::Climber, |climber| {
-        climber.ignores = ignores.into()
+        climber.ignores = ignores.into();
+        climber.climb_seconds = None;
     });
     rules.fighters = rules_with_fighters().fighters;
     let fighters = rules.fighters.as_mut().unwrap();
@@ -466,7 +467,13 @@ fn rules_that_make_no_sense_are_refused() {
         ("Lobber: health", &|rules| {
             kinds_of(rules).lobber.as_mut().unwrap().numbers.health = 0;
         }),
-    ] as [(&str, &dyn Fn(&mut Rules)); 8]
+        ("Climber: climb_seconds", &|rules| {
+            kinds_of(rules).climber.as_mut().unwrap().climb_seconds = Some(0);
+        }),
+        ("Climber: it must ignore the wall", &|rules| {
+            kinds_of(rules).climber.as_mut().unwrap().ignores.clear();
+        }),
+    ] as [(&str, &dyn Fn(&mut Rules)); 10]
     {
         let why = refused(change);
         assert!(

@@ -202,6 +202,8 @@ fn it_aims_at_a_faster_kind_by_that_ones_own_speed() {
     climber.numbers.speed_per_second = 2 * marcher.speed_per_second;
     // Too far apart for one shell to hit two that walk.
     climber.gap_seconds = 2;
+    // So that they come in any wave.
+    climber.comes_through_a_fall = true;
     rules.enemies = Some(kinds);
     let mut sim = calm_with_line(rules);
     let at = beside_the_way(&sim, 100, -1500.0);

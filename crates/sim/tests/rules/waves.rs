@@ -1132,7 +1132,7 @@ pub(super) fn rules_with_walls() -> Rules {
     rules
 }
 
-fn wall(sim: &Sim, side: u32) -> WallView {
+pub(super) fn wall(sim: &Sim, side: u32) -> WallView {
     let walls = sim.snapshot().walls.unwrap();
     walls.sides[side as usize].clone()
 }
@@ -1170,7 +1170,7 @@ pub(super) fn calm_behind_a_wall(rules: Rules, turned: u32) -> (Sim, u32, Vec<Ev
     (sim, side, events)
 }
 
-fn wall_events(events: &[Event]) -> Vec<WallEvent> {
+pub(super) fn wall_events(events: &[Event]) -> Vec<WallEvent> {
     let only = events.iter().filter_map(|event| match &event.kind {
         EventKind::Walls(said) if !matches!(said, WallEvent::FallLeans { .. }) => Some(said),
         _ => None,
