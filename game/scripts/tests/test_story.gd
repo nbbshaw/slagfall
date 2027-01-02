@@ -81,19 +81,24 @@ func _play_a_fall(fall: int) -> void:
 
 
 func test_tapping_the_outpost_asks_for_the_door() -> void:
-	# No crew and no shield stands where the taps land.
-	_new_paused_run()
-	var state: Dictionary = (_sim._sim as FakeSim).state
-	state.crews = []
-	state.shields = []
-	_sim.event_received.emit({"type": "phase_started", "step": 1, "phase": "warning", "fall": 2, "ends_at_step": 9})
-	orders.clear()
-	hud.notice.hide()
-	var outpost := Ground.to_world(state.pad.x, state.pad.y)
-	_camera.go_to(outpost)
-	for frame in 3:
-		await tree.process_frame
-	for tap in StoryReader.KNOCKS:
-		_check(tr("tally.door.1") != _text("Notice"), "%d taps are not enough" % tap)
-		await _tap(_camera.unproject_position(outpost))
-	_check(hud.notice.visible and _text("Notice") == tr("tally.door.1"), "Tally opens the door: " + _text("Notice"))
+	for with_shield: bool in [false, true]:
+		_new_paused_run()
+		var fake: FakeSim = _sim._sim
+		var pad: Dictionary = fake.state.pad
+		fake.state.crews = []
+		fake.state.shields = [fake._shield(1, pad.x, pad.y)] if with_shield else []
+		_sim.event_received.emit({"type": "phase_started", "step": 1, "phase": "warning", "fall": 2, "ends_at_step": 9})
+		orders.clear()
+		hud.notice.hide()
+		screen._show_snapshot()
+		var outpost := Ground.to_world(pad.x, pad.y)
+		_camera.go_to(outpost)
+		for frame in 3:
+			await tree.process_frame
+		fake.command = {}
+		for tap in StoryReader.KNOCKS:
+			_check(tr("tally.door.1") != _text("Notice") or not hud.notice.visible, "%d taps are not enough" % tap)
+			await _tap(_camera.unproject_position(outpost))
+		_check(hud.notice.visible and _text("Notice") == tr("tally.door.1"),
+				"Tally opens the door, with a shield on the outpost: %s. It says: %s" % [with_shield, _text("Notice")])
+		_check(orders.choice == Orders.Choice.NOTHING and fake.command.is_empty(), "and no tap ordered anything")

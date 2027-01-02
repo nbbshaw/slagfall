@@ -14,12 +14,12 @@ func test_hidden_while_the_feature_is_off() -> void:
 	_check(sim.command.is_empty(), "and the key does nothing")
 	sim.state["chains"] = {"deposits": [], "works": [], "belts": [], "pad": [{"goods": "powder", "count": 6, "holds": 20}]}
 	_show(sim)
-	_check(_text("Goods") == "Powder 6/20", "with goods alone, the stores have them: " + _text("Goods"))
+	_check(_text("Goods").trim_suffix(" ›") == "Powder 6/20", "with goods alone, the stores have them: " + _text("Goods"))
 
 
 func test_send_a_crew() -> void:
 	var sim := _charge_run(12)
-	_check(not _control("GetCharge").is_visible_in_tree(), "no button before a crew is chosen")
+	_check(_button().disabled and _button().get_meta(&"why") == tr("screen.crew.choose"), "no order before a crew is chosen")
 	orders.toggle_crew(1)
 	_check(_text("GetCharge") == "Get charge\n5 powder", "the button has the price: " + _text("GetCharge"))
 	_press()
@@ -124,28 +124,80 @@ func test_who_has_one() -> void:
 
 func test_stores() -> void:
 	var sim := _charge_run(12)
-	_check(_text("Goods") == "Powder 12/20, 2 charges", "the stores have both numbers: " + _text("Goods"))
+	_check(_text("Goods").trim_suffix(" ›") == "Powder 12/20, 2 charges", "the stores have both numbers: " + _text("Goods"))
 	sim.state.chains.pad[0].count = 5
 	_show(sim)
-	_check(_text("Goods") == "Powder 5/20, 1 charge", "one: " + _text("Goods"))
+	_check(_text("Goods").trim_suffix(" ›") == "Powder 5/20, 1 charge", "one: " + _text("Goods"))
 	sim.state.chains.pad[0].count = 4
 	_show(sim)
-	_check(_text("Goods") == "Powder 4/20, 0 charges", "none: " + _text("Goods"))
+	_check(_text("Goods").trim_suffix(" ›") == "Powder 4/20, 0 charges", "none: " + _text("Goods"))
 	sim.state.chains.pad[0].count = 12
 	sim.state.charges["kept_for_guns"] = 5
 	_show(sim)
-	_check(_text("Goods") == "Powder 12/20, 2 charges, 5 kept for guns", "what waits for the guns: " + _text("Goods"))
+	_check(_text("Goods").trim_suffix(" ›") == "Powder 12/20, 2 charges, 5 kept for guns", "what waits for the guns: " + _text("Goods"))
 
 
 func test_events_are_told() -> void:
 	_charge_run(12)
+	hud.notice.hide()
 	_event({"type": "charge_taken", "crew": 1, "building": null, "x": 8192, "y": 8192})
 	_event({"type": "charge_used", "crew": 1, "pile": 4, "x": 6000, "y": 6000})
 	var said := view._rising.filter(func(words: Variant) -> bool: return is_instance_valid(words)).map(
 			func(words: MapLabel) -> String: return words.text)
 	_check("Charge" in said and "Blown open: 4× as fast" in said, "the map shows both: %s" % [said])
+	_check(not hud.notice.visible, "a crew that was sent says so as it finishes")
 	_event({"type": "crew_finished", "crew": 1, "x": 8192, "y": 8192, "reason": "charge_taken"})
 	_check("Flint has a charge" in _notice(), "and a message: " + _notice())
+
+
+func test_a_crew_takes_one_by_itself() -> void:
+	var sim := _charge_run(12)
+	sim.state.crews[1].task = "shelter"
+	_show(sim)
+	hud.notice.hide()
+	var taken := {"type": "charge_taken", "crew": 2, "building": null, "x": 8192, "y": 8192}
+	_event(taken)
+	_check(hud.notice.visible and _notice() == "Ember took 5 powder as a charge, to gather the next rich slag 4× as fast.",
+			"it says what was taken and why: " + _notice())
+	hud.notice.hide()
+	_event(taken)
+	_check(not hud.notice.visible, "once in a run")
+
+
+func test_the_workshop_says_it() -> void:
+	var sim := _charge_run(0)
+	_add_workshop(sim, 0)
+	sim.state.buildings.kinds = [{"kind": "powder_workshop", "width": 2, "depth": 2, "price": {"metal": 40, "rare_metal": 0},
+			"build_seconds": 5, "health": 60, "makes": "powder"}]
+	_show(sim)
+	var feature: BuildingsFeature
+	for one in screen.find_children("*", "", true, false):
+		if one is BuildingsFeature:
+			feature = one
+	var why := "Crews use powder to gather rich slag 4× as fast."
+	orders.choose_thing(feature, 2, "")
+	_check(why in feature._panel._words.text, "its panel: " + feature._panel._words.text)
+	TextSize.apply(tree, 2.0)
+	_show(sim)
+	_check(why not in feature._panel._words.text, "without room for it in large text")
+	TextSize.apply(tree, 1.0)
+	_check(feature._what_for({"kind": "ground_gun"}).is_empty(), "nothing about it for another building")
+	orders.clear()
+
+
+func test_what_powder_is_for() -> void:
+	var sim := _charge_run(0)
+	_check(ChargeWords.what_for(sim.snapshot()) == "Crews use powder to gather rich slag 4× as fast.",
+			"without guns: " + ChargeWords.what_for(sim.snapshot()))
+	var gun := {"kind": "ground_gun", "reach": 2048, "damage_per_second": 10,
+			"powder": {"goods": "powder", "goods_each": 5, "damage_per_second": 20}}
+	sim.state.buildings.kinds = [gun]
+	_check(ChargeWords.what_for(sim.snapshot()).begins_with("Powder makes guns hit machines 2× as hard. Crews "),
+			"with them: " + ChargeWords.what_for(sim.snapshot()))
+	sim.state.erase("charges")
+	_check(ChargeWords.what_for(sim.snapshot()) == "Powder makes guns hit machines 2× as hard.", "for guns alone")
+	sim.state.buildings.kinds = []
+	_check(ChargeWords.what_for(sim.snapshot()).is_empty(), "nothing uses it")
 
 
 func test_everything_has_words() -> void:

@@ -346,7 +346,7 @@ impl Sim {
         }
         for index in 0..self.zones.len() {
             self.say(EventKind::ZoneForecast(self.zone_view(&self.zones[index])));
-            self.warn_crews_in_zone(index);
+            self.warn_those_in_zone(index);
         }
     }
 
@@ -380,7 +380,7 @@ impl Sim {
         for index in new {
             let view = self.zone_view(&self.zones[index]);
             self.say(EventKind::ZoneForecast(view));
-            self.warn_crews_in_zone(index);
+            self.warn_those_in_zone(index);
         }
     }
 

@@ -214,7 +214,8 @@ fn a_beacon_preview_gives_no_zone_away_and_is_never_wrong() {
     for seed in 0..80 {
         let mut rules = with_rough(rules(), 1);
         rules.pad.health = 10_000;
-        rules.beacon.as_mut().unwrap().metal_cost = 1;
+        let own = rules.beacon.as_mut().unwrap();
+        (own.metal_cost, own.reach) = (1, 1500);
         let beacon = rules.beacon.clone().unwrap();
         let mut sim = start(seed, rules);
         give(&mut sim, Order::Gather { crew: 1, pile: 1 });

@@ -87,6 +87,14 @@ func reveal(part: Control) -> void:
 	set_process(true)
 
 
+## Moves by a share of what shows, down when `pages` is above 0.
+func scroll_by(pages: float) -> void:
+	# The player decides now, and not what is still being revealed.
+	set_process(false)
+	var page := size.y - heading_height(scroll_vertical)
+	scroll_vertical += int(page * pages)
+
+
 func _process(_delta: float) -> void:
 	_frames_left -= 1
 	if _frames_left <= 0 or not is_instance_valid(_shown):

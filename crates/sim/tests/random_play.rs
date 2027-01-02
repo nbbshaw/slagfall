@@ -18,13 +18,14 @@ use slagfall_sim::{
     HiveOrder, HiveRules, HiveView, HomeReason, Land, LearningRules, LengthRules, LevelEvent,
     LevelOrder, LevelPrice, LevelRules, LossEvent, LossOrder, LossRules, MAP_SIZE, MachineEvent,
     MachineOrder, MachineRules, MapRules, MastRules, NestRules, Order, Outcome, PeopleRules, Phase,
-    PowderRules, PowerEvent, PowerRules, Price, ProvingReason, Question, QuestionEvent,
+    PileView, PowderRules, PowerEvent, PowerRules, Price, ProvingReason, Question, QuestionEvent,
     QuestionOrder, QuestionRules, RefusedReason, RegionWeather, RoadEvent, RoadOrder, RoadRules,
-    RoughEvent, RoughRules, Rules, ScoutingEvent, ScoutingRules, ShapeEvent, ShapeRules, Sim,
-    SiteRules, SiteView, Snapshot, Specialist, SpecialistRules, StageEvent, StageOrder, StageRules,
-    TaskKind, TruckEvent, TruckOrder, TruckRules, UpgradeEvent, UpgradeOrder, UpgradeRules,
-    UpgradeTarget, WallEvent, WallOrder, WallRules, WallView, WatcherRules, WaveEvent, WaveRules,
-    WeatherEvent, WeatherKind, WeatherRules, WorkView, ZoneView,
+    RoughEvent, RoughRules, Rules, ScoutingEvent, ScoutingRules, ScrapEvent, ShapeEvent,
+    ShapeRules, Sim, SiteRules, SiteView, Snapshot, Specialist, SpecialistRules, StageEvent,
+    StageOrder, StageRules, TaskKind, TruckEvent, TruckOrder, TruckRules, UpgradeEvent,
+    UpgradeOrder, UpgradeRules, UpgradeTarget, WallEvent, WallOrder, WallRules, WallView,
+    WatcherRules, WaveEvent, WaveRules, WeatherEvent, WeatherKind, WeatherRules, WorkView,
+    ZoneView,
 };
 
 const RUNS: u64 = 48;
@@ -169,6 +170,7 @@ impl Random {
                 crew,
                 belt: cut_belt.unwrap_or_default(),
             }),
+            _ if self.one_in(if now.can_finish { 80 } else { 400 }) => Order::FinishRun,
             _ if self.one_in(50) => Order::SetShelterAlone { on: self.one_in(2) },
             _ if now.sites.is_some() && self.one_in(3) => {
                 let site = self.id(now.sites.iter().flatten().map(|site| site.id));
@@ -315,6 +317,10 @@ impl Random {
                 let placed = now.buildings.iter().flat_map(|all| &all.placed);
                 let mut placed = placed.filter(|building| Some(&building.kind) == kind);
                 let building_to_fit = placed.next_back().map(|building| building.id);
+                // The outpost itself sells what is for the beacon.
+                let at_outpost = part
+                    .is_some_and(|part| part.on == UpgradeTarget::Beacon && part.kind.is_none());
+                let building_to_fit = if at_outpost { Some(0) } else { building_to_fit };
                 Order::Upgrades(UpgradeOrder::FitUpgrade {
                     upgrade: upgrade.to_owned(),
                     id: match self.between(0, 4) {
@@ -555,6 +561,10 @@ struct Reached {
     landed_in_a_gale: u32,
     zones_exact: u32,
     zones_exact_by_mast: u32,
+    scrap_left: u32,
+    scrap_gathered: u32,
+    gathered_both: u32,
+    finished_early: u32,
     crews_in_zones: u32,
     short_in_a_flare: u32,
     stopped_by_a_flare: u32,
@@ -617,6 +627,7 @@ struct Reached {
     fighters_lost: u32,
     fighters_lost_to_slag: u32,
     fighters_saved: u32,
+    fighters_in_zones: u32,
     fighters_mended: u32,
     fighters_sent_home: u32,
 }
@@ -1055,6 +1066,7 @@ fn check(before: &Snapshot, after: &Snapshot, events: &[Event], rules: &Rules, s
         let known = before.piles.iter().any(|other| other.id == pile.id);
         let told = events.iter().any(|event| {
             matches!(event.kind, EventKind::SlagLanded { pile: id, .. }
+                | EventKind::Scrap(ScrapEvent::ScrapLeft { pile: id, .. })
                 | EventKind::Carry(CarryEvent::LoadDropped { pile: id, .. })
                 | EventKind::Hive(HiveEvent::NestBroken { pile: Some(id), .. })
                 | EventKind::Fighters(FighterEvent::WreckLeft { pile: id, .. })
@@ -1734,6 +1746,17 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 reached.zones_exact += 1;
                 reached.zones_exact_by_mast += u32::from(zone.by_mast.is_some());
             }
+            EventKind::Scrap(_) => reached.scrap_left += 1,
+            EventKind::MetalGathered {
+                pile,
+                metal,
+                rare_metal,
+                ..
+            } => {
+                let is_scrap = |one: &PileView| one.id == pile && one.scrap;
+                reached.scrap_gathered += u32::from(before.piles.iter().any(is_scrap));
+                reached.gathered_both += u32::from(metal > 0 && rare_metal > 0);
+            }
             EventKind::Rough(RoughEvent::CrewInZone { .. }) => reached.crews_in_zones += 1,
             // Healed in the shelter, or back for free as the last crew standing.
             EventKind::CrewRecovered {
@@ -1906,6 +1929,7 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 FighterEvent::FighterLost { .. } => reached.fighters_lost += 1,
                 FighterEvent::FighterHurt { health: 0, .. } => reached.fighters_lost_to_slag += 1,
                 FighterEvent::FighterSaved { .. } => reached.fighters_saved += 1,
+                FighterEvent::FighterInZone { .. } => reached.fighters_in_zones += 1,
                 FighterEvent::FighterMended { .. } => reached.fighters_mended += 1,
                 FighterEvent::FighterGoesHome {
                     reason: HomeReason::Damage,
@@ -1915,6 +1939,9 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
             },
             EventKind::SlagLanded { size: 4, .. } => reached.huge_pieces += 1,
             EventKind::RunEnded { outcome, .. } => match outcome {
+                Outcome::Survived if event.step < before.phase_ends_at_step => {
+                    reached.finished_early += 1;
+                }
                 Outcome::Survived => reached.survived += 1,
                 Outcome::PadLost => reached.pads_lost += 1,
                 Outcome::NotSecured => {}
@@ -2002,6 +2029,11 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
         if rules.buildings.is_some() {
             rules.masts = Some(cheap_masts());
         }
+    }
+    // In half of the runs shields leave scrap, and crews take metal beside rare metal.
+    if seed % 2 == 1 {
+        rules.salvage.scrap_percent = 60;
+        rules.salvage.metal_beside_rare_percent = 100;
     }
     // In a third of the runs few can pay for treatment, so that crews also come back for free.
     if seed % 3 == 1 {
@@ -2193,6 +2225,10 @@ fn random_orders_never_break_a_run() {
             && reached.landed_in_a_gale > 0
             && reached.zones_exact > 0
             && reached.zones_exact_by_mast > 0
+            && reached.scrap_left > 0
+            && reached.scrap_gathered > 0
+            && reached.gathered_both > 0
+            && reached.finished_early > 0
             && reached.crews_in_zones > 0
             && reached.short_in_a_flare > 0
             && reached.stopped_by_a_flare > 0
@@ -2246,6 +2282,7 @@ fn random_orders_never_break_a_run() {
             && reached.fighters_lost > 0
             && reached.fighters_lost_to_slag > 0
             && reached.fighters_saved > 0
+            && reached.fighters_in_zones > 0
             && reached.fighters_mended > 0
             && reached.fighters_sent_home > 0,
         "the runs no longer reach everything: {reached:?}"

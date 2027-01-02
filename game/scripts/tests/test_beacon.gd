@@ -12,6 +12,8 @@ const ZONES: Array[Vector2i] = [Vector2i(11900, 7040), Vector2i(10600, 6400)]
 class BeaconSim:
 	extends FakeSim
 
+	var reach := 1500
+
 	func _init() -> void:
 		state["beacon"] = {"metal_cost": 40, "reach": 1500, "hold": 5, "standing": null}
 
@@ -27,7 +29,7 @@ class BeaconSim:
 		if state.phase != "calm" and Vector2i(x, y).distance_to(EMPTY) > 1000:
 			takes = [1, 2]
 		var some := not takes.is_empty()
-		return {"x": x, "y": y, "reach": 1500, "takes": takes, "size": 4 if some else 0, "blast_radius": 2048 if some else 0,
+		return {"x": x, "y": y, "reach": reach, "takes": takes, "size": 4 if some else 0, "blast_radius": 2048 if some else 0,
 				"largest_size": 6 if some else 0, "largest_blast_radius": 3072 if some else 0,
 				"would_hurt_pad": some and Vector2i(x, y).distance_to(BAD) < 600}
 
@@ -372,6 +374,77 @@ func test_rings_show_where_a_nest_helps() -> void:
 	_check(rings.is_empty(), "no ring once the choice is over")
 
 
+## The upgrade for every beacon, as the outpost sells it.
+func _sell_magnet(sim: FakeSim) -> void:
+	sim.state["upgrades"] = {"crew_speed_per_second": 384, "fitted": [], "parts": [{"upgrade": "magnet_beacon", "on": "beacon",
+			"needs": null, "metal": 60, "rare_metal": 15, "reach": 2250, "hold": 5}]}
+
+
+func test_the_magnet() -> void:
+	var sim := _new_beacon_run()
+	_sell_magnet(sim)
+	sim.state.metal = 100
+	sim.state.rare_metal = 20
+	_sim.advanced.emit(sim.steps)
+	await _tap_in_build("Beacon")
+	await _frames()
+	_check("23 metres" in _said() and not _control("FitMagnet").visible, "first it is about a place: " + _said())
+	await _tap(_centre("Magnet"))
+	await _frames()
+	_check("35 metres away instead of 23" in _said(), "the button says what the upgrade does: " + _said())
+	_check("60" in _text("FitMagnet") and "15" in _text("FitMagnet"), "and what it costs: " + _text("FitMagnet"))
+	_check(sim.command.get("type") != "fit_upgrade" and not _control("PlaceBeacon").visible, "looking pays nothing")
+	await _tap(_on_screen(GOOD.x, GOOD.y))
+	await _frames()
+	_check(_control("PlaceBeacon").visible and not _control("FitMagnet").visible, "a place leads back")
+	_check(_feature()._preview.reach == 1500, "the ring has the reach of now")
+	await _press_key(KEY_U)
+	for case: Array in [["metal", 59, "screen.refused.not_enough_metal"], ["rare_metal", 14, "screen.refused.not_enough_rare_metal"],
+			["phase", "warning", "upgrades.only_in_calm"]]:
+		var was: Variant = sim.state[case[0]]
+		sim.state[case[0]] = case[1]
+		_sim.advanced.emit(sim.steps)
+		_check(tr(case[2]) in _said() and (_control("FitMagnet") as Button).disabled, "it says why not: " + _said())
+		sim.command = {}
+		await _press_key(KEY_I)
+		_check(sim.command.is_empty(), "and its key does nothing either")
+		sim.state[case[0]] = was
+	_sim.advanced.emit(sim.steps)
+	await _tap(_centre("FitMagnet"))
+	_check(sim.command.get("type") == "fit_upgrade" and sim.command.upgrade == "magnet_beacon" and sim.command.id == 0,
+			"the button buys it at the outpost: %s" % sim.command)
+	sim.state.upgrades = sim.state.upgrades.merged({"fitted": [{"on": "beacon", "id": 0, "upgrade": "magnet_beacon"}]}, true)
+	sim.reach = 2250
+	sim.state.beacon = sim.state.beacon.merged({"reach": 2250}, true)
+	_sim.event_received.emit({"type": "upgrade_fitted", "step": 1, "upgrade": "magnet_beacon", "on": "beacon", "id": 0,
+			"x": 0, "y": 0, "metal": 60, "rare_metal": 15, "ready_at_step": 1})
+	_sim.advanced.emit(sim.steps)
+	await _frames()
+	_check("farther away" in _text("Notice") and "{" not in _text("Notice"), "a message says so: " + _text("Notice"))
+	_check(not _control("Magnet").visible and _control("PlaceBeacon").visible, "it is sold only once")
+	_check(_feature()._preview.reach == 2250, "the ring grows with it")
+	hud.notice.hide()
+
+
+## A mouse has its preview in sight, so one click pays. Not while the words are about the upgrade.
+func test_a_click_leads_back_from_the_magnet() -> void:
+	var sim := _new_beacon_run()
+	_sell_magnet(sim)
+	_sim.advanced.emit(sim.steps)
+	await _tap_in_build("Beacon")
+	sim.command = {}
+	hud.notice.hide()
+	await _press_key(KEY_U)
+	_check("35 metres" in _said() and not _control("NoticePanel").visible, "the key shows the upgrade, and no other message")
+	await _move_mouse(_on_screen(GOOD.x, GOOD.y))
+	_look_at_preview()
+	await _click(_on_screen(GOOD.x, GOOD.y))
+	_check(sim.command.is_empty(), "the first click pays for nothing: %s" % sim.command)
+	_check(_control("PlaceBeacon").visible and "23 metres" not in _said() and "35 metres" not in _said(), "it marks the place: " + _said())
+	await _tap(_centre("PlaceBeacon"))
+	_check(sim.command.get("type") == "place_beacon", "the button puts it there: %s" % sim.command)
+
+
 func test_every_refusal_has_words() -> void:
 	for key: String in ["screen.refused.too_late", "screen.refused.switched_off"]:
 		_check(tr(key) != key, key + " has words")
@@ -383,6 +456,7 @@ func test_fits_phones() -> void:
 	var sim := _new_beacon_run()
 	sim.state["buildings"] = {"placed": [], "kinds": [{"kind": "powder_workshop", "width": 3, "depth": 2,
 			"price": {"metal": 20, "rare_metal": 5}, "build_seconds": 10, "max_health": 100, "damage_per_size": 30}]}
+	_sell_magnet(sim)
 	# One that is not close enough to help, which adds a sentence.
 	sim.state["hive"] = {"nests": [{"id": 1, "x": EMPTY.x + 900, "y": EMPTY.y, "first": true, "health": 600, "max_health": 600,
 			"eats_pile": null, "eats_at_step": null}], "pods": null, "watcher": null, "tactics": [], "hit_radius": 512,
@@ -407,6 +481,9 @@ func test_fits_phones() -> void:
 					orders.pick({"kind": "place", "id": 0, "x": at.x, "y": at.y})
 				await _frames(14)
 				await _check_fit("place %s at %s, %d%% text" % [at, size, factor * 100], factor == 1.0)
+			_feature()._press_magnet()
+			await _frames(14)
+			await _check_fit("the magnet at %s, %d%% text" % [size, factor * 100], factor == 1.0)
 	TextSize.apply(tree, 1.0)
 	area.on_phone = false
 	area.clear_part = was_clear
@@ -423,7 +500,9 @@ func _check_fit(when: String, whole: bool) -> void:
 		_check(_too_high() <= 0.0, "nothing scrolls: " + when)
 	else:
 		_check(scroll.get_global_rect().intersects(Rect2(panel.global_position, Vector2(48, 40))), "it opens in view: " + when)
-	for part: Control in [panel.get_node("WordsPanel"), _control("PlaceBeacon"), _control("Beacon"), _control("Cancel")]:
+	# The button that opened it is in the Build list, which closes, so that has no place to check.
+	_check(not _control("Beacon").is_visible_in_tree(), "the Build list gives way: " + when)
+	for part: Control in [panel.get_node("WordsPanel"), _control("PlaceBeacon"), _control("Cancel")]:
 		_scroll_to(part)
 		await tree.process_frame
 		var rect := part.get_global_rect()

@@ -34,6 +34,7 @@ mod roads;
 mod rough;
 mod salvage;
 mod scouting;
+mod scrap;
 mod settled;
 mod shapes;
 mod shields;

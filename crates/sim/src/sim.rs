@@ -263,6 +263,7 @@ impl Sim {
                 self.say(EventKind::ShelterAloneSet { on });
                 Ok(())
             }
+            Order::FinishRun => self.finish_run(),
             Order::Stages(StageOrder::CallProvingFall) => self.call_proving_fall(),
             Order::Buildings(ref order) => self.order_building(order),
             Order::Upgrades(ref order) => self.order_upgrade(order),
@@ -365,6 +366,7 @@ impl Sim {
             phase_ends_at_step: self.clock.phase_ends,
             calm: self.calm_view(),
             outcome: self.clock.outcome,
+            can_finish: self.can_finish(),
             metal: self.salvage.metal,
             rare_metal: self.salvage.rare_metal,
             shield_metal_cost,

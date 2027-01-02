@@ -8,6 +8,8 @@ var _snapshot := {}
 var _crew := 0
 ## Why the chosen crew cannot go for one now, in a whole sentence, or nothing.
 var _why_not := ""
+## Whether this run has said what a charge does for a crew that took one by itself.
+var _told := false
 
 
 func _ready() -> void:
@@ -26,6 +28,7 @@ func buttons() -> Array[Button]:
 func clear() -> void:
 	_snapshot = {}
 	_crew = 0
+	_told = false
 	_get.hide()
 
 
@@ -36,8 +39,10 @@ func show_snapshot(snapshot: Dictionary, _steps_per_second: int) -> void:
 func show_choice(crew: int, _thing: int, _placing: bool) -> void:
 	_crew = crew
 	var one := _find(crew)
+	if one.is_empty() and not _snapshot.get("crews", []).is_empty():
+		# A large screen shows the button also while no crew is chosen.
+		one = _snapshot.crews[0]
 	if one.is_empty() or _snapshot.outcome != null:
-		# Nobody to ask about, and the bar does not show it then.
 		allow(_get, tr("screen.refused.run_over"))
 		return
 	_why_not = ""
@@ -60,7 +65,7 @@ func show_choice(crew: int, _thing: int, _placing: bool) -> void:
 	elif one.task == "fetch_charge":
 		_why_not = tr("charges.on_its_way").format(words)
 	# Others that are chosen may still go.
-	allow(_get, _why_not if orders.chosen_crews().size() == 1 else "")
+	allow(_get, _why_not if orders.chosen_crews().size() == 1 else tr("screen.crew.choose") if orders.chosen_crews().is_empty() else "")
 
 
 func words_for_crew(crew: int) -> String:
@@ -74,6 +79,15 @@ func words_at(kind: String, _at: Vector2i) -> String:
 		return ""
 	var count := ChargeWords.in_store(_snapshot)
 	return tr_n("charges.in_store", "charges.in_store.many", count).format({"count": count})
+
+
+## A crew in the shelter takes a charge without an order. One that was sent says so as it finishes.
+func show_event(event: Dictionary) -> void:
+	if event.type != "charge_taken" or _told or _snapshot.is_empty() or _find(event.crew).get("task") != "shelter":
+		return
+	_told = true
+	notice_wanted.emit(tr("charges.taken_alone").format({"crew": _find(event.crew).name, "count": _snapshot.charges.goods_each,
+			"goods": ChainWords.goods(_snapshot.charges.goods), "times": _snapshot.charges.gather_times}))
 
 
 func _unhandled_key_input(event: InputEvent) -> void:

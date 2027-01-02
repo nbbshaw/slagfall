@@ -325,8 +325,9 @@ func _test_late_claims() -> void:
 
 
 func _test_machine_claims() -> void:
-	for claim: Array in [["pad", 9, "outpost"], ["crew", 0, "injuries, Flint"], ["building", 0, "building damage"]]:
-		var hit := _sim.hear.bind("enemy_hit_" + claim[0], {"enemy": 1, "crew": 1, "building": 1, "health": claim[1]})
+	for claim: Array in [["pad", 9, "outpost"], ["crew", 0, "injuries, Flint"], ["building", 0, "building damage"],
+			["fighter", 0, "guard rig loss"]]:
+		var hit := _sim.hear.bind("enemy_hit_" + claim[0], {"enemy": 1, "crew": 1, "building": 1, "fighter": 1, "health": claim[1]})
 		_start_fall()
 		hit.call()
 		_sim.phase("salvage", 2)
@@ -345,6 +346,16 @@ func _test_machine_claims() -> void:
 	_sim.hear("enemy_hit_crew", {"enemy": 1, "crew": 1, "health": 90})
 	_sim.phase("salvage", 2)
 	_check(not _below.visible, "a scratch is no claim")
+	for health: int in [0, 90]:
+		_start_fall()
+		_sim.hear("fighter_hurt", {"fighter": 1, "zone": 1, "size": 1, "health": health, "cover": "none", "shield": null})
+		if health == 0:
+			_sim.hear("fighter_lost", {"fighter": 1})
+		_sim.phase("salvage", 2)
+		_check(("Claim: guard rig loss. Cause: slag" in _below.text) == (health == 0),
+				"only a guard rig that is gone for good is a claim: " + _below.text)
+		_sim.phase("calm", 3)
+		_check(("Nothing to claim" in _below.text) == (health == 90), "one that mends is no loss: " + _below.text)
 
 
 func _test_machines_in_a_continued_run() -> void:
