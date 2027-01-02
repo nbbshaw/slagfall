@@ -56,6 +56,7 @@ keys.action.walls,,Choose a side for a slag wall,
 keys.action.upgrade,,Look at the next upgrade,
 keys.action.level_up,,"Look at the next level of the outpost, and pick a crew",Each press after the first goes on to the other kind of crew.
 keys.action.fit_upgrade,,Pay for the upgrade or the level,
+keys.action.belt_first,,Let the chosen belt fill first or not,
 keys.action.remove_building,,Remove the chosen building,
 keys.action.move_gun,,Move the chosen gun,
 keys.action.load_gun,,Load the chosen gun with powder or not,

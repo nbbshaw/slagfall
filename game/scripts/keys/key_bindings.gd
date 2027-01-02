@@ -20,6 +20,7 @@ const FEATURES: Dictionary[StringName, String] = {
 	&"question": "questions",
 	&"beacon": "beacon",
 	&"belt": "chains",
+	&"belt_first": "splits",
 	&"road": "roads",
 	&"walls": "walls",
 	&"upgrade": "upgrades",

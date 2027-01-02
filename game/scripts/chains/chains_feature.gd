@@ -62,6 +62,7 @@ func _ready() -> void:
 	_button.pressed.connect(_press_belt)
 	orders.belt_layer = self
 	KeyBindings.add_hint(_button, &"belt")
+	KeyBindings.add_hint(_panel.find_child("FirstBelt"), &"belt_first")
 	_panel.lay_pressed.connect(_confirm)
 	_panel.mend_pressed.connect(_press_mend)
 	_panel.first_pressed.connect(_press_first)
@@ -211,7 +212,7 @@ func show_event(event: Dictionary) -> void:
 		"belt_first_set":
 			var belt := _belt(event.belt)
 			if not belt.is_empty():
-				var key := "chains.now_shared" if not event.on else "chains.now_first.pad" if belt.to == null else "chains.now_first"
+				var key := "chains.now_shared" if not event.on else "chains.first_later" if belt.ready_at_step > event.step else "chains.now_first.pad" if belt.to == null else "chains.now_first"
 				notice_wanted.emit(tr(key).format({"goods": ChainWords.goods(belt.goods),
 						"name": "" if belt.to == null else _name_of(belt.to)}))
 		"belt_moved":
@@ -290,6 +291,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed(&"belt"):
 		_press_belt()
+	elif event.is_action_pressed(&"belt_first") and _chosen != 0:
+		_press_first_by_key()
 	elif event.is_action_pressed(&"remove_building") and _chosen != 0:
 		_press_take_up()
 
@@ -644,6 +647,17 @@ func _press_take_up() -> void:
 func _can_be_first(belt: Dictionary) -> bool:
 	return _snapshot.chains.has("split_metal") and _snapshot.chains.belts.any(
 			func(other: Dictionary) -> bool: return other.from == belt.from and other.id != belt.id)
+
+
+## The key also works where the button has no place, so it says why if it does nothing.
+func _press_first_by_key() -> void:
+	var belt := _belt(_chosen)
+	if belt.is_empty() or not _snapshot.chains.has("split_metal"):
+		return
+	if not _can_be_first(belt):
+		notice_wanted.emit(tr("chains.only_belt"))
+	else:
+		_press_first()
 
 
 func _press_first() -> void:

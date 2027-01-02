@@ -1,8 +1,10 @@
 //! What a building keeps for its own use, and belts bring. Today only mortars have one.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use serde::{Deserialize, Serialize};
 
-use super::{ChainRules, Chains, KNOWN};
+use super::{Belt, ChainRules, Chains, KNOWN, MissedView};
 use crate::production::{Plan, SiteId, Working};
 use crate::save::ensure;
 use crate::sim::Sim;
@@ -47,6 +49,57 @@ impl Sim {
         let flow = chains.flow_of(Some(building));
         flow.and_then(|flow| chains.flows.goods(flow, rules.good(goods)).ok())
             .unwrap_or(0)
+    }
+
+    /// Each place from which these goods are missed by buildings that keep some and are not full.
+    /// That is a workshop that fills one, and whatever else it fills, because that then takes a
+    /// larger share. The landing pad is first, then buildings by id.
+    pub(crate) fn missed_in_magazines(&self, goods: &str) -> Vec<MissedView> {
+        let (Some(rules), Some(chains)) = (&self.rules.chains, &self.chains) else {
+            return Vec::new();
+        };
+        let good = rules.good(goods);
+        let step = self.clock.step;
+        let open = |belt: &&Belt| self.is_in_use(belt.from) && chains.is_open(belt, step);
+        let belts: Vec<&Belt> = chains.belts.iter().filter(open).collect();
+        let mut missed: BTreeMap<Option<u32>, MissedView> = BTreeMap::new();
+        for &Magazine { building, .. } in &chains.magazines {
+            let holds = self
+                .magazine_of(building)
+                .filter(|&(kept, _)| kept == goods);
+            let Some((_, holds)) = holds.filter(|_| self.takes_goods(building)) else {
+                continue;
+            };
+            let count = holds.saturating_sub(self.goods_in_magazine(building, goods));
+            if count == 0 {
+                continue;
+            }
+            let mut places = BTreeSet::new();
+            for belt in belts.iter().filter(|belt| belt.to == Some(building)) {
+                places.insert(Some(belt.from));
+                // One that comes first loses nothing to the others.
+                if chains.flows.is_first(belt.flow) == Ok(true) {
+                    continue;
+                }
+                let others = belts.iter().filter(|other| other.from == belt.from);
+                places.extend(others.map(|other| other.to).filter(|&to| {
+                    to.is_none_or(|to| chains.store_of(to).is_some())
+                        && chains
+                            .flow_of(to)
+                            .is_some_and(|flow| chains.flows.goods(flow, good).is_ok())
+                }));
+            }
+            for place in places {
+                let all = missed.entry(place).or_insert(MissedView {
+                    building: place,
+                    mortars: 0,
+                    count: 0,
+                });
+                all.mortars += 1;
+                all.count += count;
+            }
+        }
+        missed.into_values().collect()
     }
 
     pub(super) fn check_saved_magazines(

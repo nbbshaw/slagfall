@@ -13,6 +13,9 @@ const NARROW := 112.0
 ## Of the words on a phone held sideways, which has more width than height to spare.
 const WIDE := 300.0
 
+## When Mend took the place of Fill first, so that a press meant for the one is not the other.
+var _mend_came_at := -PlacingFeature.TOO_SOON
+
 @onready var _lay: Button = %LayBelt
 @onready var _mend: Button = %MendBelt
 @onready var _first: Button = %FirstBelt
@@ -22,7 +25,9 @@ const WIDE := 300.0
 func _ready() -> void:
 	super()
 	_lay.pressed.connect(lay_pressed.emit)
-	_mend.pressed.connect(mend_pressed.emit)
+	_mend.pressed.connect(func() -> void:
+		if Time.get_ticks_msec() - _mend_came_at >= PlacingFeature.TOO_SOON:
+			mend_pressed.emit())
 	_first.pressed.connect(first_pressed.emit)
 	_take_up.pressed.connect(take_up_pressed.emit)
 
@@ -42,8 +47,13 @@ func show_plan(words: String, metal: int, allowed: bool, does: String) -> void:
 ## belt with a cut has to be mended first, so the two never need room at once.
 func show_belt(belt: Dictionary, words: String, asks: bool, can_be_first: bool) -> void:
 	leaves_crews = false
+	if is_visible_in_tree() and _first.visible and not belt.cuts.is_empty():
+		_mend_came_at = Time.get_ticks_msec()
 	_show_only([_first if can_be_first and belt.cuts.is_empty() else _mend, _take_up])
 	_first.text = tr("chains.share" if belt.get("first", false) else "chains.put_first")
+	# With room for both words from the start, a press moves no button.
+	_first.custom_minimum_size.x = maxf(ceilf(TextSize.button_width(_first, tr("chains.share"))),
+			ceilf(TextSize.button_width(_first, tr("chains.put_first"))))
 	_wants_map = false
 	_say(words, WIDE if _is_low() else NARROW)
 	_mend.disabled = belt.cuts.is_empty()

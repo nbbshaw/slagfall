@@ -28,7 +28,9 @@ chains.put_first,,Fill first,"Button, on a belt whose building has other belts t
 chains.share,,Share evenly,"Button. Takes the place of Fill first. All belts of the building share its goods evenly again. Keep it short."
 chains.now_first,,"Now the {goods} goes to the {name} first, and the rest to the others.",A message after Fill first. {name} is a building.
 chains.now_first.pad,,"Now the {goods} goes to the outpost first, and the rest to the others.",The same for a belt to the outpost.
-chains.now_shared,,All belts from there share the {goods} evenly again.,A message after Share.
+chains.first_later,,This belt comes first once it is ready.,Instead of the two lines above while the belt is still being laid.
+chains.now_shared,,All places that get the {goods} from there share it evenly again.,A message after Share evenly.
+chains.only_belt,,"This is the only belt from there, so it needs no turn.",When the key for Fill first is pressed for a belt without others beside it.
 chains.take_up,,Take up,Button. Removes the chosen belt.
 chains.take_up_for,,"Take it up?\n+{metal} metal",Button. Takes the place of Take up until it is pressed again. {metal} is what comes back.
 chains.on_its_way,,{crew} is on its way to mend it.,"After pressing Mend for a belt that a crew is going to already. {crew} is its name."
