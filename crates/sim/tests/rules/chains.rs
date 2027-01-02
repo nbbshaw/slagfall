@@ -283,6 +283,28 @@ fn a_line_tells_what_it_brings_in_the_long_run() {
     assert_eq!(slowest(&view), (vec![2], vec![]));
 }
 
+/// A drill that is done sets no pace, so the other one is the one to help.
+#[test]
+fn with_two_drills_the_one_that_still_digs_is_slowest() {
+    let mut rules = chain_rules();
+    rules.chains.as_mut().unwrap().deposits[0].holds = 3;
+    let mut sim = whole_line(rules);
+    let other = (PAD - 4096, PAD + 2560);
+    for order in [place("sulphur_drill", other), lay(3, Some(2))] {
+        let events = give(&mut sim, order);
+        assert!(
+            !matches!(events[0], EventKind::OrderRefused { .. }),
+            "{events:?}"
+        );
+    }
+    run(&mut sim, 400);
+    let view = chains(&sim);
+    assert_eq!(view.works[0].state, WorkState::Empty);
+    assert_eq!(view.belts[1].goods_a_fall, 29, "one drill is left");
+    let works = view.works.iter().filter(|work| work.slowest);
+    assert_eq!(works.map(|work| work.building).collect::<Vec<_>>(), [3]);
+}
+
 /// The preview must say the same as the order, and neither may change anything.
 #[test]
 fn a_bad_belt_is_refused_with_the_reason() {

@@ -93,7 +93,7 @@ impl Production {
     /// that only are kept have endless room and no deposit runs dry. What lies in them now makes no
     /// difference, so its flows say what the lines are good for.
     pub fn in_the_long_run(&self) -> Self {
-        /// Each store changes only a few times until then.
+        /// Almost every line needs far fewer. Where belts split and meet, a few never settle.
         const MOST_CHANGES: u32 = 64;
         /// What takes longer comes only from rounding.
         const LONG: u32 = 100 * 3600 * STEPS_PER_SECOND;

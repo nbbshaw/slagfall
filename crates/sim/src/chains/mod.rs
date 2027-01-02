@@ -203,7 +203,9 @@ impl Chains {
                     Ok(Working::Short(good)) => {
                         let brings = |one: &&Belt| {
                             let joins = later.joins(one.flow);
-                            one.to == Some(belt.from) && joins.is_ok_and(|joins| joins.2 == good)
+                            let fits = joins.is_ok_and(|joins| joins.2 == good);
+                            // One that is cut or dug out sets no pace.
+                            one.to == Some(belt.from) && fits && carried(one) > 0
                         };
                         // The one that brings least gains most from help.
                         let feeders = self.belts.iter().filter(brings);
