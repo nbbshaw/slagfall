@@ -22,7 +22,7 @@ Each folder has one owning area. The owning lead decides how it is organised ins
 `game/text/` holds one CSV file for each part of the game, so that people do not all edit the same one:
 
 - `screen.csv` has buttons, warnings and notices. A new screen gets its own file, such as `menu.csv`.
-- `voices.csv` has what the ship's computer, the crews and events say. `voices.json` says which lines fit which moment.
+- `voices.csv` has what the ship's computer, the crews and events say. `voices.json` says which lines fit which moment. A group of Tally's lines that jokes also names a `plain` line with the same facts, for players who turn the jokes down.
 - `people.csv` has numbered lists: names, old jobs, reasons for coming and habits. A run remembers a person by those numbers, so add new entries at the end of a list, and never move or remove one.
 - `planets.csv` has the names a planet can have. The seed picks one, so adding, moving or removing a name after a release that shows them would rename planets that players know.
 

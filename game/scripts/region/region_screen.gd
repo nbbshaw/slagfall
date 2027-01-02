@@ -502,6 +502,10 @@ func _on_ground_tapped(point: Vector3) -> void:
 		_hud.notice.show_notice(_refusal("outside_map"))
 	elif not _orders.tap(point, _camera.unproject_position):
 		_ground.mark(Ground.tile_at(point))
+		var answer := _story.answer_tap(Ground.to_units(point)) if _sim.is_running() else ""
+		if not answer.is_empty():
+			_hud.notice.show_notice(answer)
+			return
 		# A press that puts a message away does not bring the next one.
 		if _sim.is_running() and not _hud.notice.was_pressed:
 			_hud.notice.show_notice(tr("screen.crew.choose_then_tap"))

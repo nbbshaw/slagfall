@@ -12,6 +12,9 @@ const REPLY_HEIGHT := CrewShape.NUMBER_HEIGHT
 const REPLY_GAP := 38.0
 ## A longer reply wraps. In layout units, at the normal text size.
 const REPLY_WIDTH := 320.0
+## This many taps on the outpost within this many milliseconds ask for the door.
+const KNOCKS := 5
+const KNOCK_TIME := 4000
 
 ## Where the lines go. Set these before `watch`.
 var opening: Label
@@ -36,6 +39,8 @@ var _shown: Dictionary[Label, Dictionary] = {}
 var _on_card: Array[Dictionary] = []
 var _speaker: Node3D
 var _reply_timer := Timer.new()
+## When the outpost was last tapped, in milliseconds, newest last.
+var _knocks: Array[int] = []
 
 
 func _ready() -> void:
@@ -77,7 +82,26 @@ func _notification(what: int) -> void:
 		_remove_reply()
 
 
+## Tells of a tap that ordered nothing, at a place in the simulation's units. Returns what Tally
+## says to a player who keeps tapping the outpost in a calm, or nothing.
+func answer_tap(at: Vector2i, now := Time.get_ticks_msec()) -> String:
+	if _lines == null or _lines.joke_percent.call() == 0:
+		return ""
+	var snapshot := _sim.snapshot()
+	var pad: Dictionary = snapshot.pad
+	if snapshot.phase != "calm" or Vector2(at.x - pad.x, at.y - pad.y).length() > pad.radius:
+		_knocks.clear()
+		return ""
+	_knocks.append(now)
+	_knocks = _knocks.filter(func(time: int) -> bool: return now - time <= KNOCK_TIME)
+	if _knocks.size() < KNOCKS:
+		return ""
+	_knocks.clear()
+	return StoryLines.words(_lines.pick(_moments.door(), _moments.fall))
+
+
 func _on_started(_run_seed: int) -> void:
+	_knocks.clear()
 	_remove_reply()
 	_crew_names.clear()
 	_clear()
