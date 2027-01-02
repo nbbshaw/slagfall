@@ -67,6 +67,8 @@ var pointers: ZonePointers
 var _rising: Array = []
 ## How many times as fast a crew with a charge gathers.
 var _charge_times := 1
+## That part of the snapshot, for the words over a gun that loads.
+var _buildings := {}
 ## The step and the zone of the last slag that something was saved from.
 var _last_saved := Vector2i(-1, -1)
 ## The settings that the shields and landing zones were made with: colours and movement.
@@ -215,6 +217,7 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	var moved: bool = snapshot.step != _step
 	_step = snapshot.step
 	_charge_times = snapshot.get("charges", {}).get("gather_times", 1)
+	_buildings = snapshot.get("buildings", {})
 	_carrying = snapshot.crews.any(func(crew: Dictionary) -> bool: return crew.has("load"))
 	if _made_with != _look():
 		_made_with = _look()
@@ -363,6 +366,8 @@ func show_event(event: Dictionary) -> void:
 			_say_once(at, tr("charges.map.taken"), Palette.LAMP)
 		"charge_used":
 			_say(at, tr("charges.map.used").format({"times": _charge_times}), Palette.LAMP)
+		"gun_loaded":
+			_say(at, GunWords.just_loaded(event.building, event.count, _buildings), Palette.LAMP)
 		"crew_recovered":
 			_say(at, tr("screen.map.recovered"), Palette.LAMP)
 		"crew_awaits_treatment":

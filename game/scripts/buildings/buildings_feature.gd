@@ -141,6 +141,9 @@ func things(snapshot: Dictionary) -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	for building: Dictionary in snapshot.buildings.placed:
 		var words := _state(building, snapshot) + UpgradeWords.fitted(snapshot, "building", building.id)
+		if snapshot.has("chains"):
+			for more: String in [ChainWords.stocks(building.id, snapshot.chains), GunWords.load_mark(building, snapshot)]:
+				words += "" if more.is_empty() else "\n" + more
 		if _is_in_danger(building):
 			words += "\n" + tr("buildings.danger")
 		found.append({"kind": "building", "id": building.id, "x": building.x, "y": building.y,

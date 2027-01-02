@@ -164,6 +164,40 @@ func test_a_belt_from_the_chosen_building() -> void:
 	_check(sim.command.from == 1 and orders.placing == null, "the chain is whole")
 
 
+func test_what_buildings_hold() -> void:
+	var sim := _new_chain_run()
+	var sulphur := {"goods": "sulphur", "count": 3, "holds": 10}
+	sim.change({"works": [{"building": 1, "makes": "sulphur", "state": "working", "lacks": null, "stocks": [sulphur]},
+			{"building": 2, "makes": "powder", "state": "stopped", "lacks": "sulphur",
+			"stocks": [sulphur.merged({"count": 1}, true), {"goods": "powder", "count": 4, "holds": 10}]}]})
+	_show(sim)
+	var marks := _feature()._marks
+	_check(marks[1].text == "Sulphur 3/10" and marks[2].text == "Powder 4/10", "each says what it made: %s, %s" % [marks[1].text, marks[2].text])
+	_check(marks[2].gives_way and _feature().labels()[-1] in marks.values(), "and makes way for all other words")
+	_check("Sulphur 1/10, Powder 4/10" in _building(sim, 2).text, "the list tells all of it: " + _building(sim, 2).text)
+	# Four guns: one loaded, one switched off, and two that want the powder.
+	var kind := {"kind": "gun", "width": 2, "depth": 2, "reach": 2048, "price": {"metal": 10, "rare_metal": 0}, "build_seconds": 1,
+			"max_health": 60, "damage_per_size": 20, "setup_seconds": 10, "damage_per_second": 10,
+			"powder": {"goods": "powder", "goods_each": 5, "damage_per_second": 20}}
+	sim.state.buildings.kinds = [kind]
+	for id: int in [3, 4, 5, 6]:
+		sim.state.buildings.placed.append(sim._building(id, "gun", Vector2i(3000 + id * 1000, 5000)).merged(
+				{"setup_steps_left": 0, "carried_by": null, "target": null, "powder": {"on": id != 4, "loaded": id == 3}}))
+	for case: Array in [[4, "Needs powder"], [6, "May load"], [10, "Will load"]]:
+		sim.change({"pad": [{"goods": "powder", "count": case[0], "holds": 20}]})
+		_show(sim)
+		_check(marks[3].text == "Loaded" and marks[4].text == "Powder off" and marks[5].text == case[1] and marks[6].text == case[1],
+				"with %d powder: %s" % [case[0], marks.values().map(func(mark: MapLabel) -> String: return mark.text)])
+	_check("Will load" in _building(sim, 5).text, "the list says it too: " + _building(sim, 5).text)
+	sim.state.buildings.placed[-1].setup_steps_left = 20
+	_show(sim)
+	_check(marks[6].text == "", "one that is not set up says only that")
+	_check(GunWords.just_loaded(5, 5, sim.state.buildings) == "5 powder: 2× damage", "in the moment it loads")
+	sim.state.buildings.placed.pop_back()
+	_show(sim)
+	_check(6 not in marks, "a mark goes with its building")
+
+
 func test_two_taps_do_the_same() -> void:
 	var sim := _new_chain_run()
 	await _tap_in_build("Belt")

@@ -21,6 +21,8 @@ var _belts: Dictionary[int, BeltShape] = {}
 var _deposits: Dictionary[int, DepositShape] = {}
 ## What is wrong at each drill or workshop, by the building's id.
 var _troubles: Dictionary[int, MapLabel] = {}
+## What lies at each drill or workshop, and whether a gun has powder, by the building's id.
+var _marks: Dictionary[int, MapLabel] = {}
 ## Rings on what can be chosen next, while a belt is planned.
 var _rings: Array[MeshInstance3D] = []
 var _ringed := []
@@ -79,11 +81,13 @@ func labels() -> Array[MapLabel]:
 	found.append_array(_troubles.values())
 	for shape in _deposits.values():
 		found.append(shape.label)
+	# Last, because all else says what to do.
+	found.append_array(_marks.values())
 	return found
 
 
 func clear() -> void:
-	for drawn: Dictionary in [_belts, _deposits, _troubles]:
+	for drawn: Dictionary in [_belts, _deposits, _troubles, _marks]:
 		for node: Node in drawn.values():
 			node.queue_free()
 		drawn.clear()
@@ -105,6 +109,7 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 	_show_belts()
 	_show_deposits()
 	_show_troubles()
+	_show_marks()
 	if is_placing() and (not _may_lay() or _from != 0 and _work(_from).is_empty()):
 		orders.clear()
 	ask_again()
@@ -513,22 +518,42 @@ func _show_deposits() -> void:
 
 
 func _show_troubles() -> void:
-	var standing := {}
+	var words: Dictionary[int, String] = {}
 	for one: Dictionary in _snapshot.chains.works:
-		var building := _building(one.building)
+		words[one.building] = ChainWords.trouble(one)
+	_match_labels(_troubles, words)
+
+
+## They go out of sight where there is no room beside the building, because further off nobody could tell
+## whose they are.
+func _show_marks() -> void:
+	var words: Dictionary[int, String] = {}
+	if _snapshot.outcome == null:
+		for one: Dictionary in _snapshot.chains.works:
+			words[one.building] = ChainWords.made(one)
+		for one: Dictionary in _snapshot.get("buildings", {}).get("placed", []):
+			if one.has("powder"):
+				words[one.id] = GunWords.load_mark(one, _snapshot)
+	_match_labels(_marks, words)
+	for label in _marks.values():
+		label.gives_way = true
+
+
+## Keeps one label over each building that has words, by its id.
+func _match_labels(labels: Dictionary[int, MapLabel], words: Dictionary[int, String]) -> void:
+	for id in words:
+		var building := _building(id)
 		if building.is_empty():
 			continue
-		standing[one.building] = true
-		if one.building not in _troubles:
-			_troubles[one.building] = MapLabel.new("", 0.0)
-			add_child(_troubles[one.building])
-		var label := _troubles[one.building]
-		label.position = Ground.to_world(building.x, building.y) + Vector3.UP * (BuildingShape.HEIGHT + 2.0)
-		label.text = ChainWords.trouble(one)
-	for id: int in _troubles.keys():
-		if id not in standing:
-			_troubles[id].queue_free()
-			_troubles.erase(id)
+		if id not in labels:
+			labels[id] = MapLabel.new("", 0.0)
+			add_child(labels[id])
+		labels[id].position = Ground.to_world(building.x, building.y) + Vector3.UP * (BuildingShape.HEIGHT + 2.0)
+		labels[id].text = words[id]
+	for id: int in labels.keys():
+		if id not in words or _building(id).is_empty():
+			labels[id].queue_free()
+			labels.erase(id)
 
 
 ## Rings show what can be chosen next: where a belt can start, or where it can go.

@@ -63,6 +63,33 @@ static func deposit(one: Dictionary) -> String:
 	return _tr(key).format({"goods": goods(one.goods), "left": one.left, "held": one.held})
 
 
+## What lies somewhere and how much fits there, such as "Powder 4/10".
+static func stock(one: Dictionary) -> String:
+	return _tr("chains.stores").format({"goods": capital(goods(one.goods)), "count": one.count, "holds": one.holds})
+
+
+## Everything a drill or workshop holds, or nothing for any other building.
+static func stocks(building: int, chains: Dictionary) -> String:
+	for one: Dictionary in chains.works:
+		if one.building == building:
+			return ", ".join(one.stocks.map(stock))
+	return ""
+
+
+## For the map: what a finished drill or workshop has made and still holds.
+static func made(one: Dictionary) -> String:
+	if one.state == "out_of_use":
+		return ""
+	for held: Dictionary in one.stocks:
+		if held.goods == one.makes:
+			return stock(held)
+	return ""
+
+
+static func capital(words: String) -> String:
+	return words.left(1).to_upper() + words.substr(1)
+
+
 static func pad(chains: Dictionary) -> String:
 	var lines: Array = chains.pad.map(func(stock: Dictionary) -> String:
 		return _tr("chains.pad").format({"goods": goods(stock.goods), "count": stock.count, "holds": stock.holds}))
