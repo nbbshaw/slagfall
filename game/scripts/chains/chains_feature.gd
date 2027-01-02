@@ -202,8 +202,9 @@ func show_event(event: Dictionary) -> void:
 		"belt_first_set":
 			var belt := _belt(event.belt)
 			if not belt.is_empty():
-				notice_wanted.emit(tr("chains.now_first" if event.on else "chains.now_shared").format(
-						{"goods": ChainWords.goods(belt.goods), "to": ChainWords.end(belt.to, _name_of)}))
+				var key := "chains.now_shared" if not event.on else "chains.now_first.pad" if belt.to == null else "chains.now_first"
+				notice_wanted.emit(tr(key).format({"goods": ChainWords.goods(belt.goods),
+						"name": "" if belt.to == null else _name_of(belt.to)}))
 		"belt_removed":
 			if event.belt == _taken_up:
 				notice_wanted.emit(tr("chains.taken_up").format({"metal": event.metal}))

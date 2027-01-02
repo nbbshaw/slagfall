@@ -399,13 +399,13 @@ func test_one_belt_comes_first() -> void:
 	await _tap(_centre("FirstBelt"))
 	_check(sim.command.get("type") == "set_belt_first" and sim.command.belt == 1 and sim.command.on, "it gives the order: %s" % sim.command)
 	_sim.event_received.emit({"type": "belt_first_set", "step": 1, "belt": 1, "on": true})
-	_check("sulphur goes to Powder workshop first" in _text("Notice"), "and a message says what changed: " + _text("Notice"))
+	_check("sulphur goes to the Powder workshop first" in _text("Notice"), "and a message says what changed: " + _text("Notice"))
 	sim.state.chains.belts[0]["first"] = true
 	_show(sim)
 	orders.clear()
 	orders.pick(_thing(sim, "belt"))
 	await _frames()
-	_check(_text("FirstBelt") == "Share" and "Comes first." in _said(), "the panel shows it: %s, %s" % [_text("FirstBelt"), _said()])
+	_check(_text("FirstBelt") == "Share evenly" and "Comes first." in _said(), "the panel shows it: %s, %s" % [_text("FirstBelt"), _said()])
 	await _tap(_centre("FirstBelt"))
 	_check(sim.command.type == "set_belt_first" and not sim.command.on, "and the button takes it back: %s" % sim.command)
 	sim.state.chains.belts[0].cuts = [{"x": 10240, "y": 8448}]
