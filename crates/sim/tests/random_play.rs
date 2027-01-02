@@ -5,8 +5,13 @@ mod fall_loop;
 mod shipped;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::num::NonZero;
+use std::ops::Range;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::thread;
 
 use fall_loop::{content, fall_loop_rules};
+use serde::{Deserialize, Serialize};
 use shipped::shipped_rules;
 use slagfall_sim::{
     BeaconEvent, BeaconOrder, BeaconRules, BuildingEvent, BuildingKind, BuildingOrder,
@@ -588,7 +593,7 @@ fn stores_after(before: &Snapshot, events: &[Event], rules: &Rules) -> (u32, u32
 }
 
 /// What the runs got to, so that rules nobody reached do not pass unnoticed.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Serialize, Deserialize)]
 struct Reached {
     survived: u32,
     pads_lost: u32,
@@ -2540,14 +2545,42 @@ fn play(seed: u64, against_hive: bool, reached: &mut Reached) {
     assert_eq!(sim.checksum(), twin.checksum(), "seed {seed}");
 }
 
+/// Plays these runs, several at a time because each is slow, and adds up what they reached.
+fn play_all(seeds: Range<u64>, against_hive: bool) -> Reached {
+    let next = AtomicU64::new(seeds.start);
+    let some = || {
+        let mut reached = Reached::default();
+        loop {
+            let seed = next.fetch_add(1, Ordering::Relaxed);
+            if seed >= seeds.end {
+                return reached;
+            }
+            play(seed, against_hive, &mut reached);
+        }
+    };
+    let threads = thread::available_parallelism().map_or(1, NonZero::get);
+    let parts: Vec<Reached> = thread::scope(|scope| {
+        let threads: Vec<_> = (0..threads).map(|_| scope.spawn(some)).collect();
+        let parts = threads.into_iter().map(|thread| thread.join().unwrap());
+        parts.collect()
+    });
+    // By way of JSON, so that a new number cannot be forgotten here.
+    let mut sum: BTreeMap<String, u64> = BTreeMap::new();
+    for part in parts {
+        let part: BTreeMap<String, u64> =
+            serde_json::from_value(serde_json::to_value(part).unwrap()).unwrap();
+        for (name, count) in part {
+            *sum.entry(name).or_default() += count;
+        }
+    }
+    serde_json::from_value(serde_json::to_value(sum).unwrap()).unwrap()
+}
+
 #[test]
 fn random_orders_never_break_a_run() {
-    let mut reached = Reached::default();
     let others = RUNS_WITH_SITES + RUNS_WITH_WAVES + RUNS_WITH_CHARGES + RUNS_WITH_LOADS;
     let others = others + RUNS_WITH_FIGHTERS + RUNS_WITH_STORES + RUNS_WITH_LASTING;
-    for seed in 0..RUNS + others + RUNS_WITH_MENDERS {
-        play(seed, false, &mut reached);
-    }
+    let reached = play_all(0..RUNS + others + RUNS_WITH_MENDERS, false);
     println!("{reached:?}");
     assert!(
         reached.survived > 0
@@ -2680,10 +2713,7 @@ fn random_orders_never_break_a_run() {
 /// In runs of its own, because a region has the hive instead of machines.
 #[test]
 fn random_orders_never_break_a_run_against_the_hive() {
-    let mut reached = Reached::default();
-    for seed in 0..HIVE_RUNS {
-        play(seed, true, &mut reached);
-    }
+    let reached = play_all(0..HIVE_RUNS, true);
     println!("{reached:?}");
     assert!(
         reached.nests_broken_by_crews > 0
