@@ -2333,6 +2333,27 @@ fn the_first_machine_may_set_off_as_the_warning_ends_before_a_flare() {
     assert!(sets_off_as_it_ends);
 }
 
+#[test]
+fn a_run_with_enemies_still_there_cannot_be_ended() {
+    let mut rules = rules_with_waves();
+    rules.falls.count = 3;
+    let mut sim = sim_at(rules.clone(), 3, Phase::Salvage);
+    assert!(waves(&sim).here.is_some());
+    assert!(!sim.snapshot().can_finish);
+    let refused = EventKind::OrderRefused {
+        reason: RefusedReason::NotNow,
+    };
+    assert_eq!(give(&mut sim, Order::FinishRun), [refused]);
+
+    // Slag wrecks each enemy it hits, and crews the rest.
+    let strong = rules.waves.as_mut().unwrap();
+    (strong.marcher.health, strong.crew_hits_for_per_second) = (1, 100);
+    strong.idle_crews_defend = true;
+    let mut sim = sim_at(rules, 3, Phase::Salvage);
+    until(&mut sim, |now| now.can_finish);
+    assert!(waves(&sim).here.is_none());
+}
+
 /// Waves as shipped too, because fighters need them.
 fn rules_with_shipped_fighters() -> Rules {
     let on = |name: &str| match name {

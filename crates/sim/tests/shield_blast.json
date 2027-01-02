@@ -1,7 +1,7 @@
 {
   "seed": 79,
   "steps": 1400,
-  "checksum": "236effe00fce1ece",
+  "checksum": "11ef563ed750c43a",
   "rules": {
     "phases": {
       "calm_seconds": [10],
@@ -99,6 +99,7 @@
     {"step":120,"type":"repair_shield","crew":1,"shield":1},
     {"step":120,"type":"move_shield","shield":1,"x":8000,"y":8500},
     {"step":850,"type":"repair_shield","crew":3,"shield":1},
-    {"step":900,"type":"set_shelter_alone","on":false}
+    {"step":900,"type":"set_shelter_alone","on":false},
+    {"step":1350,"type":"finish_run"}
   ]
 }
