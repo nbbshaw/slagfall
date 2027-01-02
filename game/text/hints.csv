@@ -18,6 +18,7 @@ hints.meet_machines,,"Send crews to meet the machines, or the outpost takes the 
 hints.send_rigs,,"Press Rigs, then tap the machines' path.","A hint while machines walk to the outpost, for a player who never sent a guard rig. Use the word on the button."
 hints.send_rigs.choose,,"Choose a rig, then tap the machines' path.",The same once the row of guard rigs is open and none is chosen.
 hints.send_rigs.tap,,Tap the machines' path.,The same once a guard rig is chosen.
+hints.send_rigs.shoot,,Rigs shoot machines in reach by themselves.,After any of the three lines above where there is room for it.
 hints.march,,Machines march during this fall. Crews in the shelter don't fight.,"A hint, once, in the warning before the first fall that machines march through. Use the same words as in waves.sheltered_dont_fight."
 hints.drill,,A drill here digs sulphur. A workshop makes powder from it.,"A hint, once, while the map points at a deposit. Use the names of the goods and buildings as on the buttons."
 hints.drill.find,,"Drag to find sulphur. A drill digs it, a workshop makes powder.","The same while the deposit is off the screen, or under buttons. Keep it short, for large text on small phones."
@@ -30,6 +31,12 @@ hints.charge,,Press Get charge.,A hint for when a crew is chosen. Use the words 
 hints.charge.open,,"Press Crew orders, then Get charge.",The same while that button is out of sight. Use the words on both buttons. At most 38 letters.
 hints.charge.does,,That crew gathers the next rich slag {times}× as fast.,After any of the three lines above where there is room for it.
 hints.charge.rich,,Rich slag holds {rare} rare metal or more.,After the line above where there is room for it.
+hints.level,,Press Level up.,"A hint, in the first calm in which the player can pay for a level of the outpost. Use the word on the button."
+hints.level.open,,"Press Build, then Level up.",The same while that button is behind the Build button. Use the words on both buttons.
+hints.level.crew,,The next level brings a crew that you pick.,After either of the two lines above where there is room for it.
+hints.level.rigs,,It also makes room for more guard rigs.,After the line above where there is room for it. Use the name from the Build list.
+hints.level.waves.both,,"Both help, because later waves are bigger.",After the two lines above where there is room for it.
+hints.level.waves,,Later waves are bigger.,The same in a run without guard rigs.
 hints.affordable,,You can pay for this now.,A screen reader says this about a glowing button.
 hints.setting.title,,Hints,Heading in the settings.
 hints.setting.show,,Show hints for new players,In the settings.
