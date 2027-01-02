@@ -280,6 +280,9 @@ func _place_notice() -> void:
 
 ## Setting up a run takes the place of giving orders, so that both fit on a phone.
 func _show_setup(on: bool) -> void:
+	if on:
+		# Its groups stand in the bar, and would stay there without the list.
+		orders.menu.close()
 	setup.visible = on
 	status.for_testers = on
 	_setup_scroll.visible = on

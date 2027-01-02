@@ -16,7 +16,7 @@ const LEAST_WIDTH := 72.0
 ## name of the button of anything else. Something new needs a place here.
 const GROUPS: Dictionary[StringName, Array] = {
 	&"supply": [&"sulphur_drill", &"powder_workshop", &"storehouse", &"Belt", &"Road", &"NewTruck", &"Hiring", &"Memorial"],
-	&"fight": [&"ground_gun", &"mortar"],
+	&"fight": [&"ground_gun", &"mortar", &"GuardRig"],
 	&"defend": [&"BuildShield", &"Beacon", &"Walls"],
 	&"power": [&"power_generator"],
 }

@@ -336,7 +336,6 @@ func refit() -> void:
 	_set_off(unfold, "" if _has_crew() else tr("screen.crew.choose"))
 	var width := SafeArea.room(self).x
 	_rows = _narrow_rows(width) if width < WIDE else _wide_rows(width)
-	_add_tabs(width)
 	var showing := {}
 	for row in _rows:
 		for spec: Array in row:
@@ -348,7 +347,6 @@ func refit() -> void:
 	unfold.text = "screen.order.back" if unfold.button_pressed and not _folded else _last_words()
 	crews.visible = crews.get_children().any(func(button: Button) -> bool: return button in showing)
 	_actions.visible = menu.opener in showing or _cancel in showing
-	_tabs.visible = menu.has_tabs()
 	_crew_orders.visible = not _folded and _orders_for_crew().any(func(button: Button) -> bool: return button in showing)
 	pace.show_words(_with_words)
 	_show_crews()
@@ -358,20 +356,27 @@ func refit() -> void:
 			return maxf(most, ceilf(_height(spec[0]))), FINGER))
 	update_minimum_size()
 	queue_sort()
+	_add_tabs(width)
 
 
 ## The groups of things to build, right below what is in the chosen one. Cancel joins them where it
-## has a row of its own, if there is room.
+## has a row of its own, if there is room. Comes after the heights of the other rows are known, so
+## that those need not know of this.
 func _add_tabs(width: float) -> void:
-	if not menu.has_tabs():
+	_tabs.visible = menu.has_tabs()
+	if not _tabs.visible:
 		return
 	var specs := _shown(_tabs)
 	if _beam_from > 0 and _rows[0].size() == 1 and _rows[0][0][0] == _cancel and _needed(specs + _rows[0]) <= width:
 		specs += _rows.pop_front()
+		_heights.pop_front()
 		_beam_from -= 1
 	var per_row := specs.size() if _needed(specs) <= width else ceili(specs.size() / 2.0)
 	for from in range(0, specs.size(), per_row):
-		_rows.insert(from / per_row, specs.slice(from, from + per_row))
+		var row := specs.slice(from, from + per_row)
+		_rows.insert(from / per_row, row)
+		_heights.insert(from / per_row, row.reduce(func(most: float, spec: Array) -> float:
+			return maxf(most, ceilf(_height(spec[0]))), FINGER))
 		_beam_from += 1
 
 

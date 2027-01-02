@@ -136,6 +136,25 @@ func test_groups_stay_when_an_offer_ends() -> void:
 	_check(_shown("BuildShield"), "and the open group stays")
 
 
+func test_more_closes_the_list_and_its_groups() -> void:
+	_run_with_many()
+	for spec: Array in [[Vector2i(360, 640), 1.0], [Vector2i(640, 360), 2.0], [Vector2i(1280, 720), 1.0]]:
+		tree.root.size = spec[0]
+		TextSize.apply(tree, spec[1])
+		await _frames(14)
+		await _tap(_centre("Build"))
+		await _frames()
+		_check(_shown("Group_fight"), "the groups show at %s" % spec[0])
+		await _tap(_centre("More"))
+		await _frames(14)
+		_check(hud.setup.visible and _tab_places().is_empty() and not hud.orders.menu.visible, "More closes the list and its groups at %s" % spec[0])
+		await _tap(_centre("More"))
+		await _frames(14)
+		_check(not hud.setup.visible and not _shown("Group_fight") and not _pressed("Build"), "and it stays closed at %s" % spec[0])
+	TextSize.apply(tree, 1.0)
+	tree.root.size = Vector2i(1280, 720)
+
+
 func test_keys_reach_every_group() -> void:
 	_run_with_many()
 	for one: Array in [[KEY_V, "Beacon"], [KEY_J, "Belt"], [KEY_G, "Kind_sulphur_drill"]]:
@@ -196,7 +215,7 @@ func test_groups_fit_every_phone() -> void:
 			(_control("Group_" + group) as Button).pressed.emit()
 			await _frames(14)
 			for button: Button in usual:
-				_check(not button.is_visible_in_tree() or button.global_position == usual[button], "%s stays put %s" % [button.name, when])
+				_check(button.is_visible_in_tree() and button.global_position == usual[button], "%s stays put %s" % [button.name, when])
 			for tab: Button in hud.orders.menu.tabs.values():
 				_check(hud.safe_part().grow(1.0).encloses(tab.get_global_rect()), "%s is whole %s" % [tab.name, when])
 				_check(tab.size.x >= 48.0 and tab.size.y >= 48.0, "%s is large enough for a finger %s" % [tab.name, when])
