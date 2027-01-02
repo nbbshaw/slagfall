@@ -161,7 +161,7 @@ impl Random {
                 crew,
                 belt: cut_belt.unwrap_or_default(),
             }),
-            _ if self.one_in(if now.can_finish { 40 } else { 400 }) => Order::FinishRun,
+            _ if self.one_in(if now.can_finish { 80 } else { 400 }) => Order::FinishRun,
             _ if self.one_in(50) => Order::SetShelterAlone { on: self.one_in(2) },
             _ if now.sites.is_some() && self.one_in(3) => {
                 let site = self.id(now.sites.iter().flatten().map(|site| site.id));
@@ -1587,10 +1587,6 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
                 reached.scrap_gathered += u32::from(before.piles.iter().any(is_scrap));
                 reached.gathered_both += u32::from(metal > 0 && rare_metal > 0);
             }
-            EventKind::RunEnded {
-                outcome: Outcome::Survived,
-                ..
-            } => reached.finished_early += u32::from(event.step < before.phase_ends_at_step),
             EventKind::Rough(RoughEvent::CrewInZone { .. }) => reached.crews_in_zones += 1,
             // Healed in the shelter, or back for free as the last crew standing.
             EventKind::CrewRecovered {
@@ -1756,6 +1752,9 @@ fn count(events: &[Event], before: &Snapshot, reached: &mut Reached) {
             },
             EventKind::SlagLanded { size: 4, .. } => reached.huge_pieces += 1,
             EventKind::RunEnded { outcome, .. } => match outcome {
+                Outcome::Survived if event.step < before.phase_ends_at_step => {
+                    reached.finished_early += 1;
+                }
                 Outcome::Survived => reached.survived += 1,
                 Outcome::PadLost => reached.pads_lost += 1,
                 Outcome::NotSecured => {}
