@@ -66,6 +66,9 @@ var looks_closer := false
 var _snapshot := {}
 ## The message that says what to tap for the present choice.
 var _hint := ""
+## What the screen says about the order that is being given, unless it was refused or something
+## more urgent has to be said.
+var words_if_taken := ""
 
 
 ## Takes in what there is to choose from. Drops a choice that is gone.
@@ -313,7 +316,9 @@ func treat() -> void:
 	if choice == Choice.CREW or waiting.is_empty():
 		_order_crew({"type": "treat_crew"})
 	else:
-		_give({"type": "treat_crew", "crew": waiting.id})
+		# It costs score, so the player has to hear whom it is for.
+		_give({"type": "treat_crew", "crew": waiting.id}, tr("screen.crew.treating").format({
+				"crew": waiting.name, "rare": price_to_treat(waiting, _snapshot)}))
 
 
 ## The first crew that can be treated now, or nothing.
@@ -374,8 +379,7 @@ func _send_free_crew(command: Dictionary, to: Dictionary) -> void:
 	var crew := _closest(free, to.x, to.y)
 	command["crew"] = crew.id
 	clear()
-	notice_wanted.emit(tr("screen.crew.sent." + command.type).format({"crew": crew.name}))
-	_give(command)
+	_give(command, tr("screen.crew.sent." + command.type).format({"crew": crew.name}))
 
 
 func _closest(things: Array, x: int, y: int) -> Dictionary:
@@ -644,8 +648,10 @@ func _order_crew(command: Dictionary) -> void:
 	_give(command)
 
 
-func _give(command: Dictionary) -> void:
+func _give(command: Dictionary, words := "") -> void:
+	words_if_taken = words
 	command_given.emit(command)
+	words_if_taken = ""
 
 
 func _give_hint(text: String) -> void:
