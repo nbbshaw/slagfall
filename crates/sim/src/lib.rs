@@ -22,6 +22,7 @@ mod fighters;
 mod guns;
 mod hiring;
 mod lengths;
+mod levels;
 mod loss;
 mod machines;
 mod menders;
@@ -81,6 +82,10 @@ pub use guns::{
 };
 pub use hiring::{Food, HiringEvent, HiringOrder, HiringRules, HiringView};
 pub use lengths::{LengthKind, LengthRules, MapRules, RunLength};
+pub use levels::{
+    LevelEvent, LevelOrder, LevelPrice, LevelPriceView, LevelRules, LevelsView, Specialist,
+    SpecialistRules, SpecialistView,
+};
 pub use loss::{GriefReason, LossEvent, LossOrder, LossRules, MemorialView, NameView, PlaceView};
 pub use machines::{
     MachineEvent, MachineOrder, MachineRules, MachineSiteKind, SiteRules, SiteState, SiteView,

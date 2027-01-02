@@ -1,0 +1,208 @@
+{
+  "seed": 1,
+  "steps": 1800,
+  "checksum": "f6cbab46738bd8f4",
+  "rules": {
+    "phases": {
+      "calm_seconds": [
+        60
+      ],
+      "calm_percent": {
+        "flat": 100,
+        "glass_desert": 85,
+        "slag_sea": 90,
+        "fungus_forest": 100,
+        "polar_ice": 110,
+        "canyon": 110,
+        "megastructure": 100
+      },
+      "hard_fall_seconds": 0,
+      "shortest_calm_seconds": 1,
+      "warning_seconds": 10,
+      "fall_seconds": 20,
+      "salvage_seconds": 15
+    },
+    "falls": {
+      "count": 4,
+      "first_zones": 4,
+      "extra_zones": 1,
+      "first_slag": 8,
+      "extra_slag": 2,
+      "largest_size": 3,
+      "zone_radius": 768,
+      "near_pad_percent": 60,
+      "near_pad_distance": 1792,
+      "surprise_percent": 50,
+      "blast_radius_per_size": 512
+    },
+    "pad": {
+      "health": 10000,
+      "radius": 640,
+      "damage_per_size": 15
+    },
+    "shields": {
+      "health": 90,
+      "radius": 1024,
+      "damage_per_size": 30,
+      "setup_seconds": 15,
+      "metal_cost": 20,
+      "metal_cost_rise": 15,
+      "rare_metal_cost": 10,
+      "rare_metal_cost_rise": 5,
+      "start": []
+    },
+    "crews": {
+      "health": 100,
+      "speed_per_second": 384,
+      "damage_per_size": 30,
+      "heal_per_second": 2,
+      "treatment_cost": 0,
+      "gather_per_second": 1,
+      "repair_per_second": 2,
+      "repair_metal_per_second": 1,
+      "start": [
+        {
+          "name": "Anvil",
+          "x": -768,
+          "y": 0
+        },
+        {
+          "name": "Bellows",
+          "x": 0,
+          "y": -768
+        },
+        {
+          "name": "Crucible",
+          "x": 768,
+          "y": 0
+        }
+      ]
+    },
+    "salvage": {
+      "old_piles": 10,
+      "old_pile_metal": 40,
+      "metal_per_size": 10,
+      "rare_metal_per_size": [
+        9,
+        6,
+        3
+      ],
+      "cooling_step_seconds": 20
+    },
+    "people": {
+      "crew_size": 3,
+      "most_moments": 3,
+      "given_names": 40,
+      "family_names": 40,
+      "jobs": 20,
+      "reasons": 12,
+      "habits": 5
+    },
+    "fetching": {
+      "fetched_treatment_cost": 0,
+      "carry_speed_percent": 50
+    },
+    "hiring": {
+      "metal_cost": 5,
+      "metal_cost_rise": 5,
+      "rare_metal_cost": 0,
+      "rare_metal_cost_rise": 0,
+      "rare_metal_cost_before_carrying": 0,
+      "rare_metal_cost_rise_before_carrying": 0,
+      "rations_at_start": 0,
+      "rations_each_calm": 1,
+      "rations_per_crew": 1,
+      "ration_metal_cost": 2,
+      "hungry_work_percent": 50,
+      "hungry_calms": 1,
+      "names": [
+        "Slate",
+        "Comet"
+      ]
+    },
+    "levels": {
+      "prices": [
+        {
+          "metal": 5,
+          "rare_metal": 0
+        },
+        {
+          "metal": 6,
+          "rare_metal": 0
+        }
+      ],
+      "gatherer": {
+        "gather_percent": 200,
+        "build_percent": 50
+      },
+      "builder": {
+        "gather_percent": 50,
+        "build_percent": 200
+      },
+      "names": [
+        "Slate"
+      ]
+    }
+  },
+  "commands": [
+    {
+      "step": 0,
+      "type": "gather",
+      "crew": 1,
+      "pile": 1
+    },
+    {
+      "step": 0,
+      "type": "gather",
+      "crew": 2,
+      "pile": 1
+    },
+    {
+      "step": 0,
+      "type": "gather",
+      "crew": 3,
+      "pile": 2
+    },
+    {
+      "step": 400,
+      "type": "buy_level",
+      "specialist": "builder"
+    },
+    {
+      "step": 400,
+      "type": "hire_crew"
+    },
+    {
+      "step": 450,
+      "type": "buy_level",
+      "specialist": "gatherer"
+    },
+    {
+      "step": 460,
+      "type": "buy_level",
+      "specialist": "gatherer"
+    },
+    {
+      "step": 460,
+      "type": "gather",
+      "crew": 6,
+      "pile": 3
+    },
+    {
+      "step": 460,
+      "type": "gather",
+      "crew": 4,
+      "pile": 3
+    },
+    {
+      "step": 1150,
+      "type": "repair_pad",
+      "crew": 4
+    },
+    {
+      "step": 1150,
+      "type": "repair_pad",
+      "crew": 6
+    }
+  ]
+}
