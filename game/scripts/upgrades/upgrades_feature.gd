@@ -1,6 +1,6 @@
 class_name UpgradesFeature
 extends RegionFeature
-## Fitting upgrades to a chosen crew, shield, building or guard rig. The simulation says what there is, what it does
+## Fitting upgrades to a chosen crew, shield or building, or to all guard rigs at once. The simulation says what there is, what it does
 ## and what it costs, and whether an order is allowed. UpgradeParts draws what is fitted.
 
 const PANEL := preload("res://scenes/upgrades/upgrade_panel.tscn")
@@ -10,11 +10,14 @@ var _button := new_button("Upgrade", "upgrades.upgrade")
 
 var _snapshot := {}
 ## What an upgrade would be for: `crew`, `shield`, `building`, `fighter` or nothing, and which one.
+## What is for the rigs is for all of them, so that has the id 0.
 var _on := ""
 var _id := 0
 var _open := false
 ## The rigs have a button of their own for this, because they take the place of the usual one.
 var _rig_row: RigRow
+## The rigs that are chosen.
+var _rigs: Array[int] = []
 ## The part that is being looked at, by name.
 var _part := ""
 
@@ -44,6 +47,7 @@ func clear() -> void:
 	_snapshot = {}
 	_on = ""
 	_id = 0
+	_rigs = []
 	_open = false
 	_button.hide()
 	_panel.hide()
@@ -61,11 +65,11 @@ func show_choice(crew: int, _thing: int, _placing: bool) -> void:
 	if rigs != null and _rig_row == null:
 		_rig_row = rigs.row
 		_rig_row.upgrade.pressed.connect(_press_upgrade)
-	var rig := rigs.chosen_rig() if rigs != null else 0
-	var on := "crew" if crew != 0 else "shield" if shield != 0 else "building" if building != 0 else "fighter" if rig != 0 else ""
-	if on != _on or crew + shield + building + rig != _id:
+	_rigs = rigs.chosen_rigs() if rigs != null else ([] as Array[int])
+	var on := "crew" if crew != 0 else "shield" if shield != 0 else "building" if building != 0 else "fighter" if not _rigs.is_empty() else ""
+	if on != _on or crew + shield + building != _id:
 		_on = on
-		_id = crew + shield + building + rig
+		_id = crew + shield + building
 		_open = false
 	elif on == "building":
 		_open = orders.looks_closer
@@ -154,9 +158,6 @@ func _parts() -> Array:
 	var chosen := _chosen()
 	if chosen.is_empty() or chosen.health == 0 and _on == "crew" or _snapshot.outcome != null:
 		return []
-	# The parts are for guard rigs, and a ram is a fighter too.
-	if _on == "fighter" and _snapshot.has("rams") and _snapshot.rams.all.any(func(ram: Dictionary) -> bool: return ram.fighter == _id):
-		return []
 	var fitted := _fitted()
 	var after := [fitted.get("upgrade")]
 	if fitted.get("needs") != null:
@@ -179,8 +180,10 @@ func _words(part: Dictionary) -> String:
 		lines.append(tr("upgrades.stops_work").format({"seconds": _kind().build_seconds}))
 	elif _on == "shield":
 		lines.append(tr("upgrades.stays_broken" if _chosen().health == 0 else "upgrades.sets_up_again"))
+	elif _on == "fighter":
+		lines.append(tr("upgrades.for_all_rigs"))
 	elif Vector2(_chosen().x - _snapshot.pad.x, _chosen().y - _snapshot.pad.y).length() > _snapshot.pad.radius:
-		lines.append(tr("upgrades.rig_not_at_pad" if _on == "fighter" else "screen.refused.not_at_pad"))
+		lines.append(tr("screen.refused.not_at_pad"))
 	return " ".join(lines)
 
 
@@ -217,8 +220,14 @@ func _fitted() -> Dictionary:
 func _chosen() -> Dictionary:
 	if _on.is_empty() or _snapshot.is_empty():
 		return {}
+	if _on == "fighter":
+		# A ram is a fighter too, but gets none of the parts.
+		for rig: Dictionary in _snapshot.fighters.all:
+			if rig.id in _rigs and not RigWords.is_ram(_snapshot, rig.id):
+				return rig
+		return {}
 	var all: Array = _snapshot.crews if _on == "crew" else _snapshot.shields if _on == "shield" \
-			else _snapshot.fighters.all if _on == "fighter" else _snapshot.buildings.placed
+			else _snapshot.buildings.placed
 	for one: Dictionary in all:
 		if one.id == _id:
 			return one

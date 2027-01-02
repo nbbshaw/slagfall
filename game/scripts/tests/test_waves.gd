@@ -494,20 +494,21 @@ func test_a_roof_is_shown() -> void:
 	var shapes := _feature()._shapes
 	sim.state.waves.enemies[0].merge({"id": 11, "kind": "roofback"}, true)
 	sim.state.waves.enemies[1]["covered"] = true
-	sim.state.buildings = {"kinds": [], "placed": [{"id": 8, "kind": "ground_gun", "x": 5000, "y": 8192, "width": 2, "depth": 2, "health": 40, "max_health": 40, "ready_at_step": 0}]}
 	_show(sim)
 	shapes.draw(1.0, 0.0)
 	_check(shapes._signs.multimesh.visible_instance_count == 1, "one that guns can't hit has a sign")
 	_event({"type": "shot_bounced", "enemy": 11, "building": 8, "x": 3000, "y": 8192})
 	await _frames(1)
-	_check(shapes._signs.multimesh.visible_instance_count == 2, "so has a gun that hits a roof")
 	_check("Roofback's roof stops most" in _text("Notice"), "the first time, a message says why: " + _text("Notice"))
-	shapes._process(2.0)
-	_check(shapes._signs.multimesh.visible_instance_count == 1 and not shapes.is_processing(), "its sign goes once it stops")
+	var gun := {"id": 8, "health": 40, "setup_steps_left": 0, "target": 2, "powder": {"on": true, "loaded": true}}
+	_check(GunWords.load_mark(gun, sim.state) == "Loaded", "a gun that shoots at another says nothing of a roof")
+	gun.target = 11
+	_check(GunWords.load_mark(gun, sim.state) == "Hits a roof", "one that shoots at a roof does")
 	sim.state.waves.enemies[1].erase("covered")
 	sim.state.waves.enemies[0]["roof_dropped"] = true
 	_show(sim)
 	shapes.draw(1.0, 0.0)
+	_check(GunWords.load_mark(gun, sim.state) == "Loaded", "until the roof is down")
 	_check(shapes._signs.multimesh.visible_instance_count == 0, "nobody is under a roof that is down")
 	var place: Transform3D = shapes.places[shapes._bodies["roofback"].multimesh.mesh]["enemy 11"]
 	_check(place.basis.y.angle_to(Vector3.UP) > 0.1, "and it stands bent")

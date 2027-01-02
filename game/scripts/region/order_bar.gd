@@ -934,7 +934,8 @@ func _words_on(crew: Dictionary) -> String:
 				return "%d %s\n%s" % [crew.id, _short_task(crew), crew.name if note.is_empty() else note]
 			return "%s\n%s" % [head, _short_task(crew) if note.is_empty() else note]
 	if not note.is_empty():
-		return "%d %s" % [crew.id, note]
+		# Two numbers side by side would read as one.
+		return ("%d: %s" if note.left(1).is_valid_int() else "%d %s") % [crew.id, note]
 	if crew.health == 0:
 		return "%d %s" % [crew.id, _short_task(crew)]
 	if not health.is_empty():

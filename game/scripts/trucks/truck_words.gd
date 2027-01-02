@@ -22,12 +22,13 @@ static func state(truck: Dictionary) -> String:
 			{"truck": title(truck.id), "health": truck.health, "max_health": truck.max_health})
 
 
-## 300 percent is 3 times, and 150 percent 1.5 times.
+## What a truck costs, with rare metal only where it costs some.
 static func price(key: String, snapshot: Dictionary) -> String:
 	var rare: int = snapshot.trucks.get("truck_rare_metal_cost", 0)
 	return _tr(key + ".rare" if rare > 0 else key).format({"metal": snapshot.trucks.truck_metal_cost, "rare": rare})
 
 
+## 300 percent is 3 times, and 150 percent 1.5 times.
 static func times(percent: int) -> String:
 	return String.num(percent / 100.0, 1).trim_suffix(".0")
 

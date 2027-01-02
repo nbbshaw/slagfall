@@ -82,7 +82,7 @@ func show_snapshot(snapshot: Dictionary, steps_per_second: int) -> void:
 		if rig.id not in _rigs:
 			_rigs[rig.id] = RigShape.new(rig)
 			add_child(_rigs[rig.id])
-		_rigs[rig.id].show_upgrade(UpgradeParts.on(snapshot, "fighter", rig.id))
+		_rigs[rig.id].show_upgrade("" if RigWords.is_ram(snapshot, rig.id) else UpgradeParts.on(snapshot, "fighter", 0))
 		_rigs[rig.id].update(rig, RigWords.full_health(rig, rigs), moved, _place_of_enemy(rig.enemy), place)
 		_rigs[rig.id].reach = rig.get("reach", rigs.reach)
 	_show_warnings()
@@ -137,7 +137,7 @@ func things(snapshot: Dictionary) -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	for rig: Dictionary in snapshot.fighters.all:
 		found.append({"kind": "rig", "id": rig.id, "x": rig.x, "y": rig.y, "width": 1.6, "height": 2.5, "hidden": rig.sheltered,
-				"text": RigWords.about(rig, RigWords.full_health(rig, snapshot.fighters), _is_in_zone(rig)) + UpgradeWords.fitted(snapshot, "fighter", rig.id)})
+				"text": RigWords.about(rig, RigWords.full_health(rig, snapshot.fighters), _is_in_zone(rig)) + ("" if RigWords.is_ram(snapshot, rig.id) else UpgradeWords.fitted(snapshot, "fighter", 0))})
 	return found
 
 
@@ -166,9 +166,9 @@ func pick(target: Dictionary, crew: int) -> bool:
 	return true
 
 
-## The rig that is chosen, for other features that do something with one. 0 for none or several.
-func chosen_rig() -> int:
-	return _chosen[0] if _chosen.size() == 1 else 0
+## The rigs that are chosen, for other features that do something with them.
+func chosen_rigs() -> Array[int]:
+	return _chosen.duplicate()
 
 
 ## All that are chosen go there, or to where an enemy will be when they can meet it.
