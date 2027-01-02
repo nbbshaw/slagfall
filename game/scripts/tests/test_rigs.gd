@@ -197,14 +197,14 @@ func test_it_says_that_they_wait_in_the_shelter() -> void:
 	_check(_text("Notice") == "About slag", "the message about slag comes first")
 	sim.steps += 200
 	_show(sim)
-	_check(_text("Notice") == "Your rigs wait in the shelter until the slag is down.", "then one for all rigs: " + _text("Notice"))
+	_check(_text("Notice") == "Your rigs shelter until the slag is down.", "then one for all rigs: " + _text("Notice"))
 	sim.state.waves.here = {"fall": 1, "last_stand": false, "timing": "through_the_fall", "count": 3, "left": 3, "to_come": 3, "route": [{"x": 128, "y": 8192}, {"x": 8192, "y": 8192}]}
 	sim.state.fighters.all[1].home = null
 	for again in 2:
 		_event({"type": "fighter_goes_home", "fighter": 1, "reason": "slag", "x": 8192, "y": 8192})
 		sim.steps += 200
 		_show(sim)
-		_check(("Send it out again to meet the machines." in _text("Notice")) == (again == 0), "with machines on their way, what the player can do: " + _text("Notice"))
+		_check(("Send it out to stop the machines" in _text("Notice")) == (again == 0), "with machines on their way, what the player can do: " + _text("Notice"))
 		sim.state.fighters.all[0].home = null
 		hud.notice.show_notice("Sent out")
 
@@ -241,7 +241,7 @@ func test_buying_one() -> void:
 	sim.state.fighters.metal_cost = 120
 	_show(sim)
 	await _frames(1)
-	_check("costs 120 metal, because each rig you own adds 30" in _text("Notice"), "and why the next one costs more: " + _text("Notice"))
+	_check("costs 120 metal, 30 more than this one" in _text("Notice"), "and why the next one costs more: " + _text("Notice"))
 	_check("120" in offer.text, "which its button says too: " + offer.text)
 	sim.command = {}
 	_rigs().row.open(true)

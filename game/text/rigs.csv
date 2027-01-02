@@ -25,12 +25,12 @@ rigs.about.safe,,Guard rig {number} is safe in the shelter. Health {health} of {
 rigs.about.mending,,Guard rig {number} is being repaired in the shelter. Health {health} of {max_health}.,In the list of the map.
 rigs.about.in_zone,,Slag may hurt it where it is now.,Follows one of the sentences above in the list of the map.
 rigs.bought,,"Guard rig ordered. It is ready in {seconds} seconds.",Message after buying one.
-rigs.bought.price,,"The next one costs {metal} metal, because each rig you own adds {more}.",Follows the message above when the price has risen.
+rigs.bought.price,,"The next one costs {metal} metal, {more} more than this one.",Follows the message above when the price has risen.
 rigs.ready,,Rig {number} is ready at the outpost.,Message.
-rigs.waits,rigs.waits.many,Your rig waits in the shelter until the slag is down.,"A message soon after a warning begins. They drive there by themselves, and back afterwards."
-,,Your rigs wait in the shelter until the slag is down.,
-rigs.waits.machines,rigs.waits.machines.many,Your rig is in the shelter. Send it out again to meet the machines.,In place of the message above if machines walk to the outpost during this fall.
-,,Your rigs are in the shelter. Send them out again to meet the machines.,
+rigs.waits,rigs.waits.many,Your rig shelters until the slag is down.,"A message soon after a warning begins. They drive there by themselves, and back afterwards."
+,,Your rigs shelter until the slag is down.,
+rigs.waits.machines,rigs.waits.machines.many,"Your rig shelters from the slag. Send it out to stop the machines, if the risk is worth it.",In place of the message above if machines walk to the outpost during this fall.
+,,"Your rigs shelter from the slag. Send them out to stop the machines, if the risk is worth it.",
 rigs.goes_home,,Rig {number} is badly damaged and drives home for repairs.,Message.
 rigs.lost,,Rig {number} is destroyed. Its wreck holds some metal.,Message.
 rigs.report,rigs.report.many,{rigs} was destroyed.,"In the report after a fall. {rigs} is such as ""Rig 2""."

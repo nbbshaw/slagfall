@@ -15,7 +15,7 @@ func test_a_wave_is_announced() -> void:
 	var sim := _wave_run()
 	sim.state.waves.coming = _wave(2, "in_calm", 4, 4)
 	_show(sim)
-	_check(_control("WavesPanel").visible and "Calm before fall 2: 4 machines" in _text("WavesWords"), "when and how many: " + _text("WavesWords"))
+	_check(_control("WavesPanel").visible and "4 machines come in the calm before fall 2" in _text("WavesWords"), "when and how many: " + _text("WavesWords"))
 	var route := _feature()._route_coming
 	_check(route.visible and route.places.size() > 10, "its way is drawn")
 	_check(route.places[0].basis.z.normalized().is_equal_approx(Vector3.RIGHT), "and points to the pad")
@@ -27,7 +27,9 @@ func test_a_wave_is_announced() -> void:
 	_show(sim)
 	_check("Last stand, this fall: 9" in _text("WavesWords"), "the last stand has its name")
 	_event({"type": "wave_forecast", "fall": 2, "timing": "through_the_fall", "kind": "marcher", "count": 6, "x": 128, "y": 8192})
-	_check("Fall 2: 6 machines" in _text("Notice"), "a message says it once, with the number of the fall")
+	_check("6 machines come in fall 2" in _text("Notice"), "a message says it once, with the number of the fall")
+	_event({"type": "wave_forecast", "fall": 2, "timing": "through_the_fall", "kind": "marcher", "count": 1, "x": 128, "y": 8192})
+	_check("1 machine comes in fall 2" in _text("Notice"), "and it can be a single one: " + _text("Notice"))
 	screen.get_node("Hud").notice.show_notice("You called it")
 	_event({"type": "wave_forecast", "fall": 1, "last_stand": true, "timing": "through_the_fall", "kind": "marcher", "count": 8, "x": 128, "y": 8192})
 	_check(_text("Notice") == "You called it", "but not in place of the answer to a call: " + _text("Notice"))
@@ -247,11 +249,11 @@ func test_small_screens_leave_out_a_wave_that_is_far() -> void:
 		_show(sim)
 		var words := _text("WavesWords")
 		_check("Wave: " in words, "the wave that is here is always told: " + words)
-		_check(("Calm before fall" in words) == (size.x == 1280), "the one after the fall only with room: %s: %s" % [size, words])
-		_check("Calm before fall" in _feature().words_at("pad", Vector2i.ZERO), "the list of the map always has it")
+		_check(("in the calm before fall" in words) == (size.x == 1280), "the one after the fall only with room: %s: %s" % [size, words])
+		_check("in the calm before fall" in _feature().words_at("pad", Vector2i.ZERO), "the list of the map always has it")
 		sim.state.phase = "fall"
 		_show(sim)
-		_check("Calm before fall" in _text("WavesWords"), "once slag comes down, it is the next thing to come")
+		_check("in the calm before fall" in _text("WavesWords"), "once slag comes down, it is the next thing to come")
 	sim.state.waves.here = null
 	sim.state.phase = "calm"
 	_show(sim)
