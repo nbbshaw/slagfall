@@ -13,8 +13,8 @@ pub struct UpgradeRules {
     pub parts: Vec<Upgrade>,
 }
 
-/// What a crew, a shield, a building, a fighter or the beacon can be given. The first step is one plain
-/// improvement, and the second a choice between parts that need it.
+/// What a crew, a shield, a building, a fighter or the beacon can be given. The first step is one
+/// plain improvement, and the second a choice between parts that need it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Upgrade {

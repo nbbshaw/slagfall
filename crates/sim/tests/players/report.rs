@@ -76,7 +76,7 @@ const HIRING: &str = "Hiring a crew";
 type Choice = (&'static str, Option<fn(&Run) -> u32>, fn(&mut Plan));
 const MAGNET: &str = "Buying the magnet beacon";
 const UPGRADING: &str = "Upgrading crews and shields";
-const CHOICES: [Choice; 15] = [
+const CHOICES: [Choice; 16] = [
     ("Paying to treat a crew", Some(|run| run.treated), |plan| {
         plan.treats = false
     }),

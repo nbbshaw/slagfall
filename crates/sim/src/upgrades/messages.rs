@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum UpgradeOrder {
-    /// `id` is the crew, the shield, the building or the fighter, or 0 for what the outpost sells for the
-    /// beacon. The part decides which of them it is.
+    /// `id` is the crew, the shield, the building or the fighter, or 0 for what the outpost sells
+    /// for the beacon. The part decides which of them it is.
     FitUpgrade { upgrade: String, id: u32 },
 }
 
