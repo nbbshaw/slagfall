@@ -38,6 +38,7 @@ mod pad;
 mod people;
 mod power;
 mod questions;
+mod rams;
 mod roads;
 mod roofback;
 mod rough;

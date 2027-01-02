@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::{Enemy, EnemyKind, WaveEvent};
+use super::{Enemy, WaveEvent};
 use crate::point::Point;
 use crate::rules::in_range;
 use crate::sim::Sim;
@@ -54,18 +54,36 @@ impl Roof {
 }
 
 impl Sim {
-    /// `None` for a kind without one, and for an enemy at the pad.
-    fn roof(&self, kind: EnemyKind, at: Point) -> Option<&RoofRules> {
-        let roof = self.kind(kind)?.roof.as_ref()?;
-        (!self.at_pad(at)).then_some(roof)
+    /// `None` for one without a roof, and for one that is or was at the pad.
+    fn roof(&self, enemy: &Enemy, at: Point) -> Option<&RoofRules> {
+        let roof = self.kind(enemy.kind)?.roof.as_ref()?;
+        (!enemy.roof_dropped && !self.at_pad(at)).then_some(roof)
     }
 
-    /// An enemy came to the pad. Call this once the player was told.
+    /// An enemy came to the pad. Call this once the player was told. One that is shoved off the pad
+    /// comes again, but its roof drops only once.
     pub(super) fn reached_pad(&mut self, id: u32) {
-        let kind = self.enemy(id).kind;
-        if self.kind(kind).is_some_and(|rules| rules.roof.is_some()) {
+        let enemy = self.enemy(id);
+        let has_roof = self
+            .kind(enemy.kind)
+            .is_some_and(|rules| rules.roof.is_some());
+        if has_roof && !enemy.roof_dropped {
+            self.enemy_mut(id).roof_dropped = true;
             let (Point { x, y }, _) = self.enemy_there(id);
             self.tell_of_wave(WaveEvent::RoofDropped { enemy: id, x, y });
+        }
+    }
+
+    /// For a save.
+    pub(super) fn has_right_roof(&self, enemy: &Enemy) -> bool {
+        let has_roof = self
+            .kind(enemy.kind)
+            .is_some_and(|rules| rules.roof.is_some());
+        let is_at_pad = self.at_pad(enemy.at(self.wave_route()));
+        if has_roof {
+            enemy.roof_dropped || !is_at_pad
+        } else {
+            !enemy.roof_dropped
         }
     }
 
@@ -77,7 +95,7 @@ impl Sim {
         let route = self.wave_route();
         let roof = |enemy: &Enemy| {
             let at = enemy.at(route);
-            let rules = self.roof(enemy.kind, at)?;
+            let rules = self.roof(enemy, at)?;
             Some(Roof {
                 walked: enemy.walked,
                 at,
@@ -96,14 +114,14 @@ impl Sim {
         let enemies = self.waves.iter().flat_map(|waves| &waves.enemies);
         Some(enemies.filter(move |other| {
             let at = other.at(route);
-            self.roof(other.kind, at).is_none() && roof.covers(at)
+            self.roof(other, at).is_none() && roof.covers(at)
         }))
     }
 
     /// Whether ground guns can't hit this enemy because of a roof. Never true for one that has a
     /// roof up itself.
-    pub(super) fn is_covered(&self, kind: EnemyKind, at: Point, roofs: &[Roof]) -> bool {
-        self.roof(kind, at).is_none() && roofs.iter().any(|roof| roof.covers(at))
+    pub(super) fn is_covered(&self, enemy: &Enemy, at: Point, roofs: &[Roof]) -> bool {
+        self.roof(enemy, at).is_none() && roofs.iter().any(|roof| roof.covers(at))
     }
 
     /// How far those that stay under a roof walk in this step, by id. Those that set off first have
@@ -124,7 +142,8 @@ impl Sim {
         // They are in the order in which they set off.
         for enemy in enemies {
             let place = roofs.iter().zip(&mut under).find(|(roof, under)| {
-                enemy.walked < roof.walked
+                enemy.aside.is_none()
+                    && enemy.walked < roof.walked
                     && self.speed(enemy.kind) > roof.speed
                     && roof.walked - enemy.walked <= roof.reach as u32 * STEPS_PER_SECOND
                     && under.len() < roof.places()
@@ -165,16 +184,16 @@ impl Sim {
         }
         let enemies = self.enemies_at().into_iter();
         let near = enemies.filter_map(|(id, at)| {
-            let kind = self.enemy(id).kind;
-            let can_hit = from.within(reach, at) && !self.is_covered(kind, at, &roofs);
-            can_hit.then(|| (self.roof(kind, at).is_some(), from.distance(at), id))
+            let enemy = self.enemy(id);
+            let can_hit = from.within(reach, at) && !self.is_covered(enemy, at, &roofs);
+            can_hit.then(|| (self.roof(enemy, at).is_some(), from.distance(at), id))
         });
         near.min().map(|(_, _, id)| id)
     }
 
     /// What a shot of a ground gun does to this enemy, if it bounces off a roof.
     pub(crate) fn bounced_damage(&self, enemy: u32, damage: u32) -> Option<u32> {
-        let roof = self.roof(self.enemy(enemy).kind, self.enemy_there(enemy).0)?;
+        let roof = self.roof(self.enemy(enemy), self.enemy_there(enemy).0)?;
         Some((damage * roof.gun_damage_percent / 100).max(1))
     }
 }

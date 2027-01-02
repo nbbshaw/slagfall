@@ -276,6 +276,9 @@ pub struct EnemyView {
     /// Whether it is under a roof, where ground guns can't hit it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub covered: bool,
+    /// Whether it had a roof and has been at the pad, so that its roof is of no use any more.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub roof_dropped: bool,
     /// Whether a solar flare keeps it from walking and hitting now.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub stopped: bool,
