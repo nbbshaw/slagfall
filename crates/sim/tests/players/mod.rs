@@ -72,6 +72,10 @@ pub struct Plan {
     pub upgrades: &'static [&'static str],
     /// Buys the part that lets every beacon reach further.
     pub magnet: bool,
+    /// The parts it buys for its guns, while these are on.
+    pub gun_parts: &'static [&'static str],
+    /// The same for what all its fighters get at once.
+    pub fighter_parts: &'static [&'static str],
     /// Fetches crews that are down, while the rules have that.
     pub fetches: bool,
     /// The most crews it hires, while the rules have that.
@@ -105,6 +109,8 @@ impl Plan {
         moves: Move::Never,
         upgrades: &[],
         magnet: false,
+        gun_parts: &[],
+        fighter_parts: &[],
         fetches: false,
         hires: 0,
         feeds: true,
@@ -127,6 +133,8 @@ impl Plan {
         moves: Move::Never,
         upgrades: &["tuned_dome", "braced_dome", "padded_suit", "plated_suit"],
         magnet: false,
+        gun_parts: &["heavy_barrel", "long_barrel"],
+        fighter_parts: &["extra_plates"],
         fetches: false,
         hires: 0,
         feeds: true,
@@ -231,6 +239,8 @@ impl Plan {
     pub const EVERYTHING: Self = Self {
         moves: Move::OverCrews,
         upgrades: &["tuned_dome", "wide_dome", "padded_suit", "runner_frame"],
+        gun_parts: &["heavy_barrel", "armored_mount"],
+        fighter_parts: &["long_gun"],
         fetches: true,
         hires: 1,
         ..Self::WATCHFUL
@@ -284,6 +294,8 @@ pub struct Run {
     pub moved: u32,
     pub upgraded: u32,
     pub magnets: u32,
+    pub gun_parts: u32,
+    pub fighter_parts: u32,
     pub fetched: u32,
     pub hired: u32,
     pub deaths: u32,
@@ -366,6 +378,8 @@ pub fn play(plan: Plan, seed: u64, rules: &Rules, region: Region) -> Run {
         moved: 0,
         upgraded: 0,
         magnets: 0,
+        gun_parts: 0,
+        fighter_parts: 0,
         fetched: 0,
         hired: 0,
         deaths: 0,
@@ -418,8 +432,17 @@ pub fn play(plan: Plan, seed: u64, rules: &Rules, region: Region) -> Run {
                 Order::TreatCrew { .. } => Some(&mut run.treated),
                 Order::BuildShield { .. } => Some(&mut run.built),
                 Order::MoveShield { .. } => Some(&mut run.moved),
-                Order::Upgrades(UpgradeOrder::FitUpgrade { id: 0, .. }) => Some(&mut run.magnets),
-                Order::Upgrades(_) => Some(&mut run.upgraded),
+                Order::Upgrades(UpgradeOrder::FitUpgrade { upgrade, id }) => {
+                    Some(if plan.gun_parts.contains(&upgrade.as_str()) {
+                        &mut run.gun_parts
+                    } else if plan.fighter_parts.contains(&upgrade.as_str()) {
+                        &mut run.fighter_parts
+                    } else if *id == 0 {
+                        &mut run.magnets
+                    } else {
+                        &mut run.upgraded
+                    })
+                }
                 Order::Fetching(_) => Some(&mut run.fetched),
                 Order::Buildings(BuildingOrder::PlaceBuilding { kind, .. }) => {
                     let guns = rules.guns.iter().flat_map(|all| &all.guns);
@@ -837,15 +860,15 @@ fn magnet(now: &Snapshot) -> Option<Order> {
     })
 }
 
-/// The first part in the plan that a crew or shield still lacks, if it can be paid for now.
-fn next_part(plan: Plan, now: &Snapshot, on: UpgradeTarget, id: u32) -> Option<Order> {
+/// The first of these parts that a crew, shield, gun or fighter still lacks, if it can be paid for now.
+fn next_part(names: &[&str], now: &Snapshot, on: UpgradeTarget, id: u32) -> Option<Order> {
     let upgrades = now.upgrades.as_ref()?;
     let fitted = upgrades
         .fitted
         .iter()
         .find(|one| (one.on, one.id) == (on, id));
     let fitted = fitted.map(|one| &one.upgrade);
-    let part = plan.upgrades.iter().find_map(|name| {
+    let part = names.iter().find_map(|name| {
         let part = upgrades.parts.iter().find(|part| part.upgrade == *name)?;
         (part.on == on && part.needs.as_ref() == fitted).then_some(part)
     })?;
@@ -1020,9 +1043,18 @@ fn orders(plan: Plan, sim: &Sim, now: &Snapshot, rules: &Rules) -> Vec<Order> {
     };
     let guns_first = !matches!(defence, Ok(None));
     orders.extend(defence.unwrap_or(None));
+    // All the guns and fighters come before parts for them, so it waits until it knows of a wave,
+    // as it does to buy those. After the last fall no part is worth its price.
+    let wants_part = !guns_first && defend::wave(now).is_some() && now.fall < now.last_fall;
+    let part = wants_part.then(|| {
+        let for_rigs = || next_part(plan.fighter_parts, now, UpgradeTarget::Fighter, 0);
+        let for_rigs = || (plan.fighters > 0).then(for_rigs).flatten();
+        defend::part(plan.gun_parts, now).or_else(for_rigs)
+    });
     if plan.fighters > 0 {
         orders.extend(fighters::send(now));
     }
+    orders.extend(part.flatten());
     orders.extend(defend::beside_wall(plan.defends, sim, now));
     if plan.magnet && !guns_first {
         orders.extend(magnet(now));
@@ -1045,7 +1077,7 @@ fn orders(plan: Plan, sim: &Sim, now: &Snapshot, rules: &Rules) -> Vec<Order> {
     // One each second, because the first one changes what is left for the next.
     let part = now.shields.iter().filter(|shield| shield.health > 0);
     orders.extend(
-        part.filter_map(|shield| next_part(plan, now, UpgradeTarget::Shield, shield.id))
+        part.filter_map(|shield| next_part(plan.upgrades, now, UpgradeTarget::Shield, shield.id))
             .next(),
     );
     if !plan.gathers {
@@ -1083,7 +1115,7 @@ fn orders(plan: Plan, sim: &Sim, now: &Snapshot, rules: &Rules) -> Vec<Order> {
             continue;
         }
         let busy = !matches!(crew.task, TaskKind::Idle | TaskKind::Shelter);
-        if !busy && let Some(part) = next_part(plan, now, UpgradeTarget::Crew, crew.id) {
+        if !busy && let Some(part) = next_part(plan.upgrades, now, UpgradeTarget::Crew, crew.id) {
             let pad = (now.pad.x, now.pad.y);
             orders.push(if within(now.pad.radius, (crew.x, crew.y), pad) {
                 part

@@ -22,7 +22,7 @@ use crate::walls::Rest;
 use crate::waves::By;
 use crate::{
     Corner, EventKind, Phase, RefusedReason, STEPS_PER_SECOND, SavedReason, StoreEvent,
-    UNITS_PER_TILE, UpgradeTarget,
+    UNITS_PER_TILE,
 };
 
 /// Raise this when what a save holds of this feature changes shape or meaning.
@@ -386,6 +386,8 @@ impl Sim {
             all.on_order.remove(0);
             let health = self.rules.fighters.as_ref().map_or(1, |rules| rules.health);
             if let Some((id, Point { x, y })) = self.add_fighter(health) {
+                // With the part that all of them have.
+                self.fighter_mut(id).health = self.full_fighter_health(id);
                 self.tell_of_fighter(FighterEvent::FighterReady { fighter: id, x, y });
             }
         }
@@ -528,18 +530,11 @@ impl Sim {
         self.all_fighters().iter().filter(reaches)
     }
 
-    /// `None` if there is no such fighter.
-    pub(crate) fn is_fighter_at_pad(&self, id: u32) -> Option<bool> {
-        let at = self.fighter(id)?.at;
-        Some(at.within(self.rules.pad.radius, self.pad.at))
-    }
-
     /// What a new part adds to its full health is whole, and nothing has more than its full
-    /// health. Returns where it is.
-    pub(crate) fn change_fighter_health(&mut self, id: u32, before: u32, full: u32) -> Point {
+    /// health.
+    pub(crate) fn change_fighter_health(&mut self, id: u32, before: u32, full: u32) {
         let fighter = self.fighter_mut(id);
         fighter.health = (fighter.health + full.saturating_sub(before)).min(full);
-        fighter.at
     }
 
     /// The nearest fighter that can shoot or shove at this place.
@@ -629,7 +624,6 @@ impl Sim {
                 all.all.retain(|one| one.id != id);
             }
             self.ram_lost(id);
-            self.upgrade_removed(UpgradeTarget::Fighter, id);
             let Point { x, y } = at;
             self.tell_of_fighter(FighterEvent::FighterLost { fighter: id, x, y });
             self.leave_wreck(at, metal);

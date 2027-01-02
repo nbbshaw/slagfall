@@ -297,12 +297,11 @@ fn a_rig_with_a_longer_gun_is_hit_first_from_further_away() {
         }
         let (mut sim, _) = calm_with(rules);
         if has_long_gun {
-            upgrades::fit(&mut sim, "extra_plates", 1);
-            upgrades::fit(&mut sim, "long_gun", 1);
+            upgrades::fit(&mut sim, "long_gun", 0);
         }
         until_it_stands(&mut sim);
-        // A plain one reaches 512, and this one twice as far.
-        let place = towards_pad(&sim, 900.0);
+        // A plain one reaches 512, and this one 768.
+        let place = towards_pad(&sim, 700.0);
         send_rig(&mut sim, place);
         let harm = harm_to_rig(&until_it_is_gone(&mut sim));
         assert_eq!(harm > 0, has_long_gun, "{harm}");

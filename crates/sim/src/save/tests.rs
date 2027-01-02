@@ -2656,16 +2656,15 @@ fn a_save_with_impossible_parts_of_guns_and_fighters_is_refused() {
     while sim.snapshot().buildings.unwrap().placed[0].ready_at_step > sim.step() {
         sim.advance();
     }
-    for upgrade in [
-        "heavy_barrel",
-        "armored_mount",
-        "extra_plates",
-        "double_armor",
+    for (upgrade, id) in [
+        ("heavy_barrel", 1),
+        ("armored_mount", 1),
+        ("extra_plates", 0),
     ] {
         let upgrade = upgrade.to_owned();
         give(
             &mut sim,
-            Order::Upgrades(UpgradeOrder::FitUpgrade { upgrade, id: 1 }),
+            Order::Upgrades(UpgradeOrder::FitUpgrade { upgrade, id }),
         );
     }
     let good = body(&sim);
@@ -2674,7 +2673,7 @@ fn a_save_with_impossible_parts_of_guns_and_fighters_is_refused() {
         good["buildings"]["state"]["placed"][0]["health"],
         3 * gun_health
     );
-    assert_eq!(good["fighters"]["state"]["all"][0]["health"], 2 * most);
+    assert_eq!(good["fighters"]["state"]["all"][0]["health"], 3 * most);
     let edits: [fn(&mut Value); 7] = [
         |save| add_one(&mut save["buildings"]["state"]["placed"][0]["health"]),
         |save| add_one(&mut save["fighters"]["state"]["all"][0]["health"]),

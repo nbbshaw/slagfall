@@ -4,7 +4,7 @@ use std::fmt::Write;
 
 use serde_json::{Map, Value};
 use slagfall_planet::{Region, RegionPos};
-use slagfall_sim::{Changes, Rules, Upgrade};
+use slagfall_sim::{Changes, Rules};
 
 use super::{Calm, Causes, Fight, Move, Plan, Run, Shelter, play};
 use crate::shipped::{shipped_content, shipped_rules};
@@ -40,13 +40,17 @@ const PLAYERS: [(Plan, &str); 19] = [
     ),
 ];
 
+fn sells(rules: &Rules, what: fn(&Changes) -> bool) -> bool {
+    let mut parts = rules.upgrades.iter().flat_map(|all| &all.parts);
+    parts.any(|part| part.on && what(&part.changes))
+}
+
 /// Whether these rules have what makes this player different. Otherwise it would do the same as
 /// another player, and neither could ever be best alone.
 fn plays(rules: &Rules, plan: Plan) -> bool {
-    let sells = |part: &Upgrade| {
-        part.on && matches!(&part.changes, Changes::Beacon { bought_at, .. } if bought_at.is_none())
-    };
-    if plan.magnet && !rules.upgrades.iter().flat_map(|all| &all.parts).any(sells) {
+    let is_magnet =
+        |part: &Changes| matches!(part, Changes::Beacon { bought_at, .. } if bought_at.is_none());
+    if plan.magnet && !sells(rules, is_magnet) {
         return false;
     }
     if plan.defends.routine {
@@ -86,7 +90,7 @@ const HIRING: &str = "Hiring a crew";
 type Choice = (&'static str, Option<fn(&Run) -> u32>, fn(&mut Plan));
 const MAGNET: &str = "Buying the magnet beacon";
 const UPGRADING: &str = "Upgrading crews and shields";
-const CHOICES: [Choice; 18] = [
+const CHOICES: [Choice; 20] = [
     ("Paying to treat a crew", Some(|run| run.treated), |plan| {
         plan.treats = false
     }),
@@ -120,6 +124,12 @@ const CHOICES: [Choice; 18] = [
         plan.fighters = 0
     }),
     (RAMS, Some(|run| run.rams), |plan| plan.rams = 0),
+    (GUN_PARTS, Some(|run| run.gun_parts), |plan| {
+        plan.gun_parts = &[]
+    }),
+    (FIGHTER_PARTS, Some(|run| run.fighter_parts), |plan| {
+        plan.fighter_parts = &[]
+    }),
     (TRAINING, Some(|run| run.trainings), |plan| {
         plan.trains = false
     }),
@@ -139,6 +149,8 @@ const GUNS: &str = "Putting up guns";
 const WALLS: &str = "Raising walls against enemies";
 /// Also using the free one. Without it, that one stands at the pad.
 const FIGHTERS: &str = "Buying and sending fighters";
+const GUN_PARTS: &str = "Fitting parts to guns";
+const FIGHTER_PARTS: &str = "Fitting parts to fighters";
 const TRAINING: &str = "Training the governor";
 
 /// Without it, the player buys a fighter with a gun for the same place.
@@ -158,6 +170,12 @@ fn offers(rules: &Rules, choice: &str) -> bool {
         WALLS => rules.waves.is_some() && rules.walls.is_some(),
         FIGHTERS => rules.fighters.is_some(),
         RAMS => rules.rams.is_some(),
+        GUN_PARTS => {
+            rules.guns.is_some() && sells(rules, |part| matches!(part, Changes::Gun { .. }))
+        }
+        FIGHTER_PARTS => {
+            rules.fighters.is_some() && sells(rules, |part| matches!(part, Changes::Fighter { .. }))
+        }
         TRAINING => rules.trainings.is_some(),
         _ => true,
     }
