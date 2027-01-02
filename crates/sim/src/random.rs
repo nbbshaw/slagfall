@@ -90,6 +90,11 @@ impl Random {
         Self::for_fall(seed ^ 0x6861_6e64_6f76_6572, 0)
     }
 
+    /// Who of the run on this seed comes back in the next.
+    pub(crate) fn for_familiar_face(seed: u64) -> Self {
+        Self::for_fall(seed ^ 0x6661_6d69_6c69_6172, 0)
+    }
+
     fn next(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
         let mut z = self.0;

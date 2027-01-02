@@ -1078,11 +1078,12 @@ For a preview while the player drags, `road_plan(x, y, to_x, to_y, bend)` on `Sl
 `lasting` is in the snapshot only while they are on:
 
 ```json
-{"upgrades":{"grace_period":1,"longer_form":1,"lost_property":1},"danger":3,"danger_adds":{"waves_percent":30,"rare_metal_percent":30,"slag":1},"passed_on":[],"can_spare_outpost":true,"spared_until_step":null,"more_training_choices":1,"lost_property":{"pile":11,"x":14981,"y":6638,"metal":60,"gone_after_fall":2}}
+{"upgrades":{"grace_period":1,"longer_form":1,"lost_property":1},"danger":3,"danger_adds":{"waves_percent":30,"rare_metal_percent":30,"slag":1},"passed_on":[],"familiar_face":null,"can_spare_outpost":true,"spared_until_step":null,"more_training_choices":1,"lost_property":{"pile":11,"x":14981,"y":6638,"metal":60,"gone_after_fall":2}}
 ```
 
 - `upgrades` has the version of each one that this run was started with. `danger` is what the player chose before it, and `danger_adds` is what that adds to the run, all steps together. `slag` counts in every fall. The forecasts of falls and waves hold it already.
 - `passed_on` has the trainings that Handover notes brought from the last run. They are in `taken` too. No event tells of them, because they are there before the first step.
+- `familiar_face` is who came back from the last run, such as `{"person":1,"crew":1,"upgrade":"padded_suit","work_percent":150}`, or `null`. Their names are in `people` under that `id`, for as long as they live. They are a member of their crew like the others, and nobody's leader. `upgrade` is the part that the crew had from the start, for free. It is in `fitted` too, and `null` if this run has no such part. `work_percent` is how fast the crew gathers, builds and repairs for the whole run, against a crew of the start, and what a specialist does better multiplies it. Each second of building or repairs takes whole steps, rounded down, so 6 instead of 10 at 150. No event tells of any of this.
 - `can_spare_outpost` says whether Grace period is still to come. `spared_until_step` is there while nothing harms the pad, and `null` otherwise.
 - `more_training_choices` is what Longer form adds to the choices on a training card.
 - `lost_property` says where it lies and what is left in it, also on ground that nobody has seen. `pile` is its `id` in `piles`. It goes away as the salvage of fall `gone_after_fall` ends, so tell the player from the start. It is `null` if there is none, or none any more.
@@ -1192,10 +1193,10 @@ A save is written beside the old one and then takes its place, so being closed h
 
 ## Between runs
 
-`Record` holds what a player keeps from run to run: which version of each upgrade they have, the number, danger and trainings of the last run that counted, how many in a row were won, and the picks they have not made yet. It holds names and never effects, so changed rules and new builds do not void it. `Record::save` and `Record::load` turn it into text like that of a saved run.
+`Record` holds what a player keeps from run to run: which version of each upgrade they have, the number, danger and trainings of the last run that counted, one person who was alive at its end, how many in a row were won, and the picks they have not made yet. It holds names and never effects, so changed rules and new builds do not void it. `Record::save` and `Record::load` turn it into text like that of a saved run.
 
 - **Each run that counts gives one pick,** as long as there is something left to pick for it. A win always counts, a loss from the fall `losses_count_from_fall` on, and a run the player gives up from `giving_up_counts_from_fall` on. A saved run that the player replaces with a new one is given up too. `Record::carry` gives the next run its number, and a run counts only if its number is higher than the last. So the same run never counts twice.
-- **A pick waits until the player makes it,** and its choices stay the same. There are up to `most_choices`. The one that `fits` what cost the run comes first. An upgrade that the player has in every version is not offered, and nor is `handover_notes` after a run without a training. So if several picks wait, one of them may have nothing to offer once the others are made. It is passed over then, and the player gets nothing for that run.
+- **A pick waits until the player makes it,** and its choices stay the same. There are up to `most_choices`. The one that `fits` what cost the run comes first. An upgrade that the player has in every version is not offered, and nor is `handover_notes` after a run without a training or `familiar_face` after a run without named people. So if several picks wait, one of them may have nothing to offer once the others are made. It is passed over then, and the player gets nothing for that run.
 - **The danger** of a run goes from 0 up to one step for each pick the player has made. After `wins_before_harder` wins in a row, `suggested_danger` is one step more than last time, if the player may choose that. The game only suggests it, and never sets it. What a danger adds is in `danger_steps`. Runs that do not count neither add to the wins nor end them.
 
 What cost the run is the first of these that is true. The last two falls count, this one and the one before.
@@ -1203,7 +1204,7 @@ What cost the run is the first of these that is true. The last two falls count, 
 | `cause` and `lost_to` | When | What fits |
 | --- | --- | --- |
 | `machines` | Enemies did at least half of the harm to the pad | `handover_notes`, if the run had a training |
-| `crews_down` | At least `crews_down` crews were down at the end | Nothing yet |
+| `crews_down` | At least `crews_down` crews were down at the end | `familiar_face`, if people had names in the run |
 | `no_metal` | The pad was damaged for `no_metal_seconds` while there was too little metal to repair it | `lost_property` |
 | `big_hit` | The last hit was slag of size `big_hit_size` or more | `grace_period` |
 | `no_cover` | Anything else | `checked_twice` |
@@ -1215,7 +1216,7 @@ In Godot, `SlagfallProgress` keeps the record in a file. Keep a single one for t
 | Function | What it does |
 | --- | --- |
 | `open(path)` | Reads the file, such as `user://progress.save`. Call it first. Gives an empty text, also when there is no file yet. Gives `restored` if the file was damaged and the one before it counts again, so the last change may be missing, or `damaged` if that was no use either and the player starts again with nothing. Tell the player of both. The damaged file is kept as `progress.save.damaged`, or with a number after that if there is one already. Gives `other_version` if a newer build wrote it, or `unreadable` if the disk refuses, perhaps only for now. Then the file stays as it is, and runs give no picks until the game can read it. |
-| `view()` | A `Dictionary` such as `{"upgrades":{"grace_period":1},"most_danger":1,"danger_steps":[{"waves_percent":10,"rare_metal_percent":10,"slag":0}],"suggested_danger":null,"to_pass_on":[],"offer":{"cause":"big_hit","choices":[{"upgrade":"lost_property","version":1,"fits":false},{"upgrade":"longer_form","version":1,"fits":false}]},"picks_waiting":1}`. `danger_steps` has what each danger from 1 to `most_danger` adds to a run, all its steps together, so that the player can read it before choosing. `to_pass_on` has the trainings that the next run begins with, which needs `handover_notes` and a last run that had one. `offer` is `null` when no pick waits, and `suggested_danger` when the game suggests nothing. Empty while lasting upgrades are off. |
+| `view()` | A `Dictionary` such as `{"upgrades":{"grace_period":1},"most_danger":1,"danger_steps":[{"waves_percent":10,"rare_metal_percent":10,"slag":0}],"suggested_danger":null,"to_pass_on":[],"familiar_face":null,"offer":{"cause":"big_hit","choices":[{"upgrade":"lost_property","version":1,"fits":false},{"upgrade":"longer_form","version":1,"fits":false}]},"picks_waiting":1}`. `danger_steps` has what each danger from 1 to `most_danger` adds to a run, all its steps together, so that the player can read it before choosing. `to_pass_on` has the trainings that the next run begins with, which needs `handover_notes` and a last run that had one. `familiar_face` is who comes back in the next run, such as `{"given_name":7,"family_name":21,"job":4,"reason":9,"habit":2}` with the same numbers as in `people`, or `null` if nobody does. `offer` is `null` when no pick waits, and `suggested_danger` when the game suggests nothing. Empty while lasting upgrades are off. |
 | `count_run(sim)` | Counts the run of this `SlagfallSim`, which is over or which the player gives up now. Does nothing for one that gives no pick. Gives an empty text, or what went wrong, for a log. Call it before `remove_run`, so that a crash between the two loses nothing. |
 | `pick(upgrade)` | Takes one of the choices. Gives an empty text, `no_pick_waiting`, `not_offered`, or what went wrong with the file, and then nothing is picked. |
 

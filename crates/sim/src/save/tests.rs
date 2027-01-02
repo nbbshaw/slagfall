@@ -2887,6 +2887,18 @@ fn impossible_lasting_upgrades_are_refused() {
     ] {
         assert!(is_refused(&passed, change));
     }
+    // Somebody other than the one who came back, or somebody who cannot.
+    for change in [
+        (|save| save["people"]["state"][0]["job"] = 1.into()) as fn(&mut Value),
+        |save| save["lasting"]["state"]["carried"]["face"]["job"] = 1.into(),
+        |save| save["lasting"]["rules"]["familiar_face"] = serde_json::json!([]),
+        |save| {
+            save["people"]["state"][0]["job"] = 99.into();
+            save["lasting"]["state"]["carried"]["face"]["job"] = 99.into();
+        },
+    ] {
+        assert!(is_refused(&passed, change));
+    }
     // A zone that Tally checks.
     let checks = save_when(|sim| {
         sim.snapshot()
