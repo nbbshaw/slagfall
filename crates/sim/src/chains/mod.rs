@@ -935,7 +935,7 @@ impl Sim {
                 building: chains.drill_on(index).map(|work| work.building),
             })
         });
-        let later = chains.flows.in_the_long_run();
+        let later = chains.flows.in_the_long_run(chains.pad);
         let (slowest_works, slowest_belts) = chains.slowest(&later);
         let works = chains.works.iter().filter_map(|place| {
             let work = self.work_done_by(place.building).ok()??;

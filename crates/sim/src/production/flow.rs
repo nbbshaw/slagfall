@@ -89,13 +89,13 @@ impl Production {
         }
     }
 
-    /// The same buildings and belts once every store in between has filled or run low, when goods
-    /// that only are kept have endless room and no deposit runs dry. What lies in them now makes no
+    /// The same buildings and belts once every store in between has filled or run low, when
+    /// `endless` has room for everything and no deposit runs dry. What lies in them now makes no
     /// difference, so its flows say what the lines are good for.
     ///
     /// Where belts split and meet, stores can fill and drain in turn for ever. Each belt then
     /// carries the average of a long stretch.
-    pub fn in_the_long_run(&self) -> Self {
+    pub fn in_the_long_run(&self, endless: SiteId) -> Self {
         /// Almost every line settles after far fewer.
         const MOST_CHANGES: u32 = 64;
         /// How many more to take the average of.
@@ -104,10 +104,11 @@ impl Production {
         const LONG: u32 = 100 * 3600 * STEPS_PER_SECOND;
         let mut later = self.clone();
         later.step = 0;
-        for site in later.sites.iter_mut().flatten() {
+        for (index, site) in later.sites.iter_mut().enumerate() {
+            let Some(site) = site else { continue };
             for stock in &mut site.stocks {
                 stock.grains = 0;
-                if site.work.is_none() {
+                if index == endless.0 {
                     stock.room = u64::MAX / 2;
                 }
             }

@@ -208,9 +208,13 @@ fn flows_in_the_long_run_are_what_arrives_over_hours() {
         }
         let mut region = layout.build();
         let pad = layout.pad();
-        let later = region.production.in_the_long_run();
+        let later = region.production.in_the_long_run(region.sites[pad]);
         region.production.advance_to(50_000);
-        assert_eq!(later, region.production.in_the_long_run(), "seed {seed}");
+        assert_eq!(
+            later,
+            region.production.in_the_long_run(region.sites[pad]),
+            "seed {seed}"
+        );
         let held =
             |region: &Region, good| region.production.goods(region.sites[pad], good).unwrap();
         let goods: Vec<_> = (0..pad as u16).map(Good).collect();
@@ -234,6 +238,21 @@ fn flows_in_the_long_run_are_what_arrives_over_hours() {
     }
     println!("{off} of {lines}");
     assert!(off * 200 < lines, "{off} of {lines}");
+}
+
+/// A store beside the pad takes its share only until it is full.
+#[test]
+fn a_store_that_fills_up_takes_nothing_in_the_long_run() {
+    let mut region = Production::new(0);
+    let drill = region.add_site(drill(Some(50))).unwrap();
+    let [pad, store] = [10, 10].map(|holds| region.add_site(pad(holds)).unwrap());
+    let good = SULPHUR;
+    let [to_pad, to_store] = [pad, store].map(|to| region.add_belt(drill, to, good, 60).unwrap());
+    let now = region.goods_an_hour(to_pad).unwrap();
+    assert_eq!(region.goods_an_hour(to_store), Ok(now));
+    let later = region.in_the_long_run(pad);
+    assert!(later.goods_an_hour(to_pad).unwrap() >= 2 * now);
+    assert_eq!(later.goods_an_hour(to_store), Ok(0));
 }
 
 #[test]
