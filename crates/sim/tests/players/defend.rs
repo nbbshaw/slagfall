@@ -17,6 +17,12 @@ pub struct Defend {
     pub walls: bool,
     /// Raises the wall on the side that the fall leans to instead, and puts the beacon outside it.
     pub routine: bool,
+    /// Guns on top of those, out of reach of the outpost's powder, beside the wave's way.
+    pub far: usize,
+    /// Whether those get powder.
+    pub far_powder: bool,
+    /// Leaves those where they are, instead of moving them for each wave.
+    pub far_stays: bool,
 }
 
 impl Defend {
@@ -24,15 +30,28 @@ impl Defend {
         guns: 0,
         walls: false,
         routine: false,
+        far: 0,
+        far_powder: true,
+        far_stays: false,
     };
     pub const BOTH: Self = Self {
         guns: 2,
         walls: true,
         routine: false,
+        far: 0,
+        far_powder: true,
+        far_stays: false,
     };
 }
 
 type At = (i32, i32);
+
+/// How far the outpost's powder reaches, in the plan for guns further out.
+const NEAR: i32 = 2_048;
+
+fn is_out(now: &Snapshot, one: &BuildingView) -> bool {
+    !within(NEAR, (one.x, one.y), (now.pad.x, now.pad.y))
+}
 
 pub fn far(a: At, b: At) -> i64 {
     let (dx, dy) = (i64::from(a.0 - b.0), i64::from(a.1 - b.1));
@@ -87,7 +106,18 @@ fn worth(now: &Snapshot, way: &[At], reach: i32, at: At) -> Option<usize> {
 }
 
 /// The best place near the pad, where its shield covers a gun.
-fn best(now: &Snapshot, way: &[At], reach: i32, free: impl Fn(At) -> bool) -> Option<(usize, At)> {
+fn best(now: &Snapshot, way: &[At], reach: i32, out: bool, free: impl Fn(At) -> bool) -> Option<(usize, At)> {
+    if out {
+        let pad = (now.pad.x, now.pad.y);
+        let spots = (-14..=14).flat_map(|x| (-14..=14).map(move |y| (pad.0 + x * 256, pad.1 + y * 256)));
+        let mut all: Vec<(usize, i64, At)> = spots
+            .filter(|&at| !within(NEAR, at, pad) && within(3_600, at, pad))
+            .filter(|at| (0..MAP_SIZE).contains(&at.0) && (0..MAP_SIZE).contains(&at.1))
+            .filter_map(|at| Some((worth(now, way, reach, at)?, -far(at, pad), at)))
+            .collect();
+        all.sort_unstable_by(|a, b| b.cmp(a));
+        return all.into_iter().find(|&(_, _, at)| free(at)).map(|(worth, _, at)| (worth, at));
+    }
     let pad = (now.pad.x, now.pad.y);
     let spots = (-4..=4).flat_map(|x| (-4..=4).map(move |y| (pad.0 + x * 256, pad.1 + y * 256)));
     let inside = |at: &At| (0..MAP_SIZE).contains(&at.0) && (0..MAP_SIZE).contains(&at.1);
@@ -112,7 +142,9 @@ pub fn buy(plan: Defend, sim: &Sim, now: &Snapshot) -> Result<Option<Order>, ()>
         return Ok(None);
     };
     let have = buildings.placed.iter().filter(|one| one.gun.is_some());
-    if have.count() >= plan.guns {
+    let (outer, near): (Vec<_>, Vec<_>) = have.partition(|one| is_out(now, one));
+    let out = near.len() >= plan.guns;
+    if out && outer.len() >= plan.far {
         return Ok(None);
     }
     if now.metal < kind.price.metal {
@@ -122,7 +154,7 @@ pub fn buy(plan: Defend, sim: &Sim, now: &Snapshot) -> Result<Option<Order>, ()>
         let spot = sim.building_spot(&kind.kind, x, y);
         spot.is_some_and(|spot| spot.refused.is_none())
     };
-    let Some((_, (x, y))) = best(now, &way(now, wave), gun.reach, free) else {
+    let Some((_, (x, y))) = best(now, &way(now, wave), gun.reach, out, free) else {
         return Ok(None);
     };
     Ok(Some(Order::Buildings(BuildingOrder::PlaceBuilding {
@@ -172,7 +204,7 @@ pub fn work(
         return Some(None);
     }
     let at = (crew.x, crew.y);
-    if plan.guns > 0
+    if plan.guns + plan.far > 0
         && let Some(buildings) = &now.buildings
     {
         let mut guns: Vec<&BuildingView> = buildings
@@ -211,7 +243,7 @@ pub fn work(
                 // Moves it for the next wave, if it stands in the way or reaches much less. Looks
                 // only now and then, because it tries many places.
                 let calm = now.phase == Phase::Calm && now.waves.as_ref()?.here.is_none();
-                if !calm || !now.step.is_multiple_of(100) {
+                if !calm || !now.step.is_multiple_of(100) || plan.far_stays && is_out(now, one) {
                     continue;
                 }
                 let way = way(now, wave);
@@ -222,7 +254,7 @@ pub fn work(
                     let spot = sim.move_spot(building, x, y);
                     spot.is_some_and(|spot| spot.refused.is_none())
                 };
-                let there = best(now, &way, reach, free).filter(|(there, _)| here * 10 < there * 7);
+                let there = best(now, &way, reach, is_out(now, one), free).filter(|(there, _)| here * 10 < there * 7);
                 let Some((_, (x, y))) = there else {
                     continue;
                 };
@@ -263,4 +295,34 @@ pub fn work(
         })));
     }
     None
+}
+
+/// The place that calls most slag and keeps the pad safe, the nearest of those to the pad.
+pub fn read_beacon(sim: &Sim, now: &Snapshot) -> Option<Order> {
+    let beacon = now.beacon.as_ref()?;
+    let can = now.phase == Phase::Warning
+        && beacon.standing.is_none()
+        && now.metal >= beacon.metal_cost
+        && now.step.is_multiple_of(50);
+    if !can {
+        return None;
+    }
+    let pad = (now.pad.x, now.pad.y);
+    let spots = (-8..=8).flat_map(|x| (-8..=8).map(move |y| (pad.0 + x * 400, pad.1 + y * 400)));
+    let good = spots.filter_map(|(x, y)| {
+        let spot = sim.beacon_spot(x, y)?;
+        let good = spot.refused.is_none() && !spot.call.would_hurt_pad && spot.call.takes.len() > 1;
+        good.then_some((spot.call.size, -far((x, y), pad), x, y))
+    });
+    let (_, _, x, y) = good.max()?;
+    Some(Order::Beacon(BeaconOrder::PlaceBeacon { x, y }))
+}
+
+/// Turns powder off for guns far out, for a plan that gives them none.
+pub fn no_powder(plan: Defend, now: &Snapshot) -> Vec<Order> {
+    let guns = now.buildings.iter().flat_map(|all| &all.placed);
+    guns.filter(|one| !plan.far_powder && is_out(now, one))
+        .filter(|one| one.gun.as_ref().and_then(|gun| gun.powder.as_ref()).is_some_and(|powder| powder.on))
+        .map(|one| Order::Guns(GunOrder::SetGunPowder { building: one.id, on: false }))
+        .collect()
 }

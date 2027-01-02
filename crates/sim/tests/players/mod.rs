@@ -4,12 +4,13 @@
 pub mod defend;
 pub mod fighters;
 pub mod report;
+pub mod supply;
 
 use defend::Defend;
 use slagfall_planet::Region;
 use slagfall_sim::{
-    BuildingOrder, Command, Cover, CrewView, Event, EventKind, FallKind, FetchingOrder,
-    FighterEvent, FighterOrder, HiringOrder, LossEvent, Order, Outcome, Phase, PileView, Rules,
+    BeaconOrder, BuildingOrder, ChargeEvent, Command, Cover, CrewView, Event, EventKind, FallKind, FetchingOrder,
+    FighterEvent, FighterOrder, GunEvent, HiringOrder, LossEvent, Order, Outcome, Phase, PileView, Rules,
     ShieldView, Sim, Snapshot, TaskKind, UpgradeOrder, UpgradeTarget, WaveEvent, WeatherEffect,
     ZoneView,
 };
@@ -77,6 +78,12 @@ pub struct Plan {
     pub defends: Defend,
     /// The most fighters it has, the free one included. With 0 it never gives one an order.
     pub fighters: usize,
+    /// Makes charges and takes them along, while the rules have them.
+    pub charges: bool,
+    /// What it saves for first, once the chain stands. "shield" is another shield.
+    pub first: &'static [&'static str],
+    /// Puts a beacon where it calls most slag without harm to the pad.
+    pub reads_beacon: bool,
 }
 
 impl Plan {
@@ -97,6 +104,9 @@ impl Plan {
         fights: Fight::Never,
         defends: Defend::NOTHING,
         fighters: 0,
+        charges: false,
+        first: &[],
+        reads_beacon: false,
     };
     /// Shelters for every fall, then repairs and gathers.
     pub const CAREFUL: Self = Self {
@@ -115,6 +125,9 @@ impl Plan {
         fights: Fight::All,
         defends: Defend::BOTH,
         fighters: 2,
+        charges: false,
+        first: &[],
+        reads_beacon: false,
     };
     /// The same as careful, but shelters only a crew that a forecast piece could hurt.
     pub const WATCHFUL: Self = Self {
@@ -176,6 +189,7 @@ impl Plan {
             guns: 0,
             walls: true,
             routine: true,
+            ..Defend::NOTHING
         },
         ..Self::CATCHING
     };
@@ -271,6 +285,23 @@ pub struct Run {
     /// Enemies that nothing wrecked before the next wave or the end.
     pub enemies_left: u32,
     pub generators: u32,
+    /// Charges that blew open a pile.
+    pub charges: u32,
+    pub loaded: u32,
+    pub not_loaded: u32,
+    pub lines: u32,
+    pub first_at: u32,
+    pub beacons: u32,
+    pub called: u32,
+    /// What enemies took off the pad outside calm.
+    pub pad_lost_in_fall: u32,
+    /// Seconds after the first fall with less metal than treating a crew costs.
+    pub dry: u32,
+    /// Seconds with enemies here, added up over the guns, and those in which the gun could shoot.
+    pub gun_time: u32,
+    pub gun_ready: u32,
+    /// Seconds in which it had an enemy in reach too.
+    pub gun_shoots: u32,
     /// The most seconds in a row in which no order could have changed anything: every crew was
     /// down, none could be treated, no shield worked and there was no metal for another.
     pub longest_wait: u32,
@@ -334,6 +365,18 @@ pub fn play(plan: Plan, seed: u64, rules: &Rules, region: Region) -> Run {
         crew_time: 0,
         enemies_left: 0,
         generators: 0,
+        charges: 0,
+        loaded: 0,
+        not_loaded: 0,
+        lines: 0,
+        first_at: 0,
+        beacons: 0,
+        called: 0,
+        pad_lost_in_fall: 0,
+        dry: 0,
+        gun_time: 0,
+        gun_ready: 0,
+        gun_shoots: 0,
         longest_wait: 0,
         stuck: false,
     };
@@ -351,6 +394,21 @@ pub fn play(plan: Plan, seed: u64, rules: &Rules, region: Region) -> Run {
             run.shields = now.shields.len();
             return run;
         }
+        if run.first_at == 0 && !plan.first.is_empty() && first(plan, &now).is_none() {
+            run.first_at = now.fall;
+        }
+        let lost_before = run.pad_lost_to_enemies;
+        if let Some(waves) = now.waves.as_ref().filter(|waves| !waves.enemies.is_empty()) {
+            for one in now.buildings.iter().flat_map(|all| &all.placed) {
+                let Some(gun) = &one.gun else { continue };
+                let ready = one.health > 0 && gun.setup_steps_left == 0 && gun.carried_by.is_none();
+                let near = waves.enemies.iter().any(|enemy| within(2_048, (one.x, one.y), (enemy.x, enemy.y)));
+                run.gun_time += 1;
+                run.gun_ready += u32::from(ready);
+                run.gun_shoots += u32::from(ready && near);
+            }
+        }
+        run.dry += u32::from(now.fall > 1 && now.metal < 30);
         for order in orders(plan, &sim, &now, rules) {
             let step = now.step;
             let count = match &order {
@@ -370,6 +428,10 @@ pub fn play(plan: Plan, seed: u64, rules: &Rules, region: Region) -> Run {
                     })
                 }
                 Order::Walls(_) => Some(&mut run.walls),
+                Order::Beacon(BeaconOrder::PlaceBeacon { x, y }) => {
+                    run.called += sim.beacon_spot(*x, *y).map_or(0, |spot| spot.call.size);
+                    Some(&mut run.beacons)
+                }
                 Order::Hiring(HiringOrder::HireCrew) => Some(&mut run.hired),
                 Order::Fighters(FighterOrder::BuyFighter) => Some(&mut run.fighters),
                 Order::Fighters(_) => Some(&mut run.fighter_orders),
@@ -397,6 +459,9 @@ pub fn play(plan: Plan, seed: u64, rules: &Rules, region: Region) -> Run {
             for event in sim.advance() {
                 count(&event, &mut run);
             }
+        }
+        if now.phase != Phase::Calm {
+            run.pad_lost_in_fall += run.pad_lost_to_enemies - lost_before;
         }
     }
 }
@@ -498,6 +563,10 @@ fn count(event: &Event, run: &mut Run) {
             run.wrecked_by_crews += u32::from(crew.is_some());
             run.wrecked_by_slag += u32::from(zone.is_some());
         }
+        EventKind::Guns(GunEvent::GunLoaded { .. }) => run.loaded += 1,
+        EventKind::Guns(GunEvent::GunNotLoaded { .. }) => run.not_loaded += 1,
+        EventKind::Chains(slagfall_sim::ChainEvent::BeltLaid { .. }) => run.lines += 1,
+        EventKind::Charges(ChargeEvent::ChargeUsed { .. }) => run.charges += 1,
         EventKind::Waves(WaveEvent::WaveLeft { left, .. }) => run.enemies_left += left,
         _ => {}
     }
@@ -721,6 +790,9 @@ fn move_to_save_pad(now: &Snapshot, rules: &Rules, count: usize) -> Vec<Order> {
 
 /// The first part in the plan that a crew or shield still lacks, if it can be paid for now.
 fn next_part(plan: Plan, now: &Snapshot, on: UpgradeTarget, id: u32) -> Option<Order> {
+    if first(plan, now).is_some() {
+        return None;
+    }
     let upgrades = now.upgrades.as_ref()?;
     let fitted = upgrades
         .fitted
@@ -859,6 +931,60 @@ fn generator(now: &Snapshot, rules: &Rules) -> Option<Order> {
     }))
 }
 
+/// The next thing of its first purchase, if it is not done.
+fn first(plan: Plan, now: &Snapshot) -> Option<&'static str> {
+    if !supply::stands(now) || supply::guns(now) < plan.defends.guns + plan.defends.far {
+        return None;
+    }
+    let upgrades = now.upgrades.as_ref()?;
+    plan.first.iter().copied().find(|&name| {
+        if name == "shield" {
+            return now.shields.len() < 2;
+        }
+        // Done once it, or a part that needs it, is fitted to anything.
+        !upgrades.fitted.iter().any(|one| {
+            one.upgrade == name
+                || upgrades
+                    .parts
+                    .iter()
+                    .any(|part| part.upgrade == one.upgrade && part.needs.as_deref() == Some(name))
+        })
+    })
+}
+
+fn buy_first(plan: Plan, now: &Snapshot) -> Option<Order> {
+    let name = first(plan, now)?;
+    if now.phase != Phase::Calm {
+        return None;
+    }
+    let (x, y) = (now.pad.x, now.pad.y);
+    if name == "shield" {
+        let can = now.metal >= now.shield_metal_cost && now.rare_metal >= now.shield_rare_metal_cost;
+        return can.then_some(Order::BuildShield { x, y });
+    }
+    let parts = &now.upgrades.as_ref()?.parts;
+    let part = parts.iter().find(|part| part.upgrade == name)?;
+    if now.metal < part.metal || now.rare_metal < part.rare_metal {
+        return None;
+    }
+    let id = match part.on {
+        UpgradeTarget::Crew => {
+            let crew = now.crews.iter().find(|crew| {
+                crew.health > 0 && within(now.pad.radius, (crew.x, crew.y), (x, y))
+            });
+            let Some(crew) = crew else {
+                let crew = now.crews.iter().find(|crew| crew.health > 0)?;
+                return Some(Order::MoveCrew { crew: crew.id, x, y });
+            };
+            crew.id
+        }
+        UpgradeTarget::Shield => now.shields.iter().find(|one| one.health > 0)?.id,
+        _ => now.buildings.as_ref()?.placed.iter()
+            .find(|one| Some(&one.kind) == part.kind.as_ref() && one.health > 0)?.id,
+    };
+    Some(Order::Upgrades(UpgradeOrder::FitUpgrade { upgrade: name.into(), id }))
+}
+
 fn orders(plan: Plan, sim: &Sim, now: &Snapshot, rules: &Rules) -> Vec<Order> {
     let mut orders = hires(plan, now);
     if plan.powers {
@@ -866,9 +992,28 @@ fn orders(plan: Plan, sim: &Sim, now: &Snapshot, rules: &Rules) -> Vec<Order> {
     }
     let can_build =
         now.metal >= now.shield_metal_cost && now.rare_metal >= now.shield_rare_metal_cost;
-    let gun = defend::buy(plan.defends, sim, now);
-    // The gun comes first, because fighters alone are weaker. One purchase each second, because it
-    // changes what is left for the next.
+    orders.extend(defend::no_powder(plan.defends, now));
+    let guns = supply::guns(now);
+    let chain = if plan.charges && guns >= (plan.defends.guns + plan.defends.far).min(1) {
+        supply::build(sim, now)
+    } else {
+        Ok(None)
+    };
+    let chain_first = !matches!(chain, Ok(None));
+    orders.extend(chain.unwrap_or(None));
+    let gun = if chain_first {
+        Err(())
+    } else {
+        defend::buy(plan.defends, sim, now)
+    };
+    let waits = !chain_first && first(plan, now).is_some();
+    if waits {
+        orders.extend(buy_first(plan, now));
+    }
+    if plan.reads_beacon {
+        orders.extend(defend::read_beacon(sim, now));
+    }
+    let gun = if waits { Err(()) } else { gun };
     let defence = match gun {
         Ok(None) => fighters::buy(plan.fighters, now),
         gun => gun,
@@ -932,6 +1077,12 @@ fn orders(plan: Plan, sim: &Sim, now: &Snapshot, rules: &Rules) -> Vec<Order> {
                     y,
                 });
             }
+            continue;
+        }
+        if plan.charges
+            && let Some(order) = supply::mend(now, crew).or_else(|| supply::fetch(now, crew, rules))
+        {
+            orders.extend(order);
             continue;
         }
         let busy = !matches!(crew.task, TaskKind::Idle | TaskKind::Shelter);
