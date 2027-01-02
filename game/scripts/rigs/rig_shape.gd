@@ -23,6 +23,12 @@ const LOOKS_HURT := 0.5
 var badge: RigBadge
 ## Whether it is where it was sent.
 var standing := false
+## How far it shoots, in the simulation's units. An upgrade changes it.
+var reach := 0:
+	set(value):
+		if reach != value:
+			reach = value
+			_draw_reach()
 
 var _from := Vector3.ZERO
 var _to := Vector3.ZERO
@@ -38,12 +44,13 @@ var _top := Node3D.new()
 var _reach: MeshInstance3D
 var _path := Shapes.shape(BoxMesh.new(), Palette.HULL_LIGHT)
 var _goal := LandMarking.ring(1.6, 2.4, Palette.HULL_LIGHT)
+## Lies around it while slag may hurt it where it stands.
+var _warning := LandMarking.ring(2.2, 2.8, Palette.shown(Palette.DANGER))
 ## Takes the place of the path on generated land. Null while the map is flat.
 var _land_path: LandPath = LandPath.new(Palette.HULL_LIGHT) if Ground.land != null else null
 
 
-## `far` is how far it shoots, in the simulation's units.
-func _init(rig: Dictionary, far: int) -> void:
+func _init(rig: Dictionary) -> void:
 	_to = Ground.to_world(rig.x, rig.y)
 	_from = _to
 	if Looks.models:
@@ -56,10 +63,8 @@ func _init(rig: Dictionary, far: int) -> void:
 	_body.add_child(_base)
 	badge = RigBadge.new(rig.id, BADGE_HEIGHT)
 	_body.add_child(badge)
-	var metres := far / Ground.UNITS_PER_METRE
-	_reach = LandMarking.ring(metres - 0.3, metres, Palette.LAMP)
-	_reach.hide()
-	_body.add_child(_reach)
+	_warning.hide()
+	_body.add_child(_warning)
 	add_child(_body)
 	add_child(_path)
 	add_child(_goal)
@@ -96,6 +101,21 @@ func update(rig: Dictionary, max_health: int, moved: bool, aim: Variant, place: 
 ## Rigs in the shelter are all in one place. Their badges stand in rows above those of the crews.
 static func _in_row(place: int) -> Vector2:
 	return Vector2(place % CrewShape.ABREAST - 1, place / CrewShape.ABREAST + 1) * (CrewBadge.SIZE + Vector2(4.0, 4.0)) + Vector2(0.0, 48.0)
+
+
+func _draw_reach() -> void:
+	var was_shown := _reach != null and _reach.visible
+	if _reach != null:
+		_reach.queue_free()
+	var metres := reach / Ground.UNITS_PER_METRE
+	_reach = LandMarking.ring(metres - 0.3, metres, Palette.LAMP)
+	_reach.visible = was_shown
+	_body.add_child(_reach)
+
+
+func warn(on: bool) -> void:
+	_warning.visible = on
+	badge.in_zone = on
 
 
 func choose(on: bool) -> void:

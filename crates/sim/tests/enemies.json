@@ -1,8 +1,8 @@
 {
   "seed": 5,
   "land": "generated",
-  "steps": 2500,
-  "checksum": "ec629acc1f47cf64",
+  "steps": 3200,
+  "checksum": "7d7745af14212cce",
   "rules": {
     "phases": {
       "calm_seconds": [
@@ -24,7 +24,7 @@
       "salvage_seconds": 6
     },
     "falls": {
-      "count": 10,
+      "count": 12,
       "first_zones": 4,
       "extra_zones": 1,
       "first_slag": 6,
@@ -128,6 +128,7 @@
       "climber": {
         "points": 1,
         "gap_seconds": 1,
+        "comes_through_a_fall": false,
         "ignores": [
           "wall"
         ],
@@ -145,6 +146,7 @@
       "roofback": {
         "points": 4,
         "gap_seconds": 2,
+        "comes_through_a_fall": true,
         "ignores": [],
         "numbers": {
           "health": 100,
@@ -160,6 +162,7 @@
       "lobber": {
         "points": 2,
         "gap_seconds": 2,
+        "comes_through_a_fall": true,
         "ignores": [],
         "numbers": {
           "health": 50,

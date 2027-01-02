@@ -184,6 +184,7 @@ fn a_driver_is_three_times_as_fast_on_a_road_and_takes_the_truck_along() {
         crew: 1,
         x: PAD,
         y: PAD,
+        back_to_pile: None,
     });
     assert_eq!(events.last(), Some(&taken));
     assert_eq!(truck(&sim).driver, Some(1));
